@@ -1,0 +1,124 @@
+[gd_scene format=3 uid="uid://cdxn01spl035v"]
+
+[ext_resource type="Script" uid="uid://ccryh0pc1luv5" path="res://enemies/spear_drone.gd" id="1_drone"]
+[ext_resource type="Script" uid="uid://q7rcgal41c7b" path="res://core/components/faction_component.gd" id="2_faction"]
+[ext_resource type="Script" uid="uid://cbwy13aembb7w" path="res://core/components/health_component.gd" id="3_health"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_body"]
+radius = 0.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.24, 0.25, 0.23, 1)
+metallic = 0.65
+roughness = 0.72
+
+[sub_resource type="SphereMesh" id="SphereMesh_body"]
+material = SubResource("StandardMaterial3D_body")
+radius = 0.55
+height = 1.1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_eye"]
+albedo_color = Color(0.9, 0.1, 0.1, 1)
+emission_enabled = true
+emission = Color(1, 0.12, 0.08, 1)
+emission_energy_multiplier = 3.5
+
+[sub_resource type="SphereMesh" id="SphereMesh_eye"]
+material = SubResource("StandardMaterial3D_eye")
+radius = 0.16
+height = 0.32
+
+[sub_resource type="BoxMesh" id="BoxMesh_wing"]
+material = SubResource("StandardMaterial3D_body")
+size = Vector3(0.85, 0.42, 0.06)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spear"]
+albedo_color = Color(0.45, 0.43, 0.4, 1)
+metallic = 0.85
+roughness = 0.45
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_shaft"]
+material = SubResource("StandardMaterial3D_spear")
+top_radius = 0.035
+bottom_radius = 0.035
+height = 1.3
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tip"]
+material = SubResource("StandardMaterial3D_spear")
+top_radius = 0.0
+bottom_radius = 0.09
+height = 0.42
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_beam"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1, 0.15, 0.1, 0.45)
+
+[sub_resource type="BoxMesh" id="BoxMesh_beam"]
+material = SubResource("StandardMaterial3D_beam")
+size = Vector3(0.05, 0.05, 22)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_aggro"]
+radius = 18.0
+
+[node name="SpearDrone" type="CharacterBody3D" unique_id=1452855956]
+collision_layer = 16
+collision_mask = 19
+motion_mode = 1
+script = ExtResource("1_drone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=146784266]
+shape = SubResource("SphereShape3D_body")
+
+[node name="VisualRoot" type="Node3D" parent="." unique_id=968955758]
+
+[node name="BodyMesh" type="MeshInstance3D" parent="VisualRoot" unique_id=1337491769]
+mesh = SubResource("SphereMesh_body")
+
+[node name="EyeMesh" type="MeshInstance3D" parent="VisualRoot" unique_id=101222306]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.48)
+mesh = SubResource("SphereMesh_eye")
+
+[node name="WingLeft" type="MeshInstance3D" parent="VisualRoot" unique_id=480879627]
+transform = Transform3D(0.939693, 0.34202, 0, -0.34202, 0.939693, 0, 0, 0, 1, -0.82, 0.12, 0.08)
+mesh = SubResource("BoxMesh_wing")
+
+[node name="WingRight" type="MeshInstance3D" parent="VisualRoot" unique_id=369871661]
+transform = Transform3D(0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0, 0, 1, 0.82, 0.12, 0.08)
+mesh = SubResource("BoxMesh_wing")
+
+[node name="SpearPivot" type="Node3D" parent="VisualRoot" unique_id=747597562]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.68, 0)
+
+[node name="SpearShaft" type="MeshInstance3D" parent="VisualRoot/SpearPivot" unique_id=622997913]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0)
+mesh = SubResource("CylinderMesh_shaft")
+
+[node name="SpearTip" type="MeshInstance3D" parent="VisualRoot/SpearPivot" unique_id=695874832]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -0.85)
+mesh = SubResource("CylinderMesh_tip")
+
+[node name="TelegraphBeam" type="MeshInstance3D" parent="VisualRoot" unique_id=312307881]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.68, -11)
+visible = false
+mesh = SubResource("BoxMesh_beam")
+
+[node name="AggroArea" type="Area3D" parent="." unique_id=30481164]
+collision_layer = 0
+collision_mask = 18
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AggroArea" unique_id=1691778034]
+shape = SubResource("SphereShape3D_aggro")
+
+[node name="VisibleOnScreenNotifier3D" type="VisibleOnScreenNotifier3D" parent="." unique_id=710807016]
+aabb = AABB(-1.3, -1, -1.2, 2.6, 2, 2.4)
+
+[node name="Components" type="Node" parent="." unique_id=1327033906]
+
+[node name="FactionComponent" type="Node" parent="Components" unique_id=1303227909]
+script = ExtResource("2_faction")
+
+[node name="HealthComponent" type="Node" parent="Components" unique_id=1639841211]
+script = ExtResource("3_health")
+use_pooling = false
