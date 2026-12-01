@@ -6,6 +6,12 @@ extends BaseTriggerArea3D
 ## Emitted when all non-parallel steps in the sequence complete execution.
 signal sequence_completed
 
+## Activation mode determining whether this trigger fires on volume entry or an external signal.
+enum TriggerMode {
+	VOLUME_ENTRY,
+	NODE_SIGNAL,
+}
+
 ## Default physics collision mask bit for Player (Layer 2 = bit value 2).
 const DEFAULT_ACTIVATOR_MASK: int = 2
 ## Attack duration of [RoarScreenEffect] in seconds.
@@ -14,11 +20,33 @@ const ROAR_ATTACK_TIME: float = 0.1
 const ROAR_DECAY_TIME: float = 0.3
 
 @export_group("Trigger Filter")
+## Selects whether sequence fires on Area3D body entry or a connected node signal.
+@export var trigger_mode: TriggerMode = TriggerMode.VOLUME_ENTRY:
+	set(value):
+		trigger_mode = value
+		if is_inside_tree():
+			_apply_trigger_mode()
+
+## Target node emitting [member trigger_signal_name] when [member trigger_mode] is NODE_SIGNAL.
+@export var signal_source_path: NodePath = NodePath():
+	set(value):
+		signal_source_path = value
+		if is_inside_tree() and not Engine.is_editor_hint():
+			_apply_trigger_mode()
+
+## Signal name listened to on [member signal_source_path] when [member trigger_mode] is NODE_SIGNAL.
+@export var trigger_signal_name: StringName = &"":
+	set(value):
+		trigger_signal_name = value
+		if is_inside_tree() and not Engine.is_editor_hint():
+			_apply_trigger_mode()
+
 ## Physics layers permitted to activate this trigger (L2=2, L3=4, L4=8, L5=16).
 @export_flags_3d_physics var activator_mask: int = DEFAULT_ACTIVATOR_MASK:
 	set(value):
 		activator_mask = value
-		collision_mask = value
+		if trigger_mode == TriggerMode.VOLUME_ENTRY:
+			collision_mask = value
 
 @export_group("Sequence Data")
 ## Gate conditions that must all evaluate to true on entry before steps run.
@@ -39,6 +67,15 @@ var _activator_inside: bool = false
 ## Captured world position of the activator when entering the trigger.
 var _activator_entry_pos: Vector3 = Vector3.ZERO
 
+## Node currently connected as the external signal source in NODE_SIGNAL mode.
+var _connected_signal_source: Node = null
+
+## Signal name currently connected on [member _connected_signal_source].
+var _connected_signal_name: StringName = &""
+
+## Bound callable connected to [member _connected_signal_source].
+var _signal_callable: Callable = Callable()
+
 
 ## Configures collision layers, default visualizer text, and runtime listeners.
 func _ready() -> void:
@@ -49,10 +86,15 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	collision_layer = CollisionLayers.MASK_NONE
-	collision_mask = activator_mask
+	_apply_trigger_mode()
 	if Engine.is_editor_hint():
 		return
 	print("EventSequenceTrigger: Ready -> ", name)
+
+
+## Disconnects external signal listener when leaving the scene tree.
+func _exit_tree() -> void:
+	_disconnect_source_signal()
 
 
 ## Evaluates all configured [member conditions] against [param activator].
@@ -102,6 +144,8 @@ func trigger_sequence(activator: Node3D = null) -> void:
 func _on_body_entered(body: Node3D) -> void:
 	if Engine.is_editor_hint():
 		return
+	if trigger_mode != TriggerMode.VOLUME_ENTRY:
+		return
 	if _has_triggered and trigger_once:
 		return
 	if _is_running:
@@ -117,6 +161,93 @@ func _on_body_entered(body: Node3D) -> void:
 	_activator_entry_pos = body.global_position
 	player_entered.emit(body)
 	trigger_sequence(body)
+
+
+## Applies Area3D monitoring and external signal subscription for [member trigger_mode].
+func _apply_trigger_mode() -> void:
+	_disconnect_source_signal()
+	if trigger_mode == TriggerMode.NODE_SIGNAL:
+		set_deferred(&"monitoring", false)
+		set_deferred(&"monitorable", false)
+		collision_mask = CollisionLayers.MASK_NONE
+		if not Engine.is_editor_hint():
+			_connect_source_signal()
+	else:
+		set_deferred(&"monitoring", true)
+		collision_mask = activator_mask
+
+
+## Subscribes to [member trigger_signal_name] on [member signal_source_path] with arity matching.
+func _connect_source_signal() -> void:
+	if signal_source_path.is_empty() or trigger_signal_name.is_empty():
+		return
+	var source: Node = get_node_or_null(signal_source_path)
+	if not is_instance_valid(source) or not source.has_signal(trigger_signal_name):
+		print(
+			"EventSequenceTrigger: Signal source invalid or missing ",
+			trigger_signal_name,
+			" -> ",
+			signal_source_path
+		)
+		return
+
+	var arg_count: int = 0
+	for sig: Dictionary in source.get_signal_list():
+		var raw_name: Variant = sig.get("name")
+		if raw_name is String and StringName(str(raw_name)) == trigger_signal_name:
+			var raw_args: Variant = sig.get("args")
+			if raw_args is Array:
+				var args_arr: Array = raw_args
+				arg_count = args_arr.size()
+			break
+
+	_signal_callable = (
+		_on_source_signal_emitted.unbind(arg_count) if arg_count > 0 else _on_source_signal_emitted
+	)
+	if not source.is_connected(trigger_signal_name, _signal_callable):
+		source.connect(trigger_signal_name, _signal_callable)
+	_connected_signal_source = source
+	_connected_signal_name = trigger_signal_name
+	print(
+		"EventSequenceTrigger: Listening to ", source.name, ".", trigger_signal_name, " on ", name
+	)
+
+
+## Disconnects any active external signal listener safely.
+func _disconnect_source_signal() -> void:
+	if (
+		is_instance_valid(_connected_signal_source)
+		and not _connected_signal_name.is_empty()
+		and _signal_callable.is_valid()
+		and _connected_signal_source.is_connected(_connected_signal_name, _signal_callable)
+	):
+		_connected_signal_source.disconnect(_connected_signal_name, _signal_callable)
+	_connected_signal_source = null
+	_connected_signal_name = &""
+	_signal_callable = Callable()
+
+
+## Fires sequence when the configured external signal emits and gate conditions pass.
+func _on_source_signal_emitted() -> void:
+	if Engine.is_editor_hint():
+		return
+	if _has_triggered and trigger_once:
+		return
+	if _is_running:
+		return
+
+	var activator: Node3D = _resolve_player_node(null)
+	if not are_conditions_met(activator):
+		print("EventSequenceTrigger: Signal conditions not met on ", name)
+		return
+
+	print("EventSequenceTrigger: Activated by signal ", _connected_signal_name, " on ", name)
+	_has_triggered = true
+	_active_activator = activator
+	if is_instance_valid(activator):
+		_activator_entry_pos = activator.global_position
+		player_entered.emit(activator)
+	trigger_sequence(activator)
 
 
 ## Exit callback tracking when activator leaves volume bounds.

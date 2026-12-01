@@ -7,6 +7,12 @@ extends GutTest
 class MockSequenceTarget:
 	extends Node3D
 
+	## Emitted to test NODE_SIGNAL trigger activation with zero arguments.
+	signal unlocked
+
+	## Emitted to test NODE_SIGNAL trigger activation with signal payload arguments.
+	signal state_changed(new_state: bool)
+
 	## Number of times test_action was called.
 	var action_calls: int = 0
 
@@ -286,3 +292,34 @@ func test_npc_follow_step_execution() -> void:
 	assert_eq(npc.stop_calls, 1, "NPC_FOLLOW(false) must call stop_following once.")
 	assert_false(npc.following, "Mock NPC must stop following after stop_step.")
 	assert_eq(npc.last_param, "", "stop_following must receive empty string argument.")
+
+
+## Verifies NODE_SIGNAL mode fires sequence on 0-arg and 1-arg source signals.
+func test_node_signal_trigger_mode() -> void:
+	print("TestEventSequenceTrigger: test_node_signal_trigger_mode() executing.")
+	var source: MockSequenceTarget = MockSequenceTarget.new()
+	source.name = "SignalSource"
+	_trigger.add_child(source)
+
+	var step: EventStep = EventStep.new()
+	step.step_type = EventStep.StepType.CALL_METHOD
+	step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	step.target_path = NodePath("ActionTarget")
+	step.method_name = &"test_action"
+
+	_trigger.steps = [step]
+	_trigger.trigger_once = false
+	_trigger.signal_source_path = NodePath("SignalSource")
+	_trigger.trigger_signal_name = &"unlocked"
+	_trigger.trigger_mode = EventSequenceTrigger.TriggerMode.NODE_SIGNAL
+	await wait_process_frames(1)
+
+	assert_false(_trigger.monitoring, "NODE_SIGNAL mode must disable Area3D monitoring.")
+	source.unlocked.emit()
+	await wait_process_frames(2)
+	assert_eq(_action_target.action_calls, 1, "0-arg signal must execute sequence step once.")
+
+	_trigger.trigger_signal_name = &"state_changed"
+	source.state_changed.emit(true)
+	await wait_process_frames(2)
+	assert_eq(_action_target.action_calls, 2, "1-arg signal must execute sequence step via unbind.")

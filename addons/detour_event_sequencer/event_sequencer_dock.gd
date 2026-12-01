@@ -8,6 +8,7 @@ enum PickerMode {
 	STEP_TARGET,
 	STEP_PARAM_NODE,
 	COND_TARGET,
+	SIGNAL_SOURCE,
 }
 
 ## Bitmask constant for Layer 2 (Player).
@@ -56,6 +57,18 @@ var _updating_ui: bool = false
 
 ## Top bar label showing active trigger name.
 var _header_label: Label = null
+## Dropdown selecting [enum EventSequenceTrigger.TriggerMode].
+var _trigger_mode_opt: OptionButton = null
+## Container holding volume activator layer checkboxes.
+var _volume_filter_box: HBoxContainer = null
+## Container holding signal source picker and signal dropdown.
+var _signal_filter_box: HBoxContainer = null
+## Button opening node picker for trigger signal source.
+var _signal_source_btn: Button = null
+## Button assigning currently selected editor node to trigger signal source.
+var _use_selected_source_btn: Button = null
+## Dropdown listing signals available on the trigger signal source node.
+var _trigger_sig_opt: OptionButton = null
 ## Activator layer checkbox for Player (L2).
 var _chk_player: CheckBox = null
 ## Activator layer checkbox for Interactive (L3).
@@ -71,6 +84,8 @@ var _chk_trigger_once: CheckBox = null
 
 ## Tree displaying pre-trigger [EventCondition] rows.
 var _cond_tree: Tree = null
+## Scroll wrapper bounding horizontal width of condition editor controls.
+var _cond_editor_scroll: ScrollContainer = null
 ## Container holding condition editor controls.
 var _cond_editor_box: HBoxContainer = null
 ## Dropdown selecting [enum EventCondition.CondType].
@@ -92,6 +107,8 @@ var _cond_val_edit: LineEdit = null
 
 ## Tree displaying [EventStep] sequence rows.
 var _tree_view: Tree = null
+## Scroll wrapper bounding horizontal width of step property editor controls.
+var _detail_scroll: ScrollContainer = null
 ## Container holding step property editor controls.
 var _detail_box: VBoxContainer = null
 ## Dropdown selecting [enum EventStep.ExecMode].
@@ -199,9 +216,14 @@ var _audio_file_dialog: FileDialog = null
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	clip_contents = true
+	custom_minimum_size = Vector2(0, 220)
 	_build_ui()
 	_build_picker_dialog()
 	_build_audio_file_dialog()
+	_cond_editor_scroll.visible = false
+	_detail_scroll.visible = false
+	_signal_filter_box.visible = false
 
 
 ## Binds dock to [param trigger] and refreshes tables.
@@ -223,12 +245,21 @@ func refresh_view() -> void:
 
 	if not is_instance_valid(current_trigger) or not current_trigger.is_inside_tree():
 		_header_label.text = "Trigger: (None Selected)"
-		_detail_box.visible = false
-		_cond_editor_box.visible = false
+		_detail_scroll.visible = false
+		_cond_editor_scroll.visible = false
+		_volume_filter_box.visible = true
+		_signal_filter_box.visible = false
 		_updating_ui = false
 		return
 
 	_header_label.text = "Trigger: " + current_trigger.name
+	var is_signal_mode: bool = (
+		current_trigger.trigger_mode == EventSequenceTrigger.TriggerMode.NODE_SIGNAL
+	)
+	_trigger_mode_opt.selected = int(current_trigger.trigger_mode)
+	_volume_filter_box.visible = not is_signal_mode
+	_signal_filter_box.visible = is_signal_mode
+
 	var mask: int = current_trigger.activator_mask
 	_chk_player.button_pressed = (mask & MASK_PLAYER) != 0
 	_chk_interactive.button_pressed = (mask & MASK_INTERACTIVE) != 0
@@ -236,6 +267,9 @@ func refresh_view() -> void:
 	_chk_enemies.button_pressed = (mask & MASK_ENEMIES) != 0
 	_chk_any.button_pressed = (mask & MASK_ALL) == MASK_ALL
 	_chk_trigger_once.button_pressed = current_trigger.trigger_once
+
+	if is_signal_mode:
+		_refresh_signal_source_controls()
 
 	_refresh_conditions_tree()
 	_refresh_steps_tree()
@@ -246,6 +280,8 @@ func refresh_view() -> void:
 ## Constructs root vertical layout, top toolbar, and split pane.
 func _build_ui() -> void:
 	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(root_vbox)
 
 	_build_top_toolbar(root_vbox)
@@ -254,18 +290,23 @@ func _build_ui() -> void:
 	root_vbox.add_child(sep)
 
 	var split: HSplitContainer = HSplitContainer.new()
+	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.split_offset = 340
+	split.split_offset = 300
 	root_vbox.add_child(split)
 
 	_build_conditions_pane(split)
 	_build_steps_pane(split)
 
 
-## Builds activator filter bar and trigger-once toggle.
+## Builds mode selector, activator filter bar, signal source bar, and trigger-once toggle.
 func _build_top_toolbar(parent: VBoxContainer) -> void:
+	var bar_scroll: ScrollContainer = _create_horizontal_scroll(34)
+	parent.add_child(bar_scroll)
+
 	var bar: HBoxContainer = HBoxContainer.new()
-	parent.add_child(bar)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_scroll.add_child(bar)
 
 	_header_label = Label.new()
 	_header_label.text = "Trigger: (None Selected)"
@@ -274,19 +315,57 @@ func _build_top_toolbar(parent: VBoxContainer) -> void:
 	var sep1: VSeparator = VSeparator.new()
 	bar.add_child(sep1)
 
+	_add_label(bar, "Mode:")
+	_trigger_mode_opt = OptionButton.new()
+	_trigger_mode_opt.add_item("Volume Entry", int(EventSequenceTrigger.TriggerMode.VOLUME_ENTRY))
+	_trigger_mode_opt.add_item("Node Signal", int(EventSequenceTrigger.TriggerMode.NODE_SIGNAL))
+	_trigger_mode_opt.item_selected.connect(_on_trigger_mode_selected)
+	bar.add_child(_trigger_mode_opt)
+
+	var sep2: VSeparator = VSeparator.new()
+	bar.add_child(sep2)
+
+	_volume_filter_box = HBoxContainer.new()
+	bar.add_child(_volume_filter_box)
+
 	var who_lbl: Label = Label.new()
 	who_lbl.text = "Who Triggers:"
-	bar.add_child(who_lbl)
+	_volume_filter_box.add_child(who_lbl)
 
-	_chk_player = _create_mask_check(bar, "Player (L2)", MASK_PLAYER)
-	_chk_interactive = _create_mask_check(bar, "Box/Interactive (L3)", MASK_INTERACTIVE)
-	_chk_debris = _create_mask_check(bar, "Debris (L4)", MASK_DEBRIS)
-	_chk_enemies = _create_mask_check(bar, "NPC/Enemy (L5)", MASK_ENEMIES)
+	_chk_player = _create_mask_check(_volume_filter_box, "Player (L2)", MASK_PLAYER)
+	_chk_interactive = _create_mask_check(
+		_volume_filter_box, "Box/Interactive (L3)", MASK_INTERACTIVE
+	)
+	_chk_debris = _create_mask_check(_volume_filter_box, "Debris (L4)", MASK_DEBRIS)
+	_chk_enemies = _create_mask_check(_volume_filter_box, "NPC/Enemy (L5)", MASK_ENEMIES)
 
 	_chk_any = CheckBox.new()
 	_chk_any.text = "Any"
 	_chk_any.toggled.connect(_on_any_mask_toggled)
-	bar.add_child(_chk_any)
+	_volume_filter_box.add_child(_chk_any)
+
+	_signal_filter_box = HBoxContainer.new()
+	bar.add_child(_signal_filter_box)
+
+	_add_label(_signal_filter_box, "Source:")
+	_signal_source_btn = Button.new()
+	_signal_source_btn.text = "[Pick Source...]"
+	_signal_source_btn.clip_text = true
+	_signal_source_btn.custom_minimum_size = Vector2(140, 0)
+	_signal_source_btn.pressed.connect(_open_node_picker.bind(PickerMode.SIGNAL_SOURCE))
+	_signal_filter_box.add_child(_signal_source_btn)
+
+	_use_selected_source_btn = Button.new()
+	_use_selected_source_btn.text = "Use Selected"
+	_use_selected_source_btn.tooltip_text = "Assign selected node as signal trigger source"
+	_use_selected_source_btn.pressed.connect(_on_use_selected_source_pressed)
+	_signal_filter_box.add_child(_use_selected_source_btn)
+
+	_add_label(_signal_filter_box, "Signal:")
+	_trigger_sig_opt = OptionButton.new()
+	_trigger_sig_opt.custom_minimum_size = Vector2(150, 0)
+	_trigger_sig_opt.item_selected.connect(_on_trigger_sig_selected)
+	_signal_filter_box.add_child(_trigger_sig_opt)
 
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -296,6 +375,16 @@ func _build_top_toolbar(parent: VBoxContainer) -> void:
 	_chk_trigger_once.text = "Trigger Once"
 	_chk_trigger_once.toggled.connect(_on_trigger_once_toggled)
 	bar.add_child(_chk_trigger_once)
+
+
+## Creates a horizontal-only [ScrollContainer] so wide controls never stretch the editor window.
+func _create_horizontal_scroll(min_height: int) -> ScrollContainer:
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(0, min_height)
+	return scroll
 
 
 ## Helper creating an activator layer bitmask checkbox.
@@ -310,7 +399,7 @@ func _create_mask_check(parent: HBoxContainer, label_text: String, bit: int) -> 
 ## Builds left pane hosting gate conditions table and inline editor.
 func _build_conditions_pane(parent: HSplitContainer) -> void:
 	var box: VBoxContainer = VBoxContainer.new()
-	box.custom_minimum_size = Vector2(300, 0)
+	box.custom_minimum_size = Vector2(200, 0)
 	parent.add_child(box)
 
 	var bar: HBoxContainer = HBoxContainer.new()
@@ -344,8 +433,11 @@ func _build_conditions_pane(parent: HSplitContainer) -> void:
 	_cond_tree.item_selected.connect(_on_cond_row_selected)
 	box.add_child(_cond_tree)
 
+	_cond_editor_scroll = _create_horizontal_scroll(36)
+	box.add_child(_cond_editor_scroll)
+
 	_cond_editor_box = HBoxContainer.new()
-	box.add_child(_cond_editor_box)
+	_cond_editor_scroll.add_child(_cond_editor_box)
 
 	_cond_type_opt = OptionButton.new()
 	_cond_type_opt.add_item("Has Layer", int(EventCondition.CondType.VOLUME_HAS_LAYER))
@@ -369,6 +461,8 @@ func _build_conditions_pane(parent: HSplitContainer) -> void:
 
 	_cond_target_btn = Button.new()
 	_cond_target_btn.text = "[Pick Node]"
+	_cond_target_btn.clip_text = true
+	_cond_target_btn.custom_minimum_size = Vector2(120, 0)
 	_cond_target_btn.pressed.connect(_open_node_picker.bind(PickerMode.COND_TARGET))
 	_cond_editor_box.add_child(_cond_target_btn)
 
@@ -451,8 +545,11 @@ func _build_steps_pane(parent: HSplitContainer) -> void:
 
 ## Builds bottom step editor with auto-swapping typed parameter widgets.
 func _build_step_detail_editor(parent: VBoxContainer) -> void:
+	_detail_scroll = _create_horizontal_scroll(72)
+	parent.add_child(_detail_scroll)
+
 	_detail_box = VBoxContainer.new()
-	parent.add_child(_detail_box)
+	_detail_scroll.add_child(_detail_box)
 
 	var row1: HBoxContainer = HBoxContainer.new()
 	_detail_box.add_child(row1)
@@ -492,6 +589,8 @@ func _build_step_detail_editor(parent: VBoxContainer) -> void:
 
 	_target_btn = Button.new()
 	_target_btn.text = "[Pick Target...]"
+	_target_btn.clip_text = true
+	_target_btn.custom_minimum_size = Vector2(130, 0)
 	_target_btn.pressed.connect(_open_node_picker.bind(PickerMode.STEP_TARGET))
 	row1.add_child(_target_btn)
 
@@ -545,6 +644,8 @@ func _build_step_detail_editor(parent: VBoxContainer) -> void:
 
 	_param_node_btn = Button.new()
 	_param_node_btn.text = "[Pick Node...]"
+	_param_node_btn.clip_text = true
+	_param_node_btn.custom_minimum_size = Vector2(120, 0)
 	_param_node_btn.pressed.connect(_open_node_picker.bind(PickerMode.STEP_PARAM_NODE))
 	row2.add_child(_param_node_btn)
 
@@ -749,13 +850,13 @@ func _refresh_conditions_tree() -> void:
 	if active_cond_idx >= 0 and active_cond_idx < current_trigger.conditions.size():
 		_load_condition_into_editor(active_cond_idx)
 	else:
-		_cond_editor_box.visible = false
+		_cond_editor_scroll.visible = false
 
 
 ## Loads condition at [param idx] into left-pane controls.
 func _load_condition_into_editor(idx: int) -> void:
 	var cond: EventCondition = current_trigger.conditions[idx]
-	_cond_editor_box.visible = true
+	_cond_editor_scroll.visible = true
 	_cond_type_opt.selected = int(cond.cond_type)
 
 	var is_layer: bool = cond.cond_type == EventCondition.CondType.VOLUME_HAS_LAYER
@@ -833,7 +934,7 @@ func _refresh_steps_tree() -> void:
 	if active_editing_idx >= 0 and active_editing_idx < current_trigger.steps.size():
 		_load_step_into_editor(active_editing_idx)
 	else:
-		_detail_box.visible = false
+		_detail_scroll.visible = false
 
 
 ## Formats the Target column string for [param step] in the steps table.
@@ -903,7 +1004,7 @@ func _format_step_action_cell(step: EventStep) -> String:
 ## Populates bottom editor controls from step at [param idx].
 func _load_step_into_editor(idx: int) -> void:
 	var step: EventStep = current_trigger.steps[idx]
-	_detail_box.visible = true
+	_detail_scroll.visible = true
 	_mode_opt.selected = int(step.exec_mode)
 	_type_opt.selected = int(step.step_type)
 
@@ -1496,9 +1597,95 @@ func _on_node_picker_confirmed() -> void:
 		PickerMode.COND_TARGET:
 			if active_cond_idx >= 0:
 				current_trigger.conditions[active_cond_idx].target_path = rel_path
+		PickerMode.SIGNAL_SOURCE:
+			current_trigger.signal_source_path = rel_path
+			current_trigger.trigger_signal_name = &""
 
 	EditorInterface.mark_scene_as_unsaved()
 	refresh_view()
+
+
+## Populates source button label and signal dropdown for NODE_SIGNAL trigger mode.
+func _refresh_signal_source_controls() -> void:
+	_trigger_sig_opt.clear()
+	var src_path: NodePath = current_trigger.signal_source_path
+	_signal_source_btn.text = str(src_path) if not src_path.is_empty() else "[Pick Source...]"
+	var source: Node = current_trigger.get_node_or_null(src_path)
+	if not is_instance_valid(source):
+		_trigger_sig_opt.add_item("(Pick Source Node)")
+		return
+
+	var scr: Script = source.get_script() as Script
+	var seen: Dictionary = {}
+	var sig_id: int = 0
+	var selected_idx: int = -1
+
+	if is_instance_valid(scr):
+		for s: Dictionary in scr.get_script_signal_list():
+			var s_name: String = str(s.get("name", ""))
+			if s_name.is_empty() or s_name.begins_with("@") or seen.has(s_name):
+				continue
+			seen[s_name] = true
+			_trigger_sig_opt.add_item(s_name, sig_id)
+			_trigger_sig_opt.set_item_metadata(sig_id, s_name)
+			if s_name == String(current_trigger.trigger_signal_name):
+				selected_idx = sig_id
+			sig_id += 1
+
+	for s: Dictionary in source.get_signal_list():
+		var s_name: String = str(s.get("name", ""))
+		if s_name.is_empty() or s_name.begins_with("@") or seen.has(s_name):
+			continue
+		seen[s_name] = true
+		_trigger_sig_opt.add_item(s_name, sig_id)
+		_trigger_sig_opt.set_item_metadata(sig_id, s_name)
+		if s_name == String(current_trigger.trigger_signal_name):
+			selected_idx = sig_id
+		sig_id += 1
+
+	if selected_idx >= 0:
+		_trigger_sig_opt.selected = selected_idx
+	elif _trigger_sig_opt.item_count > 0:
+		_trigger_sig_opt.selected = 0
+		if current_trigger.trigger_signal_name.is_empty():
+			var first_sig: String = str(_trigger_sig_opt.get_item_metadata(0))
+			current_trigger.trigger_signal_name = StringName(first_sig)
+
+
+## Updates [member EventSequenceTrigger.trigger_mode] from top toolbar dropdown.
+func _on_trigger_mode_selected(idx: int) -> void:
+	if _updating_ui or not is_instance_valid(current_trigger):
+		return
+	current_trigger.trigger_mode = idx as EventSequenceTrigger.TriggerMode
+	EditorInterface.mark_scene_as_unsaved()
+	refresh_view()
+
+
+## Assigns currently selected editor node as external signal trigger source.
+func _on_use_selected_source_pressed() -> void:
+	if not is_instance_valid(current_trigger):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	var nodes: Array[Node] = selection.get_selected_nodes()
+	if nodes.is_empty():
+		return
+	var picked: Node = nodes[0]
+	if not is_instance_valid(picked) or picked == current_trigger:
+		return
+	current_trigger.signal_source_path = current_trigger.get_path_to(picked)
+	current_trigger.trigger_signal_name = &""
+	EditorInterface.mark_scene_as_unsaved()
+	refresh_view()
+
+
+## Updates [member EventSequenceTrigger.trigger_signal_name] from signal dropdown.
+func _on_trigger_sig_selected(idx: int) -> void:
+	if _updating_ui or not is_instance_valid(current_trigger):
+		return
+	var sig_meta: Variant = _trigger_sig_opt.get_item_metadata(idx)
+	var sig_name: String = sig_meta if sig_meta is String else ""
+	current_trigger.trigger_signal_name = StringName(sig_name)
+	EditorInterface.mark_scene_as_unsaved()
 
 
 ## Updates activator collision mask bit when a layer checkbox is toggled.

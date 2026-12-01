@@ -9,17 +9,20 @@ const MAT_STEP: String = "step_line"
 const MAT_COND: String = "cond_line"
 ## Material key for node parameter argument lines (Magenta).
 const MAT_PARAM: String = "param_line"
+## Material key for signal source input lines (Green).
+const MAT_SOURCE: String = "source_line"
 ## Length of 3D arrowhead fins in meters.
 const ARROW_SIZE: float = 0.35
 ## Half-width spread of 3D arrowhead fins in meters.
 const ARROW_SPREAD: float = 0.14
 
 
-## Registers unshaded line materials for step, condition, and parameter links.
+## Registers unshaded line materials for step, condition, parameter, and source links.
 func _init() -> void:
 	create_material(MAT_STEP, Color(1.0, 0.75, 0.15, 0.95), false, true)
 	create_material(MAT_COND, Color(0.2, 0.85, 1.0, 0.95), false, true)
 	create_material(MAT_PARAM, Color(0.95, 0.3, 0.9, 0.95), false, true)
+	create_material(MAT_SOURCE, Color(0.25, 0.95, 0.45, 0.95), false, true)
 
 
 ## Returns true if [param for_node_3d] is an [EventSequenceTrigger].
@@ -41,6 +44,18 @@ func _redraw(gizmo: EditorNode3DGizmo) -> void:
 		return
 
 	var inv_xform: Transform3D = trigger.global_transform.affine_inverse()
+
+	if (
+		trigger.trigger_mode == EventSequenceTrigger.TriggerMode.NODE_SIGNAL
+		and not trigger.signal_source_path.is_empty()
+	):
+		var src_node: Node3D = trigger.get_node_or_null(trigger.signal_source_path) as Node3D
+		if is_instance_valid(src_node):
+			var source_lines: PackedVector3Array = PackedVector3Array()
+			var start_local: Vector3 = inv_xform * src_node.global_position
+			_append_arrow(source_lines, start_local, Vector3.ZERO)
+			if not source_lines.is_empty():
+				gizmo.add_lines(source_lines, get_material(MAT_SOURCE, gizmo), false)
 
 	var cond_lines: PackedVector3Array = PackedVector3Array()
 	for cond: EventCondition in trigger.conditions:
