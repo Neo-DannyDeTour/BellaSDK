@@ -64,6 +64,19 @@ static func find_first_child_of_type(node: Node, target_type: Variant) -> Node:
 	return null
 
 
+## Recursively finds the first descendant matching [param target_type].
+static func find_descendant_of_type(node: Node, target_type: Variant) -> Node:
+	if not is_instance_valid(node):
+		return null
+	for child: Node in node.get_children():
+		if is_instance_of(child, target_type):
+			return child
+		var found: Node = find_descendant_of_type(child, target_type)
+		if is_instance_valid(found):
+			return found
+	return null
+
+
 ## Collects all immediate children matching [param target_type].
 static func find_children_of_type(node: Node, target_type: Variant) -> Array[Node]:
 	var result: Array[Node] = []

@@ -185,6 +185,7 @@ func _update_display_mode_buttons(active_mode: int) -> void:
 	)
 	borderless_button.set_pressed_no_signal(active_mode == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	windowed_button.set_pressed_no_signal(active_mode == DisplayServer.WINDOW_MODE_WINDOWED)
+	#resolution_options.disabled = active_mode != DisplayServer.WINDOW_MODE_WINDOWED
 
 
 ## Updates VSync toggle button states without emitting signals.
@@ -260,9 +261,7 @@ func _on_resolution_selected(index: int) -> void:
 	var label: String = resolution_options.get_item_text(index)
 	var res: Vector2i = _parse_resolution_label(label)
 	print("DisplaySection: Player selected resolution -> ", res)
-	GlobalSettings.save_setting("Settings", "resolution_user_set", true, false)
-	GraphicsManager.set_setting("resolution_x", res.x, false)
-	GraphicsManager.set_setting("resolution_y", res.y, true)
+	GraphicsManager.set_resolution(res)
 	display_settings_changed.emit()
 
 

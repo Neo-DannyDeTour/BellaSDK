@@ -396,11 +396,9 @@ func _on_node_added(node: Node) -> void:
 		return
 
 	if node.is_in_group(&"sunshine_clouds"):
-		var clouds_tier: StringName = StringName(
-			_get_config_str("clouds", VideoConfig.DEFAULT_CLOUDS)
-		)
-		if node.has_method(&"set_quality_tier"):
-			node.call(&"set_quality_tier", clouds_tier)
+		var tree: SceneTree = get_tree()
+		if is_instance_valid(tree):
+			VideoApplier._apply_gameplay_clouds(tree, active_config)
 		if node.has_method(&"set_suspended"):
 			node.call(&"set_suspended", is_diorama_active)
 
@@ -483,3 +481,22 @@ func _get_config_float(key: String, default_val: float) -> float:
 func _get_config_str(key: String, default_val: String) -> String:
 	var raw: Variant = active_config.get(key, default_val)
 	return str(raw) if raw != null else default_val
+
+
+## Updates window resolution width and height atomically and applies display settings.
+func set_resolution(resolution: Vector2i) -> void:
+	var cur_x: int = _get_config_int("resolution_x", VideoConfig.DEFAULT_RES_X)
+	var cur_y: int = _get_config_int("resolution_y", VideoConfig.DEFAULT_RES_Y)
+	if cur_x == resolution.x and cur_y == resolution.y:
+		return
+
+	active_config["resolution_x"] = resolution.x
+	active_config["resolution_y"] = resolution.y
+	GlobalSettings.save_setting("Settings", "resolution_user_set", true, false)
+	GlobalSettings.save_setting("Settings", "resolution_x", resolution.x, false)
+	GlobalSettings.save_setting("Settings", "resolution_y", resolution.y, true)
+
+	apply_display_settings()
+	if not is_diorama_active:
+		commit_gameplay_pipeline()
+	settings_changed.emit(active_config)
