@@ -1,18 +1,6 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene format=3 uid="uid://8rbkv27ru321"]
 
-[ext_resource type="Shader" path="res://shaders/fluted_glass.gdshader" id="1_fluted"]
-
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
-sky_horizon_color = Color(0.646, 0.656, 0.671, 1)
-ground_horizon_color = Color(0.646, 0.656, 0.671, 1)
-
-[sub_resource type="Sky" id="Sky_env"]
-sky_material = SubResource("ProceduralSkyMaterial_sky")
-
-[sub_resource type="Environment" id="Environment_main"]
-background_mode = 2
-sky = SubResource("Sky_env")
-tonemap_mode = 2
+[ext_resource type="Shader" uid="uid://dhc3n0f401uak" path="res://shaders/fluted_glass.gdshader" id="1_fluted"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_fluted"]
 render_priority = 0
@@ -27,7 +15,7 @@ shader_parameter/roughness = 0.1
 shader_parameter/glass_tint = Color(0.92, 0.97, 1, 0.12)
 
 [sub_resource type="QuadMesh" id="QuadMesh_glass"]
-size = Vector2(3.2, 2.0)
+size = Vector2(3.2, 2)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_red"]
 albedo_color = Color(0.95, 0.22, 0.22, 1)
@@ -53,49 +41,27 @@ roughness = 0.3
 inner_radius = 0.28
 outer_radius = 0.5
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
-albedo_color = Color(0.18, 0.2, 0.24, 1)
-roughness = 0.75
+[node name="TestFlutedGlass" type="Node3D" unique_id=657486657]
 
-[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
-size = Vector2(14, 14)
-
-[node name="TestFlutedGlass" type="Node3D"]
-
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("Environment_main")
-
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 2.5, 4, 3.5)
-shadow_enabled = true
-
-[node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 1.35, 3.1)
-fov = 50.0
-
-[node name="FlutedGlassPane" type="MeshInstance3D" parent="."]
+[node name="FlutedGlassPane" type="MeshInstance3D" parent="." unique_id=1409022283]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
 material_override = SubResource("ShaderMaterial_fluted")
 cast_shadow = 0
 mesh = SubResource("QuadMesh_glass")
 
-[node name="BackgroundProps" type="Node3D" parent="."]
+[node name="BackgroundProps" type="Node3D" parent="." unique_id=807488269]
 
-[node name="PillarLeft" type="MeshInstance3D" parent="BackgroundProps"]
+[node name="PillarLeft" type="MeshInstance3D" parent="BackgroundProps" unique_id=1355141321]
 transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, -0.95, 0.9, -1.6)
 material_override = SubResource("StandardMaterial3D_red")
 mesh = SubResource("BoxMesh_pillar")
 
-[node name="SphereCenter" type="MeshInstance3D" parent="BackgroundProps"]
+[node name="SphereCenter" type="MeshInstance3D" parent="BackgroundProps" unique_id=398931045]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -1.35)
 material_override = SubResource("StandardMaterial3D_gold")
 mesh = SubResource("SphereMesh_orb")
 
-[node name="TorusRight" type="MeshInstance3D" parent="BackgroundProps"]
+[node name="TorusRight" type="MeshInstance3D" parent="BackgroundProps" unique_id=851204484]
 transform = Transform3D(0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, -0.433013, 0.75, 0.95, 1.25, -1.5)
 material_override = SubResource("StandardMaterial3D_teal")
 mesh = SubResource("TorusMesh_ring")
-
-[node name="Floor" type="MeshInstance3D" parent="BackgroundProps"]
-material_override = SubResource("StandardMaterial3D_floor")
-mesh = SubResource("PlaneMesh_floor")

@@ -55,6 +55,7 @@
 [ext_resource type="PackedScene" uid="uid://4m1edbr3oqv5" path="res://triggers/trigger_hint.tscn" id="53_ol82b"]
 [ext_resource type="PackedScene" uid="uid://36tm5fsdgnad" path="res://environment/accessible_label_body.tscn" id="54_w467f"]
 [ext_resource type="PackedScene" path="res://interactables/pickable_oil_drum_green.tscn" id="55_0j0ri"]
+[ext_resource type="Script" uid="uid://cc3pelx0p0hs0" path="res://environment/static_mesh_batcher.gd" id="56_batcher"]
 
 [sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_kja8q"]
 panorama = ExtResource("1_t0tlv")
@@ -1630,7 +1631,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 1.8355883, 0.8748
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
-shadow_enabled = true
 
 [node name="Apply_Light8" parent="Lights" unique_id=1315958823 instance=ExtResource("32_10yb5")]
 transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258, 0, 0.9659258, 0.25881904, -4.371139e-08, 1.5206349, 4.3282604, -8.473009)
@@ -1639,7 +1639,6 @@ transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
-shadow_enabled = true
 
 [node name="Apply_Light9" parent="Lights" unique_id=662007761 instance=ExtResource("32_10yb5")]
 transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258, 0, 0.9659258, 0.25881904, -4.371139e-08, 7.553853, 4.3282604, -8.473009)
@@ -1648,7 +1647,6 @@ transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
-shadow_enabled = true
 
 [node name="Apply_Light10" parent="Lights" unique_id=1460301258 instance=ExtResource("32_10yb5")]
 transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258, 0, 0.9659258, 0.25881904, -4.371139e-08, 13.509912, 4.3282604, -8.473009)
@@ -1657,7 +1655,6 @@ transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
-shadow_enabled = true
 
 [node name="Apply_Light5" parent="Lights" unique_id=1612911720 instance=ExtResource("32_10yb5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 1.8355883, 6.250375)
@@ -1666,7 +1663,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 1.8355883, 6.2503
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
-shadow_enabled = true
 
 [node name="Apply_Light6" parent="Lights" unique_id=217191568 instance=ExtResource("32_10yb5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 5.904278, 4.044298)
@@ -1675,7 +1671,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 5.904278, 4.04429
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
-shadow_enabled = true
 
 [node name="Apply_Light11" parent="Lights" unique_id=1429939692 instance=ExtResource("32_10yb5")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 19.714788, 2.8968754, 3.462603)
@@ -1684,7 +1679,6 @@ transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 19.7
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
-shadow_enabled = true
 
 [node name="Apply_Light7" parent="Lights" unique_id=2046935873 instance=ExtResource("32_10yb5")]
 transform = Transform3D(0, 0, 1.0000001, 0, 1, 0, -1.0000001, 0, 0, 13.26716, 4.4681077, 8.0308)
@@ -1693,7 +1687,6 @@ transform = Transform3D(0, 0, 1.0000001, 0, 1, 0, -1.0000001, 0, 0, 13.26716, 4.
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
-shadow_enabled = true
 
 [node name="Boxs_Cables" parent="." unique_id=835119832 groups=["not_climbable"] instance=ExtResource("33_17cqg")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -2.031752, 2.3109965, -7.385595)
@@ -1712,7 +1705,7 @@ transform = Transform3D(-1, 0, 8.742278e-08, 4.371139e-08, 0.8660254, 0.5, -7.57
 light_color = Color(0.8039216, 1, 1, 1)
 light_energy = 16.0
 shadow_enabled = true
-spot_range = 4096.0
+spot_range = 60.0
 
 [node name="Shack" type="Node3D" parent="." unique_id=465905829]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.194672, 2.3841858e-07, 0.13223338)
@@ -2057,3 +2050,7 @@ Press tilde to open dee-bug menu."
 transform = Transform3D(0.5424285, 0, -0.84010196, 0, 1, 0, 0.84010196, 0, 0.5424285, 2.2152977, 2.5072021, 2.374266)
 continuous_cd = false
 angular_damp = 0.0
+
+[node name="StaticMeshBatcher" type="Node3D" parent="." unique_id=1447393478]
+script = ExtResource("56_batcher")
+target_branches = Array[NodePath]([NodePath("../Columns"), NodePath("../SecondFloor"), NodePath("../Floor"), NodePath("../Walls_concrete"), NodePath("../Walls_painted"), NodePath("../Shack"), NodePath("../Cables"), NodePath("../Cables2"), NodePath("../Pipes"), NodePath("../Sandbags"), NodePath("../Sandbags2"), NodePath("../Support_Platform")])

@@ -1,0 +1,255 @@
+[gd_scene format=3 uid="uid://b11gn1s05ro08"]
+
+[ext_resource type="PackedScene" uid="uid://2db87kewe2f2" path="res://player/player.tscn" id="1_6b5xw"]
+[ext_resource type="RDShaderFile" uid="uid://dx1y5cye1m1hu" path="res://addons/SunshineClouds2/SunshineCloudsCompute.glsl" id="1_g68kj"]
+[ext_resource type="PackedScene" path="res://interactables/fence_door.tscn" id="2_hidtk"]
+[ext_resource type="PackedScene" uid="uid://bv1j26yk0r8ms" path="res://props/garage_tables/garage_table_rusty_1_2m.tscn" id="2_jb4rc"]
+[ext_resource type="CompressedTexture3D" uid="uid://dei12lsgrjpyu" path="res://addons/SunshineClouds2/NoiseTextures/curl_noise_varied.tga" id="2_nsxex"]
+[ext_resource type="PackedScene" path="res://props/gas_lamp/gas_lamp.tscn" id="3_4myk8"]
+[ext_resource type="CompressedTexture3D" uid="uid://b3uyfsp4in821" path="res://addons/SunshineClouds2/NoiseTextures/bluenoise_Dither.png" id="3_c6p2k"]
+[ext_resource type="PackedScene" uid="uid://rc2bjbq0sf5m" path="res://assets/models/chain_link_fence_kit/fence_door_bay_4m.glb" id="3_pv7r2"]
+[ext_resource type="PackedScene" uid="uid://bip3yl2m5cgyg" path="res://assets/models/chain_link_fence_kit/fence_straight_4m.glb" id="4_3fhxm"]
+[ext_resource type="PackedScene" path="res://interactables/pickable_tin_can.tscn" id="4_toj6q"]
+[ext_resource type="Texture2D" uid="uid://de2nsujnhdlg0" path="res://addons/SunshineClouds2/NoiseTextures/ExtraLargeScaleNoise.tres" id="4_vh38e"]
+[ext_resource type="Texture2D" uid="uid://g02m2ewpwusq" path="res://addons/SunshineClouds2/NoiseTextures/HeightGradient.tres" id="5_5gxxe"]
+[ext_resource type="PackedScene" uid="uid://duhfa76y4aubr" path="res://assets/VisTEST/2. Modular_Models/Columns/column.tscn" id="5_pv7r2"]
+[ext_resource type="NoiseTexture3D" uid="uid://6ed3lvlpbqmg" path="res://addons/SunshineClouds2/NoiseTextures/LargeScaleNoise.tres" id="6_1y7qr"]
+[ext_resource type="PackedScene" uid="uid://q2hchnwur7h3" path="res://assets/VisTEST/2. Modular_Models/Props/wood_beam.tscn" id="6_3fhxm"]
+[ext_resource type="NoiseTexture3D" uid="uid://dxyewgt7o40m0" path="res://addons/SunshineClouds2/NoiseTextures/MediumScaleNoise.tres" id="7_dhx0k"]
+[ext_resource type="RDShaderFile" uid="uid://cqhejbalsrvjp" path="res://addons/SunshineClouds2/SunshineCloudsPostCompute.glsl" id="8_e5m0u"]
+[ext_resource type="RDShaderFile" uid="uid://crfpk8ta4qxsk" path="res://addons/SunshineClouds2/SunshineCloudsPreCompute.glsl" id="9_2pryv"]
+[ext_resource type="Script" uid="uid://dnblgqynq1t7l" path="res://addons/SunshineClouds2/SunshineClouds.gd" id="10_oghew"]
+[ext_resource type="NoiseTexture3D" uid="uid://bnck2kxeg5bkg" path="res://addons/SunshineClouds2/NoiseTextures/SmallScaleNoise.tres" id="11_6cv33"]
+[ext_resource type="PackedScene" uid="uid://rwrkhcgtcnw4" path="res://interactables/note_item.tscn" id="13_5ne6t"]
+[ext_resource type="PackedScene" uid="uid://dxl3sg0aratwv" path="res://interactables/wall_generator.tscn" id="14_2hipw"]
+[ext_resource type="PackedScene" path="res://props/soviet_wooden_chair/soviet_wooden_chair.tscn" id="15_1cl20"]
+[ext_resource type="PackedScene" uid="uid://xbtemyx34n5w" path="res://assets/models/chain_link_fence_kit/fence_door_bay_compact.glb" id="16_1cl20"]
+[ext_resource type="PackedScene" path="res://props/factory_workshop/warehouse_shelf.tscn" id="16_h033c"]
+[ext_resource type="PackedScene" uid="uid://5td8xr46tw16" path="res://props/silo_tower_kit/silo_tower_modular.tscn" id="17_h033c"]
+[ext_resource type="PackedScene" uid="uid://ba4l00wwbw7mp" path="res://assets/VisTEST/2. Modular_Models/Props/table.tscn" id="17_w3vcm"]
+[ext_resource type="PackedScene" uid="uid://byp862qi7tgjd" path="res://assets/models/chain_link_fence_kit/fence_straight_4m_h1m.glb" id="17_wv43l"]
+[ext_resource type="PackedScene" path="res://interactables/floor_grate_door.tscn" id="20_w3vcm"]
+[ext_resource type="PackedScene" path="res://interactables/combination_lock_v2.tscn" id="20_wv43l"]
+[ext_resource type="Texture2D" uid="uid://bku2uhuifq78y" path="res://assets/textures/notes/note_pass_451.png" id="22_5gxxe"]
+[ext_resource type="PackedScene" path="res://interactables/pickable_noodle_cup.tscn" id="32_nsxex"]
+[ext_resource type="PackedScene" path="res://interactables/pickable_white_plate.tscn" id="33_c6p2k"]
+[ext_resource type="PackedScene" path="res://props/boxes_covered_in_cloth/boxes_covered_in_cloth.tscn" id="34_vh38e"]
+[ext_resource type="PackedScene" path="res://interactables/pickable_old_mattress.tscn" id="35_1y7qr"]
+[ext_resource type="PackedScene" uid="uid://bt2yp0m8wpona" path="res://triggers/event_sequence_trigger.tscn" id="36_1y7qr"]
+[ext_resource type="Script" uid="uid://cqxhxsogcj5qt" path="res://addons/detour_event_sequencer/event_step.gd" id="37_dhx0k"]
+
+[sub_resource type="Environment" id="Environment_534t5"]
+
+[sub_resource type="CompositorEffect" id="CompositorEffect_e14jh"]
+resource_local_to_scene = false
+resource_name = ""
+enabled = true
+effect_callback_type = 3
+access_resolved_color = true
+access_resolved_depth = true
+needs_motion_vectors = true
+needs_normal_roughness = false
+script = ExtResource("10_oghew")
+clouds_coverage = 0.704
+accumulation_decay = 0.8
+extra_large_noise_scale = 358616.66
+large_noise_scale = 115173.296
+dither_noise = ExtResource("3_c6p2k")
+height_gradient = ExtResource("5_5gxxe")
+extra_large_noise_patterns = ExtResource("4_vh38e")
+large_scale_noise = ExtResource("6_1y7qr")
+medium_scale_noise = ExtResource("7_dhx0k")
+small_scale_noise = ExtResource("11_6cv33")
+curl_noise = ExtResource("2_nsxex")
+max_step_count = 64.0
+max_lighting_steps = 8.0
+shadow_steps = 4
+pre_pass_compute_shader = ExtResource("9_2pryv")
+compute_shader = ExtResource("1_g68kj")
+post_pass_compute_shader = ExtResource("8_e5m0u")
+wind_direction = Vector3(1, 0, 1)
+directional_lights_data = Array[Vector4]([Vector4(0.408, 0.816, 0.408, 16), Vector4(1, 1, 1, 1)])
+
+[sub_resource type="Compositor" id="Compositor_43pkv"]
+compositor_effects = Array[CompositorEffect]([SubResource("CompositorEffect_e14jh")])
+
+[sub_resource type="Resource" id="Resource_e5m0u"]
+script = ExtResource("37_dhx0k")
+target_path = NodePath("../FenceDoor")
+method_name = &"unlock_door"
+
+[node name="GameTest" type="Node3D" unique_id=1151732510]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=488358444]
+environment = SubResource("Environment_534t5")
+compositor = SubResource("Compositor_43pkv")
+
+[node name="Player" parent="." unique_id=1502339238 instance=ExtResource("1_6b5xw")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1600409, 0.6499988, 2.6630626)
+
+[node name="FenceDoor" parent="." unique_id=1158060810 instance=ExtResource("2_hidtk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.3039079, 0.15, 0.08155513)
+is_locked = true
+
+[node name="fence_door_bay_4m" parent="." unique_id=119213400 instance=ExtResource("3_pv7r2")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.306908, 0.15, 0.08155513)
+
+[node name="fence_straight_4m" parent="." unique_id=2039309969 instance=ExtResource("4_3fhxm")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.57233, 0.15, 0.08155513)
+
+[node name="Wood_Structure" parent="." unique_id=1125850334 instance=ExtResource("6_3fhxm")]
+transform = Transform3D(1, 0, 0, 0, -9.7411416e-08, -0.99999994, 0, 2.2285135, -4.3711385e-08, 1.8458962, 3.85, -3.981458)
+
+[node name="Wood_Structure2" parent="." unique_id=2088823967 instance=ExtResource("6_3fhxm")]
+transform = Transform3D(1, 0, 0, 0, -9.7411416e-08, -0.99999994, 0, 2.2285135, -4.3711385e-08, 2.8458962, 3.85, -3.981458)
+
+[node name="Wood_Structure3" parent="." unique_id=944581610 instance=ExtResource("6_3fhxm")]
+transform = Transform3D(1, 0, 0, 0, -9.7411416e-08, -0.99999994, 0, 2.2285135, -4.3711385e-08, -0.15410376, 3.85, -4.248918)
+
+[node name="Wood_Structure4" parent="." unique_id=483487260 instance=ExtResource("6_3fhxm")]
+transform = Transform3D(1, 0, 0, 0, -9.7411416e-08, -0.99999994, 0, 2.2285135, -4.3711385e-08, 0.84589624, 3.85, -4.248918)
+
+[node name="Boxes_covered_in_cloth_marker" type="Marker3D" parent="." unique_id=304622154]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.6105237, 1.9302306)
+
+[node name="NoteItem" parent="." unique_id=817414519 instance=ExtResource("13_5ne6t")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7226546, 0.17500201, 2.4758239)
+collision_layer = 4
+collision_mask = 0
+note_texture = ExtResource("22_5gxxe")
+
+[node name="CSGCombiner3D2" type="CSGCombiner3D" parent="." unique_id=1005519627]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.532885, 9.536743e-07, -33.68171)
+use_collision = true
+
+[node name="CSGBox3D" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=2081509212]
+size = Vector3(13.353516, 1, 21.663086)
+
+[node name="CSGBox3D2" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=2065022559]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.966505, 0.6, -7.5873566)
+size = Vector3(3.5, 0.25, 6.5)
+
+[node name="CSGBox3D3" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=930081583]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.0695553, 0.872905, -7.821251)
+size = Vector3(3, 0.25, 6)
+
+[node name="CSGBox3D4" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=743100340]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.480871, 1.063771, -8.08289)
+size = Vector3(13.322632, 0.25, 5.5)
+
+[node name="CSGBox3D8" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=920896187]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.027838, 1.063771, -2.5278702)
+size = Vector3(10.228699, 0.25, 5.5)
+
+[node name="CSGBox3D5" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=2076895644]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.548178, 3.5127187, -3.1779785)
+size = Vector3(1, 4.8270874, 6.644043)
+
+[node name="CSGBox3D9" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=60062697]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.245932, 2.6470876, -0.47790527)
+size = Vector3(9.604492, 3.0958252, 1.2438965)
+
+[node name="CSGBox3D10" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=1561007088]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.942465, 2.6470876, -3.0031128)
+size = Vector3(0.9975586, 3.0958252, 6.2943115)
+
+[node name="CSGBox3D7" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=1614843651]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.736166, 3.8283315, -6)
+size = Vector3(2.6240234, 0.7333374, 1)
+
+[node name="CSGBox3D6" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=1529834024]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.474329, 2.6470876, -6)
+size = Vector3(6.300537, 3.0958252, 1)
+
+[node name="CSGBox3D" type="CSGBox3D" parent="CSGCombiner3D2/CSGBox3D6" unique_id=386080622]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.112528324, 0)
+operation = 2
+size = Vector3(4, 1.3959961, 1)
+
+[node name="WallGenerator" parent="CSGCombiner3D2" unique_id=1081908824 instance=ExtResource("14_2hipw")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 15.528173, 4.931649, -1.454586)
+
+[node name="SovietWoodenChair" parent="CSGCombiner3D2" unique_id=445791281 instance=ExtResource("15_1cl20")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 11.404675, 1.1887722, -3.5702248)
+
+[node name="fence_door_bay_compact" parent="CSGCombiner3D2" unique_id=532041843 instance=ExtResource("16_1cl20")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 16.75007, 1.188772, -8.393833)
+
+[node name="FenceDoor" parent="CSGCombiner3D2" unique_id=1846008819 instance=ExtResource("2_hidtk")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 16.72775, 1.1887715, -8.365566)
+
+[node name="fence_straight_4m_h1m" parent="." unique_id=1364260805 instance=ExtResource("17_wv43l")]
+transform = Transform3D(1, 0, 0, 0, -1, -8.742278e-08, 0, 8.742278e-08, -1, 3.5658476, 3.6132247, 0.082)
+
+[node name="fence_straight_4m_h1m2" parent="." unique_id=313784237 instance=ExtResource("17_wv43l")]
+transform = Transform3D(1, 0, 0, 0, -1, -8.742278e-08, 0, 8.742278e-08, -1, -3.3782465, 3.6071534, 0.082)
+
+[node name="WarehouseShelf" parent="." unique_id=1253843937 instance=ExtResource("16_h033c")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 25.765469, 1.1887722, -37.58899)
+
+[node name="Table" parent="." unique_id=2125915973 instance=ExtResource("17_w3vcm")]
+transform = Transform3D(-6.556708e-08, 0, 1.5, 0, 1.5, 0, -1.5, 0, -6.556708e-08, 28.48545, 1.1887729, -38.56583)
+
+[node name="FloorGrateDoor" parent="." unique_id=1608572891 instance=ExtResource("20_w3vcm")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 1.962111, -0.0836668, -1.7681651)
+
+[node name="CombinationLock" parent="." unique_id=1921903676 instance=ExtResource("20_wv43l")]
+transform = Transform3D(1, 0, 0, 0, 0.9737148, 0.22777058, 0, -0.22777058, 0.9737148, -3.7472472, 1.0115129, 0.15378544)
+
+[node name="PickableNoodleCup" parent="." unique_id=1273288758 instance=ExtResource("32_nsxex")]
+transform = Transform3D(-0.96731794, 0, 0.25356647, 0, 1, 0, -0.25356647, 0, -0.96731794, -0.9909388, 0.9900021, 4.670916)
+
+[node name="PickableWhitePlate" parent="." unique_id=1026612056 instance=ExtResource("33_c6p2k")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7592679, 0.9500021, 4.861148)
+
+[node name="BoxesCoveredInCloth" parent="." unique_id=761354459 instance=ExtResource("34_vh38e")]
+transform = Transform3D(-0.9659258, 0, -0.25881907, 0, 1, 0, 0.25881907, 0, -0.9659258, 1.2550111, 4.099998, 2.808786)
+
+[node name="BoxesCoveredInCloth2" parent="." unique_id=37777575 instance=ExtResource("34_vh38e")]
+transform = Transform3D(0.123390585, 0, -0.9923582, 0, 1, 0, 0.9923582, 0, 0.123390585, -0.12839842, 4.099998, 3.026526)
+
+[node name="BoxesCoveredInCloth3" parent="." unique_id=1205457644 instance=ExtResource("34_vh38e")]
+transform = Transform3D(0.86023724, 0, -0.5098939, 0, 1, 0, 0.5098939, 0, 0.86023724, -1.7547252, 4.099998, 2.48879)
+
+[node name="PickableOldMattress" parent="." unique_id=300172625 instance=ExtResource("35_1y7qr")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.711994, 0.150002, 1.9373219)
+
+[node name="SiloTowerModular" parent="." unique_id=535398979 instance=ExtResource("17_h033c")]
+transform = Transform3D(-1, 0, 8.940697e-08, 0, 1, 0, -8.940697e-08, 0, -1, 0.060465336, -0.18744564, 0.07133961)
+
+[node name="GarageTableRusty1_2m" parent="." unique_id=485501566 instance=ExtResource("2_jb4rc")]
+transform = Transform3D(1.8105216, 0, -0.23103471, 0, 1, 0, 0.3542707, 0, 1.1807168, -0.42613375, 0.15000212, 5.035363)
+
+[node name="GasLamp" parent="." unique_id=2052274151 instance=ExtResource("3_4myk8")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16487443, 0.9300022, 5.1513996)
+
+[node name="PickableTinCan" parent="." unique_id=258756378 instance=ExtResource("4_toj6q")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38083422, 0.9900021, 5.113357)
+instance_tint = Color(1, 1, 1, 1)
+
+[node name="PickableTinCan2" parent="." unique_id=650575279 instance=ExtResource("4_toj6q")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6126333, 0.9900021, 5.1507072)
+instance_tint = Color(1, 1, 1, 1)
+
+[node name="Column" parent="." unique_id=1615660587 instance=ExtResource("5_pv7r2")]
+transform = Transform3D(1, 0, 0, 0, 0.4694723, 0, 0, 0, 1, 5.608366, 0.2311101, 0.3397683)
+
+[node name="Column2" parent="." unique_id=1653303372 instance=ExtResource("5_pv7r2")]
+transform = Transform3D(4.624207, 0, 0, 0, 0.4694723, 0, 0, 0, 1, -1.2463756, 0.2311101, 0.3397683)
+
+[node name="Column3" parent="." unique_id=1065140828 instance=ExtResource("5_pv7r2")]
+transform = Transform3D(1, 0, 0, 0, 0.4694723, 0, 0, 0, 1, -5.913967, 0.2311101, 0.3397683)
+
+[node name="UnlockFenceDoorTrigger" parent="." unique_id=1446420347 instance=ExtResource("36_1y7qr")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.7916207, 0.9625546, 0.3969283)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+trigger_mode = 1
+signal_source_path = NodePath("../CombinationLock")
+trigger_signal_name = &"unlocked"
+steps = Array[ExtResource("37_dhx0k")]([SubResource("Resource_e5m0u")])
+trigger_size = Vector3(1.35, 2, 0.455)
+auto_consume_on_entry = false
+trigger_text = "Unlock the first door"
