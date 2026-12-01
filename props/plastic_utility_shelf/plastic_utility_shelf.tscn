@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://hnueh15tk7uj"]
+
+[ext_resource type="PackedScene" uid="uid://b2vwi5q1pp7ca" path="res://assets/models/plastic_utility_shelf/plastic_utility_shelf.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/molded_charcoal_plastic/molded_charcoal_plastic.tres" id="2_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_deck"]
+size = Vector3(1, 0.056, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_post"]
+size = Vector3(0.044, 2, 0.044)
+
+[node name="PlasticUtilityShelf" type="StaticBody3D" unique_id=798845404]
+collision_mask = 0
+
+[node name="Model" parent="." unique_id=1964243461 instance=ExtResource("1_glb")]
+
+[node name="PlasticUtilityShelf" parent="Model" index="0" unique_id=877828882]
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="DeckCollider0" type="CollisionShape3D" parent="." unique_id=1390062312]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+shape = SubResource("BoxShape3D_deck")
+
+[node name="DeckCollider1" type="CollisionShape3D" parent="." unique_id=1062798176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.538, 0)
+shape = SubResource("BoxShape3D_deck")
+
+[node name="DeckCollider2" type="CollisionShape3D" parent="." unique_id=409384297]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.016, 0)
+shape = SubResource("BoxShape3D_deck")
+
+[node name="DeckCollider3" type="CollisionShape3D" parent="." unique_id=1828939452]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.494, 0)
+shape = SubResource("BoxShape3D_deck")
+
+[node name="DeckCollider4" type="CollisionShape3D" parent="." unique_id=2109209922]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.972, 0)
+shape = SubResource("BoxShape3D_deck")
+
+[node name="PostColliderFL" type="CollisionShape3D" parent="." unique_id=70803419]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.47, 1, 0.195)
+shape = SubResource("BoxShape3D_post")
+
+[node name="PostColliderFR" type="CollisionShape3D" parent="." unique_id=2028975756]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, 1, 0.195)
+shape = SubResource("BoxShape3D_post")
+
+[node name="PostColliderBL" type="CollisionShape3D" parent="." unique_id=1233296547]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.47, 1, -0.195)
+shape = SubResource("BoxShape3D_post")
+
+[node name="PostColliderBR" type="CollisionShape3D" parent="." unique_id=264259679]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, 1, -0.195)
+shape = SubResource("BoxShape3D_post")
+
+[editable path="Model"]

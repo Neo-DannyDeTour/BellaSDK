@@ -1,0 +1,52 @@
+[gd_scene format=3 uid="uid://5td8xr46tw16"]
+
+[ext_resource type="PackedScene" uid="uid://bf1t5xy6b50ue" path="res://assets/models/silo_tower_kit/silo_floor_slab.glb" id="1_floor"]
+[ext_resource type="PackedScene" uid="uid://i1i4jn1twgxp" path="res://assets/models/silo_tower_kit/silo_wall_lower.glb" id="2_lower"]
+[ext_resource type="PackedScene" uid="uid://ciulw80ml5k7r" path="res://assets/models/silo_tower_kit/silo_wall_upper_window.glb" id="3_upper"]
+[ext_resource type="PackedScene" uid="uid://csr72vssonxer" path="res://assets/models/silo_tower_kit/silo_mezzanine_slab.glb" id="4_mezz"]
+[ext_resource type="PackedScene" uid="uid://bilx6xvh0xdmc" path="res://assets/models/silo_tower_kit/silo_roof_pendentive.glb" id="5_roof"]
+[ext_resource type="Material" uid="uid://ccsqgtfcladmq" path="res://assets/materials/factory_stained_concrete/factory_stained_concrete.tres" id="6_concrete"]
+[ext_resource type="Material" path="res://assets/models/silo_tower_kit/silo_steel.tres" id="7_steel"]
+[ext_resource type="Material" path="res://assets/models/silo_tower_kit/silo_glass.tres" id="8_glass"]
+
+[node name="SiloTowerModular" type="Node3D" unique_id=535398979]
+
+[node name="FloorSlab" parent="." unique_id=600625529 instance=ExtResource("1_floor")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="silo_floor_slab" parent="FloorSlab" index="0" unique_id=457787533]
+surface_material_override/0 = ExtResource("6_concrete")
+
+[node name="WallLower" parent="." unique_id=712231706 instance=ExtResource("2_lower")]
+
+[node name="silo_wall_lower" parent="WallLower" index="0" unique_id=1756893117]
+surface_material_override/0 = ExtResource("6_concrete")
+
+[node name="WallUpperWindow" parent="." unique_id=9074975 instance=ExtResource("3_upper")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+
+[node name="silo_wall_upper_window" parent="WallUpperWindow" index="0" unique_id=1439073852]
+surface_material_override/0 = ExtResource("6_concrete")
+surface_material_override/1 = ExtResource("7_steel")
+
+[node name="silo_wall_upper_window_glass" parent="WallUpperWindow/silo_wall_upper_window" index="0" unique_id=1036079952]
+surface_material_override/0 = ExtResource("8_glass")
+
+[node name="MezzanineSlab" parent="." unique_id=1354028875 instance=ExtResource("4_mezz")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.8, 0)
+
+[node name="silo_mezzanine_slab" parent="MezzanineSlab" index="0" unique_id=1925783126]
+surface_material_override/0 = ExtResource("6_concrete")
+surface_material_override/1 = ExtResource("7_steel")
+
+[node name="RoofPendentive" parent="." unique_id=513378184 instance=ExtResource("5_roof")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 0)
+
+[node name="silo_roof_pendentive" parent="RoofPendentive" index="0" unique_id=1680081107]
+surface_material_override/0 = ExtResource("6_concrete")
+
+[editable path="FloorSlab"]
+[editable path="WallLower"]
+[editable path="WallUpperWindow"]
+[editable path="MezzanineSlab"]
+[editable path="RoofPendentive"]
