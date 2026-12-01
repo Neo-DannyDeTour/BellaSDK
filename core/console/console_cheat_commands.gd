@@ -119,6 +119,9 @@ const AMMO_TYPE_MAP: Dictionary[String, StringName] = {
 ## Preloaded spectator camera controller script for freecam command.
 const FREECAM_SCRIPT: GDScript = preload("res://core/console/freecam_controller.gd")
 
+## Preloaded crosshair target inspector overlay script for showtarget command.
+const TARGET_INSPECTOR_SCRIPT: GDScript = preload("res://core/console/target_inspector_overlay.gd")
+
 ## Context reference providing output logging and scene tree access.
 var context: ConsoleContext = null
 
@@ -229,6 +232,24 @@ func register_commands(registry: ConsoleCommandRegistry) -> void:
 			"Hides all trigger visualizer meshes (alias).",
 			_cmd_hidetrigger,
 			Callable(),
+			true
+		)
+	)
+	registry.register_command(
+		ConsoleCommand.new(
+			"showtarget",
+			"Toggles crosshair HUD displaying looked-at object name and distance.",
+			_cmd_showtarget,
+			context.get_toggle_options,
+			true
+		)
+	)
+	registry.register_command(
+		ConsoleCommand.new(
+			"picker",
+			"Toggles crosshair target inspector HUD (alias).",
+			_cmd_showtarget,
+			context.get_toggle_options,
 			true
 		)
 	)
@@ -713,6 +734,47 @@ func _set_trigger_visibility(active: bool) -> void:
 
 	var stat: String = "visible." if active else "hidden."
 	context.write("Triggers set to " + stat, "green")
+
+
+## Toggles the crosshair HUD overlay showing the looked-at object name and distance.
+func _cmd_showtarget(args: PackedStringArray) -> void:
+	print("ConsoleCheatCommands: _cmd_showtarget called with args: ", args)
+	var current_active: bool = context.get_toggle_state("showtarget", false)
+	var parsed: Variant = context.parse_toggle_arg(args, current_active, "showtarget")
+	if parsed == null:
+		return
+	var active: bool = parsed == true
+	context.toggle_states["showtarget"] = active
+
+	var raw_overlay: Variant = context.toggle_states.get("_target_inspector_overlay")
+	var overlay: CanvasLayer = raw_overlay as CanvasLayer if raw_overlay is CanvasLayer else null
+
+	if not active:
+		if is_instance_valid(overlay):
+			overlay.queue_free()
+		context.toggle_states["_target_inspector_overlay"] = null
+		context.write("Target inspector deactivated.", "green")
+		return
+
+	if not is_instance_valid(overlay):
+		var tree: SceneTree = context.get_tree()
+		if not is_instance_valid(tree) or not is_instance_valid(tree.root):
+			context.write("SceneTree root unavailable.", "red")
+			context.toggle_states["showtarget"] = false
+			return
+		var overlay_obj: Object = TARGET_INSPECTOR_SCRIPT.new()
+		overlay = overlay_obj as CanvasLayer
+		if not is_instance_valid(overlay):
+			context.write("Failed instantiating TargetInspectorOverlay.", "red")
+			context.toggle_states["showtarget"] = false
+			return
+		overlay.name = "ConsoleTargetInspectorOverlay"
+		tree.root.add_child(overlay)
+		context.toggle_states["_target_inspector_overlay"] = overlay
+
+	if overlay.has_method(&"set_active"):
+		overlay.call(&"set_active", true)
+	context.write("Target inspector activated.", "green")
 
 
 ## Grants an item, weapon, ammo, or keycard directly to the player.
