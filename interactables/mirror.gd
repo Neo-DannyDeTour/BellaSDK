@@ -17,6 +17,9 @@ const REFLECTION_CULL_MASK: int = (
 ## Shared empty compositor resource bypassing global compute passes.
 static var _shared_empty_compositor: Compositor = null
 
+## Shared stripped environment preventing duplicate SDFGI, V-Fog, and SS passes.
+static var _shared_isolated_environment: Environment = null
+
 ## Dimensions of the mirror surface in world units.
 @export var size: Vector2 = Vector2(1.5, 2.0):
 	set(value):
@@ -161,7 +164,19 @@ func _configure_viewport() -> void:
 		_shared_empty_compositor = Compositor.new()
 		_shared_empty_compositor.compositor_effects = []
 	_mirror_camera.compositor = _shared_empty_compositor
-	_mirror_camera.environment = null
+
+	if _shared_isolated_environment == null:
+		_shared_isolated_environment = Environment.new()
+		_shared_isolated_environment.sdfgi_enabled = false
+		_shared_isolated_environment.ssao_enabled = false
+		_shared_isolated_environment.ssil_enabled = false
+		_shared_isolated_environment.ssr_enabled = false
+		_shared_isolated_environment.glow_enabled = false
+		_shared_isolated_environment.volumetric_fog_enabled = false
+		_shared_isolated_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		_shared_isolated_environment.ambient_light_color = Color(0.2, 0.22, 0.28, 1.0)
+		_shared_isolated_environment.ambient_light_energy = 1.0
+	_mirror_camera.environment = _shared_isolated_environment
 
 
 ## Resizes quad mesh, notifier AABB, physics collider, and [SubViewport] resolution.
