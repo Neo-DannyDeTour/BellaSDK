@@ -6,10 +6,12 @@
 [ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="3_2ls84"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_cmsnd"]
+resource_local_to_scene = true
 size = Vector3(0.2, 0.05, 0.2)
 
-[sub_resource type="BoxMesh" id="BoxMesh_8a0pr"]
-size = Vector3(0.2, 0.01, 0.2)
+[sub_resource type="PlaneMesh" id="PlaneMesh_8a0pr"]
+resource_local_to_scene = true
+size = Vector2(0.2, 0.2)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tx8to"]
 render_priority = 0
@@ -29,7 +31,7 @@ script = ExtResource("1_8a0pr")
 shape = SubResource("BoxShape3D_cmsnd")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=234232508]
-mesh = SubResource("BoxMesh_8a0pr")
+mesh = SubResource("PlaneMesh_8a0pr")
 
 [node name="InteractComponent" type="Node" parent="." unique_id=20050436]
 script = ExtResource("1_hvpk8")

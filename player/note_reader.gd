@@ -104,6 +104,7 @@ var _instruction_label: Label = null
 
 ## Pre-allocates inspection quads, materials, and HUD elements on load.
 func _ready() -> void:
+	add_to_group(&"note_reader")
 	set_process(false)
 	set_physics_process(false)
 	#print("NoteReader: Initializing zero-allocation inspection hierarchy.")

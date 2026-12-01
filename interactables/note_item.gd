@@ -88,21 +88,29 @@ func _update_appearance() -> void:
 		var tex_h: float = float(note_texture.get_height())
 		var aspect: float = tex_w / maxf(tex_h, 1.0)
 
+		var target_size: Vector2 = (
+			Vector2(max_size_meters, max_size_meters / aspect)
+			if aspect > 1.0
+			else Vector2(max_size_meters * aspect, max_size_meters)
+		)
+
 		if Engine.is_editor_hint() and not _mesh_node.mesh.resource_local_to_scene:
 			_mesh_node.mesh = _mesh_node.mesh.duplicate()
 
 		if _mesh_node.mesh is PlaneMesh:
-			var plane: PlaneMesh = _mesh_node.mesh if _mesh_node.mesh is PlaneMesh else null
-			if aspect > 1.0:
-				plane.size = Vector2(max_size_meters, max_size_meters / aspect)
-			else:
-				plane.size = Vector2(max_size_meters * aspect, max_size_meters)
+			var plane: PlaneMesh = _mesh_node.mesh as PlaneMesh
+			plane.size = target_size
 		elif _mesh_node.mesh is BoxMesh:
-			var box: BoxMesh = _mesh_node.mesh if _mesh_node.mesh is BoxMesh else null
-			if aspect > 1.0:
-				box.size = Vector3(max_size_meters, 0.005, max_size_meters / aspect)
-			else:
-				box.size = Vector3(max_size_meters * aspect, 0.005, max_size_meters)
+			var box: BoxMesh = _mesh_node.mesh as BoxMesh
+			box.size = Vector3(target_size.x, 0.005, target_size.y)
+
+		if not is_instance_valid(_collision_shape):
+			_collision_shape = get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if is_instance_valid(_collision_shape) and _collision_shape.shape is BoxShape3D:
+			if Engine.is_editor_hint() and not _collision_shape.shape.resource_local_to_scene:
+				_collision_shape.shape = _collision_shape.shape.duplicate()
+			var col_box: BoxShape3D = _collision_shape.shape as BoxShape3D
+			col_box.size = Vector3(target_size.x, 0.05, target_size.y)
 
 		var mat: StandardMaterial3D = (
 			_mesh_node.get_surface_override_material(0) as StandardMaterial3D
@@ -120,7 +128,7 @@ func _update_appearance() -> void:
 func _resolve_note_reader(interactor: Node) -> NoteReader:
 	if not is_instance_valid(interactor):
 		return null
-	var reader: Node = NodeQuery.find_first_child_of_type(interactor, NoteReader)
+	var reader: Node = NodeQuery.find_descendant_of_type(interactor, NoteReader)
 	if is_instance_valid(reader):
 		return reader as NoteReader
 	reader = NodeQuery.find_ancestor_of_type(interactor, NoteReader)

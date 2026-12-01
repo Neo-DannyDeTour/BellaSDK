@@ -2,8 +2,6 @@
 class_name CinderBlock
 extends PickableObject
 
-## Standard hollow CMU dry weight in kilograms.
-const BLOCK_MASS_KG: float = 17.0
 ## Minimum squared velocity in (m/s)^2 to emit impact audio and physics events.
 const IMPACT_VEL_SQ_THRESHOLD: float = 4.0
 ## Pre-allocated shader instance uniform name for procedural concrete variation.
@@ -39,8 +37,6 @@ func _ready() -> void:
 
 	super._ready()
 
-	mass = BLOCK_MASS_KG
-	heavy_mass_threshold = BLOCK_MASS_KG - 1.0
 	collision_layer = CollisionLayers.MASK_INTERACTIVE
 	collision_mask = (
 		CollisionLayers.MASK_SOLID_WORLD

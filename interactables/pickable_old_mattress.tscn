@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://mqae3mth7tfx" path="res://interactables/pickable_object.tscn" id="1_base"]
+[ext_resource type="PackedScene" uid="uid://bl3ugheoeloi5" path="res://assets/models/old_mattress/old_mattress.glb" id="2_mattress_glb"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mattress"]
+size = Vector3(0.95, 0.22, 1.92)
+
+[node name="PickableOldMattress" node_paths=PackedStringArray("mesh") instance=ExtResource("1_base")]
+mass = 18.0
+mesh = NodePath("Model/old_mattress")
+float_force = 1.6
+water_drag = 3.0
+water_angular_drag = 3.0
+hold_at_chest = false
+heavy_y_drop = 0.45
+heavy_floor_clearance = 0.08
+lock_on_player_stand = false
+
+[node name="HighlightComponent" parent="." index="1" node_paths=PackedStringArray("target_meshes", "visibility_notifier")]
+target_meshes = [NodePath("../Model/old_mattress")]
+visibility_notifier = NodePath("../VisibilityNotifier")
+
+[node name="MeshInstance3D" parent="." index="2"]
+visible = false
+
+[node name="CollisionShape3D" parent="." index="3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
+shape = SubResource("BoxShape3D_mattress")
+
+[node name="Label3D" parent="." index="4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+
+[node name="PromptIcon" parent="." index="5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+
+[node name="Marker3D" parent="ProbeContainer" index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.05, 0.75)
+
+[node name="Marker3D2" parent="ProbeContainer" index="1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.05, 0.75)
+
+[node name="Marker3D3" parent="ProbeContainer" index="2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.05, -0.75)
+
+[node name="Marker3D4" parent="ProbeContainer" index="3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.05, -0.75)
+
+[node name="Model" parent="." index="7" instance=ExtResource("2_mattress_glb")]
+
+[node name="old_mattress" parent="Model" index="0"]
+layers = 4
+
+[node name="VisibilityNotifier" type="VisibleOnScreenNotifier3D" parent="." index="8"]
+aabb = AABB(-0.5, 0, -1, 1, 0.25, 2)
+
+[editable path="Model"]
