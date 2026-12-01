@@ -18,25 +18,25 @@ const TIER_SETTINGS: Dictionary = {
 	{
 		"enabled": true,
 		"resolution_scale": 2,
-		"max_step_count": 96.0,
-		"max_lighting_steps": 8.0,
+		"max_step_count": 32.0,
+		"max_lighting_steps": 4.0,
 		"shadow_steps": 0,
 	},
 	&"Medium":
 	{
 		"enabled": true,
-		"resolution_scale": 1,
-		"max_step_count": 160.0,
-		"max_lighting_steps": 16.0,
-		"shadow_steps": 4,
+		"resolution_scale": 2,
+		"max_step_count": 48.0,
+		"max_lighting_steps": 6.0,
+		"shadow_steps": 2,
 	},
 	&"High":
 	{
 		"enabled": true,
 		"resolution_scale": 1,
-		"max_step_count": 300.0,
-		"max_lighting_steps": 32.0,
-		"shadow_steps": 6,
+		"max_step_count": 64.0,
+		"max_lighting_steps": 8.0,
+		"shadow_steps": 4,
 	},
 }
 
@@ -193,9 +193,12 @@ func _process(delta: float) -> void:
 			medium_clouds_pos += wind_direction * medium_structures_wind_speed * delta
 			medium_clouds_pos = wrap_vector(medium_clouds_pos, _medium_clouds_domain)
 			small_clouds_pos += (
-				(wind_direction * small_structures_wind_speed)
-				+ (Vector3.UP * absf(small_structures_wind_speed))
-			) * delta
+				(
+					(wind_direction * small_structures_wind_speed)
+					+ (Vector3.UP * absf(small_structures_wind_speed))
+				)
+				* delta
+			)
 			small_clouds_pos = wrap_vector(small_clouds_pos, _small_clouds_domain)
 
 			clouds_resource.origin_offset = origin_offset
@@ -219,7 +222,10 @@ func _process(delta: float) -> void:
 			if (
 				tracked_directional_lights.size() * 2 != _dir_data_cache.size()
 				or tracked_point_lights.size() * 2 != _point_data_cache.size()
-				or tracked_directional_lights.size() != tracked_directional_light_shadow_steps.size()
+				or (
+					tracked_directional_lights.size()
+					!= tracked_directional_light_shadow_steps.size()
+				)
 			):
 				retrieve_texture_data()
 				return
@@ -445,12 +451,17 @@ func retrieve_texture_data() -> void:
 						light.light_color.r,
 						light.light_color.g,
 						light.light_color.b,
-						roundf(
-							light.light_color.a
-							* light.light_energy
-							* directional_light_power_multiplier
-							* 10.0
-						) / 10.0
+						(
+							roundf(
+								(
+									light.light_color.a
+									* light.light_energy
+									* directional_light_power_multiplier
+									* 10.0
+								)
+							)
+							/ 10.0
+						)
 					)
 				)
 
@@ -466,12 +477,17 @@ func retrieve_texture_data() -> void:
 						light.light_color.r,
 						light.light_color.g,
 						light.light_color.b,
-						roundf(
-							light.light_color.a
-							* light.light_energy
-							* point_light_power_multiplier
-							* 10.0
-						) / 10.0
+						(
+							roundf(
+								(
+									light.light_color.a
+									* light.light_energy
+									* point_light_power_multiplier
+									* 10.0
+								)
+							)
+							/ 10.0
+						)
 					)
 				)
 
@@ -525,20 +541,23 @@ func direction_light_data_changed(
 		or light.light_color.g != color_data.y
 		or light.light_color.b != color_data.z
 		or (
-			roundf(
-				light.light_color.a
-				* light.light_energy
-				* directional_light_power_multiplier
-				* 10.0
-			) / 10.0
+			(
+				roundf(
+					(
+						light.light_color.a
+						* light.light_energy
+						* directional_light_power_multiplier
+						* 10.0
+					)
+				)
+				/ 10.0
+			)
 			!= roundf(color_data.w * 10.0) / 10.0
 		)
 	)
 
 
-func point_light_data_changed(
-	light: OmniLight3D, dir_data: Vector4, color_data: Vector4
-) -> bool:
+func point_light_data_changed(light: OmniLight3D, dir_data: Vector4, color_data: Vector4) -> bool:
 	return (
 		light.global_position.x != dir_data.x
 		or light.global_position.y != dir_data.y
@@ -548,12 +567,12 @@ func point_light_data_changed(
 		or light.light_color.g != color_data.y
 		or light.light_color.b != color_data.z
 		or (
-			roundf(
-				light.light_color.a
-				* light.light_energy
-				* point_light_power_multiplier
-				* 10.0
-			) / 10.0
+			(
+				roundf(
+					light.light_color.a * light.light_energy * point_light_power_multiplier * 10.0
+				)
+				/ 10.0
+			)
 			!= roundf(color_data.w * 10.0) / 10.0
 		)
 	)
@@ -633,9 +652,7 @@ func _ensure_compositor_wiring() -> void:
 	if not is_inside_tree() or not is_instance_valid(clouds_resource):
 		return
 	var search_root: Node = (
-		get_tree().current_scene
-		if is_instance_valid(get_tree().current_scene)
-		else get_tree().root
+		get_tree().current_scene if is_instance_valid(get_tree().current_scene) else get_tree().root
 	)
 	var env: WorldEnvironment = recursively_find_env(search_root)
 	if not is_instance_valid(env):

@@ -554,7 +554,7 @@ void main() {
 
 	vec2 cloudLayerBounds = getCloudLayerIntersections(rayOrigin, raydirection, cloudfloor, cloudceiling);
 	int activeStepCount = stepCount;
-	if (cloudLayerBounds.y < 0.0) {
+	if (cloudLayerBounds.y < 0.0 || cloudLayerBounds.x > linear_depth) {
 		traveledDistance = min(maxTheoreticalStep, linear_depth);
 		activeStepCount = 0;
 	} else if (cloudLayerBounds.x > 0.0) {

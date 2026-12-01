@@ -137,6 +137,7 @@ var general_data_buffer: RID = RID()
 var light_data_buffer: RID = RID()
 const CAMERA_UBO_BYTES: int = 544
 var camera_override_buffer: RID = RID()
+var _camera_data_bytes: PackedByteArray = PackedByteArray()
 var _prev_cam_transform: Transform3D = Transform3D.IDENTITY
 var _prev_view_proj: Projection = Projection.IDENTITY
 var _has_prev_camera: bool = false
@@ -997,13 +998,13 @@ func update_camera_data(camera_tr: Transform3D, view_proj: Projection):
 		_prev_view_proj = view_proj
 		_has_prev_camera = true
 
-	var bytes: PackedByteArray = []
-	bytes.resize(CAMERA_UBO_BYTES)
+	if _camera_data_bytes.size() != CAMERA_UBO_BYTES:
+		_camera_data_bytes.resize(CAMERA_UBO_BYTES)
 
-	_encode_camera_data(bytes, 0, camera_tr, view_proj)
-	_encode_camera_data(bytes, 272, _prev_cam_transform, _prev_view_proj)
+	_encode_camera_data(_camera_data_bytes, 0, camera_tr, view_proj)
+	_encode_camera_data(_camera_data_bytes, 272, _prev_cam_transform, _prev_view_proj)
 
-	rd.buffer_update(camera_override_buffer, 0, CAMERA_UBO_BYTES, bytes)
+	rd.buffer_update(camera_override_buffer, 0, CAMERA_UBO_BYTES, _camera_data_bytes)
 
 	_prev_cam_transform = camera_tr
 	_prev_view_proj = view_proj

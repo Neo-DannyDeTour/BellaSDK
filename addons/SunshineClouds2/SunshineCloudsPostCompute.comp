@@ -126,7 +126,8 @@ float sampleCloudShadow(vec3 worldPos, vec3 sunDir, int steps) {
 		return 0.0;
 	}
 
-	float stepSize = marchLen / float(steps);
+	int effSteps = min(steps, 2);
+	float stepSize = marchLen / float(effSteps);
 	vec3 extralargeNoisePos = genericData.data.extralargenoiseposition;
 	vec3 largeNoisePos = genericData.data.largenoiseposition;
 	float extralargenoiseScale = genericData.data.extralargenoisescale;
@@ -135,12 +136,15 @@ float sampleCloudShadow(vec3 worldPos, vec3 sunDir, int steps) {
 	float densityMultiplier = genericData.data.cloud_density;
 
 	float accumDensity = 0.0;
-	for (int s = 0; s < steps; s++) {
+	for (int s = 0; s < effSteps; s++) {
 		float t = tStart + (float(s) + 0.5) * stepSize;
 		vec3 samplePos = worldPos + sunDir * t;
 		float extraLargeShape = texture(extra_large_noise, (samplePos.xz - extralargeNoisePos.xz) / extralargenoiseScale).a;
-		float coarse = sampleSceneCoarse(largeNoisePos, samplePos, cloudceiling, cloudfloor, extraLargeShape, largenoiseScale, coverage, 1.0);
-		accumDensity += coarse * densityMultiplier * (4.0 / float(steps));
+		if (extraLargeShape <= 0.0001) {
+			continue;
+		}
+		float coarse = sampleSceneCoarse(largeNoisePos, samplePos, cloudceiling, cloudfloor, extraLargeShape, largenoiseScale, coverage, 0.0);
+		accumDensity += coarse * densityMultiplier * (4.0 / float(effSteps));
 	}
 	return clamp(accumDensity, 0.0, 4.0);
 }
@@ -360,7 +364,7 @@ void main() {
 
 	blurPower = mix(blurPower, 0.0, currentColorData.b / maxTheoreticalStep);
 
-	if (blurPower > 0.0){
+	if (blurPower > 0.0 && currentAccumilation.a > 0.001){
 		float blurHorizontal = blurPower / float(size.x);
 		float blurVertical = blurPower / float(size.y);
 		float blurQuality = genericData.data.blurQuality;
@@ -411,6 +415,7 @@ void main() {
 		float groundLinearFade = mix(smoothstep(maxTheoreticalStep, maxTheoreticalStep, linear_depth), 1.0, genericData.data.fogEffectGround);
 
 		vec4 color = texelFetchMSAA(input_screen_image, uv, sampleIdx);
+		vec4 base_input_color = color;
 
 		vec3 ambientfogdistancecolor = genericData.data.ambientfogdistancecolor.rgb * genericData.data.ambientfogdistancecolor.a;
 		float atmosphericDensity = genericData.data.atmospheric_density;
@@ -431,7 +436,6 @@ void main() {
 			color.rgb *= shadowAttenuation;
 		}
 
-		vec4 base_input_color = texelFetchMSAA(input_screen_image, uv, sampleIdx);
 		vec3 physicalFogColor = color.rgb;
 		float fogweight = 0.0;
 
