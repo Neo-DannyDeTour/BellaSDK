@@ -1,0 +1,73 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://di1nms7lvv0vh" path="res://interactables/combination_lock.gd" id="1_clqj2"]
+[ext_resource type="Script" uid="uid://cqawbvidns1th" path="res://interactables/interact_component.gd" id="2_wl2jg"]
+[ext_resource type="PackedScene" uid="uid://bp0uuam6ip8gd" path="res://ui/machine_lock_ui.tscn" id="3_4i234"]
+[ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="4_34qrm"]
+[ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="5_34qrm"]
+[ext_resource type="PackedScene" path="res://assets/models/combination_lock/combination_lock.glb" id="6_glb"]
+[ext_resource type="Material" path="res://assets/models/combination_lock/combination_lock.tres" id="7_mat"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_clqj2"]
+render_priority = 0
+shader = ExtResource("5_34qrm")
+shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
+shader_parameter/blink_speed = 8.0
+shader_parameter/min_intensity = 0.01
+shader_parameter/max_intensity = 0.05
+shader_parameter/alpha_scissor_threshold = 0.5
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4i234"]
+size = Vector3(0.24, 0.27, 0.12)
+
+[node name="CombinationLock" type="StaticBody3D" node_paths=PackedStringArray("camera_view_point")]
+collision_layer = 5
+collision_mask = 2
+script = ExtResource("1_clqj2")
+secret_code = "451"
+camera_view_point = NodePath("CameraViewPoint")
+lock_ui_scene = ExtResource("3_4i234")
+
+[node name="Model" parent="." instance=ExtResource("6_glb")]
+
+[node name="LockBody" parent="Model" index="0"]
+layers = 4
+surface_material_override/0 = ExtResource("7_mat")
+
+[node name="Shackle" parent="Model" index="1"]
+layers = 4
+surface_material_override/0 = ExtResource("7_mat")
+
+[node name="Dial1" parent="Model" index="2"]
+layers = 4
+surface_material_override/0 = ExtResource("7_mat")
+
+[node name="Dial2" parent="Model" index="3"]
+layers = 4
+surface_material_override/0 = ExtResource("7_mat")
+
+[node name="Dial3" parent="Model" index="4"]
+layers = 4
+surface_material_override/0 = ExtResource("7_mat")
+
+[node name="InteractComponent" type="Node" parent="."]
+script = ExtResource("2_wl2jg")
+metadata/_custom_type_script = "uid://cqawbvidns1th"
+
+[node name="HighlightComponent" type="Node" parent="." node_paths=PackedStringArray("target_meshes")]
+script = ExtResource("4_34qrm")
+outline_material = SubResource("ShaderMaterial_clqj2")
+target_meshes = [NodePath("../Model/LockBody"), NodePath("../Model/Shackle"), NodePath("../Model/Dial1"), NodePath("../Model/Dial2"), NodePath("../Model/Dial3")]
+metadata/_custom_type_script = "uid://dgig0tamvkdxx"
+
+[node name="CameraViewPoint" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+
+[node name="SpotLight3D" type="SpotLight3D" parent="."]
+transform = Transform3D(0.7852953, 0, -0.6191214, 0.1992556, 0.9467954, 0.25273636, 0.5861813, -0.32183608, 0.743514, -1.180145, 0.92569304, 1.9776454)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+shape = SubResource("BoxShape3D_4i234")
+
+[editable path="Model"]
