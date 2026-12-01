@@ -1,0 +1,13 @@
+[gd_resource type="ORMMaterial3D" format=3 uid="uid://f767t4nk1eb0"]
+
+[ext_resource type="Texture2D" uid="uid://g26rc88wwo77" path="res://assets/materials/molded_charcoal_plastic/textures/molded_charcoal_plastic_albedo.png" id="1_albedo"]
+[ext_resource type="Texture2D" uid="uid://y80hio8skel3" path="res://assets/materials/molded_charcoal_plastic/textures/molded_charcoal_plastic_orm.png" id="2_orm"]
+[ext_resource type="Texture2D" uid="uid://cv3wgqdli64it" path="res://assets/materials/molded_charcoal_plastic/textures/molded_charcoal_plastic_normal.png" id="3_normal"]
+
+[resource]
+resource_name = "molded_charcoal_plastic"
+albedo_texture = ExtResource("1_albedo")
+orm_texture = ExtResource("2_orm")
+normal_enabled = true
+normal_scale = 0.15
+normal_texture = ExtResource("3_normal")
