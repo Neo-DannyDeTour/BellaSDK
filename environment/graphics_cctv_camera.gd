@@ -1,6 +1,6 @@
 ## Sweeps the graphics preview camera horizontally around the Y-axis.
 class_name GraphicsCCTVCamera
-extends Camera3D
+extends ExtendedCamera3D
 
 ## Maximum sweep angle in degrees to either side.
 @export var max_sweep_angle: float = 35.0
@@ -18,8 +18,13 @@ var _sweep_time: float = 0.0
 ## Configures practical camera attributes and caches initial orientation.
 func _ready() -> void:
 	print("GraphicsCCTVCamera: Initializing preview camera components.")
+	is_player_camera = false
+	super._ready()
 	_initial_rotation_y = rotation.y
-	_setup_camera_attributes()
+	if attributes is CameraAttributesPractical:
+		var attr: CameraAttributesPractical = attributes as CameraAttributesPractical
+		attr.dof_blur_far_transition = 3.0
+		attr.dof_blur_near_distance = 1.0
 
 
 ## Ensures [CameraAttributesPractical] is present for DoF rendering.
@@ -48,3 +53,4 @@ func _process(delta: float) -> void:
 	_sweep_time += delta * sweep_speed
 	var angle_offset: float = deg_to_rad(max_sweep_angle) * sin(_sweep_time)
 	rotation.y = _initial_rotation_y + angle_offset
+	super._process(delta)

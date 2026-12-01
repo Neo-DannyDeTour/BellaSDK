@@ -100,7 +100,8 @@ func _ready() -> void:
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 
 	if is_instance_valid(Events):
-		Events.player_camera_registered.emit(self)
+		if is_player_camera:
+			Events.player_camera_registered.emit(self)
 		Utilities.safe_connect(Events.screenshake_requested, _on_screenshake_requested)
 		Utilities.safe_connect(Events.vision_assist_toggled, _on_vision_assist_toggled)
 		Utilities.safe_connect(Events.vision_assist_mode_changed, set_vision_assist_mode)
