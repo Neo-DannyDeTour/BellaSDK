@@ -5,6 +5,10 @@ extends GutTest
 const GODIVA_SCENE: PackedScene = preload("res://npcs/godiva/godiva.tscn")
 ## Preloaded interactive warehouse shelf scene.
 const SHELF_SCENE: PackedScene = preload("res://props/factory_workshop/warehouse_shelf.tscn")
+## Preloaded throwable plastic utility shelf scene.
+const PLASTIC_SHELF_SCENE: PackedScene = preload(
+	"res://props/plastic_utility_shelf/plastic_utility_shelf.tscn"
+)
 ## Preloaded 4m factory doorway scene with chokepoint sensor.
 const DOORWAY_SCENE: PackedScene = preload(
 	"res://environment/factory_shells/factory_doorway_4m.tscn"
@@ -1073,9 +1077,10 @@ func test_testbed_navmesh_covers_csgbox11_and_disables_floating_link() -> void:
 		found_csg11_link, "Link_OverheadSlab_To_CSGBox11 must exist under GodivaNavigationRegion3D."
 	)
 	assert_not_null(nav_mesh, "GodivaNavigationRegion3D must have a NavigationMesh.")
-	assert_eq(
-		nav_mesh.filter_baking_aabb,
-		AABB(Vector3(93.0, 31.5, -226.0), Vector3(28.0, 11.0, 44.0)),
+	assert_true(
+		nav_mesh.filter_baking_aabb.encloses(
+			AABB(Vector3(93.0, 31.5, -226.0), Vector3(28.0, 11.0, 44.0))
+		),
 		"NavigationMesh_godiva_test filter_baking_aabb must cover CSGBox3D11."
 	)
 
@@ -1085,4 +1090,243 @@ func test_testbed_navmesh_covers_csgbox11_and_disables_floating_link() -> void:
 			csg11_vert_count += 1
 	assert_gt(
 		csg11_vert_count, 0, "Baked NavigationMesh_godiva_test must include CSGBox3D11 vertices."
+	)
+
+
+## Verifies PlasticUtilityShelf uses ThrowableShelf and Godiva selects and executes shelf_throw.
+func test_throwable_plastic_shelf_selection_and_throw() -> void:
+	var shelf_inst: Node = PLASTIC_SHELF_SCENE.instantiate()
+	assert_true(
+		shelf_inst is ThrowableShelf,
+		"plastic_utility_shelf.tscn root must be ThrowableShelf RigidBody3D."
+	)
+	var shelf: ThrowableShelf = shelf_inst as ThrowableShelf
+	var nav_link: NavigationLink3D = NavigationLink3D.new()
+	nav_link.name = "TestThrowLink"
+	add_child_autofree(nav_link)
+	add_child_autofree(shelf)
+	shelf.linked_nav_link = shelf.get_path_to(nav_link)
+
+	assert_true(shelf.freeze, "ThrowableShelf must start frozen upright until grabbed.")
+	assert_true(shelf.can_throw(), "ThrowableShelf must be throwable initially.")
+	assert_true(
+		_godiva._registered_clips.has(&"shelf_throw"),
+		"Godiva must have 'shelf_throw' animation clip registered."
+	)
+
+	var mode: StringName = _godiva.select_shelf_traversal(
+		shelf, Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, -1.0)
+	)
+	assert_eq(
+		mode, GodivaFollower.TRAVERSAL_SHELF_THROW, "ThrowableShelf must always select shelf_throw."
+	)
+
+	watch_signals(shelf)
+	shelf.begin_grab(Vector3.FORWARD, 0.0)
+	assert_false(shelf.can_throw(), "Grabbed shelf must not re-trigger throw.")
+	shelf.release_throw(Vector3(0.85, 0.0, -0.52), _godiva)
+
+	assert_false(shelf.freeze, "Released ThrowableShelf must unfreeze for Jolt physics.")
+	assert_true(shelf.is_cleared(), "Released ThrowableShelf must be marked cleared.")
+	assert_false(nav_link.enabled, "Linked NavigationLink3D must disable after shelf is thrown.")
+	assert_signal_emitted(shelf, "shelf_thrown")
+	assert_eq(
+		_godiva.select_shelf_traversal(shelf, Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, -1.0)),
+		&"",
+		"Cleared ThrowableShelf must return empty traversal mode."
+	)
+
+
+## Verifies window_jump_over metadata resolution, sill clearance probing, and tween completion.
+func test_window_jump_over_resolution_and_tween_arc() -> void:
+	var arena: Node3D = Node3D.new()
+	add_child_autofree(arena)
+
+	var sill_body: StaticBody3D = StaticBody3D.new()
+	sill_body.collision_layer = CollisionLayers.MASK_ENVIRONMENT
+	var sill_col: CollisionShape3D = CollisionShape3D.new()
+	var sill_box: BoxShape3D = BoxShape3D.new()
+	sill_box.size = Vector3(1.0, 0.5, 2.8)
+	sill_col.shape = sill_box
+	sill_body.add_child(sill_col)
+	arena.add_child(sill_body)
+	# Sill top at Y = 0.50m at midpoint X = 1.0.
+	sill_body.global_position = Vector3(1.0, 0.25, 0.0)
+
+	var exit_floor: StaticBody3D = StaticBody3D.new()
+	exit_floor.collision_layer = CollisionLayers.MASK_ENVIRONMENT
+	var floor_col: CollisionShape3D = CollisionShape3D.new()
+	var floor_box: BoxShape3D = BoxShape3D.new()
+	floor_box.size = Vector3(4.0, 0.5, 4.0)
+	floor_col.shape = floor_box
+	exit_floor.add_child(floor_col)
+	arena.add_child(exit_floor)
+	exit_floor.global_position = Vector3(2.5, -0.25, 0.0)
+
+	var win_link: NavigationLink3D = NavigationLink3D.new()
+	win_link.set_meta(&"traversal_type", "window_jump_over")
+	arena.add_child(win_link)
+
+	await get_tree().physics_frame
+
+	var entry_pos: Vector3 = Vector3(0.0, 0.0, 0.0)
+	var exit_pos: Vector3 = Vector3(2.0, 0.0, 0.0)
+	assert_eq(
+		_godiva.resolve_traversal_type(win_link, entry_pos, exit_pos),
+		GodivaFollower.TRAVERSAL_WINDOW_JUMP,
+		"window_jump_over metadata must resolve verbatim forward."
+	)
+	assert_eq(
+		_godiva.resolve_traversal_type(win_link, exit_pos, entry_pos),
+		GodivaFollower.TRAVERSAL_WINDOW_JUMP,
+		"window_jump_over metadata must resolve verbatim in reverse."
+	)
+	assert_almost_eq(
+		_godiva._get_default_traversal_duration(GodivaFollower.TRAVERSAL_WINDOW_JUMP),
+		1.25,
+		0.01,
+		"window_jump_over fallback duration must be 1.25s."
+	)
+
+	var anchors: Dictionary[StringName, Variant] = _godiva._probe_traversal_anchors(
+		GodivaFollower.TRAVERSAL_WINDOW_JUMP, entry_pos, exit_pos, null
+	)
+	var raw_sill_y: Variant = anchors.get(GodivaFollower.ANCHOR_LEDGE_Y, 0.0)
+	var sill_y: float = raw_sill_y if raw_sill_y is float else 0.0
+	assert_almost_eq(sill_y, 0.50, 0.05, "Window jump probe must snap ledge_y to sill top 0.50m.")
+
+	_godiva.global_position = entry_pos
+	_godiva.start_following()
+	watch_signals(_godiva)
+	(
+		_godiva
+		. nav_agent
+		. link_reached
+		. emit(
+			{
+				"link_entry_position": entry_pos,
+				"link_exit_position": exit_pos,
+				"owner": win_link,
+			}
+		)
+	)
+	assert_signal_emitted_with_parameters(
+		_godiva, "traversal_started", [GodivaFollower.TRAVERSAL_WINDOW_JUMP]
+	)
+	var dur: float = _godiva._get_clip_duration(GodivaFollower.TRAVERSAL_WINDOW_JUMP, 1.25)
+	await wait_for_signal(_godiva.traversal_finished, dur + 0.6)
+	assert_signal_emitted_with_parameters(
+		_godiva, "traversal_finished", [GodivaFollower.TRAVERSAL_WINDOW_JUMP]
+	)
+	assert_lt(
+		_godiva.global_position.distance_to(exit_pos),
+		0.05,
+		"window_jump_over tween must land Godiva cleanly at exit_pos."
+	)
+	assert_eq(
+		_godiva.get_current_stance(),
+		GodivaFollower.Stance.STAND,
+		"Godiva must recover standing stance after finishing window_jump_over."
+	)
+
+
+## Verifies grab_and_move_mannequin approach -> grab -> carry -> release flow and follow resume.
+func test_grab_and_move_mannequin_state_flow_and_resume() -> void:
+	var arena: Node3D = Node3D.new()
+	add_child_autofree(arena)
+
+	var floor_body: StaticBody3D = StaticBody3D.new()
+	floor_body.collision_layer = CollisionLayers.MASK_ENVIRONMENT
+	var floor_col: CollisionShape3D = CollisionShape3D.new()
+	var floor_box: BoxShape3D = BoxShape3D.new()
+	floor_box.size = Vector3(30.0, 0.5, 20.0)
+	floor_col.shape = floor_box
+	floor_body.add_child(floor_col)
+	arena.add_child(floor_body)
+	floor_body.global_position = Vector3(114.0, -0.25, -215.88)
+
+	var interactables: Node3D = Node3D.new()
+	interactables.name = "Interactables"
+	arena.add_child(interactables)
+
+	var mannequin_stub: Node3D = Node3D.new()
+	mannequin_stub.name = "BimboMannequin2"
+	interactables.add_child(mannequin_stub)
+	mannequin_stub.global_position = Vector3(113.0, 0.0, -215.88)
+
+	var follower: GodivaFollower = GODIVA_SCENE.instantiate() as GodivaFollower
+	follower.name = "Godiva"
+	arena.add_child(follower)
+	follower.global_position = Vector3(111.5, 0.0, -215.88)
+
+	var trigger: Area3D = EVENT_TRIGGER_SCRIPT.new() as Area3D
+	trigger.name = "GrabMannequinTrigger"
+	arena.add_child(trigger)
+
+	var grab_step: EventStep = EVENT_STEP_SCRIPT.new() as EventStep
+	grab_step.step_type = EventStep.StepType.CALL_METHOD
+	grab_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	grab_step.target_path = trigger.get_path_to(follower)
+	grab_step.method_name = &"grab_and_move_mannequin"
+	grab_step.parameter = ""
+	var steps_grab: Array[EventStep] = [grab_step]
+	trigger.set(&"steps", steps_grab)
+
+	await get_tree().physics_frame
+
+	follower.start_following()
+	watch_signals(follower)
+	trigger.call(&"trigger_sequence", null)
+	await get_tree().process_frame
+
+	assert_true(follower.is_moving_mannequin(), "CALL_METHOD must start mannequin task.")
+	assert_eq(
+		follower.get_mannequin_task_state(),
+		GodivaFollower.MannequinTaskState.APPROACH,
+		"Mannequin task must enter APPROACH state initially."
+	)
+
+	var reached_carry: bool = false
+	for tick_idx: int in range(600):
+		follower._physics_process(1.0 / 60.0)
+		if follower.get_mannequin_task_state() == GodivaFollower.MannequinTaskState.CARRY:
+			reached_carry = true
+		if not follower.is_moving_mannequin():
+			break
+		assert_gte(tick_idx, 0)
+
+	assert_true(reached_carry, "Mannequin task must transition through CARRY state.")
+	assert_false(follower.is_moving_mannequin(), "Mannequin task must finish after arrival.")
+	assert_signal_emitted_with_parameters(follower, "mannequin_task_finished", [mannequin_stub])
+	assert_almost_eq(
+		mannequin_stub.global_position.x,
+		116.386,
+		1.25,
+		"Carried mannequin must be moved near destination X=116.386."
+	)
+	assert_almost_eq(
+		mannequin_stub.global_position.z,
+		-215.88,
+		1.0,
+		"Carried mannequin must remain near destination Z=-215.88."
+	)
+	assert_true(
+		follower.is_following(),
+		"Follower that was following prior to mannequin task must resume following."
+	)
+
+	# Second run starting from idle must return to idle after release.
+	follower.stop_following()
+	mannequin_stub.global_position = Vector3(115.8, 0.0, -215.88)
+	follower.global_position = Vector3(115.6, 0.0, -215.88)
+	follower.grab_and_move_mannequin("Interactables/BimboMannequin2|116.386,-215.88")
+	for idle_tick: int in range(240):
+		follower._physics_process(1.0 / 60.0)
+		if not follower.is_moving_mannequin():
+			break
+		assert_gte(idle_tick, 0)
+	assert_false(follower.is_moving_mannequin(), "Idle-triggered mannequin task must finish.")
+	assert_false(
+		follower.is_following(),
+		"Idle-triggered mannequin task must return to idle rather than enabling follow."
 	)

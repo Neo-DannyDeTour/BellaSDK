@@ -53,6 +53,7 @@ DEFAULT_IN_PLACE_CLIPS: Set[str] = {
     "shelf_vault_through",
     "shelf_push_aside",
     "shelf_topple",
+    "window_jump_over",
     "air_hump",
     "boogie",
     "booty_slap",
@@ -64,6 +65,7 @@ VERTICAL_CLAMP_CLIPS: Set[str] = {
     "pull_up_high",
     "shelf_climb_over",
     "shelf_vault_through",
+    "window_jump_over",
 }
 
 # Grounded clips whose Hips Z is uniformly shifted so planted feet rest cleanly on Z = 0.0.

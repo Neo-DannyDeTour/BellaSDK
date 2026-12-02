@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://b2vwi5q1pp7ca" path="res://assets/models/plastic_utility_shelf/plastic_utility_shelf.glb" id="1_glb"]
 [ext_resource type="Material" path="res://assets/materials/molded_charcoal_plastic/molded_charcoal_plastic.tres" id="2_mat"]
+[ext_resource type="Script" path="res://props/plastic_utility_shelf/throwable_shelf.gd" id="3_script"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_deck"]
 size = Vector3(1, 0.056, 0.45)
@@ -9,8 +10,13 @@ size = Vector3(1, 0.056, 0.45)
 [sub_resource type="BoxShape3D" id="BoxShape3D_post"]
 size = Vector3(0.044, 2, 0.044)
 
-[node name="PlasticUtilityShelf" type="StaticBody3D" unique_id=798845404]
-collision_mask = 0
+[node name="PlasticUtilityShelf" type="RigidBody3D" unique_id=798845404]
+collision_layer = 5
+collision_mask = 7
+mass = 8.0
+freeze = true
+freeze_mode = 1
+script = ExtResource("3_script")
 
 [node name="Model" parent="." unique_id=1964243461 instance=ExtResource("1_glb")]
 

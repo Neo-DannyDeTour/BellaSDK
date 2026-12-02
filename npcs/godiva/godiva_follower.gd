@@ -14,11 +14,21 @@ signal traversal_finished(traversal_type: StringName)
 ## Emitted when doorway or narrow-corridor yield state starts or ends.
 signal doorway_yield_changed(yielding: bool)
 
+## Emitted when a scripted mannequin grab-and-move task completes and releases its target.
+signal mannequin_task_finished(mannequin: Node3D)
+
 ## Locomotion posture governing collision capsule height and stance animations.
 enum Stance {
 	STAND,
 	CROUCH,
 	PRONE,
+}
+
+## Execution sub-states for the scripted mannequin grab-and-move task.
+enum MannequinTaskState {
+	NONE,
+	APPROACH,
+	CARRY,
 }
 
 ## Interval in seconds between player navmesh target projection updates.
@@ -86,6 +96,10 @@ const TRAVERSAL_SHELF_VAULT: StringName = &"shelf_vault_through"
 const TRAVERSAL_SHELF_PUSH: StringName = &"shelf_push_aside"
 ## Traversal identifier for toppling a pushable shelf onto the floor.
 const TRAVERSAL_SHELF_TOPPLE: StringName = &"shelf_topple"
+## Traversal identifier for grabbing and flinging a [ThrowableShelf] aside.
+const TRAVERSAL_SHELF_THROW: StringName = &"shelf_throw"
+## Traversal identifier for leaping and rolling through a window opening.
+const TRAVERSAL_WINDOW_JUMP: StringName = &"window_jump_over"
 
 ## Looping walk animation clip name.
 const CLIP_WALK: StringName = &"walk"
@@ -152,6 +166,28 @@ const SHELF_DECK_CLIMB_Y: float = 1.975
 const SHELF_DECK_VAULT_Y: float = 1.175
 ## Exact lower deck height offset in meters for crawling under [InteractiveShelf].
 const SHELF_DECK_CRAWL_Y: float = 0.295
+## Vertical clearance in meters added above the probed window sill during window jump-over.
+const WINDOW_JUMP_CLEARANCE_M: float = 0.35
+## Default scene path to the target mannequin for [method grab_and_move_mannequin].
+const DEFAULT_MANNEQUIN_NODE_PATH: String = "Interactables/BimboMannequin2"
+## Default destination X coordinate in front of WindowJumpArea for mannequin placement.
+const DEFAULT_MANNEQUIN_DEST_X: float = 116.386
+## Default destination Z coordinate in front of WindowJumpArea for mannequin placement.
+const DEFAULT_MANNEQUIN_DEST_Z: float = -215.88
+## Planar distance squared (1.1m^2) within which Godiva grabs the target mannequin.
+const MANNEQUIN_GRAB_DIST_SQ: float = 1.21
+## Planar distance squared (0.5m^2) considered arrived at the mannequin drop destination.
+const MANNEQUIN_ARRIVE_DIST_SQ: float = 0.25
+## Forward carry offset in meters in front of Godiva while dragging or carrying a mannequin.
+const MANNEQUIN_CARRY_FORWARD_M: float = 0.65
+## Vertical carry height in meters above Godiva's feet while carrying a mannequin.
+const MANNEQUIN_CARRY_HEIGHT_M: float = 1.05
+## Proportional velocity gain pulling ragdoll bones smoothly toward Godiva's carry anchor.
+const MANNEQUIN_PULL_STIFFNESS: float = 14.0
+## Maximum linear pull speed in m/s applied to carried ragdoll bones to keep Jolt stable.
+const MANNEQUIN_MAX_PULL_SPEED: float = 8.0
+## Safety timeout in seconds before aborting an unreachable mannequin grab-and-move task.
+const MANNEQUIN_TASK_TIMEOUT_SEC: float = 25.0
 
 ## Anchor dictionary key indicating whether a front wall face was hit by the probe ray.
 const ANCHOR_HAS_WALL: StringName = &"has_wall"
@@ -192,6 +228,11 @@ const ANCHOR_RIGHT_HAND: StringName = &"right_hand"
 @export var auto_start_following: bool = false
 ## Optional deterministic override forcing a specific shelf traversal mode during tests.
 @export var shelf_mode_override: StringName = &""
+## Default node path used by [method grab_and_move_mannequin] when no parameter is supplied.
+@export var default_mannequin_path: String = DEFAULT_MANNEQUIN_NODE_PATH
+## Default world XZ destination used by [method grab_and_move_mannequin].
+@export
+var mannequin_destination_xz: Vector2 = Vector2(DEFAULT_MANNEQUIN_DEST_X, DEFAULT_MANNEQUIN_DEST_Z)
 
 ## Active follow mode flag.
 var _is_following: bool = false
@@ -263,6 +304,16 @@ var _current_planar_speed: float = 0.0
 var _warp_ray_query: PhysicsRayQueryParameters3D = null
 ## Reusable exclusion [RID] list for motion warping ray queries.
 var _warp_ray_exclude: Array[RID] = []
+## Active sub-state of the scripted mannequin grab-and-move task.
+var _mannequin_state: MannequinTaskState = MannequinTaskState.NONE
+## Target mannequin [Node3D] currently being approached or carried.
+var _mannequin_target: Node3D = null
+## World destination coordinate where the carried mannequin will be released.
+var _mannequin_dest: Vector3 = Vector3.ZERO
+## True if player following was active before starting the mannequin task.
+var _mannequin_resume_follow: bool = false
+## Elapsed seconds in the active mannequin grab-and-move task.
+var _mannequin_elapsed: float = 0.0
 
 
 ## Initializes [NpcActor], [NavigationAgent3D], duplicated capsule shape, and 0.25s repath timer.
@@ -324,6 +375,10 @@ func _exit_tree() -> void:
 ## Drives navigation locomotion, link traversal, gravity, and headroom stance recovery.
 func _physics_process(delta: float) -> void:
 	if _is_traversing_link and _is_tween_traversal:
+		return
+
+	if _mannequin_state != MannequinTaskState.NONE:
+		_process_mannequin_task(delta)
 		return
 
 	if not _is_following:
@@ -433,20 +488,85 @@ func stop_following(_param: String = "") -> void:
 	_try_recover_standing_stance()
 	_set_locomotion_state(false, _get_stance_idle_clip())
 
-	if is_on_floor():
+	if is_on_floor() and _mannequin_state == MannequinTaskState.NONE:
 		velocity = Vector3.ZERO
 		set_physics_process(false)
 	else:
 		set_physics_process(true)
+	_mannequin_resume_follow = false
 
 	if was_following:
 		follow_state_changed.emit(false)
 	print("GodivaFollower: ", name, " -> stop_following")
 
 
+## Walks to a target mannequin, drags or carries it to destination XZ, then releases it.
+func grab_and_move_mannequin(param: String = "") -> void:
+	var path_str: String = default_mannequin_path
+	var dest_x: float = mannequin_destination_xz.x
+	var dest_z: float = mannequin_destination_xz.y
+	var clean_param: String = param.strip_edges()
+	if not clean_param.is_empty():
+		var parts: PackedStringArray = clean_param.split("|", false)
+		if parts.size() >= 1 and not parts[0].strip_edges().is_empty():
+			path_str = parts[0].strip_edges()
+		if parts.size() >= 2:
+			var coords: PackedStringArray = parts[1].strip_edges().split(",", false)
+			if coords.size() >= 1 and coords[0].strip_edges().is_valid_float():
+				dest_x = coords[0].strip_edges().to_float()
+			if coords.size() >= 2 and coords[1].strip_edges().is_valid_float():
+				dest_z = coords[1].strip_edges().to_float()
+
+	var target: Node3D = _resolve_mannequin_node(path_str)
+	if not is_instance_valid(target):
+		print("GodivaFollower: ", name, " mannequin task aborted -> missing ", path_str)
+		return
+
+	if _mannequin_state == MannequinTaskState.NONE:
+		_mannequin_resume_follow = _is_following
+	if _is_traversing_link:
+		Utilities.safe_kill_tween(_link_tween)
+		_is_traversing_link = false
+		_is_tween_traversal = false
+		_active_link_traversal = &""
+	if _is_yielding_doorway:
+		_end_doorway_yield()
+	if is_instance_valid(_repath_timer) and not _repath_timer.is_stopped():
+		_repath_timer.stop()
+
+	_mannequin_target = target
+	_mannequin_dest = Vector3(dest_x, global_position.y, dest_z)
+	_mannequin_state = MannequinTaskState.APPROACH
+	_mannequin_elapsed = 0.0
+	if is_instance_valid(nav_agent):
+		nav_agent.target_position = _get_mannequin_world_pos(target)
+	set_physics_process(true)
+	print(
+		"GodivaFollower: ",
+		name,
+		" mannequin task -> approach ",
+		target.name,
+		" dest=(",
+		dest_x,
+		", ",
+		dest_z,
+		")"
+	)
+
+
 ## Returns true while actively following the player.
 func is_following() -> bool:
 	return _is_following
+
+
+## Returns true while executing a scripted mannequin grab-and-move task.
+func is_moving_mannequin() -> bool:
+	return _mannequin_state != MannequinTaskState.NONE
+
+
+## Returns the active [enum MannequinTaskState] for the mannequin grab-and-move task.
+func get_mannequin_task_state() -> MannequinTaskState:
+	return _mannequin_state
 
 
 ## Returns the active physical [enum Stance] governing capsule height.
@@ -467,6 +587,7 @@ func resolve_traversal_type(link_obj: Object, entry_pos: Vector3, exit_pos: Vect
 	if (
 		meta_type == TRAVERSAL_CROUCH_WALK
 		or meta_type == TRAVERSAL_PRONE_CRAWL
+		or meta_type == TRAVERSAL_WINDOW_JUMP
 		or meta_type == TRAVERSAL_SHELF_INTERACT
 		or _is_shelf_mode(meta_type)
 	):
@@ -492,6 +613,14 @@ func resolve_traversal_type(link_obj: Object, entry_pos: Vector3, exit_pos: Vect
 
 ## Selects the contextual warehouse shelf traversal or manipulation mode for [param shelf].
 func select_shelf_traversal(shelf: Node, entry_pos: Vector3, exit_pos: Vector3) -> StringName:
+	var throwable_shelf: ThrowableShelf = shelf as ThrowableShelf
+	if is_instance_valid(throwable_shelf):
+		if throwable_shelf.is_cleared():
+			return &""
+		if throwable_shelf.can_throw():
+			return TRAVERSAL_SHELF_THROW
+		return &""
+
 	var interactive_shelf: InteractiveShelf = shelf as InteractiveShelf
 	if is_instance_valid(interactive_shelf) and interactive_shelf.is_cleared():
 		return &""
@@ -835,6 +964,8 @@ func _start_tween_traversal(
 	_current_planar_speed = 0.0
 	if traversal_type == TRAVERSAL_SHELF_CRAWL or traversal_type == TRAVERSAL_SHELF_VAULT:
 		_apply_stance(Stance.PRONE, false)
+	elif traversal_type == TRAVERSAL_WINDOW_JUMP:
+		_apply_stance(Stance.CROUCH, false)
 	else:
 		_apply_stance(Stance.STAND, false)
 	if is_instance_valid(ik_controller):
@@ -861,6 +992,7 @@ func _start_tween_traversal(
 	if (
 		has_wall
 		and traversal_type != TRAVERSAL_DROP_DOWN
+		and traversal_type != TRAVERSAL_WINDOW_JUMP
 		and wall_normal.length_squared() >= MIN_PLANAR_DIST_SQ
 	):
 		global_rotation.y = atan2(wall_normal.x, wall_normal.z)
@@ -948,6 +1080,17 @@ func _probe_traversal_anchors(
 			ledge_y = shelf_y + SHELF_DECK_CRAWL_Y
 		else:
 			ledge_y = shelf_y + SHELF_DECK_VAULT_Y
+	elif traversal_type == TRAVERSAL_WINDOW_JUMP:
+		var sill_xz: Vector3 = entry_pos.lerp(exit_pos, 0.50)
+		var sill_from: Vector3 = Vector3(sill_xz.x, maxf(entry_pos.y, exit_pos.y) + 1.0, sill_xz.z)
+		var sill_to: Vector3 = Vector3(sill_xz.x, minf(entry_pos.y, exit_pos.y) - 0.5, sill_xz.z)
+		var sill_hit: Dictionary = _cast_warp_ray(
+			sill_from, sill_to, CollisionLayers.MASK_SOLID_WORLD, null
+		)
+		if not sill_hit.is_empty():
+			var raw_spos: Variant = sill_hit.get("position", Vector3.ZERO)
+			if raw_spos is Vector3:
+				ledge_y = raw_spos.y
 	elif traversal_type != TRAVERSAL_DROP_DOWN:
 		var lip_xz: Vector3 = (
 			wall_pos - wall_normal * 0.20 if has_wall else entry_pos.lerp(exit_pos, 0.65)
@@ -1136,6 +1279,33 @@ func _build_shelf_link_tween(
 			. set_trans(Tween.TRANS_QUAD)
 			. set_ease(Tween.EASE_IN)
 		)
+	elif traversal_type == TRAVERSAL_SHELF_THROW:
+		var brace_xz: Vector3 = (
+			wall_pos + wall_norm * WALL_FLUSH_OFFSET_M if has_wall else start_pos + horiz * 0.16
+		)
+		var brace_pos: Vector3 = Vector3(brace_xz.x, start_pos.y, brace_xz.z)
+		var heave_pos: Vector3 = start_pos + horiz * 0.32
+		var windup_dur: float = clip_len * 0.34
+		(
+			tw
+			. tween_property(self, "global_position", brace_pos, clip_len * 0.22)
+			. set_trans(Tween.TRANS_QUAD)
+			. set_ease(Tween.EASE_OUT)
+		)
+		tw.tween_callback(_trigger_shelf_grab.bind(shelf_node, push_dir, windup_dur))
+		(
+			tw
+			. tween_property(self, "global_position", heave_pos, windup_dur)
+			. set_trans(Tween.TRANS_SINE)
+			. set_ease(Tween.EASE_IN_OUT)
+		)
+		tw.tween_callback(_trigger_shelf_throw.bind(shelf_node, push_dir))
+		(
+			tw
+			. tween_property(self, "global_position", exit_pos, clip_len * 0.44)
+			. set_trans(Tween.TRANS_QUAD)
+			. set_ease(Tween.EASE_IN_OUT)
+		)
 	else:
 		var brace_xz: Vector3 = (
 			wall_pos + wall_norm * WALL_FLUSH_OFFSET_M if has_wall else start_pos + horiz * 0.18
@@ -1167,10 +1337,41 @@ func _build_shelf_link_tween(
 		)
 
 
+## Starts kinematic grab windup on a [ThrowableShelf] synced to the high-grab phase.
+func _trigger_shelf_grab(shelf_node: Node, approach_dir: Vector3, duration: float) -> void:
+	var throwable_shelf: ThrowableShelf = shelf_node as ThrowableShelf
+	if not is_instance_valid(throwable_shelf) or not throwable_shelf.can_throw():
+		return
+	throwable_shelf.begin_grab(approach_dir, duration)
+
+
+## Releases a [ThrowableShelf] with a right-forward fling impulse for shelf throw.
+func _trigger_shelf_throw(shelf_node: Node, approach_dir: Vector3) -> void:
+	var throwable_shelf: ThrowableShelf = shelf_node as ThrowableShelf
+	if not is_instance_valid(throwable_shelf) or throwable_shelf.is_cleared():
+		return
+	var fwd: Vector3 = Vector3(approach_dir.x, 0.0, approach_dir.z)
+	if fwd.length_squared() < MIN_PLANAR_DIST_SQ:
+		fwd = -global_transform.basis.z
+		fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length_squared() >= MIN_PLANAR_DIST_SQ else Vector3.FORWARD
+	var right_vec: Vector3 = fwd.cross(Vector3.UP)
+	right_vec = (
+		right_vec.normalized()
+		if right_vec.length_squared() >= MIN_PLANAR_DIST_SQ
+		else Vector3.RIGHT
+	)
+	var fling_dir: Vector3 = (right_vec * 0.85 + fwd * 0.52).normalized()
+	throwable_shelf.release_throw(fling_dir, self)
+
+
 ## Invokes [method InteractiveShelf.push_aside] or [method InteractiveShelf.topple] if valid.
 func _trigger_shelf_action(
 	traversal_type: StringName, shelf_node: Node, push_dir: Vector3, duration: float
 ) -> void:
+	if traversal_type == TRAVERSAL_SHELF_THROW:
+		_trigger_shelf_throw(shelf_node, push_dir)
+		return
 	var interactive_shelf: InteractiveShelf = shelf_node as InteractiveShelf
 	if not is_instance_valid(interactive_shelf) or not interactive_shelf.can_manipulate():
 		return
@@ -1180,7 +1381,7 @@ func _trigger_shelf_action(
 		interactive_shelf.topple(push_dir, duration)
 
 
-## Returns true if [param traversal_type] is one of the 5 warehouse shelf traversal modes.
+## Returns true if [param traversal_type] is one of the 6 shelf traversal or manipulation modes.
 func _is_shelf_mode(traversal_type: StringName) -> bool:
 	return (
 		traversal_type == TRAVERSAL_SHELF_CRAWL
@@ -1188,6 +1389,7 @@ func _is_shelf_mode(traversal_type: StringName) -> bool:
 		or traversal_type == TRAVERSAL_SHELF_VAULT
 		or traversal_type == TRAVERSAL_SHELF_PUSH
 		or traversal_type == TRAVERSAL_SHELF_TOPPLE
+		or traversal_type == TRAVERSAL_SHELF_THROW
 	)
 
 
@@ -1236,24 +1438,29 @@ func _is_shelf_topple_cramped(shelf: Node, entry_pos: Vector3, exit_pos: Vector3
 	return not hit.is_empty()
 
 
-## Scans recent slide collisions for an uncleared [InteractiveShelf] and starts traversal.
+## Scans recent slide collisions for an uncleared [InteractiveShelf] or [ThrowableShelf].
 func _try_trigger_shelf_from_slide_collisions() -> void:
 	for idx: int in range(get_slide_collision_count()):
 		var col: KinematicCollision3D = get_slide_collision(idx)
 		var collider: Object = col.get_collider() if is_instance_valid(col) else null
-		if collider is InteractiveShelf:
-			if _try_trigger_shelf_collision(collider as InteractiveShelf):
+		if collider is InteractiveShelf or collider is ThrowableShelf:
+			if _try_trigger_shelf_collision(collider as Node3D):
 				return
 
 
 ## Starts contextual shelf traversal when colliding directly with [param shelf].
-func _try_trigger_shelf_collision(shelf: InteractiveShelf) -> bool:
+func _try_trigger_shelf_collision(shelf: Node3D) -> bool:
+	var cleared: bool = false
+	if shelf is InteractiveShelf:
+		cleared = (shelf as InteractiveShelf).is_cleared()
+	elif shelf is ThrowableShelf:
+		cleared = (shelf as ThrowableShelf).is_cleared()
 	if (
 		_shelf_collision_cooldown_sec > 0.0
 		or _is_traversing_link
 		or _is_yielding_doorway
 		or not is_instance_valid(shelf)
-		or shelf.is_cleared()
+		or cleared
 	):
 		return false
 
@@ -1622,6 +1829,38 @@ func _build_multiphase_link_tween(
 			. set_trans(Tween.TRANS_QUAD)
 			. set_ease(Tween.EASE_IN)
 		)
+	elif traversal_type == TRAVERSAL_WINDOW_JUMP:
+		var approach_pos: Vector3 = start_pos + horiz * 0.20
+		approach_pos.y = start_pos.y
+		var apex_y: float = maxf(ledge_y, maxf(start_pos.y, exit_pos.y)) + WINDOW_JUMP_CLEARANCE_M
+		var apex_pos: Vector3 = start_pos + horiz * 0.55
+		apex_pos.y = apex_y
+		var land_pos: Vector3 = start_pos + horiz * 0.82
+		land_pos.y = exit_pos.y
+		(
+			tw
+			. tween_property(self, "global_position", approach_pos, clip_len * 0.20)
+			. set_trans(Tween.TRANS_QUAD)
+			. set_ease(Tween.EASE_OUT)
+		)
+		(
+			tw
+			. tween_property(self, "global_position", apex_pos, clip_len * 0.35)
+			. set_trans(Tween.TRANS_SINE)
+			. set_ease(Tween.EASE_OUT)
+		)
+		(
+			tw
+			. tween_property(self, "global_position", land_pos, clip_len * 0.25)
+			. set_trans(Tween.TRANS_QUAD)
+			. set_ease(Tween.EASE_IN)
+		)
+		(
+			tw
+			. tween_property(self, "global_position", exit_pos, clip_len * 0.20)
+			. set_trans(Tween.TRANS_SINE)
+			. set_ease(Tween.EASE_OUT)
+		)
 	else:
 		var step_off: Vector3 = start_pos + horiz * 0.65
 		step_off.y = lerpf(start_pos.y, exit_pos.y, 0.15)
@@ -1671,6 +1910,10 @@ func _get_default_traversal_duration(traversal_type: StringName) -> float:
 		return 0.95
 	if traversal_type == TRAVERSAL_SHELF_PUSH or traversal_type == TRAVERSAL_SHELF_TOPPLE:
 		return 1.10
+	if traversal_type == TRAVERSAL_SHELF_THROW:
+		return 2.00
+	if traversal_type == TRAVERSAL_WINDOW_JUMP:
+		return 1.25
 	return 0.75
 
 
@@ -1768,6 +2011,214 @@ func _on_link_tween_finished(traversal_type: StringName) -> void:
 		_update_follow_target()
 	traversal_finished.emit(traversal_type)
 	print("GodivaFollower: ", name, " finished link -> ", traversal_type)
+
+
+## Resolves a mannequin [Node3D] by relative path, current scene path, parent path, or child name.
+func _resolve_mannequin_node(path_str: String) -> Node3D:
+	if path_str.is_empty():
+		return null
+	var node_path: NodePath = NodePath(path_str)
+	var candidate: Node = get_node_or_null(node_path)
+	if not is_instance_valid(candidate) and is_inside_tree():
+		var current_scene: Node = get_tree().current_scene
+		if is_instance_valid(current_scene):
+			candidate = current_scene.get_node_or_null(node_path)
+	if not is_instance_valid(candidate) and is_instance_valid(get_parent()):
+		candidate = get_parent().get_node_or_null(node_path)
+	if not is_instance_valid(candidate) and is_inside_tree():
+		var segments: PackedStringArray = path_str.split("/", false)
+		var leaf_name: String = segments[segments.size() - 1] if not segments.is_empty() else ""
+		if not leaf_name.is_empty():
+			var current_scene: Node = get_tree().current_scene
+			if is_instance_valid(current_scene):
+				candidate = current_scene.find_child(leaf_name, true, false)
+			if not is_instance_valid(candidate):
+				candidate = get_tree().get_root().find_child(leaf_name, true, false)
+	if candidate is Node3D:
+		return candidate as Node3D
+	return null
+
+
+## Returns the active world position of [param mannequin], preferring ragdoll torso bones.
+func _get_mannequin_world_pos(mannequin: Node3D) -> Vector3:
+	if mannequin is MannequinRagdoll:
+		var rag: MannequinRagdoll = mannequin as MannequinRagdoll
+		if rag.is_ragdoll_active:
+			var chest: PhysicalBone3D = rag.get_physical_bone(MannequinRagdoll.BONE_CHEST)
+			if is_instance_valid(chest):
+				return chest.global_position
+			var pelvis: PhysicalBone3D = rag.get_physical_bone(MannequinRagdoll.BONE_PELVIS)
+			if is_instance_valid(pelvis):
+				return pelvis.global_position
+	return mannequin.global_position
+
+
+## Advances the mannequin grab-and-move state machine across approach, carry, and release phases.
+func _process_mannequin_task(delta: float) -> void:
+	if not is_instance_valid(_mannequin_target) or _mannequin_elapsed >= MANNEQUIN_TASK_TIMEOUT_SEC:
+		_finish_mannequin_task()
+		return
+
+	_mannequin_elapsed += delta
+	_apply_vertical_gravity(delta)
+
+	if _mannequin_state == MannequinTaskState.APPROACH:
+		var target_pos: Vector3 = _get_mannequin_world_pos(_mannequin_target)
+		var to_target: Vector3 = Vector3(
+			target_pos.x - global_position.x, 0.0, target_pos.z - global_position.z
+		)
+		if to_target.length_squared() <= MANNEQUIN_GRAB_DIST_SQ:
+			_mannequin_state = MannequinTaskState.CARRY
+			if _mannequin_target is MannequinRagdoll:
+				var rag: MannequinRagdoll = _mannequin_target as MannequinRagdoll
+				if not rag.is_ragdoll_active:
+					rag.activate_ragdoll()
+			if is_instance_valid(nav_agent):
+				nav_agent.target_position = _mannequin_dest
+			print("GodivaFollower: ", name, " mannequin task -> grab ", _mannequin_target.name)
+			return
+		_steer_planar_toward(target_pos, walk_speed, delta)
+		return
+
+	if _mannequin_state == MannequinTaskState.CARRY:
+		var fwd: Vector3 = -global_transform.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized() if fwd.length_squared() >= MIN_PLANAR_DIST_SQ else Vector3.FORWARD
+		var carry_pos: Vector3 = (
+			global_position
+			+ fwd * MANNEQUIN_CARRY_FORWARD_M
+			+ Vector3(0.0, MANNEQUIN_CARRY_HEIGHT_M, 0.0)
+		)
+		_pull_mannequin_toward(carry_pos, delta)
+		if is_instance_valid(ik_controller):
+			var right_vec: Vector3 = fwd.cross(Vector3.UP)
+			right_vec = (
+				right_vec.normalized()
+				if right_vec.length_squared() >= MIN_PLANAR_DIST_SQ
+				else Vector3.RIGHT
+			)
+			(
+				ik_controller
+				. set_hand_targets(
+					carry_pos - right_vec * HAND_IK_HALF_WIDTH_M,
+					carry_pos + right_vec * HAND_IK_HALF_WIDTH_M,
+					HAND_IK_WEIGHT,
+				)
+			)
+		var to_dest: Vector3 = Vector3(
+			_mannequin_dest.x - global_position.x, 0.0, _mannequin_dest.z - global_position.z
+		)
+		if to_dest.length_squared() <= MANNEQUIN_ARRIVE_DIST_SQ:
+			_finish_mannequin_task()
+			return
+		_steer_planar_toward(_mannequin_dest, walk_speed, delta)
+
+
+## Steers Godiva horizontally toward [param goal_pos] at [param speed] via navmesh or direct line.
+func _steer_planar_toward(goal_pos: Vector3, speed: float, delta: float) -> void:
+	var steer_pos: Vector3 = goal_pos
+	if is_instance_valid(nav_agent):
+		nav_agent.target_position = goal_pos
+		var nav_map: RID = nav_agent.get_navigation_map()
+		if (
+			nav_map.is_valid()
+			and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+			and not NavigationServer3D.map_get_regions(nav_map).is_empty()
+		):
+			steer_pos = nav_agent.get_next_path_position()
+
+	var planar: Vector3 = steer_pos - global_position
+	planar.y = 0.0
+	if planar.length_squared() < MIN_PLANAR_DIST_SQ:
+		planar = goal_pos - global_position
+		planar.y = 0.0
+	if planar.length_squared() < MIN_PLANAR_DIST_SQ:
+		_stop_motion_in_stance_idle()
+		move_and_slide()
+		return
+
+	var dir: Vector3 = planar.normalized()
+	_current_planar_speed = move_toward(_current_planar_speed, speed, LOCOMOTION_ACCEL * delta)
+	velocity.x = dir.x * _current_planar_speed
+	velocity.z = dir.z * _current_planar_speed
+	_rotate_toward_direction(dir, delta)
+	if _current_stance == Stance.STAND and has_locomotion_blend_space():
+		turn_body_when_behind = false
+		_is_scripted_clip_active = false
+		set_locomotion_blend(_current_planar_speed / maxf(run_speed, 0.01))
+	else:
+		_set_locomotion_state(true, CLIP_WALK)
+	move_and_slide()
+
+
+## Pulls the active mannequin ragdoll bones or root transform toward [param carry_pos].
+func _pull_mannequin_toward(carry_pos: Vector3, delta: float) -> void:
+	if not is_instance_valid(_mannequin_target):
+		return
+	if _mannequin_target is MannequinRagdoll:
+		var rag: MannequinRagdoll = _mannequin_target as MannequinRagdoll
+		if rag.is_ragdoll_active:
+			_pull_ragdoll_bone(rag.get_physical_bone(MannequinRagdoll.BONE_CHEST), carry_pos)
+			_pull_ragdoll_bone(
+				rag.get_physical_bone(MannequinRagdoll.BONE_PELVIS),
+				carry_pos + Vector3(0.0, -0.32, 0.0),
+			)
+			return
+	var root_goal: Vector3 = Vector3(carry_pos.x, global_position.y, carry_pos.z)
+	var step_dist: float = maxf(walk_speed * 2.5, 4.0) * delta
+	_mannequin_target.global_position = _mannequin_target.global_position.move_toward(
+		root_goal, step_dist
+	)
+
+
+## Applies clamped proportional velocity to steer [param bone] smoothly toward [param goal_pos].
+func _pull_ragdoll_bone(bone: PhysicalBone3D, goal_pos: Vector3) -> void:
+	if not is_instance_valid(bone):
+		return
+	var offset: Vector3 = goal_pos - bone.global_position
+	var pull_vel: Vector3 = offset * MANNEQUIN_PULL_STIFFNESS
+	if pull_vel.length_squared() > MANNEQUIN_MAX_PULL_SPEED * MANNEQUIN_MAX_PULL_SPEED:
+		pull_vel = pull_vel.normalized() * MANNEQUIN_MAX_PULL_SPEED
+	bone.linear_velocity = pull_vel
+
+
+## Releases the carried mannequin, clears hand IK, and resumes following or idles safely.
+func _finish_mannequin_task() -> void:
+	var released: Node3D = _mannequin_target
+	var should_resume: bool = _mannequin_resume_follow
+	_mannequin_state = MannequinTaskState.NONE
+	_mannequin_target = null
+	_mannequin_elapsed = 0.0
+	_mannequin_resume_follow = false
+
+	if is_instance_valid(released) and released is MannequinRagdoll:
+		var rag: MannequinRagdoll = released as MannequinRagdoll
+		if rag.is_ragdoll_active:
+			var chest: PhysicalBone3D = rag.get_physical_bone(MannequinRagdoll.BONE_CHEST)
+			if is_instance_valid(chest):
+				chest.linear_velocity *= 0.25
+			var pelvis: PhysicalBone3D = rag.get_physical_bone(MannequinRagdoll.BONE_PELVIS)
+			if is_instance_valid(pelvis):
+				pelvis.linear_velocity *= 0.25
+
+	if is_instance_valid(ik_controller):
+		ik_controller.clear_hand_targets()
+
+	var target_label: String = released.name if is_instance_valid(released) else "null"
+	print("GodivaFollower: ", name, " mannequin task -> release ", target_label)
+	mannequin_task_finished.emit(released)
+
+	if should_resume:
+		_is_following = true
+		if is_instance_valid(_repath_timer) and _repath_timer.is_stopped():
+			_repath_timer.start()
+		_update_follow_target()
+		set_physics_process(true)
+	else:
+		_stop_motion_in_stance_idle()
+		if is_on_floor():
+			velocity = Vector3.ZERO
+			set_physics_process(false)
 
 
 ## Forwards screen-entered visibility state to [member ik_controller].
