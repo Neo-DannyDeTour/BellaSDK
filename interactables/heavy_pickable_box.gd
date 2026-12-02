@@ -62,6 +62,7 @@ func _ready() -> void:
 	_stand_shape_query = PhysicsShapeQueryParameters3D.new()
 	_stand_shape_query.shape = _stand_capsule
 	_stand_shape_query.collision_mask = environment_collision_mask
+	set_physics_process(false)
 
 
 ## Overrides pickup to initiate heavy ground pushing sequence.
@@ -282,6 +283,7 @@ func drop() -> void:
 func _finish_drop(previous_holder: Node3D) -> void:
 	print("HeavyPickableBox: _finish_drop() restoring systems.")
 	_is_animating = false
+	set_physics_process(false)
 
 	if is_instance_valid(previous_holder):
 		notify_holder_stun(previous_holder, false)

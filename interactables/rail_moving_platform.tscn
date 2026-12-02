@@ -1,0 +1,30 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://interactables/rail_moving_platform.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://dvyc180q5oqai" path="res://assets/models/moving_platform/moving_platform.glb" id="2_model"]
+[ext_resource type="Material" path="res://assets/materials/industrial_enamel_iron/industrial_enamel_iron.tres" id="3_enamel_mat"]
+[ext_resource type="Material" path="res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres" id="4_steel_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_platform"]
+size = Vector3(1.31, 0.3, 2.3)
+
+[node name="RailMovingPlatform" type="AnimatableBody3D" node_paths=PackedStringArray("cable_anchor")]
+collision_layer = 1
+collision_mask = 0
+sync_to_physics = true
+script = ExtResource("1_script")
+cable_anchor = NodePath("CableAnchor")
+
+[node name="MovingPlatformModel" parent="." instance=ExtResource("2_model")]
+
+[node name="MovingPlatform" parent="MovingPlatformModel" index="0"]
+surface_material_override/0 = ExtResource("3_enamel_mat")
+surface_material_override/1 = ExtResource("4_steel_mat")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_platform")
+
+[node name="CableAnchor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.08, 0)
+
+[editable path="MovingPlatformModel"]

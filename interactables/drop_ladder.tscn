@@ -1,0 +1,38 @@
+[gd_scene format=3 uid="uid://drls2sv6fr0vo"]
+
+[ext_resource type="Script" uid="uid://brc838a3d3wvl" path="res://interactables/drop_ladder.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://2w3mk6in4phe" path="res://assets/models/drop_ladder/drop_ladder.glb" id="2_mesh"]
+[ext_resource type="PackedScene" uid="uid://wmyjhovjnea4" path="res://interactables/ladder.tscn" id="3_trigger"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_upper"]
+size = Vector3(0.58, 2.5, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_lower"]
+size = Vector3(0.58, 2.5, 0.1)
+
+[node name="DropLadder" type="Node3D" unique_id=1466773]
+script = ExtResource("1_script")
+
+[node name="LadderMesh" parent="." unique_id=848568272 instance=ExtResource("2_mesh")]
+
+[node name="UpperBody" type="StaticBody3D" parent="." unique_id=1487545811]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.25, 0.055)
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="UpperBody" unique_id=370429932]
+shape = SubResource("BoxShape3D_upper")
+
+[node name="LowerBody" type="StaticBody3D" parent="." unique_id=1070769737]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.25, 0.14)
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LowerBody" unique_id=1519044185]
+shape = SubResource("BoxShape3D_lower")
+
+[node name="LadderTrigger" parent="." unique_id=175644228 instance=ExtResource("3_trigger")]
+process_mode = 4
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.25, 0.25)
+visible = false
+monitoring = false
+monitorable = false
+ladder_size = Vector3(0.65, 4.5, 0.12)

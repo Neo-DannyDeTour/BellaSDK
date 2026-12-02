@@ -1,0 +1,21 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" uid="uid://bpigkebcvhc0h" path="res://assets/models/rail_beam/rail_beam.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres" id="2_steel_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_rail"]
+size = Vector3(1, 0.3, 0.3)
+
+[node name="RailBeam" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="RailBeamModel" parent="." instance=ExtResource("1_model")]
+
+[node name="RailBeam" parent="RailBeamModel" index="0"]
+material_override = ExtResource("2_steel_mat")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_rail")
+
+[editable path="RailBeamModel"]

@@ -287,7 +287,7 @@ func _physics_process(_delta: float) -> void:
 		return
 
 	_erase_scratch.clear()
-	for tracked_body: Node3D in _tracked_bodies.keys():
+	for tracked_body: Node3D in _tracked_bodies:
 		if not is_instance_valid(tracked_body):
 			_erase_scratch.append(tracked_body)
 			continue
@@ -314,7 +314,7 @@ func _get_side(pos: Vector3) -> float:
 	return global_transform.basis.z.dot(dir_to_body)
 
 
-## Teleports a body through to linked portal with inverted momentum.
+## Schedules deferred teleportation of [param body] to [member linked_portal].
 func _teleport_body(body: Node3D) -> void:
 	print("Teleporting body through linked portal: ", body.name)
 	if not is_instance_valid(linked_portal):
@@ -322,17 +322,31 @@ func _teleport_body(body: Node3D) -> void:
 
 	var relative_trans: Transform3D = global_transform.affine_inverse() * body.global_transform
 	var half_turn: Transform3D = Transform3D(Basis.from_euler(Vector3(0.0, PI, 0.0)), Vector3.ZERO)
-	body.global_transform = linked_portal.global_transform * half_turn * relative_trans
+	var target_trans: Transform3D = linked_portal.global_transform * half_turn * relative_trans
+	var rot_basis: Basis = (
+		linked_portal.global_transform.basis * half_turn.basis * global_transform.basis.inverse()
+	)
+	_apply_portal_teleport.call_deferred(body, target_trans, rot_basis)
 
-	if "velocity" in body:
-		var current_vel: Variant = body.get("velocity")
-		if current_vel is Vector3:
-			var body_velocity: Vector3 = current_vel
-			var relative_velocity: Vector3 = global_transform.basis.inverse() * body_velocity
-			var final_velocity: Vector3 = (
-				(linked_portal.global_transform.basis * half_turn.basis) * relative_velocity
-			)
-			body.set("velocity", final_velocity)
+
+## Applies teleported transform and rotated velocities safely outside the physics step.
+func _apply_portal_teleport(body: Node3D, target_trans: Transform3D, rot_basis: Basis) -> void:
+	if not is_instance_valid(body) or not body.is_inside_tree():
+		return
+
+	body.global_transform = target_trans
+	body.reset_physics_interpolation()
+
+	if body is CharacterBody3D:
+		var cb: CharacterBody3D = body as CharacterBody3D
+		cb.velocity = rot_basis * cb.velocity
+	elif body is RigidBody3D:
+		var rb: RigidBody3D = body as RigidBody3D
+		rb.linear_velocity = rot_basis * rb.linear_velocity
+		rb.angular_velocity = rot_basis * rb.angular_velocity
+
+	if is_instance_valid(linked_portal) and linked_portal._tracked_bodies.has(body):
+		linked_portal._tracked_bodies[body] = linked_portal._get_side(target_trans.origin)
 
 
 ## Registers entering physics bodies for plane crossing detection.

@@ -262,8 +262,6 @@ func push(delta_amount: float) -> void:
 	progress += applied_amount
 	progress = clampf(progress, 0.0, 1.0)
 
-	print("PushWheel: Player pushed wheel. Current progress: ", progress)
-
 	if lock_when_finished and progress >= 1.0:
 		is_locked = true
 		print("PushWheel: Locked at 100% progress.")

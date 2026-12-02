@@ -1,0 +1,78 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://interactables/hand_winch.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://cngf33umberkw" path="res://assets/models/hand_winch/hand_winch.glb" id="2_model"]
+[ext_resource type="Material" path="res://assets/materials/industrial_enamel_iron/industrial_enamel_iron.tres" id="3_enamel_mat"]
+[ext_resource type="Material" path="res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres" id="4_steel_mat"]
+[ext_resource type="Script" uid="uid://cqawbvidns1th" path="res://interactables/interact_component.gd" id="5_interact"]
+[ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="6_highlight"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_winch"]
+size = Vector3(0.76, 1.06, 0.52)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cable"]
+material = ExtResource("4_steel_mat")
+top_radius = 0.012
+bottom_radius = 0.012
+height = 2.0
+radial_segments = 8
+rings = 1
+
+[node name="HandWinch" type="StaticBody3D" node_paths=PackedStringArray("drum_node", "crank_node", "cable_origin", "cable_mesh", "interact_component", "highlight_component", "prompt_label")]
+collision_layer = 5
+collision_mask = 0
+script = ExtResource("1_script")
+drum_node = NodePath("WinchModel/WinchDrum")
+crank_node = NodePath("WinchModel/WinchCrank")
+cable_origin = NodePath("CableOrigin")
+cable_mesh = NodePath("CableMesh")
+interact_component = NodePath("InteractComponent")
+highlight_component = NodePath("HighlightComponent")
+prompt_label = NodePath("PromptLabel")
+
+[node name="WinchModel" parent="." instance=ExtResource("2_model")]
+
+[node name="WinchCrank" parent="WinchModel" index="0"]
+layers = 4
+surface_material_override/0 = ExtResource("3_enamel_mat")
+surface_material_override/1 = ExtResource("4_steel_mat")
+
+[node name="WinchDrum" parent="WinchModel" index="1"]
+layers = 4
+surface_material_override/0 = ExtResource("3_enamel_mat")
+surface_material_override/1 = ExtResource("4_steel_mat")
+
+[node name="WinchFrame" parent="WinchModel" index="2"]
+layers = 4
+surface_material_override/0 = ExtResource("3_enamel_mat")
+surface_material_override/1 = ExtResource("4_steel_mat")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.04, 0.53, 0)
+shape = SubResource("BoxShape3D_winch")
+
+[node name="CableOrigin" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.66, 0.19)
+
+[node name="CableMesh" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("CylinderMesh_cable")
+
+[node name="InteractComponent" type="Node" parent="."]
+script = ExtResource("5_interact")
+metadata/_custom_type_script = "uid://cqawbvidns1th"
+
+[node name="HighlightComponent" type="Node" parent="." node_paths=PackedStringArray("interact_component")]
+script = ExtResource("6_highlight")
+interact_component = NodePath("../InteractComponent")
+metadata/_custom_type_script = "uid://dgig0tamvkdxx"
+
+[node name="PromptLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.28, 0)
+visible = false
+billboard = 1
+no_depth_test = true
+text = "Turn Winch (Pull)"
+font_size = 28
+
+[editable path="WinchModel"]
