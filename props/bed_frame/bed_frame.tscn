@@ -1,0 +1,42 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://props/bed_frame/bed_frame.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/bed_frame/bed_frame.glb" id="2_mesh"]
+[ext_resource type="Material" path="res://assets/materials/bed_frame_rusted_steel/bed_frame_rusted_steel.tres" id="3_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_deck"]
+size = Vector3(0.95, 0.065, 1.95)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_leg"]
+size = Vector3(0.05, 0.45, 0.05)
+
+[node name="BedFrame" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 31
+mass = 28.0
+contact_monitor = true
+max_contacts_reported = 4
+script = ExtResource("1_script")
+frame_material = ExtResource("3_mat")
+
+[node name="Visual" parent="." instance=ExtResource("2_mesh")]
+
+[node name="ColDeck" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.392, 0)
+shape = SubResource("BoxShape3D_deck")
+
+[node name="ColLegFL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4525, 0.225, -0.9525)
+shape = SubResource("BoxShape3D_leg")
+
+[node name="ColLegFR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4525, 0.225, -0.9525)
+shape = SubResource("BoxShape3D_leg")
+
+[node name="ColLegBL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4525, 0.225, 0.9525)
+shape = SubResource("BoxShape3D_leg")
+
+[node name="ColLegBR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4525, 0.225, 0.9525)
+shape = SubResource("BoxShape3D_leg")

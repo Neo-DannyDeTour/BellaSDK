@@ -14,35 +14,35 @@
 [node name="FloorSlab" parent="." unique_id=600625529 instance=ExtResource("1_floor")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
 
-[node name="silo_floor_slab" parent="FloorSlab" index="0" unique_id=457787533]
+[node name="silo_floor_slab" parent="FloorSlab" index="0" unique_id=860437826]
 surface_material_override/0 = ExtResource("6_concrete")
 
 [node name="WallLower" parent="." unique_id=712231706 instance=ExtResource("2_lower")]
 
-[node name="silo_wall_lower" parent="WallLower" index="0" unique_id=1756893117]
+[node name="silo_wall_lower" parent="WallLower" index="0" unique_id=773675948]
 surface_material_override/0 = ExtResource("6_concrete")
 
 [node name="WallUpperWindow" parent="." unique_id=9074975 instance=ExtResource("3_upper")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
 
-[node name="silo_wall_upper_window" parent="WallUpperWindow" index="0" unique_id=1439073852]
+[node name="silo_wall_upper_window" parent="WallUpperWindow" index="0" unique_id=452559293]
 surface_material_override/0 = ExtResource("6_concrete")
 surface_material_override/1 = ExtResource("7_steel")
 
-[node name="silo_wall_upper_window_glass" parent="WallUpperWindow/silo_wall_upper_window" index="0" unique_id=1036079952]
+[node name="silo_wall_upper_window_glass" parent="WallUpperWindow/silo_wall_upper_window" index="0" unique_id=541667114]
 surface_material_override/0 = ExtResource("8_glass")
 
 [node name="MezzanineSlab" parent="." unique_id=1354028875 instance=ExtResource("4_mezz")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.8, 0)
 
-[node name="silo_mezzanine_slab" parent="MezzanineSlab" index="0" unique_id=1925783126]
+[node name="silo_mezzanine_slab" parent="MezzanineSlab" index="0" unique_id=823661979]
 surface_material_override/0 = ExtResource("6_concrete")
 surface_material_override/1 = ExtResource("7_steel")
 
 [node name="RoofPendentive" parent="." unique_id=513378184 instance=ExtResource("5_roof")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 0)
 
-[node name="silo_roof_pendentive" parent="RoofPendentive" index="0" unique_id=1680081107]
+[node name="silo_roof_pendentive" parent="RoofPendentive" index="0" unique_id=2022889108]
 surface_material_override/0 = ExtResource("6_concrete")
 
 [editable path="FloorSlab"]

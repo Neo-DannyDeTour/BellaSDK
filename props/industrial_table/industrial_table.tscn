@@ -1,0 +1,55 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://props/industrial_table/industrial_table.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://cyi8817bcwfe7" path="res://assets/models/industrial_table/industrial_table.glb" id="2_glb"]
+[ext_resource type="Material" path="res://assets/materials/industrial_table_wood/industrial_table_wood.tres" id="3_wood"]
+[ext_resource type="Material" path="res://assets/materials/comfy_soft_steel/comfy_soft_steel.tres" id="4_metal"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_top"]
+size = Vector3(1.4, 0.04, 0.75)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_leg_fl"]
+size = Vector3(0.035, 0.76, 0.035)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_leg_fr"]
+size = Vector3(0.035, 0.76, 0.035)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_leg_bl"]
+size = Vector3(0.035, 0.76, 0.035)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_leg_br"]
+size = Vector3(0.035, 0.76, 0.035)
+
+[node name="IndustrialTable" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_script")
+
+[node name="Model" parent="." instance=ExtResource("2_glb")]
+
+[node name="IndustrialTableMesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("3_wood")
+surface_material_override/1 = ExtResource("4_metal")
+
+[node name="ColTop" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+shape = SubResource("BoxShape3D_top")
+
+[node name="ColLegFL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6225, 0.38, 0.2975)
+shape = SubResource("BoxShape3D_leg_fl")
+
+[node name="ColLegFR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6225, 0.38, 0.2975)
+shape = SubResource("BoxShape3D_leg_fr")
+
+[node name="ColLegBL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6225, 0.38, -0.2975)
+shape = SubResource("BoxShape3D_leg_bl")
+
+[node name="ColLegBR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6225, 0.38, -0.2975)
+shape = SubResource("BoxShape3D_leg_br")
+
+[editable path="Model"]

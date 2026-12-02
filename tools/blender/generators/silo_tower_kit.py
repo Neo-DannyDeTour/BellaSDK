@@ -137,6 +137,68 @@ def _make_materials() -> tuple[bpy.types.Material, bpy.types.Material, bpy.types
     return concrete, steel, glass
 
 
+def _make_timber_material() -> bpy.types.Material:
+    """Create weathered structural timber placeholder PBR material."""
+    return create_pbr_material(
+        "timber",
+        base_color=(0.34, 0.25, 0.18, 1.0),
+        metallic=0.0,
+        roughness=0.78,
+    )
+
+
+def _add_oriented_beam_bm(
+    bm: bmesh.types.BMesh,
+    p0: tuple[float, float, float],
+    p1: tuple[float, float, float],
+    radial_dir: tuple[float, float, float],
+    half_radial: float,
+    half_width: float,
+    mat_idx: int = 0,
+) -> None:
+    """Append a watertight rectangular beam from p0 to p1 aligned to radial_dir."""
+    dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+    length = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if length < 1e-6:
+        return
+    ax, ay, az = dx / length, dy / length, dz / length
+
+    # Orthogonalize radial_dir against beam axis
+    rx, ry, rz = radial_dir
+    dot = rx * ax + ry * ay + rz * az
+    rx, ry, rz = rx - dot * ax, ry - dot * ay, rz - dot * az
+    rlen = math.sqrt(rx * rx + ry * ry + rz * rz)
+    if rlen < 1e-6:
+        return
+    rx, ry, rz = rx / rlen, ry / rlen, rz / rlen
+
+    # Width axis = axis x radial
+    wx = ay * rz - az * ry
+    wy = az * rx - ax * rz
+    wz = ax * ry - ay * rx
+
+    offsets = [
+        (-rx * half_radial - wx * half_width, -ry * half_radial - wy * half_width, -rz * half_radial - wz * half_width),
+        (rx * half_radial - wx * half_width, ry * half_radial - wy * half_width, rz * half_radial - wz * half_width),
+        (rx * half_radial + wx * half_width, ry * half_radial + wy * half_width, rz * half_radial + wz * half_width),
+        (-rx * half_radial + wx * half_width, -ry * half_radial + wy * half_width, -rz * half_radial + wz * half_width),
+    ]
+    v0 = [bm.verts.new((p0[0] + ox, p0[1] + oy, p0[2] + oz)) for ox, oy, oz in offsets]
+    v1 = [bm.verts.new((p1[0] + ox, p1[1] + oy, p1[2] + oz)) for ox, oy, oz in offsets]
+
+    quads = [
+        (v0[0], v0[3], v0[2], v0[1]),
+        (v1[0], v1[1], v1[2], v1[3]),
+        (v0[0], v0[1], v1[1], v1[0]),
+        (v0[1], v0[2], v1[2], v1[1]),
+        (v0[2], v0[3], v1[3], v1[2]),
+        (v0[3], v0[0], v1[0], v1[3]),
+    ]
+    for q in quads:
+        f = bm.faces.new(q)
+        f.material_index = mat_idx
+
+
 def _add_arc_ring_segment(
     bm: bmesh.types.BMesh,
     r_in: float,
@@ -591,15 +653,171 @@ def build_roof_pendentive() -> Path:
     return export_godot_glb(_OUT_DIR / "silo_roof_pendentive.glb", export_animations=False)
 
 
+def build_x_bracing() -> Path:
+    """Build silo_x_bracing.glb: 12-bay St. Andrew's cross timber+steel ring (h=3.0m) around OUTER_R."""
+    clean_scene()
+    _, steel, _ = _make_materials()
+    timber = _make_timber_material()
+
+    bm = bmesh.new()
+    bays = 12  # 30 deg per bay -> exact 6-step alignment on 72-segment silo
+    brace_h = 3.0
+    r_mid = OUTER_R + 0.16  # 6.56m center -> clears 6.40m wall & 6.48m bands cleanly
+    post_half_r = 0.11  # 0.22m radial depth (6.45..6.67m)
+    post_half_w = 0.11  # 0.22m tangential width
+    ring_half_r = 0.10  # 0.20m radial depth (recessed 1cm inside posts)
+    ring_h = 0.22
+    diag_half_r = 0.075  # 0.15m radial depth
+    diag_half_w = 0.075  # 0.15m width
+
+    # Precompute 12 post angles and center coordinates
+    angles = [(2.0 * math.pi * k) / bays for k in range(bays)]
+    post_xy = [(r_mid * math.cos(a), r_mid * math.sin(a)) for a in angles]
+
+    # 1. 12 Vertical timber posts + top/bottom steel collar brackets + wall anchor cleats
+    for k in range(bays):
+        ang = angles[k]
+        ca, sa = math.cos(ang), math.sin(ang)
+        px, py = post_xy[k]
+        rad = (ca, sa, 0.0)
+
+        # Timber vertical post (mat_idx=0)
+        _add_oriented_beam_bm(
+            bm,
+            (px, py, 0.0),
+            (px, py, brace_h),
+            radial_dir=rad,
+            half_radial=post_half_r,
+            half_width=post_half_w,
+            mat_idx=0,
+        )
+
+        # Steel collar sleeves at bottom (z=0.0..0.28) and top (z=2.72..3.00) (mat_idx=1)
+        for z0, z1 in ((0.0, 0.28), (brace_h - 0.28, brace_h)):
+            _add_oriented_beam_bm(
+                bm,
+                (px, py, z0),
+                (px, py, z1),
+                radial_dir=rad,
+                half_radial=post_half_r + 0.018,
+                half_width=post_half_w + 0.018,
+                mat_idx=1,
+            )
+
+        # Steel wall-anchor cleats tying post into concrete silo wall (r=6.38..6.47)
+        for z_anc in (0.14, brace_h * 0.5, brace_h - 0.14):
+            _add_oriented_beam_bm(
+                bm,
+                ((OUTER_R - 0.02) * ca, (OUTER_R - 0.02) * sa, z_anc - 0.09),
+                ((OUTER_R - 0.02) * ca, (OUTER_R - 0.02) * sa, z_anc + 0.09),
+                radial_dir=rad,
+                half_radial=0.09,
+                half_width=0.07,
+                mat_idx=1,
+            )
+
+    # 2. 12 Bays: top/bottom timber ring girders + St. Andrew's cross diagonals + steel gusset plates
+    for k in range(bays):
+        nk = (k + 1) % bays
+        x0, y0 = post_xy[k]
+        x1, y1 = post_xy[nk]
+
+        # Bay midpoint outward radial normal
+        ang_mid = (angles[k] + angles[k] + (2.0 * math.pi / bays)) * 0.5
+        cm, sm = math.cos(ang_mid), math.sin(ang_mid)
+        bay_rad = (cm, sm, 0.0)
+
+        # Bottom and top horizontal timber ring beams (mat_idx=0)
+        _add_oriented_beam_bm(
+            bm,
+            (x0, y0, ring_h * 0.5),
+            (x1, y1, ring_h * 0.5),
+            radial_dir=bay_rad,
+            half_radial=ring_half_r,
+            half_width=ring_h * 0.5,
+            mat_idx=0,
+        )
+        _add_oriented_beam_bm(
+            bm,
+            (x0, y0, brace_h - ring_h * 0.5),
+            (x1, y1, brace_h - ring_h * 0.5),
+            radial_dir=bay_rad,
+            half_radial=ring_half_r,
+            half_width=ring_h * 0.5,
+            mat_idx=0,
+        )
+
+        # St. Andrew's cross timber diagonals (slight +-0.004m radial offset avoids coplanar z-fighting)
+        z_lo = ring_h - 0.02
+        z_hi = brace_h - ring_h + 0.02
+        off = 0.004
+        _add_oriented_beam_bm(
+            bm,
+            (x0 + cm * off, y0 + sm * off, z_lo),
+            (x1 + cm * off, y1 + sm * off, z_hi),
+            radial_dir=bay_rad,
+            half_radial=diag_half_r,
+            half_width=diag_half_w,
+            mat_idx=0,
+        )
+        _add_oriented_beam_bm(
+            bm,
+            (x1 - cm * off, y1 - sm * off, z_lo),
+            (x0 - cm * off, y0 - sm * off, z_hi),
+            radial_dir=bay_rad,
+            half_radial=diag_half_r,
+            half_width=diag_half_w,
+            mat_idx=0,
+        )
+
+        # Center X-intersection steel gusset clamp plate (mat_idx=1)
+        mx = (x0 + x1) * 0.5
+        my = (y0 + y1) * 0.5
+        mz = brace_h * 0.5
+        _add_oriented_beam_bm(
+            bm,
+            (mx, my, mz - 0.21),
+            (mx, my, mz + 0.21),
+            radial_dir=bay_rad,
+            half_radial=diag_half_r + 0.024,
+            half_width=0.21,
+            mat_idx=1,
+        )
+
+        # Outer steel corner gusset strap at top & bottom of each diagonal
+        tx = x1 - x0
+        ty = y1 - y0
+        tlen = math.sqrt(tx * tx + ty * ty)
+        tx, ty = tx / tlen, ty / tlen
+        for end_x, end_y, sgn in ((x0, y0, 1.0), (x1, y1, -1.0)):
+            gx = end_x + tx * sgn * 0.26
+            gy = end_y + ty * sgn * 0.26
+            for gz in (ring_h + 0.14, brace_h - ring_h - 0.14):
+                _add_oriented_beam_bm(
+                    bm,
+                    (gx, gy, gz - 0.09),
+                    (gx, gy, gz + 0.09),
+                    radial_dir=bay_rad,
+                    half_radial=diag_half_r + 0.018,
+                    half_width=0.09,
+                    mat_idx=1,
+                )
+
+    bracing = _finalize_bm_to_object(bm, "silo_x_bracing", [timber, steel], smooth_angle_deg=35.0)
+    _add_collision_proxy(bracing, "-colonly")
+    return export_godot_glb(_OUT_DIR / "silo_x_bracing.glb", export_animations=False)
+
+
 def main() -> None:
-    """Generate all 5 modular silo tower kit GLBs."""
+    """Generate all 6 modular silo tower kit GLBs."""
     _OUT_DIR.mkdir(parents=True, exist_ok=True)
     build_floor_slab()
     build_wall_lower()
     build_wall_upper_window()
     build_mezzanine_slab()
     build_roof_pendentive()
-    print("[SiloTowerKit] All 5 GLBs generated successfully.")
+    build_x_bracing()
+    print("[SiloTowerKit] All 6 GLBs generated successfully.")
 
 
 if __name__ == "__main__":

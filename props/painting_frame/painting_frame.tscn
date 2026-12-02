@@ -1,0 +1,20 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://props/painting_frame/painting_frame.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/painting_frame/painting_frame.glb" id="2_glb"]
+[ext_resource type="Material" path="res://assets/materials/dark_weathered_wood/dark_weathered_wood.tres" id="3_wood"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_frame"]
+size = Vector3(0.68, 0.9, 0.055)
+
+[node name="PaintingFrame" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_script")
+frame_material = ExtResource("3_wood")
+
+[node name="Model" parent="." instance=ExtResource("2_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.0275)
+shape = SubResource("BoxShape3D_frame")

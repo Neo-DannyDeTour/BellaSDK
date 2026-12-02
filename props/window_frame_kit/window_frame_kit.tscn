@@ -1,0 +1,48 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/window_frame_kit/window_frame_kit.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/painted_industrial_metal/painted_industrial_metal.tres" id="2_metal"]
+[ext_resource type="Material" path="res://assets/materials/dark_weathered_wood/dark_weathered_wood.tres" id="3_wood"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="4_rust"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_sill"]
+size = Vector3(2.78, 0.055, 0.35)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_header"]
+size = Vector3(2.78, 0.075, 0.26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jamb_left"]
+size = Vector3(0.56, 1.05, 0.24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jamb_right"]
+size = Vector3(0.56, 1.05, 0.24)
+
+[node name="WindowFrameKit" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="WindowFrameKit" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_metal")
+surface_material_override/1 = ExtResource("3_wood")
+surface_material_override/2 = ExtResource("4_rust")
+
+[node name="CollisionSill" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0275, 0)
+shape = SubResource("BoxShape3D_sill")
+
+[node name="CollisionHeader" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1425, 0)
+shape = SubResource("BoxShape3D_header")
+
+[node name="CollisionJambLeft" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.11, 0.58, 0)
+shape = SubResource("BoxShape3D_jamb_left")
+
+[node name="CollisionJambRight" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.11, 0.58, 0)
+shape = SubResource("BoxShape3D_jamb_right")
+
+[editable path="Model"]
