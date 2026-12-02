@@ -24,19 +24,26 @@ const DEFAULT_LOADING_SCREEN_SCENE: PackedScene = preload(DEFAULT_LOADING_SCREEN
 @export var quick_load_key: Key = KEY_F1
 
 
-## Evaluates debug mode and schedules auto-launch if configured.
+## Evaluates debug mode or main-scene launch and schedules auto-launch if configured.
 func _ready() -> void:
-	if not OS.is_debug_build():
+	var tree: SceneTree = get_tree()
+	var is_main_scene: bool = is_instance_valid(tree) and tree.current_scene == self
+	if not OS.is_debug_build() and not is_main_scene:
 		return
 
-	if auto_launch_in_debug:
-		print("DevTestbedLoader: Debug build detected. Auto-launching testbed.")
+	if (
+		(OS.is_debug_build() and auto_launch_in_debug)
+		or (not OS.is_debug_build() and is_main_scene)
+	):
+		print("DevTestbedLoader: Auto-launching testbed.")
 		launch_testbed.call_deferred()
 
 
 ## Listens for [member quick_load_key] to start transition.
 func _unhandled_input(event: InputEvent) -> void:
-	if not OS.is_debug_build():
+	var tree: SceneTree = get_tree()
+	var is_main_scene: bool = is_instance_valid(tree) and tree.current_scene == self
+	if not OS.is_debug_build() and not is_main_scene:
 		return
 
 	if event is InputEventKey:
@@ -54,9 +61,12 @@ func launch_testbed() -> void:
 
 	if bypass_loading_screen:
 		print("DevTestbedLoader: Bypassing LoadingScreen, loading testbed directly.")
+		GraphicsManager.set_diorama_mode(false)
 		var err: Error = get_tree().change_scene_to_file(testbed_path)
 		if err != OK:
 			push_error("DevTestbedLoader: Failed to change scene to ", testbed_path)
+			return
+		GraphicsManager.call_deferred(&"commit_gameplay_pipeline")
 		return
 
 	print("DevTestbedLoader: Launching testbed via LoadingScreen.")

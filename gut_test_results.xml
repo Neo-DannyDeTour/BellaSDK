@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="GutTests" failures="0" tests="5" >
-  <testsuite name="test/unit/test_combination_lock.gd" tests="5" failures="0" skipped="0" time="1.453658" >
-      <testcase name="test_secret_code_formatting" assertions="1" status="pass" classname="test/unit/test_combination_lock.gd" time="0.000328" >
+<testsuites name="GutTests" failures="0" tests="4" >
+  <testsuite name="test/unit/test_rail_winch.gd" tests="4" failures="0" skipped="0" time="0.806221" >
+      <testcase name="test_rail_material_world_triplanar" assertions="4" status="pass" classname="test/unit/test_rail_winch.gd" time="0.004412" >
       </testcase>
-      <testcase name="test_code_submission_correct" assertions="2" status="pass" classname="test/unit/test_combination_lock.gd" time="0.000415" >
+      <testcase name="test_rail_beam_scene_loads" assertions="5" status="pass" classname="test/unit/test_rail_winch.gd" time="0.006267" >
       </testcase>
-      <testcase name="test_shackle_open_animation_and_signal" assertions="5" status="pass" classname="test/unit/test_combination_lock.gd" time="0.519168" >
+      <testcase name="test_hand_winch_drives_and_reverses_platform" assertions="13" status="pass" classname="test/unit/test_rail_winch.gd" time="0.794624" >
       </testcase>
-      <testcase name="test_camera_focus_zero_roll_from_angle" assertions="3" status="pass" classname="test/unit/test_combination_lock.gd" time="0.933318" >
-      </testcase>
-      <testcase name="test_code_submission_incorrect" assertions="1" status="pass" classname="test/unit/test_combination_lock.gd" time="0.000429" >
+      <testcase name="test_game_test_scene_wires_rails_and_winch" assertions="4" status="pass" classname="test/unit/test_rail_winch.gd" time="0.000918" >
       </testcase>
   </testsuite>
 </testsuites>

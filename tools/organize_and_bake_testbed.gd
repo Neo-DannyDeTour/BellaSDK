@@ -8,7 +8,7 @@ extends EditorScript
 const BAKED_MESH_DIR: String = "res://levels/baked_csg/"
 
 ## Set to true to bake static CSGShape3D trees into StaticBody3D + .res meshes.
-const BAKE_CSG: bool = false
+const BAKE_CSG: bool = true
 
 ## Set to true to also bake procedural @tool CSG scripts into static meshes.
 const BAKE_PROCEDURAL_CSG: bool = false
@@ -19,6 +19,8 @@ const EXTERNALIZE_INLINE_MESHES: bool = true
 ## Procedural CSG script paths kept live when [constant BAKE_PROCEDURAL_CSG] is false.
 const PROCEDURAL_CSG_SCRIPTS: Array[String] = [
 	"res://environment/procedural_fence_csg.gd",
+	"res://environment/procedural_monkey_bars.gd",
+	"res://interactables/procedural_ladder.gd",
 	"res://player/procedural_spiral_stairs_csg.gd",
 	"res://player/procedural_stairs_csg.gd",
 ]
@@ -264,7 +266,13 @@ static func _bake_all_csg_roots(root: Node) -> int:
 			var concave: ConcavePolygonShape3D = saved_mesh.create_trimesh_shape()
 			if concave != null:
 				concave.backface_collision = true
-				col_shape.shape = concave
+				var col_path: String = (
+					"%s%s_%s_%d_col.res" % [BAKED_MESH_DIR, scene_prefix, safe_name, baked_count]
+				)
+				if ResourceSaver.save(concave, col_path, ResourceSaver.FLAG_COMPRESS) == OK:
+					col_shape.shape = ResourceLoader.load(col_path) as ConcavePolygonShape3D
+				else:
+					col_shape.shape = concave
 			static_body.add_child(col_shape)
 			replacement = static_body
 		else:
@@ -317,6 +325,19 @@ static func _externalize_inline_array_meshes(root: Node) -> int:
 					)
 					if ResourceSaver.save(am, mesh_path, ResourceSaver.FLAG_COMPRESS) == OK:
 						mi.mesh = ResourceLoader.load(mesh_path) as ArrayMesh
+						count += 1
+		elif node is CollisionShape3D:
+			var cs: CollisionShape3D = node as CollisionShape3D
+			if cs.shape is ConcavePolygonShape3D:
+				var cp: ConcavePolygonShape3D = cs.shape as ConcavePolygonShape3D
+				if cp.resource_path.is_empty() or cp.resource_path.contains("::"):
+					var safe_col: String = cs.name.to_snake_case().validate_filename()
+					var col_path: String = (
+						"%s%s_inline_col_%s_%d.res"
+						% [BAKED_MESH_DIR, scene_prefix, safe_col, count]
+					)
+					if ResourceSaver.save(cp, col_path, ResourceSaver.FLAG_COMPRESS) == OK:
+						cs.shape = ResourceLoader.load(col_path) as ConcavePolygonShape3D
 						count += 1
 	return count
 
