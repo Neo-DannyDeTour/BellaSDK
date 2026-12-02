@@ -34,9 +34,9 @@ const TIER_SETTINGS: Dictionary = {
 	{
 		"enabled": true,
 		"resolution_scale": 1,
-		"max_step_count": 64.0,
-		"max_lighting_steps": 8.0,
-		"shadow_steps": 4,
+		"max_step_count": 56.0,
+		"max_lighting_steps": 6.0,
+		"shadow_steps": 2,
 	},
 }
 

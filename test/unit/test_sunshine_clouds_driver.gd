@@ -90,9 +90,9 @@ func test_tier_values_applied_to_resource() -> void:
 	_driver.set_quality_tier(&"High")
 	assert_true(_mock_clouds.enabled, "High tier should enable clouds.")
 	assert_eq(_mock_clouds.resolution_scale, 1, "High tier resolution_scale should be 1 (Half).")
-	assert_eq(_mock_clouds.max_step_count, 64.0, "High tier max_step_count should be 64.")
-	assert_eq(_mock_clouds.max_lighting_steps, 8.0, "High tier max_lighting_steps should be 8.")
-	assert_eq(_mock_clouds.shadow_steps, 4, "High tier shadow_steps should be 4.")
+	assert_eq(_mock_clouds.max_step_count, 56.0, "High tier max_step_count should be 56.")
+	assert_eq(_mock_clouds.max_lighting_steps, 6.0, "High tier max_lighting_steps should be 6.")
+	assert_eq(_mock_clouds.shadow_steps, 2, "High tier shadow_steps should be 2.")
 
 	_driver.set_quality_tier(&"Off")
 	assert_false(_mock_clouds.enabled, "Off tier should disable clouds.")

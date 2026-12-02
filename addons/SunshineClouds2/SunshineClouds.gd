@@ -2,6 +2,46 @@
 class_name SunshineCloudsGD
 extends CompositorEffect
 
+const DEFAULT_DITHER_NOISE: Texture3D = preload(
+	"res://addons/SunshineClouds2/NoiseTextures/bluenoise_Dither.png"
+)
+const DEFAULT_HEIGHT_GRADIENT: Texture2D = preload(
+	"res://addons/SunshineClouds2/NoiseTextures/HeightGradient.tres"
+)
+const DEFAULT_EXTRA_LARGE_NOISE: Texture2D = preload(
+	"res://addons/SunshineClouds2/NoiseTextures/ExtraLargeScaleNoise.tres"
+)
+const DEFAULT_LARGE_NOISE: Texture3D = preload(
+	"res://addons/SunshineClouds2/NoiseTextures/LargeScaleNoise.tres"
+)
+const DEFAULT_MEDIUM_NOISE: Texture3D = preload(
+	"res://addons/SunshineClouds2/NoiseTextures/MediumScaleNoise.tres"
+)
+const DEFAULT_SMALL_NOISE: Texture3D = preload(
+	"res://addons/SunshineClouds2/NoiseTextures/SmallScaleNoise.tres"
+)
+const DEFAULT_CURL_NOISE: Texture3D = preload(
+	"res://addons/SunshineClouds2/NoiseTextures/curl_noise_varied.tga"
+)
+const DEFAULT_COMPUTE_SHADER: RDShaderFile = preload(
+	"res://addons/SunshineClouds2/SunshineCloudsCompute.glsl"
+)
+const DEFAULT_PREPASS_SHADER: RDShaderFile = preload(
+	"res://addons/SunshineClouds2/SunshineCloudsPreCompute.glsl"
+)
+const DEFAULT_POSTPASS_SHADER: RDShaderFile = preload(
+	"res://addons/SunshineClouds2/SunshineCloudsPostCompute.glsl"
+)
+const DEFAULT_DISPLAY_SHADER: RDShaderFile = preload(
+	"res://addons/SunshineClouds2/SunshineCloudsDisplay.glsl"
+)
+const DEFAULT_POSTPASS_MSAA_SHADER: RDShaderFile = preload(
+	"res://addons/SunshineClouds2/SunshineCloudsPostCompute.msaa.glsl"
+)
+const DEFAULT_DISPLAY_MSAA_SHADER: RDShaderFile = preload(
+	"res://addons/SunshineClouds2/SunshineCloudsDisplay.msaa.glsl"
+)
+
 @export_tool_button("Refresh Compute", "Clear") var refresh_action = refresh_compute
 
 @export_group("Basic Settings")
@@ -182,11 +222,105 @@ func _init():
 	access_resolved_depth = true
 	access_resolved_color = true
 	needs_motion_vectors = true
-	RenderingServer.call_on_render_thread(initialize_compute)
+	_ensure_default_resources()
+
+
+func _ensure_default_resources() -> void:
+	if not dither_noise:
+		dither_noise = DEFAULT_DITHER_NOISE
+	if not height_gradient:
+		height_gradient = DEFAULT_HEIGHT_GRADIENT
+	if not extra_large_noise_patterns:
+		extra_large_noise_patterns = DEFAULT_EXTRA_LARGE_NOISE
+	if not large_scale_noise:
+		large_scale_noise = DEFAULT_LARGE_NOISE
+	if not medium_scale_noise:
+		medium_scale_noise = DEFAULT_MEDIUM_NOISE
+	if not small_scale_noise:
+		small_scale_noise = DEFAULT_SMALL_NOISE
+	if not curl_noise:
+		curl_noise = DEFAULT_CURL_NOISE
+	if not compute_shader:
+		compute_shader = DEFAULT_COMPUTE_SHADER
+	if not pre_pass_compute_shader:
+		pre_pass_compute_shader = DEFAULT_PREPASS_SHADER
+	if not post_pass_compute_shader:
+		post_pass_compute_shader = DEFAULT_POSTPASS_SHADER
+
+
+func _collect_and_reset_rids() -> Array[RID]:
+	var rids: Array[RID] = []
+	var singles: Array[RID] = [
+		pipeline,
+		shader,
+		prepass_pipeline,
+		prepass_shader,
+		postpass_pipeline,
+		postpass_shader,
+		display_pipeline,
+		display_shader,
+		display_vertex_array,
+		display_vertex_buffer,
+		nearest_sampler,
+		linear_sampler,
+		linear_sampler_no_repeat,
+		general_data_buffer,
+		light_data_buffer,
+		camera_override_buffer,
+		point_sample_data_buffer,
+		resized_depth,
+	]
+	for rid: RID in singles:
+		if rid.is_valid():
+			rids.append(rid)
+
+	pipeline = RID()
+	shader = RID()
+	prepass_pipeline = RID()
+	prepass_shader = RID()
+	postpass_pipeline = RID()
+	postpass_shader = RID()
+	display_pipeline = RID()
+	display_shader = RID()
+	display_vertex_array = RID()
+	display_vertex_buffer = RID()
+	nearest_sampler = RID()
+	linear_sampler = RID()
+	linear_sampler_no_repeat = RID()
+	general_data_buffer = RID()
+	light_data_buffer = RID()
+	camera_override_buffer = RID()
+	point_sample_data_buffer = RID()
+	resized_depth = RID()
+
+	for item: RID in accumulation_textures:
+		if item.is_valid():
+			rids.append(item)
+	accumulation_textures.clear()
+
+	for item: RID in blit_screen_images:
+		if item.is_valid():
+			rids.append(item)
+	blit_screen_images.clear()
+	return rids
+
+
+static func _free_rids_on_render_thread(target_rd: RenderingDevice, rids: Array[RID]) -> void:
+	if target_rd == null:
+		return
+	for rid: RID in rids:
+		if rid.is_valid():
+			target_rd.free_rid(rid)
+
 
 func _notification(what):
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(self):
-		RenderingServer.call_on_render_thread(clear_compute)
+	if what == NOTIFICATION_PREDELETE:
+		if rd != null:
+			var rids_to_free: Array[RID] = _collect_and_reset_rids()
+			if not rids_to_free.is_empty():
+				RenderingServer.call_on_render_thread(
+					SunshineCloudsGD._free_rids_on_render_thread.bind(rd, rids_to_free)
+				)
 
 func clear_compute():
 	if rd:
@@ -308,32 +442,15 @@ func initialize_compute():
 	linear_sampler_state_no_repeat.repeat_w = RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE
 	linear_sampler_no_repeat = rd.sampler_create(linear_sampler_state_no_repeat)
 
-	if not dither_noise:
-		dither_noise = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/bluenoise_Dither.png")
-	if not height_gradient:
-		height_gradient = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/HeightGradient.tres")
-	if not extra_large_noise_patterns:
-		extra_large_noise_patterns = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/ExtraLargeScaleNoise.tres")
-	if not large_scale_noise:
-		large_scale_noise = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/LargeScaleNoise.tres")
-	if not medium_scale_noise:
-		medium_scale_noise = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/MediumScaleNoise.tres")
-	if not small_scale_noise:
-		small_scale_noise = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/SmallScaleNoise.tres")
-	if not curl_noise:
-		curl_noise = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/curl_noise_varied.tga")
+	_ensure_default_resources()
 
-	if not compute_shader:
-		compute_shader = ResourceLoader.load("res://addons/SunshineClouds2/SunshineCloudsCompute.glsl")
-	if not pre_pass_compute_shader:
-		pre_pass_compute_shader = ResourceLoader.load("res://addons/SunshineClouds2/SunshineCloudsPreCompute.glsl")
 	var display_shader_file: RDShaderFile
 	if msaa_mode == RenderingServer.ViewportMSAA.VIEWPORT_MSAA_DISABLED:
-		post_pass_compute_shader = ResourceLoader.load("res://addons/SunshineClouds2/SunshineCloudsPostCompute.glsl")
-		display_shader_file = ResourceLoader.load("res://addons/SunshineClouds2/SunshineCloudsDisplay.glsl")
+		post_pass_compute_shader = DEFAULT_POSTPASS_SHADER
+		display_shader_file = DEFAULT_DISPLAY_SHADER
 	else:
-		post_pass_compute_shader = ResourceLoader.load("res://addons/SunshineClouds2/SunshineCloudsPostCompute.msaa.glsl")
-		display_shader_file = ResourceLoader.load("res://addons/SunshineClouds2/SunshineCloudsDisplay.msaa.glsl")
+		post_pass_compute_shader = DEFAULT_POSTPASS_MSAA_SHADER
+		display_shader_file = DEFAULT_DISPLAY_MSAA_SHADER
 
 	if not compute_shader or not pre_pass_compute_shader or not post_pass_compute_shader or not display_shader_file:
 		enabled = false
@@ -439,6 +556,8 @@ func initialize_raster_pipelines(color_texture: RID, depth_texture: RID):
 	display_pipeline = rd.render_pipeline_create(display_shader, framebuffer_format, display_vertex_format, RenderingDevice.RenderPrimitive.RENDER_PRIMITIVE_TRIANGLES, pipeline_rasterization_state, pipeline_multisample_state, pipeline_depthstencil_state, pipeline_colorblend_state)
 
 func _render_callback(effect_callback_type, render_data):
+	if not enabled:
+		return
 	if rd == null:
 		initialize_compute()
 	elif pipeline.is_valid() and height_gradient and extra_large_noise_patterns and large_scale_noise and medium_scale_noise and small_scale_noise and dither_noise and curl_noise:
