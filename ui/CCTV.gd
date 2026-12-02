@@ -201,6 +201,8 @@ func _ready() -> void:
 	if not camera_locations.is_empty():
 		_set_camera(0)
 
+	_sync_process_state()
+
 
 ## Strips shadow maps and anti-aliasing features from CCTV viewport.
 func _configure_cctv_viewport() -> void:
@@ -244,6 +246,9 @@ func _configure_cctv_camera_cull_mask() -> void:
 func _process(delta: float) -> void:
 	if _interaction_cooldown > 0.0:
 		_interaction_cooldown -= delta
+		if _interaction_cooldown <= 0.0 and not is_controlling and not _screen_is_visible:
+			_sync_process_state()
+			return
 
 	if not is_controlling or not is_instance_valid(cctv_camera):
 		_process_idle_screen(delta)
@@ -397,6 +402,8 @@ func _on_interacted(body: Node) -> void:
 	if replace_player_camera:
 		_enable_fullscreen_mode()
 
+	_sync_process_state()
+
 
 ## Detaches player from terminal controls and restores world states.
 func _stop_controlling() -> void:
@@ -428,6 +435,7 @@ func _stop_controlling() -> void:
 			_disable_fullscreen_mode()
 
 	current_player = null
+	_sync_process_state()
 
 
 ## Resolves and returns active player [Camera3D], or null if absent.
@@ -542,6 +550,7 @@ func _handle_zoom(delta: float) -> void:
 ## Updates screen visibility state when monitor enters player view frustum.
 func _on_screen_entered() -> void:
 	_screen_is_visible = true
+	_sync_process_state()
 
 
 ## Clears screen visibility state when monitor exits player view frustum.
@@ -549,3 +558,9 @@ func _on_screen_exited() -> void:
 	_screen_is_visible = false
 	if not is_controlling and is_instance_valid(camera_vp):
 		camera_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_sync_process_state()
+
+
+## Enables [method _process] only while controlled, on screen, or cooling down.
+func _sync_process_state() -> void:
+	set_process(is_controlling or _screen_is_visible or _interaction_cooldown > 0.0)

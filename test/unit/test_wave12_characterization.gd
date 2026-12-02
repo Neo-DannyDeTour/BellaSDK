@@ -254,7 +254,7 @@ func test_enemy_squid_contracts() -> void:
 	assert_not_null(squid)
 	add_child_autofree(squid)
 
-	assert_eq(squid.collision_layer, Types.MASK_ENEMIES)
+	assert_eq(squid.collision_layer, CollisionLayers.MASK_ENEMIES)
 	assert_not_null(squid.health_component)
 	assert_not_null(squid.faction_component)
 	squid.reset_squid(Vector3(3.0, 1.0, -2.0))
@@ -453,7 +453,7 @@ func test_smoke_grenade_projectile_contracts() -> void:
 	assert_false(proj.is_physics_processing())
 	assert_true(proj.continuous_cd)
 	assert_eq(proj.fuse_time, 1.6)
-	assert_eq(proj.collision_layer, Types.MASK_DEBRIS)
+	assert_eq(proj.collision_layer, CollisionLayers.MASK_DEBRIS)
 
 
 ## Verifies [SmokeGrenadeWeapon] defaults and [ThrowableWeapon] inheritance.

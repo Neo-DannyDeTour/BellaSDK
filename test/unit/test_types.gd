@@ -128,19 +128,19 @@ func test_damage_type_to_string() -> void:
 	)
 
 
-## Verifies correctness of composite physics bitmask constants.
+## Verifies correctness of centralized composite physics bitmask constants in [CollisionLayers].
 func test_collision_masks() -> void:
 	print("TestTypes: test_collision_masks() executing.")
-	var expected_solid: int = Types.MASK_ENVIRONMENT | Types.MASK_INTERACTIVE
+	var expected_solid: int = CollisionLayers.MASK_ENVIRONMENT | CollisionLayers.MASK_INTERACTIVE
 	assert_eq(
-		Types.MASK_SOLID_WORLD,
+		CollisionLayers.MASK_SOLID_WORLD,
 		expected_solid,
 		"MASK_SOLID_WORLD should combine MASK_ENVIRONMENT and MASK_INTERACTIVE."
 	)
 
-	var expected_combat: int = Types.MASK_PLAYER | Types.MASK_ENEMIES
+	var expected_combat: int = CollisionLayers.MASK_PLAYER | CollisionLayers.MASK_ENEMIES
 	assert_eq(
-		Types.MASK_COMBAT_ENTITIES,
+		CollisionLayers.MASK_COMBAT_ENTITIES,
 		expected_combat,
 		"MASK_COMBAT_ENTITIES should combine MASK_PLAYER and MASK_ENEMIES."
 	)

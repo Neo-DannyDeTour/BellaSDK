@@ -207,7 +207,7 @@ static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool)
 
 	var shadow_key: String = _get_str(config, "shadow_quality", VideoConfig.DEFAULT_SHADOW_QUALITY)
 	var shadow_dict: Dictionary = _get_dict(VideoConfig.SHADOW_QUALITIES, shadow_key)
-	var atlas_size: int = _get_int(shadow_dict, "atlas_size", 4096)
+	var atlas_size: int = _get_int(shadow_dict, "atlas_size", 2048)
 	var dyn_shadows: bool = _get_bool(config, "dynamic_light_shadows", true) and (atlas_size > 0)
 	var p_dist: float = _get_float(
 		config, "positional_shadow_distance", VideoConfig.DEFAULT_POSITIONAL_SHADOW_DISTANCE
@@ -337,9 +337,9 @@ static func _apply_server_filter_qualities(config: Dictionary, is_diorama: bool)
 	var ssao_key: String = _get_str(config, "ssao", VideoConfig.DEFAULT_SSAO)
 	var ssao_dict: Dictionary = _get_dict(VideoConfig.SSAO_MODES, ssao_key)
 	var ssao_q: int = _get_int(ssao_dict, "quality", 1)
-	var ssao_half: bool = _get_bool(ssao_dict, "half_size", false)
+	var ssao_half: bool = _get_bool(ssao_dict, "half_size", true)
 	RenderingServer.environment_set_ssao_quality(
-		ssao_q as RenderingServer.EnvironmentSSAOQuality, ssao_half, 0.5, 2, 1.0, 50.0
+		ssao_q as RenderingServer.EnvironmentSSAOQuality, ssao_half, 0.5, 2, 1.0, 45.0
 	)
 
 	var ssi_key: String = _get_str(config, "ssi", VideoConfig.DEFAULT_SSI)
@@ -376,7 +376,7 @@ static func _apply_gameplay_viewport_properties(
 ) -> void:
 	var shadow_key: String = _get_str(config, "shadow_quality", VideoConfig.DEFAULT_SHADOW_QUALITY)
 	var shadow_dict: Dictionary = _get_dict(VideoConfig.SHADOW_QUALITIES, shadow_key)
-	var requested_atlas: int = _get_int(shadow_dict, "atlas_size", 4096)
+	var requested_atlas: int = _get_int(shadow_dict, "atlas_size", 2048)
 
 	if main_viewport.positional_shadow_atlas_size != requested_atlas:
 		main_viewport.positional_shadow_atlas_size = requested_atlas
@@ -636,6 +636,8 @@ static func _populate_environment(env: Environment, config: Dictionary, is_previ
 		env.sdfgi_energy = 1.0
 		env.sdfgi_use_occlusion = true
 	env.sdfgi_enabled = sdfgi_on
+	if env.sdfgi_enabled:
+		env.ssil_enabled = false
 
 	var fog_key: String = _get_str(config, "volumetric_fog", VideoConfig.DEFAULT_FOG)
 	var fog_dict: Dictionary = _get_dict(VideoConfig.FOG_MODES, fog_key)
@@ -647,6 +649,8 @@ static func _populate_environment(env: Environment, config: Dictionary, is_previ
 			env.volumetric_fog_albedo = Color(0.85, 0.9, 0.95)
 	else:
 		env.volumetric_fog_enabled = fog_on and (env.volumetric_fog_density > 0.0001)
+	if env.volumetric_fog_enabled:
+		env.volumetric_fog_temporal_reprojection_enabled = true
 
 	var glow_key: String = _get_str(config, "glow", VideoConfig.DEFAULT_GLOW)
 	var glow_dict: Dictionary = _get_dict(VideoConfig.GLOW_MODES, glow_key)

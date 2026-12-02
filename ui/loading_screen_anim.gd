@@ -150,25 +150,29 @@ func _ready() -> void:
 	is_transition_active = true
 
 	if level_scene_path.is_empty():
-		push_error("LoadingScreen: No level_scene_path assigned!")
-		set_process(false)
+		_abort_transition("LoadingScreen: No level_scene_path assigned!")
 		return
 
 	_select_random_presentation()
 
-	# Threaded request for the level scene using worker subthreads immediately.
-	var level_error: Error = ResourceLoader.load_threaded_request(level_scene_path, "", true)
+	# Threaded request without subthreads to avoid ResourceLoader/RenderThread deadlocks.
+	var level_error: Error = ResourceLoader.load_threaded_request(level_scene_path, "", false)
 	if level_error != OK:
-		push_error("LoadingScreen: Level request failed: " + error_string(level_error))
-		set_process(false)
+		_abort_transition("LoadingScreen: Level request failed: " + error_string(level_error))
 		return
 
 	# Threaded request for ONLY the selected animation's SpriteFrames resource.
 	var frame_error: Error = ResourceLoader.load_threaded_request(_selected_frames_path, "", false)
 	if frame_error != OK:
-		push_error("LoadingScreen: SpriteFrames request failed: " + error_string(frame_error))
-		set_process(false)
-		return
+		push_warning(
+			(
+				"LoadingScreen: SpriteFrames request failed: "
+				+ error_string(frame_error)
+				+ ". Falling back to static splash."
+			)
+		)
+		_is_frames_loaded = true
+		_on_single_animation_cycle_finished()
 
 
 ## Cleans up allocated warmup resources and tweens when removed from the tree.
@@ -202,10 +206,18 @@ func _process(delta: float) -> void:
 					_is_frames_loaded = true
 					if is_instance_valid(audio_player.stream):
 						audio_player.play()
+				else:
+					push_warning(
+						"LoadingScreen: Invalid SpriteFrames resource. Falling back to splash."
+					)
+					_is_frames_loaded = true
+					_on_single_animation_cycle_finished()
 			ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-				set_process(false)
-				push_error("LoadingScreen: Failed loading selected SpriteFrames resource.")
-				return
+				push_warning(
+					"LoadingScreen: Failed loading SpriteFrames resource. Falling back to splash."
+				)
+				_is_frames_loaded = true
+				_on_single_animation_cycle_finished()
 	elif not _is_animation_finished:
 		_sync_animation_with_audio()
 
@@ -227,16 +239,10 @@ func _process(delta: float) -> void:
 				_start_shader_warmup()
 
 			ResourceLoader.THREAD_LOAD_FAILED:
-				set_process(false)
-				audio_player.stop()
-				_cleanup_warmup_viewport()
-				push_error("LoadingScreen: Failed loading assets from disk.")
+				_abort_transition("LoadingScreen: Failed loading assets from disk.")
 
 			ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-				set_process(false)
-				audio_player.stop()
-				_cleanup_warmup_viewport()
-				push_error("LoadingScreen: Invalid scene path provided.")
+				_abort_transition("LoadingScreen: Invalid scene path provided.")
 
 	elif _is_warmup_complete and _is_animation_finished and not _is_transitioning_scene:
 		_is_transitioning_scene = true
@@ -476,7 +482,7 @@ func _finalize_scene_transition() -> void:
 		ResourceLoader.load_threaded_get(level_scene_path) as PackedScene
 	)
 	if not is_instance_valid(loaded_scene):
-		push_error("LoadingScreen: Failed to retrieve valid PackedScene.")
+		_abort_transition("LoadingScreen: Failed to retrieve valid PackedScene.")
 		return
 
 	var root: Window = get_tree().root
@@ -496,7 +502,7 @@ func _finalize_scene_transition() -> void:
 
 	var new_scene: Node = loaded_scene.instantiate()
 	if not is_instance_valid(new_scene):
-		push_error("LoadingScreen: Failed to instantiate PackedScene.")
+		_abort_transition("LoadingScreen: Failed to instantiate PackedScene.")
 		return
 	_target_progress = 58.0
 
@@ -643,6 +649,17 @@ func _get_player_locomotion(p_player: Node) -> Node:
 	if raw is Node and is_instance_valid(raw):
 		return raw as Node
 	return null
+
+
+## Aborts the active transition cleanly, resets transition lock, and frees this overlay.
+func _abort_transition(reason: String) -> void:
+	push_error(reason)
+	set_process(false)
+	if is_instance_valid(audio_player):
+		audio_player.stop()
+	_cleanup_warmup_viewport()
+	is_transition_active = false
+	queue_free()
 
 
 ## Retrieves the camera controller node from the target player entity safely.

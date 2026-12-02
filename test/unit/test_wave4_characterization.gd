@@ -143,16 +143,8 @@ func test_state_machine_and_state_contracts() -> void:
 	assert_eq(state_a.last_message.get("from"), "signal")
 
 
-## Verifies [Types] enums, bitmask constants, and display string helpers.
+## Verifies [Types] enums, faction flags, and display string helpers.
 func test_types_constants_and_helpers() -> void:
-	assert_eq(Types.MASK_ENVIRONMENT, CollisionLayers.MASK_ENVIRONMENT)
-	assert_eq(Types.MASK_PLAYER, CollisionLayers.MASK_PLAYER)
-	assert_eq(Types.MASK_INTERACTIVE, CollisionLayers.MASK_INTERACTIVE)
-	assert_eq(Types.MASK_DEBRIS, CollisionLayers.MASK_DEBRIS)
-	assert_eq(Types.MASK_ENEMIES, CollisionLayers.MASK_ENEMIES)
-	assert_eq(Types.MASK_SOLID_WORLD, CollisionLayers.MASK_SOLID_WORLD)
-	assert_eq(Types.MASK_COMBAT_ENTITIES, CollisionLayers.MASK_COMBAT_ENTITIES)
-
 	assert_eq(Types.item_category_to_string(Types.ItemCategory.WEAPON), "Weapon")
 	assert_eq(Types.item_category_to_string(Types.ItemCategory.KEYCARD), "Keycard")
 	assert_eq(Types.item_category_to_string(Types.ItemCategory.NONE), "Item")
@@ -202,7 +194,7 @@ func test_video_config_contract() -> void:
 
 	var defaults: Dictionary = VideoConfig.get_default_settings_dict()
 	assert_eq(defaults.get("preset"), "High")
-	assert_eq(defaults.get("clouds"), "Off")
+	assert_eq(defaults.get("clouds"), "High")
 	assert_eq(defaults.get("fps_limit"), 60)
 	assert_almost_eq(
 		VideoConfig.compute_effective_ui_scale(1.25, Vector2i(1920, 1080)), 1.25, 0.0001

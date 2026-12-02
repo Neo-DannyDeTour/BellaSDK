@@ -1,6 +1,6 @@
 class_name Types
 extends RefCounted
-## Single source of truth for global enumeration types, category identifiers, and bitmasks.
+## Single source of truth for global enumeration types, category identifiers, and faction flags.
 
 ## Standard item classification categories.
 enum ItemCategory {
@@ -52,27 +52,6 @@ enum Rarity {
 	EPIC,
 	LEGENDARY,
 }
-
-## Physics collision bitmask for Layer 1 (Environment), aliased to [CollisionLayers].
-const MASK_ENVIRONMENT: int = CollisionLayers.MASK_ENVIRONMENT
-
-## Physics collision bitmask for Layer 2 (Player), aliased to [CollisionLayers].
-const MASK_PLAYER: int = CollisionLayers.MASK_PLAYER
-
-## Physics collision bitmask for Layer 3 (Interactive), aliased to [CollisionLayers].
-const MASK_INTERACTIVE: int = CollisionLayers.MASK_INTERACTIVE
-
-## Physics collision bitmask for Layer 4 (Debris), aliased to [CollisionLayers].
-const MASK_DEBRIS: int = CollisionLayers.MASK_DEBRIS
-
-## Physics collision bitmask for Layer 5 (Enemies), aliased to [CollisionLayers].
-const MASK_ENEMIES: int = CollisionLayers.MASK_ENEMIES
-
-## Composite bitmask checking solid world geometry, aliased to [CollisionLayers].
-const MASK_SOLID_WORLD: int = CollisionLayers.MASK_SOLID_WORLD
-
-## Composite bitmask checking combat targets, aliased to [CollisionLayers].
-const MASK_COMBAT_ENTITIES: int = CollisionLayers.MASK_COMBAT_ENTITIES
 
 
 ## Converts an [enum ItemCategory] enum value to a human-readable display string.

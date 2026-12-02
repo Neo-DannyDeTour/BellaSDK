@@ -23,19 +23,22 @@ const BUFFER_DURATION: float = 0.20
 var _active_inputs: Dictionary[String, Dictionary] = {}
 
 ## Maps action names to the physics frame tick when they were triggered.
-var _triggered_actions_frame: Dictionary[String, int] = {}
+var _triggered_actions_frame: Dictionary[StringName, int] = {}
 
 ## Dictionary tracking the physics frame when an action was released.
-var _released_actions_frame: Dictionary[String, int] = {}
+var _released_actions_frame: Dictionary[StringName, int] = {}
 
 ## Set of currently held physical key/button unique IDs.
 var _held_keys: Dictionary[int, bool] = {}
 
 ## Circular buffer tracking recent action timestamps for input buffering.
-var _input_buffer: Dictionary[String, float] = {}
+var _input_buffer: Dictionary[StringName, float] = {}
 
-## Pre-allocated scratch array for expiring dictionary keys without per-frame allocations.
+## Pre-allocated scratch array for expiring tracking dictionary keys without per-frame allocations.
 var _keys_to_remove: Array[String] = []
+
+## Pre-allocated scratch array for expiring StringName action dictionary keys.
+var _action_keys_to_remove: Array[StringName] = []
 
 
 ## Lifecycle method called when the node enters the scene tree.
@@ -58,13 +61,13 @@ func _process(delta: float) -> void:
 
 	var now: float = Time.get_ticks_msec() / 1000.0
 
-	_keys_to_remove.clear()
-	for action: String in _input_buffer:
+	_action_keys_to_remove.clear()
+	for action: StringName in _input_buffer:
 		var timestamp: float = _input_buffer[action]
 		if now - timestamp > BUFFER_DURATION:
-			_keys_to_remove.append(action)
+			_action_keys_to_remove.append(action)
 
-	for action: String in _keys_to_remove:
+	for action: StringName in _action_keys_to_remove:
 		_input_buffer.erase(action)
 
 	_keys_to_remove.clear()
@@ -72,8 +75,14 @@ func _process(delta: float) -> void:
 		var data: Dictionary = _active_inputs[input_key]
 		var is_pressed_raw: Variant = data.get("is_pressed", false)
 		var is_pressed: bool = is_pressed_raw if is_pressed_raw is bool else false
-		var gesture_type: String = str(data.get("gesture_type", ""))
-		var action: String = str(data.get("action", ""))
+		var raw_gesture: Variant = data.get("gesture_type", "")
+		var gesture_type: String = raw_gesture if raw_gesture is String else ""
+		var raw_action: Variant = data.get("action", &"")
+		var action: StringName = (
+			raw_action
+			if raw_action is StringName
+			else (StringName(raw_action) if raw_action is String else &"")
+		)
 
 		var hold_timer_raw: Variant = data.get("hold_timer", 0.0)
 		var hold_timer: float = hold_timer_raw if hold_timer_raw is float else 0.0
@@ -108,18 +117,18 @@ func _process(delta: float) -> void:
 		_active_inputs.erase(key)
 
 	var current_frame: int = Engine.get_physics_frames()
-	_keys_to_remove.clear()
-	for action: String in _triggered_actions_frame:
+	_action_keys_to_remove.clear()
+	for action: StringName in _triggered_actions_frame:
 		if current_frame > _triggered_actions_frame[action] + 2:
-			_keys_to_remove.append(action)
-	for key: String in _keys_to_remove:
+			_action_keys_to_remove.append(action)
+	for key: StringName in _action_keys_to_remove:
 		_triggered_actions_frame.erase(key)
 
-	_keys_to_remove.clear()
-	for action: String in _released_actions_frame:
+	_action_keys_to_remove.clear()
+	for action: StringName in _released_actions_frame:
 		if current_frame > _released_actions_frame[action] + 2:
-			_keys_to_remove.append(action)
-	for key: String in _keys_to_remove:
+			_action_keys_to_remove.append(action)
+	for key: StringName in _action_keys_to_remove:
 		_released_actions_frame.erase(key)
 
 
@@ -143,12 +152,14 @@ func _input(event: InputEvent) -> void:
 		var consumed_by_chord: bool = false
 
 		for binding_info: Dictionary in matching_bindings:
-			var gesture_type: String = str(binding_info.get("gesture", ""))
+			var raw_gest_chord: Variant = binding_info.get("gesture", "")
+			var gesture_type: String = raw_gest_chord if raw_gest_chord is String else ""
 			var chord_keys: Array = []
 			var chord_var: Variant = binding_info.get("chord_keys", [])
 			if chord_var is Array:
 				chord_keys = chord_var
-			var action: String = str(binding_info.get("action", ""))
+			var raw_act_chord: Variant = binding_info.get("action", &"")
+			var action: StringName = raw_act_chord if raw_act_chord is StringName else &""
 
 			if gesture_type == "ordered_chord" and not chord_keys.is_empty():
 				var trigger_var: Variant = chord_keys[chord_keys.size() - 1]
@@ -171,9 +182,11 @@ func _input(event: InputEvent) -> void:
 			return
 
 		for binding_info: Dictionary in matching_bindings:
-			var action: String = str(binding_info.get("action", ""))
-			var gesture_type: String = str(binding_info.get("gesture", ""))
-			var tracking_key: String = str(input_id) + "_" + action
+			var raw_act_press: Variant = binding_info.get("action", &"")
+			var action: StringName = raw_act_press if raw_act_press is StringName else &""
+			var raw_gest_press: Variant = binding_info.get("gesture", "")
+			var gesture_type: String = raw_gest_press if raw_gest_press is String else ""
+			var tracking_key: String = "%d_%s" % [input_id, action]
 
 			if gesture_type in ["chord", "ordered_chord"]:
 				continue
@@ -215,9 +228,11 @@ func _input(event: InputEvent) -> void:
 			_held_keys.erase(eid)
 
 		for binding_info: Dictionary in matching_bindings:
-			var action: String = str(binding_info.get("action", ""))
-			var gesture_type: String = str(binding_info.get("gesture", ""))
-			var tracking_key: String = str(input_id) + "_" + action
+			var raw_act_rel: Variant = binding_info.get("action", &"")
+			var action: StringName = raw_act_rel if raw_act_rel is StringName else &""
+			var raw_gest_rel: Variant = binding_info.get("gesture", "")
+			var gesture_type: String = raw_gest_rel if raw_gest_rel is String else ""
+			var tracking_key: String = "%d_%s" % [input_id, action]
 
 			_released_actions_frame[action] = Engine.get_physics_frames()
 			set_process(true)
@@ -236,7 +251,7 @@ func _input(event: InputEvent) -> void:
 ## Consumes a buffered action if it was executed within the allowed duration buffer window.
 ## [param action] The action to poll and consume.
 ## Returns true if the action was successfully consumed from buffer.
-func consume_buffered_action(action: String) -> bool:
+func consume_buffered_action(action: StringName) -> bool:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	if _input_buffer.has(action):
 		var timestamp: float = _input_buffer[action]
@@ -249,9 +264,9 @@ func consume_buffered_action(action: String) -> bool:
 
 
 ## Checks if an action was triggered during the current physics frame window.
-## [param action] The input action key string.
+## [param action] The input action key [StringName].
 ## Returns true if the action's gesture conditions were satisfied.
-func is_action_just_triggered(action: String) -> bool:
+func is_action_just_triggered(action: StringName) -> bool:
 	var current_frame: int = Engine.get_physics_frames()
 	if _triggered_actions_frame.has(action):
 		var target_frame: int = _triggered_actions_frame[action]
@@ -261,9 +276,9 @@ func is_action_just_triggered(action: String) -> bool:
 
 
 ## Checks if an action is currently active, taking into account chords and gestures.
-## [param action] The input action key string.
+## [param action] The input action key [StringName].
 ## Returns true if the action's gesture and key requirements are currently met.
-func is_action_active(action: String) -> bool:
+func is_action_active(action: StringName) -> bool:
 	if not InputMap.has_action(action):
 		return false
 
@@ -293,9 +308,9 @@ func is_action_active(action: String) -> bool:
 
 
 ## Checks if an action is currently pressed down, validating chords and gestures.
-## [param action] The input action key string to evaluate.
+## [param action] The input action key [StringName] to evaluate.
 ## Returns true if all key requirements and active gestures are met.
-func is_action_pressed(action: String) -> bool:
+func is_action_pressed(action: StringName) -> bool:
 	if not InputMap.has_action(action):
 		return false
 
@@ -322,9 +337,9 @@ func is_action_pressed(action: String) -> bool:
 
 
 ## Checks if an action met its trigger condition during the current physics frame.
-## [param action] The input action key string to evaluate.
+## [param action] The input action key [StringName] to evaluate.
 ## Returns true if the action triggered this frame.
-func is_action_just_pressed(action: String) -> bool:
+func is_action_just_pressed(action: StringName) -> bool:
 	var current_frame: int = Engine.get_physics_frames()
 	if _triggered_actions_frame.has(action):
 		var target_frame: int = _triggered_actions_frame[action]
@@ -334,9 +349,9 @@ func is_action_just_pressed(action: String) -> bool:
 
 
 ## Checks if an action was released during the active frame window.
-## [param action] The input action key string to evaluate.
+## [param action] The input action key [StringName] to evaluate.
 ## Returns true if the action was released this frame.
-func is_action_just_released(action: String) -> bool:
+func is_action_just_released(action: StringName) -> bool:
 	var current_frame: int = Engine.get_physics_frames()
 	if _released_actions_frame.has(action):
 		var target_frame: int = _released_actions_frame[action]
@@ -345,23 +360,23 @@ func is_action_just_released(action: String) -> bool:
 	return false
 
 
-## Gets an input vector by reading four actions.
+## Gets an input vector by reading four [StringName] actions.
 ## [param negative_x] The negative X action.
 ## [param positive_x] The positive X action.
 ## [param negative_y] The negative Y action.
 ## [param positive_y] The positive Y action.
 ## Returns the resulting [Vector2].
 func get_vector(
-	negative_x: String, positive_x: String, negative_y: String, positive_y: String
+	negative_x: StringName, positive_x: StringName, negative_y: StringName, positive_y: StringName
 ) -> Vector2:
 	return Input.get_vector(negative_x, positive_x, negative_y, positive_y)
 
 
-## Gets an input axis by reading two actions.
+## Gets an input axis by reading two [StringName] actions.
 ## [param negative_action] The negative action.
 ## [param positive_action] The positive action.
 ## Returns the resulting float value.
-func get_axis(negative_action: String, positive_action: String) -> float:
+func get_axis(negative_action: StringName, positive_action: StringName) -> float:
 	return Input.get_axis(negative_action, positive_action)
 
 
@@ -399,7 +414,7 @@ func _get_actions_for_event(event: InputEvent) -> Array[Dictionary]:
 	var matches: Array[Dictionary] = []
 	var event_ids: Array[int] = _get_event_ids(event)
 
-	for action: String in InputMap.get_actions():
+	for action: StringName in InputMap.get_actions():
 		if action.begins_with("ui_"):
 			continue
 
@@ -486,12 +501,12 @@ func _is_event_currently_held(event: InputEvent) -> bool:
 
 
 ## Emits action signals, updates buffered queue, and timestamps single-frame triggers.
-## [param action] The input action key string.
+## [param action] The input action key [StringName].
 ## [param gesture] The detected gesture mode.
-func _dispatch_action(action: String, gesture: String) -> void:
+func _dispatch_action(action: StringName, gesture: String) -> void:
 	print("Input Dispatch: [", action, "] triggered via [", gesture, "]")
 	var now: float = Time.get_ticks_msec() / 1000.0
 	_input_buffer[action] = now
 	_triggered_actions_frame[action] = Engine.get_physics_frames()
 	set_process(true)
-	action_triggered.emit(action, gesture)
+	action_triggered.emit(String(action), gesture)

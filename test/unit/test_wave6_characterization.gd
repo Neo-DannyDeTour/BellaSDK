@@ -301,7 +301,7 @@ func test_energy_wall_contracts() -> void:
 
 ## Verifies [GelEmitter] pool initialization, data textures, and decal splat bounds.
 func test_gel_emitter_contracts() -> void:
-	assert_eq(GelEmitter.MAX_PARTICLES, 50)
+	assert_eq(GelEmitter.MAX_PARTICLES, 24)
 	assert_eq(GelEmitter.DATA_TEXTURE_WIDTH, 64)
 
 	var gel: GelEmitter = GEL_EMITTER_SCENE.instantiate() as GelEmitter

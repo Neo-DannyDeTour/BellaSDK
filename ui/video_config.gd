@@ -27,25 +27,25 @@ const DEFAULT_TONEMAP: String = "Filmic"
 const DEFAULT_ANISOTROPY: String = "4x"
 
 ## Default screen-space ambient occlusion tier ("High" preset default).
-const DEFAULT_SSAO: String = "Medium"
+const DEFAULT_SSAO: String = "High"
 
 ## Default screen-space indirect lighting tier ("High" preset default).
-const DEFAULT_SSI: String = "Low"
+const DEFAULT_SSI: String = "Off"
 
 ## Default screen-space reflections tier ("High" preset default).
 const DEFAULT_SSR: String = "Low"
 
 ## Default signed distance field global illumination tier ("High" preset default).
-const DEFAULT_SDFGI: String = "Low"
+const DEFAULT_SDFGI: String = "High"
 
 ## Default volumetric fog quality tier ("High" preset default).
-const DEFAULT_FOG: String = "Off"
+const DEFAULT_FOG: String = "High"
 
 ## Default glow/bloom quality tier ("High" preset default).
 const DEFAULT_GLOW: String = "High"
 
 ## Default volumetric clouds quality tier ("High" preset default).
-const DEFAULT_CLOUDS: String = "Off"
+const DEFAULT_CLOUDS: String = "High"
 
 ## Default shadow quality tier ("High" preset default).
 const DEFAULT_SHADOW_QUALITY: String = "High (Smooth)"
@@ -231,7 +231,7 @@ const SHADOW_QUALITIES: Dictionary = {
 	"Off": {"atlas_size": 0, "filter": 0},
 	"Low (Fast)": {"atlas_size": 1024, "filter": 0},
 	"Medium": {"atlas_size": 2048, "filter": 1},
-	"High (Smooth)": {"atlas_size": 4096, "filter": 2},
+	"High (Smooth)": {"atlas_size": 2048, "filter": 2},
 }
 
 ## Map of tonemapper labels to [enum Environment.ToneMapper] values.
@@ -257,8 +257,8 @@ const SSAO_MODES: Dictionary = {
 	"Off": {"enabled": false, "quality": 0, "half_size": true},
 	"Low": {"enabled": true, "quality": 0, "half_size": true},
 	"Medium": {"enabled": true, "quality": 1, "half_size": true},
-	"High": {"enabled": true, "quality": 2, "half_size": false},
-	"Ultra": {"enabled": true, "quality": 3, "half_size": false},
+	"High": {"enabled": true, "quality": 2, "half_size": true},
+	"Ultra": {"enabled": true, "quality": 3, "half_size": true},
 }
 
 ## Map of SSIL quality tiers to engine rendering parameters.
@@ -326,9 +326,9 @@ const CLOUDS_MODES: Dictionary = {
 	{
 		"enabled": true,
 		"resolution_scale": 1,
-		"max_step_count": 64.0,
-		"max_lighting_steps": 8.0,
-		"shadow_steps": 4,
+		"max_step_count": 56.0,
+		"max_lighting_steps": 6.0,
+		"shadow_steps": 2,
 	},
 }
 
@@ -403,13 +403,13 @@ const PRESETS: Dictionary = {
 		"motion_blur": 0.0,
 		"lens_dirt_enabled": true,
 		"lens_dirt_intensity": 0.01,
-		"ssao": "Medium",
-		"ssi": "Low",
+		"ssao": "High",
+		"ssi": "Off",
 		"ssr": "Low",
-		"sdfgi": "Low",
-		"volumetric_fog": "Off",
+		"sdfgi": "High",
+		"volumetric_fog": "High",
 		"glow": "High",
-		"clouds": "Off",
+		"clouds": "High",
 		"mesh_lod_threshold": 4.0,
 	},
 	"Ultra":

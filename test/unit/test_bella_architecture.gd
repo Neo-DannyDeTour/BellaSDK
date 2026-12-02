@@ -102,15 +102,21 @@ func test_layer4_types_and_collision_masks() -> void:
 	assert_eq(Types.faction_to_string(Types.Faction.ENEMY), "Hostile")
 	assert_eq(Types.damage_type_to_string(Types.DamageType.FIRE), "Thermal")
 
-	assert_eq(Types.MASK_ENVIRONMENT, 1 << 0, "Environment must be bit 0.")
-	assert_eq(Types.MASK_PLAYER, 1 << 1, "Player must be bit 1.")
-	assert_eq(Types.MASK_INTERACTIVE, 1 << 2, "Interactive must be bit 2.")
-	assert_eq(Types.MASK_ENEMIES, 1 << 4, "Enemies must be bit 4.")
+	assert_eq(CollisionLayers.MASK_ENVIRONMENT, 1 << 0, "Environment must be bit 0.")
+	assert_eq(CollisionLayers.MASK_PLAYER, 1 << 1, "Player must be bit 1.")
+	assert_eq(CollisionLayers.MASK_INTERACTIVE, 1 << 2, "Interactive must be bit 2.")
+	assert_eq(CollisionLayers.MASK_ENEMIES, 1 << 4, "Enemies must be bit 4.")
 
-	var solid_mask: int = Types.MASK_SOLID_WORLD
-	assert_true(bool(solid_mask & Types.MASK_ENVIRONMENT), "Solid world must include environment.")
-	assert_true(bool(solid_mask & Types.MASK_INTERACTIVE), "Solid world must include interactive.")
-	assert_false(bool(solid_mask & Types.MASK_ENEMIES), "Solid world must not include enemies.")
+	var solid_mask: int = CollisionLayers.MASK_SOLID_WORLD
+	assert_true(
+		bool(solid_mask & CollisionLayers.MASK_ENVIRONMENT), "Solid world must include environment."
+	)
+	assert_true(
+		bool(solid_mask & CollisionLayers.MASK_INTERACTIVE), "Solid world must include interactive."
+	)
+	assert_false(
+		bool(solid_mask & CollisionLayers.MASK_ENEMIES), "Solid world must not include enemies."
+	)
 
 
 ## Test Layer 5: [ReferenceData] palette defaults and category icon fallbacks.
