@@ -16,7 +16,7 @@ func before_each() -> void:
 func test_squid_initialization() -> void:
 	assert_not_null(squid.faction_component)
 	assert_not_null(squid.health_component)
-	assert_eq(squid.collision_layer, Types.MASK_ENEMIES)
+	assert_eq(squid.collision_layer, CollisionLayers.MASK_ENEMIES)
 	assert_eq(squid.motion_mode, CharacterBody3D.MOTION_MODE_GROUNDED)
 
 

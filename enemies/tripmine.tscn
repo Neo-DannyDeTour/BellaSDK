@@ -55,6 +55,8 @@ albedo_color = Color(1, 0.15, 0.2, 1)
 material = SubResource("StandardMaterial3D_dot")
 radius = 0.03
 height = 0.06
+radial_segments = 8
+rings = 4
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_blast"]
 radius = 6.0
@@ -156,6 +158,7 @@ surface_material_override/0 = SubResource("ShaderMaterial_laser")
 
 [node name="LaserDotMesh" type="MeshInstance3D" parent="SwivelPivot" unique_id=1733709403]
 layers = 4
+cast_shadow = 0
 mesh = SubResource("SphereMesh_dot")
 
 [node name="BlastArea" type="Area3D" parent="." unique_id=1295244643]

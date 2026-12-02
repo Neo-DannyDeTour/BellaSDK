@@ -18,6 +18,12 @@ enum Mode { IDLE, PATH_FOLLOW, FORMATION, HEAL_PLAYER, EXPLORE }
 ## Update interval in seconds (5 Hz) throttling player health scans.
 const HEALTH_CHECK_INTERVAL: float = 0.2
 
+## Squared camera distance threshold (65m) beyond which the swarm sleeps.
+const MAX_ACTIVE_DIST_SQ: float = 4225.0
+
+## Coarse interval in seconds for swarm proximity wake checks.
+const WAKE_CHECK_INTERVAL: float = 0.35
+
 ## Drone packed scene instantiated in swarm.
 @export var drone_scene: PackedScene:
 	set(value):
@@ -128,6 +134,12 @@ var _health_check_timer: float = 0.0
 ## Cached HealthComponent reference for active player.
 var _cached_health_comp: HealthComponent = null
 
+## Coarse timer gating swarm and child drone physics by camera distance.
+var _wake_timer: Timer = null
+
+## Tracks whether the swarm is currently awake within active range.
+var _is_awake: bool = false
+
 
 ## Cleans up spawned preview drones and disconnects [Events] when leaving tree.
 func _exit_tree() -> void:
@@ -149,6 +161,10 @@ func _ready() -> void:
 		if is_instance_valid(Events):
 			Utilities.safe_connect(Events.player_damaged, _on_player_damaged)
 	spawn_drones()
+	if not Engine.is_editor_hint():
+		set_physics_process(false)
+		_set_swarm_awake(false)
+		_setup_wake_timer()
 
 
 ## Drives swarm behavior, formations, waves, and movement.
@@ -533,3 +549,42 @@ func adopt_drone(solo_drone: ElfDrone) -> void:
 	explore_targets.append(local_offset)
 	drone_count = drones.size()
 	solo_drone.task_state = ElfDrone.TaskState.FOLLOW_SWARM
+	solo_drone.set_swarm_awake(_is_awake)
+
+
+## Creates coarse proximity timer gating swarm and child drone physics.
+func _setup_wake_timer() -> void:
+	_wake_timer = Timer.new()
+	_wake_timer.wait_time = WAKE_CHECK_INTERVAL
+	_wake_timer.one_shot = false
+	_wake_timer.autostart = true
+	add_child(_wake_timer)
+	Utilities.safe_connect(_wake_timer.timeout, _on_wake_timer_timeout)
+	_on_wake_timer_timeout()
+
+
+## Evaluates camera distance to wake or sleep the swarm controller and drones.
+func _on_wake_timer_timeout() -> void:
+	if not is_inside_tree():
+		return
+	if mode == Mode.HEAL_PLAYER:
+		_set_swarm_awake(true)
+		return
+	var vp: Viewport = get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
+	if not is_instance_valid(cam):
+		_set_swarm_awake(false)
+		return
+	var within_range: bool = (
+		global_position.distance_squared_to(cam.global_position) <= MAX_ACTIVE_DIST_SQ
+	)
+	_set_swarm_awake(within_range)
+
+
+## Propagates awake state to controller [method _physics_process] and child drones.
+func _set_swarm_awake(awake: bool) -> void:
+	_is_awake = awake
+	set_physics_process(awake)
+	for drone: ElfDrone in drones:
+		if is_instance_valid(drone):
+			drone.set_swarm_awake(awake)

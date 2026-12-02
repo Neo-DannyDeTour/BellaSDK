@@ -174,6 +174,7 @@ func _ready() -> void:
 	_update_sprite_visibility()
 
 	if not Engine.is_editor_hint():
+		set_process(false)
 		body_entered.connect(_on_body_entered)
 		body_exited.connect(_on_body_exited)
 
@@ -206,6 +207,9 @@ func _process(delta: float) -> void:
 			else:
 				# print("SpookEncounter: Spawn roll missed (", roll, " > ", spawn_chance, ").")
 				_tracked_player = null
+				set_process(false)
+	else:
+		set_process(false)
 
 
 ## Instantiates collision, sprite, notifier, and gizmo nodes if missing.
@@ -595,6 +599,7 @@ func _despawn_spook() -> void:
 	print("SpookEncounter: Silhouette vanished instantly.")
 	_is_active = false
 	_spook_sprite.visible = false
+	set_process(false)
 	spook_vanished.emit()
 
 	if one_shot:
@@ -638,6 +643,7 @@ func _on_body_entered(body: Node3D) -> void:
 	_tracked_player = body
 	_player_camera = get_viewport().get_camera_3d()
 	_spawn_timer = spawn_delay
+	set_process(true)
 
 
 ## Clears tracked player reference when leaving the trigger area.
@@ -647,3 +653,5 @@ func _on_body_exited(body: Node3D) -> void:
 		_tracked_player = null
 		if _is_active:
 			_despawn_spook()
+		else:
+			set_process(false)

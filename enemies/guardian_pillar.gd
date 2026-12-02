@@ -5,6 +5,12 @@ extends StaticBody3D
 ## Defines operational states for the pillar state machine.
 enum State { SCANNING, TARGETING, FROZEN, COOLDOWN }
 
+## Extra range margin in meters added to [member vision_radius] for wake checks.
+const WAKE_DIST_MARGIN: float = 20.0
+
+## Coarse interval in seconds for camera proximity wake checks.
+const WAKE_CHECK_INTERVAL: float = 0.25
+
 ## When true, ignores hostiles and stays in an idle scanning state.
 @export var is_friendly: bool = false
 
@@ -53,6 +59,12 @@ var _vision_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D
 ## Pre-allocated ray query parameters for line-of-sight checks.
 var _los_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 
+## Coarse timer checking player/camera proximity before enabling 60Hz scanning.
+var _wake_timer: Timer = null
+
+## Tracks whether the player camera is within active scanning range.
+var _is_player_nearby: bool = false
+
 
 ## Orients targeting laser and binds state timer completion.
 func _ready() -> void:
@@ -66,6 +78,8 @@ func _ready() -> void:
 	_los_query.collision_mask = CollisionLayers.MASK_ENVIRONMENT | CollisionLayers.MASK_PLAYER
 	_los_query.exclude = [get_rid()]
 	Utilities.safe_connect(state_timer.timeout, _on_state_timer_timeout)
+	set_physics_process(false)
+	_setup_wake_timer()
 
 
 ## Updates state logic per physics frame tick.
@@ -154,12 +168,7 @@ func _process_targeting() -> void:
 func _change_state(new_state: GuardianPillar.State) -> void:
 	current_state = new_state
 	print("GuardianPillar: State transitioned to ", GuardianPillar.State.keys()[current_state])
-	set_physics_process(
-		(
-			current_state == GuardianPillar.State.SCANNING
-			or current_state == GuardianPillar.State.TARGETING
-		)
-	)
+	_sync_physics_processing()
 
 	match current_state:
 		GuardianPillar.State.SCANNING:
@@ -208,3 +217,40 @@ func _shoot_projectile() -> void:
 	var aim_direction: Vector3 = -spawn_point.global_transform.basis.z
 
 	proj.set_trajectory(aim_direction)
+
+
+## Creates coarse proximity timer gating 60Hz [method _physics_process] scanning.
+func _setup_wake_timer() -> void:
+	_wake_timer = Timer.new()
+	_wake_timer.wait_time = WAKE_CHECK_INTERVAL
+	_wake_timer.one_shot = false
+	_wake_timer.autostart = true
+	add_child(_wake_timer)
+	Utilities.safe_connect(_wake_timer.timeout, _on_wake_timer_timeout)
+	_on_wake_timer_timeout()
+
+
+## Evaluates camera distance to wake or sleep turret scanning.
+func _on_wake_timer_timeout() -> void:
+	if not is_inside_tree():
+		return
+	var vp: Viewport = get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
+	if not is_instance_valid(cam):
+		_is_player_nearby = false
+		_sync_physics_processing()
+		return
+	var wake_radius: float = vision_radius + WAKE_DIST_MARGIN
+	_is_player_nearby = (
+		global_position.distance_squared_to(cam.global_position) <= wake_radius * wake_radius
+	)
+	_sync_physics_processing()
+
+
+## Enables [method _physics_process] only when nearby and in an active scan/target state.
+func _sync_physics_processing() -> void:
+	var needs_tick: bool = (
+		current_state == GuardianPillar.State.SCANNING
+		or current_state == GuardianPillar.State.TARGETING
+	)
+	set_physics_process(_is_player_nearby and needs_tick)

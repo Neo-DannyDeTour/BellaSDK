@@ -197,8 +197,12 @@ func _ready() -> void:
 	add_to_group(&"damageable")
 
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
-	collision_layer = Types.MASK_ENEMIES
-	collision_mask = Types.MASK_ENVIRONMENT | Types.MASK_PLAYER | Types.MASK_ENEMIES
+	collision_layer = CollisionLayers.MASK_ENEMIES
+	collision_mask = (
+		CollisionLayers.MASK_ENVIRONMENT
+		| CollisionLayers.MASK_PLAYER
+		| CollisionLayers.MASK_ENEMIES
+	)
 
 	var gravity_variant: Variant = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 	if gravity_variant is float:
@@ -484,7 +488,7 @@ func _build_sensors() -> void:
 	_detection_area = Area3D.new()
 	_detection_area.name = "DetectionArea"
 	_detection_area.collision_layer = CollisionLayers.MASK_NONE
-	_detection_area.collision_mask = Types.MASK_PLAYER
+	_detection_area.collision_mask = CollisionLayers.MASK_PLAYER
 	_detection_area.monitorable = false
 	var detect_col: CollisionShape3D = CollisionShape3D.new()
 	var detect_sphere: SphereShape3D = SphereShape3D.new()
@@ -497,7 +501,7 @@ func _build_sensors() -> void:
 	_attack_hitbox = Area3D.new()
 	_attack_hitbox.name = "AttackHitbox"
 	_attack_hitbox.collision_layer = CollisionLayers.MASK_NONE
-	_attack_hitbox.collision_mask = Types.MASK_PLAYER
+	_attack_hitbox.collision_mask = CollisionLayers.MASK_PLAYER
 	_attack_hitbox.monitorable = false
 	_attack_hitbox.monitoring = false
 	var hit_col: CollisionShape3D = CollisionShape3D.new()
@@ -512,7 +516,7 @@ func _build_sensors() -> void:
 	_los_ray = RayCast3D.new()
 	_los_ray.name = "LosRay"
 	_los_ray.position = Vector3(0.0, 0.65, 0.0)
-	_los_ray.collision_mask = Types.MASK_ENVIRONMENT | Types.MASK_PLAYER
+	_los_ray.collision_mask = CollisionLayers.MASK_ENVIRONMENT | CollisionLayers.MASK_PLAYER
 	_los_ray.enabled = false
 	add_child(_los_ray)
 
@@ -879,7 +883,7 @@ func _on_detection_body_entered(body: Node3D) -> void:
 		is_hostile = true
 	elif body is CollisionObject3D:
 		var col_body: CollisionObject3D = body as CollisionObject3D
-		if (col_body.collision_layer & Types.MASK_PLAYER) != 0:
+		if (col_body.collision_layer & CollisionLayers.MASK_PLAYER) != 0:
 			is_hostile = true
 
 	if is_hostile:

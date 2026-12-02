@@ -20,6 +20,12 @@ enum TaskState {
 	EXPLORE,
 }
 
+## Squared camera distance threshold (65m) beyond which solo drones sleep.
+const MAX_ACTIVE_DIST_SQ: float = 4225.0
+
+## Coarse interval in seconds for solo drone camera distance checks.
+const WAKE_CHECK_INTERVAL: float = 0.35
+
 ## Maximum linear movement speed in units per second.
 @export var move_speed: float = 7.0
 
@@ -107,6 +113,15 @@ var current_healing_target: Node3D = null
 ## Cached collision result reused during forward obstacle sweeps.
 var _sweep_collision: KinematicCollision3D = KinematicCollision3D.new()
 
+## True when drone is within active distance or woken by swarm controller.
+var _is_within_active_range: bool = false
+
+## True when a [DroneSwarmController] manages this drone's wake state.
+var _is_swarm_managed: bool = false
+
+## Coarse proximity timer for standalone drones not owned by a swarm.
+var _wake_timer: Timer = null
+
 
 ## Initializes node references, visual elements, and starting task.
 func _ready() -> void:
@@ -141,6 +156,8 @@ func _ready() -> void:
 		_pick_new_explore_target()
 	elif task_state == TaskState.FLY_TO_WAYPOINT and target_waypoint != null:
 		navigate_to_waypoint(target_waypoint)
+	if not _is_swarm_managed:
+		_setup_wake_timer()
 	_update_physics_state()
 
 
@@ -467,17 +484,56 @@ func _update_beam_transform() -> void:
 	healing_beam.scale = Vector3(1.0, 1.0, dist)
 
 
+## Sets wake state from a parent [DroneSwarmController], disabling solo polling.
+func set_swarm_awake(awake: bool) -> void:
+	_is_swarm_managed = true
+	if is_instance_valid(_wake_timer):
+		_wake_timer.stop()
+	_is_within_active_range = awake
+	_update_physics_state()
+
+
 ## Gates physics processing based on active task state or healing target.
 func _update_physics_state() -> void:
 	if Engine.is_editor_hint():
 		set_physics_process(false)
 		return
 	var active: bool = (
-		task_state != TaskState.IDLE
-		or not velocity.is_zero_approx()
-		or is_instance_valid(current_healing_target)
+		_is_within_active_range
+		and (
+			task_state != TaskState.IDLE
+			or not velocity.is_zero_approx()
+			or is_instance_valid(current_healing_target)
+		)
 	)
 	set_physics_process(active)
+
+
+## Creates coarse proximity timer for standalone drones not owned by a swarm.
+func _setup_wake_timer() -> void:
+	_wake_timer = Timer.new()
+	_wake_timer.wait_time = WAKE_CHECK_INTERVAL
+	_wake_timer.one_shot = false
+	_wake_timer.autostart = true
+	add_child(_wake_timer)
+	Utilities.safe_connect(_wake_timer.timeout, _on_wake_timer_timeout)
+	_on_wake_timer_timeout()
+
+
+## Evaluates camera distance to wake or sleep standalone drone physics.
+func _on_wake_timer_timeout() -> void:
+	if _is_swarm_managed or not is_inside_tree():
+		return
+	var vp: Viewport = get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
+	if not is_instance_valid(cam):
+		_is_within_active_range = false
+		_update_physics_state()
+		return
+	_is_within_active_range = (
+		global_position.distance_squared_to(cam.global_position) <= MAX_ACTIVE_DIST_SQ
+	)
+	_update_physics_state()
 
 
 ## Applies glow and emission colors to mesh and omni light.
