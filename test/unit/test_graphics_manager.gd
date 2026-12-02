@@ -23,6 +23,8 @@ func test_reset_to_defaults_loads_high_preset() -> void:
 	var preset: Variant = graphics.call("get_setting", "preset", "")
 	var sdfgi: Variant = graphics.call("get_setting", "sdfgi", "")
 	var ssao: Variant = graphics.call("get_setting", "ssao", "")
+	var ssi: Variant = graphics.call("get_setting", "ssi", "")
+	var fog: Variant = graphics.call("get_setting", "volumetric_fog", "")
 	var clouds: Variant = graphics.call("get_setting", "clouds", "")
 	var aa_mode: Variant = graphics.call("get_setting", "aa_mode", "")
 	var motion_blur: Variant = graphics.call("get_setting", "motion_blur", -1.0)
@@ -31,9 +33,11 @@ func test_reset_to_defaults_loads_high_preset() -> void:
 	var lens_dirt_intensity: Variant = graphics.call("get_setting", "lens_dirt_intensity", -1.0)
 
 	assert_eq(preset, "High", "Default preset should be High.")
-	assert_eq(sdfgi, "Low", "High preset SDFGI should default to Low.")
-	assert_eq(ssao, "Medium", "High preset SSAO should default to Medium.")
-	assert_eq(clouds, "Off", "High preset Clouds should default to Off.")
+	assert_eq(sdfgi, "High", "High preset SDFGI should default to High.")
+	assert_eq(ssao, "High", "High preset SSAO should default to High.")
+	assert_eq(ssi, "Off", "High preset SSIL should default to Off when SDFGI is active.")
+	assert_eq(fog, "High", "High preset Volumetric Fog should default to High.")
+	assert_eq(clouds, "High", "High preset Clouds should default to High.")
 	assert_eq(aa_mode, "TAA (Smooth)", "Default AA mode should be TAA (Smooth).")
 	assert_eq(motion_blur, 0.0, "Default motion blur should be 0.0.")
 	assert_eq(dof_enabled, false, "Default DoF should be disabled.")
@@ -68,7 +72,7 @@ func test_all_presets_contain_clouds_key() -> void:
 	var expected_map: Dictionary[String, String] = {
 		"Low": "Off",
 		"Medium": "Off",
-		"High": "Off",
+		"High": "High",
 		"Ultra": "High",
 	}
 	for preset_name: String in expected_map.keys():

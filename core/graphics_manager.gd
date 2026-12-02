@@ -9,6 +9,9 @@ signal settings_changed(active_config: Dictionary)
 @warning_ignore("unused_signal")
 signal diorama_mode_changed(is_active: bool)
 
+## Preloaded in-world shader prewarm script attached once per loaded gameplay scene.
+const SHADER_PREWARM_SCRIPT: GDScript = preload("res://world/shader_prewarm.gd")
+
 ## Shared empty [Compositor] assigned to [SubViewport] cameras to strip world compositor effects.
 static var _empty_subviewport_compositor: Compositor = null
 
@@ -20,6 +23,9 @@ var is_diorama_active: bool = false
 
 ## Override flag allowing developer or player to completely inhibit the diorama preview.
 var is_diorama_killed: bool = false
+
+## Instance ID of the last gameplay scene that received an in-world [ShaderPrewarm] node.
+var _prewarmed_scene_id: int = 0
 
 
 ## Returns the shared static empty [Compositor] instance used to isolate [SubViewport] cameras.
@@ -429,6 +435,35 @@ func _on_node_added(node: Node) -> void:
 		var is_dio: bool = _is_inside_diorama(cam)
 		if is_dio or VideoApplier.is_player_camera(cam):
 			VideoApplier.apply_to_camera(cam, active_config, is_dio)
+		if (
+			not is_dio
+			and VideoApplier.is_player_camera(cam)
+			and DisplayServer.get_name() != "headless"
+		):
+			call_deferred(&"_ensure_scene_shader_prewarm")
+
+
+## Attaches a single in-world [ShaderPrewarm] node per loaded gameplay scene.
+func _ensure_scene_shader_prewarm() -> void:
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree):
+		return
+	var current_scene: Node = tree.current_scene
+	if not is_instance_valid(current_scene) or not current_scene is Node3D:
+		return
+	var scene_id: int = current_scene.get_instance_id()
+	if scene_id == _prewarmed_scene_id:
+		return
+	if current_scene.get_node_or_null("ShaderPrewarm") != null:
+		_prewarmed_scene_id = scene_id
+		return
+	_prewarmed_scene_id = scene_id
+	var prewarm_node: Node3D = Node3D.new()
+	prewarm_node.name = "ShaderPrewarm"
+	prewarm_node.set_script(SHADER_PREWARM_SCRIPT)
+	current_scene.add_child(prewarm_node)
 
 
 ## Returns true if [param node] resides inside the preview diorama [SubViewport].

@@ -279,6 +279,7 @@ locale/translations=PackedStringArray("res://translations/translations.en.transl
 
 [rendering]
 
+rendering_device/pipeline_cache/save_chunk_size_mb=1.0
 rendering_device/driver.windows="d3d12"
 textures/vram_compression/import_s3tc_bptc=true
 textures/vram_compression/import_etc2_astc=true
