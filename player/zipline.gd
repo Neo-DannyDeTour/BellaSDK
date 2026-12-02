@@ -109,6 +109,8 @@ func _ready() -> void:
 		if not proximity_area.body_entered.is_connected(_on_proximity_body_entered):
 			proximity_area.body_entered.connect(_on_proximity_body_entered)
 
+	set_physics_process(false)
+
 
 ## Disconnects proximity signals and cleans up on tree exit.
 func _exit_tree() -> void:
@@ -208,6 +210,8 @@ func force_grab_zipline(player: CharacterBody3D) -> void:
 		if is_instance_valid(highlight_component):
 			highlight_component.suppress(true)
 
+		_sync_physics_process()
+
 
 ## Passes manual interaction call directly into zipline attachment flow.
 func interact_with(character: CharacterBody3D) -> void:
@@ -229,6 +233,8 @@ func on_player_released() -> void:
 	if is_instance_valid(highlight_component):
 		highlight_component.suppress(false)
 
+	_sync_physics_process()
+
 
 ## Returns estimated linear transit velocity calculated across frames.
 func get_current_travel_velocity() -> Vector3:
@@ -242,12 +248,14 @@ func get_current_travel_velocity() -> Vector3:
 func _on_focused() -> void:
 	if not player_on_zipline and is_instance_valid(interact_label):
 		interact_label.show()
+	_sync_physics_process()
 
 
 ## Hides interact prompt label when player looks away from zipline volume.
 func _on_unfocused() -> void:
 	if is_instance_valid(interact_label):
 		interact_label.hide()
+	_sync_physics_process()
 
 
 ## Handles interact component interaction signal to mount player to zipline.
@@ -284,3 +292,13 @@ func _get_camera() -> Camera3D:
 		if is_instance_valid(vp):
 			_cached_camera = vp.get_camera_3d()
 	return _cached_camera
+
+
+## Enables [method _physics_process] only while ridden or focused.
+func _sync_physics_process() -> void:
+	if Engine.is_editor_hint():
+		return
+	var is_focused: bool = (
+		is_instance_valid(interact_component) and interact_component.is_currently_focused
+	)
+	set_physics_process(player_on_zipline or is_focused)

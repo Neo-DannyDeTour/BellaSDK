@@ -17,6 +17,9 @@ const LAST_WEAPON_ACTION: StringName = &"last_weapon"
 ## Total number of available weapon inventory slots.
 const MAX_SLOT_COUNT: int = 5
 
+## Scene group identifier enabling O(1) weapon inventory discovery.
+const GROUP_WEAPON_INVENTORY: StringName = &"weapon_inventory"
+
 ## References mapped to inventory slots 0 through 4.
 var slots: Array[Node3D] = [null, null, null, null, null]
 
@@ -39,6 +42,7 @@ var can_fire: bool = true
 ## Connects child listeners and initializes slot states on ready.
 func _ready() -> void:
 	print("WeaponInventoryComponent: _ready() called. Initializing inventory.")
+	add_to_group(GROUP_WEAPON_INVENTORY)
 	_scan_existing_weapons()
 
 
@@ -46,12 +50,12 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	for i: int in range(MAX_SLOT_COUNT):
 		var action_name: StringName = SLOT_ACTIONS[i]
-		if GestureInputManager.consume_buffered_action(String(action_name)):
+		if GestureInputManager.consume_buffered_action(action_name):
 			print("WeaponInventoryComponent: Swapping via gesture to slot ", i + 1)
 			select_slot(i)
 			return
 
-	if GestureInputManager.consume_buffered_action(String(LAST_WEAPON_ACTION)):
+	if GestureInputManager.consume_buffered_action(LAST_WEAPON_ACTION):
 		print("WeaponInventoryComponent: Swapping to last weapon via gesture.")
 		swap_to_previous()
 
@@ -95,6 +99,8 @@ func register_weapon(weapon: Node3D) -> void:
 			print("WeaponInventoryComponent: All slots full. Overriding slot ", target_idx + 1)
 
 	slots[target_idx] = weapon
+	if &"_cached_inventory" in weapon:
+		weapon.set(&"_cached_inventory", self)
 	print("WeaponInventoryComponent: Assigned ", tag, " to slot ", target_idx + 1)
 	select_slot(target_idx)
 

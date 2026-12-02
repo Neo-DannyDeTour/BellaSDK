@@ -26,6 +26,9 @@ const CLAW_ATTACK_DAMAGE: int = 100
 ## Candidate groups queried when scanning for wolf claw targets.
 const CLAW_TARGET_GROUPS: Array[StringName] = [&"enemy", &"enemies"]
 
+## Optional capability hook queried on held items before allowing mid-air drops.
+const METHOD_CAN_DROP: StringName = &"can_drop"
+
 @export_category("Item Handling")
 ## Impulse force magnitude applied when throwing a held physical item.
 @export var throw_strength: float = 15.0
@@ -168,7 +171,10 @@ func process_interaction(delta: float) -> void:
 
 	if is_interact_triggered:
 		if is_instance_valid(held_item):
-			if held_item is GliderItem and is_instance_valid(player) and not player.is_on_floor():
+			if (
+				held_item.has_method(METHOD_CAN_DROP)
+				and held_item.call(METHOD_CAN_DROP, player) == false
+			):
 				return
 
 			if Time.get_ticks_msec() - _last_grab_time < 200:
@@ -315,7 +321,6 @@ func drop_held_item() -> void:
 	var item_to_drop: RigidBody3D = held_item
 	held_item = null
 	update_heavy_carry_state()
-	_check_glider_restore(item_to_drop)
 	_set_weapon_active(true)
 
 	if item_to_drop.has_method(&"drop"):
@@ -325,13 +330,12 @@ func drop_held_item() -> void:
 
 
 ## Clears hands and restores weapons when an item is dropped globally.
-func _on_global_item_dropped(item: Node3D, actor: Node3D) -> void:
+func _on_global_item_dropped(_item: Node3D, actor: Node3D) -> void:
 	if actor == player:
 		print("InteractionComponent: Global drop received. Restoring weapons.")
 		_last_drop_time = Time.get_ticks_msec()
 		held_item = null
 		update_heavy_carry_state()
-		_check_glider_restore(item)
 		_set_weapon_active(true)
 
 
@@ -344,26 +348,6 @@ func force_clear_hands() -> void:
 	held_item = null
 	update_heavy_carry_state()
 	_set_weapon_active(true)
-
-
-## Restores player sprint capabilities and resets head yaw if the dropped item is a glider.
-func _check_glider_restore(item: Node) -> void:
-	if item is GliderItem or (item.has_method(&"is_class") and item.is_class("GliderItem")):
-		print("InteractionComponent: Released GliderItem. Restoring sprint.")
-		if is_instance_valid(player):
-			var raw_cam: Variant = player.get(&"camera_controller")
-			if raw_cam is CameraController:
-				var cam_ctrl: CameraController = raw_cam
-				if cam_ctrl.has_method(&"reset_head_yaw"):
-					cam_ctrl.reset_head_yaw()
-				elif is_instance_valid(cam_ctrl.head):
-					cam_ctrl.head.rotation.y = 0.0
-
-			var locomotion: PlayerLocomotionComponent = _get_player_locomotion(player)
-			if is_instance_valid(locomotion):
-				locomotion.can_sprint = true
-				locomotion.set_direction(Vector3.ZERO)
-		is_heavy_lifting = false
 
 
 ## Enables or disables active weapon holder visibility and processing.

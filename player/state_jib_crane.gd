@@ -353,17 +353,17 @@ func _update_pendulum_swing(perp_input: float, delta: float) -> void:
 
 ## Checks Jump, Crouch, or Interact inputs to trigger a dismount from the jib rail.
 func _check_dismount_inputs(p: Player) -> bool:
-	if GestureInputManager.is_action_just_pressed(String(ACTION_JUMP)):
+	if GestureInputManager.is_action_just_pressed(ACTION_JUMP):
 		_perform_dismount(p, true)
 		return true
 
-	if GestureInputManager.is_action_just_pressed(String(ACTION_CROUCH)):
+	if GestureInputManager.is_action_just_pressed(ACTION_CROUCH):
 		_perform_dismount(p, false)
 		return true
 
 	if (
 		_elapsed_time >= INTERACT_DISMOUNT_GRACE
-		and GestureInputManager.is_action_just_pressed(String(ACTION_INTERACT))
+		and GestureInputManager.is_action_just_pressed(ACTION_INTERACT)
 	):
 		_perform_dismount(p, false)
 		return true

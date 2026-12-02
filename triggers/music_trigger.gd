@@ -156,6 +156,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 
+	set_process(false)
 	var master: MusicTrigger3D = _resolve_master_trigger()
 	if master == self and audio_stream != null:
 		_ensure_players_initialized()
@@ -170,6 +171,7 @@ func _process(_delta: float) -> void:
 		_sync_from_visualizer()
 		return
 	if _active_player == null or not _active_player.playing:
+		set_process(false)
 		return
 	var pos: float = _active_player.get_playback_position()
 	_handle_loop_and_queue(pos)
@@ -264,6 +266,7 @@ func _handle_loop_and_queue(pos: float) -> void:
 			_active_player.seek(_active_start_time)
 		else:
 			_active_player.stop()
+			set_process(false)
 
 
 ## Handles player physics body entry and requests section switch on master.
@@ -343,6 +346,7 @@ func play_section(
 	_active_player.stream = audio_stream
 	_active_player.volume_db = 0.0
 	_active_player.play(_active_start_time)
+	set_process(true)
 	section_changed.emit(_current_section)
 
 
@@ -358,6 +362,7 @@ func _execute_transition() -> void:
 	_standby_player.stream = audio_stream
 	_standby_player.volume_db = -80.0
 	_standby_player.play(_active_start_time)
+	set_process(true)
 	_crossfade_tween = Utilities.reset_tween(self, _crossfade_tween)
 	if _queued_crossfade > 0.0:
 		_crossfade_tween.set_parallel(true)

@@ -77,6 +77,9 @@ var _show_text_prompts: bool = true
 ## Cached array of RIDs excluded from clearance raycasts.
 var _excluded_rids: Array[RID] = []
 
+## Cached reference to the owning [WeaponInventoryComponent] avoiding tree scans.
+var _cached_inventory: Node = null
+
 # --------------------------------------
 # ONREADY VARIABLES
 # --------------------------------------
@@ -278,7 +281,7 @@ func _spawn_projectile(player_camera: Camera3D) -> void:
 
 	if is_instance_valid(space_state):
 		var hit: Dictionary = Utilities.raycast_3d(
-			space_state, cam_pos, desired_pos, Types.MASK_SOLID_WORLD, _excluded_rids
+			space_state, cam_pos, desired_pos, CollisionLayers.MASK_SOLID_WORLD, _excluded_rids
 		)
 		if not hit.is_empty():
 			var raw_pos: Variant = hit.get("position", cam_pos)
@@ -453,16 +456,32 @@ func _on_item_prompts_toggled(enabled: bool) -> void:
 		label.hide()
 
 
-## Locates the player's [WeaponInventoryComponent] from scene tree.
+## Locates and caches the player's [WeaponInventoryComponent] without root tree scans.
 func _find_inventory(player_node: CharacterBody3D) -> Node:
-	if is_instance_valid(player_node):
-		var player_inv: Node = player_node.find_child("WeaponInventoryComponent", true, false)
-		if is_instance_valid(player_inv):
-			return player_inv
+	if is_instance_valid(_cached_inventory):
+		return _cached_inventory
 
-	var root_inv: Node = get_tree().root.find_child("WeaponInventoryComponent", true, false)
-	if is_instance_valid(root_inv):
-		return root_inv
+	var target_player: Node = player_node
+	if not is_instance_valid(target_player) and is_inside_tree():
+		target_player = NodeQuery.get_single_node_in_group(get_tree(), &"player")
+
+	if is_instance_valid(target_player):
+		var raw_inv: Variant = target_player.get(&"weapon_inventory_component")
+		if raw_inv is Node and is_instance_valid(raw_inv):
+			_cached_inventory = raw_inv
+			return _cached_inventory
+		var player_inv: Node = NodeQuery.find_first_child_of_type(
+			target_player, WeaponInventoryComponent
+		)
+		if is_instance_valid(player_inv):
+			_cached_inventory = player_inv
+			return _cached_inventory
+
+	if is_inside_tree():
+		var group_inv: Node = get_tree().get_first_node_in_group(&"weapon_inventory")
+		if is_instance_valid(group_inv):
+			_cached_inventory = group_inv
+			return _cached_inventory
 	return null
 
 

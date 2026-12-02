@@ -251,7 +251,7 @@ func _build_conforming_lobes() -> void:
 			var max_dist: float = max_radius * 0.74
 			var target: Vector3 = origin + dir * max_dist
 			var hit: Dictionary = Utilities.raycast_3d(
-				space_state, origin, target, Types.MASK_SOLID_WORLD
+				space_state, origin, target, CollisionLayers.MASK_SOLID_WORLD
 			)
 			var clear_dist: float = max_dist
 			if not hit.is_empty():

@@ -239,8 +239,8 @@ func physics_update(delta: float) -> void:
 	var input_dir: Vector2 = GestureInputManager.get_vector(
 		ACTION_LEFT, ACTION_RIGHT, ACTION_FORWARD, ACTION_BACKWARD
 	)
-	var is_crouch_held: bool = GestureInputManager.is_action_pressed(String(ACTION_CROUCH))
-	var is_sprint_held: bool = GestureInputManager.is_action_pressed(String(ACTION_SPRINT))
+	var is_crouch_held: bool = GestureInputManager.is_action_pressed(ACTION_CROUCH)
+	var is_sprint_held: bool = GestureInputManager.is_action_pressed(ACTION_SPRINT)
 	var is_sliding: bool = is_crouch_held or (is_sprint_held and input_dir.y > 0.1)
 
 	if _check_dismount(p):
@@ -464,8 +464,8 @@ func _update_swing_mode(p: Player, delta: float, input_dir: Vector2, is_sliding:
 ## Polls jump and interact inputs to execute launch or drop dismounts.
 func _check_dismount(p: Player) -> bool:
 	var jump_pressed: bool = (
-		GestureInputManager.is_action_just_pressed(String(ACTION_JUMP))
-		or GestureInputManager.is_action_just_triggered(String(ACTION_JUMP))
+		GestureInputManager.is_action_just_pressed(ACTION_JUMP)
+		or GestureInputManager.is_action_just_triggered(ACTION_JUMP)
 	)
 	if jump_pressed:
 		var flat_fwd: Vector3 = _get_flat_camera_forward(p)
@@ -492,8 +492,8 @@ func _check_dismount(p: Player) -> bool:
 
 	if _elapsed_time >= INTERACT_DISMOUNT_GRACE:
 		var interact_pressed: bool = (
-			GestureInputManager.consume_buffered_action(String(ACTION_INTERACT))
-			or GestureInputManager.is_action_just_pressed(String(ACTION_INTERACT))
+			GestureInputManager.consume_buffered_action(ACTION_INTERACT)
+			or GestureInputManager.is_action_just_pressed(ACTION_INTERACT)
 		)
 		if interact_pressed:
 			var carry_vel: Vector3 = (

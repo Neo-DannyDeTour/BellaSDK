@@ -23,8 +23,12 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	continuous_cd = true
-	collision_layer = Types.MASK_DEBRIS
-	collision_mask = Types.MASK_SOLID_WORLD | Types.MASK_ENEMIES | Types.MASK_INTERACTIVE
+	collision_layer = CollisionLayers.MASK_DEBRIS
+	collision_mask = (
+		CollisionLayers.MASK_SOLID_WORLD
+		| CollisionLayers.MASK_ENEMIES
+		| CollisionLayers.MASK_INTERACTIVE
+	)
 
 	_fuse_timer = get_tree().create_timer(fuse_time, false)
 	_fuse_timer.timeout.connect(_on_fuse_timeout)

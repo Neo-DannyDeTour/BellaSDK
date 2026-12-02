@@ -288,7 +288,7 @@ func find_best_aim_assist_target(max_angle_rad: float) -> Dictionary:
 
 		# Check line of sight occlusion against solid world geometry
 		var hit: Dictionary = Utilities.raycast_3d(
-			space_state, cam_pos, aim_pos, Types.MASK_SOLID_WORLD, exclude
+			space_state, cam_pos, aim_pos, CollisionLayers.MASK_SOLID_WORLD, exclude
 		)
 		if not hit.is_empty():
 			continue

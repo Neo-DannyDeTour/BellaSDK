@@ -120,6 +120,18 @@ func deactivate() -> void:
 	global_position = Vector3(0.0, -1000.0, 0.0)
 
 
+## Pauses or resumes per-frame simulation while preserving pooled state.
+func set_simulation_paused(paused: bool) -> void:
+	if paused:
+		set_process(false)
+		if area_3d != null:
+			area_3d.set_deferred("monitoring", false)
+	elif is_active:
+		set_process(true)
+		if area_3d != null:
+			area_3d.set_deferred("monitoring", true)
+
+
 ## Resolves and caches active [ShaderMaterial] instance.
 func _get_shader_material() -> ShaderMaterial:
 	if _shader_material != null:
