@@ -180,6 +180,12 @@ var _health_cache: Dictionary = {}
 ## Tracks whether player is currently inside this hazard instance.
 var _is_player_inside: bool = false
 
+## Visibility notifier gating off-screen smoke cycle processing.
+var _vis_notifier: VisibleOnScreenNotifier3D = null
+
+## Tracks whether the smoke hazard volume is inside the active camera frustum.
+var _is_on_screen: bool = false
+
 ## Direct reference to collision shape node.
 @onready var _collision_shape: CollisionShape3D = (
 	get_node_or_null("CollisionShape3D")
@@ -212,10 +218,12 @@ func _ready() -> void:
 	_set_hazard_state(true)
 
 	if not Engine.is_editor_hint():
+		set_process(false)
 		if not body_entered.is_connected(_on_body_entered):
 			body_entered.connect(_on_body_entered)
 		if not body_exited.is_connected(_on_body_exited):
 			body_exited.connect(_on_body_exited)
+		_setup_visibility_gating()
 
 
 ## Cleans up active player UI debuffs when node is freed or leaves scene tree.
@@ -269,6 +277,7 @@ func _on_body_entered(body: Node3D) -> void:
 
 		if _is_active:
 			_apply_single_target_damage(body)
+		_sync_process_state()
 
 
 ## Unregisters exiting bodies from active targets list.
@@ -281,6 +290,7 @@ func _on_body_exited(body: Node3D) -> void:
 		_is_player_inside = false
 		Events.steam_hazard_toggled.emit(false)
 		Events.smoke_hazard_changed.emit(false, 0.0)
+	_sync_process_state()
 
 
 ## Applies periodic damage to all targets currently inside smoke.
@@ -515,3 +525,42 @@ func _get_particles() -> GPUParticles3D:
 	if is_instance_valid(_particles):
 		return _particles
 	return get_node_or_null("SmokeParticles") as GPUParticles3D
+
+
+## Configures [VisibleOnScreenNotifier3D] to sleep off-screen idle smoke cycles.
+func _setup_visibility_gating() -> void:
+	var existing: Node = NodeQuery.find_first_child_of_type(self, VisibleOnScreenNotifier3D)
+	if existing is VisibleOnScreenNotifier3D:
+		_vis_notifier = existing as VisibleOnScreenNotifier3D
+	else:
+		_vis_notifier = VisibleOnScreenNotifier3D.new()
+		_vis_notifier.name = "SmokeHazardVisibilityNotifier"
+		var half: Vector3 = visualizer_size * 0.5
+		_vis_notifier.aabb = AABB(hazard_offset - half, visualizer_size)
+		add_child(_vis_notifier)
+
+	Utilities.safe_connect(_vis_notifier.screen_entered, _on_screen_entered)
+	Utilities.safe_connect(_vis_notifier.screen_exited, _on_screen_exited)
+	_is_on_screen = _vis_notifier.is_on_screen()
+	_sync_process_state()
+
+
+## Wakes smoke hazard processing and particles when entering camera frustum.
+func _on_screen_entered() -> void:
+	_is_on_screen = true
+	_sync_process_state()
+
+
+## Sleeps smoke hazard processing when off-screen and unoccupied.
+func _on_screen_exited() -> void:
+	_is_on_screen = false
+	_sync_process_state()
+
+
+## Toggles [method _process] and particle emission based on visibility and targets.
+func _sync_process_state() -> void:
+	var should_run: bool = _is_on_screen or not _targets_in_smoke.is_empty()
+	set_process(should_run)
+	var parts: GPUParticles3D = _get_particles()
+	if is_instance_valid(parts):
+		parts.emitting = should_run and _is_active

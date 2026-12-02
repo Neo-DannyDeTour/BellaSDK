@@ -48,6 +48,10 @@ const PARAM_MAP_SCALES: StringName = &"map_scales"
 const PARAM_SPAWN_RADIUS: StringName = &"spawn_radius"
 ## Compute descriptor key for downsampled CPU buoyancy map.
 const DESC_DOWNSAMPLED: StringName = &"downsampled_map"
+## Distance in meters beyond which runtime FFT and CPU readbacks sleep.
+const SLEEP_SIM_DISTANCE: float = 180.0
+## Squared distance threshold for sleeping runtime ocean simulation.
+const SLEEP_SIM_DISTANCE_SQ: float = SLEEP_SIM_DISTANCE * SLEEP_SIM_DISTANCE
 
 @export_group("Optimization & Targets")
 
@@ -262,41 +266,38 @@ func _ready() -> void:
 			if is_instance_valid(parameters[i]):
 				if not parameters[i].scale_changed.is_connected(_update_scales_uniform):
 					parameters[i].scale_changed.connect(_update_scales_uniform)
-		_setup_wave_generator()
 		_update_scales_uniform()
-		_update_water(0.016)
-		_setup_cpu_displacement_textures()
+		if not Engine.is_editor_hint():
+			_setup_wave_generator()
+			_update_water(0.016)
+			_setup_cpu_displacement_textures()
 
-	if not Engine.is_editor_hint():
+	if Engine.is_editor_hint():
+		set_process(false)
+	else:
 		_setup_visibility_notifier()
 
 
 ## Drives spray emitter position tracking and boundary-aware simulation steps.
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		set_process(false)
+		return
+
 	var cam: Camera3D = _get_camera()
 	var tracker_node: Node3D = player_target if is_instance_valid(player_target) else cam
 	var target_pos: Vector3 = (
 		tracker_node.global_position if is_instance_valid(tracker_node) else global_position
 	)
 
-	if is_instance_valid(spray_particles):
-		var local_target: Vector3 = target_pos - global_position
-		var max_dist: float = maxf(0.0, (ocean_plane_size * 0.5) - spray_spawn_radius)
-		local_target.x = clampf(local_target.x, -max_dist, max_dist)
-		local_target.z = clampf(local_target.z, -max_dist, max_dist)
-		spray_particles.global_position = (
-			global_position + Vector3(local_target.x, 0.0, local_target.z)
-		)
-
-	if Engine.is_editor_hint():
-		_update_water(delta)
-		time += delta
-		return
-
 	var sim_delta: float = delta
 	var is_distant: bool = false
 	if is_instance_valid(tracker_node):
 		var dist_sq: float = _get_boundary_distance_squared(target_pos)
+		if dist_sq > SLEEP_SIM_DISTANCE_SQ:
+			if is_instance_valid(spray_particles) and spray_particles.emitting:
+				spray_particles.emitting = false
+			return
 		if dist_sq > max_sim_distance * max_sim_distance:
 			is_distant = true
 			_distant_timer += delta
@@ -307,6 +308,15 @@ func _process(delta: float) -> void:
 			_distant_timer = 0.0
 		else:
 			_distant_timer = 0.0
+
+	if is_instance_valid(spray_particles):
+		var local_target: Vector3 = target_pos - global_position
+		var max_dist: float = maxf(0.0, (ocean_plane_size * 0.5) - spray_spawn_radius)
+		local_target.x = clampf(local_target.x, -max_dist, max_dist)
+		local_target.z = clampf(local_target.z, -max_dist, max_dist)
+		spray_particles.global_position = (
+			global_position + Vector3(local_target.x, 0.0, local_target.z)
+		)
 
 	if is_instance_valid(cam):
 		var distance_moved_sq: float = _last_cam_pos.distance_squared_to(cam.global_position)

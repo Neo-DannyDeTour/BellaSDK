@@ -54,6 +54,7 @@ var _arc_tween_b: Tween = null
 var _burst_counter: int = 0
 var _heat_material: ShaderMaterial = null
 var _is_heat_active: bool = false
+var _is_on_screen: bool = true
 
 @onready var _inner_core: MeshInstance3D = $InnerCore as MeshInstance3D
 @onready var _outer_shell: MeshInstance3D = $OuterShell as MeshInstance3D
@@ -99,7 +100,9 @@ func _ready() -> void:
 	if not _visibility_notifier.screen_exited.is_connected(_on_screen_exited):
 		_visibility_notifier.screen_exited.connect(_on_screen_exited)
 
-	_start_core_cycle()
+	_is_on_screen = Engine.is_editor_hint() or _visibility_notifier.is_on_screen()
+	if _is_on_screen or _is_camera_within_cycle_range():
+		_start_core_cycle()
 
 
 ## Disconnects notifier signals and kills active [Tween] instances on tree exit.
@@ -128,6 +131,7 @@ func _start_core_cycle() -> void:
 	_pulse_tween.tween_method(_apply_pulse_phase, 0.50, 0.75, QUARTER_DURATION)
 	_pulse_tween.tween_callback(_trigger_arc_burst)
 	_pulse_tween.tween_method(_apply_pulse_phase, 0.75, 1.0, QUARTER_DURATION)
+	_pulse_tween.tween_callback(_evaluate_cycle_retention)
 
 
 ## Kills all active pulse and lightning arc [Tween] instances and hides heat overlay.
@@ -136,6 +140,12 @@ func _stop_core_cycle() -> void:
 		_pulse_tween.kill()
 	_pulse_tween = null
 
+	_kill_arc_tweens()
+	_deactivate_heat_wave()
+
+
+## Kills active plasma arc sub-tweens when culled or stopping the reactor.
+func _kill_arc_tweens() -> void:
 	if _arc_tween_a and _arc_tween_a.is_valid():
 		_arc_tween_a.kill()
 	_arc_tween_a = null
@@ -144,7 +154,25 @@ func _stop_core_cycle() -> void:
 		_arc_tween_b.kill()
 	_arc_tween_b = null
 
-	_deactivate_heat_wave()
+
+## Suspends the reactor loop on 4s cycle boundaries if both off-screen and out of range.
+func _evaluate_cycle_retention() -> void:
+	if not _is_on_screen and not _is_camera_within_cycle_range():
+		print("ArgonCitadelCore: Off-screen and outside 45m zone -> pausing reactor.")
+		_stop_core_cycle()
+
+
+## Returns true if the active camera is within [constant MAX_ARC_DIST_SQ] of the core.
+func _is_camera_within_cycle_range() -> bool:
+	if Engine.is_editor_hint() or not is_inside_tree():
+		return false
+	var viewport: Viewport = get_viewport()
+	if not is_instance_valid(viewport):
+		return false
+	var cam: Camera3D = viewport.get_camera_3d()
+	if not is_instance_valid(cam):
+		return false
+	return to_global(CORE_ORIGIN).distance_squared_to(cam.global_position) <= MAX_ARC_DIST_SQ
 
 
 ## Updates per-instance shader phase, [member _core_light] energy, and 30m heat distortion.
@@ -152,11 +180,12 @@ func _apply_pulse_phase(phase: float) -> void:
 	if not is_inside_tree() or not is_instance_valid(_inner_core):
 		return
 
-	_inner_core.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
-	_outer_shell.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
-	_corona_halo.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
-	_corona_waves.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
-	_axial_beam.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
+	if _is_on_screen:
+		_inner_core.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
+		_outer_shell.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
+		_corona_halo.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
+		_corona_waves.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
+		_axial_beam.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
 
 	if phase < 0.25:
 		var weight_ramp: float = phase * 4.0
@@ -258,9 +287,9 @@ func _on_phase_cyan() -> void:
 	print("ArgonCitadelCore: Phase -> RING_EXPAND_BLUE_QUENCH")
 
 
-## Fires both pooled plasma ribbons toward opposite chamber anchors if within camera range.
+## Fires both pooled plasma ribbons toward opposite chamber anchors if visible and in range.
 func _trigger_arc_burst() -> void:
-	if not is_inside_tree() or not is_instance_valid(_arc_ribbon_a):
+	if not _is_on_screen or not is_inside_tree() or not is_instance_valid(_arc_ribbon_a):
 		return
 
 	var viewport: Viewport = get_viewport()
@@ -316,13 +345,18 @@ func _set_arc_b_fade(val: float) -> void:
 		_arc_ribbon_b.set_instance_shader_parameter(PARAM_PULSE_PHASE, val)
 
 
-## Resumes reactor cycle when entering camera frustum.
+## Resumes reactor visuals on screen entry without resetting active nearby thermal cycles.
 func _on_screen_entered() -> void:
-	print("ArgonCitadelCore: Entered screen -> resuming reactor.")
-	_start_core_cycle()
+	_is_on_screen = true
+	if _pulse_tween == null or not _pulse_tween.is_valid():
+		print("ArgonCitadelCore: Entered screen -> resuming reactor.")
+		_start_core_cycle()
 
 
-## Suspends reactor cycle when exiting camera frustum.
+## Culls arc sub-tweens on frustum exit while preserving thermal shimmer inside 45m range.
 func _on_screen_exited() -> void:
-	print("ArgonCitadelCore: Exited screen -> pausing reactor.")
-	_stop_core_cycle()
+	_is_on_screen = false
+	_kill_arc_tweens()
+	if not _is_camera_within_cycle_range():
+		print("ArgonCitadelCore: Exited screen outside thermal range -> pausing reactor.")
+		_stop_core_cycle()

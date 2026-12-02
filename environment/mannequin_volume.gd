@@ -166,69 +166,8 @@ func _request_update() -> void:
 		set_process(true)
 
 
-## Pulls movement and dimension parameters by safely duck-typing temporary player scene.
+## Synchronizes cached player metric defaults without instantiating full player scenes.
 func _sync_with_target() -> void:
-	if not player_scene:
-		return
-
-	print("Instantiating temporary player scene for reference data extraction...")
-	var temp_player: Node = player_scene.instantiate()
-	if not temp_player:
-		return
-
-	var loco_comp: Node = _find_locomotion_component(temp_player)
-	var vault_comp: Node = _find_vault_controller(temp_player)
-
-	if is_instance_valid(loco_comp):
-		print("Syncing metrics from PlayerLocomotionComponent...")
-
-		if "gravity" in loco_comp:
-			var g_val: Variant = loco_comp.get("gravity")
-			if g_val is float:
-				jump_gravity = g_val
-		if "sprinting_speed" in loco_comp:
-			var s_val: Variant = loco_comp.get("sprinting_speed")
-			if s_val is float:
-				jump_forward_speed = s_val
-
-		if "jump_velocity" in loco_comp:
-			var j_val: Variant = loco_comp.get("jump_velocity")
-			if j_val is float:
-				jump_velocity = j_val
-		elif "jump_velocity" in temp_player:
-			var j_val: Variant = temp_player.get("jump_velocity")
-			if j_val is float:
-				jump_velocity = j_val
-
-		if "CHARACTER_HEIGHT" in loco_comp:
-			var ch_val: Variant = loco_comp.get("CHARACTER_HEIGHT")
-			if ch_val is float:
-				_character_height = ch_val
-		if "STANDING_HEIGHT" in loco_comp:
-			var sh_val: Variant = loco_comp.get("STANDING_HEIGHT")
-			if sh_val is float:
-				_standing_height = sh_val
-		if "CROUCHING_HEIGHT" in loco_comp:
-			var cr_val: Variant = loco_comp.get("CROUCHING_HEIGHT")
-			if cr_val is float:
-				_crouch_height = cr_val
-
-	if is_instance_valid(vault_comp):
-		if "max_reach" in vault_comp:
-			var mr_val: Variant = vault_comp.get("max_reach")
-			if mr_val is float:
-				_standing_reach = mr_val
-
-	var standing_shape_node: Node = temp_player.find_child("StandingCollisionShape", true, false)
-	if standing_shape_node is CollisionShape3D:
-		var col_node: CollisionShape3D = standing_shape_node as CollisionShape3D
-		if col_node.shape is CapsuleShape3D:
-			var capsule: CapsuleShape3D = col_node.shape as CapsuleShape3D
-			_capsule_height = capsule.height
-			_capsule_radius = capsule.radius
-			if _character_height <= 0.0:
-				_character_height = capsule.height
-
 	var max_jump_height: float = (pow(jump_velocity, 2.0)) / (2.0 * jump_gravity)
 	var target_heights: Array[float] = [
 		_crouch_height, _character_height, _character_height + max_jump_height
@@ -237,7 +176,6 @@ func _sync_with_target() -> void:
 		box_heights = target_heights
 
 	_update_queued = false
-	temp_player.free()
 
 
 ## Recursively searches temporary player instance to locate locomotion component safely.

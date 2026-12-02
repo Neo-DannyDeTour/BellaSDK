@@ -4,29 +4,37 @@
 # class_name AuroraRibbon
 extends MeshInstance3D
 
-const RENDER_LAYER_ENV: int = 1
+## Render layer mask for environment geometry visuals.
+const RENDER_LAYER_ENV: int = CollisionLayers.RENDER_MASK_ENVIRONMENT
+## Shader instance uniform key for ribbon tint color.
 const PARAM_TINT: StringName = &"tint_color"
+## Shader instance uniform key for ribbon emissive intensity.
 const PARAM_INTENSITY: StringName = &"intensity"
+## Shader instance uniform key for ribbon wave phase offset.
 const PARAM_PHASE: StringName = &"phase_offset"
 
+## Base emissive tint color applied to the aurora curtain.
 @export var tint_color: Color = Color(0.1, 0.9, 0.4, 1.0):
 	set(value):
 		tint_color = value
 		if is_instance_valid(self) and is_inside_tree():
 			set_instance_shader_parameter(PARAM_TINT, tint_color)
 
+## Emissive brightness multiplier for the aurora curtain.
 @export_range(0.0, 10.0, 0.05) var intensity: float = 2.0:
 	set(value):
 		intensity = value
 		if is_instance_valid(self) and is_inside_tree():
 			set_instance_shader_parameter(PARAM_INTENSITY, intensity)
 
+## Wave animation phase offset differentiating adjacent curtains.
 @export var phase_offset: float = 0.0:
 	set(value):
 		phase_offset = value
 		if is_instance_valid(self) and is_inside_tree():
 			set_instance_shader_parameter(PARAM_PHASE, phase_offset)
 
+## Visibility notifier culling off-screen ribbon draw calls.
 @export var screen_notifier: VisibleOnScreenNotifier3D
 
 var _fade_tween: Tween
@@ -53,9 +61,23 @@ func _ready() -> void:
 	)
 
 	if is_instance_valid(screen_notifier):
-		screen_notifier.screen_entered.connect(_on_screen_entered)
-		screen_notifier.screen_exited.connect(_on_screen_exited)
+		if not screen_notifier.screen_entered.is_connected(_on_screen_entered):
+			screen_notifier.screen_entered.connect(_on_screen_entered)
+		if not screen_notifier.screen_exited.is_connected(_on_screen_exited):
+			screen_notifier.screen_exited.connect(_on_screen_exited)
 		visible = screen_notifier.is_on_screen()
+
+
+## Disconnects screen culling signals and kills active fade tweens on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(_fade_tween):
+		_fade_tween.kill()
+	_fade_tween = null
+	if is_instance_valid(screen_notifier):
+		if screen_notifier.screen_entered.is_connected(_on_screen_entered):
+			screen_notifier.screen_entered.disconnect(_on_screen_entered)
+		if screen_notifier.screen_exited.is_connected(_on_screen_exited):
+			screen_notifier.screen_exited.disconnect(_on_screen_exited)
 
 
 ## Smoothly transitions the ribbon's emissive intensity using a Tween.

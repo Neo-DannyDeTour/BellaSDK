@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://ck5j4wdfr0yqt"]
 
 [ext_resource type="Material" uid="uid://byumtcccq4ew3" path="res://environment/dynamic_ocean/materials/mat_ocean.tres" id="1_l0dr3"]
-[ext_resource type="ArrayMesh" uid="uid://ix4vp1y05f1s" path="res://environment/dynamic_ocean/meshes/clipmap_high.obj" id="2_wv76p"]
+[ext_resource type="ArrayMesh" uid="uid://mkodygt504hm" path="res://environment/dynamic_ocean/meshes/clipmap_low.obj" id="2_wv76p"]
 [ext_resource type="Script" uid="uid://dekw7gvxuh5fq" path="res://environment/dynamic_ocean/ocean.gd" id="3_6nay4"]
 [ext_resource type="Script" uid="uid://bxtxyvoqbohar" path="res://environment/dynamic_ocean/wave_cascade_parameters.gd" id="4_yo2dh"]
 [ext_resource type="Shader" uid="uid://bmrd2qadcetx6" path="res://environment/dynamic_ocean/shaders/ocean_spray.gdshader" id="5_ko302"]
@@ -57,7 +57,7 @@ script = ExtResource("3_6nay4")
 spray_spawn_radius = 300.0
 spray_particles = NodePath("WaterSprayEmitter")
 parameters = Array[ExtResource("4_yo2dh")]([SubResource("Resource_adqv5"), SubResource("Resource_luhq0"), SubResource("Resource_83u3u")])
-map_size = 512
+map_size = 256
 
 [node name="WaterSprayEmitter" type="GPUParticles3D" parent="." unique_id=1366948172]
 material_override = SubResource("ShaderMaterial_ds3o1")

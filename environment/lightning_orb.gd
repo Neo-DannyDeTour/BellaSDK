@@ -7,22 +7,37 @@ extends Node3D
 signal lightning_struck(pos: Vector3, normal: Vector3)
 
 ## Physics layer mask combining environment, interactive objects, debris, and enemies.
-const ENVIRONMENT_COLLISION_MASK: int = 29
+const ENVIRONMENT_COLLISION_MASK: int = (
+	CollisionLayers.MASK_ENVIRONMENT
+	| CollisionLayers.MASK_INTERACTIVE
+	| CollisionLayers.MASK_DEBRIS
+	| CollisionLayers.MASK_ENEMIES
+)
 
 ## Visual render layer 3 mask for interactive plasma meshes.
-const RENDER_LAYER_INTERACTIVE: int = 4
+const RENDER_LAYER_INTERACTIVE: int = CollisionLayers.RENDER_MASK_INTERACTIVE
 
 ## Visual render layer 10 mask for volumetric smoke particles.
-const RENDER_LAYER_VOLUMETRICS: int = 512
+const RENDER_LAYER_VOLUMETRICS: int = CollisionLayers.RENDER_MASK_VOLUMETRICS
 
 ## Combined light cull mask targeting render layers 1, 3, and 10.
-const LIGHT_CULL_MASK_COMBINED: int = 517
+const LIGHT_CULL_MASK_COMBINED: int = (
+	CollisionLayers.RENDER_MASK_ENVIRONMENT
+	| CollisionLayers.RENDER_MASK_INTERACTIVE
+	| CollisionLayers.RENDER_MASK_VOLUMETRICS
+)
 
 ## Preloaded orb core shader avoiding runtime load stalls.
 const ORB_SHADER: Shader = preload("res://environment/lightning_orb.gdshader")
 
 ## Preloaded electric arc ribbon shader avoiding runtime load stalls.
 const ARC_SHADER: Shader = preload("res://environment/lightning_orb_arc.gdshader")
+
+## Squared camera distance threshold (60m) beyond which the orb sleeps.
+const MAX_ACTIVE_DIST_SQ: float = 3600.0
+
+## Coarse interval in seconds for camera distance polling while on screen.
+const DIST_CHECK_INTERVAL: float = 0.25
 
 ## Vertical hovering amplitude along the Y-axis.
 @export var hover_amplitude: float = 0.25
@@ -66,6 +81,9 @@ var _immediate_mesh: ImmediateMesh
 var _impact_light: OmniLight3D
 var _impact_sparks: GPUParticles3D
 var _smoke_particles: GPUParticles3D
+var _vis_notifier: VisibleOnScreenNotifier3D = null
+var _dist_timer: Timer = null
+var _is_on_screen: bool = false
 
 
 ## Initializes node components, binds materials, and caches base height.
@@ -74,6 +92,9 @@ func _ready() -> void:
 	_resolve_or_create_components()
 	if is_instance_valid(_orb_container):
 		_base_y = _orb_container.position.y
+	if not Engine.is_editor_hint():
+		set_process(false)
+		_setup_visibility_gating()
 
 
 ## Drives hover oscillation, decays impact light, and triggers arc updates.
@@ -407,3 +428,66 @@ func _add_ribbon_segment(
 		_immediate_mesh.surface_add_vertex(v2_b)
 		_immediate_mesh.surface_set_uv(Vector2(u2, 0.0))
 		_immediate_mesh.surface_add_vertex(v2_a)
+
+
+## Configures [VisibleOnScreenNotifier3D] and coarse distance timer for gating.
+func _setup_visibility_gating() -> void:
+	var existing: Node = NodeQuery.find_first_child_of_type(self, VisibleOnScreenNotifier3D)
+	if existing is VisibleOnScreenNotifier3D:
+		_vis_notifier = existing as VisibleOnScreenNotifier3D
+	else:
+		_vis_notifier = VisibleOnScreenNotifier3D.new()
+		_vis_notifier.name = "LightningOrbVisibilityNotifier"
+		var extent: float = strike_range + 1.0
+		_vis_notifier.aabb = AABB(
+			Vector3(-extent, -extent, -extent),
+			Vector3(extent * 2.0, extent * 2.0, extent * 2.0),
+		)
+		add_child(_vis_notifier)
+
+	Utilities.safe_connect(_vis_notifier.screen_entered, _on_screen_entered)
+	Utilities.safe_connect(_vis_notifier.screen_exited, _on_screen_exited)
+
+	_dist_timer = Timer.new()
+	_dist_timer.wait_time = DIST_CHECK_INTERVAL
+	_dist_timer.one_shot = false
+	_dist_timer.autostart = false
+	add_child(_dist_timer)
+	Utilities.safe_connect(_dist_timer.timeout, _evaluate_active_state)
+
+	_is_on_screen = _vis_notifier.is_on_screen()
+	if _is_on_screen:
+		_dist_timer.start()
+		_evaluate_active_state()
+
+
+## Starts distance polling when orb enters the camera frustum.
+func _on_screen_entered() -> void:
+	_is_on_screen = true
+	if is_instance_valid(_dist_timer) and _dist_timer.is_stopped():
+		_dist_timer.start()
+	_evaluate_active_state()
+
+
+## Sleeps orb updates when leaving the camera frustum.
+func _on_screen_exited() -> void:
+	_is_on_screen = false
+	if is_instance_valid(_dist_timer):
+		_dist_timer.stop()
+	set_process(false)
+
+
+## Evaluates camera distance to gate [method _process] within active range.
+func _evaluate_active_state() -> void:
+	if not _is_on_screen or not is_inside_tree():
+		set_process(false)
+		return
+	var vp: Viewport = get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
+	if not is_instance_valid(cam):
+		set_process(false)
+		return
+	var within_range: bool = (
+		global_position.distance_squared_to(cam.global_position) <= MAX_ACTIVE_DIST_SQ
+	)
+	set_process(within_range)

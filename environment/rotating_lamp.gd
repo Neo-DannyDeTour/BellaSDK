@@ -42,6 +42,12 @@ extends Node3D
 ## Runtime standard material driving bulb color and emission.
 var _lamp_material: StandardMaterial3D
 
+## Visibility notifier gating off-screen rotor spin updates.
+var _vis_notifier: VisibleOnScreenNotifier3D = null
+
+## Tracks whether the lamp is currently inside the active camera frustum.
+var _is_on_screen: bool = false
+
 
 ## Initializes runtime bulb material and applies visual settings.
 func _ready() -> void:
@@ -50,6 +56,9 @@ func _ready() -> void:
 	if is_instance_valid(light_mesh):
 		light_mesh.set_surface_override_material(0, _lamp_material)
 	_update_lamp_visuals()
+	if not Engine.is_editor_hint():
+		set_process(false)
+		_setup_visibility_gating()
 
 
 ## Rotates lamp rotor node around Y-axis during gameplay.
@@ -69,6 +78,8 @@ func toggle_lamp() -> void:
 		print("RotatingLamp: Lamp activated by player.")
 	else:
 		print("RotatingLamp: Lamp deactivated by player.")
+	if not Engine.is_editor_hint():
+		set_process(is_active and _is_on_screen)
 
 
 ## Updates spotlight energy and material emission values.
@@ -83,3 +94,32 @@ func _update_lamp_visuals() -> void:
 		_lamp_material.emission_enabled = true
 		_lamp_material.emission = lamp_color
 		_lamp_material.emission_energy_multiplier = lamp_energy
+
+
+## Configures [VisibleOnScreenNotifier3D] to pause off-screen rotor rotation.
+func _setup_visibility_gating() -> void:
+	var existing: Node = NodeQuery.find_first_child_of_type(self, VisibleOnScreenNotifier3D)
+	if existing is VisibleOnScreenNotifier3D:
+		_vis_notifier = existing as VisibleOnScreenNotifier3D
+	else:
+		_vis_notifier = VisibleOnScreenNotifier3D.new()
+		_vis_notifier.name = "LampVisibilityNotifier"
+		_vis_notifier.aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
+		add_child(_vis_notifier)
+
+	Utilities.safe_connect(_vis_notifier.screen_entered, _on_screen_entered)
+	Utilities.safe_connect(_vis_notifier.screen_exited, _on_screen_exited)
+	_is_on_screen = _vis_notifier.is_on_screen()
+	set_process(is_active and _is_on_screen)
+
+
+## Wakes rotor spin when entering the camera frustum.
+func _on_screen_entered() -> void:
+	_is_on_screen = true
+	set_process(is_active)
+
+
+## Sleeps rotor spin when leaving the camera frustum.
+func _on_screen_exited() -> void:
+	_is_on_screen = false
+	set_process(false)

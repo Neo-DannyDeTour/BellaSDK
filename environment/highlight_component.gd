@@ -136,7 +136,9 @@ func _ready() -> void:
 	_setup_visibility_notifier()
 	_connect_outline_events()
 	_load_initial_settings()
-	set_process(_first_sight_enabled and not _has_been_seen)
+	set_process(false)
+	if _first_sight_enabled and not _has_been_seen:
+		_check_initial_first_sight.call_deferred()
 
 
 ## Cleans up dynamically instantiated visibility notifier and disconnects signals on exit.
@@ -153,20 +155,29 @@ func _exit_tree() -> void:
 			and interact_component.is_connected(&"unfocused", _on_unfocus)
 		):
 			interact_component.disconnect(&"unfocused", _on_unfocus)
-	if _owns_screen_notifier and is_instance_valid(visibility_notifier):
-		visibility_notifier.queue_free()
+	if is_instance_valid(visibility_notifier):
+		if visibility_notifier.screen_entered.is_connected(_on_screen_entered):
+			visibility_notifier.screen_entered.disconnect(_on_screen_entered)
+		if visibility_notifier.screen_exited.is_connected(_on_screen_exited):
+			visibility_notifier.screen_exited.disconnect(_on_screen_exited)
+		if _owns_screen_notifier:
+			var owned_notifier: VisibleOnScreenNotifier3D = visibility_notifier
+			visibility_notifier = null
+			_owns_screen_notifier = false
+			if owned_notifier.get_parent() == null:
+				owned_notifier.call_deferred(&"free")
+			else:
+				owned_notifier.queue_free()
 
 
-## Checks camera visibility every frame until first sight triggers.
-func _process(_delta: float) -> void:
-	if _first_sight_enabled and not _has_been_seen:
-		if _is_target_on_screen():
-			_has_been_seen = true
-			_is_on_screen = true
-			_trigger_first_sight_pulse()
-			set_process(false)
-	else:
-		set_process(false)
+## Evaluates one-shot initial visibility when first-sight highlighting is enabled on spawn.
+func _check_initial_first_sight() -> void:
+	if not is_inside_tree() or not _first_sight_enabled or _has_been_seen:
+		return
+	if _is_target_on_screen():
+		_has_been_seen = true
+		_is_on_screen = true
+		_trigger_first_sight_pulse()
 
 
 ## Sets up internal timers for periodic and duration highlight cycles.
@@ -203,7 +214,7 @@ func _setup_visibility_notifier() -> void:
 			visibility_notifier = VisibleOnScreenNotifier3D.new()
 			visibility_notifier.name = "HighlightVisibilityNotifier"
 			_owns_screen_notifier = true
-			parent.add_child.call_deferred(visibility_notifier)
+			_attach_owned_visibility_notifier.call_deferred(visibility_notifier)
 
 	if is_instance_valid(visibility_notifier):
 		_setup_notifier_aabb()
@@ -211,6 +222,21 @@ func _setup_visibility_notifier() -> void:
 			visibility_notifier.screen_entered.connect(_on_screen_entered)
 		if not visibility_notifier.screen_exited.is_connected(_on_screen_exited):
 			visibility_notifier.screen_exited.connect(_on_screen_exited)
+
+
+## Attaches an owned [VisibleOnScreenNotifier3D] if this component is still in the tree.
+func _attach_owned_visibility_notifier(notifier: VisibleOnScreenNotifier3D) -> void:
+	if (
+		not is_inside_tree()
+		or not _owns_screen_notifier
+		or notifier != visibility_notifier
+		or not is_instance_valid(notifier)
+		or notifier.get_parent() != null
+	):
+		return
+	var parent: Node = get_parent()
+	if is_instance_valid(parent) and parent is Node3D:
+		parent.add_child(notifier)
 
 
 ## Calculates and configures bounding box for [VisibleOnScreenNotifier3D].
@@ -368,7 +394,10 @@ func _on_outline_first_sight_toggled(enabled: bool) -> void:
 	print("HighlightComponent: First sight highlight toggled: ", enabled)
 	_first_sight_enabled = enabled
 	if enabled and not _has_been_seen:
-		set_process(true)
+		if _is_target_on_screen():
+			_has_been_seen = true
+			_is_on_screen = true
+			_trigger_first_sight_pulse()
 	elif not enabled:
 		_is_first_sight_active = false
 		_refresh_highlight()

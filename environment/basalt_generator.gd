@@ -160,10 +160,12 @@ func _clear_previous_generation() -> void:
 			child.queue_free()
 
 
-## Safely extracts a float from an untyped Variant without triggering unsafe cast warnings.
+## Safely extracts a float from an untyped Variant without string allocations or unsafe casts.
 static func _to_safe_float(val: Variant) -> float:
-	if typeof(val) == TYPE_FLOAT or typeof(val) == TYPE_INT:
-		return str(val).to_float()
+	if val is float:
+		return val
+	if val is int:
+		return float(val)
 	return 0.0
 
 

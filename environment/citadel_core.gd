@@ -33,6 +33,9 @@ var _slime_mat: ShaderMaterial
 ## Current interpolated alpha transparency for shockwave visibility.
 var _current_wave_alpha: float = 0.0
 
+## Visibility notifier gating off-screen shader wave updates.
+var _vis_notifier: VisibleOnScreenNotifier3D = null
+
 
 ## Initializes cached materials and configures core pulse shader timings.
 func _ready() -> void:
@@ -46,6 +49,8 @@ func _ready() -> void:
 
 	_initialize_materials()
 	_apply_initial_shader_timings()
+	set_process(false)
+	_setup_visibility_gating()
 
 
 ## Binds shader materials to core meshes using [MaterialCache].
@@ -117,3 +122,29 @@ func _process(delta: float) -> void:
 
 	if is_instance_valid(_wave_mat):
 		_wave_mat.set_shader_parameter("wave_visibility", _current_wave_alpha)
+
+
+## Configures [VisibleOnScreenNotifier3D] to pause off-screen core pulse updates.
+func _setup_visibility_gating() -> void:
+	var existing: Node = NodeQuery.find_first_child_of_type(self, VisibleOnScreenNotifier3D)
+	if existing is VisibleOnScreenNotifier3D:
+		_vis_notifier = existing as VisibleOnScreenNotifier3D
+	else:
+		_vis_notifier = VisibleOnScreenNotifier3D.new()
+		_vis_notifier.name = "CitadelCoreVisibilityNotifier"
+		_vis_notifier.aabb = AABB(Vector3(-10.0, -10.0, -10.0), Vector3(20.0, 20.0, 20.0))
+		add_child(_vis_notifier)
+
+	Utilities.safe_connect(_vis_notifier.screen_entered, _on_screen_entered)
+	Utilities.safe_connect(_vis_notifier.screen_exited, _on_screen_exited)
+	set_process(_vis_notifier.is_on_screen())
+
+
+## Wakes wave alpha updates when core enters the camera frustum.
+func _on_screen_entered() -> void:
+	set_process(true)
+
+
+## Sleeps wave alpha updates when core leaves the camera frustum.
+func _on_screen_exited() -> void:
+	set_process(false)

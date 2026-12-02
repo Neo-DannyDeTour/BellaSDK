@@ -548,7 +548,7 @@ func _build_energy_field() -> void:
 	var field_inst: MeshInstance3D = MeshInstance3D.new()
 	field_inst.name = "EnergyFieldMesh"
 	field_inst.set_meta(META_PART, true)
-	field_inst.layers = 1
+	field_inst.layers = CollisionLayers.RENDER_MASK_ENVIRONMENT
 	field_inst.mesh = quad
 	field_inst.material_override = _field_mat
 	field_inst.position = Vector3(0.0, total_h * 0.5, 0.0)
@@ -704,7 +704,7 @@ func _add_box_to(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> 
 	var mesh: BoxMesh = BoxMesh.new()
 	mesh.size = size
 	var inst: MeshInstance3D = MeshInstance3D.new()
-	inst.layers = 1
+	inst.layers = CollisionLayers.RENDER_MASK_ENVIRONMENT
 	inst.mesh = mesh
 	inst.material_override = mat
 	inst.position = pos
@@ -728,7 +728,7 @@ func _add_cyl_to(
 	mesh.height = height
 	mesh.radial_segments = segs
 	var inst: MeshInstance3D = MeshInstance3D.new()
-	inst.layers = 1
+	inst.layers = CollisionLayers.RENDER_MASK_ENVIRONMENT
 	inst.mesh = mesh
 	inst.material_override = mat
 	inst.position = pos
