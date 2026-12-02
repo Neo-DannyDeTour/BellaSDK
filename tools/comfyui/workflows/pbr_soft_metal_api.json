@@ -1,0 +1,76 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sd_xl_base_1.0.safetensors"
+    }
+  },
+  "12": {
+    "class_type": "SeamlessTile",
+    "inputs": {
+      "copy_model": "Modify in place",
+      "model": ["1", 0],
+      "tiling": "enable"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["1", 1],
+      "text": "minimalist flat background texture of smooth matte anodized dark slate aluminum metal, very soft subtle satin sheen, uniform muted charcoal gray patina, ultra-clean calm surface, even diffused flat lighting, zero objects"
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["1", 1],
+      "text": "hair, stripes, lines, grooves, bars, handles, edges, borders, frames, tiles, mosaic, cracks, stone, grid, panels, seams, rivets, bolts, heavy rust, pitting, scratches, high contrast, noisy grain, speckles, harsh specular, shadow, vignette, text, watermark, objects"
+    }
+  },
+  "4": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "batch_size": 1,
+      "height": 1024,
+      "width": 1024
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "inputs": {
+      "cfg": 5.0,
+      "denoise": 1.0,
+      "latent_image": ["4", 0],
+      "model": ["12", 0],
+      "negative": ["3", 0],
+      "positive": ["2", 0],
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "seed": 42,
+      "steps": 28
+    }
+  },
+  "6": {
+    "class_type": "CircularVAEDecode",
+    "inputs": {
+      "samples": ["5", 0],
+      "tiling": "enable",
+      "vae": ["1", 2]
+    }
+  },
+  "10": {
+    "class_type": "ImageBlur",
+    "inputs": {
+      "blur_radius": 1,
+      "image": ["6", 0],
+      "sigma": 0.55
+    }
+  },
+  "11": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "bellasdk_soft_metal",
+      "images": ["10", 0]
+    }
+  }
+}

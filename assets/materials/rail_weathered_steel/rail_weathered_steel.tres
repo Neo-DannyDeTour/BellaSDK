@@ -1,0 +1,16 @@
+[gd_resource type="ORMMaterial3D" format=3 uid="uid://ccamxwve7vn1v"]
+
+[ext_resource type="Texture2D" uid="uid://drruaf2tgu3dr" path="res://assets/materials/rail_weathered_steel/textures/rail_weathered_steel_albedo.png" id="1_albedo"]
+[ext_resource type="Texture2D" uid="uid://in5s3io5x3qn" path="res://assets/materials/rail_weathered_steel/textures/rail_weathered_steel_orm.png" id="2_orm"]
+[ext_resource type="Texture2D" uid="uid://rm8b47m86hif" path="res://assets/materials/rail_weathered_steel/textures/rail_weathered_steel_normal.png" id="3_normal"]
+
+[resource]
+resource_name = "rail_weathered_steel"
+albedo_texture = ExtResource("1_albedo")
+orm_texture = ExtResource("2_orm")
+normal_enabled = true
+normal_scale = 0.25
+normal_texture = ExtResource("3_normal")
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+uv1_triplanar = true
+uv1_world_triplanar = true

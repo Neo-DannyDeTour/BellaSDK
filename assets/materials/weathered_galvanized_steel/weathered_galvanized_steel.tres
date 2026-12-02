@@ -1,0 +1,13 @@
+[gd_resource type="ORMMaterial3D" format=3 uid="uid://cu573tosng6d1"]
+
+[ext_resource type="Texture2D" uid="uid://cq4ngg0my4i3y" path="res://assets/materials/weathered_galvanized_steel/textures/weathered_galvanized_steel_albedo.png" id="1_albedo"]
+[ext_resource type="Texture2D" uid="uid://iojn67faq788" path="res://assets/materials/weathered_galvanized_steel/textures/weathered_galvanized_steel_orm.png" id="2_orm"]
+[ext_resource type="Texture2D" uid="uid://b4dkv87e2ibts" path="res://assets/materials/weathered_galvanized_steel/textures/weathered_galvanized_steel_normal.png" id="3_normal"]
+
+[resource]
+resource_name = "weathered_galvanized_steel"
+albedo_texture = ExtResource("1_albedo")
+orm_texture = ExtResource("2_orm")
+normal_enabled = true
+normal_scale = 0.05
+normal_texture = ExtResource("3_normal")

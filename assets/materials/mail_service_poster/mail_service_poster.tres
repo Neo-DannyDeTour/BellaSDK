@@ -1,0 +1,12 @@
+[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/materials/mail_service_poster/mail_service_poster_albedo.png" id="1_albedo"]
+
+[resource]
+resource_name = "mail_service_poster"
+albedo_texture = ExtResource("1_albedo")
+roughness = 0.72
+metallic_specular = 0.55
+clearcoat_enabled = true
+clearcoat = 0.75
+clearcoat_roughness = 0.12

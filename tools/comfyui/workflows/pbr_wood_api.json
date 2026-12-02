@@ -1,0 +1,68 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sd_xl_base_1.0.safetensors"
+    }
+  },
+  "12": {
+    "class_type": "SeamlessTile",
+    "inputs": {
+      "copy_model": "Modify in place",
+      "model": ["1", 0],
+      "tiling": "enable"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["1", 1],
+      "text": "seamless tileable PBR albedo texture scan, strict 90-degree top-down flat orthographic view of weathered industrial workbench hardwood planks running horizontally, aged mid-dark oak timber wood grain, subtle dark oil stains, fine workbench scratches, natural matte wood fibers, continuous uniform pattern edge to edge, flat overcast shadowless diffuse lighting, zero directional shadows, zero vignette, sharp focus edge to edge"
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["1", 1],
+      "text": "perspective, angled view, depth of field, blur, bokeh, directional sunlight, harsh shadow, vignette, specular glare, glossy varnish, wet, plastic, metal, tools, nails, screws, objects, text, watermark, frame, border, central focal point, checkerboard"
+    }
+  },
+  "4": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "batch_size": 1,
+      "height": 1024,
+      "width": 1024
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "inputs": {
+      "cfg": 5.5,
+      "denoise": 1.0,
+      "latent_image": ["4", 0],
+      "model": ["12", 0],
+      "negative": ["3", 0],
+      "positive": ["2", 0],
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "seed": 101,
+      "steps": 32
+    }
+  },
+  "6": {
+    "class_type": "CircularVAEDecode",
+    "inputs": {
+      "samples": ["5", 0],
+      "tiling": "enable",
+      "vae": ["1", 2]
+    }
+  },
+  "11": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "bellasdk_industrial_wood",
+      "images": ["6", 0]
+    }
+  }
+}
