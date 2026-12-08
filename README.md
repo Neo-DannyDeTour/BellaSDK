@@ -59,19 +59,19 @@ WHAT WERE THEY THINKING?! They could make it so great.
 <i>"Boys in heavy armor - sure, totally, no questions about it. BUT WHAT IF... GIRLS (yes, turn everyone into girls) in heavy armor?"</i> 
 Their squires are going to be little boys that girl knights are going to tease and harass. 
 
-<i>"Ugh! Don't keep me waiting. EVER!"
-"Sorry Mistress"
-"For the next 40 days we're going to be out there, in the wild. Can you even handle the smell?"
-"I'll do my best, Your Highness!"
-"I can't move my left right now because of my trauma. You're going to scratch my back, worm!"
-"Yes, My Lady!"
-"And next year I'm going to the Holy Land"
-"I'm coming with you, Madame!"
-"You're coming only if I will tell you to come. Prove yourself first, boy"
-"Yes, Mistress!"
-"Latch my visor properly. I don't wanna die like King Henry II of France. You know what? If any peck of dust falls into my eye - I'll personally flay you from head to toe"
-"I'll take care of everything, My Lady"
-"You better! Your skin is on the line. HA!"
+<i>"Ugh! Don't keep me waiting. EVER!"<br>
+"Sorry Mistress"<br>
+"For the next 40 days we're going to be out there, in the wild. Can you even handle the smell?"<br>
+"I'll do my best, Your Highness!"<br>
+"I can't move my left right now because of my trauma. You're going to scratch my back, worm!"<br>
+"Yes, My Lady!"<br>
+"And next year I'm going to the Holy Land"<br>
+"I'm coming with you, Madame!"<br>
+"You're coming only if I will tell you to come. Prove yourself first, boy"<br>
+"Yes, Mistress!"<br>
+"Latch my visor properly. I don't wanna die like King Henry II of France. You know what? If any peck of dust falls into my eye - I'll personally flay you from head to toe"<br>
+"I'll take care of everything, My Lady"<br>
+"You better! Your skin is on the line. HA!"<br>
 </i> 
 
 If you feel unsure - just ask Japan. They've been doing samurai chicks, sci-fi chicks, cat chicks, all sorts of chicks for decades now.
