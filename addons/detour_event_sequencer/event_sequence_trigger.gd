@@ -76,6 +76,9 @@ var _connected_signal_name: StringName = &""
 ## Bound callable connected to [member _connected_signal_source].
 var _signal_callable: Callable = Callable()
 
+## Player node locked by an active [constant EventStep.StepType.PUSH_PLAYER] step.
+var _locked_player_during_push: Node3D = null
+
 
 ## Configures collision layers, default visualizer text, and runtime listeners.
 func _ready() -> void:
@@ -92,8 +95,18 @@ func _ready() -> void:
 	print("EventSequenceTrigger: Ready -> ", name)
 
 
-## Disconnects external signal listener when leaving the scene tree.
+## Disconnects external signal listener and guarantees player unlock on tree exit.
 func _exit_tree() -> void:
+	_disconnect_source_signal()
+	if is_instance_valid(_locked_player_during_push):
+		_unlock_pushed_player()
+
+
+## Disables further trigger activations without freeing or interrupting running steps.
+func disable_trigger() -> void:
+	_has_triggered = true
+	set_deferred(&"monitoring", false)
+	set_deferred(&"monitorable", false)
 	_disconnect_source_signal()
 
 
@@ -295,6 +308,8 @@ func _run_step_action(step: EventStep, activator: Node3D, await_completion: bool
 			_exec_teleport_player(step, activator)
 		EventStep.StepType.NPC_FOLLOW:
 			_exec_npc_follow(step, activator)
+		EventStep.StepType.PUSH_PLAYER:
+			await _exec_push_player(step, activator, await_completion)
 
 
 ## Spawns detached coroutine for parallel step execution without blocking sequence.
@@ -398,28 +413,36 @@ func _exec_move_towards(step: EventStep, activator: Node3D, await_completion: bo
 		await tw.finished
 
 
-## Translates the resolved target node by [member EventStep.offset_vector] over duration.
+## Translates all resolved target nodes by [member EventStep.offset_vector] over duration.
 func _exec_move_offset(step: EventStep, activator: Node3D, await_completion: bool) -> void:
-	var target: Node = step.resolve_target(self, activator)
-	if not (target is Node3D):
+	var targets: Array[Node] = step.resolve_targets(self, activator)
+	var nodes_3d: Array[Node3D] = []
+	for t: Node in targets:
+		if t is Node3D and is_instance_valid(t):
+			nodes_3d.append(t as Node3D)
+	if nodes_3d.is_empty():
 		print("EventSequenceTrigger: MOVE_OFFSET target is not Node3D.")
 		return
-	var target_3d: Node3D = target as Node3D
-	var end_pos: Vector3 = target_3d.global_position + step.offset_vector
-	print(
-		"EventSequenceTrigger: MOVE_OFFSET on ",
-		target_3d.name,
-		" offset=",
-		step.offset_vector,
-		" over ",
-		step.duration,
-		"s"
-	)
+
 	if step.duration <= 0.0:
-		target_3d.global_position = end_pos
+		for target_3d: Node3D in nodes_3d:
+			target_3d.global_position = target_3d.global_position + step.offset_vector
 		return
-	var tw: Tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(target_3d, "global_position", end_pos, step.duration)
+
+	var tw: Tween = create_tween().set_parallel(true)
+	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	for target_3d: Node3D in nodes_3d:
+		var end_pos: Vector3 = target_3d.global_position + step.offset_vector
+		print(
+			"EventSequenceTrigger: MOVE_OFFSET on ",
+			target_3d.name,
+			" offset=",
+			step.offset_vector,
+			" over ",
+			step.duration,
+			"s"
+		)
+		tw.tween_property(target_3d, "global_position", end_pos, step.duration)
 	if await_completion:
 		await tw.finished
 
@@ -563,32 +586,184 @@ func _exec_teleport_player(step: EventStep, activator: Node3D) -> void:
 		player_node.global_position = dest_pos
 
 
-## Enables or disables player following on the resolved target NPC node.
+## Enables or disables player following on all resolved target NPC nodes.
 func _exec_npc_follow(step: EventStep, activator: Node3D) -> void:
-	var target: Node = step.resolve_target(self, activator)
-	if not is_instance_valid(target):
+	var targets: Array[Node] = step.resolve_targets(self, activator)
+	if targets.is_empty():
 		print("EventSequenceTrigger: NPC_FOLLOW target invalid -> ", step.target_path)
 		return
 	var enable_follow: bool = step.is_follow_enabled()
 	var method_sym: StringName = &"start_following" if enable_follow else &"stop_following"
-	if not target.has_method(method_sym):
-		print("EventSequenceTrigger: NPC_FOLLOW target ", target.name, " missing ", method_sym)
+	for target: Node in targets:
+		if not is_instance_valid(target):
+			continue
+		if not target.has_method(method_sym):
+			print("EventSequenceTrigger: NPC_FOLLOW target ", target.name, " missing ", method_sym)
+			continue
+		print("EventSequenceTrigger: NPC_FOLLOW -> ", target.name, " ", method_sym)
+		var arg_count: int = 0
+		for m: Dictionary in target.get_method_list():
+			var raw_name: Variant = m.get("name")
+			var m_name: String = raw_name if raw_name is String else ""
+			if StringName(m_name) == method_sym:
+				var raw_args: Variant = m.get("args")
+				if raw_args is Array:
+					var args_arr: Array = raw_args
+					arg_count = args_arr.size()
+				break
+		if arg_count > 0:
+			target.call(method_sym, "")
+		else:
+			target.call(method_sym)
+
+
+## Launches player on a parabolic psychic push toward resolved targets, breaking crates on impact.
+func _exec_push_player(step: EventStep, activator: Node3D, _await_completion: bool) -> void:
+	var player_node: Node3D = _resolve_player_node(activator)
+	if not is_instance_valid(player_node):
 		return
-	print("EventSequenceTrigger: NPC_FOLLOW -> ", target.name, " ", method_sym)
-	var arg_count: int = 0
-	for m: Dictionary in target.get_method_list():
-		var raw_name: Variant = m.get("name")
-		var m_name: String = raw_name if raw_name is String else ""
-		if StringName(m_name) == method_sym:
-			var raw_args: Variant = m.get("args")
-			if raw_args is Array:
-				var args_arr: Array = raw_args
-				arg_count = args_arr.size()
-			break
-	if arg_count > 0:
-		target.call(method_sym, "")
+
+	var targets: Array[Node] = step.resolve_targets(self, activator)
+	var hit_nodes: Array[Node3D] = []
+	var centroid: Vector3 = Vector3.ZERO
+	for t: Node in targets:
+		if t is Node3D and is_instance_valid(t):
+			var target_3d: Node3D = t as Node3D
+			hit_nodes.append(target_3d)
+			centroid += target_3d.global_position
+
+	if not hit_nodes.is_empty():
+		centroid /= float(hit_nodes.size())
 	else:
-		target.call(method_sym)
+		var player_fwd: Vector3 = -player_node.global_transform.basis.z
+		player_fwd.y = 0.0
+		if player_fwd.length_squared() < 0.0001:
+			player_fwd = Vector3.FORWARD
+		else:
+			player_fwd = player_fwd.normalized()
+		centroid = player_node.global_position - player_fwd * maxf(step.distance, 3.0)
+
+	var caster: Node3D = null
+	var raw_caster: String = step.parameter.strip_edges()
+	if not raw_caster.is_empty():
+		var caster_node: Node = get_node_or_null(NodePath(raw_caster))
+		if not is_instance_valid(caster_node) and is_inside_tree():
+			caster_node = get_tree().get_root().find_child(raw_caster, true, false)
+		if caster_node is Node3D and is_instance_valid(caster_node):
+			caster = caster_node as Node3D
+
+	_locked_player_during_push = player_node
+	if &"is_cinematic_locked" in player_node:
+		player_node.set(&"is_cinematic_locked", true)
+	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
+		Events.player_cinematic_lock_requested.emit(true)
+	if player_node is CharacterBody3D:
+		(player_node as CharacterBody3D).velocity = Vector3.ZERO
+	_halt_drunk_camera_override(player_node)
+
+	if is_instance_valid(caster) and player_node.has_method(&"trigger_psychic_pulse_from"):
+		player_node.call(&"trigger_psychic_pulse_from", caster)
+	elif player_node.has_method(&"trigger_psychic_pulse"):
+		player_node.call(&"trigger_psychic_pulse", 1.6)
+
+	if is_instance_valid(Events) and Events.has_signal(&"monster_roared"):
+		Events.monster_roared.emit(0.35)
+
+	if player_node.has_method(&"set_psychic_brace_active"):
+		player_node.call(&"set_psychic_brace_active", true)
+
+	var start_pos: Vector3 = player_node.global_position
+	var to_centroid: Vector3 = centroid - start_pos
+	var total_dist: float = to_centroid.length()
+	var push_dir: Vector3 = to_centroid / total_dist if total_dist > 0.001 else Vector3.BACK
+	var end_pos: Vector3 = centroid - push_dir * 0.45 if total_dist > 0.45 else start_pos
+
+	var flight_dur: float = maxf(step.duration, 0.25)
+	var arc_h: float = clampf(step.distance, 0.2, 4.0)
+	var dutch_deg: float = step.angle_deg if not is_zero_approx(step.angle_deg) else 22.0
+	var target_roll: float = deg_to_rad(dutch_deg)
+	var cam: Camera3D = _resolve_camera(player_node)
+
+	print(
+		"EventSequenceTrigger: PUSH_PLAYER -> targets=",
+		hit_nodes.size(),
+		" dur=",
+		flight_dur,
+		" arc=",
+		arc_h
+	)
+
+	var tw_flight: Tween = create_tween().set_parallel(true)
+	(
+		tw_flight
+		. tween_method(
+			func(t: float) -> void:
+				if is_instance_valid(player_node):
+					var arc_pos: Vector3 = start_pos.lerp(end_pos, t)
+					arc_pos.y += 4.0 * arc_h * t * (1.0 - t)
+					player_node.global_position = arc_pos,
+			0.0,
+			1.0,
+			flight_dur
+		)
+		. set_trans(Tween.TRANS_QUAD)
+		. set_ease(Tween.EASE_OUT)
+	)
+	if is_instance_valid(cam):
+		(
+			tw_flight
+			. tween_property(cam, "rotation:z", target_roll, flight_dur)
+			. set_trans(Tween.TRANS_CUBIC)
+			. set_ease(Tween.EASE_OUT)
+		)
+
+	await tw_flight.finished
+	if not is_instance_valid(self) or not is_inside_tree():
+		_unlock_pushed_player()
+		return
+
+	var impact_pos: Vector3 = (
+		player_node.global_position if is_instance_valid(player_node) else end_pos
+	)
+	for target_3d: Node3D in hit_nodes:
+		if not is_instance_valid(target_3d):
+			continue
+		if target_3d.has_method(&"break_crate"):
+			target_3d.call(&"break_crate")
+		elif target_3d.has_method(&"take_damage"):
+			target_3d.call(&"take_damage", 9999.0, impact_pos, push_dir * 8.0)
+
+	var lock_dur: float = maxf(0.0, step.fade_hold_duration)
+	if lock_dur > 0.0:
+		if is_instance_valid(cam):
+			var tw_recover: Tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(
+				Tween.EASE_IN_OUT
+			)
+			tw_recover.tween_property(cam, "rotation:z", 0.0, lock_dur)
+			await tw_recover.finished
+		else:
+			await get_tree().create_timer(lock_dur).timeout
+		if not is_instance_valid(self) or not is_inside_tree():
+			_unlock_pushed_player()
+			return
+
+	_unlock_pushed_player()
+
+
+## Restores player locomotion, psychic brace pose, and camera roll after a push step.
+func _unlock_pushed_player() -> void:
+	var locked_player: Node3D = _locked_player_during_push
+	_locked_player_during_push = null
+	if is_instance_valid(locked_player):
+		if locked_player.has_method(&"set_psychic_brace_active"):
+			locked_player.call(&"set_psychic_brace_active", false)
+		if &"is_cinematic_locked" in locked_player:
+			locked_player.set(&"is_cinematic_locked", false)
+		var cam: Camera3D = _resolve_camera(locked_player)
+		if is_instance_valid(cam):
+			cam.rotation.z = 0.0
+	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
+		Events.player_cinematic_lock_requested.emit(false)
 
 
 ## Resolves the active player [Node3D] from [param activator] or scene group.

@@ -19,6 +19,7 @@ enum StepType {
 	PLAY_AUDIO,
 	TELEPORT_PLAYER,
 	NPC_FOLLOW,
+	PUSH_PLAYER,
 }
 
 ## Flow control mode determining whether the sequence waits or continues immediately.
@@ -106,19 +107,67 @@ func get_npc_follow_summary() -> String:
 	return "Follow Player" if is_follow_enabled() else "Stop Following"
 
 
-## Resolves target [Node] using either [param activator] or [member target_path].
-func resolve_target(caller: Node, activator: Node3D) -> Node:
+## Returns true when [member target_path] contains Hammer-style wildcards (* or ?).
+func has_wildcard_target() -> bool:
+	var raw: String = str(target_path)
+	return raw.contains("*") or raw.contains("?")
+
+
+## Resolves all matching target [Node]s using [param activator] or [member target_path].
+func resolve_targets(caller: Node, activator: Node3D) -> Array[Node]:
+	var results: Array[Node] = []
 	if target_is_activator:
-		return activator
+		if is_instance_valid(activator):
+			results.append(activator)
+		return results
 	if not is_instance_valid(caller) or target_path.is_empty():
-		return null
-	return caller.get_node_or_null(target_path)
+		return results
+
+	var raw: String = str(target_path)
+	if not (raw.contains("*") or raw.contains("?")):
+		var single: Node = caller.get_node_or_null(target_path)
+		if is_instance_valid(single):
+			results.append(single)
+		return results
+
+	if raw.contains("/"):
+		var slash_idx: int = raw.rfind("/")
+		var dir_str: String = raw.substr(0, slash_idx)
+		var leaf_pattern: String = raw.substr(slash_idx + 1)
+		var base: Node = caller.get_node_or_null(NodePath(dir_str))
+		if is_instance_valid(base):
+			for child: Node in base.get_children():
+				if String(child.name).matchn(leaf_pattern):
+					results.append(child)
+		return results
+
+	var parent_node: Node = caller.get_parent()
+	if is_instance_valid(parent_node):
+		for child: Node in parent_node.get_children():
+			if String(child.name).matchn(raw):
+				results.append(child)
+
+	if results.is_empty() and caller.is_inside_tree():
+		var search_root: Node = caller.get_tree().current_scene
+		if not is_instance_valid(search_root):
+			search_root = caller.owner
+		if not is_instance_valid(search_root):
+			search_root = parent_node
+		_collect_matching_descendants(search_root, raw, results)
+
+	return results
 
 
-## Executes method call or property assignment on the resolved target node.
+## Resolves primary target [Node] using either [param activator] or [member target_path].
+func resolve_target(caller: Node, activator: Node3D) -> Node:
+	var targets: Array[Node] = resolve_targets(caller, activator)
+	return targets[0] if not targets.is_empty() else null
+
+
+## Executes method call or property assignment on all resolved target nodes.
 func execute(caller: Node, activator: Node3D) -> void:
-	var target: Node = resolve_target(caller, activator)
-	if not is_instance_valid(target):
+	var targets: Array[Node] = resolve_targets(caller, activator)
+	if targets.is_empty():
 		print("EventStep: Target invalid for path -> ", target_path)
 		return
 
@@ -130,13 +179,26 @@ func execute(caller: Node, activator: Node3D) -> void:
 	if clean_param == '""' or clean_param == "''":
 		clean_param = ""
 
-	match step_type:
-		StepType.CALL_METHOD:
-			_execute_method(caller, target, clean_param)
-		StepType.SET_PROPERTY:
-			_execute_property(caller, target, clean_param)
+	for target: Node in targets:
+		if not is_instance_valid(target):
+			continue
+		match step_type:
+			StepType.CALL_METHOD:
+				_execute_method(caller, target, clean_param)
+			StepType.SET_PROPERTY:
+				_execute_property(caller, target, clean_param)
 
 	has_fired = true
+
+
+## Recursively collects descendants of [param root] whose name matches [param pattern].
+func _collect_matching_descendants(root: Node, pattern: String, out: Array[Node]) -> void:
+	if not is_instance_valid(root):
+		return
+	for child: Node in root.get_children():
+		if String(child.name).matchn(pattern):
+			out.append(child)
+		_collect_matching_descendants(child, pattern, out)
 
 
 ## Invokes [member method_name] on [param target] with zero or one resolved argument.

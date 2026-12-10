@@ -76,10 +76,11 @@ func _redraw(gizmo: EditorNode3DGizmo) -> void:
 		if step == null:
 			continue
 		if not step.target_is_activator and not step.target_path.is_empty():
-			var step_target: Node3D = trigger.get_node_or_null(step.target_path) as Node3D
-			if is_instance_valid(step_target):
-				var end_local: Vector3 = inv_xform * step_target.global_position
-				_append_arrow(step_lines, Vector3.ZERO, end_local)
+			for resolved: Node in step.resolve_targets(trigger, null):
+				var step_target: Node3D = resolved as Node3D
+				if is_instance_valid(step_target):
+					var end_local: Vector3 = inv_xform * step_target.global_position
+					_append_arrow(step_lines, Vector3.ZERO, end_local)
 
 		var clean_param: String = step.parameter.strip_edges()
 		if not clean_param.is_empty() and clean_param.contains("/"):

@@ -50,6 +50,48 @@ class MockFollowerNpc:
 		last_param = param
 
 
+## Mock breakable crate target recording break calls.
+class MockBreakableCrate:
+	extends Node3D
+
+	## Number of times [method break_crate] was invoked.
+	var break_calls: int = 0
+
+	## Simulates crate shatter.
+	func break_crate() -> void:
+		break_calls += 1
+
+
+## Mock player exposing psychic brace, pulse, and cinematic lock state.
+class MockPushPlayer:
+	extends CharacterBody3D
+
+	## Cinematic lock flag toggled by PUSH_PLAYER.
+	var is_cinematic_locked: bool = false
+
+	## Number of times psychic pulse was triggered.
+	var pulse_calls: int = 0
+
+	## Recorded caster passed to [method trigger_psychic_pulse_from].
+	var last_caster: Node3D = null
+
+	## Sequence of brace states set via [method set_psychic_brace_active].
+	var brace_history: Array[bool] = []
+
+	## Records pulse anchored to caster.
+	func trigger_psychic_pulse_from(caster: Node3D) -> void:
+		pulse_calls += 1
+		last_caster = caster
+
+	## Records fallback pulse without caster.
+	func trigger_psychic_pulse() -> void:
+		pulse_calls += 1
+
+	## Records stretched-hands brace state transitions.
+	func set_psychic_brace_active(active: bool) -> void:
+		brace_history.append(active)
+
+
 ## The [EventSequenceTrigger] instance under test.
 var _trigger: EventSequenceTrigger = null
 
@@ -323,3 +365,130 @@ func test_node_signal_trigger_mode() -> void:
 	source.state_changed.emit(true)
 	await wait_process_frames(2)
 	assert_eq(_action_target.action_calls, 2, "1-arg signal must execute sequence step via unbind.")
+
+
+## Verifies StepType.PUSH_PLAYER parabolic flight, target break, Dutch tilt, and recovery unlock.
+func test_push_player_step_execution() -> void:
+	assert_eq(
+		int(EventStep.StepType.PUSH_PLAYER),
+		14,
+		"PUSH_PLAYER must be appended at end of EventStep.StepType (index 14)."
+	)
+
+	var push_player: MockPushPlayer = MockPushPlayer.new()
+	push_player.name = "PushPlayer"
+	push_player.position = Vector3(0.0, 0.0, 0.0)
+	var push_cam: Camera3D = Camera3D.new()
+	push_cam.name = "Camera3D"
+	push_player.add_child(push_cam)
+	add_child_autoqfree(push_player)
+
+	var crate_a: MockBreakableCrate = MockBreakableCrate.new()
+	crate_a.name = "LowerCrateA"
+	crate_a.position = Vector3(0.0, 0.0, 4.0)
+	_trigger.add_child(crate_a)
+
+	var crate_b: MockBreakableCrate = MockBreakableCrate.new()
+	crate_b.name = "LowerCrateB"
+	crate_b.position = Vector3(0.0, 0.0, 6.0)
+	_trigger.add_child(crate_b)
+
+	var caster: Marker3D = Marker3D.new()
+	caster.name = "PsychicCaster"
+	caster.position = Vector3(0.0, 1.5, -5.0)
+	_trigger.add_child(caster)
+
+	var push_step: EventStep = EventStep.new()
+	push_step.step_type = EventStep.StepType.PUSH_PLAYER
+	push_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	push_step.target_path = NodePath("LowerCrate*")
+	push_step.parameter = "PsychicCaster"
+	push_step.duration = 0.25
+	push_step.distance = 1.0
+	push_step.angle_deg = 22.0
+	push_step.fade_hold_duration = 0.15
+
+	_trigger.steps = [push_step]
+	_trigger.trigger_sequence(push_player)
+
+	await wait_seconds(0.12)
+	assert_true(push_player.is_cinematic_locked, "Player must stay locked during parabolic push.")
+	assert_eq(push_player.pulse_calls, 1, "Psychic pulse must trigger once at push start.")
+	assert_eq(push_player.last_caster, caster, "Caster node must forward to pulse.")
+	assert_true(
+		push_player.global_position.y > 0.2, "Parabolic flight must lift player along Y arc."
+	)
+
+	await wait_seconds(0.22)
+	assert_eq(crate_a.break_calls, 1, "LowerCrateA must break on impact.")
+	assert_eq(crate_b.break_calls, 1, "LowerCrateB must break on impact.")
+	assert_almost_eq(
+		push_player.global_position.z, 4.55, 0.15, "Player must land 0.45m before centroid (z=5.0)."
+	)
+
+	await wait_seconds(0.20)
+	assert_false(push_player.is_cinematic_locked, "Player must unlock after recovery hold.")
+	assert_almost_eq(
+		rad_to_deg(push_cam.rotation.z), 0.0, 1.0, "Camera roll must ease back to zero."
+	)
+	assert_eq(
+		push_player.brace_history,
+		[true, false],
+		"Psychic brace must toggle true on launch and false after recovery."
+	)
+
+
+## Verifies disable_trigger() disables future fires without aborting an active PUSH_PLAYER.
+func test_disable_trigger_does_not_abort_active_push_player() -> void:
+	var push_player: MockPushPlayer = MockPushPlayer.new()
+	push_player.name = "DisabledPushPlayer"
+	push_player.position = Vector3(0.0, 0.0, 0.0)
+	var push_cam: Camera3D = Camera3D.new()
+	push_cam.name = "Camera3D"
+	push_player.add_child(push_cam)
+	add_child_autoqfree(push_player)
+
+	var crate: MockBreakableCrate = MockBreakableCrate.new()
+	crate.name = "LowerCrate"
+	crate.position = Vector3(0.0, 0.0, 5.0)
+	_trigger.add_child(crate)
+
+	var caster: Marker3D = Marker3D.new()
+	caster.name = "PsychicCaster"
+	caster.position = Vector3(0.0, 1.5, -5.0)
+	_trigger.add_child(caster)
+
+	var push_step: EventStep = EventStep.new()
+	push_step.step_type = EventStep.StepType.PUSH_PLAYER
+	push_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	push_step.target_path = NodePath("LowerCrate*")
+	push_step.parameter = "PsychicCaster"
+	push_step.duration = 0.25
+	push_step.distance = 1.0
+	push_step.angle_deg = 22.0
+	push_step.fade_hold_duration = 0.15
+
+	_trigger.trigger_once = true
+	_trigger.steps = [push_step]
+	_trigger.trigger_sequence(push_player)
+
+	await wait_seconds(0.10)
+	_trigger.disable_trigger()
+	await wait_process_frames(2)
+
+	assert_false(_trigger.is_queued_for_deletion(), "disable_trigger must not queue_free trigger.")
+	assert_false(_trigger.monitoring, "disable_trigger must turn off monitoring.")
+	assert_true(push_player.is_cinematic_locked, "Active PUSH_PLAYER flight must continue.")
+
+	await wait_seconds(0.40)
+	assert_eq(crate.break_calls, 1, "Target crate must still break after disable_trigger().")
+	assert_false(push_player.is_cinematic_locked, "Player must unlock after recovery completes.")
+	assert_eq(
+		push_player.brace_history,
+		[true, false],
+		"Psychic brace must complete full [true, false] cycle."
+	)
+
+	_trigger._on_body_entered(push_player)
+	await wait_process_frames(2)
+	assert_eq(push_player.pulse_calls, 1, "Disabled trigger must not re-fire PUSH_PLAYER.")

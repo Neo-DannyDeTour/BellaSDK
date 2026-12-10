@@ -38,6 +38,7 @@ const STEP_TYPE_LABELS: Dictionary[int, String] = {
 	EventStep.StepType.PLAY_AUDIO: "AUDIO",
 	EventStep.StepType.TELEPORT_PLAYER: "TELEPORT",
 	EventStep.StepType.NPC_FOLLOW: "NPC FOLLOW",
+	EventStep.StepType.PUSH_PLAYER: "PUSH PLAYER",
 }
 
 ## Currently inspected trigger instance.
@@ -579,6 +580,7 @@ func _build_step_detail_editor(parent: VBoxContainer) -> void:
 	_type_opt.add_item("Play Audio", int(EventStep.StepType.PLAY_AUDIO))
 	_type_opt.add_item("Teleport Player", int(EventStep.StepType.TELEPORT_PLAYER))
 	_type_opt.add_item("NPC Follow", int(EventStep.StepType.NPC_FOLLOW))
+	_type_opt.add_item("Push Player", int(EventStep.StepType.PUSH_PLAYER))
 	_type_opt.item_selected.connect(_on_type_opt_selected)
 	row1.add_child(_type_opt)
 
@@ -998,6 +1000,17 @@ func _format_step_action_cell(step: EventStep) -> String:
 			return "Teleport"
 		EventStep.StepType.NPC_FOLLOW:
 			return step.get_npc_follow_summary()
+		EventStep.StepType.PUSH_PLAYER:
+			var dutch: float = step.angle_deg if not is_zero_approx(step.angle_deg) else 22.0
+			return (
+				"Arc:"
+				+ str(step.distance)
+				+ "m Tilt:"
+				+ str(dutch)
+				+ "° ("
+				+ str(step.duration)
+				+ "s)"
+			)
 	return ""
 
 
@@ -1020,6 +1033,7 @@ func _load_step_into_editor(idx: int) -> void:
 		or step.step_type == EventStep.StepType.PLAY_AUDIO
 		or step.step_type == EventStep.StepType.TELEPORT_PLAYER
 		or step.step_type == EventStep.StepType.NPC_FOLLOW
+		or step.step_type == EventStep.StepType.PUSH_PLAYER
 	)
 
 	_step_act_chk.visible = is_call_or_set or step.step_type == EventStep.StepType.MOVE_OFFSET
@@ -1061,6 +1075,7 @@ func _hide_all_step_type_widgets() -> void:
 	_action_label.visible = false
 	_action_opt.visible = false
 	_param_label.visible = false
+	_param_label.text = "Value:"
 	_param_edit.visible = false
 	_param_bool_chk.visible = false
 	_param_enum_opt.visible = false
@@ -1068,12 +1083,14 @@ func _hide_all_step_type_widgets() -> void:
 	_param_node_btn.visible = false
 	_use_selected_param_btn.visible = false
 	_dist_label.visible = false
+	_dist_label.text = "Dist (m):"
 	_dist_spin.visible = false
 	_offset_label.visible = false
 	_offset_x_spin.visible = false
 	_offset_y_spin.visible = false
 	_offset_z_spin.visible = false
 	_angle_label.visible = false
+	_angle_label.text = "Deg:"
 	_angle_spin.visible = false
 	_intensity_label.visible = false
 	_intensity_spin.visible = false
@@ -1084,6 +1101,7 @@ func _hide_all_step_type_widgets() -> void:
 	_duration_label.visible = false
 	_duration_spin.visible = false
 	_fade_hold_label.visible = false
+	_fade_hold_label.text = "Hold (s):"
 	_fade_hold_spin.visible = false
 	_fade_out_label.visible = false
 	_fade_out_spin.visible = false
@@ -1187,6 +1205,29 @@ func _configure_cinematic_widgets(step: EventStep) -> void:
 			if step.parameter.is_empty():
 				step.parameter = "true"
 			_param_bool_chk.button_pressed = step.is_follow_enabled()
+		EventStep.StepType.PUSH_PLAYER:
+			_param_label.text = "Caster:"
+			_param_label.visible = true
+			_param_node_btn.visible = true
+			_use_selected_param_btn.visible = true
+			_param_node_btn.text = (
+				step.parameter if not step.parameter.is_empty() else "[Optional Caster...]"
+			)
+			_dist_label.text = "Arc H (m):"
+			_dist_label.visible = true
+			_dist_spin.visible = true
+			_dist_spin.value = step.distance
+			_angle_label.text = "Tilt (deg):"
+			_angle_label.visible = true
+			_angle_spin.visible = true
+			_angle_spin.value = step.angle_deg
+			_duration_label.visible = true
+			_duration_spin.visible = true
+			_duration_spin.value = step.duration
+			_fade_hold_label.text = "Lock (s):"
+			_fade_hold_label.visible = true
+			_fade_hold_spin.visible = true
+			_fade_hold_spin.value = step.fade_hold_duration
 
 	if (
 		step.step_type != EventStep.StepType.SCREEN_ROAR
@@ -1201,7 +1242,7 @@ func _populate_step_actions_and_signals(step: EventStep) -> void:
 	_action_opt.clear()
 	_wait_sig_opt.clear()
 
-	var target: Node = current_trigger.get_node_or_null(step.target_path)
+	var target: Node = step.resolve_target(current_trigger, null)
 	if not is_instance_valid(target):
 		_action_opt.add_item("(Select Target Node)")
 		_configure_param_widget({}, null)
@@ -1284,7 +1325,7 @@ func _configure_param_widget(arg_meta: Dictionary, target: Node = null) -> void:
 
 	var target_node: Node = target
 	if not is_instance_valid(target_node) and is_instance_valid(current_trigger):
-		target_node = current_trigger.get_node_or_null(step.target_path)
+		target_node = step.resolve_target(current_trigger, null)
 
 	var enum_opts: Dictionary[int, String] = _get_enum_options(target_node, arg_meta)
 	if not enum_opts.is_empty():
@@ -1419,7 +1460,7 @@ func _format_step_param_display(step: EventStep) -> String:
 	if not is_instance_valid(current_trigger) or step.parameter.is_empty():
 		return step.parameter
 
-	var target: Node = current_trigger.get_node_or_null(step.target_path)
+	var target: Node = step.resolve_target(current_trigger, null)
 	if not is_instance_valid(target):
 		return step.parameter
 
@@ -1872,6 +1913,11 @@ func _on_type_opt_selected(idx: int) -> void:
 		step.angle_deg = 110.0
 	elif step.step_type == EventStep.StepType.CAMERA_TILT:
 		step.angle_deg = 20.0
+	elif step.step_type == EventStep.StepType.PUSH_PLAYER:
+		step.angle_deg = 22.0
+		step.distance = 1.2
+		step.duration = 0.65
+		step.fade_hold_duration = 2.0
 	EditorInterface.mark_scene_as_unsaved()
 	refresh_view()
 
