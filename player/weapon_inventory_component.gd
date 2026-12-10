@@ -172,6 +172,16 @@ func shoot_active_weapon() -> void:
 			slots[current_slot_index].call("shoot", camera)
 
 
+## Triggers secondary fire (e.g. heavy melee swing) on the currently equipped weapon.
+func secondary_fire_active_weapon() -> void:
+	if not can_fire:
+		return
+	print("WeaponInventoryComponent: secondary_fire_active_weapon() called.")
+	if current_slot_index >= 0 and is_instance_valid(slots[current_slot_index]):
+		if slots[current_slot_index].has_method(&"secondary_fire"):
+			slots[current_slot_index].call(&"secondary_fire", camera)
+
+
 ## Triggers reload on the currently equipped weapon in [member slots].
 func reload_active_weapon() -> void:
 	print("WeaponInventoryComponent: reload_active_weapon() called.")

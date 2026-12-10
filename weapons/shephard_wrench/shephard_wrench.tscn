@@ -1,0 +1,54 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://weapons/shephard_wrench/shephard_wrench.gd" id="1_wrench_script"]
+[ext_resource type="PackedScene" uid="uid://bkrqi27hef00y" path="res://assets/models/shephard_wrench/shephard_wrench.glb" id="2_wrench_glb"]
+[ext_resource type="Script" uid="uid://cqawbvidns1th" path="res://interactables/interact_component.gd" id="3_interact"]
+[ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="4_highlight"]
+[ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="5_outline_shader"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pickup"]
+size = Vector3(0.06, 0.45, 0.12)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_outline"]
+render_priority = 0
+shader = ExtResource("5_outline_shader")
+shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
+shader_parameter/blink_speed = 8.0
+shader_parameter/min_intensity = 0.2
+shader_parameter/max_intensity = 1.0
+shader_parameter/alpha_scissor_threshold = 0.5
+
+[node name="ShephardWrench" type="Node3D" node_paths=PackedStringArray("label", "prompt_icon")]
+script = ExtResource("1_wrench_script")
+label = NodePath("Label3D")
+prompt_icon = NodePath("PromptIcon")
+
+[node name="WrenchModel" parent="." instance=ExtResource("2_wrench_glb")]
+
+[node name="StaticBody3D" type="StaticBody3D" parent="."]
+collision_layer = 4
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="StaticBody3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.13, 0)
+shape = SubResource("BoxShape3D_pickup")
+
+[node name="InteractComponent" type="Node" parent="StaticBody3D"]
+script = ExtResource("3_interact")
+metadata/_custom_type_script = "uid://cqawbvidns1th"
+
+[node name="HighlightComponent" type="Node" parent="." node_paths=PackedStringArray("interact_component")]
+script = ExtResource("4_highlight")
+outline_material = SubResource("ShaderMaterial_outline")
+interact_component = NodePath("../StaticBody3D/InteractComponent")
+metadata/_custom_type_script = "uid://dgig0tamvkdxx"
+
+[node name="Label3D" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.34, 0)
+billboard = 1
+text = "Press [E] to grab Wrench"
+font_size = 24
+
+[node name="PromptIcon" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.34, 0)
+visible = false
+billboard = 1

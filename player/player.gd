@@ -153,6 +153,17 @@ var is_wolf_mode: bool = false
 ## Local reference to the screen drunk effect controller.
 @onready var drunk_effect: CanvasLayer = get_node_or_null("DrunkEffect") as CanvasLayer
 
+## Local reference to Bella's first-person / shadow body controller.
+@onready var bella_body: PlayerBodyController = (
+	get_node_or_null("BellaBody") if get_node_or_null("BellaBody") is PlayerBodyController else null
+)
+
+## Tracks whether psychic brace stretched-hands pose is active.
+var _is_psychic_bracing: bool = false
+
+## Remembers weapon holder visibility prior to psychic brace suppression.
+var _weapon_holder_was_visible: bool = true
+
 
 ## Initializes groups, subcomponents, and global singleton bindings.
 func _ready() -> void:
@@ -698,6 +709,28 @@ func trigger_psychic_pulse_from(source_node: Node3D) -> void:
 func set_psychic_intensity(intensity: float) -> void:
 	print("Player: Setting sustained Advisor psychic intensity -> ", intensity)
 	Events.advisor_psychic_intensity_requested.emit(intensity)
+
+
+## Toggles Bella's outstretched first-person psychic brace pose and hides held weapons.
+func set_psychic_brace_active(active: bool) -> void:
+	if _is_psychic_bracing == active:
+		return
+	_is_psychic_bracing = active
+	print("Player: Setting psychic brace active -> ", active)
+
+	if is_instance_valid(bella_body) and bella_body.has_method(&"set_psychic_brace_active"):
+		bella_body.call(&"set_psychic_brace_active", active)
+
+	if (
+		is_instance_valid(weapon_inventory_component)
+		and is_instance_valid(weapon_inventory_component.weapon_holder)
+	):
+		var holder: Node3D = weapon_inventory_component.weapon_holder
+		if active:
+			_weapon_holder_was_visible = holder.visible
+			holder.visible = false
+		else:
+			holder.visible = _weapon_holder_was_visible
 
 
 ## Captures and locks the mouse cursor for first-person gameplay.

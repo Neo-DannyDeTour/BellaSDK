@@ -216,6 +216,14 @@ func process_interaction(delta: float) -> void:
 			elif is_instance_valid(interaction_scanner):
 				interaction_scanner.handle_shoot_input()
 
+		if (
+			InputMap.has_action(&"secondary_fire")
+			and Input.is_action_just_pressed(&"secondary_fire")
+			and is_instance_valid(weapon_inventory)
+		):
+			print("InteractionComponent: Processing secondary_fire trigger.")
+			weapon_inventory.secondary_fire_active_weapon()
+
 		var is_inspect_triggered: bool = (
 			GestureInputManager.consume_buffered_action("weapon_inspect")
 			or GestureInputManager.is_action_just_triggered("weapon_inspect")

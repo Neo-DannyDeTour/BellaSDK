@@ -4,7 +4,7 @@ class_name HintTrigger
 extends BaseTriggerArea3D
 
 ## Predefined action types mapped to dynamic input hints.
-enum HintType { CUSTOM, INTERACT, JUMP, CROUCH, SPRINT, FLASHLIGHT, ZOOM }
+enum HintType { CUSTOM, INTERACT, JUMP, CROUCH, SPRINT, FLASHLIGHT, ZOOM, MOVE_HEAVY }
 
 @export_category("Hint Settings")
 ## Select predefined message from dropdown or choose CUSTOM.
@@ -77,6 +77,8 @@ func _get_raw_message() -> String:
 			return "Press [flashlight] to toggle flashlight."
 		HintType.ZOOM:
 			return "Press [zoom] to zoom in."
+		HintType.MOVE_HEAVY:
+			return "Press [interact] to move heavy objects."
 		HintType.CUSTOM:
 			return custom_message
 		_:

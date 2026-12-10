@@ -76,6 +76,7 @@
 [ext_resource type="Material" uid="uid://d3x1lensd1rt" path="res://shaders/mat_lens_dirt_billboard.tres" id="74_lensdirt"]
 [ext_resource type="PackedScene" uid="uid://b8drnkeffct01" path="res://player/drunk_effect.tscn" id="75_drunk"]
 [ext_resource type="PackedScene" path="res://npcs/bella/bella_player.tscn" id="76_bella_body"]
+[ext_resource type="PackedScene" path="res://weapons/shephard_wrench/shephard_wrench.tscn" id="77_shephard_wrench"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_cw2d6"]
 radius = 0.1
@@ -497,6 +498,8 @@ spot_angle_attenuation = 20.0
 unique_name_in_owner = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.22, -0.22, -0.45)
 script = ExtResource("73_animator")
+
+[node name="ShephardWrench" parent="Head/Eyes/Camera3D/WeaponHolder" instance=ExtResource("77_shephard_wrench")]
 
 [node name="OmniLight3D" type="OmniLight3D" parent="Head/Eyes/Camera3D" unique_id=846997547]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.1)

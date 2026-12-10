@@ -329,6 +329,9 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("39_advfx")
 
+[node name="PsychicBackBufferCopy" type="BackBufferCopy" parent="ScreenEffectsManager"]
+copy_mode = 2
+
 [node name="HarshContrastOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=1584920399]
 visible = false
 material = SubResource("ShaderMaterial_hcnt01")

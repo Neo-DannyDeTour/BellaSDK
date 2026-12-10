@@ -10,6 +10,8 @@ const DEFAULT_RUN_SPEED: float = 6.5
 const DEFAULT_CROUCH_SPEED: float = 3.0
 ## Exponential damping rate for locomotion, crouch, pitch, and weapon blend weights.
 const BLEND_SMOOTH_SPEED: float = 12.0
+## Exponential damping rate for raising and lowering psychic brace hands.
+const BRACE_BLEND_SPEED: float = 10.0
 ## Crossfade duration (seconds) between locomotion, crouch, and air states.
 const STATE_CROSSFADE_SEC: float = 0.12
 ## Maximum camera head pitch (radians) mirrored to upper spine and head bones.
@@ -89,6 +91,28 @@ const PLAYER_LAYER_MESHES: Array[StringName] = [
 	&"Bella_Arms",
 	&"Bella_Gloves",
 	&"Bella_CollarShadow",
+]
+
+## Arm and glove mesh names promoted to Layer 1 during psychic brace.
+const BRACE_ARM_MESHES: Array[StringName] = [
+	&"Bella_Arms",
+	&"Bella_Gloves",
+]
+
+## Left arm chain bone names posed during psychic brace.
+const LEFT_ARM_BONES: Array[StringName] = [
+	&"LeftShoulder",
+	&"LeftUpperArm",
+	&"LeftLowerArm",
+	&"LeftHand",
+]
+
+## Right arm chain bone names posed during psychic brace.
+const RIGHT_ARM_BONES: Array[StringName] = [
+	&"RightShoulder",
+	&"RightUpperArm",
+	&"RightLowerArm",
+	&"RightHand",
 ]
 
 ## Upper-body humanoid bones filtered onto [code]weapon_blend[/code] overlay.
@@ -173,6 +197,20 @@ var _spine_bone_idx: int = -1
 var _chest_bone_idx: int = -1
 ## Cached bone index for [constant BONE_HEAD].
 var _head_bone_idx: int = -1
+## True when stretched-hands psychic brace pose is requested.
+var _is_psychic_bracing: bool = false
+## Current smoothed psychic brace blend weight in [0.0, 1.0].
+var _brace_alpha: float = 0.0
+## Tracks whether [constant BRACE_ARM_MESHES] are currently promoted to Layer 1.
+var _brace_arms_promoted: bool = false
+## Accumulated time driving subtle hand tremble during psychic brace.
+var _brace_time: float = 0.0
+## Cached arm and glove [MeshInstance3D] nodes promoted during psychic brace.
+var _brace_arm_meshes: Array[MeshInstance3D] = []
+## Cached bone indices for [constant LEFT_ARM_BONES].
+var _left_arm_indices: Array[int] = []
+## Cached bone indices for [constant RIGHT_ARM_BONES].
+var _right_arm_indices: Array[int] = []
 
 
 ## Resolves rig nodes, binds bone attachments, sets render layers, and builds [AnimationTree].
@@ -202,6 +240,7 @@ func _ready() -> void:
 	_spine_bone_idx = _skeleton.find_bone(BONE_SPINE)
 	_chest_bone_idx = _skeleton.find_bone(BONE_CHEST)
 	_head_bone_idx = _skeleton.find_bone(BONE_HEAD)
+	_cache_arm_bones_and_meshes()
 
 	_bind_bone_attachments()
 	_configure_render_layers()
@@ -311,6 +350,7 @@ func _physics_process(delta: float) -> void:
 		)
 	_look_pitch_rad = MathUtils.damp(_look_pitch_rad, target_pitch, BLEND_SMOOTH_SPEED, delta)
 	_update_look_alignment(delta, is_crouching)
+	_update_psychic_brace(delta)
 
 
 ## Returns the rigged [Skeleton3D] discovered inside [member model_root].
@@ -331,6 +371,26 @@ func get_current_state() -> StringName:
 ## Returns the currently active normalized weapon tag string.
 func get_active_weapon_tag() -> String:
 	return _active_weapon_tag
+
+
+## Enables or disables Bella's outstretched first-person psychic brace pose.
+func set_psychic_brace_active(active: bool) -> void:
+	if _is_psychic_bracing == active:
+		return
+	_is_psychic_bracing = active
+	if active:
+		_target_weapon_blend = 0.0
+		if is_instance_valid(world_revolver):
+			world_revolver.visible = false
+		if is_instance_valid(world_shotgun):
+			world_shotgun.visible = false
+	else:
+		_apply_active_weapon(_active_weapon_tag, false)
+
+
+## Returns current smoothed psychic brace blend weight in [0.0, 1.0].
+func get_psychic_brace_alpha() -> float:
+	return _brace_alpha
 
 
 ## Binds [member head_cube_attachment] and [member right_hand_attachment] to [member _skeleton].
@@ -627,16 +687,131 @@ func _update_look_alignment(delta: float, is_crouching: bool) -> void:
 	position = _base_local_pos + Vector3(0.0, offset_y, offset_z)
 
 
-## Applies camera pitch onto head (and subtle spine/chest when looking up) after mixer runs.
+## Applies camera pitch and psychic brace stretched hands after mixer runs.
 func _on_mixer_applied() -> void:
-	if not visible or not is_instance_valid(_skeleton) or is_zero_approx(_look_pitch_rad):
+	if not visible or not is_instance_valid(_skeleton):
 		return
 
-	# Keep torso upright when looking down so chest/V-neck stays framed instead of folding away.
-	if _look_pitch_rad > 0.0:
-		_apply_bone_pitch(_spine_bone_idx, _look_pitch_rad * 0.08)
-		_apply_bone_pitch(_chest_bone_idx, _look_pitch_rad * 0.14)
-	_apply_bone_pitch(_head_bone_idx, _look_pitch_rad * 0.42)
+	if not is_zero_approx(_look_pitch_rad):
+		# Keep torso upright when looking down so chest/V-neck stays framed instead of folding away.
+		if _look_pitch_rad > 0.0:
+			_apply_bone_pitch(_spine_bone_idx, _look_pitch_rad * 0.08)
+			_apply_bone_pitch(_chest_bone_idx, _look_pitch_rad * 0.14)
+		_apply_bone_pitch(_head_bone_idx, _look_pitch_rad * 0.42)
+
+	if _brace_alpha > 0.001:
+		_apply_psychic_brace_pose()
+
+
+## Caches arm bone indices and [constant BRACE_ARM_MESHES] for fast runtime updates.
+func _cache_arm_bones_and_meshes() -> void:
+	_left_arm_indices.clear()
+	for b_name: StringName in LEFT_ARM_BONES:
+		_left_arm_indices.append(_skeleton.find_bone(b_name))
+	_right_arm_indices.clear()
+	for b_name: StringName in RIGHT_ARM_BONES:
+		_right_arm_indices.append(_skeleton.find_bone(b_name))
+
+	_brace_arm_meshes.clear()
+	for mesh_name: StringName in BRACE_ARM_MESHES:
+		var arm_mesh: MeshInstance3D = (
+			model_root.find_child(String(mesh_name), true, false) as MeshInstance3D
+		)
+		if is_instance_valid(arm_mesh):
+			_brace_arm_meshes.append(arm_mesh)
+
+
+## Smoothly blends [member _brace_alpha] and promotes arm layers while raised.
+func _update_psychic_brace(delta: float) -> void:
+	var target_alpha: float = 1.0 if _is_psychic_bracing else 0.0
+	_brace_alpha = MathUtils.damp(_brace_alpha, target_alpha, BRACE_BLEND_SPEED, delta)
+	if not _is_psychic_bracing and _brace_alpha < 0.002:
+		_brace_alpha = 0.0
+
+	if _brace_alpha > 0.001:
+		_brace_time += delta
+	else:
+		_brace_time = 0.0
+
+	var should_promote: bool = _brace_alpha > 0.01
+	if should_promote != _brace_arms_promoted:
+		_brace_arms_promoted = should_promote
+		var target_mask: int = (
+			CollisionLayers.RENDER_MASK_ENVIRONMENT
+			if should_promote
+			else CollisionLayers.RENDER_MASK_PLAYER
+		)
+		for arm_mesh: MeshInstance3D in _brace_arm_meshes:
+			if is_instance_valid(arm_mesh):
+				arm_mesh.layers = target_mask
+
+
+## Poses both shoulder-to-hand bone chains in an upright palms-out defensive brace with tremor.
+func _apply_psychic_brace_pose() -> void:
+	var tremble_x: float = sin(_brace_time * 26.0) * 0.025 * _brace_alpha
+	var tremble_y: float = cos(_brace_time * 32.0) * 0.02 * _brace_alpha
+
+	var left_dirs: Array[Vector3] = [
+		Vector3(0.78, -0.10, 0.62).normalized(),
+		Vector3(0.48, -0.28, 0.83).normalized(),
+		Vector3(-0.26 + tremble_x * 0.5, 0.74 + tremble_y * 0.5, 0.62).normalized(),
+		Vector3(-0.06 + tremble_x, 0.82 + tremble_y, 0.57).normalized(),
+	]
+	var left_x_hints: Array[Vector3] = [
+		Vector3(-0.45, -0.85, 0.25).normalized(),
+		Vector3(-0.78, -0.52, 0.35).normalized(),
+		Vector3(-0.35, -0.45, 0.82).normalized(),
+		Vector3(-0.10, -0.56, 0.82).normalized(),
+	]
+	_pose_arm_chain(_left_arm_indices, left_dirs, left_x_hints)
+
+	var right_dirs: Array[Vector3] = [
+		Vector3(-0.78, -0.10, 0.62).normalized(),
+		Vector3(-0.48, -0.28, 0.83).normalized(),
+		Vector3(0.26 - tremble_x * 0.5, 0.74 - tremble_y * 0.5, 0.62).normalized(),
+		Vector3(0.06 - tremble_x, 0.82 - tremble_y, 0.57).normalized(),
+	]
+	var right_x_hints: Array[Vector3] = [
+		Vector3(-0.45, 0.85, -0.25).normalized(),
+		Vector3(-0.78, 0.52, -0.35).normalized(),
+		Vector3(-0.35, 0.45, -0.82).normalized(),
+		Vector3(-0.10, 0.56, -0.82).normalized(),
+	]
+	_pose_arm_chain(_right_arm_indices, right_dirs, right_x_hints)
+
+
+## Aligns an arm bone chain in skeleton space and slerps with current animation pose.
+func _pose_arm_chain(
+	indices: Array[int], target_dirs: Array[Vector3], x_hints: Array[Vector3]
+) -> void:
+	if indices.is_empty() or indices[0] < 0:
+		return
+	var root_parent: int = _skeleton.get_bone_parent(indices[0])
+	var parent_global_basis: Basis = (
+		_skeleton.get_bone_global_pose(root_parent).basis if root_parent >= 0 else Basis.IDENTITY
+	)
+
+	for i: int in range(indices.size()):
+		var b_idx: int = indices[i]
+		if b_idx < 0:
+			break
+		var target_y: Vector3 = target_dirs[i].normalized()
+		var x_proj: Vector3 = x_hints[i] - target_y * x_hints[i].dot(target_y)
+		var target_x: Vector3 = (
+			x_proj.normalized()
+			if x_proj.length_squared() > 0.001
+			else _skeleton.get_bone_global_rest(b_idx).basis.x.normalized()
+		)
+		var target_z: Vector3 = target_x.cross(target_y).normalized()
+		target_x = target_y.cross(target_z).normalized()
+		var desired_skel_basis: Basis = Basis(target_x, target_y, target_z).orthonormalized()
+
+		var local_basis: Basis = parent_global_basis.inverse() * desired_skel_basis
+		var target_local_rot: Quaternion = local_basis.orthonormalized().get_rotation_quaternion()
+		var cur_rot: Quaternion = _skeleton.get_bone_pose_rotation(b_idx)
+		var blended_rot: Quaternion = cur_rot.slerp(target_local_rot, _brace_alpha)
+		_skeleton.set_bone_pose_rotation(b_idx, blended_rot)
+		parent_global_basis = (parent_global_basis * Basis(blended_rot)).orthonormalized()
 
 
 ## Adds local pitch rotation [param pitch_rad] onto [param bone_idx] pose rotation.
