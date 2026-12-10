@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" uid="uid://rf7vxln5vxno" path="res://assets/textures/posters/energy_cell_recharger_poster.png" id="1_albedo"]
+
+[resource]
+resource_name = "energy_cell_recharger_poster"
+albedo_texture = ExtResource("1_albedo")
+roughness = 0.84
+metallic_specular = 0.25
