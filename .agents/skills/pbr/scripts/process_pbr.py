@@ -20,7 +20,7 @@ MATERIAL_PRESETS: Dict[str, Dict[str, float | bool]] = {
         "base_roughness": 0.86,
         "rough_min": 0.62,
         "rough_max": 0.98,
-        "normal_strength": 3.5,
+        "normal_strength": 1.1,
         "is_metallic": False,
         "metallic": 0.0,
     },
@@ -28,7 +28,7 @@ MATERIAL_PRESETS: Dict[str, Dict[str, float | bool]] = {
         "base_roughness": 0.88,
         "rough_min": 0.68,
         "rough_max": 0.98,
-        "normal_strength": 2.8,
+        "normal_strength": 0.9,
         "is_metallic": False,
         "metallic": 0.0,
     },
@@ -36,7 +36,7 @@ MATERIAL_PRESETS: Dict[str, Dict[str, float | bool]] = {
         "base_roughness": 0.72,
         "rough_min": 0.42,
         "rough_max": 0.92,
-        "normal_strength": 2.5,
+        "normal_strength": 0.85,
         "is_metallic": False,
         "metallic": 0.0,
     },
@@ -44,7 +44,7 @@ MATERIAL_PRESETS: Dict[str, Dict[str, float | bool]] = {
         "base_roughness": 0.35,
         "rough_min": 0.12,
         "rough_max": 0.72,
-        "normal_strength": 2.2,
+        "normal_strength": 0.75,
         "is_metallic": True,
         "metallic": 1.0,
     },
@@ -52,7 +52,7 @@ MATERIAL_PRESETS: Dict[str, Dict[str, float | bool]] = {
         "base_roughness": 0.90,
         "rough_min": 0.75,
         "rough_max": 0.99,
-        "normal_strength": 2.0,
+        "normal_strength": 0.7,
         "is_metallic": False,
         "metallic": 0.0,
     },
@@ -60,7 +60,7 @@ MATERIAL_PRESETS: Dict[str, Dict[str, float | bool]] = {
         "base_roughness": 0.22,
         "rough_min": 0.05,
         "rough_max": 0.55,
-        "normal_strength": 2.5,
+        "normal_strength": 0.85,
         "is_metallic": False,
         "metallic": 0.0,
     },
@@ -83,21 +83,21 @@ def _wrap_gaussian(arr: np.ndarray, sigma: float, seamless: bool = True) -> np.n
     return np.stack(channels, axis=-1)
 
 
-def _wrap_sobel(arr: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Compute wrap-safe X and Y gradients matching Sobel kernel weights."""
+def _wrap_scharr(arr: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Compute wrap-safe X and Y gradients matching 3x3 Scharr kernel weights."""
     xm1 = np.roll(arr, 1, axis=1)
     xp1 = np.roll(arr, -1, axis=1)
     ym1 = np.roll(arr, 1, axis=0)
     yp1 = np.roll(arr, -1, axis=0)
 
     dx = (
-        (np.roll(xp1, 1, axis=0) + 2.0 * xp1 + np.roll(xp1, -1, axis=0))
-        - (np.roll(xm1, 1, axis=0) + 2.0 * xm1 + np.roll(xm1, -1, axis=0))
-    ) / 8.0
+        (3.0 * np.roll(xp1, 1, axis=0) + 10.0 * xp1 + 3.0 * np.roll(xp1, -1, axis=0))
+        - (3.0 * np.roll(xm1, 1, axis=0) + 10.0 * xm1 + 3.0 * np.roll(xm1, -1, axis=0))
+    ) / 32.0
     dy = (
-        (np.roll(yp1, 1, axis=1) + 2.0 * yp1 + np.roll(yp1, -1, axis=1))
-        - (np.roll(ym1, 1, axis=1) + 2.0 * ym1 + np.roll(ym1, -1, axis=1))
-    ) / 8.0
+        (3.0 * np.roll(yp1, 1, axis=1) + 10.0 * yp1 + 3.0 * np.roll(yp1, -1, axis=1))
+        - (3.0 * np.roll(ym1, 1, axis=1) + 10.0 * ym1 + 3.0 * np.roll(ym1, -1, axis=1))
+    ) / 32.0
     return dx, dy
 
 
@@ -146,10 +146,20 @@ def derive_companion_maps(
 
     rgb = albedo_img.convert("RGB")
     arr = np.array(rgb, dtype=np.float32) / 255.0
-    lum = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
+    lum_raw = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
+
+    # Pre-denoise luminance to remove high-frequency JPEG/diffusion grain
+    lum_denoised = _wrap_gaussian(lum_raw, sigma=0.8, seamless=seamless)
+
+    # Suppress chroma-only paint/stain edges with saturation-damped luminance weighting
+    c_max = np.max(arr, axis=-1)
+    c_min = np.min(arr, axis=-1)
+    sat = (c_max - c_min) / np.maximum(c_max, 1e-4)
+    sat_weight = 1.0 - 0.65 * np.clip(sat, 0.0, 1.0)
+    macro = _wrap_gaussian(lum_denoised, sigma=24.0, seamless=seamless)
+    lum = macro + (lum_denoised - macro) * sat_weight
 
     # Band-pass height synthesis suppresses large painted color blotches while keeping surface relief
-    macro = _wrap_gaussian(lum, sigma=24.0, seamless=seamless)
     mid = _wrap_gaussian(lum, sigma=3.0, seamless=seamless)
     fine = lum - mid
     mid_band = mid - macro
@@ -159,10 +169,13 @@ def derive_companion_maps(
     height = np.clip((height - h_min) / (h_max - h_min + 1e-5), 0.0, 1.0)
     height_img = Image.fromarray((height * 255.0).astype(np.uint8), mode="L")
 
-    # Tangent-space Normal map (Godot +Y OpenGL convention)
-    dx, dy = _wrap_sobel(height)
-    dx *= eff_norm * 4.0
-    dy *= eff_norm * 4.0
+    # Multi-scale denoised Scharr tangent-space Normal map (Godot +Y OpenGL convention)
+    h_fine = _wrap_gaussian(height, sigma=0.8, seamless=seamless)
+    h_mid = _wrap_gaussian(height, sigma=2.5, seamless=seamless)
+    dx_fine, dy_fine = _wrap_scharr(h_fine)
+    dx_mid, dy_mid = _wrap_scharr(h_mid)
+    dx = (0.45 * dx_fine + 0.55 * dx_mid) * (eff_norm * 1.4)
+    dy = (0.45 * dy_fine + 0.55 * dy_mid) * (eff_norm * 1.4)
     dz = np.ones_like(height)
 
     norm = np.sqrt(dx * dx + dy * dy + dz * dz)
@@ -302,10 +315,13 @@ def generate_godot_tres(
     output_tres: Path,
     uv_scale: Tuple[float, float, float] = (1.0, 1.0, 1.0),
     height_scale: float = 0.05,
+    normal_scale: float = 0.20,
     triplanar: bool = False,
+    world_triplanar: bool = False,
 ) -> Path:
     """Generate Godot 4 ORMMaterial3D (.tres) matching BellaSDK format."""
-    if triplanar and height_path and height_path.is_file():
+    effective_triplanar = triplanar or world_triplanar
+    if effective_triplanar and height_path and height_path.is_file():
         raise ValueError("heightmap_enabled cannot be combined with uv1_triplanar in Godot 4.")
 
     ext_resources = []
@@ -350,6 +366,7 @@ def generate_godot_tres(
 
     if normal_id:
         content_lines.append("normal_enabled = true")
+        content_lines.append(f"normal_scale = {normal_scale}")
         content_lines.append(f'normal_texture = ExtResource("{normal_id}")')
 
     if height_id:
@@ -357,8 +374,10 @@ def generate_godot_tres(
         content_lines.append(f"heightmap_scale = {height_scale}")
         content_lines.append(f'heightmap_texture = ExtResource("{height_id}")')
 
-    if triplanar:
+    if effective_triplanar:
         content_lines.append("uv1_triplanar = true")
+        if world_triplanar:
+            content_lines.append("uv1_world_triplanar = true")
 
     content_lines.append(f"uv1_scale = Vector3({uv_scale[0]}, {uv_scale[1]}, {uv_scale[2]})")
     content_lines.append("")
@@ -402,7 +421,13 @@ def main() -> None:
     tres_p.add_argument("--height", type=Path, default=None, help="Optional Heightmap path (incompatible w/ triplanar)")
     tres_p.add_argument("--output", "-o", type=Path, required=True, help="Output .tres path")
     tres_p.add_argument("--height-scale", type=float, default=0.05, help="Heightmap displacement depth")
+    tres_p.add_argument("--normal-scale", type=float, default=0.20, help="Normal map strength scale (default: 0.20)")
     tres_p.add_argument("--triplanar", action="store_true", help="Enable uv1_triplanar")
+    tres_p.add_argument(
+        "--world-triplanar",
+        action="store_true",
+        help="Enable uv1_world_triplanar alongside uv1_triplanar",
+    )
 
     derive_p = subparsers.add_parser("derive-maps", help="Derive Normal, Height, AO, and Roughness from Albedo")
     derive_p.add_argument("albedo", type=Path, help="Input Albedo texture path")
@@ -477,7 +502,9 @@ def main() -> None:
             args.height,
             args.output,
             height_scale=args.height_scale,
+            normal_scale=args.normal_scale,
             triplanar=args.triplanar,
+            world_triplanar=args.world_triplanar,
         )
         print(f"Godot 4 ORMMaterial3D created: {tres}")
 

@@ -409,7 +409,7 @@ def _make_material(spec: PropSpec):
     nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
     nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
     nm = nt.nodes.new("ShaderNodeNormalMap")
-    nm.inputs["Strength"].default_value = 0.85
+    nm.inputs["Strength"].default_value = 0.22
     nt.links.new(tex_node("normal", "Non-Color").outputs["Color"], nm.inputs["Color"])
     nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     return mat

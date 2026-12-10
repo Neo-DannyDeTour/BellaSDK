@@ -16,10 +16,11 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMFY_DIR = Path(os.environ.get("COMFYUI_DIR", str(Path.home() / "Documents" / "ComfyUI")))
@@ -36,7 +37,7 @@ def _find_blender() -> Optional[str]:
 
 
 def _http_json(url: str, data: Optional[bytes] = None, content_type: Optional[str] = None) -> Any:
-    headers: Dict[str, str] = {}
+    headers: Dict[str, str] = {"User-Agent": "BellaSDK-Comfy3D/1.0"}
     if content_type:
         headers["Content-Type"] = content_type
     req = urllib.request.Request(url, data=data, headers=headers)
@@ -85,13 +86,14 @@ def _ensure_comfy_server(host: str, port: int, vram_mode: str) -> Optional[subpr
 
 
 def _strip_bg_with_rembg(src: Path, dst: Path) -> Path:
-    """Use ComfyUI's venv rembg to produce a clean RGBA cutout for 3D conditioning."""
+    """Use ComfyUI's venv rembg (or current Python) to produce a clean RGBA cutout."""
+    py_exe = str(COMFY_PYTHON) if COMFY_PYTHON.is_file() else sys.executable
     code = (
         "from PIL import Image; from rembg import remove; "
         f"img = Image.open({str(src)!r}).convert('RGBA'); "
         f"remove(img).save({str(dst)!r}, format='PNG')"
     )
-    res = subprocess.run([str(COMFY_PYTHON), "-c", code], capture_output=True, text=True)
+    res = subprocess.run([py_exe, "-c", code], capture_output=True, text=True)
     if res.returncode != 0 or not dst.is_file():
         print(f"[Comfy3D] rembg skipped/failed ({res.stderr.strip()[:200]}); using raw image.")
         shutil.copy2(src, dst)
@@ -161,6 +163,80 @@ def _extract_glb_path(history_entry: Dict[str, Any]) -> Path:
     raise RuntimeError("Could not locate exported GLB in ComfyUI output directory.")
 
 
+def _extract_remote_glb_spec(history_entry: Dict[str, Any]) -> Tuple[str, str, str]:
+    """Return (filename, subfolder, file_type) for a remote ComfyUI /view download."""
+    outputs = history_entry.get("outputs", {})
+    for node_out in outputs.values():
+        if not isinstance(node_out, dict):
+            continue
+        for list_key in ("3d", "meshes", "files", "gifs", "images"):
+            entries = node_out.get(list_key)
+            if isinstance(entries, list):
+                for item in entries:
+                    if isinstance(item, dict) and str(item.get("filename", "")).lower().endswith(".glb"):
+                        return (
+                            str(item["filename"]),
+                            str(item.get("subfolder", "")),
+                            str(item.get("type", "output")),
+                        )
+        for key in ("glb_path", "text", "string"):
+            vals = node_out.get(key)
+            if isinstance(vals, list) and vals:
+                raw_path = str(vals[0]).replace("\\", "/").strip()
+                if not raw_path:
+                    continue
+                if "/output/" in raw_path:
+                    raw_path = raw_path.split("/output/", 1)[1]
+                raw_path = raw_path.lstrip("/")
+                parts = raw_path.rsplit("/", 1)
+                if len(parts) == 2:
+                    return (parts[1], parts[0], "output")
+                return (parts[0], "", "output")
+    raise RuntimeError(
+        "Could not extract remote GLB filename from ComfyUI history outputs: "
+        f"{json.dumps(outputs)[:600]}"
+    )
+
+
+def _probe_remote_glb_spec(base_url: str, slug: str, max_index: int = 200) -> Tuple[str, str, str]:
+    """Fallback when Hy3DExportMesh reports no UI outputs: probe `3D/<slug>_NNNNN_.glb` via /view.
+
+    Returns the highest existing counter (newest export for this slug).
+    """
+    last_hit: Optional[str] = None
+    for idx in range(1, max_index + 1):
+        fname = f"{slug}_{idx:05d}_.glb"
+        qs = urllib.parse.urlencode({"filename": fname, "subfolder": "3D", "type": "output"})
+        req = urllib.request.Request(
+            f"{base_url}/view?{qs}", method="HEAD", headers={"User-Agent": "BellaSDK-Comfy3D/1.0"}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30):
+                last_hit = fname
+        except urllib.error.HTTPError:
+            break
+    if last_hit is None:
+        raise RuntimeError(f"No remote GLB found at output/3D/{slug}_NNNNN_.glb")
+    return (last_hit, "3D", "output")
+
+
+def _download_remote_glb(
+    base_url: str, filename: str, subfolder: str, file_type: str, dest: Path
+) -> Path:
+    qs = urllib.parse.urlencode(
+        {"filename": filename, "subfolder": subfolder, "type": file_type}
+    )
+    url = f"{base_url}/view?{qs}"
+    req = urllib.request.Request(url, headers={"User-Agent": "BellaSDK-Comfy3D/1.0"})
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        data = resp.read()
+    if not data:
+        raise RuntimeError(f"Downloaded empty GLB from {url}")
+    dest.write_bytes(data)
+    return dest
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="BellaSDK ComfyUI Hunyuan3D-2 CLI (/3d)")
     parser.add_argument("--front", type=Path, required=True, help="Primary front image plate")
@@ -175,6 +251,12 @@ def main() -> int:
     parser.add_argument("--vram-mode", choices=["lowvram", "medvram", "normalvram"], default="lowvram")
     parser.add_argument("--host", type=str, default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8188)
+    parser.add_argument(
+        "--url",
+        type=str,
+        default=None,
+        help="Remote ComfyUI base URL (e.g. https://xxxx.trycloudflare.com). Downloads GLB via HTTP /view.",
+    )
     parser.add_argument("--skip-rembg", action="store_true", help="Skip rembg background removal")
     parser.add_argument("--skip-postprocess", action="store_true", help="Save raw GLB only")
     parser.add_argument("--keep-separate", action="store_true", help="Preserve sub-meshes in Blender")
@@ -196,10 +278,17 @@ def main() -> int:
     tmp_dir = Path("/tmp") / f"comfy3d_{args.slug}_{uuid.uuid4().hex[:6]}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
+    is_remote = bool(args.url)
     proc: Optional[subprocess.Popen[bytes]] = None
     try:
-        proc = _ensure_comfy_server(args.host, args.port, args.vram_mode)
-        base_url = f"http://{args.host}:{args.port}"
+        if is_remote:
+            base_url = str(args.url).rstrip("/")
+            if not _server_ready(base_url):
+                raise RuntimeError(f"Remote ComfyUI server unreachable at {base_url}")
+            print(f"[Comfy3D] Connected to remote ComfyUI at {base_url}")
+        else:
+            proc = _ensure_comfy_server(args.host, args.port, args.vram_mode)
+            base_url = f"http://{args.host}:{args.port}"
 
         def _prep_and_upload(src: Path, tag: str) -> str:
             cut = tmp_dir / f"{tag}.png"
@@ -229,10 +318,19 @@ def main() -> int:
         workflow["8"]["inputs"]["filename_prefix"] = f"3D/{args.slug}"
 
         hist = _queue_and_wait(base_url, workflow)
-        raw_glb = _extract_glb_path(hist)
         dest_raw = target_dir / f"{args.slug}_raw.glb"
-        shutil.copy2(raw_glb, dest_raw)
-        print(f"[Comfy3D] Raw GLB saved: {dest_raw}")
+        if is_remote:
+            try:
+                filename, subfolder, file_type = _extract_remote_glb_spec(hist)
+            except RuntimeError:
+                print("[Comfy3D] History has no file outputs; probing /view for newest GLB.")
+                filename, subfolder, file_type = _probe_remote_glb_spec(base_url, args.slug)
+            _download_remote_glb(base_url, filename, subfolder, file_type, dest_raw)
+            print(f"[Comfy3D] Remote GLB downloaded ({subfolder}/{filename}): {dest_raw}")
+        else:
+            raw_glb = _extract_glb_path(hist)
+            shutil.copy2(raw_glb, dest_raw)
+            print(f"[Comfy3D] Raw GLB saved: {dest_raw}")
 
         if args.skip_postprocess:
             return 0

@@ -27,7 +27,7 @@ def load_project_pbr(
     mat_name: str | None = None,
     metallic_fallback: float = 0.0,
     roughness_fallback: float = 0.65,
-    normal_strength: float = 0.85,
+    normal_strength: float = 0.22,
     base_tint: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
 ) -> bpy.types.Material:
     """Load an existing BellaSDK PBR texture set from assets/materials/<slug>/textures/."""

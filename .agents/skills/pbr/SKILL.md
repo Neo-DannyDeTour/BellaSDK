@@ -23,8 +23,9 @@ Generates tileable, physically grounded Godot 4 `ORMMaterial3D` materials withou
 
 ---
 
-## Phase 0: CC0 Scan Check First (Blender MCP)
-For standard real-world materials (concrete, brick, plaster, asphalt, wood planks, rusted metal), check **Poly Haven** via Blender MCP `search_assets` before generating synthetic textures. Real photogrammetry scans have accurate normal/roughness/AO alignment. Proceed to Phase 1 only when a custom surface or art-directed look is needed.
+## Phase 0: CC0 Scan Check & Compute Path
+1. **CC0 First (Blender MCP — MANDATORY CHECK)**: For standard real-world materials (concrete, brick, plaster, asphalt, wood planks, rusted metal), check **Poly Haven** via Blender MCP `search_assets` before generating synthetic textures. Real photogrammetry scans have accurate normal/roughness/AO alignment. Target **2K (`2048x2048`)** texture resolution.
+2. **Colab-First SDXL PBR Offload (`colab-proxy-mcp`)**: When synthesizing custom seamless PBR via ComfyUI SDXL (`tools/comfyui/workflows/pbr_*.json`), prefer Google Colab GPU via `colab-proxy-mcp` (`open_colab_browser_connection` -> `tools/colab/bellasdk_3d_worker.ipynb` / `tools/colab/colab_comfy_runner.py` with `/content/drive/MyDrive/BellaSDK_Cache/`), pulling textures via `gdrive` into `assets/materials/<slug>/textures/`. Use local `RTX 4070 8 GB` (`tools/scripts/comfy_pbr_gen.py`) as offline fallback. Proceed to Phase 1 only when a custom surface or art-directed look is needed.
 
 ---
 
@@ -93,7 +94,7 @@ python3 .agents/skills/pbr/scripts/process_pbr.py derive-maps \
   --preset <stone|plaster|wood|metal|fabric|wet> \
   --delight
 ```
-Outputs pixel-aligned `<slug>_albedo.png` (delit + `[30, 240]` sRGB clamped), `<slug>_normal.png` (Godot `+Y` OpenGL), `<slug>_height.png`, `<slug>_ao.png`, and preset-calibrated `<slug>_roughness.png`.
+Outputs pixel-aligned `<slug>_albedo.png` (delit + `[30, 240]` sRGB clamped), `<slug>_normal.png` (Godot `+Y` OpenGL via pre-denoised `sigma=0.8` luminance, saturation-damped chroma stain suppression, and multi-scale Scharr gradients `sigma=0.8 @ 0.45 + sigma=2.5 @ 0.55` scaled by `eff_norm * 1.4`), `<slug>_height.png`, `<slug>_ao.png`, and preset-calibrated `<slug>_roughness.png`.
 
 Optional overrides: `--normal-strength <float>`, `--base-roughness <float>`, `--metallic`, `--delight-strength <0.0-1.0>`.
 
@@ -103,6 +104,8 @@ Optional overrides: `--normal-strength <float>`, `--base-roughness <float>`, `--
 
 ## Phase 5: Godot 4 ORM Packing, `.tres` Assembly & 3D Shader-Ball QA
 
+> **Calibrated Normal Scale Rule**: Always keep Godot `normal_scale` in **`0.15–0.25`** (default **`0.20`**) on derived normal maps — **NEVER** ship `normal_scale = 1.0` on derived maps (causes harsh black/white micro-grain and fried specular edges).
+
 ```bash
 # 1. Pack ORM (R=AO, G=Roughness, B=Metallic — scalar 0.0/1.0 or mask PNG path)
 python3 .agents/skills/pbr/scripts/process_pbr.py pack-orm \
@@ -111,17 +114,19 @@ python3 .agents/skills/pbr/scripts/process_pbr.py pack-orm \
   --metallic 0.0 \
   --output assets/materials/<slug>/textures/<slug>_orm.png
 
-# 2. Build ORMMaterial3D .tres (add --triplanar for walls/floors; omit --height unless parallax needed)
+# 2. Build ORMMaterial3D .tres (default --normal-scale 0.20; add --triplanar or --world-triplanar for walls/floors; omit --height unless parallax needed)
 python3 .agents/skills/pbr/scripts/process_pbr.py build-tres \
   --name <slug> \
   --albedo assets/materials/<slug>/textures/<slug>_albedo.png \
   --normal assets/materials/<slug>/textures/<slug>_normal.png \
   --orm assets/materials/<slug>/textures/<slug>_orm.png \
+  --normal-scale 0.20 \
   --triplanar \
+  --world-triplanar \
   --output assets/materials/<slug>/<slug>.tres
 ```
 
-### Mandatory 3D Shader-Ball & Tiling QA
+### Mandatory 3D Shader-Ball & Tiling QA (HARD REJECT GATES)
 Render a 2x2 tiled plane + shader ball sphere (or inspect via Blender MCP `look`) and view via `read_file`:
 ```bash
 /snap/bin/blender --background --python tools/blender/render_qa_sheet.py -- \
@@ -130,11 +135,18 @@ Render a 2x2 tiled plane + shader ball sphere (or inspect via Blender MCP `look`
   --orm assets/materials/<slug>/textures/<slug>_orm.png \
   --output /tmp/<slug>_pbr_qa.png
 ```
-**Reject and retune** if obvious repeating spots create a macro checkerboard on the 2x2 plane, specular looks wet/plastic on matte presets, or normal relief looks inverted/noisy. Delete `/tmp/<slug>_pbr_qa.png` after pass.
+**MANDATORY HARD REJECT** if ANY of these fail:
+- **Noisy / Fried Normals**: Harsh pixel-level static, inverted relief, or `normal_scale = 1.0` blowout on derived maps.
+- **Low-Contrast / Muddy Albedos**: Washed-out gray-brown mush lacking material value separation or below 2K (`2048x2048`) target resolution.
+- **Obvious Tiling Seams**: Visible seam lines or repeating spots creating a macro checkerboard on the 2x2 tiled plane.
+- **Plastic Roughness**: Specular looks wet/plastic on matte presets (`stone`, `plaster`, `wood`, `fabric`).
+
+Delete `/tmp/<slug>_pbr_qa.png` after pass.
 
 ---
 
 ## BellaSDK Engine Integration Rules
-1. Never combine `heightmap_enabled = true` with `uv1_triplanar = true` (`build-tres` blocks this).
-2. Never `.duplicate()` materials at runtime; use `MaterialCache` or `set_instance_shader_parameter()`.
-3. Delete temporary `*_offset.png` and `/tmp/*_qa.png` previews after verification.
+1. Never combine `heightmap_enabled = true` with `uv1_triplanar = true` (`build-tres` blocks this for both `--triplanar` and `--world-triplanar`).
+2. Never ship `normal_scale = 1.0` on derived maps; keep `normal_scale` within `0.15–0.25` (default `0.20`).
+3. Never `.duplicate()` materials at runtime; use `MaterialCache` or `set_instance_shader_parameter()`.
+4. Delete temporary `*_offset.png` and `/tmp/*_qa.png` previews after verification.

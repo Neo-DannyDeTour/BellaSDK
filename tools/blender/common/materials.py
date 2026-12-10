@@ -9,13 +9,13 @@ def create_pbr_material(
     name: str,
     base_color: tuple[float, float, float, float] = (0.8, 0.8, 0.8, 1.0),
     metallic: float = 0.0,
-    roughness: float = 0.5,
+    roughness: float = 0.78,
     emission_color: tuple[float, float, float, float] | None = None,
     emission_strength: float = 1.0,
     base_color_image: bpy.types.Image | None = None,
     roughness_image: bpy.types.Image | None = None,
     normal_image: bpy.types.Image | None = None,
-    normal_strength: float = 1.0,
+    normal_strength: float = 0.22,
 ) -> bpy.types.Material:
     """Create a Principled BSDF PBR material for glTF export and Solid viewport."""
     mat = bpy.data.materials.get(name)
