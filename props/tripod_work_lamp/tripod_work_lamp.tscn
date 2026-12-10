@@ -1,0 +1,44 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/tripod_work_lamp/tripod_work_lamp.glb" id="1_glb"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_base"]
+size = Vector3(0.95, 0.16, 0.95)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mast"]
+size = Vector3(0.1, 1.28, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_head"]
+size = Vector3(0.3, 0.24, 0.18)
+
+[node name="TripodWorkLamp" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="CollisionBase" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+shape = SubResource("BoxShape3D_base")
+
+[node name="CollisionMast" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+shape = SubResource("BoxShape3D_mast")
+
+[node name="CollisionHead" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.545, 0)
+shape = SubResource("BoxShape3D_head")
+
+[node name="SpotLight3D" type="SpotLight3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 0.990268, 0.139173, 0, 0.139173, -0.990268, 0, 1.535, 0.085)
+light_color = Color(1, 0.82, 0.56, 1)
+light_energy = 5.0
+shadow_enabled = true
+spot_range = 16.0
+spot_angle = 48.0
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.535, 0.115)
+light_color = Color(1, 0.84, 0.58, 1)
+light_energy = 0.9
+omni_range = 2.4

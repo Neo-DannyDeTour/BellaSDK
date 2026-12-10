@@ -1,0 +1,38 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/gothic_rose_window_wall.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/wet_sewer_masonry/wet_sewer_masonry.tres" id="2_masonry"]
+[ext_resource type="Material" uid="uid://5n1h1qe3ugur" path="res://assets/materials/stone_wall_masonry/stone_wall_masonry.tres" id="3_trim"]
+[ext_resource type="Material" path="res://assets/materials/gothic_wrought_metal/gothic_wrought_metal.tres" id="4_iron"]
+[ext_resource type="Material" path="res://props/industrial_gothic_kit/gothic_frosted_backlit_glass.tres" id="5_glass"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_Wall"]
+size = Vector3(18.0, 25.0, 1.6)
+
+[node name="GothicRoseWindowWall" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="gothic_rose_window_wall_masonry" parent="Model" index="0"]
+layers = 1
+material_override = ExtResource("2_masonry")
+
+[node name="gothic_rose_window_wall_trim" parent="Model" index="1"]
+layers = 1
+material_override = ExtResource("3_trim")
+
+[node name="gothic_rose_window_wall_iron" parent="Model" index="2"]
+layers = 1
+material_override = ExtResource("4_iron")
+
+[node name="gothic_rose_window_wall_glass" parent="Model" index="3"]
+layers = 1
+material_override = ExtResource("5_glass")
+
+[node name="ColWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12.5, 0)
+shape = SubResource("BoxShape3D_Wall")
+
+[editable path="Model"]

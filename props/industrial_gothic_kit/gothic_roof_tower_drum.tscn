@@ -1,0 +1,98 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/gothic_roof_tower_drum.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/wet_sewer_masonry/wet_sewer_masonry.tres" id="2_masonry"]
+[ext_resource type="Material" uid="uid://5n1h1qe3ugur" path="res://assets/materials/stone_wall_masonry/stone_wall_masonry.tres" id="3_stone"]
+[ext_resource type="Material" path="res://assets/materials/gothic_wrought_metal/gothic_wrought_metal.tres" id="4_iron"]
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall01"]
+points = PackedVector3Array(-0.64705, 2.4, 2.41481, -0.77646, 2.4, 2.89778, 0.77646, 2.4, 2.89778, 0.64705, 2.4, 2.41481, -0.64705, 4.0, 2.41481, -0.77646, 4.0, 2.89778, 0.77646, 4.0, 2.89778, 0.64705, 4.0, 2.41481)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall02"]
+points = PackedVector3Array(0.64705, 0.0, 2.41481, 0.77646, 0.0, 2.89778, 2.12132, 0.0, 2.12132, 1.76777, 0.0, 1.76777, 0.64705, 4.0, 2.41481, 0.77646, 4.0, 2.89778, 2.12132, 4.0, 2.12132, 1.76777, 4.0, 1.76777)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall03"]
+points = PackedVector3Array(1.76777, 0.0, 1.76777, 2.12132, 0.0, 2.12132, 2.89778, 0.0, 0.77646, 2.41481, 0.0, 0.64705, 1.76777, 4.0, 1.76777, 2.12132, 4.0, 2.12132, 2.89778, 4.0, 0.77646, 2.41481, 4.0, 0.64705)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall04"]
+points = PackedVector3Array(2.41481, 0.0, 0.64705, 2.89778, 0.0, 0.77646, 2.89778, 0.0, -0.77646, 2.41481, 0.0, -0.64705, 2.41481, 4.0, 0.64705, 2.89778, 4.0, 0.77646, 2.89778, 4.0, -0.77646, 2.41481, 4.0, -0.64705)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall05"]
+points = PackedVector3Array(2.41481, 0.0, -0.64705, 2.89778, 0.0, -0.77646, 2.12132, 0.0, -2.12132, 1.76777, 0.0, -1.76777, 2.41481, 4.0, -0.64705, 2.89778, 4.0, -0.77646, 2.12132, 4.0, -2.12132, 1.76777, 4.0, -1.76777)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall06"]
+points = PackedVector3Array(1.76777, 0.0, -1.76777, 2.12132, 0.0, -2.12132, 0.77646, 0.0, -2.89778, 0.64705, 0.0, -2.41481, 1.76777, 4.0, -1.76777, 2.12132, 4.0, -2.12132, 0.77646, 4.0, -2.89778, 0.64705, 4.0, -2.41481)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall07"]
+points = PackedVector3Array(0.64705, 0.0, -2.41481, 0.77646, 0.0, -2.89778, -0.77646, 0.0, -2.89778, -0.64705, 0.0, -2.41481, 0.64705, 4.0, -2.41481, 0.77646, 4.0, -2.89778, -0.77646, 4.0, -2.89778, -0.64705, 4.0, -2.41481)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall08"]
+points = PackedVector3Array(-0.64705, 0.0, -2.41481, -0.77646, 0.0, -2.89778, -2.12132, 0.0, -2.12132, -1.76777, 0.0, -1.76777, -0.64705, 4.0, -2.41481, -0.77646, 4.0, -2.89778, -2.12132, 4.0, -2.12132, -1.76777, 4.0, -1.76777)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall09"]
+points = PackedVector3Array(-1.76777, 0.0, -1.76777, -2.12132, 0.0, -2.12132, -2.89778, 0.0, -0.77646, -2.41481, 0.0, -0.64705, -1.76777, 4.0, -1.76777, -2.12132, 4.0, -2.12132, -2.89778, 4.0, -0.77646, -2.41481, 4.0, -0.64705)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall10"]
+points = PackedVector3Array(-2.41481, 0.0, -0.64705, -2.89778, 0.0, -0.77646, -2.89778, 0.0, 0.77646, -2.41481, 0.0, 0.64705, -2.41481, 4.0, -0.64705, -2.89778, 4.0, -0.77646, -2.89778, 4.0, 0.77646, -2.41481, 4.0, 0.64705)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall11"]
+points = PackedVector3Array(-2.41481, 0.0, 0.64705, -2.89778, 0.0, 0.77646, -2.12132, 0.0, 2.12132, -1.76777, 0.0, 1.76777, -2.41481, 4.0, 0.64705, -2.89778, 4.0, 0.77646, -2.12132, 4.0, 2.12132, -1.76777, 4.0, 1.76777)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColWall12"]
+points = PackedVector3Array(-1.76777, 0.0, 1.76777, -2.12132, 0.0, 2.12132, -0.77646, 0.0, 2.89778, -0.64705, 0.0, 2.41481, -1.76777, 4.0, 1.76777, -2.12132, 4.0, 2.12132, -0.77646, 4.0, 2.89778, -0.64705, 4.0, 2.41481)
+
+[node name="GothicRoofTowerDrum" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="gothic_roof_tower_drum_masonry" parent="Model" index="0"]
+layers = 1
+material_override = ExtResource("2_masonry")
+
+[node name="gothic_roof_tower_drum_trim" parent="Model" index="1"]
+layers = 1
+material_override = ExtResource("3_stone")
+
+[node name="gothic_roof_tower_drum_iron" parent="Model" index="2"]
+layers = 1
+material_override = ExtResource("4_iron")
+
+[node name="ColWall01" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall01")
+
+[node name="ColWall02" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall02")
+
+[node name="ColWall03" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall03")
+
+[node name="ColWall04" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall04")
+
+[node name="ColWall05" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall05")
+
+[node name="ColWall06" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall06")
+
+[node name="ColWall07" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall07")
+
+[node name="ColWall08" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall08")
+
+[node name="ColWall09" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall09")
+
+[node name="ColWall10" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall10")
+
+[node name="ColWall11" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall11")
+
+[node name="ColWall12" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColWall12")
+
+[editable path="Model"]

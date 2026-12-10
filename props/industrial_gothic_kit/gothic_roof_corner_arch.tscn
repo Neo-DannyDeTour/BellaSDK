@@ -1,0 +1,57 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/gothic_roof_corner_arch.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/wet_sewer_masonry/wet_sewer_masonry.tres" id="2_masonry"]
+[ext_resource type="Material" uid="uid://5n1h1qe3ugur" path="res://assets/materials/stone_wall_masonry/stone_wall_masonry.tres" id="3_stone"]
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColStubX"]
+points = PackedVector3Array(-1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.75, -1.0, 4.0, 1.0, 1.0, 4.0, 1.0, 1.0, 4.0, 0.75)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColStubY"]
+points = PackedVector3Array(-1.0, 0.0, 1.0, -1.0, 0.0, -1.0, -0.75, 0.0, -1.0, -1.0, 4.0, 1.0, -1.0, 4.0, -1.0, -0.75, 4.0, -1.0)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColArc0"]
+points = PackedVector3Array(-1.0, 0.0, 1.0, -0.75, 0.0, -1.0, -0.61679, 0.0, -0.3303, -1.0, 4.0, 1.0, -0.75, 4.0, -1.0, -0.61679, 4.0, -0.3303)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColArc1"]
+points = PackedVector3Array(-1.0, 0.0, 1.0, -0.61679, 0.0, -0.3303, -0.23744, 0.0, 0.23744, -1.0, 4.0, 1.0, -0.61679, 4.0, -0.3303, -0.23744, 4.0, 0.23744)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColArc2"]
+points = PackedVector3Array(-1.0, 0.0, 1.0, -0.23744, 0.0, 0.23744, 0.3303, 0.0, 0.61679, -1.0, 4.0, 1.0, -0.23744, 4.0, 0.23744, 0.3303, 4.0, 0.61679)
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColArc3"]
+points = PackedVector3Array(-1.0, 0.0, 1.0, 0.3303, 0.0, 0.61679, 1.0, 0.0, 0.75, -1.0, 4.0, 1.0, 0.3303, 4.0, 0.61679, 1.0, 4.0, 0.75)
+
+[node name="GothicRoofCornerArch" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="gothic_roof_corner_arch_masonry" parent="Model" index="0"]
+layers = 1
+material_override = ExtResource("2_masonry")
+
+[node name="gothic_roof_corner_arch_trim" parent="Model" index="1"]
+layers = 1
+material_override = ExtResource("3_stone")
+
+[node name="ColStubX" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColStubX")
+
+[node name="ColStubY" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColStubY")
+
+[node name="ColArc0" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColArc0")
+
+[node name="ColArc1" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColArc1")
+
+[node name="ColArc2" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColArc2")
+
+[node name="ColArc3" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColArc3")
+
+[editable path="Model"]

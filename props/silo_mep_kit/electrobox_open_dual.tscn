@@ -1,0 +1,20 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/silo_mep_kit/electrobox_open_dual.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="2_rusted_steel"]
+[ext_resource type="Material" path="res://assets/materials/conduit_ribbed_metal/conduit_ribbed_metal.tres" id="3_conduit"]
+[ext_resource type="Material" path="res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres" id="4_dark_iron"]
+[ext_resource type="Material" path="res://assets/materials/ribbed_black_cable_rubber/ribbed_black_cable_rubber.tres" id="5_cable"]
+
+[node name="ElectroboxOpenDual" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="electrobox_open_dual" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_rusted_steel")
+surface_material_override/1 = ExtResource("3_conduit")
+surface_material_override/2 = ExtResource("4_dark_iron")
+surface_material_override/6 = ExtResource("5_cable")
+
+[editable path="Model"]

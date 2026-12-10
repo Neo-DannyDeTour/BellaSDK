@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/silo_scaffolding_kit/silo_scaffolding_wall.glb" id="1_mesh"]
+[ext_resource type="Material" path="res://assets/materials/factory_stained_concrete/factory_stained_concrete.tres" id="2_concrete"]
+[ext_resource type="Material" path="res://assets/models/silo_tower_kit/silo_steel.tres" id="3_steel"]
+[ext_resource type="Material" path="res://assets/materials/scaffolding_grate/scaffolding_grate.tres" id="4_grate"]
+
+[node name="SiloScaffoldingWall" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_mesh")]
+
+[node name="silo_scaffolding_wall" parent="Model" index="0"]
+surface_material_override/0 = ExtResource("2_concrete")
+surface_material_override/1 = ExtResource("3_steel")
+surface_material_override/2 = ExtResource("4_grate")
+
+[editable path="Model"]

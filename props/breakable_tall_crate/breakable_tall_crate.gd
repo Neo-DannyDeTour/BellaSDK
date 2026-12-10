@@ -81,6 +81,11 @@ func _exit_tree() -> void:
 		_fade_tween.kill()
 
 
+## Breaks the crate immediately from scripted events or triggers.
+func break_crate() -> void:
+	_trigger_break(global_position + Vector3(0.0, 0.5, 0.0), Vector3(0.0, -2.5, 0.0))
+
+
 ## Applies damage and breaks the crate when health reaches zero.
 func take_damage(amount: float, hit_pos: Vector3, impulse: Vector3 = Vector3.ZERO) -> void:
 	if _is_broken or amount <= 0.0:

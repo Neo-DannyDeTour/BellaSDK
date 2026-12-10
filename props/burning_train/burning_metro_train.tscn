@@ -1,0 +1,182 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/burning_train/burning_metro_train.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/subway_kit/train/metro_car_shell_6m/metro_car_shell_6m.glb" id="2_car"]
+[ext_resource type="Shader" path="res://vfx/fire.gdshader" id="3_fire_shader"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/fire/fire_crackle_loop.wav" id="4_fire_sfx"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_train_fire"]
+noise_type = 3
+frequency = 0.035
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture3D" id="NoiseTexture3D_train_fire"]
+noise = SubResource("FastNoiseLite_train_fire")
+seamless = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_train_fire"]
+render_priority = 0
+shader = ExtResource("3_fire_shader")
+shader_parameter/raymarch_steps = 10
+shader_parameter/sample_jitter = true
+shader_parameter/sample_noise = SubResource("NoiseTexture3D_train_fire")
+shader_parameter/time_scale = 0.85
+shader_parameter/noise_scale = 0.55
+shader_parameter/noise_threshold = 0.36
+shader_parameter/fire_height = 2.4
+shader_parameter/fire_width = 2.2
+shader_parameter/box_center = Vector3(0, 0, 0)
+shader_parameter/sharpness_cutoff = 2.2
+shader_parameter/wind_direction = Vector3(0, 0, -1)
+shader_parameter/wind_strength = 1.4
+shader_parameter/emission_strength = 8.5
+shader_parameter/color_core = Vector3(1, 0.95, 0.75)
+shader_parameter/color_mid = Vector3(1, 0.45, 0.05)
+shader_parameter/color_outer = Vector3(0.75, 0.08, 0.01)
+shader_parameter/color_smoke = Vector3(0.08, 0.06, 0.06)
+
+[sub_resource type="BoxMesh" id="BoxMesh_train_flame"]
+size = Vector3(3.4, 3.2, 5.2)
+
+[sub_resource type="Gradient" id="Gradient_ember"]
+offsets = PackedFloat32Array(0, 0.65, 1)
+colors = PackedColorArray(1, 0.85, 0.35, 1, 1, 0.4, 0.05, 0.8, 0.2, 0.05, 0, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_ember"]
+gradient = SubResource("Gradient_ember")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_embers"]
+emission_shape = 3
+emission_box_extents = Vector3(1.1, 0.5, 8.5)
+direction = Vector3(0, 0.6, -1)
+spread = 28.0
+initial_velocity_min = 3.5
+initial_velocity_max = 8.0
+gravity = Vector3(0, 1.5, -2.0)
+scale_min = 0.5
+scale_max = 1.4
+color_ramp = SubResource("GradientTexture1D_ember")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ember"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(2.0, 1.1, 0.4, 1)
+billboard_mode = 3
+
+[sub_resource type="QuadMesh" id="QuadMesh_ember"]
+material = SubResource("StandardMaterial3D_ember")
+size = Vector2(0.09, 0.09)
+
+[sub_resource type="Gradient" id="Gradient_smoke"]
+offsets = PackedFloat32Array(0, 0.3, 1)
+colors = PackedColorArray(0.15, 0.12, 0.12, 0, 0.1, 0.09, 0.09, 0.65, 0.05, 0.05, 0.05, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_smoke"]
+gradient = SubResource("Gradient_smoke")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_smoke"]
+emission_shape = 3
+emission_box_extents = Vector3(1.0, 0.4, 8.5)
+direction = Vector3(0, 0.8, -1)
+spread = 22.0
+initial_velocity_min = 2.0
+initial_velocity_max = 5.0
+gravity = Vector3(0, 1.2, -1.5)
+scale_min = 1.0
+scale_max = 2.2
+color_ramp = SubResource("GradientTexture1D_smoke")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_smoke"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.14, 0.12, 0.12, 0.7)
+billboard_mode = 3
+
+[sub_resource type="QuadMesh" id="QuadMesh_smoke"]
+material = SubResource("StandardMaterial3D_smoke")
+size = Vector2(1.4, 1.4)
+
+[node name="BurningMetroTrain" type="Node3D" node_paths=PackedStringArray("train_body", "ember_particles", "smoke_particles", "passby_audio", "fire_lights")]
+visible = false
+script = ExtResource("1_script")
+train_body = NodePath("TrainBody")
+ember_particles = NodePath("TrainBody/EmberParticles")
+smoke_particles = NodePath("TrainBody/SmokeParticles")
+passby_audio = NodePath("TrainBody/PassbyAudio")
+fire_lights = [NodePath("TrainBody/FireLightRear"), NodePath("TrainBody/FireLightMid"), NodePath("TrainBody/FireLightFront")]
+
+[node name="TrainBody" type="Node3D" parent="."]
+
+[node name="CarRear" parent="TrainBody" instance=ExtResource("2_car")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -6.2)
+
+[node name="CarMid" parent="TrainBody" instance=ExtResource("2_car")]
+
+[node name="CarFront" parent="TrainBody" instance=ExtResource("2_car")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6.2)
+
+[node name="FlameVolumeRear" type="MeshInstance3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, -6.2)
+layers = 512
+material_override = SubResource("ShaderMaterial_train_fire")
+mesh = SubResource("BoxMesh_train_flame")
+
+[node name="FlameVolumeMid" type="MeshInstance3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+layers = 512
+material_override = SubResource("ShaderMaterial_train_fire")
+mesh = SubResource("BoxMesh_train_flame")
+
+[node name="FlameVolumeFront" type="MeshInstance3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 6.2)
+layers = 512
+material_override = SubResource("ShaderMaterial_train_fire")
+mesh = SubResource("BoxMesh_train_flame")
+
+[node name="EmberParticles" type="GPUParticles3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
+layers = 512
+emitting = false
+amount = 64
+lifetime = 1.4
+fixed_fps = 60
+process_material = SubResource("ParticleProcessMaterial_embers")
+draw_pass_1 = SubResource("QuadMesh_ember")
+
+[node name="SmokeParticles" type="GPUParticles3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+layers = 512
+emitting = false
+amount = 32
+lifetime = 2.0
+fixed_fps = 60
+process_material = SubResource("ParticleProcessMaterial_smoke")
+draw_pass_1 = SubResource("QuadMesh_smoke")
+
+[node name="FireLightRear" type="OmniLight3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, -6.2)
+light_color = Color(1, 0.45, 0.1, 1)
+light_energy = 4.5
+omni_range = 14.0
+
+[node name="FireLightMid" type="OmniLight3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+light_color = Color(1, 0.5, 0.12, 1)
+light_energy = 4.5
+omni_range = 14.0
+
+[node name="FireLightFront" type="OmniLight3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 6.2)
+light_color = Color(1, 0.45, 0.1, 1)
+light_energy = 4.5
+omni_range = 14.0
+
+[node name="PassbyAudio" type="AudioStreamPlayer3D" parent="TrainBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+stream = ExtResource("4_fire_sfx")
+unit_size = 10.0
+max_distance = 55.0
+bus = &"SFX"

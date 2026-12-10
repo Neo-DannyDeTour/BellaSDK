@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/vertical_ceiling_kit/ceiling_pipe_cluster_4m.glb" id="1_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pipes"]
+size = Vector3(4.0, 0.46, 0.92)
+
+[node name="CeilingPipeCluster4m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_pipes")

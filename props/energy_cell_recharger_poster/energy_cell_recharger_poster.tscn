@@ -1,0 +1,61 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Material" uid="uid://ibigmrdowabk" path="res://assets/materials/plywood/plywood.tres" id="1_wood"]
+[ext_resource type="Material" path="res://assets/materials/energy_cell_recharger_poster/energy_cell_recharger_poster.tres" id="2_poster"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_backing"]
+material = ExtResource("1_wood")
+size = Vector3(0.62, 0.896, 0.006)
+
+[sub_resource type="QuadMesh" id="QuadMesh_poster"]
+material = ExtResource("2_poster")
+size = Vector2(0.562, 0.838)
+
+[sub_resource type="BoxMesh" id="BoxMesh_rail_h"]
+material = ExtResource("1_wood")
+size = Vector3(0.624, 0.032, 0.028)
+
+[sub_resource type="BoxMesh" id="BoxMesh_rail_v"]
+material = ExtResource("1_wood")
+size = Vector3(0.032, 0.836, 0.028)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_col"]
+size = Vector3(0.624, 0.9, 0.028)
+
+[node name="EnergyCellRechargerPoster" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="BackingBoard" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.003)
+layers = 1
+mesh = SubResource("BoxMesh_backing")
+
+[node name="PosterFace" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.014)
+layers = 1
+mesh = SubResource("QuadMesh_poster")
+
+[node name="FrameTop" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.434, 0.014)
+layers = 1
+mesh = SubResource("BoxMesh_rail_h")
+
+[node name="FrameBottom" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.434, 0.014)
+layers = 1
+mesh = SubResource("BoxMesh_rail_h")
+
+[node name="FrameLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.296, 0, 0.014)
+layers = 1
+mesh = SubResource("BoxMesh_rail_v")
+
+[node name="FrameRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.296, 0, 0.014)
+layers = 1
+mesh = SubResource("BoxMesh_rail_v")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.014)
+shape = SubResource("BoxShape3D_col")

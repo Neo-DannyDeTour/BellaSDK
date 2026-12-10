@@ -1,0 +1,31 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://props/ceiling_lamp_drum/ceiling_lamp_drum.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://c7blxxjno5eqd" path="res://assets/models/ceiling_lamp_drum/ceiling_lamp_drum.glb" id="2_model"]
+[ext_resource type="Material" path="res://assets/materials/gothic_wrought_metal/gothic_wrought_metal.tres" id="3_iron"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_drum"]
+height = 0.58
+radius = 0.28
+
+[node name="CeilingLampDrum" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_script")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+
+[node name="ceiling_lamp_drum_metal" parent="Model" index="0"]
+material_override = ExtResource("3_iron")
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.68, 0)
+light_color = Color(1, 0.84, 0.62, 1)
+light_energy = 1.6
+omni_range = 8.5
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.29, 0)
+shape = SubResource("CylinderShape3D_drum")
+
+[editable path="Model"]

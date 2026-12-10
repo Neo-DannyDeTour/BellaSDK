@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/silo_trash_kit/trash_dirt_mound.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/crane_stone/crane_stone.tres" id="2_stone"]
+
+[node name="TrashDirtMound" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="trash_dirt_mound" parent="Model" index="0"]
+layers = 1
+surface_material_override/1 = ExtResource("2_stone")
+
+[editable path="Model"]

@@ -1,0 +1,46 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/scaffolding_labyrinth_kit/scaff_bay_open.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/models/silo_tower_kit/silo_steel.tres" id="2_steel"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="3_rusted"]
+[ext_resource type="Material" path="res://assets/materials/scaffolding_grate/scaffolding_grate.tres" id="4_grate"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(2, 0.085, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_post"]
+size = Vector3(0.08, 2.6, 0.08)
+
+[node name="ScaffBayOpen" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="scaff_bay_open" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_steel")
+surface_material_override/1 = ExtResource("3_rusted")
+surface_material_override/2 = ExtResource("4_grate")
+
+[node name="FloorCol" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0425, 0)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="PostColNW" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.96, 1.3, -0.96)
+shape = SubResource("BoxShape3D_post")
+
+[node name="PostColNE" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.96, 1.3, -0.96)
+shape = SubResource("BoxShape3D_post")
+
+[node name="PostColSW" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.96, 1.3, 0.96)
+shape = SubResource("BoxShape3D_post")
+
+[node name="PostColSE" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.96, 1.3, 0.96)
+shape = SubResource("BoxShape3D_post")
+
+[editable path="Model"]

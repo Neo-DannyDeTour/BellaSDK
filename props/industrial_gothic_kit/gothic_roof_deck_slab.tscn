@@ -1,0 +1,33 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/gothic_roof_deck_slab.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/precast_ribbed_roof_concrete/precast_ribbed_roof_concrete.tres" id="2_concrete"]
+[ext_resource type="Material" uid="uid://5n1h1qe3ugur" path="res://assets/materials/stone_wall_masonry/stone_wall_masonry.tres" id="3_stone"]
+[ext_resource type="Material" path="res://assets/materials/gothic_wrought_metal/gothic_wrought_metal.tres" id="4_iron"]
+
+[sub_resource type="BoxShape3D" id="Shape_ColDeckSlab"]
+size = Vector3(8.0, 0.4, 8.0)
+
+[node name="GothicRoofDeckSlab" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="gothic_roof_deck_slab_concrete" parent="Model" index="0"]
+layers = 1
+material_override = ExtResource("2_concrete")
+
+[node name="gothic_roof_deck_slab_stone" parent="Model" index="1"]
+layers = 1
+material_override = ExtResource("3_stone")
+
+[node name="gothic_roof_deck_slab_iron" parent="Model" index="2"]
+layers = 1
+material_override = ExtResource("4_iron")
+
+[node name="ColDeckSlab" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.2, 0.0)
+shape = SubResource("Shape_ColDeckSlab")
+
+[editable path="Model"]

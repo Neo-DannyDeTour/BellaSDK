@@ -1,0 +1,38 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/scaffolding_labyrinth_kit/scaff_floor_deck.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/models/silo_tower_kit/silo_steel.tres" id="2_steel"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="3_rusted"]
+[ext_resource type="Material" path="res://assets/materials/scaffolding_grate/scaffolding_grate.tres" id="4_grate"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_deck"]
+size = Vector3(2, 0.08, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_toe"]
+size = Vector3(0.04, 0.14, 2)
+
+[node name="ScaffFloorDeck" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="scaff_floor_deck" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_steel")
+surface_material_override/1 = ExtResource("3_rusted")
+surface_material_override/2 = ExtResource("4_grate")
+
+[node name="DeckCol" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+shape = SubResource("BoxShape3D_deck")
+
+[node name="ToeBoardLeftCol" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.98, 0.15, 0)
+shape = SubResource("BoxShape3D_toe")
+
+[node name="ToeBoardRightCol" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.98, 0.15, 0)
+shape = SubResource("BoxShape3D_toe")
+
+[editable path="Model"]

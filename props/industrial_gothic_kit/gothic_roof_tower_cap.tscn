@@ -1,0 +1,27 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/gothic_roof_tower_cap.glb" id="1_model"]
+[ext_resource type="Material" path="res://props/industrial_gothic_kit/gothic_slate_standing_seam.tres" id="2_slate"]
+[ext_resource type="Material" path="res://assets/materials/gothic_wrought_metal/gothic_wrought_metal.tres" id="3_iron"]
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_ColConeCap"]
+points = PackedVector3Array(0.0, 4.5, 0.0, 3.2, 0.0, -0.0, 2.77128, 0.0, -1.6, 1.6, 0.0, -2.77128, 0.0, 0.0, -3.2, -1.6, 0.0, -2.77128, -2.77128, 0.0, -1.6, -3.2, 0.0, -0.0, -2.77128, 0.0, 1.6, -1.6, 0.0, 2.77128, -0.0, 0.0, 3.2, 1.6, 0.0, 2.77128, 2.77128, 0.0, 1.6)
+
+[node name="GothicRoofTowerCap" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="gothic_roof_tower_cap_roof" parent="Model" index="0"]
+layers = 1
+material_override = ExtResource("2_slate")
+
+[node name="gothic_roof_tower_cap_finial" parent="Model" index="1"]
+layers = 1
+material_override = ExtResource("3_iron")
+
+[node name="ColConeCap" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_ColConeCap")
+
+[editable path="Model"]

@@ -1,0 +1,37 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" uid="uid://dl61cj0lupfq3" path="res://assets/models/concrete_floor_hole/concrete_rubble_mound.glb" id="1_model"]
+[ext_resource type="Material" uid="uid://0mdh1brhjlil" path="res://assets/materials/aggregate_concrete/aggregate_concrete.tres" id="2_aggregate_concrete"]
+[ext_resource type="Material" uid="uid://ebybtg8xb8jj" path="res://assets/materials/factory_floor_slab/factory_floor_slab.tres" id="3_factory_floor_slab"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="4_rusted_steel"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_MoundBase"]
+size = Vector3(2.0, 0.3, 1.7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_MoundCrown"]
+size = Vector3(1.15, 0.3, 0.95)
+
+[node name="ConcreteRubbleMound" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="concrete_rubble_mound_concrete" parent="Model" index="0"]
+material_override = ExtResource("2_aggregate_concrete")
+
+[node name="concrete_rubble_mound_slab_top" parent="Model" index="0"]
+material_override = ExtResource("3_factory_floor_slab")
+
+[node name="concrete_rubble_mound_rebar" parent="Model" index="0"]
+material_override = ExtResource("4_rusted_steel")
+
+[node name="ColMoundBase" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.15, 0.0)
+shape = SubResource("BoxShape3D_MoundBase")
+
+[node name="ColMoundCrown" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.45, 0.0)
+shape = SubResource("BoxShape3D_MoundCrown")
+
+[editable path="Model"]

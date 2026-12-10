@@ -1,0 +1,18 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/silo_trash_kit/trash_cans_rags_scatter.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/weathered_galvanized_steel/weathered_galvanized_steel.tres" id="2_galv"]
+[ext_resource type="Material" path="res://assets/materials/stained_mattress_ticking/stained_mattress_ticking.tres" id="3_rag"]
+[ext_resource type="Material" path="res://assets/materials/crane_stone/crane_stone.tres" id="4_stone"]
+
+[node name="TrashCansRagsScatter" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="trash_cans_rags_scatter" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_galv")
+surface_material_override/1 = ExtResource("3_rag")
+surface_material_override/2 = ExtResource("4_stone")
+
+[editable path="Model"]

@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/silo_scaffolding_kit/wooden_spiral_staircase_broken.glb" id="1_mesh"]
+[ext_resource type="Material" path="res://assets/materials/weathered_spiral_wood/weathered_spiral_wood.tres" id="2_timber"]
+[ext_resource type="Material" path="res://assets/models/silo_tower_kit/silo_steel.tres" id="3_steel"]
+
+[node name="WoodenSpiralStaircaseBroken" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_mesh")]
+
+[node name="wooden_spiral_staircase_broken" parent="Model" index="0"]
+surface_material_override/0 = ExtResource("2_timber")
+surface_material_override/1 = ExtResource("3_steel")
+
+[editable path="Model"]

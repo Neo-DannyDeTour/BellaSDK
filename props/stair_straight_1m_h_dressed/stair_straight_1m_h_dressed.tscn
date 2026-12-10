@@ -1,0 +1,29 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" uid="uid://dggdds3jthipa" path="res://assets/models/stair_straight_1m_h_dressed/stair_straight_1m_h_dressed.glb" id="1_model"]
+[ext_resource type="Material" path="res://assets/materials/pillar_weathered_concrete/pillar_weathered_concrete.tres" id="2_conc"]
+[ext_resource type="Material" path="res://assets/materials/gothic_wrought_metal/gothic_wrought_metal.tres" id="3_iron"]
+[ext_resource type="Material" path="res://assets/materials/steel_diamond_plate/steel_diamond_plate.tres" id="4_tread"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_ramp"]
+points = PackedVector3Array(-0.75, 0, 0.75, 0.75, 0, 0.75, -0.75, 0, -0.75, 0.75, 0, -0.75, -0.75, 1, -0.75, 0.75, 1, -0.75, -0.75, 1, -0.45, 0.75, 1, -0.45)
+
+[node name="StairStraight1mHDressed" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="stair_concrete_core" parent="Model" index="0"]
+material_override = ExtResource("2_conc")
+
+[node name="stair_steel_stringers" parent="Model" index="1"]
+material_override = ExtResource("3_iron")
+
+[node name="stair_diamond_treads" parent="Model" index="2"]
+material_override = ExtResource("4_tread")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_ramp")
+
+[editable path="Model"]

@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" uid="uid://bwhlkxdqcjfry" path="res://assets/models/concrete_floor_hole/concrete_rubble_cluster_d.glb" id="1_model"]
+[ext_resource type="Material" uid="uid://0mdh1brhjlil" path="res://assets/materials/aggregate_concrete/aggregate_concrete.tres" id="2_aggregate_concrete"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ClusterBox"]
+size = Vector3(0.76, 0.18, 0.54)
+
+[node name="ConcreteRubbleClusterD" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="concrete_rubble_cluster_d_concrete" parent="Model" index="0"]
+material_override = ExtResource("2_aggregate_concrete")
+
+[node name="ColClusterBox" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.09, 0.0)
+shape = SubResource("BoxShape3D_ClusterBox")
+
+[editable path="Model"]

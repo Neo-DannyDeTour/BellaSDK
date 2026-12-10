@@ -1,0 +1,27 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/concrete_stairs_3m5/concrete_stairs_3m5.glb" id="1_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ramp"]
+size = Vector3(6.10328, 0.26, 1.38)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_rail"]
+size = Vector3(6.10328, 0.95, 0.08)
+
+[node name="ConcreteStairs3m5" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Col_Ramp" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.819232, -0.573462, 0, 0.573462, 0.819232, 0, 0, 0, 1, 2.57455, 1.6435, 0)
+shape = SubResource("BoxShape3D_ramp")
+
+[node name="Col_RailLeft" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.819232, -0.573462, 0, 0.573462, 0.819232, 0, 0, 0, 1, 2.22761, 2.13914, -0.72)
+shape = SubResource("BoxShape3D_rail")
+
+[node name="Col_RailRight" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.819232, -0.573462, 0, 0.573462, 0.819232, 0, 0, 0, 1, 2.22761, 2.13914, 0.72)
+shape = SubResource("BoxShape3D_rail")

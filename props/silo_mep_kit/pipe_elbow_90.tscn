@@ -1,0 +1,16 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/silo_mep_kit/pipe_elbow_90.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="2_rusted_steel"]
+[ext_resource type="Material" path="res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres" id="3_dark_iron"]
+
+[node name="PipeElbow90" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="pipe_elbow_90" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_rusted_steel")
+surface_material_override/1 = ExtResource("3_dark_iron")
+
+[editable path="Model"]

@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/crooked_bar_window/crooked_bar_window.glb" id="1_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_window"]
+size = Vector3(5.0, 2.4, 0.24)
+
+[node name="CrookedBarWindow" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_window")

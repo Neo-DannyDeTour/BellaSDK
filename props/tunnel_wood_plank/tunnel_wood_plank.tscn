@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/tunnel_wood_plank/tunnel_wood_plank.glb" id="1_glb"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_plank"]
+size = Vector3(0.62, 0.09, 2.3)
+
+[node name="TunnelWoodPlank" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_plank")

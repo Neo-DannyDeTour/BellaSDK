@@ -11,9 +11,9 @@
 [ext_resource type="PackedScene" path="res://assets/models/breakable_tall_crate/tall_crate_gib_5.glb" id="9_gib5"]
 [ext_resource type="PackedScene" path="res://assets/models/breakable_tall_crate/tall_crate_gib_6.glb" id="10_gib6"]
 [ext_resource type="PackedScene" path="res://assets/models/breakable_tall_crate/tall_crate_gib_7.glb" id="11_gib7"]
-[ext_resource type="Texture2D" path="res://assets/materials/weathered_olive_crate_wood/textures/weathered_olive_crate_wood_albedo.png" id="12_albedo"]
-[ext_resource type="Texture2D" path="res://assets/materials/weathered_olive_crate_wood/textures/weathered_olive_crate_wood_orm.png" id="13_orm"]
-[ext_resource type="Texture2D" path="res://assets/materials/weathered_olive_crate_wood/textures/weathered_olive_crate_wood_normal.png" id="14_normal"]
+[ext_resource type="Texture2D" path="res://assets/materials/aged_crate_wood/textures/aged_crate_wood_albedo.png" id="12_albedo"]
+[ext_resource type="Texture2D" path="res://assets/materials/aged_crate_wood/textures/aged_crate_wood_orm.png" id="13_orm"]
+[ext_resource type="Texture2D" path="res://assets/materials/aged_crate_wood/textures/aged_crate_wood_normal.png" id="14_normal"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_wood"]
 render_priority = 0
@@ -21,6 +21,7 @@ shader = ExtResource("2_shader")
 shader_parameter/albedo_tex = ExtResource("12_albedo")
 shader_parameter/orm_tex = ExtResource("13_orm")
 shader_parameter/normal_tex = ExtResource("14_normal")
+shader_parameter/normal_scale = 0.2
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_intact"]
 size = Vector3(0.65, 1.35, 0.65)

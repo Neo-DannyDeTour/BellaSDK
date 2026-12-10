@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/cave_kit/cave_ceiling_vault_8m.glb" id="1_glb"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_crown"]
+size = Vector3(3.6, 0.75, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_haunch_l"]
+size = Vector3(2.8, 0.85, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_haunch_r"]
+size = Vector3(2.8, 0.85, 8)
+
+[node name="CaveCeilingVault8m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="CollisionCrown" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.125, 0)
+shape = SubResource("BoxShape3D_crown")
+
+[node name="CollisionLeftHaunch" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.882948, -0.469472, 0, 0.469472, 0.882948, 0, 0, 0, 1, -2.7, 1.25, 0)
+shape = SubResource("BoxShape3D_haunch_l")
+
+[node name="CollisionRightHaunch" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.882948, 0.469472, 0, -0.469472, 0.882948, 0, 0, 0, 1, 2.7, 1.25, 0)
+shape = SubResource("BoxShape3D_haunch_r")

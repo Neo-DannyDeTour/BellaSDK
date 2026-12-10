@@ -1,0 +1,29 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/silo_trash_kit/trash_metal_shelving.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres" id="2_dark_iron"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="3_rusted_steel"]
+[ext_resource type="Material" path="res://assets/materials/weathered_cardboard/weathered_cardboard.tres" id="4_cardboard"]
+[ext_resource type="Material" path="res://assets/materials/painted_industrial_metal/painted_industrial_metal.tres" id="5_painted_metal"]
+
+[sub_resource type="BoxShape3D" id="Shape_1"]
+size = Vector3(1.2, 1.85, 0.5)
+
+[node name="TrashMetalShelving" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="trash_metal_shelving" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_dark_iron")
+surface_material_override/1 = ExtResource("3_rusted_steel")
+surface_material_override/2 = ExtResource("4_cardboard")
+surface_material_override/3 = ExtResource("5_painted_metal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.925, 0)
+shape = SubResource("Shape_1")
+
+[editable path="Model"]
