@@ -1,0 +1,86 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/stairs/stair_straight_2m_h.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="2_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(1.5, 0.2, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(1.5, 0.4, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2"]
+size = Vector3(1.5, 0.6, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3"]
+size = Vector3(1.5, 0.8, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4"]
+size = Vector3(1.5, 1, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5"]
+size = Vector3(1.5, 1.2, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_6"]
+size = Vector3(1.5, 1.4, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7"]
+size = Vector3(1.5, 1.6, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8"]
+size = Vector3(1.5, 1.8, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_9"]
+size = Vector3(1.5, 2, 0.3)
+
+[node name="StairStraight2mH" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColStep01" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 1.35)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColStep02" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 1.05)
+shape = SubResource("BoxShape3D_1")
+
+[node name="ColStep03" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0.75)
+shape = SubResource("BoxShape3D_2")
+
+[node name="ColStep04" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.45)
+shape = SubResource("BoxShape3D_3")
+
+[node name="ColStep05" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0.15)
+shape = SubResource("BoxShape3D_4")
+
+[node name="ColStep06" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, -0.15)
+shape = SubResource("BoxShape3D_5")
+
+[node name="ColStep07" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, -0.45)
+shape = SubResource("BoxShape3D_6")
+
+[node name="ColStep08" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, -0.75)
+shape = SubResource("BoxShape3D_7")
+
+[node name="ColStep09" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -1.05)
+shape = SubResource("BoxShape3D_8")
+
+[node name="ColStep10" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -1.35)
+shape = SubResource("BoxShape3D_9")
+
+[editable path="Model"]

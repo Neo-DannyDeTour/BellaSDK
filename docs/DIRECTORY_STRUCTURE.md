@@ -16,6 +16,7 @@ BellaSDK/
 ├── levels/          # Playable level scenes, chunks, testbeds, and blockouts
 ├── npcs/            # Half-Life-style animated NPCs, look-at rigs, and character actors
 ├── player/          # First-person controller, cameras, and player systems
+├── prefabs/         # Lego-style modular level prefab library (StaticBody3D kit pieces)
 ├── props/           # Modular props (gates, crates, etc.)
 ├── scenes/          # Standalone preview and showcase scenes
 ├── shaders/         # Custom `.gdshader` files
@@ -35,6 +36,12 @@ BellaSDK/
 
 - **`assets/`**: Organized under `assets/audio/`, `assets/decals/`, `assets/dev_meshes/`, `assets/fonts/`, `assets/materials/`, `assets/models/`.
 - **`core/`**: Shared systems (`CollisionLayers`, `NodeQuery`, `AudioPool`, `MaterialCache`, `MathUtils`, `Utilities`, `ObjectPool`, `StateMachine`, `Events`, `SaveManager`, `GraphicsManager`, `SpikeForensics`).
+- **`prefabs/`**: Modular level kit on a 1m grid. Each `.tscn` root = `StaticBody3D`
+  (physics layer 1, mask 0, convex collision only, render layer 1, <= 1200 tris).
+  - Subfolders: `materials/` (shared world-triplanar `.tres`), `primitives/`, `architecture/`,
+    `stairs/`, `openings/`, `mep/`, `vertical/`, `rails/`, `gothic/`, `medieval/`.
+  - Source GLBs: `assets/models/prefabs/`. Generators: `tools/blender/prefabs/`.
+  - Gate: `test/unit/test_prefabs_integrity.gd`. Showcase: `scenes/prefabs_showcase.tscn`.
 - **`tools/`**:
   - `tools/blender/`: Headless Blender generators (`run.py`, `postprocess_trellis.py`, `common/`).
   - `tools/scripts/`: Asset & lint scripts (`trellis_asset_gen.py`, `colab_asset_sync.py`, `format_and_lint.sh`).

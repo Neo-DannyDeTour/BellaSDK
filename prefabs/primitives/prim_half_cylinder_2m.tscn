@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/primitives/prim_half_cylinder_2m.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="2_mat"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_0"]
+points = PackedVector3Array(1, 0, 0.5, 0.95106, 0, 0.19098, 0.80902, 0, -0.08779, 0.58779, 0, -0.30902, 0.30902, 0, -0.45106, 0, 0, -0.5, -0.30902, 0, -0.45106, -0.58779, 0, -0.30902, -0.80902, 0, -0.08779, -0.95106, 0, 0.19098, -1, 0, 0.5, 1, 2, 0.5, 0.95106, 2, 0.19098, 0.80902, 2, -0.08779, 0.58779, 2, -0.30902, 0.30902, 2, -0.45106, 0, 2, -0.5, -0.30902, 2, -0.45106, -0.58779, 2, -0.30902, -0.80902, 2, -0.08779, -0.95106, 2, 0.19098, -1, 2, 0.5)
+
+[node name="PrimHalfCylinder2m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColHalfCyl" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_0")
+
+[editable path="Model"]

@@ -1,0 +1,42 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/gothic/gothic_rib_vault_quad_4m.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_gothic_stone.tres" id="2_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(0.36, 1.5, 0.36)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(4, 0.3, 4)
+
+[node name="GothicRibVaultQuad4m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColCornerNW" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.82, 0.75, -1.82)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColCornerNE" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.82, 0.75, -1.82)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColCornerSW" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.82, 0.75, 1.82)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColCornerSE" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.82, 0.75, 1.82)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColVaultCap" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.45, 0)
+shape = SubResource("BoxShape3D_1")
+
+[editable path="Model"]

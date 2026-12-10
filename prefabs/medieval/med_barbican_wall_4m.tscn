@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/medieval/med_barbican_wall_4m.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_gothic_stone.tres" id="2_mat"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_0"]
+points = PackedVector3Array(-2, 0, 0.625, -2, 0, -0.625, -2, 4, -0.625, -2, 4, 0.275, -2, 1.8, 0.275, 2, 0, 0.625, 2, 0, -0.625, 2, 4, -0.625, 2, 4, 0.275, 2, 1.8, 0.275)
+
+[node name="MedBarbicanWall4m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColBarbicanWall" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_0")
+
+[editable path="Model"]

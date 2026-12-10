@@ -1,0 +1,57 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/medieval/med_hammerbeam_truss_6m.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="2_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(0.24, 1.4, 0.26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(1.5, 0.24, 0.26)
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_2"]
+points = PackedVector3Array(-2.93592, 1.36059, 0.13, 0.06408, 3.51059, 0.13, -0.06408, 3.68941, 0.13, -3.06408, 1.53941, 0.13, -2.93592, 1.36059, -0.13, 0.06408, 3.51059, -0.13, -0.06408, 3.68941, -0.13, -3.06408, 1.53941, -0.13)
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_5"]
+points = PackedVector3Array(3.06408, 1.53941, 0.13, 0.06408, 3.68941, 0.13, -0.06408, 3.51059, 0.13, 2.93592, 1.36059, 0.13, 3.06408, 1.53941, -0.13, 0.06408, 3.68941, -0.13, -0.06408, 3.51059, -0.13, 2.93592, 1.36059, -0.13)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4"]
+size = Vector3(3.4, 0.22, 0.26)
+
+[node name="MedHammerbeamTruss6m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColWallPostL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.88, 0.7, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColHammerL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.25, 1.4, 0)
+shape = SubResource("BoxShape3D_1")
+
+[node name="ColRafterL" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_2")
+
+[node name="ColWallPostR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.88, 0.7, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColHammerR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.25, 1.4, 0)
+shape = SubResource("BoxShape3D_1")
+
+[node name="ColRafterR" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_5")
+
+[node name="Collar" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.55, 0)
+shape = SubResource("BoxShape3D_4")
+
+[editable path="Model"]

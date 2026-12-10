@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" uid="uid://w7op1w5ebuwm" path="res://assets/images/dev_textures/dev_texture_1024.png" id="1_albedo"]
+
+[resource]
+resource_name = "prefab_gothic_stone"
+albedo_color = Color(0.68, 0.7, 0.72, 1)
+albedo_texture = ExtResource("1_albedo")
+roughness = 0.95
+uv1_scale = Vector3(0.125, 0.125, 0.125)
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 5

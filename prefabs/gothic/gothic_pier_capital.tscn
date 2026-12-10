@@ -1,0 +1,24 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/gothic/gothic_pier_capital.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_gothic_stone.tres" id="2_mat"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_0"]
+height = 0.6
+radius = 0.6
+
+[node name="GothicPierCapital" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColCapital" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+shape = SubResource("CylinderShape3D_0")
+
+[editable path="Model"]

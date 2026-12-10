@@ -1,0 +1,66 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/mep/vent_l_small.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_mep_dark.tres" id="2_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(1.43, 0.08, 1.36)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(1.36, 0.08, 0.07)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2"]
+size = Vector3(1.43, 1.2, 0.08)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3"]
+size = Vector3(0.08, 1.2, 1.35)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4"]
+size = Vector3(0.15, 1.2, 0.08)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5"]
+size = Vector3(0.08, 1.2, 0.07)
+
+[node name="VentLSmall" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColFloorX" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.04, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColFloorY" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, -0.715)
+shape = SubResource("BoxShape3D_1")
+
+[node name="ColCeilX" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 1.32, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColCeilY" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.32, -0.715)
+shape = SubResource("BoxShape3D_1")
+
+[node name="ColWallOuterY" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.68, 0.64)
+shape = SubResource("BoxShape3D_2")
+
+[node name="ColWallOuterX" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.64, 0.68, -0.075)
+shape = SubResource("BoxShape3D_3")
+
+[node name="ColWallInnerX" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.675, 0.68, -0.64)
+shape = SubResource("BoxShape3D_4")
+
+[node name="ColWallInnerY" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.64, 0.68, -0.715)
+shape = SubResource("BoxShape3D_5")
+
+[editable path="Model"]

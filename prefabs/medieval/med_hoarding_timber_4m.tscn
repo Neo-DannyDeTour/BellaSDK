@@ -1,0 +1,61 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/medieval/med_hoarding_timber_4m.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="2_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(4, 0.34, 0.7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(4, 0.93, 0.08)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2"]
+size = Vector3(4, 0.4, 0.08)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3"]
+size = Vector3(0.85, 0.6, 0.08)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4"]
+size = Vector3(1.9, 0.6, 0.08)
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_6"]
+points = PackedVector3Array(-2, 2.1, 1.05, 2, 2.1, 1.05, 2, 2.68, -0.4, -2, 2.68, -0.4, -2, 2.22, 1.05, 2, 2.22, 1.05, 2, 2.8, -0.4, -2, 2.8, -0.4)
+
+[node name="MedHoardingTimber4m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColWalkDeck" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.17, -0.05)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColFrontWallLow" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.685, 0.86)
+shape = SubResource("BoxShape3D_1")
+
+[node name="ColFrontWallHigh" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.95, 0.86)
+shape = SubResource("BoxShape3D_2")
+
+[node name="ColFrontWallL" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.575, 1.45, 0.86)
+shape = SubResource("BoxShape3D_3")
+
+[node name="ColFrontWallC" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0.86)
+shape = SubResource("BoxShape3D_4")
+
+[node name="ColFrontWallR" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.575, 1.45, 0.86)
+shape = SubResource("BoxShape3D_3")
+
+[node name="ColSlopedRoof" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_6")
+
+[editable path="Model"]

@@ -1,0 +1,98 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/medieval/med_stone_stair_straight_2m.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_gothic_stone.tres" id="2_mat"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_0"]
+points = PackedVector3Array(-1, 0, 1.5, -1, 0, -1.5, -1, 2.45, -1.5, -1, 0.45, 1.5, -0.78, 0, 1.5, -0.78, 0, -1.5, -0.78, 2.45, -1.5, -0.78, 0.45, 1.5)
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_1"]
+points = PackedVector3Array(0.78, 0, 1.5, 0.78, 0, -1.5, 0.78, 2.45, -1.5, 0.78, 0.45, 1.5, 1, 0, 1.5, 1, 0, -1.5, 1, 2.45, -1.5, 1, 0.45, 1.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2"]
+size = Vector3(1.56, 0.2, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3"]
+size = Vector3(1.56, 0.4, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4"]
+size = Vector3(1.56, 0.6, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5"]
+size = Vector3(1.56, 0.8, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_6"]
+size = Vector3(1.56, 1, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7"]
+size = Vector3(1.56, 1.2, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8"]
+size = Vector3(1.56, 1.4, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_9"]
+size = Vector3(1.56, 1.6, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_10"]
+size = Vector3(1.56, 1.8, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_11"]
+size = Vector3(1.56, 2, 0.3)
+
+[node name="MedStoneStairStraight2m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColCheekL" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_0")
+
+[node name="ColCheekR" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_1")
+
+[node name="ColStep01" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 1.35)
+shape = SubResource("BoxShape3D_2")
+
+[node name="ColStep02" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 1.05)
+shape = SubResource("BoxShape3D_3")
+
+[node name="ColStep03" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0.75)
+shape = SubResource("BoxShape3D_4")
+
+[node name="ColStep04" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.45)
+shape = SubResource("BoxShape3D_5")
+
+[node name="ColStep05" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0.15)
+shape = SubResource("BoxShape3D_6")
+
+[node name="ColStep06" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, -0.15)
+shape = SubResource("BoxShape3D_7")
+
+[node name="ColStep07" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, -0.45)
+shape = SubResource("BoxShape3D_8")
+
+[node name="ColStep08" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, -0.75)
+shape = SubResource("BoxShape3D_9")
+
+[node name="ColStep09" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -1.05)
+shape = SubResource("BoxShape3D_10")
+
+[node name="ColStep10" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -1.35)
+shape = SubResource("BoxShape3D_11")
+
+[editable path="Model"]

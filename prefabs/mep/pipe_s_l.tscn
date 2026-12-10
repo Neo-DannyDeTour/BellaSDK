@@ -1,0 +1,31 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/mep/pipe_s_l.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_mep_dark.tres" id="2_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(1.08, 0.4, 0.4)
+
+[node name="PipeSL" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColBend0" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.96593, 0, 0.25882, 0, 1, 0, -0.25882, 0, 0.96593, -0.74118, 0.2, -0.03407)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColBend1" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.70711, 0, 0.70711, 0, 1, 0, -0.70711, 0, 0.70711, -0.29289, 0.2, -0.29289)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColBend2" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.25882, 0, 0.96593, 0, 1, 0, -0.96593, 0, 0.25882, -0.03407, 0.2, -0.74118)
+shape = SubResource("BoxShape3D_0")
+
+[editable path="Model"]

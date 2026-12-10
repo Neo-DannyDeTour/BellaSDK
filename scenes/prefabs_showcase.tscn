@@ -1,0 +1,2349 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_arch_semicircle_4m.tscn" id="1_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_beam_4m.tscn" id="2_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_block_l_2m.tscn" id="3_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_block_t_2m.tscn" id="4_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_block_u_2m.tscn" id="5_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_block_x_2m.tscn" id="6_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_capsule_1x2.tscn" id="7_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_chamfer_cube_2m.tscn" id="8_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_chamfer_pillar_4m.tscn" id="9_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_cube_1m.tscn" id="10_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_cube_2m.tscn" id="11_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_cube_4m.tscn" id="12_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_cylinder_1x2.tscn" id="13_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_cylinder_1x4.tscn" id="14_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_dome_half_4m.tscn" id="15_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_frustum_2m.tscn" id="16_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_half_cylinder_2m.tscn" id="17_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_hex_prism_4m.tscn" id="18_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_oct_prism_4m.tscn" id="19_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_pillar_sq_4m.tscn" id="20_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_prism_2m.tscn" id="21_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_pyramid_2m.tscn" id="22_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_quarter_cylinder_2m.tscn" id="23_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_quarter_pipe_2m.tscn" id="24_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_ramp_curved_4m.tscn" id="25_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_slab_1x1.tscn" id="26_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_slab_2x2.tscn" id="27_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_slab_4x2.tscn" id="28_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_slab_4x4.tscn" id="29_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_sphere_1m.tscn" id="30_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_torus_2m.tscn" id="31_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_tube_hollow_2m.tscn" id="32_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wall_2x3.tscn" id="33_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wall_4x3.tscn" id="34_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wall_4x4.tscn" id="35_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wall_low_2x1.tscn" id="36_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wedge_1x1.tscn" id="37_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wedge_2x1.tscn" id="38_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wedge_4x2.tscn" id="39_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wedge_corner_in_2m.tscn" id="40_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_wedge_corner_out_2m.tscn" id="41_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_catwalk_corner_2m.tscn" id="42_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_catwalk_straight_4m.tscn" id="43_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_column_capital_base_4m.tscn" id="44_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_column_cut_4m.tscn" id="45_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_column_edge_4m.tscn" id="46_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_in_10seg.tscn" id="47_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_in_12seg.tscn" id="48_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_in_4seg.tscn" id="49_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_in_6seg.tscn" id="50_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_in_8seg.tscn" id="51_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_out_10seg.tscn" id="52_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_out_12seg.tscn" id="53_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_out_4seg.tscn" id="54_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_out_6seg.tscn" id="55_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_corner_out_8seg.tscn" id="56_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_landing_2x2.tscn" id="57_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_spiral_180_2m_h.tscn" id="58_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_spiral_360_4m_h.tscn" id="59_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_spiral_90_1m_h.tscn" id="60_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_straight_1m_h.tscn" id="61_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_straight_2m_h.tscn" id="62_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_straight_2m_h_clip.tscn" id="63_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_straight_3m_h.tscn" id="64_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_straight_4m_h.tscn" id="65_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/stairs/stair_straight_4m_h_clip.tscn" id="66_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_fence_exterior_2m.tscn" id="67_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_fence_interior_2m.tscn" id="68_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_frame_apartment.tscn" id="69_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_frame_double_ar.tscn" id="70_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_frame_single_ar.tscn" id="71_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_frame_windows.tscn" id="72_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_wall_double_4x3.tscn" id="73_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_wall_double_4x4.tscn" id="74_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_wall_single_4x3.tscn" id="75_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/door_wall_single_4x4.tscn" id="76_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_1x1_thick.tscn" id="77_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_1x1_thin.tscn" id="78_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_1x2_thick.tscn" id="79_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_1x2_thin.tscn" id="80_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_2x2_thick.tscn" id="81_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_2x2_thin.tscn" id="82_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_3x2_thick.tscn" id="83_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_3x2_thin.tscn" id="84_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_apartment_4x3.tscn" id="85_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/openings/window_wall_courtyard_4x4.tscn" id="86_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_l_connector.tscn" id="87_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_l_i_2m.tscn" id="88_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_l_l.tscn" id="89_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_l_t.tscn" id="90_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_l_x.tscn" id="91_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_s_connector.tscn" id="92_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_s_i_2m.tscn" id="93_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_s_l.tscn" id="94_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_s_t.tscn" id="95_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/pipe_s_x.tscn" id="96_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_bend.tscn" id="97_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_cube.tscn" id="98_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_i_2m.tscn" id="99_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_i_closed.tscn" id="100_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_i_connectors.tscn" id="101_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_l.tscn" id="102_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_l_small.tscn" id="103_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_open_1.tscn" id="104_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_open_2.tscn" id="105_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_open_end.tscn" id="106_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_t.tscn" id="107_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/mep/vent_x.tscn" id="108_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/elevator_cage_2x2.tscn" id="109_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/elevator_freight_3x3.tscn" id="110_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/elevator_shaft_4m.tscn" id="111_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/elevator_silo_2x2.tscn" id="112_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/ladder_metal_2m.tscn" id="113_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/ladder_metal_4m.tscn" id="114_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/ladder_metal_8m.tscn" id="115_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/ladder_rung_2m.tscn" id="116_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/vertical/ladder_wood_3m.tscn" id="117_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/rails/train_track_curve_90.tscn" id="118_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/rails/train_track_i_4m.tscn" id="119_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/rails/train_track_x.tscn" id="120_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/rails/train_track_y.tscn" id="121_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_ambulatory_bay_4m.tscn" id="122_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_apse_half_6m.tscn" id="123_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_arch_equilateral_4m.tscn" id="124_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_arch_lancet_2m.tscn" id="125_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_arch_lancet_4m.tscn" id="126_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_arch_ogee_2m.tscn" id="127_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_arch_tudor_4m.tscn" id="128_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_balustrade_quatrefoil_2m.tscn" id="129_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_barrel_vault_pointed_4m.tscn" id="130_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_battlement_4m.tscn" id="131_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_blind_arcade_4m.tscn" id="132_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_buttress_wall_4m.tscn" id="133_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_choir_screen_4m.tscn" id="134_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_clerestory_window_bay_4m.tscn" id="135_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_cloister_arcade_4m.tscn" id="136_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_clustered_pier_4m.tscn" id="137_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_corbel_bracket.tscn" id="138_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_cornice_molding_4m.tscn" id="139_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_crocket_finial.tscn" id="140_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_door_frame_lancet.tscn" id="141_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_door_wall_lancet_4x4.tscn" id="142_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_flying_buttress_4m.tscn" id="143_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_gable_wimperg.tscn" id="144_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_gargoyle_spout_block.tscn" id="145_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_keystone_pointed.tscn" id="146_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_lych_gate_frame.tscn" id="147_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_pendentive_4m.tscn" id="148_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_pier_base_plinth.tscn" id="149_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_pier_capital.tscn" id="150_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_pinnacle_spire.tscn" id="151_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_piscina_niche.tscn" id="152_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_rib_vault_fan_4m.tscn" id="153_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_rib_vault_quad_4m.tscn" id="154_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_rib_vault_sexpartite_4m.tscn" id="155_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_sedilia_niche.tscn" id="156_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_spire_octagonal_8m.tscn" id="157_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_squinch_corner_4m.tscn" id="158_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_triforium_arcade_4m.tscn" id="159_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_vault_boss.tscn" id="160_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_vault_rib_diagonal_4m.tscn" id="161_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_voussoir_block.tscn" id="162_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_window_lancet_1x3.tscn" id="163_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_window_lancet_twin_2x3.tscn" id="164_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_window_quatrefoil_2m.tscn" id="165_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_window_rose_3m.tscn" id="166_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/gothic/gothic_window_trefoil_2m.tscn" id="167_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_arch_horseshoe_2m.tscn" id="168_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_arch_round_2m.tscn" id="169_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_arch_round_4m.tscn" id="170_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_arch_segmental_4m.tscn" id="171_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_arrow_slit_wall_2x3.tscn" id="172_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_barbican_wall_4m.tscn" id="173_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_barrel_vault_round_4m.tscn" id="174_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_chimney_stack_4m.tscn" id="175_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_crenel_gap_wall_4m.tscn" id="176_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_crenellation_merlon.tscn" id="177_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_cross_slit_wall_2x3.tscn" id="178_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_crown_post_truss_4m.tscn" id="179_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_curtain_wall_4x6.tscn" id="180_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_cushion_capital.tscn" id="181_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_dogtooth_molding_4m.tscn" id="182_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_drawbridge_deck_4x8.tscn" id="183_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_fireplace_hooded.tscn" id="184_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_garderobe_corbel.tscn" id="185_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_gatehouse_arch_6x6.tscn" id="186_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_groin_vault_4m.tscn" id="187_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_hammerbeam_truss_6m.tscn" id="188_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_hoarding_timber_4m.tscn" id="189_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_jettied_upper_floor_4m.tscn" id="190_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_machicolation_4m.tscn" id="191_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_murder_hole_slab_2x2.tscn" id="192_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_portcullis_slot_frame.tscn" id="193_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_spiral_newel_stair_4m.tscn" id="194_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_stone_stair_straight_2m.tscn" id="195_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_timber_frame_wall_4x3.tscn" id="196_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_tower_cap_battlement.tscn" id="197_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_tower_cap_conical.tscn" id="198_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_tower_round_6m_seg.tscn" id="199_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_tower_square_6m_seg.tscn" id="200_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_turret_corbelled_2m.tscn" id="201_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_wall_walk_4m.tscn" id="202_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_well_round.tscn" id="203_prefab"]
+[ext_resource type="PackedScene" path="res://prefabs/medieval/med_window_seat_embrasure.tscn" id="204_prefab"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+tonemap_mode = 2
+
+[node name="PrefabsShowcase" type="Node3D"]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 10, 0)
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_main")
+
+[node name="Grid" type="Node3D" parent="."]
+
+[node name="Category_Primitives" type="Node3D" parent="Grid"]
+
+[node name="Header_Primitives" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 0)
+billboard = 1
+text = "PRIMITIVES (41)"
+font_size = 96
+outline_size = 12
+
+[node name="PrimArchSemicircle4m" parent="Grid/Category_Primitives" instance=ExtResource("1_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="Label_PrimArchSemicircle4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 3)
+billboard = 1
+text = "prim_arch_semicircle_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimBeam4m" parent="Grid/Category_Primitives" instance=ExtResource("2_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 0)
+
+[node name="Label_PrimBeam4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 3)
+billboard = 1
+text = "prim_beam_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimBlockL2m" parent="Grid/Category_Primitives" instance=ExtResource("3_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 0)
+
+[node name="Label_PrimBlockL2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 3)
+billboard = 1
+text = "prim_block_l_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimBlockT2m" parent="Grid/Category_Primitives" instance=ExtResource("4_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 0)
+
+[node name="Label_PrimBlockT2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 3)
+billboard = 1
+text = "prim_block_t_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimBlockU2m" parent="Grid/Category_Primitives" instance=ExtResource("5_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 0)
+
+[node name="Label_PrimBlockU2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 3)
+billboard = 1
+text = "prim_block_u_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimBlockX2m" parent="Grid/Category_Primitives" instance=ExtResource("6_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 0)
+
+[node name="Label_PrimBlockX2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 3)
+billboard = 1
+text = "prim_block_x_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimCapsule1x2" parent="Grid/Category_Primitives" instance=ExtResource("7_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 0)
+
+[node name="Label_PrimCapsule1x2" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 3)
+billboard = 1
+text = "prim_capsule_1x2"
+font_size = 48
+outline_size = 8
+
+[node name="PrimChamferCube2m" parent="Grid/Category_Primitives" instance=ExtResource("8_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 0)
+
+[node name="Label_PrimChamferCube2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 3)
+billboard = 1
+text = "prim_chamfer_cube_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimChamferPillar4m" parent="Grid/Category_Primitives" instance=ExtResource("9_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 7)
+
+[node name="Label_PrimChamferPillar4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 10)
+billboard = 1
+text = "prim_chamfer_pillar_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimCube1m" parent="Grid/Category_Primitives" instance=ExtResource("10_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 7)
+
+[node name="Label_PrimCube1m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 10)
+billboard = 1
+text = "prim_cube_1m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimCube2m" parent="Grid/Category_Primitives" instance=ExtResource("11_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 7)
+
+[node name="Label_PrimCube2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 10)
+billboard = 1
+text = "prim_cube_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimCube4m" parent="Grid/Category_Primitives" instance=ExtResource("12_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 7)
+
+[node name="Label_PrimCube4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 10)
+billboard = 1
+text = "prim_cube_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimCylinder1x2" parent="Grid/Category_Primitives" instance=ExtResource("13_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 7)
+
+[node name="Label_PrimCylinder1x2" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 10)
+billboard = 1
+text = "prim_cylinder_1x2"
+font_size = 48
+outline_size = 8
+
+[node name="PrimCylinder1x4" parent="Grid/Category_Primitives" instance=ExtResource("14_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 7)
+
+[node name="Label_PrimCylinder1x4" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 10)
+billboard = 1
+text = "prim_cylinder_1x4"
+font_size = 48
+outline_size = 8
+
+[node name="PrimDomeHalf4m" parent="Grid/Category_Primitives" instance=ExtResource("15_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 7)
+
+[node name="Label_PrimDomeHalf4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 10)
+billboard = 1
+text = "prim_dome_half_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimFrustum2m" parent="Grid/Category_Primitives" instance=ExtResource("16_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 7)
+
+[node name="Label_PrimFrustum2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 10)
+billboard = 1
+text = "prim_frustum_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimHalfCylinder2m" parent="Grid/Category_Primitives" instance=ExtResource("17_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 14)
+
+[node name="Label_PrimHalfCylinder2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 17)
+billboard = 1
+text = "prim_half_cylinder_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimHexPrism4m" parent="Grid/Category_Primitives" instance=ExtResource("18_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 14)
+
+[node name="Label_PrimHexPrism4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 17)
+billboard = 1
+text = "prim_hex_prism_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimOctPrism4m" parent="Grid/Category_Primitives" instance=ExtResource("19_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 14)
+
+[node name="Label_PrimOctPrism4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 17)
+billboard = 1
+text = "prim_oct_prism_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimPillarSq4m" parent="Grid/Category_Primitives" instance=ExtResource("20_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 14)
+
+[node name="Label_PrimPillarSq4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 17)
+billboard = 1
+text = "prim_pillar_sq_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimPrism2m" parent="Grid/Category_Primitives" instance=ExtResource("21_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 14)
+
+[node name="Label_PrimPrism2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 17)
+billboard = 1
+text = "prim_prism_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimPyramid2m" parent="Grid/Category_Primitives" instance=ExtResource("22_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 14)
+
+[node name="Label_PrimPyramid2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 17)
+billboard = 1
+text = "prim_pyramid_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimQuarterCylinder2m" parent="Grid/Category_Primitives" instance=ExtResource("23_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 14)
+
+[node name="Label_PrimQuarterCylinder2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 17)
+billboard = 1
+text = "prim_quarter_cylinder_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimQuarterPipe2m" parent="Grid/Category_Primitives" instance=ExtResource("24_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 14)
+
+[node name="Label_PrimQuarterPipe2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 17)
+billboard = 1
+text = "prim_quarter_pipe_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimRampCurved4m" parent="Grid/Category_Primitives" instance=ExtResource("25_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 21)
+
+[node name="Label_PrimRampCurved4m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 24)
+billboard = 1
+text = "prim_ramp_curved_4m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimSlab1x1" parent="Grid/Category_Primitives" instance=ExtResource("26_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 21)
+
+[node name="Label_PrimSlab1x1" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 24)
+billboard = 1
+text = "prim_slab_1x1"
+font_size = 48
+outline_size = 8
+
+[node name="PrimSlab2x2" parent="Grid/Category_Primitives" instance=ExtResource("27_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 21)
+
+[node name="Label_PrimSlab2x2" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 24)
+billboard = 1
+text = "prim_slab_2x2"
+font_size = 48
+outline_size = 8
+
+[node name="PrimSlab4x2" parent="Grid/Category_Primitives" instance=ExtResource("28_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 21)
+
+[node name="Label_PrimSlab4x2" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 24)
+billboard = 1
+text = "prim_slab_4x2"
+font_size = 48
+outline_size = 8
+
+[node name="PrimSlab4x4" parent="Grid/Category_Primitives" instance=ExtResource("29_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 21)
+
+[node name="Label_PrimSlab4x4" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 24)
+billboard = 1
+text = "prim_slab_4x4"
+font_size = 48
+outline_size = 8
+
+[node name="PrimSphere1m" parent="Grid/Category_Primitives" instance=ExtResource("30_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 21)
+
+[node name="Label_PrimSphere1m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 24)
+billboard = 1
+text = "prim_sphere_1m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimTorus2m" parent="Grid/Category_Primitives" instance=ExtResource("31_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 21)
+
+[node name="Label_PrimTorus2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 24)
+billboard = 1
+text = "prim_torus_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimTubeHollow2m" parent="Grid/Category_Primitives" instance=ExtResource("32_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 21)
+
+[node name="Label_PrimTubeHollow2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 24)
+billboard = 1
+text = "prim_tube_hollow_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWall2x3" parent="Grid/Category_Primitives" instance=ExtResource("33_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 28)
+
+[node name="Label_PrimWall2x3" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 31)
+billboard = 1
+text = "prim_wall_2x3"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWall4x3" parent="Grid/Category_Primitives" instance=ExtResource("34_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 28)
+
+[node name="Label_PrimWall4x3" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 31)
+billboard = 1
+text = "prim_wall_4x3"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWall4x4" parent="Grid/Category_Primitives" instance=ExtResource("35_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 28)
+
+[node name="Label_PrimWall4x4" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 31)
+billboard = 1
+text = "prim_wall_4x4"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWallLow2x1" parent="Grid/Category_Primitives" instance=ExtResource("36_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 28)
+
+[node name="Label_PrimWallLow2x1" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 31)
+billboard = 1
+text = "prim_wall_low_2x1"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWedge1x1" parent="Grid/Category_Primitives" instance=ExtResource("37_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 28)
+
+[node name="Label_PrimWedge1x1" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 31)
+billboard = 1
+text = "prim_wedge_1x1"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWedge2x1" parent="Grid/Category_Primitives" instance=ExtResource("38_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 28)
+
+[node name="Label_PrimWedge2x1" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 31)
+billboard = 1
+text = "prim_wedge_2x1"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWedge4x2" parent="Grid/Category_Primitives" instance=ExtResource("39_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 28)
+
+[node name="Label_PrimWedge4x2" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 31)
+billboard = 1
+text = "prim_wedge_4x2"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWedgeCornerIn2m" parent="Grid/Category_Primitives" instance=ExtResource("40_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 28)
+
+[node name="Label_PrimWedgeCornerIn2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 31)
+billboard = 1
+text = "prim_wedge_corner_in_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PrimWedgeCornerOut2m" parent="Grid/Category_Primitives" instance=ExtResource("41_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 35)
+
+[node name="Label_PrimWedgeCornerOut2m" type="Label3D" parent="Grid/Category_Primitives"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 38)
+billboard = 1
+text = "prim_wedge_corner_out_2m"
+font_size = 48
+outline_size = 8
+
+[node name="Category_Architecture" type="Node3D" parent="Grid"]
+
+[node name="Header_Architecture" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 49)
+billboard = 1
+text = "ARCHITECTURE (15)"
+font_size = 96
+outline_size = 12
+
+[node name="ArchCatwalkCorner2m" parent="Grid/Category_Architecture" instance=ExtResource("42_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 49)
+
+[node name="Label_ArchCatwalkCorner2m" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 52)
+billboard = 1
+text = "arch_catwalk_corner_2m"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCatwalkStraight4m" parent="Grid/Category_Architecture" instance=ExtResource("43_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 49)
+
+[node name="Label_ArchCatwalkStraight4m" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 52)
+billboard = 1
+text = "arch_catwalk_straight_4m"
+font_size = 48
+outline_size = 8
+
+[node name="ArchColumnCapitalBase4m" parent="Grid/Category_Architecture" instance=ExtResource("44_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 49)
+
+[node name="Label_ArchColumnCapitalBase4m" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 52)
+billboard = 1
+text = "arch_column_capital_base_4m"
+font_size = 48
+outline_size = 8
+
+[node name="ArchColumnCut4m" parent="Grid/Category_Architecture" instance=ExtResource("45_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 49)
+
+[node name="Label_ArchColumnCut4m" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 52)
+billboard = 1
+text = "arch_column_cut_4m"
+font_size = 48
+outline_size = 8
+
+[node name="ArchColumnEdge4m" parent="Grid/Category_Architecture" instance=ExtResource("46_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 49)
+
+[node name="Label_ArchColumnEdge4m" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 52)
+billboard = 1
+text = "arch_column_edge_4m"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerIn10seg" parent="Grid/Category_Architecture" instance=ExtResource("47_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 49)
+
+[node name="Label_ArchCornerIn10seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 52)
+billboard = 1
+text = "arch_corner_in_10seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerIn12seg" parent="Grid/Category_Architecture" instance=ExtResource("48_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 49)
+
+[node name="Label_ArchCornerIn12seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 52)
+billboard = 1
+text = "arch_corner_in_12seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerIn4seg" parent="Grid/Category_Architecture" instance=ExtResource("49_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 49)
+
+[node name="Label_ArchCornerIn4seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 52)
+billboard = 1
+text = "arch_corner_in_4seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerIn6seg" parent="Grid/Category_Architecture" instance=ExtResource("50_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 56)
+
+[node name="Label_ArchCornerIn6seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 59)
+billboard = 1
+text = "arch_corner_in_6seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerIn8seg" parent="Grid/Category_Architecture" instance=ExtResource("51_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 56)
+
+[node name="Label_ArchCornerIn8seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 59)
+billboard = 1
+text = "arch_corner_in_8seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerOut10seg" parent="Grid/Category_Architecture" instance=ExtResource("52_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 56)
+
+[node name="Label_ArchCornerOut10seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 59)
+billboard = 1
+text = "arch_corner_out_10seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerOut12seg" parent="Grid/Category_Architecture" instance=ExtResource("53_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 56)
+
+[node name="Label_ArchCornerOut12seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 59)
+billboard = 1
+text = "arch_corner_out_12seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerOut4seg" parent="Grid/Category_Architecture" instance=ExtResource("54_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 56)
+
+[node name="Label_ArchCornerOut4seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 59)
+billboard = 1
+text = "arch_corner_out_4seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerOut6seg" parent="Grid/Category_Architecture" instance=ExtResource("55_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 56)
+
+[node name="Label_ArchCornerOut6seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 59)
+billboard = 1
+text = "arch_corner_out_6seg"
+font_size = 48
+outline_size = 8
+
+[node name="ArchCornerOut8seg" parent="Grid/Category_Architecture" instance=ExtResource("56_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 56)
+
+[node name="Label_ArchCornerOut8seg" type="Label3D" parent="Grid/Category_Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 59)
+billboard = 1
+text = "arch_corner_out_8seg"
+font_size = 48
+outline_size = 8
+
+[node name="Category_Stairs" type="Node3D" parent="Grid"]
+
+[node name="Header_Stairs" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 70)
+billboard = 1
+text = "STAIRS (10)"
+font_size = 96
+outline_size = 12
+
+[node name="StairLanding2x2" parent="Grid/Category_Stairs" instance=ExtResource("57_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 70)
+
+[node name="Label_StairLanding2x2" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 73)
+billboard = 1
+text = "stair_landing_2x2"
+font_size = 48
+outline_size = 8
+
+[node name="StairSpiral1802mH" parent="Grid/Category_Stairs" instance=ExtResource("58_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 70)
+
+[node name="Label_StairSpiral1802mH" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 73)
+billboard = 1
+text = "stair_spiral_180_2m_h"
+font_size = 48
+outline_size = 8
+
+[node name="StairSpiral3604mH" parent="Grid/Category_Stairs" instance=ExtResource("59_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 70)
+
+[node name="Label_StairSpiral3604mH" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 73)
+billboard = 1
+text = "stair_spiral_360_4m_h"
+font_size = 48
+outline_size = 8
+
+[node name="StairSpiral901mH" parent="Grid/Category_Stairs" instance=ExtResource("60_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 70)
+
+[node name="Label_StairSpiral901mH" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 73)
+billboard = 1
+text = "stair_spiral_90_1m_h"
+font_size = 48
+outline_size = 8
+
+[node name="StairStraight1mH" parent="Grid/Category_Stairs" instance=ExtResource("61_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 70)
+
+[node name="Label_StairStraight1mH" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 73)
+billboard = 1
+text = "stair_straight_1m_h"
+font_size = 48
+outline_size = 8
+
+[node name="StairStraight2mH" parent="Grid/Category_Stairs" instance=ExtResource("62_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 70)
+
+[node name="Label_StairStraight2mH" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 73)
+billboard = 1
+text = "stair_straight_2m_h"
+font_size = 48
+outline_size = 8
+
+[node name="StairStraight2mHClip" parent="Grid/Category_Stairs" instance=ExtResource("63_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 70)
+
+[node name="Label_StairStraight2mHClip" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 73)
+billboard = 1
+text = "stair_straight_2m_h_clip"
+font_size = 48
+outline_size = 8
+
+[node name="StairStraight3mH" parent="Grid/Category_Stairs" instance=ExtResource("64_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 70)
+
+[node name="Label_StairStraight3mH" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 73)
+billboard = 1
+text = "stair_straight_3m_h"
+font_size = 48
+outline_size = 8
+
+[node name="StairStraight4mH" parent="Grid/Category_Stairs" instance=ExtResource("65_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 77)
+
+[node name="Label_StairStraight4mH" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 80)
+billboard = 1
+text = "stair_straight_4m_h"
+font_size = 48
+outline_size = 8
+
+[node name="StairStraight4mHClip" parent="Grid/Category_Stairs" instance=ExtResource("66_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 77)
+
+[node name="Label_StairStraight4mHClip" type="Label3D" parent="Grid/Category_Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 80)
+billboard = 1
+text = "stair_straight_4m_h_clip"
+font_size = 48
+outline_size = 8
+
+[node name="Category_Openings" type="Node3D" parent="Grid"]
+
+[node name="Header_Openings" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 91)
+billboard = 1
+text = "OPENINGS (20)"
+font_size = 96
+outline_size = 12
+
+[node name="DoorFenceExterior2m" parent="Grid/Category_Openings" instance=ExtResource("67_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 91)
+
+[node name="Label_DoorFenceExterior2m" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 94)
+billboard = 1
+text = "door_fence_exterior_2m"
+font_size = 48
+outline_size = 8
+
+[node name="DoorFenceInterior2m" parent="Grid/Category_Openings" instance=ExtResource("68_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 91)
+
+[node name="Label_DoorFenceInterior2m" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 94)
+billboard = 1
+text = "door_fence_interior_2m"
+font_size = 48
+outline_size = 8
+
+[node name="DoorFrameApartment" parent="Grid/Category_Openings" instance=ExtResource("69_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 91)
+
+[node name="Label_DoorFrameApartment" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 94)
+billboard = 1
+text = "door_frame_apartment"
+font_size = 48
+outline_size = 8
+
+[node name="DoorFrameDoubleAr" parent="Grid/Category_Openings" instance=ExtResource("70_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 91)
+
+[node name="Label_DoorFrameDoubleAr" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 94)
+billboard = 1
+text = "door_frame_double_ar"
+font_size = 48
+outline_size = 8
+
+[node name="DoorFrameSingleAr" parent="Grid/Category_Openings" instance=ExtResource("71_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 91)
+
+[node name="Label_DoorFrameSingleAr" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 94)
+billboard = 1
+text = "door_frame_single_ar"
+font_size = 48
+outline_size = 8
+
+[node name="DoorFrameWindows" parent="Grid/Category_Openings" instance=ExtResource("72_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 91)
+
+[node name="Label_DoorFrameWindows" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 94)
+billboard = 1
+text = "door_frame_windows"
+font_size = 48
+outline_size = 8
+
+[node name="DoorWallDouble4x3" parent="Grid/Category_Openings" instance=ExtResource("73_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 91)
+
+[node name="Label_DoorWallDouble4x3" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 94)
+billboard = 1
+text = "door_wall_double_4x3"
+font_size = 48
+outline_size = 8
+
+[node name="DoorWallDouble4x4" parent="Grid/Category_Openings" instance=ExtResource("74_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 91)
+
+[node name="Label_DoorWallDouble4x4" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 94)
+billboard = 1
+text = "door_wall_double_4x4"
+font_size = 48
+outline_size = 8
+
+[node name="DoorWallSingle4x3" parent="Grid/Category_Openings" instance=ExtResource("75_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 98)
+
+[node name="Label_DoorWallSingle4x3" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 101)
+billboard = 1
+text = "door_wall_single_4x3"
+font_size = 48
+outline_size = 8
+
+[node name="DoorWallSingle4x4" parent="Grid/Category_Openings" instance=ExtResource("76_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 98)
+
+[node name="Label_DoorWallSingle4x4" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 101)
+billboard = 1
+text = "door_wall_single_4x4"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWall1x1Thick" parent="Grid/Category_Openings" instance=ExtResource("77_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 98)
+
+[node name="Label_WindowWall1x1Thick" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 101)
+billboard = 1
+text = "window_wall_1x1_thick"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWall1x1Thin" parent="Grid/Category_Openings" instance=ExtResource("78_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 98)
+
+[node name="Label_WindowWall1x1Thin" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 101)
+billboard = 1
+text = "window_wall_1x1_thin"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWall1x2Thick" parent="Grid/Category_Openings" instance=ExtResource("79_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 98)
+
+[node name="Label_WindowWall1x2Thick" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 101)
+billboard = 1
+text = "window_wall_1x2_thick"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWall1x2Thin" parent="Grid/Category_Openings" instance=ExtResource("80_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 98)
+
+[node name="Label_WindowWall1x2Thin" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 101)
+billboard = 1
+text = "window_wall_1x2_thin"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWall2x2Thick" parent="Grid/Category_Openings" instance=ExtResource("81_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 98)
+
+[node name="Label_WindowWall2x2Thick" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 101)
+billboard = 1
+text = "window_wall_2x2_thick"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWall2x2Thin" parent="Grid/Category_Openings" instance=ExtResource("82_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 98)
+
+[node name="Label_WindowWall2x2Thin" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 101)
+billboard = 1
+text = "window_wall_2x2_thin"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWall3x2Thick" parent="Grid/Category_Openings" instance=ExtResource("83_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 105)
+
+[node name="Label_WindowWall3x2Thick" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 108)
+billboard = 1
+text = "window_wall_3x2_thick"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWall3x2Thin" parent="Grid/Category_Openings" instance=ExtResource("84_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 105)
+
+[node name="Label_WindowWall3x2Thin" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 108)
+billboard = 1
+text = "window_wall_3x2_thin"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWallApartment4x3" parent="Grid/Category_Openings" instance=ExtResource("85_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 105)
+
+[node name="Label_WindowWallApartment4x3" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 108)
+billboard = 1
+text = "window_wall_apartment_4x3"
+font_size = 48
+outline_size = 8
+
+[node name="WindowWallCourtyard4x4" parent="Grid/Category_Openings" instance=ExtResource("86_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 105)
+
+[node name="Label_WindowWallCourtyard4x4" type="Label3D" parent="Grid/Category_Openings"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 108)
+billboard = 1
+text = "window_wall_courtyard_4x4"
+font_size = 48
+outline_size = 8
+
+[node name="Category_MEP" type="Node3D" parent="Grid"]
+
+[node name="Header_MEP" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 119)
+billboard = 1
+text = "MEP (22)"
+font_size = 96
+outline_size = 12
+
+[node name="PipeLConnector" parent="Grid/Category_MEP" instance=ExtResource("87_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 119)
+
+[node name="Label_PipeLConnector" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 122)
+billboard = 1
+text = "pipe_l_connector"
+font_size = 48
+outline_size = 8
+
+[node name="PipeLI2m" parent="Grid/Category_MEP" instance=ExtResource("88_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 119)
+
+[node name="Label_PipeLI2m" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 122)
+billboard = 1
+text = "pipe_l_i_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PipeLL" parent="Grid/Category_MEP" instance=ExtResource("89_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 119)
+
+[node name="Label_PipeLL" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 122)
+billboard = 1
+text = "pipe_l_l"
+font_size = 48
+outline_size = 8
+
+[node name="PipeLT" parent="Grid/Category_MEP" instance=ExtResource("90_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 119)
+
+[node name="Label_PipeLT" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 122)
+billboard = 1
+text = "pipe_l_t"
+font_size = 48
+outline_size = 8
+
+[node name="PipeLX" parent="Grid/Category_MEP" instance=ExtResource("91_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 119)
+
+[node name="Label_PipeLX" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 122)
+billboard = 1
+text = "pipe_l_x"
+font_size = 48
+outline_size = 8
+
+[node name="PipeSConnector" parent="Grid/Category_MEP" instance=ExtResource("92_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 119)
+
+[node name="Label_PipeSConnector" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 122)
+billboard = 1
+text = "pipe_s_connector"
+font_size = 48
+outline_size = 8
+
+[node name="PipeSI2m" parent="Grid/Category_MEP" instance=ExtResource("93_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 119)
+
+[node name="Label_PipeSI2m" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 122)
+billboard = 1
+text = "pipe_s_i_2m"
+font_size = 48
+outline_size = 8
+
+[node name="PipeSL" parent="Grid/Category_MEP" instance=ExtResource("94_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 119)
+
+[node name="Label_PipeSL" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 122)
+billboard = 1
+text = "pipe_s_l"
+font_size = 48
+outline_size = 8
+
+[node name="PipeST" parent="Grid/Category_MEP" instance=ExtResource("95_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 126)
+
+[node name="Label_PipeST" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 129)
+billboard = 1
+text = "pipe_s_t"
+font_size = 48
+outline_size = 8
+
+[node name="PipeSX" parent="Grid/Category_MEP" instance=ExtResource("96_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 126)
+
+[node name="Label_PipeSX" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 129)
+billboard = 1
+text = "pipe_s_x"
+font_size = 48
+outline_size = 8
+
+[node name="VentBend" parent="Grid/Category_MEP" instance=ExtResource("97_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 126)
+
+[node name="Label_VentBend" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 129)
+billboard = 1
+text = "vent_bend"
+font_size = 48
+outline_size = 8
+
+[node name="VentCube" parent="Grid/Category_MEP" instance=ExtResource("98_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 126)
+
+[node name="Label_VentCube" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 129)
+billboard = 1
+text = "vent_cube"
+font_size = 48
+outline_size = 8
+
+[node name="VentI2m" parent="Grid/Category_MEP" instance=ExtResource("99_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 126)
+
+[node name="Label_VentI2m" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 129)
+billboard = 1
+text = "vent_i_2m"
+font_size = 48
+outline_size = 8
+
+[node name="VentIClosed" parent="Grid/Category_MEP" instance=ExtResource("100_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 126)
+
+[node name="Label_VentIClosed" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 129)
+billboard = 1
+text = "vent_i_closed"
+font_size = 48
+outline_size = 8
+
+[node name="VentIConnectors" parent="Grid/Category_MEP" instance=ExtResource("101_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 126)
+
+[node name="Label_VentIConnectors" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 129)
+billboard = 1
+text = "vent_i_connectors"
+font_size = 48
+outline_size = 8
+
+[node name="VentL" parent="Grid/Category_MEP" instance=ExtResource("102_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 126)
+
+[node name="Label_VentL" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 129)
+billboard = 1
+text = "vent_l"
+font_size = 48
+outline_size = 8
+
+[node name="VentLSmall" parent="Grid/Category_MEP" instance=ExtResource("103_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 133)
+
+[node name="Label_VentLSmall" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 136)
+billboard = 1
+text = "vent_l_small"
+font_size = 48
+outline_size = 8
+
+[node name="VentOpen1" parent="Grid/Category_MEP" instance=ExtResource("104_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 133)
+
+[node name="Label_VentOpen1" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 136)
+billboard = 1
+text = "vent_open_1"
+font_size = 48
+outline_size = 8
+
+[node name="VentOpen2" parent="Grid/Category_MEP" instance=ExtResource("105_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 133)
+
+[node name="Label_VentOpen2" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 136)
+billboard = 1
+text = "vent_open_2"
+font_size = 48
+outline_size = 8
+
+[node name="VentOpenEnd" parent="Grid/Category_MEP" instance=ExtResource("106_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 133)
+
+[node name="Label_VentOpenEnd" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 136)
+billboard = 1
+text = "vent_open_end"
+font_size = 48
+outline_size = 8
+
+[node name="VentT" parent="Grid/Category_MEP" instance=ExtResource("107_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 133)
+
+[node name="Label_VentT" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 136)
+billboard = 1
+text = "vent_t"
+font_size = 48
+outline_size = 8
+
+[node name="VentX" parent="Grid/Category_MEP" instance=ExtResource("108_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 133)
+
+[node name="Label_VentX" type="Label3D" parent="Grid/Category_MEP"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 136)
+billboard = 1
+text = "vent_x"
+font_size = 48
+outline_size = 8
+
+[node name="Category_Vertical" type="Node3D" parent="Grid"]
+
+[node name="Header_Vertical" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 147)
+billboard = 1
+text = "VERTICAL (9)"
+font_size = 96
+outline_size = 12
+
+[node name="ElevatorCage2x2" parent="Grid/Category_Vertical" instance=ExtResource("109_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 147)
+
+[node name="Label_ElevatorCage2x2" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 150)
+billboard = 1
+text = "elevator_cage_2x2"
+font_size = 48
+outline_size = 8
+
+[node name="ElevatorFreight3x3" parent="Grid/Category_Vertical" instance=ExtResource("110_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 147)
+
+[node name="Label_ElevatorFreight3x3" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 150)
+billboard = 1
+text = "elevator_freight_3x3"
+font_size = 48
+outline_size = 8
+
+[node name="ElevatorShaft4m" parent="Grid/Category_Vertical" instance=ExtResource("111_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 147)
+
+[node name="Label_ElevatorShaft4m" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 150)
+billboard = 1
+text = "elevator_shaft_4m"
+font_size = 48
+outline_size = 8
+
+[node name="ElevatorSilo2x2" parent="Grid/Category_Vertical" instance=ExtResource("112_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 147)
+
+[node name="Label_ElevatorSilo2x2" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 150)
+billboard = 1
+text = "elevator_silo_2x2"
+font_size = 48
+outline_size = 8
+
+[node name="LadderMetal2m" parent="Grid/Category_Vertical" instance=ExtResource("113_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 147)
+
+[node name="Label_LadderMetal2m" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 150)
+billboard = 1
+text = "ladder_metal_2m"
+font_size = 48
+outline_size = 8
+
+[node name="LadderMetal4m" parent="Grid/Category_Vertical" instance=ExtResource("114_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 147)
+
+[node name="Label_LadderMetal4m" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 150)
+billboard = 1
+text = "ladder_metal_4m"
+font_size = 48
+outline_size = 8
+
+[node name="LadderMetal8m" parent="Grid/Category_Vertical" instance=ExtResource("115_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 147)
+
+[node name="Label_LadderMetal8m" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 150)
+billboard = 1
+text = "ladder_metal_8m"
+font_size = 48
+outline_size = 8
+
+[node name="LadderRung2m" parent="Grid/Category_Vertical" instance=ExtResource("116_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 147)
+
+[node name="Label_LadderRung2m" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 150)
+billboard = 1
+text = "ladder_rung_2m"
+font_size = 48
+outline_size = 8
+
+[node name="LadderWood3m" parent="Grid/Category_Vertical" instance=ExtResource("117_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 154)
+
+[node name="Label_LadderWood3m" type="Label3D" parent="Grid/Category_Vertical"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 157)
+billboard = 1
+text = "ladder_wood_3m"
+font_size = 48
+outline_size = 8
+
+[node name="Category_Rails" type="Node3D" parent="Grid"]
+
+[node name="Header_Rails" type="Label3D" parent="Grid/Category_Rails"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 168)
+billboard = 1
+text = "RAILS (4)"
+font_size = 96
+outline_size = 12
+
+[node name="TrainTrackCurve90" parent="Grid/Category_Rails" instance=ExtResource("118_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 168)
+
+[node name="Label_TrainTrackCurve90" type="Label3D" parent="Grid/Category_Rails"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 171)
+billboard = 1
+text = "train_track_curve_90"
+font_size = 48
+outline_size = 8
+
+[node name="TrainTrackI4m" parent="Grid/Category_Rails" instance=ExtResource("119_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 168)
+
+[node name="Label_TrainTrackI4m" type="Label3D" parent="Grid/Category_Rails"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 171)
+billboard = 1
+text = "train_track_i_4m"
+font_size = 48
+outline_size = 8
+
+[node name="TrainTrackX" parent="Grid/Category_Rails" instance=ExtResource("120_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 168)
+
+[node name="Label_TrainTrackX" type="Label3D" parent="Grid/Category_Rails"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 171)
+billboard = 1
+text = "train_track_x"
+font_size = 48
+outline_size = 8
+
+[node name="TrainTrackY" parent="Grid/Category_Rails" instance=ExtResource("121_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 168)
+
+[node name="Label_TrainTrackY" type="Label3D" parent="Grid/Category_Rails"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 171)
+billboard = 1
+text = "train_track_y"
+font_size = 48
+outline_size = 8
+
+[node name="Category_Gothic" type="Node3D" parent="Grid"]
+
+[node name="Header_Gothic" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 182)
+billboard = 1
+text = "GOTHIC (46)"
+font_size = 96
+outline_size = 12
+
+[node name="GothicAmbulatoryBay4m" parent="Grid/Category_Gothic" instance=ExtResource("122_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 182)
+
+[node name="Label_GothicAmbulatoryBay4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 185)
+billboard = 1
+text = "gothic_ambulatory_bay_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicApseHalf6m" parent="Grid/Category_Gothic" instance=ExtResource("123_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 182)
+
+[node name="Label_GothicApseHalf6m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 185)
+billboard = 1
+text = "gothic_apse_half_6m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicArchEquilateral4m" parent="Grid/Category_Gothic" instance=ExtResource("124_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 182)
+
+[node name="Label_GothicArchEquilateral4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 185)
+billboard = 1
+text = "gothic_arch_equilateral_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicArchLancet2m" parent="Grid/Category_Gothic" instance=ExtResource("125_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 182)
+
+[node name="Label_GothicArchLancet2m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 185)
+billboard = 1
+text = "gothic_arch_lancet_2m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicArchLancet4m" parent="Grid/Category_Gothic" instance=ExtResource("126_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 182)
+
+[node name="Label_GothicArchLancet4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 185)
+billboard = 1
+text = "gothic_arch_lancet_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicArchOgee2m" parent="Grid/Category_Gothic" instance=ExtResource("127_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 182)
+
+[node name="Label_GothicArchOgee2m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 185)
+billboard = 1
+text = "gothic_arch_ogee_2m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicArchTudor4m" parent="Grid/Category_Gothic" instance=ExtResource("128_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 182)
+
+[node name="Label_GothicArchTudor4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 185)
+billboard = 1
+text = "gothic_arch_tudor_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicBalustradeQuatrefoil2m" parent="Grid/Category_Gothic" instance=ExtResource("129_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 182)
+
+[node name="Label_GothicBalustradeQuatrefoil2m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 185)
+billboard = 1
+text = "gothic_balustrade_quatrefoil_2m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicBarrelVaultPointed4m" parent="Grid/Category_Gothic" instance=ExtResource("130_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 189)
+
+[node name="Label_GothicBarrelVaultPointed4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 192)
+billboard = 1
+text = "gothic_barrel_vault_pointed_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicBattlement4m" parent="Grid/Category_Gothic" instance=ExtResource("131_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 189)
+
+[node name="Label_GothicBattlement4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 192)
+billboard = 1
+text = "gothic_battlement_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicBlindArcade4m" parent="Grid/Category_Gothic" instance=ExtResource("132_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 189)
+
+[node name="Label_GothicBlindArcade4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 192)
+billboard = 1
+text = "gothic_blind_arcade_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicButtressWall4m" parent="Grid/Category_Gothic" instance=ExtResource("133_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 189)
+
+[node name="Label_GothicButtressWall4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 192)
+billboard = 1
+text = "gothic_buttress_wall_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicChoirScreen4m" parent="Grid/Category_Gothic" instance=ExtResource("134_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 189)
+
+[node name="Label_GothicChoirScreen4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 192)
+billboard = 1
+text = "gothic_choir_screen_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicClerestoryWindowBay4m" parent="Grid/Category_Gothic" instance=ExtResource("135_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 189)
+
+[node name="Label_GothicClerestoryWindowBay4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 192)
+billboard = 1
+text = "gothic_clerestory_window_bay_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicCloisterArcade4m" parent="Grid/Category_Gothic" instance=ExtResource("136_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 189)
+
+[node name="Label_GothicCloisterArcade4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 192)
+billboard = 1
+text = "gothic_cloister_arcade_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicClusteredPier4m" parent="Grid/Category_Gothic" instance=ExtResource("137_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 189)
+
+[node name="Label_GothicClusteredPier4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 192)
+billboard = 1
+text = "gothic_clustered_pier_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicCorbelBracket" parent="Grid/Category_Gothic" instance=ExtResource("138_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 196)
+
+[node name="Label_GothicCorbelBracket" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 199)
+billboard = 1
+text = "gothic_corbel_bracket"
+font_size = 48
+outline_size = 8
+
+[node name="GothicCorniceMolding4m" parent="Grid/Category_Gothic" instance=ExtResource("139_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 196)
+
+[node name="Label_GothicCorniceMolding4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 199)
+billboard = 1
+text = "gothic_cornice_molding_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicCrocketFinial" parent="Grid/Category_Gothic" instance=ExtResource("140_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 196)
+
+[node name="Label_GothicCrocketFinial" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 199)
+billboard = 1
+text = "gothic_crocket_finial"
+font_size = 48
+outline_size = 8
+
+[node name="GothicDoorFrameLancet" parent="Grid/Category_Gothic" instance=ExtResource("141_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 196)
+
+[node name="Label_GothicDoorFrameLancet" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 199)
+billboard = 1
+text = "gothic_door_frame_lancet"
+font_size = 48
+outline_size = 8
+
+[node name="GothicDoorWallLancet4x4" parent="Grid/Category_Gothic" instance=ExtResource("142_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 196)
+
+[node name="Label_GothicDoorWallLancet4x4" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 199)
+billboard = 1
+text = "gothic_door_wall_lancet_4x4"
+font_size = 48
+outline_size = 8
+
+[node name="GothicFlyingButtress4m" parent="Grid/Category_Gothic" instance=ExtResource("143_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 196)
+
+[node name="Label_GothicFlyingButtress4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 199)
+billboard = 1
+text = "gothic_flying_buttress_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicGableWimperg" parent="Grid/Category_Gothic" instance=ExtResource("144_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 196)
+
+[node name="Label_GothicGableWimperg" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 199)
+billboard = 1
+text = "gothic_gable_wimperg"
+font_size = 48
+outline_size = 8
+
+[node name="GothicGargoyleSpoutBlock" parent="Grid/Category_Gothic" instance=ExtResource("145_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 196)
+
+[node name="Label_GothicGargoyleSpoutBlock" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 199)
+billboard = 1
+text = "gothic_gargoyle_spout_block"
+font_size = 48
+outline_size = 8
+
+[node name="GothicKeystonePointed" parent="Grid/Category_Gothic" instance=ExtResource("146_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 203)
+
+[node name="Label_GothicKeystonePointed" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 206)
+billboard = 1
+text = "gothic_keystone_pointed"
+font_size = 48
+outline_size = 8
+
+[node name="GothicLychGateFrame" parent="Grid/Category_Gothic" instance=ExtResource("147_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 203)
+
+[node name="Label_GothicLychGateFrame" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 206)
+billboard = 1
+text = "gothic_lych_gate_frame"
+font_size = 48
+outline_size = 8
+
+[node name="GothicPendentive4m" parent="Grid/Category_Gothic" instance=ExtResource("148_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 203)
+
+[node name="Label_GothicPendentive4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 206)
+billboard = 1
+text = "gothic_pendentive_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicPierBasePlinth" parent="Grid/Category_Gothic" instance=ExtResource("149_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 203)
+
+[node name="Label_GothicPierBasePlinth" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 206)
+billboard = 1
+text = "gothic_pier_base_plinth"
+font_size = 48
+outline_size = 8
+
+[node name="GothicPierCapital" parent="Grid/Category_Gothic" instance=ExtResource("150_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 203)
+
+[node name="Label_GothicPierCapital" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 206)
+billboard = 1
+text = "gothic_pier_capital"
+font_size = 48
+outline_size = 8
+
+[node name="GothicPinnacleSpire" parent="Grid/Category_Gothic" instance=ExtResource("151_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 203)
+
+[node name="Label_GothicPinnacleSpire" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 206)
+billboard = 1
+text = "gothic_pinnacle_spire"
+font_size = 48
+outline_size = 8
+
+[node name="GothicPiscinaNiche" parent="Grid/Category_Gothic" instance=ExtResource("152_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 203)
+
+[node name="Label_GothicPiscinaNiche" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 206)
+billboard = 1
+text = "gothic_piscina_niche"
+font_size = 48
+outline_size = 8
+
+[node name="GothicRibVaultFan4m" parent="Grid/Category_Gothic" instance=ExtResource("153_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 203)
+
+[node name="Label_GothicRibVaultFan4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 206)
+billboard = 1
+text = "gothic_rib_vault_fan_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicRibVaultQuad4m" parent="Grid/Category_Gothic" instance=ExtResource("154_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 210)
+
+[node name="Label_GothicRibVaultQuad4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 213)
+billboard = 1
+text = "gothic_rib_vault_quad_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicRibVaultSexpartite4m" parent="Grid/Category_Gothic" instance=ExtResource("155_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 210)
+
+[node name="Label_GothicRibVaultSexpartite4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 213)
+billboard = 1
+text = "gothic_rib_vault_sexpartite_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicSediliaNiche" parent="Grid/Category_Gothic" instance=ExtResource("156_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 210)
+
+[node name="Label_GothicSediliaNiche" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 213)
+billboard = 1
+text = "gothic_sedilia_niche"
+font_size = 48
+outline_size = 8
+
+[node name="GothicSpireOctagonal8m" parent="Grid/Category_Gothic" instance=ExtResource("157_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 210)
+
+[node name="Label_GothicSpireOctagonal8m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 213)
+billboard = 1
+text = "gothic_spire_octagonal_8m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicSquinchCorner4m" parent="Grid/Category_Gothic" instance=ExtResource("158_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 210)
+
+[node name="Label_GothicSquinchCorner4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 213)
+billboard = 1
+text = "gothic_squinch_corner_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicTriforiumArcade4m" parent="Grid/Category_Gothic" instance=ExtResource("159_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 210)
+
+[node name="Label_GothicTriforiumArcade4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 213)
+billboard = 1
+text = "gothic_triforium_arcade_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicVaultBoss" parent="Grid/Category_Gothic" instance=ExtResource("160_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 210)
+
+[node name="Label_GothicVaultBoss" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 213)
+billboard = 1
+text = "gothic_vault_boss"
+font_size = 48
+outline_size = 8
+
+[node name="GothicVaultRibDiagonal4m" parent="Grid/Category_Gothic" instance=ExtResource("161_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 210)
+
+[node name="Label_GothicVaultRibDiagonal4m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 213)
+billboard = 1
+text = "gothic_vault_rib_diagonal_4m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicVoussoirBlock" parent="Grid/Category_Gothic" instance=ExtResource("162_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 217)
+
+[node name="Label_GothicVoussoirBlock" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 220)
+billboard = 1
+text = "gothic_voussoir_block"
+font_size = 48
+outline_size = 8
+
+[node name="GothicWindowLancet1x3" parent="Grid/Category_Gothic" instance=ExtResource("163_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 217)
+
+[node name="Label_GothicWindowLancet1x3" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 220)
+billboard = 1
+text = "gothic_window_lancet_1x3"
+font_size = 48
+outline_size = 8
+
+[node name="GothicWindowLancetTwin2x3" parent="Grid/Category_Gothic" instance=ExtResource("164_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 217)
+
+[node name="Label_GothicWindowLancetTwin2x3" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 220)
+billboard = 1
+text = "gothic_window_lancet_twin_2x3"
+font_size = 48
+outline_size = 8
+
+[node name="GothicWindowQuatrefoil2m" parent="Grid/Category_Gothic" instance=ExtResource("165_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 217)
+
+[node name="Label_GothicWindowQuatrefoil2m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 220)
+billboard = 1
+text = "gothic_window_quatrefoil_2m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicWindowRose3m" parent="Grid/Category_Gothic" instance=ExtResource("166_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 217)
+
+[node name="Label_GothicWindowRose3m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 220)
+billboard = 1
+text = "gothic_window_rose_3m"
+font_size = 48
+outline_size = 8
+
+[node name="GothicWindowTrefoil2m" parent="Grid/Category_Gothic" instance=ExtResource("167_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 217)
+
+[node name="Label_GothicWindowTrefoil2m" type="Label3D" parent="Grid/Category_Gothic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 220)
+billboard = 1
+text = "gothic_window_trefoil_2m"
+font_size = 48
+outline_size = 8
+
+[node name="Category_Medieval" type="Node3D" parent="Grid"]
+
+[node name="Header_Medieval" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 231)
+billboard = 1
+text = "MEDIEVAL (37)"
+font_size = 96
+outline_size = 12
+
+[node name="MedArchHorseshoe2m" parent="Grid/Category_Medieval" instance=ExtResource("168_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 231)
+
+[node name="Label_MedArchHorseshoe2m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 234)
+billboard = 1
+text = "med_arch_horseshoe_2m"
+font_size = 48
+outline_size = 8
+
+[node name="MedArchRound2m" parent="Grid/Category_Medieval" instance=ExtResource("169_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 231)
+
+[node name="Label_MedArchRound2m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 234)
+billboard = 1
+text = "med_arch_round_2m"
+font_size = 48
+outline_size = 8
+
+[node name="MedArchRound4m" parent="Grid/Category_Medieval" instance=ExtResource("170_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 231)
+
+[node name="Label_MedArchRound4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 234)
+billboard = 1
+text = "med_arch_round_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedArchSegmental4m" parent="Grid/Category_Medieval" instance=ExtResource("171_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 231)
+
+[node name="Label_MedArchSegmental4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 234)
+billboard = 1
+text = "med_arch_segmental_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedArrowSlitWall2x3" parent="Grid/Category_Medieval" instance=ExtResource("172_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 231)
+
+[node name="Label_MedArrowSlitWall2x3" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 234)
+billboard = 1
+text = "med_arrow_slit_wall_2x3"
+font_size = 48
+outline_size = 8
+
+[node name="MedBarbicanWall4m" parent="Grid/Category_Medieval" instance=ExtResource("173_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 231)
+
+[node name="Label_MedBarbicanWall4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 234)
+billboard = 1
+text = "med_barbican_wall_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedBarrelVaultRound4m" parent="Grid/Category_Medieval" instance=ExtResource("174_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 231)
+
+[node name="Label_MedBarrelVaultRound4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 234)
+billboard = 1
+text = "med_barrel_vault_round_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedChimneyStack4m" parent="Grid/Category_Medieval" instance=ExtResource("175_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 231)
+
+[node name="Label_MedChimneyStack4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 234)
+billboard = 1
+text = "med_chimney_stack_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedCrenelGapWall4m" parent="Grid/Category_Medieval" instance=ExtResource("176_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 238)
+
+[node name="Label_MedCrenelGapWall4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 241)
+billboard = 1
+text = "med_crenel_gap_wall_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedCrenellationMerlon" parent="Grid/Category_Medieval" instance=ExtResource("177_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 238)
+
+[node name="Label_MedCrenellationMerlon" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 241)
+billboard = 1
+text = "med_crenellation_merlon"
+font_size = 48
+outline_size = 8
+
+[node name="MedCrossSlitWall2x3" parent="Grid/Category_Medieval" instance=ExtResource("178_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 238)
+
+[node name="Label_MedCrossSlitWall2x3" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 241)
+billboard = 1
+text = "med_cross_slit_wall_2x3"
+font_size = 48
+outline_size = 8
+
+[node name="MedCrownPostTruss4m" parent="Grid/Category_Medieval" instance=ExtResource("179_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 238)
+
+[node name="Label_MedCrownPostTruss4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 241)
+billboard = 1
+text = "med_crown_post_truss_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedCurtainWall4x6" parent="Grid/Category_Medieval" instance=ExtResource("180_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 238)
+
+[node name="Label_MedCurtainWall4x6" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 241)
+billboard = 1
+text = "med_curtain_wall_4x6"
+font_size = 48
+outline_size = 8
+
+[node name="MedCushionCapital" parent="Grid/Category_Medieval" instance=ExtResource("181_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 238)
+
+[node name="Label_MedCushionCapital" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 241)
+billboard = 1
+text = "med_cushion_capital"
+font_size = 48
+outline_size = 8
+
+[node name="MedDogtoothMolding4m" parent="Grid/Category_Medieval" instance=ExtResource("182_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 238)
+
+[node name="Label_MedDogtoothMolding4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 241)
+billboard = 1
+text = "med_dogtooth_molding_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedDrawbridgeDeck4x8" parent="Grid/Category_Medieval" instance=ExtResource("183_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 238)
+
+[node name="Label_MedDrawbridgeDeck4x8" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 241)
+billboard = 1
+text = "med_drawbridge_deck_4x8"
+font_size = 48
+outline_size = 8
+
+[node name="MedFireplaceHooded" parent="Grid/Category_Medieval" instance=ExtResource("184_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 245)
+
+[node name="Label_MedFireplaceHooded" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 248)
+billboard = 1
+text = "med_fireplace_hooded"
+font_size = 48
+outline_size = 8
+
+[node name="MedGarderobeCorbel" parent="Grid/Category_Medieval" instance=ExtResource("185_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 245)
+
+[node name="Label_MedGarderobeCorbel" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 248)
+billboard = 1
+text = "med_garderobe_corbel"
+font_size = 48
+outline_size = 8
+
+[node name="MedGatehouseArch6x6" parent="Grid/Category_Medieval" instance=ExtResource("186_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 245)
+
+[node name="Label_MedGatehouseArch6x6" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 248)
+billboard = 1
+text = "med_gatehouse_arch_6x6"
+font_size = 48
+outline_size = 8
+
+[node name="MedGroinVault4m" parent="Grid/Category_Medieval" instance=ExtResource("187_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 245)
+
+[node name="Label_MedGroinVault4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 248)
+billboard = 1
+text = "med_groin_vault_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedHammerbeamTruss6m" parent="Grid/Category_Medieval" instance=ExtResource("188_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 245)
+
+[node name="Label_MedHammerbeamTruss6m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 248)
+billboard = 1
+text = "med_hammerbeam_truss_6m"
+font_size = 48
+outline_size = 8
+
+[node name="MedHoardingTimber4m" parent="Grid/Category_Medieval" instance=ExtResource("189_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 245)
+
+[node name="Label_MedHoardingTimber4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 248)
+billboard = 1
+text = "med_hoarding_timber_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedJettiedUpperFloor4m" parent="Grid/Category_Medieval" instance=ExtResource("190_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 245)
+
+[node name="Label_MedJettiedUpperFloor4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 248)
+billboard = 1
+text = "med_jettied_upper_floor_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedMachicolation4m" parent="Grid/Category_Medieval" instance=ExtResource("191_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 245)
+
+[node name="Label_MedMachicolation4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 248)
+billboard = 1
+text = "med_machicolation_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedMurderHoleSlab2x2" parent="Grid/Category_Medieval" instance=ExtResource("192_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 252)
+
+[node name="Label_MedMurderHoleSlab2x2" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 255)
+billboard = 1
+text = "med_murder_hole_slab_2x2"
+font_size = 48
+outline_size = 8
+
+[node name="MedPortcullisSlotFrame" parent="Grid/Category_Medieval" instance=ExtResource("193_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 252)
+
+[node name="Label_MedPortcullisSlotFrame" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 255)
+billboard = 1
+text = "med_portcullis_slot_frame"
+font_size = 48
+outline_size = 8
+
+[node name="MedSpiralNewelStair4m" parent="Grid/Category_Medieval" instance=ExtResource("194_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 252)
+
+[node name="Label_MedSpiralNewelStair4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 255)
+billboard = 1
+text = "med_spiral_newel_stair_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedStoneStairStraight2m" parent="Grid/Category_Medieval" instance=ExtResource("195_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 252)
+
+[node name="Label_MedStoneStairStraight2m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 255)
+billboard = 1
+text = "med_stone_stair_straight_2m"
+font_size = 48
+outline_size = 8
+
+[node name="MedTimberFrameWall4x3" parent="Grid/Category_Medieval" instance=ExtResource("196_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 252)
+
+[node name="Label_MedTimberFrameWall4x3" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 255)
+billboard = 1
+text = "med_timber_frame_wall_4x3"
+font_size = 48
+outline_size = 8
+
+[node name="MedTowerCapBattlement" parent="Grid/Category_Medieval" instance=ExtResource("197_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 252)
+
+[node name="Label_MedTowerCapBattlement" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0.25, 255)
+billboard = 1
+text = "med_tower_cap_battlement"
+font_size = 48
+outline_size = 8
+
+[node name="MedTowerCapConical" parent="Grid/Category_Medieval" instance=ExtResource("198_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 252)
+
+[node name="Label_MedTowerCapConical" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0.25, 255)
+billboard = 1
+text = "med_tower_cap_conical"
+font_size = 48
+outline_size = 8
+
+[node name="MedTowerRound6mSeg" parent="Grid/Category_Medieval" instance=ExtResource("199_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 252)
+
+[node name="Label_MedTowerRound6mSeg" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0.25, 255)
+billboard = 1
+text = "med_tower_round_6m_seg"
+font_size = 48
+outline_size = 8
+
+[node name="MedTowerSquare6mSeg" parent="Grid/Category_Medieval" instance=ExtResource("200_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 259)
+
+[node name="Label_MedTowerSquare6mSeg" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 262)
+billboard = 1
+text = "med_tower_square_6m_seg"
+font_size = 48
+outline_size = 8
+
+[node name="MedTurretCorbelled2m" parent="Grid/Category_Medieval" instance=ExtResource("201_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 259)
+
+[node name="Label_MedTurretCorbelled2m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.25, 262)
+billboard = 1
+text = "med_turret_corbelled_2m"
+font_size = 48
+outline_size = 8
+
+[node name="MedWallWalk4m" parent="Grid/Category_Medieval" instance=ExtResource("202_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 259)
+
+[node name="Label_MedWallWalk4m" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.25, 262)
+billboard = 1
+text = "med_wall_walk_4m"
+font_size = 48
+outline_size = 8
+
+[node name="MedWellRound" parent="Grid/Category_Medieval" instance=ExtResource("203_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 259)
+
+[node name="Label_MedWellRound" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0.25, 262)
+billboard = 1
+text = "med_well_round"
+font_size = 48
+outline_size = 8
+
+[node name="MedWindowSeatEmbrasure" parent="Grid/Category_Medieval" instance=ExtResource("204_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 259)
+
+[node name="Label_MedWindowSeatEmbrasure" type="Label3D" parent="Grid/Category_Medieval"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.25, 262)
+billboard = 1
+text = "med_window_seat_embrasure"
+font_size = 48
+outline_size = 8

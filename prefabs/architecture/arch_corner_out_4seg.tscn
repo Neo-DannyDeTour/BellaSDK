@@ -1,0 +1,40 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/architecture/arch_corner_out_4seg.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="2_mat"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_0"]
+points = PackedVector3Array(0.75, 0, 1, 1, 0, 1, 0.84776, 0, 0.23463, 0.61679, 0, 0.3303, 0.75, 4, 1, 1, 4, 1, 0.84776, 4, 0.23463, 0.61679, 4, 0.3303)
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_1"]
+points = PackedVector3Array(0.61679, 0, 0.3303, 0.84776, 0, 0.23463, 0.41421, 0, -0.41421, 0.23744, 0, -0.23744, 0.61679, 4, 0.3303, 0.84776, 4, 0.23463, 0.41421, 4, -0.41421, 0.23744, 4, -0.23744)
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_2"]
+points = PackedVector3Array(0.23744, 0, -0.23744, 0.41421, 0, -0.41421, -0.23463, 0, -0.84776, -0.3303, 0, -0.61679, 0.23744, 4, -0.23744, 0.41421, 4, -0.41421, -0.23463, 4, -0.84776, -0.3303, 4, -0.61679)
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_3"]
+points = PackedVector3Array(-0.3303, 0, -0.61679, -0.23463, 0, -0.84776, -1, 0, -1, -1, 0, -0.75, -0.3303, 4, -0.61679, -0.23463, 4, -0.84776, -1, 4, -1, -1, 4, -0.75)
+
+[node name="ArchCornerOut4seg" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColWall0" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_0")
+
+[node name="ColWall1" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_1")
+
+[node name="ColWall2" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_2")
+
+[node name="ColWall3" type="CollisionShape3D" parent="."]
+shape = SubResource("ConvexPolygonShape3D_3")
+
+[editable path="Model"]

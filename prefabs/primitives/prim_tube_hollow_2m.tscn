@@ -1,0 +1,51 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/prefabs/primitives/prim_tube_hollow_2m.glb" id="1_model"]
+[ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="2_mat"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(0.1, 2, 0.38268)
+
+[node name="PrimTubeHollow2m" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Mesh" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="ColWall0" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 1, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColWall1" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.70711, 0, 0.70711, 0, 1, 0, -0.70711, 0, 0.70711, 0.3182, 1, -0.3182)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColWall2" type="CollisionShape3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1, -0.45)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColWall3" type="CollisionShape3D" parent="."]
+transform = Transform3D(-0.70711, 0, 0.70711, 0, 1, 0, -0.70711, 0, -0.70711, -0.3182, 1, -0.3182)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColWall4" type="CollisionShape3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.45, 1, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColWall5" type="CollisionShape3D" parent="."]
+transform = Transform3D(-0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, -0.70711, -0.3182, 1, 0.3182)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColWall6" type="CollisionShape3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0, 1, 0.45)
+shape = SubResource("BoxShape3D_0")
+
+[node name="ColWall7" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, 0.70711, 0.3182, 1, 0.3182)
+shape = SubResource("BoxShape3D_0")
+
+[editable path="Model"]

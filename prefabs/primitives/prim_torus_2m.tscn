@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="1_mat"]
+
+[sub_resource type="TorusMesh" id="TorusMesh_mesh"]
+material = ExtResource("1_mat")
+inner_radius = 0.75
+outer_radius = 1
+rings = 16
+ring_segments = 8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(0.25, 0.25, 0.734874)
+
+[node name="PrimTorus2m" type="StaticBody3D"]
+collision_mask = 0
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0)
+mesh = SubResource("TorusMesh_mesh")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.875, 0.125, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="Collision2" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.707107, 0, -0.707107, 0, 1, 0, 0.707107, 0, 0.707107, 0.618718, 0.125, 0.618718)
+shape = SubResource("BoxShape3D_0")
+
+[node name="Collision3" type="CollisionShape3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0, 0.125, 0.875)
+shape = SubResource("BoxShape3D_0")
+
+[node name="Collision4" type="CollisionShape3D" parent="."]
+transform = Transform3D(-0.707107, 0, -0.707107, 0, 1, 0, 0.707107, 0, -0.707107, -0.618718, 0.125, 0.618718)
+shape = SubResource("BoxShape3D_0")
+
+[node name="Collision5" type="CollisionShape3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.875, 0.125, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="Collision6" type="CollisionShape3D" parent="."]
+transform = Transform3D(-0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, -0.707107, -0.618718, 0.125, -0.618718)
+shape = SubResource("BoxShape3D_0")
+
+[node name="Collision7" type="CollisionShape3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0.125, -0.875)
+shape = SubResource("BoxShape3D_0")
+
+[node name="Collision8" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 0.618718, 0.125, -0.618718)
+shape = SubResource("BoxShape3D_0")
