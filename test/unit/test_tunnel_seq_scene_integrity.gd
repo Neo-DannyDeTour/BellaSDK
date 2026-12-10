@@ -1,0 +1,227 @@
+## Scene integrity tests for tunnel_seq level rebuild and VentilatorNeonPlaque wiring.
+class_name TestTunnelSeqSceneIntegrity
+extends GutTest
+
+## Resource path to the main test level containing tunnel_seq.
+const GAME_TEST_PATH: String = "res://levels/game_test.tscn"
+## Resource path to the ventilator neon status plaque scene.
+const PLAQUE_PATH: String = "res://props/ventilator_neon_plaque/ventilator_neon_plaque.tscn"
+
+
+## Verifies VentilatorNeonPlaque attaches its script, materials, and toggles state cleanly.
+func test_ventilator_neon_plaque_script_and_toggle() -> void:
+	var packed: Resource = ResourceLoader.load(PLAQUE_PATH)
+	assert_not_null(packed, "ventilator_neon_plaque.tscn must load.")
+	assert_true(packed is PackedScene, "Plaque resource must be a PackedScene.")
+
+	var plaque: VentilatorNeonPlaque = (packed as PackedScene).instantiate() as VentilatorNeonPlaque
+	assert_not_null(plaque, "Plaque root must instantiate as VentilatorNeonPlaque.")
+	add_child_autoqfree(plaque)
+	await wait_process_frames(2)
+
+	assert_not_null(plaque.sign_face, "Plaque must resolve SignFace mesh.")
+	assert_not_null(plaque.glow_light, "Plaque must resolve GlowLight.")
+	assert_not_null(plaque.on_material, "Plaque must have on_material assigned.")
+	assert_not_null(plaque.off_material, "Plaque must have off_material assigned.")
+	assert_true(plaque.is_ventilator_on, "Plaque must default to ON.")
+	assert_true(plaque.on_light_color.g > plaque.on_light_color.r, "ON glow must be green.")
+	assert_true(plaque.off_light_color.r > plaque.off_light_color.g, "OFF glow must be red.")
+
+	plaque.power_off()
+	assert_false(plaque.is_ventilator_on, "power_off must set is_ventilator_on false.")
+	assert_eq(plaque.sign_face.material_override, plaque.off_material, "Must swap to off_material.")
+
+	plaque.power_on()
+	assert_true(plaque.is_ventilator_on, "power_on must restore is_ventilator_on true.")
+	assert_eq(plaque.sign_face.material_override, plaque.on_material, "Must swap to on_material.")
+
+
+## Verifies tunnel_seq has zero CSG nodes, no Marker3Ddoor, and intact core layout.
+func test_tunnel_seq_zero_csg_and_core_nodes() -> void:
+	var tunnel_seq: Node3D = _instantiate_tunnel_seq()
+	assert_not_null(tunnel_seq, "game_test.tscn must contain tunnel_seq.")
+	add_child_autoqfree(tunnel_seq)
+	await wait_process_frames(2)
+
+	assert_true(
+		tunnel_seq.position.is_equal_approx(Vector3(-35.031864, -33.1487, 0.0)),
+		"tunnel_seq root position must remain unchanged."
+	)
+
+	var csg_nodes: Array[Node] = tunnel_seq.find_children("*", "CSGShape3D", true, false)
+	assert_eq(csg_nodes.size(), 0, "tunnel_seq must contain zero CSGShape3D nodes.")
+	assert_null(tunnel_seq.get_node_or_null("Marker3Ddoor"), "Marker3Ddoor must be deleted.")
+
+	assert_true(
+		tunnel_seq.get_node_or_null("BurningMetroTrain") is BurningMetroTrain,
+		"BurningMetroTrain must exist with BurningMetroTrain script."
+	)
+	assert_true(
+		tunnel_seq.get_node_or_null("MetroHermeticGate") is MetroHermeticGate,
+		"MetroHermeticGate must exist with MetroHermeticGate script."
+	)
+	var girl: NpcActor = tunnel_seq.get_node_or_null("CreepyGirlDark") as NpcActor
+	assert_not_null(girl, "CreepyGirlDark must exist as NpcActor.")
+	assert_false(girl.visible, "CreepyGirlDark must start hidden.")
+
+	assert_not_null(tunnel_seq.get_node_or_null("RailwayTrack1"), "Railway tracks must exist.")
+	assert_not_null(tunnel_seq.get_node_or_null("tunnel_big_arch_4m"), "Metro arch must exist.")
+	assert_not_null(tunnel_seq.get_node_or_null("CaveWallNorth_T1_1"), "Cave walls must exist.")
+	assert_not_null(tunnel_seq.get_node_or_null("CaveCeilingVault1"), "Cave ceiling must exist.")
+	assert_not_null(tunnel_seq.get_node_or_null("CaveFloorRimN1"), "Cave floor rims must exist.")
+	assert_not_null(tunnel_seq.get_node_or_null("TripodWorkLamp_Gate"), "Tripod lamps must exist.")
+	assert_not_null(tunnel_seq.get_node_or_null("vent_shack"), "vent_shack must exist.")
+	assert_not_null(
+		tunnel_seq.get_node_or_null("vent_shack/WindowFrameKit"), "WindowFrameKit must exist."
+	)
+	assert_not_null(
+		tunnel_seq.get_node_or_null("VentRoomWindowWallFull"), "VentRoomWindowWallFull must exist."
+	)
+	assert_not_null(tunnel_seq.get_node_or_null("VentShaftXCross"), "VentShaftXCross must exist.")
+	assert_not_null(
+		tunnel_seq.get_node_or_null("StairLandingBottom_Step"),
+		"StairLandingBottom_Step must exist."
+	)
+	assert_not_null(tunnel_seq.get_node_or_null("TunnelWoodPlank"), "TunnelWoodPlank must exist.")
+	var scare_fx: Node3D = tunnel_seq.get_node_or_null("VentScareFx") as Node3D
+	var trig_look: TriggerLook = tunnel_seq.get_node_or_null("TriggerLook") as TriggerLook
+	assert_not_null(scare_fx, "VentScareFx must exist.")
+	assert_not_null(trig_look, "TriggerLook must exist as TriggerLook.")
+	assert_true(trig_look.targets.has(scare_fx), "TriggerLook must target VentScareFx.")
+
+
+## Verifies EmergencyVentButton, LethalWallFan, and VentilatorNeonPlaque wiring inside tunnel_seq.
+func test_tunnel_seq_button_fan_and_plaque_wiring() -> void:
+	var tunnel_seq: Node3D = _instantiate_tunnel_seq()
+	add_child_autoqfree(tunnel_seq)
+	await wait_process_frames(2)
+
+	var btn: EmergencyVentButton = (
+		tunnel_seq.get_node_or_null("EmergencyVentButton") as EmergencyVentButton
+	)
+	var fan: LethalWallFan = tunnel_seq.get_node_or_null("Wall_Fan2") as LethalWallFan
+	var plaque: VentilatorNeonPlaque = (
+		tunnel_seq.get_node_or_null("VentilatorNeonPlaque") as VentilatorNeonPlaque
+	)
+	assert_not_null(btn, "EmergencyVentButton must instantiate as EmergencyVentButton.")
+	assert_not_null(fan, "Wall_Fan2 must instantiate as LethalWallFan.")
+	assert_not_null(plaque, "VentilatorNeonPlaque must instantiate as VentilatorNeonPlaque.")
+
+	assert_true(btn.targets.has(fan), "EmergencyVentButton must target Wall_Fan2.")
+	assert_true(
+		btn.plaque_targets.has(plaque), "EmergencyVentButton must target VentilatorNeonPlaque."
+	)
+	assert_true(fan.status_plaques.has(plaque), "Wall_Fan2 must target VentilatorNeonPlaque.")
+
+	btn.press_button()
+	await wait_process_frames(2)
+	assert_false(fan.is_fan_spinning(), "Pressing EmergencyVentButton must stop Wall_Fan2.")
+	assert_false(plaque.is_ventilator_on, "Pressing EmergencyVentButton must turn plaque OFF.")
+
+
+## Verifies connected vent elbows, DynamicMetalLadders, and ProceduralStairs4..1 chain.
+func test_tunnel_seq_vents_ladders_and_stairs() -> void:
+	var tunnel_seq: Node3D = _instantiate_tunnel_seq()
+	add_child_autoqfree(tunnel_seq)
+	await wait_process_frames(2)
+
+	var required_nodes: Array[String] = [
+		"VentElbow90",
+		"VentStraightClean",
+		"VentZSectionClean",
+		"VentElbow90Upper",
+		"VentElbowVerticalUpperTop",
+		"VentElbowVerticalUpperBottom",
+		"VentElbowVerticalUpperBottom2",
+		"VentStraightClean13",
+		"VentElbowVerticalLowerBottom",
+		"VentElbowVerticalLowerTop",
+		"VentZSectionCleanLower",
+		"VentStraightClean16",
+		"ProceduralStairs4",
+		"ProceduralStairs3",
+		"ProceduralStairs2",
+		"ProceduralStairs",
+	]
+	for node_name: String in required_nodes:
+		assert_not_null(
+			tunnel_seq.get_node_or_null(node_name), "Missing required vent/stair node: " + node_name
+		)
+
+	var upper_ladder: DynamicMetalLadder = (
+		tunnel_seq.get_node_or_null("DynamicMetalLadderUpper") as DynamicMetalLadder
+	)
+	var lower_ladder: DynamicMetalLadder = (
+		tunnel_seq.get_node_or_null("DynamicMetalLadderLower") as DynamicMetalLadder
+	)
+	assert_not_null(upper_ladder, "DynamicMetalLadderUpper must exist.")
+	assert_not_null(lower_ladder, "DynamicMetalLadderLower must exist.")
+	assert_gt(upper_ladder.ladder_height, 15.0, "Upper ladder must span full vertical shaft.")
+	assert_gt(lower_ladder.ladder_height, 4.0, "Lower ladder must span full lower shaft.")
+
+
+## Verifies EventSequenceTriggerTunnelIntro and EventSequenceTriggerPushremake steps.
+func test_tunnel_seq_event_sequencer_triggers() -> void:
+	var tunnel_seq: Node3D = _instantiate_tunnel_seq()
+	add_child_autoqfree(tunnel_seq)
+	await wait_process_frames(2)
+
+	var intro: EventSequenceTrigger = (
+		tunnel_seq.get_node_or_null("EventSequenceTriggerTunnelIntro") as EventSequenceTrigger
+	)
+	var push_trig: EventSequenceTrigger = (
+		tunnel_seq.get_node_or_null("EventSequenceTriggerPushremake") as EventSequenceTrigger
+	)
+	assert_not_null(intro, "EventSequenceTriggerTunnelIntro must exist.")
+	assert_not_null(push_trig, "EventSequenceTriggerPushremake must exist.")
+	assert_true(intro.trigger_once, "TunnelIntro trigger_once must be true.")
+	assert_eq(intro.activator_mask, 2, "TunnelIntro activator_mask must be 2.")
+	assert_eq(intro.steps.size(), 9, "TunnelIntro must define all 9 sequence steps.")
+	assert_eq(intro.steps[0].method_name, &"enable_tunnel_blocker")
+	assert_eq(intro.steps[1].method_name, &"launch_train")
+	assert_eq(intro.steps[4].step_type, EventStep.StepType.MOVE_OFFSET)
+	assert_eq(intro.steps[4].offset_vector, Vector3(0.0, 0.0, 3.5))
+	assert_eq(intro.steps[6].exec_mode, EventStep.ExecMode.WAIT_SIGNAL)
+	assert_eq(intro.steps[6].signal_name, &"gate_closed")
+	assert_eq(intro.steps[7].method_name, &"disable_trigger")
+
+	assert_true(push_trig.trigger_once, "Pushremake trigger_once must be true.")
+	assert_eq(push_trig.activator_mask, 2, "Pushremake activator_mask must be 2.")
+	assert_eq(push_trig.steps.size(), 2, "Pushremake must define 2 sequence steps.")
+	assert_eq(push_trig.steps[0].parameter, "psychic_push")
+	assert_eq(push_trig.steps[1].step_type, EventStep.StepType.PUSH_PLAYER)
+	assert_eq(push_trig.steps[1].target_path, NodePath("../LowerCrate*"))
+	assert_eq(push_trig.steps[1].parameter, "../CreepyGirlDark")
+
+
+## Verifies Vertical_episode DoorExit interactable and CSGBox3D7_Top2 walkable vent exit.
+func test_vertical_episode_door_and_vent_cutout() -> void:
+	var packed: Resource = ResourceLoader.load(GAME_TEST_PATH)
+	assert_true(packed is PackedScene, "game_test.tscn must load as PackedScene.")
+	var root: Node = (packed as PackedScene).instantiate()
+	add_child_autoqfree(root)
+	await wait_process_frames(2)
+
+	var vert: Node3D = root.get_node_or_null("Vertical_episode") as Node3D
+	assert_not_null(vert, "game_test.tscn must contain Vertical_episode.")
+	var door_exit: DoorExitInteractable = vert.get_node_or_null("DoorExit") as DoorExitInteractable
+	assert_not_null(door_exit, "Vertical_episode/DoorExit must be DoorExitInteractable.")
+	var top2: CSGBox3D = vert.get_node_or_null("CSGBox3D7_Top2") as CSGBox3D
+	assert_not_null(top2, "Vertical_episode/CSGBox3D7_Top2 must exist.")
+	assert_not_null(
+		top2.get_node_or_null("VentExitCutout"), "CSGBox3D7_Top2 must have VentExitCutout."
+	)
+
+
+## Instantiates game_test.tscn and detaches tunnel_seq for isolated testing.
+func _instantiate_tunnel_seq() -> Node3D:
+	var packed: Resource = ResourceLoader.load(GAME_TEST_PATH)
+	assert_true(packed is PackedScene, "game_test.tscn must load as PackedScene.")
+	if not (packed is PackedScene):
+		return null
+	var root: Node = (packed as PackedScene).instantiate()
+	var tunnel_seq: Node3D = root.get_node_or_null("tunnel_seq") as Node3D
+	if is_instance_valid(tunnel_seq):
+		root.remove_child(tunnel_seq)
+	root.free()
+	return tunnel_seq
