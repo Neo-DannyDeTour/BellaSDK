@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://bley570aq4cxw" path="res://npcs/npc_actor.gd" id="1_npc_actor"]
+[ext_resource type="PackedScene" path="res://assets/models/creepy_girl_dark/creepy_girl_dark.glb" id="2_creepy_girl_dark_glb"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_creepy_girl_dark"]
+radius = 0.2
+height = 1.25
+
+[node name="CreepyGirlDark" type="CharacterBody3D" node_paths=PackedStringArray("model_root", "visibility_notifier")]
+collision_layer = 4
+collision_mask = 3
+script = ExtResource("1_npc_actor")
+model_root = NodePath("CreepyGirlDarkModel")
+visibility_notifier = NodePath("VisibleOnScreenNotifier3D")
+default_animation = &"idle"
+looping_clips = Array[StringName]([&"idle", &"walk"])
+chest_bone_name = "Chest"
+head_bone_name = "Head"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.625, 0)
+shape = SubResource("CapsuleShape3D_creepy_girl_dark")
+
+[node name="VisibleOnScreenNotifier3D" type="VisibleOnScreenNotifier3D" parent="."]
+aabb = AABB(-0.4, 0, -0.4, 0.8, 1.32, 0.8)
+
+[node name="CreepyGirlDarkModel" parent="." instance=ExtResource("2_creepy_girl_dark_glb")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="LookTarget" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, -3)
+
+[node name="EyeGlintLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.13, -0.14)
+light_color = Color(1, 0.094, 0.094, 1)
+light_energy = 0.35
+omni_range = 1.4
+omni_attenuation = 1.5

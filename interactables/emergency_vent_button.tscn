@@ -1,0 +1,64 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://interactables/emergency_vent_button.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/props/factory_workshop/emergency_button.glb" id="2_glb"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="3_steel"]
+[ext_resource type="Script" path="res://interactables/interact_component.gd" id="4_interact"]
+[ext_resource type="Script" path="res://environment/highlight_component.gd" id="5_highlight"]
+[ext_resource type="Script" path="res://interactables/output_transmitter_3d.gd" id="6_transmitter"]
+[ext_resource type="AudioStream" path="res://assets/sounds/Button.mp3" id="7_sfx"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_button"]
+size = Vector3(0.22, 0.26, 0.18)
+
+[node name="EmergencyVentButton" type="StaticBody3D" node_paths=PackedStringArray("pressable_part", "indicator_light", "click_sound", "transmitter") groups=["not_climbable"]]
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("1_script")
+pressable_part = NodePath("Model/button_cap")
+indicator_light = NodePath("IndicatorLight")
+click_sound = NodePath("AudioStreamPlayer3D")
+transmitter = NodePath("OutputTransmitter3D")
+
+[node name="Model" parent="." instance=ExtResource("2_glb")]
+
+[node name="button_cap" parent="Model" index="0"]
+layers = 4
+
+[node name="housing" parent="Model" index="1"]
+layers = 4
+surface_material_override/1 = ExtResource("3_steel")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0.07)
+shape = SubResource("BoxShape3D_button")
+
+[node name="IndicatorLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0.22)
+light_color = Color(0.15, 1, 0.25, 1)
+light_energy = 2.0
+omni_range = 2.5
+
+[node name="LabelInteract" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28, 0.12)
+visible = false
+billboard = 1
+text = "[E] Emergency Fan Stop"
+font_size = 18
+
+[node name="InteractComponent" type="Node" parent="."]
+script = ExtResource("4_interact")
+
+[node name="HighlightComponent" type="Node" parent="." node_paths=PackedStringArray("target_meshes", "interact_component")]
+script = ExtResource("5_highlight")
+target_meshes = [NodePath("../Model/button_cap"), NodePath("../Model/housing")]
+interact_component = NodePath("../InteractComponent")
+
+[node name="AudioStreamPlayer3D" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("7_sfx")
+bus = &"SFX"
+
+[node name="OutputTransmitter3D" type="Node3D" parent="."]
+script = ExtResource("6_transmitter")
+
+[editable path="Model"]

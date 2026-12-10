@@ -1,0 +1,69 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://interactables/metro_hermetic_gate.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/subway_kit/doors/hermetic_gate_frame/hermetic_gate_frame.glb" id="2_frame"]
+[ext_resource type="PackedScene" path="res://assets/models/subway_kit/doors/hermetic_gate_leaf/hermetic_gate_leaf.glb" id="3_leaf"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pillar"]
+size = Vector3(0.45, 3.7, 0.84)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_lintel"]
+size = Vector3(4.9, 0.4, 0.84)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_leaf"]
+size = Vector3(4.8, 3.6, 0.42)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_blocker"]
+size = Vector3(4.2, 3.4, 0.6)
+
+[node name="MetroHermeticGate" type="Node3D" node_paths=PackedStringArray("gate_leaf", "tunnel_blocker", "gate_audio")]
+script = ExtResource("1_script")
+gate_leaf = NodePath("GateLeaf")
+tunnel_blocker = NodePath("TunnelBlocker")
+gate_audio = NodePath("GateAudio")
+
+[node name="GateFrame" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="FrameModel" parent="GateFrame" instance=ExtResource("2_frame")]
+
+[node name="LeftPillarCol" type="CollisionShape3D" parent="GateFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.25, 1.85, 0)
+shape = SubResource("BoxShape3D_pillar")
+
+[node name="RightPillarCol" type="CollisionShape3D" parent="GateFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.25, 1.85, 0)
+shape = SubResource("BoxShape3D_pillar")
+
+[node name="TopLintelCol" type="CollisionShape3D" parent="GateFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.55, 0)
+shape = SubResource("BoxShape3D_lintel")
+
+[node name="GateLeaf" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.55, 0)
+collision_layer = 5
+collision_mask = 0
+sync_to_physics = false
+
+[node name="LeafModel" parent="GateLeaf" instance=ExtResource("3_leaf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0, 0)
+
+[node name="LeafCollision" type="CollisionShape3D" parent="GateLeaf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+shape = SubResource("BoxShape3D_leaf")
+
+[node name="TunnelBlocker" type="StaticBody3D" parent="."]
+collision_layer = 0
+collision_mask = 0
+
+[node name="BlockerCollision" type="CollisionShape3D" parent="TunnelBlocker"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0)
+shape = SubResource("BoxShape3D_blocker")
+disabled = true
+
+[node name="GateAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+unit_size = 8.0
+max_distance = 35.0
+bus = &"SFX"

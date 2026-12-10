@@ -1,0 +1,49 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://interactables/door_exit_interactable.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/factory_shells/door_exit.glb" id="2_glb"]
+[ext_resource type="Material" path="res://assets/materials/painted_industrial_metal/painted_industrial_metal.tres" id="3_painted_metal"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="4_steel"]
+[ext_resource type="Material" path="res://assets/materials/factory_grimy_glass/factory_grimy_glass.tres" id="5_glass"]
+[ext_resource type="Script" path="res://interactables/interact_component.gd" id="6_interact"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_leaf"]
+size = Vector3(1, 2.15, 0.08)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_interact"]
+size = Vector3(1, 2.15, 0.16)
+
+[node name="DoorExitInteractable" type="Node3D" groups=["interactable"]]
+script = ExtResource("1_script")
+
+[node name="DoorLeaf" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0, 0)
+collision_layer = 1
+collision_mask = 0
+sync_to_physics = false
+
+[node name="Model" parent="DoorLeaf" instance=ExtResource("2_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
+
+[node name="door_exit" parent="DoorLeaf/Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("3_painted_metal")
+surface_material_override/1 = ExtResource("4_steel")
+surface_material_override/2 = ExtResource("5_glass")
+
+[node name="LeafCollider" type="CollisionShape3D" parent="DoorLeaf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1.075, 0)
+shape = SubResource("BoxShape3D_leaf")
+
+[node name="InteractHitbox" type="StaticBody3D" parent="DoorLeaf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1.075, 0)
+collision_layer = 4
+collision_mask = 0
+
+[node name="InteractCollider" type="CollisionShape3D" parent="DoorLeaf/InteractHitbox"]
+shape = SubResource("BoxShape3D_interact")
+
+[node name="InteractComponent" type="Node" parent="."]
+script = ExtResource("6_interact")
+
+[editable path="DoorLeaf/Model"]

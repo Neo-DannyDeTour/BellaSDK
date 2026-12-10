@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://interactables/dynamic_metal_ladder.gd" id="1_script"]
+[ext_resource type="Material" path="res://assets/textures/dev_material_area.tres" id="2_devmat"]
+[ext_resource type="ArrayMesh" path="res://assets/dev_meshes/dev_arrow.obj" id="3_arrow"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_trigger"]
+resource_local_to_scene = true
+size = Vector3(0.85, 4, 0.28)
+
+[sub_resource type="BoxMesh" id="BoxMesh_debug"]
+resource_local_to_scene = true
+material = ExtResource("2_devmat")
+size = Vector3(0.85, 4, 0.28)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_rails"]
+resource_local_to_scene = true
+size = Vector3(0.68, 4, 0.08)
+
+[node name="DynamicMetalLadder" type="Area3D"]
+collision_mask = 2
+script = ExtResource("1_script")
+ladder_size = Vector3(0.85, 4, 0.28)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.26)
+shape = SubResource("BoxShape3D_trigger")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.26)
+mesh = SubResource("BoxMesh_debug")
+
+[node name="Arrow" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.5, 0, 0, 0, -2.18557e-08, -0.5, 0, 0.5, -2.18557e-08, 0, 0.8, 0.85)
+mesh = ExtResource("3_arrow")
+
+[node name="RailCollider" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RailCollider"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.18)
+shape = SubResource("BoxShape3D_rails")
+
+[node name="RailsMultiMesh" type="MultiMeshInstance3D" parent="."]
+layers = 1
+
+[node name="RungsMultiMesh" type="MultiMeshInstance3D" parent="."]
+layers = 1
+
+[node name="BracketsMultiMesh" type="MultiMeshInstance3D" parent="."]
+layers = 1

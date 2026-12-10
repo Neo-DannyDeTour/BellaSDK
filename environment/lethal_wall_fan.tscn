@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://environment/lethal_wall_fan.gd" id="1_script"]
+[ext_resource type="Script" path="res://core/components/rotator_component.gd" id="2_rotator"]
+[ext_resource type="PackedScene" path="res://assets/VisTEST/2. Modular_Models/Props/wall_fan_big.tscn" id="3_fan"]
+[ext_resource type="PackedScene" path="res://props/vent_room_kit/vent_fan_motor_assembly.tscn" id="4_motor"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_killzone"]
+size = Vector3(0.55, 2.9, 2.9)
+
+[node name="LethalWallFan" type="Node3D" node_paths=PackedStringArray("rotator", "blade_kill_zone")]
+script = ExtResource("1_script")
+rotator = NodePath("RotatorComponent")
+blade_kill_zone = NodePath("BladeKillZone")
+
+[node name="RotatorComponent" type="Node3D" parent="."]
+script = ExtResource("2_rotator")
+speed = 6.5
+axis = 0
+
+[node name="WallFanModel" parent="RotatorComponent" instance=ExtResource("3_fan")]
+
+[node name="MotorAssembly" parent="." instance=ExtResource("4_motor")]
+
+[node name="BladeKillZone" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BladeKillZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0, 0)
+shape = SubResource("BoxShape3D_killzone")
