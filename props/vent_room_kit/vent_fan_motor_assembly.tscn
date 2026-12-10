@@ -1,0 +1,27 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/vent_room_kit/vent_fan_motor_assembly.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/industrial_enamel_iron/industrial_enamel_iron.tres" id="2_mat_cast_iron"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="3_mat_rusted_steel"]
+[ext_resource type="Material" path="res://assets/materials/silo_satin_steel/silo_satin_steel.tres" id="4_mat_satin_steel"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(0.74, 0.62, 0.62)
+
+[node name="VentFanMotorAssembly" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="vent_fan_motor_assembly" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat_cast_iron")
+surface_material_override/1 = ExtResource("3_mat_rusted_steel")
+surface_material_override/2 = ExtResource("4_mat_satin_steel")
+
+[node name="MotorHousingCol" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 0, 0)
+shape = SubResource("BoxShape3D_0")
+
+[editable path="Model"]

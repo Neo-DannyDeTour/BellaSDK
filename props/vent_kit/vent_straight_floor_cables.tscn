@@ -1,0 +1,37 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" uid="uid://dcljh3n68k3yv" path="res://assets/models/vent_kit/vent_straight_floor_cables.glb" id="1_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(1.37, 0.06, 2.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ceiling"]
+size = Vector3(1.37, 0.06, 2.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_left"]
+size = Vector3(0.06, 1.25, 2.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_right"]
+size = Vector3(0.06, 1.25, 2.5)
+
+[node name="VentStraightFloorCables" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Visual" parent="." instance=ExtResource("1_model")]
+
+[node name="Floor" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, -1.25)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="Ceiling" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.28, -1.25)
+shape = SubResource("BoxShape3D_ceiling")
+
+[node name="LeftWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.655, 0.625, -1.25)
+shape = SubResource("BoxShape3D_wall_left")
+
+[node name="RightWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.655, 0.625, -1.25)
+shape = SubResource("BoxShape3D_wall_right")

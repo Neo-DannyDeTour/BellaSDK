@@ -1,0 +1,93 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="PackedScene" uid="uid://bdxoh03q5uf22" path="res://assets/models/vent_kit/vent_z_section_clean.glb" id="1_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_entry_floor"]
+size = Vector3(1.37, 0.06, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_entry_ceiling"]
+size = Vector3(1.37, 0.06, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_entry_wall_left"]
+size = Vector3(0.06, 1.25, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_entry_wall_right"]
+size = Vector3(0.06, 1.25, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ramp_floor"]
+size = Vector3(1.37, 0.06, 1.718)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ramp_ceiling"]
+size = Vector3(1.37, 0.06, 1.718)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ramp_wall_left"]
+size = Vector3(0.06, 1.1643, 1.718)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ramp_wall_right"]
+size = Vector3(0.06, 1.1643, 1.718)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_exit_floor"]
+size = Vector3(1.37, 0.06, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_exit_ceiling"]
+size = Vector3(1.37, 0.06, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_exit_wall_left"]
+size = Vector3(0.06, 1.25, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_exit_wall_right"]
+size = Vector3(0.06, 1.25, 0.45)
+
+[node name="VentZSectionClean" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Visual" parent="." instance=ExtResource("1_model")]
+
+[node name="EntryFloor" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, -0.225)
+shape = SubResource("BoxShape3D_entry_floor")
+
+[node name="EntryCeiling" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.28, -0.225)
+shape = SubResource("BoxShape3D_entry_ceiling")
+
+[node name="EntryLeftWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.655, 0.625, -0.225)
+shape = SubResource("BoxShape3D_entry_wall_left")
+
+[node name="EntryRightWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.655, 0.625, -0.225)
+shape = SubResource("BoxShape3D_entry_wall_right")
+
+[node name="RampFloor" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.931457, -0.363851, 0, 0.363851, 0.931457, 0, 0.284556, -1.26092)
+shape = SubResource("BoxShape3D_ramp_floor")
+
+[node name="RampCeiling" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.931457, -0.363851, 0, 0.363851, 0.931457, 0, 1.59044, -1.23908)
+shape = SubResource("BoxShape3D_ramp_ceiling")
+
+[node name="RampLeftWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.931457, -0.363851, 0, 0.363851, 0.931457, -0.655, 0.9375, -1.25)
+shape = SubResource("BoxShape3D_ramp_wall_left")
+
+[node name="RampRightWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.931457, -0.363851, 0, 0.363851, 0.931457, 0.655, 0.9375, -1.25)
+shape = SubResource("BoxShape3D_ramp_wall_right")
+
+[node name="ExitFloor" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.595, -2.275)
+shape = SubResource("BoxShape3D_exit_floor")
+
+[node name="ExitCeiling" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.905, -2.275)
+shape = SubResource("BoxShape3D_exit_ceiling")
+
+[node name="ExitLeftWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.655, 1.25, -2.275)
+shape = SubResource("BoxShape3D_exit_wall_left")
+
+[node name="ExitRightWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.655, 1.25, -2.275)
+shape = SubResource("BoxShape3D_exit_wall_right")

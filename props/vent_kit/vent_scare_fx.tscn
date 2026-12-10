@@ -1,0 +1,120 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/vent_kit/vent_scare_fx.gd" id="1_script"]
+[ext_resource type="Shader" path="res://vfx/smoke_hl2_lit.gdshader" id="2_shader"]
+[ext_resource type="Texture2D" path="res://assets/vfx/smoke/hl2_smoke_cloud_4x4.png" id="3_albedo"]
+[ext_resource type="Texture2D" path="res://assets/vfx/smoke/hl2_smoke_normal_4x4.png" id="4_normal"]
+
+[sub_resource type="Gradient" id="Gradient_dust"]
+offsets = PackedFloat32Array(0, 0.16, 0.6, 1)
+colors = PackedColorArray(0.55, 0.54, 0.52, 0, 0.55, 0.54, 0.52, 0.55, 0.48, 0.47, 0.45, 0.35, 0.42, 0.41, 0.4, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_dust"]
+gradient = SubResource("Gradient_dust")
+
+[sub_resource type="Curve" id="Curve_dust_scale"]
+_data = [Vector2(0, 0.35), 0.0, 1.8, 0, 0, Vector2(0.5, 1.0), 0.6, 0.6, 0, 0, Vector2(1, 1.35), 0.2, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_dust_scale"]
+curve = SubResource("Curve_dust_scale")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_dust"]
+emission_shape = 3
+emission_box_extents = Vector3(0.28, 0.04, 0.22)
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0, -1, 0)
+spread = 42.0
+initial_velocity_min = 0.55
+initial_velocity_max = 1.35
+angular_velocity_min = -40.0
+angular_velocity_max = 40.0
+gravity = Vector3(0, -0.35, 0)
+damping_min = 1.6
+damping_max = 2.4
+scale_min = 0.4
+scale_max = 0.78
+scale_curve = SubResource("CurveTexture_dust_scale")
+color_ramp = SubResource("GradientTexture1D_dust")
+anim_offset_min = 0.0
+anim_offset_max = 1.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dust"]
+render_priority = 0
+shader = ExtResource("2_shader")
+shader_parameter/albedo_atlas = ExtResource("3_albedo")
+shader_parameter/normal_atlas = ExtResource("4_normal")
+shader_parameter/atlas_grid = Vector2(4, 4)
+shader_parameter/soft_particle_distance = 0.45
+shader_parameter/near_fade_distance = 0.35
+shader_parameter/scatter_strength = 0.4
+shader_parameter/wrap_diffuse_bias = 0.75
+shader_parameter/ambient_floor = 0.12
+shader_parameter/normal_strength = 0.15
+
+[sub_resource type="QuadMesh" id="QuadMesh_dust"]
+material = SubResource("ShaderMaterial_dust")
+size = Vector2(0.85, 0.85)
+
+[node name="VentScareFx" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="DustPuff0" type="GPUParticles3D" parent="."]
+layers = 1
+instance_shader_parameters/density_scale = 0.85
+instance_shader_parameters/tint_color = Color(0.58, 0.57, 0.55, 0.9)
+emitting = false
+amount = 14
+lifetime = 0.8
+one_shot = true
+explosiveness = 0.85
+fixed_fps = 60
+visibility_aabb = AABB(-1.5, -2.5, -1.5, 3, 3, 3)
+process_material = SubResource("ParticleProcessMaterial_dust")
+draw_pass_1 = SubResource("QuadMesh_dust")
+
+[node name="DustPuff1" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.2)
+layers = 1
+instance_shader_parameters/density_scale = 0.85
+instance_shader_parameters/tint_color = Color(0.58, 0.57, 0.55, 0.9)
+emitting = false
+amount = 14
+lifetime = 0.8
+one_shot = true
+explosiveness = 0.85
+fixed_fps = 60
+visibility_aabb = AABB(-1.5, -2.5, -1.5, 3, 3, 3)
+process_material = SubResource("ParticleProcessMaterial_dust")
+draw_pass_1 = SubResource("QuadMesh_dust")
+
+[node name="DustPuff2" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2.6)
+layers = 1
+instance_shader_parameters/density_scale = 0.85
+instance_shader_parameters/tint_color = Color(0.58, 0.57, 0.55, 0.9)
+emitting = false
+amount = 14
+lifetime = 0.8
+one_shot = true
+explosiveness = 0.85
+fixed_fps = 60
+visibility_aabb = AABB(-1.5, -2.5, -1.5, 3, 3, 3)
+process_material = SubResource("ParticleProcessMaterial_dust")
+draw_pass_1 = SubResource("QuadMesh_dust")
+
+[node name="DustPuff3" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4)
+layers = 1
+instance_shader_parameters/density_scale = 0.85
+instance_shader_parameters/tint_color = Color(0.58, 0.57, 0.55, 0.9)
+emitting = false
+amount = 14
+lifetime = 0.8
+one_shot = true
+explosiveness = 0.85
+fixed_fps = 60
+visibility_aabb = AABB(-1.5, -2.5, -1.5, 3, 3, 3)
+process_material = SubResource("ParticleProcessMaterial_dust")
+draw_pass_1 = SubResource("QuadMesh_dust")

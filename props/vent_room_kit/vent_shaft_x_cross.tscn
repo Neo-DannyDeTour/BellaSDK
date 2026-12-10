@@ -1,0 +1,36 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/vent_room_kit/vent_shaft_x_cross.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="2_mat_rusted_steel"]
+[ext_resource type="Material" path="res://assets/materials/silo_satin_steel/silo_satin_steel.tres" id="3_mat_satin_steel"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(0.22, 0.14, 5.56)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(0.52, 0.14, 0.52)
+
+[node name="VentShaftXCross" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="vent_shaft_x_cross" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat_rusted_steel")
+surface_material_override/1 = ExtResource("3_mat_satin_steel")
+
+[node name="DiagBeamA" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.70711, 0, 0.70711, 0, 1, 0, -0.70711, 0, 0.70711, 0, -0.07, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="DiagBeamB" type="CollisionShape3D" parent="."]
+transform = Transform3D(0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, 0.70711, 0, -0.07, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="CenterGusset" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.07, 0)
+shape = SubResource("BoxShape3D_1")
+
+[editable path="Model"]

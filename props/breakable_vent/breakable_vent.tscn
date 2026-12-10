@@ -1,0 +1,19 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://props/breakable_vent/breakable_vent.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/breakable_vent/breakable_vent.glb" id="2_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_vent"]
+size = Vector3(0.89, 1.61, 10.34)
+
+[node name="BreakableVent" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="VentBody" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="VentBody" instance=ExtResource("2_model")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="VentBody"]
+shape = SubResource("BoxShape3D_vent")

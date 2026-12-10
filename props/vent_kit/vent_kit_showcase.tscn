@@ -1,0 +1,43 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_straight_clean.tscn" id="1_clean"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_straight_side_pipes.tscn" id="2_side_pipes"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_straight_floor_cables.tscn" id="3_floor_cables"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_straight_ceiling_tubes.tscn" id="4_ceiling_tubes"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_straight_lookout_side.tscn" id="5_lookout_side"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_straight_lookout_floor.tscn" id="6_lookout_floor"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_z_section_clean.tscn" id="7_z_clean"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_z_section_pipes.tscn" id="8_z_pipes"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_t_section_pipes.tscn" id="9_t_pipes"]
+[ext_resource type="PackedScene" path="res://props/vent_kit/vent_elbow_90.tscn" id="10_elbow_90"]
+
+[node name="VentKitShowcase" type="Node3D"]
+
+[node name="VentStraightClean" parent="." instance=ExtResource("1_clean")]
+
+[node name="VentStraightSidePipes" parent="." instance=ExtResource("2_side_pipes")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2.5)
+
+[node name="VentStraightFloorCables" parent="." instance=ExtResource("3_floor_cables")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5)
+
+[node name="VentStraightCeilingTubes" parent="." instance=ExtResource("4_ceiling_tubes")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -7.5)
+
+[node name="VentStraightLookoutSide" parent="." instance=ExtResource("5_lookout_side")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -10)
+
+[node name="VentStraightLookoutFloor" parent="." instance=ExtResource("6_lookout_floor")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -12.5)
+
+[node name="VentZSectionClean" parent="." instance=ExtResource("7_z_clean")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -15)
+
+[node name="VentZSectionPipes" parent="." instance=ExtResource("8_z_pipes")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.625, -17.5)
+
+[node name="VentTSectionPipes" parent="." instance=ExtResource("9_t_pipes")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -20)
+
+[node name="VentElbow90" parent="." instance=ExtResource("10_elbow_90")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -22.5)

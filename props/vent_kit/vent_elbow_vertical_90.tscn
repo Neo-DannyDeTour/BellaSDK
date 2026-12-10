@@ -1,0 +1,51 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/vent_kit/vent_elbow_vertical_90.glb" id="1_model"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(1.25, 0.06, 1.935)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_back"]
+size = Vector3(1.25, 1.875, 0.06)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_left"]
+size = Vector3(0.06, 1.935, 1.935)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_right"]
+size = Vector3(0.06, 1.935, 1.935)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_inner_ceil"]
+size = Vector3(1.25, 0.06, 0.625)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_inner_front"]
+size = Vector3(1.25, 0.625, 0.06)
+
+[node name="VentElbowVertical90" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Visual" parent="." instance=ExtResource("1_model")]
+
+[node name="Floor" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, -0.9675)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="FarBackWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9375, -1.905)
+shape = SubResource("BoxShape3D_back")
+
+[node name="LeftWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.655, 0.9075, -0.9675)
+shape = SubResource("BoxShape3D_wall_left")
+
+[node name="RightWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.655, 0.9075, -0.9675)
+shape = SubResource("BoxShape3D_wall_right")
+
+[node name="InnerCeilingNear" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.28, -0.3125)
+shape = SubResource("BoxShape3D_inner_ceil")
+
+[node name="InnerShaftFront" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5625, -0.595)
+shape = SubResource("BoxShape3D_inner_front")

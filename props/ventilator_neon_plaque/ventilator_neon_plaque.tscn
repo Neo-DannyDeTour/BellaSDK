@@ -1,0 +1,42 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/ventilator_neon_plaque/ventilator_neon_plaque.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/models/ventilator_neon_plaque/mat_plaque_on.tres" id="2_mat_on"]
+[ext_resource type="Script" uid="uid://bb08ukfb0a38v" path="res://props/ventilator_neon_plaque/ventilator_neon_plaque.gd" id="3_script"]
+[ext_resource type="Material" path="res://assets/models/ventilator_neon_plaque/mat_plaque_off.tres" id="4_mat_off"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pipe"]
+size = Vector3(0.08, 0.9, 0.08)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_box"]
+size = Vector3(0.72, 0.34, 0.16)
+
+[node name="VentilatorNeonPlaque" type="StaticBody3D" node_paths=PackedStringArray("sign_face", "glow_light")]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("3_script")
+on_material = ExtResource("2_mat_on")
+off_material = ExtResource("4_mat_off")
+sign_face = NodePath("Model/SignFace")
+glow_light = NodePath("GlowLight")
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="SignFace" parent="Model" index="1"]
+surface_material_override/0 = ExtResource("2_mat_on")
+
+[node name="GlowLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.07, 0.18)
+light_color = Color(1, 0.22, 0.16, 1)
+light_energy = 1.4
+omni_range = 4.5
+
+[node name="CollisionPipe" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+shape = SubResource("BoxShape3D_pipe")
+
+[node name="CollisionBox" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.07, 0)
+shape = SubResource("BoxShape3D_box")
+
+[editable path="Model"]
