@@ -50,6 +50,9 @@ var _fsr_btn_map: Dictionary[String, Button] = {}
 ## Dynamic light shadow casting toggle [CheckBox].
 @onready var dynamic_shadows_checkbox: CheckBox = %DynamicShadowsCheckBox
 
+## Screen-space contact shadows toggle [CheckBox].
+@onready var contact_shadows_checkbox: CheckBox = %ContactShadowsCheckBox
+
 ## Shadow filter "Hard" toggle [Button].
 @onready var shadow_filter_hard_button: Button = %ShadowFilterHardButton
 
@@ -148,6 +151,11 @@ func load_settings() -> void:
 	)
 	dynamic_shadows_checkbox.set_pressed_no_signal(dyn_shadows)
 
+	var contact_shadows: bool = GlobalSettings.get_setting_bool(
+		"Settings", "contact_shadows", VideoConfig.DEFAULT_CONTACT_SHADOWS
+	)
+	contact_shadows_checkbox.set_pressed_no_signal(contact_shadows)
+
 	var p_dist: float = GlobalSettings.get_setting_float(
 		"Settings", "positional_shadow_distance", VideoConfig.DEFAULT_POSITIONAL_SHADOW_DISTANCE
 	)
@@ -205,6 +213,10 @@ func apply_preset_dict(data: Dictionary) -> void:
 	if data.has("dynamic_light_shadows"):
 		dynamic_shadows_checkbox.set_pressed_no_signal(
 			VideoApplier._get_bool(data, "dynamic_light_shadows", true)
+		)
+	if data.has("contact_shadows"):
+		contact_shadows_checkbox.set_pressed_no_signal(
+			VideoApplier._get_bool(data, "contact_shadows", VideoConfig.DEFAULT_CONTACT_SHADOWS)
 		)
 	if data.has("shadow_filter"):
 		_set_group_button_silent(_shadow_filter_btn_map, str(data["shadow_filter"]))
@@ -333,6 +345,7 @@ func _connect_signals() -> void:
 	_connect_button_row(_fsr_btn_map, "fsr_mode")
 
 	dynamic_shadows_checkbox.toggled.connect(_on_dynamic_shadows_toggled)
+	contact_shadows_checkbox.toggled.connect(_on_contact_shadows_toggled)
 	occlusion_checkbox.toggled.connect(_on_occlusion_toggled)
 	vrs_options.item_selected.connect(_on_vrs_selected)
 	aa_options.item_selected.connect(_on_aa_selected)
@@ -495,6 +508,13 @@ func _on_quality_button_pressed(config_key: String, mode_key: String) -> void:
 func _on_dynamic_shadows_toggled(toggled_on: bool) -> void:
 	print("QualitySection: Player toggled dynamic shadows -> ", toggled_on)
 	GraphicsManager.set_setting("dynamic_light_shadows", toggled_on)
+	quality_settings_changed.emit()
+
+
+## Handles screen-space contact shadows checkbox toggle.
+func _on_contact_shadows_toggled(toggled_on: bool) -> void:
+	print("QualitySection: Player toggled contact shadows -> ", toggled_on)
+	GraphicsManager.set_setting("contact_shadows", toggled_on)
 	quality_settings_changed.emit()
 
 

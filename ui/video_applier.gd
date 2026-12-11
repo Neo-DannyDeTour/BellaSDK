@@ -209,6 +209,9 @@ static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool)
 	var shadow_dict: Dictionary = _get_dict(VideoConfig.SHADOW_QUALITIES, shadow_key)
 	var atlas_size: int = _get_int(shadow_dict, "atlas_size", 2048)
 	var dyn_shadows: bool = _get_bool(config, "dynamic_light_shadows", true) and (atlas_size > 0)
+	var contact_shadows: bool = _get_bool(
+		config, "contact_shadows", VideoConfig.DEFAULT_CONTACT_SHADOWS
+	)
 	var p_dist: float = _get_float(
 		config, "positional_shadow_distance", VideoConfig.DEFAULT_POSITIONAL_SHADOW_DISTANCE
 	)
@@ -222,6 +225,7 @@ static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool)
 	if light is DirectionalLight3D:
 		var d_light: DirectionalLight3D = light as DirectionalLight3D
 		d_light.shadow_enabled = dyn_shadows
+		d_light.shadow_contact_shadows_allow = dyn_shadows and contact_shadows
 		d_light.directional_shadow_max_distance = d_dist
 		if is_diorama:
 			d_light.light_cull_mask = preview_mask

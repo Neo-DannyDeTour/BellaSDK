@@ -449,6 +449,17 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="ContactShadowsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1793247795]
+layout_mode = 2
+text = "Contact Shadows"
+
+[node name="ControlContactShadows" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1765775887]
+layout_mode = 2
+
+[node name="ContactShadowsCheckBox" type="CheckBox" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1101990895]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="EffectsSection" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs" unique_id=412135657]
 unique_name_in_owner = true
 layout_mode = 2

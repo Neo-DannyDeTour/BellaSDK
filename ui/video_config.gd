@@ -53,6 +53,9 @@ const DEFAULT_SHADOW_QUALITY: String = "High (Smooth)"
 ## Default dynamic light shadow casting state ("High" preset default).
 const DEFAULT_DYNAMIC_LIGHT_SHADOWS: bool = true
 
+## Default screen-space contact shadows state ("High" preset default).
+const DEFAULT_CONTACT_SHADOWS: bool = true
+
 ## Default positional shadow filtering tier ("High" preset default).
 const DEFAULT_SHADOW_FILTER: String = "Soft Medium"
 
@@ -338,6 +341,7 @@ const PRESETS: Dictionary = {
 	{
 		"shadow_quality": "Low (Fast)",
 		"dynamic_light_shadows": false,
+		"contact_shadows": false,
 		"shadow_filter": "Hard (Fast)",
 		"positional_shadow_distance": 16.0,
 		"directional_shadow_distance": 32.0,
@@ -364,6 +368,7 @@ const PRESETS: Dictionary = {
 	{
 		"shadow_quality": "Medium",
 		"dynamic_light_shadows": true,
+		"contact_shadows": false,
 		"shadow_filter": "Soft Low",
 		"positional_shadow_distance": 24.0,
 		"directional_shadow_distance": 48.0,
@@ -390,6 +395,7 @@ const PRESETS: Dictionary = {
 	{
 		"shadow_quality": "High (Smooth)",
 		"dynamic_light_shadows": true,
+		"contact_shadows": true,
 		"shadow_filter": "Soft Medium",
 		"positional_shadow_distance": 32.0,
 		"directional_shadow_distance": 64.0,
@@ -416,6 +422,7 @@ const PRESETS: Dictionary = {
 	{
 		"shadow_quality": "High (Smooth)",
 		"dynamic_light_shadows": true,
+		"contact_shadows": true,
 		"shadow_filter": "Soft High",
 		"positional_shadow_distance": 40.0,
 		"directional_shadow_distance": 80.0,
@@ -460,6 +467,7 @@ static func get_default_settings_dict() -> Dictionary:
 		"debanding": DEFAULT_DEBANDING,
 		"lens_dirt_enabled": DEFAULT_LENS_DIRT,
 		"lens_dirt_intensity": DEFAULT_LENS_DIRT_INTENSITY,
+		"contact_shadows": DEFAULT_CONTACT_SHADOWS,
 		"renderer": "forward_plus",
 		"gpu_adapter_index": 0,
 	}

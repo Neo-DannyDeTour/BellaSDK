@@ -31,6 +31,7 @@ func test_reset_to_defaults_loads_high_preset() -> void:
 	var dof_enabled: Variant = graphics.call("get_setting", "dof_enabled", true)
 	var lens_dirt_enabled: Variant = graphics.call("get_setting", "lens_dirt_enabled", false)
 	var lens_dirt_intensity: Variant = graphics.call("get_setting", "lens_dirt_intensity", -1.0)
+	var contact_shadows: Variant = graphics.call("get_setting", "contact_shadows", false)
 
 	assert_eq(preset, "High", "Default preset should be High.")
 	assert_eq(sdfgi, "High", "High preset SDFGI should default to High.")
@@ -43,6 +44,7 @@ func test_reset_to_defaults_loads_high_preset() -> void:
 	assert_eq(dof_enabled, false, "Default DoF should be disabled.")
 	assert_eq(lens_dirt_enabled, true, "Default lens dirt should be enabled.")
 	assert_eq(lens_dirt_intensity, 0.01, "Default lens dirt intensity should be 0.01.")
+	assert_eq(contact_shadows, true, "High preset Contact Shadows should default to true.")
 
 
 ## Verifies that applying a preset updates the active configuration cache and persists it.
@@ -194,4 +196,77 @@ func test_subviewport_camera_with_custom_compositor_is_untouched() -> void:
 		cam.compositor,
 		custom_comp,
 		"Camera with an existing custom Compositor must not be overwritten."
+	)
+
+
+## Verifies that every master preset in [VideoConfig] defines the expected "contact_shadows" flag.
+func test_all_presets_contain_contact_shadows_key() -> void:
+	print("TestGraphicsManager: test_all_presets_contain_contact_shadows_key() called.")
+	var expected_map: Dictionary[String, bool] = {
+		"Low": false,
+		"Medium": false,
+		"High": true,
+		"Ultra": true,
+	}
+	for preset_name: String in expected_map.keys():
+		assert_true(VideoConfig.PRESETS.has(preset_name), "PRESETS must contain " + preset_name)
+		var raw_preset: Variant = VideoConfig.PRESETS[preset_name]
+		assert_true(raw_preset is Dictionary, "Preset " + preset_name + " must be a Dictionary.")
+		if raw_preset is Dictionary:
+			var preset_dict: Dictionary = raw_preset
+			assert_true(
+				preset_dict.has("contact_shadows"),
+				"Preset " + preset_name + " must contain 'contact_shadows' key."
+			)
+			var raw_val: Variant = preset_dict["contact_shadows"]
+			assert_eq(
+				raw_val,
+				expected_map[preset_name],
+				"Preset " + preset_name + " contact_shadows should match spec."
+			)
+
+
+## Verifies [method VideoApplier.apply_to_light] toggles contact shadows on [DirectionalLight3D].
+func test_apply_to_light_toggles_contact_shadows() -> void:
+	print("TestGraphicsManager: test_apply_to_light_toggles_contact_shadows() called.")
+	var sun: DirectionalLight3D = DirectionalLight3D.new()
+	add_child_autofree(sun)
+
+	var cfg_on: Dictionary = {
+		"shadow_quality": "High (Smooth)",
+		"dynamic_light_shadows": true,
+		"contact_shadows": true,
+	}
+	VideoApplier.apply_to_light(sun, cfg_on, false)
+	assert_true(
+		sun.shadow_contact_shadows_allow,
+		"Gameplay directional light should enable contact shadows when both flags are true."
+	)
+
+	var cfg_off: Dictionary = {
+		"shadow_quality": "High (Smooth)",
+		"dynamic_light_shadows": true,
+		"contact_shadows": false,
+	}
+	VideoApplier.apply_to_light(sun, cfg_off, false)
+	assert_false(
+		sun.shadow_contact_shadows_allow,
+		"Gameplay directional light should disable contact shadows when contact_shadows is false."
+	)
+
+	var cfg_no_dyn: Dictionary = {
+		"shadow_quality": "High (Smooth)",
+		"dynamic_light_shadows": false,
+		"contact_shadows": true,
+	}
+	VideoApplier.apply_to_light(sun, cfg_no_dyn, false)
+	assert_false(
+		sun.shadow_contact_shadows_allow,
+		"Contact shadows must disable when dynamic_light_shadows is false."
+	)
+
+	VideoApplier.apply_to_light(sun, cfg_on, true)
+	assert_true(
+		sun.shadow_contact_shadows_allow,
+		"Diorama directional light should also enable contact shadows when enabled."
 	)
