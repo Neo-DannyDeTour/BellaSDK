@@ -1,0 +1,446 @@
+@tool
+class_name MolotokShortcuts
+extends RefCounted
+## Shortcut registry, ConfigFile persistence, and rebind dialog builder for Molotok.
+
+## Ordered list of registered Molotok shortcut action identifiers.
+const ACTION_ORDER: Array[StringName] = [
+	&"grid_smaller",
+	&"grid_larger",
+	&"tool_select",
+	&"tool_vertex",
+	&"tool_edge",
+	&"tool_face",
+	&"tool_cut",
+	&"tool_clip",
+	&"tool_arc",
+	&"tool_wall",
+	&"delete_element",
+	&"save_prefab",
+]
+
+## Default configuration file path for persisted shortcut bindings.
+const DEFAULT_CONFIG_PATH: String = "user://molotok_shortcuts.cfg"
+
+## ConfigFile section name storing Molotok shortcut entries.
+const CONFIG_SECTION: String = "shortcuts"
+
+var _bindings: Dictionary[StringName, Dictionary] = {}
+
+
+## Initializes shortcut bindings to built-in defaults.
+func _init() -> void:
+	reset_defaults()
+
+
+## Returns true if [param event] is a fresh key press matching [param action] and its modifiers.
+func matches_event(action: StringName, event: InputEventKey) -> bool:
+	if not is_instance_valid(event) or not _bindings.has(action):
+		return false
+	if not event.pressed or event.echo:
+		return false
+	var binding: Dictionary = _bindings[action]
+	var keycode: int = _get_int(binding, "keycode", int(KEY_NONE))
+	if keycode == int(KEY_NONE):
+		return false
+	var need_ctrl: bool = _get_bool(binding, "ctrl", false)
+	var need_shift: bool = _get_bool(binding, "shift", false)
+	var need_alt: bool = _get_bool(binding, "alt", false)
+	if int(event.keycode) != keycode:
+		return false
+	return (
+		event.ctrl_pressed == need_ctrl
+		and event.shift_pressed == need_shift
+		and event.alt_pressed == need_alt
+		and not event.meta_pressed
+	)
+
+
+## Formats the shortcut binding for [param action] as a human-readable string.
+func format_shortcut(action: StringName) -> String:
+	if not _bindings.has(action):
+		return ""
+	var binding: Dictionary = _bindings[action]
+	var keycode: int = _get_int(binding, "keycode", int(KEY_NONE))
+	if keycode == int(KEY_NONE):
+		return "Unbound"
+	var parts: Array[String] = []
+	if _get_bool(binding, "ctrl", false):
+		parts.append("Ctrl")
+	if _get_bool(binding, "shift", false):
+		parts.append("Shift")
+	if _get_bool(binding, "alt", false):
+		parts.append("Alt")
+	parts.append(_keycode_to_label(keycode))
+	return "+".join(parts)
+
+
+## Returns a duplicate of the binding dictionary for [param action], or empty if unknown.
+func get_binding(action: StringName) -> Dictionary:
+	if not _bindings.has(action):
+		return {}
+	var entry: Dictionary = _bindings[action]
+	return entry.duplicate(true)
+
+
+## Updates the keycode and modifier flags for [param action].
+func set_binding(action: StringName, keycode: int, ctrl: bool, shift: bool, alt: bool) -> void:
+	if not _bindings.has(action):
+		return
+	var existing: Dictionary = _bindings[action]
+	var label: String = _get_str(existing, "label", String(action))
+	_bindings[action] = {
+		"label": label,
+		"keycode": keycode,
+		"ctrl": ctrl,
+		"shift": shift,
+		"alt": alt,
+	}
+
+
+## Restores all shortcut bindings to their built-in Molotok defaults.
+func reset_defaults() -> void:
+	_bindings = {
+		&"grid_smaller":
+		{
+			"label": "Smaller Grid",
+			"keycode": int(KEY_BRACKETLEFT),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"grid_larger":
+		{
+			"label": "Larger Grid",
+			"keycode": int(KEY_BRACKETRIGHT),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"tool_select":
+		{
+			"label": "Select Tool",
+			"keycode": int(KEY_1),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"tool_vertex":
+		{
+			"label": "Vertex Tool",
+			"keycode": int(KEY_2),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"tool_edge":
+		{
+			"label": "Edge Tool",
+			"keycode": int(KEY_3),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"tool_face":
+		{
+			"label": "Face / Push-Pull Tool",
+			"keycode": int(KEY_4),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"tool_cut":
+		{
+			"label": "Cut Tool",
+			"keycode": int(KEY_C),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"tool_clip":
+		{
+			"label": "Clip / Bisect Tool",
+			"keycode": int(KEY_X),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"tool_arc":
+		{
+			"label": "Arc Tool",
+			"keycode": int(KEY_A),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"tool_wall":
+		{
+			"label": "Wall Tool",
+			"keycode": int(KEY_B),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"delete_element":
+		{
+			"label": "Delete Face / Cut",
+			"keycode": int(KEY_DELETE),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"save_prefab":
+		{
+			"label": "Save Selection as Prefab",
+			"keycode": int(KEY_P),
+			"ctrl": true,
+			"shift": true,
+			"alt": false,
+		},
+	}
+
+
+## Saves current shortcut bindings to [param path] via ConfigFile.
+func save_to_config(path: String = DEFAULT_CONFIG_PATH) -> Error:
+	var cfg: ConfigFile = ConfigFile.new()
+	for action: StringName in ACTION_ORDER:
+		if not _bindings.has(action):
+			continue
+		var binding: Dictionary = _bindings[action]
+		var action_key: String = String(action)
+		cfg.set_value(CONFIG_SECTION, "%s_keycode" % action_key, _get_int(binding, "keycode", 0))
+		cfg.set_value(CONFIG_SECTION, "%s_ctrl" % action_key, _get_bool(binding, "ctrl", false))
+		cfg.set_value(CONFIG_SECTION, "%s_shift" % action_key, _get_bool(binding, "shift", false))
+		cfg.set_value(CONFIG_SECTION, "%s_alt" % action_key, _get_bool(binding, "alt", false))
+	return cfg.save(path)
+
+
+## Loads shortcut bindings from [param path], keeping defaults for missing keys.
+func load_from_config(path: String = DEFAULT_CONFIG_PATH) -> Error:
+	var cfg: ConfigFile = ConfigFile.new()
+	var err: Error = cfg.load(path)
+	if err != OK:
+		return err
+	for action: StringName in ACTION_ORDER:
+		var action_key: String = String(action)
+		var kc_key: String = "%s_keycode" % action_key
+		if not cfg.has_section_key(CONFIG_SECTION, kc_key):
+			continue
+		var existing: Dictionary = get_binding(action)
+		var def_kc: int = _get_int(existing, "keycode", int(KEY_NONE))
+		var def_ctrl: bool = _get_bool(existing, "ctrl", false)
+		var def_shift: bool = _get_bool(existing, "shift", false)
+		var def_alt: bool = _get_bool(existing, "alt", false)
+		var raw_kc: Variant = cfg.get_value(CONFIG_SECTION, kc_key, def_kc)
+		var raw_ctrl: Variant = cfg.get_value(CONFIG_SECTION, "%s_ctrl" % action_key, def_ctrl)
+		var raw_shift: Variant = cfg.get_value(CONFIG_SECTION, "%s_shift" % action_key, def_shift)
+		var raw_alt: Variant = cfg.get_value(CONFIG_SECTION, "%s_alt" % action_key, def_alt)
+		var kc: int = raw_kc if raw_kc is int else def_kc
+		var ctrl: bool = raw_ctrl if raw_ctrl is bool else def_ctrl
+		var shift: bool = raw_shift if raw_shift is bool else def_shift
+		var alt: bool = raw_alt if raw_alt is bool else def_alt
+		set_binding(action, kc, ctrl, shift, alt)
+	return OK
+
+
+## Builds an AcceptDialog listing all shortcuts with interactive Rebind and Reset Defaults.
+func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
+	var dialog: AcceptDialog = AcceptDialog.new()
+	dialog.title = "Molotok Shortcuts"
+	dialog.min_size = Vector2i(460, 340)
+	dialog.add_button("Reset Defaults", false, &"reset_defaults")
+
+	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dialog.add_child(root_vbox)
+
+	var hint_label: Label = Label.new()
+	hint_label.text = "Click Rebind, then press a new key combination."
+	root_vbox.add_child(hint_label)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_child(scroll)
+
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 3
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+
+	var controller: ShortcutDialogController = ShortcutDialogController.new()
+	controller.setup(self, dialog, hint_label, on_changed)
+	dialog.add_child(controller)
+
+	for action: StringName in ACTION_ORDER:
+		var binding: Dictionary = get_binding(action)
+		var action_lbl: Label = Label.new()
+		action_lbl.text = _get_str(binding, "label", String(action))
+		action_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(action_lbl)
+
+		var key_lbl: Label = Label.new()
+		key_lbl.text = format_shortcut(action)
+		key_lbl.custom_minimum_size = Vector2(140.0, 0.0)
+		grid.add_child(key_lbl)
+
+		var rebind_btn: Button = Button.new()
+		rebind_btn.text = "Rebind"
+		rebind_btn.pressed.connect(controller.begin_rebind.bind(action))
+		grid.add_child(rebind_btn)
+
+		controller.register_row(action, key_lbl, rebind_btn)
+
+	var nav_hint: Label = Label.new()
+	nav_hint.text = ("Viewport Controls: RMB Drag (Ortho) = 1:1 Pan | Esc / Short RMB = Cancel Tool")
+	nav_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root_vbox.add_child(nav_hint)
+
+	return dialog
+
+
+## Converts a keycode into a concise display label, preserving [ and ] literals.
+func _keycode_to_label(keycode: int) -> String:
+	if keycode == int(KEY_BRACKETLEFT):
+		return "["
+	if keycode == int(KEY_BRACKETRIGHT):
+		return "]"
+	if keycode == int(KEY_DELETE):
+		return "Delete"
+	var key_enum: Key = keycode as Key
+	return OS.get_keycode_string(key_enum)
+
+
+## Safely reads a String field from a shortcut binding dictionary.
+func _get_str(dict: Dictionary, key: String, fallback: String) -> String:
+	var raw: Variant = dict.get(key, fallback)
+	if raw is String:
+		return raw
+	return fallback
+
+
+## Safely reads an int field from a shortcut binding dictionary.
+func _get_int(dict: Dictionary, key: String, fallback: int) -> int:
+	var raw: Variant = dict.get(key, fallback)
+	if raw is int:
+		return raw
+	return fallback
+
+
+## Safely reads a bool field from a shortcut binding dictionary.
+func _get_bool(dict: Dictionary, key: String, fallback: bool) -> bool:
+	var raw: Variant = dict.get(key, fallback)
+	if raw is bool:
+		return raw
+	return fallback
+
+
+class ShortcutDialogController:
+	extends Node
+	## Child controller handling key capture, UI refresh, and Reset Defaults inside the dialog.
+
+	var _shortcuts: MolotokShortcuts = null
+	var _dialog: AcceptDialog = null
+	var _hint_label: Label = null
+	var _on_changed: Callable = Callable()
+	var _capturing_action: StringName = &""
+	var _key_labels: Dictionary[StringName, Label] = {}
+	var _rebind_buttons: Dictionary[StringName, Button] = {}
+
+	## Initializes references and connects AcceptDialog signals.
+	func setup(
+		shortcuts: MolotokShortcuts,
+		dialog: AcceptDialog,
+		hint_label: Label,
+		on_changed: Callable,
+	) -> void:
+		_shortcuts = shortcuts
+		_dialog = dialog
+		_hint_label = hint_label
+		_on_changed = on_changed
+		_dialog.window_input.connect(_on_window_input)
+		_dialog.custom_action.connect(_on_custom_action)
+
+	## Registers the key display label and Rebind button for [param action].
+	func register_row(action: StringName, key_lbl: Label, rebind_btn: Button) -> void:
+		_key_labels[action] = key_lbl
+		_rebind_buttons[action] = rebind_btn
+
+	## Enters key-capture mode for [param action].
+	func begin_rebind(action: StringName) -> void:
+		_capturing_action = action
+		_refresh_rows()
+		if is_instance_valid(_hint_label) and is_instance_valid(_shortcuts):
+			var binding: Dictionary = _shortcuts.get_binding(action)
+			var raw_lbl: Variant = binding.get("label", String(action))
+			var action_name: String = raw_lbl if raw_lbl is String else String(action)
+			_hint_label.text = "Press new key combination for: %s" % action_name
+
+	## Refreshes all shortcut labels and Rebind button captions.
+	func _refresh_rows() -> void:
+		if not is_instance_valid(_shortcuts):
+			return
+		for action: StringName in MolotokShortcuts.ACTION_ORDER:
+			if _key_labels.has(action):
+				var lbl: Label = _key_labels[action]
+				if is_instance_valid(lbl):
+					lbl.text = (
+						"Press key..."
+						if action == _capturing_action
+						else _shortcuts.format_shortcut(action)
+					)
+			if _rebind_buttons.has(action):
+				var btn: Button = _rebind_buttons[action]
+				if is_instance_valid(btn):
+					btn.text = "Listening..." if action == _capturing_action else "Rebind"
+
+	## Captures the next non-modifier key press when rebinding an action.
+	func _on_window_input(event: InputEvent) -> void:
+		if _capturing_action == &"" or not is_instance_valid(_shortcuts):
+			return
+		if not (event is InputEventKey):
+			return
+		var key_event: InputEventKey = event as InputEventKey
+		if not key_event.pressed or key_event.echo:
+			return
+		var kc: int = int(key_event.keycode)
+		if (
+			kc == int(KEY_SHIFT)
+			or kc == int(KEY_CTRL)
+			or kc == int(KEY_ALT)
+			or kc == int(KEY_META)
+			or kc == int(KEY_NONE)
+		):
+			return
+
+		(
+			_shortcuts
+			. set_binding(
+				_capturing_action,
+				kc,
+				key_event.ctrl_pressed,
+				key_event.shift_pressed,
+				key_event.alt_pressed,
+			)
+		)
+		_capturing_action = &""
+		if is_instance_valid(_hint_label):
+			_hint_label.text = "Click Rebind, then press a new key combination."
+		_refresh_rows()
+		if _on_changed.is_valid():
+			_on_changed.call()
+		if is_instance_valid(_dialog):
+			_dialog.set_input_as_handled()
+
+	## Handles custom AcceptDialog actions such as resetting all bindings to defaults.
+	func _on_custom_action(action_name: StringName) -> void:
+		if action_name != &"reset_defaults" or not is_instance_valid(_shortcuts):
+			return
+		_capturing_action = &""
+		_shortcuts.reset_defaults()
+		if is_instance_valid(_hint_label):
+			_hint_label.text = "Click Rebind, then press a new key combination."
+		_refresh_rows()
+		if _on_changed.is_valid():
+			_on_changed.call()

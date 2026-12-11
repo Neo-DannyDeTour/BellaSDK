@@ -1,0 +1,109 @@
+@tool
+class_name MolotokPrefabExporter
+extends RefCounted
+## Exports a [MolotokBrush] or [MolotokWallBrush] into an editable [MolotokBrush] .tscn prefab.
+
+
+## Saves [param brush] as an editable [MolotokBrush] prefab scene under [param out_dir].
+static func save_brush_as_prefab(
+	brush: Node,
+	prefab_name: String,
+	out_dir: String = "res://prefabs/custom",
+) -> Dictionary:
+	if not is_instance_valid(brush):
+		return {"ok": false, "error": "Invalid MolotokBrush.", "path": ""}
+
+	var snake_name: String = _sanitize_snake_name(prefab_name)
+	if snake_name.is_empty():
+		return {"ok": false, "error": "Prefab name cannot be empty.", "path": ""}
+
+	var export_brush: MolotokBrush = null
+	if brush is MolotokBrush:
+		var src: MolotokBrush = brush as MolotokBrush
+		export_brush = MolotokBrush.new()
+		export_brush.vertices = src.vertices.duplicate()
+		var cloned_faces: Array[Dictionary] = []
+		for f_dict: Dictionary in src.faces:
+			cloned_faces.append(f_dict.duplicate(true))
+		export_brush.faces = cloned_faces
+		export_brush.brush_material = src.brush_material
+	elif brush is MolotokWallBrush:
+		export_brush = MolotokBrush.from_wall_brush(brush as MolotokWallBrush)
+	else:
+		return {"ok": false, "error": "Expected MolotokBrush or MolotokWallBrush.", "path": ""}
+
+	if not is_instance_valid(export_brush):
+		return {"ok": false, "error": "Failed to convert brush for export.", "path": ""}
+
+	export_brush.transform = Transform3D.IDENTITY
+	export_brush.collision_layer = 1
+	export_brush.collision_mask = 0
+	export_brush.serialize_children = true
+	export_brush.name = _to_pascal_case(snake_name)
+	export_brush.rebuild_mesh()
+
+	var src_mesh_inst: MeshInstance3D = export_brush.get_node_or_null("BrushMesh") as MeshInstance3D
+	if not is_instance_valid(src_mesh_inst) or not is_instance_valid(src_mesh_inst.mesh):
+		export_brush.free()
+		return {"ok": false, "error": "Brush has no generated mesh.", "path": ""}
+
+	var clean_dir: String = out_dir.strip_edges()
+	if clean_dir.ends_with("/"):
+		clean_dir = clean_dir.substr(0, clean_dir.length() - 1)
+	if clean_dir.is_empty():
+		clean_dir = "res://prefabs/custom"
+
+	var mk_err: Error = DirAccess.make_dir_recursive_absolute(clean_dir)
+	if mk_err != OK and mk_err != ERR_ALREADY_EXISTS:
+		export_brush.free()
+		return {"ok": false, "error": "Failed to create output directory.", "path": ""}
+
+	var saved_path: String = clean_dir.path_join("%s.tscn" % snake_name)
+	var packed: PackedScene = PackedScene.new()
+	var pack_err: Error = packed.pack(export_brush)
+	export_brush.free()
+	if pack_err != OK:
+		return {"ok": false, "error": "Failed to pack prefab scene.", "path": ""}
+
+	var save_err: Error = ResourceSaver.save(packed, saved_path)
+	if save_err != OK:
+		return {"ok": false, "error": "Failed to save prefab scene.", "path": ""}
+
+	return {"ok": true, "error": "", "path": saved_path}
+
+
+## Converts an arbitrary prefab name into a clean lowercase snake_case file stem.
+static func _sanitize_snake_name(raw_name: String) -> String:
+	var stem: String = raw_name.strip_edges()
+	if stem.to_lower().ends_with(".tscn"):
+		stem = stem.substr(0, stem.length() - 5)
+	stem = stem.to_lower()
+	var out: String = ""
+	var prev_underscore: bool = true
+	for idx: int in range(stem.length()):
+		var ch: String = stem.substr(idx, 1)
+		var is_alnum: bool = (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9")
+		if is_alnum:
+			out += ch
+			prev_underscore = false
+		elif not prev_underscore:
+			out += "_"
+			prev_underscore = true
+	while out.ends_with("_"):
+		out = out.substr(0, out.length() - 1)
+	return out
+
+
+## Converts a snake_case file stem into a valid PascalCase root node name.
+static func _to_pascal_case(snake_name: String) -> String:
+	var parts: PackedStringArray = snake_name.split("_", false)
+	var out: String = ""
+	for part: String in parts:
+		if part.is_empty():
+			continue
+		out += part.substr(0, 1).to_upper() + part.substr(1)
+	if out.is_empty():
+		return "CustomWallPrefab"
+	if out.substr(0, 1) >= "0" and out.substr(0, 1) <= "9":
+		return "Wall" + out
+	return out

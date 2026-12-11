@@ -1,0 +1,487 @@
+@tool
+extends EditorPlugin
+## Main EditorPlugin entry point for Molotok prefab browser, brush tools, rail, and 4-viewports.
+
+## Title displayed on the Godot bottom panel tab.
+const PANEL_TITLE: String = "Molotok"
+
+## Directory where custom exported Molotok brush prefabs are saved.
+const CUSTOM_PREFAB_DIR: String = "res://prefabs/custom"
+
+var _dock: MolotokDock = null
+var _tool_rail: MolotokToolRail = null
+var _gizmo_plugin: MolotokBrushGizmoPlugin = null
+var _placer: MolotokPlacer = null
+var _brush_tool: MolotokBrushTool = null
+var _shortcuts: MolotokShortcuts = null
+var _viewport_ctrl: MolotokViewportController = null
+var _shortcuts_dialog: AcceptDialog = null
+var _pending_export_node: Node = null
+var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
+var _sync_snap_enabled: bool = true
+
+
+## Initializes dock, left icon rail, gizmo plugin, shortcuts, brush tool, and 3D input.
+func _enter_tree() -> void:
+	_shortcuts = MolotokShortcuts.new()
+	_shortcuts.load_from_config()
+
+	_gizmo_plugin = MolotokBrushGizmoPlugin.new()
+	add_node_3d_gizmo_plugin(_gizmo_plugin)
+
+	_dock = MolotokDock.new()
+	add_control_to_bottom_panel(_dock, PANEL_TITLE)
+
+	_tool_rail = MolotokToolRail.new()
+	add_control_to_container(EditorPlugin.CONTAINER_SPATIAL_EDITOR_SIDE_LEFT, _tool_rail)
+
+	_placer = MolotokPlacer.new()
+	_placer.single_shot = true
+	_brush_tool = MolotokBrushTool.new()
+	_viewport_ctrl = MolotokViewportController.new()
+
+	_dock.prefab_drag_started.connect(_on_prefab_drag_started)
+	_dock.grid_step_changed.connect(_on_grid_step_changed)
+	_dock.sync_snap_toggled.connect(_on_sync_snap_toggled)
+	_dock.hammer_four_view_toggled.connect(_on_hammer_four_view_toggled)
+	_dock.reset_ortho_requested.connect(_on_reset_ortho_requested)
+	_dock.ortho_shading_changed.connect(_on_ortho_shading_changed)
+	_dock.clip_keep_mode_changed.connect(_on_clip_keep_mode_changed)
+	_dock.halve_vertical_requested.connect(_on_halve_vertical_requested)
+	_dock.halve_horizontal_requested.connect(_on_halve_horizontal_requested)
+	_dock.apply_arch_requested.connect(_on_apply_arch_requested)
+	_dock.subdivide_edge_requested.connect(_on_subdivide_edge_requested)
+	_dock.delete_face_requested.connect(_on_delete_face_requested)
+	_dock.save_prefab_requested.connect(_on_save_prefab_requested)
+	_dock.save_prefab_confirmed.connect(_on_save_prefab_confirmed)
+	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
+
+	_tool_rail.tool_selected.connect(_on_tool_rail_selected)
+	_tool_rail.convert_to_brush_requested.connect(_on_convert_to_brush_requested)
+
+	_brush_tool.mode_changed.connect(_on_brush_tool_mode_changed)
+	_brush_tool.cut_selected.connect(_on_brush_cut_selected)
+
+	_dock.update_shortcut_tooltips(_shortcuts)
+	_tool_rail.update_shortcut_tooltips(_shortcuts)
+
+	var editor_sel: EditorSelection = EditorInterface.get_selection()
+	if is_instance_valid(editor_sel):
+		if not editor_sel.selection_changed.is_connected(_on_editor_selection_changed):
+			editor_sel.selection_changed.connect(_on_editor_selection_changed)
+		_on_editor_selection_changed()
+
+	if not scene_changed.is_connected(_on_scene_changed):
+		scene_changed.connect(_on_scene_changed)
+
+	set_input_event_forwarding_always_enabled()
+	_apply_grid_step(_grid_step)
+
+
+## Cleans up gizmo plugin, tool rail, placer, brush overlays, 4-viewports, and dock.
+func _exit_tree() -> void:
+	if scene_changed.is_connected(_on_scene_changed):
+		scene_changed.disconnect(_on_scene_changed)
+
+	var editor_sel: EditorSelection = EditorInterface.get_selection()
+	if is_instance_valid(editor_sel):
+		if editor_sel.selection_changed.is_connected(_on_editor_selection_changed):
+			editor_sel.selection_changed.disconnect(_on_editor_selection_changed)
+
+	if is_instance_valid(_shortcuts_dialog):
+		_shortcuts_dialog.queue_free()
+		_shortcuts_dialog = null
+
+	if is_instance_valid(_brush_tool):
+		_brush_tool.cleanup()
+		_brush_tool = null
+
+	if is_instance_valid(_placer):
+		_placer.cancel()
+		_placer = null
+
+	if is_instance_valid(_viewport_ctrl):
+		_viewport_ctrl.cleanup()
+		_viewport_ctrl = null
+
+	if is_instance_valid(_tool_rail):
+		remove_control_from_container(EditorPlugin.CONTAINER_SPATIAL_EDITOR_SIDE_LEFT, _tool_rail)
+		_tool_rail.queue_free()
+		_tool_rail = null
+
+	if is_instance_valid(_dock):
+		remove_control_from_bottom_panel(_dock)
+		_dock.queue_free()
+		_dock = null
+
+	if is_instance_valid(_gizmo_plugin):
+		remove_node_3d_gizmo_plugin(_gizmo_plugin)
+		_gizmo_plugin = null
+
+	_pending_export_node = null
+	_shortcuts = null
+
+
+## Leaves inspector object handling untouched; 3D input comes from always-on forwarding.
+func _handles(_object: Object) -> bool:
+	return false
+
+
+## Routes 3D viewport input through ViewportController, shortcuts, Placer, and BrushTool.
+func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
+	if is_instance_valid(_viewport_ctrl):
+		var has_active_drag: bool = (
+			is_instance_valid(_brush_tool) and _brush_tool.is_any_drag_active()
+		)
+		var vp_res: int = _viewport_ctrl.handle_3d_gui_input(
+			viewport_camera, event, has_active_drag
+		)
+		if vp_res != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return vp_res
+		if _viewport_ctrl.consume_short_rmb_click():
+			if is_instance_valid(_placer) and _placer.is_armed():
+				_on_placement_cancelled()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+				_brush_tool.cancel()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	if event is InputEventKey and is_instance_valid(_shortcuts):
+		var key_event: InputEventKey = event as InputEventKey
+		var shortcut_result: int = _handle_shortcut_key(key_event)
+		if shortcut_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return shortcut_result
+
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	var selection: EditorSelection = EditorInterface.get_selection()
+	var undo_redo: EditorUndoRedoManager = get_undo_redo()
+
+	if is_instance_valid(_placer) and _placer.is_armed():
+		var placer_res: int = _placer.handle_3d_input(
+			viewport_camera, event, edited_root, selection, undo_redo
+		)
+		return placer_res
+
+	if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+		return _brush_tool.handle_3d_input(
+			viewport_camera, event, edited_root, selection, undo_redo
+		)
+
+	return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+
+## Evaluates configurable Molotok keyboard shortcuts and executes matching actions.
+func _handle_shortcut_key(key_event: InputEventKey) -> int:
+	if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
+		var had_active: bool = (
+			(is_instance_valid(_placer) and _placer.is_armed())
+			or (is_instance_valid(_brush_tool) and _brush_tool.is_active())
+		)
+		if had_active:
+			_on_placement_cancelled()
+			_set_brush_mode(int(MolotokBrushTool.ToolMode.NONE))
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	if _shortcuts.matches_event(&"grid_smaller", key_event):
+		_apply_grid_step(MolotokGridMath.step_grid_preset(_grid_step, -1))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"grid_larger", key_event):
+		_apply_grid_step(MolotokGridMath.step_grid_preset(_grid_step, 1))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_select", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.SELECT))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_vertex", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.VERTEX))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_edge", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.EDGE))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_face", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_cut", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.CUT))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_clip", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.CLIP))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_arc", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.ARC))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_wall", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.WALL))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"delete_element", key_event):
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			if _brush_tool.delete_selected_face_or_cut(get_undo_redo()):
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"save_prefab", key_event):
+		_on_save_prefab_requested()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+
+## Toggles or switches to [param mode] when invoked from a keyboard shortcut.
+func _toggle_brush_mode_shortcut(mode: int) -> void:
+	if is_instance_valid(_brush_tool) and _brush_tool.get_mode() == mode:
+		_set_brush_mode(int(MolotokBrushTool.ToolMode.NONE))
+	else:
+		_set_brush_mode(mode)
+
+
+## Switches active brush tool mode while keeping placer mutually exclusive.
+func _set_brush_mode(mode: int) -> void:
+	if mode != int(MolotokBrushTool.ToolMode.NONE):
+		if is_instance_valid(_placer) and _placer.is_armed():
+			_placer.cancel()
+		if is_instance_valid(_viewport_ctrl):
+			_viewport_ctrl.refresh_overlays()
+	if is_instance_valid(_brush_tool):
+		_brush_tool.set_mode(mode)
+	if is_instance_valid(_dock):
+		_dock.set_brush_mode_ui(mode)
+	if is_instance_valid(_tool_rail):
+		_tool_rail.set_active_mode(mode)
+
+
+## Synchronizes grid step across dock UI, placer, brush tool, viewport overlay, and Godot snap.
+func _apply_grid_step(step: float) -> void:
+	_grid_step = step
+	if is_instance_valid(_dock):
+		_dock.set_grid_step_ui(step)
+	if is_instance_valid(_placer):
+		_placer.set_grid_step(step)
+	if is_instance_valid(_brush_tool):
+		_brush_tool.set_grid_step(step)
+	if is_instance_valid(_viewport_ctrl):
+		_viewport_ctrl.set_grid_step(step)
+		if _sync_snap_enabled:
+			_viewport_ctrl.sync_godot_translate_snap(step)
+
+
+## Resolves the target [MolotokBrush] or [MolotokWallBrush] from EditorSelection or BrushTool.
+func _resolve_selected_brush_node() -> Node:
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if is_instance_valid(selection):
+		var selected: Array[Node] = selection.get_selected_nodes()
+		for node: Node in selected:
+			if node is MolotokBrush or node is MolotokWallBrush:
+				return node
+	if is_instance_valid(_brush_tool):
+		var active_brush: Node = _brush_tool.get_selected_brush()
+		if is_instance_valid(active_brush):
+			return active_brush
+	return null
+
+
+func _on_prefab_drag_started(_scene_path: String) -> void:
+	_on_placement_cancelled()
+
+
+func _on_placement_cancelled() -> void:
+	if is_instance_valid(_placer):
+		_placer.cancel()
+
+
+func _on_grid_step_changed(step: float) -> void:
+	_apply_grid_step(step)
+
+
+func _on_sync_snap_toggled(enabled: bool) -> void:
+	_sync_snap_enabled = enabled
+	if enabled and is_instance_valid(_viewport_ctrl):
+		_viewport_ctrl.sync_godot_translate_snap(_grid_step)
+
+
+func _on_hammer_four_view_toggled(enabled: bool) -> void:
+	if not is_instance_valid(_viewport_ctrl):
+		return
+	var ok: bool = _viewport_ctrl.set_hammer_four_view(enabled)
+	if not ok and is_instance_valid(_dock):
+		_dock.set_four_view_checked(_viewport_ctrl.is_four_view_active())
+
+
+func _on_reset_ortho_requested() -> void:
+	if is_instance_valid(_viewport_ctrl):
+		_viewport_ctrl.reset_ortho_views()
+
+
+func _on_ortho_shading_changed(mode: int) -> void:
+	if is_instance_valid(_viewport_ctrl):
+		_viewport_ctrl.set_ortho_shading_mode(mode)
+		_viewport_ctrl.refresh_overlays()
+
+
+func _on_tool_rail_selected(mode: int) -> void:
+	_set_brush_mode(mode)
+
+
+func _on_brush_tool_mode_changed(mode: int) -> void:
+	if is_instance_valid(_dock):
+		_dock.set_brush_mode_ui(mode)
+	if is_instance_valid(_tool_rail):
+		_tool_rail.set_active_mode(mode)
+
+
+func _on_editor_selection_changed() -> void:
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var selected: Array[Node] = selection.get_selected_nodes()
+	if is_instance_valid(_brush_tool):
+		_brush_tool.sync_selection(selected)
+	if is_instance_valid(_tool_rail):
+		_tool_rail.sync_selection(selected)
+
+
+func _on_convert_to_brush_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var converted: MolotokBrush = _brush_tool.convert_selected_to_brush(get_undo_redo())
+	if is_instance_valid(_dock):
+		if is_instance_valid(converted):
+			_dock.set_status_message("Converted to MolotokBrush")
+		else:
+			_dock.set_status_message("Select a Mesh or WallBrush to convert")
+
+
+func _on_clip_keep_mode_changed(keep_mode: int) -> void:
+	if is_instance_valid(_brush_tool):
+		_brush_tool.set_clip_keep_mode(keep_mode)
+
+
+func _on_halve_vertical_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.halve_selected_vertical(get_undo_redo())
+	if not ok and is_instance_valid(_dock):
+		_dock.set_status_message("Select a brush to halve vertically")
+
+
+func _on_halve_horizontal_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.halve_selected_horizontal(get_undo_redo())
+	if not ok and is_instance_valid(_dock):
+		_dock.set_status_message("Select a brush to halve horizontally")
+
+
+func _on_subdivide_edge_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.subdivide_selected_edge(get_undo_redo())
+	if not ok and is_instance_valid(_dock):
+		_dock.set_status_message("Select an edge on a MolotokBrush")
+
+
+func _on_delete_face_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.delete_selected_face_or_cut(get_undo_redo())
+	if not ok and is_instance_valid(_dock):
+		_dock.set_status_message("Select a face or cut to delete")
+
+
+func _on_brush_cut_selected(
+	_brush: MolotokWallBrush,
+	_cut_idx: int,
+	arch_height: float,
+	arch_steps: int,
+) -> void:
+	if is_instance_valid(_dock):
+		_dock.set_arch_values_ui(arch_height, arch_steps)
+
+
+func _on_apply_arch_requested(arch_height: float, arch_steps: int) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var applied: bool = _brush_tool.apply_arch_to_selected(arch_height, arch_steps, get_undo_redo())
+	if not applied and is_instance_valid(_dock):
+		_dock.set_status_message("Select a cut or edge to apply arch")
+
+
+func _on_save_prefab_requested() -> void:
+	var brush: Node = _resolve_selected_brush_node()
+	if not is_instance_valid(brush):
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Select a MolotokBrush or WallBrush first")
+		return
+	_pending_export_node = brush
+	var default_name: String = "custom_brush"
+	if brush is MolotokWallBrush:
+		var wall: MolotokWallBrush = brush as MolotokWallBrush
+		var w_str: String = String.num(wall.wall_width, 2)
+		var h_str: String = String.num(wall.wall_height, 2)
+		default_name = "custom_wall_%sx%s" % [w_str, h_str]
+	elif not brush.name.is_empty():
+		default_name = String(brush.name).to_snake_case()
+	if is_instance_valid(_dock):
+		_dock.open_save_prefab_dialog(default_name)
+
+
+func _on_save_prefab_confirmed(prefab_name: String) -> void:
+	var brush: Node = _pending_export_node
+	_pending_export_node = null
+	if not is_instance_valid(brush):
+		brush = _resolve_selected_brush_node()
+	if not is_instance_valid(brush):
+		if is_instance_valid(_dock):
+			_dock.set_status_message("No brush selected")
+		return
+	var res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		brush, prefab_name, CUSTOM_PREFAB_DIR
+	)
+	var raw_ok: Variant = res.get("ok", false)
+	if raw_ok is bool and raw_ok:
+		var raw_path: Variant = res.get("path", "")
+		var saved_path: String = raw_path if raw_path is String else ""
+		var fs: EditorFileSystem = EditorInterface.get_resource_filesystem()
+		if is_instance_valid(fs):
+			fs.scan()
+		if is_instance_valid(_dock):
+			_dock.refresh_catalog(false)
+			_dock.set_status_message("Saved: %s" % saved_path.get_file())
+	else:
+		var raw_err: Variant = res.get("error", "Save failed")
+		var err_msg: String = raw_err if raw_err is String else "Save failed"
+		if is_instance_valid(_dock):
+			_dock.set_status_message(err_msg)
+
+
+func _on_shortcuts_dialog_requested() -> void:
+	if not is_instance_valid(_shortcuts):
+		return
+	if is_instance_valid(_shortcuts_dialog):
+		_shortcuts_dialog.queue_free()
+		_shortcuts_dialog = null
+	_shortcuts_dialog = _shortcuts.build_shortcuts_dialog(_on_shortcuts_changed)
+	var base_ctrl: Control = EditorInterface.get_base_control()
+	if is_instance_valid(base_ctrl):
+		base_ctrl.add_child(_shortcuts_dialog)
+	elif is_instance_valid(_dock):
+		_dock.add_child(_shortcuts_dialog)
+	_shortcuts_dialog.popup_centered()
+
+
+func _on_shortcuts_changed() -> void:
+	if not is_instance_valid(_shortcuts):
+		return
+	_shortcuts.save_to_config()
+	if is_instance_valid(_dock):
+		_dock.update_shortcut_tooltips(_shortcuts)
+	if is_instance_valid(_tool_rail):
+		_tool_rail.update_shortcut_tooltips(_shortcuts)
+
+
+func _on_scene_changed(_scene_root: Node) -> void:
+	_pending_export_node = null
+	_on_placement_cancelled()
+	if is_instance_valid(_brush_tool):
+		_brush_tool.cleanup()
+	if is_instance_valid(_dock):
+		_dock.set_brush_mode_ui(int(MolotokBrushTool.ToolMode.NONE))
+	if is_instance_valid(_tool_rail):
+		_tool_rail.set_active_mode(int(MolotokBrushTool.ToolMode.NONE))
+	if is_instance_valid(_viewport_ctrl):
+		_viewport_ctrl.refresh_overlays()

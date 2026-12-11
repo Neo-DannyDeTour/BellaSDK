@@ -1,0 +1,932 @@
+## Unit tests for Molotok grid math, prefab catalog, wall_3m alignment, and plugin scripts.
+class_name TestMolotok
+extends GutTest
+
+## All sixteen GDScript files comprising the Molotok editor plugin.
+const MOLOTOK_SCRIPTS: Array[String] = [
+	"res://addons/molotok/molotok_grid_math.gd",
+	"res://addons/molotok/molotok_catalog.gd",
+	"res://addons/molotok/molotok_thumbnail_renderer.gd",
+	"res://addons/molotok/molotok_shortcuts.gd",
+	"res://addons/molotok/molotok_wall_brush.gd",
+	"res://addons/molotok/molotok_brush.gd",
+	"res://addons/molotok/molotok_primitives.gd",
+	"res://addons/molotok/molotok_brush_gizmo_plugin.gd",
+	"res://addons/molotok/molotok_brush_tool.gd",
+	"res://addons/molotok/molotok_tool_rail.gd",
+	"res://addons/molotok/molotok_prefab_exporter.gd",
+	"res://addons/molotok/molotok_dock.gd",
+	"res://addons/molotok/molotok_placer.gd",
+	"res://addons/molotok/molotok_ortho_grid_overlay.gd",
+	"res://addons/molotok/molotok_viewport_controller.gd",
+	"res://addons/molotok/plugin.gd",
+]
+
+
+## Verifies scalar and Vector3 grid snapping at 0.25m, 0.5m, 1.0m, negative coords, and guards.
+func test_grid_math_snap_scalar_and_vector3() -> void:
+	assert_almost_eq(
+		MolotokGridMath.snap_scalar(0.38, 0.25),
+		0.5,
+		0.0001,
+		"0.38 should snap to 0.5 at 0.25m step."
+	)
+	assert_almost_eq(
+		MolotokGridMath.snap_scalar(-0.62, 0.5),
+		-0.5,
+		0.0001,
+		"-0.62 should snap to -0.5 at 0.5m step."
+	)
+	assert_almost_eq(
+		MolotokGridMath.snap_scalar(-1.74, 1.0),
+		-2.0,
+		0.0001,
+		"-1.74 should snap to -2.0 at 1.0m step."
+	)
+	assert_almost_eq(
+		MolotokGridMath.snap_scalar(1.37, 0.0),
+		1.37,
+		0.0001,
+		"Non-positive step 0.0 should return input scalar unchanged."
+	)
+	assert_almost_eq(
+		MolotokGridMath.snap_scalar(-2.19, -0.5),
+		-2.19,
+		0.0001,
+		"Negative step should return input scalar unchanged."
+	)
+
+	var snapped_all: Vector3 = MolotokGridMath.snap_vector3(Vector3(1.13, 0.62, -2.87), 0.25, true)
+	assert_eq(snapped_all, Vector3(1.25, 0.5, -2.75), "Vector3 should snap all axes at 0.25m.")
+
+	var snapped_xz: Vector3 = MolotokGridMath.snap_vector3(Vector3(-1.3, 3.33, 2.74), 0.5, false)
+	assert_eq(
+		snapped_xz,
+		Vector3(-1.5, 3.33, 2.5),
+		"snap_y=false should snap XZ at 0.5m and keep Y unchanged."
+	)
+
+	var snapped_1m: Vector3 = MolotokGridMath.snap_vector3(Vector3(-1.6, 2.4, 3.51), 1.0, true)
+	assert_eq(snapped_1m, Vector3(-2.0, 2.0, 4.0), "Vector3 should snap all axes at 1.0m.")
+
+	var raw_vec: Vector3 = Vector3(1.23, 4.56, -7.89)
+	assert_eq(
+		MolotokGridMath.snap_vector3(raw_vec, 0.0, true),
+		raw_vec,
+		"step <= 0.0 should leave Vector3 unchanged."
+	)
+
+
+## Verifies stepping across GRID_PRESETS with [ / ] deltas and lower/upper clamping.
+func test_grid_math_step_presets() -> void:
+	var expected: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0]
+	assert_eq(MolotokGridMath.GRID_PRESETS, expected, "GRID_PRESETS should match expected steps.")
+
+	assert_almost_eq(
+		MolotokGridMath.step_grid_preset(0.25, -1),
+		0.25,
+		0.0001,
+		"Lower clamp should hold at 0.25m."
+	)
+	var step: float = 0.25
+	for target: float in [0.5, 1.0, 2.0, 4.0]:
+		step = MolotokGridMath.step_grid_preset(step, 1)
+		assert_almost_eq(step, target, 0.0001, "Stepping up should reach %.2fm." % target)
+
+	assert_almost_eq(
+		MolotokGridMath.step_grid_preset(4.0, 1), 4.0, 0.0001, "Upper clamp should hold at 4.0m."
+	)
+	assert_almost_eq(
+		MolotokGridMath.step_grid_preset(1.0, -1),
+		0.5,
+		0.0001,
+		"Stepping down from 1.0m should reach 0.5m."
+	)
+
+
+## Verifies ray-plane intersection hit, parallel miss, and behind-ray miss cases.
+func test_grid_math_plane_intersection() -> void:
+	var hit_res: Dictionary = MolotokGridMath.intersect_plane(
+		Vector3(2.0, 5.0, -3.0), Vector3(0.0, -1.0, 0.0), Vector3.UP, 1.0
+	)
+	var raw_hit: Variant = hit_res.get("hit", false)
+	var is_hit: bool = raw_hit if raw_hit is bool else false
+	var raw_point: Variant = hit_res.get("point", Vector3.ZERO)
+	var hit_point: Vector3 = raw_point if raw_point is Vector3 else Vector3.ZERO
+	assert_true(is_hit, "Downward ray above y=1 plane should hit.")
+	assert_eq(hit_point, Vector3(2.0, 1.0, -3.0), "Plane hit point should be (2, 1, -3).")
+
+	var parallel_res: Dictionary = MolotokGridMath.intersect_plane(
+		Vector3(0.0, 2.0, 0.0), Vector3(1.0, 0.0, 0.0), Vector3.UP, 0.0
+	)
+	var raw_parallel: Variant = parallel_res.get("hit", true)
+	var parallel_hit: bool = raw_parallel if raw_parallel is bool else true
+	assert_false(parallel_hit, "Ray parallel to plane should miss.")
+
+	var behind_res: Dictionary = MolotokGridMath.intersect_plane(
+		Vector3(0.0, 2.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3.UP, 0.0
+	)
+	var raw_behind: Variant = behind_res.get("hit", true)
+	var behind_hit: bool = raw_behind if raw_behind is bool else true
+	assert_false(behind_hit, "Plane behind ray origin should miss.")
+
+
+## Verifies adaptive grid step doubles when zoomed out and stays unchanged when zoomed in.
+func test_grid_math_adaptive_step() -> void:
+	var zoomed_out: float = MolotokGridMath.compute_adaptive_step(0.25, 8.0, 10.0)
+	assert_almost_eq(
+		zoomed_out, 2.0, 0.0001, "0.25m at 8 px/m (<10 px gap) should double until 2.0m (16 px)."
+	)
+
+	var zoomed_in: float = MolotokGridMath.compute_adaptive_step(0.25, 80.0, 10.0)
+	assert_almost_eq(
+		zoomed_in, 0.25, 0.0001, "0.25m at 80 px/m (20 px gap >= 10 px) should remain 0.25m."
+	)
+
+
+## Verifies catalog scanning of res://prefabs, category extraction, filtering, and factory_shells.
+func test_catalog_scans_prefabs_and_filters() -> void:
+	var prefabs: Array[Dictionary] = MolotokCatalog.scan_root("prefabs")
+	assert_gte(prefabs.size(), 200, "res://prefabs should contain at least 200 prefab scenes.")
+
+	var categories: Array[String] = MolotokCatalog.extract_categories(prefabs)
+	assert_has(categories, "architecture", "Categories should include 'architecture'.")
+	assert_has(categories, "primitives", "Categories should include 'primitives'.")
+	assert_does_not_have(categories, "materials", "Categories should exclude 'materials'.")
+
+	var arch_entries: Array[Dictionary] = MolotokCatalog.filter_entries(prefabs, "architecture", "")
+	assert_gt(arch_entries.size(), 0, "Filtering by 'architecture' should return entries.")
+	for entry: Dictionary in arch_entries:
+		var raw_cat: Variant = entry.get("category", "")
+		var cat: String = raw_cat if raw_cat is String else ""
+		assert_eq(cat, "architecture", "Category filter should only yield 'architecture' items.")
+
+	var queried: Array[Dictionary] = MolotokCatalog.filter_entries(
+		prefabs, "All Categories", "stairs"
+	)
+	assert_gt(queried.size(), 0, "Substring query 'stairs' should match prefabs.")
+	for entry: Dictionary in queried:
+		var raw_name: Variant = entry.get("name", "")
+		var raw_cat: Variant = entry.get("category", "")
+		var raw_path: Variant = entry.get("path", "")
+		var name_str: String = raw_name if raw_name is String else ""
+		var cat_str: String = raw_cat if raw_cat is String else ""
+		var path_str: String = raw_path if raw_path is String else ""
+		var entry_name: String = name_str.to_lower()
+		var entry_cat: String = cat_str.to_lower()
+		var entry_path: String = path_str.to_lower()
+		assert_true(
+			(
+				entry_name.contains("stairs")
+				or entry_cat.contains("stairs")
+				or entry_path.contains("stairs")
+			),
+			"Query match must contain 'stairs' in name, category, or path."
+		)
+
+	var shells: Array[Dictionary] = MolotokCatalog.scan_root("factory_shells")
+	var found_wall_3m: bool = false
+	for entry: Dictionary in shells:
+		var raw_path: Variant = entry.get("path", "")
+		var entry_path: String = raw_path if raw_path is String else ""
+		if entry_path.ends_with("/wall_3m.tscn"):
+			found_wall_3m = true
+			break
+	assert_true(found_wall_3m, "factory_shells scan should include wall_3m.tscn.")
+
+
+## Verifies wall_3m.tscn collision shape is a BoxShape3D of exact 0.25m multiples (3.0, 4.0, 0.5).
+func test_wall_3m_scene_grid_aligned_collision() -> void:
+	var packed: PackedScene = (
+		ResourceLoader.load("res://environment/factory_shells/wall_3m.tscn") as PackedScene
+	)
+	assert_not_null(packed, "wall_3m.tscn should load as PackedScene.")
+	if packed == null:
+		return
+
+	var instance: Node = packed.instantiate()
+	assert_not_null(instance, "wall_3m.tscn should instantiate.")
+	if instance == null:
+		return
+
+	var col_shape: CollisionShape3D = (
+		instance.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	)
+	assert_not_null(col_shape, "wall_3m.tscn should contain a CollisionShape3D node.")
+	if col_shape != null:
+		var box: BoxShape3D = col_shape.shape as BoxShape3D
+		assert_not_null(box, "wall_3m CollisionShape3D.shape should be a BoxShape3D.")
+		if box != null:
+			assert_eq(
+				box.size,
+				Vector3(3.0, 4.0, 0.5),
+				"wall_3m BoxShape3D.size must be exact Vector3(3.0, 4.0, 0.5)."
+			)
+
+	instance.free()
+
+
+## Verifies all twelve Molotok plugin GDScript files load cleanly as non-null GDScript resources.
+func test_molotok_scripts_load_cleanly() -> void:
+	for script_path: String in MOLOTOK_SCRIPTS:
+		var loaded: Resource = ResourceLoader.load(script_path)
+		var gd_script: GDScript = loaded as GDScript
+		assert_not_null(gd_script, "%s should load cleanly as GDScript." % script_path)
+
+
+## Verifies thumbnail AABB calculation, framing camera math, and deterministic cache key paths.
+func test_thumbnail_renderer_aabb_and_camera_framing() -> void:
+	var packed: PackedScene = (
+		ResourceLoader.load("res://environment/factory_shells/wall_3m.tscn") as PackedScene
+	)
+	assert_not_null(packed, "wall_3m.tscn should load for thumbnail framing test.")
+	if packed == null:
+		return
+
+	var instance: Node = packed.instantiate()
+	assert_not_null(instance, "wall_3m.tscn should instantiate for thumbnail framing test.")
+	if instance == null:
+		return
+
+	var aabb_info: Dictionary = MolotokThumbnailRenderer.compute_node_aabb(instance)
+	instance.free()
+
+	var raw_valid: Variant = aabb_info.get("valid", false)
+	var is_valid: bool = raw_valid if raw_valid is bool else false
+	assert_true(is_valid, "compute_node_aabb should detect wall_3m visual geometry.")
+
+	var raw_aabb: Variant = aabb_info.get("aabb", AABB())
+	var bounds: AABB = raw_aabb if raw_aabb is AABB else AABB()
+	assert_almost_eq(bounds.size.x, 3.0, 0.05, "wall_3m AABB width should be ~3.0m.")
+	assert_almost_eq(bounds.size.y, 4.0, 0.05, "wall_3m AABB height should be ~4.0m.")
+	assert_almost_eq(bounds.size.z, 0.5, 0.05, "wall_3m AABB depth should be ~0.5m.")
+
+	var cam_info: Dictionary = MolotokThumbnailRenderer.compute_camera_transform(bounds)
+	var raw_pos: Variant = cam_info.get("position", Vector3.ZERO)
+	var raw_target: Variant = cam_info.get("target", Vector3.ZERO)
+	var raw_near: Variant = cam_info.get("near", 0.0)
+	var raw_far: Variant = cam_info.get("far", 0.0)
+	var cam_pos: Vector3 = raw_pos if raw_pos is Vector3 else Vector3.ZERO
+	var cam_target: Vector3 = raw_target if raw_target is Vector3 else Vector3.ZERO
+	var cam_near: float = raw_near if raw_near is float else 0.0
+	var cam_far: float = raw_far if raw_far is float else 0.0
+
+	assert_eq(cam_target, bounds.get_center(), "Camera target should match AABB center.")
+	assert_false(bounds.has_point(cam_pos), "Framing camera must sit outside bounds.")
+	assert_gt(cam_near, 0.0, "Near clip plane must be positive.")
+	assert_gt(cam_far, cam_near, "Far clip plane must exceed near clip plane.")
+
+	var cache_a: String = MolotokThumbnailRenderer.get_cache_file_path(
+		"res://prefabs/primitives/prim_cube_1m.tscn", 12345, 500
+	)
+	var cache_b: String = MolotokThumbnailRenderer.get_cache_file_path(
+		"res://prefabs/primitives/prim_cube_1m.tscn", 12345, 500
+	)
+	var cache_c: String = MolotokThumbnailRenderer.get_cache_file_path(
+		"res://prefabs/primitives/prim_cube_1m.tscn", 99999, 500
+	)
+	var cache_d: String = MolotokThumbnailRenderer.get_cache_file_path(
+		"res://prefabs/primitives/prim_cube_1m.tscn", 12345, 900
+	)
+	assert_true(
+		cache_a.get_file().begins_with(MolotokThumbnailRenderer.CACHE_KEY_PREFIX),
+		"Thumbnail cache file name should include version prefix."
+	)
+	assert_true(cache_a.ends_with(".png"), "Thumbnail cache file should be a PNG path.")
+	assert_eq(cache_a, cache_b, "Cache path must be deterministic for same path and mtime.")
+	assert_ne(cache_a, cache_c, "Cache path must change when scene mtime changes.")
+	assert_ne(cache_a, cache_d, "Cache path must change when material mtime changes.")
+
+
+## Verifies MolotokWallBrush solid mesh, flush cut, outward extrude, niche, cutout, and arch.
+func test_wall_brush_solid_cut_extrude_niche_and_arch() -> void:
+	var brush: MolotokWallBrush = MolotokWallBrush.new()
+	brush.rebuild_mesh()
+
+	var mesh_inst: MeshInstance3D = brush.get_node_or_null("BrushMesh") as MeshInstance3D
+	var col_shape: CollisionShape3D = brush.get_node_or_null("BrushCollision") as CollisionShape3D
+	assert_not_null(mesh_inst, "MolotokWallBrush should create BrushMesh child.")
+	assert_not_null(col_shape, "MolotokWallBrush should create BrushCollision child.")
+	assert_eq(mesh_inst.layers, 1, "BrushMesh should sit on render layer 1.")
+	assert_true(
+		col_shape.shape is ConvexPolygonShape3D,
+		"BrushCollision.shape should be a ConvexPolygonShape3D."
+	)
+	assert_false(
+		col_shape.shape is ConcavePolygonShape3D,
+		"BrushCollision.shape must never be ConcavePolygonShape3D."
+	)
+
+	var solid_mesh: ArrayMesh = mesh_inst.mesh as ArrayMesh
+	assert_not_null(solid_mesh, "Solid wall should generate an ArrayMesh.")
+	var solid_aabb: AABB = solid_mesh.get_aabb()
+	assert_almost_eq(solid_aabb.size.x, 4.0, 0.001, "Default wall width should be 4.0m.")
+	assert_almost_eq(solid_aabb.size.y, 3.0, 0.001, "Default wall height should be 3.0m.")
+	assert_almost_eq(solid_aabb.size.z, 0.25, 0.001, "Default wall depth should be 0.25m.")
+
+	var cut_idx: int = brush.add_cut(-0.5, 0.5, 1.0, 2.0)
+	assert_eq(cut_idx, 0, "First cut should return index 0.")
+
+	var hit_inside: Dictionary = brush.hit_test_front_face(
+		Vector3(0.0, 1.5, 3.0), Vector3(0.0, 0.0, -1.0)
+	)
+	var raw_hit: Variant = hit_inside.get("hit", false)
+	var raw_cut_i: Variant = hit_inside.get("cut_index", -1)
+	var raw_near_top: Variant = hit_inside.get("near_top_edge", true)
+	assert_true(raw_hit if raw_hit is bool else false, "Front ray should hit wall face.")
+	assert_eq(raw_cut_i if raw_cut_i is int else -1, 0, "Center ray should hit cut 0.")
+	assert_false(
+		raw_near_top if raw_near_top is bool else true,
+		"Center of cut should not report near_top_edge."
+	)
+
+	var hit_top: Dictionary = brush.hit_test_front_face(
+		Vector3(0.0, 1.95, 3.0), Vector3(0.0, 0.0, -1.0)
+	)
+	var raw_hit_top: Variant = hit_top.get("near_top_edge", false)
+	assert_true(
+		raw_hit_top if raw_hit_top is bool else false,
+		"Ray near y=1.95 should report near_top_edge."
+	)
+
+	brush.set_cut_extrude(0, 0.5)
+	var ext_aabb: AABB = (mesh_inst.mesh as ArrayMesh).get_aabb()
+	assert_almost_eq(
+		ext_aabb.position.z + ext_aabb.size.z,
+		0.625,
+		0.001,
+		"Outward extrude +0.5m should extend front face to z=+0.625m."
+	)
+
+	brush.set_cut_extrude(0, -0.125)
+	var niche_aabb: AABB = (mesh_inst.mesh as ArrayMesh).get_aabb()
+	assert_almost_eq(
+		niche_aabb.size.z, 0.25, 0.001, "Recessed niche -0.125m should keep wall depth at 0.25m."
+	)
+	var niche_arrays: Array = (mesh_inst.mesh as ArrayMesh).surface_get_arrays(0)
+	var niche_verts: PackedVector3Array = niche_arrays[Mesh.ARRAY_VERTEX]
+	var has_niche_back_vert: bool = false
+	for vert: Vector3 in niche_verts:
+		if (
+			absf(vert.x) <= 0.51
+			and vert.y >= 0.99
+			and vert.y <= 2.01
+			and is_equal_approx(vert.z, 0.0)
+		):
+			has_niche_back_vert = true
+			break
+	assert_true(has_niche_back_vert, "Recessed niche should place back cap vertices at z=0.0.")
+
+	brush.set_cut_extrude(0, -0.25)
+	var hole_arrays: Array = (mesh_inst.mesh as ArrayMesh).surface_get_arrays(0)
+	var hole_verts: PackedVector3Array = hole_arrays[Mesh.ARRAY_VERTEX]
+	var hole_norms: PackedVector3Array = hole_arrays[Mesh.ARRAY_NORMAL]
+	assert_eq(hole_verts.size(), hole_norms.size(), "Every vertex should have a normal.")
+	var has_sill_up_normal: bool = false
+	for idx: int in range(hole_verts.size()):
+		if is_equal_approx(hole_verts[idx].y, 1.0) and hole_norms[idx].y > 0.9:
+			has_sill_up_normal = true
+			break
+	assert_true(has_sill_up_normal, "Through-window cutout should emit upward-facing sill.")
+
+	brush.set_cut_arch(0, 0.5, 8)
+	var arch_arrays: Array = (mesh_inst.mesh as ArrayMesh).surface_get_arrays(0)
+	var arch_verts: PackedVector3Array = arch_arrays[Mesh.ARRAY_VERTEX]
+	var found_crown: bool = false
+	for vert: Vector3 in arch_verts:
+		if is_equal_approx(vert.x, 0.0) and is_equal_approx(vert.y, 2.5):
+			found_crown = true
+			break
+	assert_true(found_crown, "Arched cutout should place crown vertices at (0.0, 2.5).")
+	_assert_convex_only_collisions(brush, "Arched MolotokWallBrush")
+
+	var overlap_idx: int = brush.add_cut(-0.2, 1.2, 0.8, 2.2)
+	assert_eq(overlap_idx, 1, "Overlapping second cut should clamp safely without error.")
+	assert_gt((mesh_inst.mesh as ArrayMesh).get_surface_count(), 0, "Clamped mesh stays valid.")
+
+	brush.free()
+
+
+## Verifies MolotokShortcuts event matching, modifier checks, and ConfigFile persistence.
+func test_molotok_shortcuts_match_and_persistence() -> void:
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+
+	var wall_ev: InputEventKey = InputEventKey.new()
+	wall_ev.pressed = true
+	wall_ev.echo = false
+	wall_ev.keycode = KEY_B
+	wall_ev.shift_pressed = true
+	assert_true(
+		shortcuts.matches_event(&"tool_wall", wall_ev),
+		"Shift+B should match default tool_wall shortcut."
+	)
+
+	wall_ev.shift_pressed = false
+	assert_false(
+		shortcuts.matches_event(&"tool_wall", wall_ev),
+		"Plain B without Shift must not match tool_wall."
+	)
+
+	wall_ev.shift_pressed = true
+	wall_ev.echo = true
+	assert_false(
+		shortcuts.matches_event(&"tool_wall", wall_ev), "Key echo events must not match shortcuts."
+	)
+
+	var grid_ev: InputEventKey = InputEventKey.new()
+	grid_ev.pressed = true
+	grid_ev.keycode = KEY_BRACKETLEFT
+	assert_true(
+		shortcuts.matches_event(&"grid_smaller", grid_ev),
+		"[ should match default grid_smaller shortcut."
+	)
+
+	var test_cfg_path: String = "user://test_molotok_shortcuts.cfg"
+	shortcuts.set_binding(&"tool_wall", int(KEY_W), true, false, true)
+	assert_eq(
+		shortcuts.format_shortcut(&"tool_wall"),
+		"Ctrl+Alt+W",
+		"Rebound shortcut label should format as Ctrl+Alt+W."
+	)
+	var save_err: Error = shortcuts.save_to_config(test_cfg_path)
+	assert_eq(save_err, OK, "Saving shortcuts ConfigFile should succeed.")
+
+	var reloaded: MolotokShortcuts = MolotokShortcuts.new()
+	var load_err: Error = reloaded.load_from_config(test_cfg_path)
+	assert_eq(load_err, OK, "Loading shortcuts ConfigFile should succeed.")
+	assert_eq(
+		reloaded.format_shortcut(&"tool_wall"),
+		"Ctrl+Alt+W",
+		"Reloaded shortcuts should preserve Ctrl+Alt+W."
+	)
+
+	var rebound_ev: InputEventKey = InputEventKey.new()
+	rebound_ev.pressed = true
+	rebound_ev.keycode = KEY_W
+	rebound_ev.ctrl_pressed = true
+	rebound_ev.alt_pressed = true
+	assert_true(
+		reloaded.matches_event(&"tool_wall", rebound_ev),
+		"Reloaded binding should match Ctrl+Alt+W."
+	)
+
+	DirAccess.remove_absolute(test_cfg_path)
+
+
+## Verifies MolotokPrefabExporter writes an editable MolotokBrush .tscn with convex colliders.
+func test_molotok_prefab_exporter_saves_valid_scene() -> void:
+	var brush: MolotokWallBrush = MolotokWallBrush.new()
+	brush.wall_width = 4.0
+	brush.wall_height = 3.0
+	brush.wall_depth = 0.25
+	brush.add_cut(-0.6, 0.6, 0.9, 2.0)
+	brush.set_cut_extrude(0, -0.25)
+	brush.set_cut_arch(0, 0.4, 8)
+
+	var test_dir: String = "user://test_molotok_export"
+	var res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		brush, "test_arch_wall", test_dir
+	)
+	brush.free()
+
+	var raw_ok: Variant = res.get("ok", false)
+	var raw_path: Variant = res.get("path", "")
+	var ok: bool = raw_ok if raw_ok is bool else false
+	var saved_path: String = raw_path if raw_path is String else ""
+	assert_true(ok, "Exporter should succeed for valid MolotokWallBrush.")
+	assert_true(FileAccess.file_exists(saved_path), "Exported .tscn file should exist on disk.")
+
+	var packed: PackedScene = ResourceLoader.load(saved_path) as PackedScene
+	assert_not_null(packed, "Exported .tscn should load as PackedScene.")
+	if packed != null:
+		var inst: Node = packed.instantiate()
+		assert_true(inst is MolotokBrush, "Exported prefab root should be MolotokBrush.")
+		assert_true(inst is StaticBody3D, "Exported prefab root should extend StaticBody3D.")
+		var body: StaticBody3D = inst as StaticBody3D
+		if body != null:
+			assert_eq(body.collision_layer, 1, "Exported StaticBody3D collision_layer must be 1.")
+			assert_eq(body.collision_mask, 0, "Exported StaticBody3D collision_mask must be 0.")
+			var mesh_node: MeshInstance3D = body.get_node_or_null("BrushMesh") as MeshInstance3D
+			assert_not_null(mesh_node, "Exported prefab should have BrushMesh child.")
+			if mesh_node != null:
+				assert_eq(mesh_node.layers, 1, "Exported MeshInstance3D layers must be 1.")
+				assert_not_null(mesh_node.mesh, "Exported MeshInstance3D must contain a Mesh.")
+			_assert_convex_only_collisions(body, "Exported MolotokBrush prefab")
+		if inst != null:
+			inst.free()
+
+	if FileAccess.file_exists(saved_path):
+		DirAccess.remove_absolute(saved_path)
+	if DirAccess.dir_exists_absolute(test_dir):
+		DirAccess.remove_absolute(test_dir)
+
+
+## Verifies MolotokPlacer.single_shot defaults true, disarms on click, and stays armed with Shift.
+func test_placer_single_shot_disarms_after_stamp() -> void:
+	var placer: MolotokPlacer = MolotokPlacer.new()
+	assert_true(placer.single_shot, "MolotokPlacer.single_shot should default to true.")
+
+	var edited_root: Node3D = Node3D.new()
+	var cam: Camera3D = Camera3D.new()
+	edited_root.add_child(cam)
+	add_child_autofree(edited_root)
+
+	var armed: bool = placer.arm("res://prefabs/primitives/prim_cube_1m.tscn", edited_root)
+	assert_true(armed, "Placer should arm prim_cube_1m.tscn cleanly.")
+	assert_true(placer.is_armed(), "Placer should report armed before click.")
+
+	var shift_click: InputEventMouseButton = InputEventMouseButton.new()
+	shift_click.button_index = MOUSE_BUTTON_LEFT
+	shift_click.pressed = true
+	shift_click.shift_pressed = true
+	placer.handle_3d_input(cam, shift_click, edited_root, null, null)
+	assert_true(placer.is_armed(), "Shift+Click should keep placer armed for multi-stamp.")
+
+	var single_click: InputEventMouseButton = InputEventMouseButton.new()
+	single_click.button_index = MOUSE_BUTTON_LEFT
+	single_click.pressed = true
+	single_click.shift_pressed = false
+	placer.handle_3d_input(cam, single_click, edited_root, null, null)
+	assert_false(placer.is_armed(), "Plain Left Click with single_shot=true should disarm.")
+
+	var stamped_count: int = 0
+	for child: Node in edited_root.get_children():
+		if child != cam and child.name != &"MolotokGhostPreview":
+			stamped_count += 1
+	assert_eq(stamped_count, 2, "Two stamps should have been added under edited_root.")
+
+	placer.cancel()
+	await wait_process_frames(2)
+
+
+## Verifies MolotokBrush creation, raycast_face from all 6 angles, and convex-only colliders.
+func test_molotok_brush_creation_and_raycast_all_angles() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	assert_not_null(brush, "Box MolotokBrush should be created.")
+	assert_eq(brush.collision_layer, 1, "MolotokBrush collision_layer should be 1.")
+	assert_eq(brush.collision_mask, 0, "MolotokBrush collision_mask should be 0.")
+
+	var mesh_inst: MeshInstance3D = brush.get_node_or_null("BrushMesh") as MeshInstance3D
+	assert_not_null(mesh_inst, "MolotokBrush should create BrushMesh child.")
+	if mesh_inst != null:
+		assert_eq(mesh_inst.layers, 1, "BrushMesh should sit on render layer 1.")
+		assert_not_null(mesh_inst.mesh, "BrushMesh should contain a built ArrayMesh.")
+	_assert_convex_only_collisions(brush, "Box MolotokBrush")
+
+	var rays: Array[Dictionary] = [
+		{"origin": Vector3(0.0, 0.0, 4.0), "dir": Vector3(0.0, 0.0, -1.0), "norm": Vector3.BACK},
+		{"origin": Vector3(0.0, 0.0, -4.0), "dir": Vector3(0.0, 0.0, 1.0), "norm": Vector3.FORWARD},
+		{"origin": Vector3(4.0, 0.0, 0.0), "dir": Vector3(-1.0, 0.0, 0.0), "norm": Vector3.RIGHT},
+		{"origin": Vector3(-4.0, 0.0, 0.0), "dir": Vector3(1.0, 0.0, 0.0), "norm": Vector3.LEFT},
+		{"origin": Vector3(0.0, 4.0, 0.0), "dir": Vector3(0.0, -1.0, 0.0), "norm": Vector3.UP},
+		{"origin": Vector3(0.0, -4.0, 0.0), "dir": Vector3(0.0, 1.0, 0.0), "norm": Vector3.DOWN},
+	]
+	for spec: Dictionary in rays:
+		var raw_origin: Variant = spec.get("origin", Vector3.ZERO)
+		var raw_dir: Variant = spec.get("dir", Vector3.FORWARD)
+		var raw_norm: Variant = spec.get("norm", Vector3.UP)
+		var origin: Vector3 = raw_origin if raw_origin is Vector3 else Vector3.ZERO
+		var dir: Vector3 = raw_dir if raw_dir is Vector3 else Vector3.FORWARD
+		var exp_norm: Vector3 = raw_norm if raw_norm is Vector3 else Vector3.UP
+		var hit_res: Dictionary = brush.raycast_face(origin, dir)
+		var raw_hit: Variant = hit_res.get("hit", false)
+		var raw_hit_norm: Variant = hit_res.get("normal", Vector3.ZERO)
+		var is_hit: bool = raw_hit if raw_hit is bool else false
+		var hit_norm: Vector3 = raw_hit_norm if raw_hit_norm is Vector3 else Vector3.ZERO
+		assert_true(is_hit, "Raycast from %s should hit box face." % str(origin))
+		assert_gt(hit_norm.dot(exp_norm), 0.99, "Hit normal should match %s." % str(exp_norm))
+
+	var miss_res: Dictionary = brush.raycast_face(Vector3(5.0, 5.0, 4.0), Vector3(0.0, 0.0, -1.0))
+	var raw_miss: Variant = miss_res.get("hit", true)
+	assert_false(raw_miss if raw_miss is bool else true, "Off-bounds ray should miss.")
+	brush.free()
+
+
+## Verifies MolotokBrush vertex move, edge move, edge subdivide, and delete_face.
+func test_molotok_brush_vertex_edge_subdivide_and_delete() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var initial_verts: int = brush.vertices.size()
+	var initial_faces: int = brush.faces.size()
+	assert_eq(initial_verts, 8, "Box should start with 8 vertices.")
+	assert_eq(initial_faces, 6, "Box should start with 6 faces.")
+
+	brush.move_vertex(2, Vector3(2.0, 3.0, -1.0))
+	var moved_mesh: ArrayMesh = (
+		(brush.get_node_or_null("BrushMesh") as MeshInstance3D).mesh as ArrayMesh
+	)
+	assert_almost_eq(moved_mesh.get_aabb().size.x, 3.0, 0.01, "Moved vertex should widen X to 3m.")
+	assert_almost_eq(moved_mesh.get_aabb().size.y, 3.0, 0.01, "Moved vertex should raise Y to 3m.")
+
+	var edges: Array[Vector2i] = brush.get_unique_edges()
+	assert_eq(edges.size(), 12, "Box should have 12 unique edges.")
+	var edge: Vector2i = edges[0]
+	var prev_v0: Vector3 = brush.vertices[edge.x]
+	var prev_v1: Vector3 = brush.vertices[edge.y]
+	brush.move_edge(edge.x, edge.y, Vector3(0.0, 0.5, 0.0))
+	assert_eq(brush.vertices[edge.x], prev_v0 + Vector3(0.0, 0.5, 0.0), "Edge v0 should offset.")
+	assert_eq(brush.vertices[edge.y], prev_v1 + Vector3(0.0, 0.5, 0.0), "Edge v1 should offset.")
+
+	var mid_idx: int = brush.subdivide_edge(edge.x, edge.y, 0.5)
+	assert_eq(mid_idx, initial_verts, "Subdividing edge should append 1 vertex.")
+	assert_eq(
+		brush.vertices[mid_idx],
+		brush.vertices[edge.x].lerp(brush.vertices[edge.y], 0.5),
+		"Subdivided vertex should sit at edge midpoint."
+	)
+
+	var deleted: bool = brush.delete_face(0)
+	assert_true(deleted, "delete_face(0) should succeed.")
+	assert_eq(brush.faces.size(), initial_faces - 1, "Deleting 1 face should leave 5 faces.")
+	assert_false(brush.delete_face(99), "Out-of-range delete_face should return false.")
+	brush.free()
+
+
+## Verifies MolotokBrush inset_face, outward extrude, and flush through-cut auto-dissolve.
+func test_molotok_brush_inset_extrude_and_flush_dissolve() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.WALL, {"width": 4.0, "height": 3.0, "depth": 0.25}
+	)
+	var front_hit: Dictionary = brush.raycast_face(Vector3(0.0, 1.5, 2.0), Vector3(0.0, 0.0, -1.0))
+	var raw_fhit: Variant = front_hit.get("hit", false)
+	var raw_fidx: Variant = front_hit.get("face_idx", -1)
+	assert_true(raw_fhit if raw_fhit is bool else false, "Front ray should hit wall face.")
+	var front_idx: int = raw_fidx if raw_fidx is int else -1
+
+	var inner_idx: int = brush.inset_face(front_idx, Vector2(-0.5, -0.5), Vector2(0.5, 0.5))
+	assert_gte(inner_idx, 0, "inset_face should return a valid inner face index.")
+
+	var out_idx: int = brush.extrude_face(inner_idx, 0.5)
+	assert_eq(out_idx, inner_idx, "Outward extrude should return extruded cap face index.")
+	var ext_aabb: AABB = (
+		((brush.get_node_or_null("BrushMesh") as MeshInstance3D).mesh as ArrayMesh).get_aabb()
+	)
+	assert_almost_eq(
+		ext_aabb.position.z + ext_aabb.size.z,
+		0.625,
+		0.005,
+		"Outward +0.5m extrude from z=0.125 should reach z=0.625."
+	)
+
+	var flush_res: int = brush.extrude_face(out_idx, -0.75)
+	assert_eq(flush_res, -1, "Pushing flush to back face should auto-dissolve and return -1.")
+
+	var tunnel_ray: Dictionary = brush.raycast_face(Vector3(0.0, 1.5, 2.0), Vector3(0.0, 0.0, -1.0))
+	var raw_thit: Variant = tunnel_ray.get("hit", true)
+	assert_false(
+		raw_thit if raw_thit is bool else true,
+		"Flush through-cut must leave zero interior walls blocking center ray."
+	)
+
+	var pier_ray: Dictionary = brush.raycast_face(Vector3(1.5, 1.5, 2.0), Vector3(0.0, 0.0, -1.0))
+	var raw_phit: Variant = pier_ray.get("hit", false)
+	assert_true(raw_phit if raw_phit is bool else false, "Solid wall pier should remain intact.")
+	_assert_convex_only_collisions(brush, "Through-cut MolotokBrush")
+	brush.free()
+
+
+## Verifies MolotokBrush clip_by_plane for KEEP_FRONT, KEEP_BACK, and KEEP_BOTH.
+func test_molotok_brush_clip_by_plane_modes() -> void:
+	var cut_plane: Plane = Plane(Vector3.RIGHT, 0.0)
+
+	var b_front: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 4.0, "height": 2.0, "depth": 2.0}
+	)
+	var res_f: Dictionary = b_front.clip_by_plane(cut_plane, MolotokBrush.KEEP_FRONT)
+	var raw_f_ok: Variant = res_f.get("ok", false)
+	assert_true(raw_f_ok if raw_f_ok is bool else false, "KEEP_FRONT clip should succeed.")
+	for v: Vector3 in b_front.vertices:
+		assert_gte(v.x, -0.002, "KEEP_FRONT vertices must lie in x >= 0 half-space.")
+	b_front.free()
+
+	var b_back: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 4.0, "height": 2.0, "depth": 2.0}
+	)
+	var res_b: Dictionary = b_back.clip_by_plane(cut_plane, MolotokBrush.KEEP_BACK)
+	var raw_b_ok: Variant = res_b.get("ok", false)
+	assert_true(raw_b_ok if raw_b_ok is bool else false, "KEEP_BACK clip should succeed.")
+	for v: Vector3 in b_back.vertices:
+		assert_lte(v.x, 0.002, "KEEP_BACK vertices must lie in x <= 0 half-space.")
+	b_back.free()
+
+	var b_both: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 4.0, "height": 2.0, "depth": 2.0}
+	)
+	var res_both: Dictionary = b_both.clip_by_plane(cut_plane, MolotokBrush.KEEP_BOTH)
+	var raw_both_ok: Variant = res_both.get("ok", false)
+	var raw_back_node: Variant = res_both.get("back", null)
+	assert_true(raw_both_ok if raw_both_ok is bool else false, "KEEP_BOTH clip should succeed.")
+	assert_true(
+		raw_back_node is MolotokBrush, "KEEP_BOTH should spawn a second MolotokBrush for back half."
+	)
+	if raw_back_node is MolotokBrush:
+		var back_half: MolotokBrush = raw_back_node as MolotokBrush
+		for v: Vector3 in b_both.vertices:
+			assert_gte(v.x, -0.002, "KEEP_BOTH front vertices must lie in x >= 0.")
+		for v: Vector3 in back_half.vertices:
+			assert_lte(v.x, 0.002, "KEEP_BOTH back vertices must lie in x <= 0.")
+		_assert_convex_only_collisions(back_half, "Clipped back half")
+		back_half.free()
+	_assert_convex_only_collisions(b_both, "Clipped front half")
+	b_both.free()
+
+
+## Verifies MolotokBrush.from_wall_brush and MolotokBrush.from_mesh welding and merging.
+func test_molotok_brush_from_wall_and_from_mesh() -> void:
+	var wall: MolotokWallBrush = MolotokWallBrush.new()
+	wall.wall_width = 4.0
+	wall.wall_height = 3.0
+	wall.wall_depth = 0.25
+	wall.add_cut(-0.5, 0.5, 0.0, 2.0)
+	wall.set_cut_extrude(0, -0.25)
+	wall.position = Vector3(3.0, 0.0, -2.0)
+
+	var converted: MolotokBrush = MolotokBrush.from_wall_brush(wall)
+	assert_not_null(converted, "from_wall_brush should return a valid MolotokBrush.")
+	if converted != null:
+		assert_eq(converted.position, wall.position, "from_wall_brush should preserve transform.")
+		var door_ray: Dictionary = converted.raycast_face(
+			Vector3(0.0, 1.0, 2.0), Vector3(0.0, 0.0, -1.0)
+		)
+		var raw_dhit: Variant = door_ray.get("hit", true)
+		assert_false(
+			raw_dhit if raw_dhit is bool else true,
+			"Converted doorway wall should stay open through door cutout."
+		)
+		_assert_convex_only_collisions(converted, "Converted MolotokWallBrush")
+		converted.free()
+	wall.free()
+
+	var box_mesh: BoxMesh = BoxMesh.new()
+	box_mesh.size = Vector3(2.0, 1.0, 0.5)
+	var imported: MolotokBrush = MolotokBrush.from_mesh(box_mesh)
+	assert_not_null(imported, "from_mesh should import a BoxMesh.")
+	if imported != null:
+		assert_eq(imported.vertices.size(), 8, "from_mesh should weld BoxMesh into 8 vertices.")
+		assert_eq(imported.faces.size(), 6, "from_mesh should merge 12 BoxMesh tris into 6 quads.")
+		_assert_convex_only_collisions(imported, "Imported BoxMesh brush")
+		imported.free()
+
+
+## Verifies all 8 MolotokPrimitives ShapeTypes and make_opening_wall with convex-only colliders.
+func test_molotok_primitives_all_shapes_and_opening_wall() -> void:
+	var shape_types: Array[MolotokPrimitives.ShapeType] = [
+		MolotokPrimitives.ShapeType.WALL,
+		MolotokPrimitives.ShapeType.FLOOR_CEILING,
+		MolotokPrimitives.ShapeType.BOX,
+		MolotokPrimitives.ShapeType.WEDGE_RAMP,
+		MolotokPrimitives.ShapeType.CYLINDER,
+		MolotokPrimitives.ShapeType.ARCH,
+		MolotokPrimitives.ShapeType.SPHERE_DOME,
+		MolotokPrimitives.ShapeType.STAIRS,
+	]
+	for shape_t: MolotokPrimitives.ShapeType in shape_types:
+		var brush: MolotokBrush = MolotokPrimitives.create_brush(shape_t, {})
+		assert_not_null(brush, "Primitive shape %d should create a MolotokBrush." % int(shape_t))
+		if brush != null:
+			assert_gt(brush.vertices.size(), 0, "Shape %d should have vertices." % int(shape_t))
+			assert_gt(brush.faces.size(), 0, "Shape %d should have faces." % int(shape_t))
+			var mesh_inst: MeshInstance3D = brush.get_node_or_null("BrushMesh") as MeshInstance3D
+			assert_not_null(mesh_inst, "Shape %d should create BrushMesh." % int(shape_t))
+			if mesh_inst != null:
+				assert_not_null(
+					mesh_inst.mesh, "Shape %d BrushMesh.mesh must exist." % int(shape_t)
+				)
+			_assert_convex_only_collisions(brush, "Primitive %d" % int(shape_t))
+			brush.free()
+
+	var openings: Array[Rect2] = [Rect2(-0.5, 0.0, 1.0, 2.0)]
+	var open_data: Dictionary = MolotokPrimitives.make_opening_wall(4.0, 3.0, 0.25, openings)
+	var open_brush: MolotokBrush = MolotokBrush.new()
+	var raw_ov: Variant = open_data.get("vertices", PackedVector3Array())
+	var raw_of: Variant = open_data.get("faces", [])
+	open_brush.vertices = raw_ov if raw_ov is PackedVector3Array else PackedVector3Array()
+	var typed_of: Array[Dictionary] = []
+	if raw_of is Array:
+		for item: Variant in raw_of as Array:
+			if item is Dictionary:
+				typed_of.append(item as Dictionary)
+	open_brush.faces = typed_of
+	open_brush.rebuild_mesh()
+
+	var center_ray: Dictionary = open_brush.raycast_face(
+		Vector3(0.0, 1.0, 2.0), Vector3(0.0, 0.0, -1.0)
+	)
+	var raw_chit: Variant = center_ray.get("hit", true)
+	assert_false(
+		raw_chit if raw_chit is bool else true,
+		"make_opening_wall doorway opening should let center ray pass."
+	)
+	var pier_ray: Dictionary = open_brush.raycast_face(
+		Vector3(1.5, 1.5, 2.0), Vector3(0.0, 0.0, -1.0)
+	)
+	var raw_phit: Variant = pier_ray.get("hit", false)
+	assert_true(raw_phit if raw_phit is bool else false, "make_opening_wall solid pier should hit.")
+	var col_count: int = _assert_convex_only_collisions(open_brush, "Opening wall")
+	assert_gt(col_count, 1, "Opening wall must decompose into >1 non-blocking convex hull.")
+	open_brush.free()
+
+
+## Verifies MolotokGridMath direction snap, edge-aligned wall pose, and 1:1 ortho pan delta.
+func test_grid_math_wall_snap_and_ortho_pan() -> void:
+	var snap_90: Vector2 = MolotokGridMath.snap_direction_xz(Vector2(4.0, 0.25), 90.0)
+	assert_almost_eq(snap_90.x, 1.0, 0.0001, "90-deg snap should lock +X wobble to +X.")
+	assert_almost_eq(snap_90.y, 0.0, 0.0001, "90-deg snap should zero Z wobble.")
+
+	var snap_45: Vector2 = MolotokGridMath.snap_direction_xz(Vector2(1.0, 0.9), 45.0)
+	var expected_45: Vector2 = Vector2(1.0, 1.0).normalized()
+	assert_almost_eq(snap_45.x, expected_45.x, 0.001, "45-deg snap X should match diagonal.")
+	assert_almost_eq(snap_45.y, expected_45.y, 0.001, "45-deg snap Y should match diagonal.")
+
+	var pose: Dictionary = MolotokGridMath.compute_edge_aligned_wall_pose(
+		Vector3(0.0, 0.0, 0.0), Vector3(3.88, 0.0, 0.25), 0.25, 0.25, 90.0
+	)
+	var raw_w: Variant = pose.get("width", 0.0)
+	var raw_yaw: Variant = pose.get("yaw", 99.0)
+	var raw_center: Variant = pose.get("center", Vector3.ZERO)
+	assert_almost_eq(raw_w if raw_w is float else 0.0, 4.0, 0.0001, "Width should snap to 4.0m.")
+	assert_almost_eq(raw_yaw if raw_yaw is float else 99.0, 0.0, 0.0001, "90-deg yaw must be 0.")
+	assert_eq(
+		raw_center if raw_center is Vector3 else Vector3.ZERO,
+		Vector3(2.0, 0.0, 0.125),
+		"Edge-aligned 0.25m wall center should offset +0.125m so back edge sits flush at z=0."
+	)
+
+	var cam: Camera3D = Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	cam.size = 10.0
+	add_child_autofree(cam)
+	var pan_h: Vector3 = MolotokGridMath.compute_ortho_pan_delta(
+		Vector2(50.0, -25.0), cam, Vector2(800.0, 500.0)
+	)
+	assert_almost_eq(pan_h.x, -1.0, 0.0001, "50px right at 0.02 m/px should pan camera -1.0m X.")
+	assert_almost_eq(pan_h.y, -0.5, 0.0001, "25px up at 0.02 m/px should pan camera -0.5m Y.")
+	assert_almost_eq(pan_h.z, 0.0, 0.0001, "Pan delta along view axis Z should be 0.")
+
+	cam.keep_aspect = Camera3D.KEEP_WIDTH
+	var pan_w: Vector3 = MolotokGridMath.compute_ortho_pan_delta(
+		Vector2(80.0, 0.0), cam, Vector2(800.0, 500.0)
+	)
+	assert_almost_eq(
+		pan_w.x, -1.0, 0.0001, "KEEP_WIDTH 80px at 10/800=0.0125 m/px should pan -1.0m X."
+	)
+
+
+## Verifies MolotokBrushTool.sync_selection switches active target cleanly between brushes.
+func test_brush_tool_sync_selection_switches_target() -> void:
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	var brush_1: MolotokBrush = MolotokPrimitives.create_brush(MolotokPrimitives.ShapeType.BOX, {})
+	var brush_2: MolotokBrush = MolotokPrimitives.create_brush(MolotokPrimitives.ShapeType.BOX, {})
+	var wall_1: MolotokWallBrush = MolotokWallBrush.new()
+	var wall_2: MolotokWallBrush = MolotokWallBrush.new()
+
+	var sel_1: Array[Node] = [brush_1]
+	tool.sync_selection(sel_1)
+	assert_eq(tool.get_selected_poly_brush(), brush_1, "Selection should target brush_1.")
+
+	var sel_2: Array[Node] = [brush_2]
+	tool.sync_selection(sel_2)
+	assert_eq(tool.get_selected_poly_brush(), brush_2, "Selection should switch to brush_2.")
+
+	var sel_w1: Array[Node] = [wall_1]
+	tool.sync_selection(sel_w1)
+	assert_null(tool.get_selected_poly_brush(), "Selecting wall should clear poly brush target.")
+	assert_eq(tool.get_selected_brush(), wall_1, "Selection should target wall_1.")
+
+	var sel_w2: Array[Node] = [wall_2]
+	tool.sync_selection(sel_w2)
+	assert_eq(tool.get_selected_brush(), wall_2, "Selection should switch to wall_2.")
+
+	var empty_sel: Array[Node] = []
+	tool.sync_selection(empty_sel)
+	assert_null(tool.get_selected_poly_brush(), "Empty selection should clear poly brush.")
+	assert_null(tool.get_selected_brush(), "Empty selection should clear wall brush.")
+
+	brush_1.free()
+	brush_2.free()
+	wall_1.free()
+	wall_2.free()
+
+
+## Asserts all CollisionShape3D children on [param body] are ConvexPolygonShape3D only.
+func _assert_convex_only_collisions(body: StaticBody3D, label: String) -> int:
+	var col_count: int = 0
+	for child: Node in body.get_children():
+		if child is CollisionShape3D:
+			var cs: CollisionShape3D = child as CollisionShape3D
+			col_count += 1
+			assert_false(
+				cs.shape is ConcavePolygonShape3D,
+				"%s %s must not use ConcavePolygonShape3D." % [label, cs.name]
+			)
+			assert_true(
+				cs.shape is ConvexPolygonShape3D,
+				"%s %s should use ConvexPolygonShape3D." % [label, cs.name]
+			)
+	assert_gt(col_count, 0, "%s must have at least one CollisionShape3D." % label)
+	return col_count
