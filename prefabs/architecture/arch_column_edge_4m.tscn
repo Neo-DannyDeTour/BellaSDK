@@ -1,23 +1,123 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=4]
 
-[ext_resource type="PackedScene" path="res://assets/models/prefabs/architecture/arch_column_edge_4m.glb" id="1_model"]
+[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_ynctr"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="2_mat"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+[sub_resource type="ArrayMesh" id="ArrayMesh_bg7xb"]
+_surfaces = [{
+"aabb": AABB(-0.25, 0, -0.25, 0.5, 4, 0.5),
+"attribute_data": PackedByteArray("AACAPgAAAAAAAIC+AAAAAAAAgL4AAIDAAACAPgAAAAAAAIC+AACAwAAAgD4AAIDAAACAPgAAAAAAAIC+AAAAAAAAgL4A8X++AACAPgAAAAAAAIC+APF/vgAAgD4A8X++mpkZvgDxf76amRm+8P9vwAAAgD7w/2/AmpkZvgDxf74AAIA+8P9vwAAAgD4A8X++AACAPvD/b8AAAIC+8P9vwAAAgL4AAIDAAACAPvD/b8AAAIC+AACAwAAAgD4AAIDAAACAPgAAAAAAAIC+AAAAAAAAgL4A8X++AACAPgAAAAAAAIC+APF/vgAAgD4A8X++AACAvgDxf74AAIC+8P9vwJqbGT7w/2/AAACAvgDxf76amxk+8P9vwJqbGT4A8X++AACAPvD/b8AAAIC+8P9vwAAAgL4AAIDAAACAPvD/b8AAAIC+AACAwAAAgD4AAIDAAACAPgAAAAAAAIC+AAAAAAAAgL4AAIDAAACAPgAAAAAAAIC+AACAwAAAgD4AAIDAAACAvgAAgL4AAIC+AACAPgAAgD4AAIA+AACAvgAAgL4AAIA+AACAPgAAgD4AAIC+AACAPgAAgD4AAIA+AACAvgAAgL4AAIC+AACAPgAAgD4AAIC+AACAvgAAgL4AAIA+AACAvgAAgL4AAIC+AACAPgAAgD4AAIA+AACAvgAAgL4AAIA+AACAPgAAgD4AAIC+AACAPgAAgD4AAIA+AACAvgAAgL4AAIC+AACAPgAAgD4AAIC+AACAvgAAgL4AAIA+lNOQvQDxf76U05C98P9vwBvLkD3w/2/AlNOQvQDxf74by5A98P9vwBvLkD0A8X++AACAPpqbGb6amRk+AACAvgAAgL4AAIC+AACAPpqbGb4AAIC+AACAvgAAgL4AAIA+AACAPpqbGb4AAIC+AACAPgAAgD4AAIA+AACAvgAAgL4AAIC+AACAPpqZGT4AAIA+AACAvgAAgL6amRk+AACAPgAAgD6amxk+AACAvgAAgL4AAIA+mpsZPgAAgD4AAIC+"),
+"format": 34359738391,
+"material": ExtResource("2_mat"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 96,
+"vertex_data": PackedByteArray("AACAvgAAAAAAAIA+AACAvgAAAAAAAIC+AACAvgAAgEAAAIC+AACAvgAAAAAAAIA+AACAvgAAgEAAAIC+AACAvgAAgEAAAIA+AACAvgAAAAAAAIC+AACAPgAAAAAAAIC+AACAPgDxfz4AAIC+AACAvgAAAAAAAIC+AACAPgDxfz4AAIC+AACAvgDxfz4AAIC+mpkZPgDxfz4AAIC+mpkZPvD/b0AAAIC+AACAvvD/b0AAAIC+mpkZPgDxfz4AAIC+AACAvvD/b0AAAIC+AACAvgDxfz4AAIC+AACAvvD/b0AAAIC+AACAPvD/b0AAAIC+AACAPgAAgEAAAIC+AACAvvD/b0AAAIC+AACAPgAAgEAAAIC+AACAvgAAgEAAAIC+AACAPgAAAAAAAIC+AACAPgAAAAAAAIA+AACAPgDxfz4AAIA+AACAPgAAAAAAAIC+AACAPgDxfz4AAIA+AACAPgDxfz4AAIC+AACAPgDxfz4AAIA+AACAPvD/b0AAAIA+AACAPvD/b0Camxm+AACAPgDxfz4AAIA+AACAPvD/b0Camxm+AACAPgDxfz6amxm+AACAPvD/b0AAAIC+AACAPvD/b0AAAIA+AACAPgAAgEAAAIA+AACAPvD/b0AAAIC+AACAPgAAgEAAAIA+AACAPgAAgEAAAIC+AACAPgAAAAAAAIA+AACAvgAAAAAAAIA+AACAvgAAgEAAAIA+AACAPgAAAAAAAIA+AACAvgAAgEAAAIA+AACAPgAAgEAAAIA+AACAvgAAAAAAAIC+AACAvgAAAAAAAIA+AACAPgAAAAAAAIA+AACAvgAAAAAAAIC+AACAPgAAAAAAAIA+AACAPgAAAAAAAIC+AACAPgDxfz4AAIC+AACAPgDxfz4AAIA+AACAvgDxfz4AAIA+AACAPgDxfz4AAIC+AACAvgDxfz4AAIA+AACAvgDxfz4AAIC+AACAvvD/b0AAAIC+AACAvvD/b0AAAIA+AACAPvD/b0AAAIA+AACAvvD/b0AAAIC+AACAPvD/b0AAAIA+AACAPvD/b0AAAIC+AACAPgAAgEAAAIC+AACAPgAAgEAAAIA+AACAvgAAgEAAAIA+AACAPgAAgEAAAIC+AACAvgAAgEAAAIA+AACAvgAAgEAAAIC+AACAPgDxfz6amxm+AACAPvD/b0Camxm+mpkZPvD/b0AAAIC+AACAPgDxfz6amxm+mpkZPvD/b0AAAIC+mpkZPgDxfz4AAIC+AACAPgDxfz6amxm+mpkZPgDxfz4AAIC+AACAvgDxfz4AAIC+AACAPgDxfz6amxm+AACAvgDxfz4AAIC+AACAvgDxfz4AAIA+AACAPgDxfz6amxm+AACAvgDxfz4AAIA+AACAPgDxfz4AAIA+AACAvvD/b0AAAIA+AACAvvD/b0AAAIC+mpkZPvD/b0AAAIC+AACAvvD/b0AAAIA+mpkZPvD/b0AAAIC+AACAPvD/b0Camxm+AACAvvD/b0AAAIA+AACAPvD/b0Camxm+AACAPvD/b0AAAIA+AAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+///////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA/38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+/////v6mqqar///+/qaqpqv///7+pqqmq////v6mqqar///+/qaqpqv///7+pqqmq/38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+/")
+}]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_lsfu2"]
 size = Vector3(0.5, 4, 0.5)
 
-[node name="ArchColumnEdge4m" type="StaticBody3D"]
-collision_layer = 1
+[node name="ArchColumnEdge4m" type="StaticBody3D" unique_id=1149551356]
 collision_mask = 0
+script = ExtResource("1_ynctr")
+vertices = PackedVector3Array(-0.25, 0, 0.25, -0.25, 0.24994278, -0.25, -0.25, 0.24994278, 0.25, -0.25, 0, -0.25, -0.25, 3.7499962, 0.25, -0.25, 3.7499962, -0.25, -0.25, 4, -0.25, -0.25, 4, 0.25, 0.25, 0.24994278, -0.25, 0.25, 0, -0.25, 0.15, 0.24994278, -0.25, 0.15, 3.7499962, -0.25, 0.25, 4, -0.25, 0.25, 3.7499962, -0.25, 0.25, 0.24994278, 0.25, 0.25, 0, 0.25, 0.25, 3.7499962, -0.15000764, 0.25, 0.24994278, -0.15000764, 0.25, 3.7499962, 0.25, 0.25, 4, 0.25)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(0, 3, 6, 7),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(3, 9, 8, 1),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(10, 11, 5, 1),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 13, 12, 6),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(9, 15, 14, 8),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(14, 18, 16, 17),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(13, 18, 19, 12),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(15, 0, 7, 19),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(3, 0, 15, 9),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(8, 14, 2, 1),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 4, 18, 13),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(12, 19, 7, 6),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(17, 16, 11, 10),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(17, 10, 1, 2, 14),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(4, 5, 11, 16, 18),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+serialize_children = true
 
-[node name="Model" parent="." instance=ExtResource("1_model")]
+[node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=18646940]
+mesh = SubResource("ArrayMesh_bg7xb")
 
-[node name="Mesh" parent="Model" index="0"]
-layers = 1
-surface_material_override/0 = ExtResource("2_mat")
-
-[node name="ColPilaster" type="CollisionShape3D" parent="."]
+[node name="BrushCol_0" type="CollisionShape3D" parent="." unique_id=1477523008]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
-shape = SubResource("BoxShape3D_0")
-
-[editable path="Model"]
+shape = SubResource("BoxShape3D_lsfu2")

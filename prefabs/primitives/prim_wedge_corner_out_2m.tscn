@@ -1,22 +1,63 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=4]
 
-[ext_resource type="PackedScene" path="res://assets/models/prefabs/primitives/prim_wedge_corner_out_2m.glb" id="1_model"]
+[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_nkp77"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="2_mat"]
 
-[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_0"]
+[sub_resource type="ArrayMesh" id="ArrayMesh_gvgr4"]
+_surfaces = [{
+"aabb": AABB(-1, 0, -1, 2, 1, 2),
+"attribute_data": PackedByteArray("AACAvwAAgD8AAIA/AACAPwAAgD8AAIC/AACAvwAAgD8AAIA/AACAvwAAgL8AAIC/AACAvy/5ZD8AAIC/47qrvwAAgD8v+WQ/AACAvy/5ZD8AAIA/47qrvwAAgD8v+WQ/AACAvwAAAAAAAIA/AACAvwAAgD8AAAAAAACAvwAAAAAAAIC/AACAvwAAgD8AAAAA"),
+"format": 34359738391,
+"material": ExtResource("2_mat"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 18,
+"vertex_data": PackedByteArray("AACAvwAAAAAAAIA/AACAPwAAAAAAAIA/AACAPwAAAAAAAIC/AACAvwAAAAAAAIA/AACAPwAAAAAAAIC/AACAvwAAAAAAAIC/AACAvwAAAAAAAIA/AACAvwAAgD8AAIC/AACAPwAAAAAAAIA/AACAPwAAAAAAAIA/AACAvwAAgD8AAIC/AACAPwAAAAAAAIC/AACAPwAAAAAAAIC/AACAvwAAgD8AAIC/AACAvwAAAAAAAIC/AACAvwAAAAAAAIC/AACAvwAAgD8AAIC/AACAvwAAAAAAAIA//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//39U1ds22rb/f1TV2zbatv9/VNXbNtq2qqpU1ds2SNKqqlTV2zZI0qqqVNXbNkjS//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/")
+}]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_2xm6g"]
 points = PackedVector3Array(-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1, -1, 1, -1)
 
-[node name="PrimWedgeCornerOut2m" type="StaticBody3D"]
-collision_layer = 1
+[node name="PrimWedgeCornerOut2m" type="StaticBody3D" unique_id=780361143]
 collision_mask = 0
+script = ExtResource("1_nkp77")
+vertices = PackedVector3Array(-1, 0, 1, 1, 0, -1, -1, 0, -1, 1, 0, 1, -1, 1, -1)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(0, 3, 1, 2),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 3),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(3, 4, 1),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 4, 2),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(2, 4, 0),
+"material": ExtResource("2_mat"),
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = ExtResource("2_mat")
+serialize_children = true
 
-[node name="Model" parent="." instance=ExtResource("1_model")]
+[node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=535267280]
+mesh = SubResource("ArrayMesh_gvgr4")
 
-[node name="Mesh" parent="Model" index="0"]
-layers = 1
-surface_material_override/0 = ExtResource("2_mat")
-
-[node name="ColCornerOut" type="CollisionShape3D" parent="."]
-shape = SubResource("ConvexPolygonShape3D_0")
-
-[editable path="Model"]
+[node name="BrushCol_0" type="CollisionShape3D" parent="." unique_id=1264048299]
+shape = SubResource("ConvexPolygonShape3D_2xm6g")

@@ -1,38 +1,295 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene format=4]
 
-[ext_resource type="PackedScene" path="res://assets/models/prefabs/openings/door_frame_single_ar.glb" id="1_model"]
+[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_xjed1"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="2_mat"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+[sub_resource type="ArrayMesh" id="ArrayMesh_x52p0"]
+_surfaces = [{
+"aabb": AABB(-0.7, 0, -0.125, 1.4, 3, 0.25),
+"attribute_data": PackedByteArray("MzMzvwAAAAAzMzO/mpkZwJqZGb+amRnAMzMzvwAAAACamRm/mpkZwJqZGb8AAAAAmpkZPwAAAACamRk/mpkZwDMzMz+amRnAmpkZPwAAAAAzMzM/mpkZwDMzMz8AAAAAAAAAvgAAAAAAAAC+mpkZwAAAAD6amRnAAAAAvgAAAAAAAAA+mpkZwAAAAD4AAAAAAAAAvgAAAAAAAAC+mpkZwAAAAD6amRnAAAAAvgAAAAAAAAA+mpkZwAAAAD4AAAAAMzMzvwAAAL4zMzO/AAAAPpqZGb8AAAA+MzMzvwAAAL6amRm/AAAAPpqZGb8AAAC+MzMzv5qZGcAzMzO/AAAgwJqZGb8AACDAMzMzv5qZGcCamRm/AAAgwJqZGb+amRnAmpkZP5qZGcCamRk/AAAgwDMzMz8AACDAmpkZP5qZGcAzMzM/AAAgwDMzMz+amRnAAAAAvpqZGcAAAAC+AAAgwAAAAD4AACDAAAAAvpqZGcAAAAA+AAAgwAAAAD6amRnAMzMzvwAAIMAzMzO/mpk5wJqZGb+amTnAMzMzvwAAIMCamRm/mpk5wJqZGb8AACDAmpkZPwAAIMCamRk/mpk5wDMzMz+amTnAmpkZPwAAIMAzMzM/mpk5wDMzMz8AACDAAAAAvgAAIMAAAAC+mpk5wAAAAD6amTnAAAAAvgAAIMAAAAA+mpk5wAAAAD4AACDAAAAAvgAAIMAAAAC+mpk5wAAAAD6amTnAAAAAvgAAIMAAAAA+mpk5wAAAAD4AACDAMzMzv5qZOcAzMzO/AABAwJqZGb8AAEDAMzMzv5qZOcCamRm/AABAwJqZGb+amTnAmpkZP5qZOcCamRk/AABAwDMzMz8AAEDAmpkZP5qZOcAzMzM/AABAwDMzMz+amTnAAAAAvpqZOcAAAAC+AABAwAAAAD4AAEDAAAAAvpqZOcAAAAA+AABAwAAAAD6amTnAMzMzvwAAAL4zMzO/AAAAPpqZGb8AAAA+MzMzvwAAAL6amRm/AAAAPpqZGb8AAAC+mpkZv5qZGcCamRm/AAAgwJqZGT8AACDAmpkZv5qZGcCamRk/AAAgwJqZGT+amRnAmpkZv5qZGcCamRm/AAAgwJqZGT8AACDAmpkZv5qZGcCamRk/AAAgwJqZGT+amRnAmpkZvz0AAL6amRm/hf//PZqZGT+F//89mpkZvz0AAL6amRk/hf//PZqZGT89AAC+mpkZv0MAAL6amRm/e///PZqZGT97//89mpkZv0MAAL6amRk/e///PZqZGT9DAAC+mpkZv5qZOcCamRm/AABAwJqZGT8AAEDAmpkZv5qZOcCamRk/AABAwJqZGT+amTnAmpkZv5qZOcCamRm/AABAwJqZGT8AAEDAmpkZv5qZOcCamRk/AABAwJqZGT+amTnAmpkZv/r//72amRm/AwAAPpqZGT8DAAA+mpkZv/r//72amRk/AwAAPpqZGT/6//+9mpkZvwAAAL6amRm/AAAAPpqZGT8AAAA+mpkZvwAAAL6amRk/AAAAPpqZGT8AAAC+mpkZPwAAAACamRk/mpkZwDMzMz+amRnAmpkZPwAAAAAzMzM/mpkZwDMzMz8AAAAAMzMzvwAAAAAzMzO/mpkZwJqZGb+amRnAMzMzvwAAAACamRm/mpkZwJqZGb8AAAAAAAAAvgAAAAAAAAC+mpkZwAAAAD6amRnAAAAAvgAAAAAAAAA+mpkZwAAAAD4AAAAAAAAAvgAAAAAAAAC+mpkZwAAAAD6amRnAAAAAvgAAAAAAAAA+mpkZwAAAAD4AAAAAmpkZPwAAAL6amRk/AAAAPjMzMz8AAAA+mpkZPwAAAL4zMzM/AAAAPjMzMz8AAAC+mpkZP5qZGcCamRk/AAAgwDMzMz8AACDAmpkZP5qZGcAzMzM/AAAgwDMzMz+amRnAMzMzv5qZGcAzMzO/AAAgwJqZGb8AACDAMzMzv5qZGcCamRm/AAAgwJqZGb+amRnAAAAAvpqZGcAAAAC+AAAgwAAAAD4AACDAAAAAvpqZGcAAAAA+AAAgwAAAAD6amRnAmpkZPwAAIMCamRk/mpk5wDMzMz+amTnAmpkZPwAAIMAzMzM/mpk5wDMzMz8AACDAMzMzvwAAIMAzMzO/mpk5wJqZGb+amTnAMzMzvwAAIMCamRm/mpk5wJqZGb8AACDAAAAAvgAAIMAAAAC+mpk5wAAAAD6amTnAAAAAvgAAIMAAAAA+mpk5wAAAAD4AACDAAAAAvgAAIMAAAAC+mpk5wAAAAD6amTnAAAAAvgAAIMAAAAA+mpk5wAAAAD4AACDAmpkZP5qZOcCamRk/AABAwDMzMz8AAEDAmpkZP5qZOcAzMzM/AABAwDMzMz+amTnAMzMzv5qZOcAzMzO/AABAwJqZGb8AAEDAMzMzv5qZOcCamRm/AABAwJqZGb+amTnAAAAAvpqZOcAAAAC+AABAwAAAAD4AAEDAAAAAvpqZOcAAAAA+AABAwAAAAD6amTnAmpkZPwAAAL6amRk/AAAAPjMzMz8AAAA+mpkZPwAAAL4zMzM/AAAAPjMzMz8AAAC+"),
+"format": 34359738391,
+"material": ExtResource("2_mat"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 240,
+"vertex_data": PackedByteArray("MzMzvwAAAAAAAAA+MzMzv5qZGUAAAAA+mpkZv5qZGUAAAAA+MzMzvwAAAAAAAAA+mpkZv5qZGUAAAAA+mpkZvwAAAAAAAAA+mpkZvwAAAAAAAAC+mpkZv5qZGUAAAAC+MzMzv5qZGUAAAAC+mpkZvwAAAAAAAAC+MzMzv5qZGUAAAAC+MzMzvwAAAAAAAAC+MzMzvwAAAAAAAAC+MzMzv5qZGUAAAAC+MzMzv5qZGUAAAAA+MzMzvwAAAAAAAAC+MzMzv5qZGUAAAAA+MzMzvwAAAAAAAAA+mpkZvwAAAAAAAAA+mpkZv5qZGUAAAAA+mpkZv5qZGUAAAAC+mpkZvwAAAAAAAAA+mpkZv5qZGUAAAAC+mpkZvwAAAAAAAAC+MzMzvwAAAAAAAAC+MzMzvwAAAAAAAAA+mpkZvwAAAAAAAAA+MzMzvwAAAAAAAAC+mpkZvwAAAAAAAAA+mpkZvwAAAAAAAAC+MzMzv5qZGUAAAAA+MzMzvwAAIEAAAAA+mpkZvwAAIEAAAAA+MzMzv5qZGUAAAAA+mpkZvwAAIEAAAAA+mpkZv5qZGUAAAAA+mpkZv5qZGUAAAAC+mpkZvwAAIEAAAAC+MzMzvwAAIEAAAAC+mpkZv5qZGUAAAAC+MzMzvwAAIEAAAAC+MzMzv5qZGUAAAAC+MzMzv5qZGUAAAAC+MzMzvwAAIEAAAAC+MzMzvwAAIEAAAAA+MzMzv5qZGUAAAAC+MzMzvwAAIEAAAAA+MzMzv5qZGUAAAAA+MzMzvwAAIEAAAAA+MzMzv5qZOUAAAAA+mpkZv5qZOUAAAAA+MzMzvwAAIEAAAAA+mpkZv5qZOUAAAAA+mpkZvwAAIEAAAAA+mpkZvwAAIEAAAAC+mpkZv5qZOUAAAAC+MzMzv5qZOUAAAAC+mpkZvwAAIEAAAAC+MzMzv5qZOUAAAAC+MzMzvwAAIEAAAAC+MzMzvwAAIEAAAAC+MzMzv5qZOUAAAAC+MzMzv5qZOUAAAAA+MzMzvwAAIEAAAAC+MzMzv5qZOUAAAAA+MzMzvwAAIEAAAAA+mpkZvwAAIEAAAAA+mpkZv5qZOUAAAAA+mpkZv5qZOUAAAAC+mpkZvwAAIEAAAAA+mpkZv5qZOUAAAAC+mpkZvwAAIEAAAAC+MzMzv5qZOUAAAAA+MzMzvwAAQEAAAAA+mpkZvwAAQEAAAAA+MzMzv5qZOUAAAAA+mpkZvwAAQEAAAAA+mpkZv5qZOUAAAAA+mpkZv5qZOUAAAAC+mpkZvwAAQEAAAAC+MzMzvwAAQEAAAAC+mpkZv5qZOUAAAAC+MzMzvwAAQEAAAAC+MzMzv5qZOUAAAAC+MzMzv5qZOUAAAAC+MzMzvwAAQEAAAAC+MzMzvwAAQEAAAAA+MzMzv5qZOUAAAAC+MzMzvwAAQEAAAAA+MzMzv5qZOUAAAAA+MzMzvwAAQEAAAAA+MzMzvwAAQEAAAAC+mpkZvwAAQEAAAAC+MzMzvwAAQEAAAAA+mpkZvwAAQEAAAAC+mpkZvwAAQEAAAAA+mpkZv5qZGUAAAAA+mpkZvwAAIEAAAAA+mpkZPwAAIEAAAAA+mpkZv5qZGUAAAAA+mpkZPwAAIEAAAAA+mpkZP5qZGUAAAAA+mpkZP5qZGUAAAAC+mpkZPwAAIEAAAAC+mpkZvwAAIEAAAAC+mpkZP5qZGUAAAAC+mpkZvwAAIEAAAAC+mpkZv5qZGUAAAAC+mpkZv5qZGUAAAAC+mpkZv5qZGUAAAAA+mpkZP5qZGUAAAAA+mpkZv5qZGUAAAAC+mpkZP5qZGUAAAAA+mpkZP5qZGUAAAAC+mpkZvwAAIEAAAAA+mpkZvwAAIEAAAAC+mpkZPwAAIEAAAAC+mpkZvwAAIEAAAAA+mpkZPwAAIEAAAAC+mpkZPwAAIEAAAAA+mpkZv5qZOUAAAAA+mpkZvwAAQEAAAAA+mpkZPwAAQEAAAAA+mpkZv5qZOUAAAAA+mpkZPwAAQEAAAAA+mpkZP5qZOUAAAAA+mpkZP5qZOUAAAAC+mpkZPwAAQEAAAAC+mpkZvwAAQEAAAAC+mpkZP5qZOUAAAAC+mpkZvwAAQEAAAAC+mpkZv5qZOUAAAAC+mpkZv5qZOUAAAAC+mpkZv5qZOUAAAAA+mpkZP5qZOUAAAAA+mpkZv5qZOUAAAAC+mpkZP5qZOUAAAAA+mpkZP5qZOUAAAAC+mpkZvwAAQEAAAAA+mpkZvwAAQEAAAAC+mpkZPwAAQEAAAAC+mpkZvwAAQEAAAAA+mpkZPwAAQEAAAAC+mpkZPwAAQEAAAAA+mpkZPwAAAAAAAAA+mpkZP5qZGUAAAAA+MzMzP5qZGUAAAAA+mpkZPwAAAAAAAAA+MzMzP5qZGUAAAAA+MzMzPwAAAAAAAAA+MzMzPwAAAAAAAAC+MzMzP5qZGUAAAAC+mpkZP5qZGUAAAAC+MzMzPwAAAAAAAAC+mpkZP5qZGUAAAAC+mpkZPwAAAAAAAAC+mpkZPwAAAAAAAAC+mpkZP5qZGUAAAAC+mpkZP5qZGUAAAAA+mpkZPwAAAAAAAAC+mpkZP5qZGUAAAAA+mpkZPwAAAAAAAAA+MzMzPwAAAAAAAAA+MzMzP5qZGUAAAAA+MzMzP5qZGUAAAAC+MzMzPwAAAAAAAAA+MzMzP5qZGUAAAAC+MzMzPwAAAAAAAAC+mpkZPwAAAAAAAAC+mpkZPwAAAAAAAAA+MzMzPwAAAAAAAAA+mpkZPwAAAAAAAAC+MzMzPwAAAAAAAAA+MzMzPwAAAAAAAAC+mpkZP5qZGUAAAAA+mpkZPwAAIEAAAAA+MzMzPwAAIEAAAAA+mpkZP5qZGUAAAAA+MzMzPwAAIEAAAAA+MzMzP5qZGUAAAAA+MzMzP5qZGUAAAAC+MzMzPwAAIEAAAAC+mpkZPwAAIEAAAAC+MzMzP5qZGUAAAAC+mpkZPwAAIEAAAAC+mpkZP5qZGUAAAAC+MzMzP5qZGUAAAAA+MzMzPwAAIEAAAAA+MzMzPwAAIEAAAAC+MzMzP5qZGUAAAAA+MzMzPwAAIEAAAAC+MzMzP5qZGUAAAAC+mpkZPwAAIEAAAAA+mpkZP5qZOUAAAAA+MzMzP5qZOUAAAAA+mpkZPwAAIEAAAAA+MzMzP5qZOUAAAAA+MzMzPwAAIEAAAAA+MzMzPwAAIEAAAAC+MzMzP5qZOUAAAAC+mpkZP5qZOUAAAAC+MzMzPwAAIEAAAAC+mpkZP5qZOUAAAAC+mpkZPwAAIEAAAAC+mpkZPwAAIEAAAAC+mpkZP5qZOUAAAAC+mpkZP5qZOUAAAAA+mpkZPwAAIEAAAAC+mpkZP5qZOUAAAAA+mpkZPwAAIEAAAAA+MzMzPwAAIEAAAAA+MzMzP5qZOUAAAAA+MzMzP5qZOUAAAAC+MzMzPwAAIEAAAAA+MzMzP5qZOUAAAAC+MzMzPwAAIEAAAAC+mpkZP5qZOUAAAAA+mpkZPwAAQEAAAAA+MzMzPwAAQEAAAAA+mpkZP5qZOUAAAAA+MzMzPwAAQEAAAAA+MzMzP5qZOUAAAAA+MzMzP5qZOUAAAAC+MzMzPwAAQEAAAAC+mpkZPwAAQEAAAAC+MzMzP5qZOUAAAAC+mpkZPwAAQEAAAAC+mpkZP5qZOUAAAAC+MzMzP5qZOUAAAAA+MzMzPwAAQEAAAAA+MzMzPwAAQEAAAAC+MzMzP5qZOUAAAAA+MzMzPwAAQEAAAAC+MzMzP5qZOUAAAAC+mpkZPwAAQEAAAAA+mpkZPwAAQEAAAAC+MzMzPwAAQEAAAAC+mpkZPwAAQEAAAAA+MzMzPwAAQEAAAAC+MzMzPwAAQEAAAAA+/3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA/38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA/38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+/")
+}]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_l4anj"]
 size = Vector3(0.1, 3, 0.25)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_cehlt"]
+size = Vector3(0.1, 3, 0.25)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5jtbi"]
 size = Vector3(1.2, 0.1, 0.25)
 
-[node name="DoorFrameSingleAr" type="StaticBody3D"]
-collision_layer = 1
+[sub_resource type="BoxShape3D" id="BoxShape3D_kd0ed"]
+size = Vector3(1.2, 0.1, 0.25)
+
+[node name="DoorFrameSingleAr" type="StaticBody3D" unique_id=1945513488]
 collision_mask = 0
+script = ExtResource("1_xjed1")
+vertices = PackedVector3Array(-0.7, 0, 0.125, -0.7, 2.4, 0.125, -0.6, 2.4, 0.125, -0.6, 0, 0.125, -0.6, 0, -0.125, -0.6, 2.4, -0.125, -0.7, 2.4, -0.125, -0.7, 0, -0.125, -0.7, 2.5, 0.125, -0.6, 2.5, 0.125, -0.6, 2.5, -0.125, -0.7, 2.5, -0.125, -0.7, 2.9, 0.125, -0.6, 2.9, 0.125, -0.6, 2.9, -0.125, -0.7, 2.9, -0.125, -0.7, 3, 0.125, -0.6, 3, 0.125, -0.6, 3, -0.125, -0.7, 3, -0.125, 0.6, 2.5, 0.125, 0.6, 2.4, 0.125, 0.6, 2.4, -0.125, 0.6, 2.5, -0.125, 0.6, 3, 0.125, 0.6, 2.9, 0.125, 0.6, 2.9, -0.125, 0.6, 3, -0.125, 0.6, 0, 0.125, 0.7, 2.4, 0.125, 0.7, 0, 0.125, 0.7, 0, -0.125, 0.7, 2.4, -0.125, 0.6, 0, -0.125, 0.7, 2.5, 0.125, 0.7, 2.5, -0.125, 0.7, 2.9, 0.125, 0.7, 2.9, -0.125, 0.7, 3, 0.125, 0.7, 3, -0.125)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(0, 1, 2, 3),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(4, 5, 6, 7),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 6, 1, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(3, 2, 5, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 0, 3, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 8, 9, 2),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 10, 11, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(6, 11, 8, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(8, 12, 13, 9),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(10, 14, 15, 11),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(11, 15, 12, 8),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(9, 13, 14, 10),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(12, 16, 17, 13),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(14, 18, 19, 15),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(15, 19, 16, 12),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(16, 19, 18, 17),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(2, 9, 20, 21),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(22, 23, 10, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 2, 21, 22),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(9, 10, 23, 20),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(13, 17, 24, 25),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(26, 27, 18, 14),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(14, 13, 25, 26),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(17, 18, 27, 24),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(28, 21, 29, 30),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(31, 32, 22, 33),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(33, 22, 21, 28),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(30, 29, 32, 31),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(33, 28, 30, 31),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(21, 20, 34, 29),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(32, 35, 23, 22),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(29, 34, 35, 32),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(20, 25, 36, 34),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(35, 37, 26, 23),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(23, 26, 25, 20),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(34, 36, 37, 35),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(25, 24, 38, 36),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(37, 39, 27, 26),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(36, 38, 39, 37),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(24, 27, 39, 38),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = ExtResource("2_mat")
+serialize_children = true
 
-[node name="Model" parent="." instance=ExtResource("1_model")]
+[node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=1556964945]
+mesh = SubResource("ArrayMesh_x52p0")
 
-[node name="Mesh" parent="Model" index="0"]
-layers = 1
-surface_material_override/0 = ExtResource("2_mat")
-
-[node name="ColJambLeft" type="CollisionShape3D" parent="."]
+[node name="BrushCol_0" type="CollisionShape3D" parent="." unique_id=853655299]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 1.5, 0)
-shape = SubResource("BoxShape3D_0")
+shape = SubResource("BoxShape3D_l4anj")
 
-[node name="ColJambRight" type="CollisionShape3D" parent="."]
+[node name="BrushCol_1" type="CollisionShape3D" parent="." unique_id=394427012]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 1.5, 0)
-shape = SubResource("BoxShape3D_0")
+shape = SubResource("BoxShape3D_cehlt")
 
-[node name="ColTransomBar" type="CollisionShape3D" parent="."]
+[node name="BrushCol_2" type="CollisionShape3D" parent="." unique_id=1513708809]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.45, 0)
-shape = SubResource("BoxShape3D_1")
+shape = SubResource("BoxShape3D_5jtbi")
 
-[node name="ColTopHeader" type="CollisionShape3D" parent="."]
+[node name="BrushCol_3" type="CollisionShape3D" parent="." unique_id=1497831449]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.95, 0)
-shape = SubResource("BoxShape3D_1")
-
-[editable path="Model"]
+shape = SubResource("BoxShape3D_kd0ed")

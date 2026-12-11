@@ -1,23 +1,69 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=4]
 
-[ext_resource type="PackedScene" path="res://assets/models/prefabs/stairs/stair_landing_2x2.glb" id="1_model"]
+[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_cyfy2"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="2_mat"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+[sub_resource type="ArrayMesh" id="ArrayMesh_yattl"]
+_surfaces = [{
+"aabb": AABB(-1, 0, -1, 2, 0.25, 2),
+"attribute_data": PackedByteArray("AACAvwAAAAAAAIC/AACAvgAAgD8AAIC+AACAvwAAAAAAAIA/AACAvgAAgD8AAAAAAACAvwAAAAAAAIC/AACAvgAAgD8AAIC+AACAvwAAAAAAAIA/AACAvgAAgD8AAAAAAACAvwAAAAAAAIC/AACAvgAAgD8AAIC+AACAvwAAAAAAAIA/AACAvgAAgD8AAAAAAACAvwAAAAAAAIC/AACAvgAAgD8AAIC+AACAvwAAAAAAAIA/AACAvgAAgD8AAAAAAACAvwAAgL8AAIC/AACAPwAAgD8AAIA/AACAvwAAgL8AAIA/AACAPwAAgD8AAIC/AACAvwAAgL8AAIC/AACAPwAAgD8AAIA/AACAvwAAgL8AAIA/AACAPwAAgD8AAIC/"),
+"format": 34359738391,
+"material": ExtResource("2_mat"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 36,
+"vertex_data": PackedByteArray("AACAvwAAAAAAAIA/AACAvwAAgD4AAIA/AACAPwAAgD4AAIA/AACAvwAAAAAAAIA/AACAPwAAgD4AAIA/AACAPwAAAAAAAIA/AACAPwAAAAAAAIC/AACAPwAAgD4AAIC/AACAvwAAgD4AAIC/AACAPwAAAAAAAIC/AACAvwAAgD4AAIC/AACAvwAAAAAAAIC/AACAvwAAAAAAAIC/AACAvwAAgD4AAIC/AACAvwAAgD4AAIA/AACAvwAAAAAAAIC/AACAvwAAgD4AAIA/AACAvwAAAAAAAIA/AACAPwAAAAAAAIA/AACAPwAAgD4AAIA/AACAPwAAgD4AAIC/AACAPwAAAAAAAIA/AACAPwAAgD4AAIC/AACAPwAAAAAAAIC/AACAvwAAAAAAAIC/AACAvwAAAAAAAIA/AACAPwAAAAAAAIA/AACAvwAAAAAAAIC/AACAPwAAAAAAAIA/AACAPwAAAAAAAIC/AACAvwAAgD4AAIA/AACAvwAAgD4AAIC/AACAPwAAgD4AAIC/AACAvwAAgD4AAIA/AACAPwAAgD4AAIC/AACAPwAAgD4AAIA//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+/")
+}]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7rwqt"]
 size = Vector3(2, 0.25, 2)
 
-[node name="StairLanding2x2" type="StaticBody3D"]
-collision_layer = 1
+[node name="StairLanding2x2" type="StaticBody3D" unique_id=651003872]
 collision_mask = 0
+script = ExtResource("1_cyfy2")
+vertices = PackedVector3Array(-1, 0, -1, 1, 0, -1, 1, 0.25, -1, -1, 0.25, -1, -1, 0, 1, 1, 0, 1, 1, 0.25, 1, -1, 0.25, 1)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+serialize_children = true
 
-[node name="Model" parent="." instance=ExtResource("1_model")]
+[node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=1754214314]
+mesh = SubResource("ArrayMesh_yattl")
 
-[node name="Mesh" parent="Model" index="0"]
-layers = 1
-surface_material_override/0 = ExtResource("2_mat")
-
-[node name="ColLanding" type="CollisionShape3D" parent="."]
+[node name="BrushCol_0" type="CollisionShape3D" parent="." unique_id=1611821060]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0)
-shape = SubResource("BoxShape3D_0")
-
-[editable path="Model"]
+shape = SubResource("BoxShape3D_7rwqt")

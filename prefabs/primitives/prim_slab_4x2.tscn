@@ -1,21 +1,69 @@
-[gd_scene format=3]
+[gd_scene format=4]
 
+[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_68fjk"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="1_mat"]
 
-[sub_resource type="BoxMesh" id="BoxMesh_mesh"]
-material = ExtResource("1_mat")
+[sub_resource type="ArrayMesh" id="ArrayMesh_8ou45"]
+_surfaces = [{
+"aabb": AABB(-2, 0, -1, 4, 0.25, 2),
+"attribute_data": PackedByteArray("AAAAwAAAAAAAAADAAACAvgAAAEAAAIC+AAAAwAAAAAAAAABAAACAvgAAAEAAAAAAAAAAwAAAAAAAAADAAACAvgAAAEAAAIC+AAAAwAAAAAAAAABAAACAvgAAAEAAAAAAAACAvwAAAAAAAIC/AACAvgAAgD8AAIC+AACAvwAAAAAAAIA/AACAvgAAgD8AAAAAAACAvwAAAAAAAIC/AACAvgAAgD8AAIC+AACAvwAAAAAAAIA/AACAvgAAgD8AAAAAAAAAwAAAgL8AAADAAACAPwAAAEAAAIA/AAAAwAAAgL8AAABAAACAPwAAAEAAAIC/AAAAwAAAgL8AAADAAACAPwAAAEAAAIA/AAAAwAAAgL8AAABAAACAPwAAAEAAAIC/"),
+"format": 34359738391,
+"material": ExtResource("1_mat"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 36,
+"vertex_data": PackedByteArray("AAAAwAAAAAAAAIA/AAAAwAAAgD4AAIA/AAAAQAAAgD4AAIA/AAAAwAAAAAAAAIA/AAAAQAAAgD4AAIA/AAAAQAAAAAAAAIA/AAAAQAAAAAAAAIC/AAAAQAAAgD4AAIC/AAAAwAAAgD4AAIC/AAAAQAAAAAAAAIC/AAAAwAAAgD4AAIC/AAAAwAAAAAAAAIC/AAAAwAAAAAAAAIC/AAAAwAAAgD4AAIC/AAAAwAAAgD4AAIA/AAAAwAAAAAAAAIC/AAAAwAAAgD4AAIA/AAAAwAAAAAAAAIA/AAAAQAAAAAAAAIA/AAAAQAAAgD4AAIA/AAAAQAAAgD4AAIC/AAAAQAAAAAAAAIA/AAAAQAAAgD4AAIC/AAAAQAAAAAAAAIC/AAAAwAAAAAAAAIC/AAAAwAAAAAAAAIA/AAAAQAAAAAAAAIA/AAAAwAAAAAAAAIC/AAAAQAAAAAAAAIA/AAAAQAAAAAAAAIC/AAAAwAAAgD4AAIA/AAAAwAAAgD4AAIC/AAAAQAAAgD4AAIC/AAAAwAAAgD4AAIA/AAAAQAAAgD4AAIC/AAAAQAAAgD4AAIA//3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCAAAD/f/9//78AAP9//3//vwAA/3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/////f/9//7////9//3//v////3//f/+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+/")
+}]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jceik"]
 size = Vector3(4, 0.25, 2)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
-size = Vector3(4, 0.25, 2)
-
-[node name="PrimSlab4x2" type="StaticBody3D"]
+[node name="PrimSlab4x2" type="StaticBody3D" unique_id=644638937]
 collision_mask = 0
+script = ExtResource("1_68fjk")
+vertices = PackedVector3Array(-2, 0, -1, 2, 0, -1, 2, 0.25, -1, -2, 0.25, -1, -2, 0, 1, 2, 0, 1, 2, 0.25, 1, -2, 0.25, 1)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+serialize_children = true
 
-[node name="Mesh" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0)
-mesh = SubResource("BoxMesh_mesh")
+[node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=179516026]
+mesh = SubResource("ArrayMesh_8ou45")
 
-[node name="Collision" type="CollisionShape3D" parent="."]
+[node name="BrushCol_0" type="CollisionShape3D" parent="." unique_id=1827332053]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0)
-shape = SubResource("BoxShape3D_0")
+shape = SubResource("BoxShape3D_jceik")

@@ -1,22 +1,80 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=4]
 
-[ext_resource type="PackedScene" path="res://assets/models/prefabs/primitives/prim_hex_prism_4m.glb" id="1_model"]
+[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_beyai"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="2_mat"]
 
-[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_0"]
+[sub_resource type="ArrayMesh" id="ArrayMesh_2km6y"]
+_surfaces = [{
+"aabb": AABB(-0.5, 0, -0.4330127, 1, 4, 0.8660254),
+"attribute_data": PackedByteArray("AACAvtezXTAAAIC+AACAwAAAgD4AAIDAAACAvtezXTAAAIA+AACAwAAAgD7Xs10wAACAvgAAAAAAAIC+AACAwAAAgD4AAIDAAACAvgAAAAAAAIA+AACAwAAAgD4AAAAAAACAvtezXTAAAIC+AACAwAAAgD4AAIDAAACAvtezXTAAAIA+AACAwAAAgD7Xs10wAACAvtezXTAAAIC+AACAwAAAgD4AAIDAAACAvtezXTAAAIA+AACAwAAAgD7Xs10wAACAvgAAAAAAAIC+AACAwAAAgD4AAIDAAACAvgAAAAAAAIA+AACAwAAAgD4AAAAAAACAvtezXTAAAIC+AACAwAAAgD4AAIDAAACAvtezXTAAAIA+AACAwAAAgD7Xs10wAAAAPwAAAAAAAIA+17PdvgAAgL7Xs92+AAAAPwAAAAAAAIC+17PdvgAAAL8yMY2kAAAAPwAAAAAAAAC/MjGNpAAAgL7Xs90+AAAAPwAAAAAAAIC+17PdPgAAgD7Xs90+AACAPtez3b4AAIC+17PdvgAAAL8yMY0kAACAPtez3b4AAAC/MjGNJAAAgL7Xs90+AACAPtez3b4AAIC+17PdPgAAgD7Xs90+AACAPtez3b4AAIA+17PdPgAAAD8AAAAA"),
+"format": 34359738391,
+"material": ExtResource("2_mat"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 60,
+"vertex_data": PackedByteArray("AACAPgAAAADXs90+AACAPgAAgEDXs90+AAAAPwAAgEAAAAAAAACAPgAAAADXs90+AAAAPwAAgEAAAAAAAAAAPwAAAAAAAAAAAACAvgAAAADXs90+AACAvgAAgEDXs90+AACAPgAAgEDXs90+AACAvgAAAADXs90+AACAPgAAgEDXs90+AACAPgAAAADXs90+AAAAvwAAAAAyMY0kAAAAvwAAgEAyMY0kAACAvgAAgEDXs90+AAAAvwAAAAAyMY0kAACAvgAAgEDXs90+AACAvgAAAADXs90+AACAvgAAAADXs92+AACAvgAAgEDXs92+AAAAvwAAgEAyMY0kAACAvgAAAADXs92+AAAAvwAAgEAyMY0kAAAAvwAAAAAyMY0kAACAPgAAAADXs92+AACAPgAAgEDXs92+AACAvgAAgEDXs92+AACAPgAAAADXs92+AACAvgAAgEDXs92+AACAvgAAAADXs92+AAAAPwAAAAAAAAAAAAAAPwAAgEAAAAAAAACAPgAAgEDXs92+AAAAPwAAAAAAAAAAAACAPgAAgEDXs92+AACAPgAAAADXs92+AAAAPwAAgEAAAAAAAACAPgAAgEDXs90+AACAvgAAgEDXs90+AAAAPwAAgEAAAAAAAACAvgAAgEDXs90+AAAAvwAAgEAyMY0kAAAAPwAAgEAAAAAAAAAAvwAAgEAyMY0kAACAvgAAgEDXs92+AAAAPwAAgEAAAAAAAACAvgAAgEDXs92+AACAPgAAgEDXs92+AACAPgAAAADXs92+AACAvgAAAADXs92+AAAAvwAAAAAyMY0kAACAPgAAAADXs92+AAAAvwAAAAAyMY0kAACAvgAAAADXs90+AACAPgAAAADXs92+AACAvgAAAADXs90+AACAPgAAAADXs90+AACAPgAAAADXs92+AACAPgAAAADXs90+AAAAPwAAAAAAAAAAJdH/f1JZ1LQl0f9/UlnUtCXR/39SWdS0JdH/f1JZ1LQl0f9/UlnUtCXR/39SWdS0/3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA2S7/f6ym1LTZLv9/rKbUtNku/3+sptS02S7/f6ym1LTZLv9/rKbUtNku/3+sptS0AADZrlJZ1LQAANmuUlnUtAAA2a5SWdS0AADZrlJZ1LQAANmuUlnUtAAA2a5SWdS0//////9/AID//////38AgP//////fwCA//////9/AID//////38AgP//////fwCA///Zrqym1LT//9murKbUtP//2a6sptS0///Zrqym1LT//9murKbUtP//2a6sptS0/3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+/")
+}]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_yosaq"]
 points = PackedVector3Array(0.5, 0, 0, 0.25, 0, -0.43301, -0.25, 0, -0.43301, -0.5, 0, 0, -0.25, 0, 0.43301, 0.25, 0, 0.43301, 0.5, 4, 0, 0.25, 4, -0.43301, -0.25, 4, -0.43301, -0.5, 4, 0, -0.25, 4, 0.43301, 0.25, 4, 0.43301)
 
-[node name="PrimHexPrism4m" type="StaticBody3D"]
-collision_layer = 1
+[node name="PrimHexPrism4m" type="StaticBody3D" unique_id=2108406308]
 collision_mask = 0
+script = ExtResource("1_beyai")
+vertices = PackedVector3Array(0.5, 0, 0, 0.25, 0, 0.4330127, -0.25, 0, 0.4330127, -0.5, 0, 6.123234e-17, -0.25, 0, -0.4330127, 0.25, 0, -0.4330127, 0.5, 4, 0, 0.25, 4, 0.4330127, -0.25, 4, 0.4330127, -0.5, 4, 6.123234e-17, -0.25, 4, -0.4330127, 0.25, 4, -0.4330127)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(1, 7, 6, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(2, 8, 7, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(3, 9, 8, 2),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(4, 10, 9, 3),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 11, 10, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 6, 11, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(6, 7, 8, 9, 10, 11),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 4, 3, 2, 1, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+serialize_children = true
 
-[node name="Model" parent="." instance=ExtResource("1_model")]
+[node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=124650008]
+mesh = SubResource("ArrayMesh_2km6y")
 
-[node name="Mesh" parent="Model" index="0"]
-layers = 1
-surface_material_override/0 = ExtResource("2_mat")
-
-[node name="ColPrism" type="CollisionShape3D" parent="."]
-shape = SubResource("ConvexPolygonShape3D_0")
-
-[editable path="Model"]
+[node name="BrushCol_0" type="CollisionShape3D" parent="." unique_id=1595827138]
+shape = SubResource("ConvexPolygonShape3D_yosaq")
