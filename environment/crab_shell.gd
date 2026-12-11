@@ -88,8 +88,8 @@ func _ready() -> void:
 		top_smoke.local_coords = false
 
 	if is_instance_valid(flight_trail):
-		flight_trail.stop_trail()
-		flight_trail.clear_trail()
+		flight_trail.emitting = false
+		flight_trail.clear()
 
 	if is_instance_valid(impact_dust):
 		impact_dust.emitting = false
@@ -125,8 +125,8 @@ func _start_falling() -> void:
 	visible = true
 
 	if is_instance_valid(flight_trail):
-		flight_trail.clear_trail()
-		flight_trail.start_trail()
+		flight_trail.clear()
+		flight_trail.emitting = true
 
 	if is_instance_valid(top_smoke):
 		top_smoke.emitting = false
@@ -162,7 +162,7 @@ func _physics_process(delta: float) -> void:
 func _on_impact() -> void:
 	print("CrabShell: Shell impact completed. Triggering effects.")
 	if is_instance_valid(flight_trail):
-		flight_trail.stop_trail()
+		flight_trail.emitting = false
 
 	_trigger_impact_particles()
 	_trigger_camera_shake()

@@ -266,11 +266,11 @@ func test_gas_leak_and_trail_3d_contracts() -> void:
 
 	var trail: Trail3D = Trail3D.new()
 	add_child_autofree(trail)
-	trail.start_trail()
-	assert_true(trail.is_emitting)
-	trail.stop_trail()
-	assert_false(trail.is_emitting)
-	trail.clear_trail()
+	trail.emitting = true
+	assert_true(trail.emitting)
+	trail.emitting = false
+	assert_false(trail.emitting)
+	trail.clear()
 
 
 ## Verifies [UIKeypad], [UICircleTimingKeypad], and [MachineLockUI] contracts.

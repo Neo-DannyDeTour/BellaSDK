@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" uid="uid://duvxo8vpo163h" path="res://environment/crab_shell.gd" id="1_vrq53"]
 [ext_resource type="Texture2D" uid="uid://bvicax8m3kdh5" path="res://assets/textures/LeLu_Smoke/T_smoke_flipbook.png" id="2_bfw4i"]
-[ext_resource type="Script" uid="uid://in2a1malqmut" path="res://vfx/trail_3d.gd" id="3_trail"]
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_534t5"]
 height = 1.7
@@ -103,6 +102,14 @@ roughness = 0.9
 material = SubResource("StandardMaterial3D_debris")
 size = Vector3(0.18, 0.14, 0.18)
 
+[sub_resource type="Curve" id="Curve_flight_trail_width"]
+_data = [Vector2(0, 1), 0.0, -0.92, 0, 0, Vector2(1, 0.08), -0.92, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_flight_trail_color"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(1, 1, 1, 0.85, 1, 1, 1, 0)
+
 [node name="CrabShell" type="AnimatableBody3D" unique_id=959130236 node_paths=PackedStringArray("top_smoke", "flight_trail", "impact_dust", "impact_debris")]
 collision_layer = 8
 script = ExtResource("1_vrq53")
@@ -125,8 +132,15 @@ lifetime = 2.0
 process_material = SubResource("ParticleProcessMaterial_smoke")
 draw_pass_1 = SubResource("QuadMesh_smoke")
 
-[node name="FlightTrail" type="MeshInstance3D" parent="." unique_id=2042114237]
-script = ExtResource("3_trail")
+[node name="FlightTrail" type="Trail3D" parent="." unique_id=2042114237]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+emitting = false
+lifetime = 1.2
+width = 0.65
+width_curve = SubResource("Curve_flight_trail_width")
+color_gradient = SubResource("Gradient_flight_trail_color")
+mesh_alignment = 1
+min_section_length = 0.15
 
 [node name="ImpactDustParticles" type="GPUParticles3D" parent="." unique_id=288879356]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.85, 0)
