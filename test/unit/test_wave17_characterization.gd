@@ -188,9 +188,9 @@ func test_push_wheel_state_contracts() -> void:
 
 ## Verifies [StateAir] constants and lifecycle interface.
 func test_state_air_contracts() -> void:
-	assert_almost_eq(StateAir.JUMP_VELOCITY, 4.5, 0.001)
-	assert_almost_eq(StateAir.SPRINT_JUMP_VELOCITY, 5.0, 0.001)
-	assert_almost_eq(StateAir.CROUCH_JUMP_VELOCITY, 3.5, 0.001)
+	assert_almost_eq(StateAir.JUMP_VELOCITY, 3.57, 0.001)
+	assert_almost_eq(StateAir.SPRINT_JUMP_VELOCITY, 3.96, 0.001)
+	assert_almost_eq(StateAir.CROUCH_JUMP_VELOCITY, 2.97, 0.001)
 	assert_almost_eq(StateAir.WOLF_DOUBLE_JUMP_VELOCITY, 7.0, 0.001)
 	assert_eq(StateAir.GROUP_WOLF_CLIMBABLE, &"wolf_climbable")
 	assert_eq(StateAir.GROUP_SAFE_LANDING, &"safe_landing")
@@ -236,9 +236,9 @@ func test_state_glide_contracts() -> void:
 
 ## Verifies [StateGround] constants and lifecycle interface.
 func test_state_ground_contracts() -> void:
-	assert_almost_eq(StateGround.JUMP_VELOCITY, 4.5, 0.001)
-	assert_almost_eq(StateGround.CROUCH_JUMP_VELOCITY, 3.5, 0.001)
-	assert_almost_eq(StateGround.SPRINT_JUMP_VELOCITY, 5.0, 0.001)
+	assert_almost_eq(StateGround.JUMP_VELOCITY, 3.57, 0.001)
+	assert_almost_eq(StateGround.CROUCH_JUMP_VELOCITY, 2.97, 0.001)
+	assert_almost_eq(StateGround.SPRINT_JUMP_VELOCITY, 3.96, 0.001)
 	assert_almost_eq(StateGround.GROUND_FRICTION, 25.0, 0.001)
 	assert_eq(StateGround.GROUP_SLIDE, &"slide_surface")
 	assert_eq(StateGround.GROUP_SAND, &"sand")

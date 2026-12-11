@@ -2,14 +2,14 @@
 class_name StateGround
 extends PlayerState
 
-## Upward velocity applied when executing a standard jump.
-const JUMP_VELOCITY: float = 4.5
+## Upward velocity applied when executing a standard jump (~0.65m apex).
+const JUMP_VELOCITY: float = 3.57
 
-## Upward velocity applied when jumping from crouched stance.
-const CROUCH_JUMP_VELOCITY: float = 3.5
+## Upward velocity applied when jumping from crouched stance (~0.45m apex).
+const CROUCH_JUMP_VELOCITY: float = 2.97
 
-## Upward velocity applied when jumping while sprinting.
-const SPRINT_JUMP_VELOCITY: float = 5.0
+## Upward velocity applied when jumping while sprinting (~0.80m apex).
+const SPRINT_JUMP_VELOCITY: float = 3.96
 
 ## Ground friction applied to decelerate the player without input.
 const GROUND_FRICTION: float = 25.0

@@ -181,8 +181,9 @@ func test_jump_buffered() -> void:
 
 	var transition_name: String = str(mock_state_machine.get("last_transition"))
 	assert_eq(transition_name, "Air", "Should transition to Air state.")
-	assert_eq(
+	assert_almost_eq(
 		mock_player.velocity.y,
 		state_ground.JUMP_VELOCITY,
+		0.0001,
 		"Y velocity should be set to JUMP_VELOCITY."
 	)
