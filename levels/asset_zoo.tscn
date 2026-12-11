@@ -896,6 +896,7 @@ shader = ExtResource("275_y0l0i")
 shader_parameter/albedo_tex = ExtResource("276_5hqna")
 shader_parameter/orm_tex = ExtResource("278_r4eei")
 shader_parameter/normal_tex = ExtResource("277_adetk")
+shader_parameter/normal_scale = 0.2
 
 [sub_resource type="Curve3D" id="Curve3D_default"]
 _data = {
@@ -1115,7 +1116,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 shape = SubResource("BoxShape3D_ground")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground" unique_id=1123914419]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.837708, -0.22261429, 3.6796875)
 mesh = SubResource("BoxMesh_ground")
 surface_material_override/0 = SubResource("ShaderMaterial_ground")
 

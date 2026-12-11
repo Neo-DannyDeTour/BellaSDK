@@ -71,11 +71,19 @@ func test_tunnel_seq_zero_csg_and_core_nodes() -> void:
 	assert_not_null(tunnel_seq.get_node_or_null("CaveFloorRimN1"), "Cave floor rims must exist.")
 	assert_not_null(tunnel_seq.get_node_or_null("TripodWorkLamp_Gate"), "Tripod lamps must exist.")
 	assert_not_null(tunnel_seq.get_node_or_null("vent_shack"), "vent_shack must exist.")
-	assert_not_null(
-		tunnel_seq.get_node_or_null("vent_shack/WindowFrameKit"), "WindowFrameKit must exist."
+	var glass_wall: Node3D = tunnel_seq.get_node_or_null("VentRoomGlassWall4m") as Node3D
+	assert_not_null(glass_wall, "VentRoomGlassWall4m must exist.")
+	assert_eq(
+		glass_wall.scene_file_path,
+		"res://props/vent_room_kit/vent_room_glass_wall_4m.tscn",
+		"VentRoomGlassWall4m must instance vent_room_glass_wall_4m.tscn."
 	)
-	assert_not_null(
-		tunnel_seq.get_node_or_null("VentRoomWindowWallFull"), "VentRoomWindowWallFull must exist."
+	var mid_cutout: Node3D = tunnel_seq.get_node_or_null("VentRoomWallE_Mid1") as Node3D
+	assert_not_null(mid_cutout, "VentRoomWallE_Mid1 must exist.")
+	assert_eq(
+		mid_cutout.scene_file_path,
+		"res://props/vent_room_kit/vent_room_wall_vent_cutout_mid.tscn",
+		"VentRoomWallE_Mid1 must instance vent_room_wall_vent_cutout_mid.tscn."
 	)
 	assert_not_null(tunnel_seq.get_node_or_null("VentShaftXCross"), "VentShaftXCross must exist.")
 	assert_not_null(
@@ -194,6 +202,48 @@ func test_tunnel_seq_event_sequencer_triggers() -> void:
 	assert_eq(push_trig.steps[1].parameter, "../CreepyGirlDark")
 
 
+## Verifies visible tunnel_seq nodes snap to 0.25m grid, zero wall_3m remain, and new walls exist.
+func test_tunnel_seq_visible_nodes_snapped_to_quarter_meter_grid() -> void:
+	var tunnel_seq: Node3D = _instantiate_tunnel_seq()
+	add_child_autoqfree(tunnel_seq)
+	await wait_process_frames(2)
+
+	var glass_wall: Node3D = tunnel_seq.get_node_or_null("VentRoomGlassWall4m") as Node3D
+	assert_not_null(glass_wall, "VentRoomGlassWall4m must exist.")
+	assert_eq(
+		glass_wall.scene_file_path,
+		"res://props/vent_room_kit/vent_room_glass_wall_4m.tscn",
+		"VentRoomGlassWall4m must use vent_room_glass_wall_4m.tscn."
+	)
+	var mid_cutout: Node3D = tunnel_seq.get_node_or_null("VentRoomWallE_Mid1") as Node3D
+	assert_not_null(mid_cutout, "VentRoomWallE_Mid1 must exist.")
+	assert_eq(
+		mid_cutout.scene_file_path,
+		"res://props/vent_room_kit/vent_room_wall_vent_cutout_mid.tscn",
+		"VentRoomWallE_Mid1 must use vent_room_wall_vent_cutout_mid.tscn."
+	)
+	var landing_step: Node3D = tunnel_seq.get_node_or_null("StairLandingBottom_Step") as Node3D
+	assert_not_null(landing_step, "StairLandingBottom_Step must exist.")
+	assert_true(
+		landing_step.scale.is_equal_approx(Vector3.ONE),
+		"StairLandingBottom_Step must have unit scale (1, 1, 1)."
+	)
+
+	var off_grid: Array[String] = []
+	var wall_3m_nodes: Array[String] = []
+	_audit_tunnel_seq_grid(tunnel_seq, off_grid, wall_3m_nodes)
+	assert_eq(
+		off_grid.size(),
+		0,
+		"All visible tunnel_seq Node3D nodes must snap to 0.25m grid: " + str(off_grid)
+	)
+	assert_eq(
+		wall_3m_nodes.size(),
+		0,
+		"tunnel_seq must contain zero wall_3m.tscn instances: " + str(wall_3m_nodes)
+	)
+
+
 ## Verifies Vertical_episode DoorExit interactable and CSGBox3D7_Top2 walkable vent exit.
 func test_vertical_episode_door_and_vent_cutout() -> void:
 	var packed: Resource = ResourceLoader.load(GAME_TEST_PATH)
@@ -211,6 +261,30 @@ func test_vertical_episode_door_and_vent_cutout() -> void:
 	assert_not_null(
 		top2.get_node_or_null("VentExitCutout"), "CSGBox3D7_Top2 must have VentExitCutout."
 	)
+
+
+## Recursively checks direct/editable tunnel_seq Node3D children for 0.25m snap and wall_3m.
+func _audit_tunnel_seq_grid(
+	node: Node, off_grid: Array[String], wall_3m_nodes: Array[String]
+) -> void:
+	for child: Node in node.get_children():
+		var child_3d: Node3D = child as Node3D
+		if child_3d == null:
+			continue
+		if child_3d.scene_file_path == "res://environment/factory_shells/wall_3m.tscn":
+			wall_3m_nodes.append(child_3d.name)
+		if not child_3d.visible:
+			continue
+		var pos: Vector3 = child_3d.position
+		if not (_is_quarter_meter(pos.x) and _is_quarter_meter(pos.y) and _is_quarter_meter(pos.z)):
+			off_grid.append(child_3d.name + "=" + str(pos))
+		if child_3d.scene_file_path.is_empty():
+			_audit_tunnel_seq_grid(child_3d, off_grid, wall_3m_nodes)
+
+
+## Returns true if [param value] is within tolerance of a 0.25m grid multiple.
+func _is_quarter_meter(value: float) -> bool:
+	return absf(value * 4.0 - roundf(value * 4.0)) < 0.001
 
 
 ## Instantiates game_test.tscn and detaches tunnel_seq for isolated testing.
