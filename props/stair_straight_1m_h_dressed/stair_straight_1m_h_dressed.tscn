@@ -6,7 +6,7 @@
 [ext_resource type="Material" path="res://assets/materials/steel_diamond_plate/steel_diamond_plate.tres" id="4_tread"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_ramp"]
-points = PackedVector3Array(-0.75, 0, 0.75, 0.75, 0, 0.75, -0.75, 0, -0.75, 0.75, 0, -0.75, -0.75, 1, -0.75, 0.75, 1, -0.75, -0.75, 1, -0.45, 0.75, 1, -0.45)
+points = PackedVector3Array(-1, 0, 1, 1, 0, 1, -1, 0, -1, 1, 0, -1, -1, 1, -1, 1, 1, -1, -1, 1, -0.6, 1, 1, -0.6)
 
 [node name="StairStraight1mHDressed" type="StaticBody3D"]
 collision_layer = 1

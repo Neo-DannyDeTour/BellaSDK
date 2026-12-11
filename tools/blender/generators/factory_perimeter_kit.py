@@ -4,7 +4,7 @@ Generates 3 modular factory shell GLBs in assets/models/factory_shells/:
 1. boundary_wall.glb - 4.0m W x 3.0m H x 0.35m D precast perimeter wall with flared plinth,
                        buttress pilasters, sloped coping cap (z=2.85..3.00m), 3x 45-deg security
                        outrigger brackets, and horizontal steel rail bar.
-2. wall_3m.glb       - 3.0m W x 4.0m H x 0.35m D narrow modular filler wall bay matching
+2. wall_3m.glb       - 3.0m W x 4.0m H x 0.50m D narrow modular filler wall bay matching
                        factory_wall_4m elevation with mid vertical rib & top steel I-beam.
 3. steel_beam_4m.glb - 4.0m L x 0.30m H x 0.22m W structural steel H/I-beam with bevelled
                        flanges, 5 stiffener gusset pairs, welded end plates & 6 hex bolts/end.
@@ -17,6 +17,7 @@ Conventions:
 
 from __future__ import annotations
 
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -407,22 +408,24 @@ def generate_boundary_wall(output_dir: Path) -> dict[str, object]:
 
 
 def generate_wall_3m(output_dir: Path) -> dict[str, object]:
-    """Build 3.0m W x 4.0m H x 0.35m D modular filler wall bay matching factory_wall_4m."""
+    """Build 3.0m W x 4.0m H x 0.50m D modular filler wall bay matching factory_wall_4m."""
     clean_scene()
     concrete_mat, steel_mat = _create_kit_materials()
 
     wall_w = 3.0
+    wall_thick = 0.50
+    panel_recess_thick = 0.44  # preserves 0.03m recess per face
     upper_h = BEAM_Z_MIN - PLINTH_HEIGHT  # 3.31m
     upper_z = PLINTH_HEIGHT + upper_h * 0.5  # 2.105m
     center_w = wall_w - 2.0 * PILASTER_WIDTH  # 2.56m
 
     concrete_parts: list[bpy.types.Object] = []
 
-    # 1. Base plinth (0.45m H x 0.35m D)
+    # 1. Base plinth (0.45m H x 0.50m D)
     concrete_parts.append(
         _add_box(
             "Wall3m_Plinth",
-            (wall_w, WALL_THICK, PLINTH_HEIGHT),
+            (wall_w, wall_thick, PLINTH_HEIGHT),
             (0.0, 0.0, PLINTH_HEIGHT * 0.5),
             bevel_width=0.012,
         )
@@ -433,28 +436,28 @@ def generate_wall_3m(output_dir: Path) -> dict[str, object]:
         concrete_parts.append(
             _add_box(
                 f"Wall3m_Pilaster_{tag}",
-                (PILASTER_WIDTH, WALL_THICK, upper_h),
+                (PILASTER_WIDTH, wall_thick, upper_h),
                 (sign * (wall_w * 0.5 - PILASTER_WIDTH * 0.5), 0.0, upper_z),
                 bevel_width=0.008,
             )
         )
 
-    # 3. Recessed 0.29m center concrete panel
+    # 3. Recessed 0.44m center concrete panel
     concrete_parts.append(
         _add_box(
             "Wall3m_Center_Panel",
-            (center_w, PANEL_RECESS_THICK, upper_h),
+            (center_w, panel_recess_thick, upper_h),
             (0.0, 0.0, upper_z),
             bevel_width=0.006,
         )
     )
 
-    # 4. Mid vertical reveal rib (0.16m W x 0.34m D) + split horizontal tie rib (z=2.15m matching factory_wall_4m)
+    # 4. Mid vertical reveal rib (0.16m W x 0.49m D) + split horizontal tie rib (z=2.15m matching factory_wall_4m)
     vert_rib_w = 0.16
     concrete_parts.append(
         _add_box(
             "Wall3m_Mid_Vert_Rib",
-            (vert_rib_w, WALL_THICK - 0.01, upper_h),
+            (vert_rib_w, wall_thick - 0.01, upper_h),
             (0.0, 0.0, upper_z),
             bevel_width=0.006,
         )
@@ -465,7 +468,7 @@ def generate_wall_3m(output_dir: Path) -> dict[str, object]:
         concrete_parts.append(
             _add_box(
                 f"Wall3m_Mid_Horiz_Rib_{tag}",
-                (half_tie_w, WALL_THICK - 0.02, 0.14),
+                (half_tie_w, wall_thick - 0.02, 0.14),
                 (sign * tie_cx, 0.0, 2.15),
                 bevel_width=0.006,
             )
@@ -475,12 +478,12 @@ def generate_wall_3m(output_dir: Path) -> dict[str, object]:
     steel_parts: list[bpy.types.Object] = []
     flange_h = 0.035
     web_h = BEAM_HEIGHT - 2.0 * flange_h  # 0.17m
-    web_thick = 0.14
+    web_thick = 0.18
 
     steel_parts.append(
         _add_box(
             "Wall3m_Beam_BotFlange",
-            (wall_w, WALL_THICK, flange_h),
+            (wall_w, wall_thick, flange_h),
             (0.0, 0.0, BEAM_Z_MIN + flange_h * 0.5),
             bevel_width=0.005,
         )
@@ -496,14 +499,14 @@ def generate_wall_3m(output_dir: Path) -> dict[str, object]:
     steel_parts.append(
         _add_box(
             "Wall3m_Beam_TopFlange",
-            (wall_w, WALL_THICK, flange_h),
+            (wall_w, wall_thick, flange_h),
             (0.0, 0.0, WALL_HEIGHT_4M - flange_h * 0.5),
             bevel_width=0.005,
         )
     )
 
     gusset_thick = 0.025
-    gusset_depth = (WALL_THICK - web_thick) * 0.5 - 0.005
+    gusset_depth = (wall_thick - web_thick) * 0.5 - 0.005
     gusset_z = BEAM_Z_MIN + flange_h + web_h * 0.5
     for gx in (-1.0, 0.0, 1.0):
         for side in (-1.0, 1.0):
@@ -621,13 +624,30 @@ def generate_steel_beam_4m(output_dir: Path) -> dict[str, object]:
 
 
 def main() -> None:
-    """Generate all 3 factory perimeter shell GLB assets."""
+    """Generate factory perimeter shell GLB assets (all 3 by default, or --only <name>)."""
     try:
+        generators = {
+            "boundary_wall": generate_boundary_wall,
+            "wall_3m": generate_wall_3m,
+            "steel_beam_4m": generate_steel_beam_4m,
+        }
+        cli_args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+        parser = argparse.ArgumentParser(description="Generate factory perimeter shell GLBs.")
+        parser.add_argument(
+            "--only",
+            choices=tuple(generators.keys()),
+            default=None,
+            help="Generate only the specified asset instead of all 3.",
+        )
+        parsed = parser.parse_args(cli_args)
+
         sdk_root = Path(__file__).resolve().parent.parent.parent.parent
         output_dir = sdk_root / "assets" / "models" / "factory_shells"
-        generate_boundary_wall(output_dir)
-        generate_wall_3m(output_dir)
-        generate_steel_beam_4m(output_dir)
+        if parsed.only is not None:
+            generators[parsed.only](output_dir)
+        else:
+            for gen_fn in generators.values():
+                gen_fn(output_dir)
     except Exception:
         import traceback
 

@@ -5,7 +5,7 @@
 [ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="3_steel"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wall"]
-size = Vector3(3, 4, 0.35)
+size = Vector3(3, 4, 0.5)
 
 [node name="Wall3m" type="StaticBody3D"]
 collision_layer = 1

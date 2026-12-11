@@ -304,7 +304,7 @@ def _add_stair_flight(
 
 
 def build_stairs_single_3m5() -> None:
-    """Build stairs_single_3m5 (2.0x5.2x3.5m, cap 2500 tris)."""
+    """Build stairs_single_3m5 (2.0x4.0x4.0m, cap 2500 tris)."""
     reset_scene()
     bm_treads = bmesh.new()
     bm_stringers = bmesh.new()
@@ -316,11 +316,11 @@ def build_stairs_single_3m5() -> None:
         bm_rails=bm_rails,
         center_x=0.0,
         width=2.0,
-        y_bottom=2.50,
+        y_bottom=2.0,
         z_bottom=0.0,
-        y_top=-2.55,
-        z_top=FLOOR_H,
-        num_steps=18,
+        y_top=-2.0,
+        z_top=4.0,
+        num_steps=20,
         rail_left=True,
         rail_right=True,
     )

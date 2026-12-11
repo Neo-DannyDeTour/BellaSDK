@@ -396,12 +396,12 @@ def build_wall_2x2() -> dict:
 def build_wall_vent_cutout() -> dict:
     clean_scene()
     bm = bmesh.new()
-    # Exact 1.32m x 1.32m opening: X in [-0.66, +0.66], Z_bl (Godot Y) in [0.0, 1.32]
+    # Exact 1.54m x 1.54m opening: X in [-0.77, +0.77], Z_bl (Godot Y) in [0.0, 1.54]
     # Left & Right X-pattern wall wings
-    _add_box_bounds(bm, -1.94, -0.66, -0.082, 0.082, 0.06, 3.94, mat_idx=0)
-    _add_box_bounds(bm, 0.66, 1.94, -0.082, 0.082, 0.06, 3.94, mat_idx=0)
+    _add_box_bounds(bm, -1.94, -0.77, -0.082, 0.082, 0.06, 3.94, mat_idx=0)
+    _add_box_bounds(bm, 0.77, 1.94, -0.082, 0.082, 0.06, 3.94, mat_idx=0)
     # Header X-pattern panel above opening
-    _add_box_bounds(bm, -0.66, 0.66, -0.082, 0.082, 1.32, 3.94, mat_idx=0)
+    _add_box_bounds(bm, -0.77, 0.77, -0.082, 0.082, 1.54, 3.94, mat_idx=0)
 
     # Perimeter structural steel ribs (no center vertical rib crossing the hole; keep mid-horiz at Z=2.0)
     _add_wall_ribs_and_rivets(
@@ -410,29 +410,101 @@ def build_wall_vent_cutout() -> dict:
     # Upper vertical seam rib above horizontal mid-rib (z=2.03..3.94, zero coplanar overlap)
     _add_box_bounds(bm, -0.03, 0.03, -0.10, 0.10, 2.03, 3.94, mat_idx=1)
 
-    # Flanged steel duct collar surrounding the exact 1.32m x 1.32m opening (clear inside [-0.66, +0.66], [0, 1.32])
+    # Flanged steel duct collar surrounding the exact 1.54m x 1.54m opening (outside [-0.83, +0.83], [0, 1.60])
     collar_w = 0.06
-    _add_box_bounds(bm, -0.66 - collar_w, -0.66, -0.125, 0.125, 0.0, 1.32 + collar_w, mat_idx=1)
-    _add_box_bounds(bm, 0.66, 0.66 + collar_w, -0.125, 0.125, 0.0, 1.32 + collar_w, mat_idx=1)
-    _add_box_bounds(bm, -0.66, 0.66, -0.125, 0.125, 1.32, 1.32 + collar_w, mat_idx=1)
+    _add_box_bounds(bm, -0.77 - collar_w, -0.77, -0.125, 0.125, 0.0, 1.54 + collar_w, mat_idx=1)
+    _add_box_bounds(bm, 0.77, 0.77 + collar_w, -0.125, 0.125, 0.0, 1.54 + collar_w, mat_idx=1)
+    _add_box_bounds(bm, -0.77, 0.77, -0.125, 0.125, 1.54, 1.54 + collar_w, mat_idx=1)
 
     # Flange rivets around opening collar
-    _add_rivet_row_y(bm, [-0.69, 0.69], [0.15, 0.55, 0.95, 1.35], -0.125, -1.0, 2, 0.011, 0.006)
-    _add_rivet_row_y(bm, [-0.69, 0.69], [0.15, 0.55, 0.95, 1.35], +0.125, +1.0, 2, 0.011, 0.006)
-    _add_rivet_row_y(bm, [-0.45, 0.0, 0.45], [1.35], -0.125, -1.0, 2, 0.011, 0.006)
-    _add_rivet_row_y(bm, [-0.45, 0.0, 0.45], [1.35], +0.125, +1.0, 2, 0.011, 0.006)
+    _add_rivet_row_y(bm, [-0.80, 0.80], [0.18, 0.62, 1.06, 1.50], -0.125, -1.0, 2, 0.011, 0.006)
+    _add_rivet_row_y(bm, [-0.80, 0.80], [0.18, 0.62, 1.06, 1.50], +0.125, +1.0, 2, 0.011, 0.006)
+    _add_rivet_row_y(bm, [-0.50, 0.0, 0.50], [1.57], -0.125, -1.0, 2, 0.011, 0.006)
+    _add_rivet_row_y(bm, [-0.50, 0.0, 0.50], [1.57], +0.125, +1.0, 2, 0.011, 0.006)
 
     colliders = [
-        BoxCollider("LeftWall", (1.34, 4.0, 0.20), (-1.33, 2.0, 0.0)),
-        BoxCollider("RightWall", (1.34, 4.0, 0.20), (1.33, 2.0, 0.0)),
-        BoxCollider("HeaderLower", (1.32, 0.68, 0.20), (0.0, 1.66, 0.0)),
-        BoxCollider("HeaderUpper", (1.32, 2.0, 0.20), (0.0, 3.0, 0.0)),
+        BoxCollider("LeftWall", (1.23, 4.0, 0.20), (-1.385, 2.0, 0.0)),
+        BoxCollider("RightWall", (1.23, 4.0, 0.20), (1.385, 2.0, 0.0)),
+        BoxCollider("HeaderLower", (1.54, 0.46, 0.20), (0.0, 1.77, 0.0)),
+        BoxCollider("HeaderUpper", (1.54, 2.0, 0.20), (0.0, 3.0, 0.0)),
     ]
     return _finalize_and_export(
         "vent_room_wall_vent_cutout",
         bm,
         ["vent_x", "rusted_steel", "satin_steel"],
         colliders,
+    )
+
+
+def build_wall_vent_cutout_mid() -> dict:
+    clean_scene()
+    bm = bmesh.new()
+    # 4.0m wide x 4.0m tall x 0.20m thick X-pattern wall with 1.54m x 1.54m opening at Z_bl in [2.00, 3.54]
+    _add_box_bounds(bm, -1.94, -0.77, -0.082, 0.082, 0.06, 3.94, mat_idx=0)
+    _add_box_bounds(bm, 0.77, 1.94, -0.082, 0.082, 0.06, 3.94, mat_idx=0)
+    # Sill panel below opening (Z in [0.06, 2.00]) and header panel above opening (Z in [3.54, 3.94])
+    _add_box_bounds(bm, -0.77, 0.77, -0.082, 0.082, 0.06, 2.00, mat_idx=0)
+    _add_box_bounds(bm, -0.77, 0.77, -0.082, 0.082, 3.54, 3.94, mat_idx=0)
+
+    # Perimeter structural steel ribs
+    _add_wall_ribs_and_rivets(
+        bm, -2.0, 2.0, 0.0, 4.0, rib_mat_idx=1, rivet_mat_idx=2, add_mid_v=False, add_mid_h=False
+    )
+    # Mid-horizontal wing ribs at Z=2.00 outside collar and lower vertical seam rib (zero overlap)
+    _add_box_bounds(bm, -1.94, -0.83, -0.10, 0.10, 1.97, 2.03, mat_idx=1)
+    _add_box_bounds(bm, 0.83, 1.94, -0.10, 0.10, 1.97, 2.03, mat_idx=1)
+    _add_box_bounds(bm, -0.03, 0.03, -0.10, 0.10, 0.06, 1.94, mat_idx=1)
+
+    # Flanged steel duct collar surrounding X in [-0.77, +0.77], Z_bl in [2.00, 3.54]
+    collar_w = 0.06
+    _add_box_bounds(bm, -0.77 - collar_w, -0.77, -0.125, 0.125, 2.00 - collar_w, 3.54 + collar_w, mat_idx=1)
+    _add_box_bounds(bm, 0.77, 0.77 + collar_w, -0.125, 0.125, 2.00 - collar_w, 3.54 + collar_w, mat_idx=1)
+    _add_box_bounds(bm, -0.77, 0.77, -0.125, 0.125, 2.00 - collar_w, 2.00, mat_idx=1)
+    _add_box_bounds(bm, -0.77, 0.77, -0.125, 0.125, 3.54, 3.54 + collar_w, mat_idx=1)
+
+    # Flange rivets around opening collar
+    _add_rivet_row_y(bm, [-0.80, 0.80], [2.14, 2.58, 3.02, 3.46], -0.125, -1.0, 2, 0.011, 0.006)
+    _add_rivet_row_y(bm, [-0.80, 0.80], [2.14, 2.58, 3.02, 3.46], +0.125, +1.0, 2, 0.011, 0.006)
+    _add_rivet_row_y(bm, [-0.50, 0.0, 0.50], [1.97, 3.57], -0.125, -1.0, 2, 0.011, 0.006)
+    _add_rivet_row_y(bm, [-0.50, 0.0, 0.50], [1.97, 3.57], +0.125, +1.0, 2, 0.011, 0.006)
+
+    colliders = [
+        BoxCollider("LeftWall", (1.23, 4.0, 0.20), (-1.385, 2.0, 0.0)),
+        BoxCollider("RightWall", (1.23, 4.0, 0.20), (1.385, 2.0, 0.0)),
+        BoxCollider("SillWall", (1.54, 2.0, 0.20), (0.0, 1.0, 0.0)),
+        BoxCollider("HeaderWall", (1.54, 0.46, 0.20), (0.0, 3.77, 0.0)),
+    ]
+    return _finalize_and_export(
+        "vent_room_wall_vent_cutout_mid",
+        bm,
+        ["vent_x", "rusted_steel", "satin_steel"],
+        colliders,
+    )
+
+
+def build_glass_wall_4m() -> dict:
+    clean_scene()
+    bm = bmesh.new()
+    # Exact 4.0m x 4.0m x 0.20m (X in [-2.0, 2.0], Z_bl in [0.0, 4.0], Y_bl in [-0.10, +0.10])
+    frame_w = 0.10
+    _add_box_bounds(bm, -2.0, -2.0 + frame_w, -0.10, 0.10, 0.0, 4.0, mat_idx=0)
+    _add_box_bounds(bm, 2.0 - frame_w, 2.0, -0.10, 0.10, 0.0, 4.0, mat_idx=0)
+    _add_box_bounds(bm, -2.0 + frame_w, 2.0 - frame_w, -0.10, 0.10, 0.0, frame_w, mat_idx=0)
+    _add_box_bounds(bm, -2.0 + frame_w, 2.0 - frame_w, -0.10, 0.10, 4.0 - frame_w, 4.0, mat_idx=0)
+
+    # Vertical mullions at X = +/-0.65 and horizontal transom at Z_bl = 2.0 (2mm Y offset avoids Z-fighting)
+    for mx in (-0.65, 0.65):
+        _add_box_bounds(bm, mx - 0.03, mx + 0.03, -0.062, 0.062, frame_w, 4.0 - frame_w, mat_idx=0)
+    _add_box_bounds(bm, -2.0 + frame_w, 2.0 - frame_w, -0.060, 0.060, 1.97, 2.03, mat_idx=0)
+
+    # Reinforced glass pane (slot 1 -> vent_reinforced_glass.tres)
+    _add_box_bounds(bm, -2.0 + frame_w, 2.0 - frame_w, -0.015, 0.015, frame_w, 4.0 - frame_w, mat_idx=1)
+
+    return _finalize_and_export(
+        "vent_room_glass_wall_4m",
+        bm,
+        ["rusted_steel", "glass"],
+        [BoxCollider("CollisionShape3D", (4.0, 4.0, 0.20), (0.0, 2.0, 0.0))],
     )
 
 
@@ -673,43 +745,38 @@ def build_shaft_x_cross() -> dict:
 def build_stair_landing_grate_cutout() -> dict:
     clean_scene()
     bm = bmesh.new()
-    # 4.0m wide (X in [-2.0, 2.0]) x 2.5m deep (Godot Z in [-1.25, +1.25]) x 0.25m thick (Godot Y in [-0.25, 0.0])
-    # Origin at top-center y=0 -> Blender Z in [-0.25, 0.0], Blender Y in [-1.25, +1.25]
-    # Central cutout: 1.40m x 1.00m (X in [-0.70, +0.70], Y_bl in [-0.50, +0.50])
+    # Exact 4.0m x 4.0m x 0.25m (X in [-2.0, 2.0], Y_bl in [-2.0, +2.0], Z_bl in [-0.25, 0.0])
+    # Central cutout: 2.0m x 2.0m (X in [-1.0, +1.0], Y_bl in [-1.0, +1.0])
     # 4 concrete slab wings around the cutout
-    _add_box_bounds(bm, -1.96, -0.74, -1.21, 1.21, -0.25, 0.0, mat_idx=0)
-    _add_box_bounds(bm, 0.74, 1.96, -1.21, 1.21, -0.25, 0.0, mat_idx=0)
-    _add_box_bounds(bm, -0.74, 0.74, -1.21, -0.54, -0.25, 0.0, mat_idx=0)
-    _add_box_bounds(bm, -0.74, 0.74, 0.54, 1.21, -0.25, 0.0, mat_idx=0)
+    _add_box_bounds(bm, -1.96, -1.04, -1.96, 1.96, -0.25, 0.0, mat_idx=0)
+    _add_box_bounds(bm, 1.04, 1.96, -1.96, 1.96, -0.25, 0.0, mat_idx=0)
+    _add_box_bounds(bm, -1.04, 1.04, -1.96, -1.04, -0.25, 0.0, mat_idx=0)
+    _add_box_bounds(bm, -1.04, 1.04, 1.04, 1.96, -0.25, 0.0, mat_idx=0)
 
-    # Outer steel perimeter nosing/rim (keeps exact 4.0 x 2.5 x 0.25 bounds)
-    _add_box_bounds(bm, -2.0, -1.96, -1.25, 1.25, -0.25, 0.0, mat_idx=1)
-    _add_box_bounds(bm, 1.96, 2.0, -1.25, 1.25, -0.25, 0.0, mat_idx=1)
-    _add_box_bounds(bm, -1.96, 1.96, -1.25, -1.21, -0.25, 0.0, mat_idx=1)
-    _add_box_bounds(bm, -1.96, 1.96, 1.21, 1.25, -0.25, 0.0, mat_idx=1)
+    # Outer steel perimeter nosing/rim (keeps exact 4.0 x 4.0 x 0.25 bounds)
+    _add_box_bounds(bm, -2.0, -1.96, -2.0, 2.0, -0.25, 0.0, mat_idx=1)
+    _add_box_bounds(bm, 1.96, 2.0, -2.0, 2.0, -0.25, 0.0, mat_idx=1)
+    _add_box_bounds(bm, -1.96, 1.96, -2.0, -1.96, -0.25, 0.0, mat_idx=1)
+    _add_box_bounds(bm, -1.96, 1.96, 1.96, 2.0, -0.25, 0.0, mat_idx=1)
 
-    # Heavy steel curb rim framing the 1.40m x 1.00m cutout
-    _add_box_bounds(bm, -0.74, -0.70, -0.54, 0.54, -0.25, 0.0, mat_idx=1)
-    _add_box_bounds(bm, 0.70, 0.74, -0.54, 0.54, -0.25, 0.0, mat_idx=1)
-    _add_box_bounds(bm, -0.70, 0.70, -0.54, -0.50, -0.25, 0.0, mat_idx=1)
-    _add_box_bounds(bm, -0.70, 0.70, 0.50, 0.54, -0.25, 0.0, mat_idx=1)
+    # Heavy steel curb rim framing the 2.0m x 2.0m cutout
+    _add_box_bounds(bm, -1.04, -1.00, -1.04, 1.04, -0.25, 0.0, mat_idx=1)
+    _add_box_bounds(bm, 1.00, 1.04, -1.04, 1.04, -0.25, 0.0, mat_idx=1)
+    _add_box_bounds(bm, -1.00, 1.00, -1.04, -1.00, -0.25, 0.0, mat_idx=1)
+    _add_box_bounds(bm, -1.00, 1.00, 1.00, 1.04, -0.25, 0.0, mat_idx=1)
 
-    # Open parallel steel bar-grate inside [-0.70, +0.70] x [-0.50, +0.50]
-    # 13 bars spaced every ~0.10m so visibility above/below is huge while looking industrial
-    n_bars = 13
-    for i in range(n_bars):
-        bx = -0.60 + i * (1.20 / (n_bars - 1))
-        _add_box_bounds(bm, bx - 0.011, bx + 0.011, -0.50, 0.50, -0.055, -0.004, mat_idx=1)
+    # Thick walkable reinforced glass pane (slot 2 -> vent_reinforced_glass.tres)
+    _add_box_bounds(bm, -1.00, 1.00, -1.00, 1.00, -0.04, -0.005, mat_idx=2)
 
-    # 2 perpendicular cross-tie steel rods
-    for ty in (-0.22, 0.22):
-        _add_box_bounds(bm, -0.70, 0.70, ty - 0.010, ty + 0.010, -0.050, -0.014, mat_idx=1)
+    # Subtle steel cross-mullions underneath the glass (offset 2mm between bars for zero Z-fighting)
+    _add_box_bounds(bm, -1.00, 1.00, -0.025, 0.025, -0.10, -0.045, mat_idx=1)
+    _add_box_bounds(bm, -0.025, 0.025, -1.00, 1.00, -0.098, -0.047, mat_idx=1)
 
     return _finalize_and_export(
         "stair_landing_grate_cutout",
         bm,
-        ["concrete", "rusted_steel"],
-        [BoxCollider("CollisionShape3D", (4.0, 0.25, 2.5), (0.0, -0.125, 0.0))],
+        ["concrete", "rusted_steel", "glass"],
+        [BoxCollider("CollisionShape3D", (4.0, 0.25, 4.0), (0.0, -0.125, 0.0))],
         tiles_per_m=0.5,
     )
 
@@ -723,6 +790,8 @@ def main() -> None:
         build_wall_2m,
         build_wall_2x2,
         build_wall_vent_cutout,
+        build_wall_vent_cutout_mid,
+        build_glass_wall_4m,
         build_floor_4m,
         build_ceiling_4m,
         build_window_wall_full,

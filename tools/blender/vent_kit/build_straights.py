@@ -1,4 +1,4 @@
-"""Build and export the 6 straight modular vent GLBs for the HL2-style 1.25m vent kit.
+"""Build and export the 6 straight modular vent GLBs for the HL2-style 1.50m vent kit.
 
 Outputs in `assets/models/vent_kit/`:
 1. vent_straight_clean.glb
@@ -130,7 +130,7 @@ def _add_end_flanges(
 
 
 def build_straight_clean(mats: list[Any]) -> dict[str, Any]:
-    """Build 2.5m clean duct with stamped X-crease wall panels, flanges/bolts, and corner trim."""
+    """Build 2.0m clean duct with stamped X-crease wall panels, flanges/bolts, and corner trim."""
     bm = new_vent_bmesh()
     _add_floor_slab(bm)
     _add_ceiling_slab(bm)
@@ -138,7 +138,7 @@ def build_straight_clean(mats: list[Any]) -> dict[str, Any]:
     _add_end_flanges(bm, include_mid=True)
     add_corner_angle_irons(bm, 0.0, MODULE_LEN)
 
-    # Stamped X-crease ribs on left/right wall panels across two 1.25m bays.
+    # Stamped X-crease ribs on left/right wall panels across two 1.00m bays.
     bay_centers_y = (MODULE_LEN * 0.25, MODULE_LEN * 0.75)
     bay_len_y = MODULE_LEN * 0.5 - 0.24
     bay_h_z = INNER_H - 0.24
@@ -168,7 +168,7 @@ def build_straight_clean(mats: list[Any]) -> dict[str, Any]:
 
 
 def build_straight_side_pipes(mats: list[Any]) -> dict[str, Any]:
-    """Build 2.5m duct with left & right recessed wall bays behind open 3D flat-bar grates."""
+    """Build 2.0m duct with left & right recessed wall bays behind open 3D flat-bar grates."""
     bm = new_vent_bmesh()
     _add_floor_slab(bm)
     _add_ceiling_slab(bm)
@@ -275,7 +275,7 @@ def build_straight_side_pipes(mats: list[Any]) -> dict[str, Any]:
 
 
 def build_straight_floor_cables(mats: list[Any]) -> dict[str, Any]:
-    """Build 2.5m duct with recessed sub-floor trough under open walkable 3D steel bar-grating."""
+    """Build 2.0m duct with recessed sub-floor trough under open walkable 3D steel bar-grating."""
     bm = new_vent_bmesh()
     _add_ceiling_slab(bm)
     _add_side_walls(bm)
@@ -358,7 +358,7 @@ def build_straight_floor_cables(mats: list[Any]) -> dict[str, Any]:
 
 
 def build_straight_ceiling_tubes(mats: list[Any]) -> dict[str, Any]:
-    """Build 2.5m duct with recessed overhead chase behind protective 3D cage bars."""
+    """Build 2.0m duct with recessed overhead chase behind protective 3D cage bars."""
     bm = new_vent_bmesh()
     _add_floor_slab(bm)
     _add_side_walls(bm)
@@ -451,7 +451,7 @@ def build_straight_ceiling_tubes(mats: list[Any]) -> dict[str, Any]:
 
 
 def build_straight_lookout_side(mats: list[Any]) -> dict[str, Any]:
-    """Build 2.5m duct with an open see-through +X wall cutout and spaced louver bars."""
+    """Build 2.0m duct with an open see-through +X wall cutout and spaced louver bars."""
     bm = new_vent_bmesh()
     _add_floor_slab(bm)
     _add_ceiling_slab(bm)
@@ -522,7 +522,7 @@ def build_straight_lookout_side(mats: list[Any]) -> dict[str, Any]:
 
 
 def build_straight_lookout_floor(mats: list[Any]) -> dict[str, Any]:
-    """Build 2.5m duct with an open see-through floor cutout bridged by walkable bar-grating."""
+    """Build 2.0m duct with an open see-through floor cutout bridged by walkable bar-grating."""
     bm = new_vent_bmesh()
     _add_ceiling_slab(bm)
     _add_side_walls(bm)

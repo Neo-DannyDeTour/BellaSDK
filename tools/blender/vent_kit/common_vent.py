@@ -1,4 +1,4 @@
-"""Shared Blender 5.x bpy/bmesh library for the HL2-style 1.25m x 1.25m modular vent kit.
+"""Shared Blender 5.x bpy/bmesh library for the HL2-style 1.50m x 1.50m modular vent kit.
 
 Coordinate convention (Blender -> Godot with export_yup=True):
 - Blender X -> Godot X
@@ -33,13 +33,13 @@ from common.garage_pbr import (  # noqa: E402
 # ---------------------------------------------------------------------------
 # Modular Vent Kit Dimensions (meters, Blender space)
 # ---------------------------------------------------------------------------
-INNER_HALF_W: float = 0.625  # Interior X in [-0.625, +0.625] (1.25m clear width)
-INNER_H: float = 1.25        # Interior Z in [0.00, 1.25] (1.25m clear height)
+INNER_HALF_W: float = 0.75   # Interior X in [-0.75, +0.75] (1.50m clear width)
+INNER_H: float = 1.50        # Interior Z in [0.00, 1.50] (1.50m clear height)
 WALL_THICK: float = 0.06     # Double-walled solid shell thickness
-OUTER_HALF_W: float = INNER_HALF_W + WALL_THICK  # 0.685m
+OUTER_HALF_W: float = INNER_HALF_W + WALL_THICK  # 0.81m
 OUTER_Z_MIN: float = -WALL_THICK                 # -0.06m
-OUTER_Z_MAX: float = INNER_H + WALL_THICK        # 1.31m
-MODULE_LEN: float = 2.50     # Standard straight/junction module length along Y (2 x 1.25m)
+OUTER_Z_MAX: float = INNER_H + WALL_THICK        # 1.56m
+MODULE_LEN: float = 2.00     # Standard straight/junction module length along Y (2.00m grid)
 
 FLANGE_PROUD: float = 0.05  # Exterior flange protrusion beyond outer shell
 FLANGE_DEPTH: float = 0.08  # Exterior flange thickness along Y
@@ -303,7 +303,7 @@ def add_open_bar_grate(
     cross_bars: int = 2,
     mat_idx: int = MAT_GRATE,
 ) -> None:
-    """Cover a recessed bay flush with the 1.25m interior plane using modeled 3D open bars.
+    """Cover a recessed bay flush with the 1.50m interior plane using modeled 3D open bars.
 
     For `side` in ("left", "right"), `t0, t1` are Z bounds.
     For `side` in ("floor", "ceiling"), `t0, t1` are X bounds.

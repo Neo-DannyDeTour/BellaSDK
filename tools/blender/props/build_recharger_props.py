@@ -8,8 +8,8 @@ Generates 3 game-ready GLB props:
    Armored industrial wall-mounted keycard terminal (~0.32x0.48x0.16m) with card-swipe slot,
    conduit entry gland, keypad detail, and dedicated ReaderMesh LED/slot target.
 3. stair_straight_1m_h_dressed -> assets/models/stair_straight_1m_h_dressed/stair_straight_1m_h_dressed.glb
-   Matches assets/models/prefabs/stairs/stair_straight_1m_h.glb exact 1.5x1.5x1.0m footprint/rise
-   with cast concrete core, bolted steel stringers, diamond-tread steps, and nosing bars.
+   Exact 2.0x2.0x1.0m 5-step industrial stair with cast concrete stepped core + plinth,
+   mitered bolted steel stringers, diamond-tread steps, and nosing bars (zero Z-fighting).
 """
 
 from __future__ import annotations
@@ -428,12 +428,31 @@ def build_keycard_lock() -> list[bpy.types.Object]:
 
 
 # =============================================================================
-# 3. STAIR STRAIGHT 1M H DRESSED (EXACT 1.50 x 1.50 x 1.00m MATCH)
+# 3. STAIR STRAIGHT 1M H DRESSED (EXACT 2.00 x 2.00 x 1.00m)
 # =============================================================================
 
 
+def _extrude_yz_prism(
+    bm: bmesh.types.BMesh,
+    profile_yz: list[tuple[float, float]],
+    x0: float,
+    x1: float,
+) -> None:
+    """Extrude a closed 2D (Y, Z) polygon prism cleanly from x0 to x1."""
+    v0 = [bm.verts.new((x0, py, pz)) for (py, pz) in profile_yz]
+    v1 = [bm.verts.new((x1, py, pz)) for (py, pz) in profile_yz]
+    n = len(profile_yz)
+    created: list[bmesh.types.BMFace] = []
+    for i in range(n):
+        j = (i + 1) % n
+        created.append(bm.faces.new((v0[i], v0[j], v1[j], v1[i])))
+    created.append(bm.faces.new(list(reversed(v0))))
+    created.append(bm.faces.new(v1))
+    bmesh.ops.recalc_face_normals(bm, faces=created)
+
+
 def build_stair_straight_1m_h_dressed() -> list[bpy.types.Object]:
-    """Build dressed 5-step industrial stair matching stair_straight_1m_h.glb footprint/rise."""
+    """Build dressed 5-step 2.0x2.0x1.0m industrial stair with zero Z-fighting."""
     mat_concrete = load_project_pbr(
         slug="pillar_weathered_concrete",
         mat_name="M_stair_concrete",
@@ -457,64 +476,85 @@ def build_stair_straight_1m_h_dressed() -> list[bpy.types.Object]:
     bm_steel = bmesh.new()
     bm_tread = bmesh.new()
 
-    # Exact bounds matching stair_straight_1m_h.glb:
-    # X in [-0.75, +0.75], Y in [-0.75, +0.75], Z in [0.0, 1.0]
-    # 5 steps ascending along +Y (step i: y in [-0.75 + i*0.30, -0.45 + i*0.30], top z = (i+1)*0.20)
+    # Exact bounds: X in [-1.0, +1.0], Y in [-1.0, +1.0], Z in [0.0, 1.0]
+    # 5 steps ascending along +Y (step_d = 0.40m, step_h = 0.20m)
     steps = 5
-    step_d = 0.30
+    step_d = 0.40
     step_h = 0.20
-    core_w = 1.38  # Leaves 0.06m on each side for steel stringer channels (total X = 1.50m)
+    core_w = 1.82  # X in [-0.91, +0.91], 4mm clear of steel stringers at +/-0.914
+    half_core = core_w * 0.5
+
+    # Single manifold concrete stepped core + grounded base plinth (zero internal coplanar faces)
+    # Clears 2mm below 0.020m treads (top_z - 0.022) and 2mm behind 0.022m nosing bars (y0 + 0.024).
+    conc_profile: list[tuple[float, float]] = [
+        (-1.000, 0.000),
+        (1.000, 0.000),
+        (1.000, steps * step_h - 0.022),
+    ]
+    for i in range(steps - 1, -1, -1):
+        y_face = -1.0 + i * step_d + 0.024
+        z_top = (i + 1) * step_h - 0.022
+        z_next = i * step_h - 0.022 if i > 0 else 0.040
+        conc_profile.append((y_face, z_top))
+        conc_profile.append((y_face, z_next))
+    conc_profile.append((-1.000, 0.040))
+    _extrude_yz_prism(bm_conc, conc_profile, -half_core, half_core)
 
     for i in range(steps):
-        y0 = -0.75 + i * step_d
-        y_mid = y0 + step_d * 0.5
+        y0 = -1.0 + i * step_d
         top_z = (i + 1) * step_h
 
-        # Solid concrete riser/block down to z=0 for clean silhouette and zero floor gaps
-        _add_box(bm_conc, (core_w, step_d, top_z - 0.016), (0.0, y_mid, (top_z - 0.016) * 0.5))
-
-        # Diamond-tread steel plate on top of step (flushes to exact top_z)
+        # Heavy anti-slip steel nosing bar along leading edge (Y in [y0, y0 + 0.022])
         _add_box(
-            bm_tread,
-            (core_w - 0.02, step_d - 0.022, 0.016),
-            (0.0, y_mid + 0.008, top_z - 0.008),
+            bm_steel,
+            (core_w, 0.022, 0.026),
+            (0.0, y0 + 0.011, top_z - 0.013),
             bevel=0.002,
         )
 
-        # Heavy anti-slip steel nosing bar along leading edge of each step
+        # Diamond-tread steel plate (0.020m thick at [top_z - 0.020, top_z], behind nosing bar)
+        tread_y0 = y0 + 0.024
+        tread_y1 = y0 + step_d - (0.002 if i < steps - 1 else 0.0)
         _add_box(
-            bm_steel,
-            (core_w + 0.01, 0.030, 0.026),
-            (0.0, y0 + 0.015, top_z - 0.013),
-            bevel=0.004,
+            bm_tread,
+            (core_w, tread_y1 - tread_y0, 0.020),
+            (0.0, 0.5 * (tread_y0 + tread_y1), top_z - 0.010),
+            bevel=0.002,
         )
 
-    # Left & right inclined structural steel C-channel stringers (flush inside X = +/-0.75)
-    slope_ang = math.atan2(1.0, 1.5)  # ~33.69 deg
-    slope_len = math.hypot(1.5, 1.0)
-    for sx in (-0.715, 0.715):
-        # Main sloped stringer beam kept cleanly within z=[0.0, 1.0], y=[-0.75, 0.75]
-        _add_box(
-            bm_steel,
-            (0.055, slope_len - 0.34, 0.16),
-            (sx, 0.0, 0.42),
-            rot_euler=(slope_ang, 0.0, 0.0),
-            bevel=0.004,
-        )
-        # Bottom floor anchor foot & top landing bracket
-        _add_box(bm_steel, (0.068, 0.24, 0.04), (sx, -0.63, 0.02), bevel=0.003)
-        _add_box(bm_steel, (0.068, 0.22, 0.18), (sx, 0.64, 0.90), bevel=0.003)
-        # Exposed hex bolt heads along outer stringer face
-        out_x = sx + (0.028 if sx > 0 else -0.028)
+    # Left & right mitered steel stringer prisms with integrated landing cap and bottom footplate
+    # Inner face at +/-0.914 (4mm gap from concrete); outer face at +/-0.996; rivets flush to +/-1.000
+    stringer_profile: list[tuple[float, float]] = [
+        (-1.000, 0.000),
+        (-0.640, 0.000),
+        (1.000, 0.820),
+        (1.000, 1.000),
+        (0.560, 1.000),
+        (-1.000, 0.220),
+    ]
+    for sign in (-1.0, 1.0):
+        x_in = sign * 0.914
+        x_out = sign * 0.996
+        _extrude_yz_prism(bm_steel, stringer_profile, min(x_in, x_out), max(x_in, x_out))
+
+        # Recessed collar + hex bolt rivets along outer stringer faces (within [-1.000, +1.000])
         for i in range(steps):
-            by = -0.60 + i * step_d
-            bz = 0.11 + i * step_h
+            by = -0.80 + i * step_d
+            bz = 0.08 + i * step_h
+            _add_cylinder(
+                bm_steel,
+                radius=0.022,
+                depth=0.004,
+                segments=12,
+                center=(sign * 0.996, by, bz),
+                rot_euler=(0.0, math.pi * 0.5, 0.0),
+            )
             _add_cylinder(
                 bm_steel,
                 radius=0.012,
-                depth=0.012,
+                depth=0.004,
                 segments=6,
-                center=(out_x, by, bz),
+                center=(sign * 0.998, by, bz),
                 rot_euler=(0.0, math.pi * 0.5, 0.0),
             )
 

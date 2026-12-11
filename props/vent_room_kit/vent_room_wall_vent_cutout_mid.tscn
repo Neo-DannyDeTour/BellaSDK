@@ -1,0 +1,45 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/vent_room_kit/vent_room_wall_vent_cutout_mid.glb" id="1_glb"]
+[ext_resource type="Material" path="res://assets/materials/vent_metal_x_pattern/vent_metal_x_pattern.tres" id="2_mat_vent_x"]
+[ext_resource type="Material" path="res://assets/materials/rusted_steel/rusted_steel.tres" id="3_mat_rusted_steel"]
+[ext_resource type="Material" path="res://assets/materials/silo_satin_steel/silo_satin_steel.tres" id="4_mat_satin_steel"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0"]
+size = Vector3(1.23, 4, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(1.54, 2, 0.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2"]
+size = Vector3(1.54, 0.46, 0.2)
+
+[node name="VentRoomWallVentCutoutMid" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="vent_room_wall_vent_cutout_mid" parent="Model" index="0"]
+layers = 1
+surface_material_override/0 = ExtResource("2_mat_vent_x")
+surface_material_override/1 = ExtResource("3_mat_rusted_steel")
+surface_material_override/2 = ExtResource("4_mat_satin_steel")
+
+[node name="LeftWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.385, 2, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="RightWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.385, 2, 0)
+shape = SubResource("BoxShape3D_0")
+
+[node name="SillWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("BoxShape3D_1")
+
+[node name="HeaderWall" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.77, 0)
+shape = SubResource("BoxShape3D_2")
+
+[editable path="Model"]

@@ -1,9 +1,9 @@
-"""Headless Blender generator for Concrete Industrial Stairs (3.5m rise, 5.0m run, 1.5m wide, 20 steps).
+"""Headless Blender generator for Concrete Industrial Stairs (4.0m rise, 4.0m run, 2.0m wide, 20 steps).
 
 Matches player/procedural_stairs_csg.gd local axes:
   - Origin (0, 0, 0) at bottom-start of stairs
-  - Climbs along +X (0..5.0m) and +Z in Blender (+Y in Godot, 0..3.5m)
-  - Centered along Y in Blender (Z in Godot, -0.75..+0.75m)
+  - Climbs along +X (0..4.0m) and +Z in Blender (+Y in Godot, 0..4.0m)
+  - Centered along Y in Blender (Z in Godot, -1.0..+1.0m)
 
 Exports to assets/models/concrete_stairs_3m5/concrete_stairs_3m5.glb.
 """
@@ -26,9 +26,9 @@ from common.garage_pbr import apply_metric_box_uv, bevel_sharp_edges, load_proje
 REPO_ROOT: str = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 OUT_DIR: str = os.path.join(REPO_ROOT, "assets", "models", "concrete_stairs_3m5")
 
-TOTAL_LENGTH: float = 5.0
-TOTAL_HEIGHT: float = 3.5
-WIDTH: float = 1.5
+TOTAL_LENGTH: float = 4.0
+TOTAL_HEIGHT: float = 4.0
+WIDTH: float = 2.0
 STEPS: int = 20
 GAP: float = 0.0025
 

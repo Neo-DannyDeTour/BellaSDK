@@ -160,8 +160,8 @@ def build_door_frame_apartment() -> tuple[bmesh.types.BMesh, float, str, list[Co
     hd = 0.60
     h = 2.60
     door_h = 2.40
-    inner_t = 0.22
-    outer_t = 0.30
+    inner_t = 0.20
+    outer_t = 0.25
 
     # Inner reveal jambs & lintel
     _add_rect_box(bm, -hw, -hd, -0.5 * inner_t, 0.5 * inner_t, 0.0, h)
@@ -310,11 +310,6 @@ def build_window_wall_apartment_4x3() -> tuple[bmesh.types.BMesh, float, str, li
 
     _add_solid_part(bm, colliders, "LintelLeft", -1.45, -0.45, t, top_z, wall_h)
     _add_solid_part(bm, colliders, "LintelRight", 0.45, 1.45, t, top_z, wall_h)
-
-    # Symmetric protruding window sills
-    sill_t = t + 0.10
-    _add_rect_box(bm, -1.50, -0.40, -0.5 * sill_t, 0.5 * sill_t, sill_h - 0.08, sill_h)
-    _add_rect_box(bm, 0.40, 1.50, -0.5 * sill_t, 0.5 * sill_t, sill_h - 0.08, sill_h)
     return bm, 0.0, "grid_grey", colliders
 
 
@@ -327,11 +322,8 @@ def build_window_wall_courtyard_4x4() -> tuple[bmesh.types.BMesh, float, str, li
     apex_z = 3.40
     wall_h = 4.00
 
-    # Lower solid sill wall
+    # Lower solid sill wall (exact 0.25m depth)
     _add_rect_box(bm, -2.0, 2.0, -0.5 * t, 0.5 * t, 0.0, sill_h)
-    # Symmetric protruding sill ledge
-    sill_t = t + 0.08
-    _add_rect_box(bm, -1.10, 1.10, -0.5 * sill_t, 0.5 * sill_t, sill_h - 0.08, sill_h)
 
     # Upper wall with arched cutout (extruded along Y)
     arch_arc = sample_arc(0.0, arch_spring_z, 1.0, math.pi, 0.0, segments=12)
@@ -366,13 +358,13 @@ PIECES = [
     ("door_fence_interior_2m", build_door_fence_interior_2m),
     # 2. Windows (10 pieces)
     ("window_wall_1x1_thin", lambda: build_window_wall(4.0, 3.0, 1.0, 1.0, 1.0, 0.25)),
-    ("window_wall_1x1_thick", lambda: build_window_wall(4.0, 3.0, 1.0, 1.0, 1.0, 0.50)),
+    ("window_wall_1x1_thick", lambda: build_window_wall(4.0, 3.0, 1.0, 1.0, 1.0, 0.25)),
     ("window_wall_1x2_thin", lambda: build_window_wall(4.0, 3.0, 1.0, 2.0, 0.8, 0.25)),
-    ("window_wall_1x2_thick", lambda: build_window_wall(4.0, 3.0, 1.0, 2.0, 0.8, 0.50)),
+    ("window_wall_1x2_thick", lambda: build_window_wall(4.0, 3.0, 1.0, 2.0, 0.8, 0.25)),
     ("window_wall_2x2_thin", lambda: build_window_wall(4.0, 3.0, 2.0, 1.5, 0.9, 0.25)),
-    ("window_wall_2x2_thick", lambda: build_window_wall(4.0, 3.0, 2.0, 1.5, 0.9, 0.50)),
+    ("window_wall_2x2_thick", lambda: build_window_wall(4.0, 3.0, 2.0, 1.5, 0.9, 0.25)),
     ("window_wall_3x2_thin", lambda: build_window_wall(4.0, 3.0, 3.0, 1.5, 0.9, 0.25)),
-    ("window_wall_3x2_thick", lambda: build_window_wall(4.0, 3.0, 3.0, 1.5, 0.9, 0.50)),
+    ("window_wall_3x2_thick", lambda: build_window_wall(4.0, 3.0, 3.0, 1.5, 0.9, 0.25)),
     ("window_wall_apartment_4x3", build_window_wall_apartment_4x3),
     ("window_wall_courtyard_4x4", build_window_wall_courtyard_4x4),
 ]

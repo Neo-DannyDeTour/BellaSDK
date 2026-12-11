@@ -3,16 +3,16 @@
 [ext_resource type="PackedScene" uid="uid://i1juas1wyv5n" path="res://assets/models/vent_kit/vent_straight_lookout_side.glb" id="1_model"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
-size = Vector3(1.37, 0.06, 2.5)
+size = Vector3(1.62, 0.06, 2)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ceiling"]
-size = Vector3(1.37, 0.06, 2.5)
+size = Vector3(1.62, 0.06, 2)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wall_left"]
-size = Vector3(0.06, 1.25, 2.5)
+size = Vector3(0.06, 1.5, 2)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wall_right"]
-size = Vector3(0.06, 1.25, 2.5)
+size = Vector3(0.06, 1.5, 2)
 
 [node name="VentStraightLookoutSide" type="StaticBody3D"]
 collision_layer = 1
@@ -21,17 +21,17 @@ collision_mask = 0
 [node name="Visual" parent="." instance=ExtResource("1_model")]
 
 [node name="Floor" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, -1.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, -1)
 shape = SubResource("BoxShape3D_floor")
 
 [node name="Ceiling" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.28, -1.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.53, -1)
 shape = SubResource("BoxShape3D_ceiling")
 
 [node name="LeftWall" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.655, 0.625, -1.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.78, 0.75, -1)
 shape = SubResource("BoxShape3D_wall_left")
 
 [node name="RightWall" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.655, 0.625, -1.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.78, 0.75, -1)
 shape = SubResource("BoxShape3D_wall_right")
