@@ -136,8 +136,8 @@ func _render_metrics_text() -> void:
 
 	if is_instance_valid(sys_menu) and sys_menu.get(&"flying"):
 		state = "NOCLIP"
-	elif is_instance_valid(fsm) and fsm.get(&"state"):
-		var raw_fsm_state: Variant = fsm.get(&"state")
+	elif is_instance_valid(fsm) and fsm.get(&"current_state"):
+		var raw_fsm_state: Variant = fsm.get(&"current_state")
 		var fsm_state: Object = raw_fsm_state if raw_fsm_state is Object else null
 		if is_instance_valid(fsm_state):
 			state = str(fsm_state.get(&"name")).to_upper()

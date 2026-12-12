@@ -349,12 +349,12 @@ func test_player_state_machine_contracts() -> void:
 	fsm.add_child(state_b)
 	add_child_autofree(fsm)
 
-	assert_true(fsm.has_signal(&"transitioned"))
+	assert_true(fsm.has_signal(&"state_changed"))
 	watch_signals(fsm)
 	var ok: bool = fsm.transition_to(&"Air")
 	assert_true(ok)
-	assert_eq(fsm.state, state_b)
-	assert_signal_emitted_with_parameters(fsm, "transitioned", ["Air"])
+	assert_eq(fsm.current_state, state_b)
+	assert_signal_emitted_with_parameters(fsm, "state_changed", [state_a, state_b])
 	assert_false(fsm.transition_to(&"NonExistent"))
 
 
