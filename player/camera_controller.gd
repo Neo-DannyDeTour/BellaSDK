@@ -20,6 +20,15 @@ const HEAD_BOBBING_CROUCHING_INTENSITY: float = 0.08
 ## Head bobbing displacement intensity while standing idle.
 const HEAD_BOBBING_IDLE_INTENSITY: float = 0.02
 
+## Interval in seconds between full aim assist enemy scans (20 Hz).
+const AIM_ASSIST_SCAN_INTERVAL: float = 0.05
+## Maximum number of line-of-sight raycasts executed per aim assist scan.
+const MAX_AIM_ASSIST_RAYCASTS: int = 4
+## Minimum squared screen-space pixel movement required to re-emit target updates.
+const AIM_ASSIST_SCREEN_POS_THRESHOLD_SQ: float = 1.0
+## Vertical offset applied to enemy origin to target center-of-mass.
+const AIM_ASSIST_CENTER_OFFSET: Vector3 = Vector3(0.0, 0.4, 0.0)
+
 @export_category("Node References")
 ## Reference to the root player physics body.
 @export var player_body: CharacterBody3D
@@ -106,6 +115,24 @@ var _current_assist_target: Node3D = null
 var _has_acquired_target: bool = false
 ## Target data evaluated per frame during update_camera().
 var _cached_target_data: Dictionary = {}
+## Elapsed time accumulator throttling full aim assist enemy scans.
+var _aim_assist_scan_timer: float = AIM_ASSIST_SCAN_INTERVAL
+## Last screen-space position emitted via Events.aim_assist_target_acquired.
+var _last_emitted_screen_pos: Vector2 = Vector2.ZERO
+## Reusable raycast exclusion list containing the player body RID.
+var _ray_exclude: Array[RID] = []
+## Preallocated candidate node buffer ranked before line-of-sight raycasts.
+var _candidate_nodes: Array[Node3D] = []
+## Preallocated candidate world aim positions aligned with _candidate_nodes.
+var _candidate_aim_positions: Array[Vector3] = []
+## Preallocated candidate scores aligned with _candidate_nodes.
+var _candidate_scores: PackedFloat32Array = PackedFloat32Array()
+## Number of line-of-sight raycasts executed during the most recent scan.
+var _last_scan_raycast_count: int = 0
+## Cumulative count of full aim assist scans executed.
+var _total_scan_count: int = 0
+## Cumulative count of line-of-sight raycasts executed.
+var _total_raycast_count: int = 0
 
 
 ## Lifecycle initialization method loading saved preferences and camera state.
@@ -123,6 +150,8 @@ func _ready() -> void:
 
 	aim_assist_mode = GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", 1)
 	aim_assist_amount = GlobalSettings.get_setting_float("Gameplay", "aim_assist_amount", 0.5)
+	_ensure_aim_assist_buffers()
+	_refresh_ray_exclude()
 
 	_wolf_noise.seed = randi()
 	_wolf_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -203,11 +232,14 @@ func _evaluate_aim_assist_adjustments(yaw_in: float, pitch_in: float) -> Vector2
 
 	var raw_target: Variant = _cached_target_data.get("target", null)
 	var target_enemy: Node3D = raw_target if raw_target is Node3D else null
-	if not is_instance_valid(target_enemy):
+	if (
+		not is_instance_valid(target_enemy)
+		or target_enemy.is_queued_for_deletion()
+		or not target_enemy.is_inside_tree()
+	):
 		return Vector2(yaw_in, pitch_in)
 
-	var raw_pos: Variant = _cached_target_data.get("aim_pos", target_enemy.global_position)
-	var target_pos: Vector3 = raw_pos if raw_pos is Vector3 else target_enemy.global_position
+	var target_pos: Vector3 = target_enemy.global_position + AIM_ASSIST_CENTER_OFFSET
 	var strength: float = clampf(aim_assist_amount, 0.1, 1.0)
 
 	# 1. Halo Reticle Friction (Active in Mid & Full): Slow down camera panning over target
@@ -240,74 +272,129 @@ func _evaluate_aim_assist_adjustments(yaw_in: float, pitch_in: float) -> Vector2
 	return Vector2(out_yaw, out_pitch)
 
 
+## Ensures preallocated aim assist candidate buffers match MAX_AIM_ASSIST_RAYCASTS.
+func _ensure_aim_assist_buffers() -> void:
+	if _candidate_nodes.size() != MAX_AIM_ASSIST_RAYCASTS:
+		_candidate_nodes.resize(MAX_AIM_ASSIST_RAYCASTS)
+	if _candidate_aim_positions.size() != MAX_AIM_ASSIST_RAYCASTS:
+		_candidate_aim_positions.resize(MAX_AIM_ASSIST_RAYCASTS)
+	if _candidate_scores.size() != MAX_AIM_ASSIST_RAYCASTS:
+		_candidate_scores.resize(MAX_AIM_ASSIST_RAYCASTS)
+
+
+## Keeps the reusable raycast exclusion array synchronized with the current player body RID.
+func _refresh_ray_exclude() -> void:
+	if is_instance_valid(player_body):
+		var body_rid: RID = player_body.get_rid()
+		if _ray_exclude.size() != 1 or _ray_exclude[0] != body_rid:
+			_ray_exclude.clear()
+			_ray_exclude.append(body_rid)
+	elif not _ray_exclude.is_empty():
+		_ray_exclude.clear()
+
+
 ## Locates the best unoccluded enemy target within an angular cone from camera center.
 func find_best_aim_assist_target(max_angle_rad: float) -> Dictionary:
+	_last_scan_raycast_count = 0
 	if not is_instance_valid(camera):
-		return {}
+		_current_assist_target = null
+		_cached_target_data.clear()
+		return _cached_target_data
 
 	var enemies: Array[Node] = get_tree().get_nodes_in_group(&"enemy")
 	if enemies.is_empty():
-		return {}
+		_current_assist_target = null
+		_cached_target_data.clear()
+		return _cached_target_data
 
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	if not is_instance_valid(space_state):
-		return {}
+		_current_assist_target = null
+		_cached_target_data.clear()
+		return _cached_target_data
+
+	_ensure_aim_assist_buffers()
+	_refresh_ray_exclude()
 
 	var cam_pos: Vector3 = camera.global_position
 	var cam_forward: Vector3 = -camera.global_transform.basis.z.normalized()
 	var max_dist_sq: float = aim_assist_max_range * aim_assist_max_range
-
-	var best_node: Node3D = null
-	var min_score: float = 999999.0
-	var best_aim_pos: Vector3 = Vector3.ZERO
-
-	var exclude: Array[RID] = []
-	if is_instance_valid(player_body):
-		exclude.append(player_body.get_rid())
+	var min_dot: float = maxf(0.0, cos(max_angle_rad))
+	var candidate_count: int = 0
 
 	for node: Node in enemies:
 		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var enemy: Node3D = node as Node3D
-		if enemy.is_queued_for_deletion():
+		if enemy.is_queued_for_deletion() or not enemy.is_inside_tree():
 			continue
 
-		var aim_pos: Vector3 = enemy.global_position + Vector3(0.0, 0.4, 0.0)
+		var aim_pos: Vector3 = enemy.global_position + AIM_ASSIST_CENTER_OFFSET
 		var dist_sq: float = cam_pos.distance_squared_to(aim_pos)
 		if dist_sq > max_dist_sq or dist_sq < 0.2:
 			continue
 
 		var dir_to_enemy: Vector3 = (aim_pos - cam_pos).normalized()
 		var dot: float = cam_forward.dot(dir_to_enemy)
-		if dot <= 0.0:
+		if dot <= 0.0 or dot < min_dot:
 			continue
 
 		var angle: float = acos(clampf(dot, -1.0, 1.0))
-		if angle > max_angle_rad:
-			continue
-
-		# Check line of sight occlusion against solid world geometry
-		var hit: Dictionary = Utilities.raycast_3d(
-			space_state, cam_pos, aim_pos, CollisionLayers.MASK_SOLID_WORLD, exclude
-		)
-		if not hit.is_empty():
-			continue
-
 		var score: float = angle + (sqrt(dist_sq) / aim_assist_max_range * 0.1)
 		if enemy == _current_assist_target:
 			score *= 0.7
 
-		if score < min_score:
-			min_score = score
-			best_node = enemy
-			best_aim_pos = aim_pos
+		if (
+			candidate_count < MAX_AIM_ASSIST_RAYCASTS
+			or score < _candidate_scores[candidate_count - 1]
+		):
+			var insert_idx: int = candidate_count
+			if insert_idx >= MAX_AIM_ASSIST_RAYCASTS:
+				insert_idx = MAX_AIM_ASSIST_RAYCASTS - 1
+			else:
+				candidate_count += 1
+			while insert_idx > 0 and score < _candidate_scores[insert_idx - 1]:
+				_candidate_scores[insert_idx] = _candidate_scores[insert_idx - 1]
+				_candidate_nodes[insert_idx] = _candidate_nodes[insert_idx - 1]
+				_candidate_aim_positions[insert_idx] = _candidate_aim_positions[insert_idx - 1]
+				insert_idx -= 1
+			_candidate_scores[insert_idx] = score
+			_candidate_nodes[insert_idx] = enemy
+			_candidate_aim_positions[insert_idx] = aim_pos
+
+	var best_node: Node3D = null
+	var min_score: float = 999999.0
+	var best_aim_pos: Vector3 = Vector3.ZERO
+
+	for idx: int in candidate_count:
+		_last_scan_raycast_count += 1
+		_total_raycast_count += 1
+		var hit: Dictionary = Utilities.raycast_3d(
+			space_state,
+			cam_pos,
+			_candidate_aim_positions[idx],
+			CollisionLayers.MASK_SOLID_WORLD,
+			_ray_exclude
+		)
+		if hit.is_empty():
+			best_node = _candidate_nodes[idx]
+			best_aim_pos = _candidate_aim_positions[idx]
+			min_score = _candidate_scores[idx]
+			break
+
+	for idx: int in candidate_count:
+		_candidate_nodes[idx] = null
 
 	if is_instance_valid(best_node):
 		_current_assist_target = best_node
-		return {"target": best_node, "aim_pos": best_aim_pos, "angle": min_score}
+		_cached_target_data["target"] = best_node
+		_cached_target_data["aim_pos"] = best_aim_pos
+		_cached_target_data["angle"] = min_score
+		return _cached_target_data
 
 	_current_assist_target = null
-	return {}
+	_cached_target_data.clear()
+	return _cached_target_data
 
 
 ## Master frame update routing FOV, tilting, headbobbing, and aim assist scan.
@@ -331,7 +418,7 @@ func update_camera(
 	):
 		print("CameraController: update_camera() processing state change.")
 
-	_update_target_tracking()
+	_update_target_tracking(delta)
 	_update_fov(delta, is_sprinting, is_grounded, input_dir)
 	_update_tilt(delta, input_dir)
 	_update_headbob(delta, input_dir, is_sprinting, is_crouching)
@@ -350,7 +437,7 @@ func update_noclip_camera(delta: float, input_dir: Vector2, is_sprinting: bool) 
 	):
 		print("CameraController: update_noclip_camera() processing state change.")
 
-	_update_target_tracking()
+	_update_target_tracking(delta)
 	_update_fov(delta, is_sprinting, true, input_dir)
 	_update_tilt(delta, input_dir)
 
@@ -364,31 +451,69 @@ func update_noclip_camera(delta: float, input_dir: Vector2, is_sprinting: bool) 
 		eyes.rotation.y = 0.0
 
 
+## Clears cached aim assist state and notifies listeners if a target was locked.
+func _clear_aim_assist_target_state() -> void:
+	_current_assist_target = null
+	_cached_target_data.clear()
+	_last_emitted_screen_pos = Vector2.ZERO
+	if _has_acquired_target:
+		_has_acquired_target = false
+		Events.aim_assist_target_acquired.emit(false, Vector2.ZERO)
+
+
 ## Continuous frame scan tracking target acquisition status independent of mouse motion.
-func _update_target_tracking() -> void:
+## [param delta] Physics frame delta time in seconds.
+func _update_target_tracking(delta: float) -> void:
 	if aim_assist_mode == 0 or not is_instance_valid(camera):
-		if _has_acquired_target:
-			_has_acquired_target = false
-			_cached_target_data.clear()
-			Events.aim_assist_target_acquired.emit(false, Vector2.ZERO)
+		_aim_assist_scan_timer = AIM_ASSIST_SCAN_INTERVAL
+		_clear_aim_assist_target_state()
 		return
 
-	_cached_target_data = find_best_aim_assist_target(deg_to_rad(8.0))
+	_aim_assist_scan_timer += delta
+	if _aim_assist_scan_timer + 0.0001 >= AIM_ASSIST_SCAN_INTERVAL:
+		_aim_assist_scan_timer = 0.0
+		_total_scan_count += 1
+		find_best_aim_assist_target(deg_to_rad(8.0))
+	elif (
+		_current_assist_target != null or _has_acquired_target or not _cached_target_data.is_empty()
+	):
+		var target_valid: bool = (
+			is_instance_valid(_current_assist_target)
+			and not _current_assist_target.is_queued_for_deletion()
+			and _current_assist_target.is_inside_tree()
+		)
+		if not target_valid:
+			_clear_aim_assist_target_state()
+			return
+
 	var raw_target: Variant = _cached_target_data.get("target", null)
 	var target_enemy: Node3D = raw_target if raw_target is Node3D else null
-	var acquired: bool = is_instance_valid(target_enemy)
+	var acquired: bool = (
+		is_instance_valid(target_enemy)
+		and not target_enemy.is_queued_for_deletion()
+		and target_enemy.is_inside_tree()
+	)
 	var screen_pos: Vector2 = Vector2.ZERO
 
 	if acquired:
-		var raw_pos: Variant = _cached_target_data.get("aim_pos", target_enemy.global_position)
-		var target_pos: Vector3 = raw_pos if raw_pos is Vector3 else target_enemy.global_position
+		var target_pos: Vector3 = target_enemy.global_position + AIM_ASSIST_CENTER_OFFSET
+		_cached_target_data["aim_pos"] = target_pos
 		if not camera.is_position_behind(target_pos):
 			screen_pos = camera.unproject_position(target_pos)
 		else:
 			acquired = false
 
-	if acquired != _has_acquired_target or (acquired and _has_acquired_target):
+	var lock_changed: bool = acquired != _has_acquired_target
+	var pos_changed: bool = (
+		acquired
+		and (
+			screen_pos.distance_squared_to(_last_emitted_screen_pos)
+			>= AIM_ASSIST_SCREEN_POS_THRESHOLD_SQ
+		)
+	)
+	if lock_changed or pos_changed:
 		_has_acquired_target = acquired
+		_last_emitted_screen_pos = screen_pos if acquired else Vector2.ZERO
 		Events.aim_assist_target_acquired.emit(_has_acquired_target, screen_pos)
 
 
@@ -604,10 +729,9 @@ func _on_wolf_mode_toggled(is_active: bool) -> void:
 func _on_aim_assist_mode_changed(mode: int) -> void:
 	print("CameraController: _on_aim_assist_mode_changed() -> ", mode)
 	aim_assist_mode = mode
-	if aim_assist_mode == 0 and _has_acquired_target:
-		_has_acquired_target = false
-		_cached_target_data.clear()
-		Events.aim_assist_target_acquired.emit(false, Vector2.ZERO)
+	_aim_assist_scan_timer = AIM_ASSIST_SCAN_INTERVAL
+	if aim_assist_mode == 0:
+		_clear_aim_assist_target_state()
 
 
 ## Handles external aim assist strength changes from UI slider adjustments.
