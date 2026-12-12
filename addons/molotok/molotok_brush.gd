@@ -534,6 +534,88 @@ func clip_by_plane(local_plane: Plane, keep_mode: int) -> Dictionary:
 	return {"ok": true, "front": self, "back": back_brush}
 
 
+## Dissolves interior coplanar edges via [MolotokTopologyOps] and rebuilds mesh and collision.
+func dissolve_edges(edges: Array[Vector2i]) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.dissolve_edges(vertices, faces, edges)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Detaches selected faces into a new sibling [MolotokBrush] and rebuilds both brushes.
+func detach_faces(face_indices: Array[int]) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.detach_faces(vertices, faces, face_indices)
+	if not res.get("ok", false):
+		return res
+	_apply_clip_data(
+		{"vertices": res.get("remaining_vertices"), "faces": res.get("remaining_faces")}
+	)
+	var detached: MolotokBrush = MolotokBrush.new()
+	var base_name: String = String(name) if not String(name).is_empty() else "MolotokBrush"
+	detached.name = StringName(base_name + "_Detached")
+	detached.transform = transform
+	detached.brush_material = brush_material
+	detached.serialize_children = serialize_children
+	detached._apply_clip_data(
+		{"vertices": res.get("detached_vertices"), "faces": res.get("detached_faces")}
+	)
+	res["detached_brush"] = detached
+	return res
+
+
+## Merges [param other_brushes] into this brush, welding seams and removing opposing seam faces.
+func merge_brushes(other_brushes: Array[MolotokBrush], weld_eps: float = WELD_EPS) -> Dictionary:
+	var self_xf: Transform3D = global_transform if is_inside_tree() else transform
+	var payloads: Array[Dictionary] = [
+		{
+			"transform": self_xf,
+			"vertices": vertices,
+			"faces": faces,
+			"default_material": brush_material,
+		}
+	]
+	for other: MolotokBrush in other_brushes:
+		if is_instance_valid(other) and other != self:
+			var other_xf: Transform3D = (
+				other.global_transform if other.is_inside_tree() else other.transform
+			)
+			(
+				payloads
+				. append(
+					{
+						"transform": other_xf,
+						"vertices": other.vertices,
+						"faces": other.faces,
+						"default_material": other.brush_material,
+					}
+				)
+			)
+	var res: Dictionary = MolotokTopologyOps.merge_brushes(self_xf, payloads, weld_eps)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Connects selected vertices across a shared face or inserts a quad-ring loop cut on an edge.
+func connect_vertices_or_loop_cut(
+	selected_verts: Array[int], selected_edges: Array[Vector2i]
+) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.connect_vertices_or_loop_cut(
+		vertices, faces, selected_verts, selected_edges
+	)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Bridges two open border edges or matched open edge chains with outward-facing quads.
+func bridge_edges(edges: Array[Vector2i], mat: Material = null) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.bridge_edges(vertices, faces, edges, mat)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
 ## Converts a legacy [MolotokWallBrush] into a B-Rep [MolotokBrush] preserving transform.
 static func from_wall_brush(wall: MolotokWallBrush) -> MolotokBrush:
 	if not is_instance_valid(wall):

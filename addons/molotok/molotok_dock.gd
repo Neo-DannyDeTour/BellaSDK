@@ -36,8 +36,23 @@ signal apply_arch_requested(arch_height: float, arch_steps: int)
 ## Emitted when the user clicks Subdivide Edge in the contextual Edge options bar.
 signal subdivide_edge_requested
 
+## Emitted when the user clicks Dissolve Edge in the contextual Edge options bar.
+signal dissolve_edge_requested
+
+## Emitted when the user clicks Loop Cut or Connect in the contextual Vertex/Edge options bar.
+signal connect_or_loop_cut_requested
+
+## Emitted when the user clicks Bridge in the contextual Edge options bar.
+signal bridge_edges_requested
+
 ## Emitted when the user clicks Delete Face in the contextual Face options bar.
 signal delete_face_requested
+
+## Emitted when the user clicks Detach Faces in the contextual Face options bar.
+signal detach_faces_requested
+
+## Emitted when the user clicks Merge Brushes in the contextual tool bar.
+signal merge_brushes_requested
 
 ## Emitted when the user clicks Save Prefab in the dock toolbar.
 signal save_prefab_requested
@@ -89,10 +104,18 @@ var _arc_opts_box: HBoxContainer = null
 var _arch_height_spin: SpinBox = null
 var _arch_steps_spin: SpinBox = null
 var _apply_arc_btn: Button = null
+var _vertex_opts_box: HBoxContainer = null
+var _connect_verts_btn: Button = null
 var _edge_opts_box: HBoxContainer = null
 var _subdivide_edge_btn: Button = null
+var _dissolve_edge_btn: Button = null
+var _loop_cut_btn: Button = null
+var _bridge_edges_btn: Button = null
 var _face_opts_box: HBoxContainer = null
 var _delete_face_btn: Button = null
+var _detach_faces_btn: Button = null
+var _merge_opts_box: HBoxContainer = null
+var _merge_brushes_btn: Button = null
 
 var _save_dialog: ConfirmationDialog = null
 var _save_name_edit: LineEdit = null
@@ -158,21 +181,30 @@ func set_four_view_checked(checked: bool) -> void:
 ## Syncs the contextual tool options sub-bar visibility to [param mode].
 func set_brush_mode_ui(mode: int) -> void:
 	_active_brush_mode = mode
+	var show_select: bool = mode == int(MolotokBrushTool.ToolMode.SELECT)
 	var show_clip: bool = mode == int(MolotokBrushTool.ToolMode.CLIP)
 	var show_arc: bool = mode == int(MolotokBrushTool.ToolMode.ARC)
+	var show_vertex: bool = mode == int(MolotokBrushTool.ToolMode.VERTEX)
 	var show_edge: bool = mode == int(MolotokBrushTool.ToolMode.EDGE)
 	var show_face: bool = mode == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL)
+	var show_merge: bool = show_select or show_vertex or show_edge or show_face
 
 	if is_instance_valid(_clip_opts_box):
 		_clip_opts_box.visible = show_clip
 	if is_instance_valid(_arc_opts_box):
 		_arc_opts_box.visible = show_arc
+	if is_instance_valid(_vertex_opts_box):
+		_vertex_opts_box.visible = show_vertex
 	if is_instance_valid(_edge_opts_box):
 		_edge_opts_box.visible = show_edge
 	if is_instance_valid(_face_opts_box):
 		_face_opts_box.visible = show_face
+	if is_instance_valid(_merge_opts_box):
+		_merge_opts_box.visible = show_merge
 	if is_instance_valid(_tool_options_bar):
-		_tool_options_bar.visible = show_clip or show_arc or show_edge or show_face
+		_tool_options_bar.visible = (
+			show_clip or show_arc or show_vertex or show_edge or show_face or show_merge
+		)
 
 
 ## Updates the inline arch height and steps SpinBoxes without emitting value signals.
@@ -198,6 +230,36 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 	if is_instance_valid(_delete_face_btn):
 		_delete_face_btn.tooltip_text = (
 			"Delete Selected Face or Cut (%s)" % shortcuts.format_shortcut(&"delete_element")
+		)
+	if is_instance_valid(_dissolve_edge_btn):
+		_dissolve_edge_btn.tooltip_text = (
+			"Dissolve Selected Interior Coplanar Edge (%s)"
+			% shortcuts.format_shortcut(&"dissolve_edge")
+		)
+	if is_instance_valid(_loop_cut_btn):
+		_loop_cut_btn.tooltip_text = (
+			"Insert Midpoint Quad-Ring Loop Cut (%s)"
+			% shortcuts.format_shortcut(&"connect_or_loop_cut")
+		)
+	if is_instance_valid(_bridge_edges_btn):
+		_bridge_edges_btn.tooltip_text = (
+			"Bridge Two Open Border Edges or Chains (%s)"
+			% shortcuts.format_shortcut(&"bridge_edges")
+		)
+	if is_instance_valid(_connect_verts_btn):
+		_connect_verts_btn.tooltip_text = (
+			"Connect Two Selected Vertices Across Face (%s)"
+			% shortcuts.format_shortcut(&"connect_or_loop_cut")
+		)
+	if is_instance_valid(_detach_faces_btn):
+		_detach_faces_btn.tooltip_text = (
+			"Detach Selected Faces into Sibling Brush (%s)"
+			% shortcuts.format_shortcut(&"detach_faces")
+		)
+	if is_instance_valid(_merge_brushes_btn):
+		_merge_brushes_btn.tooltip_text = (
+			"Merge Selected Brushes and Weld Seams (%s)"
+			% shortcuts.format_shortcut(&"merge_brushes")
 		)
 	if is_instance_valid(_save_prefab_btn):
 		_save_prefab_btn.tooltip_text = (
@@ -438,6 +500,16 @@ func _build_contextual_tool_bar() -> void:
 	_apply_arc_btn.pressed.connect(_on_apply_arc_pressed)
 	_arc_opts_box.add_child(_apply_arc_btn)
 
+	_vertex_opts_box = HBoxContainer.new()
+	_vertex_opts_box.visible = false
+	container.add_child(_vertex_opts_box)
+
+	_connect_verts_btn = Button.new()
+	_connect_verts_btn.text = "Connect"
+	_connect_verts_btn.tooltip_text = "Connect Two Selected Vertices Across Face (V)"
+	_connect_verts_btn.pressed.connect(_on_connect_or_loop_cut_pressed)
+	_vertex_opts_box.add_child(_connect_verts_btn)
+
 	_edge_opts_box = HBoxContainer.new()
 	_edge_opts_box.visible = false
 	container.add_child(_edge_opts_box)
@@ -448,6 +520,24 @@ func _build_contextual_tool_bar() -> void:
 	_subdivide_edge_btn.pressed.connect(_on_subdivide_edge_pressed)
 	_edge_opts_box.add_child(_subdivide_edge_btn)
 
+	_dissolve_edge_btn = Button.new()
+	_dissolve_edge_btn.text = "Dissolve Edge"
+	_dissolve_edge_btn.tooltip_text = "Dissolve Selected Interior Coplanar Edge (Backspace)"
+	_dissolve_edge_btn.pressed.connect(_on_dissolve_edge_pressed)
+	_edge_opts_box.add_child(_dissolve_edge_btn)
+
+	_loop_cut_btn = Button.new()
+	_loop_cut_btn.text = "Loop Cut"
+	_loop_cut_btn.tooltip_text = "Insert Midpoint Quad-Ring Loop Cut (V)"
+	_loop_cut_btn.pressed.connect(_on_connect_or_loop_cut_pressed)
+	_edge_opts_box.add_child(_loop_cut_btn)
+
+	_bridge_edges_btn = Button.new()
+	_bridge_edges_btn.text = "Bridge"
+	_bridge_edges_btn.tooltip_text = "Bridge Two Open Border Edges or Chains (B)"
+	_bridge_edges_btn.pressed.connect(_on_bridge_edges_pressed)
+	_edge_opts_box.add_child(_bridge_edges_btn)
+
 	_face_opts_box = HBoxContainer.new()
 	_face_opts_box.visible = false
 	container.add_child(_face_opts_box)
@@ -457,6 +547,22 @@ func _build_contextual_tool_bar() -> void:
 	_delete_face_btn.tooltip_text = "Delete selected face or cut (Delete)"
 	_delete_face_btn.pressed.connect(_on_delete_face_pressed)
 	_face_opts_box.add_child(_delete_face_btn)
+
+	_detach_faces_btn = Button.new()
+	_detach_faces_btn.text = "Detach Faces"
+	_detach_faces_btn.tooltip_text = "Detach Selected Faces into Sibling Brush (Alt+N)"
+	_detach_faces_btn.pressed.connect(_on_detach_faces_pressed)
+	_face_opts_box.add_child(_detach_faces_btn)
+
+	_merge_opts_box = HBoxContainer.new()
+	_merge_opts_box.visible = false
+	container.add_child(_merge_opts_box)
+
+	_merge_brushes_btn = Button.new()
+	_merge_brushes_btn.text = "Merge Brushes"
+	_merge_brushes_btn.tooltip_text = "Merge Selected Brushes and Weld Seams (M)"
+	_merge_brushes_btn.pressed.connect(_on_merge_brushes_pressed)
+	_merge_opts_box.add_child(_merge_brushes_btn)
 
 
 ## Constructs the scrollable visual prefab grid with native drag-and-drop only (no click-to-arm).
@@ -670,8 +776,28 @@ func _on_subdivide_edge_pressed() -> void:
 	subdivide_edge_requested.emit()
 
 
+func _on_dissolve_edge_pressed() -> void:
+	dissolve_edge_requested.emit()
+
+
+func _on_connect_or_loop_cut_pressed() -> void:
+	connect_or_loop_cut_requested.emit()
+
+
+func _on_bridge_edges_pressed() -> void:
+	bridge_edges_requested.emit()
+
+
 func _on_delete_face_pressed() -> void:
 	delete_face_requested.emit()
+
+
+func _on_detach_faces_pressed() -> void:
+	detach_faces_requested.emit()
+
+
+func _on_merge_brushes_pressed() -> void:
+	merge_brushes_requested.emit()
 
 
 func _on_save_prefab_pressed() -> void:
