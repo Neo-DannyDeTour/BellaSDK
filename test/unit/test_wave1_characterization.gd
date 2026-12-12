@@ -17,7 +17,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://environment/flag_waving.gdshader",
 	"res://environment/hydrogen_water_body/hydrogen_water_body.gdshader",
 	"res://environment/lex_partizan_rain/rain.gdshader",
-	"res://environment/lex_partizan_rain/roof_depth.gdshader",
 	"res://environment/lightning_manager.gdshader",
 	"res://environment/lightning_orb.gdshader",
 	"res://environment/lightning_orb_arc.gdshader",

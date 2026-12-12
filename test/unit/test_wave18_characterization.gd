@@ -384,21 +384,6 @@ func test_shader_cache_builder_contracts() -> void:
 	assert_true(has_run)
 
 
-## Verifies [StartScreen] exports, child wiring, and initial button focus.
-func test_start_screen_contracts() -> void:
-	var screen: StartScreen = StartScreen.new()
-	var center: CenterContainer = CenterContainer.new()
-	center.name = "CenterContainer"
-	var btn: Button = Button.new()
-	btn.name = "StartButton"
-	center.add_child(btn)
-	screen.add_child(center)
-	add_child_autofree(screen)
-
-	assert_eq(screen.main_game_scene_path, "res://ui/main_menu.tscn")
-	assert_eq(screen.start_button, btn)
-
-
 ## Verifies [TTSInteractComponent] hover speech routing and override precedence.
 func test_tts_interact_component_contracts() -> void:
 	var tts_comp: TTSInteractComponent = TTSInteractComponent.new()
