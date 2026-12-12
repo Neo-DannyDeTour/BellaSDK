@@ -1,0 +1,199 @@
+## Regression and unit tests for asynchronous initial [Ocean] CPU displacement readbacks.
+class_name TestOceanAsyncReadback
+extends GutTest
+
+## Path to the ocean script verified for non-blocking initial readbacks.
+const OCEAN_SCRIPT_PATH: String = "res://environment/dynamic_ocean/ocean.gd"
+
+
+## Creates a solid-color RGBAH byte array matching a square [param size] texture.
+func _make_rgbah_bytes(size: int, color: Color) -> PackedByteArray:
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBAH)
+	img.fill(color)
+	return img.get_data()
+
+
+## Creates a cascade parameter resource with the given scale and tile length.
+func _make_cascade(disp_scale: float, tile_len: float = 64.0) -> WaveCascadeParameters:
+	var cascade: WaveCascadeParameters = WaveCascadeParameters.new()
+	cascade.displacement_scale = disp_scale
+	cascade.tile_length = Vector2(tile_len, tile_len)
+	return cascade
+
+
+## Extracts the source body of a function named [param func_name] from [param source].
+func _extract_function_body(source: String, func_name: String) -> String:
+	var lines: PackedStringArray = source.split("\n")
+	var start_prefix: String = "func %s(" % func_name
+	var collecting: bool = false
+	var collected: PackedStringArray = PackedStringArray()
+	for line: String in lines:
+		if not collecting:
+			if line.begins_with(start_prefix):
+				collecting = true
+				collected.append(line)
+		else:
+			if line.begins_with("func "):
+				break
+			collected.append(line)
+	return "\n".join(collected)
+
+
+## Regression guard ensuring _do_initial_texture_readback never uses synchronous texture_get_data().
+func test_initial_readback_uses_async_api_and_no_sync_call() -> void:
+	var source: String = FileAccess.get_file_as_string(OCEAN_SCRIPT_PATH)
+	assert_false(source.is_empty(), "ocean.gd source must be readable.")
+
+	var init_body: String = _extract_function_body(source, "_do_initial_texture_readback")
+	assert_false(init_body.is_empty(), "_do_initial_texture_readback must exist in ocean.gd.")
+	assert_string_contains(
+		init_body,
+		"texture_get_data_async(",
+		"_do_initial_texture_readback must use device.texture_get_data_async()."
+	)
+	assert_eq(
+		init_body.find("texture_get_data("),
+		-1,
+		"_do_initial_texture_readback must not call synchronous device.texture_get_data()."
+	)
+
+	var bake_body: String = _extract_function_body(source, "bake_waves_to_res_routine")
+	assert_string_contains(
+		bake_body,
+		"RenderingServer.force_sync()",
+		"Offline bake_waves_to_res_routine must remain intact."
+	)
+
+
+## Verifies cascade filtering, generation increment, cache clearing, and stale callback rejection.
+func test_setup_and_generation_filtering() -> void:
+	var ocean: Ocean = Ocean.new()
+	add_child_autofree(ocean)
+
+	var gen: WaveGenerator = WaveGenerator.new()
+	gen.cpu_map_size = 4
+	ocean.add_child(gen)
+	ocean.wave_generator = gen
+
+	ocean.parameters = [
+		_make_cascade(1.0, 128.0),
+		_make_cascade(0.0, 64.0),
+		_make_cascade(0.5, 32.0),
+	]
+
+	var first_gen: int = ocean._readback_generation
+	assert_gt(first_gen, 0, "Generation counter must increment when setting parameters.")
+	assert_eq(
+		ocean._active_readback_indices,
+		PackedInt32Array([0, 2]),
+		"Only cascades with displacement_scale > 0.001 should be queued."
+	)
+	assert_true(
+		ocean._cpu_displacement_keys.is_empty(),
+		"CPU displacement keys must be cleared until async callbacks arrive."
+	)
+
+	# Simulate stale callback from an earlier generation.
+	var stale_bytes: PackedByteArray = _make_rgbah_bytes(4, Color(0.0, 9.0, 0.0, 1.0))
+	ocean._on_texture_data_received(stale_bytes, 0, first_gen - 1, true)
+	assert_false(
+		ocean.cpu_displacement_textures.has(0),
+		"Stale generation callback must not populate cpu_displacement_textures."
+	)
+
+	# Reassigning parameters bumps generation and invalidates first_gen callbacks.
+	ocean.parameters = [_make_cascade(1.5, 96.0)]
+	var second_gen: int = ocean._readback_generation
+	assert_gt(second_gen, first_gen, "Reassigning parameters must increment generation.")
+	assert_eq(ocean._active_readback_indices, PackedInt32Array([0]))
+
+	ocean._on_texture_data_received(stale_bytes, 0, first_gen, true)
+	assert_false(
+		ocean.cpu_displacement_textures.has(0),
+		"Callbacks from invalidated generation must be dropped."
+	)
+
+	var fresh_bytes: PackedByteArray = _make_rgbah_bytes(4, Color(0.0, 2.0, 0.0, 1.0))
+	ocean._on_texture_data_received(fresh_bytes, 0, second_gen, true)
+	assert_true(ocean.cpu_displacement_textures.has(0))
+	assert_eq(ocean._cpu_displacement_keys, PackedInt32Array([0]))
+	assert_eq(ocean._pending_initial_readbacks, 0)
+
+
+## Verifies empty callback payload decrements pending counter so steady-state updates can retry.
+func test_empty_payload_decrements_pending_and_gates_steady_state() -> void:
+	var ocean: Ocean = Ocean.new()
+	add_child_autofree(ocean)
+
+	var gen: WaveGenerator = WaveGenerator.new()
+	gen.cpu_map_size = 4
+	ocean.add_child(gen)
+	ocean.wave_generator = gen
+
+	ocean.parameters = [_make_cascade(1.0, 128.0), _make_cascade(1.0, 64.0)]
+	var current_gen: int = ocean._readback_generation
+	ocean._pending_initial_readbacks = 2
+
+	# While initial readbacks are pending, steady-state updates must not overlap.
+	ocean._displacement_textures_update_time = 10.0
+	ocean._manage_cpu_displacement_textures_updates(0.1)
+	assert_false(
+		ocean._is_reading_back,
+		"Steady-state readback must not start while initial readbacks are pending."
+	)
+
+	# Empty PackedByteArray must cleanly decrement pending initial readbacks.
+	ocean._on_texture_data_received(PackedByteArray(), 0, current_gen, true)
+	assert_eq(ocean._pending_initial_readbacks, 1)
+	assert_false(ocean.cpu_displacement_textures.has(0))
+
+	ocean._on_texture_data_received(PackedByteArray(), 1, current_gen, true)
+	assert_eq(ocean._pending_initial_readbacks, 0)
+
+	# Steady-state empty payload must also clear _is_reading_back.
+	ocean._is_reading_back = true
+	ocean._on_texture_data_received(PackedByteArray(), 0, current_gen, false)
+	assert_false(ocean._is_reading_back)
+
+
+## Verifies get_height uses Gerstner fallback when empty, handles partial arrival, and uses maps.
+func test_get_height_fallback_partial_and_complete_arrival() -> void:
+	var ocean: Ocean = Ocean.new()
+	add_child_autofree(ocean)
+
+	var gen: WaveGenerator = WaveGenerator.new()
+	gen.cpu_map_size = 4
+	ocean.add_child(gen)
+	ocean.wave_generator = gen
+
+	var c0: WaveCascadeParameters = _make_cascade(1.0, 50.0)
+	var c1: WaveCascadeParameters = _make_cascade(2.0, 25.0)
+	ocean.parameters = [c0, c1]
+	ocean.time = 1.25
+	var current_gen: int = ocean._readback_generation
+	var sample_pos: Vector3 = Vector3(3.5, 0.0, -2.0)
+
+	var expected_g0: float = (
+		MathUtils.gerstner_wave(sample_pos, Vector2(1.0, 0.2), 0.35, c0.tile_length.x, ocean.time).y
+		* c0.displacement_scale
+	)
+	var expected_g1: float = (
+		MathUtils.gerstner_wave(sample_pos, Vector2(1.0, 0.2), 0.35, c1.tile_length.x, ocean.time).y
+		* c1.displacement_scale
+	)
+
+	# Before any callback completes, get_height returns pure Gerstner fallback.
+	var h_empty: float = ocean.get_height(sample_pos)
+	assert_almost_eq(h_empty, expected_g0 + expected_g1, 0.001)
+
+	# Partial arrival: cascade 0 arrives with g=1.5; cascade 1 still uses Gerstner fallback.
+	var bytes0: PackedByteArray = _make_rgbah_bytes(4, Color(0.0, 1.5, 0.0, 1.0))
+	ocean._on_texture_data_received(bytes0, 0, current_gen, true)
+	var h_partial: float = ocean.get_height(sample_pos)
+	assert_almost_eq(h_partial, 1.5 * c0.displacement_scale + expected_g1, 0.01)
+
+	# Full arrival: cascade 1 arrives with g=0.75; both cascades now sample CPU displacement maps.
+	var bytes1: PackedByteArray = _make_rgbah_bytes(4, Color(0.0, 0.75, 0.0, 1.0))
+	ocean._on_texture_data_received(bytes1, 1, current_gen, true)
+	var h_full: float = ocean.get_height(sample_pos)
+	assert_almost_eq(h_full, 1.5 * c0.displacement_scale + 0.75 * c1.displacement_scale, 0.01)

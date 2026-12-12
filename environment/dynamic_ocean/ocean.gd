@@ -224,6 +224,15 @@ var _texture_loading_index: int = 0
 ## Guards against simultaneous asynchronous GPU readback operations.
 var _is_reading_back: bool = false
 
+## Active cascade indices eligible for CPU displacement readbacks.
+var _active_readback_indices: PackedInt32Array = PackedInt32Array()
+
+## Monotonic generation counter invalidating stale async readback callbacks.
+var _readback_generation: int = 0
+
+## Number of in-flight initial asynchronous cascade readbacks for the current generation.
+var _pending_initial_readbacks: int = 0
+
 ## Position of the camera in the previous frame to identify rapid movement.
 var _last_cam_pos: Vector3 = Vector3.ZERO
 
@@ -250,6 +259,7 @@ func _enter_tree() -> void:
 
 ## Disconnects shared resource signals and releases RD texture wrappers on exit.
 func _exit_tree() -> void:
+	_invalidate_readbacks()
 	_disconnect_parameter_signals()
 	_clear_rd_texture_refs()
 
@@ -345,35 +355,69 @@ func get_height(world_pos: Vector3, steps: int = 3) -> float:
 	var summed_height: float = 0.0
 
 	mutex.lock()
-	if is_instance_valid(wave_generator) and not _cpu_displacement_keys.is_empty():
+	var has_generator: bool = is_instance_valid(wave_generator)
+	var has_all_cascades: bool = (
+		has_generator
+		and not _cpu_displacement_keys.is_empty()
+		and (
+			_active_readback_indices.is_empty()
+			or _cpu_displacement_keys.size() >= _active_readback_indices.size()
+		)
+	)
+	if has_all_cascades:
 		var map_size_cache: int = wave_generator.cpu_map_size
 		var map_size_float: float = float(map_size_cache)
 		for idx: int in _cpu_displacement_keys:
-			if not cpu_displacement_textures.has(idx):
+			if idx < 0 or idx >= parameters.size():
 				continue
-			var img: Image = cpu_displacement_textures[idx]
-			if not is_instance_valid(img):
+			var cascade: WaveCascadeParameters = parameters[idx]
+			if not is_instance_valid(cascade):
 				continue
-
-			var disp_scale: float = parameters[idx].displacement_scale
-			var tile_length: Vector2 = parameters[idx].tile_length
-			var sample_pos: Vector2 = world_pos_xz
-			var horiz_offset: Vector2 = Vector2.ZERO
-			var pixel_col: Color = Color.BLACK
-
-			for step_idx: int in range(steps):
-				var img_v: Vector2 = _world_to_uv(sample_pos, tile_length) * map_size_float
-				var pixel_x: int = wrapi(int(img_v.x), 0, map_size_cache)
-				var pixel_y: int = wrapi(int(img_v.y), 0, map_size_cache)
-				pixel_col = img.get_pixel(pixel_x, pixel_y)
-				horiz_offset = Vector2(pixel_col.r, pixel_col.b)
-				sample_pos = world_pos_xz - horiz_offset
-
-			summed_height += pixel_col.g * disp_scale
+			var img: Image = (
+				cpu_displacement_textures[idx] if cpu_displacement_textures.has(idx) else null
+			)
+			if is_instance_valid(img) and map_size_cache > 0:
+				summed_height += (
+					_sample_displacement_image(
+						img,
+						world_pos_xz,
+						cascade.tile_length,
+						map_size_cache,
+						map_size_float,
+						steps
+					)
+					* cascade.displacement_scale
+				)
+			elif cascade.displacement_scale > 0.001:
+				var disp: Vector3 = MathUtils.gerstner_wave(
+					world_pos, Vector2(1.0, 0.2), 0.35, cascade.tile_length.x, time
+				)
+				summed_height += disp.y * cascade.displacement_scale
 	else:
+		var map_size_cache: int = wave_generator.cpu_map_size if has_generator else 0
+		var map_size_float: float = float(map_size_cache)
 		for i: int in range(parameters.size()):
 			var cascade: WaveCascadeParameters = parameters[i]
-			if cascade.displacement_scale > 0.001:
+			if not is_instance_valid(cascade) or cascade.displacement_scale <= 0.001:
+				continue
+			var img: Image = (
+				cpu_displacement_textures[i]
+				if has_generator and cpu_displacement_textures.has(i)
+				else null
+			)
+			if is_instance_valid(img) and map_size_cache > 0:
+				summed_height += (
+					_sample_displacement_image(
+						img,
+						world_pos_xz,
+						cascade.tile_length,
+						map_size_cache,
+						map_size_float,
+						steps
+					)
+					* cascade.displacement_scale
+				)
+			else:
 				var disp: Vector3 = MathUtils.gerstner_wave(
 					world_pos, Vector2(1.0, 0.2), 0.35, cascade.tile_length.x, time
 				)
@@ -560,99 +604,221 @@ func _update_water(delta: float) -> void:
 		wave_generator.update(delta, parameters)
 
 
+## Samples vertical displacement from a CPU displacement image using iterative UV lookup.
+func _sample_displacement_image(
+	img: Image,
+	world_pos_xz: Vector2,
+	tile_length: Vector2,
+	map_size_cache: int,
+	map_size_float: float,
+	steps: int
+) -> float:
+	var sample_pos: Vector2 = world_pos_xz
+	var pixel_col: Color = Color.BLACK
+	for step_idx: int in range(steps):
+		var img_v: Vector2 = _world_to_uv(sample_pos, tile_length) * map_size_float
+		var pixel_x: int = wrapi(int(img_v.x), 0, map_size_cache)
+		var pixel_y: int = wrapi(int(img_v.y), 0, map_size_cache)
+		pixel_col = img.get_pixel(pixel_x, pixel_y)
+		var horiz_offset: Vector2 = Vector2(pixel_col.r, pixel_col.b)
+		sample_pos = world_pos_xz - horiz_offset
+	return pixel_col.g
+
+
+## Invalidates any in-flight asynchronous GPU readback callbacks.
+func _invalidate_readbacks() -> void:
+	mutex.lock()
+	_readback_generation += 1
+	_pending_initial_readbacks = 0
+	_is_reading_back = false
+	mutex.unlock()
+
+
+## Decrements pending initial readback count for [param generation] under mutex.
+func _decrement_pending_initial_readbacks(generation: int, count: int) -> void:
+	mutex.lock()
+	if generation == _readback_generation:
+		_pending_initial_readbacks = maxi(0, _pending_initial_readbacks - count)
+	mutex.unlock()
+
+
+## Clears the in-flight steady-state readback flag if [param generation] is still current.
+func _clear_steady_readback_flag(generation: int) -> void:
+	mutex.lock()
+	if generation == _readback_generation:
+		_is_reading_back = false
+	mutex.unlock()
+
+
 ## Manages asynchronous round-robin readbacks of displacement maps to the CPU.
 func _manage_cpu_displacement_textures_updates(delta: float) -> void:
-	if _cpu_displacement_keys.is_empty() or _is_reading_back:
+	mutex.lock()
+	var can_update: bool = (
+		not _active_readback_indices.is_empty()
+		and _pending_initial_readbacks == 0
+		and not _is_reading_back
+	)
+	var cache_size: int = _active_readback_indices.size()
+	mutex.unlock()
+
+	if not can_update:
 		return
 
-	var cache_size: int = _cpu_displacement_keys.size()
 	var time_per_tex: float = _displacement_textures_total_update_interval / float(cache_size)
 
 	if _displacement_textures_update_time > time_per_tex:
-		_texture_loading_index = (_texture_loading_index + 1) % cache_size
-		var target_idx: int = _cpu_displacement_keys[_texture_loading_index]
+		mutex.lock()
+		if (
+			_active_readback_indices.is_empty()
+			or _pending_initial_readbacks > 0
+			or _is_reading_back
+		):
+			mutex.unlock()
+			return
+		var active_size: int = _active_readback_indices.size()
+		_texture_loading_index = (_texture_loading_index + 1) % active_size
+		var target_idx: int = _active_readback_indices[_texture_loading_index]
+		var generation: int = _readback_generation
 		_is_reading_back = true
-		RenderingServer.call_on_render_thread(_do_texture_readback.bind(target_idx))
+		mutex.unlock()
+
+		RenderingServer.call_on_render_thread(_do_texture_readback.bind(target_idx, generation))
 		_displacement_textures_update_time = 0.0
 
 	_displacement_textures_update_time += delta
 
 
 ## Dispatches an asynchronous GPU texture download request for the cascade.
-func _do_texture_readback(idx: int) -> void:
+func _do_texture_readback(idx: int, generation: int) -> void:
+	if not is_instance_valid(self) or is_queued_for_deletion():
+		return
+
+	mutex.lock()
+	var is_stale: bool = generation != _readback_generation
+	mutex.unlock()
+	if is_stale:
+		return
+
 	var device: RenderingDevice = RenderingServer.get_rendering_device()
 	if not device or not is_instance_valid(wave_generator):
-		_is_reading_back = false
+		_clear_steady_readback_flag(generation)
 		return
 
 	if not wave_generator.descriptors.has(DESC_DOWNSAMPLED):
-		_is_reading_back = false
+		_clear_steady_readback_flag(generation)
 		return
 
 	var desc: RenderingContext.Descriptor = wave_generator.descriptors[DESC_DOWNSAMPLED]
 	if not desc.rid.is_valid():
-		_is_reading_back = false
+		_clear_steady_readback_flag(generation)
 		return
 
-	var callable: Callable = _on_texture_data_received.bind(idx)
+	var callable: Callable = _on_texture_data_received.bind(idx, generation, false)
 	var err: Error = device.texture_get_data_async(desc.rid, idx, callable)
 	if err != OK:
-		_is_reading_back = false
+		_clear_steady_readback_flag(generation)
 
 
 ## Ingests downsampled texture byte data received asynchronously from the GPU.
-func _on_texture_data_received(tex: PackedByteArray, idx: int) -> void:
-	if not is_instance_valid(wave_generator) or tex.is_empty():
-		_is_reading_back = false
+func _on_texture_data_received(
+	tex: PackedByteArray, idx: int, generation: int, is_initial: bool = false
+) -> void:
+	if not is_instance_valid(self) or is_queued_for_deletion():
 		return
 
-	var img: Image = Image.create_from_data(
-		wave_generator.cpu_map_size, wave_generator.cpu_map_size, false, Image.FORMAT_RGBAH, tex
-	)
 	mutex.lock()
-	cpu_displacement_textures[idx] = img
-	_is_reading_back = false
+	var is_stale: bool = generation != _readback_generation
+	mutex.unlock()
+	if is_stale:
+		return
+
+	if not is_instance_valid(wave_generator) or tex.is_empty():
+		if is_initial:
+			_decrement_pending_initial_readbacks(generation, 1)
+		else:
+			_clear_steady_readback_flag(generation)
+		return
+
+	var cpu_size: int = wave_generator.cpu_map_size
+	var expected_bytes: int = cpu_size * cpu_size * 8
+	var img: Image = null
+	if cpu_size > 0 and tex.size() == expected_bytes:
+		img = Image.create_from_data(cpu_size, cpu_size, false, Image.FORMAT_RGBAH, tex)
+
+	mutex.lock()
+	if generation == _readback_generation:
+		if is_instance_valid(img):
+			cpu_displacement_textures[idx] = img
+			if not _cpu_displacement_keys.has(idx):
+				_cpu_displacement_keys.append(idx)
+		if is_initial:
+			_pending_initial_readbacks = maxi(0, _pending_initial_readbacks - 1)
+		else:
+			_is_reading_back = false
 	mutex.unlock()
 
 
 ## Schedules initial displacement map readbacks for CPU physics.
 func _setup_cpu_displacement_textures() -> void:
 	var used_idx: Array[int] = []
-	for i: int in range(parameters.size()):
-		var cascade: WaveCascadeParameters = parameters[i]
-		if cascade.displacement_scale > 0.001:
-			used_idx.append(i)
+	if parameters != null:
+		for i: int in range(parameters.size()):
+			var cascade: WaveCascadeParameters = parameters[i]
+			if is_instance_valid(cascade) and cascade.displacement_scale > 0.001:
+				used_idx.append(i)
 
-	RenderingServer.call_on_render_thread(_do_initial_texture_readback.bind(used_idx))
+	mutex.lock()
+	_readback_generation += 1
+	var generation: int = _readback_generation
+	cpu_displacement_textures.clear()
+	_cpu_displacement_keys.clear()
+	_active_readback_indices = PackedInt32Array(used_idx)
+	_pending_initial_readbacks = used_idx.size()
+	_is_reading_back = false
+	_texture_loading_index = 0
+	_displacement_textures_update_time = 0.0
+	mutex.unlock()
+
+	if used_idx.is_empty():
+		return
+
+	RenderingServer.call_on_render_thread(_do_initial_texture_readback.bind(used_idx, generation))
 
 
-## Performs initial download of downsampled 128x128 maps on the render thread.
-func _do_initial_texture_readback(used_indices: Array[int]) -> void:
+## Queues non-blocking initial downloads of downsampled 128x128 maps on the render thread.
+func _do_initial_texture_readback(used_indices: Array[int], generation: int) -> void:
+	if not is_instance_valid(self) or is_queued_for_deletion():
+		return
+
+	mutex.lock()
+	var is_stale: bool = generation != _readback_generation
+	mutex.unlock()
+	if is_stale:
+		return
+
 	var device: RenderingDevice = RenderingServer.get_rendering_device()
 	if not device or not is_instance_valid(wave_generator):
+		_decrement_pending_initial_readbacks(generation, used_indices.size())
 		return
 
 	if not wave_generator.descriptors.has(DESC_DOWNSAMPLED):
+		_decrement_pending_initial_readbacks(generation, used_indices.size())
 		return
 
 	var desc: RenderingContext.Descriptor = wave_generator.descriptors[DESC_DOWNSAMPLED]
 	if not desc.rid.is_valid():
+		_decrement_pending_initial_readbacks(generation, used_indices.size())
 		return
 
-	mutex.lock()
-	_cpu_displacement_keys.clear()
+	var failed_count: int = 0
 	for i: int in used_indices:
-		var tex: PackedByteArray = device.texture_get_data(desc.rid, i)
-		if tex.is_empty():
-			continue
+		var callable: Callable = _on_texture_data_received.bind(i, generation, true)
+		var err: Error = device.texture_get_data_async(desc.rid, i, callable)
+		if err != OK:
+			failed_count += 1
 
-		var img: Image = Image.create_from_data(
-			wave_generator.cpu_map_size, wave_generator.cpu_map_size, false, Image.FORMAT_RGBAH, tex
-		)
-		if is_instance_valid(img):
-			cpu_displacement_textures[i] = img
-			_cpu_displacement_keys.append(i)
-	mutex.unlock()
+	if failed_count > 0:
+		_decrement_pending_initial_readbacks(generation, failed_count)
 
 
 ## Converts world space coordinates to repeating UV coordinates for a tile.
