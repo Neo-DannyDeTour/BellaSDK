@@ -8,7 +8,7 @@ on:
 
 jobs:
   performance-gate:
-    name: 60 FPS Regression & Spike Gate
+    name: Headless CPU Simulation Gate
     runs-on: ubuntu-latest
 
     steps:
@@ -25,11 +25,11 @@ jobs:
 
       - name: Generate Import Cache & UIDs
         run: |
-          godot --headless --editor --quit-after 200
+          godot --headless --import
 
-      - name: Run Headless Performance Gate
+      - name: Run Headless CPU Simulation Gate
         run: |
-          godot --headless --rendering-driver opengl3 res://tools/benchmark_main.tscn
+          godot --headless res://tools/benchmark_main.tscn
 
       - name: Upload Performance Report
         if: always()
