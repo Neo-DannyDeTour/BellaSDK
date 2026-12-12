@@ -54,6 +54,7 @@ func test_oil_spill_path_contracts() -> void:
 
 ## Verifies [PoweredLight3D] enums, constants, signals, power, and flicker contracts.
 func test_powered_light_3d_contracts() -> void:
+	assert_eq(PoweredLight3D.GROUP_POWERED_LIGHT, &"powered_lights")
 	assert_eq(PoweredLight3D.ASCII_A, 97)
 	assert_eq(PoweredLight3D.ASCII_M_OFFSET, 12.0)
 	assert_eq(PoweredLight3D.PRESET_PATTERNS[PoweredLight3D.FlickerPreset.NORMAL], "m")
@@ -64,6 +65,7 @@ func test_powered_light_3d_contracts() -> void:
 	var light_node: PoweredLight3D = POWERED_LIGHT_SCENE.instantiate() as PoweredLight3D
 	assert_not_null(light_node)
 	add_child_autofree(light_node)
+	assert_true(light_node.is_in_group(PoweredLight3D.GROUP_POWERED_LIGHT))
 	assert_has_signal(light_node, &"powered_on")
 	assert_has_signal(light_node, &"powered_off")
 

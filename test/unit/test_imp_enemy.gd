@@ -346,6 +346,92 @@ func test_imp_powered_light_flicker_and_restore() -> void:
 	)
 
 
+## Verifies PoweredLight3D joins GROUP_POWERED_LIGHT and restores on range exit and tree exit.
+func test_imp_powered_light_group_membership_and_restore_on_exit() -> void:
+	assert_eq(PoweredLight3D.GROUP_POWERED_LIGHT, &"powered_lights")
+	assert_false(
+		imp.has_method(&"_gather_powered_lights"),
+		"EnemyImp must not retain full-tree DFS helper _gather_powered_lights."
+	)
+
+	var light_rig: PoweredLight3D = _create_mock_powered_light(Vector3(2.0, 0.0, 0.0))
+	assert_true(
+		light_rig.is_in_group(PoweredLight3D.GROUP_POWERED_LIGHT),
+		"Runtime PoweredLight3D must register in PoweredLight3D.GROUP_POWERED_LIGHT."
+	)
+
+	imp._update_nearby_lights()
+	assert_true(
+		EnemyImp.FLICKER_CHOICES.has(int(light_rig.flicker_preset)),
+		"Nearby PoweredLight3D should switch to a preset from FLICKER_CHOICES."
+	)
+
+	# Moving outside light_flicker_radius must restore the original preset.
+	imp.position = Vector3(imp.light_flicker_radius + 5.0, 0.0, 0.0)
+	imp._update_nearby_lights()
+	assert_eq(
+		light_rig.flicker_preset,
+		PoweredLight3D.FlickerPreset.NORMAL,
+		"PoweredLight3D must restore its original preset when imp leaves radius."
+	)
+
+	# Re-entering range flickers again, and removing imp from tree restores it.
+	imp.position = Vector3.ZERO
+	imp._update_nearby_lights()
+	assert_ne(light_rig.flicker_preset, PoweredLight3D.FlickerPreset.NORMAL)
+
+	_test_root.remove_child(imp)
+	assert_eq(
+		light_rig.flicker_preset,
+		PoweredLight3D.FlickerPreset.NORMAL,
+		"PoweredLight3D must restore its original preset when imp exits the tree."
+	)
+	imp.free()
+	imp = null
+
+
+## Verifies group-based light lookup stays fast on a 1820-node scene with 3 active Imps.
+func test_imp_update_nearby_lights_scales_with_group_not_tree_size() -> void:
+	var near_light_a: PoweredLight3D = _create_mock_powered_light(Vector3(2.0, 0.0, 0.0))
+	var near_light_b: PoweredLight3D = _create_mock_powered_light(Vector3(-2.0, 0.0, 0.0))
+	var far_light_a: PoweredLight3D = _create_mock_powered_light(Vector3(50.0, 0.0, 0.0))
+	var far_light_b: PoweredLight3D = _create_mock_powered_light(Vector3(-50.0, 0.0, 0.0))
+
+	var ally1: EnemyImp = EnemyImp.new()
+	var ally2: EnemyImp = EnemyImp.new()
+	ally1.position = Vector3(1.0, 0.0, 0.0)
+	ally2.position = Vector3(-1.0, 0.0, 0.0)
+	_test_root.add_child(ally1)
+	_test_root.add_child(ally2)
+
+	var filler_root: Node3D = Node3D.new()
+	_test_root.add_child(filler_root)
+	for _i: int in range(1800):
+		filler_root.add_child(Node3D.new())
+
+	var imps: Array[EnemyImp] = [imp, ally1, ally2]
+	for actor: EnemyImp in imps:
+		actor._update_nearby_lights()
+
+	assert_ne(near_light_a.flicker_preset, PoweredLight3D.FlickerPreset.NORMAL)
+	assert_ne(near_light_b.flicker_preset, PoweredLight3D.FlickerPreset.NORMAL)
+	assert_eq(far_light_a.flicker_preset, PoweredLight3D.FlickerPreset.NORMAL)
+	assert_eq(far_light_b.flicker_preset, PoweredLight3D.FlickerPreset.NORMAL)
+
+	var iterations: int = 50
+	var start_usec: int = Time.get_ticks_usec()
+	for _iter: int in range(iterations):
+		for actor: EnemyImp in imps:
+			actor._update_nearby_lights()
+	var elapsed_usec: int = Time.get_ticks_usec() - start_usec
+	var avg_tick_usec: float = float(elapsed_usec) / float(iterations)
+	assert_lt(
+		avg_tick_usec,
+		1000.0,
+		"Group-based _update_nearby_lights for 3 Imps on 1800+ filler nodes must stay under 1 ms."
+	)
+
+
 ## Verifies water dive-bomb explodes, electrifies submerged player, and kills the imp.
 func test_imp_water_dive_bomb_electrifies_and_dies() -> void:
 	var water_node: Node3D = Node3D.new()
