@@ -91,3 +91,296 @@ func test_is_action_just_released() -> void:
 	var result_var: Variant = input_manager.call("is_action_just_released", &"test_action")
 	var is_released: bool = result_var if result_var is bool else false
 	assert_true(is_released, "Should return true for action released this frame.")
+
+
+## Cleans up temporary test actions added to [InputMap] during tests.
+func after_each() -> void:
+	var temp_actions: Array[StringName] = [
+		&"test_action",
+		&"test_single_tap",
+		&"test_hold",
+		&"test_chord",
+		&"test_ordered_chord",
+		&"test_remap_action",
+		&"ui_test_ignored",
+	]
+	for action: StringName in temp_actions:
+		if InputMap.has_action(action):
+			InputMap.erase_action(action)
+
+
+## Creates a key [InputEventKey] with matching physical and logical keycodes.
+func _make_key_event(key: Key, pressed: bool, phys_key: Key = KEY_NONE) -> InputEventKey:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.keycode = key
+	ev.physical_keycode = phys_key if phys_key != KEY_NONE else key
+	ev.pressed = pressed
+	return ev
+
+
+## Creates a mouse button [InputEventMouseButton].
+func _make_mouse_event(button: MouseButton, pressed: bool) -> InputEventMouseButton:
+	var ev: InputEventMouseButton = InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = pressed
+	return ev
+
+
+## Verifies rebuild_binding_cache() indexes non-ui_ actions and all chord keys while skipping ui_*.
+func test_rebuild_binding_cache_indexes_non_ui_actions() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"ui_test_ignored")
+	InputMap.action_add_event(&"ui_test_ignored", _make_key_event(KEY_F12, true))
+
+	InputMap.add_action(&"test_single_tap")
+	InputMap.action_add_event(&"test_single_tap", _make_key_event(KEY_J, true))
+
+	InputMap.add_action(&"test_ordered_chord")
+	var chord_ev: InputEventKey = _make_key_event(KEY_1, true)
+	chord_ev.set_meta("gesture", "ordered_chord")
+	chord_ev.set_meta("chord_keys", [KEY_QUOTELEFT, KEY_1])
+	InputMap.action_add_event(&"test_ordered_chord", chord_ev)
+
+	input_manager.call("rebuild_binding_cache")
+
+	var by_action_var: Variant = input_manager.get("_bindings_by_action")
+	var by_action: Dictionary = by_action_var if by_action_var is Dictionary else {}
+	assert_false(by_action.has(&"ui_test_ignored"), "ui_* actions must be excluded from cache.")
+	assert_true(by_action.has(&"test_single_tap"), "Standard action must be indexed by action.")
+	assert_true(by_action.has(&"test_ordered_chord"), "Ordered chord must be indexed by action.")
+
+	var by_event_var: Variant = input_manager.get("_bindings_by_event_id")
+	var by_event: Dictionary = by_event_var if by_event_var is Dictionary else {}
+	assert_true(by_event.has(KEY_J), "Standard key must be indexed under its event_id.")
+	assert_true(by_event.has(KEY_QUOTELEFT), "Ordered chord modifier must be indexed.")
+	assert_true(by_event.has(KEY_1), "Ordered chord trigger key must be indexed.")
+
+
+## Verifies cached O(1) _input() and polling for primary key and secondary mouse slots.
+func test_cached_single_tap_and_polling() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_single_tap")
+	InputMap.action_add_event(&"test_single_tap", _make_key_event(KEY_J, true))
+	InputMap.action_add_event(&"test_single_tap", _make_mouse_event(MOUSE_BUTTON_RIGHT, true))
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void: triggered.append("%s:%s" % [action, gesture])
+	)
+
+	input_manager.call("_input", _make_key_event(KEY_J, true))
+	assert_true(
+		triggered.has("test_single_tap:single_tap"), "Primary key press should dispatch single_tap."
+	)
+	assert_true(
+		bool(input_manager.call("is_action_active", &"test_single_tap")),
+		"is_action_active should be true while primary key is held."
+	)
+	assert_true(
+		bool(input_manager.call("is_action_pressed", &"test_single_tap")),
+		"is_action_pressed should be true while primary key is held."
+	)
+
+	input_manager.call("_input", _make_key_event(KEY_J, false))
+	assert_false(
+		bool(input_manager.call("is_action_active", &"test_single_tap")),
+		"is_action_active should be false after release."
+	)
+	assert_false(
+		bool(input_manager.call("is_action_pressed", &"test_single_tap")),
+		"is_action_pressed should be false after release."
+	)
+
+	input_manager.call("_input", _make_mouse_event(MOUSE_BUTTON_RIGHT, true))
+	assert_true(
+		bool(input_manager.call("is_action_pressed", &"test_single_tap")),
+		"Secondary mouse binding should report pressed."
+	)
+	input_manager.call("_input", _make_mouse_event(MOUSE_BUTTON_RIGHT, false))
+	assert_false(
+		bool(input_manager.call("is_action_pressed", &"test_single_tap")),
+		"Secondary mouse binding should report released."
+	)
+
+
+## Verifies hold gestures (such as weapon_inspect) preserve threshold behavior with the cache.
+func test_cached_hold_gesture_behavior() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_hold")
+	var hold_ev: InputEventKey = _make_key_event(KEY_K, true)
+	hold_ev.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_ev)
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void: triggered.append("%s:%s" % [action, gesture])
+	)
+
+	input_manager.call("_input", _make_key_event(KEY_K, true))
+	assert_false(
+		triggered.has("test_hold:hold"), "Hold gesture must not trigger immediately on press."
+	)
+
+	input_manager.call("_process", 0.50)
+	assert_true(
+		triggered.has("test_hold:hold"),
+		"Hold gesture should trigger after exceeding HOLD_THRESHOLD."
+	)
+	input_manager.call("_input", _make_key_event(KEY_K, false))
+
+
+## Verifies ordered chords and deduplication when physical_keycode and keycode both match a chord.
+func test_cached_ordered_chord_and_deduplication() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_ordered_chord")
+	var chord_ev: InputEventKey = _make_key_event(KEY_9, true)
+	chord_ev.set_meta("gesture", "ordered_chord")
+	chord_ev.set_meta("chord_keys", [KEY_QUOTELEFT, KEY_9])
+	InputMap.action_add_event(&"test_ordered_chord", chord_ev)
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered_chords: Array[String] = []
+	var count_cb: Callable = func(action: String, gesture: String) -> void:
+		if action == "test_ordered_chord" and gesture == "ordered_chord":
+			triggered_chords.append(action)
+	input_manager.connect("action_triggered", count_cb)
+
+	# Pressing trigger key without modifier must not fire ordered chord.
+	input_manager.call("_input", _make_key_event(KEY_9, true))
+	input_manager.call("_input", _make_key_event(KEY_9, false))
+	assert_eq(triggered_chords.size(), 0, "Ordered chord must not trigger without modifier held.")
+
+	# Hold modifier then press trigger with distinct physical/logical IDs both in chord_keys.
+	input_manager.call("_input", _make_key_event(KEY_QUOTELEFT, true))
+	var dual_id_event: InputEventKey = _make_key_event(KEY_9, true, KEY_QUOTELEFT)
+	var event_ids_var: Variant = input_manager.call("_get_event_ids", dual_id_event)
+	var event_ids: Array[int] = []
+	if event_ids_var is Array:
+		for eid: Variant in event_ids_var:
+			if eid is int:
+				event_ids.append(eid)
+	var input_id: int = int(input_manager.call("_get_unique_event_id", dual_id_event))
+	var matches_var: Variant = input_manager.call("_get_bindings_for_event", input_id, event_ids)
+	var matched_chord_entries: int = 0
+	if matches_var is Array:
+		for raw_entry: Variant in matches_var:
+			if raw_entry is Object:
+				var entry_obj: Object = raw_entry
+				if entry_obj.get("action") == &"test_ordered_chord":
+					matched_chord_entries += 1
+	assert_eq(
+		matched_chord_entries,
+		1,
+		"Distinct physical/logical keycodes matching the same chord must be deduplicated."
+	)
+
+	input_manager.call("_input", _make_key_event(KEY_9, true))
+	assert_eq(
+		triggered_chords.size(), 1, "Ordered chord should trigger once when modifier is held."
+	)
+	assert_true(
+		bool(input_manager.call("is_action_active", &"test_ordered_chord")),
+		"Ordered chord should report active while both keys are held."
+	)
+
+	input_manager.call("_input", _make_key_event(KEY_9, false))
+	input_manager.call("_input", _make_key_event(KEY_QUOTELEFT, false))
+
+
+## Verifies cache invalidation after remapping, clearing a slot, and rebuilding defaults.
+func test_cache_invalidation_on_remap_clear_and_reset() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_remap_action")
+	InputMap.action_add_event(&"test_remap_action", _make_key_event(KEY_J, true))
+	input_manager.call("rebuild_binding_cache")
+
+	# Remap primary slot from KEY_J to KEY_L and add secondary slot KEY_M.
+	InputMap.action_erase_events(&"test_remap_action")
+	InputMap.action_add_event(&"test_remap_action", _make_key_event(KEY_L, true))
+	InputMap.action_add_event(&"test_remap_action", _make_key_event(KEY_M, true))
+	input_manager.call("rebuild_binding_cache")
+
+	input_manager.call("_input", _make_key_event(KEY_J, true))
+	assert_false(
+		bool(input_manager.call("is_action_pressed", &"test_remap_action")),
+		"Old primary key must not activate action after remap."
+	)
+	input_manager.call("_input", _make_key_event(KEY_J, false))
+
+	input_manager.call("_input", _make_key_event(KEY_L, true))
+	assert_true(
+		bool(input_manager.call("is_action_pressed", &"test_remap_action")),
+		"Remapped primary key must activate action immediately."
+	)
+	input_manager.call("_input", _make_key_event(KEY_L, false))
+
+	input_manager.call("_input", _make_key_event(KEY_M, true))
+	assert_true(
+		bool(input_manager.call("is_action_pressed", &"test_remap_action")),
+		"Remapped secondary key must activate action immediately."
+	)
+	input_manager.call("_input", _make_key_event(KEY_M, false))
+
+	# Clear primary slot (leaving only KEY_M).
+	InputMap.action_erase_events(&"test_remap_action")
+	InputMap.action_add_event(&"test_remap_action", _make_key_event(KEY_M, true))
+	input_manager.call("rebuild_binding_cache")
+
+	input_manager.call("_input", _make_key_event(KEY_L, true))
+	assert_false(
+		bool(input_manager.call("is_action_pressed", &"test_remap_action")),
+		"Cleared slot key must no longer activate action."
+	)
+	input_manager.call("_input", _make_key_event(KEY_L, false))
+
+
+## Microbenchmark verifying O(1) cached lookup correctness and recording 1,000-op timings.
+func test_cached_lookup_benchmark() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_single_tap")
+	InputMap.action_add_event(&"test_single_tap", _make_key_event(KEY_J, true))
+	input_manager.call("rebuild_binding_cache")
+
+	var press_ev: InputEventKey = _make_key_event(KEY_J, true)
+	var release_ev: InputEventKey = _make_key_event(KEY_J, false)
+
+	var t0: int = Time.get_ticks_usec()
+	for _i: int in range(500):
+		input_manager.call("_input", press_ev)
+		input_manager.call("_input", release_ev)
+	var t1: int = Time.get_ticks_usec()
+	var input_ms: float = float(t1 - t0) / 1000.0
+
+	input_manager.call("_input", press_ev)
+	var active_count: int = 0
+	var t2: int = Time.get_ticks_usec()
+	for _i: int in range(500):
+		if bool(input_manager.call("is_action_active", &"test_single_tap")):
+			active_count += 1
+		if bool(input_manager.call("is_action_pressed", &"test_single_tap")):
+			active_count += 1
+	var t3: int = Time.get_ticks_usec()
+	var poll_ms: float = float(t3 - t2) / 1000.0
+	input_manager.call("_input", release_ev)
+
+	print(
+		(
+			"TestGestureInputManager Benchmark: 1000_events=%.3fms 1000_polls=%.3fms"
+			% [input_ms, poll_ms]
+		)
+	)
+	assert_eq(active_count, 1000, "All 1,000 cached polls while held should return true.")
+	assert_false(
+		bool(input_manager.call("is_action_active", &"test_single_tap")),
+		"Action should be inactive after final release."
+	)

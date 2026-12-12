@@ -19,6 +19,25 @@ const MASH_TAP_COUNT: int = 3
 ## Duration in seconds an input trigger is preserved in the buffer queue.
 const BUFFER_DURATION: float = 0.20
 
+
+## Pre-indexed binding record for O(1) input event and action polling lookups.
+class BindingEntry:
+	extends RefCounted
+
+	var action: StringName
+	var gesture: String
+	var chord_keys: Array[int]
+	var event_id: int
+
+	func _init(
+		p_action: StringName, p_gesture: String, p_chord_keys: Array[int], p_event_id: int
+	) -> void:
+		action = p_action
+		gesture = p_gesture
+		chord_keys = p_chord_keys
+		event_id = p_event_id
+
+
 ## Internal tracking state for active physical inputs.
 var _active_inputs: Dictionary[String, Dictionary] = {}
 
@@ -34,6 +53,12 @@ var _held_keys: Dictionary[int, bool] = {}
 ## Circular buffer tracking recent action timestamps for input buffering.
 var _input_buffer: Dictionary[StringName, float] = {}
 
+## Pre-indexed bindings keyed by physical key/button ID for O(1) event resolution.
+var _bindings_by_event_id: Dictionary[int, Array] = {}
+
+## Pre-indexed bindings keyed by action name for O(1) polling checks.
+var _bindings_by_action: Dictionary[StringName, Array] = {}
+
 ## Pre-allocated scratch array for expiring tracking dictionary keys without per-frame allocations.
 var _keys_to_remove: Array[String] = []
 
@@ -44,7 +69,48 @@ var _action_keys_to_remove: Array[StringName] = []
 ## Lifecycle method called when the node enters the scene tree.
 func _ready() -> void:
 	print("System: GestureInputManager initialized.")
+	rebuild_binding_cache()
 	set_process(false)
+
+
+## Rebuilds the indexed binding lookup tables from the current [InputMap].
+func rebuild_binding_cache() -> void:
+	_bindings_by_event_id.clear()
+	_bindings_by_action.clear()
+
+	for action: StringName in InputMap.get_actions():
+		if action.begins_with("ui_"):
+			continue
+
+		var action_entries: Array[BindingEntry] = []
+		for bound_event: InputEvent in InputMap.action_get_events(action):
+			var gesture: String = "single_tap"
+			if bound_event.has_meta("gesture"):
+				var g_meta: Variant = bound_event.get_meta("gesture")
+				if g_meta is String:
+					gesture = g_meta
+
+			var chord_keys: Array[int] = []
+			if bound_event.has_meta("chord_keys"):
+				var c_meta: Variant = bound_event.get_meta("chord_keys")
+				if c_meta is Array:
+					var raw_chord: Array = c_meta
+					for raw_key: Variant in raw_chord:
+						if raw_key is int:
+							chord_keys.append(raw_key)
+
+			var event_id: int = _get_unique_event_id(bound_event)
+			var entry: BindingEntry = BindingEntry.new(action, gesture, chord_keys, event_id)
+			action_entries.append(entry)
+
+			if (gesture == "chord" or gesture == "ordered_chord") and not chord_keys.is_empty():
+				for key_id: int in chord_keys:
+					_add_event_binding(key_id, entry)
+			elif event_id != -1:
+				_add_event_binding(event_id, entry)
+
+		if not action_entries.is_empty():
+			_bindings_by_action[action] = action_entries
 
 
 ## Frame lifecycle method updating gesture timers and expiring buffered inputs.
@@ -146,24 +212,18 @@ func _input(event: InputEvent) -> void:
 	var event_ids: Array[int] = _get_event_ids(event)
 	var is_pressed: bool = event.is_pressed()
 
-	var matching_bindings: Array[Dictionary] = _get_actions_for_event(event)
+	var matching_bindings: Array[BindingEntry] = _get_bindings_for_event(input_id, event_ids)
 
 	if is_pressed:
 		var consumed_by_chord: bool = false
 
-		for binding_info: Dictionary in matching_bindings:
-			var raw_gest_chord: Variant = binding_info.get("gesture", "")
-			var gesture_type: String = raw_gest_chord if raw_gest_chord is String else ""
-			var chord_keys: Array = []
-			var chord_var: Variant = binding_info.get("chord_keys", [])
-			if chord_var is Array:
-				chord_keys = chord_var
-			var raw_act_chord: Variant = binding_info.get("action", &"")
-			var action: StringName = raw_act_chord if raw_act_chord is StringName else &""
+		for binding: BindingEntry in matching_bindings:
+			var gesture_type: String = binding.gesture
+			var chord_keys: Array[int] = binding.chord_keys
+			var action: StringName = binding.action
 
 			if gesture_type == "ordered_chord" and not chord_keys.is_empty():
-				var trigger_var: Variant = chord_keys[chord_keys.size() - 1]
-				var trigger_key: int = trigger_var if trigger_var is int else -1
+				var trigger_key: int = chord_keys[chord_keys.size() - 1]
 				if event_ids.has(trigger_key) and _are_modifier_keys_held(chord_keys):
 					print("System: Ordered chord validated: ", action)
 					_dispatch_action(action, "ordered_chord")
@@ -181,11 +241,9 @@ func _input(event: InputEvent) -> void:
 		if consumed_by_chord:
 			return
 
-		for binding_info: Dictionary in matching_bindings:
-			var raw_act_press: Variant = binding_info.get("action", &"")
-			var action: StringName = raw_act_press if raw_act_press is StringName else &""
-			var raw_gest_press: Variant = binding_info.get("gesture", "")
-			var gesture_type: String = raw_gest_press if raw_gest_press is String else ""
+		for binding: BindingEntry in matching_bindings:
+			var action: StringName = binding.action
+			var gesture_type: String = binding.gesture
 			var tracking_key: String = "%d_%s" % [input_id, action]
 
 			if gesture_type in ["chord", "ordered_chord"]:
@@ -227,11 +285,9 @@ func _input(event: InputEvent) -> void:
 		for eid: int in event_ids:
 			_held_keys.erase(eid)
 
-		for binding_info: Dictionary in matching_bindings:
-			var raw_act_rel: Variant = binding_info.get("action", &"")
-			var action: StringName = raw_act_rel if raw_act_rel is StringName else &""
-			var raw_gest_rel: Variant = binding_info.get("gesture", "")
-			var gesture_type: String = raw_gest_rel if raw_gest_rel is String else ""
+		for binding: BindingEntry in matching_bindings:
+			var action: StringName = binding.action
+			var gesture_type: String = binding.gesture
 			var tracking_key: String = "%d_%s" % [input_id, action]
 
 			_released_actions_frame[action] = Engine.get_physics_frames()
@@ -279,61 +335,14 @@ func is_action_just_triggered(action: StringName) -> bool:
 ## [param action] The input action key [StringName].
 ## Returns true if the action's gesture and key requirements are currently met.
 func is_action_active(action: StringName) -> bool:
-	if not InputMap.has_action(action):
-		return false
-
-	var events: Array[InputEvent] = InputMap.action_get_events(action)
-	for bound_event: InputEvent in events:
-		var gesture: String = "single_tap"
-		var gesture_meta: Variant = bound_event.get_meta("gesture", "single_tap")
-		if gesture_meta is String:
-			gesture = gesture_meta
-
-		var chord_keys: Array = []
-		var chord_meta: Variant = bound_event.get_meta("chord_keys", [])
-		if chord_meta is Array:
-			chord_keys = chord_meta
-
-		if gesture == "ordered_chord" and not chord_keys.is_empty():
-			if _are_chord_keys_pressed(chord_keys):
-				return true
-		elif gesture == "chord" and not chord_keys.is_empty():
-			if _are_chord_keys_pressed(chord_keys):
-				return true
-		elif gesture == "single_tap" or gesture == "":
-			if _is_event_currently_held(bound_event):
-				return true
-
-	return false
+	return _is_action_held(action)
 
 
 ## Checks if an action is currently pressed down, validating chords and gestures.
 ## [param action] The input action key [StringName] to evaluate.
 ## Returns true if all key requirements and active gestures are met.
 func is_action_pressed(action: StringName) -> bool:
-	if not InputMap.has_action(action):
-		return false
-
-	var events: Array[InputEvent] = InputMap.action_get_events(action)
-	for bound_event: InputEvent in events:
-		var gesture: String = "single_tap"
-		var gesture_meta: Variant = bound_event.get_meta("gesture", "single_tap")
-		if gesture_meta is String:
-			gesture = gesture_meta
-
-		var chord_keys: Array = []
-		var chord_meta: Variant = bound_event.get_meta("chord_keys", [])
-		if chord_meta is Array:
-			chord_keys = chord_meta
-
-		if gesture in ["chord", "ordered_chord"] and not chord_keys.is_empty():
-			if _are_chord_keys_pressed(chord_keys):
-				return true
-		elif gesture == "single_tap" or gesture == "":
-			if _is_event_currently_held(bound_event):
-				return true
-
-	return false
+	return _is_action_held(action)
 
 
 ## Checks if an action met its trigger condition during the current physics frame.
@@ -380,16 +389,48 @@ func get_axis(negative_action: StringName, positive_action: StringName) -> float
 	return Input.get_axis(negative_action, positive_action)
 
 
+## Evaluates whether any cached binding for [param action] is currently held.
+func _is_action_held(action: StringName) -> bool:
+	if not _bindings_by_action.has(action):
+		return false
+
+	var entries: Array = _bindings_by_action[action]
+	for raw_entry: Variant in entries:
+		if not (raw_entry is BindingEntry):
+			continue
+		var entry: BindingEntry = raw_entry
+		if (
+			(entry.gesture == "chord" or entry.gesture == "ordered_chord")
+			and not entry.chord_keys.is_empty()
+		):
+			if _are_chord_keys_pressed(entry.chord_keys):
+				return true
+		elif entry.gesture == "single_tap" or entry.gesture == "":
+			if entry.event_id != -1 and _held_keys.has(entry.event_id):
+				return true
+
+	return false
+
+
+## Appends a [BindingEntry] into the event-ID index bucket without duplicates.
+func _add_event_binding(event_id: int, entry: BindingEntry) -> void:
+	if not _bindings_by_event_id.has(event_id):
+		var bucket: Array[BindingEntry] = [entry]
+		_bindings_by_event_id[event_id] = bucket
+		return
+	var existing_bucket: Array = _bindings_by_event_id[event_id]
+	if not existing_bucket.has(entry):
+		existing_bucket.append(entry)
+
+
 ## Checks if all modifier keys preceding the final trigger key are held down.
 ## [param chord_keys] List of integer unique key IDs in chronological order.
 ## Returns true if all prefix keys are currently in [_held_keys].
-func _are_modifier_keys_held(chord_keys: Array) -> bool:
+func _are_modifier_keys_held(chord_keys: Array[int]) -> bool:
 	if chord_keys.size() < 2:
 		return false
 	for i: int in range(chord_keys.size() - 1):
-		var k_var: Variant = chord_keys[i]
-		var k: int = k_var if k_var is int else -1
-		if not _held_keys.has(k):
+		if not _held_keys.has(chord_keys[i]):
 			return false
 	return true
 
@@ -397,50 +438,47 @@ func _are_modifier_keys_held(chord_keys: Array) -> bool:
 ## Checks if all required keys/buttons in a chord list are currently held down.
 ## [param chord_keys] List of integer unique key IDs.
 ## Returns true if all keys are active in the held keys dictionary.
-func _are_chord_keys_pressed(chord_keys: Array) -> bool:
+func _are_chord_keys_pressed(chord_keys: Array[int]) -> bool:
 	if chord_keys.is_empty():
 		return false
-	for k: Variant in chord_keys:
-		var key_id: int = k if k is int else -1
+	for key_id: int in chord_keys:
 		if not _held_keys.has(key_id):
 			return false
 	return true
 
 
-## Matches an incoming physical input event against all registered [InputMap] bindings.
-## [param event] The [InputEvent] to test.
-## Returns an [Array] of [Dictionary] objects containing matched actions and gesture metadata.
-func _get_actions_for_event(event: InputEvent) -> Array[Dictionary]:
-	var matches: Array[Dictionary] = []
-	var event_ids: Array[int] = _get_event_ids(event)
+## Resolves cached [BindingEntry] records for precomputed hardware event IDs in O(1) time.
+## [param input_id] Primary unique event ID for standard gesture matching.
+## [param event_ids] All candidate event IDs (physical and logical keycodes) for chord matching.
+## Returns a deduplicated [Array] of matching [BindingEntry] objects.
+func _get_bindings_for_event(input_id: int, event_ids: Array[int]) -> Array[BindingEntry]:
+	var matches: Array[BindingEntry] = []
+	if event_ids.size() == 1:
+		var single_id: int = event_ids[0]
+		if _bindings_by_event_id.has(single_id):
+			var bucket: Array = _bindings_by_event_id[single_id]
+			for raw_entry: Variant in bucket:
+				if raw_entry is BindingEntry:
+					var entry: BindingEntry = raw_entry
+					var is_chord: bool = (
+						entry.gesture == "chord" or entry.gesture == "ordered_chord"
+					)
+					if is_chord or entry.event_id == input_id:
+						matches.append(entry)
+		return matches
 
-	for action: StringName in InputMap.get_actions():
-		if action.begins_with("ui_"):
+	for eid: int in event_ids:
+		if not _bindings_by_event_id.has(eid):
 			continue
-
-		for bound_event: InputEvent in InputMap.action_get_events(action):
-			var gesture: String = "single_tap"
-			var chord_keys: Array = []
-			if bound_event.has_meta("gesture"):
-				var g_meta: Variant = bound_event.get_meta("gesture")
-				if g_meta is String:
-					gesture = g_meta
-			if bound_event.has_meta("chord_keys"):
-				var c_meta: Variant = bound_event.get_meta("chord_keys")
-				if c_meta is Array:
-					chord_keys = c_meta
-
-			var is_match: bool = false
-			if gesture in ["chord", "ordered_chord"] and not chord_keys.is_empty():
-				for eid: int in event_ids:
-					if chord_keys.has(eid):
-						is_match = true
-						break
-			else:
-				is_match = _is_matching_event(event, bound_event)
-
-			if is_match:
-				matches.append({"action": action, "gesture": gesture, "chord_keys": chord_keys})
+		var bucket: Array = _bindings_by_event_id[eid]
+		for raw_entry: Variant in bucket:
+			if raw_entry is BindingEntry:
+				var entry: BindingEntry = raw_entry
+				var is_chord: bool = entry.gesture == "chord" or entry.gesture == "ordered_chord"
+				if not is_chord and entry.event_id != input_id:
+					continue
+				if not matches.has(entry):
+					matches.append(entry)
 	return matches
 
 
@@ -472,32 +510,6 @@ func _get_unique_event_id(event: InputEvent) -> int:
 		var m: InputEventMouseButton = event
 		return 100000 + m.button_index
 	return -1
-
-
-## Verifies if two physical input events correspond to identical hardware buttons.
-## [param ev1] First [InputEvent].
-## [param ev2] Second [InputEvent].
-## Returns true if matching hardware inputs.
-func _is_matching_event(ev1: InputEvent, ev2: InputEvent) -> bool:
-	if ev1 is InputEventKey and ev2 is InputEventKey:
-		var k1: InputEventKey = ev1
-		var k2: InputEventKey = ev2
-		var key1: int = k1.physical_keycode if k1.physical_keycode != KEY_NONE else k1.keycode
-		var key2: int = k2.physical_keycode if k2.physical_keycode != KEY_NONE else k2.keycode
-		return key1 == key2
-	if ev1 is InputEventMouseButton and ev2 is InputEventMouseButton:
-		var m1: InputEventMouseButton = ev1
-		var m2: InputEventMouseButton = ev2
-		return m1.button_index == m2.button_index
-	return false
-
-
-## Checks if the physical key or mouse button for an event is currently held.
-## [param event] The [InputEvent] to inspect.
-## Returns true if the event ID exists in [_held_keys].
-func _is_event_currently_held(event: InputEvent) -> bool:
-	var event_id: int = _get_unique_event_id(event)
-	return _held_keys.has(event_id)
 
 
 ## Emits action signals, updates buffered queue, and timestamps single-frame triggers.

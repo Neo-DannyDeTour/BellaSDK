@@ -249,6 +249,8 @@ func reset_to_defaults() -> void:
 					if slot_meta is int:
 						slot_id = slot_meta
 					_update_slot_button_text(btn, action_name, slot_id)
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.rebuild_binding_cache()
 
 
 ## Connects and synchronizes mouse and aim input widgets.
@@ -529,6 +531,8 @@ func _ensure_all_actions_registered() -> void:
 			if not InputMap.has_action(action):
 				print("System: Registering missing action: ", action)
 				InputMap.add_action(action)
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.rebuild_binding_cache()
 
 
 ## Configures behavior dropdowns for crouch, sprint, and valve interactions.
@@ -699,6 +703,8 @@ func _on_clear_slot_pressed(
 	_save_action_mapping(action)
 	_update_slot_button_text(primary_btn, action, 0)
 	_update_slot_button_text(secondary_btn, action, 1)
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.rebuild_binding_cache()
 
 
 ## Normalizes input string names.
@@ -946,6 +952,8 @@ func _finalize_gesture_remap(new_event: InputEvent) -> void:
 	_save_action_mapping(action_to_remap)
 	if is_instance_valid(active_btn):
 		active_btn.button_pressed = false
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.rebuild_binding_cache()
 
 
 ## Assigns an event directly to an action slot.
