@@ -29,14 +29,8 @@ var _segments: Array[MeshInstance3D] = []
 ## The shared mesh resource used by all segments to save memory.
 var _base_mesh: CylinderMesh
 
-## Visibility notifier gating tentacle per-frame updates.
-var _vis_notifier: VisibleOnScreenNotifier3D = null
-
-## Coarse timer checking camera distance while tentacle is on screen.
-var _dist_timer: Timer = null
-
-## Tracks whether the tentacle bounds are inside the camera frustum.
-var _is_on_screen: bool = false
+## Visibility and distance gate pausing tentacle per-frame updates.
+var _vis_gate: VisibilityGateComponent = null
 
 
 ## Initializes shared mesh and resolves target node using [NodeQuery].
@@ -51,7 +45,18 @@ func _ready() -> void:
 	_create_base_mesh()
 	_spawn_visual_segments()
 	set_process(false)
-	_setup_visibility_gating()
+	_vis_gate = (
+		VisibilityGateComponent
+		. attach(
+			self,
+			AABB(Vector3(-8.0, -4.0, -8.0), Vector3(16.0, 12.0, 16.0)),
+			&"TentacleVisibilityNotifier",
+			MAX_ACTIVE_DIST_SQ,
+			DIST_CHECK_INTERVAL,
+		)
+	)
+	Utilities.safe_connect(_vis_gate.active_state_changed, set_process)
+	set_process(_vis_gate.is_active)
 
 
 ## Frame execution lifecycle recalculating segments via [method MathUtils.quadratic_bezier].
@@ -122,62 +127,3 @@ func _update_visual_segment(segment: MeshInstance3D, p1: Vector3, p2: Vector3) -
 		segment.rotate_object_local(Vector3.RIGHT, PI / 2.0)
 
 	segment.scale = Vector3(1.0, dist, 1.0)
-
-
-## Configures [VisibleOnScreenNotifier3D] and coarse distance timer for gating.
-func _setup_visibility_gating() -> void:
-	var existing: Node = NodeQuery.find_first_child_of_type(self, VisibleOnScreenNotifier3D)
-	if existing is VisibleOnScreenNotifier3D:
-		_vis_notifier = existing as VisibleOnScreenNotifier3D
-	else:
-		_vis_notifier = VisibleOnScreenNotifier3D.new()
-		_vis_notifier.name = "TentacleVisibilityNotifier"
-		_vis_notifier.aabb = AABB(Vector3(-8.0, -4.0, -8.0), Vector3(16.0, 12.0, 16.0))
-		add_child(_vis_notifier, false, Node.INTERNAL_MODE_BACK)
-
-	Utilities.safe_connect(_vis_notifier.screen_entered, _on_screen_entered)
-	Utilities.safe_connect(_vis_notifier.screen_exited, _on_screen_exited)
-
-	_dist_timer = Timer.new()
-	_dist_timer.wait_time = DIST_CHECK_INTERVAL
-	_dist_timer.one_shot = false
-	_dist_timer.autostart = false
-	add_child(_dist_timer, false, Node.INTERNAL_MODE_BACK)
-	Utilities.safe_connect(_dist_timer.timeout, _evaluate_active_state)
-
-	_is_on_screen = _vis_notifier.is_on_screen()
-	if _is_on_screen:
-		_dist_timer.start()
-		_evaluate_active_state()
-
-
-## Starts distance polling when tentacle enters the camera frustum.
-func _on_screen_entered() -> void:
-	_is_on_screen = true
-	if is_instance_valid(_dist_timer) and _dist_timer.is_stopped():
-		_dist_timer.start()
-	_evaluate_active_state()
-
-
-## Sleeps tentacle updates when leaving the camera frustum.
-func _on_screen_exited() -> void:
-	_is_on_screen = false
-	if is_instance_valid(_dist_timer):
-		_dist_timer.stop()
-	set_process(false)
-
-
-## Evaluates camera distance to gate [method _process] within active range.
-func _evaluate_active_state() -> void:
-	if not _is_on_screen or not is_inside_tree():
-		set_process(false)
-		return
-	var vp: Viewport = get_viewport()
-	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
-	if not is_instance_valid(cam):
-		set_process(false)
-		return
-	var within_range: bool = (
-		global_position.distance_squared_to(cam.global_position) <= MAX_ACTIVE_DIST_SQ
-	)
-	set_process(within_range)

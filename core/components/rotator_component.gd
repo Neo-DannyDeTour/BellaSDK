@@ -23,15 +23,24 @@ var _initial_speed: float = 5.0
 ## Active tween decelerating [member speed] to zero.
 var _decel_tween: Tween = null
 
-## Visibility notifier gating off-screen continuous rotation.
-var _vis_notifier: VisibleOnScreenNotifier3D = null
+## Visibility gate component pausing off-screen continuous rotation.
+var _vis_gate: VisibilityGateComponent = null
 
 
 ## Disables processing until visible inside the active camera frustum.
 func _ready() -> void:
 	_initial_speed = speed
 	set_process(false)
-	_setup_visibility_gating()
+	_vis_gate = (
+		VisibilityGateComponent
+		. attach(
+			self,
+			AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0)),
+			&"RotatorVisibilityNotifier",
+		)
+	)
+	Utilities.safe_connect(_vis_gate.visibility_changed, _on_visibility_changed)
+	set_process(is_running and _vis_gate.is_on_screen)
 
 
 ## Kills any active deceleration tween when leaving the scene tree.
@@ -61,7 +70,7 @@ func power_on() -> void:
 	if is_zero_approx(speed) and not is_zero_approx(_initial_speed):
 		speed = _initial_speed
 	is_running = true
-	var on_screen: bool = not is_instance_valid(_vis_notifier) or _vis_notifier.is_on_screen()
+	var on_screen: bool = not is_instance_valid(_vis_gate) or _vis_gate.is_on_screen
 	set_process(on_screen)
 
 
@@ -98,28 +107,14 @@ func _on_decel_finished() -> void:
 	rotation_stopped.emit()
 
 
-## Configures [VisibleOnScreenNotifier3D] to sleep rotation when off-screen.
-func _setup_visibility_gating() -> void:
-	var existing: Node = NodeQuery.find_first_child_of_type(self, VisibleOnScreenNotifier3D)
-	if existing is VisibleOnScreenNotifier3D:
-		_vis_notifier = existing as VisibleOnScreenNotifier3D
-	else:
-		_vis_notifier = VisibleOnScreenNotifier3D.new()
-		_vis_notifier.name = "RotatorVisibilityNotifier"
-		_vis_notifier.aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
-		add_child(_vis_notifier)
-
-	Utilities.safe_connect(_vis_notifier.screen_entered, _on_screen_entered)
-	Utilities.safe_connect(_vis_notifier.screen_exited, _on_screen_exited)
-	set_process(is_running and _vis_notifier.is_on_screen())
+## Updates rotation processing when camera frustum visibility changes.
+func _on_visibility_changed(on_screen: bool) -> void:
+	set_process(is_running and on_screen)
 
 
 ## Resumes rotation when entering the camera frustum if running.
 func _on_screen_entered() -> void:
+	if is_instance_valid(_vis_gate):
+		_vis_gate.set_on_screen(true)
 	if is_running:
 		set_process(true)
-
-
-## Pauses rotation when leaving the camera frustum.
-func _on_screen_exited() -> void:
-	set_process(false)
