@@ -141,6 +141,8 @@ func _notification(what: int) -> void:
 func ensure_default_actions() -> void:
 	_ensure_default_weapon_actions()
 	_ensure_default_debug_chord_actions()
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.rebuild_binding_cache()
 
 
 ## Writes setting to memory and queues debounced disk write.
@@ -408,6 +410,9 @@ func _apply_input_mappings() -> void:
 			InputMap.action_erase_events(action)
 			var single_event: InputEvent = saved_data
 			InputMap.action_add_event(action, single_event)
+
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.rebuild_binding_cache()
 
 
 ## Restarts the save debounce countdown to bundle closely timed writes together.
