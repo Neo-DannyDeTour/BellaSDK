@@ -36,12 +36,10 @@ jobs:
           lfs: true
 
       - name: Setup Godot Engine
-        uses: chickensoft-games/setup-godot@v2
+        uses: ./.github/actions/setup-godot-env
         with:
-          # Verify this matches your local Godot version (e.g., 4.3, 4.2.2)
-          version: "4.7.1"
-          use-dotnet: false
-          include-templates: true
+          godot-version: "4.7.1"
+          include-templates: "true"
 
       - name: Create Export Directory
         run: mkdir -p "build/${{ matrix.artifact_name }}"
