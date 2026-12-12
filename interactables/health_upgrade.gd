@@ -29,18 +29,14 @@ func _ready() -> void:
 		prompt_label.hide()
 
 	if is_instance_valid(interact_component):
-		if interact_component.has_signal("hover_cursor"):
-			interact_component.connect("hover_cursor", _on_focused)
-		elif interact_component.has_signal("focused"):
-			interact_component.connect("focused", _on_focused)
-
-		if interact_component.has_signal("unhover_cursor"):
-			interact_component.connect("unhover_cursor", _on_unfocused)
-		elif interact_component.has_signal("unfocused"):
-			interact_component.connect("unfocused", _on_unfocused)
-
-		if interact_component.has_signal("interacted"):
-			interact_component.connect("interacted", _on_interacted)
+		var typed_interact: InteractComponent = interact_component as InteractComponent
+		if is_instance_valid(typed_interact):
+			if not typed_interact.focused.is_connected(_on_focused):
+				typed_interact.focused.connect(_on_focused)
+			if not typed_interact.unfocused.is_connected(_on_unfocused):
+				typed_interact.unfocused.connect(_on_unfocused)
+			if not typed_interact.interacted.is_connected(_on_interacted):
+				typed_interact.interacted.connect(_on_interacted)
 	else:
 		print("HealthUpgrade: _ready() - Missing InteractComponent reference!")
 

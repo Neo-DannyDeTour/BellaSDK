@@ -9,7 +9,7 @@ const REPORT_PATH: String = "user://test_reports/report.json"
 const GLOBAL_TIMEOUT_SEC: float = 45.0
 
 ## Instantiated [VisualTestGrid] scene root.
-var _grid: Node3D = null
+var _grid: VisualTestGrid = null
 
 ## Accumulated elapsed seconds for timeout enforcement.
 var _elapsed_sec: float = 0.0
@@ -28,13 +28,13 @@ func _initialize() -> void:
 		return
 
 	var inst: Node = packed.instantiate()
-	if not (inst is Node3D) or not inst.has_signal("all_tests_completed"):
+	if not (inst is VisualTestGrid):
 		push_error("RunVisualTests: Root node is not VisualTestGrid.")
 		quit(1)
 		return
 
-	_grid = inst as Node3D
-	_grid.connect("all_tests_completed", _on_all_tests_completed)
+	_grid = inst as VisualTestGrid
+	_grid.all_tests_completed.connect(_on_all_tests_completed)
 	root.add_child(_grid)
 
 
