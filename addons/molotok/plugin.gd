@@ -23,6 +23,7 @@ var _sync_snap_enabled: bool = true
 
 ## Initializes dock, left icon rail, gizmo plugin, shortcuts, brush tool, and 3D input.
 func _enter_tree() -> void:
+	MolotokCatalog.ensure_project_settings()
 	_shortcuts = MolotokShortcuts.new()
 	_shortcuts.load_from_config()
 

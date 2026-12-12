@@ -65,6 +65,7 @@ const COLUMN_WIDTH_PAD: int = 20
 
 var _toolbar: HFlowContainer = null
 var _root_option: OptionButton = null
+var _type_option: OptionButton = null
 var _category_option: OptionButton = null
 var _search_edit: LineEdit = null
 var _grid_dec_btn: Button = null
@@ -249,17 +250,19 @@ func _build_toolbar() -> void:
 	add_child(_toolbar)
 
 	_root_option = OptionButton.new()
-	_root_option.tooltip_text = "Prefab Root Folder"
-	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
-	for idx: int in range(presets.size()):
-		var preset: Dictionary = presets[idx]
-		var label: String = _get_str(preset, "label")
-		var root_id: String = _get_str(preset, "id")
-		_root_option.add_item(label, idx)
-		_root_option.set_item_metadata(idx, root_id)
-	_root_option.select(0)
+	_root_option.tooltip_text = "Asset Root Folder"
+	_rebuild_root_options(MolotokCatalog.ROOT_ALL)
 	_root_option.item_selected.connect(_on_root_selected)
 	_toolbar.add_child(_root_option)
+
+	_type_option = OptionButton.new()
+	_type_option.tooltip_text = "Filter by Asset Type"
+	for idx: int in range(MolotokCatalog.ASSET_TYPE_FILTERS.size()):
+		var type_label: String = MolotokCatalog.ASSET_TYPE_FILTERS[idx]
+		_type_option.add_item(type_label, idx)
+	_type_option.select(0)
+	_type_option.item_selected.connect(_on_type_selected)
+	_toolbar.add_child(_type_option)
 
 	_category_option = OptionButton.new()
 	_category_option.tooltip_text = "Filter by Category"
@@ -268,7 +271,7 @@ func _build_toolbar() -> void:
 	_toolbar.add_child(_category_option)
 
 	_search_edit = LineEdit.new()
-	_search_edit.placeholder_text = "Filter prefabs (drag to 3D)..."
+	_search_edit.placeholder_text = "Filter assets (drag to 3D)..."
 	_search_edit.clear_button_enabled = true
 	_search_edit.custom_minimum_size = Vector2(150.0, 0.0)
 	_search_edit.text_changed.connect(_on_search_changed)
@@ -480,10 +483,34 @@ func _refresh_catalog(clear_previews: bool) -> void:
 		_preview_cache.clear()
 		if is_instance_valid(_thumb_renderer):
 			_thumb_renderer.clear_disk_cache()
+	var prev_root_id: String = _get_selected_root_id()
+	_rebuild_root_options(prev_root_id)
 	var root_id: String = _get_selected_root_id()
 	_current_entries = MolotokCatalog.scan_root(root_id)
-	_populate_categories(_current_entries)
+	_populate_categories(_get_type_filtered_entries())
 	_populate_asset_list()
+
+
+## Rebuilds the root dropdown from [method MolotokCatalog.get_root_presets], preserving selection.
+func _rebuild_root_options(preferred_root_id: String = "") -> void:
+	if not is_instance_valid(_root_option):
+		return
+	var target_id: String = preferred_root_id
+	if target_id.is_empty():
+		target_id = MolotokCatalog.ROOT_ALL
+	_root_option.clear()
+	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
+	var select_idx: int = 0
+	for idx: int in range(presets.size()):
+		var preset: Dictionary = presets[idx]
+		var label: String = _get_str(preset, "label")
+		var root_id: String = _get_str(preset, "id")
+		_root_option.add_item(label, idx)
+		_root_option.set_item_metadata(idx, root_id)
+		if root_id == target_id:
+			select_idx = idx
+	if _root_option.item_count > 0:
+		_root_option.select(select_idx)
 
 
 ## Rebuilds the category OptionButton from scanned [param entries].
@@ -514,11 +541,11 @@ func _populate_asset_list() -> void:
 	var selected_cat: String = "All Categories"
 	if is_instance_valid(_category_option) and _category_option.selected >= 0:
 		selected_cat = _category_option.get_item_text(_category_option.selected)
+	var selected_type: String = _get_selected_asset_type()
 	var query: String = _search_edit.text if is_instance_valid(_search_edit) else ""
 	var filtered: Array[Dictionary] = MolotokCatalog.filter_entries(
-		_current_entries, selected_cat, query
+		_current_entries, selected_cat, query, selected_type
 	)
-	var fallback_icon: Texture2D = _get_fallback_icon()
 	if is_instance_valid(_thumb_renderer):
 		_thumb_renderer.clear_queue()
 
@@ -527,26 +554,64 @@ func _populate_asset_list() -> void:
 		var entry_name: String = _get_str(entry, "name")
 		var cat: String = _get_str(entry, "category")
 		var root_lbl: String = _get_str(entry, "root_label")
-		var icon_tex: Texture2D = fallback_icon
+		var resource_kind: String = _get_str(entry, "resource_kind")
+		var icon_tex: Texture2D = _get_fallback_icon_for_entry(entry)
 		if _preview_cache.has(path):
 			icon_tex = _preview_cache[path]
 		elif is_instance_valid(_thumb_renderer):
 			_thumb_renderer.request_thumbnail(path)
 		var item_idx: int = _asset_list.add_item(entry_name, icon_tex)
 		_asset_list.set_item_metadata(item_idx, path)
-		_asset_list.set_item_tooltip(
-			item_idx, "%s (%s - %s)\nDrag into 3D viewport\n%s" % [entry_name, root_lbl, cat, path]
+		var drag_hint: String = (
+			"Drag onto a 3D mesh surface"
+			if resource_kind == "material"
+			else "Drag into 3D viewport"
 		)
+		_asset_list.set_item_tooltip(
+			item_idx, "%s (%s - %s)\n%s\n%s" % [entry_name, root_lbl, cat, drag_hint, path]
+		)
+
+	if is_instance_valid(_status_label):
+		_status_label.text = "%d / %d assets" % [filtered.size(), _current_entries.size()]
 
 
 ## Returns the currently selected root preset identifier.
 func _get_selected_root_id() -> String:
 	if not is_instance_valid(_root_option) or _root_option.selected < 0:
-		return "prefabs"
+		return MolotokCatalog.ROOT_ALL
 	var raw_meta: Variant = _root_option.get_item_metadata(_root_option.selected)
 	if raw_meta is String:
 		return raw_meta
-	return "prefabs"
+	return MolotokCatalog.ROOT_ALL
+
+
+## Returns the currently selected asset type filter string.
+func _get_selected_asset_type() -> String:
+	if not is_instance_valid(_type_option) or _type_option.selected < 0:
+		return MolotokCatalog.TYPE_ALL
+	return _type_option.get_item_text(_type_option.selected)
+
+
+## Returns [member _current_entries] narrowed by the active asset type filter.
+func _get_type_filtered_entries() -> Array[Dictionary]:
+	return MolotokCatalog.filter_entries(
+		_current_entries, "All Categories", "", _get_selected_asset_type()
+	)
+
+
+## Returns an appropriate editor fallback icon for [param entry] before its thumbnail renders.
+func _get_fallback_icon_for_entry(entry: Dictionary) -> Texture2D:
+	var resource_kind: String = _get_str(entry, "resource_kind")
+	if resource_kind == "material":
+		var mat_icon: Texture2D = _get_editor_icon(&"StandardMaterial3D")
+		if is_instance_valid(mat_icon):
+			return mat_icon
+	var entry_path: String = _get_str(entry, "path").to_lower()
+	if entry_path.contains("/triggers/"):
+		var area_icon: Texture2D = _get_editor_icon(&"Area3D")
+		if is_instance_valid(area_icon):
+			return area_icon
+	return _get_fallback_icon()
 
 
 ## Returns the editor PackedScene icon as a fallback thumbnail when available.
@@ -587,6 +652,11 @@ func _on_thumbnail_ready(scene_path: String, tex: Texture2D) -> void:
 
 func _on_root_selected(_index: int) -> void:
 	_refresh_catalog(false)
+
+
+func _on_type_selected(_index: int) -> void:
+	_populate_categories(_get_type_filtered_entries())
+	_populate_asset_list()
 
 
 func _on_category_selected(_index: int) -> void:
@@ -700,22 +770,26 @@ func _on_save_dialog_text_submitted(_text: String) -> void:
 
 class MolotokAssetList:
 	extends ItemList
-	## ItemList subclass supporting native Godot drag-and-drop of prefab file paths.
+	## ItemList subclass supporting native Godot drag-and-drop of scene and material file paths.
 
 	## Emitted before returning drag payload so any active ghost placer is cancelled cleanly.
 	signal drag_started(scene_path: String)
 
-	## Returns native files drag payload for the prefab item under [param at_position].
+	## Builds the native Godot files drag payload for [param asset_path] without temporary staging.
+	static func build_drag_payload(asset_path: String) -> Dictionary:
+		return {"type": "files", "files": PackedStringArray([asset_path])}
+
+	## Returns native files drag payload for the asset item under [param at_position].
 	func _get_drag_data(at_position: Vector2) -> Variant:
 		var idx: int = get_item_at_position(at_position, true)
 		if idx < 0:
 			return null
 		var raw_meta: Variant = get_item_metadata(idx)
-		var scene_path: String = raw_meta if raw_meta is String else ""
-		if scene_path.is_empty():
+		var asset_path: String = raw_meta if raw_meta is String else ""
+		if asset_path.is_empty():
 			return null
-		drag_started.emit(scene_path)
+		drag_started.emit(asset_path)
 		var preview_lbl: Label = Label.new()
-		preview_lbl.text = scene_path.get_file()
+		preview_lbl.text = asset_path.get_file()
 		set_drag_preview(preview_lbl)
-		return {"type": "files", "files": PackedStringArray([scene_path])}
+		return build_drag_payload(asset_path)

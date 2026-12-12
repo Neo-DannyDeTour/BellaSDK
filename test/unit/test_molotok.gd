@@ -913,6 +913,253 @@ func test_brush_tool_sync_selection_switches_target() -> void:
 	wall_2.free()
 
 
+## Verifies unified root presets, gameplay entities, material indexing, and asset type filtering.
+func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
+	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
+	var preset_paths: Array[String] = []
+	var has_all: bool = false
+	for preset: Dictionary in presets:
+		var raw_id: Variant = preset.get("id", "")
+		var raw_path: Variant = preset.get("path", "")
+		var pid: String = raw_id if raw_id is String else ""
+		var ppath: String = raw_path if raw_path is String else ""
+		if pid == MolotokCatalog.ROOT_ALL:
+			has_all = true
+		else:
+			preset_paths.append(ppath)
+
+	assert_true(has_all, "Root presets must include the 'all' preset.")
+	for req_path: String in MolotokCatalog.DEFAULT_ASSET_ROOTS:
+		assert_has(preset_paths, req_path, "Default root presets must include %s." % req_path)
+
+	assert_true(
+		MolotokCatalog.is_material_resource_file("res://prefabs/materials/prefab_grid_grey.tres"),
+		"StandardMaterial3D .tres should be recognized as a material."
+	)
+	assert_true(
+		MolotokCatalog.is_material_resource_file("res://fake/surface.material"),
+		".material extension should be recognized as a material."
+	)
+	assert_false(
+		MolotokCatalog.is_material_resource_file(
+			"res://interactables/keycards/data_keycard_g.tres"
+		),
+		"Non-material KeycardData .tres must not be indexed as a material."
+	)
+	assert_false(
+		MolotokCatalog.is_material_resource_file("res://environment/factory_shells/wall_3m.tscn"),
+		".tscn scene must not be classified as a material."
+	)
+
+	var interactables: Array[Dictionary] = MolotokCatalog.scan_root("interactables")
+	var triggers: Array[Dictionary] = MolotokCatalog.scan_root("triggers")
+	var enemies: Array[Dictionary] = MolotokCatalog.scan_root("enemies")
+	var assets_mats: Array[Dictionary] = MolotokCatalog.scan_root("assets_materials")
+	var prefab_mats: Array[Dictionary] = MolotokCatalog.scan_root("prefabs_materials")
+
+	var gameplay_scene_count: int = 0
+	for group: Array[Dictionary] in [interactables, triggers, enemies]:
+		for entry: Dictionary in group:
+			var raw_kind: Variant = entry.get("resource_kind", "")
+			var kind: String = raw_kind if raw_kind is String else ""
+			if kind == "scene":
+				gameplay_scene_count += 1
+	assert_gte(
+		gameplay_scene_count,
+		141,
+		"interactables, triggers, and enemies should index at least 141 gameplay entity scenes."
+	)
+	assert_gte(
+		assets_mats.size() + prefab_mats.size(),
+		100,
+		"assets/materials and prefabs/materials should index at least 100 materials."
+	)
+
+	var all_entries: Array[Dictionary] = MolotokCatalog.scan_root(MolotokCatalog.ROOT_ALL)
+	var unique_paths: Dictionary[String, bool] = {}
+	for entry: Dictionary in all_entries:
+		var raw_p: Variant = entry.get("path", "")
+		var p: String = raw_p if raw_p is String else ""
+		assert_false(unique_paths.has(p), "scan_root('all') must not emit duplicate path %s." % p)
+		unique_paths[p] = true
+
+	var prefab_prop_items: Array[Dictionary] = MolotokCatalog.filter_entries(
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_PREFABS_PROPS
+	)
+	var gameplay_items: Array[Dictionary] = MolotokCatalog.filter_entries(
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_GAMEPLAY_ENTITIES
+	)
+	var material_items: Array[Dictionary] = MolotokCatalog.filter_entries(
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS
+	)
+	assert_gte(prefab_prop_items.size(), 526, "All scan should include >= 526 prefab/prop scenes.")
+	assert_gte(gameplay_items.size(), 141, "All scan should include >= 141 gameplay entities.")
+	assert_gte(material_items.size(), 100, "All scan should include >= 100 materials.")
+
+	var filtered_triggers: Array[Dictionary] = MolotokCatalog.filter_entries(
+		all_entries, "triggers", "kill", MolotokCatalog.TYPE_GAMEPLAY_ENTITIES
+	)
+	assert_gt(
+		filtered_triggers.size(),
+		0,
+		"Combined type + category + search filter should match killfield trigger."
+	)
+
+
+## Verifies custom asset roots configured via ProjectSettings appear in get_root_presets().
+func test_catalog_configurable_project_settings_roots() -> void:
+	var key: String = MolotokCatalog.SETTING_ASSET_ROOTS
+	var had_prev: bool = ProjectSettings.has_setting(key)
+	var prev_val: Variant = ProjectSettings.get_setting(key) if had_prev else null
+
+	var custom_roots: PackedStringArray = MolotokCatalog.DEFAULT_ASSET_ROOTS.duplicate()
+	custom_roots.append("res://npcs/")
+	ProjectSettings.set_setting(key, custom_roots)
+
+	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
+	var found_npcs: bool = false
+	for preset: Dictionary in presets:
+		var raw_path: Variant = preset.get("path", "")
+		var ppath: String = raw_path if raw_path is String else ""
+		if ppath == "res://npcs":
+			found_npcs = true
+			var raw_type: Variant = preset.get("asset_type", "")
+			assert_eq(
+				raw_type if raw_type is String else "",
+				MolotokCatalog.TYPE_GAMEPLAY_ENTITIES,
+				"Custom res://npcs root should infer Gameplay Entities asset type."
+			)
+			break
+	assert_true(found_npcs, "Custom root added to ProjectSettings must appear in root presets.")
+
+	if had_prev:
+		ProjectSettings.set_setting(key, prev_val)
+	else:
+		ProjectSettings.clear(key)
+
+
+## Verifies material preview sphere creation and non-visual scene fallback icon classification.
+func test_thumbnail_renderer_material_sphere_and_non_visual_fallbacks() -> void:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.8, 0.3, 0.2, 1.0)
+	var preview_node: MeshInstance3D = MolotokThumbnailRenderer.create_material_preview_node(mat)
+	assert_not_null(preview_node, "create_material_preview_node should return a MeshInstance3D.")
+	assert_true(preview_node.mesh is SphereMesh, "Material preview should use a SphereMesh.")
+	assert_eq(
+		preview_node.material_override, mat, "Material preview should assign material_override."
+	)
+	var mat_aabb: Dictionary = MolotokThumbnailRenderer.compute_node_aabb(preview_node)
+	preview_node.free()
+	var raw_mat_valid: Variant = mat_aabb.get("valid", false)
+	assert_true(
+		raw_mat_valid if raw_mat_valid is bool else false,
+		"Material preview sphere should produce a valid AABB for camera framing."
+	)
+
+	var killfield_packed: PackedScene = (
+		ResourceLoader.load("res://triggers/killfield.tscn") as PackedScene
+	)
+	assert_not_null(killfield_packed, "killfield.tscn should load for fallback icon test.")
+	if killfield_packed != null:
+		var kf_inst: Node = killfield_packed.instantiate()
+		var kf_aabb: Dictionary = MolotokThumbnailRenderer.compute_node_aabb(kf_inst)
+		var raw_kf_valid: Variant = kf_aabb.get("valid", true)
+		assert_false(
+			raw_kf_valid if raw_kf_valid is bool else true,
+			"Non-visual killfield.tscn should have invalid AABB and use fallback icon."
+		)
+		assert_eq(
+			MolotokThumbnailRenderer.classify_non_visual_scene(
+				kf_inst, "res://triggers/killfield.tscn"
+			),
+			"trigger",
+			"killfield.tscn should classify as 'trigger'."
+		)
+		kf_inst.free()
+
+	var light_node: OmniLight3D = OmniLight3D.new()
+	assert_eq(
+		MolotokThumbnailRenderer.classify_non_visual_scene(light_node),
+		"light",
+		"OmniLight3D should classify as 'light'."
+	)
+	light_node.free()
+
+	var audio_node: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	assert_eq(
+		MolotokThumbnailRenderer.classify_non_visual_scene(audio_node),
+		"audio",
+		"AudioStreamPlayer3D should classify as 'audio'."
+	)
+	audio_node.free()
+
+	var script_node: Node3D = Node3D.new()
+	var dummy_script: GDScript = GDScript.new()
+	dummy_script.source_code = "extends Node3D\n"
+	dummy_script.reload()
+	script_node.set_script(dummy_script)
+	assert_eq(
+		MolotokThumbnailRenderer.classify_non_visual_scene(script_node),
+		"script",
+		"Scripted Node3D should classify as 'script'."
+	)
+	script_node.free()
+
+	var trig_img: Image = MolotokThumbnailRenderer.create_fallback_icon_image("trigger", 64)
+	var light_img: Image = MolotokThumbnailRenderer.create_fallback_icon_image("light", 64)
+	var script_img: Image = MolotokThumbnailRenderer.create_fallback_icon_image("script", 64)
+	assert_eq(trig_img.get_size(), Vector2i(64, 64), "Trigger fallback icon should match size.")
+	assert_ne(
+		trig_img.get_data(),
+		light_img.get_data(),
+		"Trigger and light fallback icons must be visually distinct."
+	)
+	assert_ne(
+		trig_img.get_data(),
+		script_img.get_data(),
+		"Trigger and script fallback icons must be visually distinct."
+	)
+
+
+## Verifies native drag payloads emit original res:// paths and assets_manager stays disabled.
+func test_dock_native_drag_payload_and_assets_manager_disabled() -> void:
+	var scene_path: String = "res://triggers/killfield.tscn"
+	var scene_payload: Dictionary = MolotokDock.MolotokAssetList.build_drag_payload(scene_path)
+	var raw_st: Variant = scene_payload.get("type", "")
+	var raw_sf: Variant = scene_payload.get("files", PackedStringArray())
+	assert_eq(raw_st if raw_st is String else "", "files", "Scene drag payload type must be files.")
+	var sf: PackedStringArray = raw_sf if raw_sf is PackedStringArray else PackedStringArray()
+	assert_eq(sf.size(), 1, "Scene drag payload must contain 1 path.")
+	assert_eq(sf[0], scene_path, "Scene drag payload must preserve original res:// path.")
+
+	var mat_path: String = "res://prefabs/materials/prefab_grid_grey.tres"
+	var mat_payload: Dictionary = MolotokDock.MolotokAssetList.build_drag_payload(mat_path)
+	var raw_mt: Variant = mat_payload.get("type", "")
+	var raw_mf: Variant = mat_payload.get("files", PackedStringArray())
+	assert_eq(
+		raw_mt if raw_mt is String else "", "files", "Material drag payload type must be files."
+	)
+	var mf: PackedStringArray = raw_mf if raw_mf is PackedStringArray else PackedStringArray()
+	assert_eq(mf.size(), 1, "Material drag payload must contain 1 path.")
+	assert_eq(mf[0], mat_path, "Material drag payload must preserve original res:// path.")
+	assert_false(mf[0].contains(".godot/"), "Drag payload must never stage into .godot/.")
+
+	var raw_enabled: Variant = ProjectSettings.get_setting(
+		"editor_plugins/enabled", PackedStringArray()
+	)
+	var enabled_plugins: PackedStringArray = (
+		raw_enabled if raw_enabled is PackedStringArray else PackedStringArray()
+	)
+	assert_false(
+		enabled_plugins.has("res://addons/assets_manager/plugin.cfg"),
+		"addons/assets_manager must remain disabled by default in project.godot."
+	)
+	assert_true(
+		enabled_plugins.has("res://addons/molotok/plugin.cfg"),
+		"addons/molotok must remain enabled in project.godot."
+	)
+
+
 ## Asserts all CollisionShape3D children on [param body] are ConvexPolygonShape3D only.
 func _assert_convex_only_collisions(body: StaticBody3D, label: String) -> int:
 	var col_count: int = 0
