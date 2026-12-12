@@ -7,7 +7,6 @@ Self-contained dynamic ocean system with GPU-driven FFT wave simulation, clipmap
 - `ocean.gd`: Master ocean node script managing quality settings, cascades, player tracking, and material bindings.
 - `wave_generator.gd`: Compute-shader wave generation pipeline.
 - `wave_cascade_parameters.gd`: Resource definition for wave cascades (wind, direction, tile scale, foam).
-- `waveheight_script.gd`: Buoyancy sample helper for querying wave heights at arbitrary global coordinates.
 - `materials/`:
   - `mat_ocean.tres`: Ocean surface shader material.
   - `mat_spray.tres`: Spray particle process material.
