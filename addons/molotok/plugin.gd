@@ -51,7 +51,12 @@ func _enter_tree() -> void:
 	_dock.halve_horizontal_requested.connect(_on_halve_horizontal_requested)
 	_dock.apply_arch_requested.connect(_on_apply_arch_requested)
 	_dock.subdivide_edge_requested.connect(_on_subdivide_edge_requested)
+	_dock.dissolve_edge_requested.connect(_on_dissolve_edge_requested)
+	_dock.connect_or_loop_cut_requested.connect(_on_connect_or_loop_cut_requested)
+	_dock.bridge_edges_requested.connect(_on_bridge_edges_requested)
 	_dock.delete_face_requested.connect(_on_delete_face_requested)
+	_dock.detach_faces_requested.connect(_on_detach_faces_requested)
+	_dock.merge_brushes_requested.connect(_on_merge_brushes_requested)
 	_dock.save_prefab_requested.connect(_on_save_prefab_requested)
 	_dock.save_prefab_confirmed.connect(_on_save_prefab_confirmed)
 	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
@@ -216,6 +221,55 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 			if _brush_tool.delete_selected_face_or_cut(get_undo_redo()):
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"dissolve_edge", key_event):
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			if (
+				_brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.EDGE)
+				or not _brush_tool.get_selected_edges().is_empty()
+			):
+				_on_dissolve_edge_requested()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"detach_faces", key_event):
+		if (
+			is_instance_valid(_brush_tool)
+			and (
+				_brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL)
+				or not _brush_tool.get_selected_faces().is_empty()
+			)
+		):
+			_on_detach_faces_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"merge_brushes", key_event):
+		if (
+			is_instance_valid(_brush_tool)
+			and (
+				_brush_tool.get_selected_poly_brushes().size() >= 2
+				or _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.SELECT)
+				or _brush_tool.is_active()
+			)
+		):
+			_on_merge_brushes_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"connect_or_loop_cut", key_event):
+		if (
+			is_instance_valid(_brush_tool)
+			and (
+				_brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.VERTEX)
+				or _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.EDGE)
+			)
+		):
+			_on_connect_or_loop_cut_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"bridge_edges", key_event):
+		if (
+			is_instance_valid(_brush_tool)
+			and (
+				_brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.EDGE)
+				or _brush_tool.get_selected_edges().size() >= 2
+			)
+		):
+			_on_bridge_edges_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _shortcuts.matches_event(&"save_prefab", key_event):
 		_on_save_prefab_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -381,6 +435,55 @@ func _on_delete_face_requested() -> void:
 	var ok: bool = _brush_tool.delete_selected_face_or_cut(get_undo_redo())
 	if not ok and is_instance_valid(_dock):
 		_dock.set_status_message("Select a face or cut to delete")
+
+
+func _on_dissolve_edge_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var res: Dictionary = _brush_tool.dissolve_selected_edges(get_undo_redo())
+	_report_topology_result(res)
+
+
+func _on_detach_faces_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var res: Dictionary = _brush_tool.detach_selected_faces(
+		get_undo_redo(), EditorInterface.get_selection()
+	)
+	_report_topology_result(res)
+
+
+func _on_merge_brushes_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var res: Dictionary = _brush_tool.merge_selected_brushes(
+		get_undo_redo(), EditorInterface.get_selection()
+	)
+	_report_topology_result(res)
+
+
+func _on_connect_or_loop_cut_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var res: Dictionary = _brush_tool.connect_or_loop_cut_selected(get_undo_redo())
+	_report_topology_result(res)
+
+
+func _on_bridge_edges_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var res: Dictionary = _brush_tool.bridge_selected_edges(get_undo_redo())
+	_report_topology_result(res)
+
+
+func _report_topology_result(res: Dictionary) -> void:
+	var msg: String = str(res.get("message", ""))
+	if not msg.is_empty() and is_instance_valid(_dock):
+		_dock.set_status_message(msg)
+	if is_instance_valid(_brush_tool):
+		var edited_root: Node = EditorInterface.get_edited_scene_root()
+		if is_instance_valid(edited_root):
+			_brush_tool.sync_selection(EditorInterface.get_selection().get_selected_nodes())
 
 
 func _on_brush_cut_selected(
