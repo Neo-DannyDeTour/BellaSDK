@@ -10,7 +10,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://vfx/CitadelCore_HeatDistortion.gdshader",
 	"res://vfx/CitadelCore_Waves.gdshader",
 	"res://vfx/OuterLiquidShell.gdshader",
-	"res://vfx/arcane_burst.gdshader",
 	"res://vfx/argon_lightning_strike.gdshader",
 	"res://vfx/aurora_borealis.gdshader",
 	"res://vfx/beam.gdshader",
@@ -22,7 +21,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://vfx/control_hiss_distortion.gdshader",
 	"res://vfx/curtain.gdshader",
 	"res://vfx/dev_texture.gdshader",
-	"res://vfx/energy_wall.gdshader",
 	"res://vfx/explosion_liquid_droplet.gdshader",
 	"res://vfx/explosion_shockwave.gdshader",
 	"res://vfx/explosion_sparks.gdshader",
@@ -30,7 +28,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://vfx/fire.gdshader",
 	"res://vfx/gas_leak.gdshader",
 	"res://vfx/gothic_energy_gate.gdshader",
-	"res://vfx/green_blood.gdshader",
 	"res://vfx/hex_shield.gdshader",
 	"res://vfx/hex_shield_sphere.gdshader",
 	"res://vfx/jelly.gdshader",
@@ -39,7 +36,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://vfx/lightning_wave.gdshader",
 	"res://vfx/oil_spill.gdshader",
 	"res://vfx/phys_magnet.gdshader",
-	"res://vfx/plasma_spark.gdshader",
 	"res://vfx/pressurized_fire_jet/pressurized_fire_jet.gdshader",
 	"res://vfx/shockwave_refract.gdshader",
 	"res://vfx/smoke_billow.gdshader",
@@ -111,7 +107,6 @@ const CANVAS_ITEM_SHADERS: Array[String] = [
 	"res://vfx/pixelate.gdshader",
 	"res://vfx/psychedelic.gdshader",
 	"res://vfx/pulsing_border.gdshader",
-	"res://vfx/refraction_tunnel.gdshader",
 	"res://vfx/software.gdshader",
 	"res://vfx/swirl.gdshader",
 	"res://vfx/toon.gdshader",
@@ -127,9 +122,9 @@ const FOG_SHADERS: Array[String] = [
 ]
 
 
-## Verifies all 50 active Wave 2 spatial shaders load, have code, and report MODE_SPATIAL.
+## Verifies all 46 active Wave 2 spatial shaders load, have code, and report MODE_SPATIAL.
 func test_spatial_shaders_load_and_mode() -> void:
-	assert_eq(SPATIAL_SHADERS.size(), 50)
+	assert_eq(SPATIAL_SHADERS.size(), 46)
 	for path: String in SPATIAL_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load spatial shader: %s" % path)
@@ -138,9 +133,9 @@ func test_spatial_shaders_load_and_mode() -> void:
 			assert_eq(shader.get_mode(), Shader.MODE_SPATIAL, "Expected MODE_SPATIAL for %s" % path)
 
 
-## Verifies all 60 active Wave 2 canvas_item shaders load, have code, and report MODE_CANVAS_ITEM.
+## Verifies all 59 active Wave 2 canvas_item shaders load, have code, and report MODE_CANVAS_ITEM.
 func test_canvas_item_shaders_load_and_mode() -> void:
-	assert_eq(CANVAS_ITEM_SHADERS.size(), 60)
+	assert_eq(CANVAS_ITEM_SHADERS.size(), 59)
 	for path: String in CANVAS_ITEM_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load canvas_item shader: %s" % path)
@@ -422,26 +417,6 @@ func test_vfx_spatial_and_instance_uniform_contracts() -> void:
 			"instance uniform float expansion_scale",
 			"instance uniform float heat_intensity",
 			"instance uniform float erosion_offset",
-		]
-	)
-	_assert_uniforms(
-		"res://vfx/energy_wall.gdshader",
-		[
-			"energy_color",
-			"noise_tex",
-			"max_radius",
-			"ring_freq",
-			"warp_strength",
-			"uv_border_fade",
-		]
-	)
-	_assert_instance_uniforms(
-		"res://vfx/energy_wall.gdshader",
-		[
-			"instance uniform vec4 hit_slot_0",
-			"instance uniform vec4 hit_slot_1",
-			"instance uniform vec4 hit_slot_2",
-			"instance uniform vec4 hit_slot_3",
 		]
 	)
 	_assert_uniforms(

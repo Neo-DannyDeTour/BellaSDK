@@ -367,23 +367,12 @@ func test_crab_shell_trigger_contracts() -> void:
 	assert_true(not is_instance_valid(trigger) or trigger.is_queued_for_deletion())
 
 
-## Verifies [DrunkTrigger], [EnvChapterTrigger], [FadeTrigger], and [HintTrigger] Events.
+## Verifies [EnvChapterTrigger], [FadeTrigger], and [HintTrigger] Events.
 func test_event_dispatching_triggers_contracts() -> void:
 	var player_node: Node3D = Node3D.new()
 	player_node.name = "Player"
 	add_child_autofree(player_node)
 	watch_signals(Events)
-
-	var drunk: DrunkTrigger = DrunkTrigger.new()
-	drunk.target_intensity = 0.75
-	drunk.transition_duration = 0.5
-	drunk.exit_duration = 1.2
-	add_child_autofree(drunk)
-	assert_eq(drunk.trigger_text, "DRUNK TRIGGER")
-	drunk._on_player_entered(player_node)
-	assert_signal_emitted_with_parameters(Events, "drunk_intensity_changed", [0.75, 0.5])
-	drunk._on_player_exited(player_node)
-	assert_signal_emitted_with_parameters(Events, "drunk_intensity_changed", [0.0, 1.2])
 
 	var chapter: EnvChapterTrigger = EnvChapterTrigger.new()
 	chapter.chapter_name = "Act II"

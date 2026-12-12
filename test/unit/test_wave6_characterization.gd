@@ -2,7 +2,6 @@
 class_name TestWave6Characterization
 extends GutTest
 
-const ENERGY_WALL_SCRIPT: GDScript = preload("res://vfx/energy_wall.gd")
 const COLOR_GRADING_SCENE: PackedScene = preload("res://vfx/color_grading_volume.tscn")
 const EXPLOSION_CRYSIS_SCENE: PackedScene = preload("res://scenes/vfx/explosion_crysis.tscn")
 const FIRE_JET_SCENE: PackedScene = preload(
@@ -268,35 +267,6 @@ func test_argon_lightning_controller_contracts() -> void:
 	ctrl.strike_between_markers(0, 0)
 	assert_gt(ctrl._imm_mesh.get_surface_count(), 0)
 	assert_eq(ctrl._impact_light.light_energy, 30.0)
-
-
-## Verifies [EnergyWall] 4-slot ring buffer, hit/damage entry points, and render layer.
-func test_energy_wall_contracts() -> void:
-	assert_eq(ENERGY_WALL_SCRIPT.SLOT_COUNT, 4)
-	assert_eq(ENERGY_WALL_SCRIPT.INACTIVE_SLOT, Vector4(0.0, 0.0, 0.0, 1.0))
-	assert_eq(ENERGY_WALL_SCRIPT.PARAM_HIT_SLOT_0, &"hit_slot_0")
-
-	var wall: MeshInstance3D = ENERGY_WALL_SCRIPT.new() as MeshInstance3D
-	assert_not_null(wall)
-	wall.mesh = BoxMesh.new()
-	add_child_autofree(wall)
-
-	assert_eq(wall.layers, CollisionLayers.RENDER_MASK_ENVIRONMENT)
-	assert_eq(wall.get(&"_next_slot"), 0)
-
-	wall.call(&"trigger_hit", Vector3(1.0, 2.0, 3.0))
-	assert_eq(wall.get(&"_next_slot"), 1)
-	var buf: Projection = wall.get(&"_hit_buffer") as Projection
-	assert_eq(Vector3(buf.x.x, buf.x.y, buf.x.z), Vector3(1.0, 2.0, 3.0))
-
-	wall.call(&"take_damage", 25, Vector3(4.0, 5.0, 6.0), Vector3.FORWARD)
-	assert_eq(wall.get(&"_next_slot"), 2)
-
-	wall.call(&"trigger_hit", Vector3.ZERO)
-	wall.call(&"trigger_hit", Vector3.ZERO)
-	assert_eq(wall.get(&"_next_slot"), 0)
-
-	wall.call(&"trigger_rapid_burst")
 
 
 ## Verifies [GelEmitter] pool initialization, data textures, and decal splat bounds.
