@@ -309,8 +309,10 @@ func plug_in(plug: Node3D) -> void:
 		if socket_interact_comp.get("is_currently_focused") == true:
 			_on_socket_focused()
 
-	if plug.has_signal("power_state_changed"):
-		plug.connect("power_state_changed", _on_plug_power_changed)
+	if plug is TetheredPlug:
+		var tethered_plug: TetheredPlug = plug as TetheredPlug
+		if not tethered_plug.power_state_changed.is_connected(_on_plug_power_changed):
+			tethered_plug.power_state_changed.connect(_on_plug_power_changed)
 
 	if is_power_source:
 		if is_instance_valid(indicator_light):
@@ -358,8 +360,10 @@ func unplug() -> void:
 			else:
 				_deenergize_targets()
 
-		if current_plug.has_signal("power_state_changed"):
-			current_plug.disconnect("power_state_changed", _on_plug_power_changed)
+		if current_plug is TetheredPlug:
+			var tethered_plug: TetheredPlug = current_plug as TetheredPlug
+			if tethered_plug.power_state_changed.is_connected(_on_plug_power_changed):
+				tethered_plug.power_state_changed.disconnect(_on_plug_power_changed)
 
 	is_powered = false
 	is_cooling_down = true

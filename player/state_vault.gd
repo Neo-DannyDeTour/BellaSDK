@@ -12,11 +12,15 @@ func enter(_msg: Dictionary = {}) -> void:
 		if is_instance_valid(typed_player)
 		else null
 	)
-	var vault_ctrl: Node = env.vault_controller if is_instance_valid(env) else null
+	var vault_ctrl: VaultController = (
+		env.vault_controller as VaultController
+		if is_instance_valid(env) and is_instance_valid(env.vault_controller)
+		else null
+	)
 
 	if is_instance_valid(vault_ctrl):
-		if not vault_ctrl.is_connected(&"vault_finished", _on_vault_finished):
-			vault_ctrl.connect(&"vault_finished", _on_vault_finished)
+		if not vault_ctrl.vault_finished.is_connected(_on_vault_finished):
+			vault_ctrl.vault_finished.connect(_on_vault_finished)
 
 	player.velocity = Vector3.ZERO
 
@@ -30,11 +34,15 @@ func exit() -> void:
 		if is_instance_valid(typed_player)
 		else null
 	)
-	var vault_ctrl: Node = env.vault_controller if is_instance_valid(env) else null
+	var vault_ctrl: VaultController = (
+		env.vault_controller as VaultController
+		if is_instance_valid(env) and is_instance_valid(env.vault_controller)
+		else null
+	)
 
 	if is_instance_valid(vault_ctrl):
-		if vault_ctrl.is_connected(&"vault_finished", _on_vault_finished):
-			vault_ctrl.disconnect(&"vault_finished", _on_vault_finished)
+		if vault_ctrl.vault_finished.is_connected(_on_vault_finished):
+			vault_ctrl.vault_finished.disconnect(_on_vault_finished)
 
 
 ## Maintains suspended physics state while vault tweens translate player.

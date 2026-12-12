@@ -85,25 +85,24 @@ func _ready() -> void:
 	for rope_path: NodePath in ropes:
 		var rope_root: Node = get_node_or_null(rope_path)
 		if is_instance_valid(rope_root):
-			var signal_node: Node = _find_signal_source(rope_root, &"rope_broken")
-			if is_instance_valid(signal_node):
+			var rope_node: BreakableRope3D = _find_breakable_rope(rope_root)
+			if is_instance_valid(rope_node):
 				intact_ropes += 1
-				if not signal_node.is_connected(&"rope_broken", _on_rope_broken):
-					signal_node.connect(&"rope_broken", _on_rope_broken)
+				Utilities.safe_connect(rope_node.rope_broken, _on_rope_broken)
 
 	print("Drawbridge: Initialized. Holding on by ", intact_ropes, " ropes.")
 
 
-## Recursively locates child node declaring target signal.
-func _find_signal_source(parent: Node, sig_name: StringName) -> Node:
+## Recursively locates a [BreakableRope3D] node within the given subtree.
+func _find_breakable_rope(parent: Node) -> BreakableRope3D:
 	if not is_instance_valid(parent):
 		return null
 
-	if parent.has_signal(sig_name):
-		return parent
+	if parent is BreakableRope3D:
+		return parent as BreakableRope3D
 
 	for child: Node in parent.get_children():
-		var found: Node = _find_signal_source(child, sig_name)
+		var found: BreakableRope3D = _find_breakable_rope(child)
 		if is_instance_valid(found):
 			return found
 

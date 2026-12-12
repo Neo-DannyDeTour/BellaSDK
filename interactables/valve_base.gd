@@ -182,19 +182,14 @@ func _ready() -> void:
 	var raw_highlight: Variant = get_node_or_null("HighlightComponent")
 	highlight_comp = raw_highlight if raw_highlight is Node else null
 
-	var raw_interact: Variant = get_node_or_null("InteractComponent")
-	var interact_comp: Node = raw_interact if raw_interact is Node else null
+	var interact_comp: InteractComponent = (
+		get_node_or_null("InteractComponent") as InteractComponent
+	)
 	if is_instance_valid(interact_comp):
-		if (
-			interact_comp.has_signal(&"focused")
-			and not interact_comp.is_connected(&"focused", _on_interact_component_focused)
-		):
-			interact_comp.connect(&"focused", _on_interact_component_focused)
-		if (
-			interact_comp.has_signal(&"unfocused")
-			and not interact_comp.is_connected(&"unfocused", _on_interact_component_unfocused)
-		):
-			interact_comp.connect(&"unfocused", _on_interact_component_unfocused)
+		if not interact_comp.focused.is_connected(_on_interact_component_focused):
+			interact_comp.focused.connect(_on_interact_component_focused)
+		if not interact_comp.unfocused.is_connected(_on_interact_component_unfocused):
+			interact_comp.unfocused.connect(_on_interact_component_unfocused)
 
 	set_physics_process(false)
 	set_process(not is_installed)

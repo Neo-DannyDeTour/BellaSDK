@@ -124,10 +124,12 @@ func _ready() -> void:
 			interact_component = parent.get_node_or_null("InteractComponent")
 
 	if is_instance_valid(interact_component):
-		if interact_component.has_signal(&"focused"):
-			interact_component.connect(&"focused", _on_focus)
-		if interact_component.has_signal(&"unfocused"):
-			interact_component.connect(&"unfocused", _on_unfocus)
+		var typed_interact: InteractComponent = interact_component as InteractComponent
+		if is_instance_valid(typed_interact):
+			if not typed_interact.focused.is_connected(_on_focus):
+				typed_interact.focused.connect(_on_focus)
+			if not typed_interact.unfocused.is_connected(_on_unfocus):
+				typed_interact.unfocused.connect(_on_unfocus)
 	else:
 		print("HighlightComponent: No InteractComponent assigned or found in parent.")
 
@@ -145,16 +147,12 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_disconnect_outline_events()
 	if is_instance_valid(interact_component):
-		if (
-			interact_component.has_signal(&"focused")
-			and interact_component.is_connected(&"focused", _on_focus)
-		):
-			interact_component.disconnect(&"focused", _on_focus)
-		if (
-			interact_component.has_signal(&"unfocused")
-			and interact_component.is_connected(&"unfocused", _on_unfocus)
-		):
-			interact_component.disconnect(&"unfocused", _on_unfocus)
+		var typed_interact: InteractComponent = interact_component as InteractComponent
+		if is_instance_valid(typed_interact):
+			if typed_interact.focused.is_connected(_on_focus):
+				typed_interact.focused.disconnect(_on_focus)
+			if typed_interact.unfocused.is_connected(_on_unfocus):
+				typed_interact.unfocused.disconnect(_on_unfocus)
 	if is_instance_valid(visibility_notifier):
 		if visibility_notifier.screen_entered.is_connected(_on_screen_entered):
 			visibility_notifier.screen_entered.disconnect(_on_screen_entered)

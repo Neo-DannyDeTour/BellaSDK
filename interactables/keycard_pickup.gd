@@ -24,8 +24,11 @@ func _ready() -> void:
 		if card_data != null:
 			print("KeycardPickup: Initialized in world with ID ", card_data.card_id)
 
-		if is_instance_valid(interact_component) and interact_component.has_signal("interacted"):
-			interact_component.connect("interacted", _on_interacted)
+		if is_instance_valid(interact_component):
+			var typed_interact: InteractComponent = interact_component as InteractComponent
+			if is_instance_valid(typed_interact):
+				if not typed_interact.interacted.is_connected(_on_interacted):
+					typed_interact.interacted.connect(_on_interacted)
 
 	_update_texture()
 
