@@ -5,14 +5,25 @@ extends Node
 ## Fallback path to the loading screen scene resource.
 const DEFAULT_LOADING_SCREEN_PATH: String = "res://ui/loading_screen_anim.tscn"
 
-## Preloaded fallback [LoadingScreen] scene resource.
-const DEFAULT_LOADING_SCREEN_SCENE: PackedScene = preload(DEFAULT_LOADING_SCREEN_PATH)
+## Self-contained greybox scene used when the optional full asset pack is absent.
+const DEFAULT_FALLBACK_SCENE_PATH: String = "res://levels/fallback_blockout.tscn"
+
+## Sentinel gitignored production assets required for [code]levels/game_test.tscn[/code].
+const FULL_ASSET_SENTINEL_PATHS: PackedStringArray = [
+	"res://assets/sounds/ConcreteFS_1.wav",
+	"res://assets/weapons/wolf_hands.tscn",
+	"res://assets/models/chain_link_fence_kit/fence_door_bay_4m.glb",
+	"res://npcs/bella/bella_player.tscn",
+]
 
 ## Scene template for the [LoadingScreen] interface.
 @export var loading_screen_scene: PackedScene
 
-## Scene file path of the testbed level to load.
+## Scene file path of the testbed level to load when full production assets exist.
 @export_file("*.tscn", "*.scn") var testbed_path: String = "res://levels/testbed.tscn"
+
+## Self-contained fallback scene path launched when full production assets are absent.
+@export_file("*.tscn", "*.scn") var fallback_scene_path: String = DEFAULT_FALLBACK_SCENE_PATH
 
 ## If true, automatically loads the testbed when running in debug mode.
 @export var auto_launch_in_debug: bool = true
@@ -22,6 +33,23 @@ const DEFAULT_LOADING_SCREEN_SCENE: PackedScene = preload(DEFAULT_LOADING_SCREEN
 
 ## Keyboard shortcut used to trigger the testbed load manually.
 @export var quick_load_key: Key = KEY_F1
+
+
+## Returns true when all sentinel production assets from the full archive are installed.
+static func has_full_production_assets(
+	sentinel_paths: PackedStringArray = FULL_ASSET_SENTINEL_PATHS,
+) -> bool:
+	for asset_path: String in sentinel_paths:
+		if not FileAccess.file_exists(asset_path):
+			return false
+	return true
+
+
+## Resolves the target level scene path based on whether full production assets are installed.
+func resolve_launch_scene_path() -> String:
+	if has_full_production_assets() and not testbed_path.is_empty():
+		return testbed_path
+	return fallback_scene_path
 
 
 ## Evaluates debug mode or main-scene launch and schedules auto-launch if configured.
@@ -53,20 +81,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			launch_testbed()
 
 
-## Spawns [LoadingScreen] or loads [member testbed_path] directly when bypassed.
+## Spawns [LoadingScreen] or loads the resolved scene directly when bypassed or in fallback mode.
 func launch_testbed() -> void:
-	if testbed_path.is_empty():
-		push_error("DevTestbedLoader: No testbed_path configured!")
+	var use_full_assets: bool = has_full_production_assets()
+	var resolved_path: String = resolve_launch_scene_path()
+	if resolved_path.is_empty():
+		push_error("DevTestbedLoader: No launch scene path configured!")
+		return
+
+	if not use_full_assets:
+		print(
+			"DevTestbedLoader: Full production assets not detected; launching fallback scene: ",
+			resolved_path,
+		)
+		_launch_scene_directly(resolved_path)
 		return
 
 	if bypass_loading_screen:
 		print("DevTestbedLoader: Bypassing LoadingScreen, loading testbed directly.")
-		GraphicsManager.set_diorama_mode(false)
-		var err: Error = get_tree().change_scene_to_file(testbed_path)
-		if err != OK:
-			push_error("DevTestbedLoader: Failed to change scene to ", testbed_path)
-			return
-		GraphicsManager.call_deferred(&"commit_gameplay_pipeline")
+		_launch_scene_directly(resolved_path)
 		return
 
 	print("DevTestbedLoader: Launching testbed via LoadingScreen.")
@@ -75,11 +108,14 @@ func launch_testbed() -> void:
 		return
 
 	var target_scene: PackedScene = loading_screen_scene
-	if not is_instance_valid(target_scene):
-		target_scene = DEFAULT_LOADING_SCREEN_SCENE
+	if not is_instance_valid(target_scene) and ResourceLoader.exists(DEFAULT_LOADING_SCREEN_PATH):
+		target_scene = load(DEFAULT_LOADING_SCREEN_PATH) as PackedScene
 
 	if not is_instance_valid(target_scene):
-		push_error("DevTestbedLoader: No loading_screen_scene assigned or found at default path!")
+		push_warning(
+			"DevTestbedLoader: LoadingScreen unavailable; falling back to direct scene load."
+		)
+		_launch_scene_directly(resolved_path)
 		return
 
 	var raw_instance: Node = target_scene.instantiate()
@@ -90,5 +126,20 @@ func launch_testbed() -> void:
 		push_error("DevTestbedLoader: Failed to cast instantiated scene to LoadingScreen!")
 		return
 
-	loader_instance.level_scene_path = testbed_path
+	loader_instance.level_scene_path = resolved_path
 	get_tree().root.add_child(loader_instance)
+
+
+## Loads [param scene_path] directly via [SceneTree] while notifying [GraphicsManager] if available.
+func _launch_scene_directly(scene_path: String) -> void:
+	var graphics_mgr: Node = get_node_or_null("/root/GraphicsManager")
+	if is_instance_valid(graphics_mgr) and graphics_mgr.has_method(&"set_diorama_mode"):
+		graphics_mgr.call(&"set_diorama_mode", false)
+
+	var err: Error = get_tree().change_scene_to_file(scene_path)
+	if err != OK:
+		push_error("DevTestbedLoader: Failed to change scene to ", scene_path)
+		return
+
+	if is_instance_valid(graphics_mgr) and graphics_mgr.has_method(&"commit_gameplay_pipeline"):
+		graphics_mgr.call_deferred(&"commit_gameplay_pipeline")
