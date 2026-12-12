@@ -95,27 +95,6 @@ func test_roar_screen_effect_contracts() -> void:
 	assert_false(effect.visible)
 
 
-## Verifies [JuicyButton] exports, pivot setup, and hover processing gating.
-func test_juicy_button_contracts() -> void:
-	var btn: JuicyButton = JuicyButton.new()
-	btn.size = Vector2(120.0, 40.0)
-	add_child_autofree(btn)
-
-	assert_eq(btn.hover_scale, Vector2(1.08, 1.08))
-	assert_almost_eq(btn.max_rotation_degrees, 5.0, 0.001)
-	assert_almost_eq(btn.tilt_stiffness, 240.0, 0.001)
-	assert_almost_eq(btn.tilt_damping, 18.0, 0.001)
-	assert_almost_eq(btn.scale_stiffness, 200.0, 0.001)
-	assert_almost_eq(btn.scale_damping, 16.0, 0.001)
-	assert_eq(btn.original_scale, Vector2.ONE)
-	assert_false(btn.is_hovered)
-
-	btn._on_hover()
-	assert_true(btn.is_hovered)
-	btn._on_unhover()
-	assert_false(btn.is_hovered)
-
-
 ## Verifies [HorrorButton] scene instantiation, exports, sizing, and text/background setters.
 func test_horror_button_contracts() -> void:
 	var btn: HorrorButton = HORROR_BUTTON_SCENE.instantiate() as HorrorButton

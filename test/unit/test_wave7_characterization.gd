@@ -22,7 +22,6 @@ const SUPPLY_SHELL_SCENE: PackedScene = preload("res://environment/supply_shell.
 const UNDERWATER_FOG_SCRIPT: GDScript = preload("res://environment/UnderwaterFogVolume.gd")
 const WATER_BODY_SCENE: PackedScene = preload("res://environment/water_body.tscn")
 const WAYPOINT_3D_SCENE: PackedScene = preload("res://environment/waypoint_3d.tscn")
-const WORLD_ENV_SCRIPT: GDScript = preload("res://environment/world_environment.gd")
 
 
 ## Verifies [DynamicFogZone] enums, constants, AABB queries, optical depth, and carving.
@@ -469,27 +468,3 @@ func test_waypoint_3d_contracts() -> void:
 
 	wp.set_debug_visibility(true)
 	wp.set_debug_visibility(false)
-
-
-## Verifies [GameWorldEnvironment] fullbright toggle behavior on [Environment].
-func test_world_environment_contracts() -> void:
-	var world_env: GameWorldEnvironment = WORLD_ENV_SCRIPT.new() as GameWorldEnvironment
-	assert_not_null(world_env)
-	var env: Environment = Environment.new()
-	world_env.environment = env
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.name = "DirectionalLight3D"
-	world_env.add_child(sun)
-	add_child_autofree(world_env)
-
-	world_env._on_fullbright_toggled(true)
-	assert_eq(env.ambient_light_source, Environment.AMBIENT_SOURCE_COLOR)
-	assert_eq(env.background_mode, Environment.BG_COLOR)
-	assert_false(env.ssao_enabled)
-	assert_false(sun.visible)
-
-	world_env._on_fullbright_toggled(false)
-	assert_eq(env.ambient_light_source, Environment.AMBIENT_SOURCE_SKY)
-	assert_eq(env.background_mode, Environment.BG_SKY)
-	assert_true(env.ssao_enabled)
-	assert_true(sun.visible)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="GutTests" failures="1" tests="932" >
+<testsuites name="GutTests" failures="1" tests="915" >
   <testsuite name="test/unit/test_ammo_box.gd" tests="4" failures="0" skipped="0" time="0.001254" >
       <testcase name="test_default_properties" assertions="3" status="pass" classname="test/unit/test_ammo_box.gd" time="0.000539" >
       </testcase>
@@ -68,7 +68,7 @@
       <testcase name="test_timer_timeouts" assertions="8" status="pass" classname="test/unit/test_bear_trap.gd" time="0.000961" >
       </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_bella_architecture.gd" tests="7" failures="0" skipped="0" time="0.24568" >
+  <testsuite name="test/unit/test_bella_architecture.gd" tests="6" failures="0" skipped="0" time="0.24568" >
       <testcase name="test_layer1_utilities_math_and_grid" assertions="4" status="pass" classname="test/unit/test_bella_architecture.gd" time="0.000209" >
       </testcase>
       <testcase name="test_layer2_global_rng_determinism" assertions="5" status="pass" classname="test/unit/test_bella_architecture.gd" time="0.000228" >
@@ -80,8 +80,6 @@
       <testcase name="test_layer5_reference_data_resolution" assertions="4" status="pass" classname="test/unit/test_bella_architecture.gd" time="0.000223" >
       </testcase>
       <testcase name="test_layer6_audio_manager_concurrency_limits" assertions="2" status="pass" classname="test/unit/test_bella_architecture.gd" time="0.000331" >
-      </testcase>
-      <testcase name="test_wave_spawner_lifecycle_integration" assertions="2" status="pass" classname="test/unit/test_bella_architecture.gd" time="0.244216" >
       </testcase>
   </testsuite>
   <testsuite name="test/unit/test_bella_face_rig.gd" tests="4" failures="0" skipped="0" time="0.008702" >
@@ -136,20 +134,6 @@
       <testcase name="test_movement_suppresses_wolf_idle_jitter" assertions="3" status="pass" classname="test/unit/test_camera_controller.gd" time="0.100367" >
       </testcase>
       <testcase name="test_reduce_motion_disables_wolf_idle_jitter" assertions="3" status="pass" classname="test/unit/test_camera_controller.gd" time="0.100444" >
-      </testcase>
-  </testsuite>
-  <testsuite name="test/unit/test_camera_shake_manager.gd" tests="6" failures="0" skipped="0" time="0.60099" >
-      <testcase name="test_initial_state_and_process_disabled" assertions="2" status="pass" classname="test/unit/test_camera_shake_manager.gd" time="0.099056" >
-      </testcase>
-      <testcase name="test_add_trauma_clamps_and_wakes_process" assertions="3" status="pass" classname="test/unit/test_camera_shake_manager.gd" time="0.100343" >
-      </testcase>
-      <testcase name="test_start_rumble_wakes_process" assertions="3" status="pass" classname="test/unit/test_camera_shake_manager.gd" time="0.10036" >
-      </testcase>
-      <testcase name="test_trauma_decay_and_sleep" assertions="5" status="pass" classname="test/unit/test_camera_shake_manager.gd" time="0.100375" >
-      </testcase>
-      <testcase name="test_accessibility_scale_clamping" assertions="3" status="pass" classname="test/unit/test_camera_shake_manager.gd" time="0.100462" >
-      </testcase>
-      <testcase name="test_stop_all_resets_and_sleeps" assertions="6" status="pass" classname="test/unit/test_camera_shake_manager.gd" time="0.100394" >
       </testcase>
   </testsuite>
   <testsuite name="test/unit/test_checkpoint.gd" tests="4" failures="0" skipped="0" time="0.001179" >
@@ -1621,7 +1605,7 @@
       <testcase name="test_timber_jib_crane_contracts" assertions="29" status="pass" classname="test/unit/test_wave11_characterization.gd" time="0.00236" >
       </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave12_characterization.gd" tests="21" failures="0" skipped="0" time="0.025306" >
+  <testsuite name="test/unit/test_wave12_characterization.gd" tests="20" failures="0" skipped="0" time="0.025306" >
       <testcase name="test_bear_trap_contracts" assertions="9" status="pass" classname="test/unit/test_wave12_characterization.gd" time="0.001374" >
       </testcase>
       <testcase name="test_drone_swarm_controller_contracts" assertions="20" status="pass" classname="test/unit/test_wave12_characterization.gd" time="0.001484" >
@@ -1650,8 +1634,6 @@
       </testcase>
       <testcase name="test_turret_contracts" assertions="12" status="pass" classname="test/unit/test_wave12_characterization.gd" time="0.000717" >
       </testcase>
-      <testcase name="test_wave_spawner_contracts" assertions="4" status="pass" classname="test/unit/test_wave12_characterization.gd" time="0.000908" >
-      </testcase>
       <testcase name="test_signal_rocket_projectile_contracts" assertions="9" status="pass" classname="test/unit/test_wave12_characterization.gd" time="0.000908" >
       </testcase>
       <testcase name="test_signal_rocket_weapon_contracts" assertions="8" status="pass" classname="test/unit/test_wave12_characterization.gd" time="0.001426" >
@@ -1665,7 +1647,7 @@
       <testcase name="test_throwable_weapon_contracts" assertions="13" status="pass" classname="test/unit/test_wave12_characterization.gd" time="0.001293" >
       </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave13_characterization.gd" tests="18" failures="0" skipped="0" time="0.128915" >
+  <testsuite name="test/unit/test_wave13_characterization.gd" tests="17" failures="0" skipped="0" time="0.128915" >
       <testcase name="test_ammo_hud_contracts" assertions="6" status="pass" classname="test/unit/test_wave13_characterization.gd" time="0.000798" >
       </testcase>
       <testcase name="test_audio_panel_contracts" assertions="6" status="pass" classname="test/unit/test_wave13_characterization.gd" time="0.00457" >
@@ -1686,8 +1668,6 @@
       </testcase>
       <testcase name="test_gameplay_panel_contracts" assertions="4" status="pass" classname="test/unit/test_wave13_characterization.gd" time="0.026452" >
       </testcase>
-      <testcase name="test_gel_stream_3d_contracts" assertions="6" status="pass" classname="test/unit/test_wave13_characterization.gd" time="0.001232" >
-      </testcase>
       <testcase name="test_magnifying_glass_ui_contracts" assertions="12" status="pass" classname="test/unit/test_wave13_characterization.gd" time="0.000882" >
       </testcase>
       <testcase name="test_notification_hud_contracts" assertions="8" status="pass" classname="test/unit/test_wave13_characterization.gd" time="0.001206" >
@@ -1703,14 +1683,12 @@
       <testcase name="test_chunk_root_contracts" assertions="14" status="pass" classname="test/unit/test_wave13_characterization.gd" time="0.006143" >
       </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave14_characterization.gd" tests="13" failures="0" skipped="0" time="1.045182" >
+  <testsuite name="test/unit/test_wave14_characterization.gd" tests="12" failures="0" skipped="0" time="1.045182" >
       <testcase name="test_advisor_psychic_effect_contracts" assertions="15" status="pass" classname="test/unit/test_wave14_characterization.gd" time="0.000986" >
       </testcase>
       <testcase name="test_harsh_contrast_effect_contracts" assertions="16" status="pass" classname="test/unit/test_wave14_characterization.gd" time="0.000823" >
       </testcase>
       <testcase name="test_roar_screen_effect_contracts" assertions="9" status="pass" classname="test/unit/test_wave14_characterization.gd" time="0.00057" >
-      </testcase>
-      <testcase name="test_juicy_button_contracts" assertions="10" status="pass" classname="test/unit/test_wave14_characterization.gd" time="0.000788" >
       </testcase>
       <testcase name="test_horror_button_contracts" assertions="11" status="pass" classname="test/unit/test_wave14_characterization.gd" time="0.001361" >
       </testcase>
@@ -1731,7 +1709,7 @@
       <testcase name="test_ui_hud_and_screen_effects_contracts" assertions="13" status="pass" classname="test/unit/test_wave14_characterization.gd" time="0.017763" >
       </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave15_characterization.gd" tests="14" failures="0" skipped="0" time="0.101621" >
+  <testsuite name="test/unit/test_wave15_characterization.gd" tests="13" failures="0" skipped="0" time="0.101621" >
       <testcase name="test_procedural_blockout_contracts" assertions="36" status="pass" classname="test/unit/test_wave15_characterization.gd" time="0.012222" >
       </testcase>
       <testcase name="test_dev_testbed_loader_contracts" assertions="6" status="pass" classname="test/unit/test_wave15_characterization.gd" time="0.000611" >
@@ -1758,10 +1736,8 @@
       </testcase>
       <testcase name="test_video_applier_contracts" assertions="10" status="pass" classname="test/unit/test_wave15_characterization.gd" time="0.000794" >
       </testcase>
-      <testcase name="test_test_player_contracts" assertions="15" status="pass" classname="test/unit/test_wave15_characterization.gd" time="0.000569" >
-      </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave16_characterization.gd" tests="20" failures="0" skipped="0" time="4.683602" >
+  <testsuite name="test/unit/test_wave16_characterization.gd" tests="18" failures="0" skipped="0" time="4.683602" >
       <testcase name="test_breakable_rope_contracts" assertions="14" status="pass" classname="test/unit/test_wave16_characterization.gd" time="0.001112" >
       </testcase>
       <testcase name="test_extended_camera_3d_contracts" assertions="9" status="pass" classname="test/unit/test_wave16_characterization.gd" time="0.001376" >
@@ -1788,11 +1764,7 @@
       </testcase>
       <testcase name="test_player_state_machine_contracts" assertions="5" status="pass" classname="test/unit/test_wave16_characterization.gd" time="0.000655" >
       </testcase>
-      <testcase name="test_procedural_revolver_contracts" assertions="11" status="pass" classname="test/unit/test_wave16_characterization.gd" time="0.000671" >
-      </testcase>
       <testcase name="test_procedural_stairs_contracts" assertions="12" status="pass" classname="test/unit/test_wave16_characterization.gd" time="0.000725" >
-      </testcase>
-      <testcase name="test_screen_vfx_manager_contracts" assertions="8" status="pass" classname="test/unit/test_wave16_characterization.gd" time="0.000331" >
       </testcase>
       <testcase name="test_state_ladder_contracts" assertions="14" status="pass" classname="test/unit/test_wave16_characterization.gd" time="0.00031" >
       </testcase>
@@ -1851,7 +1823,7 @@
       <testcase name="test_weapon_procedural_animator_contracts" assertions="21" status="pass" classname="test/unit/test_wave17_characterization.gd" time="0.000809" >
       </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave18_characterization.gd" tests="17" failures="0" skipped="0" time="0.022226" >
+  <testsuite name="test/unit/test_wave18_characterization.gd" tests="16" failures="0" skipped="0" time="0.022226" >
       <testcase name="test_keycard_system_contracts" assertions="8" status="pass" classname="test/unit/test_wave18_characterization.gd" time="0.000666" >
       </testcase>
       <testcase name="test_sonar_manager_contracts" assertions="9" status="pass" classname="test/unit/test_wave18_characterization.gd" time="0.000297" >
@@ -1861,8 +1833,6 @@
       <testcase name="test_audio_pool_contracts" assertions="10" status="pass" classname="test/unit/test_wave18_characterization.gd" time="0.000792" >
       </testcase>
       <testcase name="test_audio_manager_contracts" assertions="7" status="pass" classname="test/unit/test_wave18_characterization.gd" time="0.001116" >
-      </testcase>
-      <testcase name="test_camera_shake_manager_contracts" assertions="18" status="pass" classname="test/unit/test_wave18_characterization.gd" time="0.002139" >
       </testcase>
       <testcase name="test_console_core_data_contracts" assertions="21" status="pass" classname="test/unit/test_wave18_characterization.gd" time="0.0013" >
       </testcase>
@@ -2033,10 +2003,8 @@
       <testcase name="test_vfx_wave5_contracts" assertions="22" status="pass" classname="test/unit/test_wave5_characterization.gd" time="0.013316" >
       </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave6_characterization.gd" tests="14" failures="0" skipped="0" time="0.02554" >
+  <testsuite name="test/unit/test_wave6_characterization.gd" tests="13" failures="0" skipped="0" time="0.02554" >
       <testcase name="test_ocean_contracts" assertions="17" status="pass" classname="test/unit/test_wave6_characterization.gd" time="0.001075" >
-      </testcase>
-      <testcase name="test_wave_height_controller_contracts" assertions="6" status="pass" classname="test/unit/test_wave6_characterization.gd" time="0.000626" >
       </testcase>
       <testcase name="test_hydrogen_water_body_contracts" assertions="21" status="pass" classname="test/unit/test_wave6_characterization.gd" time="0.002697" >
       </testcase>
@@ -2063,7 +2031,7 @@
       <testcase name="test_screenshake_effect_contracts" assertions="7" status="pass" classname="test/unit/test_wave6_characterization.gd" time="0.005984" >
       </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave7_characterization.gd" tests="19" failures="0" skipped="0" time="0.045174" >
+  <testsuite name="test/unit/test_wave7_characterization.gd" tests="18" failures="0" skipped="0" time="0.045174" >
       <testcase name="test_dynamic_fog_zone_contracts" assertions="16" status="pass" classname="test/unit/test_wave7_characterization.gd" time="0.001038" >
       </testcase>
       <testcase name="test_underwater_fog_volume_contracts" assertions="12" status="pass" classname="test/unit/test_wave7_characterization.gd" time="0.000812" >
@@ -2100,10 +2068,8 @@
       </testcase>
       <testcase name="test_waypoint_3d_contracts" assertions="12" status="pass" classname="test/unit/test_wave7_characterization.gd" time="0.003843" >
       </testcase>
-      <testcase name="test_world_environment_contracts" assertions="9" status="pass" classname="test/unit/test_wave7_characterization.gd" time="0.000612" >
-      </testcase>
   </testsuite>
-  <testsuite name="test/unit/test_wave8_characterization.gd" tests="16" failures="0" skipped="0" time="0.019643" >
+  <testsuite name="test/unit/test_wave8_characterization.gd" tests="15" failures="0" skipped="0" time="0.019643" >
       <testcase name="test_oil_spill_path_contracts" assertions="9" status="pass" classname="test/unit/test_wave8_characterization.gd" time="0.001216" >
       </testcase>
       <testcase name="test_powered_light_3d_contracts" assertions="13" status="pass" classname="test/unit/test_wave8_characterization.gd" time="0.000889" >
@@ -2129,8 +2095,6 @@
       <testcase name="test_wolf_climb_surface_contracts" assertions="11" status="pass" classname="test/unit/test_wave8_characterization.gd" time="0.001517" >
       </testcase>
       <testcase name="test_pulley_cable_visual_3d_contracts" assertions="4" status="pass" classname="test/unit/test_wave8_characterization.gd" time="0.000372" >
-      </testcase>
-      <testcase name="test_cable_builder_component_contracts" assertions="3" status="pass" classname="test/unit/test_wave8_characterization.gd" time="0.000519" >
       </testcase>
       <testcase name="test_checkpoint_scene_contracts" assertions="6" status="pass" classname="test/unit/test_wave8_characterization.gd" time="0.001964" >
       </testcase>

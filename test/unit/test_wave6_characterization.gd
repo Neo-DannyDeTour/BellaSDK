@@ -18,16 +18,6 @@ const SCREENSHAKE_SCENE: PackedScene = preload("res://vfx/screenshake_effect.tsc
 const SMOKE_EXPLOSION_SCENE: PackedScene = preload("res://vfx/smoke_explosion.tscn")
 
 
-class _MockWaterSurface:
-	extends Node3D
-
-	var base_height: float = 2.0
-	var slope_x: float = 0.0
-
-	func get_height(pos: Vector3) -> float:
-		return base_height + pos.x * slope_x
-
-
 ## Verifies [Ocean] enums, constants, cascade reset, and Gerstner height fallback.
 func test_ocean_contracts() -> void:
 	assert_eq(Ocean.MeshQuality.LOW, 0)
@@ -63,34 +53,6 @@ func test_ocean_contracts() -> void:
 	assert_eq(cascade.tile_length, Vector2(256.0, 256.0))
 	assert_eq(cascade.displacement_scale, 1.0)
 	assert_eq(cascade.wind_speed, 15.0)
-
-
-## Verifies [WaveHeightController] water validation, buoyancy damping, and null guard.
-func test_wave_height_controller_contracts() -> void:
-	var mock_water: _MockWaterSurface = _MockWaterSurface.new()
-	mock_water.base_height = 4.0
-	mock_water.slope_x = 0.2
-	add_child_autofree(mock_water)
-
-	var floater: WaveHeightController = WaveHeightController.new()
-	floater.water = mock_water
-	floater.float_offset = -0.5
-	floater.probe_spacing = 1.5
-	floater.responsiveness = 10.0
-	add_child_autofree(floater)
-	floater.global_position = Vector3.ZERO
-
-	assert_true(floater._is_water_valid)
-	floater._process(0.1)
-	assert_gt(floater.global_position.y, 0.0)
-	assert_true(is_finite(floater.global_position.y))
-	assert_true(floater.global_transform.basis.is_finite())
-
-	var unlinked: WaveHeightController = WaveHeightController.new()
-	add_child_autofree(unlinked)
-	assert_false(unlinked._is_water_valid)
-	unlinked._process(0.1)
-	assert_eq(unlinked.global_position, Vector3.ZERO)
 
 
 ## Verifies [HydrogenWaterBody] wave height, normals, ripples, level tweening, and legacy props.

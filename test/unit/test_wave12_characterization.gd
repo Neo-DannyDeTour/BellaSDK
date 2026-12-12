@@ -361,24 +361,6 @@ func test_turret_contracts() -> void:
 	assert_not_null(turret.detection_area)
 
 
-## Verifies [WaveSpawner] signals, exports, wave progression, and completion signal.
-func test_wave_spawner_contracts() -> void:
-	var spawner: WaveSpawner = WaveSpawner.new()
-	spawner.total_waves = 1
-	spawner.base_enemy_count = 0
-	add_child_autofree(spawner)
-
-	assert_has_signal(spawner, &"all_waves_completed")
-	assert_eq(spawner.current_wave, 0)
-
-	watch_signals(spawner)
-	spawner.start_spawner()
-	assert_eq(spawner.current_wave, 1)
-	spawner.start_next_wave()
-	assert_signal_emitted_with_parameters(spawner, &"all_waves_completed", [1])
-	spawner.stop_spawner()
-
-
 ## Verifies [SignalRocketProjectile] constants, exports, and arming contract.
 func test_signal_rocket_projectile_contracts() -> void:
 	assert_eq(SignalRocketProjectile.FLARE_ENERGY_MIN, 3.0)

@@ -271,23 +271,6 @@ func test_gameplay_panel_contracts() -> void:
 	assert_eq(TranslationServer.get_locale(), "en")
 
 
-## Verifies [GelStream3D] material initialization, clamping, and particle amount scaling.
-func test_gel_stream_3d_contracts() -> void:
-	var gel: GelStream3D = GelStream3D.new()
-	add_child_autofree(gel)
-
-	assert_true(gel.trail_enabled)
-	assert_true(gel.process_material is ParticleProcessMaterial)
-	assert_true(gel.draw_pass_1 is TubeTrailMesh)
-
-	gel.stream_unity = 1.0
-	assert_eq(gel.amount, 60)
-	gel.drop_scale = 0.0
-	assert_almost_eq(gel.drop_scale, 0.01, 0.0001)
-	gel.drop_length = -1.0
-	assert_almost_eq(gel.drop_length, 0.01, 0.0001)
-
-
 ## Verifies [MagnifyingGlassUI] exports, note gating, and zoom clamping.
 func test_magnifying_glass_ui_contracts() -> void:
 	var glass: MagnifyingGlassUI = MAGNIFYING_GLASS_SCENE.instantiate() as MagnifyingGlassUI

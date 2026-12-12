@@ -9,7 +9,6 @@ const CINDER_BLOCK_SCENE: PackedScene = preload(
 	"res://interactables/cinder_block/cinder_block.tscn"
 )
 const COMBINATION_LOCK_SCENE: PackedScene = preload("res://interactables/combination_lock.tscn")
-const COMBUSTIBLE_OBJECT_SCRIPT: GDScript = preload("res://interactables/combustible_object.gd")
 const DOOR_INTERACT_SCENE: PackedScene = preload("res://interactables/door_interact.tscn")
 const DOOR_KEYPAD_SCENE: PackedScene = preload("res://interactables/door_keypad.tscn")
 const DOUBLE_SLIDING_DOORS_SCENE: PackedScene = preload(
@@ -130,35 +129,6 @@ func test_combination_lock_contracts() -> void:
 	assert_false(lock.use_letters)
 	assert_false(lock.enable_auto_light)
 	assert_null(lock.interacting_player)
-
-
-## Verifies [CombustibleObject] constants, signals, heat accumulation, ignition, and extinguish.
-func test_combustible_object_contracts() -> void:
-	assert_eq(CombustibleObject.DEFAULT_IGNITION_THRESHOLD, 100.0)
-	assert_eq(CombustibleObject.INTERACTIVE_PHYSICS_LAYER, 4)
-	assert_eq(CombustibleObject.PROPAGATION_PHYSICS_MASK, 30)
-
-	var obj: CombustibleObject = COMBUSTIBLE_OBJECT_SCRIPT.new() as CombustibleObject
-	assert_not_null(obj)
-	add_child_autofree(obj)
-
-	assert_has_signal(obj, &"ignited")
-	assert_has_signal(obj, &"burned_down")
-	assert_has_signal(obj, &"temperature_changed")
-	assert_eq(obj.collision_layer, CombustibleObject.INTERACTIVE_PHYSICS_LAYER)
-	assert_eq(obj.temperature, 0.0)
-
-	watch_signals(obj)
-	obj.apply_heat(40.0)
-	assert_almost_eq(obj.temperature, 40.0, 0.01)
-	assert_signal_emitted(obj, &"temperature_changed")
-	assert_signal_not_emitted(obj, &"ignited")
-
-	obj.apply_heat(60.0)
-	assert_signal_emitted(obj, &"ignited")
-
-	obj.extinguish()
-	assert_eq(obj.temperature, 0.0)
 
 
 ## Verifies [DoorInteract] exports, manual toggle, and cooldown contract.

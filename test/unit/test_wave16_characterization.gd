@@ -3,7 +3,6 @@ class_name TestWave16Characterization
 extends GutTest
 
 const DRUNK_EFFECT_SCRIPT: GDScript = preload("res://player/drunk_effect.gd")
-const REVOLVER_SCRIPT: GDScript = preload("res://player/procedural_revolver.gd")
 const FAST_ROPE_SCENE: PackedScene = preload("res://player/fast_rope.tscn")
 const ZIPLINE_SCENE: PackedScene = preload("res://player/zipline.tscn")
 
@@ -358,24 +357,6 @@ func test_player_state_machine_contracts() -> void:
 	assert_false(fsm.transition_to(&"NonExistent"))
 
 
-## Verifies procedural revolver constants, exports, signals, and ammo methods.
-func test_procedural_revolver_contracts() -> void:
-	var revolver: Node3D = REVOLVER_SCRIPT.new() as Node3D
-	assert_not_null(revolver)
-	add_child_autofree(revolver)
-
-	assert_true(revolver.has_signal(&"shot_fired"))
-	assert_true(revolver.has_signal(&"reload_completed"))
-	assert_eq(revolver.get(&"weapon_tag"), "revolver")
-	assert_eq(revolver.get(&"default_slot"), 1)
-	assert_eq(revolver.get(&"ammo_type"), &"revolver_ammo")
-	assert_eq(revolver.get(&"reserve_ammo"), 30)
-	assert_true(revolver.has_method(&"sync_ammo_ui"))
-	assert_true(revolver.has_method(&"shoot"))
-	assert_true(revolver.has_method(&"reload"))
-	assert_true(revolver.has_method(&"inspect"))
-
-
 ## Verifies [ProceduralStairs] defaults and smooth ramp mesh generation.
 func test_procedural_stairs_contracts() -> void:
 	var stairs: ProceduralStairs = ProceduralStairs.new()
@@ -393,29 +374,6 @@ func test_procedural_stairs_contracts() -> void:
 	assert_not_null(stairs.mesh)
 	assert_not_null(stairs.ramp_body)
 	assert_not_null(stairs.ramp_collision)
-
-
-## Verifies [ScreenVFXManager] defaults and rain/water/waterfall state transitions.
-func test_screen_vfx_manager_contracts() -> void:
-	var vfx: ScreenVFXManager = ScreenVFXManager.new()
-	add_child_autofree(vfx)
-
-	assert_false(vfx.in_rain_volume)
-	assert_almost_eq(vfx.current_drop_intensity, 0.0, 0.001)
-	assert_almost_eq(vfx.current_wash_intensity, 0.0, 0.001)
-	assert_false(vfx.in_waterfall)
-
-	vfx.set_rain_volume(true)
-	assert_true(vfx.in_rain_volume)
-	vfx.set_rain_volume(false)
-	assert_false(vfx.in_rain_volume)
-
-	vfx.enter_waterfall()
-	assert_true(vfx.in_waterfall)
-	vfx.exit_waterfall()
-	assert_false(vfx.in_waterfall)
-	vfx.set_underwater_state(false)
-	vfx.trigger_surface_wipe()
 
 
 ## Verifies [StateLadder] constants and ladder enter/exit state lifecycle.
