@@ -67,9 +67,11 @@ func _detonate() -> void:
 		if not is_instance_valid(target_parent):
 			target_parent = get_tree().root
 
-		cloud.transform = Transform3D(Basis.IDENTITY, detonate_pos)
+		var local_pos: Vector3 = detonate_pos
+		if target_parent is Node3D:
+			local_pos = (target_parent as Node3D).to_local(detonate_pos)
+		cloud.transform = Transform3D(Basis.IDENTITY, local_pos)
 		target_parent.add_child(cloud)
-		cloud.global_position = detonate_pos
 	elif is_instance_valid(cloud_inst):
 		cloud_inst.queue_free()
 
