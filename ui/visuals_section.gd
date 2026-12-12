@@ -223,18 +223,65 @@ func _connect_signals() -> void:
 	if is_instance_valid(screen_filter_option):
 		screen_filter_option.item_selected.connect(_on_screen_filter_selected)
 
-	_connect_slider(brightness_slider, brightness_input, "brightness", 0.0, 3.0, "Settings", false)
-	_connect_slider(contrast_slider, contrast_input, "contrast", 0.0, 3.0, "Settings", false)
-	_connect_slider(saturation_slider, saturation_input, "saturation", 0.0, 3.0, "Settings", false)
-	_connect_slider(gamma_slider, gamma_input, "gamma", 0.0, 3.0, "Settings", false)
-	_connect_slider(
+	var apply_visuals_cb: Callable = func(_val: float) -> void: _apply_visual_settings()
+	SettingsSliderBinder.bind_slider(
+		brightness_slider,
+		brightness_input,
+		"brightness",
+		0.0,
+		3.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		"Settings",
+		false,
+		0.0,
+		apply_visuals_cb
+	)
+	SettingsSliderBinder.bind_slider(
+		contrast_slider,
+		contrast_input,
+		"contrast",
+		0.0,
+		3.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		"Settings",
+		false,
+		0.0,
+		apply_visuals_cb
+	)
+	SettingsSliderBinder.bind_slider(
+		saturation_slider,
+		saturation_input,
+		"saturation",
+		0.0,
+		3.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		"Settings",
+		false,
+		0.0,
+		apply_visuals_cb
+	)
+	SettingsSliderBinder.bind_slider(
+		gamma_slider,
+		gamma_input,
+		"gamma",
+		0.0,
+		3.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		"Settings",
+		false,
+		0.0,
+		apply_visuals_cb
+	)
+	SettingsSliderBinder.bind_slider(
 		film_grain_slider,
 		film_grain_input,
 		"film_grain_intensity",
 		0.0,
 		20.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Settings",
 		false,
+		0.0,
 		_apply_film_grain
 	)
 
@@ -264,54 +311,64 @@ func _connect_outline_controls() -> void:
 	if is_instance_valid(outline_color_option):
 		outline_color_option.item_selected.connect(_on_outline_color_selected)
 
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		outline_interval_slider,
 		outline_interval_input,
 		"outline_interval",
 		1.0,
 		60.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Accessibility",
 		false,
+		0.0,
 		_apply_outline_interval
 	)
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		outline_duration_slider,
 		outline_duration_input,
 		"outline_duration",
 		0.5,
 		10.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Accessibility",
 		false,
+		0.0,
 		_apply_outline_duration
 	)
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		outline_blink_slider,
 		outline_blink_input,
 		"outline_blink_speed",
 		0.0,
 		20.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Accessibility",
 		false,
+		0.0,
 		_apply_outline_blink_speed
 	)
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		outline_min_slider,
 		outline_min_input,
 		"outline_min_intensity",
 		0.0,
 		1.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Accessibility",
 		false,
+		0.0,
 		_apply_outline_min_intensity
 	)
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		outline_max_slider,
 		outline_max_input,
 		"outline_max_intensity",
 		0.0,
 		5.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Accessibility",
 		false,
+		0.0,
 		_apply_outline_max_intensity
 	)
 
@@ -329,11 +386,19 @@ func load_settings() -> void:
 			"Settings", "screen_filter", DEFAULT_SCREEN_FILTER
 		)
 
-	_load_slider(brightness_slider, brightness_input, "brightness", DEFAULT_BRIGHTNESS)
-	_load_slider(contrast_slider, contrast_input, "contrast", DEFAULT_CONTRAST)
-	_load_slider(saturation_slider, saturation_input, "saturation", DEFAULT_SATURATION)
-	_load_slider(gamma_slider, gamma_input, "gamma", DEFAULT_GAMMA)
-	_load_slider(film_grain_slider, film_grain_input, "film_grain_intensity", DEFAULT_FILM_GRAIN)
+	SettingsSliderBinder.load_slider(
+		brightness_slider, brightness_input, "brightness", DEFAULT_BRIGHTNESS, "Settings"
+	)
+	SettingsSliderBinder.load_slider(
+		contrast_slider, contrast_input, "contrast", DEFAULT_CONTRAST, "Settings"
+	)
+	SettingsSliderBinder.load_slider(
+		saturation_slider, saturation_input, "saturation", DEFAULT_SATURATION, "Settings"
+	)
+	SettingsSliderBinder.load_slider(gamma_slider, gamma_input, "gamma", DEFAULT_GAMMA, "Settings")
+	SettingsSliderBinder.load_slider(
+		film_grain_slider, film_grain_input, "film_grain_intensity", DEFAULT_FILM_GRAIN, "Settings"
+	)
 
 	_apply_visual_settings()
 
@@ -380,35 +445,35 @@ func _load_outline_settings() -> void:
 		)
 		outline_color_option.selected = col_idx
 
-	_load_slider_custom(
+	SettingsSliderBinder.load_slider(
 		outline_interval_slider,
 		outline_interval_input,
 		"outline_interval",
 		DEFAULT_OUTLINE_INTERVAL,
 		"Accessibility"
 	)
-	_load_slider_custom(
+	SettingsSliderBinder.load_slider(
 		outline_duration_slider,
 		outline_duration_input,
 		"outline_duration",
 		DEFAULT_OUTLINE_DURATION,
 		"Accessibility"
 	)
-	_load_slider_custom(
+	SettingsSliderBinder.load_slider(
 		outline_blink_slider,
 		outline_blink_input,
 		"outline_blink_speed",
 		DEFAULT_OUTLINE_BLINK_SPEED,
 		"Accessibility"
 	)
-	_load_slider_custom(
+	SettingsSliderBinder.load_slider(
 		outline_min_slider,
 		outline_min_input,
 		"outline_min_intensity",
 		DEFAULT_OUTLINE_MIN_INTENSITY,
 		"Accessibility"
 	)
-	_load_slider_custom(
+	SettingsSliderBinder.load_slider(
 		outline_max_slider,
 		outline_max_input,
 		"outline_max_intensity",
@@ -526,114 +591,6 @@ func _apply_outline_min_intensity(val: float) -> void:
 func _apply_outline_max_intensity(val: float) -> void:
 	print("Engine: Applying Outline Max Intensity: ", val)
 	Events.outline_max_intensity_changed.emit(val)
-
-
-## Connects companion slider and LineEdit pairs with throttled commit logic.
-func _connect_slider(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_val: float,
-	max_val: float,
-	section: String = "Settings",
-	is_int: bool = false,
-	custom_cb: Callable = Callable()
-) -> void:
-	print("UI: Binding slider for key: ", key)
-	if is_instance_valid(slider):
-		slider.min_value = min_val
-		slider.max_value = max_val
-		slider.value_changed.connect(
-			func(val: float) -> void:
-				if is_instance_valid(input_box) and not input_box.has_focus():
-					input_box.text = str(int(val)) if is_int else ("%.2f" % val)
-				if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-					_commit_visual_slider_val(key, val, section, custom_cb)
-		)
-		slider.drag_ended.connect(
-			func(changed: bool) -> void:
-				if changed:
-					print("Player adjusted ", key, " to: ", slider.value)
-					_commit_visual_slider_val(key, slider.value, section, custom_cb)
-		)
-
-	if is_instance_valid(input_box):
-		input_box.focus_entered.connect(
-			func() -> void:
-				input_box.set_meta("pre_focus_text", input_box.text)
-				input_box.text = ""
-		)
-		input_box.text_submitted.connect(
-			func(_txt: String) -> void:
-				_commit_visual_line_edit(
-					slider, input_box, key, min_val, max_val, section, is_int, custom_cb
-				)
-				input_box.release_focus()
-		)
-		input_box.focus_exited.connect(
-			func() -> void:
-				_commit_visual_line_edit(
-					slider, input_box, key, min_val, max_val, section, is_int, custom_cb
-				)
-		)
-
-
-## Commits slider value to storage and triggers callback if changed.
-func _commit_visual_slider_val(
-	key: String, val: float, section: String, custom_cb: Callable
-) -> void:
-	var current: float = GlobalSettings.get_setting_float(section, key, -999.0)
-	if not is_equal_approx(current, val):
-		GlobalSettings.save_setting(section, key, val)
-		if custom_cb.is_valid():
-			custom_cb.call(val)
-		else:
-			_apply_visual_settings()
-
-
-## Commits LineEdit input to visual slider and storage safely.
-func _commit_visual_line_edit(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_val: float,
-	max_val: float,
-	section: String,
-	is_int: bool,
-	custom_cb: Callable
-) -> void:
-	var trimmed: String = input_box.text.strip_edges()
-	var raw_fallback: Variant = input_box.get_meta("pre_focus_text", "")
-	var fallback: String = raw_fallback if raw_fallback is String else ""
-	if trimmed.is_empty() or not trimmed.is_valid_float():
-		input_box.text = fallback
-		return
-
-	var new_val: float = clampf(trimmed.to_float(), min_val, max_val)
-	var formatted: String = str(int(new_val)) if is_int else ("%.2f" % new_val)
-	input_box.text = formatted
-	input_box.set_meta("pre_focus_text", formatted)
-
-	if is_instance_valid(slider):
-		slider.set_value_no_signal(new_val)
-
-	_commit_visual_slider_val(key, new_val, section, custom_cb)
-
-
-## Reads a float setting and synchronizes slider and text box.
-func _load_slider(slider: HSlider, input_box: LineEdit, key: String, default_val: float) -> void:
-	_load_slider_custom(slider, input_box, key, default_val, "Settings")
-
-
-## Reads a float setting from a specific section and synchronizes slider and text box.
-func _load_slider_custom(
-	slider: HSlider, input_box: LineEdit, key: String, default_val: float, section: String
-) -> void:
-	if is_instance_valid(slider):
-		var val: float = GlobalSettings.get_setting_float(section, key, default_val)
-		slider.set_value_no_signal(val)
-		if is_instance_valid(input_box):
-			input_box.text = "%.2f" % val
 
 
 ## Handles user selection of colorblind dropdown options.
