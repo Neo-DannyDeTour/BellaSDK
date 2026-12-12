@@ -270,7 +270,7 @@ const VISEME_MAP: Dictionary[StringName, Dictionary] = {
 	set(value):
 		auto_blink_enabled = value
 		if is_inside_tree():
-			if auto_blink_enabled and _is_on_screen:
+			if auto_blink_enabled and _is_visible_on_screen():
 				_schedule_next_blink()
 			elif is_instance_valid(_blink_timer):
 				_blink_timer.stop()
@@ -321,8 +321,8 @@ var _expr_start_weights: Dictionary[StringName, float] = {}
 var _expr_target_weights: Dictionary[StringName, float] = {}
 ## Currently active facial expression preset name.
 var _current_expression: StringName = &"neutral"
-## Tracks whether the character is currently inside the active camera frustum.
-var _is_on_screen: bool = true
+## Visibility gate tracking [member visibility_notifier] frustum state and cleanup.
+var _vis_gate: VisibilityGateComponent = null
 
 
 ## Resolves rig nodes, caches blendshapes and jaw rest pose, and wires eye modifiers and blink.
@@ -375,7 +375,20 @@ func _ready() -> void:
 	_left_eye_mod = _create_eye_look_modifier(MOD_LEFT_EYE_NAME, left_eye_bone)
 	_right_eye_mod = _create_eye_look_modifier(MOD_RIGHT_EYE_NAME, right_eye_bone)
 	_setup_blink_timer()
-	_setup_visibility_gating()
+	_vis_gate = (
+		VisibilityGateComponent
+		. attach(
+			self,
+			AABB(),
+			&"",
+			0.0,
+			0.25,
+			visibility_notifier,
+			false,
+			true,
+		)
+	)
+	Utilities.safe_connect(_vis_gate.visibility_changed, _on_visibility_changed)
 	_schedule_next_blink()
 
 
@@ -390,12 +403,6 @@ func _exit_tree() -> void:
 		_blink_timer.stop()
 		if _blink_timer.timeout.is_connected(_on_blink_timer_timeout):
 			_blink_timer.timeout.disconnect(_on_blink_timer_timeout)
-
-	if is_instance_valid(visibility_notifier):
-		if visibility_notifier.screen_entered.is_connected(_on_screen_entered):
-			visibility_notifier.screen_entered.disconnect(_on_screen_entered)
-		if visibility_notifier.screen_exited.is_connected(_on_screen_exited):
-			visibility_notifier.screen_exited.disconnect(_on_screen_exited)
 
 
 ## Transitions facial blendshapes to [param expression_name] over [param duration] seconds.
@@ -429,7 +436,7 @@ func set_expression(expression_name: StringName, duration: float = 0.18) -> void
 		if is_instance_valid(_expression_tween):
 			_expression_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			_expression_tween.tween_method(_apply_expression_blend, 0.0, 1.0, duration)
-			if not _is_on_screen:
+			if not _is_visible_on_screen():
 				_expression_tween.pause()
 
 	expression_changed.emit(expression_name)
@@ -500,7 +507,7 @@ func trigger_blink() -> void:
 	if is_instance_valid(_blink_tween):
 		_blink_tween.tween_method(_set_blink_weights, start_weight, 1.0, BLINK_CLOSE_DURATION)
 		_blink_tween.tween_method(_set_blink_weights, 1.0, rest_weight, BLINK_OPEN_DURATION)
-		if not _is_on_screen:
+		if not _is_visible_on_screen():
 			_blink_tween.pause()
 
 	blink_triggered.emit()
@@ -707,7 +714,7 @@ func _create_eye_look_modifier(mod_name: String, bone: String) -> LookAtModifier
 	mod.primary_limit_angle = deg_to_rad(eye_yaw_limit_deg)
 	mod.secondary_limit_angle = deg_to_rad(eye_pitch_limit_deg)
 	mod.influence = eye_look_influence if eye_look_enabled else 0.0
-	mod.active = _is_on_screen and eye_look_enabled
+	mod.active = _is_visible_on_screen() and eye_look_enabled
 	return mod
 
 
@@ -765,20 +772,16 @@ func _setup_blink_timer() -> void:
 	Utilities.safe_connect(_blink_timer.timeout, _on_blink_timer_timeout)
 
 
-## Hooks [member visibility_notifier] enter and exit callbacks for off-screen gating.
-func _setup_visibility_gating() -> void:
-	_is_on_screen = true
-	if not is_instance_valid(visibility_notifier):
-		return
-	Utilities.safe_connect(visibility_notifier.screen_entered, _on_screen_entered)
-	Utilities.safe_connect(visibility_notifier.screen_exited, _on_screen_exited)
+## Returns true when [member _vis_gate] reports on-screen or has not yet attached.
+func _is_visible_on_screen() -> bool:
+	return not is_instance_valid(_vis_gate) or _vis_gate.is_on_screen
 
 
 ## Schedules the next randomized automatic blink when enabled and visible.
 func _schedule_next_blink() -> void:
 	if not is_instance_valid(_blink_timer) or not is_inside_tree():
 		return
-	if not auto_blink_enabled or not _is_on_screen:
+	if not auto_blink_enabled or not _is_visible_on_screen():
 		_blink_timer.stop()
 		return
 	var min_wait: float = maxf(0.1, blink_interval_min)
@@ -789,7 +792,7 @@ func _schedule_next_blink() -> void:
 
 ## Synchronizes eye modifier [code]active[/code] and [code]influence[/code] flags.
 func _apply_eye_look_state() -> void:
-	var should_run: bool = _is_on_screen and eye_look_enabled
+	var should_run: bool = _is_visible_on_screen() and eye_look_enabled
 	var target_influence: float = eye_look_influence if eye_look_enabled else 0.0
 	if is_instance_valid(_left_eye_mod):
 		_left_eye_mod.influence = target_influence
@@ -831,28 +834,20 @@ func _set_tween_paused(tw: Tween, paused: bool) -> void:
 			tw.play()
 
 
-## Resumes eye modifiers, active tweens, and auto-blink when entering camera view.
-func _on_screen_entered() -> void:
-	_is_on_screen = true
+## Pauses or resumes eye modifiers, active tweens, and auto-blink on visibility changes.
+func _on_visibility_changed(on_screen: bool) -> void:
 	_apply_eye_look_state()
-	_set_tween_paused(_expression_tween, false)
-	_set_tween_paused(_blink_tween, false)
-	_schedule_next_blink()
-
-
-## Pauses eye modifiers, active tweens, and [member _blink_timer] when off-screen.
-func _on_screen_exited() -> void:
-	_is_on_screen = false
-	_apply_eye_look_state()
-	_set_tween_paused(_expression_tween, true)
-	_set_tween_paused(_blink_tween, true)
-	if is_instance_valid(_blink_timer):
+	_set_tween_paused(_expression_tween, not on_screen)
+	_set_tween_paused(_blink_tween, not on_screen)
+	if on_screen:
+		_schedule_next_blink()
+	elif is_instance_valid(_blink_timer):
 		_blink_timer.stop()
 
 
 ## Triggers a natural blink on timer timeout unless holding the blink expression.
 func _on_blink_timer_timeout() -> void:
-	if _is_on_screen and auto_blink_enabled:
+	if _is_visible_on_screen() and auto_blink_enabled:
 		if _current_expression != &"blink":
 			trigger_blink()
 		_schedule_next_blink()
