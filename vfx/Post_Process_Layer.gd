@@ -70,6 +70,7 @@ func _build_rects() -> void:
 	colorblind_rect.name = "ColorblindRect"
 	colorblind_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	colorblind_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	colorblind_rect.visible = false
 
 	var cb_mat: ShaderMaterial = ShaderMaterial.new()
 	cb_mat.shader = SHADER_COLORBLIND
@@ -105,11 +106,12 @@ func _connect_signals() -> void:
 		Events.film_grain_changed.connect(set_film_grain)
 
 
-## Updates the mode uniform on the colorblind [ShaderMaterial].
+## Updates the mode uniform on the colorblind [ShaderMaterial] and toggles visibility.
 func set_colorblind_mode(mode: int) -> void:
 	print("PostProcessLayer: Applying colorblind mode index: ", mode)
 	if not is_instance_valid(colorblind_rect):
 		return
+	colorblind_rect.visible = mode > 0
 	var raw_mat: Material = colorblind_rect.material
 	var mat: ShaderMaterial = raw_mat if raw_mat is ShaderMaterial else null
 	if is_instance_valid(mat):
