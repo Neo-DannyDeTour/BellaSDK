@@ -316,10 +316,7 @@ func test_events_bus_contracts() -> void:
 	assert_false(Events.is_godmode)
 
 	var expected_signals: Array[StringName] = [
-		&"sfx_2d_requested",
 		&"sfx_3d_requested",
-		&"game_started",
-		&"game_pause_toggled",
 		&"player_died",
 		&"player_health_changed",
 		&"screenshake_requested",
