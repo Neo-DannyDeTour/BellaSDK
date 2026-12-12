@@ -5,31 +5,8 @@ extends Node
 # AUDIO & SOUND EFFECT SIGNALS
 # --------------------------------------
 @warning_ignore("unused_signal")
-## Emitted to play a 2D sound effect. Passes [param stream] and [param bus].
-signal sfx_2d_requested(stream: AudioStream, bus: StringName)
-
-@warning_ignore("unused_signal")
 ## Emitted to play a 3D spatial sound. Passes [param stream], [param global_pos], [param bus].
 signal sfx_3d_requested(stream: AudioStream, global_pos: Vector3, bus: StringName)
-
-# --------------------------------------
-# GAME LIFECYCLE & SESSION SIGNALS
-# --------------------------------------
-@warning_ignore("unused_signal")
-## Emitted when the game match or level loop starts.
-signal game_started
-
-@warning_ignore("unused_signal")
-## Emitted when game execution is paused. Passes [param is_paused].
-signal game_pause_toggled(is_paused: bool)
-
-@warning_ignore("unused_signal")
-## Emitted when player dies or level objective fails. Passes [param reason].
-signal game_over_triggered(reason: String)
-
-@warning_ignore("unused_signal")
-## Emitted when a new map or level load completes. Passes [param level_name].
-signal level_loaded(level_name: String)
 
 # --------------------------------------
 # WAVE SPAWNER & ENEMY LIFECYCLE SIGNALS
@@ -130,11 +107,6 @@ signal waterfall_vfx_toggled(is_active: bool, wash_intensity: float, clear_progr
 signal water_sheet_wipe_requested(duration: float)
 
 @warning_ignore("unused_signal")
-## Emitted when a security camera detects the player and captures an in-RAM [param mugshot].
-## Payloads: [param mugshot] low-res [Texture2D], [param camera_pos] world [Vector3].
-signal player_spotted_by_camera(mugshot: Texture2D, camera_pos: Vector3)
-
-@warning_ignore("unused_signal")
 ## Emitted to trigger an Advisor psychic distortion wave pulse across the screen.
 signal advisor_psychic_pulse_requested(duration: float, peak: float, center_uv: Vector2)
 
@@ -232,10 +204,6 @@ signal photosensitivity_mode_toggled(is_active: bool)
 @warning_ignore("unused_signal")
 ## Emitted when subtitle displays are toggled globally. Passes [param is_active].
 signal subtitles_toggled(is_active: bool)
-
-@warning_ignore("unused_signal")
-## Emitted when dyslexic-friendly text font is toggled. Passes [param is_active].
-signal dyslexic_font_toggled(is_active: bool)
 
 @warning_ignore("unused_signal")
 ## Emitted when the active global UI font changes. Passes [param font_name].
@@ -512,10 +480,6 @@ signal steam_hazard_toggled(is_active: bool)
 signal smoke_hazard_changed(is_inside: bool, density: float)
 
 @warning_ignore("unused_signal")
-## Emitted when player suffocation exposure changes inside a volumetric smoke hazard.
-signal smoke_exposure_changed(exposure: float)
-
-@warning_ignore("unused_signal")
 ## Emitted when player enters or stops taking fire hazard damage.
 signal fire_hazard_toggled(is_active: bool)
 
@@ -576,10 +540,6 @@ signal interaction_unfocused(previous_target: CollisionObject3D)
 signal interacted(target: CollisionObject3D, interactor: Node3D)
 
 @warning_ignore("unused_signal")
-## Emitted to request a state machine transition with target state and payload.
-signal transition_requested(target_state_name: StringName, message: Dictionary)
-
-@warning_ignore("unused_signal")
 ## Emitted to toggle player movement and camera controls during cutscenes.
 signal player_cinematic_lock_requested(is_locked: bool)
 
@@ -590,10 +550,6 @@ signal screen_blackout_instant_requested(is_black: bool, blur: float, fade_color
 @warning_ignore("unused_signal")
 ## Emitted when wolf form state changes. Passes [param is_active].
 signal wolf_mode_toggled(is_active: bool)
-
-@warning_ignore("unused_signal")
-## Emitted when a level or gameplay trigger requests a volumetric cloud weather transition.
-signal weather_changed(weather: Resource, duration: float)
 
 @warning_ignore("unused_signal")
 ## Emitted to request wake-up eyelid opening and blur clear transition.
