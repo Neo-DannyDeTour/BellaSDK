@@ -42,12 +42,6 @@ const PROP_IS_IN_WATER: StringName = &"is_in_water"
 ## Property identifier for multi-probe array on [PickableObject] instances.
 const PROP_PROBES: StringName = &"_probes"
 
-## Legacy property alias for water volume size used in older scenes.
-const PROP_LEGACY_SIZE: StringName = &"size"
-
-## Legacy property alias for material override used in older scenes.
-const PROP_LEGACY_MATERIAL: StringName = &"material"
-
 ## Shader uniform identifier for elapsed water simulation time.
 const PARAM_WATER_TIME: StringName = &"water_time"
 
@@ -766,28 +760,6 @@ func _physics_process(delta: float) -> void:
 
 	_process_rigid_bodies_buoyancy(delta)
 	_process_character_wakes()
-
-
-## Supports legacy scene property overrides (`size` and `material` in testbed.tscn).
-func _set(property: StringName, value: Variant) -> bool:
-	if property == PROP_LEGACY_SIZE and typeof(value) == TYPE_VECTOR3:
-		water_size = value
-		return true
-	if property == PROP_LEGACY_MATERIAL and value is Material:
-		material_override = value
-		_cache_material_rid()
-		_sync_all_shader_parameters()
-		return true
-	return false
-
-
-## Retrieves legacy scene property aliases (`size` and `material`).
-func _get(property: StringName) -> Variant:
-	if property == PROP_LEGACY_SIZE:
-		return water_size
-	if property == PROP_LEGACY_MATERIAL:
-		return material_override
-	return null
 
 
 ## Returns exact global Y height of water surface at [param global_pos].
