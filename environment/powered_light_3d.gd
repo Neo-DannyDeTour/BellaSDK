@@ -26,6 +26,9 @@ enum FlickerPreset {
 	CUSTOM_CURVE,
 }
 
+## SceneTree group identifier used for runtime [PoweredLight3D] discovery.
+const GROUP_POWERED_LIGHT: StringName = &"powered_lights"
+
 ## ASCII value for 'a' (0% intensity).
 const ASCII_A: int = 97
 ## ASCII span from 'a' to 'm' (12 steps = 100% normal intensity).
@@ -194,6 +197,8 @@ func _ready() -> void:
 			light.visible = true
 		_update_process_state()
 		return
+
+	add_to_group(GROUP_POWERED_LIGHT)
 
 	assert(is_instance_valid(light), "PoweredLight3D: Missing Light3D child.")
 	assert(is_instance_valid(power_component), "PoweredLight3D: Missing PowerComponent child.")

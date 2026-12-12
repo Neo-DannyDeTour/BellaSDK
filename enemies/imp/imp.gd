@@ -1016,13 +1016,17 @@ func _check_autonomous_stack_slam() -> void:
 
 ## Triggers random [enum PoweredLight3D.FlickerPreset] on lights within radius and restores others.
 func _update_nearby_lights() -> void:
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree):
+		return
 	var radius_sq: float = light_flicker_radius * light_flicker_radius
-	var lights: Array[PoweredLight3D] = _gather_powered_lights()
+	var grouped_nodes: Array[Node] = tree.get_nodes_in_group(PoweredLight3D.GROUP_POWERED_LIGHT)
 	var in_range: Dictionary[PoweredLight3D, bool] = {}
 
-	for light_node: PoweredLight3D in lights:
-		if not is_instance_valid(light_node):
+	for node: Node in grouped_nodes:
+		if not is_instance_valid(node) or not (node is PoweredLight3D):
 			continue
+		var light_node: PoweredLight3D = node as PoweredLight3D
 		if light_node.global_position.distance_squared_to(global_position) <= radius_sq:
 			in_range[light_node] = true
 			if not _flickered_lights.has(light_node):
@@ -1049,22 +1053,6 @@ func _restore_all_lights() -> void:
 			var orig_preset: int = _flickered_lights[light_node]
 			light_node.set_flicker_preset(orig_preset as PoweredLight3D.FlickerPreset)
 	_flickered_lights.clear()
-
-
-## Collects [PoweredLight3D] nodes from the current scene tree recursively.
-func _gather_powered_lights() -> Array[PoweredLight3D]:
-	var result: Array[PoweredLight3D] = []
-	var root: Node = get_tree().root
-	if not is_instance_valid(root):
-		return result
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var curr: Node = stack.pop_back()
-		if curr is PoweredLight3D:
-			result.append(curr as PoweredLight3D)
-		for child: Node in curr.get_children():
-			stack.append(child)
-	return result
 
 
 ## Applies a fat-imp side-to-side waddle roll to [member _visual_root] while moving.
