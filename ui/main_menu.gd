@@ -15,10 +15,11 @@ const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.
 @export var main_theme_player: AudioStreamPlayer
 
 ## Options menu router coordinating sub-tabs.
-@onready var options_router: OptionsRouter = %OptionsMenu
+@onready var options_router: OptionsRouter = get_node_or_null("%OptionsMenu") as OptionsRouter
 
 ## Settings search component coordinator.
-@onready var settings_search: SettingsSearch = %SearchBarContainer
+@onready
+var settings_search: SettingsSearch = get_node_or_null("%SearchBarContainer") as SettingsSearch
 
 ## Primary game title label.
 @onready var game_name_label: Label = %GameNameLabel
@@ -36,7 +37,9 @@ const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.
 @onready var save_load_panel: Panel = $SaveLoadPanel
 
 ## Horror glow border and interior mouse spotlight coordinator.
-@onready var highlighter: UniversalSettingHighlighter = %SettingRowHighlighter
+@onready var highlighter: UniversalSettingHighlighter = (
+	get_node_or_null("%SettingRowHighlighter") as UniversalSettingHighlighter
+)
 
 # Navigation Buttons
 
@@ -70,6 +73,7 @@ var max_mouse_speed: float = 0.0
 
 ## Lifecycle method configuring layers, signals, and context states.
 func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	print("UI: MainMenu coordinator initialized.")
@@ -82,7 +86,12 @@ func _ready() -> void:
 	_return_to_main_buttons()
 
 	# Sleep diorama rendering on boot until options are opened
-	GraphicsManager.set_diorama_mode(false)
+	_set_diorama_mode(false)
+
+
+## Delegates diorama rendering toggle to [GraphicsManager].
+func _set_diorama_mode(active: bool) -> void:
+	GraphicsManager.set_diorama_mode(active)
 
 
 ## Scans and registers all options panels into the highlight controller.
@@ -214,7 +223,8 @@ func _set_main_menu_visible(is_menu_visible: bool) -> void:
 ## Restores the primary navigation view and closes overlays.
 func _return_to_main_buttons() -> void:
 	print("UI: Restoring root menu view.")
-	GraphicsManager.set_diorama_mode(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_set_diorama_mode(false)
 	if is_instance_valid(highlighter):
 		highlighter.clear_highlight()
 	_set_main_menu_visible(true)
