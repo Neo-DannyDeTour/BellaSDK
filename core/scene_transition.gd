@@ -10,6 +10,14 @@ signal transition_halfway
 @warning_ignore("unused_signal")
 signal transition_completed
 
+## Emitted after the new scene is mounted and before the overlay fades back in.
+@warning_ignore("unused_signal")
+signal scene_swapped(target_path: String)
+
+## Emitted if a requested scene transition fails or cannot start.
+@warning_ignore("unused_signal")
+signal transition_failed(target_path: String)
+
 ## Emitted when scene loading progress updates. Passes [param progress_0_to_1].
 @warning_ignore("unused_signal")
 signal loading_progress_updated(progress_0_to_1: float)
@@ -65,6 +73,7 @@ func _process(_delta: float) -> void:
 			_is_loading = false
 			set_process(false)
 			push_error("[SceneTransition] Failed loading scene: " + _loading_target_path)
+			transition_failed.emit(_loading_target_path)
 			_fade_in_overlay(0.3)
 
 
@@ -83,9 +92,11 @@ func _setup_overlay_rect() -> void:
 func change_scene_to_file(target_path: String, fade_duration: float = 0.4) -> void:
 	if not ResourceLoader.exists(target_path):
 		push_error("[SceneTransition] Target scene path does not exist: " + target_path)
+		transition_failed.emit(target_path)
 		return
 	if _is_loading:
 		push_warning("[SceneTransition] Scene transition already in progress.")
+		transition_failed.emit(target_path)
 		return
 
 	print("[SceneTransition] Starting scene transition to: ", target_path)
@@ -106,19 +117,28 @@ func _on_fade_out_finished() -> void:
 	if err != OK:
 		push_error("[SceneTransition] Threaded request failed with code: " + str(err))
 		_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		transition_failed.emit(_loading_target_path)
 		return
 	_is_loading = true
 	set_process(true)
 
 
-## Instantiates loaded [PackedScene] and transitions screen back to visible.
+## Instantiates loaded [PackedScene], emits [signal scene_swapped], and fades back in.
 func _finalize_scene_swap() -> void:
-	var packed_scene: PackedScene = (
-		ResourceLoader.load_threaded_get(_loading_target_path) as PackedScene
-	)
+	var swapped_path: String = _loading_target_path
+	var packed_scene: PackedScene = ResourceLoader.load_threaded_get(swapped_path) as PackedScene
 	if is_instance_valid(packed_scene):
-		get_tree().change_scene_to_packed(packed_scene)
-		print("[SceneTransition] Swapped active scene to: ", _loading_target_path)
+		var err: Error = get_tree().change_scene_to_packed(packed_scene)
+		if err == OK:
+			await get_tree().process_frame
+			print("[SceneTransition] Swapped active scene to: ", swapped_path)
+			scene_swapped.emit(swapped_path)
+		else:
+			push_error("[SceneTransition] Failed swapping scene to: " + swapped_path)
+			transition_failed.emit(swapped_path)
+	else:
+		push_error("[SceneTransition] Loaded scene resource invalid: " + swapped_path)
+		transition_failed.emit(swapped_path)
 	_fade_in_overlay(0.4)
 
 

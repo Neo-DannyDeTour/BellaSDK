@@ -388,10 +388,11 @@ func _cmd_pause(_args: PackedStringArray) -> void:
 	context.write("Engine execution state: " + state_msg, "yellow" if tree.paused else "green")
 
 
-## Saves gameplay state directly to quicksave slot.
+## Saves gameplay state directly to quicksave slot without blocking viewport capture.
 func _cmd_quicksave(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quicksave.")
-	_cmd_save(PackedStringArray(["quicksave"]))
+	SaveManager.create_save("quicksave", false, "quicksave", false)
+	context.write("Game saved successfully (quicksave).", "green")
 
 
 ## Loads gameplay state directly from quicksave slot.
