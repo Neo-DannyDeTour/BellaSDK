@@ -12,6 +12,12 @@ const MAX_HITSCAN_RADIUS: float = 1.5
 ## Optical depth threshold above which AI line-of-sight rays are obstructed.
 const LOS_OPTICAL_DEPTH_THRESHOLD: float = 1.15
 
+## Default maximum number of concurrently active smoke grenade clouds.
+const DEFAULT_MAX_ACTIVE_CLOUDS: int = 4
+
+## Maximum number of concurrently active smoke grenade clouds before the oldest fast-dissipates.
+@export var max_active_clouds: int = DEFAULT_MAX_ACTIVE_CLOUDS
+
 ## Active environmental fog and smoke volumes currently registered in the scene tree.
 var _zones: Array[FogVolume] = []
 
@@ -59,9 +65,44 @@ func register_cloud(cloud: FogVolume) -> void:
 	if not is_instance_valid(cloud) or _grenade_clouds.has(cloud):
 		return
 	_grenade_clouds.append(cloud)
+	_enforce_cloud_cap()
 	_ensure_sky_affect_for_local_fog(cloud)
 	_sync_clouds_with_sunshine()
 	print("[SmokeManager] Registered SmokeGrenadeCloud: ", cloud.name)
+
+
+## Returns the number of currently active (non-evicted) smoke grenade clouds.
+func get_active_cloud_count() -> int:
+	var count: int = 0
+	for cloud: FogVolume in _grenade_clouds:
+		if not is_instance_valid(cloud) or cloud.is_queued_for_deletion():
+			continue
+		if cloud.has_method(&"is_fast_dissipating") and cloud.call(&"is_fast_dissipating"):
+			continue
+		count += 1
+	return count
+
+
+## Triggers fast dissipation on oldest active clouds when count exceeds [member max_active_clouds].
+func _enforce_cloud_cap() -> void:
+	var cap: int = maxi(max_active_clouds, 1)
+	var active_count: int = get_active_cloud_count()
+	if active_count <= cap:
+		return
+
+	var excess: int = active_count - cap
+	for cloud: FogVolume in _grenade_clouds:
+		if excess <= 0:
+			break
+		if not is_instance_valid(cloud) or cloud.is_queued_for_deletion():
+			continue
+		if cloud.has_method(&"is_fast_dissipating") and cloud.call(&"is_fast_dissipating"):
+			continue
+		if cloud.has_method(&"begin_fast_dissipation"):
+			cloud.call(&"begin_fast_dissipation")
+		else:
+			cloud.queue_free()
+		excess -= 1
 
 
 ## Unregisters a smoke grenade cloud [FogVolume] when it expires or exits the scene tree.
@@ -263,6 +304,10 @@ func _sync_clouds_with_sunshine() -> void:
 	for cloud: FogVolume in _grenade_clouds:
 		if is_instance_valid(cloud) and cloud.is_inside_tree() and cloud.visible:
 			var pos: Vector3 = cloud.global_position
+			if cloud.has_method(&"get_detonation_origin"):
+				var raw_origin: Variant = cloud.call(&"get_detonation_origin")
+				if raw_origin is Vector3:
+					pos = raw_origin
 			var raw_radius: Variant = cloud.get(&"max_radius")
 			var max_rad: float = raw_radius if raw_radius is float else 4.0
 			var r: float = max_rad * 1.15

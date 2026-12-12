@@ -14,6 +14,27 @@ const LOBE_COUNT: int = 10
 ## Minimum tunnel radius in meters carved by bullets through the smoke plume.
 const DEFAULT_MIN_BULLET_RADIUS: float = 1.15
 
+## Vertical flattening factor matching smoke_grenade_cloud.gdshader (delta_p.y *= 1.18).
+const VERTICAL_FLATTEN: float = 1.18
+
+## Inverse vertical flattening factor converting SDF vertical distance to world meters.
+const INV_VERTICAL_FLATTEN: float = 1.0 / VERTICAL_FLATTEN
+
+## Smooth-min blend radius multiplier matching smoke_grenade_cloud.gdshader (0.75 * expand).
+const SMIN_K_FACTOR: float = 0.75
+
+## Smooth-min outer blend padding factor (polynomial smin maximum reduction k / 4).
+const SMIN_PAD_FACTOR: float = 0.25
+
+## UVW box_fade margin on each side matching smoothstep(0.0, 0.08, UVW) in the fog shader.
+const BOX_FADE_MARGIN: float = 0.08
+
+## Scale factor applied to tight lobe span so the full shell lies inside [0.08, 0.92] UVW.
+const INV_BOX_FADE_SPAN: float = 1.0 / (1.0 - 2.0 * BOX_FADE_MARGIN)
+
+## Fast fade-out duration in seconds when evicted by [SmokeManager] active cloud cap.
+const FAST_DISSIPATION_DURATION: float = 0.45
+
 ## Fallback fog shader resource applied when no material is assigned in the scene.
 const SMOKE_SHADER: Shader = preload("res://weapons/smoke_grenade/smoke_grenade_cloud.gdshader")
 
@@ -67,6 +88,27 @@ var _shader_mat: ShaderMaterial
 ## World-space bounding box used for fast raycast and AABB overlap checks.
 var _world_aabb: AABB = AABB()
 
+## Original world-space detonation point kept independent of centered [FogVolume] bounds.
+var _detonation_origin: Vector3 = Vector3.ZERO
+
+## Pre-allocated minimum corner scratch vector for zero-allocation bounds fitting.
+var _bounds_min: Vector3 = Vector3.ZERO
+
+## Pre-allocated maximum corner scratch vector for zero-allocation bounds fitting.
+var _bounds_max: Vector3 = Vector3.ZERO
+
+## Pre-allocated fitted bounds center scratch vector.
+var _bounds_center: Vector3 = Vector3.ZERO
+
+## Pre-allocated fitted [FogVolume] size scratch vector.
+var _bounds_size: Vector3 = Vector3.ZERO
+
+## Pre-allocated fitted half-extent scratch vector.
+var _bounds_half_ext: Vector3 = Vector3.ZERO
+
+## Pre-allocated local-space notifier AABB scratch value.
+var _notifier_aabb: AABB = AABB()
+
 ## Pre-allocated uniform array storing world lobe centers (XYZ) and radii (W).
 var _lobe_spheres: PackedVector4Array = PackedVector4Array()
 
@@ -97,6 +139,9 @@ var _current_dissipation: float = 1.0
 ## True when [member _notifier] reports this cloud is inside the camera frustum.
 var _is_on_screen: bool = true
 
+## True once fast dissipation has been triggered (e.g. by [SmokeManager] cap eviction).
+var _is_fast_dissipating: bool = false
+
 ## Active tween driving expansion bloom and final dissipation.
 var _lifecycle_tween: Tween
 
@@ -113,6 +158,7 @@ func _ready() -> void:
 	assert(is_instance_valid(_notifier), "SmokeGrenadeCloud requires VisibleOnScreenNotifier3D.")
 
 	_init_buffers()
+	_detonation_origin = global_position
 	layers = LAYER_VOLUMETRICS
 
 	# shortcut: FogVolume is not a GeometryInstance3D, so instance uniforms are unavailable.
@@ -126,19 +172,14 @@ func _ready() -> void:
 		_shader_mat.shader = SMOKE_SHADER
 	material = _shader_mat
 
-	var vol_size: Vector3 = Vector3(max_radius * 2.5, max_radius * 1.65, max_radius * 2.5)
-	size = vol_size
-	var half_ext: Vector3 = vol_size * 0.5
-	_world_aabb = AABB(global_position - half_ext, vol_size)
-	_notifier.aabb = AABB(-half_ext, vol_size)
+	_build_conforming_lobes()
 
 	_notifier.screen_entered.connect(_on_screen_entered)
 	_notifier.screen_exited.connect(_on_screen_exited)
 	_is_on_screen = _notifier.is_on_screen()
 
-	_build_conforming_lobes()
-	_shader_mat.set_shader_parameter(PARAM_EXPANSION, 0.05)
-	_shader_mat.set_shader_parameter(PARAM_DISSIPATION, 1.0)
+	_shader_mat.set_shader_parameter(PARAM_EXPANSION, _current_expansion)
+	_shader_mat.set_shader_parameter(PARAM_DISSIPATION, _current_dissipation)
 	_shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, 0)
 
 	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
@@ -146,7 +187,7 @@ func _ready() -> void:
 		smoke_mgr.call(&"register_cloud", self)
 
 	_start_lifecycle()
-	print("[SmokeGrenadeCloud] Volumetric plume spawned at: ", global_position)
+	print("[SmokeGrenadeCloud] Volumetric plume spawned at: ", _detonation_origin)
 
 
 ## Unregisters from [SmokeManager] and cleans up signals and tweens on tree exit.
@@ -173,6 +214,32 @@ func _physics_process(delta: float) -> void:
 		set_physics_process(false)
 
 
+## Returns the world-space detonation origin independent of centered [FogVolume] bounds.
+func get_detonation_origin() -> Vector3:
+	return _detonation_origin
+
+
+## Returns true if this cloud is currently fast-dissipating due to cap eviction.
+func is_fast_dissipating() -> bool:
+	return _is_fast_dissipating
+
+
+## Cancels normal hold duration and smoothly fast-dissipates this cloud before freeing it.
+func begin_fast_dissipation(duration: float = FAST_DISSIPATION_DURATION) -> void:
+	if _is_fast_dissipating or is_queued_for_deletion():
+		return
+	_is_fast_dissipating = true
+	var fade_time: float = maxf(duration, 0.05)
+	_lifecycle_tween = Utilities.reset_tween_ext(
+		self, _lifecycle_tween, Tween.TRANS_SINE, Tween.EASE_IN
+	)
+	if not is_instance_valid(_lifecycle_tween):
+		queue_free()
+		return
+	_lifecycle_tween.tween_method(_set_dissipation_alpha, _current_dissipation, 0.0, fade_time)
+	_lifecycle_tween.tween_callback(queue_free)
+
+
 ## Returns true if [param query_aabb] overlaps this smoke cloud's world bounds.
 func intersects_world_aabb(query_aabb: AABB) -> bool:
 	return _world_aabb.intersects(query_aabb)
@@ -182,9 +249,11 @@ func intersects_world_aabb(query_aabb: AABB) -> bool:
 func is_line_of_sight_obscured(from: Vector3, to: Vector3) -> bool:
 	if not visible or _current_dissipation <= 0.2:
 		return false
-	var closest_pt: Vector3 = Geometry3D.get_closest_point_to_segment(global_position, from, to)
+	var closest_pt: Vector3 = Geometry3D.get_closest_point_to_segment(_detonation_origin, from, to)
 	var effective_radius: float = max_radius * _current_expansion * 0.88
-	return global_position.distance_squared_to(closest_pt) <= (effective_radius * effective_radius)
+	return (
+		_detonation_origin.distance_squared_to(closest_pt) <= (effective_radius * effective_radius)
+	)
 
 
 ## Carves a wide, long-lasting CS2-style bullet tunnel through the volumetric smoke cloud.
@@ -193,11 +262,11 @@ func carve_bullet_ray(start_pos: Vector3, end_pos: Vector3, radius: float = 0.55
 		return
 
 	var closest_pt: Vector3 = Geometry3D.get_closest_point_to_segment(
-		global_position, start_pos, end_pos
+		_detonation_origin, start_pos, end_pos
 	)
 	var scaled_r: float = clampf(maxf(radius * 2.1, min_bullet_radius), min_bullet_radius, 2.2)
 	var max_reach: float = (max_radius * 1.35) + scaled_r
-	if global_position.distance_squared_to(closest_pt) > (max_reach * max_reach):
+	if _detonation_origin.distance_squared_to(closest_pt) > (max_reach * max_reach):
 		return
 
 	_record_carve_segment(start_pos, end_pos, scaled_r, hole_regen_time)
@@ -209,7 +278,7 @@ func carve_explosion_sphere(center: Vector3, radius: float, duration: float = 4.
 	if not is_instance_valid(_shader_mat):
 		return
 	var max_reach: float = (max_radius * 1.35) + radius
-	if global_position.distance_squared_to(center) > (max_reach * max_reach):
+	if _detonation_origin.distance_squared_to(center) > (max_reach * max_reach):
 		return
 
 	var blast_r: float = clampf(radius * 0.95, 1.8, 5.0)
@@ -240,7 +309,7 @@ func _init_buffers() -> void:
 ## Raycasts 10 directions against solid world geometry so smoke lobes deflect off walls/floors.
 func _build_conforming_lobes() -> void:
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var origin: Vector3 = global_position + Vector3(0.0, 0.5, 0.0)
+	var origin: Vector3 = _detonation_origin + Vector3(0.0, 0.5, 0.0)
 
 	for i: int in range(LOBE_COUNT):
 		var dir: Vector3 = LOBE_DIRS[i]
@@ -266,6 +335,78 @@ func _build_conforming_lobes() -> void:
 
 	if is_instance_valid(_shader_mat):
 		_shader_mat.set_shader_parameter(PARAM_LOBES, _lobe_spheres)
+
+	_update_fog_bounds(_current_expansion)
+
+
+## Fits [FogVolume] position, size, [_world_aabb], and [_notifier] tightly to lobes.
+func _update_fog_bounds(expand_val: float) -> void:
+	var expand: float = maxf(expand_val, 0.05)
+	var shell_margin: float = 0.35 + 0.425 * expand
+	var smin_pad: float = SMIN_PAD_FACTOR * SMIN_K_FACTOR * expand
+	var xz_pad: float = shell_margin + smin_pad
+	var y_pad: float = xz_pad * INV_VERTICAL_FLATTEN
+
+	var has_lobe: bool = false
+	for i: int in range(LOBE_COUNT):
+		var sphere: Vector4 = _lobe_spheres[i]
+		var lobe_r: float = sphere.w * expand
+		if lobe_r <= 0.01:
+			continue
+		var rxz: float = lobe_r + xz_pad
+		var ry: float = lobe_r * INV_VERTICAL_FLATTEN + y_pad
+		var min_x: float = sphere.x - rxz
+		var max_x: float = sphere.x + rxz
+		var min_y: float = sphere.y - ry
+		var max_y: float = sphere.y + ry
+		var min_z: float = sphere.z - rxz
+		var max_z: float = sphere.z + rxz
+		if not has_lobe:
+			_bounds_min.x = min_x
+			_bounds_min.y = min_y
+			_bounds_min.z = min_z
+			_bounds_max.x = max_x
+			_bounds_max.y = max_y
+			_bounds_max.z = max_z
+			has_lobe = true
+		else:
+			_bounds_min.x = minf(_bounds_min.x, min_x)
+			_bounds_min.y = minf(_bounds_min.y, min_y)
+			_bounds_min.z = minf(_bounds_min.z, min_z)
+			_bounds_max.x = maxf(_bounds_max.x, max_x)
+			_bounds_max.y = maxf(_bounds_max.y, max_y)
+			_bounds_max.z = maxf(_bounds_max.z, max_z)
+
+	if not has_lobe:
+		_bounds_center = _detonation_origin
+		_bounds_size.x = xz_pad * 2.0 * INV_BOX_FADE_SPAN
+		_bounds_size.y = y_pad * 2.0 * INV_BOX_FADE_SPAN
+		_bounds_size.z = xz_pad * 2.0 * INV_BOX_FADE_SPAN
+	else:
+		_bounds_center.x = (_bounds_min.x + _bounds_max.x) * 0.5
+		_bounds_center.y = (_bounds_min.y + _bounds_max.y) * 0.5
+		_bounds_center.z = (_bounds_min.z + _bounds_max.z) * 0.5
+		_bounds_size.x = (_bounds_max.x - _bounds_min.x) * INV_BOX_FADE_SPAN
+		_bounds_size.y = (_bounds_max.y - _bounds_min.y) * INV_BOX_FADE_SPAN
+		_bounds_size.z = (_bounds_max.z - _bounds_min.z) * INV_BOX_FADE_SPAN
+
+	_bounds_half_ext.x = _bounds_size.x * 0.5
+	_bounds_half_ext.y = _bounds_size.y * 0.5
+	_bounds_half_ext.z = _bounds_size.z * 0.5
+
+	if is_inside_tree():
+		global_position = _bounds_center
+	else:
+		position = _bounds_center
+	size = _bounds_size
+
+	_world_aabb.position = _bounds_center - _bounds_half_ext
+	_world_aabb.size = _bounds_size
+
+	if is_instance_valid(_notifier):
+		_notifier_aabb.position = -_bounds_half_ext
+		_notifier_aabb.size = _bounds_size
+		_notifier.aabb = _notifier_aabb
 
 
 ## Writes or coalesces a bullet/blast segment in the 8-slot ring buffer and wakes decay.
@@ -325,9 +466,10 @@ func _start_lifecycle() -> void:
 	_lifecycle_tween.tween_callback(queue_free)
 
 
-## Updates expansion progress uniform and cached radius scale.
+## Updates expansion progress uniform, cached radius scale, and tight [FogVolume] bounds.
 func _set_expansion_progress(val: float) -> void:
 	_current_expansion = val
+	_update_fog_bounds(val)
 	if is_instance_valid(_shader_mat):
 		_shader_mat.set_shader_parameter(PARAM_EXPANSION, val)
 
