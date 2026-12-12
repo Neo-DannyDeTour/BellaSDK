@@ -67,7 +67,7 @@ func test_empty_checksum_rejection() -> void:
 	meta_file.store_string(JSON.stringify(forged_meta))
 	meta_file.close()
 
-	save_manager.load_save_game(base_path)
+	await save_manager.load_save_game(base_path)
 	assert_push_warning("Missing or empty checksum in metadata", "Empty checksum must log warning.")
 
 
@@ -95,7 +95,7 @@ func test_tampered_checksum_mismatch() -> void:
 	meta_file.store_string(JSON.stringify(forged_meta))
 	meta_file.close()
 
-	save_manager.load_save_game(base_path)
+	await save_manager.load_save_game(base_path)
 	assert_push_warning("Checksum mismatch", "Tampered checksum mismatch must log warning.")
 
 
