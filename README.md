@@ -23,6 +23,22 @@
 
 <b>BellaSDK</b> - a modern replacement for Hammer/Source to help noobs quickly start prototyping their next masterpiece instead of wasting valuable months trying to add fucking crouching mechanic to a 35 year old engine that was specifically made for FPS! Fuck Unreal you fucking sack of shit!!!
 
+### 🚀 Quickstart (Fresh Clone — No External Downloads Required)
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/Neo-DannyDeTour/BellaSDK.git
+   cd BellaSDK
+   ```
+2. **Open in Godot 4.7.1:**
+   - Launch **Godot 4.7.1** and import `project.godot`.
+   - Press **Play (`F5`)** to boot directly into the self-contained procedural greybox FPS starter scene (`levels/fallback_blockout.tscn`) — works out of the box on Linux (X11 & Wayland) and Windows with zero external downloads.
+   - Controls: `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
+3. **Optional — Upgrade to the Full Asset Archive (>4GB):**
+   - Download the full project archive from the [Google Drive Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link) and extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
+   - On the next launch, `levels/testbed_loader.tscn` automatically detects the installed production assets and boots into the full `levels/game_test.tscn` level.
+   - Optional addons (`addons/piper_tts_extension/` for `TTSManager` and `addons/humanizer/` for `HumanizerAPI`) are registered automatically at runtime when present.
+
 ### 🎮 Project Downloads & Community Feedback
 
 <p align="left">
