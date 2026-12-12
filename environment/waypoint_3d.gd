@@ -164,20 +164,26 @@ func _update_visuals() -> void:
 		return
 
 	var visual: EditorTriggerVisualizer = _get_visualizer()
-	if is_instance_valid(visual):
-		visual.shape_type = (shape_type as EditorTriggerVisualizer.ShapeType)
-		visual.trigger_size = trigger_size
-		visual.trigger_color = trigger_color
-		visual.outline_color = outline_color
-		visual.x_ray_mode = x_ray_mode
-		visual.show_orientation = show_orientation
-		visual.show_metric_dimensions = show_metric_dimensions
-		var label_str: String = trigger_text
-		if is_instance_valid(next_waypoint):
-			label_str += " ➔ " + next_waypoint.name
-		visual.trigger_text = label_str
-		visual.show_in_game = show_in_game
-		visual.position = trigger_offset
+	var label_str: String = trigger_text
+	if is_instance_valid(next_waypoint):
+		label_str += " ➔ " + next_waypoint.name
+
+	(
+		TriggerVolumeSync
+		. sync_visualizer(
+			visual,
+			shape_type as EditorTriggerVisualizer.ShapeType,
+			trigger_size,
+			trigger_offset,
+			trigger_color,
+			outline_color,
+			x_ray_mode,
+			show_orientation,
+			show_metric_dimensions,
+			label_str,
+			show_in_game,
+		)
+	)
 
 	_update_chain_arrow()
 	_update_detector()
@@ -232,17 +238,7 @@ func _draw_line(target_mesh: ImmediateMesh, from: Vector3, to: Vector3) -> void:
 
 ## Locates or instantiates child [EditorTriggerVisualizer].
 func _get_visualizer() -> EditorTriggerVisualizer:
-	var visual: EditorTriggerVisualizer = (
-		get_node_or_null("EditorTriggerVisualizer") as EditorTriggerVisualizer
-	)
-	if not is_instance_valid(visual):
-		for child: Node in get_children():
-			if child is EditorTriggerVisualizer:
-				return child as EditorTriggerVisualizer
-		visual = EditorTriggerVisualizer.new()
-		visual.name = "EditorTriggerVisualizer"
-		add_child(visual)
-	return visual
+	return TriggerVolumeSync.ensure_visualizer(self)
 
 
 ## Toggles visibility on waypoint chain line and visualizer from console.
@@ -279,16 +275,15 @@ func _update_detector() -> void:
 		_collision_shape.name = "CollisionShape3D"
 		_detector_area.add_child(_collision_shape)
 
-	if shape_type == EditorTriggerVisualizer.ShapeType.BOX:
-		if not _collision_shape.shape is BoxShape3D:
-			_collision_shape.shape = BoxShape3D.new()
-		(_collision_shape.shape as BoxShape3D).size = trigger_size
-	else:
-		if not _collision_shape.shape is SphereShape3D:
-			_collision_shape.shape = SphereShape3D.new()
-		(_collision_shape.shape as SphereShape3D).radius = arrival_radius
-
-	_collision_shape.position = trigger_offset
+	(
+		TriggerVolumeSync
+		. sync_collision_shape(
+			_collision_shape,
+			shape_type as EditorTriggerVisualizer.ShapeType,
+			trigger_size,
+			trigger_offset,
+		)
+	)
 
 
 ## Handles player entering proximity volume and emits [signal reached].
