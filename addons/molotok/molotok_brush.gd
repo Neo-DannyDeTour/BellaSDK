@@ -27,6 +27,9 @@ const FLUSH_DISSOLVE_EPS: float = 0.01
 ## Geometric epsilon in meters for polygon checks and plane clipping.
 const GEOM_EPS: float = 0.0005
 
+## Outward extrusion thickness in meters for per-face convex wall slabs on hollow shells.
+const SHELL_COLLIDER_THICKNESS: float = 0.05
+
 ## Local-space vertex positions referenced by [member faces].
 @export var vertices: PackedVector3Array = PackedVector3Array():
 	set(value):
@@ -428,6 +431,148 @@ func delete_face(face_idx: int) -> bool:
 	return true
 
 
+## Reverses vertex winding on [param face_indices] (or all faces when empty) and rebuilds.
+func flip_faces(face_indices: PackedInt32Array = PackedInt32Array()) -> bool:
+	if faces.is_empty():
+		return false
+
+	var targets: Array[int] = _resolve_target_face_indices(face_indices)
+	if targets.is_empty():
+		return false
+
+	var flipped_any: bool = false
+	for f_idx: int in targets:
+		var f_dict: Dictionary = faces[f_idx]
+		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		if indices.size() < 3:
+			continue
+		var reversed: PackedInt32Array = _reverse_int_array(indices)
+		faces[f_idx] = _clone_face_with_indices(f_dict, reversed)
+		flipped_any = true
+
+	if not flipped_any:
+		return false
+	rebuild_mesh()
+	return true
+
+
+## Offsets [param face_indices] (or all faces if empty) along averaged normals by [param thickness].
+func thicken_faces(
+	face_indices: PackedInt32Array,
+	thickness: float,
+	delete_backfaces: bool = false,
+) -> bool:
+	if faces.is_empty() or absf(thickness) < GEOM_EPS:
+		return false
+
+	var targets: Array[int] = _resolve_target_face_indices(face_indices)
+	if targets.is_empty():
+		return false
+
+	var target_set: Dictionary[int, bool] = {}
+	var vert_norm_sum: Dictionary[int, Vector3] = {}
+	var vert_fallback_norm: Dictionary[int, Vector3] = {}
+	var edge_counts: Dictionary[Vector2i, int] = {}
+	var edge_sources: Array[Dictionary] = []
+	var valid_targets: Array[int] = []
+	var v_count: int = vertices.size()
+
+	for f_idx: int in targets:
+		var f_dict: Dictionary = faces[f_idx]
+		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		if indices.size() < 3:
+			continue
+		var norm: Vector3 = get_face_normal(f_idx)
+		if norm.length_squared() < 1e-10:
+			continue
+		valid_targets.append(f_idx)
+		target_set[f_idx] = true
+		var count: int = indices.size()
+		for i: int in range(count):
+			var a: int = indices[i]
+			var b: int = indices[(i + 1) % count]
+			if a < 0 or a >= v_count or b < 0 or b >= v_count or a == b:
+				continue
+			if vert_norm_sum.has(a):
+				vert_norm_sum[a] = vert_norm_sum[a] + norm
+			else:
+				vert_norm_sum[a] = norm
+				vert_fallback_norm[a] = norm
+			var edge_key: Vector2i = Vector2i(mini(a, b), maxi(a, b))
+			if edge_counts.has(edge_key):
+				edge_counts[edge_key] = edge_counts[edge_key] + 1
+			else:
+				edge_counts[edge_key] = 1
+			edge_sources.append({"a": a, "b": b, "key": edge_key, "face": f_dict})
+
+	if valid_targets.is_empty():
+		return false
+
+	var offset_map: Dictionary[int, int] = {}
+	for v_idx: int in vert_norm_sum.keys():
+		var avg_norm: Vector3 = vert_norm_sum[v_idx]
+		if avg_norm.length_squared() < 1e-10:
+			avg_norm = vert_fallback_norm[v_idx]
+		else:
+			avg_norm = avg_norm.normalized()
+		var offset_pos: Vector3 = vertices[v_idx] + avg_norm * thickness
+		offset_map[v_idx] = _find_or_add_vertex(offset_pos)
+
+	var is_positive: bool = thickness > 0.0
+	var new_faces: Array[Dictionary] = []
+
+	for f_idx: int in range(faces.size()):
+		var f_dict: Dictionary = faces[f_idx]
+		if not target_set.has(f_idx):
+			new_faces.append(f_dict)
+			continue
+		var orig_idx: PackedInt32Array = _get_face_indices(f_dict)
+		if not delete_backfaces:
+			if is_positive:
+				new_faces.append(_clone_face_with_indices(f_dict, _reverse_int_array(orig_idx)))
+			else:
+				new_faces.append(_clone_face_with_indices(f_dict, orig_idx.duplicate()))
+
+		var offset_idx: PackedInt32Array = PackedInt32Array()
+		for v_idx: int in orig_idx:
+			if offset_map.has(v_idx):
+				offset_idx.append(offset_map[v_idx])
+		if offset_idx.size() >= 3:
+			if not is_positive:
+				offset_idx = _reverse_int_array(offset_idx)
+			new_faces.append(_clone_face_with_indices(f_dict, offset_idx))
+
+	for edge_entry: Dictionary in edge_sources:
+		var raw_key: Variant = edge_entry.get("key", Vector2i(-1, -1))
+		if not (raw_key is Vector2i):
+			continue
+		var edge_key: Vector2i = raw_key
+		if not edge_counts.has(edge_key) or edge_counts[edge_key] != 1:
+			continue
+		var raw_a: Variant = edge_entry.get("a", -1)
+		var raw_b: Variant = edge_entry.get("b", -1)
+		var raw_face: Variant = edge_entry.get("face", {})
+		if not (raw_a is int and raw_b is int and raw_face is Dictionary):
+			continue
+		var a: int = raw_a
+		var b: int = raw_b
+		if not offset_map.has(a) or not offset_map.has(b):
+			continue
+		var oa: int = offset_map[a]
+		var ob: int = offset_map[b]
+		var side_poly: PackedInt32Array = (
+			PackedInt32Array([a, b, ob, oa]) if is_positive else PackedInt32Array([b, a, oa, ob])
+		)
+		if _has_unique_indices(side_poly) >= 3:
+			new_faces.append(_clone_face_with_indices(raw_face as Dictionary, side_poly))
+
+	faces = new_faces
+	if delete_backfaces:
+		_prune_unused_vertices()
+	rebuild_mesh()
+	return true
+
+
 ## Converts edge ([param v0], [param v1]) into an elliptical arch with [param steps] segments.
 func arch_edge(v0: int, v1: int, height: float, steps: int) -> bool:
 	var v_count: int = vertices.size()
@@ -825,7 +970,9 @@ func _sync_child_owners() -> void:
 func _rebuild_convex_collisions(mesh: ArrayMesh) -> void:
 	var shapes: Array[Shape3D] = []
 	if is_instance_valid(mesh) and mesh.get_surface_count() > 0:
-		if _is_mesh_convex():
+		if _is_inward_hollow_shell() or _is_zero_thickness_sheet():
+			shapes = _build_per_face_slab_shapes()
+		elif _is_mesh_convex():
 			var hull: ConvexPolygonShape3D = mesh.create_convex_shape(true, true)
 			if is_instance_valid(hull):
 				shapes.append(hull)
@@ -858,7 +1005,7 @@ func _rebuild_convex_collisions(mesh: ArrayMesh) -> void:
 ## Returns true if all vertices lie behind or on every face plane (convex polyhedron).
 func _is_mesh_convex() -> bool:
 	if faces.size() < 4 or vertices.size() < 4:
-		return true
+		return false
 	for f_idx: int in range(faces.size()):
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
@@ -871,6 +1018,139 @@ func _is_mesh_convex() -> bool:
 			if (vert - p0).dot(norm) > WELD_EPS:
 				return false
 	return true
+
+
+## Returns true if the brush normals enclose an empty interior (negative signed volume).
+func _is_inward_hollow_shell() -> bool:
+	if faces.is_empty() or vertices.size() < 3:
+		return false
+	return _compute_signed_volume() < -GEOM_EPS
+
+
+## Returns true if the brush is a zero-thickness open sheet (fewer than 4 faces or all coplanar).
+func _is_zero_thickness_sheet() -> bool:
+	if faces.is_empty() or vertices.size() < 3:
+		return false
+	if faces.size() < 4:
+		return true
+	var ref_norm: Vector3 = Vector3.ZERO
+	var ref_pt: Vector3 = Vector3.ZERO
+	for f_idx: int in range(faces.size()):
+		var poly: PackedVector3Array = get_face_polygon(f_idx)
+		if poly.size() < 3:
+			continue
+		var norm: Vector3 = _compute_polygon_normal(poly)
+		if norm.length_squared() >= 1e-10:
+			ref_norm = norm
+			ref_pt = poly[0]
+			break
+	if ref_norm.length_squared() < 1e-10:
+		return true
+	var coplanar_eps: float = WELD_EPS * 2.0
+	for v: Vector3 in vertices:
+		if absf((v - ref_pt).dot(ref_norm)) > coplanar_eps:
+			return false
+	return true
+
+
+## Computes signed volume relative to vertex centroid (positive=outward, negative=inward).
+func _compute_signed_volume() -> float:
+	if vertices.is_empty() or faces.is_empty():
+		return 0.0
+	var centroid: Vector3 = Vector3.ZERO
+	for v: Vector3 in vertices:
+		centroid += v
+	centroid /= float(vertices.size())
+
+	var vol6: float = 0.0
+	for f_idx: int in range(faces.size()):
+		var poly: PackedVector3Array = get_face_polygon(f_idx)
+		if poly.size() < 3:
+			continue
+		var a: Vector3 = poly[0]
+		var rel_a: Vector3 = a - centroid
+		for i: int in range(1, poly.size() - 1):
+			var b: Vector3 = poly[i]
+			var c: Vector3 = poly[i + 1]
+			var cross_n: Vector3 = (c - a).cross(b - a)
+			vol6 += rel_a.dot(cross_n)
+	return vol6 / 6.0
+
+
+## Builds thin outward-extruded [ConvexPolygonShape3D] wall slabs behind each face.
+func _build_per_face_slab_shapes() -> Array[Shape3D]:
+	var shapes: Array[Shape3D] = []
+	for f_idx: int in range(faces.size()):
+		var poly: PackedVector3Array = get_face_polygon(f_idx)
+		if poly.size() < 3:
+			continue
+		var norm: Vector3 = _compute_polygon_normal(poly)
+		if norm.length_squared() < 1e-10:
+			continue
+		var extrude_vec: Vector3 = -norm * SHELL_COLLIDER_THICKNESS
+		var axes: Array[Vector3] = _compute_face_axes(norm)
+		var u_axis: Vector3 = axes[0]
+		var v_axis: Vector3 = axes[1]
+		var poly_2d: PackedVector2Array = PackedVector2Array()
+		for pt: Vector3 in poly:
+			poly_2d.append(Vector2(pt.dot(u_axis), pt.dot(v_axis)))
+
+		if poly.size() == 3 or _is_polygon_convex_2d(poly_2d):
+			var slab_pts: PackedVector3Array = PackedVector3Array()
+			for pt: Vector3 in poly:
+				slab_pts.append(pt)
+				slab_pts.append(pt + extrude_vec)
+			var hull: ConvexPolygonShape3D = ConvexPolygonShape3D.new()
+			hull.points = slab_pts
+			shapes.append(hull)
+		else:
+			var tri_indices: PackedInt32Array = Geometry2D.triangulate_polygon(poly_2d)
+			var tri_count: int = int(tri_indices.size() / 3.0)
+			for t_i: int in range(tri_count):
+				var p0: Vector3 = poly[tri_indices[t_i * 3]]
+				var p1: Vector3 = poly[tri_indices[t_i * 3 + 1]]
+				var p2: Vector3 = poly[tri_indices[t_i * 3 + 2]]
+				if (p2 - p0).cross(p1 - p0).length_squared() < 1e-10:
+					continue
+				var tri_slab: ConvexPolygonShape3D = ConvexPolygonShape3D.new()
+				tri_slab.points = PackedVector3Array(
+					[
+						p0,
+						p1,
+						p2,
+						p0 + extrude_vec,
+						p1 + extrude_vec,
+						p2 + extrude_vec,
+					]
+				)
+				shapes.append(tri_slab)
+	return shapes
+
+
+## Resolves deduplicated valid face indices, defaulting to all faces when empty.
+func _resolve_target_face_indices(face_indices: PackedInt32Array) -> Array[int]:
+	var targets: Array[int] = []
+	var face_count: int = faces.size()
+	if face_indices.is_empty():
+		for i: int in range(face_count):
+			targets.append(i)
+		return targets
+	var seen: Dictionary[int, bool] = {}
+	for f_idx: int in face_indices:
+		if f_idx >= 0 and f_idx < face_count and not seen.has(f_idx):
+			seen[f_idx] = true
+			targets.append(f_idx)
+	return targets
+
+
+## Returns a reversed copy of [param indices].
+func _reverse_int_array(indices: PackedInt32Array) -> PackedInt32Array:
+	var rev: PackedInt32Array = PackedInt32Array()
+	rev.resize(indices.size())
+	var last: int = indices.size() - 1
+	for i: int in range(indices.size()):
+		rev[i] = indices[last - i]
+	return rev
 
 
 ## Decomposes a concave [ArrayMesh] into compound [ConvexPolygonShape3D] shapes via BSP + VHACD.

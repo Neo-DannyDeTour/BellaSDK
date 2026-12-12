@@ -913,6 +913,319 @@ func test_brush_tool_sync_selection_switches_target() -> void:
 	wall_2.free()
 
 
+## Verifies flip_faces builds 6-slab hollow shell colliders and preserves single-face metadata.
+func test_molotok_brush_flip_faces_hollow_shell_and_single_face() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	var orig_normals: Array[Vector3] = []
+	for f_idx: int in range(brush.faces.size()):
+		orig_normals.append(brush.get_face_normal(f_idx))
+
+	assert_true(brush.flip_faces(), "flip_faces() on box should return true.")
+	assert_eq(brush.faces.size(), 6, "Flipped box should keep all 6 faces.")
+	for f_idx: int in range(brush.faces.size()):
+		var flipped_n: Vector3 = brush.get_face_normal(f_idx)
+		assert_lt(
+			flipped_n.dot(orig_normals[f_idx]),
+			-0.99,
+			"Face %d normal should invert after flip_faces()." % f_idx
+		)
+
+	var col_count: int = _assert_convex_only_collisions(brush, "Hollow 6-face room shell")
+	assert_eq(
+		col_count, 6, "Inverted 6-face box should generate 6 separate ConvexPolygonShape3D slabs."
+	)
+	for child: Node in brush.get_children():
+		if child is CollisionShape3D:
+			var cs: CollisionShape3D = child as CollisionShape3D
+			var hull: ConvexPolygonShape3D = cs.shape as ConvexPolygonShape3D
+			assert_not_null(hull, "Slab collider should be ConvexPolygonShape3D.")
+			if hull != null:
+				var min_p: Vector3 = Vector3(INF, INF, INF)
+				var max_p: Vector3 = Vector3(-INF, -INF, -INF)
+				for pt: Vector3 in hull.points:
+					min_p = min_p.min(pt)
+					max_p = max_p.max(pt)
+				var slab_aabb: AABB = AABB(min_p, max_p - min_p)
+				assert_false(
+					slab_aabb.has_point(Vector3.ZERO),
+					"Wall slab %s must not seal room center (0,0,0)." % cs.name
+				)
+
+	var inside_ray: Dictionary = brush.raycast_face(Vector3.ZERO, Vector3(0.0, 0.0, 1.0))
+	var raw_ihit: Variant = inside_ray.get("hit", false)
+	var raw_inorm: Variant = inside_ray.get("normal", Vector3.ZERO)
+	assert_true(raw_ihit if raw_ihit is bool else false, "Interior ray should hit inward wall.")
+	assert_gt(
+		(raw_inorm if raw_inorm is Vector3 else Vector3.ZERO).dot(Vector3.FORWARD),
+		0.99,
+		"Interior +Z wall normal should point inward (-Z)."
+	)
+
+	assert_true(brush.flip_faces(), "Second flip_faces() should restore outward solid box.")
+	var restored_cols: int = _assert_convex_only_collisions(brush, "Restored solid box")
+	assert_eq(restored_cols, 1, "Restored outward box should use 1 solid convex hull.")
+
+	var custom_mat: StandardMaterial3D = StandardMaterial3D.new()
+	var face_zero: Dictionary = brush.faces[0]
+	face_zero["material"] = custom_mat
+	face_zero["uv_scale"] = Vector2(2.5, 1.5)
+	face_zero["uv_offset"] = Vector2(0.25, -0.5)
+	face_zero["uv_rotation"] = 0.75
+	brush.faces[0] = face_zero
+
+	assert_true(
+		brush.flip_faces(PackedInt32Array([0])), "flip_faces([0]) should flip single selected face."
+	)
+	assert_lt(
+		brush.get_face_normal(0).dot(orig_normals[0]), -0.99, "Face 0 normal should be inverted."
+	)
+	assert_gt(
+		brush.get_face_normal(1).dot(orig_normals[1]),
+		0.99,
+		"Unselected face 1 normal should remain unchanged."
+	)
+	var updated_zero: Dictionary = brush.faces[0]
+	assert_eq(updated_zero.get("material", null), custom_mat, "flip_faces must preserve material.")
+	assert_eq(
+		updated_zero.get("uv_scale", Vector2.ZERO),
+		Vector2(2.5, 1.5),
+		"flip_faces must preserve uv_scale."
+	)
+	assert_eq(
+		updated_zero.get("uv_offset", Vector2.ZERO),
+		Vector2(0.25, -0.5),
+		"flip_faces must preserve uv_offset."
+	)
+	var raw_rot: Variant = updated_zero.get("uv_rotation", 0.0)
+	assert_almost_eq(
+		raw_rot if raw_rot is float else 0.0, 0.75, 0.0001, "flip_faces must preserve uv_rotation."
+	)
+	assert_false(
+		brush.flip_faces(PackedInt32Array([99])), "Out-of-range face index should return false."
+	)
+	brush.free()
+
+
+## Verifies MolotokBrush.thicken_faces on open sheets (keep/delete backfaces) and prefab export.
+func test_molotok_brush_thicken_faces_sheet_and_export() -> void:
+	var sheet: MolotokBrush = MolotokBrush.new()
+	sheet.vertices = PackedVector3Array(
+		[
+			Vector3(-1.0, -1.0, 0.0),
+			Vector3(-1.0, 1.0, 0.0),
+			Vector3(1.0, 1.0, 0.0),
+			Vector3(1.0, -1.0, 0.0),
+		]
+	)
+	var sheet_faces: Array[Dictionary] = [
+		MolotokBrush.make_face(PackedInt32Array([0, 1, 2, 3])),
+	]
+	sheet.faces = sheet_faces
+	sheet.rebuild_mesh()
+
+	var sheet_cols: int = _assert_convex_only_collisions(sheet, "Zero-thickness sheet")
+	assert_eq(sheet_cols, 1, "Single-face open sheet should build 1 thin convex slab.")
+	assert_false(
+		sheet.thicken_faces(PackedInt32Array(), 0.0, false), "Zero thickness should return false."
+	)
+
+	assert_true(
+		sheet.thicken_faces(PackedInt32Array(), 0.25, false),
+		"thicken_faces with keep backfaces should succeed."
+	)
+	assert_eq(sheet.faces.size(), 6, "Thickened quad with backfaces kept should have 6 faces.")
+	var solid_mesh: ArrayMesh = (
+		(sheet.get_node_or_null("BrushMesh") as MeshInstance3D).mesh as ArrayMesh
+	)
+	var solid_aabb: AABB = solid_mesh.get_aabb()
+	assert_almost_eq(solid_aabb.position.z, 0.0, 0.001, "Thickened slab should start at z=0.")
+	assert_almost_eq(solid_aabb.size.z, 0.25, 0.001, "Thickened slab depth should be 0.25m.")
+	_assert_convex_only_collisions(sheet, "Thickened quad solid")
+
+	var rays: Array[Dictionary] = [
+		{"origin": Vector3(0.0, 0.0, 2.0), "dir": Vector3(0.0, 0.0, -1.0), "norm": Vector3.BACK},
+		{"origin": Vector3(0.0, 0.0, -2.0), "dir": Vector3(0.0, 0.0, 1.0), "norm": Vector3.FORWARD},
+		{"origin": Vector3(2.0, 0.0, 0.125), "dir": Vector3(-1.0, 0.0, 0.0), "norm": Vector3.RIGHT},
+		{"origin": Vector3(-2.0, 0.0, 0.125), "dir": Vector3(1.0, 0.0, 0.0), "norm": Vector3.LEFT},
+		{"origin": Vector3(0.0, 2.0, 0.125), "dir": Vector3(0.0, -1.0, 0.0), "norm": Vector3.UP},
+		{"origin": Vector3(0.0, -2.0, 0.125), "dir": Vector3(0.0, 1.0, 0.0), "norm": Vector3.DOWN},
+	]
+	for spec: Dictionary in rays:
+		var raw_o: Variant = spec.get("origin", Vector3.ZERO)
+		var raw_d: Variant = spec.get("dir", Vector3.FORWARD)
+		var raw_n: Variant = spec.get("norm", Vector3.UP)
+		var hit: Dictionary = sheet.raycast_face(
+			raw_o if raw_o is Vector3 else Vector3.ZERO,
+			raw_d if raw_d is Vector3 else Vector3.FORWARD
+		)
+		var raw_h: Variant = hit.get("hit", false)
+		var raw_hn: Variant = hit.get("normal", Vector3.ZERO)
+		assert_true(raw_h if raw_h is bool else false, "Thickened slab raycast should hit.")
+		assert_gt(
+			(raw_hn if raw_hn is Vector3 else Vector3.ZERO).dot(
+				raw_n if raw_n is Vector3 else Vector3.UP
+			),
+			0.99,
+			"Thickened slab faces and rim quads should have outward winding."
+		)
+
+	var test_dir: String = "user://test_molotok_thicken_export"
+	var export_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		sheet, "thickened_trim", test_dir
+	)
+	var raw_ok: Variant = export_res.get("ok", false)
+	var raw_path: Variant = export_res.get("path", "")
+	assert_true(raw_ok if raw_ok is bool else false, "Thickened brush should export as prefab.")
+	var saved_path: String = raw_path if raw_path is String else ""
+	if FileAccess.file_exists(saved_path):
+		DirAccess.remove_absolute(saved_path)
+	if DirAccess.dir_exists_absolute(test_dir):
+		DirAccess.remove_absolute(test_dir)
+	sheet.free()
+
+	var open_sheet: MolotokBrush = MolotokBrush.new()
+	open_sheet.vertices = PackedVector3Array(
+		[
+			Vector3(-1.0, -1.0, 0.0),
+			Vector3(-1.0, 1.0, 0.0),
+			Vector3(1.0, 1.0, 0.0),
+			Vector3(1.0, -1.0, 0.0),
+		]
+	)
+	var open_faces: Array[Dictionary] = [
+		MolotokBrush.make_face(PackedInt32Array([0, 1, 2, 3])),
+	]
+	open_sheet.faces = open_faces
+	open_sheet.rebuild_mesh()
+
+	assert_true(
+		open_sheet.thicken_faces(PackedInt32Array(), 0.5, true),
+		"thicken_faces with delete_backfaces=true should succeed."
+	)
+	assert_eq(
+		open_sheet.faces.size(), 5, "delete_backfaces=true should leave 5 faces (front + 4 rims)."
+	)
+	var back_ray: Dictionary = open_sheet.raycast_face(
+		Vector3(0.0, 0.0, -2.0), Vector3(0.0, 0.0, 1.0)
+	)
+	var raw_bhit: Variant = back_ray.get("hit", true)
+	assert_false(
+		raw_bhit if raw_bhit is bool else true,
+		"Deleted backface should not intercept ray from behind."
+	)
+	_assert_convex_only_collisions(open_sheet, "Thickened quad without backface")
+	open_sheet.free()
+
+
+## Verifies MolotokBrushTool.flip_selected_faces and thicken_selected_faces target mode behavior.
+func test_brush_tool_flip_and_thicken_selected_faces() -> void:
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	assert_false(tool.flip_selected_faces(), "flip_selected_faces with no selection returns false.")
+	assert_false(
+		tool.thicken_selected_faces(0.25, false),
+		"thicken_selected_faces with no selection returns false."
+	)
+
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	var orig_n0: Vector3 = brush.get_face_normal(0)
+	var orig_n1: Vector3 = brush.get_face_normal(1)
+
+	var sel: Array[Node] = [brush]
+	tool.sync_selection(sel)
+	assert_true(tool.flip_selected_faces(), "flip_selected_faces in NONE mode flips whole brush.")
+	assert_lt(brush.get_face_normal(0).dot(orig_n0), -0.99, "Face 0 should flip.")
+	assert_lt(brush.get_face_normal(1).dot(orig_n1), -0.99, "Face 1 should flip.")
+
+	assert_true(tool.flip_selected_faces(), "Second flip_selected_faces restores outward normals.")
+	tool.set_mode(int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL))
+	tool._selected_face_idx = 0
+	assert_true(
+		tool.flip_selected_faces(),
+		"flip_selected_faces in FACE_PUSH_PULL mode flips selected face only."
+	)
+	assert_lt(brush.get_face_normal(0).dot(orig_n0), -0.99, "Selected face 0 should flip.")
+	assert_gt(brush.get_face_normal(1).dot(orig_n1), 0.99, "Unselected face 1 stays unchanged.")
+
+	assert_true(tool.flip_selected_faces(), "Restore face 0 outward before thickening.")
+	var before_aabb: AABB = (
+		((brush.get_node_or_null("BrushMesh") as MeshInstance3D).mesh as ArrayMesh).get_aabb()
+	)
+	assert_true(
+		tool.thicken_selected_faces(0.25, true),
+		"thicken_selected_faces in FACE_PUSH_PULL mode thickens selected face."
+	)
+	var after_aabb: AABB = (
+		((brush.get_node_or_null("BrushMesh") as MeshInstance3D).mesh as ArrayMesh).get_aabb()
+	)
+	var volume_before: float = before_aabb.size.x * before_aabb.size.y * before_aabb.size.z
+	var volume_after: float = after_aabb.size.x * after_aabb.size.y * after_aabb.size.z
+	assert_gt(volume_after, volume_before + 0.5, "Thickened face should expand brush bounds.")
+	_assert_convex_only_collisions(brush, "Tool-thickened brush")
+	brush.free()
+
+
+## Verifies flip_normals (F) and quick_thicken (G) shortcuts, persistence, and dock tooltips.
+func test_molotok_shortcuts_flip_thicken_and_dock_tooltips() -> void:
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+
+	var f_ev: InputEventKey = InputEventKey.new()
+	f_ev.pressed = true
+	f_ev.keycode = KEY_F
+	assert_true(
+		shortcuts.matches_event(&"flip_normals", f_ev),
+		"F should match default flip_normals shortcut."
+	)
+
+	var g_ev: InputEventKey = InputEventKey.new()
+	g_ev.pressed = true
+	g_ev.keycode = KEY_G
+	assert_true(
+		shortcuts.matches_event(&"quick_thicken", g_ev),
+		"G should match default quick_thicken shortcut."
+	)
+
+	var cfg_path: String = "user://test_molotok_flip_thicken_shortcuts.cfg"
+	shortcuts.set_binding(&"flip_normals", int(KEY_N), true, false, false)
+	shortcuts.set_binding(&"quick_thicken", int(KEY_T), false, true, false)
+	assert_eq(shortcuts.save_to_config(cfg_path), OK, "Saving rebound shortcuts should succeed.")
+
+	var reloaded: MolotokShortcuts = MolotokShortcuts.new()
+	assert_eq(reloaded.load_from_config(cfg_path), OK, "Reloading shortcuts should succeed.")
+	assert_eq(
+		reloaded.format_shortcut(&"flip_normals"),
+		"Ctrl+N",
+		"Reloaded flip_normals should be Ctrl+N."
+	)
+	assert_eq(
+		reloaded.format_shortcut(&"quick_thicken"),
+		"Shift+T",
+		"Reloaded quick_thicken should be Shift+T."
+	)
+	DirAccess.remove_absolute(cfg_path)
+
+	var dock: MolotokDock = MolotokDock.new()
+	add_child_autofree(dock)
+	assert_false(
+		dock.is_thicken_delete_backfaces_enabled(),
+		"Delete Backfaces checkbox should default to unchecked."
+	)
+	dock.update_shortcut_tooltips(reloaded)
+	assert_true(
+		dock._flip_normals_btn.tooltip_text.contains("Ctrl+N"),
+		"Flip Normals tooltip should reflect rebound shortcut."
+	)
+	assert_true(
+		dock._quick_thicken_btn.tooltip_text.contains("Shift+T"),
+		"Quick Thicken tooltip should reflect rebound shortcut."
+	)
+
+
 ## Asserts all CollisionShape3D children on [param body] are ConvexPolygonShape3D only.
 func _assert_convex_only_collisions(body: StaticBody3D, label: String) -> int:
 	var col_count: int = 0
