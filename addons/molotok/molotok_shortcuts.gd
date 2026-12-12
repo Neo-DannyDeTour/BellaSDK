@@ -16,6 +16,11 @@ const ACTION_ORDER: Array[StringName] = [
 	&"tool_arc",
 	&"tool_wall",
 	&"delete_element",
+	&"dissolve_edge",
+	&"detach_faces",
+	&"merge_brushes",
+	&"connect_or_loop_cut",
+	&"bridge_edges",
 	&"save_prefab",
 ]
 
@@ -189,6 +194,46 @@ func reset_defaults() -> void:
 			"shift": false,
 			"alt": false,
 		},
+		&"dissolve_edge":
+		{
+			"label": "Dissolve Edge",
+			"keycode": int(KEY_BACKSPACE),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"detach_faces":
+		{
+			"label": "Detach Faces",
+			"keycode": int(KEY_N),
+			"ctrl": false,
+			"shift": false,
+			"alt": true,
+		},
+		&"merge_brushes":
+		{
+			"label": "Merge Brushes",
+			"keycode": int(KEY_M),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"connect_or_loop_cut":
+		{
+			"label": "Connect / Loop Cut",
+			"keycode": int(KEY_V),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"bridge_edges":
+		{
+			"label": "Bridge Edges",
+			"keycode": int(KEY_B),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
 		&"save_prefab":
 		{
 			"label": "Save Selection as Prefab",
@@ -308,6 +353,8 @@ func _keycode_to_label(keycode: int) -> String:
 		return "]"
 	if keycode == int(KEY_DELETE):
 		return "Delete"
+	if keycode == int(KEY_BACKSPACE):
+		return "Backspace"
 	var key_enum: Key = keycode as Key
 	return OS.get_keycode_string(key_enum)
 

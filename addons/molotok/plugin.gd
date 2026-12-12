@@ -52,6 +52,11 @@ func _enter_tree() -> void:
 	_dock.apply_arch_requested.connect(_on_apply_arch_requested)
 	_dock.subdivide_edge_requested.connect(_on_subdivide_edge_requested)
 	_dock.delete_face_requested.connect(_on_delete_face_requested)
+	_dock.dissolve_edge_requested.connect(_on_dissolve_edge_requested)
+	_dock.detach_faces_requested.connect(_on_detach_faces_requested)
+	_dock.merge_brushes_requested.connect(_on_merge_brushes_requested)
+	_dock.connect_or_loop_cut_requested.connect(_on_connect_or_loop_cut_requested)
+	_dock.bridge_edges_requested.connect(_on_bridge_edges_requested)
 	_dock.save_prefab_requested.connect(_on_save_prefab_requested)
 	_dock.save_prefab_confirmed.connect(_on_save_prefab_confirmed)
 	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
@@ -216,6 +221,27 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 			if _brush_tool.delete_selected_face_or_cut(get_undo_redo()):
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"dissolve_edge", key_event):
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			_on_dissolve_edge_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"detach_faces", key_event):
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			_on_detach_faces_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"merge_brushes", key_event):
+		if is_instance_valid(_brush_tool):
+			if _brush_tool.get_selected_poly_brushes().size() >= 2:
+				_on_merge_brushes_requested()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"connect_or_loop_cut", key_event):
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			_on_connect_or_loop_cut_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"bridge_edges", key_event):
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			_on_bridge_edges_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _shortcuts.matches_event(&"save_prefab", key_event):
 		_on_save_prefab_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -381,6 +407,65 @@ func _on_delete_face_requested() -> void:
 	var ok: bool = _brush_tool.delete_selected_face_or_cut(get_undo_redo())
 	if not ok and is_instance_valid(_dock):
 		_dock.set_status_message("Select a face or cut to delete")
+
+
+func _on_dissolve_edge_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.dissolve_selected_edges(get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Dissolved selected edge(s)")
+		else:
+			_dock.set_status_message("Select a coplanar interior edge to dissolve")
+
+
+func _on_detach_faces_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var detached: MolotokBrush = _brush_tool.detach_selected_faces(
+		get_undo_redo(), EditorInterface.get_selection()
+	)
+	if is_instance_valid(_dock):
+		if is_instance_valid(detached):
+			_dock.set_status_message("Detached faces to %s" % String(detached.name))
+		else:
+			_dock.set_status_message("Select 1..N-1 faces on a MolotokBrush to detach")
+
+
+func _on_merge_brushes_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.merge_selected_brushes(
+		get_undo_redo(), EditorInterface.get_selection()
+	)
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Merged selected brushes and welded seams")
+		else:
+			_dock.set_status_message("Select 2+ MolotokBrush nodes to merge")
+
+
+func _on_connect_or_loop_cut_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.connect_or_loop_cut_selected(get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Applied Connect / Loop Cut")
+		else:
+			_dock.set_status_message("Select 2 vertices on a face or an edge in a quad ring")
+
+
+func _on_bridge_edges_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.bridge_selected_edges(get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Bridged selected open border edges")
+		else:
+			_dock.set_status_message("Shift-select 2 open border edges to bridge")
 
 
 func _on_brush_cut_selected(

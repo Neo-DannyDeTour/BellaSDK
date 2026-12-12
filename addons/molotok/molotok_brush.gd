@@ -31,6 +31,7 @@ const GEOM_EPS: float = 0.0005
 @export var vertices: PackedVector3Array = PackedVector3Array():
 	set(value):
 		vertices = value
+		invalidate_half_edge_cache()
 		if is_inside_tree():
 			rebuild_mesh()
 
@@ -38,6 +39,7 @@ const GEOM_EPS: float = 0.0005
 @export var faces: Array[Dictionary] = []:
 	set(value):
 		faces = value
+		invalidate_half_edge_cache()
 		if is_inside_tree():
 			rebuild_mesh()
 
@@ -56,6 +58,12 @@ const GEOM_EPS: float = 0.0005
 			_sync_child_owners()
 
 var _cached_tri_mesh: TriangleMesh = null
+var _he_dirty: bool = true
+var _he_edges: Array[Dictionary] = []
+var _he_face_start: PackedInt32Array = PackedInt32Array()
+var _he_vert_edges: Dictionary[int, PackedInt32Array] = {}
+var _he_undirected: Dictionary[Vector2i, PackedInt32Array] = {}
+var _he_non_manifold: Dictionary[Vector2i, bool] = {}
 
 
 ## Initializes physics layer conventions for environment geometry.
@@ -84,6 +92,7 @@ func _ready() -> void:
 
 ## Rebuilds per-material [ArrayMesh], convex [CollisionShape3D] children, and TriangleMesh cache.
 func rebuild_mesh() -> void:
+	invalidate_half_edge_cache()
 	var mesh_inst: MeshInstance3D = _ensure_mesh_instance()
 	var surf_mats: Array[Material] = []
 	var surf_face_lists: Array[Array] = []
@@ -532,6 +541,791 @@ func clip_by_plane(local_plane: Plane, keep_mode: int) -> Dictionary:
 	back_brush.serialize_children = serialize_children
 	back_brush._apply_clip_data(back_data)
 	return {"ok": true, "front": self, "back": back_brush}
+
+
+## Invalidates the runtime-only half-edge adjacency cache so the next query rebuilds it.
+func invalidate_half_edge_cache() -> void:
+	_he_dirty = true
+	_he_edges.clear()
+	_he_face_start = PackedInt32Array()
+	_he_vert_edges.clear()
+	_he_undirected.clear()
+	_he_non_manifold.clear()
+
+
+## Returns true if the runtime half-edge adjacency cache is currently built and valid.
+func is_half_edge_cache_valid() -> bool:
+	return not _he_dirty
+
+
+## Returns all distinct face indices incident to undirected edge ([param v0], [param v1]).
+func get_edge_adjacent_faces(v0: int, v1: int) -> PackedInt32Array:
+	_ensure_half_edge_cache()
+	var ek: Vector2i = _canonical_edge(v0, v1)
+	var out: PackedInt32Array = PackedInt32Array()
+	if not _he_undirected.has(ek):
+		return out
+	var he_list: PackedInt32Array = _he_undirected[ek]
+	for he_idx: int in he_list:
+		var f_idx: int = _he_int(_he_edges[he_idx], "face", -1)
+		if f_idx >= 0 and not out.has(f_idx):
+			out.append(f_idx)
+	return out
+
+
+## Returns true if edge ([param v0], [param v1]) is non-manifold (>2 faces or flipped winding).
+func is_edge_non_manifold(v0: int, v1: int) -> bool:
+	_ensure_half_edge_cache()
+	return _he_non_manifold.has(_canonical_edge(v0, v1))
+
+
+## Returns true if edge ([param v0], [param v1]) is a manifold open boundary edge (1 face).
+func is_edge_open_boundary(v0: int, v1: int) -> bool:
+	_ensure_half_edge_cache()
+	var ek: Vector2i = _canonical_edge(v0, v1)
+	if not _he_undirected.has(ek) or _he_non_manifold.has(ek):
+		return false
+	return _he_undirected[ek].size() == 1
+
+
+## Returns true if edge ([param v0], [param v1]) is a manifold interior edge between coplanar faces.
+func is_edge_dissolvable(v0: int, v1: int) -> bool:
+	_ensure_half_edge_cache()
+	var ek: Vector2i = _canonical_edge(v0, v1)
+	if not _he_undirected.has(ek) or _he_non_manifold.has(ek):
+		return false
+	var he_list: PackedInt32Array = _he_undirected[ek]
+	if he_list.size() != 2:
+		return false
+	var h0: Dictionary = _he_edges[he_list[0]]
+	var h1: Dictionary = _he_edges[he_list[1]]
+	if _he_int(h0, "twin", -1) != he_list[1]:
+		return false
+	var f0: int = _he_int(h0, "face", -1)
+	var f1: int = _he_int(h1, "face", -1)
+	if f0 < 0 or f1 < 0 or f0 == f1:
+		return false
+	var n0: Vector3 = get_face_normal(f0)
+	var n1: Vector3 = get_face_normal(f1)
+	return n0.length_squared() > 1e-10 and n1.length_squared() > 1e-10 and n0.dot(n1) >= COPLANAR_DOT
+
+
+## Traverses the quad edge ring containing ([param v0], [param v1]) in O(1) per step.
+func get_edge_ring(v0: int, v1: int) -> Array[Vector2i]:
+	_ensure_half_edge_cache()
+	var ek: Vector2i = _canonical_edge(v0, v1)
+	var ring: Array[Vector2i] = []
+	if not _he_undirected.has(ek) or _he_non_manifold.has(ek):
+		return ring
+
+	var he_list: PackedInt32Array = _he_undirected[ek]
+	var visited: Dictionary[Vector2i, bool] = {ek: true}
+
+	var forward: Array[Vector2i] = []
+	if he_list.size() >= 1:
+		_walk_edge_ring_direction(he_list[0], visited, forward)
+
+	var backward: Array[Vector2i] = []
+	if he_list.size() == 2:
+		_walk_edge_ring_direction(he_list[1], visited, backward)
+
+	for i: int in range(backward.size() - 1, -1, -1):
+		ring.append(backward[i])
+	ring.append(ek)
+	for edge_item: Vector2i in forward:
+		ring.append(edge_item)
+	return ring
+
+
+## Traces the contiguous open boundary edge loop containing ([param v0], [param v1]).
+func get_open_border_loop(v0: int, v1: int) -> Array[Vector2i]:
+	_ensure_half_edge_cache()
+	var ek: Vector2i = _canonical_edge(v0, v1)
+	var loop: Array[Vector2i] = []
+	if not _he_undirected.has(ek) or _he_non_manifold.has(ek):
+		return loop
+	var he_list: PackedInt32Array = _he_undirected[ek]
+	if he_list.size() != 1:
+		return loop
+
+	var start_he: int = he_list[0]
+	var curr_he: int = start_he
+	var visited_he: Dictionary[int, bool] = {}
+	var max_steps: int = _he_edges.size() + 1
+	for _step: int in range(max_steps):
+		if visited_he.has(curr_he):
+			break
+		visited_he[curr_he] = true
+		var he_dict: Dictionary = _he_edges[curr_he]
+		var orig_v: int = _he_int(he_dict, "origin", -1)
+		var dest_v: int = _he_int(he_dict, "dest", -1)
+		loop.append(Vector2i(orig_v, dest_v))
+
+		var next_boundary: int = _find_next_open_boundary_he(dest_v, curr_he)
+		if next_boundary < 0 or next_boundary == start_he:
+			break
+		curr_he = next_boundary
+	return loop
+
+
+## Dissolves interior coplanar edges by merging their two adjacent faces cleanly.
+func dissolve_edges(edges: Array[Vector2i]) -> bool:
+	if edges.is_empty():
+		return false
+	var dissolved_any: bool = false
+	for edge: Vector2i in edges:
+		if edge.x < 0 or edge.y < 0 or edge.x == edge.y:
+			continue
+		if _dissolve_single_edge(edge.x, edge.y):
+			dissolved_any = true
+			invalidate_half_edge_cache()
+	if not dissolved_any:
+		return false
+	_prune_unused_vertices()
+	rebuild_mesh()
+	return true
+
+
+## Detaches [param face_indices] into a new [MolotokBrush] at the same transform.
+func detach_faces(face_indices: PackedInt32Array) -> MolotokBrush:
+	var unique_set: Dictionary[int, bool] = {}
+	var valid_indices: Array[int] = []
+	for fi: int in face_indices:
+		if fi >= 0 and fi < faces.size() and not unique_set.has(fi):
+			unique_set[fi] = true
+			valid_indices.append(fi)
+	if valid_indices.is_empty() or valid_indices.size() >= faces.size():
+		return null
+	valid_indices.sort()
+
+	var new_verts: PackedVector3Array = PackedVector3Array()
+	var v_remap: Dictionary[int, int] = {}
+	var detached_faces: Array[Dictionary] = []
+	for fi: int in valid_indices:
+		var src_dict: Dictionary = faces[fi]
+		var src_idx: PackedInt32Array = _get_face_indices(src_dict)
+		var dst_idx: PackedInt32Array = PackedInt32Array()
+		for vi: int in src_idx:
+			if vi < 0 or vi >= vertices.size():
+				continue
+			if not v_remap.has(vi):
+				v_remap[vi] = new_verts.size()
+				new_verts.append(vertices[vi])
+			dst_idx.append(v_remap[vi])
+		if dst_idx.size() >= 3:
+			detached_faces.append(_clone_face_with_indices(src_dict, dst_idx))
+
+	if detached_faces.is_empty():
+		return null
+
+	var detached: MolotokBrush = MolotokBrush.new()
+	var base_name: String = String(name) if not String(name).is_empty() else "MolotokBrush"
+	detached.name = StringName(base_name + "_Detached")
+	detached.transform = transform
+	detached.brush_material = brush_material
+	detached.serialize_children = serialize_children
+	detached.vertices = new_verts
+	detached.faces = detached_faces
+	detached.rebuild_mesh()
+
+	for i: int in range(valid_indices.size() - 1, -1, -1):
+		faces.remove_at(valid_indices[i])
+	_prune_unused_vertices()
+	rebuild_mesh()
+	return detached
+
+
+## Merges [param other_brushes] into self, welding vertices within 0.001m and removing seam faces.
+func merge_brushes(other_brushes: Array[MolotokBrush]) -> bool:
+	var valid_others: Array[MolotokBrush] = []
+	for other: MolotokBrush in other_brushes:
+		if is_instance_valid(other) and other != self and not other.faces.is_empty():
+			if not valid_others.has(other):
+				valid_others.append(other)
+	if valid_others.is_empty():
+		return false
+
+	var merged_verts: PackedVector3Array = PackedVector3Array()
+	var spatial_grid: Dictionary[Vector3i, Array] = {}
+	var merged_faces: Array[Dictionary] = []
+
+	var self_remap: PackedInt32Array = PackedInt32Array()
+	self_remap.resize(vertices.size())
+	for i: int in range(vertices.size()):
+		self_remap[i] = _weld_spatial_vertex(vertices[i], merged_verts, spatial_grid)
+	for f_dict: Dictionary in faces:
+		var remapped: PackedInt32Array = _remap_face_indices(_get_face_indices(f_dict), self_remap)
+		if _has_unique_indices(remapped) >= 3:
+			merged_faces.append(_clone_face_with_indices(f_dict, remapped))
+
+	var self_xf: Transform3D = global_transform if is_inside_tree() else transform
+	var inv_self_xf: Transform3D = self_xf.affine_inverse()
+	for other: MolotokBrush in valid_others:
+		var other_xf: Transform3D = other.global_transform if other.is_inside_tree() else other.transform
+		var rel_xf: Transform3D = inv_self_xf * other_xf
+		var other_remap: PackedInt32Array = PackedInt32Array()
+		other_remap.resize(other.vertices.size())
+		for i: int in range(other.vertices.size()):
+			var local_pt: Vector3 = rel_xf * other.vertices[i]
+			other_remap[i] = _weld_spatial_vertex(local_pt, merged_verts, spatial_grid)
+		for f_dict: Dictionary in other.faces:
+			var remapped: PackedInt32Array = _remap_face_indices(
+				_get_face_indices(f_dict), other_remap
+			)
+			if _has_unique_indices(remapped) < 3:
+				continue
+			var cloned: Dictionary = _clone_face_with_indices(f_dict, remapped)
+			if _get_face_material(cloned, null) == null and other.brush_material != brush_material:
+				cloned["material"] = other.brush_material
+			merged_faces.append(cloned)
+
+	var filtered_faces: Array[Dictionary] = _remove_interior_seam_faces(merged_verts, merged_faces)
+	vertices = merged_verts
+	faces = filtered_faces
+	_prune_unused_vertices()
+	rebuild_mesh()
+	return true
+
+
+## Connects two vertices across a shared face, or cuts a quad edge ring at midpoints.
+func connect_vertices_or_loop_cut(
+	vert_indices: PackedInt32Array,
+	edges: Array[Vector2i],
+) -> bool:
+	if vert_indices.size() >= 2:
+		return _connect_selected_vertices(vert_indices)
+	if not edges.is_empty():
+		var seed_edge: Vector2i = edges[0]
+		if seed_edge.x >= 0 and seed_edge.y >= 0 and seed_edge.x != seed_edge.y:
+			return _loop_cut_edge_ring(seed_edge.x, seed_edge.y)
+	return false
+
+
+## Bridges two open boundary edges with an outward-facing quad (or triangle if sharing a vertex).
+func bridge_edges(edge_a: Vector2i, edge_b: Vector2i) -> bool:
+	_ensure_half_edge_cache()
+	var ek_a: Vector2i = _canonical_edge(edge_a.x, edge_a.y)
+	var ek_b: Vector2i = _canonical_edge(edge_b.x, edge_b.y)
+	if ek_a.x < 0 or ek_b.x < 0 or ek_a == ek_b:
+		return false
+	if not is_edge_open_boundary(ek_a.x, ek_a.y) or not is_edge_open_boundary(ek_b.x, ek_b.y):
+		return false
+
+	var he_a_idx: int = _he_undirected[ek_a][0]
+	var he_b_idx: int = _he_undirected[ek_b][0]
+	var he_a: Dictionary = _he_edges[he_a_idx]
+	var he_b: Dictionary = _he_edges[he_b_idx]
+	var a0: int = _he_int(he_a, "origin", -1)
+	var a1: int = _he_int(he_a, "dest", -1)
+	var b0: int = _he_int(he_b, "origin", -1)
+	var b1: int = _he_int(he_b, "dest", -1)
+	if a0 < 0 or a1 < 0 or b0 < 0 or b1 < 0:
+		return false
+
+	var bridge_loop: PackedInt32Array = _dedup_consecutive(PackedInt32Array([a1, a0, b1, b0]))
+	if _has_unique_indices(bridge_loop) < 3:
+		return false
+	var bridge_poly: PackedVector3Array = PackedVector3Array()
+	for vi: int in bridge_loop:
+		bridge_poly.append(vertices[vi])
+	if _compute_polygon_normal(bridge_poly).length_squared() < 1e-10:
+		return false
+
+	var src_face_idx: int = _he_int(he_a, "face", -1)
+	var new_face: Dictionary = (
+		_clone_face_with_indices(faces[src_face_idx], bridge_loop)
+		if src_face_idx >= 0 and src_face_idx < faces.size()
+		else make_face(bridge_loop, brush_material)
+	)
+	faces.append(new_face)
+	rebuild_mesh()
+	return true
+
+
+## Lazily builds the half-edge adjacency tables from [member vertices] and [member faces].
+func _ensure_half_edge_cache() -> void:
+	if not _he_dirty:
+		return
+	_he_edges.clear()
+	_he_vert_edges.clear()
+	_he_undirected.clear()
+	_he_non_manifold.clear()
+
+	var f_count: int = faces.size()
+	var v_count: int = vertices.size()
+	_he_face_start = PackedInt32Array()
+	_he_face_start.resize(f_count)
+	_he_face_start.fill(-1)
+
+	for f_idx: int in range(f_count):
+		var raw_idx: PackedInt32Array = _get_face_indices(faces[f_idx])
+		var clean_idx: PackedInt32Array = PackedInt32Array()
+		for vi: int in raw_idx:
+			if vi >= 0 and vi < v_count:
+				clean_idx.append(vi)
+		var n: int = clean_idx.size()
+		if n < 3:
+			continue
+		var start_he: int = _he_edges.size()
+		_he_face_start[f_idx] = start_he
+		for i: int in range(n):
+			var u: int = clean_idx[i]
+			var v: int = clean_idx[(i + 1) % n]
+			var he_idx: int = start_he + i
+			var next_he: int = start_he + ((i + 1) % n)
+			var prev_he: int = start_he + ((i - 1 + n) % n)
+			(
+				_he_edges
+				. append(
+					{
+						"origin": u,
+						"dest": v,
+						"face": f_idx,
+						"next": next_he,
+						"prev": prev_he,
+						"twin": -1,
+						"non_manifold": false,
+					}
+				)
+			)
+			var v_arr: PackedInt32Array = (
+				_he_vert_edges[u] if _he_vert_edges.has(u) else PackedInt32Array()
+			)
+			v_arr.append(he_idx)
+			_he_vert_edges[u] = v_arr
+
+			if u != v:
+				var ek: Vector2i = _canonical_edge(u, v)
+				var e_arr: PackedInt32Array = (
+					_he_undirected[ek] if _he_undirected.has(ek) else PackedInt32Array()
+				)
+				e_arr.append(he_idx)
+				_he_undirected[ek] = e_arr
+
+	for ek: Vector2i in _he_undirected:
+		var he_list: PackedInt32Array = _he_undirected[ek]
+		if he_list.size() == 2:
+			var h0: int = he_list[0]
+			var h1: int = he_list[1]
+			var d0: Dictionary = _he_edges[h0]
+			var d1: Dictionary = _he_edges[h1]
+			var opp_dir: bool = (
+				_he_int(d0, "origin", -1) == _he_int(d1, "dest", -2)
+				and _he_int(d0, "dest", -1) == _he_int(d1, "origin", -2)
+				and _he_int(d0, "face", -1) != _he_int(d1, "face", -2)
+			)
+			if opp_dir:
+				d0["twin"] = h1
+				d1["twin"] = h0
+				_he_edges[h0] = d0
+				_he_edges[h1] = d1
+			else:
+				_he_non_manifold[ek] = true
+				d0["non_manifold"] = true
+				d1["non_manifold"] = true
+				_he_edges[h0] = d0
+				_he_edges[h1] = d1
+		elif he_list.size() > 2:
+			_he_non_manifold[ek] = true
+			for h_idx: int in he_list:
+				var dh: Dictionary = _he_edges[h_idx]
+				dh["non_manifold"] = true
+				_he_edges[h_idx] = dh
+
+	_he_dirty = false
+
+
+## Walks one direction of a quad edge ring starting from half-edge [param start_he].
+func _walk_edge_ring_direction(
+	start_he: int,
+	visited: Dictionary[Vector2i, bool],
+	out_edges: Array[Vector2i],
+) -> void:
+	var curr_he: int = start_he
+	var max_steps: int = _he_edges.size() + 1
+	for _step: int in range(max_steps):
+		if curr_he < 0 or curr_he >= _he_edges.size():
+			break
+		var h0: Dictionary = _he_edges[curr_he]
+		var n1: int = _he_int(h0, "next", -1)
+		if n1 < 0:
+			break
+		var n2: int = _he_int(_he_edges[n1], "next", -1)
+		if n2 < 0 or n2 == curr_he:
+			break
+		var n3: int = _he_int(_he_edges[n2], "next", -1)
+		if n3 < 0:
+			break
+		var n4: int = _he_int(_he_edges[n3], "next", -1)
+		if n4 != curr_he:
+			break
+
+		var opp_dict: Dictionary = _he_edges[n2]
+		var opp_ek: Vector2i = _canonical_edge(
+			_he_int(opp_dict, "origin", -1), _he_int(opp_dict, "dest", -1)
+		)
+		if _he_non_manifold.has(opp_ek):
+			break
+		if visited.has(opp_ek):
+			break
+		visited[opp_ek] = true
+		out_edges.append(opp_ek)
+
+		var twin_he: int = _he_int(opp_dict, "twin", -1)
+		if twin_he < 0:
+			break
+		curr_he = twin_he
+
+
+## Finds the unique outgoing open-boundary half-edge leaving [param vert_idx], or -1.
+func _find_next_open_boundary_he(vert_idx: int, prev_he: int) -> int:
+	if not _he_vert_edges.has(vert_idx):
+		return -1
+	var outgoing: PackedInt32Array = _he_vert_edges[vert_idx]
+	var candidate: int = -1
+	for he_idx: int in outgoing:
+		if he_idx == prev_he:
+			continue
+		var hd: Dictionary = _he_edges[he_idx]
+		if _he_int(hd, "twin", -1) >= 0:
+			continue
+		var ek: Vector2i = _canonical_edge(_he_int(hd, "origin", -1), _he_int(hd, "dest", -1))
+		if _he_non_manifold.has(ek):
+			continue
+		if candidate >= 0:
+			return -1
+		candidate = he_idx
+	return candidate
+
+
+## Dissolves a single interior coplanar edge ([param v0], [param v1]) without rebuilding mesh.
+func _dissolve_single_edge(v0: int, v1: int) -> bool:
+	_ensure_half_edge_cache()
+	if not is_edge_dissolvable(v0, v1):
+		return false
+	var ek: Vector2i = _canonical_edge(v0, v1)
+	var he_list: PackedInt32Array = _he_undirected[ek]
+	var h0_idx: int = he_list[0]
+	var h1_idx: int = he_list[1]
+	var f0: int = _he_int(_he_edges[h0_idx], "face", -1)
+	var f1: int = _he_int(_he_edges[h1_idx], "face", -1)
+	var norm0: Vector3 = get_face_normal(f0)
+
+	var merged: Array[int] = []
+	var cur: int = _he_int(_he_edges[h0_idx], "next", -1)
+	var safety: int = 0
+	while cur >= 0 and cur != h0_idx and safety <= _he_edges.size():
+		merged.append(_he_int(_he_edges[cur], "origin", -1))
+		cur = _he_int(_he_edges[cur], "next", -1)
+		safety += 1
+
+	cur = _he_int(_he_edges[h1_idx], "next", -1)
+	safety = 0
+	while cur >= 0 and cur != h1_idx and safety <= _he_edges.size():
+		merged.append(_he_int(_he_edges[cur], "origin", -1))
+		cur = _he_int(_he_edges[cur], "next", -1)
+		safety += 1
+
+	var cleaned: PackedInt32Array = _clean_dissolved_loop(merged, f0, f1)
+	if cleaned.size() < 3 or _has_unique_indices(cleaned) != cleaned.size():
+		return false
+	if _polygon_area_3d(cleaned, norm0) <= 1e-5:
+		return false
+
+	var keep_idx: int = mini(f0, f1)
+	var drop_idx: int = maxi(f0, f1)
+	faces[keep_idx] = _clone_face_with_indices(faces[f0], cleaned)
+	faces.remove_at(drop_idx)
+	return true
+
+
+## Cancels backtracks and drops collinear degree-2 vertices not shared by other faces.
+func _clean_dissolved_loop(loop: Array[int], f0: int, f1: int) -> PackedInt32Array:
+	var current: Array[int] = loop.duplicate()
+	var changed: bool = true
+	while changed and current.size() > 3:
+		changed = false
+		var count: int = current.size()
+		for i: int in range(count):
+			var prev_v: int = current[(i - 1 + count) % count]
+			var curr_v: int = current[i]
+			var next_v: int = current[(i + 1) % count]
+			if curr_v == prev_v or curr_v == next_v:
+				current.remove_at(i)
+				changed = true
+				break
+			if prev_v == next_v:
+				current.remove_at(i)
+				changed = true
+				break
+			if not _vertex_used_by_other_face(curr_v, f0, f1):
+				var d0: Vector3 = vertices[curr_v] - vertices[prev_v]
+				var d1: Vector3 = vertices[next_v] - vertices[curr_v]
+				if d0.length_squared() < 1e-10 or d1.length_squared() < 1e-10:
+					current.remove_at(i)
+					changed = true
+					break
+				if d0.normalized().dot(d1.normalized()) > 0.99995:
+					current.remove_at(i)
+					changed = true
+					break
+	return PackedInt32Array(current)
+
+
+## Returns true if vertex [param vert_idx] appears on any face other than [param f0] or [param f1].
+func _vertex_used_by_other_face(vert_idx: int, f0: int, f1: int) -> bool:
+	if not _he_vert_edges.has(vert_idx):
+		return false
+	for he_idx: int in _he_vert_edges[vert_idx]:
+		var f_idx: int = _he_int(_he_edges[he_idx], "face", -1)
+		if f_idx >= 0 and f_idx != f0 and f_idx != f1:
+			return true
+	return false
+
+
+## Connects consecutive selected vertex pairs across their shared face(s).
+func _connect_selected_vertices(vert_indices: PackedInt32Array) -> bool:
+	var connected_any: bool = false
+	for p_i: int in range(vert_indices.size() - 1):
+		var va: int = vert_indices[p_i]
+		var vb: int = vert_indices[p_i + 1]
+		if _connect_two_vertices(va, vb):
+			connected_any = true
+			invalidate_half_edge_cache()
+	if not connected_any:
+		return false
+	rebuild_mesh()
+	return true
+
+
+## Splits a shared face between non-adjacent vertices [param va] and [param vb].
+func _connect_two_vertices(va: int, vb: int) -> bool:
+	var v_count: int = vertices.size()
+	if va < 0 or va >= v_count or vb < 0 or vb >= v_count or va == vb:
+		return false
+	_ensure_half_edge_cache()
+	if _he_undirected.has(_canonical_edge(va, vb)):
+		return false
+	if not _he_vert_edges.has(va):
+		return false
+
+	var shared_face: int = -1
+	var ia: int = -1
+	var ib: int = -1
+	for he_idx: int in _he_vert_edges[va]:
+		var f_idx: int = _he_int(_he_edges[he_idx], "face", -1)
+		if f_idx < 0 or f_idx >= faces.size():
+			continue
+		var f_indices: PackedInt32Array = _get_face_indices(faces[f_idx])
+		var pos_a: int = f_indices.find(va)
+		var pos_b: int = f_indices.find(vb)
+		var n: int = f_indices.size()
+		if pos_a >= 0 and pos_b >= 0 and n >= 4:
+			if (pos_a + 1) % n != pos_b and (pos_b + 1) % n != pos_a:
+				shared_face = f_idx
+				ia = pos_a
+				ib = pos_b
+				break
+
+	if shared_face < 0:
+		return false
+
+	var orig_dict: Dictionary = faces[shared_face]
+	var indices: PackedInt32Array = _get_face_indices(orig_dict)
+	var n: int = indices.size()
+	var loop_a: PackedInt32Array = PackedInt32Array()
+	var idx: int = ia
+	while true:
+		loop_a.append(indices[idx])
+		if idx == ib:
+			break
+		idx = (idx + 1) % n
+
+	var loop_b: PackedInt32Array = PackedInt32Array()
+	idx = ib
+	while true:
+		loop_b.append(indices[idx])
+		if idx == ia:
+			break
+		idx = (idx + 1) % n
+
+	if loop_a.size() < 3 or loop_b.size() < 3:
+		return false
+
+	faces[shared_face] = _clone_face_with_indices(orig_dict, loop_a)
+	faces.append(_clone_face_with_indices(orig_dict, loop_b))
+	return true
+
+
+## Splits every edge in the quad ring of ([param v0], [param v1]) and divides crossed quads.
+func _loop_cut_edge_ring(v0: int, v1: int) -> bool:
+	var ring: Array[Vector2i] = get_edge_ring(v0, v1)
+	if ring.is_empty():
+		return false
+
+	var ring_mid: Dictionary[Vector2i, int] = {}
+	for re: Vector2i in ring:
+		var ek: Vector2i = _canonical_edge(re.x, re.y)
+		if ek.x < 0 or ring_mid.has(ek):
+			continue
+		var mid_pos: Vector3 = vertices[ek.x].lerp(vertices[ek.y], 0.5)
+		var mid_vi: int = vertices.size()
+		vertices.append(mid_pos)
+		ring_mid[ek] = mid_vi
+
+	if ring_mid.is_empty():
+		return false
+
+	var orig_face_count: int = faces.size()
+	var split_any: bool = false
+	for f_idx: int in range(orig_face_count):
+		var f_dict: Dictionary = faces[f_idx]
+		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var n: int = indices.size()
+		if n < 3:
+			continue
+		var hit_edges: Array[int] = []
+		for i: int in range(n):
+			var ek: Vector2i = _canonical_edge(indices[i], indices[(i + 1) % n])
+			if ring_mid.has(ek):
+				hit_edges.append(i)
+		if hit_edges.is_empty():
+			continue
+
+		if n == 4 and hit_edges.size() == 2 and (hit_edges[0] + 2) % 4 == hit_edges[1]:
+			var i0: int = hit_edges[0]
+			var i1: int = hit_edges[1]
+			var a: int = indices[i0]
+			var b: int = indices[(i0 + 1) % 4]
+			var c: int = indices[i1]
+			var d: int = indices[(i1 + 1) % 4]
+			var m0: int = ring_mid[_canonical_edge(a, b)]
+			var m1: int = ring_mid[_canonical_edge(c, d)]
+			var quad_a: PackedInt32Array = PackedInt32Array([a, m0, m1, d])
+			var quad_b: PackedInt32Array = PackedInt32Array([m0, b, c, m1])
+			faces[f_idx] = _clone_face_with_indices(f_dict, quad_a)
+			faces.append(_clone_face_with_indices(f_dict, quad_b))
+			split_any = true
+		else:
+			var updated: PackedInt32Array = PackedInt32Array()
+			for i: int in range(n):
+				var a: int = indices[i]
+				var b: int = indices[(i + 1) % n]
+				updated.append(a)
+				var ek: Vector2i = _canonical_edge(a, b)
+				if ring_mid.has(ek):
+					updated.append(ring_mid[ek])
+			f_dict["indices"] = updated
+			faces[f_idx] = f_dict
+			split_any = true
+
+	if not split_any:
+		_prune_unused_vertices()
+		return false
+	rebuild_mesh()
+	return true
+
+
+## Remaps face vertex indices through [param remap] and removes consecutive duplicates.
+func _remap_face_indices(indices: PackedInt32Array, remap: PackedInt32Array) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	for vi: int in indices:
+		if vi >= 0 and vi < remap.size():
+			out.append(remap[vi])
+	return _dedup_consecutive(out)
+
+
+## Removes pairs of coincident opposite-facing interior seam faces after welding.
+func _remove_interior_seam_faces(
+	verts: PackedVector3Array,
+	face_list: Array[Dictionary],
+) -> Array[Dictionary]:
+	var f_count: int = face_list.size()
+	var normals: Array[Vector3] = []
+	var centers: Array[Vector3] = []
+	var areas: Array[float] = []
+	var sigs: Array[String] = []
+	normals.resize(f_count)
+	centers.resize(f_count)
+	areas.resize(f_count)
+	sigs.resize(f_count)
+
+	for i: int in range(f_count):
+		var indices: PackedInt32Array = _get_face_indices(face_list[i])
+		var poly: PackedVector3Array = PackedVector3Array()
+		var center: Vector3 = Vector3.ZERO
+		var sorted_idx: Array[int] = []
+		for vi: int in indices:
+			poly.append(verts[vi])
+			center += verts[vi]
+			sorted_idx.append(vi)
+		sorted_idx.sort()
+		var norm: Vector3 = _compute_polygon_normal(poly)
+		normals[i] = norm
+		centers[i] = center / float(maxi(1, poly.size()))
+		areas[i] = _raw_polygon_area_3d(poly, norm)
+		sigs[i] = str(sorted_idx)
+
+	var removed: Array[bool] = []
+	removed.resize(f_count)
+	removed.fill(false)
+	for i: int in range(f_count):
+		if removed[i] or normals[i].length_squared() < 1e-10:
+			continue
+		for j: int in range(i + 1, f_count):
+			if removed[j] or normals[j].length_squared() < 1e-10:
+				continue
+			if normals[i].dot(normals[j]) > -COPLANAR_DOT:
+				continue
+			var exact_verts: bool = sigs[i] == sigs[j]
+			var same_footprint: bool = (
+				absf((centers[j] - centers[i]).dot(normals[i])) <= WELD_EPS
+				and centers[i].distance_to(centers[j]) <= WELD_EPS
+				and absf(areas[i] - areas[j]) <= 1e-4
+			)
+			if exact_verts or same_footprint:
+				removed[i] = true
+				removed[j] = true
+				break
+
+	var out: Array[Dictionary] = []
+	for i: int in range(f_count):
+		if not removed[i]:
+			out.append(face_list[i])
+	return out
+
+
+## Computes unsigned 2D area of [param poly] projected onto plane [param norm].
+func _raw_polygon_area_3d(poly: PackedVector3Array, norm: Vector3) -> float:
+	if poly.size() < 3 or norm.length_squared() < 1e-10:
+		return 0.0
+	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var u_axis: Vector3 = axes[0]
+	var v_axis: Vector3 = axes[1]
+	var area2: float = 0.0
+	var count: int = poly.size()
+	for i: int in range(count):
+		var a3: Vector3 = poly[i]
+		var b3: Vector3 = poly[(i + 1) % count]
+		var a2: Vector2 = Vector2(a3.dot(u_axis), a3.dot(v_axis))
+		var b2: Vector2 = Vector2(b3.dot(u_axis), b3.dot(v_axis))
+		area2 += a2.x * b2.y - b2.x * a2.y
+	return absf(area2) * 0.5
+
+
+## Returns canonical undirected edge key (min, max), or Vector2i(-1, -1) if invalid.
+static func _canonical_edge(v0: int, v1: int) -> Vector2i:
+	if v0 < 0 or v1 < 0 or v0 == v1:
+		return Vector2i(-1, -1)
+	return Vector2i(mini(v0, v1), maxi(v0, v1))
+
+
+## Safely reads an int field from a half-edge dictionary without Variant warnings.
+static func _he_int(dict: Dictionary, key: String, fallback: int) -> int:
+	var raw: Variant = dict.get(key, fallback)
+	if raw is int:
+		return raw
+	return fallback
 
 
 ## Converts a legacy [MolotokWallBrush] into a B-Rep [MolotokBrush] preserving transform.
