@@ -764,10 +764,14 @@ func _build_performance_report() -> String:
 	if is_instance_valid(tree) and is_instance_valid(tree.root):
 		_collect_tree_audit_nodes(tree.root, sub_viewports, world_envs)
 
-	var sdfgi_records: Array[Dictionary] = _audit_sdfgi_instances(sub_viewports)
-	var sdfgi_banner: String = _format_sdfgi_summary_banner(sdfgi_records)
-	var fog_records: Array[Dictionary] = _audit_volumetric_fog_instances(sub_viewports)
-	var fog_banner: String = _format_volumetric_fog_summary_banner(fog_records)
+	var sdfgi_records: Array[Dictionary] = _audit_environment_feature_instances(
+		&"sdfgi_enabled", "cascades", &"sdfgi_cascades", sub_viewports
+	)
+	var sdfgi_banner: String = _format_feature_summary_banner("SDFGI", "CASCADES", sdfgi_records)
+	var fog_records: Array[Dictionary] = _audit_environment_feature_instances(
+		&"volumetric_fog_enabled", "density", &"volumetric_fog_density", sub_viewports
+	)
+	var fog_banner: String = _format_feature_summary_banner("V-FOG", "FROXELS", fog_records)
 	var clouds_records: Array[Dictionary] = _audit_clouds_instances(sub_viewports, world_envs)
 	var clouds_banner: String = _format_clouds_summary_banner(clouds_records)
 
@@ -891,8 +895,38 @@ func _format_effects_bbcode(effects: PackedStringArray) -> String:
 	return ", ".join(colored_tokens)
 
 
-## Formats a high-level SDFGI status summary banner for diagnostics reports.
-func _format_sdfgi_summary_banner(records: Array[Dictionary]) -> String:
+## Evaluates whether a [Viewport] is actively rendering 3D passes and returns its status reason.
+func _evaluate_viewport_activity(vp: Viewport) -> Dictionary:
+	var is_active: bool = true
+	var reason: String = "active"
+
+	if vp is SubViewport:
+		var sub_vp: SubViewport = vp as SubViewport
+		if sub_vp.disable_3d:
+			is_active = false
+			reason = "viewport disable_3d=true"
+		elif sub_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+			is_active = false
+			reason = "update_mode=DISABLED"
+	elif vp is Window:
+		var win_vp: Window = vp as Window
+		if win_vp.disable_3d:
+			is_active = false
+			reason = "window disable_3d=true"
+
+	return {
+		"is_active": is_active,
+		"reason": reason,
+	}
+
+
+## Formats a high-level feature status summary banner for diagnostics reports.
+func _format_feature_summary_banner(
+	feature_label: String,
+	critical_unit: String,
+	records: Array[Dictionary],
+	detail_lines: PackedStringArray = PackedStringArray()
+) -> String:
 	var active_count: int = 0
 	var dormant_count: int = 0
 	for rec: Dictionary in records:
@@ -902,24 +936,38 @@ func _format_sdfgi_summary_banner(records: Array[Dictionary]) -> String:
 		else:
 			dormant_count += 1
 
+	var suffix_block: String = (
+		("\n" + "\n".join(detail_lines)) if not detail_lines.is_empty() else ""
+	)
 	if active_count > 1:
 		return (
 			(
-				"[color=red][b]SDFGI STATUS: [CRITICAL: %d ACTIVE COMPUTE CASCADES] "
-				+ "(%d dormant)[/b][/color]\n"
+				"[color=red][b]%s STATUS: [CRITICAL: %d ACTIVE COMPUTE %s] "
+				+ "(%d dormant)[/b][/color]%s\n"
 			)
-			% [active_count, dormant_count]
+			% [feature_label, active_count, critical_unit, dormant_count, suffix_block]
 		)
 	if active_count == 1:
 		var dormant_suffix: String = (" (%d dormant)" % dormant_count) if dormant_count > 0 else ""
-		return "[color=green][b]SDFGI STATUS: 1 Active Compute%s[/b][/color]\n" % dormant_suffix
+		return (
+			"[color=green][b]%s STATUS: 1 Active Compute%s[/b][/color]%s\n"
+			% [feature_label, dormant_suffix, suffix_block]
+		)
 	if dormant_count > 0:
-		return "[color=yellow]SDFGI STATUS: 0 Active (%d dormant in tree)[/color]\n" % dormant_count
-	return "[color=gray]SDFGI STATUS: Off (0 active)[/color]\n"
+		return (
+			"[color=yellow]%s STATUS: 0 Active (%d dormant in tree)[/color]\n"
+			% [feature_label, dormant_count]
+		)
+	return "[color=gray]%s STATUS: Off (0 active)[/color]\n" % feature_label
 
 
-## Audits scene tree and viewports for genuine active SDFGI compute cascades.
-func _audit_sdfgi_instances(p_sub_viewports: Array[SubViewport] = []) -> Array[Dictionary]:
+## Audits scene tree and viewports for genuine active [Environment] feature instances.
+func _audit_environment_feature_instances(
+	enabled_prop: StringName,
+	metric_key: String,
+	metric_prop: StringName,
+	p_sub_viewports: Array[SubViewport] = []
+) -> Array[Dictionary]:
 	var results: Array[Dictionary] = []
 	if not is_inside_tree():
 		return results
@@ -942,24 +990,10 @@ func _audit_sdfgi_instances(p_sub_viewports: Array[SubViewport] = []) -> Array[D
 		if not is_instance_valid(vp):
 			continue
 
-		var is_sub: bool = vp is SubViewport
-		var sub_vp: SubViewport = vp as SubViewport if is_sub else null
-
-		var is_active: bool = true
-		var reason: String = "active"
-
-		if is_sub:
-			if sub_vp.disable_3d:
-				is_active = false
-				reason = "viewport disable_3d=true"
-			elif sub_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED:
-				is_active = false
-				reason = "update_mode=DISABLED"
-		else:
-			var win_vp: Window = vp as Window
-			if win_vp.disable_3d:
-				is_active = false
-				reason = "window disable_3d=true"
+		var activity: Dictionary = _evaluate_viewport_activity(vp)
+		var is_active_val: Variant = activity.get("is_active", true)
+		var is_active: bool = is_active_val is bool and is_active_val
+		var reason: String = _dict_str(activity, "reason", "active")
 
 		var active_env: Environment = null
 		var cam: Camera3D = vp.get_camera_3d()
@@ -970,7 +1004,10 @@ func _audit_sdfgi_instances(p_sub_viewports: Array[SubViewport] = []) -> Array[D
 			if is_instance_valid(w3d) and is_instance_valid(w3d.environment):
 				active_env = w3d.environment
 
-		if not is_instance_valid(active_env) or not active_env.sdfgi_enabled:
+		if not is_instance_valid(active_env):
+			continue
+		var feature_enabled: Variant = active_env.get(enabled_prop)
+		if not (feature_enabled is bool and feature_enabled):
 			continue
 
 		var display_name: String = ""
@@ -988,114 +1025,7 @@ func _audit_sdfgi_instances(p_sub_viewports: Array[SubViewport] = []) -> Array[D
 				{
 					"name": display_name,
 					"path": str(vp.get_path()),
-					"cascades": active_env.sdfgi_cascades,
-					"is_active": is_active,
-					"reason": reason,
-				}
-			)
-		)
-
-	return results
-
-
-## Formats a high-level Volumetric Fog status summary banner for diagnostics reports.
-func _format_volumetric_fog_summary_banner(records: Array[Dictionary]) -> String:
-	var active_count: int = 0
-	var dormant_count: int = 0
-	for rec: Dictionary in records:
-		var is_active_val: Variant = rec.get("is_active", false)
-		if is_active_val is bool and is_active_val:
-			active_count += 1
-		else:
-			dormant_count += 1
-
-	if active_count > 1:
-		return (
-			(
-				"[color=red][b]V-FOG STATUS: [CRITICAL: %d ACTIVE COMPUTE FROXELS] "
-				+ "(%d dormant)[/b][/color]\n"
-			)
-			% [active_count, dormant_count]
-		)
-	if active_count == 1:
-		var dormant_suffix: String = (" (%d dormant)" % dormant_count) if dormant_count > 0 else ""
-		return "[color=green][b]V-FOG STATUS: 1 Active Compute%s[/b][/color]\n" % dormant_suffix
-	if dormant_count > 0:
-		return "[color=yellow]V-FOG STATUS: 0 Active (%d dormant in tree)[/color]\n" % dormant_count
-	return "[color=gray]V-FOG STATUS: Off (0 active)[/color]\n"
-
-
-## Audits scene tree and viewports for genuine active volumetric fog froxel grids.
-func _audit_volumetric_fog_instances(p_sub_viewports: Array[SubViewport] = []) -> Array[Dictionary]:
-	var results: Array[Dictionary] = []
-	if not is_inside_tree():
-		return results
-	var tree: SceneTree = get_tree()
-	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
-		return results
-
-	var root_vp: Window = tree.root
-	var sub_viewports: Array[SubViewport] = p_sub_viewports
-	if sub_viewports.is_empty():
-		_collect_subviewports(root_vp, sub_viewports)
-
-	var all_viewports: Array[Viewport] = [root_vp]
-	for sub_vp: SubViewport in sub_viewports:
-		all_viewports.append(sub_vp)
-
-	var current_scene: Node = tree.current_scene
-
-	for vp: Viewport in all_viewports:
-		if not is_instance_valid(vp):
-			continue
-
-		var is_sub: bool = vp is SubViewport
-		var sub_vp: SubViewport = vp as SubViewport if is_sub else null
-
-		var is_active: bool = true
-		var reason: String = "active"
-
-		if is_sub:
-			if sub_vp.disable_3d:
-				is_active = false
-				reason = "viewport disable_3d=true"
-			elif sub_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED:
-				is_active = false
-				reason = "update_mode=DISABLED"
-		else:
-			var win_vp: Window = vp as Window
-			if win_vp.disable_3d:
-				is_active = false
-				reason = "window disable_3d=true"
-
-		var active_env: Environment = null
-		var cam: Camera3D = vp.get_camera_3d()
-		if is_instance_valid(cam) and is_instance_valid(cam.environment):
-			active_env = cam.environment
-		else:
-			var w3d: World3D = vp.find_world_3d()
-			if is_instance_valid(w3d) and is_instance_valid(w3d.environment):
-				active_env = w3d.environment
-
-		if not is_instance_valid(active_env) or not active_env.volumetric_fog_enabled:
-			continue
-
-		var display_name: String = ""
-		if vp == root_vp:
-			var scene_title: String = (
-				String(current_scene.name) if is_instance_valid(current_scene) else "root"
-			)
-			display_name = "Main Window [%s]" % scene_title
-		else:
-			display_name = "SubViewport [%s]" % str(vp.name)
-
-		(
-			results
-			. append(
-				{
-					"name": display_name,
-					"path": str(vp.get_path()),
-					"density": active_env.volumetric_fog_density,
+					metric_key: active_env.get(metric_prop),
 					"is_active": is_active,
 					"reason": reason,
 				}
@@ -1107,40 +1037,13 @@ func _audit_volumetric_fog_instances(p_sub_viewports: Array[SubViewport] = []) -
 
 ## Formats a high-level Volumetric Clouds status summary banner for diagnostics reports.
 func _format_clouds_summary_banner(records: Array[Dictionary]) -> String:
-	var active_count: int = 0
-	var dormant_count: int = 0
 	var detail_lines: PackedStringArray = PackedStringArray()
 	for rec: Dictionary in records:
 		var is_active_val: Variant = rec.get("is_active", false)
-		if is_active_val is bool and is_active_val:
-			active_count += 1
-			if rec.has("max_step_count"):
-				detail_lines.append("  └─ " + _format_cloud_record_workload(rec))
-		else:
-			dormant_count += 1
+		if is_active_val is bool and is_active_val and rec.has("max_step_count"):
+			detail_lines.append("  └─ " + _format_cloud_record_workload(rec))
 
-	var suffix_block: String = (
-		("\n" + "\n".join(detail_lines)) if not detail_lines.is_empty() else ""
-	)
-	if active_count > 1:
-		return (
-			(
-				"[color=red][b]CLOUDS STATUS: [CRITICAL: %d ACTIVE COMPUTE PASSES] "
-				+ "(%d dormant)[/b][/color]%s\n"
-			)
-			% [active_count, dormant_count, suffix_block]
-		)
-	if active_count == 1:
-		var dormant_suffix: String = (" (%d dormant)" % dormant_count) if dormant_count > 0 else ""
-		return (
-			"[color=green][b]CLOUDS STATUS: 1 Active Compute%s[/b][/color]%s\n"
-			% [dormant_suffix, suffix_block]
-		)
-	if dormant_count > 0:
-		return (
-			"[color=yellow]CLOUDS STATUS: 0 Active (%d dormant in tree)[/color]\n" % dormant_count
-		)
-	return "[color=gray]CLOUDS STATUS: Off (0 active)[/color]\n"
+	return _format_feature_summary_banner("CLOUDS", "PASSES", records, detail_lines)
 
 
 ## Formats a single cloud compute record into a detailed workload breakdown line.
@@ -1241,24 +1144,10 @@ func _audit_clouds_instances(
 		if not is_instance_valid(vp):
 			continue
 
-		var is_sub: bool = vp is SubViewport
-		var sub_vp: SubViewport = vp as SubViewport if is_sub else null
-
-		var vp_active: bool = true
-		var vp_reason: String = "active"
-
-		if is_sub:
-			if sub_vp.disable_3d:
-				vp_active = false
-				vp_reason = "viewport disable_3d=true"
-			elif sub_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED:
-				vp_active = false
-				vp_reason = "update_mode=DISABLED"
-		else:
-			var win_vp: Window = vp as Window
-			if win_vp.disable_3d:
-				vp_active = false
-				vp_reason = "window disable_3d=true"
+		var activity: Dictionary = _evaluate_viewport_activity(vp)
+		var vp_active_val: Variant = activity.get("is_active", true)
+		var vp_active: bool = vp_active_val is bool and vp_active_val
+		var vp_reason: String = _dict_str(activity, "reason", "active")
 
 		var cam: Camera3D = vp.get_camera_3d()
 		if is_instance_valid(cam) and is_instance_valid(cam.compositor):
@@ -1563,10 +1452,14 @@ func _build_pipeline_report() -> String:
 	var world_envs: Array[WorldEnvironment] = []
 	_collect_tree_audit_nodes(root_vp, sub_viewports, world_envs)
 
-	var sdfgi_records: Array[Dictionary] = _audit_sdfgi_instances(sub_viewports)
-	var sdfgi_banner: String = _format_sdfgi_summary_banner(sdfgi_records)
-	var fog_records: Array[Dictionary] = _audit_volumetric_fog_instances(sub_viewports)
-	var fog_banner: String = _format_volumetric_fog_summary_banner(fog_records)
+	var sdfgi_records: Array[Dictionary] = _audit_environment_feature_instances(
+		&"sdfgi_enabled", "cascades", &"sdfgi_cascades", sub_viewports
+	)
+	var sdfgi_banner: String = _format_feature_summary_banner("SDFGI", "CASCADES", sdfgi_records)
+	var fog_records: Array[Dictionary] = _audit_environment_feature_instances(
+		&"volumetric_fog_enabled", "density", &"volumetric_fog_density", sub_viewports
+	)
+	var fog_banner: String = _format_feature_summary_banner("V-FOG", "FROXELS", fog_records)
 	var clouds_records: Array[Dictionary] = _audit_clouds_instances(sub_viewports, world_envs)
 	var clouds_banner: String = _format_clouds_summary_banner(clouds_records)
 
@@ -1984,7 +1877,9 @@ func sync_toggle_button_labels() -> void:
 	var env: Environment = _get_active_environment()
 
 	if is_instance_valid(sdfgi_toggle_button):
-		var records: Array[Dictionary] = _audit_sdfgi_instances()
+		var records: Array[Dictionary] = _audit_environment_feature_instances(
+			&"sdfgi_enabled", "cascades", &"sdfgi_cascades"
+		)
 		var active_count: int = 0
 		for rec: Dictionary in records:
 			var is_active_val: Variant = rec.get("is_active", false)
@@ -2000,7 +1895,9 @@ func sync_toggle_button_labels() -> void:
 			sdfgi_toggle_button.text = "SDFGI %s" % ("on" if is_sdfgi else "off")
 
 	if is_instance_valid(fog_toggle_button):
-		var fog_records: Array[Dictionary] = _audit_volumetric_fog_instances()
+		var fog_records: Array[Dictionary] = _audit_environment_feature_instances(
+			&"volumetric_fog_enabled", "density", &"volumetric_fog_density"
+		)
 		var fog_active_count: int = 0
 		for rec: Dictionary in fog_records:
 			var is_active_val: Variant = rec.get("is_active", false)
