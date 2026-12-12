@@ -19,6 +19,23 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Check for Tracked Ignored Files
+        shell: bash
+        run: |
+          IGNORED_TRACKED=$(git ls-files -ci --exclude-standard)
+          if [ -n "$IGNORED_TRACKED" ]; then
+            echo "Error: Found tracked files that match .gitignore rules:"
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              echo "::error file=$file::Tracked file '$file' matches .gitignore rules."
+              echo "  - $file"
+            done <<< "$IGNORED_TRACKED"
+            echo ""
+            echo "To fix this, untrack the file(s) with 'git rm --cached <path>' (or 'git rm <path>' to delete) or update .gitignore if the file should be tracked."
+            exit 1
+          fi
+          echo "No tracked ignored files found."
+
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
 
