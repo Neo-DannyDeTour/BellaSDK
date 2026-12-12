@@ -1,5 +1,5 @@
-name: "Setup Godot & GDToolkit Environment"
-description: "Installs pinned Python 3.11, GDToolkit, and Godot Engine"
+name: "Setup Godot Environment"
+description: "Installs and caches Godot Engine and optional export templates"
 inputs:
   godot-version:
     description: "Godot Engine Version"
@@ -13,28 +13,52 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Set up Python 3.11
-      uses: actions/setup-python@v5
+    - name: Cache Godot Binary
+      id: cache-godot
+      uses: actions/cache@v4
       with:
-        python-version: "3.11"
+        path: /opt/godot
+        key: ${{ runner.os }}-godot-${{ inputs.godot-version }}-stable
 
-    - name: Install GDToolkit
+    - name: Download and Install Godot Binary
+      if: ${{ steps.cache-godot.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.godot-version }}
+      run: |
+        mkdir -p /opt/godot 2>/dev/null || (sudo mkdir -p /opt/godot && sudo chown -R "$(id -u):$(id -g)" /opt/godot)
+        DOWNLOAD_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+        curl -fsSL "${DOWNLOAD_URL}" -o /opt/godot/godot.zip
+        unzip -qo /opt/godot/godot.zip -d /opt/godot/
+        mv "/opt/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /opt/godot/godot
+        chmod +x /opt/godot/godot
+        rm -f /opt/godot/godot.zip
+
+    - name: Link Godot to PATH
       shell: bash
       run: |
-        python -m pip install --upgrade pip
-        pip install "gdtoolkit==4.*"
+        sudo ln -sf /opt/godot/godot /usr/local/bin/godot
+        godot --version
 
-    - name: Setup Godot Engine
-      uses: chickensoft-games/setup-godot@v2
+    - name: Cache Godot Export Templates
+      if: ${{ inputs.include-templates == 'true' }}
+      id: cache-godot-templates
+      uses: actions/cache@v4
       with:
-        version: ${{ inputs.godot-version }}
-        use-dotnet: false
-        include-templates: ${{ inputs.include-templates == 'true' }}
+        path: ~/.local/share/godot/export_templates
+        key: ${{ runner.os }}-godot-templates-${{ inputs.godot-version }}-stable
 
-    - name: Download and Install GUT
-      if: ${{ inputs.install-gut == 'true' }}
+    - name: Download and Install Godot Export Templates
+      if: ${{ inputs.include-templates == 'true' && steps.cache-godot-templates.outputs.cache-hit != 'true' }}
       shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.godot-version }}
       run: |
-        mkdir -p addons/gut
-        curl -sSL https://github.com/bitwes/Gut/archive/refs/tags/v9.3.1.tar.gz \
-          | tar -xz --strip-components=2 -C addons/gut Gut-9.3.1/addons/gut
+        TEMPLATES_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+        mkdir -p "${HOME}/.local/share/godot/export_templates"
+        DOWNLOAD_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+        curl -fsSL "${DOWNLOAD_URL}" -o /tmp/export_templates.tpz
+        rm -rf /tmp/godot-templates "${TEMPLATES_DIR}"
+        unzip -q /tmp/export_templates.tpz -d /tmp/godot-templates
+        mv /tmp/godot-templates/templates "${TEMPLATES_DIR}"
+        rm -rf /tmp/export_templates.tpz /tmp/godot-templates
