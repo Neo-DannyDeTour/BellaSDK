@@ -2,11 +2,53 @@
 ## Pulsing hazard dealing periodic damage to overlapping bodies via HealthComponent.
 ## Integrates [EditorTriggerVisualizer] for in-editor wireframe and bounds display.
 class_name SmokeHazard
-extends Area3D
+extends EditorVolumeArea3D
 
 ## Emitted when an entity takes a tick of damage inside the smoke cloud.
 ## Passes the damaged target [Node3D] and the numeric damage dealt.
 signal damage_ticked(target: Node3D, amount: float)
+
+## Compatibility alias for [member shape_type].
+var visualizer_shape: EditorTriggerVisualizer.ShapeType:
+	get:
+		return shape_type
+	set(value):
+		shape_type = value
+
+## Compatibility alias for [member trigger_size].
+var visualizer_size: Vector3:
+	get:
+		return trigger_size
+	set(value):
+		trigger_size = value
+
+## Compatibility alias for [member trigger_offset].
+var hazard_offset: Vector3:
+	get:
+		return trigger_offset
+	set(value):
+		trigger_offset = value
+
+## Compatibility alias for [member show_in_game].
+var show_visualizer_in_game: bool:
+	get:
+		return show_in_game
+	set(value):
+		show_in_game = value
+
+## Compatibility alias for [member trigger_color].
+var visualizer_color: Color:
+	get:
+		return trigger_color
+	set(value):
+		trigger_color = value
+
+## Compatibility alias for [member trigger_text].
+var visualizer_text: String:
+	get:
+		return trigger_text
+	set(value):
+		trigger_text = value
 
 @export_group("Hazard Damage & Timers")
 ## Base damage dealt per tick to bodies inside smoke cloud.
@@ -21,7 +63,7 @@ signal damage_ticked(target: Node3D, amount: float)
 		cloud_radius = value
 		if is_inside_tree():
 			_update_cloud_bounds()
-			_update_collision_and_visualizer()
+			_update_bounds()
 
 ## Time in seconds hazard remains active and emitting.
 @export var active_duration: float = 3.0
@@ -31,79 +73,6 @@ signal damage_ticked(target: Node3D, amount: float)
 
 ## Enables environment raycast occlusion to stop damage through walls.
 @export var check_wall_occlusion: bool = true
-
-@export_group("Trigger Volume")
-## Geometric shape displayed in visualizer and synced to collision.
-@export
-var visualizer_shape: EditorTriggerVisualizer.ShapeType = EditorTriggerVisualizer.ShapeType.BOX:
-	set(value):
-		visualizer_shape = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-## 3D dimensions of hazard collision box and visualizer box.
-@export var visualizer_size: Vector3 = Vector3(4.0, 4.0, 4.0):
-	set(value):
-		visualizer_size = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-## 3D position offset for collision shape and visualizer mesh.
-@export var hazard_offset: Vector3 = Vector3.ZERO:
-	set(value):
-		hazard_offset = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-@export_group("Trigger Debug Visualizer")
-## Toggles visibility of debug trigger shape in runtime builds.
-@export var show_visualizer_in_game: bool = false:
-	set(value):
-		show_visualizer_in_game = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-## Color and transparency of editor debug trigger shape.
-@export var visualizer_color: Color = Color(0.9, 0.2, 0.1, 0.25):
-	set(value):
-		visualizer_color = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-## Edge color applied to the wireframe bounding cage and orientation arrow.
-@export var outline_color: Color = Color(1.0, 0.4, 0.2, 0.9):
-	set(value):
-		outline_color = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-## Allows the visualizer to remain visible through walls and level geometry.
-@export var x_ray_mode: bool = false:
-	set(value):
-		x_ray_mode = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-## Displays an arrow pointing along -Z indicating hazard emission heading.
-@export var show_orientation: bool = true:
-	set(value):
-		show_orientation = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-## Appends metric dimensions to the 3D billboard text label.
-@export var show_metric_dimensions: bool = true:
-	set(value):
-		show_metric_dimensions = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
-
-## Text label displayed on editor debug shape.
-@export var visualizer_text: String = "SMOKE HAZARD":
-	set(value):
-		visualizer_text = value
-		if is_inside_tree():
-			_update_collision_and_visualizer()
 
 @export_group("Particle Settings")
 ## Base tint applied to smoke particles.
@@ -186,13 +155,6 @@ var _vis_notifier: VisibleOnScreenNotifier3D = null
 ## Tracks whether the smoke hazard volume is inside the active camera frustum.
 var _is_on_screen: bool = false
 
-## Direct reference to collision shape node.
-@onready var _collision_shape: CollisionShape3D = (
-	get_node_or_null("CollisionShape3D")
-	if get_node_or_null("CollisionShape3D") is CollisionShape3D
-	else null
-)
-
 ## Direct reference to particle system node.
 @onready var _particles: GPUParticles3D = (
 	get_node_or_null("SmokeParticles")
@@ -200,16 +162,19 @@ var _is_on_screen: bool = false
 	else null
 )
 
-## Direct reference to trigger visualizer helper node.
-@onready var _visualizer: EditorTriggerVisualizer = (
-	get_node_or_null("EditorTriggerVisualizer") as EditorTriggerVisualizer
-)
+
+## Configures default volume dimensions and visualizer styling for smoke hazards.
+func _init() -> void:
+	trigger_size = Vector3(4.0, 4.0, 4.0)
+	trigger_color = Color(0.9, 0.2, 0.1, 0.25)
+	outline_color = Color(1.0, 0.4, 0.2, 0.9)
+	trigger_text = "SMOKE HAZARD"
 
 
 ## Connects collision callbacks and synchronizes parameters on ready.
 func _ready() -> void:
 	print("SmokeHazard: Initialized at ", global_position)
-	_update_collision_and_visualizer()
+	super._ready()
 	_update_cloud_bounds()
 	_update_particle_visuals()
 	_update_particle_lifetime()
@@ -224,6 +189,13 @@ func _ready() -> void:
 		if not body_exited.is_connected(_on_body_exited):
 			body_exited.connect(_on_body_exited)
 		_setup_visibility_gating()
+
+
+## Maps SPHERE bounds to [member cloud_radius] and other shapes to [member trigger_size].
+func _get_effective_volume_size() -> Vector3:
+	if shape_type == EditorTriggerVisualizer.ShapeType.SPHERE:
+		return Vector3.ONE * (cloud_radius * 2.0)
+	return trigger_size
 
 
 ## Cleans up active player UI debuffs when node is freed or leaves scene tree.
@@ -380,50 +352,6 @@ func _set_hazard_state(active: bool) -> void:
 		parts.emitting = active
 
 
-## Updates collision shape and visualizer mesh in editor and runtime.
-func _update_collision_and_visualizer() -> void:
-	if not is_inside_tree():
-		return
-
-	var col: CollisionShape3D = _get_collision_shape()
-	if is_instance_valid(col):
-		if visualizer_shape == EditorTriggerVisualizer.ShapeType.BOX:
-			if not col.shape is BoxShape3D:
-				col.shape = BoxShape3D.new()
-			else:
-				col.shape = col.shape.duplicate()
-			col.shape.resource_local_to_scene = true
-			var box: BoxShape3D = col.shape if col.shape is BoxShape3D else null
-			box.size = visualizer_size
-		elif visualizer_shape == EditorTriggerVisualizer.ShapeType.SPHERE:
-			if not col.shape is SphereShape3D:
-				col.shape = SphereShape3D.new()
-			else:
-				col.shape = col.shape.duplicate()
-			col.shape.resource_local_to_scene = true
-			var sphere: SphereShape3D = col.shape if col.shape is SphereShape3D else null
-			sphere.radius = cloud_radius
-
-		col.position = hazard_offset
-
-	var vis: EditorTriggerVisualizer = _get_visualizer()
-	if is_instance_valid(vis):
-		vis.shape_type = visualizer_shape
-		if visualizer_shape == EditorTriggerVisualizer.ShapeType.BOX:
-			vis.trigger_size = visualizer_size
-		else:
-			vis.trigger_size = Vector3.ONE * (cloud_radius * 2.0)
-
-		vis.trigger_color = visualizer_color
-		vis.outline_color = outline_color
-		vis.x_ray_mode = x_ray_mode
-		vis.show_orientation = show_orientation
-		vis.show_metric_dimensions = show_metric_dimensions
-		vis.trigger_text = visualizer_text
-		vis.show_in_game = show_visualizer_in_game
-		vis.position = hazard_offset
-
-
 ## Updates particle system process material emission radius.
 func _update_cloud_bounds() -> void:
 	if not is_inside_tree():
@@ -488,36 +416,6 @@ func _update_particle_scale() -> void:
 		)
 		mat.scale_min = scale_min
 		mat.scale_max = scale_max
-
-
-## Safely resolves child [CollisionShape3D] node.
-func _get_collision_shape() -> CollisionShape3D:
-	if is_instance_valid(_collision_shape):
-		return _collision_shape
-	var col: CollisionShape3D = (
-		get_node_or_null("CollisionShape3D")
-		if get_node_or_null("CollisionShape3D") is CollisionShape3D
-		else null
-	)
-	if not is_instance_valid(col):
-		for child: Node in get_children():
-			if child is CollisionShape3D:
-				return child as CollisionShape3D
-	return col
-
-
-## Safely resolves child [EditorTriggerVisualizer] node.
-func _get_visualizer() -> EditorTriggerVisualizer:
-	if is_instance_valid(_visualizer):
-		return _visualizer
-	var vis: EditorTriggerVisualizer = (
-		get_node_or_null("EditorTriggerVisualizer") as EditorTriggerVisualizer
-	)
-	if not is_instance_valid(vis):
-		for child: Node in get_children():
-			if child is EditorTriggerVisualizer:
-				return child as EditorTriggerVisualizer
-	return vis
 
 
 ## Safely resolves child [GPUParticles3D] node.

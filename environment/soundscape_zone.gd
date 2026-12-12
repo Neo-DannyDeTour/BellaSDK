@@ -2,82 +2,38 @@
 ## Area3D volume managing ambient loops and pooled one-shot environmental SFX.
 ## Integrates [EditorTriggerVisualizer] for in-editor wireframe and bounds display.
 class_name SoundscapeZone
-extends Area3D
+extends EditorVolumeArea3D
 
 ## Debounce threshold in milliseconds preventing immediate re-triggering.
 const DEBOUNCE_MSEC: int = 100
 
-@export_group("Trigger Volume")
-## Geometric shape type used for collision and visual debug bounds.
-@export var shape_type: EditorTriggerVisualizer.ShapeType = EditorTriggerVisualizer.ShapeType.BOX:
+## Compatibility alias for [member trigger_size].
+var zone_size: Vector3:
+	get:
+		return trigger_size
 	set(value):
-		shape_type = value
-		if is_inside_tree():
-			_update_bounds()
+		trigger_size = value
 
-## Dimensions of soundscape area volume in meters.
-@export var zone_size: Vector3 = Vector3(1.0, 1.0, 1.0):
+## Compatibility alias for [member trigger_offset].
+var zone_offset: Vector3:
+	get:
+		return trigger_offset
 	set(value):
-		zone_size = value
-		if is_inside_tree():
-			_update_bounds()
+		trigger_offset = value
 
-## Local offset applied to both the collision shape and the visualizer node.
-@export var zone_offset: Vector3 = Vector3.ZERO:
+## Compatibility alias for [member trigger_color].
+var zone_color: Color:
+	get:
+		return trigger_color
 	set(value):
-		zone_offset = value
-		if is_inside_tree():
-			_update_bounds()
+		trigger_color = value
 
-@export_group("Trigger Debug Visualizer")
-## Determines if the trigger visualizer mesh should be visible in-game.
-@export var show_in_game: bool = false:
+## Compatibility alias for [member trigger_text].
+var zone_text: String:
+	get:
+		return trigger_text
 	set(value):
-		show_in_game = value
-		if is_inside_tree():
-			_update_bounds()
-
-## Base tint and opacity applied to the volumetric inner fill.
-@export var zone_color: Color = Color(0.2, 0.8, 0.6, 0.25):
-	set(value):
-		zone_color = value
-		if is_inside_tree():
-			_update_bounds()
-
-## Edge color for the outline wireframe cage and orientation arrow.
-@export var outline_color: Color = Color(0.4, 1.0, 0.8, 0.9):
-	set(value):
-		outline_color = value
-		if is_inside_tree():
-			_update_bounds()
-
-## Allows the visualizer to remain visible through walls and level geometry.
-@export var x_ray_mode: bool = false:
-	set(value):
-		x_ray_mode = value
-		if is_inside_tree():
-			_update_bounds()
-
-## Displays an arrow pointing along -Z indicating player entry heading.
-@export var show_orientation: bool = true:
-	set(value):
-		show_orientation = value
-		if is_inside_tree():
-			_update_bounds()
-
-## Appends metric dimensions to the 3D billboard text label.
-@export var show_metric_dimensions: bool = true:
-	set(value):
-		show_metric_dimensions = value
-		if is_inside_tree():
-			_update_bounds()
-
-## Text displayed above volume wireframe in editor for identification.
-@export var zone_text: String = "SOUNDSCAPE":
-	set(value):
-		zone_text = value
-		if is_inside_tree():
-			_update_bounds()
+		trigger_text = value
 
 @export_group("Soundscape Settings")
 ## The resource containing ambient track and random sounds.
@@ -128,6 +84,14 @@ var _last_exit_time: int = 0
 var _has_been_activated: bool = false
 
 
+## Configures default volume dimensions and visualizer styling for soundscape zones.
+func _init() -> void:
+	trigger_size = Vector3(1.0, 1.0, 1.0)
+	trigger_color = Color(0.2, 0.8, 0.6, 0.25)
+	outline_color = Color(0.4, 1.0, 0.8, 0.9)
+	trigger_text = "SOUNDSCAPE"
+
+
 ## Initializes bounds, audio buses, and connections on ready.
 func _ready() -> void:
 	print("SoundscapeZone: Initializing zone: ", name)
@@ -138,7 +102,7 @@ func _ready() -> void:
 	add_to_group(&"soundscape_zones")
 
 	_ensure_child_nodes()
-	_update_bounds()
+	super._ready()
 
 	if Engine.is_editor_hint():
 		return
@@ -157,6 +121,11 @@ func _ready() -> void:
 		_start_soundscape()
 
 
+## Preserves editor owner assignment when creating dynamic visualizer children.
+func _should_assign_editor_owner() -> bool:
+	return true
+
+
 ## Asserts and dynamically creates child nodes if missing.
 func _ensure_child_nodes() -> void:
 	if not is_instance_valid(collision_shape):
@@ -166,6 +135,7 @@ func _ensure_child_nodes() -> void:
 			collision_shape.name = "CollisionShape3D"
 			add_child(collision_shape)
 			collision_shape.owner = self if Engine.is_editor_hint() else null
+	_collision_shape = collision_shape
 
 	if not is_instance_valid(timer):
 		timer = get_node_or_null("RandomSoundTimer") as Timer
@@ -184,86 +154,7 @@ func _ensure_child_nodes() -> void:
 			add_child(ambient_player)
 			ambient_player.owner = self if Engine.is_editor_hint() else null
 
-	var visual: EditorTriggerVisualizer = _get_visualizer()
-	if not is_instance_valid(visual):
-		visual = EditorTriggerVisualizer.new()
-		visual.name = "EditorTriggerVisualizer"
-		add_child(visual)
-		visual.owner = self if Engine.is_editor_hint() else null
-
-
-## Synchronizes dimensions with [CollisionShape3D] and [EditorTriggerVisualizer].
-func _update_bounds() -> void:
-	var shape_node: CollisionShape3D = _get_collision_shape()
-	if not is_instance_valid(shape_node):
-		return
-
-	match shape_type:
-		EditorTriggerVisualizer.ShapeType.BOX:
-			var box: BoxShape3D
-			if shape_node.shape is BoxShape3D:
-				box = shape_node.shape as BoxShape3D
-			else:
-				box = BoxShape3D.new()
-				shape_node.shape = box
-			box.size = zone_size
-		EditorTriggerVisualizer.ShapeType.SPHERE:
-			var sphere: SphereShape3D
-			if shape_node.shape is SphereShape3D:
-				sphere = shape_node.shape as SphereShape3D
-			else:
-				sphere = SphereShape3D.new()
-				shape_node.shape = sphere
-			sphere.radius = zone_size.x * 0.5
-		EditorTriggerVisualizer.ShapeType.CYLINDER:
-			var cyl: CylinderShape3D
-			if shape_node.shape is CylinderShape3D:
-				cyl = shape_node.shape as CylinderShape3D
-			else:
-				cyl = CylinderShape3D.new()
-				shape_node.shape = cyl
-			cyl.height = zone_size.y
-			cyl.radius = zone_size.x * 0.5
-
-	shape_node.position = zone_offset
-
-	var visual: EditorTriggerVisualizer = _get_visualizer()
-	if is_instance_valid(visual):
-		visual.shape_type = shape_type
-		visual.trigger_size = zone_size
-		visual.trigger_color = zone_color
-		visual.outline_color = outline_color
-		visual.x_ray_mode = x_ray_mode
-		visual.show_orientation = show_orientation
-		visual.show_metric_dimensions = show_metric_dimensions
-		visual.trigger_text = zone_text
-		visual.show_in_game = show_in_game
-		visual.position = zone_offset
-
-
-## Safely retrieves the child [CollisionShape3D] instance.
-func _get_collision_shape() -> CollisionShape3D:
-	if is_instance_valid(collision_shape):
-		return collision_shape
-	var col: CollisionShape3D = get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if not is_instance_valid(col):
-		for child: Node in get_children():
-			if child is CollisionShape3D:
-				col = child as CollisionShape3D
-				break
-	return col
-
-
-## Safely retrieves the child [EditorTriggerVisualizer] instance.
-func _get_visualizer() -> EditorTriggerVisualizer:
-	var visual: EditorTriggerVisualizer = (
-		get_node_or_null("EditorTriggerVisualizer") as EditorTriggerVisualizer
-	)
-	if not is_instance_valid(visual):
-		for child: Node in get_children():
-			if child is EditorTriggerVisualizer:
-				return child as EditorTriggerVisualizer
-	return visual
+	_ensure_visualizer()
 
 
 ## Activates soundscape zone when player enters volume.
