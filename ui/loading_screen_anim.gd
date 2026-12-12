@@ -2,6 +2,17 @@
 class_name LoadingScreen
 extends CanvasLayer
 
+## Emitted when loading or instantiating the target level fails.
+signal transition_failed(target_path: String, reason: String)
+
+## Fallback main menu scene path used by the inline recovery prompt.
+const MAIN_MENU_SCENE_PATH: String = "res://ui/main_menu.tscn"
+
+## Default player-facing message shown when level loading fails.
+const DEFAULT_ABORT_MESSAGE: String = (
+	"We couldn't load this level right now. " + "Please try again or return to the main menu."
+)
+
 ## Maximum number of materials compiled concurrently in a single frame.
 const WARMUP_POOL_SIZE: int = 4
 
@@ -117,6 +128,12 @@ var _warmup_quad_mesh: QuadMesh = null
 ## Active tween fading out the visual root container at transition end.
 var _fade_tween: Tween = null
 
+## Inline recovery overlay displayed when a level fails to load or instantiate.
+var _recovery_overlay: Control = null
+
+## Label showing the player-facing error message inside the recovery overlay.
+var _recovery_message_label: Label = null
+
 ## The visual indicator container to fade smoothly without breaking root layout.
 @onready var visual_root: Control = $VisualRoot
 
@@ -150,7 +167,10 @@ func _ready() -> void:
 	is_transition_active = true
 
 	if level_scene_path.is_empty():
-		_abort_transition("LoadingScreen: No level_scene_path assigned!")
+		_abort_transition(
+			"No level was selected to load. Please return to the main menu and try again.",
+			"LoadingScreen: No level_scene_path assigned!"
+		)
 		return
 
 	_select_random_presentation()
@@ -158,7 +178,10 @@ func _ready() -> void:
 	# Threaded request without subthreads to avoid ResourceLoader/RenderThread deadlocks.
 	var level_error: Error = ResourceLoader.load_threaded_request(level_scene_path, "", false)
 	if level_error != OK:
-		_abort_transition("LoadingScreen: Level request failed: " + error_string(level_error))
+		_abort_transition(
+			DEFAULT_ABORT_MESSAGE,
+			"LoadingScreen: Level request failed: " + error_string(level_error)
+		)
 		return
 
 	# Threaded request for ONLY the selected animation's SpriteFrames resource.
@@ -239,10 +262,16 @@ func _process(delta: float) -> void:
 				_start_shader_warmup()
 
 			ResourceLoader.THREAD_LOAD_FAILED:
-				_abort_transition("LoadingScreen: Failed loading assets from disk.")
+				_abort_transition(
+					DEFAULT_ABORT_MESSAGE,
+					"LoadingScreen: Failed loading assets from disk: " + level_scene_path
+				)
 
 			ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-				_abort_transition("LoadingScreen: Invalid scene path provided.")
+				_abort_transition(
+					"The selected level could not be found. Please return to the main menu.",
+					"LoadingScreen: Invalid scene path provided: " + level_scene_path
+				)
 
 	elif _is_warmup_complete and _is_animation_finished and not _is_transitioning_scene:
 		_is_transitioning_scene = true
@@ -473,17 +502,32 @@ func _cleanup_warmup_viewport() -> void:
 		_warmup_viewport = null
 
 
-## Finalizes scene switch with frame-spaced mounting, PSO sweep, and SDFGI staging.
+## Retrieves the background-loaded [PackedScene] for [member level_scene_path].
+func _retrieve_loaded_scene() -> PackedScene:
+	return ResourceLoader.load_threaded_get(level_scene_path) as PackedScene
+
+
+## Finalizes scene switch with atomic instantiate-before-evict, PSO sweep, and SDFGI staging.
 func _finalize_scene_transition() -> void:
-	print("LoadingScreen: Evicting previous levels and mounting new scene.")
+	print("LoadingScreen: Instantiating new scene before evicting previous levels.")
 	_target_progress = 45.0
 
-	var loaded_scene: PackedScene = (
-		ResourceLoader.load_threaded_get(level_scene_path) as PackedScene
-	)
+	var loaded_scene: PackedScene = _retrieve_loaded_scene()
 	if not is_instance_valid(loaded_scene):
-		_abort_transition("LoadingScreen: Failed to retrieve valid PackedScene.")
+		_abort_transition(
+			DEFAULT_ABORT_MESSAGE,
+			"LoadingScreen: Failed to retrieve valid PackedScene: " + level_scene_path
+		)
 		return
+
+	var new_scene: Node = loaded_scene.instantiate()
+	if not is_instance_valid(new_scene):
+		_abort_transition(
+			DEFAULT_ABORT_MESSAGE,
+			"LoadingScreen: Failed to instantiate PackedScene: " + level_scene_path
+		)
+		return
+	_target_progress = 50.0
 
 	var root: Window = get_tree().root
 	var scenes_to_evict: Array[Node] = []
@@ -498,11 +542,8 @@ func _finalize_scene_transition() -> void:
 
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_target_progress = 50.0
-
-	var new_scene: Node = loaded_scene.instantiate()
-	if not is_instance_valid(new_scene):
-		_abort_transition("LoadingScreen: Failed to instantiate PackedScene.")
+	if not is_inside_tree():
+		new_scene.queue_free()
 		return
 	_target_progress = 58.0
 
@@ -651,15 +692,146 @@ func _get_player_locomotion(p_player: Node) -> Node:
 	return null
 
 
-## Aborts the active transition cleanly, resets transition lock, and frees this overlay.
-func _abort_transition(reason: String) -> void:
-	push_error(reason)
+## Aborts the active transition cleanly, restores cursor, emits failure, and shows recovery UI.
+func _abort_transition(user_reason: String, internal_detail: String = "") -> void:
+	var log_msg: String = internal_detail if not internal_detail.is_empty() else user_reason
+	push_error(log_msg)
 	set_process(false)
 	if is_instance_valid(audio_player):
 		audio_player.stop()
 	_cleanup_warmup_viewport()
+	_is_transitioning_scene = false
 	is_transition_active = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+	var display_reason: String = (
+		user_reason if not user_reason.is_empty() else DEFAULT_ABORT_MESSAGE
+	)
+	_show_recovery_overlay(display_reason)
+	transition_failed.emit(level_scene_path, display_reason)
+
+
+## Lazily creates and displays the inline recovery prompt with Retry and Return to Main Menu.
+func _show_recovery_overlay(message: String) -> void:
+	if is_instance_valid(visual_root):
+		visual_root.visible = false
+
+	if not is_instance_valid(_recovery_overlay):
+		var overlay: Control = Control.new()
+		overlay.name = "RecoveryOverlay"
+		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+
+		var center: CenterContainer = CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		overlay.add_child(center)
+
+		var panel: PanelContainer = PanelContainer.new()
+		panel.custom_minimum_size = Vector2(460.0, 0.0)
+		center.add_child(panel)
+
+		var margin: MarginContainer = MarginContainer.new()
+		margin.add_theme_constant_override("margin_left", 24)
+		margin.add_theme_constant_override("margin_top", 24)
+		margin.add_theme_constant_override("margin_right", 24)
+		margin.add_theme_constant_override("margin_bottom", 24)
+		panel.add_child(margin)
+
+		var vbox: VBoxContainer = VBoxContainer.new()
+		vbox.add_theme_constant_override("separation", 16)
+		margin.add_child(vbox)
+
+		var title_label: Label = Label.new()
+		title_label.name = "RecoveryTitleLabel"
+		title_label.text = "Unable to Load Level"
+		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vbox.add_child(title_label)
+
+		var msg_label: Label = Label.new()
+		msg_label.name = "RecoveryMessageLabel"
+		msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vbox.add_child(msg_label)
+		_recovery_message_label = msg_label
+
+		var buttons_row: HBoxContainer = HBoxContainer.new()
+		buttons_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		buttons_row.add_theme_constant_override("separation", 12)
+		vbox.add_child(buttons_row)
+
+		var retry_button: Button = Button.new()
+		retry_button.name = "RetryButton"
+		retry_button.text = "Retry"
+		retry_button.pressed.connect(_on_retry_pressed)
+		buttons_row.add_child(retry_button)
+
+		var menu_button: Button = Button.new()
+		menu_button.name = "ReturnToMenuButton"
+		menu_button.text = "Return to Main Menu"
+		menu_button.pressed.connect(_on_return_to_menu_pressed)
+		buttons_row.add_child(menu_button)
+
+		add_child(overlay)
+		_recovery_overlay = overlay
+
+	if is_instance_valid(_recovery_message_label):
+		_recovery_message_label.text = message
+	if is_instance_valid(_recovery_overlay):
+		_recovery_overlay.visible = true
+
+
+## Retries loading [member level_scene_path] from the recovery overlay.
+func _on_retry_pressed() -> void:
+	if level_scene_path.is_empty():
+		_show_recovery_overlay(
+			"No level was selected to load. Please return to the main menu and try again."
+		)
+		return
+	if is_transition_active:
+		return
+
+	is_transition_active = true
+	_is_resource_loaded = false
+	_is_warmup_complete = false
+	_is_transitioning_scene = false
+	_target_progress = 0.0
+	if is_instance_valid(progress_bar):
+		progress_bar.value = 0.0
+	if is_instance_valid(_recovery_overlay):
+		_recovery_overlay.visible = false
+	if is_instance_valid(visual_root):
+		visual_root.visible = true
+		visual_root.modulate.a = 1.0
+
+	var level_error: Error = ResourceLoader.load_threaded_request(level_scene_path, "", false)
+	if level_error != OK:
+		_abort_transition(
+			DEFAULT_ABORT_MESSAGE,
+			"LoadingScreen: Retry level request failed: " + error_string(level_error)
+		)
+		return
+	set_process(true)
+
+
+## Returns to the main menu from the recovery overlay without leaving an empty viewport.
+func _on_return_to_menu_pressed() -> void:
+	is_transition_active = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	var has_active_menu: bool = _has_active_main_menu()
+	if not has_active_menu and is_instance_valid(SceneTransition):
+		SceneTransition.change_scene_to_file(MAIN_MENU_SCENE_PATH, 0.3)
 	queue_free()
+
+
+## Checks whether an active [MainMenu] node is already mounted under the root viewport.
+func _has_active_main_menu() -> bool:
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
+		return false
+	for child: Node in tree.root.get_children():
+		if child is MainMenu and not child.is_queued_for_deletion():
+			return true
+	return false
 
 
 ## Retrieves the camera controller node from the target player entity safely.
