@@ -9,16 +9,8 @@ extends Node
 signal sfx_3d_requested(stream: AudioStream, global_pos: Vector3, bus: StringName)
 
 # --------------------------------------
-# WAVE SPAWNER & ENEMY LIFECYCLE SIGNALS
+# ENEMY LIFECYCLE SIGNALS
 # --------------------------------------
-@warning_ignore("unused_signal")
-## Emitted when an enemy wave begins. Passes [param wave_number].
-signal wave_started(wave_number: int)
-
-@warning_ignore("unused_signal")
-## Emitted when an enemy wave is cleared. Passes [param wave_number].
-signal wave_completed(wave_number: int)
-
 @warning_ignore("unused_signal")
 ## Emitted when an enemy unit spawns into the world. Passes [param enemy_node].
 signal enemy_spawned(enemy_node: Node3D)
@@ -446,10 +438,6 @@ signal active_weapon_changed(weapon_id: String)
 @warning_ignore("unused_signal")
 ## Emitted when active weapon ammunition count updates.
 signal weapon_ammo_changed(current: int, reserve: int, capacity: int)
-
-@warning_ignore("unused_signal")
-## Emitted when active weapon completes a reload sequence.
-signal weapon_reloaded(weapon_tag: String)
 
 @warning_ignore("unused_signal")
 ## Emitted when an ammo box is gathered. Passes [param ammo_type] and [param amount].
