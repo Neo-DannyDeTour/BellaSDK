@@ -635,6 +635,10 @@ func load_save_game(base_path: String) -> void:
 func _transition_and_apply_state(
 	scene_transition: Node, level_path: String, state_data: Dictionary
 ) -> void:
+	if scene_transition.has_method(&"get_state") and int(scene_transition.call(&"get_state")) != 0:
+		push_error("SaveManager: SceneTransition busy, failed changing scene to: " + level_path)
+		return
+
 	var state_box: Dictionary = {"done": false}
 	var on_swapped: Callable = func(swapped_path: String) -> void:
 		if swapped_path != level_path:
@@ -644,7 +648,7 @@ func _transition_and_apply_state(
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		state_box["done"] = true
 
-	var on_failed: Callable = func(failed_path: String) -> void:
+	var on_failed: Callable = func(failed_path: String, _reason: String = "") -> void:
 		if failed_path != level_path:
 			return
 		push_error("SaveManager: Failed changing scene to: " + level_path)
