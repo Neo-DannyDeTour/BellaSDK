@@ -108,14 +108,8 @@ var emitter: GPUParticles3D
 ## Tracks whether [member splat_pos] has pending changes to upload.
 var _splat_dirty: bool = false
 
-## Visibility notifier gating simulation and GPU texture uploads.
-var _vis_notifier: VisibleOnScreenNotifier3D = null
-
-## Coarse timer checking camera distance while emitter is on screen.
-var _dist_timer: Timer = null
-
-## Tracks whether the emitter volume is currently inside the camera frustum.
-var _is_on_screen: bool = false
+## Visibility and distance gate pausing simulation and GPU texture uploads.
+var _vis_gate: VisibilityGateComponent = null
 
 ## Tracks whether emitter simulation and pooled particles are actively ticking.
 var _is_sim_active: bool = false
@@ -142,7 +136,18 @@ func _ready() -> void:
 
 	if not Engine.is_editor_hint():
 		set_process(false)
-		_setup_visibility_gating()
+		_vis_gate = (
+			VisibilityGateComponent
+			. attach(
+				self,
+				AABB(Vector3(-3.0, -6.0, -3.0), Vector3(6.0, 8.0, 6.0)),
+				&"GelVisibilityNotifier",
+				MAX_ACTIVE_DIST_SQ,
+				DIST_CHECK_INTERVAL,
+			)
+		)
+		Utilities.safe_connect(_vis_gate.active_state_changed, _set_sim_active)
+		_set_sim_active(_vis_gate.is_active)
 
 
 ## Instantiates, configures, and pools instances safely.
@@ -277,65 +282,6 @@ func update_data_texture() -> void:
 		if is_instance_valid(ref_particle):
 			ref_particle.update_n_particles(active_count)
 			ref_particle.set_particle_image(tc)
-
-
-## Configures [VisibleOnScreenNotifier3D] and coarse distance timer for runtime gating.
-func _setup_visibility_gating() -> void:
-	var existing: Node = NodeQuery.find_first_child_of_type(self, VisibleOnScreenNotifier3D)
-	if existing is VisibleOnScreenNotifier3D:
-		_vis_notifier = existing as VisibleOnScreenNotifier3D
-	else:
-		_vis_notifier = VisibleOnScreenNotifier3D.new()
-		_vis_notifier.name = "GelVisibilityNotifier"
-		_vis_notifier.aabb = AABB(Vector3(-3.0, -6.0, -3.0), Vector3(6.0, 8.0, 6.0))
-		add_child(_vis_notifier)
-
-	Utilities.safe_connect(_vis_notifier.screen_entered, _on_screen_entered)
-	Utilities.safe_connect(_vis_notifier.screen_exited, _on_screen_exited)
-
-	_dist_timer = Timer.new()
-	_dist_timer.wait_time = DIST_CHECK_INTERVAL
-	_dist_timer.one_shot = false
-	_dist_timer.autostart = false
-	add_child(_dist_timer)
-	Utilities.safe_connect(_dist_timer.timeout, _evaluate_active_state)
-
-	_is_on_screen = _vis_notifier.is_on_screen()
-	if _is_on_screen:
-		_dist_timer.start()
-		_evaluate_active_state()
-
-
-## Wakes distance polling when emitter enters the camera frustum.
-func _on_screen_entered() -> void:
-	_is_on_screen = true
-	if is_instance_valid(_dist_timer) and _dist_timer.is_stopped():
-		_dist_timer.start()
-	_evaluate_active_state()
-
-
-## Sleeps emitter simulation and pooled particles when leaving the camera frustum.
-func _on_screen_exited() -> void:
-	_is_on_screen = false
-	if is_instance_valid(_dist_timer):
-		_dist_timer.stop()
-	_set_sim_active(false)
-
-
-## Evaluates camera distance to gate [method _process] and GPU texture uploads.
-func _evaluate_active_state() -> void:
-	if not _is_on_screen or not is_inside_tree():
-		_set_sim_active(false)
-		return
-	var vp: Viewport = get_viewport()
-	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
-	if not is_instance_valid(cam):
-		_set_sim_active(false)
-		return
-	var within_range: bool = (
-		global_position.distance_squared_to(cam.global_position) <= MAX_ACTIVE_DIST_SQ
-	)
-	_set_sim_active(within_range)
 
 
 ## Toggles emitter processing and pauses or resumes active pooled particles.

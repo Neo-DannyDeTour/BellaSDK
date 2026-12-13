@@ -2,7 +2,7 @@
 ## Spawns horror silhouettes behind the player that vanish instantly when turned toward.
 ## Designed as a standalone [Area3D] level design trigger zone in Godot 4.
 class_name SpookEncounter
-extends Area3D
+extends EditorVolumeArea3D
 
 ## Emitted when the spook spawns. Passes [param spawn_pos] world position.
 signal spook_spawned(spawn_pos: Vector3)
@@ -10,63 +10,12 @@ signal spook_spawned(spawn_pos: Vector3)
 ## Emitted when the spook vanishes after the player turns around.
 signal spook_vanished
 
-@export_group("Trigger Volume")
-
-## 3D boundary dimensions of the trigger volume and physics collision box.
-@export var trigger_size: Vector3 = Vector3(4.0, 2.5, 4.0):
+## Compatibility alias for [member show_in_game].
+var show_gizmo_in_game: bool:
+	get:
+		return show_in_game
 	set(value):
-		trigger_size = value
-		if is_inside_tree():
-			_rebuild_visuals()
-
-## Volumetric inner fill color and transparency for the editor gizmo.
-@export var trigger_color: Color = Color(0.8, 0.1, 0.1, 0.15):
-	set(value):
-		trigger_color = value
-		if is_inside_tree():
-			_update_materials()
-
-## Wireframe outline color for the bounding cage in the editor.
-@export var outline_color: Color = Color(1.0, 0.2, 0.2, 0.85):
-	set(value):
-		outline_color = value
-		if is_inside_tree():
-			_update_materials()
-
-## Renders gizmo wireframes through obstructing solid geometry.
-@export var x_ray_mode: bool = false:
-	set(value):
-		x_ray_mode = value
-		if is_inside_tree():
-			_update_materials()
-
-## Displays a forward-facing orientation arrow along local -Z.
-@export var show_orientation: bool = true:
-	set(value):
-		show_orientation = value
-		if is_inside_tree():
-			_update_arrow()
-
-## Shows metric dimension measurements on the 3D billboard label.
-@export var show_metric_dimensions: bool = true:
-	set(value):
-		show_metric_dimensions = value
-		if is_inside_tree():
-			_update_text()
-
-## Debug text displayed above the encounter area in the editor.
-@export var trigger_text: String = "SPOOK TRIGGER":
-	set(value):
-		trigger_text = value
-		if is_inside_tree():
-			_update_text()
-
-## Keeps editor wireframes and gizmos visible during runtime playtests.
-@export var show_gizmo_in_game: bool = false:
-	set(value):
-		show_gizmo_in_game = value
-		if is_inside_tree():
-			_update_visibility()
+		show_in_game = value
 
 @export_group("Spook Visuals & Variety")
 
@@ -146,11 +95,6 @@ signal spook_vanished
 ## Destroys this encounter node after vanishing to prevent re-trigger.
 @export var one_shot: bool = true
 
-var _collision_shape: CollisionShape3D
-var _fill_mesh_node: MeshInstance3D
-var _wireframe_node: MeshInstance3D
-var _arrow_node: MeshInstance3D
-var _label_node: Label3D
 var _spook_sprite: Sprite3D
 var _notifier: VisibleOnScreenNotifier3D
 
@@ -162,6 +106,14 @@ var _has_triggered: bool = false
 var _active_lifetime: float = 0.0
 
 
+## Configures default volume dimensions and visualizer styling for spook encounters.
+func _init() -> void:
+	trigger_size = Vector3(4.0, 2.5, 4.0)
+	trigger_color = Color(0.8, 0.1, 0.1, 0.15)
+	outline_color = Color(1.0, 0.2, 0.2, 0.85)
+	trigger_text = "SPOOK TRIGGER"
+
+
 ## Initializes layers, child nodes, gizmo meshes, and collision links.
 func _ready() -> void:
 	print("SpookEncounter: Initializing encounter node -> ", name)
@@ -169,8 +121,7 @@ func _ready() -> void:
 	collision_mask = CollisionLayers.MASK_PLAYER
 
 	_ensure_child_nodes()
-	_rebuild_visuals()
-	_update_visibility()
+	super._ready()
 	_update_sprite_visibility()
 
 	if not Engine.is_editor_hint():
@@ -212,7 +163,7 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
-## Instantiates collision, sprite, notifier, and gizmo nodes if missing.
+## Instantiates collision, sprite, and notifier nodes if missing.
 func _ensure_child_nodes() -> void:
 	print("SpookEncounter: Ensuring presence of required child nodes.")
 	if not is_instance_valid(_collision_shape):
@@ -240,167 +191,10 @@ func _ensure_child_nodes() -> void:
 			_notifier.name = "VisibleNotifier"
 			add_child(_notifier)
 
-	if not is_instance_valid(_fill_mesh_node):
-		_fill_mesh_node = get_node_or_null("FillMesh") as MeshInstance3D
-		if not is_instance_valid(_fill_mesh_node):
-			_fill_mesh_node = MeshInstance3D.new()
-			_fill_mesh_node.name = "FillMesh"
-			add_child(_fill_mesh_node)
 
-	if not is_instance_valid(_wireframe_node):
-		_wireframe_node = get_node_or_null("Wireframe") as MeshInstance3D
-		if not is_instance_valid(_wireframe_node):
-			_wireframe_node = MeshInstance3D.new()
-			_wireframe_node.name = "Wireframe"
-			add_child(_wireframe_node)
-
-	if not is_instance_valid(_arrow_node):
-		_arrow_node = get_node_or_null("DirectionArrow") as MeshInstance3D
-		if not is_instance_valid(_arrow_node):
-			_arrow_node = MeshInstance3D.new()
-			_arrow_node.name = "DirectionArrow"
-			add_child(_arrow_node)
-
-	if not is_instance_valid(_label_node):
-		_label_node = get_node_or_null("VisualizerLabel") as Label3D
-		if not is_instance_valid(_label_node):
-			_label_node = Label3D.new()
-			_label_node.name = "VisualizerLabel"
-			_label_node.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			_label_node.no_depth_test = true
-			add_child(_label_node)
-
-
-## Synchronizes collision box, fill meshes, wireframes, and labels.
-func _rebuild_visuals() -> void:
-	print("SpookEncounter: Rebuilding gizmo visuals.")
-	_ensure_child_nodes()
-	_update_collision_shape()
-	_update_fill_mesh()
-	_update_wireframe_mesh()
-	_update_materials()
-	_update_arrow()
-	_update_text()
+## Keeps preview sprite elevation synchronized whenever trigger bounds change.
+func _on_bounds_updated() -> void:
 	_update_sprite_properties()
-
-
-## Updates the [BoxShape3D] resource size on [CollisionShape3D].
-func _update_collision_shape() -> void:
-	# print("SpookEncounter: Updating collision shape.")
-	if not is_instance_valid(_collision_shape):
-		return
-	var box: BoxShape3D = _collision_shape.shape as BoxShape3D
-	if not is_instance_valid(box):
-		box = BoxShape3D.new()
-		_collision_shape.shape = box
-	box.size = trigger_size
-
-
-## Updates dimensions of the inner volumetric [BoxMesh] visualizer.
-func _update_fill_mesh() -> void:
-	# print("SpookEncounter: Updating fill mesh.")
-	if not is_instance_valid(_fill_mesh_node):
-		return
-	var box_mesh: BoxMesh = _fill_mesh_node.mesh as BoxMesh
-	if not is_instance_valid(box_mesh):
-		box_mesh = BoxMesh.new()
-		_fill_mesh_node.mesh = box_mesh
-	box_mesh.size = trigger_size
-
-
-## Rebuilds the wireframe cage using [ImmediateMesh] line primitives.
-func _update_wireframe_mesh() -> void:
-	# print("SpookEncounter: Updating wireframe mesh lines.")
-	if not is_instance_valid(_wireframe_node):
-		return
-	var imm_mesh: ImmediateMesh = ImmediateMesh.new()
-	var half: Vector3 = trigger_size * 0.5
-	imm_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	_draw_line(imm_mesh, Vector3(-half.x, -half.y, -half.z), Vector3(half.x, -half.y, -half.z))
-	_draw_line(imm_mesh, Vector3(half.x, -half.y, -half.z), Vector3(half.x, -half.y, half.z))
-	_draw_line(imm_mesh, Vector3(half.x, -half.y, half.z), Vector3(-half.x, -half.y, half.z))
-	_draw_line(imm_mesh, Vector3(-half.x, -half.y, half.z), Vector3(-half.x, -half.y, -half.z))
-	_draw_line(imm_mesh, Vector3(-half.x, half.y, -half.z), Vector3(half.x, half.y, -half.z))
-	_draw_line(imm_mesh, Vector3(half.x, half.y, -half.z), Vector3(half.x, half.y, half.z))
-	_draw_line(imm_mesh, Vector3(half.x, half.y, half.z), Vector3(-half.x, half.y, half.z))
-	_draw_line(imm_mesh, Vector3(-half.x, half.y, half.z), Vector3(-half.x, half.y, -half.z))
-	_draw_line(imm_mesh, Vector3(-half.x, -half.y, -half.z), Vector3(-half.x, half.y, -half.z))
-	_draw_line(imm_mesh, Vector3(half.x, -half.y, -half.z), Vector3(half.x, half.y, -half.z))
-	_draw_line(imm_mesh, Vector3(half.x, -half.y, half.z), Vector3(half.x, half.y, half.z))
-	_draw_line(imm_mesh, Vector3(-half.x, -half.y, half.z), Vector3(-half.x, half.y, half.z))
-	imm_mesh.surface_end()
-	_wireframe_node.mesh = imm_mesh
-
-
-## Appends two vertex points forming a line segment to [ImmediateMesh].
-func _draw_line(target_mesh: ImmediateMesh, from: Vector3, to: Vector3) -> void:
-	target_mesh.surface_add_vertex(from)
-	target_mesh.surface_add_vertex(to)
-
-
-## Updates unshaded materials, colors, and depth testing on gizmos.
-func _update_materials() -> void:
-	# print("SpookEncounter: Updating gizmo materials.")
-	if is_instance_valid(_fill_mesh_node) and _fill_mesh_node.mesh != null:
-		var fill_mat: StandardMaterial3D = StandardMaterial3D.new()
-		fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		fill_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		fill_mat.albedo_color = trigger_color
-		fill_mat.no_depth_test = x_ray_mode
-		_fill_mesh_node.set_surface_override_material(0, fill_mat)
-
-	if is_instance_valid(_wireframe_node) and _wireframe_node.mesh != null:
-		var wire_mat: StandardMaterial3D = StandardMaterial3D.new()
-		wire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		wire_mat.albedo_color = outline_color
-		wire_mat.no_depth_test = x_ray_mode
-		_wireframe_node.set_surface_override_material(0, wire_mat)
-
-
-## Constructs a local -Z directional gizmo arrow using [ImmediateMesh].
-func _update_arrow() -> void:
-	# print("SpookEncounter: Updating orientation arrow.")
-	if not is_instance_valid(_arrow_node):
-		return
-	_arrow_node.visible = show_orientation
-	if not show_orientation:
-		return
-
-	var arrow_mesh: ImmediateMesh = ImmediateMesh.new()
-	var forward_len: float = (trigger_size.z * 0.5) + 0.8
-	var head_len: float = 0.35
-	var head_width: float = 0.2
-
-	arrow_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	_draw_line(arrow_mesh, Vector3.ZERO, Vector3(0.0, 0.0, -forward_len))
-	var tip: Vector3 = Vector3(0.0, 0.0, -forward_len)
-	_draw_line(arrow_mesh, tip, Vector3(-head_width, 0.0, -forward_len + head_len))
-	_draw_line(arrow_mesh, tip, Vector3(head_width, 0.0, -forward_len + head_len))
-	_draw_line(arrow_mesh, tip, Vector3(0.0, head_width, -forward_len + head_len))
-	_draw_line(arrow_mesh, tip, Vector3(0.0, -head_width, -forward_len + head_len))
-	arrow_mesh.surface_end()
-	_arrow_node.mesh = arrow_mesh
-
-	var arrow_mat: StandardMaterial3D = StandardMaterial3D.new()
-	arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	arrow_mat.albedo_color = outline_color
-	arrow_mat.no_depth_test = x_ray_mode
-	_arrow_node.set_surface_override_material(0, arrow_mat)
-
-
-## Formats and positions the 3D billboard label above the trigger.
-func _update_text() -> void:
-	# print("SpookEncounter: Updating billboard label text.")
-	if not is_instance_valid(_label_node):
-		return
-	var text_output: String = trigger_text
-	if show_metric_dimensions:
-		text_output += (
-			"\n[%.1fm × %.1fm × %.1fm]" % [trigger_size.x, trigger_size.y, trigger_size.z]
-		)
-	_label_node.text = text_output
-	_label_node.position = Vector3(0.0, (trigger_size.y * 0.5) + 0.5, 0.0)
 
 
 ## Configures billboard, pixel size, shadow casting, and preview position.
@@ -432,21 +226,6 @@ func _update_sprite_properties() -> void:
 		_spook_sprite.scale = Vector3.ONE
 		_spook_sprite.flip_h = false
 		_spook_sprite.modulate = Color.WHITE
-
-
-## Updates visibility of fill meshes, wireframes, arrows, and labels.
-func _update_visibility() -> void:
-	# print("SpookEncounter: Updating gizmo element visibility.")
-	var is_editor: bool = Engine.is_editor_hint()
-	var gizmo_visible: bool = is_editor or show_gizmo_in_game
-	if is_instance_valid(_fill_mesh_node):
-		_fill_mesh_node.visible = gizmo_visible
-	if is_instance_valid(_wireframe_node):
-		_wireframe_node.visible = gizmo_visible
-	if is_instance_valid(_arrow_node):
-		_arrow_node.visible = gizmo_visible and show_orientation
-	if is_instance_valid(_label_node):
-		_label_node.visible = gizmo_visible
 
 
 ## Toggles sprite visibility between editor preview and active state.
