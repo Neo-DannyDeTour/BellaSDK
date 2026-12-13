@@ -10,8 +10,6 @@ func _init() -> void:
 
 	# In physics, we need a physics step to update the space state
 	# Or test directly with direct collision test against the colliders:
-	var left_col: CollisionShape3D = inst.get_node("LeftPillarCol") as CollisionShape3D
-	var right_col: CollisionShape3D = inst.get_node("RightPillarCol") as CollisionShape3D
 	var top_col: CollisionShape3D = inst.get_node("TopLintelCol") as CollisionShape3D
 
 	var top_box: BoxShape3D = top_col.shape as BoxShape3D
