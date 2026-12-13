@@ -139,3 +139,32 @@ jobs:
           name: gut-test-results
           path: gut_test_results.xml
           if-no-files-found: ignore
+
+  python-video2mocap:
+    name: Python Video2Mocap Lint & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/video2mocap
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: tools/video2mocap/pyproject.toml
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,video]"
+
+      - name: Run Ruff Lint
+        run: ruff check .
+
+      - name: Run Pytest Suite
+        run: pytest

@@ -29,3 +29,9 @@ repos:
         files: \.gd$
         exclude: ^addons/
         pass_filenames: true
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        files: ^tools/video2mocap/.*\.py$

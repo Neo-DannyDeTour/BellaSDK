@@ -1,10 +1,9 @@
 import numpy as np
+from synth import walk
 
 from video2mocap import quat
 from video2mocap.qa.review import Camera
 from video2mocap.run import apply_rigid, shared_world
-
-from synth import walk
 
 
 def _rot_y(a):
