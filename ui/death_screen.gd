@@ -236,13 +236,31 @@ func _exit_tree() -> void:
 			Events.player_died.disconnect(play_death_sequence)
 
 
-## Handles skip inputs via mouse click when permitted.
+## Handles skip inputs via mouse, keyboard, or gamepad when permitted.
 func _input(event: InputEvent) -> void:
-	if _skip_allowed and event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event if event is InputEventMouseButton else null
-		if mb.pressed:
-			print("DeathScreen: _input() skipping death screen.")
-			_return_to_main_menu()
+	if not _skip_allowed:
+		return
+
+	var should_skip: bool = false
+	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"ui_cancel"):
+		should_skip = true
+	elif event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		should_skip = mb.pressed
+	elif event is InputEventKey:
+		var key_ev: InputEventKey = event as InputEventKey
+		should_skip = key_ev.pressed and not key_ev.echo
+	elif event is InputEventJoypadButton:
+		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
+		should_skip = joy_ev.pressed
+
+	if should_skip:
+		print("DeathScreen: _input() skipping death screen.")
+		_skip_allowed = false
+		var vp: Viewport = get_viewport()
+		if is_instance_valid(vp):
+			vp.set_input_as_handled()
+		_return_to_main_menu()
 
 
 ## Advances ECG shader playback and triggers beep sounds over time.

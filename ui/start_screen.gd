@@ -36,6 +36,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			print("StartScreen: User interaction detected via mouse event.")
 			get_viewport().set_input_as_handled()
 			_activate_and_start()
+	elif event is InputEventJoypadButton:
+		var joy_event: InputEventJoypadButton = event as InputEventJoypadButton
+		if joy_event.pressed:
+			print("StartScreen: User interaction detected via joypad button event.")
+			get_viewport().set_input_as_handled()
+			_activate_and_start()
 
 
 ## Handles the start button press event.

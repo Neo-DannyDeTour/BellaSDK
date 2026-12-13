@@ -96,6 +96,7 @@ BloodManager="*uid://bbth1832rodw7"
 ImpactManager="*res://vfx/impact_manager.gd"
 DebrisBudget="*res://core/debris_budget.gd"
 SpikeForensics="*res://core/spike_forensics.gd"
+UIFocusManager="*res://ui/ui_focus_manager.gd"
 HumanizerAPI="*res://addons/humanizer/scenes/humanizer_api.tscn"
 ARKitSingleton="*res://addons/godot_arkit/arkit_autoload.gd"
 

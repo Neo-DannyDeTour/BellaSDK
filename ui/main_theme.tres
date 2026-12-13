@@ -2,5 +2,77 @@
 
 [ext_resource type="FontFile" uid="uid://dg3xyu4f8ta7g" path="res://assets/fonts/kramola/Kramola.otf" id="1_470mv"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_focus"]
+bg_color = Color(0.18, 0.07, 0.07, 0.35)
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.88, 0.72, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
+shadow_color = Color(0.95, 0.2, 0.18, 0.65)
+shadow_size = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_line_edit_focus"]
+bg_color = Color(0.1, 0.06, 0.07, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.88, 0.72, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+content_margin_left = 10.0
+content_margin_top = 5.0
+content_margin_right = 10.0
+content_margin_bottom = 5.0
+shadow_color = Color(0.95, 0.2, 0.18, 0.55)
+shadow_size = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slider_highlight"]
+bg_color = Color(0.95, 0.32, 0.24, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.9, 0.76, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tab_focus"]
+bg_color = Color(0.22, 0.08, 0.08, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 3
+border_color = Color(1, 0.88, 0.72, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+shadow_color = Color(0.95, 0.2, 0.18, 0.6)
+shadow_size = 4
+
 [resource]
 default_font = ExtResource("1_470mv")
+Button/styles/focus = SubResource("StyleBoxFlat_button_focus")
+CheckButton/styles/focus = SubResource("StyleBoxFlat_button_focus")
+HSlider/styles/focus = SubResource("StyleBoxFlat_button_focus")
+HSlider/styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_highlight")
+LineEdit/styles/focus = SubResource("StyleBoxFlat_line_edit_focus")
+OptionButton/styles/focus = SubResource("StyleBoxFlat_button_focus")
+TabContainer/styles/tab_focus = SubResource("StyleBoxFlat_tab_focus")
