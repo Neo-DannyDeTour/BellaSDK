@@ -60,6 +60,24 @@ const MASH_THRESHOLD_COUNT: int = 3
 ## Time window allowed to complete a chord.
 const CHORD_COMPLETION_WINDOW: float = 0.25
 
+## Event ID offset reserved for mouse buttons.
+const MOUSE_BUTTON_ID_OFFSET: int = 100000
+
+## Event ID offset reserved for joypad buttons.
+const JOYPAD_BUTTON_ID_OFFSET: int = 200000
+
+## Event ID offset reserved for signed joypad axes.
+const JOYPAD_AXIS_ID_OFFSET: int = 300000
+
+## Upper bound (exclusive) for encoded joypad axis IDs.
+const JOYPAD_AXIS_ID_LIMIT: int = 400000
+
+## Axis deflection magnitude required to register a press during remapping.
+const JOYPAD_AXIS_PRESS_THRESHOLD: float = 0.5
+
+## Axis deflection magnitude below which an active axis releases (hysteresis).
+const JOYPAD_AXIS_RELEASE_THRESHOLD: float = 0.35
+
 ## Display size for prompt textures inside buttons.
 @export var prompt_icon_size: Vector2 = Vector2(36.0, 36.0)
 
@@ -95,6 +113,15 @@ var _chord_timer: float = 0.0
 
 ## Count of recorded sequential presses.
 var _press_count: int = 0
+
+## Guards against the release of the key/button that activated remap listening mode.
+var _awaiting_initial_press: bool = false
+
+## Event ID whose next release should be consumed after a hold finalize.
+var _consume_release_event_id: int = -1
+
+## Tracks active direction (-1 or 1) per joypad axis during remapping for deadzone hysteresis.
+var _active_joypad_axes: Dictionary[int, int] = {}
 
 ## Slider for mouse look sensitivity.
 @onready var mouse_sens_slider: HSlider = %MouseSensitivitySlider
@@ -157,17 +184,47 @@ func _ready() -> void:
 	set_physics_process(false)
 	print("UI: Controls Panel initialized.")
 	if is_instance_valid(crouch_mode_option):
-		crouch_mode_option.focus_mode = Control.FOCUS_NONE
+		crouch_mode_option.focus_mode = Control.FOCUS_ALL
 	if is_instance_valid(sprint_mode_option):
-		sprint_mode_option.focus_mode = Control.FOCUS_NONE
+		sprint_mode_option.focus_mode = Control.FOCUS_ALL
 	if is_instance_valid(valve_mode_option):
-		valve_mode_option.focus_mode = Control.FOCUS_NONE
+		valve_mode_option.focus_mode = Control.FOCUS_ALL
 
+	visibility_changed.connect(_on_visibility_changed)
 	_format_header_grid()
 	_ensure_all_actions_registered()
 	_setup_behavior_controls()
 	_setup_mouse_aim_controls()
 	_create_control_list()
+
+
+## Cancels any active remapping when the panel loses visibility.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree() and is_remapping:
+		cancel_remapping(false)
+
+
+## Cancels an active remapping session, restores UI state, and optionally restores focus.
+func cancel_remapping(restore_focus: bool = true) -> void:
+	if not is_remapping and not is_instance_valid(remapping_button):
+		return
+	var active_btn: Button = remapping_button
+	var action_name: String = action_to_remap
+	var slot_idx: int = target_slot_index
+	is_remapping = false
+	set_process(false)
+	remapping_button = null
+	action_to_remap = ""
+	target_slot_index = 0
+	_consume_release_event_id = -1
+	_reset_gesture_state()
+	if is_instance_valid(active_btn):
+		if active_btn.button_pressed:
+			active_btn.set_pressed_no_signal(false)
+		if not action_name.is_empty():
+			_update_slot_button_text(active_btn, action_name, slot_idx)
+		if restore_focus and active_btn.is_visible_in_tree():
+			active_btn.grab_focus()
 
 
 ## Monitors input gesture timers each frame while remapping is active.
@@ -203,29 +260,134 @@ func _process(delta: float) -> void:
 
 ## Captures incoming input events during remapping.
 func _input(event: InputEvent) -> void:
-	if not visible or not is_remapping:
+	if not visible:
+		return
+
+	if not is_remapping:
+		if _consume_release_event_id != -1:
+			if (
+				event is InputEventKey
+				or event is InputEventMouseButton
+				or event is InputEventJoypadButton
+			):
+				if (
+					not event.is_pressed()
+					and _get_unique_event_id(event) == _consume_release_event_id
+				):
+					_consume_release_event_id = -1
+					_mark_input_handled()
+				elif event.is_pressed():
+					_consume_release_event_id = -1
+		return
+
+	if _is_cancel_remap_event(event):
+		cancel_remapping(true)
+		_mark_input_handled()
 		return
 
 	if event is InputEventKey:
 		var key_event: InputEventKey = event
 		if key_event.is_echo():
+			_mark_input_handled()
 			return
 		var clean_key: InputEventKey = InputEventKey.new()
 		clean_key.physical_keycode = key_event.physical_keycode
 		clean_key.keycode = key_event.keycode
-		_process_gesture_event(clean_key, key_event.is_pressed())
-		get_viewport().set_input_as_handled()
+		_capture_discrete_remap_event(clean_key, key_event.is_pressed())
+		_mark_input_handled()
 	elif event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event
 		var clean_mouse: InputEventMouseButton = InputEventMouseButton.new()
 		clean_mouse.button_index = mouse_event.button_index
-		_process_gesture_event(clean_mouse, mouse_event.is_pressed())
-		get_viewport().set_input_as_handled()
+		_capture_discrete_remap_event(clean_mouse, mouse_event.is_pressed())
+		_mark_input_handled()
+	elif event is InputEventJoypadButton:
+		var joy_event: InputEventJoypadButton = event
+		var clean_joy: InputEventJoypadButton = InputEventJoypadButton.new()
+		clean_joy.button_index = joy_event.button_index
+		_capture_discrete_remap_event(clean_joy, joy_event.is_pressed())
+		_mark_input_handled()
+	elif event is InputEventJoypadMotion:
+		_capture_joypad_motion_remap_event(event as InputEventJoypadMotion)
+
+
+## Returns true when the event should cancel an active remap (ui_cancel or Gamepad B).
+func _is_cancel_remap_event(event: InputEvent) -> bool:
+	if event.is_action_pressed("ui_cancel"):
+		return true
+	if event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event
+		if joy_btn.is_pressed() and joy_btn.button_index == JOY_BUTTON_B:
+			return true
+	return false
+
+
+## Marks the current viewport input event as handled when inside a viewport.
+func _mark_input_handled() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		vp.set_input_as_handled()
+
+
+## Guards initial activation release before feeding discrete inputs to gesture detection.
+func _capture_discrete_remap_event(clean_event: InputEvent, is_pressed: bool) -> void:
+	if _awaiting_initial_press:
+		if not is_pressed:
+			return
+		_awaiting_initial_press = false
+	_process_gesture_event(clean_event, is_pressed)
+
+
+## Applies deadzone and hysteresis edge detection to joypad motion events during remapping.
+func _capture_joypad_motion_remap_event(motion: InputEventJoypadMotion) -> void:
+	var axis_idx: int = int(motion.axis)
+	var val: float = motion.axis_value
+	var prev_dir: int = _active_joypad_axes[axis_idx] if _active_joypad_axes.has(axis_idx) else 0
+	var new_dir: int = prev_dir
+
+	if prev_dir == 0:
+		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = 1
+		elif val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = -1
+	elif prev_dir == 1:
+		if val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = -1
+		elif val < JOYPAD_AXIS_RELEASE_THRESHOLD:
+			new_dir = 0
+	elif prev_dir == -1:
+		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = 1
+		elif val > -JOYPAD_AXIS_RELEASE_THRESHOLD:
+			new_dir = 0
+
+	if absf(val) >= JOYPAD_AXIS_RELEASE_THRESHOLD or new_dir != prev_dir:
+		_mark_input_handled()
+
+	if new_dir == prev_dir:
+		return
+
+	if prev_dir != 0:
+		var release_motion: InputEventJoypadMotion = InputEventJoypadMotion.new()
+		release_motion.axis = motion.axis
+		release_motion.axis_value = float(prev_dir)
+		_capture_discrete_remap_event(release_motion, false)
+
+	if new_dir != 0:
+		_active_joypad_axes[axis_idx] = new_dir
+		var press_motion: InputEventJoypadMotion = InputEventJoypadMotion.new()
+		press_motion.axis = motion.axis
+		press_motion.axis_value = float(new_dir)
+		_capture_discrete_remap_event(press_motion, true)
+	else:
+		_active_joypad_axes.erase(axis_idx)
 
 
 ## Resets all bindings to ProjectSettings and procedural defaults.
 func reset_to_defaults() -> void:
 	print("UI: ControlsPanel -> Executing reset to default.")
+	if is_remapping:
+		cancel_remapping(false)
 	InputMap.load_from_project_settings()
 	if is_instance_valid(GlobalSettings) and GlobalSettings.has_method(&"ensure_default_actions"):
 		GlobalSettings.ensure_default_actions()
@@ -555,7 +717,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	parent_grid.add_child(action_label)
 
 	var primary_btn: Button = Button.new()
-	primary_btn.focus_mode = Control.FOCUS_NONE
+	primary_btn.focus_mode = Control.FOCUS_ALL
 	primary_btn.toggle_mode = true
 	primary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	primary_btn.size_flags_stretch_ratio = 2.0
@@ -565,7 +727,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	parent_grid.add_child(primary_btn)
 
 	var clear_primary_btn: Button = Button.new()
-	clear_primary_btn.focus_mode = Control.FOCUS_NONE
+	clear_primary_btn.focus_mode = Control.FOCUS_ALL
 	clear_primary_btn.text = "✕"
 	clear_primary_btn.custom_minimum_size = Vector2(40.0, 0.0)
 	clear_primary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -573,7 +735,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	parent_grid.add_child(clear_primary_btn)
 
 	var secondary_btn: Button = Button.new()
-	secondary_btn.focus_mode = Control.FOCUS_NONE
+	secondary_btn.focus_mode = Control.FOCUS_ALL
 	secondary_btn.toggle_mode = true
 	secondary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	secondary_btn.size_flags_stretch_ratio = 2.0
@@ -583,7 +745,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	parent_grid.add_child(secondary_btn)
 
 	var clear_secondary_btn: Button = Button.new()
-	clear_secondary_btn.focus_mode = Control.FOCUS_NONE
+	clear_secondary_btn.focus_mode = Control.FOCUS_ALL
 	clear_secondary_btn.text = "✕"
 	clear_secondary_btn.custom_minimum_size = Vector2(40.0, 0.0)
 	clear_secondary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -639,9 +801,19 @@ func _sanitize_key_name(raw_text: String) -> String:
 
 ## Constructs an [InputEvent] from an integer ID.
 func _create_event_from_id(event_id: int) -> InputEvent:
-	if event_id >= 100000:
+	if event_id >= JOYPAD_AXIS_ID_OFFSET and event_id < JOYPAD_AXIS_ID_LIMIT:
+		var raw_axis: int = event_id - JOYPAD_AXIS_ID_OFFSET
+		var axis_ev: InputEventJoypadMotion = InputEventJoypadMotion.new()
+		axis_ev.axis = int(raw_axis / 2.0) as JoyAxis
+		axis_ev.axis_value = 1.0 if (raw_axis % 2) == 1 else -1.0
+		return axis_ev
+	if event_id >= JOYPAD_BUTTON_ID_OFFSET and event_id < JOYPAD_AXIS_ID_OFFSET:
+		var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+		joy_ev.button_index = (event_id - JOYPAD_BUTTON_ID_OFFSET) as JoyButton
+		return joy_ev
+	if event_id >= MOUSE_BUTTON_ID_OFFSET and event_id < JOYPAD_BUTTON_ID_OFFSET:
 		var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
-		mouse_ev.button_index = (event_id - 100000) as MouseButton
+		mouse_ev.button_index = (event_id - MOUSE_BUTTON_ID_OFFSET) as MouseButton
 		return mouse_ev
 	var key_ev: InputEventKey = InputEventKey.new()
 	key_ev.physical_keycode = event_id as Key
@@ -660,7 +832,7 @@ func _create_event_display_node(event: InputEvent) -> Control:
 		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return tex_rect
 	var lbl: Label = Label.new()
-	lbl.text = _sanitize_key_name(event.as_text())
+	lbl.text = InputHelper.format_event_label(event)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return lbl
 
@@ -755,6 +927,8 @@ func _on_remap_button_toggled(
 		action_to_remap = action
 		target_slot_index = slot_index
 		_reset_gesture_state()
+		_awaiting_initial_press = true
+		_consume_release_event_id = -1
 		button.icon = null
 		button.text = "Press, Hold, 2x, Mash, or Chord..."
 	else:
@@ -777,6 +951,8 @@ func _reset_gesture_state() -> void:
 	_multi_tap_timer = 0.0
 	_chord_timer = 0.0
 	_press_count = 0
+	_awaiting_initial_press = false
+	_active_joypad_axes.clear()
 
 
 ## Checks if two events correspond to identical hardware keys.
@@ -791,6 +967,14 @@ func _is_same_input(ev1: InputEvent, ev2: InputEvent) -> bool:
 		var m1: InputEventMouseButton = ev1
 		var m2: InputEventMouseButton = ev2
 		return m1.button_index == m2.button_index
+	if ev1 is InputEventJoypadButton and ev2 is InputEventJoypadButton:
+		var jb1: InputEventJoypadButton = ev1
+		var jb2: InputEventJoypadButton = ev2
+		return jb1.button_index == jb2.button_index
+	if ev1 is InputEventJoypadMotion and ev2 is InputEventJoypadMotion:
+		var jm1: InputEventJoypadMotion = ev1
+		var jm2: InputEventJoypadMotion = ev2
+		return jm1.axis == jm2.axis and signf(jm1.axis_value) == signf(jm2.axis_value)
 	return false
 
 
@@ -800,7 +984,12 @@ func _get_unique_event_id(event: InputEvent) -> int:
 		var k: InputEventKey = event
 		return k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
 	if event is InputEventMouseButton:
-		return 100000 + (event as InputEventMouseButton).button_index
+		return MOUSE_BUTTON_ID_OFFSET + (event as InputEventMouseButton).button_index
+	if event is InputEventJoypadButton:
+		return JOYPAD_BUTTON_ID_OFFSET + (event as InputEventJoypadButton).button_index
+	if event is InputEventJoypadMotion:
+		var jm: InputEventJoypadMotion = event
+		return JOYPAD_AXIS_ID_OFFSET + int(jm.axis) * 2 + (1 if jm.axis_value >= 0.0 else 0)
 	return -1
 
 
@@ -864,15 +1053,22 @@ func _finalize_chord_remap() -> void:
 
 ## Stores finalized event into slot and flushes changes.
 func _finalize_gesture_remap(new_event: InputEvent) -> void:
-	_assign_event_to_action_slot(action_to_remap, target_slot_index, new_event)
+	var action_name: String = action_to_remap
+	var slot_idx: int = target_slot_index
+	var should_consume_release: bool = _is_candidate_pressed
+	_assign_event_to_action_slot(action_name, slot_idx, new_event)
 	var active_btn: Button = remapping_button
 	is_remapping = false
 	set_process(false)
 	remapping_button = null
 	_reset_gesture_state()
-	_save_action_mapping(action_to_remap)
+	_consume_release_event_id = _get_unique_event_id(new_event) if should_consume_release else -1
+	_save_action_mapping(action_name)
 	if is_instance_valid(active_btn):
-		active_btn.button_pressed = false
+		active_btn.set_pressed_no_signal(false)
+		_update_slot_button_text(active_btn, action_name, slot_idx)
+		if active_btn.is_visible_in_tree():
+			active_btn.grab_focus()
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
 

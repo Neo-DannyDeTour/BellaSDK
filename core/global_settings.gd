@@ -434,6 +434,15 @@ func _ensure_default_weapon_actions() -> void:
 		"last_weapon": KEY_X,
 		"weapon_inspect": KEY_R,
 	}
+	var joypad_defaults: Dictionary[String, JoyButton] = {
+		"weapon_slot_1": JOY_BUTTON_DPAD_LEFT,
+		"weapon_slot_2": JOY_BUTTON_DPAD_RIGHT,
+		"weapon_slot_3": JOY_BUTTON_DPAD_DOWN,
+		"weapon_slot_4": JOY_BUTTON_PADDLE1,
+		"weapon_slot_5": JOY_BUTTON_PADDLE2,
+		"last_weapon": JOY_BUTTON_Y,
+		"weapon_inspect": JOY_BUTTON_X,
+	}
 
 	for action: String in defaults:
 		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
@@ -446,6 +455,13 @@ func _ensure_default_weapon_actions() -> void:
 			if action == "weapon_inspect":
 				key_ev.set_meta("gesture", "hold")
 			InputMap.action_add_event(action, key_ev)
+
+			if joypad_defaults.has(action):
+				var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+				joy_ev.button_index = joypad_defaults[action]
+				if action == "weapon_inspect":
+					joy_ev.set_meta("gesture", "hold")
+				InputMap.action_add_event(action, joy_ev)
 
 
 ## Ensures default Tilde + 1..9 ordered chord actions exist in [InputMap].
