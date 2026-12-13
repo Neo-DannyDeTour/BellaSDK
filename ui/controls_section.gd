@@ -139,28 +139,40 @@ func _resolve_ammo_toggle() -> CheckButton:
 ## Connects interactive controls inputs and slider listeners.
 func _connect_signals() -> void:
 	print("UI: Binding controls section input signals.")
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		mouse_sens_slider,
 		mouse_sens_input,
 		"mouse_sensitivity",
 		0.05,
 		5.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Controls",
-		_apply_mouse_sensitivity
+		false,
+		0.0,
+		func(val: float) -> void: SettingsControlHelpers.apply_mouse_sensitivity(get_tree(), val)
 	)
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		aim_assist_slider,
 		aim_assist_input,
 		"aim_assist_amount",
 		0.0,
 		1.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Gameplay",
+		false,
+		0.0,
 		func(val: float) -> void:
 			if Events.has_signal(&"aim_assist_amount_changed"):
 				Events.aim_assist_amount_changed.emit(val)
 	)
-	_connect_slider(
-		vibration_slider, vibration_input, "vibration_strength", 0.0, 2.0, "Gameplay", Callable()
+	SettingsSliderBinder.bind_slider(
+		vibration_slider,
+		vibration_input,
+		"vibration_strength",
+		0.0,
+		2.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		"Gameplay"
 	)
 
 	if is_instance_valid(invert_y_toggle):
@@ -172,11 +184,41 @@ func _connect_signals() -> void:
 	if is_instance_valid(cancel_crouch_jump_button):
 		cancel_crouch_jump_button.toggled.connect(_on_cancel_crouch_jump_toggled)
 	if is_instance_valid(aim_assist_off_button):
-		aim_assist_off_button.pressed.connect(func() -> void: _set_aim_assist_mode(0))
+		aim_assist_off_button.pressed.connect(
+			func() -> void:
+				SettingsControlHelpers.set_aim_assist_mode(
+					0,
+					aim_assist_off_button,
+					aim_assist_mid_button,
+					aim_assist_full_button,
+					aim_assist_slider,
+					aim_assist_input
+				)
+		)
 	if is_instance_valid(aim_assist_mid_button):
-		aim_assist_mid_button.pressed.connect(func() -> void: _set_aim_assist_mode(1))
+		aim_assist_mid_button.pressed.connect(
+			func() -> void:
+				SettingsControlHelpers.set_aim_assist_mode(
+					1,
+					aim_assist_off_button,
+					aim_assist_mid_button,
+					aim_assist_full_button,
+					aim_assist_slider,
+					aim_assist_input
+				)
+		)
 	if is_instance_valid(aim_assist_full_button):
-		aim_assist_full_button.pressed.connect(func() -> void: _set_aim_assist_mode(2))
+		aim_assist_full_button.pressed.connect(
+			func() -> void:
+				SettingsControlHelpers.set_aim_assist_mode(
+					2,
+					aim_assist_off_button,
+					aim_assist_mid_button,
+					aim_assist_full_button,
+					aim_assist_slider,
+					aim_assist_input
+				)
+		)
 	if is_instance_valid(reduce_motion_toggle):
 		reduce_motion_toggle.toggled.connect(_on_reduce_motion_toggled)
 	if is_instance_valid(infinite_swim_toggle):
@@ -194,14 +236,15 @@ func _connect_signals() -> void:
 ## Loads stored control preferences from [GlobalSettings] silently.
 func load_settings() -> void:
 	print("UI: Loading Controls settings.")
-	_load_slider(
+	SettingsSliderBinder.load_slider(
 		mouse_sens_slider,
 		mouse_sens_input,
 		"mouse_sensitivity",
 		DEFAULT_MOUSE_SENSITIVITY,
 		"Controls"
 	)
-	_apply_mouse_sensitivity(
+	SettingsControlHelpers.apply_mouse_sensitivity(
+		get_tree(),
 		(
 			mouse_sens_slider.value
 			if is_instance_valid(mouse_sens_slider)
@@ -234,17 +277,19 @@ func load_settings() -> void:
 	var mode: int = GlobalSettings.get_setting_int(
 		"Gameplay", "aim_assist_mode", DEFAULT_AIM_ASSIST_MODE
 	)
-	_update_aim_assist_buttons(clampi(mode, 0, 2))
+	SettingsControlHelpers.update_aim_assist_buttons(
+		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button, clampi(mode, 0, 2)
+	)
 	_update_aim_assist_slider_state(mode > 0)
 
-	_load_slider(
+	SettingsSliderBinder.load_slider(
 		aim_assist_slider,
 		aim_assist_input,
 		"aim_assist_amount",
 		DEFAULT_AIM_ASSIST_AMOUNT,
 		"Gameplay"
 	)
-	_load_slider(
+	SettingsSliderBinder.load_slider(
 		vibration_slider, vibration_input, "vibration_strength", DEFAULT_VIBRATION, "Gameplay"
 	)
 
@@ -267,125 +312,6 @@ func load_settings() -> void:
 		infinite_ammo_toggle.set_pressed_no_signal(inf_ammo)
 
 
-## Connects slider and [LineEdit] pairs with throttled commit logic.
-func _connect_slider(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_val: float,
-	max_val: float,
-	section: String,
-	apply_cb: Callable = Callable()
-) -> void:
-	if is_instance_valid(slider):
-		slider.min_value = min_val
-		slider.max_value = max_val
-		slider.value_changed.connect(
-			func(val: float) -> void:
-				if is_instance_valid(input_box) and not input_box.has_focus():
-					input_box.text = "%.2f" % val
-				if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-					_commit_control_slider_val(key, val, section, apply_cb)
-		)
-		slider.drag_ended.connect(
-			func(changed: bool) -> void:
-				if changed:
-					print("Player adjusted ", key, " to: ", slider.value)
-					_commit_control_slider_val(key, slider.value, section, apply_cb)
-		)
-
-	if is_instance_valid(input_box):
-		input_box.focus_entered.connect(
-			func() -> void:
-				input_box.set_meta("pre_focus_text", input_box.text)
-				input_box.text = ""
-		)
-		input_box.text_submitted.connect(
-			func(_txt: String) -> void:
-				_commit_control_line_edit(
-					slider, input_box, key, min_val, max_val, section, apply_cb
-				)
-				input_box.release_focus()
-		)
-		input_box.focus_exited.connect(
-			func() -> void:
-				_commit_control_line_edit(
-					slider, input_box, key, min_val, max_val, section, apply_cb
-				)
-		)
-
-
-## Commits control slider value to settings and triggers callback if modified.
-func _commit_control_slider_val(
-	key: String, val: float, section: String, apply_cb: Callable
-) -> void:
-	var current: float = GlobalSettings.get_setting_float(section, key, -999.0)
-	if not is_equal_approx(current, val):
-		GlobalSettings.save_setting(section, key, val)
-		if apply_cb.is_valid():
-			apply_cb.call(val)
-
-
-## Commits LineEdit input to control slider and storage safely.
-func _commit_control_line_edit(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_val: float,
-	max_val: float,
-	section: String,
-	apply_cb: Callable
-) -> void:
-	var trimmed: String = input_box.text.strip_edges()
-	var raw_fallback: Variant = input_box.get_meta("pre_focus_text", "")
-	var fallback: String = raw_fallback if raw_fallback is String else ""
-	if trimmed.is_empty() or not trimmed.is_valid_float():
-		input_box.text = fallback
-		return
-
-	var clamped_val: float = clampf(trimmed.to_float(), min_val, max_val)
-	var formatted: String = "%.2f" % clamped_val
-	input_box.text = formatted
-	input_box.set_meta("pre_focus_text", formatted)
-
-	if is_instance_valid(slider):
-		slider.set_value_no_signal(clamped_val)
-
-	_commit_control_slider_val(key, clamped_val, section, apply_cb)
-
-
-## Reads a float setting and synchronizes slider without signals.
-func _load_slider(
-	slider: HSlider, input_box: LineEdit, key: String, default_val: float, section: String
-) -> void:
-	if is_instance_valid(slider):
-		var val: float = GlobalSettings.get_setting_float(section, key, default_val)
-		slider.set_value_no_signal(val)
-		if is_instance_valid(input_box):
-			input_box.text = "%.2f" % val
-
-
-## Retrieves the active [CameraController] node from the player group safely.
-func _get_camera_controller() -> CameraController:
-	var player: Node = get_tree().get_first_node_in_group(&"player")
-	if not is_instance_valid(player):
-		return null
-	var controller_val: Variant = player.get(&"camera_controller")
-	if controller_val is CameraController:
-		var camera_node: CameraController = controller_val
-		if is_instance_valid(camera_node):
-			return camera_node
-	return null
-
-
-## Applies mouse sensitivity settings to player camera controller.
-func _apply_mouse_sensitivity(sens: float) -> void:
-	print("Engine: Applying Mouse Sensitivity: ", sens)
-	var controller: CameraController = _get_camera_controller()
-	if is_instance_valid(controller):
-		controller.set_mouse_sensitivity(sens)
-
-
 ## Handles vertical axis inversion toggling.
 func _on_invert_y_toggled(toggled_on: bool) -> void:
 	var current: bool = GlobalSettings.get_setting_bool("Controls", "invert_y", DEFAULT_INVERT_Y)
@@ -394,9 +320,7 @@ func _on_invert_y_toggled(toggled_on: bool) -> void:
 
 	print("Player toggled Invert Y to: ", toggled_on)
 	GlobalSettings.save_setting("Controls", "invert_y", toggled_on)
-	var controller: CameraController = _get_camera_controller()
-	if is_instance_valid(controller):
-		controller.invert_y = toggled_on
+	SettingsControlHelpers.apply_invert_y(get_tree(), toggled_on)
 
 
 ## Handles toggle crouch button mode setting.
@@ -435,27 +359,6 @@ func _on_cancel_crouch_jump_toggled(toggled_on: bool) -> void:
 	GlobalSettings.save_setting("Gameplay", "cancel_crouch_on_jump", toggled_on)
 
 
-## Sets aim assist mode directly from button click (0=Off, 1=Mid, 2=Full).
-func _set_aim_assist_mode(mode: int) -> void:
-	print("Player clicked Aim Assist mode: ", mode)
-	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", mode)
-	GlobalSettings.save_setting("Gameplay", "aim_assist", mode > 0)
-	_update_aim_assist_buttons(mode)
-	_update_aim_assist_slider_state(mode > 0)
-	if Events.has_signal(&"aim_assist_mode_changed"):
-		Events.aim_assist_mode_changed.emit(mode)
-
-
-## Updates toggle button active visual states for aim assist modes.
-func _update_aim_assist_buttons(active_mode: int) -> void:
-	if is_instance_valid(aim_assist_off_button):
-		aim_assist_off_button.set_pressed_no_signal(active_mode == 0)
-	if is_instance_valid(aim_assist_mid_button):
-		aim_assist_mid_button.set_pressed_no_signal(active_mode == 1)
-	if is_instance_valid(aim_assist_full_button):
-		aim_assist_full_button.set_pressed_no_signal(active_mode == 2)
-
-
 ## Enables or disables aim assist strength slider based on active mode.
 func _update_aim_assist_slider_state(is_enabled: bool) -> void:
 	if is_instance_valid(aim_assist_slider):
@@ -474,7 +377,7 @@ func _on_reduce_motion_toggled(toggled_on: bool) -> void:
 
 	print("Player toggled Reduce Motion to: ", toggled_on)
 	GlobalSettings.save_setting("Accessibility", "reduce_motion", toggled_on)
-	var controller: CameraController = _get_camera_controller()
+	var controller: CameraController = SettingsControlHelpers.get_camera_controller(get_tree())
 	if is_instance_valid(controller):
 		controller.reduce_motion = toggled_on
 

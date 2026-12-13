@@ -140,11 +140,17 @@ func _ready() -> void:
 ## Synchronizes all quality widgets with saved settings without emitting signals.
 func load_settings() -> void:
 	print("QualitySection: Synchronizing quality UI with active configuration.")
-	_sync_button_row(_preset_btn_map, "preset", VideoConfig.DEFAULT_PRESET)
-	_sync_button_row(_shadow_btn_map, "shadow_quality", VideoConfig.DEFAULT_SHADOW_QUALITY)
-	_sync_button_row(_shadow_filter_btn_map, "shadow_filter", VideoConfig.DEFAULT_SHADOW_FILTER)
-	_sync_button_row(_texture_filter_btn_map, "texture_filter", VideoConfig.DEFAULT_TEXTURE_FILTER)
-	_sync_button_row(_fsr_btn_map, "fsr_mode", VideoConfig.DEFAULT_FSR_MODE)
+	SettingsControlHelpers.sync_button_row(_preset_btn_map, "preset", VideoConfig.DEFAULT_PRESET)
+	SettingsControlHelpers.sync_button_row(
+		_shadow_btn_map, "shadow_quality", VideoConfig.DEFAULT_SHADOW_QUALITY
+	)
+	SettingsControlHelpers.sync_button_row(
+		_shadow_filter_btn_map, "shadow_filter", VideoConfig.DEFAULT_SHADOW_FILTER
+	)
+	SettingsControlHelpers.sync_button_row(
+		_texture_filter_btn_map, "texture_filter", VideoConfig.DEFAULT_TEXTURE_FILTER
+	)
+	SettingsControlHelpers.sync_button_row(_fsr_btn_map, "fsr_mode", VideoConfig.DEFAULT_FSR_MODE)
 
 	var dyn_shadows: bool = GlobalSettings.get_setting_bool(
 		"Settings", "dynamic_light_shadows", VideoConfig.DEFAULT_DYNAMIC_LIGHT_SHADOWS
@@ -177,7 +183,7 @@ func load_settings() -> void:
 		"Settings", "vrs_mode", VideoConfig.DEFAULT_VRS_MODE
 	)
 	var vrs_str: String = raw_vrs if raw_vrs is String else VideoConfig.DEFAULT_VRS_MODE
-	_select_dropdown_text(vrs_options, vrs_str)
+	SettingsControlHelpers.select_dropdown_text(vrs_options, vrs_str)
 
 	var r_scale: float = GlobalSettings.get_setting_float(
 		"Settings", "resolution_scale", VideoConfig.DEFAULT_RESOLUTION_SCALE
@@ -189,13 +195,13 @@ func load_settings() -> void:
 		"Settings", "aa_mode", VideoConfig.DEFAULT_AA_MODE
 	)
 	var aa_str: String = raw_aa if raw_aa is String else VideoConfig.DEFAULT_AA_MODE
-	_select_dropdown_text(aa_options, aa_str)
+	SettingsControlHelpers.select_dropdown_text(aa_options, aa_str)
 
 	var raw_aniso: Variant = GlobalSettings.get_setting(
 		"Settings", "anisotropy", VideoConfig.DEFAULT_ANISOTROPY
 	)
 	var aniso_str: String = raw_aniso if raw_aniso is String else VideoConfig.DEFAULT_ANISOTROPY
-	_select_dropdown_text(anisotropy_options, aniso_str)
+	SettingsControlHelpers.select_dropdown_text(anisotropy_options, aniso_str)
 
 	var lod: float = GlobalSettings.get_setting_float(
 		"Settings", "mesh_lod_threshold", VideoConfig.DEFAULT_MESH_LOD
@@ -207,9 +213,9 @@ func load_settings() -> void:
 ## Updates local quality widgets from a preset dictionary without emitting signals.
 func apply_preset_dict(data: Dictionary) -> void:
 	if data.has("preset"):
-		_set_group_button_silent(_preset_btn_map, str(data["preset"]))
+		SettingsControlHelpers.set_group_button_silent(_preset_btn_map, str(data["preset"]))
 	if data.has("shadow_quality"):
-		_set_group_button_silent(_shadow_btn_map, str(data["shadow_quality"]))
+		SettingsControlHelpers.set_group_button_silent(_shadow_btn_map, str(data["shadow_quality"]))
 	if data.has("dynamic_light_shadows"):
 		dynamic_shadows_checkbox.set_pressed_no_signal(
 			VideoApplier._get_bool(data, "dynamic_light_shadows", true)
@@ -219,7 +225,9 @@ func apply_preset_dict(data: Dictionary) -> void:
 			VideoApplier._get_bool(data, "contact_shadows", VideoConfig.DEFAULT_CONTACT_SHADOWS)
 		)
 	if data.has("shadow_filter"):
-		_set_group_button_silent(_shadow_filter_btn_map, str(data["shadow_filter"]))
+		SettingsControlHelpers.set_group_button_silent(
+			_shadow_filter_btn_map, str(data["shadow_filter"])
+		)
 	if data.has("positional_shadow_distance"):
 		var p_d: float = VideoApplier._get_float(data, "positional_shadow_distance", 32.0)
 		pos_dist_slider.set_value_no_signal(p_d)
@@ -233,11 +241,13 @@ func apply_preset_dict(data: Dictionary) -> void:
 			VideoApplier._get_bool(data, "occlusion_culling", true)
 		)
 	if data.has("vrs_mode"):
-		_select_dropdown_text(vrs_options, str(data["vrs_mode"]))
+		SettingsControlHelpers.select_dropdown_text(vrs_options, str(data["vrs_mode"]))
 	if data.has("texture_filter"):
-		_set_group_button_silent(_texture_filter_btn_map, str(data["texture_filter"]))
+		SettingsControlHelpers.set_group_button_silent(
+			_texture_filter_btn_map, str(data["texture_filter"])
+		)
 	if data.has("fsr_mode"):
-		_set_group_button_silent(_fsr_btn_map, str(data["fsr_mode"]))
+		SettingsControlHelpers.set_group_button_silent(_fsr_btn_map, str(data["fsr_mode"]))
 	if data.has("resolution_scale"):
 		var r_s: float = VideoApplier._get_float(data, "resolution_scale", 1.0)
 		res_scale_slider.set_value_no_signal(r_s)
@@ -294,27 +304,8 @@ func _setup_button_mappings() -> void:
 
 ## Binds a unified [ButtonGroup] to a label-to-button mapping and returns it.
 func _init_button_map(mapping: Dictionary[String, Button]) -> Dictionary[String, Button]:
-	_setup_group(mapping)
+	SettingsControlHelpers.setup_button_group(mapping)
 	return mapping
-
-
-## Assigns a unified [ButtonGroup] and pressed visual styles to a button dictionary.
-func _setup_group(mapping: Dictionary[String, Button]) -> void:
-	var group: ButtonGroup = ButtonGroup.new()
-	var pressed_style: StyleBoxFlat = StyleBoxFlat.new()
-	pressed_style.bg_color = Color(0.06, 0.06, 0.07, 1.0)
-	pressed_style.border_color = Color(0.3, 0.3, 0.35, 1.0)
-	pressed_style.set_border_width_all(1)
-	pressed_style.set_corner_radius_all(3)
-
-	for btn: Button in mapping.values():
-		if not is_instance_valid(btn):
-			continue
-		btn.toggle_mode = true
-		btn.button_group = group
-		btn.add_theme_stylebox_override("pressed", pressed_style)
-		btn.add_theme_stylebox_override("hover_pressed", pressed_style)
-		btn.add_theme_color_override("font_pressed_color", Color(0.7, 0.7, 0.7, 1.0))
 
 
 ## Populates VRS, AA, and Anisotropy dropdown menus from [VideoConfig].
@@ -339,10 +330,16 @@ func _connect_signals() -> void:
 		if is_instance_valid(btn):
 			btn.pressed.connect(_on_preset_pressed.bind(preset_name))
 
-	_connect_button_row(_shadow_btn_map, "shadow_quality")
-	_connect_button_row(_shadow_filter_btn_map, "shadow_filter")
-	_connect_button_row(_texture_filter_btn_map, "texture_filter")
-	_connect_button_row(_fsr_btn_map, "fsr_mode")
+	SettingsControlHelpers.connect_button_row(
+		_shadow_btn_map, "shadow_quality", _on_quality_button_pressed
+	)
+	SettingsControlHelpers.connect_button_row(
+		_shadow_filter_btn_map, "shadow_filter", _on_quality_button_pressed
+	)
+	SettingsControlHelpers.connect_button_row(
+		_texture_filter_btn_map, "texture_filter", _on_quality_button_pressed
+	)
+	SettingsControlHelpers.connect_button_row(_fsr_btn_map, "fsr_mode", _on_quality_button_pressed)
 
 	dynamic_shadows_checkbox.toggled.connect(_on_dynamic_shadows_toggled)
 	contact_shadows_checkbox.toggled.connect(_on_contact_shadows_toggled)
@@ -351,66 +348,53 @@ func _connect_signals() -> void:
 	aa_options.item_selected.connect(_on_aa_selected)
 	anisotropy_options.item_selected.connect(_on_anisotropy_selected)
 
-	_connect_slider(
-		pos_dist_slider, pos_dist_line, "positional_shadow_distance", 16.0, 40.0, 1.0, true
+	SettingsSliderBinder.bind_slider(
+		pos_dist_slider,
+		pos_dist_line,
+		"positional_shadow_distance",
+		16.0,
+		40.0,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+		"Settings",
+		true,
+		1.0,
+		func(val: float) -> void: _commit_slider_value("positional_shadow_distance", val)
 	)
-	_connect_slider(
-		dir_dist_slider, dir_dist_line, "directional_shadow_distance", 32.0, 80.0, 1.0, true
+	SettingsSliderBinder.bind_slider(
+		dir_dist_slider,
+		dir_dist_line,
+		"directional_shadow_distance",
+		32.0,
+		80.0,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+		"Settings",
+		true,
+		1.0,
+		func(val: float) -> void: _commit_slider_value("directional_shadow_distance", val)
 	)
-	_connect_slider(res_scale_slider, res_scale_line, "resolution_scale", 0.5, 1.0, 0.1, false)
-	_connect_slider(mesh_lod_slider, mesh_lod_line, "mesh_lod_threshold", 1.0, 32.0, 0.5, false)
-
-
-## Connects button presses in [param mapping] to [param config_key].
-func _connect_button_row(mapping: Dictionary[String, Button], config_key: String) -> void:
-	for mode_key: String in mapping.keys():
-		var btn: Button = mapping[mode_key]
-		if is_instance_valid(btn):
-			btn.pressed.connect(_on_quality_button_pressed.bind(config_key, mode_key))
-
-
-## Connects an [HSlider] and [LineEdit] pair for instant real-time diorama updates.
-func _connect_slider(
-	slider: HSlider,
-	line: LineEdit,
-	key: String,
-	min_v: float,
-	max_v: float,
-	step_val: float,
-	is_int: bool
-) -> void:
-	if not is_instance_valid(slider) or not is_instance_valid(line):
-		return
-
-	slider.min_value = min_v
-	slider.max_value = max_v
-	slider.step = step_val
-
-	slider.value_changed.connect(
-		func(val: float) -> void:
-			if not line.has_focus():
-				line.text = (
-					str(int(val))
-					if is_int
-					else ("%.1f" % val if is_equal_approx(step_val, 0.1) else "%.2f" % val)
-				)
-			_commit_slider_value(key, val)
+	SettingsSliderBinder.bind_slider(
+		res_scale_slider,
+		res_scale_line,
+		"resolution_scale",
+		0.5,
+		1.0,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+		"Settings",
+		false,
+		0.1,
+		func(val: float) -> void: _commit_slider_value("resolution_scale", val)
 	)
-
-	line.focus_entered.connect(
-		func() -> void:
-			line.set_meta("pre_focus_text", line.text)
-			line.text = ""
-	)
-
-	line.text_submitted.connect(
-		func(_text: String) -> void:
-			_commit_slider_line(slider, line, key, min_v, max_v, step_val, is_int)
-			line.release_focus()
-	)
-
-	line.focus_exited.connect(
-		func() -> void: _commit_slider_line(slider, line, key, min_v, max_v, step_val, is_int)
+	SettingsSliderBinder.bind_slider(
+		mesh_lod_slider,
+		mesh_lod_line,
+		"mesh_lod_threshold",
+		1.0,
+		32.0,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+		"Settings",
+		false,
+		0.5,
+		func(val: float) -> void: _commit_slider_value("mesh_lod_threshold", val)
 	)
 
 
@@ -424,70 +408,15 @@ func _commit_slider_value(key: String, val: float) -> void:
 				matched_fsr = mode
 				break
 		if not matched_fsr.is_empty():
-			_set_group_button_silent(_fsr_btn_map, matched_fsr)
+			SettingsControlHelpers.set_group_button_silent(_fsr_btn_map, matched_fsr)
 			GraphicsManager.set_setting("fsr_mode", matched_fsr, false)
 	quality_settings_changed.emit()
-
-
-## Validates and commits manual [LineEdit] numerical input.
-func _commit_slider_line(
-	slider: HSlider,
-	line: LineEdit,
-	key: String,
-	min_v: float,
-	max_v: float,
-	step_val: float,
-	is_int: bool
-) -> void:
-	var trimmed: String = line.text.strip_edges()
-	var raw_meta: Variant = line.get_meta("pre_focus_text", "")
-	var fallback: String = raw_meta if raw_meta is String else ""
-	if trimmed.is_empty() or not trimmed.is_valid_float():
-		line.text = fallback
-		return
-
-	var clamped: float = snappedf(clampf(trimmed.to_float(), min_v, max_v), step_val)
-	var formatted: String = (
-		str(int(clamped))
-		if is_int
-		else ("%.1f" % clamped if is_equal_approx(step_val, 0.1) else "%.2f" % clamped)
-	)
-	line.text = formatted
-	line.set_meta("pre_focus_text", formatted)
-	slider.set_value_no_signal(clamped)
-	_commit_slider_value(key, clamped)
-
-
-## Syncs a button row with saved settings silently.
-func _sync_button_row(
-	mapping: Dictionary[String, Button], config_key: String, default_val: String
-) -> void:
-	var raw_saved: Variant = GlobalSettings.get_setting("Settings", config_key, default_val)
-	var saved: String = raw_saved if raw_saved is String else default_val
-	var resolved: String = saved if mapping.has(saved) else default_val
-	_set_group_button_silent(mapping, resolved)
-
-
-## Activates the button matching [param target_key] without firing signals.
-func _set_group_button_silent(mapping: Dictionary[String, Button], target_key: String) -> void:
-	for key: String in mapping.keys():
-		var btn: Button = mapping[key]
-		if is_instance_valid(btn):
-			btn.set_pressed_no_signal(key == target_key)
-
-
-## Selects the dropdown item matching [param target_text].
-func _select_dropdown_text(dropdown: OptionButton, target_text: String) -> void:
-	for idx: int in range(dropdown.get_item_count()):
-		if dropdown.get_item_text(idx) == target_text:
-			dropdown.select(idx)
-			return
 
 
 ## Handles master quality preset button selection.
 func _on_preset_pressed(preset_name: String) -> void:
 	print("QualitySection: Player selected preset -> ", preset_name)
-	_set_group_button_silent(_preset_btn_map, preset_name)
+	SettingsControlHelpers.set_group_button_silent(_preset_btn_map, preset_name)
 	preset_changed.emit(preset_name)
 
 

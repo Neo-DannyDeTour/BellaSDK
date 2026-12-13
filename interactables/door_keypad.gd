@@ -38,11 +38,8 @@ var active_player: CharacterBody3D = null
 ## Active [Control] interface inside [member sub_viewport].
 var current_ui: Control = null
 
-## Visibility notifier gating off-screen [member sub_viewport] updates.
-var _vis_notifier: VisibleOnScreenNotifier3D = null
-
-## Tracks whether the keypad mesh is inside the active camera frustum.
-var _is_on_screen: bool = false
+## Visibility gate pausing off-screen [member sub_viewport] updates.
+var _vis_gate: VisibilityGateComponent = null
 
 ## Target [MeshInstance3D] receiving UI projection material.
 @onready var mesh_instance_3d: MeshInstance3D = $MeshInstance3D
@@ -70,7 +67,17 @@ func _ready() -> void:
 	if is_instance_valid(interact_component):
 		Utilities.safe_connect(interact_component.interacted, _on_player_interacted)
 
-	_setup_visibility_gating()
+	_vis_gate = (
+		VisibilityGateComponent
+		. attach(
+			self,
+			AABB(Vector3(-0.6, -0.6, -0.6), Vector3(1.2, 1.2, 1.2)),
+			&"KeypadVisibilityNotifier",
+		)
+	)
+	Utilities.safe_connect(_vis_gate.visibility_changed, _on_visibility_changed)
+	if not _vis_gate.is_on_screen and is_instance_valid(sub_viewport):
+		sub_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 ## Synchronizes [member targets] into internal [OutputTransmitter3D].
@@ -194,7 +201,8 @@ func clear_mouse_hover() -> void:
 
 ## Forces a single redraw pass on [member sub_viewport].
 func request_viewport_refresh() -> void:
-	if active_player == null and not _is_on_screen:
+	var on_screen: bool = is_instance_valid(_vis_gate) and _vis_gate.is_on_screen
+	if active_player == null and not on_screen:
 		return
 	print("DoorKeypad: Requesting SubViewport redraw pass.")
 	if is_instance_valid(sub_viewport):
@@ -300,33 +308,11 @@ func _release_mouse_click(pos: Vector2) -> void:
 	request_viewport_refresh()
 
 
-## Configures [VisibleOnScreenNotifier3D] to pause off-screen keypad rendering.
-func _setup_visibility_gating() -> void:
-	var existing: Node = NodeQuery.find_first_child_of_type(self, VisibleOnScreenNotifier3D)
-	if existing is VisibleOnScreenNotifier3D:
-		_vis_notifier = existing as VisibleOnScreenNotifier3D
-	else:
-		_vis_notifier = VisibleOnScreenNotifier3D.new()
-		_vis_notifier.name = "KeypadVisibilityNotifier"
-		_vis_notifier.aabb = AABB(Vector3(-0.6, -0.6, -0.6), Vector3(1.2, 1.2, 1.2))
-		add_child(_vis_notifier)
-
-	Utilities.safe_connect(_vis_notifier.screen_entered, _on_screen_entered)
-	Utilities.safe_connect(_vis_notifier.screen_exited, _on_screen_exited)
-	_is_on_screen = _vis_notifier.is_on_screen()
-	if not _is_on_screen and is_instance_valid(sub_viewport):
-		sub_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-
-
-## Refreshes keypad texture once when entering the camera frustum.
-func _on_screen_entered() -> void:
-	_is_on_screen = true
-	if active_player == null:
+## Updates [member sub_viewport] redraw policy when camera visibility changes.
+func _on_visibility_changed(on_screen: bool) -> void:
+	if active_player != null:
+		return
+	if on_screen:
 		request_viewport_refresh()
-
-
-## Disables off-screen [member sub_viewport] updates when idle.
-func _on_screen_exited() -> void:
-	_is_on_screen = false
-	if active_player == null and is_instance_valid(sub_viewport):
+	elif is_instance_valid(sub_viewport):
 		sub_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
