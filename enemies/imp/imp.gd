@@ -234,6 +234,7 @@ var _is_on_screen: bool = true
 var _can_attack: bool = true
 var _can_spawn_shield: bool = true
 var _active_shield: HexShieldSphere = null
+var _cached_shield: HexShieldSphere = null
 var _active_charge_vfx: Node3D = null
 var _flickered_lights: Dictionary[PoweredLight3D, int] = {}
 var _waddle_phase: float = 0.0
@@ -306,7 +307,7 @@ func _exit_tree() -> void:
 	_clear_charge_vfx()
 	_clear_orbiting_orbs()
 	_hide_aim_beam()
-	_despawn_hex_shield()
+	_free_cached_shield(true)
 
 
 ## Executes state-driven movement, leaps, aim-freeze tracking, stacking, and environment checks.
@@ -603,7 +604,7 @@ func _try_spawn_hex_shield(from_hit: bool = true) -> bool:
 	return _deploy_hex_shield()
 
 
-## Instantiates and activates [HexShieldSphere] around this imp and starts cooldown timers.
+## Instantiates or reuses [HexShieldSphere] around this imp and starts cooldown timers.
 func _deploy_hex_shield() -> bool:
 	if not _can_spawn_shield or is_instance_valid(_active_shield) or current_state == ImpState.DEAD:
 		return false
@@ -612,19 +613,33 @@ func _deploy_hex_shield() -> bool:
 	_hits_since_shield = 0
 	_reset_proactive_shield_timer()
 
-	var shield_node: Node = HEX_SHIELD_SCENE.instantiate()
-	if not shield_node is HexShieldSphere:
-		if is_instance_valid(shield_node):
-			shield_node.queue_free()
-		return false
+	var shield: HexShieldSphere = null
+	if is_instance_valid(_cached_shield):
+		shield = _cached_shield
+		shield.position = Vector3(0.0, 0.55, 0.0)
+		if shield.get_parent() != self:
+			if is_instance_valid(shield.get_parent()):
+				shield.get_parent().remove_child(shield)
+			add_child(shield)
+	else:
+		var shield_node: Node = HEX_SHIELD_SCENE.instantiate()
+		if not shield_node is HexShieldSphere:
+			if is_instance_valid(shield_node):
+				shield_node.queue_free()
+			return false
 
-	var shield: HexShieldSphere = shield_node as HexShieldSphere
-	shield.name = "ReactiveHexShield"
-	shield.radius = hex_shield_radius
-	shield.max_health = hex_shield_health
-	shield.auto_generate = true
-	shield.position = Vector3(0.0, 0.55, 0.0)
-	add_child(shield)
+		shield = shield_node as HexShieldSphere
+		shield.name = "ReactiveHexShield"
+		shield.radius = hex_shield_radius
+		shield.max_health = hex_shield_health
+		shield.auto_generate = false
+		shield.free_on_explode = false
+		shield.position = Vector3(0.0, 0.55, 0.0)
+		add_child(shield)
+		_cached_shield = shield
+
+	shield.reset_for_reuse(hex_shield_health)
+	shield.generate_shield()
 	_active_shield = shield
 	Utilities.safe_connect(shield.shield_destroyed, _on_hex_shield_destroyed)
 	print("EnemyImp: HexShieldSphere deployed.")
@@ -1281,11 +1296,28 @@ func _get_world_container() -> Node:
 	return parent_node
 
 
-## Removes active reactive [HexShieldSphere] if still valid.
+## Deactivates and detaches active reactive [HexShieldSphere] for later reuse.
 func _despawn_hex_shield() -> void:
 	if is_instance_valid(_active_shield):
-		_active_shield.queue_free()
+		_active_shield.deactivate_for_reuse()
+		if _active_shield.get_parent() == self:
+			remove_child(_active_shield)
 	_active_shield = null
+
+
+## Permanently frees the cached [HexShieldSphere] to prevent detached orphan leaks.
+func _free_cached_shield(immediate_if_detached: bool = false) -> void:
+	if is_instance_valid(_active_shield):
+		_active_shield.deactivate_for_reuse()
+	_active_shield = null
+
+	if is_instance_valid(_cached_shield):
+		_cached_shield.deactivate_for_reuse()
+		if immediate_if_detached and not _cached_shield.is_inside_tree():
+			_cached_shield.free()
+		elif not _cached_shield.is_queued_for_deletion():
+			_cached_shield.queue_free()
+	_cached_shield = null
 
 
 ## Schedules electricity attack cooldown readiness scaled by [member mood_component].
@@ -1580,7 +1612,7 @@ func _on_died() -> void:
 	_clear_charge_vfx()
 	_clear_orbiting_orbs()
 	_hide_aim_beam()
-	_despawn_hex_shield()
+	_free_cached_shield()
 	_play_anim(&"death")
 	AudioPool.play_sfx_3d(SFX_DEATH, global_position)
 	Events.enemy_killed.emit(self, null)

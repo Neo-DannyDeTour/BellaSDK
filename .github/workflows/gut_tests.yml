@@ -3,6 +3,10 @@ name: "GUT Unit & Integration Tests"
 on:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   GODOT_VERSION: "4.7.1"
   GODOT_STATUS: "stable"
