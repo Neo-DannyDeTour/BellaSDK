@@ -21,6 +21,8 @@ const ACTION_ORDER: Array[StringName] = [
 	&"merge_brushes",
 	&"connect_or_loop_cut",
 	&"bridge_edges",
+	&"flip_normals",
+	&"quick_thicken",
 	&"save_prefab",
 ]
 
@@ -230,6 +232,22 @@ func reset_defaults() -> void:
 		{
 			"label": "Bridge Edges",
 			"keycode": int(KEY_B),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"flip_normals":
+		{
+			"label": "Flip Normals",
+			"keycode": int(KEY_F),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"quick_thicken":
+		{
+			"label": "Quick Thicken",
+			"keycode": int(KEY_G),
 			"ctrl": false,
 			"shift": false,
 			"alt": false,

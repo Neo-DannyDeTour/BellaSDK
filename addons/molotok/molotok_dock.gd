@@ -54,6 +54,15 @@ signal connect_or_loop_cut_requested
 ## Emitted when the user clicks Bridge Edges in the contextual Edge options bar.
 signal bridge_edges_requested
 
+## Emitted when the user clicks Flip Normals in the contextual Face options bar.
+signal flip_normals_requested
+
+## Emitted when the user clicks Quick Thicken in the contextual Face options bar.
+signal quick_thicken_requested(delete_backfaces: bool)
+
+## Emitted when the user toggles the Delete Backfaces option for Quick Thicken.
+signal thicken_delete_backfaces_toggled(enabled: bool)
+
 ## Emitted when the user clicks Save Prefab in the dock toolbar.
 signal save_prefab_requested
 
@@ -116,6 +125,9 @@ var _delete_face_btn: Button = null
 var _detach_faces_btn: Button = null
 var _select_opts_box: HBoxContainer = null
 var _merge_brushes_btn: Button = null
+var _flip_normals_btn: Button = null
+var _quick_thicken_btn: Button = null
+var _delete_backfaces_check: CheckBox = null
 
 var _save_dialog: ConfirmationDialog = null
 var _save_name_edit: LineEdit = null
@@ -258,10 +270,27 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 			"Bridge Two Selected Open Border Edges (%s)"
 			% shortcuts.format_shortcut(&"bridge_edges")
 		)
+	if is_instance_valid(_flip_normals_btn):
+		_flip_normals_btn.tooltip_text = (
+			"Invert winding normals on selected face or brush (%s)"
+			% shortcuts.format_shortcut(&"flip_normals")
+		)
+	if is_instance_valid(_quick_thicken_btn):
+		_quick_thicken_btn.tooltip_text = (
+			"Thicken selected face or brush by grid step (%s)"
+			% shortcuts.format_shortcut(&"quick_thicken")
+		)
 	if is_instance_valid(_save_prefab_btn):
 		_save_prefab_btn.tooltip_text = (
 			"Save Selected Brush as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
 		)
+
+
+## Returns true when the Quick Thicken Delete Backfaces option is checked.
+func is_thicken_delete_backfaces_enabled() -> bool:
+	if is_instance_valid(_delete_backfaces_check):
+		return _delete_backfaces_check.button_pressed
+	return false
 
 
 ## Updates the dock status label with a transient message.
@@ -561,6 +590,25 @@ func _build_contextual_tool_bar() -> void:
 	_detach_faces_btn.pressed.connect(_on_detach_faces_pressed)
 	_face_opts_box.add_child(_detach_faces_btn)
 
+	_flip_normals_btn = Button.new()
+	_flip_normals_btn.text = "Flip Normals"
+	_flip_normals_btn.tooltip_text = "Invert winding normals on selected face or brush (F)"
+	_flip_normals_btn.pressed.connect(_on_flip_normals_pressed)
+	_face_opts_box.add_child(_flip_normals_btn)
+
+	_quick_thicken_btn = Button.new()
+	_quick_thicken_btn.text = "Quick Thicken"
+	_quick_thicken_btn.tooltip_text = "Thicken selected face or brush by grid step (G)"
+	_quick_thicken_btn.pressed.connect(_on_quick_thicken_pressed)
+	_face_opts_box.add_child(_quick_thicken_btn)
+
+	_delete_backfaces_check = CheckBox.new()
+	_delete_backfaces_check.text = "Delete Backfaces"
+	_delete_backfaces_check.button_pressed = false
+	_delete_backfaces_check.tooltip_text = "Remove original backfaces during Quick Thicken"
+	_delete_backfaces_check.toggled.connect(_on_delete_backfaces_toggled)
+	_face_opts_box.add_child(_delete_backfaces_check)
+
 
 ## Constructs the scrollable visual prefab grid with native drag-and-drop only (no click-to-arm).
 func _build_asset_list() -> void:
@@ -795,6 +843,18 @@ func _on_connect_or_loop_cut_pressed() -> void:
 
 func _on_bridge_edges_pressed() -> void:
 	bridge_edges_requested.emit()
+
+
+func _on_flip_normals_pressed() -> void:
+	flip_normals_requested.emit()
+
+
+func _on_quick_thicken_pressed() -> void:
+	quick_thicken_requested.emit(is_thicken_delete_backfaces_enabled())
+
+
+func _on_delete_backfaces_toggled(toggled_on: bool) -> void:
+	thicken_delete_backfaces_toggled.emit(toggled_on)
 
 
 func _on_save_prefab_pressed() -> void:
