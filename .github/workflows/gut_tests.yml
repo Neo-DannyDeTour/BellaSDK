@@ -3,10 +3,6 @@ name: "GUT Unit & Integration Tests"
 on:
   workflow_dispatch:
 
-env:
-  GODOT_VERSION: "4.7.1"
-  GODOT_STATUS: "stable"
-
 jobs:
   run-gut-tests:
     name: "🧪 Run Headless GUT Test Suite"
@@ -20,28 +16,13 @@ jobs:
           lfs: true
           submodules: "recursive"
 
-      - name: "📦 Cache Godot Binary"
-        id: cache-godot
-        uses: actions/cache@v4
+      - name: "⚙️ Setup Godot Engine"
+        uses: ./.github/actions/setup-godot-env
         with:
-          path: /opt/godot
-          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}-linux
+          install-gdtoolkit: "false"
 
-      - name: "⚙️ Download & Install Godot Linux Binary"
-        if: steps.cache-godot.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p /opt/godot
-          DOWNLOAD_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_linux.x86_64.zip"
-          curl -L "${DOWNLOAD_URL}" -o /opt/godot/godot.zip
-          unzip -q /opt/godot/godot.zip -d /opt/godot/
-          mv /opt/godot/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_linux.x86_64 /opt/godot/godot
-          chmod +x /opt/godot/godot
-          rm -f /opt/godot/godot.zip
-
-      - name: "🔗 Link Godot to PATH"
-        run: |
-          sudo ln -sf /opt/godot/godot /usr/local/bin/godot
-          godot --version
+      - name: "🔍 Verify Godot Version"
+        run: godot --version
 
       - name: "📥 Install GUT Addon"
         shell: bash

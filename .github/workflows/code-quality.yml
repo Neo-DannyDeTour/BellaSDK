@@ -19,6 +19,9 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Verify Godot Version Parity
+        run: python3 tools/check_godot_version.py
+
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
 
@@ -41,8 +44,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
-        with:
-          godot-version: "4.7.1"
 
       - name: Install GUT Addon
         shell: bash
