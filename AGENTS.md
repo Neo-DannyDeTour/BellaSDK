@@ -44,7 +44,7 @@ Large and WIP assets listed in `.gitignore` are excluded from the repository. On
 python3 .github/scripts/create_excluded_asset_stubs.py
 
 # Import assets and build the .godot class cache
-godot --headless --editor --quit-after 200
+godot --headless --import
 ```
 
 > **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.

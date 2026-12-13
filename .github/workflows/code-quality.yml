@@ -103,7 +103,7 @@ jobs:
         run: python3 .github/scripts/create_excluded_asset_stubs.py
 
       - name: Import Godot Assets & Build Class Cache
-        run: godot --headless --editor --quit-after 200
+        run: godot --headless --import
 
       - name: Validate Scenes & Resources
         run: godot --headless -s res://addons/ci_tools/validate_assets.gd

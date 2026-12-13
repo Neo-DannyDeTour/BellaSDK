@@ -55,6 +55,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Spawns [LoadingScreen] or loads [member testbed_path] directly when bypassed.
 func launch_testbed() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+
 	if testbed_path.is_empty():
 		push_error("DevTestbedLoader: No testbed_path configured!")
 		return

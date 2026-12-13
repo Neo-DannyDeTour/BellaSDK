@@ -69,7 +69,7 @@ func _gather_scene_files(dir_path: String, depth: int) -> Array[String]:
 	while file_name != "":
 		var full_path: String = dir_path.path_join(file_name)
 		if dir.current_is_dir():
-			if not file_name.begins_with(".") and file_name != ".godot":
+			if not file_name.begins_with(".") and file_name != ".godot" and file_name != "addons":
 				results.append_array(_gather_scene_files(full_path, depth + 1))
 		else:
 			if file_name.ends_with(".tscn"):

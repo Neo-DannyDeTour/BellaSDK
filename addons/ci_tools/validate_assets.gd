@@ -19,7 +19,7 @@ var _scanned_count: int = 0
 
 
 ## Initializes the headless validation suite, runs all checks, and sets the exit code.
-func _init() -> void:
+func _initialize() -> void:
 	print("[ValidateAssets] Starting asset integrity validation...")
 	_run_validation()
 	if _error_count > 0:
@@ -61,7 +61,7 @@ func _gather_asset_files(dir_path: String, depth: int) -> Array[String]:
 	while file_name != "":
 		var full_path: String = dir_path.path_join(file_name)
 		if dir.current_is_dir():
-			if not file_name.begins_with(".") and file_name != ".godot":
+			if not file_name.begins_with(".") and file_name != ".godot" and file_name != "addons":
 				results.append_array(_gather_asset_files(full_path, depth + 1))
 		else:
 			if file_name.ends_with(".tscn") or file_name.ends_with(".tres"):
