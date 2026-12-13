@@ -77,24 +77,44 @@ func _populate_dropdowns() -> void:
 ## Connects UI input signals for display scaling and typography.
 func _connect_signals() -> void:
 	print("UI: Binding Display & UI input signals.")
-	_connect_slider(
-		fov_slider, fov_input, "base_fov", 60.0, 120.0, "Settings", true, _on_fov_adjusted
+	SettingsSliderBinder.bind_slider(
+		fov_slider,
+		fov_input,
+		"base_fov",
+		60.0,
+		120.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		"Settings",
+		true,
+		0.0,
+		_on_fov_adjusted
 	)
 
 	if is_instance_valid(sprint_fov_checkbox):
 		sprint_fov_checkbox.toggled.connect(_on_sprint_fov_toggled)
 
-	_connect_slider(
-		ui_scale_slider, ui_scale_input, "ui_scale", 0.5, 2.5, "Settings", false, _apply_ui_scale
+	SettingsSliderBinder.bind_slider(
+		ui_scale_slider,
+		ui_scale_input,
+		"ui_scale",
+		0.5,
+		2.5,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		"Settings",
+		false,
+		0.0,
+		_apply_ui_scale
 	)
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		font_scale_slider,
 		font_scale_input,
 		"font_scale",
 		0.75,
 		2.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Settings",
 		false,
+		0.0,
 		_apply_font_scale_settings
 	)
 
@@ -105,7 +125,9 @@ func _connect_signals() -> void:
 ## Reads display, UI, and FOV preferences from [GlobalSettings] silently.
 func load_settings() -> void:
 	print("UI: Loading Display and UI settings.")
-	_load_slider(fov_slider, fov_input, "base_fov", DEFAULT_FOV, "Settings", true)
+	SettingsSliderBinder.load_slider(
+		fov_slider, fov_input, "base_fov", DEFAULT_FOV, "Settings", true
+	)
 	if is_instance_valid(sprint_fov_checkbox):
 		var disable_sprint: bool = GlobalSettings.get_setting_bool(
 			"Settings", "disable_sprint_fov", DEFAULT_DISABLE_SPRINT_FOV
@@ -113,118 +135,18 @@ func load_settings() -> void:
 		sprint_fov_checkbox.set_pressed_no_signal(disable_sprint)
 	apply_current_fov_to_preview()
 
-	_load_slider(ui_scale_slider, ui_scale_input, "ui_scale", DEFAULT_UI_SCALE, "Settings")
-	_load_slider(font_scale_slider, font_scale_input, "font_scale", DEFAULT_FONT_SCALE, "Settings")
+	SettingsSliderBinder.load_slider(
+		ui_scale_slider, ui_scale_input, "ui_scale", DEFAULT_UI_SCALE, "Settings"
+	)
+	SettingsSliderBinder.load_slider(
+		font_scale_slider, font_scale_input, "font_scale", DEFAULT_FONT_SCALE, "Settings"
+	)
 
 	if is_instance_valid(font_option):
 		var saved_font_idx: int = GlobalSettings.get_setting_int(
 			"Settings", "font_mode", DEFAULT_FONT_MODE
 		)
 		font_option.selected = saved_font_idx
-
-
-## Connects companion slider and LineEdit pairs with throttled commit logic.
-func _connect_slider(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_val: float,
-	max_val: float,
-	section: String,
-	is_int: bool,
-	apply_cb: Callable
-) -> void:
-	if is_instance_valid(slider):
-		slider.min_value = min_val
-		slider.max_value = max_val
-		slider.value_changed.connect(
-			func(val: float) -> void:
-				if is_instance_valid(input_box) and not input_box.has_focus():
-					input_box.text = (str(int(val)) if is_int else ("%.2f" % val))
-				if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-					_commit_display_slider_val(key, val, section, apply_cb)
-		)
-		slider.drag_ended.connect(
-			func(changed: bool) -> void:
-				if changed:
-					print("Player adjusted ", key, " to: ", slider.value)
-					_commit_display_slider_val(key, slider.value, section, apply_cb)
-		)
-
-	if is_instance_valid(input_box):
-		input_box.focus_entered.connect(
-			func() -> void:
-				input_box.set_meta("pre_focus_text", input_box.text)
-				input_box.text = ""
-		)
-		input_box.text_submitted.connect(
-			func(_txt: String) -> void:
-				_commit_display_line_edit(
-					slider, input_box, key, min_val, max_val, section, is_int, apply_cb
-				)
-				input_box.release_focus()
-		)
-		input_box.focus_exited.connect(
-			func() -> void:
-				_commit_display_line_edit(
-					slider, input_box, key, min_val, max_val, section, is_int, apply_cb
-				)
-		)
-
-
-## Commits slider value and triggers callback if modified.
-func _commit_display_slider_val(
-	key: String, val: float, section: String, apply_cb: Callable
-) -> void:
-	var current: float = GlobalSettings.get_setting_float(section, key, -999.0)
-	if not is_equal_approx(current, val):
-		GlobalSettings.save_setting(section, key, val)
-		if apply_cb.is_valid():
-			apply_cb.call(val)
-
-
-## Commits LineEdit input to slider and storage safely.
-func _commit_display_line_edit(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_val: float,
-	max_val: float,
-	section: String,
-	is_int: bool,
-	apply_cb: Callable
-) -> void:
-	var trimmed: String = input_box.text.strip_edges()
-	var fallback: String = str(input_box.get_meta("pre_focus_text", ""))
-	if trimmed.is_empty() or not trimmed.is_valid_float():
-		input_box.text = fallback
-		return
-
-	var clamped_val: float = clampf(trimmed.to_float(), min_val, max_val)
-	var formatted: String = str(int(clamped_val)) if is_int else ("%.2f" % clamped_val)
-	input_box.text = formatted
-	input_box.set_meta("pre_focus_text", formatted)
-
-	if is_instance_valid(slider):
-		slider.set_value_no_signal(clamped_val)
-
-	_commit_display_slider_val(key, clamped_val, section, apply_cb)
-
-
-## Reads a float setting and synchronizes slider and LineEdit values.
-func _load_slider(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	default_val: float,
-	section: String,
-	is_int: bool = false
-) -> void:
-	if is_instance_valid(slider):
-		var val: float = GlobalSettings.get_setting_float(section, key, default_val)
-		slider.set_value_no_signal(val)
-		if is_instance_valid(input_box):
-			input_box.text = str(int(val)) if is_int else ("%.2f" % val)
 
 
 ## Handles slider and typed FOV adjustments.

@@ -24,6 +24,12 @@ const METHOD_ENTITY_DELTA: StringName = &"apply_delta"
 ## Chunk grid coordinate calculated from local position.
 var chunk_coord: Vector2i = Vector2i.ZERO
 
+## Completion guard preventing redundant recursive roaming scans across deltas and setup.
+var _roaming_indexed: bool = false
+
+## Cached roaming descendants discovered during the single-pass metadata stamp.
+var _roaming_nodes: Array[Node] = []
+
 
 ## Disables frame loops, resolves grid coordinates, and stamps roaming children.
 func _ready() -> void:
@@ -33,7 +39,7 @@ func _ready() -> void:
 	_stamp_roaming_metadata()
 
 
-## Applies saved [param deltas] on a worker thread before scene tree insertion.
+## Applies saved [param deltas] before scene tree insertion.
 func apply_chunk_deltas(deltas: Dictionary) -> void:
 	chunk_coord = _compute_coord()
 	_stamp_roaming_metadata()
@@ -53,6 +59,18 @@ func apply_chunk_deltas(deltas: Dictionary) -> void:
 				target_3d.transform = payload
 		elif target.has_method(METHOD_ENTITY_DELTA):
 			target.call(METHOD_ENTITY_DELTA, payload)
+
+
+## Returns valid roaming descendants collected during the single-pass metadata scan.
+func get_roaming_nodes() -> Array[Node]:
+	if not _roaming_indexed:
+		chunk_coord = _compute_coord()
+		_stamp_roaming_metadata()
+	var valid_nodes: Array[Node] = []
+	for node: Node in _roaming_nodes:
+		if is_instance_valid(node):
+			valid_nodes.append(node)
+	return valid_nodes
 
 
 ## Emits [signal Events.chunk_entity_mutated] for [param entity] with [param data].
@@ -79,8 +97,20 @@ func _compute_coord() -> Vector2i:
 	return Vector2i(roundi(position.x / CHUNK_SIZE), roundi(position.z / CHUNK_SIZE))
 
 
-## Recursively stamps descendants in [constant GROUP_ROAMING] with origin coord and ID.
+## Recursively stamps descendants in [constant GROUP_ROAMING] once and caches them.
 func _stamp_roaming_metadata(parent: Node = self) -> void:
+	if parent == self:
+		if _roaming_indexed:
+			return
+		_roaming_nodes.clear()
+		_stamp_roaming_recursive(self)
+		_roaming_indexed = true
+		return
+	_stamp_roaming_recursive(parent)
+
+
+## Walks [param parent] children once to stamp roaming metadata and collect roaming nodes.
+func _stamp_roaming_recursive(parent: Node) -> void:
 	var children: Array[Node] = parent.get_children()
 	for child: Node in children:
 		if child.is_in_group(GROUP_ROAMING):
@@ -88,4 +118,5 @@ func _stamp_roaming_metadata(parent: Node = self) -> void:
 				child.set_meta(META_ORIGIN_CHUNK, chunk_coord)
 			if not child.has_meta(META_ENTITY_ID):
 				child.set_meta(META_ENTITY_ID, child.name)
-		_stamp_roaming_metadata(child)
+			_roaming_nodes.append(child)
+		_stamp_roaming_recursive(child)

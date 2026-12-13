@@ -6,10 +6,15 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   performance-gate:
     name: Headless CPU Simulation Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout Code
@@ -18,10 +23,9 @@ jobs:
           lfs: true
 
       - name: Setup Godot Engine
-        uses: chickensoft-games/setup-godot@v2
+        uses: ./.github/actions/setup-godot-env
         with:
-          version: "4.7.1" # Set to your pinned project version
-          use-dotnet: false
+          godot-version: "4.7.1"
 
       - name: Generate Import Cache & UIDs
         run: |
