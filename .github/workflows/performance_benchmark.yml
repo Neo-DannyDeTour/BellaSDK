@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   performance-gate:
     name: 60 FPS Regression & Spike Gate

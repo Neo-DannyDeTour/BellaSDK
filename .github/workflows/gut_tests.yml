@@ -7,6 +7,9 @@ env:
   GODOT_VERSION: "4.7.1"
   GODOT_STATUS: "stable"
 
+permissions:
+  contents: read
+
 jobs:
   run-gut-tests:
     name: "🧪 Run Headless GUT Test Suite"
