@@ -1,0 +1,139 @@
+## Stateless helper sharing camera controls, aim assist, button groups, and dropdown helpers.
+class_name SettingsControlHelpers
+extends RefCounted
+
+
+## Retrieves the active [CameraController] node from the player group safely.
+static func get_camera_controller(tree: SceneTree) -> CameraController:
+	if not is_instance_valid(tree):
+		return null
+	var player: Node = tree.get_first_node_in_group(&"player")
+	if not is_instance_valid(player):
+		return null
+	var controller_val: Variant = player.get(&"camera_controller")
+	if controller_val is CameraController:
+		var camera_node: CameraController = controller_val
+		if is_instance_valid(camera_node):
+			return camera_node
+	return null
+
+
+## Applies mouse sensitivity settings to the active player [CameraController].
+static func apply_mouse_sensitivity(tree: SceneTree, sens: float) -> void:
+	print("Engine: Applying Mouse Sensitivity: ", sens)
+	var controller: CameraController = get_camera_controller(tree)
+	if is_instance_valid(controller):
+		controller.set_mouse_sensitivity(sens)
+
+
+## Applies vertical camera look inversion to the active player [CameraController].
+static func apply_invert_y(tree: SceneTree, inverted: bool) -> void:
+	print("Engine: Applying Invert Y: ", inverted)
+	var controller: CameraController = get_camera_controller(tree)
+	if is_instance_valid(controller):
+		controller.invert_y = inverted
+
+
+## Updates toggle button active states for aim assist modes without firing signals.
+static func update_aim_assist_buttons(
+	off_btn: Button, mid_btn: Button, full_btn: Button, active_mode: int
+) -> void:
+	if is_instance_valid(off_btn):
+		off_btn.set_pressed_no_signal(active_mode == 0)
+	if is_instance_valid(mid_btn):
+		mid_btn.set_pressed_no_signal(active_mode == 1)
+	if is_instance_valid(full_btn):
+		full_btn.set_pressed_no_signal(active_mode == 2)
+
+
+## Saves aim assist mode, syncs mode buttons and slider editability, and emits event signal.
+static func set_aim_assist_mode(
+	mode: int,
+	off_btn: Button,
+	mid_btn: Button,
+	full_btn: Button,
+	slider: HSlider,
+	input_box: LineEdit
+) -> void:
+	print("SettingsControlHelpers: Aim Assist mode -> ", mode)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", mode)
+	GlobalSettings.save_setting("Gameplay", "aim_assist", mode > 0)
+	update_aim_assist_buttons(off_btn, mid_btn, full_btn, mode)
+	if is_instance_valid(slider):
+		slider.editable = mode > 0
+	if is_instance_valid(input_box):
+		input_box.editable = mode > 0
+	if is_instance_valid(Events) and Events.has_signal(&"aim_assist_mode_changed"):
+		Events.aim_assist_mode_changed.emit(mode)
+
+
+## Assigns a unified exclusive [ButtonGroup] and pressed visual styles to a button dictionary.
+static func setup_button_group(mapping: Dictionary[String, Button]) -> void:
+	var group: ButtonGroup = ButtonGroup.new()
+	var pressed_style: StyleBoxFlat = StyleBoxFlat.new()
+	pressed_style.bg_color = Color(0.06, 0.06, 0.07, 1.0)
+	pressed_style.border_color = Color(0.3, 0.3, 0.35, 1.0)
+	pressed_style.set_border_width_all(1)
+	pressed_style.set_corner_radius_all(3)
+
+	for btn: Button in mapping.values():
+		if not is_instance_valid(btn):
+			continue
+		btn.toggle_mode = true
+		btn.button_group = group
+		btn.add_theme_stylebox_override("pressed", pressed_style)
+		btn.add_theme_stylebox_override("hover_pressed", pressed_style)
+		btn.add_theme_color_override("font_pressed_color", Color(0.7, 0.7, 0.7, 1.0))
+
+
+## Connects button presses in [param mapping] to [param on_pressed] with bound config and mode keys.
+static func connect_button_row(
+	mapping: Dictionary[String, Button], config_key: String, on_pressed: Callable
+) -> void:
+	if not on_pressed.is_valid():
+		return
+	for mode_key: String in mapping.keys():
+		var btn: Button = mapping[mode_key]
+		if is_instance_valid(btn):
+			btn.pressed.connect(on_pressed.bind(config_key, mode_key))
+
+
+## Activates the button matching [param target_key] without firing signals.
+static func set_group_button_silent(
+	mapping: Dictionary[String, Button], target_key: String, fallback_key: String = ""
+) -> void:
+	var resolved_key: String = target_key
+	if not mapping.has(resolved_key) and not fallback_key.is_empty():
+		resolved_key = fallback_key
+	for key: String in mapping.keys():
+		var btn: Button = mapping[key]
+		if is_instance_valid(btn):
+			btn.set_pressed_no_signal(key == resolved_key)
+
+
+## Syncs a button row with saved [GlobalSettings] values silently.
+static func sync_button_row(
+	mapping: Dictionary[String, Button],
+	config_key: String,
+	default_val: String,
+	valid_keys: Array[String] = [],
+	fallback_key: String = "",
+	section: String = "Settings"
+) -> void:
+	var raw_saved: Variant = GlobalSettings.get_setting(section, config_key, default_val)
+	var saved: String = raw_saved if raw_saved is String else default_val
+	var is_valid_choice: bool = (
+		valid_keys.has(saved) if not valid_keys.is_empty() else mapping.has(saved)
+	)
+	var resolved: String = saved if is_valid_choice else default_val
+	set_group_button_silent(mapping, resolved, fallback_key)
+
+
+## Selects the [OptionButton] item matching [param target_text].
+static func select_dropdown_text(dropdown: OptionButton, target_text: String) -> void:
+	if not is_instance_valid(dropdown):
+		return
+	for idx: int in range(dropdown.get_item_count()):
+		if dropdown.get_item_text(idx) == target_text:
+			dropdown.select(idx)
+			return

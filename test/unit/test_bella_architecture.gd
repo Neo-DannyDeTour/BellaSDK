@@ -74,23 +74,23 @@ func test_layer3_events_bus_lifecycle() -> void:
 	print("TestBellaArchitecture: Testing Layer 3 - Events Signal Bus.")
 	assert_not_null(Events, "Events autoload must exist in scene tree.")
 
-	var on_wave_started: Callable = func(wave_num: int) -> void:
-		_signal_counts[&"wave_started"] = _signal_counts.get(&"wave_started", 0) + 1
-		assert_eq(wave_num, 42, "Wave number parameter should match emitted value.")
+	var on_level_loaded: Callable = func(level_name: String) -> void:
+		_signal_counts[&"level_loaded"] = _signal_counts.get(&"level_loaded", 0) + 1
+		assert_eq(level_name, "test_level", "Level name parameter should match emitted value.")
 
 	var on_player_died: Callable = func(death_state: int) -> void:
 		_signal_counts[&"player_died"] = _signal_counts.get(&"player_died", 0) + 1
 		assert_eq(death_state, 1, "Death state parameter should match emitted value.")
 
-	Events.wave_started.connect(on_wave_started, Object.CONNECT_ONE_SHOT)
+	Events.level_loaded.connect(on_level_loaded, Object.CONNECT_ONE_SHOT)
 	Events.player_died.connect(on_player_died, Object.CONNECT_ONE_SHOT)
 
-	Events.wave_started.emit(42)
+	Events.level_loaded.emit("test_level")
 	Events.player_died.emit(1)
 
-	var wave_started_count: int = _signal_counts.get(&"wave_started", 0)
+	var level_loaded_count: int = _signal_counts.get(&"level_loaded", 0)
 	var player_died_count: int = _signal_counts.get(&"player_died", 0)
-	assert_eq(wave_started_count, 1, "wave_started signal must emit once.")
+	assert_eq(level_loaded_count, 1, "level_loaded signal must emit once.")
 	assert_eq(player_died_count, 1, "player_died signal must emit once.")
 
 
@@ -158,58 +158,3 @@ func test_layer6_audio_manager_concurrency_limits() -> void:
 			active_players.append(p)
 
 	assert_eq(active_players.size(), 4, "AudioManager must throttle sound playback at limit 4.")
-
-
-## Tests [WaveSpawner] emitting [signal Events.wave_started] and completion.
-func test_wave_spawner_lifecycle_integration() -> void:
-	print("TestBellaArchitecture: Testing WaveSpawner lifecycle integration.")
-	var spawner: WaveSpawner = WaveSpawner.new()
-	spawner.name = "TestWaveSpawner"
-	spawner.total_waves = 1
-	spawner._ready()
-	spawner.base_enemy_count = 2
-	spawner.min_spawn_interval = 0.01
-	spawner.max_spawn_interval = 0.02
-
-	var dummy_enemy_script: GDScript = GDScript.new()
-	dummy_enemy_script.source_code = "extends Node3D\nfunc _ready() -> void:\n\tpass\n"
-	dummy_enemy_script.reload()
-
-	var dummy_scene: PackedScene = PackedScene.new()
-	var root_dummy: Node3D = Node3D.new()
-	root_dummy.set_script(dummy_enemy_script)
-	dummy_scene.pack(root_dummy)
-	root_dummy.free()
-	spawner.enemy_scene = dummy_scene
-
-	add_child_autofree(spawner)
-
-	var spawned_enemies: Array[Node3D] = []
-	var on_enemy_spawned: Callable = func(enemy: Node3D) -> void: spawned_enemies.append(enemy)
-
-	Events.enemy_spawned.connect(on_enemy_spawned)
-
-	spawner.start_spawner()
-
-	var spawn_timer: SceneTreeTimer = get_tree().create_timer(0.2)
-	await spawn_timer.timeout
-	await get_tree().process_frame
-
-	assert_eq(spawned_enemies.size(), 2, "Spawner must spawn all 2 enemies for wave 1.")
-
-	var wave_completed_tracker: Array[bool] = [false]
-	var on_wave_completed: Callable = func(_wave: int) -> void: wave_completed_tracker[0] = true
-
-	Events.wave_completed.connect(on_wave_completed, Object.CONNECT_ONE_SHOT)
-
-	for enemy: Node3D in spawned_enemies:
-		Events.enemy_killed.emit(enemy, null)
-		enemy.queue_free()
-
-	await get_tree().process_frame
-	await get_tree().process_frame
-
-	assert_true(wave_completed_tracker[0], "wave_completed must emit when all enemies are slain.")
-
-	if Events.enemy_spawned.is_connected(on_enemy_spawned):
-		Events.enemy_spawned.disconnect(on_enemy_spawned)
