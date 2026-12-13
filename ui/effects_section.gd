@@ -173,7 +173,7 @@ func load_settings() -> void:
 	)
 	if not VideoConfig.TONEMAP_MODES.has(saved_tonemap):
 		saved_tonemap = VideoConfig.DEFAULT_TONEMAP
-	_select_dropdown_text(tonemap_options, saved_tonemap)
+	SettingsControlHelpers.select_dropdown_text(tonemap_options, saved_tonemap)
 
 	var exp_val: float = GlobalSettings.get_setting_float(
 		"Settings", "exposure", VideoConfig.DEFAULT_EXPOSURE
@@ -217,13 +217,15 @@ func load_settings() -> void:
 		var mapping: Dictionary[String, Button] = row[0]
 		var config_key: String = row[1]
 		var default_tier: String = row[2]
-		_sync_button_row(mapping, config_key, default_tier)
+		SettingsControlHelpers.sync_button_row(
+			mapping, config_key, default_tier, VALID_EFFECT_TIERS, "Off"
+		)
 
 
 ## Updates local effect widgets from a preset dictionary without emitting signals.
 func apply_preset_dict(data: Dictionary) -> void:
 	if data.has("tonemap_mode"):
-		_select_dropdown_text(tonemap_options, str(data["tonemap_mode"]))
+		SettingsControlHelpers.select_dropdown_text(tonemap_options, str(data["tonemap_mode"]))
 	if data.has("exposure"):
 		var exp_v: float = VideoApplier._get_float(data, "exposure", 1.0)
 		exposure_slider.set_value_no_signal(exp_v)
@@ -260,7 +262,7 @@ func apply_preset_dict(data: Dictionary) -> void:
 		var mapping: Dictionary[String, Button] = row[0]
 		var config_key: String = row[1]
 		if data.has(config_key):
-			_set_group_button_silent(mapping, str(data[config_key]))
+			SettingsControlHelpers.set_group_button_silent(mapping, str(data[config_key]), "Off")
 
 
 ## Returns effect row bindings as [mapping, config_key, default_tier] tuples.
@@ -311,27 +313,8 @@ func _init_tier_map(
 		"Medium": med_btn,
 		"High": high_btn,
 	}
-	_setup_group(mapping)
+	SettingsControlHelpers.setup_button_group(mapping)
 	return mapping
-
-
-## Assigns a unified [ButtonGroup] and pressed visual styles to a button dictionary.
-func _setup_group(mapping: Dictionary[String, Button]) -> void:
-	var group: ButtonGroup = ButtonGroup.new()
-	var pressed_style: StyleBoxFlat = StyleBoxFlat.new()
-	pressed_style.bg_color = Color(0.06, 0.06, 0.07, 1.0)
-	pressed_style.border_color = Color(0.3, 0.3, 0.35, 1.0)
-	pressed_style.set_border_width_all(1)
-	pressed_style.set_corner_radius_all(3)
-
-	for btn: Button in mapping.values():
-		if not is_instance_valid(btn):
-			continue
-		btn.toggle_mode = true
-		btn.button_group = group
-		btn.add_theme_stylebox_override("pressed", pressed_style)
-		btn.add_theme_stylebox_override("hover_pressed", pressed_style)
-		btn.add_theme_color_override("font_pressed_color", Color(0.7, 0.7, 0.7, 1.0))
 
 
 ## Populates tonemapper dropdown options from [VideoConfig].
@@ -346,52 +329,66 @@ func _connect_signals() -> void:
 	tonemap_options.item_selected.connect(_on_tonemap_selected)
 	debanding_checkbox.toggled.connect(_on_debanding_toggled)
 
-	_connect_slider(exposure_slider, exposure_line, "exposure", 0.5, 2.0, 0.05)
-	_connect_dof_slider()
-	_connect_slider(motion_blur_slider, motion_blur_line, "motion_blur", 0.0, 1.5, 0.05)
+	SettingsSliderBinder.bind_slider(
+		exposure_slider,
+		exposure_line,
+		"exposure",
+		0.5,
+		2.0,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+		"Settings",
+		false,
+		0.05,
+		func(val: float) -> void: _commit_effect_value("exposure", val)
+	)
+	SettingsSliderBinder.bind_slider(
+		dof_slider,
+		dof_line,
+		"dof_amount",
+		0.0,
+		0.5,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+		"Settings",
+		false,
+		0.01,
+		_commit_dof_value
+	)
+	SettingsSliderBinder.bind_slider(
+		motion_blur_slider,
+		motion_blur_line,
+		"motion_blur",
+		0.0,
+		1.5,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+		"Settings",
+		false,
+		0.05,
+		func(val: float) -> void: _commit_effect_value("motion_blur", val)
+	)
 	lens_dirt_checkbox.toggled.connect(_on_lens_dirt_toggled)
-	_connect_slider(lens_dirt_slider, lens_dirt_line, "lens_dirt_intensity", 0.0, 1.0, 0.01)
+	SettingsSliderBinder.bind_slider(
+		lens_dirt_slider,
+		lens_dirt_line,
+		"lens_dirt_intensity",
+		0.0,
+		1.0,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+		"Settings",
+		false,
+		0.01,
+		func(val: float) -> void: _commit_effect_value("lens_dirt_intensity", val)
+	)
 
 	for row: Array in _get_effect_row_bindings():
 		var mapping: Dictionary[String, Button] = row[0]
 		var config_key: String = row[1]
-		_connect_button_row(mapping, config_key)
+		SettingsControlHelpers.connect_button_row(mapping, config_key, _on_effect_button_pressed)
 
 
-## Connects button presses in [param mapping] to [param config_key].
-func _connect_button_row(mapping: Dictionary[String, Button], config_key: String) -> void:
-	for mode_key: String in mapping.keys():
-		var btn: Button = mapping[mode_key]
-		if is_instance_valid(btn):
-			btn.pressed.connect(_on_effect_button_pressed.bind(config_key, mode_key))
-
-
-## Connects the Depth of Field slider and numerical [LineEdit] for instant feedback.
-func _connect_dof_slider() -> void:
-	dof_slider.min_value = 0.0
-	dof_slider.max_value = 0.5
-	dof_slider.step = 0.01
-
-	dof_slider.value_changed.connect(
-		func(val: float) -> void:
-			if not dof_line.has_focus():
-				dof_line.text = "%.2f" % val
-			_commit_dof_value(val)
-	)
-
-	dof_line.focus_entered.connect(
-		func() -> void:
-			dof_line.set_meta("pre_focus_text", dof_line.text)
-			dof_line.text = ""
-	)
-
-	dof_line.text_submitted.connect(
-		func(_text: String) -> void:
-			_commit_dof_line()
-			dof_line.release_focus()
-	)
-
-	dof_line.focus_exited.connect(func() -> void: _commit_dof_line())
+## Commits a scalar effect setting directly to [GraphicsManager].
+func _commit_effect_value(key: String, val: float) -> void:
+	GraphicsManager.set_setting(key, val)
+	effects_settings_changed.emit()
 
 
 ## Commits DoF amount and enabled state directly to [GraphicsManager].
@@ -400,106 +397,6 @@ func _commit_dof_value(amt: float) -> void:
 	GraphicsManager.set_setting("dof_enabled", is_active, false)
 	GraphicsManager.set_setting("dof_amount", amt, true)
 	effects_settings_changed.emit()
-
-
-## Validates and commits manual DoF text input.
-func _commit_dof_line() -> void:
-	var trimmed: String = dof_line.text.strip_edges()
-	var raw_meta: Variant = dof_line.get_meta("pre_focus_text", "")
-	var fallback: String = raw_meta if raw_meta is String else ""
-	if trimmed.is_empty() or not trimmed.is_valid_float():
-		dof_line.text = fallback
-		return
-
-	var amt: float = snappedf(clampf(trimmed.to_float(), 0.0, 0.5), 0.01)
-	var formatted: String = "%.2f" % amt
-	dof_line.text = formatted
-	dof_line.set_meta("pre_focus_text", formatted)
-	dof_slider.set_value_no_signal(amt)
-	_commit_dof_value(amt)
-
-
-## Connects an [HSlider] and [LineEdit] pair for instant real-time diorama updates.
-func _connect_slider(
-	slider: HSlider, line: LineEdit, key: String, min_v: float, max_v: float, step_val: float
-) -> void:
-	if not is_instance_valid(slider) or not is_instance_valid(line):
-		return
-
-	slider.min_value = min_v
-	slider.max_value = max_v
-	slider.step = step_val
-
-	slider.value_changed.connect(
-		func(val: float) -> void:
-			if not line.has_focus():
-				line.text = "%.2f" % val
-			GraphicsManager.set_setting(key, val)
-			effects_settings_changed.emit()
-	)
-
-	line.focus_entered.connect(
-		func() -> void:
-			line.set_meta("pre_focus_text", line.text)
-			line.text = ""
-	)
-
-	line.text_submitted.connect(
-		func(_text: String) -> void:
-			_commit_effect_line(slider, line, key, min_v, max_v, step_val)
-			line.release_focus()
-	)
-
-	line.focus_exited.connect(
-		func() -> void: _commit_effect_line(slider, line, key, min_v, max_v, step_val)
-	)
-
-
-## Validates and commits manual [LineEdit] numerical input for effect sliders.
-func _commit_effect_line(
-	slider: HSlider, line: LineEdit, key: String, min_v: float, max_v: float, step_val: float
-) -> void:
-	var trimmed: String = line.text.strip_edges()
-	var raw_meta: Variant = line.get_meta("pre_focus_text", "")
-	var fallback: String = raw_meta if raw_meta is String else ""
-	if trimmed.is_empty() or not trimmed.is_valid_float():
-		line.text = fallback
-		return
-
-	var clamped: float = snappedf(clampf(trimmed.to_float(), min_v, max_v), step_val)
-	var formatted: String = "%.2f" % clamped
-	line.text = formatted
-	line.set_meta("pre_focus_text", formatted)
-	slider.set_value_no_signal(clamped)
-	GraphicsManager.set_setting(key, clamped)
-	effects_settings_changed.emit()
-
-
-## Syncs an effect button row with saved settings silently.
-func _sync_button_row(
-	mapping: Dictionary[String, Button], config_key: String, default_val: String
-) -> void:
-	var raw_saved: Variant = GlobalSettings.get_setting("Settings", config_key, default_val)
-	var saved: String = raw_saved if raw_saved is String else default_val
-	var resolved: String = saved if VALID_EFFECT_TIERS.has(saved) else default_val
-	_set_group_button_silent(mapping, resolved)
-
-
-## Activates the button matching [param target_key] without firing signals.
-func _set_group_button_silent(mapping: Dictionary[String, Button], target_key: String) -> void:
-	var resolved_key: String = target_key if mapping.has(target_key) else "Off"
-	for key: String in mapping.keys():
-		var btn: Button = mapping[key]
-		if is_instance_valid(btn):
-			btn.set_pressed_no_signal(key == resolved_key)
-
-
-## Selects the dropdown item matching [param target_text].
-func _select_dropdown_text(dropdown: OptionButton, target_text: String) -> void:
-	for idx: int in range(dropdown.get_item_count()):
-		if dropdown.get_item_text(idx) == target_text:
-			dropdown.select(idx)
-			return
 
 
 ## Handles tonemapper dropdown selection.

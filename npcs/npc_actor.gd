@@ -109,8 +109,8 @@ var _is_playing_oneshot: bool = false
 var _is_scripted_clip_active: bool = false
 ## Cached squared distance limit for zero-sqrt proximity gating.
 var _max_look_distance_sq: float = 324.0
-## Tracks visibility state from [member visibility_notifier].
-var _is_on_screen: bool = true
+## Visibility gate managing [member visibility_notifier] enter and exit state.
+var _vis_gate: VisibilityGateComponent = null
 ## Current smoothed look-at blend factor in [0.0, 1.0].
 var _look_blend: float = 0.0
 ## True while body root is actively turning toward a behind-angle target.
@@ -144,7 +144,24 @@ func _ready() -> void:
 
 	_setup_animation_tree()
 	_setup_look_at_modifiers()
-	_setup_visibility_gating()
+	if not is_instance_valid(visibility_notifier):
+		visibility_notifier = (
+			get_node_or_null(^"VisibleOnScreenNotifier3D") as VisibleOnScreenNotifier3D
+		)
+	_vis_gate = (
+		VisibilityGateComponent
+		. attach(
+			self,
+			AABB(),
+			&"",
+			0.0,
+			0.25,
+			visibility_notifier,
+			false,
+			true,
+		)
+	)
+	Utilities.safe_connect(_vis_gate.visibility_changed, _on_visibility_changed)
 	_connect_global_events()
 
 	if _registered_clips.has(default_animation):
@@ -448,23 +465,6 @@ func _create_look_modifier(
 	return mod
 
 
-## Hooks [member visibility_notifier] callbacks to sleep updates while off-screen.
-func _setup_visibility_gating() -> void:
-	if not is_instance_valid(visibility_notifier):
-		visibility_notifier = (
-			get_node_or_null(^"VisibleOnScreenNotifier3D") as VisibleOnScreenNotifier3D
-		)
-	# Default on-screen in _ready() because is_on_screen() is false before first render cull pass.
-	_is_on_screen = true
-	if not is_instance_valid(visibility_notifier):
-		return
-
-	if not visibility_notifier.screen_entered.is_connected(_on_screen_entered):
-		visibility_notifier.screen_entered.connect(_on_screen_entered)
-	if not visibility_notifier.screen_exited.is_connected(_on_screen_exited):
-		visibility_notifier.screen_exited.connect(_on_screen_exited)
-
-
 ## Connects [Events] signals for level events and active player camera registration.
 func _connect_global_events() -> void:
 	if not is_instance_valid(Events):
@@ -573,10 +573,11 @@ func _finish_body_turn() -> void:
 
 ## Enables or disables [method _process] and [member _anim_tree] based on visibility and look state.
 func _refresh_process_state() -> void:
-	var should_tick: bool = _is_on_screen and (look_at_enabled or _look_blend > 0.005)
+	var on_screen: bool = not is_instance_valid(_vis_gate) or _vis_gate.is_on_screen
+	var should_tick: bool = on_screen and (look_at_enabled or _look_blend > 0.005)
 	set_process(should_tick)
 	if is_instance_valid(_anim_tree):
-		_anim_tree.active = _is_on_screen
+		_anim_tree.active = on_screen
 
 
 ## Recursively assigns [constant CollisionLayers.RENDER_MASK_INTERACTIVE] to all child meshes.
@@ -588,15 +589,22 @@ func _apply_render_layers_recursive(node: Node) -> void:
 		_apply_render_layers_recursive(child)
 
 
+## Callback reacting to [signal VisibilityGateComponent.visibility_changed].
+func _on_visibility_changed(_on_screen: bool) -> void:
+	_refresh_process_state()
+
+
 ## Callback triggered when [member visibility_notifier] enters active camera frustum.
 func _on_screen_entered() -> void:
-	_is_on_screen = true
+	if is_instance_valid(_vis_gate):
+		_vis_gate.set_on_screen(true)
 	_refresh_process_state()
 
 
 ## Callback triggered when [member visibility_notifier] exits active camera frustum.
 func _on_screen_exited() -> void:
-	_is_on_screen = false
+	if is_instance_valid(_vis_gate):
+		_vis_gate.set_on_screen(false)
 	_refresh_process_state()
 
 
