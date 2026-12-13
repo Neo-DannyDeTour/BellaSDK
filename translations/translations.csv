@@ -12,7 +12,7 @@ Ex amante del Enmascarado y uno de los miembros de la Junta Directiva.","(Сбр
 Во время войны она была военным капелланом, но затем была «понижена в должности»
 во время одного из инцидентов, связанных с торговлей людьми.
 Бывшая возлюбленная Человека в Маске и один из членов совета директоров."
-"+ CREATE NEW SAVE","+ CREATE NEW SAVE","+ CREAR NUEVO GUARDAR","+ СОЗДАТЬ НОВОЕ СОХРАНЕНИЕ"
+"+ CREATE NEW SAVE","+ CREATE NEW SAVE","+ CREAR NUEVO GUARDADO","+ СОЗДАТЬ НОВОЕ СОХРАНЕНИЕ"
 "10/24/2026 14:00
 ","10/24/2026 14:00
 ","24/10/2026 14:00","24.10.2026 14:00"
@@ -91,14 +91,14 @@ wanna go up? find the box! (or just activate noclip.
 Es un banco de pruebas, no un monasterio)","Небольшая головоломка по физике –
 хочешь подняться? найди коробку! (или просто активируйте noclip.
 Это испытательный стенд, а не монастырь)"
-"AccesibilitySFX Volume","AccesibilitySFX Volume","AccesibilidadVolumen SFX","Громкость специальных возможностейSFX"
+"Accessibility SFX","Accessibility SFX","SFX de accesibilidad","SFX доступности"
 "Accessibility","Accessibility","Accesibilidad","Доступность"
-"Accessible Label","Accessible Label","Etiqueta accesible","Доступная этикетка"
+"Accessible Label","Accessible Label","Etiqueta accesible","Доступная метка"
 "Action","Action","Acción","Действие"
 "Aditional Photography by Rian Johnson","Aditional Photography by Rian Johnson","Fotografía adicional de Rian Johnson","Дополнительные фотографии Райана Джонсона"
 "Advanced reflection","Advanced reflection","Reflexión avanzada","Расширенное отражение"
 "Aim Assist","Aim Assist","Asistencia de puntería","Помощь при прицеливании"
-"Aim Assist Amount","Aim Assist Amount","Cantidad de asistencia de puntería","Сумма помощи при прицеливании"
+"Aim Assist Amount","Aim Assist Amount","Cantidad de asistencia de puntería","Сила помощи при прицеливании"
 "Alright, FINE! Here is some text
 flying in the air in the middle of nothing.
 Are you happy now? You made me go all this way to write it
@@ -154,7 +154,7 @@ dentro de espirales o bucles, etc.","Еще одна маленькая спир
 "Anti-Aliasing","Anti-Aliasing","Antialiasing","Сглаживание"
 "Assets are made by Lucas Manzoni @luanmanz on Fiverr","Assets are made by Lucas Manzoni @luanmanz on Fiverr","Los activos están hechos por Lucas Manzoni @luanmanz en Fiverr","Ресурсы созданы Лукасом Манзони @luanmanz на Fiverr."
 "Audio","Audio","Audio","Аудио"
-"Auto Tune","Auto Tune","Sintonización automática","Автонастройка"
+"Auto Tune","Auto Tune","Ajuste automático","Автонастройка"
 "Back","Back","Atrás","Назад"
 "Back to Hell","Back to Hell","Volver al infierno","Назад в ад"
 "Back to Main Menu","Back to Main Menu","Volver al menú principal","Вернуться в главное меню"
@@ -190,9 +190,9 @@ tu-tu-tu-también-bam-bam-PARA-PARA-PARA-PARA-BOOOM!
 ГЛАДКИЙ ДЖАЗ!!!"
 "Cancel Crouch on Jump","Cancel Crouch on Jump","Cancelar Agacharse al saltar","Отменить приседание при прыжке"
 "Chapter Name","Chapter Name","Nombre del capítulo","Название главы"
-"Checkpoint","Checkpoint","Control","Контрольно-пропускной пункт"
-"Click or Press Enter / Space to Start","Click or Press Enter / Space to Start","Haga clic o presione Entrar / Espacio para comenzar","Нажмите или нажмите Enter/Пробел, чтобы начать."
-"Clues Color","Clues Color","Pistas Color","Цвет подсказок"
+"Checkpoint","Checkpoint","Punto de control","Контрольная точка"
+"Click or Press Enter / Space to Start","Click or Press Enter / Space to Start","Haz clic o presiona Enter / Espacio para comenzar","Кликните или нажмите Enter / Пробел, чтобы начать"
+"Clues Color","Clues Color","Color de pistas","Цвет подсказок"
 "Collisions Off","Collisions Off","Colisiones desactivadas","Столкновения выключены"
 "Colorblind Mode","Colorblind Mode","Modo daltónico","Режим дальтонизма"
 "Consulted by Sweet Baby Inc","Consulted by Sweet Baby Inc","Consultado por Sweet Baby Inc.","Консультации Sweet Baby Inc."
@@ -200,7 +200,7 @@ tu-tu-tu-también-bam-bam-PARA-PARA-PARA-PARA-BOOOM!
 "Contrast","Contrast","Contraste","Контраст"
 "Controls","Controls","Controles","Элементы управления"
 "Controls / Input","Controls / Input","Controles / Entrada","Элементы управления/Ввод"
-"Cover Color","Cover Color","Color de la cubierta","Цвет крышки"
+"Cover Color","Cover Color","Color de cobertura","Цвет укрытий"
 "Cross-Universal Mail Service's (the company Bella worked for) mascot named
 Hugh G. Pecker III.
 Their motto: We Always Come Fast!","Cross-Universal Mail Service's (the company Bella worked for) mascot named
@@ -218,7 +218,7 @@ Keypad works","Damn it feels good to be a gangsta!
 Keypad works","¡Maldita sea, se siente bien ser un gangsta!
 El teclado funciona","Черт, как приятно быть гангстером!
 Клавиатура работает"
-"Debanding","Debanding","Desbandar","Дебандирование"
+"Debanding","Debanding","Debanding","Дебандинг"
 "Debug Mode","Debug Mode","Modo depuración","Режим отладки"
 "Delete","Delete","Borrar","Удалить"
 "Depth of Field","Depth of Field","Profundidad de campo","Глубина резкости"
@@ -249,10 +249,10 @@ Consultado por Sweet Baby Inc","Режиссер Хидео Кодзима
 Хайпмен – Морган Парк
 Дополнительные съемки - Райан Джонсон
 Консультации - Sweet Baby Inc."
-"Directional Shadow Distance","Directional Shadow Distance","Distancia de sombra direccional","Направленное расстояние тени"
+"Directional Shadow Distance","Directional Shadow Distance","Distancia de sombra direccional","Дальность направленных теней"
 "Disable Sprint FOV","Disable Sprint FOV","Deshabilitar el campo de visión de Sprint","Отключить поле зрения для спринта"
 "Display Mode","Display Mode","Modo de visualización","Режим отображения"
-"Distinct Speaker Colors","Distinct Speaker Colors","Colores distintos de los altavoces","Разные цвета динамиков"
+"Distinct Speaker Colors","Distinct Speaker Colors","Colores distintos por hablante","Разные цвета говорящего"
 "Don't be afraid to jump down
 and check my Checkpoint System.
 hehehe","Don't be afraid to jump down
@@ -273,7 +273,7 @@ And HEAVY BOX!!","¡No te teletransportes todavía!
 И ТЯЖЕЛУЮ КОРОБКУ!!"
 "Doors won't stuck!","Doors won't stuck!","¡Las puertas no se atascarán!","Двери не заклинят!"
 "Dynamic Light Shadows","Dynamic Light Shadows","Sombras de luz dinámicas","Динамические световые тени"
-"ENTER","ENTER","INGRESAR","ВХОДИТЬ"
+"ENTER","ENTER","INTRO","ВВОД"
 "Effects from Le Lu","Effects from Le Lu","Efectos de Le Lu","Эффекты от Ле Лу"
 "Enable Headbob","Enable Headbob","Activar balanceo de cámara","Включить качание головы"
 "Enable Item Prompts","Enable Item Prompts","Activar avisos de objetos","Включить подсказки предметов"
@@ -282,18 +282,18 @@ And HEAVY BOX!!","¡No te teletransportes todavía!
 "Enemies Color","Enemies Color","Color de los enemigos","Цвет врагов"
 "Evil goons","Evil goons","matones malvados","Злые головорезы"
 "Exit","Exit","Salir","Выход"
-"Exposure","Exposure","Exposición","Контакт"
+"Exposure","Exposure","Exposición","Экспозиция"
 "FAV","FAV","FAVORITO","ЛЮБИМОЕ"
 "FSR Mode","FSR Mode","Modo FSR","Режим FSR"
 "Field of View","Field of View","Campo de visión","Поле зрения"
-"Film Grain","Film Grain","Grano de película","Пленка Зерно"
+"Film Grain","Film Grain","Grano de película","Зернистость пленки"
 "Fog","Fog","Niebla","Туман"
 "Font","Font","Fuente","Шрифт"
 "Font Scale","Font Scale","Escala de fuente","Масштаб шрифта"
 "Friends Color","Friends Color","Color de amigos","Цвет друзей"
 "Fullbright Off","Fullbright Off","Brillo total desactivado","Фулбрайт выключен"
 "Gameplay","Gameplay","Jugabilidad","Геймплей"
-"Gamma","Gamma","Gama","Гамма"
+"Gamma","Gamma","Gamma","Гамма"
 "Global Illumination","Global Illumination","Iluminación global","Глобальное освещение"
 "Glow","Glow","Brillo","Свечение"
 "Graphics","Graphics","Gráficos","Графика"
@@ -406,7 +406,7 @@ entonces Mahoma debe ir a la montaña.","Если гора не идет к Ма
 тогда Магомед идет к горе."
 "Imp - one of the enemies.","Imp - one of the enemies.","Diablillo - uno de los enemigos.","Бес - один из врагов."
 "Infinite Swim","Infinite Swim","Natación infinita","Бесконечное плавание"
-"Interactables Color","Interactables Color","Color de los interactuables","Интерактивные предметы Цвет"
+"Interactables Color","Interactables Color","Color de los interactuables","Цвет интерактивных объектов"
 "Invert Y","Invert Y","Invertir Y","Инвертировать Y"
 "Jesus tap dancing Christ! The honeymoon period is over.
 This is where the pain begins.
@@ -485,15 +485,15 @@ Distancias cortas pero viajes largos","Маленькая спираль.
 ","Load
 ","Cargar","Загрузить"
 "Load Game","Load Game","Cargar Partida","Загрузить игру"
-"Load Pain","Load Pain","Dolor de carga","Нагрузка Боль"
-"Master Volume","Master Volume","Volumen maestro","Основной объем"
+"Load Pain","Load Pain","Cargar Dolor","Загрузить боль"
+"Master Volume","Master Volume","Volumen maestro","Общая громкость"
 "Matchmaking Region","Matchmaking Region","Región de emparejamiento","Регион подбора"
 "Max Framerate","Max Framerate","Velocidad de fotogramas máxima","Максимальная частота кадров"
 "Mesh LOD","Mesh LOD","LOD de malla","Сетка LOD"
 "Metrics Off","Metrics Off","Métricas desactivadas","Метрики выключены"
 "Monitor","Monitor","Monitor","Монитор"
 "Monke bar","Monke bar","barra de mono","Монке бар"
-"Mono Audio","Mono Audio","audio mono","Моно Аудио"
+"Mono Audio","Mono Audio","Audio mono","Моно Аудио"
 "More rain and light experiments.","More rain and light experiments.","Más experimentos de lluvia y luz.","Еще эксперименты с дождем и светом."
 "Motion Blur","Motion Blur","Desenfoque de movimiento","Размытие в движении"
 "Mouse Sensitivity","Mouse Sensitivity","Sensibilidad del ratón","Чувствительность мыши"
@@ -520,7 +520,7 @@ y ​​mi mamá era psicoanalítica""
 "No, you can't squeeze in here.
 ","No, you can't squeeze in here.
 ","No, no puedes meterte aquí.","Нет, здесь нельзя протиснуться."
-"Noclip Off","Noclip Off","Sin clip desactivado","Ноклип выключен"
+"Noclip Off","Noclip Off","Noclip desactivado","Ноклип выключен"
 "Nothing here yet.
 But there will be
 plenty of stuff later!
@@ -564,10 +564,10 @@ pero tienes que abrir una pestaña sin el océano)","ОКЕАНСКОЕ ИСПЫ
 "Options","Options","Opciones","Настройки"
 "Output Profile","Output Profile","Perfil de salida","Выходной профиль"
 "PUZZLE: shoot some ropes and the gate will open.","PUZZLE: shoot some ropes and the gate will open.","PUZZLE: dispara unas cuerdas y la puerta se abrirá.","ЗАГАДКА: выстрелите в веревки, и ворота откроются."
-"Performance","Performance","Actuación","Производительность"
+"Performance","Performance","Rendimiento","Производительность"
 "Photosensitivity Mode","Photosensitivity Mode","Modo de fotosensibilidad","Режим светочувствительности"
 "Play","Play","Jugar","Играть"
-"Positional Shadow Distance","Positional Shadow Distance","Distancia de sombra posicional","Позиционное расстояние тени"
+"Positional Shadow Distance","Positional Shadow Distance","Distancia de sombra posicional","Дальность позиционных теней"
 "Press CTRL to Crouch","Press CTRL to Crouch","Presione CTRL para agacharse","Нажмите CTRL, чтобы присесть"
 "Press F
 to turn on flashlight
@@ -577,7 +577,7 @@ to turn on flashlight
 para encender la linterna","Нажмите F
 , чтобы включить фонарик"
 "Press [Scan Scene Geometry] to inspect hierarchy.","Press [Scan Scene Geometry] to inspect hierarchy.","Presione [Escanear geometría de escena] para inspeccionar la jerarquía.","Нажмите [Сканировать геометрию сцены], чтобы проверить иерархию."
-"Primary","Primary","Primario","Начальный"
+"Primary","Primary","Primario","Основная"
 "Procedural rain
 16 layers","Procedural rain
 16 layers","Lluvia procesal
@@ -607,16 +607,16 @@ Kim Belair","Продюсеры
 Зои Куинн
 Ким Белэр"
 "Quality Preset","Quality Preset","Preajuste de calidad","Предустановка качества"
-"RESET","RESET","REINICIAR","ПЕРЕЗАГРУЗИТЬ"
+"RESET","RESET","REINICIAR","СБРОС"
 "Rain using standard normal maps","Rain using standard normal maps","Lluvia usando mapas normales estándar","Дождь с использованием стандартных карт нормалей"
 "Reduce Motion","Reduce Motion","Reducir el movimiento","Уменьшить движение"
 "Render Diagnostics Off","Render Diagnostics Off","Renderizar diagnóstico desactivado","Диагностика рендеринга выключена"
-"Renderer","Renderer","renderizador","Рендерер"
-"Reset","Reset","Reiniciar","Перезагрузить"
+"Renderer","Renderer","Renderizador","Рендерер"
+"Reset","Reset","Reiniciar","Сбросить"
 "Reset to Defaults","Reset to Defaults","Restablecer los valores predeterminados","Сброс к настройкам по умолчанию"
 "Resolution","Resolution","Resolución","Разрешение"
 "Resolution Scale","Resolution Scale","Escala de resolución","Масштаб разрешения"
-"Restart","Restart","Reanudar","Перезапуск"
+"Restart","Restart","Reiniciar","Перезапуск"
 "Restart Game","Restart Game","Reiniciar","Перезапустить игру"
 "Revolver Ocelot - Revolver Ocelot
 Videogames - were a mistake
@@ -675,7 +675,7 @@ Blast – с
 Игра – ВРЕМЯ!
 Император - ЗАЩИЩАЕТ!!!"
 "SAVE GAME","SAVE GAME","GUARDAR JUEGO","СОХРАНИТЬ ИГРУ"
-"SFX Volume","SFX Volume","Volumen de efectos especiales","Объем звуковых эффектов"
+"SFX Volume","SFX Volume","Volumen de efectos","Громкость звуковых эффектов"
 "SPIRAL!
 I'm gonna terrorize you with it
  until you start seeing them everywhere","SPIRAL!
@@ -691,18 +691,18 @@ hasta que empieces a verlos por todas partes","СПИРАЛЬ!
 "Scan Scene Geometry","Scan Scene Geometry","Escanear geometría de escena","Сканировать геометрию сцены"
 "Screen Space Reflections","Screen Space Reflections","Reflexiones del espacio de la pantalla","Отражения в пространстве экрана"
 "Screenfilter","Screenfilter","Filtro de pantalla","Экранный фильтр"
-"Secondary","Secondary","Secundario","вторичный"
+"Secondary","Secondary","Secundario","Дополнительная"
 "Select Level","Select Level","Seleccionar nivel","Выбрать уровень"
 "Shadow Quality","Shadow Quality","Calidad de la sombra","Качество теней"
 "Shadow Softness","Shadow Softness","Suavidad de las sombras","Мягкость теней"
 "Shoot me!","Shoot me!","¡Dispárame!","Стреляй в меня!"
 "Show Crosshair","Show Crosshair","Mostrar retícula","Показывать прицел"
-"Show Speaker Names","Show Speaker Names","Mostrar nombres de oradores","Показать имена докладчиков"
+"Show Speaker Names","Show Speaker Names","Mostrar nombres de hablantes","Показывать имена говорящих"
 "Simple Button Check","Simple Button Check","Verificación de botón simple","Простая проверка кнопок"
 "Simple Reflection to see ourselves in the mirror","Simple Reflection to see ourselves in the mirror","Reflexión Sencilla para vernos en el espejo","Простое отражение, чтобы увидеть себя в зеркале"
 "Simple Teleport","Simple Teleport","Teletransporte sencillo","Простой телепорт"
 "Some dude - DannyDeTour","Some dude - DannyDeTour","Algún tipo - DannyDeTour","Какой-то чувак - DannyDeTour"
-"Sorce-liek ladder. All the
+"Source-like ladder. All the
  good stuff is retained and you can actually dismount
 it without first playing
 Bethoven on your keyboard.
@@ -710,7 +710,7 @@ Bethoven on your keyboard.
 That fucking ladder in Route Canal in a room
 full of explosives and manhacks! Where you
 have to jump on tubes. BAD LADDER! Spank!
-But this one is good. Pats and hugs.","Sorce-liek ladder. All the
+But this one is good. Pats and hugs.","Source-like ladder. All the
  good stuff is retained and you can actually dismount
 it without first playing
 Bethoven on your keyboard.
@@ -718,29 +718,29 @@ Bethoven on your keyboard.
 That fucking ladder in Route Canal in a room
 full of explosives and manhacks! Where you
 have to jump on tubes. BAD LADDER! Spank!
-But this one is good. Pats and hugs.","Escalera parecida a una bruja. Todo lo bueno de
-se conserva y, de hecho, puedes desmontarlo
-sin necesidad de tocar primero
-Bethoven en tu teclado.
+But this one is good. Pats and hugs.","Escalera estilo Source. Todo lo bueno
+se conserva y puedes bajarte de ella
+sin tener que tocar primero
+Beethoven en tu teclado.
 *
 ¡Esa maldita escalera en Route Canal en una habitación
-llena de explosivos y hacks! Donde
-tienes que saltar sobre tubos. ¡MALA ESCALERA! ¡Azotar!
-Pero este es bueno. Palmaditas y abrazos.","Колдовская лестница. Все
-хорошие вещи сохраняются, и вы можете разобрать
-его, не играя предварительно
+llena de explosivos y manhacks! Donde
+tienes que saltar sobre tubos. ¡MALA ESCALERA! ¡Azote!
+Pero esta es buena. Palmaditas y abrazos.","Лестница в стиле Source. Все
+плюсы сохранены, и с нее реально можно слезть,
+не наигрывая предварительно
 Бетховена на клавиатуре.
 *
-Эта чертова лестница на Рут-Канале в комнате
-полной взрывчатки и всякой всячины! Где вам
-приходится прыгать по трубам. ПЛОХАЯ ЛЕСТНИЦА! Шлепать!
-Но этот хорош. Похлопывает и обнимает."
-"Speaker Name Color","Speaker Name Color","Color del nombre del altavoz","Имя динамика Цвет"
+Эта чертова лестница в Route Canal в комнате,
+полной взрывчатки и мэнхэков! Где
+приходится прыгать по трубам. ПЛОХАЯ ЛЕСТНИЦА! Ата-та!
+Но эта хорошая. Поглаживания и обнимашки."
+"Speaker Name Color","Speaker Name Color","Color del nombre del hablante","Цвет имени говорящего"
 "Still nothing.","Still nothing.","Todavía nada.","Все равно ничего."
-"Stop Trying","Stop Trying","deja de intentarlo","Хватит пытаться"
+"Stop Trying","Stop Trying","Deja de intentarlo","Хватит пытаться"
 "SubViewports","SubViewports","Subventanas","Подэкраны просмотра"
-"Subtitle BG Color","Subtitle BG Color","Subtítulo BG Color","Цвет фона субтитров"
-"Subtitle BG Opacity","Subtitle BG Opacity","Opacidad del fondo de pantalla del subtítulo","Непрозрачность фона субтитров"
+"Subtitle BG Color","Subtitle BG Color","Color de fondo de subtítulos","Цвет фона субтитров"
+"Subtitle BG Opacity","Subtitle BG Opacity","Opacidad del fondo de subtítulos","Непрозрачность фона субтитров"
 "Subtitle Size","Subtitle Size","Tamaño de subtítulo","Размер субтитров"
 "Subtitle Text Color","Subtitle Text Color","Color del texto del subtítulo","Цвет текста субтитров"
 "Suffering","Suffering","Sufrimiento","Страдания"
@@ -853,9 +853,9 @@ tiempos y audiencias modernas. Ahora se ve algo así.
 "The water is completely broken  tho cuz I'm tired","The water is completely broken  tho cuz I'm tired","El agua está completamente rota aunque estoy cansado.","Вода полностью ушла, потому что я устал"
 "There is nothing here. Go away!
 Press Q to noclip","There is nothing here. Go away!
-Press Q to noclip","No hay nada aquí. ¡Irse!
-Presiona Q para no recortar","Здесь ничего нет. Уходите!
-Чтобы отключить клип, нажмите Q."
+Press Q to noclip","No hay nada aquí. ¡Vete!
+Presiona Q para activar noclip","Здесь ничего нет. Уходите!
+Нажмите Q для noclip."
 "This button is useless.
  Just a test of the focus shader.","This button is useless.
  Just a test of the focus shader.","Este botón es inútil.
@@ -911,7 +911,7 @@ una espiral","Это тоже
 "Toggle Sprint","Toggle Sprint","Alternar carrera","Переключить спринт"
 "Tonemap","Tonemap","Mapa de tonos","Карта тонов"
 "Traversal Color","Traversal Color","Color transversal","Цвет прохождения"
-"Trigger Hurt - 25hp","Trigger Hurt - 25hp","Gatillo herido: 25 CV","Триггер Хурт - 25 л.с."
+"Trigger Hurt - 25hp","Trigger Hurt - 25hp","Activador de daño - 25 PS","Триггер урона - 25 ОЗ"
 "Trigger Look
 Stand in front of the text and then
 look at the text","Trigger Look
@@ -921,7 +921,7 @@ Párese frente al texto y luego
 mire el texto","Триггерный взгляд
 Встаньте перед текстом, а затем
 посмотрите на текст"
-"Trigger heal - 25hp","Trigger heal - 25hp","Curación del gatillo - 25 hp","Триггерное лечение - 25 хп."
+"Trigger heal - 25hp","Trigger heal - 25hp","Activador de curación - 25 PS","Триггер лечения - 25 ОЗ"
 "U MONKE NOW! U-U-UU-U-U-!!!
 AAAAAAAAAAAAAAAAAAA!!!!!","U MONKE NOW! U-U-UU-U-U-!!!
 AAAAAAAAAAAAAAAAAAA!!!!!","¡U MONKE AHORA! U-U-UU-U-U-!!!
@@ -937,8 +937,8 @@ Es un banco de pruebas de mis mecánicas de juego, no un nivel real.
 Construiré todo correctamente la próxima vez","Используйте NOCLIP (Q), если вы застряли.
 Это испытательный стенд моей игровой механики, а не реальный уровень.
 В следующий раз все построю правильно"
-"VSR","VSR","VSR","ВСР"
-"VSync","VSync","sincronización virtual","вертикальная синхронизация"
+"VRS","VRS","VRS","VRS"
+"VSync","VSync","Sincronización vertical","Вертикальная синхронизация"
 "Vibration","Vibration","Vibración","Вибрация"
 "Vision Assist","Vision Assist","Asistencia de visión","Помощь зрению"
 "Voice Volume","Voice Volume","Volumen de voz","Громкость голоса"
@@ -1001,7 +1001,7 @@ basura generada por IA.
 El objetivo es democratizar el desarrollo de juegos
 y ayudar a los novatos a aprender rápidamente los conceptos básicos de GD y LD.
 ***
-El verdadero HL3 solo puede ser fabricado por EE. UU.
+El verdadero HL3 solo puede ser hecho por NOSOTROS
 -
 ¡LA GENTE!","ДОБРО ПОЖАЛОВАТЬ! Добро пожаловать в хаб BellaSDK!
 Вы выбрали или были выбраны, чтобы попробовать эту
@@ -1157,7 +1157,7 @@ Presione Z para hacer zoom","Теперь вы можете свободно и�
 "^","^","^","^"
 "password is 0451","password is 0451","la contraseña es 0451","пароль 0451"
 "text","text","texto","текст"
-"v","v","v","в"
+"v","v","v","v"
 "Idle","Idle","Inactivo","Ожидание"
 "Out of range","Out of range","Fuera de alcance","Вне зоны досягаемости"
 "close","close","cerca","близко"
