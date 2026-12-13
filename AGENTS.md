@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Local development, linting, testing, and documentation commands for contributors and coding agents working in BellaSDK. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml` and `.github/workflows/ci-docs.yml`).
+Local development, linting, testing, documentation, and Git LFS validation commands for contributors and coding agents working in BellaSDK. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml`, `.github/workflows/ci-docs.yml`, and `.github/workflows/ci-lfs-check.yml`).
 
 ## 1. Python Environment Setup
 
@@ -103,3 +103,15 @@ In CI (`.github/workflows/ci-docs.yml`), the workflow generates `docs_md/` and `
 ```bash
 python -m mkdocs build
 ```
+
+## 6. Git LFS Validation (CI: `ci-lfs-check.yml`)
+
+Before committing binary assets (textures, audio, 3D models, videos, or any extension configured with `filter=lfs` in `.gitattributes`), run the Git LFS validator locally:
+
+```bash
+python3 tools/scripts/check_git_lfs.py
+```
+
+This script verifies that:
+- Every tracked regular file matching a `filter=lfs` extension in `.gitattributes` (matched case-insensitively) resolves `filter=lfs` via `git check-attr`.
+- Every non-empty tracked binary blob in the Git index is stored as a valid Git LFS v1 pointer rather than a raw binary blob.
