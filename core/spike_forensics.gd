@@ -35,6 +35,9 @@ const MAX_FRAME_NODES: int = 24
 ## Conversion factor from bytes to megabytes.
 const BYTES_PER_MB: float = 1048576.0
 
+## Maximum buffered JSONL lines retained in memory while a background flush is active.
+const MAX_WRITE_BUFFER_LINES: int = 512
+
 ## Whether forensic frame monitoring is active.
 var _enabled: bool = false
 
@@ -76,6 +79,12 @@ var _scope_starts_usec: Dictionary[StringName, int] = {}
 
 ## Accumulated durations in milliseconds for scopes completed this frame.
 var _scope_durations_ms: Dictionary[StringName, float] = {}
+
+## Active [WorkerThreadPool] task ID for single-flight async log flushes (-1 when idle).
+var _flush_task_id: int = -1
+
+## Cached flag indicating whether [constant LOG_DIR] has been created on disk.
+var _log_dir_ready: bool = false
 
 
 ## Initializes baseline counters, tree hooks, and debug-gated processing.
@@ -120,10 +129,13 @@ func _process(delta: float) -> void:
 	_clear_frame_buffers()
 	_snapshot_baselines()
 
+	_reap_completed_flush_task()
+
 	_flush_timer += delta
 	if _flush_timer >= FLUSH_INTERVAL_SEC and not _write_buffer.is_empty():
-		_flush_timer = 0.0
-		flush_to_disk()
+		if _flush_task_id == -1:
+			_flush_timer = 0.0
+			_dispatch_async_flush()
 
 
 ## Starts a lightweight microsecond timing scope for subsystem attribution.
@@ -202,31 +214,22 @@ func evaluate_frame_sample(frame_ms: float) -> Dictionary:
 	if _recent_spikes.size() > MAX_RECENT_SPIKES:
 		_recent_spikes.pop_front()
 
+	if _write_buffer.size() >= MAX_WRITE_BUFFER_LINES:
+		_write_buffer.remove_at(0)
 	_write_buffer.append(JSON.stringify(record))
 	spike_detected.emit(record)
 	return record
 
 
-## Flushes buffered JSONL spike records to disk with automatic log rotation.
+## Waits for any active background flush and synchronously writes remaining buffered lines.
 func flush_to_disk() -> void:
+	_await_active_flush_task()
 	if _write_buffer.is_empty():
 		return
 
-	DirAccess.make_dir_recursive_absolute(LOG_DIR)
-	_rotate_log_if_needed()
-
-	var mode: FileAccess.ModeFlags = (
-		FileAccess.READ_WRITE if FileAccess.file_exists(LOG_PATH) else FileAccess.WRITE
-	)
-	var file: FileAccess = FileAccess.open(LOG_PATH, mode)
-	if not file:
-		return
-
-	file.seek_end()
-	for line: String in _write_buffer:
-		file.store_line(line)
-	file.close()
-	_write_buffer.clear()
+	var batch: PackedStringArray = _write_buffer
+	_write_buffer = PackedStringArray()
+	_write_batch_to_disk(batch)
 
 
 ## Records a newly added node descriptor up to [constant MAX_FRAME_NODES].
@@ -293,17 +296,71 @@ func _get_active_scene_path() -> String:
 	return path if not path.is_empty() else String(tree.current_scene.name)
 
 
-## Rotates [constant LOG_PATH] to [constant BACKUP_LOG_PATH] when size exceeds limit.
-func _rotate_log_if_needed() -> void:
-	if not FileAccess.file_exists(LOG_PATH):
+## Swaps buffered lines into an isolated batch and dispatches a single-flight worker task.
+func _dispatch_async_flush() -> void:
+	if _write_buffer.is_empty() or _flush_task_id != -1:
 		return
-	var check_file: FileAccess = FileAccess.open(LOG_PATH, FileAccess.READ)
-	if not check_file:
+	var batch: PackedStringArray = _write_buffer
+	_write_buffer = PackedStringArray()
+	_flush_task_id = WorkerThreadPool.add_task(
+		_write_batch_to_disk.bind(batch), false, "SpikeForensicsFlush"
+	)
+
+
+## Finalizes the active background flush task if it has already completed.
+func _reap_completed_flush_task() -> void:
+	if _flush_task_id == -1:
 		return
-	var file_size: int = check_file.get_length()
-	check_file.close()
-	if file_size < MAX_LOG_BYTES:
+	if WorkerThreadPool.is_task_completed(_flush_task_id):
+		WorkerThreadPool.wait_for_task_completion(_flush_task_id)
+		_flush_task_id = -1
+
+
+## Blocks until the active background flush task completes and resets tracking state.
+func _await_active_flush_task() -> void:
+	if _flush_task_id == -1:
 		return
+	WorkerThreadPool.wait_for_task_completion(_flush_task_id)
+	_flush_task_id = -1
+
+
+## Writes an isolated JSONL batch to disk, caching directory readiness and rotating if needed.
+func _write_batch_to_disk(batch: PackedStringArray) -> void:
+	if batch.is_empty():
+		return
+
+	if not _log_dir_ready:
+		var dir_err: Error = DirAccess.make_dir_recursive_absolute(LOG_DIR)
+		if dir_err == OK:
+			_log_dir_ready = true
+
+	var mode: FileAccess.ModeFlags = (
+		FileAccess.READ_WRITE if FileAccess.file_exists(LOG_PATH) else FileAccess.WRITE
+	)
+	var file: FileAccess = FileAccess.open(LOG_PATH, mode)
+	if not file and _log_dir_ready:
+		var retry_err: Error = DirAccess.make_dir_recursive_absolute(LOG_DIR)
+		if retry_err == OK:
+			file = FileAccess.open(LOG_PATH, mode)
+	if not file:
+		return
+
+	if mode == FileAccess.READ_WRITE and file.get_length() >= MAX_LOG_BYTES:
+		file.close()
+		_rotate_log_files()
+		file = FileAccess.open(LOG_PATH, FileAccess.WRITE)
+		if not file:
+			return
+	else:
+		file.seek_end()
+
+	for line: String in batch:
+		file.store_line(line)
+	file.close()
+
+
+## Rotates [constant LOG_PATH] to [constant BACKUP_LOG_PATH], replacing any prior backup.
+func _rotate_log_files() -> void:
 	if FileAccess.file_exists(BACKUP_LOG_PATH):
 		DirAccess.remove_absolute(BACKUP_LOG_PATH)
 	DirAccess.rename_absolute(LOG_PATH, BACKUP_LOG_PATH)
