@@ -290,7 +290,7 @@ func play_death_sequence(death_state: int = DeathState.WALKING) -> void:
 	_stop_all_audio()
 	_skip_allowed = false
 	_is_dead = true
-	death_label.text = DEATH_MESSAGES.pick_random()
+	death_label.text = tr(DEATH_MESSAGES.pick_random())
 
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	_aspect = viewport_size.x / viewport_size.y

@@ -456,70 +456,92 @@ func _ensure_all_actions_registered() -> void:
 		GestureInputManager.rebuild_binding_cache()
 
 
+## Refreshes localized behavior labels, dropdown items, and action list on locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_populate_behavior_controls()
+		_create_control_list()
+
+
 ## Configures behavior dropdowns for crouch, sprint, and valve interactions.
 func _setup_behavior_controls() -> void:
 	print("UI: Configuring Input Behavior dropdowns.")
-	if is_instance_valid(crouch_mode_label):
-		crouch_mode_label.text = "Crouch Mode"
-	if is_instance_valid(sprint_mode_label):
-		sprint_mode_label.text = "Sprint Mode"
-	if is_instance_valid(valve_mode_label):
-		valve_mode_label.text = "Valve Turn Mode"
+	_populate_behavior_controls()
 
 	if is_instance_valid(crouch_mode_option):
-		crouch_mode_option.clear()
-		crouch_mode_option.add_item("Hold", 0)
-		crouch_mode_option.add_item("Toggle", 1)
-		var sc_val: Variant = GlobalSettings.get_setting("Gameplay", "crouch_mode", "Hold")
-		var sc: String = "Hold"
-		if sc_val is String:
-			sc = sc_val
-		crouch_mode_option.selected = 1 if sc == "Toggle" else 0
 		crouch_mode_option.item_selected.connect(
 			func(idx: int) -> void:
-				var m: String = crouch_mode_option.get_item_text(idx)
+				var m: String = SettingsControlHelpers.get_dropdown_canonical_value(
+					crouch_mode_option, idx
+				)
 				print("Settings: Changed Crouch Mode -> ", m)
 				GlobalSettings.save_setting("Gameplay", "crouch_mode", m)
 		)
 
 	if is_instance_valid(sprint_mode_option):
-		sprint_mode_option.clear()
-		sprint_mode_option.add_item("Hold", 0)
-		sprint_mode_option.add_item("Toggle", 1)
-		var ss_val: Variant = GlobalSettings.get_setting("Gameplay", "sprint_mode", "Hold")
-		var ss: String = "Hold"
-		if ss_val is String:
-			ss = ss_val
-		sprint_mode_option.selected = 1 if ss == "Toggle" else 0
 		sprint_mode_option.item_selected.connect(
 			func(idx: int) -> void:
-				var m: String = sprint_mode_option.get_item_text(idx)
+				var m: String = SettingsControlHelpers.get_dropdown_canonical_value(
+					sprint_mode_option, idx
+				)
 				print("Settings: Changed Sprint Mode -> ", m)
 				GlobalSettings.save_setting("Gameplay", "sprint_mode", m)
 		)
 
 	if is_instance_valid(valve_mode_option):
-		valve_mode_option.clear()
-		valve_mode_option.add_item("Hold", 0)
-		valve_mode_option.add_item("One-Time Press", 1)
-		valve_mode_option.add_item("Rapid Mash", 2)
-		var sv_val: Variant = GlobalSettings.get_setting("Gameplay", "valve_turn_mode", "Hold")
-		var sv: String = "Hold"
-		if sv_val is String:
-			sv = sv_val
-		match sv:
-			"One-Time Press":
-				valve_mode_option.selected = 1
-			"Rapid Mash":
-				valve_mode_option.selected = 2
-			_:
-				valve_mode_option.selected = 0
 		valve_mode_option.item_selected.connect(
 			func(idx: int) -> void:
-				var m: String = valve_mode_option.get_item_text(idx)
+				var m: String = SettingsControlHelpers.get_dropdown_canonical_value(
+					valve_mode_option, idx
+				)
 				print("Settings: Changed Valve Mode -> ", m)
 				GlobalSettings.save_setting("Gameplay", "valve_turn_mode", m)
 		)
+
+
+## Populates localized labels and canonical-metadata dropdown items for input behaviors.
+func _populate_behavior_controls() -> void:
+	if is_instance_valid(crouch_mode_label):
+		crouch_mode_label.set_meta("translation_key", "Crouch Mode")
+		crouch_mode_label.text = tr("Crouch Mode")
+	if is_instance_valid(sprint_mode_label):
+		sprint_mode_label.set_meta("translation_key", "Sprint Mode")
+		sprint_mode_label.text = tr("Sprint Mode")
+	if is_instance_valid(valve_mode_label):
+		valve_mode_label.set_meta("translation_key", "Valve Turn Mode")
+		valve_mode_label.text = tr("Valve Turn Mode")
+
+	if is_instance_valid(crouch_mode_option):
+		crouch_mode_option.clear()
+		crouch_mode_option.add_item(tr("Hold"), 0)
+		crouch_mode_option.set_item_metadata(0, "Hold")
+		crouch_mode_option.add_item(tr("Toggle"), 1)
+		crouch_mode_option.set_item_metadata(1, "Toggle")
+		var sc_val: Variant = GlobalSettings.get_setting("Gameplay", "crouch_mode", "Hold")
+		var sc: String = sc_val if sc_val is String else "Hold"
+		SettingsControlHelpers.select_dropdown_text(crouch_mode_option, sc)
+
+	if is_instance_valid(sprint_mode_option):
+		sprint_mode_option.clear()
+		sprint_mode_option.add_item(tr("Hold"), 0)
+		sprint_mode_option.set_item_metadata(0, "Hold")
+		sprint_mode_option.add_item(tr("Toggle"), 1)
+		sprint_mode_option.set_item_metadata(1, "Toggle")
+		var ss_val: Variant = GlobalSettings.get_setting("Gameplay", "sprint_mode", "Hold")
+		var ss: String = ss_val if ss_val is String else "Hold"
+		SettingsControlHelpers.select_dropdown_text(sprint_mode_option, ss)
+
+	if is_instance_valid(valve_mode_option):
+		valve_mode_option.clear()
+		valve_mode_option.add_item(tr("Hold"), 0)
+		valve_mode_option.set_item_metadata(0, "Hold")
+		valve_mode_option.add_item(tr("One-Time Press"), 1)
+		valve_mode_option.set_item_metadata(1, "One-Time Press")
+		valve_mode_option.add_item(tr("Rapid Mash"), 2)
+		valve_mode_option.set_item_metadata(2, "Rapid Mash")
+		var sv_val: Variant = GlobalSettings.get_setting("Gameplay", "valve_turn_mode", "Hold")
+		var sv: String = sv_val if sv_val is String else "Hold"
+		SettingsControlHelpers.select_dropdown_text(valve_mode_option, sv)
 
 
 ## Generates action list remapping items grouped by category.
@@ -532,7 +554,8 @@ func _create_control_list() -> void:
 
 	for category: String in ACTION_CATEGORIES.keys():
 		var category_title: Label = Label.new()
-		category_title.text = category
+		category_title.set_meta("translation_key", category)
+		category_title.text = tr(category)
 		category_title.theme_type_variation = "HeaderMedium"
 		action_list_container.add_child(category_title)
 
@@ -548,8 +571,10 @@ func _create_control_list() -> void:
 
 ## Creates a rebind row with primary and secondary slots.
 func _create_action_row(parent_grid: GridContainer, action: String) -> void:
+	var action_key: String = action.replace("_", " ").capitalize()
 	var action_label: Label = Label.new()
-	action_label.text = action.replace("_", " ").capitalize()
+	action_label.set_meta("translation_key", action_key)
+	action_label.text = tr(action_key)
 	action_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_label.size_flags_stretch_ratio = 2.0
 	parent_grid.add_child(action_label)
@@ -569,7 +594,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	clear_primary_btn.text = "✕"
 	clear_primary_btn.custom_minimum_size = Vector2(40.0, 0.0)
 	clear_primary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	clear_primary_btn.tooltip_text = "Clear primary binding"
+	clear_primary_btn.tooltip_text = tr("Clear primary binding")
 	parent_grid.add_child(clear_primary_btn)
 
 	var secondary_btn: Button = Button.new()
@@ -587,7 +612,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	clear_secondary_btn.text = "✕"
 	clear_secondary_btn.custom_minimum_size = Vector2(40.0, 0.0)
 	clear_secondary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	clear_secondary_btn.tooltip_text = "Clear secondary binding"
+	clear_secondary_btn.tooltip_text = tr("Clear secondary binding")
 	parent_grid.add_child(clear_secondary_btn)
 
 	clear_primary_btn.pressed.connect(
@@ -698,13 +723,13 @@ func _update_slot_button_text(button: Button, action: String, slot_index: int) -
 
 	var prefix: String = ""
 	if gesture == "hold" or action in HOLD_ACTIONS:
-		prefix = "Hold"
+		prefix = tr("Hold")
 	elif gesture == "double_tap":
 		prefix = "2x"
 	elif gesture == "double_tap_hold":
-		prefix = "2x Hold"
+		prefix = tr("2x Hold")
 	elif gesture == "mash":
-		prefix = "Mash"
+		prefix = tr("Mash")
 
 	if not prefix.is_empty():
 		var prefix_label: Label = Label.new()
@@ -756,7 +781,7 @@ func _on_remap_button_toggled(
 		target_slot_index = slot_index
 		_reset_gesture_state()
 		button.icon = null
-		button.text = "Press, Hold, 2x, Mash, or Chord..."
+		button.text = tr("Press, Hold, 2x, Mash, or Chord...")
 	else:
 		print("UI: Remap canceled for: ", action)
 		if remapping_button == button:
@@ -818,7 +843,7 @@ func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 		if _chord_events.size() > 1:
 			_chord_timer = CHORD_COMPLETION_WINDOW
 			if is_instance_valid(remapping_button):
-				remapping_button.text = "Chord detecting..."
+				remapping_button.text = tr("Chord detecting...")
 			return
 
 		if _pending_event == null or not _is_same_input(_pending_event, clean_event):
@@ -828,7 +853,7 @@ func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 			_hold_timer = 0.0
 			_multi_tap_timer = 0.0
 			if is_instance_valid(remapping_button):
-				remapping_button.text = "Holding..."
+				remapping_button.text = tr("Holding...")
 		else:
 			_press_count += 1
 			_is_candidate_pressed = true
@@ -836,10 +861,10 @@ func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 			if _press_count >= MASH_THRESHOLD_COUNT:
 				_multi_tap_timer = MULTI_TAP_TIME_WINDOW
 				if is_instance_valid(remapping_button):
-					remapping_button.text = ("Mashing (" + str(_press_count) + ")...")
+					remapping_button.text = tr("Mashing (%d)...") % _press_count
 			elif _press_count == 2:
 				if is_instance_valid(remapping_button):
-					remapping_button.text = "Holding 2x..."
+					remapping_button.text = tr("Holding 2x...")
 	else:
 		if _chord_events.size() > 1:
 			return
@@ -848,7 +873,7 @@ func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 			if _hold_timer < HOLD_TIME_THRESHOLD:
 				_multi_tap_timer = MULTI_TAP_TIME_WINDOW
 				if is_instance_valid(remapping_button):
-					remapping_button.text = "Waiting next tap..."
+					remapping_button.text = tr("Waiting next tap...")
 
 
 ## Finalizes chord keys sequence binding.

@@ -129,11 +129,28 @@ static func sync_button_row(
 	set_group_button_silent(mapping, resolved, fallback_key)
 
 
-## Selects the [OptionButton] item matching [param target_text].
+## Selects the [OptionButton] item matching [param target_text] by metadata or text.
 static func select_dropdown_text(dropdown: OptionButton, target_text: String) -> void:
 	if not is_instance_valid(dropdown):
 		return
 	for idx: int in range(dropdown.get_item_count()):
+		var meta: Variant = dropdown.get_item_metadata(idx)
+		if meta is String and meta == target_text:
+			dropdown.select(idx)
+			return
+	for idx: int in range(dropdown.get_item_count()):
 		if dropdown.get_item_text(idx) == target_text:
 			dropdown.select(idx)
 			return
+
+
+## Returns the canonical string stored in item metadata, falling back to item text.
+static func get_dropdown_canonical_value(dropdown: OptionButton, index: int) -> String:
+	if not is_instance_valid(dropdown) or index < 0 or index >= dropdown.get_item_count():
+		return ""
+	var meta: Variant = dropdown.get_item_metadata(index)
+	if meta is String:
+		var meta_str: String = meta
+		if not meta_str.is_empty():
+			return meta_str
+	return dropdown.get_item_text(index)

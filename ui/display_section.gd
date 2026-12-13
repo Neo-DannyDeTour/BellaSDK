@@ -125,6 +125,13 @@ func _configure_toggle_group(buttons: Array[Button]) -> void:
 		btn.add_theme_color_override("font_pressed_color", Color(0.7, 0.7, 0.7, 1.0))
 
 
+## Refreshes localized dropdown labels while preserving active selections.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_populate_dropdowns()
+		load_settings()
+
+
 ## Populates resolution, framerate cap, and monitor dropdown selectors.
 func _populate_dropdowns() -> void:
 	var screen_idx: int = GlobalSettings.get_setting_int("Settings", "screen_index", 0)
@@ -132,12 +139,13 @@ func _populate_dropdowns() -> void:
 
 	fps_options.clear()
 	for fps_label: String in VideoConfig.FPS_LIMITS.keys():
-		fps_options.add_item(fps_label)
+		fps_options.add_item(tr(fps_label))
+		fps_options.set_item_metadata(fps_options.get_item_count() - 1, fps_label)
 
 	monitor_options.clear()
 	var screen_count: int = maxi(DisplayServer.get_screen_count(), 1)
 	for idx: int in range(screen_count):
-		monitor_options.add_item("Monitor " + str(idx + 1))
+		monitor_options.add_item(tr("Monitor %d") % (idx + 1))
 
 
 ## Populates resolution dropdown including [param native_res] if not in [VideoConfig].
@@ -149,8 +157,10 @@ func _populate_resolution_dropdown(native_res: Vector2i) -> void:
 		if res_label == native_label:
 			has_native = true
 		resolution_options.add_item(res_label)
+		resolution_options.set_item_metadata(resolution_options.get_item_count() - 1, res_label)
 	if not has_native and native_res.x > 0 and native_res.y > 0:
 		resolution_options.add_item(native_label)
+		resolution_options.set_item_metadata(resolution_options.get_item_count() - 1, native_label)
 
 
 ## Connects UI widget signals using typed Callables.
@@ -205,7 +215,7 @@ func _update_vsync_buttons(active_vsync: int, display_mode: int) -> void:
 ## Selects the dropdown entry matching [param fps_cap].
 func _select_fps_option(fps_cap: int) -> void:
 	for idx: int in range(fps_options.get_item_count()):
-		var label: String = fps_options.get_item_text(idx)
+		var label: String = SettingsControlHelpers.get_dropdown_canonical_value(fps_options, idx)
 		if VideoConfig.FPS_LIMITS.get(label, -1) == fps_cap:
 			fps_options.select(idx)
 			return
@@ -213,10 +223,7 @@ func _select_fps_option(fps_cap: int) -> void:
 
 ## Selects the dropdown item matching [param target_text].
 func _select_dropdown_text(dropdown: OptionButton, target_text: String) -> void:
-	for idx: int in range(dropdown.get_item_count()):
-		if dropdown.get_item_text(idx) == target_text:
-			dropdown.select(idx)
-			return
+	SettingsControlHelpers.select_dropdown_text(dropdown, target_text)
 
 
 ## Handles display mode button selection and updates [GraphicsManager].
@@ -258,7 +265,9 @@ func _on_monitor_selected(index: int) -> void:
 
 ## Handles screen resolution selection and updates [GraphicsManager].
 func _on_resolution_selected(index: int) -> void:
-	var label: String = resolution_options.get_item_text(index)
+	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(
+		resolution_options, index
+	)
 	var res: Vector2i = _parse_resolution_label(label)
 	print("DisplaySection: Player selected resolution -> ", res)
 	GraphicsManager.set_resolution(res)
@@ -282,7 +291,7 @@ func _parse_resolution_label(label: String) -> Vector2i:
 
 ## Handles framerate limit selection and updates [GraphicsManager].
 func _on_fps_selected(index: int) -> void:
-	var label: String = fps_options.get_item_text(index)
+	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(fps_options, index)
 	var limit: int = VideoConfig.FPS_LIMITS.get(label, VideoConfig.DEFAULT_FPS)
 	print("DisplaySection: Player selected FPS cap -> ", limit)
 	GraphicsManager.set_setting("fps_limit", limit)
