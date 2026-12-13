@@ -19,6 +19,7 @@ var _shortcuts_dialog: AcceptDialog = null
 var _pending_export_node: Node = null
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _sync_snap_enabled: bool = true
+var _thicken_delete_backfaces: bool = false
 
 
 ## Initializes dock, left icon rail, gizmo plugin, shortcuts, brush tool, and 3D input.
@@ -52,6 +53,9 @@ func _enter_tree() -> void:
 	_dock.apply_arch_requested.connect(_on_apply_arch_requested)
 	_dock.subdivide_edge_requested.connect(_on_subdivide_edge_requested)
 	_dock.delete_face_requested.connect(_on_delete_face_requested)
+	_dock.flip_normals_requested.connect(_on_flip_normals_requested)
+	_dock.quick_thicken_requested.connect(_on_quick_thicken_requested)
+	_dock.thicken_delete_backfaces_toggled.connect(_on_thicken_delete_backfaces_toggled)
 	_dock.save_prefab_requested.connect(_on_save_prefab_requested)
 	_dock.save_prefab_confirmed.connect(_on_save_prefab_confirmed)
 	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
@@ -216,6 +220,14 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 			if _brush_tool.delete_selected_face_or_cut(get_undo_redo()):
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"flip_normals", key_event):
+		if _execute_flip_normals(false):
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	if _shortcuts.matches_event(&"quick_thicken", key_event):
+		if _execute_quick_thicken(false):
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
 	if _shortcuts.matches_event(&"save_prefab", key_event):
 		_on_save_prefab_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -381,6 +393,50 @@ func _on_delete_face_requested() -> void:
 	var ok: bool = _brush_tool.delete_selected_face_or_cut(get_undo_redo())
 	if not ok and is_instance_valid(_dock):
 		_dock.set_status_message("Select a face or cut to delete")
+
+
+func _on_flip_normals_requested() -> void:
+	_execute_flip_normals(true)
+
+
+func _on_quick_thicken_requested(delete_backfaces: bool) -> void:
+	_thicken_delete_backfaces = delete_backfaces
+	_execute_quick_thicken(true)
+
+
+func _on_thicken_delete_backfaces_toggled(enabled: bool) -> void:
+	_thicken_delete_backfaces = enabled
+
+
+## Flips normals on the selected brush or face and updates the dock status message.
+func _execute_flip_normals(show_missing_status: bool) -> bool:
+	if not is_instance_valid(_brush_tool):
+		return false
+	var ok: bool = _brush_tool.flip_selected_faces(get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Flipped face normals")
+		elif show_missing_status:
+			_dock.set_status_message("Select a MolotokBrush or face to flip")
+	return ok
+
+
+## Thickens the selected brush or face by [_grid_step] and updates the dock status message.
+func _execute_quick_thicken(show_missing_status: bool) -> bool:
+	if not is_instance_valid(_brush_tool):
+		return false
+	var delete_backfaces: bool = (
+		_dock.is_thicken_delete_backfaces_enabled()
+		if is_instance_valid(_dock)
+		else _thicken_delete_backfaces
+	)
+	var ok: bool = _brush_tool.thicken_selected_faces(_grid_step, delete_backfaces, get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Thickened by %sm" % String.num(_grid_step, 2))
+		elif show_missing_status:
+			_dock.set_status_message("Select a MolotokBrush or face to thicken")
+	return ok
 
 
 func _on_brush_cut_selected(

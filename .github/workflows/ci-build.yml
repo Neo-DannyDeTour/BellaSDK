@@ -39,7 +39,6 @@ jobs:
         uses: ./.github/actions/setup-godot-env
         with:
           include-templates: "true"
-          install-gdtoolkit: "false"
 
       - name: Create Export Directory
         run: mkdir -p "build/${{ matrix.artifact_name }}"

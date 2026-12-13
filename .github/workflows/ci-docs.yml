@@ -35,8 +35,6 @@ jobs:
 
       - name: Setup Godot Engine
         uses: ./.github/actions/setup-godot-env
-        with:
-          install-gdtoolkit: "false"
 
       - name: Install System Graphics Libraries
         run: |
