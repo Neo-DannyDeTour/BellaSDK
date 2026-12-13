@@ -29,9 +29,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements-docs.txt"
 
       - name: Install MkDocs Dependencies
-        run: pip install mkdocs mkdocs-material
+        run: pip install -r requirements-docs.txt
 
       - name: Install Godot Engine
         run: |
@@ -53,7 +55,7 @@ jobs:
 
       - name: Pre-import Godot Assets
         run: godot --headless --editor --quit || true
-      
+
       - name: Generate 3D Previews
         run: |
           mkdir -p docs_md/images/previews
