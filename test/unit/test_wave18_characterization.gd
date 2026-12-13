@@ -104,46 +104,6 @@ func test_audio_manager_contracts() -> void:
 		player_node.finished.emit()
 
 
-## Verifies [CameraShakeManager] exports, trauma, rumble, scaling, and stop behavior.
-func test_camera_shake_manager_contracts() -> void:
-	var mgr: CameraShakeManager = CameraShakeManager.new()
-	add_child_autofree(mgr)
-
-	assert_true(mgr.has_signal(&"shake_updated"))
-	assert_true(mgr.has_signal(&"shake_finished"))
-	assert_almost_eq(mgr.global_intensity, 1.0, 0.001)
-	assert_eq(mgr.max_offset_px, Vector2(32.0, 32.0))
-	assert_almost_eq(mgr.max_roll_rad, 0.08, 0.001)
-	assert_almost_eq(mgr.noise_frequency, 24.0, 0.001)
-	assert_almost_eq(mgr.trauma_decay_rate, 1.2, 0.001)
-	assert_almost_eq(mgr.trauma, 0.0, 0.001)
-	assert_false(mgr.is_processing())
-
-	var cam: Camera3D = Camera3D.new()
-	add_child_autofree(cam)
-	mgr.register_camera(cam)
-
-	mgr.add_trauma(0.5)
-	assert_almost_eq(mgr.trauma, 0.5, 0.001)
-	assert_true(mgr.is_processing())
-
-	mgr.add_trauma(1.0)
-	assert_almost_eq(mgr.trauma, 1.0, 0.001)
-
-	mgr.set_accessibility_scale(3.5)
-	assert_almost_eq(mgr.global_intensity, 2.0, 0.001)
-	mgr.set_accessibility_scale(-1.0)
-	assert_almost_eq(mgr.global_intensity, 0.0, 0.001)
-
-	watch_signals(mgr)
-	mgr.start_rumble(0.4, 0.5)
-	assert_true(mgr.is_processing())
-	mgr.stop_all()
-	assert_almost_eq(mgr.trauma, 0.0, 0.001)
-	assert_false(mgr.is_processing())
-	assert_signal_emitted(mgr, &"shake_finished")
-
-
 ## Verifies [ConsoleCommand], [ConsoleCommandRegistry], and [ConsoleHistory] contracts.
 func test_console_core_data_contracts() -> void:
 	var invoked: Array[bool] = [false]

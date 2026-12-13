@@ -2,13 +2,55 @@
 ## Volume managing pooled target instantiation, proximity sleep, and spawn cycling.
 ## Integrates [EditorTriggerVisualizer] for in-editor wireframe and bounds display.
 class_name TargetVolume
-extends Area3D
+extends EditorVolumeArea3D
 
 ## Defines target replenishment triggers based on time or elimination.
 enum SpawnMode { TIME_BASED, WAIT_FOR_KILL }
 
 ## Alias for the editor trigger visualizer geometry type enum.
 const SHAPE_TYPE: Variant = EditorTriggerVisualizer.ShapeType
+
+## Compatibility alias for [member shape_type].
+var visualizer_shape_type: int:
+	get:
+		return shape_type
+	set(value):
+		shape_type = value as EditorTriggerVisualizer.ShapeType
+
+## Compatibility alias for [member trigger_size].
+var volume_size: Vector3:
+	get:
+		return trigger_size
+	set(value):
+		trigger_size = value
+
+## Compatibility alias for [member trigger_offset].
+var volume_offset: Vector3:
+	get:
+		return trigger_offset
+	set(value):
+		trigger_offset = value
+
+## Compatibility alias for [member show_in_game].
+var show_visualizer_in_game: bool:
+	get:
+		return show_in_game
+	set(value):
+		show_in_game = value
+
+## Compatibility alias for [member trigger_color].
+var visualizer_color: Color:
+	get:
+		return trigger_color
+	set(value):
+		trigger_color = value
+
+## Compatibility alias for [member trigger_text].
+var visualizer_text: String:
+	get:
+		return trigger_text
+	set(value):
+		trigger_text = value
 
 @export_category("Target Spawner")
 
@@ -34,79 +76,6 @@ const SHAPE_TYPE: Variant = EditorTriggerVisualizer.ShapeType
 
 ## The absolute maximum number of targets this volume will ever spawn if not infinite.
 @export var total_targets_to_spawn: int = 10
-
-@export_category("Volume Bounds")
-## The shape drawn in the editor to represent the spawn volume.
-@export var visualizer_shape_type: int = EditorTriggerVisualizer.ShapeType.BOX:
-	set(value):
-		visualizer_shape_type = value
-		if is_inside_tree():
-			_update_visuals()
-
-## The 3D boundaries defining the area where targets can spawn.
-@export var volume_size: Vector3 = Vector3(2.0, 2.0, 2.0):
-	set(value):
-		volume_size = value
-		if is_inside_tree():
-			_update_visuals()
-
-## Local offset applied to both the collision shape and the visualizer node.
-@export var volume_offset: Vector3 = Vector3.ZERO:
-	set(value):
-		volume_offset = value
-		if is_inside_tree():
-			_update_visuals()
-
-@export_category("Visualizer Controls")
-
-## Controls whether the visualizer mesh and label remain visible during gameplay.
-@export var show_visualizer_in_game: bool = false:
-	set(value):
-		show_visualizer_in_game = value
-		if is_inside_tree():
-			_update_visuals()
-
-## Base tint and opacity applied to the volumetric inner fill in the editor.
-@export var visualizer_color: Color = Color(0.9, 0.5, 0.1, 0.25):
-	set(value):
-		visualizer_color = value
-		if is_inside_tree():
-			_update_visuals()
-
-## Edge color applied to the wireframe bounding cage and orientation arrow.
-@export var outline_color: Color = Color(1.0, 0.8, 0.3, 0.9):
-	set(value):
-		outline_color = value
-		if is_inside_tree():
-			_update_visuals()
-
-## Allows the visualizer to remain visible through walls and level geometry.
-@export var x_ray_mode: bool = false:
-	set(value):
-		x_ray_mode = value
-		if is_inside_tree():
-			_update_visuals()
-
-## Displays an arrow pointing along -Z indicating spawner orientation.
-@export var show_orientation: bool = true:
-	set(value):
-		show_orientation = value
-		if is_inside_tree():
-			_update_visuals()
-
-## Appends metric dimensions to the 3D billboard text label.
-@export var show_metric_dimensions: bool = true:
-	set(value):
-		show_metric_dimensions = value
-		if is_inside_tree():
-			_update_visuals()
-
-## The label shown on the visualizer in the editor.
-@export var visualizer_text: String = "TARGET SPAWNER":
-	set(value):
-		visualizer_text = value
-		if is_inside_tree():
-			_update_visuals()
 
 @export_category("Behavior")
 
@@ -141,10 +110,15 @@ var jump_timer: float = 0.0
 var targets_spawned_so_far: int = 0
 
 
+## Configures default debug visualizer label for target spawner volumes.
+func _init() -> void:
+	trigger_text = "TARGET SPAWNER"
+
+
 ## Initializes pool, sets collision layers, and synchronizes visual state.
 func _ready() -> void:
 	print("TargetVolume: Initializing target spawner volume: ", name)
-	_update_visuals()
+	super._ready()
 	if Engine.is_editor_hint():
 		set_process(false)
 		return
@@ -196,79 +170,6 @@ func _process(delta: float) -> void:
 
 	_handle_repositioning(delta)
 	_handle_spawning(delta)
-
-
-## Rebuilds collision shapes and visualizer meshes matching volume settings.
-func _update_visuals() -> void:
-	print("TargetVolume: _update_visuals() refreshing collision shape and meshes.")
-	if not is_inside_tree():
-		return
-
-	var col: CollisionShape3D = _get_collision_shape()
-	if is_instance_valid(col):
-		if visualizer_shape_type == EditorTriggerVisualizer.ShapeType.BOX:
-			if not col.shape is BoxShape3D:
-				col.shape = BoxShape3D.new()
-			else:
-				var dup: Resource = col.shape.duplicate()
-				col.shape = dup if dup is Shape3D else null
-			if is_instance_valid(col.shape):
-				col.shape.resource_local_to_scene = true
-				var box_shape: BoxShape3D = col.shape if col.shape is BoxShape3D else null
-				if is_instance_valid(box_shape):
-					box_shape.size = volume_size
-		elif visualizer_shape_type == EditorTriggerVisualizer.ShapeType.SPHERE:
-			if not col.shape is SphereShape3D:
-				col.shape = SphereShape3D.new()
-			else:
-				var dup: Resource = col.shape.duplicate()
-				col.shape = dup if dup is Shape3D else null
-			if is_instance_valid(col.shape):
-				col.shape.resource_local_to_scene = true
-				var sphere_shape: SphereShape3D = col.shape if col.shape is SphereShape3D else null
-				if is_instance_valid(sphere_shape):
-					sphere_shape.radius = volume_size.x * 0.5
-
-		col.position = volume_offset
-
-	var visual: EditorTriggerVisualizer = _get_visualizer()
-	if is_instance_valid(visual):
-		visual.shape_type = (visualizer_shape_type as EditorTriggerVisualizer.ShapeType)
-		visual.trigger_size = volume_size
-		visual.trigger_color = visualizer_color
-		visual.outline_color = outline_color
-		visual.x_ray_mode = x_ray_mode
-		visual.show_orientation = show_orientation
-		visual.show_metric_dimensions = show_metric_dimensions
-		visual.trigger_text = visualizer_text
-		visual.show_in_game = show_visualizer_in_game
-		visual.position = volume_offset
-
-
-## Safely resolves the child [CollisionShape3D] instance.
-func _get_collision_shape() -> CollisionShape3D:
-	var col: CollisionShape3D = (
-		get_node_or_null("CollisionShape3D")
-		if get_node_or_null("CollisionShape3D") is CollisionShape3D
-		else null
-	)
-	if not is_instance_valid(col):
-		for child: Node in get_children():
-			if child is CollisionShape3D:
-				return child as CollisionShape3D
-	return col
-
-
-## Safely retrieves the child [EditorTriggerVisualizer] node.
-func _get_visualizer() -> EditorTriggerVisualizer:
-	var visual: EditorTriggerVisualizer = (
-		get_node_or_null("EditorTriggerVisualizer") as EditorTriggerVisualizer
-	)
-	if not is_instance_valid(visual):
-		for child: Node in get_children():
-			if child is EditorTriggerVisualizer:
-				return child as EditorTriggerVisualizer
-	return visual
 
 
 ## Pre-instantiates targets into the inactive pool.
@@ -357,15 +258,15 @@ func _handle_spawning(delta: float) -> void:
 
 ## Calculates a randomized global point located inside the volume bounds.
 func _get_random_position() -> Vector3:
-	var local_spawn_pos: Vector3 = volume_offset
-	if visualizer_shape_type == EditorTriggerVisualizer.ShapeType.BOX:
-		var extents: Vector3 = volume_size * 0.5
+	var local_spawn_pos: Vector3 = trigger_offset
+	if shape_type == EditorTriggerVisualizer.ShapeType.BOX:
+		var extents: Vector3 = trigger_size * 0.5
 		var rand_x: float = randf_range(-extents.x, extents.x)
 		var rand_y: float = randf_range(-extents.y, extents.y)
 		var rand_z: float = randf_range(-extents.z, extents.z)
 		local_spawn_pos += Vector3(rand_x, rand_y, rand_z)
-	elif visualizer_shape_type == EditorTriggerVisualizer.ShapeType.SPHERE:
-		var radius: float = volume_size.x * 0.5
+	elif shape_type == EditorTriggerVisualizer.ShapeType.SPHERE:
+		var radius: float = trigger_size.x * 0.5
 		var u: float = randf()
 		var v: float = randf()
 		var theta: float = u * TAU
@@ -373,6 +274,12 @@ func _get_random_position() -> Vector3:
 		var r: float = pow(randf(), 1.0 / 3.0) * radius
 		var sin_phi: float = sin(phi)
 		local_spawn_pos += Vector3(r * sin_phi * cos(theta), r * sin_phi * sin(theta), r * cos(phi))
+	elif shape_type == EditorTriggerVisualizer.ShapeType.CYLINDER:
+		var cyl_radius: float = trigger_size.x * 0.5
+		var angle: float = randf() * TAU
+		var dist: float = sqrt(randf()) * cyl_radius
+		var rand_y: float = randf_range(-trigger_size.y * 0.5, trigger_size.y * 0.5)
+		local_spawn_pos += Vector3(cos(angle) * dist, rand_y, sin(angle) * dist)
 
 	return global_transform * local_spawn_pos
 
