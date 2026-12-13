@@ -127,11 +127,28 @@ func _on_play_pressed() -> void:
 	if raw_loader is LoadingScreen:
 		var loader: LoadingScreen = raw_loader as LoadingScreen
 		loader.level_scene_path = selected_chapter.scene_path
+		loader.transition_failed.connect(_on_loading_transition_failed)
 		get_tree().root.add_child(loader)
 	else:
 		print("ChapterScreen: Failed to cast scene to LoadingScreen; freeing instance.")
 		if is_instance_valid(raw_loader):
 			raw_loader.queue_free()
+		_reset_transition_state()
+
+
+## Resets interactive state when [LoadingScreen] reports a transition failure.
+func _on_loading_transition_failed(_target_path: String, _reason: String) -> void:
+	print("ChapterScreen: LoadingScreen reported transition failure; restoring menu controls.")
+	_reset_transition_state()
+
+
+## Restores chapter selection interactivity after a failed transition.
+func _reset_transition_state() -> void:
+	_is_transitioning = false
+	if is_instance_valid(play_button):
+		play_button.disabled = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
 ## Returns to previous menu or transitions via [SceneTransition].
