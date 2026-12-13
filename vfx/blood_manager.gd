@@ -38,6 +38,25 @@ const CAPSULE_SURFACE_OFFSET: float = 0.58
 ## Duration in seconds for blood decals to fade out via [Tween].
 const DECAL_FADE_DURATION: float = 8.0
 
+## Preloaded blood splatter albedo textures baked offline by tools/bake_decal_textures.gd.
+const SPLATTER_ALBEDO_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/vfx/blood/blood_splatter_0_albedo.png"),
+	preload("res://assets/vfx/blood/blood_splatter_1_albedo.png"),
+	preload("res://assets/vfx/blood/blood_splatter_2_albedo.png"),
+	preload("res://assets/vfx/blood/blood_splatter_3_albedo.png"),
+]
+
+## Preloaded blood splatter normal maps matching [constant SPLATTER_ALBEDO_TEXTURES].
+const SPLATTER_NORMAL_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/vfx/blood/blood_splatter_0_normal.png"),
+	preload("res://assets/vfx/blood/blood_splatter_1_normal.png"),
+	preload("res://assets/vfx/blood/blood_splatter_2_normal.png"),
+	preload("res://assets/vfx/blood/blood_splatter_3_normal.png"),
+]
+
+## Preloaded shared wet ORM texture providing low roughness specular sheen on blood decals.
+const WET_ORM_TEXTURE: Texture2D = preload("res://assets/vfx/blood/blood_wet_orm.png")
+
 ## Ring buffer of pre-instantiated directional hit spray emitters.
 var _hit_pool: Array[GPUParticles3D] = []
 
@@ -56,14 +75,14 @@ var _decal_pool: Array[Decal] = []
 ## Parallel array tracking active fade [Tween] instances per decal slot.
 var _decal_tweens: Array[Tween] = []
 
-## Startup-baked procedural blood splatter albedo textures.
-var _splatter_albedos: Array[ImageTexture] = []
+## Preloaded blood splatter albedo textures.
+var _splatter_albedos: Array[Texture2D] = []
 
-## Startup-baked procedural blood splatter normal maps.
-var _splatter_normals: Array[ImageTexture] = []
+## Preloaded blood splatter normal maps.
+var _splatter_normals: Array[Texture2D] = []
 
 ## Shared wet ORM texture providing low roughness specular sheen on decals.
-var _wet_orm_tex: ImageTexture = null
+var _wet_orm_tex: Texture2D = null
 
 ## Single reusable physics raycast query parameter object.
 var _ray_query: PhysicsRayQueryParameters3D = null
@@ -78,9 +97,9 @@ var _death_idx: int = 0
 var _decal_idx: int = 0
 
 
-## Bakes procedural textures, pre-allocates pools, and connects [Events] signal.
+## Loads pre-baked decal textures, pre-allocates pools, and connects [Events] signal.
 func _ready() -> void:
-	print("BloodManager: Pre-warming procedural blood textures and VFX pools.")
+	print("BloodManager: Pre-warming blood VFX pools with pre-baked decal textures.")
 	set_process(false)
 	set_physics_process(false)
 
@@ -89,12 +108,22 @@ func _ready() -> void:
 	_ray_query.collide_with_bodies = true
 	_ray_query.collide_with_areas = false
 
-	_bake_procedural_decal_textures()
+	_splatter_albedos.assign(SPLATTER_ALBEDO_TEXTURES)
+	_splatter_normals.assign(SPLATTER_NORMAL_TEXTURES)
+	_wet_orm_tex = WET_ORM_TEXTURE
 	_build_pools()
 
 	assert(_hit_pool.size() == HIT_POOL_SIZE, "BloodManager: Hit pool size mismatch.")
 	assert(_death_pool.size() == DEATH_POOL_SIZE, "BloodManager: Death pool size mismatch.")
 	assert(_decal_pool.size() == DECAL_POOL_SIZE, "BloodManager: Decal pool size mismatch.")
+	assert(
+		_splatter_albedos.size() == SPLATTER_VARIATIONS,
+		"BloodManager: Splatter albedo count mismatch."
+	)
+	assert(
+		_splatter_normals.size() == SPLATTER_VARIATIONS,
+		"BloodManager: Splatter normal count mismatch."
+	)
 
 	Events.blood_fx_requested.connect(_on_blood_fx_requested)
 
@@ -142,56 +171,6 @@ func _on_blood_fx_requested(hit_position: Vector3, shot_direction: Vector3, is_f
 		var entry_ray: Vector3 = (-dir * 0.55 + Vector3.DOWN * 0.45).normalized() * 4.0
 		_cast_and_place_decal(exit_pos, exit_ray, 1.35)
 		_cast_and_place_decal(entry_pos, entry_ray, 1.15)
-
-
-## Generates procedural radial splatter albedo, normal, and wet ORM textures in RAM.
-func _bake_procedural_decal_textures() -> void:
-	var orm_img: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
-	orm_img.fill(Color(1.0, 0.14, 0.0, 1.0))
-	_wet_orm_tex = ImageTexture.create_from_image(orm_img)
-
-	var noise: FastNoiseLite = FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.fractal_octaves = 3
-	noise.frequency = 0.065
-
-	var center: Vector2 = Vector2(TEX_SIZE * 0.5, TEX_SIZE * 0.5)
-	var max_radius: float = float(TEX_SIZE) * 0.46
-
-	for var_idx: int in range(SPLATTER_VARIATIONS):
-		noise.seed = 104729 + var_idx * 7919
-		var albedo_img: Image = Image.create(TEX_SIZE, TEX_SIZE, true, Image.FORMAT_RGBA8)
-		var bump_img: Image = Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGBA8)
-
-		for y: int in range(TEX_SIZE):
-			for x: int in range(TEX_SIZE):
-				var offset: Vector2 = Vector2(float(x), float(y)) - center
-				var dist: float = offset.length() / max_radius
-				var angle: float = atan2(offset.y, offset.x)
-
-				# Polar noise creates radial streaks and satellite droplets.
-				var streak_n: float = noise.get_noise_2d(
-					cos(angle) * 28.0 + float(var_idx * 19), sin(angle) * 28.0 + dist * 16.0
-				)
-				var detail_n: float = noise.get_noise_2d(float(x) * 1.4, float(y) * 1.4)
-				var threshold: float = 0.52 + streak_n * 0.34 + detail_n * 0.16
-				var mask: float = clampf((threshold - dist) * 6.5, 0.0, 1.0)
-
-				# Secondary outer satellite droplets near impact perimeter.
-				if mask <= 0.01 and dist < 0.92 and detail_n > 0.46 and streak_n > 0.15:
-					mask = clampf((detail_n - 0.46) * 4.0, 0.0, 0.95)
-
-				var thickness: float = clampf(mask * (1.1 - dist * 0.45), 0.0, 1.0)
-				var red_tone: float = lerpf(0.42, 0.14, thickness)
-				albedo_img.set_pixel(x, y, Color(red_tone, 0.008, 0.012, mask))
-				bump_img.set_pixel(x, y, Color(thickness, thickness, thickness, 1.0))
-
-		albedo_img.generate_mipmaps()
-		bump_img.bump_map_to_normal_map(3.2)
-		bump_img.generate_mipmaps()
-
-		_splatter_albedos.append(ImageTexture.create_from_image(albedo_img))
-		_splatter_normals.append(ImageTexture.create_from_image(bump_img))
 
 
 ## Instantiates and pre-warms all particle emitters and decal nodes at startup.
