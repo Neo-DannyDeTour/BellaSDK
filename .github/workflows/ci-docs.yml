@@ -35,7 +35,7 @@ jobs:
 
       - name: Install Godot Engine
         run: |
-          GODOT_VERSION="4.3-stable"
+          GODOT_VERSION="4.8-stable"
           wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
           unzip -q Godot_v${GODOT_VERSION}_linux.x86_64.zip
           mv Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot

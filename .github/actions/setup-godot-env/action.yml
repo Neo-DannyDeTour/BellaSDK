@@ -4,7 +4,7 @@ inputs:
   godot-version:
     description: "Godot Engine Version"
     required: false
-    default: "4.7.1"
+    default: "4.8.0"
   include-templates:
     description: "Download export templates"
     required: false

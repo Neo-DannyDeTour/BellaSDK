@@ -42,7 +42,7 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
         with:
-          godot-version: "4.7.1"
+          godot-version: "4.8.0"
 
       - name: Install GUT Addon
         shell: bash
