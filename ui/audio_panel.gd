@@ -150,28 +150,32 @@ func _connect_subtitle_signals() -> void:
 					_request_preview_subtitle()
 		)
 
-	_connect_custom_slider(
+	SettingsSliderBinder.bind_slider(
 		sub_size_slider,
 		sub_size_input,
 		"subtitle_size",
 		12.0,
 		48.0,
+		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
 		"Accessibility",
 		true,
+		0.0,
 		func(val: float) -> void:
 			if is_instance_valid(Events) and Events.has_signal(&"subtitle_size_changed"):
 				Events.subtitle_size_changed.emit(val)
 			_request_preview_subtitle()
 	)
 
-	_connect_custom_slider(
+	SettingsSliderBinder.bind_slider(
 		sub_bg_opacity_slider,
 		sub_bg_opacity_input,
 		"subtitle_bg_opacity",
 		0.0,
 		100.0,
+		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
 		"Accessibility",
 		true,
+		0.0,
 		func(val: float) -> void:
 			var alpha: float = clampf(val / 100.0, 0.0, 1.0)
 			if is_instance_valid(Events) and Events.has_signal(&"subtitle_bg_opacity_changed"):
@@ -241,19 +245,17 @@ func _load_subtitle_mirrors() -> void:
 		var en: bool = GlobalSettings.get_setting_bool("Accessibility", "subtitles_enabled", true)
 		enable_subs_toggle.set_pressed_no_signal(en)
 
-	if is_instance_valid(sub_size_slider):
-		var s_val: float = GlobalSettings.get_setting_float("Accessibility", "subtitle_size", 24.0)
-		sub_size_slider.set_value_no_signal(s_val)
-		if is_instance_valid(sub_size_input):
-			sub_size_input.text = str(int(s_val))
-
-	if is_instance_valid(sub_bg_opacity_slider):
-		var op: float = GlobalSettings.get_setting_float(
-			"Accessibility", "subtitle_bg_opacity", 50.0
-		)
-		sub_bg_opacity_slider.set_value_no_signal(op)
-		if is_instance_valid(sub_bg_opacity_input):
-			sub_bg_opacity_input.text = str(int(op))
+	SettingsSliderBinder.load_slider(
+		sub_size_slider, sub_size_input, "subtitle_size", 24.0, "Accessibility", true
+	)
+	SettingsSliderBinder.load_slider(
+		sub_bg_opacity_slider,
+		sub_bg_opacity_input,
+		"subtitle_bg_opacity",
+		50.0,
+		"Accessibility",
+		true
+	)
 
 
 ## Binds slider and LineEdit pairs for volume adjustments.
@@ -265,71 +267,6 @@ func _connect_audio_adjustment(slider: HSlider, input_box: LineEdit, bus_name: S
 	input_box.text_submitted.connect(_on_volume_input_submitted.bind(bus_name, slider))
 	input_box.focus_entered.connect(_on_volume_focus_entered.bind(input_box))
 	input_box.focus_exited.connect(_on_volume_focus_exited.bind(input_box, slider, bus_name))
-
-
-## Connects synchronized slider and LineEdit pairs for custom properties.
-func _connect_custom_slider(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_v: float,
-	max_v: float,
-	section: String,
-	is_int: bool,
-	apply_cb: Callable
-) -> void:
-	if is_instance_valid(slider):
-		slider.min_value = min_v
-		slider.max_value = max_v
-		slider.value_changed.connect(
-			func(val: float) -> void:
-				if is_instance_valid(input_box) and not input_box.has_focus():
-					input_box.text = (str(int(val)) if is_int else ("%.2f" % val))
-				apply_cb.call(val)
-		)
-		slider.drag_ended.connect(
-			func(changed: bool) -> void:
-				if changed:
-					print("Audio: Saved ", key, " -> ", slider.value)
-					GlobalSettings.save_setting(section, key, slider.value)
-		)
-
-	if is_instance_valid(input_box):
-		input_box.focus_entered.connect(
-			func() -> void:
-				input_box.set_meta("pre_focus_text", input_box.text)
-				input_box.text = ""
-		)
-		input_box.text_submitted.connect(
-			func(txt: String) -> void:
-				var trimmed: String = txt.strip_edges()
-				var fallback: String = str(input_box.get_meta("pre_focus_text", ""))
-				if trimmed.is_empty() or not trimmed.is_valid_float():
-					input_box.text = fallback
-				else:
-					var c_val: float = clampf(trimmed.to_float(), min_v, max_v)
-					input_box.text = (str(int(c_val)) if is_int else ("%.2f" % c_val))
-					print("Audio: Manually entered ", key, " -> ", c_val)
-					GlobalSettings.save_setting(section, key, c_val)
-					if is_instance_valid(slider):
-						slider.value = c_val
-				input_box.release_focus()
-		)
-		input_box.focus_exited.connect(
-			func() -> void:
-				var trimmed: String = input_box.text.strip_edges()
-				var fallback: String = str(input_box.get_meta("pre_focus_text", ""))
-				if trimmed.is_empty() or not trimmed.is_valid_float():
-					input_box.text = fallback
-				else:
-					var c_val: float = clampf(trimmed.to_float(), min_v, max_v)
-					input_box.text = (str(int(c_val)) if is_int else ("%.2f" % c_val))
-					if is_instance_valid(slider):
-						if not is_equal_approx(slider.value, c_val):
-							print("Audio: Saved ", key, " on defocus: ", c_val)
-							GlobalSettings.save_setting(section, key, c_val)
-							slider.value = c_val
-		)
 
 
 ## Loads persisted audio volumes from storage.

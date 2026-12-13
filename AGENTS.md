@@ -1,9 +1,23 @@
-# BellaSDK Agent & Local Verification Guide
+# AGENTS.md
+
+Guidelines for contributors and automated agents working in BellaSDK.
 
 ## Engine & CI Version Pin
 
 - **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
-- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8.0"`, resolved by `chickensoft-games/setup-godot@v2` to `4.8-stable`). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
+- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8"`, downloading and caching `4.8-stable` Linux binaries and optional export templates from GitHub releases). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
+
+## Git LFS Validation
+
+Before committing binary assets (textures, audio, 3D models, videos, or any extension configured with `filter=lfs` in `.gitattributes`), run the Git LFS validator locally:
+
+```bash
+python3 tools/scripts/check_git_lfs.py
+```
+
+This script verifies that:
+- Every tracked regular file matching a `filter=lfs` extension in `.gitattributes` (matched case-insensitively) resolves `filter=lfs` via `git check-attr`.
+- Every non-empty tracked binary blob in the Git index is stored as a valid Git LFS v1 pointer rather than a raw binary blob.
 
 ## GDScript Formatting & Linting
 

@@ -52,6 +52,23 @@ const PROP_DISABLED: StringName = &"disabled"
 ## Whether to automatically build the shield on [method _ready].
 @export var auto_generate: bool = true
 
+## Whether to free this node after the destruction explosion finishes.
+@export var free_on_explode: bool = true
+
+
+## Cached geodesic geometry and collision template shared across shields with matching settings.
+class _ShieldGeometryTemplate:
+	extends RefCounted
+	var positions: Array[Vector3] = []
+	var normals: Array[Vector3] = []
+	var bases: Array[Basis] = []
+	var meshes: Array[ArrayMesh] = []
+	var shapes: Array[ConvexPolygonShape3D] = []
+
+
+## Process-wide cache of computed geodesic templates keyed by (subdivisions, quantized radius).
+static var _geometry_cache: Dictionary[Vector2i, _ShieldGeometryTemplate] = {}
+
 ## Current health remaining before shield collapse.
 var current_health: int = 100
 
@@ -87,6 +104,11 @@ var _screen_notifier: VisibleOnScreenNotifier3D
 
 ## Flag preventing further damage once health reaches zero.
 var _is_destroyed: bool = false
+
+
+## Clears the static geodesic geometry and collision cache.
+static func clear_geometry_cache() -> void:
+	_geometry_cache.clear()
 
 
 ## Initializes collision layers, builds dual geodesic tiles, and activates shield.
@@ -142,8 +164,10 @@ func generate_shield() -> void:
 	print("HexShield: Starting outward generation from seed hexagon.")
 	if is_instance_valid(_master_tween):
 		_master_tween.kill()
+		_master_tween = null
 	if is_instance_valid(_wave_tween):
 		_wave_tween.kill()
+		_wave_tween = null
 
 	var total_count: int = _tile_meshes.size()
 	var active_count: int = roundi(float(total_count) * coverage)
@@ -152,6 +176,7 @@ func generate_shield() -> void:
 		var kill_tw: Tween = _tile_tweens[i]
 		if is_instance_valid(kill_tw):
 			kill_tw.kill()
+		_tile_tweens[i] = null
 		var mesh_inst: MeshInstance3D = _tile_meshes[i]
 		mesh_inst.visible = false
 		mesh_inst.scale = Vector3.ONE * 0.001
@@ -166,11 +191,65 @@ func generate_shield() -> void:
 	_master_tween = Utilities.reset_tween(self, _master_tween)
 	if _master_tween == null:
 		return
+	_master_tween.set_parallel(true)
 	var step_delay: float = generation_duration / float(maxi(active_count, 1))
 
 	for i: int in range(active_count):
 		var start_time: float = float(i) * step_delay
-		_master_tween.parallel().tween_callback(_spawn_single_tile.bind(i)).set_delay(start_time)
+		var mesh_inst: MeshInstance3D = _tile_meshes[i]
+		_master_tween.tween_callback(_activate_spawn_tile.bind(i)).set_delay(start_time)
+		(
+			_master_tween
+			. tween_property(mesh_inst, "scale", Vector3.ONE, 0.18)
+			. from(Vector3.ONE * 0.001)
+			. set_trans(Tween.TRANS_BACK)
+			. set_ease(Tween.EASE_OUT)
+			. set_delay(start_time)
+		)
+		(
+			_master_tween
+			. tween_method(_set_tile_hit_intensity.bind(mesh_inst), 0.85, 0.0, 0.25)
+			. set_delay(start_time)
+		)
+
+
+## Halts all active tweens, hides all tiles, and disables all tile colliders for pooling reuse.
+func deactivate_for_reuse() -> void:
+	if is_instance_valid(_master_tween):
+		_master_tween.kill()
+	_master_tween = null
+	if is_instance_valid(_wave_tween):
+		_wave_tween.kill()
+	_wave_tween = null
+
+	for i: int in range(_tile_tweens.size()):
+		var active_tw: Tween = _tile_tweens[i]
+		if is_instance_valid(active_tw):
+			active_tw.kill()
+		_tile_tweens[i] = null
+
+	for i: int in range(_tile_meshes.size()):
+		_tile_meshes[i].visible = false
+	for i: int in range(_tile_shapes.size()):
+		_tile_shapes[i].set_deferred(PROP_DISABLED, true)
+
+
+## Restores health, destroyed state, tile transforms, and shader parameters before redeploy.
+func reset_for_reuse(new_max_health: int) -> void:
+	deactivate_for_reuse()
+	max_health = maxi(new_max_health, 1)
+	current_health = max_health
+	_is_destroyed = false
+
+	for i: int in range(_tile_meshes.size()):
+		var mesh_inst: MeshInstance3D = _tile_meshes[i]
+		mesh_inst.visible = false
+		mesh_inst.scale = Vector3.ONE * 0.001
+		mesh_inst.position = _tile_positions[i]
+		mesh_inst.basis = _tile_bases[i]
+		mesh_inst.set_instance_shader_parameter(PARAM_HIT_INTENSITY, 0.0)
+		mesh_inst.set_instance_shader_parameter(PARAM_DAMAGE_RATIO, 0.0)
+		mesh_inst.set_instance_shader_parameter(PARAM_OPACITY, 1.0)
 
 
 ## Processes incoming weapon or projectile hits, jittering impact tile and rippling wave.
@@ -221,38 +300,22 @@ func _apply_coverage_immediate() -> void:
 		_tile_shapes[i].set_deferred(PROP_DISABLED, not is_active)
 
 
-## Activates and animates a single tile popping into place during generation.
-func _spawn_single_tile(tile_idx: int) -> void:
+## Reveals a single tile and enables its collider when its staggered spawn delay elapses.
+func _activate_spawn_tile(tile_idx: int) -> void:
 	if _is_destroyed or tile_idx < 0 or tile_idx >= _tile_meshes.size():
 		return
 
 	var mesh_inst: MeshInstance3D = _tile_meshes[tile_idx]
-	var shape_node: CollisionShape3D = _tile_shapes[tile_idx]
 	mesh_inst.visible = true
-	shape_node.set_deferred(PROP_DISABLED, false)
 	mesh_inst.set_instance_shader_parameter(PARAM_OPACITY, 1.0)
 	mesh_inst.set_instance_shader_parameter(PARAM_HIT_INTENSITY, 0.85)
+	_tile_shapes[tile_idx].set_deferred(PROP_DISABLED, false)
 
-	var tw: Tween = Utilities.reset_tween(self, _tile_tweens[tile_idx])
-	_tile_tweens[tile_idx] = tw
-	if tw == null:
-		return
-	tw.set_parallel(true)
-	(
-		tw
-		. tween_property(mesh_inst, "scale", Vector3.ONE, 0.18)
-		. from(Vector3.ONE * 0.001)
-		. set_trans(Tween.TRANS_BACK)
-		. set_ease(Tween.EASE_OUT)
-	)
-	tw.tween_method(
-		func(val: float) -> void:
-			if is_instance_valid(mesh_inst):
-				mesh_inst.set_instance_shader_parameter(PARAM_HIT_INTENSITY, val),
-		0.85,
-		0.0,
-		0.25
-	)
+
+## Updates a tile's hit intensity shader parameter if its mesh instance is still valid.
+func _set_tile_hit_intensity(val: float, mesh_inst: MeshInstance3D) -> void:
+	if is_instance_valid(mesh_inst):
+		mesh_inst.set_instance_shader_parameter(PARAM_HIT_INTENSITY, val)
 
 
 ## Locates the nearest visible tile to a world-space impact point using squared distance.
@@ -409,7 +472,7 @@ func _explode_shield() -> void:
 
 	_master_tween = Utilities.reset_tween(self, _master_tween)
 	if _master_tween == null:
-		queue_free()
+		_finish_explode()
 		return
 	_master_tween.set_parallel(true)
 	var has_visible_tiles: bool = false
@@ -461,13 +524,48 @@ func _explode_shield() -> void:
 		)
 
 	if has_visible_tiles:
-		_master_tween.chain().tween_callback(queue_free)
+		_master_tween.chain().tween_callback(_finish_explode)
 	else:
+		_finish_explode()
+
+
+## Completes shield explosion by freeing standalone instances or detaching reusable instances.
+func _finish_explode() -> void:
+	if free_on_explode:
 		queue_free()
+		return
+
+	deactivate_for_reuse()
+	var parent_node: Node = get_parent()
+	if is_instance_valid(parent_node):
+		parent_node.remove_child(self)
 
 
-## Constructs the subdivided icosahedron dual and spawns child meshes and colliders.
+## Constructs or reuses cached geodesic dual geometry and spawns child meshes and colliders.
 func _build_polyhedron_tiles() -> void:
+	_tile_meshes.clear()
+	_tile_shapes.clear()
+	_tile_positions.clear()
+	_tile_normals.clear()
+	_tile_bases.clear()
+	_tile_tweens.clear()
+
+	var cache_key: Vector2i = Vector2i(subdivisions, roundi(radius * 1000.0))
+	var template: _ShieldGeometryTemplate = null
+	if Engine.is_editor_hint():
+		_geometry_cache.erase(cache_key)
+		template = _compute_geometry_template()
+	elif _geometry_cache.has(cache_key):
+		template = _geometry_cache[cache_key]
+	else:
+		template = _compute_geometry_template()
+		_geometry_cache[cache_key] = template
+
+	_instantiate_tiles_from_template(template)
+
+
+## Computes geodesic dual tile transforms, meshes, and convex hulls for current settings.
+func _compute_geometry_template() -> _ShieldGeometryTemplate:
 	var phi: float = (1.0 + sqrt(5.0)) * 0.5
 	var verts: Array[Vector3] = [
 		Vector3(-1.0, phi, 0.0).normalized(),
@@ -598,11 +696,43 @@ func _build_polyhedron_tiles() -> void:
 			return dist_a < dist_b
 	)
 
+	var template: _ShieldGeometryTemplate = _ShieldGeometryTemplate.new()
 	for sorted_idx: int in order:
 		var normal: Vector3 = verts[sorted_idx]
 		var corners: Array[Vector3] = []
 		corners.assign(incident_centroids[sorted_idx])
-		_create_tile_node(normal, corners)
+		_append_tile_to_template(template, normal, corners)
+	return template
+
+
+## Instantiates child [MeshInstance3D] and [CollisionShape3D] nodes from a cached template.
+func _instantiate_tiles_from_template(template: _ShieldGeometryTemplate) -> void:
+	var tile_count: int = template.meshes.size()
+	for i: int in range(tile_count):
+		var tile_center: Vector3 = template.positions[i]
+		var tile_basis: Basis = template.bases[i]
+
+		var mesh_inst: MeshInstance3D = MeshInstance3D.new()
+		mesh_inst.mesh = template.meshes[i]
+		mesh_inst.material_override = _shared_material
+		mesh_inst.layers = RENDER_LAYER_ENV
+		mesh_inst.position = tile_center
+		mesh_inst.basis = tile_basis
+		mesh_inst.set_instance_shader_parameter(PARAM_OPACITY, 1.0)
+		add_child(mesh_inst)
+
+		var col_shape: CollisionShape3D = CollisionShape3D.new()
+		col_shape.shape = template.shapes[i]
+		col_shape.position = tile_center
+		col_shape.basis = tile_basis
+		add_child(col_shape)
+
+		_tile_meshes.append(mesh_inst)
+		_tile_shapes.append(col_shape)
+		_tile_positions.append(tile_center)
+		_tile_normals.append(template.normals[i])
+		_tile_bases.append(tile_basis)
+		_tile_tweens.append(null)
 
 
 ## Rotates the vertex cloud so a 6-sided hexagon sits directly at [constant Vector3.FORWARD].
@@ -642,8 +772,10 @@ func _get_midpoint_index(
 	return new_idx
 
 
-## Builds a single tile [MeshInstance3D] and [CollisionShape3D] from its dual corners.
-func _create_tile_node(normal: Vector3, raw_corners: Array[Vector3]) -> void:
+## Builds a single tile [ArrayMesh] and [ConvexPolygonShape3D] and appends it to [param template].
+func _append_tile_to_template(
+	template: _ShieldGeometryTemplate, normal: Vector3, raw_corners: Array[Vector3]
+) -> void:
 	var up_ref: Vector3 = Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
 	var tile_basis: Basis = Basis.looking_at(-normal, up_ref)
 	var inv_basis: Basis = tile_basis.inverse()
@@ -683,14 +815,6 @@ func _create_tile_node(normal: Vector3, raw_corners: Array[Vector3]) -> void:
 		st.add_vertex(local_corners[next_i])
 
 	var array_mesh: ArrayMesh = st.commit()
-	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-	mesh_inst.mesh = array_mesh
-	mesh_inst.material_override = _shared_material
-	mesh_inst.layers = RENDER_LAYER_ENV
-	mesh_inst.position = tile_center
-	mesh_inst.basis = tile_basis
-	mesh_inst.set_instance_shader_parameter(PARAM_OPACITY, 1.0)
-	add_child(mesh_inst)
 
 	var hull_points: PackedVector3Array = PackedVector3Array()
 	for i: int in range(corner_count):
@@ -701,15 +825,8 @@ func _create_tile_node(normal: Vector3, raw_corners: Array[Vector3]) -> void:
 	var convex_shape: ConvexPolygonShape3D = ConvexPolygonShape3D.new()
 	convex_shape.points = hull_points
 
-	var col_shape: CollisionShape3D = CollisionShape3D.new()
-	col_shape.shape = convex_shape
-	col_shape.position = tile_center
-	col_shape.basis = tile_basis
-	add_child(col_shape)
-
-	_tile_meshes.append(mesh_inst)
-	_tile_shapes.append(col_shape)
-	_tile_positions.append(tile_center)
-	_tile_normals.append(normal)
-	_tile_bases.append(tile_basis)
-	_tile_tweens.append(null)
+	template.positions.append(tile_center)
+	template.normals.append(normal)
+	template.bases.append(tile_basis)
+	template.meshes.append(array_mesh)
+	template.shapes.append(convex_shape)

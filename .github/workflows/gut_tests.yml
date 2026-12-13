@@ -18,8 +18,6 @@ jobs:
 
       - name: "⚙️ Setup Godot Engine"
         uses: ./.github/actions/setup-godot-env
-        with:
-          install-gdtoolkit: "false"
 
       - name: "📥 Install GUT Addon"
         shell: bash
