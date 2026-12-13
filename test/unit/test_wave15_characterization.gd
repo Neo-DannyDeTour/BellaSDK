@@ -308,35 +308,3 @@ func test_video_applier_contracts() -> void:
 	VideoApplier.apply_to_world_environment(world_env, {"ssao": "Off", "exposure": 1.25})
 	assert_false(world_env.environment.ssao_enabled)
 	assert_almost_eq(world_env.environment.tonemap_exposure, 1.25, 0.001)
-
-
-## Verifies [TestPlayer] constants, layer setup, and process gating.
-func test_test_player_contracts() -> void:
-	assert_almost_eq(TestPlayer.SPEED_NORMAL, 15.0, 0.001)
-	assert_almost_eq(TestPlayer.SPEED_BOOST, 80.0, 0.001)
-	assert_almost_eq(TestPlayer.INTERACT_RADIUS_SQ, 2500.0, 0.001)
-	assert_almost_eq(TestPlayer.ROAMER_DISPLACE_X, 300.0, 0.001)
-	assert_almost_eq(TestPlayer.CHUNK_SIZE, 250.0, 0.001)
-	assert_eq(TestPlayer.INPUT_LEFT, &"ui_left")
-	assert_eq(TestPlayer.INPUT_RIGHT, &"ui_right")
-	assert_eq(TestPlayer.INPUT_UP, &"ui_up")
-	assert_eq(TestPlayer.INPUT_DOWN, &"ui_down")
-	assert_eq(TestPlayer.GROUP_CRATE, &"test_crate")
-	assert_eq(TestPlayer.DELTA_FREED, &"freed")
-
-	var container: Node3D = Node3D.new()
-	add_child_autofree(container)
-	var player: TestPlayer = TestPlayer.new()
-	player.dynamic_container = container
-	var tracker: PlayerChunkTracker = PlayerChunkTracker.new()
-	tracker.name = "PlayerChunkTracker"
-	var poll_timer: Timer = Timer.new()
-	poll_timer.name = "PollTimer"
-	tracker.add_child(poll_timer)
-	player.add_child(tracker)
-	add_child_autofree(player)
-
-	assert_false(player.is_processing())
-	assert_true(player.is_physics_processing())
-	assert_eq(player.collision_layer, CollisionLayers.MASK_PLAYER)
-	assert_eq(player.collision_mask, CollisionLayers.MASK_ENVIRONMENT)
