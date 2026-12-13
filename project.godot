@@ -66,6 +66,7 @@ config/icon="uid://cijw0jse7sfs8"
 [audio]
 
 buses/default_bus_layout="uid://d3qajd8tvw6tr"
+general/text_to_speech=true
 
 [autoload]
 
@@ -79,7 +80,7 @@ GraphicsManager="*uid://c165uw26ca5hj"
 HighContrastManager="*uid://dsoaonf445p5r"
 VisionAssistManager="*uid://clh0dnaj1r33x"
 SonarManager="*uid://byxvdd1kf32wk"
-TTSManager="*uid://crey6jf4gwjv6"
+TTSManager="*res://core/audio/tts_manager.gd"
 SpatialDescriber="*uid://bhdfhlh5ba34i"
 GestureInputManager="*uid://ot3nttr18nqd"
 SubtitleLayer="*uid://45v6q0javct"

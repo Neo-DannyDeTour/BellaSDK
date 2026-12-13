@@ -5391,7 +5391,7 @@ text = "This button is useless.
 
 [node name="Label3D9" type="Label3D" parent="Geometry/Texts" unique_id=621342443 groups=["3d_text"]]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -4.0374384, 2.752856, 2.833344)
-text = "Sorce-liek ladder. All the
+text = "Source-like ladder. All the
  good stuff is retained and you can actually dismount
 it without first playing
 Bethoven on your keyboard.
