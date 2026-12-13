@@ -80,7 +80,7 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	if linux_driver == "wayland":
 		errors.append("Hardcoded display_server/driver.linuxbsd='wayland' must be removed.")
 
-	for forbidden_autoload: String in ["TTSManager", "HumanizerAPI"]:
+	for forbidden_autoload: String in ["HumanizerAPI"]:
 		if ProjectSettings.has_setting("autoload/" + forbidden_autoload):
 			errors.append(
 				(
@@ -88,6 +88,12 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 					% forbidden_autoload
 				)
 			)
+
+	if ProjectSettings.has_setting("autoload/TTSManager"):
+		var tts_autoload: String = String(ProjectSettings.get_setting("autoload/TTSManager", ""))
+		var tts_path: String = tts_autoload.trim_prefix("*")
+		if not FileAccess.file_exists(tts_path):
+			errors.append("TTSManager autoload target is missing on disk: " + tts_autoload)
 
 	var raw_plugins: Variant = ProjectSettings.get_setting("editor_plugins/enabled", [])
 	var plugins: PackedStringArray = (

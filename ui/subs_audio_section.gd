@@ -139,24 +139,28 @@ func _connect_signals() -> void:
 	if is_instance_valid(font_option_2):
 		font_option_2.item_selected.connect(_on_font_option_selected)
 
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		sub_size_slider,
 		sub_size_input,
 		"subtitle_size",
 		12.0,
 		48.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Accessibility",
 		true,
+		0.0,
 		_on_subtitle_size_committed
 	)
-	_connect_slider(
+	SettingsSliderBinder.bind_slider(
 		sub_bg_opacity_slider,
 		sub_bg_opacity_input,
 		"subtitle_bg_opacity",
 		0.0,
 		100.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
 		"Accessibility",
 		true,
+		0.0,
 		_on_subtitle_bg_opacity_committed
 	)
 
@@ -202,11 +206,11 @@ func load_settings() -> void:
 	if is_instance_valid(enable_subs_toggle):
 		enable_subs_toggle.set_pressed_no_signal(subs_enabled)
 
-	_load_slider(
+	SettingsSliderBinder.load_slider(
 		sub_size_slider, sub_size_input, "subtitle_size", DEFAULT_SUB_SIZE, "Accessibility", true
 	)
 
-	_load_slider(
+	SettingsSliderBinder.load_slider(
 		sub_bg_opacity_slider,
 		sub_bg_opacity_input,
 		"subtitle_bg_opacity",
@@ -254,108 +258,6 @@ func load_settings() -> void:
 			"Audio", "mono_audio", DEFAULT_MONO_AUDIO
 		)
 		mono_audio_toggle.set_pressed_no_signal(mono_audio)
-
-
-## Connects companion slider and LineEdit pairs with throttled commit logic.
-func _connect_slider(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_val: float,
-	max_val: float,
-	section: String,
-	is_int: bool,
-	commit_cb: Callable
-) -> void:
-	if is_instance_valid(slider):
-		slider.min_value = min_val
-		slider.max_value = max_val
-		slider.value_changed.connect(
-			func(val: float) -> void:
-				if is_instance_valid(input_box) and not input_box.has_focus():
-					input_box.text = (str(int(val)) if is_int else ("%.2f" % val))
-				if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-					_commit_sub_slider_val(key, val, section, commit_cb)
-		)
-		slider.drag_ended.connect(
-			func(changed: bool) -> void:
-				if changed:
-					print("Player adjusted ", key, " to: ", slider.value)
-					_commit_sub_slider_val(key, slider.value, section, commit_cb)
-		)
-
-	if is_instance_valid(input_box):
-		input_box.focus_entered.connect(
-			func() -> void:
-				input_box.set_meta("pre_focus_text", input_box.text)
-				input_box.text = ""
-		)
-		input_box.text_submitted.connect(
-			func(_txt: String) -> void:
-				_commit_sub_line_edit(
-					slider, input_box, key, min_val, max_val, section, is_int, commit_cb
-				)
-				input_box.release_focus()
-		)
-		input_box.focus_exited.connect(
-			func() -> void:
-				_commit_sub_line_edit(
-					slider, input_box, key, min_val, max_val, section, is_int, commit_cb
-				)
-		)
-
-
-## Commits subtitle slider value to settings and triggers callback if modified.
-func _commit_sub_slider_val(key: String, val: float, section: String, commit_cb: Callable) -> void:
-	var current: float = GlobalSettings.get_setting_float(section, key, -999.0)
-	if not is_equal_approx(current, val):
-		GlobalSettings.save_setting(section, key, val)
-		if commit_cb.is_valid():
-			commit_cb.call(val)
-
-
-## Commits LineEdit input to subtitle slider and storage safely.
-func _commit_sub_line_edit(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	min_val: float,
-	max_val: float,
-	section: String,
-	is_int: bool,
-	commit_cb: Callable
-) -> void:
-	var trimmed: String = input_box.text.strip_edges()
-	var fallback: String = str(input_box.get_meta("pre_focus_text", ""))
-	if trimmed.is_empty() or not trimmed.is_valid_float():
-		input_box.text = fallback
-		return
-
-	var clamped_val: float = clampf(trimmed.to_float(), min_val, max_val)
-	var formatted: String = str(int(clamped_val)) if is_int else ("%.2f" % clamped_val)
-	input_box.text = formatted
-	input_box.set_meta("pre_focus_text", formatted)
-
-	if is_instance_valid(slider):
-		slider.set_value_no_signal(clamped_val)
-
-	_commit_sub_slider_val(key, clamped_val, section, commit_cb)
-
-
-## Reads a float setting and synchronizes slider and LineEdit representations.
-func _load_slider(
-	slider: HSlider,
-	input_box: LineEdit,
-	key: String,
-	default_val: float,
-	section: String,
-	is_int: bool = false
-) -> void:
-	if is_instance_valid(slider):
-		var val: float = GlobalSettings.get_setting_float(section, key, default_val)
-		slider.set_value_no_signal(val)
-		if is_instance_valid(input_box):
-			input_box.text = str(int(val)) if is_int else ("%.2f" % val)
 
 
 ## Emits a temporary preview subtitle on screen when dialogue options change.
