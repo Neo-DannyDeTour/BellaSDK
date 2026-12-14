@@ -74,6 +74,9 @@ jobs:
           DUMMY_PNG = base64.b64decode(
               "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
           )
+          DUMMY_JPG = base64.b64decode(
+              "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVV1hZWmNkZWZnaGlqc3R1dnd4eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q=="
+          )
           DUMMY_WAV = base64.b64decode(
               "UklGRiQAAABXQVZFRm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
           )
@@ -81,6 +84,7 @@ jobs:
           DUMMY_TRES = b'[gd_resource type="StandardMaterial3D" format=3]\n[resource]\n'
           DUMMY_TSCN = b'[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n'
           DUMMY_GD = b"extends Node\n"
+          DUMMY_GDSHADER = b"shader_type spatial;\n"
 
           json_chunk = b'{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[]}]}'
           json_chunk += b" " * ((4 - len(json_chunk) % 4) % 4)
@@ -91,18 +95,19 @@ jobs:
           )
 
           EXT_MAP = {
-              ".png": DUMMY_PNG, ".jpg": DUMMY_PNG, ".jpeg": DUMMY_PNG,
+              ".png": DUMMY_PNG, ".jpg": DUMMY_JPG, ".jpeg": DUMMY_JPG,
               ".hdr": DUMMY_PNG, ".exr": DUMMY_PNG, ".tga": DUMMY_PNG,
               ".wav": DUMMY_WAV, ".mp3": DUMMY_WAV, ".ogg": DUMMY_WAV,
               ".glb": DUMMY_GLB, ".obj": DUMMY_OBJ,
               ".tres": DUMMY_TRES,
               ".tscn": DUMMY_TSCN, ".scn": DUMMY_TSCN,
               ".gd": DUMMY_GD,
+              ".gdshader": DUMMY_GDSHADER,
           }
 
           root = pathlib.Path(".")
           refs = set()
-          pat = re.compile(r'res://([^"\'\s\)]+)')
+          pat = re.compile(r'["\']res://([^"\'\r\n]+)["\']')
           for scan_ext in ("*.tscn", "*.tres", "*.gd"):
               for p in root.rglob(scan_ext):
                   if any(part in ("addons", ".godot", ".git") for part in p.parts):
@@ -129,6 +134,12 @@ jobs:
           if not sl.exists():
               sl.parent.mkdir(parents=True, exist_ok=True)
               sl.write_bytes(b'[gd_scene format=3]\n[node name="SettingsLevel" type="Node3D"]\n')
+              created += 1
+
+          rain_norm = root / "assets" / "textures" / "raindrops_normals" / "others_0004_normal_opengl_2k.png"
+          if not rain_norm.exists():
+              rain_norm.parent.mkdir(parents=True, exist_ok=True)
+              rain_norm.write_bytes(DUMMY_PNG)
               created += 1
 
           print(f"Created {created} stub files.")
