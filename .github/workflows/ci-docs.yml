@@ -34,13 +34,10 @@ jobs:
       - name: Install MkDocs Dependencies
         run: pip install mkdocs mkdocs-material
 
-      - name: Install Godot Engine
-        run: |
-          GODOT_VERSION="4.3-stable"
-          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
-          unzip -q Godot_v${GODOT_VERSION}_linux.x86_64.zip
-          mv Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot
-          chmod +x /usr/local/bin/godot
+      - name: Setup Godot Engine
+        uses: ./.github/actions/setup-godot-env
+        with:
+          godot-version: "4.8"
 
       - name: Install System Graphics Libraries
         run: |

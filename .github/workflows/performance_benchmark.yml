@@ -25,7 +25,7 @@ jobs:
       - name: Setup Godot Engine
         uses: ./.github/actions/setup-godot-env
         with:
-          godot-version: "4.7.1"
+          godot-version: "4.8"
 
       - name: Generate Import Cache & UIDs
         run: |
