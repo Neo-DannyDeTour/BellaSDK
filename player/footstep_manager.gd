@@ -106,6 +106,24 @@ var _looping_player: AudioStreamPlayer = null
 ## Cached RID exclusion array to avoid per-frame raycast allocations.
 var _exclude_rids: Array[RID] = []
 
+## Cached floor collider node from the most recent surface scan.
+var _cached_floor_collider: Node = null
+
+## Cached audio stream resolved for [member _cached_floor_collider].
+var _cached_active_stream: AudioStream = null
+
+## Cached ice surface flag resolved for [member _cached_floor_collider].
+var _cached_is_on_ice: bool = false
+
+## Cached snow surface flag resolved for [member _cached_floor_collider].
+var _cached_is_on_snow: bool = false
+
+## Cached [SnowGround] node resolved for [member _cached_floor_collider].
+var _cached_snow_ground: SnowGround = null
+
+## World coordinate captured from the most recent floor slide collision.
+var _slide_contact_hit_pos: Vector3 = Vector3.ZERO
+
 
 ## Initializes footstep manager and verifies audio dependencies.
 func _ready() -> void:
@@ -129,6 +147,7 @@ func process_surface_and_footsteps(
 	is_on_monkey_bar: bool = false
 ) -> void:
 	if is_on_monkey_bar:
+		_clear_surface_cache()
 		active_stream = sound_monkey_bar
 		if velocity_length > 0.1:
 			if not is_instance_valid(_looping_player) or not _looping_player.playing:
@@ -141,6 +160,7 @@ func process_surface_and_footsteps(
 	stop_looping_sounds()
 
 	if is_on_ladder:
+		_clear_surface_cache()
 		active_stream = sound_ladder
 		if velocity_length > 0.5:
 			step_timer -= delta
@@ -157,9 +177,11 @@ func process_surface_and_footsteps(
 		is_on_ice = false
 		is_on_snow = false
 		_current_snow_ground = null
+		_clear_surface_cache()
 		return
 
-	_scan_surface_material()
+	var allow_raycast_fallback: bool = velocity_length > 0.5
+	_scan_surface_material(allow_raycast_fallback)
 
 	if velocity_length > 0.5:
 		step_timer -= delta
@@ -204,7 +226,7 @@ func stamp_landing_crater(fall_speed: float) -> void:
 	if absf(fall_speed) < MIN_CRATER_FALL_SPEED:
 		return
 
-	_scan_surface_material()
+	_scan_surface_material(true)
 	if not is_on_snow or not is_instance_valid(_current_snow_ground):
 		return
 
@@ -216,33 +238,86 @@ func stamp_landing_crater(fall_speed: float) -> void:
 	_current_snow_ground.deform_at(_last_hit_position, radius, intensity, 0.0, true)
 
 
-## Projects downward ray using [CollisionLayers] and identifies ground.
-func _scan_surface_material() -> void:
+## Identifies ground surface from floor slide collisions with optional raycast fallback.
+func _scan_surface_material(allow_raycast_fallback: bool = true) -> void:
 	if not is_instance_valid(player_body):
 		return
 
-	var space_state: PhysicsDirectSpaceState3D = player_body.get_world_3d().direct_space_state
+	var target_node: Node = _find_floor_slide_collider()
+	var hit_position: Vector3 = _slide_contact_hit_pos
+
+	if not is_instance_valid(target_node):
+		if not allow_raycast_fallback:
+			if not is_instance_valid(_cached_floor_collider):
+				_reset_surface_state()
+			return
+
+		var result: Dictionary = _cast_surface_ray()
+		if result.is_empty():
+			_clear_surface_cache()
+			_reset_surface_state()
+			return
+
+		var raw_collider: Variant = result.get("collider")
+		target_node = raw_collider as Node
+		var raw_pos: Variant = result.get("position", Vector3.ZERO)
+		hit_position = raw_pos if raw_pos is Vector3 else Vector3.ZERO
+
+	_last_hit_position = hit_position
+
+	if not is_instance_valid(target_node):
+		_clear_surface_cache()
+		_reset_surface_state()
+		return
+
+	if (
+		is_instance_valid(_cached_floor_collider)
+		and target_node == _cached_floor_collider
+		and (_cached_snow_ground == null or is_instance_valid(_cached_snow_ground))
+	):
+		active_stream = _cached_active_stream
+		is_on_ice = _cached_is_on_ice
+		is_on_snow = _cached_is_on_snow
+		_current_snow_ground = _cached_snow_ground
+		return
+
+	_resolve_surface_for_collider(target_node)
+
+
+## Inspects [member player_body] slide collisions for a floor contact without allocating.
+func _find_floor_slide_collider() -> Node:
+	var collision_count: int = player_body.get_slide_collision_count()
+	for i: int in range(collision_count):
+		var collision: KinematicCollision3D = player_body.get_slide_collision(i)
+		if (
+			is_instance_valid(collision)
+			and collision.get_normal().dot(player_body.up_direction) > 0.5
+		):
+			var slide_collider: Node = collision.get_collider() as Node
+			if is_instance_valid(slide_collider):
+				_slide_contact_hit_pos = collision.get_position()
+				return slide_collider
+	return null
+
+
+## Projects a downward fallback ray using [NodeQuery] and [CollisionLayers].
+func _cast_surface_ray() -> Dictionary:
+	var world_3d: World3D = player_body.get_world_3d()
+	if not is_instance_valid(world_3d):
+		return {}
+
+	var space_state: PhysicsDirectSpaceState3D = world_3d.direct_space_state
 	var ray_start: Vector3 = player_body.global_position + Vector3(0.0, 0.5, 0.0)
 	var ray_end: Vector3 = player_body.global_position + Vector3(0.0, -1.0, 0.0)
 
-	var result: Dictionary = NodeQuery.cast_ray(
+	return NodeQuery.cast_ray(
 		space_state, ray_start, ray_end, CollisionLayers.MASK_ENVIRONMENT, _exclude_rids
 	)
 
-	active_stream = sound_default
-	is_on_ice = false
-	is_on_snow = false
-	_current_snow_ground = null
 
-	if result.is_empty():
-		return
-
-	var collider: Object = result.get("collider")
-	var target_node: Node = collider as Node
-	_last_hit_position = result.get("position", Vector3.ZERO)
-
-	if not is_instance_valid(target_node):
-		return
+## Resolves surface audio stream and snow/ice flags for [param target_node] and caches them.
+func _resolve_surface_for_collider(target_node: Node) -> void:
+	_reset_surface_state()
 
 	var snow_node: SnowGround = target_node as SnowGround
 	if not is_instance_valid(snow_node):
@@ -290,6 +365,29 @@ func _scan_surface_material() -> void:
 		and is_instance_valid(sound_wet_dirt)
 	):
 		active_stream = sound_wet_dirt
+
+	_cached_floor_collider = target_node
+	_cached_active_stream = active_stream
+	_cached_is_on_ice = is_on_ice
+	_cached_is_on_snow = is_on_snow
+	_cached_snow_ground = _current_snow_ground
+
+
+## Resets active surface flags and stream back to defaults.
+func _reset_surface_state() -> void:
+	active_stream = sound_default
+	is_on_ice = false
+	is_on_snow = false
+	_current_snow_ground = null
+
+
+## Clears cached floor collider and resolved surface fields.
+func _clear_surface_cache() -> void:
+	_cached_floor_collider = null
+	_cached_active_stream = null
+	_cached_is_on_ice = false
+	_cached_is_on_snow = false
+	_cached_snow_ground = null
 
 
 ## Stamps footprint depression into active [SnowGround] at impact point.
