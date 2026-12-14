@@ -1,6 +1,7 @@
 line_length: 100
 
 excluded_directories: !!set
+  .agents: null
   .git: null
   addons: null
   "TESTS(delete later)": null
