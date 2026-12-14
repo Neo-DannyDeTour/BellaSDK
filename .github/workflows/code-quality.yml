@@ -60,7 +60,6 @@ jobs:
           mkdir -p addons
           cp -r /tmp/gut/addons/gut addons/
           rm -rf /tmp/gut
-          find addons/gut -type f -name "*.gd" -exec sed -i 's/\bLogger\b/GutLogger/g' {} +
 
       - name: Create Stub Files for Excluded Assets
         shell: bash
@@ -70,13 +69,35 @@ jobs:
           import pathlib
           import re
           import struct
+          import zlib
 
           DUMMY_PNG = base64.b64decode(
               "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
           )
-          DUMMY_WAV = base64.b64decode(
-              "UklGRiQAAABXQVZFRm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+          DUMMY_JPG = base64.b64decode(
+              "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/"
+              "2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAABAAEDASIAAhEBAxEB/"
+              "8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/"
+              "8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/"
+              "9oADAMBAAIRAxEAPwDz+iiigD//2Q=="
           )
+          DUMMY_HDR = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n\x00\x00\x00\x00"
+          DUMMY_TGA = (
+              struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, 1, 1, 32, 8)
+              + b"\x00\x00\x00\xff"
+              + b"\x00" * 8
+              + b"TRUEVISION-XFILE.\x00"
+          )
+          pcm_data = b"\x00\x00" * 441
+          DUMMY_WAV = (
+              b"RIFF" + struct.pack("<I", 36 + len(pcm_data)) + b"WAVE"
+              + b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, 44100, 44100 * 2, 2, 16)
+              + b"data" + struct.pack("<I", len(pcm_data)) + pcm_data
+          )
+          DUMMY_MP3 = (b"\xff\xfb\x90\x00" + b"\x00" * 413) * 3
+          DUMMY_OGG = zlib.decompress(base64.b64decode(
+              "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"
+          ))
           DUMMY_OBJ = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
           DUMMY_TRES = b'[gd_resource type="StandardMaterial3D" format=3]\n[resource]\n'
           DUMMY_TSCN = b'[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n'
@@ -91,29 +112,42 @@ jobs:
           )
 
           EXT_MAP = {
-              ".png": DUMMY_PNG, ".jpg": DUMMY_PNG, ".jpeg": DUMMY_PNG,
-              ".hdr": DUMMY_PNG, ".exr": DUMMY_PNG, ".tga": DUMMY_PNG,
-              ".wav": DUMMY_WAV, ".mp3": DUMMY_WAV, ".ogg": DUMMY_WAV,
+              ".png": DUMMY_PNG, ".jpg": DUMMY_JPG, ".jpeg": DUMMY_JPG,
+              ".hdr": DUMMY_HDR, ".tga": DUMMY_TGA,
+              ".wav": DUMMY_WAV, ".mp3": DUMMY_MP3, ".ogg": DUMMY_OGG,
               ".glb": DUMMY_GLB, ".obj": DUMMY_OBJ,
               ".tres": DUMMY_TRES,
-              ".tscn": DUMMY_TSCN, ".scn": DUMMY_TSCN,
+              ".tscn": DUMMY_TSCN,
               ".gd": DUMMY_GD,
           }
 
           root = pathlib.Path(".")
           refs = set()
-          pat = re.compile(r'res://([^"\'\s\)]+)')
+          pat = re.compile(r'(["\'])res://([^"\'\n\r]+)\1')
+          const_pat = re.compile(
+              r'const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*:?=\s*(["\'])res://([^"\'\n\r]+)\2'
+          )
           for scan_ext in ("*.tscn", "*.tres", "*.gd"):
               for p in root.rglob(scan_ext):
                   if any(part in ("addons", ".godot", ".git") for part in p.parts):
                       continue
                   text = p.read_text(errors="ignore")
                   for m in pat.finditer(text):
-                      refs.add(m.group(1))
+                      refs.add(m.group(2))
+                  if p.suffix == ".gd":
+                      consts = {cm.group(1): cm.group(3) for cm in const_pat.finditer(text)}
+                      for cname, cval in consts.items():
+                          concat_pat = re.compile(
+                              rf'\b{re.escape(cname)}\s*\+\s*(["\'])([^"\'\n\r]+)\1'
+                          )
+                          for m in concat_pat.finditer(text):
+                              refs.add(cval + m.group(2))
 
           created = 0
           for rel in sorted(refs):
-              if rel.startswith(".godot/"):
+              if not rel or rel[0].isspace() or rel.startswith(".godot/"):
+                  continue
+              if "%" in rel or "{" in rel:
                   continue
               target = root / rel
               if target.exists():
@@ -135,7 +169,7 @@ jobs:
           PY
 
       - name: Import Godot Assets & Build Class Cache
-        run: godot --headless --editor --quit-after 200
+        run: godot --headless --import
 
       - name: Run GUT Test Suite
         run: |
