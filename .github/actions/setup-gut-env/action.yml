@@ -1,0 +1,41 @@
+name: "Setup GUT Environment"
+description: "Installs and caches GUT, validates and generates CI asset stubs, and imports Godot assets"
+inputs:
+  gut-version:
+    description: "GUT addon release tag"
+    required: false
+    default: "v9.7.1"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Cache GUT Addon
+      id: cache-gut
+      uses: actions/cache@v4
+      with:
+        path: addons/gut
+        key: ${{ runner.os }}-gut-${{ inputs.gut-version }}
+
+    - name: Install GUT Addon
+      if: ${{ steps.cache-gut.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        GUT_VERSION: ${{ inputs.gut-version }}
+      run: |
+        rm -rf /tmp/gut addons/gut
+        git clone --depth 1 --branch "${GUT_VERSION}" https://github.com/bitwes/Gut.git /tmp/gut
+        mkdir -p addons
+        cp -r /tmp/gut/addons/gut addons/
+        rm -rf /tmp/gut
+
+    - name: Test CI Asset Stub Generator
+      shell: bash
+      run: python3 -m unittest tools/scripts/test_generate_ci_asset_stubs.py
+
+    - name: Create Stub Files for Excluded Assets
+      shell: bash
+      run: python3 tools/scripts/generate_ci_asset_stubs.py
+
+    - name: Import Godot Assets & Build Class Cache
+      shell: bash
+      run: godot --headless --import

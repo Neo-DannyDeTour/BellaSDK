@@ -47,17 +47,8 @@ jobs:
           sudo ln -sf /opt/godot/godot /usr/local/bin/godot
           godot --version
 
-      - name: "📥 Install GUT Addon"
-        shell: bash
-        run: |
-          git clone --depth 1 https://github.com/bitwes/Gut.git /tmp/gut
-          mkdir -p addons
-          cp -r /tmp/gut/addons/gut addons/
-          rm -rf /tmp/gut
-
-      - name: "🔄 Pre-heat Godot Resource Import Cache"
-        run: |
-          godot --headless --editor --quit || true
+      - name: "🧪 Setup GUT Environment"
+        uses: ./.github/actions/setup-gut-env
 
       - name: "🚀 Execute Headless GUT Suite"
         run: |
