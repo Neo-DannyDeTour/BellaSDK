@@ -174,6 +174,8 @@ func _on_crosshair_toggled(button_pressed: bool) -> void:
 func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Reduce motion changed -> ", button_pressed)
 	GlobalSettings.save_setting("Accessibility", "reduce_motion", button_pressed)
+	if is_instance_valid(Events) and Events.has_signal(&"reduce_motion_toggled"):
+		Events.reduce_motion_toggled.emit(button_pressed)
 
 
 ## Handles localization language selection.

@@ -203,7 +203,10 @@ func start_screen_fade(
 			. set_ease(Tween.EASE_IN_OUT)
 		)
 
-	if use_blink and blink_count > 0:
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	if use_blink and blink_count > 0 and strobe_allowed:
 		var single_blink: float = fade_in_time / float(blink_count)
 		for i: int in range(blink_count):
 			var delay: float = i * single_blink

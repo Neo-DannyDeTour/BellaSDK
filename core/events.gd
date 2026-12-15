@@ -222,6 +222,10 @@ signal colorblind_mode_changed(mode: int)
 signal photosensitivity_mode_toggled(is_active: bool)
 
 @warning_ignore("unused_signal")
+## Emitted when motion reduction protections toggle. Passes [param is_active].
+signal reduce_motion_toggled(is_active: bool)
+
+@warning_ignore("unused_signal")
 ## Emitted when subtitle displays are toggled globally. Passes [param is_active].
 signal subtitles_toggled(is_active: bool)
 

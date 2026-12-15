@@ -369,6 +369,12 @@ func _apply_boot_settings() -> void:
 		var saved_cb: int = get_setting_int("Settings", "colorblind_mode", 0)
 		Events.colorblind_mode_changed.emit(saved_cb)
 
+		var photosensitivity: bool = get_setting_bool("Accessibility", "photosensitivity", false)
+		Events.photosensitivity_mode_toggled.emit(photosensitivity)
+
+		var reduce_motion: bool = get_setting_bool("Accessibility", "reduce_motion", false)
+		Events.reduce_motion_toggled.emit(reduce_motion)
+
 		var saved_filter_idx: int = get_setting_int("Settings", "screen_filter", 0)
 		var filter_ids: Array[String] = get_screen_filter_ids()
 		if saved_filter_idx >= 0 and saved_filter_idx < filter_ids.size():

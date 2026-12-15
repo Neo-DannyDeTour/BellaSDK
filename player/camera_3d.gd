@@ -106,6 +106,8 @@ func _ready() -> void:
 		Utilities.safe_connect(Events.vision_assist_toggled, _on_vision_assist_toggled)
 		Utilities.safe_connect(Events.vision_assist_mode_changed, set_vision_assist_mode)
 		Utilities.safe_connect(Events.lens_dirt_changed, set_lens_dirt)
+		Utilities.safe_connect(Events.photosensitivity_mode_toggled, _on_visual_safety_changed)
+		Utilities.safe_connect(Events.reduce_motion_toggled, _on_visual_safety_changed)
 
 
 ## Disconnects global [Events] listeners when leaving the scene tree.
@@ -120,6 +122,10 @@ func _exit_tree() -> void:
 		Events.vision_assist_mode_changed.disconnect(set_vision_assist_mode)
 	if Events.lens_dirt_changed.is_connected(set_lens_dirt):
 		Events.lens_dirt_changed.disconnect(set_lens_dirt)
+	if Events.photosensitivity_mode_toggled.is_connected(_on_visual_safety_changed):
+		Events.photosensitivity_mode_toggled.disconnect(_on_visual_safety_changed)
+	if Events.reduce_motion_toggled.is_connected(_on_visual_safety_changed):
+		Events.reduce_motion_toggled.disconnect(_on_visual_safety_changed)
 
 
 ## Configures [CameraAttributesPractical] and ensures DoF is disabled on boot.
@@ -331,12 +337,36 @@ func _apply_shake(delta: float) -> void:
 	rotation_degrees.z = MathUtils.clamp_angle_deg(raw_roll, -max_roll_z, max_roll_z)
 
 
+## Immediately zeroes active camera trauma, amplitude, and translational/roll offsets.
+func stop_camera_shake() -> void:
+	_trauma = 0.0
+	_amplitude = 0.0
+	h_offset = 0.0
+	v_offset = 0.0
+	rotation_degrees.z = 0.0
+
+
+## Halts active camera shake immediately when visual safety or reduce motion is enabled.
+func _on_visual_safety_changed(is_active: bool) -> void:
+	if is_active:
+		stop_camera_shake()
+
+
 ## Receives shake impulse event from bus and sets [member _trauma] and decay rate.
 ## [param intensity] Shake peak magnitude.
 ## [param duration] Duration in seconds until decay finishes.
 func _on_screenshake_requested(intensity: float, duration: float) -> void:
 	print("ExtendedCamera3D: Shake requested on: ", name, " -> ", intensity)
-	_amplitude = maxf(_amplitude, clampf(intensity, 0.0, 16.0))
+	var shake_scale: float = (
+		VisualSafetyManager.get_camera_shake_scale()
+		if is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
+	if shake_scale <= 0.001:
+		stop_camera_shake()
+		return
+	var scaled_intensity: float = clampf(intensity * shake_scale, 0.0, 16.0)
+	_amplitude = maxf(_amplitude, scaled_intensity)
 	_trauma = 1.0
 	_decay_rate = 1.0 / duration if duration > 0.0 else 1.0
 
