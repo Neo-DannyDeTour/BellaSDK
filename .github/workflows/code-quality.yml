@@ -51,7 +51,7 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
         with:
-          godot-version: "4.7.1"
+          godot-version: "4.8"
 
       - name: Install GUT Addon
         shell: bash
@@ -80,7 +80,6 @@ jobs:
           DUMMY_OBJ = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
           DUMMY_TRES = b'[gd_resource type="StandardMaterial3D" format=3]\n[resource]\n'
           DUMMY_TSCN = b'[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n'
-          DUMMY_GD = b"extends Node\n"
 
           json_chunk = b'{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[]}]}'
           json_chunk += b" " * ((4 - len(json_chunk) % 4) % 4)
@@ -97,7 +96,6 @@ jobs:
               ".glb": DUMMY_GLB, ".obj": DUMMY_OBJ,
               ".tres": DUMMY_TRES,
               ".tscn": DUMMY_TSCN, ".scn": DUMMY_TSCN,
-              ".gd": DUMMY_GD,
           }
 
           root = pathlib.Path(".")

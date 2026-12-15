@@ -12,8 +12,11 @@ const GAME_ENGINE_RETARGETED_RIG: String = "game_engine-RETARGETED"
 
 ## Verifies HumanizerAPI scene loads and instantiates cleanly with ViewportTextures child.
 func test_humanizer_api_scene_instantiates_cleanly() -> void:
+	if not HumanizerBridge.has_api_scene():
+		pending("Humanizer addon not installed.")
+		return
 	print("TestHumanizerGodot47: Verifying humanizer_api.tscn instantiation.")
-	var packed_scene: PackedScene = load(HUMANIZER_API_SCENE_PATH) as PackedScene
+	var packed_scene: PackedScene = HumanizerBridge.load_api_scene()
 	assert_not_null(packed_scene, "humanizer_api.tscn should load as PackedScene.")
 	if packed_scene == null:
 		return
@@ -30,28 +33,38 @@ func test_humanizer_api_scene_instantiates_cleanly() -> void:
 
 ## Verifies HumanizerRegistry loads default-RETARGETED and game_engine-RETARGETED rigs.
 func test_humanizer_registry_loads_rigs() -> void:
+	if not HumanizerBridge.is_available():
+		pending("Humanizer addon not installed.")
+		return
 	print("TestHumanizerGodot47: Verifying HumanizerRegistry._get_rigs().")
-	HumanizerRegistry._get_rigs()
+	HumanizerBridge.load_rigs()
+	var rigs: Dictionary = HumanizerBridge.get_rigs()
 	assert_true(
-		HumanizerRegistry.rigs.has(DEFAULT_RETARGETED_RIG),
-		"HumanizerRegistry should contain default-RETARGETED rig."
+		rigs.has(DEFAULT_RETARGETED_RIG), "HumanizerRegistry should contain default-RETARGETED rig."
 	)
 	assert_true(
-		HumanizerRegistry.rigs.has(GAME_ENGINE_RETARGETED_RIG),
+		rigs.has(GAME_ENGINE_RETARGETED_RIG),
 		"HumanizerRegistry should contain game_engine-RETARGETED rig."
 	)
 
-	var raw_default: Variant = HumanizerRegistry.rigs.get(DEFAULT_RETARGETED_RIG)
-	var default_rig: HumanizerRig = raw_default if raw_default is HumanizerRig else null
-	assert_not_null(default_rig, "default-RETARGETED should be a valid HumanizerRig.")
+	var raw_default: Variant = rigs.get(DEFAULT_RETARGETED_RIG)
+	assert_true(
+		HumanizerBridge.is_rig_instance(raw_default),
+		"default-RETARGETED should be a valid HumanizerRig."
+	)
 
-	var raw_game_engine: Variant = HumanizerRegistry.rigs.get(GAME_ENGINE_RETARGETED_RIG)
-	var game_engine_rig: HumanizerRig = raw_game_engine if raw_game_engine is HumanizerRig else null
-	assert_not_null(game_engine_rig, "game_engine-RETARGETED should be a valid HumanizerRig.")
+	var raw_game_engine: Variant = rigs.get(GAME_ENGINE_RETARGETED_RIG)
+	assert_true(
+		HumanizerBridge.is_rig_instance(raw_game_engine),
+		"game_engine-RETARGETED should be a valid HumanizerRig."
+	)
 
 
 ## Verifies HumanizerPhysicalSkeleton builds PhysicalBoneSimulator3D with PhysicalBone3D children.
 func test_physical_skeleton_builds_simulator_and_bones() -> void:
+	if not HumanizerBridge.is_available():
+		pending("Humanizer addon not installed.")
+		return
 	print("TestHumanizerGodot47: Verifying HumanizerPhysicalSkeleton uses PhysicalBoneSimulator3D.")
 	var skeleton: Skeleton3D = Skeleton3D.new()
 	skeleton.name = "GeneralSkeleton"
@@ -76,10 +89,13 @@ func test_physical_skeleton_builds_simulator_and_bones() -> void:
 	skeleton.reset_bone_poses()
 
 	var helper_vertices: Array = []
-	var phys_builder: HumanizerPhysicalSkeleton = HumanizerPhysicalSkeleton.new(
+	var phys_builder: Object = HumanizerBridge.create_physical_skeleton(
 		skeleton, helper_vertices, 1, 1
 	)
-	phys_builder.run()
+	assert_not_null(phys_builder, "HumanizerPhysicalSkeleton should instantiate.")
+	if not is_instance_valid(phys_builder):
+		return
+	phys_builder.call(&"run")
 
 	var simulator: PhysicalBoneSimulator3D = null
 	var direct_phys_bones: int = 0
