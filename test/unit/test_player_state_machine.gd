@@ -58,7 +58,7 @@ func before_each() -> void:
 	sm.initial_state = state1
 	sm.owner = mock_player
 	sm.set("_states", {"State1": state1, "State2": state2})
-	sm.state = state1
+	sm.current_state = state1
 
 	state1.state_machine = sm
 	state1.player = mock_player
@@ -71,9 +71,9 @@ func before_each() -> void:
 ## Verifies initial state assignment and dependency injection.
 func test_initialization() -> void:
 	print("TestPlayerStateMachine: test_initialization() called.")
-	assert_not_null(sm.state, "State should be initialized to State1")
-	assert_eq(sm.state.name, "State1")
-	var current_player_state: PlayerState = sm.state as PlayerState
+	assert_not_null(sm.current_state, "State should be initialized to State1")
+	assert_eq(sm.current_state.name, "State1")
+	var current_player_state: PlayerState = sm.current_state as PlayerState
 	assert_not_null(current_player_state, "Current state must be a PlayerState subtype.")
 	if is_instance_valid(current_player_state):
 		assert_eq(current_player_state.player, mock_player, "Player dependency should be injected.")
@@ -95,8 +95,8 @@ func test_transition_to_valid_state() -> void:
 	assert_false(state1.is_active, "State1 should not be active.")
 	assert_true(state2.enter_called, "State2 enter() should have been called.")
 	assert_true(state2.is_active, "State2 should be active.")
-	assert_eq(sm.state, state2, "Current state should now be State2.")
-	assert_signal_emitted_with_parameters(sm, "transitioned", ["State2"])
+	assert_eq(sm.current_state, state2, "Current state should now be State2.")
+	assert_signal_emitted_with_parameters(sm, "state_changed", [state1, state2])
 
 
 ## Verifies invalid state transitions abort cleanly and log a warning.
@@ -110,5 +110,5 @@ func test_transition_to_invalid_state() -> void:
 
 	assert_push_warning_count(1, "Expected a push_warning for an invalid state transition.")
 	assert_false(state1.exit_called, "State1 exit() should not be called if transition fails.")
-	assert_eq(sm.state, state1, "Current state should remain State1.")
-	assert_signal_not_emitted(sm, "transitioned")
+	assert_eq(sm.current_state, state1, "Current state should remain State1.")
+	assert_signal_not_emitted(sm, "state_changed")

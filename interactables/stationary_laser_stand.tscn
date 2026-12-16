@@ -14,6 +14,17 @@ size = Vector3(0.5, 1.8, 0.5)
 albedo_texture = ExtResource("2_bd0g5")
 uv1_triplanar = true
 
+[sub_resource type="CylinderMesh" id="CylinderMesh_pillar"]
+top_radius = 0.1
+bottom_radius = 0.1
+height = 1.5
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_turret"]
+material = SubResource("StandardMaterial3D_tctc8")
+size = Vector3(0.4, 0.4, 0.4)
+
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_1cv0y"]
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_ogymw"]
@@ -135,17 +146,15 @@ rotation_speed = 1.5
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8453735, 0)
 shape = SubResource("BoxShape3D_yubuw")
 
-[node name="PillarMesh" type="CSGCylinder3D" parent="." unique_id=2052673219 groups=["interactables"]]
+[node name="PillarMesh" type="MeshInstance3D" parent="." unique_id=2052673219 groups=["interactables"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
-radius = 0.1
-height = 1.5
+mesh = SubResource("CylinderMesh_pillar")
 
 [node name="Turret" type="Node3D" parent="." unique_id=1066301723 groups=["interactables"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -0.0906955)
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Turret" unique_id=2053084450 groups=["interactables"]]
-size = Vector3(0.4, 0.4, 0.4)
-material = SubResource("StandardMaterial3D_tctc8")
+[node name="TurretMesh" type="MeshInstance3D" parent="Turret" unique_id=2053084450 groups=["interactables"]]
+mesh = SubResource("BoxMesh_turret")
 
 [node name="BeamMesh" type="MeshInstance3D" parent="Turret" unique_id=1083674601 groups=["interactables"]]
 transform = Transform3D(1, 0, 0, 0, 1.31134e-07, -1, 0, 1, 1.31134e-07, 0, 0, -0.5)

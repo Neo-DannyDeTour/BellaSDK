@@ -14,6 +14,12 @@ const OVERLAY_LAYER: int = 90
 ## Vertical pixel offset below screen center to avoid covering the crosshair.
 const LABEL_OFFSET_Y: float = 28.0
 
+## Pre-allocated raycast hit dictionary key for hit collider object.
+const KEY_COLLIDER: StringName = &"collider"
+
+## Pre-allocated raycast hit dictionary key for world hit position.
+const KEY_POSITION: StringName = &"position"
+
 ## Cached readout [Label] displaying the current raycast target.
 var _label: Label = null
 
@@ -91,14 +97,14 @@ func _physics_process(_delta: float) -> void:
 			_clear_display()
 		return
 
-	var raw_collider: Variant = hit.get("collider")
+	var raw_collider: Variant = hit.get(KEY_COLLIDER)
 	if not (raw_collider is Node):
 		if _last_collider_id != 0:
 			_clear_display()
 		return
 	var collider: Node = raw_collider as Node
 
-	var raw_pos: Variant = hit.get("position")
+	var raw_pos: Variant = hit.get(KEY_POSITION)
 	var hit_pos: Vector3 = raw_pos if raw_pos is Vector3 else origin
 	var dist_tenths: int = roundi(origin.distance_to(hit_pos) * 10.0)
 	var collider_id: int = collider.get_instance_id()
