@@ -20,7 +20,7 @@ Generates non-slop, game-ready 3D assets for BellaSDK (Godot 4.7.1 / Forward+ / 
 Unless user specifies an override tag (`stylized`, `plush`, `retro`), enforce **Gritty Semi-Realistic / Post-Soviet Industrial Gothic**:
 - Grounded physical proportions, believable industrial/worn CMF, weathered matte-to-scuffed surfaces.
 - Avoid neon emissive clutter, plastic gloss, clay hair blobs, floating bits, or generic uncanny faces.
-- **Blender NormalMap Strength Lock**: Keep `ShaderNodeNormalMap` `Strength` in **`0.15–0.25`** (default **`0.22`**) for derived normal maps (`0.30–0.45` max for baked high-to-low photogrammetry scans). Never leave `Strength = 0.85–1.0` on derived maps.
+- **Blender NormalMap Strength Lock**: Keep `ShaderNodeNormalMap` `Strength` in **`0.15–0.25`** (default **`0.22`**) for derived AI normal maps, and **`0.35–0.55`** (default **`0.45`**) for Material Maker / baked analytical normal maps on close-up props. Never leave `Strength = 0.85–1.0` on noisy/derived maps.
 
 ---
 
@@ -41,13 +41,30 @@ Local laptop GPU (`RTX 4070 8 GB`) is **offline fallback only** for heavy 3D AI 
 
 ---
 
-## Asset Class Split (Props vs. Hero Humans — MANDATORY)
+## Asset Class Split (Props vs. Hard-Surface Mechanical vs. Hero Humans — MANDATORY)
 
 ### 1. Props & Architecture (`800–3,500` tris)
 Pick the cheapest high-fidelity path:
 1. **CC0 / Library First (Blender MCP `search_assets` -> `import_asset`)**: Standard real-world props (barrels, crates, furniture, industrial clutter). Scale via `world_bounding_box` and run `postprocess_trellis.py`.
 2. **Colab AI 3D Gen (`Hunyuan3D-2 / 2.1`, `TRELLIS.2`, or `Hi3DGen`)**: Bespoke organic props not found in libraries. Use single-view 3/4 plate unless all multi-view plates share an exact orthographic pose.
-3. **Procedural Blender `bpy` (`tools/blender/run.py`)**: Modular architectural kits, walls, pipes, doors, and hard-surface assets requiring exact snap dimensions.
+3. **Procedural Blender `bpy` (`tools/blender/run.py`)**: Modular architectural kits, walls, pipes, doors, and hard-surface assets requiring exact snap dimensions. For rocks, boulders, and stone/cave walls, use the installed `extra_mesh_objects` extension (`bpy.ops.mesh.add_mesh_rock`, `bpy.ops.mesh.wall_add`) or subdivided displaced meshes.
+
+### 1B. Hard-Surface Mechanical & Multi-Part Assets (`4,000–25,000` tris — Vehicles, Turrets, Carts, Machinery)
+> **HARD RULES — ZERO BLOB MESHES / ZERO FLAT BOXES**:
+> 1. **Multi-View Reference + Self-Consistency Gate**: Generate hero concept + studio multi-angle turnaround (`front`, `side`, `back`, `3/4`). Visually inspect all views via `read_file` and verify proportions, wheel count, mounts, and silhouette match across angles BEFORE writing Blender code; regenerate any mismatched plate.
+> 2. **Pure Procedural `bpy` Bottom-Up Assembly (NOT AI Marching-Cubes Blobs)**: Build from the ground up (`wheels -> axles & suspension -> chassis frame -> body panels -> mounted weapon/rig`). Keep attachable/animatable parts as **separate named GLBs or cleanly pivoted sub-objects** (`TurretBase`, `TurretHead`, `WheelSocket`) aligned to Godot `+Z` forward / `+Y` up.
+> 3. **Real Modeled Micro-Geometry + Modifiers + Curves**:
+>    - Never rely on flat boxes + cranked normal maps to fake 3D depth. Model real planks with gaps, iron straps, rivets/hex bolts, wheel spokes, tread lugs, cooling-jacket flutes, and recessed viewing slots.
+>    - Apply `BEVEL` modifiers (`2–5 mm`, `2` segments, weighted normals / auto-smooth) on all sharp hard-surface edges so corners catch real specular highlights.
+>    - Use Blender `Curve` objects (`bevel_depth`) for hoses, pipes, cables, ammo belts, leaf springs, and tow shafts.
+> 4. **Material Maker `1.8` PBR + Cycles AO/Curvature Wear Bake (Kills "Flat CG Look")**:
+>    - Author distinct Material Maker `.ptex` materials per surface class (wood, painted gunmetal, scuffed bare steel, oxidized brass) with real roughness contrast.
+>    - Orient UVs along real grain/axis directions (plank length, spoke axis, barrel cylinder) — never leave distorted box projections on hero parts.
+>    - Bake per-object **Cycles Ambient Occlusion + Pointiness (Edge Wear)** in Blender and composite cavity dirt + subtle corner wear into the final 2K Albedo & ORM maps so bolts, joints, and seams have physical depth without over-cranking normal maps.
+>    - Keep close-up analytical normal strength in **`0.35–0.55`** (`ShaderNodeNormalMap` / Godot `normal_scale`), NEVER `1.0` fried crunch.
+> 5. **Subagent Assembly Split & Mandatory `Render -> Critique -> Fix` Loop**:
+>    - Split complex machines into dedicated sub-assemblies (e.g., `chassis`, `wheel`, `turret` + `materials`).
+>    - Render multi-angle Cycles previews (3/4 front, 3/4 rear, side ortho, and close-ups of hero joints/mechanisms) -> inspect via `read_file` -> fix proportion, clipping, flatness, or roughness flaws -> re-render before exporting final GLBs. Never ship pass 1 unverified.
 
 ### 2. Hero Humans & Realistic Characters (`35,000–60,000` tris)
 > **HARD RULES — ZERO EXCEPTIONS**:
