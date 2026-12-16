@@ -1,0 +1,541 @@
+{
+  "connections": [
+    {
+      "from": "fbm_macro",
+      "from_port": 0,
+      "to": "col_paint",
+      "to_port": 0
+    },
+    {
+      "from": "fbm_cast",
+      "from_port": 0,
+      "to": "col_cast",
+      "to_port": 0
+    },
+    {
+      "from": "col_paint",
+      "from_port": 0,
+      "to": "blend_paint",
+      "to_port": 0
+    },
+    {
+      "from": "col_cast",
+      "from_port": 0,
+      "to": "blend_paint",
+      "to_port": 1
+    },
+    {
+      "from": "scratches_wear",
+      "from_port": 0,
+      "to": "scratch_mask",
+      "to_port": 0
+    },
+    {
+      "from": "fbm_cast",
+      "from_port": 0,
+      "to": "col_bare",
+      "to_port": 0
+    },
+    {
+      "from": "blend_paint",
+      "from_port": 0,
+      "to": "blend_scratches",
+      "to_port": 0
+    },
+    {
+      "from": "col_bare",
+      "from_port": 0,
+      "to": "blend_scratches",
+      "to_port": 1
+    },
+    {
+      "from": "scratch_mask",
+      "from_port": 0,
+      "to": "blend_scratches",
+      "to_port": 2
+    },
+    {
+      "from": "blend_scratches",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 0
+    },
+    {
+      "from": "scratch_mask",
+      "from_port": 0,
+      "to": "metal_map",
+      "to_port": 0
+    },
+    {
+      "from": "metal_map",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 1
+    },
+    {
+      "from": "fbm_macro",
+      "from_port": 0,
+      "to": "rough_paint",
+      "to_port": 0
+    },
+    {
+      "from": "rough_paint",
+      "from_port": 0,
+      "to": "blend_rough",
+      "to_port": 0
+    },
+    {
+      "from": "col_rough_bare",
+      "from_port": 0,
+      "to": "blend_rough",
+      "to_port": 1
+    },
+    {
+      "from": "scratch_mask",
+      "from_port": 0,
+      "to": "blend_rough",
+      "to_port": 2
+    },
+    {
+      "from": "blend_rough",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 2
+    },
+    {
+      "from": "fbm_cast",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 0
+    },
+    {
+      "from": "scratch_mask",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 1
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "normal_gun",
+      "to_port": 0
+    },
+    {
+      "from": "normal_gun",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 4
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "ao_gun",
+      "to_port": 0
+    },
+    {
+      "from": "ao_gun",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 5
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 6
+    }
+  ],
+  "label": "Graph",
+  "name": "tachanka_gunmetal",
+  "node_position": {
+    "x": 0,
+    "y": 0
+  },
+  "nodes": [
+    {
+      "name": "Material",
+      "node_position": {
+        "x": 960,
+        "y": 0
+      },
+      "parameters": {
+        "albedo_color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "ao": 1.0,
+        "depth_scale": 0.025,
+        "emission_energy": 0,
+        "flags_transparent": false,
+        "metallic": 1.0,
+        "normal": 1.0,
+        "roughness": 1.0,
+        "size": 11,
+        "sss": 0
+      },
+      "seed_int": 0,
+      "type": "material"
+    },
+    {
+      "name": "fbm_macro",
+      "node_position": {
+        "x": -560,
+        "y": -220
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 4,
+        "noise": 2,
+        "offset": 0.2,
+        "persistence": 0.55,
+        "scale_x": 4,
+        "scale_y": 4
+      },
+      "seed_int": 51,
+      "type": "fbm2"
+    },
+    {
+      "name": "fbm_cast",
+      "node_position": {
+        "x": -560,
+        "y": 0
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 4,
+        "noise": 2,
+        "offset": 0.5,
+        "persistence": 0.48,
+        "scale_x": 32,
+        "scale_y": 32
+      },
+      "seed_int": 53,
+      "type": "fbm2"
+    },
+    {
+      "name": "scratches_wear",
+      "node_position": {
+        "x": -560,
+        "y": 240
+      },
+      "parameters": {
+        "angle": 25,
+        "layers": 5,
+        "length": 0.1,
+        "randomness": 0.8,
+        "waviness": 0.12,
+        "width": 0.1
+      },
+      "seed_int": 59,
+      "type": "scratches"
+    },
+    {
+      "name": "scratch_mask",
+      "node_position": {
+        "x": -300,
+        "y": 240
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.0,
+              "g": 0.0,
+              "pos": 0.0,
+              "r": 0.0
+            },
+            {
+              "a": 1.0,
+              "b": 0.0,
+              "g": 0.0,
+              "pos": 0.45,
+              "r": 0.0
+            },
+            {
+              "a": 1.0,
+              "b": 0.28,
+              "g": 0.28,
+              "pos": 1.0,
+              "r": 0.28
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "col_paint",
+      "node_position": {
+        "x": -280,
+        "y": -220
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.058,
+              "g": 0.075,
+              "pos": 0.0,
+              "r": 0.065
+            },
+            {
+              "a": 1.0,
+              "b": 0.085,
+              "g": 0.11,
+              "pos": 0.5,
+              "r": 0.098
+            },
+            {
+              "a": 1.0,
+              "b": 0.118,
+              "g": 0.148,
+              "pos": 1.0,
+              "r": 0.135
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "col_cast",
+      "node_position": {
+        "x": -280,
+        "y": 0
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.86,
+              "g": 0.86,
+              "pos": 0.0,
+              "r": 0.86
+            },
+            {
+              "a": 1.0,
+              "b": 1.05,
+              "g": 1.05,
+              "pos": 1.0,
+              "r": 1.05
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "blend_paint",
+      "node_position": {
+        "x": 0,
+        "y": -140
+      },
+      "parameters": {
+        "amount1": 0.38,
+        "blend_type1": 2
+      },
+      "seed_int": 61,
+      "type": "blend2"
+    },
+    {
+      "name": "col_bare",
+      "node_position": {
+        "x": -60,
+        "y": 120
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.26,
+              "g": 0.26,
+              "pos": 0.0,
+              "r": 0.26
+            },
+            {
+              "a": 1.0,
+              "b": 0.38,
+              "g": 0.38,
+              "pos": 1.0,
+              "r": 0.38
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "blend_scratches",
+      "node_position": {
+        "x": 260,
+        "y": -80
+      },
+      "parameters": {
+        "amount1": 0.35,
+        "blend_type1": 0
+      },
+      "seed_int": 67,
+      "type": "blend2"
+    },
+    {
+      "name": "metal_map",
+      "node_position": {
+        "x": 260,
+        "y": 140
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.22,
+              "g": 0.22,
+              "pos": 0.0,
+              "r": 0.22
+            },
+            {
+              "a": 1.0,
+              "b": 0.78,
+              "g": 0.78,
+              "pos": 0.3,
+              "r": 0.78
+            },
+            {
+              "a": 1.0,
+              "b": 0.85,
+              "g": 0.85,
+              "pos": 1.0,
+              "r": 0.85
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "rough_paint",
+      "node_position": {
+        "x": 0,
+        "y": -20
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.42,
+              "g": 0.42,
+              "pos": 0.0,
+              "r": 0.42
+            },
+            {
+              "a": 1.0,
+              "b": 0.64,
+              "g": 0.64,
+              "pos": 1.0,
+              "r": 0.64
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "col_rough_bare",
+      "node_position": {
+        "x": 0,
+        "y": 320
+      },
+      "parameters": {
+        "color": 0.28
+      },
+      "seed_int": 1,
+      "type": "uniform_greyscale"
+    },
+    {
+      "name": "blend_rough",
+      "node_position": {
+        "x": 260,
+        "y": 280
+      },
+      "parameters": {
+        "amount1": 0.45,
+        "blend_type1": 0
+      },
+      "seed_int": 71,
+      "type": "blend2"
+    },
+    {
+      "name": "blend_height",
+      "node_position": {
+        "x": 0,
+        "y": 440
+      },
+      "parameters": {
+        "amount1": 0.12,
+        "blend_type1": 10
+      },
+      "seed_int": 73,
+      "type": "blend2"
+    },
+    {
+      "name": "normal_gun",
+      "node_position": {
+        "x": 480,
+        "y": 380
+      },
+      "parameters": {
+        "buffer": 1,
+        "param2": 0,
+        "size": 11,
+        "strength": 0.2
+      },
+      "seed_int": 1,
+      "type": "normal_map2"
+    },
+    {
+      "name": "ao_gun",
+      "node_position": {
+        "x": 480,
+        "y": 520
+      },
+      "parameters": {
+        "param0": 11,
+        "param1": 14,
+        "param2": 0.85,
+        "param3": 1
+      },
+      "seed_int": 1,
+      "type": "occlusion2"
+    }
+  ],
+  "parameters": {},
+  "seed_int": 0,
+  "shortdesc": "tachanka_gunmetal",
+  "type": "graph"
+}
