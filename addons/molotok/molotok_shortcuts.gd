@@ -15,6 +15,7 @@ const ACTION_ORDER: Array[StringName] = [
 	&"tool_clip",
 	&"tool_arc",
 	&"tool_wall",
+	&"tool_pipe",
 	&"delete_element",
 	&"flip_normals",
 	&"quick_thicken",
@@ -181,6 +182,14 @@ func reset_defaults() -> void:
 			"keycode": int(KEY_B),
 			"ctrl": false,
 			"shift": true,
+			"alt": false,
+		},
+		&"tool_pipe":
+		{
+			"label": "Pipe Tool",
+			"keycode": int(KEY_I),
+			"ctrl": false,
+			"shift": false,
 			"alt": false,
 		},
 		&"delete_element":
