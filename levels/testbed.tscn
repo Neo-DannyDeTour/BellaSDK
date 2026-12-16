@@ -413,7 +413,6 @@
 [ext_resource type="PackedScene" path="res://environment/tagged_prop.tscn" id="270_wdof6"]
 [ext_resource type="ArrayMesh" path="res://levels/baked_csg/testbed_inline_csg_baked_mesh_instance_3d_17.res" id="270_wyg6f"]
 [ext_resource type="PackedScene" uid="uid://cngw8pkq7g6na" path="res://assets/models/props/heavy_metal_fence/heavy_metal_fence.glb" id="271_2cwm1"]
-[ext_resource type="Shader" uid="uid://b5qsqdlmqtnmo" path="res://shaders/tagged_prop.gdshader" id="271_4gbbb"]
 [ext_resource type="PackedScene" path="res://props/rail_semaphore_signal/rail_semaphore_signal.tscn" id="271_aqibo"]
 [ext_resource type="PackedScene" uid="uid://b1m7cglight01" path="res://environment/cage_light.tscn" id="272_qwyaj"]
 [ext_resource type="PackedScene" path="res://props/rail_switch_flag/rail_switch_flag.tscn" id="272_tj5lh"]
@@ -683,6 +682,7 @@
 [ext_resource type="PackedScene" uid="uid://hnueh15tk7uj" path="res://props/plastic_utility_shelf/plastic_utility_shelf.tscn" id="593_ov6jg"]
 [ext_resource type="PackedScene" path="res://props/window_frame_kit/window_frame_kit.tscn" id="594_wfk"]
 [ext_resource type="Script" uid="uid://cqxhxsogcj5qt" path="res://addons/detour_event_sequencer/event_step.gd" id="595_estep"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/testbed_csg_window_jump_area.res" id="596_wjmesh"]
 
 [sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_amd4b"]
 panorama = ExtResource("2_ot62w")
@@ -2195,23 +2195,17 @@ albedo_color = Color(0.9, 0.5, 0.1, 0.25)
 material = SubResource("StandardMaterial3D_645q6")
 size = Vector3(2, 2, 2)
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_bcpoc"]
-render_priority = 0
-shader = ExtResource("271_4gbbb")
-shader_parameter/roughness = 0.8
-shader_parameter/metallic = 0.1
+[sub_resource type="BoxShape3D" id="BoxShape3D_wj_pillar"]
+size = Vector3(1, 3.5214844, 1)
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_riw2b"]
-render_priority = 0
-shader = ExtResource("271_4gbbb")
-shader_parameter/roughness = 0.8
-shader_parameter/metallic = 0.1
+[sub_resource type="BoxShape3D" id="BoxShape3D_wj_sill"]
+size = Vector3(1, 0.97509766, 4.6137695)
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_ca2cg"]
-render_priority = 0
-shader = ExtResource("271_4gbbb")
-shader_parameter/roughness = 0.8
-shader_parameter/metallic = 0.1
+[sub_resource type="BoxShape3D" id="BoxShape3D_wj_floor"]
+size = Vector3(10.551758, 0.26635742, 13.461182)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wj_lintel"]
+size = Vector3(1, 1.3371582, 4.6137695)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tx8to"]
 albedo_texture = ExtResource("298_haddo")
@@ -7751,20 +7745,12 @@ editor_only_label = false
 metadata/prop_tag = &"table"
 
 [node name="TaggedProp" parent="Geometry" unique_id=385850665 instance=ExtResource("270_wdof6")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 177.58574, 60.245037, -230.93742)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 177.58574, 61.745037, -230.93742)
 prop_tag = "red pillar"
 prop_color = Color(0.91676694, 0.22091639, 0.25030932, 1)
 prop_shape = 1
 size = Vector3(1, 5, 1)
 editor_only_label = false
-metadata/prop_tag = &"red pillar"
-
-[node name="@CSGCylinder3D@26963" type="CSGCylinder3D" parent="Geometry/TaggedProp" unique_id=226016106]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
-use_collision = true
-collision_mask = 0
-height = 5.0
-material = SubResource("ShaderMaterial_bcpoc")
 metadata/prop_tag = &"red pillar"
 
 [node name="TaggedProp2" parent="Geometry" unique_id=168394903 instance=ExtResource("270_wdof6")]
@@ -7775,13 +7761,6 @@ prop_shape = 1
 size = Vector3(1, 5, 1)
 editor_only_label = false
 metadata/prop_tag = &"Dark pillar"
-
-[node name="@CSGCylinder3D@27227" type="CSGCylinder3D" parent="Geometry/TaggedProp2" unique_id=1854588753]
-use_collision = true
-collision_mask = 0
-height = 5.0
-material = SubResource("ShaderMaterial_riw2b")
-metadata/prop_tag = &"Dark pillar "
 
 [node name="TaggedProp4" parent="Geometry" unique_id=316254860 instance=ExtResource("270_wdof6")]
 transform = Transform3D(0.399888, 0, 0.916564, 0, 1, 0, -0.916564, 0, 0.399888, 168.55385, 60.52006, -235.8627)
@@ -7802,12 +7781,6 @@ prop_tag = "green small sphere"
 prop_color = Color(0.19966345, 0.82665706, 0.25030932, 1)
 prop_shape = 2
 editor_only_label = false
-metadata/prop_tag = &"green small sphere"
-
-[node name="Shape2" type="CSGSphere3D" parent="Geometry/TaggedProp9" unique_id=179202982]
-use_collision = true
-collision_mask = 0
-material = SubResource("ShaderMaterial_ca2cg")
 metadata/prop_tag = &"green small sphere"
 
 [node name="TaggedProp5" parent="Geometry" unique_id=1640438537 instance=ExtResource("270_wdof6")]
@@ -11296,32 +11269,36 @@ trigger_size = Vector3(1, 1, 1)
 auto_consume_on_entry = false
 trigger_text = "EVENT SEQUENCE"
 
-[node name="WindowJumpArea" type="CSGCombiner3D" parent="." unique_id=2102292888 groups=["godiva_navmesh"]]
+[node name="WindowJumpArea" type="StaticBody3D" parent="." unique_id=2102292888 groups=["godiva_navmesh"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 117.28816, 38.103683, -217.84929)
-use_collision = true
+collision_layer = 1
+collision_mask = 0
 
 [node name="WindowFrameKit" parent="WindowJumpArea" unique_id=1920000019 instance=ExtResource("594_wfk")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0.475, 1.8875)
 
-[node name="CSGBox3D" type="CSGBox3D" parent="WindowJumpArea" unique_id=160030271]
+[node name="BakedMesh" type="MeshInstance3D" parent="WindowJumpArea" unique_id=1920000020]
+mesh = ExtResource("596_wjmesh")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WindowJumpArea" unique_id=160030271]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2607422, 0)
-size = Vector3(1, 3.5214844, 1)
+shape = SubResource("BoxShape3D_wj_pillar")
 
-[node name="CSGBox3D2" type="CSGBox3D" parent="WindowJumpArea" unique_id=1993767085]
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="WindowJumpArea" unique_id=1993767085]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2607422, 3.775116)
-size = Vector3(1, 3.5214844, 1)
+shape = SubResource("BoxShape3D_wj_pillar")
 
-[node name="CSGBox3D3" type="CSGBox3D" parent="WindowJumpArea" unique_id=771661172]
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="WindowJumpArea" unique_id=771661172]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.012451172, 1.9682312)
-size = Vector3(1, 0.97509766, 4.6137695)
+shape = SubResource("BoxShape3D_wj_sill")
 
-[node name="CSGBox3D5" type="CSGBox3D" parent="WindowJumpArea" unique_id=1643348883]
+[node name="CollisionShape3D5" type="CollisionShape3D" parent="WindowJumpArea" unique_id=1643348883]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.775879, -0.3668213, 0.870697)
-size = Vector3(10.551758, 0.26635742, 13.461182)
+shape = SubResource("BoxShape3D_wj_floor")
 
-[node name="CSGBox3D4" type="CSGBox3D" parent="WindowJumpArea" unique_id=1853918408]
+[node name="CollisionShape3D4" type="CollisionShape3D" parent="WindowJumpArea" unique_id=1853918408]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3264084, 1.9682312)
-size = Vector3(1, 1.3371582, 4.6137695)
+shape = SubResource("BoxShape3D_wj_lintel")
 
 [editable path="Triggers/Checkpoints/Checkpoint2"]
 [editable path="Triggers/Checkpoints/Checkpoint"]
