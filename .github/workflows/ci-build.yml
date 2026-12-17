@@ -39,7 +39,6 @@ jobs:
       - name: Setup Godot Engine
         uses: ./.github/actions/setup-godot-env
         with:
-          godot-version: "4.7.1"
           include-templates: "true"
 
       - name: Create Export Directory
