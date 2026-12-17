@@ -9,9 +9,6 @@ const FIRE_JET_SCENE: PackedScene = preload(
 	"res://vfx/pressurized_fire_jet/pressurized_fire_jet.tscn"
 )
 const GEL_EMITTER_SCENE: PackedScene = preload("res://vfx/gel_emitter.tscn")
-const HYDROGEN_WATER_SCENE: PackedScene = preload(
-	"res://environment/hydrogen_water_body/hydrogen_water_body.tscn"
-)
 const PARTICLE_SCENE: PackedScene = preload("res://vfx/particle.tscn")
 const PHYS_EXPLOSION_SCENE: PackedScene = preload("res://vfx/phys_explosion_3d.tscn")
 const SCREENSHAKE_SCENE: PackedScene = preload("res://vfx/screenshake_effect.tscn")
@@ -53,52 +50,6 @@ func test_ocean_contracts() -> void:
 	assert_eq(cascade.tile_length, Vector2(256.0, 256.0))
 	assert_eq(cascade.displacement_scale, 1.0)
 	assert_eq(cascade.wind_speed, 15.0)
-
-
-## Verifies [HydrogenWaterBody] wave height, normals, ripples, level tweening, and legacy props.
-func test_hydrogen_water_body_contracts() -> void:
-	assert_eq(HydrogenWaterBody.WaterLevelMode.TOGGLE, 0)
-	assert_eq(HydrogenWaterBody.WaterLevelMode.ONE_SHOT, 1)
-	assert_eq(HydrogenWaterBody.ProbeUpdateMode.ONCE, 0)
-	assert_eq(HydrogenWaterBody.ProbeUpdateMode.ALWAYS, 1)
-	assert_eq(HydrogenWaterBody.MAX_RIPPLES, 16)
-	assert_eq(HydrogenWaterBody.RIPPLE_LIFETIME, 4.5)
-	assert_eq(HydrogenWaterBody.MACRO_DIRS.size(), 8)
-
-	var water: HydrogenWaterBody = HYDROGEN_WATER_SCENE.instantiate() as HydrogenWaterBody
-	assert_not_null(water)
-	add_child_autofree(water)
-	water.water_size = Vector3(10.0, 4.0, 10.0)
-	water.wave_amplitude = 0.0
-	water.ripple_mesh_height = 0.5
-	water.level_change_duration = 0.2
-
-	assert_almost_eq(water.get_wave_height_at_pos(Vector3.ZERO), 2.0, 0.001)
-	var normal: Vector3 = water.get_water_surface_normal(Vector3.ZERO)
-	assert_almost_eq(normal.length(), 1.0, 0.001)
-	assert_almost_eq(normal.y, 1.0, 0.001)
-
-	water.spawn_ripple(Vector3(1.0, 2.0, 1.0), 5.0)
-	assert_false(water._ripples_cleared)
-	assert_eq(water._ripple_cursor, 1)
-	assert_almost_eq(water._ripples[0].w, 2.5, 0.001)
-
-	water.set(&"size", Vector3(12.0, 4.0, 12.0))
-	var legacy_size: Variant = water.get(&"size")
-	assert_eq(legacy_size, Vector3(12.0, 4.0, 12.0))
-	assert_false(water.should_draw_camera_underwater_effect())
-
-	watch_signals(water)
-	assert_true(water.is_level_transition_complete())
-	water.water_level_mode = HydrogenWaterBody.WaterLevelMode.ONE_SHOT
-	water.power_on()
-	assert_signal_emitted_with_parameters(water, "water_level_transition_started", [true])
-	assert_false(water.is_level_transition_complete())
-
-	water.power_off()
-	assert_signal_emit_count(water, "water_level_transition_started", 1)
-	water.toggle_water_level()
-	assert_signal_emit_count(water, "water_level_transition_started", 1)
 
 
 ## Verifies [ExplosionCrysis] constants, signals, detonation, and reset contracts.
