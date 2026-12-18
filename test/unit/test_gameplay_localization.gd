@@ -4,6 +4,7 @@ extends GutTest
 
 @warning_ignore("inferred_declaration")
 const TTS_MANAGER_SCRIPT := preload("res://core/audio/tts_manager.gd")
+const SUBTITLE_LAYER_SCENE: PackedScene = preload("res://ui/SubtitleLayer.tscn")
 
 ## Saved locale restored after each test to prevent cross-test pollution.
 var _saved_locale: String = "en"
@@ -128,11 +129,13 @@ func test_interactables_and_chapter_trigger_localize() -> void:
 	) -> void:
 		captured_chapters.append(chapter_name)
 
+	var mock_player: Node3D = Node3D.new()
+	add_child_autofree(mock_player)
 	Events.chapter_triggered.connect(chapter_cb)
 	TranslationServer.set_locale("es")
-	chapter_trigger._on_player_entered(Node3D.new())
+	chapter_trigger._on_player_entered(mock_player)
 	TranslationServer.set_locale("ru")
-	chapter_trigger._on_player_entered(Node3D.new())
+	chapter_trigger._on_player_entered(mock_player)
 	Events.chapter_triggered.disconnect(chapter_cb)
 
 	assert_eq(captured_chapters.size(), 2)
@@ -143,10 +146,25 @@ func test_interactables_and_chapter_trigger_localize() -> void:
 ## Verifies player warnings, NotificationHUD, and SubtitleLayer idempotent tr() fallbacks.
 func test_hud_fallbacks_are_idempotent() -> void:
 	var hud: NotificationHUD = NotificationHUD.new()
-	add_child_autofree(hud)
+	var warn_container: Control = Control.new()
+	warn_container.name = "WarningContainer"
 	var warn_label: Label = Label.new()
-	hud.add_child(warn_label)
-	hud.warning_label = warn_label
+	warn_label.name = "WarningLabel"
+	warn_container.add_child(warn_label)
+	hud.add_child(warn_container)
+	var note_overlay: CanvasLayer = CanvasLayer.new()
+	note_overlay.name = "NoteOverlayUI"
+	var note_text: RichTextLabel = RichTextLabel.new()
+	note_text.name = "NoteText"
+	note_overlay.add_child(note_text)
+	hud.add_child(note_overlay)
+	var vault_container: Control = Control.new()
+	vault_container.name = "VaultPromptContainer"
+	var vault_icon: TextureRect = TextureRect.new()
+	vault_icon.name = "VaultKeyIcon"
+	vault_container.add_child(vault_icon)
+	hud.add_child(vault_container)
+	add_child_autofree(hud)
 
 	TranslationServer.set_locale("es")
 	hud.show_warning_message("Cannot jump while carrying a heavy object.", 1.0)
@@ -160,19 +178,16 @@ func test_hud_fallbacks_are_idempotent() -> void:
 	hud.show_warning_message("Wolves cannot operate machinery.", 1.0)
 	assert_eq(warn_label.text, "Волки не могут управлять механизмами.")
 
-	var sub_layer: SubtitleLayer = SubtitleLayer.new()
+	var sub_layer: CanvasLayer = SUBTITLE_LAYER_SCENE.instantiate() as CanvasLayer
 	add_child_autofree(sub_layer)
-	var sub_label: RichTextLabel = RichTextLabel.new()
-	var sub_panel: PanelContainer = PanelContainer.new()
-	sub_layer.add_child(sub_panel)
-	sub_panel.add_child(sub_label)
-	sub_layer.subtitle_label = sub_label
-	sub_layer.background_panel = sub_panel
+	var sub_label: RichTextLabel = sub_layer.get(&"subtitle_label") as RichTextLabel
 
-	sub_layer.is_subtitles_enabled = true
-	sub_layer.is_speaker_name_shown = true
+	sub_layer.set(&"is_subtitles_enabled", true)
+	sub_layer.set(&"is_speaker_name_shown", true)
 	TranslationServer.set_locale("es")
-	sub_layer.show_subtitle("Developer Note", "Cannot sprint while carrying a heavy object.", 2.0)
+	sub_layer.call(
+		&"show_subtitle", "Developer Note", "Cannot sprint while carrying a heavy object.", 2.0
+	)
 	assert_true(sub_label.text.contains("Nota del desarrollador"))
 	assert_true(sub_label.text.contains("No puedes correr mientras cargas un objeto pesado."))
 
