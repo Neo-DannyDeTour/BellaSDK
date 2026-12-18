@@ -1,6 +1,11 @@
 # AGENTS.md
 
-Local development, linting, testing, documentation, and Git LFS validation commands for contributors and coding agents working in BellaSDK. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml`, `.github/workflows/ci-docs.yml`, and `.github/workflows/ci-lfs-check.yml`).
+Local development, linting, testing, export, documentation, benchmark, and Git LFS validation commands for contributors and coding agents working in **BellaSDK**. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml`, `.github/workflows/ci-build.yml`, `.github/workflows/ci-docs.yml`, `.github/workflows/ci-lfs-check.yml`, and `.github/workflows/performance_benchmark.yml`).
+
+## Engine & CI Version Pin
+
+- **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
+- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8"`, downloading and caching `4.8-stable` Linux binaries and optional export templates from GitHub releases). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
 
 ## 1. Python Environment Setup
 
@@ -26,9 +31,9 @@ pip install -r requirements-lint.txt
 pip install -r requirements-docs.txt
 ```
 
-## 2. Pre-commit Hooks
+## 2. Pre-commit Hooks & Workflow Validation
 
-`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`).
+`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, and `no-tracked-ignored-files`.
 
 Install and enable pre-commit hooks:
 
@@ -41,6 +46,12 @@ Run all hooks across the repository:
 
 ```bash
 pre-commit run --all-files
+```
+
+Validate YAML files (including `.github/workflows/*.yml`) using pre-commit's `check-yaml` hook:
+
+```bash
+pre-commit run check-yaml --all-files
 ```
 
 ## 3. Formatting & Linting (CI: `code-quality.yml` -> `lint-and-format`)
@@ -70,7 +81,7 @@ Notes:
 
 ## 4. Headless GUT Unit Tests (CI: `code-quality.yml` -> `unit-tests`)
 
-CI runs Godot **4.7.1** with the GUT addon installed in `addons/gut/`.
+CI runs Godot **4.8** (pinned in `.github/actions/setup-godot-env/action.yml`) with the GUT addon installed in `addons/gut/`.
 
 If `addons/gut` is not yet present locally, install GUT v9.7.1 (matching `.github/workflows/code-quality.yml`):
 
@@ -88,7 +99,7 @@ Import assets and build the Godot class cache headlessly:
 godot --headless --editor --quit-after 200
 ```
 
-Run the headless GUT unit test suite:
+Run the headless GUT unit test suite (configured by `.gutconfig.json`):
 
 ```bash
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
@@ -115,3 +126,46 @@ python3 tools/scripts/check_git_lfs.py
 This script verifies that:
 - Every tracked regular file matching a `filter=lfs` extension in `.gitattributes` (matched case-insensitively) resolves `filter=lfs` via `git check-attr`.
 - Every non-empty tracked binary blob in the Git index is stored as a valid Git LFS v1 pointer rather than a raw binary blob.
+
+## 7. Export Preset Checks & Local Headless Godot Exports (CI: `ci-build.yml`)
+
+CI exports using preset names defined in `export_presets.cfg` (`"Linux"` and `"Windows Desktop"`). Verify that the presets exist before running exports or editing `.github/workflows/ci-build.yml`:
+
+```bash
+for preset in "Linux" "Windows Desktop"; do
+  tr -d '\r' < export_presets.cfg | grep -Fqx "name=\"${preset}\"" || {
+    echo "Missing export preset: ${preset}" >&2
+    exit 1
+  }
+done
+```
+
+Export outputs are written under `build/`, which is ignored by `.gitignore`. Create the target directory first, then run `godot --headless --export-release`:
+
+### Linux
+
+```bash
+mkdir -p build/BellaSDK_Linux
+godot --headless --export-release "Linux" "build/BellaSDK_Linux/BellaSDK.x86_64"
+```
+
+### Windows
+
+```bash
+mkdir -p build/BellaSDK_Windows
+godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/BellaSDK.exe"
+```
+
+## 8. Headless Performance Benchmark (CI: `performance_benchmark.yml`)
+
+Rebuild the import cache and UIDs:
+
+```bash
+godot --headless --editor --quit-after 200
+```
+
+Run the 60 FPS regression and spike gate benchmark:
+
+```bash
+godot --headless --rendering-driver opengl3 res://tools/benchmark_main.tscn
+```

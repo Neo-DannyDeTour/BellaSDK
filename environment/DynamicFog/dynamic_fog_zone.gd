@@ -11,7 +11,7 @@ enum FogMode {
 }
 
 ## Maximum simultaneous bullet or explosion trajectories tracked in the ring buffer.
-const MAX_RAYS: int = 8
+const MAX_RAYS: int = VolumetricRayCarveBuffer.MAX_RAYS
 
 ## Maximum simultaneous physics bodies displacing the fog volume.
 const MAX_ACTORS: int = 8
@@ -42,9 +42,9 @@ const PARAM_WAVE_SCALE: StringName = &"wave_scale"
 const PARAM_CLUMP_SCALE: StringName = &"clump_scale"
 const PARAM_CLUMP_CONTRAST: StringName = &"clump_contrast"
 const PARAM_CURL_STRENGTH: StringName = &"curl_advection_strength"
-const PARAM_ACTIVE_RAYS: StringName = &"active_ray_count"
-const PARAM_RAY_STARTS: StringName = &"ray_starts"
-const PARAM_RAY_ENDS: StringName = &"ray_ends"
+const PARAM_ACTIVE_RAYS: StringName = VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS
+const PARAM_RAY_STARTS: StringName = VolumetricRayCarveBuffer.PARAM_RAY_STARTS
+const PARAM_RAY_ENDS: StringName = VolumetricRayCarveBuffer.PARAM_RAY_ENDS
 const PARAM_ACTIVE_ACTORS: StringName = &"active_actor_count"
 const PARAM_ACTOR_POS: StringName = &"actor_positions"
 const PARAM_ACTOR_VEL: StringName = &"actor_velocities"
@@ -153,17 +153,8 @@ var _prev_positions: Dictionary[int, Vector3] = {}
 ## Smoothed world-space velocities keyed by instance ID for lingering wake decay.
 var _smoothed_velocities: Dictionary[int, Vector3] = {}
 
-## Pre-allocated uniform array storing bullet start positions and normalized life in W.
-var _ray_starts: PackedVector4Array = PackedVector4Array()
-
-## Pre-allocated uniform array storing bullet end positions and tunnel radius in W.
-var _ray_ends: PackedVector4Array = PackedVector4Array()
-
-## Remaining seconds for each of the 8 bullet/blast ray slots.
-var _ray_timers: PackedFloat32Array = PackedFloat32Array()
-
-## Initial duration for each of the 8 ray slots used to normalize decay progress.
-var _ray_durations: PackedFloat32Array = PackedFloat32Array()
+## Composable 8-slot ray carving ring buffer for bullet tunnels and explosion blasts.
+var _ray_buffer: VolumetricRayCarveBuffer = VolumetricRayCarveBuffer.new(0.12, 2.0)
 
 ## Pre-allocated uniform array storing actor world positions and carve radius in W.
 var _actor_positions: PackedVector4Array = PackedVector4Array()
@@ -171,11 +162,10 @@ var _actor_positions: PackedVector4Array = PackedVector4Array()
 ## Pre-allocated uniform array storing actor velocities and wake trail scale in W.
 var _actor_velocities: PackedVector4Array = PackedVector4Array()
 
-## Ring-buffer write index for incoming bullet or explosion trajectories.
-var _next_ray_slot: int = 0
-
 ## Count of bullet or explosion trajectories currently decaying.
-var _live_ray_count: int = 0
+var _live_ray_count: int:
+	get:
+		return _ray_buffer.live_ray_count
 
 ## Cached count of moving actors uploaded on the previous frame to skip redundant uploads.
 var _prev_active_actors: int = 0
@@ -285,13 +275,13 @@ func _process(_delta: float) -> void:
 
 ## Advances bullet hole regeneration and actor velocity wakes only while active and visible.
 func _physics_process(delta: float) -> void:
-	if _live_ray_count > 0:
-		_step_ray_decay(delta)
+	if _ray_buffer.live_ray_count > 0:
+		_ray_buffer.step_decay(_shader_mat, delta)
 
 	if not _tracked_bodies.is_empty() and _is_within_camera_range():
 		_step_actor_wakes(delta)
 
-	if _live_ray_count == 0 and _tracked_bodies.is_empty():
+	if _ray_buffer.live_ray_count == 0 and _tracked_bodies.is_empty():
 		set_physics_process(false)
 
 
@@ -329,8 +319,9 @@ func carve_bullet_ray(start_pos: Vector3, end_pos: Vector3, radius: float = 0.85
 	if not is_instance_valid(_shader_mat):
 		return
 	var scaled_r: float = clampf(maxf(radius * 1.55, 0.85), 0.85, 1.8)
-	_record_carve_segment(start_pos, end_pos, scaled_r, hole_regen_time)
-	print("[DynamicFogZone] Carved bullet tunnel in ", name, " slot: ", _next_ray_slot)
+	if _ray_buffer.record_segment(_shader_mat, start_pos, end_pos, scaled_r, hole_regen_time):
+		_refresh_processing_state()
+	print("[DynamicFogZone] Carved bullet tunnel in ", name, " slot: ", _ray_buffer.next_ray_slot)
 
 
 ## Carves a spherical explosion blast cavity and radial shockwave in the fog volume.
@@ -338,72 +329,20 @@ func carve_explosion_sphere(center: Vector3, radius: float, duration: float = 4.
 	if not is_instance_valid(_shader_mat):
 		return
 	var blast_r: float = clampf(radius * 0.9, 1.2, 5.0)
-	var blast_start: Vector3 = center - Vector3(0.0, 0.05, 0.0)
-	var blast_end: Vector3 = center + Vector3(0.0, 0.05, 0.0)
-	_record_carve_segment(blast_start, blast_end, blast_r, maxf(duration, 0.3))
-	print("[DynamicFogZone] Carved explosion blast in ", name, " slot: ", _next_ray_slot)
+	if _ray_buffer.record_sphere(_shader_mat, center, blast_r, maxf(duration, 0.3)):
+		_refresh_processing_state()
+	print("[DynamicFogZone] Carved explosion blast in ", name, " slot: ", _ray_buffer.next_ray_slot)
 
 
 ## Pre-allocates fixed-size uniform arrays once on startup to guarantee zero frame allocations.
 func _init_buffers() -> void:
-	_ray_starts.resize(MAX_RAYS)
-	_ray_ends.resize(MAX_RAYS)
-	_ray_timers.resize(MAX_RAYS)
-	_ray_durations.resize(MAX_RAYS)
+	_ray_buffer.reset()
 	_actor_positions.resize(MAX_ACTORS)
 	_actor_velocities.resize(MAX_ACTORS)
-
-	for i: int in range(MAX_RAYS):
-		_ray_starts[i] = Vector4.ZERO
-		_ray_ends[i] = Vector4.ZERO
-		_ray_timers[i] = 0.0
-		_ray_durations[i] = 1.0
 
 	for i: int in range(MAX_ACTORS):
 		_actor_positions[i] = Vector4.ZERO
 		_actor_velocities[i] = Vector4.ZERO
-
-
-## Writes or coalesces a carve segment in the ring buffer and uploads to the shader.
-func _record_carve_segment(
-	start_pos: Vector3, end_pos: Vector3, radius: float, duration: float
-) -> void:
-	for i: int in range(MAX_RAYS):
-		if _is_fresh_matching_ray(i, start_pos, end_pos):
-			var cur_end: Vector4 = _ray_ends[i]
-			cur_end.w = minf(cur_end.w + 0.12, 2.0)
-			_ray_ends[i] = cur_end
-			_ray_timers[i] = maxf(_ray_timers[i], duration)
-			_shader_mat.set_shader_parameter(PARAM_RAY_ENDS, _ray_ends)
-			return
-
-	var slot: int = _next_ray_slot
-	_next_ray_slot = (_next_ray_slot + 1) % MAX_RAYS
-
-	_ray_durations[slot] = maxf(duration, 0.1)
-	_ray_timers[slot] = _ray_durations[slot]
-	_ray_starts[slot] = Vector4(start_pos.x, start_pos.y, start_pos.z, 1.0)
-	_ray_ends[slot] = Vector4(end_pos.x, end_pos.y, end_pos.z, radius)
-
-	_live_ray_count = mini(_live_ray_count + 1, MAX_RAYS)
-	_shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, MAX_RAYS)
-	_shader_mat.set_shader_parameter(PARAM_RAY_STARTS, _ray_starts)
-	_shader_mat.set_shader_parameter(PARAM_RAY_ENDS, _ray_ends)
-	_refresh_processing_state()
-
-
-## Returns true if slot [param idx] was carved this frame along a near-identical trajectory.
-func _is_fresh_matching_ray(idx: int, start_pos: Vector3, end_pos: Vector3) -> bool:
-	var start_vec: Vector4 = _ray_starts[idx]
-	if start_vec.w < 0.96:
-		return false
-	var existing_start: Vector3 = Vector3(start_vec.x, start_vec.y, start_vec.z)
-	if existing_start.distance_squared_to(start_pos) > 0.25:
-		return false
-	var end_vec: Vector4 = _ray_ends[idx]
-	var existing_end: Vector3 = Vector3(end_vec.x, end_vec.y, end_vec.z)
-	var closest: Vector3 = Geometry3D.get_closest_point_to_segment(existing_end, start_pos, end_pos)
-	return existing_end.distance_squared_to(closest) <= 0.65
 
 
 ## Resizes child [CollisionShape3D] and [VisibleOnScreenNotifier3D] to match [member size].
@@ -457,28 +396,6 @@ func _sync_static_uniforms() -> void:
 	_shader_mat.set_shader_parameter(PARAM_CLUMP_SCALE, clump_scale)
 	_shader_mat.set_shader_parameter(PARAM_CLUMP_CONTRAST, clump_contrast)
 	_shader_mat.set_shader_parameter(PARAM_CURL_STRENGTH, curl_advection_strength)
-
-
-## Steps bullet and blast hole timers and uploads updated normalized strengths to the shader.
-func _step_ray_decay(delta: float) -> void:
-	var active_remaining: int = 0
-
-	for i: int in range(MAX_RAYS):
-		var remaining: float = _ray_timers[i]
-		if remaining > 0.0:
-			remaining = maxf(0.0, remaining - delta)
-			_ray_timers[i] = remaining
-			var start_vec: Vector4 = _ray_starts[i]
-			start_vec.w = remaining / _ray_durations[i]
-			_ray_starts[i] = start_vec
-			if remaining > 0.0:
-				active_remaining += 1
-
-	_live_ray_count = active_remaining
-	if is_instance_valid(_shader_mat):
-		var shader_count: int = MAX_RAYS if _live_ray_count > 0 else 0
-		_shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, shader_count)
-		_shader_mat.set_shader_parameter(PARAM_RAY_STARTS, _ray_starts)
 
 
 ## Computes smoothed actor velocities (gated at > 0.5 m/s) and skips idle uniform uploads.

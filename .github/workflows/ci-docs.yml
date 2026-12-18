@@ -37,12 +37,7 @@ jobs:
         run: pip install -r requirements-docs.txt
 
       - name: Install Godot Engine
-        run: |
-          GODOT_VERSION="4.3-stable"
-          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
-          unzip -q Godot_v${GODOT_VERSION}_linux.x86_64.zip
-          mv Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot
-          chmod +x /usr/local/bin/godot
+        uses: ./.github/actions/setup-godot-env
 
       - name: Install System Graphics Libraries
         run: |
