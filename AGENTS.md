@@ -1,70 +1,65 @@
-# BellaSDK Agent & Developer Guide
+# AGENTS.md
 
-Guidelines for contributors and automated agents working in BellaSDK.
+Guidelines and local verification commands for contributors and automated agents working in **BellaSDK** (Godot 4.8).
 
-## Engine & Tooling Versions
+## GDScript Formatting & Linting
 
-- **Godot Engine**: `4.8` (`4.8-stable` release tag; pass `"4.8"` to `./.github/actions/setup-godot-env` and `gut_tests.yml`, or `"4.8-stable"` in `ci-docs.yml`).
-- **Python**: `3.11` with `gdtoolkit==4.*` (`gdformat`, `gdlint`) and `mkdocs`/`mkdocs-material` (see `requirements.txt`).
-
-## Local Verification Commands
-
-Run these commands from the repository root to match CI checks before pushing changes.
-
-### 1. GDScript Formatting (`gdformat`)
-
-Configured via `.gdformatrc` (`line_length: 100`, excludes `.git`, `addons`).
+Run these before committing any `.gd` changes (matches `.github/workflows/code-quality.yml` and `.pre-commit-config.yaml`):
 
 ```bash
-# Check formatting without modifying files (matches CI)
 gdformat --check .
-
-# Auto-format GDScript files in place
-gdformat .
-```
-
-### 2. GDScript Linting (`gdlint`)
-
-Configured via `.gdlintrc`.
-
-```bash
 gdlint .
 ```
 
-### 3. GUT Headless Unit Tests
-
-Configured via `.gutconfig.json` (discovers `test_*.gd` under `res://test/unit` and outputs `gut_test_results.xml`). Ensure the GUT addon is installed under `addons/gut/`.
+To auto-format GDScript files in place:
 
 ```bash
-# Pre-import Godot assets and build the class cache
-godot --headless --editor --quit-after 200
-
-# Run the GUT suite (matches code-quality.yml)
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
-
-# Optional: run with debug output (matches gut_tests.yml)
-godot --headless -d -s "res://addons/gut/gut_cmdln.gd" -gconfig="res://.gutconfig.json" -gignore_pause=true
+gdformat .
 ```
 
-### 4. Headless 60 FPS Performance Benchmark
+## Export Preset Checks
 
-Matches `.github/workflows/performance_benchmark.yml`:
+CI exports using preset names defined in `export_presets.cfg` (`"Linux"` and `"Windows Desktop"`). Verify that the presets exist before running exports or editing `.github/workflows/ci-build.yml`:
 
 ```bash
-# Generate import cache and UIDs
-godot --headless --editor --quit-after 200
-
-# Run the headless performance gate
-godot --headless --rendering-driver opengl3 res://tools/benchmark_main.tscn
+for preset in "Linux" "Windows Desktop"; do
+  tr -d '\r' < export_presets.cfg | grep -Fqx "name=\"${preset}\"" || {
+    echo "Missing export preset: ${preset}" >&2
+    exit 1
+  }
+done
 ```
 
-### 5. Pre-Commit & YAML Validation
+## Local Headless Godot Exports
 
-Configured via `.pre-commit-config.yaml` (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `gdformat`, `gdlint`).
+Export outputs are written under `build/`, which is ignored by `.gitignore`. Create the target directory first, then run `godot --headless --export-release`:
+
+### Linux
 
 ```bash
-pre-commit run --all-files
+mkdir -p build/BellaSDK_Linux
+godot --headless --export-release "Linux" "build/BellaSDK_Linux/BellaSDK.x86_64"
 ```
+
+### Windows
+
+```bash
+mkdir -p build/BellaSDK_Windows
+godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/BellaSDK.exe"
+```
+
+## Workflow & Config Validation
+
+Validate YAML files (including `.github/workflows/*.yml`) using pre-commit's `check-yaml` hook:
+
+```bash
+pre-commit run check-yaml --all-files
+```
+
+## Engine & CI Version Pin
+
+- **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
+- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8"`, downloading and caching `4.8-stable` Linux binaries and optional export templates from GitHub releases). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
 
 ## Git LFS Validation
 
@@ -77,3 +72,73 @@ python3 tools/scripts/check_git_lfs.py
 This script verifies that:
 - Every tracked regular file matching a `filter=lfs` extension in `.gitattributes` (matched case-insensitively) resolves `filter=lfs` via `git check-attr`.
 - Every non-empty tracked binary blob in the Git index is stored as a valid Git LFS v1 pointer rather than a raw binary blob.
+
+## GDScript Formatting & Linting
+
+Install Python tooling (Python 3.11+):
+
+```bash
+pip install "gdtoolkit==4.*"
+```
+
+Check formatting (uses `.gdformatrc`):
+
+```bash
+gdformat --check .
+```
+
+Auto-format GDScript files:
+
+```bash
+gdformat .
+```
+
+Run static linting (uses `.gdlintrc`):
+
+```bash
+gdlint .
+```
+
+Run all pre-commit checks (including `check-yaml`, `trailing-whitespace`, `end-of-file-fixer`, `gdformat`, and `gdlint` via `.pre-commit-config.yaml`):
+
+```bash
+pre-commit run --all-files
+```
+
+## Headless GUT Unit Tests
+
+Ensure the GUT addon is installed in `addons/gut` (matching CI if not already present locally):
+
+```bash
+git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
+mkdir -p addons
+cp -r /tmp/gut/addons/gut addons/
+rm -rf /tmp/gut
+find addons/gut -type f -name "*.gd" -exec sed -i 's/\bLogger\b/GutLogger/g' {} +
+```
+
+Import Godot assets and rebuild the class cache:
+
+```bash
+godot --headless --editor --quit-after 200
+```
+
+Run the GUT unit test suite (configured by `.gutconfig.json`):
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+```
+
+## Headless Performance Benchmark
+
+Rebuild the import cache and UIDs:
+
+```bash
+godot --headless --editor --quit-after 200
+```
+
+Run the 60 FPS regression and spike gate benchmark:
+
+```bash
+godot --headless --rendering-driver opengl3 res://tools/benchmark_main.tscn
+```
