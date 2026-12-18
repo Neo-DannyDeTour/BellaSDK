@@ -670,12 +670,4 @@ func _rebuild_collisions(path_data: _PathData) -> void:
 		col_node.shape = cyl
 		col_node.transform = Transform3D(Basis(x_axis, up_axis, z_axis), (p0 + p1) * 0.5)
 
-	var stale_idx: int = run_count
-	while true:
-		var stale_name: String = "PipeCol_%d" % stale_idx
-		var stale_node: Node = get_node_or_null(stale_name)
-		if not is_instance_valid(stale_node):
-			break
-		remove_child(stale_node)
-		stale_node.free()
-		stale_idx += 1
+	MolotokGeometryUtils.prune_stale_colliders(self, "PipeCol_", run_count)
