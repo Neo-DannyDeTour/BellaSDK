@@ -1,18 +1,9 @@
 ## Stationary laser turret casting reflecting beams and damaging actors.
 class_name StationaryLaserStand
-extends StaticBody3D
+extends RotatableControlInteractable
 
 ## Max count of active scorch trail decals maintained in [ObjectPool].
 const MAX_TRAIL_DECALS: int = 60
-
-## Detach cooldown guard duration in seconds after taking manual control.
-const DETACH_COOLDOWN_SEC: float = 0.35
-
-## Cooldown duration in seconds preventing immediate re-attachment.
-const REATTACH_COOLDOWN_SEC: float = 0.4
-
-## Duration in seconds of smooth stance transition tween when taking control.
-const ALIGN_TWEEN_DURATION_SEC: float = 0.3
 
 ## Continuous damage dealt per second to actors intersecting the beam.
 @export var damage_per_second: float = 25.0
@@ -23,12 +14,6 @@ const ALIGN_TWEEN_DURATION_SEC: float = 0.3
 ## Max reflective bounces across mirror surfaces.
 @export var max_bounces: int = 5
 
-## Turret rotational speed in radians per second.
-@export var rotation_speed: float = 2.0
-
-## Mouse aiming sensitivity factor while operating the turret.
-@export var mouse_sensitivity: float = 0.003
-
 @export_group("Object Pools")
 
 ## Dedicated [ObjectPool] managing reusable scorch trail [Decal] nodes.
@@ -36,27 +21,6 @@ const ALIGN_TWEEN_DURATION_SEC: float = 0.3
 
 ## Dedicated [ObjectPool] managing reusable laser impact spark emitters.
 @export var impact_emitter_pool: ObjectPool
-
-## Indicates whether player currently exercises active manual control.
-var is_controlled: bool = false
-
-## Reference to [Player] controller operating the stand.
-var controlling_player: Player = null
-
-## Active tween smoothly aligning player to stance marker position.
-var _stance_tween: Tween = null
-
-## Indicates whether player is actively tweening into operating stance.
-var _is_aligning: bool = false
-
-## Internal timer preventing accidental frame-zero release inputs.
-var _control_timer: float = 0.0
-
-## Timer preventing immediate re-attachment right after detaching.
-var _reattach_cooldown_timer: float = 0.0
-
-## Accumulated horizontal mouse input angle applied on next physics tick.
-var _pending_mouse_rotation: float = 0.0
 
 ## Last node struck by laser receiving power signal via [method power_on].
 var _last_target: Node3D = null
@@ -308,75 +272,28 @@ func _create_trail_texture() -> GradientTexture2D:
 
 ## Evaluates player input, rotates turret, and updates laser bounces.
 func _physics_process(delta: float) -> void:
-	if _reattach_cooldown_timer > 0.0:
-		_reattach_cooldown_timer = maxf(0.0, _reattach_cooldown_timer - delta)
-		if _reattach_cooldown_timer <= 0.0:
-			_update_physics_state()
-
-	if is_controlled:
-		_control_timer += delta
-		_handle_rotation_input(delta)
-		_update_controlled_player_transform()
-		_check_auto_release()
-
-		if _control_timer >= DETACH_COOLDOWN_SEC:
-			_handle_detachment_input()
-
+	super._physics_process(delta)
 	_process_laser(delta)
 
 
-## Captures mouse motion to rotate turret during manual control.
-func _input(event: InputEvent) -> void:
-	if not is_controlled:
-		return
-
-	if event is InputEventMouseMotion:
-		var mouse_event: InputEventMouseMotion = event as InputEventMouseMotion
-		_pending_mouse_rotation -= mouse_event.relative.x * mouse_sensitivity
+## Returns [member turret] as the rotatable pivot node.
+func _get_pivot_node() -> Node3D:
+	return turret
 
 
-## Handles horizontal rotational user input during player control.
-func _handle_rotation_input(delta: float) -> void:
-	var turn_axis: float = GestureInputManager.get_axis(&"left", &"right")
-	if is_zero_approx(turn_axis):
-		if InputMap.has_action(&"ui_left") and InputMap.has_action(&"ui_right"):
-			turn_axis = GestureInputManager.get_axis(&"ui_left", &"ui_right")
-
-	var keyboard_rot: float = -turn_axis * rotation_speed * delta
-	var total_rot: float = keyboard_rot + _pending_mouse_rotation
-	_pending_mouse_rotation = 0.0
-
-	if not is_zero_approx(total_rot):
-		turret.rotate_y(total_rot)
+## Returns [member stance_marker] as the player alignment anchor.
+func _get_stance_marker() -> Marker3D:
+	return stance_marker
 
 
-## Keeps player positioned and oriented facing stand during control.
-func _update_controlled_player_transform() -> void:
-	if not is_instance_valid(controlling_player):
-		return
-	if not is_instance_valid(stance_marker):
-		return
-
-	if not _is_aligning:
-		controlling_player.global_position = stance_marker.global_position
-
-	var center_point: Vector3 = Vector3(
-		global_position.x, controlling_player.global_position.y, global_position.z
-	)
-	if not controlling_player.global_position.is_equal_approx(center_point):
-		controlling_player.look_at(center_point, Vector3.UP)
+## Restricts manual laser turret control to [Player] instances.
+func _can_be_controlled_by(character: CharacterBody3D) -> bool:
+	return character is Player and is_instance_valid(character)
 
 
-## Releases player control if distance exceeds maximum allowed range.
-func _check_auto_release() -> void:
-	if is_instance_valid(controlling_player):
-		var check_pos: Vector3 = (
-			stance_marker.global_position if is_instance_valid(stance_marker) else global_position
-		)
-		var dist_sq: float = check_pos.distance_squared_to(controlling_player.global_position)
-		if dist_sq > 9.0:
-			print("StationaryLaserStand: Player out of range. Releasing.")
-			_release_control()
+## Re-evaluates off-screen and control-driven physics gating.
+func _on_control_state_changed() -> void:
+	_update_physics_state()
 
 
 ## Raycasts bouncing laser segments through [CollisionLayers] masks.
@@ -518,90 +435,6 @@ func _clear_last_target() -> void:
 		_last_target = null
 
 
-## Entry point for direct interaction calls by player character.
-func interact_with(character: CharacterBody3D) -> void:
-	print("StationaryLaserStand: Direct interaction from: ", character.name)
-	_on_interacted(character)
-
-
-## Secondary alias for interaction calls by interaction systems.
-func interact(character: CharacterBody3D) -> void:
-	print("StationaryLaserStand: Secondary interact invoked.")
-	interact_with(character)
-
-
-## Toggles control state when interacted with by a player character.
-func _on_interacted(character: CharacterBody3D) -> void:
-	print("StationaryLaserStand: Interaction triggered by: ", character.name)
-	if _reattach_cooldown_timer > 0.0:
-		print("StationaryLaserStand: Interaction rejected during cooldown.")
-		return
-
-	var p: Player = character as Player
-	if not is_instance_valid(p):
-		return
-
-	if not is_controlled:
-		_take_control(p)
-	elif _control_timer >= DETACH_COOLDOWN_SEC:
-		_release_control()
-
-
-## Binds given player character to enable manual turret rotation.
-func _take_control(p: Player) -> void:
-	print("StationaryLaserStand: Player took control of stand: ", p.name)
-	is_controlled = true
-	_control_timer = 0.0
-	_pending_mouse_rotation = 0.0
-	controlling_player = p
-
-	controlling_player.set_machine_lock(true)
-	_update_physics_state()
-
-	if is_instance_valid(stance_marker):
-		_stance_tween = Utilities.reset_tween_ext(
-			self, _stance_tween, Tween.TRANS_CUBIC, Tween.EASE_OUT
-		)
-		if _stance_tween != null:
-			_is_aligning = true
-			_stance_tween.tween_property(
-				controlling_player,
-				"global_position",
-				stance_marker.global_position,
-				ALIGN_TWEEN_DURATION_SEC
-			)
-			_stance_tween.tween_callback(
-				func() -> void:
-					_is_aligning = false
-					print("StationaryLaserStand: Player aligned to stance marker.")
-			)
-		else:
-			_is_aligning = false
-	else:
-		if is_instance_valid(_stance_tween):
-			_stance_tween.kill()
-		_is_aligning = false
-
-
-## Releases current player from controlling the stationary stand.
-func _release_control() -> void:
-	print("StationaryLaserStand: Player released control of stand.")
-	is_controlled = false
-	_is_aligning = false
-	_control_timer = 0.0
-	_reattach_cooldown_timer = REATTACH_COOLDOWN_SEC
-	_pending_mouse_rotation = 0.0
-
-	if is_instance_valid(_stance_tween):
-		_stance_tween.kill()
-
-	if is_instance_valid(controlling_player):
-		controlling_player.set_machine_lock(false)
-
-	controlling_player = null
-	_update_physics_state()
-
-
 ## Updates segment meshes, particles, and scorch decals from pools.
 func _update_beam_visuals(
 	points: PackedVector3Array, normals: PackedVector3Array, surface_hits: Array[bool]
@@ -728,18 +561,6 @@ func _leave_trail_mark(pos: Vector3, xform: Transform3D) -> void:
 						if is_instance_valid(trail_pool) and trail_pool.has_method(&"recycle"):
 							trail_pool.recycle(d)
 			)
-
-
-## Checks for standard player detachment inputs to release control.
-func _handle_detachment_input() -> void:
-	if (
-		GestureInputManager.is_action_just_pressed(&"interact")
-		or GestureInputManager.is_action_just_pressed(&"jump")
-		or GestureInputManager.is_action_just_pressed(&"crouch")
-		or GestureInputManager.is_action_just_pressed(&"ui_cancel")
-	):
-		print("StationaryLaserStand: Detachment requested.")
-		_release_control()
 
 
 ## Creates a [VisibleOnScreenNotifier3D] covering the laser's reach to gate off-screen ticks.
