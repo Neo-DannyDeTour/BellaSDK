@@ -1,6 +1,6 @@
-# AGENTS.md
+# BellaSDK Agent & Developer Guide
 
-Local development, linting, testing, export, documentation, benchmark, and Git LFS validation commands for contributors and coding agents working in **BellaSDK**. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml`, `.github/workflows/ci-build.yml`, `.github/workflows/ci-docs.yml`, `.github/workflows/ci-lfs-check.yml`, and `.github/workflows/performance_benchmark.yml`).
+Local development, linting, testing, asset/leak validation, export, documentation, benchmark, and Git LFS validation commands for contributors and coding agents working in **BellaSDK**. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml`, `.github/workflows/ci-build.yml`, `.github/workflows/ci-docs.yml`, `.github/workflows/ci-lfs-check.yml`, and `.github/workflows/performance_benchmark.yml`).
 
 ## Engine & CI Version Pin
 
@@ -65,14 +65,17 @@ Run the full repository formatting and lint check script:
 This script verifies that `gdformat` and `gdlint` are installed and match the exact `gdtoolkit` version pinned in `requirements-lint.txt`, then runs:
 
 ```bash
+# Check GDScript formatting (uses .gdformatrc)
 gdformat --check .
-gdlint .
-```
 
-To auto-format GDScript files in place before re-running checks:
-
-```bash
+# Auto-format GDScript files in place
 gdformat .
+
+# Run static linting (uses .gdlintrc)
+gdlint .
+
+# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint)
+pre-commit run --all-files
 ```
 
 Notes:
@@ -156,7 +159,35 @@ mkdir -p build/BellaSDK_Windows
 godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/BellaSDK.exe"
 ```
 
-## 8. Headless Performance Benchmark (CI: `performance_benchmark.yml`)
+## 8. Preparing a Clean Checkout for Headless Godot
+
+Large and WIP assets listed in `.gitignore` are excluded from the repository. On a clean checkout without those local assets, generate minimal stubs strictly for `.gitignore`-matched paths, then build the `.godot` import and class cache:
+
+```bash
+# Create stub files strictly for missing .gitignore-matched assets
+python3 .github/scripts/create_excluded_asset_stubs.py
+
+# Import assets and build the .godot class cache
+godot --headless --import
+```
+
+> **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.
+
+## 9. Asset Integrity & Orphan Node Leak Validation (CI: `code-quality.yml` -> `validate-assets-and-leaks`)
+
+Run the headless Godot validators (matches the `validate-assets-and-leaks` CI job):
+
+```bash
+# Validate all .tscn scenes and .tres resources load and instantiate cleanly
+godot --headless -s res://addons/ci_tools/validate_assets.gd
+
+# Mount, remove, and free all .tscn scenes and fail on orphan node leaks
+godot --headless -s res://addons/ci_tools/validate_leaks.gd
+```
+
+Both scripts exit with status `0` on success and status `1` on failure.
+
+## 10. Headless Performance Benchmark (CI: `performance_benchmark.yml`)
 
 Rebuild the import cache and UIDs:
 
@@ -169,3 +200,13 @@ Run the 60 FPS regression and spike gate benchmark:
 ```bash
 godot --headless --rendering-driver opengl3 res://tools/benchmark_main.tscn
 ```
+
+## Local UID Repair (Mutating — Local Maintenance Only)
+
+To scan and resave `.tscn` and `.tres` resources to refresh UIDs locally:
+
+```bash
+godot --headless -s res://addons/ci_tools/fix_uids.gd
+```
+
+> **Warning:** `addons/ci_tools/fix_uids.gd` calls `ResourceSaver.save()` and mutates tracked `.tscn` and `.tres` files on disk. Do **not** add it to read-only pull request CI jobs; run it locally and review `git diff` before committing.
