@@ -23,9 +23,6 @@ jobs:
       - name: "⚙️ Setup Godot Engine"
         uses: ./.github/actions/setup-godot-env
 
-      - name: "🔍 Verify Godot Version"
-        run: godot --version
-
       - name: "📥 Install GUT Addon"
         shell: bash
         run: |
