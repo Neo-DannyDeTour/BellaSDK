@@ -19,7 +19,7 @@ var _scanned_count: int = 0
 
 
 ## Initializes the headless validation suite, runs all checks, and sets the exit code.
-func _init() -> void:
+func _initialize() -> void:
 	print("[ValidateAssets] Starting asset integrity validation...")
 	_run_validation()
 	if _error_count > 0:
@@ -61,7 +61,7 @@ func _gather_asset_files(dir_path: String, depth: int) -> Array[String]:
 	while file_name != "":
 		var full_path: String = dir_path.path_join(file_name)
 		if dir.current_is_dir():
-			if not file_name.begins_with(".") and file_name != ".godot":
+			if not file_name.begins_with(".") and file_name != ".godot" and file_name != "addons":
 				results.append_array(_gather_asset_files(full_path, depth + 1))
 		else:
 			if file_name.ends_with(".tscn") or file_name.ends_with(".tres"):
@@ -79,6 +79,8 @@ func _validate_scene_file(scene_path: String) -> void:
 		print("[ValidateAssets] ERROR: Scene file not found: %s" % scene_path)
 		_error_count += 1
 		return
+
+	_validate_dependencies(scene_path)
 
 	var resource: Resource = ResourceLoader.load(
 		scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE
@@ -111,9 +113,30 @@ func _validate_resource_file(resource_path: String) -> void:
 		_error_count += 1
 		return
 
+	_validate_dependencies(resource_path)
+
 	var resource: Resource = ResourceLoader.load(
 		resource_path, "", ResourceLoader.CACHE_MODE_REPLACE
 	)
 	if not resource:
 		print("[ValidateAssets] ERROR: Failed to load resource: %s" % resource_path)
 		_error_count += 1
+
+
+## Verifies all external dependencies declared by [param asset_path] resolve to existing files.
+func _validate_dependencies(asset_path: String) -> void:
+	var dependencies: PackedStringArray = ResourceLoader.get_dependencies(asset_path)
+	for dep: String in dependencies:
+		var parts: PackedStringArray = dep.split("::")
+		var dep_uid: String = parts[0] if parts.size() >= 3 else ""
+		var dep_path: String = parts[2] if parts.size() >= 3 else dep
+		if dep_path.is_empty():
+			continue
+		var path_ok: bool = ResourceLoader.exists(dep_path) or FileAccess.file_exists(dep_path)
+		var uid_ok: bool = not dep_uid.is_empty() and ResourceLoader.exists(dep_uid)
+		if not path_ok and not uid_ok:
+			print(
+				"[ValidateAssets] ERROR: Missing dependency %s referenced by %s"
+				% [dep_path, asset_path]
+			)
+			_error_count += 1
