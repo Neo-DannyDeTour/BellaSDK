@@ -23,7 +23,6 @@ jobs:
       - name: "⚙️ Setup Godot & GUT Environment"
         uses: ./.github/actions/setup-godot-env
         with:
-          godot-version: "4.8"
           install-gut: "true"
           gut-version: "v9.7.1"
 

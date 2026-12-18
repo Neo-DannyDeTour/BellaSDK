@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://levels/procedural_blockout.gd" id="1_blockout"]
+[ext_resource type="MeshLibrary" path="res://assets/fallback_blockout_library.tres" id="2_meshlib"]
+[ext_resource type="PackedScene" path="res://player/fallback_player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://levels/fallback_banner.gd" id="4_banner"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_fallback"]
+sky_top_color = Color(0.18, 0.28, 0.45, 1)
+sky_horizon_color = Color(0.55, 0.62, 0.72, 1)
+ground_bottom_color = Color(0.12, 0.13, 0.15, 1)
+ground_horizon_color = Color(0.35, 0.38, 0.42, 1)
+
+[sub_resource type="Sky" id="Sky_fallback"]
+sky_material = SubResource("ProceduralSkyMaterial_fallback")
+
+[sub_resource type="Environment" id="Environment_fallback"]
+background_mode = 2
+sky = SubResource("Sky_fallback")
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.78, 0.82, 1)
+ambient_light_energy = 0.55
+volumetric_fog_density = 0.0
+
+[node name="FallbackBlockout" type="Node3D" node_paths=PackedStringArray("grid_map", "player")]
+script = ExtResource("1_blockout")
+grid_map = NodePath("GridMap")
+player = NodePath("Player")
+floor_count = 3
+rooms_per_floor = 6
+min_room_size = 3
+stair_length_cells = 5
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 12, 0)
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_fallback")
+
+[node name="GridMap" type="GridMap" parent="."]
+mesh_library = ExtResource("2_meshlib")
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="FallbackBanner" type="CanvasLayer" parent="."]
+script = ExtResource("4_banner")
