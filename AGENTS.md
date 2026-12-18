@@ -140,7 +140,6 @@ git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
 mkdir -p addons
 cp -r /tmp/gut/addons/gut addons/
 rm -rf /tmp/gut
-find addons/gut -type f -name "*.gd" -exec sed -i 's/\bLogger\b/GutLogger/g' {} +
 ```
 
 Import Godot assets and rebuild the class cache:
