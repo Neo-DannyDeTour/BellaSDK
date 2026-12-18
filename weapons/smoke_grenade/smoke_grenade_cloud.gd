@@ -6,7 +6,7 @@ extends FogVolume
 const LAYER_VOLUMETRICS: int = 1 << 9
 
 ## Maximum simultaneous bullet and explosion carve slots in the shader ring buffer.
-const MAX_RAYS: int = 8
+const MAX_RAYS: int = VolumetricRayCarveBuffer.MAX_RAYS
 
 ## Total number of raycasted wall-conforming SDF lobes forming the cloud volume.
 const LOBE_COUNT: int = 10
@@ -48,13 +48,13 @@ const PARAM_DISSIPATION: StringName = &"dissipation_alpha"
 const PARAM_LOBES: StringName = &"lobe_spheres"
 
 ## Pre-allocated uniform [StringName] for active bullet or blast ray count.
-const PARAM_ACTIVE_RAYS: StringName = &"active_ray_count"
+const PARAM_ACTIVE_RAYS: StringName = VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS
 
 ## Pre-allocated uniform [StringName] for ray start coordinates and normalized life.
-const PARAM_RAY_STARTS: StringName = &"ray_starts"
+const PARAM_RAY_STARTS: StringName = VolumetricRayCarveBuffer.PARAM_RAY_STARTS
 
 ## Pre-allocated uniform [StringName] for ray end coordinates and carve radius.
-const PARAM_RAY_ENDS: StringName = &"ray_ends"
+const PARAM_RAY_ENDS: StringName = VolumetricRayCarveBuffer.PARAM_RAY_ENDS
 
 ## Unit directions sampled during detonation to conform smoke lobes against walls.
 const LOBE_DIRS: Array[Vector3] = [
@@ -112,23 +112,13 @@ var _notifier_aabb: AABB = AABB()
 ## Pre-allocated uniform array storing world lobe centers (XYZ) and radii (W).
 var _lobe_spheres: PackedVector4Array = PackedVector4Array()
 
-## Pre-allocated uniform array storing bullet/blast starts (XYZ) and normalized life (W).
-var _ray_starts: PackedVector4Array = PackedVector4Array()
-
-## Pre-allocated uniform array storing bullet/blast ends (XYZ) and radius (W).
-var _ray_ends: PackedVector4Array = PackedVector4Array()
-
-## Remaining seconds for each of the 8 carve slots.
-var _ray_timers: PackedFloat32Array = PackedFloat32Array()
-
-## Initial total duration for each of the 8 carve slots to normalize decay.
-var _ray_durations: PackedFloat32Array = PackedFloat32Array()
-
-## Circular buffer index for the next bullet or explosion carve slot.
-var _next_ray_slot: int = 0
+## Composable 8-slot ray carving ring buffer for bullet tunnels and blast cavities.
+var _ray_buffer: VolumetricRayCarveBuffer = VolumetricRayCarveBuffer.new(0.14, 2.35)
 
 ## Number of currently decaying bullet or explosion cavities.
-var _live_ray_count: int = 0
+var _live_ray_count: int:
+	get:
+		return _ray_buffer.live_ray_count
 
 ## Current expansion scale multiplier cached for AI line-of-sight checks.
 var _current_expansion: float = 0.05
@@ -207,10 +197,10 @@ func _exit_tree() -> void:
 
 ## Steps bullet and blast cavity regeneration while active and visible.
 func _physics_process(delta: float) -> void:
-	if _live_ray_count > 0:
-		_step_ray_decay(delta)
+	if _ray_buffer.live_ray_count > 0:
+		_ray_buffer.step_decay(_shader_mat, delta)
 
-	if _live_ray_count == 0:
+	if _ray_buffer.live_ray_count == 0:
 		set_physics_process(false)
 
 
@@ -269,8 +259,9 @@ func carve_bullet_ray(start_pos: Vector3, end_pos: Vector3, radius: float = 0.55
 	if _detonation_origin.distance_squared_to(closest_pt) > (max_reach * max_reach):
 		return
 
-	_record_carve_segment(start_pos, end_pos, scaled_r, hole_regen_time)
-	print("[SmokeGrenadeCloud] Carved bullet tunnel in slot: ", _next_ray_slot)
+	if _ray_buffer.record_segment(_shader_mat, start_pos, end_pos, scaled_r, hole_regen_time):
+		_refresh_processing_state()
+	print("[SmokeGrenadeCloud] Carved bullet tunnel in slot: ", _ray_buffer.next_ray_slot)
 
 
 ## Carves a radial shockwave blast cavity through the cloud when caught in an explosion.
@@ -282,28 +273,18 @@ func carve_explosion_sphere(center: Vector3, radius: float, duration: float = 4.
 		return
 
 	var blast_r: float = clampf(radius * 0.95, 1.8, 5.0)
-	var blast_start: Vector3 = center - Vector3(0.0, 0.05, 0.0)
-	var blast_end: Vector3 = center + Vector3(0.0, 0.05, 0.0)
-	_record_carve_segment(blast_start, blast_end, blast_r, maxf(duration, 0.5))
-	print("[SmokeGrenadeCloud] Carved explosion shockwave in slot: ", _next_ray_slot)
+	if _ray_buffer.record_sphere(_shader_mat, center, blast_r, maxf(duration, 0.5)):
+		_refresh_processing_state()
+	print("[SmokeGrenadeCloud] Carved explosion shockwave in slot: ", _ray_buffer.next_ray_slot)
 
 
 ## Pre-allocates fixed-size uniform buffers once on startup to guarantee zero frame allocations.
 func _init_buffers() -> void:
+	_ray_buffer.reset()
 	_lobe_spheres.resize(LOBE_COUNT)
-	_ray_starts.resize(MAX_RAYS)
-	_ray_ends.resize(MAX_RAYS)
-	_ray_timers.resize(MAX_RAYS)
-	_ray_durations.resize(MAX_RAYS)
 
 	for i: int in range(LOBE_COUNT):
 		_lobe_spheres[i] = Vector4.ZERO
-
-	for i: int in range(MAX_RAYS):
-		_ray_starts[i] = Vector4.ZERO
-		_ray_ends[i] = Vector4.ZERO
-		_ray_timers[i] = 0.0
-		_ray_durations[i] = 1.0
 
 
 ## Raycasts 10 directions against solid world geometry so smoke lobes deflect off walls/floors.
@@ -409,48 +390,6 @@ func _update_fog_bounds(expand_val: float) -> void:
 		_notifier.aabb = _notifier_aabb
 
 
-## Writes or coalesces a bullet/blast segment in the 8-slot ring buffer and wakes decay.
-func _record_carve_segment(
-	start_pos: Vector3, end_pos: Vector3, radius: float, duration: float
-) -> void:
-	for i: int in range(MAX_RAYS):
-		if _is_fresh_matching_ray(i, start_pos, end_pos):
-			var cur_end: Vector4 = _ray_ends[i]
-			cur_end.w = minf(cur_end.w + 0.14, 2.35)
-			_ray_ends[i] = cur_end
-			_ray_timers[i] = maxf(_ray_timers[i], duration)
-			_shader_mat.set_shader_parameter(PARAM_RAY_ENDS, _ray_ends)
-			return
-
-	var slot: int = _next_ray_slot
-	_next_ray_slot = (_next_ray_slot + 1) % MAX_RAYS
-
-	_ray_durations[slot] = maxf(duration, 0.1)
-	_ray_timers[slot] = _ray_durations[slot]
-	_ray_starts[slot] = Vector4(start_pos.x, start_pos.y, start_pos.z, 1.0)
-	_ray_ends[slot] = Vector4(end_pos.x, end_pos.y, end_pos.z, radius)
-
-	_live_ray_count = mini(_live_ray_count + 1, MAX_RAYS)
-	_shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, MAX_RAYS)
-	_shader_mat.set_shader_parameter(PARAM_RAY_STARTS, _ray_starts)
-	_shader_mat.set_shader_parameter(PARAM_RAY_ENDS, _ray_ends)
-	_refresh_processing_state()
-
-
-## Returns true if slot [param idx] was carved this frame along a near-identical trajectory.
-func _is_fresh_matching_ray(idx: int, start_pos: Vector3, end_pos: Vector3) -> bool:
-	var start_vec: Vector4 = _ray_starts[idx]
-	if start_vec.w < 0.96:
-		return false
-	var existing_start: Vector3 = Vector3(start_vec.x, start_vec.y, start_vec.z)
-	if existing_start.distance_squared_to(start_pos) > 0.25:
-		return false
-	var end_vec: Vector4 = _ray_ends[idx]
-	var existing_end: Vector3 = Vector3(end_vec.x, end_vec.y, end_vec.z)
-	var closest: Vector3 = Geometry3D.get_closest_point_to_segment(existing_end, start_pos, end_pos)
-	return existing_end.distance_squared_to(closest) <= 0.65
-
-
 ## Animates fast CS2-style expansion, hold duration, and final dissipation.
 func _start_lifecycle() -> void:
 	_lifecycle_tween = Utilities.reset_tween_ext(
@@ -479,28 +418,6 @@ func _set_dissipation_alpha(val: float) -> void:
 	_current_dissipation = val
 	if is_instance_valid(_shader_mat):
 		_shader_mat.set_shader_parameter(PARAM_DISSIPATION, val)
-
-
-## Steps bullet and explosion cavity timers and uploads normalized strengths to the shader.
-func _step_ray_decay(delta: float) -> void:
-	var active_remaining: int = 0
-
-	for i: int in range(MAX_RAYS):
-		var remaining: float = _ray_timers[i]
-		if remaining > 0.0:
-			remaining = maxf(0.0, remaining - delta)
-			_ray_timers[i] = remaining
-			var start_vec: Vector4 = _ray_starts[i]
-			start_vec.w = remaining / _ray_durations[i]
-			_ray_starts[i] = start_vec
-			if remaining > 0.0:
-				active_remaining += 1
-
-	_live_ray_count = active_remaining
-	if is_instance_valid(_shader_mat):
-		var shader_count: int = MAX_RAYS if _live_ray_count > 0 else 0
-		_shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, shader_count)
-		_shader_mat.set_shader_parameter(PARAM_RAY_STARTS, _ray_starts)
 
 
 ## Enables or disables [_physics_process] based on visibility and active holes.
