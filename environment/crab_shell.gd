@@ -192,11 +192,9 @@ func _trigger_impact_particles() -> void:
 ## Emits camera shake event to [signal Events.screenshake_requested].
 func _trigger_camera_shake() -> void:
 	print("CrabShell: Requesting screenshake: ", shake_intensity, " duration: ", shake_duration)
-	if has_node("/root/Events"):
-		var events: Node = get_node("/root/Events")
-		if events.has_signal(&"screenshake_requested"):
-			events.emit_signal(&"screenshake_requested", shake_intensity, shake_duration)
+	if is_instance_valid(Events):
+		Events.screenshake_requested.emit(shake_intensity, shake_duration)
 
-		if trigger_shockwave_effect and events.has_signal(&"shockwave_requested"):
+		if trigger_shockwave_effect:
 			print("CrabShell: Requesting ScreenEffectsCore shockwave distortion.")
-			events.emit_signal(&"shockwave_requested", _target_transform.origin, 6.0, 3.0)
+			Events.shockwave_requested.emit(_target_transform.origin, 6.0, 3.0)

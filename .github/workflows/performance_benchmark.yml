@@ -10,6 +10,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   performance-gate:
     name: Headless CPU Simulation Gate
@@ -24,8 +27,6 @@ jobs:
 
       - name: Setup Godot Engine
         uses: ./.github/actions/setup-godot-env
-        with:
-          godot-version: "4.7.1"
 
       - name: Generate Import Cache & UIDs
         run: |
