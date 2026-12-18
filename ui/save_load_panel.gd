@@ -112,8 +112,8 @@ func _on_load_pressed(file_name: String) -> void:
 	print("Player clicked Load for save: ", file_name)
 	var path: String = SAVES_DIR + file_name
 
-	if SaveManager.has_method("load_game"):
-		SaveManager.load_game(path)
+	if SaveManager.has_method("load_save_game"):
+		SaveManager.load_save_game(path)
 
 
 ## Deletes save file from filesystem and notifies menu context when empty.
