@@ -22,6 +22,7 @@ duplicated-load: null
 enum-element-name: '[A-Z][A-Z0-9]*(_[A-Z0-9]+)*'
 enum-name: ([A-Z][a-z0-9]*)+
 excluded_directories: !!set
+  .agents: null
   .git: null
   TESTS(delete later): null
   addons: null

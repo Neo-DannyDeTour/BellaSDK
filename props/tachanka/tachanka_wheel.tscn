@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://byd5alebjyagc" path="res://assets/models/tachanka/tachanka_wheel.glb" id="1_wheel"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_wheel"]
+height = 0.10
+radius = 0.42
+
+[node name="TachankaWheel" type="RigidBody3D" groups=["interactables"]]
+collision_layer = 4
+collision_mask = 7
+mass = 14.0
+
+[node name="Model" parent="." instance=ExtResource("1_wheel")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0, 0)
+shape = SubResource("CylinderShape3D_wheel")
+
+[node name="AxleSocket" type="Marker3D" parent="."]
