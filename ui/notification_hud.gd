@@ -275,7 +275,15 @@ func _on_vault_prompt_updated(is_available: bool, world_pos: Vector3) -> void:
 	if not is_instance_valid(vault_prompt_container):
 		return
 
-	_is_vault_available = is_available and not _is_holding_item
+	var effective_available: bool = is_available and not _is_holding_item
+	if (
+		effective_available == _is_vault_available
+		and effective_available == _is_prompt_showing
+		and (not effective_available or world_pos.is_equal_approx(_target_world_pos))
+	):
+		return
+
+	_is_vault_available = effective_available
 	_target_world_pos = world_pos
 
 	if _is_vault_available:
