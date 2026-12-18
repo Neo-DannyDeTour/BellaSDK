@@ -83,6 +83,15 @@ const AUTONOMOUS_STACK_RADIUS_SQ: float = 144.0
 ## Cooldown in seconds between autonomous 3-imp stack slams.
 const AUTONOMOUS_STACK_COOLDOWN: float = 10.0
 
+## Interval in seconds between chase [NavigationAgent3D] target updates (4 Hz).
+const CHASE_REPATH_INTERVAL_SEC: float = 0.25
+
+## Minimum squared target movement in meters^2 before reassigning chase nav target.
+const CHASE_REPATH_MIN_MOVE_SQ: float = 0.25
+
+## Interval in seconds between grounded obstacle-leap raycast checks (10 Hz).
+const OBSTACLE_CHECK_INTERVAL_SEC: float = 0.1
+
 ## Flicker presets triggered on nearby [PoweredLight3D] nodes.
 const FLICKER_CHOICES: Array[int] = [
 	PoweredLight3D.FlickerPreset.FLICKER_A,
@@ -260,6 +269,10 @@ var _strafe_timer: float = 1.5
 var _strafe_sign: float = 1.0
 var _laugh_timer: float = 4.5
 var _stack_slam_cooldown_timer: float = 0.0
+var _repath_accum: float = 0.0
+var _last_nav_target_pos: Vector3 = Vector3.ZERO
+var _nav_target_dirty: bool = true
+var _obstacle_check_accum: float = OBSTACLE_CHECK_INTERVAL_SEC
 
 
 ## Initializes components, collision layers, sensors, and disables idle processing.
@@ -315,6 +328,10 @@ func _physics_process(delta: float) -> void:
 	if current_state == ImpState.DEAD:
 		return
 
+	if current_state == ImpState.IDLE:
+		_process_idle_settling(delta)
+		return
+
 	if current_state != ImpState.STACK_MOUNT and not is_on_floor():
 		velocity.y -= _gravity * delta
 
@@ -339,10 +356,6 @@ func _physics_process(delta: float) -> void:
 			_check_autonomous_stack_slam()
 
 	match current_state:
-		ImpState.IDLE:
-			velocity.x = move_toward(velocity.x, 0.0, waddle_speed * 6.0 * delta)
-			velocity.z = move_toward(velocity.z, 0.0, waddle_speed * 6.0 * delta)
-			_play_anim(&"idle")
 		ImpState.CHASE:
 			_process_chase(delta)
 		ImpState.LEAP:
@@ -364,6 +377,29 @@ func _physics_process(delta: float) -> void:
 	if current_state != ImpState.STACK_MOUNT and current_state != ImpState.DEAD:
 		move_and_slide()
 		_update_waddle_visual(delta)
+
+
+## Settles gravity and horizontal drift while idle, then restores lights and sleeps physics.
+func _process_idle_settling(delta: float) -> void:
+	velocity.x = move_toward(velocity.x, 0.0, waddle_speed * 6.0 * delta)
+	velocity.z = move_toward(velocity.z, 0.0, waddle_speed * 6.0 * delta)
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+		move_and_slide()
+		_update_waddle_visual(delta)
+		return
+	var horiz_speed_sq: float = velocity.x * velocity.x + velocity.z * velocity.z
+	if horiz_speed_sq > 0.0001:
+		move_and_slide()
+		_update_waddle_visual(delta)
+		return
+	velocity = Vector3.ZERO
+	if is_instance_valid(_visual_root):
+		_visual_root.rotation.z = 0.0
+	_play_anim(&"idle")
+	_restore_all_lights()
+	_think_accum = 0.0
+	set_physics_process(false)
 
 
 ## Applies incoming damage, updates shield hit cadence, and triggers dodge-hops or hit react.
@@ -404,6 +440,7 @@ func perform_leap(dest_pos: Vector3) -> void:
 	velocity.z = horiz_dir.z * leap_horizontal_speed
 	velocity.y = jump_velocity
 	_set_state(ImpState.LEAP)
+	set_physics_process(true)
 	_play_anim(&"jump")
 
 
@@ -796,12 +833,16 @@ func _apply_radial_electric_damage(center: Vector3, radius: float, amount: int) 
 ## Navigates toward [member target] with direct-steering fallback, obstacle leaps, and strafing.
 func _process_chase(delta: float) -> void:
 	if not is_instance_valid(target):
+		if is_instance_valid(tactical_agent):
+			tactical_agent.set_aggro(false)
 		_set_state(ImpState.IDLE)
 		return
 
 	var dist_sq: float = global_position.distance_squared_to(target.global_position)
 	if dist_sq > deaggro_dist_sq:
 		target = null
+		if is_instance_valid(tactical_agent):
+			tactical_agent.set_aggro(false)
 		_set_state(ImpState.IDLE)
 		return
 
@@ -810,7 +851,7 @@ func _process_chase(delta: float) -> void:
 		_strafe_sign = -_strafe_sign
 		_strafe_timer = randf_range(1.1, 2.1)
 
-	var move_target: Vector3 = _resolve_chase_move_target()
+	var move_target: Vector3 = _resolve_chase_move_target(delta)
 	var move_dir: Vector3 = move_target - global_position
 	move_dir.y = 0.0
 
@@ -832,10 +873,13 @@ func _process_chase(delta: float) -> void:
 		_play_anim(&"run")
 
 		if is_on_floor() and _leap_cooldown_timer <= 0.0:
-			if _should_leap_obstacle():
-				_leap_cooldown_timer = 1.25
-				perform_leap(global_position + forward_dir * 2.6 + Vector3(0.0, 1.2, 0.0))
-				return
+			_obstacle_check_accum += delta
+			if _obstacle_check_accum >= OBSTACLE_CHECK_INTERVAL_SEC:
+				_obstacle_check_accum = 0.0
+				if _should_leap_obstacle():
+					_leap_cooldown_timer = 1.25
+					perform_leap(global_position + forward_dir * 2.6 + Vector3(0.0, 1.2, 0.0))
+					return
 			if _should_playful_or_evasive_hop():
 				_leap_cooldown_timer = 1.9
 				_play_laugh_sfx()
@@ -851,13 +895,21 @@ func _process_chase(delta: float) -> void:
 
 
 ## Resolves navmesh waypoint or falls back to direct steering when no valid path exists.
-func _resolve_chase_move_target() -> Vector3:
+func _resolve_chase_move_target(delta: float) -> Vector3:
 	if not is_instance_valid(target):
 		return global_position
 	var direct_pos: Vector3 = target.global_position
 	if not is_instance_valid(nav_agent):
 		return direct_pos
-	nav_agent.target_position = direct_pos
+	_repath_accum += delta
+	var moved_enough: bool = (
+		direct_pos.distance_squared_to(_last_nav_target_pos) > CHASE_REPATH_MIN_MOVE_SQ
+	)
+	if _nav_target_dirty or (_repath_accum >= CHASE_REPATH_INTERVAL_SEC and moved_enough):
+		nav_agent.target_position = direct_pos
+		_last_nav_target_pos = direct_pos
+		_repath_accum = 0.0
+		_nav_target_dirty = false
 	var next_pos: Vector3 = nav_agent.get_next_path_position()
 	var nav_delta: Vector3 = next_pos - global_position
 	nav_delta.y = 0.0
@@ -1101,6 +1153,10 @@ func _set_state(new_state: ImpState) -> void:
 		_hide_aim_beam()
 	if current_state == ImpState.CHARGE_ORBS and new_state != ImpState.CHARGE_ORBS:
 		_clear_charge_vfx()
+	if new_state == ImpState.CHASE:
+		_nav_target_dirty = true
+		_repath_accum = 0.0
+		_obstacle_check_accum = OBSTACLE_CHECK_INTERVAL_SEC
 	current_state = new_state
 	state_changed.emit(new_state)
 	print("EnemyImp: State -> ", new_state)
@@ -1492,6 +1548,9 @@ func _on_detection_body_entered(body: Node3D) -> void:
 		is_hostile = true
 	if is_hostile:
 		target = body
+		_nav_target_dirty = true
+		_repath_accum = 0.0
+		_obstacle_check_accum = OBSTACLE_CHECK_INTERVAL_SEC
 		if is_instance_valid(tactical_agent):
 			tactical_agent.set_aggro(true, body.global_position)
 		if current_state == ImpState.IDLE:
