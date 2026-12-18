@@ -196,8 +196,6 @@ func _exit_tree() -> void:
 			Events.wolf_wall_run_vfx_toggled.disconnect(_on_wolf_wall_run_vfx_toggled)
 	if Events.smoke_hazard_changed.is_connected(_on_smoke_hazard_changed):
 		Events.smoke_hazard_changed.disconnect(_on_smoke_hazard_changed)
-	if Events.smoke_exposure_changed.is_connected(_on_smoke_exposure_changed):
-		Events.smoke_exposure_changed.disconnect(_on_smoke_exposure_changed)
 
 
 ## Updates screen-space vignette transitions and rain pitch scaling when active.
@@ -551,8 +549,6 @@ func _connect_signals() -> void:
 			Events.wolf_wall_run_vfx_toggled.connect(_on_wolf_wall_run_vfx_toggled)
 	if not Events.smoke_hazard_changed.is_connected(_on_smoke_hazard_changed):
 		Events.smoke_hazard_changed.connect(_on_smoke_hazard_changed)
-	if not Events.smoke_exposure_changed.is_connected(_on_smoke_exposure_changed):
-		Events.smoke_exposure_changed.connect(_on_smoke_exposure_changed)
 
 
 ## Updates crouch state tracking to drive camera vignette lerping.
@@ -972,14 +968,6 @@ func _on_smoke_hazard_changed(is_inside: bool, density: float) -> void:
 				. set_ease(Tween.EASE_IN_OUT)
 			)
 			_condensation_tween.chain().tween_callback(_on_condensation_evaporated)
-
-
-## Adjusts persistent lens-edge condensation intensity as smoke exposure builds.
-func _on_smoke_exposure_changed(exposure: float) -> void:
-	if _active_smoke_count <= 0 or not is_instance_valid(condensation_overlay):
-		return
-	var target_edge: float = clampf(0.45 + exposure * 0.55, 0.45, 1.0)
-	_set_edge_condensation(lerpf(_current_edge_condensation, target_edge, 0.35))
 
 
 ## Updates the full-lens condensation uniform on [member condensation_overlay].

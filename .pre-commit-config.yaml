@@ -29,3 +29,17 @@ repos:
         files: \.gd$
         exclude: ^addons/
         pass_filenames: true
+
+      - id: no-tracked-ignored-files
+        name: Check for tracked ignored files
+        entry: >-
+          bash -c 'files=$(git ls-files -ci --exclude-standard);
+          if [ -n "$files" ]; then
+            echo "Error: Tracked files match .gitignore rules:";
+            echo "$files" | sed "s/^/  - /";
+            echo "Untrack them with git rm --cached <path> (or git rm <path>) or update .gitignore.";
+            exit 1;
+          fi'
+        language: system
+        pass_filenames: false
+        always_run: true
