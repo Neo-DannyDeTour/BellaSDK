@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://d1elfphnqk8vk" path="res://assets/models/tachanka/tachanka_turret.glb" id="1_turret"]
+
+[node name="TachankaTurret" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_turret")]
+
+[node name="HeadPivot" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, 0)
+
+[node name="Muzzle" type="Marker3D" parent="HeadPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.84)
