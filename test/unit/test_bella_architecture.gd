@@ -74,23 +74,23 @@ func test_layer3_events_bus_lifecycle() -> void:
 	print("TestBellaArchitecture: Testing Layer 3 - Events Signal Bus.")
 	assert_not_null(Events, "Events autoload must exist in scene tree.")
 
-	var on_level_loaded: Callable = func(level_name: String) -> void:
-		_signal_counts[&"level_loaded"] = _signal_counts.get(&"level_loaded", 0) + 1
-		assert_eq(level_name, "test_level", "Level name parameter should match emitted value.")
+	var on_keycard_collected: Callable = func(card_id: String) -> void:
+		_signal_counts[&"keycard_collected"] = _signal_counts.get(&"keycard_collected", 0) + 1
+		assert_eq(card_id, "test_card", "Card ID parameter should match emitted value.")
 
 	var on_player_died: Callable = func(death_state: int) -> void:
 		_signal_counts[&"player_died"] = _signal_counts.get(&"player_died", 0) + 1
 		assert_eq(death_state, 1, "Death state parameter should match emitted value.")
 
-	Events.level_loaded.connect(on_level_loaded, Object.CONNECT_ONE_SHOT)
+	Events.keycard_collected.connect(on_keycard_collected, Object.CONNECT_ONE_SHOT)
 	Events.player_died.connect(on_player_died, Object.CONNECT_ONE_SHOT)
 
-	Events.level_loaded.emit("test_level")
+	Events.keycard_collected.emit("test_card")
 	Events.player_died.emit(1)
 
-	var level_loaded_count: int = _signal_counts.get(&"level_loaded", 0)
+	var keycard_collected_count: int = _signal_counts.get(&"keycard_collected", 0)
 	var player_died_count: int = _signal_counts.get(&"player_died", 0)
-	assert_eq(level_loaded_count, 1, "level_loaded signal must emit once.")
+	assert_eq(keycard_collected_count, 1, "keycard_collected signal must emit once.")
 	assert_eq(player_died_count, 1, "player_died signal must emit once.")
 
 
