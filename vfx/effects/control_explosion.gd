@@ -76,7 +76,7 @@ func _ready() -> void:
 	if auto_detonate_on_ready or loop:
 		if Engine.is_editor_hint():
 			_is_on_screen = true
-		call_deferred(&"detonate")
+		detonate.call_deferred()
 
 
 ## Disconnects screen visibility signals and cleans up tweens when leaving the scene tree.

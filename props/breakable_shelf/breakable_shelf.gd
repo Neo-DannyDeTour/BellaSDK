@@ -98,7 +98,7 @@ func _trigger_break(hit_pos: Vector3, impulse: Vector3) -> void:
 		return
 	_is_broken = true
 	print("BreakableShelf: broken at ", global_position)
-	call_deferred(&"_execute_break_deferred", hit_pos, impulse)
+	_execute_break_deferred.call_deferred(hit_pos, impulse)
 
 
 ## Swaps intact collision/visuals for independent debris planks and starts fade timer.

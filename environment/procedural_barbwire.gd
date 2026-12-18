@@ -101,7 +101,7 @@ func _request_rebuild() -> void:
 	if not _is_dirty:
 		_is_dirty = true
 		print("ProceduralBarbwire: Scheduling deferred rebuild.")
-		call_deferred(&"_rebuild")
+		_rebuild.call_deferred()
 
 
 ## Clears existing child nodes via [Utilities] and rebuilds procedural curve and meshes.

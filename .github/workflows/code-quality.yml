@@ -37,6 +37,9 @@ jobs:
       - name: Run GDLint
         run: gdlint .
 
+      - name: Verify Typed Callable.call_deferred() Usage
+        run: python3 tools/scripts/check_typed_call_deferred.py
+
   unit-tests:
     name: GUT Headless Unit Tests
     runs-on: ubuntu-latest

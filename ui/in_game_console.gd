@@ -509,7 +509,7 @@ func _on_console_toggle_requested() -> void:
 		command_input.clear()
 		_reset_suggestions()
 		history.reset_index()
-		command_input.call_deferred(&"grab_focus")
+		command_input.grab_focus.call_deferred()
 		print("InGameConsole: Console UI toggled -> OPENED.")
 	else:
 		get_tree().paused = false

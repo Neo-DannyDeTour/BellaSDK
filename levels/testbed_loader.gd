@@ -66,7 +66,7 @@ func launch_testbed() -> void:
 		if err != OK:
 			push_error("DevTestbedLoader: Failed to change scene to ", testbed_path)
 			return
-		GraphicsManager.call_deferred(&"commit_gameplay_pipeline")
+		GraphicsManager.commit_gameplay_pipeline.call_deferred()
 		return
 
 	print("DevTestbedLoader: Launching testbed via LoadingScreen.")
