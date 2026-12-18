@@ -1,0 +1,265 @@
+{
+  "connections": [
+    {
+      "from": "fbm_tarnish",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 0
+    },
+    {
+      "from": "scratches_brass",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 1
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "col_brass",
+      "to_port": 0
+    },
+    {
+      "from": "col_brass",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 0
+    },
+    {
+      "from": "metal_brass",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 1
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "rough_brass",
+      "to_port": 0
+    },
+    {
+      "from": "rough_brass",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 2
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "normal_brass",
+      "to_port": 0
+    },
+    {
+      "from": "normal_brass",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 4
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "ao_brass",
+      "to_port": 0
+    },
+    {
+      "from": "ao_brass",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 5
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 6
+    }
+  ],
+  "label": "Graph",
+  "name": "tachanka_brass",
+  "node_position": {
+    "x": 0,
+    "y": 0
+  },
+  "nodes": [
+    {
+      "name": "Material",
+      "node_position": {
+        "x": 960,
+        "y": 0
+      },
+      "parameters": {
+        "albedo_color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "ao": 1.0,
+        "depth_scale": 0.02,
+        "emission_energy": 0,
+        "flags_transparent": false,
+        "metallic": 1.0,
+        "normal": 1.0,
+        "roughness": 1.0,
+        "size": 11,
+        "sss": 0
+      },
+      "seed_int": 0,
+      "type": "material"
+    },
+    {
+      "name": "fbm_tarnish",
+      "node_position": {
+        "x": -500,
+        "y": -100
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 4,
+        "noise": 2,
+        "offset": 0.3,
+        "persistence": 0.5,
+        "scale_x": 5,
+        "scale_y": 5
+      },
+      "seed_int": 113,
+      "type": "fbm2"
+    },
+    {
+      "name": "scratches_brass",
+      "node_position": {
+        "x": -500,
+        "y": 120
+      },
+      "parameters": {
+        "angle": 45,
+        "layers": 4,
+        "length": 0.1,
+        "randomness": 0.7,
+        "waviness": 0.1,
+        "width": 0.1
+      },
+      "seed_int": 127,
+      "type": "scratches"
+    },
+    {
+      "name": "blend_height",
+      "node_position": {
+        "x": -180,
+        "y": 40
+      },
+      "parameters": {
+        "amount1": 0.1,
+        "blend_type1": 9
+      },
+      "seed_int": 131,
+      "type": "blend2"
+    },
+    {
+      "name": "col_brass",
+      "node_position": {
+        "x": 180,
+        "y": -100
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.09,
+              "g": 0.23,
+              "pos": 0.0,
+              "r": 0.32
+            },
+            {
+              "a": 1.0,
+              "b": 0.16,
+              "g": 0.42,
+              "pos": 0.45,
+              "r": 0.56
+            },
+            {
+              "a": 1.0,
+              "b": 0.24,
+              "g": 0.58,
+              "pos": 0.85,
+              "r": 0.74
+            },
+            {
+              "a": 1.0,
+              "b": 0.29,
+              "g": 0.64,
+              "pos": 1.0,
+              "r": 0.8
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "metal_brass",
+      "node_position": {
+        "x": 420,
+        "y": 20
+      },
+      "parameters": {
+        "color": 0.92
+      },
+      "seed_int": 1,
+      "type": "uniform_greyscale"
+    },
+    {
+      "name": "rough_brass",
+      "node_position": {
+        "x": 200,
+        "y": 140
+      },
+      "parameters": {
+        "in_max": 0.85,
+        "in_min": 0.15,
+        "out_max": 0.24,
+        "out_min": 0.46
+      },
+      "seed_int": 1,
+      "type": "tones_map"
+    },
+    {
+      "name": "normal_brass",
+      "node_position": {
+        "x": 420,
+        "y": 240
+      },
+      "parameters": {
+        "buffer": 1,
+        "param2": 0,
+        "size": 11,
+        "strength": 0.18
+      },
+      "seed_int": 1,
+      "type": "normal_map2"
+    },
+    {
+      "name": "ao_brass",
+      "node_position": {
+        "x": 420,
+        "y": 380
+      },
+      "parameters": {
+        "param0": 11,
+        "param1": 12,
+        "param2": 0.8,
+        "param3": 1
+      },
+      "seed_int": 1,
+      "type": "occlusion2"
+    }
+  ],
+  "parameters": {},
+  "seed_int": 0,
+  "shortdesc": "tachanka_brass",
+  "type": "graph"
+}
