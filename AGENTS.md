@@ -1,20 +1,34 @@
-# AGENTS.md
+# BellaSDK Agent & Developer Guide
 
-Guidelines and local verification commands for contributors and automated agents working in **BellaSDK** (Godot 4.7.1).
+Guidelines and local verification commands for contributors and automated agents working in **BellaSDK**, including formatting, linting, Git LFS, export checks, GUT unit tests, performance benchmarks, and Godot asset/leak validation commands matching `.github/workflows/code-quality.yml`.
+
+## Environment Prerequisites
+
+- **Godot Engine**: `4.8` (`project.godot` `config/features` targets `"4.8"`, `godot` available on `PATH`)
+- **Python**: `3.11+`
+- **GDToolkit**: `pip install "gdtoolkit==4.*"` (provides `gdformat` and `gdlint`)
+
+## Engine & CI Version Pin
+
+- **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
+- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8"`, downloading and caching `4.8-stable` Linux binaries and optional export templates from GitHub releases). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
 
 ## GDScript Formatting & Linting
 
 Run these before committing any `.gd` changes (matches `.github/workflows/code-quality.yml` and `.pre-commit-config.yaml`):
 
 ```bash
+# Check GDScript formatting (uses .gdformatrc)
 gdformat --check .
-gdlint .
-```
 
-To auto-format GDScript files in place:
-
-```bash
+# Auto-format GDScript files in place
 gdformat .
+
+# Run static linting (uses .gdlintrc)
+gdlint .
+
+# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint)
+pre-commit run --all-files
 ```
 
 ## Python Checks (`tools/video2mocap`)
@@ -91,11 +105,6 @@ Validate YAML files (including `.github/workflows/*.yml`) using pre-commit's `ch
 pre-commit run check-yaml --all-files
 ```
 
-## Engine & CI Version Pin
-
-- **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
-- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8"`, downloading and caching `4.8-stable` Linux binaries and optional export templates from GitHub releases). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
-
 ## Git LFS Validation
 
 Before committing binary assets (textures, audio, 3D models, videos, or any extension configured with `filter=lfs` in `.gitattributes`), run the Git LFS validator locally:
@@ -108,41 +117,23 @@ This script verifies that:
 - Every tracked regular file matching a `filter=lfs` extension in `.gitattributes` (matched case-insensitively) resolves `filter=lfs` via `git check-attr`.
 - Every non-empty tracked binary blob in the Git index is stored as a valid Git LFS v1 pointer rather than a raw binary blob.
 
-## GDScript Formatting & Linting
+## Preparing a Clean Checkout for Headless Godot
 
-Install Python tooling (Python 3.11+):
-
-```bash
-pip install "gdtoolkit==4.*"
-```
-
-Check formatting (uses `.gdformatrc`):
+Large and WIP assets listed in `.gitignore` are excluded from the repository. On a clean checkout without those local assets, generate minimal stubs strictly for `.gitignore`-matched paths, then build the `.godot` import and class cache:
 
 ```bash
-gdformat --check .
+# Create stub files strictly for missing .gitignore-matched assets
+python3 .github/scripts/create_excluded_asset_stubs.py
+
+# Import assets and build the .godot class cache
+godot --headless --import
 ```
 
-Auto-format GDScript files:
-
-```bash
-gdformat .
-```
-
-Run static linting (uses `.gdlintrc`):
-
-```bash
-gdlint .
-```
-
-Run all pre-commit checks (including `check-yaml`, `trailing-whitespace`, `end-of-file-fixer`, `gdformat`, and `gdlint` via `.pre-commit-config.yaml`):
-
-```bash
-pre-commit run --all-files
-```
+> **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.
 
 ## Headless GUT Unit Tests
 
-Ensure the GUT addon is installed in `addons/gut` (matching CI if not already present locally):
+Ensure the GUT addon is installed in `addons/gut` (matching the `unit-tests` CI job if not already present locally):
 
 ```bash
 git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
@@ -164,6 +155,20 @@ Run the GUT unit test suite (configured by `.gutconfig.json`):
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
 ```
 
+## Asset Integrity & Orphan Node Leak Validation
+
+Run the headless Godot validators (matches the `validate-assets-and-leaks` CI job):
+
+```bash
+# Validate all .tscn scenes and .tres resources load and instantiate cleanly
+godot --headless -s res://addons/ci_tools/validate_assets.gd
+
+# Mount, remove, and free all .tscn scenes and fail on orphan node leaks
+godot --headless -s res://addons/ci_tools/validate_leaks.gd
+```
+
+Both scripts exit with status `0` on success and status `1` on failure.
+
 ## Headless Performance Benchmark
 
 Rebuild the import cache and UIDs:
@@ -177,3 +182,13 @@ Run the 60 FPS regression and spike gate benchmark:
 ```bash
 godot --headless --rendering-driver opengl3 res://tools/benchmark_main.tscn
 ```
+
+## Local UID Repair (Mutating — Local Maintenance Only)
+
+To scan and resave `.tscn` and `.tres` resources to refresh UIDs locally:
+
+```bash
+godot --headless -s res://addons/ci_tools/fix_uids.gd
+```
+
+> **Warning:** `addons/ci_tools/fix_uids.gd` calls `ResourceSaver.save()` and mutates tracked `.tscn` and `.tres` files on disk. Do **not** add it to read-only pull request CI jobs; run it locally and review `git diff` before committing.
