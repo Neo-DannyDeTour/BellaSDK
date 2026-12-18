@@ -66,6 +66,7 @@ func test_physical_skeleton_builds_simulator_and_bones() -> void:
 		pending("Humanizer addon not installed.")
 		return
 	print("TestHumanizerGodot47: Verifying HumanizerPhysicalSkeleton uses PhysicalBoneSimulator3D.")
+
 	var skeleton: Skeleton3D = Skeleton3D.new()
 	skeleton.name = "GeneralSkeleton"
 	add_child_autofree(skeleton)

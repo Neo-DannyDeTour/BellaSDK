@@ -29,6 +29,13 @@ shader_parameter/alpha_scissor_threshold = 0.5
 [sub_resource type="BoxShape3D" id="BoxShape3D_0jhp4"]
 size = Vector3(0.3, 1.3, 0.3)
 
+[sub_resource type="CylinderMesh" id="CylinderMesh_pillar"]
+top_radius = 0.1
+bottom_radius = 0.1
+height = 1.5
+radial_segments = 16
+rings = 1
+
 [node name="ReflectorMirror" type="AnimatableBody3D" unique_id=715562454 node_paths=PackedStringArray("reflect_marker") groups=["interactables", "mirror"]]
 collision_layer = 5
 collision_mask = 0
@@ -36,10 +43,9 @@ script = ExtResource("1_oena0")
 rotation_speed = 1.5
 reflect_marker = NodePath("MirrorHead/ReflectMarker")
 
-[node name="CSGCylinder3D" type="CSGCylinder3D" parent="." unique_id=1193011253 groups=["interactables"]]
+[node name="PillarMesh" type="MeshInstance3D" parent="." unique_id=1193011253 groups=["interactables"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
-radius = 0.1
-height = 1.5
+mesh = SubResource("CylinderMesh_pillar")
 
 [node name="MirrorHead" type="AnimatableBody3D" parent="." unique_id=40326137 groups=["interactables", "mirror"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
