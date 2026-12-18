@@ -234,7 +234,7 @@ func _handle_jump_input(p: Player, loco: PlayerLocomotionComponent) -> void:
 		print("StateAir: Jump input detected.")
 		if is_holding_heavy:
 			print("StateAir: Jump rejected. Object is too heavy (>= 10kg).")
-			Events.hint_requested.emit("Cannot jump while carrying a heavy object.", 2.0)
+			Events.hint_requested.emit(tr("Cannot jump while carrying a heavy object."), 2.0)
 			return
 
 		if p.is_wolf_mode and not has_wolf_double_jumped:

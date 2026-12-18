@@ -338,7 +338,7 @@ func show_warning_message(message: String, duration: float = 2.0) -> void:
 	if not is_instance_valid(warning_label):
 		return
 
-	warning_label.text = message
+	warning_label.text = tr(message)
 
 	if is_instance_valid(warning_tween) and warning_tween.is_valid():
 		warning_tween.kill()
@@ -354,7 +354,7 @@ func show_warning_message(message: String, duration: float = 2.0) -> void:
 func _on_note_opened(note_text: String) -> void:
 	print("NotificationHUD: _on_note_opened() received.")
 	if is_instance_valid(note_overlay_ui) and is_instance_valid(note_text_label):
-		var formatted_text: String = note_text.replace("\\n", "\n")
+		var formatted_text: String = tr(note_text.replace("\\n", "\n"))
 		note_text_label.text = formatted_text
 		note_overlay_ui.show()
 

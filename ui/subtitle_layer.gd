@@ -262,9 +262,17 @@ func _format_and_apply_text() -> void:
 		return
 	var formatted_body: String = ""
 	if is_speaker_name_shown and not _current_speaker.is_empty():
-		formatted_body = ("[color=" + active_speaker_color + "]" + _current_speaker + ":[/color] ")
-	formatted_body += ("[color=" + active_text_color + "]" + _current_raw_text + "[/color]")
+		var localized_speaker: String = tr(_current_speaker)
+		formatted_body = ("[color=" + active_speaker_color + "]" + localized_speaker + ":[/color] ")
+	var localized_text: String = tr(_current_raw_text)
+	formatted_body += ("[color=" + active_text_color + "]" + localized_text + "[/color]")
 	subtitle_label.text = formatted_body
+
+
+## Refreshes visible subtitles when the active game locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_current_dialogue()
 
 
 ## Updates visible dialogue in real time when styling preferences change.
