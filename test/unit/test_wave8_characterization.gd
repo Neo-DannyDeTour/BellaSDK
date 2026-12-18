@@ -224,9 +224,13 @@ func test_tagged_prop_contracts() -> void:
 	assert_eq(prop.get(&"size"), Vector3(0.05, 2.0, 3.0))
 
 	prop.set(&"prop_shape", 1)
-	assert_true(prop.get(&"_active_shape") is CSGCylinder3D)
+	var cyl_shape_node: MeshInstance3D = prop.get(&"_active_shape") as MeshInstance3D
+	assert_not_null(cyl_shape_node)
+	assert_true(cyl_shape_node.mesh is CylinderMesh)
 	prop.set(&"prop_shape", 2)
-	assert_true(prop.get(&"_active_shape") is CSGSphere3D)
+	var sph_shape_node: MeshInstance3D = prop.get(&"_active_shape") as MeshInstance3D
+	assert_not_null(sph_shape_node)
+	assert_true(sph_shape_node.mesh is SphereMesh)
 
 
 ## Verifies [TargetVolume] enums, collision layers, and default pool settings.
