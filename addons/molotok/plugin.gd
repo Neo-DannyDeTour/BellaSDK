@@ -11,8 +11,10 @@ const CUSTOM_PREFAB_DIR: String = "res://prefabs/custom"
 var _dock: MolotokDock = null
 var _tool_rail: MolotokToolRail = null
 var _gizmo_plugin: MolotokBrushGizmoPlugin = null
+var _pipe_gizmo_plugin: MolotokPipeGizmoPlugin = null
 var _placer: MolotokPlacer = null
 var _brush_tool: MolotokBrushTool = null
+var _pipe_tool: MolotokPipeTool = null
 var _shortcuts: MolotokShortcuts = null
 var _viewport_ctrl: MolotokViewportController = null
 var _shortcuts_dialog: AcceptDialog = null
@@ -31,6 +33,10 @@ func _enter_tree() -> void:
 	_gizmo_plugin = MolotokBrushGizmoPlugin.new()
 	add_node_3d_gizmo_plugin(_gizmo_plugin)
 
+	_pipe_gizmo_plugin = MolotokPipeGizmoPlugin.new()
+	_pipe_gizmo_plugin.set_undo_redo(get_undo_redo())
+	add_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
+
 	_dock = MolotokDock.new()
 	add_control_to_bottom_panel(_dock, PANEL_TITLE)
 
@@ -40,6 +46,7 @@ func _enter_tree() -> void:
 	_placer = MolotokPlacer.new()
 	_placer.single_shot = true
 	_brush_tool = MolotokBrushTool.new()
+	_pipe_tool = MolotokPipeTool.new()
 	_viewport_ctrl = MolotokViewportController.new()
 
 	_dock.prefab_drag_started.connect(_on_prefab_drag_started)
@@ -66,6 +73,7 @@ func _enter_tree() -> void:
 
 	_brush_tool.mode_changed.connect(_on_brush_tool_mode_changed)
 	_brush_tool.cut_selected.connect(_on_brush_cut_selected)
+	_pipe_tool.deactivated.connect(_on_pipe_tool_deactivated)
 
 	_dock.update_shortcut_tooltips(_shortcuts)
 	_tool_rail.update_shortcut_tooltips(_shortcuts)
@@ -97,6 +105,10 @@ func _exit_tree() -> void:
 		_shortcuts_dialog.queue_free()
 		_shortcuts_dialog = null
 
+	if is_instance_valid(_pipe_tool):
+		_pipe_tool.cleanup()
+		_pipe_tool = null
+
 	if is_instance_valid(_brush_tool):
 		_brush_tool.cleanup()
 		_brush_tool = null
@@ -119,6 +131,10 @@ func _exit_tree() -> void:
 		_dock.queue_free()
 		_dock = null
 
+	if is_instance_valid(_pipe_gizmo_plugin):
+		remove_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
+		_pipe_gizmo_plugin = null
+
 	if is_instance_valid(_gizmo_plugin):
 		remove_node_3d_gizmo_plugin(_gizmo_plugin)
 		_gizmo_plugin = null
@@ -136,7 +152,8 @@ func _handles(_object: Object) -> bool:
 func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 	if is_instance_valid(_viewport_ctrl):
 		var has_active_drag: bool = (
-			is_instance_valid(_brush_tool) and _brush_tool.is_any_drag_active()
+			(is_instance_valid(_brush_tool) and _brush_tool.is_any_drag_active())
+			or (is_instance_valid(_pipe_tool) and _pipe_tool.is_drag_active())
 		)
 		var vp_res: int = _viewport_ctrl.handle_3d_gui_input(
 			viewport_camera, event, has_active_drag
@@ -146,6 +163,12 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 		if _viewport_ctrl.consume_short_rmb_click():
 			if is_instance_valid(_placer) and _placer.is_armed():
 				_on_placement_cancelled()
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if (
+				is_instance_valid(_pipe_tool)
+				and (_pipe_tool.is_active() or _pipe_tool.is_drag_active())
+			):
+				_pipe_tool.cancel()
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
 			if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 				_brush_tool.cancel()
@@ -167,10 +190,20 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 		)
 		return placer_res
 
+	if is_instance_valid(_pipe_tool) and (_pipe_tool.is_active() or _pipe_tool.is_drag_active()):
+		return _pipe_tool.handle_3d_input(viewport_camera, event, edited_root, selection, undo_redo)
+
 	if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 		return _brush_tool.handle_3d_input(
 			viewport_camera, event, edited_root, selection, undo_redo
 		)
+
+	if is_instance_valid(_pipe_tool):
+		var pipe_ext_res: int = _pipe_tool.handle_3d_input(
+			viewport_camera, event, edited_root, selection, undo_redo
+		)
+		if pipe_ext_res != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			return pipe_ext_res
 
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
@@ -178,8 +211,12 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 ## Evaluates configurable Molotok keyboard shortcuts and executes matching actions.
 func _handle_shortcut_key(key_event: InputEventKey) -> int:
 	if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
+		if is_instance_valid(_pipe_tool) and _pipe_tool.is_drag_active():
+			_pipe_tool.cancel()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		var had_active: bool = (
 			(is_instance_valid(_placer) and _placer.is_armed())
+			or (is_instance_valid(_pipe_tool) and _pipe_tool.is_active())
 			or (is_instance_valid(_brush_tool) and _brush_tool.is_active())
 		)
 		if had_active:
@@ -217,6 +254,9 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 	if _shortcuts.matches_event(&"tool_wall", key_event):
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.WALL))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"tool_pipe", key_event):
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.PIPE))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _shortcuts.matches_event(&"delete_element", key_event):
 		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 			if _brush_tool.delete_selected_face_or_cut(get_undo_redo()):
@@ -252,6 +292,8 @@ func _set_brush_mode(mode: int) -> void:
 			_viewport_ctrl.refresh_overlays()
 	if is_instance_valid(_brush_tool):
 		_brush_tool.set_mode(mode)
+	if is_instance_valid(_pipe_tool):
+		_pipe_tool.set_active(mode == int(MolotokBrushTool.ToolMode.PIPE))
 	if is_instance_valid(_dock):
 		_dock.set_brush_mode_ui(mode)
 	if is_instance_valid(_tool_rail):
@@ -267,6 +309,10 @@ func _apply_grid_step(step: float) -> void:
 		_placer.set_grid_step(step)
 	if is_instance_valid(_brush_tool):
 		_brush_tool.set_grid_step(step)
+	if is_instance_valid(_pipe_tool):
+		_pipe_tool.set_grid_step(step)
+	if is_instance_valid(_pipe_gizmo_plugin):
+		_pipe_gizmo_plugin.set_grid_step(step)
 	if is_instance_valid(_viewport_ctrl):
 		_viewport_ctrl.set_grid_step(step)
 		if _sync_snap_enabled:
@@ -331,10 +377,20 @@ func _on_tool_rail_selected(mode: int) -> void:
 
 
 func _on_brush_tool_mode_changed(mode: int) -> void:
+	if is_instance_valid(_pipe_tool):
+		_pipe_tool.set_active(mode == int(MolotokBrushTool.ToolMode.PIPE))
 	if is_instance_valid(_dock):
 		_dock.set_brush_mode_ui(mode)
 	if is_instance_valid(_tool_rail):
 		_tool_rail.set_active_mode(mode)
+
+
+func _on_pipe_tool_deactivated() -> void:
+	if (
+		is_instance_valid(_brush_tool)
+		and _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.PIPE)
+	):
+		_set_brush_mode(int(MolotokBrushTool.ToolMode.NONE))
 
 
 func _on_editor_selection_changed() -> void:
@@ -534,6 +590,8 @@ func _on_shortcuts_changed() -> void:
 func _on_scene_changed(_scene_root: Node) -> void:
 	_pending_export_node = null
 	_on_placement_cancelled()
+	if is_instance_valid(_pipe_tool):
+		_pipe_tool.cleanup()
 	if is_instance_valid(_brush_tool):
 		_brush_tool.cleanup()
 	if is_instance_valid(_dock):

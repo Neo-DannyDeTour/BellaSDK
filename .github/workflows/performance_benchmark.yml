@@ -6,10 +6,18 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   performance-gate:
     name: 60 FPS Regression & Spike Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout Code
@@ -18,10 +26,7 @@ jobs:
           lfs: true
 
       - name: Setup Godot Engine
-        uses: chickensoft-games/setup-godot@v2
-        with:
-          version: "4.7.1" # Set to your pinned project version
-          use-dotnet: false
+        uses: ./.github/actions/setup-godot-env
 
       - name: Generate Import Cache & UIDs
         run: |

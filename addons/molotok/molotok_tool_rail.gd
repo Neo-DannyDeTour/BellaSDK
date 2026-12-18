@@ -24,6 +24,7 @@ const ICON_WEDGE: Texture2D = preload("res://addons/molotok/icons/wedge.svg")
 const ICON_CYLINDER: Texture2D = preload("res://addons/molotok/icons/cylinder.svg")
 const ICON_SPHERE: Texture2D = preload("res://addons/molotok/icons/sphere.svg")
 const ICON_STAIRS: Texture2D = preload("res://addons/molotok/icons/stairs.svg")
+const ICON_PIPE: Texture2D = preload("res://addons/molotok/icons/pipe.svg")
 const ICON_CONVERT: Texture2D = preload("res://addons/molotok/icons/convert_brush.svg")
 
 ## Width in pixels of each square icon button in the rail.
@@ -227,6 +228,12 @@ func _populate_buttons() -> void:
 		ICON_STAIRS,
 		"Draw Stairs Brush",
 		&"",
+	)
+	_add_tool_btn(
+		int(MolotokBrushTool.ToolMode.PIPE),
+		ICON_PIPE,
+		"Pipe (draw path)",
+		&"tool_pipe",
 	)
 
 	_tool_vbox.add_child(HSeparator.new())

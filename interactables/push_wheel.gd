@@ -326,7 +326,7 @@ func _on_interacted(character: CharacterBody3D) -> void:
 	var state_machine: Node = sm_candidate if sm_candidate is Node else null
 
 	if is_instance_valid(state_machine):
-		var state_var: Variant = state_machine.get("state")
+		var state_var: Variant = state_machine.get("current_state")
 		var state_obj: Object = state_var if state_var is Object else null
 		if is_instance_valid(state_obj) and state_obj.get("name") == "PushWheel":
 			print("PushWheel: Player already attached. Ignoring call.")

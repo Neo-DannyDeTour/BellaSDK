@@ -20,7 +20,7 @@
 [ext_resource type="Shader" uid="uid://bqd5soqdscvly" path="res://vfx/outline_shader_adaptable.gdshader" id="9_0srxu"]
 [ext_resource type="Shader" uid="uid://bbqjn2h2iwrxi" path="res://assets/weapons/Smoke_Grenade/smoke.gdshader" id="9_3nmbu"]
 [ext_resource type="Texture2D" uid="uid://dgkssstugiddt" path="res://assets/VisTEST/2. Modular_Models/Walls/Walls_Concrete_Holes/Walls_Concrete_Holes_T_Concrete_Holes_Metallic-T_Concrete_Holes_Roughness.png" id="9_iegf4"]
-[ext_resource type="Material" uid="uid://5xqyddws6rt5" path="res://environment/mat_spray.tres" id="9_wtntw"]
+[ext_resource type="Material" uid="uid://5xqyddws6rt5" path="res://environment/dynamic_ocean/materials/mat_spray.tres" id="9_wtntw"]
 [ext_resource type="Texture2D" uid="uid://dqbpt2iyril23" path="res://assets/VisTEST/2. Modular_Models/Walls/Wall_Fan/Wall_Fan_T_Concrete_BaseColor-T_Concrete_Alpha.png" id="10_l42mp"]
 [ext_resource type="Shader" uid="uid://dqjxwnsg8c5f0" path="res://vfx/outline_hearts_adaptable.gdshader" id="10_totq7"]
 [ext_resource type="Shader" uid="uid://b63gib5h5ed3p" path="res://ui/death_screen_ecg.gdshader" id="11_5enqp"]
@@ -34,7 +34,7 @@
 [ext_resource type="Shader" uid="uid://uwyf7jhuq3gk" path="res://vfx/splat.gdshader" id="17_71kkh"]
 [ext_resource type="Texture2D" uid="uid://c5ovuid2am6h2" path="res://assets/weapons/Shotgun/source/E_2707_MT/E_2707_MT_mk3.jpg" id="20_av2pg"]
 [ext_resource type="Texture2D" uid="uid://bcciq3hnenovw" path="res://assets/VisTEST/2. Modular_Models/Ladder/Ladders_T_Trim_Industrial_BaseColor-T_Trim_Industrial_Alpha.png" id="23_1yogu"]
-[ext_resource type="Shader" uid="uid://c04intj7sf4jy" path="res://environment/ocean_spray_particle.gdshader" id="23_hra72"]
+[ext_resource type="Shader" uid="uid://c04intj7sf4jy" path="res://environment/dynamic_ocean/shaders/ocean_spray_particle.gdshader" id="23_hra72"]
 [ext_resource type="Shader" uid="uid://l8i58rytxw70" path="res://vfx/box_clouds.gdshader" id="24_clin3"]
 [ext_resource type="Texture2D" uid="uid://sk1g7cajo34n" path="res://assets/VisTEST/2. Modular_Models/Ladder/Ladders_T_Trim_Industrial_Emissive.png" id="24_pb8kr"]
 [ext_resource type="Texture2D" uid="uid://ciuqgd6pii1nm" path="res://assets/VisTEST/2. Modular_Models/Ladder/Ladders_T_Trim_Industrial_Metallic-T_Trim_Industrial_Roughness.png" id="25_cv6xq"]
@@ -194,15 +194,13 @@
 [ext_resource type="Shader" uid="uid://cbd36otelko80" path="res://vfx/plasma_spark.gdshader" id="185_vbgln"]
 [ext_resource type="Shader" uid="uid://bjvrekq4qyfgo" path="res://environment/rainy_window_procedural.gdshader" id="186_6j0p3"]
 [ext_resource type="Shader" uid="uid://cwqt2rruv7eum" path="res://environment/water_body.gdshader" id="187_3csbe"]
-[ext_resource type="Texture2D" uid="uid://dtm5tyuh2slqt" path="res://environment/ocean_spray.png" id="191_xvh16"]
+[ext_resource type="Texture2D" uid="uid://dtm5tyuh2slqt" path="res://environment/dynamic_ocean/textures/ocean_spray.png" id="191_xvh16"]
 [ext_resource type="Texture2D" uid="uid://tqa8w0ch2h2v" path="res://environment/cobblestone_albedo.png" id="193_yi6u6"]
 [ext_resource type="Texture2D" uid="uid://c6jeh3gabgiob" path="res://environment/drops512.png" id="194_otoyb"]
 [ext_resource type="Texture2D" uid="uid://ceexj2b21csh1" path="res://environment/cobblestone_height.png" id="195_duo6y"]
 [ext_resource type="Texture2D" uid="uid://xgp4xk5jc66g" path="res://environment/cobblestone_normal.png" id="196_npd87"]
 [ext_resource type="Texture2D" uid="uid://bj5pnlj32cqpg" path="res://environment/Cobblestone_roughness.png" id="197_mnigl"]
-[ext_resource type="Texture2D" uid="uid://clpfox2nhj0ug" path="res://environment/rain_alpha_mask_2.jpeg" id="198_5u5b1"]
 [ext_resource type="Shader" uid="uid://n5i6lxxhv2jh" path="res://vfx/vhs.gdshader" id="198_uvejx"]
-[ext_resource type="Texture2D" uid="uid://dtufmvb6gpeta" path="res://environment/rain_droplet_normal_2.png" id="199_onqm0"]
 [ext_resource type="Texture2D" uid="uid://0royqwetea1m" path="res://assets/textures/ice_texture.png" id="200_mbj7n"]
 [ext_resource type="Shader" uid="uid://g5aps1jw4kxy" path="res://player/holographic_scanner.gdshader" id="202_h3kw4"]
 [ext_resource type="Shader" uid="uid://dg6v6ixrserpp" path="res://vfx/censor_mosaic.gdshader" id="203_e01c0"]
@@ -228,7 +226,7 @@
 [ext_resource type="Shader" uid="uid://djgi2op4ogb2q" path="res://vfx/OuterLiquidShell.gdshader" id="226_o1xe6"]
 [ext_resource type="Texture2D" uid="uid://clm6pjduixmuj" path="res://assets/images/dev_textures/dev_texture_yellow_1024.png" id="226_r682b"]
 [ext_resource type="Shader" uid="uid://ctskhyclvxi55" path="res://vfx/CitadelCore_HeatDistortion.gdshader" id="227_ckirf"]
-[ext_resource type="Shader" uid="uid://bmrd2qadcetx6" path="res://environment/ocean_spray.gdshader" id="228_x6sje"]
+[ext_resource type="Shader" uid="uid://bmrd2qadcetx6" path="res://environment/dynamic_ocean/shaders/ocean_spray.gdshader" id="228_x6sje"]
 [ext_resource type="Shader" uid="uid://dodt38f0qe7b6" path="res://environment/Citadel_TEST_2.gdshader" id="229_yii86"]
 [ext_resource type="Texture2D" uid="uid://cctekxiycxvgl" path="res://assets/images/flow_citadel_texture.png" id="230_bmarv"]
 [ext_resource type="Texture2D" uid="uid://cibcqggbo1j1m" path="res://assets/images/citadel_ripple.jpg" id="231_1gnd7"]
@@ -3685,8 +3683,6 @@ void fragment() {
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_0anhx"]
 render_priority = 0
 shader = SubResource("Shader_ceo4h")
-shader_parameter/albedo_tex = ExtResource("198_5u5b1")
-shader_parameter/normal_tex = ExtResource("199_onqm0")
 shader_parameter/tint_color = Color(0.9, 0.95, 1, 0.8)
 shader_parameter/shine_strength = 0.6
 
