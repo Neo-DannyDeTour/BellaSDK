@@ -137,8 +137,9 @@ func test_main_theme_has_focus_styleboxes() -> void:
 ## Verifies HorrorButton drives focus highlight and play_overlay without mouse tilt.
 func test_horror_button_focus_feedback() -> void:
 	var btn: HorrorButton = HORROR_BUTTON_SCENE.instantiate() as HorrorButton
-	add_child_autofree(btn)
+	btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	btn.size = Vector2(200.0, 60.0)
+	add_child_autofree(btn)
 
 	btn.grab_focus()
 	assert_true(btn.is_focused, "HorrorButton must track focus_entered.")
@@ -224,6 +225,7 @@ func test_start_screen_accepts_joypad_button() -> void:
 	joy_ev.button_index = JOY_BUTTON_A
 	joy_ev.pressed = true
 	screen._unhandled_input(joy_ev)
+	assert_push_error("StartScreen: Invalid or missing main_game_scene_path:")
 	assert_false(
 		start_btn.disabled,
 		"Invalid path resets button after joypad activation attempt without crashing."

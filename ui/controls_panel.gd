@@ -640,7 +640,9 @@ func _create_event_from_id(event_id: int) -> InputEvent:
 
 ## Builds an icon or text control for an event.
 func _create_event_display_node(event: InputEvent) -> Control:
-	var icon_tex: Texture2D = InputHelper.get_event_icon(event)
+	var icon_tex: Texture2D = (
+		InputHelper.get_event_icon(event) if is_instance_valid(InputHelper) else null
+	)
 	if icon_tex != null:
 		var tex_rect: TextureRect = TextureRect.new()
 		tex_rect.texture = icon_tex
