@@ -7,7 +7,6 @@ const EXTENDED_CAMERA_SCRIPT: GDScript = preload("res://player/camera_3d.gd")
 const HARSH_CONTRAST_SCRIPT: GDScript = preload("res://ui/harsh_contrast_effect.gd")
 const ADVISOR_PSYCHIC_SCRIPT: GDScript = preload("res://ui/advisor_psychic_effect.gd")
 const CONTROL_EXPLOSION_SCRIPT: GDScript = preload("res://vfx/effects/control_explosion.gd")
-const CONSOLE_SCENE: PackedScene = preload("res://ui/in_game_console.tscn")
 
 var _saved_photosensitivity: bool = false
 var _saved_reduce_motion: bool = false
@@ -170,15 +169,16 @@ func test_camera_controller_updates_reduce_motion_live() -> void:
 
 ## Verifies console photosensitivity command persists to [GlobalSettings] and updates manager.
 func test_console_photosensitivity_command_persists_setting() -> void:
-	var console: CanvasLayer = CONSOLE_SCENE.instantiate() as CanvasLayer
-	assert_not_null(console)
-	add_child_autofree(console)
+	var host: CanvasLayer = CanvasLayer.new()
+	add_child_autofree(host)
+	var context: ConsoleContext = ConsoleContext.new(host, {})
+	var settings_commands: ConsoleSettingsCommands = ConsoleSettingsCommands.new(context)
 
-	console.call(&"_cmd_photosensitivity", PackedStringArray(["on"]))
+	settings_commands._cmd_photosensitivity(PackedStringArray(["on"]))
 	assert_true(GlobalSettings.get_setting_bool("Accessibility", "photosensitivity", false))
 	assert_true(VisualSafetyManager.is_photosensitivity_active())
 
-	console.call(&"_cmd_photosensitivity", PackedStringArray(["off"]))
+	settings_commands._cmd_photosensitivity(PackedStringArray(["off"]))
 	assert_false(GlobalSettings.get_setting_bool("Accessibility", "photosensitivity", false))
 	assert_false(VisualSafetyManager.is_photosensitivity_active())
 
