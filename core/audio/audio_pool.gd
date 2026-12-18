@@ -32,8 +32,6 @@ func _ready() -> void:
 
 ## Disconnects global event bus listeners when leaving the scene tree.
 func _exit_tree() -> void:
-	if Events.sfx_2d_requested.is_connected(_on_sfx_2d_requested):
-		Events.sfx_2d_requested.disconnect(_on_sfx_2d_requested)
 	if Events.sfx_3d_requested.is_connected(_on_sfx_3d_requested):
 		Events.sfx_3d_requested.disconnect(_on_sfx_3d_requested)
 
@@ -41,16 +39,9 @@ func _exit_tree() -> void:
 ## Binds listeners to the global event bus.
 func _connect_event_bus() -> void:
 	print("[AudioPool] Checking for global event bus...")
-	if not Events.sfx_2d_requested.is_connected(_on_sfx_2d_requested):
-		Events.sfx_2d_requested.connect(_on_sfx_2d_requested)
 	if not Events.sfx_3d_requested.is_connected(_on_sfx_3d_requested):
 		Events.sfx_3d_requested.connect(_on_sfx_3d_requested)
 	print("[AudioPool] Event bus signals connected successfully.")
-
-
-## Handles 2D sound effect requests from [signal Events.sfx_2d_requested].
-func _on_sfx_2d_requested(stream: AudioStream, bus: StringName = &"SFX") -> void:
-	play_sfx_2d(stream, bus)
 
 
 ## Handles 3D sound effect requests from [signal Events.sfx_3d_requested].
