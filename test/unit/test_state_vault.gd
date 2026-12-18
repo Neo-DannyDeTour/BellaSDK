@@ -21,13 +21,17 @@ var ground_state: MockTargetState = null
 var air_state: MockTargetState = null
 
 
-## Mock vault controller providing the vault_finished signal.
+## Mock vault controller extending [VaultController] with no-op lifecycle hooks.
 class MockVaultController:
-	extends Node
+	extends VaultController
 
-	## Signal emitted when vault motion sequence completes.
-	@warning_ignore("unused_signal")
-	signal vault_finished
+	## No-op override to avoid global Events wiring in isolated unit tests.
+	func _ready() -> void:
+		pass
+
+	## No-op override to avoid global Events teardown in isolated unit tests.
+	func _exit_tree() -> void:
+		pass
 
 
 ## Mock state recording transitions from StateVault.
@@ -84,7 +88,7 @@ func test_enter_zeroes_velocity_and_binds_signal() -> void:
 
 	assert_eq(mock_player.velocity, Vector3.ZERO, "Player velocity must be zeroed on vault enter.")
 	assert_true(
-		mock_vault_ctrl.is_connected(&"vault_finished", state_vault._on_vault_finished),
+		mock_vault_ctrl.vault_finished.is_connected(state_vault._on_vault_finished),
 		"vault_finished signal must be connected on enter."
 	)
 
@@ -96,7 +100,7 @@ func test_exit_disconnects_signal() -> void:
 	state_vault.exit()
 
 	assert_false(
-		mock_vault_ctrl.is_connected(&"vault_finished", state_vault._on_vault_finished),
+		mock_vault_ctrl.vault_finished.is_connected(state_vault._on_vault_finished),
 		"vault_finished signal must be disconnected on exit."
 	)
 
