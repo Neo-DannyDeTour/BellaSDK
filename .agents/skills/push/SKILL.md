@@ -28,9 +28,21 @@ Split all uncommitted changes into small, logical commits (one per feature, fix,
      - Body: concise bulleted list of what changed and why.
    - Run `git commit -m "<header>" -m "<body>"`.
 
-5. **Push to GitHub**:
-   - Run `git push` (or `git push -u origin $(git branch --show-current)` if no upstream is set).
-   - If push fails due to non-fast-forward or conflict, stop and report to user.
+5. **Fetch & pull remote changes**:
+   - Run `git fetch origin`.
+   - Set `BRANCH=$(git branch --show-current)`.
+   - If `origin/$BRANCH` exists, run `git pull --rebase origin "$BRANCH"`.
 
-6. **Report**:
-   - List created commit hashes + headers and confirm push target branch.
+6. **Resolve conflicts (if rebase pauses)**:
+   - List conflicted files with `git diff --name-only --diff-filter=U`.
+   - Auto-resolve only unambiguous, mechanical hunks (e.g., non-overlapping additions).
+   - **Pause and ask user** on any semantic code conflict or `.tscn`/`.tres` scene/resource conflict.
+   - Stage resolved files (`git add <files>`) and run `git rebase --continue` until rebase finishes.
+   - If conflicts were resolved, run `gdformat --check`, `gdlint`, and headless GUT tests on affected files before pushing.
+
+7. **Push to GitHub**:
+   - Run `git push` (or `git push -u origin "$BRANCH"` if no upstream is set).
+   - If push still fails, stop and report to user.
+
+8. **Report**:
+   - List created commit hashes + headers, pulled/rebased status, any resolved conflicts, and confirm push target branch.

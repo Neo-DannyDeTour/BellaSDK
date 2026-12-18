@@ -6,7 +6,7 @@ extends MechanicTestCell
 const CRATE_SCENE: PackedScene = preload("res://interactables/breakable_crate.tscn")
 
 ## Spawned crate instance under test.
-var _crate: Node3D = null
+var _crate: BreakableCrate = null
 
 ## Tracks whether [signal BreakableCrate.broken] fired.
 var _was_broken: bool = false
@@ -16,11 +16,11 @@ var _was_broken: bool = false
 func _setup_cell() -> void:
 	cell_title = "Interactable: Breakable Crate"
 	_was_broken = false
-	_crate = CRATE_SCENE.instantiate() as Node3D
+	_crate = CRATE_SCENE.instantiate() as BreakableCrate
 	_crate.position = Vector3(0.0, 0.6, 0.0)
 	add_child(_crate)
-	if _crate.has_signal("broken"):
-		_crate.connect("broken", _on_crate_broken)
+	if is_instance_valid(_crate):
+		_crate.broken.connect(_on_crate_broken)
 	await wait_frames(2)
 
 
