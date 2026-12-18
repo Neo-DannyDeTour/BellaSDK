@@ -7,6 +7,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   run-gut-tests:
     name: "🧪 Run Headless GUT Test Suite"
@@ -27,8 +30,7 @@ jobs:
           gut-version: "v9.7.1"
 
       - name: "🧩 Create Stub Files for Excluded Assets"
-        shell: bash
-        run: python3 tools/scripts/create_ci_asset_stubs.py
+        run: python3 .github/scripts/create_excluded_asset_stubs.py
 
       - name: "🔄 Import Godot Assets & Build Class Cache"
         run: godot --headless --editor --quit-after 200
