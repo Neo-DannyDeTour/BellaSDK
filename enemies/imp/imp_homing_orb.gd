@@ -5,8 +5,8 @@ extends Area3D
 ## Emitted when the orb impacts geometry, a target, or expires.
 signal impacted(hit_pos: Vector3, hit_body: Node)
 
-## Preloaded electric impact sound effect.
-const SFX_ELECTRIC: AudioStream = preload("res://assets/sounds/imp/imp_lightning_zap.wav")
+## Optional electric impact sound effect path resolved at runtime.
+const SFX_ELECTRIC_PATH: String = "res://assets/sounds/imp/imp_lightning_zap.wav"
 
 ## Property identifier for deferred monitoring toggles.
 const PROP_MONITORING: StringName = &"monitoring"
@@ -249,7 +249,7 @@ func _detonate(hit_body: Node) -> void:
 
 	var impact_pos: Vector3 = global_position
 	_spawn_explosion_vfx(impact_pos)
-	AudioPool.play_sfx_3d(SFX_ELECTRIC, impact_pos)
+	AudioPool.play_sfx_3d(AssetResolver.get_audio(SFX_ELECTRIC_PATH, &"enemy_audio"), impact_pos)
 	impacted.emit(impact_pos, hit_body)
 	queue_free()
 

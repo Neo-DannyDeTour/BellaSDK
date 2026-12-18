@@ -5,8 +5,8 @@ extends StaticBody3D
 ## Emitted when the player cranks the winch ([param pulling] = true toward winch).
 signal winch_toggled(pulling: bool)
 
-## Default mechanical crank sound played while turning the windlass.
-const DEFAULT_CRANK_SFX: AudioStream = preload("res://assets/sounds/Valve_Move.wav")
+## Optional default mechanical crank sound path played while turning the windlass.
+const DEFAULT_CRANK_SFX_PATH: String = "res://assets/sounds/Valve_Move.wav"
 
 ## Minimum squared span distance required to orient the steel cable mesh.
 const MIN_CABLE_SPAN_SQ: float = 0.0001
@@ -20,7 +20,7 @@ const MIN_CABLE_SPAN_SQ: float = 0.0001
 
 @export_group("Audio & Prompts")
 ## Mechanical winch audio stream played via [AudioPool] during movement.
-@export var crank_sfx: AudioStream = DEFAULT_CRANK_SFX
+@export var crank_sfx: AudioStream = null
 
 ## Prompt shown when next interaction will pull the platform toward the winch.
 @export var prompt_pull: String = "Turn Winch (Pull)"
@@ -60,6 +60,8 @@ func _ready() -> void:
 	set_physics_process(false)
 
 	assert(is_instance_valid(interact_component), "HandWinch requires InteractComponent.")
+	if crank_sfx == null:
+		crank_sfx = AssetResolver.get_audio(DEFAULT_CRANK_SFX_PATH, &"interactables_audio")
 
 	if is_instance_valid(interact_component):
 		interact_component.focused.connect(_on_focused)

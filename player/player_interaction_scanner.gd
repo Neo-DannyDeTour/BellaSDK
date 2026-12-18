@@ -53,6 +53,9 @@ const ACTION_RELOAD: StringName = &"reload"
 ## Maximum query rate in seconds for continuous terminal hover queries.
 const TERMINAL_RAYCAST_INTERVAL: float = 0.05
 
+## Optional external audio path played when pressing interact with no valid target.
+const EMPTY_INTERACT_SFX_PATH: String = "res://assets/sounds/Interact_None.wav"
+
 # --------------------------------------
 # EXPORTS
 # --------------------------------------
@@ -123,6 +126,10 @@ var current_hit_point: Vector3 = Vector3.ZERO
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	if is_instance_valid(empty_interact_audio) and empty_interact_audio.stream == null:
+		empty_interact_audio.stream = AssetResolver.get_audio(
+			EMPTY_INTERACT_SFX_PATH, &"player_audio"
+		)
 
 
 ## Establishes link to master interaction component and caches RIDs.

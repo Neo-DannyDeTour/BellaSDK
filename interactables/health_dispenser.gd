@@ -27,10 +27,8 @@ const LIQUID_BOTTLE_MAT: Material = preload(
 ## Preloaded VHS/static TV screen spatial shader.
 const SCREEN_SHADER: Shader = preload("res://shaders/health_dispenser_screen.gdshader")
 
-## Preloaded rigged octopus-fang nozzle scene.
-const OCTOPUS_NOZZLE_SCENE: PackedScene = preload(
-	"res://assets/models/health_dispenser/octopus_nozzle.glb"
-)
+## Optional rigged octopus-fang nozzle scene path.
+const OCTOPUS_NOZZLE_SCENE_PATH: String = "res://assets/models/health_dispenser/octopus_nozzle.glb"
 
 ## Preloaded dry 3D healing SFX variation 1.
 const HEAL_SFX_1: AudioStream = preload("res://assets/audio/sfx/health_dispenser_heal_01.wav")
@@ -510,7 +508,9 @@ func _spawn_octopus_nozzle() -> void:
 	if not is_instance_valid(tentacle_pivot):
 		return
 
-	var inst: Node = OCTOPUS_NOZZLE_SCENE.instantiate()
+	var inst: Node = AssetResolver.instantiate_optional_scene(
+		OCTOPUS_NOZZLE_SCENE_PATH, &"interactables_models"
+	)
 	_nozzle_instance = inst as Node3D
 	if not is_instance_valid(_nozzle_instance):
 		return

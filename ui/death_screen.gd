@@ -186,6 +186,24 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	print("DeathScreen: _ready() initializing UI, audio, and overlays.")
+	if is_instance_valid(tv_static_overlay) and tv_static_overlay.material is ShaderMaterial:
+		var tv_mat: ShaderMaterial = tv_static_overlay.material as ShaderMaterial
+		if tv_mat.get_shader_parameter(&"image_texture") == null:
+			(
+				tv_mat
+				. set_shader_parameter(
+					&"image_texture",
+					(
+						AssetResolver
+						. get_texture(
+							"res://assets/images/Death_Screen_Mannequin.jpeg",
+							&"ui_textures",
+							Color(0.08, 0.08, 0.08, 1.0),
+							Vector2i(16, 16),
+						)
+					),
+				)
+			)
 	hide()
 	death_label.modulate.a = 0.0
 	background.modulate.a = 0.0

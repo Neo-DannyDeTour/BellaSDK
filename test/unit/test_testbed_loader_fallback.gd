@@ -54,3 +54,32 @@ func test_fallback_blockout_scene_is_self_contained() -> void:
 			env_node.environment.sky.sky_material is ProceduralSkyMaterial,
 			"Fallback blockout sky should use ProceduralSkyMaterial.",
 		)
+
+
+## Verifies testbed_loader.tscn defaults to levels/sdk_starter.tscn when full assets are absent.
+func test_testbed_loader_routes_to_sdk_starter_on_clean_clone() -> void:
+	var loader_packed: PackedScene = load("res://levels/testbed_loader.tscn") as PackedScene
+	assert_not_null(loader_packed, "levels/testbed_loader.tscn should load cleanly.")
+	if loader_packed == null:
+		return
+
+	var loader_node: Node = loader_packed.instantiate()
+	assert_true(loader_node is DevTestbedLoader)
+	if not (loader_node is DevTestbedLoader):
+		if is_instance_valid(loader_node):
+			loader_node.free()
+		return
+
+	var loader: DevTestbedLoader = loader_node as DevTestbedLoader
+	assert_eq(
+		loader.fallback_scene_path,
+		"res://levels/sdk_starter.tscn",
+		"testbed_loader.tscn should configure levels/sdk_starter.tscn as fallback_scene_path.",
+	)
+	if not DevTestbedLoader.has_full_production_assets():
+		assert_eq(
+			loader.resolve_launch_scene_path(),
+			"res://levels/sdk_starter.tscn",
+			"Clean clone should resolve launch path to levels/sdk_starter.tscn.",
+		)
+	loader.free()

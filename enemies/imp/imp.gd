@@ -38,29 +38,29 @@ const HEX_SHIELD_SCENE: PackedScene = preload("res://enemies/hex_shield_sphere.t
 ## Preloaded [ImpHomingOrb] scene spawned by the Demon's Souls orb attack.
 const HOMING_ORB_SCENE: PackedScene = preload("res://enemies/imp/imp_homing_orb.tscn")
 
-## Preloaded impact hurt grunt SFX.
-const SFX_GRUNT: AudioStream = preload("res://assets/sounds/imp/imp_grunt_hurt.wav")
+## Optional impact hurt grunt SFX path.
+const SFX_GRUNT_PATH: String = "res://assets/sounds/imp/imp_grunt_hurt.wav"
 
-## Preloaded aggro chitter/war-cry SFX.
-const SFX_AGGRO: AudioStream = preload("res://assets/sounds/imp/imp_grunt_aggro.wav")
+## Optional aggro chitter/war-cry SFX path.
+const SFX_AGGRO_PATH: String = "res://assets/sounds/imp/imp_grunt_aggro.wav"
 
-## Preloaded death squeal SFX.
-const SFX_DEATH: AudioStream = preload("res://assets/sounds/imp/imp_grunt_death.wav")
+## Optional death squeal SFX path.
+const SFX_DEATH_PATH: String = "res://assets/sounds/imp/imp_grunt_death.wav"
 
-## Preloaded water splash SFX for dive-bomb impact.
-const SFX_SPLASH: AudioStream = preload("res://assets/sounds/WaterSplash.mp3")
+## Optional water splash SFX path for dive-bomb impact.
+const SFX_SPLASH_PATH: String = "res://assets/sounds/WaterSplash.mp3"
 
-## Preloaded electric discharge SFX.
-const SFX_ELECTRIC: AudioStream = preload("res://assets/sounds/imp/imp_lightning_zap.wav")
+## Optional electric discharge SFX path.
+const SFX_ELECTRIC_PATH: String = "res://assets/sounds/imp/imp_lightning_zap.wav"
 
-## Preloaded aim-lock cue SFX played when line lightning freezes target point.
-const SFX_AIM_LOCK: AudioStream = preload("res://assets/sounds/ping_emitter_sound.mp3")
+## Optional aim-lock cue SFX path played when line lightning freezes target point.
+const SFX_AIM_LOCK_PATH: String = "res://assets/sounds/ping_emitter_sound.mp3"
 
-## Preloaded maniacal imp laugh SFX variant 1.
-const SFX_LAUGH_01: AudioStream = preload("res://assets/sounds/imp/imp_laugh_01.wav")
+## Optional maniacal imp laugh SFX variant 1 path.
+const SFX_LAUGH_01_PATH: String = "res://assets/sounds/imp/imp_laugh_01.wav"
 
-## Preloaded maniacal imp laugh SFX variant 2.
-const SFX_LAUGH_02: AudioStream = preload("res://assets/sounds/imp/imp_laugh_02.wav")
+## Optional maniacal imp laugh SFX variant 2 path.
+const SFX_LAUGH_02_PATH: String = "res://assets/sounds/imp/imp_laugh_02.wav"
 
 ## Property identifier for deferred monitoring updates on [Area3D] nodes.
 const PROP_MONITORING: StringName = &"monitoring"
@@ -383,7 +383,9 @@ func take_damage(
 		tactical_agent.apply_damage(float(amount))
 
 	if current_state != ImpState.DEAD:
-		AudioPool.play_sfx_3d(SFX_GRUNT, global_position)
+		AudioPool.play_sfx_3d(
+			AssetResolver.get_audio(SFX_GRUNT_PATH, &"enemy_audio"), global_position
+		)
 		_play_anim(&"hit_react")
 		_hits_since_shield += 1
 		_try_spawn_hex_shield(true)
@@ -696,7 +698,8 @@ func _reset_laugh_timer() -> void:
 
 ## Plays one of the two dry maniacal imp laugh clips at [member global_position].
 func _play_laugh_sfx() -> void:
-	var clip: AudioStream = SFX_LAUGH_01 if randf() < 0.5 else SFX_LAUGH_02
+	var clip_path: String = SFX_LAUGH_01_PATH if randf() < 0.5 else SFX_LAUGH_02_PATH
+	var clip: AudioStream = AssetResolver.get_audio(clip_path, &"enemy_audio")
 	AudioPool.play_sfx_3d(clip, global_position)
 
 
@@ -746,7 +749,7 @@ func _fire_line_lightning() -> void:
 				_apply_electric_damage_to_node(col_var as Node, line_lightning_damage)
 
 	_spawn_line_vfx(origin, end_pos)
-	AudioPool.play_sfx_3d(SFX_ELECTRIC, origin)
+	AudioPool.play_sfx_3d(AssetResolver.get_audio(SFX_ELECTRIC_PATH, &"enemy_audio"), origin)
 	electricity_attack_fired.emit(&"line_lightning", end_pos)
 	_schedule_attack_cooldown()
 	_set_state(ImpState.CHASE)
@@ -760,7 +763,7 @@ func _fire_aoe_circle() -> void:
 
 	var center: Vector3 = global_position
 	_spawn_circle_vfx(center, aoe_circle_radius)
-	AudioPool.play_sfx_3d(SFX_ELECTRIC, center)
+	AudioPool.play_sfx_3d(AssetResolver.get_audio(SFX_ELECTRIC_PATH, &"enemy_audio"), center)
 	_apply_radial_electric_damage(center, aoe_circle_radius, aoe_lightning_damage)
 	electricity_attack_fired.emit(&"aoe_circle", center)
 	_schedule_attack_cooldown()
@@ -963,7 +966,9 @@ func _process_stack_mount(_delta: float) -> void:
 func _process_stack_slam(_delta: float) -> void:
 	if is_on_floor() and velocity.y <= 0.0:
 		_spawn_explosion_vfx(global_position)
-		AudioPool.play_sfx_3d(SFX_ELECTRIC, global_position)
+		AudioPool.play_sfx_3d(
+			AssetResolver.get_audio(SFX_ELECTRIC_PATH, &"enemy_audio"), global_position
+		)
 		_apply_radial_electric_damage(global_position, stack_slam_radius, stack_slam_damage)
 		_set_state(ImpState.CHASE)
 
@@ -984,8 +989,8 @@ func _detonate_water_dive() -> void:
 	var impact_pos: Vector3 = global_position
 	_spawn_explosion_vfx(impact_pos)
 	_spawn_circle_vfx(impact_pos, aoe_circle_radius)
-	AudioPool.play_sfx_3d(SFX_SPLASH, impact_pos)
-	AudioPool.play_sfx_3d(SFX_ELECTRIC, impact_pos)
+	AudioPool.play_sfx_3d(AssetResolver.get_audio(SFX_SPLASH_PATH, &"enemy_audio"), impact_pos)
+	AudioPool.play_sfx_3d(AssetResolver.get_audio(SFX_ELECTRIC_PATH, &"enemy_audio"), impact_pos)
 
 	if is_instance_valid(_dive_water_node):
 		if _dive_water_node.has_method(&"spawn_ripple"):
@@ -1497,7 +1502,9 @@ func _on_detection_body_entered(body: Node3D) -> void:
 		if current_state == ImpState.IDLE:
 			_set_state(ImpState.CHASE)
 			set_physics_process(true)
-			AudioPool.play_sfx_3d(SFX_AGGRO, global_position)
+			AudioPool.play_sfx_3d(
+				AssetResolver.get_audio(SFX_AGGRO_PATH, &"enemy_audio"), global_position
+			)
 
 
 ## Responds to [TacticalAgent] role assignments from [SquadCoordinator].
@@ -1519,7 +1526,9 @@ func _on_line_aim_locked(token: int) -> void:
 	if is_instance_valid(target):
 		_locked_aim_point = target.global_position + Vector3(0.0, 0.9, 0.0)
 	_update_aim_beam_visual(global_position + Vector3(0.0, 0.7, 0.0), _locked_aim_point, true)
-	AudioPool.play_sfx_3d(SFX_AIM_LOCK, global_position)
+	AudioPool.play_sfx_3d(
+		AssetResolver.get_audio(SFX_AIM_LOCK_PATH, &"enemy_audio"), global_position
+	)
 	line_aim_locked.emit(_locked_aim_point)
 	print("EnemyImp: Line lightning aim locked at ", _locked_aim_point)
 
@@ -1547,7 +1556,9 @@ func _on_orb_charge_finished(token: int) -> void:
 		if is_instance_valid(orb) and not orb.has_launched:
 			orb.launch(target)
 	_orbiting_orbs.clear()
-	AudioPool.play_sfx_3d(SFX_ELECTRIC, global_position)
+	AudioPool.play_sfx_3d(
+		AssetResolver.get_audio(SFX_ELECTRIC_PATH, &"enemy_audio"), global_position
+	)
 	var tgt_pos: Vector3 = (
 		target.global_position
 		if is_instance_valid(target)
@@ -1602,7 +1613,7 @@ func _on_died() -> void:
 	_hide_aim_beam()
 	_free_cached_shield()
 	_play_anim(&"death")
-	AudioPool.play_sfx_3d(SFX_DEATH, global_position)
+	AudioPool.play_sfx_3d(AssetResolver.get_audio(SFX_DEATH_PATH, &"enemy_audio"), global_position)
 	Events.enemy_killed.emit(self, null)
 	print("EnemyImp: Died.")
 

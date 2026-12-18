@@ -225,7 +225,7 @@ static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool)
 	if light is DirectionalLight3D:
 		var d_light: DirectionalLight3D = light as DirectionalLight3D
 		d_light.shadow_enabled = dyn_shadows
-		d_light.shadow_contact_shadows_allow = dyn_shadows and contact_shadows
+		d_light.set(&"shadow_contact_shadows_allow", dyn_shadows and contact_shadows)
 		d_light.directional_shadow_max_distance = d_dist
 		if is_diorama:
 			d_light.light_cull_mask = preview_mask

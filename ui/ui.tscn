@@ -1,13 +1,7 @@
 [gd_scene format=3 uid="uid://cv4syvckbtm2f"]
 
 [ext_resource type="Script" uid="uid://bu8f1lqdsjgks" path="res://ui/ui.gd" id="1_nt7q6"]
-[ext_resource type="Texture2D" uid="uid://cf8wtadq3xspg" path="res://assets/images/UI/bella_hearts_atlas.png" id="2_bi8hs"]
-[ext_resource type="Texture2D" uid="uid://belmiy3g7h2d6" path="res://assets/images/icon_keycard_r.png" id="2_diyc5"]
 [ext_resource type="Shader" uid="uid://bqd5soqdscvly" path="res://vfx/outline_shader_adaptable.gdshader" id="2_x4jx1"]
-[ext_resource type="Texture2D" uid="uid://bp1lwvb0tg06g" path="res://assets/images/UI/UI_Circle_Zoom.png" id="3_gdt2y"]
-[ext_resource type="Texture2D" uid="uid://bqc3mai8fmoq7" path="res://assets/images/icon_keycard_l.png" id="3_mf2ns"]
-[ext_resource type="Texture2D" uid="uid://bwk3r3s3o1j1t" path="res://assets/images/icon_keycard_g.png" id="4_ju45i"]
-[ext_resource type="Texture2D" uid="uid://d11qvtoiajmle" path="res://assets/images/UI/UI_Circle_Zoom_Inner.png" id="4_wm3ai"]
 [ext_resource type="Shader" uid="uid://b7hv0lpr3sylm" path="res://ui/ui_vignette.gdshader" id="5_8dubc"]
 [ext_resource type="Script" uid="uid://b7hmhcs661l4w" path="res://ui/screen_effects_manager.gd" id="6_fgtw6"]
 [ext_resource type="Shader" uid="uid://bly82k8d04nmt" path="res://ui/ui_zoom_fisheye_blur.gdshader" id="6_p7vwb"]
@@ -23,19 +17,12 @@
 [ext_resource type="Script" uid="uid://bq62qlt337705" path="res://ui/chapter_title_container.gd" id="11_hrmpd"]
 [ext_resource type="Script" uid="uid://j10fv4ukprin" path="res://ui/tag_notification.gd" id="13_2lccl"]
 [ext_resource type="Script" uid="uid://cn8iga4b8ipp7" path="res://ui/crosshair_hud.gd" id="13_br2v7"]
-[ext_resource type="Texture2D" uid="uid://buyk2btocs7de" path="res://assets/images/UI_icon_boot_sprint.png" id="13_ju45i"]
-[ext_resource type="Texture2D" uid="uid://djuxi7t7ltowl" path="res://assets/weapons_ui_icons/tag_shotgun.png" id="14_6cxyx"]
 [ext_resource type="Script" uid="uid://1mw0s646lik2" path="res://ui/diagnostics_panel.gd" id="15_rkf1o"]
 [ext_resource type="PackedScene" uid="uid://r7e1pqddjcjx" path="res://ui/death_screen.tscn" id="16_mf2ns"]
 [ext_resource type="Shader" uid="uid://cnul3imnv48gv" path="res://vfx/pulsing_border.gdshader" id="17_0avjw"]
-[ext_resource type="Texture2D" uid="uid://4exusdjgfeuy" path="res://assets/images/UI_Icon_Boot_Move.png" id="17_bw7v0"]
 [ext_resource type="Script" uid="uid://68godg1f7m7p" path="res://ui/player_status_hud.gd" id="17_c44sx"]
-[ext_resource type="Texture2D" uid="uid://bxdqmfj8erajr" path="res://assets/images/UI_Icon_Boot_Ice.png" id="18_bw7v0"]
-[ext_resource type="Texture2D" uid="uid://drekpdqmtmxfi" path="res://assets/images/UI_Icon_Swimming.jpeg" id="22_hhu8p"]
-[ext_resource type="Texture2D" uid="uid://bn63dm0hsg3ta" path="res://assets/images/UI_icon_steam_damage.jpeg" id="23_1bm0a"]
 [ext_resource type="Script" uid="uid://c5ucjjha1efk8" path="res://ui/notification_hud.gd" id="23_k48q6"]
 [ext_resource type="Script" uid="uid://dvlg5io1bfsi1" path="res://ui/debug_overlay.gd" id="24_c74r5"]
-[ext_resource type="Texture2D" uid="uid://c7vwr52lcnsge" path="res://assets/images/UI_icon_fire_damage.jpeg" id="24_qu0m5"]
 [ext_resource type="Script" uid="uid://th5tgjsebcpu" path="res://ui/ammo_hud.gd" id="34_p762i"]
 [ext_resource type="Shader" uid="uid://by6dppd87hf5g" path="res://vfx/glasses_condensation.gdshader" id="35_cndsh"]
 [ext_resource type="Shader" uid="uid://sgrhpkqbyiwb" path="res://vfx/water_sheet_wipe.gdshader" id="35_wwipe"]
@@ -155,9 +142,6 @@ shader_parameter/ring_highlight = 0.08
 shader = ExtResource("2_x4jx1")
 shader_parameter/target_tint = Color(1, 0.2, 0.2, 1)
 shader_parameter/target_tint_weight = 0.0
-
-[sub_resource type="CompressedTexture2D" id="CompressedTexture2D_xlq6p"]
-load_path = "res://.godot/imported/UI_Circle.svg-cd8c28fc9c5e0f9653f2a35a84217264.ctex"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_gdt2y"]
 shader = ExtResource("2_x4jx1")
@@ -385,7 +369,6 @@ layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 4
 mouse_filter = 2
-texture = SubResource("CompressedTexture2D_xlq6p")
 expand_mode = 1
 stretch_mode = 5
 
@@ -394,7 +377,6 @@ material = SubResource("ShaderMaterial_gdt2y")
 custom_minimum_size = Vector2(512, 512)
 layout_mode = 2
 mouse_filter = 2
-texture = ExtResource("3_gdt2y")
 expand_mode = 1
 stretch_mode = 5
 
@@ -403,7 +385,6 @@ material = SubResource("ShaderMaterial_8dubc")
 custom_minimum_size = Vector2(512, 512)
 layout_mode = 2
 mouse_filter = 2
-texture = ExtResource("4_wm3ai")
 expand_mode = 1
 stretch_mode = 5
 
@@ -425,7 +406,6 @@ custom_maximum_size = Vector2(100, 164)
 layout_mode = 0
 offset_right = 264.0
 offset_bottom = 420.0
-texture = ExtResource("14_6cxyx")
 stretch_mode = 5
 
 [node name="PlayerStatusHUD" type="MarginContainer" parent="." unique_id=2046781798]
@@ -440,12 +420,6 @@ mouse_filter = 2
 theme_override_constants/margin_left = 20
 theme_override_constants/margin_bottom = 20
 script = ExtResource("17_c44sx")
-hearts_atlas = ExtResource("2_bi8hs")
-card_textures = Dictionary[StringName, Texture2D]({
-&"G": ExtResource("4_ju45i"),
-&"L": ExtResource("3_mf2ns"),
-&"R": ExtResource("2_diyc5")
-})
 
 [node name="VBoxContainer" type="VBoxContainer" parent="PlayerStatusHUD" unique_id=2080919768]
 layout_mode = 2
@@ -464,7 +438,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("13_ju45i")
 expand_mode = 1
 stretch_mode = 5
 
@@ -478,7 +451,6 @@ grow_vertical = 2
 step = 0.01
 fill_mode = 5
 nine_patch_stretch = true
-texture_progress = ExtResource("13_ju45i")
 tint_progress = Color(0, 0, 0, 0.78431374)
 
 [node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=1836570237]
@@ -489,7 +461,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("13_ju45i")
 
 [node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=359487356]
 layout_mode = 1
@@ -516,7 +487,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("23_1bm0a")
 expand_mode = 1
 stretch_mode = 5
 
@@ -530,7 +500,6 @@ grow_vertical = 2
 step = 0.01
 fill_mode = 5
 nine_patch_stretch = true
-texture_progress = ExtResource("23_1bm0a")
 tint_progress = Color(0, 0, 0, 0.78431374)
 
 [node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=1665821438]
@@ -541,7 +510,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("23_1bm0a")
 
 [node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=1119323470]
 layout_mode = 1
@@ -569,7 +537,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("24_qu0m5")
 expand_mode = 1
 stretch_mode = 5
 
@@ -583,7 +550,6 @@ grow_vertical = 2
 step = 0.01
 fill_mode = 5
 nine_patch_stretch = true
-texture_progress = ExtResource("24_qu0m5")
 tint_progress = Color(0, 0, 0, 0.78431374)
 
 [node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=1217253371]
@@ -594,7 +560,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("24_qu0m5")
 
 [node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=761320526]
 layout_mode = 1
@@ -621,7 +586,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("17_bw7v0")
 expand_mode = 1
 stretch_mode = 5
 
@@ -635,7 +599,6 @@ grow_vertical = 2
 step = 0.01
 fill_mode = 5
 nine_patch_stretch = true
-texture_progress = ExtResource("17_bw7v0")
 tint_progress = Color(0, 0, 0, 0.78431374)
 
 [node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1875192536]
@@ -647,7 +610,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("17_bw7v0")
 
 [node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1552821895]
 layout_mode = 1
@@ -674,7 +636,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("18_bw7v0")
 expand_mode = 1
 stretch_mode = 5
 
@@ -688,7 +649,6 @@ grow_vertical = 2
 step = 0.01
 fill_mode = 5
 nine_patch_stretch = true
-texture_progress = ExtResource("18_bw7v0")
 tint_progress = Color(0, 0, 0, 0.78431374)
 
 [node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=1821735809]
@@ -700,7 +660,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("18_bw7v0")
 
 [node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=619501242]
 layout_mode = 1
@@ -727,7 +686,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("22_hhu8p")
 expand_mode = 1
 stretch_mode = 5
 
@@ -741,7 +699,6 @@ grow_vertical = 2
 step = 0.01
 fill_mode = 5
 nine_patch_stretch = true
-texture_progress = ExtResource("22_hhu8p")
 tint_progress = Color(0, 0, 0, 0.78431374)
 
 [node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=278730991]
@@ -753,7 +710,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("22_hhu8p")
 
 [node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=1983127330]
 layout_mode = 1

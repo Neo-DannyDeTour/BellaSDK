@@ -42,9 +42,10 @@ const SCENE_ROOK_TRAP: PackedScene = preload("res://enemies/rook_trap.tscn")
 const SCENE_TENTACLE_ENEMY: PackedScene = preload("res://enemies/tentacle_enemy.tscn")
 const SCENE_TURRET: PackedScene = preload("res://enemies/turret.tscn")
 
+## Optional weapon [PackedScene] paths resolved at runtime via [AssetResolver].
+const SCENE_REVOLVER_PATH: String = "res://assets/weapons/revolver.tscn"
+const SCENE_SHOTGUN_PATH: String = "res://assets/weapons/shotgun.tscn"
 ## Preloaded weapon [PackedScene] constants.
-const SCENE_REVOLVER: PackedScene = preload("res://assets/weapons/revolver.tscn")
-const SCENE_SHOTGUN: PackedScene = preload("res://assets/weapons/shotgun.tscn")
 const SCENE_SIGNAL_ROCKET: PackedScene = preload(
 	"res://weapons/signal_rocket/signal_rocket_weapon.tscn"
 )
@@ -74,11 +75,15 @@ const ENEMY_SCENES: Dictionary[String, PackedScene] = {
 ## Preloaded weapon [PackedScene] resources keyed by weapon identifier.
 const WEAPON_SCENES: Dictionary[String, PackedScene] = {
 	"grenade": SCENE_SMOKE_GRENADE,
-	"revolver": SCENE_REVOLVER,
 	"rocket": SCENE_SIGNAL_ROCKET,
-	"shotgun": SCENE_SHOTGUN,
 	"signal_rocket": SCENE_SIGNAL_ROCKET,
 	"smoke_grenade": SCENE_SMOKE_GRENADE,
+}
+
+## Optional external weapon scene paths keyed by weapon identifier.
+const OPTIONAL_WEAPON_SCENE_PATHS: Dictionary[String, String] = {
+	"revolver": SCENE_REVOLVER_PATH,
+	"shotgun": SCENE_SHOTGUN_PATH,
 }
 
 ## Preloaded physical item [PackedScene] resources keyed by item identifier.
@@ -930,10 +935,14 @@ func _grant_or_topup_weapon(
 		_topup_weapon_ammo(existing, reserve_amount)
 		return
 
-	if not WEAPON_SCENES.has(w_key):
+	var packed: PackedScene = null
+	if WEAPON_SCENES.has(w_key):
+		packed = WEAPON_SCENES[w_key]
+	elif OPTIONAL_WEAPON_SCENE_PATHS.has(w_key):
+		packed = AssetResolver.get_scene(OPTIONAL_WEAPON_SCENE_PATHS[w_key], &"weapons_scenes")
+	else:
 		return
 
-	var packed: PackedScene = WEAPON_SCENES[w_key]
 	if not is_instance_valid(packed):
 		return
 
@@ -956,24 +965,17 @@ func _topup_weapon_ammo(weapon: Node3D, target_reserve: int) -> void:
 	if not is_instance_valid(weapon):
 		return
 
-	if weapon is HitscanWeapon:
-		var hw: HitscanWeapon = weapon as HitscanWeapon
-		var max_res: int = hw.ammo_capacity * 5
-		var res_to_set: int = hw.ammo_capacity * 2 if target_reserve < 0 else target_reserve
-		hw.current_ammo = hw.ammo_capacity
-		hw.reserve_ammo = clampi(res_to_set, 0, max_res)
-		hw.sync_ammo_ui()
-	elif weapon is ThrowableWeapon:
+	if weapon is ThrowableWeapon:
 		var tw: ThrowableWeapon = weapon as ThrowableWeapon
 		tw.current_ammo = tw.max_ammo
 		tw.sync_ammo_ui()
 	else:
-		var cap_val: Variant = weapon.get("ammo_capacity")
+		var cap_val: Variant = weapon.get(&"ammo_capacity")
 		var cap: int = cap_val if cap_val is int else 6
 		var max_res: int = cap * 5
 		var res_to_set: int = cap * 2 if target_reserve < 0 else target_reserve
-		weapon.set("current_ammo", cap)
-		weapon.set("reserve_ammo", clampi(res_to_set, 0, max_res))
+		weapon.set(&"current_ammo", cap)
+		weapon.set(&"reserve_ammo", clampi(res_to_set, 0, max_res))
 		if weapon.has_method(&"sync_ammo_ui"):
 			weapon.call(&"sync_ammo_ui")
 

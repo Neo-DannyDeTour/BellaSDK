@@ -76,8 +76,28 @@ jobs:
       - name: Import Project Without Asset Stubs
         run: godot --headless --import
 
-      - name: Validate Fresh-Clone Fallback Boot
+      - name: Validate Fresh-Clone Fallback Boot & Core Scripts
         run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
+
+      - name: Install GUT Addon
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
+          mkdir -p addons
+          cp -r /tmp/gut/addons/gut addons/
+          rm -rf /tmp/gut
+
+      - name: Run Core GUT Unit Tests Without Asset Stubs
+        shell: bash
+        run: |
+          for test_stem in test_asset_resolver test_testbed_loader_fallback test_optional_addon_bootstrap; do
+            echo "=== Running clean-clone GUT suite: ${test_stem} ==="
+            godot --headless -s res://addons/gut/gut_cmdln.gd \
+              -gconfig=res://.gutconfig.json \
+              -gselect="${test_stem}" \
+              -gjunit_xml_file= \
+              -gexit -gignore_pause
+          done
 
   unit-tests:
     name: GUT Headless Unit Tests

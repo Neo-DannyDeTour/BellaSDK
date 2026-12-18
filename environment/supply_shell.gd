@@ -2,8 +2,8 @@
 class_name SupplyShell
 extends AnimatableBody3D
 
-## Fallback preloaded ammo box packed scene avoiding runtime load stalls.
-const DEFAULT_AMMO_BOX_SCENE: PackedScene = preload("res://assets/weapons/ammo_box.tscn")
+## Optional default ammo box packed scene path resolved at runtime.
+const DEFAULT_AMMO_BOX_SCENE_PATH: String = "res://assets/weapons/ammo_box.tscn"
 
 @export_group("Trajectory")
 ## Distance in meters along approach heading where canister spawns.
@@ -231,19 +231,12 @@ func _on_touchdown() -> void:
 func _deploy_ammo_cargo() -> void:
 	var scene_to_spawn: PackedScene = ammo_box_scene
 	if not is_instance_valid(scene_to_spawn):
-		if (
-			default_ammo_box_path == "res://assets/weapons/ammo_box.tscn"
-			or default_ammo_box_path.is_empty()
-		):
-			scene_to_spawn = DEFAULT_AMMO_BOX_SCENE
-		else:
-			push_warning(
-				(
-					"SupplyShell: Unsupported runtime path '%s'; using preloaded default."
-					% default_ammo_box_path
-				)
-			)
-			scene_to_spawn = DEFAULT_AMMO_BOX_SCENE
+		var target_path: String = (
+			DEFAULT_AMMO_BOX_SCENE_PATH
+			if default_ammo_box_path.is_empty()
+			else default_ammo_box_path
+		)
+		scene_to_spawn = AssetResolver.get_scene(target_path, &"weapons_scenes")
 
 	if not is_instance_valid(scene_to_spawn):
 		print("SupplyShell: ammo_box_scene not assigned or found. Cargo skipped.")
