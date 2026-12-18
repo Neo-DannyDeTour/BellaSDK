@@ -27,6 +27,7 @@ enum ToolMode {
 	CUT,
 	CLIP,
 	ARC,
+	PIPE,
 }
 
 ## Default wall height in meters when drawing a new wall or arch brush.
@@ -153,13 +154,13 @@ var _arc_steps: int = 8
 ## Switches active tool mode, cancelling any in-progress drag and clearing stale overlays.
 func set_mode(mode: int) -> void:
 	var target: ToolMode = ToolMode.NONE
-	if mode >= int(ToolMode.NONE) and mode <= int(ToolMode.ARC):
+	if mode >= int(ToolMode.NONE) and mode <= int(ToolMode.PIPE):
 		target = mode as ToolMode
 	if _mode == target:
 		return
 	_cancel_active_drag(true)
 	_mode = target
-	if _mode == ToolMode.NONE or _mode == ToolMode.SELECT:
+	if _mode == ToolMode.NONE or _mode == ToolMode.SELECT or _mode == ToolMode.PIPE:
 		_clear_overlay()
 	mode_changed.emit(int(_mode))
 
@@ -169,9 +170,9 @@ func get_mode() -> int:
 	return int(_mode)
 
 
-## Returns true when an interactive modeling mode (not NONE or SELECT) is active.
+## Returns true when an interactive brush modeling mode (not NONE, SELECT, or PIPE) is active.
 func is_active() -> bool:
-	return _mode != ToolMode.NONE and _mode != ToolMode.SELECT
+	return _mode != ToolMode.NONE and _mode != ToolMode.SELECT and _mode != ToolMode.PIPE
 
 
 ## Returns true if any interactive brush drag is currently in progress.

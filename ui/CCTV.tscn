@@ -11,8 +11,8 @@ resource_local_to_scene = true
 [sub_resource type="QuadMesh" id="QuadMesh_g0bd1"]
 size = Vector2(2, 2)
 
-[sub_resource type="ConcavePolygonShape3D" id="ConcavePolygonShape3D_6scty"]
-data = PackedVector3Array(1, -1, 0, -1, -1, 0, 1, 1, 0, -1, -1, 0, -1, 1, 0, 1, 1, 0)
+[sub_resource type="BoxShape3D" id="BoxShape3D_6scty"]
+size = Vector3(2, 2, 0.06)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_y4bl1"]
 render_priority = 0
@@ -47,7 +47,7 @@ mesh = SubResource("QuadMesh_g0bd1")
 aabb = AABB(-1, -1, -0.05, 2, 2, 0.1)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1559636351]
-shape = SubResource("ConcavePolygonShape3D_6scty")
+shape = SubResource("BoxShape3D_6scty")
 
 [node name="InteractComponent" type="Node" parent="." unique_id=1020718314]
 script = ExtResource("2_38cqg")
