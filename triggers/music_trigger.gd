@@ -23,6 +23,8 @@ const BOUNDARY_TOLERANCE_SEC: float = 0.05
 ## Linked [EditorTriggerVisualizer] node rendering 3D bounds.
 @export var visualizer: EditorTriggerVisualizer:
 	set(value):
+		if visualizer == value:
+			return
 		visualizer = value
 		_sync_from_visualizer()
 
