@@ -25,6 +25,19 @@ environment = ExtResource("6_env")
 
 [sub_resource type="Compositor" id="Compositor_roof"]
 
+[sub_resource type="Environment" id="Environment_roof_isolated"]
+background_mode = 1
+ambient_light_source = 1
+reflected_light_source = 1
+tonemap_mode = 0
+ssr_enabled = false
+ssao_enabled = false
+ssil_enabled = false
+sdfgi_enabled = false
+glow_enabled = false
+fog_enabled = false
+volumetric_fog_enabled = false
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_roof_depth"]
 render_priority = 0
 shader = ExtResource("3_roofshader")
@@ -190,7 +203,11 @@ world_3d = SubResource("World3D_tfbbj")
 handle_input_locally = false
 use_hdr_2d = true
 msaa_3d = 0
+screen_space_aa = 0
+use_taa = false
+use_debanding = false
 scaling_3d_mode = 0
+mesh_lod_threshold = 2.0
 positional_shadow_atlas_size = 0
 gui_snap_controls_to_pixels = false
 size = Vector2i(256, 256)
@@ -199,6 +216,7 @@ script = ExtResource("2_vp")
 
 [node name="roof_camera" type="Camera3D" parent="SubViewport" unique_id=1002367132]
 transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, 20, 0)
+environment = SubResource("Environment_roof_isolated")
 compositor = SubResource("Compositor_roof")
 projection = 1
 current = true

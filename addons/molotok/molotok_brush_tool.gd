@@ -27,6 +27,7 @@ enum ToolMode {
 	CUT,
 	CLIP,
 	ARC,
+	PIPE,
 }
 
 ## Default wall height in meters when drawing a new wall or arch brush.
@@ -153,13 +154,13 @@ var _arc_steps: int = 8
 ## Switches active tool mode, cancelling any in-progress drag and clearing stale overlays.
 func set_mode(mode: int) -> void:
 	var target: ToolMode = ToolMode.NONE
-	if mode >= int(ToolMode.NONE) and mode <= int(ToolMode.ARC):
+	if mode >= int(ToolMode.NONE) and mode <= int(ToolMode.PIPE):
 		target = mode as ToolMode
 	if _mode == target:
 		return
 	_cancel_active_drag(true)
 	_mode = target
-	if _mode == ToolMode.NONE or _mode == ToolMode.SELECT:
+	if _mode == ToolMode.NONE or _mode == ToolMode.SELECT or _mode == ToolMode.PIPE:
 		_clear_overlay()
 	mode_changed.emit(int(_mode))
 
@@ -169,9 +170,9 @@ func get_mode() -> int:
 	return int(_mode)
 
 
-## Returns true when an interactive modeling mode (not NONE or SELECT) is active.
+## Returns true when an interactive brush modeling mode (not NONE, SELECT, or PIPE) is active.
 func is_active() -> bool:
-	return _mode != ToolMode.NONE and _mode != ToolMode.SELECT
+	return _mode != ToolMode.NONE and _mode != ToolMode.SELECT and _mode != ToolMode.PIPE
 
 
 ## Returns true if any interactive brush drag is currently in progress.
@@ -403,6 +404,89 @@ func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> boo
 			return true
 
 	return false
+
+
+## Flips winding normals on the selected face (in Face mode) or all faces of [_selected_poly_brush].
+func flip_selected_faces(undo_redo: EditorUndoRedoManager = null) -> bool:
+	if not is_instance_valid(_selected_poly_brush) or _selected_poly_brush.faces.is_empty():
+		return false
+
+	var target_faces: PackedInt32Array = _resolve_selected_face_targets()
+	var old_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
+	var old_faces: Array[Dictionary] = _clone_dict_array(_selected_poly_brush.faces)
+	var ok: bool = _selected_poly_brush.flip_faces(target_faces)
+	if not ok:
+		return false
+
+	var new_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
+	var new_faces: Array[Dictionary] = _clone_dict_array(_selected_poly_brush.faces)
+	_commit_poly_undo_redo(
+		_selected_poly_brush,
+		old_verts,
+		old_faces,
+		new_verts,
+		new_faces,
+		"Molotok Flip Normals",
+		undo_redo,
+	)
+	_refresh_overlay_if_active()
+	return true
+
+
+## Thickens the selected face (in Face mode) or all brush faces by [param thickness].
+func thicken_selected_faces(
+	thickness: float,
+	delete_backfaces: bool,
+	undo_redo: EditorUndoRedoManager = null,
+) -> bool:
+	if not is_instance_valid(_selected_poly_brush) or _selected_poly_brush.faces.is_empty():
+		return false
+	if absf(thickness) < MolotokBrush.GEOM_EPS:
+		return false
+
+	var target_faces: PackedInt32Array = _resolve_selected_face_targets()
+	var old_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
+	var old_faces: Array[Dictionary] = _clone_dict_array(_selected_poly_brush.faces)
+	var ok: bool = _selected_poly_brush.thicken_faces(target_faces, thickness, delete_backfaces)
+	if not ok:
+		return false
+
+	var new_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
+	var new_faces: Array[Dictionary] = _clone_dict_array(_selected_poly_brush.faces)
+	_commit_poly_undo_redo(
+		_selected_poly_brush,
+		old_verts,
+		old_faces,
+		new_verts,
+		new_faces,
+		"Molotok Quick Thicken",
+		undo_redo,
+	)
+	if delete_backfaces or _selected_face_idx >= _selected_poly_brush.faces.size():
+		_selected_face_idx = -1
+	_refresh_overlay_if_active()
+	return true
+
+
+## Returns selected face index in Face mode when valid, or an empty array to target all faces.
+func _resolve_selected_face_targets() -> PackedInt32Array:
+	var target_faces: PackedInt32Array = PackedInt32Array()
+	if (
+		_mode == ToolMode.FACE_PUSH_PULL
+		and _selected_face_idx >= 0
+		and is_instance_valid(_selected_poly_brush)
+		and _selected_face_idx < _selected_poly_brush.faces.size()
+	):
+		target_faces.append(_selected_face_idx)
+	return target_faces
+
+
+## Redraws the 3D selection overlay when a modeling tool is active inside the editor.
+func _refresh_overlay_if_active() -> void:
+	if is_active() and Engine.is_editor_hint():
+		var edited_root: Node = EditorInterface.get_edited_scene_root()
+		if is_instance_valid(edited_root):
+			_redraw_overlay(edited_root)
 
 
 ## Bisects the selected brush vertically at its local X midpoint using [_clip_keep_mode].

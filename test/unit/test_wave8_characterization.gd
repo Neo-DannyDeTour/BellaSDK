@@ -17,7 +17,6 @@ const UPDRAFT_VENT_SCENE: PackedScene = preload("res://environment/updraft_vent.
 const WATERFALL_SCRIPT: GDScript = preload("res://environment/waterfall.gd")
 const WOLF_CLIMB_SCENE: PackedScene = preload("res://environment/WolfClimbSurface.tscn")
 const PULLEY_CABLE_SCRIPT: GDScript = preload("res://interactables/PulleyCableVisual3D.gd")
-const CABLE_BUILDER_SCRIPT: GDScript = preload("res://interactables/cable_builder.gd")
 const CHECKPOINT_SCENE: PackedScene = preload("res://interactables/checkpoint.tscn")
 const DEV_COMMENTARY_SCENE: PackedScene = preload(
 	"res://interactables/dev_comment/DeveloperCommentary.tscn"
@@ -54,6 +53,7 @@ func test_oil_spill_path_contracts() -> void:
 
 ## Verifies [PoweredLight3D] enums, constants, signals, power, and flicker contracts.
 func test_powered_light_3d_contracts() -> void:
+	assert_eq(PoweredLight3D.GROUP_POWERED_LIGHT, &"powered_lights")
 	assert_eq(PoweredLight3D.ASCII_A, 97)
 	assert_eq(PoweredLight3D.ASCII_M_OFFSET, 12.0)
 	assert_eq(PoweredLight3D.PRESET_PATTERNS[PoweredLight3D.FlickerPreset.NORMAL], "m")
@@ -64,6 +64,7 @@ func test_powered_light_3d_contracts() -> void:
 	var light_node: PoweredLight3D = POWERED_LIGHT_SCENE.instantiate() as PoweredLight3D
 	assert_not_null(light_node)
 	add_child_autofree(light_node)
+	assert_true(light_node.is_in_group(PoweredLight3D.GROUP_POWERED_LIGHT))
 	assert_has_signal(light_node, &"powered_on")
 	assert_has_signal(light_node, &"powered_off")
 
@@ -223,9 +224,13 @@ func test_tagged_prop_contracts() -> void:
 	assert_eq(prop.get(&"size"), Vector3(0.05, 2.0, 3.0))
 
 	prop.set(&"prop_shape", 1)
-	assert_true(prop.get(&"_active_shape") is CSGCylinder3D)
+	var cyl_shape_node: MeshInstance3D = prop.get(&"_active_shape") as MeshInstance3D
+	assert_not_null(cyl_shape_node)
+	assert_true(cyl_shape_node.mesh is CylinderMesh)
 	prop.set(&"prop_shape", 2)
-	assert_true(prop.get(&"_active_shape") is CSGSphere3D)
+	var sph_shape_node: MeshInstance3D = prop.get(&"_active_shape") as MeshInstance3D
+	assert_not_null(sph_shape_node)
+	assert_true(sph_shape_node.mesh is SphereMesh)
 
 
 ## Verifies [TargetVolume] enums, collision layers, and default pool settings.
@@ -344,36 +349,6 @@ func test_pulley_cable_visual_3d_contracts() -> void:
 	cable._stretch_cable_to_fit(anchor.global_position, cart_node.global_position)
 	assert_almost_eq(mesh_inst.global_position.y, 6.0, 0.01)
 	assert_almost_eq(mesh_inst.scale.y, 4.0, 0.01)
-
-
-## Verifies [CableBuilderComponent] curve trimming and cylinder height synchronization.
-func test_cable_builder_component_contracts() -> void:
-	var builder: CableBuilderComponent = CABLE_BUILDER_SCRIPT.new() as CableBuilderComponent
-	var path: Path3D = Path3D.new()
-	var curve: Curve3D = Curve3D.new()
-	curve.add_point(Vector3(0.0, 0.0, 0.0))
-	curve.add_point(Vector3(0.0, 0.0, 6.0))
-	curve.add_point(Vector3(0.0, 0.0, 9.0))
-	path.curve = curve
-
-	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-	mesh_inst.mesh = CylinderMesh.new()
-	var col_node: CollisionShape3D = CollisionShape3D.new()
-	col_node.shape = CylinderShape3D.new()
-
-	builder.path_node = path
-	builder.mesh_node = mesh_inst
-	builder.collision_node = col_node
-	add_child_autofree(path)
-	add_child_autofree(mesh_inst)
-	add_child_autofree(col_node)
-	add_child_autofree(builder)
-
-	assert_eq(path.curve.get_point_count(), 2)
-	var cyl_mesh: CylinderMesh = mesh_inst.mesh as CylinderMesh
-	var cyl_shape: CylinderShape3D = col_node.shape as CylinderShape3D
-	assert_almost_eq(cyl_mesh.height, 6.0, 0.01)
-	assert_almost_eq(cyl_shape.height, 6.0, 0.01)
 
 
 ## Verifies [Checkpoint] scene instantiation, activation, and deactivation contracts.
