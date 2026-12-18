@@ -536,28 +536,6 @@ func _exit_tree() -> void:
 	_level_tween = null
 
 
-## Maps legacy property names size -> water_size and material -> material_override.
-func _set(property: StringName, value: Variant) -> bool:
-	if property == &"size" and value is Vector3:
-		water_size = value as Vector3
-		return true
-	if property == &"material":
-		material_override = value as Material
-		_cache_material_rid()
-		_push_all_uniforms()
-		return true
-	return false
-
-
-## Exposes legacy property names size and material for backward compatibility.
-func _get(property: StringName) -> Variant:
-	if property == &"size":
-		return water_size
-	if property == &"material":
-		return material_override
-	return null
-
-
 ## Evaluates exact global surface Y at XZ (base top Y + 8-wave Gerstner cascade + 16 ripples).
 func get_wave_height_at_pos(global_pos: Vector3) -> float:
 	var local_pos: Vector3 = to_local(global_pos)

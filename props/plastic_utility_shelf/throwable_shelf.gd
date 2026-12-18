@@ -15,6 +15,8 @@ const GRAB_LIFT_M: float = 0.14
 const GRAB_TILT_RAD: float = deg_to_rad(10.0)
 ## Minimum squared planar vector length treated as a valid throw direction.
 const MIN_DIR_LEN_SQ: float = 0.0004
+## Default physics mask matching solid world geometry and player characters.
+const SHELF_COLLISION_MASK: int = CollisionLayers.MASK_SOLID_WORLD | CollisionLayers.MASK_PLAYER
 
 ## Enables NPC throw manipulation when true.
 @export var throwable: bool = true
@@ -37,6 +39,11 @@ var _grab_tween: Tween = null
 
 ## Keeps the shelf kinematically frozen upright on the floor until grabbed and thrown.
 func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	can_sleep = true
+	collision_layer = CollisionLayers.MASK_SOLID_WORLD
+	collision_mask = SHELF_COLLISION_MASK
 	if mass <= 0.1:
 		mass = DEFAULT_MASS_KG
 	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
