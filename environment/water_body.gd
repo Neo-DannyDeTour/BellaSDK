@@ -108,6 +108,9 @@ const PARAM_WAVE_STEEPNESS: StringName = &"wave_steepness"
 ## Shader uniform identifier for the 16-slot interactive ripple buffer.
 const PARAM_RIPPLES: StringName = &"ripples"
 
+## Shader uniform identifier for the active ripple count in the ring buffer.
+const PARAM_ACTIVE_RIPPLE_COUNT: StringName = &"active_ripple_count"
+
 ## Shader uniform identifier for interactive ripple displacement height.
 const PARAM_RIPPLE_MESH_HEIGHT: StringName = &"ripple_mesh_height"
 
@@ -573,6 +576,9 @@ var _ripples: Array[Vector4] = []
 ## Next circular write slot index in [member _ripples].
 var _ripple_write_index: int = 0
 
+## Number of active ripple slots currently populated in [member _ripples].
+var _active_ripple_count: int = 0
+
 ## Simulation timestamp when the longest-lived active ripple expires.
 var _active_ripple_expiry: float = 0.0
 
@@ -830,11 +836,13 @@ func spawn_ripple(global_pos: Vector3, impact_strength: float) -> void:
 
 	_ripples[_ripple_write_index] = Vector4(global_pos.x, global_pos.z, _water_time, clamped_amp)
 	_ripple_write_index = (_ripple_write_index + 1) % MAX_RIPPLES
+	_active_ripple_count = mini(_active_ripple_count + 1, MAX_RIPPLES)
 
 	var max_age: float = 1.6 + clamped_amp * 0.9
 	_active_ripple_expiry = maxf(_active_ripple_expiry, _water_time + max_age + 0.1)
 	_has_active_ripples = true
 	_set_shader_param(PARAM_RIPPLES, _ripples)
+	_set_shader_param(PARAM_ACTIVE_RIPPLE_COUNT, _active_ripple_count)
 
 
 ## Returns true if active [Camera3D] is inside water bounds and below wave surface.
@@ -1035,6 +1043,7 @@ func _init_ripple_buffer() -> void:
 	for i: int in range(MAX_RIPPLES):
 		_ripples[i] = Vector4.ZERO
 	_ripple_write_index = 0
+	_active_ripple_count = 0
 	_has_active_ripples = false
 
 
@@ -1042,8 +1051,11 @@ func _init_ripple_buffer() -> void:
 func _clear_expired_ripples() -> void:
 	for i: int in range(MAX_RIPPLES):
 		_ripples[i] = Vector4.ZERO
+	_ripple_write_index = 0
+	_active_ripple_count = 0
 	_has_active_ripples = false
 	_set_shader_param(PARAM_RIPPLES, _ripples)
+	_set_shader_param(PARAM_ACTIVE_RIPPLE_COUNT, _active_ripple_count)
 
 
 ## Caches the [RID] of active [ShaderMaterial] on this mesh instance.
@@ -1100,6 +1112,7 @@ func _sync_all_shader_parameters() -> void:
 	_set_shader_param(PARAM_WAVE_SPEED, wave_speed)
 	_set_shader_param(PARAM_WAVE_STEEPNESS, wave_steepness)
 	_set_shader_param(PARAM_RIPPLES, _ripples)
+	_set_shader_param(PARAM_ACTIVE_RIPPLE_COUNT, _active_ripple_count)
 	_set_shader_param(PARAM_RIPPLE_MESH_HEIGHT, ripple_mesh_height)
 	_set_shader_param(PARAM_RIPPLE_SIZE, ripple_size)
 	_set_shader_param(PARAM_UV_SCALE, uv_scale)
