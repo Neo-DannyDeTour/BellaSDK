@@ -21,7 +21,7 @@ func after_each() -> void:
 		UIFocusManager.clear_history()
 
 
-## Verifies focus_first_valid skips hidden, disabled, and FOCUS_NONE controls.
+## Verifies focus_first_valid skips hidden, disabled, FOCUS_NONE, and accessibility-only controls.
 func test_focus_first_valid_skips_invalid_controls() -> void:
 	var root: VBoxContainer = VBoxContainer.new()
 	var hidden_btn: Button = Button.new()
@@ -30,11 +30,15 @@ func test_focus_first_valid_skips_invalid_controls() -> void:
 	disabled_btn.disabled = true
 	var non_focus_btn: Button = Button.new()
 	non_focus_btn.focus_mode = Control.FOCUS_NONE
+	var title_label: Label = Label.new()
+	var desc_label: RichTextLabel = RichTextLabel.new()
 	var valid_btn: Button = Button.new()
 
 	root.add_child(hidden_btn)
 	root.add_child(disabled_btn)
 	root.add_child(non_focus_btn)
+	root.add_child(title_label)
+	root.add_child(desc_label)
 	root.add_child(valid_btn)
 	add_child_autofree(root)
 

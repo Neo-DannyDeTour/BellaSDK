@@ -132,7 +132,7 @@ func is_control_focusable(ctrl: Control) -> bool:
 		return false
 	if not ctrl.is_visible_in_tree():
 		return false
-	if ctrl.focus_mode == Control.FOCUS_NONE:
+	if ctrl.focus_mode != Control.FOCUS_ALL and ctrl.focus_mode != Control.FOCUS_CLICK:
 		return false
 	if ctrl is BaseButton and (ctrl as BaseButton).disabled:
 		return false
