@@ -1244,6 +1244,7 @@ visible = false
 size = Vector3(2.6166382, 1.2183838, 2)
 texture_albedo = ExtResource("42_43pkv")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="electro_box" parent="." unique_id=1356324317 instance=ExtResource("49_6jcy6")]
 transform = Transform3D(0.9161083, 0, 0.40093094, 0, 1, 0, -0.40093094, 0, 0.9161083, -2.1186295, -0.037445545, -5.0726485)
@@ -1299,17 +1300,20 @@ transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.3
 visible = false
 size = Vector3(1.5322266, 2, 2)
 texture_albedo = ExtResource("58_dk1pw")
+cull_mask = 1
 
 [node name="Decal3" type="Decal" parent="." unique_id=825929245]
 transform = Transform3D(0.8919368, -0.45216015, 1.9764547e-08, 0, -4.371139e-08, -1, 0.45216015, 0.8919368, -3.8987796e-08, -2.9284203, 1.2598128, 5.933549)
 visible = false
 texture_albedo = ExtResource("59_1qhea")
+cull_mask = 1
 
 [node name="Decal4" type="Decal" parent="." unique_id=510669931]
 transform = Transform3D(-0.973394, -0.22913818, 1.0015945e-08, -2.554482e-17, -4.3711385e-08, -1, 0.22913818, -0.973394, 4.2548397e-08, -1.194319, 3.2668455, -5.744236)
 visible = false
 size = Vector3(2, 0.49389648, 2)
 texture_albedo = ExtResource("60_2pulg")
+cull_mask = 1
 
 [node name="hopper_silo" parent="." unique_id=576752360 instance=ExtResource("60_1u7dn")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 4.3335, 3.9625542, 1.6795797)
@@ -1543,48 +1547,56 @@ transform = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, -2.0583324, 1.8202963, 2.2
 size = Vector3(2, 1, 1.6)
 texture_albedo = ExtResource("decal_noexit")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalGraffitiTag228" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=876976073]
 transform = Transform3D(0.882948, -0.469472, 0, 0, 0, -1, 0.469472, 0.882948, 0, 2.6, 1.75, -5)
 size = Vector3(1.8, 1, 1.5)
 texture_albedo = ExtResource("decal_tag228")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalGraffitiDeadZone" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=1172725682]
 transform = Transform3D(0.5, -0.866025, 0, 0, 0, -1, 0.866025, 0.5, 0, 4.9, 1.85, -2.7)
 size = Vector3(2.4, 1.2, 2)
 texture_albedo = ExtResource("decal_deadzone")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalGrimeWall1" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=2115526475]
 transform = Transform3D(0.573576, 0.819152, 0, 0, 0, -1, -0.819152, 0.573576, 0, -4.8, 2.2, -3)
 size = Vector3(2.8, 1.5, 3.6)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalGrimeWall2" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=2005750626]
 transform = Transform3D(0.93446606, -0.35605252, 0, 0, 0, -1, 0.35605252, 0.93446606, 0, 2.4606996, 1.5436411, -5.119454)
 size = Vector3(5.619278, 0.9711914, 3.6)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalGrimeWall3" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=501101219]
 transform = Transform3D(-0.087156, -0.996195, 0, 0, 0, -1, 0.996195, -0.087156, 0, 5.2, 2.2, 0.5)
 size = Vector3(2.8, 1.5, 3.6)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalCautionVoltage" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=505006186]
 transform = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, 4.55, 1.6, 1.98)
 size = Vector3(0.34, 0.4, 0.34)
 texture_albedo = ExtResource("decal_volt")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalFloorHazard1" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=1066783238]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.64740777, 0.05000019, 1.8595754)
 size = Vector3(2.4, 0.6, 0.9)
 texture_albedo = ExtResource("decal_hazard")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="SubClutterAndProps" type="Node3D" parent="SiloSubLevel" unique_id=654928231]
 
@@ -3752,30 +3764,35 @@ transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 5.64, -7.5, 16)
 size = Vector3(2.8, 0.8, 3.2)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalGrimeSouth" type="Decal" parent="Roof/recharger_seq/WallDecals" unique_id=1471761145]
 transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -1.2, -7.6, 21.42)
 size = Vector3(3, 0.8, 2.8)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalCautionVoltage" type="Decal" parent="Roof/recharger_seq/WallDecals" unique_id=2054457221]
 transform = Transform3D(0, -1, 0, -4.371139e-08, 0, -1, 1, 0, -4.371139e-08, 3.238914, -9.056843, 5.6563063)
 size = Vector3(0.9, 0.6, 0.9)
 texture_albedo = ExtResource("decal_volt")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalFloorHazard" type="Decal" parent="Roof/recharger_seq/WallDecals" unique_id=10998535]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.44, -9.5, 19.8)
 size = Vector3(2.6, 0.5, 1.4)
 texture_albedo = ExtResource("decal_hazard")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="DecalGraffitiNoExit" type="Decal" parent="Roof/recharger_seq/WallDecals" unique_id=1022572162]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -5.94, -7.6, 14.5)
 size = Vector3(2.4, 0.8, 1.8)
 texture_albedo = ExtResource("decal_noexit")
 normal_fade = 0.5
+cull_mask = 1
 
 [node name="MailServicePoster" parent="Roof/recharger_seq" unique_id=1443022091 instance=ExtResource("133_hu8ax")]
 transform = Transform3D(-0.84526193, -0.21734072, 0.48815528, 0, 0.91354555, 0.40673673, -0.5343524, 0.343799, -0.77218527, -3.1417298, 17.411453, 21.5615)
