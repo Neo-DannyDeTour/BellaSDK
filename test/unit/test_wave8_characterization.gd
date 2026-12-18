@@ -53,6 +53,7 @@ func test_oil_spill_path_contracts() -> void:
 
 ## Verifies [PoweredLight3D] enums, constants, signals, power, and flicker contracts.
 func test_powered_light_3d_contracts() -> void:
+	assert_eq(PoweredLight3D.GROUP_POWERED_LIGHT, &"powered_lights")
 	assert_eq(PoweredLight3D.ASCII_A, 97)
 	assert_eq(PoweredLight3D.ASCII_M_OFFSET, 12.0)
 	assert_eq(PoweredLight3D.PRESET_PATTERNS[PoweredLight3D.FlickerPreset.NORMAL], "m")
@@ -63,6 +64,7 @@ func test_powered_light_3d_contracts() -> void:
 	var light_node: PoweredLight3D = POWERED_LIGHT_SCENE.instantiate() as PoweredLight3D
 	assert_not_null(light_node)
 	add_child_autofree(light_node)
+	assert_true(light_node.is_in_group(PoweredLight3D.GROUP_POWERED_LIGHT))
 	assert_has_signal(light_node, &"powered_on")
 	assert_has_signal(light_node, &"powered_off")
 
@@ -222,9 +224,13 @@ func test_tagged_prop_contracts() -> void:
 	assert_eq(prop.get(&"size"), Vector3(0.05, 2.0, 3.0))
 
 	prop.set(&"prop_shape", 1)
-	assert_true(prop.get(&"_active_shape") is CSGCylinder3D)
+	var cyl_shape_node: MeshInstance3D = prop.get(&"_active_shape") as MeshInstance3D
+	assert_not_null(cyl_shape_node)
+	assert_true(cyl_shape_node.mesh is CylinderMesh)
 	prop.set(&"prop_shape", 2)
-	assert_true(prop.get(&"_active_shape") is CSGSphere3D)
+	var sph_shape_node: MeshInstance3D = prop.get(&"_active_shape") as MeshInstance3D
+	assert_not_null(sph_shape_node)
+	assert_true(sph_shape_node.mesh is SphereMesh)
 
 
 ## Verifies [TargetVolume] enums, collision layers, and default pool settings.

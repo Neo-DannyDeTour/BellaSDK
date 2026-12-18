@@ -4,6 +4,8 @@ extends CenterContainer
 
 ## Shader parameter name for target acquisition tint blending.
 const PARAM_TARGET_TINT: StringName = &"shader_parameter/target_tint_weight"
+## Squared pixel threshold for stopping smoothed crosshair assist interpolation.
+const ASSIST_CONVERGENCE_THRESHOLD_SQ: float = 0.05
 
 ## The central dot texture of the crosshair.
 @onready var center_dot: TextureRect = $CenterDot
@@ -58,10 +60,14 @@ func _process(delta: float) -> void:
 	var base_center: Vector2 = (size - center_dot.size) * 0.5
 	center_dot.position = base_center + _assist_current_offset
 
-	if _assist_target_offset == Vector2.ZERO and _assist_current_offset.length_squared() < 0.05:
-		_assist_current_offset = Vector2.ZERO
-		center_dot.position = base_center
-		queue_sort()
+	if (
+		_assist_current_offset.distance_squared_to(_assist_target_offset)
+		< ASSIST_CONVERGENCE_THRESHOLD_SQ
+	):
+		_assist_current_offset = _assist_target_offset
+		center_dot.position = base_center + _assist_current_offset
+		if _assist_target_offset == Vector2.ZERO:
+			queue_sort()
 		set_process(false)
 
 
@@ -113,19 +119,26 @@ func _on_aim_assist_target_acquired(has_target: bool, screen_pos: Vector2 = Vect
 
 	var valid_target: bool = has_target and screen_pos.is_finite() and screen_pos != Vector2.ZERO
 
+	var new_target_offset: Vector2 = Vector2.ZERO
 	if valid_target:
 		var viewport_center: Vector2 = get_viewport_rect().size * 0.5
 		var delta_to_target: Vector2 = screen_pos - viewport_center
 		var dist: float = delta_to_target.length()
 		if dist > 0.001:
 			var pull_distance: float = minf(dist * 0.35, 50.0)
-			_assist_target_offset = (delta_to_target / dist) * pull_distance
-		else:
-			_assist_target_offset = Vector2.ZERO
-	else:
-		_assist_target_offset = Vector2.ZERO
+			new_target_offset = (delta_to_target / dist) * pull_distance
 
-	set_process(true)
+	var offset_changed: bool = new_target_offset.distance_squared_to(_assist_target_offset) > 0.0001
+	_assist_target_offset = new_target_offset
+
+	if (
+		offset_changed
+		or (
+			_assist_current_offset.distance_squared_to(_assist_target_offset)
+			>= ASSIST_CONVERGENCE_THRESHOLD_SQ
+		)
+	):
+		set_process(true)
 
 	if valid_target != _is_tint_active:
 		_is_tint_active = valid_target

@@ -2,25 +2,31 @@ name: Build, Export, and Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*.*.*"
+  pull_request:
+    branches:
+      - main
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   export-game:
     name: Export (${{ matrix.platform }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
-          - target: "Linux/X11"
+          - target: "Linux"
             platform: "linux"
             binary_name: "BellaSDK.x86_64"
             artifact_name: "BellaSDK_Linux"
@@ -36,15 +42,21 @@ jobs:
           lfs: true
 
       - name: Setup Godot Engine
-        uses: chickensoft-games/setup-godot@v2
+        uses: ./.github/actions/setup-godot-env
         with:
-          # Verify this matches your local Godot version (e.g., 4.3, 4.2.2)
-          version: "4.7.1"
-          use-dotnet: false
-          include-templates: true
+          include-templates: "true"
 
       - name: Create Export Directory
         run: mkdir -p "build/${{ matrix.artifact_name }}"
+
+      - name: Verify Export Preset Exists
+        env:
+          TARGET_PRESET: ${{ matrix.target }}
+        run: |
+          if ! tr -d '\r' < export_presets.cfg | grep -Fqx "name=\"${TARGET_PRESET}\""; then
+            echo "::error file=export_presets.cfg::Export preset '${TARGET_PRESET}' not found in export_presets.cfg"
+            exit 1
+          fi
 
       - name: Export Project
         run: |
@@ -59,8 +71,12 @@ jobs:
 
   create-release:
     name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: export-game
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 15
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
