@@ -3214,7 +3214,7 @@ magnet_radius = 3.0
 
 [node name="ColorGradingVolume" parent="Triggers" unique_id=726107414 node_paths=PackedStringArray("target_environment") instance=ExtResource("158_1hdc2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.904812, 1.4999849, 22.946009)
-volume_size = Vector3(5, 3, 4)
+trigger_size = Vector3(5, 3, 4)
 temperature = -1.0
 aberration_amount = 0.01
 grain_amount = 1.0
@@ -3224,7 +3224,7 @@ preview_in_editor = true
 
 [node name="ColorGradingVolume3" parent="Triggers" unique_id=1296127807 node_paths=PackedStringArray("target_environment") instance=ExtResource("158_1hdc2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.568287, 0.999985, 25.695862)
-volume_size = Vector3(1, 2, 1)
+trigger_size = Vector3(1, 2, 1)
 show_in_game = true
 target_environment = NodePath("../../WorldEnvironment")
 volume_bloom_intensity = 5.0
@@ -3372,7 +3372,7 @@ mesh = SubResource("PlaneMesh_534t5")
 
 [node name="ColorGradingVolume2" parent="Triggers" unique_id=267745152 instance=ExtResource("158_1hdc2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.447652, 2.3442383, 4.1076336)
-volume_size = Vector3(5, 3, 25)
+trigger_size = Vector3(5, 3, 25)
 preset = 1
 contrast = 1.2
 saturation = 0.0
@@ -4968,8 +4968,8 @@ max_active_targets = 1
 pool_size = 2
 spawn_interval_seconds = 1.0
 total_targets_to_spawn = 2
-volume_size = Vector3(5, 4, 8)
-visualizer_color = Color(0.9019608, 0.09803922, 0.21960784, 0.4)
+trigger_size = Vector3(5, 4, 8)
+trigger_color = Color(0.9019608, 0.09803922, 0.21960784, 0.4)
 
 [node name="CollisionShape3D" parent="Geometry/Objects/Level/TargetVolume" index="0" unique_id=1433049225]
 shape = SubResource("BoxShape3D_hr2ec")
