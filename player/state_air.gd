@@ -492,12 +492,12 @@ func _check_transitions(
 		and env.ladder_cooldown <= 0.2
 	):
 		if not is_holding_item:
-			vault_ctrl.process_vault_scan()
 			var jump_req: bool = (
 				GestureInputManager.is_action_just_pressed(ACTION_JUMP) or jump_buffer_timer > 0.0
 			)
-			if jump_req and vault_ctrl.can_vault_current_ledge:
-				if vault_ctrl.try_vault(loco.crouching):
+			if jump_req:
+				vault_ctrl.process_vault_scan()
+				if vault_ctrl.can_vault_current_ledge and vault_ctrl.try_vault(loco.crouching):
 					jump_buffer_timer = 0.0
 					print("StateAir: Vaulting ledge on jump input.")
 					state_machine.transition_to(STATE_VAULT)
