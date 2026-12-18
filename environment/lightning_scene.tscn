@@ -1,6 +1,6 @@
 [gd_scene load_steps=18 format=3]
 
-[ext_resource type="Script" path="res://interactive_lightning.gd" id="1_script"]
+[ext_resource type="Script" path="res://environment/interactive_lightning.gd" id="1_script"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.04, 0.05, 0.09, 1)
