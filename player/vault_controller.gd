@@ -16,6 +16,22 @@ signal vault_finished
 signal crouch_state_changed(is_crouching: bool)
 
 # --------------------------------------
+# CONSTANTS
+# --------------------------------------
+
+## Vertical height offsets (meters) used for forward wall-detection raycasts.
+const FORWARD_SCAN_HEIGHTS: Array[float] = [1.5, 1.0, 0.5]
+
+## Horizontal inward offsets (meters) used for downward ledge-top raycasts.
+const DOWNWARD_SCAN_OFFSETS: Array[float] = [0.15, 0.08]
+
+## Collision mask targeting Layer 1 (Environment) and Layer 3 (Interactive).
+const SCAN_COLLISION_MASK: int = (1 << 0) | (1 << 2)
+
+## Squared distance threshold (m^2) for re-emitting an active ledge prompt position.
+const PROMPT_POS_CHANGE_EPSILON_SQ: float = 0.0001
+
+# --------------------------------------
 # EXPORTS
 # --------------------------------------
 @export_category("Node References")
@@ -53,7 +69,16 @@ signal crouch_state_changed(is_crouching: bool)
 @export var max_reach: float = 2.1
 
 ## Automatically scans for vaultable ledges during physics frames.
-@export var auto_scan: bool = true
+@export var auto_scan: bool = true:
+	set(value):
+		auto_scan = value
+		if not auto_scan:
+			_scan_timer = 0.0
+			can_vault_current_ledge = false
+			_emit_vault_prompt(false, Vector3.ZERO)
+
+## Minimum interval in seconds between automatic background ledge scans.
+@export var scan_interval: float = 0.08
 
 # --------------------------------------
 # VARIABLES
@@ -83,6 +108,24 @@ var is_holding_item: bool = false
 ## Active managed tween driving vault motion via [method Utilities.reset_tween].
 var _vault_tween: Tween = null
 
+## Accumulated time in seconds since the previous background ledge scan.
+var _scan_timer: float = 0.0
+
+## Physics frame index of the most recent executed ledge scan.
+var _last_scan_physics_frame: int = -1
+
+## Reach limit used during the most recent executed ledge scan.
+var _last_scan_reach_limit: float = -1.0
+
+## Cached availability state from the most recent emitted vault prompt.
+var _last_prompt_available: bool = false
+
+## Cached world position from the most recent emitted vault prompt.
+var _last_prompt_pos: Vector3 = Vector3.ZERO
+
+## Reusable raycast exclusion list containing the current player body [RID].
+var _exclude_rids: Array[RID] = []
+
 
 ## Initializes controller properties and connects to event signals.
 func _ready() -> void:
@@ -96,9 +139,9 @@ func _exit_tree() -> void:
 		Events.held_item_changed.disconnect(_on_held_item_changed)
 
 
-## Physics frame update managing continuous obstacle and ledge scanning.
-## [param _delta] Elapsed physics frame delta in seconds.
-func _physics_process(_delta: float) -> void:
+## Physics frame update managing throttled obstacle and ledge scanning.
+## [param delta] Elapsed physics frame delta in seconds.
+func _physics_process(delta: float) -> void:
 	if (
 		auto_scan
 		and not is_holding_item
@@ -106,7 +149,9 @@ func _physics_process(_delta: float) -> void:
 		and is_instance_valid(camera)
 	):
 		if not is_vaulting:
-			process_vault_scan()
+			_scan_timer += delta
+			if _scan_timer >= scan_interval:
+				process_vault_scan(max_reach)
 
 
 ## Handles held item status changes, resetting and silencing prompt if held.
@@ -116,7 +161,7 @@ func _on_held_item_changed(is_holding: bool) -> void:
 	is_holding_item = is_holding
 	if is_holding:
 		can_vault_current_ledge = false
-		Events.vault_prompt_updated.emit(false, Vector3.ZERO)
+		_emit_vault_prompt(false, Vector3.ZERO)
 
 
 # --------------------------------------
@@ -124,41 +169,95 @@ func _on_held_item_changed(is_holding: bool) -> void:
 # --------------------------------------
 
 
+## Emits [signal Events.vault_prompt_updated] only when prompt state or ledge position changes.
+## [param is_available] True if a vaultable ledge is currently available.
+## [param edge_pos] World-space coordinate of the ledge edge.
+func _emit_vault_prompt(is_available: bool, edge_pos: Vector3) -> void:
+	var availability_changed: bool = is_available != _last_prompt_available
+	var pos_changed: bool = (
+		is_available
+		and edge_pos.distance_squared_to(_last_prompt_pos) > PROMPT_POS_CHANGE_EPSILON_SQ
+	)
+	if not availability_changed and not pos_changed:
+		return
+
+	_last_prompt_available = is_available
+	_last_prompt_pos = edge_pos if is_available else Vector3.ZERO
+	if is_instance_valid(Events):
+		Events.vault_prompt_updated.emit(is_available, _last_prompt_pos)
+
+
+## Executes a single scan raycast using cached mask and exclusion list.
+## [param space_state] Active 3D physics direct space state.
+## [param origin] Ray start position in world space.
+## [param target] Ray end position in world space.
+## [return] Hit dictionary returned by [method Utilities.raycast_3d].
+func _cast_scan_ray(
+	space_state: PhysicsDirectSpaceState3D, origin: Vector3, target: Vector3
+) -> Dictionary:
+	return Utilities.raycast_3d(space_state, origin, target, SCAN_COLLISION_MASK, _exclude_rids)
+
+
+## Returns the current engine physics frame index.
+## [return] Active physics frame counter from [method Engine.get_physics_frames].
+func _get_physics_frame() -> int:
+	return Engine.get_physics_frames()
+
+
 ## Casts rays using [method Utilities.raycast_3d] to identify ledge geometry.
 ## [param reach_limit] Maximum reach distance in meters.
-func process_vault_scan(reach_limit: float = 2.1) -> void:
+## [param force] Bypasses same-frame scan deduplication when true.
+func process_vault_scan(reach_limit: float = 2.1, force: bool = false) -> void:
+	var current_physics_frame: int = _get_physics_frame()
+	if (
+		not force
+		and current_physics_frame == _last_scan_physics_frame
+		and is_equal_approx(reach_limit, _last_scan_reach_limit)
+	):
+		return
+
+	_last_scan_physics_frame = current_physics_frame
+	_last_scan_reach_limit = reach_limit
+	_scan_timer = 0.0
 	can_vault_current_ledge = false
 
 	if is_vaulting or is_holding_item:
-		Events.vault_prompt_updated.emit(false, Vector3.ZERO)
+		_emit_vault_prompt(false, Vector3.ZERO)
 		return
 
-	var space_state: PhysicsDirectSpaceState3D = player_body.get_world_3d().direct_space_state
+	if not is_instance_valid(player_body) or not is_instance_valid(camera):
+		_emit_vault_prompt(false, Vector3.ZERO)
+		return
+
+	var world_3d: World3D = player_body.get_world_3d()
+	if not is_instance_valid(world_3d):
+		return
+
+	var space_state: PhysicsDirectSpaceState3D = world_3d.direct_space_state
 	if not space_state:
 		return
 
-	var exclude_rids: Array[RID] = [player_body.get_rid()]
+	var body_rid: RID = player_body.get_rid()
+	if _exclude_rids.size() != 1 or _exclude_rids[0] != body_rid:
+		_exclude_rids.clear()
+		_exclude_rids.append(body_rid)
 
 	var forward_dir: Vector3 = -camera.global_transform.basis.z
 	forward_dir.y = 0.0
 	forward_dir = forward_dir.normalized()
 
 	# 1. FORWARD CAST (Multi-Height Wall Check against Layer 1 Environment and Layer 3 Interactive)
-	var heights_to_check: Array[float] = [1.5, 1.0, 0.5]
 	var forward_result: Dictionary = {}
-	var mask: int = (1 << 0) | (1 << 2)
 
-	for height_offset: float in heights_to_check:
+	for height_offset: float in FORWARD_SCAN_HEIGHTS:
 		var detect_start: Vector3 = player_body.global_position + Vector3(0.0, height_offset, 0.0)
 		var detect_end: Vector3 = detect_start + (forward_dir * 1.2)
 
-		var hit: Dictionary = Utilities.raycast_3d(
-			space_state, detect_start, detect_end, mask, exclude_rids
-		)
+		var hit: Dictionary = _cast_scan_ray(space_state, detect_start, detect_end)
 		if not hit.is_empty():
 			var hit_collider: Object = hit.get("collider")
 			if _is_airborne_or_invalid_target(hit_collider):
-				Events.vault_prompt_updated.emit(false, Vector3.ZERO)
+				_emit_vault_prompt(false, Vector3.ZERO)
 				return
 
 			var hit_norm: Vector3 = hit.get("normal", Vector3.ZERO)
@@ -167,7 +266,7 @@ func process_vault_scan(reach_limit: float = 2.1) -> void:
 				break
 
 	if forward_result.is_empty():
-		Events.vault_prompt_updated.emit(false, Vector3.ZERO)
+		_emit_vault_prompt(false, Vector3.ZERO)
 		return
 
 	var highest_hit: Vector3 = forward_result.get("position", Vector3.ZERO)
@@ -175,15 +274,12 @@ func process_vault_scan(reach_limit: float = 2.1) -> void:
 
 	# 2. DOWNWARD CAST (Find Ledge Top)
 	var down_result: Dictionary = {}
-	var down_offsets: Array[float] = [0.15, 0.08]
-	for offset: float in down_offsets:
+	for offset: float in DOWNWARD_SCAN_OFFSETS:
 		var down_start: Vector3 = highest_hit - (hit_normal * offset)
 		down_start.y = player_body.global_position.y + reach_limit
 		var down_end: Vector3 = down_start + Vector3(0.0, -reach_limit - 0.5, 0.0)
 
-		var candidate: Dictionary = Utilities.raycast_3d(
-			space_state, down_start, down_end, mask, exclude_rids
-		)
+		var candidate: Dictionary = _cast_scan_ray(space_state, down_start, down_end)
 		var norm: Vector3 = candidate.get("normal", Vector3.ZERO)
 		if not candidate.is_empty() and norm.y >= 0.7:
 			var candidate_pos: Vector3 = candidate.get("position", Vector3.ZERO)
@@ -193,12 +289,12 @@ func process_vault_scan(reach_limit: float = 2.1) -> void:
 				break
 
 	if down_result.is_empty():
-		Events.vault_prompt_updated.emit(false, Vector3.ZERO)
+		_emit_vault_prompt(false, Vector3.ZERO)
 		return
 
 	var down_collider: Object = down_result.get("collider")
 	if _is_airborne_or_invalid_target(down_collider):
-		Events.vault_prompt_updated.emit(false, Vector3.ZERO)
+		_emit_vault_prompt(false, Vector3.ZERO)
 		return
 
 	var ledge_point: Vector3 = down_result.get("position", Vector3.ZERO)
@@ -208,16 +304,14 @@ func process_vault_scan(reach_limit: float = 2.1) -> void:
 	var clearance_start: Vector3 = ledge_point + (forward_dir * 0.15) + Vector3(0.0, 0.05, 0.0)
 	var clearance_end: Vector3 = clearance_start + Vector3(0.0, 1.64, 0.0)
 
-	var clearance_result: Dictionary = Utilities.raycast_3d(
-		space_state, clearance_start, clearance_end, mask, exclude_rids
-	)
+	var clearance_result: Dictionary = _cast_scan_ray(space_state, clearance_start, clearance_end)
 	var requires_crouch: bool = false
 
 	if not clearance_result.is_empty():
 		var hit_y: float = clearance_result.get("position", Vector3.ZERO).y
 		var hit_height: float = hit_y - ledge_point.y
 		if hit_height < 0.9:
-			Events.vault_prompt_updated.emit(false, Vector3.ZERO)
+			_emit_vault_prompt(false, Vector3.ZERO)
 			return
 		requires_crouch = true
 
@@ -232,7 +326,7 @@ func process_vault_scan(reach_limit: float = 2.1) -> void:
 	exact_edge += hit_normal * 0.05
 	current_ledge_edge = exact_edge
 
-	Events.vault_prompt_updated.emit(true, exact_edge)
+	_emit_vault_prompt(true, exact_edge)
 
 
 ## Verifies if a body is non-climbable or actively tumbling through the air.
@@ -267,7 +361,18 @@ func _is_airborne_or_invalid_target(collider: Object) -> bool:
 ## [return] True if vault execution began successfully.
 func try_vault(is_currently_crouching: bool) -> bool:
 	print("VaultController: try_vault() called.")
-	if not can_vault_current_ledge or is_holding_item:
+	if is_holding_item or is_vaulting:
+		return false
+
+	if (
+		auto_scan
+		and is_instance_valid(player_body)
+		and is_instance_valid(camera)
+		and _last_scan_physics_frame != _get_physics_frame()
+	):
+		process_vault_scan(max_reach)
+
+	if not can_vault_current_ledge:
 		return false
 
 	can_vault_current_ledge = false
@@ -276,7 +381,7 @@ func try_vault(is_currently_crouching: bool) -> bool:
 	forward_dir.y = 0.0
 	forward_dir = forward_dir.normalized()
 
-	Events.vault_prompt_updated.emit(false, Vector3.ZERO)
+	_emit_vault_prompt(false, Vector3.ZERO)
 
 	_perform_vault(
 		current_ledge_point,
