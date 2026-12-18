@@ -83,6 +83,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Spawns [LoadingScreen] or loads the resolved scene directly when bypassed or in fallback mode.
 func launch_testbed() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+
 	var use_full_assets: bool = has_full_production_assets()
 	var resolved_path: String = resolve_launch_scene_path()
 	if resolved_path.is_empty():
