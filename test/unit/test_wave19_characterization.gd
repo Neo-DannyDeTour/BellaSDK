@@ -329,9 +329,27 @@ func test_post_process_layer_contracts() -> void:
 	assert_eq(PostProcessLayer.layer, 127)
 	assert_eq(PostProcessLayer.process_mode, Node.PROCESS_MODE_ALWAYS)
 	assert_true(PostProcessLayer.colorblind_rect is ColorRect)
+	assert_true(PostProcessLayer.colorblind_back_buffer_copy is BackBufferCopy)
 	assert_true(PostProcessLayer.high_contrast_rect is ColorRect)
 	assert_true(PostProcessLayer.screen_filter_rect is ColorRect)
 	assert_true(PostProcessLayer.colorblind_rect.material is ShaderMaterial)
+	assert_eq(
+		PostProcessLayer.colorblind_back_buffer_copy.copy_mode,
+		BackBufferCopy.COPY_MODE_VIEWPORT,
+	)
+	assert_gt(
+		PostProcessLayer.colorblind_rect.get_index(),
+		PostProcessLayer.high_contrast_rect.get_index(),
+	)
+	assert_gt(
+		PostProcessLayer.colorblind_rect.get_index(),
+		PostProcessLayer.screen_filter_rect.get_index(),
+	)
+	assert_eq(
+		PostProcessLayer.colorblind_back_buffer_copy.get_index(),
+		PostProcessLayer.colorblind_rect.get_index() - 1,
+	)
+	assert_false(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_false(PostProcessLayer.colorblind_rect.visible)
 	assert_false(PostProcessLayer.high_contrast_rect.visible)
 	assert_false(PostProcessLayer.screen_filter_rect.visible)
@@ -344,20 +362,25 @@ func test_post_process_layer_contracts() -> void:
 	var cb_mat: ShaderMaterial = PostProcessLayer.colorblind_rect.material as ShaderMaterial
 	for mode: int in range(1, 6):
 		PostProcessLayer.set_colorblind_mode(mode)
+		assert_true(PostProcessLayer.colorblind_back_buffer_copy.visible)
 		assert_true(PostProcessLayer.colorblind_rect.visible)
 		assert_eq(cb_mat.get_shader_parameter(PostProcessLayer.UNIFORM_MODE), mode)
 
 	PostProcessLayer.set_colorblind_mode(0)
+	assert_false(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_false(PostProcessLayer.colorblind_rect.visible)
 	assert_eq(cb_mat.get_shader_parameter(PostProcessLayer.UNIFORM_MODE), 0)
 
 	PostProcessLayer.set_colorblind_mode(1)
+	assert_true(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_true(PostProcessLayer.colorblind_rect.visible)
 	PostProcessLayer.set_colorblind_mode(-1)
+	assert_false(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_false(PostProcessLayer.colorblind_rect.visible)
 	assert_eq(cb_mat.get_shader_parameter(PostProcessLayer.UNIFORM_MODE), -1)
 
 	PostProcessLayer.set_colorblind_mode(0)
+	assert_false(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_false(PostProcessLayer.colorblind_rect.visible)
 
 	PostProcessLayer.set_screen_filter("off")
