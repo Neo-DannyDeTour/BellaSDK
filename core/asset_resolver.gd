@@ -92,9 +92,22 @@ static func get_texture(
 ## Loads an [AudioStream] at [param path], or returns a cached silent [AudioStreamWAV].
 static func get_audio(path: String, group: StringName = &"audio") -> AudioStream:
 	var loaded: Resource = try_load(path, group)
-	if loaded is AudioStream:
+	if _is_playable_audio_stream(loaded):
 		return loaded as AudioStream
+	if loaded != null:
+		_log_missing_group_once(group, path)
 	return get_silent_audio()
+
+
+## Returns true when [param res] is a playable [AudioStream] (rejects 0-length WAV stubs).
+static func _is_playable_audio_stream(res: Resource) -> bool:
+	if not (res is AudioStream):
+		return false
+	var stream: AudioStream = res as AudioStream
+	if stream is AudioStreamWAV:
+		var wav: AudioStreamWAV = stream as AudioStreamWAV
+		return not wav.data.is_empty() and wav.get_length() > 0.0
+	return true
 
 
 ## Returns the shared cached silent [AudioStreamWAV] for missing audio streams.
@@ -126,7 +139,7 @@ static func build_audio_randomizer(
 		if not has_asset(asset_path):
 			continue
 		var loaded: Resource = ResourceLoader.load(asset_path)
-		if loaded is AudioStream:
+		if _is_playable_audio_stream(loaded):
 			var weight: float = weights[idx] if idx < weights.size() else 1.0
 			randomizer.add_stream(-1, loaded as AudioStream, weight)
 			added_count += 1
