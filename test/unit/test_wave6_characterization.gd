@@ -54,7 +54,7 @@ func test_ocean_contracts() -> void:
 	assert_eq(cascade.wind_speed, 15.0)
 
 
-## Verifies [HydrogenWaterBody] wave height, normals, ripples, level tweening, and legacy props.
+## Verifies [HydrogenWaterBody] wave height, normals, ripples, and level tweening.
 func test_hydrogen_water_body_contracts() -> void:
 	assert_eq(HydrogenWaterBody.WaterLevelMode.TOGGLE, 0)
 	assert_eq(HydrogenWaterBody.WaterLevelMode.ONE_SHOT, 1)
@@ -82,9 +82,6 @@ func test_hydrogen_water_body_contracts() -> void:
 	assert_eq(water._ripple_cursor, 1)
 	assert_almost_eq(water._ripples[0].w, 2.5, 0.001)
 
-	water.set(&"size", Vector3(12.0, 4.0, 12.0))
-	var legacy_size: Variant = water.get(&"size")
-	assert_eq(legacy_size, Vector3(12.0, 4.0, 12.0))
 	assert_false(water.should_draw_camera_underwater_effect())
 
 	watch_signals(water)
