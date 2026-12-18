@@ -86,6 +86,9 @@ func _ready() -> void:
 
 ## Disconnects global [Events] signals when removed from the scene tree.
 func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if not is_instance_valid(Events):
 		return
 	if (
@@ -133,6 +136,9 @@ func _connect_signals() -> void:
 		output_profile_option.item_selected.connect(_on_output_profile_selected)
 	if is_instance_valid(mute_on_focus_toggle):
 		mute_on_focus_toggle.toggled.connect(_on_mute_focus_toggled)
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 	_connect_subtitle_signals()
 
@@ -272,32 +278,48 @@ func _connect_audio_adjustment(slider: HSlider, input_box: LineEdit, bus_name: S
 ## Loads persisted audio volumes from storage.
 func _load_audio_settings() -> void:
 	print("UI: Loading audio data from GlobalSettings.")
-	_apply_and_set("Master", master_slider, master_input)
-	_apply_and_set("SFX", sfx_slider, sfx_input)
-	_apply_and_set("AccesibilitySFX", accesibility_sfx_slider, accesibility_sfx_input)
-	_apply_and_set("Music", music_slider, music_input)
-	_apply_and_set("Voice", voice_slider, voice_input)
-	_apply_and_set("Ambient", ambient_slider, ambient_input)
+	_apply_and_set(SettingsSchema.KEY_AUDIO_MASTER, master_slider, master_input)
+	_apply_and_set(SettingsSchema.KEY_AUDIO_SFX, sfx_slider, sfx_input)
+	_apply_and_set(
+		SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX, accesibility_sfx_slider, accesibility_sfx_input
+	)
+	_apply_and_set(SettingsSchema.KEY_AUDIO_MUSIC, music_slider, music_input)
+	_apply_and_set(SettingsSchema.KEY_AUDIO_VOICE, voice_slider, voice_input)
+	_apply_and_set(SettingsSchema.KEY_AUDIO_AMBIENT, ambient_slider, ambient_input)
 
 	if is_instance_valid(mono_audio_toggle):
-		var is_mono: bool = GlobalSettings.get_setting_bool("Accessibility", "mono_audio", false)
+		var is_mono: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_MONO_AUDIO,
+			SettingsSchema.DEFAULT_MONO_AUDIO
+		)
 		mono_audio_toggle.set_pressed_no_signal(is_mono)
 		_apply_mono_audio(is_mono)
 
 	if is_instance_valid(output_profile_option):
-		var p_idx: int = GlobalSettings.get_setting_int("Audio", "output_profile", 0)
+		var p_idx: int = GlobalSettings.get_setting_int(
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_OUTPUT_PROFILE,
+			SettingsSchema.DEFAULT_OUTPUT_PROFILE
+		)
 		output_profile_option.selected = p_idx
 		_apply_output_profile(p_idx)
 
 	if is_instance_valid(mute_on_focus_toggle):
-		var m_foc: bool = GlobalSettings.get_setting_bool("Audio", "mute_on_focus", true)
+		var m_foc: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_MUTE_ON_FOCUS,
+			SettingsSchema.DEFAULT_MUTE_ON_FOCUS
+		)
 		mute_on_focus_toggle.set_pressed_no_signal(m_foc)
 		_apply_mute_on_focus(m_foc)
 
 
 ## Retrieves stored bus level and updates controls.
 func _apply_and_set(bus_name: String, slider: HSlider, input_box: LineEdit) -> void:
-	var vol: float = GlobalSettings.get_setting_float("Audio", bus_name, DEFAULT_VOLUME)
+	var vol: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_AUDIO, bus_name, DEFAULT_VOLUME
+	)
 	if is_instance_valid(slider):
 		slider.set_value_no_signal(vol)
 	if is_instance_valid(input_box):
@@ -323,25 +345,12 @@ func _on_volume_drag_ended(value_changed: bool, bus_name: String, slider: HSlide
 
 ## Helper returning config section name for audio bus setting.
 func section_name(_bus: String) -> String:
-	return "Audio"
+	return SettingsSchema.SECTION_AUDIO
 
 
 ## Converts linear volume into decibels for the target bus.
 func _set_bus_volume(bus_name: String, slider_value: float) -> void:
-	var bus_idx: int = AudioServer.get_bus_index(bus_name)
-	if bus_idx < 0:
-		return
-	var norm: float = slider_value / 100.0
-	var clamped: float = maxf(norm, 0.0001)
-	var target_db: float = linear_to_db(clamped)
-	var current_db: float = AudioServer.get_bus_volume_db(bus_idx)
-	var is_muted: bool = slider_value <= 0.1
-	var current_muted: bool = AudioServer.is_bus_mute(bus_idx)
-
-	if current_muted != is_muted:
-		AudioServer.set_bus_mute(bus_idx, is_muted)
-	if absf(current_db - target_db) >= DB_CHANGE_EPSILON:
-		AudioServer.set_bus_volume_db(bus_idx, target_db)
+	SettingsBootApplier.apply_bus_volume(bus_name, slider_value, DB_CHANGE_EPSILON)
 
 
 ## Handles manual numeric text submission for volume.
@@ -351,7 +360,7 @@ func _on_volume_input_submitted(new_text: String, bus_name: String, slider_node:
 	var new_val: float = clampf(new_text.to_float(), 0.0, 100.0)
 	print("Audio: Manual input for ", bus_name, " -> ", new_val)
 	if not is_equal_approx(slider_node.value, new_val):
-		GlobalSettings.save_setting("Audio", bus_name, new_val)
+		GlobalSettings.save_setting(SettingsSchema.SECTION_AUDIO, bus_name, new_val)
 		slider_node.value = new_val
 	slider_node.release_focus()
 
@@ -376,42 +385,62 @@ func _on_volume_focus_exited(input_node: LineEdit, slider_node: HSlider, bus_nam
 ## Handles mono audio toggle switches.
 func _on_mono_audio_toggled(button_pressed: bool) -> void:
 	print("Audio: Mono audio toggled -> ", button_pressed)
-	GlobalSettings.save_setting("Accessibility", "mono_audio", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, button_pressed
+	)
 	_apply_mono_audio(button_pressed)
 
 
 ## Configures stereo enhancement plugin on Master bus.
 func _apply_mono_audio(is_mono: bool) -> void:
-	var m_idx: int = AudioServer.get_bus_index("Master")
-	if m_idx < 0:
-		return
-	var count: int = AudioServer.get_bus_effect_count(m_idx)
-	for i: int in range(count):
-		var eff: AudioEffect = AudioServer.get_bus_effect(m_idx, i)
-		if eff is AudioEffectStereoEnhance:
-			AudioServer.set_bus_effect_enabled(m_idx, i, is_mono)
-			return
+	SettingsBootApplier.apply_mono_audio(is_mono)
 
 
 ## Handles speaker output profile selection.
 func _on_output_profile_selected(index: int) -> void:
 	print("Audio: Profile selected -> ", index)
-	GlobalSettings.save_setting("Audio", "output_profile", index)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_OUTPUT_PROFILE, index
+	)
 	_apply_output_profile(index)
 
 
-## Configures engine spatial profile.
+## Configures engine spatial profile via [SettingsBootApplier].
 func _apply_output_profile(index: int) -> void:
-	print("Engine: Setting speaker spatial mode for index: ", index)
+	var strength: float = SettingsBootApplier.apply_output_profile(index)
+	print("Engine: Set 3D panning strength for profile ", index, " -> ", strength)
 
 
 ## Handles mute on focus loss toggle.
 func _on_mute_focus_toggled(button_pressed: bool) -> void:
 	print("Audio: Mute on focus loss -> ", button_pressed)
-	GlobalSettings.save_setting("Audio", "mute_on_focus", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MUTE_ON_FOCUS, button_pressed
+	)
 	_apply_mute_on_focus(button_pressed)
 
 
-## Sets engine focus loss mute flag.
+## Applies focus-loss mute preference immediately when window focus is currently lost.
 func _apply_mute_on_focus(mute_enabled: bool) -> void:
-	print("System: Setting mute on focus loss: ", mute_enabled)
+	if not is_instance_valid(GlobalSettings):
+		return
+	if not mute_enabled:
+		GlobalSettings.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+
+
+## Synchronizes mirrored audio toggles when changed from another panel or console.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section != SettingsSchema.SECTION_AUDIO:
+		return
+	if key == SettingsSchema.KEY_MONO_AUDIO and value is bool:
+		var is_mono: bool = value as bool
+		if is_instance_valid(mono_audio_toggle) and mono_audio_toggle.button_pressed != is_mono:
+			mono_audio_toggle.set_pressed_no_signal(is_mono)
+		_apply_mono_audio(is_mono)
+	elif key == SettingsSchema.KEY_MUTE_ON_FOCUS and value is bool:
+		var mute_val: bool = value as bool
+		if (
+			is_instance_valid(mute_on_focus_toggle)
+			and mute_on_focus_toggle.button_pressed != mute_val
+		):
+			mute_on_focus_toggle.set_pressed_no_signal(mute_val)

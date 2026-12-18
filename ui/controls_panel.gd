@@ -168,6 +168,16 @@ func _ready() -> void:
 	_setup_behavior_controls()
 	_setup_mouse_aim_controls()
 	_create_control_list()
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+
+
+## Disconnects live settings listeners on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
 
 ## Monitors input gesture timers each frame while remapping is active.
@@ -470,32 +480,42 @@ func _setup_behavior_controls() -> void:
 		crouch_mode_option.clear()
 		crouch_mode_option.add_item("Hold", 0)
 		crouch_mode_option.add_item("Toggle", 1)
-		var sc_val: Variant = GlobalSettings.get_setting("Gameplay", "crouch_mode", "Hold")
-		var sc: String = "Hold"
-		if sc_val is String:
-			sc = sc_val
-		crouch_mode_option.selected = 1 if sc == "Toggle" else 0
+		var is_toggle_crouch: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_CROUCH,
+			SettingsSchema.DEFAULT_TOGGLE_CROUCH
+		)
+		crouch_mode_option.selected = 1 if is_toggle_crouch else 0
 		crouch_mode_option.item_selected.connect(
 			func(idx: int) -> void:
-				var m: String = crouch_mode_option.get_item_text(idx)
-				print("Settings: Changed Crouch Mode -> ", m)
-				GlobalSettings.save_setting("Gameplay", "crouch_mode", m)
+				var toggle_enabled: bool = idx == 1
+				print("Settings: Changed Crouch Mode -> ", "Toggle" if toggle_enabled else "Hold")
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_TOGGLE_CROUCH,
+					toggle_enabled
+				)
 		)
 
 	if is_instance_valid(sprint_mode_option):
 		sprint_mode_option.clear()
 		sprint_mode_option.add_item("Hold", 0)
 		sprint_mode_option.add_item("Toggle", 1)
-		var ss_val: Variant = GlobalSettings.get_setting("Gameplay", "sprint_mode", "Hold")
-		var ss: String = "Hold"
-		if ss_val is String:
-			ss = ss_val
-		sprint_mode_option.selected = 1 if ss == "Toggle" else 0
+		var is_toggle_sprint: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_SPRINT,
+			SettingsSchema.DEFAULT_TOGGLE_SPRINT
+		)
+		sprint_mode_option.selected = 1 if is_toggle_sprint else 0
 		sprint_mode_option.item_selected.connect(
 			func(idx: int) -> void:
-				var m: String = sprint_mode_option.get_item_text(idx)
-				print("Settings: Changed Sprint Mode -> ", m)
-				GlobalSettings.save_setting("Gameplay", "sprint_mode", m)
+				var toggle_enabled: bool = idx == 1
+				print("Settings: Changed Sprint Mode -> ", "Toggle" if toggle_enabled else "Hold")
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_TOGGLE_SPRINT,
+					toggle_enabled
+				)
 		)
 
 	if is_instance_valid(valve_mode_option):
@@ -503,8 +523,12 @@ func _setup_behavior_controls() -> void:
 		valve_mode_option.add_item("Hold", 0)
 		valve_mode_option.add_item("One-Time Press", 1)
 		valve_mode_option.add_item("Rapid Mash", 2)
-		var sv_val: Variant = GlobalSettings.get_setting("Gameplay", "valve_turn_mode", "Hold")
-		var sv: String = "Hold"
+		var sv_val: Variant = GlobalSettings.get_setting(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_VALVE_TURN_MODE,
+			SettingsSchema.DEFAULT_VALVE_TURN_MODE
+		)
+		var sv: String = SettingsSchema.DEFAULT_VALVE_TURN_MODE
 		if sv_val is String:
 			sv = sv_val
 		match sv:
@@ -518,8 +542,23 @@ func _setup_behavior_controls() -> void:
 			func(idx: int) -> void:
 				var m: String = valve_mode_option.get_item_text(idx)
 				print("Settings: Changed Valve Mode -> ", m)
-				GlobalSettings.save_setting("Gameplay", "valve_turn_mode", m)
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_VALVE_TURN_MODE, m
+				)
 		)
+
+
+## Synchronizes crouch and sprint dropdowns when updated externally.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section != SettingsSchema.SECTION_ACCESSIBILITY or not (value is bool):
+		return
+	var target_idx: int = 1 if (value as bool) else 0
+	if key == SettingsSchema.KEY_TOGGLE_CROUCH and is_instance_valid(crouch_mode_option):
+		if crouch_mode_option.selected != target_idx:
+			crouch_mode_option.selected = target_idx
+	elif key == SettingsSchema.KEY_TOGGLE_SPRINT and is_instance_valid(sprint_mode_option):
+		if sprint_mode_option.selected != target_idx:
+			sprint_mode_option.selected = target_idx
 
 
 ## Generates action list remapping items grouped by category.
