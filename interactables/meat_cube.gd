@@ -5,6 +5,8 @@ extends RigidBody3D
 const PARAM_IMPACT_POS: StringName = &"impact_local_pos"
 const PARAM_SQUISH_VEC: StringName = &"squish_vector"
 const SLEEP_THRESHOLD: float = 0.0005
+## Default physics mask matching solid world geometry and player characters.
+const DEFAULT_COLLISION_MASK: int = CollisionLayers.MASK_SOLID_WORLD | CollisionLayers.MASK_PLAYER
 
 ## Visual [MeshInstance3D] receiving [member PARAM_SQUISH_VEC] shader parameters.
 @export var meat_visual: MeshInstance3D
@@ -19,17 +21,22 @@ const SLEEP_THRESHOLD: float = 0.0005
 ## Maximum local vertex displacement magnitude.
 @export var max_squish: float = 0.45
 
-@onready var _bounce_detector: Area3D = $BounceDetector
-
 var _squish_pos: Vector3 = Vector3.ZERO
 var _squish_vel: Vector3 = Vector3.ZERO
 var _last_bounce_msec: int = 0
 
+@onready var _bounce_detector: Area3D = $BounceDetector
 
+
+## Configures sleep state, collision masks, and jiggle detector signals.
 func _ready() -> void:
 	assert(is_instance_valid(meat_visual), "MeatCubeInteractor requires meat_visual.")
 	assert(is_instance_valid(_bounce_detector), "MeatCubeInteractor requires BounceDetector.")
 	set_process(false)
+	set_physics_process(false)
+	can_sleep = true
+	collision_layer = CollisionLayers.MASK_SOLID_WORLD
+	collision_mask = DEFAULT_COLLISION_MASK
 	body_entered.connect(_on_rigid_body_entered)
 	_bounce_detector.body_entered.connect(_on_player_detector_entered)
 	_apply_shader_params(Vector3.UP, Vector3.ZERO)
