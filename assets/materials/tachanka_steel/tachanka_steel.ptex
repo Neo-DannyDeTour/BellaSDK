@@ -1,0 +1,317 @@
+{
+  "connections": [
+    {
+      "from": "fbm_forge",
+      "from_port": 0,
+      "to": "blend_tex",
+      "to_port": 0
+    },
+    {
+      "from": "fbm_brush",
+      "from_port": 0,
+      "to": "blend_tex",
+      "to_port": 1
+    },
+    {
+      "from": "blend_tex",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 0
+    },
+    {
+      "from": "scratches_steel",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 1
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "col_steel",
+      "to_port": 0
+    },
+    {
+      "from": "col_steel",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 0
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "metal_steel",
+      "to_port": 0
+    },
+    {
+      "from": "metal_steel",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 1
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "rough_steel",
+      "to_port": 0
+    },
+    {
+      "from": "rough_steel",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 2
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "normal_steel",
+      "to_port": 0
+    },
+    {
+      "from": "normal_steel",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 4
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "ao_steel",
+      "to_port": 0
+    },
+    {
+      "from": "ao_steel",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 5
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 6
+    }
+  ],
+  "label": "Graph",
+  "name": "tachanka_steel",
+  "node_position": {
+    "x": 0,
+    "y": 0
+  },
+  "nodes": [
+    {
+      "name": "Material",
+      "node_position": {
+        "x": 960,
+        "y": 0
+      },
+      "parameters": {
+        "albedo_color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "ao": 1.0,
+        "depth_scale": 0.025,
+        "emission_energy": 0,
+        "flags_transparent": false,
+        "metallic": 1.0,
+        "normal": 1.0,
+        "roughness": 1.0,
+        "size": 11,
+        "sss": 0
+      },
+      "seed_int": 0,
+      "type": "material"
+    },
+    {
+      "name": "fbm_forge",
+      "node_position": {
+        "x": -540,
+        "y": -180
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 5,
+        "noise": 2,
+        "offset": 0.4,
+        "persistence": 0.55,
+        "scale_x": 7,
+        "scale_y": 7
+      },
+      "seed_int": 83,
+      "type": "fbm2"
+    },
+    {
+      "name": "fbm_brush",
+      "node_position": {
+        "x": -540,
+        "y": 40
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 4,
+        "noise": 2,
+        "offset": 0.1,
+        "persistence": 0.48,
+        "scale_x": 3,
+        "scale_y": 24
+      },
+      "seed_int": 89,
+      "type": "fbm2"
+    },
+    {
+      "name": "scratches_steel",
+      "node_position": {
+        "x": -540,
+        "y": 240
+      },
+      "parameters": {
+        "angle": 10,
+        "layers": 6,
+        "length": 0.1,
+        "randomness": 0.75,
+        "waviness": 0.12,
+        "width": 0.1
+      },
+      "seed_int": 97,
+      "type": "scratches"
+    },
+    {
+      "name": "blend_tex",
+      "node_position": {
+        "x": -240,
+        "y": 40
+      },
+      "parameters": {
+        "amount1": 0.42,
+        "blend_type1": 0
+      },
+      "seed_int": 101,
+      "type": "blend2"
+    },
+    {
+      "name": "blend_height",
+      "node_position": {
+        "x": 0,
+        "y": 140
+      },
+      "parameters": {
+        "amount1": 0.12,
+        "blend_type1": 9
+      },
+      "seed_int": 103,
+      "type": "blend2"
+    },
+    {
+      "name": "col_steel",
+      "node_position": {
+        "x": 260,
+        "y": -120
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.115,
+              "g": 0.135,
+              "pos": 0.0,
+              "r": 0.16
+            },
+            {
+              "a": 1.0,
+              "b": 0.265,
+              "g": 0.255,
+              "pos": 0.35,
+              "r": 0.25
+            },
+            {
+              "a": 1.0,
+              "b": 0.395,
+              "g": 0.38,
+              "pos": 0.75,
+              "r": 0.37
+            },
+            {
+              "a": 1.0,
+              "b": 0.505,
+              "g": 0.49,
+              "pos": 1.0,
+              "r": 0.48
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "metal_steel",
+      "node_position": {
+        "x": 260,
+        "y": 40
+      },
+      "parameters": {
+        "in_max": 0.85,
+        "in_min": 0.15,
+        "out_max": 0.95,
+        "out_min": 0.74
+      },
+      "seed_int": 1,
+      "type": "tones_map"
+    },
+    {
+      "name": "rough_steel",
+      "node_position": {
+        "x": 260,
+        "y": 200
+      },
+      "parameters": {
+        "in_max": 0.85,
+        "in_min": 0.15,
+        "out_max": 0.28,
+        "out_min": 0.54
+      },
+      "seed_int": 1,
+      "type": "tones_map"
+    },
+    {
+      "name": "normal_steel",
+      "node_position": {
+        "x": 480,
+        "y": 320
+      },
+      "parameters": {
+        "buffer": 1,
+        "param2": 0,
+        "size": 11,
+        "strength": 0.22
+      },
+      "seed_int": 1,
+      "type": "normal_map2"
+    },
+    {
+      "name": "ao_steel",
+      "node_position": {
+        "x": 480,
+        "y": 460
+      },
+      "parameters": {
+        "param0": 11,
+        "param1": 14,
+        "param2": 0.85,
+        "param3": 1
+      },
+      "seed_int": 1,
+      "type": "occlusion2"
+    }
+  ],
+  "parameters": {},
+  "seed_int": 0,
+  "shortdesc": "tachanka_steel",
+  "type": "graph"
+}

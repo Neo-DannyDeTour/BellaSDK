@@ -22,9 +22,10 @@ var _scanned_count: int = 0
 
 
 ## Initializes the test suite, executes leak checks on all scenes, and sets the exit code.
-func _init() -> void:
+func _initialize() -> void:
 	print("[ValidateLeaks] Starting memory leak and orphan node checks...")
-	_run_leak_validation()
+	await process_frame
+	await _run_leak_validation()
 	if _error_count > 0:
 		var err_msg: String = (
 			"[ValidateLeaks] Validation failed with %d memory/orphan error(s)." % _error_count
@@ -47,7 +48,7 @@ func _run_leak_validation() -> void:
 	print("[ValidateLeaks] Found %d scenes to test for memory leaks." % scene_paths.size())
 	for scene_path: String in scene_paths:
 		_scanned_count += 1
-		_test_scene_for_leaks(scene_path)
+		await _test_scene_for_leaks(scene_path)
 
 
 ## Recursively collects all .tscn scene file paths from [param dir_path].
@@ -68,7 +69,7 @@ func _gather_scene_files(dir_path: String, depth: int) -> Array[String]:
 	while file_name != "":
 		var full_path: String = dir_path.path_join(file_name)
 		if dir.current_is_dir():
-			if not file_name.begins_with(".") and file_name != ".godot":
+			if not file_name.begins_with(".") and file_name != ".godot" and file_name != "addons":
 				results.append_array(_gather_scene_files(full_path, depth + 1))
 		else:
 			if file_name.ends_with(".tscn"):

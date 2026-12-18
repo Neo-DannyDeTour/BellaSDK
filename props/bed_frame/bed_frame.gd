@@ -2,6 +2,14 @@
 class_name BedFrameProp
 extends RigidBody3D
 
+## Composite physics mask matching solid world, player, debris, and enemy layers.
+const BED_COLLISION_MASK: int = (
+	CollisionLayers.MASK_SOLID_WORLD
+	| CollisionLayers.MASK_PLAYER
+	| CollisionLayers.MASK_DEBRIS
+	| CollisionLayers.MASK_ENEMIES
+)
+
 ## Shared PBR material applied to child meshes without runtime duplication.
 @export var frame_material: Material = null
 ## Dry mono metallic clatter variations triggered on hard impacts.
@@ -23,6 +31,9 @@ func _ready() -> void:
 	assert(sfx_cooldown_ms >= 0, "sfx_cooldown_ms must be non-negative.")
 	set_process(false)
 	set_physics_process(false)
+	can_sleep = true
+	collision_layer = CollisionLayers.MASK_INTERACTIVE
+	collision_mask = BED_COLLISION_MASK
 	_configure_visual_meshes(_visual_root)
 	body_entered.connect(_on_body_entered)
 
