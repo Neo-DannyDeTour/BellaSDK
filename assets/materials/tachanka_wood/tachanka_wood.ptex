@@ -1,0 +1,397 @@
+{
+  "connections": [
+    {
+      "from": "fbm_grain",
+      "from_port": 0,
+      "to": "warp_grain",
+      "to_port": 0
+    },
+    {
+      "from": "fbm_warp",
+      "from_port": 0,
+      "to": "warp_grain",
+      "to_port": 1
+    },
+    {
+      "from": "warp_grain",
+      "from_port": 0,
+      "to": "col_grain",
+      "to_port": 0
+    },
+    {
+      "from": "fbm_macro",
+      "from_port": 0,
+      "to": "col_stain",
+      "to_port": 0
+    },
+    {
+      "from": "col_grain",
+      "from_port": 0,
+      "to": "blend_albedo",
+      "to_port": 0
+    },
+    {
+      "from": "col_stain",
+      "from_port": 0,
+      "to": "blend_albedo",
+      "to_port": 1
+    },
+    {
+      "from": "blend_albedo",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 0
+    },
+    {
+      "from": "metal_zero",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 1
+    },
+    {
+      "from": "warp_grain",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 0
+    },
+    {
+      "from": "fbm_micro",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 1
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "rough_map",
+      "to_port": 0
+    },
+    {
+      "from": "rough_map",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 2
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "normal_wood",
+      "to_port": 0
+    },
+    {
+      "from": "normal_wood",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 4
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "ao_wood",
+      "to_port": 0
+    },
+    {
+      "from": "ao_wood",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 5
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 6
+    }
+  ],
+  "label": "Graph",
+  "name": "tachanka_wood",
+  "node_position": {
+    "x": 0,
+    "y": 0
+  },
+  "nodes": [
+    {
+      "name": "Material",
+      "node_position": {
+        "x": 960,
+        "y": 0
+      },
+      "parameters": {
+        "albedo_color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "ao": 1.0,
+        "depth_scale": 0.03,
+        "emission_energy": 0,
+        "flags_transparent": false,
+        "metallic": 1.0,
+        "normal": 1.0,
+        "roughness": 1.0,
+        "size": 11,
+        "sss": 0
+      },
+      "seed_int": 0,
+      "type": "material"
+    },
+    {
+      "name": "fbm_macro",
+      "node_position": {
+        "x": -520,
+        "y": -240
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 4,
+        "noise": 2,
+        "offset": 0,
+        "persistence": 0.52,
+        "scale_x": 3,
+        "scale_y": 3
+      },
+      "seed_int": 11,
+      "type": "fbm2"
+    },
+    {
+      "name": "fbm_warp",
+      "node_position": {
+        "x": -760,
+        "y": 40
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 2,
+        "noise": 2,
+        "offset": 0.3,
+        "persistence": 0.45,
+        "scale_x": 3,
+        "scale_y": 4
+      },
+      "seed_int": 17,
+      "type": "fbm2"
+    },
+    {
+      "name": "fbm_grain",
+      "node_position": {
+        "x": -520,
+        "y": 40
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 5,
+        "noise": 2,
+        "offset": 0.1,
+        "persistence": 0.56,
+        "scale_x": 36,
+        "scale_y": 2
+      },
+      "seed_int": 23,
+      "type": "fbm2"
+    },
+    {
+      "name": "warp_grain",
+      "node_position": {
+        "x": -260,
+        "y": 40
+      },
+      "parameters": {
+        "amount": 0.008,
+        "eps": 0.05,
+        "mode": 0
+      },
+      "seed_int": 29,
+      "type": "warp"
+    },
+    {
+      "name": "fbm_micro",
+      "node_position": {
+        "x": -520,
+        "y": 260
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 3,
+        "noise": 2,
+        "offset": 0.7,
+        "persistence": 0.5,
+        "scale_x": 64,
+        "scale_y": 8
+      },
+      "seed_int": 31,
+      "type": "fbm2"
+    },
+    {
+      "name": "col_grain",
+      "node_position": {
+        "x": 0,
+        "y": 40
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.055,
+              "g": 0.085,
+              "pos": 0.0,
+              "r": 0.12
+            },
+            {
+              "a": 1.0,
+              "b": 0.105,
+              "g": 0.16,
+              "pos": 0.35,
+              "r": 0.22
+            },
+            {
+              "a": 1.0,
+              "b": 0.165,
+              "g": 0.245,
+              "pos": 0.7,
+              "r": 0.33
+            },
+            {
+              "a": 1.0,
+              "b": 0.22,
+              "g": 0.325,
+              "pos": 1.0,
+              "r": 0.43
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "col_stain",
+      "node_position": {
+        "x": 0,
+        "y": -240
+      },
+      "parameters": {
+        "gradient": {
+          "interpolation": 1,
+          "points": [
+            {
+              "a": 1.0,
+              "b": 0.44,
+              "g": 0.48,
+              "pos": 0.0,
+              "r": 0.52
+            },
+            {
+              "a": 1.0,
+              "b": 0.75,
+              "g": 0.78,
+              "pos": 0.55,
+              "r": 0.8
+            },
+            {
+              "a": 1.0,
+              "b": 0.95,
+              "g": 0.98,
+              "pos": 1.0,
+              "r": 1.0
+            }
+          ],
+          "type": "Gradient"
+        }
+      },
+      "seed_int": 1,
+      "type": "colorize"
+    },
+    {
+      "name": "blend_albedo",
+      "node_position": {
+        "x": 280,
+        "y": -80
+      },
+      "parameters": {
+        "amount1": 0.45,
+        "blend_type1": 2
+      },
+      "seed_int": 37,
+      "type": "blend2"
+    },
+    {
+      "name": "blend_height",
+      "node_position": {
+        "x": 0,
+        "y": 240
+      },
+      "parameters": {
+        "amount1": 0.22,
+        "blend_type1": 0
+      },
+      "seed_int": 41,
+      "type": "blend2"
+    },
+    {
+      "name": "normal_wood",
+      "node_position": {
+        "x": 480,
+        "y": 220
+      },
+      "parameters": {
+        "buffer": 1,
+        "param2": 0,
+        "size": 11,
+        "strength": 0.18
+      },
+      "seed_int": 1,
+      "type": "normal_map2"
+    },
+    {
+      "name": "ao_wood",
+      "node_position": {
+        "x": 480,
+        "y": 380
+      },
+      "parameters": {
+        "param0": 11,
+        "param1": 14,
+        "param2": 0.85,
+        "param3": 1
+      },
+      "seed_int": 1,
+      "type": "occlusion2"
+    },
+    {
+      "name": "rough_map",
+      "node_position": {
+        "x": 280,
+        "y": 120
+      },
+      "parameters": {
+        "in_max": 0.85,
+        "in_min": 0.15,
+        "out_max": 0.92,
+        "out_min": 0.76
+      },
+      "seed_int": 1,
+      "type": "tones_map"
+    },
+    {
+      "name": "metal_zero",
+      "node_position": {
+        "x": 480,
+        "y": -220
+      },
+      "parameters": {
+        "color": 0.0
+      },
+      "seed_int": 1,
+      "type": "uniform_greyscale"
+    }
+  ],
+  "parameters": {},
+  "seed_int": 0,
+  "shortdesc": "tachanka_wood",
+  "type": "graph"
+}

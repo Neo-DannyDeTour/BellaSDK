@@ -1,0 +1,129 @@
+## Self-contained first-person character controller for fresh-clone fallback boot.
+##
+## Provides WASD movement, sprint, crouch, jump, and mouse look with zero external assets.
+class_name FallbackPlayer
+extends CharacterBody3D
+
+## Base horizontal walking speed in meters per second.
+@export var walk_speed: float = 6.0
+
+## Horizontal sprinting speed in meters per second.
+@export var sprint_speed: float = 9.5
+
+## Horizontal crouching speed in meters per second.
+@export var crouch_speed: float = 3.2
+
+## Upward jump impulse velocity in meters per second.
+@export var jump_velocity: float = 5.5
+
+## Mouse look sensitivity in radians per pixel.
+@export var mouse_sensitivity: float = 0.0025
+
+## Standing eye height offset for the head pivot in meters.
+@export var standing_head_height: float = 1.6
+
+## Crouching eye height offset for the head pivot in meters.
+@export var crouching_head_height: float = 1.0
+
+## Gravity acceleration in meters per second squared.
+var _gravity: float = 9.8
+
+## Current camera vertical pitch angle in radians.
+var _pitch: float = 0.0
+
+## Head pivot node controlling vertical camera pitch.
+@onready var head: Node3D = get_node_or_null("Head") as Node3D
+
+## First-person camera mounted under [member head].
+@onready var camera: Camera3D = get_node_or_null("Head/Camera3D") as Camera3D
+
+
+## Initializes gravity from project settings and captures the mouse on interactive runs.
+func _ready() -> void:
+	add_to_group(&"player")
+	var raw_gravity: Variant = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+	_gravity = float(raw_gravity) if (raw_gravity is float or raw_gravity is int) else 9.8
+	if is_instance_valid(camera):
+		camera.current = true
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Handles mouse look rotation and cursor capture toggling.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var motion: InputEventMouseMotion = event as InputEventMouseMotion
+		rotate_y(-motion.relative.x * mouse_sensitivity)
+		_pitch = clampf(_pitch - motion.relative.y * mouse_sensitivity, -1.45, 1.45)
+		if is_instance_valid(head):
+			head.rotation.x = _pitch
+	elif event is InputEventMouseButton:
+		var button: InputEventMouseButton = event as InputEventMouseButton
+		if (
+			button.pressed
+			and button.button_index == MOUSE_BUTTON_LEFT
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
+			and DisplayServer.get_name() != "headless"
+		):
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed(&"ui_cancel") or _is_action_just_pressed(&"exit"):
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Applies gravity, jumping, crouching, and horizontal locomotion each physics tick.
+func _physics_process(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+	elif _is_action_just_pressed(&"jump"):
+		velocity.y = jump_velocity
+
+	var is_crouching: bool = _is_action_pressed(&"crouch")
+	var is_sprinting: bool = _is_action_pressed(&"sprint") and not is_crouching
+	if is_instance_valid(head):
+		var target_y: float = crouching_head_height if is_crouching else standing_head_height
+		head.position.y = lerpf(head.position.y, target_y, clampf(delta * 12.0, 0.0, 1.0))
+
+	var move_input: Vector2 = _get_movement_vector()
+	var direction: Vector3 = (
+		(transform.basis * Vector3(move_input.x, 0.0, move_input.y)).normalized()
+	)
+	var target_speed: float = walk_speed
+	if is_crouching:
+		target_speed = crouch_speed
+	elif is_sprinting:
+		target_speed = sprint_speed
+
+	if direction.length_squared() > 0.0:
+		velocity.x = direction.x * target_speed
+		velocity.z = direction.z * target_speed
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, target_speed)
+		velocity.z = move_toward(velocity.z, 0.0, target_speed)
+
+	move_and_slide()
+
+
+## Reads horizontal movement input using project actions with safe guards.
+static func _get_movement_vector() -> Vector2:
+	var x_axis: float = 0.0
+	var z_axis: float = 0.0
+	if _is_action_pressed(&"right"):
+		x_axis += 1.0
+	if _is_action_pressed(&"left"):
+		x_axis -= 1.0
+	if _is_action_pressed(&"backward"):
+		z_axis += 1.0
+	if _is_action_pressed(&"forward"):
+		z_axis -= 1.0
+	return Vector2(x_axis, z_axis)
+
+
+## Returns true if [param action] exists in [InputMap] and is currently held.
+static func _is_action_pressed(action: StringName) -> bool:
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
+
+## Returns true if [param action] exists in [InputMap] and was just pressed.
+static func _is_action_just_pressed(action: StringName) -> bool:
+	return InputMap.has_action(action) and Input.is_action_just_pressed(action)

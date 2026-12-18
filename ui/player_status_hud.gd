@@ -200,8 +200,6 @@ func _exit_tree() -> void:
 		Events.steam_hazard_toggled.disconnect(_on_steam_hazard_toggled)
 	if Events.smoke_hazard_changed.is_connected(_on_smoke_hazard_changed):
 		Events.smoke_hazard_changed.disconnect(_on_smoke_hazard_changed)
-	if Events.smoke_exposure_changed.is_connected(_on_smoke_exposure_changed):
-		Events.smoke_exposure_changed.disconnect(_on_smoke_exposure_changed)
 	if Events.fire_hazard_toggled.is_connected(_on_fire_hazard_toggled):
 		Events.fire_hazard_toggled.disconnect(_on_fire_hazard_toggled)
 	if Events.infinite_swim_toggled.is_connected(_on_infinite_swim_toggled):
@@ -291,7 +289,6 @@ func _connect_signals() -> void:
 	Utilities.safe_connect(Events.oxygen_timer_stopped, _on_oxygen_timer_stopped)
 	Utilities.safe_connect(Events.steam_hazard_toggled, _on_steam_hazard_toggled)
 	Utilities.safe_connect(Events.smoke_hazard_changed, _on_smoke_hazard_changed)
-	Utilities.safe_connect(Events.smoke_exposure_changed, _on_smoke_exposure_changed)
 	Utilities.safe_connect(Events.fire_hazard_toggled, _on_fire_hazard_toggled)
 	Utilities.safe_connect(Events.infinite_swim_toggled, _on_infinite_swim_toggled)
 
@@ -631,15 +628,6 @@ func _on_smoke_hazard_changed(is_inside: bool, density: float) -> void:
 		" active_count: ",
 		_active_smoke_hazards
 	)
-	_sync_smoke_and_steam_display()
-
-
-## Updates the smoke exposure progress bar while the player remains inside smoke.
-## [param exposure] Normalized [0.0, 1.0] suffocation exposure level.
-func _on_smoke_exposure_changed(exposure: float) -> void:
-	if _active_smoke_hazards <= 0:
-		return
-	_current_smoke_density = clampf(exposure, 0.0, 1.0)
 	_sync_smoke_and_steam_display()
 
 

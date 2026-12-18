@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://8kev6ahm1ycw" path="res://assets/models/tachanka/tachanka_cart.glb" id="1_cart"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bed"]
+size = Vector3(1.12, 0.42, 1.66)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_shafts"]
+size = Vector3(0.96, 0.24, 1.48)
+
+[node name="TachankaCart" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Model" parent="." instance=ExtResource("1_cart")]
+
+[node name="BedCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.84, -0.08)
+shape = SubResource("BoxShape3D_bed")
+
+[node name="ShaftsCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.74, 1.44)
+shape = SubResource("BoxShape3D_shafts")
+
+[node name="LeftWheelSocket" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.63, 0.42, -0.3)
+
+[node name="RightWheelSocket" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0.63, 0.42, -0.3)
+
+[node name="TurretMountSocket" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 1.02, -0.35)

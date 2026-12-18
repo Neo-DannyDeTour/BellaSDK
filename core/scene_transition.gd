@@ -10,6 +10,10 @@ signal transition_halfway
 @warning_ignore("unused_signal")
 signal transition_completed
 
+## Emitted after the new scene is mounted and before the overlay fades back in.
+@warning_ignore("unused_signal")
+signal scene_swapped(target_path: String)
+
 ## Emitted when scene loading progress updates. Passes [param progress_0_to_1].
 @warning_ignore("unused_signal")
 signal loading_progress_updated(progress_0_to_1: float)
@@ -241,29 +245,30 @@ func _on_fade_out_finished() -> void:
 	set_process(true)
 
 
-## Instantiates loaded [PackedScene] and transitions screen back to visible.
+## Instantiates loaded [PackedScene], emits [signal scene_swapped], and fades back in.
 func _finalize_scene_swap() -> void:
-	var packed_scene: PackedScene = (
-		ResourceLoader.load_threaded_get(_loading_target_path) as PackedScene
-	)
+	var swapped_path: String = _loading_target_path
+	var packed_scene: PackedScene = ResourceLoader.load_threaded_get(swapped_path) as PackedScene
 	if not is_instance_valid(packed_scene):
 		_enter_error_state(
-			_loading_target_path,
+			swapped_path,
 			DEFAULT_ERROR_MESSAGE,
-			"[SceneTransition] Loaded resource is not a valid PackedScene: " + _loading_target_path
+			"[SceneTransition] Loaded resource is not a valid PackedScene: " + swapped_path
 		)
 		return
 
 	var swap_err: Error = get_tree().change_scene_to_packed(packed_scene)
 	if swap_err != OK:
 		_enter_error_state(
-			_loading_target_path,
+			swapped_path,
 			DEFAULT_ERROR_MESSAGE,
 			"[SceneTransition] change_scene_to_packed failed with code: " + str(swap_err)
 		)
 		return
 
-	print("[SceneTransition] Swapped active scene to: ", _loading_target_path)
+	await get_tree().process_frame
+	print("[SceneTransition] Swapped active scene to: ", swapped_path)
+	scene_swapped.emit(swapped_path)
 	_fade_in_overlay(0.4)
 
 
