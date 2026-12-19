@@ -681,10 +681,11 @@ func _on_interact_component_focused() -> void:
 		prompt_icon.show()
 
 	if not _is_tts_cooldown:
+		var localized_mesh_name: String = tr(_cached_mesh_name)
 		var tts_prompt: String = (
-			"Press %s to grab %s" % [_cached_interact_key, _cached_mesh_name]
+			tr("Press %s to grab %s") % [_cached_interact_key, localized_mesh_name]
 			if not _cached_interact_key.is_empty()
-			else "Grab %s" % _cached_mesh_name
+			else tr("Grab %s") % localized_mesh_name
 		)
 		Events.object_focused.emit(tts_prompt, mesh)
 
@@ -693,7 +694,7 @@ func _on_interact_component_focused() -> void:
 func _update_label_text() -> void:
 	print("PickableObject: _update_label_text() updating prompts.")
 	if is_instance_valid(label):
-		label.text = "Press [%s] to grab" % _cached_interact_key
+		label.text = tr("Press [%s] to grab") % _cached_interact_key
 		label.position.x = 0.0
 
 

@@ -688,7 +688,7 @@ func set_wolf_mode(active: bool) -> void:
 func can_interact_with_machinery() -> bool:
 	if is_wolf_mode:
 		print("Player: Wolf form cannot operate machinery.")
-		Events.hint_requested.emit("Wolves cannot operate machinery.", 2.0)
+		Events.hint_requested.emit(tr("Wolves cannot operate machinery."), 2.0)
 		return false
 	return true
 

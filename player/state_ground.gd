@@ -84,7 +84,7 @@ func enter(msg: Dictionary = {}) -> void:
 
 		if is_holding_heavy:
 			print("StateGround: Buffered jump rejected due to heavy carry.")
-			Events.hint_requested.emit("Cannot jump while carrying a heavy object.", 2.0)
+			Events.hint_requested.emit(tr("Cannot jump while carrying a heavy object."), 2.0)
 			return
 
 		_perform_jump(p, loco)
@@ -159,7 +159,7 @@ func physics_update(delta: float) -> void:
 		var is_holding_heavy: bool = is_instance_valid(interact) and interact.is_heavy_carrying
 		if is_holding_heavy:
 			print("StateGround: Object is too heavy to jump (>= 10kg).")
-			Events.hint_requested.emit("Cannot jump while carrying a heavy object.", 2.0)
+			Events.hint_requested.emit(tr("Cannot jump while carrying a heavy object."), 2.0)
 			return
 
 		var is_pressing_forward: bool = GestureInputManager.is_action_active(ACTION_FORWARD)
@@ -272,7 +272,7 @@ func _calculate_target_speed(
 
 	if GestureInputManager.is_action_just_triggered(ACTION_SPRINT) and is_holding_heavy:
 		print("StateGround: Sprint rejected. Object is too heavy.")
-		Events.hint_requested.emit("Cannot sprint while carrying a heavy object.", 2.0)
+		Events.hint_requested.emit(tr("Cannot sprint while carrying a heavy object."), 2.0)
 
 	if not is_moving or wants_to_crouch or loco.on_sand or not loco.can_sprint or is_holding_heavy:
 		wants_to_sprint = false
