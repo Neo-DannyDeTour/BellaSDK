@@ -39,7 +39,7 @@ func _ready() -> void:
 	_update_appearance()
 
 
-## Returns the HUD prompt text queried by [InteractionManager].
+## Returns the HUD prompt text queried by [PlayerInteractionComponent].
 func get_interaction_prompt() -> String:
 	return "Read Note"
 
@@ -49,7 +49,7 @@ func set_highlight(enabled: bool) -> void:
 	print("NoteItem: Setting highlight outline to: ", enabled)
 
 
-## Primary interaction entrypoint called by [InteractionManager].
+## Primary interaction entrypoint called by [PlayerInteractionComponent].
 func interact(interactor: Node3D) -> void:
 	print("NoteItem: interact() invoked by: ", interactor.name)
 	var reader: NoteReader = _resolve_note_reader(interactor)
