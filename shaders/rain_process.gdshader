@@ -82,7 +82,10 @@ void process() {
 		ACTIVE = false;
 	} else {
 		float is_swirler = CUSTOM.y;
-		vec3 gust = get_storm_vortex(world_pos + vec3(CUSTOM.x * 13.0), TIME, is_swirler);
+		vec3 gust = vec3(0.0);
+		if (swirl_intensity > 0.001) {
+			gust = get_storm_vortex(world_pos + vec3(CUSTOM.x * 13.0), TIME, is_swirler);
+		}
 		float base_vy = -fall_speed * mix(0.85, 1.2, CUSTOM.x) * mix(1.0, 0.16, is_swirler);
 
 		VELOCITY = vec3(
