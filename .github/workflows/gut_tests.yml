@@ -23,25 +23,26 @@ jobs:
           lfs: true
           submodules: "recursive"
 
-      - name: "⚙️ Setup Godot Engine"
+      - name: "⚙️ Setup Godot & GUT Environment"
         uses: ./.github/actions/setup-godot-env
+        with:
+          install-gut: "true"
+          gut-version: "v9.7.1"
 
-      - name: "📥 Install GUT Addon"
-        shell: bash
-        run: |
-          git clone --depth 1 https://github.com/bitwes/Gut.git /tmp/gut
-          mkdir -p addons
-          cp -r /tmp/gut/addons/gut addons/
-          rm -rf /tmp/gut
+      - name: "🧩 Create Stub Files for Excluded Assets"
+        run: python3 .github/scripts/create_excluded_asset_stubs.py
 
-      - name: "🔄 Pre-heat Godot Resource Import Cache"
-        run: |
-          godot --headless --editor --quit-after 200
+      - name: "🔄 Import Godot Assets & Build Class Cache"
+        run: godot --headless --editor --quit-after 200
 
       - name: "🚀 Execute Headless GUT Suite"
         run: |
-          godot --headless \
-            -d \
-            -s "res://addons/gut/gut_cmdln.gd" \
-            -gconfig="res://.gutconfig.json" \
-            -gignore_pause=true
+          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+
+      - name: "📤 Upload GUT Test Results"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gut-test-results
+          path: gut_test_results.xml
+          if-no-files-found: ignore

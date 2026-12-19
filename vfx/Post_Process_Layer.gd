@@ -44,6 +44,8 @@ const SCREEN_FILTER_SHADERS: Dictionary[String, Shader] = {
 
 ## Fullscreen color rectangle hosting the colorblind compensation shader.
 var colorblind_rect: ColorRect
+## BackBufferCopy capturing prior post-process overlays before colorblind compensation.
+var colorblind_back_buffer_copy: BackBufferCopy
 ## Fullscreen color rectangle hosting high-contrast edge overlays.
 var high_contrast_rect: ColorRect
 ## Fullscreen color rectangle hosting general screen filter shaders.
@@ -66,17 +68,6 @@ func _ready() -> void:
 ## Builds and configures all fullscreen overlay [ColorRect] instances.
 func _build_rects() -> void:
 	print("PostProcessLayer: Building screen filter overlays.")
-	colorblind_rect = ColorRect.new()
-	colorblind_rect.name = "ColorblindRect"
-	colorblind_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	colorblind_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	colorblind_rect.visible = false
-
-	var cb_mat: ShaderMaterial = ShaderMaterial.new()
-	cb_mat.shader = SHADER_COLORBLIND
-	colorblind_rect.material = cb_mat
-	add_child(colorblind_rect)
-
 	high_contrast_rect = ColorRect.new()
 	high_contrast_rect.name = "HighContrastRect"
 	high_contrast_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -95,6 +86,23 @@ func _build_rects() -> void:
 	screen_filter_rect.visible = false
 	add_child(screen_filter_rect)
 
+	colorblind_back_buffer_copy = BackBufferCopy.new()
+	colorblind_back_buffer_copy.name = "ColorblindBackBufferCopy"
+	colorblind_back_buffer_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	colorblind_back_buffer_copy.visible = false
+	add_child(colorblind_back_buffer_copy)
+
+	colorblind_rect = ColorRect.new()
+	colorblind_rect.name = "ColorblindRect"
+	colorblind_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	colorblind_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	colorblind_rect.visible = false
+
+	var cb_mat: ShaderMaterial = ShaderMaterial.new()
+	cb_mat.shader = SHADER_COLORBLIND
+	colorblind_rect.material = cb_mat
+	add_child(colorblind_rect)
+
 
 ## Subscribes to post-processing events on the global bus.
 func _connect_signals() -> void:
@@ -111,7 +119,10 @@ func set_colorblind_mode(mode: int) -> void:
 	print("PostProcessLayer: Applying colorblind mode index: ", mode)
 	if not is_instance_valid(colorblind_rect):
 		return
-	colorblind_rect.visible = mode > 0
+	var is_active: bool = mode > 0
+	if is_instance_valid(colorblind_back_buffer_copy):
+		colorblind_back_buffer_copy.visible = is_active
+	colorblind_rect.visible = is_active
 	var raw_mat: Material = colorblind_rect.material
 	var mat: ShaderMaterial = raw_mat if raw_mat is ShaderMaterial else null
 	if is_instance_valid(mat):

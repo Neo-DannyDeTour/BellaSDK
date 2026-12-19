@@ -1,9 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
-uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear;
 uniform vec4 drop_tint : source_color = vec4(0.82, 0.90, 0.98, 0.68);
-uniform float refraction_strength : hint_range(0.0, 0.08) = 0.025;
 uniform float highlight_boost : hint_range(0.0, 2.0) = 0.45;
 
 void vertex() {
@@ -31,17 +29,15 @@ void fragment() {
 	// Swirling storm droplets (COLOR.g > 0.5) have a rounder bead profile
 	float profile = mix(horiz * vert, smoothstep(0.0, 0.7, horiz) * pow(vert, 0.65), COLOR.g);
 	float mask = smoothstep(0.05, 0.85, profile);
+	if (mask < 0.01) {
+		discard;
+	}
 
-	// Refract background scene so raindrops contrast against both bright daylight and dark night
-	vec2 refract_offset = vec2(centered_x, (UV.y - 0.5) * 0.5) * refraction_strength * mask;
-	vec3 bg_col = textureLod(screen_tex, SCREEN_UV + refract_offset, 0.0).rgb;
-	float bg_luma = dot(bg_col, vec3(0.299, 0.587, 0.114));
-
-	// Core specular highlight + subtle dark refractive rim for bright sky contrast
+	// Analytical edge darkening + specular core highlight for readability against any sky
 	float core = smoothstep(0.45, 0.95, horiz * vert);
-	float edge_darken = mix(1.0, 0.62, bg_luma * (1.0 - core));
-	vec3 refracted_drop = bg_col * edge_darken + drop_tint.rgb * (core * highlight_boost);
+	float edge_darken = mix(0.58, 1.0, core);
+	float speed_glint = mix(0.75, 1.15, COLOR.b);
 
-	ALBEDO = mix(drop_tint.rgb, refracted_drop, 0.78);
+	ALBEDO = drop_tint.rgb * (edge_darken + core * highlight_boost * speed_glint);
 	ALPHA = clamp(drop_tint.a * mask * COLOR.r, 0.0, 0.95);
 }

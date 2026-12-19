@@ -72,7 +72,7 @@ func test_trigger_shape_box() -> void:
 
 	_checkpoint.shape_type = EditorTriggerVisualizer.ShapeType.BOX
 	_checkpoint.trigger_size = Vector3(4.0, 4.0, 4.0)
-	_checkpoint._update_trigger_shape()
+	_checkpoint._update_bounds()
 
 	assert_true(col_shape.shape is BoxShape3D, "Shape should be BoxShape3D.")
 	var box: BoxShape3D = col_shape.shape as BoxShape3D

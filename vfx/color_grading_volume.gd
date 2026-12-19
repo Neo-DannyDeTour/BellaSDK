@@ -7,34 +7,6 @@ extends EditorVolumeArea3D
 ## Visual preset options for common color grading profiles.
 enum Preset { CUSTOM, BLACK_AND_WHITE, SEPIA, COLD, WARM }
 
-## Compatibility alias for [member trigger_size].
-var volume_size: Vector3:
-	get:
-		return trigger_size
-	set(value):
-		trigger_size = value
-
-## Compatibility alias for [member trigger_offset].
-var volume_offset: Vector3:
-	get:
-		return trigger_offset
-	set(value):
-		trigger_offset = value
-
-## Compatibility alias for [member trigger_color].
-var volume_color: Color:
-	get:
-		return trigger_color
-	set(value):
-		trigger_color = value
-
-## Compatibility alias for [member trigger_text].
-var volume_text: String:
-	get:
-		return trigger_text
-	set(value):
-		trigger_text = value
-
 @export_group("Grading Settings")
 ## Custom color grading shader resource containing rendering passes.
 @export var grading_shader: Shader:
