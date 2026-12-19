@@ -25,8 +25,8 @@ func test_dark_man_visuals_contracts() -> void:
 	assert_eq(DarkManVisuals.PARAM_WEAR, &"wear_amount")
 	assert_eq(DarkManVisuals.PARAM_TINT, &"tint_shift")
 	assert_eq(DarkManVisuals.ANIM_IDLE_AXE, &"Idle_Hold_Axe")
-	assert_not_null(DarkManVisuals.MAT_BODY)
-	assert_not_null(DarkManVisuals.MAT_AXE)
+	assert_false(DarkManVisuals.MAT_BODY_PATH.is_empty())
+	assert_false(DarkManVisuals.MAT_AXE_PATH.is_empty())
 
 	var dark_man: DarkManVisuals = DARK_MAN_SCENE.instantiate() as DarkManVisuals
 	assert_not_null(dark_man)

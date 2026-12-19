@@ -6,8 +6,8 @@ extends StaticBody3D
 ## Emitted once when the emergency button is pressed.
 signal pressed
 
-## Preloaded mechanical button click audio stream.
-const CLICK_SFX: AudioStream = preload("res://assets/sounds/Button.mp3")
+## Optional mechanical button click audio stream path resolved at runtime.
+const CLICK_SFX_PATH: String = "res://assets/sounds/Button.mp3"
 
 ## Local -Z travel distance (meters) when depressing the button cap.
 const CAP_DEPRESS_OFFSET: float = 0.025
@@ -127,7 +127,7 @@ func _resolve_nodes() -> void:
 	if not is_instance_valid(click_sound):
 		click_sound = get_node_or_null("AudioStreamPlayer3D") as AudioStreamPlayer3D
 	if is_instance_valid(click_sound) and click_sound.stream == null:
-		click_sound.stream = CLICK_SFX
+		click_sound.stream = AssetResolver.get_audio(CLICK_SFX_PATH, &"interactables_audio")
 	if not is_instance_valid(transmitter):
 		transmitter = get_node_or_null("OutputTransmitter3D") as OutputTransmitter3D
 
