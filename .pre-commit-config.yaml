@@ -30,6 +30,14 @@ repos:
         exclude: ^addons/
         pass_filenames: true
 
+      - id: check-typed-call-deferred
+        name: Check typed Callable.call_deferred()
+        entry: python3 tools/scripts/check_typed_call_deferred.py
+        language: system
+        files: \.gd$
+        exclude: ^(addons|test)/
+        pass_filenames: true
+
       - id: no-tracked-ignored-files
         name: Check for tracked ignored files
         entry: >-

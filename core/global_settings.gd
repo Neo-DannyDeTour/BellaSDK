@@ -130,7 +130,7 @@ func _ready() -> void:
 	_setup_debounce_timer()
 	ensure_default_actions()
 	_apply_input_mappings()
-	call_deferred("_apply_boot_settings")
+	_apply_boot_settings.call_deferred()
 
 
 ## Intercepts termination requests to guarantee dirty settings are saved.

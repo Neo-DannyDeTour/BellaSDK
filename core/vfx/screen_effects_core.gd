@@ -139,7 +139,7 @@ func _init_shockwave_pool() -> void:
 	print("ScreenEffectsCore: Pre-warming shockwave particle pool (size: 6).")
 	_shockwave_container = Node3D.new()
 	_shockwave_container.name = "ShockwavePoolContainer"
-	get_tree().root.call_deferred(&"add_child", _shockwave_container)
+	get_tree().root.add_child.call_deferred(_shockwave_container)
 
 	_shockwave_pool.clear()
 	for i: int in range(SHOCKWAVE_POOL_SIZE):

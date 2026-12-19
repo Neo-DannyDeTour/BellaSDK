@@ -163,7 +163,7 @@ func _on_body_exited(body: Node3D) -> void:
 
 		if not persist_after_exit:
 			_stop_soundscape()
-			call_deferred(&"_deferred_check_fallback")
+			_deferred_check_fallback.call_deferred()
 
 
 ## Checks and restores default fallback soundscape when idle.

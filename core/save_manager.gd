@@ -228,7 +228,7 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 	var payload_checksum: String = compute_file_sha256(dat_path)
 	_write_metadata_file(meta_path, display_name, timestamp, is_fav, level_path, payload_checksum)
 
-	call_deferred(&"_on_save_task_finished", base_path)
+	_on_save_task_finished.call_deferred(base_path)
 
 
 ## Reaps completed write task on main thread, emits [signal save_completed], and runs queued jobs.
@@ -554,7 +554,7 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 ## Worker entry point executing background load validation and deferring completion to main thread.
 func _run_load_task(request_id: int, clean_base: String) -> void:
 	var result: Dictionary = _threaded_load_and_validate(clean_base)
-	call_deferred(&"_on_load_task_completed", request_id, result)
+	_on_load_task_completed.call_deferred(request_id, result)
 
 
 ## Reaps completed background load task on the main thread and resumes awaiting caller.

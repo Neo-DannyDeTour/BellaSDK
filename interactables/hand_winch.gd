@@ -73,7 +73,7 @@ func _ready() -> void:
 		prompt_label.visible = false
 		_refresh_prompt_text()
 
-	call_deferred(&"_sync_visuals_deferred")
+	_sync_visuals_deferred.call_deferred()
 
 
 ## Cleans up active pooled audio playback when removed from the scene tree.
