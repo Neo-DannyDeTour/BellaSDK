@@ -196,5 +196,5 @@ func _trigger_camera_shake() -> void:
 		Events.screenshake_requested.emit(shake_intensity, shake_duration)
 
 		if trigger_shockwave_effect:
-			print("CrabShell: Requesting ScreenEffectsCore shockwave distortion.")
+			print("CrabShell: Requesting shockwave distortion.")
 			Events.shockwave_requested.emit(_target_transform.origin, 6.0, 3.0)
