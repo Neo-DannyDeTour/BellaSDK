@@ -274,7 +274,7 @@ func _on_tracked_focus_exiting() -> void:
 	if _recovery_queued:
 		return
 	_recovery_queued = true
-	call_deferred(&"_recover_focus_after_exit")
+	_recover_focus_after_exit.call_deferred()
 
 
 ## Restores focus to a valid control in the top visible root if focus was dropped.

@@ -19,7 +19,7 @@ func _ready() -> void:
 	set_physics_process(false)
 	if Engine.is_editor_hint():
 		return
-	call_deferred(&"_build_batches")
+	_build_batches.call_deferred()
 
 
 ## Collects eligible [MeshInstance3D] nodes and spawns grouped [MultiMeshInstance3D] renderers.

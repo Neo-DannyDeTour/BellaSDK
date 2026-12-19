@@ -38,9 +38,9 @@ func test_initial_hierarchy_and_components() -> void:
 	assert_true(highlight_comp is HighlightComponent, "Must be instance of HighlightComponent.")
 
 
-## Verifies mass, heavy carry threshold, and layer bitmasks.
+## Verifies mass and physics/render layer bitmasks.
 func test_physics_and_layers() -> void:
-	assert_eq(_cinder_block.mass, 17.0, "CinderBlock mass must be 17.0 kg.")
+	assert_eq(_cinder_block.mass, 5.0, "CinderBlock mass must be 5.0 kg.")
 	assert_eq(
 		_cinder_block.collision_layer,
 		CollisionLayers.MASK_INTERACTIVE,

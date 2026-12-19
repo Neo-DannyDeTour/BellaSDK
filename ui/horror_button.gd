@@ -199,10 +199,13 @@ var _last_known_size: Vector2 = Vector2.ZERO
 ## Tracks if button acts as a chapter card to skip random backgrounds.
 var is_chapter_card: bool = false
 
+## Initial inspector-configured minimum size preserved across locale changes.
+var _base_custom_minimum_size: Vector2 = Vector2.ZERO
 
-## Handles engine notifications for layout resizing and theme updates.
+
+## Handles engine notifications for layout resizing, locale changes, and theme updates.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_THEME_CHANGED:
+	if what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_TRANSLATION_CHANGED:
 		_refresh_minimum_size()
 		_sync_child_rects()
 	elif what == NOTIFICATION_RESIZED:
@@ -240,13 +243,15 @@ func _get_minimum_size() -> Vector2:
 		primary_str = text
 
 	if font != null and not primary_str.is_empty():
+		var translated_primary: String = tr(primary_str)
 		var size_primary: Vector2 = font.get_string_size(
-			primary_str, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
+			translated_primary, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
 		)
 		var size_glitch: Vector2 = Vector2.ZERO
 		if not glitch_text.is_empty():
+			var translated_glitch: String = tr(glitch_text)
 			size_glitch = font.get_string_size(
-				glitch_text, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
+				translated_glitch, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
 			)
 		required_size.x = maxf(size_primary.x, size_glitch.x)
 		required_size.y = maxf(size_primary.y, size_glitch.y)
@@ -264,6 +269,7 @@ func _update_button_image() -> void:
 ## Initializes node components, materials, styling, and signal hooks.
 func _ready() -> void:
 	set_process(false)
+	_base_custom_minimum_size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_find_internal_nodes()
 	_configure_child_anchors()
@@ -381,7 +387,8 @@ func _refresh_minimum_size() -> void:
 	if not is_chapter_card:
 		var calc_min: Vector2 = _get_minimum_size()
 		custom_minimum_size = Vector2(
-			maxf(custom_minimum_size.x, calc_min.x), maxf(custom_minimum_size.y, calc_min.y)
+			maxf(_base_custom_minimum_size.x, calc_min.x),
+			maxf(_base_custom_minimum_size.y, calc_min.y)
 		)
 	update_minimum_size()
 

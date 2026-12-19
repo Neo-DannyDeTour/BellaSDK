@@ -1,5 +1,5 @@
 name: "Setup Godot Environment"
-description: "Installs and caches Godot Engine and optional export templates"
+description: "Installs and caches Godot Engine, optional export templates, and optional GUT addon"
 inputs:
   godot-version:
     description: "Godot Engine Version"
@@ -9,6 +9,14 @@ inputs:
     description: "Download export templates"
     required: false
     default: "false"
+  install-gut:
+    description: "Install pinned GUT testing addon"
+    required: false
+    default: "false"
+  gut-version:
+    description: "GUT addon git tag or version"
+    required: false
+    default: "v9.7.1"
 
 runs:
   using: "composite"
@@ -62,3 +70,15 @@ runs:
         unzip -q /tmp/export_templates.tpz -d /tmp/godot-templates
         mv /tmp/godot-templates/templates "${TEMPLATES_DIR}"
         rm -rf /tmp/export_templates.tpz /tmp/godot-templates
+
+    - name: Install GUT Addon
+      if: ${{ inputs.install-gut == 'true' }}
+      shell: bash
+      env:
+        GUT_VERSION: ${{ inputs.gut-version }}
+      run: |
+        rm -rf /tmp/gut addons/gut
+        git clone --depth 1 --branch "${GUT_VERSION}" https://github.com/bitwes/Gut.git /tmp/gut
+        mkdir -p addons
+        cp -r /tmp/gut/addons/gut addons/
+        rm -rf /tmp/gut

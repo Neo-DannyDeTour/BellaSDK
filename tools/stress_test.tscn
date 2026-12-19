@@ -1,0 +1,24 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://tools/stress_test.gd" id="1_stress"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(24, 1, 24)
+
+[node name="StressTest" type="Node3D"]
+script = ExtResource("1_stress")
+
+[node name="ArenaFloor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="FloorCollision" type="CollisionShape3D" parent="ArenaFloor"]
+shape = SubResource("BoxShape3D_floor")
+
+[node name="PhysicsBodies" type="Node3D" parent="."]
+
+[node name="ChurnContainer" type="Node3D" parent="."]
+
+[node name="SubsystemTargets" type="Node3D" parent="."]
+
+[node name="SonarOrigin" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)

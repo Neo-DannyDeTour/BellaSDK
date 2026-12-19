@@ -19,6 +19,21 @@ const MASH_TAP_COUNT: int = 3
 ## Duration in seconds an input trigger is preserved in the buffer queue.
 const BUFFER_DURATION: float = 0.20
 
+## Event ID offset reserved for mouse buttons.
+const MOUSE_BUTTON_ID_OFFSET: int = 100000
+
+## Event ID offset reserved for joypad buttons.
+const JOYPAD_BUTTON_ID_OFFSET: int = 200000
+
+## Event ID offset reserved for signed joypad axes.
+const JOYPAD_AXIS_ID_OFFSET: int = 300000
+
+## Axis deflection magnitude required to trigger a digital press edge.
+const JOYPAD_AXIS_PRESS_THRESHOLD: float = 0.5
+
+## Axis deflection magnitude below which an active axis releases (hysteresis).
+const JOYPAD_AXIS_RELEASE_THRESHOLD: float = 0.35
+
 
 ## Pre-indexed binding record for O(1) input event and action polling lookups.
 class BindingEntry:
@@ -64,6 +79,9 @@ var _keys_to_remove: Array[String] = []
 
 ## Pre-allocated scratch array for expiring StringName action dictionary keys.
 var _action_keys_to_remove: Array[StringName] = []
+
+## Tracks currently active direction (-1 or 1) per joypad axis for deadzone hysteresis.
+var _active_joypad_axes: Dictionary[int, int] = {}
 
 
 ## Lifecycle method called when the node enters the scene tree.
@@ -201,7 +219,12 @@ func _process(delta: float) -> void:
 ## Intercepts global input events to evaluate gestures, chords, and buffering.
 ## [param event] The [InputEvent] received from the engine.
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey or event is InputEventMouseButton):
+	if event is InputEventJoypadMotion:
+		_handle_joypad_motion_input(event as InputEventJoypadMotion)
+		return
+	if not (
+		event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton
+	):
 		return
 	if event is InputEventKey:
 		var key_event: InputEventKey = event
@@ -210,8 +233,51 @@ func _input(event: InputEvent) -> void:
 
 	var input_id: int = _get_unique_event_id(event)
 	var event_ids: Array[int] = _get_event_ids(event)
-	var is_pressed: bool = event.is_pressed()
+	_handle_discrete_input(input_id, event_ids, event.is_pressed())
 
+
+## Applies deadzone and release hysteresis to analog joypad motion events.
+func _handle_joypad_motion_input(motion: InputEventJoypadMotion) -> void:
+	var axis_idx: int = int(motion.axis)
+	var val: float = motion.axis_value
+	var prev_dir: int = _active_joypad_axes[axis_idx] if _active_joypad_axes.has(axis_idx) else 0
+	var new_dir: int = prev_dir
+
+	if prev_dir == 0:
+		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = 1
+		elif val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = -1
+	elif prev_dir == 1:
+		if val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = -1
+		elif val < JOYPAD_AXIS_RELEASE_THRESHOLD:
+			new_dir = 0
+	elif prev_dir == -1:
+		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = 1
+		elif val > -JOYPAD_AXIS_RELEASE_THRESHOLD:
+			new_dir = 0
+
+	if new_dir == prev_dir:
+		return
+
+	if prev_dir != 0:
+		var release_id: int = _encode_joypad_axis_id(motion.axis, float(prev_dir))
+		var release_ids: Array[int] = [release_id]
+		_handle_discrete_input(release_id, release_ids, false)
+
+	if new_dir != 0:
+		_active_joypad_axes[axis_idx] = new_dir
+		var press_id: int = _encode_joypad_axis_id(motion.axis, float(new_dir))
+		var press_ids: Array[int] = [press_id]
+		_handle_discrete_input(press_id, press_ids, true)
+	else:
+		_active_joypad_axes.erase(axis_idx)
+
+
+## Processes a discrete press or release transition through chord and gesture pipelines.
+func _handle_discrete_input(input_id: int, event_ids: Array[int], is_pressed: bool) -> void:
 	var matching_bindings: Array[BindingEntry] = _get_bindings_for_event(input_id, event_ids)
 
 	if is_pressed:
@@ -482,6 +548,11 @@ func _get_bindings_for_event(input_id: int, event_ids: Array[int]) -> Array[Bind
 	return matches
 
 
+## Encodes a signed joypad axis into a unique non-overlapping integer ID.
+func _encode_joypad_axis_id(axis: JoyAxis, axis_value: float) -> int:
+	return JOYPAD_AXIS_ID_OFFSET + int(axis) * 2 + (1 if axis_value >= 0.0 else 0)
+
+
 ## Collects all unique integer key/button identifiers for an [InputEvent].
 ## [param event] The [InputEvent] to inspect.
 ## Returns an [Array] of integer IDs including both physical and logical keycodes.
@@ -495,7 +566,13 @@ func _get_event_ids(event: InputEvent) -> Array[int]:
 			ids.append(k.keycode)
 	elif event is InputEventMouseButton:
 		var m: InputEventMouseButton = event
-		ids.append(100000 + m.button_index)
+		ids.append(MOUSE_BUTTON_ID_OFFSET + m.button_index)
+	elif event is InputEventJoypadButton:
+		var jb: InputEventJoypadButton = event
+		ids.append(JOYPAD_BUTTON_ID_OFFSET + jb.button_index)
+	elif event is InputEventJoypadMotion:
+		var jm: InputEventJoypadMotion = event
+		ids.append(_encode_joypad_axis_id(jm.axis, jm.axis_value))
 	return ids
 
 
@@ -508,7 +585,13 @@ func _get_unique_event_id(event: InputEvent) -> int:
 		return k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
 	if event is InputEventMouseButton:
 		var m: InputEventMouseButton = event
-		return 100000 + m.button_index
+		return MOUSE_BUTTON_ID_OFFSET + m.button_index
+	if event is InputEventJoypadButton:
+		var jb: InputEventJoypadButton = event
+		return JOYPAD_BUTTON_ID_OFFSET + jb.button_index
+	if event is InputEventJoypadMotion:
+		var jm: InputEventJoypadMotion = event
+		return _encode_joypad_axis_id(jm.axis, jm.axis_value)
 	return -1
 
 

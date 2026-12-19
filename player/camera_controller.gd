@@ -160,6 +160,7 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.wolf_mode_toggled, _on_wolf_mode_toggled)
 	Utilities.safe_connect(Events.aim_assist_mode_changed, _on_aim_assist_mode_changed)
 	Utilities.safe_connect(Events.aim_assist_amount_changed, _on_aim_assist_amount_changed)
+	Utilities.safe_connect(Events.reduce_motion_toggled, _on_reduce_motion_toggled)
 
 	if is_instance_valid(player_body) and player_body.get(&"is_wolf_mode") == true:
 		_is_wolf_mode = true
@@ -175,6 +176,13 @@ func _exit_tree() -> void:
 		Events.aim_assist_mode_changed.disconnect(_on_aim_assist_mode_changed)
 	if Events.aim_assist_amount_changed.is_connected(_on_aim_assist_amount_changed):
 		Events.aim_assist_amount_changed.disconnect(_on_aim_assist_amount_changed)
+	if Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
+		Events.reduce_motion_toggled.disconnect(_on_reduce_motion_toggled)
+
+
+## Updates [member reduce_motion] live when accessibility preferences change.
+func _on_reduce_motion_toggled(enabled: bool) -> void:
+	reduce_motion = enabled
 
 
 ## Sets base mouse sensitivity multiplier and syncs live sensitivity.

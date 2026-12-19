@@ -60,6 +60,24 @@ const MASH_THRESHOLD_COUNT: int = 3
 ## Time window allowed to complete a chord.
 const CHORD_COMPLETION_WINDOW: float = 0.25
 
+## Event ID offset reserved for mouse buttons.
+const MOUSE_BUTTON_ID_OFFSET: int = 100000
+
+## Event ID offset reserved for joypad buttons.
+const JOYPAD_BUTTON_ID_OFFSET: int = 200000
+
+## Event ID offset reserved for signed joypad axes.
+const JOYPAD_AXIS_ID_OFFSET: int = 300000
+
+## Upper bound (exclusive) for encoded joypad axis IDs.
+const JOYPAD_AXIS_ID_LIMIT: int = 400000
+
+## Axis deflection magnitude required to register a press during remapping.
+const JOYPAD_AXIS_PRESS_THRESHOLD: float = 0.5
+
+## Axis deflection magnitude below which an active axis releases (hysteresis).
+const JOYPAD_AXIS_RELEASE_THRESHOLD: float = 0.35
+
 ## Display size for prompt textures inside buttons.
 @export var prompt_icon_size: Vector2 = Vector2(36.0, 36.0)
 
@@ -95,6 +113,15 @@ var _chord_timer: float = 0.0
 
 ## Count of recorded sequential presses.
 var _press_count: int = 0
+
+## Guards against the release of the key/button that activated remap listening mode.
+var _awaiting_initial_press: bool = false
+
+## Event ID whose next release should be consumed after a hold finalize.
+var _consume_release_event_id: int = -1
+
+## Tracks active direction (-1 or 1) per joypad axis during remapping for deadzone hysteresis.
+var _active_joypad_axes: Dictionary[int, int] = {}
 
 ## Slider for mouse look sensitivity.
 @onready var mouse_sens_slider: HSlider = %MouseSensitivitySlider
@@ -156,12 +183,48 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	print("UI: Controls Panel initialized.")
+	if is_instance_valid(crouch_mode_option):
+		crouch_mode_option.focus_mode = Control.FOCUS_ALL
+	if is_instance_valid(sprint_mode_option):
+		sprint_mode_option.focus_mode = Control.FOCUS_ALL
+	if is_instance_valid(valve_mode_option):
+		valve_mode_option.focus_mode = Control.FOCUS_ALL
 
+	visibility_changed.connect(_on_visibility_changed)
 	_format_header_grid()
 	_ensure_all_actions_registered()
 	_setup_behavior_controls()
 	_setup_mouse_aim_controls()
 	_create_control_list()
+
+
+## Cancels any active remapping when the panel loses visibility.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree() and is_remapping:
+		cancel_remapping(false)
+
+
+## Cancels an active remapping session, restores UI state, and optionally restores focus.
+func cancel_remapping(restore_focus: bool = true) -> void:
+	if not is_remapping and not is_instance_valid(remapping_button):
+		return
+	var active_btn: Button = remapping_button
+	var action_name: String = action_to_remap
+	var slot_idx: int = target_slot_index
+	is_remapping = false
+	set_process(false)
+	remapping_button = null
+	action_to_remap = ""
+	target_slot_index = 0
+	_consume_release_event_id = -1
+	_reset_gesture_state()
+	if is_instance_valid(active_btn):
+		if active_btn.button_pressed:
+			active_btn.set_pressed_no_signal(false)
+		if not action_name.is_empty():
+			_update_slot_button_text(active_btn, action_name, slot_idx)
+		if restore_focus and active_btn.is_visible_in_tree():
+			active_btn.grab_focus()
 
 
 ## Monitors input gesture timers each frame while remapping is active.
@@ -197,29 +260,134 @@ func _process(delta: float) -> void:
 
 ## Captures incoming input events during remapping.
 func _input(event: InputEvent) -> void:
-	if not visible or not is_remapping:
+	if not visible:
+		return
+
+	if not is_remapping:
+		if _consume_release_event_id != -1:
+			if (
+				event is InputEventKey
+				or event is InputEventMouseButton
+				or event is InputEventJoypadButton
+			):
+				if (
+					not event.is_pressed()
+					and _get_unique_event_id(event) == _consume_release_event_id
+				):
+					_consume_release_event_id = -1
+					_mark_input_handled()
+				elif event.is_pressed():
+					_consume_release_event_id = -1
+		return
+
+	if _is_cancel_remap_event(event):
+		cancel_remapping(true)
+		_mark_input_handled()
 		return
 
 	if event is InputEventKey:
 		var key_event: InputEventKey = event
 		if key_event.is_echo():
+			_mark_input_handled()
 			return
 		var clean_key: InputEventKey = InputEventKey.new()
 		clean_key.physical_keycode = key_event.physical_keycode
 		clean_key.keycode = key_event.keycode
-		_process_gesture_event(clean_key, key_event.is_pressed())
-		get_viewport().set_input_as_handled()
+		_capture_discrete_remap_event(clean_key, key_event.is_pressed())
+		_mark_input_handled()
 	elif event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event
 		var clean_mouse: InputEventMouseButton = InputEventMouseButton.new()
 		clean_mouse.button_index = mouse_event.button_index
-		_process_gesture_event(clean_mouse, mouse_event.is_pressed())
-		get_viewport().set_input_as_handled()
+		_capture_discrete_remap_event(clean_mouse, mouse_event.is_pressed())
+		_mark_input_handled()
+	elif event is InputEventJoypadButton:
+		var joy_event: InputEventJoypadButton = event
+		var clean_joy: InputEventJoypadButton = InputEventJoypadButton.new()
+		clean_joy.button_index = joy_event.button_index
+		_capture_discrete_remap_event(clean_joy, joy_event.is_pressed())
+		_mark_input_handled()
+	elif event is InputEventJoypadMotion:
+		_capture_joypad_motion_remap_event(event as InputEventJoypadMotion)
+
+
+## Returns true when the event should cancel an active remap (ui_cancel or Gamepad B).
+func _is_cancel_remap_event(event: InputEvent) -> bool:
+	if event.is_action_pressed("ui_cancel"):
+		return true
+	if event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event
+		if joy_btn.is_pressed() and joy_btn.button_index == JOY_BUTTON_B:
+			return true
+	return false
+
+
+## Marks the current viewport input event as handled when inside a viewport.
+func _mark_input_handled() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		vp.set_input_as_handled()
+
+
+## Guards initial activation release before feeding discrete inputs to gesture detection.
+func _capture_discrete_remap_event(clean_event: InputEvent, is_pressed: bool) -> void:
+	if _awaiting_initial_press:
+		if not is_pressed:
+			return
+		_awaiting_initial_press = false
+	_process_gesture_event(clean_event, is_pressed)
+
+
+## Applies deadzone and hysteresis edge detection to joypad motion events during remapping.
+func _capture_joypad_motion_remap_event(motion: InputEventJoypadMotion) -> void:
+	var axis_idx: int = int(motion.axis)
+	var val: float = motion.axis_value
+	var prev_dir: int = _active_joypad_axes[axis_idx] if _active_joypad_axes.has(axis_idx) else 0
+	var new_dir: int = prev_dir
+
+	if prev_dir == 0:
+		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = 1
+		elif val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = -1
+	elif prev_dir == 1:
+		if val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = -1
+		elif val < JOYPAD_AXIS_RELEASE_THRESHOLD:
+			new_dir = 0
+	elif prev_dir == -1:
+		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
+			new_dir = 1
+		elif val > -JOYPAD_AXIS_RELEASE_THRESHOLD:
+			new_dir = 0
+
+	if absf(val) >= JOYPAD_AXIS_RELEASE_THRESHOLD or new_dir != prev_dir:
+		_mark_input_handled()
+
+	if new_dir == prev_dir:
+		return
+
+	if prev_dir != 0:
+		var release_motion: InputEventJoypadMotion = InputEventJoypadMotion.new()
+		release_motion.axis = motion.axis
+		release_motion.axis_value = float(prev_dir)
+		_capture_discrete_remap_event(release_motion, false)
+
+	if new_dir != 0:
+		_active_joypad_axes[axis_idx] = new_dir
+		var press_motion: InputEventJoypadMotion = InputEventJoypadMotion.new()
+		press_motion.axis = motion.axis
+		press_motion.axis_value = float(new_dir)
+		_capture_discrete_remap_event(press_motion, true)
+	else:
+		_active_joypad_axes.erase(axis_idx)
 
 
 ## Resets all bindings to ProjectSettings and procedural defaults.
 func reset_to_defaults() -> void:
 	print("UI: ControlsPanel -> Executing reset to default.")
+	if is_remapping:
+		cancel_remapping(false)
 	InputMap.load_from_project_settings()
 	if is_instance_valid(GlobalSettings) and GlobalSettings.has_method(&"ensure_default_actions"):
 		GlobalSettings.ensure_default_actions()
@@ -250,110 +418,22 @@ func reset_to_defaults() -> void:
 ## Connects and synchronizes mouse and aim input widgets.
 func _setup_mouse_aim_controls() -> void:
 	print("UI: Configuring Mouse & Aim sliders.")
-	SettingsSliderBinder.bind_slider(
-		mouse_sens_slider,
-		mouse_sens_input,
-		"mouse_sensitivity",
-		0.05,
-		5.0,
+	var shared_sliders: Array[HSlider] = [mouse_sens_slider, aim_assist_slider, vibration_slider]
+	var shared_inputs: Array[LineEdit] = [mouse_sens_input, aim_assist_input, vibration_input]
+	var aim_buttons: Array[Button] = [
+		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button
+	]
+	SettingsControlHelpers.bind_shared_input_controls(
 		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Controls",
-		false,
-		0.0,
-		func(val: float) -> void: SettingsControlHelpers.apply_mouse_sensitivity(get_tree(), val)
+		get_tree(),
+		shared_sliders,
+		shared_inputs,
+		invert_y_toggle,
+		aim_buttons,
+		false
 	)
-	SettingsSliderBinder.bind_slider(
-		aim_assist_slider,
-		aim_assist_input,
-		"aim_assist_amount",
-		0.0,
-		1.0,
-		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Gameplay",
-		false,
-		0.0,
-		func(val: float) -> void:
-			if Events.has_signal(&"aim_assist_amount_changed"):
-				Events.aim_assist_amount_changed.emit(val)
-	)
-	SettingsSliderBinder.bind_slider(
-		vibration_slider,
-		vibration_input,
-		"vibration_strength",
-		0.0,
-		2.0,
-		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Gameplay"
-	)
-
-	if is_instance_valid(invert_y_toggle):
-		var inv: bool = GlobalSettings.get_setting_bool("Controls", "invert_y", false)
-		invert_y_toggle.set_pressed_no_signal(inv)
-		invert_y_toggle.toggled.connect(
-			func(toggled_on: bool) -> void:
-				print("Controls: Invert Y changed -> ", toggled_on)
-				GlobalSettings.save_setting("Controls", "invert_y", toggled_on)
-				SettingsControlHelpers.apply_invert_y(get_tree(), toggled_on)
-		)
-
-	var mode: int = GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", 1)
-	SettingsControlHelpers.update_aim_assist_buttons(
-		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button, clampi(mode, 0, 2)
-	)
-
-	if is_instance_valid(aim_assist_off_button):
-		aim_assist_off_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					0,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-	if is_instance_valid(aim_assist_mid_button):
-		aim_assist_mid_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					1,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-	if is_instance_valid(aim_assist_full_button):
-		aim_assist_full_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					2,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-
-	if is_instance_valid(aim_assist_slider):
-		aim_assist_slider.editable = (mode > 0)
-	if is_instance_valid(aim_assist_input):
-		aim_assist_input.editable = (mode > 0)
-
-	SettingsSliderBinder.load_slider(
-		mouse_sens_slider, mouse_sens_input, "mouse_sensitivity", 1.0, "Controls"
-	)
-	SettingsSliderBinder.load_slider(
-		aim_assist_slider, aim_assist_input, "aim_assist_amount", 0.5, "Gameplay"
-	)
-	SettingsSliderBinder.load_slider(
-		vibration_slider, vibration_input, "vibration_strength", 1.0, "Gameplay"
-	)
-	SettingsControlHelpers.apply_mouse_sensitivity(
-		get_tree(), mouse_sens_slider.value if is_instance_valid(mouse_sens_slider) else 1.0
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), shared_sliders, shared_inputs, invert_y_toggle, aim_buttons
 	)
 
 
@@ -450,70 +530,92 @@ func _ensure_all_actions_registered() -> void:
 		GestureInputManager.rebuild_binding_cache()
 
 
+## Refreshes localized behavior labels, dropdown items, and action list on locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_populate_behavior_controls()
+		_create_control_list()
+
+
 ## Configures behavior dropdowns for crouch, sprint, and valve interactions.
 func _setup_behavior_controls() -> void:
 	print("UI: Configuring Input Behavior dropdowns.")
-	if is_instance_valid(crouch_mode_label):
-		crouch_mode_label.text = "Crouch Mode"
-	if is_instance_valid(sprint_mode_label):
-		sprint_mode_label.text = "Sprint Mode"
-	if is_instance_valid(valve_mode_label):
-		valve_mode_label.text = "Valve Turn Mode"
+	_populate_behavior_controls()
 
 	if is_instance_valid(crouch_mode_option):
-		crouch_mode_option.clear()
-		crouch_mode_option.add_item("Hold", 0)
-		crouch_mode_option.add_item("Toggle", 1)
-		var sc_val: Variant = GlobalSettings.get_setting("Gameplay", "crouch_mode", "Hold")
-		var sc: String = "Hold"
-		if sc_val is String:
-			sc = sc_val
-		crouch_mode_option.selected = 1 if sc == "Toggle" else 0
 		crouch_mode_option.item_selected.connect(
 			func(idx: int) -> void:
-				var m: String = crouch_mode_option.get_item_text(idx)
+				var m: String = SettingsControlHelpers.get_dropdown_canonical_value(
+					crouch_mode_option, idx
+				)
 				print("Settings: Changed Crouch Mode -> ", m)
 				GlobalSettings.save_setting("Gameplay", "crouch_mode", m)
 		)
 
 	if is_instance_valid(sprint_mode_option):
-		sprint_mode_option.clear()
-		sprint_mode_option.add_item("Hold", 0)
-		sprint_mode_option.add_item("Toggle", 1)
-		var ss_val: Variant = GlobalSettings.get_setting("Gameplay", "sprint_mode", "Hold")
-		var ss: String = "Hold"
-		if ss_val is String:
-			ss = ss_val
-		sprint_mode_option.selected = 1 if ss == "Toggle" else 0
 		sprint_mode_option.item_selected.connect(
 			func(idx: int) -> void:
-				var m: String = sprint_mode_option.get_item_text(idx)
+				var m: String = SettingsControlHelpers.get_dropdown_canonical_value(
+					sprint_mode_option, idx
+				)
 				print("Settings: Changed Sprint Mode -> ", m)
 				GlobalSettings.save_setting("Gameplay", "sprint_mode", m)
 		)
 
 	if is_instance_valid(valve_mode_option):
-		valve_mode_option.clear()
-		valve_mode_option.add_item("Hold", 0)
-		valve_mode_option.add_item("One-Time Press", 1)
-		valve_mode_option.add_item("Rapid Mash", 2)
-		var sv_val: Variant = GlobalSettings.get_setting("Gameplay", "valve_turn_mode", "Hold")
-		var sv: String = "Hold"
-		if sv_val is String:
-			sv = sv_val
-		match sv:
-			"One-Time Press":
-				valve_mode_option.selected = 1
-			"Rapid Mash":
-				valve_mode_option.selected = 2
-			_:
-				valve_mode_option.selected = 0
 		valve_mode_option.item_selected.connect(
 			func(idx: int) -> void:
-				var m: String = valve_mode_option.get_item_text(idx)
+				var m: String = SettingsControlHelpers.get_dropdown_canonical_value(
+					valve_mode_option, idx
+				)
 				print("Settings: Changed Valve Mode -> ", m)
 				GlobalSettings.save_setting("Gameplay", "valve_turn_mode", m)
 		)
+
+
+## Populates localized labels and canonical-metadata dropdown items for input behaviors.
+func _populate_behavior_controls() -> void:
+	if is_instance_valid(crouch_mode_label):
+		crouch_mode_label.set_meta("translation_key", "Crouch Mode")
+		crouch_mode_label.text = tr("Crouch Mode")
+	if is_instance_valid(sprint_mode_label):
+		sprint_mode_label.set_meta("translation_key", "Sprint Mode")
+		sprint_mode_label.text = tr("Sprint Mode")
+	if is_instance_valid(valve_mode_label):
+		valve_mode_label.set_meta("translation_key", "Valve Turn Mode")
+		valve_mode_label.text = tr("Valve Turn Mode")
+
+	if is_instance_valid(crouch_mode_option):
+		crouch_mode_option.clear()
+		crouch_mode_option.add_item(tr("Hold"), 0)
+		crouch_mode_option.set_item_metadata(0, "Hold")
+		crouch_mode_option.add_item(tr("Toggle"), 1)
+		crouch_mode_option.set_item_metadata(1, "Toggle")
+		var sc_val: Variant = GlobalSettings.get_setting("Gameplay", "crouch_mode", "Hold")
+		var sc: String = sc_val if sc_val is String else "Hold"
+		SettingsControlHelpers.select_dropdown_text(crouch_mode_option, sc)
+
+	if is_instance_valid(sprint_mode_option):
+		sprint_mode_option.clear()
+		sprint_mode_option.add_item(tr("Hold"), 0)
+		sprint_mode_option.set_item_metadata(0, "Hold")
+		sprint_mode_option.add_item(tr("Toggle"), 1)
+		sprint_mode_option.set_item_metadata(1, "Toggle")
+		var ss_val: Variant = GlobalSettings.get_setting("Gameplay", "sprint_mode", "Hold")
+		var ss: String = ss_val if ss_val is String else "Hold"
+		SettingsControlHelpers.select_dropdown_text(sprint_mode_option, ss)
+
+	if is_instance_valid(valve_mode_option):
+		valve_mode_option.clear()
+		valve_mode_option.add_item(tr("Hold"), 0)
+		valve_mode_option.set_item_metadata(0, "Hold")
+		valve_mode_option.add_item(tr("One-Time Press"), 1)
+		valve_mode_option.set_item_metadata(1, "One-Time Press")
+		valve_mode_option.add_item(tr("Rapid Mash"), 2)
+		valve_mode_option.set_item_metadata(2, "Rapid Mash")
+		var sv_val: Variant = GlobalSettings.get_setting("Gameplay", "valve_turn_mode", "Hold")
+		var sv: String = sv_val if sv_val is String else "Hold"
+		SettingsControlHelpers.select_dropdown_text(valve_mode_option, sv)
 
 
 ## Generates action list remapping items grouped by category.
@@ -526,7 +628,8 @@ func _create_control_list() -> void:
 
 	for category: String in ACTION_CATEGORIES.keys():
 		var category_title: Label = Label.new()
-		category_title.text = category
+		category_title.set_meta("translation_key", category)
+		category_title.text = tr(category)
 		category_title.theme_type_variation = "HeaderMedium"
 		action_list_container.add_child(category_title)
 
@@ -542,13 +645,16 @@ func _create_control_list() -> void:
 
 ## Creates a rebind row with primary and secondary slots.
 func _create_action_row(parent_grid: GridContainer, action: String) -> void:
+	var action_key: String = action.replace("_", " ").capitalize()
 	var action_label: Label = Label.new()
-	action_label.text = action.replace("_", " ").capitalize()
+	action_label.set_meta("translation_key", action_key)
+	action_label.text = tr(action_key)
 	action_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_label.size_flags_stretch_ratio = 2.0
 	parent_grid.add_child(action_label)
 
 	var primary_btn: Button = Button.new()
+	primary_btn.focus_mode = Control.FOCUS_ALL
 	primary_btn.toggle_mode = true
 	primary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	primary_btn.size_flags_stretch_ratio = 2.0
@@ -558,13 +664,15 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	parent_grid.add_child(primary_btn)
 
 	var clear_primary_btn: Button = Button.new()
+	clear_primary_btn.focus_mode = Control.FOCUS_ALL
 	clear_primary_btn.text = "✕"
 	clear_primary_btn.custom_minimum_size = Vector2(40.0, 0.0)
 	clear_primary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	clear_primary_btn.tooltip_text = "Clear primary binding"
+	clear_primary_btn.tooltip_text = tr("Clear primary binding")
 	parent_grid.add_child(clear_primary_btn)
 
 	var secondary_btn: Button = Button.new()
+	secondary_btn.focus_mode = Control.FOCUS_ALL
 	secondary_btn.toggle_mode = true
 	secondary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	secondary_btn.size_flags_stretch_ratio = 2.0
@@ -574,10 +682,11 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	parent_grid.add_child(secondary_btn)
 
 	var clear_secondary_btn: Button = Button.new()
+	clear_secondary_btn.focus_mode = Control.FOCUS_ALL
 	clear_secondary_btn.text = "✕"
 	clear_secondary_btn.custom_minimum_size = Vector2(40.0, 0.0)
 	clear_secondary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	clear_secondary_btn.tooltip_text = "Clear secondary binding"
+	clear_secondary_btn.tooltip_text = tr("Clear secondary binding")
 	parent_grid.add_child(clear_secondary_btn)
 
 	clear_primary_btn.pressed.connect(
@@ -629,9 +738,19 @@ func _sanitize_key_name(raw_text: String) -> String:
 
 ## Constructs an [InputEvent] from an integer ID.
 func _create_event_from_id(event_id: int) -> InputEvent:
-	if event_id >= 100000:
+	if event_id >= JOYPAD_AXIS_ID_OFFSET and event_id < JOYPAD_AXIS_ID_LIMIT:
+		var raw_axis: int = event_id - JOYPAD_AXIS_ID_OFFSET
+		var axis_ev: InputEventJoypadMotion = InputEventJoypadMotion.new()
+		axis_ev.axis = int(raw_axis / 2.0) as JoyAxis
+		axis_ev.axis_value = 1.0 if (raw_axis % 2) == 1 else -1.0
+		return axis_ev
+	if event_id >= JOYPAD_BUTTON_ID_OFFSET and event_id < JOYPAD_AXIS_ID_OFFSET:
+		var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+		joy_ev.button_index = (event_id - JOYPAD_BUTTON_ID_OFFSET) as JoyButton
+		return joy_ev
+	if event_id >= MOUSE_BUTTON_ID_OFFSET and event_id < JOYPAD_BUTTON_ID_OFFSET:
 		var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
-		mouse_ev.button_index = (event_id - 100000) as MouseButton
+		mouse_ev.button_index = (event_id - MOUSE_BUTTON_ID_OFFSET) as MouseButton
 		return mouse_ev
 	var key_ev: InputEventKey = InputEventKey.new()
 	key_ev.physical_keycode = event_id as Key
@@ -652,7 +771,11 @@ func _create_event_display_node(event: InputEvent) -> Control:
 		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return tex_rect
 	var lbl: Label = Label.new()
-	lbl.text = _sanitize_key_name(event.as_text())
+	lbl.text = (
+		InputHelper.format_event_label(event)
+		if is_instance_valid(InputHelper)
+		else _sanitize_key_name(event.as_text())
+	)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return lbl
 
@@ -690,13 +813,13 @@ func _update_slot_button_text(button: Button, action: String, slot_index: int) -
 
 	var prefix: String = ""
 	if gesture == "hold" or action in HOLD_ACTIONS:
-		prefix = "Hold"
+		prefix = tr("Hold")
 	elif gesture == "double_tap":
 		prefix = "2x"
 	elif gesture == "double_tap_hold":
-		prefix = "2x Hold"
+		prefix = tr("2x Hold")
 	elif gesture == "mash":
-		prefix = "Mash"
+		prefix = tr("Mash")
 
 	if not prefix.is_empty():
 		var prefix_label: Label = Label.new()
@@ -747,8 +870,10 @@ func _on_remap_button_toggled(
 		action_to_remap = action
 		target_slot_index = slot_index
 		_reset_gesture_state()
+		_awaiting_initial_press = true
+		_consume_release_event_id = -1
 		button.icon = null
-		button.text = "Press, Hold, 2x, Mash, or Chord..."
+		button.text = tr("Press, Hold, 2x, Mash, or Chord...")
 	else:
 		print("UI: Remap canceled for: ", action)
 		if remapping_button == button:
@@ -769,6 +894,8 @@ func _reset_gesture_state() -> void:
 	_multi_tap_timer = 0.0
 	_chord_timer = 0.0
 	_press_count = 0
+	_awaiting_initial_press = false
+	_active_joypad_axes.clear()
 
 
 ## Checks if two events correspond to identical hardware keys.
@@ -783,6 +910,14 @@ func _is_same_input(ev1: InputEvent, ev2: InputEvent) -> bool:
 		var m1: InputEventMouseButton = ev1
 		var m2: InputEventMouseButton = ev2
 		return m1.button_index == m2.button_index
+	if ev1 is InputEventJoypadButton and ev2 is InputEventJoypadButton:
+		var jb1: InputEventJoypadButton = ev1
+		var jb2: InputEventJoypadButton = ev2
+		return jb1.button_index == jb2.button_index
+	if ev1 is InputEventJoypadMotion and ev2 is InputEventJoypadMotion:
+		var jm1: InputEventJoypadMotion = ev1
+		var jm2: InputEventJoypadMotion = ev2
+		return jm1.axis == jm2.axis and signf(jm1.axis_value) == signf(jm2.axis_value)
 	return false
 
 
@@ -792,7 +927,12 @@ func _get_unique_event_id(event: InputEvent) -> int:
 		var k: InputEventKey = event
 		return k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
 	if event is InputEventMouseButton:
-		return 100000 + (event as InputEventMouseButton).button_index
+		return MOUSE_BUTTON_ID_OFFSET + (event as InputEventMouseButton).button_index
+	if event is InputEventJoypadButton:
+		return JOYPAD_BUTTON_ID_OFFSET + (event as InputEventJoypadButton).button_index
+	if event is InputEventJoypadMotion:
+		var jm: InputEventJoypadMotion = event
+		return JOYPAD_AXIS_ID_OFFSET + int(jm.axis) * 2 + (1 if jm.axis_value >= 0.0 else 0)
 	return -1
 
 
@@ -810,7 +950,7 @@ func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 		if _chord_events.size() > 1:
 			_chord_timer = CHORD_COMPLETION_WINDOW
 			if is_instance_valid(remapping_button):
-				remapping_button.text = "Chord detecting..."
+				remapping_button.text = tr("Chord detecting...")
 			return
 
 		if _pending_event == null or not _is_same_input(_pending_event, clean_event):
@@ -820,7 +960,7 @@ func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 			_hold_timer = 0.0
 			_multi_tap_timer = 0.0
 			if is_instance_valid(remapping_button):
-				remapping_button.text = "Holding..."
+				remapping_button.text = tr("Holding...")
 		else:
 			_press_count += 1
 			_is_candidate_pressed = true
@@ -828,10 +968,10 @@ func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 			if _press_count >= MASH_THRESHOLD_COUNT:
 				_multi_tap_timer = MULTI_TAP_TIME_WINDOW
 				if is_instance_valid(remapping_button):
-					remapping_button.text = ("Mashing (" + str(_press_count) + ")...")
+					remapping_button.text = tr("Mashing (%d)...") % _press_count
 			elif _press_count == 2:
 				if is_instance_valid(remapping_button):
-					remapping_button.text = "Holding 2x..."
+					remapping_button.text = tr("Holding 2x...")
 	else:
 		if _chord_events.size() > 1:
 			return
@@ -840,7 +980,7 @@ func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 			if _hold_timer < HOLD_TIME_THRESHOLD:
 				_multi_tap_timer = MULTI_TAP_TIME_WINDOW
 				if is_instance_valid(remapping_button):
-					remapping_button.text = "Waiting next tap..."
+					remapping_button.text = tr("Waiting next tap...")
 
 
 ## Finalizes chord keys sequence binding.
@@ -856,15 +996,22 @@ func _finalize_chord_remap() -> void:
 
 ## Stores finalized event into slot and flushes changes.
 func _finalize_gesture_remap(new_event: InputEvent) -> void:
-	_assign_event_to_action_slot(action_to_remap, target_slot_index, new_event)
+	var action_name: String = action_to_remap
+	var slot_idx: int = target_slot_index
+	var should_consume_release: bool = _is_candidate_pressed
+	_assign_event_to_action_slot(action_name, slot_idx, new_event)
 	var active_btn: Button = remapping_button
 	is_remapping = false
 	set_process(false)
 	remapping_button = null
 	_reset_gesture_state()
-	_save_action_mapping(action_to_remap)
+	_consume_release_event_id = _get_unique_event_id(new_event) if should_consume_release else -1
+	_save_action_mapping(action_name)
 	if is_instance_valid(active_btn):
-		active_btn.button_pressed = false
+		active_btn.set_pressed_no_signal(false)
+		_update_slot_button_text(active_btn, action_name, slot_idx)
+		if active_btn.is_visible_in_tree():
+			active_btn.grab_focus()
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
 
