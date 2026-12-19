@@ -577,11 +577,38 @@ func _start_tv_static_effect() -> void:
 		return
 
 	tv_static_overlay.show()
-	tv_static_overlay.modulate.a = 1.0
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
 
 	var mat: ShaderMaterial = (
 		tv_static_overlay.material if tv_static_overlay.material is ShaderMaterial else null
 	)
+
+	if not strobe_allowed:
+		tv_static_overlay.modulate.a = 0.0
+		if is_instance_valid(mat):
+			mat.set_shader_parameter(PARAM_STATIC_INTENSITY, 0.25)
+		_play_static_audio()
+
+		var safe_tween: Tween = create_tween().set_parallel(true)
+		(
+			safe_tween
+			. tween_property(tv_static_overlay, "modulate:a", 0.6, 1.2)
+			. set_trans(Tween.TRANS_SINE)
+			. set_ease(Tween.EASE_OUT)
+		)
+		if is_instance_valid(death_label):
+			(
+				safe_tween
+				. tween_property(death_label, "modulate:a", 1.0, 1.0)
+				. set_delay(0.6)
+				. set_trans(Tween.TRANS_SINE)
+				. set_ease(Tween.EASE_OUT)
+			)
+		return
+
+	tv_static_overlay.modulate.a = 1.0
 	if is_instance_valid(mat):
 		mat.set_shader_parameter(PARAM_STATIC_INTENSITY, 1.0)
 

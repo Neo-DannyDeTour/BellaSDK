@@ -74,13 +74,28 @@ func trigger() -> void:
 		_flash_rig.scale = Vector3.ONE * jitter_scale
 		_flash_rig.visible = true
 
-	_apply_hdr_energy()
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	var safe_hdr: float = (
+		VisualSafetyManager.clamp_flash_energy(hdr_energy, 2.0)
+		if is_instance_valid(VisualSafetyManager)
+		else hdr_energy
+	)
+	var safe_light_peak: float = (
+		VisualSafetyManager.clamp_flash_energy(light_energy_peak, 1.5)
+		if is_instance_valid(VisualSafetyManager)
+		else light_energy_peak
+	)
+	var safe_duration: float = flash_duration if strobe_allowed else maxf(flash_duration, 0.12)
+
+	_apply_hdr_energy(safe_hdr)
 	_set_flash_alpha(1.0)
 
 	if is_instance_valid(_flash_light):
 		_flash_light.light_color = light_color
 		_flash_light.omni_range = light_range
-		_flash_light.light_energy = light_energy_peak
+		_flash_light.light_energy = safe_light_peak
 
 	if is_instance_valid(_powder_sparks):
 		_powder_sparks.restart()
@@ -95,14 +110,14 @@ func trigger() -> void:
 		_flash_tween.set_parallel(true)
 		(
 			_flash_tween
-			. tween_method(_set_flash_alpha, 1.0, 0.0, flash_duration)
+			. tween_method(_set_flash_alpha, 1.0, 0.0, safe_duration)
 			. set_trans(Tween.TRANS_QUAD)
 			. set_ease(Tween.EASE_OUT)
 		)
 		if is_instance_valid(_flash_light):
 			(
 				_flash_tween
-				. tween_property(_flash_light, "light_energy", 0.0, flash_duration * 1.15)
+				. tween_property(_flash_light, "light_energy", 0.0, safe_duration * 1.15)
 				. set_trans(Tween.TRANS_QUAD)
 				. set_ease(Tween.EASE_OUT)
 			)
@@ -129,11 +144,11 @@ func _collect_flash_meshes() -> void:
 			_flash_meshes.append(child as MeshInstance3D)
 
 
-## Writes [member hdr_energy] to every flash quad's instance shader parameter.
-func _apply_hdr_energy() -> void:
+## Writes [param energy_val] (defaults to [member hdr_energy]) to every flash quad's shader.
+func _apply_hdr_energy(energy_val: float = hdr_energy) -> void:
 	for mesh: MeshInstance3D in _flash_meshes:
 		if is_instance_valid(mesh):
-			mesh.set_instance_shader_parameter(PARAM_HDR_ENERGY, hdr_energy)
+			mesh.set_instance_shader_parameter(PARAM_HDR_ENERGY, energy_val)
 
 
 ## Updates per-instance [code]flash_alpha[/code] across all flash quads.

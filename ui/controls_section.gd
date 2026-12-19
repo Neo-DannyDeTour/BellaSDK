@@ -377,6 +377,8 @@ func _on_reduce_motion_toggled(toggled_on: bool) -> void:
 
 	print("Player toggled Reduce Motion to: ", toggled_on)
 	GlobalSettings.save_setting("Accessibility", "reduce_motion", toggled_on)
+	if is_instance_valid(Events) and Events.has_signal(&"reduce_motion_toggled"):
+		Events.reduce_motion_toggled.emit(toggled_on)
 	var controller: CameraController = SettingsControlHelpers.get_camera_controller(get_tree())
 	if is_instance_valid(controller):
 		controller.reduce_motion = toggled_on
