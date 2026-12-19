@@ -44,7 +44,7 @@ def run(cmd: list[str], log: Path, cwd: Path | None = None) -> None:
     with open(log, "a", encoding="utf-8") as f:
         f.write(f"\n$ {' '.join(map(str, cmd))}\n")
         f.flush()
-        res = subprocess.run([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, cwd=cwd)
+        res = subprocess.run([str(c) for c in cmd], check=False, stdout=f, stderr=subprocess.STDOUT, cwd=cwd)
         f.write(f"[exit {res.returncode} in {time.time() - t0:.0f}s]\n")
     if res.returncode != 0:
         raise RuntimeError(f"{Path(cmd[0]).name} failed (exit {res.returncode}); see {log}")
@@ -95,7 +95,7 @@ def ingest(src: Path, out_dir: Path, max_images: int = 300, max_side: int = 3200
         with av.open(str(src)) as c:
             s = c.streams.video[0]
             fps = float(s.average_rate or 30)
-            win = max(1, int(round(video_every_s * fps)))
+            win = max(1, round(video_every_s * fps))
             best, best_s, n = None, -1.0, 0
             for i, fr in enumerate(c.decode(s)):
                 img = fr.to_image()
@@ -183,7 +183,7 @@ def scan(src: str | Path, out: str | Path, cfg: ScanConfig | None = None) -> dic
 
     mvs = out / "mvs"
     mvs.mkdir(exist_ok=True)
-    om = lambda n: tool(n)  # noqa: E731
+    om = lambda n: tool(n)
     scene, dscene, mesh, rmesh, tmesh = (mvs / n for n in ("scene.mvs", "scene_dense.mvs", "scene_mesh.ply",
                                                             "scene_mesh_refine.ply", "scene_textured.obj"))
     if not scene.exists():
@@ -219,7 +219,7 @@ def scan(src: str | Path, out: str | Path, cfg: ScanConfig | None = None) -> dic
 
 
 def _sfm_stats(colmap: str, model: Path, log: Path) -> dict:
-    res = subprocess.run([colmap, "model_analyzer", "--path", str(model)], capture_output=True, text=True)
+    res = subprocess.run([colmap, "model_analyzer", "--path", str(model)], check=False, capture_output=True, text=True)
     stats = {}
     for line in (res.stdout + res.stderr).splitlines():
         for key in ("Registered images", "Points", "Mean reprojection error", "Mean track length"):

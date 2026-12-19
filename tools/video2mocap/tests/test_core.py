@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from synth import add_noise, stand, walk
 
 from video2mocap import quat
 from video2mocap.io.bvh import read_bvh, write_bvh
@@ -11,8 +12,6 @@ from video2mocap.process.ik import two_bone_ik
 from video2mocap.qa.metrics import foot_skate, jitter
 from video2mocap.qa.review import select_keyframes
 from video2mocap.rigs import TEST_HUMANOID_PROFILE
-
-from synth import add_noise, stand, walk
 
 RNG = np.random.default_rng(42)
 
