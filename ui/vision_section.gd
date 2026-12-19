@@ -154,11 +154,11 @@ func _connect_color_dropdown(dropdown: OptionButton, group_name: String) -> void
 	if not is_instance_valid(dropdown):
 		return
 
-	dropdown.mouse_entered.connect(
-		func() -> void:
-			set_preview_effects_active(true)
-			_switch_diorama_camera(group_name)
-	)
+	var on_preview_focus_or_hover: Callable = func() -> void:
+		set_preview_effects_active(true)
+		_switch_diorama_camera(group_name)
+	dropdown.mouse_entered.connect(on_preview_focus_or_hover)
+	dropdown.focus_entered.connect(on_preview_focus_or_hover)
 
 	dropdown.item_selected.connect(
 		func(index: int) -> void:
