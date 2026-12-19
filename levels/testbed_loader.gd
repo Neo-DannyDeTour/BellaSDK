@@ -145,4 +145,4 @@ func _launch_scene_directly(scene_path: String) -> void:
 		return
 
 	if is_instance_valid(graphics_mgr) and graphics_mgr.has_method(&"commit_gameplay_pipeline"):
-		graphics_mgr.call_deferred(&"commit_gameplay_pipeline")
+		Callable(graphics_mgr, &"commit_gameplay_pipeline").call_deferred()

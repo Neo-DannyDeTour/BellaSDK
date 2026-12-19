@@ -141,15 +141,6 @@ const COLOR_LIQUID_LOW: Color = Color(0.58, 0.06, 0.04, 0.42)
 @export var depleted_label: Label3D
 
 @export_category("Procedural Conduit")
-## Legacy segment count kept for inspector compatibility.
-@export var segment_count: int = 15
-
-## Legacy fallback color kept for inspector compatibility.
-@export var tentacle_color: Color = Color(0.3, 0.1, 0.4)
-
-## Legacy radial thickness kept for inspector compatibility.
-@export var thickness: float = 0.034
-
 ## Maximum physical reach in meters the tentacle can extend toward targets.
 @export var max_reach: float = 2.0
 

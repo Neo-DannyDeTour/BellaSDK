@@ -36,16 +36,26 @@ const DEBRIS_LIFETIME_SEC: float = 2.5
 ## Controls whether glass can shatter (BREAKABLE) or only crack (ARMORED).
 @export var mode: GlassMode = GlassMode.BREAKABLE:
 	set(value):
+		var changed: bool = mode != value
 		mode = value
 		if is_inside_tree():
 			_sync_mode_uniform()
+			if changed and not Engine.is_editor_hint():
+				if mode == GlassMode.ARMORED:
+					_cancel_voronoi_precompute()
+				elif not _is_subdivided and not _is_broken:
+					_schedule_voronoi_precompute()
 
 ## Dimensions of the glass pane in world units.
 @export var size: Vector2 = Vector2(1.5, 2.0):
 	set(value):
-		size = value.clamp(Vector2(0.1, 0.1), Vector2(16.0, 16.0))
+		var next_size: Vector2 = value.clamp(Vector2(0.1, 0.1), Vector2(16.0, 16.0))
+		var changed: bool = not size.is_equal_approx(next_size)
+		size = next_size
 		if is_inside_tree():
 			_resize_resources()
+			if changed and not _is_subdivided and not _is_broken:
+				_restart_voronoi_precompute()
 
 ## Hit points before a BREAKABLE glass pane breaches on first hit.
 @export_range(1.0, 500.0, 1.0) var max_health: float = 50.0:
@@ -93,6 +103,21 @@ var _shards_base_mat: Material = null
 ## Generated Voronoi shard records; each entry is a typed Dictionary.
 var _shards: Array[Dictionary] = []
 
+## Active [WorkerThreadPool] task ID for background Voronoi precomputation (-1 when idle).
+var _precompute_task_id: int = -1
+
+## Isolated result container written only by the worker task and read after task completion.
+var _precompute_result_box: Dictionary = {}
+
+## Cached pure-math Voronoi layout produced by the background worker for [member size].
+var _precomputed_voronoi: Dictionary = {}
+
+## Profiling counter tracking merged shard mesh rebuilds since last repair.
+var _mesh_rebuild_count: int = 0
+
+## Profiling counter tracking [ConvexPolygonShape3D] hull cooks since last repair.
+var _convex_hull_cook_count: int = 0
+
 ## Quad mesh instance rendering the intact transparent/armored glass shader.
 @onready var _glass_quad: MeshInstance3D = $Quad as MeshInstance3D
 
@@ -134,10 +159,13 @@ func _ready() -> void:
 		return
 
 	Utilities.safe_connect(_impact_area.body_entered, _on_impact_body_entered)
+	if mode == GlassMode.BREAKABLE:
+		_schedule_voronoi_precompute()
 
 
-## Disconnects area signals and kills active [Tween] on tree exit.
+## Disconnects area signals, waits for background precomputation, and kills active [Tween].
 func _exit_tree() -> void:
+	_cancel_voronoi_precompute()
 	Utilities.safe_kill_tween(_crack_tween)
 	if not Engine.is_editor_hint() and is_instance_valid(_impact_area):
 		if _impact_area.body_entered.is_connected(_on_impact_body_entered):
@@ -221,12 +249,15 @@ func shatter(hit_position: Vector3 = Vector3.ZERO, hit_dir: Vector3 = Vector3.ZE
 
 ## Restores glass pane to intact, uncracked state and clears any Voronoi shards.
 func repair_glass() -> void:
+	_cancel_voronoi_precompute()
 	Utilities.safe_kill_tween(_crack_tween)
 	_clear_shards()
 	_is_broken = false
 	_is_subdivided = false
 	_health = max_health
 	_crack_intensity = 0.0
+	_mesh_rebuild_count = 0
+	_convex_hull_cook_count = 0
 	if is_instance_valid(_glass_quad):
 		_glass_quad.visible = true
 		_glass_quad.set_instance_shader_parameter(PARAM_CRACK_INTENSITY, 0.0)
@@ -234,6 +265,8 @@ func repair_glass() -> void:
 		_collision_shape.set_deferred(&"disabled", false)
 	if is_instance_valid(_impact_area):
 		_impact_area.set_deferred(&"monitoring", true)
+	if is_inside_tree() and not Engine.is_editor_hint() and mode == GlassMode.BREAKABLE:
+		_schedule_voronoi_precompute()
 	print("DestructibleGlass: repaired")
 
 
@@ -337,14 +370,18 @@ func _fracture_at(world_pos: Vector3, hit_dir: Vector3, hit_radius: float) -> vo
 		clampf(local_3d.y, -size.y * 0.5, size.y * 0.5)
 	)
 	var first_breach: bool = not _is_broken
+	var was_subdivided: bool = _is_subdivided
 	_is_broken = true
 	Utilities.safe_kill_tween(_crack_tween)
 
-	if not _is_subdivided:
+	if not was_subdivided:
 		_subdivide_into_shards(local_xy)
 
 	var broken_indices: Array[int] = _collect_hit_shards(local_xy, hit_radius)
 	if broken_indices.is_empty():
+		if not was_subdivided:
+			_create_surviving_shard_colliders()
+			_rebuild_merged_shards_mesh()
 		return
 
 	for idx: int in broken_indices:
@@ -354,6 +391,9 @@ func _fracture_at(world_pos: Vector3, hit_dir: Vector3, hit_radius: float) -> vo
 	for idx: int in detached_indices:
 		_shards[idx][&"alive"] = false
 		broken_indices.append(idx)
+
+	if not was_subdivided:
+		_create_surviving_shard_colliders()
 
 	var debris_budget: int = MAX_DEBRIS_PER_HIT
 	var impulse_dir: Vector3 = (
@@ -381,7 +421,156 @@ func _fracture_at(world_pos: Vector3, hit_dir: Vector3, hit_radius: float) -> vo
 		glass_broken.emit(world_pos, hit_dir)
 
 
-## Builds merged Voronoi shard mesh and per-shard convex colliders, hiding intact quad/collider.
+## Schedules background Voronoi precomputation on [WorkerThreadPool] for BREAKABLE panes.
+func _schedule_voronoi_precompute() -> void:
+	if Engine.is_editor_hint() or mode == GlassMode.ARMORED:
+		return
+	if _precompute_task_id != -1:
+		return
+	var cached_size_raw: Variant = _precomputed_voronoi.get(&"size", Vector2.ZERO)
+	if (
+		not _precomputed_voronoi.is_empty()
+		and cached_size_raw is Vector2
+		and (cached_size_raw as Vector2).is_equal_approx(size)
+	):
+		return
+
+	var result_box: Dictionary = {}
+	_precompute_result_box = result_box
+	var rng_seed: int = randi()
+	_precompute_task_id = WorkerThreadPool.add_task(
+		_compute_voronoi_layout_task.bind(size, rng_seed, result_box)
+	)
+
+
+## Waits for any in-flight Voronoi worker task and stores its result if valid.
+func _wait_for_precompute_task() -> void:
+	if _precompute_task_id == -1:
+		return
+	WorkerThreadPool.wait_for_task_completion(_precompute_task_id)
+	_precompute_task_id = -1
+	if not _precompute_result_box.is_empty():
+		var layout_raw: Variant = _precompute_result_box.get(&"layout", {})
+		if layout_raw is Dictionary:
+			_precomputed_voronoi = layout_raw as Dictionary
+	_precompute_result_box = {}
+
+
+## Waits for any in-flight worker task and clears cached Voronoi precomputation data.
+func _cancel_voronoi_precompute() -> void:
+	_wait_for_precompute_task()
+	_precomputed_voronoi = {}
+
+
+## Waits for any in-flight task, clears cached geometry, and queues fresh precomputation.
+func _restart_voronoi_precompute() -> void:
+	_cancel_voronoi_precompute()
+	if not Engine.is_editor_hint() and mode == GlassMode.BREAKABLE:
+		_schedule_voronoi_precompute()
+
+
+## Consumes the precomputed Voronoi layout (waiting if needed) or computes it synchronously.
+func _consume_precomputed_voronoi() -> Dictionary:
+	_wait_for_precompute_task()
+	var cached_size_raw: Variant = _precomputed_voronoi.get(&"size", Vector2.ZERO)
+	if (
+		not _precomputed_voronoi.is_empty()
+		and cached_size_raw is Vector2
+		and (cached_size_raw as Vector2).is_equal_approx(size)
+	):
+		var layout: Dictionary = _precomputed_voronoi
+		_precomputed_voronoi = {}
+		return layout
+	_precomputed_voronoi = {}
+	return _compute_voronoi_layout(size, randi())
+
+
+## Worker-thread entry point computing pure-math Voronoi geometry into [param result_box].
+static func _compute_voronoi_layout_task(
+	pane_size: Vector2, rng_seed: int, result_box: Dictionary
+) -> void:
+	result_box[&"layout"] = _compute_voronoi_layout(pane_size, rng_seed)
+
+
+## Computes base Voronoi cells, centroids, perimeter flags, and O(N*V) adjacency off-thread.
+static func _compute_voronoi_layout(pane_size: Vector2, rng_seed: int) -> Dictionary:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = rng_seed
+	var seeds: PackedVector2Array = _generate_base_voronoi_seeds(pane_size, rng)
+	var half_size: Vector2 = pane_size * 0.5
+	var seed_count: int = seeds.size()
+
+	var seed_to_cell: PackedInt32Array = PackedInt32Array()
+	seed_to_cell.resize(seed_count)
+	seed_to_cell.fill(-1)
+
+	var cells: Array[Dictionary] = []
+	for i: int in range(seed_count):
+		var clipped: Dictionary = _clip_voronoi_cell_with_owners(i, seeds, half_size)
+		var poly_raw: Variant = clipped.get(&"poly", PackedVector2Array())
+		var poly: PackedVector2Array = (
+			poly_raw as PackedVector2Array
+			if poly_raw is PackedVector2Array
+			else PackedVector2Array()
+		)
+		if poly.size() < 3:
+			continue
+		var owners_raw: Variant = clipped.get(&"owners", PackedInt32Array())
+		var owners: PackedInt32Array = (
+			owners_raw as PackedInt32Array if owners_raw is PackedInt32Array else PackedInt32Array()
+		)
+		var center: Vector2 = Vector2.ZERO
+		var is_perimeter: bool = false
+		for v: Vector2 in poly:
+			center += v
+			if absf(v.x) >= half_size.x - 0.003 or absf(v.y) >= half_size.y - 0.003:
+				is_perimeter = true
+		center /= float(poly.size())
+
+		var cell_idx: int = cells.size()
+		seed_to_cell[i] = cell_idx
+		var empty_neighbors: Array[int] = []
+		(
+			cells
+			. append(
+				{
+					&"seed": seeds[i],
+					&"poly": poly,
+					&"edge_owners": owners,
+					&"center": center,
+					&"is_perimeter": is_perimeter,
+					&"neighbors": empty_neighbors,
+				}
+			)
+		)
+
+	# Remap edge owners from seed indices to cell indices and populate symmetric O(N*V) adjacency.
+	var cell_count: int = cells.size()
+	for ci: int in range(cell_count):
+		var cell: Dictionary = cells[ci]
+		var owners: PackedInt32Array = cell[&"edge_owners"] as PackedInt32Array
+		var n_ci: Array[int] = cell[&"neighbors"]
+		for ei: int in range(owners.size()):
+			var raw_owner: int = owners[ei]
+			if raw_owner < 0 or raw_owner >= seed_count:
+				owners[ei] = -1
+				continue
+			var nb_cell: int = seed_to_cell[raw_owner]
+			if nb_cell < 0 or nb_cell == ci:
+				owners[ei] = -1
+				continue
+			owners[ei] = nb_cell
+			if not n_ci.has(nb_cell):
+				n_ci.append(nb_cell)
+			var n_nb: Array[int] = cells[nb_cell][&"neighbors"]
+			if not n_nb.has(ci):
+				n_nb.append(ci)
+		cell[&"edge_owners"] = owners
+
+	return {&"size": pane_size, &"cells": cells}
+
+
+## Builds shard metadata from precomputed Voronoi layout and refines only the impacted cell.
 func _subdivide_into_shards(focus_xy: Vector2) -> void:
 	_is_subdivided = true
 	if is_instance_valid(_glass_quad):
@@ -399,67 +588,249 @@ func _subdivide_into_shards(focus_xy: Vector2) -> void:
 	_shards_mesh_inst.set_instance_shader_parameter(PARAM_USE_VERTEX_CRACK, 1.0)
 	add_child(_shards_mesh_inst)
 
-	var seeds: PackedVector2Array = _generate_voronoi_seeds(focus_xy)
-	var half_size: Vector2 = size * 0.5
 	_shards_base_mat = null
 	if is_instance_valid(_glass_quad) and is_instance_valid(_glass_quad.mesh):
 		_shards_base_mat = _glass_quad.mesh.surface_get_material(0)
 
-	var polys: Array[PackedVector2Array] = []
-	for i: int in range(seeds.size()):
-		var poly: PackedVector2Array = _clip_voronoi_cell(i, seeds, half_size)
-		if poly.size() >= 3:
-			polys.append(poly)
+	var layout: Dictionary = _consume_precomputed_voronoi()
+	var cells_raw: Variant = layout.get(&"cells", [])
+	var cells: Array = cells_raw as Array if cells_raw is Array else []
 
 	_shards.clear()
-	for poly: PackedVector2Array in polys:
-		var shard: Dictionary = _create_shard_entry(poly, half_size)
-		_shards.append(shard)
+	for cell_raw: Variant in cells:
+		if not (cell_raw is Dictionary):
+			continue
+		var cell: Dictionary = cell_raw as Dictionary
+		var neighbors_copy: Array[int] = []
+		var src_neighbors_raw: Variant = cell.get(&"neighbors", [])
+		if src_neighbors_raw is Array:
+			for n_raw: Variant in src_neighbors_raw as Array:
+				if n_raw is int:
+					neighbors_copy.append(n_raw as int)
+		(
+			_shards
+			. append(
+				{
+					&"seed": cell.get(&"seed", Vector2.ZERO),
+					&"poly": cell.get(&"poly", PackedVector2Array()),
+					&"edge_owners": cell.get(&"edge_owners", PackedInt32Array()),
+					&"center": cell.get(&"center", Vector2.ZERO),
+					&"is_perimeter": bool(cell.get(&"is_perimeter", false)),
+					&"neighbors": neighbors_copy,
+					&"alive": true,
+					&"crack": _crack_intensity,
+					&"impact_uv": _impact_uv,
+					&"col": null,
+				}
+			)
+		)
 
-	_build_shard_adjacency()
-	_rebuild_merged_shards_mesh()
+	_refine_impacted_cell(focus_xy, size * 0.5)
 
 
-## Generates jittered grid seeds plus radial seeds around [param focus_xy] for organic shards.
-func _generate_voronoi_seeds(focus_xy: Vector2) -> PackedVector2Array:
+## Refines only the single Voronoi cell containing [param focus_xy] into local radial splinters.
+func _refine_impacted_cell(focus_xy: Vector2, half_size: Vector2) -> void:
+	if _shards.is_empty():
+		return
+
+	var hit_cell_idx: int = -1
+	var best_dist_sq: float = INF
+	for i: int in range(_shards.size()):
+		var seed_raw: Variant = _shards[i].get(&"seed", _shards[i].get(&"center", Vector2.ZERO))
+		var seed_pt: Vector2 = seed_raw as Vector2 if seed_raw is Vector2 else Vector2.ZERO
+		var d_sq: float = seed_pt.distance_squared_to(focus_xy)
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
+			hit_cell_idx = i
+
+	if hit_cell_idx < 0:
+		return
+
+	var hit_cell: Dictionary = _shards[hit_cell_idx]
+	var hit_poly_raw: Variant = hit_cell.get(&"poly", PackedVector2Array())
+	if not (hit_poly_raw is PackedVector2Array):
+		return
+	var hit_poly: PackedVector2Array = hit_poly_raw as PackedVector2Array
+	if hit_poly.size() < 3:
+		return
+	var hit_owners_raw: Variant = hit_cell.get(&"edge_owners", PackedInt32Array())
+	var hit_owners: PackedInt32Array = (
+		hit_owners_raw as PackedInt32Array
+		if hit_owners_raw is PackedInt32Array
+		else PackedInt32Array()
+	)
+	if hit_owners.size() != hit_poly.size():
+		return
+
+	var max_vertex_dist: float = 0.0
+	for v: Vector2 in hit_poly:
+		max_vertex_dist = maxf(max_vertex_dist, v.distance_to(focus_xy))
+	var radial_r: float = clampf(
+		minf(minf(size.x, size.y) * 0.25, break_radius * 0.7),
+		0.03,
+		maxf(max_vertex_dist * 0.65, 0.03)
+	)
+
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.randomize()
+	var local_seeds: PackedVector2Array = PackedVector2Array([focus_xy])
+	for k: int in range(5):
+		var angle: float = (TAU / 5.0) * float(k) + rng.randf_range(-0.25, 0.25)
+		var pt: Vector2 = focus_xy + Vector2(cos(angle), sin(angle)) * radial_r
+		pt.x = clampf(pt.x, -half_size.x * 0.98, half_size.x * 0.98)
+		pt.y = clampf(pt.y, -half_size.y * 0.98, half_size.y * 0.98)
+		local_seeds.append(pt)
 
-	var area: float = size.x * size.y
+	var sub_polys: Array[PackedVector2Array] = []
+	var sub_owners_list: Array[PackedInt32Array] = []
+	var sub_seed_indices: Array[int] = []
+	var local_count: int = local_seeds.size()
+
+	for k: int in range(local_count):
+		var poly: PackedVector2Array = hit_poly
+		var owners: PackedInt32Array = hit_owners
+		var p_k: Vector2 = local_seeds[k]
+		for m: int in range(local_count):
+			if m == k:
+				continue
+			var p_m: Vector2 = local_seeds[m]
+			var normal: Vector2 = p_m - p_k
+			if normal.length_squared() < 0.000001:
+				continue
+			var mid: Vector2 = (p_k + p_m) * 0.5
+			var res: Dictionary = _clip_polygon_half_plane_with_owners(
+				poly, owners, normal, mid.dot(normal), -(m + 2)
+			)
+			poly = res[&"poly"] as PackedVector2Array
+			owners = res[&"owners"] as PackedInt32Array
+			if poly.size() < 3:
+				break
+		if poly.size() >= 3:
+			sub_polys.append(poly)
+			sub_owners_list.append(owners)
+			sub_seed_indices.append(k)
+
+	if sub_polys.size() < 2:
+		return
+
+	# Remove old hit_cell_idx from its former neighbors' adjacency lists.
+	var old_neighbors_raw: Variant = hit_cell.get(&"neighbors", [])
+	if old_neighbors_raw is Array:
+		for nb_raw: Variant in old_neighbors_raw as Array:
+			if nb_raw is int:
+				var nb_idx: int = nb_raw as int
+				if nb_idx >= 0 and nb_idx < _shards.size():
+					var nb_list: Array[int] = _shards[nb_idx][&"neighbors"]
+					nb_list.erase(hit_cell_idx)
+
+	# Map each surviving local seed index to its global shard index.
+	var local_to_shard: Dictionary = {}
+	var new_shard_indices: Array[int] = []
+	for s: int in range(sub_polys.size()):
+		var shard_idx: int = hit_cell_idx if s == 0 else _shards.size()
+		local_to_shard[sub_seed_indices[s]] = shard_idx
+		new_shard_indices.append(shard_idx)
+		var sub_poly: PackedVector2Array = sub_polys[s]
+		var center: Vector2 = Vector2.ZERO
+		var is_perimeter: bool = false
+		for v: Vector2 in sub_poly:
+			center += v
+			if absf(v.x) >= half_size.x - 0.003 or absf(v.y) >= half_size.y - 0.003:
+				is_perimeter = true
+		center /= float(sub_poly.size())
+
+		var empty_neighbors: Array[int] = []
+		var entry: Dictionary = {
+			&"seed": local_seeds[sub_seed_indices[s]],
+			&"poly": sub_poly,
+			&"edge_owners": sub_owners_list[s],
+			&"center": center,
+			&"is_perimeter": is_perimeter,
+			&"neighbors": empty_neighbors,
+			&"alive": true,
+			&"crack": _crack_intensity,
+			&"impact_uv": _impact_uv,
+			&"col": null,
+		}
+		if s == 0:
+			_shards[hit_cell_idx] = entry
+		else:
+			_shards.append(entry)
+
+	# Rebuild adjacency only for the newly created sub-cells and their external neighbors.
+	for s: int in range(new_shard_indices.size()):
+		var shard_idx: int = new_shard_indices[s]
+		var owners: PackedInt32Array = _shards[shard_idx][&"edge_owners"] as PackedInt32Array
+		var n_s: Array[int] = _shards[shard_idx][&"neighbors"]
+		for ei: int in range(owners.size()):
+			var raw_owner: int = owners[ei]
+			var target_idx: int = -1
+			if raw_owner >= 0 and raw_owner < _shards.size():
+				target_idx = raw_owner
+			elif raw_owner <= -2:
+				var sibling_local: int = -(raw_owner + 2)
+				var mapped_raw: Variant = local_to_shard.get(sibling_local, -1)
+				target_idx = mapped_raw as int if mapped_raw is int else -1
+			if target_idx < 0 or target_idx == shard_idx:
+				owners[ei] = -1
+				continue
+			owners[ei] = target_idx
+			if not n_s.has(target_idx):
+				n_s.append(target_idx)
+			var n_t: Array[int] = _shards[target_idx][&"neighbors"]
+			if not n_t.has(shard_idx):
+				n_t.append(shard_idx)
+		_shards[shard_idx][&"edge_owners"] = owners
+
+
+## Creates static [CollisionShape3D] nodes and cooks convex hulls only for surviving shards.
+func _create_surviving_shard_colliders() -> void:
+	for shard: Dictionary in _shards:
+		if not bool(shard.get(&"alive", false)):
+			continue
+		if shard.get(&"col", null) != null:
+			continue
+		var poly_raw: Variant = shard.get(&"poly", PackedVector2Array())
+		if not (poly_raw is PackedVector2Array):
+			continue
+		var poly: PackedVector2Array = poly_raw as PackedVector2Array
+		if poly.size() < 3:
+			continue
+		var col_shape: CollisionShape3D = CollisionShape3D.new()
+		col_shape.shape = _build_shard_convex_shape(poly)
+		_glass_body.add_child(col_shape)
+		shard[&"col"] = col_shape
+
+
+## Generates jittered grid Voronoi seeds for [param pane_size] using pure math.
+static func _generate_base_voronoi_seeds(
+	pane_size: Vector2, rng: RandomNumberGenerator
+) -> PackedVector2Array:
+	var area: float = pane_size.x * pane_size.y
 	var target_count: int = clampi(int(round(area * 12.0)), 14, 48)
-	var aspect: float = size.x / maxf(size.y, 0.01)
+	var aspect: float = pane_size.x / maxf(pane_size.y, 0.01)
 	var cols: int = maxi(int(round(sqrt(float(target_count) * aspect))), 3)
 	var rows: int = maxi(int(round(float(target_count) / float(cols))), 3)
 
-	var cell_w: float = size.x / float(cols)
-	var cell_h: float = size.y / float(rows)
+	var cell_w: float = pane_size.x / float(cols)
+	var cell_h: float = pane_size.y / float(rows)
 	var seeds: PackedVector2Array = PackedVector2Array()
 
 	for r: int in range(rows):
 		for c: int in range(cols):
-			var base_x: float = -size.x * 0.5 + (float(c) + 0.5) * cell_w
-			var base_y: float = -size.y * 0.5 + (float(r) + 0.5) * cell_h
+			var base_x: float = -pane_size.x * 0.5 + (float(c) + 0.5) * cell_w
+			var base_y: float = -pane_size.y * 0.5 + (float(r) + 0.5) * cell_h
 			var jx: float = rng.randf_range(-0.35, 0.35) * cell_w
 			var jy: float = rng.randf_range(-0.35, 0.35) * cell_h
 			seeds.append(Vector2(base_x + jx, base_y + jy))
 
-	# Add radial cluster around impact point for finer local splinters.
-	var radial_r: float = minf(minf(size.x, size.y) * 0.25, break_radius * 0.7)
-	seeds.append(focus_xy)
-	for k: int in range(5):
-		var angle: float = (TAU / 5.0) * float(k) + rng.randf_range(-0.25, 0.25)
-		var pt: Vector2 = focus_xy + Vector2(cos(angle), sin(angle)) * radial_r
-		pt.x = clampf(pt.x, -size.x * 0.48, size.x * 0.48)
-		pt.y = clampf(pt.y, -size.y * 0.48, size.y * 0.48)
-		seeds.append(pt)
-
 	return seeds
 
 
-## Clips pane rectangle against bisector half-planes of all other Voronoi seeds.
-func _clip_voronoi_cell(
+## Clips pane rectangle against bisector half-planes while tracking per-edge neighbor ownership.
+static func _clip_voronoi_cell_with_owners(
 	seed_idx: int, seeds: PackedVector2Array, half_size: Vector2
-) -> PackedVector2Array:
+) -> Dictionary:
 	var poly: PackedVector2Array = PackedVector2Array(
 		[
 			Vector2(-half_size.x, -half_size.y),
@@ -468,6 +839,7 @@ func _clip_voronoi_cell(
 			Vector2(-half_size.x, half_size.y)
 		]
 	)
+	var owners: PackedInt32Array = PackedInt32Array([-1, -1, -1, -1])
 	var p_i: Vector2 = seeds[seed_idx]
 	for j: int in range(seeds.size()):
 		if j == seed_idx:
@@ -477,66 +849,72 @@ func _clip_voronoi_cell(
 		if normal.length_squared() < 0.000001:
 			continue
 		var mid: Vector2 = (p_i + p_j) * 0.5
-		poly = _clip_polygon_half_plane(poly, normal, mid.dot(normal))
+		var res: Dictionary = _clip_polygon_half_plane_with_owners(
+			poly, owners, normal, mid.dot(normal), j
+		)
+		poly = res[&"poly"] as PackedVector2Array
+		owners = res[&"owners"] as PackedInt32Array
 		if poly.size() < 3:
-			return PackedVector2Array()
-	return poly
+			return {&"poly": PackedVector2Array(), &"owners": PackedInt32Array()}
+	return {&"poly": poly, &"owners": owners}
 
 
-## Sutherland-Hodgman clip of convex [param poly] keeping points with p.dot(normal) <= d.
-func _clip_polygon_half_plane(
-	poly: PackedVector2Array, normal: Vector2, d: float
-) -> PackedVector2Array:
-	var out: PackedVector2Array = PackedVector2Array()
+## Sutherland-Hodgman clip keeping p.dot(normal) <= d and preserving per-edge owner indices.
+static func _clip_polygon_half_plane_with_owners(
+	poly: PackedVector2Array, owners: PackedInt32Array, normal: Vector2, d: float, clip_owner: int
+) -> Dictionary:
+	var out_poly: PackedVector2Array = PackedVector2Array()
+	var out_owners: PackedInt32Array = PackedInt32Array()
 	var count: int = poly.size()
 	if count == 0:
-		return out
+		return {&"poly": out_poly, &"owners": out_owners}
+
 	for i: int in range(count):
-		var curr: Vector2 = poly[i]
-		var prev: Vector2 = poly[(i - 1 + count) % count]
-		var curr_in: bool = curr.dot(normal) <= d
-		var prev_in: bool = prev.dot(normal) <= d
-		if curr_in != prev_in:
-			var denom: float = (curr - prev).dot(normal)
-			if absf(denom) > 0.000001:
-				var t: float = clampf((d - prev.dot(normal)) / denom, 0.0, 1.0)
-				out.append(prev.lerp(curr, t))
-		if curr_in:
-			out.append(curr)
-	return out
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % count]
+		var edge_owner: int = owners[i]
+		var da: float = a.dot(normal) - d
+		var db: float = b.dot(normal) - d
+		var a_in: bool = da <= 0.0
+		var b_in: bool = db <= 0.0
 
+		if a_in and b_in:
+			out_poly.append(a)
+			out_owners.append(edge_owner)
+		elif a_in and not b_in:
+			out_poly.append(a)
+			out_owners.append(edge_owner)
+			var denom_exit: float = db - da
+			if absf(denom_exit) > 0.000001:
+				var t_exit: float = clampf(-da / denom_exit, 0.0, 1.0)
+				out_poly.append(a.lerp(b, t_exit))
+				out_owners.append(clip_owner)
+		elif not a_in and b_in:
+			var denom_enter: float = db - da
+			if absf(denom_enter) > 0.000001:
+				var t_enter: float = clampf(-da / denom_enter, 0.0, 1.0)
+				out_poly.append(a.lerp(b, t_enter))
+				out_owners.append(edge_owner)
 
-## Creates collider and metadata dictionary for a single Voronoi polygon shard.
-func _create_shard_entry(poly: PackedVector2Array, half_size: Vector2) -> Dictionary:
-	var center: Vector2 = Vector2.ZERO
-	var is_perimeter: bool = false
-	for v: Vector2 in poly:
-		center += v
-		if absf(v.x) >= half_size.x - 0.003 or absf(v.y) >= half_size.y - 0.003:
-			is_perimeter = true
-	center /= float(poly.size())
+	# Prune zero-length edges so degenerate intersections do not create phantom neighbors.
+	var clean_poly: PackedVector2Array = PackedVector2Array()
+	var clean_owners: PackedInt32Array = PackedInt32Array()
+	var out_count: int = out_poly.size()
+	for k: int in range(out_count):
+		var curr: Vector2 = out_poly[k]
+		var next_pt: Vector2 = out_poly[(k + 1) % out_count]
+		if curr.distance_squared_to(next_pt) > 0.00000001:
+			clean_poly.append(curr)
+			clean_owners.append(out_owners[k])
 
-	var col_shape: CollisionShape3D = CollisionShape3D.new()
-	col_shape.shape = _build_shard_convex_shape(poly)
-	_glass_body.add_child(col_shape)
-
-	var empty_neighbors: Array[int] = []
-	return {
-		&"poly": poly,
-		&"center": center,
-		&"is_perimeter": is_perimeter,
-		&"neighbors": empty_neighbors,
-		&"alive": true,
-		&"crack": _crack_intensity,
-		&"impact_uv": _impact_uv,
-		&"col": col_shape,
-	}
+	return {&"poly": clean_poly, &"owners": clean_owners}
 
 
 ## Rebuilds the single merged [ArrayMesh] for all alive Voronoi shards in one draw call.
 func _rebuild_merged_shards_mesh() -> void:
 	if not is_instance_valid(_shards_mesh_inst):
 		return
+	_mesh_rebuild_count += 1
 
 	var verts: PackedVector3Array = PackedVector3Array()
 	var normals: PackedVector3Array = PackedVector3Array()
@@ -639,6 +1017,7 @@ func _build_shard_array_mesh(poly: PackedVector2Array, base_mat: Material) -> Ar
 
 ## Builds an extruded thin [ConvexPolygonShape3D] for a 2D Voronoi shard polygon.
 func _build_shard_convex_shape(poly: PackedVector2Array) -> ConvexPolygonShape3D:
+	_convex_hull_cook_count += 1
 	var pts: PackedVector3Array = PackedVector3Array()
 	for v: Vector2 in poly:
 		pts.append(Vector3(v.x, v.y, GLASS_HALF_THICKNESS))
@@ -646,39 +1025,6 @@ func _build_shard_convex_shape(poly: PackedVector2Array) -> ConvexPolygonShape3D
 	var shape: ConvexPolygonShape3D = ConvexPolygonShape3D.new()
 	shape.points = pts
 	return shape
-
-
-## Populates neighbor index lists for all Voronoi shards sharing at least two vertices.
-func _build_shard_adjacency() -> void:
-	var count: int = _shards.size()
-	for i: int in range(count):
-		var poly_i_raw: Variant = _shards[i].get(&"poly", PackedVector2Array())
-		var poly_i: PackedVector2Array = (
-			poly_i_raw if poly_i_raw is PackedVector2Array else PackedVector2Array()
-		)
-		for j: int in range(i + 1, count):
-			var poly_j_raw: Variant = _shards[j].get(&"poly", PackedVector2Array())
-			var poly_j: PackedVector2Array = (
-				poly_j_raw if poly_j_raw is PackedVector2Array else PackedVector2Array()
-			)
-			if _polys_share_edge(poly_i, poly_j):
-				var n_i: Array[int] = _shards[i][&"neighbors"]
-				var n_j: Array[int] = _shards[j][&"neighbors"]
-				n_i.append(j)
-				n_j.append(i)
-
-
-## Returns true if two convex polygons share at least two matching vertices.
-func _polys_share_edge(a: PackedVector2Array, b: PackedVector2Array) -> bool:
-	var shared: int = 0
-	for va: Vector2 in a:
-		for vb: Vector2 in b:
-			if va.distance_squared_to(vb) <= 0.00001:
-				shared += 1
-				if shared >= 2:
-					return true
-				break
-	return false
 
 
 ## Returns indices of alive shards within [param hit_radius] of [param local_xy] (min 1).
@@ -738,23 +1084,28 @@ func _collect_floating_shards() -> Array[int]:
 	return floating
 
 
-## Frees shard collider and optionally spawns falling [RigidBody3D] debris.
+## Frees shard collider and optionally spawns falling [RigidBody3D] debris reusing its hull.
 func _remove_shard(idx: int, spawn_debris: bool, impulse_dir: Vector3) -> void:
 	var shard: Dictionary = _shards[idx]
-	if spawn_debris:
-		_spawn_shard_debris(shard, impulse_dir)
-
+	var existing_shape: Shape3D = null
 	var col_raw: Variant = shard.get(&"col", null)
 	if col_raw is CollisionShape3D:
 		var cs: CollisionShape3D = col_raw as CollisionShape3D
 		if is_instance_valid(cs):
+			existing_shape = cs.shape
+			cs.shape = null
 			cs.set_deferred(&"disabled", true)
 			cs.queue_free()
 	shard[&"col"] = null
 
+	if spawn_debris:
+		_spawn_shard_debris(shard, impulse_dir, existing_shape)
+
 
 ## Spawns a lightweight falling [RigidBody3D] shard on Physics Layer 4 and auto-frees it.
-func _spawn_shard_debris(shard: Dictionary, impulse_dir: Vector3) -> void:
+func _spawn_shard_debris(
+	shard: Dictionary, impulse_dir: Vector3, existing_shape: Shape3D = null
+) -> void:
 	var host: Node = get_parent()
 	if not is_instance_valid(host) or not is_inside_tree():
 		return
@@ -784,7 +1135,9 @@ func _spawn_shard_debris(shard: Dictionary, impulse_dir: Vector3) -> void:
 	body.add_child(mi)
 
 	var cs: CollisionShape3D = CollisionShape3D.new()
-	cs.shape = _build_shard_convex_shape(poly)
+	cs.shape = (
+		existing_shape if is_instance_valid(existing_shape) else _build_shard_convex_shape(poly)
+	)
 	body.add_child(cs)
 
 	host.add_child(body)

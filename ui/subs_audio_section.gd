@@ -112,6 +112,33 @@ func _exit_tree() -> void:
 		Events.subtitle_bg_opacity_changed.disconnect(sync_external_subtitle_opacity)
 
 
+## Refreshes localized subtitle color dropdowns while preserving active selections.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		var prev_font: int = font_option_2.selected if is_instance_valid(font_option_2) else 0
+		var sub_color_dropdowns: Array[OptionButton] = [
+			sub_text_color_option, sub_bg_color_option, sub_speaker_color_option
+		]
+		var prev_colors: Array[int] = []
+		for dropdown: OptionButton in sub_color_dropdowns:
+			prev_colors.append(dropdown.selected if is_instance_valid(dropdown) else 0)
+		_populate_dropdowns()
+		if (
+			is_instance_valid(font_option_2)
+			and prev_font >= 0
+			and prev_font < font_option_2.get_item_count()
+		):
+			font_option_2.select(prev_font)
+		for i: int in range(sub_color_dropdowns.size()):
+			var dropdown: OptionButton = sub_color_dropdowns[i]
+			if (
+				is_instance_valid(dropdown)
+				and prev_colors[i] >= 0
+				and prev_colors[i] < dropdown.get_item_count()
+			):
+				dropdown.select(prev_colors[i])
+
+
 ## Populates [OptionButton] items for subtitle colors and typography.
 func _populate_dropdowns() -> void:
 	print("UI: Populating subtitle options dropdowns.")
@@ -127,7 +154,7 @@ func _populate_dropdowns() -> void:
 		if is_instance_valid(dropdown):
 			dropdown.clear()
 			for col: String in COLOR_NAMES:
-				dropdown.add_item(col)
+				dropdown.add_item(tr(col))
 
 
 ## Connects UI input signals for audio and subtitle controls.

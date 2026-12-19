@@ -181,7 +181,7 @@ func test_soundscape_zone_contracts() -> void:
 
 	var zone: SoundscapeZone = SOUNDSCAPE_ZONE_SCENE.instantiate() as SoundscapeZone
 	assert_not_null(zone)
-	zone.zone_size = Vector3(6.0, 4.0, 8.0)
+	zone.trigger_size = Vector3(6.0, 4.0, 8.0)
 	var data: SoundscapeData = SoundscapeData.new()
 	zone.soundscape = data
 	add_child_autofree(zone)

@@ -63,6 +63,7 @@ func _initialize() -> void:
 			root.add_child(_starter_node)
 
 	if not errors.is_empty():
+		_verified = true
 		for err_msg: String in errors:
 			push_error("FreshCloneBootCheck: " + err_msg)
 		quit(EXIT_FAILURE)

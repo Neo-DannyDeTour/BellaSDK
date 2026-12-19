@@ -5,6 +5,18 @@ extends Node
 ## Base directory path where Kenney input prompt icons are stored.
 const ICON_BASE_PATH: String = "res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/"
 
+## Event ID offset reserved for mouse buttons in chord serialization.
+const MOUSE_BUTTON_ID_OFFSET: int = 100000
+
+## Event ID offset reserved for joypad buttons in chord serialization.
+const JOYPAD_BUTTON_ID_OFFSET: int = 200000
+
+## Event ID offset reserved for signed joypad axes in chord serialization.
+const JOYPAD_AXIS_ID_OFFSET: int = 300000
+
+## Upper bound (exclusive) for encoded joypad axis IDs.
+const JOYPAD_AXIS_ID_LIMIT: int = 400000
+
 ## Cached textures mapped to avoid redundant lookups at 60 FPS.
 var _icon_cache: Dictionary[String, Texture2D] = {}
 
@@ -81,6 +93,13 @@ func get_event_icon(event: InputEvent) -> Texture2D:
 				possible_filenames.append("mouse_scroll_up.png")
 			MOUSE_BUTTON_WHEEL_DOWN:
 				possible_filenames.append("mouse_scroll_down.png")
+	elif event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event
+		possible_filenames.append("gamepad_button_%d.png" % int(joy_btn.button_index))
+	elif event is InputEventJoypadMotion:
+		var joy_motion: InputEventJoypadMotion = event
+		var dir_tag: String = "pos" if joy_motion.axis_value >= 0.0 else "neg"
+		possible_filenames.append("gamepad_axis_%d_%s.png" % [int(joy_motion.axis), dir_tag])
 
 	if possible_filenames.is_empty():
 		return null
@@ -97,9 +116,103 @@ func get_event_icon(event: InputEvent) -> Texture2D:
 	return null
 
 
+## Formats any [InputEvent] into a concise human-readable prompt label.
+func format_event_label(event: InputEvent) -> String:
+	if event == null:
+		return "???"
+	if event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event
+		return _format_joypad_button_label(joy_btn.button_index)
+	if event is InputEventJoypadMotion:
+		var joy_motion: InputEventJoypadMotion = event
+		return _format_joypad_motion_label(joy_motion.axis, joy_motion.axis_value)
+	return sanitize_key_name(event.as_text())
+
+
+## Maps a [JoyButton] index to a concise controller button label.
+func _format_joypad_button_label(button_index: JoyButton) -> String:
+	match button_index:
+		JOY_BUTTON_A:
+			return "A"
+		JOY_BUTTON_B:
+			return "B"
+		JOY_BUTTON_X:
+			return "X"
+		JOY_BUTTON_Y:
+			return "Y"
+		JOY_BUTTON_BACK:
+			return "Back"
+		JOY_BUTTON_GUIDE:
+			return "Guide"
+		JOY_BUTTON_START:
+			return "Start"
+		JOY_BUTTON_LEFT_STICK:
+			return "L3"
+		JOY_BUTTON_RIGHT_STICK:
+			return "R3"
+		JOY_BUTTON_LEFT_SHOULDER:
+			return "LB"
+		JOY_BUTTON_RIGHT_SHOULDER:
+			return "RB"
+		JOY_BUTTON_DPAD_UP:
+			return "D-Pad Up"
+		JOY_BUTTON_DPAD_DOWN:
+			return "D-Pad Down"
+		JOY_BUTTON_DPAD_LEFT:
+			return "D-Pad Left"
+		JOY_BUTTON_DPAD_RIGHT:
+			return "D-Pad Right"
+		JOY_BUTTON_MISC1:
+			return "Share"
+		JOY_BUTTON_PADDLE1:
+			return "P1"
+		JOY_BUTTON_PADDLE2:
+			return "P2"
+		JOY_BUTTON_PADDLE3:
+			return "P3"
+		JOY_BUTTON_PADDLE4:
+			return "P4"
+		JOY_BUTTON_TOUCHPAD:
+			return "Touchpad"
+		_:
+			return "Pad %d" % int(button_index)
+
+
+## Maps a [JoyAxis] and direction sign to a concise controller axis or trigger label.
+func _format_joypad_motion_label(axis: JoyAxis, axis_value: float) -> String:
+	var is_positive: bool = axis_value >= 0.0
+	match axis:
+		JOY_AXIS_LEFT_X:
+			return "L-Stick Right" if is_positive else "L-Stick Left"
+		JOY_AXIS_LEFT_Y:
+			return "L-Stick Down" if is_positive else "L-Stick Up"
+		JOY_AXIS_RIGHT_X:
+			return "R-Stick Right" if is_positive else "R-Stick Left"
+		JOY_AXIS_RIGHT_Y:
+			return "R-Stick Down" if is_positive else "R-Stick Up"
+		JOY_AXIS_TRIGGER_LEFT:
+			return "LT"
+		JOY_AXIS_TRIGGER_RIGHT:
+			return "RT"
+		_:
+			return "Axis %d %s" % [int(axis), "+" if is_positive else "-"]
+
+
 ## Formats a hardware input key into a clean string stripped of internal tags.
 func sanitize_key_name(raw_text: String) -> String:
 	print("InputHelper: Sanitizing raw key label string -> ", raw_text)
+	if raw_text.begins_with("Joypad Button "):
+		var btn_parts: PackedStringArray = raw_text.split(" ")
+		if btn_parts.size() >= 3 and btn_parts[2].is_valid_int():
+			return _format_joypad_button_label(int(btn_parts[2]) as JoyButton)
+	if raw_text.begins_with("Joypad Motion on Axis "):
+		var axis_rest: String = raw_text.trim_prefix("Joypad Motion on Axis ")
+		var axis_tokens: PackedStringArray = axis_rest.split(" ")
+		if axis_tokens.size() >= 1 and axis_tokens[0].is_valid_int():
+			var axis_idx: JoyAxis = int(axis_tokens[0]) as JoyAxis
+			var axis_val: float = -1.0 if raw_text.contains("with Value -") else 1.0
+			return _format_joypad_motion_label(axis_idx, axis_val)
+
 	var clean: String = raw_text
 	clean = clean.replace(" (Physical)", "")
 	clean = clean.replace(" - Physical", "")
@@ -125,9 +238,17 @@ func get_action_key_label(action: StringName) -> String:
 			for item: Variant in raw_keys:
 				if item is int:
 					var key_id: int = item
-					if key_id >= 100000:
+					if key_id >= JOYPAD_AXIS_ID_OFFSET and key_id < JOYPAD_AXIS_ID_LIMIT:
+						var raw_axis: int = key_id - JOYPAD_AXIS_ID_OFFSET
+						var axis: JoyAxis = int(raw_axis / 2.0) as JoyAxis
+						var axis_val: float = 1.0 if (raw_axis % 2) == 1 else -1.0
+						parts.append(_format_joypad_motion_label(axis, axis_val))
+					elif key_id >= JOYPAD_BUTTON_ID_OFFSET and key_id < JOYPAD_AXIS_ID_OFFSET:
+						var btn_idx: JoyButton = (key_id - JOYPAD_BUTTON_ID_OFFSET) as JoyButton
+						parts.append(_format_joypad_button_label(btn_idx))
+					elif key_id >= MOUSE_BUTTON_ID_OFFSET and key_id < JOYPAD_BUTTON_ID_OFFSET:
 						var mb: InputEventMouseButton = InputEventMouseButton.new()
-						mb.button_index = (key_id - 100000) as MouseButton
+						mb.button_index = (key_id - MOUSE_BUTTON_ID_OFFSET) as MouseButton
 						parts.append(sanitize_key_name(mb.as_text()))
 					else:
 						parts.append(sanitize_key_name(OS.get_keycode_string(key_id as Key)))
@@ -135,4 +256,4 @@ func get_action_key_label(action: StringName) -> String:
 				var gesture_meta: Variant = primary_ev.get_meta("gesture", "")
 				var sep: String = " → " if str(gesture_meta) == "ordered_chord" else " + "
 				return sep.join(parts)
-	return sanitize_key_name(primary_ev.as_text())
+	return format_event_label(primary_ev)

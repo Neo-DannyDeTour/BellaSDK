@@ -121,10 +121,12 @@ func _connect_signals() -> void:
 		region_option.item_selected.connect(_on_region_selected)
 
 
-## Applies locale code using [TranslationServer].
+## Applies locale code using [GlobalSettings] and [TranslationServer].
 func _apply_language(index: int) -> void:
 	print("GameplayPanel: Applying locale index -> ", index)
-	if index >= 0 and index < SUPPORTED_LOCALES.size():
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.apply_locale_by_index(index)
+	elif index >= 0 and index < SUPPORTED_LOCALES.size():
 		var target_locale: String = SUPPORTED_LOCALES[index]
 		TranslationServer.set_locale(target_locale)
 
@@ -174,6 +176,8 @@ func _on_crosshair_toggled(button_pressed: bool) -> void:
 func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Reduce motion changed -> ", button_pressed)
 	GlobalSettings.save_setting("Accessibility", "reduce_motion", button_pressed)
+	if is_instance_valid(Events) and Events.has_signal(&"reduce_motion_toggled"):
+		Events.reduce_motion_toggled.emit(button_pressed)
 
 
 ## Handles localization language selection.

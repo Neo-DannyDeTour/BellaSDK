@@ -321,13 +321,6 @@ static func set_diorama_active(tree: SceneTree, is_menu_active: bool) -> void:
 		diorama_vp.process_mode = Node.PROCESS_MODE_DISABLED
 
 
-## Backwards-compatible synchronous wrapper for legacy callers of apply_viewport_pipeline.
-static func apply_viewport_pipeline(
-	tree: SceneTree, main_viewport: Viewport, config: Dictionary
-) -> void:
-	apply_gameplay_pipeline(tree, main_viewport, config)
-
-
 ## Configures global SSAO, SSIL, shadow filter, and volumetric fog on [RenderingServer].
 static func _apply_server_filter_qualities(config: Dictionary, is_diorama: bool) -> void:
 	var filter_key: String = _get_str(config, "shadow_filter", VideoConfig.DEFAULT_SHADOW_FILTER)

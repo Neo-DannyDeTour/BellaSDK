@@ -57,6 +57,9 @@ jobs:
       - name: Run GDLint
         run: gdlint .
 
+      - name: Verify Typed Callable.call_deferred() Usage
+        run: python3 tools/scripts/check_typed_call_deferred.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
@@ -70,8 +73,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
-        with:
-          godot-version: "4.7.1"
 
       - name: Import Project Without Asset Stubs
         run: godot --headless --import
@@ -112,20 +113,15 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
-
-      - name: Install GUT Addon
-        shell: bash
-        run: |
-          git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
-          mkdir -p addons
-          cp -r /tmp/gut/addons/gut addons/
-          rm -rf /tmp/gut
+        with:
+          install-gut: "true"
+          gut-version: "v9.7.1"
 
       - name: Create Stub Files for Excluded Assets
         run: python3 .github/scripts/create_excluded_asset_stubs.py
 
       - name: Import Godot Assets & Build Class Cache
-        run: godot --headless --editor --quit-after 200
+        run: godot --headless --import
 
       - name: Run GUT Test Suite
         run: |
@@ -152,8 +148,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
-        with:
-          godot-version: "4.7.1"
 
       - name: Create Stub Files for Excluded Assets
         run: python3 .github/scripts/create_excluded_asset_stubs.py

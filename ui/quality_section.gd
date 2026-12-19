@@ -137,6 +137,13 @@ func _ready() -> void:
 	load_settings()
 
 
+## Refreshes localized dropdown labels while preserving active selections.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_populate_dropdowns()
+		load_settings()
+
+
 ## Synchronizes all quality widgets with saved settings without emitting signals.
 func load_settings() -> void:
 	print("QualitySection: Synchronizing quality UI with active configuration.")
@@ -312,15 +319,18 @@ func _init_button_map(mapping: Dictionary[String, Button]) -> Dictionary[String,
 func _populate_dropdowns() -> void:
 	vrs_options.clear()
 	for key: String in VideoConfig.VRS_MODES.keys():
-		vrs_options.add_item(key)
+		vrs_options.add_item(tr(key))
+		vrs_options.set_item_metadata(vrs_options.get_item_count() - 1, key)
 
 	aa_options.clear()
 	for key: String in VideoConfig.AA_MODES.keys():
-		aa_options.add_item(key)
+		aa_options.add_item(tr(key))
+		aa_options.set_item_metadata(aa_options.get_item_count() - 1, key)
 
 	anisotropy_options.clear()
 	for key: String in VideoConfig.ANISOTROPY_LEVELS.keys():
-		anisotropy_options.add_item(key)
+		anisotropy_options.add_item(tr(key))
+		anisotropy_options.set_item_metadata(anisotropy_options.get_item_count() - 1, key)
 
 
 ## Connects all quality buttons, checkboxes, dropdowns, and sliders.
@@ -456,7 +466,7 @@ func _on_occlusion_toggled(toggled_on: bool) -> void:
 
 ## Handles Variable Rate Shading dropdown selection.
 func _on_vrs_selected(index: int) -> void:
-	var label: String = vrs_options.get_item_text(index)
+	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(vrs_options, index)
 	print("QualitySection: Player selected VRS mode -> ", label)
 	GraphicsManager.set_setting("vrs_mode", label)
 	quality_settings_changed.emit()
@@ -464,7 +474,7 @@ func _on_vrs_selected(index: int) -> void:
 
 ## Handles Anti-Aliasing dropdown selection.
 func _on_aa_selected(index: int) -> void:
-	var label: String = aa_options.get_item_text(index)
+	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(aa_options, index)
 	print("QualitySection: Player selected AA mode -> ", label)
 	GraphicsManager.set_setting("aa_mode", label)
 	quality_settings_changed.emit()
@@ -472,7 +482,9 @@ func _on_aa_selected(index: int) -> void:
 
 ## Handles Anisotropic Filtering dropdown selection.
 func _on_anisotropy_selected(index: int) -> void:
-	var label: String = anisotropy_options.get_item_text(index)
+	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(
+		anisotropy_options, index
+	)
 	print("QualitySection: Player selected anisotropy -> ", label)
 	GraphicsManager.set_setting("anisotropy", label)
 	quality_settings_changed.emit()

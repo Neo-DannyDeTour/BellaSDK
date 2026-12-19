@@ -16,7 +16,6 @@ shader_parameter/swirl_strength = 8.0
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_drop"]
 render_priority = 0
 shader = ExtResource("3_drop")
-shader_parameter/drop_color = Color(0.75, 0.82, 0.9, 0.35)
 
 [sub_resource type="QuadMesh" id="QuadMesh_streak"]
 material = SubResource("ShaderMaterial_drop")
@@ -40,7 +39,7 @@ drop_shader = ExtResource("3_drop")
 
 [node name="RainParticles" type="GPUParticles3D" parent="." unique_id=111712293]
 emitting = false
-amount = 3000
+amount = 3072
 sub_emitter = NodePath("../SplashParticles")
 lifetime = 1.5
 visibility_aabb = AABB(-15, -10, -15, 30, 20, 30)

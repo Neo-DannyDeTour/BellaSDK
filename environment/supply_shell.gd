@@ -258,14 +258,12 @@ func _deploy_ammo_cargo() -> void:
 		get_tree().current_scene.add_child(ammo_crate)
 		ammo_crate.global_position = _target_transform.origin + offset
 
-		if ammo_crate is AmmoBox:
-			var box: AmmoBox = ammo_crate as AmmoBox
-			box.ammo_type = (
-				AmmoBox.AmmoArchetype.REVOLVER if i % 2 == 0 else AmmoBox.AmmoArchetype.SHOTGUN
-			)
+		if ammo_crate.get(&"ammo_type") != null:
+			var archetype_idx: int = 0 if i % 2 == 0 else 1
+			ammo_crate.set(&"ammo_type", archetype_idx)
 			print(
 				"SupplyShell: Deployed AmmoBox [",
-				box.ammo_type,
+				archetype_idx,
 				"] at ",
 				ammo_crate.global_position
 			)

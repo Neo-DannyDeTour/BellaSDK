@@ -196,7 +196,7 @@ func _apply_aoe_physics() -> void:
 			)
 			if not other_barrel.has_exploded:
 				if distance <= chain_reaction_threshold:
-					other_barrel.call_deferred(&"explode")
+					other_barrel.explode.call_deferred()
 				else:
 					other_barrel.apply_impulse(impulse)
 		else:

@@ -55,7 +55,8 @@ const SCENE_SMOKE_GRENADE: PackedScene = preload(
 
 ## Preloaded physical item [PackedScene] constants.
 const SCENE_GLIDER_ITEM: PackedScene = preload("res://interactables/glider_item.tscn")
-const SCENE_LEVER_STICK_ITEM: PackedScene = preload("res://interactables/lever_stick_item.tscn")
+## Optional physical item scene path resolved lazily via [AssetResolver].
+const SCENE_LEVER_STICK_ITEM_PATH: String = "res://interactables/lever_stick_item.tscn"
 
 ## Preloaded enemy [PackedScene] resources keyed by enemy identifier.
 const ENEMY_SCENES: Dictionary[String, PackedScene] = {
@@ -89,8 +90,12 @@ const OPTIONAL_WEAPON_SCENE_PATHS: Dictionary[String, String] = {
 ## Preloaded physical item [PackedScene] resources keyed by item identifier.
 const ITEM_SCENES: Dictionary[String, PackedScene] = {
 	"glider": SCENE_GLIDER_ITEM,
-	"lever": SCENE_LEVER_STICK_ITEM,
-	"lever_stick": SCENE_LEVER_STICK_ITEM,
+}
+
+## Optional physical item scene paths keyed by item identifier.
+const OPTIONAL_ITEM_SCENE_PATHS: Dictionary[String, String] = {
+	"lever": SCENE_LEVER_STICK_ITEM_PATH,
+	"lever_stick": SCENE_LEVER_STICK_ITEM_PATH,
 }
 
 ## Maps keycard identifier strings to system clearance identifier tokens.
@@ -840,7 +845,7 @@ func _cmd_give(args: PackedStringArray) -> void:
 		)
 		return
 
-	if ITEM_SCENES.has(item_name):
+	if ITEM_SCENES.has(item_name) or OPTIONAL_ITEM_SCENE_PATHS.has(item_name):
 		var player_node: Node3D = context.get_player()
 		if not is_instance_valid(player_node):
 			context.write("Player entity not found.", "red")
@@ -849,7 +854,13 @@ func _cmd_give(args: PackedStringArray) -> void:
 		if not is_instance_valid(tree) or not is_instance_valid(tree.current_scene):
 			context.write("Current scene tree invalid.", "red")
 			return
-		var packed_item: PackedScene = ITEM_SCENES[item_name]
+		var packed_item: PackedScene = null
+		if ITEM_SCENES.has(item_name):
+			packed_item = ITEM_SCENES[item_name]
+		elif OPTIONAL_ITEM_SCENE_PATHS.has(item_name):
+			packed_item = AssetResolver.get_scene(
+				OPTIONAL_ITEM_SCENE_PATHS[item_name], &"interactables_scenes"
+			)
 		if not is_instance_valid(packed_item):
 			context.write("Failed to load scene for item: " + item_name, "red")
 			return

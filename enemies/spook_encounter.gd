@@ -10,13 +10,6 @@ signal spook_spawned(spawn_pos: Vector3)
 ## Emitted when the spook vanishes after the player turns around.
 signal spook_vanished
 
-## Compatibility alias for [member show_in_game].
-var show_gizmo_in_game: bool:
-	get:
-		return show_in_game
-	set(value):
-		show_in_game = value
-
 @export_group("Spook Visuals & Variety")
 
 ## Primary texture displaying the horror entity silhouette.

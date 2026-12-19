@@ -111,11 +111,6 @@ func explode() -> void:
 	_schedule_lifecycle_cleanup()
 
 
-## Alias for [method explode] maintaining backwards compatibility.
-func detonate() -> void:
-	explode()
-
-
 ## Stops active emissions, restores initial component states, and cancels tweens.
 func reset() -> void:
 	_is_detonating = false
