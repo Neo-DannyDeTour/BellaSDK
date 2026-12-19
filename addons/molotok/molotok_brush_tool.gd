@@ -80,8 +80,7 @@ var _hovered_vert_idx: int = -1
 var _hovered_edge: Vector2i = Vector2i(-1, -1)
 var _hovered_face_idx: int = -1
 
-var _overlay_mesh_inst: MeshInstance3D = null
-var _overlay_mat: StandardMaterial3D = null
+var _overlay: MolotokOverlayHelper = MolotokOverlayHelper.new(&"MolotokBrushOverlay")
 
 var _create_dragging: bool = false
 var _create_start_pt: Vector3 = Vector3.ZERO
@@ -161,7 +160,7 @@ func set_mode(mode: int) -> void:
 	_cancel_active_drag(true)
 	_mode = target
 	if _mode == ToolMode.NONE or _mode == ToolMode.SELECT or _mode == ToolMode.PIPE:
-		_clear_overlay()
+		_overlay.clear()
 	mode_changed.emit(int(_mode))
 
 
@@ -555,7 +554,9 @@ func apply_arch_to_selected(
 	var old_cuts: Array[Dictionary] = _clone_dict_array(_selected_brush.cuts)
 	var new_cuts: Array[Dictionary] = _clone_dict_array(_selected_brush.cuts)
 	var cut_entry: Dictionary = new_cuts[target_idx]
-	var v1_val: float = _get_float(cut_entry, "v1", _selected_brush.wall_height)
+	var v1_val: float = MolotokGeometryUtils.get_float(
+		cut_entry, "v1", _selected_brush.wall_height
+	)
 	var max_arch: float = maxf(0.0, _selected_brush.wall_height - v1_val)
 	var clamped_h: float = clampf(arch_height, 0.0, max_arch)
 	var clamped_steps: int = clampi(arch_steps, 2, 64)
@@ -572,7 +573,7 @@ func apply_arch_to_selected(
 func cancel() -> void:
 	_cancel_active_drag(true)
 	_clear_hover()
-	_clear_overlay()
+	_overlay.clear()
 	if _mode != ToolMode.NONE:
 		_mode = ToolMode.NONE
 		mode_changed.emit(int(_mode))
@@ -842,7 +843,7 @@ func _finish_create_drag(
 	var brush: MolotokBrush = MolotokPrimitives.create_brush(shape, params)
 	brush.name = StringName(_node_name_for_mode(_mode))
 	brush.position = _get_vec3(spec, "center", Vector3.ZERO)
-	brush.rotation = Vector3(0.0, _get_float(spec, "yaw", 0.0), 0.0)
+	brush.rotation = Vector3(0.0, MolotokGeometryUtils.get_float(spec, "yaw", 0.0), 0.0)
 
 	if is_instance_valid(undo_redo):
 		undo_redo.create_action("Molotok Create Brush")
@@ -1220,7 +1221,7 @@ func _begin_push_pull_drag(
 	_pp_brush = wall
 	_pp_cut_idx = cut_idx
 	_pp_old_cuts = _clone_dict_array(wall.cuts)
-	_pp_start_extrude = _get_float(cut_dict, "extrude", 0.0)
+	_pp_start_extrude = MolotokGeometryUtils.get_float(cut_dict, "extrude", 0.0)
 	_pp_start_mouse = cursor_pos
 	_pp_hit_world = _get_vec3(hit_info, "world_point", wall.global_position)
 	_selected_brush = wall
@@ -1234,8 +1235,8 @@ func _begin_push_pull_drag(
 		. emit(
 			wall,
 			cut_idx,
-			_get_float(cut_dict, "arch_height", 0.0),
-			_get_int(cut_dict, "arch_steps", 8),
+			MolotokGeometryUtils.get_float(cut_dict, "arch_height", 0.0),
+			MolotokGeometryUtils.get_int(cut_dict, "arch_steps", 8),
 		)
 	)
 	_redraw_overlay(edited_root)
@@ -1427,8 +1428,8 @@ func _begin_arc_drag(
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 	var cut_dict: Dictionary = wall.cuts[cut_idx]
-	var cur_arch_h: float = _get_float(cut_dict, "arch_height", 0.0)
-	var cur_steps: int = _get_int(cut_dict, "arch_steps", 8)
+	var cur_arch_h: float = MolotokGeometryUtils.get_float(cut_dict, "arch_height", 0.0)
+	var cur_steps: int = MolotokGeometryUtils.get_int(cut_dict, "arch_steps", 8)
 	var raw_uv: Variant = hit_info.get("local_uv", Vector2.ZERO)
 	var uv: Vector2 = raw_uv if raw_uv is Vector2 else Vector2.ZERO
 
@@ -1473,7 +1474,7 @@ func _update_arc_drag(camera: Camera3D, cursor_pos: Vector2) -> void:
 	if absf(dy_world) < 0.0001:
 		dy_world = (_arc_start_mouse_y - cursor_pos.y) * 0.015
 	var cut_dict: Dictionary = _arc_brush.cuts[_arc_cut_idx]
-	var v1_val: float = _get_float(cut_dict, "v1", _arc_brush.wall_height)
+	var v1_val: float = MolotokGeometryUtils.get_float(cut_dict, "v1", _arc_brush.wall_height)
 	var max_arch: float = maxf(0.0, _arc_brush.wall_height - v1_val)
 	var raw_h: float = clampf(_arc_start_height + dy_world, 0.0, max_arch)
 	var snap_step: float = minf(_grid_step, FINE_DRAG_STEP)
@@ -1669,7 +1670,9 @@ func _sync_create_preview() -> void:
 				typed_f.append(item as Dictionary)
 	_create_preview.faces = typed_f
 	_create_preview.position = _get_vec3(spec, "center", _create_start_pt)
-	_create_preview.rotation = Vector3(0.0, _get_float(spec, "yaw", 0.0), 0.0)
+	_create_preview.rotation = Vector3(
+		0.0, MolotokGeometryUtils.get_float(spec, "yaw", 0.0), 0.0
+	)
 	_create_preview.rebuild_mesh()
 	for child: Node in _create_preview.get_children():
 		if child is CollisionShape3D:
@@ -1693,11 +1696,11 @@ func _compute_create_spec() -> Dictionary:
 		var pose: Dictionary = MolotokGridMath.compute_edge_aligned_wall_pose(
 			_create_start_pt, _create_end_pt, depth_val, _grid_step, _create_angle_step
 		)
-		var width_val: float = maxf(_get_float(pose, "width", 0.0), _grid_step)
+		var width_val: float = maxf(MolotokGeometryUtils.get_float(pose, "width", 0.0), _grid_step)
 		return {
-			"valid": _get_float(pose, "width", 0.0) >= 0.25,
+			"valid": MolotokGeometryUtils.get_float(pose, "width", 0.0) >= 0.25,
 			"center": _get_vec3(pose, "center", _create_start_pt),
-			"yaw": _get_float(pose, "yaw", 0.0),
+			"yaw": MolotokGeometryUtils.get_float(pose, "yaw", 0.0),
 			"params": {"width": width_val, "height": _create_height, "depth": depth_val},
 		}
 
@@ -1896,7 +1899,7 @@ func _raycast_brush_lists(
 				"hit": true,
 				"kind": "poly",
 				"brush": pb,
-				"face_idx": _get_int(hit, "face_idx", -1),
+				"face_idx": MolotokGeometryUtils.get_int(hit, "face_idx", -1),
 				"point_local": local_pt,
 				"normal_local": _get_vec3(hit, "normal", Vector3.UP),
 				"world_point": world_pt,
@@ -2149,9 +2152,9 @@ func _compute_face_axes(norm: Vector3) -> Array[Vector3]:
 ## Rebuilds the 3D [ImmediateMesh] highlight lines for previews, sub-objects, and cuts.
 func _redraw_overlay(edited_root: Node) -> void:
 	if not is_active() or not is_instance_valid(edited_root):
-		_clear_overlay()
+		_overlay.clear()
 		return
-	var mesh_inst: MeshInstance3D = _ensure_overlay_node(edited_root)
+	var mesh_inst: MeshInstance3D = _overlay.ensure_node(edited_root)
 	var imm: ImmediateMesh = mesh_inst.mesh as ImmediateMesh
 	if not is_instance_valid(imm):
 		imm = ImmediateMesh.new()
@@ -2159,7 +2162,7 @@ func _redraw_overlay(edited_root: Node) -> void:
 	imm.clear_surfaces()
 
 	var has_lines: bool = false
-	imm.surface_begin(Mesh.PRIMITIVE_LINES, _get_overlay_material())
+	imm.surface_begin(Mesh.PRIMITIVE_LINES, _overlay.get_material())
 
 	if _create_dragging and is_instance_valid(_create_preview):
 		_draw_poly_brush_edges(imm, _create_preview, COLOR_PREVIEW)
@@ -2190,9 +2193,11 @@ func _redraw_overlay(edited_root: Node) -> void:
 		has_lines = true
 
 	if _clip_dragging:
-		_emit_line(imm, _clip_start_pt, _clip_end_pt, COLOR_CLIP_LINE)
+		MolotokOverlayHelper.emit_line(imm, _clip_start_pt, _clip_end_pt, COLOR_CLIP_LINE)
 		var mid_clip: Vector3 = (_clip_start_pt + _clip_end_pt) * 0.5
-		_emit_line(imm, mid_clip, mid_clip + _clip_plane_normal * 0.5, COLOR_CUT_ACTIVE)
+		MolotokOverlayHelper.emit_line(
+			imm, mid_clip, mid_clip + _clip_plane_normal * 0.5, COLOR_CUT_ACTIVE
+		)
 		has_lines = true
 
 	var target_wall: MolotokWallBrush = null
@@ -2244,7 +2249,9 @@ func _redraw_overlay(edited_root: Node) -> void:
 func _draw_poly_brush_edges(imm: ImmediateMesh, brush: MolotokBrush, color: Color) -> void:
 	var xf: Transform3D = brush.global_transform
 	for edge: Vector2i in brush.get_unique_edges():
-		_emit_line(imm, xf * brush.vertices[edge.x], xf * brush.vertices[edge.y], color)
+		MolotokOverlayHelper.emit_line(
+			imm, xf * brush.vertices[edge.x], xf * brush.vertices[edge.y], color
+		)
 
 
 ## Draws vertex, edge, or face highlights for [param brush] in sub-object modes.
@@ -2259,7 +2266,9 @@ func _draw_poly_subobjects(imm: ImmediateMesh, brush: MolotokBrush) -> bool:
 				or (brush == _hovered_poly_brush and vi == _hovered_vert_idx)
 			)
 			var col: Color = COLOR_CUT_ACTIVE if active_v else COLOR_CUT_IDLE
-			_draw_crosshair_marker(imm, xf * brush.vertices[vi], 0.06 if active_v else 0.04, col)
+			MolotokOverlayHelper.emit_cross(
+				imm, xf * brush.vertices[vi], 0.06 if active_v else 0.04, col
+			)
 			drew = true
 		return drew
 
@@ -2270,7 +2279,9 @@ func _draw_poly_subobjects(imm: ImmediateMesh, brush: MolotokBrush) -> bool:
 				or (brush == _hovered_poly_brush and _same_edge(edge, _hovered_edge))
 			)
 			var col: Color = COLOR_TOP_EDGE if active_e else COLOR_CUT_IDLE
-			_emit_line(imm, xf * brush.vertices[edge.x], xf * brush.vertices[edge.y], col)
+			MolotokOverlayHelper.emit_line(
+				imm, xf * brush.vertices[edge.x], xf * brush.vertices[edge.y], col
+			)
 			drew = true
 		return drew
 
@@ -2286,7 +2297,7 @@ func _draw_poly_subobjects(imm: ImmediateMesh, brush: MolotokBrush) -> bool:
 			for i: int in range(poly.size()):
 				var a: Vector3 = xf * (poly[i] + norm_off)
 				var b: Vector3 = xf * (poly[(i + 1) % poly.size()] + norm_off)
-				_emit_line(imm, a, b, COLOR_CUT_ACTIVE)
+				MolotokOverlayHelper.emit_line(imm, a, b, COLOR_CUT_ACTIVE)
 				drew = true
 	return drew
 
@@ -2303,37 +2314,10 @@ func _draw_poly_cut_preview(imm: ImmediateMesh) -> void:
 	var p1: Vector3 = xf * (_cut_face_center + _cut_face_u * u0 + _cut_face_v * v1 + off)
 	var p2: Vector3 = xf * (_cut_face_center + _cut_face_u * u1 + _cut_face_v * v1 + off)
 	var p3: Vector3 = xf * (_cut_face_center + _cut_face_u * u1 + _cut_face_v * v0 + off)
-	_emit_line(imm, p0, p1, COLOR_PREVIEW)
-	_emit_line(imm, p1, p2, COLOR_PREVIEW)
-	_emit_line(imm, p2, p3, COLOR_PREVIEW)
-	_emit_line(imm, p3, p0, COLOR_PREVIEW)
-
-
-## Draws a small 3D axis cross marker around [param center_world].
-func _draw_crosshair_marker(
-	imm: ImmediateMesh,
-	center_world: Vector3,
-	half_size: float,
-	color: Color,
-) -> void:
-	_emit_line(
-		imm,
-		center_world - Vector3(half_size, 0.0, 0.0),
-		center_world + Vector3(half_size, 0.0, 0.0),
-		color,
-	)
-	_emit_line(
-		imm,
-		center_world - Vector3(0.0, half_size, 0.0),
-		center_world + Vector3(0.0, half_size, 0.0),
-		color,
-	)
-	_emit_line(
-		imm,
-		center_world - Vector3(0.0, 0.0, half_size),
-		center_world + Vector3(0.0, 0.0, half_size),
-		color,
-	)
+	MolotokOverlayHelper.emit_line(imm, p0, p1, COLOR_PREVIEW)
+	MolotokOverlayHelper.emit_line(imm, p1, p2, COLOR_PREVIEW)
+	MolotokOverlayHelper.emit_line(imm, p2, p3, COLOR_PREVIEW)
+	MolotokOverlayHelper.emit_line(imm, p3, p0, COLOR_PREVIEW)
 
 
 ## Draws a cut's perimeter and optional elliptical arch curve into [param imm].
@@ -2345,13 +2329,13 @@ func _draw_cut_outline(
 	highlight_top: bool,
 ) -> void:
 	var xf: Transform3D = brush.global_transform
-	var u0: float = _get_float(cut_dict, "u0", 0.0)
-	var u1: float = _get_float(cut_dict, "u1", 0.0)
-	var v0: float = _get_float(cut_dict, "v0", 0.0)
-	var v1: float = _get_float(cut_dict, "v1", 0.0)
-	var extrude: float = _get_float(cut_dict, "extrude", 0.0)
-	var arch_h: float = _get_float(cut_dict, "arch_height", 0.0)
-	var arch_steps: int = clampi(_get_int(cut_dict, "arch_steps", 8), 2, 64)
+	var u0: float = MolotokGeometryUtils.get_float(cut_dict, "u0", 0.0)
+	var u1: float = MolotokGeometryUtils.get_float(cut_dict, "u1", 0.0)
+	var v0: float = MolotokGeometryUtils.get_float(cut_dict, "v0", 0.0)
+	var v1: float = MolotokGeometryUtils.get_float(cut_dict, "v1", 0.0)
+	var extrude: float = MolotokGeometryUtils.get_float(cut_dict, "extrude", 0.0)
+	var arch_h: float = MolotokGeometryUtils.get_float(cut_dict, "arch_height", 0.0)
+	var arch_steps: int = clampi(MolotokGeometryUtils.get_int(cut_dict, "arch_steps", 8), 2, 64)
 	var z_off: float = brush.wall_depth * 0.5 + maxf(0.0, extrude) + OVERLAY_Z_OFFSET
 
 	var p_bl: Vector3 = xf * Vector3(u0, v0, z_off)
@@ -2359,9 +2343,9 @@ func _draw_cut_outline(
 	var p_tr: Vector3 = xf * Vector3(u1, v1, z_off)
 	var p_br: Vector3 = xf * Vector3(u1, v0, z_off)
 
-	_emit_line(imm, p_bl, p_br, color)
-	_emit_line(imm, p_bl, p_tl, color)
-	_emit_line(imm, p_br, p_tr, color)
+	MolotokOverlayHelper.emit_line(imm, p_bl, p_br, color)
+	MolotokOverlayHelper.emit_line(imm, p_bl, p_tl, color)
+	MolotokOverlayHelper.emit_line(imm, p_br, p_tr, color)
 
 	var top_color: Color = COLOR_TOP_EDGE if highlight_top else color
 	if arch_h > 0.001:
@@ -2373,18 +2357,10 @@ func _draw_cut_outline(
 			var theta: float = PI * (1.0 - frac)
 			var next_local: Vector3 = Vector3(cx + rx * cos(theta), v1 + arch_h * sin(theta), z_off)
 			var next_pt: Vector3 = xf * next_local
-			_emit_line(imm, prev_pt, next_pt, top_color)
+			MolotokOverlayHelper.emit_line(imm, prev_pt, next_pt, top_color)
 			prev_pt = next_pt
 	else:
-		_emit_line(imm, p_tl, p_tr, top_color)
-
-
-## Emits one colored 3D line segment into [param imm].
-func _emit_line(imm: ImmediateMesh, a: Vector3, b: Vector3, color: Color) -> void:
-	imm.surface_set_color(color)
-	imm.surface_add_vertex(a)
-	imm.surface_set_color(color)
-	imm.surface_add_vertex(b)
+		MolotokOverlayHelper.emit_line(imm, p_tl, p_tr, top_color)
 
 
 ## Returns true if two undirected vertex index pairs represent the same edge.
@@ -2392,42 +2368,6 @@ func _same_edge(a: Vector2i, b: Vector2i) -> bool:
 	if a.x < 0 or b.x < 0:
 		return false
 	return (a.x == b.x and a.y == b.y) or (a.x == b.y and a.y == b.x)
-
-
-## Ensures the shared [MeshInstance3D] overlay exists under [param edited_root].
-func _ensure_overlay_node(edited_root: Node) -> MeshInstance3D:
-	if is_instance_valid(_overlay_mesh_inst):
-		if _overlay_mesh_inst.get_parent() == edited_root:
-			return _overlay_mesh_inst
-		_clear_overlay()
-	var inst: MeshInstance3D = MeshInstance3D.new()
-	inst.name = &"MolotokBrushOverlay"
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	inst.mesh = ImmediateMesh.new()
-	edited_root.add_child(inst)
-	_overlay_mesh_inst = inst
-	return inst
-
-
-## Frees any active 3D highlight overlay node.
-func _clear_overlay() -> void:
-	if is_instance_valid(_overlay_mesh_inst):
-		var parent_node: Node = _overlay_mesh_inst.get_parent()
-		if is_instance_valid(parent_node):
-			parent_node.remove_child(_overlay_mesh_inst)
-		_overlay_mesh_inst.queue_free()
-	_overlay_mesh_inst = null
-
-
-## Returns or creates the unshaded vertex-colored overlay line material.
-func _get_overlay_material() -> StandardMaterial3D:
-	if is_instance_valid(_overlay_mat):
-		return _overlay_mat
-	_overlay_mat = StandardMaterial3D.new()
-	_overlay_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_overlay_mat.vertex_color_use_as_albedo = true
-	_overlay_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return _overlay_mat
 
 
 ## Commits a [MolotokBrush] vertices/faces edit with UndoRedo support.
@@ -2481,26 +2421,6 @@ func _clone_dict_array(src: Array[Dictionary]) -> Array[Dictionary]:
 	for entry: Dictionary in src:
 		cloned.append(entry.duplicate(true))
 	return cloned
-
-
-## Safely reads a float field from a dictionary without Variant warnings.
-func _get_float(dict: Dictionary, key: String, fallback: float) -> float:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is float:
-		return raw
-	if raw is int:
-		return float(raw)
-	return fallback
-
-
-## Safely reads an int field from a dictionary without Variant warnings.
-func _get_int(dict: Dictionary, key: String, fallback: int) -> int:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is int:
-		return raw
-	if raw is float:
-		return int(raw)
-	return fallback
 
 
 ## Safely reads a Vector3 field from a dictionary without Variant warnings.
