@@ -11,7 +11,7 @@ Guidelines and local verification commands for contributors and automated agents
 ## Engine & CI Version Pin
 
 - **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
-- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8"`, downloading and caching `4.8-stable` Linux binaries and optional export templates from GitHub releases). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
+- **CI Single Source of Truth**: `.godot-version` (`4.8-stable`) is the canonical engine version manifest read by `.github/actions/setup-godot-env/action.yml` (downloading and caching Linux binaries and optional export templates from GitHub releases, with an optional `godot-version` override input). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
 
 ## GDScript Formatting & Linting
 

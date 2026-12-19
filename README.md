@@ -1,6 +1,6 @@
 <img src="https://github.com/UnrealDanny/BellaSDK/blob/main/assets/Bella_SDK_Logo.svg">
 
-![Godot 4.7.1](https://img.shields.io/badge/Godot-4.7.1-478CBF?logo=godotengine&logoColor=white)
+![Godot 4.8](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-lightgray.svg)
 ![Genre](https://img.shields.io/badge/Genre-FPS-red.svg)
@@ -30,8 +30,8 @@
    git clone https://github.com/Neo-DannyDeTour/BellaSDK.git
    cd BellaSDK
    ```
-2. **Open in Godot 4.7.1:**
-   - Launch **Godot 4.7.1** and import `project.godot`.
+2. **Open in Godot 4.8:**
+   - Launch **Godot 4.8** and import `project.godot`.
    - Press **Play (`F5`)** to boot directly into the self-contained procedural greybox FPS starter scene (`levels/fallback_blockout.tscn`) — works out of the box on Linux (X11 & Wayland) and Windows with zero external downloads.
    - Controls: `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
 3. **Optional — Upgrade to the Full Asset Archive (>4GB):**

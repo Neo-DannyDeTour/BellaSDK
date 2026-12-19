@@ -34,7 +34,7 @@ jobs:
       - name: Install MkDocs Dependencies
         run: pip install mkdocs mkdocs-material
 
-      - name: Install Godot Engine
+      - name: Setup Godot Engine
         uses: ./.github/actions/setup-godot-env
 
       - name: Install System Graphics Libraries
@@ -48,7 +48,7 @@ jobs:
             libasound2t64
 
       - name: Pre-import Godot Assets
-        run: godot --headless --editor --quit || true
+        run: godot --headless --editor --quit-after 200
 
       - name: Generate 3D Previews
         run: |
