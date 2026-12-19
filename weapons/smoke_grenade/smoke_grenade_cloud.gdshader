@@ -1,5 +1,7 @@
 shader_type fog;
 
+#include "res://environment/DynamicFog/volumetric_fog_common.gdshaderinc"
+
 uniform vec4 smoke_albedo : source_color = vec4(0.68, 0.72, 0.76, 1.0);
 uniform vec4 emission_color : source_color = vec4(0.05, 0.07, 0.09, 1.0);
 uniform float base_density : hint_range(0.5, 24.0) = 12.0;
@@ -21,76 +23,17 @@ uniform int active_actor_count = 0;
 uniform vec4 actor_positions[8];
 uniform vec4 actor_velocities[8];
 
-float hash31(vec3 p) {
-	p = fract(p * vec3(443.897, 441.423, 437.195));
-	p += dot(p, p.yzx + 19.19);
-	return fract((p.x + p.y) * p.z);
-}
-
-float value_noise(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-
-	float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
-	float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-	float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-	float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-	float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-	float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-	float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-	float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-
-	float nx00 = mix(n000, n100, f.x);
-	float nx10 = mix(n010, n110, f.x);
-	float nx01 = mix(n001, n101, f.x);
-	float nx11 = mix(n011, n111, f.x);
-
-	float nxy0 = mix(nx00, nx10, f.y);
-	float nxy1 = mix(nx01, nx11, f.y);
-
-	return mix(nxy0, nxy1, f.z);
-}
-
 float fbm3(vec3 p) {
-	float v = 0.0;
-	float amp = 0.55;
-	vec3 shift = vec3(13.7, 29.3, 7.1);
-	for (int i = 0; i < 3; i++) {
-		v += amp * value_noise(p);
-		p = p * 2.05 + shift;
-		amp *= 0.45;
-	}
-	return v;
+	return volumetric_fbm3(p, 2.05);
 }
 
 vec3 sample_curl(vec3 p, float t) {
-	const float eps = 0.18;
-	vec3 q = p + vec3(t * 0.24, -t * 0.18, t * 0.21);
-	float n1 = value_noise(q + vec3(eps, 0.0, 0.0)) - value_noise(q - vec3(eps, 0.0, 0.0));
-	float n2 = value_noise(q + vec3(0.0, eps, 0.0)) - value_noise(q - vec3(0.0, eps, 0.0));
-	float n3 = value_noise(q + vec3(0.0, 0.0, eps)) - value_noise(q - vec3(0.0, 0.0, eps));
-	vec3 grad_a = vec3(n1, n2, n3) / (2.0 * eps);
-
-	vec3 q2 = q + vec3(31.4, 47.2, 19.8);
-	float m1 = value_noise(q2 + vec3(eps, 0.0, 0.0)) - value_noise(q2 - vec3(eps, 0.0, 0.0));
-	float m2 = value_noise(q2 + vec3(0.0, eps, 0.0)) - value_noise(q2 - vec3(0.0, eps, 0.0));
-	float m3 = value_noise(q2 + vec3(0.0, 0.0, eps)) - value_noise(q2 - vec3(0.0, 0.0, eps));
-	vec3 grad_b = vec3(m1, m2, m3) / (2.0 * eps);
-
-	return cross(grad_a, grad_b);
+	return volumetric_sample_curl(p, t, vec3(0.24, -0.18, 0.21));
 }
 
 float smin(float a, float b, float k) {
 	float h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.0001), 0.0, 1.0);
 	return mix(b, a, h) - k * h * (1.0 - h);
-}
-
-vec3 closest_point_on_segment(vec3 p, vec3 a, vec3 b) {
-	vec3 ab = b - a;
-	float len_sq = max(dot(ab, ab), 0.0001);
-	float t = clamp(dot(p - a, ab) / len_sq, 0.0, 1.0);
-	return a + ab * t;
 }
 
 void fog() {
