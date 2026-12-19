@@ -73,7 +73,7 @@ collision_mask = 2
 script = ExtResource("1_smpq6")
 damage_per_tick = 25.0
 cloud_radius = 1.0
-visualizer_size = Vector3(1, 2, 1)
+trigger_size = Vector3(1, 2, 1)
 particle_lifetime = 0.25
 particle_speed = 5.0
 
