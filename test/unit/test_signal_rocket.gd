@@ -241,3 +241,52 @@ func test_weapon_scene_has_highlight_component() -> void:
 	)
 	assert_not_null(hl, "SignalRocketWeapon scene must contain HighlightComponent.")
 	assert_not_null(hl.interact_component, "HighlightComponent must link to InteractComponent.")
+
+
+## Verifies weapon-switch drop spawns projectile via base helper with drop velocity and burn time.
+func test_switch_drop_spawns_projectile_with_drop_velocity() -> void:
+	var pistol: Node3D = Node3D.new()
+	pistol.set("weapon_tag", "pistol")
+	pistol.set("default_slot", 1)
+	weapon_holder.add_child(pistol)
+	autofree(pistol)
+	inventory.register_weapon(pistol)
+
+	rocket.equip_to_player(player_body)
+	inventory.select_slot(rocket.default_slot - 1)
+	inventory.select_slot(0)
+
+	var proj: SignalRocketProjectile = _find_spawned_projectile()
+	assert_not_null(proj, "Dropping lit rocket on weapon switch must spawn projectile.")
+	if not is_instance_valid(proj):
+		return
+	autofree(proj)
+
+	var expected_vel: Vector3 = (
+		(-camera.global_transform.basis.z.normalized() * SignalRocketWeapon.DROP_FORWARD_SPEED)
+		+ (Vector3.UP * SignalRocketWeapon.DROP_UPWARD_BOOST)
+	)
+	assert_almost_eq(proj.linear_velocity.x, expected_vel.x, 0.01)
+	assert_almost_eq(proj.linear_velocity.y, expected_vel.y, 0.01)
+	assert_almost_eq(proj.linear_velocity.z, expected_vel.z, 0.01)
+	assert_eq(proj.angular_velocity, Vector3(4.0, 1.5, -2.0))
+	assert_gt(proj.burn_time, 0.0)
+
+
+## Verifies SignalRocketProjectile formats grab prompt and honors Events.item_prompts_toggled.
+func test_projectile_prompt_formatting_and_toggle() -> void:
+	var proj_inst: Node = PROJECTILE_SCENE.instantiate()
+	var proj: SignalRocketProjectile = proj_inst as SignalRocketProjectile
+	get_tree().root.add_child(proj)
+	autofree(proj)
+
+	proj.interact_comp.focused.emit()
+	assert_true(proj.label.visible, "Label3D should be visible on focus.")
+	assert_true(
+		proj.label.text.begins_with("Press ") and proj.label.text.ends_with(" to grab"),
+		"Prompt text should use shared grab format.",
+	)
+
+	Events.item_prompts_toggled.emit(false)
+	assert_false(proj.label.visible, "Label3D should hide when item prompts are disabled.")
+	Events.item_prompts_toggled.emit(true)

@@ -54,8 +54,8 @@ const PROP_BURN_DURATION: StringName = &"burn_duration"
 # --------------------------------------
 # PRIVATE VARIABLES
 # --------------------------------------
-## Toggle state governing item text prompt visibility.
-var _show_text_prompts: bool = true
+## Shared helper managing GlobalSettings prompt reads, InputHelper lookup, and label/icon state.
+var _prompt_helper: PickupPromptHelper = PickupPromptHelper.new()
 
 ## Prevents duplicate pickup execution during frame transitions.
 var _is_being_picked_up: bool = false
@@ -107,10 +107,7 @@ func _ready() -> void:
 	if not is_instance_valid(highlight_comp):
 		highlight_comp = get_node_or_null("HighlightComponent") as HighlightComponent
 
-	if is_instance_valid(label):
-		label.hide()
-	if is_instance_valid(prompt_icon):
-		prompt_icon.hide()
+	_prompt_helper.setup(self, label, prompt_icon)
 
 	if is_instance_valid(flare_light):
 		flare_light.light_color = Color(1.0, 0.25, 0.05)
@@ -119,17 +116,6 @@ func _ready() -> void:
 
 	if is_instance_valid(flare_particles):
 		flare_particles.emitting = true
-
-	var settings_node: Node = get_node_or_null("/root/GlobalSettings")
-	if is_instance_valid(settings_node) and settings_node.has_method("get_setting"):
-		var prompt_setting: Variant = settings_node.call(
-			"get_setting", "Gameplay", "show_item_prompts", true
-		)
-		if typeof(prompt_setting) == TYPE_BOOL:
-			_show_text_prompts = prompt_setting
-
-	if Events.has_signal("item_prompts_toggled"):
-		Utilities.safe_connect(Events.item_prompts_toggled, _on_item_prompts_toggled)
 
 	if is_instance_valid(interact_comp):
 		Utilities.safe_connect(interact_comp.interacted, _on_interact_component_interacted)
@@ -150,12 +136,7 @@ func _exit_tree() -> void:
 	_is_extinguished = true
 	_clear_timers()
 	_kill_light_tween()
-
-	if (
-		Events.has_signal("item_prompts_toggled")
-		and Events.item_prompts_toggled.is_connected(_on_item_prompts_toggled)
-	):
-		Events.item_prompts_toggled.disconnect(_on_item_prompts_toggled)
+	_prompt_helper.teardown()
 
 
 # --------------------------------------
@@ -191,59 +172,12 @@ func _on_interact_focused() -> void:
 	if _is_extinguished or _is_being_picked_up:
 		return
 
-	_update_label_text()
-	if is_instance_valid(label) and _show_text_prompts:
-		label.show()
-	if is_instance_valid(prompt_icon) and prompt_icon.texture != null:
-		prompt_icon.show()
+	_prompt_helper.show_focused(label, prompt_icon)
 
 
 ## Hides prompt visual elements when crosshair moves away.
 func _on_interact_unfocused() -> void:
-	if is_instance_valid(label):
-		label.hide()
-	if is_instance_valid(prompt_icon):
-		prompt_icon.hide()
-
-
-## Formats prompt string dynamically matching controls and hardware button textures.
-func _update_label_text() -> void:
-	var key_name: String = "E"
-	var icon_tex: Texture2D = null
-
-	var input_helper_node: Node = get_node_or_null("/root/InputHelper")
-	if is_instance_valid(input_helper_node):
-		if input_helper_node.has_method("get_action_key_label"):
-			var raw_key: Variant = input_helper_node.call("get_action_key_label", &"interact")
-			if typeof(raw_key) == TYPE_STRING:
-				var parsed_key: String = str(raw_key)
-				if not parsed_key.is_empty():
-					key_name = parsed_key
-
-		var events: Array[InputEvent] = InputMap.action_get_events(&"interact")
-		if not events.is_empty() and input_helper_node.has_method("get_event_icon"):
-			var icon_val: Variant = input_helper_node.call("get_event_icon", events[0])
-			if icon_val is Texture2D:
-				icon_tex = icon_val
-
-	if is_instance_valid(prompt_icon):
-		prompt_icon.texture = icon_tex
-		prompt_icon.visible = (icon_tex != null)
-
-	if is_instance_valid(label):
-		label.text = "Press [%s] to grab" % key_name
-		if icon_tex != null and is_instance_valid(prompt_icon):
-			label.text = "Press    to grab"
-			prompt_icon.position.x = 0.0
-			prompt_icon.position.y = label.position.y
-		label.position.x = 0.0
-
-
-## Updates prompt visibility when menu setting is modified.
-func _on_item_prompts_toggled(enabled: bool) -> void:
-	_show_text_prompts = enabled
-	if not _show_text_prompts and is_instance_valid(label):
-		label.hide()
+	_prompt_helper.hide_prompts(label, prompt_icon)
 
 
 ## Instantiates weapon scene with remaining burn time, equips to player, and frees projectile.
@@ -265,10 +199,7 @@ func _pickup_rocket(character: CharacterBody3D) -> void:
 	collision_layer = CollisionLayers.MASK_NONE
 	collision_mask = CollisionLayers.MASK_NONE
 
-	if is_instance_valid(label):
-		label.hide()
-	if is_instance_valid(prompt_icon):
-		prompt_icon.hide()
+	_prompt_helper.hide_prompts(label, prompt_icon)
 	if is_instance_valid(highlight_comp):
 		highlight_comp.suppress(true)
 
@@ -332,10 +263,7 @@ func _on_burn_timeout() -> void:
 	if is_instance_valid(interact_comp):
 		interact_comp.is_enabled = false
 
-	if is_instance_valid(label):
-		label.hide()
-	if is_instance_valid(prompt_icon):
-		prompt_icon.hide()
+	_prompt_helper.hide_prompts(label, prompt_icon)
 	if is_instance_valid(highlight_comp):
 		highlight_comp.suppress(true)
 
