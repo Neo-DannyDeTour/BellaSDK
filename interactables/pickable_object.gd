@@ -71,6 +71,9 @@ const MIN_HOLD_DISTANCE: float = 1.2
 ## Euler rotation offset in degrees applied relative to the player's view yaw.
 @export var hold_rotation_offset_deg: Vector3 = Vector3.ZERO
 
+## When enabled, preserves the initial relative grab yaw instead of lerping toward camera yaw.
+@export var preserve_grab_yaw: bool = false
+
 ## Maximum separation distance before object automatically drops when stuck.
 @export var max_detach_distance: float = 1.3
 
@@ -814,8 +817,12 @@ func _process_standard_hold(_delta: float) -> void:
 		else holder.global_transform.basis.get_euler().y
 	)
 
-	var elapsed_ratio: float = clampf(float(Time.get_ticks_msec() - _grab_time) / 350.0, 0.0, 1.0)
-	var current_held_yaw: float = lerpf(_held_relative_yaw, 0.0, elapsed_ratio)
+	var current_held_yaw: float = _held_relative_yaw
+	if not preserve_grab_yaw:
+		var elapsed_ratio: float = clampf(
+			float(Time.get_ticks_msec() - _grab_time) / 350.0, 0.0, 1.0
+		)
+		current_held_yaw = lerpf(_held_relative_yaw, 0.0, elapsed_ratio)
 	var target_yaw: float = cam_yaw + current_held_yaw
 	var target_basis: Basis = Basis.from_euler(Vector3(0.0, target_yaw, 0.0))
 	if not hold_rotation_offset_deg.is_zero_approx():

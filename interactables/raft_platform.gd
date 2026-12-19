@@ -43,6 +43,9 @@ func _ready() -> void:
 		mass = DEFAULT_RAFT_MASS
 
 	hold_distance_offset = DEFAULT_HOLD_OFFSET
+	custom_hold_distance = -1.0
+	hold_vertical_offset = 0.0
+	preserve_grab_yaw = true
 	max_detach_distance = DEFAULT_DETACH_DISTANCE
 
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -122,91 +125,3 @@ func _resolve_water_body_root(area: Area3D) -> Node3D:
 			return current as Node3D
 		current = current.get_parent()
 	return area.get_parent() as Node3D
-
-
-## Solves carry spring velocities while preserving exact grab yaw to prevent 180 flip.
-func _process_standard_hold(_delta: float) -> void:
-	var target_pos: Vector3 = hold_target.global_position
-	var cam: Camera3D = _get_camera()
-	var cam_origin: Vector3 = (
-		cam.global_position if is_instance_valid(cam) else holder.global_position
-	)
-	var cam_forward: Vector3 = (
-		-cam.global_transform.basis.z if is_instance_valid(cam) else Vector3.FORWARD
-	)
-
-	var is_heavy: bool = mass >= heavy_mass_threshold
-
-	if is_heavy:
-		var flat_forward: Vector3 = Vector3(cam_forward.x, 0.0, cam_forward.z).normalized()
-		var carry_dist: float = maxf(MIN_HOLD_DISTANCE - hold_distance_offset, 1.1)
-		target_pos = holder.global_position + (flat_forward * carry_dist)
-
-		var bottom_extent: float = _get_upright_bottom_extent()
-		var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-		var floor_hit: Dictionary = NodeQuery.cast_ray(
-			space_state,
-			target_pos + Vector3(0.0, 0.5, 0.0),
-			target_pos + Vector3(0.0, -2.0, 0.0),
-			CollisionLayers.MASK_ENVIRONMENT,
-			_cached_exclude_rids
-		)
-		if not floor_hit.is_empty():
-			var raw_hit_pos: Variant = floor_hit.get("position", Vector3.ZERO)
-			var hit_pos: Vector3 = raw_hit_pos if raw_hit_pos is Vector3 else Vector3.ZERO
-			var ground_y: float = hit_pos.y
-			target_pos.y = ground_y + bottom_extent + heavy_floor_clearance
-		else:
-			target_pos.y = (
-				holder.global_position.y + bottom_extent + heavy_floor_clearance - heavy_y_drop
-			)
-	else:
-		var to_target: Vector3 = target_pos - cam_origin
-		var forward_projection: float = to_target.dot(cam_forward)
-		var required_dist: float = maxf(MIN_HOLD_DISTANCE - hold_distance_offset, 0.8)
-
-		if forward_projection < required_dist:
-			target_pos += cam_forward * (required_dist - forward_projection)
-
-	var dist_sq: float = global_position.distance_squared_to(target_pos)
-	var has_grab_settled: bool = (Time.get_ticks_msec() - _grab_time) > 250
-	var detach_threshold_sq: float = max_detach_distance * max_detach_distance
-	if dist_sq > detach_threshold_sq and has_grab_settled and not _is_player_flying:
-		drop()
-		return
-
-	var holder_velocity: Vector3 = Vector3.ZERO
-	if "velocity" in holder:
-		var raw_vel: Variant = holder.get(&"velocity")
-		if raw_vel is Vector3:
-			holder_velocity = raw_vel
-
-	var distance_vector: Vector3 = target_pos - global_position
-	var pos_stiffness: float = 14.0 if is_heavy else 20.0
-	linear_velocity = holder_velocity + (distance_vector * pos_stiffness)
-
-	var cam_yaw: float = (
-		cam.global_transform.basis.get_euler().y
-		if is_instance_valid(cam)
-		else holder.global_transform.basis.get_euler().y
-	)
-
-	# Preserve exact relative grab yaw without lerping to 0.0 (prevents 180 flip)
-	var target_yaw: float = cam_yaw + _held_relative_yaw
-	var target_basis: Basis = Basis.from_euler(Vector3(0.0, target_yaw, 0.0))
-
-	var q_target: Quaternion = target_basis.get_rotation_quaternion()
-	var q_current: Quaternion = global_basis.get_rotation_quaternion()
-	var q_diff: Quaternion = q_target * q_current.inverse()
-	if q_diff.w < 0.0:
-		q_diff = -q_diff
-
-	var angle: float = 2.0 * acos(clampf(q_diff.w, -1.0, 1.0))
-	var axis_len_sq: float = q_diff.x * q_diff.x + q_diff.y * q_diff.y + q_diff.z * q_diff.z
-
-	var rot_stiffness: float = 8.0 if is_heavy else 18.0
-	if axis_len_sq > 0.0001:
-		var axis: Vector3 = Vector3(q_diff.x, q_diff.y, q_diff.z) / sqrt(axis_len_sq)
-		angular_velocity = axis * (angle * rot_stiffness)
-	else:
-		angular_velocity = Vector3.ZERO
