@@ -163,10 +163,12 @@ func _connect_signals() -> void:
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 
-## Applies locale code using [TranslationServer].
+## Applies locale code using [GlobalSettings] and [TranslationServer].
 func _apply_language(index: int) -> void:
 	print("GameplayPanel: Applying locale index -> ", index)
-	if index >= 0 and index < SUPPORTED_LOCALES.size():
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.apply_locale_by_index(index)
+	elif index >= 0 and index < SUPPORTED_LOCALES.size():
 		SettingsBootApplier.apply_locale_value(index)
 
 
@@ -227,6 +229,8 @@ func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_REDUCE_MOTION, button_pressed
 	)
+	if is_instance_valid(Events) and Events.has_signal(&"reduce_motion_toggled"):
+		Events.reduce_motion_toggled.emit(button_pressed)
 
 
 ## Handles localization language selection.

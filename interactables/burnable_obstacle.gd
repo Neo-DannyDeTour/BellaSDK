@@ -137,7 +137,7 @@ func _start_burn(torch: Node3D, hit_global_pos: Vector3) -> void:
 			func() -> void:
 				if is_instance_valid(torch):
 					print("BurnableObstacle: Destroying torch source.")
-					torch.call_deferred(&"queue_free")
+					torch.queue_free.call_deferred()
 		)
 
 	if not is_instance_valid(mesh_instance):

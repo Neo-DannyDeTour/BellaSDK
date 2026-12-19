@@ -487,6 +487,8 @@ func _cmd_photosensitivity(args: PackedStringArray) -> void:
 		return
 	var active: bool = parsed == true
 	context.toggle_states["photosensitivity"] = active
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.save_setting("Accessibility", "photosensitivity", active, true)
 	print("ConsoleSettingsCommands: Toggled photosensitivity to: ", active)
 	Events.photosensitivity_mode_toggled.emit(active)
 	var status_str: String = "activated." if active else "deactivated."

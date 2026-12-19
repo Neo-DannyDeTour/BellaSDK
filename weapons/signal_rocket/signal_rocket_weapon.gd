@@ -145,7 +145,7 @@ func on_unequip() -> void:
 		_spawn_rocket_fallback(remaining_sec)
 
 	print(weapon_tag, ": Dropped lit signal rocket due to weapon switch.")
-	call_deferred(&"_cleanup_after_unequip")
+	_cleanup_after_unequip.call_deferred()
 
 
 # --------------------------------------

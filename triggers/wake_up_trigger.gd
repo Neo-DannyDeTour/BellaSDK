@@ -118,7 +118,7 @@ func _find_and_trigger_player() -> void:
 		_prepare_lying_pose(p)
 		_start_sequence(p)
 	else:
-		call_deferred(&"_find_and_trigger_player")
+		_find_and_trigger_player.call_deferred()
 
 
 ## Presets camera position on ground while hidden behind blackout.

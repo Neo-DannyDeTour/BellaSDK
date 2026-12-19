@@ -11,6 +11,9 @@ const SAVE_PATH: String = "user://settings.cfg"
 ## Debounce duration in seconds before flushing dirty config changes to disk.
 const SAVE_DEBOUNCE_DELAY: float = 0.35
 
+## Sequential ISO language code list corresponding to language dropdown indices.
+const SUPPORTED_LOCALES: Array[String] = ["en", "es", "ru"]
+
 ## Single source of truth for all typography font assets and metadata.
 const FONT_REGISTRY: Array[Dictionary] = [
 	{"id": "kramola", "name": "Kramola", "path": "res://assets/fonts/kramola/Kramola.otf"},
@@ -137,7 +140,7 @@ func _ready() -> void:
 	_setup_debounce_timer()
 	ensure_default_actions()
 	_apply_input_mappings()
-	call_deferred("_apply_boot_settings")
+	_apply_boot_settings.call_deferred()
 
 
 ## Intercepts termination and window focus notifications for persistence and focus-loss muting.
@@ -418,9 +421,22 @@ func _load_all_settings() -> void:
 		_is_dirty = true
 
 
+## Applies a supported locale by index using [TranslationServer].
+func apply_locale_by_index(index: int) -> void:
+	if index >= 0 and index < SUPPORTED_LOCALES.size():
+		TranslationServer.set_locale(SUPPORTED_LOCALES[index])
+
+
+## Reads the persisted language index and applies it via [TranslationServer].
+func apply_saved_locale() -> void:
+	var saved_lang_idx: int = get_setting_int("Gameplay", "language", 0)
+	apply_locale_by_index(saved_lang_idx)
+
+
 ## Broadcasts signals and sets global variables for visual boot configurations.
 func _apply_boot_settings() -> void:
-	print("System: Applying boot settings (Window, VSync, UI scale, fonts).")
+	print("System: Applying boot settings (Locale, Window, VSync, UI scale, fonts).")
+	apply_saved_locale()
 	var win: Window = get_window()
 	var screen_idx: int = get_setting_int("Settings", "screen_index", 0)
 	var display_user_set: bool = get_setting_bool("Settings", "display_mode_user_set", false)
@@ -464,6 +480,12 @@ func _apply_boot_settings() -> void:
 
 		var saved_cb: int = get_setting_int("Settings", "colorblind_mode", 0)
 		Events.colorblind_mode_changed.emit(saved_cb)
+
+		var photosensitivity: bool = get_setting_bool("Accessibility", "photosensitivity", false)
+		Events.photosensitivity_mode_toggled.emit(photosensitivity)
+
+		var reduce_motion: bool = get_setting_bool("Accessibility", "reduce_motion", false)
+		Events.reduce_motion_toggled.emit(reduce_motion)
 
 		var saved_filter_idx: int = get_setting_int("Settings", "screen_filter", 0)
 		var filter_ids: Array[String] = get_screen_filter_ids()
@@ -624,6 +646,15 @@ func _ensure_default_weapon_actions() -> void:
 		"last_weapon": KEY_X,
 		"weapon_inspect": KEY_R,
 	}
+	var joypad_defaults: Dictionary[String, JoyButton] = {
+		"weapon_slot_1": JOY_BUTTON_DPAD_LEFT,
+		"weapon_slot_2": JOY_BUTTON_DPAD_RIGHT,
+		"weapon_slot_3": JOY_BUTTON_DPAD_DOWN,
+		"weapon_slot_4": JOY_BUTTON_PADDLE1,
+		"weapon_slot_5": JOY_BUTTON_PADDLE2,
+		"last_weapon": JOY_BUTTON_Y,
+		"weapon_inspect": JOY_BUTTON_X,
+	}
 
 	for action: String in defaults:
 		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
@@ -636,6 +667,13 @@ func _ensure_default_weapon_actions() -> void:
 			if action == "weapon_inspect":
 				key_ev.set_meta("gesture", "hold")
 			InputMap.action_add_event(action, key_ev)
+
+			if joypad_defaults.has(action):
+				var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+				joy_ev.button_index = joypad_defaults[action]
+				if action == "weapon_inspect":
+					joy_ev.set_meta("gesture", "hold")
+				InputMap.action_add_event(action, joy_ev)
 
 
 ## Ensures default Tilde + 1..9 ordered chord actions exist in [InputMap].

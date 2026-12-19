@@ -108,7 +108,7 @@ func _request_rebuild() -> void:
 	if not is_inside_tree() or _rebuild_queued:
 		return
 	_rebuild_queued = true
-	call_deferred(&"_rebuild_ladder")
+	_rebuild_ladder.call_deferred()
 
 
 ## Ensures required [MultiMeshInstance3D] and static backing collider nodes exist.

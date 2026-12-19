@@ -68,10 +68,18 @@ func trigger_contrast_pulse(
 	target_threshold: float = 0.45,
 	peak_flash: float = 0.3
 ) -> void:
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	var effect_scale: float = (
+		VisualSafetyManager.get_screen_effect_scale()
+		if is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
 	var safe_duration: float = maxf(duration, 0.1)
-	var safe_peak: float = clampf(peak, 0.0, 1.0)
+	var safe_peak: float = clampf(peak * effect_scale, 0.0, 1.0)
 	var safe_threshold: float = clampf(target_threshold, 0.0, 1.0)
-	var safe_flash: float = clampf(peak_flash, 0.0, 1.0)
+	var safe_flash: float = clampf(peak_flash, 0.0, 1.0) if strobe_allowed else 0.0
 	print(
 		"HarshContrastEffect: pulse triggered (duration=",
 		safe_duration,
@@ -86,16 +94,21 @@ func trigger_contrast_pulse(
 		return
 
 	_shader_mat.set_shader_parameter(PARAM_THRESHOLD, safe_threshold)
+	if safe_flash <= 0.001:
+		_set_flash_boost(0.0)
 	visible = true
 	_tween = Utilities.reset_tween(self, _tween)
 	if not is_instance_valid(_tween):
 		return
 
-	var in_time: float = safe_duration * 0.2
-	var out_time: float = safe_duration * 0.8
+	var in_time: float = safe_duration * (0.2 if strobe_allowed else 0.35)
+	var out_time: float = safe_duration * (0.8 if strobe_allowed else 0.65)
+	var attack_trans: Tween.TransitionType = (
+		Tween.TRANS_EXPO if strobe_allowed else Tween.TRANS_SINE
+	)
 
 	_tween.set_parallel(true)
-	_tween.tween_method(_set_intensity, 0.0, safe_peak, in_time).set_trans(Tween.TRANS_EXPO)
+	_tween.tween_method(_set_intensity, 0.0, safe_peak, in_time).set_trans(attack_trans)
 	if safe_flash > 0.001:
 		_tween.tween_method(_set_flash_boost, 0.0, safe_flash, in_time).set_trans(Tween.TRANS_QUAD)
 
@@ -114,7 +127,12 @@ func trigger_contrast_pulse(
 func set_sustained_intensity(
 	intensity: float, custom_threshold: float = 0.45, custom_softness: float = 0.04
 ) -> void:
-	var clamped: float = clampf(intensity, 0.0, 1.0)
+	var effect_scale: float = (
+		VisualSafetyManager.get_screen_effect_scale()
+		if is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
+	var clamped: float = clampf(intensity * effect_scale, 0.0, 1.0)
 	print("HarshContrastEffect: sustained intensity set -> ", clamped)
 	_ensure_shader_material()
 	if not is_instance_valid(_shader_mat):
