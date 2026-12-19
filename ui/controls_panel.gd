@@ -418,110 +418,22 @@ func reset_to_defaults() -> void:
 ## Connects and synchronizes mouse and aim input widgets.
 func _setup_mouse_aim_controls() -> void:
 	print("UI: Configuring Mouse & Aim sliders.")
-	SettingsSliderBinder.bind_slider(
-		mouse_sens_slider,
-		mouse_sens_input,
-		"mouse_sensitivity",
-		0.05,
-		5.0,
+	var shared_sliders: Array[HSlider] = [mouse_sens_slider, aim_assist_slider, vibration_slider]
+	var shared_inputs: Array[LineEdit] = [mouse_sens_input, aim_assist_input, vibration_input]
+	var aim_buttons: Array[Button] = [
+		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button
+	]
+	SettingsControlHelpers.bind_shared_input_controls(
 		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Controls",
-		false,
-		0.0,
-		func(val: float) -> void: SettingsControlHelpers.apply_mouse_sensitivity(get_tree(), val)
+		get_tree(),
+		shared_sliders,
+		shared_inputs,
+		invert_y_toggle,
+		aim_buttons,
+		false
 	)
-	SettingsSliderBinder.bind_slider(
-		aim_assist_slider,
-		aim_assist_input,
-		"aim_assist_amount",
-		0.0,
-		1.0,
-		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Gameplay",
-		false,
-		0.0,
-		func(val: float) -> void:
-			if Events.has_signal(&"aim_assist_amount_changed"):
-				Events.aim_assist_amount_changed.emit(val)
-	)
-	SettingsSliderBinder.bind_slider(
-		vibration_slider,
-		vibration_input,
-		"vibration_strength",
-		0.0,
-		2.0,
-		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Gameplay"
-	)
-
-	if is_instance_valid(invert_y_toggle):
-		var inv: bool = GlobalSettings.get_setting_bool("Controls", "invert_y", false)
-		invert_y_toggle.set_pressed_no_signal(inv)
-		invert_y_toggle.toggled.connect(
-			func(toggled_on: bool) -> void:
-				print("Controls: Invert Y changed -> ", toggled_on)
-				GlobalSettings.save_setting("Controls", "invert_y", toggled_on)
-				SettingsControlHelpers.apply_invert_y(get_tree(), toggled_on)
-		)
-
-	var mode: int = GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", 1)
-	SettingsControlHelpers.update_aim_assist_buttons(
-		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button, clampi(mode, 0, 2)
-	)
-
-	if is_instance_valid(aim_assist_off_button):
-		aim_assist_off_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					0,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-	if is_instance_valid(aim_assist_mid_button):
-		aim_assist_mid_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					1,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-	if is_instance_valid(aim_assist_full_button):
-		aim_assist_full_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					2,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-
-	if is_instance_valid(aim_assist_slider):
-		aim_assist_slider.editable = (mode > 0)
-	if is_instance_valid(aim_assist_input):
-		aim_assist_input.editable = (mode > 0)
-
-	SettingsSliderBinder.load_slider(
-		mouse_sens_slider, mouse_sens_input, "mouse_sensitivity", 1.0, "Controls"
-	)
-	SettingsSliderBinder.load_slider(
-		aim_assist_slider, aim_assist_input, "aim_assist_amount", 0.5, "Gameplay"
-	)
-	SettingsSliderBinder.load_slider(
-		vibration_slider, vibration_input, "vibration_strength", 1.0, "Gameplay"
-	)
-	SettingsControlHelpers.apply_mouse_sensitivity(
-		get_tree(), mouse_sens_slider.value if is_instance_valid(mouse_sens_slider) else 1.0
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), shared_sliders, shared_inputs, invert_y_toggle, aim_buttons
 	)
 
 
