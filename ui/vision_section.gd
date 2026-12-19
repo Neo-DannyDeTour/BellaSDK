@@ -74,13 +74,47 @@ func _ready() -> void:
 	_connect_signals()
 
 
+## Refreshes localized dropdown labels while preserving active selections.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		var prev_mode: int = (
+			vision_mode_option.selected if is_instance_valid(vision_mode_option) else 0
+		)
+		var group_dropdowns: Array[OptionButton] = [
+			color_friends_option,
+			color_enemies_option,
+			color_interact_option,
+			color_traversal_option,
+			color_clues_option,
+			color_cover_option
+		]
+		var prev_colors: Array[int] = []
+		for dropdown: OptionButton in group_dropdowns:
+			prev_colors.append(dropdown.selected if is_instance_valid(dropdown) else 0)
+		_populate_dropdowns()
+		if (
+			is_instance_valid(vision_mode_option)
+			and prev_mode >= 0
+			and prev_mode < vision_mode_option.get_item_count()
+		):
+			vision_mode_option.select(prev_mode)
+		for i: int in range(group_dropdowns.size()):
+			var dropdown: OptionButton = group_dropdowns[i]
+			if (
+				is_instance_valid(dropdown)
+				and prev_colors[i] >= 0
+				and prev_colors[i] < dropdown.get_item_count()
+			):
+				dropdown.select(prev_colors[i])
+
+
 ## Populates vision assist mode and palette dropdowns.
 func _populate_dropdowns() -> void:
 	print("UI: Populating vision dropdown options.")
 	if is_instance_valid(vision_mode_option):
 		vision_mode_option.clear()
 		for mode: String in VISION_MODES:
-			vision_mode_option.add_item(mode)
+			vision_mode_option.add_item(tr(mode))
 
 	var group_dropdowns: Array[OptionButton] = [
 		color_friends_option,
@@ -94,7 +128,7 @@ func _populate_dropdowns() -> void:
 		if is_instance_valid(dropdown):
 			dropdown.clear()
 			for col: String in COLOR_NAMES:
-				dropdown.add_item(col)
+				dropdown.add_item(tr(col))
 
 
 ## Connects UI input signals for vision modes and color pickers.

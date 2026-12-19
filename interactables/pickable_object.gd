@@ -510,11 +510,6 @@ func set_model_transparency(parent_node: Node, alpha: float) -> void:
 		set_model_transparency(child, alpha)
 
 
-## Backwards-compatible alias for child classes calling transparency.
-func _set_model_transparency(parent_node: Node, alpha: float) -> void:
-	set_model_transparency(parent_node, alpha)
-
-
 ## Computes vertical distance from origin to bottom edge when upright.
 func _get_upright_bottom_extent() -> float:
 	if is_instance_valid(collision) and collision.shape != null:

@@ -54,19 +54,31 @@ func fire_beam(from_pos: Vector3, to_pos: Vector3, duration: float = 0.22) -> vo
 	_beam_a.scale = Vector3(1.0, dist, 1.0)
 	_beam_b.scale = Vector3(1.0, dist, 1.0)
 
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed()
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else true
+	)
+	var peak_alpha: float = (
+		VisualSafetyManager.get_screen_effect_scale()
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
+	var safe_duration: float = maxf(duration, 0.05) if strobe_allowed else maxf(duration, 0.3)
+
 	var seed_val: float = randf() * 100.0
 	var mat_a: ShaderMaterial = _beam_a.material_override as ShaderMaterial
 	var mat_b: ShaderMaterial = _beam_b.material_override as ShaderMaterial
 	for mat: ShaderMaterial in [mat_a, mat_b]:
 		if mat != null:
 			mat.set_shader_parameter(PARAM_SEED_OFFSET, seed_val)
-			mat.set_shader_parameter(PARAM_BEAM_ALPHA, 1.0)
+			mat.set_shader_parameter(PARAM_BEAM_ALPHA, peak_alpha)
 
 	visible = true
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween()
-	_tween.tween_method(_set_beam_alpha, 1.0, 0.0, maxf(duration, 0.05))
+	_tween.tween_method(_set_beam_alpha, peak_alpha, 0.0, safe_duration)
 	_tween.tween_callback(_on_beam_complete)
 
 

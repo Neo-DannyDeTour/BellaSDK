@@ -76,7 +76,7 @@ func _ready() -> void:
 	if auto_detonate_on_ready or loop:
 		if Engine.is_editor_hint():
 			_is_on_screen = true
-		call_deferred(&"detonate")
+		detonate.call_deferred()
 
 
 ## Disconnects screen visibility signals and cleans up tweens when leaving the scene tree.
@@ -179,9 +179,19 @@ func _update_shockwave_and_light(t: float) -> void:
 	if is_instance_valid(_shockwave_mesh):
 		_shockwave_mesh.set_instance_shader_parameter(PARAM_PROGRESS, t)
 	if is_instance_valid(_blast_light):
+		var strobe_allowed: bool = (
+			VisualSafetyManager.is_strobe_allowed()
+			if is_instance_valid(VisualSafetyManager)
+			else true
+		)
+		var base_energy: float = (
+			VisualSafetyManager.clamp_flash_energy(14.0)
+			if is_instance_valid(VisualSafetyManager)
+			else 14.0
+		)
 		var elapsed: float = t * shockwave_duration
-		var flicker: float = 0.85 + 0.15 * sin(elapsed * 55.0)
-		_blast_light.light_energy = lerpf(14.0, 0.0, t * t) * flicker
+		var flicker: float = (0.85 + 0.15 * sin(elapsed * 55.0)) if strobe_allowed else 1.0
+		_blast_light.light_energy = lerpf(base_energy, 0.0, t * t) * flicker
 
 
 ## Hides the transient shockwave mesh and omni light once the initial flash completes.

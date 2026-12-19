@@ -298,6 +298,12 @@ func _neutralize_diorama_hotspots() -> void:
 func _on_visibility_changed() -> void:
 	if not is_inside_tree():
 		return
+	if (
+		not is_visible_in_tree()
+		and is_instance_valid(controls_panel)
+		and controls_panel.has_method(&"cancel_remapping")
+	):
+		controls_panel.call(&"cancel_remapping", false)
 	_evaluate_diorama_state()
 
 
@@ -305,6 +311,12 @@ func _on_visibility_changed() -> void:
 func _on_tab_pressed(active_panel: Panel) -> void:
 	if not is_instance_valid(active_panel):
 		return
+	if (
+		active_panel != controls_panel
+		and is_instance_valid(controls_panel)
+		and controls_panel.has_method(&"cancel_remapping")
+	):
+		controls_panel.call(&"cancel_remapping", false)
 	print("OptionsRouter: Switching to category tab -> ", active_panel.name)
 	_current_panel = active_panel
 

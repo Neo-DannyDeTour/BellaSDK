@@ -51,10 +51,20 @@ func _on_monster_roared(duration: float) -> void:
 	if not is_instance_valid(_tween):
 		return
 
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	var peak_intensity: float = (
+		VisualSafetyManager.get_screen_effect_scale()
+		if is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
+	var attack_time: float = ATTACK_DURATION if strobe_allowed else maxf(ATTACK_DURATION, 0.25)
+
 	visible = true
 	(
 		_tween
-		. tween_method(_set_intensity, 0.0, 1.0, ATTACK_DURATION)
+		. tween_method(_set_intensity, 0.0, peak_intensity, attack_time)
 		. set_trans(Tween.TRANS_QUAD)
 		. set_ease(Tween.EASE_OUT)
 	)
@@ -62,7 +72,7 @@ func _on_monster_roared(duration: float) -> void:
 		_tween.tween_interval(sustain_time)
 	(
 		_tween
-		. tween_method(_set_intensity, 1.0, 0.0, DECAY_DURATION)
+		. tween_method(_set_intensity, peak_intensity, 0.0, DECAY_DURATION)
 		. set_trans(Tween.TRANS_QUAD)
 		. set_ease(Tween.EASE_IN)
 	)

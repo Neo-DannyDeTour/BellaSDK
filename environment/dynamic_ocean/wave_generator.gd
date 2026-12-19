@@ -42,6 +42,23 @@ var pass_parameters: Array[WaveCascadeParameters] = []
 ## Tracks whether the compute context and descriptors are allocated and ready.
 var is_initialized: bool = false
 
+## Pre-built static push-constant buffers for FFT and transpose stages per cascade.
+var _fft_push_constants: Array[PackedByteArray] = []
+## Pre-built static push-constant buffers for downsample passes per cascade.
+var _downsample_push_constants: Array[PackedByteArray] = []
+## Reusable 64-byte scratch push-constant buffer for PIPE_SPECTRUM_COMPUTE.
+var _pc_spectrum_compute: PackedByteArray = PackedByteArray()
+## Reusable 32-byte scratch push-constant buffer for PIPE_SPECTRUM_MODULATE.
+var _pc_spectrum_modulate: PackedByteArray = PackedByteArray()
+## Reusable 16-byte scratch push-constant buffer for PIPE_FFT_UNPACK.
+var _pc_fft_unpack: PackedByteArray = PackedByteArray()
+## Cached map_size / cpu_map_size ratio used to build _downsample_push_constants.
+var _cached_downsample_ratio: float = -1.0
+## Reusable scratch array storing valid non-null cascade indices for a frame.
+var _active_indices: PackedInt32Array = PackedInt32Array()
+## Reusable scratch array storing validated cascade indices requested for downsampling.
+var _downsample_targets: PackedInt32Array = PackedInt32Array()
+
 
 ## Disables per-frame node polling in favor of parent-driven lockstep updates.
 func _ready() -> void:
@@ -206,14 +223,22 @@ func init_gpu(num_cascades: int) -> void:
 	pipelines[PIPE_FFT_BUTTERFLY].call(context, compute_list)
 	context.compute_list_end()
 
+	_cached_downsample_ratio = -1.0
+	_ensure_push_constant_caches(num_cascades)
+
 	is_initialized = true
 	var disp_desc: RenderingContext.Descriptor = descriptors[KEY_DISPLACEMENT]
 	var norm_desc: RenderingContext.Descriptor = descriptors[KEY_NORMAL]
 	textures_created.emit(disp_desc.rid, norm_desc.rid)
 
 
-## Updates cascade timing and dispatches all cascades in a single compute list.
-func update(delta: float, parameters: Array[WaveCascadeParameters]) -> void:
+## Updates cascade timing and dispatches all cascades stage-batched in a single compute list.
+func update(
+	delta: float,
+	parameters: Array[WaveCascadeParameters],
+	downsample_indices: PackedInt32Array = PackedInt32Array(),
+	downsample_all: bool = true
+) -> void:
 	if parameters.is_empty():
 		return
 
@@ -222,8 +247,7 @@ func update(delta: float, parameters: Array[WaveCascadeParameters]) -> void:
 		return
 
 	pass_parameters = parameters
-	var compute_list: int = context.compute_list_begin()
-
+	_active_indices.clear()
 	for i: int in range(parameters.size()):
 		var params: WaveCascadeParameters = parameters[i]
 		if params == null:
@@ -233,7 +257,51 @@ func update(delta: float, parameters: Array[WaveCascadeParameters]) -> void:
 		params.time += delta
 		params.foam_grow_rate = delta * f_amount * 7.5
 		params.foam_decay_rate = delta * maxf(0.5, 10.0 - f_amount) * 1.15
-		_update(compute_list, i, parameters)
+		_active_indices.append(i)
+
+	if _active_indices.is_empty():
+		return
+
+	_ensure_push_constant_caches(parameters.size())
+	var compute_list: int = context.compute_list_begin()
+
+	var ran_spectrum: bool = false
+	for idx: int in _active_indices:
+		var params: WaveCascadeParameters = parameters[idx]
+		if params.should_generate_spectrum:
+			_encode_spectrum_compute_push_constant(idx, params)
+			pipelines[PIPE_SPECTRUM_COMPUTE].call(context, compute_list, _pc_spectrum_compute)
+			params.should_generate_spectrum = false
+			ran_spectrum = true
+	if ran_spectrum:
+		context.compute_list_add_barrier(compute_list)
+
+	for idx: int in _active_indices:
+		_encode_spectrum_modulate_push_constant(idx, parameters[idx])
+		pipelines[PIPE_SPECTRUM_MODULATE].call(context, compute_list, _pc_spectrum_modulate)
+	context.compute_list_add_barrier(compute_list)
+
+	for idx: int in _active_indices:
+		pipelines[PIPE_FFT_COMPUTE].call(context, compute_list, _fft_push_constants[idx])
+	context.compute_list_add_barrier(compute_list)
+
+	for idx: int in _active_indices:
+		pipelines[PIPE_TRANSPOSE].call(context, compute_list, _fft_push_constants[idx])
+	context.compute_list_add_barrier(compute_list)
+
+	for idx: int in _active_indices:
+		pipelines[PIPE_FFT_COMPUTE].call(context, compute_list, _fft_push_constants[idx])
+	context.compute_list_add_barrier(compute_list)
+
+	for idx: int in _active_indices:
+		_encode_fft_unpack_push_constant(idx, parameters[idx])
+		pipelines[PIPE_FFT_UNPACK].call(context, compute_list, _pc_fft_unpack)
+
+	_collect_downsample_targets(parameters, downsample_indices, downsample_all)
+	if not _downsample_targets.is_empty():
+		context.compute_list_add_barrier(compute_list)
+		for idx: int in _downsample_targets:
+			pipelines[PIPE_DOWNSAMPLE].call(context, compute_list, _downsample_push_constants[idx])
 
 	context.compute_list_end()
 
@@ -248,110 +316,104 @@ func jonswap_peak_angular_frequency(wind_speed: float = 20.0, fetch_length: floa
 	return 22.0 * pow((G * G) / (wind_speed * fetch_length), 1.0 / 3.0)
 
 
-## Executes compute passes for an individual wave cascade layer.
-func _update(
-	compute_list: int, cascade_index: int, params_array: Array[WaveCascadeParameters]
+## Allocates or grows cached push-constant buffers to cover [param cascade_count] cascades.
+func _ensure_push_constant_caches(cascade_count: int) -> void:
+	if _pc_spectrum_compute.size() != 64:
+		_pc_spectrum_compute.resize(64)
+		_pc_spectrum_compute.fill(0)
+	if _pc_spectrum_modulate.size() != 32:
+		_pc_spectrum_modulate.resize(32)
+		_pc_spectrum_modulate.fill(0)
+	if _pc_fft_unpack.size() != 16:
+		_pc_fft_unpack.resize(16)
+		_pc_fft_unpack.fill(0)
+
+	var target_count: int = maxi(0, cascade_count)
+	var ratio: float = float(map_size) / float(cpu_map_size) if cpu_map_size > 0 else 1.0
+	var ratio_changed: bool = not is_equal_approx(_cached_downsample_ratio, ratio)
+
+	if ratio_changed:
+		_downsample_push_constants.clear()
+		_cached_downsample_ratio = ratio
+
+	while _fft_push_constants.size() < target_count:
+		var idx: int = _fft_push_constants.size()
+		var buf: PackedByteArray = PackedByteArray()
+		buf.resize(16)
+		buf.fill(0)
+		buf.encode_s32(0, idx)
+		_fft_push_constants.append(buf)
+
+	while _downsample_push_constants.size() < target_count:
+		var idx: int = _downsample_push_constants.size()
+		var buf: PackedByteArray = PackedByteArray()
+		buf.resize(16)
+		buf.fill(0)
+		buf.encode_s32(0, idx)
+		buf.encode_float(4, ratio)
+		_downsample_push_constants.append(buf)
+
+
+## Encodes PIPE_SPECTRUM_COMPUTE push constants into the reusable 64-byte scratch buffer.
+func _encode_spectrum_compute_push_constant(
+	cascade_index: int, params: WaveCascadeParameters
 ) -> void:
-	var params: WaveCascadeParameters = params_array[cascade_index]
-
-	if params.should_generate_spectrum:
-		var alpha: float = jonswap_alpha(float(params.wind_speed), float(params.fetch_length) * 1e3)
-		var omega: float = jonswap_peak_angular_frequency(
-			float(params.wind_speed), float(params.fetch_length) * 1e3
-		)
-
-		(
-			pipelines[PIPE_SPECTRUM_COMPUTE]
-			. call(
-				context,
-				compute_list,
-				(
-					RenderingContext
-					. create_push_constant(
-						[
-							int(params.spectrum_seed.x),
-							int(params.spectrum_seed.y),
-							float(params.tile_length.x),
-							float(params.tile_length.y),
-							float(alpha),
-							float(omega),
-							float(params.wind_speed),
-							float(deg_to_rad(float(params.wind_direction))),
-							float(DEPTH),
-							float(params.swell),
-							float(params.detail),
-							float(params.spread),
-							int(cascade_index),
-							0.0,
-							0.0,
-							0.0,
-						]
-					)
-				)
-			)
-		)
-		context.compute_list_add_barrier(compute_list)
-		params.should_generate_spectrum = false
-
-	(
-		pipelines[PIPE_SPECTRUM_MODULATE]
-		. call(
-			context,
-			compute_list,
-			(
-				RenderingContext
-				. create_push_constant(
-					[
-						float(params.tile_length.x),
-						float(params.tile_length.y),
-						float(DEPTH),
-						float(params.time),
-						int(cascade_index),
-						float(params.loop_period),
-						0.0,
-						0.0,
-					]
-				)
-			)
-		)
+	var alpha: float = jonswap_alpha(float(params.wind_speed), float(params.fetch_length) * 1e3)
+	var omega: float = jonswap_peak_angular_frequency(
+		float(params.wind_speed), float(params.fetch_length) * 1e3
 	)
-	context.compute_list_add_barrier(compute_list)
+	_pc_spectrum_compute.encode_s32(0, int(params.spectrum_seed.x))
+	_pc_spectrum_compute.encode_s32(4, int(params.spectrum_seed.y))
+	_pc_spectrum_compute.encode_float(8, float(params.tile_length.x))
+	_pc_spectrum_compute.encode_float(12, float(params.tile_length.y))
+	_pc_spectrum_compute.encode_float(16, alpha)
+	_pc_spectrum_compute.encode_float(20, omega)
+	_pc_spectrum_compute.encode_float(24, float(params.wind_speed))
+	_pc_spectrum_compute.encode_float(28, float(deg_to_rad(float(params.wind_direction))))
+	_pc_spectrum_compute.encode_float(32, float(DEPTH))
+	_pc_spectrum_compute.encode_float(36, float(params.swell))
+	_pc_spectrum_compute.encode_float(40, float(params.detail))
+	_pc_spectrum_compute.encode_float(44, float(params.spread))
+	_pc_spectrum_compute.encode_s32(48, cascade_index)
 
-	var fft_push_constant: PackedByteArray = RenderingContext.create_push_constant(
-		[int(cascade_index), 0.0, 0.0, 0.0]
-	)
 
-	pipelines[PIPE_FFT_COMPUTE].call(context, compute_list, fft_push_constant)
-	context.compute_list_add_barrier(compute_list)
-	pipelines[PIPE_TRANSPOSE].call(context, compute_list, fft_push_constant)
-	context.compute_list_add_barrier(compute_list)
-	pipelines[PIPE_FFT_COMPUTE].call(context, compute_list, fft_push_constant)
-	context.compute_list_add_barrier(compute_list)
+## Encodes PIPE_SPECTRUM_MODULATE push constants into the reusable 32-byte scratch buffer.
+func _encode_spectrum_modulate_push_constant(
+	cascade_index: int, params: WaveCascadeParameters
+) -> void:
+	_pc_spectrum_modulate.encode_float(0, float(params.tile_length.x))
+	_pc_spectrum_modulate.encode_float(4, float(params.tile_length.y))
+	_pc_spectrum_modulate.encode_float(8, float(DEPTH))
+	_pc_spectrum_modulate.encode_float(12, float(params.time))
+	_pc_spectrum_modulate.encode_s32(16, cascade_index)
+	_pc_spectrum_modulate.encode_float(20, float(params.loop_period))
 
-	(
-		pipelines[PIPE_FFT_UNPACK]
-		. call(
-			context,
-			compute_list,
-			(
-				RenderingContext
-				. create_push_constant(
-					[
-						int(cascade_index),
-						float(params.whitecap),
-						float(params.foam_grow_rate),
-						float(params.foam_decay_rate),
-					]
-				)
-			)
-		)
-	)
-	context.compute_list_add_barrier(compute_list)
 
-	var ratio: float = float(map_size) / float(cpu_map_size)
-	pipelines[PIPE_DOWNSAMPLE].call(
-		context,
-		compute_list,
-		RenderingContext.create_push_constant([int(cascade_index), float(ratio), 0.0, 0.0])
-	)
-	context.compute_list_add_barrier(compute_list)
+## Encodes PIPE_FFT_UNPACK push constants into the reusable 16-byte scratch buffer.
+func _encode_fft_unpack_push_constant(cascade_index: int, params: WaveCascadeParameters) -> void:
+	_pc_fft_unpack.encode_s32(0, cascade_index)
+	_pc_fft_unpack.encode_float(4, float(params.whitecap))
+	_pc_fft_unpack.encode_float(8, float(params.foam_grow_rate))
+	_pc_fft_unpack.encode_float(12, float(params.foam_decay_rate))
+
+
+## Populates _downsample_targets with deduplicated valid cascade indices to downsample.
+func _collect_downsample_targets(
+	parameters: Array[WaveCascadeParameters],
+	downsample_indices: PackedInt32Array,
+	downsample_all: bool
+) -> void:
+	_downsample_targets.clear()
+	if downsample_all and downsample_indices.is_empty():
+		for idx: int in _active_indices:
+			_downsample_targets.append(idx)
+		return
+
+	var param_count: int = parameters.size()
+	for idx: int in downsample_indices:
+		if idx < 0 or idx >= param_count:
+			continue
+		if parameters[idx] == null:
+			continue
+		if not _downsample_targets.has(idx):
+			_downsample_targets.append(idx)
