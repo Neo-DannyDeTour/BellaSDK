@@ -8,6 +8,9 @@ const SAVE_PATH: String = "user://settings.cfg"
 ## Debounce duration in seconds before flushing dirty config changes to disk.
 const SAVE_DEBOUNCE_DELAY: float = 0.35
 
+## Sequential ISO language code list corresponding to language dropdown indices.
+const SUPPORTED_LOCALES: Array[String] = ["en", "es", "ru"]
+
 ## Single source of truth for all typography font assets and metadata.
 const FONT_REGISTRY: Array[Dictionary] = [
 	{"id": "kramola", "name": "Kramola", "path": "res://assets/fonts/kramola/Kramola.otf"},
@@ -324,9 +327,22 @@ func _load_all_settings() -> void:
 		print("System: No save file found or error loading. Code: ", err)
 
 
+## Applies a supported locale by index using [TranslationServer].
+func apply_locale_by_index(index: int) -> void:
+	if index >= 0 and index < SUPPORTED_LOCALES.size():
+		TranslationServer.set_locale(SUPPORTED_LOCALES[index])
+
+
+## Reads the persisted language index and applies it via [TranslationServer].
+func apply_saved_locale() -> void:
+	var saved_lang_idx: int = get_setting_int("Gameplay", "language", 0)
+	apply_locale_by_index(saved_lang_idx)
+
+
 ## Broadcasts signals and sets global variables for visual boot configurations.
 func _apply_boot_settings() -> void:
-	print("System: Applying boot settings (Window, VSync, UI scale, fonts).")
+	print("System: Applying boot settings (Locale, Window, VSync, UI scale, fonts).")
+	apply_saved_locale()
 	var win: Window = get_window()
 	var screen_idx: int = get_setting_int("Settings", "screen_index", 0)
 	var display_user_set: bool = get_setting_bool("Settings", "display_mode_user_set", false)

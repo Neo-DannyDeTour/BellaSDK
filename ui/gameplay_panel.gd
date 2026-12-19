@@ -121,10 +121,12 @@ func _connect_signals() -> void:
 		region_option.item_selected.connect(_on_region_selected)
 
 
-## Applies locale code using [TranslationServer].
+## Applies locale code using [GlobalSettings] and [TranslationServer].
 func _apply_language(index: int) -> void:
 	print("GameplayPanel: Applying locale index -> ", index)
-	if index >= 0 and index < SUPPORTED_LOCALES.size():
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.apply_locale_by_index(index)
+	elif index >= 0 and index < SUPPORTED_LOCALES.size():
 		var target_locale: String = SUPPORTED_LOCALES[index]
 		TranslationServer.set_locale(target_locale)
 

@@ -107,14 +107,29 @@ func _exit_tree() -> void:
 		Events.subtitle_bg_opacity_changed.disconnect(_on_external_subtitle_bg_opacity_changed)
 
 
+## Refreshes localized dropdown labels while preserving active selection.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		var prev_idx: int = (
+			output_profile_option.selected if is_instance_valid(output_profile_option) else 0
+		)
+		_populate_dropdowns()
+		if (
+			is_instance_valid(output_profile_option)
+			and prev_idx >= 0
+			and prev_idx < output_profile_option.get_item_count()
+		):
+			output_profile_option.select(prev_idx)
+
+
 ## Populates audio output profile choices.
 func _populate_dropdowns() -> void:
 	print("UI: Populating Audio OptionButtons.")
 	if is_instance_valid(output_profile_option):
 		output_profile_option.clear()
-		output_profile_option.add_item("Stereo / Headphones")
-		output_profile_option.add_item("Surround (5.1)")
-		output_profile_option.add_item("Surround (7.1)")
+		output_profile_option.add_item(tr("Stereo / Headphones"))
+		output_profile_option.add_item(tr("Surround (5.1)"))
+		output_profile_option.add_item(tr("Surround (7.1)"))
 
 
 ## Connects all volume, subtitle, and hardware signals.

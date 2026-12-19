@@ -102,7 +102,7 @@ func _ready() -> void:
 	visible = false
 	get_tree().paused = false
 
-	command_input.placeholder_text = "Type a command..."
+	command_input.placeholder_text = tr("Type a command...")
 	command_input.gui_input.connect(_on_line_edit_gui_input)
 	command_input.text_changed.connect(_on_text_changed)
 
