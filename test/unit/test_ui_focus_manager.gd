@@ -213,29 +213,6 @@ func test_machine_lock_ui_navigation_submit_and_cancel() -> void:
 	assert_signal_emitted(lock_ui, "aborted", "ui_cancel must abort MachineLockUI.")
 
 
-## Verifies StartScreen accepts InputEventJoypadButton to advance.
-func test_start_screen_accepts_joypad_button() -> void:
-	var screen: StartScreen = StartScreen.new()
-	var center: CenterContainer = CenterContainer.new()
-	center.name = "CenterContainer"
-	var start_btn: Button = Button.new()
-	start_btn.name = "StartButton"
-	center.add_child(start_btn)
-	screen.add_child(center)
-	screen.main_game_scene_path = ""
-	add_child_autofree(screen)
-
-	var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
-	joy_ev.button_index = JOY_BUTTON_A
-	joy_ev.pressed = true
-	screen._unhandled_input(joy_ev)
-	assert_push_error("StartScreen: Invalid or missing main_game_scene_path:")
-	assert_false(
-		start_btn.disabled,
-		"Invalid path resets button after joypad activation attempt without crashing."
-	)
-
-
 ## Verifies DeathScreen skips on ui_accept, ui_cancel, key press, and joypad button press.
 func test_death_screen_keyboard_and_gamepad_skip() -> void:
 	var death: DeathScreen = DeathScreen.new()

@@ -268,31 +268,6 @@ func execute_command_string(text: String) -> void:
 
 
 # --------------------------------------
-# BACKWARD COMPATIBILITY FORWARDERS
-# --------------------------------------
-## Backward compatibility forwarder for infinite ammo toggle command.
-func _cmd_infinite_ammo(args: PackedStringArray) -> void:
-	if is_instance_valid(cheat_commands):
-		cheat_commands._cmd_infinite_ammo(args)
-
-
-## Backward compatibility forwarder for wolf vision toggle command.
-func _cmd_wolfvision(args: PackedStringArray) -> void:
-	if is_instance_valid(settings_commands):
-		settings_commands._cmd_wolfvision(args)
-
-
-## Backward compatibility forwarder for boolean toggle parsing.
-func _parse_toggle_arg(args: PackedStringArray, current_state: bool, cmd_name: String) -> Variant:
-	return context.parse_toggle_arg(args, current_state, cmd_name)
-
-
-## Backward compatibility forwarder for boolean toggle autocomplete options.
-func _get_toggle_options() -> Array[String]:
-	return context.get_toggle_options()
-
-
-# --------------------------------------
 # PRIVATE METHODS
 # --------------------------------------
 ## Registers command modules into the central registry.
