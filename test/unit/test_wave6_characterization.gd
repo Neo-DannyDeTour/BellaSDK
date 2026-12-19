@@ -124,7 +124,7 @@ func test_explosion_crysis_contracts() -> void:
 	assert_eq(exp_node.detonation_flash.light_energy, 0.0)
 	assert_false(exp_node.heat_distortion.visible)
 
-	exp_node.detonate()
+	exp_node.explode()
 	assert_signal_emit_count(exp_node, "detonation_started", 2)
 
 

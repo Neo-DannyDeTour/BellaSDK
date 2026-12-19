@@ -154,7 +154,7 @@ func test_smoke_hazard_contract_and_sphere_hook() -> void:
 	_assert_all_shapes_and_local_to_scene(hazard, "SmokeHazard")
 
 
-## Verifies Checkpoint active/inactive visualizer hooks and _update_trigger_shape forwarder.
+## Verifies Checkpoint active/inactive visualizer hooks and bounds updates.
 func test_checkpoint_contract_and_active_hooks() -> void:
 	var prev_pos: Vector3 = SaveManager.last_checkpoint_pos
 	var cp: Checkpoint = CHECKPOINT_SCENE.instantiate() as Checkpoint

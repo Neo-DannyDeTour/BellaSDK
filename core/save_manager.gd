@@ -670,8 +670,3 @@ func _transition_and_apply_state(
 		and scene_transition.is_connected(&"transition_failed", on_failed)
 	):
 		scene_transition.disconnect(&"transition_failed", on_failed)
-
-
-## Compatibility alias routing load_game calls to [method load_save_game].
-func load_game(target_path: String) -> void:
-	await load_save_game(target_path)

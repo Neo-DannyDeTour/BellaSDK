@@ -148,7 +148,6 @@ func test_save_manager_contracts() -> void:
 	assert_true(SaveManager.has_method(&"get_all_saves"))
 	assert_true(SaveManager.has_method(&"update_save_meta"))
 	assert_true(SaveManager.has_method(&"load_save_game"))
-	assert_true(SaveManager.has_method(&"load_game"))
 
 
 ## Verifies [SceneTransition] layer, signals, overlay rect, and transition entrypoint.
@@ -198,8 +197,6 @@ func test_smoke_manager_contracts() -> void:
 	SmokeManager.unregister_zone(null)
 	SmokeManager.register_cloud(null)
 	SmokeManager.unregister_cloud(null)
-	SmokeManager.add_bullet_hole(Vector3.ZERO, Vector3.FORWARD, 10.0)
-	SmokeManager.process_bullet_trajectory(Vector3.ZERO, Vector3.FORWARD)
 	SmokeManager.carve_segment(Vector3.ZERO, Vector3.FORWARD)
 	SmokeManager.carve_explosion(Vector3.ZERO, 2.0)
 	assert_false(SmokeManager.is_line_of_sight_obscured(Vector3.ZERO, Vector3.FORWARD))
@@ -294,7 +291,7 @@ func test_in_game_console_contracts() -> void:
 	assert_true(InGameConsole.cheat_commands is ConsoleCheatCommands)
 	assert_true(InGameConsole.settings_commands is ConsoleSettingsCommands)
 	assert_true(InGameConsole.registry.has_command("help"))
-	assert_eq(InGameConsole.call(&"_get_toggle_options"), ["on", "off", "1", "0"])
+	assert_eq(InGameConsole.context.get_toggle_options(), ["on", "off", "1", "0"])
 
 	var keybinds_copy: Dictionary[String, String] = InGameConsole.get_keybinds()
 	assert_true(keybinds_copy is Dictionary)
