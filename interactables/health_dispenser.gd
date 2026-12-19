@@ -30,14 +30,14 @@ const SCREEN_SHADER: Shader = preload("res://shaders/health_dispenser_screen.gds
 ## Optional rigged octopus-fang nozzle scene path.
 const OCTOPUS_NOZZLE_SCENE_PATH: String = "res://assets/models/health_dispenser/octopus_nozzle.glb"
 
-## Preloaded dry 3D healing SFX variation 1.
-const HEAL_SFX_1: AudioStream = preload("res://assets/audio/sfx/health_dispenser_heal_01.wav")
+## Optional dry 3D healing SFX variation 1 path.
+const HEAL_SFX_1_PATH: String = "res://assets/audio/sfx/health_dispenser_heal_01.wav"
 
-## Preloaded dry 3D healing SFX variation 2.
-const HEAL_SFX_2: AudioStream = preload("res://assets/audio/sfx/health_dispenser_heal_02.wav")
+## Optional dry 3D healing SFX variation 2 path.
+const HEAL_SFX_2_PATH: String = "res://assets/audio/sfx/health_dispenser_heal_02.wav"
 
-## Preloaded dry 3D shutter close SFX.
-const CLOSE_SFX: AudioStream = preload("res://assets/audio/sfx/health_dispenser_close.wav")
+## Optional dry 3D shutter close SFX path.
+const CLOSE_SFX_PATH: String = "res://assets/audio/sfx/health_dispenser_close.wav"
 
 ## Pre-allocated shader parameter name for normalized liquid fill height.
 const PARAM_FILL: StringName = &"fill_amount"
@@ -550,7 +550,8 @@ func _play_heal_sfx() -> void:
 	var pos: Vector3 = (
 		_nozzle_instance.global_position if is_instance_valid(_nozzle_instance) else global_position
 	)
-	var stream: AudioStream = HEAL_SFX_1 if _heal_sfx_toggle else HEAL_SFX_2
+	var stream_path: String = HEAL_SFX_1_PATH if _heal_sfx_toggle else HEAL_SFX_2_PATH
+	var stream: AudioStream = AssetResolver.get_audio(stream_path, &"health_dispenser_sfx")
 	_heal_sfx_toggle = not _heal_sfx_toggle
 	AudioPool.play_sfx_3d(stream, pos)
 
@@ -877,7 +878,9 @@ func _on_dispenser_depleted() -> void:
 		_chassis_anim.play(ANIM_CLOSE)
 
 	if is_inside_tree():
-		AudioPool.play_sfx_3d(CLOSE_SFX, global_position)
+		AudioPool.play_sfx_3d(
+			AssetResolver.get_audio(CLOSE_SFX_PATH, &"health_dispenser_sfx"), global_position
+		)
 
 	if is_instance_valid(depleted_label):
 		depleted_label.text = DEPLETED_TEXT

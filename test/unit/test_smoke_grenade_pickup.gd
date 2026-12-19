@@ -67,8 +67,8 @@ func test_pickup_emits_weapon_tag_displayed() -> void:
 func test_tag_notification_registers_smoke_grenade() -> void:
 	print("TestSmokeGrenadePickup: test_tag_notification_registers_smoke_grenade() executing.")
 	assert_true(
-		TagNotification.TAG_TEXTURES.has("smoke_grenade"),
-		"TagNotification must have smoke_grenade registered in TAG_TEXTURES."
+		TagNotification.TAG_TEXTURE_PATHS.has("smoke_grenade"),
+		"TagNotification must have smoke_grenade registered in TAG_TEXTURE_PATHS."
 	)
 
 	Events.weapon_tag_displayed.emit("smoke_grenade")

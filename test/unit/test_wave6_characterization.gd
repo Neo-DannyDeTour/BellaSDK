@@ -35,10 +35,14 @@ func test_ocean_contracts() -> void:
 	assert_eq(ocean.ocean_plane_size, 300.0)
 	assert_eq(ocean.spray_spawn_radius, 150.0)
 
+	assert_false(Ocean.WATER_MESH_LOW_PATH.is_empty())
+	assert_false(Ocean.WATER_MESH_HIGH_PATH.is_empty())
 	ocean.mesh_quality = Ocean.MeshQuality.LOW
-	assert_eq(ocean.mesh, Ocean.WATER_MESH_LOW)
+	assert_not_null(ocean.mesh)
+	var low_mesh: Mesh = ocean.mesh
 	ocean.mesh_quality = Ocean.MeshQuality.HIGH
-	assert_eq(ocean.mesh, Ocean.WATER_MESH_HIGH)
+	assert_not_null(ocean.mesh)
+	assert_ne(ocean.mesh, low_mesh)
 
 	var cascade: WaveCascadeParameters = WaveCascadeParameters.new()
 	cascade.displacement_scale = 2.0
