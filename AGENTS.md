@@ -176,9 +176,9 @@ godot --headless --import
 
 > **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.
 
-## Headless GUT Unit Tests
+## Headless Import and GUT Unit Tests
 
-Ensure the GUT addon is installed in `addons/gut` (matching the `unit-tests` CI job if not already present locally):
+1. Install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored, matching the `unit-tests` CI job):
 
 ```bash
 git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
@@ -187,16 +187,22 @@ cp -r /tmp/gut/addons/gut addons/
 rm -rf /tmp/gut
 ```
 
-Import Godot assets and rebuild the class cache:
+2. Import Godot assets and build the script class cache headlessly:
 
 ```bash
-godot --headless --editor --quit-after 200
+godot --headless --import
 ```
 
-Run the GUT unit test suite (configured by `.gutconfig.json`):
+3. Run the full GUT unit test suite (configured by `.gutconfig.json`, which runs `test/unit` with error tracking enabled and writes `gut_test_results.xml`):
 
 ```bash
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+```
+
+To run a single test file (e.g., `test/unit/test_foo.gd`):
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_foo -gexit -gignore_pause
 ```
 
 ## Asset Integrity & Orphan Node Leak Validation
