@@ -178,7 +178,9 @@ godot --headless --import
 
 ## Headless Import and GUT Unit Tests
 
-1. Install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored, matching the `unit-tests` CI job):
+When running the GUT unit test suite in a clean checkout without gitignored binary assets, install GUT `v9.7.1` unmodified, generate minimal format-valid asset stubs, import assets into `.godot/`, and execute GUT headlessly (matching `.github/actions/setup-gut-env/action.yml` and `.github/workflows/code-quality.yml`):
+
+1. Install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored):
 
 ```bash
 git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
@@ -187,13 +189,25 @@ cp -r /tmp/gut/addons/gut addons/
 rm -rf /tmp/gut
 ```
 
-2. Import Godot assets and build the script class cache headlessly:
+2. Validate the stub generator unit tests:
+
+```bash
+python3 -m unittest tools/scripts/test_generate_ci_asset_stubs.py
+```
+
+3. Generate stub files for missing excluded assets:
+
+```bash
+python3 tools/scripts/generate_ci_asset_stubs.py
+```
+
+4. Import Godot assets and build the script class cache headlessly:
 
 ```bash
 godot --headless --import
 ```
 
-3. Run the full GUT unit test suite (configured by `.gutconfig.json`, which runs `test/unit` with error tracking enabled and writes `gut_test_results.xml`):
+5. Run the full GUT unit test suite (configured by `.gutconfig.json`, which runs `test/unit` with error tracking enabled and writes `gut_test_results.xml`):
 
 ```bash
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
