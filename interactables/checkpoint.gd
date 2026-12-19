@@ -126,11 +126,6 @@ func _ready() -> void:
 			body_entered.connect(_on_body_entered)
 
 
-## Compatibility forwarder synchronizing collision and visualizer bounds.
-func _update_trigger_shape() -> void:
-	_update_bounds()
-
-
 ## Returns active fill tint when activated, otherwise the inactive trigger color.
 func _get_effective_trigger_color() -> Color:
 	return active_color if is_activated else trigger_color

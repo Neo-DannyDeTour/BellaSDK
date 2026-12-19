@@ -1998,7 +1998,7 @@ cull_far = 25.0
 
 [node name="SoundscapeZone" parent="." unique_id=297960288 instance=ExtResource("48_u4cxf")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3823644, 3.5, 3.427269)
-zone_size = Vector3(2, 2, 2)
+trigger_size = Vector3(2, 2, 2)
 soundscape = SubResource("Resource_43coy")
 fade_duration = 2.0
 persist_after_exit = true
