@@ -1,6 +1,6 @@
 # BellaSDK Agent & Developer Guide
 
-Local development, linting, testing, asset/leak validation, export, documentation, benchmark, and Git LFS validation commands for contributors and coding agents working in **BellaSDK**. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml`, `.github/workflows/ci-build.yml`, `.github/workflows/ci-docs.yml`, `.github/workflows/ci-lfs-check.yml`, and `.github/workflows/performance_benchmark.yml`).
+Local development, linting, testing, asset/leak validation, export, documentation, benchmark, secret scanning, and Git LFS validation commands for contributors and coding agents working in **BellaSDK**. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml`, `.github/workflows/ci-build.yml`, `.github/workflows/ci-docs.yml`, `.github/workflows/ci-lfs-check.yml`, `.github/workflows/performance_benchmark.yml`, and `.github/workflows/secret-scanning.yml`).
 
 ## Engine & CI Version Pin
 
@@ -33,7 +33,7 @@ pip install -r requirements-docs.txt
 
 ## 2. Pre-commit Hooks & Workflow Validation
 
-`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, and `no-tracked-ignored-files`.
+`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, and `gitleaks`.
 
 Install and enable pre-commit hooks:
 
@@ -74,7 +74,10 @@ gdformat .
 # Run static linting (uses .gdlintrc)
 gdlint .
 
-# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint)
+# Verify typed Callable.call_deferred() usage
+python3 tools/scripts/check_typed_call_deferred.py
+
+# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, gitleaks, etc.)
 pre-commit run --all-files
 ```
 
@@ -86,7 +89,7 @@ Notes:
 
 CI runs Godot **4.8** (pinned in `.github/actions/setup-godot-env/action.yml`) with the GUT addon installed in `addons/gut/`.
 
-If `addons/gut` is not yet present locally, install GUT v9.7.1 (matching `.github/workflows/code-quality.yml`):
+If `addons/gut` is not yet present locally, install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored, matching the `unit-tests` CI job):
 
 ```bash
 git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
@@ -95,16 +98,22 @@ cp -r /tmp/gut/addons/gut addons/
 rm -rf /tmp/gut
 ```
 
-Import assets and build the Godot class cache headlessly:
+Import Godot assets and build the script class cache headlessly:
 
 ```bash
-godot --headless --editor --quit-after 200
+godot --headless --import
 ```
 
-Run the headless GUT unit test suite (configured by `.gutconfig.json`):
+Run the full headless GUT unit test suite (configured by `.gutconfig.json`, which runs `test/unit` with error tracking enabled and writes `gut_test_results.xml`):
 
 ```bash
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+```
+
+To run a single test file (e.g., `test/unit/test_foo.gd`):
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_foo -gexit -gignore_pause
 ```
 
 ## 5. Building API Documentation (CI: `ci-docs.yml`)
@@ -186,18 +195,75 @@ godot --headless -s res://addons/ci_tools/validate_leaks.gd
 
 Both scripts exit with status `0` on success and status `1` on failure.
 
-## 10. Headless Performance Benchmark (CI: `performance_benchmark.yml`)
+## 10. Headless CPU Simulation Benchmark (CI: `performance_benchmark.yml`)
 
-Rebuild the import cache and UIDs:
+The CI performance gate in `.github/workflows/performance_benchmark.yml` runs a deterministic headless CPU simulation benchmark against `res://tools/stress_test.tscn`. It measures CPU process time (`Performance.TIME_PROCESS`), Jolt Physics step time (`Performance.TIME_PHYSICS_PROCESS`), frame delta, static memory drift, and orphan node count (`Performance.OBJECT_ORPHAN_NODE_COUNT`). GPU and rendering performance are not measured in headless mode.
+
+### Local Reproduction Commands
+
+Run the exact same commands executed in `.github/workflows/performance_benchmark.yml`:
 
 ```bash
-godot --headless --editor --quit-after 200
+godot --headless --import
+godot --headless res://tools/benchmark_main.tscn
 ```
 
-Run the 60 FPS regression and spike gate benchmark:
+To benchmark an alternate scene, pass the optional `--scene=<res://path>` CLI override:
 
 ```bash
-godot --headless --rendering-driver opengl3 res://tools/benchmark_main.tscn
+godot --headless res://tools/benchmark_main.tscn -- --scene=res://tools/stress_test.tscn
+```
+
+### Benchmark Report & Exit Codes
+
+- **Report path**: `user://benchmark_report.json` (`~/.local/share/godot/app_userdata/BellaSDK/benchmark_report.json` on Linux).
+- **Exit code `0`**: All CPU, physics, frame delta, and orphan node budgets passed.
+- **Exit code `1`**: Either the target stress scene was missing/invalid/empty (fail-fast before frame sampling) or one or more performance/orphan budgets were exceeded.
+
+## 11. Secret Scanning (Gitleaks) (CI: `secret-scanning.yml`)
+
+Secret scanning is enforced locally via `.pre-commit-config.yaml` and in CI via `.github/workflows/secret-scanning.yml`. Both load `.gitleaks.toml`, which extends the default Gitleaks ruleset (`useDefault = true`) and allowlists Godot scene/resource files (`.tscn`, `.tres`, `.res`).
+
+Always pass `--redact` when running Gitleaks so raw secret values are never printed in terminal output or logs.
+
+### Pre-commit Hook
+
+Install the Git pre-commit hook once per clone:
+
+```bash
+pre-commit install
+```
+
+Run the Gitleaks pre-commit hook on staged changes:
+
+```bash
+pre-commit run gitleaks
+```
+
+Run the Gitleaks pre-commit hook via `--all-files` (matches standard pre-commit invocations; the official `gitleaks` hook scans staged Git changes):
+
+```bash
+pre-commit run gitleaks --all-files
+```
+
+### Direct Gitleaks CLI Scans (Matching CI)
+
+Scan staged changes before committing:
+
+```bash
+gitleaks git --pre-commit --redact --staged --verbose --config .gitleaks.toml
+```
+
+Scan the commit range of your current branch against `origin/main` (matches CI `pull_request` scans):
+
+```bash
+gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="origin/main..HEAD" .
+```
+
+Scan the latest commit (matches CI `workflow_dispatch` scans):
+
+```bash
+gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="-1 HEAD" .
 ```
 
 ## Local UID Repair (Mutating — Local Maintenance Only)

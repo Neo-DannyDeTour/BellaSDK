@@ -8,48 +8,6 @@ extends EditorVolumeArea3D
 ## Passes the damaged target [Node3D] and the numeric damage dealt.
 signal damage_ticked(target: Node3D, amount: float)
 
-## Compatibility alias for [member shape_type].
-var visualizer_shape: EditorTriggerVisualizer.ShapeType:
-	get:
-		return shape_type
-	set(value):
-		shape_type = value
-
-## Compatibility alias for [member trigger_size].
-var visualizer_size: Vector3:
-	get:
-		return trigger_size
-	set(value):
-		trigger_size = value
-
-## Compatibility alias for [member trigger_offset].
-var hazard_offset: Vector3:
-	get:
-		return trigger_offset
-	set(value):
-		trigger_offset = value
-
-## Compatibility alias for [member show_in_game].
-var show_visualizer_in_game: bool:
-	get:
-		return show_in_game
-	set(value):
-		show_in_game = value
-
-## Compatibility alias for [member trigger_color].
-var visualizer_color: Color:
-	get:
-		return trigger_color
-	set(value):
-		trigger_color = value
-
-## Compatibility alias for [member trigger_text].
-var visualizer_text: String:
-	get:
-		return trigger_text
-	set(value):
-		trigger_text = value
-
 @export_group("Hazard Damage & Timers")
 ## Base damage dealt per tick to bodies inside smoke cloud.
 @export var damage_per_tick: float = 5.0
@@ -185,12 +143,12 @@ func _ready() -> void:
 			body_entered.connect(_on_body_entered)
 		if not body_exited.is_connected(_on_body_exited):
 			body_exited.connect(_on_body_exited)
-		var half: Vector3 = visualizer_size * 0.5
+		var half: Vector3 = trigger_size * 0.5
 		_vis_gate = (
 			VisibilityGateComponent
 			. attach(
 				self,
-				AABB(hazard_offset - half, visualizer_size),
+				AABB(trigger_offset - half, trigger_size),
 				&"SmokeHazardVisibilityNotifier",
 			)
 		)
@@ -302,7 +260,7 @@ func _apply_single_target_damage(target: Node3D) -> void:
 ## Validates clear line of sight avoiding floor clipping against Layer 1.
 func _has_line_of_sight(target: Node3D) -> bool:
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var start_pos: Vector3 = global_position + hazard_offset + Vector3(0.0, 0.5, 0.0)
+	var start_pos: Vector3 = global_position + trigger_offset + Vector3(0.0, 0.5, 0.0)
 	var end_pos: Vector3 = target.global_position + Vector3(0.0, 0.5, 0.0)
 
 	var result: Dictionary = NodeQuery.cast_ray(

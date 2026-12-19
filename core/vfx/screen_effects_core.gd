@@ -139,7 +139,7 @@ func _init_shockwave_pool() -> void:
 	print("ScreenEffectsCore: Pre-warming shockwave particle pool (size: 6).")
 	_shockwave_container = Node3D.new()
 	_shockwave_container.name = "ShockwavePoolContainer"
-	get_tree().root.call_deferred(&"add_child", _shockwave_container)
+	get_tree().root.add_child.call_deferred(_shockwave_container)
 
 	_shockwave_pool.clear()
 	for i: int in range(SHOCKWAVE_POOL_SIZE):
@@ -203,7 +203,10 @@ func start_screen_fade(
 			. set_ease(Tween.EASE_IN_OUT)
 		)
 
-	if use_blink and blink_count > 0:
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	if use_blink and blink_count > 0 and strobe_allowed:
 		var single_blink: float = fade_in_time / float(blink_count)
 		for i: int in range(blink_count):
 			var delay: float = i * single_blink

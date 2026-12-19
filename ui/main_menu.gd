@@ -398,6 +398,19 @@ func _input(event: InputEvent) -> void:
 		if not visible:
 			return
 
+		if (
+			is_instance_valid(options_router)
+			and is_instance_valid(options_router.controls_panel)
+			and options_router.controls_panel is ControlsPanel
+		):
+			var ctrl_panel: ControlsPanel = options_router.controls_panel as ControlsPanel
+			if ctrl_panel.is_remapping:
+				print("UI: Cancel input caught -> Canceling active control remapping.")
+				ctrl_panel.cancel_remapping()
+				if get_viewport() != null:
+					get_viewport().set_input_as_handled()
+				return
+
 		if is_instance_valid(settings_search):
 			if (
 				is_instance_valid(settings_search.search_results_panel)

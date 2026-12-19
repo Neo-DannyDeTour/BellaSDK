@@ -7,34 +7,6 @@ extends EditorVolumeArea3D
 ## Debounce threshold in milliseconds preventing immediate re-triggering.
 const DEBOUNCE_MSEC: int = 100
 
-## Compatibility alias for [member trigger_size].
-var zone_size: Vector3:
-	get:
-		return trigger_size
-	set(value):
-		trigger_size = value
-
-## Compatibility alias for [member trigger_offset].
-var zone_offset: Vector3:
-	get:
-		return trigger_offset
-	set(value):
-		trigger_offset = value
-
-## Compatibility alias for [member trigger_color].
-var zone_color: Color:
-	get:
-		return trigger_color
-	set(value):
-		trigger_color = value
-
-## Compatibility alias for [member trigger_text].
-var zone_text: String:
-	get:
-		return trigger_text
-	set(value):
-		trigger_text = value
-
 @export_group("Soundscape Settings")
 ## The resource containing ambient track and random sounds.
 @export var soundscape: SoundscapeData
@@ -191,7 +163,7 @@ func _on_body_exited(body: Node3D) -> void:
 
 		if not persist_after_exit:
 			_stop_soundscape()
-			call_deferred(&"_deferred_check_fallback")
+			_deferred_check_fallback.call_deferred()
 
 
 ## Checks and restores default fallback soundscape when idle.

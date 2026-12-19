@@ -32,6 +32,14 @@ repos:
         exclude: ^addons/
         pass_filenames: true
 
+      - id: check-typed-call-deferred
+        name: Check typed Callable.call_deferred()
+        entry: python3 tools/scripts/check_typed_call_deferred.py
+        language: system
+        files: \.gd$
+        exclude: ^(addons|test)/
+        pass_filenames: true
+
       - id: no-tracked-ignored-files
         name: Check for tracked ignored files
         entry: >-
@@ -45,3 +53,9 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        args: ["--config", ".gitleaks.toml"]

@@ -141,4 +141,4 @@ func _on_body_entered(body: Node3D) -> void:
 func _destroy_tile(reason: String) -> void:
 	print("Tile destroyed. Reason: ", reason)
 	set_physics_process(false)
-	call_deferred(&"queue_free")
+	queue_free.call_deferred()
