@@ -116,3 +116,49 @@ func test_inventory_quick_throw_grenade() -> void:
 	var quick_thrown: bool = inventory.quick_throw_grenade()
 	assert_true(quick_thrown, "Quick throw should succeed via inventory.")
 	assert_eq(weapon.current_ammo, 1, "Quick throw should decrement ammo.")
+
+
+## Verifies PickupPromptHelper text formatting for key labels, icons, and full-stack overrides.
+func test_pickup_prompt_helper_formatting() -> void:
+	assert_eq(PickupPromptHelper.format_prompt_text("E", false), "Press [E] to grab")
+	assert_eq(PickupPromptHelper.format_prompt_text("F", false), "Press [F] to grab")
+	assert_eq(PickupPromptHelper.format_prompt_text("E", true), "Press    to grab")
+	assert_eq(PickupPromptHelper.format_prompt_text("E", false, "Full (3/3)"), "Full (3/3)")
+	assert_eq(PickupPromptHelper.format_prompt_text("E", true, "Full (3/3)"), "Full (3/3)")
+
+
+## Verifies world throwable hover prompt formatting, full-stack override, and prompt toggle.
+func test_hover_prompt_formatting_and_full_stack_override() -> void:
+	var pickup: SmokeGrenadeWeapon = SmokeGrenadeWeapon.new()
+	var pickup_label: Label3D = Label3D.new()
+	pickup_label.name = "Label3D"
+	var pickup_icon: Sprite3D = Sprite3D.new()
+	pickup_icon.name = "PromptIcon"
+	pickup.add_child(pickup_label)
+	pickup.add_child(pickup_icon)
+	add_child_autofree(pickup)
+
+	assert_false(pickup_label.visible, "Prompt label should start hidden.")
+
+	pickup._on_interact_focused()
+	assert_true(pickup_label.visible, "Prompt label should show on focus.")
+	assert_true(
+		pickup_label.text.begins_with("Press ") and pickup_label.text.ends_with(" to grab"),
+		"Prompt label should format grab text.",
+	)
+
+	inventory.add_to_group(&"weapon_inventory")
+	inventory.register_weapon(weapon)
+	weapon.current_ammo = weapon.max_ammo
+
+	pickup._on_interact_focused()
+	assert_eq(pickup_label.text, "Full (3/3)", "Full stack should override grab prompt text.")
+	assert_false(pickup_icon.visible, "Prompt icon should stay hidden when stack is full.")
+
+	Events.item_prompts_toggled.emit(false)
+	assert_false(pickup_label.visible, "Label should hide when item prompts are toggled off.")
+	Events.item_prompts_toggled.emit(true)
+
+	pickup._on_interact_unfocused()
+	assert_false(pickup_label.visible, "Label should hide on unfocus.")
+	assert_false(pickup_icon.visible, "Prompt icon should hide on unfocus.")
