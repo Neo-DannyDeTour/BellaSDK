@@ -57,6 +57,9 @@ jobs:
       - name: Run GDLint
         run: gdlint .
 
+      - name: Verify Typed Callable.call_deferred() Usage
+        run: python3 tools/scripts/check_typed_call_deferred.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
@@ -70,8 +73,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
-        with:
-          godot-version: "4.7.1"
 
       - name: Import Project Without Asset Stubs
         run: godot --headless --import
@@ -121,8 +122,6 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
-        with:
-          godot-version: "4.7.1"
 
       - name: Create Stub Files for Excluded Assets
         run: python3 .github/scripts/create_excluded_asset_stubs.py

@@ -70,6 +70,40 @@ Validate YAML files (including `.github/workflows/*.yml`) using pre-commit's `ch
 pre-commit run check-yaml --all-files
 ```
 
+## Headless CPU Simulation Benchmark
+
+The CI performance gate in `.github/workflows/performance_benchmark.yml` runs a deterministic headless CPU simulation benchmark against `res://tools/stress_test.tscn`. It measures CPU process time (`Performance.TIME_PROCESS`), Jolt Physics step time (`Performance.TIME_PHYSICS_PROCESS`), frame delta, static memory drift, and orphan node count (`Performance.OBJECT_ORPHAN_NODE_COUNT`). GPU and rendering performance are not measured in headless mode.
+
+### Local Reproduction Commands
+
+Run the exact same commands executed in `.github/workflows/performance_benchmark.yml`:
+
+```bash
+godot --headless --import
+godot --headless res://tools/benchmark_main.tscn
+```
+
+To benchmark an alternate scene, pass the optional `--scene=<res://path>` CLI override:
+
+```bash
+godot --headless res://tools/benchmark_main.tscn -- --scene=res://tools/stress_test.tscn
+```
+
+### Benchmark Report & Exit Codes
+
+- **Report path**: `user://benchmark_report.json` (`~/.local/share/godot/app_userdata/BellaSDK/benchmark_report.json` on Linux).
+- **Exit code `0`**: All CPU, physics, frame delta, and orphan node budgets passed.
+- **Exit code `1`**: Either the target stress scene was missing/invalid/empty (fail-fast before frame sampling) or one or more performance/orphan budgets were exceeded.
+
+## GDScript Formatting & Linting
+
+Before opening a pull request, run the same formatting and linting checks enforced in `.github/workflows/code-quality.yml`:
+
+```bash
+gdformat --check .
+gdlint .
+```
+
 ## Git LFS Validation
 
 Before committing binary assets (textures, audio, 3D models, videos, or any extension configured with `filter=lfs` in `.gitattributes`), run the Git LFS validator locally:
@@ -81,6 +115,52 @@ python3 tools/scripts/check_git_lfs.py
 This script verifies that:
 - Every tracked regular file matching a `filter=lfs` extension in `.gitattributes` (matched case-insensitively) resolves `filter=lfs` via `git check-attr`.
 - Every non-empty tracked binary blob in the Git index is stored as a valid Git LFS v1 pointer rather than a raw binary blob.
+
+## Secret Scanning (Gitleaks)
+
+Secret scanning is enforced locally via `.pre-commit-config.yaml` and in CI via `.github/workflows/secret-scanning.yml`. Both load `.gitleaks.toml`, which extends the default Gitleaks ruleset (`useDefault = true`) and allowlists Godot scene/resource files (`.tscn`, `.tres`, `.res`).
+
+Always pass `--redact` when running Gitleaks so raw secret values are never printed in terminal output or logs.
+
+### Pre-commit Hook
+
+Install the Git pre-commit hook once per clone:
+
+```bash
+pre-commit install
+```
+
+Run the Gitleaks pre-commit hook on staged changes:
+
+```bash
+pre-commit run gitleaks
+```
+
+Run the Gitleaks pre-commit hook via `--all-files` (matches standard pre-commit invocations; the official `gitleaks` hook scans staged Git changes):
+
+```bash
+pre-commit run gitleaks --all-files
+```
+
+### Direct Gitleaks CLI Scans (Matching CI)
+
+Scan staged changes before committing:
+
+```bash
+gitleaks git --pre-commit --redact --staged --verbose --config .gitleaks.toml
+```
+
+Scan the commit range of your current branch against `origin/main` (matches CI `pull_request` scans):
+
+```bash
+gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="origin/main..HEAD" .
+```
+
+Scan the latest commit (matches CI `workflow_dispatch` scans):
+
+```bash
+gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="-1 HEAD" .
+```
 
 ## Preparing a Clean Checkout for Headless Godot
 
@@ -96,11 +176,11 @@ godot --headless --import
 
 > **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.
 
-## Headless GUT Unit Tests
+## Headless Import and GUT Unit Tests
 
 When running the GUT unit test suite in a clean checkout without gitignored binary assets, install GUT `v9.7.1` unmodified, generate minimal format-valid asset stubs, import assets into `.godot/`, and execute GUT headlessly (matching `.github/actions/setup-gut-env/action.yml` and `.github/workflows/code-quality.yml`):
 
-1. Ensure GUT `v9.7.1` is installed unmodified in `addons/gut`:
+1. Install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored):
 
 ```bash
 git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
@@ -121,16 +201,22 @@ python3 -m unittest tools/scripts/test_generate_ci_asset_stubs.py
 python3 tools/scripts/generate_ci_asset_stubs.py
 ```
 
-4. Import Godot assets and build the script class cache:
+4. Import Godot assets and build the script class cache headlessly:
 
 ```bash
 godot --headless --import
 ```
 
-5. Run the GUT unit test suite (configured by `.gutconfig.json`):
+5. Run the full GUT unit test suite (configured by `.gutconfig.json`, which runs `test/unit` with error tracking enabled and writes `gut_test_results.xml`):
 
 ```bash
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+```
+
+To run a single test file (e.g., `test/unit/test_foo.gd`):
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_foo -gexit -gignore_pause
 ```
 
 ## Asset Integrity & Orphan Node Leak Validation

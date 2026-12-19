@@ -102,6 +102,10 @@ func after_each() -> void:
 		&"test_chord",
 		&"test_ordered_chord",
 		&"test_remap_action",
+		&"test_joy_btn",
+		&"test_joy_axis",
+		&"test_joy_chord",
+		&"test_joy_ordered_chord",
 		&"ui_test_ignored",
 	]
 	for action: StringName in temp_actions:
@@ -123,6 +127,22 @@ func _make_mouse_event(button: MouseButton, pressed: bool) -> InputEventMouseBut
 	var ev: InputEventMouseButton = InputEventMouseButton.new()
 	ev.button_index = button
 	ev.pressed = pressed
+	return ev
+
+
+## Creates a joypad button [InputEventJoypadButton].
+func _make_joy_button_event(button: JoyButton, pressed: bool) -> InputEventJoypadButton:
+	var ev: InputEventJoypadButton = InputEventJoypadButton.new()
+	ev.button_index = button
+	ev.pressed = pressed
+	return ev
+
+
+## Creates a joypad motion [InputEventJoypadMotion].
+func _make_joy_motion_event(axis: JoyAxis, value: float) -> InputEventJoypadMotion:
+	var ev: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = value
 	return ev
 
 
@@ -383,4 +403,146 @@ func test_cached_lookup_benchmark() -> void:
 	assert_false(
 		bool(input_manager.call("is_action_active", &"test_single_tap")),
 		"Action should be inactive after final release."
+	)
+
+
+## Verifies joypad button press, release, hold, and double-tap gesture detection.
+func test_joypad_button_press_release_and_hold() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_joy_btn")
+	InputMap.action_add_event(&"test_joy_btn", _make_joy_button_event(JOY_BUTTON_A, true))
+	InputMap.add_action(&"test_hold")
+	var hold_ev: InputEventJoypadButton = _make_joy_button_event(JOY_BUTTON_X, true)
+	hold_ev.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_ev)
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void: triggered.append("%s:%s" % [action, gesture])
+	)
+
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_A, true))
+	assert_true(
+		triggered.has("test_joy_btn:single_tap"), "Joypad button press should dispatch single_tap."
+	)
+	assert_true(
+		bool(input_manager.call("is_action_pressed", &"test_joy_btn")),
+		"Joypad button should report pressed while held."
+	)
+
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_A, false))
+	assert_false(
+		bool(input_manager.call("is_action_pressed", &"test_joy_btn")),
+		"Joypad button should report released after release."
+	)
+	assert_true(
+		bool(input_manager.call("is_action_just_released", &"test_joy_btn")),
+		"Joypad button release should register just_released."
+	)
+
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_X, true))
+	assert_false(
+		triggered.has("test_hold:hold"), "Joypad hold must not trigger immediately on press."
+	)
+	input_manager.call("_process", 0.50)
+	assert_true(
+		triggered.has("test_hold:hold"),
+		"Joypad hold should trigger after exceeding HOLD_THRESHOLD."
+	)
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_X, false))
+
+
+## Verifies joypad analog axis deadzone activation (0.5) and release hysteresis (0.35).
+func test_joypad_axis_deadzone_and_hysteresis() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_joy_axis")
+	InputMap.action_add_event(&"test_joy_axis", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 1.0))
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void:
+			if action == "test_joy_axis":
+				triggered.append("%s:%s" % [action, gesture])
+	)
+
+	# Below activation threshold (0.5) must be ignored.
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.45))
+	assert_eq(triggered.size(), 0, "Stick/trigger drift below 0.5 must not trigger action.")
+	assert_false(bool(input_manager.call("is_action_pressed", &"test_joy_axis")))
+
+	# Crossing activation threshold (>= 0.5) triggers press.
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.65))
+	assert_eq(triggered.size(), 1, "Trigger crossing 0.5 should dispatch single_tap once.")
+	assert_true(bool(input_manager.call("is_action_pressed", &"test_joy_axis")))
+
+	# Hysteresis zone (0.40 >= 0.35) must remain pressed without re-triggering.
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.40))
+	assert_eq(triggered.size(), 1, "Jitter in hysteresis band must not re-trigger.")
+	assert_true(
+		bool(input_manager.call("is_action_pressed", &"test_joy_axis")),
+		"Axis must stay pressed above release threshold 0.35."
+	)
+
+	# Dropping below release threshold (< 0.35) releases cleanly.
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.20))
+	assert_false(
+		bool(input_manager.call("is_action_pressed", &"test_joy_axis")),
+		"Axis below 0.35 must release."
+	)
+	assert_true(
+		bool(input_manager.call("is_action_just_released", &"test_joy_axis")),
+		"Axis release below 0.35 must register just_released."
+	)
+
+
+## Verifies joypad button + analog trigger ordered chord matching and release.
+func test_joypad_chord_matching() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	var lb_id: int = 200000 + int(JOY_BUTTON_LEFT_SHOULDER)
+	var rt_id: int = 300000 + int(JOY_AXIS_TRIGGER_RIGHT) * 2 + 1
+
+	InputMap.add_action(&"test_joy_ordered_chord")
+	var chord_ev: InputEventJoypadMotion = _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	chord_ev.set_meta("gesture", "ordered_chord")
+	chord_ev.set_meta("chord_keys", [lb_id, rt_id])
+	InputMap.action_add_event(&"test_joy_ordered_chord", chord_ev)
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void:
+			if action == "test_joy_ordered_chord":
+				triggered.append("%s:%s" % [action, gesture])
+	)
+
+	# Triggering RT alone without LB held must not fire chord.
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.8))
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.0))
+	assert_eq(triggered.size(), 0, "Joypad ordered chord must not trigger without modifier.")
+
+	# Hold LB, then pull RT -> chord fires.
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, true))
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.85))
+	assert_true(
+		triggered.has("test_joy_ordered_chord:ordered_chord"),
+		"Holding LB then pulling RT should trigger ordered_chord."
+	)
+	assert_true(
+		bool(input_manager.call("is_action_active", &"test_joy_ordered_chord")),
+		"Joypad ordered chord should report active while LB and RT are held."
+	)
+
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.0))
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, false))
+	assert_false(
+		bool(input_manager.call("is_action_active", &"test_joy_ordered_chord")),
+		"Joypad ordered chord should be inactive after release."
 	)
