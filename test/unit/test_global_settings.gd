@@ -1,20 +1,85 @@
 class_name TestGlobalSettings
 extends GutTest
-## Unit tests verifying [GlobalSettings] fallback defaults and memory-backed key retrieval.
+## Unit tests verifying [GlobalSettings], [SettingsSchema], [SettingsBootApplier],
+## legacy key migration, [InputMap] pollution protection, and reactive consumers.
 
-## The [GlobalSettings] test instance used during testing.
+## Synthetic action name used to test valid keybind registration without touching real bindings.
+const TEST_VALID_ACTION: String = "test_global_settings_valid_action"
+
+## Synthetic key names used to test [InputMap] pollution protection.
+const TEST_POLLUTANT_BOOL_KEY: String = "test_pollutant_bool"
+const TEST_POLLUTANT_FLOAT_KEY: String = "test_pollutant_float"
+const TEST_POLLUTANT_ARRAY_KEY: String = "test_pollutant_array"
+
+## The isolated [GlobalSettings] test instance used during testing.
 var settings: Node = null
+
+## Saved locale captured before each test for clean teardown.
+var _saved_locale: String = ""
+
+## Saved 3D panning strength captured before each test for clean teardown.
+var _saved_panning_strength: Variant = null
+
+## Saved audio bus volumes and mute flags captured before each test.
+var _saved_bus_volumes: Dictionary[String, float] = {}
+var _saved_bus_mutes: Dictionary[String, bool] = {}
+
+## Saved Master bus mono effect enabled state captured before each test.
+var _saved_mono_enabled: bool = false
 
 
 ## Pre-test setup instantiating isolated settings node with an in-memory [ConfigFile].
 func before_each() -> void:
 	print("TestGlobalSettings: Executing before_each() setup for isolated settings.")
+	_saved_locale = TranslationServer.get_locale()
+	_saved_panning_strength = ProjectSettings.get_setting(
+		SettingsBootApplier.PROJECT_SETTING_3D_PANNING, 0.5
+	)
+	_saved_bus_volumes.clear()
+	_saved_bus_mutes.clear()
+	for bus_name: String in SettingsSchema.AUDIO_BUSES:
+		var idx: int = AudioServer.get_bus_index(bus_name)
+		if idx >= 0:
+			_saved_bus_volumes[bus_name] = AudioServer.get_bus_volume_db(idx)
+			_saved_bus_mutes[bus_name] = AudioServer.is_bus_mute(idx)
+
+	var master_idx: int = AudioServer.get_bus_index(SettingsSchema.KEY_AUDIO_MASTER)
+	if master_idx >= 0:
+		for i: int in range(AudioServer.get_bus_effect_count(master_idx)):
+			if AudioServer.get_bus_effect(master_idx, i) is AudioEffectStereoEnhance:
+				_saved_mono_enabled = AudioServer.is_bus_effect_enabled(master_idx, i)
+				break
+
 	var script: GDScript = load("res://core/global_settings.gd") as GDScript
 	var raw_instance: Object = script.new()
 	if raw_instance is Node:
 		settings = raw_instance
 		settings.set("config", ConfigFile.new())
 		add_child_autofree(settings)
+
+
+## Restores engine audio, locale, and InputMap state after each test.
+func after_each() -> void:
+	if not _saved_locale.is_empty():
+		TranslationServer.set_locale(_saved_locale)
+	ProjectSettings.set_setting(
+		SettingsBootApplier.PROJECT_SETTING_3D_PANNING, _saved_panning_strength
+	)
+	for bus_name: String in _saved_bus_volumes.keys():
+		var idx: int = AudioServer.get_bus_index(bus_name)
+		if idx >= 0:
+			AudioServer.set_bus_volume_db(idx, _saved_bus_volumes[bus_name])
+			AudioServer.set_bus_mute(idx, _saved_bus_mutes.get(bus_name, false))
+	SettingsBootApplier.apply_mono_audio(_saved_mono_enabled)
+
+	for action_name: String in [
+		TEST_VALID_ACTION,
+		TEST_POLLUTANT_BOOL_KEY,
+		TEST_POLLUTANT_FLOAT_KEY,
+		TEST_POLLUTANT_ARRAY_KEY,
+	]:
+		if InputMap.has_action(action_name):
+			InputMap.erase_action(action_name)
 
 
 ## Tests that [method GlobalSettings.get_setting] returns the fallback value.
@@ -37,3 +102,333 @@ func test_save_and_get_setting() -> void:
 	var result_var: Variant = settings.call("get_setting", "Video", "vsync", false)
 	var result_bool: bool = result_var if result_var is bool else false
 	assert_true(result_bool, "Should return true since it was saved to the ConfigFile.")
+
+
+## Verifies canonical [SettingsSchema] defaults, types, and helper resolvers.
+func test_settings_schema_defaults_and_types() -> void:
+	assert_eq(
+		SettingsSchema.get_default(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_CROUCH
+		),
+		false
+	)
+	assert_eq(
+		SettingsSchema.get_value_type(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_CROUCH
+		),
+		TYPE_BOOL
+	)
+	assert_eq(
+		SettingsSchema.get_default(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP
+		),
+		true
+	)
+	assert_eq(
+		SettingsSchema.get_default(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO),
+		false
+	)
+	assert_eq(
+		SettingsSchema.get_default(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MUTE_ON_FOCUS),
+		true
+	)
+	assert_eq(
+		SettingsSchema.get_value_type(
+			SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_MASTER
+		),
+		TYPE_FLOAT
+	)
+	assert_eq(
+		SettingsSchema.get_default(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED
+		),
+		true
+	)
+	assert_eq(
+		SettingsSchema.get_default(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CROSSHAIR_ENABLED
+		),
+		true
+	)
+	assert_eq(SettingsSchema.resolve_locale(0), "en")
+	assert_eq(SettingsSchema.resolve_locale(1), "es")
+	assert_eq(SettingsSchema.resolve_locale(2), "ru")
+	assert_eq(SettingsSchema.resolve_locale(99), "en")
+	assert_eq(SettingsSchema.resolve_vision_mode(0), "black_and_white")
+	assert_eq(SettingsSchema.resolve_vision_color(4), "red")
+	assert_gt(SettingsSchema.get_all_definitions().size(), 20)
+
+
+## Verifies [signal GlobalSettings.setting_changed] emits on [method GlobalSettings.save_setting].
+func test_save_setting_emits_setting_changed_signal() -> void:
+	var captured: Array[Array] = []
+	settings.connect(
+		&"setting_changed",
+		func(section: String, key: String, value: Variant) -> void:
+			captured.append([section, key, value])
+	)
+
+	settings.call(
+		"save_setting", SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED, false
+	)
+	assert_eq(captured.size(), 1)
+	assert_eq(captured[0][0], SettingsSchema.SECTION_GAMEPLAY)
+	assert_eq(captured[0][1], SettingsSchema.KEY_HEADBOB_ENABLED)
+	assert_eq(captured[0][2], false)
+
+
+## Verifies idempotent legacy key migration maps all legacy keys to canonical locations.
+func test_legacy_key_migration_maps_all_keys_and_is_idempotent() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_TOGGLE_CROUCH, true)
+	cfg.set_value(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.LEGACY_KEY_SPRINT_MODE, "Toggle")
+	cfg.set_value(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP, false)
+	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_MONO_AUDIO, true)
+	settings.set("config", cfg)
+
+	var first_run: Variant = settings.call("migrate_legacy_settings")
+	assert_true(first_run is bool and (first_run as bool), "First migration should report true.")
+
+	assert_true(
+		cfg.get_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_CROUCH, false)
+	)
+	assert_true(
+		cfg.get_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_SPRINT, false)
+	)
+	assert_false(
+		cfg.get_value(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP, true
+		)
+	)
+	assert_true(cfg.get_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, false))
+
+	var second_run: Variant = settings.call("migrate_legacy_settings")
+	assert_false(second_run is bool and (second_run as bool), "Second migration must be a no-op.")
+
+
+## Verifies legacy migration never overwrites an existing canonical key.
+func test_legacy_migration_never_overwrites_canonical_keys() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_CROUCH, false)
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_TOGGLE_CROUCH, true)
+	cfg.set_value(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.LEGACY_KEY_CROUCH_MODE, "Toggle")
+
+	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, false)
+	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_MONO_AUDIO, true)
+	settings.set("config", cfg)
+
+	var migrated: Variant = settings.call("migrate_legacy_settings")
+	assert_false(migrated is bool and (migrated as bool))
+	assert_false(
+		cfg.get_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_CROUCH, true)
+	)
+	assert_false(cfg.get_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, true))
+
+
+## Verifies _apply_input_mappings ignores non-InputEvent settings under Controls.
+func test_apply_input_mappings_guards_against_input_map_pollution() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, TEST_POLLUTANT_BOOL_KEY, true)
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, TEST_POLLUTANT_FLOAT_KEY, 1.25)
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, TEST_POLLUTANT_ARRAY_KEY, ["not_an_event", 42])
+
+	var key_event: InputEventKey = InputEventKey.new()
+	key_event.keycode = KEY_F8
+	key_event.physical_keycode = KEY_F8
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, TEST_VALID_ACTION, [key_event])
+
+	settings.set("config", cfg)
+	settings.call("_apply_input_mappings")
+
+	assert_false(InputMap.has_action(TEST_POLLUTANT_BOOL_KEY))
+	assert_false(InputMap.has_action(TEST_POLLUTANT_FLOAT_KEY))
+	assert_false(InputMap.has_action(TEST_POLLUTANT_ARRAY_KEY))
+	assert_true(InputMap.has_action(TEST_VALID_ACTION))
+	assert_eq(InputMap.action_get_events(TEST_VALID_ACTION).size(), 1)
+
+
+## Verifies boot restoration of audio bus volumes, mono downmix, output profile, and locale.
+func test_boot_applier_restores_audio_and_locale() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_MASTER, 50.0)
+	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_SFX, 25.0)
+	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_MUSIC, 0.0)
+	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, true)
+	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_OUTPUT_PROFILE, 2)
+	cfg.set_value(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_LANGUAGE, 1)
+
+	var applied_locale: String = SettingsBootApplier.apply_locale(cfg)
+	assert_eq(applied_locale, "es")
+	assert_eq(TranslationServer.get_locale(), "es")
+
+	SettingsBootApplier.apply_audio_settings(cfg)
+
+	var master_idx: int = AudioServer.get_bus_index(SettingsSchema.KEY_AUDIO_MASTER)
+	assert_almost_eq(AudioServer.get_bus_volume_db(master_idx), linear_to_db(0.5), 0.1)
+	assert_false(AudioServer.is_bus_mute(master_idx))
+
+	var sfx_idx: int = AudioServer.get_bus_index(SettingsSchema.KEY_AUDIO_SFX)
+	if sfx_idx >= 0:
+		assert_almost_eq(AudioServer.get_bus_volume_db(sfx_idx), linear_to_db(0.25), 0.1)
+
+	var music_idx: int = AudioServer.get_bus_index(SettingsSchema.KEY_AUDIO_MUSIC)
+	if music_idx >= 0:
+		assert_true(AudioServer.is_bus_mute(music_idx))
+
+	var found_stereo_enhance: bool = false
+	for i: int in range(AudioServer.get_bus_effect_count(master_idx)):
+		var eff: AudioEffect = AudioServer.get_bus_effect(master_idx, i)
+		if eff is AudioEffectStereoEnhance:
+			found_stereo_enhance = true
+			var stereo_eff: AudioEffectStereoEnhance = eff as AudioEffectStereoEnhance
+			assert_almost_eq(stereo_eff.pan_pullout, 0.0, 0.001)
+			assert_true(AudioServer.is_bus_effect_enabled(master_idx, i))
+	assert_true(found_stereo_enhance, "Master bus must define AudioEffectStereoEnhance.")
+
+	var panning_raw: Variant = ProjectSettings.get_setting(
+		SettingsBootApplier.PROJECT_SETTING_3D_PANNING, 0.0
+	)
+	var panning_val: float = panning_raw if panning_raw is float else 0.0
+	assert_almost_eq(panning_val, 1.0, 0.001)
+
+
+## Verifies focus-loss muting preserves user Master mute state across focus out and focus in.
+func test_mute_on_focus_preserves_user_master_mute_state() -> void:
+	var master_idx: int = AudioServer.get_bus_index(SettingsSchema.KEY_AUDIO_MASTER)
+	assert_true(master_idx >= 0)
+
+	# Case 1: User Master bus is unmuted, mute_on_focus enabled -> mutes on out, unmutes on in.
+	AudioServer.set_bus_mute(master_idx, false)
+	settings.call(
+		"save_setting", SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MUTE_ON_FOCUS, true
+	)
+	settings.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert_true(AudioServer.is_bus_mute(master_idx))
+	settings.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	assert_false(AudioServer.is_bus_mute(master_idx))
+
+	# Case 2: User Master bus is already muted -> stays muted after focus in.
+	AudioServer.set_bus_mute(master_idx, true)
+	settings.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert_true(AudioServer.is_bus_mute(master_idx))
+	settings.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	assert_true(AudioServer.is_bus_mute(master_idx))
+
+
+## Verifies VisionAssist boot restoration emits color, mode, and toggle signals via Events.
+func test_boot_applier_restores_vision_assist_state() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value(
+		SettingsSchema.SECTION_VISION_ASSIST, SettingsSchema.KEY_VISION_ASSIST_ENABLED, true
+	)
+	cfg.set_value(SettingsSchema.SECTION_VISION_ASSIST, SettingsSchema.KEY_VISION_ASSIST_MODE, 2)
+	cfg.set_value(
+		SettingsSchema.SECTION_VISION_ASSIST, SettingsSchema.get_vision_color_key("enemies"), 4
+	)
+
+	var observed_toggled: Array[bool] = []
+	var observed_modes: Array[String] = []
+	var observed_colors: Dictionary[String, String] = {}
+
+	var on_toggled: Callable = func(active: bool) -> void: observed_toggled.append(active)
+	var on_mode: Callable = func(mode: String) -> void: observed_modes.append(mode)
+	var on_color: Callable = func(grp: String, col: String) -> void: observed_colors[grp] = col
+
+	Events.vision_assist_toggled.connect(on_toggled)
+	Events.vision_assist_mode_changed.connect(on_mode)
+	Events.vision_assist_color_changed.connect(on_color)
+
+	SettingsBootApplier.apply_vision_assist(cfg, Events)
+
+	Events.vision_assist_toggled.disconnect(on_toggled)
+	Events.vision_assist_mode_changed.disconnect(on_mode)
+	Events.vision_assist_color_changed.disconnect(on_color)
+
+	assert_eq(observed_toggled, [true])
+	assert_eq(observed_modes, ["pure_black"])
+	assert_eq(observed_colors.get("enemies", ""), "red")
+
+
+## Verifies NativeDisplayServerBackend invalidates cached voice ID when locale changes.
+func test_tts_native_backend_invalidates_voice_cache_on_locale_change() -> void:
+	var tts_script: GDScript = load("res://core/audio/tts_manager.gd") as GDScript
+	var tts_inst: Node = tts_script.new() as Node
+	assert_not_null(tts_inst)
+	add_child_autofree(tts_inst)
+
+	var backend_class: Variant = tts_script.get(&"NativeDisplayServerBackend")
+	assert_not_null(backend_class)
+	var backend: Object = (backend_class as GDScript).new()
+	tts_inst.call(&"set_backend", backend)
+
+	TranslationServer.set_locale("en")
+	backend.set(&"_voices_probed", true)
+	backend.set(&"_cached_voice_id", "mock_en_voice")
+	backend.set(&"_cached_locale", "en")
+
+	# Explicit invalidation via TTSManager resets probe and cached voice ID.
+	tts_inst.call(&"invalidate_voice_cache")
+	assert_false(backend.get(&"_voices_probed") == true)
+	assert_eq(str(backend.get(&"_cached_voice_id")), "")
+
+	# Locale mismatch in _ensure_voice_resolved triggers re-probe automatically.
+	backend.set(&"_voices_probed", true)
+	backend.set(&"_cached_voice_id", "stale_en_voice")
+	backend.set(&"_cached_locale", "en")
+	TranslationServer.set_locale("es")
+	backend.call(&"_ensure_voice_resolved")
+	assert_eq(str(backend.get(&"_cached_locale")), "es")
+	assert_ne(str(backend.get(&"_cached_voice_id")), "stale_en_voice")
+
+
+## Verifies CrosshairHUD and CameraController react live to GlobalSettings.setting_changed.
+func test_runtime_consumers_react_to_setting_changed() -> void:
+	var saved_crosshair: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_CROSSHAIR_ENABLED,
+		SettingsSchema.DEFAULT_CROSSHAIR_ENABLED
+	)
+	var saved_headbob: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_HEADBOB_ENABLED,
+		SettingsSchema.DEFAULT_HEADBOB_ENABLED
+	)
+
+	var hud: CrosshairHUD = CrosshairHUD.new()
+	var dot: TextureRect = TextureRect.new()
+	dot.name = "CenterDot"
+	var zoom_outer: TextureRect = TextureRect.new()
+	zoom_outer.name = "UICircleZoom"
+	var zoom_inner: TextureRect = TextureRect.new()
+	zoom_inner.name = "UICircleZoomInner"
+	hud.add_child(dot)
+	hud.add_child(zoom_outer)
+	hud.add_child(zoom_inner)
+	add_child_autofree(hud)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CROSSHAIR_ENABLED, false
+	)
+	assert_false(hud.visible)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CROSSHAIR_ENABLED, true
+	)
+	assert_true(hud.visible)
+
+	var cam_ctrl: CameraController = CameraController.new()
+	add_child_autofree(cam_ctrl)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED, false
+	)
+	assert_false(cam_ctrl.headbob_enabled)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED, true
+	)
+	assert_true(cam_ctrl.headbob_enabled)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CROSSHAIR_ENABLED, saved_crosshair
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED, saved_headbob
+	)

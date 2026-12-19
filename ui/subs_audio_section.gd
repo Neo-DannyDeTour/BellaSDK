@@ -93,6 +93,9 @@ func _ready() -> void:
 
 ## Disconnects global [Events] signals when removed from the scene tree.
 func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if not is_instance_valid(Events):
 		return
 	if (
@@ -222,6 +225,9 @@ func _connect_signals() -> void:
 			and not Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity)
 		):
 			Events.subtitle_bg_opacity_changed.connect(sync_external_subtitle_opacity)
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 
 ## Reads subtitle and audio preferences from [GlobalSettings] silently.
@@ -277,12 +283,16 @@ func load_settings() -> void:
 		sub_colors_toggle.set_pressed_no_signal(sub_colors)
 	if is_instance_valid(tts_toggle):
 		var tts_enabled: bool = GlobalSettings.get_setting_bool(
-			"Accessibility", "tts_enabled", DEFAULT_TTS_ENABLED
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TTS_ENABLED,
+			SettingsSchema.DEFAULT_TTS_ENABLED
 		)
 		tts_toggle.set_pressed_no_signal(tts_enabled)
 	if is_instance_valid(mono_audio_toggle):
 		var mono_audio: bool = GlobalSettings.get_setting_bool(
-			"Audio", "mono_audio", DEFAULT_MONO_AUDIO
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_MONO_AUDIO,
+			SettingsSchema.DEFAULT_MONO_AUDIO
 		)
 		mono_audio_toggle.set_pressed_no_signal(mono_audio)
 
@@ -463,24 +473,49 @@ func _on_sub_colors_toggled(toggled_on: bool) -> void:
 ## Handles Text-to-Speech narration toggling.
 func _on_tts_toggled(toggled_on: bool) -> void:
 	var current: bool = GlobalSettings.get_setting_bool(
-		"Accessibility", "tts_enabled", DEFAULT_TTS_ENABLED
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TTS_ENABLED,
+		SettingsSchema.DEFAULT_TTS_ENABLED
 	)
 	if current == toggled_on:
 		return
 
 	print("Player toggled Text-to-Speech to: ", toggled_on)
-	GlobalSettings.save_setting("Accessibility", "tts_enabled", toggled_on)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TTS_ENABLED, toggled_on
+	)
 	Events.tts_state_changed.emit(toggled_on)
 
 
 ## Handles mono audio mix toggling.
 func _on_mono_audio_toggled(toggled_on: bool) -> void:
-	var current: bool = GlobalSettings.get_setting_bool("Audio", "mono_audio", DEFAULT_MONO_AUDIO)
+	var current: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_AUDIO,
+		SettingsSchema.KEY_MONO_AUDIO,
+		SettingsSchema.DEFAULT_MONO_AUDIO
+	)
 	if current == toggled_on:
 		return
 
 	print("Player toggled Mono Audio to: ", toggled_on)
-	GlobalSettings.save_setting("Audio", "mono_audio", toggled_on)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, toggled_on
+	)
+	SettingsBootApplier.apply_mono_audio(toggled_on)
+
+
+## Synchronizes mirrored audio toggles when updated from another panel or console.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section == SettingsSchema.SECTION_AUDIO and key == SettingsSchema.KEY_MONO_AUDIO:
+		if value is bool:
+			var is_mono: bool = value as bool
+			if is_instance_valid(mono_audio_toggle) and mono_audio_toggle.button_pressed != is_mono:
+				mono_audio_toggle.set_pressed_no_signal(is_mono)
+	elif section == SettingsSchema.SECTION_ACCESSIBILITY and key == SettingsSchema.KEY_TTS_ENABLED:
+		if value is bool:
+			var tts_on: bool = value as bool
+			if is_instance_valid(tts_toggle) and tts_toggle.button_pressed != tts_on:
+				tts_toggle.set_pressed_no_signal(tts_on)
 
 
 ## Synchronizes toggle state from external events.
