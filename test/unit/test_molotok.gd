@@ -2,9 +2,11 @@
 class_name TestMolotok
 extends GutTest
 
-## All seventeen GDScript files comprising the Molotok editor plugin.
+## All nineteen GDScript files comprising the Molotok editor plugin.
 const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_grid_math.gd",
+	"res://addons/molotok/molotok_geometry_utils.gd",
+	"res://addons/molotok/molotok_overlay_helper.gd",
 	"res://addons/molotok/molotok_catalog.gd",
 	"res://addons/molotok/molotok_thumbnail_renderer.gd",
 	"res://addons/molotok/molotok_shortcuts.gd",
@@ -1229,6 +1231,253 @@ func test_brush_tool_multi_selection_and_topology_actions() -> void:
 	b1.free()
 
 
+## Verifies unified root presets, gameplay entities, material indexing, and asset type filtering.
+func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
+	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
+	var preset_paths: Array[String] = []
+	var has_all: bool = false
+	for preset: Dictionary in presets:
+		var raw_id: Variant = preset.get("id", "")
+		var raw_path: Variant = preset.get("path", "")
+		var pid: String = raw_id if raw_id is String else ""
+		var ppath: String = raw_path if raw_path is String else ""
+		if pid == MolotokCatalog.ROOT_ALL:
+			has_all = true
+		else:
+			preset_paths.append(ppath)
+
+	assert_true(has_all, "Root presets must include the 'all' preset.")
+	for req_path: String in MolotokCatalog.DEFAULT_ASSET_ROOTS:
+		assert_has(preset_paths, req_path, "Default root presets must include %s." % req_path)
+
+	assert_true(
+		MolotokCatalog.is_material_resource_file("res://prefabs/materials/prefab_grid_grey.tres"),
+		"StandardMaterial3D .tres should be recognized as a material."
+	)
+	assert_true(
+		MolotokCatalog.is_material_resource_file("res://fake/surface.material"),
+		".material extension should be recognized as a material."
+	)
+	assert_false(
+		MolotokCatalog.is_material_resource_file(
+			"res://interactables/keycards/data_keycard_g.tres"
+		),
+		"Non-material KeycardData .tres must not be indexed as a material."
+	)
+	assert_false(
+		MolotokCatalog.is_material_resource_file("res://environment/factory_shells/wall_3m.tscn"),
+		".tscn scene must not be classified as a material."
+	)
+
+	var interactables: Array[Dictionary] = MolotokCatalog.scan_root("interactables")
+	var triggers: Array[Dictionary] = MolotokCatalog.scan_root("triggers")
+	var enemies: Array[Dictionary] = MolotokCatalog.scan_root("enemies")
+	var assets_mats: Array[Dictionary] = MolotokCatalog.scan_root("assets_materials")
+	var prefab_mats: Array[Dictionary] = MolotokCatalog.scan_root("prefabs_materials")
+
+	var gameplay_scene_count: int = 0
+	for group: Array[Dictionary] in [interactables, triggers, enemies]:
+		for entry: Dictionary in group:
+			var raw_kind: Variant = entry.get("resource_kind", "")
+			var kind: String = raw_kind if raw_kind is String else ""
+			if kind == "scene":
+				gameplay_scene_count += 1
+	assert_gte(
+		gameplay_scene_count,
+		140,
+		"interactables, triggers, and enemies should index at least 140 gameplay entity scenes."
+	)
+	assert_gte(
+		assets_mats.size() + prefab_mats.size(),
+		100,
+		"assets/materials and prefabs/materials should index at least 100 materials."
+	)
+
+	var all_entries: Array[Dictionary] = MolotokCatalog.scan_root(MolotokCatalog.ROOT_ALL)
+	var unique_paths: Dictionary[String, bool] = {}
+	for entry: Dictionary in all_entries:
+		var raw_p: Variant = entry.get("path", "")
+		var p: String = raw_p if raw_p is String else ""
+		assert_false(unique_paths.has(p), "scan_root('all') must not emit duplicate path %s." % p)
+		unique_paths[p] = true
+
+	var prefab_prop_items: Array[Dictionary] = MolotokCatalog.filter_entries(
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_PREFABS_PROPS
+	)
+	var gameplay_items: Array[Dictionary] = MolotokCatalog.filter_entries(
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_GAMEPLAY_ENTITIES
+	)
+	var material_items: Array[Dictionary] = MolotokCatalog.filter_entries(
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS
+	)
+	assert_gte(prefab_prop_items.size(), 526, "All scan should include >= 526 prefab/prop scenes.")
+	assert_gte(gameplay_items.size(), 140, "All scan should include >= 140 gameplay entities.")
+	assert_gte(material_items.size(), 100, "All scan should include >= 100 materials.")
+
+	var filtered_triggers: Array[Dictionary] = MolotokCatalog.filter_entries(
+		all_entries, "triggers", "kill", MolotokCatalog.TYPE_GAMEPLAY_ENTITIES
+	)
+	assert_gt(
+		filtered_triggers.size(),
+		0,
+		"Combined type + category + search filter should match killfield trigger."
+	)
+
+
+## Verifies custom asset roots configured via ProjectSettings appear in get_root_presets().
+func test_catalog_configurable_project_settings_roots() -> void:
+	var key: String = MolotokCatalog.SETTING_ASSET_ROOTS
+	var had_prev: bool = ProjectSettings.has_setting(key)
+	var prev_val: Variant = ProjectSettings.get_setting(key) if had_prev else null
+
+	var custom_roots: PackedStringArray = MolotokCatalog.DEFAULT_ASSET_ROOTS.duplicate()
+	custom_roots.append("res://npcs/")
+	ProjectSettings.set_setting(key, custom_roots)
+
+	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
+	var found_npcs: bool = false
+	for preset: Dictionary in presets:
+		var raw_path: Variant = preset.get("path", "")
+		var ppath: String = raw_path if raw_path is String else ""
+		if ppath == "res://npcs":
+			found_npcs = true
+			var raw_type: Variant = preset.get("asset_type", "")
+			assert_eq(
+				raw_type if raw_type is String else "",
+				MolotokCatalog.TYPE_GAMEPLAY_ENTITIES,
+				"Custom res://npcs root should infer Gameplay Entities asset type."
+			)
+			break
+	assert_true(found_npcs, "Custom root added to ProjectSettings must appear in root presets.")
+
+	if had_prev:
+		ProjectSettings.set_setting(key, prev_val)
+	else:
+		ProjectSettings.clear(key)
+
+
+## Verifies material preview sphere creation and non-visual scene fallback icon classification.
+func test_thumbnail_renderer_material_sphere_and_non_visual_fallbacks() -> void:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.8, 0.3, 0.2, 1.0)
+	var preview_node: MeshInstance3D = MolotokThumbnailRenderer.create_material_preview_node(mat)
+	assert_not_null(preview_node, "create_material_preview_node should return a MeshInstance3D.")
+	assert_true(preview_node.mesh is SphereMesh, "Material preview should use a SphereMesh.")
+	assert_eq(
+		preview_node.material_override, mat, "Material preview should assign material_override."
+	)
+	var mat_aabb: Dictionary = MolotokThumbnailRenderer.compute_node_aabb(preview_node)
+	preview_node.free()
+	var raw_mat_valid: Variant = mat_aabb.get("valid", false)
+	assert_true(
+		raw_mat_valid if raw_mat_valid is bool else false,
+		"Material preview sphere should produce a valid AABB for camera framing."
+	)
+
+	var killfield_packed: PackedScene = (
+		ResourceLoader.load("res://triggers/killfield.tscn") as PackedScene
+	)
+	assert_not_null(killfield_packed, "killfield.tscn should load for fallback icon test.")
+	if killfield_packed != null:
+		var kf_inst: Node = killfield_packed.instantiate()
+		var kf_aabb: Dictionary = MolotokThumbnailRenderer.compute_node_aabb(kf_inst)
+		var raw_kf_valid: Variant = kf_aabb.get("valid", true)
+		assert_false(
+			raw_kf_valid if raw_kf_valid is bool else true,
+			"Non-visual killfield.tscn should have invalid AABB and use fallback icon."
+		)
+		assert_eq(
+			MolotokThumbnailRenderer.classify_non_visual_scene(
+				kf_inst, "res://triggers/killfield.tscn"
+			),
+			"trigger",
+			"killfield.tscn should classify as 'trigger'."
+		)
+		kf_inst.free()
+
+	var light_node: OmniLight3D = OmniLight3D.new()
+	assert_eq(
+		MolotokThumbnailRenderer.classify_non_visual_scene(light_node),
+		"light",
+		"OmniLight3D should classify as 'light'."
+	)
+	light_node.free()
+
+	var audio_node: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	assert_eq(
+		MolotokThumbnailRenderer.classify_non_visual_scene(audio_node),
+		"audio",
+		"AudioStreamPlayer3D should classify as 'audio'."
+	)
+	audio_node.free()
+
+	var script_node: Node3D = Node3D.new()
+	var dummy_script: GDScript = GDScript.new()
+	dummy_script.source_code = "extends Node3D\n"
+	dummy_script.reload()
+	script_node.set_script(dummy_script)
+	assert_eq(
+		MolotokThumbnailRenderer.classify_non_visual_scene(script_node),
+		"script",
+		"Scripted Node3D should classify as 'script'."
+	)
+	script_node.free()
+
+	var trig_img: Image = MolotokThumbnailRenderer.create_fallback_icon_image("trigger", 64)
+	var light_img: Image = MolotokThumbnailRenderer.create_fallback_icon_image("light", 64)
+	var script_img: Image = MolotokThumbnailRenderer.create_fallback_icon_image("script", 64)
+	assert_eq(trig_img.get_size(), Vector2i(64, 64), "Trigger fallback icon should match size.")
+	assert_ne(
+		trig_img.get_data(),
+		light_img.get_data(),
+		"Trigger and light fallback icons must be visually distinct."
+	)
+	assert_ne(
+		trig_img.get_data(),
+		script_img.get_data(),
+		"Trigger and script fallback icons must be visually distinct."
+	)
+
+
+## Verifies native drag payloads emit original res:// paths and assets_manager stays disabled.
+func test_dock_native_drag_payload_and_assets_manager_disabled() -> void:
+	var scene_path: String = "res://triggers/killfield.tscn"
+	var scene_payload: Dictionary = MolotokDock.MolotokAssetList.build_drag_payload(scene_path)
+	var raw_st: Variant = scene_payload.get("type", "")
+	var raw_sf: Variant = scene_payload.get("files", PackedStringArray())
+	assert_eq(raw_st if raw_st is String else "", "files", "Scene drag payload type must be files.")
+	var sf: PackedStringArray = raw_sf if raw_sf is PackedStringArray else PackedStringArray()
+	assert_eq(sf.size(), 1, "Scene drag payload must contain 1 path.")
+	assert_eq(sf[0], scene_path, "Scene drag payload must preserve original res:// path.")
+
+	var mat_path: String = "res://prefabs/materials/prefab_grid_grey.tres"
+	var mat_payload: Dictionary = MolotokDock.MolotokAssetList.build_drag_payload(mat_path)
+	var raw_mt: Variant = mat_payload.get("type", "")
+	var raw_mf: Variant = mat_payload.get("files", PackedStringArray())
+	assert_eq(
+		raw_mt if raw_mt is String else "", "files", "Material drag payload type must be files."
+	)
+	var mf: PackedStringArray = raw_mf if raw_mf is PackedStringArray else PackedStringArray()
+	assert_eq(mf.size(), 1, "Material drag payload must contain 1 path.")
+	assert_eq(mf[0], mat_path, "Material drag payload must preserve original res:// path.")
+	assert_false(mf[0].contains(".godot/"), "Drag payload must never stage into .godot/.")
+
+	var raw_enabled: Variant = ProjectSettings.get_setting(
+		"editor_plugins/enabled", PackedStringArray()
+	)
+	var enabled_plugins: PackedStringArray = (
+		raw_enabled if raw_enabled is PackedStringArray else PackedStringArray()
+	)
+	assert_false(
+		enabled_plugins.has("res://addons/assets_manager/plugin.cfg"),
+		"addons/assets_manager must remain disabled by default in project.godot."
+	)
+	assert_true(
+		enabled_plugins.has("res://addons/molotok/plugin.cfg"),
+		"addons/molotok must remain enabled in project.godot."
+	)
+
+
 ## Verifies flip_faces builds 6-slab hollow shell colliders and preserves single-face metadata.
 func test_molotok_brush_flip_faces_hollow_shell_and_single_face() -> void:
 	var brush: MolotokBrush = MolotokPrimitives.create_brush(
@@ -1539,6 +1788,209 @@ func test_molotok_shortcuts_flip_thicken_and_dock_tooltips() -> void:
 		dock._quick_thicken_btn.tooltip_text.contains("Shift+T"),
 		"Quick Thicken tooltip should reflect rebound shortcut."
 	)
+
+
+## Verifies MolotokGeometryUtils VHACD decomposition, collider pruning, triangle orientation,
+## and typed dictionary readers.
+func test_geometry_utils_helpers() -> void:
+	# get_float & get_int
+	var sample_dict: Dictionary = {
+		"f_val": 2.5,
+		"i_val": 7,
+		"str_val": "bad",
+		"null_val": null,
+	}
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "f_val", -1.0),
+		2.5,
+		0.0001,
+		"get_float should return float value."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "i_val", -1.0),
+		7.0,
+		0.0001,
+		"get_float should coerce int to float."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "missing", 3.25),
+		3.25,
+		0.0001,
+		"get_float should return fallback for missing key."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "str_val", 1.5),
+		1.5,
+		0.0001,
+		"get_float should return fallback for non-numeric value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "i_val", -1),
+		7,
+		"get_int should return int value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "f_val", -1),
+		2,
+		"get_int should coerce float to int."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "missing", 9),
+		9,
+		"get_int should return fallback for missing key."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "null_val", 4),
+		4,
+		"get_int should return fallback for non-numeric value."
+	)
+
+	# orient_triangle: degenerate, aligned, and flipped
+	var degen: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
+		Vector3.ZERO, Vector3(1.0, 0.0, 0.0), Vector3(2.0, 0.0, 0.0), Vector3.UP
+	)
+	assert_true(degen.is_empty(), "Collinear triangle should be rejected as degenerate.")
+
+	var v0: Vector3 = Vector3.ZERO
+	var v1: Vector3 = Vector3(1.0, 0.0, 0.0)
+	var v2: Vector3 = Vector3(0.0, 0.0, 1.0)
+	var aligned: PackedVector3Array = MolotokGeometryUtils.orient_triangle(v0, v1, v2, Vector3.UP)
+	assert_eq(aligned.size(), 4, "Valid oriented triangle should return [p0, p1, p2, norm].")
+	assert_eq(aligned[0], v0, "Aligned triangle keeps v0.")
+	assert_eq(aligned[1], v1, "Aligned triangle keeps v1.")
+	assert_eq(aligned[2], v2, "Aligned triangle keeps v2.")
+	assert_gt(aligned[3].dot(Vector3.UP), 0.99, "Aligned normal should point +Y.")
+
+	var flipped: PackedVector3Array = MolotokGeometryUtils.orient_triangle(v0, v1, v2, Vector3.DOWN)
+	assert_eq(flipped.size(), 4, "Flipped triangle should return [p0, p1, p2, norm].")
+	assert_eq(flipped[0], v0, "Flipped triangle keeps v0.")
+	assert_eq(flipped[1], v2, "Flipped triangle swaps p1 to v2.")
+	assert_eq(flipped[2], v1, "Flipped triangle swaps p2 to v1.")
+	assert_gt(flipped[3].dot(Vector3.DOWN), 0.99, "Flipped normal should point -Y.")
+
+	# decompose_convex_shapes_vhacd: null guard and concave mesh decomposition
+	assert_true(
+		MolotokGeometryUtils.decompose_convex_shapes_vhacd(null).is_empty(),
+		"Null mesh should return empty shape array."
+	)
+	var arch_brush: MolotokBrush = (
+		MolotokPrimitives
+		. create_brush(
+			MolotokPrimitives.ShapeType.ARCH,
+			{"width": 3.0, "height": 3.0, "depth": 0.5, "arch_width": 1.6, "arch_height": 2.0},
+		)
+	)
+	var arch_mi: MeshInstance3D = arch_brush.get_node_or_null("BrushMesh") as MeshInstance3D
+	assert_not_null(arch_mi, "Arch brush should build a BrushMesh child.")
+	var arch_mesh: ArrayMesh = arch_mi.mesh as ArrayMesh
+	var vhacd_shapes: Array[Shape3D] = MolotokGeometryUtils.decompose_convex_shapes_vhacd(arch_mesh)
+	assert_gt(vhacd_shapes.size(), 0, "VHACD decomposition should produce convex shapes.")
+	for shape: Shape3D in vhacd_shapes:
+		assert_true(
+			shape is ConvexPolygonShape3D, "VHACD output shapes must be ConvexPolygonShape3D only."
+		)
+	arch_brush.free()
+
+	# prune_stale_colliders: out-of-tree frees immediately
+	var out_parent: Node3D = Node3D.new()
+	for idx: int in range(3):
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.name = StringName("PipeCol_%d" % idx)
+		out_parent.add_child(cs)
+	var stale_out: Node = out_parent.get_node("PipeCol_2")
+	MolotokGeometryUtils.prune_stale_colliders(out_parent, "PipeCol_", 1)
+	assert_eq(out_parent.get_child_count(), 1, "Out-of-tree prune should keep PipeCol_0 only.")
+	assert_not_null(out_parent.get_node_or_null("PipeCol_0"), "PipeCol_0 should remain.")
+	assert_false(is_instance_valid(stale_out), "Out-of-tree stale node should be freed.")
+	out_parent.free()
+
+	# prune_stale_colliders: in-tree uses queue_free()
+	var in_parent: Node3D = Node3D.new()
+	add_child_autofree(in_parent)
+	for idx: int in range(3):
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.name = StringName("BrushCol_%d" % idx)
+		in_parent.add_child(cs)
+	var stale_in_1: Node = in_parent.get_node("BrushCol_1")
+	var stale_in_2: Node = in_parent.get_node("BrushCol_2")
+	MolotokGeometryUtils.prune_stale_colliders(in_parent, "BrushCol_", 1)
+	assert_eq(in_parent.get_child_count(), 1, "In-tree prune should remove BrushCol_1 and 2.")
+	assert_true(
+		stale_in_1.is_queued_for_deletion(),
+		"In-tree stale collider BrushCol_1 should be queued for deletion."
+	)
+	assert_true(
+		stale_in_2.is_queued_for_deletion(),
+		"In-tree stale collider BrushCol_2 should be queued for deletion."
+	)
+
+
+## Verifies MolotokOverlayHelper node lifecycle, material caching, and line/cross emission.
+func test_overlay_helper_lifecycle_and_emission() -> void:
+	var helper: MolotokOverlayHelper = MolotokOverlayHelper.new(&"MolotokPipeOverlay")
+	var root_a: Node3D = Node3D.new()
+	var root_b: Node3D = Node3D.new()
+	add_child_autofree(root_a)
+	add_child_autofree(root_b)
+
+	var node_a: MeshInstance3D = helper.ensure_node(root_a)
+	assert_not_null(node_a, "ensure_node should create a MeshInstance3D under root_a.")
+	assert_eq(node_a.name, &"MolotokPipeOverlay", "Overlay node should use configured name.")
+	assert_eq(
+		node_a.cast_shadow,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"Overlay node should disable shadow casting."
+	)
+	assert_true(node_a.mesh is ImmediateMesh, "Overlay node mesh should be ImmediateMesh.")
+	assert_eq(
+		helper.ensure_node(root_a),
+		node_a,
+		"Repeated ensure_node on same parent should reuse existing MeshInstance3D."
+	)
+
+	var node_b: MeshInstance3D = helper.ensure_node(root_b)
+	assert_ne(node_b, node_a, "Changing parent should recreate overlay under new root.")
+	assert_eq(node_b.get_parent(), root_b, "New overlay should be attached to root_b.")
+	assert_null(root_a.get_node_or_null("MolotokPipeOverlay"), "Old overlay should leave root_a.")
+
+	var mat1: StandardMaterial3D = helper.get_material()
+	var mat2: StandardMaterial3D = helper.get_material()
+	assert_not_null(mat1, "get_material should create a StandardMaterial3D.")
+	assert_eq(mat1, mat2, "get_material should cache and return the same instance.")
+	assert_eq(mat1.shading_mode, BaseMaterial3D.SHADING_MODE_UNSHADED, "Material must be unshaded.")
+	assert_true(mat1.vertex_color_use_as_albedo, "Material must use vertex color as albedo.")
+	assert_eq(
+		mat1.transparency,
+		BaseMaterial3D.TRANSPARENCY_ALPHA,
+		"Material must enable alpha transparency."
+	)
+
+	var imm: ImmediateMesh = node_b.mesh as ImmediateMesh
+	imm.clear_surfaces()
+	imm.surface_begin(Mesh.PRIMITIVE_LINES, mat1)
+	MolotokOverlayHelper.emit_line(imm, Vector3.ZERO, Vector3.RIGHT, Color.RED)
+	MolotokOverlayHelper.emit_cross(imm, Vector3(1.0, 2.0, 3.0), 0.1, Color.GREEN)
+	imm.surface_end()
+
+	assert_eq(imm.get_surface_count(), 1, "ImmediateMesh should have 1 line surface.")
+	var arrays: Array = imm.surface_get_arrays(0)
+	var raw_verts: Variant = arrays[Mesh.ARRAY_VERTEX]
+	assert_true(raw_verts is PackedVector3Array, "Line surface should expose vertex array.")
+	var verts: PackedVector3Array = (
+		raw_verts if raw_verts is PackedVector3Array else PackedVector3Array()
+	)
+	assert_eq(verts.size(), 8, "1 line (2 verts) + 1 cross (6 verts) should emit 8 vertices.")
+
+	helper.clear()
+	assert_null(root_b.get_node_or_null("MolotokPipeOverlay"), "clear() should detach overlay.")
+	assert_true(node_b.is_queued_for_deletion(), "clear() on in-tree overlay should queue_free it.")
+
+	# Out-of-tree clear() should free immediately
+	var off_root: Node3D = Node3D.new()
+	var off_node: MeshInstance3D = helper.ensure_node(off_root)
+	helper.clear()
+	assert_false(is_instance_valid(off_node), "clear() on out-of-tree overlay should free it.")
+	off_root.free()
 
 
 ## Asserts all CollisionShape3D children on [param body] are ConvexPolygonShape3D only.

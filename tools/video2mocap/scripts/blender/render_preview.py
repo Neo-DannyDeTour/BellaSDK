@@ -22,7 +22,7 @@ scene.unit_settings.scale_length = 0.01
 bpy.ops.import_scene.fbx(filepath=src, automatic_bone_orientation=False)
 arm = next(o for o in scene.objects if o.type == "ARMATURE")
 act = arm.animation_data.action
-f0, f1 = (int(round(x)) for x in act.frame_range)
+f0, f1 = (round(x) for x in act.frame_range)
 scene.frame_start, scene.frame_end = f0, f1
 if fps:
     scene.render.fps = fps

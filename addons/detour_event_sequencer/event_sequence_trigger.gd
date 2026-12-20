@@ -510,7 +510,7 @@ func _exec_screen_roar(step: EventStep, await_completion: bool) -> void:
 		await get_tree().create_timer(total_roar_time).timeout
 
 
-## Dispatches fullscreen fade transition to [ScreenEffectsCore] and [ScreenEffectsManager].
+## Dispatches fullscreen fade transition to [ScreenEffectsManager].
 func _exec_screen_fade(step: EventStep, await_completion: bool) -> void:
 	print(
 		"EventSequenceTrigger: SCREEN_FADE -> in=",

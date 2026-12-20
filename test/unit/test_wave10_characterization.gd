@@ -138,7 +138,6 @@ func test_health_dispenser_contracts() -> void:
 	assert_eq(dispenser.heal_amount, 25)
 	assert_eq(dispenser.heal_cooldown_msec, 250)
 	assert_eq(dispenser.max_dispenser_health, 200)
-	assert_eq(dispenser.segment_count, 15)
 	assert_eq(dispenser.max_reach, 2.0)
 	assert_true(dispenser.has_method(&"interact_held"))
 

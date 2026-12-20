@@ -52,7 +52,7 @@ def codex_edit(image: Path, out: Path, timeout_s: int = 600) -> str:
         proc.communicate(input=PROMPT.format(out=out.as_posix()), timeout=timeout_s)
     except subprocess.TimeoutExpired:
         # on Windows codex is a .cmd -> node -> codex.exe chain: kill the whole tree
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], check=False, capture_output=True)
         proc.communicate()
     if not out.exists():  # Codex sometimes picks its own file name: take the newest PNG it wrote
         new = [p for p in out.parent.glob("*.png") if p.stat().st_mtime >= t_start and p != out]

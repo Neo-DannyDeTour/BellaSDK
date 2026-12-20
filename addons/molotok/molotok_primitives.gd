@@ -13,20 +13,22 @@ const WELD_EPS: float = 0.0005
 ## Generates `{"vertices": PackedVector3Array, "faces": Array[Dictionary]}` for [param shape].
 static func generate(shape: ShapeType, params: Dictionary = {}) -> Dictionary:
 	if shape == ShapeType.WALL:
-		var w: float = _get_float(params, "width", 4.0)
-		var h: float = _get_float(params, "height", 3.0)
-		var d: float = _get_float(params, "depth", 0.25)
+		var w: float = MolotokGeometryUtils.get_float(params, "width", 4.0)
+		var h: float = MolotokGeometryUtils.get_float(params, "height", 3.0)
+		var d: float = MolotokGeometryUtils.get_float(params, "depth", 0.25)
 		return _make_box_data(w, h, d, false)
 	if shape == ShapeType.FLOOR_CEILING:
-		var w: float = _get_float(params, "width", 4.0)
-		var d: float = _get_float(params, "depth", 4.0)
-		var t: float = _get_float(params, "thickness", _get_float(params, "height", 0.25))
+		var w: float = MolotokGeometryUtils.get_float(params, "width", 4.0)
+		var d: float = MolotokGeometryUtils.get_float(params, "depth", 4.0)
+		var t: float = MolotokGeometryUtils.get_float(
+			params, "thickness", MolotokGeometryUtils.get_float(params, "height", 0.25)
+		)
 		return _make_box_data(w, t, d, false)
 	if shape == ShapeType.BOX:
 		var raw_size: Variant = params.get("size", null)
-		var w: float = _get_float(params, "width", 1.0)
-		var h: float = _get_float(params, "height", 1.0)
-		var d: float = _get_float(params, "depth", 1.0)
+		var w: float = MolotokGeometryUtils.get_float(params, "width", 1.0)
+		var h: float = MolotokGeometryUtils.get_float(params, "height", 1.0)
+		var d: float = MolotokGeometryUtils.get_float(params, "depth", 1.0)
 		if raw_size is Vector3:
 			var sz: Vector3 = raw_size
 			w = sz.x
@@ -35,34 +37,38 @@ static func generate(shape: ShapeType, params: Dictionary = {}) -> Dictionary:
 		var centered_y: bool = _get_bool(params, "centered_y", false)
 		return _make_box_data(w, h, d, centered_y)
 	if shape == ShapeType.WEDGE_RAMP:
-		var w: float = _get_float(params, "width", 2.0)
-		var h: float = _get_float(params, "height", 1.0)
-		var d: float = _get_float(params, "depth", 2.0)
+		var w: float = MolotokGeometryUtils.get_float(params, "width", 2.0)
+		var h: float = MolotokGeometryUtils.get_float(params, "height", 1.0)
+		var d: float = MolotokGeometryUtils.get_float(params, "depth", 2.0)
 		return _make_wedge_data(w, h, d)
 	if shape == ShapeType.CYLINDER:
-		var r: float = _get_float(params, "radius", 0.5)
-		var h: float = _get_float(params, "height", 2.0)
-		var sides: int = _get_int(params, "sides", _get_int(params, "segments", 16))
+		var r: float = MolotokGeometryUtils.get_float(params, "radius", 0.5)
+		var h: float = MolotokGeometryUtils.get_float(params, "height", 2.0)
+		var sides: int = MolotokGeometryUtils.get_int(
+			params, "sides", MolotokGeometryUtils.get_int(params, "segments", 16)
+		)
 		return _make_cylinder_data(r, h, sides)
 	if shape == ShapeType.ARCH:
-		var w: float = _get_float(params, "width", 3.0)
-		var h: float = _get_float(params, "height", 3.0)
-		var d: float = _get_float(params, "depth", 0.5)
-		var open_w: float = _get_float(params, "arch_width", w * 0.6)
-		var open_h: float = _get_float(params, "arch_height", h * 0.75)
-		var steps: int = _get_int(params, "arch_steps", _get_int(params, "steps", 8))
+		var w: float = MolotokGeometryUtils.get_float(params, "width", 3.0)
+		var h: float = MolotokGeometryUtils.get_float(params, "height", 3.0)
+		var d: float = MolotokGeometryUtils.get_float(params, "depth", 0.5)
+		var open_w: float = MolotokGeometryUtils.get_float(params, "arch_width", w * 0.6)
+		var open_h: float = MolotokGeometryUtils.get_float(params, "arch_height", h * 0.75)
+		var steps: int = MolotokGeometryUtils.get_int(
+			params, "arch_steps", MolotokGeometryUtils.get_int(params, "steps", 8)
+		)
 		return _make_arch_data(w, h, d, open_w, open_h, steps)
 	if shape == ShapeType.SPHERE_DOME:
-		var r: float = _get_float(params, "radius", 1.0)
-		var rings: int = _get_int(params, "rings", 6)
-		var segs: int = _get_int(params, "segments", 12)
+		var r: float = MolotokGeometryUtils.get_float(params, "radius", 1.0)
+		var rings: int = MolotokGeometryUtils.get_int(params, "rings", 6)
+		var segs: int = MolotokGeometryUtils.get_int(params, "segments", 12)
 		var is_dome: bool = _get_bool(params, "is_dome", false)
 		var centered: bool = _get_bool(params, "centered", false)
 		return _make_sphere_data(r, rings, segs, is_dome, centered)
-	var sw: float = _get_float(params, "width", 2.0)
-	var sh: float = _get_float(params, "height", 2.0)
-	var sd: float = _get_float(params, "depth", 3.0)
-	var s_steps: int = _get_int(params, "steps", 8)
+	var sw: float = MolotokGeometryUtils.get_float(params, "width", 2.0)
+	var sh: float = MolotokGeometryUtils.get_float(params, "height", 2.0)
+	var sd: float = MolotokGeometryUtils.get_float(params, "depth", 3.0)
+	var s_steps: int = MolotokGeometryUtils.get_int(params, "steps", 8)
 	return _make_stairs_data(sw, sh, sd, s_steps)
 
 
@@ -621,26 +627,6 @@ static func _point_in_any_rect(x: float, y: float, rects: Array[Rect2]) -> bool:
 		):
 			return true
 	return false
-
-
-## Safely reads a float field from [param dict].
-static func _get_float(dict: Dictionary, key: String, fallback: float) -> float:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is float:
-		return raw
-	if raw is int:
-		return float(raw)
-	return fallback
-
-
-## Safely reads an int field from [param dict].
-static func _get_int(dict: Dictionary, key: String, fallback: int) -> int:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is int:
-		return raw
-	if raw is float:
-		return int(raw)
-	return fallback
 
 
 ## Safely reads a bool field from [param dict].

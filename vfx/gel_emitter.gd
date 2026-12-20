@@ -131,7 +131,7 @@ func _ready() -> void:
 	var emitter_node: Node = get_node_or_null("%splat_emitter")
 	emitter = emitter_node if emitter_node is GPUParticles3D else null
 
-	call_deferred(&"_initialize_pool")
+	_initialize_pool.call_deferred()
 	current_spawn_wait = randf_range(0.0, 0.1)
 
 	if not Engine.is_editor_hint():

@@ -135,4 +135,4 @@ func _try_mount_on_lever(lever: WallLever) -> void:
 
 	lever.install_stick()
 	mounted_on_lever.emit(lever)
-	call_deferred(&"queue_free")
+	queue_free.call_deferred()

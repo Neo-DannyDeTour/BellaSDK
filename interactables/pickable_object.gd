@@ -71,6 +71,9 @@ const MIN_HOLD_DISTANCE: float = 1.2
 ## Euler rotation offset in degrees applied relative to the player's view yaw.
 @export var hold_rotation_offset_deg: Vector3 = Vector3.ZERO
 
+## When enabled, preserves the initial relative grab yaw instead of lerping toward camera yaw.
+@export var preserve_grab_yaw: bool = false
+
 ## Maximum separation distance before object automatically drops when stuck.
 @export var max_detach_distance: float = 1.3
 
@@ -510,11 +513,6 @@ func set_model_transparency(parent_node: Node, alpha: float) -> void:
 		set_model_transparency(child, alpha)
 
 
-## Backwards-compatible alias for child classes calling transparency.
-func _set_model_transparency(parent_node: Node, alpha: float) -> void:
-	set_model_transparency(parent_node, alpha)
-
-
 ## Computes vertical distance from origin to bottom edge when upright.
 func _get_upright_bottom_extent() -> float:
 	if is_instance_valid(collision) and collision.shape != null:
@@ -686,10 +684,11 @@ func _on_interact_component_focused() -> void:
 		prompt_icon.show()
 
 	if not _is_tts_cooldown:
+		var localized_mesh_name: String = tr(_cached_mesh_name)
 		var tts_prompt: String = (
-			"Press %s to grab %s" % [_cached_interact_key, _cached_mesh_name]
+			tr("Press %s to grab %s") % [_cached_interact_key, localized_mesh_name]
 			if not _cached_interact_key.is_empty()
-			else "Grab %s" % _cached_mesh_name
+			else tr("Grab %s") % localized_mesh_name
 		)
 		Events.object_focused.emit(tts_prompt, mesh)
 
@@ -698,7 +697,7 @@ func _on_interact_component_focused() -> void:
 func _update_label_text() -> void:
 	print("PickableObject: _update_label_text() updating prompts.")
 	if is_instance_valid(label):
-		label.text = "Press [%s] to grab" % _cached_interact_key
+		label.text = tr("Press [%s] to grab") % _cached_interact_key
 		label.position.x = 0.0
 
 
@@ -819,8 +818,12 @@ func _process_standard_hold(_delta: float) -> void:
 		else holder.global_transform.basis.get_euler().y
 	)
 
-	var elapsed_ratio: float = clampf(float(Time.get_ticks_msec() - _grab_time) / 350.0, 0.0, 1.0)
-	var current_held_yaw: float = lerpf(_held_relative_yaw, 0.0, elapsed_ratio)
+	var current_held_yaw: float = _held_relative_yaw
+	if not preserve_grab_yaw:
+		var elapsed_ratio: float = clampf(
+			float(Time.get_ticks_msec() - _grab_time) / 350.0, 0.0, 1.0
+		)
+		current_held_yaw = lerpf(_held_relative_yaw, 0.0, elapsed_ratio)
 	var target_yaw: float = cam_yaw + current_held_yaw
 	var target_basis: Basis = Basis.from_euler(Vector3(0.0, target_yaw, 0.0))
 	if not hold_rotation_offset_deg.is_zero_approx():

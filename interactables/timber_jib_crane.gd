@@ -420,7 +420,7 @@ func _ready() -> void:
 			CollisionLayers.MASK_ENVIRONMENT | CollisionLayers.MASK_INTERACTIVE
 		)
 		_capstan_body.collision_mask = CollisionLayers.MASK_PLAYER
-		_capstan_body.set_meta(&"display_name", "Crane Capstan Wheel")
+		_capstan_body.set_meta(&"display_name", tr("Crane Capstan Wheel"))
 
 	if is_instance_valid(_jib_grab_body):
 		_jib_grab_body.add_to_group(GROUP_INTERACTABLE)
@@ -428,7 +428,7 @@ func _ready() -> void:
 		_jib_grab_body.add_to_group(GROUP_NOT_CLIMBABLE)
 		_jib_grab_body.collision_layer = CollisionLayers.MASK_INTERACTIVE
 		_jib_grab_body.collision_mask = CollisionLayers.MASK_NONE
-		_jib_grab_body.set_meta(&"display_name", "Crane Jib Bar")
+		_jib_grab_body.set_meta(&"display_name", tr("Crane Jib Bar"))
 
 	_configure_scoped_highlights()
 
@@ -1146,7 +1146,17 @@ func _configure_jib_prompt_text() -> void:
 			if not label.is_empty():
 				key_str = label.to_upper()
 				break
-	_jib_prompt_label.text = "[" + key_str + "] GRAB CRANE"
+	_jib_prompt_label.text = tr("[%s] GRAB CRANE") % key_str
+
+
+## Refreshes localized display names and prompt text when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		if is_instance_valid(_capstan_body):
+			_capstan_body.set_meta(&"display_name", tr("Crane Capstan Wheel"))
+		if is_instance_valid(_jib_grab_body):
+			_jib_grab_body.set_meta(&"display_name", tr("Crane Jib Bar"))
+		_configure_jib_prompt_text()
 
 
 ## Controls looping timber creak audio playback during rotation.

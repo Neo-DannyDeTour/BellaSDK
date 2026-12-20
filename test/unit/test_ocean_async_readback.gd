@@ -197,3 +197,91 @@ func test_get_height_fallback_partial_and_complete_arrival() -> void:
 	ocean._on_texture_data_received(bytes1, 1, current_gen, true)
 	var h_full: float = ocean.get_height(sample_pos)
 	assert_almost_eq(h_full, 1.5 * c0.displacement_scale + 0.75 * c1.displacement_scale, 0.01)
+
+
+## Verifies _reserve_next_readback gates while busy/pending and cycles round-robin when due.
+func test_reserve_next_readback_round_robin_and_gating() -> void:
+	var ocean: Ocean = Ocean.new()
+	add_child_autofree(ocean)
+
+	var gen: WaveGenerator = WaveGenerator.new()
+	gen.cpu_map_size = 4
+	ocean.add_child(gen)
+	ocean.wave_generator = gen
+
+	ocean.parameters = [
+		_make_cascade(1.0, 128.0),
+		_make_cascade(0.0, 64.0),
+		_make_cascade(0.5, 32.0),
+	]
+	var current_gen: int = ocean._readback_generation
+	ocean._pending_initial_readbacks = 1
+	ocean._displacement_textures_update_time = 10.0
+
+	# Must not reserve while initial readbacks are still pending.
+	assert_eq(ocean._reserve_next_readback(0.016), Vector2i(-1, -1))
+	assert_false(ocean._is_reading_back)
+
+	# Complete initial readbacks, but timer is below interval -> no reservation.
+	ocean._pending_initial_readbacks = 0
+	ocean._displacement_textures_update_time = 0.0
+	assert_eq(ocean._reserve_next_readback(0.001), Vector2i(-1, -1))
+	assert_false(ocean._is_reading_back)
+
+	# Advance past time_per_tex -> reserves next active cascade in round-robin order (index 2).
+	ocean._displacement_textures_update_time = 1.0
+	var first_req: Vector2i = ocean._reserve_next_readback(0.016)
+	assert_eq(first_req, Vector2i(2, current_gen))
+	assert_true(ocean._is_reading_back)
+
+	# While _is_reading_back is true, subsequent calls must not overlap.
+	ocean._displacement_textures_update_time = 1.0
+	assert_eq(ocean._reserve_next_readback(0.016), Vector2i(-1, -1))
+
+	# Completing the readback allows reserving the next active cascade (wraps to index 0).
+	ocean._is_reading_back = false
+	ocean._displacement_textures_update_time = 1.0
+	var second_req: Vector2i = ocean._reserve_next_readback(0.016)
+	assert_eq(second_req, Vector2i(0, current_gen))
+	assert_true(ocean._is_reading_back)
+
+
+## Verifies Ocean coordinates downsample gating across _ready, _process, and baking.
+func test_ocean_downsample_coordination_contracts() -> void:
+	var source: String = FileAccess.get_file_as_string(OCEAN_SCRIPT_PATH)
+	assert_false(source.is_empty(), "ocean.gd source must be readable.")
+
+	var ready_body: String = _extract_function_body(source, "_ready")
+	assert_string_contains(
+		ready_body,
+		"_update_water(0.016)",
+		"_ready() must keep default full downsampling before initial readbacks."
+	)
+
+	var process_body: String = _extract_function_body(source, "_process")
+	var reserve_pos: int = process_body.find("_reserve_next_readback(")
+	var update_pos: int = process_body.find("_update_water(")
+	assert_gt(reserve_pos, -1, "_process() must call _reserve_next_readback().")
+	assert_gt(update_pos, reserve_pos, "_process() must reserve readback before _update_water().")
+	assert_string_contains(
+		process_body,
+		"_update_water(sim_delta, _single_downsample_index, false)",
+		"_process() must downsample only the selected cascade on readback frames."
+	)
+	assert_string_contains(
+		process_body,
+		"_update_water(sim_delta, _empty_downsample_indices, false)",
+		"_process() must skip downsampling on idle frames."
+	)
+
+	var bake_body: String = _extract_function_body(source, "bake_waves_to_res_routine")
+	assert_string_contains(
+		bake_body,
+		"_update_water(0.0, _empty_downsample_indices, false)",
+		"bake_waves_to_res_routine() must skip downsampling on initial bake step."
+	)
+	assert_string_contains(
+		bake_body,
+		"_update_water(time_step, _empty_downsample_indices, false)",
+		"bake_waves_to_res_routine() must skip downsampling during frame bake loop."
+	)

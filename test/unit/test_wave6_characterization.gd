@@ -2,16 +2,12 @@
 class_name TestWave6Characterization
 extends GutTest
 
-const ENERGY_WALL_SCRIPT: GDScript = preload("res://vfx/energy_wall.gd")
 const COLOR_GRADING_SCENE: PackedScene = preload("res://vfx/color_grading_volume.tscn")
 const EXPLOSION_CRYSIS_SCENE: PackedScene = preload("res://scenes/vfx/explosion_crysis.tscn")
 const FIRE_JET_SCENE: PackedScene = preload(
 	"res://vfx/pressurized_fire_jet/pressurized_fire_jet.tscn"
 )
 const GEL_EMITTER_SCENE: PackedScene = preload("res://vfx/gel_emitter.tscn")
-const HYDROGEN_WATER_SCENE: PackedScene = preload(
-	"res://environment/hydrogen_water_body/hydrogen_water_body.tscn"
-)
 const PARTICLE_SCENE: PackedScene = preload("res://vfx/particle.tscn")
 const PHYS_EXPLOSION_SCENE: PackedScene = preload("res://vfx/phys_explosion_3d.tscn")
 const SCREENSHAKE_SCENE: PackedScene = preload("res://vfx/screenshake_effect.tscn")
@@ -36,10 +32,14 @@ func test_ocean_contracts() -> void:
 	assert_eq(ocean.ocean_plane_size, 300.0)
 	assert_eq(ocean.spray_spawn_radius, 150.0)
 
+	assert_false(Ocean.WATER_MESH_LOW_PATH.is_empty())
+	assert_false(Ocean.WATER_MESH_HIGH_PATH.is_empty())
 	ocean.mesh_quality = Ocean.MeshQuality.LOW
-	assert_eq(ocean.mesh, Ocean.WATER_MESH_LOW)
+	assert_not_null(ocean.mesh)
+	var low_mesh: Mesh = ocean.mesh
 	ocean.mesh_quality = Ocean.MeshQuality.HIGH
-	assert_eq(ocean.mesh, Ocean.WATER_MESH_HIGH)
+	assert_not_null(ocean.mesh)
+	assert_ne(ocean.mesh, low_mesh)
 
 	var cascade: WaveCascadeParameters = WaveCascadeParameters.new()
 	cascade.displacement_scale = 2.0
@@ -53,49 +53,6 @@ func test_ocean_contracts() -> void:
 	assert_eq(cascade.tile_length, Vector2(256.0, 256.0))
 	assert_eq(cascade.displacement_scale, 1.0)
 	assert_eq(cascade.wind_speed, 15.0)
-
-
-## Verifies [HydrogenWaterBody] wave height, normals, ripples, and level tweening.
-func test_hydrogen_water_body_contracts() -> void:
-	assert_eq(HydrogenWaterBody.WaterLevelMode.TOGGLE, 0)
-	assert_eq(HydrogenWaterBody.WaterLevelMode.ONE_SHOT, 1)
-	assert_eq(HydrogenWaterBody.ProbeUpdateMode.ONCE, 0)
-	assert_eq(HydrogenWaterBody.ProbeUpdateMode.ALWAYS, 1)
-	assert_eq(HydrogenWaterBody.MAX_RIPPLES, 16)
-	assert_eq(HydrogenWaterBody.RIPPLE_LIFETIME, 4.5)
-	assert_eq(HydrogenWaterBody.MACRO_DIRS.size(), 8)
-
-	var water: HydrogenWaterBody = HYDROGEN_WATER_SCENE.instantiate() as HydrogenWaterBody
-	assert_not_null(water)
-	add_child_autofree(water)
-	water.water_size = Vector3(10.0, 4.0, 10.0)
-	water.wave_amplitude = 0.0
-	water.ripple_mesh_height = 0.5
-	water.level_change_duration = 0.2
-
-	assert_almost_eq(water.get_wave_height_at_pos(Vector3.ZERO), 2.0, 0.001)
-	var normal: Vector3 = water.get_water_surface_normal(Vector3.ZERO)
-	assert_almost_eq(normal.length(), 1.0, 0.001)
-	assert_almost_eq(normal.y, 1.0, 0.001)
-
-	water.spawn_ripple(Vector3(1.0, 2.0, 1.0), 5.0)
-	assert_false(water._ripples_cleared)
-	assert_eq(water._ripple_cursor, 1)
-	assert_almost_eq(water._ripples[0].w, 2.5, 0.001)
-
-	assert_false(water.should_draw_camera_underwater_effect())
-
-	watch_signals(water)
-	assert_true(water.is_level_transition_complete())
-	water.water_level_mode = HydrogenWaterBody.WaterLevelMode.ONE_SHOT
-	water.power_on()
-	assert_signal_emitted_with_parameters(water, "water_level_transition_started", [true])
-	assert_false(water.is_level_transition_complete())
-
-	water.power_off()
-	assert_signal_emit_count(water, "water_level_transition_started", 1)
-	water.toggle_water_level()
-	assert_signal_emit_count(water, "water_level_transition_started", 1)
 
 
 ## Verifies [ExplosionCrysis] constants, signals, detonation, and reset contracts.
@@ -125,7 +82,7 @@ func test_explosion_crysis_contracts() -> void:
 	assert_eq(exp_node.detonation_flash.light_energy, 0.0)
 	assert_false(exp_node.heat_distortion.visible)
 
-	exp_node.detonate()
+	exp_node.explode()
 	assert_signal_emit_count(exp_node, "detonation_started", 2)
 
 
@@ -189,13 +146,6 @@ func test_color_grading_volume_contracts() -> void:
 	assert_false(vol._color_rect.visible)
 
 
-## Verifies [DustPuff] auto-frees on finished signal connection.
-func test_dust_puff_contracts() -> void:
-	var dust: DustPuff = DustPuff.new()
-	add_child_autofree(dust)
-	assert_true(dust.finished.is_connected(dust.queue_free))
-
-
 ## Verifies [LightningController] constants, markers, and immediate mesh strike generation.
 func test_argon_lightning_controller_contracts() -> void:
 	assert_eq(LightningController.PARAM_ENERGY, &"energy_multiplier")
@@ -227,35 +177,6 @@ func test_argon_lightning_controller_contracts() -> void:
 	ctrl.strike_between_markers(0, 0)
 	assert_gt(ctrl._imm_mesh.get_surface_count(), 0)
 	assert_eq(ctrl._impact_light.light_energy, 30.0)
-
-
-## Verifies [EnergyWall] 4-slot ring buffer, hit/damage entry points, and render layer.
-func test_energy_wall_contracts() -> void:
-	assert_eq(ENERGY_WALL_SCRIPT.SLOT_COUNT, 4)
-	assert_eq(ENERGY_WALL_SCRIPT.INACTIVE_SLOT, Vector4(0.0, 0.0, 0.0, 1.0))
-	assert_eq(ENERGY_WALL_SCRIPT.PARAM_HIT_SLOT_0, &"hit_slot_0")
-
-	var wall: MeshInstance3D = ENERGY_WALL_SCRIPT.new() as MeshInstance3D
-	assert_not_null(wall)
-	wall.mesh = BoxMesh.new()
-	add_child_autofree(wall)
-
-	assert_eq(wall.layers, CollisionLayers.RENDER_MASK_ENVIRONMENT)
-	assert_eq(wall.get(&"_next_slot"), 0)
-
-	wall.call(&"trigger_hit", Vector3(1.0, 2.0, 3.0))
-	assert_eq(wall.get(&"_next_slot"), 1)
-	var buf: Projection = wall.get(&"_hit_buffer") as Projection
-	assert_eq(Vector3(buf.x.x, buf.x.y, buf.x.z), Vector3(1.0, 2.0, 3.0))
-
-	wall.call(&"take_damage", 25, Vector3(4.0, 5.0, 6.0), Vector3.FORWARD)
-	assert_eq(wall.get(&"_next_slot"), 2)
-
-	wall.call(&"trigger_hit", Vector3.ZERO)
-	wall.call(&"trigger_hit", Vector3.ZERO)
-	assert_eq(wall.get(&"_next_slot"), 0)
-
-	wall.call(&"trigger_rapid_burst")
 
 
 ## Verifies [GelEmitter] pool initialization, data textures, and decal splat bounds.

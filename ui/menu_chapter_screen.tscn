@@ -116,6 +116,7 @@ custom_minimum_size = Vector2(600, 300)
 clip_contents = false
 layout_mode = 2
 size_flags_vertical = 3
+follow_focus = true
 
 [node name="ChapterList" type="HBoxContainer" parent="MarginContainer/VBoxContainer/MainLayout/ScrollContainer" unique_id=987420282]
 unique_name_in_owner = true
