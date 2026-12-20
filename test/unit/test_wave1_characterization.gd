@@ -15,7 +15,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://environment/argon_water_body/argon_water.gdshader",
 	"res://environment/electrified_floor.gdshader",
 	"res://environment/flag_waving.gdshader",
-	"res://environment/hydrogen_water_body/hydrogen_water_body.gdshader",
 	"res://environment/lex_partizan_rain/rain.gdshader",
 	"res://environment/lightning_manager.gdshader",
 	"res://environment/lightning_orb.gdshader",
@@ -96,7 +95,6 @@ const FOG_SHADERS: Array[String] = [
 	"res://environment/DynamicFog/dynamic_fog.gdshader",
 	"res://environment/argon_water_body/argon_fog_fade.gdshader",
 	"res://environment/fog_fade.gdshader",
-	"res://environment/hydrogen_water_body/hydrogen_fog_fade.gdshader",
 ]
 
 ## Active Wave 1 particles shaders.
@@ -132,9 +130,9 @@ func test_canvas_item_shaders_load_and_mode() -> void:
 			)
 
 
-## Verifies all 4 active Wave 1 fog shaders load, have code, and report MODE_FOG.
+## Verifies all 3 active Wave 1 fog shaders load, have code, and report MODE_FOG.
 func test_fog_shaders_load_and_mode() -> void:
-	assert_eq(FOG_SHADERS.size(), 4)
+	assert_eq(FOG_SHADERS.size(), 3)
 	for path: String in FOG_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load fog shader: %s" % path)
@@ -193,7 +191,7 @@ func test_dynamic_ocean_uniform_contracts() -> void:
 	)
 
 
-## Verifies fog shader uniform contracts across dynamic_fog and all three fog_fade variants.
+## Verifies fog shader uniform contracts across dynamic_fog and both fog_fade variants.
 func test_fog_shader_uniform_contracts() -> void:
 	_assert_uniforms(
 		"res://environment/fog_fade.gdshader",
@@ -219,16 +217,6 @@ func test_fog_shader_uniform_contracts() -> void:
 			"edge_fade",
 			"density_texture",
 			"fade_plane",
-		]
-	)
-	_assert_uniforms(
-		"res://environment/hydrogen_water_body/hydrogen_fog_fade.gdshader",
-		[
-			"base_density",
-			"albedo",
-			"emission",
-			"height_falloff",
-			"edge_fade",
 		]
 	)
 	_assert_uniforms(
@@ -261,14 +249,6 @@ func test_environment_water_and_rain_uniform_contracts() -> void:
 			"wave_frequency",
 			"wave_speed",
 			"wave_steepness",
-		]
-	)
-	_assert_uniforms(
-		"res://environment/hydrogen_water_body/hydrogen_water_body.gdshader",
-		[
-			"water_size",
-			"show_side_walls",
-			"water_time",
 		]
 	)
 	_assert_uniforms(
@@ -311,7 +291,6 @@ func test_interactable_and_player_uniform_contracts() -> void:
 	)
 	_assert_uniforms(
 		"res://interactables/conveyor_belt.gdshader",
-		"res://interactables/destructible_glass.gdshader",
 		[
 			"albedo_texture",
 			"texture_scale",
