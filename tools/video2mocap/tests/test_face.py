@@ -39,7 +39,7 @@ def test_gap_fill_and_resample():
     C2, R2 = _fill_gaps(C, R, valid, max_gap=5)
     assert np.allclose(C2[10:13, 0], np.linspace(0, 1, T)[10:13])
     take = FaceTake(30.0, [f"b{k}" for k in range(K)], C2, R2, valid)
-    curves, rot, ok = resample_take(take, np.array([0.5, 0.5 + 1 / 60, 5.0]))
+    curves, _rot, ok = resample_take(take, np.array([0.5, 0.5 + 1 / 60, 5.0]))
     assert np.isclose(curves[0, 0], C2[15, 0]) and np.isclose(curves[1, 0], (C2[15, 0] + C2[16, 0]) / 2)
     assert ok[0] and not ok[2] and curves[2].sum() == 0
 

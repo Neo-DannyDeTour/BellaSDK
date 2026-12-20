@@ -1,3 +1,2 @@
-gdtoolkit
-mkdocs
-mkdocs-material
+-r requirements-lint.txt
+-r requirements-docs.txt

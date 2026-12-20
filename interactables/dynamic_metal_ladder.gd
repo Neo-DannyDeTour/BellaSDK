@@ -108,7 +108,7 @@ func _request_rebuild() -> void:
 	if not is_inside_tree() or _rebuild_queued:
 		return
 	_rebuild_queued = true
-	call_deferred(&"_rebuild_ladder")
+	_rebuild_ladder.call_deferred()
 
 
 ## Ensures required [MultiMeshInstance3D] and static backing collider nodes exist.
@@ -151,58 +151,27 @@ func _get_or_create_multimesh(node_name: String) -> MultiMeshInstance3D:
 	return mm_inst
 
 
-## Loads GLB part meshes if available on disk, or generates lightweight procedural fallbacks.
+## Loads GLB part meshes if available on disk, or resolves cached fallbacks via [AssetResolver].
 func _resolve_default_meshes() -> void:
 	if rail_mesh == null:
-		rail_mesh = _extract_glb_mesh(DEFAULT_RAIL_GLB_PATH)
-	if rail_mesh == null:
-		var fallback_rail: BoxMesh = BoxMesh.new()
-		fallback_rail.size = Vector3(0.05, 1.0, 0.05)
-		rail_mesh = fallback_rail
+		rail_mesh = AssetResolver.extract_glb_mesh(
+			DEFAULT_RAIL_GLB_PATH, &"interactables_models", Vector3(0.05, 1.0, 0.05)
+		)
 
 	if rung_mesh == null:
-		rung_mesh = _extract_glb_mesh(DEFAULT_RUNG_GLB_PATH)
-	if rung_mesh == null:
-		var fallback_rung: BoxMesh = BoxMesh.new()
-		fallback_rung.size = Vector3(BASE_RUNG_WIDTH, 0.032, 0.032)
-		rung_mesh = fallback_rung
+		rung_mesh = AssetResolver.extract_glb_mesh(
+			DEFAULT_RUNG_GLB_PATH, &"interactables_models", Vector3(BASE_RUNG_WIDTH, 0.032, 0.032)
+		)
 
 	if bracket_mesh == null:
-		bracket_mesh = _extract_glb_mesh(DEFAULT_BRACKET_GLB_PATH)
-	if bracket_mesh == null:
-		var fallback_bracket: BoxMesh = BoxMesh.new()
-		fallback_bracket.size = Vector3(0.045, 0.045, 0.18)
-		bracket_mesh = fallback_bracket
+		bracket_mesh = AssetResolver.extract_glb_mesh(
+			DEFAULT_BRACKET_GLB_PATH, &"interactables_models", Vector3(0.045, 0.045, 0.18)
+		)
 
 	if ladder_material == null:
-		var fallback_mat: StandardMaterial3D = StandardMaterial3D.new()
-		fallback_mat.albedo_color = Color(0.28, 0.30, 0.32, 1.0)
-		fallback_mat.metallic = 0.75
-		fallback_mat.roughness = 0.45
-		ladder_material = fallback_mat
-
-
-## Extracts the first [Mesh] inside a glTF scene if present at [param glb_path].
-func _extract_glb_mesh(glb_path: String) -> Mesh:
-	if not ResourceLoader.exists(glb_path):
-		return null
-	var packed: Resource = ResourceLoader.load(glb_path)
-	if not (packed is PackedScene):
-		return null
-	var inst: Node = (packed as PackedScene).instantiate()
-	if not is_instance_valid(inst):
-		return null
-	var found: Mesh = null
-	var mesh_node: Node = inst if inst is MeshInstance3D else inst.find_child("*", true, false)
-	if mesh_node is MeshInstance3D:
-		found = (mesh_node as MeshInstance3D).mesh
-	else:
-		for child: Node in inst.find_children("*", "MeshInstance3D", true, false):
-			if child is MeshInstance3D:
-				found = (child as MeshInstance3D).mesh
-				break
-	inst.free()
-	return found
+		ladder_material = AssetResolver.get_material(
+			"", &"interactables_materials", Color(0.28, 0.30, 0.32, 1.0), 0.75, 0.45
+		)
 
 
 ## Rebuilds all [MultiMeshInstance3D] transforms and physical collider dimensions.

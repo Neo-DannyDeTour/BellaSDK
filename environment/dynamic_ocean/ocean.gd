@@ -26,14 +26,12 @@ const WATER_MAT: ShaderMaterial = preload(
 const SPRAY_MAT: ShaderMaterial = preload(
 	"res://environment/dynamic_ocean/materials/mat_spray.tres"
 )
-## Ultra-high density clipmap mesh asset.
-const WATER_MESH_HIGH8_K: Mesh = preload(
-	"res://environment/dynamic_ocean/meshes/clipmap_high_8k.obj"
-)
-## Standard high density clipmap mesh asset.
-const WATER_MESH_HIGH: Mesh = preload("res://environment/dynamic_ocean/meshes/clipmap_high.obj")
-## Low density clipmap mesh asset.
-const WATER_MESH_LOW: Mesh = preload("res://environment/dynamic_ocean/meshes/clipmap_low.obj")
+## Optional ultra-high density clipmap mesh asset path.
+const WATER_MESH_HIGH8_K_PATH: String = "res://environment/dynamic_ocean/meshes/clipmap_high_8k.obj"
+## Optional standard high density clipmap mesh asset path.
+const WATER_MESH_HIGH_PATH: String = "res://environment/dynamic_ocean/meshes/clipmap_high.obj"
+## Optional low density clipmap mesh asset path.
+const WATER_MESH_LOW_PATH: String = "res://environment/dynamic_ocean/meshes/clipmap_low.obj"
 
 ## Global and material shader parameter names.
 const PARAM_WATER_COLOR: StringName = &"water_color"
@@ -160,11 +158,17 @@ const SLEEP_SIM_DISTANCE_SQ: float = SLEEP_SIM_DISTANCE * SLEEP_SIM_DISTANCE
 	set(value):
 		mesh_quality = value
 		if mesh_quality == MeshQuality.LOW:
-			mesh = WATER_MESH_LOW
+			mesh = AssetResolver.get_mesh(
+				WATER_MESH_LOW_PATH, &"ocean_meshes", Vector3(256.0, 1.0, 256.0), true, 16
+			)
 		elif mesh_quality == MeshQuality.HIGH:
-			mesh = WATER_MESH_HIGH
+			mesh = AssetResolver.get_mesh(
+				WATER_MESH_HIGH_PATH, &"ocean_meshes", Vector3(256.0, 1.0, 256.0), true, 32
+			)
 		elif mesh_quality == MeshQuality.HIGH8K:
-			mesh = WATER_MESH_HIGH8_K
+			mesh = AssetResolver.get_mesh(
+				WATER_MESH_HIGH8_K_PATH, &"ocean_meshes", Vector3(256.0, 1.0, 256.0), true, 48
+			)
 
 @export_group("Tools & Actions")
 
@@ -244,6 +248,12 @@ var _distant_timer: float = 0.0
 
 ## Frustum notifier used to pause GPU wave dispatches when off-screen.
 var _visibility_notifier: VisibleOnScreenNotifier3D = null
+
+## Reusable empty downsample index list to avoid per-frame allocations when idle.
+var _empty_downsample_indices: PackedInt32Array = PackedInt32Array()
+
+## Reusable single-element downsample index list for steady-state round-robin readbacks.
+var _single_downsample_index: PackedInt32Array = PackedInt32Array([0])
 
 
 ## Sets up default seed values on instantiation.
@@ -334,10 +344,18 @@ func _process(delta: float) -> void:
 		update_textures = (distance_moved_sq <= 25.0) and not is_distant
 
 	just_calculated_water = false
-	_update_water(sim_delta)
-
+	var readback_request: Vector2i = Vector2i(-1, -1)
 	if update_textures:
-		_manage_cpu_displacement_textures_updates(sim_delta)
+		readback_request = _reserve_next_readback(sim_delta)
+
+	if readback_request.x >= 0:
+		_single_downsample_index[0] = readback_request.x
+		_update_water(sim_delta, _single_downsample_index, false)
+		RenderingServer.call_on_render_thread(
+			_do_texture_readback.bind(readback_request.x, readback_request.y)
+		)
+	else:
+		_update_water(sim_delta, _empty_downsample_indices, false)
 
 	just_calculated_water = true
 	time += sim_delta
@@ -444,7 +462,7 @@ func bake_waves_to_res_routine() -> void:
 		p.time = 0.0
 		p.should_generate_spectrum = true
 
-	_update_water(0.0)
+	_update_water(0.0, _empty_downsample_indices, false)
 	RenderingServer.force_sync()
 
 	var disp_desc: RenderingContext.Descriptor = wave_generator.descriptors[&"displacement_map"]
@@ -452,7 +470,7 @@ func bake_waves_to_res_routine() -> void:
 	var baked_images: Array[Image] = []
 
 	for frame: int in range(frames_to_bake):
-		_update_water(time_step)
+		_update_water(time_step, _empty_downsample_indices, false)
 		RenderingServer.force_sync()
 
 		var tex: PackedByteArray = device.texture_get_data(rid_disp_map, cascade_to_bake)
@@ -593,7 +611,11 @@ func _update_scales_uniform() -> void:
 
 
 ## Updates the water simulation through the wave generator.
-func _update_water(delta: float) -> void:
+func _update_water(
+	delta: float,
+	downsample_indices: PackedInt32Array = PackedInt32Array(),
+	downsample_all: bool = true
+) -> void:
 	if not RenderingServer.get_rendering_device():
 		return
 
@@ -601,7 +623,7 @@ func _update_water(delta: float) -> void:
 		_setup_wave_generator()
 
 	if is_instance_valid(wave_generator) and wave_generator.is_initialized:
-		wave_generator.update(delta, parameters)
+		wave_generator.update(delta, parameters, downsample_indices, downsample_all)
 
 
 ## Samples vertical displacement from a CPU displacement image using iterative UV lookup.
@@ -650,8 +672,9 @@ func _clear_steady_readback_flag(generation: int) -> void:
 	mutex.unlock()
 
 
-## Manages asynchronous round-robin readbacks of displacement maps to the CPU.
-func _manage_cpu_displacement_textures_updates(delta: float) -> void:
+## Reserves the next round-robin cascade readback when due, returning (cascade_idx, generation)
+## or Vector2i(-1, -1) if no readback starts this frame.
+func _reserve_next_readback(delta: float) -> Vector2i:
 	mutex.lock()
 	var can_update: bool = (
 		not _active_readback_indices.is_empty()
@@ -659,33 +682,32 @@ func _manage_cpu_displacement_textures_updates(delta: float) -> void:
 		and not _is_reading_back
 	)
 	var cache_size: int = _active_readback_indices.size()
-	mutex.unlock()
-
 	if not can_update:
-		return
+		mutex.unlock()
+		return Vector2i(-1, -1)
 
 	var time_per_tex: float = _displacement_textures_total_update_interval / float(cache_size)
-
+	var reserved: Vector2i = Vector2i(-1, -1)
 	if _displacement_textures_update_time > time_per_tex:
-		mutex.lock()
-		if (
-			_active_readback_indices.is_empty()
-			or _pending_initial_readbacks > 0
-			or _is_reading_back
-		):
-			mutex.unlock()
-			return
-		var active_size: int = _active_readback_indices.size()
-		_texture_loading_index = (_texture_loading_index + 1) % active_size
+		_texture_loading_index = (_texture_loading_index + 1) % cache_size
 		var target_idx: int = _active_readback_indices[_texture_loading_index]
 		var generation: int = _readback_generation
 		_is_reading_back = true
-		mutex.unlock()
-
-		RenderingServer.call_on_render_thread(_do_texture_readback.bind(target_idx, generation))
 		_displacement_textures_update_time = 0.0
+		reserved = Vector2i(target_idx, generation)
+	mutex.unlock()
 
 	_displacement_textures_update_time += delta
+	return reserved
+
+
+## Manages asynchronous round-robin readbacks of displacement maps to the CPU.
+func _manage_cpu_displacement_textures_updates(delta: float) -> void:
+	var readback_request: Vector2i = _reserve_next_readback(delta)
+	if readback_request.x >= 0:
+		RenderingServer.call_on_render_thread(
+			_do_texture_readback.bind(readback_request.x, readback_request.y)
+		)
 
 
 ## Dispatches an asynchronous GPU texture download request for the cascade.

@@ -6,18 +6,36 @@ const TEST_SECTION: String = "TestSettingsUiHelpers"
 
 var _saved_aim_assist_mode: int = 1
 var _saved_aim_assist: bool = true
+var _saved_mouse_sensitivity: float = 1.0
+var _saved_invert_y: bool = false
+var _saved_aim_assist_amount: float = 0.5
+var _saved_vibration_strength: float = 1.0
 
 
 ## Captures mutable GlobalSettings keys before each test.
 func before_each() -> void:
 	_saved_aim_assist_mode = GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", 1)
 	_saved_aim_assist = GlobalSettings.get_setting_bool("Gameplay", "aim_assist", true)
+	_saved_mouse_sensitivity = GlobalSettings.get_setting_float(
+		"Controls", "mouse_sensitivity", 1.0
+	)
+	_saved_invert_y = GlobalSettings.get_setting_bool("Controls", "invert_y", false)
+	_saved_aim_assist_amount = GlobalSettings.get_setting_float(
+		"Gameplay", "aim_assist_amount", 0.5
+	)
+	_saved_vibration_strength = GlobalSettings.get_setting_float(
+		"Gameplay", "vibration_strength", 1.0
+	)
 
 
 ## Restores mutable GlobalSettings keys after each test.
 func after_each() -> void:
 	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", _saved_aim_assist_mode)
 	GlobalSettings.save_setting("Gameplay", "aim_assist", _saved_aim_assist)
+	GlobalSettings.save_setting("Controls", "mouse_sensitivity", _saved_mouse_sensitivity)
+	GlobalSettings.save_setting("Controls", "invert_y", _saved_invert_y)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_amount", _saved_aim_assist_amount)
+	GlobalSettings.save_setting("Gameplay", "vibration_strength", _saved_vibration_strength)
 
 
 ## Verifies integer, one-decimal (step 0.1), and two-decimal formatting rules.
@@ -286,3 +304,230 @@ func test_aim_assist_and_camera_helpers() -> void:
 	assert_true(GlobalSettings.get_setting_bool("Gameplay", "aim_assist", false))
 
 	assert_null(SettingsControlHelpers.get_camera_controller(get_tree()))
+
+
+## Verifies bind_aim_assist_buttons wires off, mid, and full buttons to set_aim_assist_mode.
+func test_bind_aim_assist_buttons() -> void:
+	var off_btn: Button = Button.new()
+	var mid_btn: Button = Button.new()
+	var full_btn: Button = Button.new()
+	off_btn.toggle_mode = true
+	mid_btn.toggle_mode = true
+	full_btn.toggle_mode = true
+	var slider: HSlider = HSlider.new()
+	var line: LineEdit = LineEdit.new()
+	add_child_autofree(off_btn)
+	add_child_autofree(mid_btn)
+	add_child_autofree(full_btn)
+	add_child_autofree(slider)
+	add_child_autofree(line)
+
+	SettingsControlHelpers.bind_aim_assist_buttons(off_btn, mid_btn, full_btn, slider, line)
+
+	off_btn.pressed.emit()
+	assert_eq(GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1), 0)
+	assert_true(off_btn.button_pressed)
+	assert_false(slider.editable)
+	assert_false(line.editable)
+
+	mid_btn.pressed.emit()
+	assert_eq(GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1), 1)
+	assert_true(mid_btn.button_pressed)
+	assert_true(slider.editable)
+	assert_true(line.editable)
+
+	full_btn.pressed.emit()
+	assert_eq(GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1), 2)
+	assert_true(full_btn.button_pressed)
+	assert_true(slider.editable)
+	assert_true(line.editable)
+
+
+## Verifies shared input helpers under LIVE_DRAG_SAVE_GLOBAL (ControlsPanel path).
+func test_shared_input_controls_live_drag_save_global() -> void:
+	var mouse_slider: HSlider = HSlider.new()
+	var mouse_input: LineEdit = LineEdit.new()
+	var aim_slider: HSlider = HSlider.new()
+	var aim_input: LineEdit = LineEdit.new()
+	var vib_slider: HSlider = HSlider.new()
+	var vib_input: LineEdit = LineEdit.new()
+	var invert_y: CheckButton = CheckButton.new()
+	var off_btn: Button = Button.new()
+	var mid_btn: Button = Button.new()
+	var full_btn: Button = Button.new()
+	mouse_slider.step = 0.05
+	aim_slider.step = 0.05
+	vib_slider.step = 0.05
+	off_btn.toggle_mode = true
+	mid_btn.toggle_mode = true
+	full_btn.toggle_mode = true
+	for node: Control in [
+		mouse_slider,
+		mouse_input,
+		aim_slider,
+		aim_input,
+		vib_slider,
+		vib_input,
+		invert_y,
+		off_btn,
+		mid_btn,
+		full_btn,
+	]:
+		add_child_autofree(node)
+
+	GlobalSettings.save_setting("Controls", "mouse_sensitivity", 1.25)
+	GlobalSettings.save_setting("Controls", "invert_y", false)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", 0)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_amount", 0.35)
+	GlobalSettings.save_setting("Gameplay", "vibration_strength", 0.8)
+
+	var sliders: Array[HSlider] = [mouse_slider, aim_slider, vib_slider]
+	var inputs: Array[LineEdit] = [mouse_input, aim_input, vib_input]
+	var aim_buttons: Array[Button] = [off_btn, mid_btn, full_btn]
+
+	SettingsControlHelpers.bind_shared_input_controls(
+		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
+		get_tree(),
+		sliders,
+		inputs,
+		invert_y,
+		aim_buttons,
+		false
+	)
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), sliders, inputs, invert_y, aim_buttons
+	)
+
+	assert_almost_eq(mouse_slider.value, 1.25, 0.001)
+	assert_eq(mouse_input.text, "1.25")
+	assert_almost_eq(aim_slider.value, 0.35, 0.001)
+	assert_eq(aim_input.text, "0.35")
+	assert_almost_eq(vib_slider.value, 0.8, 0.001)
+	assert_eq(vib_input.text, "0.80")
+	assert_false(invert_y.button_pressed)
+	assert_true(off_btn.button_pressed)
+	assert_false(aim_slider.editable)
+	assert_false(aim_input.editable)
+
+	# LIVE_DRAG_SAVE_GLOBAL updates LineEdit live without saving until drag_ended(true).
+	mouse_slider.value = 2.5
+	assert_eq(mouse_input.text, "2.50")
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", -1.0), 1.25, 0.001
+	)
+	mouse_slider.drag_ended.emit(true)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", -1.0), 2.5, 0.001
+	)
+
+	# Vibration slider also follows LIVE_DRAG_SAVE_GLOBAL.
+	vib_slider.value = 1.5
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0), 0.8, 0.001
+	)
+	vib_slider.drag_ended.emit(true)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0), 1.5, 0.001
+	)
+
+	# Aim assist button enables slider/input and persists mode.
+	full_btn.pressed.emit()
+	assert_true(aim_slider.editable)
+	assert_true(aim_input.editable)
+	assert_eq(GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1), 2)
+
+	# Invert Y toggle persists immediately.
+	invert_y.toggled.emit(true)
+	assert_true(GlobalSettings.get_setting_bool("Controls", "invert_y", false))
+
+
+## Verifies shared input helpers under THROTTLED_GLOBAL (AccessibilityControlsSection path).
+func test_shared_input_controls_throttled_global() -> void:
+	var mouse_slider: HSlider = HSlider.new()
+	var mouse_input: LineEdit = LineEdit.new()
+	var aim_slider: HSlider = HSlider.new()
+	var aim_input: LineEdit = LineEdit.new()
+	var vib_slider: HSlider = HSlider.new()
+	var vib_input: LineEdit = LineEdit.new()
+	var invert_y: CheckButton = CheckButton.new()
+	var off_btn: Button = Button.new()
+	var mid_btn: Button = Button.new()
+	var full_btn: Button = Button.new()
+	mouse_slider.step = 0.05
+	aim_slider.step = 0.05
+	vib_slider.step = 0.05
+	off_btn.toggle_mode = true
+	mid_btn.toggle_mode = true
+	full_btn.toggle_mode = true
+	for node: Control in [
+		mouse_slider,
+		mouse_input,
+		aim_slider,
+		aim_input,
+		vib_slider,
+		vib_input,
+		invert_y,
+		off_btn,
+		mid_btn,
+		full_btn,
+	]:
+		add_child_autofree(node)
+
+	GlobalSettings.save_setting("Controls", "mouse_sensitivity", 1.0)
+	GlobalSettings.save_setting("Controls", "invert_y", true)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", 1)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_amount", 0.5)
+	GlobalSettings.save_setting("Gameplay", "vibration_strength", 1.0)
+
+	var sliders: Array[HSlider] = [mouse_slider, aim_slider, vib_slider]
+	var inputs: Array[LineEdit] = [mouse_input, aim_input, vib_input]
+	var aim_buttons: Array[Button] = [off_btn, mid_btn, full_btn]
+
+	SettingsControlHelpers.bind_shared_input_controls(
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		get_tree(),
+		sliders,
+		inputs,
+		invert_y,
+		aim_buttons,
+		true
+	)
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), sliders, inputs, invert_y, aim_buttons
+	)
+
+	assert_true(invert_y.button_pressed)
+	assert_true(mid_btn.button_pressed)
+	assert_true(aim_slider.editable)
+	assert_true(aim_input.editable)
+
+	# THROTTLED_GLOBAL commits immediately on value_changed when mouse button is not held.
+	mouse_slider.value = 3.0
+	assert_eq(mouse_input.text, "3.00")
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", -1.0), 3.0, 0.001
+	)
+
+	aim_slider.value = 0.75
+	assert_eq(aim_input.text, "0.75")
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "aim_assist_amount", -1.0), 0.75, 0.001
+	)
+
+	vib_slider.value = 1.25
+	assert_eq(vib_input.text, "1.25")
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0), 1.25, 0.001
+	)
+
+	# Unchanged invert Y toggle is ignored cleanly; changed toggle persists.
+	invert_y.toggled.emit(true)
+	assert_true(GlobalSettings.get_setting_bool("Controls", "invert_y", false))
+	invert_y.toggled.emit(false)
+	assert_false(GlobalSettings.get_setting_bool("Controls", "invert_y", true))
+
+	# Aim assist off button disables slider/input and persists mode 0.
+	off_btn.pressed.emit()
+	assert_false(aim_slider.editable)
+	assert_false(aim_input.editable)
+	assert_eq(GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1), 0)

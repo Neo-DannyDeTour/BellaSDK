@@ -74,6 +74,15 @@ const SIG_WOLF_TOGGLED: StringName = &"wolf_mode_toggled"
 ## Signal identifier for Advisor psychic pulse completion.
 const SIG_PSYCHIC_FINISHED: StringName = &"advisor_psychic_pulse_finished"
 
+## Optional external scene path for first-person wolf claw overlay.
+const WOLF_HANDS_SCENE_PATH: String = "res://assets/weapons/wolf_hands.tscn"
+
+## Optional external scene path for Bella first-person / shadow body rig.
+const BELLA_BODY_SCENE_PATH: String = "res://npcs/bella/bella_player.tscn"
+
+## Optional external texture path for legacy reflection preview sprite.
+const REFLECTION_SPRITE_PATH: String = "res://assets/images/Concept/BellaInGameReflection.png"
+
 @export_category("Core Modules")
 
 ## Handles physics, gravity, and state machine locomotion updates.
@@ -103,7 +112,7 @@ const SIG_PSYCHIC_FINISHED: StringName = &"advisor_psychic_pulse_finished"
 @export var ui_controller: UIController
 
 ## First-person claw overlay node displayed during wolf transformation.
-@export var wolf_hands: WolfHands
+@export var wolf_hands: Node3D
 
 ## Reference to global UI console overlay for debug commands.
 var in_game_console: CanvasLayer
@@ -175,6 +184,7 @@ func _ready() -> void:
 
 	add_to_group(GROUP_SAVEABLE)
 	add_to_group(GROUP_PLAYER)
+	_resolve_optional_player_assets()
 
 	var global_singleton: Node = get_node_or_null("/root/Global")
 	if is_instance_valid(global_singleton) and &"main" in global_singleton:
@@ -237,6 +247,48 @@ func _exit_tree() -> void:
 		Events.wolf_mode_toggled.disconnect(set_wolf_mode)
 	if Events.advisor_psychic_pulse_finished.is_connected(_on_advisor_psychic_pulse_finished):
 		Events.advisor_psychic_pulse_finished.disconnect(_on_advisor_psychic_pulse_finished)
+
+
+## Lazily mounts optional external player subscenes and textures via [AssetResolver].
+func _resolve_optional_player_assets() -> void:
+	if not is_instance_valid(wolf_hands):
+		var cam_node: Node = get_node_or_null("Head/Eyes/Camera3D")
+		if is_instance_valid(cam_node):
+			var existing_hands: Node = cam_node.get_node_or_null("WolfHands")
+			if existing_hands is Node3D:
+				wolf_hands = existing_hands as Node3D
+			else:
+				var hands_inst: Node = AssetResolver.instantiate_optional_scene(
+					WOLF_HANDS_SCENE_PATH, &"player_models"
+				)
+				if hands_inst is Node3D:
+					hands_inst.name = "WolfHands"
+					cam_node.add_child(hands_inst)
+					wolf_hands = hands_inst as Node3D
+
+	if not is_instance_valid(bella_body):
+		var body_inst: Node = AssetResolver.instantiate_optional_scene(
+			BELLA_BODY_SCENE_PATH, &"player_models"
+		)
+		if body_inst is Node3D:
+			var body_3d: Node3D = body_inst as Node3D
+			body_3d.name = "BellaBody"
+			body_3d.position = Vector3(0.0, 0.0, 0.08)
+			body_3d.set(&"player", self)
+			body_3d.set(&"locomotion_component", locomotion_component)
+			body_3d.set(&"camera_controller", camera_controller)
+			body_3d.set(&"weapon_inventory_component", weapon_inventory_component)
+			add_child(body_3d)
+			if body_3d is PlayerBodyController:
+				bella_body = body_3d as PlayerBodyController
+
+	var reflection_sprite: Sprite3D = get_node_or_null("Sprite3D") as Sprite3D
+	if is_instance_valid(reflection_sprite) and reflection_sprite.texture == null:
+		var sprite_res: Resource = AssetResolver.try_load(
+			REFLECTION_SPRITE_PATH, &"player_textures"
+		)
+		if sprite_res is Texture2D:
+			reflection_sprite.texture = sprite_res as Texture2D
 
 
 ## Routes mouse motion events to the [CameraController].
@@ -667,8 +719,8 @@ func set_wolf_mode(active: bool) -> void:
 
 	Events.wolf_vision_toggled.emit(active)
 
-	if is_instance_valid(wolf_hands):
-		wolf_hands.set_active(active)
+	if is_instance_valid(wolf_hands) and wolf_hands.has_method(&"set_active"):
+		wolf_hands.call(&"set_active", active)
 
 	if is_instance_valid(weapon_inventory_component):
 		weapon_inventory_component.set_process(not active)
@@ -688,7 +740,7 @@ func set_wolf_mode(active: bool) -> void:
 func can_interact_with_machinery() -> bool:
 	if is_wolf_mode:
 		print("Player: Wolf form cannot operate machinery.")
-		Events.hint_requested.emit("Wolves cannot operate machinery.", 2.0)
+		Events.hint_requested.emit(tr("Wolves cannot operate machinery."), 2.0)
 		return false
 	return true
 

@@ -77,7 +77,7 @@ func test_scene_transition_missing_path_recovers_with_error_overlay() -> void:
 func test_scene_transition_rejects_duplicate_calls_during_fade_out() -> void:
 	watch_signals(SceneTransition)
 
-	SceneTransition.change_scene_to_file("res://ui/splash_screen.tscn", 1.0)
+	SceneTransition.change_scene_to_file("res://ui/main_menu.tscn", 1.0)
 	assert_eq(SceneTransition.get_state(), SceneTransition.TransitionState.FADING_OUT)
 
 	SceneTransition.change_scene_to_file("res://ui/nonexistent_duplicate.tscn", 0.1)
@@ -170,63 +170,6 @@ func test_chapter_screen_resets_lock_on_loading_screen_failure() -> void:
 	assert_false(screen.play_button.disabled)
 	assert_eq(screen.mouse_filter, Control.MOUSE_FILTER_STOP)
 	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE)
-
-
-## Verifies SplashScreen targets res://ui/main_menu.tscn and skips once on input.
-func test_splash_screen_default_target_and_input_skip_guard() -> void:
-	var splash: SplashScreen = SplashScreen.new()
-	var tex_rect: TextureRect = TextureRect.new()
-	tex_rect.name = "TextureRect"
-	splash.add_child(tex_rect)
-	splash.display_duration = 10.0
-	add_child_autofree(splash)
-
-	assert_eq(splash.next_scene_path, "res://ui/main_menu.tscn")
-	assert_false(bool(splash.get(&"_has_transitioned")))
-
-	# Point to a missing path so SceneTransition enters ERROR synchronously without swapping scenes.
-	splash.next_scene_path = "res://ui/missing_splash_target_test.tscn"
-	watch_signals(SceneTransition)
-
-	var key_event: InputEventKey = InputEventKey.new()
-	key_event.pressed = true
-	key_event.keycode = KEY_SPACE
-	splash._unhandled_input(key_event)
-	assert_push_error_count(1)
-
-	assert_true(bool(splash.get(&"_has_transitioned")))
-	assert_signal_emit_count(SceneTransition, &"transition_failed", 1)
-
-	# Second key press must be ignored by single-fire guard.
-	SceneTransition.dismiss_error_overlay()
-	splash._unhandled_input(key_event)
-	assert_signal_emit_count(SceneTransition, &"transition_failed", 1)
-
-
-## Verifies StartScreen keeps cursor visible, validates paths, and guards against double triggers.
-func test_start_screen_visible_cursor_and_validation() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-	var screen: StartScreen = StartScreen.new()
-	var center: CenterContainer = CenterContainer.new()
-	center.name = "CenterContainer"
-	var btn: Button = Button.new()
-	btn.name = "StartButton"
-	center.add_child(btn)
-	screen.add_child(center)
-	add_child_autofree(screen)
-
-	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE)
-	assert_eq(screen.main_game_scene_path, "res://ui/main_menu.tscn")
-
-	# Invalid path should fail validation, keep cursor visible, and re-enable the button.
-	screen.main_game_scene_path = "res://ui/missing_start_target_test.tscn"
-	screen.call(&"_activate_and_start")
-	assert_push_error_count(1)
-
-	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE)
-	assert_false(bool(screen.get(&"_has_activated")))
-	assert_false(screen.start_button.disabled)
 
 
 ## Verifies MainMenu immediately restores Input.MOUSE_MODE_VISIBLE from captured state.

@@ -815,180 +815,86 @@ func get_open_border_loop(v0: int, v1: int) -> Array[Vector2i]:
 	return loop
 
 
-## Dissolves interior coplanar edges by merging their two adjacent faces cleanly.
-func dissolve_edges(edges: Array[Vector2i]) -> bool:
-	if edges.is_empty():
-		return false
-	var dissolved_any: bool = false
-	for edge: Vector2i in edges:
-		if edge.x < 0 or edge.y < 0 or edge.x == edge.y:
-			continue
-		if _dissolve_single_edge(edge.x, edge.y):
-			dissolved_any = true
-			invalidate_half_edge_cache()
-	if not dissolved_any:
-		return false
-	_prune_unused_vertices()
-	rebuild_mesh()
-	return true
+## Dissolves interior coplanar edges via [MolotokTopologyOps] and rebuilds mesh and collision.
+func dissolve_edges(edges: Array[Vector2i]) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.dissolve_edges(vertices, faces, edges)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
 
 
-## Detaches [param face_indices] into a new [MolotokBrush] at the same transform.
-func detach_faces(face_indices: PackedInt32Array) -> MolotokBrush:
-	var unique_set: Dictionary[int, bool] = {}
-	var valid_indices: Array[int] = []
-	for fi: int in face_indices:
-		if fi >= 0 and fi < faces.size() and not unique_set.has(fi):
-			unique_set[fi] = true
-			valid_indices.append(fi)
-	if valid_indices.is_empty() or valid_indices.size() >= faces.size():
-		return null
-	valid_indices.sort()
-
-	var new_verts: PackedVector3Array = PackedVector3Array()
-	var v_remap: Dictionary[int, int] = {}
-	var detached_faces: Array[Dictionary] = []
-	for fi: int in valid_indices:
-		var src_dict: Dictionary = faces[fi]
-		var src_idx: PackedInt32Array = _get_face_indices(src_dict)
-		var dst_idx: PackedInt32Array = PackedInt32Array()
-		for vi: int in src_idx:
-			if vi < 0 or vi >= vertices.size():
-				continue
-			if not v_remap.has(vi):
-				v_remap[vi] = new_verts.size()
-				new_verts.append(vertices[vi])
-			dst_idx.append(v_remap[vi])
-		if dst_idx.size() >= 3:
-			detached_faces.append(_clone_face_with_indices(src_dict, dst_idx))
-
-	if detached_faces.is_empty():
-		return null
-
+## Detaches selected faces into a new sibling [MolotokBrush] and rebuilds both brushes.
+func detach_faces(face_indices: Array[int]) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.detach_faces(vertices, faces, face_indices)
+	if not res.get("ok", false):
+		return res
+	_apply_clip_data(
+		{"vertices": res.get("remaining_vertices"), "faces": res.get("remaining_faces")}
+	)
 	var detached: MolotokBrush = MolotokBrush.new()
 	var base_name: String = String(name) if not String(name).is_empty() else "MolotokBrush"
 	detached.name = StringName(base_name + "_Detached")
 	detached.transform = transform
 	detached.brush_material = brush_material
 	detached.serialize_children = serialize_children
-	detached.vertices = new_verts
-	detached.faces = detached_faces
-	detached.rebuild_mesh()
-
-	for i: int in range(valid_indices.size() - 1, -1, -1):
-		faces.remove_at(valid_indices[i])
-	_prune_unused_vertices()
-	rebuild_mesh()
-	return detached
-
-
-## Merges [param other_brushes] into self, welding vertices within 0.001m and removing seam faces.
-func merge_brushes(other_brushes: Array[MolotokBrush]) -> bool:
-	var valid_others: Array[MolotokBrush] = []
-	for other: MolotokBrush in other_brushes:
-		if is_instance_valid(other) and other != self and not other.faces.is_empty():
-			if not valid_others.has(other):
-				valid_others.append(other)
-	if valid_others.is_empty():
-		return false
-
-	var merged_verts: PackedVector3Array = PackedVector3Array()
-	var spatial_grid: Dictionary[Vector3i, Array] = {}
-	var merged_faces: Array[Dictionary] = []
-
-	var self_remap: PackedInt32Array = PackedInt32Array()
-	self_remap.resize(vertices.size())
-	for i: int in range(vertices.size()):
-		self_remap[i] = _weld_spatial_vertex(vertices[i], merged_verts, spatial_grid)
-	for f_dict: Dictionary in faces:
-		var remapped: PackedInt32Array = _remap_face_indices(_get_face_indices(f_dict), self_remap)
-		if _has_unique_indices(remapped) >= 3:
-			merged_faces.append(_clone_face_with_indices(f_dict, remapped))
-
-	var self_xf: Transform3D = global_transform if is_inside_tree() else transform
-	var inv_self_xf: Transform3D = self_xf.affine_inverse()
-	for other: MolotokBrush in valid_others:
-		var other_xf: Transform3D = (
-			other.global_transform if other.is_inside_tree() else other.transform
-		)
-		var rel_xf: Transform3D = inv_self_xf * other_xf
-		var other_remap: PackedInt32Array = PackedInt32Array()
-		other_remap.resize(other.vertices.size())
-		for i: int in range(other.vertices.size()):
-			var local_pt: Vector3 = rel_xf * other.vertices[i]
-			other_remap[i] = _weld_spatial_vertex(local_pt, merged_verts, spatial_grid)
-		for f_dict: Dictionary in other.faces:
-			var remapped: PackedInt32Array = _remap_face_indices(
-				_get_face_indices(f_dict), other_remap
-			)
-			if _has_unique_indices(remapped) < 3:
-				continue
-			var cloned: Dictionary = _clone_face_with_indices(f_dict, remapped)
-			if _get_face_material(cloned, null) == null and other.brush_material != brush_material:
-				cloned["material"] = other.brush_material
-			merged_faces.append(cloned)
-
-	var filtered_faces: Array[Dictionary] = _remove_interior_seam_faces(merged_verts, merged_faces)
-	vertices = merged_verts
-	faces = filtered_faces
-	_prune_unused_vertices()
-	rebuild_mesh()
-	return true
-
-
-## Connects two vertices across a shared face, or cuts a quad edge ring at midpoints.
-func connect_vertices_or_loop_cut(
-	vert_indices: PackedInt32Array,
-	edges: Array[Vector2i],
-) -> bool:
-	if vert_indices.size() >= 2:
-		return _connect_selected_vertices(vert_indices)
-	if not edges.is_empty():
-		var seed_edge: Vector2i = edges[0]
-		if seed_edge.x >= 0 and seed_edge.y >= 0 and seed_edge.x != seed_edge.y:
-			return _loop_cut_edge_ring(seed_edge.x, seed_edge.y)
-	return false
-
-
-## Bridges two open boundary edges with an outward-facing quad (or triangle if sharing a vertex).
-func bridge_edges(edge_a: Vector2i, edge_b: Vector2i) -> bool:
-	_ensure_half_edge_cache()
-	var ek_a: Vector2i = _canonical_edge(edge_a.x, edge_a.y)
-	var ek_b: Vector2i = _canonical_edge(edge_b.x, edge_b.y)
-	if ek_a.x < 0 or ek_b.x < 0 or ek_a == ek_b:
-		return false
-	if not is_edge_open_boundary(ek_a.x, ek_a.y) or not is_edge_open_boundary(ek_b.x, ek_b.y):
-		return false
-
-	var he_a_idx: int = _he_undirected[ek_a][0]
-	var he_b_idx: int = _he_undirected[ek_b][0]
-	var he_a: Dictionary = _he_edges[he_a_idx]
-	var he_b: Dictionary = _he_edges[he_b_idx]
-	var a0: int = _he_int(he_a, "origin", -1)
-	var a1: int = _he_int(he_a, "dest", -1)
-	var b0: int = _he_int(he_b, "origin", -1)
-	var b1: int = _he_int(he_b, "dest", -1)
-	if a0 < 0 or a1 < 0 or b0 < 0 or b1 < 0:
-		return false
-
-	var bridge_loop: PackedInt32Array = _dedup_consecutive(PackedInt32Array([a1, a0, b1, b0]))
-	if _has_unique_indices(bridge_loop) < 3:
-		return false
-	var bridge_poly: PackedVector3Array = PackedVector3Array()
-	for vi: int in bridge_loop:
-		bridge_poly.append(vertices[vi])
-	if _compute_polygon_normal(bridge_poly).length_squared() < 1e-10:
-		return false
-
-	var src_face_idx: int = _he_int(he_a, "face", -1)
-	var new_face: Dictionary = (
-		_clone_face_with_indices(faces[src_face_idx], bridge_loop)
-		if src_face_idx >= 0 and src_face_idx < faces.size()
-		else make_face(bridge_loop, brush_material)
+	detached._apply_clip_data(
+		{"vertices": res.get("detached_vertices"), "faces": res.get("detached_faces")}
 	)
-	faces.append(new_face)
-	rebuild_mesh()
-	return true
+	res["detached_brush"] = detached
+	return res
+
+
+## Merges [param other_brushes] into this brush, welding seams and removing opposing seam faces.
+func merge_brushes(other_brushes: Array[MolotokBrush], weld_eps: float = WELD_EPS) -> Dictionary:
+	var self_xf: Transform3D = global_transform if is_inside_tree() else transform
+	var payloads: Array[Dictionary] = [
+		{
+			"transform": self_xf,
+			"vertices": vertices,
+			"faces": faces,
+			"default_material": brush_material,
+		}
+	]
+	for other: MolotokBrush in other_brushes:
+		if is_instance_valid(other) and other != self:
+			var other_xf: Transform3D = (
+				other.global_transform if other.is_inside_tree() else other.transform
+			)
+			(
+				payloads
+				. append(
+					{
+						"transform": other_xf,
+						"vertices": other.vertices,
+						"faces": other.faces,
+						"default_material": other.brush_material,
+					}
+				)
+			)
+	var res: Dictionary = MolotokTopologyOps.merge_brushes(self_xf, payloads, weld_eps)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Connects selected vertices across a shared face or inserts a quad-ring loop cut on an edge.
+func connect_vertices_or_loop_cut(
+	selected_verts: Array[int], selected_edges: Array[Vector2i]
+) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.connect_vertices_or_loop_cut(
+		vertices, faces, selected_verts, selected_edges
+	)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Bridges two open border edges or matched open edge chains with outward-facing quads.
+func bridge_edges(edges: Array[Vector2i], mat: Material = null) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.bridge_edges(vertices, faces, edges, mat)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
 
 
 ## Lazily builds the half-edge adjacency tables from [member vertices] and [member faces].
@@ -1145,321 +1051,6 @@ func _find_next_open_boundary_he(vert_idx: int, prev_he: int) -> int:
 			return -1
 		candidate = he_idx
 	return candidate
-
-
-## Dissolves a single interior coplanar edge ([param v0], [param v1]) without rebuilding mesh.
-func _dissolve_single_edge(v0: int, v1: int) -> bool:
-	_ensure_half_edge_cache()
-	if not is_edge_dissolvable(v0, v1):
-		return false
-	var ek: Vector2i = _canonical_edge(v0, v1)
-	var he_list: PackedInt32Array = _he_undirected[ek]
-	var h0_idx: int = he_list[0]
-	var h1_idx: int = he_list[1]
-	var f0: int = _he_int(_he_edges[h0_idx], "face", -1)
-	var f1: int = _he_int(_he_edges[h1_idx], "face", -1)
-	var norm0: Vector3 = get_face_normal(f0)
-
-	var merged: Array[int] = []
-	var cur: int = _he_int(_he_edges[h0_idx], "next", -1)
-	var safety: int = 0
-	while cur >= 0 and cur != h0_idx and safety <= _he_edges.size():
-		merged.append(_he_int(_he_edges[cur], "origin", -1))
-		cur = _he_int(_he_edges[cur], "next", -1)
-		safety += 1
-
-	cur = _he_int(_he_edges[h1_idx], "next", -1)
-	safety = 0
-	while cur >= 0 and cur != h1_idx and safety <= _he_edges.size():
-		merged.append(_he_int(_he_edges[cur], "origin", -1))
-		cur = _he_int(_he_edges[cur], "next", -1)
-		safety += 1
-
-	var cleaned: PackedInt32Array = _clean_dissolved_loop(merged, f0, f1)
-	if cleaned.size() < 3 or _has_unique_indices(cleaned) != cleaned.size():
-		return false
-	if _polygon_area_3d(cleaned, norm0) <= 1e-5:
-		return false
-
-	var keep_idx: int = mini(f0, f1)
-	var drop_idx: int = maxi(f0, f1)
-	faces[keep_idx] = _clone_face_with_indices(faces[f0], cleaned)
-	faces.remove_at(drop_idx)
-	return true
-
-
-## Cancels backtracks and drops collinear degree-2 vertices not shared by other faces.
-func _clean_dissolved_loop(loop: Array[int], f0: int, f1: int) -> PackedInt32Array:
-	var current: Array[int] = loop.duplicate()
-	var changed: bool = true
-	while changed and current.size() > 3:
-		changed = false
-		var count: int = current.size()
-		for i: int in range(count):
-			var prev_v: int = current[(i - 1 + count) % count]
-			var curr_v: int = current[i]
-			var next_v: int = current[(i + 1) % count]
-			if curr_v == prev_v or curr_v == next_v:
-				current.remove_at(i)
-				changed = true
-				break
-			if prev_v == next_v:
-				current.remove_at(i)
-				changed = true
-				break
-			if not _vertex_used_by_other_face(curr_v, f0, f1):
-				var d0: Vector3 = vertices[curr_v] - vertices[prev_v]
-				var d1: Vector3 = vertices[next_v] - vertices[curr_v]
-				if d0.length_squared() < 1e-10 or d1.length_squared() < 1e-10:
-					current.remove_at(i)
-					changed = true
-					break
-				if d0.normalized().dot(d1.normalized()) > 0.99995:
-					current.remove_at(i)
-					changed = true
-					break
-	return PackedInt32Array(current)
-
-
-## Returns true if vertex [param vert_idx] appears on any face other than [param f0] or [param f1].
-func _vertex_used_by_other_face(vert_idx: int, f0: int, f1: int) -> bool:
-	if not _he_vert_edges.has(vert_idx):
-		return false
-	for he_idx: int in _he_vert_edges[vert_idx]:
-		var f_idx: int = _he_int(_he_edges[he_idx], "face", -1)
-		if f_idx >= 0 and f_idx != f0 and f_idx != f1:
-			return true
-	return false
-
-
-## Connects consecutive selected vertex pairs across their shared face(s).
-func _connect_selected_vertices(vert_indices: PackedInt32Array) -> bool:
-	var connected_any: bool = false
-	for p_i: int in range(vert_indices.size() - 1):
-		var va: int = vert_indices[p_i]
-		var vb: int = vert_indices[p_i + 1]
-		if _connect_two_vertices(va, vb):
-			connected_any = true
-			invalidate_half_edge_cache()
-	if not connected_any:
-		return false
-	rebuild_mesh()
-	return true
-
-
-## Splits a shared face between non-adjacent vertices [param va] and [param vb].
-func _connect_two_vertices(va: int, vb: int) -> bool:
-	var v_count: int = vertices.size()
-	if va < 0 or va >= v_count or vb < 0 or vb >= v_count or va == vb:
-		return false
-	_ensure_half_edge_cache()
-	if _he_undirected.has(_canonical_edge(va, vb)):
-		return false
-	if not _he_vert_edges.has(va):
-		return false
-
-	var shared_face: int = -1
-	var ia: int = -1
-	var ib: int = -1
-	for he_idx: int in _he_vert_edges[va]:
-		var f_idx: int = _he_int(_he_edges[he_idx], "face", -1)
-		if f_idx < 0 or f_idx >= faces.size():
-			continue
-		var f_indices: PackedInt32Array = _get_face_indices(faces[f_idx])
-		var pos_a: int = f_indices.find(va)
-		var pos_b: int = f_indices.find(vb)
-		var n: int = f_indices.size()
-		if pos_a >= 0 and pos_b >= 0 and n >= 4:
-			if (pos_a + 1) % n != pos_b and (pos_b + 1) % n != pos_a:
-				shared_face = f_idx
-				ia = pos_a
-				ib = pos_b
-				break
-
-	if shared_face < 0:
-		return false
-
-	var orig_dict: Dictionary = faces[shared_face]
-	var indices: PackedInt32Array = _get_face_indices(orig_dict)
-	var n: int = indices.size()
-	var loop_a: PackedInt32Array = PackedInt32Array()
-	var idx: int = ia
-	while true:
-		loop_a.append(indices[idx])
-		if idx == ib:
-			break
-		idx = (idx + 1) % n
-
-	var loop_b: PackedInt32Array = PackedInt32Array()
-	idx = ib
-	while true:
-		loop_b.append(indices[idx])
-		if idx == ia:
-			break
-		idx = (idx + 1) % n
-
-	if loop_a.size() < 3 or loop_b.size() < 3:
-		return false
-
-	faces[shared_face] = _clone_face_with_indices(orig_dict, loop_a)
-	faces.append(_clone_face_with_indices(orig_dict, loop_b))
-	return true
-
-
-## Splits every edge in the quad ring of ([param v0], [param v1]) and divides crossed quads.
-func _loop_cut_edge_ring(v0: int, v1: int) -> bool:
-	var ring: Array[Vector2i] = get_edge_ring(v0, v1)
-	if ring.is_empty():
-		return false
-
-	var ring_mid: Dictionary[Vector2i, int] = {}
-	for re: Vector2i in ring:
-		var ek: Vector2i = _canonical_edge(re.x, re.y)
-		if ek.x < 0 or ring_mid.has(ek):
-			continue
-		var mid_pos: Vector3 = vertices[ek.x].lerp(vertices[ek.y], 0.5)
-		var mid_vi: int = vertices.size()
-		vertices.append(mid_pos)
-		ring_mid[ek] = mid_vi
-
-	if ring_mid.is_empty():
-		return false
-
-	var orig_face_count: int = faces.size()
-	var split_any: bool = false
-	for f_idx: int in range(orig_face_count):
-		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
-		var n: int = indices.size()
-		if n < 3:
-			continue
-		var hit_edges: Array[int] = []
-		for i: int in range(n):
-			var ek: Vector2i = _canonical_edge(indices[i], indices[(i + 1) % n])
-			if ring_mid.has(ek):
-				hit_edges.append(i)
-		if hit_edges.is_empty():
-			continue
-
-		if n == 4 and hit_edges.size() == 2 and (hit_edges[0] + 2) % 4 == hit_edges[1]:
-			var i0: int = hit_edges[0]
-			var i1: int = hit_edges[1]
-			var a: int = indices[i0]
-			var b: int = indices[(i0 + 1) % 4]
-			var c: int = indices[i1]
-			var d: int = indices[(i1 + 1) % 4]
-			var m0: int = ring_mid[_canonical_edge(a, b)]
-			var m1: int = ring_mid[_canonical_edge(c, d)]
-			var quad_a: PackedInt32Array = PackedInt32Array([a, m0, m1, d])
-			var quad_b: PackedInt32Array = PackedInt32Array([m0, b, c, m1])
-			faces[f_idx] = _clone_face_with_indices(f_dict, quad_a)
-			faces.append(_clone_face_with_indices(f_dict, quad_b))
-			split_any = true
-		else:
-			var updated: PackedInt32Array = PackedInt32Array()
-			for i: int in range(n):
-				var a: int = indices[i]
-				var b: int = indices[(i + 1) % n]
-				updated.append(a)
-				var ek: Vector2i = _canonical_edge(a, b)
-				if ring_mid.has(ek):
-					updated.append(ring_mid[ek])
-			f_dict["indices"] = updated
-			faces[f_idx] = f_dict
-			split_any = true
-
-	if not split_any:
-		_prune_unused_vertices()
-		return false
-	rebuild_mesh()
-	return true
-
-
-## Remaps face vertex indices through [param remap] and removes consecutive duplicates.
-func _remap_face_indices(indices: PackedInt32Array, remap: PackedInt32Array) -> PackedInt32Array:
-	var out: PackedInt32Array = PackedInt32Array()
-	for vi: int in indices:
-		if vi >= 0 and vi < remap.size():
-			out.append(remap[vi])
-	return _dedup_consecutive(out)
-
-
-## Removes pairs of coincident opposite-facing interior seam faces after welding.
-func _remove_interior_seam_faces(
-	verts: PackedVector3Array,
-	face_list: Array[Dictionary],
-) -> Array[Dictionary]:
-	var f_count: int = face_list.size()
-	var normals: Array[Vector3] = []
-	var centers: Array[Vector3] = []
-	var areas: Array[float] = []
-	var sigs: Array[String] = []
-	normals.resize(f_count)
-	centers.resize(f_count)
-	areas.resize(f_count)
-	sigs.resize(f_count)
-
-	for i: int in range(f_count):
-		var indices: PackedInt32Array = _get_face_indices(face_list[i])
-		var poly: PackedVector3Array = PackedVector3Array()
-		var center: Vector3 = Vector3.ZERO
-		var sorted_idx: Array[int] = []
-		for vi: int in indices:
-			poly.append(verts[vi])
-			center += verts[vi]
-			sorted_idx.append(vi)
-		sorted_idx.sort()
-		var norm: Vector3 = _compute_polygon_normal(poly)
-		normals[i] = norm
-		centers[i] = center / float(maxi(1, poly.size()))
-		areas[i] = _raw_polygon_area_3d(poly, norm)
-		sigs[i] = str(sorted_idx)
-
-	var removed: Array[bool] = []
-	removed.resize(f_count)
-	removed.fill(false)
-	for i: int in range(f_count):
-		if removed[i] or normals[i].length_squared() < 1e-10:
-			continue
-		for j: int in range(i + 1, f_count):
-			if removed[j] or normals[j].length_squared() < 1e-10:
-				continue
-			if normals[i].dot(normals[j]) > -COPLANAR_DOT:
-				continue
-			var exact_verts: bool = sigs[i] == sigs[j]
-			var same_footprint: bool = (
-				absf((centers[j] - centers[i]).dot(normals[i])) <= WELD_EPS
-				and centers[i].distance_to(centers[j]) <= WELD_EPS
-				and absf(areas[i] - areas[j]) <= 1e-4
-			)
-			if exact_verts or same_footprint:
-				removed[i] = true
-				removed[j] = true
-				break
-
-	var out: Array[Dictionary] = []
-	for i: int in range(f_count):
-		if not removed[i]:
-			out.append(face_list[i])
-	return out
-
-
-## Computes unsigned 2D area of [param poly] projected onto plane [param norm].
-func _raw_polygon_area_3d(poly: PackedVector3Array, norm: Vector3) -> float:
-	if poly.size() < 3 or norm.length_squared() < 1e-10:
-		return 0.0
-	var axes: Array[Vector3] = _compute_face_axes(norm)
-	var u_axis: Vector3 = axes[0]
-	var v_axis: Vector3 = axes[1]
-	var area2: float = 0.0
-	var count: int = poly.size()
-	for i: int in range(count):
-		var a3: Vector3 = poly[i]
-		var b3: Vector3 = poly[(i + 1) % count]
-		var a2: Vector2 = Vector2(a3.dot(u_axis), a3.dot(v_axis))
-		var b2: Vector2 = Vector2(b3.dot(u_axis), b3.dot(v_axis))
-		area2 += a2.x * b2.y - b2.x * a2.y
-	return absf(area2) * 0.5
 
 
 ## Returns canonical undirected edge key (min, max), or Vector2i(-1, -1) if invalid.
@@ -1786,18 +1377,7 @@ func _rebuild_convex_collisions(mesh: ArrayMesh) -> void:
 			add_child(col_node)
 		col_node.shape = shapes[idx]
 
-	var stale_idx: int = shapes.size()
-	while true:
-		var stale_name: String = "BrushCol_%d" % stale_idx
-		var stale_node: Node = get_node_or_null(stale_name)
-		if not is_instance_valid(stale_node):
-			break
-		remove_child(stale_node)
-		if is_inside_tree():
-			stale_node.queue_free()
-		else:
-			stale_node.free()
-		stale_idx += 1
+	MolotokGeometryUtils.prune_stale_colliders(self, "BrushCol_", shapes.size())
 
 
 ## Returns true if all vertices lie behind or on every face plane (convex polyhedron).
@@ -1958,28 +1538,7 @@ func _decompose_convex_shapes(mesh: ArrayMesh) -> Array[Shape3D]:
 	if bsp_shapes.size() > 1:
 		return bsp_shapes
 
-	var shapes: Array[Shape3D] = []
-	var temp_mi: MeshInstance3D = MeshInstance3D.new()
-	temp_mi.mesh = mesh
-	var settings: MeshConvexDecompositionSettings = MeshConvexDecompositionSettings.new()
-	settings.max_concavity = 0.01
-	settings.resolution = 200000
-	settings.min_volume_per_convex_hull = 0.0001
-	settings.max_convex_hulls = 16
-	temp_mi.create_multiple_convex_collisions(settings)
-	for child: Node in temp_mi.get_children():
-		if child is StaticBody3D:
-			for sub: Node in child.get_children():
-				if sub is CollisionShape3D:
-					var cs: CollisionShape3D = sub as CollisionShape3D
-					if cs.shape is ConvexPolygonShape3D:
-						shapes.append(cs.shape)
-	temp_mi.free()
-	if shapes.is_empty():
-		var fallback: ConvexPolygonShape3D = mesh.create_convex_shape(true, true)
-		if is_instance_valid(fallback):
-			shapes.append(fallback)
-	return shapes
+	return MolotokGeometryUtils.decompose_convex_shapes_vhacd(mesh)
 
 
 ## Recursively splits concave polyhedra along reflex face planes into exact convex hulls.
@@ -2105,7 +1664,7 @@ func _emit_face_triangles(st: SurfaceTool, f_dict: Dictionary) -> bool:
 
 	var uv_scale: Vector2 = _get_vec2(f_dict, "uv_scale", Vector2.ONE)
 	var uv_offset: Vector2 = _get_vec2(f_dict, "uv_offset", Vector2.ZERO)
-	var uv_rot: float = _get_float(f_dict, "uv_rotation", 0.0)
+	var uv_rot: float = MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0)
 	var axes: Array[Vector3] = _compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
@@ -2178,17 +1737,15 @@ func _add_oriented_triangle(
 	uv_offset: Vector2,
 	uv_rot: float,
 ) -> bool:
-	var cross_n: Vector3 = (v2 - v0).cross(v1 - v0)
-	if cross_n.length_squared() < 1e-10:
+	var oriented: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
+		v0, v1, v2, expected_normal
+	)
+	if oriented.is_empty():
 		return false
-	var norm: Vector3 = cross_n.normalized()
-	var p0: Vector3 = v0
-	var p1: Vector3 = v1
-	var p2: Vector3 = v2
-	if norm.dot(expected_normal) < 0.0:
-		p1 = v2
-		p2 = v1
-		norm = -norm
+	var p0: Vector3 = oriented[0]
+	var p1: Vector3 = oriented[1]
+	var p2: Vector3 = oriented[2]
+	var norm: Vector3 = oriented[3]
 
 	for pt: Vector3 in [p0, p1, p2]:
 		var uv: Vector2 = Vector2(pt.dot(u_axis), pt.dot(v_axis))
@@ -2803,7 +2360,7 @@ func _clone_face_with_indices(src: Dictionary, new_indices: PackedInt32Array) ->
 		"material": _get_face_material(src, null),
 		"uv_scale": _get_vec2(src, "uv_scale", Vector2.ONE),
 		"uv_offset": _get_vec2(src, "uv_offset", Vector2.ZERO),
-		"uv_rotation": _get_float(src, "uv_rotation", 0.0),
+		"uv_rotation": MolotokGeometryUtils.get_float(src, "uv_rotation", 0.0),
 	}
 
 
@@ -2828,14 +2385,4 @@ func _get_vec2(dict: Dictionary, key: String, fallback: Vector2) -> Vector2:
 	var raw: Variant = dict.get(key, fallback)
 	if raw is Vector2:
 		return raw
-	return fallback
-
-
-## Safely reads a float field from a face dictionary.
-func _get_float(dict: Dictionary, key: String, fallback: float) -> float:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is float:
-		return raw
-	if raw is int:
-		return float(raw)
 	return fallback

@@ -95,7 +95,7 @@ func set_cut_arch(cut_idx: int, arch_height: float, arch_steps: int) -> void:
 	if cut_idx < 0 or cut_idx >= cuts.size():
 		return
 	var cut_dict: Dictionary = cuts[cut_idx]
-	var v1_val: float = _get_float(cut_dict, "v1", wall_height)
+	var v1_val: float = MolotokGeometryUtils.get_float(cut_dict, "v1", wall_height)
 	var max_arch: float = maxf(0.0, wall_height - v1_val)
 	cut_dict["arch_height"] = clampf(arch_height, 0.0, max_arch)
 	cut_dict["arch_steps"] = clampi(arch_steps, 2, 64)
@@ -149,13 +149,13 @@ func hit_test_front_face(ray_origin: Vector3, ray_dir: Vector3) -> Dictionary:
 	var norm_cuts: Array[Dictionary] = _build_non_overlapping_cuts()
 
 	for cut_data: Dictionary in norm_cuts:
-		var raw_idx: int = _get_int(cut_data, "raw_index", -1)
-		var u0: float = _get_float(cut_data, "u0", 0.0)
-		var u1: float = _get_float(cut_data, "u1", 0.0)
-		var v0: float = _get_float(cut_data, "v0", 0.0)
-		var v1: float = _get_float(cut_data, "v1", 0.0)
-		var extrude: float = _get_float(cut_data, "extrude", 0.0)
-		var arch_h: float = _get_float(cut_data, "arch_height", 0.0)
+		var raw_idx: int = MolotokGeometryUtils.get_int(cut_data, "raw_index", -1)
+		var u0: float = MolotokGeometryUtils.get_float(cut_data, "u0", 0.0)
+		var u1: float = MolotokGeometryUtils.get_float(cut_data, "u1", 0.0)
+		var v0: float = MolotokGeometryUtils.get_float(cut_data, "v0", 0.0)
+		var v1: float = MolotokGeometryUtils.get_float(cut_data, "v1", 0.0)
+		var extrude: float = MolotokGeometryUtils.get_float(cut_data, "extrude", 0.0)
+		var arch_h: float = MolotokGeometryUtils.get_float(cut_data, "arch_height", 0.0)
 		var v_top: float = v1 + arch_h
 		var is_through: bool = extrude <= -wall_depth + GEOM_EPS
 		var plane_z: float = z_front
@@ -194,12 +194,12 @@ func hit_test_front_face(ray_origin: Vector3, ray_dir: Vector3) -> Dictionary:
 			var near_top: bool = false
 			var in_empty_through: bool = false
 			for cut_data: Dictionary in norm_cuts:
-				var u0: float = _get_float(cut_data, "u0", 0.0)
-				var u1: float = _get_float(cut_data, "u1", 0.0)
-				var v0: float = _get_float(cut_data, "v0", 0.0)
-				var v1: float = _get_float(cut_data, "v1", 0.0)
-				var extrude: float = _get_float(cut_data, "extrude", 0.0)
-				var arch_h: float = _get_float(cut_data, "arch_height", 0.0)
+				var u0: float = MolotokGeometryUtils.get_float(cut_data, "u0", 0.0)
+				var u1: float = MolotokGeometryUtils.get_float(cut_data, "u1", 0.0)
+				var v0: float = MolotokGeometryUtils.get_float(cut_data, "v0", 0.0)
+				var v1: float = MolotokGeometryUtils.get_float(cut_data, "v1", 0.0)
+				var extrude: float = MolotokGeometryUtils.get_float(cut_data, "extrude", 0.0)
+				var arch_h: float = MolotokGeometryUtils.get_float(cut_data, "arch_height", 0.0)
 				var v_top: float = v1 + arch_h
 				if (
 					wall_pt.x >= u0 - GEOM_EPS
@@ -215,7 +215,7 @@ func hit_test_front_face(ray_origin: Vector3, ray_dir: Vector3) -> Dictionary:
 						if not on_spandrel:
 							in_empty_through = true
 							break
-					found_cut = _get_int(cut_data, "raw_index", -1)
+					found_cut = MolotokGeometryUtils.get_int(cut_data, "raw_index", -1)
 					near_top = _is_near_top_edge(wall_pt.y, v0, v1, v_top)
 					break
 			if not in_empty_through:
@@ -301,20 +301,20 @@ func _is_near_top_edge(y_val: float, v0: float, v1: float, v_top: float) -> bool
 ## Normalizes a single cut dictionary to clamped wall bounds without overlap resolution.
 func _normalize_single_cut(raw_cut: Dictionary) -> Dictionary:
 	var half_w: float = wall_width * 0.5
-	var raw_u0: float = _get_float(raw_cut, "u0", 0.0)
-	var raw_u1: float = _get_float(raw_cut, "u1", 0.0)
-	var raw_v0: float = _get_float(raw_cut, "v0", 0.0)
-	var raw_v1: float = _get_float(raw_cut, "v1", 0.0)
+	var raw_u0: float = MolotokGeometryUtils.get_float(raw_cut, "u0", 0.0)
+	var raw_u1: float = MolotokGeometryUtils.get_float(raw_cut, "u1", 0.0)
+	var raw_v0: float = MolotokGeometryUtils.get_float(raw_cut, "v0", 0.0)
+	var raw_v1: float = MolotokGeometryUtils.get_float(raw_cut, "v1", 0.0)
 	var u0: float = clampf(minf(raw_u0, raw_u1), -half_w, half_w)
 	var u1: float = clampf(maxf(raw_u0, raw_u1), -half_w, half_w)
 	var v0: float = clampf(minf(raw_v0, raw_v1), 0.0, wall_height)
 	var v1: float = clampf(maxf(raw_v0, raw_v1), 0.0, wall_height)
 	if (u1 - u0) < MIN_CUT_SIZE or (v1 - v0) < MIN_CUT_SIZE:
 		return {}
-	var extrude: float = _get_float(raw_cut, "extrude", 0.0)
-	var raw_arch: float = maxf(0.0, _get_float(raw_cut, "arch_height", 0.0))
+	var extrude: float = MolotokGeometryUtils.get_float(raw_cut, "extrude", 0.0)
+	var raw_arch: float = maxf(0.0, MolotokGeometryUtils.get_float(raw_cut, "arch_height", 0.0))
 	var arch_h: float = clampf(raw_arch, 0.0, maxf(0.0, wall_height - v1))
-	var arch_steps: int = clampi(_get_int(raw_cut, "arch_steps", 8), 2, 64)
+	var arch_steps: int = clampi(MolotokGeometryUtils.get_int(raw_cut, "arch_steps", 8), 2, 64)
 	if arch_h <= 0.001:
 		arch_h = 0.0
 	return {
@@ -363,7 +363,7 @@ func _rebuild_convex_collisions(mesh: ArrayMesh, norm_cuts: Array[Dictionary]) -
 	if is_instance_valid(mesh) and mesh.get_surface_count() > 0:
 		var has_depth_cut: bool = false
 		for cut_data: Dictionary in norm_cuts:
-			if absf(_get_float(cut_data, "extrude", 0.0)) > GEOM_EPS:
+			if absf(MolotokGeometryUtils.get_float(cut_data, "extrude", 0.0)) > GEOM_EPS:
 				has_depth_cut = true
 				break
 		if not has_depth_cut:
@@ -371,7 +371,7 @@ func _rebuild_convex_collisions(mesh: ArrayMesh, norm_cuts: Array[Dictionary]) -
 			if is_instance_valid(hull):
 				shapes.append(hull)
 		else:
-			shapes = _decompose_convex_shapes(mesh)
+			shapes = MolotokGeometryUtils.decompose_convex_shapes_vhacd(mesh)
 
 	var primary: CollisionShape3D = _ensure_collision_shape()
 	if shapes.is_empty():
@@ -389,57 +389,20 @@ func _rebuild_convex_collisions(mesh: ArrayMesh, norm_cuts: Array[Dictionary]) -
 			add_child(extra)
 		extra.shape = shapes[idx + 1]
 
-	var stale_idx: int = needed_extra + 1
-	while true:
-		var stale_name: String = "BrushCollision_%d" % stale_idx
-		var stale_node: Node = get_node_or_null(stale_name)
-		if not is_instance_valid(stale_node):
-			break
-		remove_child(stale_node)
-		if is_inside_tree():
-			stale_node.queue_free()
-		else:
-			stale_node.free()
-		stale_idx += 1
-
-
-## Runs VHACD convex decomposition via a temporary [MeshInstance3D] and returns convex shapes.
-func _decompose_convex_shapes(mesh: ArrayMesh) -> Array[Shape3D]:
-	var shapes: Array[Shape3D] = []
-	var temp_mi: MeshInstance3D = MeshInstance3D.new()
-	temp_mi.mesh = mesh
-	var settings: MeshConvexDecompositionSettings = MeshConvexDecompositionSettings.new()
-	settings.max_concavity = 0.01
-	settings.resolution = 200000
-	settings.min_volume_per_convex_hull = 0.0001
-	settings.max_convex_hulls = 16
-	temp_mi.create_multiple_convex_collisions(settings)
-	for child: Node in temp_mi.get_children():
-		if child is StaticBody3D:
-			for sub: Node in child.get_children():
-				if sub is CollisionShape3D:
-					var cs: CollisionShape3D = sub as CollisionShape3D
-					if cs.shape is ConvexPolygonShape3D:
-						shapes.append(cs.shape)
-	temp_mi.free()
-	if shapes.is_empty():
-		var fallback: ConvexPolygonShape3D = mesh.create_convex_shape(true, true)
-		if is_instance_valid(fallback):
-			shapes.append(fallback)
-	return shapes
+	MolotokGeometryUtils.prune_stale_colliders(self, "BrushCollision_", needed_extra + 1)
 
 
 ## Clamps [param cand] outside [param prev] along the axis of smallest overlap, or returns empty.
 func _clamp_cut_against_existing(cand: Dictionary, prev: Dictionary) -> Dictionary:
-	var cu0: float = _get_float(cand, "u0", 0.0)
-	var cu1: float = _get_float(cand, "u1", 0.0)
-	var cv0: float = _get_float(cand, "v0", 0.0)
-	var cv1: float = _get_float(cand, "v1", 0.0)
-	var cvt: float = _get_float(cand, "v_top", cv1)
-	var pu0: float = _get_float(prev, "u0", 0.0)
-	var pu1: float = _get_float(prev, "u1", 0.0)
-	var pv0: float = _get_float(prev, "v0", 0.0)
-	var pvt: float = _get_float(prev, "v_top", 0.0)
+	var cu0: float = MolotokGeometryUtils.get_float(cand, "u0", 0.0)
+	var cu1: float = MolotokGeometryUtils.get_float(cand, "u1", 0.0)
+	var cv0: float = MolotokGeometryUtils.get_float(cand, "v0", 0.0)
+	var cv1: float = MolotokGeometryUtils.get_float(cand, "v1", 0.0)
+	var cvt: float = MolotokGeometryUtils.get_float(cand, "v_top", cv1)
+	var pu0: float = MolotokGeometryUtils.get_float(prev, "u0", 0.0)
+	var pu1: float = MolotokGeometryUtils.get_float(prev, "u1", 0.0)
+	var pv0: float = MolotokGeometryUtils.get_float(prev, "v0", 0.0)
+	var pvt: float = MolotokGeometryUtils.get_float(prev, "v_top", 0.0)
 
 	var ox: float = minf(cu1, pu1) - maxf(cu0, pu0)
 	var oy: float = minf(cvt, pvt) - maxf(cv0, pv0)
@@ -450,7 +413,7 @@ func _clamp_cut_against_existing(cand: Dictionary, prev: Dictionary) -> Dictiona
 	var new_u1: float = cu1
 	var new_v0: float = cv0
 	var new_v1: float = cv1
-	var new_arch: float = _get_float(cand, "arch_height", 0.0)
+	var new_arch: float = MolotokGeometryUtils.get_float(cand, "arch_height", 0.0)
 
 	var try_x_first: bool = ox <= oy
 	var resolved: bool = false
@@ -513,10 +476,10 @@ func _emit_solid_wall_cells(st: SurfaceTool, norm_cuts: Array[Dictionary]) -> vo
 	var xs: Array[float] = [-half_w, half_w]
 	var ys: Array[float] = [0.0, wall_height]
 	for cut_data: Dictionary in norm_cuts:
-		_append_unique_coord(xs, _get_float(cut_data, "u0", 0.0))
-		_append_unique_coord(xs, _get_float(cut_data, "u1", 0.0))
-		_append_unique_coord(ys, _get_float(cut_data, "v0", 0.0))
-		_append_unique_coord(ys, _get_float(cut_data, "v_top", 0.0))
+		_append_unique_coord(xs, MolotokGeometryUtils.get_float(cut_data, "u0", 0.0))
+		_append_unique_coord(xs, MolotokGeometryUtils.get_float(cut_data, "u1", 0.0))
+		_append_unique_coord(ys, MolotokGeometryUtils.get_float(cut_data, "v0", 0.0))
+		_append_unique_coord(ys, MolotokGeometryUtils.get_float(cut_data, "v_top", 0.0))
 	xs.sort()
 	ys.sort()
 
@@ -602,14 +565,14 @@ func _emit_cut_geometry(
 	var z_back: float = -half_d
 	var z_front: float = half_d
 
-	var u0: float = _get_float(cut_data, "u0", 0.0)
-	var u1: float = _get_float(cut_data, "u1", 0.0)
-	var v0: float = _get_float(cut_data, "v0", 0.0)
-	var v1: float = _get_float(cut_data, "v1", 0.0)
-	var v_top: float = _get_float(cut_data, "v_top", v1)
-	var extrude: float = _get_float(cut_data, "extrude", 0.0)
-	var arch_h: float = _get_float(cut_data, "arch_height", 0.0)
-	var arch_steps: int = _get_int(cut_data, "arch_steps", 8)
+	var u0: float = MolotokGeometryUtils.get_float(cut_data, "u0", 0.0)
+	var u1: float = MolotokGeometryUtils.get_float(cut_data, "u1", 0.0)
+	var v0: float = MolotokGeometryUtils.get_float(cut_data, "v0", 0.0)
+	var v1: float = MolotokGeometryUtils.get_float(cut_data, "v1", 0.0)
+	var v_top: float = MolotokGeometryUtils.get_float(cut_data, "v_top", v1)
+	var extrude: float = MolotokGeometryUtils.get_float(cut_data, "extrude", 0.0)
+	var arch_h: float = MolotokGeometryUtils.get_float(cut_data, "arch_height", 0.0)
+	var arch_steps: int = MolotokGeometryUtils.get_int(cut_data, "arch_steps", 8)
 	var has_arch: bool = arch_h > 0.001 and arch_steps >= 2
 	var arch_pts: PackedVector2Array = (
 		_sample_arch_points(u0, u1, v1, arch_h, arch_steps) if has_arch else PackedVector2Array()
@@ -1071,10 +1034,10 @@ func _append_unique_coord(coords: Array[float], value: float) -> void:
 func _find_cut_at(norm_cuts: Array[Dictionary], x: float, y: float) -> int:
 	for idx: int in range(norm_cuts.size()):
 		var cut_data: Dictionary = norm_cuts[idx]
-		var u0: float = _get_float(cut_data, "u0", 0.0)
-		var u1: float = _get_float(cut_data, "u1", 0.0)
-		var v0: float = _get_float(cut_data, "v0", 0.0)
-		var v_top: float = _get_float(cut_data, "v_top", 0.0)
+		var u0: float = MolotokGeometryUtils.get_float(cut_data, "u0", 0.0)
+		var u1: float = MolotokGeometryUtils.get_float(cut_data, "u1", 0.0)
+		var v0: float = MolotokGeometryUtils.get_float(cut_data, "v0", 0.0)
+		var v_top: float = MolotokGeometryUtils.get_float(cut_data, "v_top", 0.0)
 		if x >= u0 and x <= u1 and y >= v0 and y <= v_top:
 			return idx
 	return -1
@@ -1085,7 +1048,7 @@ func _is_through_cut_at(norm_cuts: Array[Dictionary], x: float, y: float) -> boo
 	var cut_idx: int = _find_cut_at(norm_cuts, x, y)
 	if cut_idx < 0:
 		return false
-	var extrude: float = _get_float(norm_cuts[cut_idx], "extrude", 0.0)
+	var extrude: float = MolotokGeometryUtils.get_float(norm_cuts[cut_idx], "extrude", 0.0)
 	return extrude <= -wall_depth + GEOM_EPS
 
 
@@ -1110,17 +1073,15 @@ func _add_oriented_triangle(
 	v2: Vector3,
 	expected_normal: Vector3,
 ) -> void:
-	var cross_n: Vector3 = (v2 - v0).cross(v1 - v0)
-	if cross_n.length_squared() < 1e-10:
+	var oriented: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
+		v0, v1, v2, expected_normal
+	)
+	if oriented.is_empty():
 		return
-	var norm: Vector3 = cross_n.normalized()
-	var p0: Vector3 = v0
-	var p1: Vector3 = v1
-	var p2: Vector3 = v2
-	if norm.dot(expected_normal) < 0.0:
-		p1 = v2
-		p2 = v1
-		norm = -norm
+	var p0: Vector3 = oriented[0]
+	var p1: Vector3 = oriented[1]
+	var p2: Vector3 = oriented[2]
+	var norm: Vector3 = oriented[3]
 
 	st.set_normal(norm)
 	st.set_uv(_box_uv(p0, norm))
@@ -1145,23 +1106,3 @@ func _box_uv(pos: Vector3, norm: Vector3) -> Vector2:
 	if ax >= ay and ax >= az:
 		return Vector2(pos.z, -pos.y)
 	return Vector2(pos.x, pos.z)
-
-
-## Safely reads a float field from a cut dictionary without Variant cast warnings.
-func _get_float(dict: Dictionary, key: String, fallback: float) -> float:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is float:
-		return raw
-	if raw is int:
-		return float(raw)
-	return fallback
-
-
-## Safely reads an int field from a cut dictionary without Variant cast warnings.
-func _get_int(dict: Dictionary, key: String, fallback: int) -> int:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is int:
-		return raw
-	if raw is float:
-		return int(raw)
-	return fallback

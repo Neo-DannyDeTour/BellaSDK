@@ -322,19 +322,22 @@ func test_ghost_girl_process_sleep_and_visibility_gating() -> void:
 
 ## Verifies Humanizer target/equipment registration, tree reset, and Add2 ARKit driving.
 func test_humanizer_registration_build_reset_and_face_rig_drive() -> void:
+	if not HumanizerBridge.is_available():
+		pending("Humanizer addon not installed.")
+		return
 	_ensure_humanizer_registry_loaded()
 
 	assert_true(
-		HumanizerTargetService.data.has(HUMANIZER_TARGET_KEY),
+		HumanizerBridge.has_target(HUMANIZER_TARGET_KEY),
 		"HumanizerTargetService.data must contain custom_ghost_girl_anime.",
 	)
 	assert_true(
-		HumanizerRegistry.rigs.has(HUMANIZER_RIG_NAME),
+		HumanizerBridge.has_rig(HUMANIZER_RIG_NAME),
 		"HumanizerRegistry.rigs must contain default-RETARGETED.",
 	)
 	for equip_id: String in EXPECTED_HUMANIZER_EQUIPS:
 		assert_true(
-			HumanizerRegistry.equipment.has(equip_id),
+			HumanizerBridge.has_equipment(equip_id),
 			"HumanizerRegistry.equipment missing compiled asset: " + equip_id,
 		)
 
@@ -432,19 +435,23 @@ func test_preview_scene_modes_expressions_visemes_and_synthetic_arkit() -> void:
 	var glb_rig: FaceRigController = preview.get_glb_face_rig()
 	var hum_body: CharacterBody3D = preview.get_humanizer_body()
 	var hum_rig: FaceRigController = preview.get_humanizer_face_rig()
+	var has_humanizer: bool = HumanizerBridge.is_available()
 	assert_not_null(ghost_girl, "Preview must instantiate GhostGirl.")
 	assert_not_null(glb_rig, "Preview must resolve GhostGirl FaceRigController.")
-	assert_not_null(hum_body, "Preview must build runtime Humanizer CharacterBody3D.")
-	assert_not_null(hum_rig, "Preview must attach Humanizer FaceRigController.")
+	if has_humanizer:
+		assert_not_null(hum_body, "Preview must build runtime Humanizer CharacterBody3D.")
+		assert_not_null(hum_rig, "Preview must attach Humanizer FaceRigController.")
 
 	assert_eq(preview.get_display_mode(), GhostGirlFacePreview.RigDisplayMode.BLENDSHAPE_GLB)
 	assert_true(ghost_girl.visible)
-	assert_false(hum_body.visible)
+	if has_humanizer and is_instance_valid(hum_body):
+		assert_false(hum_body.visible)
 
 	preview._unhandled_input(_make_key_event(KEY_H))
 	assert_eq(preview.get_display_mode(), GhostGirlFacePreview.RigDisplayMode.HUMANIZER)
 	assert_false(ghost_girl.visible)
-	assert_true(hum_body.visible)
+	if has_humanizer and is_instance_valid(hum_body):
+		assert_true(hum_body.visible)
 	assert_signal_emitted_with_parameters(
 		preview, "display_mode_changed", [GhostGirlFacePreview.RigDisplayMode.HUMANIZER]
 	)
@@ -452,9 +459,10 @@ func test_preview_scene_modes_expressions_visemes_and_synthetic_arkit() -> void:
 	preview._unhandled_input(_make_key_event(KEY_H))
 	assert_eq(preview.get_display_mode(), GhostGirlFacePreview.RigDisplayMode.SIDE_BY_SIDE)
 	assert_true(ghost_girl.visible)
-	assert_true(hum_body.visible)
 	assert_lt(ghost_girl.position.x, 0.0)
-	assert_gt(hum_body.position.x, 0.0)
+	if has_humanizer and is_instance_valid(hum_body):
+		assert_true(hum_body.visible)
+		assert_gt(hum_body.position.x, 0.0)
 
 	preview._unhandled_input(_make_key_event(KEY_H))
 	assert_eq(preview.get_display_mode(), GhostGirlFacePreview.RigDisplayMode.BLENDSHAPE_GLB)
@@ -471,40 +479,48 @@ func test_preview_scene_modes_expressions_visemes_and_synthetic_arkit() -> void:
 		preview._unhandled_input(_make_key_event(expr_key))
 		var target_expr: StringName = expected_exprs[expr_key]
 		assert_eq(glb_rig.get_current_expression(), target_expr)
-		assert_eq(hum_rig.get_current_expression(), target_expr)
+		if has_humanizer and is_instance_valid(hum_rig):
+			assert_eq(hum_rig.get_current_expression(), target_expr)
 
 	preview._unhandled_input(_make_key_event(KEY_2))
 	await wait_seconds(0.25)
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.82, 0.02)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.82, 0.02)
+	if has_humanizer and is_instance_valid(hum_rig):
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.82, 0.02)
 
 	preview._unhandled_input(_make_key_event(KEY_1))
 	await wait_seconds(0.25)
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.0, 0.02)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.0, 0.02)
+	if has_humanizer and is_instance_valid(hum_rig):
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.0, 0.02)
 
 	preview._unhandled_input(_make_key_event(KEY_V))
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"jawOpen"), 0.75, 0.005)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"jawOpen"), 0.75, 0.005)
+	if has_humanizer and is_instance_valid(hum_rig):
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"jawOpen"), 0.75, 0.005)
 
 	preview._unhandled_input(_make_key_event(KEY_V))
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"mouthStretchLeft"), 0.65, 0.005)
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.30, 0.005)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.30, 0.005)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"jawOpen"), 0.22, 0.005)
+	if has_humanizer and is_instance_valid(hum_rig):
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthSmileLeft"), 0.30, 0.005)
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"jawOpen"), 0.22, 0.005)
 
 	preview._unhandled_input(_make_key_event(KEY_V))
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"jawOpen"), 0.32, 0.005)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"jawOpen"), 0.32, 0.005)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthUpperUpLeft"), 0.25, 0.005)
+	if has_humanizer and is_instance_valid(hum_rig):
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"jawOpen"), 0.32, 0.005)
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthUpperUpLeft"), 0.25, 0.005)
 
 	preview._unhandled_input(_make_key_event(KEY_V))
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"mouthFunnel"), 0.80, 0.005)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthFunnel"), 0.80, 0.005)
+	if has_humanizer and is_instance_valid(hum_rig):
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthFunnel"), 0.80, 0.005)
 
 	preview._unhandled_input(_make_key_event(KEY_V))
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"mouthPucker"), 0.85, 0.005)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthPucker"), 0.85, 0.005)
+	if has_humanizer and is_instance_valid(hum_rig):
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"mouthPucker"), 0.85, 0.005)
 
 	preview._unhandled_input(_make_key_event(KEY_T))
 	assert_true(preview.is_synthetic_sweep_active(), "T key must start synthetic ARKit sweep.")
@@ -516,7 +532,8 @@ func test_preview_scene_modes_expressions_visemes_and_synthetic_arkit() -> void:
 	assert_eq(pkt.number_of_blendshapes, 61, "Synthetic ARKitPacket must hold 61 channels.")
 	var expected_jaw: float = pkt.blendshapes_array[ARKitServer.BlendShape.JAW_OPEN]
 	assert_almost_eq(glb_rig.get_blendshape_weight(&"jawOpen"), expected_jaw, 0.005)
-	assert_almost_eq(hum_rig.get_blendshape_weight(&"jawOpen"), expected_jaw, 0.005)
+	if has_humanizer and is_instance_valid(hum_rig):
+		assert_almost_eq(hum_rig.get_blendshape_weight(&"jawOpen"), expected_jaw, 0.005)
 
 	preview._unhandled_input(_make_key_event(KEY_T))
 	assert_false(preview.is_synthetic_sweep_active(), "Second T key must stop synthetic sweep.")
@@ -532,8 +549,10 @@ func test_arkit_recorder_configure_from_controller_both_modes() -> void:
 	var glb_rig: FaceRigController = preview.get_glb_face_rig()
 	var hum_body: CharacterBody3D = preview.get_humanizer_body()
 	var hum_rig: FaceRigController = preview.get_humanizer_face_rig()
+	var has_humanizer: bool = HumanizerBridge.is_available()
 	assert_not_null(glb_rig)
-	assert_not_null(hum_rig)
+	if has_humanizer:
+		assert_not_null(hum_rig)
 
 	var rec_glb: ARKitRecorder = ARKitRecorder.new()
 	rec_glb.configure_from_controller(glb_rig)
@@ -579,6 +598,10 @@ func test_arkit_recorder_configure_from_controller_both_modes() -> void:
 	assert_gte(glb_lash_track, 0, "Missing GhostGirl_Eyelashes:eyeBlinkLeft blendshape track.")
 	var saved_glb: String = rec_glb.save_animation(anim_glb, TEST_SAVE_DIR, "ghost_girl_glb_test")
 	assert_true(FileAccess.file_exists(saved_glb), "Saved GLB animation .res must exist.")
+
+	if not has_humanizer or not is_instance_valid(hum_rig) or not is_instance_valid(hum_body):
+		pending("Humanizer addon not installed; skipped Humanizer recorder verification.")
+		return
 
 	var rec_hum: ARKitRecorder = ARKitRecorder.new()
 	rec_hum.configure_from_controller(hum_rig)
@@ -665,33 +688,25 @@ func test_preview_p_key_facial_clip_playback() -> void:
 	assert_true(glb_rig.auto_blink_enabled, "Auto-blink must restore after stopping facial_clip.")
 
 
-## Ensures [HumanizerRegistry] rigs, targets, and equipment are loaded for headless tests.
+## Ensures HumanizerRegistry rigs, targets, and equipment are loaded for headless tests.
 func _ensure_humanizer_registry_loaded() -> void:
-	if HumanizerRegistry.rigs.is_empty():
-		HumanizerRegistry._get_rigs()
-	if (
-		HumanizerRegistry.equipment.is_empty()
-		or not HumanizerRegistry.equipment.has("GhostGirl_Hair_Cards")
-		or not HumanizerTargetService.data.has(HUMANIZER_TARGET_KEY)
-	):
-		HumanizerRegistry.load_all()
+	HumanizerBridge.ensure_registry_loaded(HUMANIZER_TARGET_KEY, "GhostGirl_Hair_Cards")
 
 
 ## Instantiates a fresh Humanizer GhostGirl character on [constant HUMANIZER_RIG_NAME].
 func _build_humanizer_ghost_girl() -> CharacterBody3D:
-	var config: HumanConfig = HumanConfig.new()
-	config.rig = HUMANIZER_RIG_NAME
-	config.skin_color = Color.WHITE
-	config.hair_color = Color.WHITE
-	config.set_targets({HUMANIZER_TARGET_KEY: 1.0})
-	config.add_equipment(HumanizerEquipment.new("Body-Default", HUMANIZER_SKIN_MAT))
-	for equip_id: String in EXPECTED_HUMANIZER_EQUIPS:
-		config.add_equipment(HumanizerEquipment.new(equip_id, equip_id))
-
-	var humanizer: Humanizer = Humanizer.new()
-	await humanizer.load_config_async(config)
-	var body_raw: Variant = humanizer.get_CharacterBody3D(false)
-	return body_raw as CharacterBody3D if body_raw is CharacterBody3D else null
+	var config: Resource = (
+		HumanizerBridge
+		. create_config(
+			HUMANIZER_RIG_NAME,
+			Color.WHITE,
+			Color.WHITE,
+			{HUMANIZER_TARGET_KEY: 1.0},
+			HUMANIZER_SKIN_MAT,
+			EXPECTED_HUMANIZER_EQUIPS,
+		)
+	)
+	return await HumanizerBridge.build_character_body_async(config, false)
 
 
 ## Builds a synthetic pressed [InputEventKey] for [param keycode].

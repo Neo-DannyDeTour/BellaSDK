@@ -74,13 +74,47 @@ func _ready() -> void:
 	_connect_signals()
 
 
+## Refreshes localized dropdown labels while preserving active selections.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		var prev_mode: int = (
+			vision_mode_option.selected if is_instance_valid(vision_mode_option) else 0
+		)
+		var group_dropdowns: Array[OptionButton] = [
+			color_friends_option,
+			color_enemies_option,
+			color_interact_option,
+			color_traversal_option,
+			color_clues_option,
+			color_cover_option
+		]
+		var prev_colors: Array[int] = []
+		for dropdown: OptionButton in group_dropdowns:
+			prev_colors.append(dropdown.selected if is_instance_valid(dropdown) else 0)
+		_populate_dropdowns()
+		if (
+			is_instance_valid(vision_mode_option)
+			and prev_mode >= 0
+			and prev_mode < vision_mode_option.get_item_count()
+		):
+			vision_mode_option.select(prev_mode)
+		for i: int in range(group_dropdowns.size()):
+			var dropdown: OptionButton = group_dropdowns[i]
+			if (
+				is_instance_valid(dropdown)
+				and prev_colors[i] >= 0
+				and prev_colors[i] < dropdown.get_item_count()
+			):
+				dropdown.select(prev_colors[i])
+
+
 ## Populates vision assist mode and palette dropdowns.
 func _populate_dropdowns() -> void:
 	print("UI: Populating vision dropdown options.")
 	if is_instance_valid(vision_mode_option):
 		vision_mode_option.clear()
 		for mode: String in VISION_MODES:
-			vision_mode_option.add_item(mode)
+			vision_mode_option.add_item(tr(mode))
 
 	var group_dropdowns: Array[OptionButton] = [
 		color_friends_option,
@@ -94,7 +128,7 @@ func _populate_dropdowns() -> void:
 		if is_instance_valid(dropdown):
 			dropdown.clear()
 			for col: String in COLOR_NAMES:
-				dropdown.add_item(col)
+				dropdown.add_item(tr(col))
 
 
 ## Connects UI input signals for vision modes and color pickers.
@@ -120,23 +154,23 @@ func _connect_color_dropdown(dropdown: OptionButton, group_name: String) -> void
 	if not is_instance_valid(dropdown):
 		return
 
-	dropdown.mouse_entered.connect(
-		func() -> void:
-			set_preview_effects_active(true)
-			_switch_diorama_camera(group_name)
-	)
+	var on_preview_focus_or_hover: Callable = func() -> void:
+		set_preview_effects_active(true)
+		_switch_diorama_camera(group_name)
+	dropdown.mouse_entered.connect(on_preview_focus_or_hover)
+	dropdown.focus_entered.connect(on_preview_focus_or_hover)
 
 	dropdown.item_selected.connect(
 		func(index: int) -> void:
-			var current_val: Variant = GlobalSettings.get_setting(
-				"VisionAssist", group_name + "_color", -1
+			var color_key: String = SettingsSchema.get_vision_color_key(group_name)
+			var current: int = GlobalSettings.get_setting_int(
+				SettingsSchema.SECTION_VISION_ASSIST, color_key, -1
 			)
-			var current: int = current_val if current_val is int else -1
 			if current == index:
 				return
 			var col_name: String = COLOR_NAMES[index].to_lower()
 			print("Player changed color for [", group_name, "] to: ", col_name)
-			GlobalSettings.save_setting("VisionAssist", group_name + "_color", index)
+			GlobalSettings.save_setting(SettingsSchema.SECTION_VISION_ASSIST, color_key, index)
 			Events.vision_assist_color_changed.emit(group_name, col_name)
 			set_preview_effects_active(true)
 			_switch_diorama_camera(group_name)
@@ -146,28 +180,44 @@ func _connect_color_dropdown(dropdown: OptionButton, group_name: String) -> void
 ## Loads stored vision settings from [GlobalSettings] without bus flood.
 func load_settings() -> void:
 	print("UI: Loading Vision Assist settings.")
-	var enabled_val: Variant = GlobalSettings.get_setting(
-		"VisionAssist", "enabled", DEFAULT_VISION_ASSIST
+	var vision_enabled: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_VISION_ASSIST,
+		SettingsSchema.KEY_VISION_ASSIST_ENABLED,
+		SettingsSchema.DEFAULT_VISION_ASSIST_ENABLED
 	)
-	var vision_enabled: bool = enabled_val if enabled_val is bool else DEFAULT_VISION_ASSIST
 	if is_instance_valid(vision_assist_toggle):
 		vision_assist_toggle.set_pressed_no_signal(vision_enabled)
 
 	if is_instance_valid(vision_mode_option):
-		var mode_val: Variant = GlobalSettings.get_setting(
-			"VisionAssist", "mode", DEFAULT_VISION_ASSIST_MODE
+		var mode_idx: int = GlobalSettings.get_setting_int(
+			SettingsSchema.SECTION_VISION_ASSIST,
+			SettingsSchema.KEY_VISION_ASSIST_MODE,
+			SettingsSchema.DEFAULT_VISION_ASSIST_MODE
 		)
-		var mode_idx: int = mode_val if mode_val is int else DEFAULT_VISION_ASSIST_MODE
 		vision_mode_option.selected = mode_idx
 		if mode_idx >= 0 and mode_idx < VISION_MODE_KEYS.size():
 			_update_diorama_mode(VISION_MODE_KEYS[mode_idx])
 
-	_sync_group_color_ui(color_friends_option, "friends", 0)
-	_sync_group_color_ui(color_enemies_option, "enemies", 3)
-	_sync_group_color_ui(color_interact_option, "interactables", 1)
-	_sync_group_color_ui(color_traversal_option, "traversal", 2)
-	_sync_group_color_ui(color_clues_option, "clues", 4)
-	_sync_group_color_ui(color_cover_option, "cover", 5)
+	_sync_group_color_ui(
+		color_friends_option, "friends", SettingsSchema.VISION_GROUP_DEFAULT_COLORS["friends"]
+	)
+	_sync_group_color_ui(
+		color_enemies_option, "enemies", SettingsSchema.VISION_GROUP_DEFAULT_COLORS["enemies"]
+	)
+	_sync_group_color_ui(
+		color_interact_option,
+		"interactables",
+		SettingsSchema.VISION_GROUP_DEFAULT_COLORS["interactables"]
+	)
+	_sync_group_color_ui(
+		color_traversal_option, "traversal", SettingsSchema.VISION_GROUP_DEFAULT_COLORS["traversal"]
+	)
+	_sync_group_color_ui(
+		color_clues_option, "clues", SettingsSchema.VISION_GROUP_DEFAULT_COLORS["clues"]
+	)
+	_sync_group_color_ui(
+		color_cover_option, "cover", SettingsSchema.VISION_GROUP_DEFAULT_COLORS["cover"]
+	)
 
 
 ## Synchronizes an [OptionButton] dropdown index from stored settings silently.
@@ -177,25 +227,29 @@ func load_settings() -> void:
 func _sync_group_color_ui(dropdown: OptionButton, group_name: String, default_index: int) -> void:
 	if not is_instance_valid(dropdown):
 		return
-	var val: Variant = GlobalSettings.get_setting(
-		"VisionAssist", group_name + "_color", default_index
+	var idx: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_VISION_ASSIST,
+		SettingsSchema.get_vision_color_key(group_name),
+		default_index
 	)
-	var idx: int = val if val is int else default_index
 	dropdown.selected = idx
 
 
 ## Handles toggling of the vision assist rendering system for the player.
 ## [param toggled_on] Active state of the vision assist system.
 func _on_vision_assist_toggled(toggled_on: bool) -> void:
-	var enabled_val: Variant = GlobalSettings.get_setting(
-		"VisionAssist", "enabled", DEFAULT_VISION_ASSIST
+	var current: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_VISION_ASSIST,
+		SettingsSchema.KEY_VISION_ASSIST_ENABLED,
+		SettingsSchema.DEFAULT_VISION_ASSIST_ENABLED
 	)
-	var current: bool = enabled_val if enabled_val is bool else DEFAULT_VISION_ASSIST
 	if current == toggled_on:
 		return
 
 	print("Player toggled Vision Assist to: ", toggled_on)
-	GlobalSettings.save_setting("VisionAssist", "enabled", toggled_on)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_VISION_ASSIST, SettingsSchema.KEY_VISION_ASSIST_ENABLED, toggled_on
+	)
 	var player: Node = get_tree().get_first_node_in_group(&"player")
 	if is_instance_valid(player) and "camera_controller" in player:
 		var cam_ctrl: Node = (
@@ -221,15 +275,18 @@ func _on_vision_assist_toggled(toggled_on: bool) -> void:
 ## Handles vision assist background desaturation mode dropdown selection.
 ## [param index] Index of the newly selected vision mode.
 func _on_vision_mode_selected(index: int) -> void:
-	var mode_val: Variant = GlobalSettings.get_setting(
-		"VisionAssist", "mode", DEFAULT_VISION_ASSIST_MODE
+	var current: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_VISION_ASSIST,
+		SettingsSchema.KEY_VISION_ASSIST_MODE,
+		SettingsSchema.DEFAULT_VISION_ASSIST_MODE
 	)
-	var current: int = mode_val if mode_val is int else DEFAULT_VISION_ASSIST_MODE
 	if current == index:
 		return
 
 	print("Player selected Vision Assist mode index: ", index)
-	GlobalSettings.save_setting("VisionAssist", "mode", index)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_VISION_ASSIST, SettingsSchema.KEY_VISION_ASSIST_MODE, index
+	)
 	_apply_vision_assist_mode(index)
 
 
@@ -295,15 +352,12 @@ func cache_diorama_cameras() -> void:
 
 	_cameras_cached = true
 
-	var mode_val: Variant = GlobalSettings.get_setting(
-		"VisionAssist", "mode", DEFAULT_VISION_ASSIST_MODE
+	var mode_idx: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_VISION_ASSIST,
+		SettingsSchema.KEY_VISION_ASSIST_MODE,
+		SettingsSchema.DEFAULT_VISION_ASSIST_MODE
 	)
-	var mode_idx: int = mode_val if mode_val is int else DEFAULT_VISION_ASSIST_MODE
-	var mode_key: String = (
-		VISION_MODE_KEYS[mode_idx]
-		if mode_idx >= 0 and mode_idx < VISION_MODE_KEYS.size()
-		else "aaa_blue"
-	)
+	var mode_key: String = SettingsSchema.resolve_vision_mode(mode_idx)
 
 	var camera_nodes: Array[Node] = diorama_root.find_children("Camera_*", "Camera3D", true, false)
 	for node: Node in camera_nodes:
@@ -366,15 +420,12 @@ func _switch_diorama_camera(group_name: String) -> void:
 	target_cam.make_current()
 	_active_diorama_camera = target_cam
 
-	var mode_val: Variant = GlobalSettings.get_setting(
-		"VisionAssist", "mode", DEFAULT_VISION_ASSIST_MODE
+	var mode_idx: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_VISION_ASSIST,
+		SettingsSchema.KEY_VISION_ASSIST_MODE,
+		SettingsSchema.DEFAULT_VISION_ASSIST_MODE
 	)
-	var mode_idx: int = mode_val if mode_val is int else DEFAULT_VISION_ASSIST_MODE
-	var mode_key: String = (
-		VISION_MODE_KEYS[mode_idx]
-		if mode_idx >= 0 and mode_idx < VISION_MODE_KEYS.size()
-		else "aaa_blue"
-	)
+	var mode_key: String = SettingsSchema.resolve_vision_mode(mode_idx)
 	if target_cam.has_method("set_vision_assist_mode"):
 		target_cam.call("set_vision_assist_mode", mode_key)
 

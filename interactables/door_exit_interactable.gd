@@ -21,15 +21,15 @@ const SWING_DURATION: float = 0.55
 ## Group name used to look up the active player when no caller is passed.
 const GROUP_PLAYER: StringName = &"player"
 
-## Preloaded default door swing sound effect.
-const DEFAULT_OPEN_SFX: AudioStream = preload("res://assets/sounds/7_Door.wav")
+## Optional default door swing sound effect path resolved at runtime.
+const DEFAULT_OPEN_SFX_PATH: String = "res://assets/sounds/7_Door.wav"
 
 ## Tracks whether the door is currently swung open.
 @export var is_open: bool = false
 ## Controls whether the door swings away from the player or in a fixed direction.
 @export var swing_mode: SwingMode = SwingMode.AWAY_FROM_PLAYER
 ## Sound effect played when the door swings open or closed.
-@export var swing_sfx: AudioStream = DEFAULT_OPEN_SFX
+@export var swing_sfx: AudioStream = null
 
 ## Active tween interpolating [member _door_leaf] rotation.
 var _swing_tween: Tween = null
@@ -48,6 +48,8 @@ func _ready() -> void:
 	assert(
 		is_instance_valid(_interact_component), "DoorExitInteractable requires InteractComponent."
 	)
+	if swing_sfx == null:
+		swing_sfx = AssetResolver.get_audio(DEFAULT_OPEN_SFX_PATH, &"interactables_audio")
 	if is_open:
 		_door_leaf.rotation.y = _resolve_target_yaw(null)
 

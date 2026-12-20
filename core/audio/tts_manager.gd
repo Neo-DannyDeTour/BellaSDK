@@ -89,6 +89,10 @@ class TTSBackendAdapter:
 	func cleanup() -> void:
 		pass
 
+	## Notifies the backend when the active game locale changes.
+	func on_locale_changed() -> void:
+		pass
+
 
 ## Default backend adapter delegating speech synthesis to Godot's native [DisplayServer] API.
 class NativeDisplayServerBackend:
@@ -99,6 +103,15 @@ class NativeDisplayServerBackend:
 
 	## Whether OS voice discovery has already been performed.
 	var _voices_probed: bool = false
+
+	## Locale string active when [member _cached_voice_id] was resolved.
+	var _cached_locale: String = ""
+
+	## Clears cached voice discovery state so the next lookup resolves for the active locale.
+	func invalidate_voice_cache() -> void:
+		_voices_probed = false
+		_cached_voice_id = ""
+		_cached_locale = ""
 
 	## Returns the backend identifier for native OS speech.
 	func get_backend_name() -> String:
@@ -142,11 +155,18 @@ class NativeDisplayServerBackend:
 	func _supports_native_tts() -> bool:
 		return DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
 
+	## Clears cached OS voice selection so the next speech request probes for the new locale.
+	func on_locale_changed() -> void:
+		_voices_probed = false
+		_cached_voice_id = ""
+
 	## Resolves and caches an OS voice ID for the active locale without repeating queries.
 	func _ensure_voice_resolved() -> void:
-		if _voices_probed:
+		var active_locale: String = TranslationServer.get_locale()
+		if _voices_probed and _cached_locale == active_locale:
 			return
 		_voices_probed = true
+		_cached_locale = active_locale
 		_cached_voice_id = _discover_voice_id()
 
 	## Queries [DisplayServer] for a matching locale voice with English and global fallbacks.
@@ -272,13 +292,23 @@ func _exit_tree() -> void:
 		_backend = null
 
 
+## Resets cached OS voice selection when the active translation locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _backend != null:
+		_backend.on_locale_changed()
+
+
 ## Speaks [param text] through the active backend when TTS is enabled.
 ## Supports both one-argument and two-argument caller signatures.
 func speak(text: String, _caller: Node = null) -> void:
 	if not _tts_enabled:
 		return
 
-	var clean_text: String = text.strip_edges()
+	var raw_text: String = text.strip_edges()
+	if raw_text.is_empty():
+		return
+
+	var clean_text: String = tr(raw_text).strip_edges()
 	if clean_text.is_empty():
 		return
 
@@ -310,7 +340,7 @@ func speak(text: String, _caller: Node = null) -> void:
 func play_startup_message() -> void:
 	if not _tts_enabled:
 		return
-	speak(startup_message, self)
+	speak(tr(startup_message), self)
 
 
 ## Immediately stops any active or queued speech synthesis.
@@ -370,24 +400,34 @@ func reinitialize_backend() -> void:
 	_initialize_backend()
 
 
+## Invalidates cached native voice discovery so the next utterance resolves for the new locale.
+func invalidate_voice_cache() -> void:
+	if _backend is NativeDisplayServerBackend:
+		(_backend as NativeDisplayServerBackend).invalidate_voice_cache()
+
+
 ## Connects [TTSManager] to global [Events] signals for toggles and object focus prompts.
 func _connect_events() -> void:
-	if not is_instance_valid(Events):
-		return
-	if not Events.tts_state_changed.is_connected(_on_tts_state_changed):
-		Events.tts_state_changed.connect(_on_tts_state_changed)
-	if not Events.object_focused.is_connected(_on_object_focused):
-		Events.object_focused.connect(_on_object_focused)
+	if is_instance_valid(Events):
+		if not Events.tts_state_changed.is_connected(_on_tts_state_changed):
+			Events.tts_state_changed.connect(_on_tts_state_changed)
+		if not Events.object_focused.is_connected(_on_object_focused):
+			Events.object_focused.connect(_on_object_focused)
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 
 ## Disconnects [TTSManager] listeners from global [Events] signals.
 func _disconnect_events() -> void:
-	if not is_instance_valid(Events):
-		return
-	if Events.tts_state_changed.is_connected(_on_tts_state_changed):
-		Events.tts_state_changed.disconnect(_on_tts_state_changed)
-	if Events.object_focused.is_connected(_on_object_focused):
-		Events.object_focused.disconnect(_on_object_focused)
+	if is_instance_valid(Events):
+		if Events.tts_state_changed.is_connected(_on_tts_state_changed):
+			Events.tts_state_changed.disconnect(_on_tts_state_changed)
+		if Events.object_focused.is_connected(_on_object_focused):
+			Events.object_focused.disconnect(_on_object_focused)
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
 
 ## Loads the initial persisted TTS enabled state from [GlobalSettings].
@@ -502,3 +542,9 @@ func _on_tts_state_changed(enabled: bool) -> void:
 ## Handles focused object narration requests from [signal Events.object_focused].
 func _on_object_focused(text: String, caller: Node) -> void:
 	speak(text, caller)
+
+
+## Invalidates native TTS voice cache whenever the active language preference changes.
+func _on_setting_changed(section: String, key: String, _value: Variant) -> void:
+	if section == SettingsSchema.SECTION_GAMEPLAY and key == SettingsSchema.KEY_LANGUAGE:
+		invalidate_voice_cache()

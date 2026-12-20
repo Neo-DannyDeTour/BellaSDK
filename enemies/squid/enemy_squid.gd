@@ -214,8 +214,8 @@ func _ready() -> void:
 	_ensure_collision_body()
 	_build_ugly_squid_visuals()
 	_build_sensors()
-	call_deferred(&"_init_puddle_pool")
-	call_deferred(&"_init_blood_pool")
+	_init_puddle_pool.call_deferred()
+	_init_blood_pool.call_deferred()
 
 	assert(is_instance_valid(faction_component), "EnemySquid: Missing FactionComponent.")
 	assert(is_instance_valid(health_component), "EnemySquid: Missing HealthComponent.")

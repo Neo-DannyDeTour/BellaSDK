@@ -65,3 +65,55 @@ func test_get_event_icon_mouse() -> void:
 	@warning_ignore("unsafe_method_access")
 	var icon: Variant = _input_helper.call("get_event_icon", mouse_ev)
 	assert_true(icon == null or icon is Texture2D, "Icon result should be null or Texture2D.")
+
+
+## Verifies joypad button and analog axis formatting and null icon fallback.
+func test_joypad_event_labels_and_icon_fallback() -> void:
+	var btn_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	btn_a.button_index = JOY_BUTTON_A
+	assert_eq(str(_input_helper.call("format_event_label", btn_a)), "A")
+	assert_null(
+		_input_helper.call("get_event_icon", btn_a),
+		"Missing gamepad PNG assets must fall back to null icon cleanly."
+	)
+
+	var btn_lb: InputEventJoypadButton = InputEventJoypadButton.new()
+	btn_lb.button_index = JOY_BUTTON_LEFT_SHOULDER
+	assert_eq(str(_input_helper.call("format_event_label", btn_lb)), "LB")
+
+	var trig_rt: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	trig_rt.axis = JOY_AXIS_TRIGGER_RIGHT
+	trig_rt.axis_value = 1.0
+	assert_eq(str(_input_helper.call("format_event_label", trig_rt)), "RT")
+
+	var stick_up: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	stick_up.axis = JOY_AXIS_LEFT_Y
+	stick_up.axis_value = -1.0
+	assert_eq(str(_input_helper.call("format_event_label", stick_up)), "L-Stick Up")
+
+
+## Verifies joypad button and axis chord ID decoding in get_action_key_label().
+func test_get_action_key_label_joypad_chord() -> void:
+	var action: StringName = &"test_input_helper_joy_chord"
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action)
+
+	var chord_ev: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	chord_ev.axis = JOY_AXIS_TRIGGER_RIGHT
+	chord_ev.axis_value = 1.0
+	chord_ev.set_meta("gesture", "ordered_chord")
+	(
+		chord_ev
+		. set_meta(
+			"chord_keys",
+			[
+				200000 + int(JOY_BUTTON_LEFT_SHOULDER),
+				300000 + int(JOY_AXIS_TRIGGER_RIGHT) * 2 + 1,
+			]
+		)
+	)
+	InputMap.action_add_event(action, chord_ev)
+
+	assert_eq(str(_input_helper.call("get_action_key_label", action)), "LB → RT")
+	InputMap.erase_action(action)

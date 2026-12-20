@@ -67,6 +67,137 @@ static func set_aim_assist_mode(
 		Events.aim_assist_mode_changed.emit(mode)
 
 
+## Connects off, medium, and full aim-assist mode buttons to [method set_aim_assist_mode].
+static func bind_aim_assist_buttons(
+	off_btn: Button, mid_btn: Button, full_btn: Button, slider: HSlider, input_box: LineEdit
+) -> void:
+	var buttons: Array[Button] = [off_btn, mid_btn, full_btn]
+	for mode: int in range(buttons.size()):
+		var btn: Button = buttons[mode]
+		if is_instance_valid(btn):
+			btn.pressed.connect(
+				func() -> void:
+					set_aim_assist_mode(mode, off_btn, mid_btn, full_btn, slider, input_box)
+			)
+
+
+## Connects the 5 shared input controls using the given [enum SettingsSliderBinder.CommitMode].
+static func bind_shared_input_controls(
+	commit_mode: SettingsSliderBinder.CommitMode,
+	tree: SceneTree,
+	sliders: Array[HSlider],
+	inputs: Array[LineEdit],
+	invert_y_toggle: CheckButton,
+	aim_assist_buttons: Array[Button],
+	skip_unchanged_invert_y: bool = false
+) -> void:
+	var mouse_slider: HSlider = sliders[0] if sliders.size() > 0 else null
+	var aim_slider: HSlider = sliders[1] if sliders.size() > 1 else null
+	var vib_slider: HSlider = sliders[2] if sliders.size() > 2 else null
+	var mouse_input: LineEdit = inputs[0] if inputs.size() > 0 else null
+	var aim_input: LineEdit = inputs[1] if inputs.size() > 1 else null
+	var vib_input: LineEdit = inputs[2] if inputs.size() > 2 else null
+	var off_btn: Button = aim_assist_buttons[0] if aim_assist_buttons.size() > 0 else null
+	var mid_btn: Button = aim_assist_buttons[1] if aim_assist_buttons.size() > 1 else null
+	var full_btn: Button = aim_assist_buttons[2] if aim_assist_buttons.size() > 2 else null
+
+	SettingsSliderBinder.bind_slider(
+		mouse_slider,
+		mouse_input,
+		"mouse_sensitivity",
+		0.05,
+		5.0,
+		commit_mode,
+		"Controls",
+		false,
+		0.0,
+		func(val: float) -> void: apply_mouse_sensitivity(tree, val)
+	)
+	SettingsSliderBinder.bind_slider(
+		aim_slider,
+		aim_input,
+		"aim_assist_amount",
+		0.0,
+		1.0,
+		commit_mode,
+		"Gameplay",
+		false,
+		0.0,
+		func(val: float) -> void:
+			if is_instance_valid(Events) and Events.has_signal(&"aim_assist_amount_changed"):
+				Events.aim_assist_amount_changed.emit(val)
+	)
+	SettingsSliderBinder.bind_slider(
+		vib_slider, vib_input, "vibration_strength", 0.0, 2.0, commit_mode, "Gameplay"
+	)
+
+	if is_instance_valid(invert_y_toggle):
+		invert_y_toggle.toggled.connect(
+			func(toggled_on: bool) -> void:
+				if skip_unchanged_invert_y:
+					var current: bool = GlobalSettings.get_setting_bool(
+						"Controls", "invert_y", false
+					)
+					if current == toggled_on:
+						return
+				print("SettingsControlHelpers: Invert Y changed -> ", toggled_on)
+				GlobalSettings.save_setting("Controls", "invert_y", toggled_on)
+				apply_invert_y(tree, toggled_on)
+		)
+
+	bind_aim_assist_buttons(off_btn, mid_btn, full_btn, aim_slider, aim_input)
+
+
+## Loads the 5 shared input settings from [GlobalSettings] and syncs widget states silently.
+static func load_shared_input_controls(
+	tree: SceneTree,
+	sliders: Array[HSlider],
+	inputs: Array[LineEdit],
+	invert_y_toggle: CheckButton,
+	aim_assist_buttons: Array[Button],
+	default_mouse_sens: float = 1.0,
+	default_aim_assist_amount: float = 0.5,
+	default_vibration: float = 1.0,
+	default_invert_y: bool = false,
+	default_aim_assist_mode: int = 1
+) -> void:
+	var mouse_slider: HSlider = sliders[0] if sliders.size() > 0 else null
+	var aim_slider: HSlider = sliders[1] if sliders.size() > 1 else null
+	var vib_slider: HSlider = sliders[2] if sliders.size() > 2 else null
+	var mouse_input: LineEdit = inputs[0] if inputs.size() > 0 else null
+	var aim_input: LineEdit = inputs[1] if inputs.size() > 1 else null
+	var vib_input: LineEdit = inputs[2] if inputs.size() > 2 else null
+	var off_btn: Button = aim_assist_buttons[0] if aim_assist_buttons.size() > 0 else null
+	var mid_btn: Button = aim_assist_buttons[1] if aim_assist_buttons.size() > 1 else null
+	var full_btn: Button = aim_assist_buttons[2] if aim_assist_buttons.size() > 2 else null
+
+	if is_instance_valid(invert_y_toggle):
+		var inv: bool = GlobalSettings.get_setting_bool("Controls", "invert_y", default_invert_y)
+		invert_y_toggle.set_pressed_no_signal(inv)
+
+	var mode: int = GlobalSettings.get_setting_int(
+		"Gameplay", "aim_assist_mode", default_aim_assist_mode
+	)
+	update_aim_assist_buttons(off_btn, mid_btn, full_btn, clampi(mode, 0, 2))
+	if is_instance_valid(aim_slider):
+		aim_slider.editable = mode > 0
+	if is_instance_valid(aim_input):
+		aim_input.editable = mode > 0
+
+	SettingsSliderBinder.load_slider(
+		mouse_slider, mouse_input, "mouse_sensitivity", default_mouse_sens, "Controls"
+	)
+	SettingsSliderBinder.load_slider(
+		aim_slider, aim_input, "aim_assist_amount", default_aim_assist_amount, "Gameplay"
+	)
+	SettingsSliderBinder.load_slider(
+		vib_slider, vib_input, "vibration_strength", default_vibration, "Gameplay"
+	)
+	apply_mouse_sensitivity(
+		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens
+	)
+
+
 ## Assigns a unified exclusive [ButtonGroup] and pressed visual styles to a button dictionary.
 static func setup_button_group(mapping: Dictionary[String, Button]) -> void:
 	var group: ButtonGroup = ButtonGroup.new()
@@ -129,11 +260,28 @@ static func sync_button_row(
 	set_group_button_silent(mapping, resolved, fallback_key)
 
 
-## Selects the [OptionButton] item matching [param target_text].
+## Selects the [OptionButton] item matching [param target_text] by metadata or text.
 static func select_dropdown_text(dropdown: OptionButton, target_text: String) -> void:
 	if not is_instance_valid(dropdown):
 		return
 	for idx: int in range(dropdown.get_item_count()):
+		var meta: Variant = dropdown.get_item_metadata(idx)
+		if meta is String and meta == target_text:
+			dropdown.select(idx)
+			return
+	for idx: int in range(dropdown.get_item_count()):
 		if dropdown.get_item_text(idx) == target_text:
 			dropdown.select(idx)
 			return
+
+
+## Returns the canonical string stored in item metadata, falling back to item text.
+static func get_dropdown_canonical_value(dropdown: OptionButton, index: int) -> String:
+	if not is_instance_valid(dropdown) or index < 0 or index >= dropdown.get_item_count():
+		return ""
+	var meta: Variant = dropdown.get_item_metadata(index)
+	if meta is String:
+		var meta_str: String = meta
+		if not meta_str.is_empty():
+			return meta_str
+	return dropdown.get_item_text(index)
