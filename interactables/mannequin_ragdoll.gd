@@ -5,10 +5,8 @@ extends Node3D
 ## Emitted when ragdoll simulation activates on hit, interaction, or explicit call.
 signal ragdoll_activated(hit_bone: StringName, impulse: Vector3)
 
-## Preloaded 2.0m articulated mannequin glTF scene generated from Blender.
-const MODEL_SCENE: PackedScene = preload(
-	"res://assets/models/mannequin_ragdoll/mannequin_ragdoll.glb"
-)
+## Optional 2.0m articulated mannequin glTF scene path generated from Blender.
+const MODEL_SCENE_PATH: String = "res://assets/models/mannequin_ragdoll/mannequin_ragdoll.glb"
 ## Group name for entities capable of receiving weapon and hazard damage.
 const GROUP_DAMAGEABLE: StringName = &"damageable"
 ## Root physical bone name used as fallback impulse target.
@@ -184,11 +182,15 @@ func get_physical_bone_count() -> int:
 ## Instantiates the Blender glTF model, caches [Skeleton3D] and [MeshInstance3D], and sets layers.
 func _setup_model_and_skeleton() -> void:
 	var existing_skel: Skeleton3D = _find_skeleton_recursive(self)
-	if existing_skel == null and MODEL_SCENE != null:
-		var model_inst: Node = MODEL_SCENE.instantiate()
-		model_inst.name = "MannequinModel"
-		add_child(model_inst)
-		existing_skel = _find_skeleton_recursive(model_inst)
+	if existing_skel == null:
+		var model_scene: PackedScene = AssetResolver.get_scene(
+			MODEL_SCENE_PATH, &"interactables_models"
+		)
+		if model_scene != null:
+			var model_inst: Node = model_scene.instantiate()
+			model_inst.name = "MannequinModel"
+			add_child(model_inst)
+			existing_skel = _find_skeleton_recursive(model_inst)
 
 	_skeleton = existing_skel
 	assert(_skeleton != null, "MannequinRagdoll: Skeleton3D missing from mannequin model.")

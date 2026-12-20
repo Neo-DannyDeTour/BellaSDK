@@ -130,7 +130,7 @@ def run_video(video: str, out: str, static_cam: bool = True, max_people: int = 8
             from .review_io import read_frames
 
             vf = read_frames(tdir / "clip.mp4", frames)
-        except Exception as e:  # video reading is optional
+        except (ImportError, OSError, RuntimeError, ValueError) as e:  # video reading is optional
             print(f"[v2m] review without video frames: {e}")
             vf = None
         render_contact_sheet(review_m, frames, tdir / "review.png", vf, review_cam, kp,

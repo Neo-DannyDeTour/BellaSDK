@@ -1,5 +1,5 @@
 @tool
-## Trigger volume initiating camera transition sequences via [ScreenEffectsCore].
+## Trigger volume initiating camera transition sequences via [ScreenEffectsManager].
 class_name FadeTrigger
 extends BaseTriggerArea3D
 
@@ -37,15 +37,15 @@ func _ready() -> void:
 	super._ready()
 
 
-## Dispatches screen transition parameters to centralized [ScreenEffectsCore].
+## Dispatches screen transition parameters to centralized [ScreenEffectsManager].
 func _on_player_entered(player_node: Node3D) -> void:
 	print("FadeTrigger: Activated by: ", player_node.name, ". Starting screen fade sequence.")
 	_dispatch_fade_sequence()
 
 
-## Dispatches screen transition parameters to centralized [ScreenEffectsCore].
+## Dispatches screen transition parameters to centralized [ScreenEffectsManager].
 func _dispatch_fade_sequence() -> void:
-	print("FadeTrigger: Dispatching transition payload to ScreenEffectsCore.")
+	print("FadeTrigger: Dispatching transition payload to ScreenEffectsManager.")
 	Events.screen_fade_requested.emit(
 		fade_color,
 		fade_in_duration,

@@ -5,8 +5,8 @@ extends Node
 ## Fallback path to the loading screen scene resource.
 const DEFAULT_LOADING_SCREEN_PATH: String = "res://ui/loading_screen_anim.tscn"
 
-## Self-contained greybox scene used when the optional full asset pack is absent.
-const DEFAULT_FALLBACK_SCENE_PATH: String = "res://levels/fallback_blockout.tscn"
+## Self-contained CSG starter scene used when the optional full asset pack is absent.
+const DEFAULT_FALLBACK_SCENE_PATH: String = "res://levels/sdk_starter.tscn"
 
 ## Sentinel gitignored production assets required for [code]levels/game_test.tscn[/code].
 const FULL_ASSET_SENTINEL_PATHS: PackedStringArray = [

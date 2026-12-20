@@ -655,7 +655,14 @@ func _configure_prompt_text() -> void:
 		var events: Array[InputEvent] = InputMap.action_get_events(ACTION_INTERACT)
 		if not events.is_empty():
 			key_label = events[0].as_text().split(" ")[0]
-	_prompt_label.text = "[" + key_label + "] CLIMB"
+	_prompt_label.text = tr("[%s] CLIMB") % key_label
+
+
+## Refreshes localized display name and prompt text when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		display_name = tr("Climbable Chain") if mode == Mode.CHAIN else tr("Climbable Rope")
+		_configure_prompt_text()
 
 
 ## Enables [_process] only when simulation, cooldown, focus, or proximity requires it.
@@ -722,7 +729,7 @@ func _ensure_child_nodes() -> void:
 ## Rebuilds collision shapes, MultiMesh instances, and Verlet arrays for current settings.
 func _rebuild_rope() -> void:
 	_ensure_child_nodes()
-	display_name = "Climbable Chain" if mode == Mode.CHAIN else "Climbable Rope"
+	display_name = tr("Climbable Chain") if mode == Mode.CHAIN else tr("Climbable Rope")
 
 	if is_instance_valid(_grab_body):
 		_grab_body.collision_layer = PHYS_LAYER_INTERACTIVE

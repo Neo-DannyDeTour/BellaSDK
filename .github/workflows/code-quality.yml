@@ -22,6 +22,56 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Verify Godot Version Sync
+        run: |
+          python3 - << 'PY'
+          import pathlib
+          import re
+          import sys
+
+          manifest_path = pathlib.Path(".godot-version")
+          if not manifest_path.is_file():
+              sys.exit("Error: .godot-version manifest is missing at repository root.")
+
+          raw = manifest_path.read_text(encoding="utf-8").strip()
+          m = re.fullmatch(r"(\d+\.\d+)(?:\.\d+)?-(stable|rc\d+|beta\d+|dev\d+)", raw)
+          if not m:
+              sys.exit(
+                  f"Error: .godot-version value '{raw}' must match "
+                  "'<major>.<minor>[.<patch>]-<stable|rcN|betaN|devN>'."
+              )
+          manifest_major_minor = m.group(1)
+
+          project_text = pathlib.Path("project.godot").read_text(encoding="utf-8")
+          feat_match = re.search(
+              r'^config/features\s*=\s*PackedStringArray\(([^)]*)\)',
+              project_text,
+              re.MULTILINE,
+          )
+          if not feat_match:
+              sys.exit(
+                  "Error: Could not find config/features=PackedStringArray(...) in project.godot."
+              )
+
+          features = re.findall(r'"([^"]+)"', feat_match.group(1))
+          project_versions = [f for f in features if re.fullmatch(r"\d+\.\d+", f)]
+          if not project_versions:
+              sys.exit(
+                  f"Error: No major.minor Godot version found in project.godot config/features: {features}"
+              )
+
+          if project_versions != [manifest_major_minor]:
+              sys.exit(
+                  f"Error: Version mismatch! .godot-version declares '{raw}' "
+                  f"(major.minor '{manifest_major_minor}'), but project.godot "
+                  f"config/features declares {project_versions}."
+              )
+
+          print(
+              f"OK: .godot-version ('{raw}') matches project.godot config/features ('{manifest_major_minor}')."
+          )
+          PY
+
       - name: Check for Tracked Ignored Files
         shell: bash
         run: |
@@ -105,8 +155,28 @@ jobs:
       - name: Import Project Without Asset Stubs
         run: godot --headless --import
 
-      - name: Validate Fresh-Clone Fallback Boot
+      - name: Validate Fresh-Clone Fallback Boot & Core Scripts
         run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
+
+      - name: Install GUT Addon
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
+          mkdir -p addons
+          cp -r /tmp/gut/addons/gut addons/
+          rm -rf /tmp/gut
+
+      - name: Run Core GUT Unit Tests Without Asset Stubs
+        shell: bash
+        run: |
+          for test_stem in test_asset_resolver test_testbed_loader_fallback test_optional_addon_bootstrap; do
+            echo "=== Running clean-clone GUT suite: ${test_stem} ==="
+            godot --headless -s res://addons/gut/gut_cmdln.gd \
+              -gconfig=res://.gutconfig.json \
+              -gselect="${test_stem}" \
+              -gjunit_xml_file= \
+              -gexit -gignore_pause
+          done
 
   unit-tests:
     name: GUT Headless Unit Tests
@@ -168,3 +238,32 @@ jobs:
 
       - name: Validate Orphan Node & Memory Leaks
         run: godot --headless -s res://addons/ci_tools/validate_leaks.gd
+
+  python-video2mocap:
+    name: Python Video2Mocap Lint & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/video2mocap
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: tools/video2mocap/pyproject.toml
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,video]"
+
+      - name: Run Ruff Lint
+        run: ruff check .
+
+      - name: Run Pytest Suite
+        run: pytest

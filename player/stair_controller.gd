@@ -145,6 +145,9 @@ func snap_up_stairs_check(delta: float, is_sprinting: bool = false) -> bool:
 
 ## Snaps the player downward onto descending stair steps when moving off ledges.
 func snap_down_to_stairs_check() -> void:
+	if not is_instance_valid(player):
+		return
+
 	var raw_env: Variant = player.get("environment_component")
 	var env: Object = raw_env if raw_env is Object else null
 
@@ -162,6 +165,17 @@ func snap_down_to_stairs_check() -> void:
 	if time_since_step_up < 0.2:
 		return
 
+	var was_on_floor_last_frame: bool = Engine.get_physics_frames() - _last_frame_was_on_floor == 1
+	if (
+		player.is_on_floor()
+		or player.velocity.y > 0.0
+		or (not was_on_floor_last_frame and not _snapped_to_stairs_last_frame)
+	):
+		return
+
+	if not is_instance_valid(stairs_below_cast):
+		return
+
 	var did_snap: bool = false
 	stairs_below_cast.target_position = Vector3(0.0, -MAX_STEP_HEIGHT - 0.2, 0.0)
 	stairs_below_cast.force_raycast_update()
@@ -170,14 +184,8 @@ func snap_down_to_stairs_check() -> void:
 		stairs_below_cast.is_colliding()
 		and not _is_surface_too_steep(stairs_below_cast.get_collision_normal())
 	)
-	var was_on_floor_last_frame: bool = Engine.get_physics_frames() - _last_frame_was_on_floor == 1
 
-	if (
-		not player.is_on_floor()
-		and player.velocity.y <= 0.0
-		and (was_on_floor_last_frame or _snapped_to_stairs_last_frame)
-		and floor_below
-	):
+	if floor_below:
 		if _run_body_test_motion(
 			player.global_transform, Vector3(0.0, -MAX_STEP_HEIGHT, 0.0), _body_test
 		):

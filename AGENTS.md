@@ -5,7 +5,7 @@ Local development, linting, testing, asset/leak validation, export, documentatio
 ## Engine & CI Version Pin
 
 - **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
-- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8"`, downloading and caching `4.8-stable` Linux binaries and optional export templates from GitHub releases). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
+- **CI Single Source of Truth**: `.godot-version` (`4.8-stable`) is the canonical engine version manifest read by `.github/actions/setup-godot-env/action.yml` (downloading and caching Linux binaries and optional export templates from GitHub releases, with an optional `godot-version` override input). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
 
 ## 1. Python Environment Setup
 
@@ -30,6 +30,31 @@ pip install -r requirements-lint.txt
 # or
 pip install -r requirements-docs.txt
 ```
+
+## Python Checks (`tools/video2mocap`)
+
+### Setup
+
+Install `tools/video2mocap` in editable mode with the `dev` and `video` extras (Python 3.10+, CI uses Python 3.11):
+
+```bash
+cd tools/video2mocap
+python -m pip install --upgrade pip
+pip install -e ".[dev,video]"
+```
+
+### Lint and Unit Tests
+
+Run from `tools/video2mocap`:
+
+```bash
+ruff check .
+pytest
+```
+
+Notes:
+- `ruff check .` must exit with code `0` and zero lint violations. Do not weaken `tools/video2mocap/pyproject.toml` or add broad `# noqa` suppressions.
+- Blender-dependent tests are automatically skipped when Blender is not installed on the machine.
 
 ## 2. Pre-commit Hooks & Workflow Validation
 

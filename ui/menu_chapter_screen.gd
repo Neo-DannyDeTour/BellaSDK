@@ -48,6 +48,7 @@ func _ready() -> void:
 	play_button.pressed.connect(_on_play_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 
+	var first_chapter_btn: HorrorButton = null
 	for i: int in range(chapters.size()):
 		var chapter: ChapterData = chapters[i]
 		var item: Control = chapter_button_template.duplicate() as Control
@@ -64,13 +65,22 @@ func _ready() -> void:
 			btn.setup_chapter_card(chapter)
 			btn.mouse_entered.connect(_on_chapter_hovered.bind(chapter))
 			btn.mouse_exited.connect(_on_chapter_unhovered)
+			btn.focus_entered.connect(_on_chapter_hovered.bind(chapter))
+			btn.focus_exited.connect(_on_chapter_unhovered)
 			btn.pressed.connect(_on_chapter_clicked.bind(chapter))
 			btn.gui_input.connect(_on_image_gui_input.bind(chapter))
+			if first_chapter_btn == null:
+				first_chapter_btn = btn
 
 		chapter_list.add_child(item)
 
 	if not chapters.is_empty():
 		_on_chapter_selected(chapters[0])
+
+	if is_instance_valid(UIFocusManager):
+		UIFocusManager.push_menu_layer(self, first_chapter_btn)
+	elif is_instance_valid(first_chapter_btn):
+		first_chapter_btn.grab_focus()
 
 
 ## Cleans up static active instance reference upon scene exit.

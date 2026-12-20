@@ -482,6 +482,283 @@ func test_imp_scene_instantiation() -> void:
 	assert_not_null(scene_imp.mood_component)
 
 
+## Counting subclass used to measure [method EnemyImp._should_leap_obstacle] invocations.
+class CountingImp:
+	extends EnemyImp
+
+	var obstacle_probe_count: int = 0
+
+	func _should_leap_obstacle() -> bool:
+		obstacle_probe_count += 1
+		return super._should_leap_obstacle()
+
+
+## Verifies chase repathing updates nav_agent.target_position at most 5 times over 60 ticks (1.0s).
+func test_imp_chase_repath_throttled_over_one_second() -> void:
+	var player: CharacterBody3D = _create_mock_player(Vector3(8.0, 0.0, 0.0))
+	imp.target = player
+	imp._can_attack = false
+	imp.mood_component.aggressive_pct = 100
+	imp.mood_component.evasive_pct = 0
+	imp.mood_component.playful_pct = 0
+	imp._set_state(EnemyImp.ImpState.CHASE)
+
+	var tick_dt: float = 1.0 / 60.0
+	var repath_updates: int = 0
+	for tick: int in range(60):
+		player.position = Vector3(8.0 + float(tick) * 0.2, 0.0, 0.0)
+		var prev_nav_target: Vector3 = imp.nav_agent.target_position
+		imp._process_chase(tick_dt)
+		if imp.nav_agent.target_position != prev_nav_target:
+			repath_updates += 1
+
+	assert_gt(repath_updates, 0, "Initial chase tick must update nav_agent.target_position.")
+	assert_lte(
+		repath_updates,
+		5,
+		"60 chase ticks over 1.0s must update nav_agent.target_position at most 5 times."
+	)
+	assert_gt(imp.velocity.x, 1.0, "Throttled repathing must preserve chase steering velocity.")
+
+	# Stationary target after initial dirty update must not trigger extra repaths.
+	imp._set_state(EnemyImp.ImpState.CHASE)
+	player.position = Vector3(12.0, 0.0, 0.0)
+	var stationary_updates: int = 0
+	for _tick: int in range(60):
+		var prev_target: Vector3 = imp.nav_agent.target_position
+		imp._process_chase(tick_dt)
+		if imp.nav_agent.target_position != prev_target:
+			stationary_updates += 1
+	assert_eq(
+		stationary_updates,
+		1,
+		"Stationary target should only assign nav_agent.target_position on the initial dirty tick."
+	)
+
+
+## Verifies obstacle raycast probes run at most 11 times in 1.0s while preserving obstacle leaps.
+func test_imp_obstacle_raycast_throttled_and_preserves_leap() -> void:
+	_create_mock_floor()
+	var probe_imp: CountingImp = CountingImp.new()
+	_test_root.add_child(probe_imp)
+	probe_imp._can_attack = false
+	probe_imp.mood_component.aggressive_pct = 100
+	probe_imp.mood_component.evasive_pct = 0
+	probe_imp.mood_component.playful_pct = 0
+
+	var player: CharacterBody3D = _create_mock_player(Vector3(0.0, 0.0, -14.0))
+	probe_imp.target = player
+	probe_imp._set_state(EnemyImp.ImpState.CHASE)
+	probe_imp.set_physics_process(true)
+	await wait_physics_frames(3)
+	probe_imp.set_physics_process(false)
+
+	assert_true(probe_imp.is_on_floor(), "CountingImp must be grounded before obstacle probe loop.")
+	probe_imp.obstacle_probe_count = 0
+	probe_imp._set_state(EnemyImp.ImpState.IDLE)
+	probe_imp._set_state(EnemyImp.ImpState.CHASE)
+
+	var tick_dt: float = 1.0 / 60.0
+	for _tick: int in range(60):
+		probe_imp._process_chase(tick_dt)
+
+	assert_gt(probe_imp.obstacle_probe_count, 0, "Obstacle check must run at least once.")
+	assert_lte(
+		probe_imp.obstacle_probe_count,
+		11,
+		"60 grounded chase ticks over 1.0s must call _should_leap_obstacle at most 11 times."
+	)
+	assert_lt(probe_imp.velocity.z, -1.0, "Chase steering toward -Z must remain intact.")
+
+	# Place a jumpable low crate in front of the imp (-Z) and verify obstacle leap still triggers.
+	var crate: StaticBody3D = StaticBody3D.new()
+	crate.collision_layer = CollisionLayers.MASK_SOLID_WORLD
+	var crate_col: CollisionShape3D = CollisionShape3D.new()
+	var crate_box: BoxShape3D = BoxShape3D.new()
+	crate_box.size = Vector3(2.0, 0.5, 0.4)
+	crate_col.shape = crate_box
+	crate.add_child(crate_col)
+	crate.position = probe_imp.global_position + Vector3(0.0, 0.25, -0.85)
+	_test_root.add_child(crate)
+	await wait_physics_frames(2)
+
+	probe_imp.rotation = Vector3.ZERO
+	probe_imp._leap_cooldown_timer = 0.0
+	probe_imp._obstacle_check_accum = EnemyImp.OBSTACLE_CHECK_INTERVAL_SEC
+	probe_imp._process_chase(tick_dt)
+	assert_eq(
+		probe_imp.current_state,
+		EnemyImp.ImpState.LEAP,
+		"Throttled obstacle probe must still trigger leap over a low obstacle."
+	)
+	assert_gt(probe_imp.velocity.y, 0.0)
+
+
+## Verifies grounded deaggroed imp disables physics processing, clears aggro, and restores lights.
+func test_imp_grounded_deaggro_sleeps_physics_and_restores_lights() -> void:
+	_create_mock_floor()
+	var light_rig: PoweredLight3D = _create_mock_powered_light(Vector3(2.0, 0.0, 0.0))
+	var player: CharacterBody3D = _create_mock_player(Vector3(6.0, 0.0, 0.0))
+	imp._can_attack = false
+	imp._on_detection_body_entered(player)
+	assert_true(imp.is_physics_processing(), "Aggro must enable physics processing.")
+	assert_true(imp.tactical_agent.is_aggroed, "Aggro must activate tactical_agent.")
+
+	await wait_physics_frames(3)
+	assert_true(imp.is_on_floor(), "Imp must be grounded on floor.")
+	imp._update_nearby_lights()
+	assert_ne(
+		light_rig.flicker_preset,
+		PoweredLight3D.FlickerPreset.NORMAL,
+		"Active imp should flicker nearby PoweredLight3D."
+	)
+
+	# Move target beyond deaggro radius and let grounded imp settle to sleep.
+	player.position = Vector3(50.0, 0.0, 0.0)
+	for _frame: int in range(30):
+		await wait_physics_frames(1)
+		if not imp.is_physics_processing():
+			break
+
+	assert_eq(imp.current_state, EnemyImp.ImpState.IDLE, "Deaggro must transition to IDLE.")
+	assert_false(imp.tactical_agent.is_aggroed, "Deaggro must clear tactical_agent aggro.")
+	assert_false(
+		imp.is_physics_processing(),
+		"Grounded deaggroed imp must disable _physics_process once settled."
+	)
+	assert_eq(imp.velocity, Vector3.ZERO)
+	assert_eq(
+		light_rig.flicker_preset,
+		PoweredLight3D.FlickerPreset.NORMAL,
+		"Sleeping idle imp must restore flickered PoweredLight3D presets."
+	)
+
+
+## Verifies airborne deaggro lands before sleeping and re-aggro / perform_leap wake physics.
+func test_imp_airborne_deaggro_lands_then_sleeps_and_reaggro_wakes() -> void:
+	_create_mock_floor()
+	imp.position = Vector3(0.0, 2.5, 0.0)
+	var player: CharacterBody3D = _create_mock_player(Vector3(6.0, 0.0, 0.0))
+	imp._can_attack = false
+	imp._on_detection_body_entered(player)
+	assert_true(imp.is_physics_processing())
+
+	# Deaggro while still airborne.
+	player.position = Vector3(50.0, 0.0, 0.0)
+	await wait_physics_frames(2)
+	assert_eq(imp.current_state, EnemyImp.ImpState.IDLE)
+	assert_false(imp.is_on_floor(), "Imp must still be airborne right after deaggro.")
+	assert_true(
+		imp.is_physics_processing(),
+		"Airborne deaggroed imp must stay active until landing on the floor."
+	)
+
+	for _frame: int in range(90):
+		await wait_physics_frames(1)
+		if not imp.is_physics_processing():
+			break
+
+	assert_true(imp.is_on_floor(), "Airborne deaggroed imp must land on the floor.")
+	assert_false(
+		imp.is_physics_processing(), "Imp must disable physics after landing and settling."
+	)
+
+	# Reactive leap while sleeping must wake physics processing.
+	imp.perform_leap(Vector3(2.0, 0.0, 0.0))
+	assert_true(imp.is_physics_processing(), "perform_leap must wake a sleeping imp.")
+	assert_eq(imp.current_state, EnemyImp.ImpState.LEAP)
+	for _frame: int in range(120):
+		await wait_physics_frames(1)
+		if not imp.is_physics_processing():
+			break
+	assert_false(imp.is_physics_processing(), "Imp without target must return to sleep after leap.")
+
+	# Re-aggro via detection area must wake physics and mark nav target dirty.
+	player.position = Vector3(5.0, 0.0, 0.0)
+	imp._on_detection_body_entered(player)
+	assert_eq(imp.current_state, EnemyImp.ImpState.CHASE)
+	assert_true(imp.is_physics_processing(), "Re-aggro must re-enable physics processing.")
+	assert_true(imp.tactical_agent.is_aggroed, "Re-aggro must re-activate tactical_agent.")
+
+
+## Microbenchmarks 3 chasing imps over 60 ticks and 3 deaggroed sleeping imps over 60 idle frames.
+func test_imp_chase_and_idle_sleep_microbenchmark() -> void:
+	_create_mock_floor()
+	var ally1: EnemyImp = EnemyImp.new()
+	var ally2: EnemyImp = EnemyImp.new()
+	ally1.position = Vector3(2.0, 0.0, 0.0)
+	ally2.position = Vector3(-2.0, 0.0, 0.0)
+	_test_root.add_child(ally1)
+	_test_root.add_child(ally2)
+
+	var imps: Array[EnemyImp] = [imp, ally1, ally2]
+	var player: CharacterBody3D = _create_mock_player(Vector3(0.0, 0.0, -12.0))
+	for actor: EnemyImp in imps:
+		actor._can_attack = false
+		actor._stack_slam_cooldown_timer = 99.0
+		actor.mood_component.aggressive_pct = 100
+		actor.mood_component.evasive_pct = 0
+		actor.mood_component.playful_pct = 0
+		actor._on_detection_body_entered(player)
+
+	await wait_physics_frames(3)
+	for actor: EnemyImp in imps:
+		actor.set_physics_process(false)
+
+	var tick_dt: float = 1.0 / 60.0
+	var chase_start_usec: int = Time.get_ticks_usec()
+	for tick: int in range(60):
+		player.position = Vector3(float(tick) * 0.1, 0.0, -12.0)
+		for actor: EnemyImp in imps:
+			actor._process_chase(tick_dt)
+	var chase_elapsed_usec: int = Time.get_ticks_usec() - chase_start_usec
+	print("Benchmark 3 chasing imps (60 ticks): %d usec" % chase_elapsed_usec)
+	assert_lt(chase_elapsed_usec, 50000, "3 chasing imps over 60 ticks must stay under 50 ms.")
+
+	# Deaggro all 3 imps and verify sleeping idle frames execute zero physics work.
+	player.position = Vector3(60.0, 0.0, 0.0)
+	for actor: EnemyImp in imps:
+		actor.set_physics_process(true)
+	for _frame: int in range(150):
+		await wait_physics_frames(1)
+		var any_active: bool = false
+		for actor: EnemyImp in imps:
+			if actor.is_physics_processing():
+				any_active = true
+				break
+		if not any_active:
+			break
+
+	for actor: EnemyImp in imps:
+		assert_false(actor.is_physics_processing(), "Deaggroed imp must be sleeping.")
+
+	var idle_start_usec: int = Time.get_ticks_usec()
+	var active_idle_ticks: int = 0
+	for _frame: int in range(60):
+		for actor: EnemyImp in imps:
+			if actor.is_physics_processing():
+				active_idle_ticks += 1
+				actor._physics_process(tick_dt)
+	var idle_elapsed_usec: int = Time.get_ticks_usec() - idle_start_usec
+	print("Benchmark 3 deaggroed sleeping imps (60 idle frames): %d usec" % idle_elapsed_usec)
+	assert_eq(active_idle_ticks, 0, "Sleeping deaggroed imps must execute 0 physics ticks.")
+	assert_lt(idle_elapsed_usec, 5000, "60 idle frames for 3 sleeping imps must stay under 5 ms.")
+
+
+## Builds a static ground plane for grounded locomotion, leap, and settling tests.
+func _create_mock_floor() -> StaticBody3D:
+	var floor_body: StaticBody3D = StaticBody3D.new()
+	floor_body.collision_layer = CollisionLayers.MASK_ENVIRONMENT
+	var floor_col: CollisionShape3D = CollisionShape3D.new()
+	var floor_box: BoxShape3D = BoxShape3D.new()
+	floor_box.size = Vector3(60.0, 1.0, 60.0)
+	floor_col.shape = floor_box
+	floor_col.position = Vector3(0.0, -0.5, 0.0)
+	floor_body.add_child(floor_col)
+	_test_root.add_child(floor_body)
+	return floor_body
+
+
 ## Builds a minimal player CharacterBody3D with HealthComponent and FactionComponent.
 func _create_mock_player(pos: Vector3) -> CharacterBody3D:
 	var player: CharacterBody3D = CharacterBody3D.new()

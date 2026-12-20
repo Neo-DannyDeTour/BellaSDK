@@ -67,6 +67,9 @@ var _shader_mat: ShaderMaterial
 ## Active hover tracking flag.
 var _is_hovered: bool = false
 
+## Tracks whether the active highlight is driven by keyboard/gamepad focus.
+var _is_focus_driven: bool = false
+
 ## Current interpolated hover intensity value.
 var _current_intensity: float = 0.0
 
@@ -116,11 +119,23 @@ func _ready() -> void:
 	assert(_shader_mat != null, "UniversalSettingHighlighter requires a ShaderMaterial.")
 	_shader_mat.set_shader_parameter(PARAM_HOVER_INTENSITY, 0.0)
 	_init_shared_styles()
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp) and not vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
+		vp.gui_focus_changed.connect(_on_gui_focus_changed)
+
+
+## Disconnects viewport focus signals on exit.
+func _exit_tree() -> void:
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp) and vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
+		vp.gui_focus_changed.disconnect(_on_gui_focus_changed)
 
 
 ## Evaluates row hover state on mouse motion events without relying on fragile child signals.
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
+		return
+	if is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad():
 		return
 
 	var active_panel: Control = _get_visible_panel()
@@ -132,9 +147,34 @@ func _input(event: InputEvent) -> void:
 	var mouse_global: Vector2 = get_global_mouse_position()
 	var matched_row: Array[Control] = _find_row_at_point(active_panel, mouse_global)
 	if not matched_row.is_empty():
-		highlight_row(matched_row)
+		_is_focus_driven = false
+		highlight_row(matched_row, false)
 		_update_shader_mouse(mouse_global)
 	elif _is_hovered:
+		clear_highlight()
+
+
+## Highlights the owning setting row when keyboard or gamepad focus enters a registered control.
+func _on_gui_focus_changed(control: Control) -> void:
+	if not is_instance_valid(control):
+		if _is_focus_driven:
+			clear_highlight()
+		return
+
+	var active_panel: Control = _get_visible_panel()
+	if active_panel == null:
+		if _is_hovered:
+			clear_highlight()
+		return
+
+	var matched_row: Array[Control] = _find_row_for_control(active_panel, control)
+	if not matched_row.is_empty():
+		_is_focus_driven = true
+		highlight_row(matched_row, true)
+	elif (
+		_is_focus_driven
+		or (is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad())
+	):
 		clear_highlight()
 
 
@@ -156,11 +196,13 @@ func register_panel(panel_root: Control) -> void:
 
 
 ## Highlights target setting row with [param controls] while keeping text and buttons in place.
-func highlight_row(controls: Array[Control]) -> void:
+func highlight_row(controls: Array[Control], use_center_spotlight: bool = false) -> void:
 	if controls.is_empty():
 		return
 	if _is_hovered and _active_row_controls == controls:
 		_update_rect_geometry()
+		if use_center_spotlight:
+			_center_shader_spotlight()
 		return
 	if not _active_row_controls.is_empty():
 		_restore_row_controls(_active_row_controls)
@@ -171,7 +213,10 @@ func highlight_row(controls: Array[Control]) -> void:
 	_update_rect_geometry()
 	_elevate_row_controls(_active_row_controls)
 	_animate_highlighter(1.0, HIGHLIGHTER_HOVER_SCALE)
-	_update_shader_mouse(get_global_mouse_position())
+	if use_center_spotlight:
+		_center_shader_spotlight()
+	else:
+		_update_shader_mouse(get_global_mouse_position())
 	row_highlighted.emit(_active_row_controls)
 
 
@@ -180,6 +225,7 @@ func clear_highlight() -> void:
 	if not _is_hovered and _active_row_controls.is_empty():
 		return
 	_is_hovered = false
+	_is_focus_driven = false
 	print("UniversalSettingHighlighter: Clearing active row highlight.")
 	_restore_row_controls(_active_row_controls)
 	_active_row_controls = []
@@ -222,6 +268,32 @@ func _find_row_at_point(panel_root: Control, mouse_global: Vector2) -> Array[Con
 			row_rect.size.x > 0.0
 			and row_rect.grow_individual(8.0, 6.0, 8.0, 6.0).has_point(mouse_global)
 		):
+			return row_controls.duplicate()
+	return empty_row
+
+
+## Finds the registered setting row containing [param target] inside [param panel_root].
+func _find_row_for_control(panel_root: Control, target: Control) -> Array[Control]:
+	var empty_row: Array[Control] = []
+	if not is_instance_valid(target) or not _panel_rows.has(panel_root):
+		return empty_row
+
+	var rows: Array = _panel_rows[panel_root]
+	for raw_row: Variant in rows:
+		if not (raw_row is Array):
+			continue
+		var raw_arr: Array = raw_row
+		var row_controls: Array[Control] = []
+		var contains_target: bool = false
+		for ctrl: Variant in raw_arr:
+			if ctrl is Control:
+				var c: Control = ctrl
+				if not is_instance_valid(c):
+					continue
+				row_controls.append(c)
+				if c == target or c.is_ancestor_of(target):
+					contains_target = true
+		if contains_target and not row_controls.is_empty():
 			return row_controls.duplicate()
 	return empty_row
 
@@ -477,6 +549,13 @@ func _update_shader_mouse(mouse_global: Vector2) -> void:
 		return
 	var local_mouse: Vector2 = get_global_transform_with_canvas().affine_inverse() * mouse_global
 	_shader_mat.set_shader_parameter(PARAM_MOUSE_POS, local_mouse)
+
+
+## Centers the shader spotlight uniform at the middle of the active row rectangle.
+func _center_shader_spotlight() -> void:
+	if _shader_mat == null:
+		return
+	_shader_mat.set_shader_parameter(PARAM_MOUSE_POS, size * 0.5)
 
 
 ## Elevates z_index on [param controls] so text and buttons stay crisp on top without shifting.

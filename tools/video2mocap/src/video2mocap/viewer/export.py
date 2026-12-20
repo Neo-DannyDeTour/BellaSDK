@@ -101,7 +101,7 @@ def serve(run_dir: str | Path, port: int = 8765, open_browser: bool = True) -> N
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=str(run_dir), **kw)
 
-        def do_POST(self):  # noqa: N802
+        def do_POST(self):
             if self.path != "/api/edits":
                 self.send_error(404)
                 return
@@ -109,7 +109,7 @@ def serve(run_dir: str | Path, port: int = 8765, open_browser: bool = True) -> N
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 res = save_edits(run_dir, body["track"], body["edits"])
                 code = 200
-            except Exception as e:  # report to the page, keep serving
+            except (KeyError, TypeError, ValueError, OSError) as e:  # report to the page, keep serving
                 res, code = {"ok": False, "error": str(e)}, 400
             payload = json.dumps(res).encode()
             self.send_response(code)

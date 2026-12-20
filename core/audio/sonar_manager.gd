@@ -14,6 +14,12 @@ const SFX_BUS_NAME: StringName = &"AccesibilitySFX"
 ## Minimum spatial distance squared (1.0m) to filter duplicate level instances.
 const SPATIAL_DEDUPLICATION_THRESHOLD_SQ: float = 1.0
 
+## Optional external audio paths for sonar ping and echo cues.
+const PING_EMITTER_SFX_PATH: String = "res://assets/sounds/ping_emitter_sound.mp3"
+const INTERACTABLE_ECHO_SFX_PATH: String = "res://assets/sounds/echo_sound.mp3"
+const WAYPOINT_ECHO_SFX_PATH: String = "res://assets/sounds/waypoint_sound.mp3"
+const HAZARD_ECHO_SFX_PATH: String = "res://assets/sounds/watch_out_hazard_sound.mp3"
+
 @export_category("Sonar Audio Streams")
 ## Sound played centered on the player when triggering a ping scan.
 @export var ping_emitter_sound: AudioStream
@@ -54,6 +60,7 @@ var _current_sweep_id: int = 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	print("SonarManager: Initializing spatial audio pool.")
+	_resolve_optional_audio_streams()
 	_setup_audio_nodes()
 
 	if not Events.sonar_ping_requested.is_connected(trigger_sonar):
@@ -65,6 +72,20 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Events.sonar_ping_requested.is_connected(trigger_sonar):
 		Events.sonar_ping_requested.disconnect(trigger_sonar)
+
+
+## Populates optional sonar audio streams via [AssetResolver] when unset.
+func _resolve_optional_audio_streams() -> void:
+	if ping_emitter_sound == null:
+		ping_emitter_sound = AssetResolver.get_audio(PING_EMITTER_SFX_PATH, &"sonar_audio")
+	if interactable_echo_sound == null:
+		interactable_echo_sound = AssetResolver.get_audio(
+			INTERACTABLE_ECHO_SFX_PATH, &"sonar_audio"
+		)
+	if waypoint_echo_sound == null:
+		waypoint_echo_sound = AssetResolver.get_audio(WAYPOINT_ECHO_SFX_PATH, &"sonar_audio")
+	if hazard_echo_sound == null:
+		hazard_echo_sound = AssetResolver.get_audio(HAZARD_ECHO_SFX_PATH, &"sonar_audio")
 
 
 ## Executes active sonar sweep centered on origin node using [method Utilities.delay_call].

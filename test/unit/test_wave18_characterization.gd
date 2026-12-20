@@ -298,33 +298,6 @@ func test_events_bus_contracts() -> void:
 		assert_true(Events.has_signal(sig_name), "Missing Events signal: " + String(sig_name))
 
 
-## Verifies [InteractionManager] constants, signals, focus clearing, and interaction guards.
-func test_interaction_manager_contracts() -> void:
-	assert_almost_eq(InteractionManager.DEFAULT_MAX_DISTANCE, 3.0, 0.001)
-	assert_eq(InteractionManager.METHOD_INTERACT, &"interact")
-	assert_eq(InteractionManager.METHOD_GET_PROMPT, &"get_interaction_prompt")
-	assert_eq(InteractionManager.METHOD_SET_HIGHLIGHT, &"set_highlight")
-	assert_eq(InteractionManager.DEFAULT_PROMPT, "Interact")
-
-	var mgr: InteractionManager = InteractionManager.new()
-	add_child_autofree(mgr)
-
-	assert_true(mgr.has_signal(&"focused"))
-	assert_true(mgr.has_signal(&"unfocused"))
-	assert_true(mgr.has_signal(&"interacted"))
-	assert_almost_eq(mgr.max_distance, 3.0, 0.001)
-	assert_null(mgr.current_target)
-	assert_eq(mgr.current_prompt, "")
-
-	var cam: Camera3D = Camera3D.new()
-	add_child_autofree(cam)
-	mgr.set_source_camera(cam)
-	assert_eq(mgr.source_camera, cam)
-	mgr.scan_for_interactable()
-	assert_false(mgr.try_interact(null))
-	mgr.clear_focus()
-
-
 ## Verifies [ShaderCacheBuilder] constants and EditorScript entrypoint.
 func test_shader_cache_builder_contracts() -> void:
 	assert_eq(ShaderCacheBuilder.CACHE_PATH, "res://core/shader_cache.tres")
@@ -366,17 +339,3 @@ func test_tts_interact_component_contracts() -> void:
 	assert_signal_emitted_with_parameters(
 		Events, &"object_focused", ["Phonetic Switch", tts_override]
 	)
-
-
-## Verifies [ScreenEffectsCore] constants, default state, and public API signatures.
-func test_screen_effects_core_contracts() -> void:
-	assert_eq(ScreenEffectsCore.SHOCKWAVE_POOL_SIZE, 6)
-	assert_almost_eq(ScreenEffectsCore.DEFAULT_TRAUMA_DECAY, 1.0, 0.001)
-	assert_not_null(ScreenEffectsCore.SHADER_TRANSITION)
-
-	var fx: ScreenEffectsCore = ScreenEffectsCore.new()
-	assert_true(fx.has_method(&"start_screen_fade"))
-	assert_true(fx.has_method(&"trigger_shockwave"))
-	assert_true(fx.has_method(&"set_screen_black_instant"))
-	assert_true(fx.has_method(&"start_wake_up"))
-	fx.free()

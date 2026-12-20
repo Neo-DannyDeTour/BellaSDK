@@ -31,6 +31,7 @@ except FileNotFoundError:
 GODOT = shutil.which("godot")
 
 
+@pytest.mark.skipif(BLENDER is None, reason="Blender not installed")
 def test_find_blender_locates_snap_or_system():
     exe = find_blender()
     assert Path(exe).exists()
@@ -126,7 +127,7 @@ def _write_minimal_glb(path: Path, gltf_dict: dict) -> Path:
 
 def _parse_head_rot_wxyz(tres_path: Path) -> np.ndarray:
     text = tres_path.read_text(encoding="utf-8")
-    m = re.search(r'type = "rotation_3d".*?keys = PackedFloat32Array\(([^)]+)\)', text, re.S)
+    m = re.search(r'type = "rotation_3d".*?keys = PackedFloat32Array\(([^)]+)\)', text, re.DOTALL)
     assert m is not None, "rotation_3d track keys not found"
     vals = np.fromstring(m.group(1), sep=",", dtype=np.float64).reshape(-1, 6)
     # Godot key layout: time, transition, x, y, z, w -> convert to wxyz
