@@ -49,7 +49,7 @@ var _basis: PackedVector3Array = PackedVector3Array()
 
 ## Schedules import execution after autoloads (including [HumanizerAPI]) finish init.
 func _initialize() -> void:
-	call_deferred("_run_import_pipeline")
+	_run_import_pipeline.call_deferred()
 
 
 ## Runs target compilation, equipment/material generation, and Humanizer smoke test.

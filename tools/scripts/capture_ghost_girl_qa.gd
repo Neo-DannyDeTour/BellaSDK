@@ -19,7 +19,7 @@ const MODE_HUMANIZER: int = 1
 
 ## Defers QA capture execution until autoloads and rendering server finish startup.
 func _initialize() -> void:
-	call_deferred("_run_capture")
+	_run_capture.call_deferred()
 
 
 ## Instantiates the preview scene, verifies rendering, captures 11 shots, and quits.

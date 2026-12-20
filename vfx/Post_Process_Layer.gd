@@ -54,6 +54,9 @@ var screen_filter_rect: ColorRect
 ## Internal cache mapping filter keys to preloaded [Shader] resources.
 var cached_shaders: Dictionary[String, Shader] = {}
 
+## Currently applied screen filter identifier ("off" when inactive).
+var active_screen_filter: String = "off"
+
 
 ## Sets layer priority, process mode, and initializes overlays and listeners.
 func _ready() -> void:
@@ -112,6 +115,15 @@ func _connect_signals() -> void:
 		Events.high_contrast_toggled.connect(set_high_contrast)
 		Events.screen_filter_changed.connect(set_screen_filter)
 		Events.film_grain_changed.connect(set_film_grain)
+		Events.photosensitivity_mode_toggled.connect(_on_photosensitivity_mode_toggled)
+
+
+## Disconnects event bus listeners when exiting the scene tree.
+func _exit_tree() -> void:
+	if not is_instance_valid(Events):
+		return
+	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 
 
 ## Updates the mode uniform on the colorblind [ShaderMaterial] and toggles visibility.
@@ -142,10 +154,23 @@ func set_screen_filter(filter_name: String) -> void:
 	if not is_instance_valid(screen_filter_rect):
 		return
 
-	var clean_filter: String = filter_name.to_lower()
+	var clean_filter: String = filter_name.strip_edges().to_lower()
 	if clean_filter == "off":
 		screen_filter_rect.material = null
 		screen_filter_rect.visible = false
+		active_screen_filter = "off"
+		return
+
+	if (
+		is_instance_valid(VisualSafetyManager)
+		and VisualSafetyManager.is_screen_filter_blocked(clean_filter)
+	):
+		print(
+			"PostProcessLayer: Blocked unsafe screen filter under photosensitivity: ", clean_filter
+		)
+		screen_filter_rect.material = null
+		screen_filter_rect.visible = false
+		active_screen_filter = "off"
 		return
 
 	if not SCREEN_FILTER_SHADERS.has(clean_filter):
@@ -158,6 +183,18 @@ func set_screen_filter(filter_name: String) -> void:
 	mat.shader = shader_res
 	screen_filter_rect.material = mat
 	screen_filter_rect.visible = true
+	active_screen_filter = clean_filter
+
+
+## Clears any currently active blocked screen filter immediately when photosensitivity enables.
+func _on_photosensitivity_mode_toggled(is_active: bool) -> void:
+	if not is_active:
+		return
+	if (
+		is_instance_valid(VisualSafetyManager)
+		and VisualSafetyManager.is_screen_filter_blocked(active_screen_filter)
+	):
+		set_screen_filter("off")
 
 
 ## Updates the grain intensity uniform on the active screen filter.

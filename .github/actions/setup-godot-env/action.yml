@@ -2,9 +2,9 @@ name: "Setup Godot Environment"
 description: "Installs and caches Godot Engine, optional export templates, and optional GUT addon"
 inputs:
   godot-version:
-    description: "Godot Engine Version"
+    description: "Optional Godot Engine version override (e.g. 4.8-stable or 4.8-rc3). Defaults to .godot-version."
     required: false
-    default: "4.8"
+    default: ""
   include-templates:
     description: "Download export templates"
     required: false
@@ -21,24 +21,92 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Resolve Godot Version
+      id: resolve-version
+      shell: bash
+      env:
+        INPUT_GODOT_VERSION: ${{ inputs.godot-version }}
+      run: |
+        set -euo pipefail
+
+        RAW_VERSION="${INPUT_GODOT_VERSION}"
+        if [[ -z "${RAW_VERSION// }" ]]; then
+          if [[ ! -f ".godot-version" ]]; then
+            echo "::error::Neither godot-version input nor .godot-version manifest was provided."
+            exit 1
+          fi
+          RAW_VERSION="$(grep -vE '^[[:space:]]*(#|$)' .godot-version | head -n 1 || true)"
+        fi
+
+        RAW_VERSION="$(printf '%s' "${RAW_VERSION}" | tr -d '\r' | xargs)"
+        if [[ -z "${RAW_VERSION}" ]]; then
+          echo "::error::Resolved Godot version is empty."
+          exit 1
+        fi
+
+        if [[ "${RAW_VERSION}" == *-* ]]; then
+          VERSION="${RAW_VERSION%%-*}"
+          CHANNEL="${RAW_VERSION#*-}"
+        else
+          VERSION="${RAW_VERSION}"
+          CHANNEL="stable"
+        fi
+
+        if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+          echo "::error::Invalid Godot version number '${VERSION}' (from '${RAW_VERSION}')."
+          exit 1
+        fi
+
+        case "${CHANNEL}" in
+          stable)
+            RELEASE_REPO="godotengine/godot"
+            ;;
+          rc*|beta*|dev*)
+            if [[ ! "${CHANNEL}" =~ ^(rc|beta|dev)[0-9]+$ ]]; then
+              echo "::error::Invalid Godot pre-release channel '${CHANNEL}' (from '${RAW_VERSION}')."
+              exit 1
+            fi
+            RELEASE_REPO="godotengine/godot-builds"
+            ;;
+          *)
+            echo "::error::Unsupported Godot release channel '${CHANNEL}' (from '${RAW_VERSION}'). Expected stable, rc*, beta*, or dev*."
+            exit 1
+            ;;
+        esac
+
+        TAG="${VERSION}-${CHANNEL}"
+        TEMPLATES_SUBDIR="${VERSION}.${CHANNEL}"
+
+        {
+          echo "version=${VERSION}"
+          echo "channel=${CHANNEL}"
+          echo "tag=${TAG}"
+          echo "release-repo=${RELEASE_REPO}"
+          echo "templates-subdir=${TEMPLATES_SUBDIR}"
+        } >> "${GITHUB_OUTPUT}"
+
+        echo "Resolved Godot ${TAG} from ${RELEASE_REPO} (templates dir: ${TEMPLATES_SUBDIR})"
+
     - name: Cache Godot Binary
       id: cache-godot
       uses: actions/cache@v4
       with:
         path: /opt/godot
-        key: ${{ runner.os }}-godot-${{ inputs.godot-version }}-stable
+        key: ${{ runner.os }}-godot-${{ steps.resolve-version.outputs.tag }}
 
     - name: Download and Install Godot Binary
       if: ${{ steps.cache-godot.outputs.cache-hit != 'true' }}
       shell: bash
       env:
-        GODOT_VERSION: ${{ inputs.godot-version }}
+        GODOT_TAG: ${{ steps.resolve-version.outputs.tag }}
+        GODOT_RELEASE_REPO: ${{ steps.resolve-version.outputs.release-repo }}
       run: |
+        set -euo pipefail
         mkdir -p /opt/godot 2>/dev/null || (sudo mkdir -p /opt/godot && sudo chown -R "$(id -u):$(id -g)" /opt/godot)
-        DOWNLOAD_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+        DOWNLOAD_URL="https://github.com/${GODOT_RELEASE_REPO}/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_linux.x86_64.zip"
         curl -fsSL "${DOWNLOAD_URL}" -o /opt/godot/godot.zip
         unzip -qo /opt/godot/godot.zip -d /opt/godot/
-        mv "/opt/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /opt/godot/godot
+        mv -f "/opt/godot/Godot_v${GODOT_TAG}_linux.x86_64" /opt/godot/godot
         chmod +x /opt/godot/godot
         rm -f /opt/godot/godot.zip
 
@@ -54,17 +122,20 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/.local/share/godot/export_templates
-        key: ${{ runner.os }}-godot-templates-${{ inputs.godot-version }}-stable
+        key: ${{ runner.os }}-godot-templates-${{ steps.resolve-version.outputs.tag }}
 
     - name: Download and Install Godot Export Templates
       if: ${{ inputs.include-templates == 'true' && steps.cache-godot-templates.outputs.cache-hit != 'true' }}
       shell: bash
       env:
-        GODOT_VERSION: ${{ inputs.godot-version }}
+        GODOT_TAG: ${{ steps.resolve-version.outputs.tag }}
+        GODOT_RELEASE_REPO: ${{ steps.resolve-version.outputs.release-repo }}
+        GODOT_TEMPLATES_SUBDIR: ${{ steps.resolve-version.outputs.templates-subdir }}
       run: |
-        TEMPLATES_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+        set -euo pipefail
+        TEMPLATES_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATES_SUBDIR}"
         mkdir -p "${HOME}/.local/share/godot/export_templates"
-        DOWNLOAD_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+        DOWNLOAD_URL="https://github.com/${GODOT_RELEASE_REPO}/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz"
         curl -fsSL "${DOWNLOAD_URL}" -o /tmp/export_templates.tpz
         rm -rf /tmp/godot-templates "${TEMPLATES_DIR}"
         unzip -q /tmp/export_templates.tpz -d /tmp/godot-templates

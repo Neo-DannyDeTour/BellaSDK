@@ -58,8 +58,16 @@ func _exit_tree() -> void:
 
 ## Triggers a psychic attack wave that spikes rapidly and decays over [param duration].
 func trigger_psychic_pulse(duration: float = 1.2, peak: float = 1.0) -> void:
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	var effect_scale: float = (
+		VisualSafetyManager.get_screen_effect_scale()
+		if is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
 	var safe_duration: float = maxf(duration, 0.1)
-	var safe_peak: float = clampf(peak, 0.0, 1.0)
+	var safe_peak: float = clampf(peak * effect_scale, 0.0, 1.0)
 	print(
 		"AdvisorPsychicEffect: pulse triggered (duration=", safe_duration, ", peak=", safe_peak, ")"
 	)
@@ -71,10 +79,15 @@ func trigger_psychic_pulse(duration: float = 1.2, peak: float = 1.0) -> void:
 	_tween = Utilities.reset_tween(self, _tween)
 	if not is_instance_valid(_tween):
 		return
-	_tween.tween_method(_set_intensity, 0.0, safe_peak, safe_duration * 0.15).set_trans(
-		Tween.TRANS_EXPO
+	var attack_ratio: float = 0.15 if strobe_allowed else 0.35
+	var decay_ratio: float = 1.0 - attack_ratio
+	var attack_trans: Tween.TransitionType = (
+		Tween.TRANS_EXPO if strobe_allowed else Tween.TRANS_SINE
 	)
-	_tween.tween_method(_set_intensity, safe_peak, 0.0, safe_duration * 0.85).set_trans(
+	_tween.tween_method(_set_intensity, 0.0, safe_peak, safe_duration * attack_ratio).set_trans(
+		attack_trans
+	)
+	_tween.tween_method(_set_intensity, safe_peak, 0.0, safe_duration * decay_ratio).set_trans(
 		Tween.TRANS_SINE
 	)
 	_tween.tween_callback(_on_effect_finished)
@@ -100,7 +113,12 @@ func set_sustained_intensity(intensity: float) -> void:
 		return
 	Utilities.safe_kill_tween(_tween)
 	_tween = null
-	var clamped: float = clampf(intensity, 0.0, 1.0)
+	var effect_scale: float = (
+		VisualSafetyManager.get_screen_effect_scale()
+		if is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
+	var clamped: float = clampf(intensity * effect_scale, 0.0, 1.0)
 	print("AdvisorPsychicEffect: sustained intensity set -> ", clamped)
 	if clamped <= 0.001:
 		_set_intensity(0.0)

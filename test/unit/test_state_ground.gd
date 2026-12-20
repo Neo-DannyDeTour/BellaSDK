@@ -187,3 +187,82 @@ func test_jump_buffered() -> void:
 		0.0001,
 		"Y velocity should be set to JUMP_VELOCITY."
 	)
+
+
+## Verifies _update_components updates footsteps without redundantly ticking interaction_scanner.
+func test_update_components_does_not_tick_interaction_scanner() -> void:
+	print("TestStateGround: test_update_components_does_not_tick_interaction_scanner() called.")
+	var spy_scanner_script: GDScript = GDScript.new()
+	spy_scanner_script.source_code = """
+extends InteractionScanner
+
+## Counts how many times process_interaction was invoked.
+var tick_count: int = 0
+
+
+## Records a tick without running scene shapecasts.
+func process_interaction(_delta: float) -> void:
+	tick_count += 1
+"""
+	spy_scanner_script.reload()
+	var raw_scanner: Variant = spy_scanner_script.new()
+	var spy_scanner: InteractionScanner = raw_scanner as InteractionScanner
+	assert_not_null(spy_scanner, "Spy InteractionScanner should instantiate.")
+	mock_player.interaction_component.interaction_scanner = spy_scanner
+	mock_player.interaction_component.add_child(spy_scanner)
+
+	var spy_fm_script: GDScript = GDScript.new()
+	spy_fm_script.source_code = """
+extends FootstepManager
+
+## Counts how many times process_surface_and_footsteps was invoked.
+var tick_count: int = 0
+
+
+## Skips parent _ready assertions for lightweight test setup.
+func _ready() -> void:
+	pass
+
+
+## Records a tick and marks ice surface active.
+func process_surface_and_footsteps(
+	_delta: float,
+	_is_grounded: bool,
+	_velocity_length: float,
+	_is_sprinting: bool,
+	_is_crouching: bool,
+	_is_on_ladder: bool = false,
+	_is_on_monkey_bar: bool = false
+) -> void:
+	tick_count += 1
+	is_on_ice = true
+"""
+	spy_fm_script.reload()
+	var raw_fm: Variant = spy_fm_script.new()
+	var spy_fm: FootstepManager = raw_fm as FootstepManager
+	assert_not_null(spy_fm, "Spy FootstepManager should instantiate.")
+	mock_player.locomotion_component.footstep_manager = spy_fm
+	mock_player.locomotion_component.add_child(spy_fm)
+
+	state_ground._update_components(
+		mock_player,
+		mock_player.locomotion_component,
+		mock_player.interaction_component,
+		0.016,
+		Vector2.ZERO
+	)
+
+	assert_eq(
+		int(spy_scanner.get("tick_count")),
+		0,
+		"StateGround._update_components must not tick InteractionScanner."
+	)
+	assert_eq(
+		int(spy_fm.get("tick_count")),
+		1,
+		"StateGround._update_components should still update FootstepManager."
+	)
+	assert_true(
+		mock_player.locomotion_component.on_ice,
+		"StateGround._update_components should still sync on_ice from FootstepManager."
+	)

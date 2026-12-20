@@ -60,8 +60,7 @@ placeholder_text = "Save Name"
 [node name="DateLabel" type="Label" parent="MarginContainer/HBoxContainer/VBoxContainer/VBoxContainer2" unique_id=2042154245]
 unique_name_in_owner = true
 layout_mode = 2
-text = "10/24/2026 14:00
-"
+text = "10/24/2026 14:00"
 
 [node name="FavButton" type="Button" parent="MarginContainer/HBoxContainer/VBoxContainer/VBoxContainer2" unique_id=1192480349]
 unique_name_in_owner = true
@@ -75,8 +74,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 0)
 layout_mode = 2
 size_flags_horizontal = 5
-text = "Load
-"
+text = "Load"
 
 [node name="DeleteButton" type="Button" parent="MarginContainer/HBoxContainer/VBoxContainer/VBoxContainer2" unique_id=190442480]
 unique_name_in_owner = true

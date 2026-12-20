@@ -35,8 +35,7 @@ var _has_hover: bool = false
 var _hover_snapped_pipe: bool = false
 
 var _preview_pipe: MolotokPipe = null
-var _overlay_mesh_inst: MeshInstance3D = null
-var _overlay_mat: StandardMaterial3D = null
+var _overlay: MolotokOverlayHelper = MolotokOverlayHelper.new(&"MolotokPipeOverlay")
 
 var _extrude_dragging: bool = false
 var _extrude_pipe: MolotokPipe = null
@@ -60,7 +59,7 @@ func set_active(active: bool) -> void:
 	if not active:
 		_cancel_extrude_drag(true)
 		_reset_draw_state()
-		_clear_overlay()
+		_overlay.clear()
 		_has_hover = false
 		_hover_snapped_pipe = false
 	_active = active
@@ -81,7 +80,7 @@ func cancel() -> void:
 	var had_drag: bool = _extrude_dragging or _drawing
 	_cancel_extrude_drag(true)
 	_reset_draw_state()
-	_clear_overlay()
+	_overlay.clear()
 	_has_hover = false
 	_hover_snapped_pipe = false
 	if not had_drag and _active:
@@ -94,7 +93,7 @@ func cleanup() -> void:
 	_cancel_extrude_drag(true)
 	_reset_draw_state()
 	_free_preview_pipe()
-	_clear_overlay()
+	_overlay.clear()
 	_active = false
 	_has_hover = false
 	_hover_snapped_pipe = false
@@ -704,15 +703,15 @@ func _free_preview_pipe() -> void:
 ## Rebuilds the 3D [ImmediateMesh] polyline and point-marker overlay.
 func _redraw_overlay(edited_root: Node) -> void:
 	if (not _active and not _extrude_dragging) or not is_instance_valid(edited_root):
-		_clear_overlay()
+		_overlay.clear()
 		return
 
 	var has_content: bool = _extrude_dragging or _drawing or _has_hover
 	if not has_content:
-		_clear_overlay()
+		_overlay.clear()
 		return
 
-	var mesh_inst: MeshInstance3D = _ensure_overlay_node(edited_root)
+	var mesh_inst: MeshInstance3D = _overlay.ensure_node(edited_root)
 	var imm: ImmediateMesh = mesh_inst.mesh as ImmediateMesh
 	if not is_instance_valid(imm):
 		imm = ImmediateMesh.new()
@@ -724,85 +723,34 @@ func _redraw_overlay(edited_root: Node) -> void:
 		inv_xf = (edited_root as Node3D).global_transform.affine_inverse()
 
 	var has_lines: bool = false
-	imm.surface_begin(Mesh.PRIMITIVE_LINES, _get_overlay_material())
+	imm.surface_begin(Mesh.PRIMITIVE_LINES, _overlay.get_material())
 
 	if _extrude_dragging:
 		var a_local: Vector3 = inv_xf * _extrude_anchor_world
 		var b_local: Vector3 = inv_xf * _extrude_target_world
-		_emit_line(imm, a_local, b_local, COLOR_EXTRUDE)
+		MolotokOverlayHelper.emit_line(imm, a_local, b_local, COLOR_EXTRUDE)
 		var end_col: Color = COLOR_SNAP_JUNCTION if _hover_snapped_pipe else COLOR_EXTRUDE
-		_emit_cross(imm, b_local, POINT_MARKER_RADIUS, end_col)
+		MolotokOverlayHelper.emit_cross(imm, b_local, POINT_MARKER_RADIUS, end_col)
 		has_lines = true
 	else:
 		var count: int = _draw_points.size()
 		for idx: int in range(count):
 			var pt_local: Vector3 = inv_xf * _draw_points[idx]
-			_emit_cross(imm, pt_local, POINT_MARKER_RADIUS, COLOR_POLYLINE)
+			MolotokOverlayHelper.emit_cross(imm, pt_local, POINT_MARKER_RADIUS, COLOR_POLYLINE)
 			has_lines = true
 			if idx + 1 < count:
 				var next_local: Vector3 = inv_xf * _draw_points[idx + 1]
-				_emit_line(imm, pt_local, next_local, COLOR_POLYLINE)
+				MolotokOverlayHelper.emit_line(imm, pt_local, next_local, COLOR_POLYLINE)
 		if _has_hover:
 			var hover_local: Vector3 = inv_xf * _hover_point
 			var hover_col: Color = COLOR_SNAP_JUNCTION if _hover_snapped_pipe else COLOR_PREVIEW_SEG
-			_emit_cross(imm, hover_local, POINT_MARKER_RADIUS, hover_col)
+			MolotokOverlayHelper.emit_cross(imm, hover_local, POINT_MARKER_RADIUS, hover_col)
 			has_lines = true
 			if _drawing and count > 0:
 				var tail_local: Vector3 = inv_xf * _draw_points[count - 1]
-				_emit_line(imm, tail_local, hover_local, COLOR_PREVIEW_SEG)
+				MolotokOverlayHelper.emit_line(imm, tail_local, hover_local, COLOR_PREVIEW_SEG)
 
 	if has_lines:
 		imm.surface_end()
 	else:
 		imm.clear_surfaces()
-
-
-## Emits one colored line segment into [param imm].
-func _emit_line(imm: ImmediateMesh, a: Vector3, b: Vector3, color: Color) -> void:
-	imm.surface_set_color(color)
-	imm.surface_add_vertex(a)
-	imm.surface_set_color(color)
-	imm.surface_add_vertex(b)
-
-
-## Emits a 3-axis cross marker of radius [param radius] centered at [param center].
-func _emit_cross(imm: ImmediateMesh, center: Vector3, radius: float, color: Color) -> void:
-	_emit_line(imm, center - Vector3(radius, 0.0, 0.0), center + Vector3(radius, 0.0, 0.0), color)
-	_emit_line(imm, center - Vector3(0.0, radius, 0.0), center + Vector3(0.0, radius, 0.0), color)
-	_emit_line(imm, center - Vector3(0.0, 0.0, radius), center + Vector3(0.0, 0.0, radius), color)
-
-
-## Ensures the temporary 3D overlay [MeshInstance3D] exists under [param edited_root].
-func _ensure_overlay_node(edited_root: Node) -> MeshInstance3D:
-	if is_instance_valid(_overlay_mesh_inst):
-		if _overlay_mesh_inst.get_parent() == edited_root:
-			return _overlay_mesh_inst
-		_clear_overlay()
-	var inst: MeshInstance3D = MeshInstance3D.new()
-	inst.name = &"MolotokPipeOverlay"
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	inst.mesh = ImmediateMesh.new()
-	edited_root.add_child(inst)
-	_overlay_mesh_inst = inst
-	return inst
-
-
-## Frees the temporary 3D overlay [MeshInstance3D].
-func _clear_overlay() -> void:
-	if is_instance_valid(_overlay_mesh_inst):
-		var parent_node: Node = _overlay_mesh_inst.get_parent()
-		if is_instance_valid(parent_node):
-			parent_node.remove_child(_overlay_mesh_inst)
-		_overlay_mesh_inst.queue_free()
-	_overlay_mesh_inst = null
-
-
-## Returns or creates the unshaded vertex-colored overlay line material.
-func _get_overlay_material() -> StandardMaterial3D:
-	if is_instance_valid(_overlay_mat):
-		return _overlay_mat
-	_overlay_mat = StandardMaterial3D.new()
-	_overlay_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_overlay_mat.vertex_color_use_as_albedo = true
-	_overlay_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return _overlay_mat

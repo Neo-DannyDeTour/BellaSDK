@@ -171,9 +171,96 @@ func _ready() -> void:
 	if swim_val is bool:
 		is_infinite_swim = swim_val
 
+	_resolve_optional_hud_textures()
 	_initialize_indicators()
 	_initialize_hearts()
 	_connect_signals()
+
+
+## Lazily loads optional status HUD icons and heart atlas via [AssetResolver].
+func _resolve_optional_hud_textures() -> void:
+	if hearts_atlas == null:
+		hearts_atlas = (
+			AssetResolver
+			. get_texture(
+				"res://assets/images/UI/bella_hearts_atlas.png",
+				&"ui_textures",
+				Color(0.85, 0.2, 0.25, 1.0),
+				Vector2i(128, 32),
+			)
+		)
+
+	var keycard_paths: Dictionary[StringName, String] = {
+		&"G": "res://assets/images/icon_keycard_g.png",
+		&"L": "res://assets/images/icon_keycard_l.png",
+		&"R": "res://assets/images/icon_keycard_r.png",
+	}
+	for card_key: StringName in keycard_paths.keys():
+		if not card_textures.has(card_key) or card_textures[card_key] == null:
+			card_textures[card_key] = AssetResolver.get_texture(
+				keycard_paths[card_key],
+				&"ui_textures",
+				Color(0.85, 0.78, 0.3, 1.0),
+				Vector2i(32, 32)
+			)
+
+	_apply_debuff_textures(
+		"VBoxContainer/SprintDebuff",
+		"SprintIcon",
+		"res://assets/images/UI_icon_boot_sprint.png",
+		Color(0.95, 0.75, 0.25, 1.0),
+	)
+	_apply_debuff_textures(
+		"VBoxContainer/SteamDebuff",
+		"SteamIcon",
+		"res://assets/images/UI_icon_steam_damage.jpeg",
+		Color(0.85, 0.85, 0.9, 1.0),
+	)
+	_apply_debuff_textures(
+		"VBoxContainer/FireDebuff",
+		"FireIcon",
+		"res://assets/images/UI_icon_fire_damage.jpeg",
+		Color(0.95, 0.35, 0.15, 1.0),
+	)
+	_apply_debuff_textures(
+		"VBoxContainer/ImmobilizeDebuff",
+		"MoveIcon",
+		"res://assets/images/UI_Icon_Boot_Move.png",
+		Color(0.75, 0.45, 0.25, 1.0),
+	)
+	_apply_debuff_textures(
+		"VBoxContainer/IceDebuff",
+		"IceIcon",
+		"res://assets/images/UI_Icon_Boot_Ice.png",
+		Color(0.45, 0.8, 1.0, 1.0),
+	)
+	_apply_debuff_textures(
+		"VBoxContainer/SwimDebuff",
+		"SwimIcon",
+		"res://assets/images/UI_Icon_Swimming.jpeg",
+		Color(0.25, 0.65, 0.95, 1.0),
+	)
+
+
+## Applies optional icon, bar, and border textures to a debuff widget slot when unset.
+func _apply_debuff_textures(
+	slot_path: String, icon_name: String, asset_path: String, fallback_color: Color
+) -> void:
+	var slot: Node = get_node_or_null(slot_path)
+	if not is_instance_valid(slot):
+		return
+	var tex: Texture2D = AssetResolver.get_texture(
+		asset_path, &"ui_textures", fallback_color, Vector2i(32, 32)
+	)
+	var icon_rect: TextureRect = slot.get_node_or_null(icon_name) as TextureRect
+	if is_instance_valid(icon_rect) and icon_rect.texture == null:
+		icon_rect.texture = tex
+	var bar: TextureProgressBar = slot.get_node_or_null("DebuffBar") as TextureProgressBar
+	if is_instance_valid(bar) and bar.texture_progress == null:
+		bar.texture_progress = tex
+	var border: NinePatchRect = slot.get_node_or_null("BorderOverlay") as NinePatchRect
+	if is_instance_valid(border) and border.texture == null:
+		border.texture = tex
 
 
 ## Disconnects global event bus signals when leaving the scene tree.

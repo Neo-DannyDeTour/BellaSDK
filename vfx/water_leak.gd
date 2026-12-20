@@ -7,8 +7,6 @@ extends Node3D
 const PARAM_LEAK_COLOR: StringName = &"leak_color"
 ## Shader instance parameter key for particle camera billboarding toggle.
 const PARAM_IS_BILLBOARD: StringName = &"is_billboard"
-## Deferred method name for coalescing ballistic raycast updates.
-const METHOD_UPDATE_ARC: StringName = &"_update_arc"
 ## Number of linear segments used to approximate the parabolic trajectory.
 const ARC_STEPS: int = 8
 ## Maximum lifetime in seconds simulated along the ballistic arc before miss fallback.
@@ -36,7 +34,7 @@ const PLAYER_COLLISION_MASK: int = CollisionLayers.MASK_PLAYER
 		leak_speed = clamped
 		if is_inside_tree():
 			_apply_speed()
-			call_deferred(METHOD_UPDATE_ARC)
+			_update_arc.call_deferred()
 
 ## Total particle count distributed proportionally across stream, mist, and splash emitters.
 @export_range(12, 2048, 1) var leak_amount: int = 256:
@@ -201,7 +199,7 @@ func _queue_arc_update() -> void:
 	if _arc_update_queued:
 		return
 	_arc_update_queued = true
-	call_deferred(METHOD_UPDATE_ARC)
+	_update_arc.call_deferred()
 
 
 ## Solves the 8-step ballistic parabola against Layer 1 Environment and positions [ImpactSplash].

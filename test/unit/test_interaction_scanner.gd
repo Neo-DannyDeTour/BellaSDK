@@ -77,3 +77,43 @@ func test_setup_master_link() -> void:
 	if master_val is PlayerInteractionComponent:
 		master_node = master_val
 	assert_eq(master_node, master, "Scanner should properly link its Master reference.")
+
+
+## Verifies single-caller ticking from PlayerInteractionComponent scans at 10 Hz.
+func test_single_caller_scans_at_10hz() -> void:
+	print("TestInteractionScanner: Executing test_single_caller_scans_at_10hz().")
+	var spy_script: GDScript = GDScript.new()
+	spy_script.source_code = """
+extends InteractionScanner
+
+## Counts completed scan sweeps triggered by scan_interval.
+var scan_count: int = 0
+
+
+## Avoids touching scene ShapeCast3D during unit test.
+func _update_dynamic_reach() -> void:
+	pass
+
+
+## Counts each throttled scan sweep and returns no target.
+func _get_interactable_component_at_shapecast() -> Node:
+	scan_count += 1
+	return null
+"""
+	spy_script.reload()
+	var raw_spy: Variant = spy_script.new()
+	var spy_scanner: InteractionScanner = raw_spy as InteractionScanner
+	assert_not_null(spy_scanner, "Spy InteractionScanner should instantiate.")
+	add_child_autofree(spy_scanner)
+
+	var master: PlayerInteractionComponent = PlayerInteractionComponent.new()
+	master.interaction_scanner = spy_scanner
+	add_child_autofree(master)
+	spy_scanner.setup_master_link(master)
+
+	var delta_50hz: float = 0.02
+	for _i: int in range(50):
+		master.process_interaction(delta_50hz)
+
+	var scans: int = int(spy_scanner.get("scan_count"))
+	assert_eq(scans, 10, "Single caller with scan_interval=0.1 should scan at 10 Hz over 1s.")

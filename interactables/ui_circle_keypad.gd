@@ -17,12 +17,12 @@ signal puzzle_failed(damage: int)
 ## Kenney input prompt icon directory.
 const ICON_BASE_PATH: String = "res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/"
 
-## Preloaded key prompt textures keyed by uppercase WASD character.
-const KEY_ICONS: Dictionary[String, Texture2D] = {
-	"W": preload("res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/keyboard_w.png"),
-	"A": preload("res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/keyboard_a.png"),
-	"S": preload("res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/keyboard_s.png"),
-	"D": preload("res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/keyboard_d.png"),
+## Optional key prompt texture paths keyed by uppercase WASD character.
+const KEY_ICON_PATHS: Dictionary[String, String] = {
+	"W": ICON_BASE_PATH + "keyboard_w.png",
+	"A": ICON_BASE_PATH + "keyboard_a.png",
+	"S": ICON_BASE_PATH + "keyboard_s.png",
+	"D": ICON_BASE_PATH + "keyboard_d.png",
 }
 
 ## Target stages required to solve puzzle.
@@ -177,7 +177,10 @@ func _pick_random_challenge() -> void:
 	active_key = key_candidates.pick_random()
 	print("UICircleTimingKeypad: Target: ", target_radius, " Key: ", active_key)
 
-	var raw_tex: Variant = KEY_ICONS.get(active_key)
+	var icon_path: String = KEY_ICON_PATHS.get(active_key, "")
+	var raw_tex: Resource = (
+		AssetResolver.try_load(icon_path, &"ui_input_prompts") if not icon_path.is_empty() else null
+	)
 	var found_tex: Texture2D = raw_tex as Texture2D if raw_tex is Texture2D else null
 
 	if found_tex != null:
