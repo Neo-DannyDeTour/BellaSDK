@@ -2,9 +2,11 @@
 class_name TestMolotok
 extends GutTest
 
-## All seventeen GDScript files comprising the Molotok editor plugin.
+## All nineteen GDScript files comprising the Molotok editor plugin.
 const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_grid_math.gd",
+	"res://addons/molotok/molotok_geometry_utils.gd",
+	"res://addons/molotok/molotok_overlay_helper.gd",
 	"res://addons/molotok/molotok_catalog.gd",
 	"res://addons/molotok/molotok_thumbnail_renderer.gd",
 	"res://addons/molotok/molotok_shortcuts.gd",
@@ -1539,6 +1541,209 @@ func test_molotok_shortcuts_flip_thicken_and_dock_tooltips() -> void:
 		dock._quick_thicken_btn.tooltip_text.contains("Shift+T"),
 		"Quick Thicken tooltip should reflect rebound shortcut."
 	)
+
+
+## Verifies MolotokGeometryUtils VHACD decomposition, collider pruning, triangle orientation,
+## and typed dictionary readers.
+func test_geometry_utils_helpers() -> void:
+	# get_float & get_int
+	var sample_dict: Dictionary = {
+		"f_val": 2.5,
+		"i_val": 7,
+		"str_val": "bad",
+		"null_val": null,
+	}
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "f_val", -1.0),
+		2.5,
+		0.0001,
+		"get_float should return float value."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "i_val", -1.0),
+		7.0,
+		0.0001,
+		"get_float should coerce int to float."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "missing", 3.25),
+		3.25,
+		0.0001,
+		"get_float should return fallback for missing key."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "str_val", 1.5),
+		1.5,
+		0.0001,
+		"get_float should return fallback for non-numeric value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "i_val", -1),
+		7,
+		"get_int should return int value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "f_val", -1),
+		2,
+		"get_int should coerce float to int."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "missing", 9),
+		9,
+		"get_int should return fallback for missing key."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "null_val", 4),
+		4,
+		"get_int should return fallback for non-numeric value."
+	)
+
+	# orient_triangle: degenerate, aligned, and flipped
+	var degen: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
+		Vector3.ZERO, Vector3(1.0, 0.0, 0.0), Vector3(2.0, 0.0, 0.0), Vector3.UP
+	)
+	assert_true(degen.is_empty(), "Collinear triangle should be rejected as degenerate.")
+
+	var v0: Vector3 = Vector3.ZERO
+	var v1: Vector3 = Vector3(1.0, 0.0, 0.0)
+	var v2: Vector3 = Vector3(0.0, 0.0, 1.0)
+	var aligned: PackedVector3Array = MolotokGeometryUtils.orient_triangle(v0, v1, v2, Vector3.UP)
+	assert_eq(aligned.size(), 4, "Valid oriented triangle should return [p0, p1, p2, norm].")
+	assert_eq(aligned[0], v0, "Aligned triangle keeps v0.")
+	assert_eq(aligned[1], v1, "Aligned triangle keeps v1.")
+	assert_eq(aligned[2], v2, "Aligned triangle keeps v2.")
+	assert_gt(aligned[3].dot(Vector3.UP), 0.99, "Aligned normal should point +Y.")
+
+	var flipped: PackedVector3Array = MolotokGeometryUtils.orient_triangle(v0, v1, v2, Vector3.DOWN)
+	assert_eq(flipped.size(), 4, "Flipped triangle should return [p0, p1, p2, norm].")
+	assert_eq(flipped[0], v0, "Flipped triangle keeps v0.")
+	assert_eq(flipped[1], v2, "Flipped triangle swaps p1 to v2.")
+	assert_eq(flipped[2], v1, "Flipped triangle swaps p2 to v1.")
+	assert_gt(flipped[3].dot(Vector3.DOWN), 0.99, "Flipped normal should point -Y.")
+
+	# decompose_convex_shapes_vhacd: null guard and concave mesh decomposition
+	assert_true(
+		MolotokGeometryUtils.decompose_convex_shapes_vhacd(null).is_empty(),
+		"Null mesh should return empty shape array."
+	)
+	var arch_brush: MolotokBrush = (
+		MolotokPrimitives
+		. create_brush(
+			MolotokPrimitives.ShapeType.ARCH,
+			{"width": 3.0, "height": 3.0, "depth": 0.5, "arch_width": 1.6, "arch_height": 2.0},
+		)
+	)
+	var arch_mi: MeshInstance3D = arch_brush.get_node_or_null("BrushMesh") as MeshInstance3D
+	assert_not_null(arch_mi, "Arch brush should build a BrushMesh child.")
+	var arch_mesh: ArrayMesh = arch_mi.mesh as ArrayMesh
+	var vhacd_shapes: Array[Shape3D] = MolotokGeometryUtils.decompose_convex_shapes_vhacd(arch_mesh)
+	assert_gt(vhacd_shapes.size(), 0, "VHACD decomposition should produce convex shapes.")
+	for shape: Shape3D in vhacd_shapes:
+		assert_true(
+			shape is ConvexPolygonShape3D, "VHACD output shapes must be ConvexPolygonShape3D only."
+		)
+	arch_brush.free()
+
+	# prune_stale_colliders: out-of-tree frees immediately
+	var out_parent: Node3D = Node3D.new()
+	for idx: int in range(3):
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.name = StringName("PipeCol_%d" % idx)
+		out_parent.add_child(cs)
+	var stale_out: Node = out_parent.get_node("PipeCol_2")
+	MolotokGeometryUtils.prune_stale_colliders(out_parent, "PipeCol_", 1)
+	assert_eq(out_parent.get_child_count(), 1, "Out-of-tree prune should keep PipeCol_0 only.")
+	assert_not_null(out_parent.get_node_or_null("PipeCol_0"), "PipeCol_0 should remain.")
+	assert_false(is_instance_valid(stale_out), "Out-of-tree stale node should be freed.")
+	out_parent.free()
+
+	# prune_stale_colliders: in-tree uses queue_free()
+	var in_parent: Node3D = Node3D.new()
+	add_child_autofree(in_parent)
+	for idx: int in range(3):
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.name = StringName("BrushCol_%d" % idx)
+		in_parent.add_child(cs)
+	var stale_in_1: Node = in_parent.get_node("BrushCol_1")
+	var stale_in_2: Node = in_parent.get_node("BrushCol_2")
+	MolotokGeometryUtils.prune_stale_colliders(in_parent, "BrushCol_", 1)
+	assert_eq(in_parent.get_child_count(), 1, "In-tree prune should remove BrushCol_1 and 2.")
+	assert_true(
+		stale_in_1.is_queued_for_deletion(),
+		"In-tree stale collider BrushCol_1 should be queued for deletion."
+	)
+	assert_true(
+		stale_in_2.is_queued_for_deletion(),
+		"In-tree stale collider BrushCol_2 should be queued for deletion."
+	)
+
+
+## Verifies MolotokOverlayHelper node lifecycle, material caching, and line/cross emission.
+func test_overlay_helper_lifecycle_and_emission() -> void:
+	var helper: MolotokOverlayHelper = MolotokOverlayHelper.new(&"MolotokPipeOverlay")
+	var root_a: Node3D = Node3D.new()
+	var root_b: Node3D = Node3D.new()
+	add_child_autofree(root_a)
+	add_child_autofree(root_b)
+
+	var node_a: MeshInstance3D = helper.ensure_node(root_a)
+	assert_not_null(node_a, "ensure_node should create a MeshInstance3D under root_a.")
+	assert_eq(node_a.name, &"MolotokPipeOverlay", "Overlay node should use configured name.")
+	assert_eq(
+		node_a.cast_shadow,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"Overlay node should disable shadow casting."
+	)
+	assert_true(node_a.mesh is ImmediateMesh, "Overlay node mesh should be ImmediateMesh.")
+	assert_eq(
+		helper.ensure_node(root_a),
+		node_a,
+		"Repeated ensure_node on same parent should reuse existing MeshInstance3D."
+	)
+
+	var node_b: MeshInstance3D = helper.ensure_node(root_b)
+	assert_ne(node_b, node_a, "Changing parent should recreate overlay under new root.")
+	assert_eq(node_b.get_parent(), root_b, "New overlay should be attached to root_b.")
+	assert_null(root_a.get_node_or_null("MolotokPipeOverlay"), "Old overlay should leave root_a.")
+
+	var mat1: StandardMaterial3D = helper.get_material()
+	var mat2: StandardMaterial3D = helper.get_material()
+	assert_not_null(mat1, "get_material should create a StandardMaterial3D.")
+	assert_eq(mat1, mat2, "get_material should cache and return the same instance.")
+	assert_eq(mat1.shading_mode, BaseMaterial3D.SHADING_MODE_UNSHADED, "Material must be unshaded.")
+	assert_true(mat1.vertex_color_use_as_albedo, "Material must use vertex color as albedo.")
+	assert_eq(
+		mat1.transparency,
+		BaseMaterial3D.TRANSPARENCY_ALPHA,
+		"Material must enable alpha transparency."
+	)
+
+	var imm: ImmediateMesh = node_b.mesh as ImmediateMesh
+	imm.clear_surfaces()
+	imm.surface_begin(Mesh.PRIMITIVE_LINES, mat1)
+	MolotokOverlayHelper.emit_line(imm, Vector3.ZERO, Vector3.RIGHT, Color.RED)
+	MolotokOverlayHelper.emit_cross(imm, Vector3(1.0, 2.0, 3.0), 0.1, Color.GREEN)
+	imm.surface_end()
+
+	assert_eq(imm.get_surface_count(), 1, "ImmediateMesh should have 1 line surface.")
+	var arrays: Array = imm.surface_get_arrays(0)
+	var raw_verts: Variant = arrays[Mesh.ARRAY_VERTEX]
+	assert_true(raw_verts is PackedVector3Array, "Line surface should expose vertex array.")
+	var verts: PackedVector3Array = (
+		raw_verts if raw_verts is PackedVector3Array else PackedVector3Array()
+	)
+	assert_eq(verts.size(), 8, "1 line (2 verts) + 1 cross (6 verts) should emit 8 vertices.")
+
+	helper.clear()
+	assert_null(root_b.get_node_or_null("MolotokPipeOverlay"), "clear() should detach overlay.")
+	assert_true(node_b.is_queued_for_deletion(), "clear() on in-tree overlay should queue_free it.")
+
+	# Out-of-tree clear() should free immediately
+	var off_root: Node3D = Node3D.new()
+	var off_node: MeshInstance3D = helper.ensure_node(off_root)
+	helper.clear()
+	assert_false(is_instance_valid(off_node), "clear() on out-of-tree overlay should free it.")
+	off_root.free()
 
 
 ## Asserts all CollisionShape3D children on [param body] are ConvexPolygonShape3D only.
