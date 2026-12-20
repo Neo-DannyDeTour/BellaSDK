@@ -14,6 +14,28 @@ const TRACKED_GROUPS: Array[StringName] = [
 	&"cover",
 ]
 
+## Saved global autoload VisionAssistManager.is_active state restored after each test.
+var _saved_autoload_is_active: bool = false
+
+## Saved global autoload VisionAssistManager.diorama_preview_active state restored after each test.
+var _saved_autoload_diorama_active: bool = false
+
+
+## Isolates each test from global VisionAssistManager autoload state left by prior suites.
+func before_each() -> void:
+	if is_instance_valid(VisionAssistManager):
+		_saved_autoload_is_active = bool(VisionAssistManager.get(&"is_active"))
+		_saved_autoload_diorama_active = bool(VisionAssistManager.get(&"diorama_preview_active"))
+		VisionAssistManager.set(&"is_active", false)
+		VisionAssistManager.set(&"diorama_preview_active", false)
+
+
+## Restores global VisionAssistManager autoload flags after each test.
+func after_each() -> void:
+	if is_instance_valid(VisionAssistManager):
+		VisionAssistManager.set(&"is_active", _saved_autoload_is_active)
+		VisionAssistManager.set(&"diorama_preview_active", _saved_autoload_diorama_active)
+
 
 ## Benchmark measuring execution time of toggling vision assist on and off.
 func test_vision_assist_toggled_benchmark() -> void:
