@@ -305,6 +305,12 @@ func _on_visibility_changed() -> void:
 	):
 		controls_panel.call(&"cancel_remapping", false)
 	_evaluate_diorama_state()
+	if is_visible_in_tree() and is_instance_valid(_current_panel):
+		if is_instance_valid(UIFocusManager):
+			var vp: Viewport = get_viewport()
+			var owner: Control = vp.gui_get_focus_owner() if is_instance_valid(vp) else null
+			if not is_instance_valid(owner) or not is_ancestor_of(owner):
+				UIFocusManager.focus_first_valid(_current_panel)
 
 
 ## Switches the active category tab and updates diorama routing.
@@ -329,6 +335,8 @@ func _on_tab_pressed(active_panel: Panel) -> void:
 	_update_reset_button_visibility()
 	_route_diorama_view(active_panel)
 	_evaluate_diorama_state()
+	if is_visible_in_tree() and is_instance_valid(UIFocusManager):
+		UIFocusManager.focus_first_valid(active_panel)
 
 
 ## Shows the Reset Defaults button on tabs that support resetting (Video and Controls).

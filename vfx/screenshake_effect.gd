@@ -1,5 +1,5 @@
 @tool
-## Trigger volume requesting camera trauma through [ScreenEffectsCore].
+## Trigger volume requesting camera trauma through [Events].
 class_name ScreenshakeEffect
 extends EditorVolumeArea3D
 
@@ -7,7 +7,7 @@ extends EditorVolumeArea3D
 ## Dictates whether the screen shake triggers once or repetitively.
 @export var trigger_once: bool = true
 
-## Peak trauma intensity requested from [ScreenEffectsCore].
+## Peak trauma intensity requested via [Events].
 @export_range(0.0, 16.0) var shake_intensity: float = 4.0
 
 ## Duration in seconds of sustained screen shake trauma.

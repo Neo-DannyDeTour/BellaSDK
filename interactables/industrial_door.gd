@@ -57,12 +57,16 @@ const GROUP_PLAYER: StringName = &"player"
 
 ## Compiled spatial surface shader for door visuals.
 const SHADER_MAIN: Shader = preload("res://shaders/industrial_door.gdshader")
-## Generated albedo texture map for industrial door.
-const TEX_ALBEDO: Texture2D = preload("res://assets/textures/door/door_albedo.png")
-## Generated packed ORM texture map (R: AO, G: Roughness, B: Metallic).
-const TEX_ORM: Texture2D = preload("res://assets/textures/door/door_orm.png")
-## Generated normal texture map for industrial door surface.
-const TEX_NORMAL: Texture2D = preload("res://assets/textures/door/door_normal.png")
+## Optional albedo texture map path for industrial door.
+const TEX_ALBEDO_PATH: String = "res://assets/textures/door/door_albedo.png"
+## Optional packed ORM texture map path (R: AO, G: Roughness, B: Metallic).
+const TEX_ORM_PATH: String = "res://assets/textures/door/door_orm.png"
+## Optional normal texture map path for industrial door surface.
+const TEX_NORMAL_PATH: String = "res://assets/textures/door/door_normal.png"
+## Optional audio stream path played when attempting to interact with a locked door.
+const DEFAULT_LOCKED_SFX_PATH: String = "res://assets/sounds/18_LightSwitch.wav"
+## Optional audio stream path played when the door swings open or closed.
+const DEFAULT_OPEN_SFX_PATH: String = "res://assets/sounds/7_Door.wav"
 
 ## Tracks whether the door leaf is currently in an opened state.
 @export var is_open: bool = false
@@ -71,9 +75,9 @@ const TEX_NORMAL: Texture2D = preload("res://assets/textures/door/door_normal.pn
 ## Governs directional swing behavior relative to player approach angle.
 @export var swing_mode: SwingMode = SwingMode.AWAY_FROM_PLAYER
 ## Audio stream played when attempting to interact with a locked door.
-@export var locked_sfx: AudioStream = preload("res://assets/sounds/18_LightSwitch.wav")
+@export var locked_sfx: AudioStream = null
 ## Audio stream played when the door swings open or closed.
-@export var open_sfx: AudioStream = preload("res://assets/sounds/7_Door.wav")
+@export var open_sfx: AudioStream = null
 
 ## Active tween handling door swing interpolation.
 var _tween: Tween = null
@@ -91,6 +95,10 @@ var _deadbolt_knob: MeshInstance3D = null
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	if locked_sfx == null:
+		locked_sfx = AssetResolver.get_audio(DEFAULT_LOCKED_SFX_PATH, &"interactables_audio")
+	if open_sfx == null:
+		open_sfx = AssetResolver.get_audio(DEFAULT_OPEN_SFX_PATH, &"interactables_audio")
 	_ensure_material()
 	_rebuild_hierarchy()
 	assert(_leaf_body != null, "DoorLeaf AnimatableBody3D failed to initialize.")
@@ -191,9 +199,33 @@ func _ensure_material() -> void:
 		return
 	_shared_material = ShaderMaterial.new()
 	_shared_material.shader = SHADER_MAIN
-	_shared_material.set_shader_parameter(PARAM_ALBEDO_TEX, TEX_ALBEDO)
-	_shared_material.set_shader_parameter(PARAM_ORM_TEX, TEX_ORM)
-	_shared_material.set_shader_parameter(PARAM_NORMAL_TEX, TEX_NORMAL)
+	(
+		_shared_material
+		. set_shader_parameter(
+			PARAM_ALBEDO_TEX,
+			AssetResolver.get_texture(
+				TEX_ALBEDO_PATH, &"door_textures", Color(0.42, 0.46, 0.50, 1.0), Vector2i(16, 16)
+			),
+		)
+	)
+	(
+		_shared_material
+		. set_shader_parameter(
+			PARAM_ORM_TEX,
+			AssetResolver.get_texture(
+				TEX_ORM_PATH, &"door_textures", Color(1.0, 0.6, 0.35, 1.0), Vector2i(16, 16)
+			),
+		)
+	)
+	(
+		_shared_material
+		. set_shader_parameter(
+			PARAM_NORMAL_TEX,
+			AssetResolver.get_texture(
+				TEX_NORMAL_PATH, &"door_textures", Color(0.5, 0.5, 1.0, 1.0), Vector2i(16, 16)
+			),
+		)
+	)
 
 
 ## Builds or locates the Frame and Hinged Leaf nodes cleanly.

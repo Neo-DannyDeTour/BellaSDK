@@ -4,10 +4,12 @@
 [ext_resource type="AudioStream" uid="uid://c28fbgq1hlnvx" path="res://assets/images/loading_screens/bella_wrench_loading_frames/bella_wrench_sound.ogg" id="2_473av"]
 [ext_resource type="AudioStream" uid="uid://dd53arqnsya7u" path="res://assets/images/loading_screens/priestess_two_face/priestess_two_face.ogg" id="3_priestess"]
 [ext_resource type="Texture2D" uid="uid://bsew3m3ca7tu1" path="res://assets/images/Godiva_Creative_Wave.jpeg" id="4_godiva"]
+[ext_resource type="Resource" uid="uid://ckk5joev7dak8" path="res://core/shader_cache.tres" id="5_shader_cache"]
 
 [node name="LoadingScreen" type="CanvasLayer" unique_id=538110634]
 layer = 100
 script = ExtResource("1_jp8si")
+baked_shader_cache = ExtResource("5_shader_cache")
 audio_bella_wrench = ExtResource("2_473av")
 audio_priestess_twoface = ExtResource("3_priestess")
 

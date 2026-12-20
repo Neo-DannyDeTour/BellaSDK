@@ -50,6 +50,13 @@ func _ready() -> void:
 	_connect_signals()
 
 
+## Disconnects live settings listeners on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+
+
 ## Populates language dropdown items in order.
 func _setup_language_options() -> void:
 	print("GameplayPanel: Populating languages.")
@@ -65,36 +72,68 @@ func _setup_language_options() -> void:
 func _load_preferences() -> void:
 	print("GameplayPanel: Restoring saved preferences.")
 	if is_instance_valid(item_prompts_toggle):
-		var show_p: bool = GlobalSettings.get_setting("Gameplay", "show_item_prompts", true)
+		var show_p: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_SHOW_ITEM_PROMPTS,
+			SettingsSchema.DEFAULT_SHOW_ITEM_PROMPTS
+		)
 		item_prompts_toggle.set_pressed_no_signal(show_p)
 
 	if is_instance_valid(tutorials_toggle):
-		var tuts: bool = GlobalSettings.get_setting("Gameplay", "show_tutorials", true)
+		var tuts: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_SHOW_TUTORIALS,
+			SettingsSchema.DEFAULT_SHOW_TUTORIALS
+		)
 		tutorials_toggle.set_pressed_no_signal(tuts)
 
 	if is_instance_valid(headbob_toggle):
-		var hb: bool = GlobalSettings.get_setting("Gameplay", "headbob_enabled", true)
+		var hb: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_HEADBOB_ENABLED,
+			SettingsSchema.DEFAULT_HEADBOB_ENABLED
+		)
 		headbob_toggle.set_pressed_no_signal(hb)
 
 	if is_instance_valid(crosshair_toggle):
-		var ch: bool = GlobalSettings.get_setting("Gameplay", "crosshair_enabled", true)
+		var ch: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_CROSSHAIR_ENABLED,
+			SettingsSchema.DEFAULT_CROSSHAIR_ENABLED
+		)
 		crosshair_toggle.set_pressed_no_signal(ch)
 
 	if is_instance_valid(reduce_motion_toggle):
-		var rm: bool = GlobalSettings.get_setting("Accessibility", "reduce_motion", false)
+		var rm: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_REDUCE_MOTION,
+			SettingsSchema.DEFAULT_REDUCE_MOTION
+		)
 		reduce_motion_toggle.set_pressed_no_signal(rm)
 
 	if is_instance_valid(difficulty_option):
-		var diff_idx: int = GlobalSettings.get_setting("Gameplay", "difficulty", 1)
+		var diff_idx: int = GlobalSettings.get_setting_int(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_DIFFICULTY,
+			SettingsSchema.DEFAULT_DIFFICULTY
+		)
 		difficulty_option.selected = diff_idx
 
 	if is_instance_valid(language_option):
-		var lang_idx: int = GlobalSettings.get_setting("Gameplay", "language", 0)
+		var lang_idx: int = GlobalSettings.get_setting_int(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_LANGUAGE,
+			SettingsSchema.DEFAULT_LANGUAGE
+		)
 		language_option.selected = lang_idx
 		_apply_language(lang_idx)
 
 	if is_instance_valid(region_option):
-		var reg_idx: int = GlobalSettings.get_setting("Gameplay", "region", 0)
+		var reg_idx: int = GlobalSettings.get_setting_int(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_REGION,
+			SettingsSchema.DEFAULT_REGION
+		)
 		region_option.selected = reg_idx
 
 
@@ -119,6 +158,9 @@ func _connect_signals() -> void:
 		language_option.item_selected.connect(_on_language_selected)
 	if is_instance_valid(region_option):
 		region_option.item_selected.connect(_on_region_selected)
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 
 ## Applies locale code using [GlobalSettings] and [TranslationServer].
@@ -127,14 +169,15 @@ func _apply_language(index: int) -> void:
 	if is_instance_valid(GlobalSettings):
 		GlobalSettings.apply_locale_by_index(index)
 	elif index >= 0 and index < SUPPORTED_LOCALES.size():
-		var target_locale: String = SUPPORTED_LOCALES[index]
-		TranslationServer.set_locale(target_locale)
+		SettingsBootApplier.apply_locale_value(index)
 
 
 ## Handles difficulty option selection.
 func _on_difficulty_selected(index: int) -> void:
 	print("GameplayPanel: Difficulty changed -> ", index)
-	GlobalSettings.save_setting("Gameplay", "difficulty", index)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DIFFICULTY, index
+	)
 
 
 ## Handles godmode toggle state changes.
@@ -149,13 +192,17 @@ func _on_godmode_toggled(button_pressed: bool) -> void:
 ## Handles tutorial visibility changes.
 func _on_tutorials_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Tutorials changed -> ", button_pressed)
-	GlobalSettings.save_setting("Gameplay", "show_tutorials", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, button_pressed
+	)
 
 
 ## Handles item prompt visibility changes.
 func _on_item_prompts_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Item prompts changed -> ", button_pressed)
-	GlobalSettings.save_setting("Gameplay", "show_item_prompts", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_ITEM_PROMPTS, button_pressed
+	)
 	if is_instance_valid(Events) and Events.has_signal(&"item_prompts_toggled"):
 		Events.item_prompts_toggled.emit(button_pressed)
 
@@ -163,19 +210,25 @@ func _on_item_prompts_toggled(button_pressed: bool) -> void:
 ## Handles camera headbob toggle state changes.
 func _on_headbob_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Headbob changed -> ", button_pressed)
-	GlobalSettings.save_setting("Gameplay", "headbob_enabled", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED, button_pressed
+	)
 
 
 ## Handles crosshair toggle state changes.
 func _on_crosshair_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Crosshair changed -> ", button_pressed)
-	GlobalSettings.save_setting("Gameplay", "crosshair_enabled", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CROSSHAIR_ENABLED, button_pressed
+	)
 
 
 ## Handles motion reduction toggle state changes.
 func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Reduce motion changed -> ", button_pressed)
-	GlobalSettings.save_setting("Accessibility", "reduce_motion", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_REDUCE_MOTION, button_pressed
+	)
 	if is_instance_valid(Events) and Events.has_signal(&"reduce_motion_toggled"):
 		Events.reduce_motion_toggled.emit(button_pressed)
 
@@ -183,11 +236,36 @@ func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 ## Handles localization language selection.
 func _on_language_selected(index: int) -> void:
 	print("GameplayPanel: Language selected -> ", index)
-	GlobalSettings.save_setting("Gameplay", "language", index)
 	_apply_language(index)
+	GlobalSettings.save_setting(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_LANGUAGE, index)
 
 
 ## Handles matchmaking region selection.
 func _on_region_selected(index: int) -> void:
 	print("GameplayPanel: Region selected -> ", index)
-	GlobalSettings.save_setting("Gameplay", "region", index)
+	GlobalSettings.save_setting(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_REGION, index)
+
+
+## Synchronizes mirrored gameplay controls when changed externally.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section == SettingsSchema.SECTION_GAMEPLAY:
+		if key == SettingsSchema.KEY_HEADBOB_ENABLED and value is bool:
+			var hb: bool = value as bool
+			if is_instance_valid(headbob_toggle) and headbob_toggle.button_pressed != hb:
+				headbob_toggle.set_pressed_no_signal(hb)
+		elif key == SettingsSchema.KEY_CROSSHAIR_ENABLED and value is bool:
+			var ch: bool = value as bool
+			if is_instance_valid(crosshair_toggle) and crosshair_toggle.button_pressed != ch:
+				crosshair_toggle.set_pressed_no_signal(ch)
+		elif key == SettingsSchema.KEY_LANGUAGE and value is int:
+			var lang_idx: int = value as int
+			if is_instance_valid(language_option) and language_option.selected != lang_idx:
+				language_option.selected = lang_idx
+	elif section == SettingsSchema.SECTION_ACCESSIBILITY:
+		if key == SettingsSchema.KEY_REDUCE_MOTION and value is bool:
+			var rm: bool = value as bool
+			if (
+				is_instance_valid(reduce_motion_toggle)
+				and reduce_motion_toggle.button_pressed != rm
+			):
+				reduce_motion_toggle.set_pressed_no_signal(rm)

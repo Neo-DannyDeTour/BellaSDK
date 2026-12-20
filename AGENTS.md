@@ -1,21 +1,93 @@
 # BellaSDK Agent & Developer Guide
 
-Guidelines and local verification commands for contributors and automated agents working in **BellaSDK**, including formatting, linting, Git LFS, export checks, GUT unit tests, performance benchmarks, and Godot asset/leak validation commands matching `.github/workflows/code-quality.yml`.
-
-## Environment Prerequisites
-
-- **Godot Engine**: `4.8` (`project.godot` `config/features` targets `"4.8"`, `godot` available on `PATH`)
-- **Python**: `3.11+`
-- **GDToolkit**: `pip install "gdtoolkit==4.*"` (provides `gdformat` and `gdlint`)
+Local development, linting, testing, asset/leak validation, export, documentation, benchmark, secret scanning, and Git LFS validation commands for contributors and coding agents working in **BellaSDK**. All commands below match the GitHub Actions CI workflows (`.github/workflows/code-quality.yml`, `.github/workflows/ci-build.yml`, `.github/workflows/ci-docs.yml`, `.github/workflows/ci-lfs-check.yml`, `.github/workflows/performance_benchmark.yml`, and `.github/workflows/secret-scanning.yml`).
 
 ## Engine & CI Version Pin
 
 - **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
-- **CI Single Source of Truth**: `.github/actions/setup-godot-env/action.yml` pins the default `godot-version` (`"4.8"`, downloading and caching `4.8-stable` Linux binaries and optional export templates from GitHub releases). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
+- **CI Single Source of Truth**: `.godot-version` (`4.8-stable`) is the canonical engine version manifest read by `.github/actions/setup-godot-env/action.yml` (downloading and caching Linux binaries and optional export templates from GitHub releases, with an optional `godot-version` override input). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
 
-## GDScript Formatting & Linting
+## 1. Python Environment Setup
 
-Run these before committing any `.gd` changes (matches `.github/workflows/code-quality.yml` and `.pre-commit-config.yaml`):
+Python tool versions are pinned in split requirements files so local environments match CI:
+- `requirements-lint.txt` — pinned `gdtoolkit` (`gdformat` and `gdlint`)
+- `requirements-docs.txt` — pinned `mkdocs` and `mkdocs-material`
+- `requirements.txt` — installs both via `-r`
+
+Recommended setup using a virtual environment (Python 3.11+):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+To install only lint or documentation dependencies:
+
+```bash
+pip install -r requirements-lint.txt
+# or
+pip install -r requirements-docs.txt
+```
+
+## Python Checks (`tools/video2mocap`)
+
+### Setup
+
+Install `tools/video2mocap` in editable mode with the `dev` and `video` extras (Python 3.10+, CI uses Python 3.11):
+
+```bash
+cd tools/video2mocap
+python -m pip install --upgrade pip
+pip install -e ".[dev,video]"
+```
+
+### Lint and Unit Tests
+
+Run from `tools/video2mocap`:
+
+```bash
+ruff check .
+pytest
+```
+
+Notes:
+- `ruff check .` must exit with code `0` and zero lint violations. Do not weaken `tools/video2mocap/pyproject.toml` or add broad `# noqa` suppressions.
+- Blender-dependent tests are automatically skipped when Blender is not installed on the machine.
+
+## 2. Pre-commit Hooks & Workflow Validation
+
+`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, and `gitleaks`.
+
+Install and enable pre-commit hooks:
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+Run all hooks across the repository:
+
+```bash
+pre-commit run --all-files
+```
+
+Validate YAML files (including `.github/workflows/*.yml`) using pre-commit's `check-yaml` hook:
+
+```bash
+pre-commit run check-yaml --all-files
+```
+
+## 3. Formatting & Linting (CI: `code-quality.yml` -> `lint-and-format`)
+
+Run the full repository formatting and lint check script:
+
+```bash
+./tools/scripts/format_and_lint.sh
+```
+
+This script verifies that `gdformat` and `gdlint` are installed and match the exact `gdtoolkit` version pinned in `requirements-lint.txt`, then runs:
 
 ```bash
 # Check GDScript formatting (uses .gdformatrc)
@@ -27,11 +99,85 @@ gdformat .
 # Run static linting (uses .gdlintrc)
 gdlint .
 
-# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint)
+# Verify typed Callable.call_deferred() usage
+python3 tools/scripts/check_typed_call_deferred.py
+
+# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, gitleaks, etc.)
 pre-commit run --all-files
 ```
 
-## Export Preset Checks
+Notes:
+- Formatting and lint rules are configured in `.gdformatrc` and `.gdlintrc`. Do not weaken rules or remove `exclude: ^addons/`.
+- When updating the `gdtoolkit` pin, update both `requirements-lint.txt` and `.pre-commit-config.yaml` together (enforced by CI).
+
+## 4. Headless GUT Unit Tests (CI: `code-quality.yml` -> `unit-tests`)
+
+CI runs Godot **4.8** (pinned in `.godot-version` and loaded by `.github/actions/setup-godot-env/action.yml`) and prepares the GUT test environment via `.github/actions/setup-gut-env/action.yml`.
+
+When running the GUT unit test suite in a clean checkout without gitignored binary assets, install unmodified GUT `v9.7.1`, validate and run the CI asset stub generator, import assets into `.godot/`, and execute GUT headlessly:
+
+1. Install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored):
+
+```bash
+git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
+mkdir -p addons
+cp -r /tmp/gut/addons/gut addons/
+rm -rf /tmp/gut
+```
+
+2. Validate the stub generator unit tests:
+
+```bash
+python3 -m unittest tools/scripts/test_generate_ci_asset_stubs.py
+```
+
+3. Generate stub files for missing excluded assets:
+
+```bash
+python3 tools/scripts/generate_ci_asset_stubs.py
+```
+
+4. Import Godot assets and build the script class cache headlessly:
+
+```bash
+godot --headless --import
+```
+
+5. Run the full headless GUT unit test suite (configured by `.gutconfig.json`, which runs `test/unit` with error tracking enabled and writes `gut_test_results.xml`):
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+```
+
+To run a single test file (e.g., `test/unit/test_foo.gd`):
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_foo -gexit -gignore_pause
+```
+
+## 5. Building API Documentation (CI: `ci-docs.yml`)
+
+Ensure documentation dependencies are installed (`pip install -r requirements-docs.txt` or `pip install -r requirements.txt`).
+
+In CI (`.github/workflows/ci-docs.yml`), the workflow generates `docs_md/` and `mkdocs.yml` from GDScript `##` doc comments and then builds the static site into `site/` with:
+
+```bash
+python -m mkdocs build
+```
+
+## 6. Git LFS Validation (CI: `ci-lfs-check.yml`)
+
+Before committing binary assets (textures, audio, 3D models, videos, or any extension configured with `filter=lfs` in `.gitattributes`), run the Git LFS validator locally:
+
+```bash
+python3 tools/scripts/check_git_lfs.py
+```
+
+This script verifies that:
+- Every tracked regular file matching a `filter=lfs` extension in `.gitattributes` (matched case-insensitively) resolves `filter=lfs` via `git check-attr`.
+- Every non-empty tracked binary blob in the Git index is stored as a valid Git LFS v1 pointer rather than a raw binary blob.
+
+## 7. Export Preset Checks & Local Headless Godot Exports (CI: `ci-build.yml`)
 
 CI exports using preset names defined in `export_presets.cfg` (`"Linux"` and `"Windows Desktop"`). Verify that the presets exist before running exports or editing `.github/workflows/ci-build.yml`:
 
@@ -43,8 +189,6 @@ for preset in "Linux" "Windows Desktop"; do
   }
 done
 ```
-
-## Local Headless Godot Exports
 
 Export outputs are written under `build/`, which is ignored by `.gitignore`. Create the target directory first, then run `godot --headless --export-release`:
 
@@ -62,15 +206,35 @@ mkdir -p build/BellaSDK_Windows
 godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/BellaSDK.exe"
 ```
 
-## Workflow & Config Validation
+## 8. Preparing a Clean Checkout for Headless Godot
 
-Validate YAML files (including `.github/workflows/*.yml`) using pre-commit's `check-yaml` hook:
+Large and WIP assets listed in `.gitignore` are excluded from the repository. On a clean checkout without those local assets, generate minimal stubs strictly for `.gitignore`-matched paths, then build the `.godot` import and class cache:
 
 ```bash
-pre-commit run check-yaml --all-files
+# Create stub files strictly for missing .gitignore-matched assets
+python3 .github/scripts/create_excluded_asset_stubs.py
+
+# Import assets and build the .godot class cache
+godot --headless --import
 ```
 
-## Headless CPU Simulation Benchmark
+> **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.
+
+## 9. Asset Integrity & Orphan Node Leak Validation (CI: `code-quality.yml` -> `validate-assets-and-leaks`)
+
+Run the headless Godot validators (matches the `validate-assets-and-leaks` CI job):
+
+```bash
+# Validate all .tscn scenes and .tres resources load and instantiate cleanly
+godot --headless -s res://addons/ci_tools/validate_assets.gd
+
+# Mount, remove, and free all .tscn scenes and fail on orphan node leaks
+godot --headless -s res://addons/ci_tools/validate_leaks.gd
+```
+
+Both scripts exit with status `0` on success and status `1` on failure.
+
+## 10. Headless CPU Simulation Benchmark (CI: `performance_benchmark.yml`)
 
 The CI performance gate in `.github/workflows/performance_benchmark.yml` runs a deterministic headless CPU simulation benchmark against `res://tools/stress_test.tscn`. It measures CPU process time (`Performance.TIME_PROCESS`), Jolt Physics step time (`Performance.TIME_PHYSICS_PROCESS`), frame delta, static memory drift, and orphan node count (`Performance.OBJECT_ORPHAN_NODE_COUNT`). GPU and rendering performance are not measured in headless mode.
 
@@ -95,28 +259,7 @@ godot --headless res://tools/benchmark_main.tscn -- --scene=res://tools/stress_t
 - **Exit code `0`**: All CPU, physics, frame delta, and orphan node budgets passed.
 - **Exit code `1`**: Either the target stress scene was missing/invalid/empty (fail-fast before frame sampling) or one or more performance/orphan budgets were exceeded.
 
-## GDScript Formatting & Linting
-
-Before opening a pull request, run the same formatting and linting checks enforced in `.github/workflows/code-quality.yml`:
-
-```bash
-gdformat --check .
-gdlint .
-```
-
-## Git LFS Validation
-
-Before committing binary assets (textures, audio, 3D models, videos, or any extension configured with `filter=lfs` in `.gitattributes`), run the Git LFS validator locally:
-
-```bash
-python3 tools/scripts/check_git_lfs.py
-```
-
-This script verifies that:
-- Every tracked regular file matching a `filter=lfs` extension in `.gitattributes` (matched case-insensitively) resolves `filter=lfs` via `git check-attr`.
-- Every non-empty tracked binary blob in the Git index is stored as a valid Git LFS v1 pointer rather than a raw binary blob.
-
-## Secret Scanning (Gitleaks)
+## 11. Secret Scanning (Gitleaks) (CI: `secret-scanning.yml`)
 
 Secret scanning is enforced locally via `.pre-commit-config.yaml` and in CI via `.github/workflows/secret-scanning.yml`. Both load `.gitleaks.toml`, which extends the default Gitleaks ruleset (`useDefault = true`) and allowlists Godot scene/resource files (`.tscn`, `.tres`, `.res`).
 
@@ -160,91 +303,6 @@ Scan the latest commit (matches CI `workflow_dispatch` scans):
 
 ```bash
 gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="-1 HEAD" .
-```
-
-## Preparing a Clean Checkout for Headless Godot
-
-Large and WIP assets listed in `.gitignore` are excluded from the repository. On a clean checkout without those local assets, generate minimal stubs strictly for `.gitignore`-matched paths, then build the `.godot` import and class cache:
-
-```bash
-# Create stub files strictly for missing .gitignore-matched assets
-python3 .github/scripts/create_excluded_asset_stubs.py
-
-# Import assets and build the .godot class cache
-godot --headless --import
-```
-
-> **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.
-
-## Headless Import and GUT Unit Tests
-
-When running the GUT unit test suite in a clean checkout without gitignored binary assets, install GUT `v9.7.1` unmodified, generate minimal format-valid asset stubs, import assets into `.godot/`, and execute GUT headlessly (matching `.github/actions/setup-gut-env/action.yml` and `.github/workflows/code-quality.yml`):
-
-1. Install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored):
-
-```bash
-git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
-mkdir -p addons
-cp -r /tmp/gut/addons/gut addons/
-rm -rf /tmp/gut
-```
-
-2. Validate the stub generator unit tests:
-
-```bash
-python3 -m unittest tools/scripts/test_generate_ci_asset_stubs.py
-```
-
-3. Generate stub files for missing excluded assets:
-
-```bash
-python3 tools/scripts/generate_ci_asset_stubs.py
-```
-
-4. Import Godot assets and build the script class cache headlessly:
-
-```bash
-godot --headless --import
-```
-
-5. Run the full GUT unit test suite (configured by `.gutconfig.json`, which runs `test/unit` with error tracking enabled and writes `gut_test_results.xml`):
-
-```bash
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
-```
-
-To run a single test file (e.g., `test/unit/test_foo.gd`):
-
-```bash
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_foo -gexit -gignore_pause
-```
-
-## Asset Integrity & Orphan Node Leak Validation
-
-Run the headless Godot validators (matches the `validate-assets-and-leaks` CI job):
-
-```bash
-# Validate all .tscn scenes and .tres resources load and instantiate cleanly
-godot --headless -s res://addons/ci_tools/validate_assets.gd
-
-# Mount, remove, and free all .tscn scenes and fail on orphan node leaks
-godot --headless -s res://addons/ci_tools/validate_leaks.gd
-```
-
-Both scripts exit with status `0` on success and status `1` on failure.
-
-## Headless Performance Benchmark
-
-Rebuild the import cache and UIDs:
-
-```bash
-godot --headless --editor --quit-after 200
-```
-
-Run the 60 FPS regression and spike gate benchmark:
-
-```bash
-godot --headless --rendering-driver opengl3 res://tools/benchmark_main.tscn
 ```
 
 ## Local UID Repair (Mutating — Local Maintenance Only)

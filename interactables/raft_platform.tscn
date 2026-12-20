@@ -39,6 +39,9 @@ float_force = 2.4
 water_drag = 3.5
 water_angular_drag = 4.0
 hold_distance_offset = -1.6
+custom_hold_distance = -1.0
+hold_vertical_offset = 0.0
+preserve_grab_yaw = true
 max_detach_distance = 3.6
 lock_on_player_stand = false
 

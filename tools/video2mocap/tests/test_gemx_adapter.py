@@ -1,10 +1,9 @@
 import numpy as np
 import pytest
+from synth import walk
 
 from video2mocap import quat
 from video2mocap.backends.gemx import axis_to_y, load_track
-
-from synth import walk
 
 
 @pytest.mark.parametrize("axis", [0, 1, 2])
@@ -38,7 +37,7 @@ def _fake_track(tmp_path, C_world):
 @pytest.mark.parametrize("C_world", [np.eye(3), axis_to_y(2, 1).T, axis_to_y(0, -1).T])
 def test_load_track_restores_y_up_and_camera(tmp_path, C_world):
     ref = _fake_track(tmp_path, C_world)
-    m, cam, kp2d = load_track(tmp_path)
+    m, cam, _kp2d = load_track(tmp_path)
     p_ref, _ = ref.fk()
     p, _ = m.fk()
     assert np.abs(p - p_ref).max() < 1e-6

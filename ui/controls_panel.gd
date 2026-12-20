@@ -196,6 +196,16 @@ func _ready() -> void:
 	_setup_behavior_controls()
 	_setup_mouse_aim_controls()
 	_create_control_list()
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+
+
+## Disconnects live settings listeners on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
 
 ## Cancels any active remapping when the panel loses visibility.
@@ -418,110 +428,22 @@ func reset_to_defaults() -> void:
 ## Connects and synchronizes mouse and aim input widgets.
 func _setup_mouse_aim_controls() -> void:
 	print("UI: Configuring Mouse & Aim sliders.")
-	SettingsSliderBinder.bind_slider(
-		mouse_sens_slider,
-		mouse_sens_input,
-		"mouse_sensitivity",
-		0.05,
-		5.0,
+	var shared_sliders: Array[HSlider] = [mouse_sens_slider, aim_assist_slider, vibration_slider]
+	var shared_inputs: Array[LineEdit] = [mouse_sens_input, aim_assist_input, vibration_input]
+	var aim_buttons: Array[Button] = [
+		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button
+	]
+	SettingsControlHelpers.bind_shared_input_controls(
 		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Controls",
-		false,
-		0.0,
-		func(val: float) -> void: SettingsControlHelpers.apply_mouse_sensitivity(get_tree(), val)
+		get_tree(),
+		shared_sliders,
+		shared_inputs,
+		invert_y_toggle,
+		aim_buttons,
+		false
 	)
-	SettingsSliderBinder.bind_slider(
-		aim_assist_slider,
-		aim_assist_input,
-		"aim_assist_amount",
-		0.0,
-		1.0,
-		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Gameplay",
-		false,
-		0.0,
-		func(val: float) -> void:
-			if Events.has_signal(&"aim_assist_amount_changed"):
-				Events.aim_assist_amount_changed.emit(val)
-	)
-	SettingsSliderBinder.bind_slider(
-		vibration_slider,
-		vibration_input,
-		"vibration_strength",
-		0.0,
-		2.0,
-		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
-		"Gameplay"
-	)
-
-	if is_instance_valid(invert_y_toggle):
-		var inv: bool = GlobalSettings.get_setting_bool("Controls", "invert_y", false)
-		invert_y_toggle.set_pressed_no_signal(inv)
-		invert_y_toggle.toggled.connect(
-			func(toggled_on: bool) -> void:
-				print("Controls: Invert Y changed -> ", toggled_on)
-				GlobalSettings.save_setting("Controls", "invert_y", toggled_on)
-				SettingsControlHelpers.apply_invert_y(get_tree(), toggled_on)
-		)
-
-	var mode: int = GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", 1)
-	SettingsControlHelpers.update_aim_assist_buttons(
-		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button, clampi(mode, 0, 2)
-	)
-
-	if is_instance_valid(aim_assist_off_button):
-		aim_assist_off_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					0,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-	if is_instance_valid(aim_assist_mid_button):
-		aim_assist_mid_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					1,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-	if is_instance_valid(aim_assist_full_button):
-		aim_assist_full_button.pressed.connect(
-			func() -> void:
-				SettingsControlHelpers.set_aim_assist_mode(
-					2,
-					aim_assist_off_button,
-					aim_assist_mid_button,
-					aim_assist_full_button,
-					aim_assist_slider,
-					aim_assist_input
-				)
-		)
-
-	if is_instance_valid(aim_assist_slider):
-		aim_assist_slider.editable = (mode > 0)
-	if is_instance_valid(aim_assist_input):
-		aim_assist_input.editable = (mode > 0)
-
-	SettingsSliderBinder.load_slider(
-		mouse_sens_slider, mouse_sens_input, "mouse_sensitivity", 1.0, "Controls"
-	)
-	SettingsSliderBinder.load_slider(
-		aim_assist_slider, aim_assist_input, "aim_assist_amount", 0.5, "Gameplay"
-	)
-	SettingsSliderBinder.load_slider(
-		vibration_slider, vibration_input, "vibration_strength", 1.0, "Gameplay"
-	)
-	SettingsControlHelpers.apply_mouse_sensitivity(
-		get_tree(), mouse_sens_slider.value if is_instance_valid(mouse_sens_slider) else 1.0
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), shared_sliders, shared_inputs, invert_y_toggle, aim_buttons
 	)
 
 
@@ -636,8 +558,13 @@ func _setup_behavior_controls() -> void:
 				var m: String = SettingsControlHelpers.get_dropdown_canonical_value(
 					crouch_mode_option, idx
 				)
+				var toggle_enabled: bool = m == "Toggle"
 				print("Settings: Changed Crouch Mode -> ", m)
-				GlobalSettings.save_setting("Gameplay", "crouch_mode", m)
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_TOGGLE_CROUCH,
+					toggle_enabled
+				)
 		)
 
 	if is_instance_valid(sprint_mode_option):
@@ -646,8 +573,13 @@ func _setup_behavior_controls() -> void:
 				var m: String = SettingsControlHelpers.get_dropdown_canonical_value(
 					sprint_mode_option, idx
 				)
+				var toggle_enabled: bool = m == "Toggle"
 				print("Settings: Changed Sprint Mode -> ", m)
-				GlobalSettings.save_setting("Gameplay", "sprint_mode", m)
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_TOGGLE_SPRINT,
+					toggle_enabled
+				)
 		)
 
 	if is_instance_valid(valve_mode_option):
@@ -657,8 +589,23 @@ func _setup_behavior_controls() -> void:
 					valve_mode_option, idx
 				)
 				print("Settings: Changed Valve Mode -> ", m)
-				GlobalSettings.save_setting("Gameplay", "valve_turn_mode", m)
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_VALVE_TURN_MODE, m
+				)
 		)
+
+
+## Synchronizes crouch and sprint dropdowns when updated externally.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section != SettingsSchema.SECTION_ACCESSIBILITY or not (value is bool):
+		return
+	var target_idx: int = 1 if (value as bool) else 0
+	if key == SettingsSchema.KEY_TOGGLE_CROUCH and is_instance_valid(crouch_mode_option):
+		if crouch_mode_option.selected != target_idx:
+			crouch_mode_option.selected = target_idx
+	elif key == SettingsSchema.KEY_TOGGLE_SPRINT and is_instance_valid(sprint_mode_option):
+		if sprint_mode_option.selected != target_idx:
+			sprint_mode_option.selected = target_idx
 
 
 ## Populates localized labels and canonical-metadata dropdown items for input behaviors.
@@ -679,9 +626,12 @@ func _populate_behavior_controls() -> void:
 		crouch_mode_option.set_item_metadata(0, "Hold")
 		crouch_mode_option.add_item(tr("Toggle"), 1)
 		crouch_mode_option.set_item_metadata(1, "Toggle")
-		var sc_val: Variant = GlobalSettings.get_setting("Gameplay", "crouch_mode", "Hold")
-		var sc: String = sc_val if sc_val is String else "Hold"
-		SettingsControlHelpers.select_dropdown_text(crouch_mode_option, sc)
+		var is_toggle_crouch: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_CROUCH,
+			SettingsSchema.DEFAULT_TOGGLE_CROUCH
+		)
+		crouch_mode_option.selected = 1 if is_toggle_crouch else 0
 
 	if is_instance_valid(sprint_mode_option):
 		sprint_mode_option.clear()
@@ -689,9 +639,12 @@ func _populate_behavior_controls() -> void:
 		sprint_mode_option.set_item_metadata(0, "Hold")
 		sprint_mode_option.add_item(tr("Toggle"), 1)
 		sprint_mode_option.set_item_metadata(1, "Toggle")
-		var ss_val: Variant = GlobalSettings.get_setting("Gameplay", "sprint_mode", "Hold")
-		var ss: String = ss_val if ss_val is String else "Hold"
-		SettingsControlHelpers.select_dropdown_text(sprint_mode_option, ss)
+		var is_toggle_sprint: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_SPRINT,
+			SettingsSchema.DEFAULT_TOGGLE_SPRINT
+		)
+		sprint_mode_option.selected = 1 if is_toggle_sprint else 0
 
 	if is_instance_valid(valve_mode_option):
 		valve_mode_option.clear()
@@ -701,8 +654,12 @@ func _populate_behavior_controls() -> void:
 		valve_mode_option.set_item_metadata(1, "One-Time Press")
 		valve_mode_option.add_item(tr("Rapid Mash"), 2)
 		valve_mode_option.set_item_metadata(2, "Rapid Mash")
-		var sv_val: Variant = GlobalSettings.get_setting("Gameplay", "valve_turn_mode", "Hold")
-		var sv: String = sv_val if sv_val is String else "Hold"
+		var sv_val: Variant = GlobalSettings.get_setting(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_VALVE_TURN_MODE,
+			SettingsSchema.DEFAULT_VALVE_TURN_MODE
+		)
+		var sv: String = sv_val if sv_val is String else SettingsSchema.DEFAULT_VALVE_TURN_MODE
 		SettingsControlHelpers.select_dropdown_text(valve_mode_option, sv)
 
 
@@ -847,7 +804,9 @@ func _create_event_from_id(event_id: int) -> InputEvent:
 
 ## Builds an icon or text control for an event.
 func _create_event_display_node(event: InputEvent) -> Control:
-	var icon_tex: Texture2D = InputHelper.get_event_icon(event)
+	var icon_tex: Texture2D = (
+		InputHelper.get_event_icon(event) if is_instance_valid(InputHelper) else null
+	)
 	if icon_tex != null:
 		var tex_rect: TextureRect = TextureRect.new()
 		tex_rect.texture = icon_tex
@@ -857,7 +816,11 @@ func _create_event_display_node(event: InputEvent) -> Control:
 		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return tex_rect
 	var lbl: Label = Label.new()
-	lbl.text = InputHelper.format_event_label(event)
+	lbl.text = (
+		InputHelper.format_event_label(event)
+		if is_instance_valid(InputHelper)
+		else _sanitize_key_name(event.as_text())
+	)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return lbl
 

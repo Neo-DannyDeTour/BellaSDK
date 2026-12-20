@@ -5,8 +5,6 @@ from pathlib import Path
 
 import numpy as np
 
-from .qa.review import Camera
-
 
 def read_frames(video: str | Path, frames: list[int]) -> dict[int, np.ndarray]:
     import imageio.v3 as iio

@@ -26,14 +26,12 @@ const WATER_MAT: ShaderMaterial = preload(
 const SPRAY_MAT: ShaderMaterial = preload(
 	"res://environment/dynamic_ocean/materials/mat_spray.tres"
 )
-## Ultra-high density clipmap mesh asset.
-const WATER_MESH_HIGH8_K: Mesh = preload(
-	"res://environment/dynamic_ocean/meshes/clipmap_high_8k.obj"
-)
-## Standard high density clipmap mesh asset.
-const WATER_MESH_HIGH: Mesh = preload("res://environment/dynamic_ocean/meshes/clipmap_high.obj")
-## Low density clipmap mesh asset.
-const WATER_MESH_LOW: Mesh = preload("res://environment/dynamic_ocean/meshes/clipmap_low.obj")
+## Optional ultra-high density clipmap mesh asset path.
+const WATER_MESH_HIGH8_K_PATH: String = "res://environment/dynamic_ocean/meshes/clipmap_high_8k.obj"
+## Optional standard high density clipmap mesh asset path.
+const WATER_MESH_HIGH_PATH: String = "res://environment/dynamic_ocean/meshes/clipmap_high.obj"
+## Optional low density clipmap mesh asset path.
+const WATER_MESH_LOW_PATH: String = "res://environment/dynamic_ocean/meshes/clipmap_low.obj"
 
 ## Global and material shader parameter names.
 const PARAM_WATER_COLOR: StringName = &"water_color"
@@ -160,11 +158,17 @@ const SLEEP_SIM_DISTANCE_SQ: float = SLEEP_SIM_DISTANCE * SLEEP_SIM_DISTANCE
 	set(value):
 		mesh_quality = value
 		if mesh_quality == MeshQuality.LOW:
-			mesh = WATER_MESH_LOW
+			mesh = AssetResolver.get_mesh(
+				WATER_MESH_LOW_PATH, &"ocean_meshes", Vector3(256.0, 1.0, 256.0), true, 16
+			)
 		elif mesh_quality == MeshQuality.HIGH:
-			mesh = WATER_MESH_HIGH
+			mesh = AssetResolver.get_mesh(
+				WATER_MESH_HIGH_PATH, &"ocean_meshes", Vector3(256.0, 1.0, 256.0), true, 32
+			)
 		elif mesh_quality == MeshQuality.HIGH8K:
-			mesh = WATER_MESH_HIGH8_K
+			mesh = AssetResolver.get_mesh(
+				WATER_MESH_HIGH8_K_PATH, &"ocean_meshes", Vector3(256.0, 1.0, 256.0), true, 48
+			)
 
 @export_group("Tools & Actions")
 

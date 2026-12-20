@@ -6,11 +6,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from synth import add_noise, walk
 
 from video2mocap.blender import bvh_to_fbx, find_blender
 from video2mocap.io.bvh import write_bvh
-
-from synth import add_noise, walk
 
 ROOT = Path(__file__).resolve().parents[1]
 

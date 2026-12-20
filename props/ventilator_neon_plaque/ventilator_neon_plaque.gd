@@ -92,33 +92,35 @@ func _resolve_nodes() -> void:
 				glow_light = found_light as OmniLight3D
 
 
-## Loads disk materials if available or synthesizes clean fallback materials for tests.
+## Loads disk materials if available or synthesizes clean fallback materials via [AssetResolver].
 func _resolve_default_materials() -> void:
 	if on_material == null:
-		if ResourceLoader.exists(DEFAULT_ON_MAT_PATH):
-			var loaded_on: Resource = ResourceLoader.load(DEFAULT_ON_MAT_PATH)
-			if loaded_on is Material:
-				on_material = loaded_on as Material
-		if on_material == null:
-			on_material = _make_fallback_material(on_light_color, 2.2)
+		on_material = (
+			AssetResolver
+			. get_material(
+				DEFAULT_ON_MAT_PATH,
+				&"props_materials",
+				on_light_color,
+				0.0,
+				0.7,
+				on_light_color,
+				2.2,
+			)
+		)
 
 	if off_material == null:
-		if ResourceLoader.exists(DEFAULT_OFF_MAT_PATH):
-			var loaded_off: Resource = ResourceLoader.load(DEFAULT_OFF_MAT_PATH)
-			if loaded_off is Material:
-				off_material = loaded_off as Material
-		if off_material == null:
-			off_material = _make_fallback_material(off_light_color, 0.9)
-
-
-## Creates a simple emissive [StandardMaterial3D] fallback when `.tres` assets are absent.
-func _make_fallback_material(color: Color, energy: float) -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = energy
-	return mat
+		off_material = (
+			AssetResolver
+			. get_material(
+				DEFAULT_OFF_MAT_PATH,
+				&"props_materials",
+				off_light_color,
+				0.0,
+				0.7,
+				off_light_color,
+				0.9,
+			)
+		)
 
 
 ## Swaps [member sign_face] material and updates [member glow_light] color/energy.

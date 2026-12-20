@@ -5,6 +5,9 @@ extends Node3D
 ## Maximum angular sway boundary in pixels.
 const MAX_SWAY_BOUND: float = 150.0
 
+## Optional external gobo projector texture path for the flashlight beam.
+const FLASHLIGHT_PATTERN_PATH: String = "res://assets/images/UI/flashlight_pattern.png"
+
 ## Reference to main player [Camera3D] for calculating forward raycasts.
 @export var camera: Camera3D
 
@@ -71,6 +74,12 @@ func _ready() -> void:
 	default_pos = position
 	flashlight.visible = false
 	flashlight.light_volumetric_fog_energy = volumetric_energy
+	if flashlight.light_projector == null:
+		var pattern_res: Resource = AssetResolver.try_load(
+			FLASHLIGHT_PATTERN_PATH, &"player_textures"
+		)
+		if pattern_res is Texture2D:
+			flashlight.light_projector = pattern_res as Texture2D
 
 	if omni_light != null:
 		omni_light.visible = false

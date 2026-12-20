@@ -29,13 +29,13 @@ bpy.ops.import_anim.bvh(
     axis_up="Y",
 )
 if fps:
-    scene.render.fps = int(round(fps))
+    scene.render.fps = round(fps)
 
 arm = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
 # Blender 5.x does not always update the scene duration on BVH import: set it from the action so the
 # export bakes exactly the source frames (no padding, no truncation).
 a0, a1 = arm.animation_data.action.frame_range
-scene.frame_start, scene.frame_end = int(round(a0)), int(round(a1))
+scene.frame_start, scene.frame_end = round(a0), round(a1)
 print(f"[v2m] action frames {a0}..{a1}, fps {scene.render.fps}")
 arm.name = "Armature"  # Unreal treats an armature called "Armature" as the skeleton root, not a bone
 bpy.ops.object.select_all(action="DESELECT")
