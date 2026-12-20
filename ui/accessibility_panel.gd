@@ -84,26 +84,39 @@ func _on_tab_changed(tab_index: int) -> void:
 	vision_section.set_preview_effects_active(is_vision_active)
 
 
-## Connects mouse hover events to toggle preview shaders.
+## Connects mouse hover and focus events to toggle preview shaders.
 func _connect_section_hover_routing() -> void:
-	print("AccessibilityPanel: Binding section hover routing.")
+	print("AccessibilityPanel: Binding section hover and focus routing.")
+	var activate_preview: Callable = func() -> void:
+		if is_instance_valid(vision_section):
+			vision_section.set_preview_effects_active(true)
+	var deactivate_preview: Callable = func() -> void:
+		if is_instance_valid(vision_section):
+			vision_section.set_preview_effects_active(false)
+
 	if is_instance_valid(vision_section):
-		vision_section.mouse_entered.connect(
-			func() -> void:
-				if is_instance_valid(vision_section):
-					vision_section.set_preview_effects_active(true)
-		)
+		vision_section.mouse_entered.connect(activate_preview)
+		_connect_subtree_focus_entered(vision_section, activate_preview)
 
 	var non_vision_sections: Array[Control] = [
 		visuals_section, display_ui_section, controls_section, subs_audio_section
 	]
 	for section: Control in non_vision_sections:
 		if is_instance_valid(section):
-			section.mouse_entered.connect(
-				func() -> void:
-					if is_instance_valid(vision_section):
-						vision_section.set_preview_effects_active(false)
-			)
+			section.mouse_entered.connect(deactivate_preview)
+			_connect_subtree_focus_entered(section, deactivate_preview)
+
+
+## Recursively connects [signal Control.focus_entered] on [param root] and descendants.
+func _connect_subtree_focus_entered(root: Node, callback: Callable) -> void:
+	if not is_instance_valid(root):
+		return
+	if root is Control:
+		var ctrl: Control = root as Control
+		if not ctrl.focus_entered.is_connected(callback):
+			ctrl.focus_entered.connect(callback)
+	for child: Node in root.get_children():
+		_connect_subtree_focus_entered(child, callback)
 
 
 ## Delegates settings loading to each individual section controller.
