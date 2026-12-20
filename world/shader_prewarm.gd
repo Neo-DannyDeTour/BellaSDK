@@ -9,16 +9,16 @@ const SETTLE_FRAMES: int = 2
 const FRAMES_PER_BATCH: int = 2
 
 ## Maximum unique materials compiled concurrently per batch to bound frame spike duration.
-const BATCH_SIZE: int = 12
+const BATCH_SIZE: int = 2
 
 ## Frame delta threshold in seconds above which batch size throttles down to 1.
-const FRAME_BUDGET_SEC: float = 0.018
+const FRAME_BUDGET_SEC: float = 0.016
 
 ## Reduced batch size used when the previous frame exceeded [constant FRAME_BUDGET_SEC].
 const THROTTLED_BATCH_SIZE: int = 1
 
 ## Maximum number of scene nodes visited per frame during incremental material scanning.
-const SCAN_NODES_PER_FRAME: int = 256
+const SCAN_NODES_PER_FRAME: int = 128
 
 ## Distance in meters in front of the active camera where tiny proxy meshes are anchored.
 const PROXY_FORWARD_OFFSET: float = 1.5
