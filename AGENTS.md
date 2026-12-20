@@ -112,7 +112,7 @@ Notes:
 
 ## 4. Headless GUT Unit Tests (CI: `code-quality.yml` -> `unit-tests`)
 
-CI runs Godot **4.8** (pinned in `.github/actions/setup-godot-env/action.yml`) with the GUT addon installed in `addons/gut/`.
+CI runs Godot **4.8** (pinned in `.godot-version`) with the GUT addon installed in `addons/gut/`.
 
 If `addons/gut` is not yet present locally, install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored, matching the `unit-tests` CI job):
 

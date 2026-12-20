@@ -2,7 +2,7 @@
 
 ## 1. Executive Summary & Repository Inventory
 
-BellaSDK is a Godot `4.7.1` (`Forward Plus` renderer, `Jolt Physics` 3D engine, `run/max_fps=60`) first-person immersive simulation and physics sandbox SDK. Across its **15 runtime directories** (excluding `addons/`, `.godot/`, and `test/`), the codebase comprises **595 runtime script and shader files** (**385 `.gd` scripts** and **210 `.gdshader` shaders**), plus **7 GLSL compute shaders (`.glsl`)** in `dynamic_ocean/`.
+BellaSDK is a Godot `4.8` (`Forward Plus` renderer, `Jolt Physics` 3D engine, `run/max_fps=60`) first-person immersive simulation and physics sandbox SDK. Across its **15 runtime directories** (excluding `addons/`, `.godot/`, and `test/`), the codebase comprises **595 runtime script and shader files** (**385 `.gd` scripts** and **210 `.gdshader` shaders**), plus **7 GLSL compute shaders (`.glsl`)** in `dynamic_ocean/`.
 
 | Directory | Total Files (`.gd` + `.gdshader`) | `.gd` Files | `.gdshader` Files | `wc -l` Lines | Total Lines (`splitlines`) | Primary Responsibility |
 |---|---:|---:|---:|---:|---:|---|
@@ -32,7 +32,7 @@ BellaSDK is a Godot `4.7.1` (`Forward Plus` renderer, `Jolt Physics` 3D engine, 
   - `DevTestbedLoader` auto-launches in debug builds (`levels/testbed_loader.gd:26-28`) or on `KEY_F1` (`levels/testbed_loader.gd:18, 36-40`), instantiating `ui/loading_screen_anim.tscn` (via scene export override at `levels/testbed_loader.tscn:8`) and streaming `res://levels/testbed.tscn` (`levels/testbed_loader.tscn:7`, `levels/testbed_loader.gd:71`).
   - **Defect**: `DEFAULT_LOADING_SCREEN_PATH` at `levels/testbed_loader.gd:6` points to `"res://ui/loading_screen.tscn"` (file does not exist on disk; actual scene is `res://ui/loading_screen_anim.tscn`).
 - **Engine, Physics & Rendering Settings**:
-  - `project.godot:16`: `config/features=PackedStringArray("4.7", "Forward Plus")`
+  - `project.godot:16`: `config/features=PackedStringArray("4.8", "Forward Plus")`
   - `project.godot:17`: `run/max_fps=60`
   - `project.godot:233`: `3d/physics_engine="Jolt Physics"` (under `[physics]`)
   - `project.godot:243`: `anti_aliasing/quality/screen_space_aa=1` (under `[rendering]`)
