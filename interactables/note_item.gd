@@ -41,7 +41,7 @@ func _ready() -> void:
 
 ## Returns the HUD prompt text queried by [PlayerInteractionComponent].
 func get_interaction_prompt() -> String:
-	return "Read Note"
+	return tr("Read Note")
 
 
 ## Toggles visual focus highlight outlines when targeted by player reticle.

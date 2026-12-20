@@ -89,6 +89,10 @@ class TTSBackendAdapter:
 	func cleanup() -> void:
 		pass
 
+	## Notifies the backend when the active game locale changes.
+	func on_locale_changed() -> void:
+		pass
+
 
 ## Default backend adapter delegating speech synthesis to Godot's native [DisplayServer] API.
 class NativeDisplayServerBackend:
@@ -150,6 +154,11 @@ class NativeDisplayServerBackend:
 	## Checks whether the current [DisplayServer] supports native Text-to-Speech.
 	func _supports_native_tts() -> bool:
 		return DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
+
+	## Clears cached OS voice selection so the next speech request probes for the new locale.
+	func on_locale_changed() -> void:
+		_voices_probed = false
+		_cached_voice_id = ""
 
 	## Resolves and caches an OS voice ID for the active locale without repeating queries.
 	func _ensure_voice_resolved() -> void:
@@ -283,13 +292,23 @@ func _exit_tree() -> void:
 		_backend = null
 
 
+## Resets cached OS voice selection when the active translation locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _backend != null:
+		_backend.on_locale_changed()
+
+
 ## Speaks [param text] through the active backend when TTS is enabled.
 ## Supports both one-argument and two-argument caller signatures.
 func speak(text: String, _caller: Node = null) -> void:
 	if not _tts_enabled:
 		return
 
-	var clean_text: String = text.strip_edges()
+	var raw_text: String = text.strip_edges()
+	if raw_text.is_empty():
+		return
+
+	var clean_text: String = tr(raw_text).strip_edges()
 	if clean_text.is_empty():
 		return
 
@@ -321,7 +340,7 @@ func speak(text: String, _caller: Node = null) -> void:
 func play_startup_message() -> void:
 	if not _tts_enabled:
 		return
-	speak(startup_message, self)
+	speak(tr(startup_message), self)
 
 
 ## Immediately stops any active or queued speech synthesis.
