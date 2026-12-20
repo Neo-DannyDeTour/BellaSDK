@@ -70,19 +70,15 @@ class TestReferenceExtraction(unittest.TestCase):
             refs,
         )
 
-    def test_extracts_all_61_input_helper_preloaded_icons(self) -> None:
+    def test_extracts_input_helper_spaced_icon_base_path(self) -> None:
         input_helper = REPO_ROOT / "ui" / "InputHelper.gd"
         self.assertTrue(input_helper.is_file(), f"Missing {input_helper}")
         refs = stubs.extract_res_references(
             input_helper.read_text(encoding="utf-8"), is_gdscript=True
         )
         icon_prefix = "assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/"
-        icon_files = [
-            r for r in refs if r.startswith(icon_prefix) and r.endswith(".png")
-        ]
-        self.assertEqual(len(icon_files), 61)
-        self.assertIn(f"{icon_prefix}keyboard_space.png", icon_files)
-        self.assertIn(f"{icon_prefix}keyboard_z.png", icon_files)
+        self.assertIn(icon_prefix, refs)
+        self.assertNotIn("assets/kenney_input-prompts_1.5/Keyboard", refs)
 
     def test_skips_format_string_templates_and_unsafe_paths(self) -> None:
         self.assertFalse(
