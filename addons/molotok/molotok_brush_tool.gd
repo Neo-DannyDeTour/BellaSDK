@@ -492,7 +492,7 @@ func dissolve_selected_edges(undo_redo: EditorUndoRedoManager = null) -> Diction
 		undo_redo,
 	)
 	clear_subobject_selection()
-	var count: int = _get_int(res, "dissolved_count", 1)
+	var count: int = MolotokGeometryUtils.get_int(res, "dissolved_count", 1)
 	return {"ok": true, "message": "Dissolved %d edge(s)" % count}
 
 
@@ -632,8 +632,8 @@ func merge_selected_brushes(
 	if is_instance_valid(selection):
 		selection.clear()
 		selection.add_node(primary)
-	var welded: int = _get_int(res, "welded_count", 0)
-	var seam_rm: int = _get_int(res, "removed_seam_faces", 0)
+	var welded: int = MolotokGeometryUtils.get_int(res, "welded_count", 0)
+	var seam_rm: int = MolotokGeometryUtils.get_int(res, "removed_seam_faces", 0)
 	return {
 		"ok": true,
 		"message":
@@ -722,7 +722,7 @@ func bridge_selected_edges(undo_redo: EditorUndoRedoManager = null) -> Dictionar
 		undo_redo,
 	)
 	clear_subobject_selection()
-	var created: int = _get_int(res, "created_faces", 1)
+	var created: int = MolotokGeometryUtils.get_int(res, "created_faces", 1)
 	return {"ok": true, "message": "Bridged %d quad face(s)" % created}
 
 

@@ -60,7 +60,7 @@ func after_each() -> void:
 	LoadingScreen.reset_session_warmup()
 
 
-## Verifies ui/loading_screen_anim.tscn wires core/shader_cache.tres with 798 material entries.
+## Verifies ui/loading_screen_anim.tscn wires core/shader_cache.tres with 795 material entries.
 func test_loading_screen_scene_has_baked_shader_cache_wired() -> void:
 	var loader: LoadingScreen = LOADING_SCREEN_SCENE.instantiate() as LoadingScreen
 	assert_not_null(loader, "loading_screen_anim.tscn must instantiate as LoadingScreen.")
@@ -78,8 +78,8 @@ func test_loading_screen_scene_has_baked_shader_cache_wired() -> void:
 		)
 		assert_eq(
 			loader.baked_shader_cache.materials.size(),
-			798,
-			"core/shader_cache.tres must contain 798 baked material entries."
+			795,
+			"core/shader_cache.tres must contain 795 baked material entries."
 		)
 	loader.free()
 

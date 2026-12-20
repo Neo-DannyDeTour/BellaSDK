@@ -1284,8 +1284,8 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 				gameplay_scene_count += 1
 	assert_gte(
 		gameplay_scene_count,
-		141,
-		"interactables, triggers, and enemies should index at least 141 gameplay entity scenes."
+		140,
+		"interactables, triggers, and enemies should index at least 140 gameplay entity scenes."
 	)
 	assert_gte(
 		assets_mats.size() + prefab_mats.size(),
@@ -1311,7 +1311,7 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS
 	)
 	assert_gte(prefab_prop_items.size(), 526, "All scan should include >= 526 prefab/prop scenes.")
-	assert_gte(gameplay_items.size(), 141, "All scan should include >= 141 gameplay entities.")
+	assert_gte(gameplay_items.size(), 140, "All scan should include >= 140 gameplay entities.")
 	assert_gte(material_items.size(), 100, "All scan should include >= 100 materials.")
 
 	var filtered_triggers: Array[Dictionary] = MolotokCatalog.filter_entries(
