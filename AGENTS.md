@@ -31,6 +31,31 @@ pip install -r requirements-lint.txt
 pip install -r requirements-docs.txt
 ```
 
+## Python Checks (`tools/video2mocap`)
+
+### Setup
+
+Install `tools/video2mocap` in editable mode with the `dev` and `video` extras (Python 3.10+, CI uses Python 3.11):
+
+```bash
+cd tools/video2mocap
+python -m pip install --upgrade pip
+pip install -e ".[dev,video]"
+```
+
+### Lint and Unit Tests
+
+Run from `tools/video2mocap`:
+
+```bash
+ruff check .
+pytest
+```
+
+Notes:
+- `ruff check .` must exit with code `0` and zero lint violations. Do not weaken `tools/video2mocap/pyproject.toml` or add broad `# noqa` suppressions.
+- Blender-dependent tests are automatically skipped when Blender is not installed on the machine.
+
 ## 2. Pre-commit Hooks & Workflow Validation
 
 `.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, and `gitleaks`.

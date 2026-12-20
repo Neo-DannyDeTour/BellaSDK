@@ -34,7 +34,7 @@ GEMX = Path.cwd()
 sys.path.insert(0, str(GEMX))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # video2mocap (pure numpy parts)
 
-from video2mocap.tracking import stitch_tracks  # noqa: E402
+from video2mocap.tracking import stitch_tracks
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
@@ -73,7 +73,6 @@ def track_all(video: str, min_frames: int, max_people: int, cache: Path | None =
     Detections are cached (not tracker state): on resume, tracking is replayed from frame 0, which
     is cheap and gives exactly the same tracks."""
     import cv2
-
     from gem.utils.video_io_utils import read_video_np
     from gem.utils.yolox_detector import ByteTracker, YOLOXDetector
     from tqdm import tqdm
@@ -100,7 +99,7 @@ def track_all(video: str, min_frames: int, max_people: int, cache: Path | None =
         for box, tid, _score in tracker.update(boxes, scores):
             seen[int(tid)][i] = np.asarray(box, dtype=np.float32)
 
-    seen = stitch_tracks(seen, max_gap=int(round(3 * fps)))
+    seen = stitch_tracks(seen, max_gap=round(3 * fps))
     tracks = {}
     for tid, obs in seen.items():
         if len(obs) < min_frames:
@@ -130,7 +129,6 @@ def run_gemx_on_track(clip: Path, out_dir: Path, bbx_xyxy: np.ndarray, static_ca
                       ddim: bool) -> dict:
     from gem.utils.geo_transform import get_bbx_xys_from_xyxy
     from gem.utils.kp2d_utils import smooth_bbx_xyxy
-
     from scripts.demo import demo_soma_onnx as demo
 
     _limit_sam3db_batch()
@@ -186,9 +184,8 @@ def _np(x):
 
 def soma_motion(body_params: dict) -> dict:
     """GEM-X SOMA params -> per-person skeleton + local rotations (Hips becomes the root)."""
-    from soma.assets import get_assets_dir
-
     from gem.utils.soma_utils.soma_layer import SomaLayer
+    from soma.assets import get_assets_dir
 
     names, parents = _bvh_hierarchy(SOMA_BVH)  # 78 joints, [0] = dummy "Root"
     root_dir = Path("inputs/soma_assets") if Path("inputs/soma_assets").exists() else Path(get_assets_dir())
