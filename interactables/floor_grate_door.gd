@@ -29,18 +29,14 @@ const SWING_DURATION_SEC: float = 0.65
 ## Target rotation angle around X in degrees when fully open.
 const OPEN_ANGLE_DEG: float = 90.0
 
-## Preloaded ORM material for the static frame and hinge straps.
-const MAT_FRAME: Material = preload(
-	"res://assets/models/floor_grate_door/mat_floor_grate_frame.tres"
-)
+## Optional ORM material path for the static frame and hinge straps.
+const MAT_FRAME_PATH: String = "res://assets/models/floor_grate_door/mat_floor_grate_frame.tres"
 
-## Preloaded ORM material for the yellow-painted steel leaf border.
-const MAT_YELLOW: Material = preload(
-	"res://assets/models/floor_grate_door/mat_floor_grate_yellow.tres"
-)
+## Optional ORM material path for the yellow-painted steel leaf border.
+const MAT_YELLOW_PATH: String = "res://assets/models/floor_grate_door/mat_floor_grate_yellow.tres"
 
-## Preloaded ORM material for the steel grate bars and welded grab handles.
-const MAT_BARS: Material = preload("res://assets/models/floor_grate_door/mat_floor_grate_bars.tres")
+## Optional ORM material path for the steel grate bars and welded grab handles.
+const MAT_BARS_PATH: String = "res://assets/models/floor_grate_door/mat_floor_grate_bars.tres"
 
 ## Enables or disables direct player interaction toggling.
 @export var allow_player_interact: bool = true
@@ -82,10 +78,19 @@ func _ready() -> void:
 	assert(frame_mesh != null, "FloorGrateDoor: Missing DoorFrame mesh in GLB.")
 	assert(leaf_mesh != null, "FloorGrateDoor: Missing DoorLeaf mesh in GLB.")
 
-	frame_mesh.set_surface_override_material(0, MAT_FRAME)
-	leaf_mesh.set_surface_override_material(0, MAT_YELLOW)
-	leaf_mesh.set_surface_override_material(1, MAT_BARS)
-	leaf_mesh.set_surface_override_material(2, MAT_FRAME)
+	var frame_mat: Material = AssetResolver.get_material(
+		MAT_FRAME_PATH, &"interactables_materials", Color(0.24, 0.26, 0.28, 1.0), 0.7, 0.5
+	)
+	var yellow_mat: Material = AssetResolver.get_material(
+		MAT_YELLOW_PATH, &"interactables_materials", Color(0.82, 0.68, 0.14, 1.0), 0.25, 0.55
+	)
+	var bars_mat: Material = AssetResolver.get_material(
+		MAT_BARS_PATH, &"interactables_materials", Color(0.32, 0.34, 0.36, 1.0), 0.8, 0.42
+	)
+	frame_mesh.set_surface_override_material(0, frame_mat)
+	leaf_mesh.set_surface_override_material(0, yellow_mat)
+	leaf_mesh.set_surface_override_material(1, bars_mat)
+	leaf_mesh.set_surface_override_material(2, frame_mat)
 
 	leaf_mesh.reparent(_door_leaf_body, false)
 	leaf_mesh.transform = Transform3D.IDENTITY

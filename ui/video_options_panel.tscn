@@ -49,6 +49,7 @@ theme_override_constants/separation = 20
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+follow_focus = true
 
 [node name="SettingsTabs" type="TabContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll" unique_id=1850759632]
 layout_mode = 2

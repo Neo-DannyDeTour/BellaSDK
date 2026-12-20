@@ -71,8 +71,8 @@ var last_throw_time: float = -1000.0
 # --------------------------------------
 # PRIVATE VARIABLES
 # --------------------------------------
-## Toggle state governing item text prompt visibility.
-var _show_text_prompts: bool = true
+## Shared helper managing GlobalSettings prompt reads, InputHelper lookup, and label/icon state.
+var _prompt_helper: PickupPromptHelper = PickupPromptHelper.new()
 
 ## Cached array of RIDs excluded from clearance raycasts.
 var _excluded_rids: Array[RID] = []
@@ -114,21 +114,7 @@ func _ready() -> void:
 	if not is_instance_valid(prompt_icon):
 		prompt_icon = get_node_or_null("PromptIcon") as Sprite3D
 
-	if is_instance_valid(label):
-		label.hide()
-	if is_instance_valid(prompt_icon):
-		prompt_icon.hide()
-
-	var settings_node: Node = get_node_or_null("/root/GlobalSettings")
-	if is_instance_valid(settings_node) and settings_node.has_method("get_setting"):
-		var prompt_setting: Variant = settings_node.call(
-			"get_setting", "Gameplay", "show_item_prompts", true
-		)
-		if prompt_setting is bool:
-			_show_text_prompts = prompt_setting
-
-	if Events.has_signal("item_prompts_toggled"):
-		Utilities.safe_connect(Events.item_prompts_toggled, _on_item_prompts_toggled)
+	_prompt_helper.setup(self, label, prompt_icon)
 
 	if is_instance_valid(interact_comp):
 		Utilities.safe_connect(interact_comp.focused, _on_interact_focused)
@@ -138,11 +124,7 @@ func _ready() -> void:
 
 ## Disconnects global event listeners on tree exit.
 func _exit_tree() -> void:
-	if (
-		Events.has_signal("item_prompts_toggled")
-		and Events.item_prompts_toggled.is_connected(_on_item_prompts_toggled)
-	):
-		Events.item_prompts_toggled.disconnect(_on_item_prompts_toggled)
+	_prompt_helper.teardown()
 
 
 # --------------------------------------
@@ -153,10 +135,7 @@ func equip_to_player(player_body: CharacterBody3D) -> void:
 	print(weapon_tag, ": Equipping throwable to player.")
 	is_equipped = true
 
-	if is_instance_valid(label):
-		label.hide()
-	if is_instance_valid(prompt_icon):
-		prompt_icon.hide()
+	_prompt_helper.hide_prompts(label, prompt_icon)
 
 	if is_instance_valid(static_body):
 		static_body.process_mode = PROCESS_MODE_DISABLED
@@ -259,16 +238,30 @@ func on_unequip() -> void:
 # --------------------------------------
 ## Spawns physical projectile into the active world scene with forward impulse.
 func _spawn_projectile(player_camera: Camera3D) -> void:
+	var projectile: RigidBody3D = _spawn_projectile_with_velocity(
+		player_camera, throw_speed, upward_boost
+	)
+	if is_instance_valid(projectile):
+		print(weapon_tag, ": Launched projectile safely at ", projectile.global_position)
+
+
+## Spawns physical projectile with clearance raycast and explicit launch impulse.
+func _spawn_projectile_with_velocity(
+	player_camera: Camera3D, forward_speed: float, up_boost: float
+) -> RigidBody3D:
+	if not is_instance_valid(player_camera):
+		return null
+
 	if not is_instance_valid(projectile_scene):
 		push_error("ThrowableWeapon: projectile_scene is not assigned!")
-		return
+		return null
 
 	var inst: Node = projectile_scene.instantiate()
 	var projectile: RigidBody3D = inst as RigidBody3D
 	if not is_instance_valid(projectile):
 		if is_instance_valid(inst):
 			inst.queue_free()
-		return
+		return null
 
 	var forward_dir: Vector3 = -player_camera.global_transform.basis.z.normalized()
 	var cam_pos: Vector3 = player_camera.global_position
@@ -295,9 +288,9 @@ func _spawn_projectile(player_camera: Camera3D) -> void:
 		scene_root = get_tree().root
 	scene_root.add_child(projectile)
 	projectile.global_position = spawn_pos
-	projectile.linear_velocity = (forward_dir * throw_speed) + (Vector3.UP * upward_boost)
+	projectile.linear_velocity = (forward_dir * forward_speed) + (Vector3.UP * up_boost)
 	projectile.angular_velocity = Vector3(4.0, 1.5, -2.0)
-	print(weapon_tag, ": Launched projectile safely at ", spawn_pos)
+	return projectile
 
 
 ## Plays throw audio effect through throttled audio manager.
@@ -389,71 +382,21 @@ func _on_interact_focused() -> void:
 	if is_equipped:
 		return
 
-	_update_label_text()
-	if is_instance_valid(label) and _show_text_prompts:
-		label.show()
-	if is_instance_valid(prompt_icon) and prompt_icon.texture != null:
-		prompt_icon.show()
+	var inv: Node = _find_inventory(null)
+	var existing: ThrowableWeapon = (
+		_find_matching_throwable(inv) if is_instance_valid(inv) else null
+	)
+	var override_text: String = ""
+	if is_instance_valid(existing) and existing.current_ammo >= existing.max_ammo:
+		override_text = "Full (%d/%d)" % [existing.current_ammo, existing.max_ammo]
+
+	_prompt_helper.show_focused(label, prompt_icon, override_text)
 
 
 ## Hides prompt visual elements when crosshair moves away.
 func _on_interact_unfocused() -> void:
 	print(weapon_tag, ": Focus lost.")
-	if is_instance_valid(label):
-		label.hide()
-	if is_instance_valid(prompt_icon):
-		prompt_icon.hide()
-
-
-## Formats prompt string dynamically matching controls and inventory capacity.
-func _update_label_text() -> void:
-	var key_name: String = "E"
-	var icon_tex: Texture2D = null
-
-	var input_helper_node: Node = get_node_or_null("/root/InputHelper")
-	if is_instance_valid(input_helper_node):
-		if input_helper_node.has_method("get_action_key_label"):
-			var raw_key: Variant = input_helper_node.call("get_action_key_label", &"interact")
-			if typeof(raw_key) == TYPE_STRING:
-				var parsed_key: String = str(raw_key)
-				if not parsed_key.is_empty():
-					key_name = parsed_key
-
-		var events: Array[InputEvent] = InputMap.action_get_events(&"interact")
-		if not events.is_empty() and input_helper_node.has_method("get_event_icon"):
-			var icon_val: Variant = input_helper_node.call("get_event_icon", events[0])
-			if icon_val is Texture2D:
-				icon_tex = icon_val
-
-	if is_instance_valid(prompt_icon):
-		prompt_icon.texture = icon_tex
-		prompt_icon.visible = (icon_tex != null)
-
-	var inv: Node = _find_inventory(null)
-	var existing: ThrowableWeapon = (
-		_find_matching_throwable(inv) if is_instance_valid(inv) else null
-	)
-	var is_full: bool = is_instance_valid(existing) and existing.current_ammo >= existing.max_ammo
-
-	if is_instance_valid(label):
-		if is_full:
-			label.text = "Full (%d/%d)" % [existing.current_ammo, existing.max_ammo]
-			if is_instance_valid(prompt_icon):
-				prompt_icon.hide()
-		else:
-			label.text = "Press [%s] to grab" % key_name
-			if icon_tex != null and is_instance_valid(prompt_icon):
-				label.text = "Press    to grab"
-				prompt_icon.position.x = 0.0
-				prompt_icon.position.y = label.position.y
-		label.position.x = 0.0
-
-
-## Updates prompt visibility when menu setting is modified.
-func _on_item_prompts_toggled(enabled: bool) -> void:
-	_show_text_prompts = enabled
-	if not _show_text_prompts and is_instance_valid(label):
-		label.hide()
+	_prompt_helper.hide_prompts(label, prompt_icon)
 
 
 ## Locates and caches the player's [WeaponInventoryComponent] without root tree scans.

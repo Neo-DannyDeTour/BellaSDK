@@ -120,7 +120,22 @@ func shoot(player_camera: Camera3D) -> bool:
 	_clear_burn_timer()
 	_set_flare_active(false)
 	_play_throw_audio()
-	_spawn_rocket_projectile(player_camera, remaining_sec, throw_speed, upward_boost)
+	var spawned: RigidBody3D = _spawn_projectile_with_velocity(
+		player_camera, throw_speed, upward_boost
+	)
+	var projectile: SignalRocketProjectile = spawned as SignalRocketProjectile
+	if is_instance_valid(projectile):
+		projectile.arm(remaining_sec)
+		print(
+			weapon_tag,
+			": Spawned projectile at ",
+			projectile.global_position,
+			" with ",
+			remaining_sec,
+			"s burn.",
+		)
+	elif is_instance_valid(spawned):
+		spawned.queue_free()
 	sync_ammo_ui()
 	_handle_depleted()
 	return true
@@ -140,12 +155,27 @@ func on_unequip() -> void:
 
 	var drop_cam: Camera3D = _resolve_drop_camera()
 	if is_instance_valid(drop_cam):
-		_spawn_rocket_projectile(drop_cam, remaining_sec, DROP_FORWARD_SPEED, DROP_UPWARD_BOOST)
+		var spawned: RigidBody3D = _spawn_projectile_with_velocity(
+			drop_cam, DROP_FORWARD_SPEED, DROP_UPWARD_BOOST
+		)
+		var projectile: SignalRocketProjectile = spawned as SignalRocketProjectile
+		if is_instance_valid(projectile):
+			projectile.arm(remaining_sec)
+			print(
+				weapon_tag,
+				": Spawned projectile at ",
+				projectile.global_position,
+				" with ",
+				remaining_sec,
+				"s burn.",
+			)
+		elif is_instance_valid(spawned):
+			spawned.queue_free()
 	else:
 		_spawn_rocket_fallback(remaining_sec)
 
 	print(weapon_tag, ": Dropped lit signal rocket due to weapon switch.")
-	call_deferred(&"_cleanup_after_unequip")
+	_cleanup_after_unequip.call_deferred()
 
 
 # --------------------------------------
@@ -215,53 +245,6 @@ func _resolve_drop_camera() -> Camera3D:
 	if is_instance_valid(vp):
 		return vp.get_camera_3d()
 	return null
-
-
-## Spawns [SignalRocketProjectile] using camera basis, clearance raycast, and custom impulse.
-func _spawn_rocket_projectile(
-	player_camera: Camera3D, remaining_burn: float, forward_speed: float, up_boost: float
-) -> void:
-	if not is_instance_valid(projectile_scene):
-		push_error("SignalRocketWeapon: projectile_scene is not assigned!")
-		return
-
-	var inst: Node = projectile_scene.instantiate()
-	var projectile: SignalRocketProjectile = inst as SignalRocketProjectile
-	if not is_instance_valid(projectile):
-		if is_instance_valid(inst):
-			inst.queue_free()
-		return
-
-	var forward_dir: Vector3 = -player_camera.global_transform.basis.z.normalized()
-	var cam_pos: Vector3 = player_camera.global_position
-	var desired_pos: Vector3 = cam_pos + forward_dir * 0.65
-	if is_instance_valid(muzzle_point):
-		desired_pos = muzzle_point.global_position
-
-	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var spawn_pos: Vector3 = desired_pos
-
-	if is_instance_valid(space_state):
-		var hit: Dictionary = Utilities.raycast_3d(
-			space_state, cam_pos, desired_pos, CollisionLayers.MASK_SOLID_WORLD, _excluded_rids
-		)
-		if not hit.is_empty():
-			var raw_pos: Variant = hit.get("position", cam_pos)
-			var hit_pos: Vector3 = raw_pos if raw_pos is Vector3 else cam_pos
-			var raw_normal: Variant = hit.get("normal", Vector3.UP)
-			var hit_normal: Vector3 = raw_normal if raw_normal is Vector3 else Vector3.UP
-			spawn_pos = hit_pos + hit_normal * 0.12
-
-	var scene_root: Node = get_tree().current_scene
-	if not is_instance_valid(scene_root):
-		scene_root = get_tree().root
-
-	scene_root.add_child(projectile)
-	projectile.global_position = spawn_pos
-	projectile.linear_velocity = (forward_dir * forward_speed) + (Vector3.UP * up_boost)
-	projectile.angular_velocity = Vector3(4.0, 1.5, -2.0)
-	projectile.arm(remaining_burn)
-	print(weapon_tag, ": Spawned projectile at ", spawn_pos, " with ", remaining_burn, "s burn.")
 
 
 ## Fallback projectile spawn at weapon global position if camera reference is unavailable.

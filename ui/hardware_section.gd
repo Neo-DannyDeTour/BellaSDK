@@ -35,6 +35,13 @@ func _ready() -> void:
 	load_settings()
 
 
+## Refreshes localized GPU adapter dropdown labels when the active language changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_populate_dropdowns()
+		load_settings()
+
+
 ## Synchronizes renderer buttons and GPU selector with stored settings without emitting signals.
 func load_settings() -> void:
 	print("HardwareSection: Synchronizing hardware UI with active configuration.")
@@ -85,9 +92,9 @@ func _populate_dropdowns() -> void:
 		rd.get_device_name() if is_instance_valid(rd) else RenderingServer.get_video_adapter_name()
 	)
 	if adapter_name.is_empty():
-		adapter_name = "Default Graphics Adapter"
+		adapter_name = tr("Default Graphics Adapter")
 
-	var display_text: String = adapter_name + " (Active Device)"
+	var display_text: String = tr("%s (Active Device)") % adapter_name
 	_available_gpus[display_text] = 0
 	gpu_options.add_item(display_text)
 	gpu_options.select(0)
@@ -118,9 +125,8 @@ func _on_gpu_selected(index: int) -> void:
 
 	print("HardwareSection: Player selected GPU adapter index -> ", gpu_idx)
 	var msg: String = (
-		"Switching GPU adapter to '"
-		+ label
-		+ "' requires restarting the application.\n\nRestart now?"
+		tr("Switching GPU adapter to '%s' requires restarting the application.\n\nRestart now?")
+		% label
 	)
 	restart_required.emit(msg, "", gpu_idx)
 
@@ -139,8 +145,7 @@ func _on_renderer_pressed(rend_key: String, label: String) -> void:
 			btn.set_pressed_no_signal(key == current_rend)
 
 	var msg: String = (
-		"Changing the rendering engine to '"
-		+ label
-		+ "' requires restarting the game.\n\nRestart now?"
+		tr("Changing the rendering engine to '%s' requires restarting the game.\n\nRestart now?")
+		% tr(label)
 	)
 	restart_required.emit(msg, rend_key, -1)

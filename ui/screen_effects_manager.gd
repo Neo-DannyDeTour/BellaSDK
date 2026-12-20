@@ -128,6 +128,11 @@ var _current_edge_condensation: float = 0.0
 @onready
 var advisor_psychic_overlay: ColorRect = get_node_or_null("AdvisorPsychicOverlay") as ColorRect
 
+## BackBufferCopy capturing the viewport for downstream screen-texture overlays.
+@onready var psychic_back_buffer_copy: BackBufferCopy = (
+	get_node_or_null("PsychicBackBufferCopy") as BackBufferCopy
+)
+
 ## ColorRect applying HL2-style harsh black & white dynamic contrast effect.
 @onready
 var harsh_contrast_overlay: ColorRect = get_node_or_null("HarshContrastOverlay") as ColorRect
@@ -161,6 +166,16 @@ func _exit_tree() -> void:
 	Utilities.safe_kill_tween(speed_lines_tween)
 	Utilities.safe_kill_tween(fade_tween)
 	Utilities.safe_kill_tween(_condensation_tween)
+
+	var back_buffer_overlays: Array[ColorRect] = [
+		harsh_contrast_overlay, roar_overlay, fade_overlay
+	]
+	for overlay: ColorRect in back_buffer_overlays:
+		if (
+			is_instance_valid(overlay)
+			and overlay.visibility_changed.is_connected(_sync_psychic_back_buffer_copy)
+		):
+			overlay.visibility_changed.disconnect(_sync_psychic_back_buffer_copy)
 
 	if not is_instance_valid(Events):
 		return
@@ -502,6 +517,24 @@ func _initialize_overlays() -> void:
 	if is_instance_valid(roar_overlay):
 		roar_overlay.hide()
 
+	_sync_psychic_back_buffer_copy()
+
+
+## Synchronizes [member psychic_back_buffer_copy] with downstream screen-texture overlays.
+func _sync_psychic_back_buffer_copy() -> void:
+	if not is_instance_valid(psychic_back_buffer_copy):
+		return
+	var needs_back_buffer: bool = (
+		(is_instance_valid(harsh_contrast_overlay) and harsh_contrast_overlay.visible)
+		or (is_instance_valid(roar_overlay) and roar_overlay.visible)
+		or (is_instance_valid(fade_overlay) and fade_overlay.visible)
+	)
+	psychic_back_buffer_copy.visible = needs_back_buffer
+	if needs_back_buffer:
+		psychic_back_buffer_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	else:
+		psychic_back_buffer_copy.copy_mode = BackBufferCopy.COPY_MODE_DISABLED
+
 
 ## Verifies material presence and instantiates fallback transition shader.
 func _ensure_fade_material() -> void:
@@ -549,6 +582,16 @@ func _connect_signals() -> void:
 			Events.wolf_wall_run_vfx_toggled.connect(_on_wolf_wall_run_vfx_toggled)
 	if not Events.smoke_hazard_changed.is_connected(_on_smoke_hazard_changed):
 		Events.smoke_hazard_changed.connect(_on_smoke_hazard_changed)
+
+	var back_buffer_overlays: Array[ColorRect] = [
+		harsh_contrast_overlay, roar_overlay, fade_overlay
+	]
+	for overlay: ColorRect in back_buffer_overlays:
+		if (
+			is_instance_valid(overlay)
+			and not overlay.visibility_changed.is_connected(_sync_psychic_back_buffer_copy)
+		):
+			overlay.visibility_changed.connect(_sync_psychic_back_buffer_copy)
 
 
 ## Updates crouch state tracking to drive camera vignette lerping.
@@ -604,22 +647,36 @@ func _on_player_electrocuted() -> void:
 	if is_instance_valid(pain_overlay):
 		pain_overlay.hide()
 
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	var effect_scale: float = (
+		VisualSafetyManager.get_screen_effect_scale()
+		if is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
+
 	if is_instance_valid(glitch_overlay) and glitch_overlay.material is ShaderMaterial:
-		glitch_overlay.show()
-		glitch_tween = Utilities.reset_tween_ext(
-			self, glitch_tween, Tween.TRANS_BOUNCE, Tween.EASE_OUT
-		)
-		if glitch_tween != null:
-			glitch_tween.tween_method(
-				func(val: float) -> void:
-					var mat: ShaderMaterial = glitch_overlay.material as ShaderMaterial
-					mat.set_shader_parameter(&"intensity", val)
-					glitch_overlay.queue_redraw(),
-				0.6,
-				0.0,
-				0.4
+		if strobe_allowed:
+			glitch_overlay.show()
+			glitch_tween = Utilities.reset_tween_ext(
+				self, glitch_tween, Tween.TRANS_BOUNCE, Tween.EASE_OUT
 			)
-			glitch_tween.finished.connect(glitch_overlay.hide)
+			if glitch_tween != null:
+				glitch_tween.tween_method(
+					func(val: float) -> void:
+						var mat: ShaderMaterial = glitch_overlay.material as ShaderMaterial
+						mat.set_shader_parameter(&"intensity", val)
+						glitch_overlay.queue_redraw(),
+					0.6,
+					0.0,
+					0.4
+				)
+				glitch_tween.finished.connect(glitch_overlay.hide)
+		else:
+			Utilities.safe_kill_tween(glitch_tween)
+			glitch_tween = null
+			glitch_overlay.hide()
 
 	if is_instance_valid(electricity_vignette) and electricity_vignette.material is ShaderMaterial:
 		electricity_vignette.show()
@@ -632,7 +689,7 @@ func _on_player_electrocuted() -> void:
 					var mat: ShaderMaterial = electricity_vignette.material as ShaderMaterial
 					mat.set_shader_parameter(&"intensity", val)
 					electricity_vignette.queue_redraw(),
-				1.0,
+				1.0 * effect_scale,
 				0.0,
 				0.5
 			)

@@ -8,8 +8,8 @@ signal gate_closed
 ## Emitted once the gate leaf finishes raising into the open position.
 signal gate_opened
 
-## Preloaded heavy hydraulic door close sound effect.
-const CLOSE_SFX: AudioStream = preload("res://assets/sounds/16_HydraulicDoor.wav")
+## Optional heavy hydraulic door close sound effect path resolved at runtime.
+const CLOSE_SFX_PATH: String = "res://assets/sounds/16_HydraulicDoor.wav"
 ## Preloaded mechanical impact clunk sound effect.
 const IMPACT_SFX: AudioStream = preload("res://props/garage_gate/sfx/gate_stop_clunk.wav")
 
@@ -75,7 +75,7 @@ func close_gate(duration: float = 2.2) -> void:
 	print("MetroHermeticGate: Closing gate ", name, " over ", dur, "s.")
 
 	if is_instance_valid(gate_audio):
-		gate_audio.stream = CLOSE_SFX
+		gate_audio.stream = AssetResolver.get_audio(CLOSE_SFX_PATH, &"interactables_audio")
 		gate_audio.play()
 
 	if dur <= 0.0 or not is_inside_tree() or not is_instance_valid(gate_leaf):

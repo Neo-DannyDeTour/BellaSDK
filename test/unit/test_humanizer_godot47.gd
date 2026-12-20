@@ -2,8 +2,6 @@
 class_name TestHumanizerGodot47
 extends GutTest
 
-## Directory path where the optional Humanizer addon is installed.
-const HUMANIZER_ADDON_DIR: String = "res://addons/humanizer"
 ## Path to the HumanizerAPI scene.
 const HUMANIZER_API_SCENE_PATH: String = "res://addons/humanizer/scenes/humanizer_api.tscn"
 ## Default retargeted rig identifier.
@@ -12,34 +10,13 @@ const DEFAULT_RETARGETED_RIG: String = "default-RETARGETED"
 const GAME_ENGINE_RETARGETED_RIG: String = "game_engine-RETARGETED"
 
 
-## Returns true when the optional Humanizer addon directory and API scene are installed.
-func _is_humanizer_installed() -> bool:
-	return (
-		DirAccess.dir_exists_absolute(HUMANIZER_ADDON_DIR)
-		and FileAccess.file_exists(HUMANIZER_API_SCENE_PATH)
-	)
-
-
-## Resolves a global GDScript class [Script] by [param target_class_name] if registered.
-static func _load_global_class_script(target_class_name: String) -> Script:
-	var class_list: Array[Dictionary] = ProjectSettings.get_global_class_list()
-	for entry: Dictionary in class_list:
-		var raw_name: Variant = entry.get("class", "")
-		if raw_name is String and (raw_name as String) == target_class_name:
-			var raw_path: Variant = entry.get("path", "")
-			if raw_path is String and FileAccess.file_exists(raw_path as String):
-				return load(raw_path as String) as Script
-	return null
-
-
 ## Verifies HumanizerAPI scene loads and instantiates cleanly with ViewportTextures child.
 func test_humanizer_api_scene_instantiates_cleanly() -> void:
-	if not _is_humanizer_installed():
-		pending("Optional Humanizer addon is not installed under addons/humanizer/.")
+	if not HumanizerBridge.has_api_scene():
+		pending("Humanizer addon not installed.")
 		return
-
 	print("TestHumanizerGodot47: Verifying humanizer_api.tscn instantiation.")
-	var packed_scene: PackedScene = load(HUMANIZER_API_SCENE_PATH) as PackedScene
+	var packed_scene: PackedScene = HumanizerBridge.load_api_scene()
 	assert_not_null(packed_scene, "humanizer_api.tscn should load as PackedScene.")
 	if packed_scene == null:
 		return
@@ -56,19 +33,12 @@ func test_humanizer_api_scene_instantiates_cleanly() -> void:
 
 ## Verifies HumanizerRegistry loads default-RETARGETED and game_engine-RETARGETED rigs.
 func test_humanizer_registry_loads_rigs() -> void:
-	if not _is_humanizer_installed():
-		pending("Optional Humanizer addon is not installed under addons/humanizer/.")
+	if not HumanizerBridge.is_available():
+		pending("Humanizer addon not installed.")
 		return
-
 	print("TestHumanizerGodot47: Verifying HumanizerRegistry._get_rigs().")
-	var registry_script: Script = _load_global_class_script("HumanizerRegistry")
-	assert_not_null(registry_script, "HumanizerRegistry script should be registered.")
-	if registry_script == null:
-		return
-
-	registry_script.call(&"_get_rigs")
-	var raw_rigs: Variant = registry_script.get(&"rigs")
-	var rigs: Dictionary = raw_rigs if raw_rigs is Dictionary else {}
+	HumanizerBridge.load_rigs()
+	var rigs: Dictionary = HumanizerBridge.get_rigs()
 	assert_true(
 		rigs.has(DEFAULT_RETARGETED_RIG), "HumanizerRegistry should contain default-RETARGETED rig."
 	)
@@ -78,23 +48,24 @@ func test_humanizer_registry_loads_rigs() -> void:
 	)
 
 	var raw_default: Variant = rigs.get(DEFAULT_RETARGETED_RIG)
-	assert_not_null(raw_default, "default-RETARGETED should be a valid HumanizerRig.")
+	assert_true(
+		HumanizerBridge.is_rig_instance(raw_default),
+		"default-RETARGETED should be a valid HumanizerRig."
+	)
 
 	var raw_game_engine: Variant = rigs.get(GAME_ENGINE_RETARGETED_RIG)
-	assert_not_null(raw_game_engine, "game_engine-RETARGETED should be a valid HumanizerRig.")
+	assert_true(
+		HumanizerBridge.is_rig_instance(raw_game_engine),
+		"game_engine-RETARGETED should be a valid HumanizerRig."
+	)
 
 
 ## Verifies HumanizerPhysicalSkeleton builds PhysicalBoneSimulator3D with PhysicalBone3D children.
 func test_physical_skeleton_builds_simulator_and_bones() -> void:
-	if not _is_humanizer_installed():
-		pending("Optional Humanizer addon is not installed under addons/humanizer/.")
+	if not HumanizerBridge.is_available():
+		pending("Humanizer addon not installed.")
 		return
-
 	print("TestHumanizerGodot47: Verifying HumanizerPhysicalSkeleton uses PhysicalBoneSimulator3D.")
-	var phys_script: Script = _load_global_class_script("HumanizerPhysicalSkeleton")
-	assert_not_null(phys_script, "HumanizerPhysicalSkeleton script should be registered.")
-	if phys_script == null:
-		return
 
 	var skeleton: Skeleton3D = Skeleton3D.new()
 	skeleton.name = "GeneralSkeleton"
@@ -119,11 +90,12 @@ func test_physical_skeleton_builds_simulator_and_bones() -> void:
 	skeleton.reset_bone_poses()
 
 	var helper_vertices: Array = []
-	var raw_builder: Variant = phys_script.call(&"new", skeleton, helper_vertices, 1, 1)
-	assert_true(raw_builder is Object, "HumanizerPhysicalSkeleton should instantiate.")
-	if not (raw_builder is Object):
+	var phys_builder: Object = HumanizerBridge.create_physical_skeleton(
+		skeleton, helper_vertices, 1, 1
+	)
+	assert_not_null(phys_builder, "HumanizerPhysicalSkeleton should instantiate.")
+	if not is_instance_valid(phys_builder):
 		return
-	var phys_builder: Object = raw_builder as Object
 	phys_builder.call(&"run")
 
 	var simulator: PhysicalBoneSimulator3D = null

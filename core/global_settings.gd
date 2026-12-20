@@ -2,11 +2,17 @@
 #class_name GlobalSettings
 extends Node
 
+## Emitted when a setting is saved via [method save_setting] or [method save_settings_bulk].
+signal setting_changed(section: String, key: String, value: Variant)
+
 ## The file path where user preferences are saved locally on the player's disk.
 const SAVE_PATH: String = "user://settings.cfg"
 
 ## Debounce duration in seconds before flushing dirty config changes to disk.
 const SAVE_DEBOUNCE_DELAY: float = 0.35
+
+## Sequential ISO language code list corresponding to language dropdown indices.
+const SUPPORTED_LOCALES: Array[String] = ["en", "es", "ru"]
 
 ## Single source of truth for all typography font assets and metadata.
 const FONT_REGISTRY: Array[Dictionary] = [
@@ -113,6 +119,12 @@ var _save_debounce_timer: Timer
 ## Tracks whether in-memory settings diverge from the saved file on disk.
 var _is_dirty: bool = false
 
+## Tracks whether the Master bus is currently muted due to application focus loss.
+var _focus_muted: bool = false
+
+## Stores the user's Master bus mute state prior to focus loss so it is preserved on focus return.
+var _pre_focus_master_muted: bool = false
+
 
 ## Populates the internal [ConfigFile] before other autoloads read from it.
 func _init() -> void:
@@ -124,17 +136,22 @@ func _init() -> void:
 func _ready() -> void:
 	print("System: GlobalSettings Autoload initialized.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	SettingsBootApplier.apply_locale(config)
 	_setup_debounce_timer()
 	ensure_default_actions()
 	_apply_input_mappings()
-	call_deferred("_apply_boot_settings")
+	_apply_boot_settings.call_deferred()
 
 
-## Intercepts termination requests to guarantee dirty settings are saved.
+## Intercepts termination and window focus notifications for persistence and focus-loss muting.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		print("System: Application termination requested. Flushing settings.")
 		flush_to_disk()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_handle_focus_out()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_handle_focus_in()
 
 
 ## Ensures weapon slot and debug chord bindings exist in [InputMap].
@@ -151,10 +168,20 @@ func save_setting(category: String, key: String, value: Variant, immediate: bool
 	config.set_value(category, key, value)
 	_is_dirty = true
 
+	if (
+		category == SettingsSchema.SECTION_AUDIO
+		and key == SettingsSchema.KEY_MUTE_ON_FOCUS
+		and value is bool
+		and not (value as bool)
+	):
+		_handle_focus_in()
+
 	if immediate:
 		flush_to_disk()
 	else:
 		_queue_debounced_save()
+
+	setting_changed.emit(category, key, value)
 
 
 ## Saves an entire dictionary of settings under a category and queues a flush.
@@ -169,6 +196,10 @@ func save_settings_bulk(category: String, data: Dictionary, immediate: bool = fa
 		flush_to_disk()
 	else:
 		_queue_debounced_save()
+
+	for key: Variant in data.keys():
+		var key_str: String = str(key)
+		setting_changed.emit(category, key_str, data[key])
 
 
 ## Flushes all pending in-memory configuration modifications directly to disk.
@@ -316,17 +347,96 @@ func _setup_debounce_timer() -> void:
 	add_child(_save_debounce_timer)
 
 
+## Migrates legacy settings keys to canonical [SettingsSchema] locations without overwriting.
+## Returns true if one or more legacy keys were migrated.
+func migrate_legacy_settings() -> bool:
+	var migrated: bool = false
+
+	migrated = (
+		_migrate_legacy_bool_key(
+			SettingsSchema.SECTION_CONTROLS,
+			SettingsSchema.KEY_TOGGLE_CROUCH,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_CROUCH
+		)
+		or migrated
+	)
+	migrated = (
+		_migrate_legacy_mode_string_key(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.LEGACY_KEY_CROUCH_MODE,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_CROUCH
+		)
+		or migrated
+	)
+	migrated = (
+		_migrate_legacy_bool_key(
+			SettingsSchema.SECTION_CONTROLS,
+			SettingsSchema.KEY_TOGGLE_SPRINT,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_SPRINT
+		)
+		or migrated
+	)
+	migrated = (
+		_migrate_legacy_mode_string_key(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.LEGACY_KEY_SPRINT_MODE,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_SPRINT
+		)
+		or migrated
+	)
+	migrated = (
+		_migrate_legacy_bool_key(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP
+		)
+		or migrated
+	)
+	migrated = (
+		_migrate_legacy_bool_key(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_MONO_AUDIO,
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_MONO_AUDIO
+		)
+		or migrated
+	)
+
+	return migrated
+
+
 ## Attempts to load the config settings file from disk into [member config].
 func _load_all_settings() -> void:
 	print("System: Loading global settings from disk.")
 	var err: Error = config.load(SAVE_PATH)
 	if err != OK:
 		print("System: No save file found or error loading. Code: ", err)
+		return
+	if migrate_legacy_settings():
+		_is_dirty = true
+
+
+## Applies a supported locale by index using [TranslationServer].
+func apply_locale_by_index(index: int) -> void:
+	if index >= 0 and index < SUPPORTED_LOCALES.size():
+		TranslationServer.set_locale(SUPPORTED_LOCALES[index])
+
+
+## Reads the persisted language index and applies it via [TranslationServer].
+func apply_saved_locale() -> void:
+	var saved_lang_idx: int = get_setting_int("Gameplay", "language", 0)
+	apply_locale_by_index(saved_lang_idx)
 
 
 ## Broadcasts signals and sets global variables for visual boot configurations.
 func _apply_boot_settings() -> void:
-	print("System: Applying boot settings (Window, VSync, UI scale, fonts).")
+	print("System: Applying boot settings (Locale, Window, VSync, UI scale, fonts).")
+	apply_saved_locale()
 	var win: Window = get_window()
 	var screen_idx: int = get_setting_int("Settings", "screen_index", 0)
 	var display_user_set: bool = get_setting_bool("Settings", "display_mode_user_set", false)
@@ -360,6 +470,8 @@ func _apply_boot_settings() -> void:
 	var effective_scale: float = VideoConfig.compute_effective_ui_scale(ui_scale, res)
 	win.content_scale_factor = effective_scale
 
+	SettingsBootApplier.apply_audio_settings(config)
+
 	if is_instance_valid(Events):
 		var saved_font_idx: int = get_setting_int("Settings", "font_mode", 0)
 		if saved_font_idx >= 0 and saved_font_idx < FONT_REGISTRY.size():
@@ -369,50 +481,150 @@ func _apply_boot_settings() -> void:
 		var saved_cb: int = get_setting_int("Settings", "colorblind_mode", 0)
 		Events.colorblind_mode_changed.emit(saved_cb)
 
+		var photosensitivity: bool = get_setting_bool("Accessibility", "photosensitivity", false)
+		Events.photosensitivity_mode_toggled.emit(photosensitivity)
+
+		var reduce_motion: bool = get_setting_bool("Accessibility", "reduce_motion", false)
+		Events.reduce_motion_toggled.emit(reduce_motion)
+
 		var saved_filter_idx: int = get_setting_int("Settings", "screen_filter", 0)
 		var filter_ids: Array[String] = get_screen_filter_ids()
 		if saved_filter_idx >= 0 and saved_filter_idx < filter_ids.size():
 			Events.screen_filter_changed.emit(filter_ids[saved_filter_idx])
 
-		var show_prompts: bool = get_setting_bool("Gameplay", "show_item_prompts", true)
+		var show_prompts: bool = get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_SHOW_ITEM_PROMPTS,
+			SettingsSchema.DEFAULT_SHOW_ITEM_PROMPTS
+		)
 		Events.item_prompts_toggled.emit(show_prompts)
 
-		var inf_swim: bool = get_setting_bool("Accessibility", "infinite_swim", false)
+		var inf_swim: bool = get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_INFINITE_SWIM,
+			SettingsSchema.DEFAULT_INFINITE_SWIM
+		)
 		Events.infinite_swim_toggled.emit(inf_swim)
 
-		var inf_ammo: bool = get_setting_bool("Accessibility", "infinite_ammo", false)
+		var inf_ammo: bool = get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_INFINITE_AMMO,
+			SettingsSchema.DEFAULT_INFINITE_AMMO
+		)
 		Events.infinite_ammo_toggled.emit(inf_ammo)
 
-		var assist_mode: int = get_setting_int("Gameplay", "aim_assist_mode", 1)
+		var assist_mode: int = get_setting_int(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_AIM_ASSIST_MODE,
+			SettingsSchema.DEFAULT_AIM_ASSIST_MODE
+		)
 		Events.aim_assist_mode_changed.emit(assist_mode)
+
+		SettingsBootApplier.apply_vision_assist(config, Events)
 
 
 ## Overwrites the default Godot [InputMap] with any saved keybind overrides.
 func _apply_input_mappings() -> void:
 	print("System: Applying saved input mappings to Godot InputMap.")
-	if not config.has_section("Controls"):
+	if not config.has_section(SettingsSchema.SECTION_CONTROLS):
 		return
 
-	var saved_actions: PackedStringArray = config.get_section_keys("Controls")
+	var saved_actions: PackedStringArray = config.get_section_keys(SettingsSchema.SECTION_CONTROLS)
 	for action: String in saved_actions:
+		var saved_data: Variant = config.get_value(SettingsSchema.SECTION_CONTROLS, action)
+		var valid_events: Array[InputEvent] = _extract_valid_input_events(saved_data)
+		if valid_events.is_empty():
+			continue
+
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 
-		var saved_data: Variant = config.get_value("Controls", action)
-		if saved_data is Array:
-			InputMap.action_erase_events(action)
-			var event_list: Array = saved_data
-			for raw_event: Variant in event_list:
-				if raw_event is InputEvent:
-					var event: InputEvent = raw_event
-					InputMap.action_add_event(action, event)
-		elif saved_data is InputEvent:
-			InputMap.action_erase_events(action)
-			var single_event: InputEvent = saved_data
-			InputMap.action_add_event(action, single_event)
+		InputMap.action_erase_events(action)
+		for event: InputEvent in valid_events:
+			InputMap.action_add_event(action, event)
 
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
+
+
+## Extracts valid [InputEvent] entries from [param saved_data], returning empty for non-keybinds.
+func _extract_valid_input_events(saved_data: Variant) -> Array[InputEvent]:
+	var events: Array[InputEvent] = []
+	if saved_data is InputEvent:
+		events.append(saved_data as InputEvent)
+		return events
+
+	if saved_data is Array:
+		var event_list: Array = saved_data
+		if event_list.is_empty():
+			return events
+		for raw_event: Variant in event_list:
+			if not (raw_event is InputEvent):
+				return []
+			events.append(raw_event as InputEvent)
+	return events
+
+
+## Migrates a legacy boolean key to a canonical section/key when the canonical key is absent.
+func _migrate_legacy_bool_key(
+	old_section: String, old_key: String, new_section: String, new_key: String
+) -> bool:
+	if not config.has_section_key(old_section, old_key):
+		return false
+	if config.has_section_key(new_section, new_key):
+		return false
+	var raw_val: Variant = config.get_value(old_section, old_key)
+	if not (raw_val is bool):
+		return false
+	config.set_value(new_section, new_key, raw_val as bool)
+	config.erase_section_key(old_section, old_key)
+	return true
+
+
+## Migrates a legacy Hold/Toggle string key to a canonical boolean key when absent.
+func _migrate_legacy_mode_string_key(
+	old_section: String, old_key: String, new_section: String, new_key: String
+) -> bool:
+	if not config.has_section_key(old_section, old_key):
+		return false
+	if config.has_section_key(new_section, new_key):
+		return false
+	var raw_val: Variant = config.get_value(old_section, old_key)
+	if not (raw_val is String):
+		return false
+	var mode_str: String = (raw_val as String).strip_edges().to_lower()
+	config.set_value(new_section, new_key, mode_str == "toggle")
+	config.erase_section_key(old_section, old_key)
+	return true
+
+
+## Mutes the Master bus on application focus loss when [constant SettingsSchema.KEY_MUTE_ON_FOCUS]
+## is enabled, preserving the user's pre-focus Master mute state.
+func _handle_focus_out() -> void:
+	var should_mute: bool = get_setting_bool(
+		SettingsSchema.SECTION_AUDIO,
+		SettingsSchema.KEY_MUTE_ON_FOCUS,
+		SettingsSchema.DEFAULT_MUTE_ON_FOCUS
+	)
+	if not should_mute or _focus_muted:
+		return
+	var master_idx: int = AudioServer.get_bus_index(SettingsSchema.KEY_AUDIO_MASTER)
+	if master_idx < 0:
+		return
+	_pre_focus_master_muted = AudioServer.is_bus_mute(master_idx)
+	_focus_muted = true
+	AudioServer.set_bus_mute(master_idx, true)
+
+
+## Restores the Master bus mute state saved prior to focus loss.
+func _handle_focus_in() -> void:
+	if not _focus_muted:
+		return
+	_focus_muted = false
+	var master_idx: int = AudioServer.get_bus_index(SettingsSchema.KEY_AUDIO_MASTER)
+	if master_idx < 0:
+		return
+	AudioServer.set_bus_mute(master_idx, _pre_focus_master_muted)
 
 
 ## Restarts the save debounce countdown to bundle closely timed writes together.
@@ -434,6 +646,15 @@ func _ensure_default_weapon_actions() -> void:
 		"last_weapon": KEY_X,
 		"weapon_inspect": KEY_R,
 	}
+	var joypad_defaults: Dictionary[String, JoyButton] = {
+		"weapon_slot_1": JOY_BUTTON_DPAD_LEFT,
+		"weapon_slot_2": JOY_BUTTON_DPAD_RIGHT,
+		"weapon_slot_3": JOY_BUTTON_DPAD_DOWN,
+		"weapon_slot_4": JOY_BUTTON_PADDLE1,
+		"weapon_slot_5": JOY_BUTTON_PADDLE2,
+		"last_weapon": JOY_BUTTON_Y,
+		"weapon_inspect": JOY_BUTTON_X,
+	}
 
 	for action: String in defaults:
 		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
@@ -446,6 +667,13 @@ func _ensure_default_weapon_actions() -> void:
 			if action == "weapon_inspect":
 				key_ev.set_meta("gesture", "hold")
 			InputMap.action_add_event(action, key_ev)
+
+			if joypad_defaults.has(action):
+				var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+				joy_ev.button_index = joypad_defaults[action]
+				if action == "weapon_inspect":
+					joy_ev.set_meta("gesture", "hold")
+				InputMap.action_add_event(action, joy_ev)
 
 
 ## Ensures default Tilde + 1..9 ordered chord actions exist in [InputMap].

@@ -78,25 +78,27 @@ func test_screenshake_effect_volume_contract() -> void:
 	_assert_all_shapes_and_local_to_scene(shake, "ScreenshakeEffect")
 
 
-## Verifies ColorGradingVolume3D extends EditorVolumeArea3D and preserves legacy aliases.
-func test_color_grading_volume_contract_and_aliases() -> void:
+## Verifies ColorGradingVolume3D extends EditorVolumeArea3D and syncs canonical properties.
+func test_color_grading_volume_contract() -> void:
 	var vol: ColorGradingVolume3D = COLOR_GRADING_SCENE.instantiate() as ColorGradingVolume3D
 	add_child_autofree(vol)
 	assert_true(vol is EditorVolumeArea3D)
 
-	vol.volume_size = Vector3(5.0, 3.0, 4.0)
-	vol.volume_offset = Vector3(0.0, 1.5, 0.0)
-	vol.volume_color = Color(0.1, 0.2, 0.3, 0.5)
-	vol.volume_text = "CUSTOM GRADE"
-	assert_eq(vol.trigger_size, Vector3(5.0, 3.0, 4.0))
-	assert_eq(vol.trigger_offset, Vector3(0.0, 1.5, 0.0))
-	assert_eq(vol.trigger_color, Color(0.1, 0.2, 0.3, 0.5))
-	assert_eq(vol.trigger_text, "CUSTOM GRADE")
+	vol.trigger_size = Vector3(5.0, 3.0, 4.0)
+	vol.trigger_offset = Vector3(0.0, 1.5, 0.0)
+	vol.trigger_color = Color(0.1, 0.2, 0.3, 0.5)
+	vol.trigger_text = "CUSTOM GRADE"
+	var vis: EditorTriggerVisualizer = vol._get_visualizer()
+	assert_not_null(vis)
+	assert_eq(vis.trigger_size, Vector3(5.0, 3.0, 4.0))
+	assert_eq(vis.position, Vector3(0.0, 1.5, 0.0))
+	assert_eq(vis.trigger_color, Color(0.1, 0.2, 0.3, 0.5))
+	assert_eq(vis.trigger_text, "CUSTOM GRADE")
 	_assert_all_shapes_and_local_to_scene(vol, "ColorGradingVolume3D")
 
 
-## Verifies TargetVolume extends EditorVolumeArea3D, keeps zero masks, and supports aliases.
-func test_target_volume_contract_and_aliases() -> void:
+## Verifies TargetVolume extends EditorVolumeArea3D, keeps zero masks, and syncs properties.
+func test_target_volume_contract() -> void:
 	var vol: TargetVolume = TARGET_VOLUME_SCENE.instantiate() as TargetVolume
 	add_child_autofree(vol)
 	assert_true(vol is EditorVolumeArea3D)
@@ -104,21 +106,23 @@ func test_target_volume_contract_and_aliases() -> void:
 	assert_eq(vol.collision_layer, 0)
 	assert_eq(vol.collision_mask, 0)
 
-	vol.volume_size = Vector3(5.0, 4.0, 8.0)
-	vol.visualizer_color = Color(0.9, 0.1, 0.2, 0.4)
-	vol.show_visualizer_in_game = true
-	vol.visualizer_shape_type = EditorTriggerVisualizer.ShapeType.CYLINDER
-	assert_eq(vol.trigger_size, Vector3(5.0, 4.0, 8.0))
-	assert_eq(vol.trigger_color, Color(0.9, 0.1, 0.2, 0.4))
-	assert_true(vol.show_in_game)
-	assert_eq(vol.shape_type, EditorTriggerVisualizer.ShapeType.CYLINDER)
+	vol.trigger_size = Vector3(5.0, 4.0, 8.0)
+	vol.trigger_color = Color(0.9, 0.1, 0.2, 0.4)
+	vol.show_in_game = true
+	vol.shape_type = EditorTriggerVisualizer.ShapeType.CYLINDER
+	var vis: EditorTriggerVisualizer = vol._get_visualizer()
+	assert_not_null(vis)
+	assert_eq(vis.trigger_size, Vector3(5.0, 4.0, 8.0))
+	assert_eq(vis.trigger_color, Color(0.9, 0.1, 0.2, 0.4))
+	assert_true(vis.show_in_game)
+	assert_eq(vis.shape_type, EditorTriggerVisualizer.ShapeType.CYLINDER)
 	_assert_all_shapes_and_local_to_scene(vol, "TargetVolume")
 
 
-## Verifies SoundscapeZone extends EditorVolumeArea3D, preserves zone_size, and uses owner hook.
-func test_soundscape_zone_contract_and_aliases() -> void:
+## Verifies SoundscapeZone extends EditorVolumeArea3D, preserves trigger_size, and uses owner hook.
+func test_soundscape_zone_contract() -> void:
 	var zone: SoundscapeZone = SOUNDSCAPE_ZONE_SCENE.instantiate() as SoundscapeZone
-	zone.zone_size = Vector3(2.0, 2.0, 2.0)
+	zone.trigger_size = Vector3(2.0, 2.0, 2.0)
 	add_child_autofree(zone)
 	assert_true(zone is EditorVolumeArea3D)
 	assert_true(zone._should_assign_editor_owner())
@@ -128,12 +132,12 @@ func test_soundscape_zone_contract_and_aliases() -> void:
 	assert_eq(
 		box.size,
 		Vector3(2.0, 2.0, 2.0),
-		"zone_size override of (2,2,2) must not be clobbered by default scene BoxShape3D."
+		"trigger_size override of (2,2,2) must not be clobbered by default scene BoxShape3D."
 	)
 	_assert_all_shapes_and_local_to_scene(zone, "SoundscapeZone")
 
 
-## Verifies SmokeHazard maps SPHERE radius to cloud_radius and preserves legacy aliases.
+## Verifies SmokeHazard maps SPHERE radius to cloud_radius and syncs canonical properties.
 func test_smoke_hazard_contract_and_sphere_hook() -> void:
 	var hazard: SmokeHazard = SMOKE_HAZARD_SCENE.instantiate() as SmokeHazard
 	add_child_autofree(hazard)
@@ -142,7 +146,7 @@ func test_smoke_hazard_contract_and_sphere_hook() -> void:
 	assert_eq(hazard.trigger_size, Vector3(1.0, 2.0, 1.0))
 
 	hazard.cloud_radius = 3.5
-	hazard.visualizer_shape = EditorTriggerVisualizer.ShapeType.SPHERE
+	hazard.shape_type = EditorTriggerVisualizer.ShapeType.SPHERE
 	var sphere: SphereShape3D = hazard._get_collision_shape().shape as SphereShape3D
 	assert_not_null(sphere)
 	assert_almost_eq(sphere.radius, 3.5, 0.001, "SPHERE radius must match cloud_radius.")
@@ -154,7 +158,7 @@ func test_smoke_hazard_contract_and_sphere_hook() -> void:
 	_assert_all_shapes_and_local_to_scene(hazard, "SmokeHazard")
 
 
-## Verifies Checkpoint active/inactive visualizer hooks and _update_trigger_shape forwarder.
+## Verifies Checkpoint active/inactive visualizer hooks and bounds updates.
 func test_checkpoint_contract_and_active_hooks() -> void:
 	var prev_pos: Vector3 = SaveManager.last_checkpoint_pos
 	var cp: Checkpoint = CHECKPOINT_SCENE.instantiate() as Checkpoint
@@ -199,7 +203,7 @@ func test_spook_encounter_uses_visualizer_child() -> void:
 	assert_eq(vis.trigger_text, "SPOOK TRIGGER")
 	assert_eq(vis.trigger_size, Vector3(4.0, 2.5, 4.0))
 
-	spook.show_gizmo_in_game = true
+	spook.show_in_game = true
 	assert_true(spook.show_in_game)
 	assert_true(vis.show_in_game)
 

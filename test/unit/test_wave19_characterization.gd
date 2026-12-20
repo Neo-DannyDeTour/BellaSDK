@@ -148,7 +148,6 @@ func test_save_manager_contracts() -> void:
 	assert_true(SaveManager.has_method(&"get_all_saves"))
 	assert_true(SaveManager.has_method(&"update_save_meta"))
 	assert_true(SaveManager.has_method(&"load_save_game"))
-	assert_true(SaveManager.has_method(&"load_game"))
 
 
 ## Verifies [SceneTransition] layer, signals, overlay rect, and transition entrypoint.
@@ -198,8 +197,6 @@ func test_smoke_manager_contracts() -> void:
 	SmokeManager.unregister_zone(null)
 	SmokeManager.register_cloud(null)
 	SmokeManager.unregister_cloud(null)
-	SmokeManager.add_bullet_hole(Vector3.ZERO, Vector3.FORWARD, 10.0)
-	SmokeManager.process_bullet_trajectory(Vector3.ZERO, Vector3.FORWARD)
 	SmokeManager.carve_segment(Vector3.ZERO, Vector3.FORWARD)
 	SmokeManager.carve_explosion(Vector3.ZERO, 2.0)
 	assert_false(SmokeManager.is_line_of_sight_obscured(Vector3.ZERO, Vector3.FORWARD))
@@ -294,7 +291,7 @@ func test_in_game_console_contracts() -> void:
 	assert_true(InGameConsole.cheat_commands is ConsoleCheatCommands)
 	assert_true(InGameConsole.settings_commands is ConsoleSettingsCommands)
 	assert_true(InGameConsole.registry.has_command("help"))
-	assert_eq(InGameConsole.call(&"_get_toggle_options"), ["on", "off", "1", "0"])
+	assert_eq(InGameConsole.context.get_toggle_options(), ["on", "off", "1", "0"])
 
 	var keybinds_copy: Dictionary[String, String] = InGameConsole.get_keybinds()
 	assert_true(keybinds_copy is Dictionary)
@@ -329,9 +326,27 @@ func test_post_process_layer_contracts() -> void:
 	assert_eq(PostProcessLayer.layer, 127)
 	assert_eq(PostProcessLayer.process_mode, Node.PROCESS_MODE_ALWAYS)
 	assert_true(PostProcessLayer.colorblind_rect is ColorRect)
+	assert_true(PostProcessLayer.colorblind_back_buffer_copy is BackBufferCopy)
 	assert_true(PostProcessLayer.high_contrast_rect is ColorRect)
 	assert_true(PostProcessLayer.screen_filter_rect is ColorRect)
 	assert_true(PostProcessLayer.colorblind_rect.material is ShaderMaterial)
+	assert_eq(
+		PostProcessLayer.colorblind_back_buffer_copy.copy_mode,
+		BackBufferCopy.COPY_MODE_VIEWPORT,
+	)
+	assert_gt(
+		PostProcessLayer.colorblind_rect.get_index(),
+		PostProcessLayer.high_contrast_rect.get_index(),
+	)
+	assert_gt(
+		PostProcessLayer.colorblind_rect.get_index(),
+		PostProcessLayer.screen_filter_rect.get_index(),
+	)
+	assert_eq(
+		PostProcessLayer.colorblind_back_buffer_copy.get_index(),
+		PostProcessLayer.colorblind_rect.get_index() - 1,
+	)
+	assert_false(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_false(PostProcessLayer.colorblind_rect.visible)
 	assert_false(PostProcessLayer.high_contrast_rect.visible)
 	assert_false(PostProcessLayer.screen_filter_rect.visible)
@@ -344,20 +359,25 @@ func test_post_process_layer_contracts() -> void:
 	var cb_mat: ShaderMaterial = PostProcessLayer.colorblind_rect.material as ShaderMaterial
 	for mode: int in range(1, 6):
 		PostProcessLayer.set_colorblind_mode(mode)
+		assert_true(PostProcessLayer.colorblind_back_buffer_copy.visible)
 		assert_true(PostProcessLayer.colorblind_rect.visible)
 		assert_eq(cb_mat.get_shader_parameter(PostProcessLayer.UNIFORM_MODE), mode)
 
 	PostProcessLayer.set_colorblind_mode(0)
+	assert_false(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_false(PostProcessLayer.colorblind_rect.visible)
 	assert_eq(cb_mat.get_shader_parameter(PostProcessLayer.UNIFORM_MODE), 0)
 
 	PostProcessLayer.set_colorblind_mode(1)
+	assert_true(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_true(PostProcessLayer.colorblind_rect.visible)
 	PostProcessLayer.set_colorblind_mode(-1)
+	assert_false(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_false(PostProcessLayer.colorblind_rect.visible)
 	assert_eq(cb_mat.get_shader_parameter(PostProcessLayer.UNIFORM_MODE), -1)
 
 	PostProcessLayer.set_colorblind_mode(0)
+	assert_false(PostProcessLayer.colorblind_back_buffer_copy.visible)
 	assert_false(PostProcessLayer.colorblind_rect.visible)
 
 	PostProcessLayer.set_screen_filter("off")

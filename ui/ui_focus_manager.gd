@@ -1,0 +1,353 @@
+## Centralized UI focus coordinator managing focus history stacks, input modality,
+## and automatic focus recovery across menus and overlays.
+extends Node
+
+## Tracks the active player input modality driving UI navigation and highlights.
+enum InputModality { MOUSE, KEYBOARD_OR_GAMEPAD }
+
+## Emitted whenever the active [enum InputModality] changes.
+signal input_modality_changed(modality: InputModality)
+
+## Minimum single-event mouse delta in pixels treated as intentional cursor movement.
+const MOUSE_MOTION_STEP_THRESHOLD: float = 4.0
+
+## Minimum accumulated mouse travel in pixels required to switch modality to mouse.
+const MOUSE_MOTION_ACCUM_THRESHOLD: float = 16.0
+
+## Minimum joypad analog axis magnitude treated as intentional directional input.
+const JOYPAD_AXIS_DEADZONE: float = 0.5
+
+## UI navigation actions that switch modality to keyboard or gamepad.
+const NAVIGATION_ACTIONS: Array[StringName] = [
+	&"ui_up",
+	&"ui_down",
+	&"ui_left",
+	&"ui_right",
+	&"ui_focus_next",
+	&"ui_focus_prev",
+	&"ui_accept",
+	&"ui_cancel",
+	&"ui_page_up",
+	&"ui_page_down",
+]
+
+## Directional actions that trigger focus recovery when no control is focused.
+const DIRECTIONAL_ACTIONS: Array[StringName] = [
+	&"ui_up",
+	&"ui_down",
+	&"ui_left",
+	&"ui_right",
+	&"ui_focus_next",
+	&"ui_focus_prev",
+]
+
+## Current active input modality.
+var current_modality: InputModality = InputModality.MOUSE
+
+## Stack of previously focused controls across nested menu layers.
+var _focus_stack: Array[Control] = []
+
+## Stack of active menu root controls for automatic focus recovery.
+var _active_roots: Array[Control] = []
+
+## Currently focused control tracked for tree-exit recovery.
+var _tracked_focus: Control = null
+
+## Accumulated mouse movement distance since last non-mouse input.
+var _mouse_motion_accum: float = 0.0
+
+## Guards against scheduling duplicate deferred focus recovery calls.
+var _recovery_queued: bool = false
+
+
+## Configures pause-safe processing and binds viewport focus change notifications.
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp) and not vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
+		vp.gui_focus_changed.connect(_on_gui_focus_changed)
+
+
+## Cleans up viewport signal bindings on tree exit.
+func _exit_tree() -> void:
+	_disconnect_tracked_focus()
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp) and vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
+		vp.gui_focus_changed.disconnect(_on_gui_focus_changed)
+
+
+## Tracks intentional mouse versus keyboard/gamepad input to update modality and recover focus.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var motion: InputEventMouseMotion = event as InputEventMouseMotion
+		var dist: float = motion.relative.length()
+		if dist >= MOUSE_MOTION_STEP_THRESHOLD:
+			_mouse_motion_accum += dist
+			if _mouse_motion_accum >= MOUSE_MOTION_ACCUM_THRESHOLD:
+				_mouse_motion_accum = 0.0
+				set_input_modality(InputModality.MOUSE)
+		return
+
+	if event is InputEventMouseButton:
+		var mouse_btn: InputEventMouseButton = event as InputEventMouseButton
+		if mouse_btn.pressed:
+			_mouse_motion_accum = 0.0
+			set_input_modality(InputModality.MOUSE)
+		return
+
+	if _is_text_input_focused():
+		return
+
+	var is_nav_event: bool = _is_navigation_event(event)
+	if not is_nav_event:
+		return
+
+	_mouse_motion_accum = 0.0
+	set_input_modality(InputModality.KEYBOARD_OR_GAMEPAD)
+
+	if _is_directional_event(event):
+		var vp: Viewport = get_viewport()
+		if is_instance_valid(vp) and vp.gui_get_focus_owner() == null:
+			var top_root: Control = _get_top_visible_root()
+			if is_instance_valid(top_root):
+				focus_first_valid(top_root)
+
+
+## Updates active input modality and emits [signal input_modality_changed] on transitions.
+func set_input_modality(modality: InputModality) -> void:
+	if current_modality == modality:
+		return
+	current_modality = modality
+	input_modality_changed.emit(current_modality)
+
+
+## Returns true when keyboard or gamepad navigation is the active input modality.
+func is_using_keyboard_or_gamepad() -> bool:
+	return current_modality == InputModality.KEYBOARD_OR_GAMEPAD
+
+
+## Returns true if [param ctrl] is valid, visible in tree, enabled, and focusable.
+func is_control_focusable(ctrl: Control) -> bool:
+	if not is_instance_valid(ctrl) or not ctrl.is_inside_tree():
+		return false
+	if not ctrl.is_visible_in_tree():
+		return false
+	if ctrl.focus_mode != Control.FOCUS_ALL and ctrl.focus_mode != Control.FOCUS_CLICK:
+		return false
+	if ctrl is BaseButton and (ctrl as BaseButton).disabled:
+		return false
+	if ctrl is LineEdit and not (ctrl as LineEdit).editable:
+		return false
+	if ctrl is Slider and not (ctrl as Slider).editable:
+		return false
+	return true
+
+
+## Depth-first searches [param root] for the first visible, enabled, focusable control.
+func find_first_valid_focusable(root: Node) -> Control:
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return null
+
+	if root is CanvasItem and not (root as CanvasItem).visible:
+		return null
+
+	if root is TabContainer:
+		var tabs: TabContainer = root as TabContainer
+		var active_tab: Control = tabs.get_current_tab_control()
+		if is_instance_valid(active_tab):
+			var found_in_tab: Control = find_first_valid_focusable(active_tab)
+			if is_instance_valid(found_in_tab):
+				return found_in_tab
+
+	if root is Control and not (root is TabContainer):
+		var ctrl: Control = root as Control
+		if is_control_focusable(ctrl):
+			return ctrl
+
+	for child: Node in root.get_children():
+		var candidate: Control = find_first_valid_focusable(child)
+		if is_instance_valid(candidate):
+			return candidate
+
+	if root is TabContainer and is_control_focusable(root as Control):
+		return root as Control
+
+	return null
+
+
+## Focuses the first valid control under [param root] and registers [param root] as active.
+func focus_first_valid(root: Control, push_current: bool = false) -> Control:
+	if not is_instance_valid(root):
+		return null
+
+	if push_current:
+		push_current_focus()
+
+	_register_active_root(root)
+	var target: Control = find_first_valid_focusable(root)
+	if is_instance_valid(target):
+		target.grab_focus()
+		return target
+	return null
+
+
+## Saves the current viewport focus owner onto the history stack if valid.
+func push_current_focus(explicit_control: Control = null) -> void:
+	var to_push: Control = explicit_control
+	if not is_instance_valid(to_push):
+		var vp: Viewport = get_viewport()
+		if is_instance_valid(vp):
+			to_push = vp.gui_get_focus_owner()
+	if is_instance_valid(to_push):
+		if _focus_stack.is_empty() or _focus_stack[_focus_stack.size() - 1] != to_push:
+			_focus_stack.append(to_push)
+
+
+## Pushes a new menu layer, records prior focus, and focuses [param fallback_focus] or first valid.
+func push_menu_layer(
+	root: Control, fallback_focus: Control = null, previous_focus: Control = null
+) -> Control:
+	push_current_focus(previous_focus)
+	if not is_instance_valid(root):
+		return null
+	_register_active_root(root)
+	if is_instance_valid(fallback_focus) and is_control_focusable(fallback_focus):
+		fallback_focus.grab_focus()
+		return fallback_focus
+	return focus_first_valid(root)
+
+
+## Restores the most recent valid focus target from history, or falls back to [param fallback_root].
+func restore_previous_focus(fallback_root: Control = null) -> Control:
+	_prune_hidden_roots()
+
+	while not _focus_stack.is_empty():
+		var candidate: Control = _focus_stack.pop_back()
+		if is_control_focusable(candidate):
+			if (
+				is_instance_valid(fallback_root)
+				and fallback_root != candidate
+				and not fallback_root.is_ancestor_of(candidate)
+			):
+				continue
+			if is_instance_valid(fallback_root):
+				_register_active_root(fallback_root)
+			candidate.grab_focus()
+			return candidate
+
+	if is_instance_valid(fallback_root):
+		return focus_first_valid(fallback_root)
+
+	var top_root: Control = _get_top_visible_root()
+	if is_instance_valid(top_root):
+		return focus_first_valid(top_root)
+	return null
+
+
+## Clears focus history and active menu root tracking.
+func clear_history() -> void:
+	_disconnect_tracked_focus()
+	_focus_stack.clear()
+	_active_roots.clear()
+
+
+## Tracks focus ownership changes to bind tree-exit recovery hooks.
+func _on_gui_focus_changed(control: Control) -> void:
+	_disconnect_tracked_focus()
+	if is_instance_valid(control):
+		_tracked_focus = control
+		if not _tracked_focus.tree_exiting.is_connected(_on_tracked_focus_exiting):
+			_tracked_focus.tree_exiting.connect(_on_tracked_focus_exiting)
+
+
+## Disconnects tree-exit signal from the previously tracked focused control.
+func _disconnect_tracked_focus() -> void:
+	if is_instance_valid(_tracked_focus):
+		if _tracked_focus.tree_exiting.is_connected(_on_tracked_focus_exiting):
+			_tracked_focus.tree_exiting.disconnect(_on_tracked_focus_exiting)
+	_tracked_focus = null
+
+
+## Schedules deferred focus recovery when the currently focused control leaves the tree.
+func _on_tracked_focus_exiting() -> void:
+	_tracked_focus = null
+	if _recovery_queued:
+		return
+	_recovery_queued = true
+	_recover_focus_after_exit.call_deferred()
+
+
+## Restores focus to a valid control in the top visible root if focus was dropped.
+func _recover_focus_after_exit() -> void:
+	_recovery_queued = false
+	var vp: Viewport = get_viewport()
+	if not is_instance_valid(vp):
+		return
+	var current_owner: Control = vp.gui_get_focus_owner()
+	if is_instance_valid(current_owner) and is_control_focusable(current_owner):
+		return
+
+	var top_root: Control = _get_top_visible_root()
+	if is_instance_valid(top_root):
+		focus_first_valid(top_root)
+
+
+## Registers [param root] at the top of the active roots stack without duplicates.
+func _register_active_root(root: Control) -> void:
+	if not is_instance_valid(root):
+		return
+	var existing_idx: int = _active_roots.find(root)
+	if existing_idx != -1:
+		_active_roots.remove_at(existing_idx)
+	_active_roots.append(root)
+
+
+## Removes freed or invisible menu roots from the top of the stack.
+func _prune_hidden_roots() -> void:
+	for i: int in range(_active_roots.size() - 1, -1, -1):
+		var root: Control = _active_roots[i]
+		if not is_instance_valid(root) or not root.is_inside_tree():
+			_active_roots.remove_at(i)
+
+
+## Returns the topmost currently visible registered menu root, or null.
+func _get_top_visible_root() -> Control:
+	_prune_hidden_roots()
+	for i: int in range(_active_roots.size() - 1, -1, -1):
+		var root: Control = _active_roots[i]
+		if is_instance_valid(root) and root.is_visible_in_tree():
+			return root
+	return null
+
+
+## Returns true if a text entry control ([LineEdit] or [TextEdit]) currently owns focus.
+func _is_text_input_focused() -> bool:
+	var vp: Viewport = get_viewport()
+	if not is_instance_valid(vp):
+		return false
+	var owner: Control = vp.gui_get_focus_owner()
+	if not is_instance_valid(owner):
+		return false
+	return owner is LineEdit or owner is TextEdit
+
+
+## Returns true when [param event] is a UI navigation key or joypad event.
+func _is_navigation_event(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		return (event as InputEventJoypadButton).pressed
+	if event is InputEventJoypadMotion:
+		return absf((event as InputEventJoypadMotion).axis_value) >= JOYPAD_AXIS_DEADZONE
+	for action: StringName in NAVIGATION_ACTIONS:
+		if event.is_action_pressed(action):
+			return true
+	return false
+
+
+## Returns true when [param event] is a directional navigation input.
+func _is_directional_event(event: InputEvent) -> bool:
+	if event is InputEventJoypadMotion:
+		return absf((event as InputEventJoypadMotion).axis_value) >= JOYPAD_AXIS_DEADZONE
+	for action: StringName in DIRECTIONAL_ACTIONS:
+		if event.is_action_pressed(action):
+			return true
+	return false

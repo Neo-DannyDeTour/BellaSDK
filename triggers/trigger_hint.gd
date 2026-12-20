@@ -66,21 +66,21 @@ func _dispatch_tts(message: String) -> void:
 func _get_raw_message() -> String:
 	match hint_type:
 		HintType.INTERACT:
-			return "Press [interact] to interact."
+			return tr("Press [interact] to interact.")
 		HintType.JUMP:
-			return "Press [jump] to jump."
+			return tr("Press [jump] to jump.")
 		HintType.CROUCH:
-			return "Press [crouch] to crouch."
+			return tr("Press [crouch] to crouch.")
 		HintType.SPRINT:
-			return "Press [sprint] to sprint."
+			return tr("Press [sprint] to sprint.")
 		HintType.FLASHLIGHT:
-			return "Press [flashlight] to toggle flashlight."
+			return tr("Press [flashlight] to toggle flashlight.")
 		HintType.ZOOM:
-			return "Press [zoom] to zoom in."
+			return tr("Press [zoom] to zoom in.")
 		HintType.MOVE_HEAVY:
-			return "Press [interact] to move heavy objects."
+			return tr("Press [interact] to move heavy objects.")
 		HintType.CUSTOM:
-			return custom_message
+			return tr(custom_message)
 		_:
 			return ""
 
@@ -106,7 +106,7 @@ func _format_message_with_keys(text: String) -> String:
 		var bracket_action: String = "[" + action + "]"
 		if final_text.contains(bracket_action):
 			var events: Array[InputEvent] = InputMap.action_get_events(action)
-			var key_name: String = "Unassigned"
+			var key_name: String = tr("Unassigned")
 
 			if not events.is_empty():
 				var ev: InputEvent = events[0]
@@ -120,13 +120,13 @@ func _format_message_with_keys(text: String) -> String:
 					var mouse_ev: InputEventMouseButton = ev as InputEventMouseButton
 					match mouse_ev.button_index:
 						MOUSE_BUTTON_LEFT:
-							key_name = "Left Click"
+							key_name = tr("Left Click")
 						MOUSE_BUTTON_RIGHT:
-							key_name = "Right Click"
+							key_name = tr("Right Click")
 						MOUSE_BUTTON_MIDDLE:
-							key_name = "Middle Click"
+							key_name = tr("Middle Click")
 						_:
-							key_name = "Mouse " + str(mouse_ev.button_index)
+							key_name = tr("Mouse %d") % mouse_ev.button_index
 				else:
 					key_name = ev.as_text().get_slice(" (", 0).strip_edges()
 

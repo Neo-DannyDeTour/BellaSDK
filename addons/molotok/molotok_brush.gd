@@ -679,6 +679,88 @@ func clip_by_plane(local_plane: Plane, keep_mode: int) -> Dictionary:
 	return {"ok": true, "front": self, "back": back_brush}
 
 
+## Dissolves interior coplanar edges via [MolotokTopologyOps] and rebuilds mesh and collision.
+func dissolve_edges(edges: Array[Vector2i]) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.dissolve_edges(vertices, faces, edges)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Detaches selected faces into a new sibling [MolotokBrush] and rebuilds both brushes.
+func detach_faces(face_indices: Array[int]) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.detach_faces(vertices, faces, face_indices)
+	if not res.get("ok", false):
+		return res
+	_apply_clip_data(
+		{"vertices": res.get("remaining_vertices"), "faces": res.get("remaining_faces")}
+	)
+	var detached: MolotokBrush = MolotokBrush.new()
+	var base_name: String = String(name) if not String(name).is_empty() else "MolotokBrush"
+	detached.name = StringName(base_name + "_Detached")
+	detached.transform = transform
+	detached.brush_material = brush_material
+	detached.serialize_children = serialize_children
+	detached._apply_clip_data(
+		{"vertices": res.get("detached_vertices"), "faces": res.get("detached_faces")}
+	)
+	res["detached_brush"] = detached
+	return res
+
+
+## Merges [param other_brushes] into this brush, welding seams and removing opposing seam faces.
+func merge_brushes(other_brushes: Array[MolotokBrush], weld_eps: float = WELD_EPS) -> Dictionary:
+	var self_xf: Transform3D = global_transform if is_inside_tree() else transform
+	var payloads: Array[Dictionary] = [
+		{
+			"transform": self_xf,
+			"vertices": vertices,
+			"faces": faces,
+			"default_material": brush_material,
+		}
+	]
+	for other: MolotokBrush in other_brushes:
+		if is_instance_valid(other) and other != self:
+			var other_xf: Transform3D = (
+				other.global_transform if other.is_inside_tree() else other.transform
+			)
+			(
+				payloads
+				. append(
+					{
+						"transform": other_xf,
+						"vertices": other.vertices,
+						"faces": other.faces,
+						"default_material": other.brush_material,
+					}
+				)
+			)
+	var res: Dictionary = MolotokTopologyOps.merge_brushes(self_xf, payloads, weld_eps)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Connects selected vertices across a shared face or inserts a quad-ring loop cut on an edge.
+func connect_vertices_or_loop_cut(
+	selected_verts: Array[int], selected_edges: Array[Vector2i]
+) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.connect_vertices_or_loop_cut(
+		vertices, faces, selected_verts, selected_edges
+	)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Bridges two open border edges or matched open edge chains with outward-facing quads.
+func bridge_edges(edges: Array[Vector2i], mat: Material = null) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.bridge_edges(vertices, faces, edges, mat)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
 ## Converts a legacy [MolotokWallBrush] into a B-Rep [MolotokBrush] preserving transform.
 static func from_wall_brush(wall: MolotokWallBrush) -> MolotokBrush:
 	if not is_instance_valid(wall):
@@ -988,18 +1070,7 @@ func _rebuild_convex_collisions(mesh: ArrayMesh) -> void:
 			add_child(col_node)
 		col_node.shape = shapes[idx]
 
-	var stale_idx: int = shapes.size()
-	while true:
-		var stale_name: String = "BrushCol_%d" % stale_idx
-		var stale_node: Node = get_node_or_null(stale_name)
-		if not is_instance_valid(stale_node):
-			break
-		remove_child(stale_node)
-		if is_inside_tree():
-			stale_node.queue_free()
-		else:
-			stale_node.free()
-		stale_idx += 1
+	MolotokGeometryUtils.prune_stale_colliders(self, "BrushCol_", shapes.size())
 
 
 ## Returns true if all vertices lie behind or on every face plane (convex polyhedron).
@@ -1160,28 +1231,7 @@ func _decompose_convex_shapes(mesh: ArrayMesh) -> Array[Shape3D]:
 	if bsp_shapes.size() > 1:
 		return bsp_shapes
 
-	var shapes: Array[Shape3D] = []
-	var temp_mi: MeshInstance3D = MeshInstance3D.new()
-	temp_mi.mesh = mesh
-	var settings: MeshConvexDecompositionSettings = MeshConvexDecompositionSettings.new()
-	settings.max_concavity = 0.01
-	settings.resolution = 200000
-	settings.min_volume_per_convex_hull = 0.0001
-	settings.max_convex_hulls = 16
-	temp_mi.create_multiple_convex_collisions(settings)
-	for child: Node in temp_mi.get_children():
-		if child is StaticBody3D:
-			for sub: Node in child.get_children():
-				if sub is CollisionShape3D:
-					var cs: CollisionShape3D = sub as CollisionShape3D
-					if cs.shape is ConvexPolygonShape3D:
-						shapes.append(cs.shape)
-	temp_mi.free()
-	if shapes.is_empty():
-		var fallback: ConvexPolygonShape3D = mesh.create_convex_shape(true, true)
-		if is_instance_valid(fallback):
-			shapes.append(fallback)
-	return shapes
+	return MolotokGeometryUtils.decompose_convex_shapes_vhacd(mesh)
 
 
 ## Recursively splits concave polyhedra along reflex face planes into exact convex hulls.
@@ -1307,7 +1357,7 @@ func _emit_face_triangles(st: SurfaceTool, f_dict: Dictionary) -> bool:
 
 	var uv_scale: Vector2 = _get_vec2(f_dict, "uv_scale", Vector2.ONE)
 	var uv_offset: Vector2 = _get_vec2(f_dict, "uv_offset", Vector2.ZERO)
-	var uv_rot: float = _get_float(f_dict, "uv_rotation", 0.0)
+	var uv_rot: float = MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0)
 	var axes: Array[Vector3] = _compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
@@ -1380,17 +1430,15 @@ func _add_oriented_triangle(
 	uv_offset: Vector2,
 	uv_rot: float,
 ) -> bool:
-	var cross_n: Vector3 = (v2 - v0).cross(v1 - v0)
-	if cross_n.length_squared() < 1e-10:
+	var oriented: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
+		v0, v1, v2, expected_normal
+	)
+	if oriented.is_empty():
 		return false
-	var norm: Vector3 = cross_n.normalized()
-	var p0: Vector3 = v0
-	var p1: Vector3 = v1
-	var p2: Vector3 = v2
-	if norm.dot(expected_normal) < 0.0:
-		p1 = v2
-		p2 = v1
-		norm = -norm
+	var p0: Vector3 = oriented[0]
+	var p1: Vector3 = oriented[1]
+	var p2: Vector3 = oriented[2]
+	var norm: Vector3 = oriented[3]
 
 	for pt: Vector3 in [p0, p1, p2]:
 		var uv: Vector2 = Vector2(pt.dot(u_axis), pt.dot(v_axis))
@@ -2005,7 +2053,7 @@ func _clone_face_with_indices(src: Dictionary, new_indices: PackedInt32Array) ->
 		"material": _get_face_material(src, null),
 		"uv_scale": _get_vec2(src, "uv_scale", Vector2.ONE),
 		"uv_offset": _get_vec2(src, "uv_offset", Vector2.ZERO),
-		"uv_rotation": _get_float(src, "uv_rotation", 0.0),
+		"uv_rotation": MolotokGeometryUtils.get_float(src, "uv_rotation", 0.0),
 	}
 
 
@@ -2030,14 +2078,4 @@ func _get_vec2(dict: Dictionary, key: String, fallback: Vector2) -> Vector2:
 	var raw: Variant = dict.get(key, fallback)
 	if raw is Vector2:
 		return raw
-	return fallback
-
-
-## Safely reads a float field from a face dictionary.
-func _get_float(dict: Dictionary, key: String, fallback: float) -> float:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is float:
-		return raw
-	if raw is int:
-		return float(raw)
 	return fallback

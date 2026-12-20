@@ -77,7 +77,7 @@ func _ready() -> void:
 
 	load_from_disk()
 	get_tree().node_added.connect(_on_node_added)
-	call_deferred(&"commit_full_pipeline")
+	commit_full_pipeline.call_deferred()
 
 
 ## Cleanly disconnects SceneTree observer on exit.
@@ -479,7 +479,7 @@ func _on_node_added(node: Node) -> void:
 			and VideoApplier.is_player_camera(cam)
 			and DisplayServer.get_name() != "headless"
 		):
-			call_deferred(&"_ensure_scene_shader_prewarm")
+			_ensure_scene_shader_prewarm.call_deferred()
 
 
 ## Attaches a single in-world [ShaderPrewarm] node per loaded gameplay scene.

@@ -17,7 +17,8 @@ repos:
       - id: gdformat
         name: Auto-format GDScript (gdformat)
         entry: gdformat
-        language: system
+        language: python
+        additional_dependencies: ["gdtoolkit==4.5.0"]
         files: \.gd$
         exclude: ^addons/
         pass_filenames: true
@@ -25,9 +26,18 @@ repos:
       - id: gdlint
         name: Lint GDScript (gdlint)
         entry: gdlint
-        language: system
+        language: python
+        additional_dependencies: ["gdtoolkit==4.5.0"]
         files: \.gd$
         exclude: ^addons/
+        pass_filenames: true
+
+      - id: check-typed-call-deferred
+        name: Check typed Callable.call_deferred()
+        entry: python3 tools/scripts/check_typed_call_deferred.py
+        language: system
+        files: \.gd$
+        exclude: ^(addons|test)/
         pass_filenames: true
 
       - id: no-tracked-ignored-files
@@ -43,3 +53,15 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        files: ^tools/video2mocap/.*\.py$
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        args: ["--config", ".gitleaks.toml"]

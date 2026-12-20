@@ -11,6 +11,7 @@ Resumable: existing photos are skipped; index.json records every parcel and its 
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import time
@@ -96,7 +97,7 @@ def fetch_photos(parcels: list[dict], out_dir: Path, delay_s: float = 1.0, log=p
                 entry.update(status="ok", bytes=len(data))
             else:  # the service answers with an error page or a tiny placeholder
                 entry.update(status="no_photo", bytes=len(data))
-        except Exception as e:
+        except (OSError, http.client.HTTPException) as e:
             entry.update(status="error", error=str(e)[:200])
         index[rc] = entry
         if k % 25 == 0 or k == len(parcels) - 1:

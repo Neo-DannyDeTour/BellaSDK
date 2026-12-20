@@ -66,7 +66,7 @@ func _ready() -> void:
 		frame_graph.hide()
 
 	_connect_signals()
-	call_deferred(&"_check_if_testbed")
+	_check_if_testbed.call_deferred()
 
 
 ## Disconnects global signals when exiting the scene tree.

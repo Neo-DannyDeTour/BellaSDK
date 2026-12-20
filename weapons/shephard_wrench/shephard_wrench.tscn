@@ -1,7 +1,6 @@
 [gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://weapons/shephard_wrench/shephard_wrench.gd" id="1_wrench_script"]
-[ext_resource type="PackedScene" uid="uid://bkrqi27hef00y" path="res://assets/models/shephard_wrench/shephard_wrench.glb" id="2_wrench_glb"]
 [ext_resource type="Script" uid="uid://cqawbvidns1th" path="res://interactables/interact_component.gd" id="3_interact"]
 [ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="4_highlight"]
 [ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="5_outline_shader"]
@@ -22,8 +21,6 @@ shader_parameter/alpha_scissor_threshold = 0.5
 script = ExtResource("1_wrench_script")
 label = NodePath("Label3D")
 prompt_icon = NodePath("PromptIcon")
-
-[node name="WrenchModel" parent="." instance=ExtResource("2_wrench_glb")]
 
 [node name="StaticBody3D" type="StaticBody3D" parent="."]
 collision_layer = 4

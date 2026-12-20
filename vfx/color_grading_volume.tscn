@@ -21,7 +21,7 @@ size = Vector3(4, 4, 4)
 [node name="ColorGradingVolume" type="Area3D" unique_id=726107414]
 collision_mask = 2
 script = ExtResource("1_bfdcc")
-volume_color = Color(0.85921377, 0.29476148, 0.9462386, 0.2509804)
+trigger_color = Color(0.85921377, 0.29476148, 0.9462386, 0.2509804)
 outline_color = Color(0, 0.8859761, 0.5631226, 0.9019608)
 show_orientation = false
 grading_shader = ExtResource("2_dp88k")

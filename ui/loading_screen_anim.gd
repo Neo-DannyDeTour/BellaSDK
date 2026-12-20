@@ -789,7 +789,7 @@ func _show_recovery_overlay(message: String) -> void:
 
 		var title_label: Label = Label.new()
 		title_label.name = "RecoveryTitleLabel"
-		title_label.text = "Unable to Load Level"
+		title_label.text = tr("Unable to Load Level")
 		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(title_label)
 
@@ -807,13 +807,13 @@ func _show_recovery_overlay(message: String) -> void:
 
 		var retry_button: Button = Button.new()
 		retry_button.name = "RetryButton"
-		retry_button.text = "Retry"
+		retry_button.text = tr("Retry")
 		retry_button.pressed.connect(_on_retry_pressed)
 		buttons_row.add_child(retry_button)
 
 		var menu_button: Button = Button.new()
 		menu_button.name = "ReturnToMenuButton"
-		menu_button.text = "Return to Main Menu"
+		menu_button.text = tr("Return to Main Menu")
 		menu_button.pressed.connect(_on_return_to_menu_pressed)
 		buttons_row.add_child(menu_button)
 
