@@ -1,19 +1,19 @@
 @tool
 class_name MolotokThumbnailRenderer
 extends Node
-## Offscreen SubViewport 3D thumbnail renderer with disk caching for PackedScene prefabs.
+## Offscreen SubViewport 3D thumbnail renderer with disk caching for scenes and materials.
 
-## Emitted when a prefab thumbnail finishes rendering or loads from disk cache.
+## Emitted when an asset thumbnail finishes rendering or loads from disk cache.
 signal thumbnail_ready(scene_path: String, texture: Texture2D)
 
-## Square pixel resolution of rendered prefab thumbnails.
+## Square pixel resolution of rendered asset thumbnails.
 const THUMB_RENDER_PX: int = 160
 
 ## Directory under user:// storing cached PNG thumbnails keyed by path and mtime.
 const CACHE_DIR: String = "user://molotok_thumbs"
 
 ## Cache key version prefix so schema or visual changes invalidate stale thumbnails.
-const CACHE_KEY_PREFIX: String = "v2_"
+const CACHE_KEY_PREFIX: String = "v3_"
 
 ## Shared prefab material folder whose mtimes invalidate cached thumbnails.
 const MATERIALS_DIR: String = "res://prefabs/materials"
@@ -21,8 +21,14 @@ const MATERIALS_DIR: String = "res://prefabs/materials"
 ## Vertical camera field of view in degrees used for thumbnail framing.
 const CAMERA_FOV_DEG: float = 35.0
 
-## Isometric-style three-quarter viewing direction toward the prefab center.
+## Isometric-style three-quarter viewing direction toward the asset center.
 const CAMERA_DIR: Vector3 = Vector3(1.0, 0.72, 1.0)
+
+## Background color shared between 3D SubViewport renders and procedural fallback icons.
+const BG_COLOR: Color = Color(0.11, 0.12, 0.14, 1.0)
+
+## Preview sphere radius used when rendering Material resource thumbnails.
+const MATERIAL_SPHERE_RADIUS: float = 0.5
 
 var _viewport: SubViewport = null
 var _camera: Camera3D = null
@@ -31,6 +37,7 @@ var _queue: Array[String] = []
 var _pending: Dictionary[String, bool] = {}
 var _busy: bool = false
 var _stage_warmed: bool = false
+var _cached_materials_mtime: int = -1
 
 
 ## Frees the offscreen stage and clears pending requests when leaving the tree.
@@ -62,6 +69,145 @@ static func get_cache_file_path(
 	return CACHE_DIR.path_join(
 		"%s%s_%d_%d.png" % [CACHE_KEY_PREFIX, key_hash, modified_time, mat_stamp]
 	)
+
+
+## Creates a lit preview sphere [MeshInstance3D] for rendering [param mat] thumbnails.
+static func create_material_preview_node(mat: Material) -> MeshInstance3D:
+	var sphere: SphereMesh = SphereMesh.new()
+	sphere.radius = MATERIAL_SPHERE_RADIUS
+	sphere.height = MATERIAL_SPHERE_RADIUS * 2.0
+	sphere.radial_segments = 48
+	sphere.rings = 24
+	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
+	mesh_inst.name = &"MaterialPreviewSphere"
+	mesh_inst.mesh = sphere
+	mesh_inst.material_override = mat
+	return mesh_inst
+
+
+## Classifies a non-visual scene [param root] into a fallback icon kind.
+static func classify_non_visual_scene(root: Node, scene_path: String = "") -> String:
+	var lower_path: String = scene_path.to_lower()
+	if root != null:
+		if root is Area3D or _has_descendant_of_type(root, &"Area3D"):
+			return "trigger"
+		if root is Light3D or _has_descendant_of_type(root, &"Light3D"):
+			return "light"
+		if (
+			root is AudioStreamPlayer3D
+			or root is AudioStreamPlayer
+			or _has_descendant_of_type(root, &"AudioStreamPlayer3D")
+			or _has_descendant_of_type(root, &"AudioStreamPlayer")
+		):
+			return "audio"
+		if root is Camera3D or _has_descendant_of_type(root, &"Camera3D"):
+			return "camera"
+		if root is Marker3D:
+			return "marker"
+		if lower_path.contains("/triggers/") or String(root.name).to_lower().contains("trigger"):
+			return "trigger"
+		if root.get_script() != null:
+			return "script"
+	elif lower_path.contains("/triggers/"):
+		return "trigger"
+	return "generic"
+
+
+## Procedurally generates a crisp, headless-safe fallback icon [Image] for [param kind].
+static func create_fallback_icon_image(kind: String, size_px: int = THUMB_RENDER_PX) -> Image:
+	var sz: int = maxi(size_px, 32)
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	img.fill(BG_COLOR)
+
+	var accent: Color = _get_fallback_accent_color(kind)
+	var border_col: Color = accent.darkened(0.45)
+	var pad: int = maxi(int(round(float(sz) * 0.08)), 4)
+	_draw_rect_outline(img, Rect2i(pad, pad, sz - pad * 2, sz - pad * 2), border_col, 2)
+
+	var cx: int = sz / 2
+	var cy: int = sz / 2
+	var unit: int = maxi(sz / 8, 4)
+
+	if kind == "trigger":
+		var box_r: Rect2i = Rect2i(cx - unit * 2, cy - unit * 2, unit * 4, unit * 4)
+		var fill_col: Color = Color(accent.r, accent.g, accent.b, 0.25)
+		_fill_rect_blended(img, box_r, fill_col)
+		_draw_rect_outline(img, box_r, accent, 3)
+		_draw_line_px(
+			img,
+			Vector2i(box_r.position.x, box_r.position.y),
+			Vector2i(box_r.end.x, box_r.end.y),
+			accent,
+			2
+		)
+		_draw_line_px(
+			img,
+			Vector2i(box_r.end.x, box_r.position.y),
+			Vector2i(box_r.position.x, box_r.end.y),
+			accent,
+			2
+		)
+	elif kind == "light":
+		var bulb_r: int = int(round(float(unit) * 1.35))
+		_draw_filled_circle(img, Vector2i(cx, cy), bulb_r, accent)
+		var ray_in: float = float(bulb_r) + float(unit) * 0.45
+		var ray_out: float = float(bulb_r) + float(unit) * 1.15
+		for ray_i: int in range(8):
+			var ang: float = float(ray_i) * (TAU / 8.0)
+			var p0: Vector2i = Vector2i(
+				cx + int(round(cos(ang) * ray_in)), cy + int(round(sin(ang) * ray_in))
+			)
+			var p1: Vector2i = Vector2i(
+				cx + int(round(cos(ang) * ray_out)), cy + int(round(sin(ang) * ray_out))
+			)
+			_draw_line_px(img, p0, p1, accent, 3)
+	elif kind == "audio":
+		var spk: Rect2i = Rect2i(cx - unit * 2, cy - unit, unit, unit * 2)
+		img.fill_rect(spk, accent)
+		_draw_line_px(img, Vector2i(cx - unit, cy - unit), Vector2i(cx, cy - unit * 2), accent, 3)
+		_draw_line_px(img, Vector2i(cx - unit, cy + unit), Vector2i(cx, cy + unit * 2), accent, 3)
+		_draw_line_px(img, Vector2i(cx, cy - unit * 2), Vector2i(cx, cy + unit * 2), accent, 3)
+		_draw_circle_outline(img, Vector2i(cx + unit, cy), unit, accent, 2)
+		_draw_circle_outline(img, Vector2i(cx + unit, cy), int(round(float(unit) * 1.6)), accent, 2)
+	elif kind == "camera":
+		var body_r: Rect2i = Rect2i(cx - unit * 2, cy - unit, unit * 3, unit * 2)
+		_draw_rect_outline(img, body_r, accent, 3)
+		_draw_line_px(
+			img, Vector2i(cx + unit, cy - unit / 2), Vector2i(cx + unit * 2, cy - unit), accent, 3
+		)
+		_draw_line_px(
+			img, Vector2i(cx + unit, cy + unit / 2), Vector2i(cx + unit * 2, cy + unit), accent, 3
+		)
+		_draw_line_px(
+			img, Vector2i(cx + unit * 2, cy - unit), Vector2i(cx + unit * 2, cy + unit), accent, 3
+		)
+	elif kind == "marker":
+		_draw_circle_outline(img, Vector2i(cx, cy), int(round(float(unit) * 1.5)), accent, 3)
+		_draw_line_px(img, Vector2i(cx - unit * 2, cy), Vector2i(cx + unit * 2, cy), accent, 2)
+		_draw_line_px(img, Vector2i(cx, cy - unit * 2), Vector2i(cx, cy + unit * 2), accent, 2)
+	elif kind == "script":
+		var doc_r: Rect2i = Rect2i(cx - unit * 2, cy - unit * 2, unit * 4, unit * 4)
+		_draw_rect_outline(img, doc_r, accent, 3)
+		for row: int in range(3):
+			var ly: int = doc_r.position.y + unit + row * unit
+			var lx_end: int = doc_r.end.x - (unit if row == 2 else unit / 2)
+			_draw_line_px(
+				img, Vector2i(doc_r.position.x + unit / 2, ly), Vector2i(lx_end, ly), accent, 3
+			)
+	elif kind == "material":
+		_draw_filled_circle(img, Vector2i(cx, cy), unit * 2, accent)
+		_draw_filled_circle(
+			img,
+			Vector2i(cx - unit / 2, cy - unit / 2),
+			maxi(unit / 2, 2),
+			accent.lightened(0.45),
+		)
+	else:
+		var cube_r: Rect2i = Rect2i(cx - unit * 2, cy - unit * 2, unit * 4, unit * 4)
+		_draw_rect_outline(img, cube_r, accent, 3)
+		_draw_filled_circle(img, Vector2i(cx, cy), maxi(unit / 2, 3), accent)
+
+	return img
 
 
 ## Computes the combined world-relative [AABB] across all visual geometry under [param root].
@@ -116,6 +262,7 @@ func clear_queue() -> void:
 
 ## Removes cached PNG thumbnails under [constant CACHE_DIR] so assets re-render cleanly.
 func clear_disk_cache() -> void:
+	_cached_materials_mtime = -1
 	var dir: DirAccess = DirAccess.open(CACHE_DIR)
 	if dir == null:
 		return
@@ -133,6 +280,7 @@ func cleanup() -> void:
 	clear_queue()
 	_busy = false
 	_stage_warmed = false
+	_cached_materials_mtime = -1
 	if is_instance_valid(_viewport):
 		_viewport.queue_free()
 	_viewport = null
@@ -195,7 +343,7 @@ func _ensure_stage() -> bool:
 
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.11, 0.12, 0.14, 1.0)
+	env.background_color = BG_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.85, 0.88, 0.95, 1.0)
 	env.ambient_light_energy = 0.7
@@ -226,7 +374,7 @@ func _ensure_stage() -> bool:
 	return true
 
 
-## Processes queued prefab paths sequentially on the shared SubViewport stage.
+## Processes queued asset paths sequentially on the shared SubViewport stage.
 func _drain_queue() -> void:
 	_busy = true
 	if not _ensure_stage():
@@ -237,33 +385,44 @@ func _drain_queue() -> void:
 		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(_holder):
 			break
 		var raw_path: Variant = _queue.pop_front()
-		var scene_path: String = raw_path if raw_path is String else ""
-		_pending.erase(scene_path)
-		if scene_path.is_empty():
+		var asset_path: String = raw_path if raw_path is String else ""
+		_pending.erase(asset_path)
+		if asset_path.is_empty():
 			continue
 
-		var cached_tex: Texture2D = _load_cached_texture(scene_path)
+		var cached_tex: Texture2D = _load_cached_texture(asset_path)
 		if is_instance_valid(cached_tex):
-			thumbnail_ready.emit(scene_path, cached_tex)
+			thumbnail_ready.emit(asset_path, cached_tex)
 			continue
 
-		var res: Resource = ResourceLoader.load(scene_path, "PackedScene")
-		var packed: PackedScene = res as PackedScene
-		if packed == null:
-			continue
+		var instance: Node = null
+		if MolotokCatalog.is_material_resource_file(asset_path):
+			var mat_res: Resource = ResourceLoader.load(asset_path, "Material")
+			var mat: Material = mat_res as Material
+			if mat == null:
+				_emit_and_cache_fallback(asset_path, "material")
+				continue
+			instance = create_material_preview_node(mat)
+		else:
+			var res: Resource = ResourceLoader.load(asset_path, "PackedScene")
+			var packed: PackedScene = res as PackedScene
+			if packed == null:
+				continue
+			instance = packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+			if instance == null:
+				continue
+			instance.process_mode = Node.PROCESS_MODE_DISABLED
 
-		var instance: Node = packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-		if instance == null:
-			continue
-		instance.process_mode = Node.PROCESS_MODE_DISABLED
 		_holder.add_child(instance)
 
 		var aabb_info: Dictionary = compute_node_aabb(instance)
 		var raw_valid: Variant = aabb_info.get("valid", false)
 		var has_aabb: bool = raw_valid if raw_valid is bool else false
 		if not has_aabb:
+			var fallback_kind: String = classify_non_visual_scene(instance, asset_path)
 			_holder.remove_child(instance)
 			instance.free()
+			_emit_and_cache_fallback(asset_path, fallback_kind)
 			continue
 
 		var raw_aabb: Variant = aabb_info.get("aabb", AABB())
@@ -302,18 +461,38 @@ func _drain_queue() -> void:
 		instance.free()
 
 		if img != null and not img.is_empty():
-			_save_cached_image(scene_path, img)
+			_save_cached_image(asset_path, img)
 			var tex: ImageTexture = ImageTexture.create_from_image(img)
 			if is_instance_valid(tex):
-				thumbnail_ready.emit(scene_path, tex)
+				thumbnail_ready.emit(asset_path, tex)
 
 	_busy = false
+
+
+## Generates, caches, and emits a procedural fallback thumbnail for [param asset_path].
+func _emit_and_cache_fallback(asset_path: String, kind: String) -> void:
+	var fallback_img: Image = create_fallback_icon_image(kind, THUMB_RENDER_PX)
+	if fallback_img == null or fallback_img.is_empty():
+		return
+	_save_cached_image(asset_path, fallback_img)
+	var tex: ImageTexture = ImageTexture.create_from_image(fallback_img)
+	if is_instance_valid(tex):
+		thumbnail_ready.emit(asset_path, tex)
+
+
+## Returns cached shared materials mtime so repeated cache lookups avoid repeated directory scans.
+func _get_effective_materials_mtime() -> int:
+	if _cached_materials_mtime < 0:
+		_cached_materials_mtime = get_materials_max_mtime()
+	return _cached_materials_mtime
 
 
 ## Attempts to load an existing disk-cached thumbnail matching [param scene_path] mtime.
 func _load_cached_texture(scene_path: String) -> Texture2D:
 	var mtime: int = FileAccess.get_modified_time(scene_path)
-	var cache_path: String = get_cache_file_path(scene_path, mtime)
+	var cache_path: String = get_cache_file_path(
+		scene_path, mtime, _get_effective_materials_mtime()
+	)
 	if not FileAccess.file_exists(cache_path):
 		return null
 	var img: Image = Image.load_from_file(cache_path)
@@ -325,6 +504,120 @@ func _load_cached_texture(scene_path: String) -> Texture2D:
 ## Persists [param img] to [constant CACHE_DIR] for [param scene_path] at its current mtime.
 func _save_cached_image(scene_path: String, img: Image) -> void:
 	var mtime: int = FileAccess.get_modified_time(scene_path)
-	var cache_path: String = get_cache_file_path(scene_path, mtime)
+	var cache_path: String = get_cache_file_path(
+		scene_path, mtime, _get_effective_materials_mtime()
+	)
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
 	img.save_png(cache_path)
+
+
+## Returns true if any descendant of [param root] inherits [param class_sym].
+static func _has_descendant_of_type(root: Node, class_sym: StringName) -> bool:
+	for child: Node in root.get_children():
+		if (
+			child.is_class(class_sym)
+			or ClassDB.is_parent_class(StringName(child.get_class()), class_sym)
+		):
+			return true
+		if _has_descendant_of_type(child, class_sym):
+			return true
+	return false
+
+
+## Maps fallback icon [param kind] to its signature accent color.
+static func _get_fallback_accent_color(kind: String) -> Color:
+	if kind == "trigger":
+		return Color(0.95, 0.55, 0.12, 1.0)
+	if kind == "light":
+		return Color(1.0, 0.85, 0.28, 1.0)
+	if kind == "audio":
+		return Color(0.25, 0.82, 0.92, 1.0)
+	if kind == "camera":
+		return Color(0.68, 0.45, 0.95, 1.0)
+	if kind == "marker":
+		return Color(0.32, 0.86, 0.45, 1.0)
+	if kind == "script":
+		return Color(0.38, 0.65, 0.96, 1.0)
+	if kind == "material":
+		return Color(0.72, 0.76, 0.82, 1.0)
+	return Color(0.6, 0.64, 0.72, 1.0)
+
+
+## Draws an axis-aligned rectangle outline onto [param img].
+static func _draw_rect_outline(img: Image, rect: Rect2i, col: Color, thickness: int) -> void:
+	var t: int = maxi(thickness, 1)
+	img.fill_rect(Rect2i(rect.position.x, rect.position.y, rect.size.x, t), col)
+	img.fill_rect(Rect2i(rect.position.x, rect.end.y - t, rect.size.x, t), col)
+	img.fill_rect(Rect2i(rect.position.x, rect.position.y, t, rect.size.y), col)
+	img.fill_rect(Rect2i(rect.end.x - t, rect.position.y, t, rect.size.y), col)
+
+
+## Alpha-blends a translucent filled rectangle onto [param img].
+static func _fill_rect_blended(img: Image, rect: Rect2i, col: Color) -> void:
+	var x0: int = clampi(rect.position.x, 0, img.get_width())
+	var y0: int = clampi(rect.position.y, 0, img.get_height())
+	var x1: int = clampi(rect.end.x, 0, img.get_width())
+	var y1: int = clampi(rect.end.y, 0, img.get_height())
+	for y: int in range(y0, y1):
+		for x: int in range(x0, x1):
+			var dst: Color = img.get_pixel(x, y)
+			img.set_pixel(x, y, dst.blend(col))
+
+
+## Draws a filled circle onto [param img].
+static func _draw_filled_circle(img: Image, center: Vector2i, radius: int, col: Color) -> void:
+	var r2: int = radius * radius
+	var x0: int = maxi(center.x - radius, 0)
+	var y0: int = maxi(center.y - radius, 0)
+	var x1: int = mini(center.x + radius, img.get_width() - 1)
+	var y1: int = mini(center.y + radius, img.get_height() - 1)
+	for y: int in range(y0, y1 + 1):
+		var dy: int = y - center.y
+		for x: int in range(x0, x1 + 1):
+			var dx: int = x - center.x
+			if dx * dx + dy * dy <= r2:
+				img.set_pixel(x, y, col)
+
+
+## Draws a circular outline onto [param img].
+static func _draw_circle_outline(
+	img: Image, center: Vector2i, radius: int, col: Color, thickness: int
+) -> void:
+	var outer_r2: int = radius * radius
+	var inner_r: int = maxi(radius - maxi(thickness, 1), 0)
+	var inner_r2: int = inner_r * inner_r
+	var x0: int = maxi(center.x - radius, 0)
+	var y0: int = maxi(center.y - radius, 0)
+	var x1: int = mini(center.x + radius, img.get_width() - 1)
+	var y1: int = mini(center.y + radius, img.get_height() - 1)
+	for y: int in range(y0, y1 + 1):
+		var dy: int = y - center.y
+		for x: int in range(x0, x1 + 1):
+			var dx: int = x - center.x
+			var d2: int = dx * dx + dy * dy
+			if d2 <= outer_r2 and d2 >= inner_r2:
+				img.set_pixel(x, y, col)
+
+
+## Draws a thick rasterized line segment between [param p0] and [param p1].
+static func _draw_line_px(
+	img: Image, p0: Vector2i, p1: Vector2i, col: Color, thickness: int
+) -> void:
+	var steps: int = maxi(absi(p1.x - p0.x), absi(p1.y - p0.y))
+	var half_t: int = maxi(thickness / 2, 0)
+	if steps == 0:
+		_set_pixel_clamped(img, p0.x, p0.y, col)
+		return
+	for idx: int in range(steps + 1):
+		var t: float = float(idx) / float(steps)
+		var px: int = int(round(lerpf(float(p0.x), float(p1.x), t)))
+		var py: int = int(round(lerpf(float(p0.y), float(p1.y), t)))
+		for oy: int in range(-half_t, half_t + 1):
+			for ox: int in range(-half_t, half_t + 1):
+				_set_pixel_clamped(img, px + ox, py + oy, col)
+
+
+## Sets a pixel on [param img] only when coordinates fall inside image bounds.
+static func _set_pixel_clamped(img: Image, x: int, y: int, col: Color) -> void:
+	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+		img.set_pixel(x, y, col)
