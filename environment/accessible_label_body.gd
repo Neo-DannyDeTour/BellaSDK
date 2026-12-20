@@ -1,6 +1,6 @@
 @tool
 ## Physical label creating dynamic collision box for TTS and screen readers.
-## Uses [Label3D] visual bounds and interacts via [InteractionManager].
+## Uses [Label3D] visual bounds and interacts via [PlayerInteractionComponent].
 class_name AccessibleLabel
 extends StaticBody3D
 

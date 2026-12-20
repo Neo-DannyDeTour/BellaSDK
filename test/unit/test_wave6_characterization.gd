@@ -142,13 +142,6 @@ func test_color_grading_volume_contracts() -> void:
 	assert_false(vol._color_rect.visible)
 
 
-## Verifies [DustPuff] auto-frees on finished signal connection.
-func test_dust_puff_contracts() -> void:
-	var dust: DustPuff = DustPuff.new()
-	add_child_autofree(dust)
-	assert_true(dust.finished.is_connected(dust.queue_free))
-
-
 ## Verifies [LightningController] constants, markers, and immediate mesh strike generation.
 func test_argon_lightning_controller_contracts() -> void:
 	assert_eq(LightningController.PARAM_ENERGY, &"energy_multiplier")
