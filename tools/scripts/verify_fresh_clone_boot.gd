@@ -93,7 +93,7 @@ func _process(_delta: float) -> bool:
 	return true
 
 
-## Checks project.godot for Godot 4.7, valid splash, auto Linux driver, and decoupled addons.
+## Checks project.godot for Godot version, valid splash, auto Linux driver, and decoupled addons.
 func _verify_project_settings(errors: PackedStringArray) -> void:
 	var raw_features: Variant = ProjectSettings.get_setting("application/config/features", [])
 	var features: PackedStringArray = (
@@ -101,8 +101,9 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 		if raw_features is PackedStringArray
 		else PackedStringArray()
 	)
-	if not features.has("4.7"):
-		errors.append("Expected application/config/features to include '4.7'.")
+	var expected_version: String = _read_expected_godot_version()
+	if not features.has(expected_version):
+		errors.append("Expected application/config/features to include '%s'." % expected_version)
 
 	var splash_path: String = String(
 		ProjectSettings.get_setting("application/boot_splash/image", "")
@@ -144,6 +145,20 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	]:
 		if plugins.has(forbidden_plugin):
 			errors.append("Gitignored editor plugin must not be enabled: " + forbidden_plugin)
+
+
+## Reads the expected Godot major.minor version from res://.godot-version (fallback: "4.8").
+func _read_expected_godot_version() -> String:
+	var version_path: String = "res://.godot-version"
+	if not FileAccess.file_exists(version_path):
+		return "4.8"
+	var raw: String = FileAccess.get_file_as_string(version_path).strip_edges()
+	var dash_parts: PackedStringArray = raw.split("-")
+	var version_token: String = dash_parts[0] if not dash_parts.is_empty() else ""
+	var dot_parts: PackedStringArray = version_token.split(".")
+	if dot_parts.size() >= 2:
+		return "%s.%s" % [dot_parts[0], dot_parts[1]]
+	return "4.8"
 
 
 ## Verifies all core scripts compile cleanly without external assets or synthetic stubs.
