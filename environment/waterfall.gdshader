@@ -3,7 +3,7 @@ shader_type spatial;
 // Opaque rendering is used for maximum performance.
 render_mode specular_schlick_ggx, cull_disabled;
 
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 uniform sampler2D normal_map : hint_roughness_normal, filter_linear_mipmap, repeat_enable;
 
 uniform vec2 scroll_speed = vec2(0.0, -1.5);

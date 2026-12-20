@@ -17,7 +17,7 @@ uniform float normal_strength : hint_range(0.0, 1.0) = 1.0;
 uniform sampler2D foam_noise_tex : hint_default_white, repeat_enable, filter_linear_mipmap;
 
 uniform sampler2D depth_texture : hint_depth_texture, filter_linear_mipmap;
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 
 group_uniforms cascade_data;
 uniform vec4 map_scales[MAX_CASCADES];
