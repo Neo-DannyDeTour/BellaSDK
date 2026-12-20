@@ -30,9 +30,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements-docs.txt"
 
       - name: Install MkDocs Dependencies
-        run: pip install mkdocs mkdocs-material
+        run: pip install -r requirements-docs.txt
 
       - name: Install Godot Engine
         uses: ./.github/actions/setup-godot-env

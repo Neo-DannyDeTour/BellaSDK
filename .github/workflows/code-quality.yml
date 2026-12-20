@@ -44,12 +44,40 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: "requirements-lint.txt"
 
       - name: Install GDToolkit
         run: |
           python -m pip install --upgrade pip
-          pip install "gdtoolkit==4.*"
+          pip install -r requirements-lint.txt
+
+      - name: Verify GDToolkit Version Parity
+        shell: bash
+        run: |
+          python3 - << 'PY'
+          import pathlib
+          import re
+          import sys
+
+          req_text = pathlib.Path("requirements-lint.txt").read_text(encoding="utf-8")
+          req_match = re.search(r"^\s*gdtoolkit==([^\s#]+)", req_text, re.MULTILINE)
+          if not req_match:
+              sys.exit("ERROR: Missing exact 'gdtoolkit==<version>' pin in requirements-lint.txt")
+          expected = req_match.group(1)
+
+          pre_commit_text = pathlib.Path(".pre-commit-config.yaml").read_text(encoding="utf-8")
+          hook_pins = re.findall(r"gdtoolkit==([^\s\"'\]]+)", pre_commit_text)
+          if len(hook_pins) < 2:
+              sys.exit(
+                  f"ERROR: Expected pinned 'gdtoolkit=={expected}' for both gdformat and gdlint in .pre-commit-config.yaml, found {hook_pins}"
+              )
+          mismatches = [pin for pin in hook_pins if pin != expected]
+          if mismatches:
+              sys.exit(
+                  f"ERROR: gdtoolkit version mismatch between requirements-lint.txt ({expected}) and .pre-commit-config.yaml ({hook_pins})"
+              )
+          print(f"Verified gdtoolkit=={expected} parity across requirements-lint.txt and .pre-commit-config.yaml.")
+          PY
 
       - name: Verify GDScript Formatting
         run: gdformat --check .
