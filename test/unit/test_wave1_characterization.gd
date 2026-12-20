@@ -269,7 +269,6 @@ func test_interactable_and_player_uniform_contracts() -> void:
 		[
 			"reflection_texture",
 			"glass_tint",
-			"base_roughness",
 		]
 	)
 	_assert_uniforms(
@@ -283,11 +282,14 @@ func test_interactable_and_player_uniform_contracts() -> void:
 			"cage_thickness",
 			"cage_depth",
 			"base_roughness",
-			"is_armored",
-			"crack_intensity",
-			"impact_uv",
 		]
 	)
+	var glass_shader: Shader = _load_shader("res://interactables/destructible_glass.gdshader")
+	assert_not_null(glass_shader)
+	if glass_shader != null:
+		assert_true(glass_shader.code.contains("instance uniform float is_armored"))
+		assert_true(glass_shader.code.contains("instance uniform float crack_intensity"))
+		assert_true(glass_shader.code.contains("instance uniform vec2 impact_uv"))
 	_assert_uniforms(
 		"res://interactables/conveyor_belt.gdshader",
 		[
