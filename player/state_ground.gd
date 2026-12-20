@@ -343,7 +343,7 @@ func _apply_movement(
 			loco.set_direction(Vector3.ZERO)
 
 
-## Updates camera position, footsteps, scanners, and physics pushers.
+## Updates camera position, footsteps, and physics pushers.
 func _update_components(
 	p: Player,
 	loco: PlayerLocomotionComponent,
@@ -361,9 +361,6 @@ func _update_components(
 	if is_instance_valid(fm):
 		fm.process_surface_and_footsteps(delta, true, vel_len, loco.sprint_active, loco.crouching)
 		loco.on_ice = fm.is_on_ice or loco.is_ice_hazard_active()
-
-	if is_instance_valid(interact) and is_instance_valid(interact.interaction_scanner):
-		interact.interaction_scanner.process_interaction(delta)
 
 	if is_instance_valid(loco.physics_pusher):
 		loco.physics_pusher.call(
