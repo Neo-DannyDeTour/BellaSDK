@@ -55,6 +55,12 @@ const PROP_CAMERA_CONTROLLER: StringName = &"camera_controller"
 ## Tracks whether an active loading screen transition is currently in flight.
 static var is_transition_active: bool = false
 
+## Tracks whether the baked shader cache has already been compiled in this session.
+static var _session_warmup_completed: bool = false
+
+## Records the [GraphicsManager] shader warmup epoch at which session warmup completed.
+static var _session_warmup_epoch: int = -1
+
 ## The file path to the level scene that needs to be loaded in the background.
 @export_file("*.tscn", "*.scn") var level_scene_path: String = ""
 
@@ -148,6 +154,21 @@ var _recovery_message_label: Label = null
 
 ## The audio player responsible for loading screen background audio.
 @onready var audio_player: AudioStreamPlayer = $VisualRoot/AudioStreamPlayer
+
+
+## Returns true if baked shader warmup has completed for the active graphics pipeline epoch.
+static func is_session_warmup_completed() -> bool:
+	return (
+		_session_warmup_completed
+		and _session_warmup_epoch == GraphicsManager.get_shader_warmup_epoch()
+	)
+
+
+## Resets session-level shader warmup tracking and invalidates recorded material RIDs.
+static func reset_session_warmup() -> void:
+	_session_warmup_completed = false
+	_session_warmup_epoch = -1
+	GraphicsManager.invalidate_shader_warmup()
 
 
 ## Initializes background animation asset loading and transition guards.
@@ -247,10 +268,13 @@ func _process(delta: float) -> void:
 	if not _is_resource_loaded:
 		_status = ResourceLoader.load_threaded_get_status(level_scene_path, _progress_array)
 
-		var has_shader_cache: bool = (
-			is_instance_valid(baked_shader_cache) and not baked_shader_cache.materials.is_empty()
+		var needs_shader_warmup: bool = (
+			is_instance_valid(baked_shader_cache)
+			and not baked_shader_cache.materials.is_empty()
+			and not is_session_warmup_completed()
+			and not _is_headless_display()
 		)
-		var disk_max: float = 30.0 if has_shader_cache else 40.0
+		var disk_max: float = 30.0 if needs_shader_warmup else 40.0
 
 		match _status:
 			ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -339,10 +363,27 @@ func _on_single_animation_cycle_finished() -> void:
 		static_splash.visible = true
 
 
+## Returns true when running under the headless display driver.
+func _is_headless_display() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
 ## Sets up the isolated warmup viewport and begins pipeline compilation.
 func _start_shader_warmup() -> void:
 	if not is_instance_valid(baked_shader_cache) or baked_shader_cache.materials.is_empty():
 		print("LoadingScreen: No shader cache found. Skipping warmup phase.")
+		_target_progress = maxf(_target_progress, 40.0)
+		_is_warmup_complete = true
+		return
+
+	if is_session_warmup_completed():
+		print("LoadingScreen: Baked shader cache already warmed this session. Skipping warmup.")
+		_target_progress = maxf(_target_progress, 40.0)
+		_is_warmup_complete = true
+		return
+
+	if _is_headless_display():
+		print("LoadingScreen: Headless display detected. Skipping GPU SubViewport shader warmup.")
 		_target_progress = maxf(_target_progress, 40.0)
 		_is_warmup_complete = true
 		return
@@ -425,6 +466,7 @@ func _setup_warmup_pipeline_nodes() -> void:
 func _compile_materials_budgeted() -> void:
 	print("LoadingScreen: Compiling cached shader pipelines...")
 	var total_mats: int = baked_shader_cache.materials.size()
+	_compile_index = 0
 
 	while _compile_index < total_mats:
 		if not is_inside_tree():
@@ -437,7 +479,9 @@ func _compile_materials_budgeted() -> void:
 		while _compile_index < total_mats and used_slots < batch_limit:
 			var res: Resource = baked_shader_cache.materials[_compile_index]
 			if res is Material:
-				if _assign_warmup_slot(used_slots, res as Material):
+				var mat: Material = res as Material
+				if _assign_warmup_slot(used_slots, mat):
+					GraphicsManager.register_warmed_material_rid(mat.get_rid())
 					used_slots += 1
 			_compile_index += 1
 
@@ -451,6 +495,8 @@ func _compile_materials_budgeted() -> void:
 
 	print("LoadingScreen: Shader warmup completed. Freeing warmup viewport.")
 	_cleanup_warmup_viewport()
+	_session_warmup_completed = true
+	_session_warmup_epoch = GraphicsManager.get_shader_warmup_epoch()
 	_target_progress = 45.0
 	_is_warmup_complete = true
 
