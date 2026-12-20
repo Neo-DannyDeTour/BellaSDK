@@ -2,8 +2,8 @@
 class_name NotificationHUD
 extends Control
 
-## Texture asset displayed at the center of a wolf claw attack target.
-const CLAW_ATTACK_TEXTURE: Texture2D = preload("res://assets/images/claw_attack_UI.png")
+## Path to the optional texture displayed at the center of a wolf claw attack target.
+const CLAW_ATTACK_TEXTURE_PATH: String = "res://assets/images/claw_attack_UI.png"
 ## Shader resource rendering the animated fire outline around the claw mark.
 const CLAW_FIRE_SHADER: Shader = preload("res://ui/claw_fire_outline.gdshader")
 
@@ -183,7 +183,9 @@ func _setup_claw_mark_ui() -> void:
 	claw_mark_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	claw_mark_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	claw_mark_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	claw_mark_icon.texture = CLAW_ATTACK_TEXTURE
+	claw_mark_icon.texture = AssetResolver.get_texture(
+		CLAW_ATTACK_TEXTURE_PATH, &"ui_textures", Color(1.0, 0.25, 0.15, 0.85), Vector2i(64, 64)
+	)
 
 	var fire_mat: ShaderMaterial = ShaderMaterial.new()
 	fire_mat.shader = CLAW_FIRE_SHADER

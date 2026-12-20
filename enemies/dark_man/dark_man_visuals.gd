@@ -8,10 +8,10 @@ const PARAM_WEAR: StringName = &"wear_amount"
 const PARAM_TINT: StringName = &"tint_shift"
 ## Default animation clip name baked in [dark_man.glb].
 const ANIM_IDLE_AXE: StringName = &"Idle_Hold_Axe"
-## Shared body surface material preloaded at parse time.
-const MAT_BODY: ShaderMaterial = preload("res://assets/models/dark_man/mat_dark_man.tres")
-## Shared weapon surface material preloaded at parse time.
-const MAT_AXE: ShaderMaterial = preload("res://assets/models/dark_man/mat_fire_axe.tres")
+## Optional body surface material path resolved at runtime.
+const MAT_BODY_PATH: String = "res://assets/models/dark_man/mat_dark_man.tres"
+## Optional weapon surface material path resolved at runtime.
+const MAT_AXE_PATH: String = "res://assets/models/dark_man/mat_fire_axe.tres"
 
 ## Per-instance edge wear factor pushed to [member PARAM_WEAR] without duplicating materials.
 @export_range(0.0, 1.0, 0.01) var wear_amount: float = 0.15:
@@ -65,8 +65,12 @@ func _ready() -> void:
 
 	_body_mesh.layers = CollisionLayers.RENDER_MASK_INTERACTIVE
 	_axe_mesh.layers = CollisionLayers.RENDER_MASK_INTERACTIVE
-	_body_mesh.material_override = MAT_BODY
-	_axe_mesh.material_override = MAT_AXE
+	_body_mesh.material_override = AssetResolver.get_material(
+		MAT_BODY_PATH, &"enemy_materials", Color(0.14, 0.14, 0.16, 1.0), 0.1, 0.8
+	)
+	_axe_mesh.material_override = AssetResolver.get_material(
+		MAT_AXE_PATH, &"enemy_materials", Color(0.42, 0.16, 0.14, 1.0), 0.6, 0.45
+	)
 
 	_axe_hitbox.collision_layer = CollisionLayers.MASK_NONE
 	_axe_hitbox.collision_mask = CollisionLayers.MASK_PLAYER

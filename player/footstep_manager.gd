@@ -23,6 +23,59 @@ const SLIDE_CARVE_DIST_SQ: float = 0.09
 ## Minimum downward fall speed required to stamp a landing crater.
 const MIN_CRATER_FALL_SPEED: float = 2.0
 
+## Optional external audio paths for default surface footsteps.
+const DEFAULT_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/ConcreteFS_1.wav",
+	"res://assets/sounds/ConcreteFS_2.wav",
+	"res://assets/sounds/ConcreteFS_3.wav",
+	"res://assets/sounds/2_Footstep1.wav",
+	"res://assets/sounds/2_Footstep2.wav",
+	"res://assets/sounds/2_Footstep3.wav",
+]
+
+## Weights matching [constant DEFAULT_FOOTSTEP_PATHS] in the default randomizer.
+const DEFAULT_FOOTSTEP_WEIGHTS: PackedFloat32Array = [1.0, 1.0, 0.4, 1.0, 1.0, 1.0]
+
+## Optional external audio paths for metal surface footsteps.
+const METAL_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/MetalFS_1.wav",
+	"res://assets/sounds/MetalFS_2.wav",
+	"res://assets/sounds/MetalFS_3.wav",
+]
+
+## Optional external audio paths for stone surface footsteps.
+const STONE_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/FootstepStone1.wav",
+	"res://assets/sounds/FootstepStone2.wav",
+	"res://assets/sounds/FootstepStone3.wav",
+	"res://assets/sounds/FootstepStone4.wav",
+	"res://assets/sounds/3_FootstepStone5.wav",
+	"res://assets/sounds/3_FootstepStone6.wav",
+]
+
+## Optional external audio paths for wet dirt surface footsteps.
+const WET_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/WetFS_1.wav",
+	"res://assets/sounds/WetFS_2.wav",
+	"res://assets/sounds/WetFS_3.wav",
+	"res://assets/sounds/WetFS_04.wav",
+	"res://assets/sounds/WetFS_05.wav",
+	"res://assets/sounds/WetFS_06.wav",
+]
+
+## Optional external audio paths for metal ladder climbing steps.
+const LADDER_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/10_LadderMetal1.wav",
+	"res://assets/sounds/10_LadderMetal2.wav",
+	"res://assets/sounds/10_LadderMetal3.wav",
+	"res://assets/sounds/10_LadderMetal4.wav",
+	"res://assets/sounds/10_LadderMetal5.wav",
+	"res://assets/sounds/10_LadderMetal6.wav",
+]
+
+## Optional external audio path for monkey bar traversal.
+const MONKEY_BAR_SFX_PATH: String = "res://assets/sounds/MonkeyBar.wav"
+
 @export_category("Node References")
 
 ## Reference to main player body used as origin for downward raycasts.
@@ -131,9 +184,42 @@ func _ready() -> void:
 	set_physics_process(false)
 	print("FootstepManager: _ready() initialized.")
 	assert(is_instance_valid(player_body), "FootstepManager: Missing player_body export.")
+	_resolve_optional_audio_streams()
 	active_stream = sound_default
 	if is_instance_valid(player_body):
 		_exclude_rids = [player_body.get_rid()]
+
+
+## Populates optional footstep randomizers and child players via [AssetResolver] when unset.
+func _resolve_optional_audio_streams() -> void:
+	if sound_default == null:
+		sound_default = AssetResolver.build_audio_randomizer(
+			DEFAULT_FOOTSTEP_PATHS, &"player_audio", DEFAULT_FOOTSTEP_WEIGHTS
+		)
+	if sound_metal == null:
+		sound_metal = AssetResolver.build_audio_randomizer(METAL_FOOTSTEP_PATHS, &"player_audio")
+	if sound_stone == null:
+		sound_stone = AssetResolver.build_audio_randomizer(STONE_FOOTSTEP_PATHS, &"player_audio")
+	if sound_wet_dirt == null:
+		sound_wet_dirt = AssetResolver.build_audio_randomizer(WET_FOOTSTEP_PATHS, &"player_audio")
+	if sound_ladder == null:
+		sound_ladder = AssetResolver.build_audio_randomizer(LADDER_FOOTSTEP_PATHS, &"player_audio")
+	if sound_monkey_bar == null:
+		sound_monkey_bar = AssetResolver.get_audio(MONKEY_BAR_SFX_PATH, &"player_audio")
+
+	_assign_child_stream("DefaultAudio", sound_default)
+	_assign_child_stream("MetalAudio", sound_metal)
+	_assign_child_stream("StoneAudio", sound_stone)
+	_assign_child_stream("WetDirtAudio", sound_wet_dirt)
+	_assign_child_stream("LadderAudio", sound_ladder)
+	_assign_child_stream("MonkeBarAudio", sound_monkey_bar)
+
+
+## Assigns [param stream] to a child [AudioStreamPlayer] if present and currently empty.
+func _assign_child_stream(node_name: String, stream: AudioStream) -> void:
+	var player_node: AudioStreamPlayer = get_node_or_null(node_name) as AudioStreamPlayer
+	if is_instance_valid(player_node) and player_node.stream == null:
+		player_node.stream = stream
 
 
 ## Evaluates speed and surface material to trigger audio and snow stamps.

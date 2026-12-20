@@ -6,6 +6,10 @@ extends CenterContainer
 const PARAM_TARGET_TINT: StringName = &"shader_parameter/target_tint_weight"
 ## Squared pixel threshold for stopping smoothed crosshair assist interpolation.
 const ASSIST_CONVERGENCE_THRESHOLD_SQ: float = 0.05
+## Optional outer zoom reticle texture path.
+const ZOOM_OUTER_TEX_PATH: String = "res://assets/images/UI/UI_Circle_Zoom.png"
+## Optional inner zoom reticle texture path.
+const ZOOM_INNER_TEX_PATH: String = "res://assets/images/UI/UI_Circle_Zoom_Inner.png"
 
 ## The central dot texture of the crosshair.
 @onready var center_dot: TextureRect = $CenterDot
@@ -78,6 +82,14 @@ func _process(delta: float) -> void:
 ## Sets default sizes, pivot offsets, and initial visibility for zoom reticles.
 func _initialize_reticle_elements() -> void:
 	print("CrosshairHUD: Setting initial reticle transformations and pivots.")
+	if ui_circle_zoom.texture == null:
+		ui_circle_zoom.texture = AssetResolver.get_texture(
+			ZOOM_OUTER_TEX_PATH, &"ui_textures", Color(1.0, 1.0, 1.0, 0.35), Vector2i(32, 32)
+		)
+	if ui_circle_zoom_inner.texture == null:
+		ui_circle_zoom_inner.texture = AssetResolver.get_texture(
+			ZOOM_INNER_TEX_PATH, &"ui_textures", Color(1.0, 1.0, 1.0, 0.55), Vector2i(16, 16)
+		)
 	ui_circle_zoom.pivot_offset = ui_circle_zoom.custom_minimum_size / 2.0
 	ui_circle_zoom.scale = Vector2.ZERO
 	ui_circle_zoom.modulate.a = 0.0
