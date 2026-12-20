@@ -140,58 +140,49 @@ func trigger_sonar(origin_node: Node3D) -> void:
 				if not unique_targets.has(root_id):
 					unique_targets[root_id] = root_target
 
-	var candidate_nodes: Array[Node3D] = []
-	var seen_positions: Array[Vector3] = []
+	var scan_radius_sq: float = scan_radius * scan_radius
+	var use_spatial_dedup: bool = SPATIAL_DEDUPLICATION_THRESHOLD_SQ > 0.0
+	var cell_size: float = sqrt(SPATIAL_DEDUPLICATION_THRESHOLD_SQ) if use_spatial_dedup else 1.0
+	var spatial_hash: Dictionary[Vector3i, Array] = {}
+	var targets_to_ping: Array[Dictionary] = []
 
 	for root_id: int in unique_targets:
 		var node: Node3D = unique_targets[root_id]
 
 		if not node.is_visible_in_tree():
 			continue
+
+		var target_pos: Vector3 = node.global_position
+		var dist_sq: float = origin_pos.distance_squared_to(target_pos)
+		if dist_sq > scan_radius_sq:
+			continue
+
 		if "is_held" in node and node.get("is_held") == true:
 			continue
 		if "holder" in node and is_instance_valid(node.get("holder")):
 			continue
 
-		var is_child_of_another: bool = false
-		for other_id: int in unique_targets:
-			if root_id != other_id:
-				var other: Node3D = unique_targets[other_id]
-				if is_instance_valid(other) and other.is_ancestor_of(node):
-					is_child_of_another = true
-					break
-
-		if is_child_of_another:
+		if _has_ancestor_in_targets(node, unique_targets):
 			continue
 
-		var is_spatial_duplicate: bool = false
-		for seen_pos: Vector3 in seen_positions:
-			if (
-				seen_pos.distance_squared_to(node.global_position)
-				< SPATIAL_DEDUPLICATION_THRESHOLD_SQ
+		if use_spatial_dedup:
+			if _is_spatial_duplicate(
+				target_pos, spatial_hash, cell_size, SPATIAL_DEDUPLICATION_THRESHOLD_SQ
 			):
-				is_spatial_duplicate = true
-				break
+				continue
+			_insert_spatial_position(target_pos, spatial_hash, cell_size)
 
-		if not is_spatial_duplicate:
-			seen_positions.append(node.global_position)
-			candidate_nodes.append(node)
-
-	var scan_radius_sq: float = scan_radius * scan_radius
-	var targets_to_ping: Array[Dictionary] = []
-	for target_3d: Node3D in candidate_nodes:
-		var dist_sq: float = origin_pos.distance_squared_to(target_3d.global_position)
-		if dist_sq <= scan_radius_sq:
-			var priority: int = _get_target_priority(target_3d)
-			var is_occluded: bool = _check_occlusion(space_state, origin_pos, target_3d)
-			targets_to_ping.append(
+		var priority: int = _get_target_priority(node)
+		(
+			targets_to_ping
+			. append(
 				{
-					"node": target_3d,
+					"node": node,
 					"distance_sq": dist_sq,
 					"priority": priority,
-					"is_occluded": is_occluded
 				}
 			)
+		)
 
 	targets_to_ping.sort_custom(
 		func(a: Dictionary, b: Dictionary) -> bool:
@@ -208,7 +199,9 @@ func trigger_sonar(origin_node: Node3D) -> void:
 			return dist_a < dist_b
 	)
 
-	if targets_to_ping.size() > max_audible_targets:
+	if max_audible_targets <= 0:
+		targets_to_ping.clear()
+	elif targets_to_ping.size() > max_audible_targets:
 		targets_to_ping = targets_to_ping.slice(0, max_audible_targets)
 
 	targets_to_ping.sort_custom(
@@ -227,8 +220,11 @@ func trigger_sonar(origin_node: Node3D) -> void:
 		var raw_dist_sq: Variant = target_data.get("distance_sq", 0.0)
 		var dist_sq: float = raw_dist_sq if raw_dist_sq is float else 0.0
 		var distance: float = sqrt(dist_sq)
-		var raw_occluded: Variant = target_data.get("is_occluded", false)
-		var is_occluded: bool = raw_occluded if raw_occluded is bool else false
+		var is_occluded: bool = (
+			_check_occlusion(space_state, origin_pos, target_node)
+			if is_instance_valid(target_node)
+			else false
+		)
 		var natural_delay: float = distance / wave_speed
 		var scheduled_delay: float = maxf(natural_delay, last_scheduled_time + min_cue_separation)
 		last_scheduled_time = scheduled_delay
@@ -243,6 +239,59 @@ func trigger_sonar(origin_node: Node3D) -> void:
 
 	print("SonarManager: Sonar sweep completed with %d targets." % targets_to_ping.size())
 	on_scan_completed.emit(targets_to_ping.size())
+
+
+## Checks whether any ancestor of [param node] exists in [param target_map].
+func _has_ancestor_in_targets(node: Node, target_map: Dictionary[int, Node3D]) -> bool:
+	var parent: Node = node.get_parent()
+	while is_instance_valid(parent):
+		if target_map.has(parent.get_instance_id()):
+			return true
+		parent = parent.get_parent()
+	return false
+
+
+## Maps a 3D world position to its integer spatial hash grid cell.
+func _get_spatial_cell(pos: Vector3, cell_size: float) -> Vector3i:
+	return Vector3i(
+		int(floorf(pos.x / cell_size)),
+		int(floorf(pos.y / cell_size)),
+		int(floorf(pos.z / cell_size))
+	)
+
+
+## Checks the 27 neighboring spatial hash cells for an exact squared-distance duplicate.
+func _is_spatial_duplicate(
+	pos: Vector3, spatial_hash: Dictionary[Vector3i, Array], cell_size: float, threshold_sq: float
+) -> bool:
+	var base_cell: Vector3i = _get_spatial_cell(pos, cell_size)
+	for dx: int in range(-1, 2):
+		for dy: int in range(-1, 2):
+			for dz: int in range(-1, 2):
+				var neighbor_cell: Vector3i = Vector3i(
+					base_cell.x + dx, base_cell.y + dy, base_cell.z + dz
+				)
+				if not spatial_hash.has(neighbor_cell):
+					continue
+				var bucket: Array = spatial_hash[neighbor_cell]
+				for seen_item: Variant in bucket:
+					if seen_item is Vector3:
+						var seen_pos: Vector3 = seen_item
+						if seen_pos.distance_squared_to(pos) < threshold_sq:
+							return true
+	return false
+
+
+## Inserts a 3D world position into its corresponding spatial hash bucket.
+func _insert_spatial_position(
+	pos: Vector3, spatial_hash: Dictionary[Vector3i, Array], cell_size: float
+) -> void:
+	var cell: Vector3i = _get_spatial_cell(pos, cell_size)
+	if spatial_hash.has(cell):
+		var bucket: Array = spatial_hash[cell]
+		bucket.append(pos)
+	else:
+		spatial_hash[cell] = [pos]
 
 
 ## Configures local ping player and resolves accessibility audio bus routing.

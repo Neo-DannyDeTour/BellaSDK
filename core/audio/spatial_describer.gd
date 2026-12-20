@@ -117,56 +117,52 @@ func describe_surroundings(origin_node: Node3D) -> void:
 			if not unique_roots.has(root_id):
 				unique_roots[root_id] = root_node
 
+	var max_radius_sq: float = description_radius * description_radius
+	var use_spatial_dedup: bool = spatial_deduplication_threshold_sq > 0.0
+	var cell_size: float = sqrt(spatial_deduplication_threshold_sq) if use_spatial_dedup else 1.0
+	var spatial_hash: Dictionary[Vector3i, Array] = {}
 	var filtered_targets: Array[Node3D] = []
-	var seen_positions: Array[Vector3] = []
 
 	for root_id: int in unique_roots:
 		var node: Node3D = unique_roots[root_id]
 		if not node.is_inside_tree() or not node.is_visible_in_tree():
 			continue
-		if "is_held" in node and node.get("is_held") == true:
-			continue
-		if "holder" in node and is_instance_valid(node.get("holder")):
-			continue
 
-		var is_child_of_another: bool = false
-		for other_id: int in unique_roots:
-			if root_id != other_id:
-				var other: Node3D = unique_roots[other_id]
-				if is_instance_valid(other) and other.is_ancestor_of(node):
-					is_child_of_another = true
-					break
-
-		if is_child_of_another:
-			continue
-
-		var is_spatial_dup: bool = false
-		for seen_pos: Vector3 in seen_positions:
-			if (
-				seen_pos.distance_squared_to(node.global_position)
-				< spatial_deduplication_threshold_sq
-			):
-				is_spatial_dup = true
-				break
-
-		if not is_spatial_dup:
-			seen_positions.append(node.global_position)
-			filtered_targets.append(node)
-
-	var valid_targets: Array[Dictionary] = []
-	var max_radius_sq: float = description_radius * description_radius
-
-	for target_3d: Node3D in filtered_targets:
-		var target_pos: Vector3 = target_3d.global_position
+		var target_pos: Vector3 = node.global_position
 		var dist_sq: float = view_pos.distance_squared_to(target_pos)
-
 		if dist_sq > max_radius_sq or dist_sq < 0.09:
 			continue
 
 		if not camera.is_position_in_frustum(target_pos):
 			continue
 
-		if _is_occluded(space_state, view_pos, target_3d, origin_node):
+		if "is_held" in node and node.get("is_held") == true:
+			continue
+		if "holder" in node and is_instance_valid(node.get("holder")):
+			continue
+
+		if _has_ancestor_in_roots(node, unique_roots):
+			continue
+
+		if use_spatial_dedup:
+			if _is_spatial_duplicate(
+				target_pos, spatial_hash, cell_size, spatial_deduplication_threshold_sq
+			):
+				continue
+			_insert_spatial_position(target_pos, spatial_hash, cell_size)
+
+		filtered_targets.append(node)
+
+	var valid_targets: Array[Dictionary] = []
+	var origin_exclusions: Array[RID] = []
+	if not filtered_targets.is_empty():
+		_collect_collision_rids(origin_node, origin_exclusions)
+
+	for target_3d: Node3D in filtered_targets:
+		var target_pos: Vector3 = target_3d.global_position
+		var dist_sq: float = view_pos.distance_squared_to(target_pos)
+
+		if _is_occluded(space_state, view_pos, target_3d, origin_exclusions):
 			print("SpatialDescriber: Skipping '%s' (occluded)" % target_3d.name)
 			continue
 
@@ -491,12 +487,65 @@ func _is_generic_name(node_name: String) -> bool:
 	)
 
 
+## Checks whether any ancestor of [param node] exists in [param root_map].
+func _has_ancestor_in_roots(node: Node, root_map: Dictionary[int, Node3D]) -> bool:
+	var parent: Node = node.get_parent()
+	while is_instance_valid(parent):
+		if root_map.has(parent.get_instance_id()):
+			return true
+		parent = parent.get_parent()
+	return false
+
+
+## Maps a 3D world position to its integer spatial hash grid cell.
+func _get_spatial_cell(pos: Vector3, cell_size: float) -> Vector3i:
+	return Vector3i(
+		int(floorf(pos.x / cell_size)),
+		int(floorf(pos.y / cell_size)),
+		int(floorf(pos.z / cell_size))
+	)
+
+
+## Checks the 27 neighboring spatial hash cells for an exact squared-distance duplicate.
+func _is_spatial_duplicate(
+	pos: Vector3, spatial_hash: Dictionary[Vector3i, Array], cell_size: float, threshold_sq: float
+) -> bool:
+	var base_cell: Vector3i = _get_spatial_cell(pos, cell_size)
+	for dx: int in range(-1, 2):
+		for dy: int in range(-1, 2):
+			for dz: int in range(-1, 2):
+				var neighbor_cell: Vector3i = Vector3i(
+					base_cell.x + dx, base_cell.y + dy, base_cell.z + dz
+				)
+				if not spatial_hash.has(neighbor_cell):
+					continue
+				var bucket: Array = spatial_hash[neighbor_cell]
+				for seen_item: Variant in bucket:
+					if seen_item is Vector3:
+						var seen_pos: Vector3 = seen_item
+						if seen_pos.distance_squared_to(pos) < threshold_sq:
+							return true
+	return false
+
+
+## Inserts a 3D world position into its corresponding spatial hash bucket.
+func _insert_spatial_position(
+	pos: Vector3, spatial_hash: Dictionary[Vector3i, Array], cell_size: float
+) -> void:
+	var cell: Vector3i = _get_spatial_cell(pos, cell_size)
+	if spatial_hash.has(cell):
+		var bucket: Array = spatial_hash[cell]
+		bucket.append(pos)
+	else:
+		spatial_hash[cell] = [pos]
+
+
 ## Performs multi-point raycasts to verify line-of-sight visibility.
 func _is_occluded(
 	space_state: PhysicsDirectSpaceState3D,
 	view_pos: Vector3,
 	target_node: Node3D,
-	origin_node: Node3D
+	origin_exclusions: Array[RID]
 ) -> bool:
 	var target_base: Vector3 = target_node.global_position
 	var test_points: Array[Vector3] = [
@@ -506,8 +555,8 @@ func _is_occluded(
 	]
 
 	var exclusions: Array[RID] = []
+	exclusions.append_array(origin_exclusions)
 	_collect_collision_rids(target_node, exclusions)
-	_collect_collision_rids(origin_node, exclusions)
 
 	for point: Vector3 in test_points:
 		var result: Dictionary = Utilities.raycast_3d(
