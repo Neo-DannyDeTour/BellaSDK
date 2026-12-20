@@ -346,40 +346,37 @@ func get_facial_clip_player() -> AnimationPlayer:
 
 ## Builds the runtime Humanizer GhostGirl counterpart and attaches a [FaceRigController].
 func _build_humanizer_counterpart() -> void:
-	if HumanizerRegistry.rigs.is_empty():
-		HumanizerRegistry._get_rigs()
-	if (
-		HumanizerRegistry.equipment.is_empty()
-		or not HumanizerRegistry.equipment.has("GhostGirl_Hair_Cards")
-		or not HumanizerTargetService.data.has(HUMANIZER_TARGET_KEY)
-	):
-		HumanizerRegistry.load_all()
+	if not HumanizerBridge.is_available():
+		push_warning("GhostGirlFacePreview: Humanizer addon not installed; skipping Humanizer rig.")
+		return
+
+	HumanizerBridge.ensure_registry_loaded(HUMANIZER_TARGET_KEY, "GhostGirl_Hair_Cards")
 
 	if (
-		not HumanizerRegistry.rigs.has(HUMANIZER_RIG_NAME)
-		or not HumanizerTargetService.data.has(HUMANIZER_TARGET_KEY)
+		not HumanizerBridge.has_rig(HUMANIZER_RIG_NAME)
+		or not HumanizerBridge.has_target(HUMANIZER_TARGET_KEY)
 	):
 		push_warning("GhostGirlFacePreview: Humanizer GhostGirl assets not registered.")
 		return
 
-	var config: HumanConfig = HumanConfig.new()
-	config.rig = HUMANIZER_RIG_NAME
-	config.skin_color = Color.WHITE
-	config.hair_color = Color.WHITE
-	config.set_targets({HUMANIZER_TARGET_KEY: 1.0})
-	config.add_equipment(HumanizerEquipment.new("Body-Default", HUMANIZER_SKIN_MATERIAL))
-	for equip_id: String in HUMANIZER_EQUIPMENT_IDS:
-		if HumanizerRegistry.equipment.has(equip_id):
-			config.add_equipment(HumanizerEquipment.new(equip_id, equip_id))
-
-	var humanizer: Humanizer = Humanizer.new()
-	humanizer.load_config_async(config)
-	var body_raw: Variant = humanizer.get_CharacterBody3D(false)
-	if not (body_raw is CharacterBody3D):
+	var config: Resource = (
+		HumanizerBridge
+		. create_config(
+			HUMANIZER_RIG_NAME,
+			Color.WHITE,
+			Color.WHITE,
+			{HUMANIZER_TARGET_KEY: 1.0},
+			HUMANIZER_SKIN_MATERIAL,
+			HUMANIZER_EQUIPMENT_IDS,
+			true,
+		)
+	)
+	var body: CharacterBody3D = HumanizerBridge.build_character_body_sync(config, false)
+	if not is_instance_valid(body):
 		push_warning("GhostGirlFacePreview: Humanizer failed to build CharacterBody3D.")
 		return
 
-	_human_body = body_raw as CharacterBody3D
+	_human_body = body
 	_human_body.name = "HumanizerGhostGirl"
 	_human_body.set_physics_process(false)
 	_human_body.collision_layer = 0

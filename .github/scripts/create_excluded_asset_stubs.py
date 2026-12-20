@@ -112,7 +112,6 @@ DUMMY_GDSHADER = b"shader_type spatial;\n"
 DUMMY_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n'
 DUMMY_TRES = b'[gd_resource type="StandardMaterial3D" format=3]\n[resource]\n'
 DUMMY_TSCN = b'[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n'
-DUMMY_GD = b"extends Node\n"
 
 _JSON_CHUNK = b'{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[]}]}'
 _JSON_CHUNK += b" " * ((4 - len(_JSON_CHUNK) % 4) % 4)
@@ -141,6 +140,7 @@ EXT_MAP: dict[str, bytes] = {
     ".tres": DUMMY_TRES,
     ".tscn": DUMMY_TSCN,
     ".gd": DUMMY_GD,
+    ".scn": DUMMY_TSCN,
 }
 
 # Match quoted res:// paths (preserving spaces in filenames/directories) or unquoted tokens.

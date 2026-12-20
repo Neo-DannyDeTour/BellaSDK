@@ -333,17 +333,23 @@ func _import_single_equipment(equip_id: String, src_dir: String, slots: Array[St
 		printerr("GhostGirlHumanizerImporter: No .mhclo in ", src_dir)
 		return false
 
-	var mhclo: MHCLO = MHCLO.new()
-	mhclo.parse_file(mhclo_path)
-	if mhclo.vertex_data.is_empty():
+	var mhclo: Resource = HumanizerBridge.create_mhclo()
+	if not is_instance_valid(mhclo):
+		printerr("GhostGirlHumanizerImporter: Humanizer addon not available (missing MHCLO).")
+		return false
+	mhclo.call(&"parse_file", mhclo_path)
+	var vdata_var: Variant = mhclo.get(&"vertex_data")
+	if not (vdata_var is Array) or (vdata_var as Array).is_empty():
 		printerr("GhostGirlHumanizerImporter: Empty vertex_data in ", mhclo_path)
 		return false
 	if not _validate_mhclo_vertex_bindings(mhclo, equip_id):
 		return false
 
 	var obj_path: String = ""
-	if not mhclo.obj_file_name.is_empty():
-		var candidate: String = src_dir.path_join(mhclo.obj_file_name)
+	var obj_name_var: Variant = mhclo.get(&"obj_file_name")
+	var obj_file_name: String = obj_name_var as String if obj_name_var is String else ""
+	if not obj_file_name.is_empty():
+		var candidate: String = src_dir.path_join(obj_file_name)
 		if FileAccess.file_exists(candidate):
 			obj_path = candidate
 	if obj_path.is_empty():
@@ -355,7 +361,8 @@ func _import_single_equipment(equip_id: String, src_dir: String, slots: Array[St
 	if not _populate_mhclo_geometry_from_obj(mhclo, obj_path):
 		return false
 
-	if mhclo.scale_config.is_empty():
+	var scale_cfg_var: Variant = mhclo.get(&"scale_config")
+	if not (scale_cfg_var is Dictionary) or (scale_cfg_var as Dictionary).is_empty():
 		_populate_default_scale_config(mhclo)
 
 	var equip_dir: String = EQUIP_OUT_ROOT.path_join(equip_id)
@@ -369,12 +376,17 @@ func _import_single_equipment(equip_id: String, src_dir: String, slots: Array[St
 		printerr("GhostGirlHumanizerImporter: Failed saving ", mhclo_out, " err=", save_mhclo_err)
 		return false
 
-	var equip_type: HumanizerEquipmentType = HumanizerEquipmentType.new()
+	var equip_type: Resource = HumanizerBridge.create_equipment_type()
+	if not is_instance_valid(equip_type):
+		printerr("GhostGirlHumanizerImporter: Missing HumanizerEquipmentType script.")
+		return false
+	var disp_var: Variant = mhclo.get(&"display_name")
+	var disp_name: String = disp_var as String if disp_var is String else ""
 	equip_type.resource_name = equip_id
-	equip_type.display_name = mhclo.display_name if not mhclo.display_name.is_empty() else equip_id
-	equip_type.path = equip_dir
-	equip_type.default_material = equip_id
-	equip_type.slots = slots
+	equip_type.set(&"display_name", disp_name if not disp_name.is_empty() else equip_id)
+	equip_type.set(&"path", equip_dir)
+	equip_type.set(&"default_material", equip_id)
+	equip_type.set(&"slots", slots)
 	var equip_out: String = equip_dir.path_join(equip_id + ".res")
 	var save_eq_err: Error = ResourceSaver.save(equip_type, equip_out)
 	if save_eq_err != OK:
@@ -386,15 +398,23 @@ func _import_single_equipment(equip_id: String, src_dir: String, slots: Array[St
 
 	_invalidate_equipment_weight_cache(equip_id)
 
+	var uv_var: Variant = mhclo.get(&"uv_array")
+	var idx_var: Variant = mhclo.get(&"index_array")
+	var vert_count: int = (
+		(uv_var as PackedVector2Array).size() if uv_var is PackedVector2Array else 0
+	)
+	var tri_count: int = (
+		(idx_var as PackedInt32Array).size() / 3 if idx_var is PackedInt32Array else 0
+	)
 	print(
 		"GhostGirlHumanizerImporter: Imported ",
 		equip_id,
 		" slots=",
 		slots,
 		" verts=",
-		mhclo.uv_array.size(),
+		vert_count,
 		" tris=",
-		mhclo.index_array.size() / 3
+		tri_count
 	)
 	return true
 
@@ -412,9 +432,12 @@ func _invalidate_equipment_weight_cache(equip_id: String) -> void:
 
 
 ## Validates all basis vertex references inside [param mhclo] vertex_data.
-func _validate_mhclo_vertex_bindings(mhclo: MHCLO, equip_id: String) -> bool:
+func _validate_mhclo_vertex_bindings(mhclo: Resource, equip_id: String) -> bool:
 	var basis_count: int = _basis.size()
-	for entry_var: Variant in mhclo.vertex_data:
+	var vdata_var: Variant = mhclo.get(&"vertex_data")
+	if not (vdata_var is Array):
+		return false
+	for entry_var: Variant in vdata_var as Array:
 		if not (entry_var is Dictionary):
 			continue
 		var entry: Dictionary = entry_var as Dictionary
@@ -437,7 +460,7 @@ func _validate_mhclo_vertex_bindings(mhclo: MHCLO, equip_id: String) -> bool:
 
 
 ## Parses an OBJ file into MHCLO uv_array, index_array, custom0_array, and mh2gd_index.
-func _populate_mhclo_geometry_from_obj(mhclo: MHCLO, obj_path: String) -> bool:
+func _populate_mhclo_geometry_from_obj(mhclo: Resource, obj_path: String) -> bool:
 	var file: FileAccess = FileAccess.open(obj_path, FileAccess.READ)
 	if file == null:
 		printerr("GhostGirlHumanizerImporter: Cannot open ", obj_path)
@@ -471,14 +494,16 @@ func _populate_mhclo_geometry_from_obj(mhclo: MHCLO, obj_path: String) -> bool:
 				poly.append(corner)
 			face_corners.append(poly)
 
-	if obj_verts.size() != mhclo.vertex_data.size():
+	var vdata_var: Variant = mhclo.get(&"vertex_data")
+	var mhclo_vert_count: int = (vdata_var as Array).size() if vdata_var is Array else 0
+	if obj_verts.size() != mhclo_vert_count:
 		printerr(
 			"GhostGirlHumanizerImporter: Vertex count mismatch in ",
 			obj_path,
 			" obj=",
 			obj_verts.size(),
 			" mhclo=",
-			mhclo.vertex_data.size()
+			mhclo_vert_count
 		)
 		return false
 
@@ -505,10 +530,10 @@ func _populate_mhclo_geometry_from_obj(mhclo: MHCLO, obj_path: String) -> bool:
 			idx_arr.append(g1)
 			idx_arr.append(g0)
 
-	mhclo.uv_array = uv_arr
-	mhclo.index_array = idx_arr
-	mhclo.custom0_array = c0_arr
-	mhclo.mh2gd_index = mh2gd
+	mhclo.set(&"uv_array", uv_arr)
+	mhclo.set(&"index_array", idx_arr)
+	mhclo.set(&"custom0_array", c0_arr)
+	mhclo.set(&"mh2gd_index", mh2gd)
 	return not idx_arr.is_empty()
 
 
@@ -548,15 +573,21 @@ func _get_or_add_godot_vert(
 
 
 ## Populates fallback scale_config using canonical MakeHuman reference points if omitted.
-func _populate_default_scale_config(mhclo: MHCLO) -> void:
+func _populate_default_scale_config(mhclo: Resource) -> void:
 	var x_span: float = absf(_basis[10589].x - _basis[3924].x)
 	var y_span: float = absf(_basis[4370].y - _basis[1524].y)
 	var z_span: float = absf(_basis[3946].z - _basis[1892].z)
-	mhclo.scale_config = {
-		"x": {"start": 3924, "end": 10589, "length": x_span},
-		"y": {"start": 1524, "end": 4370, "length": y_span},
-		"z": {"start": 1892, "end": 3946, "length": z_span},
-	}
+	(
+		mhclo
+		. set(
+			&"scale_config",
+			{
+				"x": {"start": 3924, "end": 10589, "length": x_span},
+				"y": {"start": 1524, "end": 4370, "length": y_span},
+				"z": {"start": 1892, "end": 3946, "length": z_span},
+			}
+		)
+	)
 
 
 ## Saves StandardMaterial3D .res + albedo .png + .image.res under res://humanizer/material/<id>/.
@@ -713,57 +744,39 @@ func _find_file_with_ext(dir_path: String, ext: String) -> String:
 
 ## Runs a full Humanizer build smoke check with default-RETARGETED and all GhostGirl assets.
 func _run_smoke_check(imported_ids: Array[String]) -> bool:
-	var reg_script: GDScript = (
-		ResourceLoader.load("res://addons/humanizer/scripts/services/registry.gd") as GDScript
-	)
-	var config_script: GDScript = (
-		ResourceLoader.load("res://addons/humanizer/scripts/resources/human_config.gd") as GDScript
-	)
-	var equip_script: GDScript = (
-		ResourceLoader.load("res://addons/humanizer/scripts/resources/equipment.gd") as GDScript
-	)
-	var hum_script: GDScript = (
-		ResourceLoader.load("res://addons/humanizer/scripts/core/humanizer.gd") as GDScript
-	)
+	if not HumanizerBridge.is_available():
+		printerr("GhostGirlHumanizerImporter: Smoke fail - Humanizer addon not installed")
+		return false
 
-	reg_script.call("load_all")
-	reg_script.call("_get_rigs")
+	HumanizerBridge.ensure_registry_loaded(TARGET_KEY)
 
-	if not HumanizerTargetService.data.has(TARGET_KEY):
+	if not HumanizerBridge.has_target(TARGET_KEY):
 		printerr("GhostGirlHumanizerImporter: Smoke fail - missing target ", TARGET_KEY)
 		return false
 
-	var reg_equip_var: Variant = reg_script.get("equipment")
-	if not (reg_equip_var is Dictionary):
-		printerr("GhostGirlHumanizerImporter: Smoke fail - registry.equipment invalid")
-		return false
-	var reg_equip: Dictionary = reg_equip_var as Dictionary
-
+	var reg_equip: Dictionary = HumanizerBridge.get_equipment()
 	for equip_id: String in imported_ids:
 		if not reg_equip.has(equip_id):
 			printerr("GhostGirlHumanizerImporter: Smoke fail - missing equip ", equip_id)
 			return false
 
-	var config: Resource = config_script.new()
-	config.set("rig", "default-RETARGETED")
-	config.set("skin_color", Color.WHITE)
-	config.set("hair_color", Color.WHITE)
-	config.call("set_targets", {TARGET_KEY: 1.0})
-
-	var body_equip: Resource = equip_script.new("Body-Default", SKIN_MAT_NAME)
-	config.call("add_equipment", body_equip)
-	for equip_id: String in imported_ids:
-		var equip: Resource = equip_script.new(equip_id, equip_id)
-		config.call("add_equipment", equip)
-
-	var humanizer: Resource = hum_script.new()
-	await humanizer.call("load_config_async", config)
-	var body_raw: Variant = humanizer.call("get_CharacterBody3D", false)
-	if not (body_raw is Node):
+	var config: Resource = (
+		HumanizerBridge
+		. create_config(
+			"default-RETARGETED",
+			Color.WHITE,
+			Color.WHITE,
+			{TARGET_KEY: 1.0},
+			SKIN_MAT_NAME,
+			imported_ids,
+		)
+	)
+	var character_node: CharacterBody3D = await HumanizerBridge.build_character_body_async(
+		config, false
+	)
+	if not is_instance_valid(character_node):
 		printerr("GhostGirlHumanizerImporter: Smoke fail - get_CharacterBody3D returned null")
 		return false
-
-	var character_node: Node = body_raw as Node
 	var skel: Node = character_node.get_node_or_null("GeneralSkeleton")
 	var anim_tree: Node = character_node.get_node_or_null("AnimationTree")
 	var avatar: Node = character_node.get_node_or_null("Avatar")
