@@ -37,12 +37,16 @@ var _tint_tween: Tween
 ## Tracks active target lock state to prevent per-frame tween recreation.
 var _is_tint_active: bool = false
 
+## Tracks whether the player has enabled the screen-center crosshair.
+var _crosshair_enabled: bool = SettingsSchema.DEFAULT_CROSSHAIR_ENABLED
+
 
 ## Initializes crosshair element default transforms and connects event listeners.
 func _ready() -> void:
 	print("CrosshairHUD: _ready() called. Initializing reticle elements.")
 	set_process(false)
 	_initialize_reticle_elements()
+	_load_crosshair_preference()
 	_connect_signals()
 
 
@@ -99,10 +103,16 @@ func _connect_signals() -> void:
 	if Events.has_signal(&"aim_assist_target_acquired"):
 		if not Events.aim_assist_target_acquired.is_connected(_on_aim_assist_target_acquired):
 			Events.aim_assist_target_acquired.connect(_on_aim_assist_target_acquired)
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 
 ## Cleans up event connections on tree exit.
 func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if Events.player_zoomed.is_connected(_on_player_zoomed):
 		Events.player_zoomed.disconnect(_on_player_zoomed)
 	if Events.terminal_mode_toggled.is_connected(_on_terminal_mode_toggled):
@@ -110,6 +120,29 @@ func _exit_tree() -> void:
 	if Events.has_signal(&"aim_assist_target_acquired"):
 		if Events.aim_assist_target_acquired.is_connected(_on_aim_assist_target_acquired):
 			Events.aim_assist_target_acquired.disconnect(_on_aim_assist_target_acquired)
+
+
+## Loads persisted crosshair visibility preference from [GlobalSettings].
+func _load_crosshair_preference() -> void:
+	if is_instance_valid(GlobalSettings):
+		_crosshair_enabled = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_CROSSHAIR_ENABLED,
+			SettingsSchema.DEFAULT_CROSSHAIR_ENABLED
+		)
+	visible = _crosshair_enabled
+
+
+## Updates crosshair visibility immediately when [constant SettingsSchema.KEY_CROSSHAIR_ENABLED]
+## changes.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if (
+		section == SettingsSchema.SECTION_GAMEPLAY
+		and key == SettingsSchema.KEY_CROSSHAIR_ENABLED
+		and value is bool
+	):
+		_crosshair_enabled = value as bool
+		visible = _crosshair_enabled
 
 
 ## Pulls center dot toward target screen position and blends target tint on state change.

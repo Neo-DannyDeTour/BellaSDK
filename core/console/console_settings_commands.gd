@@ -455,22 +455,25 @@ func _cmd_subtitles(args: PackedStringArray) -> void:
 
 ## Handles mono audio downmixing toggling.
 func _cmd_mono_audio(args: PackedStringArray) -> void:
-	var parsed: Variant = context.parse_toggle_arg(
-		args, context.get_toggle_state("mono_audio", false), "mono_audio"
+	var current_mono: bool = (
+		GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_MONO_AUDIO,
+			SettingsSchema.DEFAULT_MONO_AUDIO
+		)
+		if is_instance_valid(GlobalSettings)
+		else context.get_toggle_state("mono_audio", false)
 	)
+	var parsed: Variant = context.parse_toggle_arg(args, current_mono, "mono_audio")
 	if parsed == null:
 		return
 	var active: bool = parsed == true
 	context.toggle_states["mono_audio"] = active
-	var master_idx: int = AudioServer.get_bus_index("Master")
-	if master_idx >= 0:
-		var effect_count: int = AudioServer.get_bus_effect_count(master_idx)
-		for i: int in range(effect_count):
-			var eff: AudioEffect = AudioServer.get_bus_effect(master_idx, i)
-			if eff is AudioEffectStereoEnhance:
-				AudioServer.set_bus_effect_enabled(master_idx, i, active)
-				break
-	GlobalSettings.save_setting("Audio", "mono_audio", active, true)
+	SettingsBootApplier.apply_mono_audio(active)
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, active, true
+		)
 	print("ConsoleSettingsCommands: Toggled mono_audio to: ", active)
 	context.write("Mono audio " + ("activated." if active else "deactivated."), "green")
 
@@ -934,32 +937,50 @@ func _cmd_noshake(args: PackedStringArray) -> void:
 
 ## Toggles crouch input behavior between hold and toggle.
 func _cmd_togglecrouch(args: PackedStringArray) -> void:
-	var parsed: Variant = context.parse_toggle_arg(
-		args, context.get_toggle_state("togglecrouch", false), "togglecrouch"
+	var current_crouch: bool = (
+		GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_CROUCH,
+			SettingsSchema.DEFAULT_TOGGLE_CROUCH
+		)
+		if is_instance_valid(GlobalSettings)
+		else context.get_toggle_state("togglecrouch", false)
 	)
+	var parsed: Variant = context.parse_toggle_arg(args, current_crouch, "togglecrouch")
 	if parsed == null:
 		return
 	var active: bool = parsed == true
 	context.toggle_states["togglecrouch"] = active
 	print("ConsoleSettingsCommands: Toggled togglecrouch -> ", active)
 	if is_instance_valid(GlobalSettings):
-		GlobalSettings.save_setting("Controls", "toggle_crouch", active)
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_CROUCH, active
+		)
 	var stat: String = "enabled." if active else "disabled (hold)."
 	context.write("Toggle crouch " + stat, "green")
 
 
 ## Toggles sprint input behavior between hold and toggle.
 func _cmd_togglesprint(args: PackedStringArray) -> void:
-	var parsed: Variant = context.parse_toggle_arg(
-		args, context.get_toggle_state("togglesprint", false), "togglesprint"
+	var current_sprint: bool = (
+		GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TOGGLE_SPRINT,
+			SettingsSchema.DEFAULT_TOGGLE_SPRINT
+		)
+		if is_instance_valid(GlobalSettings)
+		else context.get_toggle_state("togglesprint", false)
 	)
+	var parsed: Variant = context.parse_toggle_arg(args, current_sprint, "togglesprint")
 	if parsed == null:
 		return
 	var active: bool = parsed == true
 	context.toggle_states["togglesprint"] = active
 	print("ConsoleSettingsCommands: Toggled togglesprint -> ", active)
 	if is_instance_valid(GlobalSettings):
-		GlobalSettings.save_setting("Controls", "toggle_sprint", active)
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_SPRINT, active
+		)
 	var stat: String = "enabled." if active else "disabled (hold)."
 	context.write("Toggle sprint " + stat, "green")
 

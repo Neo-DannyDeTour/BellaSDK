@@ -39,16 +39,29 @@ const STATE_VAULT: StringName = &"Vault"
 var current_speed: float = 0.0
 
 ## Preference flag indicating if crouching toggles on and off.
-var _toggle_crouch_enabled: bool = false
+var _toggle_crouch_enabled: bool = SettingsSchema.DEFAULT_TOGGLE_CROUCH
 
 ## Preference flag indicating if sprinting toggles on and off.
-var _toggle_sprint_enabled: bool = false
+var _toggle_sprint_enabled: bool = SettingsSchema.DEFAULT_TOGGLE_SPRINT
 
 ## Preference flag indicating if jumping cancels crouch stance.
-var _cancel_crouch_on_jump: bool = false
+var _cancel_crouch_on_jump: bool = SettingsSchema.DEFAULT_CANCEL_CROUCH_ON_JUMP
 
 ## Reusable transition payload dictionary to avoid runtime allocations.
 var _transition_msg: Dictionary = {}
+
+
+## Connects to [signal GlobalSettings.setting_changed] on tree entry.
+func _ready() -> void:
+	_connect_settings_signals()
+	_refresh_movement_preferences()
+
+
+## Disconnects settings listener on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
 
 ## Configures velocities, reads accessibility settings, and stamps landing crater.
@@ -68,15 +81,8 @@ func enter(msg: Dictionary = {}) -> void:
 		if is_instance_valid(fm):
 			fm.stamp_landing_crater(fall_speed)
 
-	_toggle_crouch_enabled = GlobalSettings.get_setting_bool(
-		"Accessibility", "toggle_crouch", false
-	)
-	_toggle_sprint_enabled = GlobalSettings.get_setting_bool(
-		"Accessibility", "toggle_sprint", false
-	)
-	_cancel_crouch_on_jump = GlobalSettings.get_setting_bool(
-		"Accessibility", "cancel_crouch_on_jump", false
-	)
+	_connect_settings_signals()
+	_refresh_movement_preferences()
 
 	if msg.get(&"jump_buffered", false) == true:
 		var interact: PlayerInteractionComponent = p.interaction_component
@@ -185,6 +191,48 @@ func physics_update(delta: float) -> void:
 	loco.stair_controller.call(&"snap_down_to_stairs_check")
 	loco.stair_controller.call(&"track_floor_state")
 	_update_components(p, loco, interact, delta, input_dir)
+
+
+## Connects [StateGround] to live [GlobalSettings] changes when not yet connected.
+func _connect_settings_signals() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+
+
+## Loads canonical movement toggle preferences from [GlobalSettings].
+func _refresh_movement_preferences() -> void:
+	if not is_instance_valid(GlobalSettings):
+		return
+	_toggle_crouch_enabled = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TOGGLE_CROUCH,
+		SettingsSchema.DEFAULT_TOGGLE_CROUCH
+	)
+	_toggle_sprint_enabled = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TOGGLE_SPRINT,
+		SettingsSchema.DEFAULT_TOGGLE_SPRINT
+	)
+	_cancel_crouch_on_jump = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP,
+		SettingsSchema.DEFAULT_CANCEL_CROUCH_ON_JUMP
+	)
+
+
+## Applies live movement preference updates immediately during active ground locomotion.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section != SettingsSchema.SECTION_ACCESSIBILITY or not (value is bool):
+		return
+	var bool_val: bool = value as bool
+	match key:
+		SettingsSchema.KEY_TOGGLE_CROUCH:
+			_toggle_crouch_enabled = bool_val
+		SettingsSchema.KEY_TOGGLE_SPRINT:
+			_toggle_sprint_enabled = bool_val
+		SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP:
+			_cancel_crouch_on_jump = bool_val
 
 
 ## Checks if [param node] or its immediate parent belongs to [param group_name].
