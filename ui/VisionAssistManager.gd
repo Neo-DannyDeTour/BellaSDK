@@ -89,7 +89,10 @@ var group_colors: Dictionary[String, Color] = {
 }
 
 ## Caches instantiated unshaded [ShaderMaterial] instances per group.
-var _group_materials: Dictionary[String, ShaderMaterial] = {}
+var _group_materials: Dictionary[StringName, ShaderMaterial] = {}
+
+## Cached list of tracked group names as [StringName] to avoid per-callback allocations.
+var _tracked_groups: Array[StringName] = []
 
 ## Base shader resource enforcing solid silhouettes with billboarding support.
 var _silhouette_shader: Shader = Shader.new()
@@ -100,7 +103,9 @@ func _ready() -> void:
 	print("VisionAssistManager: Initializing high contrast systems.")
 	_silhouette_shader.code = OVERLAY_SHADER_CODE
 
+	_tracked_groups.clear()
 	for group_name: String in group_colors.keys():
+		_tracked_groups.append(StringName(group_name))
 		_rebuild_material_for_group(group_name)
 
 	if is_instance_valid(Events):
@@ -117,7 +122,7 @@ func _rebuild_material_for_group(group_name: String) -> void:
 	mat.shader = _silhouette_shader
 	mat.set_shader_parameter(UNIFORM_HIGHLIGHT_COLOR, group_colors[group_name])
 	mat.render_priority = 100
-	_group_materials[group_name] = mat
+	_group_materials[StringName(group_name)] = mat
 	#print("VisionAssistManager: Rebuilt material for group -> ", group_name)
 
 
@@ -127,19 +132,33 @@ func set_diorama_overlays_active(diorama_root: Node, active: bool) -> void:
 		return
 	print("VisionAssistManager: Updating diorama overlays state to: ", active)
 	diorama_preview_active = active
-	for group_name: String in _group_materials.keys():
-		var mat: ShaderMaterial = _group_materials[group_name]
-		var group_nodes: Array[Node] = diorama_root.find_children("*", "", true, false)
-		if diorama_root.is_in_group(group_name):
-			group_nodes.append(diorama_root)
-		for node: Node in group_nodes:
-			if node.is_in_group(group_name):
-				_apply_overlay_to_meshes(node, active, mat)
+	_apply_diorama_overlays_single_pass(diorama_root, active)
+
+
+## Walks [param root] once, applying matching group overlay materials to every tracked node.
+func _apply_diorama_overlays_single_pass(root: Node, active: bool) -> void:
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var current: Node = stack.pop_back()
+		var matched_group: StringName = _get_matching_group(current)
+		if not matched_group.is_empty():
+			var mat: ShaderMaterial = _group_materials.get(matched_group) as ShaderMaterial
+			if is_instance_valid(mat):
+				_apply_overlay_to_meshes(current, active, mat)
+		for child: Node in current.get_children():
+			stack.append(child)
 
 
 ## Recursively applies high-contrast silhouette overlays to diorama scenes.
 func apply_diorama_overlays(diorama_root: Node) -> void:
 	set_diorama_overlays_active(diorama_root, diorama_preview_active)
+
+
+## Applies silhouette overlays to [param node] when it joins a tracked group at runtime.
+func refresh_node(node: Node) -> void:
+	if not is_instance_valid(node):
+		return
+	_on_scene_node_added(node)
 
 
 ## Handles global vision assist toggle events across all registered groups.
@@ -154,7 +173,7 @@ func _on_vision_assist_toggled(toggled_on: bool) -> void:
 	if not tree:
 		return
 
-	for group_name: String in _group_materials.keys():
+	for group_name: StringName in _tracked_groups:
 		var target_material: ShaderMaterial = _group_materials[group_name]
 		var nodes: Array[Node] = tree.get_nodes_in_group(group_name)
 		for node: Node in nodes:
@@ -183,42 +202,73 @@ func _on_vision_assist_color_changed(target_group: String, color_name: String) -
 	group_colors[clean_group] = COLOR_PALETTE[clean_color]
 	_rebuild_material_for_group(clean_group)
 
-	var target_material: ShaderMaterial = _group_materials[clean_group]
-	for node: Node in get_tree().get_nodes_in_group(clean_group):
+	var group_key: StringName = StringName(clean_group)
+	var target_material: ShaderMaterial = _group_materials[group_key]
+	for node: Node in get_tree().get_nodes_in_group(group_key):
 		var active_state: bool = diorama_preview_active if _is_node_in_diorama(node) else is_active
 		_apply_overlay_to_meshes(node, active_state, target_material)
 
 
-## Applies overlays immediately to newly spawned nodes belonging to groups.
+## Returns the first tracked vision assist group containing [param node], or empty [StringName].
+func _get_matching_group(node: Node) -> StringName:
+	for group_name: StringName in _tracked_groups:
+		if node.is_in_group(group_name):
+			return group_name
+	return &""
+
+
+## Applies overlays immediately to newly spawned nodes belonging to tracked groups.
 func _on_scene_node_added(node: Node) -> void:
 	if not is_active and not diorama_preview_active:
 		return
 
-	if not node.is_node_ready():
-		await node.ready
-
-	if not is_instance_valid(node):
+	var matched_group: StringName = _get_matching_group(node)
+	if matched_group.is_empty():
 		return
 
+	if not node.is_node_ready():
+		var on_ready: Callable = _on_tracked_node_ready.bind(node, matched_group)
+		if not node.ready.is_connected(on_ready):
+			node.ready.connect(on_ready, CONNECT_ONE_SHOT)
+		return
+
+	_apply_tracked_node_overlay(node, matched_group)
+
+
+## One-shot callback applying silhouette overlays once a tracked node finishes readiness.
+func _on_tracked_node_ready(node: Node, matched_group: StringName) -> void:
+	if not is_instance_valid(node):
+		return
+	if not is_active and not diorama_preview_active:
+		return
+	_apply_tracked_node_overlay(node, matched_group)
+
+
+## Evaluates diorama isolation and applies the tracked group's overlay material to [param node].
+func _apply_tracked_node_overlay(node: Node, matched_group: StringName) -> void:
+	if not is_instance_valid(node):
+		return
 	var in_diorama: bool = _is_node_in_diorama(node)
 	var active_state: bool = diorama_preview_active if in_diorama else is_active
 	if not active_state:
 		return
-
-	for group_name: String in _group_materials.keys():
-		if node.is_in_group(group_name):
-			print("VisionAssistManager: Applying overlay to spawned node: ", node.name)
-			_apply_overlay_to_meshes(node, true, _group_materials[group_name])
-			break
+	var target_material: ShaderMaterial = _group_materials.get(matched_group) as ShaderMaterial
+	if not is_instance_valid(target_material):
+		return
+	print("VisionAssistManager: Applying overlay to spawned node: ", node.name)
+	_apply_overlay_to_meshes(node, true, target_material)
 
 
 ## Evaluates whether a given node is situated within a diorama preview.
 func _is_node_in_diorama(node: Node) -> bool:
 	if not is_instance_valid(node):
 		return false
-	if NodeQuery.find_ancestor_of_type(node, SubViewport) != null:
-		return true
-	return NodeQuery.find_ancestor_with_meta(node, &"is_diorama") != null
+	var current: Node = node.get_parent()
+	while is_instance_valid(current):
+		if current is SubViewport or current.has_meta(&"is_diorama"):
+			return true
+		current = current.get_parent()
+	return false
 
 
 ## Recursively sets or removes stencil materials via [MaterialCache].
