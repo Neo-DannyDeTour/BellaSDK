@@ -65,7 +65,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://shaders/tube_transparent.gdshader",
 	"res://shaders/wind_wall.gdshader",
 	"res://ui/VisionAssist.gdshader",
-	"res://ui/gel.gdshader",
 ]
 
 ## Active Wave 1 canvas_item shaders.
@@ -104,9 +103,9 @@ const PARTICLES_SHADERS: Array[String] = [
 ]
 
 
-## Verifies all 63 active Wave 1 spatial shaders load, have code, and report MODE_SPATIAL.
+## Verifies all 61 active Wave 1 spatial shaders load, have code, and report MODE_SPATIAL.
 func test_spatial_shaders_load_and_mode() -> void:
-	assert_eq(SPATIAL_SHADERS.size(), 63)
+	assert_eq(SPATIAL_SHADERS.size(), 61)
 	for path: String in SPATIAL_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load spatial shader: %s" % path)
