@@ -33,11 +33,13 @@ jobs:
         run: python3 .github/scripts/create_excluded_asset_stubs.py
 
       - name: "🔄 Import Godot Assets & Build Class Cache"
-        run: godot --headless --editor --quit-after 200
+        run: godot --headless --import
 
       - name: "🚀 Execute Headless GUT Suite"
         run: |
+          rm -f gut_test_results.xml
           godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit
 
       - name: "📤 Upload GUT Test Results"
         if: always()
