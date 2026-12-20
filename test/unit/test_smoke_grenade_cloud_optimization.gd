@@ -77,10 +77,10 @@ func test_shader_early_exit_order_and_uniform_contract() -> void:
 	assert_gt(fog_idx, -1, "Shader must define void fog().")
 	var fog_body: String = code.substr(fog_idx)
 
-	var idx_dissip: int = fog_body.find("dissipation_alpha <= 0.001")
-	var idx_bounds: int = fog_body.find("bounds_mask <= 0.001")
+	var idx_dissip: int = fog_body.find("dissipation_alpha > 0.001")
+	var idx_bounds: int = fog_body.find("bounds_mask > 0.001")
 	var idx_sdf_loop: int = fog_body.find("lobe_spheres[i].w * expand")
-	var idx_sdf_exit: int = fog_body.find("sdf_dist >= 0.35 + 0.425 * expand")
+	var idx_sdf_exit: int = fog_body.find("sdf_dist < 0.35 + 0.425 * expand")
 	var idx_curl: int = fog_body.find("sample_curl(")
 	var idx_core_guard: int = fog_body.find("sdf_dist > -0.35 - 0.35 * expand")
 	var idx_billow_fbm: int = fog_body.find("fbm3(advected_pos")
