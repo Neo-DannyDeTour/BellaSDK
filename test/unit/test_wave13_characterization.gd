@@ -297,7 +297,7 @@ func test_magnifying_glass_ui_contracts() -> void:
 
 ## Verifies [NotificationHUD] constants, exports, claw mark setup, and warning messages.
 func test_notification_hud_contracts() -> void:
-	assert_not_null(NotificationHUD.CLAW_ATTACK_TEXTURE)
+	assert_false(NotificationHUD.CLAW_ATTACK_TEXTURE_PATH.is_empty())
 	assert_not_null(NotificationHUD.CLAW_FIRE_SHADER)
 
 	var hud: NotificationHUD = NotificationHUD.new()

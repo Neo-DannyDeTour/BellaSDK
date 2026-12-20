@@ -35,10 +35,18 @@ DUMMY_TGA = (
     + b"\x00" * 8
     + b"TRUEVISION-XFILE.\x00"
 )
-DUMMY_WAV = base64.b64decode(
-    "UklGRiQAAABXQVZFRm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+_PCM_DATA = b"\x00\x00" * 441
+DUMMY_WAV = (
+    b"RIFF"
+    + struct.pack("<I", 36 + len(_PCM_DATA))
+    + b"WAVE"
+    + b"fmt "
+    + struct.pack("<IHHIIHH", 16, 1, 1, 44100, 44100 * 2, 2, 16)
+    + b"data"
+    + struct.pack("<I", len(_PCM_DATA))
+    + _PCM_DATA
 )
-DUMMY_MP3 = b"\xff\xfb\x90\xc4" + b"\x00" * 413
+DUMMY_MP3 = (b"\xff\xfb\x90\x00" + b"\x00" * 413) * 3
 DUMMY_OGG = zlib.decompress(
     base64.b64decode(
         "eNqFV31QU1cWvyAfAVkaIGCgoQttIglih9BEeSpdEojAgwh54fGRbIYCpkJjrBJidXbYQZIgjchgDEHT0AFLLFiwDRUU"
@@ -104,7 +112,6 @@ DUMMY_GDSHADER = b"shader_type spatial;\n"
 DUMMY_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n'
 DUMMY_TRES = b'[gd_resource type="StandardMaterial3D" format=3]\n[resource]\n'
 DUMMY_TSCN = b'[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n'
-DUMMY_GD = b"extends Node\n"
 
 _JSON_CHUNK = b'{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[]}]}'
 _JSON_CHUNK += b" " * ((4 - len(_JSON_CHUNK) % 4) % 4)
@@ -119,7 +126,6 @@ EXT_MAP: dict[str, bytes] = {
     ".jpg": DUMMY_JPG,
     ".jpeg": DUMMY_JPG,
     ".hdr": DUMMY_HDR,
-    ".exr": DUMMY_PNG,
     ".tga": DUMMY_TGA,
     ".svg": DUMMY_SVG,
     ".wav": DUMMY_WAV,
@@ -133,12 +139,15 @@ EXT_MAP: dict[str, bytes] = {
     ".gdshader": DUMMY_GDSHADER,
     ".tres": DUMMY_TRES,
     ".tscn": DUMMY_TSCN,
-    ".scn": DUMMY_TSCN,
     ".gd": DUMMY_GD,
+    ".scn": DUMMY_TSCN,
 }
 
 # Match quoted res:// paths (preserving spaces in filenames/directories) or unquoted tokens.
 RES_REF_PATTERN = re.compile(r'["\']res://([^"\'\r\n\x00]+)["\']|res://([^"\'\s\)\x00]+)')
+CONST_RES_PATTERN = re.compile(
+    r'const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*:?=\s*(["\'])res://([^"\'\r\n\x00]+)\2'
+)
 SKIP_DIRS = {"addons", ".godot", ".git"}
 MAX_RSCC_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
 
@@ -217,10 +226,22 @@ def collect_missing_references(root: pathlib.Path) -> list[str]:
                 ref = match.group(1) or match.group(2)
                 if ref:
                     refs.add(ref)
+            if path.suffix == ".gd":
+                consts = {
+                    cm.group(1): cm.group(3) for cm in CONST_RES_PATTERN.finditer(text)
+                }
+                for cname, cval in consts.items():
+                    concat_pat = re.compile(
+                        rf'\b{re.escape(cname)}\s*\+\s*(["\'])([^"\'\r\n\x00]+)\1'
+                    )
+                    for match in concat_pat.finditer(text):
+                        refs.add(cval + match.group(2))
 
     candidates: list[str] = []
     for rel in sorted(refs):
-        if rel.startswith(".godot/") or rel.startswith("/"):
+        if not rel or rel[0].isspace() or rel.startswith(".godot/") or rel.startswith("/"):
+            continue
+        if "%" in rel or "{" in rel:
             continue
         posix_path = pathlib.PurePosixPath(rel)
         if ".." in posix_path.parts:

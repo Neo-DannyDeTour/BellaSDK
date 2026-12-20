@@ -23,6 +23,59 @@ const SLIDE_CARVE_DIST_SQ: float = 0.09
 ## Minimum downward fall speed required to stamp a landing crater.
 const MIN_CRATER_FALL_SPEED: float = 2.0
 
+## Optional external audio paths for default surface footsteps.
+const DEFAULT_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/ConcreteFS_1.wav",
+	"res://assets/sounds/ConcreteFS_2.wav",
+	"res://assets/sounds/ConcreteFS_3.wav",
+	"res://assets/sounds/2_Footstep1.wav",
+	"res://assets/sounds/2_Footstep2.wav",
+	"res://assets/sounds/2_Footstep3.wav",
+]
+
+## Weights matching [constant DEFAULT_FOOTSTEP_PATHS] in the default randomizer.
+const DEFAULT_FOOTSTEP_WEIGHTS: PackedFloat32Array = [1.0, 1.0, 0.4, 1.0, 1.0, 1.0]
+
+## Optional external audio paths for metal surface footsteps.
+const METAL_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/MetalFS_1.wav",
+	"res://assets/sounds/MetalFS_2.wav",
+	"res://assets/sounds/MetalFS_3.wav",
+]
+
+## Optional external audio paths for stone surface footsteps.
+const STONE_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/FootstepStone1.wav",
+	"res://assets/sounds/FootstepStone2.wav",
+	"res://assets/sounds/FootstepStone3.wav",
+	"res://assets/sounds/FootstepStone4.wav",
+	"res://assets/sounds/3_FootstepStone5.wav",
+	"res://assets/sounds/3_FootstepStone6.wav",
+]
+
+## Optional external audio paths for wet dirt surface footsteps.
+const WET_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/WetFS_1.wav",
+	"res://assets/sounds/WetFS_2.wav",
+	"res://assets/sounds/WetFS_3.wav",
+	"res://assets/sounds/WetFS_04.wav",
+	"res://assets/sounds/WetFS_05.wav",
+	"res://assets/sounds/WetFS_06.wav",
+]
+
+## Optional external audio paths for metal ladder climbing steps.
+const LADDER_FOOTSTEP_PATHS: PackedStringArray = [
+	"res://assets/sounds/10_LadderMetal1.wav",
+	"res://assets/sounds/10_LadderMetal2.wav",
+	"res://assets/sounds/10_LadderMetal3.wav",
+	"res://assets/sounds/10_LadderMetal4.wav",
+	"res://assets/sounds/10_LadderMetal5.wav",
+	"res://assets/sounds/10_LadderMetal6.wav",
+]
+
+## Optional external audio path for monkey bar traversal.
+const MONKEY_BAR_SFX_PATH: String = "res://assets/sounds/MonkeyBar.wav"
+
 @export_category("Node References")
 
 ## Reference to main player body used as origin for downward raycasts.
@@ -106,6 +159,24 @@ var _looping_player: AudioStreamPlayer = null
 ## Cached RID exclusion array to avoid per-frame raycast allocations.
 var _exclude_rids: Array[RID] = []
 
+## Cached floor collider node from the most recent surface scan.
+var _cached_floor_collider: Node = null
+
+## Cached audio stream resolved for [member _cached_floor_collider].
+var _cached_active_stream: AudioStream = null
+
+## Cached ice surface flag resolved for [member _cached_floor_collider].
+var _cached_is_on_ice: bool = false
+
+## Cached snow surface flag resolved for [member _cached_floor_collider].
+var _cached_is_on_snow: bool = false
+
+## Cached [SnowGround] node resolved for [member _cached_floor_collider].
+var _cached_snow_ground: SnowGround = null
+
+## World coordinate captured from the most recent floor slide collision.
+var _slide_contact_hit_pos: Vector3 = Vector3.ZERO
+
 
 ## Initializes footstep manager and verifies audio dependencies.
 func _ready() -> void:
@@ -113,9 +184,42 @@ func _ready() -> void:
 	set_physics_process(false)
 	print("FootstepManager: _ready() initialized.")
 	assert(is_instance_valid(player_body), "FootstepManager: Missing player_body export.")
+	_resolve_optional_audio_streams()
 	active_stream = sound_default
 	if is_instance_valid(player_body):
 		_exclude_rids = [player_body.get_rid()]
+
+
+## Populates optional footstep randomizers and child players via [AssetResolver] when unset.
+func _resolve_optional_audio_streams() -> void:
+	if sound_default == null:
+		sound_default = AssetResolver.build_audio_randomizer(
+			DEFAULT_FOOTSTEP_PATHS, &"player_audio", DEFAULT_FOOTSTEP_WEIGHTS
+		)
+	if sound_metal == null:
+		sound_metal = AssetResolver.build_audio_randomizer(METAL_FOOTSTEP_PATHS, &"player_audio")
+	if sound_stone == null:
+		sound_stone = AssetResolver.build_audio_randomizer(STONE_FOOTSTEP_PATHS, &"player_audio")
+	if sound_wet_dirt == null:
+		sound_wet_dirt = AssetResolver.build_audio_randomizer(WET_FOOTSTEP_PATHS, &"player_audio")
+	if sound_ladder == null:
+		sound_ladder = AssetResolver.build_audio_randomizer(LADDER_FOOTSTEP_PATHS, &"player_audio")
+	if sound_monkey_bar == null:
+		sound_monkey_bar = AssetResolver.get_audio(MONKEY_BAR_SFX_PATH, &"player_audio")
+
+	_assign_child_stream("DefaultAudio", sound_default)
+	_assign_child_stream("MetalAudio", sound_metal)
+	_assign_child_stream("StoneAudio", sound_stone)
+	_assign_child_stream("WetDirtAudio", sound_wet_dirt)
+	_assign_child_stream("LadderAudio", sound_ladder)
+	_assign_child_stream("MonkeBarAudio", sound_monkey_bar)
+
+
+## Assigns [param stream] to a child [AudioStreamPlayer] if present and currently empty.
+func _assign_child_stream(node_name: String, stream: AudioStream) -> void:
+	var player_node: AudioStreamPlayer = get_node_or_null(node_name) as AudioStreamPlayer
+	if is_instance_valid(player_node) and player_node.stream == null:
+		player_node.stream = stream
 
 
 ## Evaluates speed and surface material to trigger audio and snow stamps.
@@ -129,6 +233,7 @@ func process_surface_and_footsteps(
 	is_on_monkey_bar: bool = false
 ) -> void:
 	if is_on_monkey_bar:
+		_clear_surface_cache()
 		active_stream = sound_monkey_bar
 		if velocity_length > 0.1:
 			if not is_instance_valid(_looping_player) or not _looping_player.playing:
@@ -141,6 +246,7 @@ func process_surface_and_footsteps(
 	stop_looping_sounds()
 
 	if is_on_ladder:
+		_clear_surface_cache()
 		active_stream = sound_ladder
 		if velocity_length > 0.5:
 			step_timer -= delta
@@ -157,9 +263,11 @@ func process_surface_and_footsteps(
 		is_on_ice = false
 		is_on_snow = false
 		_current_snow_ground = null
+		_clear_surface_cache()
 		return
 
-	_scan_surface_material()
+	var allow_raycast_fallback: bool = velocity_length > 0.5
+	_scan_surface_material(allow_raycast_fallback)
 
 	if velocity_length > 0.5:
 		step_timer -= delta
@@ -204,7 +312,7 @@ func stamp_landing_crater(fall_speed: float) -> void:
 	if absf(fall_speed) < MIN_CRATER_FALL_SPEED:
 		return
 
-	_scan_surface_material()
+	_scan_surface_material(true)
 	if not is_on_snow or not is_instance_valid(_current_snow_ground):
 		return
 
@@ -216,33 +324,86 @@ func stamp_landing_crater(fall_speed: float) -> void:
 	_current_snow_ground.deform_at(_last_hit_position, radius, intensity, 0.0, true)
 
 
-## Projects downward ray using [CollisionLayers] and identifies ground.
-func _scan_surface_material() -> void:
+## Identifies ground surface from floor slide collisions with optional raycast fallback.
+func _scan_surface_material(allow_raycast_fallback: bool = true) -> void:
 	if not is_instance_valid(player_body):
 		return
 
-	var space_state: PhysicsDirectSpaceState3D = player_body.get_world_3d().direct_space_state
+	var target_node: Node = _find_floor_slide_collider()
+	var hit_position: Vector3 = _slide_contact_hit_pos
+
+	if not is_instance_valid(target_node):
+		if not allow_raycast_fallback:
+			if not is_instance_valid(_cached_floor_collider):
+				_reset_surface_state()
+			return
+
+		var result: Dictionary = _cast_surface_ray()
+		if result.is_empty():
+			_clear_surface_cache()
+			_reset_surface_state()
+			return
+
+		var raw_collider: Variant = result.get("collider")
+		target_node = raw_collider as Node
+		var raw_pos: Variant = result.get("position", Vector3.ZERO)
+		hit_position = raw_pos if raw_pos is Vector3 else Vector3.ZERO
+
+	_last_hit_position = hit_position
+
+	if not is_instance_valid(target_node):
+		_clear_surface_cache()
+		_reset_surface_state()
+		return
+
+	if (
+		is_instance_valid(_cached_floor_collider)
+		and target_node == _cached_floor_collider
+		and (_cached_snow_ground == null or is_instance_valid(_cached_snow_ground))
+	):
+		active_stream = _cached_active_stream
+		is_on_ice = _cached_is_on_ice
+		is_on_snow = _cached_is_on_snow
+		_current_snow_ground = _cached_snow_ground
+		return
+
+	_resolve_surface_for_collider(target_node)
+
+
+## Inspects [member player_body] slide collisions for a floor contact without allocating.
+func _find_floor_slide_collider() -> Node:
+	var collision_count: int = player_body.get_slide_collision_count()
+	for i: int in range(collision_count):
+		var collision: KinematicCollision3D = player_body.get_slide_collision(i)
+		if (
+			is_instance_valid(collision)
+			and collision.get_normal().dot(player_body.up_direction) > 0.5
+		):
+			var slide_collider: Node = collision.get_collider() as Node
+			if is_instance_valid(slide_collider):
+				_slide_contact_hit_pos = collision.get_position()
+				return slide_collider
+	return null
+
+
+## Projects a downward fallback ray using [NodeQuery] and [CollisionLayers].
+func _cast_surface_ray() -> Dictionary:
+	var world_3d: World3D = player_body.get_world_3d()
+	if not is_instance_valid(world_3d):
+		return {}
+
+	var space_state: PhysicsDirectSpaceState3D = world_3d.direct_space_state
 	var ray_start: Vector3 = player_body.global_position + Vector3(0.0, 0.5, 0.0)
 	var ray_end: Vector3 = player_body.global_position + Vector3(0.0, -1.0, 0.0)
 
-	var result: Dictionary = NodeQuery.cast_ray(
+	return NodeQuery.cast_ray(
 		space_state, ray_start, ray_end, CollisionLayers.MASK_ENVIRONMENT, _exclude_rids
 	)
 
-	active_stream = sound_default
-	is_on_ice = false
-	is_on_snow = false
-	_current_snow_ground = null
 
-	if result.is_empty():
-		return
-
-	var collider: Object = result.get("collider")
-	var target_node: Node = collider as Node
-	_last_hit_position = result.get("position", Vector3.ZERO)
-
-	if not is_instance_valid(target_node):
-		return
+## Resolves surface audio stream and snow/ice flags for [param target_node] and caches them.
+func _resolve_surface_for_collider(target_node: Node) -> void:
+	_reset_surface_state()
 
 	var snow_node: SnowGround = target_node as SnowGround
 	if not is_instance_valid(snow_node):
@@ -290,6 +451,29 @@ func _scan_surface_material() -> void:
 		and is_instance_valid(sound_wet_dirt)
 	):
 		active_stream = sound_wet_dirt
+
+	_cached_floor_collider = target_node
+	_cached_active_stream = active_stream
+	_cached_is_on_ice = is_on_ice
+	_cached_is_on_snow = is_on_snow
+	_cached_snow_ground = _current_snow_ground
+
+
+## Resets active surface flags and stream back to defaults.
+func _reset_surface_state() -> void:
+	active_stream = sound_default
+	is_on_ice = false
+	is_on_snow = false
+	_current_snow_ground = null
+
+
+## Clears cached floor collider and resolved surface fields.
+func _clear_surface_cache() -> void:
+	_cached_floor_collider = null
+	_cached_active_stream = null
+	_cached_is_on_ice = false
+	_cached_is_on_snow = false
+	_cached_snow_ground = null
 
 
 ## Stamps footprint depression into active [SnowGround] at impact point.

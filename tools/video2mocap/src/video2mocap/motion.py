@@ -73,7 +73,7 @@ class Motion:
     def num_frames(self) -> int:
         return self.root_pos.shape[0]
 
-    def copy(self) -> "Motion":
+    def copy(self) -> Motion:
         return Motion(
             skeleton=self.skeleton,
             fps=self.fps,
@@ -122,7 +122,7 @@ class Motion:
         )
 
     @classmethod
-    def load(cls, path: str | Path) -> "Motion":
+    def load(cls, path: str | Path) -> Motion:
         d = np.load(path, allow_pickle=False)
         sk = Skeleton([str(n) for n in d["names"]], d["parents"], d["offsets"], d["rest_rot"])
         conf = d["confidence"]

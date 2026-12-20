@@ -186,6 +186,24 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	print("DeathScreen: _ready() initializing UI, audio, and overlays.")
+	if is_instance_valid(tv_static_overlay) and tv_static_overlay.material is ShaderMaterial:
+		var tv_mat: ShaderMaterial = tv_static_overlay.material as ShaderMaterial
+		if tv_mat.get_shader_parameter(&"image_texture") == null:
+			(
+				tv_mat
+				. set_shader_parameter(
+					&"image_texture",
+					(
+						AssetResolver
+						. get_texture(
+							"res://assets/images/Death_Screen_Mannequin.jpeg",
+							&"ui_textures",
+							Color(0.08, 0.08, 0.08, 1.0),
+							Vector2i(16, 16),
+						)
+					),
+				)
+			)
 	hide()
 	death_label.modulate.a = 0.0
 	background.modulate.a = 0.0
@@ -236,13 +254,31 @@ func _exit_tree() -> void:
 			Events.player_died.disconnect(play_death_sequence)
 
 
-## Handles skip inputs via mouse click when permitted.
+## Handles skip inputs via mouse, keyboard, or gamepad when permitted.
 func _input(event: InputEvent) -> void:
-	if _skip_allowed and event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event if event is InputEventMouseButton else null
-		if mb.pressed:
-			print("DeathScreen: _input() skipping death screen.")
-			_return_to_main_menu()
+	if not _skip_allowed:
+		return
+
+	var should_skip: bool = false
+	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"ui_cancel"):
+		should_skip = true
+	elif event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		should_skip = mb.pressed
+	elif event is InputEventKey:
+		var key_ev: InputEventKey = event as InputEventKey
+		should_skip = key_ev.pressed and not key_ev.echo
+	elif event is InputEventJoypadButton:
+		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
+		should_skip = joy_ev.pressed
+
+	if should_skip:
+		print("DeathScreen: _input() skipping death screen.")
+		_skip_allowed = false
+		var vp: Viewport = get_viewport()
+		if is_instance_valid(vp):
+			vp.set_input_as_handled()
+		_return_to_main_menu()
 
 
 ## Advances ECG shader playback and triggers beep sounds over time.
@@ -290,7 +326,7 @@ func play_death_sequence(death_state: int = DeathState.WALKING) -> void:
 	_stop_all_audio()
 	_skip_allowed = false
 	_is_dead = true
-	death_label.text = DEATH_MESSAGES.pick_random()
+	death_label.text = tr(DEATH_MESSAGES.pick_random())
 
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	_aspect = viewport_size.x / viewport_size.y
@@ -577,11 +613,38 @@ func _start_tv_static_effect() -> void:
 		return
 
 	tv_static_overlay.show()
-	tv_static_overlay.modulate.a = 1.0
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
 
 	var mat: ShaderMaterial = (
 		tv_static_overlay.material if tv_static_overlay.material is ShaderMaterial else null
 	)
+
+	if not strobe_allowed:
+		tv_static_overlay.modulate.a = 0.0
+		if is_instance_valid(mat):
+			mat.set_shader_parameter(PARAM_STATIC_INTENSITY, 0.25)
+		_play_static_audio()
+
+		var safe_tween: Tween = create_tween().set_parallel(true)
+		(
+			safe_tween
+			. tween_property(tv_static_overlay, "modulate:a", 0.6, 1.2)
+			. set_trans(Tween.TRANS_SINE)
+			. set_ease(Tween.EASE_OUT)
+		)
+		if is_instance_valid(death_label):
+			(
+				safe_tween
+				. tween_property(death_label, "modulate:a", 1.0, 1.0)
+				. set_delay(0.6)
+				. set_trans(Tween.TRANS_SINE)
+				. set_ease(Tween.EASE_OUT)
+			)
+		return
+
+	tv_static_overlay.modulate.a = 1.0
 	if is_instance_valid(mat):
 		mat.set_shader_parameter(PARAM_STATIC_INTENSITY, 1.0)
 

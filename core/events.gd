@@ -194,6 +194,10 @@ signal colorblind_mode_changed(mode: int)
 signal photosensitivity_mode_toggled(is_active: bool)
 
 @warning_ignore("unused_signal")
+## Emitted when motion reduction protections toggle. Passes [param is_active].
+signal reduce_motion_toggled(is_active: bool)
+
+@warning_ignore("unused_signal")
 ## Emitted when subtitle displays are toggled globally. Passes [param is_active].
 signal subtitles_toggled(is_active: bool)
 
@@ -438,6 +442,10 @@ signal active_weapon_changed(weapon_id: String)
 @warning_ignore("unused_signal")
 ## Emitted when active weapon ammunition count updates.
 signal weapon_ammo_changed(current: int, reserve: int, capacity: int)
+
+@warning_ignore("unused_signal")
+## Emitted when a weapon finishes reloading. Passes [param weapon_id].
+signal weapon_reloaded(weapon_id: String)
 
 @warning_ignore("unused_signal")
 ## Emitted when an ammo box is gathered. Passes [param ammo_type] and [param amount].

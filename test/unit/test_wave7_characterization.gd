@@ -348,7 +348,7 @@ func test_rain_controller_contracts() -> void:
 	assert_eq(rain.get("intensity"), 1.0)
 	assert_almost_eq(float(rain.get("swirl")), 0.51, 0.001)
 	assert_eq(rain.get("volume_size"), Vector3(30.0, 20.0, 30.0))
-	assert_eq(rain.get("max_particles"), 25088)
+	assert_eq(rain.get("max_particles"), 3072)
 	assert_eq(rain.get("follow_camera"), true)
 
 	rain.set("enabled", false)
@@ -390,7 +390,7 @@ func test_snow_ground_contracts() -> void:
 
 ## Verifies [SupplyShell] constants, initial state, and drop trigger activation.
 func test_supply_shell_contracts() -> void:
-	assert_not_null(SupplyShell.DEFAULT_AMMO_BOX_SCENE)
+	assert_false(SupplyShell.DEFAULT_AMMO_BOX_SCENE_PATH.is_empty())
 
 	var supply: SupplyShell = SUPPLY_SHELL_SCENE.instantiate() as SupplyShell
 	assert_not_null(supply)

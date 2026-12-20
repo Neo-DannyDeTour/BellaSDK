@@ -643,35 +643,35 @@ func _update_valve_label() -> void:
 				icon_tex = InputHelper.get_event_icon(primary_ev)
 
 		var effective_mode: int = _get_effective_turn_mode()
-		var action_verb: String = "Hold"
-		var speech_verb: String = "Hold"
+		var action_verb: String = tr("Hold")
+		var speech_verb: String = tr("Hold")
 
 		match effective_mode:
 			TurnMode.ONE_TIME_PRESS:
-				action_verb = "Press"
-				speech_verb = "Press"
+				action_verb = tr("Press")
+				speech_verb = tr("Press")
 			TurnMode.RAPID_MASH:
-				action_verb = "Mash"
-				speech_verb = "Mash repeatedly"
+				action_verb = tr("Mash")
+				speech_verb = tr("Mash repeatedly")
 			_:
-				action_verb = "Hold"
-				speech_verb = "Hold"
+				action_verb = tr("Hold")
+				speech_verb = tr("Hold")
 
 		if icon_tex != null:
-			prompt_text = "%s      to turn" % action_verb
+			prompt_text = tr("%s      to turn") % action_verb
 		else:
-			prompt_text = "%s [%s] to turn" % [action_verb, key_name]
+			prompt_text = tr("%s [%s] to turn") % [action_verb, key_name]
 
-		speech_text = "%s [%s] to turn the valve." % [speech_verb, key_name]
+		speech_text = tr("%s [%s] to turn the valve.") % [speech_verb, key_name]
 
 		if can_be_detached:
-			prompt_text += "\n2x tap to detach"
-			speech_text += " Double tap [%s] to detach." % key_name
+			prompt_text += "\n" + tr("2x tap to detach")
+			speech_text += " " + (tr("Double tap [%s] to detach.") % key_name)
 	elif has_been_installed:
-		prompt_text = "Attach the valve"
+		prompt_text = tr("Attach the valve")
 		speech_text = prompt_text
 	else:
-		prompt_text = "Find the valve"
+		prompt_text = tr("Find the valve")
 		speech_text = prompt_text
 
 	if is_instance_valid(prompt_icon):

@@ -209,6 +209,7 @@ horizontal_alignment = 1
 [node name="ActionScrollContainer" type="ScrollContainer" parent="MarginContainer/ContentVBox" unique_id=1406048210]
 layout_mode = 2
 size_flags_vertical = 3
+follow_focus = true
 horizontal_scroll_mode = 0
 
 [node name="ActionListContainer" type="VBoxContainer" parent="MarginContainer/ContentVBox/ActionScrollContainer" unique_id=1322296008]

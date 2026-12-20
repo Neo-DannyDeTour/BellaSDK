@@ -30,14 +30,10 @@ func _instantiate_explosion(auto_play_flag: bool = false, free_flag: bool = fals
 	return inst
 
 
-## Helper invoking explode or detonate on an explosion instance.
+## Helper invoking explode on an explosion instance.
 func _trigger_detonation(instance: Node3D) -> void:
-	if instance == null:
-		return
-	if instance.has_method(&"explode"):
+	if instance != null and instance.has_method(&"explode"):
 		instance.call(&"explode")
-	elif instance.has_method(&"detonate"):
-		instance.call(&"detonate")
 
 
 ## Helper invoking reset on an explosion instance.
@@ -328,8 +324,7 @@ func test_tier2_manual_explode_triggers_emission() -> void:
 		return
 
 	add_child_autofree(instance)
-	var has_trigger: bool = instance.has_method(&"explode") or instance.has_method(&"detonate")
-	assert_true(has_trigger, "Controller must implement explode() or detonate().")
+	assert_true(instance.has_method(&"explode"), "Controller must implement explode().")
 
 	_trigger_detonation(instance)
 

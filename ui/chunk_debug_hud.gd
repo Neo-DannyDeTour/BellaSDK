@@ -57,9 +57,6 @@ const GROUP_CRATE: StringName = &"test_crate"
 ## Sentinel payload indicating an entity was destroyed.
 const DELTA_FREED: StringName = &"freed"
 
-## Deferred method name used to schedule HUD redraws after scene tree mutations.
-const METHOD_REDRAW: StringName = &"queue_redraw"
-
 ## Target chunk manager providing chunk states and deltas.
 @export var chunk_manager: ChunkManager
 
@@ -149,7 +146,7 @@ func _on_chunk_entity_mutated(_coord: Vector2i, _entity_id: StringName, _data: V
 
 ## Defers a redraw when chunks attach to or detach from [member chunk_manager].
 func _on_chunk_tree_changed(_node: Node) -> void:
-	call_deferred(METHOD_REDRAW)
+	queue_redraw.call_deferred()
 
 
 ## Finds closest crate in [constant GROUP_CRATE], records freed delta, and frees it.

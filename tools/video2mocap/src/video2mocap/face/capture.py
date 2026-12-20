@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import urllib.request
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -49,7 +50,7 @@ class FaceTake:
                             head_rot=self.head_rot, valid=self.valid, meta=json.dumps(self.meta))
 
     @classmethod
-    def load(cls, path: str | Path) -> "FaceTake":
+    def load(cls, path: str | Path) -> FaceTake:
         import json
 
         d = np.load(path, allow_pickle=False)
@@ -58,7 +59,7 @@ class FaceTake:
 
 
 def _apply_frame_rotation(rgb: np.ndarray, rotation_deg: int) -> np.ndarray:
-    k = int(round(rotation_deg / 90.0)) % 4
+    k = round(rotation_deg / 90.0) % 4
     if k:
         return np.ascontiguousarray(np.rot90(rgb, k))
     return rgb
@@ -73,7 +74,7 @@ def _iter_frames(video: str | Path):
         for fr in c.decode(s):
             rot = int(getattr(fr, "rotation", 0) or 0)
             if rot == 0 and "rotate" in s.metadata:
-                rot = -int(round(float(s.metadata["rotate"])))
+                rot = -round(float(s.metadata["rotate"]))
             yield fps, _apply_frame_rotation(fr.to_ndarray(format="rgb24"), rot)
 
 
@@ -131,7 +132,7 @@ def _fill_gaps(C: np.ndarray, R: np.ndarray, valid: np.ndarray, max_gap: int) ->
     idx = np.where(valid)[0]
     if idx.size < 2:
         return C, R
-    for a, b in zip(idx[:-1], idx[1:]):
+    for a, b in pairwise(idx):
         if 1 < b - a <= max_gap + 1:
             w = (np.arange(a + 1, b) - a) / (b - a)
             C[a + 1 : b] = C[a] + (C[b] - C[a]) * w[:, None]
@@ -165,7 +166,7 @@ def capture_face_from_track(run_dir: str | Path, person: int, crop_px: int = 384
 
     with av.open(str(clip)) as src, av.open(str(tmp), "w") as dst:
         s = src.streams.video[0]
-        out = dst.add_stream("libx264", rate=int(round(float(s.average_rate or 30))))
+        out = dst.add_stream("libx264", rate=round(float(s.average_rate or 30)))
         out.width = out.height = crop_px
         out.pix_fmt = "yuv420p"
         out.options = {"crf": "12"}

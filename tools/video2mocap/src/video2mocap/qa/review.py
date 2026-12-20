@@ -34,7 +34,7 @@ class Camera:
         np.savez_compressed(path, K=self.K, R=self.R, t=self.t)
 
     @classmethod
-    def load(cls, path: str | Path) -> "Camera":
+    def load(cls, path: str | Path) -> Camera:
         d = np.load(path)
         return cls(d["K"], d["R"], d["t"])
 

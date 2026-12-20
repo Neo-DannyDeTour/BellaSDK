@@ -98,7 +98,7 @@ func _request_rebuild() -> void:
 	if not _is_dirty:
 		print("ProceduralFence: Rebuild requested and deferred.")
 		_is_dirty = true
-		call_deferred(&"_rebuild")
+		_rebuild.call_deferred()
 
 
 ## Clears existing geometry and reconstructs the combiner child nodes.

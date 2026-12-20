@@ -53,7 +53,7 @@ const _SNAP_DIST_SQ: float = 2.25
 			_sync_volume()
 
 ## Maximum GPU rain particle budget emitted inside [member volume_size].
-@export_range(1024, 65536, 512) var max_particles: int = 25088:
+@export_range(1024, 65536, 512) var max_particles: int = 3072:
 	set(value):
 		max_particles = maxi(value, 1024)
 		if is_inside_tree() and is_instance_valid(_particles):
