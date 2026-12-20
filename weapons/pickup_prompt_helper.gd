@@ -152,15 +152,12 @@ func update_prompt(label_node: Label3D, icon_node: Sprite3D, override_text: Stri
 
 	if is_instance_valid(_prompt_icon):
 		_prompt_icon.texture = icon_tex
-		_prompt_icon.visible = (icon_tex != null)
+		_prompt_icon.visible = (icon_tex != null and override_text.is_empty())
 
 	if is_instance_valid(_label):
 		var has_icon: bool = icon_tex != null and is_instance_valid(_prompt_icon)
 		_label.text = format_prompt_text(key_name, has_icon, override_text)
-		if not override_text.is_empty():
-			if is_instance_valid(_prompt_icon):
-				_prompt_icon.hide()
-		elif has_icon:
+		if override_text.is_empty() and has_icon:
 			_prompt_icon.position.x = 0.0
 			_prompt_icon.position.y = _label.position.y
 		_label.position.x = 0.0

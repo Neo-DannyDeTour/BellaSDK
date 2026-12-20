@@ -120,22 +120,7 @@ func shoot(player_camera: Camera3D) -> bool:
 	_clear_burn_timer()
 	_set_flare_active(false)
 	_play_throw_audio()
-	var spawned: RigidBody3D = _spawn_projectile_with_velocity(
-		player_camera, throw_speed, upward_boost
-	)
-	var projectile: SignalRocketProjectile = spawned as SignalRocketProjectile
-	if is_instance_valid(projectile):
-		projectile.arm(remaining_sec)
-		print(
-			weapon_tag,
-			": Spawned projectile at ",
-			projectile.global_position,
-			" with ",
-			remaining_sec,
-			"s burn.",
-		)
-	elif is_instance_valid(spawned):
-		spawned.queue_free()
+	_spawn_and_arm_rocket(player_camera, throw_speed, upward_boost, remaining_sec)
 	sync_ammo_ui()
 	_handle_depleted()
 	return true
@@ -155,22 +140,7 @@ func on_unequip() -> void:
 
 	var drop_cam: Camera3D = _resolve_drop_camera()
 	if is_instance_valid(drop_cam):
-		var spawned: RigidBody3D = _spawn_projectile_with_velocity(
-			drop_cam, DROP_FORWARD_SPEED, DROP_UPWARD_BOOST
-		)
-		var projectile: SignalRocketProjectile = spawned as SignalRocketProjectile
-		if is_instance_valid(projectile):
-			projectile.arm(remaining_sec)
-			print(
-				weapon_tag,
-				": Spawned projectile at ",
-				projectile.global_position,
-				" with ",
-				remaining_sec,
-				"s burn.",
-			)
-		elif is_instance_valid(spawned):
-			spawned.queue_free()
+		_spawn_and_arm_rocket(drop_cam, DROP_FORWARD_SPEED, DROP_UPWARD_BOOST, remaining_sec)
 	else:
 		_spawn_rocket_fallback(remaining_sec)
 
@@ -181,6 +151,28 @@ func on_unequip() -> void:
 # --------------------------------------
 # PRIVATE METHODS
 # --------------------------------------
+## Spawns a projectile through the base helper, arms it if it is a signal rocket, or frees it.
+func _spawn_and_arm_rocket(
+	player_camera: Camera3D, forward_speed: float, up_boost: float, remaining_sec: float
+) -> void:
+	var spawned: RigidBody3D = _spawn_projectile_with_velocity(
+		player_camera, forward_speed, up_boost
+	)
+	var projectile: SignalRocketProjectile = spawned as SignalRocketProjectile
+	if is_instance_valid(projectile):
+		projectile.arm(remaining_sec)
+		print(
+			weapon_tag,
+			": Spawned projectile at ",
+			projectile.global_position,
+			" with ",
+			remaining_sec,
+			"s burn.",
+		)
+	elif is_instance_valid(spawned):
+		spawned.queue_free()
+
+
 ## Calculates remaining burn duration in seconds clamped to [constant MIN_REMAINING_BURN].
 func _get_remaining_burn_time(current_time_msec: float) -> float:
 	var elapsed_sec: float = (current_time_msec - _ignition_time_msec) / 1000.0
