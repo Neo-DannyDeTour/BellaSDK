@@ -1,9 +1,15 @@
 [gd_resource type="AudioBusLayout" format=3 uid="uid://d3qajd8tvw6tr"]
 
+[sub_resource type="AudioEffectStereoEnhance" id="AudioEffectStereoEnhance_mono"]
+resource_name = "StereoEnhance"
+pan_pullout = 0.0
+
 [sub_resource type="AudioEffectSpectrumAnalyzer" id="AudioEffectSpectrumAnalyzer_j3pel"]
 resource_name = "SpectrumAnalyzer"
 
 [resource]
+bus/0/effect/0/effect = SubResource("AudioEffectStereoEnhance_mono")
+bus/0/effect/0/enabled = false
 bus/1/name = &"SFX"
 bus/1/solo = false
 bus/1/mute = false

@@ -123,9 +123,9 @@ func test_horror_button_contracts() -> void:
 
 ## Verifies [TagNotification] constants, timer creation, and weapon collection stacking.
 func test_tag_notification_contracts() -> void:
-	assert_true(TagNotification.TAG_TEXTURES.has("shotgun"))
-	assert_true(TagNotification.TAG_TEXTURES.has("revolver"))
-	assert_true(TagNotification.TAG_TEXTURES.has("smoke_grenade"))
+	assert_true(TagNotification.TAG_TEXTURE_PATHS.has("shotgun"))
+	assert_true(TagNotification.TAG_TEXTURE_PATHS.has("revolver"))
+	assert_true(TagNotification.TAG_TEXTURE_PATHS.has("smoke_grenade"))
 	assert_almost_eq(TagNotification.TAG_SPREAD_X, 48.0, 0.001)
 	assert_almost_eq(TagNotification.ACTIVE_Y, 65.0, 0.001)
 	assert_almost_eq(TagNotification.BACKGROUND_Y, 40.0, 0.001)

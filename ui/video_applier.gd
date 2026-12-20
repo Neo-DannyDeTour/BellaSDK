@@ -225,7 +225,7 @@ static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool)
 	if light is DirectionalLight3D:
 		var d_light: DirectionalLight3D = light as DirectionalLight3D
 		d_light.shadow_enabled = dyn_shadows
-		d_light.shadow_contact_shadows_allow = dyn_shadows and contact_shadows
+		d_light.set(&"shadow_contact_shadows_allow", dyn_shadows and contact_shadows)
 		d_light.directional_shadow_max_distance = d_dist
 		if is_diorama:
 			d_light.light_cull_mask = preview_mask
@@ -319,13 +319,6 @@ static func set_diorama_active(tree: SceneTree, is_menu_active: bool) -> void:
 	else:
 		diorama_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		diorama_vp.process_mode = Node.PROCESS_MODE_DISABLED
-
-
-## Backwards-compatible synchronous wrapper for legacy callers of apply_viewport_pipeline.
-static func apply_viewport_pipeline(
-	tree: SceneTree, main_viewport: Viewport, config: Dictionary
-) -> void:
-	apply_gameplay_pipeline(tree, main_viewport, config)
 
 
 ## Configures global SSAO, SSIL, shadow filter, and volumetric fog on [RenderingServer].

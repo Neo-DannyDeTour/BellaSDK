@@ -193,13 +193,44 @@ func _ready() -> void:
 	load_settings()
 
 
+## Refreshes localized dropdown labels while preserving active selections.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		var prev_filter: int = (
+			screen_filter_option.selected if is_instance_valid(screen_filter_option) else 0
+		)
+		var prev_cb: int = colorblind_option.selected if is_instance_valid(colorblind_option) else 0
+		var prev_outline: int = (
+			outline_color_option.selected if is_instance_valid(outline_color_option) else 0
+		)
+		_populate_dropdowns()
+		if (
+			is_instance_valid(screen_filter_option)
+			and prev_filter >= 0
+			and prev_filter < screen_filter_option.get_item_count()
+		):
+			screen_filter_option.select(prev_filter)
+		if (
+			is_instance_valid(colorblind_option)
+			and prev_cb >= 0
+			and prev_cb < colorblind_option.get_item_count()
+		):
+			colorblind_option.select(prev_cb)
+		if (
+			is_instance_valid(outline_color_option)
+			and prev_outline >= 0
+			and prev_outline < outline_color_option.get_item_count()
+		):
+			outline_color_option.select(prev_outline)
+
+
 ## Populates [OptionButton] items for filters, colorblind, and outlines.
 func _populate_dropdowns() -> void:
 	print("UI: Populating visuals dropdown options.")
 	if is_instance_valid(screen_filter_option):
 		screen_filter_option.clear()
 		for filter_name: String in GlobalSettings.get_screen_filter_display_names():
-			screen_filter_option.add_item(filter_name)
+			screen_filter_option.add_item(tr(filter_name))
 
 	if is_instance_valid(colorblind_option):
 		colorblind_option.clear()
@@ -207,12 +238,12 @@ func _populate_dropdowns() -> void:
 			"Normal", "Protanopia", "Deuteranopia", "Tritanopia", "Achromatopsia"
 		]
 		for mode: String in colorblind_modes:
-			colorblind_option.add_item(mode)
+			colorblind_option.add_item(tr(mode))
 
 	if is_instance_valid(outline_color_option):
 		outline_color_option.clear()
 		for col_name: String in OUTLINE_COLOR_NAMES:
-			outline_color_option.add_item(col_name)
+			outline_color_option.add_item(tr(col_name))
 
 
 ## Connects interactive controls and slider value adjustments.

@@ -10,48 +10,6 @@ enum SpawnMode { TIME_BASED, WAIT_FOR_KILL }
 ## Alias for the editor trigger visualizer geometry type enum.
 const SHAPE_TYPE: Variant = EditorTriggerVisualizer.ShapeType
 
-## Compatibility alias for [member shape_type].
-var visualizer_shape_type: int:
-	get:
-		return shape_type
-	set(value):
-		shape_type = value as EditorTriggerVisualizer.ShapeType
-
-## Compatibility alias for [member trigger_size].
-var volume_size: Vector3:
-	get:
-		return trigger_size
-	set(value):
-		trigger_size = value
-
-## Compatibility alias for [member trigger_offset].
-var volume_offset: Vector3:
-	get:
-		return trigger_offset
-	set(value):
-		trigger_offset = value
-
-## Compatibility alias for [member show_in_game].
-var show_visualizer_in_game: bool:
-	get:
-		return show_in_game
-	set(value):
-		show_in_game = value
-
-## Compatibility alias for [member trigger_color].
-var visualizer_color: Color:
-	get:
-		return trigger_color
-	set(value):
-		trigger_color = value
-
-## Compatibility alias for [member trigger_text].
-var visualizer_text: String:
-	get:
-		return trigger_text
-	set(value):
-		trigger_text = value
-
 @export_category("Target Spawner")
 
 ## The scene to instantiate and pool for targets.
@@ -190,7 +148,7 @@ func _initialize_pool() -> void:
 				raw_instance.queue_free()
 			continue
 
-		parent_node.call_deferred(&"add_child", new_target)
+		parent_node.add_child.call_deferred(new_target)
 		new_target.set_deferred(&"visible", false)
 		new_target.set_deferred(&"process_mode", Node.PROCESS_MODE_DISABLED)
 

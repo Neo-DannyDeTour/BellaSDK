@@ -51,7 +51,7 @@ func _ready() -> void:
 func _request_rebuild() -> void:
 	if not _is_dirty:
 		_is_dirty = true
-		call_deferred(&"_rebuild")
+		_rebuild.call_deferred()
 
 
 func _rebuild() -> void:

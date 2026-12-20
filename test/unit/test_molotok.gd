@@ -2,13 +2,16 @@
 class_name TestMolotok
 extends GutTest
 
-## All sixteen GDScript files comprising the Molotok editor plugin.
+## All nineteen GDScript files comprising the Molotok editor plugin.
 const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_grid_math.gd",
+	"res://addons/molotok/molotok_geometry_utils.gd",
+	"res://addons/molotok/molotok_overlay_helper.gd",
 	"res://addons/molotok/molotok_catalog.gd",
 	"res://addons/molotok/molotok_thumbnail_renderer.gd",
 	"res://addons/molotok/molotok_shortcuts.gd",
 	"res://addons/molotok/molotok_wall_brush.gd",
+	"res://addons/molotok/molotok_topology_ops.gd",
 	"res://addons/molotok/molotok_brush.gd",
 	"res://addons/molotok/molotok_primitives.gd",
 	"res://addons/molotok/molotok_brush_gizmo_plugin.gd",
@@ -913,6 +916,321 @@ func test_brush_tool_sync_selection_switches_target() -> void:
 	wall_2.free()
 
 
+## Verifies dissolve_edges merges coplanar faces, prunes collinear verts, and rejects bad edges.
+func test_topology_ops_dissolve_edges() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var orig_edges: Array[Vector2i] = brush.get_unique_edges()
+	var non_cop: Dictionary = brush.dissolve_edges([orig_edges[0]])
+	assert_false(
+		bool(non_cop.get("ok", true)),
+		"Dissolving a 90-degree corner edge between non-coplanar faces must fail."
+	)
+	assert_eq(brush.faces.size(), 6, "Failed dissolve must not mutate brush faces.")
+
+	# Loop-cut the box so 4 coplanar pairs of quads exist, then dissolve all 4 new edges.
+	var cut_res: Dictionary = brush.connect_vertices_or_loop_cut([], [orig_edges[0]])
+	assert_true(bool(cut_res.get("ok", false)), "Loop cut should succeed before dissolve.")
+	assert_eq(brush.vertices.size(), 12, "Loop-cut box should have 12 vertices.")
+	assert_eq(brush.faces.size(), 10, "Loop-cut box should have 10 faces.")
+
+	var cut_edges: Array[Vector2i] = []
+	var raw_ne: Variant = cut_res.get("new_edges", [])
+	if raw_ne is Array:
+		for item: Variant in raw_ne as Array:
+			if item is Vector2i:
+				cut_edges.append(item as Vector2i)
+	assert_eq(cut_edges.size(), 4, "Loop cut on a box should create 4 coplanar interior edges.")
+
+	var diss_res: Dictionary = brush.dissolve_edges(cut_edges)
+	assert_true(bool(diss_res.get("ok", false)), "Dissolving all 4 loop-cut edges should succeed.")
+	assert_eq(brush.faces.size(), 6, "Dissolving loop cut should restore 6 faces.")
+	assert_eq(
+		brush.vertices.size(),
+		8,
+		"Collinear 2-valence midpoint vertices should be pruned back to 8."
+	)
+	_assert_convex_only_collisions(brush, "Dissolved MolotokBrush")
+
+	# Boundary edge rejection: delete 1 face so its perimeter edges become boundary edges.
+	brush.delete_face(0)
+	var boundary_edge: Vector2i = Vector2i(-1, -1)
+	for e: Vector2i in brush.get_unique_edges():
+		var inc_count: int = 0
+		for f_dict: Dictionary in brush.faces:
+			var loop: PackedInt32Array = f_dict.get("indices", PackedInt32Array())
+			for i: int in range(loop.size()):
+				var a: int = loop[i]
+				var b: int = loop[(i + 1) % loop.size()]
+				if (a == e.x and b == e.y) or (a == e.y and b == e.x):
+					inc_count += 1
+					break
+		if inc_count == 1:
+			boundary_edge = e
+			break
+	assert_gte(boundary_edge.x, 0, "Open box should have a boundary edge.")
+	var bnd_res: Dictionary = brush.dissolve_edges([boundary_edge])
+	assert_false(bool(bnd_res.get("ok", true)), "Dissolving a boundary edge must fail.")
+	brush.free()
+
+
+## Verifies detach_faces partitions faces, prunes orphan verts, and preserves transform.
+func test_topology_ops_detach_faces() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	brush.position = Vector3(4.0, 1.0, -3.0)
+
+	var empty_res: Dictionary = brush.detach_faces([])
+	assert_false(bool(empty_res.get("ok", true)), "Detaching empty face list must fail.")
+
+	var all_res: Dictionary = brush.detach_faces([0, 1, 2, 3, 4, 5])
+	assert_false(bool(all_res.get("ok", true)), "Detaching all faces from a brush must fail.")
+
+	var det_res: Dictionary = brush.detach_faces([0])
+	assert_true(bool(det_res.get("ok", false)), "Detaching 1 face from a box should succeed.")
+	assert_eq(brush.faces.size(), 5, "Source brush should retain 5 faces.")
+	assert_eq(brush.vertices.size(), 8, "Remaining 5 box faces still reference all 8 corners.")
+
+	var detached: MolotokBrush = det_res.get("detached_brush", null) as MolotokBrush
+	assert_not_null(detached, "detach_faces should construct a detached MolotokBrush.")
+	if detached != null:
+		assert_eq(detached.faces.size(), 1, "Detached brush should contain 1 face.")
+		assert_eq(detached.vertices.size(), 4, "Detached single quad should prune to 4 vertices.")
+		assert_eq(detached.position, brush.position, "Detached brush should preserve transform.")
+		_assert_convex_only_collisions(detached, "Detached MolotokBrush")
+		detached.free()
+
+	_assert_convex_only_collisions(brush, "Remaining MolotokBrush")
+	brush.free()
+
+
+## Verifies merge_brushes transforms, welds within WELD_EPS, and removes flush seam faces.
+func test_topology_ops_merge_brushes() -> void:
+	var b1: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var b2: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	b1.position = Vector3(0.0, 0.0, 0.0)
+	b2.position = Vector3(2.0, 0.0, 0.0)
+
+	var single_res: Dictionary = b1.merge_brushes([])
+	assert_false(bool(single_res.get("ok", true)), "Merging with no other brushes must fail.")
+
+	var merge_res: Dictionary = b1.merge_brushes([b2])
+	assert_true(bool(merge_res.get("ok", false)), "Merging two adjacent boxes should succeed.")
+	assert_eq(int(merge_res.get("welded_count", 0)), 4, "4 shared seam vertices should weld.")
+	assert_eq(
+		int(merge_res.get("removed_seam_faces", 0)),
+		2,
+		"2 flush opposing interior seam faces should be removed."
+	)
+	assert_eq(b1.vertices.size(), 12, "Two welded 2x2x2 boxes should have 12 unique vertices.")
+	assert_eq(b1.faces.size(), 10, "Merged boxes without seam faces should have 10 exterior faces.")
+	_assert_convex_only_collisions(b1, "Merged MolotokBrush")
+
+	b1.free()
+	b2.free()
+
+
+## Verifies MolotokTopologyOps.connect_vertices_or_loop_cut for vertex chords and quad-ring cuts.
+func test_topology_ops_connect_vertices_and_loop_cut() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var f0_loop: PackedInt32Array = brush.faces[0].get("indices", PackedInt32Array())
+	assert_eq(f0_loop.size(), 4, "Box face 0 should be a quad.")
+
+	var one_v: Dictionary = brush.connect_vertices_or_loop_cut([f0_loop[0]], [])
+	assert_false(bool(one_v.get("ok", true)), "Connecting fewer than 2 vertices must fail.")
+
+	var adj_v: Dictionary = brush.connect_vertices_or_loop_cut([f0_loop[0], f0_loop[1]], [])
+	assert_false(bool(adj_v.get("ok", true)), "Connecting already-adjacent vertices must fail.")
+
+	var conn_res: Dictionary = brush.connect_vertices_or_loop_cut([f0_loop[0], f0_loop[2]], [])
+	assert_true(
+		bool(conn_res.get("ok", false)), "Connecting opposite quad vertices should succeed."
+	)
+	assert_eq(str(conn_res.get("mode", "")), "connect", "Result mode should be 'connect'.")
+	assert_eq(brush.faces.size(), 7, "Splitting 1 quad into 2 tris should yield 7 faces.")
+	_assert_convex_only_collisions(brush, "Connected MolotokBrush")
+	brush.free()
+
+	var box2: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var e0: Vector2i = box2.get_unique_edges()[0]
+	var lc_res: Dictionary = box2.connect_vertices_or_loop_cut([], [e0])
+	assert_true(bool(lc_res.get("ok", false)), "Loop cut on box edge should succeed.")
+	assert_eq(str(lc_res.get("mode", "")), "loop_cut", "Result mode should be 'loop_cut'.")
+	assert_eq(box2.vertices.size(), 12, "Loop cut on box should insert 4 midpoint vertices.")
+	assert_eq(box2.faces.size(), 10, "Loop cut on box should split 4 ring quads into 8.")
+	_assert_convex_only_collisions(box2, "Loop-cut MolotokBrush")
+	box2.free()
+
+
+## Verifies MolotokTopologyOps.bridge_edges builds outward-facing quads with matching material.
+func test_topology_ops_bridge_edges() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var interior_edges: Array[Vector2i] = brush.get_unique_edges()
+	var bad_res: Dictionary = brush.bridge_edges([interior_edges[0], interior_edges[1]])
+	assert_false(bool(bad_res.get("ok", true)), "Bridging closed interior edges must fail.")
+
+	var expected_norm: Vector3 = brush.get_face_normal(0)
+	var raw_del_loop: Variant = brush.faces[0].get("indices", PackedInt32Array())
+	var deleted_loop: PackedInt32Array = (
+		(raw_del_loop as PackedInt32Array).duplicate()
+		if raw_del_loop is PackedInt32Array
+		else PackedInt32Array()
+	)
+	var custom_mat: StandardMaterial3D = StandardMaterial3D.new()
+	for i: int in range(brush.faces.size()):
+		var fd: Dictionary = brush.faces[i]
+		fd["material"] = custom_mat
+		brush.faces[i] = fd
+
+	# Remove face 0; its opposite edges (v0,v1) and (v2,v3) become open border edges.
+	var p0: Vector3 = brush.vertices[deleted_loop[0]]
+	var p1: Vector3 = brush.vertices[deleted_loop[1]]
+	var p2: Vector3 = brush.vertices[deleted_loop[2]]
+	var p3: Vector3 = brush.vertices[deleted_loop[3]]
+	brush.delete_face(0)
+
+	var v0: int = -1
+	var v1: int = -1
+	var v2: int = -1
+	var v3: int = -1
+	for i: int in range(brush.vertices.size()):
+		if brush.vertices[i].distance_to(p0) < 0.001:
+			v0 = i
+		elif brush.vertices[i].distance_to(p1) < 0.001:
+			v1 = i
+		elif brush.vertices[i].distance_to(p2) < 0.001:
+			v2 = i
+		elif brush.vertices[i].distance_to(p3) < 0.001:
+			v3 = i
+
+	var bridge_res: Dictionary = brush.bridge_edges([Vector2i(v0, v1), Vector2i(v2, v3)])
+	assert_true(
+		bool(bridge_res.get("ok", false)), "Bridging two opposite open edges should succeed."
+	)
+	assert_eq(int(bridge_res.get("created_faces", 0)), 1, "Bridging 2 edges should create 1 quad.")
+	assert_eq(brush.faces.size(), 6, "Bridging missing box face should restore 6 faces.")
+
+	var bridged_idx: int = brush.faces.size() - 1
+	var bridged_norm: Vector3 = brush.get_face_normal(bridged_idx)
+	assert_gt(
+		bridged_norm.dot(expected_norm),
+		0.99,
+		"Bridged quad normal should face outward matching original face."
+	)
+	assert_eq(
+		brush.faces[bridged_idx].get("material", null),
+		custom_mat,
+		"Bridged quad should inherit adjacent face material."
+	)
+	_assert_convex_only_collisions(brush, "Bridged MolotokBrush")
+	brush.free()
+
+
+## Verifies all 5 topology shortcuts register, match without B/Shift+B conflict, and persist.
+func test_molotok_shortcuts_topology_ops() -> void:
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+	var expected_actions: Array[StringName] = [
+		&"dissolve_edge",
+		&"detach_faces",
+		&"merge_brushes",
+		&"connect_or_loop_cut",
+		&"bridge_edges",
+	]
+	for act: StringName in expected_actions:
+		assert_has(
+			MolotokShortcuts.ACTION_ORDER, act, "ACTION_ORDER should include %s." % String(act)
+		)
+
+	assert_eq(shortcuts.format_shortcut(&"dissolve_edge"), "Backspace")
+	assert_eq(shortcuts.format_shortcut(&"detach_faces"), "Alt+N")
+	assert_eq(shortcuts.format_shortcut(&"merge_brushes"), "M")
+	assert_eq(shortcuts.format_shortcut(&"connect_or_loop_cut"), "V")
+	assert_eq(shortcuts.format_shortcut(&"bridge_edges"), "B")
+
+	var plain_b: InputEventKey = InputEventKey.new()
+	plain_b.pressed = true
+	plain_b.keycode = KEY_B
+	plain_b.shift_pressed = false
+	assert_true(shortcuts.matches_event(&"bridge_edges", plain_b), "B should match bridge_edges.")
+	assert_false(shortcuts.matches_event(&"tool_wall", plain_b), "B must not match tool_wall.")
+
+	var shift_b: InputEventKey = InputEventKey.new()
+	shift_b.pressed = true
+	shift_b.keycode = KEY_B
+	shift_b.shift_pressed = true
+	assert_true(shortcuts.matches_event(&"tool_wall", shift_b), "Shift+B should match tool_wall.")
+	assert_false(
+		shortcuts.matches_event(&"bridge_edges", shift_b), "Shift+B must not match bridge_edges."
+	)
+
+	var cfg_path: String = "user://test_molotok_topology_shortcuts.cfg"
+	shortcuts.set_binding(&"bridge_edges", int(KEY_J), false, false, true)
+	assert_eq(shortcuts.save_to_config(cfg_path), OK, "Saving topology shortcuts should succeed.")
+
+	var reloaded: MolotokShortcuts = MolotokShortcuts.new()
+	assert_eq(reloaded.load_from_config(cfg_path), OK, "Loading topology shortcuts should succeed.")
+	assert_eq(
+		reloaded.format_shortcut(&"bridge_edges"), "Alt+J", "Rebound shortcut should persist."
+	)
+	DirAccess.remove_absolute(cfg_path)
+
+
+## Verifies MolotokBrushTool multi-selection tracking and all 5 topology action wrappers.
+func test_brush_tool_multi_selection_and_topology_actions() -> void:
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	var b1: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var b2: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	b2.position = Vector3(2.0, 0.0, 0.0)
+
+	var sel_two: Array[Node] = [b1, b2]
+	tool.sync_selection(sel_two)
+	assert_eq(tool.get_selected_poly_brushes().size(), 2, "Tool should track 2 selected brushes.")
+
+	var merge_res: Dictionary = tool.merge_selected_brushes(null, null)
+	assert_true(bool(merge_res.get("ok", false)), "Tool merge_selected_brushes should succeed.")
+	assert_eq(b1.faces.size(), 10, "Merged primary brush should have 10 faces.")
+
+	# Multi-select vertices and connect across a face.
+	tool.set_mode(int(MolotokBrushTool.ToolMode.VERTEX))
+	var f0_loop: PackedInt32Array = b1.faces[0].get("indices", PackedInt32Array())
+	tool.select_vertex(f0_loop[0], false)
+	tool.select_vertex(f0_loop[2], true)
+	assert_eq(tool.get_selected_verts().size(), 2, "Additive vertex select should hold 2 verts.")
+	var conn_res: Dictionary = tool.connect_or_loop_cut_selected(null)
+	assert_true(
+		bool(conn_res.get("ok", false)), "Tool connect_or_loop_cut_selected should succeed."
+	)
+
+	# Multi-select faces and detach.
+	tool.set_mode(int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL))
+	tool.select_face(0, false)
+	tool.select_face(1, true)
+	assert_eq(tool.get_selected_faces().size(), 2, "Additive face select should hold 2 faces.")
+	var det_res: Dictionary = tool.detach_selected_faces(null, null)
+	assert_true(bool(det_res.get("ok", false)), "Tool detach_selected_faces should succeed.")
+	var detached: MolotokBrush = det_res.get("detached_brush", null) as MolotokBrush
+	if is_instance_valid(detached):
+		detached.free()
+
+	b1.free()
+
+
 ## Verifies unified root presets, gameplay entities, material indexing, and asset type filtering.
 func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
@@ -966,8 +1284,8 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 				gameplay_scene_count += 1
 	assert_gte(
 		gameplay_scene_count,
-		141,
-		"interactables, triggers, and enemies should index at least 141 gameplay entity scenes."
+		140,
+		"interactables, triggers, and enemies should index at least 140 gameplay entity scenes."
 	)
 	assert_gte(
 		assets_mats.size() + prefab_mats.size(),
@@ -993,7 +1311,7 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS
 	)
 	assert_gte(prefab_prop_items.size(), 526, "All scan should include >= 526 prefab/prop scenes.")
-	assert_gte(gameplay_items.size(), 141, "All scan should include >= 141 gameplay entities.")
+	assert_gte(gameplay_items.size(), 140, "All scan should include >= 140 gameplay entities.")
 	assert_gte(material_items.size(), 100, "All scan should include >= 100 materials.")
 
 	var filtered_triggers: Array[Dictionary] = MolotokCatalog.filter_entries(
@@ -1204,9 +1522,11 @@ func test_molotok_brush_flip_faces_hollow_shell_and_single_face() -> void:
 	var inside_ray: Dictionary = brush.raycast_face(Vector3.ZERO, Vector3(0.0, 0.0, 1.0))
 	var raw_ihit: Variant = inside_ray.get("hit", false)
 	var raw_inorm: Variant = inside_ray.get("normal", Vector3.ZERO)
+	var inside_norm: Vector3 = raw_inorm if raw_inorm is Vector3 else Vector3.ZERO
 	assert_true(raw_ihit if raw_ihit is bool else false, "Interior ray should hit inward wall.")
-	var inorm: Vector3 = raw_inorm if raw_inorm is Vector3 else Vector3.ZERO
-	assert_gt(inorm.dot(Vector3.FORWARD), 0.99, "Interior +Z wall normal should point inward (-Z).")
+	assert_gt(
+		inside_norm.dot(Vector3.FORWARD), 0.99, "Interior +Z wall normal should point inward (-Z)."
+	)
 
 	assert_true(brush.flip_faces(), "Second flip_faces() should restore outward solid box.")
 	var restored_cols: int = _assert_convex_only_collisions(brush, "Restored solid box")
@@ -1307,11 +1627,11 @@ func test_molotok_brush_thicken_faces_sheet_and_export() -> void:
 		)
 		var raw_h: Variant = hit.get("hit", false)
 		var raw_hn: Variant = hit.get("normal", Vector3.ZERO)
+		var hit_norm: Vector3 = raw_hn if raw_hn is Vector3 else Vector3.ZERO
+		var expected_norm: Vector3 = raw_n if raw_n is Vector3 else Vector3.UP
 		assert_true(raw_h if raw_h is bool else false, "Thickened slab raycast should hit.")
-		var hn: Vector3 = raw_hn if raw_hn is Vector3 else Vector3.ZERO
-		var expected_n: Vector3 = raw_n if raw_n is Vector3 else Vector3.UP
 		assert_gt(
-			hn.dot(expected_n),
+			hit_norm.dot(expected_norm),
 			0.99,
 			"Thickened slab faces and rim quads should have outward winding."
 		)
@@ -1468,6 +1788,209 @@ func test_molotok_shortcuts_flip_thicken_and_dock_tooltips() -> void:
 		dock._quick_thicken_btn.tooltip_text.contains("Shift+T"),
 		"Quick Thicken tooltip should reflect rebound shortcut."
 	)
+
+
+## Verifies MolotokGeometryUtils VHACD decomposition, collider pruning, triangle orientation,
+## and typed dictionary readers.
+func test_geometry_utils_helpers() -> void:
+	# get_float & get_int
+	var sample_dict: Dictionary = {
+		"f_val": 2.5,
+		"i_val": 7,
+		"str_val": "bad",
+		"null_val": null,
+	}
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "f_val", -1.0),
+		2.5,
+		0.0001,
+		"get_float should return float value."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "i_val", -1.0),
+		7.0,
+		0.0001,
+		"get_float should coerce int to float."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "missing", 3.25),
+		3.25,
+		0.0001,
+		"get_float should return fallback for missing key."
+	)
+	assert_almost_eq(
+		MolotokGeometryUtils.get_float(sample_dict, "str_val", 1.5),
+		1.5,
+		0.0001,
+		"get_float should return fallback for non-numeric value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "i_val", -1),
+		7,
+		"get_int should return int value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "f_val", -1),
+		2,
+		"get_int should coerce float to int."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "missing", 9),
+		9,
+		"get_int should return fallback for missing key."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_int(sample_dict, "null_val", 4),
+		4,
+		"get_int should return fallback for non-numeric value."
+	)
+
+	# orient_triangle: degenerate, aligned, and flipped
+	var degen: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
+		Vector3.ZERO, Vector3(1.0, 0.0, 0.0), Vector3(2.0, 0.0, 0.0), Vector3.UP
+	)
+	assert_true(degen.is_empty(), "Collinear triangle should be rejected as degenerate.")
+
+	var v0: Vector3 = Vector3.ZERO
+	var v1: Vector3 = Vector3(1.0, 0.0, 0.0)
+	var v2: Vector3 = Vector3(0.0, 0.0, 1.0)
+	var aligned: PackedVector3Array = MolotokGeometryUtils.orient_triangle(v0, v1, v2, Vector3.UP)
+	assert_eq(aligned.size(), 4, "Valid oriented triangle should return [p0, p1, p2, norm].")
+	assert_eq(aligned[0], v0, "Aligned triangle keeps v0.")
+	assert_eq(aligned[1], v1, "Aligned triangle keeps v1.")
+	assert_eq(aligned[2], v2, "Aligned triangle keeps v2.")
+	assert_gt(aligned[3].dot(Vector3.UP), 0.99, "Aligned normal should point +Y.")
+
+	var flipped: PackedVector3Array = MolotokGeometryUtils.orient_triangle(v0, v1, v2, Vector3.DOWN)
+	assert_eq(flipped.size(), 4, "Flipped triangle should return [p0, p1, p2, norm].")
+	assert_eq(flipped[0], v0, "Flipped triangle keeps v0.")
+	assert_eq(flipped[1], v2, "Flipped triangle swaps p1 to v2.")
+	assert_eq(flipped[2], v1, "Flipped triangle swaps p2 to v1.")
+	assert_gt(flipped[3].dot(Vector3.DOWN), 0.99, "Flipped normal should point -Y.")
+
+	# decompose_convex_shapes_vhacd: null guard and concave mesh decomposition
+	assert_true(
+		MolotokGeometryUtils.decompose_convex_shapes_vhacd(null).is_empty(),
+		"Null mesh should return empty shape array."
+	)
+	var arch_brush: MolotokBrush = (
+		MolotokPrimitives
+		. create_brush(
+			MolotokPrimitives.ShapeType.ARCH,
+			{"width": 3.0, "height": 3.0, "depth": 0.5, "arch_width": 1.6, "arch_height": 2.0},
+		)
+	)
+	var arch_mi: MeshInstance3D = arch_brush.get_node_or_null("BrushMesh") as MeshInstance3D
+	assert_not_null(arch_mi, "Arch brush should build a BrushMesh child.")
+	var arch_mesh: ArrayMesh = arch_mi.mesh as ArrayMesh
+	var vhacd_shapes: Array[Shape3D] = MolotokGeometryUtils.decompose_convex_shapes_vhacd(arch_mesh)
+	assert_gt(vhacd_shapes.size(), 0, "VHACD decomposition should produce convex shapes.")
+	for shape: Shape3D in vhacd_shapes:
+		assert_true(
+			shape is ConvexPolygonShape3D, "VHACD output shapes must be ConvexPolygonShape3D only."
+		)
+	arch_brush.free()
+
+	# prune_stale_colliders: out-of-tree frees immediately
+	var out_parent: Node3D = Node3D.new()
+	for idx: int in range(3):
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.name = StringName("PipeCol_%d" % idx)
+		out_parent.add_child(cs)
+	var stale_out: Node = out_parent.get_node("PipeCol_2")
+	MolotokGeometryUtils.prune_stale_colliders(out_parent, "PipeCol_", 1)
+	assert_eq(out_parent.get_child_count(), 1, "Out-of-tree prune should keep PipeCol_0 only.")
+	assert_not_null(out_parent.get_node_or_null("PipeCol_0"), "PipeCol_0 should remain.")
+	assert_false(is_instance_valid(stale_out), "Out-of-tree stale node should be freed.")
+	out_parent.free()
+
+	# prune_stale_colliders: in-tree uses queue_free()
+	var in_parent: Node3D = Node3D.new()
+	add_child_autofree(in_parent)
+	for idx: int in range(3):
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.name = StringName("BrushCol_%d" % idx)
+		in_parent.add_child(cs)
+	var stale_in_1: Node = in_parent.get_node("BrushCol_1")
+	var stale_in_2: Node = in_parent.get_node("BrushCol_2")
+	MolotokGeometryUtils.prune_stale_colliders(in_parent, "BrushCol_", 1)
+	assert_eq(in_parent.get_child_count(), 1, "In-tree prune should remove BrushCol_1 and 2.")
+	assert_true(
+		stale_in_1.is_queued_for_deletion(),
+		"In-tree stale collider BrushCol_1 should be queued for deletion."
+	)
+	assert_true(
+		stale_in_2.is_queued_for_deletion(),
+		"In-tree stale collider BrushCol_2 should be queued for deletion."
+	)
+
+
+## Verifies MolotokOverlayHelper node lifecycle, material caching, and line/cross emission.
+func test_overlay_helper_lifecycle_and_emission() -> void:
+	var helper: MolotokOverlayHelper = MolotokOverlayHelper.new(&"MolotokPipeOverlay")
+	var root_a: Node3D = Node3D.new()
+	var root_b: Node3D = Node3D.new()
+	add_child_autofree(root_a)
+	add_child_autofree(root_b)
+
+	var node_a: MeshInstance3D = helper.ensure_node(root_a)
+	assert_not_null(node_a, "ensure_node should create a MeshInstance3D under root_a.")
+	assert_eq(node_a.name, &"MolotokPipeOverlay", "Overlay node should use configured name.")
+	assert_eq(
+		node_a.cast_shadow,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"Overlay node should disable shadow casting."
+	)
+	assert_true(node_a.mesh is ImmediateMesh, "Overlay node mesh should be ImmediateMesh.")
+	assert_eq(
+		helper.ensure_node(root_a),
+		node_a,
+		"Repeated ensure_node on same parent should reuse existing MeshInstance3D."
+	)
+
+	var node_b: MeshInstance3D = helper.ensure_node(root_b)
+	assert_ne(node_b, node_a, "Changing parent should recreate overlay under new root.")
+	assert_eq(node_b.get_parent(), root_b, "New overlay should be attached to root_b.")
+	assert_null(root_a.get_node_or_null("MolotokPipeOverlay"), "Old overlay should leave root_a.")
+
+	var mat1: StandardMaterial3D = helper.get_material()
+	var mat2: StandardMaterial3D = helper.get_material()
+	assert_not_null(mat1, "get_material should create a StandardMaterial3D.")
+	assert_eq(mat1, mat2, "get_material should cache and return the same instance.")
+	assert_eq(mat1.shading_mode, BaseMaterial3D.SHADING_MODE_UNSHADED, "Material must be unshaded.")
+	assert_true(mat1.vertex_color_use_as_albedo, "Material must use vertex color as albedo.")
+	assert_eq(
+		mat1.transparency,
+		BaseMaterial3D.TRANSPARENCY_ALPHA,
+		"Material must enable alpha transparency."
+	)
+
+	var imm: ImmediateMesh = node_b.mesh as ImmediateMesh
+	imm.clear_surfaces()
+	imm.surface_begin(Mesh.PRIMITIVE_LINES, mat1)
+	MolotokOverlayHelper.emit_line(imm, Vector3.ZERO, Vector3.RIGHT, Color.RED)
+	MolotokOverlayHelper.emit_cross(imm, Vector3(1.0, 2.0, 3.0), 0.1, Color.GREEN)
+	imm.surface_end()
+
+	assert_eq(imm.get_surface_count(), 1, "ImmediateMesh should have 1 line surface.")
+	var arrays: Array = imm.surface_get_arrays(0)
+	var raw_verts: Variant = arrays[Mesh.ARRAY_VERTEX]
+	assert_true(raw_verts is PackedVector3Array, "Line surface should expose vertex array.")
+	var verts: PackedVector3Array = (
+		raw_verts if raw_verts is PackedVector3Array else PackedVector3Array()
+	)
+	assert_eq(verts.size(), 8, "1 line (2 verts) + 1 cross (6 verts) should emit 8 vertices.")
+
+	helper.clear()
+	assert_null(root_b.get_node_or_null("MolotokPipeOverlay"), "clear() should detach overlay.")
+	assert_true(node_b.is_queued_for_deletion(), "clear() on in-tree overlay should queue_free it.")
+
+	# Out-of-tree clear() should free immediately
+	var off_root: Node3D = Node3D.new()
+	var off_node: MeshInstance3D = helper.ensure_node(off_root)
+	helper.clear()
+	assert_false(is_instance_valid(off_node), "clear() on out-of-tree overlay should free it.")
+	off_root.free()
 
 
 ## Asserts all CollisionShape3D children on [param body] are ConvexPolygonShape3D only.

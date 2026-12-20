@@ -114,28 +114,6 @@ func unregister_cloud(cloud: FogVolume) -> void:
 		print("[SmokeManager] Unregistered SmokeGrenadeCloud: ", cloud.name)
 
 
-## Legacy-compatible entrypoint called directly by [HitscanWeapon._execute_shot_rays].
-func add_bullet_hole(
-	origin: Vector3,
-	direction: Vector3,
-	max_range: float,
-	radius_or_duration: float = DEFAULT_BULLET_RADIUS
-) -> void:
-	# shortcut: values above 1.5m from legacy HitscanWeapon calls are treated as default radius.
-	var effective_radius: float = (
-		radius_or_duration if radius_or_duration <= MAX_HITSCAN_RADIUS else DEFAULT_BULLET_RADIUS
-	)
-	var end_pos: Vector3 = origin + direction.normalized() * max_range
-	carve_segment(origin, end_pos, effective_radius)
-
-
-## Backward-compatibility entrypoint routing bullet trajectories to active zones and clouds.
-func process_bullet_trajectory(
-	start_pos: Vector3, end_pos: Vector3, hole_radius: float = DEFAULT_BULLET_RADIUS
-) -> void:
-	carve_segment(start_pos, end_pos, hole_radius)
-
-
 ## Carves a 3D cylindrical tunnel between [param start_pos] and [param end_pos] in matching zones.
 func carve_segment(
 	start_pos: Vector3, end_pos: Vector3, radius: float = DEFAULT_BULLET_RADIUS

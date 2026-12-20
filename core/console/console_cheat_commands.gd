@@ -42,9 +42,10 @@ const SCENE_ROOK_TRAP: PackedScene = preload("res://enemies/rook_trap.tscn")
 const SCENE_TENTACLE_ENEMY: PackedScene = preload("res://enemies/tentacle_enemy.tscn")
 const SCENE_TURRET: PackedScene = preload("res://enemies/turret.tscn")
 
+## Optional weapon [PackedScene] paths resolved at runtime via [AssetResolver].
+const SCENE_REVOLVER_PATH: String = "res://assets/weapons/revolver.tscn"
+const SCENE_SHOTGUN_PATH: String = "res://assets/weapons/shotgun.tscn"
 ## Preloaded weapon [PackedScene] constants.
-const SCENE_REVOLVER: PackedScene = preload("res://assets/weapons/revolver.tscn")
-const SCENE_SHOTGUN: PackedScene = preload("res://assets/weapons/shotgun.tscn")
 const SCENE_SIGNAL_ROCKET: PackedScene = preload(
 	"res://weapons/signal_rocket/signal_rocket_weapon.tscn"
 )
@@ -54,7 +55,8 @@ const SCENE_SMOKE_GRENADE: PackedScene = preload(
 
 ## Preloaded physical item [PackedScene] constants.
 const SCENE_GLIDER_ITEM: PackedScene = preload("res://interactables/glider_item.tscn")
-const SCENE_LEVER_STICK_ITEM: PackedScene = preload("res://interactables/lever_stick_item.tscn")
+## Optional physical item scene path resolved lazily via [AssetResolver].
+const SCENE_LEVER_STICK_ITEM_PATH: String = "res://interactables/lever_stick_item.tscn"
 
 ## Preloaded enemy [PackedScene] resources keyed by enemy identifier.
 const ENEMY_SCENES: Dictionary[String, PackedScene] = {
@@ -74,18 +76,26 @@ const ENEMY_SCENES: Dictionary[String, PackedScene] = {
 ## Preloaded weapon [PackedScene] resources keyed by weapon identifier.
 const WEAPON_SCENES: Dictionary[String, PackedScene] = {
 	"grenade": SCENE_SMOKE_GRENADE,
-	"revolver": SCENE_REVOLVER,
 	"rocket": SCENE_SIGNAL_ROCKET,
-	"shotgun": SCENE_SHOTGUN,
 	"signal_rocket": SCENE_SIGNAL_ROCKET,
 	"smoke_grenade": SCENE_SMOKE_GRENADE,
+}
+
+## Optional external weapon scene paths keyed by weapon identifier.
+const OPTIONAL_WEAPON_SCENE_PATHS: Dictionary[String, String] = {
+	"revolver": SCENE_REVOLVER_PATH,
+	"shotgun": SCENE_SHOTGUN_PATH,
 }
 
 ## Preloaded physical item [PackedScene] resources keyed by item identifier.
 const ITEM_SCENES: Dictionary[String, PackedScene] = {
 	"glider": SCENE_GLIDER_ITEM,
-	"lever": SCENE_LEVER_STICK_ITEM,
-	"lever_stick": SCENE_LEVER_STICK_ITEM,
+}
+
+## Optional physical item scene paths keyed by item identifier.
+const OPTIONAL_ITEM_SCENE_PATHS: Dictionary[String, String] = {
+	"lever": SCENE_LEVER_STICK_ITEM_PATH,
+	"lever_stick": SCENE_LEVER_STICK_ITEM_PATH,
 }
 
 ## Maps keycard identifier strings to system clearance identifier tokens.
@@ -835,7 +845,7 @@ func _cmd_give(args: PackedStringArray) -> void:
 		)
 		return
 
-	if ITEM_SCENES.has(item_name):
+	if ITEM_SCENES.has(item_name) or OPTIONAL_ITEM_SCENE_PATHS.has(item_name):
 		var player_node: Node3D = context.get_player()
 		if not is_instance_valid(player_node):
 			context.write("Player entity not found.", "red")
@@ -844,7 +854,13 @@ func _cmd_give(args: PackedStringArray) -> void:
 		if not is_instance_valid(tree) or not is_instance_valid(tree.current_scene):
 			context.write("Current scene tree invalid.", "red")
 			return
-		var packed_item: PackedScene = ITEM_SCENES[item_name]
+		var packed_item: PackedScene = null
+		if ITEM_SCENES.has(item_name):
+			packed_item = ITEM_SCENES[item_name]
+		elif OPTIONAL_ITEM_SCENE_PATHS.has(item_name):
+			packed_item = AssetResolver.get_scene(
+				OPTIONAL_ITEM_SCENE_PATHS[item_name], &"interactables_scenes"
+			)
 		if not is_instance_valid(packed_item):
 			context.write("Failed to load scene for item: " + item_name, "red")
 			return
@@ -930,10 +946,14 @@ func _grant_or_topup_weapon(
 		_topup_weapon_ammo(existing, reserve_amount)
 		return
 
-	if not WEAPON_SCENES.has(w_key):
+	var packed: PackedScene = null
+	if WEAPON_SCENES.has(w_key):
+		packed = WEAPON_SCENES[w_key]
+	elif OPTIONAL_WEAPON_SCENE_PATHS.has(w_key):
+		packed = AssetResolver.get_scene(OPTIONAL_WEAPON_SCENE_PATHS[w_key], &"weapons_scenes")
+	else:
 		return
 
-	var packed: PackedScene = WEAPON_SCENES[w_key]
 	if not is_instance_valid(packed):
 		return
 
@@ -956,24 +976,17 @@ func _topup_weapon_ammo(weapon: Node3D, target_reserve: int) -> void:
 	if not is_instance_valid(weapon):
 		return
 
-	if weapon is HitscanWeapon:
-		var hw: HitscanWeapon = weapon as HitscanWeapon
-		var max_res: int = hw.ammo_capacity * 5
-		var res_to_set: int = hw.ammo_capacity * 2 if target_reserve < 0 else target_reserve
-		hw.current_ammo = hw.ammo_capacity
-		hw.reserve_ammo = clampi(res_to_set, 0, max_res)
-		hw.sync_ammo_ui()
-	elif weapon is ThrowableWeapon:
+	if weapon is ThrowableWeapon:
 		var tw: ThrowableWeapon = weapon as ThrowableWeapon
 		tw.current_ammo = tw.max_ammo
 		tw.sync_ammo_ui()
 	else:
-		var cap_val: Variant = weapon.get("ammo_capacity")
+		var cap_val: Variant = weapon.get(&"ammo_capacity")
 		var cap: int = cap_val if cap_val is int else 6
 		var max_res: int = cap * 5
 		var res_to_set: int = cap * 2 if target_reserve < 0 else target_reserve
-		weapon.set("current_ammo", cap)
-		weapon.set("reserve_ammo", clampi(res_to_set, 0, max_res))
+		weapon.set(&"current_ammo", cap)
+		weapon.set(&"reserve_ammo", clampi(res_to_set, 0, max_res))
 		if weapon.has_method(&"sync_ammo_ui"):
 			weapon.call(&"sync_ammo_ui")
 

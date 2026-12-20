@@ -83,10 +83,23 @@ func _ready() -> void:
 	_connect_subcomponents()
 	_check_game_context()
 	_register_all_setting_panels()
+	visibility_changed.connect(_on_visibility_changed)
 	_return_to_main_buttons()
 
 	# Sleep diorama rendering on boot until options are opened
 	_set_diorama_mode(false)
+
+
+## Establishes focus when the menu layer becomes visible (e.g. pause toggle).
+func _on_visibility_changed() -> void:
+	if not visible or not is_inside_tree():
+		return
+	if (
+		is_instance_valid(main_buttons)
+		and main_buttons.visible
+		and is_instance_valid(UIFocusManager)
+	):
+		UIFocusManager.focus_first_valid(main_buttons)
 
 
 ## Delegates diorama rendering toggle to [GraphicsManager].
@@ -234,6 +247,8 @@ func _return_to_main_buttons() -> void:
 		save_load_panel.visible = false
 	if is_instance_valid(settings_search):
 		settings_search.hide_search_results()
+	if visible and is_instance_valid(main_buttons) and is_instance_valid(UIFocusManager):
+		UIFocusManager.restore_previous_focus(main_buttons)
 
 
 ## Unpauses game session and closes title interface.
@@ -258,6 +273,9 @@ func _on_new_game_pressed() -> void:
 		options_router.teardown_diorama()
 	if not has_calibrated:
 		_apply_bucket_calibration()
+
+	if is_instance_valid(UIFocusManager):
+		UIFocusManager.push_current_focus(new_game_button)
 
 	_set_main_menu_visible(false)
 
@@ -320,6 +338,8 @@ func _on_start_game_pressed() -> void:
 ## Opens the options menu overlay and awakens diorama rendering.
 func _on_options_pressed() -> void:
 	print("UI: Player clicked Options.")
+	if is_instance_valid(UIFocusManager):
+		UIFocusManager.push_current_focus(options_button)
 	_set_main_menu_visible(false)
 	if is_instance_valid(save_load_panel):
 		save_load_panel.visible = false
@@ -335,12 +355,19 @@ func _on_options_pressed() -> void:
 ## Opens the save/load menu overlay for saving.
 func _on_save_pressed() -> void:
 	print("UI: Player clicked Save Game.")
-	_on_load_pressed()
+	_open_save_load_panel(save_button)
 
 
 ## Opens the save/load menu overlay.
 func _on_load_pressed() -> void:
 	print("UI: Player clicked Load Game.")
+	_open_save_load_panel(load_button)
+
+
+## Transitions to the save/load panel while recording [param trigger_button] in focus history.
+func _open_save_load_panel(trigger_button: Control) -> void:
+	if is_instance_valid(UIFocusManager):
+		UIFocusManager.push_current_focus(trigger_button)
 	_set_main_menu_visible(false)
 	if is_instance_valid(options_menu_container):
 		options_menu_container.visible = false
@@ -397,6 +424,19 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		if not visible:
 			return
+
+		if (
+			is_instance_valid(options_router)
+			and is_instance_valid(options_router.controls_panel)
+			and options_router.controls_panel is ControlsPanel
+		):
+			var ctrl_panel: ControlsPanel = options_router.controls_panel as ControlsPanel
+			if ctrl_panel.is_remapping:
+				print("UI: Cancel input caught -> Canceling active control remapping.")
+				ctrl_panel.cancel_remapping()
+				if get_viewport() != null:
+					get_viewport().set_input_as_handled()
+				return
 
 		if is_instance_valid(settings_search):
 			if (

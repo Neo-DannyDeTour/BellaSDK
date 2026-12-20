@@ -276,7 +276,7 @@ func _apply_blast_impulse(origin: Vector3) -> void:
 
 		var body: RigidBody3D = collider as RigidBody3D
 		if is_instance_valid(body):
-			body.call_deferred(&"apply_impulse", impulse_vec)
+			body.apply_impulse.call_deferred(impulse_vec)
 
 		blast_impacted.emit(collider, impulse_vec, dist_ratio)
 		impacted_count += 1
@@ -419,7 +419,7 @@ func _on_plume_finished() -> void:
 	if loop:
 		_schedule_loop()
 	elif free_on_finish:
-		call_deferred(&"queue_free")
+		queue_free.call_deferred()
 
 
 ## Restores visual node visibility when entering the camera frustum.

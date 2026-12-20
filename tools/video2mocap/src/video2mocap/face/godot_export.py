@@ -1,9 +1,9 @@
 """Export ARKit-52 facial animation curves + head rotation to a Godot 4.7+ Animation .tres resource."""
 from __future__ import annotations
 
-from pathlib import Path
 import json
 import struct
+from pathlib import Path
 
 import numpy as np
 

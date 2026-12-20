@@ -44,6 +44,8 @@ const SCREEN_FILTER_SHADERS: Dictionary[String, Shader] = {
 
 ## Fullscreen color rectangle hosting the colorblind compensation shader.
 var colorblind_rect: ColorRect
+## BackBufferCopy capturing prior post-process overlays before colorblind compensation.
+var colorblind_back_buffer_copy: BackBufferCopy
 ## Fullscreen color rectangle hosting high-contrast edge overlays.
 var high_contrast_rect: ColorRect
 ## Fullscreen color rectangle hosting general screen filter shaders.
@@ -51,6 +53,9 @@ var screen_filter_rect: ColorRect
 
 ## Internal cache mapping filter keys to preloaded [Shader] resources.
 var cached_shaders: Dictionary[String, Shader] = {}
+
+## Currently applied screen filter identifier ("off" when inactive).
+var active_screen_filter: String = "off"
 
 
 ## Sets layer priority, process mode, and initializes overlays and listeners.
@@ -66,17 +71,6 @@ func _ready() -> void:
 ## Builds and configures all fullscreen overlay [ColorRect] instances.
 func _build_rects() -> void:
 	print("PostProcessLayer: Building screen filter overlays.")
-	colorblind_rect = ColorRect.new()
-	colorblind_rect.name = "ColorblindRect"
-	colorblind_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	colorblind_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	colorblind_rect.visible = false
-
-	var cb_mat: ShaderMaterial = ShaderMaterial.new()
-	cb_mat.shader = SHADER_COLORBLIND
-	colorblind_rect.material = cb_mat
-	add_child(colorblind_rect)
-
 	high_contrast_rect = ColorRect.new()
 	high_contrast_rect.name = "HighContrastRect"
 	high_contrast_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -95,6 +89,23 @@ func _build_rects() -> void:
 	screen_filter_rect.visible = false
 	add_child(screen_filter_rect)
 
+	colorblind_back_buffer_copy = BackBufferCopy.new()
+	colorblind_back_buffer_copy.name = "ColorblindBackBufferCopy"
+	colorblind_back_buffer_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	colorblind_back_buffer_copy.visible = false
+	add_child(colorblind_back_buffer_copy)
+
+	colorblind_rect = ColorRect.new()
+	colorblind_rect.name = "ColorblindRect"
+	colorblind_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	colorblind_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	colorblind_rect.visible = false
+
+	var cb_mat: ShaderMaterial = ShaderMaterial.new()
+	cb_mat.shader = SHADER_COLORBLIND
+	colorblind_rect.material = cb_mat
+	add_child(colorblind_rect)
+
 
 ## Subscribes to post-processing events on the global bus.
 func _connect_signals() -> void:
@@ -104,6 +115,15 @@ func _connect_signals() -> void:
 		Events.high_contrast_toggled.connect(set_high_contrast)
 		Events.screen_filter_changed.connect(set_screen_filter)
 		Events.film_grain_changed.connect(set_film_grain)
+		Events.photosensitivity_mode_toggled.connect(_on_photosensitivity_mode_toggled)
+
+
+## Disconnects event bus listeners when exiting the scene tree.
+func _exit_tree() -> void:
+	if not is_instance_valid(Events):
+		return
+	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 
 
 ## Updates the mode uniform on the colorblind [ShaderMaterial] and toggles visibility.
@@ -111,7 +131,10 @@ func set_colorblind_mode(mode: int) -> void:
 	print("PostProcessLayer: Applying colorblind mode index: ", mode)
 	if not is_instance_valid(colorblind_rect):
 		return
-	colorblind_rect.visible = mode > 0
+	var is_active: bool = mode > 0
+	if is_instance_valid(colorblind_back_buffer_copy):
+		colorblind_back_buffer_copy.visible = is_active
+	colorblind_rect.visible = is_active
 	var raw_mat: Material = colorblind_rect.material
 	var mat: ShaderMaterial = raw_mat if raw_mat is ShaderMaterial else null
 	if is_instance_valid(mat):
@@ -131,10 +154,23 @@ func set_screen_filter(filter_name: String) -> void:
 	if not is_instance_valid(screen_filter_rect):
 		return
 
-	var clean_filter: String = filter_name.to_lower()
+	var clean_filter: String = filter_name.strip_edges().to_lower()
 	if clean_filter == "off":
 		screen_filter_rect.material = null
 		screen_filter_rect.visible = false
+		active_screen_filter = "off"
+		return
+
+	if (
+		is_instance_valid(VisualSafetyManager)
+		and VisualSafetyManager.is_screen_filter_blocked(clean_filter)
+	):
+		print(
+			"PostProcessLayer: Blocked unsafe screen filter under photosensitivity: ", clean_filter
+		)
+		screen_filter_rect.material = null
+		screen_filter_rect.visible = false
+		active_screen_filter = "off"
 		return
 
 	if not SCREEN_FILTER_SHADERS.has(clean_filter):
@@ -147,6 +183,18 @@ func set_screen_filter(filter_name: String) -> void:
 	mat.shader = shader_res
 	screen_filter_rect.material = mat
 	screen_filter_rect.visible = true
+	active_screen_filter = clean_filter
+
+
+## Clears any currently active blocked screen filter immediately when photosensitivity enables.
+func _on_photosensitivity_mode_toggled(is_active: bool) -> void:
+	if not is_active:
+		return
+	if (
+		is_instance_valid(VisualSafetyManager)
+		and VisualSafetyManager.is_screen_filter_blocked(active_screen_filter)
+	):
+		set_screen_filter("off")
 
 
 ## Updates the grain intensity uniform on the active screen filter.

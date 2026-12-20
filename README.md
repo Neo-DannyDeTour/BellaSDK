@@ -1,6 +1,6 @@
 <img src="https://github.com/UnrealDanny/BellaSDK/blob/main/assets/Bella_SDK_Logo.svg">
 
-![Godot 4.7.1](https://img.shields.io/badge/Godot-4.7.1-478CBF?logo=godotengine&logoColor=white)
+![Godot 4.8](https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-lightgray.svg)
 ![Genre](https://img.shields.io/badge/Genre-FPS-red.svg)
@@ -30,8 +30,8 @@
    git clone https://github.com/Neo-DannyDeTour/BellaSDK.git
    cd BellaSDK
    ```
-2. **Open in Godot 4.7.1:**
-   - Launch **Godot 4.7.1** and import `project.godot`.
+2. **Open in Godot 4.8:**
+   - Launch **Godot 4.8** and import `project.godot`.
    - Press **Play (`F5`)** to boot directly into the self-contained procedural greybox FPS starter scene (`levels/fallback_blockout.tscn`) — works out of the box on Linux (X11 & Wayland) and Windows with zero external downloads.
    - Controls: `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
 3. **Optional — Upgrade to the Full Asset Archive (>4GB):**
@@ -72,8 +72,8 @@ Every time people ask him <i>"Who's the target audience for this?"</i> or <i>"Wh
 I respect that and also decided to go against the general consensus that games can ONLY be about gay and lame chicks doing misery porn like that [Save 10% on 1348 Ex Voto](https://store.steampowered.com/app/1895900/1348_Ex_Voto/) game.
 WHAT WERE THEY THINKING?! They could make it so great.
 
-<i>"Boys in heavy armor - sure, totally, no questions about it. BUT WHAT IF... GIRLS (yes, turn everyone into girls) in heavy armor?"</i> 
-Their squires are going to be little boys that girl knights are going to tease and harass. 
+<i>"Boys in heavy armor - sure, totally, no questions about it. BUT WHAT IF... GIRLS (yes, turn everyone into girls) in heavy armor?"</i>
+Their squires are going to be little boys that girl knights are going to tease and harass.
 
 <i>"Ugh! Don't keep me waiting. EVER!"<br>
 "Sorry Mistress"<br>
@@ -88,7 +88,7 @@ Their squires are going to be little boys that girl knights are going to tease a
 "Latch my visor properly. I don't wanna die like King Henry II of France. You know what? If any peck of dust falls into my eye - I'll personally flay you from head to toe"<br>
 "I'll take care of everything, My Lady"<br>
 "You better! Your skin is on the line. HA!"<br>
-</i> 
+</i>
 
 If you feel unsure - just ask Japan. They've been doing samurai chicks, sci-fi chicks, cat chicks, all sorts of chicks for decades now.
 I'd've paid a huge buck to play a game about chicks doing knight shit in semi-historically accurate armor and setting! IT'S SO COOL!
@@ -120,6 +120,9 @@ And most importantly: I need your help. Take it, criticize it, send feedback, gi
 ------------------
 ### 📁 Project Architecture & Directory Layout
 Looking for where specific features, scenes, or scripts lie? Read the comprehensive [Directory Structure & Domain Architecture Guide](docs/DIRECTORY_STRUCTURE.md).
+
+### 🛠️ Contributing & Local CI Setup
+For local Python environment setup, pre-commit hooks, GDScript formatting/linting, headless GUT tests, and MkDocs builds, see [AGENTS.md](AGENTS.md).
 
 ------------------
 3D Assets are made by Lucas Manzoni [@luanmanz on Fiverr](https://www.fiverr.com/luanmanz?source=inbox)

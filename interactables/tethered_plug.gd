@@ -72,10 +72,10 @@ func _ready() -> void:
 		if not interact_comp.unfocused.is_connected(_on_unfocus):
 			interact_comp.unfocused.connect(_on_unfocus)
 
-	_set_model_transparency(self, held_transparency)
+	set_model_transparency(self, held_transparency)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_set_model_transparency(self, 0.0)
+	set_model_transparency(self, 0.0)
 
 
 ## Synchronizes highlight component and prompt label with lock state.

@@ -40,6 +40,20 @@ signal delete_pressed(save_id: String, base_path: String)
 var _base_path: String = ""
 ## The extracted unique identifier for this save.
 var _save_id: String = ""
+## Tracks whether this slot is in save (Overwrite) or load (Load) mode.
+var _is_saving: bool = false
+## Tracks whether this slot is currently marked as favorite.
+var _is_favorite: bool = false
+## Tracks whether the slot displays the default localized unknown save name.
+var _uses_default_name: bool = false
+## Tracks whether the slot displays the default localized unknown date.
+var _uses_default_date: bool = false
+
+
+## Refreshes localized slot labels when the active language changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh_localized_texts()
 
 
 ## Called when the node enters the scene tree. Connects UI signals.
@@ -57,26 +71,46 @@ func _ready() -> void:
 func setup(data: Dictionary, is_saving: bool) -> void:
 	_base_path = str(data.get("base_path", ""))
 	_save_id = str(data.get("id", ""))
+	_is_saving = is_saving
 
-	name_input.text = str(data.get("name", "Unknown Save"))
-	date_label.text = str(data.get("timestamp", "Unknown Date"))
+	_uses_default_name = not data.has("name") or str(data.get("name", "")).is_empty()
+	_uses_default_date = not data.has("timestamp") or str(data.get("timestamp", "")).is_empty()
+	name_input.text = tr("Unknown Save") if _uses_default_name else str(data.get("name", ""))
+	date_label.text = tr("Unknown Date") if _uses_default_date else str(data.get("timestamp", ""))
 
 	var raw_fav: Variant = data.get("is_favorite", false)
 	var is_fav: bool = raw_fav == true
+	_is_favorite = is_fav
 	fav_button.set_pressed_no_signal(is_fav)
 
 	_update_visuals(is_fav)
-
-	if is_saving:
-		action_button.text = "Overwrite"
-	else:
-		action_button.text = "Load"
+	_refresh_action_button_text()
 
 	var img_path: String = _base_path + ".webp"
 	if FileAccess.file_exists(img_path):
 		var image: Image = Image.load_from_file(img_path)
 		if image:
 			thumbnail.texture = ImageTexture.create_from_image(image)
+
+
+## Updates localized action, favorite, and fallback texts for the current locale.
+func _refresh_localized_texts() -> void:
+	if _uses_default_name and is_instance_valid(name_input):
+		name_input.text = tr("Unknown Save")
+	if _uses_default_date and is_instance_valid(date_label):
+		date_label.text = tr("Unknown Date")
+	_update_visuals(_is_favorite)
+	_refresh_action_button_text()
+
+
+## Updates the primary action button text for the current save/load mode.
+func _refresh_action_button_text() -> void:
+	if not is_instance_valid(action_button):
+		return
+	if _is_saving:
+		action_button.text = tr("Overwrite")
+	else:
+		action_button.text = tr("Load")
 
 
 ## Emits the primary action signal.
@@ -127,11 +161,12 @@ func _gui_input(event: InputEvent) -> void:
 ## Toggles the favorite outline and updates the favorite button text.
 ## [param is_fav] The state determining if the visuals should be highlighted.
 func _update_visuals(is_fav: bool) -> void:
+	_is_favorite = is_fav
 	if highlight_border:
 		highlight_border.visible = is_fav
 
 	if fav_button:
 		if is_fav:
-			fav_button.text = "un-FAV"
+			fav_button.text = tr("un-FAV")
 		else:
-			fav_button.text = "FAV"
+			fav_button.text = tr("FAV")

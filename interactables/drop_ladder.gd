@@ -30,11 +30,11 @@ const BOUNCE_UP_TIME: float = 0.06
 ## Duration in seconds for the rebound settle phase after impact.
 const BOUNCE_DOWN_TIME: float = 0.08
 
-## Preloaded metal scrape SFX played when sliding starts.
-const SFX_SLIDE: AudioStream = preload("res://assets/sounds/10_LadderMetal1.wav")
+## Optional metal scrape SFX path played when sliding starts.
+const SFX_SLIDE_PATH: String = "res://assets/sounds/10_LadderMetal1.wav"
 
-## Preloaded heavy metal clank SFX played when the ladder hits its bottom stop.
-const SFX_CLANK: AudioStream = preload("res://assets/sounds/10_LadderMetal4.wav")
+## Optional heavy metal clank SFX path played when the ladder hits its bottom stop.
+const SFX_CLANK_PATH: String = "res://assets/sounds/10_LadderMetal4.wav"
 
 ## Preloaded weathered galvanized steel [ORMMaterial3D] applied to ladder meshes.
 const LADDER_MATERIAL: Material = preload(
@@ -128,7 +128,7 @@ func extend() -> void:
 	_is_animating = true
 	_is_extended = true
 	_set_trigger_enabled(false)
-	_play_3d_sfx(SFX_SLIDE)
+	_play_3d_sfx(AssetResolver.get_audio(SFX_SLIDE_PATH, &"interactables_audio"))
 
 	var target_mesh_y: float = _lower_rest_y - slide_distance
 	var target_body_y: float = _lower_body_rest_y - slide_distance
@@ -157,7 +157,9 @@ func extend() -> void:
 			. set_ease(Tween.EASE_IN)
 		)
 
-	_slide_tween.chain().tween_callback(_play_3d_sfx.bind(SFX_CLANK))
+	_slide_tween.chain().tween_callback(
+		_play_3d_sfx.bind(AssetResolver.get_audio(SFX_CLANK_PATH, &"interactables_audio"))
+	)
 
 	_slide_tween.chain().set_parallel(true)
 	if is_instance_valid(_lower_section):
@@ -205,7 +207,7 @@ func retract() -> void:
 	_is_animating = true
 	_is_extended = false
 	_set_trigger_enabled(false)
-	_play_3d_sfx(SFX_SLIDE)
+	_play_3d_sfx(AssetResolver.get_audio(SFX_SLIDE_PATH, &"interactables_audio"))
 
 	_slide_tween = Utilities.reset_tween(self, _slide_tween)
 	if not is_instance_valid(_slide_tween):
