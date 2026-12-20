@@ -411,10 +411,10 @@ func _on_socket_focused() -> void:
 	var speech_text: String = ""
 
 	if is_powered and can_be_unplugged:
-		label.text = "Unplug [%s]" % key_name
+		label.text = tr("Unplug [%s]") % key_name
 		speech_text = label.text
 	elif not is_powered:
-		label.text = "Find the plug"
+		label.text = tr("Find the plug")
 		speech_text = label.text
 	else:
 		label.text = ""

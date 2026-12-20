@@ -17,7 +17,8 @@ repos:
       - id: gdformat
         name: Auto-format GDScript (gdformat)
         entry: gdformat
-        language: system
+        language: python
+        additional_dependencies: ["gdtoolkit==4.5.0"]
         files: \.gd$
         exclude: ^addons/
         pass_filenames: true
@@ -25,9 +26,18 @@ repos:
       - id: gdlint
         name: Lint GDScript (gdlint)
         entry: gdlint
-        language: system
+        language: python
+        additional_dependencies: ["gdtoolkit==4.5.0"]
         files: \.gd$
         exclude: ^addons/
+        pass_filenames: true
+
+      - id: check-typed-call-deferred
+        name: Check typed Callable.call_deferred()
+        entry: python3 tools/scripts/check_typed_call_deferred.py
+        language: system
+        files: \.gd$
+        exclude: ^(addons|test)/
         pass_filenames: true
 
       - id: no-tracked-ignored-files

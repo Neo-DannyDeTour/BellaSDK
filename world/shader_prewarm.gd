@@ -11,6 +11,15 @@ const FRAMES_PER_BATCH: int = 2
 ## Maximum unique materials compiled concurrently per batch to bound frame spike duration.
 const BATCH_SIZE: int = 12
 
+## Frame delta threshold in seconds above which batch size throttles down to 1.
+const FRAME_BUDGET_SEC: float = 0.018
+
+## Reduced batch size used when the previous frame exceeded [constant FRAME_BUDGET_SEC].
+const THROTTLED_BATCH_SIZE: int = 1
+
+## Maximum number of scene nodes visited per frame during incremental material scanning.
+const SCAN_NODES_PER_FRAME: int = 256
+
 ## Distance in meters in front of the active camera where tiny proxy meshes are anchored.
 const PROXY_FORWARD_OFFSET: float = 1.5
 
@@ -28,6 +37,30 @@ var _settle_remaining: int = SETTLE_FRAMES
 
 ## True once scene materials have been collected and proxy pools allocated.
 var _initialized: bool = false
+
+## True once incremental scene scanning has been initialized.
+var _scan_started: bool = false
+
+## True once the incremental scene scan has visited all nodes.
+var _scan_complete: bool = false
+
+## Explicit DFS node stack persisted across frames for incremental scanning.
+var _scan_stack: Array[Node] = []
+
+## Deduplication table of standard mesh/CSG material RIDs encountered during scanning.
+var _seen_mesh_rids: Dictionary[RID, bool] = {}
+
+## Deduplication table of MultiMesh material RIDs encountered during scanning.
+var _seen_mm_rids: Dictionary[RID, bool] = {}
+
+## Per-frame node visit budget used during incremental scene scanning.
+var _scan_node_budget: int = SCAN_NODES_PER_FRAME
+
+## Number of frames spent scanning scene nodes before batch compilation began.
+var _scan_frames: int = 0
+
+## Number of materials assigned in the most recent compilation batch.
+var _last_batch_size: int = 0
 
 ## Unique spatial materials collected from standard meshes and CSG nodes.
 var _mesh_materials: Array[Material] = []
@@ -57,9 +90,22 @@ var _mesh_proxies: Array[MeshInstance3D] = []
 var _multimesh_proxies: Array[MultiMeshInstance3D] = []
 
 
+## Returns true when running under the headless display driver.
+func _is_headless_display() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
+## Returns the root scene node to scan for uncached materials.
+func _get_scan_root() -> Node:
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree):
+		return null
+	return tree.current_scene
+
+
 ## Starts prewarm lifecycle or exits immediately in headless environments.
 func _ready() -> void:
-	if DisplayServer.get_name() == "headless":
+	if _is_headless_display():
 		set_process(false)
 		queue_free()
 		return
@@ -72,20 +118,24 @@ func _exit_tree() -> void:
 	_clear_proxies()
 
 
-## Advances settle countdown, collects materials, and steps frame-paced PSO batches.
-func _process(_delta: float) -> void:
+## Advances settle countdown, scans scene incrementally, and steps frame-paced PSO batches.
+func _process(delta: float) -> void:
 	if _settle_remaining > 0:
 		_settle_remaining -= 1
 		return
 
+	if not _scan_complete:
+		_step_scene_material_scan()
+		if not _scan_complete:
+			return
+
 	if not _initialized:
 		_initialized = true
-		_collect_scene_materials()
 		if _mesh_materials.is_empty() and _multimesh_materials.is_empty():
 			_finish_prewarm()
 			return
 		_allocate_proxy_pools()
-		_assign_next_batch()
+		_assign_next_batch(_compute_batch_limit(delta))
 		_update_anchor_to_camera()
 		return
 
@@ -97,41 +147,56 @@ func _process(_delta: float) -> void:
 		return
 
 	if _has_pending_materials():
-		_assign_next_batch()
+		_assign_next_batch(_compute_batch_limit(delta))
 		return
 
 	_finish_prewarm()
 
 
-## Walks the active scene tree to gather all unique spatial materials without occlusion bias.
-func _collect_scene_materials() -> void:
-	var tree: SceneTree = get_tree()
-	if not is_instance_valid(tree):
-		return
-	var root_scene: Node = tree.current_scene
-	if not is_instance_valid(root_scene):
-		return
+## Computes the per-batch material limit based on frame [param delta].
+func _compute_batch_limit(delta: float) -> int:
+	return THROTTLED_BATCH_SIZE if delta > FRAME_BUDGET_SEC else BATCH_SIZE
 
-	var seen_mesh_rids: Dictionary[RID, bool] = {}
-	var seen_mm_rids: Dictionary[RID, bool] = {}
-	var stack: Array[Node] = [root_scene]
 
-	while not stack.is_empty():
-		var current: Node = stack.pop_back()
+## Advances the incremental DFS walk over the active scene within the per-frame node budget.
+func _step_scene_material_scan() -> void:
+	if not _scan_started:
+		_scan_started = true
+		_seen_mesh_rids.clear()
+		_seen_mm_rids.clear()
+		_scan_stack.clear()
+		var root_scene: Node = _get_scan_root()
+		if not is_instance_valid(root_scene):
+			_scan_complete = true
+			return
+		_scan_stack.append(root_scene)
+
+	_scan_frames += 1
+	var visited: int = 0
+	var node_budget: int = maxi(_scan_node_budget, 1)
+
+	while not _scan_stack.is_empty() and visited < node_budget:
+		var current: Node = _scan_stack.pop_back()
 		if not is_instance_valid(current) or current == self:
 			continue
 		if current is SubViewport:
 			continue
 
+		visited += 1
 		if current is MeshInstance3D:
-			_gather_mesh_instance_materials(current as MeshInstance3D, seen_mesh_rids)
+			_gather_mesh_instance_materials(current as MeshInstance3D, _seen_mesh_rids)
 		elif current is MultiMeshInstance3D:
-			_gather_multimesh_materials(current as MultiMeshInstance3D, seen_mm_rids)
+			_gather_multimesh_materials(current as MultiMeshInstance3D, _seen_mm_rids)
 		elif current is CSGShape3D:
-			_gather_csg_materials(current as CSGShape3D, seen_mesh_rids)
+			_gather_csg_materials(current as CSGShape3D, _seen_mesh_rids)
 
 		for child: Node in current.get_children():
-			stack.append(child)
+			_scan_stack.append(child)
+
+	if _scan_stack.is_empty():
+		_scan_complete = true
+		_seen_mesh_rids.clear()
+		_seen_mm_rids.clear()
 
 
 ## Extracts override, surface-override, and mesh materials from [param mesh_inst].
@@ -158,8 +223,8 @@ func _gather_mesh_instance_materials(
 func _gather_multimesh_materials(
 	mm_inst: MultiMeshInstance3D, seen_rids: Dictionary[RID, bool]
 ) -> void:
-	_register_material(mm_inst.material_override, _multimesh_materials, seen_rids)
-	_register_material(mm_inst.material_overlay, _multimesh_materials, seen_rids)
+	_register_material(mm_inst.material_override, _multimesh_materials, seen_rids, false)
+	_register_material(mm_inst.material_overlay, _multimesh_materials, seen_rids, false)
 
 	var mm: MultiMesh = mm_inst.multimesh
 	if not is_instance_valid(mm) or not is_instance_valid(mm.mesh):
@@ -169,7 +234,7 @@ func _gather_multimesh_materials(
 	for surf_idx: int in range(surface_count):
 		var surf_mat: Material = mesh.surface_get_material(surf_idx)
 		if is_instance_valid(surf_mat):
-			_register_material(surf_mat, _multimesh_materials, seen_rids)
+			_register_material(surf_mat, _multimesh_materials, seen_rids, false)
 
 
 ## Extracts surface materials from [param csg] nodes.
@@ -181,8 +246,12 @@ func _gather_csg_materials(csg: CSGShape3D, seen_rids: Dictionary[RID, bool]) ->
 
 
 ## Appends [param mat] to [param target] if it is a unique, valid 3D spatial material.
+## When [param skip_warmed] is true, materials already compiled by [LoadingScreen] are skipped.
 func _register_material(
-	mat: Material, target: Array[Material], seen_rids: Dictionary[RID, bool]
+	mat: Material,
+	target: Array[Material],
+	seen_rids: Dictionary[RID, bool],
+	skip_warmed: bool = true
 ) -> void:
 	if not is_instance_valid(mat):
 		return
@@ -196,6 +265,9 @@ func _register_material(
 			return
 	var mat_rid: RID = mat.get_rid()
 	if not mat_rid.is_valid() or seen_rids.has(mat_rid):
+		return
+	if skip_warmed and GraphicsManager.is_material_rid_warmed(mat_rid):
+		seen_rids[mat_rid] = true
 		return
 	seen_rids[mat_rid] = true
 	target.append(mat)
@@ -242,11 +314,12 @@ func _allocate_proxy_pools() -> void:
 
 
 ## Assigns the next batch of unique materials onto the pooled proxy nodes.
-func _assign_next_batch() -> void:
+func _assign_next_batch(batch_limit: int = BATCH_SIZE) -> void:
+	var effective_limit: int = maxi(batch_limit, 1)
 	var assigned: int = 0
 
 	for proxy: MeshInstance3D in _mesh_proxies:
-		if _mesh_cursor < _mesh_materials.size() and assigned < BATCH_SIZE:
+		if _mesh_cursor < _mesh_materials.size() and assigned < effective_limit:
 			proxy.material_override = _mesh_materials[_mesh_cursor]
 			proxy.visible = true
 			_mesh_cursor += 1
@@ -256,7 +329,7 @@ func _assign_next_batch() -> void:
 			proxy.visible = false
 
 	for mm_proxy: MultiMeshInstance3D in _multimesh_proxies:
-		if _multimesh_cursor < _multimesh_materials.size() and assigned < BATCH_SIZE:
+		if _multimesh_cursor < _multimesh_materials.size() and assigned < effective_limit:
 			mm_proxy.material_override = _multimesh_materials[_multimesh_cursor]
 			mm_proxy.visible = true
 			_multimesh_cursor += 1
@@ -265,6 +338,7 @@ func _assign_next_batch() -> void:
 			mm_proxy.material_override = null
 			mm_proxy.visible = false
 
+	_last_batch_size = assigned
 	_batch_frames_left = FRAMES_PER_BATCH
 
 
@@ -296,6 +370,9 @@ func _clear_proxies() -> void:
 	_multimesh_proxies.clear()
 	_mesh_materials.clear()
 	_multimesh_materials.clear()
+	_scan_stack.clear()
+	_seen_mesh_rids.clear()
+	_seen_mm_rids.clear()
 	_proxy_mesh = null
 
 

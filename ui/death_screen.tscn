@@ -5,7 +5,6 @@
 [ext_resource type="Shader" uid="uid://bjmce8wrb84ff" path="res://vfx/death_screen_lava.gdshader" id="3_3qirs"]
 [ext_resource type="Shader" uid="uid://bpkvj2ago2gkv" path="res://vfx/death_screen_cave_tunnel.gdshader" id="4_4vofl"]
 [ext_resource type="Shader" uid="uid://b02wdmnk5w5s" path="res://vfx/death_screen_tv_static.gdshader" id="5_h4ie6"]
-[ext_resource type="Texture2D" uid="uid://bpputyrxx77ye" path="res://assets/images/Death_Screen_Mannequin.jpeg" id="6_ynprq"]
 [ext_resource type="Shader" uid="uid://boxq2fnrk6fle" path="res://ui/death_glass_screen.gdshader" id="7_ynprq"]
 [ext_resource type="Shader" uid="uid://bjmfgg3aka7a4" path="res://ui/death_screen_jitter.gdshader" id="8_usilr"]
 [ext_resource type="Shader" uid="uid://c3fp1usejrloc" path="res://vfx/death_screen_burn.gdshader" id="9_jqi4p"]
@@ -54,7 +53,6 @@ shader_parameter/edge_core = 1.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_7lgc2"]
 shader = ExtResource("5_h4ie6")
-shader_parameter/image_texture = ExtResource("6_ynprq")
 shader_parameter/static_intensity = 1.0
 shader_parameter/scanline_count = 240.0
 shader_parameter/vignette_strength = 0.5

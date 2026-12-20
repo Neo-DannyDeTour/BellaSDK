@@ -148,7 +148,7 @@ func _initialize_pool() -> void:
 				raw_instance.queue_free()
 			continue
 
-		parent_node.call_deferred(&"add_child", new_target)
+		parent_node.add_child.call_deferred(new_target)
 		new_target.set_deferred(&"visible", false)
 		new_target.set_deferred(&"process_mode", Node.PROCESS_MODE_DISABLED)
 

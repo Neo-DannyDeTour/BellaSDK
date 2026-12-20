@@ -269,6 +269,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+follow_focus = true
 horizontal_scroll_mode = 0
 
 [node name="SearchResultsList" type="VBoxContainer" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar/SearchBarContainer/SearchDropdownAnchor/SearchResultsPanel/ScrollContainer" unique_id=1525082093]

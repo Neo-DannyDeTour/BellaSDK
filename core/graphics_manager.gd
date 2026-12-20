@@ -15,6 +15,12 @@ const SHADER_PREWARM_SCRIPT: GDScript = preload("res://world/shader_prewarm.gd")
 ## Shared empty [Compositor] assigned to [SubViewport] cameras to strip world compositor effects.
 static var _empty_subviewport_compositor: Compositor = null
 
+## Shared registry of material RIDs already compiled by [LoadingScreen] in the current epoch.
+static var _warmed_material_rids: Dictionary[RID, bool] = {}
+
+## Monotonic epoch incremented whenever graphics pipeline state is invalidated or reset.
+static var _shader_warmup_epoch: int = 0
+
 ## In-memory normalized dictionary storing the player's active video configuration.
 var active_config: Dictionary = {}
 
@@ -35,6 +41,33 @@ static func get_empty_subviewport_compositor() -> Compositor:
 	return _empty_subviewport_compositor
 
 
+## Records [param mat_rid] as compiled by [LoadingScreen] for the current pipeline epoch.
+static func register_warmed_material_rid(mat_rid: RID) -> void:
+	if mat_rid.is_valid():
+		_warmed_material_rids[mat_rid] = true
+
+
+## Returns true if [param mat_rid] was already compiled in the current pipeline epoch.
+static func is_material_rid_warmed(mat_rid: RID) -> bool:
+	return mat_rid.is_valid() and _warmed_material_rids.has(mat_rid)
+
+
+## Returns the number of unique material RIDs recorded as warmed in the current epoch.
+static func get_warmed_material_count() -> int:
+	return _warmed_material_rids.size()
+
+
+## Returns the current shader warmup invalidation epoch.
+static func get_shader_warmup_epoch() -> int:
+	return _shader_warmup_epoch
+
+
+## Clears warmed material RIDs and advances the epoch so warmup reruns on next level load.
+static func invalidate_shader_warmup() -> void:
+	_warmed_material_rids.clear()
+	_shader_warmup_epoch += 1
+
+
 ## Initializes the central video controller, loads saved settings, and hooks SceneTree events.
 func _ready() -> void:
 	print("GraphicsManager: Initializing central video controller.")
@@ -44,7 +77,7 @@ func _ready() -> void:
 
 	load_from_disk()
 	get_tree().node_added.connect(_on_node_added)
-	call_deferred(&"commit_full_pipeline")
+	commit_full_pipeline.call_deferred()
 
 
 ## Cleanly disconnects SceneTree observer on exit.
@@ -107,19 +140,23 @@ func set_setting(key: String, value: Variant, apply_immediately: bool = true) ->
 	active_config[key] = value
 	GlobalSettings.save_setting("Settings", key, value)
 
+	var is_display_setting: bool = (
+		key
+		in [
+			"display_mode",
+			"screen_index",
+			"resolution_x",
+			"resolution_y",
+			"vsync_mode",
+			"fps_limit",
+			"ui_scale",
+		]
+	)
+	if not is_display_setting:
+		invalidate_shader_warmup()
+
 	if apply_immediately:
-		if (
-			key
-			in [
-				"display_mode",
-				"screen_index",
-				"resolution_x",
-				"resolution_y",
-				"vsync_mode",
-				"fps_limit",
-				"ui_scale",
-			]
-		):
+		if is_display_setting:
 			apply_display_settings()
 		elif is_diorama_active:
 			update_diorama_preview()
@@ -149,6 +186,7 @@ func apply_preset(preset_name: String) -> void:
 		bulk_save[key] = preset_dict[key]
 
 	GlobalSettings.save_settings_bulk("Settings", bulk_save, true)
+	invalidate_shader_warmup()
 
 	if is_diorama_active:
 		update_diorama_preview()
@@ -168,6 +206,7 @@ func reset_to_defaults() -> void:
 	GlobalSettings.save_setting("Settings", "display_mode_user_set", false, false)
 	GlobalSettings.save_setting("Settings", "resolution_user_set", false, false)
 	GlobalSettings.save_settings_bulk("Settings", active_config, true)
+	invalidate_shader_warmup()
 
 	apply_display_settings()
 	if is_diorama_active:
@@ -440,7 +479,7 @@ func _on_node_added(node: Node) -> void:
 			and VideoApplier.is_player_camera(cam)
 			and DisplayServer.get_name() != "headless"
 		):
-			call_deferred(&"_ensure_scene_shader_prewarm")
+			_ensure_scene_shader_prewarm.call_deferred()
 
 
 ## Attaches a single in-world [ShaderPrewarm] node per loaded gameplay scene.

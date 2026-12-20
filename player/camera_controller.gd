@@ -92,7 +92,10 @@ var stair_offset: float = 0.0
 var invert_y: bool = false
 
 ## Whether screen motion and camera head bobbing are reduced.
-var reduce_motion: bool = false
+var reduce_motion: bool = SettingsSchema.DEFAULT_REDUCE_MOTION
+
+## Whether procedural camera head bobbing is enabled.
+var headbob_enabled: bool = SettingsSchema.DEFAULT_HEADBOB_ENABLED
 
 ## Pre-allocated simplex noise generator driving erratic wolf idle twitching.
 var _wolf_noise: FastNoiseLite = FastNoiseLite.new()
@@ -142,14 +145,35 @@ func _ready() -> void:
 	mouse_sensitivity_base = GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", 0.05)
 	base_fov = GlobalSettings.get_setting_float("Settings", "base_fov", 75.0)
 	disable_sprint_fov = GlobalSettings.get_setting_bool("Settings", "disable_sprint_fov", false)
-	invert_y = GlobalSettings.get_setting_bool("Controls", "invert_y", false)
-	reduce_motion = GlobalSettings.get_setting_bool("Accessibility", "reduce_motion", false)
+	invert_y = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_INVERT_Y,
+		SettingsSchema.DEFAULT_INVERT_Y
+	)
+	reduce_motion = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_REDUCE_MOTION,
+		SettingsSchema.DEFAULT_REDUCE_MOTION
+	)
+	headbob_enabled = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_HEADBOB_ENABLED,
+		SettingsSchema.DEFAULT_HEADBOB_ENABLED
+	)
 
 	mouse_sensitivity = mouse_sensitivity_base
 	target_fov = base_fov
 
-	aim_assist_mode = GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", 1)
-	aim_assist_amount = GlobalSettings.get_setting_float("Gameplay", "aim_assist_amount", 0.5)
+	aim_assist_mode = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_AIM_ASSIST_MODE,
+		SettingsSchema.DEFAULT_AIM_ASSIST_MODE
+	)
+	aim_assist_amount = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_AIM_ASSIST_AMOUNT,
+		SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT
+	)
 	_ensure_aim_assist_buffers()
 	_refresh_ray_exclude()
 
@@ -160,6 +184,10 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.wolf_mode_toggled, _on_wolf_mode_toggled)
 	Utilities.safe_connect(Events.aim_assist_mode_changed, _on_aim_assist_mode_changed)
 	Utilities.safe_connect(Events.aim_assist_amount_changed, _on_aim_assist_amount_changed)
+	Utilities.safe_connect(Events.reduce_motion_toggled, _on_reduce_motion_toggled)
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 	if is_instance_valid(player_body) and player_body.get(&"is_wolf_mode") == true:
 		_is_wolf_mode = true
@@ -167,6 +195,9 @@ func _ready() -> void:
 
 ## Cleans up event listeners when removed from the scene tree.
 func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if not is_instance_valid(Events):
 		return
 	if Events.wolf_mode_toggled.is_connected(_on_wolf_mode_toggled):
@@ -175,6 +206,26 @@ func _exit_tree() -> void:
 		Events.aim_assist_mode_changed.disconnect(_on_aim_assist_mode_changed)
 	if Events.aim_assist_amount_changed.is_connected(_on_aim_assist_amount_changed):
 		Events.aim_assist_amount_changed.disconnect(_on_aim_assist_amount_changed)
+	if Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
+		Events.reduce_motion_toggled.disconnect(_on_reduce_motion_toggled)
+
+
+## Updates [member reduce_motion] live when accessibility preferences change.
+func _on_reduce_motion_toggled(enabled: bool) -> void:
+	reduce_motion = enabled
+
+
+## Reacts to live headbob and reduce-motion setting changes.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if not (value is bool):
+		return
+	var bool_val: bool = value as bool
+	if section == SettingsSchema.SECTION_GAMEPLAY and key == SettingsSchema.KEY_HEADBOB_ENABLED:
+		headbob_enabled = bool_val
+	elif (
+		section == SettingsSchema.SECTION_ACCESSIBILITY and key == SettingsSchema.KEY_REDUCE_MOTION
+	):
+		reduce_motion = bool_val
 
 
 ## Sets base mouse sensitivity multiplier and syncs live sensitivity.
@@ -629,7 +680,7 @@ func _update_headbob(
 	if not is_instance_valid(eyes):
 		return
 
-	if reduce_motion:
+	if reduce_motion or not headbob_enabled:
 		headbob_offset = Vector2.ZERO
 		eyes.position.y = stair_offset
 		eyes.position.x = 0.0

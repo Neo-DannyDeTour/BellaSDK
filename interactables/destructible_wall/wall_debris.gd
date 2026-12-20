@@ -20,9 +20,6 @@ const DESPAWN_SHRINK_DURATION: float = 0.45
 ## Pre-allocated method name for registering split debris with [DebrisBudget].
 const METHOD_REGISTER_DEBRIS: StringName = &"register_debris"
 
-## Pre-allocated deferred method name for splitting an impacted island.
-const METHOD_SPLIT_CHUNKS: StringName = &"_split_into_chunks"
-
 ## Pre-allocated property path used by [Tween] when shrinking child meshes.
 const PROP_SCALE: NodePath = ^"scale"
 
@@ -213,7 +210,7 @@ func _on_body_entered(_body: Node) -> void:
 		_has_split = true
 		set_physics_process(false)
 		print("WallDebris: Island impact triggered deferred split.")
-		call_deferred(METHOD_SPLIT_CHUNKS)
+		_split_into_chunks.call_deferred()
 
 
 ## Splits an impacted island into single chunk [WallDebris] bodies and frees the island.

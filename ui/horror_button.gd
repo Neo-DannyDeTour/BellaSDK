@@ -151,6 +151,9 @@ var current_hover_intensity: float = 0.0
 ## Tracks whether mouse cursor is inside button bounds.
 var is_mouse_over: bool = false
 
+## Tracks whether this button currently holds keyboard or gamepad focus.
+var is_focused: bool = false
+
 ## Tracks whether mouse button is currently held pressed.
 var is_clicking: bool = false
 
@@ -196,10 +199,13 @@ var _last_known_size: Vector2 = Vector2.ZERO
 ## Tracks if button acts as a chapter card to skip random backgrounds.
 var is_chapter_card: bool = false
 
+## Initial inspector-configured minimum size preserved across locale changes.
+var _base_custom_minimum_size: Vector2 = Vector2.ZERO
 
-## Handles engine notifications for layout resizing and theme updates.
+
+## Handles engine notifications for layout resizing, locale changes, and theme updates.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_THEME_CHANGED:
+	if what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_TRANSLATION_CHANGED:
 		_refresh_minimum_size()
 		_sync_child_rects()
 	elif what == NOTIFICATION_RESIZED:
@@ -237,13 +243,15 @@ func _get_minimum_size() -> Vector2:
 		primary_str = text
 
 	if font != null and not primary_str.is_empty():
+		var translated_primary: String = tr(primary_str)
 		var size_primary: Vector2 = font.get_string_size(
-			primary_str, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
+			translated_primary, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
 		)
 		var size_glitch: Vector2 = Vector2.ZERO
 		if not glitch_text.is_empty():
+			var translated_glitch: String = tr(glitch_text)
 			size_glitch = font.get_string_size(
-				glitch_text, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
+				translated_glitch, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
 			)
 		required_size.x = maxf(size_primary.x, size_glitch.x)
 		required_size.y = maxf(size_primary.y, size_glitch.y)
@@ -261,6 +269,7 @@ func _update_button_image() -> void:
 ## Initializes node components, materials, styling, and signal hooks.
 func _ready() -> void:
 	set_process(false)
+	_base_custom_minimum_size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_find_internal_nodes()
 	_configure_child_anchors()
@@ -365,6 +374,8 @@ func _ready() -> void:
 
 	Utilities.safe_connect(mouse_entered, _on_mouse_entered)
 	Utilities.safe_connect(mouse_exited, _on_mouse_exited)
+	Utilities.safe_connect(focus_entered, _on_focus_entered)
+	Utilities.safe_connect(focus_exited, _on_focus_exited)
 
 	_refresh_minimum_size()
 	_sync_child_rects()
@@ -376,7 +387,8 @@ func _refresh_minimum_size() -> void:
 	if not is_chapter_card:
 		var calc_min: Vector2 = _get_minimum_size()
 		custom_minimum_size = Vector2(
-			maxf(custom_minimum_size.x, calc_min.x), maxf(custom_minimum_size.y, calc_min.y)
+			maxf(_base_custom_minimum_size.x, calc_min.x),
+			maxf(_base_custom_minimum_size.y, calc_min.y)
 		)
 	update_minimum_size()
 
@@ -456,7 +468,50 @@ func _on_mouse_entered() -> void:
 	set_process(true)
 	if is_instance_valid(play_overlay):
 		play_overlay.visible = true
+	_trigger_shine_sweep()
 
+
+## Resets hover state, lowers z-index, and clears click tracker.
+func _on_mouse_exited() -> void:
+	print("HorrorButton: [", name, "] mouse hover exited.")
+	is_mouse_over = false
+	is_clicking = false
+	if not is_focused:
+		z_index = 0
+		if is_instance_valid(play_overlay):
+			play_overlay.visible = false
+		for i: int in 2:
+			pace_timers[i] = 0.0
+	set_process(true)
+
+
+## Activates focus highlight, glow, scale lift, and play overlay without mouse tilt.
+func _on_focus_entered() -> void:
+	print("HorrorButton: [", name, "] focus entered.")
+	is_focused = true
+	z_index = 2
+	set_process(true)
+	if is_instance_valid(play_overlay):
+		play_overlay.visible = true
+	_trigger_shine_sweep()
+
+
+## Clears focus highlight state when focus leaves and mouse is not hovering.
+func _on_focus_exited() -> void:
+	print("HorrorButton: [", name, "] focus exited.")
+	is_focused = false
+	if not is_mouse_over:
+		is_clicking = false
+		z_index = 0
+		if is_instance_valid(play_overlay):
+			play_overlay.visible = false
+		for i: int in 2:
+			pace_timers[i] = 0.0
+	set_process(true)
+
+
+## Plays the specular light sweep animation across the button surface.
+func _trigger_shine_sweep() -> void:
 	if is_instance_valid(bg_material):
 		shine_tween = Utilities.reset_tween(self, shine_tween)
 		if is_instance_valid(shine_tween):
@@ -474,19 +529,6 @@ func _on_mouse_entered() -> void:
 				. set_trans(Tween.TRANS_QUAD)
 				. set_ease(Tween.EASE_OUT)
 			)
-
-
-## Resets hover state, lowers z-index, and clears click tracker.
-func _on_mouse_exited() -> void:
-	print("HorrorButton: [", name, "] mouse hover exited.")
-	is_mouse_over = false
-	is_clicking = false
-	z_index = 0
-	if is_instance_valid(play_overlay):
-		play_overlay.visible = false
-
-	for i: int in 2:
-		pace_timers[i] = 0.0
 
 
 ## Drives damped spring physics toward target scale via [method MathUtils.damped_spring].
@@ -559,6 +601,11 @@ func _process(delta: float) -> void:
 		else:
 			var pitch: float = 1.0 - (absf(norm_y) * 0.04)
 			target_scale = hover_scale * Vector2(1.0, pitch)
+	elif is_focused:
+		current_hover_intensity = move_toward(current_hover_intensity, 1.0, 3.5 * delta)
+		target_rotation = 0.0
+		tilt_target = Vector2.ZERO
+		target_scale = press_scale if is_clicking else hover_scale
 	else:
 		current_hover_intensity = move_toward(current_hover_intensity, 0.0, 3.0 * delta)
 		target_scale = original_scale
@@ -573,6 +620,7 @@ func _process(delta: float) -> void:
 
 	var is_settled: bool = (
 		not is_mouse_over
+		and not is_focused
 		and not is_clicking
 		and current_hover_intensity <= 0.001
 		and offset_transform_scale.distance_squared_to(original_scale) <= 0.00001
@@ -599,6 +647,8 @@ func _process(delta: float) -> void:
 				local_mouse_pos.x / bg_rect.size.x, local_mouse_pos.y / bg_rect.size.y
 			)
 			bg_material.set_shader_parameter("mouse_pos_uv", mouse_uv)
+		elif is_focused:
+			bg_material.set_shader_parameter("mouse_pos_uv", Vector2(0.5, 0.5))
 
 	if is_instance_valid(border_material):
 		border_material.set_shader_parameter("hover_intensity", current_hover_intensity)

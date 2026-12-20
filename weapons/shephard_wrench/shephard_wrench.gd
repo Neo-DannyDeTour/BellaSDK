@@ -49,6 +49,9 @@ const MELEE_HIT_MASK: int = (
 ## Method name invoked by the embedded Call Method Track at swing apex.
 const METHOD_MELEE_HIT: StringName = &"_perform_melee_hit"
 
+## Optional external glTF model path for the Shephard pipe wrench.
+const WRENCH_MODEL_PATH: String = "res://assets/models/shephard_wrench/shephard_wrench.glb"
+
 # --------------------------------------
 # EXPORTS
 # --------------------------------------
@@ -176,6 +179,7 @@ func _ready() -> void:
 	if is_instance_valid(prompt_icon):
 		prompt_icon.hide()
 
+	_ensure_wrench_model()
 	_setup_animations()
 	_bind_pickup_signals()
 
@@ -185,6 +189,45 @@ func _ready() -> void:
 	else:
 		_set_mesh_render_layers(CollisionLayers.RENDER_MASK_INTERACTIVE)
 		print(weapon_tag, ": Ready as world pickup.")
+
+
+## Mounts the optional glTF wrench model or a cached procedural fallback mesh.
+func _ensure_wrench_model() -> void:
+	if is_instance_valid(model_root):
+		return
+
+	var loaded_inst: Node = AssetResolver.instantiate_optional_scene(
+		WRENCH_MODEL_PATH, &"weapons_models"
+	)
+	if loaded_inst is Node3D:
+		loaded_inst.name = "WrenchModel"
+		add_child(loaded_inst)
+		model_root = loaded_inst as Node3D
+		anim_player = loaded_inst.get_node_or_null("AnimationPlayer") as AnimationPlayer
+		return
+
+	var fallback_root: Node3D = Node3D.new()
+	fallback_root.name = "WrenchModel"
+	var handle_mesh: MeshInstance3D = MeshInstance3D.new()
+	handle_mesh.name = "FallbackHandle"
+	handle_mesh.mesh = AssetResolver.get_mesh("", &"weapons_models", Vector3(0.035, 0.36, 0.04))
+	handle_mesh.material_override = AssetResolver.get_material(
+		"", &"weapons_materials", Color(0.55, 0.16, 0.12, 1.0), 0.55, 0.45
+	)
+	handle_mesh.position = Vector3(0.0, 0.12, 0.0)
+	fallback_root.add_child(handle_mesh)
+
+	var jaw_mesh: MeshInstance3D = MeshInstance3D.new()
+	jaw_mesh.name = "FallbackJaw"
+	jaw_mesh.mesh = AssetResolver.get_mesh("", &"weapons_models", Vector3(0.055, 0.09, 0.09))
+	jaw_mesh.material_override = AssetResolver.get_material(
+		"", &"weapons_materials", Color(0.32, 0.34, 0.36, 1.0), 0.85, 0.35
+	)
+	jaw_mesh.position = Vector3(0.0, 0.30, -0.02)
+	fallback_root.add_child(jaw_mesh)
+
+	add_child(fallback_root)
+	model_root = fallback_root
 
 
 ## Disconnects global signals when removed from the scene tree.

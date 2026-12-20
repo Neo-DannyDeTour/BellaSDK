@@ -32,6 +32,23 @@ const DROPDOWN_VIEWPORT_PADDING: float = 16.0
 ## Cached list of indexed settings metadata entries.
 var _search_index: Array[Dictionary] = []
 
+## Cached references to option panels for rebuilding the search catalog on locale change.
+var _cached_option_panels: Array[Control] = []
+
+## Cached references to tab buttons for rebuilding the search catalog on locale change.
+var _cached_tab_buttons: Array[Button] = []
+
+
+## Rebuilds the localized search catalog and refreshes active results on locale change.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		if is_instance_valid(search_bar):
+			search_bar.placeholder_text = tr("Search settings...")
+		if not _cached_option_panels.is_empty():
+			build_index(_cached_option_panels, _cached_tab_buttons)
+			if is_instance_valid(search_bar) and not search_bar.text.strip_edges().is_empty():
+				_on_search_text_changed(search_bar.text)
+
 
 ## Lifecycle method configuring dropdown positioning and input bindings.
 func _ready() -> void:
@@ -71,7 +88,7 @@ func _configure_search_nodes() -> void:
 		return
 
 	print("UI: Configuring search bar listeners and panel anchors.")
-	search_bar.placeholder_text = "Search settings..."
+	search_bar.placeholder_text = tr("Search settings...")
 	search_bar.text_changed.connect(_on_search_text_changed)
 	search_bar.focus_entered.connect(_on_search_bar_focused)
 
@@ -99,6 +116,8 @@ func hide_search_results() -> void:
 ## Parses registered panel trees to populate the cached search catalog.
 func build_index(option_panels: Array[Control], tab_buttons: Array[Button]) -> void:
 	print("UI: SettingsSearch -> Rebuilding index catalog.")
+	_cached_option_panels = option_panels.duplicate()
+	_cached_tab_buttons = tab_buttons.duplicate()
 	_search_index.clear()
 
 	for tab_idx: int in range(option_panels.size()):
@@ -106,11 +125,12 @@ func build_index(option_panels: Array[Control], tab_buttons: Array[Button]) -> v
 		if not is_instance_valid(panel):
 			continue
 
-		var tab_name: String = ""
+		var raw_tab_name: String = ""
 		if tab_idx < tab_buttons.size() and is_instance_valid(tab_buttons[tab_idx]):
-			tab_name = tab_buttons[tab_idx].text.strip_edges()
-		if tab_name.is_empty():
-			tab_name = panel.name.replace("Panel", "").replace("Options", "")
+			raw_tab_name = tab_buttons[tab_idx].text.strip_edges()
+		if raw_tab_name.is_empty():
+			raw_tab_name = panel.name.replace("Panel", "").replace("Options", "")
+		var tab_name: String = tr(raw_tab_name)
 
 		_scan_node_recursively(panel, tab_idx, tab_name)
 
@@ -212,8 +232,10 @@ func _inspect_row_siblings(parent: Node, label_node: Label, tab_idx: int, tab_na
 		if _is_interactive(sibling) and generic_interactive == null:
 			generic_interactive = sibling as Control
 
+	var raw_label_key: String = str(label_node.get_meta("translation_key", label_node.text))
+	var localized_title: String = tr(raw_label_key.strip_edges()).replace(":", "")
 	_register_inspected_row(
-		label_node.text.strip_edges().replace(":", ""),
+		localized_title,
 		tab_idx,
 		tab_name,
 		found_primary_btn,
@@ -594,7 +616,7 @@ func _build_mirrored_action_row(row: HBoxContainer, item: Dictionary, tab_idx: i
 
 	if is_instance_valid(orig_p):
 		var cloned_p: Button = Button.new()
-		cloned_p.text = (orig_p.text if not orig_p.text.is_empty() else "Primary")
+		cloned_p.text = (orig_p.text if not orig_p.text.is_empty() else tr("Primary"))
 		cloned_p.custom_minimum_size.x = 90.0
 		cloned_p.pressed.connect(
 			func() -> void:
@@ -605,7 +627,7 @@ func _build_mirrored_action_row(row: HBoxContainer, item: Dictionary, tab_idx: i
 
 	if is_instance_valid(orig_s):
 		var cloned_s: Button = Button.new()
-		cloned_s.text = (orig_s.text if not orig_s.text.is_empty() else "Secondary")
+		cloned_s.text = (orig_s.text if not orig_s.text.is_empty() else tr("Secondary"))
 		cloned_s.custom_minimum_size.x = 90.0
 		cloned_s.pressed.connect(
 			func() -> void:

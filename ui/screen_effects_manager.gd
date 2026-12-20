@@ -647,22 +647,36 @@ func _on_player_electrocuted() -> void:
 	if is_instance_valid(pain_overlay):
 		pain_overlay.hide()
 
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	var effect_scale: float = (
+		VisualSafetyManager.get_screen_effect_scale()
+		if is_instance_valid(VisualSafetyManager)
+		else 1.0
+	)
+
 	if is_instance_valid(glitch_overlay) and glitch_overlay.material is ShaderMaterial:
-		glitch_overlay.show()
-		glitch_tween = Utilities.reset_tween_ext(
-			self, glitch_tween, Tween.TRANS_BOUNCE, Tween.EASE_OUT
-		)
-		if glitch_tween != null:
-			glitch_tween.tween_method(
-				func(val: float) -> void:
-					var mat: ShaderMaterial = glitch_overlay.material as ShaderMaterial
-					mat.set_shader_parameter(&"intensity", val)
-					glitch_overlay.queue_redraw(),
-				0.6,
-				0.0,
-				0.4
+		if strobe_allowed:
+			glitch_overlay.show()
+			glitch_tween = Utilities.reset_tween_ext(
+				self, glitch_tween, Tween.TRANS_BOUNCE, Tween.EASE_OUT
 			)
-			glitch_tween.finished.connect(glitch_overlay.hide)
+			if glitch_tween != null:
+				glitch_tween.tween_method(
+					func(val: float) -> void:
+						var mat: ShaderMaterial = glitch_overlay.material as ShaderMaterial
+						mat.set_shader_parameter(&"intensity", val)
+						glitch_overlay.queue_redraw(),
+					0.6,
+					0.0,
+					0.4
+				)
+				glitch_tween.finished.connect(glitch_overlay.hide)
+		else:
+			Utilities.safe_kill_tween(glitch_tween)
+			glitch_tween = null
+			glitch_overlay.hide()
 
 	if is_instance_valid(electricity_vignette) and electricity_vignette.material is ShaderMaterial:
 		electricity_vignette.show()
@@ -675,7 +689,7 @@ func _on_player_electrocuted() -> void:
 					var mat: ShaderMaterial = electricity_vignette.material as ShaderMaterial
 					mat.set_shader_parameter(&"intensity", val)
 					electricity_vignette.queue_redraw(),
-				1.0,
+				1.0 * effect_scale,
 				0.0,
 				0.5
 			)

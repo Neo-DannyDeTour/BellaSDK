@@ -390,7 +390,7 @@ func test_snow_ground_contracts() -> void:
 
 ## Verifies [SupplyShell] constants, initial state, and drop trigger activation.
 func test_supply_shell_contracts() -> void:
-	assert_not_null(SupplyShell.DEFAULT_AMMO_BOX_SCENE)
+	assert_false(SupplyShell.DEFAULT_AMMO_BOX_SCENE_PATH.is_empty())
 
 	var supply: SupplyShell = SUPPLY_SHELL_SCENE.instantiate() as SupplyShell
 	assert_not_null(supply)

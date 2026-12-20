@@ -64,7 +64,7 @@ var _is_focused: bool = false
 func _ready() -> void:
 	commentary_ui.hide()
 	equalizer_mesh.hide()
-	label_title.text = commentary_title
+	label_title.text = tr(commentary_title)
 	_initial_billboard_mode = sprite.billboard as BaseMaterial3D.BillboardMode
 
 	# Lock in the global world height
@@ -75,7 +75,7 @@ func _ready() -> void:
 	else:
 		label_content.bbcode_enabled = false
 
-	label_content.text = commentary_content
+	label_content.text = tr(commentary_content)
 
 	if interact_comp:
 		interact_comp.interacted.connect(_on_interacted)
@@ -174,6 +174,10 @@ func open_commentary() -> void:
 
 	commentary_ui.show()
 	equalizer_mesh.show()
+	if is_instance_valid(label_title):
+		label_title.text = tr(commentary_title)
+	if is_instance_valid(label_content):
+		label_content.text = tr(commentary_content)
 
 	if active_player:
 		var target_pos: Vector3 = active_player.global_position
@@ -189,7 +193,16 @@ func open_commentary() -> void:
 
 		var audio_duration: float = interact_sound.get_length()
 		print("DeveloperCommentary: Emitting subtitle for length: ", audio_duration)
-		Events.subtitle_requested.emit(commentary_title, commentary_content, audio_duration)
+		Events.subtitle_requested.emit(tr(commentary_title), tr(commentary_content), audio_duration)
+
+
+## Updates commentary UI labels when the active game locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		if is_instance_valid(label_title):
+			label_title.text = tr(commentary_title)
+		if is_instance_valid(label_content):
+			label_content.text = tr(commentary_content)
 
 
 ## Stops audio, hides the UI, and resets visual states to idle.

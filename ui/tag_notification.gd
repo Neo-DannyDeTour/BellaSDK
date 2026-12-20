@@ -2,11 +2,11 @@
 class_name TagNotification
 extends Control
 
-## Textures registry mapping weapon tags to UI assets.
-const TAG_TEXTURES: Dictionary[String, Texture2D] = {
-	"shotgun": preload("res://assets/weapons_ui_icons/tag_shotgun.png"),
-	"revolver": preload("res://assets/weapons_ui_icons/tag_revolver.png"),
-	"smoke_grenade": preload("res://assets/weapons_ui_icons/tag_smoke_grenade.png"),
+## Texture paths registry mapping weapon tags to optional UI assets.
+const TAG_TEXTURE_PATHS: Dictionary[String, String] = {
+	"shotgun": "res://assets/weapons_ui_icons/tag_shotgun.png",
+	"revolver": "res://assets/weapons_ui_icons/tag_revolver.png",
+	"smoke_grenade": "res://assets/weapons_ui_icons/tag_smoke_grenade.png",
 }
 
 ## Horizontal spacing between background dogtags in pixels.
@@ -72,7 +72,7 @@ func _exit_tree() -> void:
 
 ## Handles weapon pickup, registering valid dogtag textures and rearranging the stack.
 func _on_weapon_collected(weapon_id: String) -> void:
-	if not TAG_TEXTURES.has(weapon_id):
+	if not TAG_TEXTURE_PATHS.has(weapon_id):
 		return
 	print("TagNotification: Weapon tag registered -> ", weapon_id)
 	if not _collected_order.has(weapon_id):
@@ -86,7 +86,7 @@ func _on_weapon_collected(weapon_id: String) -> void:
 
 ## Rearranges tags on hotkey weapon swap without bounce drop animation.
 func _on_weapon_swapped(weapon_id: String) -> void:
-	if not TAG_TEXTURES.has(weapon_id):
+	if not TAG_TEXTURE_PATHS.has(weapon_id):
 		return
 	print("TagNotification: Weapon swapped to -> ", weapon_id)
 	if not _collected_order.has(weapon_id):
@@ -150,7 +150,12 @@ func _dismiss_stack() -> void:
 
 ## Spawns and configures a [TextureRect] node for a registered weapon tag.
 func _create_tag_node(weapon_id: String) -> void:
-	var tex: Texture2D = TAG_TEXTURES.get(weapon_id, null)
+	var tex_path: String = TAG_TEXTURE_PATHS.get(weapon_id, "")
+	if tex_path.is_empty():
+		return
+	var tex: Texture2D = AssetResolver.get_texture(
+		tex_path, &"ui_weapon_tags", Color(0.85, 0.85, 0.85, 1.0), Vector2i(32, 48)
+	)
 	if not is_instance_valid(tex):
 		return
 

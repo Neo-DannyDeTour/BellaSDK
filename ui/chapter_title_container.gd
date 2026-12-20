@@ -221,33 +221,34 @@ func _on_chapter_triggered(
 	chapter_label.visible = true
 	chapter_label.material = null
 
+	var localized_name: String = tr(chapter_name)
 	_chapter_tween = create_tween()
 
 	if anim_style in SHADER_ANIM_STYLES:
-		_play_cached_shader(chapter_name, display_duration, anim_style)
+		_play_cached_shader(localized_name, display_duration, anim_style)
 	else:
 		match anim_style:
 			Events.ChapterAnimStyle.SIMPLE:
-				_play_simple(chapter_name, display_duration, 1.0, 1.0)
+				_play_simple(localized_name, display_duration, 1.0, 1.0)
 			Events.ChapterAnimStyle.WAVE:
-				_play_wave(chapter_name, display_duration)
+				_play_wave(localized_name, display_duration)
 			Events.ChapterAnimStyle.GLOW:
-				_play_glow(chapter_name, display_duration)
+				_play_glow(localized_name, display_duration)
 			Events.ChapterAnimStyle.TYPEWRITER:
-				_play_typewriter(chapter_name, display_duration)
+				_play_typewriter(localized_name, display_duration)
 			Events.ChapterAnimStyle.SLAM:
-				_play_slam(chapter_name, display_duration)
+				_play_slam(localized_name, display_duration)
 			Events.ChapterAnimStyle.SPRING:
-				_play_spring(chapter_name, display_duration)
+				_play_spring(localized_name, display_duration)
 			Events.ChapterAnimStyle.DRIFT:
-				_play_drift(chapter_name, display_duration)
+				_play_drift(localized_name, display_duration)
 			Events.ChapterAnimStyle.HEARTBEAT:
-				_play_heartbeat(chapter_name, display_duration)
+				_play_heartbeat(localized_name, display_duration)
 			Events.ChapterAnimStyle.BLUR:
-				_play_blur(chapter_name, display_duration)
+				_play_blur(localized_name, display_duration)
 			_:
 				print("ChapterDisplay: Unknown style ID, triggering fallback.")
-				_play_simple(chapter_name, display_duration, 1.0, 1.0)
+				_play_simple(localized_name, display_duration, 1.0, 1.0)
 
 	_chapter_tween.tween_callback(_disable_viewport)
 
@@ -273,8 +274,9 @@ func _on_wake_up_text_requested(text: String, fade_in: float, hold: float, fade_
 	chapter_label.visible = true
 	chapter_label.material = null
 
+	var localized_text: String = tr(text)
 	_chapter_tween = create_tween()
-	_play_simple(text, hold, fade_in, fade_out)
+	_play_simple(localized_text, hold, fade_in, fade_out)
 	_chapter_tween.tween_callback(_disable_viewport)
 
 

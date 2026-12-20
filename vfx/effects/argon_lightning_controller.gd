@@ -203,16 +203,34 @@ func _generate_bolt(start_pos: Vector3, end_pos: Vector3) -> void:
 
 	_imm_mesh.surface_end()
 
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed()
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else true
+	)
+	var safe_peak_energy: float = (
+		VisualSafetyManager.clamp_flash_energy(peak_energy)
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else peak_energy
+	)
+	var safe_impact_energy: float = (
+		VisualSafetyManager.clamp_flash_energy(30.0)
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else 30.0
+	)
+	var light_decay: float = 0.18 if strobe_allowed else 0.35
+	var bolt_decay: float = 0.22 if strobe_allowed else 0.4
+
 	_impact_light.global_position = end_pos
 	_mesh_instance.set_instance_shader_parameter(PARAM_SEED, randf() * 100.0)
-	_mesh_instance.set_instance_shader_parameter(PARAM_ENERGY, peak_energy)
+	_mesh_instance.set_instance_shader_parameter(PARAM_ENERGY, safe_peak_energy)
 
 	_active_tween = Utilities.reset_tween(self, _active_tween)
 	if is_instance_valid(_active_tween):
 		_active_tween.set_parallel(true)
-		_impact_light.light_energy = 30.0
-		_active_tween.tween_property(_impact_light, "light_energy", 0.0, 0.18)
-		_active_tween.tween_method(_set_bolt_energy, peak_energy, 0.0, 0.22)
+		_impact_light.light_energy = safe_impact_energy
+		_active_tween.tween_property(_impact_light, "light_energy", 0.0, light_decay)
+		_active_tween.tween_method(_set_bolt_energy, safe_peak_energy, 0.0, bolt_decay)
 		_active_tween.chain().tween_callback(_clear_bolt_mesh)
 
 

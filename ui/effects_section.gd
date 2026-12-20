@@ -162,6 +162,13 @@ func _ready() -> void:
 	load_settings()
 
 
+## Refreshes localized dropdown labels while preserving active selections.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_populate_dropdowns()
+		load_settings()
+
+
 ## Synchronizes all effect widgets with saved settings without emitting signals.
 func load_settings() -> void:
 	print("EffectsSection: Synchronizing effects UI with active configuration.")
@@ -321,7 +328,8 @@ func _init_tier_map(
 func _populate_dropdowns() -> void:
 	tonemap_options.clear()
 	for key: String in VideoConfig.TONEMAP_MODES.keys():
-		tonemap_options.add_item(key)
+		tonemap_options.add_item(tr(key))
+		tonemap_options.set_item_metadata(tonemap_options.get_item_count() - 1, key)
 
 
 ## Connects all effect buttons, checkboxes, dropdowns, and sliders.
@@ -401,7 +409,7 @@ func _commit_dof_value(amt: float) -> void:
 
 ## Handles tonemapper dropdown selection.
 func _on_tonemap_selected(index: int) -> void:
-	var label: String = tonemap_options.get_item_text(index)
+	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(tonemap_options, index)
 	print("EffectsSection: Player selected tonemap mode -> ", label)
 	GraphicsManager.set_setting("tonemap_mode", label)
 	effects_settings_changed.emit()
