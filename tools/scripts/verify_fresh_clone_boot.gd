@@ -93,7 +93,7 @@ func _process(_delta: float) -> bool:
 	return true
 
 
-## Checks project.godot for Godot 4.7, valid splash, auto Linux driver, and decoupled addons.
+## Checks project.godot for Godot 4.8, valid splash, auto Linux driver, and decoupled addons.
 func _verify_project_settings(errors: PackedStringArray) -> void:
 	var raw_features: Variant = ProjectSettings.get_setting("application/config/features", [])
 	var features: PackedStringArray = (
@@ -101,8 +101,8 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 		if raw_features is PackedStringArray
 		else PackedStringArray()
 	)
-	if not features.has("4.7"):
-		errors.append("Expected application/config/features to include '4.7'.")
+	if not features.has("4.8"):
+		errors.append("Expected application/config/features to include '4.8'.")
 
 	var splash_path: String = String(
 		ProjectSettings.get_setting("application/boot_splash/image", "")
