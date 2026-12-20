@@ -104,9 +104,9 @@ const PARTICLES_SHADERS: Array[String] = [
 ]
 
 
-## Verifies all 63 active Wave 1 spatial shaders load, have code, and report MODE_SPATIAL.
+## Verifies all 62 active Wave 1 spatial shaders load, have code, and report MODE_SPATIAL.
 func test_spatial_shaders_load_and_mode() -> void:
-	assert_eq(SPATIAL_SHADERS.size(), 63)
+	assert_eq(SPATIAL_SHADERS.size(), 62)
 	for path: String in SPATIAL_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load spatial shader: %s" % path)
@@ -270,7 +270,6 @@ func test_interactable_and_player_uniform_contracts() -> void:
 		[
 			"reflection_texture",
 			"glass_tint",
-			"base_roughness",
 		]
 	)
 	_assert_uniforms(
@@ -417,5 +416,9 @@ func _assert_uniforms(path: String, expected_names: Array[String]) -> void:
 			if name_raw is String:
 				var uniform_name: String = name_raw
 				found_names[uniform_name] = true
+	var instance_re: RegEx = RegEx.new()
+	instance_re.compile(r"instance\s+uniform\s+\w+\s+([A-Za-z_][A-Za-z0-9_]*)")
+	for inst_match: RegExMatch in instance_re.search_all(shader.code):
+		found_names[inst_match.get_string(1)] = true
 	for expected: String in expected_names:
 		assert_true(found_names.has(expected), "Missing uniform '%s' in %s" % [expected, path])

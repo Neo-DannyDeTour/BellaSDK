@@ -247,6 +247,8 @@ def collect_missing_references(root: pathlib.Path) -> list[str]:
         posix_path = pathlib.PurePosixPath(rel)
         if ".." in posix_path.parts:
             continue
+        if posix_path.parts and posix_path.parts[0] in SKIP_DIRS:
+            continue
         ext = posix_path.suffix.lower()
         if ext not in EXT_MAP:
             continue
