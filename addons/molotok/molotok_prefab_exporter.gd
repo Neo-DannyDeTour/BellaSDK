@@ -1,7 +1,7 @@
 @tool
 class_name MolotokPrefabExporter
 extends RefCounted
-## Exports a [MolotokBrush] or [MolotokWallBrush] into an editable [MolotokBrush] .tscn prefab.
+## Exports a [MolotokBrush] into an editable [MolotokBrush] .tscn prefab.
 
 
 ## Saves [param brush] as an editable [MolotokBrush] prefab scene under [param out_dir].
@@ -27,10 +27,8 @@ static func save_brush_as_prefab(
 			cloned_faces.append(f_dict.duplicate(true))
 		export_brush.faces = cloned_faces
 		export_brush.brush_material = src.brush_material
-	elif brush is MolotokWallBrush:
-		export_brush = MolotokBrush.from_wall_brush(brush as MolotokWallBrush)
 	else:
-		return {"ok": false, "error": "Expected MolotokBrush or MolotokWallBrush.", "path": ""}
+		return {"ok": false, "error": "Expected MolotokBrush.", "path": ""}
 
 	if not is_instance_valid(export_brush):
 		return {"ok": false, "error": "Failed to convert brush for export.", "path": ""}
