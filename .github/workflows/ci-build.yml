@@ -76,6 +76,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     timeout-minutes: 15
     steps:
       - name: Checkout Code
@@ -87,18 +89,25 @@ jobs:
           path: artifacts
 
       - name: Package Archives
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
-          TAG_NAME="${{ github.ref_name }}"
-
           # Zip Linux build
-          cd artifacts/BellaSDK_Linux
-          zip -r "../../BellaSDK_Linux_${TAG_NAME}.zip" .
-          cd ../..
+          (cd artifacts/BellaSDK_Linux && zip -r "../../BellaSDK_Linux_${TAG_NAME}.zip" .)
 
           # Zip Windows build
-          cd artifacts/BellaSDK_Windows
-          zip -r "../../BellaSDK_Windows_${TAG_NAME}.zip" .
-          cd ../..
+          (cd artifacts/BellaSDK_Windows && zip -r "../../BellaSDK_Windows_${TAG_NAME}.zip" .)
+
+          # Generate SHA-256 checksums for release archives
+          sha256sum "BellaSDK_Linux_${TAG_NAME}.zip" "BellaSDK_Windows_${TAG_NAME}.zip" > SHA256SUMS.txt
+
+      - name: Attest Build Provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            BellaSDK_Linux_${{ github.ref_name }}.zip
+            BellaSDK_Windows_${{ github.ref_name }}.zip
+            SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -106,6 +115,7 @@ jobs:
           files: |
             BellaSDK_Linux_${{ github.ref_name }}.zip
             BellaSDK_Windows_${{ github.ref_name }}.zip
+            SHA256SUMS.txt
           name: Release ${{ github.ref_name }}
           generate_release_notes: true
           draft: false
