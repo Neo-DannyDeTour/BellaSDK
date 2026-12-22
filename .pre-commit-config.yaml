@@ -40,6 +40,14 @@ repos:
         exclude: ^(addons|test)/
         pass_filenames: true
 
+      - id: check-typed-signals
+        name: Check typed Godot 4 Signal API
+        entry: python3 tools/scripts/check_typed_signals.py
+        language: system
+        files: \.gd$
+        exclude: ^addons/
+        pass_filenames: true
+
       - id: no-tracked-ignored-files
         name: Check for tracked ignored files
         entry: >-

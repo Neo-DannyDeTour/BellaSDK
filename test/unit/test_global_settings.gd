@@ -162,8 +162,7 @@ func test_settings_schema_defaults_and_types() -> void:
 ## Verifies [signal GlobalSettings.setting_changed] emits on [method GlobalSettings.save_setting].
 func test_save_setting_emits_setting_changed_signal() -> void:
 	var captured: Array[Array] = []
-	settings.connect(
-		&"setting_changed",
+	Signal(settings, &"setting_changed").connect(
 		func(section: String, key: String, value: Variant) -> void:
 			captured.append([section, key, value])
 	)

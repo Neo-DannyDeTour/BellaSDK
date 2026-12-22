@@ -162,13 +162,12 @@ func _exit_tree() -> void:
 	_clip_playing = false
 	var autoload: Node = _get_arkit_autoload()
 	if is_instance_valid(autoload):
-		if (
-			autoload.has_signal("frame_received")
-			and autoload.is_connected("frame_received", _on_arkit_frame_received)
-		):
-			autoload.disconnect("frame_received", _on_arkit_frame_received)
-		if _arkit_live_active and autoload.has_signal("stop_server"):
-			autoload.emit_signal("stop_server")
+		if autoload.has_signal(&"frame_received"):
+			var frame_sig: Signal = Signal(autoload, &"frame_received")
+			if frame_sig.is_connected(_on_arkit_frame_received):
+				frame_sig.disconnect(_on_arkit_frame_received)
+		if _arkit_live_active and autoload.has_signal(&"stop_server"):
+			Signal(autoload, &"stop_server").emit()
 	_arkit_live_active = false
 	_synth_sweep_active = false
 	_gaze_orbit_active = false
@@ -477,23 +476,21 @@ func _toggle_arkit_live() -> void:
 			_stop_facial_clip()
 		_synth_sweep_active = false
 		if is_instance_valid(autoload):
-			if (
-				autoload.has_signal("frame_received")
-				and not autoload.is_connected("frame_received", _on_arkit_frame_received)
-			):
-				autoload.connect("frame_received", _on_arkit_frame_received)
-			if autoload.has_signal("start_server"):
-				autoload.emit_signal("start_server")
+			if autoload.has_signal(&"frame_received"):
+				var frame_sig: Signal = Signal(autoload, &"frame_received")
+				if not frame_sig.is_connected(_on_arkit_frame_received):
+					frame_sig.connect(_on_arkit_frame_received)
+			if autoload.has_signal(&"start_server"):
+				Signal(autoload, &"start_server").emit()
 		_mode_status_text = "ARKit Live (11111)"
 	else:
 		if is_instance_valid(autoload):
-			if (
-				autoload.has_signal("frame_received")
-				and autoload.is_connected("frame_received", _on_arkit_frame_received)
-			):
-				autoload.disconnect("frame_received", _on_arkit_frame_received)
-			if autoload.has_signal("stop_server"):
-				autoload.emit_signal("stop_server")
+			if autoload.has_signal(&"frame_received"):
+				var frame_sig: Signal = Signal(autoload, &"frame_received")
+				if frame_sig.is_connected(_on_arkit_frame_received):
+					frame_sig.disconnect(_on_arkit_frame_received)
+			if autoload.has_signal(&"stop_server"):
+				Signal(autoload, &"stop_server").emit()
 		_mode_status_text = "Expr: " + String(_glb_face_rig.get_current_expression())
 	_sync_eye_look_for_arkit()
 	_sync_process_state()

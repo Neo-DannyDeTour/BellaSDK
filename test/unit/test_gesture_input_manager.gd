@@ -187,8 +187,7 @@ func test_cached_single_tap_and_polling() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void: triggered.append("%s:%s" % [action, gesture])
 	)
 
@@ -238,8 +237,7 @@ func test_cached_hold_gesture_behavior() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void: triggered.append("%s:%s" % [action, gesture])
 	)
 
@@ -271,7 +269,7 @@ func test_cached_ordered_chord_and_deduplication() -> void:
 	var count_cb: Callable = func(action: String, gesture: String) -> void:
 		if action == "test_ordered_chord" and gesture == "ordered_chord":
 			triggered_chords.append(action)
-	input_manager.connect("action_triggered", count_cb)
+	Signal(input_manager, &"action_triggered").connect(count_cb)
 
 	# Pressing trigger key without modifier must not fire ordered chord.
 	input_manager.call("_input", _make_key_event(KEY_9, true))
@@ -419,8 +417,7 @@ func test_joypad_button_press_release_and_hold() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void: triggered.append("%s:%s" % [action, gesture])
 	)
 
@@ -464,8 +461,7 @@ func test_joypad_axis_deadzone_and_hysteresis() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void:
 			if action == "test_joy_axis":
 				triggered.append("%s:%s" % [action, gesture])
@@ -516,8 +512,7 @@ func test_joypad_chord_matching() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void:
 			if action == "test_joy_ordered_chord":
 				triggered.append("%s:%s" % [action, gesture])

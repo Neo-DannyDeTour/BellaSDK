@@ -67,12 +67,10 @@ func setup(owner_node: Node, label_node: Label3D, icon_node: Sprite3D) -> void:
 			_show_text_prompts = prompt_setting
 
 	_events_node = _owner.get_node_or_null("/root/Events")
-	if (
-		is_instance_valid(_events_node)
-		and _events_node.has_signal(&"item_prompts_toggled")
-		and not _events_node.is_connected(&"item_prompts_toggled", _on_item_prompts_toggled)
-	):
-		_events_node.connect(&"item_prompts_toggled", _on_item_prompts_toggled)
+	if is_instance_valid(_events_node) and _events_node.has_signal(&"item_prompts_toggled"):
+		var toggle_sig: Signal = Signal(_events_node, &"item_prompts_toggled")
+		if not toggle_sig.is_connected(_on_item_prompts_toggled):
+			toggle_sig.connect(_on_item_prompts_toggled)
 
 
 ## Disconnects global prompt toggle listener and clears cached node references.
@@ -81,12 +79,10 @@ func teardown() -> void:
 	if not is_instance_valid(events_node) and is_instance_valid(_owner) and _owner.is_inside_tree():
 		events_node = _owner.get_node_or_null("/root/Events")
 
-	if (
-		is_instance_valid(events_node)
-		and events_node.has_signal(&"item_prompts_toggled")
-		and events_node.is_connected(&"item_prompts_toggled", _on_item_prompts_toggled)
-	):
-		events_node.disconnect(&"item_prompts_toggled", _on_item_prompts_toggled)
+	if is_instance_valid(events_node) and events_node.has_signal(&"item_prompts_toggled"):
+		var toggle_sig: Signal = Signal(events_node, &"item_prompts_toggled")
+		if toggle_sig.is_connected(_on_item_prompts_toggled):
+			toggle_sig.disconnect(_on_item_prompts_toggled)
 
 	_events_node = null
 	_owner = null
