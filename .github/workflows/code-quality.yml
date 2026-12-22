@@ -138,6 +138,9 @@ jobs:
       - name: Verify Typed Callable.call_deferred() Usage
         run: python3 tools/scripts/check_typed_call_deferred.py
 
+      - name: Verify No Redundant Autoload Signal Guards
+        run: python3 tools/scripts/check_autoload_signal_guards.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest

@@ -157,9 +157,8 @@ func _connect_signals() -> void:
 		Events.subtitle_speaker_color_changed.connect(_on_subtitle_speaker_color_changed)
 	if not Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
 		Events.subtitle_show_names_toggled.connect(_on_subtitle_show_names_toggled)
-	if Events.has_signal("font_changed"):
-		if not Events.font_changed.is_connected(_on_font_changed):
-			Events.font_changed.connect(_on_font_changed)
+	if not Events.font_changed.is_connected(_on_font_changed):
+		Events.font_changed.connect(_on_font_changed)
 
 
 ## Instantly resets subtitle visibility, scrolls, and alpha modulation to zero.

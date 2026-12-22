@@ -93,25 +93,16 @@ func _ready() -> void:
 
 ## Disconnects global [Events] signals when removed from the scene tree.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if not is_instance_valid(Events):
 		return
-	if (
-		Events.has_signal(&"subtitles_toggled")
-		and Events.subtitles_toggled.is_connected(sync_external_subtitles_enabled)
-	):
+	if Events.subtitles_toggled.is_connected(sync_external_subtitles_enabled):
 		Events.subtitles_toggled.disconnect(sync_external_subtitles_enabled)
-	if (
-		Events.has_signal(&"subtitle_size_changed")
-		and Events.subtitle_size_changed.is_connected(sync_external_subtitle_size)
-	):
+	if Events.subtitle_size_changed.is_connected(sync_external_subtitle_size):
 		Events.subtitle_size_changed.disconnect(sync_external_subtitle_size)
-	if (
-		Events.has_signal(&"subtitle_bg_opacity_changed")
-		and Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity)
-	):
+	if Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity):
 		Events.subtitle_bg_opacity_changed.disconnect(sync_external_subtitle_opacity)
 
 
@@ -210,22 +201,13 @@ func _connect_signals() -> void:
 		mono_audio_toggle.toggled.connect(_on_mono_audio_toggled)
 
 	if is_instance_valid(Events):
-		if (
-			Events.has_signal(&"subtitles_toggled")
-			and not Events.subtitles_toggled.is_connected(sync_external_subtitles_enabled)
-		):
+		if not Events.subtitles_toggled.is_connected(sync_external_subtitles_enabled):
 			Events.subtitles_toggled.connect(sync_external_subtitles_enabled)
-		if (
-			Events.has_signal(&"subtitle_size_changed")
-			and not Events.subtitle_size_changed.is_connected(sync_external_subtitle_size)
-		):
+		if not Events.subtitle_size_changed.is_connected(sync_external_subtitle_size):
 			Events.subtitle_size_changed.connect(sync_external_subtitle_size)
-		if (
-			Events.has_signal(&"subtitle_bg_opacity_changed")
-			and not Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity)
-		):
+		if not Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity):
 			Events.subtitle_bg_opacity_changed.connect(sync_external_subtitle_opacity)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 

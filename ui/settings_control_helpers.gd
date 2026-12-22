@@ -63,7 +63,7 @@ static func set_aim_assist_mode(
 		slider.editable = mode > 0
 	if is_instance_valid(input_box):
 		input_box.editable = mode > 0
-	if is_instance_valid(Events) and Events.has_signal(&"aim_assist_mode_changed"):
+	if is_instance_valid(Events):
 		Events.aim_assist_mode_changed.emit(mode)
 
 
@@ -124,7 +124,7 @@ static func bind_shared_input_controls(
 		false,
 		0.0,
 		func(val: float) -> void:
-			if is_instance_valid(Events) and Events.has_signal(&"aim_assist_amount_changed"):
+			if is_instance_valid(Events):
 				Events.aim_assist_amount_changed.emit(val)
 	)
 	SettingsSliderBinder.bind_slider(

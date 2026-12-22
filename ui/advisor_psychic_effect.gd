@@ -45,15 +45,12 @@ func _exit_tree() -> void:
 	_tween = null
 	if not is_instance_valid(Events):
 		return
-	if Events.has_signal(&"advisor_psychic_pulse_requested"):
-		if Events.advisor_psychic_pulse_requested.is_connected(_on_pulse_requested):
-			Events.advisor_psychic_pulse_requested.disconnect(_on_pulse_requested)
-	if Events.has_signal(&"advisor_psychic_pulse_from_requested"):
-		if Events.advisor_psychic_pulse_from_requested.is_connected(_on_pulse_from_requested):
-			Events.advisor_psychic_pulse_from_requested.disconnect(_on_pulse_from_requested)
-	if Events.has_signal(&"advisor_psychic_intensity_requested"):
-		if Events.advisor_psychic_intensity_requested.is_connected(set_sustained_intensity):
-			Events.advisor_psychic_intensity_requested.disconnect(set_sustained_intensity)
+	if Events.advisor_psychic_pulse_requested.is_connected(_on_pulse_requested):
+		Events.advisor_psychic_pulse_requested.disconnect(_on_pulse_requested)
+	if Events.advisor_psychic_pulse_from_requested.is_connected(_on_pulse_from_requested):
+		Events.advisor_psychic_pulse_from_requested.disconnect(_on_pulse_from_requested)
+	if Events.advisor_psychic_intensity_requested.is_connected(set_sustained_intensity):
+		Events.advisor_psychic_intensity_requested.disconnect(set_sustained_intensity)
 
 
 ## Triggers a psychic attack wave that spikes rapidly and decays over [param duration].
@@ -188,14 +185,9 @@ func _ensure_shader_material() -> void:
 func _connect_signals() -> void:
 	if not is_instance_valid(Events):
 		return
-	if Events.has_signal(&"advisor_psychic_pulse_requested"):
-		Utilities.safe_connect(Events.advisor_psychic_pulse_requested, _on_pulse_requested)
-	if Events.has_signal(&"advisor_psychic_pulse_from_requested"):
-		Utilities.safe_connect(
-			Events.advisor_psychic_pulse_from_requested, _on_pulse_from_requested
-		)
-	if Events.has_signal(&"advisor_psychic_intensity_requested"):
-		Utilities.safe_connect(Events.advisor_psychic_intensity_requested, set_sustained_intensity)
+	Utilities.safe_connect(Events.advisor_psychic_pulse_requested, _on_pulse_requested)
+	Utilities.safe_connect(Events.advisor_psychic_pulse_from_requested, _on_pulse_from_requested)
+	Utilities.safe_connect(Events.advisor_psychic_intensity_requested, set_sustained_intensity)
 
 
 ## Handles [signal Events.advisor_psychic_pulse_requested] with UV center, duration, and peak.
@@ -229,5 +221,5 @@ func _on_effect_finished() -> void:
 	if is_instance_valid(_shader_mat):
 		_shader_mat.set_shader_parameter(PARAM_CENTER_UV, DEFAULT_CENTER)
 	pulse_finished.emit()
-	if is_instance_valid(Events) and Events.has_signal(&"advisor_psychic_pulse_finished"):
+	if is_instance_valid(Events):
 		Events.advisor_psychic_pulse_finished.emit()

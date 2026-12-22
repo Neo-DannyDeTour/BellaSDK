@@ -112,26 +112,24 @@ func _connect_signals() -> void:
 		Events.player_zoomed.connect(_on_player_zoomed)
 	if not Events.terminal_mode_toggled.is_connected(_on_terminal_mode_toggled):
 		Events.terminal_mode_toggled.connect(_on_terminal_mode_toggled)
-	if Events.has_signal(&"aim_assist_target_acquired"):
-		if not Events.aim_assist_target_acquired.is_connected(_on_aim_assist_target_acquired):
-			Events.aim_assist_target_acquired.connect(_on_aim_assist_target_acquired)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if not Events.aim_assist_target_acquired.is_connected(_on_aim_assist_target_acquired):
+		Events.aim_assist_target_acquired.connect(_on_aim_assist_target_acquired)
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 
 ## Cleans up event connections on tree exit.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if Events.player_zoomed.is_connected(_on_player_zoomed):
 		Events.player_zoomed.disconnect(_on_player_zoomed)
 	if Events.terminal_mode_toggled.is_connected(_on_terminal_mode_toggled):
 		Events.terminal_mode_toggled.disconnect(_on_terminal_mode_toggled)
-	if Events.has_signal(&"aim_assist_target_acquired"):
-		if Events.aim_assist_target_acquired.is_connected(_on_aim_assist_target_acquired):
-			Events.aim_assist_target_acquired.disconnect(_on_aim_assist_target_acquired)
+	if Events.aim_assist_target_acquired.is_connected(_on_aim_assist_target_acquired):
+		Events.aim_assist_target_acquired.disconnect(_on_aim_assist_target_acquired)
 
 
 ## Loads persisted crosshair visibility preference from [GlobalSettings].

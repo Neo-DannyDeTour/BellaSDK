@@ -413,7 +413,7 @@ func _connect_events() -> void:
 			Events.tts_state_changed.connect(_on_tts_state_changed)
 		if not Events.object_focused.is_connected(_on_object_focused):
 			Events.object_focused.connect(_on_object_focused)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
@@ -425,7 +425,7 @@ func _disconnect_events() -> void:
 			Events.tts_state_changed.disconnect(_on_tts_state_changed)
 		if Events.object_focused.is_connected(_on_object_focused):
 			Events.object_focused.disconnect(_on_object_focused)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 

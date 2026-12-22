@@ -53,12 +53,10 @@ func _exit_tree() -> void:
 	_tween = null
 	if not is_instance_valid(Events):
 		return
-	if Events.has_signal(&"harsh_contrast_pulse_requested"):
-		if Events.harsh_contrast_pulse_requested.is_connected(_on_pulse_requested):
-			Events.harsh_contrast_pulse_requested.disconnect(_on_pulse_requested)
-	if Events.has_signal(&"harsh_contrast_intensity_requested"):
-		if Events.harsh_contrast_intensity_requested.is_connected(_on_intensity_requested):
-			Events.harsh_contrast_intensity_requested.disconnect(_on_intensity_requested)
+	if Events.harsh_contrast_pulse_requested.is_connected(_on_pulse_requested):
+		Events.harsh_contrast_pulse_requested.disconnect(_on_pulse_requested)
+	if Events.harsh_contrast_intensity_requested.is_connected(_on_intensity_requested):
+		Events.harsh_contrast_intensity_requested.disconnect(_on_intensity_requested)
 
 
 ## Triggers a dynamic harsh contrast pulse that flashes in and decays smoothly.
@@ -166,10 +164,8 @@ func _ensure_shader_material() -> void:
 func _connect_signals() -> void:
 	if not is_instance_valid(Events):
 		return
-	if Events.has_signal(&"harsh_contrast_pulse_requested"):
-		Utilities.safe_connect(Events.harsh_contrast_pulse_requested, _on_pulse_requested)
-	if Events.has_signal(&"harsh_contrast_intensity_requested"):
-		Utilities.safe_connect(Events.harsh_contrast_intensity_requested, _on_intensity_requested)
+	Utilities.safe_connect(Events.harsh_contrast_pulse_requested, _on_pulse_requested)
+	Utilities.safe_connect(Events.harsh_contrast_intensity_requested, _on_intensity_requested)
 
 
 ## Handles [signal Events.harsh_contrast_pulse_requested].
@@ -205,5 +201,5 @@ func _set_flash_boost(value: float) -> void:
 func _on_effect_finished() -> void:
 	visible = false
 	pulse_finished.emit()
-	if is_instance_valid(Events) and Events.has_signal(&"harsh_contrast_pulse_finished"):
+	if is_instance_valid(Events):
 		Events.harsh_contrast_pulse_finished.emit()

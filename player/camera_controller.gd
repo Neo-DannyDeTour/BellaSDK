@@ -185,7 +185,7 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.aim_assist_mode_changed, _on_aim_assist_mode_changed)
 	Utilities.safe_connect(Events.aim_assist_amount_changed, _on_aim_assist_amount_changed)
 	Utilities.safe_connect(Events.reduce_motion_toggled, _on_reduce_motion_toggled)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
@@ -195,7 +195,7 @@ func _ready() -> void:
 
 ## Cleans up event listeners when removed from the scene tree.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if not is_instance_valid(Events):
