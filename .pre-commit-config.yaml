@@ -54,6 +54,13 @@ repos:
         pass_filenames: false
         always_run: true
 
+      - id: check-docs-drift
+        name: Check architecture & CI documentation drift
+        entry: python3 tools/scripts/check_docs_drift.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
     hooks:
