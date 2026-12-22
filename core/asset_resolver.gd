@@ -12,6 +12,12 @@ const SILENT_AUDIO_MIX_RATE: int = 22050
 ## Git LFS pointer file header prefix used to detect un-pulled LFS assets on clean clones.
 const LFS_POINTER_HEADER: String = "version https://git-lfs.github.com/"
 
+## Cached existence lookup results keyed by resource path (includes LFS pointer checks).
+static var _asset_exists_cache: Dictionary[String, bool] = {}
+
+## Cached loaded [Resource] instances keyed by resource path.
+static var _resource_cache: Dictionary[String, Resource] = {}
+
 ## Cached fallback [ImageTexture] instances keyed by dimensions and RGBA hex.
 static var _texture_cache: Dictionary[String, Texture2D] = {}
 
@@ -35,11 +41,11 @@ static var _logged_missing_groups: Dictionary[StringName, bool] = {}
 static func has_asset(path: String) -> bool:
 	if path.is_empty():
 		return false
-	if not ResourceLoader.exists(path):
-		return false
-	if _is_lfs_pointer(path):
-		return false
-	return true
+	if _asset_exists_cache.has(path):
+		return _asset_exists_cache[path]
+	var exists: bool = ResourceLoader.exists(path) and not _is_lfs_pointer(path)
+	_asset_exists_cache[path] = exists
+	return exists
 
 
 ## Returns true if [param path] is a small text file starting with the Git LFS pointer header.
@@ -55,12 +61,30 @@ static func _is_lfs_pointer(path: String) -> bool:
 	return first_line.begins_with(LFS_POINTER_HEADER)
 
 
+## Loads and caches [param path] without emitting missing-group logs.
+static func _load_cached_resource(path: String) -> Resource:
+	if path.is_empty():
+		return null
+	if _resource_cache.has(path):
+		var cached: Resource = _resource_cache[path]
+		if cached != null:
+			return cached
+		_resource_cache.erase(path)
+	if not has_asset(path):
+		return null
+	var loaded: Resource = ResourceLoader.load(path)
+	if loaded != null:
+		_resource_cache[path] = loaded
+		return loaded
+	_asset_exists_cache[path] = false
+	return null
+
+
 ## Loads [param path] if present, or logs once for [param group] and returns [code]null[/code].
 static func try_load(path: String, group: StringName = &"external_assets") -> Resource:
-	if has_asset(path):
-		var loaded: Resource = ResourceLoader.load(path)
-		if loaded != null:
-			return loaded
+	var loaded: Resource = _load_cached_resource(path)
+	if loaded != null:
+		return loaded
 	_log_missing_group_once(group, path)
 	return null
 
@@ -136,9 +160,7 @@ static func build_audio_randomizer(
 	var added_count: int = 0
 	for idx: int in range(paths.size()):
 		var asset_path: String = paths[idx]
-		if not has_asset(asset_path):
-			continue
-		var loaded: Resource = ResourceLoader.load(asset_path)
+		var loaded: Resource = _load_cached_resource(asset_path)
 		if _is_playable_audio_stream(loaded):
 			var weight: float = weights[idx] if idx < weights.size() else 1.0
 			randomizer.add_stream(-1, loaded as AudioStream, weight)
@@ -276,8 +298,10 @@ static func has_logged_missing_group(group: StringName) -> bool:
 	return _logged_missing_groups.has(group)
 
 
-## Clears all cached procedural fallback resources and extracted glTF meshes.
+## Clears all cached existence checks, loaded resources, procedural fallbacks, and glTF meshes.
 static func clear_cache() -> void:
+	_asset_exists_cache.clear()
+	_resource_cache.clear()
 	_texture_cache.clear()
 	_material_cache.clear()
 	_mesh_cache.clear()

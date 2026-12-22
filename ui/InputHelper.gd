@@ -20,6 +20,9 @@ const JOYPAD_AXIS_ID_LIMIT: int = 400000
 ## Cached textures mapped to avoid redundant lookups at 60 FPS.
 var _icon_cache: Dictionary[String, Texture2D] = {}
 
+## Cached missing icon filenames to skip repeated disk lookups on misses.
+var _missing_icon_cache: Dictionary[String, bool] = {}
+
 
 ## Resolves an [InputEvent] to a matching default Kenney prompt icon texture.
 func get_event_icon(event: InputEvent) -> Texture2D:
@@ -107,13 +110,22 @@ func get_event_icon(event: InputEvent) -> Texture2D:
 	for file_name: String in possible_filenames:
 		if _icon_cache.has(file_name):
 			return _icon_cache[file_name]
+		if _missing_icon_cache.has(file_name):
+			continue
 		var res: Resource = AssetResolver.try_load(ICON_BASE_PATH + file_name, &"ui_input_prompts")
 		if res is Texture2D:
 			var tex: Texture2D = res as Texture2D
 			_icon_cache[file_name] = tex
 			return tex
+		_missing_icon_cache[file_name] = true
 
 	return null
+
+
+## Clears cached icon textures and negative icon lookup entries.
+func clear_cache() -> void:
+	_icon_cache.clear()
+	_missing_icon_cache.clear()
 
 
 ## Formats any [InputEvent] into a concise human-readable prompt label.
