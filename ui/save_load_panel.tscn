@@ -2,6 +2,88 @@
 
 [ext_resource type="Script" uid="uid://bv7v1wblts54y" path="res://ui/save_load_panel.gd" id="1_ifwmm"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_modal"]
+bg_color = Color(0.0705882, 0.0745098, 0.0862745, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.345098, 0.254902, 0.25098, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+shadow_color = Color(0, 0, 0, 0.65)
+shadow_size = 18
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_normal"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+bg_color = Color(0.105882, 0.105882, 0.121569, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.345098, 0.254902, 0.25098, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_hover"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+bg_color = Color(0.545098, 0.117647, 0.141176, 0.22)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.545098, 0.117647, 0.141176, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_disabled"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+bg_color = Color(0.0862745, 0.0862745, 0.0980392, 0.7)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.19, 0.19, 0.7)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_error_banner"]
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
+bg_color = Color(0.545098, 0.117647, 0.141176, 0.2)
+border_width_left = 4
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.576471, 0, 0.0392157, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxLine" id="StyleBoxLine_header_sep"]
+color = Color(0.345098, 0.254902, 0.25098, 1)
+thickness = 1
+
 [node name="SaveLoadPanel" type="Panel" unique_id=1719296314]
 visible = false
 anchors_preset = -1
@@ -11,6 +93,7 @@ anchor_right = 0.92
 anchor_bottom = 0.92
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
 script = ExtResource("1_ifwmm")
 
 [node name="MarginContainer" type="MarginContainer" parent="." unique_id=1815836209]
@@ -20,13 +103,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 24
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 24
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 28
 
 [node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer" unique_id=957529261]
 layout_mode = 2
+theme_override_constants/separation = 16
 
 [node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/VBoxContainer" unique_id=1526560678]
 layout_mode = 2
@@ -34,6 +118,8 @@ layout_mode = 2
 [node name="SaveLoadTitle" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1653546332]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_color = Color(0.890196, 0.886275, 0.901961, 1)
+theme_override_font_sizes/font_size = 34
 text = "SAVE GAME"
 
 [node name="Control" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1721800097]
@@ -42,16 +128,69 @@ size_flags_horizontal = 3
 
 [node name="CloseSaveMenuButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1490033104]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 36)
 layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.890196, 0.886275, 0.901961, 1)
+theme_override_styles/normal = SubResource("StyleBoxFlat_button_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
 text = "Back"
+
+[node name="HeaderSeparator" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=1954208112]
+layout_mode = 2
+theme_override_styles/separator = SubResource("StyleBoxLine_header_sep")
 
 [node name="CreateNewSaveButton" type="Button" parent="MarginContainer/VBoxContainer" unique_id=1828245050]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
+theme_override_colors/font_color = Color(0.890196, 0.886275, 0.901961, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_button_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_button_disabled")
 text = "+ CREATE NEW SAVE"
 
+[node name="StatusBanner" type="PanelContainer" parent="MarginContainer/VBoxContainer" unique_id=1448201933]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_error_banner")
+
+[node name="StatusHBox" type="HBoxContainer" parent="MarginContainer/VBoxContainer/StatusBanner" unique_id=1774029182]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StatusLabel" type="Label" parent="MarginContainer/VBoxContainer/StatusBanner/StatusHBox" unique_id=1892347611]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.705882, 0.670588, 1)
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="DismissStatusButton" type="Button" parent="MarginContainer/VBoxContainer/StatusBanner/StatusHBox" unique_id=1902348712]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 28)
+layout_mode = 2
+size_flags_vertical = 4
+flat = true
+text = "X"
+
+[node name="EmptyStateLabel" type="Label" parent="MarginContainer/VBoxContainer" unique_id=1583920147]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.87451, 0.74902, 0.741176, 0.85)
+theme_override_font_sizes/font_size = 18
+text = "No saved games found."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
 [node name="ScrollContainer" type="ScrollContainer" parent="MarginContainer/VBoxContainer" unique_id=1986193705]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 follow_focus = true
@@ -61,21 +200,10 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 14
 
-[node name="SaveListContainer" type="VBoxContainer" parent="." unique_id=1381065982]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="SaveSlotTemplate" type="HBoxContainer" parent="SaveListContainer" unique_id=2032570648]
+[node name="ConfirmActionDialog" type="ConfirmationDialog" parent="." unique_id=1662910455]
 unique_name_in_owner = true
-layout_mode = 2
-
-[node name="SaveNameLabel" type="Label" parent="SaveListContainer/SaveSlotTemplate" unique_id=1718199573]
-layout_mode = 2
-
-[node name="LoadButton" type="Button" parent="SaveListContainer/SaveSlotTemplate" unique_id=1298628787]
-layout_mode = 2
-
-[node name="DeleteButton" type="Button" parent="SaveListContainer/SaveSlotTemplate" unique_id=1462589503]
-layout_mode = 2
+initial_position = 2
+size = Vector2i(420, 140)
+dialog_autowrap = true

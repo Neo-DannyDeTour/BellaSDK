@@ -4,8 +4,26 @@ extends Node
 ## Emitted when save sequence finishes writing to disk.
 signal save_completed
 
+## Emitted when a save write fails due to disk or serialization errors.
+signal save_failed(reason: String)
+
+## Emitted when a save file is successfully loaded and applied.
+signal load_completed(base_path: String)
+
+## Emitted when loading or validating a save file fails.
+signal load_failed(reason: String)
+
+## Emitted when a save slot and its associated files are deleted from disk.
+signal save_deleted(base_path: String)
+
+## Emitted when deleting a save slot fails.
+signal delete_failed(reason: String)
+
 ## Emitted on the main thread when a background load validation task finishes.
 signal load_task_finished(request_id: int)
+
+## Emitted on the main thread when a background write task is reaped (success or failure).
+signal write_task_finished(base_path: String)
 
 ## Encryption password string for binary save payloads.
 const ENCRYPTION_KEY: String = "bella_sec_v1_99238"
@@ -223,23 +241,48 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 		if not thumb_img.is_empty():
 			_process_and_save_thumbnail(thumb_img, base_path)
 
-	_threaded_write_data(dat_path, state_data, saved_nodes_count)
+	var dat_ok: bool = _threaded_write_data(dat_path, state_data, saved_nodes_count)
+	if not dat_ok:
+		_on_save_task_finished.call_deferred(base_path, false, "Unable to write save data to disk.")
+		return
 
 	var payload_checksum: String = compute_file_sha256(dat_path)
-	_write_metadata_file(meta_path, display_name, timestamp, is_fav, level_path, payload_checksum)
+	if payload_checksum.is_empty():
+		_on_save_task_finished.call_deferred(
+			base_path, false, "Unable to compute save file checksum."
+		)
+		return
 
-	_on_save_task_finished.call_deferred(base_path)
+	var meta_ok: bool = _write_metadata_file(
+		meta_path, display_name, timestamp, is_fav, level_path, payload_checksum
+	)
+	if not meta_ok:
+		_on_save_task_finished.call_deferred(
+			base_path, false, "Unable to write save metadata to disk."
+		)
+		return
+
+	_on_save_task_finished.call_deferred(base_path, true, "")
 
 
-## Reaps completed write task on main thread, emits [signal save_completed], and runs queued jobs.
-func _on_save_task_finished(base_path: String) -> void:
+## Reaps completed write task on main thread, emits result signal, and runs queued jobs.
+func _on_save_task_finished(
+	base_path: String, success: bool = true, error_reason: String = ""
+) -> void:
 	if _active_write_tasks.has(base_path):
 		var task_id: int = int(_active_write_tasks[base_path])
 		WorkerThreadPool.wait_for_task_completion(task_id)
 		_active_write_tasks.erase(base_path)
 
-	print("SaveManager: Save complete. Emitting signal.")
-	save_completed.emit()
+	write_task_finished.emit(base_path)
+
+	if success:
+		print("SaveManager: Save complete. Emitting signal.")
+		save_completed.emit()
+	else:
+		var reason: String = error_reason if not error_reason.is_empty() else "Save failed."
+		push_warning("SaveManager: Save failed: " + reason)
+		save_failed.emit(reason)
 
 	if _pending_write_jobs.has(base_path):
 		var queue_raw: Variant = _pending_write_jobs[base_path]
@@ -272,7 +315,7 @@ func _write_metadata_file(
 	fav: bool,
 	level_path: String,
 	payload_checksum: String
-) -> void:
+) -> bool:
 	var meta_dict: Dictionary = {
 		"name": display_name,
 		"timestamp": time_str,
@@ -284,15 +327,20 @@ func _write_metadata_file(
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(meta_dict))
+		var write_err: Error = file.get_error()
 		file.close()
-	else:
-		push_error("SaveManager: Failed metadata write: " + path)
+		if write_err != OK:
+			push_error("SaveManager: Metadata write I/O error: " + path)
+			return false
+		return true
+	push_error("SaveManager: Failed metadata write: " + path)
+	return false
 
 
 ## Encodes slot metadata dictionary with payload checksum into JSON file on disk.
 func _write_metadata(
 	path: String, display_name: String, time_str: String, fav: bool, dat_path: String = ""
-) -> void:
+) -> bool:
 	var current_scene_path: String = ""
 	var current_scene: Node = get_tree().current_scene
 	if current_scene:
@@ -302,7 +350,9 @@ func _write_metadata(
 	if dat_path != "":
 		payload_checksum = compute_file_sha256(dat_path)
 
-	_write_metadata_file(path, display_name, time_str, fav, current_scene_path, payload_checksum)
+	return _write_metadata_file(
+		path, display_name, time_str, fav, current_scene_path, payload_checksum
+	)
 
 
 ## Collects and deep-copies data from all nodes in the saveable group on the main thread.
@@ -325,24 +375,29 @@ func _collect_game_state() -> Dictionary:
 
 
 ## Collects data from saveable group and writes encrypted payload to disk.
-func _write_game_state(path: String) -> void:
+func _write_game_state(path: String) -> bool:
 	var snapshot: Dictionary = _collect_game_state()
 	var thread_safe_state: Dictionary = snapshot.get("state", {})
 	var saved_nodes_count: int = int(snapshot.get("count", 0))
-	_threaded_write_data(path, thread_safe_state, saved_nodes_count)
+	return _threaded_write_data(path, thread_safe_state, saved_nodes_count)
 
 
 ## Writes encrypted binary game state dictionary to disk.
-func _threaded_write_data(path: String, data: Dictionary, count: int) -> void:
+func _threaded_write_data(path: String, data: Dictionary, count: int) -> bool:
 	var file: FileAccess = FileAccess.open_encrypted_with_pass(
 		path, FileAccess.WRITE, ENCRYPTION_KEY
 	)
 	if file:
 		file.store_var(data)
+		var write_err: Error = file.get_error()
 		file.close()
+		if write_err != OK:
+			push_error("SaveManager: Encrypted write I/O error: " + path)
+			return false
 		print("SaveManager: Game state saved. Count: ", count)
-	else:
-		push_error("SaveManager: Encrypted write failed: " + path)
+		return true
+	push_error("SaveManager: Encrypted write failed: " + path)
+	return false
 
 
 ## Verifies the 4-byte Godot encrypted file magic header before decryption.
@@ -361,12 +416,18 @@ func _has_encrypted_magic(path: String) -> bool:
 ## Reads, decrypts, and validates binary state file without touching SceneTree (thread-safe).
 func _read_and_validate_state_file(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
-		return {"ok": false, "warning": "SaveManager: Target save missing: " + path, "state": {}}
+		return {
+			"ok": false,
+			"warning": "SaveManager: Target save missing: " + path,
+			"reason": "Save data file is missing.",
+			"state": {}
+		}
 
 	if not _has_encrypted_magic(path):
 		return {
 			"ok": false,
 			"warning": "SaveManager: Unrecognized or unencrypted save header: " + path,
+			"reason": "Save file is corrupted (invalid header).",
 			"state": {}
 		}
 
@@ -377,6 +438,7 @@ func _read_and_validate_state_file(path: String) -> Dictionary:
 		return {
 			"ok": false,
 			"warning": "SaveManager: Failed opening encrypted save file: " + path,
+			"reason": "Unable to decrypt save file.",
 			"state": {}
 		}
 
@@ -387,15 +449,20 @@ func _read_and_validate_state_file(path: String) -> Dictionary:
 		return {
 			"ok": false,
 			"warning": "SaveManager: Corrupted or invalid state data structure in: " + path,
+			"reason": "Save file is corrupted or incompatible.",
 			"state": {}
 		}
 
 	var total_state: Dictionary = loaded_data if loaded_data is Dictionary else {}
-	return {"ok": true, "warning": "", "state": total_state}
+	return {"ok": true, "warning": "", "reason": "", "state": total_state}
 
 
 ## Applies a validated state dictionary to matching nodes in the active scene tree.
-func _apply_game_state(total_state: Dictionary) -> void:
+func _apply_game_state(total_state: Dictionary) -> bool:
+	if not validate_state_dictionary(total_state):
+		push_warning("SaveManager: Refused to apply invalid state dictionary.")
+		return false
+
 	var loaded_nodes_count: int = 0
 
 	for node_path_str: String in total_state.keys():
@@ -412,20 +479,21 @@ func _apply_game_state(total_state: Dictionary) -> void:
 			push_warning("SaveManager: Node missing from tree: " + node_path_str)
 
 	print("SaveManager: Restored nodes count: ", loaded_nodes_count)
+	return true
 
 
 ## Reads encrypted file and applies state back to nodes.
-func _load_game_state(path: String) -> void:
+func _load_game_state(path: String) -> bool:
 	var result: Dictionary = _read_and_validate_state_file(path)
 	if not bool(result.get("ok", false)):
 		var warning_msg: String = str(result.get("warning", ""))
 		if not warning_msg.is_empty():
 			push_warning(warning_msg)
-		return
+		return false
 
 	var raw_state: Variant = result.get("state", {})
 	var total_state: Dictionary = raw_state if raw_state is Dictionary else {}
-	_apply_game_state(total_state)
+	return _apply_game_state(total_state)
 
 
 ## Returns parsed and sorted metadata list for all discovered save files.
@@ -499,24 +567,76 @@ func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> v
 		)
 
 
+## Strips known save file extensions to produce a normalized base path.
+func _normalize_base_path(base_path: String) -> String:
+	var clean_base: String = base_path.strip_edges()
+	for ext: String in [".meta", ".dat", ".webp", ".save"]:
+		if clean_base.ends_with(ext):
+			clean_base = clean_base.left(-ext.length())
+			break
+	return clean_base
+
+
+## Deletes a save slot's .dat, .meta, and .webp files and emits result signals.
+func delete_save(base_path: String) -> bool:
+	var clean_base: String = _normalize_base_path(base_path)
+	if clean_base.is_empty():
+		var empty_reason: String = "Invalid save path."
+		delete_failed.emit(empty_reason)
+		return false
+
+	var target_paths: Array[String] = []
+	for ext: String in [".dat", ".meta", ".webp"]:
+		var candidate: String = clean_base + ext
+		if FileAccess.file_exists(candidate):
+			target_paths.append(candidate)
+
+	if target_paths.is_empty():
+		var missing_reason: String = "Save file not found on disk."
+		delete_failed.emit(missing_reason)
+		return false
+
+	for file_path: String in target_paths:
+		var err: Error = DirAccess.remove_absolute(file_path)
+		if err != OK:
+			var remove_reason: String = "Failed to delete save file: " + file_path.get_file()
+			push_error("SaveManager: " + remove_reason + " (" + str(err) + ")")
+			delete_failed.emit(remove_reason)
+			return false
+
+	print("SaveManager: Deleted save slot: ", clean_base)
+	save_deleted.emit(clean_base)
+	return true
+
+
 ## Performs off-thread metadata parsing, SHA-256 check, header probe, and dat decryption.
 func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 	var meta_path: String = clean_base + ".meta"
 	var dat_path: String = clean_base + ".dat"
 
 	if not FileAccess.file_exists(meta_path) or not FileAccess.file_exists(dat_path):
-		return {"ok": false, "warning": "SaveManager: Missing save file set for: " + clean_base}
+		return {
+			"ok": false,
+			"warning": "SaveManager: Missing save file set for: " + clean_base,
+			"reason": "Save file is missing or incomplete."
+		}
 
 	var file: FileAccess = FileAccess.open(meta_path, FileAccess.READ)
 	if not file:
-		return {"ok": false, "warning": ""}
+		return {
+			"ok": false,
+			"warning": "SaveManager: Failed opening metadata file: " + meta_path,
+			"reason": "Unable to read save metadata."
+		}
 	var raw_text: String = file.get_as_text()
 	file.close()
 
 	var parsed: Variant = JSON.parse_string(raw_text)
 	if not (parsed is Dictionary):
 		return {
-			"ok": false, "warning": "SaveManager: Invalid metadata JSON schema in: " + meta_path
+			"ok": false,
+			"warning": "SaveManager: Invalid metadata JSON schema in: " + meta_path,
+			"reason": "Save metadata is corrupted (invalid JSON)."
 		}
 	var meta_data: Dictionary = parsed if parsed is Dictionary else {}
 
@@ -524,7 +644,8 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 	if expected_checksum.is_empty():
 		return {
 			"ok": false,
-			"warning": "SaveManager: Missing or empty checksum in metadata: " + meta_path
+			"warning": "SaveManager: Missing or empty checksum in metadata: " + meta_path,
+			"reason": "Save file is corrupted (missing checksum)."
 		}
 
 	var actual_checksum: String = compute_file_sha256(dat_path)
@@ -532,14 +653,16 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 		return {
 			"ok": false,
 			"warning":
-			"SaveManager: Checksum mismatch. Save file tampered or corrupted: " + dat_path
+			"SaveManager: Checksum mismatch. Save file tampered or corrupted: " + dat_path,
+			"reason": "Save file is corrupted or has been tampered with."
 		}
 
 	var level_path: String = str(meta_data.get("level_path", ""))
 	if not is_valid_level_path(level_path):
 		return {
 			"ok": false,
-			"warning": "SaveManager: Rejected invalid or external level_path: " + level_path
+			"warning": "SaveManager: Rejected invalid or external level_path: " + level_path,
+			"reason": "Save file references an invalid level."
 		}
 
 	var state_result: Dictionary = _read_and_validate_state_file(dat_path)
@@ -547,7 +670,11 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 		return state_result
 
 	return {
-		"ok": true, "warning": "", "level_path": level_path, "state": state_result.get("state", {})
+		"ok": true,
+		"warning": "",
+		"reason": "",
+		"level_path": level_path,
+		"state": state_result.get("state", {})
 	}
 
 
@@ -571,14 +698,10 @@ func _on_load_task_completed(request_id: int, result: Dictionary) -> void:
 ## Validates and decrypts save off-thread, switches scene via SceneTransition, and restores state.
 func load_save_game(base_path: String) -> void:
 	print("SaveManager: Loading game from base path: ", base_path)
-	var clean_base: String = base_path
-	for ext: String in [".meta", ".dat", ".webp", ".save"]:
-		if clean_base.ends_with(ext):
-			clean_base = clean_base.left(-ext.length())
-			break
+	var clean_base: String = _normalize_base_path(base_path)
 
 	while _active_write_tasks.has(clean_base) or _pending_write_jobs.has(clean_base):
-		await save_completed
+		await write_task_finished
 
 	var request_id: int = _next_load_request_id
 	_next_load_request_id += 1
@@ -599,6 +722,10 @@ func load_save_game(base_path: String) -> void:
 		var warning_msg: String = str(result.get("warning", ""))
 		if not warning_msg.is_empty():
 			push_warning(warning_msg)
+		var reason: String = str(result.get("reason", ""))
+		if reason.is_empty():
+			reason = "Unable to load save file."
+		load_failed.emit(reason)
 		return
 
 	var level_path: String = str(result.get("level_path", ""))
@@ -615,43 +742,53 @@ func load_save_game(base_path: String) -> void:
 			and scene_transition.has_method(&"change_scene_to_file")
 			and scene_transition.has_signal(&"scene_swapped")
 		):
-			await _transition_and_apply_state(scene_transition, level_path, state_data)
+			await _transition_and_apply_state(scene_transition, clean_base, level_path, state_data)
 			return
 
 		var err: Error = get_tree().change_scene_to_file(level_path)
 		if err != OK:
 			push_error("SaveManager: Failed changing scene to: " + level_path)
+			load_failed.emit("Failed to load level scene: " + level_path)
 			return
 
 		await get_tree().process_frame
 		await get_tree().process_frame
 
-	_apply_game_state(state_data)
+	if not _apply_game_state(state_data):
+		load_failed.emit("Failed to restore saved game state.")
+		return
+
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	load_completed.emit(clean_base)
 
 
 ## Transitions to [param level_path] via [SceneTransition] and restores state before fade-in.
 func _transition_and_apply_state(
-	scene_transition: Node, level_path: String, state_data: Dictionary
+	scene_transition: Node, clean_base: String, level_path: String, state_data: Dictionary
 ) -> void:
 	if scene_transition.has_method(&"get_state") and int(scene_transition.call(&"get_state")) != 0:
 		push_error("SaveManager: SceneTransition busy, failed changing scene to: " + level_path)
+		load_failed.emit("Cannot load save while another transition is in progress.")
 		return
 
 	var state_box: Dictionary = {"done": false}
 	var on_swapped: Callable = func(swapped_path: String) -> void:
 		if swapped_path != level_path:
 			return
-		_apply_game_state(state_data)
-		get_tree().paused = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if _apply_game_state(state_data):
+			get_tree().paused = false
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			load_completed.emit(clean_base)
+		else:
+			load_failed.emit("Failed to restore saved game state.")
 		state_box["done"] = true
 
 	var on_failed: Callable = func(failed_path: String, _reason: String = "") -> void:
 		if failed_path != level_path:
 			return
 		push_error("SaveManager: Failed changing scene to: " + level_path)
+		load_failed.emit("Failed to load level scene: " + level_path)
 		state_box["done"] = true
 
 	scene_transition.connect(&"scene_swapped", on_swapped)

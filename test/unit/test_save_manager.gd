@@ -28,23 +28,26 @@ class MockSaveManager:
 	## Simulates writing metadata without touching disk.
 	func _write_metadata(
 		_path: String, _display_name: String, _time_str: String, _fav: bool, _dat_path: String = ""
-	) -> void:
+	) -> bool:
 		print("TestSaveManager: Mock _write_metadata() called.")
 		write_metadata_called = true
+		return true
 
 	## Simulates threaded disk writing.
-	func _threaded_write_data(_path: String, _data: Dictionary, _count: int) -> void:
+	func _threaded_write_data(_path: String, _data: Dictionary, _count: int) -> bool:
 		print("TestSaveManager: Mock _threaded_write_data() called.")
 		thread_write_data_called = true
+		return true
 
 	## Returns mocked save data instead of accessing user:// directory.
 	func get_all_saves() -> Array[Dictionary]:
 		return mock_saves
 
 	## Intercepts loading game state from a path.
-	func _load_game_state(_path: String) -> void:
+	func _load_game_state(_path: String) -> bool:
 		print("TestSaveManager: Mock _load_game_state() called.")
 		read_game_state_called = true
+		return true
 
 	## Checks if any saves exist in the mock storage.
 	func has_saves() -> bool:
@@ -93,8 +96,48 @@ func test_sort_saves() -> void:
 	assert_true(save_manager._sort_saves(c, a), "C ID is higher, C should come first.")
 
 
-## Verifies loading game state calls internal interceptor.
+## Verifies loading game state calls internal interceptor and returns bool.
 func test_load_save_game() -> void:
 	print("TestSaveManager: test_load_save_game() called.")
-	save_manager._load_game_state("dummy_path")
+	var ok: bool = save_manager._load_game_state("dummy_path")
+	assert_true(ok, "_load_game_state should return true when intercepted.")
 	assert_true(save_manager.read_game_state_called, "_load_game_state should be intercepted.")
+
+
+## Verifies SaveManager exposes all result and error signals.
+func test_result_signals_exist() -> void:
+	assert_true(save_manager.has_signal(&"save_completed"))
+	assert_true(save_manager.has_signal(&"save_failed"))
+	assert_true(save_manager.has_signal(&"load_completed"))
+	assert_true(save_manager.has_signal(&"load_failed"))
+	assert_true(save_manager.has_signal(&"save_deleted"))
+	assert_true(save_manager.has_signal(&"delete_failed"))
+
+
+## Verifies delete_save removes .dat, .meta, and .webp files and emits save_deleted.
+func test_delete_save_removes_all_files_and_emits_signal() -> void:
+	var sid: String = "delete_unit_" + str(Time.get_ticks_usec())
+	var base_path: String = save_manager.SAVES_DIR + "save_" + sid
+	for ext: String in [".dat", ".meta", ".webp"]:
+		var f: FileAccess = FileAccess.open(base_path + ext, FileAccess.WRITE)
+		assert_not_null(f, "Test file %s should be created." % (base_path + ext))
+		f.store_string("dummy")
+		f.close()
+
+	watch_signals(save_manager)
+	var deleted: bool = save_manager.delete_save(base_path)
+	assert_true(deleted, "delete_save should return true when files are removed.")
+	assert_signal_emitted_with_parameters(save_manager, "save_deleted", [base_path])
+	assert_false(FileAccess.file_exists(base_path + ".dat"), ".dat must be deleted.")
+	assert_false(FileAccess.file_exists(base_path + ".meta"), ".meta must be deleted.")
+	assert_false(FileAccess.file_exists(base_path + ".webp"), ".webp must be deleted.")
+
+
+## Verifies delete_save emits delete_failed and returns false for missing files.
+func test_delete_save_missing_emits_delete_failed() -> void:
+	var missing_base: String = save_manager.SAVES_DIR + "save_nonexistent_9999999"
+	watch_signals(save_manager)
+	var deleted: bool = save_manager.delete_save(missing_base)
+	assert_false(deleted, "delete_save should return false when no files exist.")
+	assert_signal_emitted(save_manager, "delete_failed")
+	assert_signal_not_emitted(save_manager, "save_deleted")

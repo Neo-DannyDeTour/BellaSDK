@@ -247,6 +247,7 @@ func _return_to_main_buttons() -> void:
 		save_load_panel.visible = false
 	if is_instance_valid(settings_search):
 		settings_search.hide_search_results()
+	_check_game_context()
 	if visible and is_instance_valid(main_buttons) and is_instance_valid(UIFocusManager):
 		UIFocusManager.restore_previous_focus(main_buttons)
 
@@ -355,24 +356,29 @@ func _on_options_pressed() -> void:
 ## Opens the save/load menu overlay for saving.
 func _on_save_pressed() -> void:
 	print("UI: Player clicked Save Game.")
-	_open_save_load_panel(save_button)
+	_open_save_load_panel(save_button, true)
 
 
-## Opens the save/load menu overlay.
+## Opens the save/load menu overlay for loading.
 func _on_load_pressed() -> void:
 	print("UI: Player clicked Load Game.")
-	_open_save_load_panel(load_button)
+	_open_save_load_panel(load_button, false)
 
 
 ## Transitions to the save/load panel while recording [param trigger_button] in focus history.
-func _open_save_load_panel(trigger_button: Control) -> void:
+func _open_save_load_panel(trigger_button: Control, is_save_mode: bool = false) -> void:
 	if is_instance_valid(UIFocusManager):
 		UIFocusManager.push_current_focus(trigger_button)
 	_set_main_menu_visible(false)
 	if is_instance_valid(options_menu_container):
 		options_menu_container.visible = false
 	if is_instance_valid(save_load_panel):
-		save_load_panel.visible = true
+		if is_save_mode and save_load_panel.has_method(&"open_save_mode"):
+			save_load_panel.call(&"open_save_mode")
+		elif not is_save_mode and save_load_panel.has_method(&"open_load_mode"):
+			save_load_panel.call(&"open_load_mode")
+		else:
+			save_load_panel.visible = true
 
 
 ## Flushes pending preferences to disk and cleanly terminates the application.
@@ -447,6 +453,14 @@ func _input(event: InputEvent) -> void:
 				settings_search.hide_search_results()
 				get_viewport().set_input_as_handled()
 				return
+
+		if (
+			is_instance_valid(save_load_panel)
+			and save_load_panel.visible
+			and save_load_panel.has_method(&"has_open_dialog")
+			and bool(save_load_panel.call(&"has_open_dialog"))
+		):
+			return
 
 		if options_menu_container.visible or save_load_panel.visible:
 			print("UI: Cancel input caught -> Returning to main view.")

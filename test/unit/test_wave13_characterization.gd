@@ -331,7 +331,7 @@ func test_notification_hud_contracts() -> void:
 	assert_eq(warning_label.text, "Alert!")
 
 
-## Verifies save/load panel constants, template hiding, and filename validation.
+## Verifies save/load panel constants, mode helpers, and dynamic SaveSlot UI nodes.
 func test_save_load_panel_contracts() -> void:
 	assert_eq(SAVE_LOAD_PANEL_SCRIPT.SAVES_DIR, "user://saves/")
 
@@ -339,12 +339,13 @@ func test_save_load_panel_contracts() -> void:
 	assert_not_null(panel)
 	add_child_autofree(panel)
 
-	var template: Control = panel.get_node_or_null("%SaveSlotTemplate") as Control
-	assert_not_null(template)
-	assert_false(template.visible)
-	assert_true(bool(panel.call(&"_is_valid_save_filename", "slot_01.save")))
-	assert_false(bool(panel.call(&"_is_valid_save_filename", "../hack.save")))
-	assert_false(bool(panel.call(&"_is_valid_save_filename", "slot_01.txt")))
+	assert_null(panel.get_node_or_null("%SaveSlotTemplate"))
+	assert_not_null(panel.get_node_or_null("%SaveListContainer"))
+	assert_not_null(panel.get_node_or_null("%StatusBanner"))
+	assert_not_null(panel.get_node_or_null("%EmptyStateLabel"))
+	assert_not_null(panel.get_node_or_null("%ConfirmActionDialog"))
+	assert_true(panel.has_method(&"open_save_mode"))
+	assert_true(panel.has_method(&"open_load_mode"))
 
 
 ## Verifies [AccessibilitySubsAudioSection] constants and external sync helpers.
