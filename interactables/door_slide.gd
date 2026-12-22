@@ -13,11 +13,33 @@ var is_open: bool = false
 var player_detected: bool = false
 ## Flags whether an open command was issued while the door was still closing.
 var pending_open: bool = false
+## Tracks whether an external [OutputTransmitter3D] is currently holding the door open.
+var _is_powered: bool = false
 
 ## Handles the actual spatial movement of the door meshes.
 @onready var anim_player: AnimationPlayer = $Anim
 ## Delays the door closing automatically if the player steps out of the zone briefly.
 @onready var close_timer: Timer = $CloseTimer
+
+
+## Opens the door when energized by an [OutputTransmitter3D] or power source.
+func power_on() -> void:
+	_is_powered = true
+	if is_instance_valid(close_timer):
+		close_timer.stop()
+	if not is_open and not is_moving:
+		open()
+	elif is_moving:
+		pending_open = true
+
+
+## Closes the door when de-energized by an [OutputTransmitter3D] unless a player is inside.
+func power_off() -> void:
+	_is_powered = false
+	if is_open and not is_moving and not player_detected:
+		close()
+	elif is_moving:
+		pending_open = false
 
 
 ## Opens the door if a player steps into the interaction bounds.
@@ -36,14 +58,18 @@ func _on_detector_body_entered(body: Node3D) -> void:
 ## [param body]: The 3D physics node that exited the area.
 func _on_detector_body_exited(body: Node3D) -> void:
 	if body.is_in_group("player") and is_open and not is_moving:
-		close_timer.start()
-		close()
 		player_detected = false
 		pending_open = false
+		if not _is_powered:
+			close_timer.start()
+			close()
 
 
 ## Triggers the animation to open the door, waiting for completion before updating internal states.
 func open() -> void:
+	if not is_instance_valid(anim_player):
+		is_open = true
+		return
 	is_moving = true
 	anim_player.play("Open")
 	await anim_player.animation_finished
@@ -51,14 +77,17 @@ func open() -> void:
 	is_moving = false
 	print("OPEN")
 
-	if close_timer.time_left > 0:
+	if (is_instance_valid(close_timer) and close_timer.time_left > 0) or _is_powered:
 		pass
-	elif close_timer.time_left == 0 and not player_detected:
+	elif (not is_instance_valid(close_timer) or close_timer.time_left == 0) and not player_detected:
 		close()
 
 
 ## Reverses the animation to close the door, checking for pending reopen requests afterward.
 func close() -> void:
+	if not is_instance_valid(anim_player):
+		is_open = false
+		return
 	is_moving = true
 	anim_player.play_backwards("Open")
 	await anim_player.animation_finished
@@ -67,6 +96,6 @@ func close() -> void:
 	pending_open = false
 	print("CLOSE")
 
-	if pending_open or player_detected:
+	if pending_open or player_detected or _is_powered:
 		open()
 		pending_open = false

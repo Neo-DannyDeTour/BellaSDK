@@ -16,9 +16,11 @@ var gizmo_plugin: EventSequencerGizmoPlugin = null
 func _enter_tree() -> void:
 	print("EventSequencerPlugin: Entering tree.")
 	dock_instance = EventSequencerDock.new()
+	dock_instance.set_undo_redo(get_undo_redo())
 	add_control_to_bottom_panel(dock_instance, PANEL_TITLE)
 
 	gizmo_plugin = EventSequencerGizmoPlugin.new()
+	dock_instance.set_gizmo_plugin(gizmo_plugin)
 	add_node_3d_gizmo_plugin(gizmo_plugin)
 
 
@@ -30,29 +32,38 @@ func _exit_tree() -> void:
 		gizmo_plugin = null
 
 	if is_instance_valid(dock_instance):
+		dock_instance.set_gizmo_plugin(null)
+		dock_instance.set_undo_redo(null)
 		remove_control_from_bottom_panel(dock_instance)
 		dock_instance.queue_free()
 
 
-## Returns true when [param object] is an [EventSequenceTrigger].
+## Returns true when [param object] is a [Node3D] (trigger or potential link target).
 func _handles(object: Object) -> bool:
-	return object is EventSequenceTrigger
+	return object is Node3D
 
 
-## Passes selected [EventSequenceTrigger] to [member dock_instance] and refreshes 3D gizmos.
+## Passes selected [EventSequenceTrigger] or target [Node3D] to [member dock_instance] and refreshes gizmos.
 func _edit(object: Object) -> void:
-	var trigger: EventSequenceTrigger = object as EventSequenceTrigger
-	if is_instance_valid(dock_instance):
+	if not is_instance_valid(dock_instance):
+		return
+	if object is EventSequenceTrigger:
+		var trigger: EventSequenceTrigger = object as EventSequenceTrigger
 		dock_instance.inspect_trigger(trigger)
-	if is_instance_valid(trigger):
 		trigger.update_gizmos()
+	elif object is Node3D:
+		var node_3d: Node3D = object as Node3D
+		dock_instance.inspect_node(node_3d)
+	else:
+		dock_instance.inspect_node(null)
 
 
-## Shows bottom panel when selecting an [EventSequenceTrigger] and hides on deselect.
+## Shows bottom panel when selecting an [EventSequenceTrigger] or a node with incoming links.
 func _make_visible(visible: bool) -> void:
 	if not is_instance_valid(dock_instance):
 		return
 	if visible:
-		make_bottom_panel_item_visible(dock_instance)
+		if dock_instance.should_auto_show():
+			make_bottom_panel_item_visible(dock_instance)
 	elif dock_instance.is_visible_in_tree():
 		hide_bottom_panel()
