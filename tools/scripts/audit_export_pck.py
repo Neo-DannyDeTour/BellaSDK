@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audit exported Godot 4 .pck archives for forbidden non-runtime paths.
 
-Parses Godot 4 PCK format version 2 and version 3 headers (standalone or
+Parses Godot 4 PCK format version 2, 3, and 4 headers (standalone or
 embedded) and fails with exit code 1 if any packed entry belongs to ``test/``,
 ``tools/``, or any excluded non-runtime ``addons/`` directory.
 """
@@ -58,7 +58,7 @@ def read_pck_entries(pck_path: pathlib.Path) -> list[str]:
             raise ValueError("Encrypted PCK directory tables are not supported by this audit.")
         # file_base (uint64) + 16 reserved uint32s (64 bytes)
         pos += 8 + 64
-    elif format_version == 3:
+    elif format_version in (3, 4):
         (pack_flags,) = struct.unpack_from("<I", data, pos)
         pos += 4
         if pack_flags & PACK_DIR_ENCRYPTED:
