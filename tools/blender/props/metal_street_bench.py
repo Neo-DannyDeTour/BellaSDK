@@ -1,6 +1,6 @@
 """Procedural Cast-Iron & Slatted Wood Street Bench (0.82m H, ~1.80m L).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-26_1.png:
+Matches reference hl2_refs/2026-10-30_18-26_1.png:
 - Heavy dark cast-iron side leg frames with foot pads (min_y = 0), curved armrests,
   backrest spines, and center under-seat support cradle + diagonal tie-braces
 - 4 weathered dark teal-green painted wood seat slats + 3 angled backrest slats
@@ -29,7 +29,7 @@ CFG: dict = {
     "node_name": "MetalStreetBench",
     "mat_name": "M_MetalStreetBench",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-30_18-26_1.png",
+    "ref_image": "hl2_refs/2026-10-30_18-26_1.png",
     "tri_budget": 1500,
     "body": "static",
     "seed": 18261,

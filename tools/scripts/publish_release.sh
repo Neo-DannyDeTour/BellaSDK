@@ -1,24 +1,105 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${BELLASDK_ROOT:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
+BUILD_DIR="${BELLASDK_BUILD_DIR:-${REPO_ROOT}/builds}"
+VERSION=""
+
+usage() {
+  cat << 'EOF'
+Usage: ./tools/scripts/publish_release.sh <version-tag> [--build-dir <path>]
+
+Options:
+  --build-dir <path>   Directory containing BellaSDK_Linux/ and BellaSDK_Windows/
+                       (overrides BELLASDK_BUILD_DIR; defaults to <repo_root>/builds).
+  -h, --help           Show this help message and exit.
+
+Example:
+  ./tools/scripts/publish_release.sh v1.0.2 --build-dir ./builds
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --build-dir)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "Error: --build-dir requires a path argument." >&2
+        usage >&2
+        exit 1
+      fi
+      BUILD_DIR="$2"
+      shift 2
+      ;;
+    --build-dir=*)
+      BUILD_DIR="${1#*=}"
+      if [ -z "$BUILD_DIR" ]; then
+        echo "Error: --build-dir requires a non-empty path." >&2
+        usage >&2
+        exit 1
+      fi
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "Error: Unknown option '$1'." >&2
+      usage >&2
+      exit 1
+      ;;
+    *)
+      if [ -n "$VERSION" ]; then
+        echo "Error: Unexpected extra argument '$1'." >&2
+        usage >&2
+        exit 1
+      fi
+      VERSION="$1"
+      shift
+      ;;
+  esac
+done
 
 # Ensure a version tag is provided when running the script
-if [ -z "$1" ]; then
-  echo "Error: No version tag provided."
-  echo "Usage: ./publish_release.sh <version-tag>"
-  echo "Example: ./publish_release.sh v1.0.2"
+if [ -z "$VERSION" ]; then
+  echo "Error: No version tag provided." >&2
+  usage >&2
   exit 1
 fi
 
-VERSION=$1
 REPO="Neo-DannyDeTour/BellaSDK"
 GDRIVE_FOLDER="https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link"
 
-# Navigate to the Desktop where the exported folders are located
-cd ~/Desktop || exit
+if [ ! -d "$BUILD_DIR" ]; then
+  echo "Error: Build directory not found: '$BUILD_DIR'." >&2
+  echo "Pass --build-dir <path> or set BELLASDK_BUILD_DIR to the folder containing BellaSDK_Linux/ and BellaSDK_Windows/." >&2
+  exit 1
+fi
 
-echo "Packaging BellaSDK for Linux..."
+MISSING_FOLDERS=()
+if [ ! -d "${BUILD_DIR}/BellaSDK_Linux" ]; then
+  MISSING_FOLDERS+=("${BUILD_DIR}/BellaSDK_Linux")
+fi
+if [ ! -d "${BUILD_DIR}/BellaSDK_Windows" ]; then
+  MISSING_FOLDERS+=("${BUILD_DIR}/BellaSDK_Windows")
+fi
+
+if [ "${#MISSING_FOLDERS[@]}" -gt 0 ]; then
+  echo "Error: Missing required exported build folder(s):" >&2
+  for folder in "${MISSING_FOLDERS[@]}"; do
+    echo "  - ${folder}" >&2
+  done
+  echo "Export both Linux and Windows builds into '${BUILD_DIR}', or pass --build-dir <path> / set BELLASDK_BUILD_DIR." >&2
+  exit 1
+fi
+
+cd "$BUILD_DIR"
+
+echo "Packaging BellaSDK for Linux from '${BUILD_DIR}/BellaSDK_Linux'..."
 zip -r "BellaSDK_Linux_${VERSION}.zip" BellaSDK_Linux/ -q
 
-echo "Packaging BellaSDK for Windows..."
+echo "Packaging BellaSDK for Windows from '${BUILD_DIR}/BellaSDK_Windows'..."
 zip -r "BellaSDK_Windows_${VERSION}.zip" BellaSDK_Windows/ -q
 
 echo "Generating changelog and placing Google Drive download at the bottom..."

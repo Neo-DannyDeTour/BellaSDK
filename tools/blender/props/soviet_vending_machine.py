@@ -1,6 +1,6 @@
 """Procedural Post-Soviet Industrial Drink/Snack Vending Machine (1.85m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-22_1.png:
+Matches reference hl2_refs/2026-10-30_18-22_1.png:
 - Heavy rectangular dark painted steel cabinet grounded at min_y = 0
 - Gently curved weathered slate-blue front graphic door panel with water-ripple motif + dispenser chute
 - Recessed right-side vertical column with instruction placard, bill/coin acceptor, and 8 selection buttons
@@ -33,7 +33,7 @@ from tools.blender.common.street_prop import (  # noqa: E402
     main,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-22_1.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-22_1.png"
 
 CAB_W: float = 1.02
 CAB_H: float = 1.85

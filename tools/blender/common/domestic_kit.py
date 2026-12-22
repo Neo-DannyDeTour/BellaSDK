@@ -16,7 +16,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-REPO_ROOT: Path = Path(__file__).resolve().parents[3]
+from .paths import REPO_ROOT, normalize_ref_label
+
 TEX_SIZE: int = 2048
 SHARP_ANGLE: float = math.radians(35.0)
 
@@ -513,8 +514,8 @@ def build_and_export(cfg: dict, build_fn: Callable[[Kit], None]) -> None:
         "target_layer": layer,
         "collision_hint": "BoxShape3D",
         "generator": "procedural_bpy",
-        "ref_image": cfg["ref_image"],
-        "reference_image": cfg["ref_image"],
+        "ref_image": normalize_ref_label(cfg.get("ref_image")),
+        "reference_image": normalize_ref_label(cfg.get("ref_image")),
         "material": f"res://assets/models/{slug}/{slug}.tres",
         "mesh": f"res://assets/models/{slug}/{slug}.glb",
     }

@@ -138,6 +138,9 @@ jobs:
       - name: Verify Typed Callable.call_deferred() Usage
         run: python3 tools/scripts/check_typed_call_deferred.py
 
+      - name: Verify Tools Portability (No Hardcoded Author Paths)
+        run: python3 tools/scripts/check_tools_portability.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest

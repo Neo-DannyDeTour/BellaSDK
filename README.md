@@ -123,8 +123,9 @@ And most importantly: I need your help. Take it, criticize it, send feedback, gi
 ### 📁 Project Architecture & Directory Layout
 Looking for where specific features, scenes, or scripts lie? Read the comprehensive [Directory Structure & Domain Architecture Guide](docs/DIRECTORY_STRUCTURE.md).
 
-### 🛠️ Contributing & Local CI Setup
-For local Python environment setup, pre-commit hooks, GDScript formatting/linting, headless GUT tests, and MkDocs builds, see [AGENTS.md](AGENTS.md).
+### 🛠️ Contributing, Creator Tools & Local CI Setup
+- For local Python environment setup, pre-commit hooks, GDScript formatting/linting, headless GUT tests, and MkDocs builds, see [AGENTS.md](AGENTS.md).
+- For Blender asset generators, SFX, motion-capture, and release packaging setup, see the [Creator Tools Setup Guide](docs/CREATOR_TOOLS_SETUP.md).
 
 ------------------
 3D Assets are made by Lucas Manzoni [@luanmanz on Fiverr](https://www.fiverr.com/luanmanz?source=inbox)

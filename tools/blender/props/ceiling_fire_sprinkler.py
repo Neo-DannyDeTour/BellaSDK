@@ -1,6 +1,6 @@
 """Procedural Ceiling Fire Sprinkler (0.22m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/sprinkler.png:
+Matches reference hl2_refs/sprinkler.png:
 - Short horizontal weathered dark steel supply pipe & central cast tee collar (top)
 - Brass hexagonal wrench boss, 2-arm curved yoke frame, and lower nozzle hub
 - Red-amber thermal glass trigger bulb centered inside yoke
@@ -29,7 +29,7 @@ CFG: dict = {
     "node_name": "CeilingFireSprinkler",
     "mat_name": "M_CeilingFireSprinkler",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/sprinkler.png",
+    "ref_image": "hl2_refs/sprinkler.png",
     "tri_budget": 900,
     "body": "static",
     "seed": 4101,

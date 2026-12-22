@@ -1,6 +1,6 @@
 """Procedural Industrial Exhaust Fan with Separate FanHousing & FanRotor (0.90m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-55.png:
+Matches reference hl2_refs/2026-10-30_18-55.png:
 - FanHousing: 0.90m x 0.90m square galvanized/painted steel frame with circular
   venturi shroud barrel, 4 corner bolts, upper-left nameplate, rear motor housing,
   and 3 radial support struts (grounded min_y = 0 at origin)
@@ -33,7 +33,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_normal.png"
 ORM_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_orm.png"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-55.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-55.png"
 
 MAT_PAINTED_METAL: Path = REPO_ROOT / "assets" / "materials" / "painted_industrial_metal" / "textures"
 MAT_RUSTED_STEEL: Path = REPO_ROOT / "assets" / "materials" / "rusted_steel" / "textures"
