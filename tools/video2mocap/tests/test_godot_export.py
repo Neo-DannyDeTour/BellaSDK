@@ -1,4 +1,5 @@
 """Tests for Godot 4.7+ exports: Blender 5.3 discovery, GLB skeletal animation, and ARKit-52 .tres facial animation."""
+
 from __future__ import annotations
 
 import json
@@ -58,7 +59,16 @@ def test_bvh_to_glb_godot_skeleton_profile_humanoid(tmp_path):
         "json.dump({'bones': bones}, open(argv[1], 'w'))\n"
     )
     subprocess.run(
-        [BLENDER, "--background", "--factory-startup", "--python-expr", inspect_code, "--", str(glb_path), str(json_path)],
+        [
+            BLENDER,
+            "--background",
+            "--factory-startup",
+            "--python-expr",
+            inspect_code,
+            "--",
+            str(glb_path),
+            str(json_path),
+        ],
         check=True,
         capture_output=True,
     )
@@ -176,7 +186,9 @@ def test_export_face_head_rest_neutral_center_and_continuity(tmp_path):
     head_rot = quat.mul(np.broadcast_to(q_pitch_bias, (T, 4)), q_yaw_osc)
     head_rot[5:12] *= -1.0
 
-    take = FaceTake(fps=30.0, names=list(ARKIT_52_NAMES), curves=curves, head_rot=head_rot, valid=np.ones(T, dtype=bool))
+    take = FaceTake(
+        fps=30.0, names=list(ARKIT_52_NAMES), curves=curves, head_rot=head_rot, valid=np.ones(T, dtype=bool)
+    )
     npz_path = tmp_path / "take.npz"
     take.save(npz_path)
 

@@ -10,7 +10,7 @@ def _env_with_clap(seconds, clap_s, seed):
     rng = np.random.default_rng(seed)
     e = 0.01 + 0.002 * rng.random(int(seconds * ENV_HZ))
     k = int(clap_s * ENV_HZ)
-    e[k:k + 6] = [0.9, 0.6, 0.3, 0.15, 0.08, 0.04]
+    e[k : k + 6] = [0.9, 0.6, 0.3, 0.15, 0.08, 0.04]
     return e
 
 
@@ -22,8 +22,8 @@ def test_clap_detection_and_offset():
 def test_audio_cross_correlation_offset():
     rng = np.random.default_rng(3)
     speech = np.abs(np.convolve(rng.standard_normal(20 * ENV_HZ), np.ones(20) / 20, "same")) + 0.01
-    a = speech[200:200 + 10 * ENV_HZ]
-    b = speech[200 + int(1.3 * ENV_HZ):200 + int(1.3 * ENV_HZ) + 10 * ENV_HZ]  # B starts 1.3 s later
+    a = speech[200 : 200 + 10 * ENV_HZ]
+    b = speech[200 + int(1.3 * ENV_HZ) : 200 + int(1.3 * ENV_HZ) + 10 * ENV_HZ]  # B starts 1.3 s later
     off, conf = offset_by_audio(a, b)
     assert abs(off - (-1.3)) < 0.01 and conf > 0.5  # t_B = t_A - 1.3
 

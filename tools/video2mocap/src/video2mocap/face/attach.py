@@ -4,6 +4,7 @@ Body gives the head's overall orientation (it must agree with the neck and torso
 gives the expression curves and the small head motion on top of it (relative to the take's own
 neutral head pose), so a face recorded sitting at a desk still fits a body that is walking.
 """
+
 from __future__ import annotations
 
 import csv
@@ -31,8 +32,9 @@ def resample_take(take: FaceTake, times_s: np.ndarray) -> tuple[np.ndarray, np.n
     return curves, rot, valid
 
 
-def attach_face(run_dir: str | Path, person: int, take_path: str | Path, offset_s: float = 0.0,
-                time_scale: float = 1.0) -> Path:
+def attach_face(
+    run_dir: str | Path, person: int, take_path: str | Path, offset_s: float = 0.0, time_scale: float = 1.0
+) -> Path:
     """offset_s: t_face = t_body * time_scale + offset_s (t_body in seconds of the body source video).
     time_scale != 1 stretches the face performance if it was acted faster/slower."""
     run_dir = Path(run_dir)
@@ -49,10 +51,16 @@ def attach_face(run_dir: str | Path, person: int, take_path: str | Path, offset_
     neutral = quat.normalize(quat.make_continuous(take.head_rot[ok]).mean(axis=0)) if ok.any() else quat.identity()
     head_add = quat.mul(np.broadcast_to(quat.conj(neutral), rot.shape), rot)
     head_add[~valid] = [1, 0, 0, 0]
-    np.savez_compressed(tdir / "face.npz", names=np.array(take.names), curves=curves.astype(np.float32),
-                        head_additive=head_add, valid=valid, fps=fps, frame_start=tr["start"],
-                        meta=json.dumps({"take": str(take_path), "offset_s": offset_s, "time_scale": time_scale,
-                                         **take.meta}))
+    np.savez_compressed(
+        tdir / "face.npz",
+        names=np.array(take.names),
+        curves=curves.astype(np.float32),
+        head_additive=head_add,
+        valid=valid,
+        fps=fps,
+        frame_start=tr["start"],
+        meta=json.dumps({"take": str(take_path), "offset_s": offset_s, "time_scale": time_scale, **take.meta}),
+    )
     with open(tdir / "face_curves.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["frame", *take.names])

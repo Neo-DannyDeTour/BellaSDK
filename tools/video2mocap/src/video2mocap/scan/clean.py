@@ -10,6 +10,7 @@ or size), which would break photogrammetry. So the edit is never used as-is:
   4. the edited regions are saved as a mask so reconstruction can ignore invented pixels for geometry
      (the real background comes from the other photos) while the texture uses the clean image.
 """
+
 from __future__ import annotations
 
 import json
@@ -41,13 +42,32 @@ def codex_edit(image: Path, out: Path, timeout_s: int = 600) -> str:
     exe = shutil.which("codex") or shutil.which("codex.cmd")
     if not exe:
         raise FileNotFoundError("codex CLI not found on PATH")
-    cmd = [exe, "exec", "--skip-git-repo-check", "-s", "workspace-write", "-C", str(out.parent),
-           "-i", str(image), "--output-last-message", str(last), "-"]
+    cmd = [
+        exe,
+        "exec",
+        "--skip-git-repo-check",
+        "-s",
+        "workspace-write",
+        "-C",
+        str(out.parent),
+        "-i",
+        str(image),
+        "--output-last-message",
+        str(last),
+        "-",
+    ]
     # The prompt goes through stdin ("-"): on Windows the npm .cmd shim truncates multi-line arguments,
     # and `codex exec` waits forever on an open stdin that never closes.
     t_start = time.time()
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, encoding="utf-8", errors="ignore")
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="ignore",
+    )
     try:
         proc.communicate(input=PROMPT.format(out=out.as_posix()), timeout=timeout_s)
     except subprocess.TimeoutExpired:
@@ -82,12 +102,20 @@ def _align(orig: np.ndarray, ed: np.ndarray) -> np.ndarray:
     H, inl = cv2.findHomography(src, dst, cv2.RANSAC, 3.0)
     if H is None or inl.sum() < 30:
         return ed
-    return cv2.warpPerspective(ed, H, (orig.shape[1], orig.shape[0]), flags=cv2.INTER_LANCZOS4,
-                               borderMode=cv2.BORDER_REPLICATE)
+    return cv2.warpPerspective(
+        ed, H, (orig.shape[1], orig.shape[0]), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE
+    )
 
 
-def composite(orig_path: Path, edited_path: Path, out_path: Path, mask_path: Path,
-              diff_thr: float = 22.0, dilate_px: int = 9, feather_px: int = 6) -> dict:
+def composite(
+    orig_path: Path,
+    edited_path: Path,
+    out_path: Path,
+    mask_path: Path,
+    diff_thr: float = 22.0,
+    dilate_px: int = 9,
+    feather_px: int = 6,
+) -> dict:
     """Keep only clearly changed regions of `edited`; everything else is the original, bit-identical."""
     from PIL import Image, ImageFilter
 
@@ -106,7 +134,8 @@ def composite(orig_path: Path, edited_path: Path, out_path: Path, mask_path: Pat
 
     # change mask: blurred luminance/colour difference, cleaned with morphology
     d = Image.fromarray(np.clip(np.abs(o - e).mean(axis=2), 0, 255).astype(np.uint8)).filter(
-        ImageFilter.GaussianBlur(3))
+        ImageFilter.GaussianBlur(3)
+    )
     m = Image.fromarray(((np.asarray(d) > diff_thr) * 255).astype(np.uint8))
     m = m.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(2 * dilate_px + 1))  # open + dilate
     hard = np.asarray(m) > 0
@@ -123,8 +152,7 @@ def composite(orig_path: Path, edited_path: Path, out_path: Path, mask_path: Pat
     Image.fromarray(np.clip(res, 0, 255).round().astype(np.uint8)).save(out_path, quality=97)
     Image.fromarray((hard * 255).astype(np.uint8)).save(mask_path)
     area = float(hard.mean())
-    return {"edited_area": round(area, 4), "editor_resized": resized,
-            "suspicious": area > 0.35 or area == 0.0}
+    return {"edited_area": round(area, 4), "editor_resized": resized, "suspicious": area > 0.35 or area == 0.0}
 
 
 def clean_folder(images: Path, out: Path, only: list[str] | None = None) -> dict:

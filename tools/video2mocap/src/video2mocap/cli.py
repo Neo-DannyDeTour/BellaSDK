@@ -1,15 +1,16 @@
 """v2m command line.
 
-  v2m run      VIDEO --out DIR [--fast] [--fbx] [--max-people N] full pipeline (backend + post + review)
-  v2m post     RAW.npz --rig NAME --out CLEAN.npz                post-process one motion
-  v2m review   MOTION.npz --out SHEET.png [--track-dir DIR]      key-frame contact sheet for review
-  v2m edit     MOTION.npz EDITS.json --out EDITED.npz            apply reviewer edits (then re-run post)
-  v2m export   MOTION.npz --bvh OUT.bvh [--fbx OUT.fbx]          BVH (and FBX through Blender)
-  v2m view     RUN_DIR                                         web viewer: video + one stick figure per person + 3D
-  v2m face     capture | from-body | sync | attach             face curves (ARKit-52) and merging with a body
-  v2m scan     PHOTOS|VIDEO --out DIR                          photogrammetry: textured 3D mesh
-  v2m metrics  MOTION.npz                                        quality numbers as JSON
+v2m run      VIDEO --out DIR [--fast] [--fbx] [--max-people N] full pipeline (backend + post + review)
+v2m post     RAW.npz --rig NAME --out CLEAN.npz                post-process one motion
+v2m review   MOTION.npz --out SHEET.png [--track-dir DIR]      key-frame contact sheet for review
+v2m edit     MOTION.npz EDITS.json --out EDITED.npz            apply reviewer edits (then re-run post)
+v2m export   MOTION.npz --bvh OUT.bvh [--fbx OUT.fbx]          BVH (and FBX through Blender)
+v2m view     RUN_DIR                                         web viewer: video + one stick figure per person + 3D
+v2m face     capture | from-body | sync | attach             face curves (ARKit-52) and merging with a body
+v2m scan     PHOTOS|VIDEO --out DIR                          photogrammetry: textured 3D mesh
+v2m metrics  MOTION.npz                                        quality numbers as JSON
 """
+
 from __future__ import annotations
 
 import argparse
@@ -143,8 +144,14 @@ def cmd_face(a) -> None:
 def cmd_scan(a) -> None:
     from .scan.pipeline import ScanConfig, scan
 
-    cfg = ScanConfig(max_images=a.max_images, resolution_level=a.resolution_level, decimate=a.decimate,
-                     refine=not a.no_refine, matcher=a.matcher, clean=a.clean)
+    cfg = ScanConfig(
+        max_images=a.max_images,
+        resolution_level=a.resolution_level,
+        decimate=a.decimate,
+        refine=not a.no_refine,
+        matcher=a.matcher,
+        clean=a.clean,
+    )
     print(json.dumps(scan(a.source, a.out, cfg), indent=2))
 
 
@@ -173,8 +180,16 @@ def cmd_run(a) -> None:
     from .run import run_video
 
     extra = ["--no_imgfeat"] if a.fast else []
-    run_video(a.video, a.out, static_cam=not a.moving_cam, max_people=a.max_people, backend=a.backend,
-              extra=extra, fbx=a.fbx, glb=getattr(a, "glb", False))
+    run_video(
+        a.video,
+        a.out,
+        static_cam=not a.moving_cam,
+        max_people=a.max_people,
+        backend=a.backend,
+        extra=extra,
+        fbx=a.fbx,
+        glb=getattr(a, "glb", False),
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -184,8 +199,11 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("run")
     s.add_argument("video")
     s.add_argument("--out", required=True)
-    s.add_argument("--moving-cam", action="store_true",
-                   help="camera moves (needs visual odometry; not supported yet - static is assumed)")
+    s.add_argument(
+        "--moving-cam",
+        action="store_true",
+        help="camera moves (needs visual odometry; not supported yet - static is assumed)",
+    )
     s.add_argument("--fbx", action="store_true", help="also export FBX through Blender")
     s.add_argument("--glb", action="store_true", help="also export Godot 4.7+ GLB through Blender")
     s.add_argument("--fast", action="store_true", help="GEM-X keypoints-only mode: less memory, lower quality")
