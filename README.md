@@ -120,6 +120,9 @@ As someone from the Igromania Magazine once said: HL was created by enthusiasts.
 And most importantly: I need your help. Take it, criticize it, send feedback, give advice. Just please don't ignore me.
 
 ------------------
+### 📖 API Reference
+Browse the published [BellaSDK API Reference](https://neo-dannydetour.github.io/BellaSDK/) for autoload singletons, core/gameplay classes, and first-party editor addons.
+
 ### 📁 Project Architecture & Directory Layout
 Looking for where specific features, scenes, or scripts lie? Read the comprehensive [Directory Structure & Domain Architecture Guide](docs/DIRECTORY_STRUCTURE.md).
 
