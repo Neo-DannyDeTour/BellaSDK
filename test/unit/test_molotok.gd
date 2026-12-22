@@ -524,6 +524,137 @@ func test_molotok_prefab_exporter_saves_valid_scene() -> void:
 		DirAccess.remove_absolute(test_dir)
 
 
+## Verifies resolve_prefab_path normalizes colliding names and output directories consistently.
+func test_molotok_prefab_exporter_resolve_prefab_path() -> void:
+	assert_eq(
+		MolotokPrefabExporter.resolve_prefab_path("Custom Wall", "user://prefab_dir/"),
+		"user://prefab_dir/custom_wall.tscn",
+		"Spaces and uppercase should sanitize to snake_case .tscn path."
+	)
+	assert_eq(
+		MolotokPrefabExporter.resolve_prefab_path("custom_wall.tscn", "user://prefab_dir"),
+		"user://prefab_dir/custom_wall.tscn",
+		"Equivalent .tscn name should resolve to the same target path."
+	)
+	assert_eq(
+		MolotokPrefabExporter.resolve_prefab_path("my_arch", ""),
+		"res://prefabs/custom/my_arch.tscn",
+		"Empty out_dir should fall back to res://prefabs/custom."
+	)
+	assert_eq(
+		MolotokPrefabExporter.resolve_prefab_path("   ", "user://prefab_dir"),
+		"",
+		"Blank prefab names should resolve to an empty path."
+	)
+
+
+## Verifies save_brush_as_prefab blocks overwrites by default and allows explicit overwrite.
+func test_molotok_prefab_exporter_overwrite_guard() -> void:
+	var test_dir: String = "user://test_molotok_overwrite_guard"
+	var first_brush: MolotokWallBrush = MolotokWallBrush.new()
+	first_brush.wall_width = 4.0
+	first_brush.wall_height = 3.0
+	first_brush.wall_depth = 0.25
+
+	var first_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		first_brush, "Custom Wall", test_dir
+	)
+	first_brush.free()
+	var first_ok: Variant = first_res.get("ok", false)
+	var first_path_raw: Variant = first_res.get("path", "")
+	var saved_path: String = first_path_raw if first_path_raw is String else ""
+	assert_true(first_ok if first_ok is bool else false, "Initial prefab save should succeed.")
+	assert_true(FileAccess.file_exists(saved_path), "Initial prefab file should exist on disk.")
+	var original_text: String = FileAccess.get_file_as_string(saved_path)
+
+	var second_brush: MolotokWallBrush = MolotokWallBrush.new()
+	second_brush.wall_width = 8.0
+	second_brush.wall_height = 5.0
+	second_brush.wall_depth = 0.5
+
+	var blocked_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		second_brush, "custom_wall.tscn", test_dir
+	)
+	var blocked_ok: Variant = blocked_res.get("ok", true)
+	var blocked_exists: Variant = blocked_res.get("exists", false)
+	var blocked_path_raw: Variant = blocked_res.get("path", "")
+	var blocked_err_raw: Variant = blocked_res.get("error", "")
+	var blocked_err: String = blocked_err_raw if blocked_err_raw is String else ""
+	assert_false(
+		blocked_ok if blocked_ok is bool else true,
+		"Colliding sanitized prefab name must fail when allow_overwrite is false."
+	)
+	assert_true(
+		blocked_exists if blocked_exists is bool else false,
+		"Blocked overwrite result must set exists=true."
+	)
+	assert_eq(
+		blocked_path_raw if blocked_path_raw is String else "",
+		saved_path,
+		"Blocked overwrite result must return the colliding target path."
+	)
+	assert_false(
+		blocked_err.is_empty(), "Blocked overwrite result must include a descriptive error message."
+	)
+	assert_eq(
+		FileAccess.get_file_as_string(saved_path),
+		original_text,
+		"Blocked overwrite must not modify the existing prefab file on disk."
+	)
+
+	var overwrite_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		second_brush, "custom_wall.tscn", test_dir, true
+	)
+	second_brush.free()
+	var overwrite_ok: Variant = overwrite_res.get("ok", false)
+	assert_true(
+		overwrite_ok if overwrite_ok is bool else false,
+		"Explicit allow_overwrite=true should replace the existing prefab."
+	)
+	assert_ne(
+		FileAccess.get_file_as_string(saved_path),
+		original_text,
+		"Explicit overwrite should update the prefab file contents on disk."
+	)
+
+	if FileAccess.file_exists(saved_path):
+		DirAccess.remove_absolute(saved_path)
+	if DirAccess.dir_exists_absolute(test_dir):
+		DirAccess.remove_absolute(test_dir)
+
+
+## Verifies MolotokDock overwrite confirmation dialog emits confirm and cancel signals cleanly.
+func test_molotok_dock_overwrite_dialog_signals() -> void:
+	var dock: MolotokDock = MolotokDock.new()
+	add_child_autofree(dock)
+
+	var confirmed_names: Array[String] = []
+	var cancel_count: Array[int] = [0]
+	dock.save_prefab_overwrite_confirmed.connect(
+		func(prefab_name: String) -> void: confirmed_names.append(prefab_name)
+	)
+	dock.save_prefab_overwrite_canceled.connect(func() -> void: cancel_count[0] += 1)
+
+	dock.open_overwrite_prefab_dialog("Custom Wall", "res://prefabs/custom/custom_wall.tscn")
+	assert_not_null(dock._overwrite_dialog, "Overwrite confirmation dialog should be created.")
+	assert_true(
+		dock._overwrite_dialog.dialog_text.contains("custom_wall.tscn"),
+		"Overwrite dialog should display the colliding prefab filename."
+	)
+	dock._overwrite_dialog.confirmed.emit()
+	assert_eq(
+		confirmed_names,
+		["Custom Wall"],
+		"Confirming overwrite dialog should emit save_prefab_overwrite_confirmed with prefab name."
+	)
+
+	dock.open_overwrite_prefab_dialog("Custom Wall", "res://prefabs/custom/custom_wall.tscn")
+	dock._overwrite_dialog.canceled.emit()
+	assert_eq(
+		cancel_count[0], 1, "Canceling overwrite dialog should emit save_prefab_overwrite_canceled."
+	)
+
+
 ## Verifies MolotokPlacer.single_shot defaults true, disarms on click, and stays armed with Shift.
 func test_placer_single_shot_disarms_after_stamp() -> void:
 	var placer: MolotokPlacer = MolotokPlacer.new()
@@ -1272,11 +1403,26 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 	var interactables: Array[Dictionary] = MolotokCatalog.scan_root("interactables")
 	var triggers: Array[Dictionary] = MolotokCatalog.scan_root("triggers")
 	var enemies: Array[Dictionary] = MolotokCatalog.scan_root("enemies")
+	var npcs: Array[Dictionary] = MolotokCatalog.scan_root("npcs")
 	var assets_mats: Array[Dictionary] = MolotokCatalog.scan_root("assets_materials")
 	var prefab_mats: Array[Dictionary] = MolotokCatalog.scan_root("prefabs_materials")
 
+	assert_has(
+		MolotokCatalog.DEFAULT_ASSET_ROOTS,
+		"res://npcs",
+		"DEFAULT_ASSET_ROOTS must include res://npcs by default."
+	)
+	assert_gte(npcs.size(), 4, "res://npcs default root should index at least 4 NPC scenes.")
+	for npc_entry: Dictionary in npcs:
+		var raw_npc_type: Variant = npc_entry.get("asset_type", "")
+		assert_eq(
+			raw_npc_type if raw_npc_type is String else "",
+			MolotokCatalog.TYPE_GAMEPLAY_ENTITIES,
+			"NPC catalog entries must be classified as Gameplay Entities."
+		)
+
 	var gameplay_scene_count: int = 0
-	for group: Array[Dictionary] in [interactables, triggers, enemies]:
+	for group: Array[Dictionary] in [interactables, triggers, enemies, npcs]:
 		for entry: Dictionary in group:
 			var raw_kind: Variant = entry.get("resource_kind", "")
 			var kind: String = raw_kind if raw_kind is String else ""
@@ -1284,8 +1430,8 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 				gameplay_scene_count += 1
 	assert_gte(
 		gameplay_scene_count,
-		140,
-		"interactables, triggers, and enemies should index at least 140 gameplay entity scenes."
+		144,
+		"interactables, triggers, enemies, and npcs should index at least 144 gameplay scenes."
 	)
 	assert_gte(
 		assets_mats.size() + prefab_mats.size(),
@@ -1311,7 +1457,7 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS
 	)
 	assert_gte(prefab_prop_items.size(), 526, "All scan should include >= 526 prefab/prop scenes.")
-	assert_gte(gameplay_items.size(), 140, "All scan should include >= 140 gameplay entities.")
+	assert_gte(gameplay_items.size(), 144, "All scan should include >= 144 gameplay entities.")
 	assert_gte(material_items.size(), 100, "All scan should include >= 100 materials.")
 
 	var filtered_triggers: Array[Dictionary] = MolotokCatalog.filter_entries(
@@ -1331,24 +1477,24 @@ func test_catalog_configurable_project_settings_roots() -> void:
 	var prev_val: Variant = ProjectSettings.get_setting(key) if had_prev else null
 
 	var custom_roots: PackedStringArray = MolotokCatalog.DEFAULT_ASSET_ROOTS.duplicate()
-	custom_roots.append("res://npcs/")
+	custom_roots.append("res://custom/entities/")
 	ProjectSettings.set_setting(key, custom_roots)
 
 	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
-	var found_npcs: bool = false
+	var found_custom: bool = false
 	for preset: Dictionary in presets:
 		var raw_path: Variant = preset.get("path", "")
 		var ppath: String = raw_path if raw_path is String else ""
-		if ppath == "res://npcs":
-			found_npcs = true
+		if ppath == "res://custom/entities":
+			found_custom = true
 			var raw_type: Variant = preset.get("asset_type", "")
 			assert_eq(
 				raw_type if raw_type is String else "",
 				MolotokCatalog.TYPE_GAMEPLAY_ENTITIES,
-				"Custom res://npcs root should infer Gameplay Entities asset type."
+				"Custom res://custom/entities root should infer Gameplay Entities asset type."
 			)
 			break
-	assert_true(found_npcs, "Custom root added to ProjectSettings must appear in root presets.")
+	assert_true(found_custom, "Custom root added to ProjectSettings must appear in root presets.")
 
 	if had_prev:
 		ProjectSettings.set_setting(key, prev_val)

@@ -69,6 +69,12 @@ signal save_prefab_requested
 ## Emitted when the user confirms a prefab name in the Save Prefab dialog.
 signal save_prefab_confirmed(prefab_name: String)
 
+## Emitted when the user approves overwriting an existing prefab file.
+signal save_prefab_overwrite_confirmed(prefab_name: String)
+
+## Emitted when the user cancels the prefab overwrite confirmation dialog.
+signal save_prefab_overwrite_canceled
+
 ## Emitted when the user clicks Shortcuts to open the rebind dialog.
 signal shortcuts_dialog_requested
 
@@ -132,6 +138,8 @@ var _merge_brushes_btn: Button = null
 
 var _save_dialog: ConfirmationDialog = null
 var _save_name_edit: LineEdit = null
+var _overwrite_dialog: ConfirmationDialog = null
+var _pending_overwrite_name: String = ""
 var _asset_list: MolotokAssetList = null
 
 var _current_entries: Array[Dictionary] = []
@@ -332,6 +340,25 @@ func open_save_prefab_dialog(default_name: String) -> void:
 	_save_dialog.popup_centered()
 	if is_instance_valid(_save_name_edit):
 		_save_name_edit.grab_focus()
+
+
+## Opens a ConfirmationDialog warning that [param target_path] already exists before overwriting.
+func open_overwrite_prefab_dialog(prefab_name: String, target_path: String) -> void:
+	if not is_instance_valid(_overwrite_dialog):
+		_overwrite_dialog = ConfirmationDialog.new()
+		_overwrite_dialog.title = "Overwrite Existing Prefab?"
+		_overwrite_dialog.ok_button_text = "Overwrite"
+		_overwrite_dialog.min_size = Vector2i(380, 120)
+		_overwrite_dialog.confirmed.connect(_on_overwrite_dialog_confirmed)
+		_overwrite_dialog.canceled.connect(_on_overwrite_dialog_canceled)
+		add_child(_overwrite_dialog)
+
+	_pending_overwrite_name = prefab_name
+	_overwrite_dialog.dialog_text = (
+		"Prefab '%s' already exists at:\n%s\n\nOverwrite the existing file?"
+		% [target_path.get_file(), target_path]
+	)
+	_overwrite_dialog.popup_centered()
 
 
 ## Constructs the streamlined top toolbar with prefab filters, grid, 4-view, and shading controls.
@@ -952,6 +979,17 @@ func _on_save_dialog_text_submitted(_text: String) -> void:
 	if is_instance_valid(_save_dialog):
 		_save_dialog.hide()
 	_on_save_dialog_confirmed()
+
+
+func _on_overwrite_dialog_confirmed() -> void:
+	var prefab_name: String = _pending_overwrite_name
+	_pending_overwrite_name = ""
+	save_prefab_overwrite_confirmed.emit(prefab_name)
+
+
+func _on_overwrite_dialog_canceled() -> void:
+	_pending_overwrite_name = ""
+	save_prefab_overwrite_canceled.emit()
 
 
 class MolotokAssetList:
