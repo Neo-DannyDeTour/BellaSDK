@@ -154,9 +154,10 @@ func _notification(what: int) -> void:
 		_handle_focus_in()
 
 
-## Ensures weapon slot and debug chord bindings exist in [InputMap].
+## Ensures weapon slot, save hotkey, and debug chord bindings exist in [InputMap].
 func ensure_default_actions() -> void:
 	_ensure_default_weapon_actions()
+	_ensure_default_save_actions()
 	_ensure_default_debug_chord_actions()
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
@@ -674,6 +675,24 @@ func _ensure_default_weapon_actions() -> void:
 				if action == "weapon_inspect":
 					joy_ev.set_meta("gesture", "hold")
 				InputMap.action_add_event(action, joy_ev)
+
+
+## Ensures default quicksave (F6) and quickload (F9) actions exist in [InputMap].
+func _ensure_default_save_actions() -> void:
+	print("System: Registering default quicksave/quickload actions.")
+	var save_defaults: Dictionary[String, Key] = {
+		"quicksave": KEY_F6,
+		"quickload": KEY_F9,
+	}
+	for action: String in save_defaults:
+		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
+			if not InputMap.has_action(action):
+				InputMap.add_action(action)
+			var key_ev: InputEventKey = InputEventKey.new()
+			var key_val: Key = save_defaults[action]
+			key_ev.keycode = key_val
+			key_ev.physical_keycode = key_val
+			InputMap.action_add_event(action, key_ev)
 
 
 ## Ensures default Tilde + 1..9 ordered chord actions exist in [InputMap].

@@ -61,21 +61,3 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-
-[node name="SaveListContainer" type="VBoxContainer" parent="." unique_id=1381065982]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="SaveSlotTemplate" type="HBoxContainer" parent="SaveListContainer" unique_id=2032570648]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="SaveNameLabel" type="Label" parent="SaveListContainer/SaveSlotTemplate" unique_id=1718199573]
-layout_mode = 2
-
-[node name="LoadButton" type="Button" parent="SaveListContainer/SaveSlotTemplate" unique_id=1298628787]
-layout_mode = 2
-
-[node name="DeleteButton" type="Button" parent="SaveListContainer/SaveSlotTemplate" unique_id=1462589503]
-layout_mode = 2

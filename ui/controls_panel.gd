@@ -24,7 +24,7 @@ const ACTION_CATEGORIES: Dictionary = {
 		"describe_surroundings",
 		"grenade_throw"
 	],
-	"UI & Navigation": ["exit"],
+	"UI & Navigation": ["exit", "quicksave", "quickload"],
 	"Developer Stuff":
 	[
 		"noclip",
