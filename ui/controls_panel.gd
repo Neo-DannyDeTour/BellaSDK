@@ -123,6 +123,36 @@ var _consume_release_event_id: int = -1
 ## Tracks active direction (-1 or 1) per joypad axis during remapping for deadzone hysteresis.
 var _active_joypad_axes: Dictionary[int, int] = {}
 
+## Confirmation dialog presented when a remapped input conflicts with another action.
+var conflict_dialog: ConfirmationDialog = null
+
+## Confirmation dialog presented before resetting all controls to defaults.
+var reset_confirm_dialog: ConfirmationDialog = null
+
+## Custom Replace button added to [member conflict_dialog].
+var _conflict_replace_button: Button = null
+
+## Pending target action awaiting conflict resolution.
+var _pending_conflict_target_action: String = ""
+
+## Pending target slot index awaiting conflict resolution.
+var _pending_conflict_target_slot: int = 0
+
+## Pending remapped event awaiting conflict resolution.
+var _pending_conflict_event: InputEvent = null
+
+## Conflicting source action currently holding the duplicate binding.
+var _pending_conflict_source_action: String = ""
+
+## Conflicting source slot index currently holding the duplicate binding.
+var _pending_conflict_source_slot: int = 0
+
+## Active remap button to restore focus to after conflict resolution.
+var _pending_conflict_button: Button = null
+
+## Focus owner captured before opening [member reset_confirm_dialog].
+var _pre_reset_focus_owner: Control = null
+
 ## Slider for mouse look sensitivity.
 @onready var mouse_sens_slider: HSlider = %MouseSensitivitySlider
 
@@ -191,6 +221,7 @@ func _ready() -> void:
 		valve_mode_option.focus_mode = Control.FOCUS_ALL
 
 	visibility_changed.connect(_on_visibility_changed)
+	_setup_dialogs()
 	_format_header_grid()
 	_ensure_all_actions_registered()
 	_setup_behavior_controls()
@@ -199,19 +230,94 @@ func _ready() -> void:
 	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	if is_instance_valid(InputHelper) and InputHelper.has_signal(&"controller_family_changed"):
+		if not InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.connect(_on_controller_family_changed)
 
 
-## Disconnects live settings listeners on tree exit.
+## Disconnects live settings and controller listeners on tree exit.
 func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(InputHelper) and InputHelper.has_signal(&"controller_family_changed"):
+		if InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.disconnect(_on_controller_family_changed)
 
 
-## Cancels any active remapping when the panel loses visibility.
+## Cancels any active remapping or open confirmation dialogs when the panel loses visibility.
 func _on_visibility_changed() -> void:
-	if not is_visible_in_tree() and is_remapping:
+	if is_visible_in_tree():
+		return
+	if is_remapping:
 		cancel_remapping(false)
+	if is_instance_valid(conflict_dialog) and conflict_dialog.visible:
+		conflict_dialog.hide()
+		resolve_conflict_cancel(false)
+	if is_instance_valid(reset_confirm_dialog) and reset_confirm_dialog.visible:
+		reset_confirm_dialog.hide()
+		_on_reset_dialog_canceled(false)
+
+
+## Initializes or lazily creates confirmation dialogs for conflicts and full resets.
+func _setup_dialogs() -> void:
+	_ensure_conflict_dialog()
+	_ensure_reset_confirm_dialog()
+
+
+## Ensures [member conflict_dialog] exists and has Swap, Replace, and Cancel actions wired.
+func _ensure_conflict_dialog() -> ConfirmationDialog:
+	if not is_instance_valid(conflict_dialog):
+		conflict_dialog = get_node_or_null("%ConflictDialog") as ConfirmationDialog
+	if not is_instance_valid(conflict_dialog):
+		conflict_dialog = ConfirmationDialog.new()
+		conflict_dialog.name = "ConflictDialog"
+		add_child(conflict_dialog)
+	conflict_dialog.hide()
+	conflict_dialog.title = tr("Input Conflict")
+	conflict_dialog.ok_button_text = tr("Swap")
+	conflict_dialog.cancel_button_text = tr("Cancel")
+	if not is_instance_valid(_conflict_replace_button):
+		_conflict_replace_button = conflict_dialog.add_button(tr("Replace"), false, "replace")
+	else:
+		_conflict_replace_button.text = tr("Replace")
+	if not conflict_dialog.confirmed.is_connected(_on_conflict_dialog_confirmed):
+		conflict_dialog.confirmed.connect(_on_conflict_dialog_confirmed)
+	if not conflict_dialog.canceled.is_connected(_on_conflict_dialog_canceled):
+		conflict_dialog.canceled.connect(_on_conflict_dialog_canceled)
+	if not conflict_dialog.custom_action.is_connected(_on_conflict_dialog_custom_action):
+		conflict_dialog.custom_action.connect(_on_conflict_dialog_custom_action)
+	return conflict_dialog
+
+
+## Ensures [member reset_confirm_dialog] exists and has Reset and Cancel actions wired.
+func _ensure_reset_confirm_dialog() -> ConfirmationDialog:
+	if not is_instance_valid(reset_confirm_dialog):
+		reset_confirm_dialog = get_node_or_null("%ResetConfirmDialog") as ConfirmationDialog
+	if not is_instance_valid(reset_confirm_dialog):
+		reset_confirm_dialog = ConfirmationDialog.new()
+		reset_confirm_dialog.name = "ResetConfirmDialog"
+		add_child(reset_confirm_dialog)
+	reset_confirm_dialog.hide()
+	reset_confirm_dialog.title = tr("Reset Controls")
+	reset_confirm_dialog.ok_button_text = tr("Reset")
+	reset_confirm_dialog.cancel_button_text = tr("Cancel")
+	reset_confirm_dialog.dialog_text = tr(
+		(
+			"Reset all keybinds, sensitivity, aim assist, vibration, and control behavior modes "
+			+ "to defaults?"
+		)
+	)
+	if not reset_confirm_dialog.confirmed.is_connected(_on_reset_dialog_confirmed):
+		reset_confirm_dialog.confirmed.connect(_on_reset_dialog_confirmed)
+	if not reset_confirm_dialog.canceled.is_connected(_on_reset_dialog_canceled):
+		reset_confirm_dialog.canceled.connect(_on_reset_dialog_canceled)
+	return reset_confirm_dialog
+
+
+## Refreshes all visible action slot icons when the connected controller family changes.
+func _on_controller_family_changed(_family: String) -> void:
+	_refresh_all_slot_buttons()
 
 
 ## Cancels an active remapping session, restores UI state, and optionally restores focus.
@@ -268,9 +374,23 @@ func _process(delta: float) -> void:
 			_finalize_gesture_remap(_pending_event)
 
 
-## Captures incoming input events during remapping.
+## Captures incoming input events during remapping and handles dialog cancel guards.
 func _input(event: InputEvent) -> void:
 	if not visible:
+		return
+
+	if is_instance_valid(conflict_dialog) and conflict_dialog.visible:
+		if _is_cancel_remap_event(event):
+			conflict_dialog.hide()
+			resolve_conflict_cancel(true)
+			_mark_input_handled()
+		return
+
+	if is_instance_valid(reset_confirm_dialog) and reset_confirm_dialog.visible:
+		if _is_cancel_remap_event(event):
+			reset_confirm_dialog.hide()
+			_on_reset_dialog_canceled(true)
+			_mark_input_handled()
 		return
 
 	if not is_remapping:
@@ -393,9 +513,45 @@ func _capture_joypad_motion_remap_event(motion: InputEventJoypadMotion) -> void:
 		_active_joypad_axes.erase(axis_idx)
 
 
-## Resets all bindings to ProjectSettings and procedural defaults.
+## Opens the confirmation dialog before resetting all controls settings to defaults.
+func request_reset_to_defaults() -> void:
+	print("UI: ControlsPanel -> Requesting reset confirmation.")
+	if is_remapping:
+		cancel_remapping(false)
+	var vp: Viewport = get_viewport()
+	_pre_reset_focus_owner = vp.gui_get_focus_owner() if vp != null else null
+	var dlg: ConfirmationDialog = _ensure_reset_confirm_dialog()
+	dlg.popup_centered()
+	var ok_btn: Button = dlg.get_ok_button()
+	if is_instance_valid(ok_btn) and ok_btn.is_visible_in_tree():
+		ok_btn.grab_focus()
+
+
+## Executes the full reset after player confirmation and restores UI focus.
+func _on_reset_dialog_confirmed() -> void:
+	reset_to_defaults()
+	_restore_pre_reset_focus()
+
+
+## Cancels the pending reset without changing settings and optionally restores focus.
+func _on_reset_dialog_canceled(restore_focus: bool = true) -> void:
+	if restore_focus:
+		_restore_pre_reset_focus()
+	else:
+		_pre_reset_focus_owner = null
+
+
+## Restores focus to the control focused prior to opening [member reset_confirm_dialog].
+func _restore_pre_reset_focus() -> void:
+	var target_ctrl: Control = _pre_reset_focus_owner
+	_pre_reset_focus_owner = null
+	if is_instance_valid(target_ctrl) and target_ctrl.is_visible_in_tree():
+		target_ctrl.grab_focus()
+
+
+## Resets all bindings, shared input controls, and behavior modes to canonical defaults.
 func reset_to_defaults() -> void:
-	print("UI: ControlsPanel -> Executing reset to default.")
+	print("UI: ControlsPanel -> Executing full reset to defaults.")
 	if is_remapping:
 		cancel_remapping(false)
 	InputMap.load_from_project_settings()
@@ -404,25 +560,75 @@ func reset_to_defaults() -> void:
 	for category: String in ACTION_CATEGORIES.keys():
 		for action: String in ACTION_CATEGORIES[category]:
 			_save_action_mapping(action)
-	if is_instance_valid(action_list_container):
-		var grids: Array[Node] = action_list_container.find_children(
-			"", "GridContainer", true, false
-		)
-		for grid: Node in grids:
-			for child: Node in grid.get_children():
-				if child is Button and child.has_meta("slot"):
-					var btn: Button = child
-					var action_meta: Variant = btn.get_meta("action")
-					var slot_meta: Variant = btn.get_meta("slot")
-					var action_name: String = ""
-					if action_meta is String:
-						action_name = action_meta
-					var slot_id: int = 0
-					if slot_meta is int:
-						slot_id = slot_meta
-					_update_slot_button_text(btn, action_name, slot_id)
+
+	SettingsControlHelpers.reset_shared_input_controls(get_tree())
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TOGGLE_CROUCH,
+		SettingsSchema.DEFAULT_TOGGLE_CROUCH
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TOGGLE_SPRINT,
+		SettingsSchema.DEFAULT_TOGGLE_SPRINT
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_VALVE_TURN_MODE,
+		SettingsSchema.DEFAULT_VALVE_TURN_MODE
+	)
+
+	_reload_shared_input_widgets()
+	_populate_behavior_controls()
+	_refresh_all_slot_buttons()
+
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
+	_reload_accessibility_controls_sections()
+
+
+## Reloads mouse sensitivity, invert Y, aim assist, and vibration widgets from [GlobalSettings].
+func _reload_shared_input_widgets() -> void:
+	var shared_sliders: Array[HSlider] = [mouse_sens_slider, aim_assist_slider, vibration_slider]
+	var shared_inputs: Array[LineEdit] = [mouse_sens_input, aim_assist_input, vibration_input]
+	var aim_buttons: Array[Button] = [
+		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button
+	]
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), shared_sliders, shared_inputs, invert_y_toggle, aim_buttons
+	)
+
+
+## Refreshes all action slot buttons in [member action_list_container] or for a single action.
+func _refresh_all_slot_buttons(only_action: String = "") -> void:
+	if not is_instance_valid(action_list_container):
+		return
+	var grids: Array[Node] = action_list_container.find_children("", "GridContainer", true, false)
+	for grid: Node in grids:
+		for child: Node in grid.get_children():
+			if not (child is Button) or not child.has_meta("slot"):
+				continue
+			var btn: Button = child as Button
+			if is_remapping and btn == remapping_button:
+				continue
+			var action_meta: Variant = btn.get_meta("action")
+			var slot_meta: Variant = btn.get_meta("slot")
+			var action_name: String = action_meta if action_meta is String else ""
+			if not only_action.is_empty() and action_name != only_action:
+				continue
+			var slot_id: int = slot_meta if slot_meta is int else 0
+			_update_slot_button_text(btn, action_name, slot_id)
+
+
+## Reloads any [AccessibilityControlsSection] nodes in the scene tree to stay synchronized.
+func _reload_accessibility_controls_sections() -> void:
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
+		return
+	var grids: Array[Node] = tree.root.find_children("", "GridContainer", true, false)
+	for node: Node in grids:
+		if node is AccessibilityControlsSection:
+			(node as AccessibilityControlsSection).load_settings()
 
 
 ## Connects and synchronizes mouse and aim input widgets.
@@ -832,6 +1038,7 @@ func _update_slot_button_text(button: Button, action: String, slot_index: int) -
 	var events: Array[InputEvent] = InputMap.action_get_events(action)
 	var existing_container: Node = button.get_node_or_null("PreviewContainer")
 	if existing_container != null:
+		button.remove_child(existing_container)
 		existing_container.queue_free()
 
 	button.icon = null
@@ -902,6 +1109,7 @@ func _on_remap_button_toggled(
 		return
 	var existing_container: Node = button.get_node_or_null("PreviewContainer")
 	if existing_container != null:
+		button.remove_child(existing_container)
 		existing_container.queue_free()
 
 	if toggled_on:
@@ -1039,18 +1247,135 @@ func _finalize_chord_remap() -> void:
 	_finalize_gesture_remap(base_event)
 
 
-## Stores finalized event into slot and flushes changes.
+## Normalizes an event's gesture metadata, defaulting absent metadata to "single_tap".
+func _get_effective_gesture(event: InputEvent) -> String:
+	if event != null and event.has_meta("gesture"):
+		var raw_gesture: Variant = event.get_meta("gesture")
+		if raw_gesture is String:
+			var gesture_str: String = raw_gesture
+			if not gesture_str.is_empty():
+				return gesture_str
+	return "single_tap"
+
+
+## Extracts ordered integer event IDs from an event's chord_keys metadata.
+func _get_chord_keys(event: InputEvent) -> Array[int]:
+	var keys: Array[int] = []
+	if event == null or not event.has_meta("chord_keys"):
+		return keys
+	var raw_keys: Variant = event.get_meta("chord_keys")
+	if raw_keys is Array:
+		var raw_arr: Array = raw_keys
+		for item: Variant in raw_arr:
+			if item is int:
+				keys.append(item)
+	return keys
+
+
+## Returns true when two bound events match in gesture type, event ID, and chord sequence.
+func _are_bindings_conflicting(ev1: InputEvent, ev2: InputEvent) -> bool:
+	if ev1 == null or ev2 == null:
+		return false
+	var g1: String = _get_effective_gesture(ev1)
+	var g2: String = _get_effective_gesture(ev2)
+	if g1 != g2:
+		return false
+	if g1 == "ordered_chord" or g1 == "chord":
+		var c1: Array[int] = _get_chord_keys(ev1)
+		var c2: Array[int] = _get_chord_keys(ev2)
+		if not c1.is_empty() or not c2.is_empty():
+			if g1 == "chord":
+				var s1: Array[int] = c1.duplicate()
+				var s2: Array[int] = c2.duplicate()
+				s1.sort()
+				s2.sort()
+				return s1 == s2
+			return c1 == c2
+	var id1: int = _get_unique_event_id(ev1)
+	var id2: int = _get_unique_event_id(ev2)
+	return id1 != -1 and id1 == id2
+
+
+## Scans [constant ACTION_CATEGORIES] for an existing binding conflicting with [param candidate].
+func find_binding_conflict(
+	target_action: String, _target_slot: int, candidate: InputEvent
+) -> Dictionary:
+	if candidate == null:
+		return {}
+	for category: String in ACTION_CATEGORIES.keys():
+		var actions: Array = ACTION_CATEGORIES[category]
+		for action: String in actions:
+			if action == target_action or not InputMap.has_action(action):
+				continue
+			var events: Array[InputEvent] = InputMap.action_get_events(action)
+			for slot_idx: int in range(events.size()):
+				if _are_bindings_conflicting(events[slot_idx], candidate):
+					return {
+						"action": action,
+						"slot": slot_idx,
+						"event": events[slot_idx],
+					}
+	return {}
+
+
+## Formats an action identifier into a localized display label for dialog messages.
+func _format_action_display_name(action: String) -> String:
+	return tr(action.replace("_", " ").capitalize())
+
+
+## Formats a candidate [InputEvent] into a concise readable label for conflict prompts.
+func _format_event_display_name(event: InputEvent) -> String:
+	if event == null:
+		return "???"
+	if event.has_meta("chord_keys"):
+		var keys: Array[int] = _get_chord_keys(event)
+		if not keys.is_empty():
+			var parts: PackedStringArray = PackedStringArray()
+			for key_id: int in keys:
+				var ev: InputEvent = _create_event_from_id(key_id)
+				var part: String = (
+					InputHelper.format_event_label(ev)
+					if is_instance_valid(InputHelper)
+					else _sanitize_key_name(ev.as_text())
+				)
+				parts.append(part)
+			var sep: String = " → " if _get_effective_gesture(event) == "ordered_chord" else " + "
+			return sep.join(parts)
+	return (
+		InputHelper.format_event_label(event)
+		if is_instance_valid(InputHelper)
+		else _sanitize_key_name(event.as_text())
+	)
+
+
+## Stores finalized event into slot after checking for gesture-aware conflicts.
 func _finalize_gesture_remap(new_event: InputEvent) -> void:
 	var action_name: String = action_to_remap
 	var slot_idx: int = target_slot_index
 	var should_consume_release: bool = _is_candidate_pressed
-	_assign_event_to_action_slot(action_name, slot_idx, new_event)
 	var active_btn: Button = remapping_button
 	is_remapping = false
 	set_process(false)
 	remapping_button = null
 	_reset_gesture_state()
 	_consume_release_event_id = _get_unique_event_id(new_event) if should_consume_release else -1
+
+	var conflict: Dictionary = find_binding_conflict(action_name, slot_idx, new_event)
+	if not conflict.is_empty():
+		if is_instance_valid(active_btn):
+			active_btn.set_pressed_no_signal(false)
+			_update_slot_button_text(active_btn, action_name, slot_idx)
+		_open_conflict_dialog(
+			action_name,
+			slot_idx,
+			new_event,
+			str(conflict.get("action", "")),
+			int(conflict.get("slot", 0)),
+			active_btn
+		)
+		return
+
+	_assign_event_to_action_slot(action_name, slot_idx, new_event)
 	_save_action_mapping(action_name)
 	if is_instance_valid(active_btn):
 		active_btn.set_pressed_no_signal(false)
@@ -1059,6 +1384,149 @@ func _finalize_gesture_remap(new_event: InputEvent) -> void:
 			active_btn.grab_focus()
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
+
+
+## Opens [member conflict_dialog] with Swap, Replace, and Cancel options for a detected conflict.
+func _open_conflict_dialog(
+	target_action: String,
+	target_slot: int,
+	new_event: InputEvent,
+	source_action: String,
+	source_slot: int,
+	active_btn: Button
+) -> void:
+	_pending_conflict_target_action = target_action
+	_pending_conflict_target_slot = target_slot
+	_pending_conflict_event = new_event
+	_pending_conflict_source_action = source_action
+	_pending_conflict_source_slot = source_slot
+	_pending_conflict_button = active_btn
+
+	var dlg: ConfirmationDialog = _ensure_conflict_dialog()
+	var input_label: String = _format_event_display_name(new_event)
+	var conflict_label: String = _format_action_display_name(source_action)
+	dlg.dialog_text = (
+		tr("%s is already bound to %s. Swap bindings, replace it, or cancel?")
+		% [input_label, conflict_label]
+	)
+	dlg.popup_centered()
+	var ok_btn: Button = dlg.get_ok_button()
+	if is_instance_valid(ok_btn) and ok_btn.is_visible_in_tree():
+		ok_btn.grab_focus()
+
+
+## Handles [signal ConfirmationDialog.confirmed] on [member conflict_dialog] (Swap).
+func _on_conflict_dialog_confirmed() -> void:
+	resolve_conflict_swap(true)
+
+
+## Handles [signal ConfirmationDialog.canceled] on [member conflict_dialog] (Cancel).
+func _on_conflict_dialog_canceled() -> void:
+	resolve_conflict_cancel(true)
+
+
+## Handles custom actions on [member conflict_dialog] (Replace).
+func _on_conflict_dialog_custom_action(action: StringName) -> void:
+	if action == &"replace":
+		if is_instance_valid(conflict_dialog):
+			conflict_dialog.hide()
+		resolve_conflict_replace(true)
+
+
+## Returns the bound [InputEvent] at [param slot_index] for [param action], or null if empty.
+func _get_slot_event(action: String, slot_index: int) -> InputEvent:
+	if not InputMap.has_action(action):
+		return null
+	var events: Array[InputEvent] = InputMap.action_get_events(action)
+	if slot_index >= 0 and slot_index < events.size():
+		return events[slot_index]
+	return null
+
+
+## Removes the bound [InputEvent] at [param slot_index] from [param action].
+func _remove_event_from_action_slot(action: String, slot_index: int) -> void:
+	if not InputMap.has_action(action):
+		return
+	var events: Array[InputEvent] = InputMap.action_get_events(action)
+	if slot_index < 0 or slot_index >= events.size():
+		return
+	events.remove_at(slot_index)
+	InputMap.action_erase_events(action)
+	for ev: InputEvent in events:
+		InputMap.action_add_event(action, ev)
+
+
+## Resolves the pending input conflict by swapping both action slots.
+func resolve_conflict_swap(restore_focus: bool = true) -> void:
+	if _pending_conflict_target_action.is_empty() or _pending_conflict_event == null:
+		_clear_pending_conflict(restore_focus)
+		return
+	var target_action: String = _pending_conflict_target_action
+	var target_slot: int = _pending_conflict_target_slot
+	var new_event: InputEvent = _pending_conflict_event
+	var source_action: String = _pending_conflict_source_action
+	var source_slot: int = _pending_conflict_source_slot
+
+	var previous_target_event: InputEvent = _get_slot_event(target_action, target_slot)
+	_assign_event_to_action_slot(target_action, target_slot, new_event)
+	if previous_target_event != null:
+		_assign_event_to_action_slot(source_action, source_slot, previous_target_event)
+	else:
+		_remove_event_from_action_slot(source_action, source_slot)
+
+	_save_action_mapping(target_action)
+	_save_action_mapping(source_action)
+	_refresh_all_slot_buttons(target_action)
+	_refresh_all_slot_buttons(source_action)
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.rebuild_binding_cache()
+	_clear_pending_conflict(restore_focus)
+
+
+## Resolves the pending input conflict by clearing the conflicting slot and assigning the new one.
+func resolve_conflict_replace(restore_focus: bool = true) -> void:
+	if _pending_conflict_target_action.is_empty() or _pending_conflict_event == null:
+		_clear_pending_conflict(restore_focus)
+		return
+	var target_action: String = _pending_conflict_target_action
+	var target_slot: int = _pending_conflict_target_slot
+	var new_event: InputEvent = _pending_conflict_event
+	var source_action: String = _pending_conflict_source_action
+	var source_slot: int = _pending_conflict_source_slot
+
+	_remove_event_from_action_slot(source_action, source_slot)
+	_assign_event_to_action_slot(target_action, target_slot, new_event)
+
+	_save_action_mapping(target_action)
+	_save_action_mapping(source_action)
+	_refresh_all_slot_buttons(target_action)
+	_refresh_all_slot_buttons(source_action)
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.rebuild_binding_cache()
+	_clear_pending_conflict(restore_focus)
+
+
+## Cancels the pending input conflict without modifying any bindings.
+func resolve_conflict_cancel(restore_focus: bool = true) -> void:
+	var target_action: String = _pending_conflict_target_action
+	var target_slot: int = _pending_conflict_target_slot
+	var active_btn: Button = _pending_conflict_button
+	if is_instance_valid(active_btn) and not target_action.is_empty():
+		_update_slot_button_text(active_btn, target_action, target_slot)
+	_clear_pending_conflict(restore_focus)
+
+
+## Clears pending conflict fields and optionally restores focus to the active remap button.
+func _clear_pending_conflict(restore_focus: bool) -> void:
+	var active_btn: Button = _pending_conflict_button
+	_pending_conflict_target_action = ""
+	_pending_conflict_target_slot = 0
+	_pending_conflict_event = null
+	_pending_conflict_source_action = ""
+	_pending_conflict_source_slot = 0
+	_pending_conflict_button = null
+	if restore_focus and is_instance_valid(active_btn) and active_btn.is_visible_in_tree():
+		active_btn.grab_focus()
 
 
 ## Assigns an event directly to an action slot.
