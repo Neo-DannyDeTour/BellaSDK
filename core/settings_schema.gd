@@ -24,6 +24,12 @@ const SECTION_AUDIO: String = "Audio"
 const SECTION_VISION_ASSIST: String = "VisionAssist"
 
 # --------------------------------------
+# DISPLAY & TYPOGRAPHY KEYS
+# --------------------------------------
+## Key for global typography font override index (canonical section: Settings).
+const KEY_FONT_MODE: String = "font_mode"
+
+# --------------------------------------
 # MOVEMENT & CONTROLS KEYS
 # --------------------------------------
 ## Key for toggle-crouch behavior (canonical section: Accessibility).
@@ -217,6 +223,9 @@ const VISION_GROUP_DEFAULT_COLORS: Dictionary[String, int] = {
 # --------------------------------------
 # CANONICAL DEFAULTS
 # --------------------------------------
+## Default value for [constant KEY_FONT_MODE] (0 = Kramola).
+const DEFAULT_FONT_MODE: int = 0
+
 ## Default value for [constant KEY_TOGGLE_CROUCH].
 const DEFAULT_TOGGLE_CROUCH: bool = false
 
@@ -409,6 +418,9 @@ static func get_all_definitions() -> Array[SettingDef]:
 static func _ensure_definitions_built() -> void:
 	if not _definitions_cache.is_empty():
 		return
+
+	# Display & Typography
+	_register(SECTION_SETTINGS, KEY_FONT_MODE, DEFAULT_FONT_MODE, TYPE_INT)
 
 	# Movement & Controls
 	_register(SECTION_ACCESSIBILITY, KEY_TOGGLE_CROUCH, DEFAULT_TOGGLE_CROUCH, TYPE_BOOL)
