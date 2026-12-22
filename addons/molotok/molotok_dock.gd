@@ -657,8 +657,8 @@ func _rebuild_root_options(preferred_root_id: String = "") -> void:
 	var select_idx: int = 0
 	for idx: int in range(presets.size()):
 		var preset: Dictionary = presets[idx]
-		var label: String = _get_str(preset, "label")
-		var root_id: String = _get_str(preset, "id")
+		var label: String = MolotokGeometryUtils.get_str(preset, "label")
+		var root_id: String = MolotokGeometryUtils.get_str(preset, "id")
 		_root_option.add_item(label, idx)
 		_root_option.set_item_metadata(idx, root_id)
 		if root_id == target_id:
@@ -704,11 +704,11 @@ func _populate_asset_list() -> void:
 		_thumb_renderer.clear_queue()
 
 	for entry: Dictionary in filtered:
-		var path: String = _get_str(entry, "path")
-		var entry_name: String = _get_str(entry, "name")
-		var cat: String = _get_str(entry, "category")
-		var root_lbl: String = _get_str(entry, "root_label")
-		var resource_kind: String = _get_str(entry, "resource_kind")
+		var path: String = MolotokGeometryUtils.get_str(entry, "path")
+		var entry_name: String = MolotokGeometryUtils.get_str(entry, "name")
+		var cat: String = MolotokGeometryUtils.get_str(entry, "category")
+		var root_lbl: String = MolotokGeometryUtils.get_str(entry, "root_label")
+		var resource_kind: String = MolotokGeometryUtils.get_str(entry, "resource_kind")
 		var icon_tex: Texture2D = _get_fallback_icon_for_entry(entry)
 		if _preview_cache.has(path):
 			icon_tex = _preview_cache[path]
@@ -755,12 +755,12 @@ func _get_type_filtered_entries() -> Array[Dictionary]:
 
 ## Returns an appropriate editor fallback icon for [param entry] before its thumbnail renders.
 func _get_fallback_icon_for_entry(entry: Dictionary) -> Texture2D:
-	var resource_kind: String = _get_str(entry, "resource_kind")
+	var resource_kind: String = MolotokGeometryUtils.get_str(entry, "resource_kind")
 	if resource_kind == "material":
 		var mat_icon: Texture2D = _get_editor_icon(&"StandardMaterial3D")
 		if is_instance_valid(mat_icon):
 			return mat_icon
-	var entry_path: String = _get_str(entry, "path").to_lower()
+	var entry_path: String = MolotokGeometryUtils.get_str(entry, "path").to_lower()
 	if entry_path.contains("/triggers/"):
 		var area_icon: Texture2D = _get_editor_icon(&"Area3D")
 		if is_instance_valid(area_icon):
@@ -779,14 +779,6 @@ func _get_editor_icon(icon_name: StringName) -> Texture2D:
 		if has_theme_icon(icon_name, &"EditorIcons"):
 			return get_theme_icon(icon_name, &"EditorIcons")
 	return null
-
-
-## Safely reads a String field from a catalog [Dictionary].
-func _get_str(dict: Dictionary, key: String) -> String:
-	var raw: Variant = dict.get(key, "")
-	if raw is String:
-		return raw
-	return ""
 
 
 ## Callback invoked when [MolotokThumbnailRenderer] delivers a 3D prefab thumbnail.
