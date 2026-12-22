@@ -60,7 +60,7 @@ run/main_scene="uid://ctplsgipirsn1"
 config/features=PackedStringArray("4.8", "Forward Plus")
 run/max_fps=60
 boot_splash/bg_color=Color(0, 0, 0, 1)
-boot_splash/image="res://assets/Bella_SDK_Logo.svg"
+boot_splash/image="res://assets/Bella_SDK_Logo.png"
 config/icon="uid://cijw0jse7sfs8"
 
 [audio]
