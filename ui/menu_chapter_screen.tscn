@@ -2,14 +2,9 @@
 
 [ext_resource type="Script" uid="uid://ppgk345pd5rf" path="res://ui/menu_chapter_screen.gd" id="1_w8ad5"]
 [ext_resource type="Script" uid="uid://45jvq8yps1jm" path="res://ui/menu_chapter_data.gd" id="2_sl2hs"]
-[ext_resource type="Texture2D" uid="uid://dqqg54m0bl4k1" path="res://assets/images/chapter_imgs/TestBED.png" id="3_ef8iv"]
-[ext_resource type="Texture2D" uid="uid://yxgdfvdpfmu7" path="res://assets/images/chapter_imgs/VisTEST.png" id="4_1symm"]
 [ext_resource type="Shader" uid="uid://d3hb763n705g4" path="res://ui/menu_chapter_screen.gdshader" id="5_ef8iv"]
-[ext_resource type="Texture2D" uid="uid://btwn1wen2po7u" path="res://assets/images/chapter_imgs/ProceduralTEST.png" id="5_odh0u"]
 [ext_resource type="FontFile" uid="uid://dg3xyu4f8ta7g" path="res://assets/fonts/kramola/Kramola.otf" id="5_sl2hs"]
 [ext_resource type="PackedScene" uid="uid://8m8l0uplgvm" path="res://ui/HorrorButton.tscn" id="7_8qdoq"]
-[ext_resource type="Texture2D" uid="uid://bam022gmwifjq" path="res://assets/kenney_input-prompts_1.5/Steam Controller/Vector/steam_button_start_icon.svg" id="7_51c2a"]
-[ext_resource type="Texture2D" uid="uid://bwthckl8hedp1" path="res://assets/kenney_input-prompts_1.5/Steam Controller/Default/steam_button_start_icon.png" id="8_bbtrv"]
 
 [sub_resource type="Resource" id="Resource_53ons"]
 script = ExtResource("2_sl2hs")
@@ -17,7 +12,6 @@ chapter_name = "TESTBed"
 description = "A level containing all gameplay mechanics and effects.
 
 This is where you can find all the gameplay mechanics and effects"
-image = ExtResource("3_ef8iv")
 scene_path = "res://levels/testbed.tscn"
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
@@ -27,7 +21,6 @@ chapter_name = "TESTVis"
 description = "A simple level with first visuals.
 
 A simple level with first visuals. "
-image = ExtResource("4_1symm")
 scene_path = "uid://b285s5kmnxvmg"
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
@@ -35,7 +28,6 @@ metadata/_custom_type_script = "uid://45jvq8yps1jm"
 script = ExtResource("2_sl2hs")
 chapter_name = "Procedural Labyrinth"
 description = "Procedural labyrinth made for inspiration. I'll be generating new rooms and seeing what can be moved to the main game"
-image = ExtResource("5_odh0u")
 scene_path = "uid://dxdy3802b0jpj"
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
@@ -132,7 +124,6 @@ custom_minimum_size = Vector2(240, 135)
 layout_mode = 2
 parallax_intensity = 1.5
 card_size = Vector2(350, 200)
-play_icon = ExtResource("8_bbtrv")
 
 [node name="PlayOverlay" type="TextureRect" parent="MarginContainer/VBoxContainer/MainLayout/ScrollContainer/ChapterList/ChapterButtonTemplate/HorrorButton" unique_id=1151847897]
 visible = false
@@ -149,7 +140,6 @@ offset_bottom = 36.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-texture = ExtResource("7_51c2a")
 stretch_mode = 3
 
 [node name="ChapterTitle" type="Label" parent="MarginContainer/VBoxContainer/MainLayout/ScrollContainer/ChapterList/ChapterButtonTemplate" unique_id=748323791]

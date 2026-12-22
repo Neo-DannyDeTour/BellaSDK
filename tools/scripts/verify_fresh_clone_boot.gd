@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_verify_project_settings(errors)
 	_verify_core_scripts_parse(errors)
 	_verify_testbed_loader(errors)
+	_verify_main_menu_scene(errors)
 
 	var starter_packed: PackedScene = load("res://levels/sdk_starter.tscn") as PackedScene
 	if starter_packed == null:
@@ -116,11 +117,11 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	if linux_driver == "wayland":
 		errors.append("Hardcoded display_server/driver.linuxbsd='wayland' must be removed.")
 
-	for forbidden_autoload: String in ["HumanizerAPI"]:
+	for forbidden_autoload: String in ["HumanizerAPI", "ARKitSingleton"]:
 		if ProjectSettings.has_setting("autoload/" + forbidden_autoload):
 			errors.append(
 				(
-					"Gitignored autoload '%s' must not be required in project.godot."
+					"Autoload '%s' must not be globally registered in project.godot."
 					% forbidden_autoload
 				)
 			)
@@ -180,7 +181,45 @@ func _verify_testbed_loader(errors: PackedStringArray) -> void:
 	if resolved != "res://levels/sdk_starter.tscn":
 		errors.append("Expected sdk_starter launch path, got: " + resolved)
 
+	var release_path: String = String(loader_node.call(&"resolve_boot_scene_path", false))
+	if release_path != "res://ui/main_menu.tscn":
+		errors.append("Expected release boot path res://ui/main_menu.tscn, got: " + release_path)
+
 	loader_node.free()
+
+
+## Verifies ui/main_menu.tscn has no gitignored texture dependencies and instantiates cleanly.
+func _verify_main_menu_scene(errors: PackedStringArray) -> void:
+	var menu_path: String = "res://ui/main_menu.tscn"
+	var deps: PackedStringArray = ResourceLoader.get_dependencies(menu_path)
+	for dep: String in deps:
+		if dep.contains("Key_art.PNG") or dep.contains("MainMenuPlate.png"):
+			errors.append("ui/main_menu.tscn must not hard-reference gitignored texture: " + dep)
+
+	var menu_packed: PackedScene = load(menu_path) as PackedScene
+	if menu_packed == null:
+		errors.append("Failed to load res://ui/main_menu.tscn.")
+		return
+
+	var menu_node: Node = menu_packed.instantiate()
+	if menu_node == null:
+		errors.append("Failed to instantiate res://ui/main_menu.tscn.")
+		return
+
+	var bg_panel: Panel = menu_node.get_node_or_null("Background") as Panel
+	if bg_panel == null:
+		errors.append("ui/main_menu.tscn is missing Background Panel.")
+	elif bg_panel.get_theme_stylebox(&"panel") == null:
+		errors.append("ui/main_menu.tscn Background Panel is missing a fallback stylebox.")
+
+	var plate: TextureRect = (
+		menu_node.get_node_or_null("PlateCenterContainer/MarginContainer/PlateContainer/MetalPlate")
+		as TextureRect
+	)
+	if plate == null:
+		errors.append("ui/main_menu.tscn is missing MetalPlate TextureRect.")
+
+	menu_node.free()
 
 
 ## Verifies levels/sdk_starter.tscn mounted Player, UI, IndustrialDoor, and lighting.
