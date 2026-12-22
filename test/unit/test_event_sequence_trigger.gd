@@ -492,3 +492,49 @@ func test_disable_trigger_does_not_abort_active_push_player() -> void:
 	_trigger._on_body_entered(push_player)
 	await wait_process_frames(2)
 	assert_eq(push_player.pulse_calls, 1, "Disabled trigger must not re-fire PUSH_PLAYER.")
+
+
+## Verifies EventSequencerDock hides blank trees and shows onboarding guidance with no trigger.
+func test_event_sequencer_dock_empty_state_guidance() -> void:
+	var dock: EventSequencerDock = EventSequencerDock.new()
+	add_child_autoqfree(dock)
+
+	var empty_panel: Control = dock.find_child("EmptyStatePanel", true, false) as Control
+	var guide_label: Label = dock.find_child("EmptyStateGuide", true, false) as Label
+	assert_not_null(empty_panel, "Dock should create an EmptyStatePanel.")
+	assert_not_null(guide_label, "Dock should create an EmptyStateGuide label.")
+	if is_instance_valid(empty_panel):
+		assert_true(
+			empty_panel.visible, "Empty state panel should be visible when no trigger is selected."
+		)
+	if is_instance_valid(guide_label):
+		assert_true(
+			guide_label.text.contains("EventSequenceTrigger"),
+			"Empty state guidance should explain how to select or add an EventSequenceTrigger."
+		)
+	assert_false(
+		dock._content_split.visible,
+		"Split conditions/steps trees should be hidden when no trigger is selected."
+	)
+
+	dock.inspect_trigger(_trigger)
+	if is_instance_valid(empty_panel):
+		assert_false(
+			empty_panel.visible,
+			"Empty state panel should hide when a valid EventSequenceTrigger is inspected."
+		)
+	assert_true(
+		dock._content_split.visible,
+		"Split conditions/steps trees should show when a valid EventSequenceTrigger is inspected."
+	)
+
+	dock.inspect_trigger(null)
+	if is_instance_valid(empty_panel):
+		assert_true(
+			empty_panel.visible,
+			"Empty state panel should reappear when trigger selection is cleared."
+		)
+	assert_false(
+		dock._content_split.visible,
+		"Split trees should hide again when trigger selection is cleared."
+	)
