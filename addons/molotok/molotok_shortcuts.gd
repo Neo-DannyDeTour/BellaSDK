@@ -24,6 +24,8 @@ const ACTION_ORDER: Array[StringName] = [
 	&"bridge_edges",
 	&"flip_normals",
 	&"quick_thicken",
+	&"apply_material",
+	&"toggle_texture_lock",
 	&"save_prefab",
 ]
 
@@ -259,6 +261,22 @@ func reset_defaults() -> void:
 			"keycode": int(KEY_G),
 			"ctrl": false,
 			"shift": false,
+			"alt": false,
+		},
+		&"apply_material":
+		{
+			"label": "Apply Material",
+			"keycode": int(KEY_T),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"toggle_texture_lock":
+		{
+			"label": "Toggle Texture Lock",
+			"keycode": int(KEY_L),
+			"ctrl": false,
+			"shift": true,
 			"alt": false,
 		},
 		&"save_prefab":
