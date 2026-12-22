@@ -25,6 +25,20 @@ const ACTION_ORDER: Array[StringName] = [
 	&"flip_normals",
 	&"quick_thicken",
 	&"save_prefab",
+	&"isolate_selected",
+	&"hide_selected",
+	&"unhide_all",
+	&"nudge_left",
+	&"nudge_right",
+	&"nudge_up",
+	&"nudge_down",
+	&"viewport_maximize",
+	&"view_top",
+	&"view_front",
+	&"view_right",
+	&"view_perspective",
+	&"toggle_game_view",
+	&"toggle_wireframe_overlay",
 ]
 
 ## Default configuration file path for persisted shortcut bindings.
@@ -267,6 +281,118 @@ func reset_defaults() -> void:
 			"keycode": int(KEY_P),
 			"ctrl": true,
 			"shift": true,
+			"alt": false,
+		},
+		&"isolate_selected":
+		{
+			"label": "Isolate Selected",
+			"keycode": int(KEY_H),
+			"ctrl": true,
+			"shift": false,
+			"alt": false,
+		},
+		&"hide_selected":
+		{
+			"label": "Hide Selected",
+			"keycode": int(KEY_H),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"unhide_all":
+		{
+			"label": "Unhide All",
+			"keycode": int(KEY_U),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"nudge_left":
+		{
+			"label": "Nudge Left (Grid)",
+			"keycode": int(KEY_LEFT),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"nudge_right":
+		{
+			"label": "Nudge Right (Grid)",
+			"keycode": int(KEY_RIGHT),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"nudge_up":
+		{
+			"label": "Nudge Up (Grid)",
+			"keycode": int(KEY_UP),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"nudge_down":
+		{
+			"label": "Nudge Down (Grid)",
+			"keycode": int(KEY_DOWN),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"viewport_maximize":
+		{
+			"label": "Maximize / 4-View Toggle",
+			"keycode": int(KEY_Z),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"view_top":
+		{
+			"label": "Top View",
+			"keycode": int(KEY_F2),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"view_front":
+		{
+			"label": "Front View",
+			"keycode": int(KEY_F3),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"view_right":
+		{
+			"label": "Right View",
+			"keycode": int(KEY_F4),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"view_perspective":
+		{
+			"label": "Perspective View",
+			"keycode": int(KEY_F5),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"toggle_game_view":
+		{
+			"label": "Toggle Game View",
+			"keycode": int(KEY_O),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"toggle_wireframe_overlay":
+		{
+			"label": "Toggle Wireframe Overlay",
+			"keycode": int(KEY_F8),
+			"ctrl": false,
+			"shift": false,
 			"alt": false,
 		},
 	}

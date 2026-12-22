@@ -24,7 +24,18 @@ const RMB_PAN_DRAG_THRESHOLD_PX: float = 4.0
 ## Menu item labels used to toggle viewport rotation lock in Godot's 3D viewport menu.
 const LOCK_ROTATION_LABELS: Array[String] = ["Lock Rotation", "Lock View Rotation"]
 
+## Menu item labels used to toggle 3D editor gizmos in Game View mode.
+const VIEW_GIZMOS_LABELS: Array[String] = ["View Gizmos", "Show Gizmos"]
+
+## Menu item labels used to toggle the 3D editor world grid in Game View mode.
+const VIEW_GRID_LABELS: Array[String] = ["View Grid", "Show Grid"]
+
+## Menu item labels used to toggle the 3D editor world origin gizmo in Game View mode.
+const VIEW_ORIGIN_LABELS: Array[String] = ["View Origin", "Show Origin"]
+
 var _four_view_active: bool = false
+var _game_view_active: bool = false
+var _wireframe_overlay_active: bool = false
 var _ortho_shading_mode: OrthoShadingMode = OrthoShadingMode.SOLID_UNSHADED
 var _grid_step: float = 0.25
 var _shared_ortho_env: Environment = null
@@ -33,6 +44,8 @@ var _overlay_by_vp_id: Dictionary[int, MolotokOrthoGridOverlay] = {}
 var _saved_environments: Dictionary[int, Environment] = {}
 var _saved_debug_draws: Dictionary[int, int] = {}
 var _saved_lock_rotations: Dictionary[int, bool] = {}
+var _saved_game_view_checks: Dictionary[String, bool] = {}
+var _saved_wireframe_debug_draws: Dictionary[int, int] = {}
 
 var _synthetic_pan_active: bool = false
 var _rmb_down: bool = false
@@ -215,6 +228,7 @@ func refresh_overlays() -> void:
 		var existing: MolotokOrthoGridOverlay = _overlay_by_vp_id.get(vp_id, null)
 		if is_instance_valid(existing) and existing.is_inside_tree():
 			existing.configure(cam, label, _grid_step, vp.get_parent() as Control)
+			existing.visible = not _game_view_active
 		else:
 			_mount_overlay(vp, cam, label)
 
@@ -236,13 +250,97 @@ func sync_godot_translate_snap(step: float) -> bool:
 	return true
 
 
+## Toggles between Hammer 4-view layout and a single maximized viewport.
+func toggle_maximize_active_viewport() -> bool:
+	return set_hammer_four_view(not _four_view_active)
+
+
+## Switches the active 3D viewport to Top, Front, Right, or Perspective and refreshes overlays.
+func set_viewport_cardinal_view(view_name: String, active_cam: Camera3D = null) -> bool:
+	if not Engine.is_editor_hint():
+		return false
+	var key: String = view_name.strip_edges().to_lower()
+	var targets: Array[String] = []
+	var want_orthogonal: bool = true
+	if key == "top":
+		targets = ["Top View", "View Top", "Top"]
+	elif key == "front":
+		targets = ["Front View", "View Front", "Front"]
+	elif key == "right":
+		targets = ["Right View", "View Right", "Right"]
+	elif key == "perspective":
+		want_orthogonal = false
+	else:
+		return false
+
+	var vp: SubViewport = _resolve_active_viewport(active_cam)
+	if not is_instance_valid(vp):
+		return false
+	var vp_menu: MenuButton = _find_viewport_menu_button(vp)
+	if want_orthogonal:
+		if is_instance_valid(vp_menu):
+			_trigger_menu_button_item(vp_menu, targets)
+			_ensure_viewport_projection(vp, vp_menu, true)
+		else:
+			var cam: Camera3D = vp.get_camera_3d()
+			if is_instance_valid(cam):
+				cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	else:
+		if is_instance_valid(vp_menu):
+			_ensure_viewport_projection(vp, vp_menu, false)
+		else:
+			var cam: Camera3D = vp.get_camera_3d()
+			if is_instance_valid(cam):
+				cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	refresh_overlays()
+	return true
+
+
+## Toggles clean Game View by hiding editor gizmos, world grid/origin, and Molotok grid overlays.
+func toggle_game_view() -> bool:
+	if _game_view_active:
+		_restore_game_view_state()
+		return false
+	_game_view_active = true
+	_apply_game_view_enabled()
+	return true
+
+
+## Returns whether Game View mode is currently active.
+func is_game_view_active() -> bool:
+	return _game_view_active
+
+
+## Toggles Viewport.DEBUG_DRAW_WIREFRAME on the active 3D viewport, preserving prior debug draw.
+func toggle_wireframe_overlay(active_cam: Camera3D = null) -> bool:
+	if _wireframe_overlay_active:
+		_restore_wireframe_overlay_state()
+		return false
+	_wireframe_overlay_active = true
+	if Engine.is_editor_hint():
+		var vp_idx: int = _resolve_active_viewport_index(active_cam)
+		var vp: SubViewport = EditorInterface.get_editor_viewport_3d(vp_idx)
+		if is_instance_valid(vp):
+			_save_viewport_state(vp_idx, vp)
+			_saved_wireframe_debug_draws[vp_idx] = int(vp.debug_draw)
+			vp.debug_draw = Viewport.DEBUG_DRAW_WIREFRAME
+	return true
+
+
+## Returns whether the F8 wireframe overlay toggle is currently active.
+func is_wireframe_overlay_active() -> bool:
+	return _wireframe_overlay_active
+
+
 ## Returns whether Hammer 4-view layout is currently active.
 func is_four_view_active() -> bool:
 	return _four_view_active
 
 
-## Removes overlays and restores viewports and 1-viewport layout on teardown.
+## Removes overlays and restores viewports, game view, wireframe, and 1-viewport layout on teardown.
 func cleanup() -> void:
+	_restore_game_view_state()
+	_restore_wireframe_overlay_state()
 	if _four_view_active:
 		_four_view_active = false
 		_restore_all_ortho_states()
@@ -393,6 +491,7 @@ func _mount_overlay(vp: SubViewport, cam: Camera3D, label: String) -> void:
 			mount_parent.move_child(overlay, target_idx)
 
 	overlay.configure(cam, label, _grid_step, container)
+	overlay.visible = not _game_view_active
 	_overlays.append(overlay)
 	_overlay_by_vp_id[vp_id] = overlay
 
@@ -522,6 +621,107 @@ func _debug_draw_for_mode(mode: OrthoShadingMode) -> Viewport.DebugDraw:
 	if mode == OrthoShadingMode.WIREFRAME:
 		return Viewport.DEBUG_DRAW_WIREFRAME
 	return Viewport.DEBUG_DRAW_DISABLED
+
+
+## Resolves the active editor SubViewport index for [param active_cam], defaulting to 0.
+func _resolve_active_viewport_index(active_cam: Camera3D) -> int:
+	if not Engine.is_editor_hint():
+		return 0
+	var cam_vp: Viewport = active_cam.get_viewport() if is_instance_valid(active_cam) else null
+	if is_instance_valid(cam_vp):
+		for vp_idx: int in ALL_VIEWPORT_INDICES:
+			var editor_vp: SubViewport = EditorInterface.get_editor_viewport_3d(vp_idx)
+			if is_instance_valid(editor_vp) and editor_vp == cam_vp:
+				return vp_idx
+	return 0
+
+
+## Resolves the active editor SubViewport for [param active_cam], defaulting to viewport 0.
+func _resolve_active_viewport(active_cam: Camera3D) -> SubViewport:
+	if not Engine.is_editor_hint():
+		return null
+	var vp_idx: int = _resolve_active_viewport_index(active_cam)
+	return EditorInterface.get_editor_viewport_3d(vp_idx)
+
+
+## Hides editor gizmos, world grid/origin, and Molotok grid overlays while saving prior states.
+func _apply_game_view_enabled() -> void:
+	for overlay: MolotokOrthoGridOverlay in _overlays:
+		if is_instance_valid(overlay):
+			overlay.visible = false
+	if not Engine.is_editor_hint():
+		return
+	var node_3d_editor: Node = _find_node_3d_editor()
+	if not is_instance_valid(node_3d_editor):
+		return
+	var view_btn: MenuButton = _find_menu_button_by_text(node_3d_editor, "View")
+	if is_instance_valid(view_btn):
+		_save_and_set_menu_check(view_btn, "view_gizmos", VIEW_GIZMOS_LABELS, false)
+		_save_and_set_menu_check(view_btn, "view_grid", VIEW_GRID_LABELS, false)
+		_save_and_set_menu_check(view_btn, "view_origin", VIEW_ORIGIN_LABELS, false)
+
+
+## Restores editor gizmos, world grid/origin, and Molotok grid overlays after Game View.
+func _restore_game_view_state() -> void:
+	var was_active: bool = _game_view_active
+	_game_view_active = false
+	for overlay: MolotokOrthoGridOverlay in _overlays:
+		if is_instance_valid(overlay):
+			overlay.visible = true
+	if not Engine.is_editor_hint() or (not was_active and _saved_game_view_checks.is_empty()):
+		_saved_game_view_checks.clear()
+		return
+	var node_3d_editor: Node = _find_node_3d_editor()
+	if is_instance_valid(node_3d_editor):
+		var view_btn: MenuButton = _find_menu_button_by_text(node_3d_editor, "View")
+		if is_instance_valid(view_btn):
+			_restore_saved_menu_check(view_btn, "view_gizmos", VIEW_GIZMOS_LABELS)
+			_restore_saved_menu_check(view_btn, "view_grid", VIEW_GRID_LABELS)
+			_restore_saved_menu_check(view_btn, "view_origin", VIEW_ORIGIN_LABELS)
+	_saved_game_view_checks.clear()
+
+
+## Saves the current check state of [param labels] under [param key] and sets it to [param checked].
+func _save_and_set_menu_check(
+	menu_btn: MenuButton,
+	key: String,
+	labels: Array[String],
+	checked: bool,
+) -> void:
+	var state: int = _get_menu_check_state(menu_btn, labels)
+	if state < 0:
+		return
+	var was_checked: bool = state == 1
+	if not _saved_game_view_checks.has(key):
+		_saved_game_view_checks[key] = was_checked
+	if was_checked != checked:
+		_trigger_menu_button_item(menu_btn, labels)
+
+
+## Restores a saved checkable menu item under [param key] to its pre-Game-View state.
+func _restore_saved_menu_check(menu_btn: MenuButton, key: String, labels: Array[String]) -> void:
+	if not _saved_game_view_checks.has(key):
+		return
+	var target_checked: bool = _saved_game_view_checks[key]
+	var state: int = _get_menu_check_state(menu_btn, labels)
+	if state < 0:
+		return
+	var currently_checked: bool = state == 1
+	if currently_checked != target_checked:
+		_trigger_menu_button_item(menu_btn, labels)
+
+
+## Restores Viewport.debug_draw values saved when F8 wireframe overlay was enabled.
+func _restore_wireframe_overlay_state() -> void:
+	_wireframe_overlay_active = false
+	if Engine.is_editor_hint():
+		for vp_idx: int in _saved_wireframe_debug_draws.keys():
+			var vp: SubViewport = EditorInterface.get_editor_viewport_3d(vp_idx)
+			if is_instance_valid(vp):
+				var saved_int: int = _saved_wireframe_debug_draws[vp_idx]
+				var restored_draw: Viewport.DebugDraw = saved_int as Viewport.DebugDraw
+				vp.debug_draw = restored_draw
+	_saved_wireframe_debug_draws.clear()
 
 
 ## Dispatches a calibrated synthetic pan InputEventMouseMotion for 1:1 mouse tracking.

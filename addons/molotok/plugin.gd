@@ -22,6 +22,7 @@ var _pending_export_node: Node = null
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _sync_snap_enabled: bool = true
 var _thicken_delete_backfaces: bool = false
+var _isolation_stack: IsolationStack = IsolationStack.new()
 
 
 ## Initializes dock, left icon rail, gizmo plugin, shortcuts, brush tool, and 3D input.
@@ -98,6 +99,7 @@ func _enter_tree() -> void:
 
 ## Cleans up gizmo plugin, tool rail, placer, brush overlays, 4-viewports, and dock.
 func _exit_tree() -> void:
+	unhide_all_isolated()
 	if scene_changed.is_connected(_on_scene_changed):
 		scene_changed.disconnect(_on_scene_changed)
 
@@ -181,7 +183,7 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 
 	if event is InputEventKey and is_instance_valid(_shortcuts):
 		var key_event: InputEventKey = event as InputEventKey
-		var shortcut_result: int = _handle_shortcut_key(key_event)
+		var shortcut_result: int = _handle_shortcut_key(key_event, viewport_camera)
 		if shortcut_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
 			return shortcut_result
 
@@ -214,7 +216,7 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 
 
 ## Evaluates configurable Molotok keyboard shortcuts and executes matching actions.
-func _handle_shortcut_key(key_event: InputEventKey) -> int:
+func _handle_shortcut_key(key_event: InputEventKey, viewport_camera: Camera3D = null) -> int:
 	if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
 		if is_instance_valid(_pipe_tool) and _pipe_tool.is_drag_active():
 			_pipe_tool.cancel()
@@ -326,7 +328,213 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 	if _shortcuts.matches_event(&"save_prefab", key_event):
 		_on_save_prefab_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"isolate_selected", key_event):
+		_execute_isolate_selected()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"hide_selected", key_event):
+		_execute_hide_selected()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"unhide_all", key_event):
+		_execute_unhide_all()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"nudge_left", key_event):
+		return _execute_grid_nudge(Vector2(-1.0, 0.0), viewport_camera)
+	if _shortcuts.matches_event(&"nudge_right", key_event):
+		return _execute_grid_nudge(Vector2(1.0, 0.0), viewport_camera)
+	if _shortcuts.matches_event(&"nudge_up", key_event):
+		return _execute_grid_nudge(Vector2(0.0, 1.0), viewport_camera)
+	if _shortcuts.matches_event(&"nudge_down", key_event):
+		return _execute_grid_nudge(Vector2(0.0, -1.0), viewport_camera)
+	if _shortcuts.matches_event(&"viewport_maximize", key_event):
+		_execute_viewport_maximize()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"view_top", key_event):
+		_execute_cardinal_view("Top", viewport_camera)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"view_front", key_event):
+		_execute_cardinal_view("Front", viewport_camera)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"view_right", key_event):
+		_execute_cardinal_view("Right", viewport_camera)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"view_perspective", key_event):
+		_execute_cardinal_view("Perspective", viewport_camera)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"toggle_game_view", key_event):
+		_execute_toggle_game_view()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"toggle_wireframe_overlay", key_event):
+		_execute_toggle_wireframe_overlay(viewport_camera)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+
+## Hides all Node3D nodes under [param scene_root] except [param selected_nodes], ancestors, and
+## descendants, recording original visibility flags for non-destructive restoration.
+func isolate_nodes(scene_root: Node, selected_nodes: Array[Node]) -> int:
+	return _isolation_stack.isolate_nodes(scene_root, selected_nodes)
+
+
+## Hides each valid Node3D in [param selected_nodes], recording its original visibility flag.
+func hide_nodes(selected_nodes: Array[Node]) -> int:
+	return _isolation_stack.hide_nodes(selected_nodes)
+
+
+## Restores original visibility for all valid nodes tracked in the isolation stack, then clears it.
+func unhide_all_isolated() -> int:
+	return _isolation_stack.unhide_all()
+
+
+## Returns the number of Node3D instance IDs currently tracked by the isolation stack.
+func get_isolated_hidden_count() -> int:
+	return _isolation_stack.get_hidden_count()
+
+
+## Isolates the current EditorSelection within the edited scene and updates dock status.
+func _execute_isolate_selected() -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var selected: Array[Node] = selection.get_selected_nodes()
+	if selected.is_empty():
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Select at least one node to isolate")
+		return
+	var hidden_count: int = isolate_nodes(edited_root, selected)
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Isolated selection (%d hidden)" % hidden_count)
+
+
+## Hides the currently selected Node3D nodes in the editor and updates dock status.
+func _execute_hide_selected() -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var selected: Array[Node] = selection.get_selected_nodes()
+	var hidden_count: int = hide_nodes(selected)
+	if is_instance_valid(_dock):
+		if hidden_count > 0:
+			_dock.set_status_message("Hid %d node(s)" % hidden_count)
+		else:
+			_dock.set_status_message("Select a visible Node3D to hide")
+
+
+## Restores all nodes hidden by Isolate/Hide hotkeys and updates dock status.
+func _execute_unhide_all() -> void:
+	var restored_count: int = unhide_all_isolated()
+	if is_instance_valid(_dock):
+		if restored_count > 0:
+			_dock.set_status_message("Unhid %d node(s)" % restored_count)
+		else:
+			_dock.set_status_message("No isolated hidden nodes to restore")
+
+
+## Nudges selected top-level Node3D nodes by one grid step along camera-snapped world axes.
+func _execute_grid_nudge(screen_dir: Vector2, viewport_camera: Camera3D) -> int:
+	var has_active_drag: bool = (
+		(is_instance_valid(_brush_tool) and _brush_tool.is_any_drag_active())
+		or (is_instance_valid(_pipe_tool) and _pipe_tool.is_drag_active())
+	)
+	if has_active_drag or not is_instance_valid(viewport_camera):
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	var selected: Array[Node] = selection.get_selected_nodes()
+	var selected_3d_ids: Dictionary[int, bool] = {}
+	for node: Node in selected:
+		if is_instance_valid(node) and node is Node3D:
+			selected_3d_ids[node.get_instance_id()] = true
+	if selected_3d_ids.is_empty():
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	var nudge_targets: Array[Node3D] = []
+	for node: Node in selected:
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		var has_selected_ancestor: bool = false
+		var anc: Node = node.get_parent()
+		while is_instance_valid(anc):
+			if selected_3d_ids.has(anc.get_instance_id()):
+				has_selected_ancestor = true
+				break
+			anc = anc.get_parent()
+		if not has_selected_ancestor:
+			nudge_targets.append(node as Node3D)
+	if nudge_targets.is_empty():
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	var delta: Vector3 = MolotokGridMath.compute_camera_nudge_vector(
+		screen_dir, viewport_camera.global_transform.basis, _grid_step
+	)
+	if delta.length_squared() < 1e-8:
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	var undo_redo: EditorUndoRedoManager = get_undo_redo()
+	if is_instance_valid(undo_redo):
+		undo_redo.create_action("Molotok Grid Nudge")
+		for target: Node3D in nudge_targets:
+			var old_pos: Vector3 = target.global_position
+			var new_pos: Vector3 = old_pos + delta
+			undo_redo.add_do_property(target, &"global_position", new_pos)
+			undo_redo.add_undo_property(target, &"global_position", old_pos)
+		undo_redo.commit_action()
+	else:
+		for target: Node3D in nudge_targets:
+			target.global_position += delta
+
+	if is_instance_valid(_dock):
+		_dock.set_status_message(
+			"Nudged %d node(s) by %sm" % [nudge_targets.size(), String.num(_grid_step, 2)]
+		)
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+
+## Toggles between 4-view and single maximized viewport and syncs dock UI.
+func _execute_viewport_maximize() -> void:
+	if not is_instance_valid(_viewport_ctrl):
+		return
+	var ok: bool = _viewport_ctrl.toggle_maximize_active_viewport()
+	var four_view_now: bool = _viewport_ctrl.is_four_view_active()
+	if is_instance_valid(_dock):
+		_dock.set_four_view_checked(four_view_now)
+		if ok:
+			_dock.set_status_message(
+				"4-Viewport Layout" if four_view_now else "Maximized Single Viewport"
+			)
+
+
+## Switches the active 3D viewport to a cardinal or perspective view and updates dock status.
+func _execute_cardinal_view(view_label: String, viewport_camera: Camera3D) -> void:
+	if not is_instance_valid(_viewport_ctrl):
+		return
+	var ok: bool = _viewport_ctrl.set_viewport_cardinal_view(view_label, viewport_camera)
+	if ok and is_instance_valid(_dock):
+		_dock.set_status_message("Viewport: %s" % view_label)
+
+
+## Toggles clean Game View mode and updates dock status.
+func _execute_toggle_game_view() -> void:
+	if not is_instance_valid(_viewport_ctrl):
+		return
+	var enabled: bool = _viewport_ctrl.toggle_game_view()
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Game View: ON" if enabled else "Game View: OFF")
+
+
+## Toggles wireframe overlay on the active 3D viewport and updates dock status.
+func _execute_toggle_wireframe_overlay(viewport_camera: Camera3D) -> void:
+	if not is_instance_valid(_viewport_ctrl):
+		return
+	var enabled: bool = _viewport_ctrl.toggle_wireframe_overlay(viewport_camera)
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Wireframe Overlay: ON" if enabled else "Wireframe Overlay: OFF")
 
 
 ## Toggles or switches to [param mode] when invoked from a keyboard shortcut.
@@ -691,6 +899,7 @@ func _on_shortcuts_changed() -> void:
 
 
 func _on_scene_changed(_scene_root: Node) -> void:
+	unhide_all_isolated()
 	_pending_export_node = null
 	_on_placement_cancelled()
 	if is_instance_valid(_pipe_tool):
@@ -703,3 +912,102 @@ func _on_scene_changed(_scene_root: Node) -> void:
 		_tool_rail.set_active_mode(int(MolotokBrushTool.ToolMode.NONE))
 	if is_instance_valid(_viewport_ctrl):
 		_viewport_ctrl.refresh_overlays()
+
+
+class IsolationStack:
+	extends RefCounted
+	## Non-destructive editor-only visibility stack for Isolate (Ctrl+H), Hide (H), and Unhide (U).
+
+	var _hidden_visibility_by_id: Dictionary[int, bool] = {}
+
+	## Hides all Node3D nodes under [param scene_root] except [param selected_nodes], ancestors,
+	## and descendants, recording original visibility flags for restoration.
+	func isolate_nodes(scene_root: Node, selected_nodes: Array[Node]) -> int:
+		if not is_instance_valid(scene_root) or selected_nodes.is_empty():
+			return 0
+		var keep_visible_ids: Dictionary[int, bool] = {}
+		var has_valid_selected: bool = false
+		for sel: Node in selected_nodes:
+			if not is_instance_valid(sel):
+				continue
+			if sel != scene_root and not scene_root.is_ancestor_of(sel):
+				continue
+			has_valid_selected = true
+			var curr: Node = sel
+			while is_instance_valid(curr):
+				keep_visible_ids[curr.get_instance_id()] = true
+				if curr == scene_root:
+					break
+				curr = curr.get_parent()
+			_mark_descendants_keep_visible(sel, keep_visible_ids)
+		if not has_valid_selected:
+			return 0
+
+		var hidden_count: int = 0
+		var queue: Array[Node] = []
+		for child: Node in scene_root.get_children():
+			queue.append(child)
+		while not queue.is_empty():
+			var node: Node = queue.pop_front()
+			if not is_instance_valid(node):
+				continue
+			var node_id: int = node.get_instance_id()
+			if keep_visible_ids.has(node_id):
+				for child: Node in node.get_children():
+					queue.append(child)
+				continue
+			if node is Node3D:
+				var node_3d: Node3D = node as Node3D
+				if not _hidden_visibility_by_id.has(node_id):
+					_hidden_visibility_by_id[node_id] = node_3d.visible
+				if node_3d.visible:
+					node_3d.visible = false
+					hidden_count += 1
+				continue
+			for child: Node in node.get_children():
+				queue.append(child)
+		return hidden_count
+
+	## Hides each valid Node3D in [param selected_nodes], recording its original visibility flag.
+	func hide_nodes(selected_nodes: Array[Node]) -> int:
+		var hidden_count: int = 0
+		for node: Node in selected_nodes:
+			if not is_instance_valid(node) or not (node is Node3D):
+				continue
+			var node_3d: Node3D = node as Node3D
+			var node_id: int = node_3d.get_instance_id()
+			if not _hidden_visibility_by_id.has(node_id):
+				_hidden_visibility_by_id[node_id] = node_3d.visible
+			if node_3d.visible:
+				node_3d.visible = false
+				hidden_count += 1
+		return hidden_count
+
+	## Restores original visibility for all valid tracked nodes, then clears the stack.
+	func unhide_all() -> int:
+		var restored_count: int = 0
+		for node_id: int in _hidden_visibility_by_id.keys():
+			var obj: Object = instance_from_id(node_id)
+			if is_instance_valid(obj) and obj is Node3D:
+				var node_3d: Node3D = obj as Node3D
+				node_3d.visible = _hidden_visibility_by_id[node_id]
+				restored_count += 1
+		_hidden_visibility_by_id.clear()
+		return restored_count
+
+	## Returns the number of Node3D instance IDs currently tracked by the isolation stack.
+	func get_hidden_count() -> int:
+		return _hidden_visibility_by_id.size()
+
+	## Marks [param root] and all of its descendants in [param keep_visible_ids].
+	func _mark_descendants_keep_visible(
+		root: Node, keep_visible_ids: Dictionary[int, bool]
+	) -> void:
+		var stack: Array[Node] = [root]
+		while not stack.is_empty():
+			var curr: Node = stack.pop_back()
+			if not is_instance_valid(curr):
+				continue
+			keep_visible_ids[curr.get_instance_id()] = true
+			for child: Node in curr.get_children():
+				stack.append(child)

@@ -138,3 +138,24 @@ static func compute_ortho_pan_delta(rel_px: Vector2, cam: Camera3D, vp_size: Vec
 	var cam_right: Vector3 = cam_basis.x.normalized()
 	var cam_up: Vector3 = cam_basis.y.normalized()
 	return (-cam_right * rel_px.x + cam_up * rel_px.y) * world_per_px
+
+
+## Snaps a camera-relative [param screen_dir] (+X right, +Y up) to the closest cardinal world axis.
+static func compute_camera_nudge_vector(
+	screen_dir: Vector2,
+	cam_basis: Basis,
+	grid_step: float,
+) -> Vector3:
+	if grid_step <= 0.0 or screen_dir.length_squared() < 1e-8:
+		return Vector3.ZERO
+	var raw_world: Vector3 = cam_basis.x * screen_dir.x + cam_basis.y * screen_dir.y
+	if raw_world.length_squared() < 1e-8:
+		return Vector3.ZERO
+	var ax: float = absf(raw_world.x)
+	var ay: float = absf(raw_world.y)
+	var az: float = absf(raw_world.z)
+	if ax >= ay and ax >= az:
+		return Vector3(signf(raw_world.x), 0.0, 0.0) * grid_step
+	if ay >= ax and ay >= az:
+		return Vector3(0.0, signf(raw_world.y), 0.0) * grid_step
+	return Vector3(0.0, 0.0, signf(raw_world.z)) * grid_step
