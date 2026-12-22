@@ -127,9 +127,10 @@ static func bind_shared_input_controls(
 			if is_instance_valid(Events) and Events.has_signal(&"aim_assist_amount_changed"):
 				Events.aim_assist_amount_changed.emit(val)
 	)
-	SettingsSliderBinder.bind_slider(
-		vib_slider, vib_input, "vibration_strength", 0.0, 2.0, commit_mode, "Gameplay"
-	)
+	if is_instance_valid(vib_slider) and vib_slider.visible:
+		SettingsSliderBinder.bind_slider(
+			vib_slider, vib_input, "vibration_strength", 0.0, 2.0, commit_mode, "Gameplay"
+		)
 
 	if is_instance_valid(invert_y_toggle):
 		invert_y_toggle.toggled.connect(
@@ -190,9 +191,10 @@ static func load_shared_input_controls(
 	SettingsSliderBinder.load_slider(
 		aim_slider, aim_input, "aim_assist_amount", default_aim_assist_amount, "Gameplay"
 	)
-	SettingsSliderBinder.load_slider(
-		vib_slider, vib_input, "vibration_strength", default_vibration, "Gameplay"
-	)
+	if is_instance_valid(vib_slider) and vib_slider.visible:
+		SettingsSliderBinder.load_slider(
+			vib_slider, vib_input, "vibration_strength", default_vibration, "Gameplay"
+		)
 	apply_mouse_sensitivity(
 		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens
 	)

@@ -467,7 +467,14 @@ func _on_sub_colors_toggled(toggled_on: bool) -> void:
 
 	print("Player toggled Subtitle Speaker Colors to: ", toggled_on)
 	GlobalSettings.save_setting("Accessibility", "subtitle_colors", toggled_on)
+	_apply_subtitle_colors(toggled_on)
 	_request_preview_subtitle()
+
+
+## Broadcasts per-speaker subtitle color distinction toggle across the [Events] bus.
+func _apply_subtitle_colors(enabled: bool) -> void:
+	print("Engine: Applying Subtitle Speaker Colors: ", enabled)
+	Events.subtitle_colors_toggled.emit(enabled)
 
 
 ## Handles Text-to-Speech narration toggling.
@@ -516,6 +523,17 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 			var tts_on: bool = value as bool
 			if is_instance_valid(tts_toggle) and tts_toggle.button_pressed != tts_on:
 				tts_toggle.set_pressed_no_signal(tts_on)
+	elif (
+		section == SettingsSchema.SECTION_ACCESSIBILITY
+		and key == SettingsSchema.KEY_SUBTITLE_COLORS
+	):
+		if value is bool:
+			var sub_colors_on: bool = value as bool
+			if (
+				is_instance_valid(sub_colors_toggle)
+				and sub_colors_toggle.button_pressed != sub_colors_on
+			):
+				sub_colors_toggle.set_pressed_no_signal(sub_colors_on)
 
 
 ## Synchronizes toggle state from external events.

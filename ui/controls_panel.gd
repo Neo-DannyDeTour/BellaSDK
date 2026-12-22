@@ -148,10 +148,10 @@ var _active_joypad_axes: Dictionary[int, int] = {}
 @onready var aim_assist_input: LineEdit = %AimAssistLine
 
 ## Slider for controller vibration.
-@onready var vibration_slider: HSlider = %VibrationSlider
+@onready var vibration_slider: HSlider = get_node_or_null("%VibrationSlider")
 
 ## LineEdit input for vibration strength.
-@onready var vibration_input: LineEdit = %VibrationLine
+@onready var vibration_input: LineEdit = get_node_or_null("%VibrationLine")
 
 ## Container holding categorized action rows.
 @onready var action_list_container: VBoxContainer = %ActionListContainer

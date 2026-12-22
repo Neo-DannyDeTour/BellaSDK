@@ -57,12 +57,14 @@ theme_override_constants/v_separation = 10
 columns = 2
 
 [node name="DifficultyLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=1189323289]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Difficulty"
 
 [node name="DifficultyOption" type="OptionButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=1079690915]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
@@ -77,12 +79,14 @@ layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="RegionLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=311362195]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Matchmaking Region"
 
 [node name="RegionOption" type="OptionButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=1883651464]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
