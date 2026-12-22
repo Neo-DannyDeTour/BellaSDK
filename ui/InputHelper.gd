@@ -226,10 +226,12 @@ func sanitize_key_name(raw_text: String) -> String:
 
 
 ## Retrieves the primary keybind label for [param action] formatted for UI display.
-func get_action_key_label(action: StringName) -> String:
+func get_action_key_label(action: StringName, fallback: String = "???") -> String:
+	if not InputMap.has_action(action):
+		return fallback
 	var events: Array[InputEvent] = InputMap.action_get_events(action)
 	if events.is_empty():
-		return "???"
+		return fallback
 	var primary_ev: InputEvent = events[0]
 	if primary_ev.has_meta("chord_keys"):
 		var raw_keys: Variant = primary_ev.get_meta("chord_keys")
