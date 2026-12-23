@@ -606,10 +606,14 @@ func test_debug_overlay_and_ui_controller_localize_toggle_labels() -> void:
 	assert_eq(overlay.noclip_button.text, "Noclip DESACTIVADO")
 
 	var ui_ctrl: UIController = autofree(UIController.new())
+	ui_ctrl.add_child(overlay)
 	ui_ctrl.debug_overlay = overlay
 	ui_ctrl._toggle_ui_elements()
+	ui_ctrl._is_diagnostics_open = true
 	assert_eq(overlay.hide_ui_button.text, "Mostrar interfaz")
 
 	TranslationServer.set_locale("ru")
-	ui_ctrl.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	ui_ctrl.propagate_notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
 	assert_eq(overlay.hide_ui_button.text, "Показать интерфейс")
+	assert_eq(overlay.render_diagnostic_button.text, "Диагностика ВКЛ")
+	assert_eq(overlay.fullbright_button.text, "Фулбрайт ВКЛ")

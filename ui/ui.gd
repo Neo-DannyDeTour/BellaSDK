@@ -69,6 +69,7 @@ func _ready() -> void:
 		frame_graph.hide()
 
 	_connect_signals()
+	_refresh_debug_toggle_labels()
 	_check_if_testbed.call_deferred()
 
 

@@ -128,9 +128,17 @@ func _notification(what: int) -> void:
 func _initialize_button_states() -> void:
 	print("DebugOverlay: Synchronizing debug button labels.")
 	_refresh_button_labels()
+	if is_instance_valid(render_diagnostic_button):
+		var diag_text: String = tr("Render Diagnostics")
+		render_diagnostic_button.text = diag_text
+		render_diagnostic_button.tooltip_text = diag_text
+	if is_instance_valid(hide_ui_button):
+		var hide_text: String = tr("Hide UI")
+		hide_ui_button.text = hide_text
+		hide_ui_button.tooltip_text = hide_text
 
 
-## Updates all debug toggle button texts and tooltips for the active locale.
+## Updates DebugOverlay-owned toggle button texts and tooltips for the active locale.
 func _refresh_button_labels() -> void:
 	if is_instance_valid(noclip_button):
 		var noclip_text: String = tr("Noclip ON") if is_noclip else tr("Noclip OFF")
@@ -154,14 +162,6 @@ func _refresh_button_labels() -> void:
 		var col_text: String = tr("Collisions ON") if is_collision_visible else tr("Collisions OFF")
 		collision_button.text = col_text
 		collision_button.tooltip_text = col_text
-	if is_instance_valid(render_diagnostic_button):
-		var diag_text: String = tr("Render Diagnostics")
-		render_diagnostic_button.text = diag_text
-		render_diagnostic_button.tooltip_text = diag_text
-	if is_instance_valid(hide_ui_button):
-		var hide_text: String = tr("Hide UI")
-		hide_ui_button.text = hide_text
-		hide_ui_button.tooltip_text = hide_text
 	if is_noclip and is_instance_valid(noclip_label_message):
 		noclip_label_message.text = tr("Noclip ON: %.1fx speed") % _noclip_speed
 
