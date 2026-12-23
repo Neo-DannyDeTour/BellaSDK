@@ -115,3 +115,119 @@ func test_code_submission_incorrect() -> void:
 		_lock.is_queued_for_deletion(),
 		"Lock should remain active when incorrect code is submitted."
 	)
+
+
+## Creates a minimal player with Ground and MachineLock states for lock interaction tests.
+func _create_player_with_lock_states() -> Array:
+	var player: MockPlayer = MockPlayer.new()
+	add_child_autofree(player)
+
+	var sm: PlayerStateMachine = PlayerStateMachine.new()
+	sm.name = "StateMachine"
+	player.add_child(sm)
+
+	var ground: State = State.new()
+	ground.name = "Ground"
+	sm.add_child(ground)
+
+	var lock_state: StateMachineLock = StateMachineLock.new()
+	lock_state.name = "MachineLock"
+	sm.add_child(lock_state)
+
+	sm.owner = player
+	sm._collect_states()
+	lock_state.player = player
+	sm.change_state(&"Ground")
+	return [player, sm]
+
+
+## Counts [MachineLockUI] instances currently attached directly under /root.
+func _count_root_lock_uis() -> int:
+	var count: int = 0
+	for child: Node in get_tree().root.get_children():
+		if child is MachineLockUI:
+			count += 1
+	return count
+
+
+## Builds a [PackedScene] wrapping a [MachineLockUI] root node.
+func _make_valid_lock_ui_scene() -> PackedScene:
+	var ui_root: MachineLockUI = MachineLockUI.new()
+	var packed: PackedScene = PackedScene.new()
+	packed.pack(ui_root)
+	ui_root.free()
+	return packed
+
+
+## Builds a [PackedScene] wrapping a plain [Node] (not a [MachineLockUI]).
+func _make_invalid_lock_ui_scene() -> PackedScene:
+	var bad_root: Node = Node.new()
+	var packed: PackedScene = PackedScene.new()
+	packed.pack(bad_root)
+	bad_root.free()
+	return packed
+
+
+## Verifies null lock_ui_scene does not trap player in MachineLock or leak UI on /root.
+func test_interacted_with_null_ui_scene_does_not_lock_player() -> void:
+	var setup: Array = _create_player_with_lock_states()
+	var player: MockPlayer = setup[0] as MockPlayer
+	var sm: PlayerStateMachine = setup[1] as PlayerStateMachine
+	var before_ui_count: int = _count_root_lock_uis()
+
+	_lock.lock_ui_scene = null
+	_lock._on_interacted(player)
+
+	assert_push_warning_count(1, "Null lock_ui_scene must log a warning.")
+	assert_eq(sm.get_current_state().name, &"Ground", "Player must remain in Ground.")
+	assert_null(_lock.interacting_player, "interacting_player must remain null.")
+	assert_null(_lock.active_ui, "active_ui must remain null.")
+	assert_eq(_count_root_lock_uis(), before_ui_count, "No MachineLockUI should be added to /root.")
+
+
+## Verifies invalid non-MachineLockUI scene frees instance and does not lock player.
+func test_interacted_with_invalid_ui_scene_does_not_lock_player() -> void:
+	var setup: Array = _create_player_with_lock_states()
+	var player: MockPlayer = setup[0] as MockPlayer
+	var sm: PlayerStateMachine = setup[1] as PlayerStateMachine
+	var before_ui_count: int = _count_root_lock_uis()
+
+	_lock.lock_ui_scene = _make_invalid_lock_ui_scene()
+	_lock._on_interacted(player)
+
+	assert_push_warning_count(1, "Invalid lock_ui_scene must log a warning.")
+	assert_eq(sm.get_current_state().name, &"Ground", "Player must remain in Ground.")
+	assert_null(_lock.interacting_player, "interacting_player must remain null.")
+	assert_null(_lock.active_ui, "active_ui must remain null.")
+	assert_eq(_count_root_lock_uis(), before_ui_count, "No MachineLockUI should be added to /root.")
+
+
+## Verifies _exit_tree removes MachineLockUI from /root and returns player to Ground without tweens.
+func test_exit_tree_cleans_up_ui_and_releases_player() -> void:
+	var setup: Array = _create_player_with_lock_states()
+	var player: MockPlayer = setup[0] as MockPlayer
+	var sm: PlayerStateMachine = setup[1] as PlayerStateMachine
+	var before_ui_count: int = _count_root_lock_uis()
+
+	var temp_lock: CombinationLock = CombinationLock.new()
+	temp_lock.lock_ui_scene = _make_valid_lock_ui_scene()
+	add_child(temp_lock)
+
+	temp_lock._on_interacted(player)
+	assert_eq(sm.get_current_state().name, &"MachineLock", "Player should enter MachineLock.")
+	assert_not_null(temp_lock.active_ui, "active_ui should be instantiated.")
+	assert_eq(_count_root_lock_uis(), before_ui_count + 1, "MachineLockUI should be on /root.")
+
+	remove_child(temp_lock)
+	assert_eq(
+		_count_root_lock_uis(), before_ui_count, "Zero MachineLockUI nodes may remain on /root."
+	)
+	assert_null(temp_lock.active_ui, "active_ui must be cleared on _exit_tree().")
+	assert_null(temp_lock.interacting_player, "interacting_player must be cleared on _exit_tree().")
+	assert_null(temp_lock.camera_tween, "No camera return tween may be spawned in _exit_tree().")
+	assert_eq(
+		sm.get_current_state().name,
+		&"Ground",
+		"Player must transition back to Ground on _exit_tree()."
+	)
+	temp_lock.free()
