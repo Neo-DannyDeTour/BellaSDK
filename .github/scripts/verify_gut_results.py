@@ -4,9 +4,22 @@
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import sys
 import xml.etree.ElementTree as ET
+
+
+def _failure_summary(case: ET.Element) -> str:
+    """Extract a concise single-line summary from a testcase failure/error element."""
+    for tag in ("failure", "error"):
+        elem = case.find(tag)
+        if elem is not None:
+            msg = (elem.attrib.get("message") or elem.text or "").strip()
+            if msg:
+                first_line = msg.splitlines()[0].strip()
+                return first_line[:240]
+    return ""
 
 
 def verify_results(xml_path: pathlib.Path, test_dir: pathlib.Path, root: pathlib.Path) -> list[str]:
@@ -40,7 +53,9 @@ def verify_results(xml_path: pathlib.Path, test_dir: pathlib.Path, root: pathlib
             error = case.find("error")
             skipped = case.find("skipped")
             if failure is not None or error is not None or status == "fail":
-                failed_cases.append(f"{rel_name}::{cname}")
+                detail = _failure_summary(case)
+                suffix = f" ({detail})" if detail else ""
+                failed_cases.append(f"{rel_name}::{cname}{suffix}")
             if skipped is not None or status in ("pending", "risky"):
                 skipped_cases.append(f"{rel_name}::{cname} ({status or 'skipped'})")
 
@@ -101,7 +116,10 @@ def main(argv: list[str] | None = None) -> int:
 
     errors = verify_results(args.xml, args.test_dir, args.root)
     if errors:
+        in_gha = os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
         for err in errors:
+            if in_gha:
+                print(f"::error::{err}")
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
 
