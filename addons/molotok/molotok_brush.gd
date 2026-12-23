@@ -59,6 +59,7 @@ const SHELL_COLLIDER_THICKNESS: float = 0.05
 			_sync_child_owners()
 
 var _cached_tri_mesh: TriangleMesh = null
+var _rebuilding_mesh: bool = false
 
 
 ## Initializes physics layer conventions for environment geometry.
@@ -87,6 +88,9 @@ func _ready() -> void:
 
 ## Rebuilds per-material [ArrayMesh], convex [CollisionShape3D] children, and TriangleMesh cache.
 func rebuild_mesh() -> void:
+	if _rebuilding_mesh:
+		return
+	_rebuilding_mesh = true
 	var mesh_inst: MeshInstance3D = _ensure_mesh_instance()
 	var surf_mats: Array[Material] = []
 	var surf_face_lists: Array[Array] = []
@@ -130,6 +134,7 @@ func rebuild_mesh() -> void:
 		_cached_tri_mesh = array_mesh.generate_triangle_mesh()
 	else:
 		_cached_tri_mesh = null
+	_rebuilding_mesh = false
 	update_gizmos()
 
 

@@ -24,6 +24,11 @@ const ACTION_ORDER: Array[StringName] = [
 	&"bridge_edges",
 	&"flip_normals",
 	&"quick_thicken",
+	&"select_edge_ring",
+	&"invert_selection",
+	&"object_to_faces",
+	&"grow_selection",
+	&"shrink_selection",
 	&"save_prefab",
 ]
 
@@ -54,14 +59,24 @@ func matches_event(action: StringName, event: InputEventKey) -> bool:
 	var need_ctrl: bool = _get_bool(binding, "ctrl", false)
 	var need_shift: bool = _get_bool(binding, "shift", false)
 	var need_alt: bool = _get_bool(binding, "alt", false)
-	if int(event.keycode) != keycode:
+	if event.ctrl_pressed != need_ctrl or event.alt_pressed != need_alt or event.meta_pressed:
 		return false
-	return (
-		event.ctrl_pressed == need_ctrl
-		and event.shift_pressed == need_shift
-		and event.alt_pressed == need_alt
-		and not event.meta_pressed
-	)
+	var ev_kc: int = int(event.keycode)
+	if keycode == int(KEY_PLUS) and not need_ctrl and not need_alt:
+		if ev_kc == int(KEY_PLUS):
+			return true
+		if ev_kc == int(KEY_KP_ADD) and not event.shift_pressed:
+			return true
+		if ev_kc == int(KEY_EQUAL) and event.shift_pressed:
+			return true
+		return false
+	if keycode == int(KEY_MINUS) and not need_ctrl and not need_shift and not need_alt:
+		return (
+			(ev_kc == int(KEY_MINUS) or ev_kc == int(KEY_KP_SUBTRACT)) and not event.shift_pressed
+		)
+	if ev_kc != keycode:
+		return false
+	return event.shift_pressed == need_shift
 
 
 ## Formats the shortcut binding for [param action] as a human-readable string.
@@ -261,6 +276,46 @@ func reset_defaults() -> void:
 			"shift": false,
 			"alt": false,
 		},
+		&"select_edge_ring":
+		{
+			"label": "Select Edge Ring",
+			"keycode": int(KEY_G),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"invert_selection":
+		{
+			"label": "Invert Selection",
+			"keycode": int(KEY_I),
+			"ctrl": true,
+			"shift": false,
+			"alt": false,
+		},
+		&"object_to_faces":
+		{
+			"label": "Object to Faces",
+			"keycode": int(KEY_3),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"grow_selection":
+		{
+			"label": "Grow Selection",
+			"keycode": int(KEY_PLUS),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"shrink_selection":
+		{
+			"label": "Shrink Selection",
+			"keycode": int(KEY_MINUS),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
 		&"save_prefab":
 		{
 			"label": "Save Selection as Prefab",
@@ -382,6 +437,10 @@ func _keycode_to_label(keycode: int) -> String:
 		return "Delete"
 	if keycode == int(KEY_BACKSPACE):
 		return "Backspace"
+	if keycode == int(KEY_PLUS):
+		return "+"
+	if keycode == int(KEY_MINUS):
+		return "-"
 	var key_enum: Key = keycode as Key
 	return OS.get_keycode_string(key_enum)
 
