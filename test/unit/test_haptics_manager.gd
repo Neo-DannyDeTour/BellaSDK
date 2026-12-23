@@ -76,9 +76,11 @@ func test_gameplay_events_trigger_scaled_vibration() -> void:
 	assert_eq(_start_calls.size(), 3, "Monster roar should trigger rumble.")
 	assert_almost_eq(float(_start_calls[2][3]), 1.2, 0.001)
 
-	# Player death triggers rumble.
+	# Player death triggers rumble (both 0-arg and 1-arg death_state emissions).
 	Events.player_died.emit()
-	assert_eq(_start_calls.size(), 4, "Player death should trigger rumble.")
+	assert_eq(_start_calls.size(), 4, "Player death (0-arg) should trigger rumble.")
+	Events.player_died.emit(1)
+	assert_eq(_start_calls.size(), 5, "Player death (with death_state) should trigger rumble.")
 
 	# Halving vibration_strength scales rumble magnitudes proportionally.
 	_haptics.call(&"set_vibration_strength", 0.5)

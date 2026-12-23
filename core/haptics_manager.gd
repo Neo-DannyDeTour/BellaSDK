@@ -253,7 +253,7 @@ func _on_player_health_changed(new_health: int) -> void:
 
 
 ## Triggers a strong low-frequency death pulse and resets health tracking.
-func _on_player_died() -> void:
+func _on_player_died(_death_state: int = 0) -> void:
 	_last_known_health = -1
 	trigger_vibration(0.6, 1.0, 0.45)
 
