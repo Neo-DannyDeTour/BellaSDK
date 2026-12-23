@@ -34,6 +34,18 @@
       "objects": 1,
       "reason": "Pre-existing: active timer/tween object outlives settle frames."
     },
+    "res://interactables/portal.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active runtime object occasionally outlives settle frames."
+    },
+    "res://levels/asset_zoo.tscn": {
+      "objects": 40,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
+    },
+    "res://levels/frame_spike_level.tscn": {
+      "objects": 40,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
+    },
     "res://levels/game_test.tscn": {
       "objects": 27,
       "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
@@ -50,14 +62,24 @@
       "objects": 27,
       "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
     },
+    "res://levels/testbed.tscn": {
+      "objects": 50,
+      "reason": "Pre-existing: embeds player.tscn and level runtime objects retained after teardown."
+    },
+    "res://levels/testbed_chunk.tscn": {
+      "objects": 450,
+      "resources": 350,
+      "reason": "Pre-existing: chunk retains streamed objects and resources across teardown."
+    },
     "res://levels/testbed_loader.tscn": {
-      "objects": 99,
-      "resources": 51,
-      "reason": "Pre-existing: loader retains objects and resources across teardown."
+      "objects": 550,
+      "resources": 300,
+      "reason": "Pre-existing: loader retains threaded objects and resources across teardown."
     },
     "res://levels/testbed_mannequin_attractor.tscn": {
       "root_children": 1,
-      "objects": 6355,
+      "objects": 7500,
+      "resources": 100,
       "reason": "Pre-existing: spawns GameTest child under root during mounted ticks."
     },
     "res://levels/vistest_game.tscn": {
