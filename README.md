@@ -23,21 +23,49 @@
 
 <b>BellaSDK</b> - a modern replacement for Hammer/Source to help noobs quickly start prototyping their next masterpiece instead of wasting valuable months trying to add fucking crouching mechanic to a 35 year old engine that was specifically made for FPS! Fuck Unreal you fucking sack of shit!!!
 
-### 🚀 Quickstart (Fresh Clone — No External Downloads Required)
+### 🚀 Quickstart
 
-1. **Clone the repository:**
+#### Option A — Fast SDK Setup (`stubs` mode — No External Downloads or Git LFS Required)
+
+Ideal for reading GDScript, fixing bugs, or running headless GUT tests without downloading >4 GB of assets:
+
+1. **Clone the repository and bootstrap local stubs:**
    ```bash
    git clone https://github.com/Neo-DannyDeTour/BellaSDK.git
    cd BellaSDK
+   ./tools/scripts/update_assets.sh --mode stubs
    ```
+   *(Windows: `tools\scripts\update_assets.bat --mode stubs` — requires only Python 3 standard library, no `pip` or network access.)*
+   - Generates lightweight valid placeholder files for missing gitignored assets and unresolved Git LFS pointers.
+   - Marks stubbed tracked LFS pointers with `git update-index --skip-worktree` so `git status` remains clean and placeholders cannot be committed by mistake.
 2. **Open in Godot 4.8:**
    - Launch **Godot 4.8** and import `project.godot`.
    - Press **Play (`F5`)** to boot directly into the self-contained procedural greybox FPS starter scene (`levels/fallback_blockout.tscn`) — works out of the box on Linux (X11 & Wayland) and Windows with zero external downloads.
    - Controls: `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
-3. **Optional — Upgrade to the Full Asset Archive (>4GB):**
-   - Download the full project archive from the [Google Drive Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link) and extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
+
+#### Option B — Full Asset Setup (`full` mode — Commissioned 3D Models, Textures & Audio)
+
+For level designers and creators who want the complete production assets:
+
+1. **Sync full assets via the bootstrap script:**
+   ```bash
+   ./tools/scripts/update_assets.sh --mode full
+   ```
+   *(Windows: `tools\scripts\update_assets.bat --mode full`)*
+   - Automatically resets any active stubbed pointers, pulls Git LFS objects when `git-lfs` is installed, and downloads + SHA-256 verifies any external archives declared in `tools/scripts/asset_manifest.json` (or overridden via `--manifest-url` / `--archive-url` / `BELLASDK_ASSET_ARCHIVE_URL`).
+   - You can also download the full project archive (>4 GB) manually from the [Google Drive Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link) and extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
    - On the next launch, `levels/testbed_loader.tscn` automatically detects the installed production assets and boots into the full `levels/game_test.tscn` level.
    - Optional addons (`addons/piper_tts_extension/` for `TTSManager` and `addons/humanizer/` for `HumanizerAPI`) are registered automatically at runtime when present.
+
+#### Switching Modes / Resetting Tracked Pointers (`reset` mode)
+
+If you started in `stubs` mode and want to restore tracked Git LFS pointers before switching to full assets:
+
+```bash
+./tools/scripts/update_assets.sh --mode reset
+```
+
+> **Note on `tools/scripts/colab_asset_sync.py`:** `colab_asset_sync.py` is **not** a general project asset bootstrapper. It is a specialized ingestion bridge that only unpacks and validates Google Colab 3D prop bundles (GLB + ORM textures) into the gitignored `assets/models/` directory.
 
 ### 🎮 Project Downloads & Community Feedback
 
