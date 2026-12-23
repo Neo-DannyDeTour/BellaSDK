@@ -480,3 +480,39 @@ func test_cli_dir_filter_scans_target_directory() -> void:
 		out.contains("Testing 1 scene(s)") and out.contains("SubClean.tscn"),
 		"Output should discover only the target subdirectory scene. Output:\n%s" % out,
 	)
+
+
+## Verifies unexpected root children spawned during warmup are cleaned before the measured pass.
+func test_warmup_pass_cleans_up_unexpected_root_children() -> void:
+	var script_src: String = (
+		"extends Node\n\n"
+		+ "func _ready() -> void:\n"
+		+ "\tvar leaked: Node = Node.new()\n"
+		+ '\tleaked.name = "WarmupRootLeaker"\n'
+		+ "\tget_tree().root.add_child.call_deferred(leaked)\n"
+	)
+	var scene_path: String = _create_scene_fixture("WarmupRootLeakScene", script_src)
+	var config: Dictionary = LeakValidator.create_default_config()
+	config["use_allowlist"] = false
+	config["print_diagnostics"] = false
+	config["warmup_passes"] = 1
+	config["process_frames"] = 2
+	config["physics_frames"] = 1
+	config["settle_frames"] = 3
+	config["cleanup_unexpected_root_children"] = true
+
+	var result: Dictionary = await LeakValidator.validate_scene(get_tree(), scene_path, config, {})
+	var deltas: Dictionary = result["deltas"] as Dictionary
+	var unexpected: Array = result["unexpected_root_children"] as Array
+
+	assert_false(bool(result["passed"]), "Measured pass should still fail on root_children leak.")
+	assert_eq(
+		int(deltas["root_children"]),
+		1,
+		"Warmup root child must be cleaned before baseline so measured pass reports +1.",
+	)
+	assert_eq(unexpected.size(), 1, "Exactly one unexpected root child should be reported.")
+	assert_null(
+		get_tree().root.get_node_or_null("WarmupRootLeaker"),
+		"Both warmup and measured root children should be cleaned up after validation.",
+	)

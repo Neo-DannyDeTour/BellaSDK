@@ -399,6 +399,7 @@ static func validate_scene(
 
 	# Run warmup pass(es) followed by the measured pass without nested coroutine awaits
 	# so GDScriptFunctionState allocations do not skew Performance.OBJECT_COUNT deltas.
+	var autoload_names: Dictionary = get_autoload_names()
 	var total_passes: int = warmup_passes + 1
 	var baseline: Dictionary = {}
 	var post: Dictionary = {}
@@ -415,8 +416,12 @@ static func validate_scene(
 			settle_frames if is_measured_pass else mini(settle_frames, WARMUP_SETTLE_FRAMES)
 		)
 
+		var warmup_root_ids: Dictionary = {}
 		if is_measured_pass:
 			baseline = capture_snapshot(tree)
+		elif cleanup_root:
+			for child: Node in tree.root.get_children():
+				warmup_root_ids[child.get_instance_id()] = true
 
 		var instance: Node = packed_scene.instantiate()
 		if not instance:
@@ -453,9 +458,22 @@ static func validate_scene(
 
 		if is_measured_pass:
 			post = capture_snapshot(tree)
+		elif cleanup_root:
+			var warmup_unexpected: Array[Node] = []
+			for child: Node in tree.root.get_children():
+				var cid: int = child.get_instance_id()
+				if not warmup_root_ids.has(cid) and not autoload_names.has(str(child.name)):
+					warmup_unexpected.append(child)
+			if not warmup_unexpected.is_empty():
+				for leaked_node: Node in warmup_unexpected:
+					if is_instance_valid(leaked_node):
+						if leaked_node.get_parent() == tree.root:
+							tree.root.remove_child(leaked_node)
+						leaked_node.queue_free()
+				for _wc: int in range(settle_frames):
+					await tree.process_frame
 
 	var baseline_root_ids: Dictionary = baseline["root_child_ids"] as Dictionary
-	var autoload_names: Dictionary = get_autoload_names()
 	var unexpected_nodes: Array[Node] = []
 	var unexpected_descriptions: Array[Dictionary] = []
 

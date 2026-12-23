@@ -72,15 +72,14 @@
       "reason": "Pre-existing: chunk retains streamed objects and resources across teardown."
     },
     "res://levels/testbed_loader.tscn": {
+      "root_children": 1,
       "objects": 550,
       "resources": 300,
-      "reason": "Pre-existing: loader retains threaded objects and resources across teardown."
+      "reason": "Pre-existing: auto-launches LoadingScreen under root and retains threaded objects/resources across teardown."
     },
     "res://levels/testbed_mannequin_attractor.tscn": {
-      "root_children": 1,
-      "objects": 7500,
-      "resources": 100,
-      "reason": "Pre-existing: spawns GameTest child under root during mounted ticks."
+      "objects": 40,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
     },
     "res://levels/vistest_game.tscn": {
       "objects": 29,
