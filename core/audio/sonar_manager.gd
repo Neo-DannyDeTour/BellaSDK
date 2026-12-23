@@ -9,7 +9,7 @@ signal on_scan_completed(targets_found: int)
 const MAX_AUDIO_PLAYERS: int = 16
 
 ## Dedicated audio bus name for accessibility sound effects.
-const SFX_BUS_NAME: StringName = &"AccesibilitySFX"
+const SFX_BUS_NAME: StringName = &"AccessibilitySFX"
 
 ## Minimum spatial distance squared (1.0m) to filter duplicate level instances.
 const SPATIAL_DEDUPLICATION_THRESHOLD_SQ: float = 1.0
@@ -248,17 +248,20 @@ func trigger_sonar(origin_node: Node3D) -> void:
 ## Configures local ping player and resolves accessibility audio bus routing.
 func _setup_audio_nodes() -> void:
 	print("SonarManager: Configuring audio bus routing.")
-	var resolved_bus: StringName = SFX_BUS_NAME
-	if AudioServer.get_bus_index(resolved_bus) == -1:
-		resolved_bus = &"AccessibilitySFX"
-		if AudioServer.get_bus_index(resolved_bus) == -1:
-			resolved_bus = &"Master"
+	var resolved_bus: StringName = _resolve_sfx_bus()
 
 	_local_ping_player = AudioPool.get_pooled_player_2d()
 	if is_instance_valid(_local_ping_player):
 		_local_ping_player.bus = resolved_bus
 		if ping_emitter_sound != null:
 			_local_ping_player.stream = ping_emitter_sound
+
+
+## Resolves the accessibility SFX audio bus, falling back to Master if absent.
+func _resolve_sfx_bus() -> StringName:
+	if AudioServer.get_bus_index(SFX_BUS_NAME) != -1:
+		return SFX_BUS_NAME
+	return &"Master"
 
 
 ## Ascends node hierarchy to find canonical root [Node3D] using [NodeQuery].
@@ -345,11 +348,7 @@ func _play_target_echo(
 	if stream_to_play == null:
 		return
 
-	var resolved_bus: StringName = SFX_BUS_NAME
-	if AudioServer.get_bus_index(resolved_bus) == -1:
-		resolved_bus = &"AccessibilitySFX"
-		if AudioServer.get_bus_index(resolved_bus) == -1:
-			resolved_bus = &"Master"
+	var resolved_bus: StringName = _resolve_sfx_bus()
 
 	var player_3d: AudioStreamPlayer3D = AudioPool.play_sfx_3d(
 		stream_to_play, target_node.global_position, resolved_bus

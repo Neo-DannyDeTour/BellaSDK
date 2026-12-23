@@ -314,6 +314,10 @@ signal object_focused(text: String, caller: Node)
 signal subtitle_requested(speaker: String, text: String, duration: float)
 
 @warning_ignore("unused_signal")
+## Emitted to display or immediately replace a settings preview subtitle without queuing.
+signal subtitle_preview_requested(speaker: String, text: String, duration: float)
+
+@warning_ignore("unused_signal")
 ## Emitted when a currently playing subtitle should be stopped early.
 signal subtitle_canceled
 
@@ -362,6 +366,10 @@ signal subtitle_show_names_toggled(enabled: bool)
 @warning_ignore("unused_signal")
 ## Emitted when primary speaker label color is changed. Passes [param color_key].
 signal subtitle_speaker_color_changed(color_key: String)
+
+@warning_ignore("unused_signal")
+## Emitted when distinct speaker name colors are toggled. Passes [param enabled].
+signal subtitle_colors_toggled(enabled: bool)
 
 @warning_ignore("unused_signal")
 ## Emitted when player enters or exits a sprint-blocking sand surface.

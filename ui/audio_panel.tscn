@@ -130,16 +130,16 @@ layout_mode = 2
 size_flags_horizontal = 3
 value = 100.0
 
-[node name="AccesibilitySFXLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1100154090]
+[node name="AccessibilitySFXLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1100154090]
 layout_mode = 2
 text = "Accessibility SFX"
 
-[node name="AccesibilitySFXLine" type="LineEdit" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1068325894]
+[node name="AccessibilitySFXLine" type="LineEdit" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1068325894]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
-[node name="AccesibilitySFXSlider" type="HSlider" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=213352781]
+[node name="AccessibilitySFXSlider" type="HSlider" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=213352781]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
