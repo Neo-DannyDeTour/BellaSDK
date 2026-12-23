@@ -15,7 +15,9 @@ def _failure_summary(case: ET.Element) -> str:
     for tag in ("failure", "error"):
         elem = case.find(tag)
         if elem is not None:
-            msg = (elem.attrib.get("message") or elem.text or "").strip()
+            body = (elem.text or "").strip()
+            attr_msg = (elem.attrib.get("message") or "").strip()
+            msg = body if body and attr_msg.lower() in ("", "failed", "fail") else (attr_msg or body)
             if msg:
                 first_line = msg.splitlines()[0].strip()
                 return first_line[:240]

@@ -84,6 +84,37 @@ class TestCreateExcludedAssetStubs(unittest.TestCase):
                 "uid://c28fbgq1hlnvx",
             )
 
+    def test_resolves_conflicting_uids_deterministically_by_majority(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / ".gitignore").write_text("assets/\n", encoding="utf-8")
+            # Alphabetically earliest file has stale UID; two later files agree on canonical UID.
+            (root / "a_stale.tscn").write_text(
+                '[gd_scene format=3]\n'
+                '[ext_resource type="PackedScene" uid="uid://d3m7pkwfce7nv" '
+                'path="res://assets/fence.glb" id="1"]\n',
+                encoding="utf-8",
+            )
+            (root / "m_level1.tscn").write_text(
+                '[gd_scene format=3]\n'
+                '[ext_resource type="PackedScene" uid="uid://cngw8pkq7g6na" '
+                'path="res://assets/fence.glb" id="1"]\n',
+                encoding="utf-8",
+            )
+            (root / "z_level2.tscn").write_text(
+                '[gd_scene format=3]\n'
+                '[ext_resource type="PackedScene" uid="uid://cngw8pkq7g6na" '
+                'path="res://assets/fence.glb" id="1"]\n',
+                encoding="utf-8",
+            )
+
+            created, skipped = stubber.create_stubs(root, dry_run=False)
+            self.assertEqual(created, 1)
+            self.assertEqual(skipped, 0)
+            glb_import = (root / "assets/fence.glb.import").read_text(encoding="utf-8")
+            self.assertIn('uid="uid://cngw8pkq7g6na"', glb_import)
+
 
 class TestVerifyGutResults(unittest.TestCase):
     """Tests for `.github/scripts/verify_gut_results.py`."""

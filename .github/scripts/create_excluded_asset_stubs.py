@@ -187,23 +187,25 @@ MAX_RSCC_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
 
 def _load_libzstd() -> ctypes.CDLL | None:
     """Load system libzstd via ctypes when available for Godot RSCC mode=2 resources."""
-    lib_name = ctypes.util.find_library("zstd")
-    if not lib_name:
-        return None
-    try:
-        lib = ctypes.CDLL(lib_name)
-        lib.ZSTD_decompress.argtypes = [
-            ctypes.c_void_p,
-            ctypes.c_size_t,
-            ctypes.c_void_p,
-            ctypes.c_size_t,
-        ]
-        lib.ZSTD_decompress.restype = ctypes.c_size_t
-        lib.ZSTD_isError.argtypes = [ctypes.c_size_t]
-        lib.ZSTD_isError.restype = ctypes.c_uint
-        return lib
-    except OSError:
-        return None
+    candidates = [ctypes.util.find_library("zstd"), "libzstd.so.1", "libzstd.so"]
+    for lib_name in candidates:
+        if not lib_name:
+            continue
+        try:
+            lib = ctypes.CDLL(lib_name)
+            lib.ZSTD_decompress.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_size_t,
+                ctypes.c_void_p,
+                ctypes.c_size_t,
+            ]
+            lib.ZSTD_decompress.restype = ctypes.c_size_t
+            lib.ZSTD_isError.argtypes = [ctypes.c_size_t]
+            lib.ZSTD_isError.restype = ctypes.c_uint
+            return lib
+        except OSError:
+            continue
+    return None
 
 
 _LIBZSTD = _load_libzstd()
@@ -543,16 +545,17 @@ def collect_missing_references_with_uids(
     """Scan project files and return missing paths, UIDs, and overridden GLB child node paths."""
     resolved_root = root.resolve()
     refs: set[str] = set()
-    ref_uids: dict[str, str] = {}
+    ref_uid_counts: dict[str, dict[str, int]] = {}
     glb_overrides: dict[str, set[str]] = {}
 
     for scan_ext in ("*.tscn", "*.tres", "*.gd", "*.material", "*.res"):
-        for path in resolved_root.rglob(scan_ext):
+        for path in sorted(resolved_root.rglob(scan_ext)):
             if any(part in SKIP_DIRS for part in path.relative_to(resolved_root).parts):
                 continue
             text, file_uids = _read_resource_text_and_uids(path)
             for rel_key, uid_val in file_uids.items():
-                ref_uids.setdefault(rel_key, uid_val)
+                counts = ref_uid_counts.setdefault(rel_key, {})
+                counts[uid_val] = counts.get(uid_val, 0) + 1
             if path.suffix == ".tscn":
                 for glb_rel, child_paths in _extract_glb_child_overrides(text).items():
                     glb_overrides.setdefault(glb_rel, set()).update(child_paths)
@@ -570,6 +573,13 @@ def collect_missing_references_with_uids(
                     )
                     for match in concat_pat.finditer(text):
                         refs.add(cval + match.group(2))
+
+    # Deterministically select the most frequently referenced UID per asset path
+    # (tie-breaking lexicographically) so filesystem traversal order never affects stubs.
+    ref_uids: dict[str, str] = {
+        rel_key: min(counts.items(), key=lambda item: (-item[1], item[0]))[0]
+        for rel_key, counts in ref_uid_counts.items()
+    }
 
     candidates: list[str] = []
     for rel in sorted(refs):
