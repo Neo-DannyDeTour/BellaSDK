@@ -156,6 +156,15 @@ const KEY_SUBTITLE_SHOW_NAMES: String = "subtitle_show_names"
 ## Key for distinct character subtitle colors (canonical section: Accessibility).
 const KEY_SUBTITLE_COLORS: String = "subtitle_colors"
 
+## Key for enabling closed captions for sound effects (canonical section: Accessibility).
+const KEY_CLOSED_CAPTIONS_ENABLED: String = "closed_captions_enabled"
+
+## Key for closed caption filter mode (0 = All, 1 = Threats Only; canonical section: Accessibility).
+const KEY_CLOSED_CAPTION_FILTER: String = "closed_caption_filter"
+
+## Key for enabling directional arrows on closed captions (canonical section: Accessibility).
+const KEY_CLOSED_CAPTION_ARROWS: String = "closed_caption_arrows"
+
 # --------------------------------------
 # VISION ASSIST KEYS
 # --------------------------------------
@@ -313,6 +322,15 @@ const DEFAULT_SUBTITLE_SHOW_NAMES: bool = true
 ## Default value for [constant KEY_SUBTITLE_COLORS].
 const DEFAULT_SUBTITLE_COLORS: bool = true
 
+## Default value for [constant KEY_CLOSED_CAPTIONS_ENABLED].
+const DEFAULT_CLOSED_CAPTIONS_ENABLED: bool = false
+
+## Default value for [constant KEY_CLOSED_CAPTION_FILTER] (0 = All, 1 = Threats Only).
+const DEFAULT_CLOSED_CAPTION_FILTER: int = 0
+
+## Default value for [constant KEY_CLOSED_CAPTION_ARROWS].
+const DEFAULT_CLOSED_CAPTION_ARROWS: bool = true
+
 ## Default value for [constant KEY_VISION_ASSIST_ENABLED].
 const DEFAULT_VISION_ASSIST_ENABLED: bool = false
 
@@ -458,6 +476,18 @@ static func _ensure_definitions_built() -> void:
 		SECTION_ACCESSIBILITY, KEY_SUBTITLE_SHOW_NAMES, DEFAULT_SUBTITLE_SHOW_NAMES, TYPE_BOOL
 	)
 	_register(SECTION_ACCESSIBILITY, KEY_SUBTITLE_COLORS, DEFAULT_SUBTITLE_COLORS, TYPE_BOOL)
+	_register(
+		SECTION_ACCESSIBILITY,
+		KEY_CLOSED_CAPTIONS_ENABLED,
+		DEFAULT_CLOSED_CAPTIONS_ENABLED,
+		TYPE_BOOL
+	)
+	_register(
+		SECTION_ACCESSIBILITY, KEY_CLOSED_CAPTION_FILTER, DEFAULT_CLOSED_CAPTION_FILTER, TYPE_INT
+	)
+	_register(
+		SECTION_ACCESSIBILITY, KEY_CLOSED_CAPTION_ARROWS, DEFAULT_CLOSED_CAPTION_ARROWS, TYPE_BOOL
+	)
 
 	# Vision Assist
 	_register(

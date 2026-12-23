@@ -218,6 +218,16 @@ func _on_ui_button_clicked(_button_name: String) -> void:
 	print("DoorKeypad: Playing interaction audio cue.")
 	if is_instance_valid(keypad_audio) and keypad_audio.stream != null:
 		keypad_audio.play()
+		if is_instance_valid(Events):
+			Events.closed_caption_requested.emit(
+				"CC_KEYPAD_BEEP",
+				AudioCaptionRegistry.CATEGORY_INTERACTION,
+				AudioCaptionRegistry.PRIORITY_NORMAL,
+				global_position,
+				true,
+				16.0,
+				2.0
+			)
 
 
 ## Validates code, fires triggers, and schedules exit using [Utilities].

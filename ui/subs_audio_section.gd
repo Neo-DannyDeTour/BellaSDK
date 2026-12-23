@@ -82,6 +82,15 @@ const DEFAULT_MONO_AUDIO: bool = false
 ## Toggle switch for mono audio mixing.
 @onready var mono_audio_toggle: CheckButton = get_node_or_null("%MonoAudioToggle")
 
+## Toggle switch for enabling closed captions for gameplay sound effects.
+@onready var closed_captions_toggle: CheckButton = get_node_or_null("%ClosedCaptionsToggle")
+
+## Dropdown menu for selecting closed caption filter mode (All Sounds vs Threats Only).
+@onready var caption_filter_option: OptionButton = get_node_or_null("%CaptionFilterOption")
+
+## Toggle switch for enabling directional arrows on 3D closed captions.
+@onready var caption_arrows_toggle: CheckButton = get_node_or_null("%CaptionArrowsToggle")
+
 
 ## Lifecycle initialization method registering dropdowns, signals, and stored settings.
 func _ready() -> void:
@@ -113,12 +122,30 @@ func _exit_tree() -> void:
 		and Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity)
 	):
 		Events.subtitle_bg_opacity_changed.disconnect(sync_external_subtitle_opacity)
+	if (
+		Events.has_signal(&"closed_captions_toggled")
+		and Events.closed_captions_toggled.is_connected(sync_external_closed_captions_enabled)
+	):
+		Events.closed_captions_toggled.disconnect(sync_external_closed_captions_enabled)
+	if (
+		Events.has_signal(&"closed_caption_filter_changed")
+		and Events.closed_caption_filter_changed.is_connected(sync_external_caption_filter)
+	):
+		Events.closed_caption_filter_changed.disconnect(sync_external_caption_filter)
+	if (
+		Events.has_signal(&"closed_caption_arrows_toggled")
+		and Events.closed_caption_arrows_toggled.is_connected(sync_external_caption_arrows)
+	):
+		Events.closed_caption_arrows_toggled.disconnect(sync_external_caption_arrows)
 
 
 ## Refreshes localized subtitle color dropdowns while preserving active selections.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		var prev_font: int = font_option_2.selected if is_instance_valid(font_option_2) else 0
+		var prev_filter: int = (
+			caption_filter_option.selected if is_instance_valid(caption_filter_option) else 0
+		)
 		var sub_color_dropdowns: Array[OptionButton] = [
 			sub_text_color_option, sub_bg_color_option, sub_speaker_color_option
 		]
@@ -132,6 +159,12 @@ func _notification(what: int) -> void:
 			and prev_font < font_option_2.get_item_count()
 		):
 			font_option_2.select(prev_font)
+		if (
+			is_instance_valid(caption_filter_option)
+			and prev_filter >= 0
+			and prev_filter < caption_filter_option.get_item_count()
+		):
+			caption_filter_option.select(prev_filter)
 		for i: int in range(sub_color_dropdowns.size()):
 			var dropdown: OptionButton = sub_color_dropdowns[i]
 			if (
@@ -158,6 +191,11 @@ func _populate_dropdowns() -> void:
 			dropdown.clear()
 			for col: String in COLOR_NAMES:
 				dropdown.add_item(tr(col))
+
+	if is_instance_valid(caption_filter_option):
+		caption_filter_option.clear()
+		caption_filter_option.add_item(tr("All Sounds"))
+		caption_filter_option.add_item(tr("Threats Only"))
 
 
 ## Connects UI input signals for audio and subtitle controls.
@@ -208,6 +246,12 @@ func _connect_signals() -> void:
 		tts_toggle.toggled.connect(_on_tts_toggled)
 	if is_instance_valid(mono_audio_toggle):
 		mono_audio_toggle.toggled.connect(_on_mono_audio_toggled)
+	if is_instance_valid(closed_captions_toggle):
+		closed_captions_toggle.toggled.connect(_on_closed_captions_toggled)
+	if is_instance_valid(caption_filter_option):
+		caption_filter_option.item_selected.connect(_on_caption_filter_selected)
+	if is_instance_valid(caption_arrows_toggle):
+		caption_arrows_toggle.toggled.connect(_on_caption_arrows_toggled)
 
 	if is_instance_valid(Events):
 		if (
@@ -225,6 +269,23 @@ func _connect_signals() -> void:
 			and not Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity)
 		):
 			Events.subtitle_bg_opacity_changed.connect(sync_external_subtitle_opacity)
+		if (
+			Events.has_signal(&"closed_captions_toggled")
+			and not Events.closed_captions_toggled.is_connected(
+				sync_external_closed_captions_enabled
+			)
+		):
+			Events.closed_captions_toggled.connect(sync_external_closed_captions_enabled)
+		if (
+			Events.has_signal(&"closed_caption_filter_changed")
+			and not Events.closed_caption_filter_changed.is_connected(sync_external_caption_filter)
+		):
+			Events.closed_caption_filter_changed.connect(sync_external_caption_filter)
+		if (
+			Events.has_signal(&"closed_caption_arrows_toggled")
+			and not Events.closed_caption_arrows_toggled.is_connected(sync_external_caption_arrows)
+		):
+			Events.closed_caption_arrows_toggled.connect(sync_external_caption_arrows)
 	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
@@ -295,6 +356,27 @@ func load_settings() -> void:
 			SettingsSchema.DEFAULT_MONO_AUDIO
 		)
 		mono_audio_toggle.set_pressed_no_signal(mono_audio)
+	if is_instance_valid(closed_captions_toggle):
+		var cc_enabled: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
+			SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
+		)
+		closed_captions_toggle.set_pressed_no_signal(cc_enabled)
+	if is_instance_valid(caption_filter_option):
+		var cc_filter: int = GlobalSettings.get_setting_int(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
+			SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
+		)
+		caption_filter_option.select(clampi(cc_filter, 0, 1))
+	if is_instance_valid(caption_arrows_toggle):
+		var cc_arrows: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
+			SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
+		)
+		caption_arrows_toggle.set_pressed_no_signal(cc_arrows)
 
 
 ## Emits a temporary preview subtitle on screen when dialogue options change.
@@ -504,6 +586,81 @@ func _on_mono_audio_toggled(toggled_on: bool) -> void:
 	SettingsBootApplier.apply_mono_audio(toggled_on)
 
 
+## Emits a live preview closed caption when closed-caption settings change.
+func _request_preview_closed_caption() -> void:
+	if is_instance_valid(closed_captions_toggle) and not closed_captions_toggle.button_pressed:
+		return
+	if is_instance_valid(Events) and Events.has_signal(&"closed_caption_requested"):
+		Events.closed_caption_requested.emit(
+			"CC_PREVIEW_CAPTION",
+			AudioCaptionRegistry.CATEGORY_COMBAT,
+			AudioCaptionRegistry.PRIORITY_HIGH,
+			Vector3(5.0, 0.0, 0.0),
+			true,
+			0.0,
+			2.5
+		)
+
+
+## Handles toggling gameplay sound closed captions.
+func _on_closed_captions_toggled(toggled_on: bool) -> void:
+	var current: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
+		SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
+	)
+	if current == toggled_on:
+		return
+
+	print("Player toggled Closed Captions to: ", toggled_on)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED, toggled_on
+	)
+	if is_instance_valid(Events) and Events.has_signal(&"closed_captions_toggled"):
+		Events.closed_captions_toggled.emit(toggled_on)
+	if toggled_on:
+		_request_preview_closed_caption()
+
+
+## Handles closed-caption filter mode dropdown changes (0 = All Sounds, 1 = Threats Only).
+func _on_caption_filter_selected(index: int) -> void:
+	var clamped: int = clampi(index, 0, 1)
+	var current: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
+		SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
+	)
+	if current == clamped:
+		return
+
+	print("Player selected Closed Caption Filter mode: ", clamped)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTION_FILTER, clamped
+	)
+	if is_instance_valid(Events) and Events.has_signal(&"closed_caption_filter_changed"):
+		Events.closed_caption_filter_changed.emit(clamped)
+	_request_preview_closed_caption()
+
+
+## Handles toggling directional arrows on 3D closed captions.
+func _on_caption_arrows_toggled(toggled_on: bool) -> void:
+	var current: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
+		SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
+	)
+	if current == toggled_on:
+		return
+
+	print("Player toggled Closed Caption Direction Arrows to: ", toggled_on)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTION_ARROWS, toggled_on
+	)
+	if is_instance_valid(Events) and Events.has_signal(&"closed_caption_arrows_toggled"):
+		Events.closed_caption_arrows_toggled.emit(toggled_on)
+	_request_preview_closed_caption()
+
+
 ## Synchronizes mirrored audio toggles when updated from another panel or console.
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 	if section == SettingsSchema.SECTION_AUDIO and key == SettingsSchema.KEY_MONO_AUDIO:
@@ -516,6 +673,46 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 			var tts_on: bool = value as bool
 			if is_instance_valid(tts_toggle) and tts_toggle.button_pressed != tts_on:
 				tts_toggle.set_pressed_no_signal(tts_on)
+	elif (
+		section == SettingsSchema.SECTION_ACCESSIBILITY
+		and key == SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED
+	):
+		if value is bool:
+			sync_external_closed_captions_enabled(value as bool)
+	elif (
+		section == SettingsSchema.SECTION_ACCESSIBILITY
+		and key == SettingsSchema.KEY_CLOSED_CAPTION_FILTER
+	):
+		if value is int:
+			sync_external_caption_filter(value as int)
+	elif (
+		section == SettingsSchema.SECTION_ACCESSIBILITY
+		and key == SettingsSchema.KEY_CLOSED_CAPTION_ARROWS
+	):
+		if value is bool:
+			sync_external_caption_arrows(value as bool)
+
+
+## Synchronizes closed-caption toggle state from external events.
+func sync_external_closed_captions_enabled(enabled: bool) -> void:
+	if (
+		is_instance_valid(closed_captions_toggle)
+		and closed_captions_toggle.button_pressed != enabled
+	):
+		closed_captions_toggle.set_pressed_no_signal(enabled)
+
+
+## Synchronizes closed-caption filter dropdown from external events.
+func sync_external_caption_filter(mode: int) -> void:
+	var clamped: int = clampi(mode, 0, 1)
+	if is_instance_valid(caption_filter_option) and caption_filter_option.selected != clamped:
+		caption_filter_option.select(clamped)
+
+
+## Synchronizes closed-caption directional arrows toggle from external events.
+func sync_external_caption_arrows(enabled: bool) -> void:
+	if is_instance_valid(caption_arrows_toggle) and caption_arrows_toggle.button_pressed != enabled:
+		caption_arrows_toggle.set_pressed_no_signal(enabled)
 
 
 ## Synchronizes toggle state from external events.

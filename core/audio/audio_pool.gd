@@ -17,6 +17,9 @@ var _index_2d: int = 0
 ## Index pointer tracking the next circular slot in the 3D pool.
 var _index_3d: int = 0
 
+## Registry mapping played audio stream paths to localized closed-caption metadata.
+var caption_registry: AudioCaptionRegistry = AudioCaptionRegistry.get_default()
+
 
 ## Lifecycle constructor initializing baseline audio pool state.
 func _init() -> void:
@@ -80,6 +83,7 @@ func play_sfx_2d(stream: AudioStream, bus: StringName = &"SFX") -> AudioStreamPl
 	player.stream = stream
 	player.bus = bus
 	player.play()
+	_emit_caption_for_stream(stream, Vector3.ZERO, false)
 	return player
 
 
@@ -96,7 +100,26 @@ func play_sfx_3d(
 	player.stream = stream
 	player.bus = bus
 	player.play()
+	_emit_caption_for_stream(stream, global_pos, true)
 	return player
+
+
+## Emits [signal Events.closed_caption_requested] when [param stream] is registered.
+func _emit_caption_for_stream(stream: AudioStream, world_pos: Vector3, is_positional: bool) -> void:
+	if caption_registry == null or not is_instance_valid(Events):
+		return
+	var entry: AudioCaptionEntry = caption_registry.lookup_stream(stream)
+	if entry == null:
+		return
+	Events.closed_caption_requested.emit(
+		entry.caption_key,
+		entry.category,
+		entry.priority,
+		world_pos,
+		is_positional,
+		entry.max_range,
+		entry.duration
+	)
 
 
 ## Obtains an idle 2D audio stream player from the pool.

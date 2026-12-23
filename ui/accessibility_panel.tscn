@@ -898,6 +898,45 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="ClosedCaptionsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221401]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Closed Captions (SFX)"
+
+[node name="Spacer_ClosedCaptions" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221402]
+layout_mode = 2
+
+[node name="ClosedCaptionsToggle" type="CheckButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221403]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CaptionFilterLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221404]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Caption Filter"
+
+[node name="Spacer_CaptionFilter" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221405]
+layout_mode = 2
+
+[node name="CaptionFilterOption" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221406]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CaptionArrowsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221407]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Caption Direction Arrows"
+
+[node name="Spacer_CaptionArrows" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221408]
+layout_mode = 2
+
+[node name="CaptionArrowsToggle" type="CheckButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221409]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
 [node name="AccessibilityDioramaSocket" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1906264251]
 unique_name_in_owner = true
 layout_mode = 2
