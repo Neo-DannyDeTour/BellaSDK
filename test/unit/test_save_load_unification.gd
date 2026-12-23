@@ -237,6 +237,7 @@ func test_save_load_panel_modes_slots_and_recovery_dialogs() -> void:
 		FileAccess.file_exists(base_a + ".dat"),
 		"Delete Corrupt Save action must remove the corrupt save triplet."
 	)
+	await get_tree().process_frame
 
 
 ## Verifies GlobalSettings registers F6/F9 defaults and ControlsPanel exposes them.
@@ -275,9 +276,14 @@ func test_system_menu_controller_quicksave_quickload_hotkeys() -> void:
 	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
 	GlobalSettings.ensure_default_actions()
 
+	var stub_menu_root: CanvasLayer = CanvasLayer.new()
+	var stub_menu_scene: PackedScene = PackedScene.new()
+	stub_menu_scene.pack(stub_menu_root)
+	stub_menu_root.free()
+
 	var controller: Node = Node.new()
 	controller.set_script(SYSTEM_MENU_CONTROLLER_SCRIPT)
-	controller.set("menu_scene", null)
+	controller.set("menu_scene", stub_menu_scene)
 	controller.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child_autofree(controller)
 
