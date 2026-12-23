@@ -7,6 +7,18 @@ const EXTENDED_CAMERA_SCRIPT: GDScript = preload("res://player/camera_3d.gd")
 const HARSH_CONTRAST_SCRIPT: GDScript = preload("res://ui/harsh_contrast_effect.gd")
 const ADVISOR_PSYCHIC_SCRIPT: GDScript = preload("res://ui/advisor_psychic_effect.gd")
 const CONTROL_EXPLOSION_SCRIPT: GDScript = preload("res://vfx/effects/control_explosion.gd")
+const POWERED_LIGHT_SCRIPT: GDScript = preload("res://environment/powered_light_3d.gd")
+const ENEMY_IMP_SCRIPT: GDScript = preload("res://enemies/imp/imp.gd")
+const EXPLOSION_CRYSIS_SCRIPT: GDScript = preload("res://scenes/vfx/explosion_crysis.gd")
+const SMOKE_EXPLOSION_SCRIPT: GDScript = preload("res://vfx/smoke_explosion.gd")
+const TRIPMINE_SCRIPT: GDScript = preload("res://enemies/tripmine.gd")
+const LIGHTNING_ORB_SCRIPT: GDScript = preload("res://environment/lightning_orb.gd")
+const VOLUMETRIC_FIRE_SCRIPT: GDScript = preload("res://enemies/fire.gd")
+const TORCH_SCRIPT: GDScript = preload("res://environment/torch.gd")
+const FIRE_FLIPBOOK_SCRIPT: GDScript = preload("res://vfx/fire_flipbook_emitter.gd")
+const GAS_LEAK_SCRIPT: GDScript = preload("res://vfx/gas_leak_emitter.gd")
+const DRUNK_EFFECT_SCRIPT: GDScript = preload("res://player/drunk_effect.gd")
+const WEAPON_ANIMATOR_SCRIPT: GDScript = preload("res://player/weapon_procedural_animator.gd")
 
 var _saved_photosensitivity: bool = false
 var _saved_reduce_motion: bool = false
@@ -40,6 +52,9 @@ func test_visual_safety_manager_defaults() -> void:
 	assert_false(VisualSafetyManager.is_photosensitivity_active())
 	assert_false(VisualSafetyManager.is_reduce_motion_active())
 	assert_true(VisualSafetyManager.is_strobe_allowed())
+	assert_true(VisualSafetyManager.is_motion_blur_allowed())
+	assert_true(VisualSafetyManager.is_sprint_fov_allowed())
+	assert_true(VisualSafetyManager.is_procedural_sway_allowed())
 	assert_almost_eq(VisualSafetyManager.get_flash_energy_scale(), 1.0, 0.001)
 	assert_almost_eq(VisualSafetyManager.clamp_flash_energy(30.0), 30.0, 0.001)
 	assert_almost_eq(VisualSafetyManager.get_screen_effect_scale(), 1.0, 0.001)
@@ -84,6 +99,9 @@ func test_live_toggle_updates_policy_helpers() -> void:
 
 	Events.reduce_motion_toggled.emit(true)
 	assert_true(VisualSafetyManager.is_reduce_motion_active())
+	assert_false(VisualSafetyManager.is_motion_blur_allowed())
+	assert_false(VisualSafetyManager.is_sprint_fov_allowed())
+	assert_false(VisualSafetyManager.is_procedural_sway_allowed())
 	assert_almost_eq(VisualSafetyManager.get_camera_shake_scale(), 0.0, 0.001)
 
 
@@ -226,3 +244,423 @@ func test_screen_effect_intensity_clamping_under_photosensitivity() -> void:
 		VisualSafetyManager.SAFE_SCREEN_EFFECT_SCALE,
 		0.001
 	)
+
+
+## Verifies [PoweredLight3D] pauses flicker and restores steady energy on live toggle.
+func test_powered_light_pauses_strobe_and_holds_steady_energy() -> void:
+	var fixture: PoweredLight3D = _build_powered_light(
+		PoweredLight3D.FlickerPreset.FAST_STROBE, 3.0, 4.5
+	)
+	fixture.set(&"_is_on_screen", true)
+	fixture.call(&"_update_process_state")
+	assert_true(fixture.is_processing())
+
+	fixture.light.light_energy = 0.0
+	var bulb_mat: BaseMaterial3D = fixture.get(&"_bulb_material") as BaseMaterial3D
+	if is_instance_valid(bulb_mat):
+		bulb_mat.emission_energy_multiplier = 0.0
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_false(fixture.is_processing())
+	assert_almost_eq(fixture.light.light_energy, 3.0, 0.001)
+	if is_instance_valid(bulb_mat):
+		assert_almost_eq(bulb_mat.emission_energy_multiplier, 4.5, 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	assert_true(fixture.is_processing())
+
+
+## Verifies [EnemyImp] restores flickered lights, skips strobes, and clamps aim-beam emission.
+func test_enemy_imp_guards_nearby_lights_and_aim_beam_emission() -> void:
+	var fixture: PoweredLight3D = _build_powered_light(
+		PoweredLight3D.FlickerPreset.NORMAL, 2.0, 2.0
+	)
+	var imp: EnemyImp = ENEMY_IMP_SCRIPT.new() as EnemyImp
+	add_child_autofree(imp)
+	imp.global_position = Vector3.ZERO
+	fixture.global_position = Vector3(1.0, 0.0, 0.0)
+
+	imp.call(&"_update_nearby_lights")
+	assert_ne(fixture.flicker_preset, PoweredLight3D.FlickerPreset.NORMAL)
+
+	imp.set(&"_aim_locked", true)
+	imp.call(&"_update_aim_beam_visual", Vector3.ZERO, Vector3(0.0, 0.0, -5.0), true)
+	var beam_mat: StandardMaterial3D = imp.get(&"_aim_beam_mat") as StandardMaterial3D
+	assert_almost_eq(beam_mat.emission_energy_multiplier, 10.0, 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_eq(fixture.flicker_preset, PoweredLight3D.FlickerPreset.NORMAL)
+	assert_almost_eq(
+		beam_mat.emission_energy_multiplier, VisualSafetyManager.clamp_flash_energy(10.0), 0.001
+	)
+
+	imp.call(&"_update_nearby_lights")
+	assert_eq(fixture.flicker_preset, PoweredLight3D.FlickerPreset.NORMAL)
+
+
+## Verifies [ControlExplosion.detonate] clamps blast light energy on initial frame 0.
+func test_control_explosion_detonate_clamps_initial_frame_energy() -> void:
+	var explosion: ControlExplosion = CONTROL_EXPLOSION_SCRIPT.new() as ControlExplosion
+	explosion.auto_detonate_on_ready = false
+	add_child_autofree(explosion)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	explosion.detonate()
+	var blast_light: OmniLight3D = explosion.get(&"_blast_light") as OmniLight3D
+	assert_almost_eq(blast_light.light_energy, VisualSafetyManager.clamp_flash_energy(14.0), 0.001)
+
+
+## Verifies [ExplosionCrysis], [SmokeExplosionVfx], [TripMine], and lightning orb clamp flashes.
+func test_3d_vfx_scripts_clamp_initial_flash_energy() -> void:
+	Events.photosensitivity_mode_toggled.emit(true)
+
+	var crysis: ExplosionCrysis = _build_explosion_crysis()
+	crysis.explode()
+	assert_almost_eq(
+		crysis.detonation_flash.light_energy,
+		VisualSafetyManager.clamp_flash_energy(ExplosionCrysis.FLASH_PEAK_ENERGY),
+		0.001
+	)
+
+	var smoke: SmokeExplosionVfx = _build_smoke_explosion()
+	smoke.call(&"_trigger_flash", false)
+	var smoke_light: OmniLight3D = smoke.get(&"_flash_light") as OmniLight3D
+	assert_almost_eq(
+		smoke_light.light_energy,
+		VisualSafetyManager.clamp_flash_energy(SmokeExplosionVfx.FLASH_PEAK_ENERGY),
+		0.001
+	)
+
+	var mine: TripMine = _build_tripmine()
+	mine.call(&"_trigger_explosion_effects")
+	assert_almost_eq(
+		mine.explosion_light.light_energy, VisualSafetyManager.clamp_flash_energy(8.0), 0.001
+	)
+
+	var orb: Node3D = LIGHTNING_ORB_SCRIPT.new() as Node3D
+	add_child_autofree(orb)
+	var orb_light: OmniLight3D = orb.get(&"_orb_light") as OmniLight3D
+	assert_almost_eq(orb_light.light_energy, VisualSafetyManager.clamp_flash_energy(5.0), 0.001)
+	orb.call(&"trigger_strike", Vector3(1.0, 0.0, 0.0), Vector3.UP)
+	var impact_light: OmniLight3D = orb.get(&"_impact_light") as OmniLight3D
+	assert_almost_eq(impact_light.light_energy, VisualSafetyManager.clamp_flash_energy(8.5), 0.001)
+
+
+## Verifies [VolumetricFire], [Torch], and [FireFlipbookEmitter] pause flicker and resume live.
+func test_flame_flicker_loops_pause_and_resume_on_photosensitivity_toggle() -> void:
+	var fire: VolumetricFire = VOLUMETRIC_FIRE_SCRIPT.new() as VolumetricFire
+	var fire_light: OmniLight3D = OmniLight3D.new()
+	fire.add_child(fire_light)
+	fire.fire_light = fire_light
+	fire.base_light_energy = 2.7
+	fire.enable_flicker = true
+	add_child_autofree(fire)
+	assert_true(fire.is_processing())
+
+	var torch: Torch = _build_torch(1.6)
+	torch.is_equipped = true
+	torch.call(&"_sync_process_state")
+	assert_true(torch.is_processing())
+
+	var flipbook: FireFlipbookEmitter = _build_fire_flipbook(2.4)
+	flipbook.set(&"_is_visible_on_screen", true)
+	flipbook.call(&"_schedule_next_flicker")
+	var active_tween: Tween = flipbook.get(&"_flicker_tween") as Tween
+	assert_true(is_instance_valid(active_tween) and active_tween.is_valid())
+
+	fire_light.light_energy = 0.5
+	var torch_light: OmniLight3D = torch.get(&"_light") as OmniLight3D
+	torch_light.light_energy = 0.3
+	var flipbook_light: OmniLight3D = flipbook.get(&"_light") as OmniLight3D
+	flipbook_light.light_energy = 0.4
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_false(fire.is_processing())
+	assert_almost_eq(fire_light.light_energy, 2.7, 0.001)
+	assert_false(torch.is_processing())
+	assert_almost_eq(torch_light.light_energy, 1.6, 0.001)
+	var paused_tween: Tween = flipbook.get(&"_flicker_tween") as Tween
+	assert_false(is_instance_valid(paused_tween) and paused_tween.is_valid())
+	assert_almost_eq(flipbook_light.light_energy, 2.4, 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	assert_true(fire.is_processing())
+	assert_true(torch.is_processing())
+	var resumed_tween: Tween = flipbook.get(&"_flicker_tween") as Tween
+	assert_true(is_instance_valid(resumed_tween) and resumed_tween.is_valid())
+
+
+## Verifies [DrunkEffect] restores camera baseline on Reduce Motion and scales distortion.
+func test_drunk_effect_respects_reduce_motion_and_photosensitivity() -> void:
+	var cam: Camera3D = Camera3D.new()
+	cam.fov = 75.0
+	cam.rotation.z = 0.0
+	add_child_autofree(cam)
+
+	var drunk: CanvasLayer = DRUNK_EFFECT_SCRIPT.new() as CanvasLayer
+	var rect: ColorRect = ColorRect.new()
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	var shader: Shader = Shader.new()
+	shader.code = (
+		"shader_type canvas_item;\n"
+		+ "uniform float intensity = 0.0;\n"
+		+ "void fragment() { COLOR = vec4(intensity); }\n"
+	)
+	mat.shader = shader
+	rect.material = mat
+	drunk.add_child(rect)
+	drunk.set(&"post_rect", rect)
+	drunk.set(&"target_camera", cam)
+	add_child_autofree(drunk)
+
+	drunk.call(&"transition_intensity", 1.0, 0.0)
+	assert_true(drunk.is_processing())
+	drunk.call(&"_process", 0.35)
+	assert_ne(cam.rotation.z, 0.0)
+
+	Events.reduce_motion_toggled.emit(true)
+	assert_false(drunk.is_processing())
+	assert_almost_eq(cam.rotation.z, 0.0, 0.001)
+	assert_almost_eq(cam.fov, 75.0, 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_almost_eq(
+		float(mat.get_shader_parameter(&"intensity")),
+		VisualSafetyManager.SAFE_SCREEN_EFFECT_SCALE,
+		0.001
+	)
+
+
+## Verifies [WeaponProceduralAnimator] zeroes sway/bob under Reduce Motion while keeping actions.
+func test_weapon_procedural_animator_respects_reduce_motion() -> void:
+	var player: CharacterBody3D = CharacterBody3D.new()
+	player.add_to_group(&"player")
+	add_child_autofree(player)
+
+	var anim: WeaponProceduralAnimator = WEAPON_ANIMATOR_SCRIPT.new() as WeaponProceduralAnimator
+	player.add_child(anim)
+	anim.set(&"_mouse_delta", Vector2(40.0, -30.0))
+	anim._process(0.1)
+	assert_true((anim.get(&"_current_sway_rot") as Vector3).length() > 0.0001)
+
+	Events.reduce_motion_toggled.emit(true)
+	assert_almost_eq((anim.get(&"_current_sway_rot") as Vector3).length(), 0.0, 0.0001)
+	assert_almost_eq((anim.get(&"_current_sway_pos") as Vector3).length(), 0.0, 0.0001)
+	assert_almost_eq((anim.get(&"_current_bob_pos") as Vector3).length(), 0.0, 0.0001)
+	assert_almost_eq((anim.get(&"_current_bob_rot") as Vector3).length(), 0.0, 0.0001)
+
+	anim.set(&"_mouse_delta", Vector2(50.0, 50.0))
+	anim._process(0.1)
+	assert_almost_eq(anim.position.distance_to(anim.rest_position), 0.0, 0.0001)
+	assert_almost_eq(anim.rotation.distance_to(anim.rest_rotation), 0.0, 0.0001)
+
+	assert_true(anim.inspect())
+	assert_eq(anim.state, WeaponProceduralAnimator.AnimationState.INSPECTING)
+	assert_true(anim.play_reload(0.4))
+	assert_eq(anim.state, WeaponProceduralAnimator.AnimationState.RELOADING)
+
+
+## Verifies [ExtendedCamera3D] hides and blocks motion blur when Reduce Motion is active.
+func test_extended_camera_motion_blur_respects_reduce_motion() -> void:
+	var cam: ExtendedCamera3D = EXTENDED_CAMERA_SCRIPT.new() as ExtendedCamera3D
+	cam.is_player_camera = true
+	add_child_autofree(cam)
+
+	cam.set_motion_blur_strength(0.75)
+	assert_true(cam.motion_blur_layer.visible)
+	var blur_mat: ShaderMaterial = cam.get(&"_motion_blur_material") as ShaderMaterial
+	assert_almost_eq(float(blur_mat.get_shader_parameter(&"motion_blur_strength")), 0.75, 0.001)
+
+	Events.reduce_motion_toggled.emit(true)
+	assert_false(cam.motion_blur_layer.visible)
+	assert_almost_eq(float(blur_mat.get_shader_parameter(&"motion_blur_strength")), 0.0, 0.001)
+
+	cam.set_motion_blur_strength(0.9)
+	assert_false(cam.motion_blur_layer.visible)
+	assert_almost_eq(float(blur_mat.get_shader_parameter(&"motion_blur_strength")), 0.0, 0.001)
+
+
+## Verifies [CameraController] holds [member CameraController.base_fov] under Reduce Motion.
+func test_camera_controller_suppresses_sprint_fov_under_reduce_motion() -> void:
+	var ctrl: CameraController = CAMERA_CONTROLLER_SCRIPT.new() as CameraController
+	var cam: Camera3D = Camera3D.new()
+	cam.fov = 75.0
+	ctrl.add_child(cam)
+	ctrl.camera = cam
+	add_child_autofree(ctrl)
+
+	ctrl.base_fov = 75.0
+	ctrl.sprint_fov = 88.0
+	ctrl.disable_sprint_fov = false
+
+	ctrl.call(&"_update_fov", 0.1, true, true, Vector2(0.0, 1.0))
+	assert_almost_eq(ctrl.target_fov, 88.0, 0.001)
+
+	Events.reduce_motion_toggled.emit(true)
+	ctrl.call(&"_update_fov", 0.1, true, true, Vector2(0.0, 1.0))
+	assert_almost_eq(ctrl.target_fov, 75.0, 0.001)
+
+
+## Builds a minimal [PoweredLight3D] hierarchy for unit testing.
+func _build_powered_light(
+	preset: PoweredLight3D.FlickerPreset, energy: float, emission_energy: float
+) -> PoweredLight3D:
+	var fixture: PoweredLight3D = POWERED_LIGHT_SCRIPT.new() as PoweredLight3D
+	fixture.start_on = true
+	fixture.base_energy = energy
+	fixture.base_emission_energy = emission_energy
+	fixture.flicker_preset = preset
+
+	var spot: SpotLight3D = SpotLight3D.new()
+	spot.name = "SpotLight3D"
+	fixture.add_child(spot)
+
+	var power: PowerComponent = PowerComponent.new()
+	power.name = "PowerComponent"
+	fixture.add_child(power)
+
+	var bulb: MeshInstance3D = MeshInstance3D.new()
+	var mesh: BoxMesh = BoxMesh.new()
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mesh.material = mat
+	bulb.mesh = mesh
+	fixture.add_child(bulb)
+	fixture.emissive_mesh = bulb
+
+	add_child_autofree(fixture)
+	return fixture
+
+
+## Builds a minimal [ExplosionCrysis] hierarchy for unit testing.
+func _build_explosion_crysis() -> ExplosionCrysis:
+	var crysis: ExplosionCrysis = EXPLOSION_CRYSIS_SCRIPT.new() as ExplosionCrysis
+	crysis.auto_play = false
+	crysis.free_on_finish = false
+	for emitter_name: String in ["CoreFireball", "LingeringSmoke", "SparksAndDebris"]:
+		var emitter: GPUParticles3D = GPUParticles3D.new()
+		emitter.name = emitter_name
+		crysis.add_child(emitter)
+	var flash: OmniLight3D = OmniLight3D.new()
+	flash.name = "DetonationFlash"
+	crysis.add_child(flash)
+	var heat: MeshInstance3D = MeshInstance3D.new()
+	heat.name = "HeatDistortion"
+	crysis.add_child(heat)
+	add_child_autofree(crysis)
+	return crysis
+
+
+## Builds a minimal [SmokeExplosionVfx] hierarchy for unit testing.
+func _build_smoke_explosion() -> SmokeExplosionVfx:
+	var smoke: SmokeExplosionVfx = SMOKE_EXPLOSION_SCRIPT.new() as SmokeExplosionVfx
+	smoke.auto_play = false
+	smoke.free_on_finish = false
+	for emitter_name: String in [
+		"FireballBurst", "SmokeBillowPlume", "RadialGroundRing", "FlyingDebrisSparks"
+	]:
+		var emitter: GPUParticles3D = GPUParticles3D.new()
+		emitter.name = emitter_name
+		smoke.add_child(emitter)
+	var sphere: MeshInstance3D = MeshInstance3D.new()
+	sphere.name = "ShockwaveSphere"
+	smoke.add_child(sphere)
+	var decal: Decal = Decal.new()
+	decal.name = "ScorchDecal"
+	smoke.add_child(decal)
+	var flash: OmniLight3D = OmniLight3D.new()
+	flash.name = "FlashLight"
+	smoke.add_child(flash)
+	var notifier: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
+	notifier.name = "VisibleOnScreenNotifier3D"
+	smoke.add_child(notifier)
+	var ray: RayCast3D = RayCast3D.new()
+	ray.name = "ContainmentRay"
+	smoke.add_child(ray)
+	var blast: ShapeCast3D = ShapeCast3D.new()
+	blast.name = "BlastCast"
+	blast.shape = SphereShape3D.new()
+	smoke.add_child(blast)
+	add_child_autofree(smoke)
+	return smoke
+
+
+## Builds a minimal [TripMine] hierarchy for unit testing.
+func _build_tripmine() -> TripMine:
+	var mine: TripMine = TRIPMINE_SCRIPT.new() as TripMine
+	var pivot: Node3D = Node3D.new()
+	pivot.name = "SwivelPivot"
+	var ray: RayCast3D = RayCast3D.new()
+	ray.name = "LaserRayCast"
+	pivot.add_child(ray)
+	var beam: MeshInstance3D = MeshInstance3D.new()
+	beam.name = "LaserBeamMesh"
+	pivot.add_child(beam)
+	var dot: MeshInstance3D = MeshInstance3D.new()
+	dot.name = "LaserDotMesh"
+	pivot.add_child(dot)
+	mine.add_child(pivot)
+
+	var base: MeshInstance3D = MeshInstance3D.new()
+	base.name = "BaseMesh"
+	mine.add_child(base)
+
+	var area: Area3D = Area3D.new()
+	area.name = "BlastArea"
+	mine.add_child(area)
+
+	var fx: Node3D = Node3D.new()
+	fx.name = "ExplosionFX"
+	for p_name: String in ["FireParticles", "SmokeParticles", "SparksParticles", "DebrisParticles"]:
+		var particles: GPUParticles3D = GPUParticles3D.new()
+		particles.name = p_name
+		fx.add_child(particles)
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = "ExplosionLight"
+	fx.add_child(light)
+	var audio: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	audio.name = "ExplosionAudio"
+	fx.add_child(audio)
+	mine.add_child(fx)
+
+	add_child_autofree(mine)
+	return mine
+
+
+## Builds a minimal [Torch] hierarchy for unit testing.
+func _build_torch(energy: float) -> Torch:
+	var torch: Torch = TORCH_SCRIPT.new() as Torch
+	torch.base_energy = energy
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = "FlickerLight"
+	torch.add_child(light)
+	var particles: GPUParticles3D = GPUParticles3D.new()
+	particles.name = "FlameParticles"
+	torch.add_child(particles)
+	var audio: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	audio.name = "FlameAudio"
+	torch.add_child(audio)
+	add_child_autofree(torch)
+	return torch
+
+
+## Builds a minimal [FireFlipbookEmitter] hierarchy for unit testing.
+func _build_fire_flipbook(energy: float) -> FireFlipbookEmitter:
+	var emitter: FireFlipbookEmitter = FIRE_FLIPBOOK_SCRIPT.new() as FireFlipbookEmitter
+	emitter.base_energy = energy
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = "FireLight"
+	emitter.add_child(light)
+	for p_name: String in [
+		"FlameParticles", "FlameOuterParticles", "EmberParticles", "SmokeParticles"
+	]:
+		var particles: GPUParticles3D = GPUParticles3D.new()
+		particles.name = p_name
+		emitter.add_child(particles)
+	var heat: GasLeakEmitter = GAS_LEAK_SCRIPT.new() as GasLeakEmitter
+	heat.name = "HeatDistortion"
+	emitter.add_child(heat)
+	var notifier: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
+	notifier.name = "VisibilityNotifier"
+	emitter.add_child(notifier)
+	add_child_autofree(emitter)
+	return emitter
