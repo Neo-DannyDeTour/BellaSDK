@@ -28,12 +28,36 @@ func _ready() -> void:
 	print("[AudioPool] Initializing audio pool and binding events...")
 	_ensure_pools_allocated()
 	_connect_event_bus()
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, _on_scene_changed)
 
 
-## Disconnects global event bus listeners when leaving the scene tree.
+## Disconnects global event bus and [SceneTree] listeners when leaving the scene tree.
 func _exit_tree() -> void:
 	if Events.sfx_3d_requested.is_connected(_on_sfx_3d_requested):
 		Events.sfx_3d_requested.disconnect(_on_sfx_3d_requested)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Stops all pooled 2D and 3D audio players without reallocating the pool.
+func stop_all() -> void:
+	for player_2d: AudioStreamPlayer in _pool_2d:
+		if is_instance_valid(player_2d):
+			player_2d.stop()
+	for player_3d: AudioStreamPlayer3D in _pool_3d:
+		if is_instance_valid(player_3d):
+			player_3d.stop()
+	_index_2d = 0
+	_index_3d = 0
+
+
+## Stops all pooled audio players when the [SceneTree] transitions to a new scene.
+func _on_scene_changed() -> void:
+	print("[AudioPool] Scene changed, stopping all pooled audio players.")
+	stop_all()
 
 
 ## Binds listeners to the global event bus.

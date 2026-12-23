@@ -9,10 +9,26 @@ const DEFAULT_CONCURRENCY_LIMIT: int = 4
 var _active_sfx_counts: Dictionary[StringName, int] = {}
 
 
-## Lifecycle initializer configuring process mode for audio persistence.
+## Lifecycle initializer configuring process mode and binding [signal SceneTree.scene_changed].
 func _ready() -> void:
 	print("[AudioManager] AudioManager Autoload initialized.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, _on_scene_changed)
+
+
+## Disconnects global [SceneTree] signals when exiting the tree.
+func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Clears active SFX concurrency counters when the [SceneTree] transitions to a new scene.
+func _on_scene_changed() -> void:
+	print("[AudioManager] Scene changed, clearing active SFX concurrency counts.")
+	_active_sfx_counts.clear()
 
 
 ## Plays 2D SFX with concurrency limiting and pitch variation.
