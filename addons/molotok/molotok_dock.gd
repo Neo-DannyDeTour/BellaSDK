@@ -87,6 +87,12 @@ const THUMB_DEFAULT_PX: int = 96
 ## Extra column width padding around each thumbnail icon.
 const COLUMN_WIDTH_PAD: int = 20
 
+## Number of extra rows above and below the visible scroll viewport to pre-queue.
+const VISIBLE_OVERSCAN_ROWS: int = 2
+
+## Estimated vertical chrome (text label + margins) added to icon height when estimating row height.
+const CELL_LABEL_HEIGHT_PAD: int = 28
+
 var _toolbar: HFlowContainer = null
 var _root_option: OptionButton = null
 var _type_option: OptionButton = null
@@ -140,9 +146,13 @@ var _thumb_renderer: MolotokThumbnailRenderer = null
 var _current_grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _four_view_checked: bool = false
 var _active_brush_mode: int = 0
+var _catalog_loaded: bool = false
+var _catalog_scan_count: int = 0
+var _last_queued_window: Vector2i = Vector2i(-1, -1)
+var _queued_paths: Dictionary[String, bool] = {}
 
 
-## Builds toolbar controls, contextual tool bar, asset list, and initial catalog listing.
+## Builds toolbar controls, contextual tool bar, asset list, and defers catalog scan if hidden.
 func _ready() -> void:
 	custom_minimum_size = Vector2(0.0, 200.0)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -153,10 +163,15 @@ func _ready() -> void:
 	_build_toolbar()
 	_build_contextual_tool_bar()
 	_build_asset_list()
-	_refresh_catalog(false)
 	set_grid_step_ui(_current_grid_step)
 	set_four_view_checked(_four_view_checked)
 	set_brush_mode_ui(_active_brush_mode)
+	visibility_changed.connect(_on_visibility_changed)
+	resized.connect(_on_asset_list_resized)
+	if is_visible_in_tree():
+		_refresh_catalog(false)
+	else:
+		_thumb_renderer.set_paused(true)
 
 
 ## Cleans up thumbnail renderer and dialog resources when exiting the scene tree.
@@ -306,6 +321,70 @@ func set_status_message(text: String) -> void:
 ## Rescans the active prefab catalog root and updates the grid display.
 func refresh_catalog(clear_previews: bool = false) -> void:
 	_refresh_catalog(clear_previews)
+
+
+## Returns how many times this dock has invoked [method MolotokCatalog.scan_root].
+func get_catalog_scan_count() -> int:
+	return _catalog_scan_count
+
+
+## Computes the [start_idx, end_exclusive) item range intersecting the viewport plus overscan rows.
+static func compute_visible_item_range(
+	item_count: int,
+	viewport_size: Vector2,
+	scroll_y: float,
+	cell_width: float,
+	cell_height: float,
+	overscan_rows: int = VISIBLE_OVERSCAN_ROWS,
+) -> Vector2i:
+	if item_count <= 0:
+		return Vector2i(0, 0)
+	var safe_cell_w: float = maxf(cell_width, 1.0)
+	var safe_cell_h: float = maxf(cell_height, 1.0)
+	var eff_w: float = maxf(viewport_size.x, safe_cell_w)
+	var eff_h: float = maxf(viewport_size.y, safe_cell_h)
+	var columns: int = maxi(int(floor(eff_w / safe_cell_w)), 1)
+	var total_rows: int = maxi(int(ceil(float(item_count) / float(columns))), 1)
+	var clamped_scroll: float = maxf(scroll_y, 0.0)
+	var first_visible_row: int = int(floor(clamped_scroll / safe_cell_h))
+	var last_visible_row: int = int(floor((clamped_scroll + eff_h - 0.001) / safe_cell_h))
+	var buf: int = maxi(overscan_rows, 0)
+	var start_row: int = clampi(first_visible_row - buf, 0, total_rows - 1)
+	var end_row: int = clampi(last_visible_row + buf, 0, total_rows - 1)
+	var start_idx: int = clampi(start_row * columns, 0, item_count)
+	var end_exclusive: int = clampi((end_row + 1) * columns, start_idx, item_count)
+	return Vector2i(start_idx, end_exclusive)
+
+
+## Returns the currently visible [start_idx, end_exclusive) window for [member _asset_list].
+func get_visible_item_window() -> Vector2i:
+	if not is_instance_valid(_asset_list) or _asset_list.item_count <= 0:
+		return Vector2i(0, 0)
+	var v_scroll: VScrollBar = _asset_list.get_v_scroll_bar()
+	var scroll_y: float = v_scroll.value if is_instance_valid(v_scroll) else 0.0
+	var vp_size: Vector2 = _asset_list.size
+	if is_instance_valid(v_scroll) and v_scroll.visible:
+		vp_size.x = maxf(vp_size.x - v_scroll.size.x, 0.0)
+	if vp_size.x <= 1.0 and size.x > 1.0:
+		vp_size.x = size.x
+	if vp_size.y <= 1.0:
+		vp_size.y = maxf(_asset_list.custom_minimum_size.y, float(THUMB_DEFAULT_PX))
+	var h_sep: int = maxi(_asset_list.get_theme_constant(&"h_separation"), 4)
+	var v_sep: int = maxi(_asset_list.get_theme_constant(&"v_separation"), 4)
+	var cell_w: float = float(
+		maxi(_asset_list.fixed_column_width, THUMB_MIN_PX + COLUMN_WIDTH_PAD) + h_sep
+	)
+	var cell_h: float = float(
+		maxi(_asset_list.fixed_icon_size.y, THUMB_MIN_PX) + CELL_LABEL_HEIGHT_PAD + v_sep
+	)
+	var item_rect: Rect2 = _asset_list.get_item_rect(0, false)
+	if item_rect.size.x > 1.0:
+		cell_w = item_rect.size.x + float(h_sep)
+	if item_rect.size.y > 1.0:
+		cell_h = item_rect.size.y + float(v_sep)
+	return compute_visible_item_range(
+		_asset_list.item_count, vp_size, scroll_y, cell_w, cell_h, VISIBLE_OVERSCAN_ROWS
+	)
 
 
 ## Opens a ConfirmationDialog prompting for a prefab name defaulting to [param default_name].
@@ -628,6 +707,10 @@ func _build_asset_list() -> void:
 	_asset_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_asset_list.custom_minimum_size = Vector2(0.0, 140.0)
 	_asset_list.drag_started.connect(_on_asset_drag_started)
+	_asset_list.resized.connect(_on_asset_list_resized)
+	var v_scroll: VScrollBar = _asset_list.get_v_scroll_bar()
+	if is_instance_valid(v_scroll):
+		v_scroll.value_changed.connect(_on_asset_list_scrolled)
 	add_child(_asset_list)
 
 
@@ -640,6 +723,8 @@ func _refresh_catalog(clear_previews: bool) -> void:
 	var prev_root_id: String = _get_selected_root_id()
 	_rebuild_root_options(prev_root_id)
 	var root_id: String = _get_selected_root_id()
+	_catalog_scan_count += 1
+	_catalog_loaded = true
 	_current_entries = MolotokCatalog.scan_root(root_id)
 	_populate_categories(_get_type_filtered_entries())
 	_populate_asset_list()
@@ -702,6 +787,11 @@ func _populate_asset_list() -> void:
 	)
 	if is_instance_valid(_thumb_renderer):
 		_thumb_renderer.clear_queue()
+	_queued_paths.clear()
+	_last_queued_window = Vector2i(-1, -1)
+	var v_scroll: VScrollBar = _asset_list.get_v_scroll_bar()
+	if is_instance_valid(v_scroll):
+		v_scroll.set_value_no_signal(0.0)
 
 	for entry: Dictionary in filtered:
 		var path: String = _get_str(entry, "path")
@@ -712,8 +802,6 @@ func _populate_asset_list() -> void:
 		var icon_tex: Texture2D = _get_fallback_icon_for_entry(entry)
 		if _preview_cache.has(path):
 			icon_tex = _preview_cache[path]
-		elif is_instance_valid(_thumb_renderer):
-			_thumb_renderer.request_thumbnail(path)
 		var item_idx: int = _asset_list.add_item(entry_name, icon_tex)
 		_asset_list.set_item_metadata(item_idx, path)
 		var drag_hint: String = (
@@ -727,6 +815,48 @@ func _populate_asset_list() -> void:
 
 	if is_instance_valid(_status_label):
 		_status_label.text = "%d / %d assets" % [filtered.size(), _current_entries.size()]
+	_queue_visible_thumbnails()
+
+
+## Queues thumbnails only for uncached items inside the current visible scroll window plus overscan.
+func _queue_visible_thumbnails() -> void:
+	if not is_visible_in_tree():
+		return
+	if not is_instance_valid(_asset_list) or not is_instance_valid(_thumb_renderer):
+		return
+	var win: Vector2i = get_visible_item_window()
+	if win == _last_queued_window:
+		return
+	_last_queued_window = win
+	if win.y <= win.x:
+		_thumb_renderer.clear_queue()
+		_queued_paths.clear()
+		return
+
+	var wanted_paths: Dictionary[String, bool] = {}
+	var ordered_wanted: Array[String] = []
+	for idx: int in range(win.x, win.y):
+		var raw_meta: Variant = _asset_list.get_item_metadata(idx)
+		var path: String = raw_meta if raw_meta is String else ""
+		if path.is_empty() or _preview_cache.has(path):
+			continue
+		if not wanted_paths.has(path):
+			wanted_paths[path] = true
+			ordered_wanted.append(path)
+
+	_thumb_renderer.retain_only(wanted_paths)
+	var stale_keys: Array[String] = []
+	for queued_path: String in _queued_paths:
+		if not wanted_paths.has(queued_path):
+			stale_keys.append(queued_path)
+	for stale_path: String in stale_keys:
+		_queued_paths.erase(stale_path)
+
+	for path: String in ordered_wanted:
+		if _queued_paths.has(path):
+			continue
+		_queued_paths[path] = true
+		_thumb_renderer.request_thumbnail(path)
 
 
 ## Returns the currently selected root preset identifier.
@@ -796,6 +926,7 @@ func _on_thumbnail_ready(scene_path: String, tex: Texture2D) -> void:
 	if not is_instance_valid(_asset_list) or not is_instance_valid(tex):
 		return
 	_preview_cache[scene_path] = tex
+	_queued_paths.erase(scene_path)
 	var count: int = _asset_list.item_count
 	for idx: int in range(count):
 		var raw_meta: Variant = _asset_list.get_item_metadata(idx)
@@ -845,12 +976,40 @@ func _on_sync_snap_toggled(toggled_on: bool) -> void:
 	sync_snap_toggled.emit(toggled_on)
 
 
+func _on_visibility_changed() -> void:
+	if not is_inside_tree():
+		return
+	if is_visible_in_tree():
+		if is_instance_valid(_thumb_renderer):
+			_thumb_renderer.set_paused(false)
+		if not _catalog_loaded:
+			_refresh_catalog(false)
+		else:
+			_last_queued_window = Vector2i(-1, -1)
+			_queue_visible_thumbnails()
+	else:
+		if is_instance_valid(_thumb_renderer):
+			_thumb_renderer.set_paused(true)
+		_queued_paths.clear()
+		_last_queued_window = Vector2i(-1, -1)
+
+
+func _on_asset_list_scrolled(_value: float) -> void:
+	_queue_visible_thumbnails()
+
+
+func _on_asset_list_resized() -> void:
+	_queue_visible_thumbnails()
+
+
 func _on_thumb_size_changed(value: float) -> void:
 	if not is_instance_valid(_asset_list):
 		return
 	var icon_px: int = clampi(int(value), THUMB_MIN_PX, THUMB_MAX_PX)
 	_asset_list.fixed_icon_size = Vector2i(icon_px, icon_px)
 	_asset_list.fixed_column_width = icon_px + COLUMN_WIDTH_PAD
+	_last_queued_window = Vector2i(-1, -1)
+	_queue_visible_thumbnails()
 
 
 func _on_four_view_toggled(toggled_on: bool) -> void:
