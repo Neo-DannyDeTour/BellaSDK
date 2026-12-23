@@ -34,6 +34,21 @@ static func apply_invert_y(tree: SceneTree, inverted: bool) -> void:
 		controller.invert_y = inverted
 
 
+## Applies runtime gamepad vibration strength and emits a brief confirmation pulse if requested.
+static func apply_vibration_strength(
+	tree: SceneTree, strength: float, emit_confirmation: bool = true
+) -> void:
+	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
+		return
+	var haptics: Node = tree.root.get_node_or_null("HapticsManager")
+	if not is_instance_valid(haptics):
+		return
+	if haptics.has_method(&"set_vibration_strength"):
+		haptics.call(&"set_vibration_strength", strength)
+	if emit_confirmation and strength > 0.0 and haptics.has_method(&"play_confirmation_pulse"):
+		haptics.call(&"play_confirmation_pulse")
+
+
 ## Updates toggle button active states for aim assist modes without firing signals.
 static func update_aim_assist_buttons(
 	off_btn: Button, mid_btn: Button, full_btn: Button, active_mode: int
@@ -128,7 +143,16 @@ static func bind_shared_input_controls(
 				Events.aim_assist_amount_changed.emit(val)
 	)
 	SettingsSliderBinder.bind_slider(
-		vib_slider, vib_input, "vibration_strength", 0.0, 2.0, commit_mode, "Gameplay"
+		vib_slider,
+		vib_input,
+		"vibration_strength",
+		0.0,
+		2.0,
+		commit_mode,
+		"Gameplay",
+		false,
+		0.0,
+		func(val: float) -> void: apply_vibration_strength(tree, val, true)
 	)
 
 	if is_instance_valid(invert_y_toggle):
@@ -192,6 +216,9 @@ static func load_shared_input_controls(
 	)
 	SettingsSliderBinder.load_slider(
 		vib_slider, vib_input, "vibration_strength", default_vibration, "Gameplay"
+	)
+	apply_vibration_strength(
+		tree, vib_slider.value if is_instance_valid(vib_slider) else default_vibration, false
 	)
 	apply_mouse_sensitivity(
 		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens
