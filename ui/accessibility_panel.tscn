@@ -43,10 +43,12 @@ layout_mode = 2
 [node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/VBoxContainer" unique_id=1482136782]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_constants/separation = 16
 
 [node name="SettingsScroll" type="ScrollContainer" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=693938259]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.4
 follow_focus = true
 horizontal_scroll_mode = 0
 
@@ -73,6 +75,7 @@ script = ExtResource("3_jicom")
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Vision Assist"
+autowrap_mode = 3
 
 [node name="Spacer_VisionAssist" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Vision & Contrast/VisionSection" unique_id=181161060]
 layout_mode = 2
@@ -86,6 +89,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Background Mode"
+autowrap_mode = 3
 
 [node name="Spacer_VisionMode" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Vision & Contrast/VisionSection" unique_id=1585331012]
 layout_mode = 2
@@ -99,6 +103,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Friends Color"
+autowrap_mode = 3
 
 [node name="Spacer_ColorFriends" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Vision & Contrast/VisionSection" unique_id=462411001]
 layout_mode = 2
@@ -112,6 +117,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Enemies Color"
+autowrap_mode = 3
 
 [node name="Spacer_ColorEnemies" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Vision & Contrast/VisionSection" unique_id=1128354816]
 layout_mode = 2
@@ -125,6 +131,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Interactables Color"
+autowrap_mode = 3
 
 [node name="Spacer_ColorInteract" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Vision & Contrast/VisionSection" unique_id=126493817]
 layout_mode = 2
@@ -138,6 +145,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Traversal Color"
+autowrap_mode = 3
 
 [node name="Spacer_ColorTraversal" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Vision & Contrast/VisionSection" unique_id=1603743315]
 layout_mode = 2
@@ -151,6 +159,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Clues Color"
+autowrap_mode = 3
 
 [node name="Spacer_ColorClues" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Vision & Contrast/VisionSection" unique_id=92357921]
 layout_mode = 2
@@ -164,6 +173,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Cover Color"
+autowrap_mode = 3
 
 [node name="Spacer_ColorCover" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Vision & Contrast/VisionSection" unique_id=1898572840]
 layout_mode = 2
@@ -191,7 +201,9 @@ columns = 3
 
 [node name="ColorblindLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/FiltersGrid" unique_id=1777782324]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Colorblind Mode"
+autowrap_mode = 3
 
 [node name="Spacer_CB" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/FiltersGrid" unique_id=2071410110]
 layout_mode = 2
@@ -203,7 +215,9 @@ size_flags_horizontal = 3
 
 [node name="ScreenFilterLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/FiltersGrid" unique_id=1470095200]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Screenfilter"
+autowrap_mode = 3
 
 [node name="Spacer_ScreenFilter" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/FiltersGrid" unique_id=254633818]
 layout_mode = 2
@@ -224,7 +238,9 @@ columns = 3
 
 [node name="BrightnessLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=686284605]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Brightness"
+autowrap_mode = 3
 
 [node name="BrightnessLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=976196478]
 unique_name_in_owner = true
@@ -241,7 +257,9 @@ value = 1.0
 
 [node name="ContrastLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=1266853019]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Contrast"
+autowrap_mode = 3
 
 [node name="ContrastLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=1430935328]
 unique_name_in_owner = true
@@ -258,7 +276,9 @@ value = 1.0
 
 [node name="SaturationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=749161311]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Saturation"
+autowrap_mode = 3
 
 [node name="SaturationLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=2022102502]
 unique_name_in_owner = true
@@ -275,7 +295,9 @@ value = 1.0
 
 [node name="GammaLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=660194453]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Gamma"
+autowrap_mode = 3
 
 [node name="GammaLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=1535609543]
 unique_name_in_owner = true
@@ -292,7 +314,9 @@ value = 1.0
 
 [node name="FilmGrainLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=1191401400]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Film Grain"
+autowrap_mode = 3
 
 [node name="FilmGrainEdit" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=1292214577]
 unique_name_in_owner = true
@@ -317,7 +341,9 @@ columns = 3
 
 [node name="PhotosensitivityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/ModesGrid" unique_id=1884347696]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Photosensitivity Mode"
+autowrap_mode = 3
 
 [node name="Spacer_Photosensitivity" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/ModesGrid" unique_id=876018615]
 layout_mode = 2
@@ -328,7 +354,9 @@ layout_mode = 2
 
 [node name="HighContrastLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/ModesGrid" unique_id=939637041]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "High Contrast UI"
+autowrap_mode = 3
 
 [node name="Spacer_HighContrast" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/ModesGrid" unique_id=1953678287]
 layout_mode = 2
@@ -348,7 +376,9 @@ columns = 3
 
 [node name="OutlineLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=197427039]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Target Outlines"
+autowrap_mode = 3
 
 [node name="Spacer_Outline" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1281098152]
 layout_mode = 2
@@ -378,7 +408,9 @@ text = "On Focus"
 
 [node name="FirstSightLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001001]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "First Sight Highlight"
+autowrap_mode = 3
 
 [node name="Spacer_FirstSight" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001002]
 layout_mode = 2
@@ -390,7 +422,9 @@ size_flags_horizontal = 3
 
 [node name="PeriodicLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001004]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Periodic Highlight"
+autowrap_mode = 3
 
 [node name="Spacer_Periodic" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001005]
 layout_mode = 2
@@ -402,7 +436,9 @@ size_flags_horizontal = 3
 
 [node name="OutlineIntervalLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001007]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Periodic Interval"
+autowrap_mode = 3
 
 [node name="OutlineIntervalLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001008]
 unique_name_in_owner = true
@@ -420,7 +456,9 @@ value = 10.0
 
 [node name="OutlineDurationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001010]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Highlight Duration"
+autowrap_mode = 3
 
 [node name="OutlineDurationLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001011]
 unique_name_in_owner = true
@@ -438,7 +476,9 @@ value = 3.0
 
 [node name="OutlineColorLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=877029254]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Outline Color"
+autowrap_mode = 3
 
 [node name="Spacer_OutlineColor" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=407926163]
 layout_mode = 2
@@ -450,7 +490,9 @@ size_flags_horizontal = 3
 
 [node name="OutlineBlinkSpeedLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1314562797]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Outline Blink Speed"
+autowrap_mode = 3
 
 [node name="OutlineBlinkSpeedLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1533567550]
 unique_name_in_owner = true
@@ -467,7 +509,9 @@ value = 8.0
 
 [node name="OutlineMinIntensityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1427949610]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Outline Min Intensity"
+autowrap_mode = 3
 
 [node name="OutlineMinIntensityLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1377116460]
 unique_name_in_owner = true
@@ -484,7 +528,9 @@ value = 0.2
 
 [node name="OutlineMaxIntensityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1823484351]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Outline Max Intensity"
+autowrap_mode = 3
 
 [node name="OutlineMaxIntensityLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=849111463]
 unique_name_in_owner = true
@@ -513,7 +559,9 @@ script = ExtResource("5_6v5k4")
 
 [node name="FOV_Label" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=359266187]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Field of View"
+autowrap_mode = 3
 
 [node name="FOVLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=199507414]
 unique_name_in_owner = true
@@ -530,7 +578,9 @@ value = 75.0
 
 [node name="SprintFovLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=1415163888]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Disable Sprint FOV"
+autowrap_mode = 3
 
 [node name="Spacer_SprintFov" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=1480541691]
 layout_mode = 2
@@ -542,7 +592,9 @@ size_flags_horizontal = 3
 
 [node name="UI_ScaleLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=785792894]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "UI Scale"
+autowrap_mode = 3
 
 [node name="UIScaleLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=375535810]
 unique_name_in_owner = true
@@ -552,6 +604,7 @@ layout_mode = 2
 [node name="UIScaleSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=1780903147]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 min_value = 1.0
 max_value = 2.0
 step = 0.01
@@ -559,7 +612,9 @@ value = 1.0
 
 [node name="Font_ScaleLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=355223109]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Font Scale"
+autowrap_mode = 3
 
 [node name="Font_ScaleLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=822140595]
 unique_name_in_owner = true
@@ -569,6 +624,7 @@ layout_mode = 2
 [node name="Font_ScaleSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=1230384517]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 min_value = 1.0
 max_value = 2.0
 step = 0.01
@@ -587,7 +643,9 @@ script = ExtResource("5_58lo4")
 
 [node name="MouseSensitivityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1488079946]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Mouse Sensitivity"
+autowrap_mode = 3
 
 [node name="MouseSensitivityLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1474107718]
 unique_name_in_owner = true
@@ -597,12 +655,15 @@ layout_mode = 2
 [node name="MouseSensitivitySlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1816352778]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 max_value = 2.0
 step = 0.1
 
 [node name="AimAssistAmountLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1718145896]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Aim Assist Amount"
+autowrap_mode = 3
 
 [node name="AimAssistLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=78355937]
 unique_name_in_owner = true
@@ -612,10 +673,13 @@ layout_mode = 2
 [node name="AimAssistSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1470963975]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="VibrationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1895783728]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Vibration"
+autowrap_mode = 3
 
 [node name="VibrationLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1595979355]
 unique_name_in_owner = true
@@ -625,10 +689,13 @@ layout_mode = 2
 [node name="VibrationSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1962313817]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="InvertYLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=617495531]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Invert Y"
+autowrap_mode = 3
 
 [node name="Spacer_InvertY" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=2116035820]
 layout_mode = 2
@@ -639,7 +706,9 @@ layout_mode = 2
 
 [node name="ToggleCrouchLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=435623735]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Toggle Crouch"
+autowrap_mode = 3
 
 [node name="Spacer_ToggleCrouch" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=342586733]
 layout_mode = 2
@@ -651,7 +720,9 @@ size_flags_horizontal = 7
 
 [node name="ToggleSprintLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1108741892]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Toggle Sprint"
+autowrap_mode = 3
 
 [node name="Spacer_ToggleSprint" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1552795297]
 layout_mode = 2
@@ -663,7 +734,9 @@ size_flags_horizontal = 7
 
 [node name="CancelCrouchOnJumpLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1650805570]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Cancel Crouch on Jump"
+autowrap_mode = 3
 
 [node name="Spacer_CancelCrouch" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1174655951]
 layout_mode = 2
@@ -675,7 +748,9 @@ size_flags_horizontal = 3
 
 [node name="AimAssistToggleLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1463029628]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Aim Assist"
+autowrap_mode = 3
 
 [node name="Spacer_AimAssist" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1349499590]
 layout_mode = 2
@@ -708,7 +783,9 @@ text = "Full"
 
 [node name="ReduceMotionLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=15875538]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Reduce Motion"
+autowrap_mode = 3
 
 [node name="Spacer_ReduceMotion" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=657171548]
 layout_mode = 2
@@ -719,7 +796,9 @@ layout_mode = 2
 
 [node name="InfiniteSwimLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=95046439]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Infinite Swim"
+autowrap_mode = 3
 
 [node name="Spacer_InfiniteSwim" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1729228834]
 layout_mode = 2
@@ -730,7 +809,9 @@ layout_mode = 2
 
 [node name="InfiniteAmmoLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=83719462]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Infinite Ammo"
+autowrap_mode = 3
 
 [node name="Spacer_InfiniteAmmo" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=83719463]
 layout_mode = 2
@@ -755,6 +836,7 @@ script = ExtResource("5_8kniv")
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Enable Subtitles"
+autowrap_mode = 3
 
 [node name="Spacer_Font" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=830585316]
 layout_mode = 2
@@ -768,6 +850,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Font"
+autowrap_mode = 3
 
 [node name="Spacer_Font2" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=1480119789]
 layout_mode = 2
@@ -781,6 +864,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Subtitle Text Color"
+autowrap_mode = 3
 
 [node name="Spacer_FontColor" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=1363486570]
 layout_mode = 2
@@ -794,6 +878,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Subtitle BG Color"
+autowrap_mode = 3
 
 [node name="Spacer_BgColor" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=753223984]
 layout_mode = 2
@@ -807,6 +892,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Speaker Name Color"
+autowrap_mode = 3
 
 [node name="Spacer_Speaker" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=703319054]
 layout_mode = 2
@@ -820,6 +906,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Subtitle Size"
+autowrap_mode = 3
 
 [node name="SubSizeLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2064499793]
 unique_name_in_owner = true
@@ -835,6 +922,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Subtitle BG Opacity"
+autowrap_mode = 3
 
 [node name="SubBgOpacityLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=510626932]
 unique_name_in_owner = true
@@ -850,6 +938,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Show Speaker Names"
+autowrap_mode = 3
 
 [node name="Spacer_SubColors2" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=1563636050]
 layout_mode = 2
@@ -863,6 +952,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Distinct Speaker Colors"
+autowrap_mode = 3
 
 [node name="Spacer_SubColors" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=208504663]
 layout_mode = 2
@@ -876,6 +966,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Text-to-Speech"
+autowrap_mode = 3
 
 [node name="Spacer_TTS" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=259540570]
 layout_mode = 2
@@ -889,6 +980,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Mono Audio"
+autowrap_mode = 3
 
 [node name="Spacer_MonoAudio" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=650773324]
 layout_mode = 2
@@ -902,6 +994,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
 
 [node name="AccessDioramaDisplay" type="TextureRect" parent="MarginContainer/VBoxContainer/HBoxContainer/AccessibilityDioramaSocket" unique_id=1759656487]
 layout_mode = 1

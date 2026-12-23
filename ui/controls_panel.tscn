@@ -46,7 +46,9 @@ columns = 3
 
 [node name="MouseSensitivityLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001002]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Mouse Sensitivity"
+autowrap_mode = 3
 
 [node name="MouseSensitivityLine" type="LineEdit" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001003]
 unique_name_in_owner = true
@@ -63,7 +65,9 @@ value = 1.0
 
 [node name="InvertYLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001005]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Invert Y Axis"
+autowrap_mode = 3
 
 [node name="Spacer_InvertY" type="Control" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001006]
 layout_mode = 2
@@ -74,7 +78,9 @@ layout_mode = 2
 
 [node name="AimAssistToggleLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001008]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Aim Assist"
+autowrap_mode = 3
 
 [node name="Spacer_AimAssist" type="Control" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001009]
 layout_mode = 2
@@ -107,7 +113,9 @@ text = "Full"
 
 [node name="AimAssistAmountLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001011]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Aim Assist Amount"
+autowrap_mode = 3
 
 [node name="AimAssistLine" type="LineEdit" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001012]
 unique_name_in_owner = true
@@ -124,7 +132,9 @@ value = 0.5
 
 [node name="VibrationLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001014]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Vibration Strength"
+autowrap_mode = 3
 
 [node name="VibrationLine" type="LineEdit" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001015]
 unique_name_in_owner = true
@@ -151,26 +161,35 @@ columns = 2
 [node name="CrouchModeLabel" type="Label" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=701025219]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
 
 [node name="CrouchModeOption" type="OptionButton" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=1530147621]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="SprintModeLabel" type="Label" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=101607101]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
 
 [node name="SprintModeOption" type="OptionButton" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=2062903118]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="ValveModeLabel" type="Label" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=2125492728]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
 
 [node name="ValveModeOption" type="OptionButton" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=1769821281]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="HSeparator3" type="HSeparator" parent="MarginContainer/ContentVBox" unique_id=93275491]
 layout_mode = 2

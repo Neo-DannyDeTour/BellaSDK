@@ -37,6 +37,16 @@ static var active_horror_buttons: int = 0
 		if is_inside_tree():
 			_refresh_minimum_size()
 
+## Optional maximum button width in pixels (0.0 disables horizontal clamping).
+@export var max_button_width: float = 0.0:
+	set(value):
+		max_button_width = maxf(0.0, value)
+		if is_inside_tree():
+			_refresh_minimum_size()
+
+## Minimum font size used when fitting long localized text within [member max_button_width].
+@export var min_fit_font_size: int = 18
+
 ## Visual scale multiplier applied to offset transform when hovered.
 @export var hover_scale: Vector2 = Vector2(1.08, 1.08)
 
@@ -202,12 +212,19 @@ var is_chapter_card: bool = false
 ## Initial inspector-configured minimum size preserved across locale changes.
 var _base_custom_minimum_size: Vector2 = Vector2.ZERO
 
+## Initial authored font size preserved across locale and theme changes.
+var _base_font_size: int = 0
+
+## Re-entrancy guard while applying fitted label font size overrides.
+var _is_refreshing_size: bool = false
+
 
 ## Handles engine notifications for layout resizing, locale changes, and theme updates.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_TRANSLATION_CHANGED:
-		_refresh_minimum_size()
-		_sync_child_rects()
+		if not _is_refreshing_size:
+			_refresh_minimum_size()
+			_sync_child_rects()
 	elif what == NOTIFICATION_RESIZED:
 		_sync_child_rects()
 
@@ -220,21 +237,32 @@ func _get_minimum_size() -> Vector2:
 	if not is_instance_valid(text_label):
 		_find_internal_nodes()
 
-	var required_size: Vector2 = Vector2.ZERO
+	var fit_info: Dictionary = _compute_text_layout_fit()
+	var required_size: Vector2 = fit_info.get("size", Vector2.ZERO) as Vector2
+	var total: Vector2 = required_size + text_padding
+	if max_button_width > 0.0:
+		total.x = minf(total.x, max_button_width)
+	return total
+
+
+## Computes the fitted font size and measured text dimensions for the active locale.
+func _compute_text_layout_fit() -> Dictionary:
 	var font: Font = null
-	var font_size: int = 16
+	var base_size: int = _base_font_size
 
 	if is_instance_valid(text_label):
 		font = text_label.get_theme_font(&"font", &"Label")
-		font_size = text_label.get_theme_font_size(&"font_size", &"Label")
+		if base_size <= 0:
+			base_size = text_label.get_theme_font_size(&"font_size", &"Label")
 	else:
 		font = get_theme_font(&"font", &"Button")
-		font_size = get_theme_font_size(&"font_size", &"Button")
+		if base_size <= 0:
+			base_size = get_theme_font_size(&"font_size", &"Button")
 
 	if font == null:
 		font = ThemeDB.fallback_font
-	if font_size <= 0:
-		font_size = ThemeDB.fallback_font_size
+	if base_size <= 0:
+		base_size = ThemeDB.fallback_font_size
 
 	var primary_str: String = custom_text
 	if primary_str.is_empty() and is_instance_valid(text_label):
@@ -242,21 +270,71 @@ func _get_minimum_size() -> Vector2:
 	if primary_str.is_empty():
 		primary_str = text
 
-	if font != null and not primary_str.is_empty():
-		var translated_primary: String = tr(primary_str)
-		var size_primary: Vector2 = font.get_string_size(
-			translated_primary, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
-		)
-		var size_glitch: Vector2 = Vector2.ZERO
-		if not glitch_text.is_empty():
-			var translated_glitch: String = tr(glitch_text)
-			size_glitch = font.get_string_size(
-				translated_glitch, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size
-			)
-		required_size.x = maxf(size_primary.x, size_glitch.x)
-		required_size.y = maxf(size_primary.y, size_glitch.y)
+	if font == null or primary_str.is_empty():
+		return {"font_size": base_size, "size": Vector2.ZERO}
 
-	return required_size + text_padding
+	var translated_primary: String = tr(primary_str)
+	var translated_glitch: String = tr(glitch_text) if not glitch_text.is_empty() else ""
+
+	var single_primary: Vector2 = font.get_string_size(
+		translated_primary, HORIZONTAL_ALIGNMENT_CENTER, -1.0, base_size
+	)
+	var single_glitch: Vector2 = Vector2.ZERO
+	if not translated_glitch.is_empty():
+		single_glitch = font.get_string_size(
+			translated_glitch, HORIZONTAL_ALIGNMENT_CENTER, -1.0, base_size
+		)
+
+	var single_size: Vector2 = Vector2(
+		maxf(single_primary.x, single_glitch.x), maxf(single_primary.y, single_glitch.y)
+	)
+	if max_button_width <= 0.0:
+		return {"font_size": base_size, "size": single_size}
+
+	var avail_width: float = maxf(1.0, max_button_width - text_padding.x)
+	if single_size.x <= avail_width:
+		return {"font_size": base_size, "size": single_size}
+
+	var floor_size: int = clampi(min_fit_font_size, 10, base_size)
+	var candidate: int = base_size - 2
+	while candidate >= floor_size:
+		var cand_primary: Vector2 = font.get_string_size(
+			translated_primary, HORIZONTAL_ALIGNMENT_CENTER, -1.0, candidate
+		)
+		var cand_glitch: Vector2 = Vector2.ZERO
+		if not translated_glitch.is_empty():
+			cand_glitch = font.get_string_size(
+				translated_glitch, HORIZONTAL_ALIGNMENT_CENTER, -1.0, candidate
+			)
+		var cand_size: Vector2 = Vector2(
+			maxf(cand_primary.x, cand_glitch.x), maxf(cand_primary.y, cand_glitch.y)
+		)
+		if cand_size.x <= avail_width:
+			return {"font_size": candidate, "size": cand_size}
+		candidate -= 2
+
+	var wrap_flags: int = (
+		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	)
+	var m_primary: Vector2 = font.get_multiline_string_size(
+		translated_primary, HORIZONTAL_ALIGNMENT_CENTER, avail_width, floor_size, -1, wrap_flags
+	)
+	var m_glitch: Vector2 = Vector2.ZERO
+	if not translated_glitch.is_empty():
+		m_glitch = font.get_multiline_string_size(
+			translated_glitch, HORIZONTAL_ALIGNMENT_CENTER, avail_width, floor_size, -1, wrap_flags
+		)
+	var line_height: float = font.get_height(floor_size)
+	var line_spacing: float = 3.0
+	if is_instance_valid(text_label):
+		line_spacing = float(text_label.get_theme_constant(&"line_spacing", &"Label"))
+	var est_lines: int = maxi(2, int(ceilf(maxf(m_primary.y, m_glitch.y) / maxf(1.0, line_height))))
+	var safe_height: float = maxf(
+		maxf(m_primary.y, m_glitch.y),
+		float(est_lines) * line_height + float(est_lines - 1) * line_spacing
+	)
+	var bounds: Vector2 = Vector2(minf(avail_width, maxf(m_primary.x, m_glitch.x)), safe_height)
+	return {"font_size": floor_size, "size": bounds}
 
 
 ## Updates background shader or rect texture when a preview image is assigned.
@@ -272,6 +350,10 @@ func _ready() -> void:
 	_base_custom_minimum_size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_find_internal_nodes()
+	if is_instance_valid(text_label):
+		_base_font_size = text_label.get_theme_font_size(&"font_size", &"Label")
+	else:
+		_base_font_size = get_theme_font_size(&"font_size", &"Button")
 	_configure_child_anchors()
 
 	if is_instance_valid(bg_rect):
@@ -384,13 +466,24 @@ func _ready() -> void:
 
 ## Synchronizes [member Control.custom_minimum_size] with calculated text bounds.
 func _refresh_minimum_size() -> void:
+	if _is_refreshing_size:
+		return
+	_is_refreshing_size = true
 	if not is_chapter_card:
-		var calc_min: Vector2 = _get_minimum_size()
-		custom_minimum_size = Vector2(
-			maxf(_base_custom_minimum_size.x, calc_min.x),
-			maxf(_base_custom_minimum_size.y, calc_min.y)
-		)
+		var fit_info: Dictionary = _compute_text_layout_fit()
+		var fitted_font_size: int = int(fit_info.get("font_size", _base_font_size))
+		if is_instance_valid(text_label) and max_button_width > 0.0 and fitted_font_size > 0:
+			text_label.add_theme_font_size_override(&"font_size", fitted_font_size)
+		var required_size: Vector2 = fit_info.get("size", Vector2.ZERO) as Vector2
+		var calc_min: Vector2 = required_size + text_padding
+		if max_button_width > 0.0:
+			calc_min.x = minf(calc_min.x, max_button_width)
+		var next_x: float = maxf(_base_custom_minimum_size.x, calc_min.x)
+		if max_button_width > 0.0:
+			next_x = minf(next_x, max_button_width)
+		custom_minimum_size = Vector2(next_x, maxf(_base_custom_minimum_size.y, calc_min.y))
 	update_minimum_size()
+	_is_refreshing_size = false
 
 
 ## Locates internal child nodes and enforces input passthrough filters.
@@ -429,6 +522,7 @@ func _configure_child_anchors() -> void:
 	if is_instance_valid(text_label):
 		text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		text_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 ## Synchronizes dimensions and pivots to child shaders via [Utilities].

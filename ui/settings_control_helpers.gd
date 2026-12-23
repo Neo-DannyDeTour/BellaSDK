@@ -285,3 +285,56 @@ static func get_dropdown_canonical_value(dropdown: OptionButton, index: int) -> 
 		if not meta_str.is_empty():
 			return meta_str
 	return dropdown.get_item_text(index)
+
+
+## Scales TopHeaderBar tab button font sizes so all tabs and search edit fit in [param avail_width].
+static func fit_header_tab_typography(
+	tab_buttons: Array[Button],
+	search_edit: LineEdit,
+	avail_width: float,
+	tab_sep: float = 8.0,
+	bar_sep: float = 4.0,
+	max_font_size: int = 24,
+	min_font_size: int = 14,
+	min_search_width: float = 200.0
+) -> int:
+	var valid_tabs: Array[Button] = []
+	for btn: Button in tab_buttons:
+		if is_instance_valid(btn):
+			valid_tabs.append(btn)
+	if valid_tabs.is_empty():
+		return max_font_size
+
+	var effective_width: float = avail_width if avail_width > 0.0 else 1216.0
+	var search_reserve: float = min_search_width
+	if is_instance_valid(search_edit):
+		search_reserve = maxf(search_reserve, search_edit.custom_minimum_size.x)
+
+	var max_tabs_width: float = maxf(
+		200.0, effective_width - search_reserve - bar_sep - tab_sep * float(valid_tabs.size() - 1)
+	)
+
+	var chosen_size: int = min_font_size
+	var candidate: int = max_font_size
+	while candidate >= min_font_size:
+		var total_w: float = 0.0
+		for btn: Button in valid_tabs:
+			var font: Font = btn.get_theme_font(&"font", &"Button")
+			if font == null:
+				font = ThemeDB.fallback_font
+			var style: StyleBox = btn.get_theme_stylebox(&"normal", &"Button")
+			var pad_x: float = style.get_minimum_size().x if is_instance_valid(style) else 20.0
+			var text_w: float = (
+				font.get_string_size(btn.tr(btn.text), HORIZONTAL_ALIGNMENT_LEFT, -1.0, candidate).x
+			)
+			total_w += text_w + pad_x + 4.0
+		if total_w <= max_tabs_width:
+			chosen_size = candidate
+			break
+		candidate -= 1
+
+	for btn: Button in valid_tabs:
+		btn.add_theme_font_size_override(&"font_size", chosen_size)
+	if is_instance_valid(search_edit):
+		search_edit.add_theme_font_size_override(&"font_size", mini(chosen_size, 22))
+	return chosen_size

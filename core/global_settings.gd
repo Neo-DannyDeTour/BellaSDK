@@ -39,6 +39,9 @@ const FONT_REGISTRY: Array[Dictionary] = [
 	{"id": "super_funky", "name": "Super Funky", "path": "res://assets/fonts/Super Funky.ttf"}
 ]
 
+## Font ID providing complete Cyrillic, Spanish diacritic, and punctuation fallback coverage.
+const FALLBACK_FONT_ID: String = "dyslexic"
+
 ## Preloaded font resources mapped by internal font ID.
 const FONT_RESOURCES: Dictionary[String, Font] = {
 	"kramola": preload("res://assets/fonts/kramola/Kramola.otf"),
@@ -124,6 +127,9 @@ var _focus_muted: bool = false
 
 ## Stores the user's Master bus mute state prior to focus loss so it is preserved on focus return.
 var _pre_focus_master_muted: bool = false
+
+## Cached runtime font resources wrapped with the shared fallback chain.
+var _resolved_font_cache: Dictionary[String, Font] = {}
 
 
 ## Populates the internal [ConfigFile] before other autoloads read from it.
@@ -294,15 +300,37 @@ func get_font_path(font_id: String) -> String:
 	return ""
 
 
-## Returns the preloaded [Font] resource for the given font identifier.
+## Returns the preloaded [Font] resource for the given font identifier with shared fallbacks.
 func get_font_resource(font_id: String) -> Font:
 	print("GlobalSettings: Loading font resource for -> ", font_id)
+	if _resolved_font_cache.has(font_id):
+		return _resolved_font_cache[font_id]
+
 	if FONT_RESOURCES.has(font_id):
-		return FONT_RESOURCES[font_id]
+		var base_font: Font = FONT_RESOURCES[font_id]
+		var resolved_font: Font = _wrap_with_fallback(font_id, base_font)
+		_resolved_font_cache[font_id] = resolved_font
+		return resolved_font
+
 	var path: String = get_font_path(font_id)
 	if not path.is_empty():
 		push_warning("GlobalSettings: Font resource not preloaded for: " + font_id)
 	return null
+
+
+## Wraps [param base_font] in a [FontVariation] backed by the shared fallback font chain.
+func _wrap_with_fallback(font_id: String, base_font: Font) -> Font:
+	if not is_instance_valid(base_font):
+		return base_font
+	if font_id == FALLBACK_FONT_ID or not FONT_RESOURCES.has(FALLBACK_FONT_ID):
+		return base_font
+	var fallback_font: Font = FONT_RESOURCES[FALLBACK_FONT_ID]
+	if not is_instance_valid(fallback_font) or fallback_font == base_font:
+		return base_font
+	var variation: FontVariation = FontVariation.new()
+	variation.base_font = base_font
+	variation.fallbacks = [fallback_font]
+	return variation
 
 
 ## Retrieves a boolean setting from the cached config file.
