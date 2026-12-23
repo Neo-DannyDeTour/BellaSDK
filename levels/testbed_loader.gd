@@ -16,6 +16,12 @@ const FULL_ASSET_SENTINEL_PATHS: PackedStringArray = [
 	"res://npcs/bella/bella_player.tscn",
 ]
 
+## Command-line flags that opt into testbed auto-launch in debug builds.
+const DEBUG_AUTO_LAUNCH_FLAGS: PackedStringArray = [
+	"--testbed",
+	"--auto-launch-testbed",
+]
+
 ## Scene template for the [LoadingScreen] interface.
 @export var loading_screen_scene: PackedScene
 
@@ -35,6 +41,17 @@ const FULL_ASSET_SENTINEL_PATHS: PackedStringArray = [
 @export var quick_load_key: Key = KEY_F1
 
 
+## Returns true when any opt-in debug testbed auto-launch flag is present in CLI arguments.
+static func has_debug_auto_launch_flag(
+	cmdline_args: PackedStringArray = OS.get_cmdline_args(),
+	user_args: PackedStringArray = OS.get_cmdline_user_args(),
+) -> bool:
+	for flag: String in DEBUG_AUTO_LAUNCH_FLAGS:
+		if cmdline_args.has(flag) or user_args.has(flag):
+			return true
+	return false
+
+
 ## Returns true when all sentinel production assets from the full archive are installed.
 static func has_full_production_assets(
 	sentinel_paths: PackedStringArray = FULL_ASSET_SENTINEL_PATHS,
@@ -52,26 +69,33 @@ func resolve_launch_scene_path() -> String:
 	return fallback_scene_path
 
 
-## Evaluates debug mode or main-scene launch and schedules auto-launch if configured.
-func _ready() -> void:
+## Returns true when this loader is running as the direct current scene of the [SceneTree].
+func _is_direct_main_scene() -> bool:
 	var tree: SceneTree = get_tree()
-	var is_main_scene: bool = is_instance_valid(tree) and tree.current_scene == self
-	if not OS.is_debug_build() and not is_main_scene:
-		return
+	return is_instance_valid(tree) and tree.current_scene == self
 
-	if (
-		(OS.is_debug_build() and auto_launch_in_debug)
-		or (not OS.is_debug_build() and is_main_scene)
-	):
+
+## Returns true when auto-launch is permitted (debug builds only, direct launch or opt-in flag).
+func should_auto_launch(
+	is_debug: bool = OS.is_debug_build(),
+	is_direct_launch: bool = _is_direct_main_scene(),
+	has_flag: bool = has_debug_auto_launch_flag(),
+) -> bool:
+	if not is_debug or not auto_launch_in_debug:
+		return false
+	return is_direct_launch or has_flag
+
+
+## Evaluates debug mode and schedules auto-launch only when directly launched or opted in via flag.
+func _ready() -> void:
+	if should_auto_launch():
 		print("DevTestbedLoader: Auto-launching testbed.")
 		launch_testbed.call_deferred()
 
 
-## Listens for [member quick_load_key] to start transition.
+## Listens for [member quick_load_key] to start transition in debug builds.
 func _unhandled_input(event: InputEvent) -> void:
-	var tree: SceneTree = get_tree()
-	var is_main_scene: bool = is_instance_valid(tree) and tree.current_scene == self
-	if not OS.is_debug_build() and not is_main_scene:
+	if not OS.is_debug_build():
 		return
 
 	if event is InputEventKey:

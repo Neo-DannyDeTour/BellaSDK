@@ -662,6 +662,10 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
+## Fallback card thumbnail texture used when a [ChapterData] entry has no image assigned.
+const FALLBACK_CARD_THUMBNAIL: Texture2D = preload("res://assets/Bella_SDK_Logo.svg")
+
+
 ## Configures button as a chapter card using [ChapterData] properties.
 func setup_chapter_card(chapter: ChapterData) -> void:
 	print("HorrorButton: [", name, "] setup chapter card executed.")
@@ -685,8 +689,10 @@ func setup_chapter_card(chapter: ChapterData) -> void:
 		bg_material.set_shader_parameter("is_card_mode", true)
 		bg_material.set_shader_parameter("corner_cut", 0.0)
 		bg_material.set_shader_parameter("hover_intensity", 0.0)
-		if chapter != null and chapter.image != null:
-			bg_material.set_shader_parameter("blood_texture", chapter.image)
+		var card_texture: Texture2D = (
+			chapter.image if chapter != null and chapter.image != null else FALLBACK_CARD_THUMBNAIL
+		)
+		bg_material.set_shader_parameter("blood_texture", card_texture)
 
 	if is_instance_valid(border_material):
 		border_material.set_shader_parameter("hover_intensity", 0.0)
