@@ -84,13 +84,23 @@ func trigger_spikes() -> void:
 
 ## Waits for delay timer after extension before starting retraction.
 func _on_spikes_fully_extended() -> void:
+	if not is_inside_tree():
+		return
 	await get_tree().create_timer(return_delay).timeout
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_try_retract()
 
 
 ## Verifies safety conditions and retracts spikes to resting position.
 func _try_retract() -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+
 	if not _is_triggered or _is_retracting:
+		return
+
+	if not is_instance_valid(spike_body):
 		return
 
 	if stay_active_while_inside and _players_in_zone > 0:
@@ -124,8 +134,12 @@ func _on_body_exited(body: Node3D) -> void:
 		_players_in_zone = maxi(0, _players_in_zone - 1)
 
 		if _players_in_zone == 0 and _is_triggered and not _is_retracting:
+			if not is_inside_tree():
+				return
 			print("SpikeTrap: Player left zone. Preparing to retract.")
 			await get_tree().create_timer(0.2).timeout
+			if not is_instance_valid(self) or not is_inside_tree():
+				return
 			_try_retract()
 
 

@@ -152,8 +152,9 @@ func _ready() -> void:
 		print("PuzzleSocket: No InteractComponent attached to ", name)
 
 
-## Disconnects global event bus listeners on tree exit.
+## Disconnects global event bus listeners and resets cooldown on tree exit.
 func _exit_tree() -> void:
+	is_cooling_down = false
 	if (
 		not Engine.is_editor_hint()
 		and is_instance_valid(Events)
@@ -336,8 +337,12 @@ func plug_in(plug: Node3D) -> void:
 
 ## Waits for physics frame before aligning plug.
 func _trigger_delayed_snap(plug: Node3D) -> void:
+	if not is_inside_tree():
+		return
 	print("Socket: Awaiting physics frame to guarantee clean state.")
 	await get_tree().physics_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 
 	if is_instance_valid(plug) and is_powered:
 		_snap_and_freeze_plug(plug)
@@ -366,8 +371,17 @@ func unplug() -> void:
 				tethered_plug.power_state_changed.disconnect(_on_plug_power_changed)
 
 	is_powered = false
-	is_cooling_down = true
-	get_tree().create_timer(1.0, false).timeout.connect(func() -> void: is_cooling_down = false)
+	if is_inside_tree():
+		is_cooling_down = true
+		get_tree().create_timer(1.0, false).timeout.connect(
+			func() -> void:
+				if not is_instance_valid(self) or not is_inside_tree():
+					return
+				is_cooling_down = false,
+			Object.CONNECT_ONE_SHOT
+		)
+	else:
+		is_cooling_down = false
 
 	if current_plug is RigidBody3D:
 		var rb_plug: RigidBody3D = current_plug as RigidBody3D

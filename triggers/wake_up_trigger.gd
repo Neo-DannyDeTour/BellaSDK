@@ -212,13 +212,20 @@ func _start_sequence(p: Player) -> void:
 
 ## Dispatches narrative text to [member Events] after configured delay.
 func _dispatch_intro_text() -> void:
+	if not is_inside_tree():
+		return
 	print("WakeUpTrigger: Scheduling intro text dispatch.")
 	var timer: SceneTreeTimer = get_tree().create_timer(text_delay)
 	timer.timeout.connect(
 		func() -> void:
+			if not is_instance_valid(self) or not is_inside_tree():
+				return
+			if not is_instance_valid(Events):
+				return
 			Events.wake_up_text_requested.emit(
 				intro_text, text_fade_in_duration, text_hold_duration, text_fade_out_duration
-			)
+			),
+		Object.CONNECT_ONE_SHOT
 	)
 
 
