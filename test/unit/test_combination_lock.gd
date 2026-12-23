@@ -215,7 +215,8 @@ func test_exit_tree_cleans_up_ui_and_releases_player() -> void:
 
 	temp_lock._on_interacted(player)
 	assert_eq(sm.get_current_state().name, &"MachineLock", "Player should enter MachineLock.")
-	assert_not_null(temp_lock.active_ui, "active_ui should be instantiated.")
+	var spawned_ui: MachineLockUI = temp_lock.active_ui
+	assert_not_null(spawned_ui, "active_ui should be instantiated.")
 	assert_eq(_count_root_lock_uis(), before_ui_count + 1, "MachineLockUI should be on /root.")
 
 	remove_child(temp_lock)
@@ -231,3 +232,8 @@ func test_exit_tree_cleans_up_ui_and_releases_player() -> void:
 		"Player must transition back to Ground on _exit_tree()."
 	)
 	temp_lock.free()
+	await get_tree().process_frame
+	assert_false(
+		is_instance_valid(spawned_ui),
+		"Detached MachineLockUI must be freed by the next frame with zero orphans."
+	)

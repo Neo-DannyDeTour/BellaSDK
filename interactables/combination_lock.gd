@@ -116,7 +116,10 @@ func _instantiate_lock_ui() -> MachineLockUI:
 	if not (raw_ui is MachineLockUI):
 		push_warning("CombinationLock: lock_ui_scene root is not MachineLockUI.")
 		if is_instance_valid(raw_ui):
-			raw_ui.queue_free()
+			if raw_ui.is_inside_tree():
+				raw_ui.queue_free()
+			else:
+				raw_ui.free()
 		return null
 
 	return raw_ui as MachineLockUI
