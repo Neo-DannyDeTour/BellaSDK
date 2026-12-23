@@ -337,11 +337,11 @@ func plug_in(plug: Node3D) -> void:
 
 ## Waits for physics frame before aligning plug.
 func _trigger_delayed_snap(plug: Node3D) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or is_queued_for_deletion():
 		return
 	print("Socket: Awaiting physics frame to guarantee clean state.")
 	await get_tree().physics_frame
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	if is_instance_valid(plug) and is_powered:
@@ -371,11 +371,11 @@ func unplug() -> void:
 				tethered_plug.power_state_changed.disconnect(_on_plug_power_changed)
 
 	is_powered = false
-	if is_inside_tree():
+	if is_inside_tree() and not is_queued_for_deletion():
 		is_cooling_down = true
 		get_tree().create_timer(1.0, false).timeout.connect(
 			func() -> void:
-				if not is_instance_valid(self) or not is_inside_tree():
+				if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
 					return
 				is_cooling_down = false,
 			Object.CONNECT_ONE_SHOT

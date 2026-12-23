@@ -104,14 +104,24 @@ static func raycast_3d(
 static func delay_call(
 	node: Node, delay_seconds: float, callable: Callable, process_always: bool = false
 ) -> SceneTreeTimer:
-	if not is_instance_valid(node) or not node.is_inside_tree() or not callable.is_valid():
+	if (
+		not is_instance_valid(node)
+		or not node.is_inside_tree()
+		or node.is_queued_for_deletion()
+		or not callable.is_valid()
+	):
 		return null
 	var node_ref: WeakRef = weakref(node)
 	var timer: SceneTreeTimer = node.get_tree().create_timer(delay_seconds, process_always)
 	timer.timeout.connect(
 		func() -> void:
 			var target: Node = node_ref.get_ref() as Node
-			if is_instance_valid(target) and target.is_inside_tree() and callable.is_valid():
+			if (
+				is_instance_valid(target)
+				and target.is_inside_tree()
+				and not target.is_queued_for_deletion()
+				and callable.is_valid()
+			):
 				callable.call(),
 		Object.CONNECT_ONE_SHOT
 	)

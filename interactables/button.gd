@@ -179,14 +179,14 @@ func _on_interact(_player: CharacterBody3D) -> void:
 		if is_instance_valid(Events):
 			Events.level_event_triggered.emit(global_event_name, is_turning_on)
 
-	if not is_inside_tree():
+	if not is_inside_tree() or is_queued_for_deletion():
 		can_press = true
 		if is_instance_valid(highlight_component):
 			highlight_component.suppress(false)
 		return
 
 	await get_tree().create_timer(1.0).timeout
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
 		return
 	can_press = true
 

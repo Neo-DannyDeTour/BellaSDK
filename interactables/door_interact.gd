@@ -104,12 +104,12 @@ func toggle_open(_player: CharacterBody3D = null) -> void:
 		return
 
 	open = not open
-	if not is_inside_tree():
+	if not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	is_on_cooldown = true
 	await get_tree().create_timer(1.0).timeout
-	if not is_instance_valid(self) or not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
 		return
 	is_on_cooldown = false
 
@@ -143,13 +143,13 @@ func _on_timer_timeout() -> void:
 
 	if open:
 		if not is_on_cooldown:
-			if not is_inside_tree():
+			if not is_inside_tree() or is_queued_for_deletion():
 				return
 			is_on_cooldown = true
 			open = false
 			print("DoorInteract: Auto-close timer finished. Closing.")
 			await get_tree().create_timer(1.0).timeout
-			if not is_instance_valid(self) or not is_inside_tree():
+			if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
 				return
 			is_on_cooldown = false
 		elif is_instance_valid(timer):
