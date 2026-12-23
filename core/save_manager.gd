@@ -36,10 +36,12 @@ var _load_results: Dictionary = {}
 var _next_load_request_id: int = 1
 
 
-## Verifies user save directory exists and sets always process mode.
+## Verifies user save directory exists, joins saveable group, and sets always process mode.
 func _ready() -> void:
 	print("SaveManager: Initializing save system directory.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if not is_in_group("saveable"):
+		add_to_group("saveable")
 
 	var dir: DirAccess = DirAccess.open("user://")
 	if dir:
@@ -64,6 +66,64 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(task_id)
 	_active_load_tasks.clear()
 	_load_results.clear()
+
+
+## Serializes persistent SaveManager session fields such as the last checkpoint position.
+func get_save_data() -> Dictionary:
+	return {
+		"last_checkpoint_pos":
+		{
+			"x": last_checkpoint_pos.x,
+			"y": last_checkpoint_pos.y,
+			"z": last_checkpoint_pos.z,
+		}
+	}
+
+
+## Restores persistent SaveManager session fields from saved state data.
+func load_save_data(data: Dictionary) -> void:
+	var raw_pos: Variant = data.get("last_checkpoint_pos", Vector3.ZERO)
+	if raw_pos is Vector3:
+		last_checkpoint_pos = raw_pos as Vector3
+	elif raw_pos is Dictionary:
+		var pos_dict: Dictionary = raw_pos as Dictionary
+		last_checkpoint_pos = Vector3(
+			float(pos_dict.get("x", 0.0)),
+			float(pos_dict.get("y", 0.0)),
+			float(pos_dict.get("z", 0.0))
+		)
+	else:
+		last_checkpoint_pos = Vector3.ZERO
+
+
+## Strips known save file extensions from a slot path to obtain its canonical base path.
+func _normalize_base_path(base_path: String) -> String:
+	var clean_base: String = base_path.strip_edges()
+	for ext: String in [".meta", ".dat", ".webp", ".save"]:
+		if clean_base.ends_with(ext):
+			clean_base = clean_base.left(-ext.length())
+			break
+	return clean_base
+
+
+## Resets persistent session autoloads to clean defaults before applying loaded save state.
+func _reset_session_autoload_state() -> void:
+	last_checkpoint_pos = Vector3.ZERO
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.root == null:
+		return
+
+	var save_mgr_autoload: Node = tree.root.get_node_or_null("SaveManager")
+	if is_instance_valid(save_mgr_autoload) and save_mgr_autoload != self:
+		save_mgr_autoload.set(&"last_checkpoint_pos", Vector3.ZERO)
+
+	var keycard_sys: Node = tree.root.get_node_or_null("KeycardSystem")
+	if is_instance_valid(keycard_sys) and keycard_sys.has_method(&"reset_inventory"):
+		keycard_sys.call(&"reset_inventory")
+
+	var global_autoload: Node = tree.root.get_node_or_null("Global")
+	if is_instance_valid(global_autoload) and global_autoload.has_method(&"clear_cache"):
+		global_autoload.call(&"clear_cache")
 
 
 ## Returns true if at least one valid dat save file exists on disk.
@@ -149,7 +209,7 @@ func create_save(
 ) -> void:
 	print("SaveManager: Initiating save sequence.")
 	var viewport_img: Image = null
-	if capture_thumbnail:
+	if capture_thumbnail and DisplayServer.get_name() != "headless":
 		get_tree().call_group("hide_on_save", "hide")
 
 		await RenderingServer.frame_post_draw
@@ -441,6 +501,9 @@ func get_all_saves() -> Array[Dictionary]:
 	while file_name != "":
 		if not dir.current_is_dir() and file_name.ends_with(".meta"):
 			var base_path: String = SAVES_DIR + file_name.replace(".meta", "")
+			if not FileAccess.file_exists(base_path + ".dat"):
+				file_name = dir.get_next()
+				continue
 			var meta_file: FileAccess = FileAccess.open(SAVES_DIR + file_name, FileAccess.READ)
 			if meta_file:
 				var raw_text: String = meta_file.get_as_text()
@@ -457,7 +520,7 @@ func get_all_saves() -> Array[Dictionary]:
 	return saves
 
 
-## Compares two save records by favorite flag and ID timestamp order.
+## Compares two save records by favorite flag, timestamp descending, and ID order.
 func _sort_saves(a: Dictionary, b: Dictionary) -> bool:
 	var a_fav_raw: Variant = a.get("is_favorite", false)
 	var b_fav_raw: Variant = b.get("is_favorite", false)
@@ -467,9 +530,41 @@ func _sort_saves(a: Dictionary, b: Dictionary) -> bool:
 	if a_fav != b_fav:
 		return a_fav
 
+	var a_ts: String = str(a.get("timestamp", ""))
+	var b_ts: String = str(b.get("timestamp", ""))
+	if a_ts != b_ts:
+		return a_ts > b_ts
+
 	var a_id_str: String = str(a.get("id", "0"))
 	var b_id_str: String = str(b.get("id", "0"))
 	return a_id_str.to_int() > b_id_str.to_int()
+
+
+## Deletes .dat, .meta, and .webp files for [param base_path] after awaiting active writes.
+func delete_save(base_path: String) -> bool:
+	var clean_base: String = _normalize_base_path(base_path)
+	if clean_base.is_empty():
+		return false
+	if not clean_base.begins_with(SAVES_DIR) or clean_base.contains(".."):
+		push_warning("SaveManager: Rejected invalid save path for deletion: " + base_path)
+		return false
+
+	while _active_write_tasks.has(clean_base) or _pending_write_jobs.has(clean_base):
+		await save_completed
+
+	var removed_any: bool = false
+	var all_ok: bool = true
+	for ext: String in [".dat", ".meta", ".webp"]:
+		var file_path: String = clean_base + ext
+		if FileAccess.file_exists(file_path):
+			var err: Error = DirAccess.remove_absolute(file_path)
+			if err == OK:
+				removed_any = true
+			else:
+				push_error("SaveManager: Failed deleting save file: " + file_path)
+				all_ok = false
+
+	return removed_any and all_ok
 
 
 ## Reads existing metadata, updates display fields, and rewrites file reusing stored checksum.
@@ -571,11 +666,7 @@ func _on_load_task_completed(request_id: int, result: Dictionary) -> void:
 ## Validates and decrypts save off-thread, switches scene via SceneTransition, and restores state.
 func load_save_game(base_path: String) -> void:
 	print("SaveManager: Loading game from base path: ", base_path)
-	var clean_base: String = base_path
-	for ext: String in [".meta", ".dat", ".webp", ".save"]:
-		if clean_base.ends_with(ext):
-			clean_base = clean_base.left(-ext.length())
-			break
+	var clean_base: String = _normalize_base_path(base_path)
 
 	while _active_write_tasks.has(clean_base) or _pending_write_jobs.has(clean_base):
 		await save_completed
@@ -626,6 +717,7 @@ func load_save_game(base_path: String) -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 
+	_reset_session_autoload_state()
 	_apply_game_state(state_data)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -643,6 +735,7 @@ func _transition_and_apply_state(
 	var on_swapped: Callable = func(swapped_path: String) -> void:
 		if swapped_path != level_path:
 			return
+		_reset_session_autoload_state()
 		_apply_game_state(state_data)
 		get_tree().paused = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
