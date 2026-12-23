@@ -654,6 +654,12 @@ func _ensure_default_weapon_actions() -> void:
 		"weapon_slot_5": JOY_BUTTON_PADDLE2,
 		"last_weapon": JOY_BUTTON_Y,
 		"weapon_inspect": JOY_BUTTON_X,
+		"weapon_next": JOY_BUTTON_PADDLE3,
+		"weapon_prev": JOY_BUTTON_PADDLE4,
+	}
+	var mouse_defaults: Dictionary[String, MouseButton] = {
+		"weapon_next": MOUSE_BUTTON_WHEEL_DOWN,
+		"weapon_prev": MOUSE_BUTTON_WHEEL_UP,
 	}
 
 	for action: String in defaults:
@@ -673,6 +679,20 @@ func _ensure_default_weapon_actions() -> void:
 				joy_ev.button_index = joypad_defaults[action]
 				if action == "weapon_inspect":
 					joy_ev.set_meta("gesture", "hold")
+				InputMap.action_add_event(action, joy_ev)
+
+	for action: String in mouse_defaults:
+		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
+			if not InputMap.has_action(action):
+				InputMap.add_action(action)
+			var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
+			mouse_ev.button_index = mouse_defaults[action]
+			mouse_ev.pressed = true
+			InputMap.action_add_event(action, mouse_ev)
+
+			if joypad_defaults.has(action):
+				var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+				joy_ev.button_index = joypad_defaults[action]
 				InputMap.action_add_event(action, joy_ev)
 
 

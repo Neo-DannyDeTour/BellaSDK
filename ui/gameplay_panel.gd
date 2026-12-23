@@ -32,6 +32,9 @@ const SUPPORTED_LOCALES: Array[String] = ["en", "es", "ru"]
 ## CheckButton for screen center crosshair.
 @onready var crosshair_toggle: CheckButton = %CrosshairCheckbox
 
+## CheckButton for instant weapon switching vs preview-then-confirm.
+@onready var fast_weapon_switch_toggle: CheckButton = %FastWeaponSwitchCheckbox
+
 ## CheckButton for reducing motion sickness.
 @onready var reduce_motion_toggle: CheckButton = %ReduceMotionCheckbox
 
@@ -103,6 +106,14 @@ func _load_preferences() -> void:
 		)
 		crosshair_toggle.set_pressed_no_signal(ch)
 
+	if is_instance_valid(fast_weapon_switch_toggle):
+		var fws: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_FAST_WEAPON_SWITCH,
+			SettingsSchema.DEFAULT_FAST_WEAPON_SWITCH
+		)
+		fast_weapon_switch_toggle.set_pressed_no_signal(fws)
+
 	if is_instance_valid(reduce_motion_toggle):
 		var rm: bool = GlobalSettings.get_setting_bool(
 			SettingsSchema.SECTION_ACCESSIBILITY,
@@ -152,6 +163,8 @@ func _connect_signals() -> void:
 		headbob_toggle.toggled.connect(_on_headbob_toggled)
 	if is_instance_valid(crosshair_toggle):
 		crosshair_toggle.toggled.connect(_on_crosshair_toggled)
+	if is_instance_valid(fast_weapon_switch_toggle):
+		fast_weapon_switch_toggle.toggled.connect(_on_fast_weapon_switch_toggled)
 	if is_instance_valid(reduce_motion_toggle):
 		reduce_motion_toggle.toggled.connect(_on_reduce_motion_toggled)
 	if is_instance_valid(language_option):
@@ -223,6 +236,14 @@ func _on_crosshair_toggled(button_pressed: bool) -> void:
 	)
 
 
+## Handles fast weapon switch toggle state changes.
+func _on_fast_weapon_switch_toggled(button_pressed: bool) -> void:
+	print("GameplayPanel: Fast weapon switch changed -> ", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_FAST_WEAPON_SWITCH, button_pressed
+	)
+
+
 ## Handles motion reduction toggle state changes.
 func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Reduce motion changed -> ", button_pressed)
@@ -257,6 +278,13 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 			var ch: bool = value as bool
 			if is_instance_valid(crosshair_toggle) and crosshair_toggle.button_pressed != ch:
 				crosshair_toggle.set_pressed_no_signal(ch)
+		elif key == SettingsSchema.KEY_FAST_WEAPON_SWITCH and value is bool:
+			var fws: bool = value as bool
+			if (
+				is_instance_valid(fast_weapon_switch_toggle)
+				and fast_weapon_switch_toggle.button_pressed != fws
+			):
+				fast_weapon_switch_toggle.set_pressed_no_signal(fws)
 		elif key == SettingsSchema.KEY_LANGUAGE and value is int:
 			var lang_idx: int = value as int
 			if is_instance_valid(language_option) and language_option.selected != lang_idx:

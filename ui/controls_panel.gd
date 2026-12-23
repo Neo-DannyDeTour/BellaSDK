@@ -19,6 +19,8 @@ const ACTION_CATEGORIES: Dictionary = {
 		"weapon_slot_4",
 		"weapon_slot_5",
 		"last_weapon",
+		"weapon_next",
+		"weapon_prev",
 		"sonar_ping",
 		"ttsandy",
 		"describe_surroundings",

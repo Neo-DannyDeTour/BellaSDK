@@ -38,6 +38,9 @@ var _tilde_held: bool = false
 ## Reference to the player health and debuff status indicators.
 @onready var player_status_hud: PlayerStatusHUD = $PlayerStatusHUD
 
+## Reference to the top-center Source-style weapon slot strip [WeaponSlotHUD].
+@onready var weapon_slot_hud: WeaponSlotHUD = get_node_or_null("WeaponSlotHUD") as WeaponSlotHUD
+
 ## Reference to the notification and note reading overlay manager.
 @onready var notification_hud: NotificationHUD = $NotificationHUD
 
@@ -241,6 +244,8 @@ func _toggle_ui_elements() -> void:
 		crosshair_hud.visible = visibility
 	if is_instance_valid(player_status_hud):
 		player_status_hud.visible = visibility
+	if is_instance_valid(weapon_slot_hud):
+		weapon_slot_hud.visible = visibility
 	if is_instance_valid(screen_effects):
 		screen_effects.visible = visibility
 

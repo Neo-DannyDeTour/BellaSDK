@@ -44,6 +44,7 @@ var _current_radius: float = 0.15
 
 ## Initializes UI visibility and binds signal listeners to [Events].
 func _ready() -> void:
+	add_to_group(&"magnifying_glass_ui")
 	set_process(false)
 	if is_instance_valid(glass_rect):
 		glass_rect.hide()
