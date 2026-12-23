@@ -356,6 +356,18 @@ func test_post_process_layer_contracts() -> void:
 	PostProcessLayer.set_high_contrast(false)
 	assert_false(PostProcessLayer.high_contrast_rect.visible)
 
+	assert_false(
+		Events.high_contrast_toggled.is_connected(PostProcessLayer.set_high_contrast),
+		"PostProcessLayer must not listen to Events.high_contrast_toggled."
+	)
+	var prev_hc_active: bool = HighContrastManager.is_active
+	Events.high_contrast_toggled.emit(true)
+	assert_false(
+		PostProcessLayer.high_contrast_rect.visible,
+		"Events.high_contrast_toggled must not enable PostProcessLayer.high_contrast_rect."
+	)
+	Events.high_contrast_toggled.emit(prev_hc_active)
+
 	var cb_mat: ShaderMaterial = PostProcessLayer.colorblind_rect.material as ShaderMaterial
 	for mode: int in range(1, 6):
 		PostProcessLayer.set_colorblind_mode(mode)

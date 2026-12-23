@@ -16,10 +16,14 @@ func _ready() -> void:
 	_connect_to_events()
 
 	var setting_val: Variant = GlobalSettings.get_setting(
-		"Accessibility", "high_contrast_ui", false
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_HIGH_CONTRAST_UI,
+		SettingsSchema.DEFAULT_HIGH_CONTRAST_UI
 	)
-	is_active = setting_val if setting_val is bool else false
+	is_active = setting_val if setting_val is bool else SettingsSchema.DEFAULT_HIGH_CONTRAST_UI
 	get_tree().node_added.connect(_on_scene_node_added)
+	if is_active:
+		_process_all_nodes(get_tree().root)
 
 
 ## Configures the dimensions and color of the global high contrast background.

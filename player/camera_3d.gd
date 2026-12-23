@@ -109,6 +109,16 @@ func _ready() -> void:
 		Utilities.safe_connect(Events.photosensitivity_mode_toggled, _on_visual_safety_changed)
 		Utilities.safe_connect(Events.reduce_motion_toggled, _on_visual_safety_changed)
 
+	var va_manager: Node = get_node_or_null("/root/VisionAssistManager")
+	if is_instance_valid(va_manager):
+		var raw_active: Variant = va_manager.get(&"is_active")
+		var va_active: bool = raw_active if raw_active is bool else false
+		var raw_mode: Variant = va_manager.get(&"current_mode")
+		var va_mode: String = raw_mode if raw_mode is String else ""
+		_on_vision_assist_toggled(va_active)
+		if not va_mode.is_empty():
+			set_vision_assist_mode(va_mode)
+
 
 ## Disconnects global [Events] listeners when leaving the scene tree.
 func _exit_tree() -> void:

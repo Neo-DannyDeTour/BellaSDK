@@ -520,6 +520,7 @@ func _apply_boot_settings() -> void:
 		)
 		Events.aim_assist_mode_changed.emit(assist_mode)
 
+		SettingsBootApplier.apply_high_contrast(config, Events)
 		SettingsBootApplier.apply_vision_assist(config, Events)
 
 
