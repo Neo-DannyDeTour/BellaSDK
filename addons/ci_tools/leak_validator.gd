@@ -36,6 +36,15 @@ const WARMUP_PHYSICS_FRAMES: int = 1
 ## Warmup settle frames (kept minimal to stay well within CI time budget).
 const WARMUP_SETTLE_FRAMES: int = 2
 
+## Maximum frames to wait when draining pending ResourceLoader threaded loads.
+const MAX_THREADED_DRAIN_FRAMES: int = 600
+
+## Node property names that may hold active ResourceLoader.load_threaded_request() paths.
+const THREADED_LOAD_PATH_PROPERTIES: Array[StringName] = [
+	&"level_scene_path",
+	&"_selected_frames_path",
+]
+
 ## Metric keys evaluated on every scene lifecycle.
 const METRIC_KEYS: Array[String] = [
 	"orphan_nodes",
@@ -57,6 +66,7 @@ static func create_default_config() -> Dictionary:
 		"allowlist_path": DEFAULT_ALLOWLIST_PATH,
 		"use_allowlist": true,
 		"cleanup_unexpected_root_children": true,
+		"confirm_transient_failures": true,
 		"print_diagnostics": true,
 		"parse_errors": [],
 	}
@@ -357,6 +367,41 @@ static func describe_root_child(node: Node) -> Dictionary:
 	}
 
 
+## Collects any ResourceLoader threaded load paths referenced by [param nodes].
+static func _collect_threaded_load_paths(nodes: Array[Node]) -> Array[String]:
+	var paths: Array[String] = []
+	for node: Node in nodes:
+		if not is_instance_valid(node):
+			continue
+		for prop_name: StringName in THREADED_LOAD_PATH_PROPERTIES:
+			var raw_val: Variant = node.get(prop_name)
+			if raw_val is String:
+				var path_str: String = raw_val as String
+				if not path_str.is_empty() and not paths.has(path_str):
+					paths.append(path_str)
+	return paths
+
+
+## Waits for any in-progress ResourceLoader threaded loads in [param paths] to finish and drains
+## them so background worker threads cannot complete during subsequent scenes.
+static func _drain_threaded_loads(tree: SceneTree, paths: Array[String]) -> void:
+	if paths.is_empty():
+		return
+	for path: String in paths:
+		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(path)
+		var frames_waited: int = 0
+		while (
+			status == ResourceLoader.THREAD_LOAD_IN_PROGRESS
+			and frames_waited < MAX_THREADED_DRAIN_FRAMES
+		):
+			await tree.process_frame
+			frames_waited += 1
+			status = ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var drained: Resource = ResourceLoader.load_threaded_get(path)
+			drained = null
+
+
 ## Validates a single scene at [param scene_path] on [param tree] using [param config].
 static func validate_scene(
 	tree: SceneTree,
@@ -386,6 +431,7 @@ static func validate_scene(
 	var warmup_passes: int = int(config.get("warmup_passes", DEFAULT_WARMUP_PASSES))
 	var use_allowlist: bool = bool(config.get("use_allowlist", true))
 	var cleanup_root: bool = bool(config.get("cleanup_unexpected_root_children", true))
+	var confirm_transient: bool = bool(config.get("confirm_transient_failures", true))
 
 	var packed_scene: PackedScene = (
 		ResourceLoader.load(scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
@@ -400,28 +446,81 @@ static func validate_scene(
 	# Run warmup pass(es) followed by the measured pass without nested coroutine awaits
 	# so GDScriptFunctionState allocations do not skew Performance.OBJECT_COUNT deltas.
 	var autoload_names: Dictionary = get_autoload_names()
-	var total_passes: int = warmup_passes + 1
-	var baseline: Dictionary = {}
-	var post: Dictionary = {}
 
-	for pass_idx: int in range(total_passes):
-		var is_measured_pass: bool = pass_idx == total_passes - 1
-		var pass_process_frames: int = (
-			process_frames if is_measured_pass else mini(process_frames, WARMUP_PROCESS_FRAMES)
-		)
-		var pass_physics_frames: int = (
-			physics_frames if is_measured_pass else mini(physics_frames, WARMUP_PHYSICS_FRAMES)
-		)
-		var pass_settle_frames: int = (
-			settle_frames if is_measured_pass else mini(settle_frames, WARMUP_SETTLE_FRAMES)
-		)
+	for _w: int in range(warmup_passes):
+		var warmup_process_frames: int = mini(process_frames, WARMUP_PROCESS_FRAMES)
+		var warmup_physics_frames: int = mini(physics_frames, WARMUP_PHYSICS_FRAMES)
+		var warmup_settle_frames: int = mini(settle_frames, WARMUP_SETTLE_FRAMES)
 
 		var warmup_root_ids: Dictionary = {}
-		if is_measured_pass:
-			baseline = capture_snapshot(tree)
-		elif cleanup_root:
+		if cleanup_root:
 			for child: Node in tree.root.get_children():
 				warmup_root_ids[child.get_instance_id()] = true
+
+		var warmup_instance: Node = packed_scene.instantiate()
+		if not warmup_instance:
+			result["load_error"] = "Could not instantiate scene: %s" % scene_path
+			if print_diagnostics:
+				print("[ValidateLeaks] ERROR: %s" % result["load_error"])
+			return result
+
+		var warmup_prev_scene: Node = tree.current_scene
+		var warmup_prev_paused: bool = tree.paused
+
+		tree.root.add_child(warmup_instance)
+		tree.current_scene = warmup_instance
+
+		for _wp: int in range(warmup_process_frames):
+			await tree.process_frame
+		for _wph: int in range(warmup_physics_frames):
+			await tree.physics_frame
+
+		tree.paused = warmup_prev_paused
+		if tree.current_scene == warmup_instance or not is_instance_valid(tree.current_scene):
+			tree.current_scene = warmup_prev_scene
+
+		if is_instance_valid(warmup_instance):
+			if warmup_instance.get_parent() == tree.root:
+				tree.root.remove_child(warmup_instance)
+			if not warmup_instance.is_queued_for_deletion():
+				warmup_instance.queue_free()
+
+		warmup_instance = null
+
+		for _ws: int in range(warmup_settle_frames):
+			await tree.process_frame
+
+		if cleanup_root:
+			var warmup_unexpected: Array[Node] = []
+			for child: Node in tree.root.get_children():
+				var cid: int = child.get_instance_id()
+				if not warmup_root_ids.has(cid) and not autoload_names.has(str(child.name)):
+					warmup_unexpected.append(child)
+			if not warmup_unexpected.is_empty():
+				var warmup_threaded_paths: Array[String] = _collect_threaded_load_paths(
+					warmup_unexpected
+				)
+				for leaked_node: Node in warmup_unexpected:
+					if is_instance_valid(leaked_node):
+						if leaked_node.get_parent() == tree.root:
+							tree.root.remove_child(leaked_node)
+						leaked_node.queue_free()
+				await _drain_threaded_loads(tree, warmup_threaded_paths)
+				for _wc: int in range(settle_frames):
+					await tree.process_frame
+
+	var max_measured_attempts: int = 2 if confirm_transient else 1
+	var deltas: Dictionary = {}
+	var evaluation: Dictionary = {}
+	var unexpected_nodes: Array[Node] = []
+	var unexpected_descriptions: Array[Dictionary] = []
+
+	for attempt: int in range(max_measured_attempts):
+		if attempt > 0:
+			for _retry_s: int in range(settle_frames):
+				await tree.process_frame
+
+		var baseline: Dictionary = capture_snapshot(tree)
 
 		var instance: Node = packed_scene.instantiate()
 		if not instance:
@@ -436,9 +535,9 @@ static func validate_scene(
 		tree.root.add_child(instance)
 		tree.current_scene = instance
 
-		for _p: int in range(pass_process_frames):
+		for _p: int in range(process_frames):
 			await tree.process_frame
-		for _ph: int in range(pass_physics_frames):
+		for _ph: int in range(physics_frames):
 			await tree.physics_frame
 
 		tree.paused = prev_paused
@@ -453,54 +552,49 @@ static func validate_scene(
 
 		instance = null
 
-		for _s: int in range(pass_settle_frames):
+		for _s: int in range(settle_frames):
 			await tree.process_frame
 
-		if is_measured_pass:
-			post = capture_snapshot(tree)
-		elif cleanup_root:
-			var warmup_unexpected: Array[Node] = []
-			for child: Node in tree.root.get_children():
-				var cid: int = child.get_instance_id()
-				if not warmup_root_ids.has(cid) and not autoload_names.has(str(child.name)):
-					warmup_unexpected.append(child)
-			if not warmup_unexpected.is_empty():
-				for leaked_node: Node in warmup_unexpected:
-					if is_instance_valid(leaked_node):
-						if leaked_node.get_parent() == tree.root:
-							tree.root.remove_child(leaked_node)
-						leaked_node.queue_free()
-				for _wc: int in range(settle_frames):
-					await tree.process_frame
+		var post: Dictionary = capture_snapshot(tree)
 
-	var baseline_root_ids: Dictionary = baseline["root_child_ids"] as Dictionary
-	var unexpected_nodes: Array[Node] = []
-	var unexpected_descriptions: Array[Dictionary] = []
+		var baseline_root_ids: Dictionary = baseline["root_child_ids"] as Dictionary
+		unexpected_nodes = []
+		unexpected_descriptions = []
 
-	for child: Node in tree.root.get_children():
-		var cid: int = child.get_instance_id()
-		if not baseline_root_ids.has(cid) and not autoload_names.has(str(child.name)):
-			unexpected_nodes.append(child)
-			unexpected_descriptions.append(describe_root_child(child))
+		for child: Node in tree.root.get_children():
+			var cid: int = child.get_instance_id()
+			if not baseline_root_ids.has(cid) and not autoload_names.has(str(child.name)):
+				unexpected_nodes.append(child)
+				unexpected_descriptions.append(describe_root_child(child))
 
-	var raw_root_delta: int = int(post["root_child_count"]) - int(baseline["root_child_count"])
-	var root_delta: int = maxi(raw_root_delta, unexpected_descriptions.size())
-	var orphan_delta: int = int(post["orphan_nodes"]) - int(baseline["orphan_nodes"])
-	var object_delta: int = int(post["objects"]) - int(baseline["objects"])
-	var resource_delta: int = int(post["resources"]) - int(baseline["resources"])
+		var raw_root_delta: int = int(post["root_child_count"]) - int(baseline["root_child_count"])
+		var root_delta: int = maxi(raw_root_delta, unexpected_descriptions.size())
+		var orphan_delta: int = int(post["orphan_nodes"]) - int(baseline["orphan_nodes"])
+		var object_delta: int = int(post["objects"]) - int(baseline["objects"])
+		var resource_delta: int = int(post["resources"]) - int(baseline["resources"])
 
-	var deltas: Dictionary = {
-		"orphan_nodes": orphan_delta,
-		"root_children": root_delta,
-		"objects": object_delta,
-		"resources": resource_delta,
-	}
-	var evaluation: Dictionary = evaluate_deltas(
-		scene_path,
-		deltas,
-		allowlist_scenes,
-		use_allowlist,
-	)
+		deltas = {
+			"orphan_nodes": orphan_delta,
+			"root_children": root_delta,
+			"objects": object_delta,
+			"resources": resource_delta,
+		}
+		evaluation = evaluate_deltas(
+			scene_path,
+			deltas,
+			allowlist_scenes,
+			use_allowlist,
+		)
+
+		if bool(evaluation["passed"]):
+			break
+
+		var failure_metrics: Array = evaluation.get("failure_metrics", [])
+		var has_structural_leak: bool = (
+			failure_metrics.has("orphan_nodes") or failure_metrics.has("root_children")
+		)
+		if has_structural_leak:
+			break
 
 	result["deltas"] = deltas
 	result["unexpected_root_children"] = unexpected_descriptions
@@ -511,11 +605,13 @@ static func validate_scene(
 		_print_scene_diagnostics(scene_path, deltas, unexpected_descriptions, evaluation)
 
 	if cleanup_root and not unexpected_nodes.is_empty():
+		var post_threaded_paths: Array[String] = _collect_threaded_load_paths(unexpected_nodes)
 		for leaked_node: Node in unexpected_nodes:
 			if is_instance_valid(leaked_node):
 				if leaked_node.get_parent() == tree.root:
 					tree.root.remove_child(leaked_node)
 				leaked_node.queue_free()
+		await _drain_threaded_loads(tree, post_threaded_paths)
 		for _c: int in range(settle_frames):
 			await tree.process_frame
 

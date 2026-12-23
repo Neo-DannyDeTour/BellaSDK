@@ -516,3 +516,32 @@ func test_warmup_pass_cleans_up_unexpected_root_children() -> void:
 		get_tree().root.get_node_or_null("WarmupRootLeaker"),
 		"Both warmup and measured root children should be cleaned up after validation.",
 	)
+
+
+## Verifies a one-time async/lazy resource allocation passes on confirmation re-measure.
+func test_confirmation_pass_filters_one_time_resource_cache_allocation() -> void:
+	var script_src: String = (
+		"extends Node\n\n"
+		+ "static var _cached_once: Resource = null\n\n"
+		+ "func _ready() -> void:\n"
+		+ "\tif _cached_once == null:\n"
+		+ "\t\t_cached_once = Resource.new()\n"
+	)
+	var scene_path: String = _create_scene_fixture("OneTimeCacheScene", script_src)
+	var config: Dictionary = LeakValidator.create_default_config()
+	config["use_allowlist"] = false
+	config["print_diagnostics"] = false
+	config["warmup_passes"] = 0
+	config["process_frames"] = 1
+	config["physics_frames"] = 1
+	config["settle_frames"] = 2
+	config["confirm_transient_failures"] = true
+
+	var result: Dictionary = await LeakValidator.validate_scene(get_tree(), scene_path, config, {})
+	var deltas: Dictionary = result["deltas"] as Dictionary
+	assert_true(
+		bool(result["passed"]),
+		"One-time lazy resource allocation should pass on confirmation re-measure.",
+	)
+	assert_eq(int(deltas["resources"]), 0)
+	assert_eq(int(deltas["objects"]), 0)
