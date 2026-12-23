@@ -70,6 +70,45 @@ jobs:
           print(
               f"OK: .godot-version ('{raw}') matches project.godot config/features ('{manifest_major_minor}')."
           )
+
+          checksums_path = pathlib.Path(".godot-checksums")
+          if not checksums_path.is_file():
+              sys.exit("Error: .godot-checksums manifest is missing at repository root.")
+
+          checksums = {}
+          for line_no, raw_line in enumerate(
+              checksums_path.read_text(encoding="utf-8").splitlines(), start=1
+          ):
+              line = raw_line.strip()
+              if not line or line.startswith("#"):
+                  continue
+              entry_match = re.fullmatch(r"([0-9a-fA-F]{128})\s+\*?(\S+)", line)
+              if not entry_match:
+                  sys.exit(
+                      f"Error: Invalid SHA-512 entry at .godot-checksums:{line_no}: '{raw_line}'. "
+                      "Expected '<128-hex-sha512>  <archive-filename>'."
+                  )
+              digest, filename = entry_match.group(1).lower(), entry_match.group(2)
+              if filename in checksums:
+                  sys.exit(
+                      f"Error: Duplicate entry for '{filename}' at .godot-checksums:{line_no}."
+                  )
+              checksums[filename] = digest
+
+          required_archives = [
+              f"Godot_v{raw}_linux.x86_64.zip",
+              f"Godot_v{raw}_export_templates.tpz",
+          ]
+          missing_archives = [name for name in required_archives if name not in checksums]
+          if missing_archives:
+              sys.exit(
+                  f"Error: .godot-checksums is missing SHA-512 entries for {missing_archives} "
+                  f"(required for .godot-version '{raw}')."
+              )
+
+          print(
+              f"OK: .godot-checksums contains valid SHA-512 digests for {', '.join(required_archives)}."
+          )
           PY
 
       - name: Check for Tracked Ignored Files

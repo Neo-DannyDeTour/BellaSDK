@@ -5,7 +5,17 @@ Local development, linting, testing, asset/leak validation, export, documentatio
 ## Engine & CI Version Pin
 
 - **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
-- **CI Single Source of Truth**: `.godot-version` (`4.8-stable`) is the canonical engine version manifest read by `.github/actions/setup-godot-env/action.yml` (downloading and caching Linux binaries and optional export templates from GitHub releases, with an optional `godot-version` override input). All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
+- **CI Single Source of Truth**: `.godot-version` (`4.8-stable`) is the canonical engine version manifest and `.godot-checksums` pins the official SHA-512 digests for `Godot_v<version>_linux.x86_64.zip` and `Godot_v<version>_export_templates.tpz`. Both manifests are read and verified by `.github/actions/setup-godot-env/action.yml` (which checks downloaded archives via `sha512sum -c -` before extraction/execution, with optional `godot-version`, `binary-sha512`, and `templates-sha512` override inputs) and checked for parity by `Verify Godot Version Sync` in `.github/workflows/code-quality.yml`. All Godot CI workflows (`code-quality.yml`, `ci-build.yml`, `performance_benchmark.yml`, `ci-docs.yml`, and `gut_tests.yml`) invoke `./.github/actions/setup-godot-env` rather than hardcoding engine versions or manual downloads.
+- **Updating `.godot-version` and `.godot-checksums` together**: When bumping the pinned Godot version, update `.godot-version` and refresh `.godot-checksums` from the official release `SHA512-SUMS.txt` (or locally downloaded archives via `sha512sum`):
+
+```bash
+VERSION="$(tr -d '\r\n' < .godot-version)"
+curl -fsSL "https://github.com/godotengine/godot/releases/download/${VERSION}/SHA512-SUMS.txt" \
+  | grep -E "  Godot_v${VERSION}_(linux\.x86_64\.zip|export_templates\.tpz)$" \
+  > .godot-checksums
+# Or compute locally after downloading both archives:
+# sha512sum "Godot_v${VERSION}_linux.x86_64.zip" "Godot_v${VERSION}_export_templates.tpz" > .godot-checksums
+```
 
 ## 1. Python Environment Setup
 

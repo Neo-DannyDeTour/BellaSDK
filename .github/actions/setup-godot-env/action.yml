@@ -5,6 +5,14 @@ inputs:
     description: "Optional Godot Engine version override (e.g. 4.8-stable or 4.8-rc3). Defaults to .godot-version."
     required: false
     default: ""
+  binary-sha512:
+    description: "Optional expected SHA-512 hex digest for Godot_v<tag>_linux.x86_64.zip. Overrides .godot-checksums."
+    required: false
+    default: ""
+  templates-sha512:
+    description: "Optional expected SHA-512 hex digest for Godot_v<tag>_export_templates.tpz. Overrides .godot-checksums."
+    required: false
+    default: ""
   include-templates:
     description: "Download export templates"
     required: false
@@ -26,6 +34,9 @@ runs:
       shell: bash
       env:
         INPUT_GODOT_VERSION: ${{ inputs.godot-version }}
+        INPUT_INCLUDE_TEMPLATES: ${{ inputs.include-templates }}
+        INPUT_BINARY_SHA512: ${{ inputs.binary-sha512 }}
+        INPUT_TEMPLATES_SHA512: ${{ inputs.templates-sha512 }}
       run: |
         set -euo pipefail
 
@@ -76,6 +87,76 @@ runs:
 
         TAG="${VERSION}-${CHANNEL}"
         TEMPLATES_SUBDIR="${VERSION}.${CHANNEL}"
+        BINARY_ARCHIVE="Godot_v${TAG}_linux.x86_64.zip"
+        TEMPLATES_ARCHIVE="Godot_v${TAG}_export_templates.tpz"
+
+        lookup_checksum() {
+          local target="$1"
+          local found=""
+          local count=0
+          if [[ ! -f ".godot-checksums" ]]; then
+            return 0
+          fi
+          while IFS= read -r line || [[ -n "${line}" ]]; do
+            line="$(printf '%s' "${line}" | tr -d '\r')"
+            [[ -z "${line// }" ]] && continue
+            [[ "${line}" =~ ^[[:space:]]*# ]] && continue
+            local digest filename extra
+            read -r digest filename extra <<< "${line}"
+            if [[ -n "${extra:-}" || -z "${filename:-}" ]]; then
+              echo "::error::Malformed entry in .godot-checksums: '${line}'" >&2
+              exit 1
+            fi
+            filename="${filename#\*}"
+            if [[ "${filename}" == "${target}" ]]; then
+              found="${digest}"
+              count=$((count + 1))
+            fi
+          done < ".godot-checksums"
+          if (( count > 1 )); then
+            echo "::error::Duplicate SHA-512 checksum entries for '${target}' in .godot-checksums." >&2
+            exit 1
+          fi
+          printf '%s' "${found}"
+        }
+
+        validate_sha512() {
+          local label="$1"
+          local value="$2"
+          value="$(printf '%s' "${value}" | tr -d '\r' | xargs | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "${value}" =~ ^[0-9a-f]{128}$ ]]; then
+            echo "::error::Invalid SHA-512 digest for ${label}: expected 128 hexadecimal characters." >&2
+            exit 1
+          fi
+          printf '%s' "${value}"
+        }
+
+        BINARY_SHA512="$(printf '%s' "${INPUT_BINARY_SHA512}" | tr -d '\r' | xargs)"
+        if [[ -z "${BINARY_SHA512}" ]]; then
+          BINARY_SHA512="$(lookup_checksum "${BINARY_ARCHIVE}")"
+        fi
+        if [[ -z "${BINARY_SHA512}" ]]; then
+          echo "::error::Missing SHA-512 checksum for '${BINARY_ARCHIVE}'. Pin it in .godot-checksums or pass the 'binary-sha512' input."
+          exit 1
+        fi
+        BINARY_SHA512="$(validate_sha512 "${BINARY_ARCHIVE}" "${BINARY_SHA512}")"
+
+        TEMPLATES_SHA512="$(printf '%s' "${INPUT_TEMPLATES_SHA512}" | tr -d '\r' | xargs)"
+        if [[ -z "${TEMPLATES_SHA512}" ]]; then
+          TEMPLATES_SHA512="$(lookup_checksum "${TEMPLATES_ARCHIVE}")"
+        fi
+        if [[ "${INPUT_INCLUDE_TEMPLATES}" == "true" ]]; then
+          if [[ -z "${TEMPLATES_SHA512}" ]]; then
+            echo "::error::Missing SHA-512 checksum for '${TEMPLATES_ARCHIVE}'. Pin it in .godot-checksums or pass the 'templates-sha512' input when include-templates is true."
+            exit 1
+          fi
+          TEMPLATES_SHA512="$(validate_sha512 "${TEMPLATES_ARCHIVE}" "${TEMPLATES_SHA512}")"
+        elif [[ -n "${TEMPLATES_SHA512}" ]]; then
+          TEMPLATES_SHA512="$(validate_sha512 "${TEMPLATES_ARCHIVE}" "${TEMPLATES_SHA512}")"
+        fi
+
+        BINARY_SHA512_PREFIX="${BINARY_SHA512:0:16}"
+        TEMPLATES_SHA512_PREFIX="${TEMPLATES_SHA512:0:16}"
 
         {
           echo "version=${VERSION}"
@@ -83,16 +164,20 @@ runs:
           echo "tag=${TAG}"
           echo "release-repo=${RELEASE_REPO}"
           echo "templates-subdir=${TEMPLATES_SUBDIR}"
+          echo "binary-sha512=${BINARY_SHA512}"
+          echo "binary-sha512-prefix=${BINARY_SHA512_PREFIX}"
+          echo "templates-sha512=${TEMPLATES_SHA512}"
+          echo "templates-sha512-prefix=${TEMPLATES_SHA512_PREFIX}"
         } >> "${GITHUB_OUTPUT}"
 
-        echo "Resolved Godot ${TAG} from ${RELEASE_REPO} (templates dir: ${TEMPLATES_SUBDIR})"
+        echo "Resolved Godot ${TAG} from ${RELEASE_REPO} (templates dir: ${TEMPLATES_SUBDIR}, binary sha512: ${BINARY_SHA512_PREFIX}...)"
 
     - name: Cache Godot Binary
       id: cache-godot
       uses: actions/cache@v4
       with:
         path: /opt/godot
-        key: ${{ runner.os }}-godot-${{ steps.resolve-version.outputs.tag }}
+        key: ${{ runner.os }}-${{ runner.arch }}-godot-${{ steps.resolve-version.outputs.tag }}-${{ steps.resolve-version.outputs.binary-sha512-prefix }}
 
     - name: Download and Install Godot Binary
       if: ${{ steps.cache-godot.outputs.cache-hit != 'true' }}
@@ -100,11 +185,21 @@ runs:
       env:
         GODOT_TAG: ${{ steps.resolve-version.outputs.tag }}
         GODOT_RELEASE_REPO: ${{ steps.resolve-version.outputs.release-repo }}
+        GODOT_BINARY_SHA512: ${{ steps.resolve-version.outputs.binary-sha512 }}
       run: |
         set -euo pipefail
+        if [[ -z "${GODOT_BINARY_SHA512}" ]]; then
+          echo "::error::Missing expected SHA-512 checksum for Godot_v${GODOT_TAG}_linux.x86_64.zip."
+          exit 1
+        fi
         mkdir -p /opt/godot 2>/dev/null || (sudo mkdir -p /opt/godot && sudo chown -R "$(id -u):$(id -g)" /opt/godot)
         DOWNLOAD_URL="https://github.com/${GODOT_RELEASE_REPO}/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_linux.x86_64.zip"
         curl -fsSL "${DOWNLOAD_URL}" -o /opt/godot/godot.zip
+        if ! echo "${GODOT_BINARY_SHA512}  /opt/godot/godot.zip" | sha512sum -c -; then
+          rm -f /opt/godot/godot.zip
+          echo "::error::SHA-512 checksum verification failed for Godot_v${GODOT_TAG}_linux.x86_64.zip."
+          exit 1
+        fi
         unzip -qo /opt/godot/godot.zip -d /opt/godot/
         mv -f "/opt/godot/Godot_v${GODOT_TAG}_linux.x86_64" /opt/godot/godot
         chmod +x /opt/godot/godot
@@ -122,7 +217,7 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/.local/share/godot/export_templates
-        key: ${{ runner.os }}-godot-templates-${{ steps.resolve-version.outputs.tag }}
+        key: ${{ runner.os }}-${{ runner.arch }}-godot-templates-${{ steps.resolve-version.outputs.tag }}-${{ steps.resolve-version.outputs.templates-sha512-prefix }}
 
     - name: Download and Install Godot Export Templates
       if: ${{ inputs.include-templates == 'true' && steps.cache-godot-templates.outputs.cache-hit != 'true' }}
@@ -131,12 +226,22 @@ runs:
         GODOT_TAG: ${{ steps.resolve-version.outputs.tag }}
         GODOT_RELEASE_REPO: ${{ steps.resolve-version.outputs.release-repo }}
         GODOT_TEMPLATES_SUBDIR: ${{ steps.resolve-version.outputs.templates-subdir }}
+        GODOT_TEMPLATES_SHA512: ${{ steps.resolve-version.outputs.templates-sha512 }}
       run: |
         set -euo pipefail
+        if [[ -z "${GODOT_TEMPLATES_SHA512}" ]]; then
+          echo "::error::Missing expected SHA-512 checksum for Godot_v${GODOT_TAG}_export_templates.tpz."
+          exit 1
+        fi
         TEMPLATES_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATES_SUBDIR}"
         mkdir -p "${HOME}/.local/share/godot/export_templates"
         DOWNLOAD_URL="https://github.com/${GODOT_RELEASE_REPO}/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz"
         curl -fsSL "${DOWNLOAD_URL}" -o /tmp/export_templates.tpz
+        if ! echo "${GODOT_TEMPLATES_SHA512}  /tmp/export_templates.tpz" | sha512sum -c -; then
+          rm -f /tmp/export_templates.tpz
+          echo "::error::SHA-512 checksum verification failed for Godot_v${GODOT_TAG}_export_templates.tpz."
+          exit 1
+        fi
         rm -rf /tmp/godot-templates "${TEMPLATES_DIR}"
         unzip -q /tmp/export_templates.tpz -d /tmp/godot-templates
         mv /tmp/godot-templates/templates "${TEMPLATES_DIR}"
