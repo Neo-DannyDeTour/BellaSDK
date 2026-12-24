@@ -56,6 +56,20 @@ class TestableShaderPrewarm:
 		return scan_root_override
 
 
+var _preloaded_shader_cache: ShaderCache = null
+
+
+func before_all() -> void:
+	if DevTestbedLoader.has_full_production_assets():
+		_preloaded_shader_cache = (
+			AssetResolver.try_load(SHADER_CACHE_PATH, &"loading_screen") as ShaderCache
+		)
+
+
+func after_all() -> void:
+	_preloaded_shader_cache = null
+
+
 func before_each() -> void:
 	LoadingScreen.is_transition_active = false
 	LoadingScreen.reset_session_warmup()
