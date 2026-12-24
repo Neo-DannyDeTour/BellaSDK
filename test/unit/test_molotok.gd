@@ -2,7 +2,7 @@
 class_name TestMolotok
 extends GutTest
 
-## All nineteen GDScript files comprising the Molotok editor plugin.
+## All twenty GDScript files comprising the Molotok editor plugin.
 const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_grid_math.gd",
 	"res://addons/molotok/molotok_geometry_utils.gd",
@@ -10,6 +10,7 @@ const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_catalog.gd",
 	"res://addons/molotok/molotok_thumbnail_renderer.gd",
 	"res://addons/molotok/molotok_shortcuts.gd",
+	"res://addons/molotok/molotok_playtest_request.gd",
 	"res://addons/molotok/molotok_wall_brush.gd",
 	"res://addons/molotok/molotok_topology_ops.gd",
 	"res://addons/molotok/molotok_brush.gd",
@@ -1991,6 +1992,130 @@ func test_overlay_helper_lifecycle_and_emission() -> void:
 	helper.clear()
 	assert_false(is_instance_valid(off_node), "clear() on out-of-tree overlay should free it.")
 	off_root.free()
+
+
+## Verifies F9 play_from_camera shortcut matching and MolotokPlaytestRequest lifecycle.
+func test_play_from_camera_shortcut_and_request_lifecycle() -> void:
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+	assert_has(
+		MolotokShortcuts.ACTION_ORDER,
+		&"play_from_camera",
+		"ACTION_ORDER should include play_from_camera."
+	)
+	assert_eq(
+		shortcuts.format_shortcut(&"play_from_camera"),
+		"F9",
+		"Default play_from_camera shortcut should format as F9."
+	)
+
+	var f9_ev: InputEventKey = InputEventKey.new()
+	f9_ev.pressed = true
+	f9_ev.echo = false
+	f9_ev.keycode = KEY_F9
+	assert_true(
+		shortcuts.matches_event(&"play_from_camera", f9_ev),
+		"F9 should match default play_from_camera shortcut."
+	)
+	f9_ev.ctrl_pressed = true
+	assert_false(
+		shortcuts.matches_event(&"play_from_camera", f9_ev),
+		"Ctrl+F9 must not match default play_from_camera shortcut."
+	)
+
+	var test_path: String = "user://test_molotok_playtest_request.json"
+	if FileAccess.file_exists(test_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+
+	var scene_a: String = "res://levels/test_room.tscn"
+	var scene_b: String = "res://levels/other_room.tscn"
+	var expected_pos: Vector3 = Vector3(12.5, 3.25, -7.75)
+	var expected_yaw: float = 1.25
+	var expected_pitch: float = -0.35
+
+	assert_false(
+		MolotokPlaytestRequest.write("", expected_pos, expected_yaw, expected_pitch, test_path),
+		"Empty scene_path should be rejected by write()."
+	)
+	assert_false(
+		FileAccess.file_exists(test_path), "Rejected write() must not create a request file."
+	)
+
+	# Round-trip write and consume-once deletion
+	var base_time: float = 1700000000.0
+	assert_true(
+		MolotokPlaytestRequest.write(
+			scene_a, expected_pos, expected_yaw, expected_pitch, test_path, base_time
+		),
+		"write() should succeed for valid scene_path."
+	)
+	assert_true(FileAccess.file_exists(test_path), "Request file should exist after write().")
+
+	var consumed: Dictionary = MolotokPlaytestRequest.consume(scene_a, test_path, base_time + 10.0)
+	assert_false(
+		consumed.is_empty(), "consume() should return payload for matching active request."
+	)
+	assert_false(
+		FileAccess.file_exists(test_path), "consume() must delete the request file after reading."
+	)
+	var raw_pos: Variant = consumed.get("spawn_position", Vector3.ZERO)
+	var raw_yaw: Variant = consumed.get("spawn_yaw", 0.0)
+	var raw_pitch: Variant = consumed.get("spawn_pitch", 0.0)
+	var raw_scene: Variant = consumed.get("scene_path", "")
+	assert_eq(
+		raw_pos if raw_pos is Vector3 else Vector3.ZERO,
+		expected_pos,
+		"Round-trip spawn_position should match."
+	)
+	assert_almost_eq(
+		float(raw_yaw) if (raw_yaw is float or raw_yaw is int) else 0.0,
+		expected_yaw,
+		0.0001,
+		"Round-trip spawn_yaw should match."
+	)
+	assert_almost_eq(
+		float(raw_pitch) if (raw_pitch is float or raw_pitch is int) else 0.0,
+		expected_pitch,
+		0.0001,
+		"Round-trip spawn_pitch should match."
+	)
+	assert_eq(
+		raw_scene if raw_scene is String else "", scene_a, "Round-trip scene_path should match."
+	)
+
+	var second_consume: Dictionary = MolotokPlaytestRequest.consume(
+		scene_a, test_path, base_time + 12.0
+	)
+	assert_true(second_consume.is_empty(), "Second consume() must return empty dictionary.")
+
+	# TTL expiry (> 120s) should return empty and delete the file
+	assert_true(
+		MolotokPlaytestRequest.write(
+			scene_a, expected_pos, expected_yaw, expected_pitch, test_path, base_time
+		),
+		"write() should succeed before TTL expiry check."
+	)
+	var expired: Dictionary = MolotokPlaytestRequest.consume(
+		scene_a, test_path, base_time + MolotokPlaytestRequest.TTL_SECONDS + 1.0
+	)
+	assert_true(expired.is_empty(), "Expired request (>120s) must return empty dictionary.")
+	assert_false(
+		FileAccess.file_exists(test_path),
+		"Expired request file must still be deleted on consume()."
+	)
+
+	# Scene path mismatch should return empty and delete the file
+	assert_true(
+		MolotokPlaytestRequest.write(
+			scene_a, expected_pos, expected_yaw, expected_pitch, test_path, base_time
+		),
+		"write() should succeed before scene mismatch check."
+	)
+	var mismatched: Dictionary = MolotokPlaytestRequest.consume(scene_b, test_path, base_time + 5.0)
+	assert_true(mismatched.is_empty(), "Mismatched scene_path must return empty dictionary.")
+	assert_false(
+		FileAccess.file_exists(test_path),
+		"Mismatched request file must still be deleted on consume()."
+	)
 
 
 ## Asserts all CollisionShape3D children on [param body] are ConvexPolygonShape3D only.

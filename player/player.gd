@@ -229,6 +229,37 @@ func _ready() -> void:
 	Utilities.safe_connect(
 		Events.advisor_psychic_pulse_finished, _on_advisor_psychic_pulse_finished
 	)
+	_apply_molotok_playtest_spawn_override()
+
+
+## Consumes any transient Molotok play-from-camera spawn override when launched from the editor.
+func _apply_molotok_playtest_spawn_override() -> void:
+	if not OS.has_feature("editor"):
+		return
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree) or not is_instance_valid(tree.current_scene):
+		return
+	var active_scene_path: String = tree.current_scene.scene_file_path
+	if active_scene_path.is_empty():
+		return
+	var request: Dictionary = MolotokPlaytestRequest.consume(active_scene_path)
+	if request.is_empty():
+		return
+	var raw_pos: Variant = request.get("spawn_position")
+	if raw_pos is Vector3:
+		global_position = raw_pos as Vector3
+	if is_instance_valid(locomotion_component):
+		locomotion_component.reset_momentum()
+	var raw_yaw: Variant = request.get("spawn_yaw", 0.0)
+	var raw_pitch: Variant = request.get("spawn_pitch", 0.0)
+	var spawn_yaw: float = float(raw_yaw) if (raw_yaw is float or raw_yaw is int) else 0.0
+	var spawn_pitch: float = float(raw_pitch) if (raw_pitch is float or raw_pitch is int) else 0.0
+	var clamped_pitch: float = clampf(spawn_pitch, deg_to_rad(-89.0), deg_to_rad(89.0))
+	if is_instance_valid(camera_controller):
+		camera_controller.apply_saved_rotation(clamped_pitch, spawn_yaw)
+		camera_controller.reset_head_yaw()
 
 
 ## Disconnects global event bus signals when removed from the scene tree.

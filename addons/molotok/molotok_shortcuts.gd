@@ -25,6 +25,7 @@ const ACTION_ORDER: Array[StringName] = [
 	&"flip_normals",
 	&"quick_thicken",
 	&"save_prefab",
+	&"play_from_camera",
 ]
 
 ## Default configuration file path for persisted shortcut bindings.
@@ -267,6 +268,14 @@ func reset_defaults() -> void:
 			"keycode": int(KEY_P),
 			"ctrl": true,
 			"shift": true,
+			"alt": false,
+		},
+		&"play_from_camera":
+		{
+			"label": "Play from Camera",
+			"keycode": int(KEY_F9),
+			"ctrl": false,
+			"shift": false,
 			"alt": false,
 		},
 	}

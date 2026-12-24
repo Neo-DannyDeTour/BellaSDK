@@ -72,6 +72,9 @@ signal save_prefab_confirmed(prefab_name: String)
 ## Emitted when the user clicks Shortcuts to open the rebind dialog.
 signal shortcuts_dialog_requested
 
+## Emitted when the user clicks Play from Camera in the dock toolbar.
+signal play_from_camera_requested
+
 ## Minimum thumbnail pixel size for the dock slider.
 const THUMB_MIN_PX: int = 64
 
@@ -101,6 +104,7 @@ var _four_view_check: CheckBox = null
 var _reset_ortho_btn: Button = null
 var _ortho_mode_option: OptionButton = null
 var _save_prefab_btn: Button = null
+var _play_from_camera_btn: Button = null
 var _shortcuts_btn: Button = null
 var _refresh_btn: Button = null
 var _status_label: Label = null
@@ -288,6 +292,11 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 		_save_prefab_btn.tooltip_text = (
 			"Save Selected Brush as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
 		)
+	if is_instance_valid(_play_from_camera_btn):
+		_play_from_camera_btn.tooltip_text = (
+			"Playtest current scene from 3D camera (%s)"
+			% shortcuts.format_shortcut(&"play_from_camera")
+		)
 
 
 ## Returns true when the Quick Thicken Delete Backfaces option is checked.
@@ -438,6 +447,13 @@ func _build_toolbar() -> void:
 	_save_prefab_btn.tooltip_text = "Save Selected Brush as Prefab"
 	_save_prefab_btn.pressed.connect(_on_save_prefab_pressed)
 	_toolbar.add_child(_save_prefab_btn)
+
+	_play_from_camera_btn = Button.new()
+	_play_from_camera_btn.text = "Play from Camera"
+	_play_from_camera_btn.icon = _get_editor_icon(&"PlayScene")
+	_play_from_camera_btn.tooltip_text = "Playtest current scene from 3D camera (F9)"
+	_play_from_camera_btn.pressed.connect(_on_play_from_camera_pressed)
+	_toolbar.add_child(_play_from_camera_btn)
 
 	_shortcuts_btn = Button.new()
 	_shortcuts_btn.text = "Shortcuts"
@@ -932,6 +948,10 @@ func _on_delete_backfaces_toggled(toggled_on: bool) -> void:
 
 func _on_save_prefab_pressed() -> void:
 	save_prefab_requested.emit()
+
+
+func _on_play_from_camera_pressed() -> void:
+	play_from_camera_requested.emit()
 
 
 func _on_shortcuts_pressed() -> void:
