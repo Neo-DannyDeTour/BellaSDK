@@ -11,5 +11,11 @@ extends Resource
 @export_multiline var description: String
 ## A preview image representing the chapter visually.
 @export var image: Texture2D
+## Optional resource path to a chapter preview image resolved dynamically when assets exist.
+@export var image_path: String = ""
 ## The absolute file path to the scene (`.tscn` or `.scn`) that this chapter loads.
 @export_file("*.scn", "*.tscn") var scene_path: String
+## When true, hides this chapter on clean clones lacking the optional production asset archive.
+@export var requires_full_production_assets: bool = false
+## When true, hides this chapter from release builds so only curated player chapters appear.
+@export var dev_only: bool = false

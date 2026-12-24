@@ -4,6 +4,17 @@
 class_name HorrorButton
 extends Button
 
+## Optional production background textures resolved dynamically when full assets exist.
+const DEFAULT_BACKGROUND_IMAGE_PATHS: PackedStringArray = [
+	"res://assets/images/Menu/blood_splatter_ui.png",
+	"res://assets/images/Menu/evil_eyes_ui.png",
+	"res://assets/images/Menu/gasmasks_ui.png",
+	"res://assets/images/Menu/skulls_ui.png",
+]
+
+## Optional production flashlight mask texture resolved dynamically when full assets exist.
+const DEFAULT_FLASHLIGHT_TEXTURE_PATH: String = "res://assets/images/UI/flashlight_pattern_ui.png"
+
 ## Total active [HorrorButton] instances currently tracked in scene.
 static var active_horror_buttons: int = 0
 
@@ -266,6 +277,23 @@ func _update_button_image() -> void:
 		bg_material.set_shader_parameter("blood_texture", button_image)
 
 
+## Dynamically loads optional production button textures when the full asset pack is installed.
+func _resolve_optional_production_textures() -> void:
+	if not DevTestbedLoader.has_full_production_assets():
+		return
+	if flashlight_texture == null:
+		flashlight_texture = (
+			AssetResolver.try_load(DEFAULT_FLASHLIGHT_TEXTURE_PATH, &"horror_button") as Texture2D
+		)
+	if not is_chapter_card and background_images.is_empty():
+		var resolved: Array[Texture2D] = []
+		for tex_path: String in DEFAULT_BACKGROUND_IMAGE_PATHS:
+			var loaded: Texture2D = AssetResolver.try_load(tex_path, &"horror_button") as Texture2D
+			if is_instance_valid(loaded):
+				resolved.append(loaded)
+		background_images = resolved
+
+
 ## Initializes node components, materials, styling, and signal hooks.
 func _ready() -> void:
 	set_process(false)
@@ -319,6 +347,7 @@ func _ready() -> void:
 	)
 
 	glitch_timer = randf_range(min_glitch_time, max_glitch_time)
+	_resolve_optional_production_textures()
 
 	if is_instance_valid(bg_rect) and bg_rect.material is ShaderMaterial:
 		bg_material = (
@@ -663,7 +692,7 @@ func _process(delta: float) -> void:
 
 
 ## Configures button as a chapter card using [ChapterData] properties.
-func setup_chapter_card(chapter: ChapterData) -> void:
+func setup_chapter_card(chapter: ChapterData, fallback_texture: Texture2D = null) -> void:
 	print("HorrorButton: [", name, "] setup chapter card executed.")
 	is_chapter_card = true
 	corner_cut = 0.0
@@ -685,8 +714,17 @@ func setup_chapter_card(chapter: ChapterData) -> void:
 		bg_material.set_shader_parameter("is_card_mode", true)
 		bg_material.set_shader_parameter("corner_cut", 0.0)
 		bg_material.set_shader_parameter("hover_intensity", 0.0)
-		if chapter != null and chapter.image != null:
-			bg_material.set_shader_parameter("blood_texture", chapter.image)
+		var card_texture: Texture2D = chapter.image if chapter != null else null
+		if card_texture == null:
+			card_texture = (
+				fallback_texture
+				if fallback_texture != null
+				else AssetResolver.get_texture(
+					"", &"chapter_screen", Color(0.14, 0.16, 0.2, 1.0), Vector2i(320, 180)
+				)
+			)
+		if card_texture != null:
+			bg_material.set_shader_parameter("blood_texture", card_texture)
 
 	if is_instance_valid(border_material):
 		border_material.set_shader_parameter("hover_intensity", 0.0)

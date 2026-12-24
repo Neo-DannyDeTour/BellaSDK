@@ -19,6 +19,9 @@ class TestableWarmupLoadingScreen:
 	func _is_headless_display() -> bool:
 		return false
 
+	func _has_full_production_assets() -> bool:
+		return true
+
 	func _compile_materials_budgeted() -> void:
 		compile_invocations += 1
 		await super._compile_materials_budgeted()
@@ -31,6 +34,9 @@ class HeadlessGuardLoadingScreen:
 	func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		set_process(false)
+
+	func _has_full_production_assets() -> bool:
+		return true
 
 
 ## Subclass of [ShaderPrewarm] targeting a custom scan root with manual _process stepping.
@@ -60,27 +66,39 @@ func after_each() -> void:
 	LoadingScreen.reset_session_warmup()
 
 
-## Verifies ui/loading_screen_anim.tscn wires core/shader_cache.tres with 795 material entries.
+## Verifies loading_screen_anim.tscn defers core/shader_cache.tres loading to full-asset mode.
 func test_loading_screen_scene_has_baked_shader_cache_wired() -> void:
 	var loader: LoadingScreen = LOADING_SCREEN_SCENE.instantiate() as LoadingScreen
 	assert_not_null(loader, "loading_screen_anim.tscn must instantiate as LoadingScreen.")
 	if not is_instance_valid(loader):
 		return
 
-	assert_not_null(
-		loader.baked_shader_cache, "LoadingScreen scene must have baked_shader_cache assigned."
+	assert_eq(
+		LoadingScreen.SHADER_CACHE_PATH,
+		SHADER_CACHE_PATH,
+		"LoadingScreen.SHADER_CACHE_PATH must point to res://core/shader_cache.tres."
 	)
-	if is_instance_valid(loader.baked_shader_cache):
-		assert_eq(
-			loader.baked_shader_cache.resource_path,
-			SHADER_CACHE_PATH,
-			"baked_shader_cache must point to res://core/shader_cache.tres."
+	assert_null(
+		loader.baked_shader_cache,
+		"loading_screen_anim.tscn must not eagerly wire core/shader_cache.tres for clean clones."
+	)
+	if DevTestbedLoader.has_full_production_assets():
+		loader._resolve_optional_production_assets()
+		assert_not_null(
+			loader.baked_shader_cache,
+			"Full-asset mode must dynamically resolve core/shader_cache.tres."
 		)
-		assert_eq(
-			loader.baked_shader_cache.materials.size(),
-			795,
-			"core/shader_cache.tres must contain 795 baked material entries."
-		)
+		if is_instance_valid(loader.baked_shader_cache):
+			assert_eq(
+				loader.baked_shader_cache.resource_path,
+				SHADER_CACHE_PATH,
+				"baked_shader_cache must point to res://core/shader_cache.tres."
+			)
+			assert_eq(
+				loader.baked_shader_cache.materials.size(),
+				795,
+				"core/shader_cache.tres must contain 795 baked material entries."
+			)
 	loader.free()
 
 

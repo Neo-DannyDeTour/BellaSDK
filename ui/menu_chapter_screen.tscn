@@ -2,14 +2,9 @@
 
 [ext_resource type="Script" uid="uid://ppgk345pd5rf" path="res://ui/menu_chapter_screen.gd" id="1_w8ad5"]
 [ext_resource type="Script" uid="uid://45jvq8yps1jm" path="res://ui/menu_chapter_data.gd" id="2_sl2hs"]
-[ext_resource type="Texture2D" uid="uid://dqqg54m0bl4k1" path="res://assets/images/chapter_imgs/TestBED.png" id="3_ef8iv"]
-[ext_resource type="Texture2D" uid="uid://yxgdfvdpfmu7" path="res://assets/images/chapter_imgs/VisTEST.png" id="4_1symm"]
 [ext_resource type="Shader" uid="uid://d3hb763n705g4" path="res://ui/menu_chapter_screen.gdshader" id="5_ef8iv"]
-[ext_resource type="Texture2D" uid="uid://btwn1wen2po7u" path="res://assets/images/chapter_imgs/ProceduralTEST.png" id="5_odh0u"]
 [ext_resource type="FontFile" uid="uid://dg3xyu4f8ta7g" path="res://assets/fonts/kramola/Kramola.otf" id="5_sl2hs"]
 [ext_resource type="PackedScene" uid="uid://8m8l0uplgvm" path="res://ui/HorrorButton.tscn" id="7_8qdoq"]
-[ext_resource type="Texture2D" uid="uid://bam022gmwifjq" path="res://assets/kenney_input-prompts_1.5/Steam Controller/Vector/steam_button_start_icon.svg" id="7_51c2a"]
-[ext_resource type="Texture2D" uid="uid://bwthckl8hedp1" path="res://assets/kenney_input-prompts_1.5/Steam Controller/Default/steam_button_start_icon.png" id="8_bbtrv"]
 
 [sub_resource type="Resource" id="Resource_53ons"]
 script = ExtResource("2_sl2hs")
@@ -17,8 +12,9 @@ chapter_name = "TESTBed"
 description = "A level containing all gameplay mechanics and effects.
 
 This is where you can find all the gameplay mechanics and effects"
-image = ExtResource("3_ef8iv")
+image_path = "res://assets/images/chapter_imgs/TestBED.png"
 scene_path = "res://levels/testbed.tscn"
+requires_full_production_assets = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_h04da"]
@@ -27,16 +23,18 @@ chapter_name = "TESTVis"
 description = "A simple level with first visuals.
 
 A simple level with first visuals. "
-image = ExtResource("4_1symm")
+image_path = "res://assets/images/chapter_imgs/VisTEST.png"
 scene_path = "uid://b285s5kmnxvmg"
+requires_full_production_assets = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_xs68i"]
 script = ExtResource("2_sl2hs")
 chapter_name = "Procedural Labyrinth"
 description = "Procedural labyrinth made for inspiration. I'll be generating new rooms and seeing what can be moved to the main game"
-image = ExtResource("5_odh0u")
+image_path = "res://assets/images/chapter_imgs/ProceduralTEST.png"
 scene_path = "uid://dxdy3802b0jpj"
+requires_full_production_assets = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_aecl6"]
@@ -44,6 +42,7 @@ script = ExtResource("2_sl2hs")
 chapter_name = "VFX Combat Showcase"
 description = "Test map with fire and smoke vfx"
 scene_path = "res://scenes/vfx/vfx_combat_showcase.tscn"
+requires_full_production_assets = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_ief2m"]
@@ -51,6 +50,21 @@ script = ExtResource("2_sl2hs")
 chapter_name = "Ghost Girl Facial "
 description = "Animation Test"
 scene_path = "res://scenes/ghost_girl_face_preview.tscn"
+requires_full_production_assets = true
+metadata/_custom_type_script = "uid://45jvq8yps1jm"
+
+[sub_resource type="Resource" id="Resource_sdk_starter"]
+script = ExtResource("2_sl2hs")
+chapter_name = "SDK Starter Arena"
+description = "Self-contained FPS starter arena with movement, interactable doors, and lighting. Works out of the box on a clean clone."
+scene_path = "res://levels/sdk_starter.tscn"
+metadata/_custom_type_script = "uid://45jvq8yps1jm"
+
+[sub_resource type="Resource" id="Resource_fallback_blockout"]
+script = ExtResource("2_sl2hs")
+chapter_name = "Fallback Blockout"
+description = "Minimal procedural greybox blockout level for rapid prototyping and movement testing on a clean clone."
+scene_path = "res://levels/fallback_blockout.tscn"
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_1symm"]
@@ -67,7 +81,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_w8ad5")
-chapters = Array[ExtResource("2_sl2hs")]([SubResource("Resource_53ons"), SubResource("Resource_h04da"), SubResource("Resource_xs68i"), SubResource("Resource_aecl6"), SubResource("Resource_ief2m")])
+chapters = Array[ExtResource("2_sl2hs")]([SubResource("Resource_53ons"), SubResource("Resource_h04da"), SubResource("Resource_xs68i"), SubResource("Resource_aecl6"), SubResource("Resource_ief2m"), SubResource("Resource_sdk_starter"), SubResource("Resource_fallback_blockout")])
 
 [node name="Background" type="TextureRect" parent="." unique_id=2096381043]
 unique_name_in_owner = true
@@ -132,7 +146,6 @@ custom_minimum_size = Vector2(240, 135)
 layout_mode = 2
 parallax_intensity = 1.5
 card_size = Vector2(350, 200)
-play_icon = ExtResource("8_bbtrv")
 
 [node name="PlayOverlay" type="TextureRect" parent="MarginContainer/VBoxContainer/MainLayout/ScrollContainer/ChapterList/ChapterButtonTemplate/HorrorButton" unique_id=1151847897]
 visible = false
@@ -149,7 +162,6 @@ offset_bottom = 36.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-texture = ExtResource("7_51c2a")
 stretch_mode = 3
 
 [node name="ChapterTitle" type="Label" parent="MarginContainer/VBoxContainer/MainLayout/ScrollContainer/ChapterList/ChapterButtonTemplate" unique_id=748323791]
