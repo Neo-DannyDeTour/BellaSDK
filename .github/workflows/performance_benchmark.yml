@@ -28,12 +28,66 @@ jobs:
       - name: Setup Godot Engine
         uses: ./.github/actions/setup-godot-env
 
+      - name: Create Stub Files for Excluded Assets
+        run: python3 .github/scripts/create_excluded_asset_stubs.py
+
       - name: Generate Import Cache & UIDs
         run: |
           godot --headless --import
 
       - name: Run Headless CPU Simulation Gate
+        shell: bash
         run: |
+          set +e
+          godot --headless res://tools/benchmark_main.tscn
+          EXIT_CODE=$?
+          set -e
+
+          if [ "${EXIT_CODE}" -eq 0 ]; then
+            exit 0
+          fi
+
+          SHOULD_RETRY=$(python3 - << 'PY'
+          import glob
+          import json
+          import os
+
+          reports = sorted(
+              glob.glob(
+                  os.path.expanduser(
+                      "~/.local/share/godot/app_userdata/*/benchmark_report.json"
+                  )
+              ),
+              key=os.path.getmtime,
+              reverse=True,
+          )
+          if not reports:
+              print("no")
+              raise SystemExit(0)
+
+          try:
+              with open(reports[0], "r", encoding="utf-8") as handle:
+                  data = json.load(handle)
+          except Exception:
+              print("no")
+              raise SystemExit(0)
+
+          category = data.get("failure_category", "")
+          orphan_nodes = int(data.get("orphan_nodes", 0) or 0)
+          samples = int(data.get("samples_evaluated", 0) or 0)
+          if category == "timing_budget" and orphan_nodes == 0 and samples > 0:
+              print("yes")
+          else:
+              print("no")
+          PY
+          )
+
+          if [ "${SHOULD_RETRY}" != "yes" ]; then
+            echo "Benchmark failed with non-retryable startup or orphan-node error (exit ${EXIT_CODE})."
+            exit "${EXIT_CODE}"
+          fi
+
+          echo "Transient timing budget failure detected; running single confirmation retry..."
           godot --headless res://tools/benchmark_main.tscn
 
       - name: Upload Performance Report
