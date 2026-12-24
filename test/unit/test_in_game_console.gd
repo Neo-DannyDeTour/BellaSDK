@@ -8,6 +8,19 @@ const CONSOLE_SCENE: PackedScene = preload("res://ui/in_game_console.tscn")
 ## Preloaded script reference for the spectator freecam camera controller.
 const FREECAM_SCRIPT: GDScript = preload("res://core/console/freecam_controller.gd")
 
+
+## Lightweight weapon fixture for ammo topup tests when gitignored weapon scripts are absent.
+class MockAmmoWeapon:
+	extends Node3D
+
+	var ammo_capacity: int = 6
+	var current_ammo: int = 0
+	var reserve_ammo: int = 0
+
+	func sync_ammo_ui() -> void:
+		pass
+
+
 ## Instance of the console UI under test.
 var _console: CanvasLayer = null
 
@@ -202,7 +215,7 @@ func test_weapon_ammo_defaults_and_clamp() -> void:
 	var cheats: ConsoleCheatCommands = _get_cheat_commands()
 	assert_not_null(cheats, "ConsoleCheatCommands module should exist.")
 
-	var revolver: Revolver = Revolver.new()
+	var revolver: MockAmmoWeapon = MockAmmoWeapon.new()
 	autofree(revolver)
 	revolver.ammo_capacity = 6
 
