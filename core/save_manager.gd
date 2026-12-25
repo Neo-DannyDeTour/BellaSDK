@@ -4,6 +4,12 @@ extends Node
 ## Emitted when save sequence finishes writing to disk.
 signal save_completed
 
+## Emitted when saving fails during disk write or metadata serialization.
+signal save_failed(reason: String)
+
+## Emitted when loading a save fails due to missing, tampered, or invalid files.
+signal load_failed(reason: String, base_path: String)
+
 ## Emitted on the main thread when a background load validation task finishes.
 signal load_task_finished(request_id: int)
 
@@ -15,6 +21,8 @@ const ENCRYPTED_MAGIC: int = 0x43455447
 const GODOT_ENCRYPTED_MAGIC: int = 0x43454447
 ## Directory storing serialized save files.
 const SAVES_DIR: String = "user://saves/"
+## Fixed slot identifier used for quicksave and quickload operations.
+const QUICKSAVE_ID: String = "quicksave"
 ## Thumbnail pixel width for save slots.
 const THUMB_WIDTH: int = 320
 ## Thumbnail pixel height for save slots.
@@ -94,16 +102,6 @@ func load_save_data(data: Dictionary) -> void:
 		)
 	else:
 		last_checkpoint_pos = Vector3.ZERO
-
-
-## Strips known save file extensions from a slot path to obtain its canonical base path.
-func _normalize_base_path(base_path: String) -> String:
-	var clean_base: String = base_path.strip_edges()
-	for ext: String in [".meta", ".dat", ".webp", ".save"]:
-		if clean_base.ends_with(ext):
-			clean_base = clean_base.left(-ext.length())
-			break
-	return clean_base
 
 
 ## Resets persistent session autoloads to clean defaults before applying loaded save state.
@@ -285,21 +283,33 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 
 	_threaded_write_data(dat_path, state_data, saved_nodes_count)
 
+	var error_reason: String = ""
 	var payload_checksum: String = compute_file_sha256(dat_path)
-	_write_metadata_file(meta_path, display_name, timestamp, is_fav, level_path, payload_checksum)
+	if payload_checksum.is_empty():
+		error_reason = "Failed to write save data file: " + dat_path
+	else:
+		var meta_ok: bool = _write_metadata_file_checked(
+			meta_path, display_name, timestamp, is_fav, level_path, payload_checksum
+		)
+		if not meta_ok:
+			error_reason = "Failed to write save metadata file: " + meta_path
 
-	_on_save_task_finished.call_deferred(base_path)
+	_on_save_task_finished.call_deferred(base_path, error_reason)
 
 
-## Reaps completed write task on main thread, emits [signal save_completed], and runs queued jobs.
-func _on_save_task_finished(base_path: String) -> void:
+## Reaps completed write task on main thread, emits completion/failure signal, and runs queued jobs.
+func _on_save_task_finished(base_path: String, error_reason: String = "") -> void:
 	if _active_write_tasks.has(base_path):
 		var task_id: int = int(_active_write_tasks[base_path])
 		WorkerThreadPool.wait_for_task_completion(task_id)
 		_active_write_tasks.erase(base_path)
 
-	print("SaveManager: Save complete. Emitting signal.")
-	save_completed.emit()
+	if error_reason.is_empty():
+		print("SaveManager: Save complete. Emitting signal.")
+		save_completed.emit()
+	else:
+		push_error("SaveManager: " + error_reason)
+		save_failed.emit(error_reason)
 
 	if _pending_write_jobs.has(base_path):
 		var queue_raw: Variant = _pending_write_jobs[base_path]
@@ -333,6 +343,18 @@ func _write_metadata_file(
 	level_path: String,
 	payload_checksum: String
 ) -> void:
+	_write_metadata_file_checked(path, display_name, time_str, fav, level_path, payload_checksum)
+
+
+## Writes precomputed metadata fields to JSON file on disk and returns whether the write succeeded.
+func _write_metadata_file_checked(
+	path: String,
+	display_name: String,
+	time_str: String,
+	fav: bool,
+	level_path: String,
+	payload_checksum: String
+) -> bool:
 	var meta_dict: Dictionary = {
 		"name": display_name,
 		"timestamp": time_str,
@@ -345,8 +367,9 @@ func _write_metadata_file(
 	if file:
 		file.store_string(JSON.stringify(meta_dict))
 		file.close()
-	else:
-		push_error("SaveManager: Failed metadata write: " + path)
+		return true
+	push_error("SaveManager: Failed metadata write: " + path)
+	return false
 
 
 ## Encodes slot metadata dictionary with payload checksum into JSON file on disk.
@@ -481,11 +504,93 @@ func _load_game_state(path: String) -> void:
 		var warning_msg: String = str(result.get("warning", ""))
 		if not warning_msg.is_empty():
 			push_warning(warning_msg)
+		var clean_base: String = _strip_save_extension(path)
+		var reason: String = (
+			warning_msg
+			if not warning_msg.is_empty()
+			else "SaveManager: Failed to load save state: " + path
+		)
+		load_failed.emit(reason, clean_base)
 		return
 
 	var raw_state: Variant = result.get("state", {})
 	var total_state: Dictionary = raw_state if raw_state is Dictionary else {}
 	_apply_game_state(total_state)
+
+
+## Strips known save file extensions to normalize a base path.
+func _strip_save_extension(path: String) -> String:
+	var clean_base: String = path.strip_edges()
+	for ext: String in [".meta", ".dat", ".webp", ".save"]:
+		if clean_base.ends_with(ext):
+			clean_base = clean_base.left(-ext.length())
+			break
+	return clean_base
+
+
+## Deletes the .dat, .meta, and .webp file triplet for [param save_id_or_path].
+## Accepts either a bare save ID or a canonical base path under [constant SAVES_DIR].
+## Returns [code]true[/code] if at least one file existed and all deletions succeeded.
+func delete_save(save_id_or_path: String) -> bool:
+	var clean_input: String = _strip_save_extension(save_id_or_path)
+	if clean_input.is_empty() or clean_input.contains(".."):
+		return false
+
+	var base_path: String = ""
+	if clean_input.begins_with(SAVES_DIR):
+		var rel_name: String = clean_input.trim_prefix(SAVES_DIR)
+		if rel_name.is_empty() or rel_name.contains("/") or rel_name.contains("\\"):
+			return false
+		base_path = clean_input
+	else:
+		if clean_input.contains("/") or clean_input.contains("\\"):
+			return false
+		base_path = SAVES_DIR + "save_" + clean_input
+
+	_pending_write_jobs.erase(base_path)
+	if _active_write_tasks.has(base_path):
+		var task_id: int = int(_active_write_tasks[base_path])
+		WorkerThreadPool.wait_for_task_completion(task_id)
+		_active_write_tasks.erase(base_path)
+
+	var removed_any: bool = false
+	var had_error: bool = false
+	for ext: String in [".dat", ".meta", ".webp"]:
+		var file_path: String = base_path + ext
+		if FileAccess.file_exists(file_path):
+			var err: Error = DirAccess.remove_absolute(file_path)
+			if err == OK:
+				removed_any = true
+			else:
+				push_error("SaveManager: Failed removing save file: " + file_path)
+				had_error = true
+
+	return removed_any and not had_error
+
+
+## Returns [code]true[/code] if the dedicated quicksave slot exists on disk.
+func has_quicksave() -> bool:
+	var base_path: String = SAVES_DIR + "save_" + QUICKSAVE_ID
+	return (
+		FileAccess.file_exists(base_path + ".dat") and FileAccess.file_exists(base_path + ".meta")
+	)
+
+
+## Overwrites the single dedicated quicksave slot without creating duplicate files.
+func quicksave(capture_thumbnail: bool = false) -> void:
+	create_save("Quicksave", false, QUICKSAVE_ID, capture_thumbnail)
+
+
+## Loads the dedicated quicksave slot if present, returning [code]true[/code] when started.
+func quickload() -> bool:
+	var base_path: String = SAVES_DIR + "save_" + QUICKSAVE_ID
+	if not has_quicksave():
+		var reason: String = "SaveManager: No quicksave slot found."
+		push_warning(reason)
+		load_failed.emit(reason, base_path)
+		return false
+	load_save_game(base_path)
+	return true
 
 
 ## Returns parsed and sorted metadata list for all discovered save files.
@@ -540,33 +645,6 @@ func _sort_saves(a: Dictionary, b: Dictionary) -> bool:
 	return a_id_str.to_int() > b_id_str.to_int()
 
 
-## Deletes .dat, .meta, and .webp files for [param base_path] after awaiting active writes.
-func delete_save(base_path: String) -> bool:
-	var clean_base: String = _normalize_base_path(base_path)
-	if clean_base.is_empty():
-		return false
-	if not clean_base.begins_with(SAVES_DIR) or clean_base.contains(".."):
-		push_warning("SaveManager: Rejected invalid save path for deletion: " + base_path)
-		return false
-
-	while _active_write_tasks.has(clean_base) or _pending_write_jobs.has(clean_base):
-		await save_completed
-
-	var removed_any: bool = false
-	var all_ok: bool = true
-	for ext: String in [".dat", ".meta", ".webp"]:
-		var file_path: String = clean_base + ext
-		if FileAccess.file_exists(file_path):
-			var err: Error = DirAccess.remove_absolute(file_path)
-			if err == OK:
-				removed_any = true
-			else:
-				push_error("SaveManager: Failed deleting save file: " + file_path)
-				all_ok = false
-
-	return removed_any and all_ok
-
-
 ## Reads existing metadata, updates display fields, and rewrites file reusing stored checksum.
 func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> void:
 	var path: String = SAVES_DIR + "save_" + save_id + ".meta"
@@ -604,16 +682,16 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 
 	var file: FileAccess = FileAccess.open(meta_path, FileAccess.READ)
 	if not file:
-		return {"ok": false, "warning": ""}
+		return {"ok": false, "warning": "SaveManager: Failed opening metadata file: " + meta_path}
 	var raw_text: String = file.get_as_text()
 	file.close()
 
-	var parsed: Variant = JSON.parse_string(raw_text)
-	if not (parsed is Dictionary):
+	var json: JSON = JSON.new()
+	if json.parse(raw_text) != OK or not (json.data is Dictionary):
 		return {
 			"ok": false, "warning": "SaveManager: Invalid metadata JSON schema in: " + meta_path
 		}
-	var meta_data: Dictionary = parsed if parsed is Dictionary else {}
+	var meta_data: Dictionary = json.data as Dictionary
 
 	var expected_checksum: String = str(meta_data.get("checksum", ""))
 	if expected_checksum.is_empty():
@@ -666,7 +744,7 @@ func _on_load_task_completed(request_id: int, result: Dictionary) -> void:
 ## Validates and decrypts save off-thread, switches scene via SceneTransition, and restores state.
 func load_save_game(base_path: String) -> void:
 	print("SaveManager: Loading game from base path: ", base_path)
-	var clean_base: String = _normalize_base_path(base_path)
+	var clean_base: String = _strip_save_extension(base_path)
 
 	while _active_write_tasks.has(clean_base) or _pending_write_jobs.has(clean_base):
 		await save_completed
@@ -690,6 +768,12 @@ func load_save_game(base_path: String) -> void:
 		var warning_msg: String = str(result.get("warning", ""))
 		if not warning_msg.is_empty():
 			push_warning(warning_msg)
+		var fail_reason: String = (
+			warning_msg
+			if not warning_msg.is_empty()
+			else "SaveManager: Failed to load save: " + clean_base
+		)
+		load_failed.emit(fail_reason, clean_base)
 		return
 
 	var level_path: String = str(result.get("level_path", ""))
@@ -706,12 +790,14 @@ func load_save_game(base_path: String) -> void:
 			and scene_transition.has_method(&"change_scene_to_file")
 			and scene_transition.has_signal(&"scene_swapped")
 		):
-			await _transition_and_apply_state(scene_transition, level_path, state_data)
+			await _transition_and_apply_state(scene_transition, level_path, state_data, clean_base)
 			return
 
 		var err: Error = get_tree().change_scene_to_file(level_path)
 		if err != OK:
-			push_error("SaveManager: Failed changing scene to: " + level_path)
+			var scene_err: String = "SaveManager: Failed changing scene to: " + level_path
+			push_error(scene_err)
+			load_failed.emit(scene_err, clean_base)
 			return
 
 		await get_tree().process_frame
@@ -725,10 +811,14 @@ func load_save_game(base_path: String) -> void:
 
 ## Transitions to [param level_path] via [SceneTransition] and restores state before fade-in.
 func _transition_and_apply_state(
-	scene_transition: Node, level_path: String, state_data: Dictionary
+	scene_transition: Node, level_path: String, state_data: Dictionary, clean_base: String = ""
 ) -> void:
 	if scene_transition.has_method(&"get_state") and int(scene_transition.call(&"get_state")) != 0:
-		push_error("SaveManager: SceneTransition busy, failed changing scene to: " + level_path)
+		var busy_err: String = (
+			"SaveManager: SceneTransition busy, failed changing scene to: " + level_path
+		)
+		push_error(busy_err)
+		load_failed.emit(busy_err, clean_base)
 		return
 
 	var state_box: Dictionary = {"done": false}
@@ -741,10 +831,14 @@ func _transition_and_apply_state(
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		state_box["done"] = true
 
-	var on_failed: Callable = func(failed_path: String, _reason: String = "") -> void:
+	var on_failed: Callable = func(failed_path: String, fail_detail: String = "") -> void:
 		if failed_path != level_path:
 			return
-		push_error("SaveManager: Failed changing scene to: " + level_path)
+		var trans_err: String = "SaveManager: Failed changing scene to: " + level_path
+		if not fail_detail.is_empty():
+			trans_err += " (" + fail_detail + ")"
+		push_error(trans_err)
+		load_failed.emit(trans_err, clean_base)
 		state_box["done"] = true
 
 	scene_transition.connect(&"scene_swapped", on_swapped)

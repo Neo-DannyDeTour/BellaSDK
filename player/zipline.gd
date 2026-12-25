@@ -89,14 +89,11 @@ func _ready() -> void:
 
 	if is_instance_valid(interact_label):
 		interact_label.hide()
-
-	var action_name: String = "interact"
-	var events: Array[InputEvent] = InputMap.action_get_events(action_name)
-
-	if not events.is_empty() and is_instance_valid(interact_label):
-		var raw_text: String = events[0].as_text()
-		var key_name: String = raw_text.get_slice(" ", 0)
-		interact_label.text = "[" + key_name + "] to use ZIPLINE"
+		var input_helper: Node = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
+		if is_instance_valid(input_helper) and input_helper.has_method(&"get_action_key_label"):
+			var key_name: String = str(input_helper.call(&"get_action_key_label", &"interact", ""))
+			if not key_name.is_empty():
+				interact_label.text = "[" + key_name + "] to use ZIPLINE"
 
 	interact_component.interacted.connect(_on_interact_component_interacted)
 

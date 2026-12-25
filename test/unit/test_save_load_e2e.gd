@@ -198,9 +198,13 @@ func test_slot_rename_favorite_and_overwrite() -> void:
 		"Renaming/favoriting must preserve level_path."
 	)
 
-	# Overwrite the slot with updated node state.
+	# Overwrite the slot with updated node state (confirming the overwrite dialog).
+	slot = list_box.get_child(0) as SaveSlot
+	assert_not_null(slot)
 	node.hp = 88
 	slot.action_button.pressed.emit()
+	assert_true(bool(panel.call(&"has_open_dialog")), "Overwrite must open confirmation dialog.")
+	panel.call(&"_on_overwrite_confirmed")
 	await SaveManager.save_completed
 
 	assert_eq(SaveManager.get_all_saves().size(), 1, "Overwrite must not create a duplicate slot.")
@@ -232,7 +236,8 @@ func test_delete_slot_removes_all_files_and_updates_menu_context() -> void:
 	assert_not_null(slot.thumbnail.texture, "SaveSlot must load the companion .webp thumbnail.")
 
 	slot.delete_button.pressed.emit()
-	await get_tree().process_frame
+	assert_true(bool(panel.call(&"has_open_dialog")), "Delete must open confirmation dialog.")
+	panel.call(&"_on_delete_confirmed")
 	await get_tree().process_frame
 
 	assert_false(FileAccess.file_exists(base_path + ".dat"), ".dat must be deleted.")
@@ -252,7 +257,7 @@ func test_delete_save_awaits_in_flight_write() -> void:
 	var base_path: String = SaveManager.SAVES_DIR + "save_" + sid
 
 	SaveManager.create_save("Inflight", false, sid, false)
-	var deleted: bool = await SaveManager.delete_save(base_path)
+	var deleted: bool = SaveManager.delete_save(base_path)
 
 	assert_true(deleted, "delete_save should succeed after awaiting the active write.")
 	assert_false(FileAccess.file_exists(base_path + ".dat"), ".dat must not remain after delete.")

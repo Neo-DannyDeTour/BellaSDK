@@ -450,6 +450,16 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 
+		if (
+			is_instance_valid(save_load_panel)
+			and save_load_panel.visible
+			and save_load_panel.has_method(&"close_active_dialog")
+			and bool(save_load_panel.call(&"close_active_dialog"))
+		):
+			print("UI: Cancel input caught -> Closing active SaveLoadPanel dialog.")
+			get_viewport().set_input_as_handled()
+			return
+
 		if options_menu_container.visible or save_load_panel.visible:
 			print("UI: Cancel input caught -> Returning to main view.")
 			_return_to_main_buttons()
