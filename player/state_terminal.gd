@@ -47,7 +47,18 @@ func physics_update(delta: float) -> void:
 	player.velocity.z = 0.0
 
 	if not player.is_on_floor():
-		player.velocity.y -= player.get_gravity().y * delta
+		var gravity_y: float = player.get_gravity().y
+		if is_zero_approx(gravity_y):
+			var fallback_gravity: float = (
+				_locomotion.gravity
+				if is_instance_valid(_locomotion)
+				else type_convert(
+					ProjectSettings.get_setting("physics/3d/default_gravity", 9.8), TYPE_FLOAT
+				)
+			)
+			player.velocity.y -= fallback_gravity * delta
+		else:
+			player.velocity.y += gravity_y * delta
 	else:
 		player.velocity.y = -0.1
 

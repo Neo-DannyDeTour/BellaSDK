@@ -109,6 +109,8 @@ func _ready() -> void:
 		Utilities.safe_connect(Events.photosensitivity_mode_toggled, _on_visual_safety_changed)
 		Utilities.safe_connect(Events.reduce_motion_toggled, _on_visual_safety_changed)
 
+	_sync_vision_assist_state()
+
 
 ## Disconnects global [Events] listeners when leaving the scene tree.
 func _exit_tree() -> void:
@@ -210,12 +212,18 @@ void fragment() {
 ## [param strength] Blur intensity scalar to assign.
 func set_motion_blur_strength(strength: float) -> void:
 	print("ExtendedCamera3D: Setting motion blur strength to: ", strength)
-	var is_active: bool = strength > 0.005
+	var blur_allowed: bool = (
+		VisualSafetyManager.is_motion_blur_allowed()
+		if is_instance_valid(VisualSafetyManager)
+		else true
+	)
+	var effective_strength: float = strength if blur_allowed else 0.0
+	var is_active: bool = effective_strength > 0.005
 	if is_instance_valid(motion_blur_layer):
 		motion_blur_layer.visible = is_active
 	if is_instance_valid(_motion_blur_material):
 		_motion_blur_material.set_shader_parameter(
-			"motion_blur_strength", strength if is_active else 0.0
+			"motion_blur_strength", effective_strength if is_active else 0.0
 		)
 
 
@@ -346,10 +354,12 @@ func stop_camera_shake() -> void:
 	rotation_degrees.z = 0.0
 
 
-## Halts active camera shake immediately when visual safety or reduce motion is enabled.
+## Halts active camera shake and motion blur immediately when safety settings toggle on.
 func _on_visual_safety_changed(is_active: bool) -> void:
 	if is_active:
 		stop_camera_shake()
+	if is_instance_valid(VisualSafetyManager) and not VisualSafetyManager.is_motion_blur_allowed():
+		set_motion_blur_strength(0.0)
 
 
 ## Receives shake impulse event from bus and sets [member _trauma] and decay rate.
@@ -369,6 +379,38 @@ func _on_screenshake_requested(intensity: float, duration: float) -> void:
 	_amplitude = maxf(_amplitude, scaled_intensity)
 	_trauma = 1.0
 	_decay_rate = 1.0 / duration if duration > 0.0 else 1.0
+
+
+## Synchronizes newly spawned cameras with current Vision Assist state and shader mode.
+func _sync_vision_assist_state() -> void:
+	var va_active: bool = false
+	var va_mode: String = ""
+
+	if is_instance_valid(VisionAssistManager):
+		va_active = VisionAssistManager.is_active
+		if SettingsSchema.VISION_MODE_KEYS.has(VisionAssistManager.current_mode):
+			va_mode = VisionAssistManager.current_mode
+
+	if is_instance_valid(GlobalSettings):
+		if not is_instance_valid(VisionAssistManager):
+			va_active = GlobalSettings.get_setting_bool(
+				SettingsSchema.SECTION_VISION_ASSIST,
+				SettingsSchema.KEY_VISION_ASSIST_ENABLED,
+				SettingsSchema.DEFAULT_VISION_ASSIST_ENABLED
+			)
+		if va_mode.is_empty():
+			var mode_idx: int = GlobalSettings.get_setting_int(
+				SettingsSchema.SECTION_VISION_ASSIST,
+				SettingsSchema.KEY_VISION_ASSIST_MODE,
+				SettingsSchema.DEFAULT_VISION_ASSIST_MODE
+			)
+			va_mode = SettingsSchema.resolve_vision_mode(mode_idx)
+
+	if va_mode.is_empty():
+		va_mode = SettingsSchema.resolve_vision_mode(SettingsSchema.DEFAULT_VISION_ASSIST_MODE)
+
+	set_vision_assist_mode(va_mode)
+	_on_vision_assist_toggled(va_active)
 
 
 ## Toggles visibility on [member vision_assist_mesh] when accessibility is flipped.

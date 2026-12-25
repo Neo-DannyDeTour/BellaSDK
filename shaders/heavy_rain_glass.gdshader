@@ -25,41 +25,60 @@ vec2 hash22(vec2 uv) {
 	return 2.0 * fract(sin(uv) * 43758.5453123) - 1.0;
 }
 
-float voronoi_noise(float time, vec2 uv) {
+// Returns vec3(min_dist, d_dist_dx, d_dist_dy) in a single pass.
+vec3 voronoi_noise_deriv(float time, vec2 uv) {
 	vec2 grid_uv = fract(uv) - 0.5;
+	// Static fast path: when time == 0.0, cos(0.0) * 0.5 + 0.5 == vec2(1.0), so the
+	// nearest lattice site in {-1, 0, 1}^2 is always (0.0, 0.0) with offset -grid_uv.
+	if (time == 0.0) {
+		vec2 best_diff = -grid_uv;
+		float min_dist = length(best_diff);
+		vec2 grad = -best_diff / max(min_dist, 0.0001);
+		return vec3(min_dist, grad.x, grad.y);
+	}
+
 	vec2 grid_coords = floor(uv);
-	float min_dist = 100.0;
+	float min_dist_sq = 10000.0;
+	vec2 best_diff = vec2(0.0);
 	for (float y = -1.0; y <= 1.0; y++) {
 		for (float x = -1.0; x <= 1.0; x++) {
 			vec2 offset = vec2(x, y);
 			vec2 pos = cos(hash22(grid_coords + offset) * time * fluctuations) * 0.5 + 0.5;
-			min_dist = min(min_dist, length(pos + offset - grid_uv));
+			vec2 diff = pos + offset - grid_uv;
+			float dist_sq = dot(diff, diff);
+			if (dist_sq < min_dist_sq) {
+				min_dist_sq = dist_sq;
+				best_diff = diff;
+			}
 		}
 	}
-	return min_dist;
+	float min_dist = sqrt(min_dist_sq);
+	vec2 grad = -best_diff / max(min_dist, 0.0001);
+	return vec3(min_dist, grad.x, grad.y);
 }
 
-float layers(vec2 uv, float time, float sharpness) {
-	float result = 0.0;
+// Single-pass analytical rain droplet normal using chain rule on pow(cos(drop * PI) * 0.5 + 0.5, sharpness).
+vec3 rainy_window(vec2 uv, float time, float sharpness) {
+	vec2 grad = vec2(0.0);
 	for (float i = 1.0; i <= density; i++) {
 		uv -= vec2(0.0, time * i / density);
-		float drop = clamp(voronoi_noise(time, uv * i) * 2.0, 0.0, 1.0);
-		result += pow(cos(drop * PI) * 0.5 + 0.5, sharpness);
+		vec3 v = voronoi_noise_deriv(time, uv * i);
+		float raw_drop = v.x * 2.0;
+		if (raw_drop > 0.0 && raw_drop < 1.0) {
+			float angle = raw_drop * PI;
+			float base = cos(angle) * 0.5 + 0.5;
+			float factor = -PI * sharpness * pow(max(base, 0.0001), sharpness - 1.0) * sin(angle) * i;
+			grad += factor * v.yz;
+		}
 	}
-	return result / density;
-}
-
-vec3 rainy_window(vec2 uv, float time, float sharpness) {
-	float d = 1.0 / refraction;
-	float x = layers(uv + vec2(d, 0.0), time, sharpness) - layers(uv + vec2(-d, 0.0), time, sharpness);
-	float y = layers(uv + vec2(0.0, d), time, sharpness) - layers(uv + vec2(0.0, -d), time, sharpness);
-	return normalize(vec3(x, y, d));
+	grad /= max(density, 1.0);
+	return normalize(vec3(grad * (refraction * 0.2), 1.0));
 }
 
 void fragment() {
 	vec2 uv = UV - 0.5;
 	uv.x *= uv_aspect;
-	float time = TIME * speed;
+	float time = TIME * max(speed, 0.0);
 	vec3 rain = rainy_window(uv * zoom, time, 10.0 / size);
 
 	vec2 refracted_uv = clamp(SCREEN_UV + blur * 0.1 * rain.xy, vec2(0.001), vec2(0.999));

@@ -72,12 +72,19 @@ func _ready() -> void:
 
 	layer = 10
 	_apply_intensity(0.0)
-	Utilities.safe_connect(Events.drunk_intensity_changed, _on_drunk_intensity_changed)
+	if is_instance_valid(Events):
+		Utilities.safe_connect(Events.drunk_intensity_changed, _on_drunk_intensity_changed)
+		Utilities.safe_connect(Events.reduce_motion_toggled, _on_visual_safety_changed)
+		Utilities.safe_connect(Events.photosensitivity_mode_toggled, _on_visual_safety_changed)
 
 
 ## Drives incommensurate sine-wave Z-roll and FOV offsets while effect is active.
 func _process(delta: float) -> void:
 	if not is_instance_valid(target_camera):
+		set_process(false)
+		return
+	if not _is_camera_sway_allowed():
+		_restore_camera_baseline()
 		set_process(false)
 		return
 
@@ -95,8 +102,13 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
-	if Events.drunk_intensity_changed.is_connected(_on_drunk_intensity_changed):
-		Events.drunk_intensity_changed.disconnect(_on_drunk_intensity_changed)
+	if is_instance_valid(Events):
+		if Events.drunk_intensity_changed.is_connected(_on_drunk_intensity_changed):
+			Events.drunk_intensity_changed.disconnect(_on_drunk_intensity_changed)
+		if Events.reduce_motion_toggled.is_connected(_on_visual_safety_changed):
+			Events.reduce_motion_toggled.disconnect(_on_visual_safety_changed)
+		if Events.photosensitivity_mode_toggled.is_connected(_on_visual_safety_changed):
+			Events.photosensitivity_mode_toggled.disconnect(_on_visual_safety_changed)
 	if _camera_captured and is_instance_valid(target_camera):
 		target_camera.fov = _base_fov
 		target_camera.rotation.z = _base_roll
@@ -122,7 +134,7 @@ func transition_intensity(target: float, duration: float = 0.6) -> void:
 
 	visible = true
 	post_rect.visible = true
-	set_process(true)
+	set_process(_is_camera_sway_allowed())
 
 	_tween = Utilities.reset_tween_ext(self, _tween, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
 	if is_instance_valid(_tween):
@@ -133,21 +145,54 @@ func transition_intensity(target: float, duration: float = 0.6) -> void:
 ## Updates shader uniform and toggles canvas/process states at zero weight.
 func _apply_intensity(value: float) -> void:
 	_current_intensity = value
+	var scaled_intensity: float = (
+		VisualSafetyManager.scale_screen_effect(value)
+		if is_instance_valid(VisualSafetyManager)
+		else value
+	)
 	if is_instance_valid(_shader_mat):
-		_shader_mat.set_shader_parameter(PARAM_INTENSITY, value)
+		_shader_mat.set_shader_parameter(PARAM_INTENSITY, scaled_intensity)
 
 	var is_active: bool = value > 0.0001
 	if is_inside_tree() and is_instance_valid(post_rect):
 		post_rect.visible = is_active
 		visible = is_active
 
-	set_process(is_active)
+	var sway_allowed: bool = _is_camera_sway_allowed()
+	if is_active and not _camera_captured and is_instance_valid(target_camera):
+		_base_fov = target_camera.fov
+		_base_roll = target_camera.rotation.z
+		_camera_captured = true
 
-	if not is_active and _camera_captured and is_instance_valid(target_camera):
+	set_process(is_active and sway_allowed)
+
+	if not is_active:
+		_restore_camera_baseline()
+		_camera_captured = false
+	elif not sway_allowed:
+		_restore_camera_baseline()
+
+
+## Returns whether camera roll and FOV wave oscillations are allowed under reduce-motion policy.
+func _is_camera_sway_allowed() -> bool:
+	return (
+		VisualSafetyManager.is_procedural_sway_allowed()
+		if is_instance_valid(VisualSafetyManager)
+		else true
+	)
+
+
+## Restores captured baseline FOV and roll rotation on [member target_camera].
+func _restore_camera_baseline() -> void:
+	if _camera_captured and is_instance_valid(target_camera):
 		target_camera.fov = _base_fov
 		target_camera.rotation.z = _base_roll
-		_camera_captured = false
-		_sway_time = 0.0
+	_sway_time = 0.0
+
+
+## Re-evaluates active distortion intensity and camera wave state on visual safety toggles.
+func _on_visual_safety_changed(_enabled: bool) -> void:
+	_apply_intensity(_current_intensity)
 
 
 ## Finalizes visibility state and emits [signal transition_completed].

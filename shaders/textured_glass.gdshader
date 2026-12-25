@@ -33,59 +33,82 @@ float hash21(vec2 p) {
 	return fract((p3.x + p3.y) * p3.z);
 }
 
-float value_noise(vec2 p) {
+// Evaluates 2D value noise and exact analytical XY gradient in one pass.
+// Returns vec3(value, dval_dx, dval_dy).
+vec3 value_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
+	vec2 du = 6.0 * f * (1.0 - f);
 	float a = hash21(i);
 	float b = hash21(i + vec2(1.0, 0.0));
 	float c = hash21(i + vec2(0.0, 1.0));
 	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+	float k0 = a;
+	float k1 = b - a;
+	float k2 = c - a;
+	float k3 = a - b - c + d;
+	float val = k0 + k1 * u.x + k2 * u.y + k3 * u.x * u.y;
+	vec2 grad = du * vec2(k1 + k3 * u.y, k2 + k3 * u.x);
+	return vec3(val, grad.x, grad.y);
 }
 
-float fbm(vec2 p) {
+// Evaluates 3-octave FBM value and analytical XY gradient in one pass.
+vec3 fbm(vec2 p) {
 	float v = 0.0;
+	vec2 grad = vec2(0.0);
 	float amp = 0.5;
+	float freq = 1.0;
 	for (int i = 0; i < 3; i++) {
-		v += amp * value_noise(p);
+		vec3 n = value_noise(p);
+		v += amp * n.x;
+		grad += amp * freq * n.yz;
 		p *= 2.03;
+		freq *= 2.03;
 		amp *= 0.5;
 	}
-	return v;
+	return vec3(v, grad.x, grad.y);
 }
 
-// Smooth Voronoi (F1) for rippled / hammered glass cells without hard creases.
-float smooth_voronoi(vec2 p) {
+// Smooth Voronoi (F1) and exact analytical XY gradient for rippled / hammered glass cells.
+vec3 smooth_voronoi(vec2 p) {
 	vec2 n = floor(p);
 	vec2 f = fract(p);
 	float res = 0.0;
+	vec2 weighted_r = vec2(0.0);
 	for (int j = -1; j <= 1; j++) {
 		for (int i = -1; i <= 1; i++) {
 			vec2 g = vec2(float(i), float(j));
 			vec2 o = hash22(n + g);
 			vec2 r = g - f + o;
 			float d = dot(r, r);
-			res += exp(-6.0 * d);
+			float w = exp(-6.0 * d);
+			res += w;
+			weighted_r += w * r;
 		}
 	}
-	return -(1.0 / 6.0) * log(max(res, 0.0001));
+	float denom = max(res, 0.0001);
+	float val = -(1.0 / 6.0) * log(denom);
+	vec2 grad = -2.0 * weighted_r / denom;
+	return vec3(val, grad.x, grad.y);
 }
 
-float sample_glass_height(vec2 uv) {
+// Evaluates glass heightfield and analytical UV gradient in a single pass.
+vec3 sample_glass_height(vec2 uv) {
 	vec2 p = uv * pattern_scale;
-	float wave = fbm(p * 0.65);
-	float cells = smooth_voronoi(p + vec2(wave * 0.35));
-	return mix(wave, cells, voronoi_mix);
+	vec3 wave = fbm(p * 0.65);
+	vec2 d_wave_dp = wave.yz * 0.65;
+	vec3 cells = smooth_voronoi(p + vec2(wave.x * 0.35));
+	vec2 d_cells_dp = cells.yz + (cells.y + cells.z) * 0.35 * d_wave_dp;
+	float height = mix(wave.x, cells.x, voronoi_mix);
+	vec2 grad_uv = mix(d_wave_dp, d_cells_dp, voronoi_mix) * pattern_scale;
+	return vec3(height, grad_uv.x, grad_uv.y);
 }
 
 void fragment() {
-	// Finite-difference tangent-space normal from procedural heightfield.
-	float eps = 0.0025;
-	float h_c = sample_glass_height(UV);
-	float h_x = sample_glass_height(UV + vec2(eps, 0.0));
-	float h_y = sample_glass_height(UV + vec2(0.0, eps));
-	vec2 grad = vec2(h_c - h_x, h_c - h_y) / eps;
+	// Single-pass analytical tangent-space normal matching (h_c - h_x, h_c - h_y) orientation.
+	vec3 height_deriv = sample_glass_height(UV);
+	vec2 grad = -height_deriv.yz;
 	vec3 normal_ts = normalize(vec3(grad * normal_strength * 0.12, 1.0));
 
 	// Transform perturbed normal to view space for PBR specular + Fresnel.
@@ -94,7 +117,7 @@ void fragment() {
 	);
 
 	// Procedural smudge/dust mask modulating roughness and local frost blur.
-	float smudge = smoothstep(0.35, 0.85, fbm(UV * smudge_scale + vec2(4.2, 1.7)));
+	float smudge = smoothstep(0.35, 0.85, fbm(UV * smudge_scale + vec2(4.2, 1.7)).x);
 	float local_roughness = clamp(base_roughness + smudge * smudge_strength, 0.02, 1.0);
 	float blur_lod = frost_blur + smudge * smudge_strength * 2.5;
 

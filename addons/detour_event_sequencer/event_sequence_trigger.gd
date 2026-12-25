@@ -55,8 +55,36 @@ const ROAR_DECAY_TIME: float = 0.3
 ## Ordered list of [EventStep] actions executed when conditions pass.
 @export var steps: Array[EventStep] = []
 
+
+## Lightweight one-shot gate resolving when any awaited signal or tree-exit fires first.
+class _SignalWaitGate:
+	extends RefCounted
+
+	## Emitted once when the awaited signal or tree-exit guard triggers.
+	signal completed
+
+	## Prevents duplicate completion emissions.
+	var is_done: bool = false
+
+	## Resolves the gate on first invocation.
+	func resolve() -> void:
+		if is_done:
+			return
+		is_done = true
+		completed.emit()
+
+
 ## Flag preventing overlapping sequential executions while running.
 var _is_running: bool = false
+
+## Instance-local set of fired [EventStep] IDs for reload-safe [member EventStep.fire_once].
+var _fired_steps: Dictionary = {}
+
+## Player node locked by an active [constant EventStep.StepType.PLAYER_LOCK] step.
+var _locked_player: Node3D = null
+
+## Tracks whether this trigger currently holds an active [constant EventStep.StepType.PLAYER_LOCK].
+var _has_active_player_lock: bool = false
 
 ## Current activator node driving sequence execution.
 var _active_activator: Node3D = null
@@ -98,8 +126,11 @@ func _ready() -> void:
 ## Disconnects external signal listener and guarantees player unlock on tree exit.
 func _exit_tree() -> void:
 	_disconnect_source_signal()
+	_is_running = false
 	if is_instance_valid(_locked_player_during_push):
 		_unlock_pushed_player()
+	if _has_active_player_lock or is_instance_valid(_locked_player):
+		_unlock_cinematic_player()
 
 
 ## Disables further trigger activations without freeing or interrupting running steps.
@@ -130,10 +161,13 @@ func trigger_sequence(activator: Node3D = null) -> void:
 		_activator_entry_pos = activator.global_position
 
 	for i: int in range(steps.size()):
+		if not is_instance_valid(self) or not is_inside_tree():
+			_is_running = false
+			return
 		var step: EventStep = steps[i]
 		if step == null:
 			continue
-		if step.fire_once and step.has_fired:
+		if step.fire_once and _fired_steps.has(step.get_instance_id()):
 			continue
 
 		match step.exec_mode:
@@ -147,6 +181,10 @@ func trigger_sequence(activator: Node3D = null) -> void:
 			EventStep.ExecMode.WAIT_LOOK:
 				await _run_step_action(step, activator, false)
 				await _await_step_look(step, activator)
+
+		if not is_instance_valid(self) or not is_inside_tree():
+			_is_running = false
+			return
 
 	_is_running = false
 	sequence_completed.emit()
@@ -280,7 +318,8 @@ func _run_step_action(step: EventStep, activator: Node3D, await_completion: bool
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 
-	step.has_fired = true
+	if step.fire_once:
+		_fired_steps[step.get_instance_id()] = true
 	match step.step_type:
 		EventStep.StepType.CALL_METHOD, EventStep.StepType.SET_PROPERTY:
 			step.execute(self, activator)
@@ -321,11 +360,31 @@ func _run_parallel_step(step: EventStep, activator: Node3D) -> void:
 func _exec_player_lock(step: EventStep, activator: Node3D) -> void:
 	var is_locked: bool = step.parameter.strip_edges().to_lower() != "false"
 	print("EventSequenceTrigger: PLAYER_LOCK -> ", is_locked)
+	var player_node: Node3D = _resolve_player_node(activator)
+	if is_locked:
+		_has_active_player_lock = true
+		_locked_player = player_node
+	else:
+		_has_active_player_lock = false
+		_locked_player = null
 	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
 		Events.player_cinematic_lock_requested.emit(is_locked)
-	var player_node: Node3D = _resolve_player_node(activator)
 	if is_instance_valid(player_node) and &"is_cinematic_locked" in player_node:
 		player_node.set(&"is_cinematic_locked", is_locked)
+
+
+## Releases an active [constant EventStep.StepType.PLAYER_LOCK] if the trigger leaves the tree.
+func _unlock_cinematic_player() -> void:
+	var locked_player: Node3D = _locked_player
+	var had_lock: bool = _has_active_player_lock
+	_locked_player = null
+	_has_active_player_lock = false
+	if not had_lock and not is_instance_valid(locked_player):
+		return
+	if is_instance_valid(locked_player) and &"is_cinematic_locked" in locked_player:
+		locked_player.set(&"is_cinematic_locked", false)
+	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
+		Events.player_cinematic_lock_requested.emit(false)
 
 
 ## Rotates player body yaw and head pitch to look at the resolved target node.
@@ -802,16 +861,47 @@ func _halt_drunk_camera_override(player_node: Node3D) -> void:
 		drunk_layer.set_process(false)
 
 
-## Awaits configured completion signal on the step target node.
+## Awaits configured completion signal on the step target node, aborting on tree exit.
 func _await_step_signal(step: EventStep, activator: Node3D) -> void:
+	if not is_inside_tree():
+		return
 	var target: Node = step.resolve_target(self, activator)
 	if not is_instance_valid(target):
 		return
 	if step.signal_name.is_empty() or not target.has_signal(step.signal_name):
 		print("EventSequenceTrigger: Missing signal ", step.signal_name, " on ", target.name)
 		return
+
+	var arg_count: int = 0
+	for sig: Dictionary in target.get_signal_list():
+		var raw_name: Variant = sig.get("name")
+		if raw_name is String and StringName(str(raw_name)) == step.signal_name:
+			var raw_args: Variant = sig.get("args")
+			if raw_args is Array:
+				var args_arr: Array = raw_args
+				arg_count = args_arr.size()
+			break
+
+	var gate: _SignalWaitGate = _SignalWaitGate.new()
+	var sig_cb: Callable = gate.resolve.unbind(arg_count) if arg_count > 0 else gate.resolve
+	var exit_cb: Callable = gate.resolve
+
 	print("EventSequenceTrigger: Awaiting signal ", step.signal_name, " on ", target.name)
-	await Signal(target, step.signal_name)
+	target.connect(step.signal_name, sig_cb, CONNECT_ONE_SHOT)
+	if target.is_inside_tree() and step.signal_name != &"tree_exiting":
+		target.tree_exiting.connect(exit_cb, CONNECT_ONE_SHOT)
+	if target != self and is_inside_tree():
+		tree_exiting.connect(exit_cb, CONNECT_ONE_SHOT)
+
+	await gate.completed
+
+	if is_instance_valid(target):
+		if target.is_connected(step.signal_name, sig_cb):
+			target.disconnect(step.signal_name, sig_cb)
+		if target.tree_exiting.is_connected(exit_cb):
+			target.tree_exiting.disconnect(exit_cb)
+	if is_instance_valid(self) and tree_exiting.is_connected(exit_cb):
+		tree_exiting.disconnect(exit_cb)
 
 
 ## Awaits continuous player camera gaze alignment toward step target node.
