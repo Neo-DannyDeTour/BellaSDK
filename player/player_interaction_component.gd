@@ -207,6 +207,10 @@ func process_interaction(delta: float) -> void:
 		var is_shoot_triggered: bool = GestureInputManager.consume_buffered_action("shoot")
 		if is_shoot_triggered:
 			print("InteractionComponent: Processing shoot trigger.")
+			if is_instance_valid(weapon_inventory) and weapon_inventory.has_pending_slot():
+				print("InteractionComponent: Confirming pending weapon slot without firing.")
+				weapon_inventory.confirm_pending_slot()
+				return
 			if is_instance_valid(player) and player.get(&"is_wolf_mode") == true:
 				if is_instance_valid(current_claw_target) and not _is_claw_lunging:
 					_execute_claw_lunge(current_claw_target)
@@ -221,8 +225,12 @@ func process_interaction(delta: float) -> void:
 			and Input.is_action_just_pressed(&"secondary_fire")
 			and is_instance_valid(weapon_inventory)
 		):
-			print("InteractionComponent: Processing secondary_fire trigger.")
-			weapon_inventory.secondary_fire_active_weapon()
+			if weapon_inventory.has_pending_slot():
+				print("InteractionComponent: Canceling pending weapon slot via secondary_fire.")
+				weapon_inventory.cancel_pending_slot()
+			else:
+				print("InteractionComponent: Processing secondary_fire trigger.")
+				weapon_inventory.secondary_fire_active_weapon()
 
 		var is_inspect_triggered: bool = (
 			GestureInputManager.consume_buffered_action("weapon_inspect")

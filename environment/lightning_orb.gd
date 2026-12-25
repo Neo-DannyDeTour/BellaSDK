@@ -39,6 +39,12 @@ const MAX_ACTIVE_DIST_SQ: float = 3600.0
 ## Coarse interval in seconds for camera distance polling while on screen.
 const DIST_CHECK_INTERVAL: float = 0.25
 
+## Base light energy for the floating orb [OmniLight3D].
+const ORB_LIGHT_ENERGY: float = 5.0
+
+## Peak light energy for impact strike flashes on [member _impact_light].
+const IMPACT_FLASH_ENERGY: float = 8.5
+
 ## Precomputed sin(PI / 3) and sin(2 * PI / 3) weight for 3-plane crossed ribbons.
 const SQRT3_HALF: float = 0.8660254037844386
 
@@ -171,8 +177,20 @@ func _ready() -> void:
 		)
 		Utilities.safe_connect(_vis_gate.active_state_changed, _on_visibility_active_changed)
 		_on_visibility_active_changed(_vis_gate.is_active)
+		if is_instance_valid(Events):
+			Utilities.safe_connect(
+				Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+			)
 	else:
 		set_physics_process(false)
+
+
+## Disconnects global [Events] listeners when leaving the scene tree.
+func _exit_tree() -> void:
+	if Engine.is_editor_hint() or not is_instance_valid(Events):
+		return
+	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 
 
 ## Runs strike raycasts and physics impulses on the physics tick.
@@ -218,7 +236,7 @@ func trigger_strike(target_pos: Vector3, normal: Vector3 = Vector3.UP) -> void:
 	lightning_struck.emit(target_pos, normal)
 	if is_instance_valid(_impact_light):
 		_impact_light.global_position = target_pos + (normal * 0.15)
-		_impact_light.light_energy = 8.5
+		_impact_light.light_energy = _clamp_light_energy(IMPACT_FLASH_ENERGY)
 	if is_instance_valid(_impact_sparks):
 		_impact_sparks.global_position = target_pos + (normal * 0.05)
 		if not normal.is_zero_approx() and absf(normal.dot(Vector3.UP)) < 0.99:
@@ -263,11 +281,13 @@ func _resolve_or_create_components() -> void:
 		_orb_light.name = "OrbLight"
 		_orb_light.layers = RENDER_LAYER_INTERACTIVE
 		_orb_light.light_color = Color(0.3, 0.75, 1.0)
-		_orb_light.light_energy = 5.0
+		_orb_light.light_energy = _clamp_light_energy(ORB_LIGHT_ENERGY)
 		_orb_light.light_cull_mask = LIGHT_CULL_MASK_COMBINED
 		_orb_light.omni_range = 10.0
 		_orb_light.omni_attenuation = 1.2
 		_orb_container.add_child(_orb_light)
+	elif not Engine.is_editor_hint():
+		_orb_light.light_energy = _clamp_light_energy(ORB_LIGHT_ENERGY)
 
 	_arc_instance = _orb_container.find_child("ArcMeshInstance", true, false) as MeshInstance3D
 	if not is_instance_valid(_arc_instance):
@@ -318,6 +338,23 @@ func _resolve_or_create_components() -> void:
 	_smoke_particles = find_child("VolumetricSmoke", true, false) as GPUParticles3D
 	if is_instance_valid(_smoke_particles):
 		_smoke_particles.layers = RENDER_LAYER_VOLUMETRICS
+
+
+## Clamps [param raw_energy] through [VisualSafetyManager] at runtime (skipping editor preview).
+func _clamp_light_energy(raw_energy: float) -> float:
+	if Engine.is_editor_hint() or not is_instance_valid(VisualSafetyManager):
+		return raw_energy
+	return VisualSafetyManager.clamp_flash_energy(raw_energy)
+
+
+## Updates orb and active impact light energy when photosensitivity mode toggles live.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	if is_instance_valid(_orb_light):
+		_orb_light.light_energy = _clamp_light_energy(ORB_LIGHT_ENERGY)
+	if is_instance_valid(_impact_light) and _impact_light.light_energy > 0.0:
+		_impact_light.light_energy = minf(
+			_impact_light.light_energy, _clamp_light_energy(IMPACT_FLASH_ENERGY)
+		)
 
 
 ## Pre-allocates static UV/index buffers and creates the persistent dynamic ArrayMesh surface.

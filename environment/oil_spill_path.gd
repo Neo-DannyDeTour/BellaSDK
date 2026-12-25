@@ -114,7 +114,7 @@ func _get_shape_node() -> CollisionShape3D:
 	return _cached_collision_shape
 
 
-## Initializes curve listeners, material, and geometry via [MaterialCache].
+## Initializes curve listeners, per-instance material, and geometry.
 func _ready() -> void:
 	#print("OilSpillPath: Initializing oil spill instance.")
 	_ensure_curve_listener()
@@ -122,10 +122,10 @@ func _ready() -> void:
 	var mesh_node: MeshInstance3D = _get_mesh_node()
 	if is_instance_valid(mesh_node) and mesh_node.material_override != null:
 		var base_mat: Material = mesh_node.material_override
-		var mat_key: String = "oil_spill_mat_" + str(get_instance_id())
-		var custom_mat: Material = MaterialCache.get_variant(base_mat, mat_key)
-		custom_mat.render_priority = 1
-		mesh_node.material_override = custom_mat
+		var custom_mat: Material = base_mat.duplicate() as Material
+		if is_instance_valid(custom_mat):
+			custom_mat.render_priority = 1
+			mesh_node.material_override = custom_mat
 
 	if not Engine.is_editor_hint():
 		is_burning = false

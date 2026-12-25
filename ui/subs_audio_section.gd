@@ -239,6 +239,15 @@ func load_settings() -> void:
 	if is_instance_valid(enable_subs_toggle):
 		enable_subs_toggle.set_pressed_no_signal(subs_enabled)
 
+	if is_instance_valid(font_option_2):
+		var saved_font_idx: int = GlobalSettings.get_setting_int(
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FONT_MODE,
+			SettingsSchema.DEFAULT_FONT_MODE
+		)
+		if saved_font_idx >= 0 and saved_font_idx < font_option_2.get_item_count():
+			font_option_2.select(saved_font_idx)
+
 	SettingsSliderBinder.load_slider(
 		sub_size_slider, sub_size_input, "subtitle_size", DEFAULT_SUB_SIZE, "Accessibility", true
 	)
@@ -331,12 +340,18 @@ func _apply_subtitles_enabled(enabled: bool) -> void:
 
 ## Handles font dropdown selection for subtitle typography.
 func _on_font_option_selected(index: int) -> void:
-	var current: int = GlobalSettings.get_setting_int("Settings", "font_mode", 0)
+	var current: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_SETTINGS,
+		SettingsSchema.KEY_FONT_MODE,
+		SettingsSchema.DEFAULT_FONT_MODE
+	)
 	if current == index:
 		return
 
 	print("UI: Player selected Subtitle font index: ", index)
-	GlobalSettings.save_setting("Settings", "font_mode", index)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_SETTINGS, SettingsSchema.KEY_FONT_MODE, index
+	)
 	var font_ids: Array[String] = GlobalSettings.get_font_ids()
 	if index >= 0 and index < font_ids.size():
 		Events.font_changed.emit(font_ids[index])
@@ -511,7 +526,7 @@ func _on_mono_audio_toggled(toggled_on: bool) -> void:
 	SettingsBootApplier.apply_mono_audio(toggled_on)
 
 
-## Synchronizes mirrored audio toggles when updated from another panel or console.
+## Synchronizes mirrored audio and typography controls when updated externally.
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 	if section == SettingsSchema.SECTION_AUDIO and key == SettingsSchema.KEY_MONO_AUDIO:
 		if value is bool:
@@ -534,6 +549,16 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 				and sub_colors_toggle.button_pressed != sub_colors_on
 			):
 				sub_colors_toggle.set_pressed_no_signal(sub_colors_on)
+	elif section == SettingsSchema.SECTION_SETTINGS and key == SettingsSchema.KEY_FONT_MODE:
+		if value is int or value is float:
+			var font_idx: int = int(value)
+			if (
+				is_instance_valid(font_option_2)
+				and font_idx >= 0
+				and font_idx < font_option_2.get_item_count()
+				and font_option_2.selected != font_idx
+			):
+				font_option_2.select(font_idx)
 
 
 ## Synchronizes toggle state from external events.
