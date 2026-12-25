@@ -52,6 +52,8 @@ func _enter_tree() -> void:
 	_dock.prefab_drag_started.connect(_on_prefab_drag_started)
 	_dock.grid_step_changed.connect(_on_grid_step_changed)
 	_dock.sync_snap_toggled.connect(_on_sync_snap_toggled)
+	_dock.align_normal_toggled.connect(_on_align_normal_toggled)
+	_dock.drop_to_floor_requested.connect(_on_drop_to_floor_requested)
 	_dock.hammer_four_view_toggled.connect(_on_hammer_four_view_toggled)
 	_dock.reset_ortho_requested.connect(_on_reset_ortho_requested)
 	_dock.ortho_shading_changed.connect(_on_ortho_shading_changed)
@@ -326,6 +328,9 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 	if _shortcuts.matches_event(&"save_prefab", key_event):
 		_on_save_prefab_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"drop_to_floor", key_event):
+		_on_drop_to_floor_requested()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 
@@ -405,6 +410,48 @@ func _on_sync_snap_toggled(enabled: bool) -> void:
 	_sync_snap_enabled = enabled
 	if enabled and is_instance_valid(_viewport_ctrl):
 		_viewport_ctrl.sync_godot_translate_snap(_grid_step)
+
+
+func _on_align_normal_toggled(enabled: bool) -> void:
+	if is_instance_valid(_placer):
+		_placer.set_align_to_surface_normal(enabled)
+	if is_instance_valid(_dock):
+		_dock.set_status_message(
+			"Surface-normal alignment: ON" if enabled else "Surface-normal alignment: OFF"
+		)
+
+
+func _on_drop_to_floor_requested() -> void:
+	if not is_instance_valid(_placer):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var selected: Array[Node] = selection.get_selected_nodes()
+	var has_node3d: bool = false
+	var world: World3D = null
+	for node: Node in selected:
+		if is_instance_valid(node) and node is Node3D:
+			has_node3d = true
+			if not is_instance_valid(world):
+				var node_3d: Node3D = node as Node3D
+				world = node_3d.get_world_3d()
+	if not has_node3d:
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Select one or more 3D nodes to drop to floor")
+		return
+	if not is_instance_valid(world):
+		var edited_root: Node = EditorInterface.get_edited_scene_root()
+		if edited_root is Node3D:
+			world = (edited_root as Node3D).get_world_3d()
+	var dropped: int = _placer.drop_nodes_to_floor(selected, world, get_undo_redo())
+	if is_instance_valid(_dock):
+		if dropped > 0:
+			_dock.set_status_message(
+				"Dropped %d node%s to floor" % [dropped, "" if dropped == 1 else "s"]
+			)
+		else:
+			_dock.set_status_message("No floor surface found below selection")
 
 
 func _on_hammer_four_view_toggled(enabled: bool) -> void:

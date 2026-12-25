@@ -12,6 +12,12 @@ signal grid_step_changed(step: float)
 ## Emitted when the user toggles Godot translate snap synchronization.
 signal sync_snap_toggled(enabled: bool)
 
+## Emitted when the user toggles surface-normal alignment during prefab placement.
+signal align_normal_toggled(enabled: bool)
+
+## Emitted when the user clicks Drop to Floor in the dock toolbar.
+signal drop_to_floor_requested
+
 ## Emitted when the user toggles the Hammer 4-viewport layout.
 signal hammer_four_view_toggled(enabled: bool)
 
@@ -96,6 +102,8 @@ var _grid_dec_btn: Button = null
 var _grid_option: OptionButton = null
 var _grid_inc_btn: Button = null
 var _sync_snap_check: CheckBox = null
+var _align_normal_check: CheckBox = null
+var _drop_to_floor_btn: Button = null
 var _thumb_slider: HSlider = null
 var _four_view_check: CheckBox = null
 var _reset_ortho_btn: Button = null
@@ -288,6 +296,10 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 		_save_prefab_btn.tooltip_text = (
 			"Save Selected Brush as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
 		)
+	if is_instance_valid(_drop_to_floor_btn):
+		_drop_to_floor_btn.tooltip_text = (
+			"Drop selected nodes to floor below (%s)" % shortcuts.format_shortcut(&"drop_to_floor")
+		)
 
 
 ## Returns true when the Quick Thicken Delete Backfaces option is checked.
@@ -396,6 +408,19 @@ func _build_toolbar() -> void:
 	_sync_snap_check.tooltip_text = "Sync Godot 3D translate snap"
 	_sync_snap_check.toggled.connect(_on_sync_snap_toggled)
 	_toolbar.add_child(_sync_snap_check)
+
+	_align_normal_check = CheckBox.new()
+	_align_normal_check.text = "Align Normal"
+	_align_normal_check.button_pressed = false
+	_align_normal_check.tooltip_text = "Align placed prefabs to hit surface normal"
+	_align_normal_check.toggled.connect(_on_align_normal_toggled)
+	_toolbar.add_child(_align_normal_check)
+
+	_drop_to_floor_btn = Button.new()
+	_drop_to_floor_btn.text = "Drop to Floor"
+	_drop_to_floor_btn.tooltip_text = "Drop selected nodes to floor below (Ctrl+Numpad 1)"
+	_drop_to_floor_btn.pressed.connect(_on_drop_to_floor_pressed)
+	_toolbar.add_child(_drop_to_floor_btn)
 
 	_thumb_slider = HSlider.new()
 	_thumb_slider.min_value = float(THUMB_MIN_PX)
@@ -843,6 +868,14 @@ func _on_grid_option_selected(index: int) -> void:
 
 func _on_sync_snap_toggled(toggled_on: bool) -> void:
 	sync_snap_toggled.emit(toggled_on)
+
+
+func _on_align_normal_toggled(toggled_on: bool) -> void:
+	align_normal_toggled.emit(toggled_on)
+
+
+func _on_drop_to_floor_pressed() -> void:
+	drop_to_floor_requested.emit()
 
 
 func _on_thumb_size_changed(value: float) -> void:
