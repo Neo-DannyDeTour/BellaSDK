@@ -270,3 +270,266 @@ func test_apply_to_light_toggles_contact_shadows() -> void:
 		sun.shadow_contact_shadows_allow,
 		"Diorama directional light should also enable contact shadows when enabled."
 	)
+
+
+## Verifies capture_display_snapshot records all 9 display transaction keys.
+func test_capture_display_snapshot_contains_all_required_keys() -> void:
+	var raw_snapshot: Variant = graphics.call("capture_display_snapshot")
+	assert_true(raw_snapshot is Dictionary, "Snapshot must be a Dictionary.")
+	var snapshot: Dictionary = raw_snapshot as Dictionary
+	var expected_keys: Array[String] = [
+		"display_mode",
+		"display_mode_user_set",
+		"screen_index",
+		"resolution_x",
+		"resolution_y",
+		"resolution_user_set",
+		"vsync_mode",
+		"fps_limit",
+		"ui_scale",
+	]
+	for key: String in expected_keys:
+		assert_true(snapshot.has(key), "Display snapshot must contain key: " + key)
+
+
+## Verifies begin_display_transaction applies live without saving until confirm_display_transaction.
+func test_display_transaction_confirm_persists_only_on_confirm() -> void:
+	var saved_mode_before: int = GlobalSettings.get_setting_int(
+		"Settings", "display_mode", VideoConfig.DEFAULT_DISPLAY
+	)
+	var saved_scale_before: float = GlobalSettings.get_setting_float(
+		"Settings", "ui_scale", VideoConfig.DEFAULT_UI_SCALE
+	)
+
+	var started_seconds: Array[int] = []
+	var confirmed_count: Array[int] = [0]
+	graphics.connect(
+		&"display_revert_started", func(secs: int) -> void: started_seconds.append(secs)
+	)
+	graphics.connect(&"display_transaction_confirmed", func() -> void: confirmed_count[0] += 1)
+
+	var pending: Dictionary = {
+		"display_mode": DisplayServer.WINDOW_MODE_WINDOWED,
+		"screen_index": 1,
+		"resolution_x": 1280,
+		"resolution_y": 720,
+		"vsync_mode": DisplayServer.VSYNC_ENABLED,
+		"fps_limit": 120,
+		"ui_scale": 1.5,
+	}
+	graphics.call("begin_display_transaction", pending)
+
+	assert_true(
+		bool(graphics.call("has_pending_display_transaction")),
+		"Pending display transaction should be active after begin_display_transaction."
+	)
+	assert_eq(started_seconds, [15], "display_revert_started should emit 15 seconds.")
+	assert_eq(
+		graphics.call("get_setting", "display_mode", -1),
+		DisplayServer.WINDOW_MODE_WINDOWED,
+		"Active config should reflect candidate display_mode live."
+	)
+	assert_almost_eq(
+		float(graphics.call("get_setting", "ui_scale", 0.0)),
+		1.5,
+		0.001,
+		"Active config should reflect candidate ui_scale live."
+	)
+	assert_eq(
+		GlobalSettings.get_setting_int("Settings", "display_mode", VideoConfig.DEFAULT_DISPLAY),
+		saved_mode_before,
+		"GlobalSettings must not persist unconfirmed display_mode before confirm."
+	)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Settings", "ui_scale", VideoConfig.DEFAULT_UI_SCALE),
+		saved_scale_before,
+		0.001,
+		"GlobalSettings must not persist unconfirmed ui_scale before confirm."
+	)
+
+	graphics.call("confirm_display_transaction")
+
+	assert_false(
+		bool(graphics.call("has_pending_display_transaction")),
+		"Transaction should clear after confirm."
+	)
+	assert_eq(confirmed_count[0], 1, "display_transaction_confirmed should emit once.")
+	assert_eq(
+		GlobalSettings.get_setting_int("Settings", "display_mode", -1),
+		DisplayServer.WINDOW_MODE_WINDOWED,
+		"Confirmed display_mode must be persisted to GlobalSettings."
+	)
+	assert_eq(
+		GlobalSettings.get_setting_int("Settings", "resolution_x", -1),
+		1280,
+		"Confirmed resolution_x must be persisted to GlobalSettings."
+	)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Settings", "ui_scale", 0.0),
+		1.5,
+		0.001,
+		"Confirmed ui_scale must be persisted to GlobalSettings."
+	)
+
+	graphics.call("reset_to_defaults")
+
+
+## Verifies rollback_display_transaction restores prior snapshot and leaves GlobalSettings intact.
+func test_display_transaction_cancel_rollback_restores_snapshot() -> void:
+	var orig_mode: int = int(graphics.call("get_setting", "display_mode", -1))
+	var orig_res_x: int = int(graphics.call("get_setting", "resolution_x", -1))
+	var orig_res_y: int = int(graphics.call("get_setting", "resolution_y", -1))
+	var orig_scale: float = float(graphics.call("get_setting", "ui_scale", 1.0))
+
+	var reverted_count: Array[int] = [0]
+	graphics.connect(&"display_transaction_reverted", func() -> void: reverted_count[0] += 1)
+
+	(
+		graphics
+		. call(
+			"begin_display_transaction",
+			{
+				"display_mode": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN,
+				"screen_index": 2,
+				"resolution_x": 640,
+				"resolution_y": 480,
+				"ui_scale": 2.5,
+			}
+		)
+	)
+	graphics.call("rollback_display_transaction")
+
+	assert_false(
+		bool(graphics.call("has_pending_display_transaction")),
+		"Transaction should clear after rollback."
+	)
+	assert_eq(reverted_count[0], 1, "display_transaction_reverted should emit once.")
+	assert_eq(
+		int(graphics.call("get_setting", "display_mode", -1)),
+		orig_mode,
+		"Rollback must restore original display_mode."
+	)
+	assert_eq(
+		int(graphics.call("get_setting", "resolution_x", -1)),
+		orig_res_x,
+		"Rollback must restore original resolution_x."
+	)
+	assert_eq(
+		int(graphics.call("get_setting", "resolution_y", -1)),
+		orig_res_y,
+		"Rollback must restore original resolution_y."
+	)
+	assert_almost_eq(
+		float(graphics.call("get_setting", "ui_scale", 0.0)),
+		orig_scale,
+		0.001,
+		"Rollback must restore original ui_scale."
+	)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Settings", "ui_scale", 0.0),
+		orig_scale,
+		0.001,
+		"GlobalSettings must remain unchanged after rollback."
+	)
+
+
+## Verifies revert timer uses PROCESS_MODE_ALWAYS, emits ticks, and auto-reverts on expiry.
+func test_display_transaction_timeout_auto_reverts() -> void:
+	var orig_res_x: int = int(graphics.call("get_setting", "resolution_x", -1))
+	var ticks: Array[int] = []
+	var reverted_count: Array[int] = [0]
+	graphics.connect(&"display_revert_tick", func(secs: int) -> void: ticks.append(secs))
+	graphics.connect(&"display_transaction_reverted", func() -> void: reverted_count[0] += 1)
+
+	(
+		graphics
+		. call(
+			"begin_display_transaction",
+			{
+				"resolution_x": 800,
+				"resolution_y": 600,
+				"ui_scale": 2.0,
+			}
+		)
+	)
+
+	var timer_node: Timer = graphics.get_node_or_null("DisplayRevertTimer") as Timer
+	assert_not_null(timer_node, "DisplayRevertTimer must exist on GraphicsManager.")
+	assert_eq(
+		timer_node.process_mode,
+		Node.PROCESS_MODE_ALWAYS,
+		"DisplayRevertTimer must run with PROCESS_MODE_ALWAYS."
+	)
+
+	for _i: int in range(15):
+		graphics.call("_on_display_revert_timer_tick")
+
+	assert_eq(ticks.size(), 14, "Countdown should emit ticks for seconds 14 down to 1.")
+	assert_eq(ticks[0], 14, "First tick should report 14 seconds left.")
+	assert_eq(ticks[ticks.size() - 1], 1, "Last tick before rollback should report 1 second left.")
+	assert_eq(reverted_count[0], 1, "Expiry at 0 seconds must trigger automatic rollback.")
+	assert_false(
+		bool(graphics.call("has_pending_display_transaction")),
+		"Transaction must be inactive after timeout auto-rollback."
+	)
+	assert_eq(
+		int(graphics.call("get_setting", "resolution_x", -1)),
+		orig_res_x,
+		"Timeout auto-rollback must restore original resolution_x."
+	)
+
+
+## Verifies CLI safe-mode display overrides update active_config without mutating GlobalSettings.
+func test_apply_display_cli_overrides_does_not_overwrite_saved_config() -> void:
+	(
+		GlobalSettings
+		. save_settings_bulk(
+			"Settings",
+			{
+				"display_mode": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN,
+				"display_mode_user_set": true,
+				"screen_index": 2,
+				"resolution_x": 2560,
+				"resolution_y": 1440,
+				"resolution_user_set": true,
+				"ui_scale": 2.5,
+			},
+			false
+		)
+	)
+	graphics.call("load_from_disk")
+	graphics.call("apply_display_cli_overrides", PackedStringArray(["--safe-display"]))
+
+	assert_eq(
+		int(graphics.call("get_setting", "display_mode", -1)),
+		DisplayServer.WINDOW_MODE_WINDOWED,
+		"--safe-display must force windowed mode in active_config."
+	)
+	assert_eq(
+		int(graphics.call("get_setting", "screen_index", -1)),
+		0,
+		"--safe-display must force Monitor 1 (screen_index 0)."
+	)
+	assert_eq(
+		int(graphics.call("get_setting", "resolution_x", -1)),
+		1280,
+		"--safe-display must force 1280 width."
+	)
+	assert_eq(
+		int(graphics.call("get_setting", "resolution_y", -1)),
+		720,
+		"--safe-display must force 720 height."
+	)
+	assert_almost_eq(
+		float(graphics.call("get_setting", "ui_scale", 0.0)),
+		1.0,
+		0.001,
+		"--safe-display must force 1.0 ui_scale."
+	)
+	assert_eq(
+		GlobalSettings.get_setting_int("Settings", "screen_index", -1),
+		2,
+		"CLI overrides must not overwrite persisted GlobalSettings values."
+	)
+
+	graphics.call("reset_to_defaults")

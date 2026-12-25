@@ -499,7 +499,10 @@ func enter_terminal_mode(terminal: Node3D) -> void:
 		var wasd_variant: Variant = terminal.get(&"captures_wasd")
 		captures_wasd = wasd_variant == true
 
-	if captures_wasd and is_instance_valid(state_machine):
+	var lock_for_non_mouse: bool = (
+		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
+	)
+	if (captures_wasd or lock_for_non_mouse) and is_instance_valid(state_machine):
 		state_machine.transition_to(STATE_TERMINAL, {"terminal": terminal})
 
 	if is_instance_valid(interaction_component):

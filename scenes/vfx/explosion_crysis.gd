@@ -98,8 +98,13 @@ func explode() -> void:
 		sparks_and_debris.emitting = true
 
 	if is_instance_valid(detonation_flash):
+		var peak_energy: float = (
+			VisualSafetyManager.clamp_flash_energy(FLASH_PEAK_ENERGY)
+			if is_instance_valid(VisualSafetyManager)
+			else FLASH_PEAK_ENERGY
+		)
 		detonation_flash.visible = true
-		detonation_flash.light_energy = FLASH_PEAK_ENERGY
+		detonation_flash.light_energy = peak_energy
 
 	if is_instance_valid(heat_distortion):
 		heat_distortion.visible = true

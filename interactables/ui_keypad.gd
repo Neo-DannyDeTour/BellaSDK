@@ -19,6 +19,9 @@ var entered_code: String = ""
 ## Indicates whether the keypad is locked temporarily after submission.
 var is_locked_out: bool = false
 
+## Tracks whether the latest entry came from direct digit typing rather than focus navigation.
+var _direct_typing_active: bool = false
+
 ## Reference to the UI LineEdit for displaying the code.
 @onready var line_edit: LineEdit = $VBoxContainer/LineEdit
 
@@ -26,67 +29,141 @@ var is_locked_out: bool = false
 @onready var grid_container: GridContainer = $VBoxContainer/GridContainer
 
 
-## Initializes button signals and configures keypad focus navigation.
+## Initializes button signals, focus navigation neighbors, and display state.
 func _ready() -> void:
 	print("UIKeypad: Initialization started.")
 	if is_instance_valid(line_edit):
 		line_edit.focus_mode = Control.FOCUS_NONE
-	for child: Node in grid_container.get_children():
-		if child is Button:
-			var btn: Button = child as Button
-			btn.pressed.connect(_on_button_pressed.bind(btn.name))
-			btn.focus_entered.connect(_on_button_focus_changed)
+		line_edit.editable = false
+
+	var buttons: Array[Button] = []
+	if is_instance_valid(grid_container):
+		for child: Node in grid_container.get_children():
+			if child is Button:
+				var btn: Button = child as Button
+				btn.focus_mode = Control.FOCUS_ALL
+				btn.pressed.connect(_on_button_pressed.bind(btn.name))
+				btn.focus_entered.connect(_on_button_focus_changed)
+				btn.focus_exited.connect(_on_button_focus_changed)
+				buttons.append(btn)
+		_wire_grid_focus_neighbors(buttons, maxi(grid_container.columns, 1))
+
 	print("UIKeypad: Button signals connected successfully.")
 	display_updated.emit()
 
 
-## Handles keyboard digits, Enter, Backspace, and Delete when forwarded to the keypad.
-func _unhandled_input(event: InputEvent) -> void:
-	if is_locked_out:
-		return
-	if event is InputEventKey and event.is_pressed() and not event.is_echo():
-		if _handle_key_event(event as InputEventKey):
-			get_viewport().set_input_as_handled()
-
-
-## Focuses the first focusable keypad button in [member grid_container].
-func focus_default_button() -> void:
+## Focuses the default primary button on the keypad grid and requests a redraw.
+func focus_default_button() -> Button:
+	_direct_typing_active = false
 	if not is_instance_valid(grid_container):
-		return
+		return null
+	var preferred: Button = grid_container.get_node_or_null("1") as Button
+	if is_instance_valid(preferred) and preferred.is_inside_tree():
+		preferred.grab_focus()
+		display_updated.emit()
+		return preferred
 	for child: Node in grid_container.get_children():
 		if child is Button:
 			var btn: Button = child as Button
-			if btn.visible and not btn.disabled and btn.focus_mode != Control.FOCUS_NONE:
+			if btn.is_inside_tree():
 				btn.grab_focus()
 				display_updated.emit()
+				return btn
+	return null
+
+
+## Handles direct keyboard digits, Backspace, Delete, and Enter submission inside the keypad.
+func _input(event: InputEvent) -> void:
+	if is_locked_out:
+		return
+
+	if (
+		event.is_action_pressed(&"ui_up")
+		or event.is_action_pressed(&"ui_down")
+		or event.is_action_pressed(&"ui_left")
+		or event.is_action_pressed(&"ui_right")
+		or event.is_action_pressed(&"ui_focus_next")
+		or event.is_action_pressed(&"ui_focus_prev")
+	):
+		_direct_typing_active = false
+		return
+
+	if event is InputEventKey and event.is_pressed() and not event.is_echo():
+		var key_ev: InputEventKey = event as InputEventKey
+		var digit_str: String = _extract_digit_string(key_ev)
+		if not digit_str.is_empty():
+			_direct_typing_active = true
+			_on_button_pressed(digit_str)
+			var vp: Viewport = get_viewport()
+			if is_instance_valid(vp):
+				vp.set_input_as_handled()
+			return
+
+		var code: Key = (
+			key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
+		)
+		if code == KEY_BACKSPACE:
+			_delete_last_digit()
+			var vp: Viewport = get_viewport()
+			if is_instance_valid(vp):
+				vp.set_input_as_handled()
+			return
+
+		if code == KEY_DELETE:
+			_on_button_pressed("Reset")
+			var vp: Viewport = get_viewport()
+			if is_instance_valid(vp):
+				vp.set_input_as_handled()
+			return
+
+		if code == KEY_ENTER or code == KEY_KP_ENTER:
+			if _direct_typing_active and entered_code.length() > 0:
+				_direct_typing_active = false
+				_on_button_pressed("Enter")
+				var vp: Viewport = get_viewport()
+				if is_instance_valid(vp):
+					vp.set_input_as_handled()
 				return
 
 
-## Processes a pressed keyboard event for digits 0-9, Enter, Backspace, or Delete.
-func _handle_key_event(key_event: InputEventKey) -> bool:
-	var code: Key = (
-		key_event.keycode if key_event.keycode != KEY_NONE else key_event.physical_keycode
-	)
-	if code == KEY_ENTER or code == KEY_KP_ENTER:
-		_on_button_pressed("Enter")
-		return true
-	if code == KEY_BACKSPACE:
-		_backspace_code()
-		return true
-	if code == KEY_DELETE:
-		_on_button_pressed("Reset")
-		return true
+## Wires explicit 2D focus neighbors across [param buttons] using [param columns].
+func _wire_grid_focus_neighbors(buttons: Array[Button], columns: int) -> void:
+	var count: int = buttons.size()
+	if count == 0:
+		return
+	var rows: int = int(ceil(float(count) / float(columns)))
+	for idx: int in range(count):
+		var btn: Button = buttons[idx]
+		var row: int = idx / columns
+		var col: int = idx % columns
 
-	var digit: String = _extract_digit_string(key_event)
-	if not digit.is_empty():
-		var vp: Viewport = get_viewport()
-		if is_instance_valid(vp):
-			var owner: Control = vp.gui_get_focus_owner()
-			if is_instance_valid(owner):
-				owner.release_focus()
-		_on_button_pressed(digit)
-		return true
-	return false
+		var left_col: int = (col - 1 + columns) % columns
+		var left_idx: int = mini(row * columns + left_col, count - 1)
+		var right_col: int = (col + 1) % columns
+		var right_idx: int = row * columns + right_col
+		if right_idx >= count:
+			right_idx = row * columns
+
+		var up_row: int = (row - 1 + rows) % rows
+		var up_idx: int = up_row * columns + col
+		while up_idx >= count and up_row > 0:
+			up_row -= 1
+			up_idx = up_row * columns + col
+
+		var down_row: int = (row + 1) % rows
+		var down_idx: int = down_row * columns + col
+		if down_idx >= count:
+			down_idx = col
+
+		btn.focus_neighbor_left = btn.get_path_to(buttons[left_idx])
+		btn.focus_neighbor_right = btn.get_path_to(buttons[right_idx])
+		btn.focus_neighbor_top = btn.get_path_to(buttons[up_idx])
+		btn.focus_neighbor_bottom = btn.get_path_to(buttons[down_idx])
+
+
+## Emits [signal display_updated] so the parent [SubViewport] redraws button focus highlights.
+func _on_button_focus_changed() -> void:
+	display_updated.emit()
 
 
 ## Extracts a single digit character ("0"-"9") from top-row or numpad key events.
@@ -103,20 +180,14 @@ func _extract_digit_string(key_event: InputEventKey) -> String:
 	return ""
 
 
-## Deletes the last entered digit from [member entered_code] and refreshes display.
-func _backspace_code() -> void:
-	if is_locked_out:
+## Removes the most recently entered digit from the keypad display.
+func _delete_last_digit() -> void:
+	if entered_code.is_empty():
 		return
-	button_clicked.emit("Reset")
-	if entered_code.length() > 0:
-		entered_code = entered_code.left(entered_code.length() - 1)
-		if is_instance_valid(line_edit):
-			line_edit.text = entered_code
-		display_updated.emit()
-
-
-## Signals the parent SubViewport to redraw when button focus changes.
-func _on_button_focus_changed() -> void:
+	entered_code = entered_code.left(entered_code.length() - 1)
+	if is_instance_valid(line_edit):
+		line_edit.text = entered_code
+	button_clicked.emit("Backspace")
 	display_updated.emit()
 
 

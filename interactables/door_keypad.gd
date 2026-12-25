@@ -8,23 +8,19 @@ extends StaticBody3D
 ## Emitted when [member valid_code] is accepted and targets trigger.
 signal code_accepted
 
-## Maps InputMap movement actions to UICircleTimingKeypad key identifiers.
-const DIRECTION_ACTION_TO_KEY: Dictionary[StringName, String] = {
+## Analog stick deflection magnitude required to register a discrete direction press.
+const JOYPAD_AXIS_PRESS_THRESHOLD: float = 0.5
+
+## Analog stick deflection magnitude below which an active axis resets (hysteresis).
+const JOYPAD_AXIS_RELEASE_THRESHOLD: float = 0.35
+
+## Maps [InputMap] movement actions to canonical circle timing keypad directions.
+const CIRCLE_DIRECTION_ACTIONS: Dictionary[StringName, String] = {
 	&"forward": "W",
 	&"left": "A",
 	&"backward": "S",
 	&"right": "D",
 }
-
-## UI directional focus navigation actions forwarded to [UIKeypad].
-const UI_NAV_ACTIONS: Array[StringName] = [
-	&"ui_up",
-	&"ui_down",
-	&"ui_left",
-	&"ui_right",
-	&"ui_focus_next",
-	&"ui_focus_prev",
-]
 
 ## Transmitter node powering connected target mechanisms upon puzzle solve.
 @onready var output_transmitter: OutputTransmitter3D = $OutputTransmitter3D
@@ -59,8 +55,8 @@ var current_ui: Control = null
 ## Visibility gate pausing off-screen [member sub_viewport] updates.
 var _vis_gate: VisibilityGateComponent = null
 
-## Tracks latched analog direction actions to edge-trigger joypad stick input.
-var _held_direction_actions: Dictionary[StringName, bool] = {}
+## Tracks active joypad axis sign (-1, 0, 1) per axis index for edge detection.
+var _joypad_axis_state: Dictionary[int, int] = {}
 
 ## Target [MeshInstance3D] receiving UI projection material.
 @onready var mesh_instance_3d: MeshInstance3D = $MeshInstance3D
@@ -146,88 +142,177 @@ func _setup_ui_instance() -> void:
 		captures_wasd = true
 
 
-## Routes movement actions to circle timing keypads and UI/key events to [UIKeypad].
+## Routes directional actions, focus navigation, and keypad events to [member current_ui].
 func _unhandled_input(event: InputEvent) -> void:
 	if active_player == null or not is_instance_valid(current_ui):
 		return
 
+	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		_exit_terminal()
+		get_viewport().set_input_as_handled()
+		return
+
 	if captures_wasd:
-		_handle_circle_keypad_input(event)
+		if _handle_circle_timing_input(event):
+			get_viewport().set_input_as_handled()
 		return
 
-	if current_ui is UIKeypad:
-		_forward_ui_keypad_input(event)
-
-
-## Handles InputMap movement actions and edge-triggered joypad sticks for circle keypads.
-func _handle_circle_keypad_input(event: InputEvent) -> void:
-	var is_motion: bool = event is InputEventJoypadMotion
-	var triggered_key: String = ""
-
-	for action_name: StringName in DIRECTION_ACTION_TO_KEY:
-		if is_motion and event.is_action_released(action_name):
-			_held_direction_actions[action_name] = false
-			continue
-		if event.is_action_pressed(action_name) and not event.is_echo():
-			if is_motion:
-				if _held_direction_actions.get(action_name, false):
-					continue
-				_held_direction_actions[action_name] = true
-			if triggered_key.is_empty():
-				triggered_key = DIRECTION_ACTION_TO_KEY[action_name]
-
-	if not triggered_key.is_empty():
-		print("DoorKeypad: Consuming action for minigame -> ", triggered_key)
-		if current_ui.has_method(&"handle_key_input"):
-			current_ui.call(&"handle_key_input", triggered_key)
+	if current_ui is UIKeypad and _forward_numeric_keypad_input(event):
 		get_viewport().set_input_as_handled()
 
 
-## Forwards UI focus navigation, accept, and keypad key events into [member sub_viewport].
-func _forward_ui_keypad_input(event: InputEvent) -> void:
-	if not is_instance_valid(sub_viewport):
-		return
+## Resolves [InputMap] directional actions and gamepad inputs for [UICircleTimingKeypad].
+func _handle_circle_timing_input(event: InputEvent) -> bool:
+	var direction_key: String = ""
 
-	var is_dir_nav: bool = _is_ui_nav_event(event)
-	if is_dir_nav and sub_viewport.gui_get_focus_owner() == null:
-		if current_ui.has_method(&"focus_default_button"):
-			current_ui.call(&"focus_default_button")
-		request_viewport_refresh()
-		get_viewport().set_input_as_handled()
-		return
+	if event is InputEventJoypadMotion:
+		var motion: InputEventJoypadMotion = event as InputEventJoypadMotion
+		if motion.axis != JOY_AXIS_LEFT_X and motion.axis != JOY_AXIS_LEFT_Y:
+			return false
+		var edge: int = _update_joypad_axis_edge(motion.axis, motion.axis_value)
+		if edge == 0:
+			return false
+		if motion.axis == JOY_AXIS_LEFT_Y:
+			direction_key = "W" if edge < 0 else "S"
+		elif motion.axis == JOY_AXIS_LEFT_X:
+			direction_key = "A" if edge < 0 else "D"
+	elif event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event as InputEventJoypadButton
+		if not joy_btn.pressed:
+			return false
+		match joy_btn.button_index:
+			JOY_BUTTON_DPAD_UP:
+				direction_key = "W"
+			JOY_BUTTON_DPAD_DOWN:
+				direction_key = "S"
+			JOY_BUTTON_DPAD_LEFT:
+				direction_key = "A"
+			JOY_BUTTON_DPAD_RIGHT:
+				direction_key = "D"
+			_:
+				direction_key = _match_circle_action_event(event)
+	else:
+		direction_key = _match_circle_action_event(event)
 
-	var is_accept: bool = event.is_action(&"ui_accept")
-	var is_keypad_key: bool = _is_keypad_key_event(event)
-	if is_dir_nav or is_accept or is_keypad_key:
-		sub_viewport.push_input(event)
-		request_viewport_refresh()
-		get_viewport().set_input_as_handled()
-
-
-## Returns true if [param event] is a pressed directional UI focus navigation action.
-func _is_ui_nav_event(event: InputEvent) -> bool:
-	for action_name: StringName in UI_NAV_ACTIONS:
-		if event.is_action_pressed(action_name):
-			return true
-	return false
-
-
-## Returns true if [param event] is a keypad digit, Enter, Backspace, or Delete key event.
-func _is_keypad_key_event(event: InputEvent) -> bool:
-	if not (event is InputEventKey):
+	if direction_key.is_empty():
 		return false
-	var key_ev: InputEventKey = event as InputEventKey
-	var code: Key = key_ev.keycode if key_ev.keycode != KEY_NONE else key_ev.physical_keycode
-	if code in [KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_DELETE]:
+
+	print("DoorKeypad: Consuming directional action for minigame -> ", direction_key)
+	if current_ui.has_method("handle_key_input"):
+		current_ui.call("handle_key_input", direction_key)
+	return true
+
+
+## Matches an [InputEvent] against [constant CIRCLE_DIRECTION_ACTIONS] in [InputMap].
+func _match_circle_action_event(event: InputEvent) -> String:
+	if event.is_echo():
+		return ""
+	for action_name: StringName in CIRCLE_DIRECTION_ACTIONS:
+		if event.is_action_pressed(action_name):
+			return CIRCLE_DIRECTION_ACTIONS[action_name]
+	return ""
+
+
+## Forwards keyboard and gamepad navigation, accept, and digit events into [member sub_viewport].
+func _forward_numeric_keypad_input(event: InputEvent) -> bool:
+	if not is_instance_valid(sub_viewport):
+		return false
+
+	if event is InputEventJoypadMotion:
+		var motion: InputEventJoypadMotion = event as InputEventJoypadMotion
+		if motion.axis != JOY_AXIS_LEFT_X and motion.axis != JOY_AXIS_LEFT_Y:
+			return false
+		var edge: int = _update_joypad_axis_edge(motion.axis, motion.axis_value)
+		if edge == 0:
+			return false
+		var action_name: StringName = &""
+		if motion.axis == JOY_AXIS_LEFT_Y:
+			action_name = &"ui_up" if edge < 0 else &"ui_down"
+		elif motion.axis == JOY_AXIS_LEFT_X:
+			action_name = &"ui_left" if edge < 0 else &"ui_right"
+		if action_name.is_empty():
+			return false
+		_ensure_keypad_focus_and_lock()
+		var synth_press: InputEventAction = InputEventAction.new()
+		synth_press.action = action_name
+		synth_press.pressed = true
+		sub_viewport.push_input(synth_press)
+		request_viewport_refresh()
 		return true
-	var key_str: String = OS.get_keycode_string(key_ev.physical_keycode).to_upper()
-	if key_str.is_empty():
-		key_str = OS.get_keycode_string(key_ev.keycode).to_upper()
+
+	var should_forward: bool = false
+	if not event.is_echo():
+		if (
+			event.is_action_pressed(&"ui_up")
+			or event.is_action_pressed(&"ui_down")
+			or event.is_action_pressed(&"ui_left")
+			or event.is_action_pressed(&"ui_right")
+			or event.is_action_pressed(&"ui_focus_next")
+			or event.is_action_pressed(&"ui_focus_prev")
+			or event.is_action_pressed(&"ui_accept")
+		):
+			should_forward = true
+		elif event is InputEventKey and event.is_pressed():
+			should_forward = _is_numeric_keypad_key(event as InputEventKey)
+
+	if not should_forward:
+		return false
+
+	_ensure_keypad_focus_and_lock()
+	sub_viewport.push_input(event)
+	request_viewport_refresh()
+	return true
+
+
+## Returns true when [param key_ev] is a digit, Backspace, Delete, or Enter key.
+func _is_numeric_keypad_key(key_ev: InputEventKey) -> bool:
+	var code: Key = (
+		key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
+	)
+	if code == KEY_BACKSPACE or code == KEY_DELETE or code == KEY_ENTER or code == KEY_KP_ENTER:
+		return true
+	var key_str: String = OS.get_keycode_string(code).to_upper()
 	if key_str.length() == 1 and key_str.is_valid_int():
 		return true
-	if key_str.begins_with("KP ") and key_str.substr(3, 1).is_valid_int():
-		return true
+	if key_str.begins_with("KP "):
+		return key_str.substr(3, 1).is_valid_int()
 	return false
+
+
+## Ensures a keypad button is focused and locks player locomotion in non-mouse modality.
+func _ensure_keypad_focus_and_lock() -> void:
+	if (
+		is_instance_valid(sub_viewport)
+		and sub_viewport.gui_get_focus_owner() == null
+		and current_ui is UIKeypad
+	):
+		(current_ui as UIKeypad).focus_default_button()
+	if (
+		is_instance_valid(active_player)
+		and is_instance_valid(UIFocusManager)
+		and UIFocusManager.is_using_keyboard_or_gamepad()
+		and (&"is_terminal_locked" in active_player)
+	):
+		active_player.set(&"is_terminal_locked", true)
+
+
+## Tracks analog axis hysteresis and returns -1 or 1 only on a fresh directional press edge.
+func _update_joypad_axis_edge(axis: JoyAxis, value: float) -> int:
+	var axis_key: int = int(axis)
+	var prev_dir: int = _joypad_axis_state.get(axis_key, 0)
+	var abs_val: float = absf(value)
+
+	if abs_val < JOYPAD_AXIS_RELEASE_THRESHOLD:
+		_joypad_axis_state[axis_key] = 0
+		return 0
+
+	if abs_val >= JOYPAD_AXIS_PRESS_THRESHOLD:
+		var new_dir: int = 1 if value > 0.0 else -1
+		if new_dir != prev_dir:
+			_joypad_axis_state[axis_key] = new_dir
+			return new_dir
+
+	return 0
 
 
 ## Engages terminal mode and activates viewport rendering.
@@ -238,7 +323,7 @@ func _on_player_interacted(character: CharacterBody3D) -> void:
 
 	print("DoorKeypad: Player entered terminal.")
 	active_player = character
-	_held_direction_actions.clear()
+	_joypad_axis_state.clear()
 	sub_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 
 	if is_instance_valid(current_ui):
@@ -246,6 +331,8 @@ func _on_player_interacted(character: CharacterBody3D) -> void:
 			current_ui.call("set_player_reference", character)
 		if current_ui.has_method("start_puzzle"):
 			current_ui.call("start_puzzle")
+		if current_ui is UIKeypad:
+			(current_ui as UIKeypad).focus_default_button()
 
 	if current_ui is UIKeypad and character.has_method("set_terminal_mouse_sensitivity_scale"):
 		print("DoorKeypad: Scaling mouse sensitivity for keypad.")
@@ -274,13 +361,8 @@ func clear_mouse_hover() -> void:
 		active_player.call("set_terminal_mouse_sensitivity_scale", 1.0)
 
 	active_player = null
-	_held_direction_actions.clear()
+	_joypad_axis_state.clear()
 	sub_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-
-	if is_instance_valid(sub_viewport):
-		var focused: Control = sub_viewport.gui_get_focus_owner()
-		if is_instance_valid(focused):
-			focused.release_focus()
 
 	if is_instance_valid(current_ui) and current_ui.has_method("stop_puzzle"):
 		current_ui.call("stop_puzzle")

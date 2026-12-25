@@ -40,9 +40,15 @@ static func bind_slider(
 			_bind_throttled_global(
 				slider, input_box, key, min_val, max_val, section, is_int, step_val, apply_cb
 			)
+			_bind_global_setting_sync(
+				slider, input_box, section, key, min_val, max_val, is_int, step_val
+			)
 		CommitMode.LIVE_DRAG_SAVE_GLOBAL:
 			_bind_live_drag_save_global(
 				slider, input_box, key, min_val, max_val, section, is_int, step_val, apply_cb
+			)
+			_bind_global_setting_sync(
+				slider, input_box, section, key, min_val, max_val, is_int, step_val
 			)
 		CommitMode.IMMEDIATE_CALLBACK:
 			_bind_immediate_callback(
@@ -65,6 +71,51 @@ static func load_slider(
 		slider.set_value_no_signal(val)
 		if is_instance_valid(input_box):
 			input_box.text = format_value(val, is_int, step_val)
+
+
+## Subscribes a slider and [LineEdit] pair to [signal GlobalSettings.setting_changed] silently.
+static func _bind_global_setting_sync(
+	slider: HSlider,
+	input_box: LineEdit,
+	section: String,
+	key: String,
+	min_val: float,
+	max_val: float,
+	is_int: bool,
+	step_val: float
+) -> void:
+	if not is_instance_valid(GlobalSettings) or not GlobalSettings.has_signal(&"setting_changed"):
+		return
+	var lifecycle_node: Control = slider if is_instance_valid(slider) else input_box
+	if not is_instance_valid(lifecycle_node):
+		return
+
+	var on_setting_changed: Callable = func(
+		changed_section: String, changed_key: String, value: Variant
+	) -> void:
+		if changed_section != section or changed_key != key:
+			return
+		if not (value is float or value is int):
+			return
+		var float_val: float = clampf(float(value), min_val, max_val)
+		if is_instance_valid(slider) and not is_equal_approx(slider.value, float_val):
+			slider.set_value_no_signal(float_val)
+		if is_instance_valid(input_box) and not input_box.has_focus():
+			var formatted: String = format_value(float_val, is_int, step_val)
+			if input_box.text != formatted:
+				input_box.text = formatted
+			input_box.set_meta("pre_focus_text", formatted)
+
+	GlobalSettings.setting_changed.connect(on_setting_changed)
+	lifecycle_node.tree_exiting.connect(
+		func() -> void:
+			if (
+				is_instance_valid(GlobalSettings)
+				and GlobalSettings.setting_changed.is_connected(on_setting_changed)
+			):
+				GlobalSettings.setting_changed.disconnect(on_setting_changed),
+		Object.CONNECT_ONE_SHOT
+	)
 
 
 ## Configures [HSlider] bounds and optional step size.
@@ -221,9 +272,9 @@ static func _bind_live_drag_save_global(
 					input_box.text = formatted
 					input_box.set_meta("pre_focus_text", formatted)
 					print("SettingsSliderBinder: Manually entered ", key, " -> ", c_val)
-					GlobalSettings.save_setting(section, key, c_val)
 					if is_instance_valid(slider):
 						slider.value = c_val
+					GlobalSettings.save_setting(section, key, c_val)
 				input_box.release_focus()
 		)
 		input_box.focus_exited.connect(
@@ -240,8 +291,8 @@ static func _bind_live_drag_save_global(
 					if is_instance_valid(slider):
 						if not is_equal_approx(slider.value, c_val):
 							print("SettingsSliderBinder: Saved ", key, " on defocus: ", c_val)
-							GlobalSettings.save_setting(section, key, c_val)
 							slider.value = c_val
+							GlobalSettings.save_setting(section, key, c_val)
 		)
 
 

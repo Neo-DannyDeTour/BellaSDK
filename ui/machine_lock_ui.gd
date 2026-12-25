@@ -82,8 +82,8 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if use_letters and event is InputEventKey and event.is_pressed() and not event.is_echo():
-		var letter_event: InputEventKey = event as InputEventKey
-		var letter_str: String = _resolve_key_string(letter_event)
+		var letter_ev: InputEventKey = event as InputEventKey
+		var letter_str: String = _extract_key_string(letter_ev)
 		if (
 			letter_str.length() == 1
 			and letter_str.unicode_at(0) >= 65
@@ -137,8 +137,7 @@ func _input(event: InputEvent) -> void:
 
 	if not use_letters and event is InputEventKey and event.is_pressed() and not event.is_echo():
 		var key_event: InputEventKey = event as InputEventKey
-		var key_str: String = _resolve_key_string(key_event)
-
+		var key_str: String = _extract_key_string(key_event)
 		if key_str.length() == 1 and key_str.is_valid_int():
 			_type_character(key_str)
 			get_viewport().set_input_as_handled()
@@ -149,8 +148,8 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
-## Resolves an uppercase key string from physical_keycode with keycode fallback.
-func _resolve_key_string(key_event: InputEventKey) -> String:
+## Extracts an uppercase key label string from physical_keycode or keycode fallback.
+func _extract_key_string(key_event: InputEventKey) -> String:
 	var key_str: String = OS.get_keycode_string(key_event.physical_keycode).to_upper()
 	if key_str.is_empty():
 		key_str = OS.get_keycode_string(key_event.keycode).to_upper()
