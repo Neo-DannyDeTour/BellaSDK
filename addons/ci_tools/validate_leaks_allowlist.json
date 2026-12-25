@@ -119,8 +119,8 @@
       "reason": "Pre-existing: main menu HorrorButton timers/tweens outlive settle frames."
     },
     "res://ui/menu_chapter_screen.tscn": {
-      "objects": 24,
-      "reason": "Pre-existing: chapter menu HorrorButton timers/tweens outlive settle frames."
+      "objects": 30,
+      "reason": "Pre-existing: chapter menu HorrorButton MaterialCache variants/timers outlive settle frames (10 buttons x 3 objects after adding 2 starter chapters)."
     },
     "res://vfx/water_leak.tscn": {
       "objects": 1,
