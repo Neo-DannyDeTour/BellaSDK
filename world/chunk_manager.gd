@@ -123,6 +123,9 @@ var _pending_io: Array[Vector2i] = []
 ## In-flight [ResourceLoader] scene paths keyed by chunk coordinate.
 var _in_flight_loads: Dictionary[Vector2i, String] = {}
 
+## In-flight [ResourceLoader] paths preserved across teardown until drained.
+var _pending_drain_paths: Array[String] = []
+
 ## Loaded chunk [PackedScene]s queued for main-thread instantiation and attachment.
 var _ready_to_attach: Dictionary[Vector2i, PackedScene] = {}
 
@@ -185,18 +188,43 @@ func _process(_delta: float) -> void:
 	_end_forensics_scope(SCOPE_PROCESS_ATTACH)
 
 
-## Disconnects signals and clears pending queues on exit.
+## Disconnects signals, preserves pending threaded load paths, and clears all chunk state on exit.
 func _exit_tree() -> void:
+	set_process(false)
 	if Events.player_chunk_changed.is_connected(_on_player_chunk_changed):
 		Events.player_chunk_changed.disconnect(_on_player_chunk_changed)
 	if Events.chunk_entity_mutated.is_connected(record_delta):
 		Events.chunk_entity_mutated.disconnect(record_delta)
-	if is_instance_valid(_io_timer) and _io_timer.timeout.is_connected(_on_io_timer_timeout):
-		_io_timer.timeout.disconnect(_on_io_timer_timeout)
+	if is_instance_valid(_io_timer):
+		_io_timer.stop()
+		if _io_timer.timeout.is_connected(_on_io_timer_timeout):
+			_io_timer.timeout.disconnect(_on_io_timer_timeout)
+	for path: String in _in_flight_loads.values():
+		if not path.is_empty() and not _pending_drain_paths.has(path):
+			_pending_drain_paths.append(path)
 	_priority_io.clear()
 	_pending_io.clear()
 	_in_flight_loads.clear()
 	_ready_to_attach.clear()
+	_active_nodes.clear()
+	_active_roamers.clear()
+	_chunk_deltas.clear()
+	_chunk_index.clear()
+	_chunk_states.clear()
+	_missing_coords.clear()
+	_indexed_chunk_dir = ""
+
+
+## Returns all unique in-flight or pending-drain [ResourceLoader] threaded load paths.
+func get_threaded_load_paths() -> Array[String]:
+	var paths: Array[String] = []
+	for path: String in _in_flight_loads.values():
+		if not path.is_empty() and not paths.has(path):
+			paths.append(path)
+	for path: String in _pending_drain_paths:
+		if not path.is_empty() and not paths.has(path):
+			paths.append(path)
+	return paths
 
 
 ## Records a state mutation for [param entity_id] inside chunk [param coord].
@@ -339,6 +367,7 @@ func _on_io_timer_timeout() -> void:
 		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(path)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
 			_in_flight_loads.erase(coord)
+			_pending_drain_paths.erase(path)
 			var res: Resource = ResourceLoader.load_threaded_get(path)
 			var packed: PackedScene = res as PackedScene
 			if packed == null:
@@ -352,6 +381,7 @@ func _on_io_timer_timeout() -> void:
 			or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
 		):
 			_in_flight_loads.erase(coord)
+			_pending_drain_paths.erase(path)
 			_chunk_states.erase(coord)
 			print("Chunk I/O load failed: ", coord)
 

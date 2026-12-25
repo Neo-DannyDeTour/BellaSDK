@@ -290,3 +290,23 @@ func test_arkit_singleton_absent_from_global_autoloads() -> void:
 		OptionalAddonBootstrapper.should_register_debug_addons(true, false),
 		"Editor runs should register debug/editor-only addons such as ARKitSingleton.",
 	)
+
+
+## Verifies DevTestbedLoader._exit_tree() cancels pending deferred launches cleanly.
+func test_testbed_loader_exit_tree_cancels_deferred_launch() -> void:
+	var loader: DevTestbedLoader = DevTestbedLoader.new()
+	loader.auto_launch_in_debug = false
+	add_child(loader)
+	assert_false(loader._launch_cancelled, "Fresh mounted loader should not be cancelled.")
+
+	remove_child(loader)
+	assert_true(
+		loader._launch_cancelled,
+		"Exiting the scene tree must mark pending deferred launches as cancelled.",
+	)
+	assert_eq(
+		loader.get_threaded_load_paths().size(),
+		0,
+		"Loader without an active LoadingScreen should report no threaded load paths.",
+	)
+	loader.free()

@@ -249,3 +249,61 @@ func test_spike_forensics_scopes_recorded() -> void:
 		scopes.has(String(ChunkManager.SCOPE_ATTACH_CHUNK)),
 		"SpikeForensics must capture individual chunk attach scope."
 	)
+
+
+## Verifies [method ChunkManager._exit_tree] clears all tracking dictionaries and preserves
+## in-flight threaded load paths until they finish draining.
+func test_exit_tree_clears_all_dictionaries_and_preserves_in_flight_paths() -> void:
+	var manager: ChunkManager = _make_manager("res://world/chunks/")
+	manager.sync_load_spawn_chunk = false
+
+	# Populate active nodes, roamers, deltas, missing coords, and in-flight loads.
+	var coord: Vector2i = Vector2i(0, 0)
+	var root: ChunkRoot = ChunkRoot.new()
+	root.name = "Chunk_0_0"
+	var roamer: StaticBody3D = StaticBody3D.new()
+	roamer.name = "ExitRoamer"
+	roamer.unique_name_in_owner = true
+	roamer.collision_layer = CollisionLayers.MASK_INTERACTIVE
+	roamer.add_to_group(ChunkRoot.GROUP_ROAMING, true)
+	root.add_child(roamer)
+	roamer.owner = root
+	var packed: PackedScene = _pack_chunk_scene(root)
+
+	manager.record_delta(coord, &"DeletedCrate", ChunkManager.DELTA_FREED)
+	assert_true(manager._instantiate_and_attach(coord, packed))
+	manager._missing_coords[Vector2i(99, 99)] = true
+	manager._on_player_chunk_changed(Vector2i(0, 0))
+
+	var expected_paths: Array[String] = manager.get_threaded_load_paths()
+	assert_gt(
+		expected_paths.size(),
+		0,
+		"ChunkManager should report active threaded load paths before exit."
+	)
+	assert_false(manager._active_nodes.is_empty())
+	assert_false(manager._active_roamers.is_empty())
+	assert_false(manager._chunk_deltas.is_empty())
+	assert_false(manager._chunk_index.is_empty())
+	assert_false(manager._chunk_states.is_empty())
+	assert_false(manager._missing_coords.is_empty())
+
+	remove_child(manager)
+
+	assert_true(manager._active_nodes.is_empty(), "_active_nodes must clear on _exit_tree().")
+	assert_true(manager._active_roamers.is_empty(), "_active_roamers must clear on _exit_tree().")
+	assert_true(manager._chunk_deltas.is_empty(), "_chunk_deltas must clear on _exit_tree().")
+	assert_true(manager._chunk_index.is_empty(), "_chunk_index must clear on _exit_tree().")
+	assert_true(manager._chunk_states.is_empty(), "_chunk_states must clear on _exit_tree().")
+	assert_true(manager._missing_coords.is_empty(), "_missing_coords must clear on _exit_tree().")
+	assert_true(manager._in_flight_loads.is_empty(), "_in_flight_loads must clear on _exit_tree().")
+
+	var preserved_paths: Array[String] = manager.get_threaded_load_paths()
+	for expected_path: String in expected_paths:
+		assert_true(
+			preserved_paths.has(expected_path),
+			"In-flight threaded path must remain exposed after _exit_tree() for draining.",
+		)
+
+	await LeakValidator._drain_threaded_loads(get_tree(), preserved_paths)
+	manager.free()
