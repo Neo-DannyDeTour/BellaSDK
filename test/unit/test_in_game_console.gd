@@ -196,13 +196,22 @@ func test_give_keycard_clearance() -> void:
 	KeycardSystem.consume_card(&"R")
 
 
+## Minimal weapon double exposing ammo fields consumed by ConsoleCheatCommands._topup_weapon_ammo.
+class MockTopupWeapon:
+	extends Node3D
+
+	var ammo_capacity: int = 6
+	var current_ammo: int = 0
+	var reserve_ammo: int = 0
+
+
 ## Tests that weapon topup gives 1 + 2 clips by default and clamps to 5x capacity.
 func test_weapon_ammo_defaults_and_clamp() -> void:
 	print("TestInGameConsole: Running test_weapon_ammo_defaults_and_clamp().")
 	var cheats: ConsoleCheatCommands = _get_cheat_commands()
 	assert_not_null(cheats, "ConsoleCheatCommands module should exist.")
 
-	var revolver: Revolver = Revolver.new()
+	var revolver: MockTopupWeapon = MockTopupWeapon.new()
 	autofree(revolver)
 	revolver.ammo_capacity = 6
 
