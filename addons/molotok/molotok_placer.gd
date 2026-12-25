@@ -24,6 +24,7 @@ var _has_snapped_pos: bool = false
 var _last_stamped_node: Node = null
 var _align_to_surface_normal: bool = false
 var _last_surface_normal: Vector3 = Vector3.UP
+var _work_plane: Transform3D = Transform3D.IDENTITY
 
 
 ## Arms placement for [param scene_path] and spawns a ghost preview under [param edited_root].
@@ -117,9 +118,7 @@ static func compute_world_aabb(root: Node3D) -> Dictionary:
 	if not is_instance_valid(root):
 		return {"valid": false, "aabb": AABB()}
 	var state: Dictionary = {"valid": false, "aabb": AABB()}
-	var root_xform: Transform3D = (
-		root.global_transform if root.is_inside_tree() else root.transform
-	)
+	var root_xform: Transform3D = root.global_transform if root.is_inside_tree() else root.transform
 	_accumulate_world_aabb(root, root_xform, true, state)
 	return state
 
@@ -203,8 +202,26 @@ func set_grid_step(step: float) -> void:
 		return
 	_grid_step = step
 	if is_armed() and _has_snapped_pos:
-		_last_snapped_pos = MolotokGridMath.snap_vector3(_last_snapped_pos, _grid_step, true)
+		_last_snapped_pos = MolotokGridMath.snap_vector3_on_plane(
+			_last_snapped_pos, _grid_step, _work_plane, true
+		)
 		_apply_ghost_transform()
+
+
+## Updates the active work plane transform and re-snaps any armed ghost preview.
+func set_work_plane(work_plane: Transform3D) -> void:
+	_work_plane = work_plane
+	if is_armed():
+		if _has_snapped_pos:
+			_last_snapped_pos = MolotokGridMath.snap_vector3_on_plane(
+				_last_snapped_pos, _grid_step, _work_plane, true
+			)
+		_apply_ghost_transform()
+
+
+## Returns the active work plane transform used for placement snapping.
+func get_work_plane() -> Transform3D:
+	return _work_plane
 
 
 ## Processes 3D viewport mouse and keyboard events while armed; returns EditorPlugin input code.
@@ -301,7 +318,12 @@ func _handle_mouse_button(
 ## Adjusts elevation plane offset by [param delta_y] and updates ghost position.
 func _step_elevation(delta_y: float) -> void:
 	_elevation_y += delta_y
-	_last_snapped_pos.y = _elevation_y
+	if _work_plane == Transform3D.IDENTITY:
+		_last_snapped_pos.y = _elevation_y
+	else:
+		var local_pos: Vector3 = MolotokGridMath.world_to_work_plane(_last_snapped_pos, _work_plane)
+		local_pos.y = _elevation_y
+		_last_snapped_pos = MolotokGridMath.work_plane_to_world(local_pos, _work_plane)
 	_has_snapped_pos = true
 	_apply_ghost_transform()
 
@@ -310,12 +332,18 @@ func _step_elevation(delta_y: float) -> void:
 func _update_ghost_from_cursor(viewport_camera: Camera3D, cursor_pos: Vector2) -> void:
 	var ray_origin: Vector3 = viewport_camera.project_ray_origin(cursor_pos)
 	var ray_dir: Vector3 = viewport_camera.project_ray_normal(cursor_pos)
+	var plane_up: Vector3 = (
+		Vector3.UP if _work_plane == Transform3D.IDENTITY else _work_plane.basis.y.normalized()
+	)
 
 	if viewport_camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
 		var plane_normal: Vector3 = -viewport_camera.global_transform.basis.z.normalized()
-		var ref_point: Vector3 = (
-			_last_snapped_pos if _has_snapped_pos else Vector3(0.0, _elevation_y, 0.0)
+		var default_ref: Vector3 = (
+			Vector3(0.0, _elevation_y, 0.0)
+			if _work_plane == Transform3D.IDENTITY
+			else MolotokGridMath.work_plane_to_world(Vector3(0.0, _elevation_y, 0.0), _work_plane)
 		)
+		var ref_point: Vector3 = _last_snapped_pos if _has_snapped_pos else default_ref
 		var plane_d: float = plane_normal.dot(ref_point)
 		var hit_res: Dictionary = MolotokGridMath.intersect_plane(
 			ray_origin, ray_dir, plane_normal, plane_d
@@ -325,9 +353,11 @@ func _update_ghost_from_cursor(viewport_camera: Camera3D, cursor_pos: Vector2) -
 		if is_hit:
 			var raw_pt: Variant = hit_res.get("point", Vector3.ZERO)
 			var pt: Vector3 = raw_pt if raw_pt is Vector3 else Vector3.ZERO
-			_last_snapped_pos = MolotokGridMath.snap_vector3(pt, _grid_step, true)
+			_last_snapped_pos = MolotokGridMath.snap_vector3_on_plane(
+				pt, _grid_step, _work_plane, true
+			)
 			_has_snapped_pos = true
-		_last_surface_normal = Vector3.UP
+		_last_surface_normal = plane_up
 		_apply_ghost_transform()
 		return
 
@@ -338,26 +368,39 @@ func _update_ghost_from_cursor(viewport_camera: Camera3D, cursor_pos: Vector2) -
 		var raw_norm: Variant = ray_hit.get("normal", Vector3.UP)
 		var hit_norm: Vector3 = raw_norm if raw_norm is Vector3 else Vector3.UP
 		_last_surface_normal = (
-			hit_norm.normalized() if hit_norm.length_squared() > 1e-6 else Vector3.UP
+			hit_norm.normalized() if hit_norm.length_squared() > 1e-6 else plane_up
 		)
-		_last_snapped_pos = MolotokGridMath.snap_vector3(hit_pos, _grid_step, true)
+		_last_snapped_pos = MolotokGridMath.snap_vector3_on_plane(
+			hit_pos, _grid_step, _work_plane, true
+		)
 		_has_snapped_pos = true
 		_apply_ghost_transform()
 		return
 
+	var fb_plane_d: float = (
+		_elevation_y
+		if _work_plane == Transform3D.IDENTITY
+		else plane_up.dot(_work_plane.origin + plane_up * _elevation_y)
+	)
 	var fallback_res: Dictionary = MolotokGridMath.intersect_plane(
-		ray_origin, ray_dir, Vector3.UP, _elevation_y
+		ray_origin, ray_dir, plane_up, fb_plane_d
 	)
 	var raw_fb_hit: Variant = fallback_res.get("hit", false)
 	var is_fb_hit: bool = raw_fb_hit if raw_fb_hit is bool else false
 	if is_fb_hit:
 		var raw_fb_pt: Variant = fallback_res.get("point", Vector3.ZERO)
 		var fb_pt: Vector3 = raw_fb_pt if raw_fb_pt is Vector3 else Vector3.ZERO
-		var snapped_fb: Vector3 = MolotokGridMath.snap_vector3(fb_pt, _grid_step, false)
-		snapped_fb.y = _elevation_y
-		_last_snapped_pos = snapped_fb
+		if _work_plane == Transform3D.IDENTITY:
+			var snapped_fb: Vector3 = MolotokGridMath.snap_vector3(fb_pt, _grid_step, false)
+			snapped_fb.y = _elevation_y
+			_last_snapped_pos = snapped_fb
+		else:
+			var local_fb: Vector3 = MolotokGridMath.world_to_work_plane(fb_pt, _work_plane)
+			var snapped_local: Vector3 = MolotokGridMath.snap_vector3(local_fb, _grid_step, false)
+			snapped_local.y = _elevation_y
+			_last_snapped_pos = MolotokGridMath.work_plane_to_world(snapped_local, _work_plane)
 		_has_snapped_pos = true
-	_last_surface_normal = Vector3.UP
+	_last_surface_normal = plane_up
 	_apply_ghost_transform()
 
 
@@ -474,6 +517,12 @@ func _apply_ghost_transform() -> void:
 			_last_surface_normal, _yaw_deg
 		)
 		_ghost_root.global_basis = aligned.scaled_local(saved_scale)
+	elif _work_plane != Transform3D.IDENTITY:
+		var saved_scale: Vector3 = _ghost_root.scale
+		var plane_basis: Basis = (
+			(_work_plane.basis * Basis(Vector3.UP, deg_to_rad(_yaw_deg))).orthonormalized()
+		)
+		_ghost_root.global_basis = plane_basis.scaled_local(saved_scale)
 	else:
 		_ghost_root.rotation_degrees = Vector3(0.0, _yaw_deg, 0.0)
 

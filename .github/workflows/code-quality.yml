@@ -97,6 +97,9 @@ jobs:
       - name: Verify Screen Texture Mipmap Usage
         run: python3 tools/scripts/check_screen_texture_mipmaps.py
 
+      - name: Verify Translation Keys
+        run: python3 tools/scripts/check_translation_keys.py
+
       - name: Verify No Redundant Autoload Signal Guards
         run: python3 tools/scripts/check_autoload_signal_guards.py
 

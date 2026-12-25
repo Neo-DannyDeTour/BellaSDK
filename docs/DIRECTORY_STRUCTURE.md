@@ -11,11 +11,11 @@ Defines the project layout of BellaSDK (**Godot 4.8** via `.godot-version` / For
 
 ```
 BellaSDK/
-├── addons/          # Tracked Godot editor plugins, Molotok brush tools, and headless CI validators
+├── addons/          # Tracked Godot editor plugins (Molotok, DeTour Event Sequencer, HammerForge) and headless CI validators
 ├── assets/          # Tracked static art, animations, audio, fonts, materials, mocap, VFX, UI icons
 ├── build/           # Tracked export target directories (`.gitkeep` placeholders; export binaries gitignored)
 ├── core/            # Engine architecture, autoloads, singletons, asset resolver, pools, utilities
-├── docs/            # Curated architecture guides, CI reference, roadmaps, and design specs
+├── docs/            # Creator guides (`docs/guides/`), architecture guides, CI reference, roadmaps, and specs
 ├── enemies/         # AI characters, drones, turrets, and combatants
 ├── environment/     # World geometry, weather, soundscapes, signs, lighting, dynamic_ocean/
 ├── interactables/   # Doors, buttons, cables, sockets, valves, ragdolls, pickups
@@ -40,11 +40,15 @@ BellaSDK/
 
 ## Key Domain Notes
 
-- **`addons/`**: Tracked editor plugins and CI helpers, including `addons/molotok/` (B-Rep brush editor), `addons/ci_tools/` (headless asset/leak/UID validators), `addons/SunshineClouds2/`, `addons/detour_event_sequencer/`, `addons/godot_arkit/`, `addons/hammerforge/`, `addons/renderdoc_launcher/`, `addons/assets_manager/`, and `addons/KGB_Agent/`.
+- **`addons/`**: Tracked editor plugins and CI helpers (`addons/molotok/` and `addons/detour_event_sequencer/` are enabled by default in `project.godot`; also includes `addons/ci_tools/` for headless asset/leak/UID validators, `addons/SunshineClouds2/`, `addons/godot_arkit/`, `addons/hammerforge/`, `addons/renderdoc_launcher/`, `addons/assets_manager/`, and `addons/KGB_Agent/`):
+  - **`addons/molotok/`** ([README](../addons/molotok/README.md)) — Source/Hammer-style B-Rep brush editor (`MolotokBrush`, `MolotokPipe`), 1 m grid snapper, Hammer 4-viewport helper, and visual prefab browser.
+  - **`addons/detour_event_sequencer/`** ([README](../addons/detour_event_sequencer/README.md)) — Hammer-style I/O trigger & sequence editor (`EventSequenceTrigger`, `EventCondition`, `EventStep`) with 3D link gizmos.
 - **`assets/`**: Tracked repository subdirectories are `assets/animations/`, `assets/audio/`, `assets/fonts/`, `assets/materials/`, `assets/mocap/`, `assets/vfx/`, and `assets/weapons_ui_icons/`. Large binary asset packs excluded from Git live in the external bundle (see [External / Gitignored Paths](#external--gitignored-paths)).
 - **`build/`**: Tracked release export target directories (`build/BellaSDK_Linux/` and `build/BellaSDK_Windows/`, preserved via `.gitkeep` placeholders); generated export binaries and `.pck` artifacts inside `build/*` are gitignored.
 - **`core/`**: Shared systems, autoloads, and utilities (`core/asset_resolver.gd`, `CollisionLayers`, `NodeQuery`, `AudioPool`, `MaterialCache`, `MathUtils`, `Utilities`, `ObjectPool`, `StateMachine`, `Events`, `SaveManager`, `GraphicsManager`, `SpikeForensics`).
-- **`docs/`**: Curated project documentation (`docs/DIRECTORY_STRUCTURE.md`, `docs/ci_audit_report.md`, `docs/molotok_source2_roadmap.md`, `docs/audit/`, `docs/specs/`).
+- **`docs/`**: Curated project documentation (`docs/DIRECTORY_STRUCTURE.md`, `docs/ci_audit_report.md`, `docs/molotok_source2_roadmap.md`, `docs/audit/`, `docs/specs/`, and creator-facing tutorials in `docs/guides/` published to the web docs site):
+  - [Creator Level-Building Quickstart](guides/level_building_quickstart.md)
+  - [Molotok Shortcut Reference](guides/molotok_shortcuts.md)
 - **`levels/`**: Playable level scenes, chunks, and fresh-clone starter/fallback scenes (`levels/fallback_blockout.tscn`, `levels/sdk_starter.tscn`).
 - **`prefabs/`**: Modular level kit on a 1m grid (204 `.tscn` scenes total; physics layer 1, mask 0, convex collision only, render layer 1, <= 1200 tris):
   - **64 prefabs** use `MolotokBrush` (`addons/molotok/molotok_brush.gd`, extending `StaticBody3D`) with inline `ArrayMesh` B-Rep geometry.
