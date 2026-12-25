@@ -110,6 +110,12 @@ var _reload_hold_time: float = 0.0
 ## Indicates whether hold reload triggered inspect on current press.
 var _reload_hold_inspect_triggered: bool = false
 
+## Suppresses stale just-triggered inspect frames drained while in terminal mode.
+var _suppress_inspect_until_trigger_clears: bool = false
+
+## Suppresses stale same-frame secondary_fire presses captured while in terminal mode.
+var _suppress_secondary_fire_until_trigger_clears: bool = false
+
 
 ## Disables unused per-frame callbacks; component is ticked by [Player].
 func _ready() -> void:
@@ -153,6 +159,10 @@ func initialize(p_player: CharacterBody3D) -> void:
 func process_interaction(delta: float) -> void:
 	if is_instance_valid(interaction_scanner):
 		interaction_scanner.process_interaction(delta)
+
+	if is_in_terminal_mode:
+		_process_terminal_mode_interaction()
+		return
 
 	_process_wolf_claw_targeting()
 
@@ -220,9 +230,16 @@ func process_interaction(delta: float) -> void:
 			elif is_instance_valid(interaction_scanner):
 				interaction_scanner.handle_shoot_input()
 
-		if (
+		var is_secondary_just_pressed: bool = (
 			InputMap.has_action(&"secondary_fire")
 			and Input.is_action_just_pressed(&"secondary_fire")
+		)
+		if not is_secondary_just_pressed:
+			_suppress_secondary_fire_until_trigger_clears = false
+
+		if (
+			is_secondary_just_pressed
+			and not _suppress_secondary_fire_until_trigger_clears
 			and is_instance_valid(weapon_inventory)
 		):
 			if weapon_inventory.has_pending_slot():
@@ -232,9 +249,14 @@ func process_interaction(delta: float) -> void:
 				print("InteractionComponent: Processing secondary_fire trigger.")
 				weapon_inventory.secondary_fire_active_weapon()
 
+		if not GestureInputManager.is_action_just_triggered("weapon_inspect"):
+			_suppress_inspect_until_trigger_clears = false
 		var is_inspect_triggered: bool = (
 			GestureInputManager.consume_buffered_action("weapon_inspect")
-			or GestureInputManager.is_action_just_triggered("weapon_inspect")
+			or (
+				not _suppress_inspect_until_trigger_clears
+				and GestureInputManager.is_action_just_triggered("weapon_inspect")
+			)
 		)
 
 		if InputMap.has_action("reload") and Input.is_action_pressed("reload"):
@@ -263,6 +285,37 @@ func process_interaction(delta: float) -> void:
 					weapon_inventory.reload_active_weapon()
 				elif is_instance_valid(interaction_scanner):
 					interaction_scanner.handle_reload_input()
+
+
+## Routes interact and shoot inputs to the active terminal while suppressing combat actions.
+func _process_terminal_mode_interaction() -> void:
+	_clear_claw_target()
+	_reload_hold_time = 0.0
+	_reload_hold_inspect_triggered = false
+
+	var is_interact_triggered: bool = GestureInputManager.consume_buffered_action("interact")
+	var is_shoot_triggered: bool = GestureInputManager.consume_buffered_action("shoot")
+	GestureInputManager.consume_buffered_action("grenade_throw")
+	var had_inspect_trigger: bool = (
+		GestureInputManager.consume_buffered_action("weapon_inspect")
+		or GestureInputManager.is_action_just_triggered("weapon_inspect")
+	)
+	if had_inspect_trigger:
+		_suppress_inspect_until_trigger_clears = true
+	if InputMap.has_action(&"secondary_fire") and Input.is_action_just_pressed(&"secondary_fire"):
+		_suppress_secondary_fire_until_trigger_clears = true
+	GestureInputManager.consume_buffered_action("reload")
+
+	if is_interact_triggered:
+		if is_instance_valid(interaction_scanner):
+			print("InteractionComponent: Forwarding terminal interact to scanner.")
+			interaction_scanner.handle_interact_input()
+		return
+
+	if is_shoot_triggered:
+		if is_instance_valid(interaction_scanner):
+			print("InteractionComponent: Forwarding terminal shoot to scanner.")
+			interaction_scanner.handle_shoot_input()
 
 
 ## Evaluates unhandled input events for gesture-resolved input routing.

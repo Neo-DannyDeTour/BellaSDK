@@ -10,21 +10,27 @@
 script = ExtResource("2_sl2hs")
 chapter_name = "Gameplay Sandbox"
 description = "Explore the full suite of movement, combat, physics, and interactive mechanics in one arena."
+image_path = "res://assets/images/chapter_imgs/TestBED.png"
 scene_path = "res://levels/testbed.tscn"
+requires_full_production_assets = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_h04da"]
 script = ExtResource("2_sl2hs")
 chapter_name = "Visual Showcase"
 description = "Walk through an atmospheric environment highlighting lighting, materials, and visual composition."
+image_path = "res://assets/images/chapter_imgs/VisTEST.png"
 scene_path = "uid://b285s5kmnxvmg"
+requires_full_production_assets = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_xs68i"]
 script = ExtResource("2_sl2hs")
 chapter_name = "Procedural Labyrinth"
 description = "Navigate a procedurally generated maze of interconnected rooms and corridors."
+image_path = "res://assets/images/chapter_imgs/ProceduralTEST.png"
 scene_path = "uid://dxdy3802b0jpj"
+requires_full_production_assets = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_aecl6"]
@@ -32,6 +38,7 @@ script = ExtResource("2_sl2hs")
 chapter_name = "VFX Combat Showcase"
 description = "Developer showcase for fire, smoke, and combat visual effects."
 scene_path = "res://scenes/vfx/vfx_combat_showcase.tscn"
+requires_full_production_assets = true
 dev_only = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
@@ -40,7 +47,22 @@ script = ExtResource("2_sl2hs")
 chapter_name = "Ghost Girl Facial Preview"
 description = "Developer studio preview for comparing facial blendshapes and animation rigs."
 scene_path = "res://scenes/ghost_girl_face_preview.tscn"
+requires_full_production_assets = true
 dev_only = true
+metadata/_custom_type_script = "uid://45jvq8yps1jm"
+
+[sub_resource type="Resource" id="Resource_sdk_starter"]
+script = ExtResource("2_sl2hs")
+chapter_name = "SDK Starter Arena"
+description = "Self-contained FPS starter arena with movement, interactable doors, and lighting. Works out of the box on a clean clone."
+scene_path = "res://levels/sdk_starter.tscn"
+metadata/_custom_type_script = "uid://45jvq8yps1jm"
+
+[sub_resource type="Resource" id="Resource_fallback_blockout"]
+script = ExtResource("2_sl2hs")
+chapter_name = "Fallback Blockout"
+description = "Minimal procedural greybox blockout level for rapid prototyping and movement testing on a clean clone."
+scene_path = "res://levels/fallback_blockout.tscn"
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_1symm"]
@@ -57,7 +79,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_w8ad5")
-chapters = Array[ExtResource("2_sl2hs")]([SubResource("Resource_53ons"), SubResource("Resource_h04da"), SubResource("Resource_xs68i"), SubResource("Resource_aecl6"), SubResource("Resource_ief2m")])
+chapters = Array[ExtResource("2_sl2hs")]([SubResource("Resource_53ons"), SubResource("Resource_h04da"), SubResource("Resource_xs68i"), SubResource("Resource_aecl6"), SubResource("Resource_ief2m"), SubResource("Resource_sdk_starter"), SubResource("Resource_fallback_blockout")])
 
 [node name="Background" type="TextureRect" parent="." unique_id=2096381043]
 unique_name_in_owner = true

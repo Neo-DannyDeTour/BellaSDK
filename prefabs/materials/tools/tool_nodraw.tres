@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "tool_nodraw"
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.95, 0.82, 0.12, 0.55)
+metadata/molotok_tool_role = "nodraw"
