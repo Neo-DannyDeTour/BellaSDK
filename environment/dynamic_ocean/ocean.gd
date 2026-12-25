@@ -152,6 +152,8 @@ const SLEEP_SIM_DISTANCE_SQ: float = SLEEP_SIM_DISTANCE * SLEEP_SIM_DISTANCE
 		print("Ocean: Updating map_size to: ", map_size)
 		if is_inside_tree():
 			_setup_wave_generator()
+			if parameters != null and not parameters.is_empty():
+				_setup_cpu_displacement_textures()
 
 ## Level of detail for the actual ocean mesh geometry.
 @export var mesh_quality: MeshQuality = MeshQuality.HIGH:
@@ -233,6 +235,9 @@ var _active_readback_indices: PackedInt32Array = PackedInt32Array()
 
 ## Monotonic generation counter invalidating stale async readback callbacks.
 var _readback_generation: int = 0
+
+## Mutex-protected snapshot of the active downsampled displacement texture RID.
+var _downsampled_texture_rid: RID = RID()
 
 ## Number of in-flight initial asynchronous cascade readbacks for the current generation.
 var _pending_initial_readbacks: int = 0
@@ -543,6 +548,22 @@ func _disconnect_parameter_signals() -> void:
 			param.scale_changed.disconnect(_update_scales_uniform)
 
 
+## Invalidates readbacks and unbinds RD texture refs before WaveGenerator exits the tree.
+func _on_wave_generator_tree_exiting() -> void:
+	_invalidate_readbacks()
+	_clear_rd_texture_refs()
+
+
+## Connects Ocean lifecycle and texture signals to the active wave generator.
+func _connect_wave_generator_signals() -> void:
+	if not is_instance_valid(wave_generator):
+		return
+	if not wave_generator.textures_created.is_connected(_on_wave_textures_created):
+		wave_generator.textures_created.connect(_on_wave_textures_created)
+	if not wave_generator.tree_exiting.is_connected(_on_wave_generator_tree_exiting):
+		wave_generator.tree_exiting.connect(_on_wave_generator_tree_exiting)
+
+
 ## Configures the wave generator child node synchronously.
 func _setup_wave_generator() -> void:
 	var rd: RenderingDevice = RenderingServer.get_rendering_device()
@@ -554,6 +575,7 @@ func _setup_wave_generator() -> void:
 		return
 
 	print("Ocean: Initializing wave generator with ", parameters.size(), " cascades.")
+	_invalidate_readbacks()
 	_clear_rd_texture_refs()
 
 	for param: WaveCascadeParameters in parameters:
@@ -563,9 +585,8 @@ func _setup_wave_generator() -> void:
 	if not is_instance_valid(wave_generator):
 		wave_generator = WaveGenerator.new()
 		wave_generator.name = "WaveGenerator"
-		if not wave_generator.textures_created.is_connected(_on_wave_textures_created):
-			wave_generator.textures_created.connect(_on_wave_textures_created)
 		add_child(wave_generator)
+	_connect_wave_generator_signals()
 
 	wave_generator.map_size = map_size
 	wave_generator.init_gpu(maxi(2, parameters.size()))
@@ -579,6 +600,13 @@ func _on_wave_textures_created(disp_rid: RID, norm_rid: RID) -> void:
 
 	displacement_maps.texture_rd_rid = disp_rid
 	normal_maps.texture_rd_rid = norm_rid
+
+	var downsampled_rid: RID = (
+		wave_generator.get_downsampled_texture_rid() if is_instance_valid(wave_generator) else RID()
+	)
+	mutex.lock()
+	_downsampled_texture_rid = downsampled_rid
+	mutex.unlock()
 
 	RenderingServer.global_shader_parameter_set(PARAM_NUM_CASCADES, parameters.size())
 	RenderingServer.global_shader_parameter_set(PARAM_DISPLACEMENTS, displacement_maps)
@@ -651,6 +679,7 @@ func _sample_displacement_image(
 func _invalidate_readbacks() -> void:
 	mutex.lock()
 	_readback_generation += 1
+	_downsampled_texture_rid = RID()
 	_pending_initial_readbacks = 0
 	_is_reading_back = false
 	mutex.unlock()
@@ -717,26 +746,18 @@ func _do_texture_readback(idx: int, generation: int) -> void:
 
 	mutex.lock()
 	var is_stale: bool = generation != _readback_generation
+	var downsampled_rid: RID = _downsampled_texture_rid
 	mutex.unlock()
 	if is_stale:
 		return
 
 	var device: RenderingDevice = RenderingServer.get_rendering_device()
-	if not device or not is_instance_valid(wave_generator):
-		_clear_steady_readback_flag(generation)
-		return
-
-	if not wave_generator.descriptors.has(DESC_DOWNSAMPLED):
-		_clear_steady_readback_flag(generation)
-		return
-
-	var desc: RenderingContext.Descriptor = wave_generator.descriptors[DESC_DOWNSAMPLED]
-	if not desc.rid.is_valid():
+	if not device or not downsampled_rid.is_valid():
 		_clear_steady_readback_flag(generation)
 		return
 
 	var callable: Callable = _on_texture_data_received.bind(idx, generation, false)
-	var err: Error = device.texture_get_data_async(desc.rid, idx, callable)
+	var err: Error = device.texture_get_data_async(downsampled_rid, idx, callable)
 	if err != OK:
 		_clear_steady_readback_flag(generation)
 
@@ -814,28 +835,20 @@ func _do_initial_texture_readback(used_indices: Array[int], generation: int) -> 
 
 	mutex.lock()
 	var is_stale: bool = generation != _readback_generation
+	var downsampled_rid: RID = _downsampled_texture_rid
 	mutex.unlock()
 	if is_stale:
 		return
 
 	var device: RenderingDevice = RenderingServer.get_rendering_device()
-	if not device or not is_instance_valid(wave_generator):
-		_decrement_pending_initial_readbacks(generation, used_indices.size())
-		return
-
-	if not wave_generator.descriptors.has(DESC_DOWNSAMPLED):
-		_decrement_pending_initial_readbacks(generation, used_indices.size())
-		return
-
-	var desc: RenderingContext.Descriptor = wave_generator.descriptors[DESC_DOWNSAMPLED]
-	if not desc.rid.is_valid():
+	if not device or not downsampled_rid.is_valid():
 		_decrement_pending_initial_readbacks(generation, used_indices.size())
 		return
 
 	var failed_count: int = 0
 	for i: int in used_indices:
 		var callable: Callable = _on_texture_data_received.bind(i, generation, true)
-		var err: Error = device.texture_get_data_async(desc.rid, i, callable)
+		var err: Error = device.texture_get_data_async(downsampled_rid, i, callable)
 		if err != OK:
 			failed_count += 1
 

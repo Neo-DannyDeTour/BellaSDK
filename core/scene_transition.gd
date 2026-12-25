@@ -266,6 +266,7 @@ func _finalize_scene_swap() -> void:
 		)
 		return
 
+	MaterialCache.clear_cache()
 	await get_tree().process_frame
 	print("[SceneTransition] Swapped active scene to: ", swapped_path)
 	scene_swapped.emit(swapped_path)

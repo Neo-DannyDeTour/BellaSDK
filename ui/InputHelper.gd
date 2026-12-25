@@ -595,3 +595,47 @@ func get_action_key_label(action: StringName, fallback: String = "???") -> Strin
 				var sep: String = " → " if str(gesture_meta) == "ordered_chord" else " + "
 				return sep.join(parts)
 	return format_event_label(primary_ev)
+
+
+## Resolves the best matching [InputEvent] for [param action] based on gamepad preference.
+func get_action_event_for_modality(action: StringName, prefer_gamepad: bool = false) -> InputEvent:
+	if not InputMap.has_action(action):
+		return null
+	var events: Array[InputEvent] = InputMap.action_get_events(action)
+	if events.is_empty():
+		return null
+
+	for ev: InputEvent in events:
+		var is_pad: bool = ev is InputEventJoypadButton or ev is InputEventJoypadMotion
+		if prefer_gamepad and is_pad:
+			return ev
+		if not prefer_gamepad and not is_pad:
+			return ev
+
+	return events[0]
+
+
+## Resolves the prompt icon texture for [param action] matching the active input modality.
+func get_action_icon_for_modality(action: StringName, prefer_gamepad: bool = false) -> Texture2D:
+	var ev: InputEvent = get_action_event_for_modality(action, prefer_gamepad)
+	if ev == null:
+		return null
+	return get_event_icon(ev)
+
+
+## Resolves the formatted prompt label for [param action] matching the active input modality.
+func get_action_label_for_modality(
+	action: StringName, prefer_gamepad: bool = false, fallback: String = "???"
+) -> String:
+	if not InputMap.has_action(action):
+		return fallback
+	var events: Array[InputEvent] = InputMap.action_get_events(action)
+	if events.is_empty():
+		return fallback
+
+	var ev: InputEvent = get_action_event_for_modality(action, prefer_gamepad)
+	if ev == null:
+		return fallback
+	if ev == events[0] and ev.has_meta("chord_keys"):
+		return get_action_key_label(action)
+	return format_event_label(ev)

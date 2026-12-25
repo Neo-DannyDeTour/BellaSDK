@@ -450,9 +450,8 @@ func _on_burn_area_body_exited(body: Node3D) -> void:
 		set_physics_process(false)
 
 
-## Caches shader material through [MaterialCache] to prevent GPU stalls.
+## Duplicates shader material locally so per-instance uniforms do not bleed across fires.
 func _cache_material() -> void:
-	print("[VolumetricFire] Caching shader material via MaterialCache.")
 	if not is_instance_valid(mesh_instance):
 		_material = null
 		return
@@ -462,9 +461,7 @@ func _cache_material() -> void:
 		mat = mesh_instance.get_active_material(0)
 
 	if mat is ShaderMaterial:
-		var variant_key: String = "fire_%d" % get_instance_id()
-		var raw_mat: Material = MaterialCache.get_variant(mat, variant_key)
-		_material = raw_mat if raw_mat is ShaderMaterial else null
+		_material = mat.duplicate() as ShaderMaterial
 		mesh_instance.material_override = _material
 	else:
 		_material = null

@@ -110,72 +110,21 @@ func trigger_sonar(origin_node: Node3D) -> void:
 		&"hazard", &"waypoint", &"interactables", &"interactable", &"props"
 	]
 
+	if not is_inside_tree():
+		return
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return
 
-	var unique_targets: Dictionary[int, Node3D] = {}
-	for group_name: StringName in query_groups:
-		for item: Node in tree.get_nodes_in_group(group_name):
-			if not is_instance_valid(item):
-				continue
-
-			if item.get_viewport() != target_viewport:
-				continue
-
-			var node_3d: Node3D = null
-			if item is Node3D:
-				node_3d = item
-			elif item.get_parent() is Node3D:
-				var parent_node: Node = item.get_parent()
-				if parent_node is Node3D:
-					node_3d = parent_node
-
-			if not is_instance_valid(node_3d) or node_3d == origin_node:
-				continue
-
-			var root_target: Node3D = _resolve_interactable_root(node_3d)
-			if is_instance_valid(root_target) and root_target != origin_node:
-				var root_id: int = root_target.get_instance_id()
-				if not unique_targets.has(root_id):
-					unique_targets[root_id] = root_target
-
-	var candidate_nodes: Array[Node3D] = []
-	var seen_positions: Array[Vector3] = []
-
-	for root_id: int in unique_targets:
-		var node: Node3D = unique_targets[root_id]
-
-		if not node.is_visible_in_tree():
-			continue
-		if "is_held" in node and node.get("is_held") == true:
-			continue
-		if "holder" in node and is_instance_valid(node.get("holder")):
-			continue
-
-		var is_child_of_another: bool = false
-		for other_id: int in unique_targets:
-			if root_id != other_id:
-				var other: Node3D = unique_targets[other_id]
-				if is_instance_valid(other) and other.is_ancestor_of(node):
-					is_child_of_another = true
-					break
-
-		if is_child_of_another:
-			continue
-
-		var is_spatial_duplicate: bool = false
-		for seen_pos: Vector3 in seen_positions:
-			if (
-				seen_pos.distance_squared_to(node.global_position)
-				< SPATIAL_DEDUPLICATION_THRESHOLD_SQ
-			):
-				is_spatial_duplicate = true
-				break
-
-		if not is_spatial_duplicate:
-			seen_positions.append(node.global_position)
-			candidate_nodes.append(node)
+	var candidate_nodes: Array[Node3D] = AudioTargetScanner.collect_targets(
+		tree,
+		origin_node,
+		target_viewport,
+		query_groups,
+		SPATIAL_DEDUPLICATION_THRESHOLD_SQ,
+		Callable(),
+		false
+	)
 
 	var scan_radius_sq: float = scan_radius * scan_radius
 	var targets_to_ping: Array[Dictionary] = []
@@ -262,43 +211,6 @@ func _setup_audio_nodes() -> void:
 	_local_ping_player.bus = resolved_bus
 	if ping_emitter_sound != null:
 		_local_ping_player.stream = ping_emitter_sound
-
-
-## Ascends node hierarchy to find canonical root [Node3D] using [NodeQuery].
-func _resolve_interactable_root(node: Node3D) -> Node3D:
-	if not is_instance_valid(node):
-		return null
-
-	var canonical: Node3D = NodeQuery.resolve_interactable_root(node)
-	if is_instance_valid(canonical) and canonical != node:
-		return canonical
-
-	var candidate: Node3D = node
-	var current: Node = node
-	var tree: SceneTree = get_tree()
-	var scene_root: Node = tree.root if tree != null else null
-	var curr_scene: Node = tree.current_scene if tree != null else null
-
-	while is_instance_valid(current) and current != scene_root:
-		if current == curr_scene:
-			break
-
-		if current is Node3D:
-			var curr_3d: Node3D = current
-			if (
-				curr_3d.has_method(&"_get_clean_mesh_name")
-				or curr_3d.has_method(&"pickup")
-				or curr_3d.is_in_group(&"pickable")
-			):
-				return curr_3d
-			if curr_3d.has_node("InteractComponent") or curr_3d.has_node("TTSInteractComponent"):
-				candidate = curr_3d
-			elif curr_3d is CollisionObject3D:
-				candidate = curr_3d
-
-		current = current.get_parent()
-
-	return candidate
 
 
 ## Calculates integer priority rank for audio filtering.
