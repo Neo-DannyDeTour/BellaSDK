@@ -526,21 +526,25 @@ func test_chapter_screen_localizes_and_refreshes_on_locale_change() -> void:
 	assert_not_null(screen)
 	add_child_autofree(screen)
 
-	assert_eq(screen.desc_title.text, "Gameplay Sandbox")
 	assert_gt(screen._card_labels.size(), 0)
-	assert_eq(screen._card_labels[0].text, "1. Gameplay Sandbox")
+	if DevTestbedLoader.has_full_production_assets():
+		assert_eq(screen.desc_title.text, "Gameplay Sandbox")
+		assert_eq(screen._card_labels[0].text, "1. Gameplay Sandbox")
 
-	TranslationServer.set_locale("es")
-	screen.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(screen.desc_title.text, "Campo de pruebas")
-	assert_eq(screen._card_labels[0].text, "1. Campo de pruebas")
-	assert_true(screen.desc_text.text.begins_with("Explora el conjunto completo"))
+		TranslationServer.set_locale("es")
+		screen.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+		assert_eq(screen.desc_title.text, "Campo de pruebas")
+		assert_eq(screen._card_labels[0].text, "1. Campo de pruebas")
+		assert_true(screen.desc_text.text.begins_with("Explora el conjunto completo"))
 
-	TranslationServer.set_locale("ru")
-	screen.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(screen.desc_title.text, "Игровая песочница")
-	assert_eq(screen._card_labels[0].text, "1. Игровая песочница")
-	assert_true(screen.desc_text.text.begins_with("Исследуйте полный набор"))
+		TranslationServer.set_locale("ru")
+		screen.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+		assert_eq(screen.desc_title.text, "Игровая песочница")
+		assert_eq(screen._card_labels[0].text, "1. Игровая песочница")
+		assert_true(screen.desc_text.text.begins_with("Исследуйте полный набор"))
+	else:
+		assert_eq(screen.desc_title.text, "SDK Starter Arena")
+		assert_eq(screen._card_labels[0].text, "1. SDK Starter Arena")
 
 
 ## Verifies ChapterDisplay translates chapter names via tr() before formatting BBCode.

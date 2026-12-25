@@ -127,11 +127,18 @@ func test_chapter_screen_filters_dev_only_in_release_builds() -> void:
 	var debug_chapters: Array[ChapterData] = screen.get_visible_chapters(true)
 
 	assert_gt(release_chapters.size(), 0, "Release builds should show curated player chapters.")
-	assert_gt(
-		debug_chapters.size(),
-		release_chapters.size(),
-		"Debug builds should include additional dev_only chapters.",
-	)
+	if DevTestbedLoader.has_full_production_assets():
+		assert_gt(
+			debug_chapters.size(),
+			release_chapters.size(),
+			"Debug builds should include additional dev_only chapters.",
+		)
+	else:
+		assert_ge(
+			debug_chapters.size(),
+			release_chapters.size(),
+			"Debug builds should not show fewer chapters than release builds.",
+		)
 
 	for chapter: ChapterData in release_chapters:
 		assert_false(chapter.dev_only, "Release chapter list must exclude dev_only entries.")
