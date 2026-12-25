@@ -119,6 +119,16 @@ func _process(delta: float) -> void:
 
 ## Smoothly rotates flashlight rig via [MathUtils] damping in response to sway.
 func _apply_sway(delta: float) -> void:
+	var sway_allowed: bool = (
+		VisualSafetyManager.is_procedural_sway_allowed()
+		if is_instance_valid(VisualSafetyManager)
+		else true
+	)
+	if not sway_allowed:
+		sway_target = Vector2.ZERO
+		rotation = Vector3.ZERO
+		return
+
 	sway_target.x = clampf(sway_target.x, -MAX_SWAY_BOUND, MAX_SWAY_BOUND)
 	sway_target.y = clampf(sway_target.y, -MAX_SWAY_BOUND, MAX_SWAY_BOUND)
 
@@ -164,22 +174,37 @@ func _apply_pushback(delta: float) -> void:
 
 ## Introduces procedural energy flickering and subtle rotational noise.
 func _apply_instability(delta: float) -> void:
-	if not is_flickering and randf() < 0.003:
-		is_flickering = true
-		flicker_timer = randf_range(0.1, 0.6)
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	var sway_allowed: bool = (
+		VisualSafetyManager.is_procedural_sway_allowed()
+		if is_instance_valid(VisualSafetyManager)
+		else true
+	)
 
-	if is_flickering:
-		flicker_timer -= delta
-		flashlight.light_energy = randf_range(2.0, base_energy * 1.1)
-		if flicker_timer <= 0.0:
-			is_flickering = false
-			flashlight.light_energy = base_energy
+	if strobe_allowed:
+		if not is_flickering and randf() < 0.003:
+			is_flickering = true
+			flicker_timer = randf_range(0.1, 0.6)
+
+		if is_flickering:
+			flicker_timer -= delta
+			flashlight.light_energy = randf_range(2.0, base_energy * 1.1)
+			if flicker_timer <= 0.0:
+				is_flickering = false
+				flashlight.light_energy = base_energy
+		else:
+			var micro_fluct: float = randf_range(-0.4, 0.4)
+			flashlight.light_energy = MathUtils.damp(
+				flashlight.light_energy, base_energy + micro_fluct, 20.0, delta
+			)
 	else:
-		var micro_fluct: float = randf_range(-0.4, 0.4)
-		flashlight.light_energy = MathUtils.damp(
-			flashlight.light_energy, base_energy + micro_fluct, 20.0, delta
-		)
+		is_flickering = false
+		flicker_timer = 0.0
+		flashlight.light_energy = base_energy
 
-	noise_time += delta * 4.0
-	rotation.x += jitter_noise.get_noise_2d(noise_time, 0.0) * 0.003
-	rotation.y += jitter_noise.get_noise_2d(0.0, noise_time) * 0.003
+	if sway_allowed:
+		noise_time += delta * 4.0
+		rotation.x += jitter_noise.get_noise_2d(noise_time, 0.0) * 0.003
+		rotation.y += jitter_noise.get_noise_2d(0.0, noise_time) * 0.003

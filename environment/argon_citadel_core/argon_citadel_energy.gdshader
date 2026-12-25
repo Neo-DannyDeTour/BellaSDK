@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
 
+global uniform bool visual_safety_photosensitivity;
+
 // 0 = Axial Beam, 1 = Plasma Arc Ribbon
 uniform int energy_mode : hint_range(0, 1) = 0;
 
@@ -40,7 +42,7 @@ float noise3d(vec3 p) {
 
 void vertex() {
 	v_obj_pos = VERTEX;
-	if (energy_mode == 1) {
+	if (energy_mode == 1 && !visual_safety_photosensitivity) {
 		float norm_z = clamp(VERTEX.z / arc_half_length, -1.0, 1.0);
 		float pin = 1.0 - norm_z * norm_z;
 		vec3 sample_p = vec3(VERTEX.z * 2.4, TIME * 22.0, arc_seed * 17.3);
@@ -66,7 +68,9 @@ void fragment() {
 		final_alpha = clamp(radial * vertical_fade * (0.45 + scroll * 0.55), 0.0, 1.0);
 	} else {
 		float end_fade = 1.0 - pow(clamp(abs(v_obj_pos.z / arc_half_length), 0.0, 1.0), 4.0);
-		float flicker = noise3d(vec3(v_obj_pos.z * 4.0, TIME * 30.0, arc_seed));
+		float flicker = visual_safety_photosensitivity
+			? 0.5
+			: noise3d(vec3(v_obj_pos.z * 4.0, TIME * 30.0, arc_seed));
 		final_rgb = mix(cyan_energy.rgb, vec3(1.0), 0.45) * 5.5;
 		final_alpha = clamp(end_fade * pulse_phase * (0.5 + flicker * 0.5), 0.0, 1.0);
 	}

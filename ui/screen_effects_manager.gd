@@ -211,6 +211,10 @@ func _exit_tree() -> void:
 			Events.wolf_wall_run_vfx_toggled.disconnect(_on_wolf_wall_run_vfx_toggled)
 	if Events.smoke_hazard_changed.is_connected(_on_smoke_hazard_changed):
 		Events.smoke_hazard_changed.disconnect(_on_smoke_hazard_changed)
+	if Events.photosensitivity_mode_toggled.is_connected(_on_visual_safety_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_visual_safety_toggled)
+	if Events.reduce_motion_toggled.is_connected(_on_visual_safety_toggled):
+		Events.reduce_motion_toggled.disconnect(_on_visual_safety_toggled)
 
 
 ## Updates screen-space vignette transitions and rain pitch scaling when active.
@@ -250,7 +254,12 @@ func trigger_pain_effect() -> void:
 	pain_overlay.show()
 
 	pain_overlay.modulate = Color(1.0, 1.0, 1.0, 1.0)
-	pain_overlay.color = Color(1.0, 0.0, 0.0, 0.45)
+	var pain_alpha: float = (
+		VisualSafetyManager.scale_screen_effect(0.45)
+		if is_instance_valid(VisualSafetyManager)
+		else 0.45
+	)
+	pain_overlay.color = Color(1.0, 0.0, 0.0, pain_alpha)
 
 	pain_tween = Utilities.reset_tween_ext(self, pain_tween, Tween.TRANS_SINE, Tween.EASE_OUT)
 	if pain_tween == null:
@@ -271,18 +280,31 @@ func trigger_heal_effect() -> void:
 	if heal_tween == null:
 		return
 
+	var start_intensity: float = (
+		VisualSafetyManager.scale_screen_effect(0.8)
+		if is_instance_valid(VisualSafetyManager)
+		else 0.8
+	)
+
 	if heal_vignette.material is ShaderMaterial:
+		var heal_mat: ShaderMaterial = heal_vignette.material as ShaderMaterial
+		heal_mat.set_shader_parameter(&"intensity", start_intensity)
 		heal_tween.tween_method(
 			func(val: float) -> void:
 				var mat: ShaderMaterial = heal_vignette.material as ShaderMaterial
 				mat.set_shader_parameter(&"intensity", val)
 				heal_vignette.queue_redraw(),
-			0.8,
+			start_intensity,
 			0.0,
 			0.4
 		)
 	else:
-		heal_vignette.modulate = Color(0.0, 1.0, 0.2, 0.4)
+		var fallback_alpha: float = (
+			VisualSafetyManager.scale_screen_effect(0.4)
+			if is_instance_valid(VisualSafetyManager)
+			else 0.4
+		)
+		heal_vignette.modulate = Color(0.0, 1.0, 0.2, fallback_alpha)
 		heal_tween.tween_property(heal_vignette, "modulate:a", 0.0, 0.4)
 
 	heal_tween.finished.connect(heal_vignette.hide)
@@ -371,14 +393,25 @@ func start_wake_up(
 	fade_overlay.modulate = Color.WHITE
 	fade_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var use_safe_fade: bool = _is_safety_mode_active()
 	if is_instance_valid(_fade_material):
 		_fade_material.set_shader_parameter(&"fade_color", fade_color)
 		_fade_material.set_shader_parameter(&"fade_amount", 1.0)
-		_fade_material.set_shader_parameter(&"blur_amount", max_blur)
-		_fade_material.set_shader_parameter(&"blink_openness", 0.0)
+		_fade_material.set_shader_parameter(&"blur_amount", 0.0 if use_safe_fade else max_blur)
+		_fade_material.set_shader_parameter(&"blink_openness", 1.0 if use_safe_fade else 0.0)
 
 	fade_tween = Utilities.reset_tween(self, fade_tween)
 	if fade_tween == null:
+		return
+
+	if use_safe_fade:
+		(
+			fade_tween
+			. tween_method(_set_fade_amount, 1.0, 0.0, eye_open_time)
+			. set_trans(Tween.TRANS_SINE)
+			. set_ease(Tween.EASE_IN_OUT)
+		)
+		fade_tween.tween_callback(_on_fade_finished)
 		return
 
 	# Phase 1: Dissolve black overlay and open eyelids while blur stays active
@@ -582,6 +615,8 @@ func _connect_signals() -> void:
 			Events.wolf_wall_run_vfx_toggled.connect(_on_wolf_wall_run_vfx_toggled)
 	if not Events.smoke_hazard_changed.is_connected(_on_smoke_hazard_changed):
 		Events.smoke_hazard_changed.connect(_on_smoke_hazard_changed)
+	Utilities.safe_connect(Events.photosensitivity_mode_toggled, _on_visual_safety_toggled)
+	Utilities.safe_connect(Events.reduce_motion_toggled, _on_visual_safety_toggled)
 
 	var back_buffer_overlays: Array[ColorRect] = [
 		harsh_contrast_overlay, roar_overlay, fade_overlay
@@ -605,6 +640,10 @@ func _on_player_crouched(crouching: bool) -> void:
 func _on_player_zoomed(is_zooming: bool) -> void:
 	print("ScreenEffectsManager: _on_player_zoomed() received -> ", is_zooming)
 	if not is_instance_valid(fisheye_zoom) or not (fisheye_zoom.material is ShaderMaterial):
+		return
+
+	if _is_safety_mode_active():
+		_clear_fisheye_zoom()
 		return
 
 	if fisheye_tween and fisheye_tween.is_valid():
@@ -637,6 +676,32 @@ func _on_player_zoomed(is_zooming: bool) -> void:
 				if not is_zooming:
 					fisheye_zoom.hide()
 		)
+
+
+## Clears active zoom distortion when visual safety modes are enabled live.
+func _on_visual_safety_toggled(_enabled: bool) -> void:
+	if _is_safety_mode_active():
+		_clear_fisheye_zoom()
+
+
+## Returns true when photosensitivity or reduce-motion protection is currently enabled.
+func _is_safety_mode_active() -> bool:
+	if not is_instance_valid(VisualSafetyManager):
+		return false
+	return (
+		VisualSafetyManager.is_reduce_motion_active()
+		or VisualSafetyManager.is_photosensitivity_active()
+	)
+
+
+## Resets and hides the fisheye zoom overlay immediately.
+func _clear_fisheye_zoom() -> void:
+	Utilities.safe_kill_tween(fisheye_tween)
+	fisheye_tween = null
+	if is_instance_valid(fisheye_zoom):
+		if fisheye_zoom.material is ShaderMaterial:
+			(fisheye_zoom.material as ShaderMaterial).set_shader_parameter(&"effect_strength", 0.0)
+		fisheye_zoom.hide()
 
 
 ## Triggers glitch and electrical vignette shader pulses upon shock damage.
