@@ -61,28 +61,87 @@ func power_off() -> void:
 		_deenergize_targets()
 
 
+## Returns true when [param target] exposes a supported power or progress hook.
+static func is_target_compatible(target: Node) -> bool:
+	if not is_instance_valid(target):
+		return false
+	var comp: Node = target.get_node_or_null("PowerComponent")
+	if (
+		is_instance_valid(comp)
+		and (comp.has_method(&"add_power") or comp.has_method(&"remove_power"))
+	):
+		return true
+	return (
+		target.has_method(&"power_on")
+		or target.has_method(&"power_off")
+		or target.has_method(&"set_progress")
+	)
+
+
+## Returns a readable source label combining parent and transmitter names for diagnostics.
+func _get_source_label() -> String:
+	var parent_node: Node = get_parent()
+	if is_instance_valid(parent_node):
+		return "%s/%s" % [parent_node.name, name]
+	return str(name)
+
+
 ## Invokes power activation hooks on valid targets.
 func _energize_targets() -> void:
-	for target: Node3D in targets:
+	for i: int in range(targets.size()):
+		var target: Node3D = targets[i]
 		if not is_instance_valid(target):
+			push_warning(
+				(
+					"OutputTransmitter3D '%s': Target at index %d is null or freed."
+					% [_get_source_label(), i]
+				)
+			)
 			continue
 		var comp: Node = target.get_node_or_null("PowerComponent")
-		if is_instance_valid(comp) and comp.has_method("add_power"):
-			comp.call("add_power")
-		elif target.has_method("power_on"):
-			target.call("power_on")
+		if is_instance_valid(comp) and comp.has_method(&"add_power"):
+			comp.call(&"add_power")
+		elif target.has_method(&"power_on"):
+			target.call(&"power_on")
+		else:
+			push_warning(
+				(
+					(
+						"OutputTransmitter3D '%s': Target '%s' (%s) is incompatible "
+						+ "(missing PowerComponent.add_power() and power_on())."
+					)
+					% [_get_source_label(), target.name, target.get_path()]
+				)
+			)
 
 
 ## Invokes power deactivation hooks on valid targets.
 func _deenergize_targets() -> void:
-	for target: Node3D in targets:
+	for i: int in range(targets.size()):
+		var target: Node3D = targets[i]
 		if not is_instance_valid(target):
+			push_warning(
+				(
+					"OutputTransmitter3D '%s': Target at index %d is null or freed."
+					% [_get_source_label(), i]
+				)
+			)
 			continue
 		var comp: Node = target.get_node_or_null("PowerComponent")
-		if is_instance_valid(comp) and comp.has_method("remove_power"):
-			comp.call("remove_power")
-		elif target.has_method("power_off"):
-			target.call("power_off")
+		if is_instance_valid(comp) and comp.has_method(&"remove_power"):
+			comp.call(&"remove_power")
+		elif target.has_method(&"power_off"):
+			target.call(&"power_off")
+		else:
+			push_warning(
+				(
+					(
+						"OutputTransmitter3D '%s': Target '%s' (%s) is incompatible "
+						+ "(missing PowerComponent.remove_power() and power_off())."
+					)
+					% [_get_source_label(), target.name, target.get_path()]
+				)
+			)
 
 
 ## Draws debug line connections to all targets.

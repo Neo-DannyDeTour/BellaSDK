@@ -999,3 +999,11 @@ wind_speed={
 "type": "float",
 "value": 1.0
 }
+visual_safety_photosensitivity={
+"type": "bool",
+"value": false
+}
+visual_safety_reduce_motion={
+"type": "bool",
+"value": false
+}
