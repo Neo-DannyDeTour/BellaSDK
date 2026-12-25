@@ -19,7 +19,8 @@ var _pipe_tool: MolotokPipeTool = null
 var _shortcuts: MolotokShortcuts = null
 var _viewport_ctrl: MolotokViewportController = null
 var _shortcuts_dialog: AcceptDialog = null
-var _pending_export_node: Node = null
+var _pending_export_nodes: Array[Node3D] = []
+var _pending_replace_selection: bool = false
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _work_plane: Transform3D = Transform3D.IDENTITY
 var _sync_snap_enabled: bool = true
@@ -92,6 +93,7 @@ func _enter_tree() -> void:
 	_dock.save_prefab_overwrite_confirmed.connect(_on_save_prefab_overwrite_confirmed)
 	_dock.save_prefab_overwrite_canceled.connect(_on_save_prefab_overwrite_canceled)
 	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
+	_dock.replace_selected_requested.connect(_on_replace_selected_requested)
 
 	_tool_rail.tool_selected.connect(_on_tool_rail_selected)
 	_tool_rail.convert_to_brush_requested.connect(_on_convert_to_brush_requested)
@@ -174,7 +176,8 @@ func _exit_tree() -> void:
 		remove_node_3d_gizmo_plugin(_gizmo_plugin)
 		_gizmo_plugin = null
 
-	_pending_export_node = null
+	_pending_export_nodes.clear()
+	_pending_replace_selection = false
 	_shortcuts = null
 
 
@@ -480,19 +483,66 @@ func _on_work_plane_pick_cancelled() -> void:
 		_dock.set_status_message("Work Plane pick cancelled")
 
 
-## Resolves the target [MolotokBrush] from EditorSelection or BrushTool.
-func _resolve_selected_brush_node() -> Node:
+## Resolves unique top-level [Node3D] targets from EditorSelection or active BrushTool.
+func _resolve_selected_export_nodes() -> Array[Node3D]:
+	var result: Array[Node3D] = []
+	var ghost_root: Node3D = _placer.get_ghost_root() if is_instance_valid(_placer) else null
 	var selection: EditorSelection = EditorInterface.get_selection()
 	if is_instance_valid(selection):
-		var selected: Array[Node] = selection.get_selected_nodes()
-		for node: Node in selected:
-			if node is MolotokBrush:
-				return node
-	if is_instance_valid(_brush_tool):
+		var top_level: Array[Node3D] = MolotokPlacer.filter_top_level_nodes(
+			selection.get_selected_nodes()
+		)
+		for node_3d: Node3D in top_level:
+			if not is_instance_valid(node_3d):
+				continue
+			if (
+				is_instance_valid(ghost_root)
+				and (node_3d == ghost_root or ghost_root.is_ancestor_of(node_3d))
+			):
+				continue
+			result.append(node_3d)
+	if result.is_empty() and is_instance_valid(_brush_tool):
 		var active_brush: Node = _brush_tool.get_selected_poly_brush()
-		if is_instance_valid(active_brush):
-			return active_brush
-	return null
+		if is_instance_valid(active_brush) and active_brush is Node3D:
+			result.append(active_brush as Node3D)
+	return result
+
+
+func _on_replace_selected_requested(scene_path: String) -> void:
+	if not is_instance_valid(_placer):
+		return
+	if not MolotokDock.is_replaceable_scene_asset(scene_path):
+		if is_instance_valid(_dock):
+			_dock.set_status_message(
+				"Replace Selected is only available for scene assets (not materials)"
+			)
+		return
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(edited_root) or not is_instance_valid(selection):
+		if is_instance_valid(_dock):
+			_dock.set_status_message("No active scene or selection")
+		return
+	var selected: Array[Node] = selection.get_selected_nodes()
+	var res: Dictionary = _placer.replace_nodes_with_scene(
+		selected, scene_path, edited_root, selection, get_undo_redo()
+	)
+	var raw_ok: Variant = res.get("ok", false)
+	if is_instance_valid(_dock):
+		if raw_ok is bool and raw_ok:
+			var count: int = int(res.get("count", 0))
+			_dock.set_status_message(
+				(
+					"Replaced %d node%s with %s"
+					% [count, "" if count == 1 else "s", scene_path.get_file()]
+				)
+			)
+		else:
+			var raw_err: Variant = res.get("error", "Select one or more 3D nodes to replace")
+			var err_msg: String = (
+				raw_err if raw_err is String else "Select one or more 3D nodes to replace"
+			)
+			_dock.set_status_message(err_msg)
 
 
 func _on_prefab_drag_started(_scene_path: String) -> void:
@@ -839,72 +889,126 @@ func _on_apply_arch_requested(arch_height: float, arch_steps: int) -> void:
 
 
 func _on_save_prefab_requested() -> void:
-	var brush: Node = _resolve_selected_brush_node()
-	if not is_instance_valid(brush):
+	var targets: Array[Node3D] = _resolve_selected_export_nodes()
+	if targets.is_empty():
 		if is_instance_valid(_dock):
-			_dock.set_status_message("Select a MolotokBrush first")
+			_dock.set_status_message("Select one or more 3D nodes first")
 		return
-	_pending_export_node = brush
-	var default_name: String = "custom_brush"
-	if not brush.name.is_empty():
-		default_name = String(brush.name).to_snake_case()
+	_pending_export_nodes = targets
+	_pending_replace_selection = false
+	var default_name: String = "custom_prefab"
+	if targets.size() == 1 and not targets[0].name.is_empty():
+		default_name = String(targets[0].name).to_snake_case()
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	var can_replace: bool = is_instance_valid(_placer) and is_instance_valid(edited_root)
+	if can_replace:
+		for node_3d: Node3D in targets:
+			if not _placer.is_node_replaceable(node_3d, edited_root):
+				can_replace = false
+				break
 	if is_instance_valid(_dock):
-		_dock.open_save_prefab_dialog(default_name)
+		_dock.open_save_prefab_dialog(default_name, can_replace)
 
 
 func _on_save_prefab_confirmed(prefab_name: String) -> void:
-	var brush: Node = _pending_export_node
-	if not is_instance_valid(brush):
-		brush = _resolve_selected_brush_node()
-	if not is_instance_valid(brush):
-		_pending_export_node = null
+	var targets: Array[Node3D] = _filter_valid_export_nodes(_pending_export_nodes)
+	if targets.is_empty():
+		targets = _resolve_selected_export_nodes()
+	var replace_selection: bool = (
+		_dock.is_save_replace_selection_enabled() if is_instance_valid(_dock) else false
+	)
+	if targets.is_empty():
+		_pending_export_nodes.clear()
+		_pending_replace_selection = false
 		if is_instance_valid(_dock):
-			_dock.set_status_message("No brush selected")
+			_dock.set_status_message("No 3D nodes selected")
 		return
 	var target_path: String = MolotokPrefabExporter.resolve_prefab_path(
 		prefab_name, CUSTOM_PREFAB_DIR
 	)
 	if not target_path.is_empty() and FileAccess.file_exists(target_path):
 		if is_instance_valid(_dock):
-			_pending_export_node = brush
+			_pending_export_nodes = targets
+			_pending_replace_selection = replace_selection
 			_dock.open_overwrite_prefab_dialog(prefab_name, target_path)
 		else:
-			_pending_export_node = null
+			_pending_export_nodes.clear()
+			_pending_replace_selection = false
 		return
-	_pending_export_node = null
-	_save_prefab_node(brush, prefab_name, false)
+	_pending_export_nodes.clear()
+	_pending_replace_selection = false
+	_save_prefab_nodes(targets, prefab_name, false, replace_selection)
 
 
 func _on_save_prefab_overwrite_confirmed(prefab_name: String) -> void:
-	var brush: Node = _pending_export_node
-	_pending_export_node = null
-	if not is_instance_valid(brush):
+	var targets: Array[Node3D] = _filter_valid_export_nodes(_pending_export_nodes)
+	var replace_selection: bool = _pending_replace_selection
+	_pending_export_nodes.clear()
+	_pending_replace_selection = false
+	if targets.is_empty():
 		if is_instance_valid(_dock):
-			_dock.set_status_message("Selected brush is no longer valid; overwrite cancelled")
+			_dock.set_status_message("Selected nodes are no longer valid; overwrite cancelled")
 		return
-	_save_prefab_node(brush, prefab_name, true)
+	_save_prefab_nodes(targets, prefab_name, true, replace_selection)
 
 
 func _on_save_prefab_overwrite_canceled() -> void:
-	_pending_export_node = null
+	_pending_export_nodes.clear()
+	_pending_replace_selection = false
 	if is_instance_valid(_dock):
 		_dock.set_status_message("Prefab save cancelled")
 
 
-func _save_prefab_node(brush: Node, prefab_name: String, allow_overwrite: bool) -> void:
-	var res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
-		brush, prefab_name, CUSTOM_PREFAB_DIR, allow_overwrite
+func _filter_valid_export_nodes(nodes: Array[Node3D]) -> Array[Node3D]:
+	var valid: Array[Node3D] = []
+	for node_3d: Node3D in nodes:
+		if is_instance_valid(node_3d):
+			valid.append(node_3d)
+	return valid
+
+
+func _save_prefab_nodes(
+	targets: Array[Node3D],
+	prefab_name: String,
+	allow_overwrite: bool,
+	replace_selection: bool,
+) -> void:
+	var raw_nodes: Array[Node] = []
+	for node_3d: Node3D in targets:
+		if is_instance_valid(node_3d):
+			raw_nodes.append(node_3d)
+	var res: Dictionary = MolotokPrefabExporter.save_nodes_as_prefab(
+		raw_nodes, prefab_name, CUSTOM_PREFAB_DIR, allow_overwrite
 	)
 	var raw_ok: Variant = res.get("ok", false)
 	if raw_ok is bool and raw_ok:
 		var raw_path: Variant = res.get("path", "")
 		var saved_path: String = raw_path if raw_path is String else ""
+		var raw_anchor: Variant = res.get("anchor_transform", Transform3D.IDENTITY)
+		var anchor_xform: Transform3D = (
+			raw_anchor if raw_anchor is Transform3D else Transform3D.IDENTITY
+		)
 		var fs: EditorFileSystem = EditorInterface.get_resource_filesystem()
 		if is_instance_valid(fs):
 			fs.scan()
+		var status_msg: String = "Saved: %s" % saved_path.get_file()
+		if replace_selection and is_instance_valid(_placer):
+			var edited_root: Node = EditorInterface.get_edited_scene_root()
+			var selection: EditorSelection = EditorInterface.get_selection()
+			var rep_res: Dictionary = _placer.replace_selection_with_linked_prefab(
+				raw_nodes, saved_path, anchor_xform, edited_root, selection, get_undo_redo()
+			)
+			var raw_rep_ok: Variant = rep_res.get("ok", false)
+			if raw_rep_ok is bool and raw_rep_ok:
+				status_msg = "Saved & linked: %s" % saved_path.get_file()
+			else:
+				var raw_rep_err: Variant = rep_res.get("error", "")
+				var rep_err: String = raw_rep_err if raw_rep_err is String else ""
+				if not rep_err.is_empty():
+					status_msg = "Saved %s (%s)" % [saved_path.get_file(), rep_err]
 		if is_instance_valid(_dock):
 			_dock.refresh_catalog(false)
-			_dock.set_status_message("Saved: %s" % saved_path.get_file())
+			_dock.set_status_message(status_msg)
 	else:
 		var raw_err: Variant = res.get("error", "Save failed")
 		var err_msg: String = raw_err if raw_err is String else "Save failed"
@@ -938,7 +1042,8 @@ func _on_shortcuts_changed() -> void:
 
 
 func _on_scene_changed(scene_root: Node) -> void:
-	_pending_export_node = null
+	_pending_export_nodes.clear()
+	_pending_replace_selection = false
 	_on_placement_cancelled()
 	if is_instance_valid(_pipe_tool):
 		_pipe_tool.cleanup()

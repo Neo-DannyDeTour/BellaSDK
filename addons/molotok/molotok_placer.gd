@@ -81,6 +81,396 @@ func is_armed() -> bool:
 	return is_instance_valid(_ghost_root) and is_instance_valid(_armed_packed_scene)
 
 
+## Returns the active ghost preview root node, or null when not armed.
+func get_ghost_root() -> Node3D:
+	return _ghost_root if is_instance_valid(_ghost_root) else null
+
+
+## Returns true if [param node] is a replaceable Node3D inside [param edited_root].
+func is_node_replaceable(node: Node, edited_root: Node) -> bool:
+	if not is_instance_valid(node) or not is_instance_valid(edited_root):
+		return false
+	if not (node is Node3D):
+		return false
+	if not node.is_inside_tree():
+		return false
+	if node == edited_root or node == _ghost_root:
+		return false
+	if is_instance_valid(_ghost_root) and _ghost_root.is_ancestor_of(node):
+		return false
+	if not edited_root.is_ancestor_of(node):
+		return false
+	var parent_node: Node = node.get_parent()
+	if not is_instance_valid(parent_node):
+		return false
+	var curr: Node = parent_node
+	while is_instance_valid(curr) and curr != edited_root:
+		if not curr.scene_file_path.is_empty():
+			if not edited_root.is_editable_instance(curr):
+				return false
+			if is_instance_valid(node.owner) and node.owner != edited_root:
+				return false
+		curr = curr.get_parent()
+	return true
+
+
+## Returns the lowest common non-instanced parent of [param targets] under [param edited_root].
+func find_common_parent(targets: Array[Node3D], edited_root: Node) -> Node:
+	if not is_instance_valid(edited_root) or targets.is_empty():
+		return edited_root
+	var common: Node = targets[0].get_parent()
+	if not is_instance_valid(common):
+		return edited_root
+	for idx: int in range(1, targets.size()):
+		var target_parent: Node = targets[idx].get_parent()
+		if not is_instance_valid(target_parent):
+			return edited_root
+		while (
+			is_instance_valid(common)
+			and common != edited_root
+			and common != target_parent
+			and not common.is_ancestor_of(target_parent)
+		):
+			common = common.get_parent()
+		if not is_instance_valid(common) or common == edited_root:
+			return edited_root
+	if common != edited_root and not edited_root.is_ancestor_of(common):
+		return edited_root
+	return _climb_out_of_instanced_prefab(common, edited_root)
+
+
+## Replaces selected top-level Node3D targets in place with [param scene_path] in one undo step.
+func replace_nodes_with_scene(
+	nodes: Array[Node],
+	scene_path: String,
+	edited_root: Node,
+	selection: EditorSelection,
+	undo_redo: EditorUndoRedoManager,
+) -> Dictionary:
+	return _replace_nodes_with_scene_impl(nodes, scene_path, edited_root, selection, undo_redo)
+
+
+## Replaces selected top-level Node3D targets with one linked instance of [param scene_path].
+func replace_selection_with_linked_prefab(
+	nodes: Array[Node],
+	scene_path: String,
+	anchor_transform: Transform3D,
+	edited_root: Node,
+	selection: EditorSelection,
+	undo_redo: EditorUndoRedoManager,
+) -> Dictionary:
+	return _replace_selection_with_linked_prefab_impl(
+		nodes, scene_path, anchor_transform, edited_root, selection, undo_redo
+	)
+
+
+## Internal implementation of [method replace_nodes_with_scene] supporting UndoRedo in tests.
+func _replace_nodes_with_scene_impl(
+	nodes: Array[Node],
+	scene_path: String,
+	edited_root: Node,
+	selection: EditorSelection,
+	undo_redo: Object,
+) -> Dictionary:
+	if not is_instance_valid(edited_root):
+		return {"ok": false, "count": 0, "nodes": [], "error": "No active scene to modify."}
+	if scene_path.is_empty():
+		return {"ok": false, "count": 0, "nodes": [], "error": "No replacement scene specified."}
+
+	var packed: PackedScene = ResourceLoader.load(scene_path) as PackedScene
+	if not is_instance_valid(packed):
+		return {
+			"ok": false,
+			"count": 0,
+			"nodes": [],
+			"error": "Cannot load scene asset: %s" % scene_path.get_file(),
+		}
+
+	var replaceable_candidates: Array[Node] = []
+	for node: Node in nodes:
+		if is_node_replaceable(node, edited_root):
+			replaceable_candidates.append(node)
+	var valid_targets: Array[Node3D] = filter_top_level_nodes(replaceable_candidates)
+
+	if valid_targets.is_empty():
+		return {
+			"ok": false,
+			"count": 0,
+			"nodes": [],
+			"error": "Select one or more replaceable 3D nodes first.",
+		}
+
+	var entries: Array[Dictionary] = []
+	var new_nodes: Array[Node3D] = []
+	for target: Node3D in valid_targets:
+		var inst: Node = packed.instantiate()
+		if not is_instance_valid(inst) or not (inst is Node3D):
+			if is_instance_valid(inst):
+				inst.free()
+			for created: Node3D in new_nodes:
+				if is_instance_valid(created):
+					created.free()
+			return {
+				"ok": false,
+				"count": 0,
+				"nodes": [],
+				"error": "Replacement scene root must be a Node3D: %s" % scene_path.get_file(),
+			}
+		var inst_3d: Node3D = inst as Node3D
+		inst_3d.transform = target.transform
+		new_nodes.append(inst_3d)
+		(
+			entries
+			. append(
+				{
+					"old_node": target,
+					"new_node": inst_3d,
+					"parent": target.get_parent(),
+					"child_idx": target.get_index(),
+					"owned_nodes": _collect_owned_nodes(target, edited_root),
+				}
+			)
+		)
+
+	var short_name: String = scene_path.get_file().get_basename()
+	if is_instance_valid(undo_redo):
+		undo_redo.call(&"create_action", "Molotok Replace Selected (%s)" % short_name)
+		for entry: Dictionary in entries:
+			var old_node: Node3D = entry["old_node"] as Node3D
+			var new_node: Node3D = entry["new_node"] as Node3D
+			var parent_node: Node = entry["parent"] as Node
+			var child_idx: int = entry["child_idx"] as int
+			var owned_nodes: Array = entry["owned_nodes"] as Array
+			_ur_add_do_method(undo_redo, parent_node, &"remove_child", [old_node])
+			_ur_add_do_method(undo_redo, parent_node, &"add_child", [new_node, true])
+			_ur_add_do_method(undo_redo, parent_node, &"move_child", [new_node, child_idx])
+			undo_redo.call(&"add_do_property", new_node, &"owner", edited_root)
+			undo_redo.call(&"add_do_reference", new_node)
+			_ur_add_undo_method(undo_redo, parent_node, &"remove_child", [new_node])
+			_ur_add_undo_method(undo_redo, parent_node, &"add_child", [old_node, true])
+			_ur_add_undo_method(undo_redo, parent_node, &"move_child", [old_node, child_idx])
+			for owned_entry: Variant in owned_nodes:
+				if owned_entry is Dictionary:
+					var owned_dict: Dictionary = owned_entry as Dictionary
+					var owned_node: Node = owned_dict.get("node", null) as Node
+					var orig_owner: Node = owned_dict.get("owner", null) as Node
+					if is_instance_valid(owned_node):
+						undo_redo.call(&"add_undo_property", owned_node, &"owner", orig_owner)
+			undo_redo.call(&"add_undo_reference", old_node)
+		undo_redo.call(&"commit_action")
+	else:
+		for entry: Dictionary in entries:
+			var old_node: Node3D = entry["old_node"] as Node3D
+			var new_node: Node3D = entry["new_node"] as Node3D
+			var parent_node: Node = entry["parent"] as Node
+			var child_idx: int = entry["child_idx"] as int
+			parent_node.remove_child(old_node)
+			parent_node.add_child(new_node, true)
+			parent_node.move_child(new_node, child_idx)
+			new_node.owner = edited_root
+			old_node.queue_free()
+
+	if is_instance_valid(selection):
+		selection.clear()
+		for new_node: Node3D in new_nodes:
+			if is_instance_valid(new_node):
+				selection.add_node(new_node)
+
+	return {"ok": true, "count": new_nodes.size(), "nodes": new_nodes, "error": ""}
+
+
+## Internal implementation of [method replace_selection_with_linked_prefab] supporting UndoRedo.
+func _replace_selection_with_linked_prefab_impl(
+	nodes: Array[Node],
+	scene_path: String,
+	anchor_transform: Transform3D,
+	edited_root: Node,
+	selection: EditorSelection,
+	undo_redo: Object,
+) -> Dictionary:
+	if not is_instance_valid(edited_root):
+		return {"ok": false, "node": null, "replaced_count": 0, "error": "No active scene."}
+	if scene_path.is_empty():
+		return {"ok": false, "node": null, "replaced_count": 0, "error": "Invalid prefab path."}
+
+	var replaceable_candidates: Array[Node] = []
+	for node: Node in nodes:
+		if is_node_replaceable(node, edited_root):
+			replaceable_candidates.append(node)
+	var valid_targets: Array[Node3D] = filter_top_level_nodes(replaceable_candidates)
+
+	if valid_targets.is_empty():
+		return {
+			"ok": false,
+			"node": null,
+			"replaced_count": 0,
+			"error": "Selection cannot be replaced (scene root or uneditable instance).",
+		}
+
+	var packed: PackedScene = (
+		ResourceLoader.load(scene_path, "", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
+	)
+	if not is_instance_valid(packed):
+		return {
+			"ok": false,
+			"node": null,
+			"replaced_count": 0,
+			"error": "Failed to load saved prefab: %s" % scene_path.get_file(),
+		}
+
+	var inst: Node = packed.instantiate()
+	if not is_instance_valid(inst) or not (inst is Node3D):
+		if is_instance_valid(inst):
+			inst.free()
+		return {
+			"ok": false,
+			"node": null,
+			"replaced_count": 0,
+			"error": "Saved prefab root is not a Node3D.",
+		}
+
+	var inst_3d: Node3D = inst as Node3D
+	var common_parent: Node = find_common_parent(valid_targets, edited_root)
+	if common_parent is Node3D:
+		var parent_3d: Node3D = common_parent as Node3D
+		inst_3d.transform = parent_3d.global_transform.affine_inverse() * anchor_transform
+	else:
+		inst_3d.transform = anchor_transform
+
+	var target_records: Array[Dictionary] = []
+	for target: Node3D in valid_targets:
+		(
+			target_records
+			. append(
+				{
+					"node": target,
+					"parent": target.get_parent(),
+					"child_idx": target.get_index(),
+					"owned_nodes": _collect_owned_nodes(target, edited_root),
+				}
+			)
+		)
+
+	target_records.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool:
+			return int(a.get("child_idx", 0)) < int(b.get("child_idx", 0))
+	)
+
+	var insert_idx: int = -1
+	var all_share_common: bool = true
+	for rec: Dictionary in target_records:
+		if rec["parent"] != common_parent:
+			all_share_common = false
+			break
+	if all_share_common and not target_records.is_empty():
+		insert_idx = int(target_records[0]["child_idx"])
+
+	var short_name: String = scene_path.get_file().get_basename()
+	if is_instance_valid(undo_redo):
+		undo_redo.call(&"create_action", "Molotok Replace with Prefab (%s)" % short_name)
+		for rec: Dictionary in target_records:
+			var old_node: Node3D = rec["node"] as Node3D
+			var old_parent: Node = rec["parent"] as Node
+			_ur_add_do_method(undo_redo, old_parent, &"remove_child", [old_node])
+			undo_redo.call(&"add_undo_reference", old_node)
+		_ur_add_do_method(undo_redo, common_parent, &"add_child", [inst_3d, true])
+		if insert_idx >= 0:
+			_ur_add_do_method(undo_redo, common_parent, &"move_child", [inst_3d, insert_idx])
+		undo_redo.call(&"add_do_property", inst_3d, &"owner", edited_root)
+		undo_redo.call(&"add_do_reference", inst_3d)
+		_ur_add_undo_method(undo_redo, common_parent, &"remove_child", [inst_3d])
+		for rec: Dictionary in target_records:
+			var old_node: Node3D = rec["node"] as Node3D
+			var old_parent: Node = rec["parent"] as Node
+			var old_idx: int = rec["child_idx"] as int
+			var owned_nodes: Array = rec["owned_nodes"] as Array
+			_ur_add_undo_method(undo_redo, old_parent, &"add_child", [old_node, true])
+			_ur_add_undo_method(undo_redo, old_parent, &"move_child", [old_node, old_idx])
+			for owned_entry: Variant in owned_nodes:
+				if owned_entry is Dictionary:
+					var owned_dict: Dictionary = owned_entry as Dictionary
+					var owned_node: Node = owned_dict.get("node", null) as Node
+					var orig_owner: Node = owned_dict.get("owner", null) as Node
+					if is_instance_valid(owned_node):
+						undo_redo.call(&"add_undo_property", owned_node, &"owner", orig_owner)
+		undo_redo.call(&"commit_action")
+	else:
+		for rec: Dictionary in target_records:
+			var old_node: Node3D = rec["node"] as Node3D
+			var old_parent: Node = rec["parent"] as Node
+			old_parent.remove_child(old_node)
+			old_node.queue_free()
+		common_parent.add_child(inst_3d, true)
+		if insert_idx >= 0:
+			common_parent.move_child(inst_3d, insert_idx)
+		inst_3d.owner = edited_root
+
+	if is_instance_valid(selection):
+		selection.clear()
+		selection.add_node(inst_3d)
+
+	return {
+		"ok": true,
+		"node": inst_3d,
+		"replaced_count": target_records.size(),
+		"error": "",
+	}
+
+
+## Dispatches add_do_method on either [EditorUndoRedoManager] or headless [UndoRedo].
+static func _ur_add_do_method(
+	undo_redo: Object,
+	target: Object,
+	method: StringName,
+	args: Array,
+) -> void:
+	if undo_redo is UndoRedo:
+		var ur: UndoRedo = undo_redo as UndoRedo
+		ur.add_do_method(Callable(target, method).bindv(args))
+	else:
+		var call_args: Array = [target, method]
+		call_args.append_array(args)
+		undo_redo.callv(&"add_do_method", call_args)
+
+
+## Dispatches add_undo_method on either [EditorUndoRedoManager] or headless [UndoRedo].
+static func _ur_add_undo_method(
+	undo_redo: Object,
+	target: Object,
+	method: StringName,
+	args: Array,
+) -> void:
+	if undo_redo is UndoRedo:
+		var ur: UndoRedo = undo_redo as UndoRedo
+		ur.add_undo_method(Callable(target, method).bindv(args))
+	else:
+		var call_args: Array = [target, method]
+		call_args.append_array(args)
+		undo_redo.callv(&"add_undo_method", call_args)
+
+
+## Records [param root] and all descendants whose owner is [param edited_root] for Undo restoration.
+static func _collect_owned_nodes(root: Node, edited_root: Node) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	_collect_owned_nodes_recursive(root, edited_root, result)
+	return result
+
+
+static func _collect_owned_nodes_recursive(
+	node: Node,
+	edited_root: Node,
+	out: Array[Dictionary],
+) -> void:
+	if not is_instance_valid(node):
+		return
+	if node.owner == edited_root or not is_instance_valid(node.owner):
+		out.append({"node": node, "owner": node.owner})
+	if not node.scene_file_path.is_empty():
+		return
+	for child: Node in node.get_children():
+		_collect_owned_nodes_recursive(child, edited_root, out)
+
+
 ## Toggles surface-normal alignment during prefab placement and refreshes any active ghost.
 func set_align_to_surface_normal(enabled: bool) -> void:
 	_align_to_surface_normal = enabled

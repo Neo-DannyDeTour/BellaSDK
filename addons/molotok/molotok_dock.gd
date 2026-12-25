@@ -102,6 +102,9 @@ signal save_prefab_overwrite_canceled
 ## Emitted when the user clicks Shortcuts to open the rebind dialog.
 signal shortcuts_dialog_requested
 
+## Emitted when the user chooses Replace Selected from a scene asset's context menu.
+signal replace_selected_requested(scene_path: String)
+
 ## Minimum thumbnail pixel size for the dock slider.
 const THUMB_MIN_PX: int = 64
 
@@ -122,6 +125,18 @@ const VISIBLE_OVERSCAN_ROWS: int = 2
 
 ## Estimated vertical chrome (text label + margins) added to icon height when estimating row height.
 const CELL_LABEL_HEIGHT_PAD: int = 28
+
+## File extensions supported by the asset-list Replace Selected context menu action.
+const REPLACEABLE_SCENE_EXTENSIONS: PackedStringArray = [
+	"tscn",
+	"scn",
+	"glb",
+	"gltf",
+	"fbx",
+]
+
+## Context menu item ID for replacing selected 3D nodes with the clicked catalog scene asset.
+const _CONTEXT_MENU_REPLACE_SELECTED_ID: int = 0
 
 var _toolbar: HFlowContainer = null
 var _root_option: OptionButton = null
@@ -178,9 +193,12 @@ var _merge_brushes_btn: Button = null
 
 var _save_dialog: ConfirmationDialog = null
 var _save_name_edit: LineEdit = null
+var _save_replace_check: CheckBox = null
 var _overwrite_dialog: ConfirmationDialog = null
 var _pending_overwrite_name: String = ""
 var _asset_list: MolotokAssetList = null
+var _asset_context_menu: PopupMenu = null
+var _context_menu_asset_path: String = ""
 
 var _current_entries: Array[Dictionary] = []
 var _preview_cache: Dictionary[String, Texture2D] = {}
@@ -360,7 +378,7 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 		)
 	if is_instance_valid(_save_prefab_btn):
 		_save_prefab_btn.tooltip_text = (
-			"Save Selected Brush as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
+			"Save Selection as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
 		)
 	if is_instance_valid(_drop_to_floor_btn):
 		_drop_to_floor_btn.tooltip_text = (
@@ -493,12 +511,25 @@ func get_visible_item_window() -> Vector2i:
 	)
 
 
+## Returns true if [param asset_path] has a scene extension supported by Replace Selected.
+static func is_replaceable_scene_asset(asset_path: String) -> bool:
+	var ext: String = asset_path.strip_edges().get_extension().to_lower()
+	return not ext.is_empty() and REPLACEABLE_SCENE_EXTENSIONS.has(ext)
+
+
+## Returns true when the Save Prefab dialog's Replace Selection with Linked Prefab box is checked.
+func is_save_replace_selection_enabled() -> bool:
+	if is_instance_valid(_save_replace_check):
+		return _save_replace_check.button_pressed and not _save_replace_check.disabled
+	return false
+
+
 ## Opens a ConfirmationDialog prompting for a prefab name defaulting to [param default_name].
-func open_save_prefab_dialog(default_name: String) -> void:
+func open_save_prefab_dialog(default_name: String, allow_replace_selection: bool = true) -> void:
 	if not is_instance_valid(_save_dialog):
 		_save_dialog = ConfirmationDialog.new()
-		_save_dialog.title = "Save Brush as Prefab"
-		_save_dialog.min_size = Vector2i(360, 120)
+		_save_dialog.title = "Save Selection as Prefab"
+		_save_dialog.min_size = Vector2i(380, 150)
 		var vbox: VBoxContainer = VBoxContainer.new()
 		var prompt_lbl: Label = Label.new()
 		prompt_lbl.text = "Prefab name (saved under res://prefabs/custom/):"
@@ -507,10 +538,18 @@ func open_save_prefab_dialog(default_name: String) -> void:
 		_save_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_save_name_edit.text_submitted.connect(_on_save_dialog_text_submitted)
 		vbox.add_child(_save_name_edit)
+		_save_replace_check = CheckBox.new()
+		_save_replace_check.text = "Replace Selection with Linked Prefab"
+		_save_replace_check.button_pressed = false
+		_save_replace_check.tooltip_text = "Replace selection with one linked prefab instance"
+		vbox.add_child(_save_replace_check)
 		_save_dialog.add_child(vbox)
 		_save_dialog.confirmed.connect(_on_save_dialog_confirmed)
 		add_child(_save_dialog)
 
+	if is_instance_valid(_save_replace_check):
+		_save_replace_check.button_pressed = false
+		_save_replace_check.disabled = not allow_replace_selection
 	if is_instance_valid(_save_name_edit):
 		_save_name_edit.text = default_name
 		_save_name_edit.select_all()
@@ -909,12 +948,19 @@ func _build_asset_list() -> void:
 	_asset_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_asset_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_asset_list.custom_minimum_size = Vector2(0.0, 140.0)
+	_asset_list.allow_rmb_select = true
 	_asset_list.drag_started.connect(_on_asset_drag_started)
+	_asset_list.item_clicked.connect(_on_asset_list_item_clicked)
 	_asset_list.resized.connect(_on_asset_list_resized)
 	var v_scroll: VScrollBar = _asset_list.get_v_scroll_bar()
 	if is_instance_valid(v_scroll):
 		v_scroll.value_changed.connect(_on_asset_list_scrolled)
 	add_child(_asset_list)
+
+	_asset_context_menu = PopupMenu.new()
+	_asset_context_menu.add_item("Replace Selected", _CONTEXT_MENU_REPLACE_SELECTED_ID)
+	_asset_context_menu.id_pressed.connect(_on_asset_context_menu_id_pressed)
+	add_child(_asset_context_menu)
 
 
 ## Scans the active root preset, refreshes category items, and repopulates the grid.
@@ -1345,6 +1391,47 @@ func _on_shortcuts_pressed() -> void:
 
 func _on_asset_drag_started(scene_path: String) -> void:
 	prefab_drag_started.emit(scene_path)
+
+
+func _on_asset_list_item_clicked(
+	index: int,
+	at_position: Vector2,
+	mouse_button_index: int,
+) -> void:
+	if mouse_button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if not is_instance_valid(_asset_list) or index < 0 or index >= _asset_list.item_count:
+		return
+	var raw_meta: Variant = _asset_list.get_item_metadata(index)
+	var asset_path: String = raw_meta if raw_meta is String else ""
+	if asset_path.is_empty() or not is_instance_valid(_asset_context_menu):
+		return
+
+	var is_scene: bool = is_replaceable_scene_asset(asset_path)
+	var item_idx: int = _asset_context_menu.get_item_index(_CONTEXT_MENU_REPLACE_SELECTED_ID)
+	if item_idx >= 0:
+		_asset_context_menu.set_item_disabled(item_idx, not is_scene)
+	if is_scene:
+		_context_menu_asset_path = asset_path
+	else:
+		_context_menu_asset_path = ""
+		set_status_message("Replace Selected is only available for scene assets (not materials)")
+
+	var popup_pos: Vector2i = Vector2i(_asset_list.get_screen_position() + at_position)
+	_asset_context_menu.position = popup_pos
+	_asset_context_menu.reset_size()
+	_asset_context_menu.popup()
+
+
+func _on_asset_context_menu_id_pressed(id: int) -> void:
+	if id != _CONTEXT_MENU_REPLACE_SELECTED_ID:
+		return
+	if _context_menu_asset_path.is_empty():
+		set_status_message("Replace Selected is only available for scene assets (not materials)")
+		return
+	var target_path: String = _context_menu_asset_path
+	_context_menu_asset_path = ""
+	replace_selected_requested.emit(target_path)
 
 
 func _on_save_dialog_confirmed() -> void:
