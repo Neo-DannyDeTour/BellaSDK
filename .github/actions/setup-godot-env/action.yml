@@ -262,7 +262,7 @@ runs:
     - name: Cache GUT Addon
       if: ${{ inputs.install-gut == 'true' }}
       id: cache-gut
-      uses: actions/cache@v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: addons/gut
         key: ${{ runner.os }}-gut-${{ steps.resolve-gut-version.outputs.version }}

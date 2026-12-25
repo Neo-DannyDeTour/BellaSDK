@@ -70,7 +70,7 @@ Notes:
 
 ## 2. Pre-commit Hooks & Workflow Validation
 
-`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), `ruff-check` and `ruff-format` on `tools/video2mocap/` plus `ruff-check-scripts` (`--select E4,E7,E9,F`) on `.github/scripts/`, `tools/scripts/`, and `test/` pinned to the exact `ruff` version in `requirements-lint.txt`, along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, and `gitleaks`.
+`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), `ruff-check` and `ruff-format` on `tools/video2mocap/` plus `ruff-check-scripts` (`--select E4,E7,E9,F`) on `.github/scripts/`, `tools/scripts/`, and `test/` pinned to the exact `ruff` version in `requirements-lint.txt`, along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `check-pinned-github-actions`, `no-tracked-ignored-files`, and `gitleaks`.
 
 Install and enable pre-commit hooks:
 
@@ -114,10 +114,13 @@ gdlint .
 # Verify typed Callable.call_deferred() usage
 python3 tools/scripts/check_typed_call_deferred.py
 
+# Verify all external GitHub Actions in .github/workflows/ and .github/actions/ are pinned to 40-char commit SHAs
+python3 tools/scripts/check_pinned_actions.py
+
 # Lint Python repository and CI scripts
 ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
 
-# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, ruff, gitleaks, etc.)
+# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, ruff, check-pinned-github-actions, gitleaks, etc.)
 pre-commit run --all-files
 ```
 

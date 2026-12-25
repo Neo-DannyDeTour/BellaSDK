@@ -56,6 +56,13 @@ repos:
         exclude: ^(addons|test)/
         pass_filenames: true
 
+      - id: check-pinned-github-actions
+        name: Check pinned GitHub Actions commit SHAs
+        entry: python3 tools/scripts/check_pinned_actions.py
+        language: system
+        files: ^\.github/(workflows|actions)/.*\.ya?ml$
+        pass_filenames: true
+
       - id: check-typed-signals
         name: Check typed Godot 4 Signal API
         entry: python3 tools/scripts/check_typed_signals.py
