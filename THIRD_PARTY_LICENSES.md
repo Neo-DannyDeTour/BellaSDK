@@ -44,7 +44,7 @@ The following third-party plugins are vendored under `addons/`:
 | Addon Path | Name | Usage | Notes |
 | --- | --- | --- | --- |
 | `addons/gut/` | GUT (`v9.7.1`) | Headless unit testing (gitignored; fetched in CI / local dev) | Upstream: `https://github.com/bitwes/Gut` |
-| `addons/piper_tts_extension/` | Piper TTS Extension + `godot-cpp` submodule (`.gitmodules`) | Optional runtime TTS addon (distributed in full asset archive) | `godot-cpp` is MIT-licensed upstream (`https://github.com/godotengine/godot-cpp`) |
+| `addons/piper_tts_extension/` | Piper TTS Extension (with `godot-cpp`) | Optional runtime TTS addon (distributed in the full asset archive) | `godot-cpp` is MIT-licensed upstream (`https://github.com/godotengine/godot-cpp`) |
 | `addons/humanizer/` | Humanizer | Optional runtime character addon (distributed in full asset archive) | Installed separately from the full asset archive |
 
 ---
