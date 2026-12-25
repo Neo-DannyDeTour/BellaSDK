@@ -60,6 +60,7 @@ gemini_pipe.py
 
 demo/
 venv/
+.venv/
 
 assets/kenney_sounds/
 
