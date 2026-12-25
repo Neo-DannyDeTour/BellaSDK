@@ -106,6 +106,9 @@ jobs:
       - name: Run UI Translation Checker Unit Tests
         run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_ui_translations.py" -v
 
+      - name: Verify Tools Portability (No Hardcoded Author Paths)
+        run: python3 tools/scripts/check_tools_portability.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest

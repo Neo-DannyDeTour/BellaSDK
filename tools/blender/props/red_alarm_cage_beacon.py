@@ -1,7 +1,7 @@
 """Procedural Red Alarm Cage Beacon on Gooseneck Conduit Arm (0.48m H).
 
-Matches references /home/dkd/Downloads/hl2_refs/2026-10-30_18-51_1.png and
-/home/dkd/Downloads/hl2_refs/2026-10-30_18-45.png:
+Matches references hl2_refs/2026-10-30_18-51_1.png and
+hl2_refs/2026-10-30_18-45.png:
 - Square beveled wall mounting plate with 4 corner bolts & conduit hub collar
 - Curved gooseneck steel conduit arm sweeping out and down into cast socket cap
 - Flared cast-metal mounting socket hood
@@ -31,7 +31,7 @@ CFG: dict = {
     "node_name": "RedAlarmCageBeacon",
     "mat_name": "M_RedAlarmCageBeacon",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-30_18-51_1.png",
+    "ref_image": "hl2_refs/2026-10-30_18-51_1.png",
     "tri_budget": 1400,
     "body": "static",
     "seed": 18511,

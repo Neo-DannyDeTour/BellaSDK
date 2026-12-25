@@ -1,8 +1,8 @@
 """Procedural Galvanized/Rusted Sheet-Metal Rooftop Chimney Stack (2.60m H).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-36.png
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-36_1.png
+- hl2_refs/2026-10-30_18-36.png
+- hl2_refs/2026-10-30_18-36_1.png
 
 Features:
 - Square sheet-metal roof flashing base plate (min_y = 0) with 4 corner bolts & tapered boot
@@ -33,7 +33,7 @@ CFG: dict = {
     "node_name": "RooftopChimneyStack",
     "mat_name": "M_RooftopChimneyStack",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-30_18-36.png",
+    "ref_image": "hl2_refs/2026-10-30_18-36.png",
     "tri_budget": 1200,
     "body": "static",
     "seed": 18360,
