@@ -108,10 +108,11 @@ func _ready() -> void:
 
 	if is_instance_valid(interact_label):
 		interact_label.hide()
-		var events: Array[InputEvent] = InputMap.action_get_events("interact")
-		if not events.is_empty():
-			var raw_text: String = events[0].as_text()
-			interact_key_name = raw_text.split(" ")[0]
+		var input_helper: Node = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
+		if is_instance_valid(input_helper) and input_helper.has_method(&"get_action_key_label"):
+			interact_key_name = str(input_helper.call(&"get_action_key_label", &"interact", "E"))
+		else:
+			interact_key_name = "E"
 
 	if is_instance_valid(interact_comp):
 		if not interact_comp.interacted.is_connected(_on_interacted):

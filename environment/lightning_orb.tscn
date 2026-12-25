@@ -95,7 +95,8 @@ shader_parameter/core_sharpness = 6.0
 shader_parameter/glow_width = 1.4
 shader_parameter/distortion_strength = 0.22
 
-[sub_resource type="ImmediateMesh" id="ImmediateMesh_x7gcd"]
+[sub_resource type="ArrayMesh" id="ArrayMesh_x7gcd"]
+resource_local_to_scene = true
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_spark"]
 direction = Vector3(0, 1, 0)
@@ -151,7 +152,7 @@ omni_attenuation = 1.2
 [node name="ArcMeshInstance" type="MeshInstance3D" parent="InteractiveLightningOrb" unique_id=11271219]
 layers = 4
 material_override = SubResource("ShaderMaterial_5da0y")
-mesh = SubResource("ImmediateMesh_x7gcd")
+mesh = SubResource("ArrayMesh_x7gcd")
 
 [node name="ImpactLight" type="OmniLight3D" parent="InteractiveLightningOrb" unique_id=953690731]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.9002795, 0.020051628, 0.81920975)
