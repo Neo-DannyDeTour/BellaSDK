@@ -69,6 +69,24 @@ signal quick_thicken_requested(delete_backfaces: bool)
 ## Emitted when the user toggles the Delete Backfaces option for Quick Thicken.
 signal thicken_delete_backfaces_toggled(enabled: bool)
 
+## Emitted when the user selects a new active material in the toolbar picker.
+signal active_material_changed(material: Material)
+
+## Emitted when the user toggles Texture Lock in the toolbar.
+signal texture_lock_toggled(enabled: bool)
+
+## Emitted when the user toggles editor visibility of tool-material face preview meshes.
+signal show_tool_faces_toggled(enabled: bool)
+
+## Emitted when the user clicks Apply Material in the contextual Face options bar.
+signal apply_material_requested
+
+## Emitted when the user clicks a built-in tool material preset (Nodraw, Shadow Blocker, Player Clip).
+signal tool_material_preset_requested(material: Material)
+
+## Emitted when the user clicks Align UV in the contextual Face options bar.
+signal align_uv_requested
+
 ## Emitted when the user clicks Save Prefab in the dock toolbar.
 signal save_prefab_requested
 
@@ -111,6 +129,9 @@ var _grid_dec_btn: Button = null
 var _grid_option: OptionButton = null
 var _grid_inc_btn: Button = null
 var _sync_snap_check: CheckBox = null
+var _active_material_picker: EditorResourcePicker = null
+var _texture_lock_check: CheckBox = null
+var _show_tool_faces_check: CheckBox = null
 var _align_normal_check: CheckBox = null
 var _drop_to_floor_btn: Button = null
 var _thumb_slider: HSlider = null
@@ -141,6 +162,11 @@ var _loop_cut_btn: Button = null
 var _bridge_edges_btn: Button = null
 var _face_opts_box: HBoxContainer = null
 var _delete_face_btn: Button = null
+var _apply_material_btn: Button = null
+var _nodraw_preset_btn: Button = null
+var _shadow_blocker_preset_btn: Button = null
+var _player_clip_preset_btn: Button = null
+var _align_uv_btn: Button = null
 var _detach_faces_btn: Button = null
 var _flip_normals_btn: Button = null
 var _quick_thicken_btn: Button = null
@@ -160,6 +186,10 @@ var _thumb_renderer: MolotokThumbnailRenderer = null
 var _current_grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _four_view_checked: bool = false
 var _active_brush_mode: int = 0
+var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
+var _texture_lock_checked: bool = false
+var _show_tool_faces_checked: bool = true
+var _updating_material_ui: bool = false
 
 
 ## Builds toolbar controls, contextual tool bar, asset list, and initial catalog listing.
@@ -176,6 +206,9 @@ func _ready() -> void:
 	_refresh_catalog(false)
 	set_grid_step_ui(_current_grid_step)
 	set_four_view_checked(_four_view_checked)
+	set_active_material_ui(_active_material)
+	set_texture_lock_ui(_texture_lock_checked)
+	set_show_tool_faces_ui(_show_tool_faces_checked)
 	set_brush_mode_ui(_active_brush_mode)
 
 
@@ -304,6 +337,16 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 			"Thicken selected face or brush by grid step (%s)"
 			% shortcuts.format_shortcut(&"quick_thicken")
 		)
+	if is_instance_valid(_apply_material_btn):
+		_apply_material_btn.tooltip_text = (
+			"Apply Active Material to Selected Faces (%s)"
+			% shortcuts.format_shortcut(&"apply_material")
+		)
+	if is_instance_valid(_texture_lock_check):
+		_texture_lock_check.tooltip_text = (
+			"Lock face UVs during geometry drags (%s)"
+			% shortcuts.format_shortcut(&"toggle_texture_lock")
+		)
 	if is_instance_valid(_save_prefab_btn):
 		_save_prefab_btn.tooltip_text = (
 			"Save Selected Brush as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
@@ -324,6 +367,49 @@ func is_thicken_delete_backfaces_enabled() -> bool:
 	if is_instance_valid(_delete_backfaces_check):
 		return _delete_backfaces_check.button_pressed
 	return false
+
+
+## Syncs the Active Material picker UI to [param mat] without re-emitting change signals.
+func set_active_material_ui(mat: Material) -> void:
+	_active_material = mat
+	if not is_instance_valid(_active_material_picker):
+		return
+	_updating_material_ui = true
+	_active_material_picker.edited_resource = mat
+	_updating_material_ui = false
+
+
+## Syncs the Show Tool Faces checkbox state to [param enabled] without emitting toggled.
+func set_show_tool_faces_ui(enabled: bool) -> void:
+	_show_tool_faces_checked = enabled
+	if is_instance_valid(_show_tool_faces_check):
+		_show_tool_faces_check.set_pressed_no_signal(enabled)
+
+
+## Returns true when the Show Tool Faces toolbar checkbox is enabled.
+func is_show_tool_faces_enabled() -> bool:
+	if is_instance_valid(_show_tool_faces_check):
+		return _show_tool_faces_check.button_pressed
+	return _show_tool_faces_checked
+
+
+## Returns the currently selected active material in the dock.
+func get_active_material() -> Material:
+	return _active_material
+
+
+## Syncs the Texture Lock checkbox UI to [param enabled] without emitting toggled.
+func set_texture_lock_ui(enabled: bool) -> void:
+	_texture_lock_checked = enabled
+	if is_instance_valid(_texture_lock_check):
+		_texture_lock_check.set_pressed_no_signal(enabled)
+
+
+## Returns true when the Texture Lock checkbox is checked.
+func is_texture_lock_enabled() -> bool:
+	if is_instance_valid(_texture_lock_check):
+		return _texture_lock_check.button_pressed
+	return _texture_lock_checked
 
 
 ## Updates the dock status label with a transient message.
@@ -444,6 +530,35 @@ func _build_toolbar() -> void:
 	_sync_snap_check.tooltip_text = "Sync Godot 3D translate snap"
 	_sync_snap_check.toggled.connect(_on_sync_snap_toggled)
 	_toolbar.add_child(_sync_snap_check)
+
+	var mat_lbl: Label = Label.new()
+	mat_lbl.text = "Mat:"
+	_toolbar.add_child(mat_lbl)
+
+	if Engine.is_editor_hint():
+		_active_material_picker = EditorResourcePicker.new()
+		_active_material_picker.base_type = "Material"
+		_active_material_picker.edited_resource = _active_material
+		_active_material_picker.custom_minimum_size = Vector2(140.0, 0.0)
+		_active_material_picker.tooltip_text = "Active Material (Shift+T apply, Shift+RMB pick)"
+		_active_material_picker.resource_changed.connect(_on_active_material_picker_changed)
+		_toolbar.add_child(_active_material_picker)
+
+	_texture_lock_check = CheckBox.new()
+	_texture_lock_check.text = "Texture Lock"
+	_texture_lock_check.button_pressed = _texture_lock_checked
+	_texture_lock_check.tooltip_text = "Lock face UVs during geometry drags (Shift+L)"
+	_texture_lock_check.toggled.connect(_on_texture_lock_toggled)
+	_toolbar.add_child(_texture_lock_check)
+
+	_show_tool_faces_check = CheckBox.new()
+	_show_tool_faces_check.text = "Show Tool Faces"
+	_show_tool_faces_check.button_pressed = _show_tool_faces_checked
+	_show_tool_faces_check.tooltip_text = (
+		"Show or hide editor preview meshes for Nodraw, Shadow Blocker, and Player Clip faces"
+	)
+	_show_tool_faces_check.toggled.connect(_on_show_tool_faces_toggled)
+	_toolbar.add_child(_show_tool_faces_check)
 
 	_align_normal_check = CheckBox.new()
 	_align_normal_check.text = "Align Normal"
@@ -648,6 +763,42 @@ func _build_contextual_tool_bar() -> void:
 	_delete_face_btn.pressed.connect(_on_delete_face_pressed)
 	_face_opts_box.add_child(_delete_face_btn)
 
+	_apply_material_btn = Button.new()
+	_apply_material_btn.text = "Apply Material"
+	_apply_material_btn.tooltip_text = "Apply Active Material to Selected Faces (Shift+T)"
+	_apply_material_btn.pressed.connect(_on_apply_material_pressed)
+	_face_opts_box.add_child(_apply_material_btn)
+
+	_nodraw_preset_btn = Button.new()
+	_nodraw_preset_btn.text = "Nodraw"
+	_nodraw_preset_btn.tooltip_text = (
+		"Set active material to Nodraw (hidden at runtime, solid collision) and apply to faces"
+	)
+	_nodraw_preset_btn.pressed.connect(_on_nodraw_preset_pressed)
+	_face_opts_box.add_child(_nodraw_preset_btn)
+
+	_shadow_blocker_preset_btn = Button.new()
+	_shadow_blocker_preset_btn.text = "Shadow Blocker"
+	_shadow_blocker_preset_btn.tooltip_text = (
+		"Set active material to Shadow Blocker (shadows-only, non-solid) and apply to faces"
+	)
+	_shadow_blocker_preset_btn.pressed.connect(_on_shadow_blocker_preset_pressed)
+	_face_opts_box.add_child(_shadow_blocker_preset_btn)
+
+	_player_clip_preset_btn = Button.new()
+	_player_clip_preset_btn.text = "Player Clip"
+	_player_clip_preset_btn.tooltip_text = (
+		"Set active material to Player Clip (invisible solid collision) and apply to faces"
+	)
+	_player_clip_preset_btn.pressed.connect(_on_player_clip_preset_pressed)
+	_face_opts_box.add_child(_player_clip_preset_btn)
+
+	_align_uv_btn = Button.new()
+	_align_uv_btn.text = "Align UV"
+	_align_uv_btn.tooltip_text = "Reset Selected Face UVs to Grid Alignment"
+	_align_uv_btn.pressed.connect(_on_align_uv_pressed)
+	_face_opts_box.add_child(_align_uv_btn)
+
 	_detach_faces_btn = Button.new()
 	_detach_faces_btn.text = "Detach Faces"
 	_detach_faces_btn.tooltip_text = "Detach Selected Faces into Sibling Brush (Alt+N)"
@@ -725,8 +876,8 @@ func _rebuild_root_options(preferred_root_id: String = "") -> void:
 	var select_idx: int = 0
 	for idx: int in range(presets.size()):
 		var preset: Dictionary = presets[idx]
-		var label: String = _get_str(preset, "label")
-		var root_id: String = _get_str(preset, "id")
+		var label: String = MolotokGeometryUtils.get_str(preset, "label")
+		var root_id: String = MolotokGeometryUtils.get_str(preset, "id")
 		_root_option.add_item(label, idx)
 		_root_option.set_item_metadata(idx, root_id)
 		if root_id == target_id:
@@ -772,11 +923,11 @@ func _populate_asset_list() -> void:
 		_thumb_renderer.clear_queue()
 
 	for entry: Dictionary in filtered:
-		var path: String = _get_str(entry, "path")
-		var entry_name: String = _get_str(entry, "name")
-		var cat: String = _get_str(entry, "category")
-		var root_lbl: String = _get_str(entry, "root_label")
-		var resource_kind: String = _get_str(entry, "resource_kind")
+		var path: String = MolotokGeometryUtils.get_str(entry, "path")
+		var entry_name: String = MolotokGeometryUtils.get_str(entry, "name")
+		var cat: String = MolotokGeometryUtils.get_str(entry, "category")
+		var root_lbl: String = MolotokGeometryUtils.get_str(entry, "root_label")
+		var resource_kind: String = MolotokGeometryUtils.get_str(entry, "resource_kind")
 		var icon_tex: Texture2D = _get_fallback_icon_for_entry(entry)
 		if _preview_cache.has(path):
 			icon_tex = _preview_cache[path]
@@ -823,12 +974,12 @@ func _get_type_filtered_entries() -> Array[Dictionary]:
 
 ## Returns an appropriate editor fallback icon for [param entry] before its thumbnail renders.
 func _get_fallback_icon_for_entry(entry: Dictionary) -> Texture2D:
-	var resource_kind: String = _get_str(entry, "resource_kind")
+	var resource_kind: String = MolotokGeometryUtils.get_str(entry, "resource_kind")
 	if resource_kind == "material":
 		var mat_icon: Texture2D = _get_editor_icon(&"StandardMaterial3D")
 		if is_instance_valid(mat_icon):
 			return mat_icon
-	var entry_path: String = _get_str(entry, "path").to_lower()
+	var entry_path: String = MolotokGeometryUtils.get_str(entry, "path").to_lower()
 	if entry_path.contains("/triggers/"):
 		var area_icon: Texture2D = _get_editor_icon(&"Area3D")
 		if is_instance_valid(area_icon):
@@ -847,14 +998,6 @@ func _get_editor_icon(icon_name: StringName) -> Texture2D:
 		if has_theme_icon(icon_name, &"EditorIcons"):
 			return get_theme_icon(icon_name, &"EditorIcons")
 	return null
-
-
-## Safely reads a String field from a catalog [Dictionary].
-func _get_str(dict: Dictionary, key: String) -> String:
-	var raw: Variant = dict.get(key, "")
-	if raw is String:
-		return raw
-	return ""
 
 
 ## Callback invoked when [MolotokThumbnailRenderer] delivers a 3D prefab thumbnail.
@@ -1004,6 +1147,49 @@ func _on_quick_thicken_pressed() -> void:
 
 func _on_delete_backfaces_toggled(toggled_on: bool) -> void:
 	thicken_delete_backfaces_toggled.emit(toggled_on)
+
+
+func _on_active_material_picker_changed(resource: Resource) -> void:
+	if _updating_material_ui:
+		return
+	var mat: Material = resource as Material
+	_active_material = mat
+	active_material_changed.emit(mat)
+
+
+func _on_texture_lock_toggled(toggled_on: bool) -> void:
+	_texture_lock_checked = toggled_on
+	texture_lock_toggled.emit(toggled_on)
+
+
+func _on_show_tool_faces_toggled(toggled_on: bool) -> void:
+	_show_tool_faces_checked = toggled_on
+	show_tool_faces_toggled.emit(toggled_on)
+
+
+func _on_apply_material_pressed() -> void:
+	apply_material_requested.emit()
+
+
+func _on_nodraw_preset_pressed() -> void:
+	_emit_tool_material_preset(MolotokBrush.TOOL_NODRAW_MATERIAL)
+
+
+func _on_shadow_blocker_preset_pressed() -> void:
+	_emit_tool_material_preset(MolotokBrush.TOOL_SHADOW_BLOCKER_MATERIAL)
+
+
+func _on_player_clip_preset_pressed() -> void:
+	_emit_tool_material_preset(MolotokBrush.TOOL_PLAYER_CLIP_MATERIAL)
+
+
+func _emit_tool_material_preset(mat: Material) -> void:
+	set_active_material_ui(mat)
+	tool_material_preset_requested.emit(mat)
+
+
+func _on_align_uv_pressed() -> void:
+	align_uv_requested.emit()
 
 
 func _on_save_prefab_pressed() -> void:

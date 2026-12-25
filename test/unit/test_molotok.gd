@@ -1987,6 +1987,61 @@ func test_geometry_utils_helpers() -> void:
 		"get_int should return fallback for non-numeric value."
 	)
 
+	# get_vec2, get_str & get_bool
+	var typed_dict: Dictionary = {
+		"v2_val": Vector2(3.0, -4.0),
+		"str_val": "hello",
+		"bool_true": true,
+		"bool_false": false,
+		"wrong_type": 42,
+	}
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "v2_val", Vector2.ONE),
+		Vector2(3.0, -4.0),
+		"get_vec2 should return stored Vector2."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "missing", Vector2(1.0, 2.0)),
+		Vector2(1.0, 2.0),
+		"get_vec2 should return fallback for missing key."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "wrong_type", Vector2.ZERO),
+		Vector2.ZERO,
+		"get_vec2 should return fallback for non-Vector2 value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "str_val"),
+		"hello",
+		"get_str should return stored String."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "missing"),
+		"",
+		"get_str should default fallback to empty string."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "wrong_type", "fallback"),
+		"fallback",
+		"get_str should return explicit fallback for non-String value."
+	)
+	assert_true(
+		MolotokGeometryUtils.get_bool(typed_dict, "bool_true"),
+		"get_bool should return stored true."
+	)
+	assert_false(
+		MolotokGeometryUtils.get_bool(typed_dict, "bool_false", true),
+		"get_bool should return stored false even when fallback is true."
+	)
+	assert_false(
+		MolotokGeometryUtils.get_bool(typed_dict, "missing"),
+		"get_bool should default fallback to false."
+	)
+	assert_true(
+		MolotokGeometryUtils.get_bool(typed_dict, "wrong_type", true),
+		"get_bool should return explicit fallback for non-bool value."
+	)
+
 	# orient_triangle: degenerate, aligned, and flipped
 	var degen: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
 		Vector3.ZERO, Vector3(1.0, 0.0, 0.0), Vector3(2.0, 0.0, 0.0), Vector3.UP
@@ -2257,6 +2312,416 @@ func test_play_from_camera_shortcut_and_request_lifecycle() -> void:
 		FileAccess.file_exists(test_path),
 		"Mismatched request file must still be deleted on consume()."
 	)
+
+
+## Verifies MolotokBrush per-face material, UV editing, grid align, UV copy, and serialization.
+func test_molotok_brush_face_material_uv_and_copy() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var mat_a: StandardMaterial3D = StandardMaterial3D.new()
+	mat_a.resource_name = "TrimMat"
+	mat_a.albedo_color = Color(0.9, 0.2, 0.2)
+
+	assert_true(brush.set_face_material(0, mat_a), "set_face_material(0) should succeed.")
+	assert_false(brush.set_face_material(99, mat_a), "Out-of-range set_face_material fails.")
+	assert_eq(brush.get_face_material(0), mat_a, "get_face_material(0) should return mat_a.")
+
+	var mesh_inst: MeshInstance3D = brush.get_node_or_null("BrushMesh") as MeshInstance3D
+	var arr_mesh: ArrayMesh = mesh_inst.mesh as ArrayMesh
+	assert_eq(
+		arr_mesh.get_surface_count(),
+		2,
+		"Assigning a distinct material to 1 face should build a 2-surface ArrayMesh."
+	)
+
+	assert_true(
+		brush.set_face_uv(0, Vector2(2.0, 0.5), Vector2(0.25, -0.5), 0.25),
+		"set_face_uv(0) should succeed."
+	)
+	var f0: Dictionary = brush.faces[0]
+	assert_eq(f0["uv_scale"], Vector2(2.0, 0.5), "uv_scale should update.")
+	assert_eq(f0["uv_offset"], Vector2(0.25, -0.5), "uv_offset should update.")
+	assert_almost_eq(float(f0["uv_rotation"]), 0.25, 0.0001, "uv_rotation should update.")
+
+	var expected_keys: Array[String] = [
+		"indices", "material", "uv_scale", "uv_offset", "uv_rotation"
+	]
+	assert_eq(f0.keys().size(), expected_keys.size(), "Face dictionary key count must not change.")
+	for k: String in expected_keys:
+		assert_true(f0.has(k), "Face dictionary must preserve key '%s'." % k)
+
+	# Find two adjacent faces (front +Z and right +X) for seamless UV copy
+	var front_idx: int = -1
+	var right_idx: int = -1
+	var back_idx: int = -1
+	for i: int in range(brush.faces.size()):
+		var n: Vector3 = brush.get_face_normal(i)
+		if n.dot(Vector3.BACK) > 0.99:
+			front_idx = i
+		elif n.dot(Vector3.RIGHT) > 0.99:
+			right_idx = i
+		elif n.dot(Vector3.FORWARD) > 0.99:
+			back_idx = i
+	assert_gte(front_idx, 0, "Box should have front (+Z) face.")
+	assert_gte(right_idx, 0, "Box should have right (+X) face.")
+	assert_gte(back_idx, 0, "Box should have back (-Z) face.")
+
+	brush.set_face_material(front_idx, mat_a)
+	brush.set_face_uv(front_idx, Vector2(1.5, 1.5), Vector2(0.3, -0.2), 0.0)
+	assert_true(
+		brush.copy_face_uv(brush, front_idx, right_idx, false),
+		"Seamless copy_face_uv across shared edge should succeed."
+	)
+	assert_eq(
+		brush.get_face_material(right_idx), mat_a, "Seamless copy should assign source material."
+	)
+	var shared_edge: Dictionary = brush._find_shared_face_edge(brush, front_idx, right_idx)
+	assert_true(bool(shared_edge.get("found", false)), "Front and right faces should share edge.")
+	var p0: Vector3 = shared_edge["p0_src"] as Vector3
+	var p1: Vector3 = shared_edge["p1_src"] as Vector3
+	var uv_src_0: Vector2 = _eval_brush_face_uv(brush, front_idx, p0)
+	var uv_dst_0: Vector2 = _eval_brush_face_uv(brush, right_idx, p0)
+	var uv_src_1: Vector2 = _eval_brush_face_uv(brush, front_idx, p1)
+	var uv_dst_1: Vector2 = _eval_brush_face_uv(brush, right_idx, p1)
+	assert_almost_eq(uv_dst_0.x, uv_src_0.x, 0.001, "Shared edge p0 U should match seamlessly.")
+	assert_almost_eq(uv_dst_0.y, uv_src_0.y, 0.001, "Shared edge p0 V should match seamlessly.")
+	assert_almost_eq(uv_dst_1.x, uv_src_1.x, 0.001, "Shared edge p1 U should match seamlessly.")
+	assert_almost_eq(uv_dst_1.y, uv_src_1.y, 0.001, "Shared edge p1 V should match seamlessly.")
+
+	assert_true(
+		brush.copy_face_uv(brush, front_idx, back_idx, true), "Exact copy_face_uv should succeed."
+	)
+	assert_eq(brush.get_face_material(back_idx), mat_a, "Exact copy should assign material.")
+	assert_eq(
+		brush.faces[back_idx]["uv_offset"],
+		brush.faces[front_idx]["uv_offset"],
+		"Exact copy should preserve uv_offset."
+	)
+	assert_eq(
+		brush.faces[back_idx]["uv_scale"],
+		brush.faces[front_idx]["uv_scale"],
+		"Exact copy should preserve uv_scale."
+	)
+
+	assert_true(brush.align_face_uv_to_grid(front_idx), "align_face_uv_to_grid should succeed.")
+	assert_eq(brush.faces[front_idx]["uv_scale"], Vector2.ONE, "Align UV resets uv_scale.")
+	assert_eq(brush.faces[front_idx]["uv_offset"], Vector2.ZERO, "Align UV resets uv_offset.")
+	assert_almost_eq(
+		float(brush.faces[front_idx]["uv_rotation"]), 0.0, 0.0001, "Align UV resets uv_rotation."
+	)
+
+	# Verify .tscn roundtrip serialization preserves face UV metadata cleanly
+	var scene_path: String = "user://test_molotok_face_uv_roundtrip.tscn"
+	var packed: PackedScene = PackedScene.new()
+	assert_eq(packed.pack(brush), OK, "Packing MolotokBrush should succeed.")
+	assert_eq(ResourceSaver.save(packed, scene_path), OK, "Saving .tscn should succeed.")
+	var reloaded_packed: PackedScene = ResourceLoader.load(scene_path) as PackedScene
+	assert_not_null(reloaded_packed, "Saved .tscn should reload.")
+	if reloaded_packed != null:
+		var reloaded_brush: MolotokBrush = reloaded_packed.instantiate() as MolotokBrush
+		assert_not_null(reloaded_brush, "Reloaded scene should instantiate MolotokBrush.")
+		if reloaded_brush != null:
+			assert_eq(
+				reloaded_brush.faces[back_idx]["uv_offset"],
+				Vector2(0.3, -0.2),
+				"Reloaded .tscn should preserve per-face uv_offset."
+			)
+			assert_eq(
+				reloaded_brush.faces[back_idx]["uv_scale"],
+				Vector2(1.5, 1.5),
+				"Reloaded .tscn should preserve per-face uv_scale."
+			)
+			reloaded_brush.free()
+	if FileAccess.file_exists(scene_path):
+		DirAccess.remove_absolute(scene_path)
+	brush.free()
+
+
+## Verifies Texture Lock UV compensation across move_vertex, move_edge, and extrude_face.
+func test_molotok_brush_texture_lock_vertex_edge_and_extrude() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var front_idx: int = -1
+	for i: int in range(brush.faces.size()):
+		if brush.get_face_normal(i).dot(Vector3.BACK) > 0.99:
+			front_idx = i
+			break
+	assert_gte(front_idx, 0, "Box should have a +Z front face.")
+
+	brush.set_face_uv(front_idx, Vector2(2.0, 2.0), Vector2(0.1, 0.2), 0.0)
+	var front_indices: PackedInt32Array = brush.faces[front_idx]["indices"] as PackedInt32Array
+	var v0: int = front_indices[0]
+	var v1: int = front_indices[1]
+	var orig_v0_pos: Vector3 = brush.vertices[v0]
+	var orig_uv_v0: Vector2 = _eval_brush_face_uv(brush, front_idx, orig_v0_pos)
+
+	# 1. move_vertex with texture_lock=true keeps v0 UV anchored
+	var delta_v: Vector3 = Vector3(0.5, 0.25, 0.0)
+	brush.move_vertex(v0, orig_v0_pos + delta_v, true)
+	var locked_uv_v0: Vector2 = _eval_brush_face_uv(brush, front_idx, brush.vertices[v0])
+	assert_almost_eq(
+		locked_uv_v0.x, orig_uv_v0.x, 0.001, "Texture Lock move_vertex should anchor U."
+	)
+	assert_almost_eq(
+		locked_uv_v0.y, orig_uv_v0.y, 0.001, "Texture Lock move_vertex should anchor V."
+	)
+
+	# 2. move_edge with texture_lock=true keeps edge UVs anchored
+	var before_edge_uv: Vector2 = _eval_brush_face_uv(brush, front_idx, brush.vertices[v1])
+	brush.move_edge(v0, v1, Vector3(-0.25, 0.5, 0.0), true)
+	var after_edge_uv: Vector2 = _eval_brush_face_uv(brush, front_idx, brush.vertices[v1])
+	assert_almost_eq(
+		after_edge_uv.x, before_edge_uv.x, 0.001, "Texture Lock move_edge should anchor U."
+	)
+	assert_almost_eq(
+		after_edge_uv.y, before_edge_uv.y, 0.001, "Texture Lock move_edge should anchor V."
+	)
+
+	# 3. extrude_face with texture_lock=true compensates newly created side faces
+	var ext_brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var ext_face_count_before: int = ext_brush.faces.size()
+	var ext_front: int = -1
+	for i: int in range(ext_brush.faces.size()):
+		if ext_brush.get_face_normal(i).dot(Vector3.BACK) > 0.99:
+			ext_front = i
+			break
+	ext_brush.extrude_face(ext_front, 1.0, true)
+	assert_gt(
+		ext_brush.faces.size(), ext_face_count_before, "Extrude should append side wall faces."
+	)
+	var any_side_compensated: bool = false
+	for i: int in range(ext_face_count_before, ext_brush.faces.size()):
+		var side_off: Vector2 = ext_brush.faces[i]["uv_offset"] as Vector2
+		if side_off.length_squared() > 0.01:
+			any_side_compensated = true
+			break
+	assert_true(
+		any_side_compensated,
+		"extrude_face with texture_lock=true should compensate side face uv_offset."
+	)
+	ext_brush.free()
+	brush.free()
+
+
+## Verifies MolotokBrushTool RMB eyedropper, UV copy, Shift+T apply, and drag face snapshots.
+func test_molotok_brush_tool_face_texturing_rmb_and_snapshots() -> void:
+	var root: Node3D = Node3D.new()
+	add_child_autofree(root)
+
+	var cam: Camera3D = Camera3D.new()
+	cam.position = Vector3(0.0, 1.0, 5.0)
+	root.add_child(cam)
+	cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
+
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	root.add_child(brush)
+
+	var front_idx: int = -1
+	var right_idx: int = -1
+	for i: int in range(brush.faces.size()):
+		var n: Vector3 = brush.get_face_normal(i)
+		if n.dot(Vector3.BACK) > 0.99:
+			front_idx = i
+		elif n.dot(Vector3.RIGHT) > 0.99:
+			right_idx = i
+
+	var custom_mat: StandardMaterial3D = StandardMaterial3D.new()
+	custom_mat.resource_name = "BrickMat"
+	brush.set_face_material(front_idx, custom_mat)
+
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	tool.set_mode(int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL))
+	var sel_nodes: Array[Node] = [brush]
+	tool.sync_selection(sel_nodes)
+
+	var picked_mats: Array[Material] = []
+	tool.active_material_changed.connect(func(m: Material) -> void: picked_mats.append(m))
+
+	# Shift+RMB eyedropper over front face center
+	var screen_pt: Vector2 = cam.unproject_position(Vector3(0.0, 1.0, 1.0))
+	var shift_rmb: InputEventMouseButton = InputEventMouseButton.new()
+	shift_rmb.button_index = MOUSE_BUTTON_RIGHT
+	shift_rmb.pressed = true
+	shift_rmb.shift_pressed = true
+	shift_rmb.position = screen_pt
+	var res_eyedrop: int = tool.handle_3d_input(cam, shift_rmb, root, null, null)
+	assert_eq(res_eyedrop, EditorPlugin.AFTER_GUI_INPUT_STOP, "Shift+RMB should be consumed.")
+	assert_true(tool.is_active(), "Shift+RMB eyedropper must not cancel the active tool.")
+	assert_eq(tool.get_active_material(), custom_mat, "Eyedropper should set active material.")
+	assert_eq(picked_mats.size(), 1, "Eyedropper should emit active_material_changed once.")
+
+	# Apply active material to right face
+	tool.select_face(right_idx, false)
+	assert_true(
+		tool.apply_active_material_to_selected_faces(),
+		"apply_active_material_to_selected_faces should succeed."
+	)
+	assert_eq(
+		brush.get_face_material(right_idx),
+		custom_mat,
+		"Selected face should receive active material."
+	)
+
+	# Shift+Alt+RMB exact UV copy from right face to front face
+	brush.set_face_uv(right_idx, Vector2(3.0, 3.0), Vector2(0.5, 0.75), 0.1)
+	var shift_alt_rmb: InputEventMouseButton = InputEventMouseButton.new()
+	shift_alt_rmb.button_index = MOUSE_BUTTON_RIGHT
+	shift_alt_rmb.pressed = true
+	shift_alt_rmb.shift_pressed = true
+	shift_alt_rmb.alt_pressed = true
+	shift_alt_rmb.position = screen_pt
+	var res_copy: int = tool.handle_3d_input(cam, shift_alt_rmb, root, null, null)
+	assert_eq(res_copy, EditorPlugin.AFTER_GUI_INPUT_STOP, "Shift+Alt+RMB should be consumed.")
+	assert_true(tool.is_active(), "Shift+Alt+RMB UV copy must not cancel the active tool.")
+	assert_eq(
+		brush.faces[front_idx]["uv_offset"],
+		Vector2(0.5, 0.75),
+		"Shift+Alt+RMB should copy exact uv_offset to target face."
+	)
+
+	# Align UV resets selected face
+	tool.select_face(front_idx, false)
+	assert_true(tool.align_selected_faces_uv(), "align_selected_faces_uv should succeed.")
+	assert_eq(brush.faces[front_idx]["uv_offset"], Vector2.ZERO, "Align UV should reset uv_offset.")
+
+	# Vertex drag with Texture Lock captures pre-drag faces snapshot and reverts cleanly
+	tool.set_texture_lock(true)
+	tool.set_mode(int(MolotokBrushTool.ToolMode.VERTEX))
+	var v_idx: int = (brush.faces[front_idx]["indices"] as PackedInt32Array)[0]
+	var orig_v_pos: Vector3 = brush.vertices[v_idx]
+	var orig_front_off: Vector2 = brush.faces[front_idx]["uv_offset"] as Vector2
+	tool._vert_dragging = true
+	tool._vert_brush = brush
+	tool._vert_idx = v_idx
+	tool._vert_old_verts = brush.vertices.duplicate()
+	tool._vert_old_faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	brush.move_vertex(v_idx, orig_v_pos + Vector3(0.5, 0.0, 0.0), true)
+	assert_ne(
+		brush.faces[front_idx]["uv_offset"],
+		orig_front_off,
+		"Texture Lock vertex move should mutate uv_offset."
+	)
+	tool._cancel_active_drag(true)
+	assert_eq(brush.vertices[v_idx], orig_v_pos, "Cancel vertex drag restores vertex pos.")
+	assert_eq(
+		brush.faces[front_idx]["uv_offset"],
+		orig_front_off,
+		"Cancel vertex drag restores pre-drag uv_offset snapshot."
+	)
+
+	# ViewportController Shift+RMB bypass check in orthogonal camera
+	var ortho_cam: Camera3D = Camera3D.new()
+	ortho_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	root.add_child(ortho_cam)
+	var vp_ctrl: MolotokViewportController = MolotokViewportController.new()
+	var vp_res: int = vp_ctrl.handle_3d_gui_input(ortho_cam, shift_rmb, false)
+	assert_eq(
+		vp_res,
+		EditorPlugin.AFTER_GUI_INPUT_PASS,
+		"MolotokViewportController must pass Shift+RMB through to BrushTool."
+	)
+	assert_false(
+		vp_ctrl.consume_short_rmb_click(),
+		"Shift+RMB must not trigger short-click tool cancellation."
+	)
+	tool.cleanup()
+
+
+## Verifies apply_material and toggle_texture_lock shortcuts, persistence, and dock controls.
+func test_molotok_shortcuts_texturing_and_dock_controls() -> void:
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+
+	var apply_ev: InputEventKey = InputEventKey.new()
+	apply_ev.pressed = true
+	apply_ev.keycode = KEY_T
+	apply_ev.shift_pressed = true
+	assert_true(
+		shortcuts.matches_event(&"apply_material", apply_ev),
+		"Shift+T should match default apply_material shortcut."
+	)
+
+	var lock_ev: InputEventKey = InputEventKey.new()
+	lock_ev.pressed = true
+	lock_ev.keycode = KEY_L
+	lock_ev.shift_pressed = true
+	assert_true(
+		shortcuts.matches_event(&"toggle_texture_lock", lock_ev),
+		"Shift+L should match default toggle_texture_lock shortcut."
+	)
+
+	var cfg_path: String = "user://test_molotok_texturing_shortcuts.cfg"
+	shortcuts.set_binding(&"apply_material", int(KEY_U), true, false, false)
+	shortcuts.set_binding(&"toggle_texture_lock", int(KEY_K), false, false, true)
+	assert_eq(shortcuts.save_to_config(cfg_path), OK, "Saving rebound texturing shortcuts works.")
+
+	var reloaded: MolotokShortcuts = MolotokShortcuts.new()
+	assert_eq(reloaded.load_from_config(cfg_path), OK, "Reloading texturing shortcuts works.")
+	assert_eq(
+		reloaded.format_shortcut(&"apply_material"),
+		"Ctrl+U",
+		"Reloaded apply_material should be Ctrl+U."
+	)
+	assert_eq(
+		reloaded.format_shortcut(&"toggle_texture_lock"),
+		"Alt+K",
+		"Reloaded toggle_texture_lock should be Alt+K."
+	)
+	DirAccess.remove_absolute(cfg_path)
+
+	var dock: MolotokDock = MolotokDock.new()
+	add_child_autofree(dock)
+	assert_not_null(dock._texture_lock_check, "Dock toolbar should create Texture Lock CheckBox.")
+	assert_not_null(dock._apply_material_btn, "Face bar should create Apply Material button.")
+	assert_not_null(dock._align_uv_btn, "Face bar should create Align UV button.")
+	assert_false(dock.is_texture_lock_enabled(), "Texture Lock should default to unchecked.")
+
+	dock.set_texture_lock_ui(true)
+	assert_true(dock.is_texture_lock_enabled(), "set_texture_lock_ui(true) should check toggle.")
+
+	var test_mat: StandardMaterial3D = StandardMaterial3D.new()
+	dock.set_active_material_ui(test_mat)
+	assert_eq(dock.get_active_material(), test_mat, "Dock should store synced active material.")
+
+	for mode: int in [
+		int(MolotokBrushTool.ToolMode.VERTEX),
+		int(MolotokBrushTool.ToolMode.EDGE),
+		int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL),
+	]:
+		dock.set_brush_mode_ui(mode)
+		assert_true(
+			dock._texture_lock_check.visible,
+			"Texture Lock toggle must stay visible across Vertex, Edge, and Face modes."
+		)
+
+	dock.update_shortcut_tooltips(reloaded)
+	assert_true(
+		dock._apply_material_btn.tooltip_text.contains("Ctrl+U"),
+		"Apply Material tooltip should reflect rebound shortcut."
+	)
+	assert_true(
+		dock._texture_lock_check.tooltip_text.contains("Alt+K"),
+		"Texture Lock tooltip should reflect rebound shortcut."
+	)
+
+
+## Evaluates planar UV on [param brush] face [param face_idx] at local point [param pt].
+func _eval_brush_face_uv(brush: MolotokBrush, face_idx: int, pt: Vector3) -> Vector2:
+	var f_dict: Dictionary = brush.faces[face_idx]
+	var norm: Vector3 = brush.get_face_normal(face_idx)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
+	var uv: Vector2 = Vector2(pt.dot(axes[0]), pt.dot(axes[1]))
+	var uv_rot: float = float(f_dict.get("uv_rotation", 0.0))
+	if absf(uv_rot) > 1e-6:
+		uv = uv.rotated(uv_rot)
+	var uv_scale: Vector2 = f_dict.get("uv_scale", Vector2.ONE) as Vector2
+	var uv_offset: Vector2 = f_dict.get("uv_offset", Vector2.ZERO) as Vector2
+	return uv * uv_scale + uv_offset
 
 
 ## Verifies drop_to_floor shortcut default binding, label formatting, and ConfigFile persistence.

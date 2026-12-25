@@ -2,31 +2,28 @@
 class_name ChapterScreen
 extends Control
 
-## Preloaded loading screen scene to manage background streaming.
-const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.tscn")
+## Scene path loaded on demand to manage background streaming.
+const LOADING_SCREEN_SCENE_PATH: String = "res://ui/loading_screen_anim.tscn"
 
 ## Fallback thumbnail texture used when a [ChapterData] entry has no image assigned.
 const FALLBACK_CHAPTER_THUMBNAIL: Texture2D = preload("res://assets/Bella_SDK_Logo.svg")
 
-## Optional gitignored chapter preview images keyed by chapter display name.
-const OPTIONAL_CHAPTER_IMAGE_PATHS: Dictionary[String, String] = {
-	"Gameplay Sandbox": "res://assets/images/chapter_imgs/TestBED.png",
-	"Visual Showcase": "res://assets/images/chapter_imgs/VisTEST.png",
-	"Procedural Labyrinth": "res://assets/images/chapter_imgs/ProceduralTEST.png",
-}
-
-## Base directory for optional gitignored Kenney Steam Controller input prompt icons.
-const OPTIONAL_PLAY_ICON_DIR: String = "res://assets/kenney_input-prompts_1.5/Steam Controller/"
-
-## Optional gitignored play icon texture for chapter card overlays.
-const OPTIONAL_PLAY_ICON_PATH: String = (
-	OPTIONAL_PLAY_ICON_DIR + "Default/steam_button_start_icon.png"
+## Optional production play icon texture assigned to chapter cards when installed.
+const PLAY_ICON_PATH: String = (
+	"res://assets/kenney_input-prompts_1.5/"
+	+ "Steam Controller/Default/steam_button_start_icon.png"
 )
 
-## Optional gitignored play overlay SVG texture for chapter card overlays.
-const OPTIONAL_PLAY_OVERLAY_PATH: String = (
-	OPTIONAL_PLAY_ICON_DIR + "Vector/steam_button_start_icon.svg"
+## Optional production vector play overlay texture assigned when installed.
+const PLAY_OVERLAY_ICON_PATH: String = (
+	"res://assets/kenney_input-prompts_1.5/" + "Steam Controller/Vector/steam_button_start_icon.svg"
 )
+
+## Procedural fallback card color used when a chapter has no installed preview image.
+const FALLBACK_CHAPTER_COLOR: Color = Color(0.14, 0.16, 0.2, 1.0)
+
+## Procedural fallback card texture size in pixels.
+const FALLBACK_CHAPTER_SIZE: Vector2i = Vector2i(320, 180)
 
 ## Stores the currently active instance of this screen.
 static var active_instance: Control = null
@@ -76,12 +73,22 @@ func _ready() -> void:
 	print("ChapterScreen: _ready() initializing chapter menu screen.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	active_instance = self
-	_apply_optional_chapter_visuals()
 	chapter_button_template.hide()
 	play_button.pressed.connect(_on_play_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 
-	var visible_chapters: Array[ChapterData] = get_visible_chapters()
+	var has_full_assets: bool = _has_full_production_assets()
+	var optional_play_icon: Texture2D = null
+	var optional_overlay_icon: Texture2D = null
+	if has_full_assets:
+		optional_play_icon = AssetResolver.try_load(PLAY_ICON_PATH, &"chapter_screen") as Texture2D
+		optional_overlay_icon = (
+			AssetResolver.try_load(PLAY_OVERLAY_ICON_PATH, &"chapter_screen") as Texture2D
+		)
+
+	var visible_chapters: Array[ChapterData] = get_visible_chapters(
+		OS.is_debug_build(), has_full_assets
+	)
 	var first_chapter_btn: HorrorButton = null
 	for i: int in range(visible_chapters.size()):
 		var chapter: ChapterData = visible_chapters[i]
@@ -90,15 +97,21 @@ func _ready() -> void:
 			continue
 		item.show()
 
-		var btn: HorrorButton = item.get_node("HorrorButton") as HorrorButton
-		var label: Label = item.get_node("ChapterTitle") as Label
+		var btn: HorrorButton = item.get_node_or_null("HorrorButton") as HorrorButton
+		var label: Label = item.get_node_or_null("ChapterTitle") as Label
 
 		if is_instance_valid(label):
 			label.text = str(i + 1) + ". " + tr(chapter.chapter_name)
 			_card_labels.append(label)
 			_card_chapters.append(chapter)
 		if is_instance_valid(btn):
-			btn.setup_chapter_card(chapter)
+			if is_instance_valid(optional_play_icon):
+				btn.play_icon = optional_play_icon
+			var overlay_node: TextureRect = btn.get_node_or_null("PlayOverlay") as TextureRect
+			if is_instance_valid(overlay_node) and is_instance_valid(optional_overlay_icon):
+				overlay_node.texture = optional_overlay_icon
+			var card_tex: Texture2D = resolve_chapter_texture(chapter, has_full_assets)
+			btn.setup_chapter_card(chapter, card_tex)
 			btn.mouse_entered.connect(_on_chapter_hovered.bind(chapter))
 			btn.mouse_exited.connect(_on_chapter_unhovered)
 			btn.focus_entered.connect(_on_chapter_hovered.bind(chapter))
@@ -119,54 +132,42 @@ func _ready() -> void:
 		first_chapter_btn.grab_focus()
 
 
-## Returns the chapters eligible for display, filtering out dev-only entries in release builds.
-func get_visible_chapters(include_dev_only: bool = OS.is_debug_build()) -> Array[ChapterData]:
+## Returns true when the optional full production asset archive is installed.
+func _has_full_production_assets() -> bool:
+	return DevTestbedLoader.has_full_production_assets()
+
+
+## Returns chapters eligible for display, composing dev_only and production-asset gates.
+func get_visible_chapters(
+	include_dev_only: bool = OS.is_debug_build(),
+	include_production_only: bool = _has_full_production_assets(),
+) -> Array[ChapterData]:
 	var visible_chapters: Array[ChapterData] = []
 	for chapter: ChapterData in chapters:
 		if chapter == null:
 			continue
 		if chapter.dev_only and not include_dev_only:
 			continue
+		if chapter.requires_full_production_assets and not include_production_only:
+			continue
 		visible_chapters.append(chapter)
 	return visible_chapters
 
 
-## Returns [param chapter]'s thumbnail texture, or a guaranteed fallback when unset.
-func resolve_chapter_texture(chapter: ChapterData) -> Texture2D:
+## Resolves [param chapter]'s preview texture or returns [constant FALLBACK_CHAPTER_THUMBNAIL].
+func resolve_chapter_texture(
+	chapter: ChapterData,
+	include_production_assets: bool = _has_full_production_assets(),
+) -> Texture2D:
 	if chapter != null and chapter.image != null:
 		return chapter.image
-	return FALLBACK_CHAPTER_THUMBNAIL
-
-
-## Hydrates optional gitignored chapter preview images and play icons when present on disk.
-func _apply_optional_chapter_visuals() -> void:
-	for chapter: ChapterData in chapters:
-		if not is_instance_valid(chapter) or chapter.image != null:
-			continue
-		if OPTIONAL_CHAPTER_IMAGE_PATHS.has(chapter.chapter_name):
-			var img_path: String = OPTIONAL_CHAPTER_IMAGE_PATHS[chapter.chapter_name]
-			var loaded: Resource = AssetResolver.try_load(img_path, &"chapter_screen_visuals")
-			if loaded is Texture2D:
-				chapter.image = loaded as Texture2D
-
-	if is_instance_valid(chapter_button_template):
-		var tpl_btn: HorrorButton = (
-			chapter_button_template.get_node_or_null("HorrorButton") as HorrorButton
+	if chapter != null and include_production_assets and not chapter.image_path.is_empty():
+		var loaded: Texture2D = (
+			AssetResolver.try_load(chapter.image_path, &"chapter_screen") as Texture2D
 		)
-		if is_instance_valid(tpl_btn):
-			if tpl_btn.play_icon == null:
-				var icon_res: Resource = AssetResolver.try_load(
-					OPTIONAL_PLAY_ICON_PATH, &"chapter_screen_visuals"
-				)
-				if icon_res is Texture2D:
-					tpl_btn.play_icon = icon_res as Texture2D
-			var overlay: TextureRect = tpl_btn.get_node_or_null("PlayOverlay") as TextureRect
-			if is_instance_valid(overlay) and overlay.texture == null:
-				var overlay_res: Resource = AssetResolver.try_load(
-					OPTIONAL_PLAY_OVERLAY_PATH, &"chapter_screen_visuals"
-				)
-				if overlay_res is Texture2D:
-					overlay.texture = overlay_res as Texture2D
+		if is_instance_valid(loaded):
+			return loaded
+	return FALLBACK_CHAPTER_THUMBNAIL
 
 
 ## Cleans up static active instance reference upon scene exit.
@@ -214,7 +215,7 @@ func _on_chapter_selected(chapter: ChapterData) -> void:
 	selected_chapter = chapter
 	desc_title.text = tr(chapter.chapter_name)
 	desc_text.text = tr(chapter.description)
-	background.texture = resolve_chapter_texture(chapter)
+	background.texture = resolve_chapter_texture(chapter, _has_full_production_assets())
 
 
 ## Selects the chapter card on click.
@@ -243,7 +244,8 @@ func _on_play_pressed() -> void:
 	if is_instance_valid(parent) and parent.has_method(&"prepare_for_level_transition"):
 		await parent.call(&"prepare_for_level_transition")
 
-	var raw_loader: Node = LOADING_SCREEN_SCENE.instantiate()
+	var loading_scene: PackedScene = ResourceLoader.load(LOADING_SCREEN_SCENE_PATH) as PackedScene
+	var raw_loader: Node = loading_scene.instantiate() if is_instance_valid(loading_scene) else null
 	if raw_loader is LoadingScreen:
 		var loader: LoadingScreen = raw_loader as LoadingScreen
 		loader.level_scene_path = selected_chapter.scene_path
@@ -305,7 +307,7 @@ func _on_image_gui_input(event: InputEvent, chapter: ChapterData) -> void:
 func _on_chapter_hovered(chapter: ChapterData) -> void:
 	print("ChapterScreen: Hovered over chapter: ", chapter.chapter_name)
 	_hovered_chapter = chapter
-	background.texture = resolve_chapter_texture(chapter)
+	background.texture = resolve_chapter_texture(chapter, _has_full_production_assets())
 	desc_title.text = tr(chapter.chapter_name)
 	desc_text.text = tr(chapter.description)
 
@@ -315,6 +317,8 @@ func _on_chapter_unhovered() -> void:
 	print("ChapterScreen: Unhovered chapter card.")
 	_hovered_chapter = null
 	if is_instance_valid(selected_chapter):
-		background.texture = resolve_chapter_texture(selected_chapter)
+		background.texture = resolve_chapter_texture(
+			selected_chapter, _has_full_production_assets()
+		)
 		desc_title.text = tr(selected_chapter.chapter_name)
 		desc_text.text = tr(selected_chapter.description)

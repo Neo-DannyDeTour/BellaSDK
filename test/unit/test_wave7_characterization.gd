@@ -158,6 +158,67 @@ func test_citadel_core_contracts() -> void:
 	assert_eq(core.pause_time, 4.0)
 
 
+## Verifies citadel_core.tscn omits BackBufferCopy and OuterLiquidShell has no screen_texture.
+func test_citadel_core_no_back_buffer_copy_and_no_screen_texture() -> void:
+	var core: CitadelCore = CITADEL_CORE_SCENE.instantiate() as CitadelCore
+	assert_not_null(core)
+	add_child_autofree(core)
+
+	assert_null(
+		core.get_node_or_null("BackBufferCopy"),
+		"citadel_core.tscn must not include an unused 2D BackBufferCopy node."
+	)
+	for child: Node in core.find_children("*", "BackBufferCopy", true, false):
+		fail_test("Unexpected BackBufferCopy descendant in citadel_core.tscn: %s" % child.name)
+
+	var shell_mesh: MeshInstance3D = core.get_node_or_null("OuterLiquidShell") as MeshInstance3D
+	assert_not_null(shell_mesh)
+	if shell_mesh == null:
+		return
+
+	var mat: ShaderMaterial = shell_mesh.get_active_material(0) as ShaderMaterial
+	assert_not_null(mat)
+	if mat == null:
+		return
+
+	var shader: Shader = mat.shader
+	assert_not_null(shader)
+	if shader == null:
+		return
+
+	assert_eq(shader.get_mode(), Shader.MODE_SPATIAL)
+	assert_false(
+		shader.code.contains("hint_screen_texture"),
+		"OuterLiquidShell.gdshader must not declare hint_screen_texture."
+	)
+	assert_false(
+		shader.code.contains("get_ripples_height"),
+		"OuterLiquidShell.gdshader should compute analytic gradients without get_ripples_height."
+	)
+
+	var uniform_names: Dictionary[String, bool] = {}
+	for entry_raw: Variant in shader.get_shader_uniform_list():
+		if entry_raw is Dictionary:
+			var entry: Dictionary = entry_raw
+			var name_raw: Variant = entry.get("name", "")
+			if name_raw is String:
+				var uniform_name: String = name_raw
+				uniform_names[uniform_name] = true
+
+	assert_false(
+		uniform_names.has("refraction_strength"),
+		"OuterLiquidShell.gdshader must not declare refraction_strength."
+	)
+	assert_false(
+		uniform_names.has("blur_amount"), "OuterLiquidShell.gdshader must not declare blur_amount."
+	)
+	assert_true(uniform_names.has("base_color"))
+	assert_true(uniform_names.has("ripple_grid_size"))
+	assert_true(uniform_names.has("ripple_frequency"))
+	assert_true(uniform_names.has("ripple_speed"))
+	assert_true(uniform_names.has("ripple_strength"))
+
+
 ## Verifies [CrabShell] initial hidden state and drop trigger activation.
 func test_crab_shell_contracts() -> void:
 	var shell: CrabShell = CRAB_SHELL_SCENE.instantiate() as CrabShell

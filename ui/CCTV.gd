@@ -136,6 +136,9 @@ var _screen_is_visible: bool = false
 ## Lifecycle teardown restoring modified environment states and feeds.
 func _exit_tree() -> void:
 	print("CCTV: Restoring environment states on exit tree.")
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(screen_notifier):
 		if screen_notifier.screen_entered.is_connected(_on_screen_entered):
 			screen_notifier.screen_entered.disconnect(_on_screen_entered)
@@ -196,8 +199,11 @@ func _ready() -> void:
 
 	_update_tutorial_text()
 
-	if is_instance_valid(tutorial_label):
-		tutorial_label.visible = false
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+
+	_sync_tutorial_label_visibility()
 
 	if not camera_locations.is_empty():
 		_set_camera(0)
@@ -310,7 +316,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	var zoom_dir: float = _get_zoom_step_direction(event)
+	var zoom_dir: float = InspectionInput.get_zoom_step_direction(event)
 	if not is_zero_approx(zoom_dir):
 		target_fov -= zoom_speed * zoom_dir
 		get_viewport().set_input_as_handled()
@@ -327,33 +333,6 @@ func _input(event: InputEvent) -> void:
 				print("CCTV: Zooming camera OUT.")
 				target_fov += zoom_speed
 				get_viewport().set_input_as_handled()
-
-
-## Returns +1.0 for zoom-in, -1.0 for zoom-out, or 0.0 for unrelated keyboard/gamepad events.
-func _get_zoom_step_direction(event: InputEvent) -> float:
-	if event.is_echo():
-		return 0.0
-	if event.is_action_pressed(&"ui_page_up"):
-		return 1.0
-	if event.is_action_pressed(&"ui_page_down"):
-		return -1.0
-	if event is InputEventKey and event.is_pressed():
-		var key_ev: InputEventKey = event as InputEventKey
-		var code: Key = (
-			key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
-		)
-		if code == KEY_EQUAL or code == KEY_PLUS or code == KEY_KP_ADD or code == KEY_BRACKETRIGHT:
-			return 1.0
-		if code == KEY_MINUS or code == KEY_KP_SUBTRACT or code == KEY_BRACKETLEFT:
-			return -1.0
-	elif event is InputEventJoypadButton:
-		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
-		if joy_ev.pressed:
-			if joy_ev.button_index == JOY_BUTTON_RIGHT_SHOULDER:
-				return 1.0
-			if joy_ev.button_index == JOY_BUTTON_LEFT_SHOULDER:
-				return -1.0
-	return 0.0
 
 
 ## Overrides camera environment to permanently disable heavy render passes.
@@ -425,8 +404,7 @@ func _on_interacted(body: Node) -> void:
 	_idle_timer = 0.0
 
 	_update_tutorial_text()
-	if is_instance_valid(tutorial_label):
-		tutorial_label.visible = true
+	_sync_tutorial_label_visibility()
 
 	if disable_global_volumetrics and is_instance_valid(world_env):
 		if is_instance_valid(world_env.compositor):
@@ -454,8 +432,7 @@ func _stop_controlling() -> void:
 	is_controlling = false
 	_interaction_cooldown = 0.3
 
-	if is_instance_valid(tutorial_label):
-		tutorial_label.visible = false
+	_sync_tutorial_label_visibility()
 
 	if disable_global_volumetrics and is_instance_valid(world_env):
 		if is_instance_valid(_stored_compositor):
@@ -602,6 +579,34 @@ func _on_screen_exited() -> void:
 	if not is_controlling and is_instance_valid(camera_vp):
 		camera_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_sync_process_state()
+
+
+## Returns whether onscreen tutorial hints are enabled in [GlobalSettings].
+func _should_show_tutorials() -> bool:
+	if is_instance_valid(GlobalSettings):
+		return GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_SHOW_TUTORIALS,
+			SettingsSchema.DEFAULT_SHOW_TUTORIALS
+		)
+	return SettingsSchema.DEFAULT_SHOW_TUTORIALS
+
+
+## Synchronizes [member tutorial_label] visibility with active control and tutorial setting.
+func _sync_tutorial_label_visibility() -> void:
+	if is_instance_valid(tutorial_label):
+		tutorial_label.visible = is_controlling and _should_show_tutorials()
+
+
+## Updates [member tutorial_label] visibility live when Gameplay/show_tutorials changes.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if (
+		section == SettingsSchema.SECTION_GAMEPLAY
+		and key == SettingsSchema.KEY_SHOW_TUTORIALS
+		and value is bool
+	):
+		if is_instance_valid(tutorial_label):
+			tutorial_label.visible = is_controlling and (value as bool)
 
 
 ## Enables [method _process] only while controlled, on screen, or cooling down.
