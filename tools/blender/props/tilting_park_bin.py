@@ -1,6 +1,6 @@
 """Procedural Tilting Park Bin on Tubular Steel Hairpin Frame (0.72m).
 
-Matches reference /home/dkd/Desktop/Refs/IMG_20261125_170206.jpg:
+Matches reference refs/IMG_20261125_170206.jpg:
 - Tapered open-top cylindrical weathered dusty slate-blue-gray painted steel drum
 - Two bent tubular steel hairpin A-frame side legs with ground crossbars & foot pads
 - Side pivot axle sleeves + hex bolt caps connecting drum to frame
@@ -31,7 +31,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / "tilting_park_bin_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / "tilting_park_bin_normal.png"
 ORM_PATH: Path = ASSET_DIR / "tilting_park_bin_orm.png"
-REF_IMAGE: str = "/home/dkd/Desktop/Refs/IMG_20261125_170206.jpg"
+REF_IMAGE: str = "refs/IMG_20261125_170206.jpg"
 
 MAT_PAINTED_METAL: Path = REPO_ROOT / "assets" / "materials" / "painted_industrial_metal" / "textures"
 MAT_RUSTED_STEEL: Path = REPO_ROOT / "assets" / "materials" / "rusted_steel" / "textures"

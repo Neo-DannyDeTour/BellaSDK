@@ -1,8 +1,8 @@
 """Procedural Soviet Street Lamp Post with Gooseneck & Cobra-Head Luminaire (5.80m H).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-11-04_03-40.png
-- /home/dkd/Downloads/hl2_refs/2026-11-05_19-39_2.png
+- hl2_refs/2026-11-04_03-40.png
+- hl2_refs/2026-11-05_19-39_2.png
 
 Features:
 - Square bolted steel base flange plate (min_y = 0) with 4 anchor bolts
@@ -42,7 +42,7 @@ CFG: dict = {
     "node_name": "SovietStreetLamp",
     "mat_name": "M_SovietStreetLamp",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-11-04_03-40.png",
+    "ref_image": "hl2_refs/2026-11-04_03-40.png",
     "tri_budget": 1400,
     "body": "static",
     "seed": 110403,

@@ -1062,27 +1062,6 @@ func bridge_edges(edges: Array[Vector2i], mat: Material = null) -> Dictionary:
 	return res
 
 
-## Converts a legacy [MolotokWallBrush] into a B-Rep [MolotokBrush] preserving transform.
-static func from_wall_brush(wall: MolotokWallBrush) -> MolotokBrush:
-	if not is_instance_valid(wall):
-		return null
-	wall.rebuild_mesh()
-	var mesh_inst: MeshInstance3D = wall.get_node_or_null("BrushMesh") as MeshInstance3D
-	if not is_instance_valid(mesh_inst) or not is_instance_valid(mesh_inst.mesh):
-		return null
-	var mat: Material = (
-		wall.wall_material
-		if is_instance_valid(wall.wall_material)
-		else MolotokWallBrush.DEFAULT_WALL_MATERIAL
-	)
-	var brush: MolotokBrush = from_mesh(mesh_inst.mesh, mat)
-	if not is_instance_valid(brush):
-		return null
-	brush.name = wall.name if not String(wall.name).is_empty() else &"MolotokBrush"
-	brush.transform = wall.transform
-	return brush
-
-
 ## Imports any [Mesh] into a [MolotokBrush], welding at 0.001m and merging coplanar triangles.
 static func from_mesh(mesh: Mesh, mat: Material = null) -> MolotokBrush:
 	if not is_instance_valid(mesh) or mesh.get_surface_count() == 0:

@@ -1,6 +1,6 @@
 """Procedural Railway 3-Lens Semaphore Signal (3.20m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-20.png:
+Matches reference hl2_refs/2026-10-30_18-20.png:
 - Cast concrete plinth base (grounded min_y = 0) + bolted steel flange plate
 - Tall weathered dark steel H-beam mast with relay junction box & conduit
 - Steel maintenance grating platform with tubular safety guardrail
@@ -33,7 +33,7 @@ from tools.blender.common.street_prop import (  # noqa: E402
     ry,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-20.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-20.png"
 TARGET_H: float = 3.20
 
 

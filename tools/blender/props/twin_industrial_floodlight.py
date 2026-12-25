@@ -1,6 +1,6 @@
 """Procedural Twin Industrial Floodlight (0.38m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-43_2.png:
+Matches reference hl2_refs/2026-10-30_18-43_2.png:
 - Hexagonal/chamfered dark cast-metal wall junction box with 4 front bolt bosses
 - Twin angled swivel yokes & knuckle joints aimed outward & downward
 - Twin ribbed cast-metal parabolic lamp housings with beveled bezels & frosted glass lenses
@@ -28,7 +28,7 @@ CFG: dict = {
     "node_name": "TwinIndustrialFloodlight",
     "mat_name": "M_TwinIndustrialFloodlight",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-30_18-43_2.png",
+    "ref_image": "hl2_refs/2026-10-30_18-43_2.png",
     "tri_budget": 1400,
     "body": "static",
     "seed": 18432,
