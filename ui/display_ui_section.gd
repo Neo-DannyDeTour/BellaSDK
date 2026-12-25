@@ -65,6 +65,13 @@ func _ready() -> void:
 	_connect_signals()
 
 
+## Disconnects live settings listeners when removed from the scene tree.
+func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+
+
 ## Populates [OptionButton] items for typography fonts.
 func _populate_dropdowns() -> void:
 	print("UI: Populating font options dropdown.")
@@ -121,6 +128,10 @@ func _connect_signals() -> void:
 	if is_instance_valid(font_option):
 		font_option.item_selected.connect(_on_font_selected)
 
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+
 
 ## Reads display, UI, and FOV preferences from [GlobalSettings] silently.
 func load_settings() -> void:
@@ -144,9 +155,12 @@ func load_settings() -> void:
 
 	if is_instance_valid(font_option):
 		var saved_font_idx: int = GlobalSettings.get_setting_int(
-			"Settings", "font_mode", DEFAULT_FONT_MODE
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FONT_MODE,
+			SettingsSchema.DEFAULT_FONT_MODE
 		)
-		font_option.selected = saved_font_idx
+		if saved_font_idx >= 0 and saved_font_idx < font_option.get_item_count():
+			font_option.select(saved_font_idx)
 
 
 ## Handles slider and typed FOV adjustments.
@@ -209,13 +223,35 @@ func _apply_ui_scale(scale_val: float) -> void:
 
 ## Handles font override selection changes from the dropdown menu.
 func _on_font_selected(index: int) -> void:
-	var current: int = GlobalSettings.get_setting_int("Settings", "font_mode", DEFAULT_FONT_MODE)
+	var current: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_SETTINGS,
+		SettingsSchema.KEY_FONT_MODE,
+		SettingsSchema.DEFAULT_FONT_MODE
+	)
 	if current == index:
 		return
 
 	print("UI: Player selected font dropdown index: ", index)
-	GlobalSettings.save_setting("Settings", "font_mode", index)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_SETTINGS, SettingsSchema.KEY_FONT_MODE, index
+	)
 	_apply_font_settings()
+
+
+## Synchronizes typography dropdowns when updated from another panel or console.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section != SettingsSchema.SECTION_SETTINGS or key != SettingsSchema.KEY_FONT_MODE:
+		return
+	if not (value is int or value is float):
+		return
+	var font_idx: int = int(value)
+	if (
+		is_instance_valid(font_option)
+		and font_idx >= 0
+		and font_idx < font_option.get_item_count()
+		and font_option.selected != font_idx
+	):
+		font_option.select(font_idx)
 
 
 ## Broadcasts font override mode changes across the [Events] bus.
@@ -238,34 +274,10 @@ func _apply_font_scale_settings(scale_val: float) -> void:
 	Events.font_scale_changed.emit(scale_val)
 
 
-## Updates the font sizes across common [Control] types using active theme.
+## Updates the font sizes across standard [Control] types via [Events].
 func apply_font_scale_to_theme(scale_factor: float) -> void:
 	print("UI: Rescaling base theme font sizes with factor: ", scale_factor)
-	var target_theme: Theme = theme
-	if not is_instance_valid(target_theme):
-		target_theme = ThemeDB.get_project_theme()
-	if not is_instance_valid(target_theme):
-		target_theme = ThemeDB.get_default_theme()
-	if not is_instance_valid(target_theme):
-		push_warning("UI: No valid Theme found to scale.")
+	if is_instance_valid(Events):
+		Events.apply_font_scale_to_active_themes(scale_factor, theme)
 		return
-
-	var base_default_int: int = 16
-	if BASE_FONT_SIZES.has("default"):
-		var raw_default: Variant = BASE_FONT_SIZES["default"]
-		if raw_default is int:
-			base_default_int = raw_default
-	var base_default: float = float(base_default_int)
-	var def_size: int = roundi(base_default * scale_factor)
-	target_theme.default_font_size = def_size
-
-	for type_name: String in BASE_FONT_SIZES:
-		if type_name == "default":
-			continue
-		var raw_size: Variant = BASE_FONT_SIZES[type_name]
-		var base_size_int: int = 14
-		if raw_size is int:
-			base_size_int = raw_size
-		var base_size: float = float(base_size_int)
-		var new_size: int = roundi(base_size * scale_factor)
-		target_theme.set_font_size("font_size", type_name, new_size)
+	push_warning("UI: Events autoload unavailable for font scaling.")

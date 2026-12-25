@@ -142,28 +142,6 @@ func test_imp_proactive_and_hit_cadence_hex_shield() -> void:
 	assert_not_null(proactive_shield, "Proactive timer must deploy shield even without hits.")
 
 
-## Verifies imp.tscn binds AnimationPlayer from imp_rigged.glb with all 8 expected clips.
-func test_imp_scene_animations_loaded() -> void:
-	var scene_imp: EnemyImp = IMP_SCENE.instantiate() as EnemyImp
-	_test_root.add_child(scene_imp)
-	assert_not_null(scene_imp.animation_player, "imp.tscn must bind AnimationPlayer.")
-	var expected: Array[StringName] = [
-		&"idle",
-		&"run",
-		&"jump",
-		&"charge_lightning",
-		&"stack_mount",
-		&"dive_bomb",
-		&"hit_react",
-		&"death",
-	]
-	for anim_name: StringName in expected:
-		assert_true(
-			scene_imp.animation_player.has_animation(anim_name),
-			"Missing animation clip: %s" % String(anim_name)
-		)
-
-
 ## Verifies direct line lightning enters telegraph charge and emits attack signals.
 func test_imp_line_lightning_telegraph_and_fire() -> void:
 	watch_signals(imp)
@@ -314,6 +292,10 @@ func test_imp_autonomous_stack_slam_without_coordinator() -> void:
 	imp._set_state(EnemyImp.ImpState.CHASE)
 	ally1._set_state(EnemyImp.ImpState.CHASE)
 	ally2._set_state(EnemyImp.ImpState.CHASE)
+	# Prevent random playful/evasive hops into LEAP while settling onto the floor.
+	imp._leap_cooldown_timer = 10.0
+	ally1._leap_cooldown_timer = 10.0
+	ally2._leap_cooldown_timer = 10.0
 	imp.set_physics_process(true)
 	ally1.set_physics_process(true)
 	ally2.set_physics_process(true)

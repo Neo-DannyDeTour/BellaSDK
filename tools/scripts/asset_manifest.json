@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "External full-asset archives for BellaSDK (commissioned 3D models, textures, and audio).",
+  "google_drive_folder": "https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link",
+  "archives": [
+    {
+      "name": "bellasdk-full-assets",
+      "description": "Complete commissioned assets archive (>4GB). Set URL here or override via --manifest-url / --archive-url / BELLASDK_ASSET_ARCHIVE_URL.",
+      "url": "",
+      "sha256": "",
+      "format": "zip",
+      "extract_to": "."
+    }
+  ]
+}

@@ -86,11 +86,11 @@ var _rebuild_queued: bool = false
 
 ## Initializes base [Ladder] trigger, resolves mesh assets, and builds MultiMesh geometry.
 func _ready() -> void:
+	_ensure_multimesh_nodes()
 	_sync_ladder_size()
 	super._ready()
 	set_process(false)
 	set_physics_process(false)
-	_ensure_multimesh_nodes()
 	_resolve_default_meshes()
 	_rebuild_ladder()
 
@@ -111,8 +111,18 @@ func _request_rebuild() -> void:
 	_rebuild_ladder.call_deferred()
 
 
-## Ensures required [MultiMeshInstance3D] and static backing collider nodes exist.
+## Ensures required [MultiMeshInstance3D], trigger collider, and static backing collider exist.
 func _ensure_multimesh_nodes() -> void:
+	collision_mask |= CollisionLayers.MASK_PLAYER
+	var trigger_col: CollisionShape3D = get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if not is_instance_valid(trigger_col):
+		trigger_col = CollisionShape3D.new()
+		trigger_col.name = "CollisionShape3D"
+		trigger_col.shape = BoxShape3D.new()
+		add_child(trigger_col)
+	elif not (trigger_col.shape is BoxShape3D):
+		trigger_col.shape = BoxShape3D.new()
+
 	_rails_mm = _get_or_create_multimesh("RailsMultiMesh")
 	_rungs_mm = _get_or_create_multimesh("RungsMultiMesh")
 	_brackets_mm = _get_or_create_multimesh("BracketsMultiMesh")
