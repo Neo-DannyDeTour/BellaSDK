@@ -81,9 +81,9 @@
     },
     "res://levels/testbed_loader.tscn": {
       "root_children": 1,
-      "objects": 960,
-      "resources": 600,
-      "reason": "Pre-existing: auto-launches LoadingScreen under root and retains threaded objects/resources across teardown."
+      "objects": 1800,
+      "resources": 1050,
+      "reason": "Pre-existing: auto-launches LoadingScreen under root and retains threaded game_test.tscn baked ArrayMesh objects/resources across teardown."
     },
     "res://levels/testbed_mannequin_attractor.tscn": {
       "objects": 40,
