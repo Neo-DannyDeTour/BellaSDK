@@ -63,8 +63,13 @@ extends StaticBody3D
 ## Perspective camera rendering the security feed inside [member camera_vp].
 @onready var cctv_camera: Camera3D = $CCTVViewport/CCTVCamera
 
-## UI label presenting terminal controls and active camera indices.
+## UI label presenting terminal controls and keybind hints.
 @onready var tutorial_label: Label = $CCTVViewport/CanvasLayer/MarginContainer/TutorialLabel
+
+## UI label presenting active camera index or no-signal status.
+@onready var status_label: Label = (
+	get_node_or_null("CCTVViewport/CanvasLayer/StatusMarginContainer/StatusLabel") as Label
+)
 
 # --------------------------------------
 # RUNTIME STATE
@@ -139,6 +144,9 @@ func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(UIFocusManager):
+		if UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.disconnect(_on_input_modality_changed)
 	if is_instance_valid(screen_notifier):
 		if screen_notifier.screen_entered.is_connected(_on_screen_entered):
 			screen_notifier.screen_entered.disconnect(_on_screen_entered)
@@ -197,16 +205,22 @@ func _ready() -> void:
 		_configure_cctv_camera_cull_mask()
 		_force_clear_environment()
 
+	_update_status_text()
 	_update_tutorial_text()
 
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	if is_instance_valid(UIFocusManager):
+		if not UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.connect(_on_input_modality_changed)
 
 	_sync_tutorial_label_visibility()
+	_sync_status_label_visibility()
 
-	if not camera_locations.is_empty():
-		_set_camera(0)
+	var valid_indices: Array[int] = _get_valid_camera_indices()
+	if not valid_indices.is_empty():
+		_set_camera(valid_indices[0])
 
 	_sync_process_state()
 
@@ -261,8 +275,9 @@ func _process(delta: float) -> void:
 		_process_idle_screen(delta)
 		return
 
-	_pan_camera(delta)
-	_handle_zoom(delta)
+	if _has_valid_cameras():
+		_pan_camera(delta)
+		_handle_zoom(delta)
 
 	_update_timer += delta
 	var frame_time: float = 1.0 / cctv_fps
@@ -369,28 +384,82 @@ func _force_clear_environment() -> void:
 	cctv_env.ssr_enabled = false
 
 
+## Returns indices of valid [Node3D] entries in [member camera_locations].
+func _get_valid_camera_indices() -> Array[int]:
+	var valid_indices: Array[int] = []
+	for idx: int in range(camera_locations.size()):
+		if is_instance_valid(camera_locations[idx]):
+			valid_indices.append(idx)
+	return valid_indices
+
+
+## Returns true when at least one valid camera marker is connected.
+func _has_valid_cameras() -> bool:
+	return not _get_valid_camera_indices().is_empty()
+
+
+## Resolves the modality-aware exit prompt label for the interact action.
+func _get_exit_action_label(is_gamepad: bool) -> String:
+	var fallback: String = "X" if is_gamepad else "E"
+	if is_instance_valid(InputHelper):
+		return InputHelper.get_action_label_for_modality(&"interact", is_gamepad, fallback)
+	return fallback
+
+
+## Refreshes active camera status or no-signal alert with exit keybind.
+func _update_status_text() -> void:
+	if not is_instance_valid(status_label):
+		return
+
+	var valid_indices: Array[int] = _get_valid_camera_indices()
+	var is_gamepad: bool = is_instance_valid(UIFocusManager) and UIFocusManager.is_using_gamepad()
+	var exit_hint: String = _get_exit_action_label(is_gamepad)
+
+	if valid_indices.is_empty():
+		status_label.text = "NO SIGNAL\nPress %s to Exit" % exit_hint
+		return
+
+	var valid_pos: int = valid_indices.find(active_cam_idx)
+	if valid_pos < 0:
+		valid_pos = clampi(active_cam_idx, 0, valid_indices.size() - 1)
+	var active_num: int = valid_pos + 1
+	status_label.text = "CAM %d / %d | %s - Exit" % [active_num, valid_indices.size(), exit_hint]
+
+
 ## Refreshes onscreen control keybind hints and total camera numbers.
 func _update_tutorial_text() -> void:
 	print("CCTV: Refreshing onscreen terminal tutorial text.")
 	if not is_instance_valid(tutorial_label):
 		return
 
-	var total_cams: int = camera_locations.size()
+	var total_cams: int = _get_valid_camera_indices().size()
 	var is_gamepad: bool = is_instance_valid(UIFocusManager) and UIFocusManager.is_using_gamepad()
-	var switch_hint: String = "Left Click"
+	var switch_hint: String = "RT" if is_gamepad else "LMB"
 	if is_instance_valid(InputHelper):
 		switch_hint = InputHelper.get_action_label_for_modality(
 			&"shoot", is_gamepad, "RT" if is_gamepad else "LMB"
 		)
+	var exit_hint: String = _get_exit_action_label(is_gamepad)
 	var move_hint: String = "L-Stick" if is_gamepad else "WASD"
 	var zoom_hint: String = "LB / RB" if is_gamepad else "Wheel or +/-"
 	var display_text: String = "CONTROLS:\n"
 	display_text += "%s - Move Camera\n" % move_hint
 	display_text += "%s - Zoom In / Out\n" % zoom_hint
 	display_text += "%s - Switch Camera\n" % switch_hint
+	display_text += "%s - Exit Terminal\n" % exit_hint
 	display_text += "Cameras Connected: %d" % total_cams
 
 	tutorial_label.text = display_text
+
+
+## Refreshes HUD prompts and viewport texture immediately on input modality changes.
+func _on_input_modality_changed(_modality: int) -> void:
+	if not is_controlling:
+		return
+	_update_status_text()
+	_update_tutorial_text()
+	if is_instance_valid(camera_vp):
+		camera_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## Binds player to CCTV controls and disables external volumetrics.
@@ -409,8 +478,12 @@ func _on_interacted(body: Node) -> void:
 	_update_timer = 0.0
 	_idle_timer = 0.0
 
+	_update_status_text()
 	_update_tutorial_text()
 	_sync_tutorial_label_visibility()
+	_sync_status_label_visibility()
+	if is_instance_valid(camera_vp):
+		camera_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 	if disable_global_volumetrics and is_instance_valid(world_env):
 		if is_instance_valid(world_env.compositor):
@@ -439,6 +512,7 @@ func _stop_controlling() -> void:
 	_interaction_cooldown = 0.3
 
 	_sync_tutorial_label_visibility()
+	_sync_status_label_visibility()
 
 	if disable_global_volumetrics and is_instance_valid(world_env):
 		if is_instance_valid(_stored_compositor):
@@ -537,18 +611,25 @@ func _set_camera(index: int) -> void:
 	cctv_camera.rotation.x = current_pitch
 	cctv_camera.rotation.z = 0.0
 
+	_update_status_text()
+	_update_tutorial_text()
+
 	if is_instance_valid(camera_vp) and (is_controlling or _screen_is_visible):
 		camera_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## Increments through connected camera markers in sequential order.
 func _cycle_camera() -> void:
-	if camera_locations.is_empty():
+	var valid_indices: Array[int] = _get_valid_camera_indices()
+	if valid_indices.is_empty():
+		_update_status_text()
+		_update_tutorial_text()
 		return
 
 	print("CCTV: Cycling camera feed index.")
-	var next_idx: int = (active_cam_idx + 1) % camera_locations.size()
-	_set_camera(next_idx)
+	var current_pos: int = valid_indices.find(active_cam_idx)
+	var next_pos: int = (current_pos + 1) % valid_indices.size()
+	_set_camera(valid_indices[next_pos])
 
 
 ## Rotates camera yaw and pitch axes based on directional inputs.
@@ -602,6 +683,12 @@ func _should_show_tutorials() -> bool:
 func _sync_tutorial_label_visibility() -> void:
 	if is_instance_valid(tutorial_label):
 		tutorial_label.visible = is_controlling and _should_show_tutorials()
+
+
+## Synchronizes [member status_label] visibility with active terminal control.
+func _sync_status_label_visibility() -> void:
+	if is_instance_valid(status_label):
+		status_label.visible = is_controlling
 
 
 ## Updates [member tutorial_label] visibility live when Gameplay/show_tutorials changes.
