@@ -91,6 +91,36 @@ const PARAM_EMISSION: StringName = &"emission"
 ## Pre-allocated [StringName] shader uniform for CRT static intensity.
 const PARAM_STATIC_INTENSITY: StringName = &"static_intensity"
 
+## Pre-allocated [StringName] shader uniform for shader playback speed.
+const PARAM_SPEED: StringName = &"speed"
+
+## Fallback scene path when no valid playable level can be reloaded.
+const MAIN_MENU_SCENE_PATH: String = "res://ui/main_menu.tscn"
+
+## Delay in seconds before player input can skip the remaining death animation.
+const SKIP_ALLOW_DELAY: float = 1.5
+
+## Delay in seconds before the recovery menu automatically fades in after death.
+const RECOVERY_MENU_REVEAL_DELAY: float = 3.5
+
+## Default lava shader animation speed when visual safety scaling is inactive.
+const DEFAULT_LAVA_SPEED: float = 0.6
+
+## Default cave tunnel shader animation speed when visual safety scaling is inactive.
+const DEFAULT_CAVE_SPEED: float = 6.0
+
+## Localized source text for the retry recovery button.
+const TEXT_RETRY: String = "Retry"
+
+## Localized source text for the load last save recovery button.
+const TEXT_LOAD_LAST_SAVE: String = "Load Last Save"
+
+## Localized source text for the main menu recovery button.
+const TEXT_MAIN_MENU: String = "Main Menu"
+
+## Localized source text for the skip prompt label.
+const TEXT_SKIP_PROMPT: String = "Press any button or click to continue"
+
 ## Points defining stopped flatline ECG waveform trajectory.
 const FLATLINE_POINTS: Array[Vector2] = [
 	Vector2(-0.8, 0.0),
@@ -141,6 +171,22 @@ static var _effect_pool: Array[EffectType] = []
 ## Text label displaying death messages.
 @onready var death_label: Label = $DeathLabel
 
+## Container holding focusable post-death recovery action buttons.
+@onready var recovery_menu: VBoxContainer = get_node_or_null("RecoveryMenu") as VBoxContainer
+
+## Recovery button reloading the current playable level.
+@onready var retry_button: Button = get_node_or_null("RecoveryMenu/RetryButton") as Button
+
+## Recovery button restoring the most recent valid save file.
+@onready
+var load_last_save_button: Button = get_node_or_null("RecoveryMenu/LoadLastSaveButton") as Button
+
+## Recovery button returning to the main menu.
+@onready var main_menu_button: Button = get_node_or_null("RecoveryMenu/MainMenuButton") as Button
+
+## Prompt label informing the player when skipping is available.
+@onready var skip_prompt_label: Label = get_node_or_null("SkipPromptLabel") as Label
+
 ## Procedural audio stream for healthy heart beeps.
 var _beep_stream: AudioStreamWAV
 
@@ -153,11 +199,17 @@ var _static_stream: AudioStreamWAV
 ## Active looping audio player managed by [AudioPool].
 var _active_loop_player: AudioStreamPlayer = null
 
-## Whether the player is currently permitted to skip screen.
+## Whether the player is currently permitted to skip the intro animation.
 var _skip_allowed: bool = false
 
 ## Indicates if a death sequence is actively running.
 var _is_dead: bool = false
+
+## Whether the interactive recovery menu has been revealed for this death sequence.
+var _recovery_menu_shown: bool = false
+
+## Guards against duplicate recovery scene transitions or load requests.
+var _transition_started: bool = false
 
 ## Elapsed time passed to ECG shader for line animation.
 var _shader_time: float = 0.0
@@ -180,8 +232,17 @@ var _active_effect: EffectType = EffectType.GLASS
 ## Reusable array buffer for ECG point interpolation preventing heap allocations.
 var _lerp_points: Array[Vector2] = []
 
+## Active tweens tracked so they can be stopped before skipping or transitioning.
+var _active_tweens: Array[Tween] = []
 
-## Initializes node references, audio buffers, and signal listeners.
+## Active delay timers and callbacks tracked so pending timers can be cancelled cleanly.
+var _active_timers: Array[Dictionary] = []
+
+## Monotonic generation counter invalidating stale delayed callbacks.
+var _sequence_id: int = 0
+
+
+## Initializes node references, audio buffers, recovery controls, and signal listeners.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
@@ -208,24 +269,28 @@ func _ready() -> void:
 	death_label.modulate.a = 0.0
 	background.modulate.a = 0.0
 
-	if is_instance_valid(ecg_monitor):
-		ecg_monitor.hide()
-	if is_instance_valid(lava_overlay):
-		lava_overlay.hide()
+	_hide_all_effect_overlays()
 	if is_instance_valid(cave_tunnel_overlay):
-		cave_tunnel_overlay.hide()
 		cave_tunnel_overlay.color = Color.WHITE
-	if is_instance_valid(tv_static_overlay):
-		tv_static_overlay.hide()
-	if is_instance_valid(glass_overlay):
-		glass_overlay.hide()
-	if is_instance_valid(jitter_overlay):
-		jitter_overlay.hide()
-	if is_instance_valid(burn_overlay):
-		burn_overlay.hide()
 	if is_instance_valid(pain_overlay):
 		pain_overlay.hide()
 		pain_overlay.color = Color(1.0, 0.0, 0.0, 0.0)
+
+	if is_instance_valid(recovery_menu):
+		recovery_menu.hide()
+		recovery_menu.modulate.a = 0.0
+	if is_instance_valid(skip_prompt_label):
+		skip_prompt_label.hide()
+		skip_prompt_label.modulate.a = 0.0
+
+	if is_instance_valid(retry_button):
+		Utilities.safe_connect(retry_button.pressed, _on_retry_pressed)
+	if is_instance_valid(load_last_save_button):
+		Utilities.safe_connect(load_last_save_button.pressed, _on_load_last_save_pressed)
+	if is_instance_valid(main_menu_button):
+		Utilities.safe_connect(main_menu_button.pressed, _on_main_menu_pressed)
+
+	_refresh_localized_ui()
 
 	_beep_stream = _generate_tone(800.0, 0.15, false, 0.25)
 	_flatline_stream = _generate_tone(350.0, 0.5, true, 0.08)
@@ -245,17 +310,25 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.player_died, play_death_sequence)
 
 
-## Disconnects global signals and stops looping audio when leaving the scene tree.
+## Refreshes localized recovery labels when the active translation locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_localized_ui()
+
+
+## Disconnects global signals and stops timers, tweens, and audio when leaving the scene tree.
 func _exit_tree() -> void:
+	_cancel_pending_timers()
+	_kill_active_tweens()
 	_stop_all_audio()
 	if is_instance_valid(Events):
 		if Events.player_died.is_connected(play_death_sequence):
 			Events.player_died.disconnect(play_death_sequence)
 
 
-## Handles skip inputs via mouse, keyboard, or gamepad when permitted.
+## Handles skip inputs via mouse, keyboard confirm/cancel, or gamepad when permitted.
 func _input(event: InputEvent) -> void:
-	if not _skip_allowed:
+	if not _skip_allowed or _recovery_menu_shown or _transition_started:
 		return
 
 	var should_skip: bool = false
@@ -264,20 +337,17 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		should_skip = mb.pressed
-	elif event is InputEventKey:
-		var key_ev: InputEventKey = event as InputEventKey
-		should_skip = key_ev.pressed and not key_ev.echo
 	elif event is InputEventJoypadButton:
 		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
 		should_skip = joy_ev.pressed
 
 	if should_skip:
-		print("DeathScreen: _input() skipping death screen.")
+		print("DeathScreen: _input() skipping death animation to reveal recovery menu.")
 		_skip_allowed = false
 		var vp: Viewport = get_viewport()
 		if is_instance_valid(vp):
 			vp.set_input_as_handled()
-		_return_to_main_menu()
+		_skip_to_recovery_menu()
 
 
 ## Advances ECG shader playback and triggers beep sounds over time.
@@ -316,50 +386,53 @@ func _get_next_effect() -> EffectType:
 	return selected
 
 
-## Triggers full death takeover and starts selected effect.
+## Triggers full death takeover, starts selected effect, and schedules recovery menu reveal.
 func play_death_sequence(death_state: int = DeathState.WALKING) -> void:
 	print("DeathScreen: play_death_sequence() state: ", death_state)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	show()
 
+	_cancel_pending_timers()
+	_kill_active_tweens()
 	_stop_all_audio()
 	_skip_allowed = false
+	_recovery_menu_shown = false
+	_transition_started = false
 	_is_dead = true
+	_set_recovery_buttons_disabled(false)
+	_refresh_localized_ui()
+
 	death_label.text = tr(DEATH_MESSAGES.pick_random())
-
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	_aspect = viewport_size.x / viewport_size.y
-
-	_active_effect = _get_next_effect()
-	set_process(_active_effect == EffectType.ECG)
-	print("DeathScreen: Active effect: ", _active_effect)
-
+	death_label.modulate.a = 0.0
 	background.modulate.a = 0.0
 
-	if is_instance_valid(pain_overlay):
-		pain_overlay.show()
-		pain_overlay.color.a = 0.6
-		var flash_tween: Tween = Utilities.reset_tween_ext(
-			self, null, Tween.TRANS_CUBIC, Tween.EASE_OUT
-		)
-		if is_instance_valid(flash_tween):
-			flash_tween.tween_interval(0.3)
-			flash_tween.tween_property(pain_overlay, "color:a", 0.0, 0.4)
-			flash_tween.tween_callback(pain_overlay.hide)
+	if is_instance_valid(recovery_menu):
+		recovery_menu.hide()
+		recovery_menu.modulate.a = 0.0
+	if is_instance_valid(skip_prompt_label):
+		skip_prompt_label.hide()
+		skip_prompt_label.modulate.a = 0.0
 
-	ecg_monitor.hide()
-	lava_overlay.hide()
-	cave_tunnel_overlay.hide()
-	if is_instance_valid(tv_static_overlay):
-		tv_static_overlay.hide()
-	if is_instance_valid(glass_overlay):
-		glass_overlay.hide()
-	if is_instance_valid(jitter_overlay):
-		jitter_overlay.hide()
-	if is_instance_valid(burn_overlay):
-		burn_overlay.hide()
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	_aspect = viewport_size.x / maxf(viewport_size.y, 1.0)
 
-	match _active_effect:
+	_active_effect = _get_next_effect()
+	var run_ecg_process: bool = _active_effect == EffectType.ECG and not _is_reduce_motion_active()
+	set_process(run_ecg_process)
+	print("DeathScreen: Active effect: ", _active_effect)
+
+	_trigger_pain_overlay()
+	_hide_all_effect_overlays()
+	_start_effect(_active_effect, death_state)
+
+	var current_seq: int = _sequence_id
+	_schedule_delay(SKIP_ALLOW_DELAY, _allow_skipping.bind(current_seq))
+	_schedule_delay(RECOVERY_MENU_REVEAL_DELAY, _show_recovery_menu.bind(current_seq))
+
+
+## Dispatches the selected [enum EffectType] with full [VisualSafetyManager] gating.
+func _start_effect(effect: EffectType, death_state: int = DeathState.WALKING) -> void:
+	match effect:
 		EffectType.ECG:
 			_start_ecg_effect(death_state)
 		EffectType.LAVA:
@@ -375,19 +448,65 @@ func play_death_sequence(death_state: int = DeathState.WALKING) -> void:
 		EffectType.BURN:
 			_start_burn_effect()
 
-	Utilities.delay_call(self, 3.0, _allow_skipping)
-	Utilities.delay_call(self, 10.0, _return_to_main_menu)
+
+## Triggers the pain vignette flash unless photosensitivity or reduce-motion mode is active.
+func _trigger_pain_overlay() -> void:
+	if not is_instance_valid(pain_overlay):
+		return
+	if _is_visual_safety_restricted():
+		pain_overlay.hide()
+		pain_overlay.color.a = 0.0
+		return
+
+	pain_overlay.show()
+	pain_overlay.color.a = 0.6
+	var flash_tween: Tween = _create_tracked_tween()
+	if is_instance_valid(flash_tween):
+		flash_tween.set_trans(Tween.TRANS_CUBIC)
+		flash_tween.set_ease(Tween.EASE_OUT)
+		flash_tween.tween_interval(0.3)
+		flash_tween.tween_property(pain_overlay, "color:a", 0.0, 0.4)
+		flash_tween.tween_callback(pain_overlay.hide)
+
+
+## Runs a calm dark background fade fallback for photosensitivity or reduce-motion modes.
+func _start_calm_dark_fade_effect() -> void:
+	set_process(false)
+	_hide_all_effect_overlays()
+	var calm_tween: Tween = _create_tracked_tween(true)
+	if not is_instance_valid(calm_tween):
+		if is_instance_valid(background):
+			background.modulate.a = 1.0
+		if is_instance_valid(death_label):
+			death_label.modulate.a = 1.0
+		return
+
+	if is_instance_valid(background):
+		(
+			calm_tween
+			. tween_property(background, "modulate:a", 1.0, 1.2)
+			. set_trans(Tween.TRANS_SINE)
+			. set_ease(Tween.EASE_OUT)
+		)
+	if is_instance_valid(death_label):
+		(
+			calm_tween
+			. tween_property(death_label, "modulate:a", 1.0, 1.0)
+			. set_delay(0.4)
+			. set_trans(Tween.TRANS_SINE)
+			. set_ease(Tween.EASE_OUT)
+		)
 
 
 ## Runs digital burn shader transition ramping into pure black.
 func _start_burn_effect() -> void:
 	print("DeathScreen: _start_burn_effect() starting burn transition.")
+	if _is_reduce_motion_active():
+		_start_calm_dark_fade_effect()
+		return
 	if not is_instance_valid(burn_overlay):
 		push_error("DeathScreen: burn_overlay node is missing.")
 		return
-
-	burn_overlay.show()
-	burn_overlay.modulate.a = 1.0
 
 	var mat: ShaderMaterial = (
 		burn_overlay.material if burn_overlay.material is ShaderMaterial else null
@@ -396,14 +515,32 @@ func _start_burn_effect() -> void:
 		push_error("DeathScreen: burn_overlay material is invalid.")
 		return
 
+	var effect_scale: float = _get_screen_effect_scale()
+	var photosensitivity: bool = _is_photosensitivity_active()
+
+	burn_overlay.show()
+	burn_overlay.modulate.a = effect_scale if photosensitivity else 1.0
 	mat.set_shader_parameter(PARAM_THRESHOLD, 1.2)
 
-	var burn_tween: Tween = Utilities.reset_tween_ext(self, null, Tween.TRANS_QUAD, Tween.EASE_IN)
+	var burn_duration: float = 3.2 if photosensitivity else 2.5
+	var burn_tween: Tween = _create_tracked_tween(true)
 	if is_instance_valid(burn_tween):
-		burn_tween.tween_property(mat, "shader_parameter/threshold", -0.2, 2.5)
+		(
+			burn_tween
+			. tween_property(mat, "shader_parameter/threshold", -0.2, burn_duration)
+			. set_trans(Tween.TRANS_QUAD)
+			. set_ease(Tween.EASE_IN)
+		)
+		if photosensitivity and is_instance_valid(background):
+			(
+				burn_tween
+				. tween_property(background, "modulate:a", 1.0, 1.6)
+				. set_trans(Tween.TRANS_SINE)
+				. set_ease(Tween.EASE_OUT)
+			)
 
 	if is_instance_valid(death_label):
-		var label_tween: Tween = create_tween()
+		var label_tween: Tween = _create_tracked_tween()
 		label_tween.tween_interval(2.0)
 		label_tween.tween_property(death_label, "modulate:a", 1.0, 1.2)
 
@@ -411,6 +548,19 @@ func _start_burn_effect() -> void:
 ## Runs horizontal jitter glitch displacement ramping into pure black.
 func _start_jitter_effect() -> void:
 	print("DeathScreen: _start_jitter_effect() starting jitter transition.")
+	if _is_visual_safety_restricted():
+		if is_instance_valid(jitter_overlay):
+			jitter_overlay.hide()
+			var safe_mat: ShaderMaterial = (
+				jitter_overlay.material if jitter_overlay.material is ShaderMaterial else null
+			)
+			if is_instance_valid(safe_mat):
+				safe_mat.set_shader_parameter(PARAM_POWER, 0.0)
+				safe_mat.set_shader_parameter(PARAM_INTENSITY, 0.0)
+				safe_mat.set_shader_parameter(PARAM_BLACK_FADE, 0.0)
+		_start_calm_dark_fade_effect()
+		return
+
 	if not is_instance_valid(jitter_overlay):
 		push_error("DeathScreen: jitter_overlay node is missing.")
 		return
@@ -431,7 +581,7 @@ func _start_jitter_effect() -> void:
 
 	_play_static_audio()
 
-	var jitter_tween: Tween = create_tween().set_parallel(true)
+	var jitter_tween: Tween = _create_tracked_tween(true)
 	(
 		jitter_tween
 		. tween_property(mat, "shader_parameter/power", 0.9, 2.5)
@@ -445,7 +595,7 @@ func _start_jitter_effect() -> void:
 		. set_ease(Tween.EASE_IN)
 	)
 
-	var fade_tween: Tween = create_tween()
+	var fade_tween: Tween = _create_tracked_tween()
 	fade_tween.tween_interval(0.8)
 	(
 		fade_tween
@@ -455,7 +605,7 @@ func _start_jitter_effect() -> void:
 	)
 
 	if is_instance_valid(death_label):
-		var label_tween: Tween = create_tween()
+		var label_tween: Tween = _create_tracked_tween()
 		label_tween.tween_interval(2.0)
 		label_tween.tween_property(death_label, "modulate:a", 1.0, 1.2)
 
@@ -463,6 +613,10 @@ func _start_jitter_effect() -> void:
 ## Runs full-screen glass distortion ramping into darkness.
 func _start_glass_effect() -> void:
 	print("DeathScreen: _start_glass_effect() starting glass distortion.")
+	if _is_reduce_motion_active():
+		_start_calm_dark_fade_effect()
+		return
+
 	if not is_instance_valid(glass_overlay):
 		push_error("DeathScreen: glass_overlay node is missing.")
 		return
@@ -477,42 +631,50 @@ func _start_glass_effect() -> void:
 		push_error("DeathScreen: glass_overlay material is invalid.")
 		return
 
+	var effect_scale: float = _get_screen_effect_scale()
+	var start_lens_strength: float = lerpf(1.0, 1.8, effect_scale)
+	var start_lens_curve: float = 0.15 * effect_scale
+	var target_distortion: float = 1.0 * effect_scale
+	var target_lens_strength: float = lerpf(1.0, 5.0, effect_scale)
+	var target_lens_curve: float = 0.65 * effect_scale
+	var target_chromatic: float = 0.35 * effect_scale
+
 	mat.set_shader_parameter(PARAM_DISTORTION_MIX, 0.0)
-	mat.set_shader_parameter(PARAM_LENS_STRENGTH, 1.8)
-	mat.set_shader_parameter(PARAM_LENS_CURVE, 0.15)
+	mat.set_shader_parameter(PARAM_LENS_STRENGTH, start_lens_strength)
+	mat.set_shader_parameter(PARAM_LENS_CURVE, start_lens_curve)
 	mat.set_shader_parameter(PARAM_CHROMATIC_SPREAD, 0.0)
 	mat.set_shader_parameter(PARAM_BLACK_FADE, 0.0)
 	mat.set_shader_parameter(PARAM_BOX_SIZE, Vector2(1.05, 1.05))
 	mat.set_shader_parameter(PARAM_BOX_RADIUS, 0.25)
 	mat.set_shader_parameter(PARAM_BORDER_WEIGHT, 0.0)
 
-	var warp_tween: Tween = create_tween().set_parallel(true)
+	var warp_tween: Tween = _create_tracked_tween(true)
 	(
 		warp_tween
-		. tween_property(mat, "shader_parameter/distortion_mix", 1.0, 1.4)
+		. tween_property(mat, "shader_parameter/distortion_mix", target_distortion, 1.4)
 		. set_trans(Tween.TRANS_CUBIC)
 		. set_ease(Tween.EASE_OUT)
 	)
 	(
 		warp_tween
-		. tween_property(mat, "shader_parameter/lens_strength", 5.0, 2.4)
+		. tween_property(mat, "shader_parameter/lens_strength", target_lens_strength, 2.4)
 		. set_trans(Tween.TRANS_QUAD)
 		. set_ease(Tween.EASE_IN_OUT)
 	)
 	(
 		warp_tween
-		. tween_property(mat, "shader_parameter/lens_curve", 0.65, 2.4)
+		. tween_property(mat, "shader_parameter/lens_curve", target_lens_curve, 2.4)
 		. set_trans(Tween.TRANS_QUAD)
 		. set_ease(Tween.EASE_IN_OUT)
 	)
 	(
 		warp_tween
-		. tween_property(mat, "shader_parameter/chromatic_spread", 0.35, 2.0)
+		. tween_property(mat, "shader_parameter/chromatic_spread", target_chromatic, 2.0)
 		. set_trans(Tween.TRANS_QUAD)
 		. set_ease(Tween.EASE_IN_OUT)
 	)
 
-	var black_tween: Tween = create_tween()
+	var black_tween: Tween = _create_tracked_tween()
 	black_tween.tween_interval(1.2)
 	(
 		black_tween
@@ -522,7 +684,7 @@ func _start_glass_effect() -> void:
 	)
 
 	if is_instance_valid(death_label):
-		var label_tween: Tween = create_tween()
+		var label_tween: Tween = _create_tracked_tween()
 		label_tween.tween_interval(2.0)
 		label_tween.tween_property(death_label, "modulate:a", 1.0, 1.2)
 
@@ -530,6 +692,10 @@ func _start_glass_effect() -> void:
 ## Starts the hospital ECG monitor shader visual sequence.
 func _start_ecg_effect(death_state: int) -> void:
 	print("DeathScreen: _start_ecg_effect() starting ECG monitor.")
+	if _is_reduce_motion_active():
+		_start_calm_dark_fade_effect()
+		return
+
 	if not is_instance_valid(ecg_monitor):
 		push_error("DeathScreen: ecg_monitor node is missing.")
 		return
@@ -541,6 +707,7 @@ func _start_ecg_effect(death_state: int) -> void:
 	_cycle_count = 0
 	_flatline_started = false
 
+	var effect_scale: float = _get_screen_effect_scale()
 	var mat: ShaderMaterial = (
 		ecg_monitor.material if ecg_monitor.material is ShaderMaterial else null
 	)
@@ -548,48 +715,79 @@ func _start_ecg_effect(death_state: int) -> void:
 		mat.set_shader_parameter(PARAM_POINTS, HEALTHY_POINTS)
 		mat.set_shader_parameter(PARAM_RESOLUTION, get_viewport().get_visible_rect().size)
 
-	var ecg_tween: Tween = create_tween().set_parallel(true)
+	var ecg_target_alpha: float = effect_scale if _is_photosensitivity_active() else 1.0
+	var ecg_tween: Tween = _create_tracked_tween(true)
 	if is_instance_valid(background):
 		ecg_tween.tween_property(background, "modulate:a", 1.0, 3.0)
-	ecg_tween.tween_property(ecg_monitor, "modulate:a", 1.0, 3.0)
+	ecg_tween.tween_property(ecg_monitor, "modulate:a", ecg_target_alpha, 3.0)
 	if is_instance_valid(death_label):
 		ecg_tween.tween_property(death_label, "modulate:a", 1.0, 3.0)
 
 	match death_state:
 		DeathState.CROUCHING:
-			_target_speed = 2.0
+			_target_speed = 2.0 * effect_scale
 			_cycle_count = 3
 			_trigger_flatline()
 		DeathState.SPRINTING:
-			_target_speed = 4.0
+			_target_speed = 4.0 * effect_scale
 		DeathState.WALKING, _:
-			_target_speed = 2.0
+			_target_speed = 2.0 * effect_scale
 
 
 ## Begins rising lava overlay shader sequence.
 func _start_lava_effect() -> void:
 	print("DeathScreen: _start_lava_effect() dynamically filling lava.")
+	if _is_reduce_motion_active():
+		if is_instance_valid(lava_overlay):
+			lava_overlay.hide()
+			var safe_lava_mat: ShaderMaterial = (
+				lava_overlay.material if lava_overlay.material is ShaderMaterial else null
+			)
+			if is_instance_valid(safe_lava_mat):
+				safe_lava_mat.set_shader_parameter(PARAM_SPEED, 0.0)
+				safe_lava_mat.set_shader_parameter(PARAM_EMISSION, 0.0)
+		_start_calm_dark_fade_effect()
+		return
+
 	lava_overlay.show()
 	lava_overlay.modulate.a = 0.0
 
+	var effect_scale: float = _get_screen_effect_scale()
 	var lava_mat: ShaderMaterial = (
 		lava_overlay.material if lava_overlay.material is ShaderMaterial else null
 	)
 	if is_instance_valid(lava_mat):
+		lava_mat.set_shader_parameter(PARAM_SPEED, DEFAULT_LAVA_SPEED * effect_scale)
 		lava_mat.set_shader_parameter(PARAM_EMISSION, 0.0)
 		lava_mat.set_shader_parameter(PARAM_RESOLUTION, get_viewport().get_visible_rect().size)
 
-	var lava_tween: Tween = create_tween().set_parallel(true)
-	lava_tween.tween_property(lava_overlay, "modulate:a", 1.0, 2.5)
+	var target_alpha: float = effect_scale if _is_photosensitivity_active() else 1.0
+	var lava_tween: Tween = _create_tracked_tween(true)
+	if _is_photosensitivity_active() and is_instance_valid(background):
+		lava_tween.tween_property(background, "modulate:a", 1.0, 2.0)
+	lava_tween.tween_property(lava_overlay, "modulate:a", target_alpha, 2.5)
 	lava_tween.tween_property(death_label, "modulate:a", 1.0, 3.0)
 
 	if is_instance_valid(lava_mat):
-		lava_tween.tween_property(lava_mat, "shader_parameter/emission", 1.8, 3.0)
+		lava_tween.tween_property(lava_mat, "shader_parameter/emission", 1.8 * effect_scale, 3.0)
 
 
 ## Begins 3D cave tunnel raymarching shader sequence.
 func _start_cave_tunnel_effect() -> void:
 	print("DeathScreen: _start_cave_tunnel_effect() descending into cave tunnel.")
+	if _is_visual_safety_restricted():
+		if is_instance_valid(cave_tunnel_overlay):
+			cave_tunnel_overlay.hide()
+			var safe_cave_mat: ShaderMaterial = (
+				cave_tunnel_overlay.material
+				if cave_tunnel_overlay.material is ShaderMaterial
+				else null
+			)
+			if is_instance_valid(safe_cave_mat):
+				safe_cave_mat.set_shader_parameter(PARAM_SPEED, 0.0)
+		_start_calm_dark_fade_effect()
+		return
+
 	cave_tunnel_overlay.show()
 	cave_tunnel_overlay.modulate.a = 0.0
 
@@ -597,9 +795,10 @@ func _start_cave_tunnel_effect() -> void:
 		cave_tunnel_overlay.material if cave_tunnel_overlay.material is ShaderMaterial else null
 	)
 	if is_instance_valid(cave_mat):
+		cave_mat.set_shader_parameter(PARAM_SPEED, DEFAULT_CAVE_SPEED)
 		cave_mat.set_shader_parameter(PARAM_RESOLUTION, get_viewport().get_visible_rect().size)
 
-	var tunnel_tween: Tween = create_tween().set_parallel(true)
+	var tunnel_tween: Tween = _create_tracked_tween(true)
 	tunnel_tween.tween_property(cave_tunnel_overlay, "modulate:a", 1.0, 2.5)
 	tunnel_tween.tween_property(death_label, "modulate:a", 1.0, 3.0)
 
@@ -607,41 +806,28 @@ func _start_cave_tunnel_effect() -> void:
 ## Runs TV CRT static noise and picture reveal sequence.
 func _start_tv_static_effect() -> void:
 	print("DeathScreen: _start_tv_static_effect() starting TV static effect.")
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+	if not strobe_allowed or _is_visual_safety_restricted():
+		if is_instance_valid(tv_static_overlay):
+			tv_static_overlay.hide()
+			var safe_tv_mat: ShaderMaterial = (
+				tv_static_overlay.material if tv_static_overlay.material is ShaderMaterial else null
+			)
+			if is_instance_valid(safe_tv_mat):
+				safe_tv_mat.set_shader_parameter(PARAM_STATIC_INTENSITY, 0.0)
+		_start_calm_dark_fade_effect()
+		return
+
 	if not is_instance_valid(tv_static_overlay):
 		push_error("DeathScreen: tv_static_overlay node is missing.")
 		return
 
 	tv_static_overlay.show()
-	var strobe_allowed: bool = (
-		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
-	)
-
 	var mat: ShaderMaterial = (
 		tv_static_overlay.material if tv_static_overlay.material is ShaderMaterial else null
 	)
-
-	if not strobe_allowed:
-		tv_static_overlay.modulate.a = 0.0
-		if is_instance_valid(mat):
-			mat.set_shader_parameter(PARAM_STATIC_INTENSITY, 0.25)
-		_play_static_audio()
-
-		var safe_tween: Tween = create_tween().set_parallel(true)
-		(
-			safe_tween
-			. tween_property(tv_static_overlay, "modulate:a", 0.6, 1.2)
-			. set_trans(Tween.TRANS_SINE)
-			. set_ease(Tween.EASE_OUT)
-		)
-		if is_instance_valid(death_label):
-			(
-				safe_tween
-				. tween_property(death_label, "modulate:a", 1.0, 1.0)
-				. set_delay(0.6)
-				. set_trans(Tween.TRANS_SINE)
-				. set_ease(Tween.EASE_OUT)
-			)
-		return
 
 	tv_static_overlay.modulate.a = 1.0
 	if is_instance_valid(mat):
@@ -649,7 +835,7 @@ func _start_tv_static_effect() -> void:
 
 	_play_static_audio()
 
-	var static_tween: Tween = create_tween()
+	var static_tween: Tween = _create_tracked_tween()
 	static_tween.tween_interval(0.8)
 	static_tween.tween_property(mat, "shader_parameter/static_intensity", 0.4, 0.06)
 	static_tween.tween_property(mat, "shader_parameter/static_intensity", 0.8, 0.05)
@@ -658,7 +844,7 @@ func _start_tv_static_effect() -> void:
 	static_tween.tween_property(mat, "shader_parameter/static_intensity", 0.05, 0.12)
 
 	if is_instance_valid(death_label):
-		var text_tween: Tween = create_tween()
+		var text_tween: Tween = _create_tracked_tween()
 		text_tween.tween_interval(1.2)
 		text_tween.tween_property(death_label, "modulate:a", 1.0, 1.0)
 
@@ -679,12 +865,12 @@ func _trigger_flatline() -> void:
 	_flatline_started = true
 	_play_flatline()
 
-	var flatline_tween: Tween = create_tween()
-	var cycle_duration: float = (_aspect * 2.0) / _target_speed
+	var flatline_tween: Tween = _create_tracked_tween()
+	var cycle_duration: float = (_aspect * 2.0) / maxf(_target_speed, 0.1)
 	flatline_tween.tween_method(_lerp_heartbeat_to_flatline, 0.0, 1.0, cycle_duration * 0.8)
 
 	if is_instance_valid(death_label) and death_label.modulate.a < 0.1:
-		var text_tween: Tween = create_tween()
+		var text_tween: Tween = _create_tracked_tween()
 		text_tween.tween_property(death_label, "modulate:a", 1.0, 3.0)
 
 
@@ -798,20 +984,364 @@ func _stop_all_audio() -> void:
 		_active_loop_player = null
 
 
-## Sets [member _skip_allowed] to true allowing player skip.
-func _allow_skipping() -> void:
+## Sets [member _skip_allowed] to true and reveals the localized skip prompt.
+func _allow_skipping(expected_sequence_id: int = -1) -> void:
+	if expected_sequence_id >= 0 and expected_sequence_id != _sequence_id:
+		return
+	if not _is_dead or _recovery_menu_shown or _transition_started:
+		return
+
 	print("DeathScreen: _allow_skipping() input skip unlocked.")
 	_skip_allowed = true
+	if is_instance_valid(skip_prompt_label):
+		skip_prompt_label.text = tr(TEXT_SKIP_PROMPT)
+		skip_prompt_label.show()
+		var prompt_tween: Tween = _create_tracked_tween()
+		if is_instance_valid(prompt_tween):
+			(
+				prompt_tween
+				. tween_property(skip_prompt_label, "modulate:a", 0.85, 0.35)
+				. set_trans(Tween.TRANS_SINE)
+				. set_ease(Tween.EASE_OUT)
+			)
+		else:
+			skip_prompt_label.modulate.a = 0.85
+
+
+## Skips the remaining death animation and immediately reveals the focused recovery menu.
+func _skip_to_recovery_menu() -> void:
+	if _recovery_menu_shown or _transition_started:
+		return
+
+	_cancel_pending_timers()
+	_kill_active_tweens()
+	set_process(false)
+	_hide_all_effect_overlays()
+
+	if is_instance_valid(pain_overlay):
+		pain_overlay.hide()
+		pain_overlay.color.a = 0.0
+	if is_instance_valid(background):
+		background.modulate.a = 1.0
+
+	_show_recovery_menu(_sequence_id, true)
+
+
+## Fades in the death message and recovery buttons, focusing the primary recovery action.
+func _show_recovery_menu(expected_sequence_id: int = -1, from_skip: bool = false) -> void:
+	if expected_sequence_id >= 0 and expected_sequence_id != _sequence_id:
+		return
+	if (not from_skip and not _is_dead) or _recovery_menu_shown or _transition_started:
+		return
+
+	_recovery_menu_shown = true
+	_skip_allowed = false
+
+	if is_instance_valid(skip_prompt_label):
+		skip_prompt_label.hide()
+		skip_prompt_label.modulate.a = 0.0
+
+	_refresh_localized_ui()
+	_refresh_load_save_button()
+
+	if is_instance_valid(recovery_menu):
+		recovery_menu.show()
+
+	var reveal_tween: Tween = _create_tracked_tween(true)
+	if is_instance_valid(reveal_tween):
+		if is_instance_valid(death_label):
+			(
+				reveal_tween
+				. tween_property(death_label, "modulate:a", 1.0, 0.3)
+				. set_trans(Tween.TRANS_SINE)
+				. set_ease(Tween.EASE_OUT)
+			)
+		if is_instance_valid(recovery_menu):
+			(
+				reveal_tween
+				. tween_property(recovery_menu, "modulate:a", 1.0, 0.3)
+				. set_trans(Tween.TRANS_SINE)
+				. set_ease(Tween.EASE_OUT)
+			)
+	else:
+		if is_instance_valid(death_label):
+			death_label.modulate.a = 1.0
+		if is_instance_valid(recovery_menu):
+			recovery_menu.modulate.a = 1.0
+
+	_focus_primary_recovery_button()
+
+
+## Focuses the primary recovery action button for keyboard and gamepad navigation.
+func _focus_primary_recovery_button() -> void:
+	if is_instance_valid(recovery_menu) and is_instance_valid(UIFocusManager):
+		var focused: Control = UIFocusManager.focus_first_valid(recovery_menu)
+		if is_instance_valid(focused):
+			return
+	if is_instance_valid(retry_button) and retry_button.visible and not retry_button.disabled:
+		retry_button.grab_focus()
+
+
+## Updates localized text for all recovery buttons and the skip prompt label.
+func _refresh_localized_ui() -> void:
+	if is_instance_valid(retry_button):
+		retry_button.text = tr(TEXT_RETRY)
+	if is_instance_valid(load_last_save_button):
+		load_last_save_button.text = tr(TEXT_LOAD_LAST_SAVE)
+	if is_instance_valid(main_menu_button):
+		main_menu_button.text = tr(TEXT_MAIN_MENU)
+	if is_instance_valid(skip_prompt_label):
+		skip_prompt_label.text = tr(TEXT_SKIP_PROMPT)
+
+
+## Shows the Load Last Save button only when a valid save file exists.
+func _refresh_load_save_button() -> void:
+	if not is_instance_valid(load_last_save_button):
+		return
+	var can_load: bool = (
+		is_instance_valid(SaveManager)
+		and SaveManager.has_saves()
+		and not _get_most_recent_save_base_path().is_empty()
+	)
+	load_last_save_button.visible = can_load
+
+
+## Returns the save metadata dictionary with the highest numeric ID.
+func _select_most_recent_save(saves: Array[Dictionary]) -> Dictionary:
+	var best_save: Dictionary = {}
+	var best_id: int = 0
+	var has_best: bool = false
+
+	for entry: Dictionary in saves:
+		var base_path: String = str(entry.get("base_path", ""))
+		if base_path.is_empty():
+			continue
+		var numeric_id: int = str(entry.get("id", "0")).to_int()
+		if not has_best or numeric_id > best_id:
+			best_id = numeric_id
+			best_save = entry
+			has_best = true
+
+	return best_save
+
+
+## Queries [SaveManager] for the newest save base path by numeric timestamp ID.
+func _get_most_recent_save_base_path() -> String:
+	if not is_instance_valid(SaveManager) or not SaveManager.has_saves():
+		return ""
+	var all_saves: Array[Dictionary] = SaveManager.get_all_saves()
+	var latest: Dictionary = _select_most_recent_save(all_saves)
+	return str(latest.get("base_path", ""))
+
+
+## Resolves the active playable level scene path or falls back to the main menu.
+func _resolve_retry_scene_path() -> String:
+	var candidates: Array[String] = []
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and is_instance_valid(tree.current_scene):
+		var current_path: String = tree.current_scene.scene_file_path
+		if not current_path.is_empty():
+			candidates.append(current_path)
+	if is_instance_valid(Global) and is_instance_valid(Global.main):
+		var main_path: String = Global.main.scene_file_path
+		if not main_path.is_empty() and not candidates.has(main_path):
+			candidates.append(main_path)
+
+	for path: String in candidates:
+		if path == MAIN_MENU_SCENE_PATH:
+			continue
+		var valid_level: bool = (
+			SaveManager.is_valid_level_path(path)
+			if is_instance_valid(SaveManager)
+			else path.begins_with("res://levels/")
+		)
+		if valid_level and ResourceLoader.exists(path):
+			return path
+
+	return MAIN_MENU_SCENE_PATH
+
+
+## Reloads the current playable level through [SceneTransition] or falls back to main menu.
+func _on_retry_pressed() -> void:
+	if not is_inside_tree() or _transition_started:
+		return
+
+	var target_path: String = _resolve_retry_scene_path()
+	print("DeathScreen: _on_retry_pressed() reloading scene: ", target_path)
+	_prepare_for_recovery_transition()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	SceneTransition.change_scene_to_file(target_path, 0.5)
+
+
+## Loads the newest valid save game via [SaveManager.load_save_game].
+func _on_load_last_save_pressed() -> void:
+	if not is_inside_tree() or _transition_started:
+		return
+
+	var latest_base_path: String = _get_most_recent_save_base_path()
+	if latest_base_path.is_empty():
+		_refresh_load_save_button()
+		return
+
+	print("DeathScreen: _on_load_last_save_pressed() loading save: ", latest_base_path)
+	_prepare_for_recovery_transition()
+	await SaveManager.load_save_game(latest_base_path)
+
+	if not is_inside_tree():
+		return
+	var in_error_state: bool = (
+		is_instance_valid(SceneTransition)
+		and SceneTransition.get_state() == SceneTransition.TransitionState.ERROR
+	)
+	if not in_error_state:
+		_hide_death_screen()
+
+
+## Transitions back to the main menu when the player selects Main Menu.
+func _on_main_menu_pressed() -> void:
+	_return_to_main_menu()
 
 
 ## Cleans up state and transitions to main menu via [SceneTransition].
 func _return_to_main_menu() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or _transition_started:
 		return
 
 	print("DeathScreen: _return_to_main_menu() transitioning to main menu.")
-	_is_dead = false
-	set_process(false)
-	_stop_all_audio()
+	_prepare_for_recovery_transition()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	SceneTransition.change_scene_to_file("res://ui/main_menu.tscn", 0.5)
+	SceneTransition.change_scene_to_file(MAIN_MENU_SCENE_PATH, 0.5)
+
+
+## Stops all timers, tweens, and looping audio and locks out duplicate transitions.
+func _prepare_for_recovery_transition() -> void:
+	_transition_started = true
+	_is_dead = false
+	_skip_allowed = false
+	set_process(false)
+	_cancel_pending_timers()
+	_kill_active_tweens()
+	_stop_all_audio()
+	_set_recovery_buttons_disabled(true)
+
+
+## Resets overlays and hides [DeathScreen] after an in-place same-scene save load.
+func _hide_death_screen() -> void:
+	_transition_started = false
+	_recovery_menu_shown = false
+	_is_dead = false
+	_skip_allowed = false
+	set_process(false)
+	_cancel_pending_timers()
+	_kill_active_tweens()
+	_stop_all_audio()
+	_hide_all_effect_overlays()
+	if is_instance_valid(pain_overlay):
+		pain_overlay.hide()
+		pain_overlay.color.a = 0.0
+	if is_instance_valid(recovery_menu):
+		recovery_menu.hide()
+		recovery_menu.modulate.a = 0.0
+	if is_instance_valid(skip_prompt_label):
+		skip_prompt_label.hide()
+		skip_prompt_label.modulate.a = 0.0
+	if is_instance_valid(death_label):
+		death_label.modulate.a = 0.0
+	if is_instance_valid(background):
+		background.modulate.a = 0.0
+	_set_recovery_buttons_disabled(false)
+	hide()
+
+
+## Enables or disables all recovery menu buttons.
+func _set_recovery_buttons_disabled(disabled: bool) -> void:
+	if is_instance_valid(retry_button):
+		retry_button.disabled = disabled
+	if is_instance_valid(load_last_save_button):
+		load_last_save_button.disabled = disabled
+	if is_instance_valid(main_menu_button):
+		main_menu_button.disabled = disabled
+
+
+## Hides all 7 shader effect overlays.
+func _hide_all_effect_overlays() -> void:
+	if is_instance_valid(ecg_monitor):
+		ecg_monitor.hide()
+	if is_instance_valid(lava_overlay):
+		lava_overlay.hide()
+	if is_instance_valid(cave_tunnel_overlay):
+		cave_tunnel_overlay.hide()
+	if is_instance_valid(tv_static_overlay):
+		tv_static_overlay.hide()
+	if is_instance_valid(glass_overlay):
+		glass_overlay.hide()
+	if is_instance_valid(jitter_overlay):
+		jitter_overlay.hide()
+	if is_instance_valid(burn_overlay):
+		burn_overlay.hide()
+
+
+## Creates and tracks a [Tween] so it can be cleanly stopped on skip or transition.
+func _create_tracked_tween(parallel: bool = false) -> Tween:
+	if not is_inside_tree():
+		return null
+	var tw: Tween = create_tween()
+	if parallel:
+		tw.set_parallel(true)
+	_active_tweens.append(tw)
+	return tw
+
+
+## Kills all tracked tweens and clears the tracking array.
+func _kill_active_tweens() -> void:
+	for tw: Tween in _active_tweens:
+		Utilities.safe_kill_tween(tw)
+	_active_tweens.clear()
+
+
+## Schedules and tracks a one-shot [SceneTreeTimer] callback.
+func _schedule_delay(delay_seconds: float, callable: Callable) -> SceneTreeTimer:
+	var timer: SceneTreeTimer = Utilities.delay_call(self, delay_seconds, callable)
+	if is_instance_valid(timer):
+		_active_timers.append({"timer": timer, "callable": callable})
+	return timer
+
+
+## Cancels all pending tracked delay timers and advances the sequence generation.
+func _cancel_pending_timers() -> void:
+	_sequence_id += 1
+	for entry: Dictionary in _active_timers:
+		var raw_timer: Variant = entry.get("timer", null)
+		var raw_cb: Variant = entry.get("callable", Callable())
+		if raw_timer is SceneTreeTimer and raw_cb is Callable:
+			var timer: SceneTreeTimer = raw_timer as SceneTreeTimer
+			var cb: Callable = raw_cb as Callable
+			if is_instance_valid(timer) and cb.is_valid() and timer.timeout.is_connected(cb):
+				timer.timeout.disconnect(cb)
+	_active_timers.clear()
+
+
+## Returns true when [VisualSafetyManager] photosensitivity mode is active.
+func _is_photosensitivity_active() -> bool:
+	if not is_instance_valid(VisualSafetyManager):
+		return false
+	return VisualSafetyManager.is_photosensitivity_active()
+
+
+## Returns true when [VisualSafetyManager] reduce-motion mode is active.
+func _is_reduce_motion_active() -> bool:
+	if not is_instance_valid(VisualSafetyManager):
+		return false
+	return VisualSafetyManager.is_reduce_motion_active()
+
+
+## Returns true when either photosensitivity or reduce-motion protections are active.
+func _is_visual_safety_restricted() -> bool:
+	return _is_photosensitivity_active() or _is_reduce_motion_active()
+
+
+## Returns the screen effect intensity scalar from [VisualSafetyManager].
+func _get_screen_effect_scale() -> float:
+	if not is_instance_valid(VisualSafetyManager):
+		return 1.0
+	return VisualSafetyManager.get_screen_effect_scale()

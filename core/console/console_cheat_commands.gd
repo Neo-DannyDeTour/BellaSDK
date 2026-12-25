@@ -135,6 +135,9 @@ const TARGET_INSPECTOR_SCRIPT: GDScript = preload("res://core/console/target_ins
 ## Context reference providing output logging and scene tree access.
 var context: ConsoleContext = null
 
+## Weak reference to the command registry for runtime sv_cheats toggling.
+var _registry_ref: WeakRef = null
+
 
 ## Constructs a new [ConsoleCheatCommands] module with the given [param p_context].
 func _init(p_context: ConsoleContext) -> void:
@@ -144,6 +147,7 @@ func _init(p_context: ConsoleContext) -> void:
 ## Registers cheat and gameplay debug commands into the provided [param registry].
 func register_commands(registry: ConsoleCommandRegistry) -> void:
 	print("ConsoleCheatCommands: Registering cheat and debug commands.")
+	_registry_ref = weakref(registry)
 	registry.register_command(
 		ConsoleCommand.new(
 			"god", "Toggles godmode invulnerability.", _cmd_god, context.get_toggle_options, true
@@ -667,12 +671,12 @@ func _cmd_reloadmap(_args: PackedStringArray) -> void:
 	context.write("Reloading map...", "yellow")
 	var tree: SceneTree = context.get_tree()
 	if is_instance_valid(tree):
-		tree.paused = false
 		if (
 			is_instance_valid(context.host)
 			and context.host.has_method(&"_on_console_toggle_requested")
 		):
 			context.host.call(&"_on_console_toggle_requested")
+		tree.paused = false
 		tree.reload_current_scene()
 
 
@@ -1706,17 +1710,44 @@ func _register_easter_eggs(registry: ConsoleCommandRegistry) -> void:
 	registry.register_command(
 		ConsoleCommand.new("thegodfather", "", _cmd_thegodfather, Callable(), true)
 	)
-	registry.register_command(ConsoleCommand.new("sv_cheats", "", _cmd_sv_cheats, Callable(), true))
+	registry.register_command(
+		ConsoleCommand.new(
+			"sv_cheats",
+			"Enables or disables cheat commands at runtime (0 = off, 1 = on).",
+			_cmd_sv_cheats,
+			context.get_toggle_options,
+			false
+		)
+	)
 	registry.register_command(ConsoleCommand.new("impulse", "", _cmd_impulse, Callable(), true))
 
 
-## Easter egg handler for sv_cheats command.
+## Queries or toggles runtime cheat command execution (sv_cheats).
 func _cmd_sv_cheats(args: PackedStringArray) -> void:
 	print("ConsoleCheatCommands: _cmd_sv_cheats called with args: ", args)
-	if not args.is_empty() and args[0] == "1":
-		context.write("You don't need it. God gave us enough impulse.", "white")
+	var raw_reg: Variant = _registry_ref.get_ref() if is_instance_valid(_registry_ref) else null
+	var reg: ConsoleCommandRegistry = (
+		raw_reg as ConsoleCommandRegistry if raw_reg is ConsoleCommandRegistry else null
+	)
+	if reg == null:
+		context.write("Command registry unavailable.", "red")
+		return
+
+	if args.is_empty():
+		var status_val: String = "1" if reg.is_cheats_enabled() else "0"
+		context.write("sv_cheats is " + status_val, "cyan")
+		return
+
+	var parsed: Variant = context.parse_toggle_arg(args, reg.is_cheats_enabled(), "sv_cheats")
+	if parsed == null:
+		return
+
+	var enabled: bool = parsed == true
+	reg.set_cheats_enabled(enabled)
+	if enabled:
+		context.write("sv_cheats set to 1 (cheats enabled).", "green")
 	else:
-		context.write("Usage: sv_cheats 1", "red")
+		context.write("sv_cheats set to 0 (cheats disabled).", "yellow")
 
 
 ## Executes impulse cheat granting full weapons and ammunition max-out.

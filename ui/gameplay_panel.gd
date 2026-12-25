@@ -35,6 +35,9 @@ const SUPPORTED_LOCALES: Array[String] = ["en", "es", "ru"]
 ## CheckButton for reducing motion sickness.
 @onready var reduce_motion_toggle: CheckButton = %ReduceMotionCheckbox
 
+## CheckButton for enabling developer console access.
+@onready var developer_console_toggle: CheckButton = %DeveloperConsoleCheckbox
+
 ## Flag indicating whether debug features are available.
 var is_debug_allowed: bool = OS.has_feature("debug")
 
@@ -111,6 +114,14 @@ func _load_preferences() -> void:
 		)
 		reduce_motion_toggle.set_pressed_no_signal(rm)
 
+	if is_instance_valid(developer_console_toggle):
+		var dev_console: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_DEVELOPER_CONSOLE,
+			SettingsSchema.DEFAULT_DEVELOPER_CONSOLE
+		)
+		developer_console_toggle.set_pressed_no_signal(dev_console)
+
 	if is_instance_valid(difficulty_option):
 		var diff_idx: int = GlobalSettings.get_setting_int(
 			SettingsSchema.SECTION_GAMEPLAY,
@@ -154,6 +165,8 @@ func _connect_signals() -> void:
 		crosshair_toggle.toggled.connect(_on_crosshair_toggled)
 	if is_instance_valid(reduce_motion_toggle):
 		reduce_motion_toggle.toggled.connect(_on_reduce_motion_toggled)
+	if is_instance_valid(developer_console_toggle):
+		developer_console_toggle.toggled.connect(_on_developer_console_toggled)
 	if is_instance_valid(language_option):
 		language_option.item_selected.connect(_on_language_selected)
 	if is_instance_valid(region_option):
@@ -233,6 +246,14 @@ func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 		Events.reduce_motion_toggled.emit(button_pressed)
 
 
+## Handles developer console access toggle state changes.
+func _on_developer_console_toggled(button_pressed: bool) -> void:
+	print("GameplayPanel: Developer console changed -> ", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DEVELOPER_CONSOLE, button_pressed
+	)
+
+
 ## Handles localization language selection.
 func _on_language_selected(index: int) -> void:
 	print("GameplayPanel: Language selected -> ", index)
@@ -261,6 +282,13 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 			var lang_idx: int = value as int
 			if is_instance_valid(language_option) and language_option.selected != lang_idx:
 				language_option.selected = lang_idx
+		elif key == SettingsSchema.KEY_DEVELOPER_CONSOLE and value is bool:
+			var dev_console: bool = value as bool
+			if (
+				is_instance_valid(developer_console_toggle)
+				and developer_console_toggle.button_pressed != dev_console
+			):
+				developer_console_toggle.set_pressed_no_signal(dev_console)
 	elif section == SettingsSchema.SECTION_ACCESSIBILITY:
 		if key == SettingsSchema.KEY_REDUCE_MOTION and value is bool:
 			var rm: bool = value as bool

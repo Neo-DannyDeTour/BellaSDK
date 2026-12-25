@@ -18,17 +18,33 @@ func _init(p_context: ConsoleContext) -> void:
 func register_commands(registry: ConsoleCommandRegistry) -> void:
 	print("ConsoleSystemCommands: Registering system commands.")
 	_registry_ref = weakref(registry)
-	(
-		registry
-		. register_command(
-			(
-				ConsoleCommand
-				. new(
-					"help",
-					"Lists all available commands.",
-					_cmd_help_handler,
-				)
-			)
+	registry.register_command(
+		ConsoleCommand.new(
+			"help",
+			"Lists available commands or shows details for a specific command.",
+			_cmd_help_handler,
+			_get_command_name_options,
+			false
+		)
+	)
+	registry.register_command(
+		ConsoleCommand.new(
+			"find",
+			"Searches command names and descriptions by substring.",
+			_cmd_find,
+			Callable(),
+			false
+		)
+	)
+	registry.register_command(
+		ConsoleCommand.new("echo", "Prints text to the console output log.", _cmd_echo)
+	)
+	registry.register_command(
+		ConsoleCommand.new("alias", "Defines, inspects, or lists command macros.", _cmd_alias)
+	)
+	registry.register_command(
+		ConsoleCommand.new(
+			"exec", "Executes a .cfg script from user://cfg/ or res://cfg/.", _cmd_exec
 		)
 	)
 	registry.register_command(ConsoleCommand.new("clear", "Clears the output log.", _cmd_clear))
@@ -133,20 +149,149 @@ func register_commands(registry: ConsoleCommandRegistry) -> void:
 
 
 ## Resolves the weak [ConsoleCommandRegistry] reference and prints help.
-func _cmd_help_handler(_args: PackedStringArray) -> void:
-	var raw_reg: Variant = _registry_ref.get_ref() if is_instance_valid(_registry_ref) else null
-	var reg: ConsoleCommandRegistry = (
-		raw_reg as ConsoleCommandRegistry if raw_reg is ConsoleCommandRegistry else null
-	)
+func _cmd_help_handler(args: PackedStringArray) -> void:
+	var reg: ConsoleCommandRegistry = _get_registry()
 	if reg != null:
-		_cmd_help(reg)
+		_cmd_help(reg, args)
 
 
-## Displays all valid registered console commands.
-func _cmd_help(registry: ConsoleCommandRegistry) -> void:
+## Displays all valid registered console commands or details for a specific command.
+func _cmd_help(
+	registry: ConsoleCommandRegistry, args: PackedStringArray = PackedStringArray()
+) -> void:
 	print("ConsoleSystemCommands: _cmd_help called.")
-	var valid: String = ", ".join(registry.get_valid_commands())
-	context.write("Available commands: " + valid, "green")
+	if args.is_empty():
+		var valid: String = ", ".join(registry.get_valid_commands())
+		context.write("Available commands: " + valid, "green")
+		return
+
+	var target_name: String = args[0].strip_edges().to_lower()
+	var cmd: ConsoleCommand = registry.get_command(target_name)
+	if cmd == null:
+		context.write("Unknown command: '" + target_name + "'.", "red")
+		return
+
+	var desc: String = (
+		cmd.description if not cmd.description.strip_edges().is_empty() else "(No description)"
+	)
+	var cheat_note: String = " [Requires sv_cheats 1]" if cmd.is_debug else " [Safe]"
+	context.write(cmd.name + " - " + desc + cheat_note, "cyan")
+
+
+## Searches registered command names and descriptions case-insensitively.
+func _cmd_find(args: PackedStringArray) -> void:
+	print("ConsoleSystemCommands: _cmd_find called with args: ", args)
+	if args.is_empty():
+		context.write("Usage: find <substring>", "yellow")
+		return
+
+	var reg: ConsoleCommandRegistry = _get_registry()
+	if reg == null:
+		return
+
+	var query: String = " ".join(args).strip_edges()
+	if query.is_empty():
+		context.write("Usage: find <substring>", "yellow")
+		return
+
+	var matches: Array[ConsoleCommand] = reg.search_commands(query)
+	if matches.is_empty():
+		context.write("No commands matching '" + query + "'.", "yellow")
+		return
+
+	context.write("Found %d command(s) matching '%s':" % [matches.size(), query], "cyan")
+	for cmd: ConsoleCommand in matches:
+		var desc: String = (
+			cmd.description if not cmd.description.strip_edges().is_empty() else "(No description)"
+		)
+		var cheat_note: String = " [Requires sv_cheats 1]" if cmd.is_debug else ""
+		context.write("  " + cmd.name + " - " + desc + cheat_note, "white")
+
+
+## Prints arbitrary text to the console output log.
+func _cmd_echo(args: PackedStringArray) -> void:
+	context.write(" ".join(args), "white")
+
+
+## Defines, inspects, removes, or lists command aliases.
+func _cmd_alias(args: PackedStringArray) -> void:
+	print("ConsoleSystemCommands: _cmd_alias called with args: ", args)
+	if not is_instance_valid(context.host):
+		return
+
+	if args.is_empty():
+		if not context.host.has_method(&"get_aliases"):
+			context.write("No aliases defined.", "yellow")
+			return
+		var raw_aliases: Variant = context.host.call(&"get_aliases")
+		if not (raw_aliases is Dictionary):
+			context.write("No aliases defined.", "yellow")
+			return
+		var alias_dict: Dictionary = raw_aliases
+		if alias_dict.is_empty():
+			context.write("No aliases defined.", "yellow")
+			return
+		var keys: Array[String] = []
+		for k: Variant in alias_dict.keys():
+			keys.append(str(k))
+		keys.sort()
+		context.write("Defined aliases (%d):" % keys.size(), "cyan")
+		for alias_name: String in keys:
+			context.write('  %s = "%s"' % [alias_name, str(alias_dict[alias_name])], "white")
+		return
+
+	var target_name: String = args[0].to_lower().strip_edges()
+	if target_name.is_empty():
+		context.write("Usage: alias <name> [command]", "yellow")
+		return
+
+	if args.size() == 1:
+		if context.host.has_method(&"get_aliases"):
+			var raw_map: Variant = context.host.call(&"get_aliases")
+			if raw_map is Dictionary:
+				var alias_map: Dictionary = raw_map
+				if alias_map.has(target_name):
+					context.write(
+						'alias %s = "%s"' % [target_name, str(alias_map[target_name])], "cyan"
+					)
+					return
+		context.write("Alias '" + target_name + "' is not defined.", "yellow")
+		return
+
+	var expansion: String = " ".join(args.slice(1)).strip_edges()
+	if expansion.is_empty():
+		if context.host.has_method(&"remove_alias"):
+			context.host.call(&"remove_alias", target_name)
+			context.write("Removed alias '" + target_name + "'.", "yellow")
+		return
+
+	if context.host.has_method(&"set_alias"):
+		context.host.call(&"set_alias", target_name, expansion)
+		context.write('Alias "%s" -> "%s"' % [target_name, expansion], "green")
+
+
+## Executes a sandboxed .cfg script from user://cfg/ or res://cfg/.
+func _cmd_exec(args: PackedStringArray) -> void:
+	print("ConsoleSystemCommands: _cmd_exec called with args: ", args)
+	if args.is_empty():
+		context.write("Usage: exec <filename.cfg>", "yellow")
+		return
+	if is_instance_valid(context.host) and context.host.has_method(&"exec_config_file"):
+		context.host.call(&"exec_config_file", args[0])
+
+
+## Returns the resolved [ConsoleCommandRegistry] if still alive.
+func _get_registry() -> ConsoleCommandRegistry:
+	var raw_reg: Variant = _registry_ref.get_ref() if is_instance_valid(_registry_ref) else null
+	return raw_reg as ConsoleCommandRegistry if raw_reg is ConsoleCommandRegistry else null
+
+
+## Returns autocomplete candidates for command names.
+func _get_command_name_options() -> Array[String]:
+	var reg: ConsoleCommandRegistry = _get_registry()
+	if reg == null:
+		return []
+	return reg.get_valid_commands()
 
 
 ## Clears terminal output log and message history buffer.
@@ -180,12 +325,12 @@ func _cmd_restart(_args: PackedStringArray) -> void:
 	context.write("Restarting scene...", "yellow")
 	var tree: SceneTree = context.get_tree()
 	if is_instance_valid(tree):
-		tree.paused = false
 		if (
 			is_instance_valid(context.host)
 			and context.host.has_method(&"_on_console_toggle_requested")
 		):
 			context.host.call(&"_on_console_toggle_requested")
+		tree.paused = false
 		tree.reload_current_scene()
 
 
@@ -245,11 +390,10 @@ func _cmd_map(args: PackedStringArray) -> void:
 
 	context.write("Loading map: " + target_path + "...", "green")
 	var tree: SceneTree = context.get_tree()
-	if is_instance_valid(tree):
-		tree.paused = false
-
 	if is_instance_valid(context.host) and context.host.has_method(&"_on_console_toggle_requested"):
 		context.host.call(&"_on_console_toggle_requested")
+	if is_instance_valid(tree):
+		tree.paused = false
 
 	var transition_node: Node = (
 		tree.root.get_node_or_null("SceneTransition")
@@ -388,14 +532,20 @@ func _cmd_pause(_args: PackedStringArray) -> void:
 ## Saves gameplay state directly to quicksave slot without blocking viewport capture.
 func _cmd_quicksave(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quicksave.")
-	SaveManager.create_save("quicksave", false, "quicksave", false)
+	SaveManager.quicksave(false)
 	context.write("Game saved successfully (quicksave).", "green")
 
 
 ## Loads gameplay state directly from quicksave slot.
 func _cmd_quickload(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quickload.")
-	_cmd_load(PackedStringArray(["quicksave"]))
+	if not SaveManager.has_quicksave():
+		context.write("Save 'quicksave' not found.", "red")
+		return
+	context.write("Loading quicksave...", "green")
+	if is_instance_valid(context.host) and context.host.has_method(&"_on_console_toggle_requested"):
+		context.host.call(&"_on_console_toggle_requested")
+	SaveManager.quickload()
 
 
 ## Binds a physical key name to a console command or prints current binding.

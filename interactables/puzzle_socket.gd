@@ -392,21 +392,10 @@ func _on_socket_focused() -> void:
 		print("Socket: Label node reference is NULL.")
 		return
 
-	var events: Array[InputEvent] = InputMap.action_get_events("interact")
 	var key_name: String = "E"
-	if events.size() > 0:
-		var raw_text: String = events[0].as_text()
-		key_name = (
-			raw_text
-			. replace(" (Physical)", "")
-			. replace(" - Physical", "")
-			. replace(" (Physics)", "")
-			. replace(" - Physics", "")
-			. replace("Left Mouse Button", "LMB")
-			. replace("Right Mouse Button", "RMB")
-			. replace("Middle Mouse Button", "MMB")
-			. strip_edges()
-		)
+	var input_helper: Node = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
+	if is_instance_valid(input_helper) and input_helper.has_method(&"get_action_key_label"):
+		key_name = str(input_helper.call(&"get_action_key_label", &"interact", "E"))
 
 	var speech_text: String = ""
 

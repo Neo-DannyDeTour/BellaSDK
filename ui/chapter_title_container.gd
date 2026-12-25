@@ -294,7 +294,8 @@ func _play_simple(
 	chapter_name: String, duration: float, fade_in: float = 1.0, fade_out: float = 1.0
 ) -> void:
 	print("ChapterDisplay: Playing SIMPLE animation.")
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	var display_name: String = tr(chapter_name)
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.modulate.a = 0.0
 
@@ -306,8 +307,9 @@ func _play_simple(
 ## Applies a continuous sine wave undulation effect to text characters.
 func _play_wave(chapter_name: String, duration: float) -> void:
 	print("ChapterDisplay: Playing WAVE animation.")
+	var display_name: String = tr(chapter_name)
 	var wave_tag: String = "[wave amp=50.0 freq=5.0 connected=1]"
-	chapter_label.text = "[center]" + wave_tag + chapter_name + "[/wave][/center]"
+	chapter_label.text = "[center]" + wave_tag + display_name + "[/wave][/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.modulate.a = 0.0
 
@@ -319,12 +321,13 @@ func _play_wave(chapter_name: String, duration: float) -> void:
 ## Iteratively reveals characters simulating terminal typewriter text.
 func _play_typewriter(chapter_name: String, duration: float) -> void:
 	print("ChapterDisplay: Playing TYPEWRITER animation.")
+	var display_name: String = tr(chapter_name)
 	chapter_label.modulate.a = 1.0
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 0.0
 
 	var time_per_char: float = 0.05
-	var total_time: float = float(chapter_name.length()) * time_per_char
+	var total_time: float = float(display_name.length()) * time_per_char
 
 	_chapter_tween.tween_property(chapter_label, "visible_ratio", 1.0, total_time)
 	_chapter_tween.tween_interval(duration)
@@ -334,7 +337,8 @@ func _play_typewriter(chapter_name: String, duration: float) -> void:
 ## Drives a physical slam animation with anticipation and bounce.
 func _play_slam(chapter_name: String, duration: float) -> void:
 	print("ChapterDisplay: Playing SLAM animation with anticipation jump.")
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	var display_name: String = tr(chapter_name)
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.modulate.a = 0.0
 	chapter_label.scale = Vector2.ONE
@@ -398,7 +402,8 @@ func _play_slam(chapter_name: String, duration: float) -> void:
 ## Expands text scale aggressively outward using spring easing.
 func _play_spring(chapter_name: String, duration: float) -> void:
 	print("ChapterDisplay: Playing SPRING animation.")
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	var display_name: String = tr(chapter_name)
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.modulate.a = 1.0
 	chapter_label.scale = Vector2.ZERO
@@ -422,7 +427,8 @@ func _play_spring(chapter_name: String, duration: float) -> void:
 ## Drifts text smoothly across the screen diagonally.
 func _play_drift(chapter_name: String, duration: float) -> void:
 	print("ChapterDisplay: Playing DRIFT animation.")
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	var display_name: String = tr(chapter_name)
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.modulate.a = 0.0
 	chapter_label.scale = Vector2.ONE
@@ -456,7 +462,8 @@ func _play_cached_shader(
 		_play_simple(chapter_name, duration, 1.0, 1.0)
 		return
 
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	var display_name: String = tr(chapter_name)
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.modulate.a = 1.0
 
@@ -475,7 +482,8 @@ func _play_cached_shader(
 ## Fades out and blurs text using the cached depth-of-field [ShaderMaterial].
 func _play_blur(chapter_name: String, duration: float) -> void:
 	print("ChapterDisplay: Playing BLUR animation with cached material.")
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	var display_name: String = tr(chapter_name)
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.scale = Vector2.ONE
 	chapter_label.modulate.a = 1.0
@@ -518,7 +526,8 @@ func _play_blur(chapter_name: String, duration: float) -> void:
 ## Manipulates text stroke borders to create a pulsating neon light halo.
 func _play_glow(chapter_name: String, duration: float) -> void:
 	print("ChapterDisplay: Playing GLOW animation via outline tween.")
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	var display_name: String = tr(chapter_name)
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.modulate.a = 0.0
 	chapter_label.scale = Vector2.ONE
@@ -564,7 +573,8 @@ func _play_glow(chapter_name: String, duration: float) -> void:
 ## Animates text scale repetitively mimicking a heartbeat pulse.
 func _play_heartbeat(chapter_name: String, duration: float) -> void:
 	print("ChapterDisplay: Playing HEARTBEAT animation.")
-	chapter_label.text = "[center]" + chapter_name + "[/center]"
+	var display_name: String = tr(chapter_name)
+	chapter_label.text = "[center]" + display_name + "[/center]"
 	chapter_label.visible_ratio = 1.0
 	chapter_label.modulate.a = 0.0
 	chapter_label.scale = Vector2.ONE
