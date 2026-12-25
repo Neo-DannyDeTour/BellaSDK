@@ -198,12 +198,7 @@ jobs:
         run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
 
       - name: Install GUT Addon
-        shell: bash
-        run: |
-          git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
-          mkdir -p addons
-          cp -r /tmp/gut/addons/gut addons/
-          rm -rf /tmp/gut
+        run: python3 tools/scripts/run_gut_tests.py --bootstrap-only
 
       - name: Run Core GUT Unit Tests Without Asset Stubs
         shell: bash
@@ -232,10 +227,9 @@ jobs:
         uses: ./.github/actions/setup-godot-env
         with:
           install-gut: "true"
-          gut-version: "v9.7.1"
 
       - name: Create Stub Files for Excluded Assets
-        run: python3 .github/scripts/create_excluded_asset_stubs.py
+        run: python3 tools/scripts/setup_assets.py --mode stubs
 
       - name: Import Godot Assets & Build Class Cache
         run: godot --headless --import
@@ -274,7 +268,7 @@ jobs:
         uses: ./.github/actions/setup-godot-env
 
       - name: Create Stub Files for Excluded Assets
-        run: python3 .github/scripts/create_excluded_asset_stubs.py
+        run: python3 tools/scripts/setup_assets.py --mode stubs
 
       - name: Import Godot Assets & Build Class Cache
         run: godot --headless --import

@@ -4,6 +4,10 @@ extends CenterContainer
 
 ## Shader parameter name for target acquisition tint blending.
 const PARAM_TARGET_TINT: StringName = &"shader_parameter/target_tint_weight"
+## Shader parameter name for non-color aim-assist lock-on corner brackets.
+const PARAM_LOCK_BRACKET: StringName = &"shader_parameter/lock_bracket_weight"
+## Reticle scale applied to the center dot while aim assist is locked on a target.
+const LOCK_RETICLE_SCALE: Vector2 = Vector2(1.35, 1.35)
 ## Squared pixel threshold for stopping smoothed crosshair assist interpolation.
 const ASSIST_CONVERGENCE_THRESHOLD_SQ: float = 0.05
 ## Optional outer zoom reticle texture path.
@@ -187,14 +191,49 @@ func _on_aim_assist_target_acquired(has_target: bool, screen_pos: Vector2 = Vect
 
 	if valid_target != _is_tint_active:
 		_is_tint_active = valid_target
-		var mat: ShaderMaterial = center_dot.material as ShaderMaterial
+		_apply_target_lock_visuals(_is_tint_active)
+
+
+## Returns true when aim assist currently has an active target lock.
+func is_target_locked() -> bool:
+	return _is_tint_active
+
+
+## Updates both color tint and non-color lock-on bracket/scale cues on the center reticle.
+func _apply_target_lock_visuals(locked: bool) -> void:
+	if not is_instance_valid(center_dot):
+		return
+
+	if _tint_tween and _tint_tween.is_valid():
+		_tint_tween.kill()
+
+	var dot_size: Vector2 = center_dot.size
+	if dot_size == Vector2.ZERO:
+		dot_size = default_crosshair_size
+	center_dot.pivot_offset = dot_size * 0.5
+
+	var target_weight: float = 1.0 if locked else 0.0
+	var target_scale: Vector2 = LOCK_RETICLE_SCALE if locked else Vector2.ONE
+	var mat: ShaderMaterial = center_dot.material as ShaderMaterial
+	var reduce_motion: bool = (
+		is_instance_valid(VisualSafetyManager) and VisualSafetyManager.is_reduce_motion_active()
+	)
+
+	if reduce_motion:
+		center_dot.scale = target_scale
 		if is_instance_valid(mat):
-			if _tint_tween and _tint_tween.is_valid():
-				_tint_tween.kill()
-			_tint_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			var target_weight: float = 1.0 if _is_tint_active else 0.0
-			var duration: float = 0.15 if _is_tint_active else 0.25
-			_tint_tween.tween_property(mat, NodePath(PARAM_TARGET_TINT), target_weight, duration)
+			mat.set_shader_parameter(&"target_tint_weight", target_weight)
+			mat.set_shader_parameter(&"lock_bracket_weight", target_weight)
+		return
+
+	var duration: float = 0.15 if locked else 0.25
+	_tint_tween = (create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(
+		Tween.EASE_OUT
+	))
+	_tint_tween.tween_property(center_dot, "scale", target_scale, duration)
+	if is_instance_valid(mat):
+		_tint_tween.tween_property(mat, NodePath(PARAM_TARGET_TINT), target_weight, duration)
+		_tint_tween.tween_property(mat, NodePath(PARAM_LOCK_BRACKET), target_weight, duration)
 
 
 ## Tweens reticle rings when entering or exiting aim zoom.

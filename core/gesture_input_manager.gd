@@ -19,21 +19,6 @@ const MASH_TAP_COUNT: int = 3
 ## Duration in seconds an input trigger is preserved in the buffer queue.
 const BUFFER_DURATION: float = 0.20
 
-## Event ID offset reserved for mouse buttons.
-const MOUSE_BUTTON_ID_OFFSET: int = 100000
-
-## Event ID offset reserved for joypad buttons.
-const JOYPAD_BUTTON_ID_OFFSET: int = 200000
-
-## Event ID offset reserved for signed joypad axes.
-const JOYPAD_AXIS_ID_OFFSET: int = 300000
-
-## Axis deflection magnitude required to trigger a digital press edge.
-const JOYPAD_AXIS_PRESS_THRESHOLD: float = 0.5
-
-## Axis deflection magnitude below which an active axis releases (hysteresis).
-const JOYPAD_AXIS_RELEASE_THRESHOLD: float = 0.35
-
 
 ## Pre-indexed binding record for O(1) input event and action polling lookups.
 class BindingEntry:
@@ -74,6 +59,9 @@ var _bindings_by_event_id: Dictionary[int, Array] = {}
 ## Pre-indexed bindings keyed by action name for O(1) polling checks.
 var _bindings_by_action: Dictionary[StringName, Array] = {}
 
+## Tracks physical input event IDs that have at least one bound hold gesture.
+var _event_ids_with_hold: Dictionary[int, bool] = {}
+
 ## Pre-allocated scratch array for expiring tracking dictionary keys without per-frame allocations.
 var _keys_to_remove: Array[String] = []
 
@@ -95,6 +83,7 @@ func _ready() -> void:
 func rebuild_binding_cache() -> void:
 	_bindings_by_event_id.clear()
 	_bindings_by_action.clear()
+	_event_ids_with_hold.clear()
 
 	for action: StringName in InputMap.get_actions():
 		if action.begins_with("ui_"):
@@ -126,6 +115,8 @@ func rebuild_binding_cache() -> void:
 					_add_event_binding(key_id, entry)
 			elif event_id != -1:
 				_add_event_binding(event_id, entry)
+				if gesture == "hold":
+					_event_ids_with_hold[event_id] = true
 
 		if not action_entries.is_empty():
 			_bindings_by_action[action] = action_entries
@@ -183,6 +174,11 @@ func _process(delta: float) -> void:
 			if gesture_type == "hold" and not hold_fired:
 				if hold_timer >= HOLD_THRESHOLD:
 					data["hold_fired"] = true
+					var entry_input_id_raw: Variant = data.get("input_id", -1)
+					var entry_input_id: int = (
+						entry_input_id_raw if entry_input_id_raw is int else -1
+					)
+					_cancel_pending_single_taps_for_input(entry_input_id)
 					_dispatch_action(action, "hold")
 			elif gesture_type == "double_tap_hold" and not hold_fired:
 				if tap_count >= 2 and hold_timer >= HOLD_THRESHOLD:
@@ -241,35 +237,19 @@ func _handle_joypad_motion_input(motion: InputEventJoypadMotion) -> void:
 	var axis_idx: int = int(motion.axis)
 	var val: float = motion.axis_value
 	var prev_dir: int = _active_joypad_axes[axis_idx] if _active_joypad_axes.has(axis_idx) else 0
-	var new_dir: int = prev_dir
-
-	if prev_dir == 0:
-		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = 1
-		elif val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = -1
-	elif prev_dir == 1:
-		if val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = -1
-		elif val < JOYPAD_AXIS_RELEASE_THRESHOLD:
-			new_dir = 0
-	elif prev_dir == -1:
-		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = 1
-		elif val > -JOYPAD_AXIS_RELEASE_THRESHOLD:
-			new_dir = 0
+	var new_dir: int = InputEventCodec.step_joypad_axis_direction(prev_dir, val)
 
 	if new_dir == prev_dir:
 		return
 
 	if prev_dir != 0:
-		var release_id: int = _encode_joypad_axis_id(motion.axis, float(prev_dir))
+		var release_id: int = InputEventCodec.encode_joypad_axis_id(motion.axis, float(prev_dir))
 		var release_ids: Array[int] = [release_id]
 		_handle_discrete_input(release_id, release_ids, false)
 
 	if new_dir != 0:
 		_active_joypad_axes[axis_idx] = new_dir
-		var press_id: int = _encode_joypad_axis_id(motion.axis, float(new_dir))
+		var press_id: int = InputEventCodec.encode_joypad_axis_id(motion.axis, float(new_dir))
 		var press_ids: Array[int] = [press_id]
 		_handle_discrete_input(press_id, press_ids, true)
 	else:
@@ -307,6 +287,8 @@ func _handle_discrete_input(input_id: int, event_ids: Array[int], is_pressed: bo
 		if consumed_by_chord:
 			return
 
+		var has_shared_hold: bool = _event_ids_with_hold.has(input_id)
+
 		for binding: BindingEntry in matching_bindings:
 			var action: StringName = binding.action
 			var gesture_type: String = binding.gesture
@@ -315,18 +297,23 @@ func _handle_discrete_input(input_id: int, event_ids: Array[int], is_pressed: bo
 			if gesture_type in ["chord", "ordered_chord"]:
 				continue
 
-			if gesture_type == "single_tap" or gesture_type == "":
+			var is_single_tap: bool = gesture_type == "single_tap" or gesture_type == ""
+			var defer_single_tap: bool = is_single_tap and has_shared_hold
+			if is_single_tap and not defer_single_tap:
 				_dispatch_action(action, "single_tap")
 
 			if not _active_inputs.has(tracking_key):
 				_active_inputs[tracking_key] = {
 					"action": action,
-					"gesture_type": gesture_type,
+					"gesture_type": "single_tap" if is_single_tap else gesture_type,
+					"input_id": input_id,
 					"is_pressed": true,
 					"hold_timer": 0.0,
 					"hold_fired": false,
 					"tap_window": 0.0,
-					"tap_count": 1
+					"tap_count": 1,
+					"deferred_single_tap": defer_single_tap,
+					"cancelled_by_hold": false
 				}
 				set_process(true)
 			else:
@@ -336,10 +323,13 @@ func _handle_discrete_input(input_id: int, event_ids: Array[int], is_pressed: bo
 					var tap_count_raw: Variant = data.get("tap_count", 0)
 					var tap_count: int = tap_count_raw if tap_count_raw is int else 0
 					tap_count += 1
+					data["input_id"] = input_id
 					data["is_pressed"] = true
 					data["hold_timer"] = 0.0
 					data["hold_fired"] = false
 					data["tap_count"] = tap_count
+					data["deferred_single_tap"] = defer_single_tap
+					data["cancelled_by_hold"] = false
 
 					if gesture_type == "double_tap" and tap_count == 2:
 						_dispatch_action(action, "double_tap")
@@ -366,7 +356,17 @@ func _handle_discrete_input(input_id: int, event_ids: Array[int], is_pressed: bo
 					data["is_pressed"] = false
 					if gesture_type in ["double_tap", "double_tap_hold", "mash"]:
 						data["tap_window"] = MULTI_TAP_WINDOW
-					elif gesture_type in ["hold", "single_tap"]:
+					elif gesture_type == "single_tap" or gesture_type == "":
+						var deferred_raw: Variant = data.get("deferred_single_tap", false)
+						var is_deferred: bool = deferred_raw if deferred_raw is bool else false
+						var cancelled_raw: Variant = data.get("cancelled_by_hold", false)
+						var is_cancelled: bool = cancelled_raw if cancelled_raw is bool else false
+						var hold_timer_raw: Variant = data.get("hold_timer", 0.0)
+						var hold_timer: float = hold_timer_raw if hold_timer_raw is float else 0.0
+						if is_deferred and not is_cancelled and hold_timer < HOLD_THRESHOLD:
+							_dispatch_action(action, "single_tap")
+						_active_inputs.erase(tracking_key)
+					elif gesture_type == "hold":
 						_active_inputs.erase(tracking_key)
 
 
@@ -548,11 +548,6 @@ func _get_bindings_for_event(input_id: int, event_ids: Array[int]) -> Array[Bind
 	return matches
 
 
-## Encodes a signed joypad axis into a unique non-overlapping integer ID.
-func _encode_joypad_axis_id(axis: JoyAxis, axis_value: float) -> int:
-	return JOYPAD_AXIS_ID_OFFSET + int(axis) * 2 + (1 if axis_value >= 0.0 else 0)
-
-
 ## Collects all unique integer key/button identifiers for an [InputEvent].
 ## [param event] The [InputEvent] to inspect.
 ## Returns an [Array] of integer IDs including both physical and logical keycodes.
@@ -564,15 +559,10 @@ func _get_event_ids(event: InputEvent) -> Array[int]:
 			ids.append(k.physical_keycode)
 		if k.keycode != KEY_NONE and not ids.has(k.keycode):
 			ids.append(k.keycode)
-	elif event is InputEventMouseButton:
-		var m: InputEventMouseButton = event
-		ids.append(MOUSE_BUTTON_ID_OFFSET + m.button_index)
-	elif event is InputEventJoypadButton:
-		var jb: InputEventJoypadButton = event
-		ids.append(JOYPAD_BUTTON_ID_OFFSET + jb.button_index)
-	elif event is InputEventJoypadMotion:
-		var jm: InputEventJoypadMotion = event
-		ids.append(_encode_joypad_axis_id(jm.axis, jm.axis_value))
+	else:
+		var encoded_id: int = InputEventCodec.encode_event_id(event)
+		if encoded_id != -1:
+			ids.append(encoded_id)
 	return ids
 
 
@@ -580,19 +570,24 @@ func _get_event_ids(event: InputEvent) -> Array[int]:
 ## [param event] The [InputEvent] to identify.
 ## Returns a unique integer ID.
 func _get_unique_event_id(event: InputEvent) -> int:
-	if event is InputEventKey:
-		var k: InputEventKey = event
-		return k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
-	if event is InputEventMouseButton:
-		var m: InputEventMouseButton = event
-		return MOUSE_BUTTON_ID_OFFSET + m.button_index
-	if event is InputEventJoypadButton:
-		var jb: InputEventJoypadButton = event
-		return JOYPAD_BUTTON_ID_OFFSET + jb.button_index
-	if event is InputEventJoypadMotion:
-		var jm: InputEventJoypadMotion = event
-		return _encode_joypad_axis_id(jm.axis, jm.axis_value)
-	return -1
+	return InputEventCodec.encode_event_id(event)
+
+
+## Cancels any pending deferred single-tap actions sharing [param input_id] once a hold fires.
+func _cancel_pending_single_taps_for_input(input_id: int) -> void:
+	if input_id == -1:
+		return
+	for key: String in _active_inputs:
+		var data: Dictionary = _active_inputs[key]
+		var entry_id_raw: Variant = data.get("input_id", -1)
+		var entry_id: int = entry_id_raw if entry_id_raw is int else -1
+		if entry_id != input_id:
+			continue
+		var deferred_raw: Variant = data.get("deferred_single_tap", false)
+		var is_deferred: bool = deferred_raw if deferred_raw is bool else false
+		if is_deferred:
+			data["cancelled_by_hold"] = true
+			data["deferred_single_tap"] = false
 
 
 ## Emits action signals, updates buffered queue, and timestamps single-frame triggers.

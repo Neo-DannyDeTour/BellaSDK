@@ -22,9 +22,9 @@ inputs:
     required: false
     default: "false"
   gut-version:
-    description: "GUT addon git tag or version"
+    description: "Optional GUT addon git tag override (e.g. v9.7.1). Defaults to .gut-version."
     required: false
-    default: "v9.7.1"
+    default: ""
 
 runs:
   using: "composite"
@@ -253,8 +253,9 @@ runs:
       env:
         GUT_VERSION: ${{ inputs.gut-version }}
       run: |
-        rm -rf /tmp/gut addons/gut
-        git clone --depth 1 --branch "${GUT_VERSION}" https://github.com/bitwes/Gut.git /tmp/gut
-        mkdir -p addons
-        cp -r /tmp/gut/addons/gut addons/
-        rm -rf /tmp/gut
+        set -euo pipefail
+        if [[ -n "${GUT_VERSION// }" ]]; then
+          python3 tools/scripts/run_gut_tests.py --bootstrap-only --version "${GUT_VERSION}"
+        else
+          python3 tools/scripts/run_gut_tests.py --bootstrap-only
+        fi

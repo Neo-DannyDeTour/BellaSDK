@@ -122,34 +122,38 @@ Notes:
 
 ## 4. Headless GUT Unit Tests (CI: `code-quality.yml` -> `unit-tests`)
 
-CI runs Godot **4.8** (pinned in `.github/actions/setup-godot-env/action.yml`) with the GUT addon installed in `addons/gut/`.
+CI runs Godot **4.8** (pinned in `.godot-version`) with the GUT addon (pinned in `.gut-version`) installed into gitignored `addons/gut/`.
 
-If `addons/gut` is not yet present locally, install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored, matching the `unit-tests` CI job):
+Use the cross-platform Python 3 standard-library runner `tools/scripts/run_gut_tests.py` (works on Windows and Linux without installing `requirements.txt`). On a clean clone, a single command installs the pinned GUT tag into `addons/gut/`, generates excluded asset stubs (see [Section 8: Preparing a Clean Checkout for Headless Godot](#8-preparing-a-clean-checkout-for-headless-godot)), imports the project headlessly, and runs the full `test/unit/` suite configured by `.gutconfig.json` (which enables error tracking and writes `gut_test_results.xml`):
 
 ```bash
-git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
-mkdir -p addons
-cp -r /tmp/gut/addons/gut addons/
-rm -rf /tmp/gut
+python3 tools/scripts/run_gut_tests.py
 ```
 
-Import Godot assets and build the script class cache headlessly:
+Subsequent runs detect the installed GUT version in `addons/gut/` and skip re-cloning automatically (pass `--force` to reinstall GUT).
+
+To run a single test file during iteration (e.g., `test/unit/test_foo.gd`):
 
 ```bash
-godot --headless --import
+python3 tools/scripts/run_gut_tests.py --select test_foo
 ```
 
-Run the portable headless GUT unit test suite (configured by `.gutconfig.json`, which runs `res://test/unit` with error tracking enabled and writes `gut_test_results.xml`), then verify zero failures, pending tests, or unloaded scripts:
+Add `--skip-import` on repeat runs once `.godot/` is already built, or `--unit-test-name <test_method>` to run one test method.
+
+CI then validates `gut_test_results.xml` for zero failures, pending tests, or unloaded scripts:
 
 ```bash
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
 python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit
 ```
 
-To run a single test file (e.g., `test/unit/test_foo.gd`):
+To bootstrap GUT without generating excluded asset stubs (matching the `fresh-clone-boot-check` CI job):
 
 ```bash
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_foo -gexit -gignore_pause
+# Install pinned GUT into addons/gut/ only (does not require Godot or create stubs)
+python3 tools/scripts/run_gut_tests.py --bootstrap-only
+
+# Or run targeted fallback tests without generating excluded asset stubs
+python3 tools/scripts/run_gut_tests.py --skip-stubs --select test_asset_resolver
 ```
 
 #### Local Full-Asset Integration Suites (Maintainers with Full Assets)
@@ -224,14 +228,14 @@ godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/Bell
 Large and WIP assets listed in `.gitignore` are excluded from the repository. On a clean checkout without those local assets, generate minimal stubs strictly for `.gitignore`-matched paths, then build the `.godot` import and class cache:
 
 ```bash
-# Create stub files strictly for missing .gitignore-matched assets
-python3 .github/scripts/create_excluded_asset_stubs.py
+# Create stub files for missing .gitignore-matched assets and unresolved LFS pointers
+python3 tools/scripts/setup_assets.py --mode stubs
 
 # Import assets and build the .godot class cache
 godot --headless --import
 ```
 
-> **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.
+> **Note:** `tools/scripts/setup_assets.py --mode stubs` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked, and marks stubbed tracked LFS pointers with `--skip-worktree` (reversible via `--mode reset`).
 
 ## 9. Asset Integrity & Orphan Node Leak Validation (CI: `code-quality.yml` -> `validate-assets-and-leaks`)
 
@@ -241,8 +245,27 @@ Run the headless Godot validators (matches the `validate-assets-and-leaks` CI jo
 # Validate all .tscn scenes and .tres resources load and instantiate cleanly
 godot --headless -s res://addons/ci_tools/validate_assets.gd
 
-# Mount, remove, and free all .tscn scenes and fail on orphan node leaks
+# Mount each .tscn scene with current_scene set, advance process/physics ticks,
+# tear down, settle, and fail on unallowed orphan, root-child, object, or resource leaks
 godot --headless -s res://addons/ci_tools/validate_leaks.gd
+```
+
+`validate_leaks.gd` performs a warmup pass followed by a measured pass on each scene: it assigns `SceneTree.current_scene`, advances `process_frame` and `physics_frame` ticks, restores/clears `current_scene`, removes and frees the scene, awaits settle frames, and compares `root.get_child_count()`, `Performance.OBJECT_ORPHAN_NODE_COUNT`, `Performance.OBJECT_COUNT`, and `Performance.OBJECT_RESOURCE_COUNT` (accounting for `project.godot` autoloads). On failure it prints `Node.print_orphan_nodes()` for orphan leaks and lists the names and types of any unexpected `root` children left behind.
+
+### Targeted Leak Validation & Baseline Allowlist
+
+Pass optional CLI flags after `--` to debug a single scene, scan a subdirectory, tune frame counts, or bypass the tracked baseline allowlist (`addons/ci_tools/validate_leaks_allowlist.json`):
+
+```bash
+# Validate a single scene
+godot --headless -s res://addons/ci_tools/validate_leaks.gd -- --scene=res://triggers/killfield.tscn
+
+# Validate all scenes under a directory
+godot --headless -s res://addons/ci_tools/validate_leaks.gd -- --dir=res://triggers
+
+# Override tick/settle counts or bypass the baseline allowlist
+godot --headless -s res://addons/ci_tools/validate_leaks.gd -- \
+  --scene=res://player/player.tscn --process-frames=3 --physics-frames=2 --settle-frames=5 --no-allowlist
 ```
 
 Both scripts exit with status `0` on success and status `1` on failure.

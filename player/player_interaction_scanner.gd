@@ -236,8 +236,12 @@ func _play_empty_interact_audio() -> void:
 ## Routes trigger shoot inputs to terminal clicks or equipped weapons.
 func handle_shoot_input() -> void:
 	if is_in_terminal_mode and is_instance_valid(active_terminal):
-		print("InteractionScanner: Shooting terminal raycast.")
-		shoot_terminal_raycast(true)
+		var non_mouse: bool = (
+			is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
+		)
+		if not non_mouse:
+			print("InteractionScanner: Shooting terminal raycast.")
+			shoot_terminal_raycast(true)
 		get_viewport().set_input_as_handled()
 		return
 
@@ -373,12 +377,15 @@ func enter_terminal_mode(terminal: Node3D) -> void:
 		and terminal.get(PROP_CAPTURES_WASD) == true
 	)
 
-	if is_circle_keypad:
-		print("InteractionScanner: Circle keypad detected. Locking player.")
+	var lock_for_non_mouse: bool = (
+		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
+	)
+	if is_circle_keypad or lock_for_non_mouse:
+		print("InteractionScanner: Locking player for terminal input.")
 		if is_instance_valid(player_body):
 			player_body.is_terminal_locked = true
 
-		if is_instance_valid(camera) and is_instance_valid(terminal):
+		if is_circle_keypad and is_instance_valid(camera) and is_instance_valid(terminal):
 			var target_pos: Vector3 = terminal.global_position
 			if PROP_MESH_INSTANCE in terminal:
 				var mesh_candidate: Variant = terminal.get(PROP_MESH_INSTANCE)
@@ -427,7 +434,7 @@ func _should_exit_terminal_mode() -> bool:
 		and active_terminal.get(PROP_CAPTURES_WASD) == true
 	)
 
-	if is_circle_keypad:
+	if is_circle_keypad or (is_instance_valid(player_body) and player_body.is_terminal_locked):
 		return false
 
 	if (
