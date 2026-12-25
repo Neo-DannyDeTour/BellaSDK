@@ -714,11 +714,46 @@ func _ensure_all_actions_registered() -> void:
 		GestureInputManager.rebuild_binding_cache()
 
 
-## Refreshes localized behavior labels, dropdown items, and action list on locale changes.
+## Refreshes localized behavior labels, dropdown items, dialogs, and action list on locale changes.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_populate_behavior_controls()
 		_create_control_list()
+		_refresh_dialog_translations()
+
+
+## Updates cached conflict and reset confirmation dialog text when the active locale changes.
+func _refresh_dialog_translations() -> void:
+	if is_instance_valid(conflict_dialog):
+		conflict_dialog.title = tr("Input Conflict")
+		conflict_dialog.ok_button_text = tr("Swap")
+		conflict_dialog.cancel_button_text = tr("Cancel")
+		if is_instance_valid(_conflict_replace_button):
+			_conflict_replace_button.text = tr("Replace")
+		if (
+			conflict_dialog.visible
+			and _pending_conflict_event != null
+			and not _pending_conflict_source_action.is_empty()
+		):
+			var input_label: String = _format_event_display_name(_pending_conflict_event)
+			var conflict_label: String = _format_action_display_name(
+				_pending_conflict_source_action
+			)
+			conflict_dialog.dialog_text = (
+				tr("%s is already bound to %s. Swap bindings, replace it, or cancel?")
+				% [input_label, conflict_label]
+			)
+
+	if is_instance_valid(reset_confirm_dialog):
+		reset_confirm_dialog.title = tr("Reset Controls")
+		reset_confirm_dialog.ok_button_text = tr("Reset")
+		reset_confirm_dialog.cancel_button_text = tr("Cancel")
+		reset_confirm_dialog.dialog_text = tr(
+			(
+				"Reset all keybinds, sensitivity, aim assist, vibration, and control behavior modes "
+				+ "to defaults?"
+			)
+		)
 
 
 ## Configures behavior dropdowns for crouch, sprint, and valve interactions.

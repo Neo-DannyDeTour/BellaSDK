@@ -113,6 +113,12 @@ var _instantiated_diorama: Node3D = null
 ## Cached human-readable summary of the currently applied display batch.
 var _active_display_batch_summary: String = ""
 
+## Cached raw staged display changes dictionary for live locale re-formatting.
+var _active_display_batch_changes: Dictionary = {}
+
+## Most recent countdown value rendered in [member display_revert_dialog].
+var _last_revert_seconds_left: int = 15
+
 ## TextureRect displaying the live diorama inside the video settings panel.
 @onready var video_display: TextureRect = (
 	video_panel.find_child("VideoDioramaDisplay", true, false) as TextureRect
@@ -162,8 +168,16 @@ func _ready() -> void:
 	_fit_header_tab_typography.call_deferred()
 
 
-## Refits header tab typography when locale or global font changes.
+## Refits header tab typography and refreshes active revert dialog text on locale/theme changes.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		if not _active_display_batch_changes.is_empty():
+			_active_display_batch_summary = _format_staged_summary(_active_display_batch_changes)
+		if (
+			is_instance_valid(display_revert_dialog)
+			and (display_revert_dialog.visible or not _active_display_batch_changes.is_empty())
+		):
+			_update_display_revert_dialog(_last_revert_seconds_left)
 	if what == NOTIFICATION_TRANSLATION_CHANGED or what == NOTIFICATION_THEME_CHANGED:
 		if is_node_ready():
 			_fit_header_tab_typography.call_deferred()
@@ -629,6 +643,7 @@ func _on_apply_changes_pressed() -> void:
 	if pending.is_empty():
 		return
 	print("OptionsRouter: Applying staged display batch -> ", pending)
+	_active_display_batch_changes = pending.duplicate(true)
 	_active_display_batch_summary = _format_staged_summary(pending)
 	GraphicsManager.begin_display_transaction(pending)
 
@@ -685,6 +700,7 @@ func _on_display_revert_canceled() -> void:
 func _on_display_transaction_confirmed() -> void:
 	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
 		display_revert_dialog.hide()
+	_active_display_batch_changes.clear()
 	_active_display_batch_summary = ""
 	_reload_display_sections()
 	_update_display_action_buttons()
@@ -694,6 +710,7 @@ func _on_display_transaction_confirmed() -> void:
 func _on_display_transaction_reverted() -> void:
 	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
 		display_revert_dialog.hide()
+	_active_display_batch_changes.clear()
 	_active_display_batch_summary = ""
 	_reload_display_sections()
 	_update_display_action_buttons()
@@ -714,11 +731,17 @@ func _reload_display_sections() -> void:
 func _update_display_revert_dialog(seconds_left: int) -> void:
 	if not is_instance_valid(display_revert_dialog):
 		return
+	_last_revert_seconds_left = seconds_left
 	var summary_clause: String = ""
 	if not _active_display_batch_summary.is_empty():
 		summary_clause = " (" + _active_display_batch_summary + ")"
 	var message: String = (
-		"New display settings%s were applied. Reverting to previous display settings in %d seconds."
+		tr(
+			(
+				"New display settings%s were applied. "
+				+ "Reverting to previous display settings in %d seconds."
+			)
+		)
 		% [summary_clause, seconds_left]
 	)
 	if is_instance_valid(display_revert_label):
@@ -768,13 +791,13 @@ func _format_staged_summary(changes: Dictionary) -> String:
 		var mode_val: int = int(changes["display_mode"])
 		match mode_val:
 			DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
-				parts.append("Fullscreen")
+				parts.append(tr("Fullscreen"))
 			DisplayServer.WINDOW_MODE_FULLSCREEN:
-				parts.append("Borderless")
+				parts.append(tr("Borderless"))
 			DisplayServer.WINDOW_MODE_WINDOWED:
-				parts.append("Windowed")
+				parts.append(tr("Windowed"))
 	if changes.has("screen_index"):
-		parts.append("Monitor %d" % (int(changes["screen_index"]) + 1))
+		parts.append(tr("Monitor %d") % (int(changes["screen_index"]) + 1))
 	if changes.has("resolution_x") or changes.has("resolution_y"):
 		var rx: int = int(
 			changes.get(
@@ -793,16 +816,16 @@ func _format_staged_summary(changes: Dictionary) -> String:
 		var vsync_val: int = int(changes["vsync_mode"])
 		match vsync_val:
 			DisplayServer.VSYNC_DISABLED:
-				parts.append("VSync Off")
+				parts.append(tr("VSync Off"))
 			DisplayServer.VSYNC_ENABLED:
-				parts.append("VSync On")
+				parts.append(tr("VSync On"))
 			DisplayServer.VSYNC_ADAPTIVE:
-				parts.append("VSync Adaptive")
+				parts.append(tr("VSync Adaptive"))
 	if changes.has("fps_limit"):
 		var fps_val: int = int(changes["fps_limit"])
-		parts.append("Unlimited FPS" if fps_val <= 0 else "%d FPS" % fps_val)
+		parts.append(tr("Unlimited FPS") if fps_val <= 0 else tr("%d FPS") % fps_val)
 	if changes.has("ui_scale"):
-		parts.append("UI Scale %.2fx" % float(changes["ui_scale"]))
+		parts.append(tr("UI Scale %.2fx") % float(changes["ui_scale"]))
 	return ", ".join(parts)
 
 

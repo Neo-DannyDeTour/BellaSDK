@@ -115,6 +115,13 @@ func _exit_tree() -> void:
 		_dismiss_timer.stop()
 
 
+## Re-translates weapon badge names and preview status labels when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		for i: int in range(SLOT_COUNT):
+			_update_tile(i, _find_slot_entry(_slots_snapshot, i))
+
+
 ## Applies a structured 5-slot snapshot to all tiles and optionally reveals the HUD strip.
 func apply_snapshot(
 	snapshot: Array[Dictionary], p_active_idx: int, p_pending_idx: int, show_strip: bool = true
@@ -155,12 +162,12 @@ func is_strip_visible() -> bool:
 	return _is_shown
 
 
-## Formats a fallback badge label for [param weapon_id] when no custom icon exists.
+## Formats a localized fallback badge label for [param weapon_id] when no custom icon exists.
 static func format_weapon_display_name(weapon_id: String) -> String:
 	if weapon_id.is_empty():
 		return "—"
 	if WEAPON_DISPLAY_NAMES.has(weapon_id):
-		return WEAPON_DISPLAY_NAMES[weapon_id]
+		return String(TranslationServer.translate(WEAPON_DISPLAY_NAMES[weapon_id]))
 	return weapon_id.replace("_", " ").to_upper()
 
 
@@ -347,7 +354,7 @@ func _update_tile(index: int, entry: Dictionary) -> void:
 
 	if is_instance_valid(status_label):
 		if is_pending:
-			status_label.text = "EQUIP"
+			status_label.text = tr("EQUIP")
 			status_label.add_theme_color_override("font_color", COLOR_BORDER_PENDING)
 		elif is_active:
 			status_label.text = "●"

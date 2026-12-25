@@ -40,6 +40,14 @@ repos:
         exclude: ^(addons|test)/
         pass_filenames: true
 
+      - id: check-translation-keys
+        name: Check literal tr() translation keys
+        entry: python3 tools/scripts/check_translation_keys.py
+        language: system
+        files: \.gd$
+        exclude: ^(addons|test)/
+        pass_filenames: true
+
       - id: no-tracked-ignored-files
         name: Check for tracked ignored files
         entry: >-

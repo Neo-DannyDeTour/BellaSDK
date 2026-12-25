@@ -617,3 +617,317 @@ func test_debug_overlay_and_ui_controller_localize_toggle_labels() -> void:
 	assert_eq(overlay.hide_ui_button.text, "Показать интерфейс")
 	assert_eq(overlay.render_diagnostic_button.text, "Диагностика ВКЛ")
 	assert_eq(overlay.fullbright_button.text, "Фулбрайт ВКЛ")
+
+
+## Verifies all 20 unique previously missing tr() keys across SaveLoadPanel, ControlsPanel,
+## and SystemMenuController resolve to non-English translations in es and ru.
+func test_recent_ui_missing_tr_keys_resolve_in_es_and_ru() -> void:
+	var keys: Array[String] = [
+		"Overwrite Save",
+		"Cancel",
+		"Delete Save",
+		"Save/Load Error",
+		"Dismiss",
+		"Delete Corrupt Save",
+		"LOAD GAME",
+		"Overwrite save '%s'?",
+		"Delete save '%s'? This cannot be undone.",
+		"Load Failed",
+		"Save Failed",
+		"Input Conflict",
+		"Swap",
+		"Replace",
+		"Reset Controls",
+		(
+			"Reset all keybinds, sensitivity, aim assist, vibration, and control behavior modes "
+			+ "to defaults?"
+		),
+		"%s is already bound to %s. Swap bindings, replace it, or cancel?",
+		"Quicksaved",
+		"Loading Quicksave...",
+		"No quicksave found.",
+	]
+
+	for locale: String in ["es", "ru"]:
+		TranslationServer.set_locale(locale)
+		for key: String in keys:
+			var translated: String = String(TranslationServer.translate(key))
+			assert_ne(
+				translated,
+				key,
+				"Key '%s' must resolve to a non-English translation in '%s'" % [key, locale]
+			)
+
+
+## Verifies SaveLoadPanel localizes cached confirmation and error dialogs and refreshes them
+## immediately when NOTIFICATION_TRANSLATION_CHANGED fires.
+func test_save_load_panel_dialogs_localize_and_refresh_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var packed: PackedScene = load("res://ui/save_load_panel.tscn") as PackedScene
+	assert_not_null(packed, "save_load_panel.tscn should load")
+	if packed == null:
+		return
+	var panel: Panel = packed.instantiate() as Panel
+	assert_not_null(panel)
+	add_child_autofree(panel)
+	panel.call(&"set_mode", false)
+
+	var title_lbl: Label = panel.get(&"save_load_title") as Label
+	var overwrite_dlg: ConfirmationDialog = panel.get(&"_overwrite_dialog") as ConfirmationDialog
+	var delete_dlg: ConfirmationDialog = panel.get(&"_delete_dialog") as ConfirmationDialog
+	var error_dlg: AcceptDialog = panel.get(&"_error_dialog") as AcceptDialog
+	var delete_corrupt_btn: Button = panel.get(&"_delete_corrupt_button") as Button
+
+	assert_eq(title_lbl.text, "LOAD GAME")
+	assert_eq(overwrite_dlg.title, "Overwrite Save")
+	assert_eq(overwrite_dlg.cancel_button_text, "Cancel")
+	assert_eq(delete_dlg.title, "Delete Save")
+	assert_eq(error_dlg.title, "Save/Load Error")
+	assert_eq(error_dlg.ok_button_text, "Dismiss")
+	assert_eq(delete_corrupt_btn.text, "Delete Corrupt Save")
+
+	panel.set(&"_pending_overwrite", {"id": "slot_1", "name": "Quicksave", "is_favorite": false})
+	panel.set(&"_pending_delete", {"id": "slot_1", "display_name": "Quicksave", "index": 0})
+	panel.set(&"_error_dialog_title_key", "Load Failed")
+
+	TranslationServer.set_locale("es")
+	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(title_lbl.text, "CARGAR JUEGO")
+	assert_eq(overwrite_dlg.title, "Sobrescribir guardado")
+	assert_eq(overwrite_dlg.ok_button_text, "Sobrescribir")
+	assert_eq(overwrite_dlg.cancel_button_text, "Cancelar")
+	assert_eq(overwrite_dlg.dialog_text, "¿Sobrescribir el guardado 'Quicksave'?")
+	assert_eq(delete_dlg.title, "Eliminar guardado")
+	assert_eq(delete_dlg.ok_button_text, "Borrar")
+	assert_eq(
+		delete_dlg.dialog_text,
+		"¿Eliminar el guardado 'Quicksave'? Esta acción no se puede deshacer."
+	)
+	assert_eq(error_dlg.title, "Error al cargar")
+	assert_eq(error_dlg.ok_button_text, "Cerrar")
+	assert_eq(delete_corrupt_btn.text, "Eliminar guardado dañado")
+
+	panel.set(&"_error_dialog_title_key", "Save Failed")
+	TranslationServer.set_locale("ru")
+	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(title_lbl.text, "ЗАГРУЗИТЬ ИГРУ")
+	assert_eq(overwrite_dlg.title, "Перезаписать сохранение")
+	assert_eq(overwrite_dlg.cancel_button_text, "Отмена")
+	assert_eq(delete_dlg.title, "Удалить сохранение")
+	assert_eq(error_dlg.title, "Ошибка сохранения")
+	assert_eq(error_dlg.ok_button_text, "Закрыть")
+	assert_eq(delete_corrupt_btn.text, "Удалить повреждённое сохранение")
+
+
+## Verifies ControlsPanel conflict and reset dialogs localize and refresh on locale changes.
+func test_controls_panel_dialogs_localize_and_refresh_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var packed: PackedScene = load("res://ui/controls_panel.tscn") as PackedScene
+	assert_not_null(packed, "controls_panel.tscn should load")
+	if packed == null:
+		return
+	var controls: ControlsPanel = packed.instantiate() as ControlsPanel
+	assert_not_null(controls)
+	add_child_autofree(controls)
+	controls._setup_dialogs()
+
+	assert_eq(controls.conflict_dialog.title, "Input Conflict")
+	assert_eq(controls.conflict_dialog.ok_button_text, "Swap")
+	assert_eq(controls.conflict_dialog.cancel_button_text, "Cancel")
+	assert_eq(controls._conflict_replace_button.text, "Replace")
+	assert_eq(controls.reset_confirm_dialog.title, "Reset Controls")
+
+	TranslationServer.set_locale("es")
+	controls.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(controls.conflict_dialog.title, "Conflicto de teclas")
+	assert_eq(controls.conflict_dialog.ok_button_text, "Intercambiar")
+	assert_eq(controls.conflict_dialog.cancel_button_text, "Cancelar")
+	assert_eq(controls._conflict_replace_button.text, "Reemplazar")
+	assert_eq(controls.reset_confirm_dialog.title, "Restablecer controles")
+	assert_eq(controls.reset_confirm_dialog.ok_button_text, "Restablecer")
+	assert_true(controls.reset_confirm_dialog.dialog_text.begins_with("¿Restablecer todas"))
+
+	TranslationServer.set_locale("ru")
+	controls.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(controls.conflict_dialog.title, "Конфликт управления")
+	assert_eq(controls.conflict_dialog.ok_button_text, "Поменять")
+	assert_eq(controls.conflict_dialog.cancel_button_text, "Отмена")
+	assert_eq(controls._conflict_replace_button.text, "Заменить")
+	assert_eq(controls.reset_confirm_dialog.title, "Сбросить управление")
+	assert_true(controls.reset_confirm_dialog.dialog_text.begins_with("Сбросить все"))
+
+
+## Verifies OptionsRouter display revert countdown, staged summary tokens, and DisplayRevertDialog
+## keys translate into es/ru and update on NOTIFICATION_TRANSLATION_CHANGED.
+func test_options_router_display_revert_and_summary_localize_and_refresh() -> void:
+	var router_script: GDScript = load("res://ui/options_router.gd") as GDScript
+	assert_not_null(router_script)
+	if router_script == null:
+		return
+
+	var router: Control = router_script.new() as Control
+	var dlg: ConfirmationDialog = ConfirmationDialog.new()
+	var lbl: Label = Label.new()
+	var bar: ProgressBar = ProgressBar.new()
+	dlg.add_child(lbl)
+	dlg.add_child(bar)
+	router.add_child(dlg)
+	router.set(&"display_revert_dialog", dlg)
+	router.set(&"display_revert_label", lbl)
+	router.set(&"display_revert_progress_bar", bar)
+	autofree(router)
+
+	var changes: Dictionary = {
+		"display_mode": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN,
+		"screen_index": 1,
+		"vsync_mode": DisplayServer.VSYNC_ADAPTIVE,
+		"fps_limit": 0,
+		"ui_scale": 1.25,
+	}
+
+	TranslationServer.set_locale("es")
+	assert_eq(
+		String(TranslationServer.translate("Keep Display Changes?")),
+		"¿Conservar cambios de pantalla?"
+	)
+	assert_eq(String(TranslationServer.translate("Keep Changes")), "Conservar cambios")
+	assert_eq(String(TranslationServer.translate("Revert Now")), "Revertir ahora")
+
+	router.set(&"_active_display_batch_changes", changes.duplicate(true))
+	var es_summary: String = str(router.call(&"_format_staged_summary", changes))
+	router.set(&"_active_display_batch_summary", es_summary)
+	assert_true(es_summary.contains("Pantalla completa"))
+	assert_true(es_summary.contains("Monitor 2"))
+	assert_true(es_summary.contains("VSync adaptable"))
+	assert_true(es_summary.contains("FPS sin límite"))
+	assert_true(es_summary.contains("Escala de interfaz 1.25x"))
+
+	router.call(&"_update_display_revert_dialog", 12)
+	assert_true(lbl.text.contains("Se aplicaron los nuevos ajustes de pantalla"))
+	assert_true(lbl.text.contains("12 segundos"))
+
+	TranslationServer.set_locale("ru")
+	var ru_summary: String = str(router.call(&"_format_staged_summary", changes))
+	router.set(&"_active_display_batch_summary", ru_summary)
+	router.call(&"_update_display_revert_dialog", 12)
+	assert_true(ru_summary.contains("Полный экран"))
+	assert_true(ru_summary.contains("Монитор 2"))
+	assert_true(ru_summary.contains("Адаптивный VSync"))
+	assert_true(ru_summary.contains("Без ограничения FPS"))
+	assert_true(ru_summary.contains("Масштаб интерфейса 1.25x"))
+	assert_true(lbl.text.contains("Применены новые настройки экрана"))
+	assert_true(lbl.text.contains("12 с."))
+
+	var fps_summary: String = str(
+		(
+			router
+			. call(
+				&"_format_staged_summary",
+				{
+					"display_mode": DisplayServer.WINDOW_MODE_WINDOWED,
+					"vsync_mode": DisplayServer.VSYNC_DISABLED,
+					"fps_limit": 120,
+				}
+			)
+		)
+	)
+	assert_true(fps_summary.contains("Оконный"))
+	assert_true(fps_summary.contains("VSync выкл."))
+	assert_true(fps_summary.contains("120 к/с"))
+
+
+## Verifies WeaponSlotHUD localizes weapon badges and EQUIP status and refreshes on locale change.
+func test_weapon_slot_hud_localizes_and_refreshes_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var hud: WeaponSlotHUD = WeaponSlotHUD.new()
+	add_child_autofree(hud)
+
+	var snapshot: Array[Dictionary] = [
+		{"index": 0, "occupied": true, "weapon_id": "shephard_wrench", "uses_ammo": false},
+		{"index": 1, "occupied": true, "weapon_id": "revolver", "uses_ammo": true},
+		{"index": 2, "occupied": true, "weapon_id": "shotgun", "uses_ammo": true},
+		{"index": 3, "occupied": true, "weapon_id": "signal_rocket", "uses_ammo": true},
+		{"index": 4, "occupied": true, "weapon_id": "smoke_grenade", "uses_ammo": true},
+	]
+	hud.apply_snapshot(snapshot, 0, 1, false)
+
+	var tile_0: PanelContainer = hud.get_slot_tile(0)
+	var tile_1: PanelContainer = hud.get_slot_tile(1)
+	var tile_3: PanelContainer = hud.get_slot_tile(3)
+	var name_0: Label = tile_0.get_node("TileVBox/WeaponNameLabel") as Label
+	var name_1: Label = tile_1.get_node("TileVBox/WeaponNameLabel") as Label
+	var status_1: Label = tile_1.get_node("TileVBox/HeaderRow/StatusLabel") as Label
+	var name_3: Label = tile_3.get_node("TileVBox/WeaponNameLabel") as Label
+
+	assert_eq(name_0.text, "WRENCH")
+	assert_eq(name_1.text, "REVOLVER")
+	assert_eq(status_1.text, "EQUIP")
+	assert_eq(name_3.text, "FLARE")
+
+	TranslationServer.set_locale("es")
+	hud.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(name_0.text, "LLAVE")
+	assert_eq(name_1.text, "REVÓLVER")
+	assert_eq(status_1.text, "EQUIPAR")
+	assert_eq(name_3.text, "BENGALA")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("shotgun"), "ESCOPETA")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("smoke_grenade"), "HUMO")
+
+	TranslationServer.set_locale("ru")
+	hud.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(name_0.text, "КЛЮЧ")
+	assert_eq(name_1.text, "РЕВОЛЬВЕР")
+	assert_eq(status_1.text, "ВЗЯТЬ")
+	assert_eq(name_3.text, "СИГНАЛЬНАЯ")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("shotgun"), "ДРОБОВИК")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("smoke_grenade"), "ДЫМ")
+
+
+## Verifies SceneTransition pause and error recovery overlays localize and update live
+## when NOTIFICATION_TRANSLATION_CHANGED fires.
+func test_scene_transition_overlays_localize_and_refresh_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	SceneTransition.call(&"_ensure_escape_overlay")
+	SceneTransition.call(&"_ensure_error_overlay")
+	SceneTransition.set(&"_error_message_key", SceneTransition.DEFAULT_ERROR_MESSAGE)
+	SceneTransition.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+
+	var esc_title: Label = SceneTransition.get(&"_escape_title_label") as Label
+	var esc_resume: Button = SceneTransition.get(&"_escape_resume_button") as Button
+	var esc_return: Button = SceneTransition.get(&"_escape_return_button") as Button
+	var err_title: Label = SceneTransition.get(&"_error_title_label") as Label
+	var err_msg: Label = SceneTransition.get(&"_error_message_label") as Label
+	var err_retry: Button = SceneTransition.get(&"_error_retry_button") as Button
+	var err_return: Button = SceneTransition.get(&"_error_return_button") as Button
+
+	assert_eq(esc_title.text, "Paused")
+	assert_eq(esc_resume.text, "Resume")
+	assert_eq(esc_return.text, "Return to Main Menu")
+	assert_eq(err_title.text, "Unable to Load Scene")
+	assert_eq(err_retry.text, "Retry")
+	assert_eq(err_return.text, "Return to Main Menu")
+
+	TranslationServer.set_locale("es")
+	SceneTransition.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(esc_title.text, "En pausa")
+	assert_eq(esc_resume.text, "Reanudar")
+	assert_eq(esc_return.text, "Volver al menú principal")
+	assert_eq(err_title.text, "No se pudo cargar la escena")
+	assert_eq(err_retry.text, "Reintentar")
+	assert_eq(err_return.text, "Volver al menú principal")
+	assert_true(err_msg.text.begins_with("No pudimos abrir"))
+
+	SceneTransition.set(&"_error_message_key", SceneTransition.MISSING_SCENE_ERROR_MESSAGE)
+	TranslationServer.set_locale("ru")
+	SceneTransition.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(esc_title.text, "Пауза")
+	assert_eq(esc_resume.text, "Продолжить")
+	assert_eq(esc_return.text, "Вернуться в главное меню")
+	assert_eq(err_title.text, "Не удалось загрузить сцену")
+	assert_eq(err_retry.text, "Повторить")
+	assert_eq(err_return.text, "Вернуться в главное меню")
+	assert_true(err_msg.text.begins_with("Запрошенная область"))
+
+	SceneTransition.set(&"_error_message_key", SceneTransition.DEFAULT_ERROR_MESSAGE)
+	SceneTransition.dismiss_error_overlay()
+	SceneTransition.dismiss_escape_overlay(false)
