@@ -350,37 +350,47 @@ func test_note_reader_non_mouse_controls_and_instructions() -> void:
 	reader.close_note()
 
 
-## Verifies MagnifyingGlassUI uses zoom action and keyboard/gamepad scaling.
-func test_magnifying_glass_ui_zoom_action_and_scaling() -> void:
-	var mag_ui: MagnifyingGlassUI = MagnifyingGlassUI.new()
-	var rect: ColorRect = ColorRect.new()
-	rect.name = "ColorRect"
-	mag_ui.add_child(rect)
-	add_child_autofree(mag_ui)
+## Verifies NoteReader uses zoom action and keyboard +/- scaling for its 3D magnifying glass.
+func test_note_reader_zoom_action_and_keyboard_scaling() -> void:
+	var reader: NoteReader = NoteReader.new()
+	add_child_autofree(reader)
 
-	mag_ui._on_note_opened("note")
+	var dummy_note: Node3D = Node3D.new()
+	add_child_autofree(dummy_note)
+	var dummy_player: CharacterBody3D = CharacterBody3D.new()
+	add_child_autofree(dummy_player)
+
+	reader.open_note(dummy_note, "note", dummy_player)
 	var zoom_ev: InputEventAction = InputEventAction.new()
 	zoom_ev.action = &"zoom"
 	zoom_ev.pressed = true
-	mag_ui._unhandled_input(zoom_ev)
-	assert_true(mag_ui._is_active, "zoom action must activate MagnifyingGlassUI.")
+	reader._input(zoom_ev)
+	assert_true(reader._is_glass_active, "zoom action must activate NoteReader magnifying glass.")
+	assert_true(reader._zoomed_mesh_instance.visible, "Zoomed mesh must show when glass activates.")
 
-	var start_zoom: float = mag_ui._current_zoom
+	var start_zoom: float = reader._current_zoom
+	var start_radius: float = reader._current_radius
 	var key_plus: InputEventKey = InputEventKey.new()
 	key_plus.physical_keycode = KEY_EQUAL
 	key_plus.keycode = KEY_EQUAL
 	key_plus.pressed = true
-	mag_ui._unhandled_input(key_plus)
-	assert_gt(mag_ui._current_zoom, start_zoom, "KEY_EQUAL must scale MagnifyingGlassUI zoom in.")
+	reader._input(key_plus)
+	assert_gt(reader._current_zoom, start_zoom, "KEY_EQUAL must scale NoteReader zoom in.")
+	assert_gt(reader._current_radius, start_radius, "KEY_EQUAL must grow NoteReader aperture.")
 
 	var key_minus: InputEventKey = InputEventKey.new()
 	key_minus.physical_keycode = KEY_MINUS
 	key_minus.keycode = KEY_MINUS
 	key_minus.pressed = true
-	mag_ui._unhandled_input(key_minus)
+	reader._input(key_minus)
 	assert_almost_eq(
-		mag_ui._current_zoom, start_zoom, 0.001, "KEY_MINUS must scale MagnifyingGlassUI zoom out."
+		reader._current_zoom, start_zoom, 0.001, "KEY_MINUS must scale NoteReader zoom out."
 	)
+	assert_almost_eq(
+		reader._current_radius, start_radius, 0.001, "KEY_MINUS must shrink NoteReader aperture."
+	)
+
+	reader.close_note()
 
 
 ## Verifies CCTV accepts keyboard and gamepad zoom-in/zoom-out inputs alongside mouse wheel.
