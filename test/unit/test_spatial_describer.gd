@@ -108,8 +108,8 @@ func test_dense_300_targets_benchmark_and_hoisted_origin_rids() -> void:
 	assert_false(last_descriptions.is_empty(), "Should emit a spoken description.")
 
 
-## Verifies ancestor suppression works even when the parent root is outside description_radius.
-func test_ancestor_suppression_including_out_of_radius_parent() -> void:
+## Verifies out-of-radius parent children survive while in-radius parent children are pruned.
+func test_ancestor_pruning_post_culling_behavior() -> void:
 	var describer: _InstrumentedSpatialDescriber = _InstrumentedSpatialDescriber.new()
 	add_child_autofree(describer)
 
@@ -121,17 +121,23 @@ func test_ancestor_suppression_including_out_of_radius_parent() -> void:
 	add_child_autofree(far_parent)
 	far_parent.global_position = origin.global_position + Vector3(0.0, 1.5, -25.0)
 
-	var child_node: Node3D = Node3D.new()
-	child_node.name = "HiddenRelic"
-	child_node.add_to_group(&"interactables")
-	far_parent.add_child(child_node)
-	child_node.global_position = origin.global_position + Vector3(0.0, 1.5, -4.0)
+	var child_of_far_parent: Node3D = Node3D.new()
+	child_of_far_parent.name = "VisibleRelic"
+	child_of_far_parent.add_to_group(&"interactables")
+	far_parent.add_child(child_of_far_parent)
+	child_of_far_parent.global_position = origin.global_position + Vector3(0.0, 1.5, -4.0)
 
-	var visible_item: Node3D = Node3D.new()
-	visible_item.name = "Lantern"
-	visible_item.add_to_group(&"interactables")
-	add_child_autofree(visible_item)
-	visible_item.global_position = origin.global_position + Vector3(1.0, 1.5, -5.0)
+	var near_parent: Node3D = Node3D.new()
+	near_parent.name = "Lantern"
+	near_parent.add_to_group(&"interactables")
+	add_child_autofree(near_parent)
+	near_parent.global_position = origin.global_position + Vector3(1.0, 1.5, -5.0)
+
+	var child_of_near_parent: Node3D = Node3D.new()
+	child_of_near_parent.name = "InnerBulb"
+	child_of_near_parent.add_to_group(&"interactables")
+	near_parent.add_child(child_of_near_parent)
+	child_of_near_parent.global_position = origin.global_position + Vector3(1.8, 1.5, -5.0)
 
 	await get_tree().process_frame
 	await get_tree().physics_frame
@@ -143,11 +149,55 @@ func test_ancestor_suppression_including_out_of_radius_parent() -> void:
 
 	describer.describe_surroundings(origin)
 
-	assert_eq(descriptions.size(), 1, "Should generate a description for visible lantern.")
-	assert_true(descriptions[0].contains("lantern"), "Description should include lantern.")
+	assert_eq(descriptions.size(), 1, "Should generate a description for visible targets.")
+	assert_true(descriptions[0].contains("lantern"), "Description should include in-radius parent.")
+	assert_true(
+		descriptions[0].contains("visible relic"),
+		"Visible in-range child of out-of-radius parent must be announced."
+	)
 	assert_false(
-		descriptions[0].contains("hidden relic"),
-		"Child of out-of-radius ancestor must remain suppressed."
+		descriptions[0].contains("inner bulb"),
+		"Child of surviving in-radius parent must remain suppressed."
+	)
+
+
+## Verifies describe_surroundings detects both singular "interactable" and plural "interactables".
+func test_describe_surroundings_detects_singular_interactable_group() -> void:
+	var describer: _InstrumentedSpatialDescriber = _InstrumentedSpatialDescriber.new()
+	add_child_autofree(describer)
+
+	var origin: Node3D = _create_origin_with_camera(Vector3(2500.0, 0.0, 0.0))
+
+	var singular_target: Node3D = Node3D.new()
+	singular_target.name = "WashingMachine"
+	singular_target.add_to_group(&"interactable")
+	add_child_autofree(singular_target)
+	singular_target.global_position = origin.global_position + Vector3(0.0, 1.5, -3.5)
+
+	var plural_target: Node3D = Node3D.new()
+	plural_target.name = "Lantern"
+	plural_target.add_to_group(&"interactables")
+	add_child_autofree(plural_target)
+	plural_target.global_position = origin.global_position + Vector3(1.5, 1.5, -4.0)
+
+	await get_tree().process_frame
+	await get_tree().physics_frame
+
+	var descriptions: Array[String] = []
+	describer.on_description_generated.connect(
+		func(text: String) -> void: descriptions.append(text)
+	)
+
+	describer.describe_surroundings(origin)
+
+	assert_eq(descriptions.size(), 1, "Should generate a description for both interactable groups.")
+	assert_true(
+		descriptions[0].contains("washing machine"),
+		"Description should announce nodes tagged only with singular 'interactable'."
+	)
+	assert_true(
+		descriptions[0].contains("lantern"),
+		"Description should continue announcing nodes tagged with plural 'interactables'."
 	)
 
 

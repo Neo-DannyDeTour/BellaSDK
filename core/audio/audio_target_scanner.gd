@@ -2,6 +2,9 @@
 class_name AudioTargetScanner
 extends Object
 
+## Canonical interactable node groups shared across audio accessibility scanners.
+const INTERACTABLE_GROUPS: Array[StringName] = [&"interactables", &"interactable"]
+
 
 ## Collects visible, unheld, spatially deduplicated [Node3D] targets across [param query_groups].
 static func collect_targets(
@@ -61,6 +64,7 @@ static func collect_targets(
 	var use_spatial_dedup: bool = spatial_threshold_sq > 0.0
 	var cell_size: float = sqrt(spatial_threshold_sq) if use_spatial_dedup else 1.0
 	var spatial_hash: Dictionary[Vector3i, Array] = {}
+	var surviving_targets: Dictionary[int, Node3D] = {}
 
 	for root_id: int in unique_targets:
 		var node: Node3D = unique_targets[root_id]
@@ -84,10 +88,16 @@ static func collect_targets(
 		if "holder" in node and is_instance_valid(node.get("holder")):
 			continue
 
-		if _has_ancestor_in_targets(node, unique_targets):
+		surviving_targets[root_id] = node
+
+	for root_id: int in surviving_targets:
+		var node: Node3D = surviving_targets[root_id]
+
+		if _has_ancestor_in_targets(node, surviving_targets):
 			continue
 
 		if use_spatial_dedup:
+			var target_pos: Vector3 = node.global_position
 			if _is_spatial_duplicate(target_pos, spatial_hash, cell_size, spatial_threshold_sq):
 				continue
 			_insert_spatial_position(target_pos, spatial_hash, cell_size)
