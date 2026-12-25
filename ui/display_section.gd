@@ -5,6 +5,12 @@ extends VBoxContainer
 ## Emitted when any display or window setting is modified by the player.
 signal display_settings_changed
 
+## Emitted whenever staged display values diverge from or match active [GraphicsManager] state.
+signal staged_display_changed(has_changes: bool)
+
+## Buffered display edits awaiting explicit Apply confirmation.
+var _staged_display: Dictionary = {}
+
 ## Reference to the exclusive fullscreen toggle [Button].
 @onready var fullscreen_button: Button = %FullscreenButton
 
@@ -47,46 +53,43 @@ func _ready() -> void:
 ## Synchronizes all display UI controls with the active configuration in [GraphicsManager].
 func load_settings() -> void:
 	print("DisplaySection: Synchronizing display UI with active configuration.")
-	var display_user_set: bool = GlobalSettings.get_setting_bool(
-		"Settings", "display_mode_user_set", false
-	)
-	var display_mode: int = (
-		GlobalSettings.get_setting_int("Settings", "display_mode", VideoConfig.DEFAULT_DISPLAY)
-		if display_user_set
-		else VideoConfig.DEFAULT_DISPLAY
-	)
+	_staged_display.clear()
+	var display_mode: int = _get_active_int("display_mode", VideoConfig.DEFAULT_DISPLAY)
 	_update_display_mode_buttons(display_mode)
 
-	var vsync_mode: int = GlobalSettings.get_setting_int(
-		"Settings", "vsync_mode", VideoConfig.DEFAULT_VSYNC
-	)
+	var vsync_mode: int = _get_active_int("vsync_mode", VideoConfig.DEFAULT_VSYNC)
 	_update_vsync_buttons(vsync_mode, display_mode)
 
-	var fps_cap: int = GlobalSettings.get_setting_int(
-		"Settings", "fps_limit", VideoConfig.DEFAULT_FPS
-	)
+	var fps_cap: int = _get_active_int("fps_limit", VideoConfig.DEFAULT_FPS)
 	_select_fps_option(fps_cap)
 
-	var screen_idx: int = GlobalSettings.get_setting_int("Settings", "screen_index", 0)
+	var screen_idx: int = _get_active_int("screen_index", 0)
 	if screen_idx >= 0 and screen_idx < monitor_options.get_item_count():
 		monitor_options.select(screen_idx)
 
 	var native_res: Vector2i = VideoConfig.get_native_resolution(screen_idx)
 	_populate_resolution_dropdown(native_res)
-	var resolution_user_set: bool = GlobalSettings.get_setting_bool(
-		"Settings", "resolution_user_set", false
-	)
-	var res_x: int = (
-		GlobalSettings.get_setting_int("Settings", "resolution_x", native_res.x)
-		if resolution_user_set
-		else native_res.x
-	)
-	var res_y: int = (
-		GlobalSettings.get_setting_int("Settings", "resolution_y", native_res.y)
-		if resolution_user_set
-		else native_res.y
-	)
+	var res_x: int = _get_active_int("resolution_x", native_res.x)
+	var res_y: int = _get_active_int("resolution_y", native_res.y)
 	_select_dropdown_text(resolution_options, str(res_x) + " x " + str(res_y))
+	staged_display_changed.emit(false)
+
+
+## Returns a copy of currently staged display changes that differ from active configuration.
+func get_staged_display_changes() -> Dictionary:
+	return _staged_display.duplicate(true)
+
+
+## Returns true when one or more staged display settings differ from active configuration.
+func has_staged_changes() -> bool:
+	return not _staged_display.is_empty()
+
+
+## Discards all staged display edits and resyncs UI widgets to active [GraphicsManager] state.
+func discard_staged_changes() -> void:
+	if _staged_display.is_empty():
+		return
+	load_settings()
 
 
 ## Configures unified [ButtonGroup] and pressed visual styles for display and VSync buttons.
@@ -198,18 +201,18 @@ func _update_display_mode_buttons(active_mode: int) -> void:
 	#resolution_options.disabled = active_mode != DisplayServer.WINDOW_MODE_WINDOWED
 
 
-## Updates VSync toggle button states without emitting signals.
-func _update_vsync_buttons(active_vsync: int, display_mode: int) -> void:
+## Updates VSync toggle button states without emitting signals or mutating [GraphicsManager].
+func _update_vsync_buttons(active_vsync: int, display_mode: int) -> int:
 	var is_exclusive: bool = display_mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 	vsync_adaptive_button.disabled = not is_exclusive
 
 	if not is_exclusive and active_vsync == DisplayServer.VSYNC_ADAPTIVE:
 		active_vsync = DisplayServer.VSYNC_ENABLED
-		GraphicsManager.set_setting("vsync_mode", active_vsync, false)
 
 	vsync_disabled_button.set_pressed_no_signal(active_vsync == DisplayServer.VSYNC_DISABLED)
 	vsync_enabled_button.set_pressed_no_signal(active_vsync == DisplayServer.VSYNC_ENABLED)
 	vsync_adaptive_button.set_pressed_no_signal(active_vsync == DisplayServer.VSYNC_ADAPTIVE)
+	return active_vsync
 
 
 ## Selects the dropdown entry matching [param fps_cap].
@@ -226,51 +229,66 @@ func _select_dropdown_text(dropdown: OptionButton, target_text: String) -> void:
 	SettingsControlHelpers.select_dropdown_text(dropdown, target_text)
 
 
-## Handles display mode button selection and updates [GraphicsManager].
+## Handles display mode button selection and stages the change without immediate apply.
 func _on_display_mode_selected(mode: int) -> void:
-	print("DisplaySection: Player selected display mode -> ", mode)
+	print("DisplaySection: Player staged display mode -> ", mode)
 	_update_display_mode_buttons(mode)
-	var cur_vsync: int = GlobalSettings.get_setting_int(
-		"Settings", "vsync_mode", VideoConfig.DEFAULT_VSYNC
-	)
-	_update_vsync_buttons(cur_vsync, mode)
-	GlobalSettings.save_setting("Settings", "display_mode_user_set", true, false)
-	GraphicsManager.set_setting("display_mode", mode)
+	var cur_vsync: int = _get_effective_int("vsync_mode", VideoConfig.DEFAULT_VSYNC)
+	var clamped_vsync: int = _update_vsync_buttons(cur_vsync, mode)
+	_stage_value("display_mode", mode)
+	if _staged_display.has("display_mode"):
+		_staged_display["display_mode_user_set"] = true
+	else:
+		_staged_display.erase("display_mode_user_set")
+	if clamped_vsync != cur_vsync:
+		_stage_value("vsync_mode", clamped_vsync)
+	staged_display_changed.emit(has_staged_changes())
 	display_settings_changed.emit()
 
 
-## Handles VSync mode button selection and updates [GraphicsManager].
+## Handles VSync mode button selection and stages the change without immediate apply.
 func _on_vsync_mode_selected(mode: int) -> void:
-	print("DisplaySection: Player selected VSync mode -> ", mode)
-	var cur_display: int = GlobalSettings.get_setting_int(
-		"Settings", "display_mode", VideoConfig.DEFAULT_DISPLAY
-	)
-	_update_vsync_buttons(mode, cur_display)
-	GraphicsManager.set_setting("vsync_mode", mode)
+	print("DisplaySection: Player staged VSync mode -> ", mode)
+	var cur_display: int = _get_effective_int("display_mode", VideoConfig.DEFAULT_DISPLAY)
+	var clamped_vsync: int = _update_vsync_buttons(mode, cur_display)
+	_stage_value("vsync_mode", clamped_vsync)
+	staged_display_changed.emit(has_staged_changes())
 	display_settings_changed.emit()
 
 
-## Handles target monitor selection and updates [GraphicsManager].
+## Handles target monitor selection and stages the change without immediate apply.
 func _on_monitor_selected(index: int) -> void:
-	print("DisplaySection: Player selected monitor index -> ", index)
+	print("DisplaySection: Player staged monitor index -> ", index)
 	var native_res: Vector2i = VideoConfig.get_native_resolution(index)
 	_populate_resolution_dropdown(native_res)
-	if not GlobalSettings.get_setting_bool("Settings", "resolution_user_set", false):
-		GraphicsManager.set_setting("resolution_x", native_res.x, false)
-		GraphicsManager.set_setting("resolution_y", native_res.y, false)
+	var res_user_set: bool = _get_effective_bool("resolution_user_set", false)
+	if not res_user_set:
+		_stage_value("resolution_x", native_res.x)
+		_stage_value("resolution_y", native_res.y)
 		_select_dropdown_text(resolution_options, str(native_res.x) + " x " + str(native_res.y))
-	GraphicsManager.set_setting("screen_index", index)
+	else:
+		var eff_x: int = _get_effective_int("resolution_x", native_res.x)
+		var eff_y: int = _get_effective_int("resolution_y", native_res.y)
+		_select_dropdown_text(resolution_options, str(eff_x) + " x " + str(eff_y))
+	_stage_value("screen_index", index)
+	staged_display_changed.emit(has_staged_changes())
 	display_settings_changed.emit()
 
 
-## Handles screen resolution selection and updates [GraphicsManager].
+## Handles screen resolution selection and stages the change without immediate apply.
 func _on_resolution_selected(index: int) -> void:
 	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(
 		resolution_options, index
 	)
 	var res: Vector2i = _parse_resolution_label(label)
-	print("DisplaySection: Player selected resolution -> ", res)
-	GraphicsManager.set_resolution(res)
+	print("DisplaySection: Player staged resolution -> ", res)
+	_stage_value("resolution_x", res.x)
+	_stage_value("resolution_y", res.y)
+	if _staged_display.has("resolution_x") or _staged_display.has("resolution_y"):
+		_staged_display["resolution_user_set"] = true
+	else:
+		_staged_display.erase("resolution_user_set")
+	staged_display_changed.emit(has_staged_changes())
 	display_settings_changed.emit()
 
 
@@ -289,10 +307,52 @@ func _parse_resolution_label(label: String) -> Vector2i:
 	return VideoConfig.get_native_resolution(0)
 
 
-## Handles framerate limit selection and updates [GraphicsManager].
+## Handles framerate limit selection and stages the change without immediate apply.
 func _on_fps_selected(index: int) -> void:
 	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(fps_options, index)
 	var limit: int = VideoConfig.FPS_LIMITS.get(label, VideoConfig.DEFAULT_FPS)
-	print("DisplaySection: Player selected FPS cap -> ", limit)
-	GraphicsManager.set_setting("fps_limit", limit)
+	print("DisplaySection: Player staged FPS cap -> ", limit)
+	_stage_value("fps_limit", limit)
+	staged_display_changed.emit(has_staged_changes())
 	display_settings_changed.emit()
+
+
+## Stages [param value] for [param key], pruning it when it matches active config.
+func _stage_value(key: String, value: Variant) -> void:
+	var active_val: Variant = GraphicsManager.get_setting(key, null)
+	if typeof(active_val) == typeof(value) and active_val == value:
+		_staged_display.erase(key)
+	else:
+		_staged_display[key] = value
+
+
+## Reads an integer setting from [GraphicsManager] with fallback to [GlobalSettings].
+func _get_active_int(key: String, default_val: int) -> int:
+	var raw: Variant = GraphicsManager.get_setting(key, null)
+	if raw is int:
+		return raw
+	if raw is float:
+		var f_val: float = raw
+		return int(f_val)
+	return GlobalSettings.get_setting_int("Settings", key, default_val)
+
+
+## Reads the staged or active integer value for [param key].
+func _get_effective_int(key: String, default_val: int) -> int:
+	if _staged_display.has(key):
+		var raw: Variant = _staged_display[key]
+		if raw is int:
+			return raw
+	return _get_active_int(key, default_val)
+
+
+## Reads the staged or active boolean value for [param key].
+func _get_effective_bool(key: String, default_val: bool) -> bool:
+	if _staged_display.has(key):
+		var raw: Variant = _staged_display[key]
+		if raw is bool:
+			return raw
+	var active_raw: Variant = GraphicsManager.get_setting(key, null)
+	if active_raw is bool:
+		return active_raw
+	return GlobalSettings.get_setting_bool("Settings", key, default_val)

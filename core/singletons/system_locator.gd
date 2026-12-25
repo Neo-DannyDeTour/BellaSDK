@@ -18,10 +18,47 @@ static var _services: Dictionary[StringName, Node] = {}
 static var root_override: Window = null
 
 
-## Initializes the service locator and pre-caches available root singletons.
+## Initializes the service locator, pre-caches root singletons, and binds scene reset.
 func _ready() -> void:
 	print("SystemLocator: Initializing service locator singleton.")
 	resolve_all_systems()
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, _on_scene_changed)
+
+
+## Disconnects global [SceneTree] signals when exiting the tree.
+func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Clears stale dynamic scene references from [member _services] on scene transition.
+func _on_scene_changed() -> void:
+	prune_stale_services()
+
+
+## Removes non-autoload or invalid entries from [member _services], preserving root autoloads.
+static func prune_stale_services() -> void:
+	var root: Window = _get_root_window()
+	var keys_to_remove: Array[StringName] = []
+	for service_name: StringName in _services.keys():
+		var raw_service: Variant = _services.get(service_name, null)
+		var service: Node = (
+			raw_service as Node if is_instance_valid(raw_service) and raw_service is Node else null
+		)
+		var is_valid_autoload: bool = (
+			is_instance_valid(service)
+			and not service.is_queued_for_deletion()
+			and is_instance_valid(root)
+			and service.get_parent() == root
+			and ProjectSettings.has_setting("autoload/" + str(service.name))
+		)
+		if not is_valid_autoload:
+			keys_to_remove.append(service_name)
+	for key: StringName in keys_to_remove:
+		_services.erase(key)
 
 
 ## Pre-caches known engine singletons from scene tree root.
@@ -41,7 +78,9 @@ static func register_service(service_name: StringName, service_instance: Node) -
 ## Returns the registered service [Node] mapped to [param service_name].
 static func get_service(service_name: StringName) -> Node:
 	var raw_service: Variant = _services.get(service_name, null)
-	var service: Node = raw_service if raw_service is Node else null
+	var service: Node = (
+		raw_service as Node if is_instance_valid(raw_service) and raw_service is Node else null
+	)
 	if not is_instance_valid(service):
 		var root: Window = _get_root_window()
 		if is_instance_valid(root) and root.has_node(NodePath(service_name)):

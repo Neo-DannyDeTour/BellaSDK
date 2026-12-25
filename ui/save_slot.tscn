@@ -66,29 +66,26 @@ text = "10/24/2026 14:00"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
-size_flags_horizontal = 5
+size_flags_horizontal = 3
 tooltip_text = "FAV"
 toggle_mode = true
 text = "FAV"
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="ActionButton" type="Button" parent="MarginContainer/HBoxContainer/VBoxContainer/VBoxContainer2" unique_id=449813754]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
-size_flags_horizontal = 5
+size_flags_horizontal = 3
 tooltip_text = "Load"
 text = "Load"
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="DeleteButton" type="Button" parent="MarginContainer/HBoxContainer/VBoxContainer/VBoxContainer2" unique_id=190442480]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
-size_flags_horizontal = 5
+size_flags_horizontal = 3
 tooltip_text = "Delete"
 text = "Delete"
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3

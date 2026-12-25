@@ -561,11 +561,12 @@ func _cmd_visionassist(args: PackedStringArray) -> void:
 	var arg1: String = args[0].to_lower()
 	if arg1 == "mode" and args.size() == 2:
 		var mode_name: String = args[1].to_lower()
-		if mode_name in ["black_and_white", "aaa_blue", "pure_black"]:
+		if SettingsSchema.VISION_MODE_KEYS.has(mode_name):
 			Events.vision_assist_mode_changed.emit(mode_name)
 			context.write("Vision Assist mode set to: " + mode_name, "green")
 		else:
-			var err: String = "Invalid mode. Use 'black_and_white', 'aaa_blue', or 'pure_black'."
+			var valid_modes: String = ", ".join(SettingsSchema.VISION_MODE_KEYS)
+			var err: String = "Invalid mode. Available: " + valid_modes
 			context.write(err, "yellow")
 	elif arg1 == "color" and args.size() == 3:
 		var target_group: String = args[1].to_lower()

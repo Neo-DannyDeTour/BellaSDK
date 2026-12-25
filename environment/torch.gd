@@ -73,11 +73,26 @@ func _ready() -> void:
 		)
 	)
 	Utilities.safe_connect(_vis_gate.visibility_changed, _on_visibility_changed)
+	if is_instance_valid(Events):
+		Utilities.safe_connect(
+			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+		)
 	_sync_process_state()
+
+
+## Disconnects global [Events] listeners when leaving the scene tree.
+func _exit_tree() -> void:
+	if not is_instance_valid(Events):
+		return
+	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 
 
 ## Updates flicker light intensity via noise sampling each frame.
 func _process(delta: float) -> void:
+	if not _is_flicker_allowed():
+		_sync_process_state()
+		return
 	_time_passed += delta * flicker_speed
 	var noise_val: float = noise.get_noise_1d(_time_passed)
 	if is_instance_valid(_light):
@@ -160,7 +175,22 @@ func _on_visibility_changed(_on_screen: bool) -> void:
 	_sync_process_state()
 
 
-## Toggles [method _process] based on lit state, equip state, and visibility.
+## Toggles [method _process] based on lit state, equip state, visibility, and visual safety policy.
 func _sync_process_state() -> void:
 	var on_screen: bool = is_instance_valid(_vis_gate) and _vis_gate.is_on_screen
-	set_process(_is_lit and (is_equipped or on_screen))
+	var strobe_allowed: bool = _is_flicker_allowed()
+	set_process(_is_lit and (is_equipped or on_screen) and strobe_allowed)
+	if _is_lit and not strobe_allowed and is_instance_valid(_light):
+		_light.light_energy = base_energy
+
+
+## Returns whether torch light flicker is allowed under current visual safety policy.
+func _is_flicker_allowed() -> bool:
+	return (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+
+
+## Updates torch flicker processing when photosensitivity mode toggles live.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	_sync_process_state()
