@@ -242,134 +242,14 @@ func reset_to_defaults() -> void:
 		GraphicsManager.rollback_display_transaction()
 	discard_staged_display_changes()
 
-	(
-		GlobalSettings
-		. save_settings_bulk(
-			SettingsSchema.SECTION_SETTINGS,
-			{
-				"base_fov": AccessibilityDisplayUISection.DEFAULT_FOV,
-				"disable_sprint_fov": AccessibilityDisplayUISection.DEFAULT_DISABLE_SPRINT_FOV,
-				"ui_scale": AccessibilityDisplayUISection.DEFAULT_UI_SCALE,
-				"font_mode": AccessibilityDisplayUISection.DEFAULT_FONT_MODE,
-				"font_scale": AccessibilityDisplayUISection.DEFAULT_FONT_SCALE,
-				"colorblind_mode": AccessibilityVisualsSection.DEFAULT_COLORBLIND_MODE,
-				"screen_filter": AccessibilityVisualsSection.DEFAULT_SCREEN_FILTER,
-				"brightness": AccessibilityVisualsSection.DEFAULT_BRIGHTNESS,
-				"contrast": AccessibilityVisualsSection.DEFAULT_CONTRAST,
-				"saturation": AccessibilityVisualsSection.DEFAULT_SATURATION,
-				"gamma": AccessibilityVisualsSection.DEFAULT_GAMMA,
-				"film_grain": AccessibilityVisualsSection.DEFAULT_FILM_GRAIN,
-				"high_contrast": AccessibilityVisualsSection.DEFAULT_HIGH_CONTRAST,
-				"outline_mode": AccessibilityVisualsSection.DEFAULT_OUTLINE_MODE,
-				"outline_first_sight": AccessibilityVisualsSection.DEFAULT_OUTLINE_FIRST_SIGHT,
-				"outline_periodic": AccessibilityVisualsSection.DEFAULT_OUTLINE_PERIODIC,
-				"outline_color": AccessibilityVisualsSection.DEFAULT_OUTLINE_COLOR_INDEX,
-				"outline_blink_speed": AccessibilityVisualsSection.DEFAULT_OUTLINE_BLINK_SPEED,
-				"outline_min_intensity": AccessibilityVisualsSection.DEFAULT_OUTLINE_MIN_INTENSITY,
-				"outline_max_intensity": AccessibilityVisualsSection.DEFAULT_OUTLINE_MAX_INTENSITY,
-				"outline_interval": AccessibilityVisualsSection.DEFAULT_OUTLINE_INTERVAL,
-				"outline_duration": AccessibilityVisualsSection.DEFAULT_OUTLINE_DURATION,
-			},
-			false
-		)
+	GlobalSettings.reset_accessibility_defaults()
+	GraphicsManager.set_setting(SettingsSchema.KEY_UI_SCALE, SettingsSchema.DEFAULT_UI_SCALE)
+	SettingsBootApplier.apply_accessibility_settings(
+		GlobalSettings.config,
+		Events,
+		GlobalSettings.get_font_ids(),
+		GlobalSettings.get_screen_filter_ids()
 	)
-
-	(
-		GlobalSettings
-		. save_settings_bulk(
-			SettingsSchema.SECTION_ACCESSIBILITY,
-			{
-				"photosensitivity": AccessibilityVisualsSection.DEFAULT_PHOTOSENSITIVITY,
-				SettingsSchema.KEY_REDUCE_MOTION: SettingsSchema.DEFAULT_REDUCE_MOTION,
-				SettingsSchema.KEY_TOGGLE_CROUCH: SettingsSchema.DEFAULT_TOGGLE_CROUCH,
-				SettingsSchema.KEY_TOGGLE_SPRINT: SettingsSchema.DEFAULT_TOGGLE_SPRINT,
-				SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP:
-				SettingsSchema.DEFAULT_CANCEL_CROUCH_ON_JUMP,
-				SettingsSchema.KEY_INFINITE_SWIM: SettingsSchema.DEFAULT_INFINITE_SWIM,
-				SettingsSchema.KEY_INFINITE_AMMO: SettingsSchema.DEFAULT_INFINITE_AMMO,
-				SettingsSchema.KEY_TTS_ENABLED: SettingsSchema.DEFAULT_TTS_ENABLED,
-				SettingsSchema.KEY_SUBTITLES_ENABLED:
-				AccessibilitySubsAudioSection.DEFAULT_SUBTITLES_ENABLED,
-				SettingsSchema.KEY_SUBTITLE_SIZE: AccessibilitySubsAudioSection.DEFAULT_SUB_SIZE,
-				SettingsSchema.KEY_SUBTITLE_BG_OPACITY:
-				AccessibilitySubsAudioSection.DEFAULT_SUB_BG_OPACITY,
-				SettingsSchema.KEY_SUBTITLE_TEXT_COLOR:
-				AccessibilitySubsAudioSection.DEFAULT_SUB_COLOR_INDEX,
-				SettingsSchema.KEY_SUBTITLE_BG_COLOR:
-				AccessibilitySubsAudioSection.DEFAULT_SUB_BG_COLOR_INDEX,
-				SettingsSchema.KEY_SUBTITLE_SPEAKER_COLOR:
-				AccessibilitySubsAudioSection.DEFAULT_SUB_SPEAKER_COLOR_INDEX,
-				SettingsSchema.KEY_SUBTITLE_SHOW_NAMES:
-				AccessibilitySubsAudioSection.DEFAULT_SUB_SHOW_NAMES,
-				SettingsSchema.KEY_SUBTITLE_COLORS:
-				AccessibilitySubsAudioSection.DEFAULT_SUB_COLORS,
-			},
-			false
-		)
-	)
-
-	var vision_defaults: Dictionary = {
-		SettingsSchema.KEY_VISION_ASSIST_ENABLED: AccessibilityVisionSection.DEFAULT_VISION_ASSIST,
-		SettingsSchema.KEY_VISION_ASSIST_MODE:
-		AccessibilityVisionSection.DEFAULT_VISION_ASSIST_MODE,
-	}
-	for grp_key: String in SettingsSchema.VISION_GROUP_DEFAULT_COLORS.keys():
-		vision_defaults[SettingsSchema.get_vision_color_key(grp_key)] = (
-			SettingsSchema.VISION_GROUP_DEFAULT_COLORS[grp_key]
-		)
-	GlobalSettings.save_settings_bulk(SettingsSchema.SECTION_VISION_ASSIST, vision_defaults, false)
-
-	(
-		GlobalSettings
-		. save_settings_bulk(
-			SettingsSchema.SECTION_GAMEPLAY,
-			{
-				SettingsSchema.KEY_AIM_ASSIST_MODE: SettingsSchema.DEFAULT_AIM_ASSIST_MODE,
-				SettingsSchema.KEY_AIM_ASSIST_AMOUNT:
-				AccessibilityControlsSection.DEFAULT_AIM_ASSIST_AMOUNT,
-				SettingsSchema.KEY_VIBRATION_STRENGTH:
-				AccessibilityControlsSection.DEFAULT_VIBRATION,
-			},
-			false
-		)
-	)
-	(
-		GlobalSettings
-		. save_settings_bulk(
-			SettingsSchema.SECTION_CONTROLS,
-			{
-				SettingsSchema.KEY_INVERT_Y: SettingsSchema.DEFAULT_INVERT_Y,
-				SettingsSchema.KEY_MOUSE_SENSITIVITY: SettingsSchema.DEFAULT_MOUSE_SENSITIVITY,
-			},
-			false
-		)
-	)
-	GlobalSettings.save_setting(
-		SettingsSchema.SECTION_AUDIO,
-		SettingsSchema.KEY_MONO_AUDIO,
-		SettingsSchema.DEFAULT_MONO_AUDIO,
-		true
-	)
-
-	GraphicsManager.set_setting("ui_scale", AccessibilityDisplayUISection.DEFAULT_UI_SCALE)
-	SettingsBootApplier.apply_mono_audio(SettingsSchema.DEFAULT_MONO_AUDIO)
-
-	if is_instance_valid(Events):
-		var font_ids: Array[String] = GlobalSettings.get_font_ids()
-		if not font_ids.is_empty():
-			Events.font_changed.emit(font_ids[0])
-		Events.font_scale_changed.emit(AccessibilityDisplayUISection.DEFAULT_FONT_SCALE)
-		Events.colorblind_mode_changed.emit(AccessibilityVisualsSection.DEFAULT_COLORBLIND_MODE)
-		Events.high_contrast_toggled.emit(AccessibilityVisualsSection.DEFAULT_HIGH_CONTRAST)
-		Events.photosensitivity_mode_toggled.emit(
-			AccessibilityVisualsSection.DEFAULT_PHOTOSENSITIVITY
-		)
-		Events.reduce_motion_toggled.emit(SettingsSchema.DEFAULT_REDUCE_MOTION)
-		Events.screen_filter_changed.emit("off")
-		Events.vision_assist_toggled.emit(AccessibilityVisionSection.DEFAULT_VISION_ASSIST)
-		Events.infinite_swim_toggled.emit(SettingsSchema.DEFAULT_INFINITE_SWIM)
-		Events.infinite_ammo_toggled.emit(SettingsSchema.DEFAULT_INFINITE_AMMO)
-		Events.aim_assist_mode_changed.emit(SettingsSchema.DEFAULT_AIM_ASSIST_MODE)
 
 	_load_all_sections()
 

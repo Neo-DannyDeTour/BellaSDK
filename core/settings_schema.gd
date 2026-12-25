@@ -26,8 +26,41 @@ const SECTION_VISION_ASSIST: String = "VisionAssist"
 # --------------------------------------
 # DISPLAY & TYPOGRAPHY KEYS
 # --------------------------------------
+## Key for camera base field of view (canonical section: Settings).
+const KEY_BASE_FOV: String = "base_fov"
+
+## Key for disabling dynamic sprint FOV expansion (canonical section: Settings).
+const KEY_DISABLE_SPRINT_FOV: String = "disable_sprint_fov"
+
+## Key for global UI scale multiplier (canonical section: Settings).
+const KEY_UI_SCALE: String = "ui_scale"
+
 ## Key for global typography font override index (canonical section: Settings).
 const KEY_FONT_MODE: String = "font_mode"
+
+## Key for typography font scaling multiplier (canonical section: Settings).
+const KEY_FONT_SCALE: String = "font_scale"
+
+## Key for active colorblind shader correction mode index (canonical section: Settings).
+const KEY_COLORBLIND_MODE: String = "colorblind_mode"
+
+## Key for active post-process screen filter index (canonical section: Settings).
+const KEY_SCREEN_FILTER: String = "screen_filter"
+
+## Key for world environment brightness adjustment (canonical section: Settings).
+const KEY_BRIGHTNESS: String = "brightness"
+
+## Key for world environment contrast adjustment (canonical section: Settings).
+const KEY_CONTRAST: String = "contrast"
+
+## Key for world environment saturation adjustment (canonical section: Settings).
+const KEY_SATURATION: String = "saturation"
+
+## Key for world environment gamma adjustment (canonical section: Settings).
+const KEY_GAMMA: String = "gamma"
+
+## Key for post-process film grain intensity (canonical section: Settings).
+const KEY_FILM_GRAIN_INTENSITY: String = "film_grain_intensity"
 
 # --------------------------------------
 # MOVEMENT & CONTROLS KEYS
@@ -64,6 +97,36 @@ const KEY_TTS_ENABLED: String = "tts_enabled"
 
 ## Key for High Contrast UI toggle (canonical section: Accessibility).
 const KEY_HIGH_CONTRAST_UI: String = "high_contrast_ui"
+
+## Key for photosensitivity safe mode toggle (canonical section: Accessibility).
+const KEY_PHOTOSENSITIVITY: String = "photosensitivity"
+
+## Key for interactable outline highlight visibility mode (canonical section: Accessibility).
+const KEY_OUTLINE_MODE: String = "outline_mode"
+
+## Key for enabling first-sight outline highlights (canonical section: Accessibility).
+const KEY_OUTLINE_FIRST_SIGHT: String = "outline_first_sight"
+
+## Key for enabling periodic outline highlights (canonical section: Accessibility).
+const KEY_OUTLINE_PERIODIC: String = "outline_periodic"
+
+## Key for interactable outline palette color index (canonical section: Accessibility).
+const KEY_OUTLINE_COLOR_INDEX: String = "outline_color_index"
+
+## Key for interactable outline blink oscillation speed (canonical section: Accessibility).
+const KEY_OUTLINE_BLINK_SPEED: String = "outline_blink_speed"
+
+## Key for interactable outline minimum pulse intensity (canonical section: Accessibility).
+const KEY_OUTLINE_MIN_INTENSITY: String = "outline_min_intensity"
+
+## Key for interactable outline maximum pulse intensity (canonical section: Accessibility).
+const KEY_OUTLINE_MAX_INTENSITY: String = "outline_max_intensity"
+
+## Key for interactable outline periodic trigger interval (canonical section: Accessibility).
+const KEY_OUTLINE_INTERVAL: String = "outline_interval"
+
+## Key for interactable outline temporary pulse duration (canonical section: Accessibility).
+const KEY_OUTLINE_DURATION: String = "outline_duration"
 
 # --------------------------------------
 # AUDIO KEYS
@@ -207,6 +270,56 @@ const LEGACY_KEY_SPRINT_MODE: String = "sprint_mode"
 ## Legacy misspelled audio bus key previously storing AccessibilitySFX volume under Audio.
 const LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX: String = "AccesibilitySFX"
 
+## Orphaned mismatched accessibility keys previously written under [constant SECTION_SETTINGS].
+const ORPHANED_SETTINGS_ACCESSIBILITY_KEYS: Array[String] = [
+	"high_contrast",
+	"film_grain",
+	"outline_mode",
+	"outline_first_sight",
+	"outline_periodic",
+	"outline_color",
+	"outline_color_index",
+	"outline_blink_speed",
+	"outline_min_intensity",
+	"outline_max_intensity",
+	"outline_interval",
+	"outline_duration",
+]
+
+## Cross-section accessibility keys outside Accessibility and VisionAssist reset together.
+const ACCESSIBILITY_CROSS_SECTION_KEYS: Dictionary[String, Array] = {
+	SECTION_SETTINGS:
+	[
+		KEY_BASE_FOV,
+		KEY_DISABLE_SPRINT_FOV,
+		KEY_UI_SCALE,
+		KEY_FONT_MODE,
+		KEY_FONT_SCALE,
+		KEY_COLORBLIND_MODE,
+		KEY_SCREEN_FILTER,
+		KEY_BRIGHTNESS,
+		KEY_CONTRAST,
+		KEY_SATURATION,
+		KEY_GAMMA,
+		KEY_FILM_GRAIN_INTENSITY,
+	],
+	SECTION_GAMEPLAY:
+	[
+		KEY_AIM_ASSIST_MODE,
+		KEY_AIM_ASSIST_AMOUNT,
+		KEY_VIBRATION_STRENGTH,
+	],
+	SECTION_CONTROLS:
+	[
+		KEY_INVERT_Y,
+		KEY_MOUSE_SENSITIVITY,
+	],
+	SECTION_AUDIO:
+	[
+		KEY_MONO_AUDIO,
+	],
+}
+
 # --------------------------------------
 # SUPPORTED LOCALES & VISION ASSIST TABLES
 # --------------------------------------
@@ -244,11 +357,67 @@ const VISION_GROUP_DEFAULT_COLORS: Dictionary[String, int] = {
 	"cover": 5,
 }
 
+## Ordered lowercase palette color names corresponding to subtitle color indices.
+const SUBTITLE_COLOR_NAMES: Array[String] = [
+	"cyan",
+	"blue",
+	"yellow",
+	"green",
+	"red",
+	"magenta",
+	"white",
+	"black",
+]
+
+## Ordered [Color] values corresponding to [constant KEY_OUTLINE_COLOR_INDEX] selections.
+const OUTLINE_COLOR_VALUES: Array[Color] = [
+	Color(0.0, 1.0, 0.5, 1.0),
+	Color(0.0, 0.8, 1.0, 1.0),
+	Color(1.0, 0.9, 0.1, 1.0),
+	Color(1.0, 0.5, 0.0, 1.0),
+	Color(1.0, 0.2, 0.2, 1.0),
+	Color(1.0, 0.1, 0.8, 1.0),
+	Color(1.0, 1.0, 1.0, 1.0),
+]
+
 # --------------------------------------
 # CANONICAL DEFAULTS
 # --------------------------------------
+## Default value for [constant KEY_BASE_FOV].
+const DEFAULT_BASE_FOV: float = 75.0
+
+## Default value for [constant KEY_DISABLE_SPRINT_FOV].
+const DEFAULT_DISABLE_SPRINT_FOV: bool = false
+
+## Default value for [constant KEY_UI_SCALE].
+const DEFAULT_UI_SCALE: float = 1.0
+
 ## Default value for [constant KEY_FONT_MODE] (0 = Kramola).
 const DEFAULT_FONT_MODE: int = 0
+
+## Default value for [constant KEY_FONT_SCALE].
+const DEFAULT_FONT_SCALE: float = 1.0
+
+## Default value for [constant KEY_COLORBLIND_MODE] (0 = Normal).
+const DEFAULT_COLORBLIND_MODE: int = 0
+
+## Default value for [constant KEY_SCREEN_FILTER] (0 = Off).
+const DEFAULT_SCREEN_FILTER: int = 0
+
+## Default value for [constant KEY_BRIGHTNESS].
+const DEFAULT_BRIGHTNESS: float = 1.0
+
+## Default value for [constant KEY_CONTRAST].
+const DEFAULT_CONTRAST: float = 1.0
+
+## Default value for [constant KEY_SATURATION].
+const DEFAULT_SATURATION: float = 1.0
+
+## Default value for [constant KEY_GAMMA].
+const DEFAULT_GAMMA: float = 1.0
+
+## Default value for [constant KEY_FILM_GRAIN_INTENSITY].
+const DEFAULT_FILM_GRAIN_INTENSITY: float = 0.0
 
 ## Default value for [constant KEY_TOGGLE_CROUCH].
 const DEFAULT_TOGGLE_CROUCH: bool = false
@@ -279,6 +448,36 @@ const DEFAULT_TTS_ENABLED: bool = false
 
 ## Default value for [constant KEY_HIGH_CONTRAST_UI].
 const DEFAULT_HIGH_CONTRAST_UI: bool = false
+
+## Default value for [constant KEY_PHOTOSENSITIVITY].
+const DEFAULT_PHOTOSENSITIVITY: bool = false
+
+## Default value for [constant KEY_OUTLINE_MODE] (2 = Focus-only).
+const DEFAULT_OUTLINE_MODE: int = 2
+
+## Default value for [constant KEY_OUTLINE_FIRST_SIGHT].
+const DEFAULT_OUTLINE_FIRST_SIGHT: bool = false
+
+## Default value for [constant KEY_OUTLINE_PERIODIC].
+const DEFAULT_OUTLINE_PERIODIC: bool = false
+
+## Default value for [constant KEY_OUTLINE_COLOR_INDEX] (0 = Green).
+const DEFAULT_OUTLINE_COLOR_INDEX: int = 0
+
+## Default value for [constant KEY_OUTLINE_BLINK_SPEED].
+const DEFAULT_OUTLINE_BLINK_SPEED: float = 8.0
+
+## Default value for [constant KEY_OUTLINE_MIN_INTENSITY].
+const DEFAULT_OUTLINE_MIN_INTENSITY: float = 0.2
+
+## Default value for [constant KEY_OUTLINE_MAX_INTENSITY].
+const DEFAULT_OUTLINE_MAX_INTENSITY: float = 1.0
+
+## Default value for [constant KEY_OUTLINE_INTERVAL].
+const DEFAULT_OUTLINE_INTERVAL: float = 10.0
+
+## Default value for [constant KEY_OUTLINE_DURATION].
+const DEFAULT_OUTLINE_DURATION: float = 3.0
 
 ## Default linear percentage volume for all audio buses.
 const DEFAULT_AUDIO_VOLUME: float = 100.0
@@ -424,6 +623,24 @@ static func resolve_vision_color(index: int) -> String:
 	return VISION_COLOR_NAMES[0]
 
 
+## Resolves a subtitle palette index into a lowercase color name with fallback.
+static func resolve_subtitle_color(
+	index: int, fallback_index: int = DEFAULT_SUBTITLE_TEXT_COLOR
+) -> String:
+	if index >= 0 and index < SUBTITLE_COLOR_NAMES.size():
+		return SUBTITLE_COLOR_NAMES[index]
+	if fallback_index >= 0 and fallback_index < SUBTITLE_COLOR_NAMES.size():
+		return SUBTITLE_COLOR_NAMES[fallback_index]
+	return SUBTITLE_COLOR_NAMES[0]
+
+
+## Resolves an outline palette index into its canonical [Color] value.
+static func resolve_outline_color(index: int) -> Color:
+	if index >= 0 and index < OUTLINE_COLOR_VALUES.size():
+		return OUTLINE_COLOR_VALUES[index]
+	return OUTLINE_COLOR_VALUES[DEFAULT_OUTLINE_COLOR_INDEX]
+
+
 ## Returns the [SettingDef] for [param section] and [param key], or null if unregistered.
 static func get_definition(section: String, key: String) -> SettingDef:
 	_ensure_definitions_built()
@@ -456,15 +673,42 @@ static func get_all_definitions() -> Array[SettingDef]:
 	return result
 
 
+## Returns all canonical [SettingDef] entries reset by Accessibility Reset to Defaults.
+## Automatically includes every key registered under Accessibility and VisionAssist.
+static func get_accessibility_reset_definitions() -> Array[SettingDef]:
+	_ensure_definitions_built()
+	var result: Array[SettingDef] = []
+	for def: SettingDef in _definitions_cache.values():
+		if def.section == SECTION_ACCESSIBILITY or def.section == SECTION_VISION_ASSIST:
+			result.append(def)
+			continue
+		if ACCESSIBILITY_CROSS_SECTION_KEYS.has(def.section):
+			var allowed_keys: Array = ACCESSIBILITY_CROSS_SECTION_KEYS[def.section]
+			if allowed_keys.has(def.key):
+				result.append(def)
+	return result
+
+
 ## Populates [member _definitions_cache] once with all canonical setting definitions.
 static func _ensure_definitions_built() -> void:
 	if not _definitions_cache.is_empty():
 		return
 
-	# Display & Typography
+	# Display, Visuals & Typography
+	_register(SECTION_SETTINGS, KEY_BASE_FOV, DEFAULT_BASE_FOV, TYPE_FLOAT)
+	_register(SECTION_SETTINGS, KEY_DISABLE_SPRINT_FOV, DEFAULT_DISABLE_SPRINT_FOV, TYPE_BOOL)
+	_register(SECTION_SETTINGS, KEY_UI_SCALE, DEFAULT_UI_SCALE, TYPE_FLOAT)
 	_register(SECTION_SETTINGS, KEY_FONT_MODE, DEFAULT_FONT_MODE, TYPE_INT)
+	_register(SECTION_SETTINGS, KEY_FONT_SCALE, DEFAULT_FONT_SCALE, TYPE_FLOAT)
+	_register(SECTION_SETTINGS, KEY_COLORBLIND_MODE, DEFAULT_COLORBLIND_MODE, TYPE_INT)
+	_register(SECTION_SETTINGS, KEY_SCREEN_FILTER, DEFAULT_SCREEN_FILTER, TYPE_INT)
+	_register(SECTION_SETTINGS, KEY_BRIGHTNESS, DEFAULT_BRIGHTNESS, TYPE_FLOAT)
+	_register(SECTION_SETTINGS, KEY_CONTRAST, DEFAULT_CONTRAST, TYPE_FLOAT)
+	_register(SECTION_SETTINGS, KEY_SATURATION, DEFAULT_SATURATION, TYPE_FLOAT)
+	_register(SECTION_SETTINGS, KEY_GAMMA, DEFAULT_GAMMA, TYPE_FLOAT)
+	_register(SECTION_SETTINGS, KEY_FILM_GRAIN_INTENSITY, DEFAULT_FILM_GRAIN_INTENSITY, TYPE_FLOAT)
 
-	# Movement & Controls
+	# Movement, Controls, Visual Safety & Outlines
 	_register(SECTION_ACCESSIBILITY, KEY_TOGGLE_CROUCH, DEFAULT_TOGGLE_CROUCH, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_TOGGLE_SPRINT, DEFAULT_TOGGLE_SPRINT, TYPE_BOOL)
 	_register(
@@ -475,6 +719,24 @@ static func _ensure_definitions_built() -> void:
 	_register(SECTION_ACCESSIBILITY, KEY_INFINITE_AMMO, DEFAULT_INFINITE_AMMO, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_TTS_ENABLED, DEFAULT_TTS_ENABLED, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_HIGH_CONTRAST_UI, DEFAULT_HIGH_CONTRAST_UI, TYPE_BOOL)
+	_register(SECTION_ACCESSIBILITY, KEY_PHOTOSENSITIVITY, DEFAULT_PHOTOSENSITIVITY, TYPE_BOOL)
+	_register(SECTION_ACCESSIBILITY, KEY_OUTLINE_MODE, DEFAULT_OUTLINE_MODE, TYPE_INT)
+	_register(
+		SECTION_ACCESSIBILITY, KEY_OUTLINE_FIRST_SIGHT, DEFAULT_OUTLINE_FIRST_SIGHT, TYPE_BOOL
+	)
+	_register(SECTION_ACCESSIBILITY, KEY_OUTLINE_PERIODIC, DEFAULT_OUTLINE_PERIODIC, TYPE_BOOL)
+	_register(SECTION_ACCESSIBILITY, KEY_OUTLINE_COLOR_INDEX, DEFAULT_OUTLINE_COLOR_INDEX, TYPE_INT)
+	_register(
+		SECTION_ACCESSIBILITY, KEY_OUTLINE_BLINK_SPEED, DEFAULT_OUTLINE_BLINK_SPEED, TYPE_FLOAT
+	)
+	_register(
+		SECTION_ACCESSIBILITY, KEY_OUTLINE_MIN_INTENSITY, DEFAULT_OUTLINE_MIN_INTENSITY, TYPE_FLOAT
+	)
+	_register(
+		SECTION_ACCESSIBILITY, KEY_OUTLINE_MAX_INTENSITY, DEFAULT_OUTLINE_MAX_INTENSITY, TYPE_FLOAT
+	)
+	_register(SECTION_ACCESSIBILITY, KEY_OUTLINE_INTERVAL, DEFAULT_OUTLINE_INTERVAL, TYPE_FLOAT)
+	_register(SECTION_ACCESSIBILITY, KEY_OUTLINE_DURATION, DEFAULT_OUTLINE_DURATION, TYPE_FLOAT)
 	_register(SECTION_CONTROLS, KEY_INVERT_Y, DEFAULT_INVERT_Y, TYPE_BOOL)
 	_register(SECTION_CONTROLS, KEY_MOUSE_SENSITIVITY, DEFAULT_MOUSE_SENSITIVITY, TYPE_FLOAT)
 
