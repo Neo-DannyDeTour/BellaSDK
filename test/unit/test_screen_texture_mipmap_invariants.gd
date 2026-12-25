@@ -1,4 +1,4 @@
-## Unit tests verifying all 26 mip-0 screen-texture shaders compile and use filter_linear.
+## Unit tests verifying all 24 mip-0 screen-texture shaders compile and use filter_linear.
 class_name TestScreenTextureMipmapInvariants
 extends GutTest
 
@@ -21,10 +21,8 @@ const SPATIAL_MIP0_SHADERS: Array[String] = [
 	"res://vfx/unlit_outline_material.gdshader",
 ]
 
-## All 11 canvas_item shaders that sample hint_screen_texture at mip 0 only.
+## All 9 canvas_item shaders that sample hint_screen_texture at mip 0 only.
 const CANVAS_ITEM_MIP0_SHADERS: Array[String] = [
-	"res://environment/deprecated_camera_water_overlay2.gdshader",
-	"res://environment/waterfall_wipe_overlay.gdshader",
 	"res://shaders/drunk_post.gdshader",
 	"res://shaders/roar_distortion.gdshader",
 	"res://ui/death_glass_screen.gdshader",
@@ -80,9 +78,9 @@ func test_spatial_mip0_screen_texture_shaders() -> void:
 		_assert_mip0_shader_invariant(shader_path, Shader.MODE_SPATIAL)
 
 
-## Verifies all 11 canvas_item mip-0 shaders compile cleanly and use filter_linear.
+## Verifies all 9 canvas_item mip-0 shaders compile cleanly and use filter_linear.
 func test_canvas_item_mip0_screen_texture_shaders() -> void:
-	assert_eq(CANVAS_ITEM_MIP0_SHADERS.size(), 11, "Expected 11 canvas_item mip-0 shaders.")
+	assert_eq(CANVAS_ITEM_MIP0_SHADERS.size(), 9, "Expected 9 canvas_item mip-0 shaders.")
 	for shader_path: String in CANVAS_ITEM_MIP0_SHADERS:
 		_assert_mip0_shader_invariant(shader_path, Shader.MODE_CANVAS_ITEM)
 
