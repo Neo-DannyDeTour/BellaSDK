@@ -1,0 +1,67 @@
+{
+  "name": "Main Branch Protection",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {
+      "include": [
+        "refs/heads/main"
+      ],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "GDFormat & GDLint Checks",
+            "integration_id": 15368
+          },
+          {
+            "context": "Fresh-Clone Headless Boot Check",
+            "integration_id": 15368
+          },
+          {
+            "context": "Godot Asset & Leak Validation",
+            "integration_id": 15368
+          },
+          {
+            "context": "Python Video2Mocap Lint & Tests",
+            "integration_id": 15368
+          },
+          {
+            "context": "check-lfs",
+            "integration_id": 15368
+          },
+          {
+            "context": "Gitleaks Secret Scan",
+            "integration_id": 15368
+          },
+          {
+            "context": "Headless CPU Simulation Gate",
+            "integration_id": 15368
+          },
+          {
+            "context": "Export (linux)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Export (windows)",
+            "integration_id": 15368
+          }
+        ]
+      }
+    }
+  ]
+}

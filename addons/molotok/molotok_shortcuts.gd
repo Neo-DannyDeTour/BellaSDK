@@ -24,6 +24,8 @@ const ACTION_ORDER: Array[StringName] = [
 	&"bridge_edges",
 	&"flip_normals",
 	&"quick_thicken",
+	&"apply_material",
+	&"toggle_texture_lock",
 	&"save_prefab",
 	&"drop_to_floor",
 ]
@@ -49,12 +51,12 @@ func matches_event(action: StringName, event: InputEventKey) -> bool:
 	if not event.pressed or event.echo:
 		return false
 	var binding: Dictionary = _bindings[action]
-	var keycode: int = _get_int(binding, "keycode", int(KEY_NONE))
+	var keycode: int = MolotokGeometryUtils.get_int(binding, "keycode", int(KEY_NONE))
 	if keycode == int(KEY_NONE):
 		return false
-	var need_ctrl: bool = _get_bool(binding, "ctrl", false)
-	var need_shift: bool = _get_bool(binding, "shift", false)
-	var need_alt: bool = _get_bool(binding, "alt", false)
+	var need_ctrl: bool = MolotokGeometryUtils.get_bool(binding, "ctrl", false)
+	var need_shift: bool = MolotokGeometryUtils.get_bool(binding, "shift", false)
+	var need_alt: bool = MolotokGeometryUtils.get_bool(binding, "alt", false)
 	if int(event.keycode) != keycode:
 		return false
 	return (
@@ -70,15 +72,15 @@ func format_shortcut(action: StringName) -> String:
 	if not _bindings.has(action):
 		return ""
 	var binding: Dictionary = _bindings[action]
-	var keycode: int = _get_int(binding, "keycode", int(KEY_NONE))
+	var keycode: int = MolotokGeometryUtils.get_int(binding, "keycode", int(KEY_NONE))
 	if keycode == int(KEY_NONE):
 		return "Unbound"
 	var parts: Array[String] = []
-	if _get_bool(binding, "ctrl", false):
+	if MolotokGeometryUtils.get_bool(binding, "ctrl", false):
 		parts.append("Ctrl")
-	if _get_bool(binding, "shift", false):
+	if MolotokGeometryUtils.get_bool(binding, "shift", false):
 		parts.append("Shift")
-	if _get_bool(binding, "alt", false):
+	if MolotokGeometryUtils.get_bool(binding, "alt", false):
 		parts.append("Alt")
 	parts.append(_keycode_to_label(keycode))
 	return "+".join(parts)
@@ -97,7 +99,7 @@ func set_binding(action: StringName, keycode: int, ctrl: bool, shift: bool, alt:
 	if not _bindings.has(action):
 		return
 	var existing: Dictionary = _bindings[action]
-	var label: String = _get_str(existing, "label", String(action))
+	var label: String = MolotokGeometryUtils.get_str(existing, "label", String(action))
 	_bindings[action] = {
 		"label": label,
 		"keycode": keycode,
@@ -262,6 +264,22 @@ func reset_defaults() -> void:
 			"shift": false,
 			"alt": false,
 		},
+		&"apply_material":
+		{
+			"label": "Apply Material",
+			"keycode": int(KEY_T),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"toggle_texture_lock":
+		{
+			"label": "Toggle Texture Lock",
+			"keycode": int(KEY_L),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
 		&"save_prefab":
 		{
 			"label": "Save Selection as Prefab",
@@ -289,10 +307,26 @@ func save_to_config(path: String = DEFAULT_CONFIG_PATH) -> Error:
 			continue
 		var binding: Dictionary = _bindings[action]
 		var action_key: String = String(action)
-		cfg.set_value(CONFIG_SECTION, "%s_keycode" % action_key, _get_int(binding, "keycode", 0))
-		cfg.set_value(CONFIG_SECTION, "%s_ctrl" % action_key, _get_bool(binding, "ctrl", false))
-		cfg.set_value(CONFIG_SECTION, "%s_shift" % action_key, _get_bool(binding, "shift", false))
-		cfg.set_value(CONFIG_SECTION, "%s_alt" % action_key, _get_bool(binding, "alt", false))
+		cfg.set_value(
+			CONFIG_SECTION,
+			"%s_keycode" % action_key,
+			MolotokGeometryUtils.get_int(binding, "keycode", 0)
+		)
+		cfg.set_value(
+			CONFIG_SECTION,
+			"%s_ctrl" % action_key,
+			MolotokGeometryUtils.get_bool(binding, "ctrl", false)
+		)
+		cfg.set_value(
+			CONFIG_SECTION,
+			"%s_shift" % action_key,
+			MolotokGeometryUtils.get_bool(binding, "shift", false)
+		)
+		cfg.set_value(
+			CONFIG_SECTION,
+			"%s_alt" % action_key,
+			MolotokGeometryUtils.get_bool(binding, "alt", false)
+		)
 	return cfg.save(path)
 
 
@@ -308,10 +342,10 @@ func load_from_config(path: String = DEFAULT_CONFIG_PATH) -> Error:
 		if not cfg.has_section_key(CONFIG_SECTION, kc_key):
 			continue
 		var existing: Dictionary = get_binding(action)
-		var def_kc: int = _get_int(existing, "keycode", int(KEY_NONE))
-		var def_ctrl: bool = _get_bool(existing, "ctrl", false)
-		var def_shift: bool = _get_bool(existing, "shift", false)
-		var def_alt: bool = _get_bool(existing, "alt", false)
+		var def_kc: int = MolotokGeometryUtils.get_int(existing, "keycode", int(KEY_NONE))
+		var def_ctrl: bool = MolotokGeometryUtils.get_bool(existing, "ctrl", false)
+		var def_shift: bool = MolotokGeometryUtils.get_bool(existing, "shift", false)
+		var def_alt: bool = MolotokGeometryUtils.get_bool(existing, "alt", false)
 		var raw_kc: Variant = cfg.get_value(CONFIG_SECTION, kc_key, def_kc)
 		var raw_ctrl: Variant = cfg.get_value(CONFIG_SECTION, "%s_ctrl" % action_key, def_ctrl)
 		var raw_shift: Variant = cfg.get_value(CONFIG_SECTION, "%s_shift" % action_key, def_shift)
@@ -357,7 +391,7 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	for action: StringName in ACTION_ORDER:
 		var binding: Dictionary = get_binding(action)
 		var action_lbl: Label = Label.new()
-		action_lbl.text = _get_str(binding, "label", String(action))
+		action_lbl.text = MolotokGeometryUtils.get_str(binding, "label", String(action))
 		action_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(action_lbl)
 
@@ -395,30 +429,6 @@ func _keycode_to_label(keycode: int) -> String:
 		return "Numpad %d" % (keycode - int(KEY_KP_0))
 	var key_enum: Key = keycode as Key
 	return OS.get_keycode_string(key_enum)
-
-
-## Safely reads a String field from a shortcut binding dictionary.
-func _get_str(dict: Dictionary, key: String, fallback: String) -> String:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is String:
-		return raw
-	return fallback
-
-
-## Safely reads an int field from a shortcut binding dictionary.
-func _get_int(dict: Dictionary, key: String, fallback: int) -> int:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is int:
-		return raw
-	return fallback
-
-
-## Safely reads a bool field from a shortcut binding dictionary.
-func _get_bool(dict: Dictionary, key: String, fallback: bool) -> bool:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is bool:
-		return raw
-	return fallback
 
 
 class ShortcutDialogController:

@@ -59,7 +59,7 @@ func _ready() -> void:
 
 ## Disconnects settings listener on tree exit.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
@@ -195,7 +195,7 @@ func physics_update(delta: float) -> void:
 
 ## Connects [StateGround] to live [GlobalSettings] changes when not yet connected.
 func _connect_settings_signals() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 

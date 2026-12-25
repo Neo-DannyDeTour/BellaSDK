@@ -95,12 +95,9 @@ func _ready() -> void:
 
 ## Cleans up external event subscriptions on exit tree.
 func _exit_tree() -> void:
-	if (
-		Events.has_signal(&"infinite_ammo_toggled")
-		and Events.infinite_ammo_toggled.is_connected(_on_external_infinite_ammo_toggled)
-	):
+	if Events.infinite_ammo_toggled.is_connected(_on_external_infinite_ammo_toggled):
 		Events.infinite_ammo_toggled.disconnect(_on_external_infinite_ammo_toggled)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
@@ -172,10 +169,9 @@ func _connect_signals() -> void:
 		if not infinite_ammo_toggle.toggled.is_connected(_on_infinite_ammo_toggled):
 			infinite_ammo_toggle.toggled.connect(_on_infinite_ammo_toggled)
 
-	if Events.has_signal(&"infinite_ammo_toggled"):
-		if not Events.infinite_ammo_toggled.is_connected(_on_external_infinite_ammo_toggled):
-			Events.infinite_ammo_toggled.connect(_on_external_infinite_ammo_toggled)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if not Events.infinite_ammo_toggled.is_connected(_on_external_infinite_ammo_toggled):
+		Events.infinite_ammo_toggled.connect(_on_external_infinite_ammo_toggled)
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
@@ -340,7 +336,7 @@ func _on_reduce_motion_toggled(toggled_on: bool) -> void:
 
 	print("Player toggled Reduce Motion to: ", toggled_on)
 	GlobalSettings.save_setting("Accessibility", "reduce_motion", toggled_on)
-	if is_instance_valid(Events) and Events.has_signal(&"reduce_motion_toggled"):
+	if is_instance_valid(Events):
 		Events.reduce_motion_toggled.emit(toggled_on)
 	var controller: CameraController = SettingsControlHelpers.get_camera_controller(get_tree())
 	if is_instance_valid(controller):
@@ -357,7 +353,7 @@ func _on_infinite_swim_toggled(toggled_on: bool) -> void:
 
 	print("Player toggled Infinite Swim to: ", toggled_on)
 	GlobalSettings.save_setting("Accessibility", "infinite_swim", toggled_on, true)
-	if is_instance_valid(Events) and Events.has_signal(&"infinite_swim_toggled"):
+	if is_instance_valid(Events):
 		Events.infinite_swim_toggled.emit(toggled_on)
 
 
@@ -371,7 +367,7 @@ func _on_infinite_ammo_toggled(toggled_on: bool) -> void:
 
 	print("Player toggled Infinite Ammo to: ", toggled_on)
 	GlobalSettings.save_setting("Accessibility", "infinite_ammo", toggled_on, true)
-	if is_instance_valid(Events) and Events.has_signal(&"infinite_ammo_toggled"):
+	if is_instance_valid(Events):
 		Events.infinite_ammo_toggled.emit(toggled_on)
 
 

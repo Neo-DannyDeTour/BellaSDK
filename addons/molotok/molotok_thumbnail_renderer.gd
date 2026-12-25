@@ -430,6 +430,8 @@ func cleanup() -> void:
 
 ## Recursively merges local visual AABBs transformed into [param root] space.
 static func _accumulate_aabb(node: Node, parent_xform: Transform3D, state: Dictionary) -> void:
+	if node.name == MolotokBrush.BRUSH_TOOL_MESH_NODE_NAME:
+		return
 	var xform: Transform3D = parent_xform
 	if node is Node3D:
 		var node_3d: Node3D = node as Node3D
@@ -441,7 +443,10 @@ static func _accumulate_aabb(node: Node, parent_xform: Transform3D, state: Dicti
 	var has_bounds: bool = false
 	if node is MeshInstance3D:
 		var mesh_inst: MeshInstance3D = node as MeshInstance3D
-		if mesh_inst.mesh != null:
+		if (
+			mesh_inst.mesh != null
+			and mesh_inst.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		):
 			local_aabb = mesh_inst.mesh.get_aabb()
 			has_bounds = local_aabb.size.length_squared() > 0.000001
 	elif node is VisualInstance3D:
@@ -606,6 +611,7 @@ func _drain_queue() -> void:
 			continue
 
 		_holder.add_child(instance)
+		_hide_editor_tool_meshes(instance)
 
 		var aabb_info: Dictionary = compute_node_aabb(instance)
 		var raw_valid: Variant = aabb_info.get("valid", false)
@@ -732,6 +738,16 @@ static func _check_dependencies_recursive(
 				if not nested_ok:
 					return nested
 	return {"ok": true, "reason": "", "missing_path": ""}
+
+
+## Hides any editor-only BrushToolMesh descendants so prefab thumbnails exclude tool overlays.
+static func _hide_editor_tool_meshes(root: Node) -> void:
+	if not is_instance_valid(root):
+		return
+	if root.name == MolotokBrush.BRUSH_TOOL_MESH_NODE_NAME and root is Node3D:
+		(root as Node3D).visible = false
+	for child: Node in root.get_children():
+		_hide_editor_tool_meshes(child)
 
 
 ## Returns true if any descendant of [param root] inherits [param class_sym].
