@@ -187,21 +187,28 @@ func _apply_pulse_phase(phase: float) -> void:
 		_corona_waves.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
 		_axial_beam.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
 
+	var raw_energy: float = 2.0
 	if phase < 0.25:
 		var weight_ramp: float = phase * 4.0
 		_core_light.light_color = COLOR_DARK.lerp(COLOR_ORANGE, weight_ramp)
-		_core_light.light_energy = lerpf(2.0, 8.2, weight_ramp)
+		raw_energy = lerpf(2.0, 8.2, weight_ramp)
 	elif phase < 0.50:
 		_core_light.light_color = COLOR_ORANGE
-		_core_light.light_energy = 8.2
+		raw_energy = 8.2
 	elif phase < 0.75:
 		var weight_cool: float = (phase - 0.50) * 4.0
 		_core_light.light_color = COLOR_ORANGE.lerp(COLOR_CYAN, weight_cool)
-		_core_light.light_energy = lerpf(8.2, 4.8, weight_cool)
+		raw_energy = lerpf(8.2, 4.8, weight_cool)
 	else:
 		var weight_quench: float = (phase - 0.75) * 4.0
 		_core_light.light_color = COLOR_CYAN.lerp(COLOR_DARK, weight_quench)
-		_core_light.light_energy = lerpf(4.8, 2.0, weight_quench)
+		raw_energy = lerpf(4.8, 2.0, weight_quench)
+
+	_core_light.light_energy = (
+		VisualSafetyManager.clamp_flash_energy(raw_energy)
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else raw_energy
+	)
 
 	_update_heat_wave(phase)
 

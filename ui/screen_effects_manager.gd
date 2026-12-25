@@ -666,10 +666,15 @@ func _on_player_zoomed(is_zooming: bool) -> void:
 		)
 
 
-## Clears active zoom distortion when visual safety modes are enabled live.
+## Clears or clamps active screen overlays when visual safety modes are enabled live.
 func _on_visual_safety_toggled(_enabled: bool) -> void:
 	if _is_safety_mode_active():
 		_clear_fisheye_zoom()
+		_clear_speed_lines()
+	if is_instance_valid(VisualSafetyManager) and VisualSafetyManager.is_photosensitivity_active():
+		_clear_glitch_overlay()
+		_clamp_electricity_vignette()
+		_clamp_condensation_overlay()
 
 
 ## Returns true when photosensitivity or reduce-motion protection is currently enabled.
@@ -692,6 +697,61 @@ func _clear_fisheye_zoom() -> void:
 		fisheye_zoom.hide()
 
 
+## Resets and hides the anime speed lines overlay immediately.
+func _clear_speed_lines() -> void:
+	Utilities.safe_kill_tween(speed_lines_tween)
+	speed_lines_tween = null
+	if is_instance_valid(speed_lines_overlay):
+		if speed_lines_overlay.material is ShaderMaterial:
+			(speed_lines_overlay.material as ShaderMaterial).set_shader_parameter(
+				PARAM_SPEED_LINES_ALPHA, 0.0
+			)
+		speed_lines_overlay.hide()
+
+
+## Resets and hides the shock glitch overlay immediately.
+func _clear_glitch_overlay() -> void:
+	Utilities.safe_kill_tween(glitch_tween)
+	glitch_tween = null
+	if is_instance_valid(glitch_overlay):
+		if glitch_overlay.material is ShaderMaterial:
+			(glitch_overlay.material as ShaderMaterial).set_shader_parameter(&"intensity", 0.0)
+		glitch_overlay.hide()
+
+
+## Kills active shock pulse tweens and clamps or hides the electricity vignette immediately.
+func _clamp_electricity_vignette() -> void:
+	Utilities.safe_kill_tween(electro_tween)
+	electro_tween = null
+	if not is_instance_valid(electricity_vignette):
+		return
+	var mat: ShaderMaterial = electricity_vignette.material as ShaderMaterial
+	if _current_electricity_intensity > 0.001:
+		var clamped_intensity: float = (
+			VisualSafetyManager.scale_screen_effect(_current_electricity_intensity)
+			if is_instance_valid(VisualSafetyManager)
+			else _current_electricity_intensity
+		)
+		if is_instance_valid(mat):
+			mat.set_shader_parameter(&"intensity", clamped_intensity)
+			electricity_vignette.queue_redraw()
+	else:
+		if is_instance_valid(mat):
+			mat.set_shader_parameter(&"intensity", 0.0)
+		electricity_vignette.hide()
+
+
+## Clears any active full-lens condensation flash immediately while keeping safe rim fog if inside.
+func _clamp_condensation_overlay() -> void:
+	Utilities.safe_kill_tween(_condensation_tween)
+	_condensation_tween = null
+	_set_full_lens_fog(0.0)
+	if _active_smoke_count <= 0:
+		_set_edge_condensation(0.0)
+		if is_instance_valid(condensation_overlay):
+			condensation_overlay.hide()
+
+
 ## Triggers glitch and electrical vignette shader pulses upon shock damage.
 func _on_player_electrocuted() -> void:
 	print("ScreenEffectsManager: _on_player_electrocuted() - Triggering electric FX.")
@@ -703,8 +763,8 @@ func _on_player_electrocuted() -> void:
 	var strobe_allowed: bool = (
 		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
 	)
-	var effect_scale: float = (
-		VisualSafetyManager.get_screen_effect_scale()
+	var start_electricity_intensity: float = (
+		VisualSafetyManager.scale_screen_effect(1.0)
 		if is_instance_valid(VisualSafetyManager)
 		else 1.0
 	)
@@ -727,12 +787,15 @@ func _on_player_electrocuted() -> void:
 				)
 				glitch_tween.finished.connect(glitch_overlay.hide)
 		else:
-			Utilities.safe_kill_tween(glitch_tween)
-			glitch_tween = null
-			glitch_overlay.hide()
+			_clear_glitch_overlay()
 
 	if is_instance_valid(electricity_vignette) and electricity_vignette.material is ShaderMaterial:
+		var electro_mat: ShaderMaterial = electricity_vignette.material as ShaderMaterial
+		if not strobe_allowed:
+			start_electricity_intensity = minf(start_electricity_intensity, 0.35)
 		electricity_vignette.show()
+		electro_mat.set_shader_parameter(&"intensity", start_electricity_intensity)
+		electricity_vignette.queue_redraw()
 		electro_tween = Utilities.reset_tween_ext(
 			self, electro_tween, Tween.TRANS_SINE, Tween.EASE_OUT
 		)
@@ -742,7 +805,7 @@ func _on_player_electrocuted() -> void:
 					var mat: ShaderMaterial = electricity_vignette.material as ShaderMaterial
 					mat.set_shader_parameter(&"intensity", val)
 					electricity_vignette.queue_redraw(),
-				1.0 * effect_scale,
+				start_electricity_intensity,
 				0.0,
 				0.5
 			)
@@ -855,6 +918,10 @@ func _on_wolf_vision_toggled(is_active: bool) -> void:
 func _on_wolf_wall_run_vfx_toggled(is_active: bool) -> void:
 	print("ScreenEffectsManager: _on_wolf_wall_run_vfx_toggled() -> ", is_active)
 	if not is_instance_valid(speed_lines_overlay):
+		return
+
+	if _is_safety_mode_active():
+		_clear_speed_lines()
 		return
 
 	if not (speed_lines_overlay.material is ShaderMaterial):
@@ -1007,8 +1074,13 @@ func _process_proximity_electricity(delta: float) -> void:
 	)
 	var mat: ShaderMaterial = electricity_vignette.material as ShaderMaterial
 	if _current_electricity_intensity > 0.001:
+		var scaled_intensity: float = (
+			VisualSafetyManager.scale_screen_effect(_current_electricity_intensity)
+			if is_instance_valid(VisualSafetyManager)
+			else _current_electricity_intensity
+		)
 		electricity_vignette.show()
-		mat.set_shader_parameter(&"intensity", _current_electricity_intensity)
+		mat.set_shader_parameter(&"intensity", scaled_intensity)
 		electricity_vignette.queue_redraw()
 	elif electricity_vignette.visible:
 		mat.set_shader_parameter(&"intensity", 0.0)
@@ -1036,7 +1108,12 @@ func _on_smoke_hazard_changed(is_inside: bool, density: float) -> void:
 		condensation_overlay.show()
 		if was_outside:
 			print("ScreenEffectsManager: Triggering full-lens glasses condensation flash.")
-			_set_full_lens_fog(1.0)
+			var entry_full_fog: float = (
+				VisualSafetyManager.scale_screen_effect(1.0)
+				if is_instance_valid(VisualSafetyManager)
+				else 1.0
+			)
+			_set_full_lens_fog(entry_full_fog)
 			_set_edge_condensation(maxf(_current_edge_condensation, 0.72))
 
 			_condensation_tween = Utilities.reset_tween(self, _condensation_tween)
@@ -1045,7 +1122,7 @@ func _on_smoke_hazard_changed(is_inside: bool, density: float) -> void:
 			_condensation_tween.set_parallel(true)
 			(
 				_condensation_tween
-				. tween_method(_set_full_lens_fog, 1.0, 0.0, 1.0)
+				. tween_method(_set_full_lens_fog, entry_full_fog, 0.0, 1.0)
 				. set_trans(Tween.TRANS_CUBIC)
 				. set_ease(Tween.EASE_OUT)
 			)

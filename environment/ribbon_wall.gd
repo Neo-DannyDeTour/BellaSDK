@@ -257,10 +257,20 @@ func _update_dynamic_light(delta: float) -> void:
 	var wave_x: float = sin(_light_phase * 1.3)
 	var wave_y: float = cos(_light_phase * 1.9)
 	var color_mix: float = wave_x * 0.5 + 0.5
-	var pulse: float = 0.75 + 0.25 * sin(_light_phase * 2.7)
+	var strobe_allowed: bool = (
+		VisualSafetyManager.is_strobe_allowed()
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else true
+	)
+	var pulse: float = 0.75 + 0.25 * sin(_light_phase * 2.7) if strobe_allowed else 0.75
+	var raw_energy: float = emission_energy * brightness * wave_crop * pulse * 0.5
 
 	_room_light.light_color = ribbon_color_a.lerp(ribbon_color_b, color_mix)
-	_room_light.light_energy = emission_energy * brightness * wave_crop * pulse * 0.5
+	_room_light.light_energy = (
+		VisualSafetyManager.clamp_flash_energy(raw_energy)
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else raw_energy
+	)
 
 	var z_offset: float = wall_depth * 0.5 + 0.4
 	_room_light.position = Vector3(
