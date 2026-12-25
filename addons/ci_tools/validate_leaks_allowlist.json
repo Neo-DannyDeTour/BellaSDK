@@ -47,80 +47,16 @@
       "reason": "Pre-existing: active runtime object occasionally outlives settle frames."
     },
     "res://levels/asset_zoo.tscn": {
-      "objects": 40,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
-    },
-    "res://levels/frame_spike_level.tscn": {
-      "objects": 40,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
-    },
-    "res://levels/game_test.tscn": {
-      "objects": 31,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton and PoweredLight3D timers/tweens."
-    },
-    "res://levels/procedural_blockout.tscn": {
-      "objects": 27,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
-    },
-    "res://levels/sdk_starter.tscn": {
-      "objects": 27,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
-    },
-    "res://levels/test_destructible_wall.tscn": {
-      "objects": 27,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
+      "objects": 6,
+      "reason": "Pre-existing: level runtime objects retained after teardown."
     },
     "res://levels/testbed.tscn": {
-      "objects": 50,
-      "reason": "Pre-existing: embeds player.tscn and level runtime objects retained after teardown."
+      "objects": 6,
+      "reason": "Pre-existing: level runtime objects retained after teardown."
     },
     "res://levels/testbed_chunk.tscn": {
-      "objects": 450,
-      "resources": 350,
-      "reason": "Pre-existing: chunk retains streamed objects and resources across teardown."
-    },
-    "res://levels/testbed_loader.tscn": {
-      "root_children": 1,
-      "objects": 4000,
-      "resources": 2000,
-      "reason": "Pre-existing: auto-launches LoadingScreen under root whose non-deterministic threaded load of game_test.tscn is still in flight at snapshot time (observed +931..+1721 objects, +559..+1001 resources)."
-    },
-    "res://levels/testbed_mannequin_attractor.tscn": {
-      "objects": 40,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
-    },
-    "res://levels/vistest_game.tscn": {
-      "objects": 29,
-      "reason": "Pre-existing: embeds player.tscn and runtime timers/tweens."
-    },
-    "res://player/player.tscn": {
-      "objects": 27,
-      "reason": "Pre-existing: pause menu HorrorButton timers/tweens outlive settle frames."
-    },
-    "res://scenes/vfx/vfx_combat_showcase.tscn": {
-      "objects": 27,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
-    },
-    "res://test/test_world.tscn": {
-      "objects": 67,
-      "resources": 32,
-      "reason": "Pre-existing: test world retains objects and resources across teardown."
-    },
-    "res://test/vis_test.tscn": {
-      "objects": 27,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
-    },
-    "res://ui/HorrorButton.tscn": {
-      "objects": 3,
-      "reason": "Pre-existing: HorrorButton timers/tweens outlive settle frames."
-    },
-    "res://ui/main_menu.tscn": {
-      "objects": 27,
-      "reason": "Pre-existing: main menu HorrorButton timers/tweens outlive settle frames."
-    },
-    "res://ui/menu_chapter_screen.tscn": {
-      "objects": 30,
-      "reason": "Pre-existing: chapter menu HorrorButton MaterialCache variants/timers outlive settle frames (10 buttons x 3 objects after adding 2 starter chapters)."
+      "objects": 5,
+      "reason": "Pre-existing: embedded portal/level runtime objects occasionally outlive settle frames after chunk load draining."
     },
     "res://vfx/water_leak.tscn": {
       "objects": 1,

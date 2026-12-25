@@ -153,6 +153,9 @@ var _fade_tween: Tween = null
 ## Newly instantiated target scene held until mounted under the root viewport.
 var _pending_scene: Node = null
 
+## Active [ResourceLoader] threaded request paths tracked for clean teardown draining.
+var _in_flight_threaded_paths: Array[String] = []
+
 ## Inline recovery overlay displayed when a level fails to load or instantiate.
 var _recovery_overlay: Control = null
 
@@ -227,6 +230,7 @@ func _ready() -> void:
 			"LoadingScreen: Level request failed: " + error_string(level_error)
 		)
 		return
+	_track_threaded_load_path(level_scene_path)
 
 	if not _has_full_production_assets():
 		print("LoadingScreen: Clean-clone mode active; skipping production animation and warmup.")
@@ -252,6 +256,8 @@ func _ready() -> void:
 		)
 		_is_frames_loaded = true
 		_on_single_animation_cycle_finished()
+	else:
+		_track_threaded_load_path(_selected_frames_path)
 
 
 ## Returns true when the optional full production asset archive is installed.
@@ -284,12 +290,34 @@ func _resolve_optional_production_assets() -> void:
 ## Cleans up allocated warmup resources, tweens, and unparented pending scenes on tree exit.
 func _exit_tree() -> void:
 	print("LoadingScreen: Cleaning up resources on tree exit.")
+	set_process(false)
 	is_transition_active = false
+	if is_instance_valid(audio_player):
+		audio_player.stop()
 	if is_instance_valid(_fade_tween):
 		_fade_tween.kill()
 		_fade_tween = null
 	_cleanup_warmup_viewport()
 	_free_pending_scene()
+
+
+## Records [param path] as an active threaded [ResourceLoader] request.
+func _track_threaded_load_path(path: String) -> void:
+	if not path.is_empty() and not _in_flight_threaded_paths.has(path):
+		_in_flight_threaded_paths.append(path)
+
+
+## Returns all unique threaded [ResourceLoader] paths started by this loading screen.
+func get_threaded_load_paths() -> Array[String]:
+	var paths: Array[String] = []
+	for path: String in _in_flight_threaded_paths:
+		if not path.is_empty() and not paths.has(path):
+			paths.append(path)
+	if not level_scene_path.is_empty() and not paths.has(level_scene_path):
+		paths.append(level_scene_path)
+	if not _selected_frames_path.is_empty() and not paths.has(_selected_frames_path):
+		paths.append(_selected_frames_path)
+	return paths
 
 
 ## Monitors loading progress for SpriteFrames, levels, and coordinates pipeline.
@@ -302,6 +330,7 @@ func _process(delta: float) -> void:
 		)
 		match frame_status:
 			ResourceLoader.THREAD_LOAD_LOADED:
+				_in_flight_threaded_paths.erase(_selected_frames_path)
 				var loaded_frames: SpriteFrames = (
 					ResourceLoader.load_threaded_get(_selected_frames_path) as SpriteFrames
 				)
@@ -320,6 +349,7 @@ func _process(delta: float) -> void:
 					_is_frames_loaded = true
 					_on_single_animation_cycle_finished()
 			ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				_in_flight_threaded_paths.erase(_selected_frames_path)
 				push_warning(
 					"LoadingScreen: Failed loading SpriteFrames resource. Falling back to splash."
 				)
@@ -635,6 +665,7 @@ func _free_pending_scene() -> void:
 
 ## Retrieves the background-loaded [PackedScene] for [member level_scene_path].
 func _retrieve_loaded_scene() -> PackedScene:
+	_in_flight_threaded_paths.erase(level_scene_path)
 	return ResourceLoader.load_threaded_get(level_scene_path) as PackedScene
 
 
@@ -1002,6 +1033,7 @@ func _on_retry_pressed() -> void:
 			"LoadingScreen: Retry level request failed: " + error_string(level_error)
 		)
 		return
+	_track_threaded_load_path(level_scene_path)
 	set_process(true)
 
 

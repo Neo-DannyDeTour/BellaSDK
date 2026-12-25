@@ -61,6 +61,12 @@ const DEBUG_AUTO_LAUNCH_FLAGS: PackedStringArray = [
 ## Keyboard shortcut used to trigger the testbed load manually.
 @export var quick_load_key: Key = KEY_F1
 
+## Guards pending deferred launch callbacks once this loader exits the scene tree.
+var _launch_cancelled: bool = false
+
+## Weak reference to a [LoadingScreen] spawned by this loader for threaded-load reporting.
+var _active_loading_screen_ref: WeakRef = null
+
 
 ## Returns true when any opt-in debug testbed auto-launch flag is present in CLI arguments.
 static func has_debug_auto_launch_flag(
@@ -192,6 +198,7 @@ func should_auto_launch(
 
 ## Evaluates debug mode or main-scene launch and schedules auto-launch if configured.
 func _ready() -> void:
+	_launch_cancelled = false
 	var is_main_scene: bool = _is_direct_main_scene()
 	if should_auto_launch(OS.is_debug_build(), is_main_scene, has_debug_auto_launch_flag()):
 		print("DevTestbedLoader: Auto-launching testbed.")
@@ -201,9 +208,24 @@ func _ready() -> void:
 		launch_release_menu.call_deferred()
 
 
+## Cancels any pending deferred launch callbacks when the loader exits the scene tree.
+func _exit_tree() -> void:
+	_launch_cancelled = true
+
+
+## Returns any in-flight threaded load paths exposed by a spawned [LoadingScreen].
+func get_threaded_load_paths() -> Array[String]:
+	if _active_loading_screen_ref == null:
+		return []
+	var loader_obj: Variant = _active_loading_screen_ref.get_ref()
+	if loader_obj is LoadingScreen and is_instance_valid(loader_obj):
+		return (loader_obj as LoadingScreen).get_threaded_load_paths()
+	return []
+
+
 ## Routes exported release builds directly to [member release_scene_path].
 func launch_release_menu() -> void:
-	if not is_inside_tree() or is_queued_for_deletion():
+	if _launch_cancelled or not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	var target_path: String = resolve_boot_scene_path(false)
@@ -228,7 +250,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Spawns [LoadingScreen] or loads the resolved scene directly when bypassed or in fallback mode.
 func launch_testbed() -> void:
-	if not is_inside_tree() or is_queued_for_deletion():
+	if _launch_cancelled or not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	var use_full_assets: bool = has_full_production_assets()
@@ -275,6 +297,7 @@ func launch_testbed() -> void:
 		return
 
 	loader_instance.level_scene_path = resolved_path
+	_active_loading_screen_ref = weakref(loader_instance)
 	get_tree().root.add_child(loader_instance)
 
 

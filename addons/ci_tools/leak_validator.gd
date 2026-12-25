@@ -43,6 +43,9 @@ const MAX_THREADED_DRAIN_FRAMES: int = 600
 const THREADED_LOAD_PATH_PROPERTIES: Array[StringName] = [
 	&"level_scene_path",
 	&"_selected_frames_path",
+	&"_in_flight_loads",
+	&"_pending_drain_paths",
+	&"_in_flight_threaded_paths",
 ]
 
 ## Metric keys evaluated on every scene lifecycle.
@@ -367,18 +370,50 @@ static func describe_root_child(node: Node) -> Dictionary:
 	}
 
 
-## Collects any ResourceLoader threaded load paths referenced by [param nodes].
+## Appends a non-empty unique [param candidate] path string into [param paths].
+static func _append_unique_path(paths: Array[String], candidate: Variant) -> void:
+	if candidate is String:
+		var path_str: String = candidate as String
+		if not path_str.is_empty() and not paths.has(path_str):
+			paths.append(path_str)
+
+
+## Appends all unique non-empty path strings from a String, Array, PackedStringArray, or Dictionary.
+static func _extract_paths_from_variant(paths: Array[String], raw_val: Variant) -> void:
+	if raw_val is String:
+		_append_unique_path(paths, raw_val)
+	elif raw_val is Dictionary:
+		for val: Variant in (raw_val as Dictionary).values():
+			_append_unique_path(paths, val)
+	elif raw_val is Array:
+		for val: Variant in raw_val as Array:
+			_append_unique_path(paths, val)
+	elif raw_val is PackedStringArray:
+		for val: String in raw_val as PackedStringArray:
+			_append_unique_path(paths, val)
+
+
+## Recursively collects any ResourceLoader threaded load paths referenced by [param nodes].
 static func _collect_threaded_load_paths(nodes: Array[Node]) -> Array[String]:
 	var paths: Array[String] = []
-	for node: Node in nodes:
+	var stack: Array[Node] = []
+	for root_node: Node in nodes:
+		if is_instance_valid(root_node):
+			stack.append(root_node)
+
+	while not stack.is_empty():
+		var node: Node = stack.pop_back() as Node
 		if not is_instance_valid(node):
 			continue
+		if node.has_method(&"get_threaded_load_paths"):
+			var reported: Variant = node.call(&"get_threaded_load_paths")
+			_extract_paths_from_variant(paths, reported)
 		for prop_name: StringName in THREADED_LOAD_PATH_PROPERTIES:
 			var raw_val: Variant = node.get(prop_name)
-			if raw_val is String:
-				var path_str: String = raw_val as String
-				if not path_str.is_empty() and not paths.has(path_str):
-					paths.append(path_str)
+			_extract_paths_from_variant(paths, raw_val)
+		for child: Node in node.get_children():
+			if is_instance_valid(child):
+				stack.append(child)
 	return paths
 
 
@@ -479,7 +514,9 @@ static func validate_scene(
 		if tree.current_scene == warmup_instance or not is_instance_valid(tree.current_scene):
 			tree.current_scene = warmup_prev_scene
 
+		var warmup_scene_threaded_paths: Array[String] = []
 		if is_instance_valid(warmup_instance):
+			warmup_scene_threaded_paths = _collect_threaded_load_paths([warmup_instance])
 			if warmup_instance.get_parent() == tree.root:
 				tree.root.remove_child(warmup_instance)
 			if not warmup_instance.is_queued_for_deletion():
@@ -489,6 +526,11 @@ static func validate_scene(
 
 		for _ws: int in range(warmup_settle_frames):
 			await tree.process_frame
+
+		if not warmup_scene_threaded_paths.is_empty():
+			await _drain_threaded_loads(tree, warmup_scene_threaded_paths)
+			for _wd: int in range(warmup_settle_frames):
+				await tree.process_frame
 
 		if cleanup_root:
 			var warmup_unexpected: Array[Node] = []
@@ -544,7 +586,9 @@ static func validate_scene(
 		if tree.current_scene == instance or not is_instance_valid(tree.current_scene):
 			tree.current_scene = prev_current_scene
 
+		var scene_threaded_paths: Array[String] = []
 		if is_instance_valid(instance):
+			scene_threaded_paths = _collect_threaded_load_paths([instance])
 			if instance.get_parent() == tree.root:
 				tree.root.remove_child(instance)
 			if not instance.is_queued_for_deletion():
@@ -554,6 +598,11 @@ static func validate_scene(
 
 		for _s: int in range(settle_frames):
 			await tree.process_frame
+
+		if not scene_threaded_paths.is_empty():
+			await _drain_threaded_loads(tree, scene_threaded_paths)
+			for _ds: int in range(settle_frames):
+				await tree.process_frame
 
 		var post: Dictionary = capture_snapshot(tree)
 

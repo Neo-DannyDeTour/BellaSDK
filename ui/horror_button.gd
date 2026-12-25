@@ -241,6 +241,9 @@ var _border_base_material: Material = null
 ## Original label material retained so its [MaterialCache] variant can be released on delete.
 var _label_base_material: Material = null
 
+## Tracks whether this instance incremented [member active_horror_buttons] during runtime ready.
+var _is_runtime_registered: bool = false
+
 
 ## Handles engine notifications for layout resizing, locale changes, theme updates, and cleanup.
 func _notification(what: int) -> void:
@@ -254,7 +257,7 @@ func _notification(what: int) -> void:
 		_release_cached_materials()
 
 
-## Releases per-instance shader material variants from [MaterialCache] when the button is freed.
+## Releases per-instance shader material variants from [MaterialCache] when the button exits/frees.
 func _release_cached_materials() -> void:
 	if _material_variant_key.is_empty():
 		return
@@ -264,7 +267,41 @@ func _release_cached_materials() -> void:
 	_bg_base_material = null
 	_border_base_material = null
 	_label_base_material = null
+	bg_material = null
+	border_material = null
+	label_material = null
 	_material_variant_key = ""
+
+
+## Cleans up active runtime counters, tweens, signal connections, and cached materials on exit.
+func _exit_tree() -> void:
+	set_process(false)
+	is_mouse_over = false
+	is_focused = false
+	is_clicking = false
+
+	if is_instance_valid(shine_tween):
+		shine_tween.kill()
+		shine_tween = null
+
+	if button_down.is_connected(_on_button_down):
+		button_down.disconnect(_on_button_down)
+	if button_up.is_connected(_on_button_up):
+		button_up.disconnect(_on_button_up)
+	if mouse_entered.is_connected(_on_mouse_entered):
+		mouse_entered.disconnect(_on_mouse_entered)
+	if mouse_exited.is_connected(_on_mouse_exited):
+		mouse_exited.disconnect(_on_mouse_exited)
+	if focus_entered.is_connected(_on_focus_entered):
+		focus_entered.disconnect(_on_focus_entered)
+	if focus_exited.is_connected(_on_focus_exited):
+		focus_exited.disconnect(_on_focus_exited)
+
+	if _is_runtime_registered:
+		active_horror_buttons = maxi(0, active_horror_buttons - 1)
+		_is_runtime_registered = false
+
+	_release_cached_materials()
 
 
 ## Calculates required minimum [Vector2] bounds including text padding.
@@ -426,6 +463,7 @@ func _ready() -> void:
 
 	print("HorrorButton: [", name, "] initializing runtime state.")
 	active_horror_buttons += 1
+	_is_runtime_registered = true
 	flat = true
 	offset_transform_enabled = true
 	z_as_relative = true
@@ -440,20 +478,8 @@ func _ready() -> void:
 	randomize()
 	original_scale = offset_transform_scale
 
-	Utilities.safe_connect(
-		button_down,
-		func() -> void:
-			print("HorrorButton: [", name, "] pressed.")
-			is_clicking = true
-			set_process(true)
-	)
-	Utilities.safe_connect(
-		button_up,
-		func() -> void:
-			print("HorrorButton: [", name, "] released.")
-			is_clicking = false
-			set_process(true)
-	)
+	Utilities.safe_connect(button_down, _on_button_down)
+	Utilities.safe_connect(button_up, _on_button_up)
 
 	glitch_timer = randf_range(min_glitch_time, max_glitch_time)
 	_resolve_optional_production_textures()
@@ -612,6 +638,20 @@ func _update_corner_cuts() -> void:
 		bg_material.set_shader_parameter("corner_cut", corner_cut)
 	if is_instance_valid(border_material):
 		border_material.set_shader_parameter("corner_cut", corner_cut)
+
+
+## Marks the button as pressed and enables animation processing.
+func _on_button_down() -> void:
+	print("HorrorButton: [", name, "] pressed.")
+	is_clicking = true
+	set_process(true)
+
+
+## Clears the pressed state and enables release animation processing.
+func _on_button_up() -> void:
+	print("HorrorButton: [", name, "] released.")
+	is_clicking = false
+	set_process(true)
 
 
 ## Triggers hover transitions, elevates z-index, and starts sweep tween.
