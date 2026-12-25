@@ -7,12 +7,26 @@ const DEFAULT_CONCURRENCY_LIMIT: int = 4
 
 ## Active instance counts indexed by audio resource path.
 var _active_sfx_counts: Dictionary[StringName, int] = {}
+## Active pooled players mapped to their tracked stream key.
+var _active_players: Dictionary[Node, StringName] = {}
+## Connected finished callbacks indexed by active pooled player.
+var _active_player_callbacks: Dictionary[Node, Callable] = {}
 
 
-## Lifecycle initializer configuring process mode for audio persistence.
+## Lifecycle initializer configuring process mode and pool reclaim tracking.
 func _ready() -> void:
 	print("[AudioManager] AudioManager Autoload initialized.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if is_instance_valid(AudioPool):
+		if not AudioPool.player_reclaimed.is_connected(_on_pool_player_reclaimed):
+			AudioPool.player_reclaimed.connect(_on_pool_player_reclaimed)
+
+
+## Disconnects pool reclaim listeners when leaving the scene tree.
+func _exit_tree() -> void:
+	if is_instance_valid(AudioPool):
+		if AudioPool.player_reclaimed.is_connected(_on_pool_player_reclaimed):
+			AudioPool.player_reclaimed.disconnect(_on_pool_player_reclaimed)
 
 
 ## Plays 2D SFX with concurrency limiting and pitch variation.
@@ -39,7 +53,13 @@ func play_sfx_2d_throttled(
 	if not is_instance_valid(player):
 		return null
 
-	_active_sfx_counts[stream_key] = active_count + 1
+	if _active_players.has(player):
+		_release_active_player(player)
+
+	var current_count: int = _active_sfx_counts.get(stream_key, 0)
+	_active_sfx_counts[stream_key] = current_count + 1
+	_active_players[player] = stream_key
+
 	player.stream = stream
 	player.bus = bus
 	player.pitch_scale = randf_range(pitch_range.x, pitch_range.y)
@@ -47,7 +67,9 @@ func play_sfx_2d_throttled(
 	print("[AudioManager] Playing throttled 2D SFX: ", stream_key)
 
 	var callable: Callable = _on_player_2d_finished.bind(player, stream_key)
-	player.finished.connect(callable, CONNECT_ONE_SHOT)
+	_active_player_callbacks[player] = callable
+	if not player.finished.is_connected(callable):
+		player.finished.connect(callable, CONNECT_ONE_SHOT)
 	return player
 
 
@@ -76,7 +98,13 @@ func play_sfx_3d_throttled(
 	if not is_instance_valid(player):
 		return null
 
-	_active_sfx_counts[stream_key] = active_count + 1
+	if _active_players.has(player):
+		_release_active_player(player)
+
+	var current_count: int = _active_sfx_counts.get(stream_key, 0)
+	_active_sfx_counts[stream_key] = current_count + 1
+	_active_players[player] = stream_key
+
 	player.global_position = global_pos
 	player.stream = stream
 	player.bus = bus
@@ -85,17 +113,67 @@ func play_sfx_3d_throttled(
 	print("[AudioManager] Playing throttled 3D SFX at: ", global_pos)
 
 	var callable: Callable = _on_player_3d_finished.bind(player, stream_key)
-	player.finished.connect(callable, CONNECT_ONE_SHOT)
+	_active_player_callbacks[player] = callable
+	if not player.finished.is_connected(callable):
+		player.finished.connect(callable, CONNECT_ONE_SHOT)
 	return player
 
 
+## Releases tracked concurrency counts when [AudioPool] reclaims a busy player.
+func _on_pool_player_reclaimed(player: Node) -> void:
+	_release_active_player(player)
+
+
 ## Decrements active count for 2D stream key upon playback completion.
-func _on_player_2d_finished(_player: AudioStreamPlayer, stream_key: StringName) -> void:
-	var current: int = _active_sfx_counts.get(stream_key, 1)
-	_active_sfx_counts[stream_key] = maxi(0, current - 1)
+func _on_player_2d_finished(player: AudioStreamPlayer, stream_key: StringName) -> void:
+	_handle_player_finished(player, stream_key)
 
 
 ## Decrements active count for 3D stream key upon playback completion.
-func _on_player_3d_finished(_player: AudioStreamPlayer3D, stream_key: StringName) -> void:
-	var current: int = _active_sfx_counts.get(stream_key, 1)
+func _on_player_3d_finished(player: AudioStreamPlayer3D, stream_key: StringName) -> void:
+	_handle_player_finished(player, stream_key)
+
+
+## Handles completion callbacks while guarding against duplicate decrements.
+func _handle_player_finished(player: Node, stream_key: StringName) -> void:
+	if player != null:
+		if not _active_players.has(player) or _active_players[player] != stream_key:
+			return
+		_active_players.erase(player)
+		_disconnect_player_callback(player)
+
+	var current: int = _active_sfx_counts.get(stream_key, 0)
 	_active_sfx_counts[stream_key] = maxi(0, current - 1)
+
+
+## Releases tracking state and active count for a reclaimed or recycled player.
+func _release_active_player(player: Node) -> void:
+	if not _active_players.has(player):
+		return
+
+	var stream_key: StringName = _active_players[player]
+	_active_players.erase(player)
+	_disconnect_player_callback(player)
+
+	var current: int = _active_sfx_counts.get(stream_key, 0)
+	_active_sfx_counts[stream_key] = maxi(0, current - 1)
+
+
+## Disconnects a stored finished callback from a pooled audio player if still connected.
+func _disconnect_player_callback(player: Node) -> void:
+	if not _active_player_callbacks.has(player):
+		return
+
+	var callback: Callable = _active_player_callbacks[player]
+	_active_player_callbacks.erase(player)
+	if not is_instance_valid(player):
+		return
+
+	if player is AudioStreamPlayer:
+		var player_2d: AudioStreamPlayer = player
+		if player_2d.finished.is_connected(callback):
+			player_2d.finished.disconnect(callback)
+	elif player is AudioStreamPlayer3D:
+		var player_3d: AudioStreamPlayer3D = player
+		if player_3d.finished.is_connected(callback):
+			player_3d.finished.disconnect(callback)

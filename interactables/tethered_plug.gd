@@ -100,21 +100,7 @@ func _on_focus() -> void:
 	if not is_instance_valid(label):
 		return
 
-	var events: Array[InputEvent] = InputMap.action_get_events(&"interact")
-	var key_name: String = "E"
-	if events.size() > 0:
-		var raw_text: String = events[0].as_text()
-		key_name = (
-			raw_text
-			. replace(" (Physical)", "")
-			. replace(" - Physical", "")
-			. replace(" (Physics)", "")
-			. replace(" - Physics", "")
-			. replace("Left Mouse Button", "LMB")
-			. replace("Right Mouse Button", "RMB")
-			. replace("Middle Mouse Button", "MMB")
-			. strip_edges()
-		)
+	var key_name: String = InputHelper.get_action_key_label(&"interact", "E")
 
 	label.text = "Grab Plug [%s]" % key_name
 	label.show()

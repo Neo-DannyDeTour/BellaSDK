@@ -510,7 +510,7 @@ func test_destructible_wall_level_scene_loads() -> void:
 			panel_count += 1
 		elif current is HeavyPickableBox:
 			box_count += 1
-		elif current is Revolver:
+		elif str(current.get(&"weapon_tag")).to_lower() == "revolver":
 			revolver_count += 1
 		elif current.name == &"Revolver":
 			has_revolver_placeholder = true
