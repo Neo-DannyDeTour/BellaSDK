@@ -2764,7 +2764,7 @@ func _get_vec3(dict: Dictionary, key: String, fallback: Vector3) -> Vector3:
 	return fallback
 
 
-## Raycasts [MolotokBrush] and [MolotokWallBrush] faces, with physics fallback, for work-plane pick.
+## Raycasts [MolotokBrush] faces, with physics fallback, for work-plane pick.
 func _raycast_work_plane_face(
 	camera: Camera3D,
 	cursor_pos: Vector2,
@@ -2773,34 +2773,24 @@ func _raycast_work_plane_face(
 	var ray_origin: Vector3 = camera.project_ray_origin(cursor_pos)
 	var ray_dir: Vector3 = camera.project_ray_normal(cursor_pos)
 	var poly_brushes: Array[MolotokBrush] = []
-	var wall_brushes: Array[MolotokWallBrush] = []
-	_collect_brushes(edited_root, poly_brushes, wall_brushes)
-	var hit: Dictionary = _raycast_brush_lists(ray_origin, ray_dir, poly_brushes, wall_brushes)
+	_collect_brushes(edited_root, poly_brushes)
+	var hit: Dictionary = _raycast_brush_lists(ray_origin, ray_dir, poly_brushes)
 	var raw_ok: Variant = hit.get("hit", false)
 	if raw_ok is bool and raw_ok:
 		var world_pos: Vector3 = _get_vec3(hit, "world_point", Vector3.ZERO)
 		var world_norm: Vector3 = Vector3.UP
 		var ref_axis: Vector3 = Vector3.ZERO
-		var hit_brush: MolotokBrush = null
-		var hit_face_idx: int = -1
-		var raw_kind: Variant = hit.get("kind", "")
-		var kind: String = raw_kind if raw_kind is String else ""
-		if kind == "poly":
-			hit_brush = hit.get("brush", null) as MolotokBrush
-			hit_face_idx = MolotokGeometryUtils.get_int(hit, "face_idx", -1)
-			var local_n: Vector3 = _get_vec3(hit, "normal_local", Vector3.UP)
-			if is_instance_valid(hit_brush):
-				world_norm = (
-					(hit_brush.global_transform.basis.inverse().transposed() * local_n).normalized()
-				)
-				if absf(world_norm.dot(Vector3.UP)) > 0.999 and hit_face_idx >= 0:
-					var poly: PackedVector3Array = hit_brush.get_face_polygon(hit_face_idx)
-					if poly.size() >= 2:
-						ref_axis = (hit_brush.global_transform.basis * (poly[1] - poly[0]))
-		else:
-			var wall: MolotokWallBrush = hit.get("brush", null) as MolotokWallBrush
-			if is_instance_valid(wall):
-				world_norm = wall.global_transform.basis.z.normalized()
+		var hit_brush: MolotokBrush = hit.get("brush", null) as MolotokBrush
+		var hit_face_idx: int = MolotokGeometryUtils.get_int(hit, "face_idx", -1)
+		var local_n: Vector3 = _get_vec3(hit, "normal_local", Vector3.UP)
+		if is_instance_valid(hit_brush):
+			world_norm = (
+				(hit_brush.global_transform.basis.inverse().transposed() * local_n).normalized()
+			)
+			if absf(world_norm.dot(Vector3.UP)) > 0.999 and hit_face_idx >= 0:
+				var poly: PackedVector3Array = hit_brush.get_face_polygon(hit_face_idx)
+				if poly.size() >= 2:
+					ref_axis = (hit_brush.global_transform.basis * (poly[1] - poly[0]))
 		var plane_xf: Transform3D = MolotokGridMath.build_work_plane_from_face(
 			world_pos, world_norm, ref_axis
 		)
