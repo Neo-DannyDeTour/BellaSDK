@@ -5,18 +5,6 @@ extends Node
 ## Base directory path where Kenney input prompt icons are stored.
 const ICON_BASE_PATH: String = "res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/"
 
-## Event ID offset reserved for mouse buttons in chord serialization.
-const MOUSE_BUTTON_ID_OFFSET: int = 100000
-
-## Event ID offset reserved for joypad buttons in chord serialization.
-const JOYPAD_BUTTON_ID_OFFSET: int = 200000
-
-## Event ID offset reserved for signed joypad axes in chord serialization.
-const JOYPAD_AXIS_ID_OFFSET: int = 300000
-
-## Upper bound (exclusive) for encoded joypad axis IDs.
-const JOYPAD_AXIS_ID_LIMIT: int = 400000
-
 ## Cached textures mapped to avoid redundant lookups at 60 FPS.
 var _icon_cache: Dictionary[String, Texture2D] = {}
 
@@ -250,20 +238,7 @@ func get_action_key_label(action: StringName) -> String:
 			for item: Variant in raw_keys:
 				if item is int:
 					var key_id: int = item
-					if key_id >= JOYPAD_AXIS_ID_OFFSET and key_id < JOYPAD_AXIS_ID_LIMIT:
-						var raw_axis: int = key_id - JOYPAD_AXIS_ID_OFFSET
-						var axis: JoyAxis = int(raw_axis / 2.0) as JoyAxis
-						var axis_val: float = 1.0 if (raw_axis % 2) == 1 else -1.0
-						parts.append(_format_joypad_motion_label(axis, axis_val))
-					elif key_id >= JOYPAD_BUTTON_ID_OFFSET and key_id < JOYPAD_AXIS_ID_OFFSET:
-						var btn_idx: JoyButton = (key_id - JOYPAD_BUTTON_ID_OFFSET) as JoyButton
-						parts.append(_format_joypad_button_label(btn_idx))
-					elif key_id >= MOUSE_BUTTON_ID_OFFSET and key_id < JOYPAD_BUTTON_ID_OFFSET:
-						var mb: InputEventMouseButton = InputEventMouseButton.new()
-						mb.button_index = (key_id - MOUSE_BUTTON_ID_OFFSET) as MouseButton
-						parts.append(sanitize_key_name(mb.as_text()))
-					else:
-						parts.append(sanitize_key_name(OS.get_keycode_string(key_id as Key)))
+					parts.append(format_event_label(InputEventCodec.decode_event_id(key_id)))
 			if not parts.is_empty():
 				var gesture_meta: Variant = primary_ev.get_meta("gesture", "")
 				var sep: String = " → " if str(gesture_meta) == "ordered_chord" else " + "
