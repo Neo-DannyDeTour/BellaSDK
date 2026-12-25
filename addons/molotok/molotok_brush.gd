@@ -194,8 +194,8 @@ func copy_face_uv(
 
 	var src_dict: Dictionary = src_brush.faces[src_face_idx]
 	var src_mat: Material = src_brush.get_face_material(src_face_idx)
-	var src_scale: Vector2 = _get_vec2(src_dict, "uv_scale", Vector2.ONE)
-	var src_offset: Vector2 = _get_vec2(src_dict, "uv_offset", Vector2.ZERO)
+	var src_scale: Vector2 = MolotokGeometryUtils.get_vec2(src_dict, "uv_scale", Vector2.ONE)
+	var src_offset: Vector2 = MolotokGeometryUtils.get_vec2(src_dict, "uv_offset", Vector2.ZERO)
 	var src_rot: float = MolotokGeometryUtils.get_float(src_dict, "uv_rotation", 0.0)
 
 	var dst_dict: Dictionary = faces[dst_face_idx].duplicate(true)
@@ -215,8 +215,8 @@ func copy_face_uv(
 		var src_norm: Vector3 = src_brush.get_face_normal(src_face_idx)
 		var dst_norm: Vector3 = get_face_normal(dst_face_idx)
 		if src_norm.length_squared() >= 1e-10 and dst_norm.length_squared() >= 1e-10:
-			var src_axes: Array[Vector3] = src_brush._compute_face_axes(src_norm)
-			var dst_axes: Array[Vector3] = _compute_face_axes(dst_norm)
+			var src_axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(src_norm)
+			var dst_axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(dst_norm)
 			var p0_src: Vector3 = shared_edge.get("p0_src", Vector3.ZERO) as Vector3
 			var p1_src: Vector3 = shared_edge.get("p1_src", Vector3.ZERO) as Vector3
 			var p0_dst: Vector3 = shared_edge.get("p0_dst", Vector3.ZERO) as Vector3
@@ -265,7 +265,7 @@ func get_face_normal(face_idx: int) -> Vector3:
 	var poly: PackedVector3Array = get_face_polygon(face_idx)
 	if poly.size() < 3:
 		return Vector3.ZERO
-	return _compute_polygon_normal(poly)
+	return MolotokGeometryUtils.compute_polygon_normal(poly)
 
 
 ## Returns the vertex centroid of face [param face_idx], or Vector3.ZERO if invalid.
@@ -286,7 +286,7 @@ func get_face_polygon(face_idx: int) -> PackedVector3Array:
 	var out: PackedVector3Array = PackedVector3Array()
 	if face_idx < 0 or face_idx >= faces.size():
 		return out
-	var indices: PackedInt32Array = _get_face_indices(faces[face_idx])
+	var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[face_idx])
 	var v_count: int = vertices.size()
 	for v_idx: int in indices:
 		if v_idx >= 0 and v_idx < v_count:
@@ -300,7 +300,7 @@ func get_unique_edges() -> Array[Vector2i]:
 	var seen: Dictionary[Vector2i, bool] = {}
 	var v_count: int = vertices.size()
 	for f_dict: Dictionary in faces:
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		var count: int = indices.size()
 		if count < 2:
 			continue
@@ -348,7 +348,7 @@ func raycast_face(local_origin: Vector3, local_dir: Vector3) -> Dictionary:
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() < 1e-10:
 			continue
 		var denom: float = dir.dot(norm)
@@ -382,7 +382,7 @@ func move_vertex(vert_idx: int, new_local_pos: Vector3, texture_lock: bool = fal
 	var delta_local: Vector3 = new_local_pos - vertices[vert_idx]
 	if texture_lock and delta_local.length_squared() > 1e-12:
 		for f_idx: int in range(faces.size()):
-			var indices: PackedInt32Array = _get_face_indices(faces[f_idx])
+			var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
 			if indices.has(vert_idx):
 				_compensate_face_uv_offset(f_idx, delta_local)
 	vertices[vert_idx] = new_local_pos
@@ -396,7 +396,7 @@ func move_edge(v0: int, v1: int, delta_local: Vector3, texture_lock: bool = fals
 		return
 	if texture_lock and delta_local.length_squared() > 1e-12:
 		for f_idx: int in range(faces.size()):
-			var indices: PackedInt32Array = _get_face_indices(faces[f_idx])
+			var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
 			if indices.has(v0) or indices.has(v1):
 				_compensate_face_uv_offset(f_idx, delta_local)
 	vertices[v0] = vertices[v0] + delta_local
@@ -417,7 +417,7 @@ func subdivide_edge(v0: int, v1: int, t: float = 0.5) -> int:
 	var inserted_any: bool = false
 	for f_idx: int in range(faces.size()):
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		var updated: PackedInt32Array = PackedInt32Array()
 		var count: int = indices.size()
 		var modified: bool = false
@@ -445,14 +445,14 @@ func inset_face(face_idx: int, uv_min: Vector2, uv_max: Vector2) -> int:
 	if face_idx < 0 or face_idx >= faces.size():
 		return -1
 	var orig_dict: Dictionary = faces[face_idx]
-	var outer_idx: PackedInt32Array = _get_face_indices(orig_dict)
+	var outer_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_dict)
 	if outer_idx.size() < 3:
 		return -1
 	var norm: Vector3 = get_face_normal(face_idx)
 	if norm.length_squared() < 1e-10:
 		return -1
 	var center: Vector3 = get_face_center(face_idx)
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
 
@@ -495,13 +495,15 @@ func inset_face(face_idx: int, uv_min: Vector2, uv_max: Vector2) -> int:
 
 	inner_idx = _orient_indices_to_normal(inner_idx, norm)
 	var ring_polys: Array[PackedInt32Array] = _split_outer_ring(
-		_get_face_indices(faces[face_idx]), inner_idx, norm
+		MolotokGeometryUtils.get_face_indices(faces[face_idx]), inner_idx, norm
 	)
 
 	faces.remove_at(face_idx)
 	for ring_poly: PackedInt32Array in ring_polys:
-		faces.append(_clone_face_with_indices(orig_dict, ring_poly))
-	var new_inner_face: Dictionary = _clone_face_with_indices(orig_dict, inner_idx)
+		faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_dict, ring_poly))
+	var new_inner_face: Dictionary = MolotokGeometryUtils.clone_face_with_indices(
+		orig_dict, inner_idx
+	)
 	faces.append(new_inner_face)
 	var inner_face_idx: int = faces.size() - 1
 	rebuild_mesh()
@@ -516,7 +518,7 @@ func extrude_face(face_idx: int, distance: float, texture_lock: bool = false) ->
 		return face_idx
 
 	var orig_dict: Dictionary = faces[face_idx]
-	var orig_idx: PackedInt32Array = _get_face_indices(orig_dict)
+	var orig_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_dict)
 	if orig_idx.size() < 3:
 		return -1
 	var norm: Vector3 = get_face_normal(face_idx)
@@ -553,8 +555,8 @@ func extrude_face(face_idx: int, distance: float, texture_lock: bool = false) ->
 		var side_poly: PackedInt32Array = PackedInt32Array(
 			[orig_idx[i], orig_idx[next_i], ext_idx[next_i], ext_idx[i]]
 		)
-		if _has_unique_indices(side_poly) >= 3:
-			faces.append(_clone_face_with_indices(orig_dict, side_poly))
+		if MolotokGeometryUtils.count_unique_indices(side_poly) >= 3:
+			faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_dict, side_poly))
 			if texture_lock:
 				_compensate_face_uv_offset(faces.size() - 1, delta_local)
 
@@ -567,7 +569,9 @@ func delete_face(face_idx: int) -> bool:
 	if face_idx < 0 or face_idx >= faces.size():
 		return false
 	faces.remove_at(face_idx)
-	_prune_unused_vertices()
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, faces)
+	vertices = pruned["vertices"] as PackedVector3Array
+	faces = MolotokGeometryUtils.to_typed_faces(pruned["faces"])
 	rebuild_mesh()
 	return true
 
@@ -584,11 +588,11 @@ func flip_faces(face_indices: PackedInt32Array = PackedInt32Array()) -> bool:
 	var flipped_any: bool = false
 	for f_idx: int in targets:
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		if indices.size() < 3:
 			continue
 		var reversed: PackedInt32Array = _reverse_int_array(indices)
-		faces[f_idx] = _clone_face_with_indices(f_dict, reversed)
+		faces[f_idx] = MolotokGeometryUtils.clone_face_with_indices(f_dict, reversed)
 		flipped_any = true
 
 	if not flipped_any:
@@ -620,7 +624,7 @@ func thicken_faces(
 
 	for f_idx: int in targets:
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		if indices.size() < 3:
 			continue
 		var norm: Vector3 = get_face_normal(f_idx)
@@ -667,12 +671,18 @@ func thicken_faces(
 		if not target_set.has(f_idx):
 			new_faces.append(f_dict)
 			continue
-		var orig_idx: PackedInt32Array = _get_face_indices(f_dict)
+		var orig_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		if not delete_backfaces:
 			if is_positive:
-				new_faces.append(_clone_face_with_indices(f_dict, _reverse_int_array(orig_idx)))
+				new_faces.append(
+					MolotokGeometryUtils.clone_face_with_indices(
+						f_dict, _reverse_int_array(orig_idx)
+					)
+				)
 			else:
-				new_faces.append(_clone_face_with_indices(f_dict, orig_idx.duplicate()))
+				new_faces.append(
+					MolotokGeometryUtils.clone_face_with_indices(f_dict, orig_idx.duplicate())
+				)
 
 		var offset_idx: PackedInt32Array = PackedInt32Array()
 		for v_idx: int in orig_idx:
@@ -681,7 +691,7 @@ func thicken_faces(
 		if offset_idx.size() >= 3:
 			if not is_positive:
 				offset_idx = _reverse_int_array(offset_idx)
-			new_faces.append(_clone_face_with_indices(f_dict, offset_idx))
+			new_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, offset_idx))
 
 	for edge_entry: Dictionary in edge_sources:
 		var raw_key: Variant = edge_entry.get("key", Vector2i(-1, -1))
@@ -704,12 +714,16 @@ func thicken_faces(
 		var side_poly: PackedInt32Array = (
 			PackedInt32Array([a, b, ob, oa]) if is_positive else PackedInt32Array([b, a, oa, ob])
 		)
-		if _has_unique_indices(side_poly) >= 3:
-			new_faces.append(_clone_face_with_indices(raw_face as Dictionary, side_poly))
+		if MolotokGeometryUtils.count_unique_indices(side_poly) >= 3:
+			new_faces.append(
+				MolotokGeometryUtils.clone_face_with_indices(raw_face as Dictionary, side_poly)
+			)
 
 	faces = new_faces
 	if delete_backfaces:
-		_prune_unused_vertices()
+		var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, faces)
+		vertices = pruned["vertices"] as PackedVector3Array
+		faces = MolotokGeometryUtils.to_typed_faces(pruned["faces"])
 	rebuild_mesh()
 	return true
 
@@ -729,7 +743,7 @@ func arch_edge(v0: int, v1: int, height: float, steps: int) -> bool:
 
 	var incident_faces: Array[int] = []
 	for f_idx: int in range(faces.size()):
-		var indices: PackedInt32Array = _get_face_indices(faces[f_idx])
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
 		if (
 			_face_contains_directed_edge(indices, v0, v1)
 			or _face_contains_directed_edge(indices, v1, v0)
@@ -760,7 +774,7 @@ func arch_edge(v0: int, v1: int, height: float, steps: int) -> bool:
 
 	for f_idx: int in incident_faces:
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		var updated: PackedInt32Array = PackedInt32Array()
 		var count: int = indices.size()
 		for i: int in range(count):
@@ -954,7 +968,9 @@ static func from_mesh(mesh: Mesh, mat: Material = null) -> MolotokBrush:
 		var remap: PackedInt32Array = PackedInt32Array()
 		remap.resize(src_verts.size())
 		for i: int in range(src_verts.size()):
-			remap[i] = _weld_spatial_vertex(src_verts[i], welded_verts, spatial_grid)
+			remap[i] = MolotokGeometryUtils.weld_spatial_vertex(
+				src_verts[i], welded_verts, spatial_grid, WELD_EPS
+			)
 
 		var src_idx: PackedInt32Array = PackedInt32Array()
 		var raw_i: Variant = arrays[Mesh.ARRAY_INDEX]
@@ -1020,39 +1036,6 @@ static func make_face(
 	}
 
 
-## Welds [param pos] into [param verts] within [constant WELD_EPS] using a spatial grid.
-static func _weld_spatial_vertex(
-	pos: Vector3,
-	verts: PackedVector3Array,
-	grid: Dictionary[Vector3i, Array],
-) -> int:
-	var cell: Vector3i = Vector3i(
-		roundi(pos.x / WELD_EPS),
-		roundi(pos.y / WELD_EPS),
-		roundi(pos.z / WELD_EPS),
-	)
-	var eps_sq: float = WELD_EPS * WELD_EPS
-	for dx: int in range(-1, 2):
-		for dy: int in range(-1, 2):
-			for dz: int in range(-1, 2):
-				var key: Vector3i = cell + Vector3i(dx, dy, dz)
-				if not grid.has(key):
-					continue
-				var bucket: Array = grid[key]
-				for raw_idx: Variant in bucket:
-					if raw_idx is int:
-						var v_idx: int = raw_idx
-						if verts[v_idx].distance_squared_to(pos) <= eps_sq:
-							return v_idx
-	var new_idx: int = verts.size()
-	verts.append(pos)
-	if not grid.has(cell):
-		grid[cell] = []
-	var cell_bucket: Array = grid[cell]
-	cell_bucket.append(new_idx)
-	return new_idx
-
-
 ## Greedily merges adjacent coplanar triangles into simple single-loop n-gon faces.
 static func _merge_coplanar_triangles(
 	tris: Array[Dictionary],
@@ -1068,7 +1051,7 @@ static func _merge_coplanar_triangles(
 			continue
 		used[seed_i] = true
 		var seed_tri: Dictionary = tris[seed_i]
-		var seed_idx: PackedInt32Array = _get_face_indices(seed_tri)
+		var seed_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(seed_tri)
 		var poly: Array[int] = [seed_idx[0], seed_idx[1], seed_idx[2]]
 		var raw_norm: Variant = seed_tri.get("normal", Vector3.UP)
 		var norm: Vector3 = raw_norm if raw_norm is Vector3 else Vector3.UP
@@ -1097,7 +1080,7 @@ static func _merge_coplanar_triangles(
 				if cm != mat:
 					continue
 
-				var c_idx: PackedInt32Array = _get_face_indices(cand)
+				var c_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(cand)
 				var merged_poly: Array[int] = _try_splice_triangle(poly, c_idx)
 				if not merged_poly.is_empty():
 					poly = merged_poly
@@ -1222,7 +1205,7 @@ func _is_mesh_convex() -> bool:
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() < 1e-10:
 			continue
 		var p0: Vector3 = poly[0]
@@ -1251,7 +1234,7 @@ func _is_zero_thickness_sheet() -> bool:
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() >= 1e-10:
 			ref_norm = norm
 			ref_pt = poly[0]
@@ -1296,11 +1279,11 @@ func _build_per_face_slab_shapes() -> Array[Shape3D]:
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() < 1e-10:
 			continue
 		var extrude_vec: Vector3 = -norm * SHELL_COLLIDER_THICKNESS
-		var axes: Array[Vector3] = _compute_face_axes(norm)
+		var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 		var u_axis: Vector3 = axes[0]
 		var v_axis: Vector3 = axes[1]
 		var poly_2d: PackedVector2Array = PackedVector2Array()
@@ -1407,11 +1390,13 @@ func _collect_bsp_convex_shapes(
 	var f_verts: PackedVector3Array = (
 		front_half.get("vertices", PackedVector3Array()) as PackedVector3Array
 	)
-	var f_faces: Array[Dictionary] = _to_typed_faces(front_half.get("faces", []))
+	var f_faces: Array[Dictionary] = MolotokGeometryUtils.to_typed_faces(
+		front_half.get("faces", [])
+	)
 	var b_verts: PackedVector3Array = (
 		back_half.get("vertices", PackedVector3Array()) as PackedVector3Array
 	)
-	var b_faces: Array[Dictionary] = _to_typed_faces(back_half.get("faces", []))
+	var b_faces: Array[Dictionary] = MolotokGeometryUtils.to_typed_faces(back_half.get("faces", []))
 	_collect_bsp_convex_shapes(f_verts, f_faces, depth + 1, out_shapes)
 	_collect_bsp_convex_shapes(b_verts, b_faces, depth + 1, out_shapes)
 
@@ -1425,7 +1410,7 @@ func _find_reflex_split_plane(
 		var poly: PackedVector3Array = _polygon_from_raw(part_verts, f_dict)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() < 1e-10:
 			continue
 		var p0: Vector3 = poly[0]
@@ -1446,7 +1431,7 @@ func _find_reflex_split_plane(
 func _polygon_from_raw(part_verts: PackedVector3Array, f_dict: Dictionary) -> PackedVector3Array:
 	var out: PackedVector3Array = PackedVector3Array()
 	var v_count: int = part_verts.size()
-	for v_idx: int in _get_face_indices(f_dict):
+	for v_idx: int in MolotokGeometryUtils.get_face_indices(f_dict):
 		if v_idx >= 0 and v_idx < v_count:
 			out.append(part_verts[v_idx])
 	return out
@@ -1469,19 +1454,9 @@ func _clip_raw_part(
 	return res
 
 
-## Converts an untyped Variant face list into Array[Dictionary].
-func _to_typed_faces(raw_list: Variant) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if raw_list is Array:
-		for item: Variant in raw_list as Array:
-			if item is Dictionary:
-				out.append(item as Dictionary)
-	return out
-
-
 ## Triangulates a single n-gon face dictionary into [param st] with planar UVs.
 func _emit_face_triangles(st: SurfaceTool, f_dict: Dictionary) -> bool:
-	var indices: PackedInt32Array = _get_face_indices(f_dict)
+	var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 	if indices.size() < 3:
 		return false
 	var poly: PackedVector3Array = PackedVector3Array()
@@ -1492,14 +1467,14 @@ func _emit_face_triangles(st: SurfaceTool, f_dict: Dictionary) -> bool:
 	if poly.size() < 3:
 		return false
 
-	var norm: Vector3 = _compute_polygon_normal(poly)
+	var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 	if norm.length_squared() < 1e-10:
 		return false
 
-	var uv_scale: Vector2 = _get_vec2(f_dict, "uv_scale", Vector2.ONE)
-	var uv_offset: Vector2 = _get_vec2(f_dict, "uv_offset", Vector2.ZERO)
+	var uv_scale: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_scale", Vector2.ONE)
+	var uv_offset: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_offset", Vector2.ZERO)
 	var uv_rot: float = MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0)
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
 
@@ -1592,22 +1567,6 @@ func _add_oriented_triangle(
 	return true
 
 
-## Computes Godot CW-winding outward polygon normal via Newell's method.
-func _compute_polygon_normal(poly: PackedVector3Array) -> Vector3:
-	var n: Vector3 = Vector3.ZERO
-	var count: int = poly.size()
-	for i: int in range(count):
-		var curr: Vector3 = poly[i]
-		var nxt: Vector3 = poly[(i + 1) % count]
-		n.x += (nxt.y - curr.y) * (curr.z + nxt.z)
-		n.y += (nxt.z - curr.z) * (curr.x + nxt.x)
-		n.z += (nxt.x - curr.x) * (curr.y + nxt.y)
-	var len_sq: float = n.length_squared()
-	if len_sq < 1e-12:
-		return Vector3.ZERO
-	return n / sqrt(len_sq)
-
-
 ## Compensates [param face_idx] uv_offset for a local translation [param delta_local].
 func _compensate_face_uv_offset(face_idx: int, delta_local: Vector3) -> void:
 	if face_idx < 0 or face_idx >= faces.size():
@@ -1615,13 +1574,13 @@ func _compensate_face_uv_offset(face_idx: int, delta_local: Vector3) -> void:
 	var norm: Vector3 = get_face_normal(face_idx)
 	if norm.length_squared() < 1e-10:
 		return
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var delta_uv: Vector2 = Vector2(delta_local.dot(axes[0]), delta_local.dot(axes[1]))
 	if delta_uv.length_squared() < 1e-12:
 		return
 	var f_dict: Dictionary = faces[face_idx].duplicate(true)
-	var uv_scale: Vector2 = _get_vec2(f_dict, "uv_scale", Vector2.ONE)
-	var uv_offset: Vector2 = _get_vec2(f_dict, "uv_offset", Vector2.ZERO)
+	var uv_scale: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_scale", Vector2.ONE)
+	var uv_offset: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_offset", Vector2.ZERO)
 	var uv_rot: float = MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0)
 	if absf(uv_rot) > 1e-6:
 		delta_uv = delta_uv.rotated(uv_rot)
@@ -1672,21 +1631,6 @@ func _find_shared_face_edge(
 			"p1_dst": matched_dst[1],
 		}
 	return {"found": false}
-
-
-## Returns orthonormal planar tangent axes [u_axis, v_axis] for a face with [param norm].
-func _compute_face_axes(norm: Vector3) -> Array[Vector3]:
-	var u_axis: Vector3 = Vector3.RIGHT
-	var v_axis: Vector3 = Vector3.BACK
-	if absf(norm.y) <= 0.9:
-		u_axis = Vector3.UP.cross(norm).normalized()
-		v_axis = u_axis.cross(norm).normalized()
-	else:
-		u_axis = Vector3.RIGHT
-		v_axis = norm.cross(u_axis).normalized()
-	return [u_axis, v_axis]
-
-
 ## Returns true if a 2D polygon loop is strictly convex with consistent turn sign.
 func _is_polygon_convex_2d(pts: PackedVector2Array) -> bool:
 	var count: int = pts.size()
@@ -1709,7 +1653,7 @@ func _is_polygon_convex_2d(pts: PackedVector2Array) -> bool:
 
 ## Returns true if 3D point [param pt] lies inside [param poly] on plane [param norm].
 func _point_in_polygon_3d(pt: Vector3, poly: PackedVector3Array, norm: Vector3) -> bool:
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
 	var pt_2d: Vector2 = Vector2(pt.dot(u_axis), pt.dot(v_axis))
@@ -1754,7 +1698,7 @@ func _find_or_insert_face_vertex(pos: Vector3, face_idx: int) -> int:
 	for idx: int in range(vertices.size()):
 		if vertices[idx].distance_squared_to(pos) <= eps_sq:
 			return idx
-	var indices: PackedInt32Array = _get_face_indices(faces[face_idx])
+	var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[face_idx])
 	var count: int = indices.size()
 	for i: int in range(count):
 		var v0: int = indices[i]
@@ -1781,7 +1725,7 @@ func _insert_vertex_on_edge_no_rebuild(v0: int, v1: int, pos: Vector3) -> int:
 	vertices.append(pos)
 	for f_idx: int in range(faces.size()):
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		var updated: PackedInt32Array = PackedInt32Array()
 		var count: int = indices.size()
 		var modified: bool = false
@@ -1803,7 +1747,7 @@ func _orient_indices_to_normal(indices: PackedInt32Array, target_norm: Vector3) 
 	var poly: PackedVector3Array = PackedVector3Array()
 	for v_idx: int in indices:
 		poly.append(vertices[v_idx])
-	var norm: Vector3 = _compute_polygon_normal(poly)
+	var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 	if norm.dot(target_norm) >= 0.0:
 		return indices
 	var rev: PackedInt32Array = PackedInt32Array()
@@ -1864,36 +1808,20 @@ func _split_outer_ring(
 			ring.append(q_next)
 		if q_curr != ring[0] and q_curr != q_next:
 			ring.append(q_curr)
-		var unique_ring: PackedInt32Array = _dedup_consecutive(ring)
-		if _has_unique_indices(unique_ring) >= 3 and _polygon_area_3d(unique_ring, norm) > 1e-5:
+		var unique_ring: PackedInt32Array = MolotokGeometryUtils.dedup_consecutive(ring)
+		if (
+			MolotokGeometryUtils.count_unique_indices(unique_ring) >= 3
+			and _polygon_area_3d(unique_ring, norm) > 1e-5
+		):
 			out_polys.append(unique_ring)
 	return out_polys
-
-
-## Removes consecutive duplicate vertex indices from a loop.
-func _dedup_consecutive(loop: PackedInt32Array) -> PackedInt32Array:
-	var out: PackedInt32Array = PackedInt32Array()
-	for v_idx: int in loop:
-		if out.is_empty() or out[out.size() - 1] != v_idx:
-			out.append(v_idx)
-	if out.size() > 1 and out[0] == out[out.size() - 1]:
-		out.remove_at(out.size() - 1)
-	return out
-
-
-## Returns the count of distinct vertex indices in [param loop].
-func _has_unique_indices(loop: PackedInt32Array) -> int:
-	var seen: Dictionary[int, bool] = {}
-	for v_idx: int in loop:
-		seen[v_idx] = true
-	return seen.size()
 
 
 ## Computes the signed 2D area of [param loop] projected onto plane [param norm].
 func _polygon_area_3d(loop: PackedInt32Array, norm: Vector3) -> float:
 	if loop.size() < 3:
 		return 0.0
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
 	var area2: float = 0.0
@@ -1922,7 +1850,7 @@ func _find_opposite_flush_target(
 		var opp_poly: PackedVector3Array = get_face_polygon(j)
 		if opp_poly.size() < 3:
 			continue
-		var opp_norm: Vector3 = _compute_polygon_normal(opp_poly)
+		var opp_norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(opp_poly)
 		if opp_norm.dot(norm) > -0.99:
 			continue
 		var opp_d: float = (opp_poly[0] - center).dot(norm)
@@ -1948,7 +1876,7 @@ func _dissolve_through_extrude(
 	opp_d: float,
 ) -> void:
 	var orig_dict: Dictionary = faces[face_idx]
-	var orig_idx: PackedInt32Array = _get_face_indices(orig_dict)
+	var orig_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_dict)
 	var opp_dict: Dictionary = faces[opp_idx]
 	var opp_norm: Vector3 = get_face_normal(opp_idx)
 	var opp_center: Vector3 = get_face_center(opp_idx)
@@ -1960,11 +1888,13 @@ func _dissolve_through_extrude(
 
 	var hole_oriented_for_opp: PackedInt32Array = _orient_indices_to_normal(hole_idx, opp_norm)
 	var opp_ring: Array[PackedInt32Array] = _split_outer_ring(
-		_get_face_indices(faces[opp_idx]), hole_oriented_for_opp, opp_norm
+		MolotokGeometryUtils.get_face_indices(faces[opp_idx]), hole_oriented_for_opp, opp_norm
 	)
 
 	var orig_area: float = _polygon_area_3d(orig_idx, norm)
-	var opp_area: float = _polygon_area_3d(_get_face_indices(faces[opp_idx]), opp_norm)
+	var opp_area: float = _polygon_area_3d(
+		MolotokGeometryUtils.get_face_indices(faces[opp_idx]), opp_norm
+	)
 	var fully_covers_opp: bool = (
 		orig_area >= opp_area - 1e-4
 		and (get_face_center(face_idx) + norm * opp_d).distance_to(opp_center) < FLUSH_DISSOLVE_EPS
@@ -1977,7 +1907,7 @@ func _dissolve_through_extrude(
 
 	if not fully_covers_opp:
 		for ring_poly: PackedInt32Array in opp_ring:
-			faces.append(_clone_face_with_indices(opp_dict, ring_poly))
+			faces.append(MolotokGeometryUtils.clone_face_with_indices(opp_dict, ring_poly))
 
 	var count: int = orig_idx.size()
 	for i: int in range(count):
@@ -1985,16 +1915,19 @@ func _dissolve_through_extrude(
 		var side_poly: PackedInt32Array = PackedInt32Array(
 			[orig_idx[i], orig_idx[next_i], hole_idx[next_i], hole_idx[i]]
 		)
-		if _has_unique_indices(side_poly) < 3:
+		if MolotokGeometryUtils.count_unique_indices(side_poly) < 3:
 			continue
-		var side_norm: Vector3 = _compute_polygon_normal(
-			PackedVector3Array(
-				[
-					vertices[side_poly[0]],
-					vertices[side_poly[1]],
-					vertices[side_poly[2]],
-					vertices[side_poly[3]],
-				]
+		var side_norm: Vector3 = (
+			MolotokGeometryUtils
+			. compute_polygon_normal(
+				PackedVector3Array(
+					[
+						vertices[side_poly[0]],
+						vertices[side_poly[1]],
+						vertices[side_poly[2]],
+						vertices[side_poly[3]],
+					]
+				)
 			)
 		)
 		if side_norm.length_squared() < 1e-10:
@@ -2010,9 +1943,11 @@ func _dissolve_through_extrude(
 		)
 		if _dissolve_overlapping_boundary_face(side_mid, side_norm, side_poly):
 			continue
-		faces.append(_clone_face_with_indices(orig_dict, side_poly))
+		faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_dict, side_poly))
 
-	_prune_unused_vertices()
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, faces)
+	vertices = pruned["vertices"] as PackedVector3Array
+	faces = MolotokGeometryUtils.to_typed_faces(pruned["faces"])
 
 
 ## Checks if a tunnel side quad overlaps an opposite exterior boundary face (e.g. floor).
@@ -2025,7 +1960,7 @@ func _dissolve_overlapping_boundary_face(
 		var f_poly: PackedVector3Array = get_face_polygon(f_idx)
 		if f_poly.size() < 3:
 			continue
-		var f_norm: Vector3 = _compute_polygon_normal(f_poly)
+		var f_norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(f_poly)
 		if f_norm.dot(side_norm) > -0.99:
 			continue
 		if absf((side_mid - f_poly[0]).dot(f_norm)) > FLUSH_DISSOLVE_EPS:
@@ -2035,11 +1970,11 @@ func _dissolve_overlapping_boundary_face(
 		var f_dict: Dictionary = faces[f_idx]
 		var hole_oriented: PackedInt32Array = _orient_indices_to_normal(side_poly, f_norm)
 		var ring_polys: Array[PackedInt32Array] = _split_outer_ring(
-			_get_face_indices(f_dict), hole_oriented, f_norm
+			MolotokGeometryUtils.get_face_indices(f_dict), hole_oriented, f_norm
 		)
 		faces.remove_at(f_idx)
 		for ring_poly: PackedInt32Array in ring_polys:
-			faces.append(_clone_face_with_indices(f_dict, ring_poly))
+			faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, ring_poly))
 		return true
 	return false
 
@@ -2071,9 +2006,9 @@ func _build_clipped_half(plane: Plane, keep_front: bool) -> Dictionary:
 			var poly_indices: PackedInt32Array = PackedInt32Array()
 			for pt: Vector3 in clipped:
 				poly_indices.append(_weld_linear_vertex(pt, new_verts))
-			poly_indices = _dedup_consecutive(poly_indices)
-			if _has_unique_indices(poly_indices) >= 3:
-				new_faces.append(_clone_face_with_indices(f_dict, poly_indices))
+			poly_indices = MolotokGeometryUtils.dedup_consecutive(poly_indices)
+			if MolotokGeometryUtils.count_unique_indices(poly_indices) >= 3:
+				new_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, poly_indices))
 
 		if has_kept and has_culled and clipped.size() >= 2:
 			for i: int in range(clipped.size()):
@@ -2097,9 +2032,9 @@ func _build_clipped_half(plane: Plane, keep_front: bool) -> Dictionary:
 		var cap_indices: PackedInt32Array = PackedInt32Array()
 		for pt: Vector3 in loop_pts:
 			cap_indices.append(_weld_linear_vertex(pt, new_verts))
-		cap_indices = _dedup_consecutive(cap_indices)
-		if _has_unique_indices(cap_indices) >= 3:
-			var poly_norm: Vector3 = _compute_polygon_normal(loop_pts)
+		cap_indices = MolotokGeometryUtils.dedup_consecutive(cap_indices)
+		if MolotokGeometryUtils.count_unique_indices(cap_indices) >= 3:
+			var poly_norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(loop_pts)
 			if poly_norm.dot(cap_normal) < 0.0:
 				var rev: PackedInt32Array = PackedInt32Array()
 				for k: int in range(cap_indices.size() - 1, -1, -1):
@@ -2204,44 +2139,8 @@ func _apply_clip_data(clip_data: Dictionary) -> void:
 	var raw_v: Variant = clip_data.get("vertices", PackedVector3Array())
 	var raw_f: Variant = clip_data.get("faces", [])
 	vertices = raw_v if raw_v is PackedVector3Array else PackedVector3Array()
-	var typed_faces: Array[Dictionary] = []
-	if raw_f is Array:
-		for item: Variant in raw_f as Array:
-			if item is Dictionary:
-				typed_faces.append(item as Dictionary)
-	faces = typed_faces
+	faces = MolotokGeometryUtils.to_typed_faces(raw_f)
 	rebuild_mesh()
-
-
-## Removes unreferenced vertices and remaps face indices cleanly.
-func _prune_unused_vertices() -> void:
-	var used: Array[bool] = []
-	used.resize(vertices.size())
-	used.fill(false)
-	for f_dict: Dictionary in faces:
-		for v_idx: int in _get_face_indices(f_dict):
-			if v_idx >= 0 and v_idx < vertices.size():
-				used[v_idx] = true
-
-	var remap: PackedInt32Array = PackedInt32Array()
-	remap.resize(vertices.size())
-	remap.fill(-1)
-	var compacted: PackedVector3Array = PackedVector3Array()
-	for i: int in range(vertices.size()):
-		if used[i]:
-			remap[i] = compacted.size()
-			compacted.append(vertices[i])
-
-	vertices = compacted
-	for f_idx: int in range(faces.size()):
-		var f_dict: Dictionary = faces[f_idx]
-		var old_idx: PackedInt32Array = _get_face_indices(f_dict)
-		var new_idx: PackedInt32Array = PackedInt32Array()
-		for v_idx: int in old_idx:
-			if v_idx >= 0 and v_idx < remap.size() and remap[v_idx] >= 0:
-				new_idx.append(remap[v_idx])
-		f_dict["indices"] = new_idx
-		faces[f_idx] = f_dict
 
 
 ## Returns true if face [param indices] contains the directed edge ([param a], [param b]).
@@ -2253,36 +2152,9 @@ func _face_contains_directed_edge(indices: PackedInt32Array, a: int, b: int) -> 
 	return false
 
 
-## Duplicates a face dictionary while replacing its vertex index array.
-func _clone_face_with_indices(src: Dictionary, new_indices: PackedInt32Array) -> Dictionary:
-	return {
-		"indices": new_indices,
-		"material": _get_face_material(src, null),
-		"uv_scale": _get_vec2(src, "uv_scale", Vector2.ONE),
-		"uv_offset": _get_vec2(src, "uv_offset", Vector2.ZERO),
-		"uv_rotation": MolotokGeometryUtils.get_float(src, "uv_rotation", 0.0),
-	}
-
-
-## Safely reads vertex indices from a face dictionary.
-static func _get_face_indices(f_dict: Dictionary) -> PackedInt32Array:
-	var raw: Variant = f_dict.get("indices", PackedInt32Array())
-	if raw is PackedInt32Array:
-		return raw
-	return PackedInt32Array()
-
-
 ## Safely reads a material from a face dictionary with [param fallback].
 func _get_face_material(f_dict: Dictionary, fallback: Material) -> Material:
 	var raw: Variant = f_dict.get("material", null)
 	if raw is Material and is_instance_valid(raw as Material):
 		return raw as Material
-	return fallback
-
-
-## Safely reads a Vector2 field from a face dictionary.
-func _get_vec2(dict: Dictionary, key: String, fallback: Vector2) -> Vector2:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is Vector2:
-		return raw
 	return fallback
