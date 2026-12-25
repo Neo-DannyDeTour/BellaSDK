@@ -6,13 +6,13 @@ extends Panel
 const SUPPORTED_LOCALES: Array[String] = ["en", "es", "ru"]
 
 ## Dropdown menu for picking game difficulty.
-@onready var difficulty_option: OptionButton = %DifficultyOption
+@onready var difficulty_option: OptionButton = get_node_or_null("%DifficultyOption")
 
 ## Dropdown menu for picking language.
 @onready var language_option: OptionButton = %LanguageOption
 
 ## Dropdown menu for picking matchmaking region.
-@onready var region_option: OptionButton = %RegionOption
+@onready var region_option: OptionButton = get_node_or_null("%RegionOption")
 
 ## CheckButton for developer godmode toggle.
 @onready var godmode_toggle: CheckButton = %GodmodeToggle
@@ -58,7 +58,7 @@ func _ready() -> void:
 
 ## Disconnects live settings listeners on tree exit.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
@@ -133,7 +133,7 @@ func _load_preferences() -> void:
 		)
 		developer_console_toggle.set_pressed_no_signal(dev_console)
 
-	if is_instance_valid(difficulty_option):
+	if is_instance_valid(difficulty_option) and difficulty_option.visible:
 		var diff_idx: int = GlobalSettings.get_setting_int(
 			SettingsSchema.SECTION_GAMEPLAY,
 			SettingsSchema.KEY_DIFFICULTY,
@@ -150,7 +150,7 @@ func _load_preferences() -> void:
 		language_option.selected = lang_idx
 		_apply_language(lang_idx)
 
-	if is_instance_valid(region_option):
+	if is_instance_valid(region_option) and region_option.visible:
 		var reg_idx: int = GlobalSettings.get_setting_int(
 			SettingsSchema.SECTION_GAMEPLAY,
 			SettingsSchema.KEY_REGION,
@@ -162,7 +162,7 @@ func _load_preferences() -> void:
 ## Connects all control signals to local handlers.
 func _connect_signals() -> void:
 	print("GameplayPanel: Connecting UI signals.")
-	if is_instance_valid(difficulty_option):
+	if is_instance_valid(difficulty_option) and difficulty_option.visible:
 		difficulty_option.item_selected.connect(_on_difficulty_selected)
 	if is_instance_valid(godmode_toggle):
 		godmode_toggle.toggled.connect(_on_godmode_toggled)
@@ -182,9 +182,9 @@ func _connect_signals() -> void:
 		developer_console_toggle.toggled.connect(_on_developer_console_toggled)
 	if is_instance_valid(language_option):
 		language_option.item_selected.connect(_on_language_selected)
-	if is_instance_valid(region_option):
+	if is_instance_valid(region_option) and region_option.visible:
 		region_option.item_selected.connect(_on_region_selected)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
@@ -229,7 +229,7 @@ func _on_item_prompts_toggled(button_pressed: bool) -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_ITEM_PROMPTS, button_pressed
 	)
-	if is_instance_valid(Events) and Events.has_signal(&"item_prompts_toggled"):
+	if is_instance_valid(Events):
 		Events.item_prompts_toggled.emit(button_pressed)
 
 
@@ -263,7 +263,7 @@ func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_REDUCE_MOTION, button_pressed
 	)
-	if is_instance_valid(Events) and Events.has_signal(&"reduce_motion_toggled"):
+	if is_instance_valid(Events):
 		Events.reduce_motion_toggled.emit(button_pressed)
 
 
@@ -299,6 +299,10 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 			var ch: bool = value as bool
 			if is_instance_valid(crosshair_toggle) and crosshair_toggle.button_pressed != ch:
 				crosshair_toggle.set_pressed_no_signal(ch)
+		elif key == SettingsSchema.KEY_SHOW_TUTORIALS and value is bool:
+			var show_tuts: bool = value as bool
+			if is_instance_valid(tutorials_toggle) and tutorials_toggle.button_pressed != show_tuts:
+				tutorials_toggle.set_pressed_no_signal(show_tuts)
 		elif key == SettingsSchema.KEY_FAST_WEAPON_SWITCH and value is bool:
 			var fws: bool = value as bool
 			if (
