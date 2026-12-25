@@ -121,6 +121,9 @@ const TEXT_MAIN_MENU: String = "Main Menu"
 ## Localized source text for the skip prompt label.
 const TEXT_SKIP_PROMPT: String = "Press any button or click to continue"
 
+## Localized source text shown when loading the most recent save fails.
+const TEXT_LOAD_FAILED: String = "Failed to load last save."
+
 ## Points defining stopped flatline ECG waveform trajectory.
 const FLATLINE_POINTS: Array[Vector2] = [
 	Vector2(-0.8, 0.0),
@@ -183,6 +186,9 @@ var load_last_save_button: Button = get_node_or_null("RecoveryMenu/LoadLastSaveB
 
 ## Recovery button returning to the main menu.
 @onready var main_menu_button: Button = get_node_or_null("RecoveryMenu/MainMenuButton") as Button
+
+## Status label displaying a short localized error notice when loading the last save fails.
+@onready var load_error_label: Label = get_node_or_null("RecoveryMenu/LoadErrorLabel") as Label
 
 ## Prompt label informing the player when skipping is available.
 @onready var skip_prompt_label: Label = get_node_or_null("SkipPromptLabel") as Label
@@ -282,6 +288,9 @@ func _ready() -> void:
 	if is_instance_valid(skip_prompt_label):
 		skip_prompt_label.hide()
 		skip_prompt_label.modulate.a = 0.0
+	if is_instance_valid(load_error_label):
+		load_error_label.hide()
+		load_error_label.text = ""
 
 	if is_instance_valid(retry_button):
 		Utilities.safe_connect(retry_button.pressed, _on_retry_pressed)
@@ -413,6 +422,9 @@ func play_death_sequence(death_state: int = DeathState.WALKING) -> void:
 	if is_instance_valid(skip_prompt_label):
 		skip_prompt_label.hide()
 		skip_prompt_label.modulate.a = 0.0
+	if is_instance_valid(load_error_label):
+		load_error_label.hide()
+		load_error_label.text = ""
 
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	_aspect = viewport_size.x / maxf(viewport_size.y, 1.0)
@@ -1093,6 +1105,8 @@ func _refresh_localized_ui() -> void:
 		main_menu_button.text = tr(TEXT_MAIN_MENU)
 	if is_instance_valid(skip_prompt_label):
 		skip_prompt_label.text = tr(TEXT_SKIP_PROMPT)
+	if is_instance_valid(load_error_label) and load_error_label.visible:
+		load_error_label.text = tr(TEXT_LOAD_FAILED)
 
 
 ## Shows the Load Last Save button only when a valid save file exists.
@@ -1107,19 +1121,16 @@ func _refresh_load_save_button() -> void:
 	load_last_save_button.visible = can_load
 
 
-## Returns the save metadata dictionary with the highest numeric ID.
+## Returns the most recent save metadata dictionary by ISO timestamp with mtime/ID fallbacks.
 func _select_most_recent_save(saves: Array[Dictionary]) -> Dictionary:
 	var best_save: Dictionary = {}
-	var best_id: int = 0
 	var has_best: bool = false
 
 	for entry: Dictionary in saves:
 		var base_path: String = str(entry.get("base_path", ""))
 		if base_path.is_empty():
 			continue
-		var numeric_id: int = str(entry.get("id", "0")).to_int()
-		if not has_best or numeric_id > best_id:
-			best_id = numeric_id
+		if not has_best or SaveManager.is_save_more_recent(entry, best_save):
 			best_save = entry
 			has_best = true
 
@@ -1185,8 +1196,11 @@ func _on_load_last_save_pressed() -> void:
 		return
 
 	print("DeathScreen: _on_load_last_save_pressed() loading save: ", latest_base_path)
+	if is_instance_valid(load_error_label):
+		load_error_label.hide()
+		load_error_label.text = ""
 	_prepare_for_recovery_transition()
-	await SaveManager.load_save_game(latest_base_path)
+	var load_ok: bool = await SaveManager.load_save_game(latest_base_path)
 
 	if not is_inside_tree():
 		return
@@ -1194,8 +1208,21 @@ func _on_load_last_save_pressed() -> void:
 		is_instance_valid(SceneTransition)
 		and SceneTransition.get_state() == SceneTransition.TransitionState.ERROR
 	)
-	if not in_error_state:
+	if load_ok and not in_error_state:
 		_hide_death_screen()
+		return
+
+	_transition_started = false
+	_set_recovery_buttons_disabled(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	show()
+	if is_instance_valid(recovery_menu):
+		recovery_menu.show()
+		recovery_menu.modulate.a = 1.0
+	if is_instance_valid(load_error_label):
+		load_error_label.text = tr(TEXT_LOAD_FAILED)
+		load_error_label.show()
+	_focus_primary_recovery_button()
 
 
 ## Transitions back to the main menu when the player selects Main Menu.
@@ -1246,6 +1273,9 @@ func _hide_death_screen() -> void:
 	if is_instance_valid(skip_prompt_label):
 		skip_prompt_label.hide()
 		skip_prompt_label.modulate.a = 0.0
+	if is_instance_valid(load_error_label):
+		load_error_label.hide()
+		load_error_label.text = ""
 	if is_instance_valid(death_label):
 		death_label.modulate.a = 0.0
 	if is_instance_valid(background):
