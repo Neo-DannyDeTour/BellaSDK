@@ -162,6 +162,11 @@ jobs:
       - name: Lint Python Repository Scripts
         run: ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
 
+      - name: Audit Main Branch Protection Ruleset
+        run: |
+          python3 tools/scripts/verify_branch_ruleset.py
+          python3 -m unittest discover -s test -p "test_verify_branch_ruleset.py" -v
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
