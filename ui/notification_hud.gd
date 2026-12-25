@@ -100,6 +100,10 @@ func _exit_tree() -> void:
 		and Events.claw_target_updated.is_connected(_on_claw_target_updated)
 	):
 		Events.claw_target_updated.disconnect(_on_claw_target_updated)
+	var helper: Node = _resolve_input_helper()
+	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
+		if helper.is_connected(&"controller_family_changed", _on_controller_family_changed):
+			helper.disconnect(&"controller_family_changed", _on_controller_family_changed)
 
 
 ## Interpolates prompt position across 2D viewport coordinates.
@@ -155,6 +159,10 @@ func _connect_signals() -> void:
 		and not Events.claw_target_updated.is_connected(_on_claw_target_updated)
 	):
 		Events.claw_target_updated.connect(_on_claw_target_updated)
+	var helper: Node = _resolve_input_helper()
+	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
+		if not helper.is_connected(&"controller_family_changed", _on_controller_family_changed):
+			helper.connect(&"controller_family_changed", _on_controller_family_changed)
 
 
 ## Builds the wolf claw attack mark UI overlay with fire outline shader.
@@ -246,15 +254,26 @@ func _fade_claw_mark(target_alpha: float) -> void:
 		)
 
 
+## Resolves the global InputHelper autoload node safely.
+func _resolve_input_helper() -> Node:
+	var helper: Node = get_node_or_null("/root/InputHelper")
+	if not is_instance_valid(helper):
+		helper = get_node_or_null("/root/InputHelperClass")
+	return helper
+
+
+## Refreshes the vault prompt icon when the connected controller family changes.
+func _on_controller_family_changed(_family: String) -> void:
+	_update_vault_key_icon()
+
+
 ## Refreshes the vault icon texture matching the jump action.
 func _update_vault_key_icon() -> void:
 	print("NotificationHUD: Updating vault keybind icon.")
 	if not is_instance_valid(vault_key_icon):
 		return
 
-	var helper: Node = get_node_or_null("/root/InputHelper")
-	if not is_instance_valid(helper):
-		helper = get_node_or_null("/root/InputHelperClass")
+	var helper: Node = _resolve_input_helper()
 
 	if not is_instance_valid(helper) or not InputMap.has_action("jump"):
 		return
