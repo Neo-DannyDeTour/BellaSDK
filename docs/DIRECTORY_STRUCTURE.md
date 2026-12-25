@@ -13,6 +13,7 @@ Defines the project layout of BellaSDK (**Godot 4.8** via `.godot-version` / For
 BellaSDK/
 ├── addons/          # Tracked Godot editor plugins, Molotok brush tools, and headless CI validators
 ├── assets/          # Tracked static art, animations, audio, fonts, materials, mocap, VFX, UI icons
+├── build/           # Tracked export target directories (`.gitkeep` placeholders; export binaries gitignored)
 ├── core/            # Engine architecture, autoloads, singletons, asset resolver, pools, utilities
 ├── docs/            # Curated architecture guides, CI reference, roadmaps, and design specs
 ├── enemies/         # AI characters, drones, turrets, and combatants
@@ -41,6 +42,7 @@ BellaSDK/
 
 - **`addons/`**: Tracked editor plugins and CI helpers, including `addons/molotok/` (B-Rep brush editor), `addons/ci_tools/` (headless asset/leak/UID validators), `addons/SunshineClouds2/`, `addons/detour_event_sequencer/`, `addons/godot_arkit/`, `addons/hammerforge/`, `addons/renderdoc_launcher/`, `addons/assets_manager/`, and `addons/KGB_Agent/`.
 - **`assets/`**: Tracked repository subdirectories are `assets/animations/`, `assets/audio/`, `assets/fonts/`, `assets/materials/`, `assets/mocap/`, `assets/vfx/`, and `assets/weapons_ui_icons/`. Large binary asset packs excluded from Git live in the external bundle (see [External / Gitignored Paths](#external--gitignored-paths)).
+- **`build/`**: Tracked release export target directories (`build/BellaSDK_Linux/` and `build/BellaSDK_Windows/`, preserved via `.gitkeep` placeholders); generated export binaries and `.pck` artifacts inside `build/*` are gitignored.
 - **`core/`**: Shared systems, autoloads, and utilities (`core/asset_resolver.gd`, `CollisionLayers`, `NodeQuery`, `AudioPool`, `MaterialCache`, `MathUtils`, `Utilities`, `ObjectPool`, `StateMachine`, `Events`, `SaveManager`, `GraphicsManager`, `SpikeForensics`).
 - **`docs/`**: Curated project documentation (`docs/DIRECTORY_STRUCTURE.md`, `docs/ci_audit_report.md`, `docs/molotok_source2_roadmap.md`, `docs/audit/`, `docs/specs/`).
 - **`levels/`**: Playable level scenes, chunks, and fresh-clone starter/fallback scenes (`levels/fallback_blockout.tscn`, `levels/sdk_starter.tscn`).
@@ -72,4 +74,4 @@ The following paths are intentionally excluded by `.gitignore` and are **not** p
   - `addons/gut/` (installed on demand at v9.7.1 for headless GUT runs; see `AGENTS.md`)
   - `addons/piper_tts_extension/`, `addons/humanizer/`, `addons/gemini_copilot/`, `addons/imgui-godot/`, `addons/gdLinter/`
 - **WIP & Generated Outputs**:
-  - `npcs/bella/`, `levels/bakes/`, `build/`, `gut_test_results.xml`
+  - `npcs/bella/`, `levels/bakes/`, `build/*` (generated export binaries inside `build/BellaSDK_Linux/` and `build/BellaSDK_Windows/`), `gut_test_results.xml`

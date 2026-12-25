@@ -183,6 +183,38 @@ class CheckDocsDriftTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(".github/workflows/gdlint.yml", stderr)
 
+    def test_partially_tracked_dir_with_wildcard_gitignore(self) -> None:
+        gitignore = BASE_GITIGNORE.replace(
+            "build/\n",
+            "build/*\n!build/linux/\nbuild/linux/*\n!build/linux/.gitkeep\n",
+        )
+        self._write_text(".gitignore", gitignore)
+        self._write_text("build/linux/.gitkeep", "")
+        self._git("add", ".gitignore", "build/linux/.gitkeep")
+
+        dir_doc = BASE_DIR_DOC.replace(
+            "├── assets/          # Tracked assets\n",
+            "├── assets/          # Tracked assets\n├── build/           # Export target dirs\n",
+        ).replace(
+            "- **`assets/`**: Includes `assets/audio/` and `assets/vfx/`.\n",
+            "- **`assets/`**: Includes `assets/audio/` and `assets/vfx/`.\n"
+            "- **`build/`**: Tracked target directory `build/linux/`.\n",
+        )
+        self._write_text("docs/DIRECTORY_STRUCTURE.md", dir_doc)
+
+        code, _, stderr = self._run_main()
+        self.assertEqual(code, 0, msg=stderr)
+
+        # Ignored artifact inside the tracked directory must still fail in tracked sections.
+        bad_doc = dir_doc.replace(
+            "`build/linux/`",
+            "`build/linux/` and `build/linux/app.x86_64`",
+        )
+        self._write_text("docs/DIRECTORY_STRUCTURE.md", bad_doc)
+        code, _, stderr = self._run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("Gitignored path 'build/linux/app.x86_64'", stderr)
+
     def test_live_repository_passes(self) -> None:
         errors, stats = check_docs_drift.validate_docs_drift(REPO_ROOT)
         self.assertEqual(errors, [])

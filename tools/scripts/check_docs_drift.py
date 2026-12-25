@@ -317,10 +317,21 @@ def _active_workflows(repo_root: Path) -> set[str]:
     }
 
 
+def _tracked_dir_prefixes(tracked_files: list[str]) -> set[str]:
+    """Return all repo-relative directory prefixes that contain at least one tracked file."""
+    dirs: set[str] = set()
+    for rel_path in tracked_files:
+        parts = rel_path.split("/")
+        for idx in range(1, len(parts)):
+            dirs.add("/".join(parts[:idx]))
+    return dirs
+
+
 def validate_docs_drift(repo_root: Path) -> tuple[list[DriftError], dict[str, int]]:
     """Run all architecture and CI documentation drift checks."""
     errors: list[DriftError] = []
     tracked_files = _git_ls_files(repo_root)
+    tracked_dirs = _tracked_dir_prefixes(tracked_files)
     active_top = _active_top_level_dirs(repo_root, tracked_files)
     known_roots = active_top | {
         entry.name for entry in repo_root.iterdir() if entry.is_dir() and entry.name != ".git"
@@ -383,7 +394,9 @@ def validate_docs_drift(repo_root: Path) -> tuple[list[DriftError], dict[str, in
 
         dir_refs = _extract_tracked_path_refs(dir_lines, known_roots)
         stats["path_refs"] += len(dir_refs)
-        errors.extend(_validate_path_refs(repo_root, DIRECTORY_DOC_REL.as_posix(), dir_refs))
+        errors.extend(
+            _validate_path_refs(repo_root, DIRECTORY_DOC_REL.as_posix(), dir_refs, tracked_dirs)
+        )
 
         # Check all active assets/ subdirectories are mentioned in tracked sections
         active_assets = _active_assets_subdirs(repo_root, tracked_files)
@@ -415,7 +428,9 @@ def validate_docs_drift(repo_root: Path) -> tuple[list[DriftError], dict[str, in
         ci_lines = ci_doc_path.read_text(encoding="utf-8").splitlines()
         ci_refs = _extract_tracked_path_refs(ci_lines, known_roots)
         stats["path_refs"] += len(ci_refs)
-        errors.extend(_validate_path_refs(repo_root, CI_DOC_REL.as_posix(), ci_refs))
+        errors.extend(
+            _validate_path_refs(repo_root, CI_DOC_REL.as_posix(), ci_refs, tracked_dirs)
+        )
 
         active_wfs = _active_workflows(repo_root)
         stats["workflows"] = len(active_wfs)
@@ -440,12 +455,16 @@ def _validate_path_refs(
     repo_root: Path,
     doc_rel: str,
     refs: list[tuple[int, str, str]],
+    tracked_dirs: set[str] | None = None,
 ) -> list[DriftError]:
     """Validate that every tracked-section path reference exists and is not gitignored."""
     if not refs:
         return []
 
-    unique_paths = {norm for _, _, norm in refs}
+    tracked_dir_set = tracked_dirs or set()
+    unique_paths = {
+        norm for _, _, norm in refs if norm.rstrip("/") not in tracked_dir_set
+    }
     ignored_paths = _check_ignored_paths(repo_root, unique_paths)
 
     errors: list[DriftError] = []
