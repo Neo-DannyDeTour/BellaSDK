@@ -184,18 +184,19 @@ static func bind_shared_input_controls(
 			if is_instance_valid(Events):
 				Events.aim_assist_amount_changed.emit(val)
 	)
-	SettingsSliderBinder.bind_slider(
-		vib_slider,
-		vib_input,
-		SettingsSchema.KEY_VIBRATION_STRENGTH,
-		0.0,
-		2.0,
-		commit_mode,
-		SettingsSchema.SECTION_GAMEPLAY,
-		false,
-		0.0,
-		func(val: float) -> void: apply_vibration_strength(tree, val, true)
-	)
+	if is_instance_valid(vib_slider) and vib_slider.visible:
+		SettingsSliderBinder.bind_slider(
+			vib_slider,
+			vib_input,
+			SettingsSchema.KEY_VIBRATION_STRENGTH,
+			0.0,
+			2.0,
+			commit_mode,
+			SettingsSchema.SECTION_GAMEPLAY,
+			false,
+			0.0,
+			func(val: float) -> void: apply_vibration_strength(tree, val, true)
+		)
 
 	if is_instance_valid(invert_y_toggle):
 		invert_y_toggle.toggled.connect(
@@ -297,16 +298,25 @@ static func load_shared_input_controls(
 		default_aim_assist_amount,
 		SettingsSchema.SECTION_GAMEPLAY
 	)
-	SettingsSliderBinder.load_slider(
-		vib_slider,
-		vib_input,
-		SettingsSchema.KEY_VIBRATION_STRENGTH,
-		default_vibration,
-		SettingsSchema.SECTION_GAMEPLAY
-	)
-	apply_vibration_strength(
-		tree, vib_slider.value if is_instance_valid(vib_slider) else default_vibration, false
-	)
+	if is_instance_valid(vib_slider) and vib_slider.visible:
+		SettingsSliderBinder.load_slider(
+			vib_slider,
+			vib_input,
+			SettingsSchema.KEY_VIBRATION_STRENGTH,
+			default_vibration,
+			SettingsSchema.SECTION_GAMEPLAY
+		)
+		apply_vibration_strength(tree, vib_slider.value, false)
+	else:
+		apply_vibration_strength(
+			tree,
+			GlobalSettings.get_setting_float(
+				SettingsSchema.SECTION_GAMEPLAY,
+				SettingsSchema.KEY_VIBRATION_STRENGTH,
+				default_vibration
+			),
+			false
+		)
 	apply_mouse_sensitivity(
 		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens
 	)

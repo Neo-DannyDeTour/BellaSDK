@@ -1,6 +1,6 @@
 # Bella Canonical Character Specification
 
-Defines the canonical likeness, anatomy, topology, lookdev shaders, and first-person body setup for **Bella** (`BellaSDK` / Godot 4.7.1 Forward+).
+Defines the canonical likeness, anatomy, topology, lookdev shaders, and first-person body setup for **Bella** (`BellaSDK` / Godot 4.8 Forward+).
 
 ---
 
