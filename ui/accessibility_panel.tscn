@@ -43,10 +43,12 @@ layout_mode = 2
 [node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/VBoxContainer" unique_id=1482136782]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_constants/separation = 16
 
 [node name="SettingsScroll" type="ScrollContainer" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=693938259]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.4
 follow_focus = true
 horizontal_scroll_mode = 0
 
@@ -236,9 +238,9 @@ columns = 3
 
 [node name="ColorblindLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/FiltersGrid" unique_id=1777782324]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Colorblind Mode"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -255,9 +257,9 @@ clip_text = true
 
 [node name="ScreenFilterLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/FiltersGrid" unique_id=1470095200]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Screenfilter"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -283,9 +285,9 @@ columns = 3
 
 [node name="BrightnessLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=686284605]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Brightness"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -305,9 +307,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="ContrastLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=1266853019]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Contrast"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -327,9 +329,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="SaturationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=749161311]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Saturation"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -349,9 +351,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="GammaLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=660194453]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Gamma"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -371,9 +373,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="FilmGrainLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/EnvironmentGrid" unique_id=1191401400]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Film Grain"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -401,9 +403,9 @@ columns = 3
 
 [node name="PhotosensitivityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/ModesGrid" unique_id=1884347696]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Photosensitivity Mode"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -416,9 +418,9 @@ layout_mode = 2
 
 [node name="HighContrastLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/ModesGrid" unique_id=939637041]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "High Contrast UI"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -440,9 +442,9 @@ columns = 3
 
 [node name="OutlineLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=197427039]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Target Outlines"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -484,9 +486,9 @@ clip_text = true
 
 [node name="FirstSightLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001001]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "First Sight Highlight"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -500,9 +502,9 @@ size_flags_horizontal = 3
 
 [node name="PeriodicLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001004]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Periodic Highlight"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -516,9 +518,9 @@ size_flags_horizontal = 3
 
 [node name="OutlineIntervalLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001007]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Periodic Interval"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -539,9 +541,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="OutlineDurationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=2101001010]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Highlight Duration"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -562,9 +564,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="OutlineColorLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=877029254]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Outline Color"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -581,9 +583,9 @@ clip_text = true
 
 [node name="OutlineBlinkSpeedLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1314562797]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Outline Blink Speed"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -603,9 +605,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="OutlineMinIntensityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1427949610]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Outline Min Intensity"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -625,9 +627,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="OutlineMaxIntensityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Visuals & Shaders/VisualsSection/OutlinesGrid" unique_id=1823484351]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Outline Max Intensity"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -659,9 +661,9 @@ script = ExtResource("5_6v5k4")
 
 [node name="FOV_Label" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=359266187]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Field of View"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -681,9 +683,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="SprintFovLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=1415163888]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Disable Sprint FOV"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -697,9 +699,9 @@ size_flags_horizontal = 3
 
 [node name="UI_ScaleLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=785792894]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "UI Scale"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -711,18 +713,18 @@ layout_mode = 2
 [node name="UIScaleSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=1780903147]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 min_value = 1.0
 max_value = 2.0
 step = 0.01
 value = 1.0
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
 
 [node name="Font_ScaleLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=355223109]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Font Scale"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -734,11 +736,11 @@ layout_mode = 2
 [node name="Font_ScaleSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Display & UI/DisplayUISection" unique_id=1230384517]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 min_value = 1.0
 max_value = 2.0
 step = 0.01
 value = 1.0
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
 
 [node name="Controls" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs" unique_id=72797506]
@@ -754,9 +756,9 @@ script = ExtResource("5_58lo4")
 
 [node name="MouseSensitivityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1488079946]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Mouse Sensitivity"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -768,16 +770,16 @@ layout_mode = 2
 [node name="MouseSensitivitySlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1816352778]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 max_value = 2.0
 step = 0.1
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
 
 [node name="AimAssistAmountLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1718145896]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Aim Assist Amount"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -794,9 +796,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="VibrationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1895783728]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Vibration"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -813,9 +815,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="InvertYLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=617495531]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Invert Y"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -828,9 +830,9 @@ layout_mode = 2
 
 [node name="ToggleCrouchLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=435623735]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Toggle Crouch"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -844,9 +846,9 @@ size_flags_horizontal = 7
 
 [node name="ToggleSprintLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1108741892]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Toggle Sprint"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -860,9 +862,9 @@ size_flags_horizontal = 7
 
 [node name="CancelCrouchOnJumpLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1650805570]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Cancel Crouch on Jump"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -876,9 +878,9 @@ size_flags_horizontal = 3
 
 [node name="AimAssistToggleLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1463029628]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Aim Assist"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -923,9 +925,9 @@ clip_text = true
 
 [node name="ReduceMotionLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=15875538]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Reduce Motion"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -938,9 +940,9 @@ layout_mode = 2
 
 [node name="InfiniteSwimLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=95046439]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Infinite Swim"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -953,9 +955,9 @@ layout_mode = 2
 
 [node name="InfiniteAmmoLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=83719462]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Infinite Ammo"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.9
 autowrap_mode = 3
 
@@ -1176,6 +1178,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
 
 [node name="AccessDioramaDisplay" type="TextureRect" parent="MarginContainer/VBoxContainer/HBoxContainer/AccessibilityDioramaSocket" unique_id=1759656487]
 layout_mode = 1

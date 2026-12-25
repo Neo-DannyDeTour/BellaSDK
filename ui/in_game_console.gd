@@ -818,9 +818,11 @@ func _on_console_toggle_requested() -> void:
 		command_input.clear()
 		_reset_suggestions()
 		history.reset_index()
-		command_input.grab_focus.call_deferred()
+		_focus_command_input_if_visible.call_deferred()
 		print("InGameConsole: Console UI toggled -> OPENED.")
 	else:
+		if is_instance_valid(command_input) and command_input.has_focus():
+			command_input.release_focus()
 		if _has_captured_open_state:
 			if is_instance_valid(tree):
 				tree.paused = _previous_paused_state
@@ -829,3 +831,9 @@ func _on_console_toggle_requested() -> void:
 		print("InGameConsole: Console UI toggled -> CLOSED.")
 
 	Events.console_toggled.emit(visible)
+
+
+## Focuses [member command_input] only when the console remains visible on deferred execution.
+func _focus_command_input_if_visible() -> void:
+	if visible and is_instance_valid(command_input):
+		command_input.grab_focus()
