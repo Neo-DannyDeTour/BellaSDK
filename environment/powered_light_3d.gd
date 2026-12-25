@@ -222,12 +222,20 @@ func _ready() -> void:
 		turn_off()
 
 
-## Disconnects global [Events] listeners when leaving the scene tree.
+## Disconnects global [Events] listeners, releases bulb material, and prunes [MaterialCache].
 func _exit_tree() -> void:
-	if Engine.is_editor_hint() or not is_instance_valid(Events):
-		return
-	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
-		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
+	if not Engine.is_editor_hint() and is_instance_valid(Events):
+		if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+			Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
+	_bulb_material = null
+	if (
+		is_instance_valid(emissive_mesh)
+		and is_instance_valid(emissive_mesh.mesh)
+		and emissive_surface_idx >= 0
+		and emissive_surface_idx < emissive_mesh.mesh.get_surface_count()
+	):
+		emissive_mesh.set_surface_override_material(emissive_surface_idx, null)
+	MaterialCache.prune_dead_entries()
 
 
 ## Evaluates active Quake pattern or custom curve to modulate [SpotLight3D] energy.
@@ -385,8 +393,7 @@ func _setup_emissive_material() -> void:
 			)
 			_bulb_material = MaterialCache.get_variant(active_mat, variant_key) as BaseMaterial3D
 		else:
-			var instance_key: String = "%s_%d" % [light_color.to_html(), get_instance_id()]
-			_bulb_material = (MaterialCache.get_variant(active_mat, instance_key) as BaseMaterial3D)
+			_bulb_material = active_mat.duplicate() as BaseMaterial3D
 		emissive_mesh.set_surface_override_material(emissive_surface_idx, _bulb_material)
 	else:
 		_bulb_material = null

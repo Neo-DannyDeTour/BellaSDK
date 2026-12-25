@@ -102,34 +102,16 @@ func _format_message_with_keys(text: String) -> String:
 		"zoom"
 	]
 
+	var input_helper: Node = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
 	for action: String in actions:
 		var bracket_action: String = "[" + action + "]"
 		if final_text.contains(bracket_action):
-			var events: Array[InputEvent] = InputMap.action_get_events(action)
-			var key_name: String = tr("Unassigned")
-
-			if not events.is_empty():
-				var ev: InputEvent = events[0]
-				if ev is InputEventKey:
-					var key_ev: InputEventKey = ev as InputEventKey
-					if key_ev.physical_keycode != KEY_NONE:
-						key_name = OS.get_keycode_string(key_ev.physical_keycode)
-					else:
-						key_name = OS.get_keycode_string(key_ev.keycode)
-				elif ev is InputEventMouseButton:
-					var mouse_ev: InputEventMouseButton = ev as InputEventMouseButton
-					match mouse_ev.button_index:
-						MOUSE_BUTTON_LEFT:
-							key_name = tr("Left Click")
-						MOUSE_BUTTON_RIGHT:
-							key_name = tr("Right Click")
-						MOUSE_BUTTON_MIDDLE:
-							key_name = tr("Middle Click")
-						_:
-							key_name = tr("Mouse %d") % mouse_ev.button_index
-				else:
-					key_name = ev.as_text().get_slice(" (", 0).strip_edges()
-
+			var fallback_label: String = tr("Unassigned")
+			var key_name: String = fallback_label
+			if is_instance_valid(input_helper) and input_helper.has_method(&"get_action_key_label"):
+				key_name = str(
+					input_helper.call(&"get_action_key_label", StringName(action), fallback_label)
+				)
 			final_text = final_text.replace(bracket_action, key_name)
 
 	return final_text
