@@ -20,6 +20,15 @@ var _owner: Node = null
 ## Cached Events autoload node used to safely disconnect on teardown.
 var _events_node: Node = null
 
+## Cached InputHelper autoload node used to safely disconnect device listener on teardown.
+var _input_helper_node: Node = null
+
+## Tracks whether the owning interactable prompt is currently focused and displayed.
+var _is_focused: bool = false
+
+## Cached override text from the most recent focus call for dynamic device refreshes.
+var _last_override_text: String = ""
+
 ## Floating 3D label rendering grab instructions.
 var _label: Label3D = null
 
@@ -74,6 +83,14 @@ func setup(owner_node: Node, label_node: Label3D, icon_node: Sprite3D) -> void:
 	):
 		_events_node.connect(&"item_prompts_toggled", _on_item_prompts_toggled)
 
+	_input_helper_node = _owner.get_node_or_null("/root/InputHelper")
+	if (
+		is_instance_valid(_input_helper_node)
+		and _input_helper_node.has_signal(&"active_device_changed")
+		and not _input_helper_node.is_connected(&"active_device_changed", _on_active_device_changed)
+	):
+		_input_helper_node.connect(&"active_device_changed", _on_active_device_changed)
+
 
 ## Disconnects global prompt toggle listener and clears cached node references.
 func teardown() -> void:
@@ -88,7 +105,21 @@ func teardown() -> void:
 	):
 		events_node.disconnect(&"item_prompts_toggled", _on_item_prompts_toggled)
 
+	var helper_node: Node = _input_helper_node
+	if not is_instance_valid(helper_node) and is_instance_valid(_owner) and _owner.is_inside_tree():
+		helper_node = _owner.get_node_or_null("/root/InputHelper")
+
+	if (
+		is_instance_valid(helper_node)
+		and helper_node.has_signal(&"active_device_changed")
+		and helper_node.is_connected(&"active_device_changed", _on_active_device_changed)
+	):
+		helper_node.disconnect(&"active_device_changed", _on_active_device_changed)
+
 	_events_node = null
+	_input_helper_node = null
+	_is_focused = false
+	_last_override_text = ""
 	_owner = null
 	_label = null
 	_prompt_icon = null
@@ -101,6 +132,8 @@ func is_text_prompts_enabled() -> bool:
 
 ## Refreshes prompt text and icon from InputHelper and shows enabled prompt visuals on focus.
 func show_focused(label_node: Label3D, icon_node: Sprite3D, override_text: String = "") -> void:
+	_is_focused = true
+	_last_override_text = override_text
 	update_prompt(label_node, icon_node, override_text)
 
 	if is_instance_valid(_label) and _show_text_prompts:
@@ -115,6 +148,7 @@ func show_focused(label_node: Label3D, icon_node: Sprite3D, override_text: Strin
 
 ## Hides prompt label and hardware icon nodes if valid.
 func hide_prompts(label_node: Label3D = null, icon_node: Sprite3D = null) -> void:
+	_is_focused = false
 	var target_label: Label3D = label_node if is_instance_valid(label_node) else _label
 	var target_icon: Sprite3D = icon_node if is_instance_valid(icon_node) else _prompt_icon
 
@@ -144,9 +178,19 @@ func update_prompt(label_node: Label3D, icon_node: Sprite3D, override_text: Stri
 				if not parsed_key.is_empty():
 					key_name = parsed_key
 
-		var events: Array[InputEvent] = InputMap.action_get_events(INTERACT_ACTION)
-		if not events.is_empty() and input_helper_node.has_method(&"get_event_icon"):
-			var icon_val: Variant = input_helper_node.call(&"get_event_icon", events[0])
+		var primary_ev: InputEvent = null
+		if input_helper_node.has_method(&"get_primary_action_event"):
+			var raw_ev: Variant = input_helper_node.call(
+				&"get_primary_action_event", INTERACT_ACTION
+			)
+			if raw_ev is InputEvent:
+				primary_ev = raw_ev as InputEvent
+		if primary_ev == null:
+			var events: Array[InputEvent] = InputMap.action_get_events(INTERACT_ACTION)
+			if not events.is_empty():
+				primary_ev = events[0]
+		if primary_ev != null and input_helper_node.has_method(&"get_event_icon"):
+			var icon_val: Variant = input_helper_node.call(&"get_event_icon", primary_ev)
 			if icon_val is Texture2D:
 				icon_tex = icon_val
 
@@ -174,3 +218,9 @@ func _on_item_prompts_toggled(enabled: bool) -> void:
 	_show_text_prompts = enabled
 	if not _show_text_prompts and is_instance_valid(_label):
 		_label.hide()
+
+
+## Refreshes focused pickup prompt text and icon when the active input device switches.
+func _on_active_device_changed(_device_type: int, _joypad_id: int) -> void:
+	if _is_focused:
+		show_focused(_label, _prompt_icon, _last_override_text)

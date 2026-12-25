@@ -14,8 +14,20 @@ const VOLUMETRIC_LAYER_MASK: int = CollisionLayers.RENDER_MASK_VOLUMETRICS
 ## Preloaded 3D diorama scene instantiated inside the isolated preview SubViewport.
 const SETTINGS_LEVEL_SCENE: PackedScene = preload("res://player/settings_level.tscn")
 
+## Preferred font size for options category tab buttons at 1280x780.
+const HEADER_TAB_MAX_FONT_SIZE: int = 24
+
+## Floor font size for options category tab buttons when wide fonts or locales are active.
+const HEADER_TAB_MIN_FONT_SIZE: int = 14
+
+## Minimum horizontal width reserved for the settings search input in TopHeaderBar.
+const HEADER_SEARCH_MIN_WIDTH: float = 200.0
+
 ## Cached reference to the primary graphics preview camera in the diorama.
 var _graphics_camera: Camera3D = null
+
+## Re-entrancy guard while adjusting TopHeaderBar tab typography.
+var _is_fitting_header: bool = false
 
 ## Currently active category settings panel.
 var _current_panel: Panel = null
@@ -63,6 +75,15 @@ var _instantiated_diorama: Node3D = null
 
 ## Category tab button for accessibility settings.
 @onready var accessibility_button: Button = %AccessibilityButton
+
+## Top horizontal bar holding category tabs and the search field.
+@onready var header_bar: HBoxContainer = find_child("TopHeaderBar", true, false) as HBoxContainer
+
+## Container holding the five category tab buttons.
+@onready var tab_buttons_container: HBoxContainer = get_node_or_null("%TabButtons") as HBoxContainer
+
+## Search input inside TopHeaderBar.
+@onready var settings_search_edit: LineEdit = get_node_or_null("%SettingsSearchEdit") as LineEdit
 
 ## Master back button returning the player to the main/pause menu.
 @onready var master_back_button: Button = %MasterBackButton
@@ -132,11 +153,20 @@ func _ready() -> void:
 	_connect_staged_display_signals()
 
 	visibility_changed.connect(_on_visibility_changed)
+	resized.connect(_fit_header_tab_typography)
 	_current_panel = video_panel
 	_update_reset_button_visibility()
 	_update_display_action_buttons()
 	_route_diorama_view(video_panel)
 	_evaluate_diorama_state()
+	_fit_header_tab_typography.call_deferred()
+
+
+## Refits header tab typography when locale or global font changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED or what == NOTIFICATION_THEME_CHANGED:
+		if is_node_ready():
+			_fit_header_tab_typography.call_deferred()
 
 
 ## Disconnects global [GraphicsManager] display transaction signals on exit.
@@ -774,6 +804,34 @@ func _format_staged_summary(changes: Dictionary) -> String:
 	if changes.has("ui_scale"):
 		parts.append("UI Scale %.2fx" % float(changes["ui_scale"]))
 	return ", ".join(parts)
+
+
+## Dynamically scales TopHeaderBar tab typography so all five tabs and the search bar fit.
+func _fit_header_tab_typography() -> void:
+	if _is_fitting_header or not is_inside_tree():
+		return
+	var avail_width: float = size.x
+	if is_instance_valid(header_bar) and header_bar.size.x > 0.0:
+		avail_width = header_bar.size.x
+	var tab_sep: float = 8.0
+	if is_instance_valid(tab_buttons_container):
+		tab_sep = float(tab_buttons_container.get_theme_constant(&"separation", &"HBoxContainer"))
+	var bar_sep: float = 4.0
+	if is_instance_valid(header_bar):
+		bar_sep = float(header_bar.get_theme_constant(&"separation", &"HBoxContainer"))
+
+	_is_fitting_header = true
+	SettingsControlHelpers.fit_header_tab_typography(
+		get_all_tab_buttons(),
+		settings_search_edit,
+		avail_width,
+		tab_sep,
+		bar_sep,
+		HEADER_TAB_MAX_FONT_SIZE,
+		HEADER_TAB_MIN_FONT_SIZE,
+		HEADER_SEARCH_MIN_WIDTH
+	)
+	_is_fitting_header = false
 
 
 ## Recursively assigns 3D render layer bitmasks to all visual instances in the diorama.
