@@ -22,7 +22,7 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / "yellow_parking_lock"
 TEXTURE_DIR: Path = ASSET_DIR / "textures"
 PROCESS_PBR: Path = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
-REFERENCE_IMAGE: str = "/home/dkd/Desktop/Refs/IMG_20261125_163759.jpg"
+REFERENCE_IMAGE: str = "refs/IMG_20261125_163759.jpg"
 
 TARGET_HEIGHT_M: float = 0.52
 TRI_BUDGET: int = 2500

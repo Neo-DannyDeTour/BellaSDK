@@ -24,7 +24,8 @@ try:  # mathutils only exists inside Blender
 except ImportError:  # pragma: no cover
     Matrix = Vector = None  # type: ignore
 
-REPO_ROOT: Path = Path(__file__).resolve().parents[3]
+from .paths import REPO_ROOT, normalize_ref_label
+
 TEX_SIZE: int = 2048
 TILE: int = 1024
 DENS: float = 0.25  # uv units per meter inside a tile (tile = 2m)
@@ -482,12 +483,13 @@ def build_and_export(spec: PropSpec) -> None:
     export_godot_glb(spec.asset_dir / f"{spec.slug}.glb", export_animations=False, export_morph=False)
 
     layer = "Layer 3 Interactive" if spec.body == "rigid" else "Layer 1 Environment"
+    ref_label = normalize_ref_label(spec.ref_image)
     manifest = {
         "prop_slug": spec.slug, "tri_count": tris, "tri_budget": spec.tri_budget,
         "uv_layers": len(mesh.uv_layers), "min_y": round(min(zs), 4), "dimensions_m": dims,
         "layer": layer, "target_layer": layer,
         "collision_hint": "Compound BoxShape3D" if len(spec.collision) > 1 else "BoxShape3D",
-        "generator": "procedural_bpy", "ref_image": spec.ref_image, "reference_image": spec.ref_image,
+        "generator": "procedural_bpy", "ref_image": ref_label, "reference_image": ref_label,
         "material": f"res://assets/models/{spec.slug}/{spec.slug}.tres",
         "mesh": f"res://assets/models/{spec.slug}/{spec.slug}.glb",
     }

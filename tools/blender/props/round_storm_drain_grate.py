@@ -1,6 +1,6 @@
 """Procedural Round Precast Concrete Storm Drain Collar & Steel Bar Grate (1.60m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/concrete_circle_around.png:
+Matches reference hl2_refs/concrete_circle_around.png:
 - Circular precast concrete tunnel collar ring (1.60m OD, 1.12m bore, min_y = 0)
 - Recessed damp concrete inner tunnel bore sleeve with formwork rib texture
 - Heavy rusted steel circular perimeter grate ring with 6 radial anchor lugs
@@ -29,7 +29,7 @@ CFG: dict = {
     "node_name": "RoundStormDrainGrate",
     "mat_name": "M_RoundStormDrainGrate",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/concrete_circle_around.png",
+    "ref_image": "hl2_refs/concrete_circle_around.png",
     "tri_budget": 1600,
     "body": "static",
     "seed": 44012,

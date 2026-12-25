@@ -1,8 +1,8 @@
 """Procedural Substation Oil-Cooled Steel Transformer (2.15m H).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-40.png
-- /home/dkd/Downloads/hl2_refs/2026-11-05_19-32_1.png
+- hl2_refs/2026-10-30_18-40.png
+- hl2_refs/2026-11-05_19-32_1.png
 
 Features:
 - Heavy welded steel base skid rails with cross-members (min_y = 0)
@@ -35,7 +35,7 @@ CFG: dict = {
     "node_name": "SubstationTransformer",
     "mat_name": "M_SubstationTransformer",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-30_18-40.png",
+    "ref_image": "hl2_refs/2026-10-30_18-40.png",
     "tri_budget": 2000,
     "body": "static",
     "seed": 10301840,

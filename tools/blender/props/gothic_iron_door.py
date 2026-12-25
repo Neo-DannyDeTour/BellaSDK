@@ -1,7 +1,7 @@
 """Procedural Gothic Iron-Bound Oak Lancet Door (2.40m H).
 
-Matches references /home/dkd/Downloads/hl2_refs/Gemini_Generated_Image_dz62c1dz62c1dz62.jpeg
-and /home/dkd/Downloads/hl2_refs/2_315_31_master.jpeg:
+Matches references hl2_refs/Gemini_Generated_Image_dz62c1dz62c1dz62.jpeg
+and hl2_refs/2_315_31_master.jpeg:
 - Exact lancet arch curve from props/gothic_arch/generate_high_poly.py (get_lancet_arc_point)
 - Single slab leaf (2.40m H, grounded min_y = 0 at origin) built from 9 vertical beveled
   dark oak planks trimmed to the pointed Gothic lancet arch profile
@@ -34,7 +34,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_normal.png"
 ORM_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_orm.png"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2_315_31_master.jpeg"
+REF_IMAGE: str = "hl2_refs/2_315_31_master.jpeg"
 
 MAT_WOOD: Path = REPO_ROOT / "assets" / "materials" / "weathered_olive_crate_wood" / "textures"
 MAT_WROUGHT: Path = REPO_ROOT / "assets" / "materials" / "gothic_wrought_metal" / "textures"
