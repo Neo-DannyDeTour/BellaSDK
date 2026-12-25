@@ -528,36 +528,21 @@ func test_chapter_screen_localizes_and_refreshes_on_locale_change() -> void:
 		return
 	add_child_autofree(screen)
 
-	var has_full_assets: bool = DevTestbedLoader.has_full_production_assets()
-	var expected_en_title: String = "Gameplay Sandbox" if has_full_assets else "SDK Starter Arena"
-	var expected_es_title: String = (
-		"Campo de pruebas" if has_full_assets else "Arena inicial del SDK"
-	)
-	var expected_es_desc_prefix: String = (
-		"Explora el conjunto completo" if has_full_assets else "Arena inicial de FPS autónoma"
-	)
-	var expected_ru_title: String = (
-		"Игровая песочница" if has_full_assets else "Стартовая арена SDK"
-	)
-	var expected_ru_desc_prefix: String = (
-		"Исследуйте полный набор" if has_full_assets else "Автономная стартовая FPS-арена"
-	)
-
-	assert_eq(screen.desc_title.text, expected_en_title)
+	assert_eq(screen.desc_title.text, "Gameplay Sandbox")
 	assert_gt(screen._card_labels.size(), 0)
-	assert_eq(screen._card_labels[0].text, "1. " + expected_en_title)
+	assert_eq(screen._card_labels[0].text, "1. Gameplay Sandbox")
 
 	TranslationServer.set_locale("es")
 	screen.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(screen.desc_title.text, expected_es_title)
-	assert_eq(screen._card_labels[0].text, "1. " + expected_es_title)
-	assert_true(screen.desc_text.text.begins_with(expected_es_desc_prefix))
+	assert_eq(screen.desc_title.text, "Campo de pruebas")
+	assert_eq(screen._card_labels[0].text, "1. Campo de pruebas")
+	assert_true(screen.desc_text.text.begins_with("Explora el conjunto completo"))
 
 	TranslationServer.set_locale("ru")
 	screen.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(screen.desc_title.text, expected_ru_title)
-	assert_eq(screen._card_labels[0].text, "1. " + expected_ru_title)
-	assert_true(screen.desc_text.text.begins_with(expected_ru_desc_prefix))
+	assert_eq(screen.desc_title.text, "Игровая песочница")
+	assert_eq(screen._card_labels[0].text, "1. Игровая песочница")
+	assert_true(screen.desc_text.text.begins_with("Исследуйте полный набор"))
 
 
 ## Verifies ChapterDisplay translates chapter names via tr() before formatting BBCode.
