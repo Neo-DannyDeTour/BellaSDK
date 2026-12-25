@@ -194,6 +194,154 @@ func test_collect_targets_prunes_descendants_of_collected_ancestors() -> void:
 	assert_eq(results[0], ancestor_target)
 
 
+## Verifies INTERACTABLE_GROUPS exposes both canonical plural and singular interactable groups.
+func test_interactable_groups_constant() -> void:
+	assert_true(
+		AudioTargetScanner.INTERACTABLE_GROUPS.has(&"interactables"),
+		"INTERACTABLE_GROUPS must include plural &'interactables'."
+	)
+	assert_true(
+		AudioTargetScanner.INTERACTABLE_GROUPS.has(&"interactable"),
+		"INTERACTABLE_GROUPS must include singular &'interactable'."
+	)
+
+
+## Verifies visible, in-range, unheld children survive when their ancestor is culled.
+func test_collect_targets_preserves_children_of_culled_ancestors() -> void:
+	var group_name: StringName = &"test_ats_culled_ancestor"
+
+	var far_parent: Node3D = Node3D.new()
+	far_parent.add_to_group(group_name)
+	var child_of_far: Node3D = Node3D.new()
+	child_of_far.add_to_group(group_name)
+	far_parent.add_child(child_of_far)
+	add_child_autofree(far_parent)
+	far_parent.global_position = Vector3(25.0, 0.0, 0.0)
+	child_of_far.global_position = Vector3(4.0, 0.0, 0.0)
+
+	var too_close_parent: Node3D = Node3D.new()
+	too_close_parent.add_to_group(group_name)
+	var child_of_close: Node3D = Node3D.new()
+	child_of_close.add_to_group(group_name)
+	too_close_parent.add_child(child_of_close)
+	add_child_autofree(too_close_parent)
+	too_close_parent.global_position = Vector3(0.2, 0.0, 0.0)
+	child_of_close.global_position = Vector3(6.0, 0.0, 0.0)
+
+	var held_parent: _HeldTargetNode = _HeldTargetNode.new()
+	held_parent.is_held = true
+	held_parent.add_to_group(group_name)
+	var child_of_held: Node3D = Node3D.new()
+	child_of_held.add_to_group(group_name)
+	held_parent.add_child(child_of_held)
+	add_child_autofree(held_parent)
+	held_parent.global_position = Vector3(7.0, 0.0, 0.0)
+	child_of_held.global_position = Vector3(8.0, 0.0, 0.0)
+
+	var holder_node: Node3D = Node3D.new()
+	add_child_autofree(holder_node)
+
+	var holder_parent: _HeldTargetNode = _HeldTargetNode.new()
+	holder_parent.holder = holder_node
+	holder_parent.add_to_group(group_name)
+	var child_of_holder: Node3D = Node3D.new()
+	child_of_holder.add_to_group(group_name)
+	holder_parent.add_child(child_of_holder)
+	add_child_autofree(holder_parent)
+	holder_parent.global_position = Vector3(9.0, 0.0, 0.0)
+	child_of_holder.global_position = Vector3(10.0, 0.0, 0.0)
+
+	var groups: Array[StringName] = [group_name]
+	var results: Array[Node3D] = AudioTargetScanner.collect_targets(
+		get_tree(),
+		_origin,
+		_origin.get_viewport(),
+		groups,
+		0.25,
+		Callable(),
+		false,
+		Vector3.ZERO,
+		144.0,
+		1.0
+	)
+
+	assert_eq(results.size(), 4, "All 4 valid children of culled ancestors must survive.")
+	assert_true(results.has(child_of_far), "Child of out-of-max-radius parent must survive.")
+	assert_true(results.has(child_of_close), "Child of inside-min-radius parent must survive.")
+	assert_true(results.has(child_of_held), "Child of is_held parent must survive.")
+	assert_true(results.has(child_of_holder), "Child of holder-owned parent must survive.")
+
+
+## Verifies a child inside camera frustum survives when its ancestor is outside the frustum.
+func test_collect_targets_preserves_child_when_ancestor_outside_frustum() -> void:
+	var group_name: StringName = &"test_ats_frustum_ancestor"
+
+	var cam: Camera3D = Camera3D.new()
+	cam.current = true
+	cam.fov = 75.0
+	add_child_autofree(cam)
+	cam.global_position = Vector3.ZERO
+	cam.look_at(Vector3(0.0, 0.0, -10.0), Vector3.UP)
+
+	var behind_parent: Node3D = Node3D.new()
+	behind_parent.add_to_group(group_name)
+	var in_view_child: Node3D = Node3D.new()
+	in_view_child.add_to_group(group_name)
+	behind_parent.add_child(in_view_child)
+	add_child_autofree(behind_parent)
+	behind_parent.global_position = Vector3(0.0, 0.0, 5.0)
+	in_view_child.global_position = Vector3(0.0, 0.0, -5.0)
+
+	await get_tree().process_frame
+
+	var groups: Array[StringName] = [group_name]
+	var results: Array[Node3D] = AudioTargetScanner.collect_targets(
+		get_tree(),
+		_origin,
+		_origin.get_viewport(),
+		groups,
+		0.25,
+		Callable(),
+		false,
+		cam.global_position,
+		144.0,
+		0.09,
+		cam
+	)
+
+	assert_eq(results.size(), 1, "Child inside frustum must survive when parent is outside.")
+	assert_eq(results[0], in_view_child)
+
+
+## Verifies suppressed children do not populate spatial_hash and block nearby sibling targets.
+func test_collect_targets_suppressed_child_does_not_block_nearby_sibling() -> void:
+	var group_name: StringName = &"test_ats_suppressed_hash"
+
+	var surviving_parent: Node3D = Node3D.new()
+	surviving_parent.add_to_group(group_name)
+	var suppressed_child: Node3D = Node3D.new()
+	suppressed_child.add_to_group(group_name)
+	surviving_parent.add_child(suppressed_child)
+	add_child_autofree(surviving_parent)
+	surviving_parent.global_position = Vector3(2.0, 0.0, 0.0)
+	suppressed_child.global_position = Vector3(8.0, 0.0, 0.0)
+
+	var nearby_sibling: Node3D = Node3D.new()
+	nearby_sibling.add_to_group(group_name)
+	add_child_autofree(nearby_sibling)
+	nearby_sibling.global_position = Vector3(8.1, 0.0, 0.0)
+
+	var groups: Array[StringName] = [group_name]
+	var results: Array[Node3D] = AudioTargetScanner.collect_targets(
+		get_tree(), _origin, _origin.get_viewport(), groups, 1.0
+	)
+
+	assert_eq(results.size(), 2, "Suppressed child must not block nearby independent sibling.")
+	assert_true(results.has(surviving_parent))
+	assert_true(results.has(nearby_sibling))
+	assert_false(results.has(suppressed_child))
+
+
 ## Verifies spatial deduplication at both 1.0 (SonarManager) and 0.25 (SpatialDescriber) thresholds.
 func test_collect_targets_spatial_deduplication_thresholds() -> void:
 	var group_name: StringName = &"test_ats_spatial"

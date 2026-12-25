@@ -106,9 +106,9 @@ func trigger_sonar(origin_node: Node3D) -> void:
 	var forward_dir: Vector3 = -origin_node.global_transform.basis.z.normalized()
 	var space_state: PhysicsDirectSpaceState3D = origin_node.get_world_3d().direct_space_state
 
-	var query_groups: Array[StringName] = [
-		&"hazard", &"waypoint", &"interactables", &"interactable", &"props"
-	]
+	var query_groups: Array[StringName] = [&"hazard", &"waypoint"]
+	query_groups.append_array(AudioTargetScanner.INTERACTABLE_GROUPS)
+	query_groups.append(&"props")
 
 	if not is_inside_tree():
 		return
