@@ -127,6 +127,22 @@ class CheckGitLfsTests(unittest.TestCase):
         self.assertEqual(errors[0].path, "assets/override/untracked.png")
         self.assertIn("not tracked by Git LFS", errors[0].message)
 
+    def test_exact_path_exemption_in_root_gitattributes_passes(self) -> None:
+        self._write_file(
+            ".gitattributes",
+            (
+                DEFAULT_GITATTRIBUTES
+                + "assets/Bella_SDK_Logo.png -filter -diff -merge -text\n"
+            ).encode("utf-8"),
+        )
+        self._git("add", ".gitattributes")
+        raw_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRboot-splash"
+        self._stage_blob("assets/Bella_SDK_Logo.png", raw_png)
+
+        checked, errors = check_git_lfs.validate_repository(self.repo)
+        self.assertEqual(checked, 0)
+        self.assertEqual(errors, [])
+
     def test_raw_binary_blob_fails_pointer_validation(self) -> None:
         raw_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRraw-binary-content"
         self._stage_blob("assets/raw_texture.png", raw_png)

@@ -109,15 +109,7 @@ func _ready() -> void:
 		Utilities.safe_connect(Events.photosensitivity_mode_toggled, _on_visual_safety_changed)
 		Utilities.safe_connect(Events.reduce_motion_toggled, _on_visual_safety_changed)
 
-	var va_manager: Node = get_node_or_null("/root/VisionAssistManager")
-	if is_instance_valid(va_manager):
-		var raw_active: Variant = va_manager.get(&"is_active")
-		var va_active: bool = raw_active if raw_active is bool else false
-		var raw_mode: Variant = va_manager.get(&"current_mode")
-		var va_mode: String = raw_mode if raw_mode is String else ""
-		_on_vision_assist_toggled(va_active)
-		if not va_mode.is_empty():
-			set_vision_assist_mode(va_mode)
+	_sync_vision_assist_state()
 
 
 ## Disconnects global [Events] listeners when leaving the scene tree.
@@ -379,6 +371,38 @@ func _on_screenshake_requested(intensity: float, duration: float) -> void:
 	_amplitude = maxf(_amplitude, scaled_intensity)
 	_trauma = 1.0
 	_decay_rate = 1.0 / duration if duration > 0.0 else 1.0
+
+
+## Synchronizes newly spawned cameras with current Vision Assist state and shader mode.
+func _sync_vision_assist_state() -> void:
+	var va_active: bool = false
+	var va_mode: String = ""
+
+	if is_instance_valid(VisionAssistManager):
+		va_active = VisionAssistManager.is_active
+		if SettingsSchema.VISION_MODE_KEYS.has(VisionAssistManager.current_mode):
+			va_mode = VisionAssistManager.current_mode
+
+	if is_instance_valid(GlobalSettings):
+		if not is_instance_valid(VisionAssistManager):
+			va_active = GlobalSettings.get_setting_bool(
+				SettingsSchema.SECTION_VISION_ASSIST,
+				SettingsSchema.KEY_VISION_ASSIST_ENABLED,
+				SettingsSchema.DEFAULT_VISION_ASSIST_ENABLED
+			)
+		if va_mode.is_empty():
+			var mode_idx: int = GlobalSettings.get_setting_int(
+				SettingsSchema.SECTION_VISION_ASSIST,
+				SettingsSchema.KEY_VISION_ASSIST_MODE,
+				SettingsSchema.DEFAULT_VISION_ASSIST_MODE
+			)
+			va_mode = SettingsSchema.resolve_vision_mode(mode_idx)
+
+	if va_mode.is_empty():
+		va_mode = SettingsSchema.resolve_vision_mode(SettingsSchema.DEFAULT_VISION_ASSIST_MODE)
+
+	set_vision_assist_mode(va_mode)
+	_on_vision_assist_toggled(va_active)
 
 
 ## Toggles visibility on [member vision_assist_mesh] when accessibility is flipped.

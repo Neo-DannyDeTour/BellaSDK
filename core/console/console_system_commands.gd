@@ -535,14 +535,20 @@ func _cmd_pause(_args: PackedStringArray) -> void:
 ## Saves gameplay state directly to quicksave slot without blocking viewport capture.
 func _cmd_quicksave(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quicksave.")
-	SaveManager.create_save("quicksave", false, "quicksave", false)
+	SaveManager.quicksave(false)
 	context.write("Game saved successfully (quicksave).", "green")
 
 
 ## Loads gameplay state directly from quicksave slot.
 func _cmd_quickload(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quickload.")
-	_cmd_load(PackedStringArray(["quicksave"]))
+	if not SaveManager.has_quicksave():
+		context.write("Save 'quicksave' not found.", "red")
+		return
+	context.write("Loading quicksave...", "green")
+	if is_instance_valid(context.host) and context.host.has_method(&"_on_console_toggle_requested"):
+		context.host.call(&"_on_console_toggle_requested")
+	SaveManager.quickload()
 
 
 ## Binds a physical key name to a console command or prints current binding.

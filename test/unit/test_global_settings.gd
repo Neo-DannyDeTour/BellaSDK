@@ -166,6 +166,18 @@ func test_settings_schema_defaults_and_types() -> void:
 		),
 		true
 	)
+	assert_eq(
+		SettingsSchema.get_default(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI
+		),
+		false
+	)
+	assert_eq(
+		SettingsSchema.get_value_type(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI
+		),
+		TYPE_BOOL
+	)
 	assert_eq(SettingsSchema.resolve_locale(0), "en")
 	assert_eq(SettingsSchema.resolve_locale(1), "es")
 	assert_eq(SettingsSchema.resolve_locale(2), "ru")
@@ -363,6 +375,40 @@ func test_boot_applier_restores_vision_assist_state() -> void:
 	assert_eq(observed_toggled, [true])
 	assert_eq(observed_modes, ["pure_black"])
 	assert_eq(observed_colors.get("enemies", ""), "red")
+
+
+## Verifies High Contrast boot restoration emits high_contrast_toggled and updates PostProcessLayer.
+func test_boot_applier_restores_high_contrast_state() -> void:
+	var prev_hc_visible: bool = (
+		PostProcessLayer.high_contrast_rect.visible
+		if (
+			is_instance_valid(PostProcessLayer)
+			and is_instance_valid(PostProcessLayer.high_contrast_rect)
+		)
+		else false
+	)
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, true)
+
+	var observed: Array[bool] = []
+	var on_toggled: Callable = func(active: bool) -> void: observed.append(active)
+	Events.high_contrast_toggled.connect(on_toggled)
+
+	var applied: bool = SettingsBootApplier.apply_high_contrast(cfg, Events)
+
+	Events.high_contrast_toggled.disconnect(on_toggled)
+
+	assert_true(applied, "apply_high_contrast should return saved true state.")
+	assert_eq(observed, [true], "apply_high_contrast must emit Events.high_contrast_toggled.")
+	if (
+		is_instance_valid(PostProcessLayer)
+		and is_instance_valid(PostProcessLayer.high_contrast_rect)
+	):
+		assert_true(
+			PostProcessLayer.high_contrast_rect.visible,
+			"PostProcessLayer.high_contrast_rect must become visible on boot restore."
+		)
+		Events.high_contrast_toggled.emit(prev_hc_visible)
 
 
 ## Verifies NativeDisplayServerBackend invalidates cached voice ID when locale changes.
