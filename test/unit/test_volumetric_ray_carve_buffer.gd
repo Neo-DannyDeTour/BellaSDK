@@ -146,36 +146,37 @@ func test_record_sphere_and_duration_clamping() -> void:
 	assert_almost_eq(decayed_starts[0].w, 0.5, 0.001)
 
 
-## Verifies decay normalization to zero and active_ray_count shader uniform transitions.
+## Verifies decay normalization, in-place compaction, and exact active_ray_count uniforms.
 func test_step_decay_to_zero_and_shader_uniforms() -> void:
 	var buf: VolumetricRayCarveBuffer = VolumetricRayCarveBuffer.new()
 	var mat: ShaderMaterial = ShaderMaterial.new()
 
 	assert_true(buf.record_segment(mat, Vector3.ZERO, Vector3(0.0, 0.0, 4.0), 1.0, 1.0))
-	assert_true(buf.record_segment(mat, Vector3(20.0, 0.0, 0.0), Vector3(20.0, 0.0, 4.0), 1.0, 2.0))
-	assert_eq(
-		int(mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS)),
-		VolumetricRayCarveBuffer.MAX_RAYS
-	)
+	assert_true(buf.record_segment(mat, Vector3(20.0, 0.0, 0.0), Vector3(20.0, 0.0, 4.0), 1.5, 2.0))
+	assert_eq(int(mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS)), 2)
 
-	# After 1.0s, slot 0 expires (0.0) and slot 1 is at half life (0.5).
+	# After 1.0s, slot 0 expires and slot 1 compacts into slot 0 at half life (0.5).
 	assert_eq(buf.step_decay(mat, 1.0), 1)
 	assert_eq(buf.live_ray_count, 1)
-	assert_eq(
-		int(mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS)),
-		VolumetricRayCarveBuffer.MAX_RAYS
-	)
+	assert_eq(int(mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS)), 1)
 	var mid_starts: PackedVector4Array = (
 		mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_RAY_STARTS) as PackedVector4Array
 	)
-	assert_almost_eq(mid_starts[0].w, 0.0, 0.0001)
-	assert_almost_eq(mid_starts[1].w, 0.5, 0.001)
+	var mid_ends: PackedVector4Array = (
+		mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_RAY_ENDS) as PackedVector4Array
+	)
+	assert_almost_eq(mid_starts[0].x, 20.0, 0.0001)
+	assert_almost_eq(mid_starts[0].w, 0.5, 0.001)
+	assert_almost_eq(mid_ends[0].x, 20.0, 0.0001)
+	assert_almost_eq(mid_ends[0].w, 1.5, 0.001)
+	assert_eq(mid_starts[1], Vector4.ZERO)
+	assert_eq(mid_ends[1], Vector4.ZERO)
 
-	# After another 1.0s, both slots expire and active_ray_count drops to 0.
+	# After another 1.0s, the compacted slot expires and active_ray_count drops to 0.
 	assert_eq(buf.step_decay(mat, 1.0), 0)
 	assert_eq(buf.live_ray_count, 0)
 	assert_eq(int(mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS)), 0)
 	var final_starts: PackedVector4Array = (
 		mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_RAY_STARTS) as PackedVector4Array
 	)
-	assert_almost_eq(final_starts[1].w, 0.0, 0.0001)
+	assert_eq(final_starts[0], Vector4.ZERO)

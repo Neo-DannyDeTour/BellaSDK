@@ -145,6 +145,7 @@ stretch_mode = 3
 [node name="ChapterTitle" type="Label" parent="MarginContainer/VBoxContainer/MainLayout/ScrollContainer/ChapterList/ChapterButtonTemplate" unique_id=748323791]
 layout_mode = 2
 text = "Chapter Name"
+autowrap_mode = 3
 
 [node name="DetailsPanel" type="PanelContainer" parent="MarginContainer/VBoxContainer/MainLayout" unique_id=912112118]
 layout_mode = 2
@@ -171,6 +172,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
+autowrap_mode = 3
 
 [node name="DescText" type="RichTextLabel" parent="MarginContainer/VBoxContainer/MainLayout/DetailsPanel/MarginContainer/BottomSplit/TextSection" unique_id=1747043265]
 unique_name_in_owner = true

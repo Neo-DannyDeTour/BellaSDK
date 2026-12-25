@@ -1,15 +1,22 @@
-#!/bin/bash
-echo "Downloading and extracting assets from Google Drive... Please wait."
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Create the virtual environment
-python3 -m venv .venv
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-# Activate it and install/upgrade the requirement quietly
-source .venv/bin/activate
-pip install --upgrade gdown --quiet
+cd "${REPO_ROOT}"
 
-# Run the python script
-python3 setup_assets.py
+PYTHON_BIN="python3"
+if ! command -v "${PYTHON_BIN}" >/dev/null 2>&1; then
+  if command -v python >/dev/null 2>&1; then
+    PYTHON_BIN="python"
+  else
+    echo "ERROR: Python 3 is required to run BellaSDK asset setup." >&2
+    exit 1
+  fi
+fi
+
+"${PYTHON_BIN}" "${REPO_ROOT}/tools/scripts/setup_assets.py" "$@"
 
 echo ""
 echo "Asset setup complete!"
