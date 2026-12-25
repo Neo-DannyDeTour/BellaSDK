@@ -112,6 +112,9 @@ gdlint .
 # Verify typed Callable.call_deferred() usage
 python3 tools/scripts/check_typed_call_deferred.py
 
+# Run Python script guardrail unit tests (standard library only)
+python3 -m unittest discover -s test -p "test_*.py" -v
+
 # Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, gitleaks, etc.)
 pre-commit run --all-files
 ```
