@@ -27,7 +27,7 @@ if str(REPO_ROOT) not in sys.path:
 PROP_SLUG: str = "caged_gas_valve"
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / PROP_SLUG
 TEX_DIR: Path = ASSET_DIR / "textures"
-REF_IMAGE: str = "/home/dkd/Desktop/Refs/IMG_20261125_161747.jpg"
+REF_IMAGE: str = "refs/IMG_20261125_161747.jpg"
 TARGET_HEIGHT_M: float = 1.55
 TRI_BUDGET: int = 2000
 

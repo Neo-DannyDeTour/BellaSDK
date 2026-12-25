@@ -1,6 +1,6 @@
 """Procedural Soviet Wall-Mounted Wooden Kitchen Cabinet (0.68m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-04_03-43.png:
+Matches reference hl2_refs/2026-11-04_03-43.png:
 - Dark aged lacquered wood cabinet box with stepped overhanging crown cornice
 - 4 tall vertical door sections with recessed molded inner panels
 - 2 pairs of vertical tarnished brass/steel pulls & small underside wall cleats
@@ -26,7 +26,7 @@ from tools.blender.common.domestic_kit import (  # noqa: E402
     run_prop,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-11-04_03-43.png"
+REF_IMAGE: str = "hl2_refs/2026-11-04_03-43.png"
 
 CFG: dict = {
     "slug": "kitchen_wall_cabinet",

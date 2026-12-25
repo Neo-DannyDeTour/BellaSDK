@@ -1,8 +1,8 @@
 """Procedural Horizontal Cylindrical Riveted Steel Pressure Boiler (1.35m H, ~1.85m L).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-10-31_15-48_1.png
-- /home/dkd/Downloads/hl2_refs/2026-11-04_03-34_1.png
+- hl2_refs/2026-10-31_15-48_1.png
+- hl2_refs/2026-11-04_03-34_1.png
 
 Features:
 - Twin heavy rusted-steel cradle saddles with floor plates and side gussets (min_y = 0)
@@ -34,7 +34,7 @@ CFG: dict = {
     "node_name": "CylindricalBoilerTank",
     "mat_name": "M_CylindricalBoilerTank",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-31_15-48_1.png",
+    "ref_image": "hl2_refs/2026-10-31_15-48_1.png",
     "tri_budget": 1800,
     "body": "static",
     "seed": 10311548,

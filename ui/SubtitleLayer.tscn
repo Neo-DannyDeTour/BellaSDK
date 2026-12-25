@@ -35,3 +35,22 @@ custom_minimum_size = Vector2(0, 75)
 layout_mode = 2
 theme_override_constants/line_separation = 4
 bbcode_enabled = true
+
+[node name="CaptionMarginContainer" type="MarginContainer" parent="." unique_id=1982451011]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -280.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 340
+theme_override_constants/margin_right = 340
+theme_override_constants/margin_bottom = 224
+
+[node name="CaptionFeedVBox" type="VBoxContainer" parent="CaptionMarginContainer" unique_id=1982451012]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2

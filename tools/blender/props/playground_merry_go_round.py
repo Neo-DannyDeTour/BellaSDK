@@ -1,6 +1,6 @@
 """Procedural Soviet Courtyard Roundabout / Merry-Go-Round (0.95m H, ~2.20m Dia).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-29_3.png:
+Matches reference hl2_refs/2026-10-30_18-29_3.png:
 - RoundaboutBase: grounded concrete footing pad (min_y = 0) + central steel bearing pedestal
 - RoundaboutDeck: pivot centered on vertical spin axis (0, 0.14, 0 in Godot), circular rimmed
   diamond-plate deck with weathered red/yellow quadrant paint, central bearing cap, 2 opposing
@@ -38,7 +38,7 @@ TEX_DIR: Path = ASSET_DIR / "textures"
 GLB_PATH: Path = ASSET_DIR / f"{PROP_SLUG}.glb"
 TRES_PATH: Path = ASSET_DIR / f"{PROP_SLUG}.tres"
 MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-29_3.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-29_3.png"
 
 MAT_DIAMOND: Path = REPO_ROOT / "assets" / "materials" / "steel_diamond_plate" / "textures"
 MAT_WOOD: Path = REPO_ROOT / "assets" / "materials" / "weathered_deck_planks" / "textures"

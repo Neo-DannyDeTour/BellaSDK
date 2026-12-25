@@ -1,6 +1,6 @@
 """Procedural Post-Soviet Office Swivel Chair (0.90m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-53.png:
+Matches reference hl2_refs/2026-10-30_18-53.png:
 - 5-star angled steel base with dual-wheel casters grounded at min_y = 0
 - Telescoping gas cylinder column + under-seat tilt mechanism & rear spine bracket
 - Thick beveled/rounded padded seat cushion with worn dark center stain
@@ -33,7 +33,7 @@ from tools.blender.common.street_prop import (  # noqa: E402
     rz,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-53.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-53.png"
 
 
 def _seat_stain_decal(img, rng) -> None:

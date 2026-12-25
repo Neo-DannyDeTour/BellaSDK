@@ -1,6 +1,6 @@
 """Procedural Heavy Riveted Steel Industrial Minecart (1.15m H x 1.55m L).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-10_19-28.png:
+Matches reference hl2_refs/2026-11-10_19-28.png:
 - 4 flanged rail wheels with spoked hubs on 2 steel axles & bearing pillow blocks (min_y = 0)
 - Heavy steel undercarriage frame with end buffer beams & coupling blocks
 - Hollow thick-walled V-tapered riveted steel hopper body with rolled top rim flange
@@ -31,7 +31,7 @@ from tools.blender.common.street_prop import (  # noqa: E402
     ry,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-11-10_19-28.png"
+REF_IMAGE: str = "hl2_refs/2026-11-10_19-28.png"
 TARGET_H: float = 1.15
 
 

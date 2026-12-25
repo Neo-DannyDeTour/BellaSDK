@@ -230,8 +230,23 @@ func apply_impact(world_pos: Vector3, intensity_delta: float = 0.35) -> void:
 		_crack_tween.tween_method(_set_crack_level, _crack_intensity, target_crack, 0.18)
 	_crack_intensity = target_crack
 
-	if is_instance_valid(crack_sfx) and not Engine.is_editor_hint():
-		AudioPool.play_sfx_3d(crack_sfx, world_pos)
+	if not Engine.is_editor_hint():
+		var has_registered_caption: bool = false
+		if is_instance_valid(crack_sfx):
+			has_registered_caption = (
+				AudioCaptionRegistry.get_default().lookup_stream(crack_sfx) != null
+			)
+			AudioPool.play_sfx_3d(crack_sfx, world_pos)
+		if not has_registered_caption and is_instance_valid(Events):
+			Events.closed_caption_requested.emit(
+				"CC_GLASS_CRACK",
+				AudioCaptionRegistry.CATEGORY_INTERACTION,
+				AudioCaptionRegistry.PRIORITY_NORMAL,
+				world_pos,
+				true,
+				25.0,
+				2.2
+			)
 
 	print("DestructibleGlass: cracked mode=", mode, " uv=", _impact_uv, " crack=", _crack_intensity)
 	glass_cracked.emit(_impact_uv, _crack_intensity)
@@ -413,8 +428,23 @@ func _fracture_at(world_pos: Vector3, hit_dir: Vector3, hit_radius: float) -> vo
 
 	if is_instance_valid(_shard_particles) and not Engine.is_editor_hint():
 		_shard_particles.restart()
-	if is_instance_valid(break_sfx) and not Engine.is_editor_hint():
-		AudioPool.play_sfx_3d(break_sfx, world_pos)
+	if not Engine.is_editor_hint():
+		var has_registered_caption: bool = false
+		if is_instance_valid(break_sfx):
+			has_registered_caption = (
+				AudioCaptionRegistry.get_default().lookup_stream(break_sfx) != null
+			)
+			AudioPool.play_sfx_3d(break_sfx, world_pos)
+		if not has_registered_caption and is_instance_valid(Events):
+			Events.closed_caption_requested.emit(
+				"CC_GLASS_SHATTER",
+				AudioCaptionRegistry.CATEGORY_INTERACTION,
+				AudioCaptionRegistry.PRIORITY_NORMAL,
+				world_pos,
+				true,
+				28.0,
+				2.5
+			)
 
 	print("DestructibleGlass: fractured ", broken_indices.size(), " shards at ", world_pos)
 	if first_breach:
