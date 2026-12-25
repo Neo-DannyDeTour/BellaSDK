@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from video2mocap import quat
 from video2mocap.face.attach import resample_take
@@ -77,7 +78,7 @@ def test_apply_frame_rotation_all_orientations():
 
 
 def test_iter_frames_applies_display_matrix_rotation(tmp_path):
-    import av
+    av = pytest.importorskip("av")
 
     mp4_path = tmp_path / "rotated_90.mp4"
     with av.open(str(mp4_path), mode="w") as out:
