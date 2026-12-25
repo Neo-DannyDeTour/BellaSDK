@@ -1,6 +1,6 @@
 """Procedural Soviet Creosote Timber Utility Pole with Double Crossarms & Insulators (6.50m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-05_19-33_1.png:
+Matches reference hl2_refs/2026-11-05_19-33_1.png:
 - Tapered creosote-soaked weathered timber pole (grounded min_y = 0, height = 6.50m)
 - Steel pole clamp bands + twin angled lower equipment hanger brackets
 - Steel-braced upper double crossarms (2-insulator upper arm + 4-insulator lower arm)
@@ -40,7 +40,7 @@ TEX_DIR: Path = ASSET_DIR / "textures"
 GLB_PATH: Path = ASSET_DIR / f"{PROP_SLUG}.glb"
 TRES_PATH: Path = ASSET_DIR / f"{PROP_SLUG}.tres"
 MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-11-05_19-33_1.png"
+REF_IMAGE: str = "hl2_refs/2026-11-05_19-33_1.png"
 
 MAT_TIMBER: Path = REPO_ROOT / "assets" / "materials" / "roof_truss_timber" / "textures"
 MAT_RUST: Path = REPO_ROOT / "assets" / "materials" / "rusted_steel" / "textures"

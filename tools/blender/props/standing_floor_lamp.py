@@ -1,6 +1,6 @@
 """Procedural Standing Floor Lamp with Flared Floral Cloth Lampshade (1.58m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-32_2.png:
+Matches reference hl2_refs/2026-10-30_18-32_2.png:
 - Weighted round stepped metal base grounded at min_y = 0
 - Slender turned metal stem with decorative baluster collar and neck
 - Hollow flared faded cloth lampshade with subtle vintage Soviet floral print & rolled trim
@@ -29,7 +29,7 @@ from tools.blender.common.domestic_kit import (  # noqa: E402
     run_prop,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-32_2.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-32_2.png"
 
 CFG: dict = {
     "slug": "standing_floor_lamp",

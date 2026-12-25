@@ -1,6 +1,6 @@
 """Procedural Weathered Wooden Cable Spool Lying Flat (0.72m H, ~1.15m Dia).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-04_03-49_2.png:
+Matches reference hl2_refs/2026-11-04_03-49_2.png:
 - Lying flat on bottom circular planked timber flange (min_y = 0)
 - Central planked timber core barrel drum with hollow central arbor bore
 - Top planked timber flange with beveled rim edge
@@ -29,7 +29,7 @@ CFG: dict = {
     "node_name": "WoodenCableSpool",
     "mat_name": "M_WoodenCableSpool",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-11-04_03-49_2.png",
+    "ref_image": "hl2_refs/2026-11-04_03-49_2.png",
     "tri_budget": 1400,
     "body": "static",
     "seed": 11040349,

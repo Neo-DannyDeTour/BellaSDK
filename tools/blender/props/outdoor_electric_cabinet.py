@@ -28,7 +28,7 @@ if str(REPO_ROOT) not in sys.path:
 PROP_SLUG: str = "outdoor_electric_cabinet"
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / PROP_SLUG
 TEX_DIR: Path = ASSET_DIR / "textures"
-REF_IMAGE: str = "/home/dkd/Desktop/Refs/IMG_20261125_163519.jpg"
+REF_IMAGE: str = "refs/IMG_20261125_163519.jpg"
 TARGET_HEIGHT_M: float = 1.35
 TRI_BUDGET: int = 2000
 
