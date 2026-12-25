@@ -24,7 +24,7 @@ const ACTION_CATEGORIES: Dictionary = {
 		"describe_surroundings",
 		"grenade_throw"
 	],
-	"UI & Navigation": ["exit"],
+	"UI & Navigation": ["exit", "quicksave", "quickload"],
 	"Developer Stuff":
 	[
 		"noclip",
@@ -59,24 +59,6 @@ const MASH_THRESHOLD_COUNT: int = 3
 
 ## Time window allowed to complete a chord.
 const CHORD_COMPLETION_WINDOW: float = 0.25
-
-## Event ID offset reserved for mouse buttons.
-const MOUSE_BUTTON_ID_OFFSET: int = 100000
-
-## Event ID offset reserved for joypad buttons.
-const JOYPAD_BUTTON_ID_OFFSET: int = 200000
-
-## Event ID offset reserved for signed joypad axes.
-const JOYPAD_AXIS_ID_OFFSET: int = 300000
-
-## Upper bound (exclusive) for encoded joypad axis IDs.
-const JOYPAD_AXIS_ID_LIMIT: int = 400000
-
-## Axis deflection magnitude required to register a press during remapping.
-const JOYPAD_AXIS_PRESS_THRESHOLD: float = 0.5
-
-## Axis deflection magnitude below which an active axis releases (hysteresis).
-const JOYPAD_AXIS_RELEASE_THRESHOLD: float = 0.35
 
 ## Display size for prompt textures inside buttons.
 @export var prompt_icon_size: Vector2 = Vector2(36.0, 36.0)
@@ -282,7 +264,7 @@ func _input(event: InputEvent) -> void:
 			):
 				if (
 					not event.is_pressed()
-					and _get_unique_event_id(event) == _consume_release_event_id
+					and InputEventCodec.encode_event_id(event) == _consume_release_event_id
 				):
 					_consume_release_event_id = -1
 					_mark_input_handled()
@@ -353,25 +335,9 @@ func _capture_joypad_motion_remap_event(motion: InputEventJoypadMotion) -> void:
 	var axis_idx: int = int(motion.axis)
 	var val: float = motion.axis_value
 	var prev_dir: int = _active_joypad_axes[axis_idx] if _active_joypad_axes.has(axis_idx) else 0
-	var new_dir: int = prev_dir
+	var new_dir: int = InputEventCodec.step_joypad_axis_direction(prev_dir, val)
 
-	if prev_dir == 0:
-		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = 1
-		elif val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = -1
-	elif prev_dir == 1:
-		if val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = -1
-		elif val < JOYPAD_AXIS_RELEASE_THRESHOLD:
-			new_dir = 0
-	elif prev_dir == -1:
-		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = 1
-		elif val > -JOYPAD_AXIS_RELEASE_THRESHOLD:
-			new_dir = 0
-
-	if absf(val) >= JOYPAD_AXIS_RELEASE_THRESHOLD or new_dir != prev_dir:
+	if absf(val) >= InputEventCodec.JOYPAD_AXIS_RELEASE_THRESHOLD or new_dir != prev_dir:
 		_mark_input_handled()
 
 	if new_dir == prev_dir:
@@ -781,27 +747,6 @@ func _sanitize_key_name(raw_text: String) -> String:
 	return clean.strip_edges()
 
 
-## Constructs an [InputEvent] from an integer ID.
-func _create_event_from_id(event_id: int) -> InputEvent:
-	if event_id >= JOYPAD_AXIS_ID_OFFSET and event_id < JOYPAD_AXIS_ID_LIMIT:
-		var raw_axis: int = event_id - JOYPAD_AXIS_ID_OFFSET
-		var axis_ev: InputEventJoypadMotion = InputEventJoypadMotion.new()
-		axis_ev.axis = int(raw_axis / 2.0) as JoyAxis
-		axis_ev.axis_value = 1.0 if (raw_axis % 2) == 1 else -1.0
-		return axis_ev
-	if event_id >= JOYPAD_BUTTON_ID_OFFSET and event_id < JOYPAD_AXIS_ID_OFFSET:
-		var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
-		joy_ev.button_index = (event_id - JOYPAD_BUTTON_ID_OFFSET) as JoyButton
-		return joy_ev
-	if event_id >= MOUSE_BUTTON_ID_OFFSET and event_id < JOYPAD_BUTTON_ID_OFFSET:
-		var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
-		mouse_ev.button_index = (event_id - MOUSE_BUTTON_ID_OFFSET) as MouseButton
-		return mouse_ev
-	var key_ev: InputEventKey = InputEventKey.new()
-	key_ev.physical_keycode = event_id as Key
-	return key_ev
-
-
 ## Builds an icon or text control for an event.
 func _create_event_display_node(event: InputEvent) -> Control:
 	var icon_tex: Texture2D = (
@@ -883,7 +828,7 @@ func _update_slot_button_text(button: Button, action: String, slot_index: int) -
 			var key_id: int = 0
 			if key_val is int:
 				key_id = key_val
-			var ev: InputEvent = _create_event_from_id(key_id)
+			var ev: InputEvent = InputEventCodec.decode_event_id(key_id)
 			container.add_child(_create_event_display_node(ev))
 			if i < keys_array.size() - 1:
 				var sep: Label = Label.new()
@@ -966,21 +911,6 @@ func _is_same_input(ev1: InputEvent, ev2: InputEvent) -> bool:
 	return false
 
 
-## Generates unique identifier for event types.
-func _get_unique_event_id(event: InputEvent) -> int:
-	if event is InputEventKey:
-		var k: InputEventKey = event
-		return k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
-	if event is InputEventMouseButton:
-		return MOUSE_BUTTON_ID_OFFSET + (event as InputEventMouseButton).button_index
-	if event is InputEventJoypadButton:
-		return JOYPAD_BUTTON_ID_OFFSET + (event as InputEventJoypadButton).button_index
-	if event is InputEventJoypadMotion:
-		var jm: InputEventJoypadMotion = event
-		return JOYPAD_AXIS_ID_OFFSET + int(jm.axis) * 2 + (1 if jm.axis_value >= 0.0 else 0)
-	return -1
-
-
 ## Feeds cleaned input event into gesture detection pipeline.
 func _process_gesture_event(clean_event: InputEvent, is_pressed: bool) -> void:
 	if is_pressed:
@@ -1033,7 +963,7 @@ func _finalize_chord_remap() -> void:
 	var base_event: InputEvent = _chord_events[_chord_events.size() - 1]
 	var key_ids: Array[int] = []
 	for ev: InputEvent in _chord_events:
-		key_ids.append(_get_unique_event_id(ev))
+		key_ids.append(InputEventCodec.encode_event_id(ev))
 	base_event.set_meta("gesture", "ordered_chord")
 	base_event.set_meta("chord_keys", key_ids)
 	_finalize_gesture_remap(base_event)
@@ -1050,7 +980,9 @@ func _finalize_gesture_remap(new_event: InputEvent) -> void:
 	set_process(false)
 	remapping_button = null
 	_reset_gesture_state()
-	_consume_release_event_id = _get_unique_event_id(new_event) if should_consume_release else -1
+	_consume_release_event_id = (
+		InputEventCodec.encode_event_id(new_event) if should_consume_release else -1
+	)
 	_save_action_mapping(action_name)
 	if is_instance_valid(active_btn):
 		active_btn.set_pressed_no_signal(false)
