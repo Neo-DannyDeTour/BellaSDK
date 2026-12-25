@@ -128,13 +128,45 @@ static func _configure_slider_range(
 		slider.step = step_val
 
 
-## Connects [LineEdit] focus_entered to cache pre_focus_text and clear the field.
-static func _bind_focus_clear(input_box: LineEdit) -> void:
+## Connects [LineEdit] focus_entered to cache pre_focus_text and select all text.
+static func _bind_focus_select(input_box: LineEdit) -> void:
+	input_box.select_all_on_focus = true
 	input_box.focus_entered.connect(
 		func() -> void:
 			input_box.set_meta("pre_focus_text", input_box.text)
-			input_box.text = ""
+			input_box.select_all()
 	)
+
+
+## Moves focus back to [param slider] after text submission when valid and focusable.
+static func _return_focus_to_slider(slider: HSlider) -> void:
+	if (
+		is_instance_valid(slider)
+		and slider.is_inside_tree()
+		and slider.is_visible_in_tree()
+		and slider.editable
+		and slider.focus_mode != Control.FOCUS_NONE
+	):
+		slider.grab_focus()
+
+
+## Saves [param val] to [GlobalSettings] only when unset or different from the stored value.
+static func _save_global_if_changed(section: String, key: String, val: float) -> bool:
+	var existing: Variant = GlobalSettings.get_setting(section, key, null)
+	if (existing is float or existing is int) and is_equal_approx(float(existing), val):
+		return false
+	GlobalSettings.save_setting(section, key, val)
+	return true
+
+
+## Resolves a [WeakRef] to a valid [HSlider], or null if freed.
+static func _resolve_slider(slider_ref: WeakRef) -> HSlider:
+	if slider_ref == null:
+		return null
+	var obj: Variant = slider_ref.get_ref()
+	if obj is HSlider and is_instance_valid(obj):
+		return obj as HSlider
+	return null
 
 
 ## Reads the cached pre_focus_text fallback string safely.
@@ -174,18 +206,38 @@ static func _bind_throttled_global(
 		)
 
 	if is_instance_valid(input_box):
-		_bind_focus_clear(input_box)
+		_bind_focus_select(input_box)
+		var slider_ref: WeakRef = weakref(slider) if is_instance_valid(slider) else null
 		input_box.text_submitted.connect(
 			func(_txt: String) -> void:
+				var bound_slider: HSlider = _resolve_slider(slider_ref)
 				_commit_throttled_line_edit(
-					slider, input_box, key, min_val, max_val, section, is_int, step_val, apply_cb
+					bound_slider,
+					input_box,
+					key,
+					min_val,
+					max_val,
+					section,
+					is_int,
+					step_val,
+					apply_cb
 				)
-				input_box.release_focus()
+				_return_focus_to_slider(bound_slider)
 		)
 		input_box.focus_exited.connect(
 			func() -> void:
+				if not input_box.is_inside_tree():
+					return
 				_commit_throttled_line_edit(
-					slider, input_box, key, min_val, max_val, section, is_int, step_val, apply_cb
+					_resolve_slider(slider_ref),
+					input_box,
+					key,
+					min_val,
+					max_val,
+					section,
+					is_int,
+					step_val,
+					apply_cb
 				)
 		)
 
@@ -194,11 +246,8 @@ static func _bind_throttled_global(
 static func _commit_throttled_global(
 	section: String, key: String, val: float, apply_cb: Callable
 ) -> void:
-	var current: float = GlobalSettings.get_setting_float(section, key, -999.0)
-	if not is_equal_approx(current, val):
-		GlobalSettings.save_setting(section, key, val)
-		if apply_cb.is_valid():
-			apply_cb.call(val)
+	if _save_global_if_changed(section, key, val) and apply_cb.is_valid():
+		apply_cb.call(val)
 
 
 ## Validates, clamps, formats, and commits a throttled [LineEdit] entry.
@@ -230,7 +279,7 @@ static func _commit_throttled_line_edit(
 	_commit_throttled_global(section, key, clamped_val, apply_cb)
 
 
-## Binds a slider and [LineEdit] pair with live callbacks and GlobalSettings saves on release.
+## Binds a slider and [LineEdit] with live callbacks and release/non-drag GlobalSettings saves.
 static func _bind_live_drag_save_global(
 	slider: HSlider,
 	input_box: LineEdit,
@@ -244,56 +293,99 @@ static func _bind_live_drag_save_global(
 ) -> void:
 	if is_instance_valid(slider):
 		_configure_slider_range(slider, min_val, max_val, step_val)
+		var is_dragging: Array[bool] = [false]
+		slider.drag_started.connect(func() -> void: is_dragging[0] = true)
 		slider.value_changed.connect(
 			func(val: float) -> void:
 				if is_instance_valid(input_box) and not input_box.has_focus():
 					input_box.text = format_value(val, is_int, step_val)
 				if apply_cb.is_valid():
 					apply_cb.call(val)
+				if not is_dragging[0] and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+					_save_global_if_changed(section, key, val)
 		)
 		slider.drag_ended.connect(
 			func(changed: bool) -> void:
+				is_dragging[0] = false
 				if changed:
-					print("SettingsSliderBinder: Saved ", key, " -> ", slider.value)
-					GlobalSettings.save_setting(section, key, slider.value)
+					if _save_global_if_changed(section, key, slider.value):
+						print("SettingsSliderBinder: Saved ", key, " -> ", slider.value)
 		)
 
 	if is_instance_valid(input_box):
-		_bind_focus_clear(input_box)
+		_bind_focus_select(input_box)
+		var slider_ref: WeakRef = weakref(slider) if is_instance_valid(slider) else null
 		input_box.text_submitted.connect(
 			func(txt: String) -> void:
-				var trimmed: String = txt.strip_edges()
-				var fallback: String = _get_pre_focus_fallback(input_box)
-				if trimmed.is_empty() or not trimmed.is_valid_float():
-					input_box.text = fallback
-				else:
-					var c_val: float = clampf(trimmed.to_float(), min_val, max_val)
-					var formatted: String = format_value(c_val, is_int, step_val)
-					input_box.text = formatted
-					input_box.set_meta("pre_focus_text", formatted)
-					print("SettingsSliderBinder: Manually entered ", key, " -> ", c_val)
-					if is_instance_valid(slider):
-						slider.value = c_val
-					GlobalSettings.save_setting(section, key, c_val)
-				input_box.release_focus()
+				var bound_slider: HSlider = _resolve_slider(slider_ref)
+				_commit_live_drag_line_edit(
+					bound_slider,
+					input_box,
+					txt,
+					key,
+					min_val,
+					max_val,
+					section,
+					is_int,
+					step_val,
+					apply_cb
+				)
+				_return_focus_to_slider(bound_slider)
 		)
 		input_box.focus_exited.connect(
 			func() -> void:
-				var trimmed: String = input_box.text.strip_edges()
-				var fallback: String = _get_pre_focus_fallback(input_box)
-				if trimmed.is_empty() or not trimmed.is_valid_float():
-					input_box.text = fallback
-				else:
-					var c_val: float = clampf(trimmed.to_float(), min_val, max_val)
-					var formatted: String = format_value(c_val, is_int, step_val)
-					input_box.text = formatted
-					input_box.set_meta("pre_focus_text", formatted)
-					if is_instance_valid(slider):
-						if not is_equal_approx(slider.value, c_val):
-							print("SettingsSliderBinder: Saved ", key, " on defocus: ", c_val)
-							slider.value = c_val
-							GlobalSettings.save_setting(section, key, c_val)
+				if not input_box.is_inside_tree():
+					return
+				_commit_live_drag_line_edit(
+					_resolve_slider(slider_ref),
+					input_box,
+					input_box.text,
+					key,
+					min_val,
+					max_val,
+					section,
+					is_int,
+					step_val,
+					apply_cb
+				)
 		)
+
+
+## Validates, clamps, formats, and commits a live-drag [LineEdit] entry without duplicate saves.
+static func _commit_live_drag_line_edit(
+	slider: HSlider,
+	input_box: LineEdit,
+	raw_text: String,
+	key: String,
+	min_val: float,
+	max_val: float,
+	section: String,
+	is_int: bool,
+	step_val: float,
+	apply_cb: Callable
+) -> void:
+	var trimmed: String = raw_text.strip_edges()
+	var fallback: String = _get_pre_focus_fallback(input_box)
+	if trimmed.is_empty() or not trimmed.is_valid_float():
+		input_box.text = fallback
+		return
+
+	var clamped_val: float = clampf(trimmed.to_float(), min_val, max_val)
+	var formatted: String = format_value(clamped_val, is_int, step_val)
+	input_box.text = formatted
+	input_box.set_meta("pre_focus_text", formatted)
+
+	var slider_changed: bool = (
+		not is_instance_valid(slider) or not is_equal_approx(slider.value, clamped_val)
+	)
+	if is_instance_valid(slider):
+		slider.set_value_no_signal(clamped_val)
+
+	var saved: bool = _save_global_if_changed(section, key, clamped_val)
+	if saved:
+		print("SettingsSliderBinder: Manually entered ", key, " -> ", clamped_val)
+	if (slider_changed or saved) and apply_cb.is_valid():
+		apply_cb.call(clamped_val)
 
 
 ## Binds a slider and [LineEdit] pair with snapped text validation and immediate callbacks.
@@ -317,18 +409,29 @@ static func _bind_immediate_callback(
 		)
 
 	if is_instance_valid(input_box):
-		_bind_focus_clear(input_box)
+		_bind_focus_select(input_box)
+		var slider_ref: WeakRef = weakref(slider) if is_instance_valid(slider) else null
 		input_box.text_submitted.connect(
 			func(_text: String) -> void:
+				var bound_slider: HSlider = _resolve_slider(slider_ref)
 				_commit_immediate_line_edit(
-					slider, input_box, min_val, max_val, is_int, step_val, apply_cb
+					bound_slider, input_box, min_val, max_val, is_int, step_val, apply_cb, false
 				)
-				input_box.release_focus()
+				_return_focus_to_slider(bound_slider)
 		)
 		input_box.focus_exited.connect(
 			func() -> void:
+				if not input_box.is_inside_tree():
+					return
 				_commit_immediate_line_edit(
-					slider, input_box, min_val, max_val, is_int, step_val, apply_cb
+					_resolve_slider(slider_ref),
+					input_box,
+					min_val,
+					max_val,
+					is_int,
+					step_val,
+					apply_cb,
+					true
 				)
 		)
 
@@ -341,7 +444,8 @@ static func _commit_immediate_line_edit(
 	max_val: float,
 	is_int: bool,
 	step_val: float,
-	apply_cb: Callable
+	apply_cb: Callable,
+	only_if_changed: bool = false
 ) -> void:
 	var trimmed: String = input_box.text.strip_edges()
 	var fallback: String = _get_pre_focus_fallback(input_box)
@@ -355,7 +459,10 @@ static func _commit_immediate_line_edit(
 	var formatted: String = format_value(clamped, is_int, step_val)
 	input_box.text = formatted
 	input_box.set_meta("pre_focus_text", formatted)
+	var slider_changed: bool = (
+		not is_instance_valid(slider) or not is_equal_approx(slider.value, clamped)
+	)
 	if is_instance_valid(slider):
 		slider.set_value_no_signal(clamped)
-	if apply_cb.is_valid():
+	if (not only_if_changed or slider_changed) and apply_cb.is_valid():
 		apply_cb.call(clamped)

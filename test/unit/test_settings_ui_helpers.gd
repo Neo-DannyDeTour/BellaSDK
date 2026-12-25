@@ -84,17 +84,18 @@ func test_throttled_global_commit_clamping_and_fallback() -> void:
 	assert_eq(line.text, "1.00")
 	assert_eq(received.size(), 0)
 
-	# Simulate focus entered, invalid text, and focus exited -> restores pre_focus_text.
-	line.focus_entered.emit()
-	assert_eq(line.text, "")
+	# Focus preserves and selects text; invalid text on focus_exited restores pre_focus_text.
+	line.grab_focus()
+	assert_eq(line.text, "1.00")
+	assert_eq(line.get_selected_text(), "1.00")
 	assert_eq(str(line.get_meta("pre_focus_text", "")), "1.00")
 	line.text = "not_a_number"
 	line.focus_exited.emit()
 	assert_eq(line.text, "1.00")
 	assert_eq(received.size(), 0)
 
-	# Simulate out-of-range text submission -> clamps to max_val (2.0), formats, saves, invokes cb.
-	line.focus_entered.emit()
+	# Out-of-range text submission clamps to max_val (2.0), saves, invokes cb, and focuses slider.
+	line.grab_focus()
 	line.text = "99.5"
 	line.text_submitted.emit("99.5")
 	assert_eq(line.text, "2.00")
@@ -102,6 +103,7 @@ func test_throttled_global_commit_clamping_and_fallback() -> void:
 	assert_almost_eq(GlobalSettings.get_setting_float(TEST_SECTION, key, -1.0), 2.0, 0.001)
 	assert_eq(received.size(), 1)
 	assert_almost_eq(received[0], 2.0, 0.001)
+	assert_true(slider.has_focus())
 
 	# Value change while mouse is not pressed commits and updates LineEdit.
 	slider.value = 0.75
@@ -110,7 +112,7 @@ func test_throttled_global_commit_clamping_and_fallback() -> void:
 	assert_eq(received.size(), 2)
 
 
-## Verifies LIVE_DRAG_SAVE_GLOBAL invokes live callbacks and persists on drag_ended and text edit.
+## Verifies LIVE_DRAG_SAVE_GLOBAL defers mouse drags, persists non-drag edits, and keeps focus.
 func test_live_drag_save_global_mode() -> void:
 	var slider: HSlider = HSlider.new()
 	var line: LineEdit = LineEdit.new()
@@ -136,32 +138,58 @@ func test_live_drag_save_global_mode() -> void:
 	SettingsSliderBinder.load_slider(slider, line, key, 24.0, TEST_SECTION, true)
 	assert_eq(line.text, "24")
 
-	# Live value_changed calls callback immediately without saving yet.
+	# Active mouse drag calls live callback without saving until drag_ended(true).
+	var save_count: Array[int] = [0]
+	var count_saves: Callable = func(sec: String, k: String, _v: Variant) -> void:
+		if sec == TEST_SECTION and k == key:
+			save_count[0] += 1
+	GlobalSettings.setting_changed.connect(count_saves)
+
+	slider.drag_started.emit()
 	slider.value = 30.0
 	assert_eq(line.text, "30")
 	assert_eq(received.size(), 1)
 	assert_almost_eq(received[0], 30.0, 0.001)
 	assert_almost_eq(GlobalSettings.get_setting_float(TEST_SECTION, key, -1.0), 24.0, 0.001)
+	assert_eq(save_count[0], 0)
 
-	# drag_ended(true) persists slider.value to GlobalSettings.
+	# drag_ended(true) persists slider.value once to GlobalSettings.
 	slider.drag_ended.emit(true)
 	assert_almost_eq(GlobalSettings.get_setting_float(TEST_SECTION, key, -1.0), 30.0, 0.001)
+	assert_eq(save_count[0], 1)
 
-	# Invalid text submission restores pre_focus_text.
-	line.focus_entered.emit()
+	# Non-drag edit (keyboard/gamepad) invokes live callback and persists without drag_ended.
+	save_count[0] = 0
+	slider.value = 36.0
+	assert_eq(line.text, "36")
+	assert_eq(received.size(), 2)
+	assert_almost_eq(received[1], 36.0, 0.001)
+	assert_almost_eq(GlobalSettings.get_setting_float(TEST_SECTION, key, -1.0), 36.0, 0.001)
+	assert_eq(save_count[0], 1)
+
+	# Focusing LineEdit keeps and selects text; invalid submission restores pre_focus_text.
+	line.grab_focus()
+	assert_eq(line.text, "36")
+	assert_eq(line.get_selected_text(), "36")
 	line.text = "abc"
 	line.text_submitted.emit("abc")
-	assert_eq(line.text, "30")
+	assert_eq(line.text, "36")
+	assert_true(slider.has_focus())
 
-	# Valid clamped text submission saves and updates slider.
-	line.focus_entered.emit()
+	# Valid clamped text submission saves once, updates slider, and returns focus to slider.
+	save_count[0] = 0
+	line.grab_focus()
 	line.text = "5"
 	line.text_submitted.emit("5")
 	assert_eq(line.text, "12")
 	assert_almost_eq(slider.value, 12.0, 0.001)
 	assert_almost_eq(GlobalSettings.get_setting_float(TEST_SECTION, key, -1.0), 12.0, 0.001)
-	assert_eq(received.size(), 2)
-	assert_almost_eq(received[1], 12.0, 0.001)
+	assert_eq(save_count[0], 1)
+	assert_eq(received.size(), 3)
+	assert_almost_eq(received[2], 12.0, 0.001)
+	assert_true(slider.has_focus())
+
+	GlobalSettings.setting_changed.disconnect(count_saves)
 
 
 ## Verifies IMMEDIATE_CALLBACK snaps manual text input with snappedf and preserves step formatting.
@@ -418,7 +446,8 @@ func test_shared_input_controls_live_drag_save_global() -> void:
 	assert_false(aim_slider.editable)
 	assert_false(aim_input.editable)
 
-	# LIVE_DRAG_SAVE_GLOBAL updates LineEdit live without saving until drag_ended(true).
+	# Active mouse drag updates LineEdit live and defers saving until drag_ended(true).
+	mouse_slider.drag_started.emit()
 	mouse_slider.value = 2.5
 	assert_eq(mouse_input.text, "2.50")
 	assert_almost_eq(
@@ -429,7 +458,15 @@ func test_shared_input_controls_live_drag_save_global() -> void:
 		GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", -1.0), 2.5, 0.001
 	)
 
-	# Vibration slider also follows LIVE_DRAG_SAVE_GLOBAL.
+	# Non-drag (keyboard/gamepad) adjustment persists without drag_ended.
+	mouse_slider.value = 3.0
+	assert_eq(mouse_input.text, "3.00")
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", -1.0), 3.0, 0.001
+	)
+
+	# Vibration slider defers mouse drags and persists non-drag edits.
+	vib_slider.drag_started.emit()
 	vib_slider.value = 1.5
 	assert_almost_eq(
 		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0), 0.8, 0.001
@@ -438,12 +475,20 @@ func test_shared_input_controls_live_drag_save_global() -> void:
 	assert_almost_eq(
 		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0), 1.5, 0.001
 	)
+	vib_slider.value = 1.75
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0), 1.75, 0.001
+	)
 
-	# Aim assist button enables slider/input and persists mode.
+	# Aim assist button enables slider/input and persists mode; non-drag aim edit persists.
 	full_btn.pressed.emit()
 	assert_true(aim_slider.editable)
 	assert_true(aim_input.editable)
 	assert_eq(GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1), 2)
+	aim_slider.value = 0.7
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "aim_assist_amount", -1.0), 0.7, 0.001
+	)
 
 	# Invert Y toggle persists immediately.
 	invert_y.toggled.emit(true)
@@ -989,3 +1034,180 @@ func test_reset_shared_input_controls() -> void:
 	assert_eq(received_modes, [SettingsSchema.DEFAULT_AIM_ASSIST_MODE])
 	assert_eq(received_amounts.size(), 1)
 	assert_almost_eq(received_amounts[0], SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT, 0.001)
+
+
+## Verifies select-all on focus and post-submit focus transfer/retention across all commit modes.
+func test_slider_binder_focus_retention_all_commit_modes() -> void:
+	var modes: Array[SettingsSliderBinder.CommitMode] = [
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
+	]
+	for idx: int in range(modes.size()):
+		var mode: SettingsSliderBinder.CommitMode = modes[idx]
+		var slider: HSlider = HSlider.new()
+		var line: LineEdit = LineEdit.new()
+		add_child_autofree(slider)
+		add_child_autofree(line)
+
+		var key: String = "focus_retention_mode_" + str(idx)
+		GlobalSettings.save_setting(TEST_SECTION, key, 1.0)
+		SettingsSliderBinder.bind_slider(slider, line, key, 0.0, 10.0, mode, TEST_SECTION)
+		slider.set_value_no_signal(1.0)
+		line.text = "1.00"
+
+		# Focusing selects existing text instead of clearing it.
+		line.grab_focus()
+		assert_true(line.has_focus())
+		assert_eq(line.text, "1.00")
+		assert_eq(line.get_selected_text(), "1.00")
+
+		# Submitting with a focusable slider transfers focus to the slider.
+		line.text = "4.5"
+		line.text_submitted.emit("4.5")
+		assert_true(slider.has_focus())
+		assert_false(line.has_focus())
+
+		# Submitting when slider is not focusable keeps focus on the LineEdit.
+		slider.focus_mode = Control.FOCUS_NONE
+		line.grab_focus()
+		assert_true(line.has_focus())
+		line.text = "6.25"
+		line.text_submitted.emit("6.25")
+		assert_true(line.has_focus())
+		assert_false(slider.has_focus())
+
+
+## Verifies AudioPanel bus and subtitle sliders persist non-drag edits and defer drags.
+func test_audio_panel_unified_bus_sliders_and_focus() -> void:
+	var saved_audio: Dictionary[String, float] = {}
+	for bus_name: String in SettingsSchema.AUDIO_BUSES:
+		saved_audio[bus_name] = GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_AUDIO, bus_name, AudioPanel.DEFAULT_VOLUME
+		)
+		GlobalSettings.save_setting(SettingsSchema.SECTION_AUDIO, bus_name, 80.0)
+	var saved_sub_size: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_size", 24.0
+	)
+	var saved_sub_opacity: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_bg_opacity", 50.0
+	)
+	GlobalSettings.save_setting(SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_size", 24.0)
+	GlobalSettings.save_setting(SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_bg_opacity", 50.0)
+
+	var baseline_conns: int = GlobalSettings.setting_changed.get_connections().size()
+	var audio_scene: PackedScene = load("res://ui/audio_panel.tscn") as PackedScene
+	assert_not_null(audio_scene)
+	var panel: AudioPanel = audio_scene.instantiate() as AudioPanel
+	assert_not_null(panel)
+	add_child(panel)
+
+	var bus_pairs: Array[Array] = [
+		[SettingsSchema.KEY_AUDIO_MASTER, panel.master_slider, panel.master_input, 65.0],
+		[SettingsSchema.KEY_AUDIO_SFX, panel.sfx_slider, panel.sfx_input, 55.0],
+		[
+			SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX,
+			panel.accessibility_sfx_slider,
+			panel.accessibility_sfx_input,
+			45.0,
+		],
+		[SettingsSchema.KEY_AUDIO_MUSIC, panel.music_slider, panel.music_input, 35.0],
+		[SettingsSchema.KEY_AUDIO_VOICE, panel.voice_slider, panel.voice_input, 70.0],
+		[SettingsSchema.KEY_AUDIO_AMBIENT, panel.ambient_slider, panel.ambient_input, 25.0],
+	]
+
+	# All 6 audio bus sliders persist non-drag keyboard/gamepad edits without drag_ended.
+	for entry: Array in bus_pairs:
+		var bus_name: String = entry[0]
+		var slider: HSlider = entry[1]
+		var input_box: LineEdit = entry[2]
+		var target_val: float = entry[3]
+		slider.value = target_val
+		assert_eq(input_box.text, str(int(target_val)))
+		assert_almost_eq(
+			GlobalSettings.get_setting_float(SettingsSchema.SECTION_AUDIO, bus_name, -1.0),
+			target_val,
+			0.001
+		)
+
+	# Subtitle sliders also persist non-drag edits without drag_ended.
+	panel.sub_size_slider.value = 32.0
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_size", -1.0
+		),
+		32.0,
+		0.001
+	)
+	panel.sub_bg_opacity_slider.value = 75.0
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_bg_opacity", -1.0
+		),
+		75.0,
+		0.001
+	)
+
+	# Mouse drag on Master defers save until drag_ended(true).
+	panel.master_slider.drag_started.emit()
+	panel.master_slider.value = 40.0
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_MASTER, -1.0
+		),
+		65.0,
+		0.001
+	)
+	panel.master_slider.drag_ended.emit(true)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_MASTER, -1.0
+		),
+		40.0,
+		0.001
+	)
+
+	# Focusing Master LineEdit selects text; submitting returns focus to master_slider and saves once.
+	var master_saves: Array[int] = [0]
+	var on_master_save: Callable = func(sec: String, k: String, _v: Variant) -> void:
+		if sec == SettingsSchema.SECTION_AUDIO and k == SettingsSchema.KEY_AUDIO_MASTER:
+			master_saves[0] += 1
+	GlobalSettings.setting_changed.connect(on_master_save)
+
+	panel.master_input.grab_focus()
+	assert_eq(panel.master_input.text, "40")
+	assert_eq(panel.master_input.get_selected_text(), "40")
+	panel.master_input.text = "90"
+	panel.master_input.text_submitted.emit("90")
+	assert_eq(panel.master_input.text, "90")
+	assert_almost_eq(panel.master_slider.value, 90.0, 0.001)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_MASTER, -1.0
+		),
+		90.0,
+		0.001
+	)
+	assert_eq(master_saves[0], 1)
+	assert_true(panel.master_slider.has_focus())
+	GlobalSettings.setting_changed.disconnect(on_master_save)
+
+	# External GlobalSettings.setting_changed syncs AudioPanel bus sliders.
+	GlobalSettings.save_setting(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_MUSIC, 15.0)
+	assert_almost_eq(panel.music_slider.value, 15.0, 0.001)
+	assert_eq(panel.music_input.text, "15")
+
+	# Removing and freeing AudioPanel cleans up all setting_changed listeners.
+	remove_child(panel)
+	panel.free()
+	assert_eq(GlobalSettings.setting_changed.get_connections().size(), baseline_conns)
+
+	# Restore original GlobalSettings values.
+	for bus_name: String in SettingsSchema.AUDIO_BUSES:
+		GlobalSettings.save_setting(SettingsSchema.SECTION_AUDIO, bus_name, saved_audio[bus_name])
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_size", saved_sub_size
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_bg_opacity", saved_sub_opacity
+	)
