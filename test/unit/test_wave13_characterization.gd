@@ -4,7 +4,6 @@ extends GutTest
 
 const AUDIO_PANEL_SCENE: PackedScene = preload("res://ui/audio_panel.tscn")
 const GAMEPLAY_PANEL_SCENE: PackedScene = preload("res://ui/GameplayPanel.tscn")
-const MAGNIFYING_GLASS_SCENE: PackedScene = preload("res://ui/magnifying_glass_ui.tscn")
 const SAVE_LOAD_PANEL_SCENE: PackedScene = preload("res://ui/save_load_panel.tscn")
 const VIDEO_OPTIONS_SCENE: PackedScene = preload("res://ui/video_options_panel.tscn")
 const SAVE_LOAD_PANEL_SCRIPT: Script = preload("res://ui/save_load_panel.gd")
@@ -271,28 +270,32 @@ func test_gameplay_panel_contracts() -> void:
 	assert_eq(TranslationServer.get_locale(), "en")
 
 
-## Verifies [MagnifyingGlassUI] exports, note gating, and zoom clamping.
-func test_magnifying_glass_ui_contracts() -> void:
-	var glass: MagnifyingGlassUI = MAGNIFYING_GLASS_SCENE.instantiate() as MagnifyingGlassUI
-	assert_not_null(glass)
-	add_child_autofree(glass)
+## Verifies [NoteReader] 3D magnifier exports, note gating, and zoom clamping.
+func test_note_reader_magnifier_contracts() -> void:
+	var reader: NoteReader = NoteReader.new()
+	add_child_autofree(reader)
+	var dummy_note: Node3D = Node3D.new()
+	add_child_autofree(dummy_note)
+	var dummy_player: CharacterBody3D = CharacterBody3D.new()
+	add_child_autofree(dummy_player)
 
-	assert_eq(glass.min_zoom, 1.5)
-	assert_eq(glass.max_zoom, 5.0)
-	assert_eq(glass.zoom_step, 0.5)
-	assert_eq(glass.min_radius, 0.1)
-	assert_eq(glass.max_radius, 0.4)
-	assert_eq(glass.radius_step, 0.05)
-	assert_false(glass.glass_rect.visible)
+	assert_eq(reader.min_zoom, 1.5)
+	assert_eq(reader.max_zoom, 5.0)
+	assert_eq(reader.min_radius, 0.15)
+	assert_eq(reader.max_radius, 0.4)
+	assert_false(reader._zoomed_mesh_instance.visible)
 
-	glass._on_note_opened("Test note")
-	glass._toggle_glass()
-	assert_true(glass.glass_rect.visible)
-	glass._adjust_glass(100.0)
-	assert_eq(glass._current_zoom, glass.max_zoom)
-	assert_eq(glass._current_radius, glass.max_radius)
-	glass._on_note_closed()
-	assert_false(glass.glass_rect.visible)
+	reader.open_note(dummy_note, "Test note", dummy_player)
+	reader._toggle_3d_glass()
+	assert_true(reader._zoomed_mesh_instance.visible)
+	reader._adjust_3d_glass(100.0)
+	assert_eq(reader._current_zoom, reader.max_zoom)
+	assert_eq(reader._current_radius, reader.max_radius)
+	reader._adjust_3d_glass(-100.0)
+	assert_eq(reader._current_zoom, reader.min_zoom)
+	assert_eq(reader._current_radius, reader.min_radius)
+	reader.close_note()
+	assert_false(reader._zoomed_mesh_instance.visible)
 
 
 ## Verifies [NotificationHUD] constants, exports, claw mark setup, and warning messages.
@@ -307,12 +310,6 @@ func test_notification_hud_contracts() -> void:
 	warning_label.name = "WarningLabel"
 	warning_container.add_child(warning_label)
 	hud.add_child(warning_container)
-	var note_layer: CanvasLayer = CanvasLayer.new()
-	note_layer.name = "NoteOverlayUI"
-	var note_text: RichTextLabel = RichTextLabel.new()
-	note_text.name = "NoteText"
-	note_layer.add_child(note_text)
-	hud.add_child(note_layer)
 	var vault_container: Control = Control.new()
 	vault_container.name = "VaultPromptContainer"
 	var vault_icon: TextureRect = TextureRect.new()

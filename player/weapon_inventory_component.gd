@@ -376,10 +376,6 @@ func is_weapon_cycling_blocked() -> bool:
 		if is_instance_valid(reader) and reader.get(&"_is_reading") == true:
 			return true
 
-	for glass: Node in tree.get_nodes_in_group(&"magnifying_glass_ui"):
-		if is_instance_valid(glass) and glass.get(&"_is_active") == true:
-			return true
-
 	for cctv: Node in tree.get_nodes_in_group(&"cctv_controller"):
 		if is_instance_valid(cctv) and cctv.get(&"is_controlling") == true:
 			return true

@@ -152,12 +152,6 @@ func test_hud_fallbacks_are_idempotent() -> void:
 	warn_label.name = "WarningLabel"
 	warn_container.add_child(warn_label)
 	hud.add_child(warn_container)
-	var note_overlay: CanvasLayer = CanvasLayer.new()
-	note_overlay.name = "NoteOverlayUI"
-	var note_text: RichTextLabel = RichTextLabel.new()
-	note_text.name = "NoteText"
-	note_overlay.add_child(note_text)
-	hud.add_child(note_overlay)
 	var vault_container: Control = Control.new()
 	vault_container.name = "VaultPromptContainer"
 	var vault_icon: TextureRect = TextureRect.new()
