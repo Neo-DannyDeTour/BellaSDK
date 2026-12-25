@@ -37,6 +37,8 @@ def jitter(motion: Motion, gpos: np.ndarray | None = None) -> float:
 
 
 def hf_energy_ratio(motion: Motion, gpos: np.ndarray | None = None, hf_cutoff_hz: float = 12.0) -> float:
+    if motion.fps <= 0:
+        raise ValueError(f"motion.fps must be positive, got {motion.fps}")
     if gpos is None:
         gpos, _ = motion.fk()
     x = gpos - gpos.mean(axis=0, keepdims=True)

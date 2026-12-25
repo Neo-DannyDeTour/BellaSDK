@@ -28,6 +28,25 @@ const PARAM_EMISSION_STRENGTH: StringName = &"emission_strength"
 const PARAM_WIND_DIRECTION: StringName = &"wind_direction"
 ## Shader uniform key for wind strength.
 const PARAM_WIND_STRENGTH: StringName = &"wind_strength"
+## Shader uniform key for flame noise threshold.
+const PARAM_NOISE_THRESHOLD: StringName = &"noise_threshold"
+## Shader uniform key for world-space flame origin offset relative to the volume mesh.
+const PARAM_BOX_CENTER: StringName = &"box_center"
+## Default noise threshold matching [code]vfx/fire.gdshader[/code].
+const DEFAULT_NOISE_THRESHOLD: float = 0.38
+## Minimum margin around the bounding box for camera-inside near-plane fallback switching.
+const CAMERA_INSIDE_MIN_MARGIN: float = 0.25
+## Render mode line replaced when deriving the back-face fallback shader.
+const FRONT_RENDER_MODE_LINE: String = (
+	"render_mode unshaded, cull_back, " + "blend_mix, depth_draw_never;"
+)
+## Back-face fallback render mode used only while the camera is inside the volume bounds.
+const INSIDE_RENDER_MODE_LINE: String = (
+	"render_mode unshaded, cull_front, " + "blend_mix, depth_draw_never, depth_test_disabled;"
+)
+
+## Cached back-face fallback shaders keyed by front-face shader resource path or code hash.
+static var _inside_shader_cache: Dictionary = {}
 
 ## Emitted when [method ignite] enables fire rendering and burn monitoring.
 signal ignited
@@ -47,6 +66,7 @@ signal body_ignited(body: Node3D)
 			_cache_material()
 			_update_shader_parameters()
 			_update_volume_mesh()
+			_sync_camera_tracking()
 
 ## Dynamic [OmniLight3D] providing flickering ambient fire illumination.
 @export var fire_light: OmniLight3D
@@ -103,6 +123,12 @@ signal body_ignited(body: Node3D)
 ## Cached [ShaderMaterial] instance assigned to [member mesh_instance].
 var _material: ShaderMaterial = null
 
+## Default front-face depth-tested [Shader] cached from [member _material].
+var _front_shader: Shader = null
+
+## Tracks whether the active camera is currently inside the fire volume bounds.
+var _is_camera_inside: bool = false
+
 ## Accumulated elapsed time in seconds used for lighting modulation.
 var _time_passed: float = 0.0
 
@@ -134,11 +160,13 @@ func _ready() -> void:
 			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
 		)
 	_sync_flicker_state()
+	_sync_camera_tracking()
 	set_physics_process(false)
 
 
 ## Disconnects global [Events] listeners when leaving the scene tree.
 func _exit_tree() -> void:
+	_disconnect_camera_tracking()
 	if Engine.is_editor_hint() or not is_instance_valid(Events):
 		return
 	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
@@ -255,6 +283,7 @@ func ignite() -> void:
 		burn_area.monitoring = true
 	_update_shader_parameters()
 	_update_particle_parameters()
+	_sync_camera_tracking()
 	ignited.emit()
 
 
@@ -265,6 +294,8 @@ func extinguish() -> void:
 	_tick_timer = 0.0
 	set_process(false)
 	set_physics_process(false)
+	_disconnect_camera_tracking()
+	_set_camera_inside_fallback(false)
 	if is_instance_valid(fire_light):
 		fire_light.visible = false
 	if is_instance_valid(mesh_instance):
@@ -384,13 +415,40 @@ func _update_burn_shape() -> void:
 		burn_shape.position = Vector3(0.0, fire_height * 0.5, 0.0)
 
 
-## Resizes and aligns unique [member mesh_instance] bounding box.
+## Computes the tight local-space [AABB] enclosing the visible flame, noise margin, and wind bend.
+func _compute_flame_aabb() -> AABB:
+	var noise_threshold: float = DEFAULT_NOISE_THRESHOLD
+	if is_instance_valid(_material):
+		var nt_val: Variant = _material.get_shader_parameter(PARAM_NOISE_THRESHOLD)
+		if nt_val is float:
+			noise_threshold = nt_val
+
+	var clamped_threshold: float = maxf(noise_threshold, 0.0)
+	var noise_margin: float = clamped_threshold * 0.80
+	var horiz_radius: float = fire_width * 0.5 + noise_margin
+	var top_height: float = minf(fire_height * 1.25, fire_height + clamped_threshold)
+	var local_wind: Vector3 = wind_direction * wind_strength
+	if is_inside_tree():
+		local_wind = global_basis.inverse() * local_wind
+
+	var wind_min: Vector3 = Vector3(
+		minf(local_wind.x, 0.0), minf(local_wind.y, 0.0), minf(local_wind.z, 0.0)
+	)
+	var wind_max: Vector3 = Vector3(
+		maxf(local_wind.x, 0.0), maxf(local_wind.y, 0.0), maxf(local_wind.z, 0.0)
+	)
+	var aabb_min: Vector3 = Vector3(-horiz_radius, 0.0, -horiz_radius) + wind_min
+	var aabb_max: Vector3 = Vector3(horiz_radius, top_height, horiz_radius) + wind_max
+	return AABB(aabb_min, aabb_max - aabb_min)
+
+
+## Resizes and aligns unique [member mesh_instance] bounding box to the tight flame AABB.
 func _update_volume_mesh() -> void:
 	# print("[VolumetricFire] Updating volume mesh boundaries.")
 	if not is_instance_valid(mesh_instance):
 		return
-	mesh_instance.position = Vector3.ZERO
 	if not mesh_instance.mesh is BoxMesh:
+		mesh_instance.position = Vector3.ZERO
 		return
 	var box: BoxMesh = mesh_instance.mesh
 
@@ -400,10 +458,119 @@ func _update_volume_mesh() -> void:
 			box = box_dup
 			mesh_instance.mesh = box
 
-	var max_reach: float = maxf(fire_width, fire_height) + wind_strength
-	var span_xz: float = max_reach * 2.6
-	var span_y: float = fire_height * 2.6
-	box.size = Vector3(span_xz, span_y, span_xz)
+	var flame_aabb: AABB = _compute_flame_aabb()
+	var aabb_center: Vector3 = flame_aabb.get_center()
+	box.size = flame_aabb.size
+	mesh_instance.position = aabb_center
+
+	if is_instance_valid(_material):
+		var box_center_offset: Vector3 = (
+			-(global_basis * aabb_center) if is_inside_tree() else -aabb_center
+		)
+		_material.set_shader_parameter(PARAM_BOX_CENTER, box_center_offset)
+
+
+## Switches front-face depth-tested and back-face fallback passes for [param camera_world_pos].
+func update_camera_inside_state(
+	camera_world_pos: Vector3, near_margin: float = CAMERA_INSIDE_MIN_MARGIN
+) -> void:
+	if not is_instance_valid(mesh_instance) or not mesh_instance.mesh is BoxMesh:
+		return
+	if not is_instance_valid(_material) or not is_instance_valid(_front_shader):
+		return
+
+	var box: BoxMesh = mesh_instance.mesh as BoxMesh
+	var local_cam: Vector3 = (
+		mesh_instance.to_local(camera_world_pos)
+		if mesh_instance.is_inside_tree()
+		else camera_world_pos - mesh_instance.position
+	)
+	var margin: float = maxf(near_margin, CAMERA_INSIDE_MIN_MARGIN)
+	var half_extents: Vector3 = box.size * 0.5 + Vector3(margin, margin, margin)
+	var is_inside: bool = (
+		absf(local_cam.x) <= half_extents.x
+		and absf(local_cam.y) <= half_extents.y
+		and absf(local_cam.z) <= half_extents.z
+	)
+	_set_camera_inside_fallback(is_inside)
+
+
+## Toggles the back-face fallback shader when the camera enters or leaves the fire bounds.
+func _set_camera_inside_fallback(inside: bool) -> void:
+	if inside == _is_camera_inside:
+		return
+	_is_camera_inside = inside
+	if not is_instance_valid(_material) or not is_instance_valid(_front_shader):
+		return
+	if inside:
+		var inside_shader: Shader = _get_or_create_inside_shader(_front_shader)
+		if is_instance_valid(inside_shader):
+			_material.shader = inside_shader
+	else:
+		_material.shader = _front_shader
+
+
+## Returns a cached back-face fallback [Shader] derived from [param front_shader].
+static func _get_or_create_inside_shader(front_shader: Shader) -> Shader:
+	if not is_instance_valid(front_shader):
+		return null
+	var cache_key: String = (
+		front_shader.resource_path
+		if not front_shader.resource_path.is_empty()
+		else str(front_shader.code.hash())
+	)
+	if _inside_shader_cache.has(cache_key):
+		var cached: Variant = _inside_shader_cache[cache_key]
+		if cached is Shader and is_instance_valid(cached):
+			return cached as Shader
+
+	var front_code: String = front_shader.code
+	if not front_code.contains(FRONT_RENDER_MODE_LINE):
+		return front_shader
+
+	var inside_shader: Shader = Shader.new()
+	inside_shader.code = front_code.replace(FRONT_RENDER_MODE_LINE, INSIDE_RENDER_MODE_LINE)
+	_inside_shader_cache[cache_key] = inside_shader
+	return inside_shader
+
+
+## Connects or disconnects camera-inside tracking without affecting flicker [method _process].
+func _sync_camera_tracking() -> void:
+	var should_track: bool = (
+		_is_burning
+		and not Engine.is_editor_hint()
+		and is_inside_tree()
+		and is_instance_valid(mesh_instance)
+		and is_instance_valid(_material)
+	)
+	if should_track:
+		var tree: SceneTree = get_tree()
+		if is_instance_valid(tree) and not tree.process_frame.is_connected(_on_camera_track_frame):
+			tree.process_frame.connect(_on_camera_track_frame)
+	else:
+		_disconnect_camera_tracking()
+
+
+## Disconnects the per-frame camera-inside tracking listener from [SceneTree].
+func _disconnect_camera_tracking() -> void:
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.process_frame.is_connected(_on_camera_track_frame):
+		tree.process_frame.disconnect(_on_camera_track_frame)
+
+
+## Polls the active viewport [Camera3D] each frame to toggle the camera-inside fallback pass.
+func _on_camera_track_frame() -> void:
+	if not _is_burning or not is_inside_tree():
+		return
+	var viewport: Viewport = get_viewport()
+	if not is_instance_valid(viewport):
+		return
+	var camera: Camera3D = viewport.get_camera_3d()
+	if not is_instance_valid(camera):
+		return
+	update_camera_inside_state(camera.global_position, camera.near * 2.0)
 
 
 ## Connects collision signals and configures physics masks on [member burn_area].
@@ -467,8 +634,10 @@ func _on_burn_area_body_exited(body: Node3D) -> void:
 
 ## Duplicates shader material locally so per-instance uniforms do not bleed across fires.
 func _cache_material() -> void:
+	_is_camera_inside = false
 	if not is_instance_valid(mesh_instance):
 		_material = null
+		_front_shader = null
 		return
 
 	var mat: Material = mesh_instance.material_override
@@ -477,9 +646,11 @@ func _cache_material() -> void:
 
 	if mat is ShaderMaterial:
 		_material = mat.duplicate() as ShaderMaterial
+		_front_shader = _material.shader
 		mesh_instance.material_override = _material
 	else:
 		_material = null
+		_front_shader = null
 
 
 ## Assigns [member mesh_instance] to Layer 10 and embers to Layer 1.

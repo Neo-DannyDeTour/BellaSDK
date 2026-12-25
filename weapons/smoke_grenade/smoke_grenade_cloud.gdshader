@@ -23,12 +23,15 @@ uniform int active_actor_count = 0;
 uniform vec4 actor_positions[8];
 uniform vec4 actor_velocities[8];
 
+uniform sampler3D noise_lut : filter_linear, repeat_enable;
+
 float fbm3(vec3 p) {
-	return volumetric_fbm3(p, 2.05);
+	return texture(noise_lut, p * 0.25).a;
 }
 
 vec3 sample_curl(vec3 p, float t) {
-	return volumetric_sample_curl(p, t, vec3(0.24, -0.18, 0.21));
+	vec3 q = (p + vec3(0.24, -0.18, 0.21) * t) * 0.25;
+	return (texture(noise_lut, q).rgb * 2.0 - 1.0) * 1.5;
 }
 
 float smin(float a, float b, float k) {

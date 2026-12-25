@@ -26,34 +26,20 @@ func _ready() -> void:
 
 	is_infinite_ammo = GlobalSettings.get_setting_bool("Accessibility", "infinite_ammo", false)
 
-	if Events.has_signal("weapon_ammo_changed"):
-		Events.weapon_ammo_changed.connect(_on_weapon_ammo_changed)
-
-	if Events.has_signal("active_weapon_changed"):
-		Events.active_weapon_changed.connect(_on_active_weapon_changed)
-
-	if Events.has_signal("infinite_ammo_toggled"):
-		Events.infinite_ammo_toggled.connect(_on_infinite_ammo_toggled)
+	Events.weapon_ammo_changed.connect(_on_weapon_ammo_changed)
+	Events.active_weapon_changed.connect(_on_active_weapon_changed)
+	Events.infinite_ammo_toggled.connect(_on_infinite_ammo_toggled)
 
 
 ## Cleans up event listeners on exit tree.
 func _exit_tree() -> void:
-	if (
-		Events.has_signal("weapon_ammo_changed")
-		and Events.weapon_ammo_changed.is_connected(_on_weapon_ammo_changed)
-	):
+	if Events.weapon_ammo_changed.is_connected(_on_weapon_ammo_changed):
 		Events.weapon_ammo_changed.disconnect(_on_weapon_ammo_changed)
 
-	if (
-		Events.has_signal("active_weapon_changed")
-		and Events.active_weapon_changed.is_connected(_on_active_weapon_changed)
-	):
+	if Events.active_weapon_changed.is_connected(_on_active_weapon_changed):
 		Events.active_weapon_changed.disconnect(_on_active_weapon_changed)
 
-	if (
-		Events.has_signal("infinite_ammo_toggled")
-		and Events.infinite_ammo_toggled.is_connected(_on_infinite_ammo_toggled)
-	):
+	if Events.infinite_ammo_toggled.is_connected(_on_infinite_ammo_toggled):
 		Events.infinite_ammo_toggled.disconnect(_on_infinite_ammo_toggled)
 
 

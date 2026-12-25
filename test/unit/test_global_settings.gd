@@ -711,3 +711,113 @@ func test_apply_boot_settings_restores_saved_font_scale() -> void:
 
 	assert_eq(observed_scales.size(), 1, "Boot settings should emit font_scale_changed once.")
 	assert_almost_eq(observed_scales[0], 1.5, 0.001)
+
+
+## Verifies _apply_input_mappings erases known optional actions for sentinel/empty array,
+## keeps exit bound, and never creates unknown actions from unbound markers.
+func test_apply_input_mappings_persists_unbound_optional_actions_and_protects_exit() -> void:
+	var saved_grenade: Array[InputEvent] = InputMap.action_get_events("grenade_throw").duplicate()
+	var saved_zoom: Array[InputEvent] = InputMap.action_get_events("zoom").duplicate()
+	var saved_exit: Array[InputEvent] = InputMap.action_get_events("exit").duplicate()
+
+	if InputMap.action_get_events("grenade_throw").is_empty():
+		var g_key: InputEventKey = InputEventKey.new()
+		g_key.physical_keycode = KEY_G
+		g_key.keycode = KEY_G
+		InputMap.action_add_event("grenade_throw", g_key)
+	if InputMap.action_get_events("zoom").is_empty():
+		var z_key: InputEventKey = InputEventKey.new()
+		z_key.physical_keycode = KEY_Z
+		z_key.keycode = KEY_Z
+		InputMap.action_add_event("zoom", z_key)
+
+	var unknown_sentinel_key: String = "test_unknown_unbound_sentinel_action"
+	var unknown_empty_key: String = "test_unknown_empty_array_action"
+
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value(
+		SettingsSchema.SECTION_CONTROLS, "grenade_throw", SettingsSchema.KEYBIND_UNBOUND_SENTINEL
+	)
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, "zoom", [])
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, "exit", SettingsSchema.KEYBIND_UNBOUND_SENTINEL)
+	cfg.set_value(
+		SettingsSchema.SECTION_CONTROLS,
+		unknown_sentinel_key,
+		SettingsSchema.KEYBIND_UNBOUND_SENTINEL
+	)
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, unknown_empty_key, [])
+
+	settings.set("config", cfg)
+	settings.call("_apply_input_mappings")
+
+	assert_eq(
+		InputMap.action_get_events("grenade_throw").size(),
+		0,
+		"Sentinel should keep known optional action unbound on boot."
+	)
+	assert_eq(
+		InputMap.action_get_events("zoom").size(),
+		0,
+		"Explicit empty array should keep known optional action unbound on boot."
+	)
+	assert_gt(
+		InputMap.action_get_events("exit").size(),
+		0,
+		"Required exit action must never be left unbound."
+	)
+	assert_false(
+		InputMap.has_action(unknown_sentinel_key),
+		"Unbound sentinel on unknown key must not pollute InputMap."
+	)
+	assert_false(
+		InputMap.has_action(unknown_empty_key),
+		"Empty array on unknown key must not pollute InputMap."
+	)
+
+	# Restore modified real actions.
+	InputMap.action_erase_events("grenade_throw")
+	for ev: InputEvent in saved_grenade:
+		InputMap.action_add_event("grenade_throw", ev)
+	InputMap.action_erase_events("zoom")
+	for ev: InputEvent in saved_zoom:
+		InputMap.action_add_event("zoom", ev)
+	InputMap.action_erase_events("exit")
+	for ev: InputEvent in saved_exit:
+		InputMap.action_add_event("exit", ev)
+
+
+## Verifies ensure_default_actions registers default KEY_R and JOY_BUTTON_X tap bindings for reload.
+func test_ensure_default_weapon_actions_registers_reload_defaults() -> void:
+	var saved_reload: Array[InputEvent] = InputMap.action_get_events("reload").duplicate()
+	InputMap.action_erase_events("reload")
+
+	settings.call("ensure_default_actions")
+
+	var events: Array[InputEvent] = InputMap.action_get_events("reload")
+	var has_key_r: bool = false
+	var has_joy_x: bool = false
+	for ev: InputEvent in events:
+		if ev is InputEventKey:
+			var key_ev: InputEventKey = ev
+			if key_ev.physical_keycode == KEY_R or key_ev.keycode == KEY_R:
+				has_key_r = true
+				assert_false(
+					key_ev.has_meta("gesture") and str(key_ev.get_meta("gesture")) == "hold",
+					"Default reload key binding must be a tap, not hold."
+				)
+		elif ev is InputEventJoypadButton:
+			var joy_ev: InputEventJoypadButton = ev
+			if joy_ev.button_index == JOY_BUTTON_X:
+				has_joy_x = true
+				assert_false(
+					joy_ev.has_meta("gesture") and str(joy_ev.get_meta("gesture")) == "hold",
+					"Default reload gamepad binding must be a tap, not hold."
+				)
+
+	assert_true(has_key_r, "Default reload action must include KEY_R.")
+	assert_true(has_joy_x, "Default reload action must include JOY_BUTTON_X.")
+
+	# Restore saved reload events.
+	InputMap.action_erase_events("reload")
+	for ev: InputEvent in saved_reload:
+		InputMap.action_add_event("reload", ev)
