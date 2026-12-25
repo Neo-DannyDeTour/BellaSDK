@@ -217,6 +217,19 @@ func _ready() -> void:
 		turn_off()
 
 
+## Releases the runtime bulb material reference and prunes expired [MaterialCache] entries.
+func _exit_tree() -> void:
+	_bulb_material = null
+	if (
+		is_instance_valid(emissive_mesh)
+		and is_instance_valid(emissive_mesh.mesh)
+		and emissive_surface_idx >= 0
+		and emissive_surface_idx < emissive_mesh.mesh.get_surface_count()
+	):
+		emissive_mesh.set_surface_override_material(emissive_surface_idx, null)
+	MaterialCache.prune_dead_entries()
+
+
 ## Evaluates active Quake pattern or custom curve to modulate [SpotLight3D] energy.
 func _process(delta: float) -> void:
 	if not is_instance_valid(light):
