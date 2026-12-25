@@ -338,7 +338,9 @@ func _exit_tree() -> void:
 ## Handles skip inputs via mouse, keyboard confirm/cancel, or gamepad when permitted,
 ## and consumes ui_cancel whenever the death screen is active.
 func _input(event: InputEvent) -> void:
-	var is_active: bool = visible or _is_dead or _recovery_menu_shown or _transition_started
+	var is_active: bool = (
+		visible or _is_dead or _skip_allowed or _recovery_menu_shown or _transition_started
+	)
 	if not is_active:
 		return
 
