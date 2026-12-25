@@ -23,12 +23,6 @@ var is_ui_hidden: bool = false
 ## Security variable: Indicates if debug commands are allowed via input or events.
 var is_debug_allowed: bool = OS.has_feature("debug")
 
-## Tracks whether a chord combination was triggered while Tilde was held down.
-var _tilde_chord_used: bool = false
-
-## Tracks whether the Tilde/console key is currently held down.
-var _tilde_held: bool = false
-
 ## Reference to the screen post-processing manager [ScreenEffectsManager].
 @onready var screen_effects: ScreenEffectsManager = $ScreenEffectsManager
 
@@ -109,12 +103,9 @@ func _connect_signals() -> void:
 		GestureInputManager.action_triggered.connect(_on_gesture_action_triggered)
 
 
-## Intercepts global debug hotkeys and blocked movement inputs.
+## Intercepts blocked movement inputs.
 ## [param event] The [InputEvent] received from the engine.
 func _input(event: InputEvent) -> void:
-	if _handle_console_and_debug_hotkeys(event):
-		return
-
 	if event is InputEventKey and event.is_pressed() and not event.is_echo():
 		if is_instance_valid(player_status_hud) and player_status_hud.is_immobilized:
 			if (
@@ -133,85 +124,21 @@ func _input(event: InputEvent) -> void:
 					notification_hud.show_warning_message("Can't sprint", 2.0)
 
 
-## Dispatches console toggle on unchorded Tilde release so Tilde+1..9 chords can fire.
-func _handle_console_and_debug_hotkeys(event: InputEvent) -> bool:
-	var is_tilde_event: bool = false
-	var is_pressed: bool = false
-	if event is InputEventKey:
-		var key_ev: InputEventKey = event as InputEventKey
-		if key_ev.is_echo():
-			return false
-		if (
-			key_ev.physical_keycode in [KEY_QUOTELEFT, KEY_ASCIITILDE]
-			or key_ev.keycode in [KEY_QUOTELEFT, KEY_ASCIITILDE]
-		):
-			is_tilde_event = true
-			is_pressed = key_ev.is_pressed()
-		elif InputMap.has_action(ACTION_CONSOLE) and event.is_action(ACTION_CONSOLE):
-			is_tilde_event = true
-			is_pressed = event.is_pressed()
-
-	if is_tilde_event:
-		# Let press pass through to GestureInputManager so _held_keys tracks Tilde.
-		if is_pressed:
-			_tilde_held = true
-			_tilde_chord_used = false
-			return false
-
-		# On release: open/close console only if no chord was triggered while held.
-		var should_toggle_console: bool = _tilde_held and not _tilde_chord_used
-		_tilde_held = false
-		_tilde_chord_used = false
-		if should_toggle_console and is_debug_allowed:
-			print("UIController: Unchorded console key released. Toggling console.")
-			Events.console_toggle_requested.emit()
-			get_viewport().set_input_as_handled()
-			return true
-		return false
-
-	if not is_debug_allowed:
-		return false
-
-	var is_f3_or_debug_menu: bool = false
-	if InputMap.has_action(ACTION_DEBUG_MENU) and event.is_action_pressed(ACTION_DEBUG_MENU):
-		is_f3_or_debug_menu = true
-	elif event is InputEventKey:
-		var k_ev: InputEventKey = event as InputEventKey
-		if k_ev.is_pressed() and not k_ev.is_echo() and k_ev.keycode == KEY_F3:
-			is_f3_or_debug_menu = true
-
-	if is_f3_or_debug_menu:
-		print("UIController: Debug menu key pressed. Emitting console_toggle_requested.")
-		Events.console_toggle_requested.emit()
-		get_viewport().set_input_as_handled()
-		return true
-
-	return false
-
-
-## Routes debug actions and marks chord consumption when triggered via [GestureInputManager].
-func _on_gesture_action_triggered(action: String, gesture: String) -> void:
-	if gesture in ["chord", "ordered_chord"] and _tilde_held:
-		_tilde_chord_used = true
-
+## Routes debug chord actions triggered via [GestureInputManager].
+func _on_gesture_action_triggered(action: String, _gesture: String) -> void:
 	match action:
 		"debug_toggle_metrics":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> debug_toggle_metrics")
 			Events.metrics_panel_toggle_requested.emit()
 		"debug_toggle_ui":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> debug_toggle_ui")
 			Events.ui_visibility_toggle_requested.emit()
 		"debug_toggle_diagnostics":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> debug_toggle_diagnostics")
 			Events.render_diagnostics_toggle_requested.emit()
 		"debug_toggle_4", "debug_toggle_5", "debug_toggle_6":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> ", action, " (unassigned)")
 		"debug_toggle_7", "debug_toggle_8", "debug_toggle_9":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> ", action, " (unassigned)")
 
 
