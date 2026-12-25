@@ -27,10 +27,10 @@ const DB_CHANGE_EPSILON: float = 0.05
 @onready var sfx_input: LineEdit = %SFXLine
 
 ## Accessibility SFX slider.
-@onready var accesibility_sfx_slider: HSlider = %AccesibilitySFXSlider
+@onready var accessibility_sfx_slider: HSlider = %AccessibilitySFXSlider
 
 ## Accessibility SFX numerical input.
-@onready var accesibility_sfx_input: LineEdit = %AccesibilitySFXLine
+@onready var accessibility_sfx_input: LineEdit = %AccessibilitySFXLine
 
 ## Music bus slider.
 @onready var music_slider: HSlider = %MusicSlider
@@ -180,7 +180,11 @@ func _connect_signals() -> void:
 	print("UI: Connecting Audio Panel signals.")
 	_connect_audio_adjustment(master_slider, master_input, "Master")
 	_connect_audio_adjustment(sfx_slider, sfx_input, "SFX")
-	_connect_audio_adjustment(accesibility_sfx_slider, accesibility_sfx_input, "AccesibilitySFX")
+	_connect_audio_adjustment(
+		accessibility_sfx_slider,
+		accessibility_sfx_input,
+		SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX
+	)
 	_connect_audio_adjustment(music_slider, music_input, "Music")
 	_connect_audio_adjustment(voice_slider, voice_input, "Voice")
 	_connect_audio_adjustment(ambient_slider, ambient_input, "Ambient")
@@ -322,7 +326,11 @@ func _on_external_subtitle_bg_opacity_changed(alpha: float) -> void:
 func _request_preview_subtitle() -> void:
 	if is_instance_valid(enable_subs_toggle) and not enable_subs_toggle.button_pressed:
 		return
-	if is_instance_valid(Events) and Events.has_signal(&"subtitle_requested"):
+	if is_instance_valid(Events) and Events.has_signal(&"subtitle_preview_requested"):
+		Events.subtitle_preview_requested.emit(
+			"Narrator", "This is a preview of dialogue text with current settings.", 2.5
+		)
+	elif is_instance_valid(Events) and Events.has_signal(&"subtitle_requested"):
 		Events.subtitle_requested.emit(
 			"Narrator", "This is a preview of dialogue text with current settings.", 2.5
 		)
@@ -479,7 +487,9 @@ func _load_audio_settings() -> void:
 	_apply_and_set(SettingsSchema.KEY_AUDIO_MASTER, master_slider, master_input)
 	_apply_and_set(SettingsSchema.KEY_AUDIO_SFX, sfx_slider, sfx_input)
 	_apply_and_set(
-		SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX, accesibility_sfx_slider, accesibility_sfx_input
+		SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX,
+		accessibility_sfx_slider,
+		accessibility_sfx_input
 	)
 	_apply_and_set(SettingsSchema.KEY_AUDIO_MUSIC, music_slider, music_input)
 	_apply_and_set(SettingsSchema.KEY_AUDIO_VOICE, voice_slider, voice_input)

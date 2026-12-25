@@ -57,9 +57,9 @@ columns = 3
 
 [node name="MasterLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=695135965]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Master Volume"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -77,9 +77,9 @@ size_flags_stretch_ratio = 1.5
 
 [node name="MusicLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1291749741]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Music Volume"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -97,9 +97,9 @@ size_flags_stretch_ratio = 1.5
 
 [node name="SFXLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=490748844]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "SFX Volume"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -117,9 +117,9 @@ size_flags_stretch_ratio = 1.5
 
 [node name="VoiceLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=957578827]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Voice Volume"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -137,9 +137,9 @@ size_flags_stretch_ratio = 1.5
 
 [node name="AmbientLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1794011502]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Ambient Volume"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -155,20 +155,20 @@ size_flags_horizontal = 3
 value = 100.0
 size_flags_stretch_ratio = 1.5
 
-[node name="AccesibilitySFXLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1100154090]
+[node name="AccessibilitySFXLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1100154090]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Accessibility SFX"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
-[node name="AccesibilitySFXLine" type="LineEdit" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1068325894]
+[node name="AccessibilitySFXLine" type="LineEdit" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=1068325894]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
-[node name="AccesibilitySFXSlider" type="HSlider" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=213352781]
+[node name="AccessibilitySFXSlider" type="HSlider" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/VolumeGrid" unique_id=213352781]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -186,9 +186,9 @@ columns = 3
 
 [node name="EnableSubsLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/SubtitlesQuickGrid" unique_id=3001001003]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Enable Subtitles"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -201,9 +201,9 @@ layout_mode = 2
 
 [node name="SubSizeLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/SubtitlesQuickGrid" unique_id=3001001006]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Subtitle Size"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -223,9 +223,9 @@ size_flags_stretch_ratio = 1.5
 
 [node name="SubBgOpacityLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/SubtitlesQuickGrid" unique_id=3001001009]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Subtitle BG Opacity"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -298,9 +298,9 @@ columns = 3
 
 [node name="MonoAudioLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/HardwareGrid" unique_id=3001001013]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Mono Audio"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -313,9 +313,9 @@ layout_mode = 2
 
 [node name="ProfileLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/HardwareGrid" unique_id=1313088636]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Output Profile"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -332,9 +332,9 @@ clip_text = true
 
 [node name="MuteLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBox/HardwareGrid" unique_id=1461007866]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Mute on Focus Loss"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 

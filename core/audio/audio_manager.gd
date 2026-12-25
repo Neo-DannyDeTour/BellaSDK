@@ -16,20 +16,36 @@ var _active_player_callbacks: Dictionary[Node, Callable] = {}
 var caption_registry: AudioCaptionRegistry = AudioCaptionRegistry.get_default()
 
 
-## Lifecycle initializer configuring process mode and pool reclaim tracking.
+## Lifecycle initializer configuring process mode, pool reclaim tracking, and scene reset hooks.
 func _ready() -> void:
 	print("[AudioManager] AudioManager Autoload initialized.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, _on_scene_changed)
 	if is_instance_valid(AudioPool):
 		if not AudioPool.player_reclaimed.is_connected(_on_pool_player_reclaimed):
 			AudioPool.player_reclaimed.connect(_on_pool_player_reclaimed)
 
 
-## Disconnects pool reclaim listeners when leaving the scene tree.
+## Disconnects global [SceneTree] and pool reclaim listeners when leaving the scene tree.
 func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
 	if is_instance_valid(AudioPool):
 		if AudioPool.player_reclaimed.is_connected(_on_pool_player_reclaimed):
 			AudioPool.player_reclaimed.disconnect(_on_pool_player_reclaimed)
+
+
+## Clears active SFX concurrency state when the [SceneTree] transitions to a new scene.
+func _on_scene_changed() -> void:
+	print("[AudioManager] Scene changed, clearing active SFX concurrency counts.")
+	for player: Node in _active_player_callbacks.keys():
+		_disconnect_player_callback(player)
+	_active_players.clear()
+	_active_player_callbacks.clear()
+	_active_sfx_counts.clear()
 
 
 ## Plays 2D SFX with concurrency limiting and pitch variation.

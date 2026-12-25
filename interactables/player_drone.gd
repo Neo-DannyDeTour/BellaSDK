@@ -11,6 +11,9 @@ extends CharacterBody3D
 ## Mouse look sensitivity factor applied to camera rotations.
 @export var mouse_sensitivity: float = 0.002
 
+## Gamepad right-stick look sensitivity in radians per second at full deflection.
+@export var gamepad_look_sensitivity: float = 2.5
+
 ## Maximum visual banking tilt angle in degrees during lateral movement.
 @export var tilt_angle: float = 15.0
 
@@ -19,6 +22,9 @@ extends CharacterBody3D
 
 ## Tracks whether player currently possesses and controls this drone.
 var is_possessed: bool = false
+
+## Whether vertical camera look input is inverted.
+var invert_y: bool = false
 
 ## Timestamp in seconds of the most recent interaction input event.
 var last_interact_time: float = 0.0
@@ -50,9 +56,43 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	print("PlayerDrone: Initializing drone unit: ", name)
-	camera.current = false
-	drone_hud.hide()
-	interact_comp.interacted.connect(_on_drone_interacted)
+	if is_instance_valid(GlobalSettings):
+		invert_y = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_CONTROLS,
+			SettingsSchema.KEY_INVERT_Y,
+			SettingsSchema.DEFAULT_INVERT_Y
+		)
+		if (
+			GlobalSettings.has_signal(&"setting_changed")
+			and not GlobalSettings.setting_changed.is_connected(_on_setting_changed)
+		):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	if is_instance_valid(camera):
+		camera.current = false
+	if is_instance_valid(drone_hud):
+		drone_hud.hide()
+	if is_instance_valid(interact_comp):
+		interact_comp.interacted.connect(_on_drone_interacted)
+
+
+## Disconnects settings listener when removed from the scene tree.
+func _exit_tree() -> void:
+	if (
+		is_instance_valid(GlobalSettings)
+		and GlobalSettings.has_signal(&"setting_changed")
+		and GlobalSettings.setting_changed.is_connected(_on_setting_changed)
+	):
+		GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+
+
+## Syncs live vertical inversion preference changes from [GlobalSettings].
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if (
+		section == SettingsSchema.SECTION_CONTROLS
+		and key == SettingsSchema.KEY_INVERT_Y
+		and value is bool
+	):
+		invert_y = value as bool
 
 
 ## Handles player interaction signal, initiating drone possession sequence.
@@ -114,11 +154,28 @@ func _handle_mouse_look(event: InputEventMouseMotion) -> void:
 	if absf(event.relative.x) > 10.0 or absf(event.relative.y) > 10.0:
 		print("PlayerDrone: Mouse motion detected. Moving camera.")
 
-	rotate_y(-event.relative.x * mouse_sensitivity)
+	_apply_look_radians(event.relative.x * mouse_sensitivity, event.relative.y * mouse_sensitivity)
 
-	camera_pitch = clampf(camera_pitch - event.relative.y * mouse_sensitivity, -1.5, 1.5)
-	camera.transform.basis = Basis()
-	camera.rotate_x(camera_pitch)
+
+## Applies right-stick look rotation using radial deadzone and nonlinear response curve.
+func apply_stick_look(raw_stick: Vector2, delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var curved: Vector2 = CameraController.evaluate_stick_vector(raw_stick)
+	if curved.is_zero_approx():
+		return
+	var step_rad: float = gamepad_look_sensitivity * delta
+	_apply_look_radians(curved.x * step_rad, curved.y * step_rad)
+
+
+## Applies yaw and clamped pitch deltas in radians honoring [member invert_y].
+func _apply_look_radians(yaw_rad: float, pitch_rad: float) -> void:
+	var y_multiplier: float = -1.0 if invert_y else 1.0
+	rotate_y(-yaw_rad)
+	camera_pitch = clampf(camera_pitch - (pitch_rad * y_multiplier), -1.5, 1.5)
+	if is_instance_valid(camera):
+		camera.transform.basis = Basis()
+		camera.rotate_x(camera_pitch)
 
 
 ## Evaluates time difference between interact presses to trigger detachment.
@@ -139,6 +196,11 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
+	var joypad_id: int = 0
+	var input_helper: Node = get_node_or_null("/root/InputHelper")
+	if is_instance_valid(input_helper) and input_helper.has_method(&"get_active_joypad_id"):
+		joypad_id = int(input_helper.call(&"get_active_joypad_id"))
+	apply_stick_look(CameraController.poll_right_stick(joypad_id), delta)
 	_process_movement(delta)
 
 

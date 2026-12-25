@@ -39,6 +39,9 @@ const FONT_REGISTRY: Array[Dictionary] = [
 	{"id": "super_funky", "name": "Super Funky", "path": "res://assets/fonts/Super Funky.ttf"}
 ]
 
+## Font ID providing complete Cyrillic, Spanish diacritic, and punctuation fallback coverage.
+const FALLBACK_FONT_ID: String = "dyslexic"
+
 ## Preloaded font resources mapped by internal font ID.
 const FONT_RESOURCES: Dictionary[String, Font] = {
 	"kramola": preload("res://assets/fonts/kramola/Kramola.otf"),
@@ -124,6 +127,9 @@ var _focus_muted: bool = false
 
 ## Stores the user's Master bus mute state prior to focus loss so it is preserved on focus return.
 var _pre_focus_master_muted: bool = false
+
+## Cached runtime font resources wrapped with the shared fallback chain.
+var _resolved_font_cache: Dictionary[String, Font] = {}
 
 
 ## Populates the internal [ConfigFile] before other autoloads read from it.
@@ -296,15 +302,37 @@ func get_font_path(font_id: String) -> String:
 	return ""
 
 
-## Returns the preloaded [Font] resource for the given font identifier.
+## Returns the preloaded [Font] resource for the given font identifier with shared fallbacks.
 func get_font_resource(font_id: String) -> Font:
 	print("GlobalSettings: Loading font resource for -> ", font_id)
+	if _resolved_font_cache.has(font_id):
+		return _resolved_font_cache[font_id]
+
 	if FONT_RESOURCES.has(font_id):
-		return FONT_RESOURCES[font_id]
+		var base_font: Font = FONT_RESOURCES[font_id]
+		var resolved_font: Font = _wrap_with_fallback(font_id, base_font)
+		_resolved_font_cache[font_id] = resolved_font
+		return resolved_font
+
 	var path: String = get_font_path(font_id)
 	if not path.is_empty():
 		push_warning("GlobalSettings: Font resource not preloaded for: " + font_id)
 	return null
+
+
+## Wraps [param base_font] in a [FontVariation] backed by the shared fallback font chain.
+func _wrap_with_fallback(font_id: String, base_font: Font) -> Font:
+	if not is_instance_valid(base_font):
+		return base_font
+	if font_id == FALLBACK_FONT_ID or not FONT_RESOURCES.has(FALLBACK_FONT_ID):
+		return base_font
+	var fallback_font: Font = FONT_RESOURCES[FALLBACK_FONT_ID]
+	if not is_instance_valid(fallback_font) or fallback_font == base_font:
+		return base_font
+	var variation: FontVariation = FontVariation.new()
+	variation.base_font = base_font
+	variation.fallbacks = [fallback_font]
+	return variation
 
 
 ## Retrieves a boolean setting from the cached config file.
@@ -405,6 +433,15 @@ func migrate_legacy_settings() -> bool:
 			SettingsSchema.KEY_MONO_AUDIO,
 			SettingsSchema.SECTION_AUDIO,
 			SettingsSchema.KEY_MONO_AUDIO
+		)
+		or migrated
+	)
+	migrated = (
+		_migrate_legacy_float_key(
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX,
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX
 		)
 		or migrated
 	)
@@ -701,6 +738,26 @@ func _migrate_legacy_mode_string_key(
 		return false
 	var mode_str: String = (raw_val as String).strip_edges().to_lower()
 	config.set_value(new_section, new_key, mode_str == "toggle")
+	config.erase_section_key(old_section, old_key)
+	return true
+
+
+## Migrates a legacy numeric key to a canonical float key when the canonical key is absent.
+func _migrate_legacy_float_key(
+	old_section: String, old_key: String, new_section: String, new_key: String
+) -> bool:
+	if not config.has_section_key(old_section, old_key):
+		return false
+	if config.has_section_key(new_section, new_key):
+		return false
+	var raw_val: Variant = config.get_value(old_section, old_key)
+	if raw_val is float:
+		config.set_value(new_section, new_key, raw_val as float)
+	elif raw_val is int:
+		var int_val: int = raw_val
+		config.set_value(new_section, new_key, float(int_val))
+	else:
+		return false
 	config.erase_section_key(old_section, old_key)
 	return true
 

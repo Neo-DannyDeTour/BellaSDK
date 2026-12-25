@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 
 // Screen texture sampled for glass block refraction.
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 // Number of glass blocks along U and V axes.
 uniform vec2 tiles = vec2(8.0, 8.0);
 // Refraction offset strength across each block.

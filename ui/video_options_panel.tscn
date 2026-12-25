@@ -48,6 +48,7 @@ theme_override_constants/separation = 20
 [node name="SettingsScroll" type="ScrollContainer" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1317596003]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
 size_flags_vertical = 3
 follow_focus = true
 horizontal_scroll_mode = 0
@@ -213,15 +214,14 @@ columns = 3
 
 [node name="PresetLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=547067975]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Quality Preset"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="Control" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=67444453]
 layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="PresetButtons" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=48319492]
 layout_mode = 2
@@ -266,15 +266,14 @@ clip_text = true
 
 [node name="ShadowsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1015290028]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Shadow Quality"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="Control8" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1531297571]
 layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="ShadowButtons" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=853344946]
 layout_mode = 2
@@ -319,9 +318,9 @@ clip_text = true
 
 [node name="ShadowFilterLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=71974996]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Shadow Softness"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -371,9 +370,9 @@ clip_text = true
 
 [node name="VRSLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=179240691]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "VRS"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -390,9 +389,9 @@ clip_text = true
 
 [node name="TextureFilterLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1554393431]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Texture Filtering"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -442,15 +441,14 @@ clip_text = true
 
 [node name="AntiAliasingLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=860707510]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Anti-Aliasing"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="Control7" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=489964209]
 layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="AAOptionButton" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1857323152]
 unique_name_in_owner = true
@@ -462,15 +460,14 @@ clip_text = true
 
 [node name="FSRLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1851803750]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "FSR Mode"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="Control5" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=2136741594]
 layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="FSRButtons" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=672198012]
 layout_mode = 2
@@ -515,15 +512,14 @@ clip_text = true
 
 [node name="AnisotropyLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1742282786]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Anisotropy"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="Control17" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1162151225]
 layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="AnisotropyOptionButton" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=747000614]
 unique_name_in_owner = true
@@ -535,14 +531,15 @@ clip_text = true
 
 [node name="PositionalShadowDistanceLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1484192352]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Positional Shadow Distance"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="PositionalShadowDistanceLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1411743517]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="PositionalShadowDistanceSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1781612998]
@@ -553,14 +550,15 @@ size_flags_stretch_ratio = 1.25
 
 [node name="DirectionalShadowDistanceLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=278514928]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Directional Shadow Distance"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="DirectionalShadowDistanceLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1061351841]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="DirectionalShadowDistanceSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=2082032383]
@@ -571,14 +569,15 @@ size_flags_stretch_ratio = 1.25
 
 [node name="ResolutionScaleLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=530762364]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Resolution Scale"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="ResolutionScaleLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=448042651]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="ResolutionScaleSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1582536229]
@@ -589,16 +588,16 @@ size_flags_stretch_ratio = 1.25
 
 [node name="MeshLODLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1866016364]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Mesh LOD"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="MeshLODLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=705759171]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="MeshLODSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=264400079]
 unique_name_in_owner = true
@@ -608,9 +607,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="OcclusionCullingLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=851433635]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Occlusion Culling"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -623,9 +622,9 @@ layout_mode = 2
 
 [node name="DynamicShadowsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=793247794]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Dynamic Light Shadows"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -638,9 +637,9 @@ layout_mode = 2
 
 [node name="ContactShadowsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1793247795]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Contact Shadows"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -663,14 +662,15 @@ columns = 3
 
 [node name="ExposureLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=756712975]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Exposure"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="ExposureLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1136919533]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="ExposureSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1505731038]
@@ -716,14 +716,15 @@ size_flags_horizontal = 3
 
 [node name="DoFLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1730690319]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Depth of Field"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="DoFLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1654277112]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="DoFSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1372548942]
@@ -734,14 +735,15 @@ size_flags_stretch_ratio = 1.25
 
 [node name="MotionBlurLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1986424154]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Motion Blur"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="MotionBlurLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1613794956]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="MotionBlurSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=304082645]
@@ -752,9 +754,9 @@ size_flags_stretch_ratio = 1.25
 
 [node name="LensDirtLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1986424155]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Lens Dirt"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -768,14 +770,15 @@ size_flags_horizontal = 3
 
 [node name="LensDirtIntensityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1986424156]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Lens Dirt Intensity"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
 [node name="LensDirtLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1613794957]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="LensDirtSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=304082646]
@@ -1046,9 +1049,9 @@ clip_text = true
 
 [node name="GlowLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1535427844]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Glow"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -1098,9 +1101,9 @@ clip_text = true
 
 [node name="CloudsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1535427845]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Clouds"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -1161,9 +1164,9 @@ columns = 2
 
 [node name="GPUAdapterLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/HardwareSection/GridContainer" unique_id=613857809]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Graphics Card"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -1177,9 +1180,9 @@ clip_text = true
 
 [node name="RendererLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/HardwareSection/GridContainer" unique_id=1428352236]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Renderer"
 custom_minimum_size = Vector2(140, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.85
 autowrap_mode = 3
 
@@ -1217,9 +1220,10 @@ clip_text = true
 
 [node name="VideoDioramaSocket" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=624873472]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(640, 480)
+custom_minimum_size = Vector2(440, 360)
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.75
 
 [node name="VideoDioramaDisplay" type="TextureRect" parent="MarginContainer/VBoxContainer/HBoxContainer/VideoDioramaSocket" unique_id=773026466]
 layout_mode = 1
