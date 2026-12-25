@@ -63,7 +63,7 @@ uniform float foam_distance : hint_range(0.0, 5.0) = 0.35;
 uniform float crest_foam_threshold : hint_range(0.0, 2.0) = 0.65;
 
 // --- Screen & Depth Textures ---
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 
 // --- Shared Wave Direction Constants (Synced with CPU water_body.gd) ---

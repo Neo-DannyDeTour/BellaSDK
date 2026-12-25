@@ -353,7 +353,7 @@ func _is_text_input_focused() -> bool:
 	if not is_instance_valid(vp):
 		return false
 	var owner: Control = vp.gui_get_focus_owner()
-	if not is_instance_valid(owner):
+	if not is_instance_valid(owner) or not owner.is_visible_in_tree():
 		return false
 	return owner is LineEdit or owner is TextEdit
 

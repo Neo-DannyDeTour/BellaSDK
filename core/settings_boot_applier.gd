@@ -117,7 +117,7 @@ static func apply_audio_settings(config: ConfigFile) -> void:
 	apply_output_profile(profile_idx)
 
 
-## Restores High Contrast UI and overlay state through [param events_bus].
+## Restores the saved high-contrast UI toggle from [param config] through [param events_bus].
 static func apply_high_contrast(config: ConfigFile, events_bus: Node) -> bool:
 	var enabled: bool = _get_config_bool(
 		config,

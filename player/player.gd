@@ -323,6 +323,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		interaction_component.process_unhandled_input(event)
 
 
+## Polls gamepad right-stick look axes each frame when player camera input is active.
+func _process(delta: float) -> void:
+	if _is_input_blocked() or is_terminal_locked:
+		return
+
+	if not is_instance_valid(camera_controller) or not is_instance_valid(interaction_component):
+		return
+
+	var joypad_id: int = 0
+	var input_helper: Node = get_node_or_null("/root/InputHelper")
+	if is_instance_valid(input_helper) and input_helper.has_method(&"get_active_joypad_id"):
+		joypad_id = int(input_helper.call(&"get_active_joypad_id"))
+
+	var raw_stick: Vector2 = CameraController.poll_right_stick(joypad_id)
+	camera_controller.handle_stick_input(
+		raw_stick,
+		delta,
+		interaction_component.is_in_terminal_mode,
+		interaction_component.is_heavy_lifting,
+		interaction_component.heavy_lift_yaw_base,
+		terminal_mouse_sensitivity_scale
+	)
+
+
 ## Executes physics processing, locomotion, and surface detection.
 func _physics_process(delta: float) -> void:
 	var in_terminal_state: bool = (

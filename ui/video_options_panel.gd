@@ -178,10 +178,15 @@ func _on_restart_dialog_confirmed() -> void:
 	get_tree().quit()
 
 
-## Adapts diorama preview socket sizing for compact viewports such as 640x480.
+## Adapts diorama preview socket sizing for compact and 1280x780 viewports.
 func _on_panel_resized() -> void:
 	if not is_instance_valid(diorama_socket):
 		return
 	var compact: bool = size.x < 760.0 or size.y < 520.0
 	diorama_socket.visible = not compact
-	diorama_socket.custom_minimum_size = Vector2.ZERO if compact else Vector2(640.0, 480.0)
+	if compact:
+		diorama_socket.custom_minimum_size = Vector2.ZERO
+		return
+	var target_width: float = clampf(size.x * 0.36, 360.0, 560.0)
+	var target_height: float = clampf(size.y * 0.65, 320.0, 480.0)
+	diorama_socket.custom_minimum_size = Vector2(target_width, target_height)
