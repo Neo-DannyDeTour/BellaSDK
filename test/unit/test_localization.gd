@@ -524,6 +524,20 @@ func test_chapter_screen_localizes_and_refreshes_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
 	var screen: ChapterScreen = CHAPTER_SCREEN_SCENE.instantiate() as ChapterScreen
 	assert_not_null(screen)
+	if screen == null:
+		return
+	var sandbox_chapter: ChapterData = null
+	for chapter: ChapterData in screen.chapters:
+		if chapter != null and chapter.chapter_name == "Gameplay Sandbox":
+			sandbox_chapter = chapter.duplicate() as ChapterData
+			sandbox_chapter.requires_full_production_assets = false
+			break
+	assert_not_null(sandbox_chapter, "menu_chapter_screen.tscn should define Gameplay Sandbox")
+	if sandbox_chapter == null:
+		screen.free()
+		return
+	var localized_chapters: Array[ChapterData] = [sandbox_chapter]
+	screen.chapters = localized_chapters
 	add_child_autofree(screen)
 
 	assert_eq(screen.desc_title.text, "Gameplay Sandbox")
