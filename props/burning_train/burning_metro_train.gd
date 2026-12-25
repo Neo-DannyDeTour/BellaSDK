@@ -55,16 +55,29 @@ func _ready() -> void:
 	_resolve_nodes()
 	_rest_pos = train_body.position if is_instance_valid(train_body) else position
 	_set_active_visuals(false)
+	if is_instance_valid(Events):
+		Utilities.safe_connect(
+			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+		)
 
 
 ## Cleans up active passby tweens when removed from the scene tree.
 func _exit_tree() -> void:
+	if (
+		is_instance_valid(Events)
+		and Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled)
+	):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 	Utilities.safe_kill_tween(_travel_tween)
 
 
 ## Updates organic fire light flicker while the train is actively passing.
 func _process(delta: float) -> void:
 	if not _is_running:
+		set_process(false)
+		return
+	if not _is_strobe_allowed():
+		_apply_steady_fire_lights()
 		set_process(false)
 		return
 	_flicker_time += delta
@@ -90,7 +103,11 @@ func launch_train(duration: float = -1.0) -> void:
 	_flicker_time = 0.0
 
 	_set_active_visuals(true)
-	set_process(not fire_lights.is_empty())
+	if _is_strobe_allowed():
+		set_process(not fire_lights.is_empty())
+	else:
+		_apply_steady_fire_lights()
+		set_process(false)
 
 	if is_instance_valid(passby_audio) and passby_audio.stream != null:
 		passby_audio.play()
@@ -155,3 +172,33 @@ func _finish_passby(mover: Node3D) -> void:
 		mover.position = _rest_pos
 	print("BurningMetroTrain: Passby completed -> ", name)
 	train_passed.emit()
+
+
+## Updates active fire light flicker state when photosensitivity mode toggles live.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	if not _is_running:
+		return
+	if _is_strobe_allowed():
+		set_process(not fire_lights.is_empty())
+	else:
+		_apply_steady_fire_lights()
+		set_process(false)
+
+
+## Applies steady clamped fire light energy across all train fire lights.
+func _apply_steady_fire_lights() -> void:
+	var safe_energy: float = (
+		VisualSafetyManager.clamp_flash_energy(BASE_LIGHT_ENERGY)
+		if is_instance_valid(VisualSafetyManager)
+		else BASE_LIGHT_ENERGY
+	)
+	for light: OmniLight3D in fire_lights:
+		if is_instance_valid(light):
+			light.light_energy = safe_energy
+
+
+## Returns true when [VisualSafetyManager] permits fire light flicker.
+func _is_strobe_allowed() -> bool:
+	return (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)

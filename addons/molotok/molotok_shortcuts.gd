@@ -29,6 +29,8 @@ const ACTION_ORDER: Array[StringName] = [
 	&"toggle_texture_lock",
 	&"save_prefab",
 	&"drop_to_floor",
+	&"pick_work_plane",
+	&"reset_work_plane",
 ]
 
 ## Default configuration file path for persisted shortcut bindings.
@@ -304,6 +306,22 @@ func reset_defaults() -> void:
 			"ctrl": true,
 			"shift": false,
 			"alt": false,
+		},
+		&"pick_work_plane":
+		{
+			"label": "Pick Work Plane",
+			"keycode": int(KEY_Q),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"reset_work_plane":
+		{
+			"label": "Reset Work Plane",
+			"keycode": int(KEY_Q),
+			"ctrl": false,
+			"shift": true,
+			"alt": true,
 		},
 	}
 
