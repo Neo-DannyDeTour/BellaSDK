@@ -505,7 +505,8 @@ func _input(event: InputEvent) -> void:
 			max_mouse_speed = current_speed
 
 	var is_joy_b_cancel: bool = _is_joypad_b_pressed(event)
-	if event.is_action_pressed("ui_cancel") or is_joy_b_cancel:
+	var is_exit_press: bool = event.is_action_pressed(&"exit") and not event.is_echo()
+	if event.is_action_pressed(&"ui_cancel") or is_joy_b_cancel or is_exit_press:
 		if not visible:
 			return
 
@@ -523,7 +524,7 @@ func _input(event: InputEvent) -> void:
 		):
 			var ctrl_panel: ControlsPanel = options_router.controls_panel as ControlsPanel
 			if ctrl_panel.is_remapping:
-				if is_joy_b_cancel:
+				if not _is_escape_key_pressed(event):
 					return
 				print("UI: Cancel input caught -> Canceling active control remapping.")
 				ctrl_panel.cancel_remapping()
@@ -578,3 +579,13 @@ func _is_joypad_b_pressed(event: InputEvent) -> bool:
 		var joy_btn: InputEventJoypadButton = event
 		return joy_btn.is_pressed() and joy_btn.button_index == JOY_BUTTON_B
 	return false
+
+
+## Returns true when [param event] is a non-echo keyboard Escape press.
+func _is_escape_key_pressed(event: InputEvent) -> bool:
+	if not (event is InputEventKey):
+		return false
+	var key_event: InputEventKey = event as InputEventKey
+	if not key_event.is_pressed() or key_event.is_echo():
+		return false
+	return key_event.keycode == KEY_ESCAPE or key_event.physical_keycode == KEY_ESCAPE

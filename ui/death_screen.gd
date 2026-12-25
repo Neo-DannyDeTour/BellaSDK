@@ -336,7 +336,7 @@ func _exit_tree() -> void:
 
 
 ## Handles skip inputs via mouse, keyboard confirm/cancel, or gamepad when permitted,
-## and consumes ui_cancel whenever the death screen is active.
+## and consumes ui_cancel and exit whenever the death screen is active.
 func _input(event: InputEvent) -> void:
 	var is_active: bool = (
 		visible or _is_dead or _skip_allowed or _recovery_menu_shown or _transition_started
@@ -344,21 +344,28 @@ func _input(event: InputEvent) -> void:
 	if not is_active:
 		return
 
+	var is_cancel_or_exit: bool = (
+		event.is_action_pressed(&"ui_cancel", true) or event.is_action_pressed(&"exit", true)
+	)
 	if not _skip_allowed or _recovery_menu_shown or _transition_started:
-		if event.is_action_pressed(&"ui_cancel", true):
+		if is_cancel_or_exit:
 			var vp: Viewport = get_viewport()
 			if is_instance_valid(vp):
 				vp.set_input_as_handled()
 		return
 
-	if event.is_action_pressed(&"ui_cancel", true) and event.is_echo():
+	if is_cancel_or_exit and event.is_echo():
 		var vp: Viewport = get_viewport()
 		if is_instance_valid(vp):
 			vp.set_input_as_handled()
 		return
 
 	var should_skip: bool = false
-	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"ui_cancel"):
+	if (
+		event.is_action_pressed(&"ui_accept")
+		or event.is_action_pressed(&"ui_cancel")
+		or event.is_action_pressed(&"exit")
+	):
 		should_skip = true
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
