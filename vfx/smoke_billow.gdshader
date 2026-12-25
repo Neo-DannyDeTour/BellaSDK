@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_disabled;
 
+#include "res://shaders/noise3d_common.gdshaderinc"
+
 // Per-instance uniforms mutated via set_instance_shader_parameter() without material duplication.
 instance uniform float expansion_scale : hint_range(0.1, 2.0) = 1.0;
 instance uniform float heat_intensity : hint_range(0.0, 4.0) = 1.0;
@@ -20,46 +22,6 @@ uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nea
 
 varying float v_lifetime_ratio;
 varying float v_seed;
-
-float hash31(vec3 p) {
-	p = fract(p * vec3(443.897, 441.423, 437.195));
-	p += dot(p, p.yzx + 19.19);
-	return fract((p.x + p.y) * p.z);
-}
-
-float value_noise3d(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	vec3 u = f * f * (3.0 - 2.0 * f);
-
-	float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
-	float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-	float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-	float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-	float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-	float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-	float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-	float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-
-	float nx00 = mix(n000, n100, u.x);
-	float nx10 = mix(n010, n110, u.x);
-	float nx01 = mix(n001, n101, u.x);
-	float nx11 = mix(n011, n111, u.x);
-
-	return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
-}
-
-float fbm3(vec3 p) {
-	float total = 0.0;
-	float amp = 0.5;
-	vec3 shift = vec3(17.3, 29.1, 11.7);
-	for (int i = 0; i < 3; i++) {
-		total += value_noise3d(p) * amp;
-		p = p * 2.02 + shift;
-		amp *= 0.5;
-	}
-	return total;
-}
 
 void vertex() {
 	v_lifetime_ratio = clamp(INSTANCE_CUSTOM.y + erosion_offset, 0.0, 1.0);
@@ -103,8 +65,8 @@ void fragment() {
 	float sphere_z = sqrt(max(0.0, 1.0 - r * r));
 	vec3 sample_pos = vec3(p * noise_frequency, sphere_z * 1.2 + v_seed - TIME * scroll_speed);
 
-	float n_base = fbm3(sample_pos);
-	float n_detail = fbm3(sample_pos * 1.85 + vec3(n_base * 1.4));
+	float n_base = fbm3d(sample_pos, 2.02, vec3(17.3, 29.1, 11.7));
+	float n_detail = fbm3d(sample_pos * 1.85 + vec3(n_base * 1.4), 2.02, vec3(17.3, 29.1, 11.7));
 	float cauliflower = mix(n_base, n_detail, 0.55);
 
 	// Warp silhouette perimeter with cauliflower lobes (solid core, billowy rim).
@@ -121,8 +83,8 @@ void fragment() {
 
 	// Finite-difference normal perturbation over the view-space hemisphere.
 	float eps = 0.09;
-	float nx = fbm3(sample_pos + vec3(eps, 0.0, 0.0)) - cauliflower;
-	float ny = fbm3(sample_pos + vec3(0.0, eps, 0.0)) - cauliflower;
+	float nx = fbm3d(sample_pos + vec3(eps, 0.0, 0.0), 2.02, vec3(17.3, 29.1, 11.7)) - cauliflower;
+	float ny = fbm3d(sample_pos + vec3(0.0, eps, 0.0), 2.02, vec3(17.3, 29.1, 11.7)) - cauliflower;
 	vec2 norm_xy = p * 0.85 + vec2(nx, -ny) * 1.65;
 	float norm_z = sqrt(max(0.08, 1.0 - dot(norm_xy, norm_xy)));
 	NORMAL = normalize(vec3(norm_xy, norm_z));

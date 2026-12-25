@@ -2,7 +2,7 @@
 
 Defines the project layout of BellaSDK (**Godot 4.8** via `.godot-version` / Forward Plus / Jolt Physics).
 
-- **Engine Version Parity**: `.godot-version` (`4.8-stable`) is the single source of truth for CI (`.github/actions/setup-godot-env/action.yml`) and local tooling. `project.godot` declares `config/features` `"4.8"` and `"Forward Plus"`, along with `3d/physics_engine="Jolt Physics"`. `.github/workflows/code-quality.yml` enforces version parity between `.godot-version` and `project.godot` on every push and pull request.
+- **Engine Version Parity**: `.godot-version` (`4.8-stable`) is the single source of truth for CI (`.github/actions/setup-godot-env/action.yml`) and local tooling. `project.godot` declares `config/features` `"4.8"` and `"Forward Plus"`, along with `3d/physics_engine="Jolt Physics"`. `.github/workflows/code-quality.yml` runs `tools/scripts/check_godot_version_sync.py` to enforce version parity across `.godot-version`, `project.godot`, and docs on every push and pull request.
 - **Automated Drift Gate**: Tracked paths, top-level directories, and active `assets/` subdirectories in this document are verified automatically by `tools/scripts/check_docs_drift.py` in `.github/workflows/code-quality.yml`.
 
 ---
@@ -47,7 +47,7 @@ BellaSDK/
 - **`docs/`**: Curated project documentation (`docs/DIRECTORY_STRUCTURE.md`, `docs/ci_audit_report.md`, `docs/molotok_source2_roadmap.md`, `docs/audit/`, `docs/specs/`).
 - **`levels/`**: Playable level scenes, chunks, and fresh-clone starter/fallback scenes (`levels/fallback_blockout.tscn`, `levels/sdk_starter.tscn`).
 - **`prefabs/`**: Modular level kit on a 1m grid (204 `.tscn` scenes total; physics layer 1, mask 0, convex collision only, render layer 1, <= 1200 tris):
-  - **64 prefabs** use `MolotokBrush` (`addons/molotok/molotok_brush.gd`, extending `StaticBody3D`) with inline `ArrayMesh` B-Rep geometry (migrated via `tools/convert_prefabs_to_molotok_brush.gd`).
+  - **64 prefabs** use `MolotokBrush` (`addons/molotok/molotok_brush.gd`, extending `StaticBody3D`) with inline `ArrayMesh` B-Rep geometry.
   - **140 prefabs** use standard `StaticBody3D` kit scenes.
   - Subfolders: `prefabs/materials/` (shared world-triplanar `.tres`), `prefabs/primitives/`, `prefabs/architecture/`, `prefabs/stairs/`, `prefabs/openings/`, `prefabs/mep/`, `prefabs/vertical/`, `prefabs/rails/`, `prefabs/gothic/`, `prefabs/medieval/`.
   - Generators: `tools/blender/prefabs/`. Source GLBs are distributed in the external bundle (see [External / Gitignored Paths](#external--gitignored-paths)).

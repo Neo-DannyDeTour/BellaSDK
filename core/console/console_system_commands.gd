@@ -441,10 +441,7 @@ func _cmd_checkpoint(_args: PackedStringArray) -> void:
 		return
 
 	var target_pos: Vector3 = SaveManager.last_checkpoint_pos + Vector3(0.0, 0.5, 0.0)
-	if Events.has_signal(&"teleport_requested"):
-		Events.teleport_requested.emit(target_pos)
-	else:
-		player.global_position = target_pos
+	Events.teleport_requested.emit(target_pos)
 	context.write("Teleported to checkpoint at " + str(target_pos), "green")
 
 

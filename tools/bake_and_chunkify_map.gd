@@ -705,7 +705,7 @@ class MapBaker:
 	## Nullifies stored [Node] properties pointing outside [param root] before packing.
 	func _sanitize_external_node_refs(root: Node, current: Node) -> void:
 		if current != root and not current.scene_file_path.is_empty():
-			_strip_subscene_persistent_signals(current)
+			SceneBakeUtils.strip_subscene_persistent_signals(current)
 
 		var props: Array[Dictionary] = current.get_property_list()
 		for prop: Dictionary in props:
@@ -750,36 +750,6 @@ class MapBaker:
 		var children: Array[Node] = current.get_children()
 		for child: Node in children:
 			_sanitize_external_node_refs(root, child)
-
-	## Disconnects persistent internal signal connections on instanced sub-scene roots.
-	func _strip_subscene_persistent_signals(sub_root: Node) -> void:
-		var signals: Array[Dictionary] = sub_root.get_signal_list()
-		for sig_dict: Dictionary in signals:
-			var raw_sig: Variant = sig_dict.get("name", "")
-			var sig_str: String = ""
-			if raw_sig is String:
-				sig_str = raw_sig
-			elif raw_sig is StringName:
-				var sn: StringName = raw_sig
-				sig_str = String(sn)
-			if sig_str.is_empty():
-				continue
-			var sig_name: StringName = StringName(sig_str)
-			var conns: Array[Dictionary] = sub_root.get_signal_connection_list(sig_name)
-			for conn: Dictionary in conns:
-				var raw_flags: Variant = conn.get("flags", 0)
-				var flags: int = raw_flags if raw_flags is int else 0
-				if (flags & Object.CONNECT_PERSIST) == 0:
-					continue
-				var raw_cb: Variant = conn.get("callable", Callable())
-				if not (raw_cb is Callable):
-					continue
-				var cb: Callable = raw_cb
-				var target: Object = cb.get_object()
-				if target is Node:
-					var target_node: Node = target
-					if target_node == sub_root or target_node.owner == sub_root:
-						sub_root.disconnect(sig_name, cb)
 
 	## Reparents [param node] to [param new_parent] and sets owner to [param new_root].
 	func _move_node(node: Node, new_parent: Node, old_root: Node, new_root: Node) -> void:
