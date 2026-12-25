@@ -10,6 +10,17 @@ var _player: Node3D = null
 var _target_portal: Area3D = null
 
 
+## Creates a non-empty silent [AudioStreamWAV] so playback does not race to finish immediately.
+static func _make_dummy_wav() -> AudioStreamWAV:
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var pcm: PackedByteArray = PackedByteArray()
+	pcm.resize(22050 * 2)
+	wav.data = pcm
+	return wav
+
+
 ## Prepares test nodes and wiring before each test execution.
 func before_each() -> void:
 	print("TestTeleport: Setting up test environment.")
@@ -17,8 +28,7 @@ func before_each() -> void:
 
 	var portal_sound: AudioStreamPlayer = AudioStreamPlayer.new()
 	portal_sound.name = "AudioStreamPlayer"
-	var dummy_stream: AudioStreamWAV = AudioStreamWAV.new()
-	portal_sound.stream = dummy_stream
+	portal_sound.stream = _make_dummy_wav()
 	_teleport.add_child(portal_sound)
 	_teleport.portal_sound = portal_sound
 	add_child_autoqfree(_teleport)
@@ -113,7 +123,7 @@ func test_mutually_linked_portals_suppress_retrigger_until_exit() -> void:
 	var portal_a: Teleport = Teleport.new()
 	portal_a.name = "PortalA"
 	var sound_a: AudioStreamPlayer = AudioStreamPlayer.new()
-	sound_a.stream = AudioStreamWAV.new()
+	sound_a.stream = _make_dummy_wav()
 	portal_a.add_child(sound_a)
 	portal_a.portal_sound = sound_a
 	add_child_autoqfree(portal_a)
@@ -122,7 +132,7 @@ func test_mutually_linked_portals_suppress_retrigger_until_exit() -> void:
 	var portal_b: Teleport = Teleport.new()
 	portal_b.name = "PortalB"
 	var sound_b: AudioStreamPlayer = AudioStreamPlayer.new()
-	sound_b.stream = AudioStreamWAV.new()
+	sound_b.stream = _make_dummy_wav()
 	portal_b.add_child(sound_b)
 	portal_b.portal_sound = sound_b
 	add_child_autoqfree(portal_b)

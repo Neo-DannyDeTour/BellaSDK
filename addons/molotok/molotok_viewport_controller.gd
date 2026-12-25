@@ -157,7 +157,13 @@ func handle_3d_gui_input(
 		if mb.button_index != MOUSE_BUTTON_RIGHT:
 			return EditorPlugin.AFTER_GUI_INPUT_PASS
 		if mb.pressed:
-			if has_active_drag or mb.ctrl_pressed or mb.alt_pressed or mb.meta_pressed:
+			if (
+				has_active_drag
+				or mb.ctrl_pressed
+				or mb.shift_pressed
+				or mb.alt_pressed
+				or mb.meta_pressed
+			):
 				return EditorPlugin.AFTER_GUI_INPUT_PASS
 			_rmb_down = true
 			_rmb_dragging = false

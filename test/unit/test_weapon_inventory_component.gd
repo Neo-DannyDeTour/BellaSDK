@@ -319,3 +319,67 @@ func test_weapon_next_and_prev_default_actions() -> void:
 
 	assert_true(next_has_wheel_down, "weapon_next should default to MOUSE_BUTTON_WHEEL_DOWN.")
 	assert_true(prev_has_wheel_up, "weapon_prev should default to MOUSE_BUTTON_WHEEL_UP.")
+
+
+## Verifies terminal mode blocks weapon cycling and cancels any pending slot preview on entry.
+func test_terminal_mode_blocks_cycling_and_cancels_pending_preview() -> void:
+	inventory.fast_weapon_switch = false
+	inventory.register_weapon(mock_weapon_1)
+	inventory.register_weapon(mock_weapon_2)
+	inventory.select_slot(0)
+	inventory.select_next_weapon()
+	assert_eq(inventory.pending_slot_index, 1, "Pending slot preview should be active.")
+	assert_false(inventory.is_weapon_cycling_blocked(), "Cycling should start unblocked.")
+
+	Events.terminal_mode_toggled.emit(true)
+	assert_true(inventory.is_weapon_cycling_blocked(), "Terminal mode must block weapon cycling.")
+	assert_eq(
+		inventory.pending_slot_index,
+		-1,
+		"Entering terminal mode must cancel any pending weapon slot preview."
+	)
+	assert_eq(inventory.current_slot_index, 0, "Active weapon must remain unchanged on entry.")
+
+	Events.terminal_mode_toggled.emit(false)
+	assert_false(
+		inventory.is_weapon_cycling_blocked(), "Exiting terminal mode must restore weapon cycling."
+	)
+
+
+## Verifies blocked weapon cycling drains slot hotkeys, next/prev, and last-weapon buffers.
+func test_terminal_mode_drains_buffered_slot_and_cycling_actions() -> void:
+	inventory.fast_weapon_switch = true
+	inventory.register_weapon(mock_weapon_1)
+	inventory.register_weapon(mock_weapon_2)
+	inventory.select_slot(0)
+	assert_eq(inventory.current_slot_index, 0, "Slot 0 should be active.")
+	assert_eq(inventory.previous_slot_index, 1, "Previous slot should be 1.")
+
+	Events.terminal_mode_toggled.emit(true)
+	GestureInputManager._dispatch_action(WeaponInventoryComponent.SLOT_ACTIONS[1], "single_tap")
+	GestureInputManager._dispatch_action(WeaponInventoryComponent.WEAPON_NEXT_ACTION, "single_tap")
+	GestureInputManager._dispatch_action(WeaponInventoryComponent.WEAPON_PREV_ACTION, "single_tap")
+	GestureInputManager._dispatch_action(WeaponInventoryComponent.LAST_WEAPON_ACTION, "single_tap")
+	inventory._process(0.016)
+	assert_eq(inventory.current_slot_index, 0, "Buffered actions must not swap during terminal.")
+
+	Events.terminal_mode_toggled.emit(false)
+	inventory._process(0.016)
+	assert_eq(
+		inventory.current_slot_index,
+		0,
+		"Drained slot and cycling actions must not swap weapons immediately after terminal exit."
+	)
+
+
+## Verifies _exit_tree disconnects Events.terminal_mode_toggled to avoid dangling listeners.
+func test_exit_tree_disconnects_terminal_mode_signal() -> void:
+	assert_true(
+		Events.terminal_mode_toggled.is_connected(inventory._on_terminal_mode_toggled),
+		"Inventory should connect to Events.terminal_mode_toggled when ready."
+	)
+	remove_child(inventory)
+	assert_false(
+		Events.terminal_mode_toggled.is_connected(inventory._on_terminal_mode_toggled),
+		"Inventory must disconnect Events.terminal_mode_toggled in _exit_tree()."
+	)

@@ -18,15 +18,23 @@ def audio_envelope(video: str | Path) -> np.ndarray:
             raise RuntimeError(f"{video} has no audio track (record with sound to sync)")
         s = c.streams.audio[0]
         sr = s.rate
+        if not sr or sr < ENV_HZ:
+            raise ValueError(f"{video} audio sample rate {sr} Hz is below {ENV_HZ} Hz")
         chunks = []
         for fr in c.decode(s):
             a = fr.to_ndarray().astype(np.float32)
             chunks.append(a.mean(axis=0) if a.ndim == 2 else a)
+    if not chunks:
+        raise ValueError(f"{video} audio track contains no samples")
     x = np.concatenate(chunks)
+    if x.size == 0:
+        raise ValueError(f"{video} audio track contains no samples")
     if np.abs(x).max() > 1.5:  # integer PCM
         x = x / 32768.0
     hop = sr // ENV_HZ
     n = len(x) // hop
+    if n == 0:
+        raise ValueError(f"{video} audio track is shorter than one {ENV_HZ} Hz window")
     return np.sqrt((x[: n * hop].reshape(n, hop) ** 2).mean(axis=1) + 1e-12)
 
 
