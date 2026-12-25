@@ -467,6 +467,13 @@ func _input(event: InputEvent) -> void:
 		if not visible:
 			return
 
+		if is_instance_valid(GraphicsManager) and GraphicsManager.has_pending_display_transaction():
+			print("UI: Cancel input caught -> Rolling back unconfirmed display changes.")
+			GraphicsManager.rollback_display_transaction()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
+
 		if (
 			is_instance_valid(options_router)
 			and is_instance_valid(options_router.controls_panel)
