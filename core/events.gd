@@ -364,10 +364,6 @@ signal subtitle_bg_color_changed(color_key: String)
 signal subtitle_show_names_toggled(enabled: bool)
 
 @warning_ignore("unused_signal")
-## Emitted when distinct per-speaker subtitle colors are toggled. Passes [param enabled].
-signal subtitle_colors_toggled(enabled: bool)
-
-@warning_ignore("unused_signal")
 ## Emitted when primary speaker label color is changed. Passes [param color_key].
 signal subtitle_speaker_color_changed(color_key: String)
 

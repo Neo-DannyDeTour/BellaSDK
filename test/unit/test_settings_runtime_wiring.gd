@@ -83,7 +83,7 @@ func after_each() -> void:
 	Events.subtitle_colors_toggled.emit(_saved_subtitle_colors)
 
 
-## Verifies SubtitleLayer loads subtitle_colors, maps speakers deterministically, and reacts live.
+## Verifies SubtitleLayer loads subtitle_colors and reacts live to Events.subtitle_colors_toggled.
 func test_subtitle_layer_speaker_colors_and_signal_wiring() -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_SUBTITLES_ENABLED, true
@@ -104,35 +104,25 @@ func test_subtitle_layer_speaker_colors_and_signal_wiring() -> void:
 	var layer: CanvasLayer = SUBTITLE_LAYER_SCENE.instantiate() as CanvasLayer
 	assert_not_null(layer)
 	add_child_autofree(layer)
-	assert_true(bool(layer.get(&"is_subtitle_colors_enabled")))
+	assert_true(bool(layer.get(&"is_speaker_colors_enabled")))
 
 	var sub_label: RichTextLabel = layer.get(&"subtitle_label") as RichTextLabel
 	assert_not_null(sub_label)
-
-	var narrator_col_a: String = str(layer.call(&"_resolve_speaker_color", "Narrator"))
-	var narrator_col_b: String = str(layer.call(&"_resolve_speaker_color", "Narrator"))
-	assert_eq(narrator_col_a, narrator_col_b, "Speaker color must be deterministic.")
-	assert_ne(narrator_col_a, "black", "Speaker color must remain readable on black background.")
-	assert_ne(narrator_col_a, "white", "Speaker color must remain readable on white background.")
-
-	# Avoids collision with chromatic background colors as well.
-	layer.call(&"_on_subtitle_bg_color_changed", narrator_col_a)
-	var shifted_col: String = str(layer.call(&"_resolve_speaker_color", "Narrator"))
-	assert_ne(shifted_col, narrator_col_a, "Speaker color must avoid matching active background.")
-	layer.call(&"_on_subtitle_bg_color_changed", "black")
+	layer.set(&"active_speaker_color", "cyan")
+	layer.set(&"active_text_color", "white")
 
 	layer.call(&"show_subtitle", "Narrator", "Preview line.", 2.0)
-	assert_true(sub_label.text.contains("[color=" + narrator_col_a + "]"))
+	assert_true(sub_label.text.begins_with("[color=cyan]Narrator:[/color] "))
 
-	# Toggling off via Events immediately falls back to active_speaker_color ("cyan").
+	# Toggling off via Events immediately falls back to active_text_color ("white").
 	Events.subtitle_colors_toggled.emit(false)
-	assert_false(bool(layer.get(&"is_subtitle_colors_enabled")))
-	assert_true(sub_label.text.contains("[color=cyan]"))
+	assert_false(bool(layer.get(&"is_speaker_colors_enabled")))
+	assert_true(sub_label.text.begins_with("[color=white]Narrator:[/color] "))
 
-	# Toggling back on restores speaker-specific color immediately.
+	# Toggling back on restores active_speaker_color ("cyan") immediately.
 	Events.subtitle_colors_toggled.emit(true)
-	assert_true(bool(layer.get(&"is_subtitle_colors_enabled")))
-	assert_true(sub_label.text.contains("[color=" + narrator_col_a + "]"))
+	assert_true(bool(layer.get(&"is_speaker_colors_enabled")))
+	assert_true(sub_label.text.begins_with("[color=cyan]Narrator:[/color] "))
 
 
 ## Verifies AccessibilitySubsAudioSection emits Events.subtitle_colors_toggled and persists setting.

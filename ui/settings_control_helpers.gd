@@ -311,6 +311,16 @@ static func load_shared_input_controls(
 			SettingsSchema.SECTION_GAMEPLAY
 		)
 		apply_vibration_strength(tree, vib_slider.value, false)
+	else:
+		apply_vibration_strength(
+			tree,
+			GlobalSettings.get_setting_float(
+				SettingsSchema.SECTION_GAMEPLAY,
+				SettingsSchema.KEY_VIBRATION_STRENGTH,
+				default_vibration
+			),
+			false
+		)
 	apply_mouse_sensitivity(
 		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens
 	)

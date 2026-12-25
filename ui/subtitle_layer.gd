@@ -17,9 +17,6 @@ const SUBTITLE_LAYER_INDEX: int = 125
 ## Maximum number of pending gameplay subtitles retained in the FIFO queue.
 const MAX_QUEUE_SIZE: int = 16
 
-## Chromatic subset of the subtitle palette used for deterministic per-speaker coloring.
-const SPEAKER_PALETTE_COLORS: Array[String] = ["yellow", "green", "red", "magenta", "cyan", "blue"]
-
 ## Main background panel providing contrast backing behind subtitle text.
 @onready var background_panel: PanelContainer = $MarginContainer/BackgroundPanel
 
@@ -51,10 +48,7 @@ var active_bg_color: String = "black"
 ## Controls whether speaker names are rendered before dialogue text.
 var is_speaker_name_shown: bool = true
 
-## Controls whether each speaker receives a deterministic palette color.
-var is_subtitle_colors_enabled: bool = true
-
-## Alias kept for backwards compatibility with subtitle queue tests.
+## Controls whether speaker names render with a distinct speaker color.
 var is_speaker_colors_enabled: bool = true
 
 ## Master toggle determining if subtitles are permitted to render on screen.
@@ -155,8 +149,7 @@ func _load_saved_settings() -> void:
 	)
 	is_speaker_name_shown = show_names_raw == true
 	var sub_colors_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_colors", true)
-	is_subtitle_colors_enabled = sub_colors_raw == true
-	is_speaker_colors_enabled = is_subtitle_colors_enabled
+	is_speaker_colors_enabled = sub_colors_raw == true
 	print("SubtitleLayer: Subtitles enabled state: ", is_subtitles_enabled)
 
 
@@ -222,7 +215,10 @@ func _connect_signals() -> void:
 		Events.subtitle_speaker_color_changed.connect(_on_subtitle_speaker_color_changed)
 	if not Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
 		Events.subtitle_show_names_toggled.connect(_on_subtitle_show_names_toggled)
-	if not Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled):
+	if (
+		Events.has_signal(&"subtitle_colors_toggled")
+		and not Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled)
+	):
 		Events.subtitle_colors_toggled.connect(_on_subtitle_colors_toggled)
 	if Events.has_signal("font_changed"):
 		if not Events.font_changed.is_connected(_on_font_changed):
@@ -391,25 +387,13 @@ func _format_and_apply_text() -> void:
 	var formatted_body: String = ""
 	if is_speaker_name_shown and not _current_speaker.is_empty():
 		var localized_speaker: String = escape_bbcode(tr(_current_speaker))
-		var speaker_color: String = _resolve_speaker_color(_current_speaker)
+		var speaker_color: String = (
+			active_speaker_color if is_speaker_colors_enabled else active_text_color
+		)
 		formatted_body = ("[color=" + speaker_color + "]" + localized_speaker + ":[/color] ")
 	var localized_text: String = escape_bbcode(tr(_current_raw_text))
 	formatted_body += ("[color=" + active_text_color + "]" + localized_text + "[/color]")
 	subtitle_label.text = formatted_body
-
-
-## Resolves a deterministic readable palette color for [param speaker] when enabled.
-func _resolve_speaker_color(speaker: String) -> String:
-	if not is_subtitle_colors_enabled or speaker.is_empty():
-		return active_speaker_color
-	var palette_size: int = SPEAKER_PALETTE_COLORS.size()
-	if palette_size == 0:
-		return active_speaker_color
-	var idx: int = posmod(speaker.hash(), palette_size)
-	var chosen: String = SPEAKER_PALETTE_COLORS[idx]
-	if chosen == active_bg_color and palette_size > 1:
-		chosen = SPEAKER_PALETTE_COLORS[(idx + 1) % palette_size]
-	return chosen
 
 
 ## Refreshes visible subtitles when the active game locale changes.
@@ -548,8 +532,6 @@ func _on_subtitle_bg_color_changed(color_key: String) -> void:
 	print("SubtitleLayer: Subtitle background color updated -> ", color_key)
 	active_bg_color = color_key
 	_update_panel_stylebox()
-	if is_subtitle_colors_enabled:
-		_refresh_current_dialogue()
 
 
 ## Updates speaker tag highlight color string.
@@ -566,9 +548,8 @@ func _on_subtitle_show_names_toggled(enabled: bool) -> void:
 	_refresh_current_dialogue()
 
 
-## Toggles whether distinct per-speaker palette colors are applied to speaker tags.
+## Toggles whether speaker names render with a distinct speaker color.
 func _on_subtitle_colors_toggled(enabled: bool) -> void:
 	print("SubtitleLayer: Subtitle speaker colors toggled -> ", enabled)
-	is_subtitle_colors_enabled = enabled
 	is_speaker_colors_enabled = enabled
 	_refresh_current_dialogue()
