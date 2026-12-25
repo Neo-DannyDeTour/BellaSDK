@@ -1986,6 +1986,61 @@ func test_geometry_utils_helpers() -> void:
 		"get_int should return fallback for non-numeric value."
 	)
 
+	# get_vec2, get_str & get_bool
+	var typed_dict: Dictionary = {
+		"v2_val": Vector2(3.0, -4.0),
+		"str_val": "hello",
+		"bool_true": true,
+		"bool_false": false,
+		"wrong_type": 42,
+	}
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "v2_val", Vector2.ONE),
+		Vector2(3.0, -4.0),
+		"get_vec2 should return stored Vector2."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "missing", Vector2(1.0, 2.0)),
+		Vector2(1.0, 2.0),
+		"get_vec2 should return fallback for missing key."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "wrong_type", Vector2.ZERO),
+		Vector2.ZERO,
+		"get_vec2 should return fallback for non-Vector2 value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "str_val"),
+		"hello",
+		"get_str should return stored String."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "missing"),
+		"",
+		"get_str should default fallback to empty string."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "wrong_type", "fallback"),
+		"fallback",
+		"get_str should return explicit fallback for non-String value."
+	)
+	assert_true(
+		MolotokGeometryUtils.get_bool(typed_dict, "bool_true"),
+		"get_bool should return stored true."
+	)
+	assert_false(
+		MolotokGeometryUtils.get_bool(typed_dict, "bool_false", true),
+		"get_bool should return stored false even when fallback is true."
+	)
+	assert_false(
+		MolotokGeometryUtils.get_bool(typed_dict, "missing"),
+		"get_bool should default fallback to false."
+	)
+	assert_true(
+		MolotokGeometryUtils.get_bool(typed_dict, "wrong_type", true),
+		"get_bool should return explicit fallback for non-bool value."
+	)
+
 	# orient_triangle: degenerate, aligned, and flipped
 	var degen: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
 		Vector3.ZERO, Vector3(1.0, 0.0, 0.0), Vector3(2.0, 0.0, 0.0), Vector3.UP
@@ -2420,7 +2475,7 @@ func test_molotok_brush_tool_face_texturing_rmb_and_snapshots() -> void:
 	tool._vert_brush = brush
 	tool._vert_idx = v_idx
 	tool._vert_old_verts = brush.vertices.duplicate()
-	tool._vert_old_faces = tool._clone_dict_array(brush.faces)
+	tool._vert_old_faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	brush.move_vertex(v_idx, orig_v_pos + Vector3(0.5, 0.0, 0.0), true)
 	assert_ne(
 		brush.faces[front_idx]["uv_offset"],
@@ -2534,7 +2589,7 @@ func test_molotok_shortcuts_texturing_and_dock_controls() -> void:
 func _eval_brush_face_uv(brush: MolotokBrush, face_idx: int, pt: Vector3) -> Vector2:
 	var f_dict: Dictionary = brush.faces[face_idx]
 	var norm: Vector3 = brush.get_face_normal(face_idx)
-	var axes: Array[Vector3] = brush._compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var uv: Vector2 = Vector2(pt.dot(axes[0]), pt.dot(axes[1]))
 	var uv_rot: float = float(f_dict.get("uv_rotation", 0.0))
 	if absf(uv_rot) > 1e-6:

@@ -42,7 +42,7 @@ shader_parameter/min_intensity = 0.0
 shader_parameter/max_intensity = 0.5
 shader_parameter/alpha_scissor_threshold = 0.5
 
-[node name="Zipline" type="Path3D" unique_id=862410081]
+[node name="Zipline" type="Path3D" unique_id=862410081 groups=["interactables"]]
 curve = SubResource("Curve3D_xswxf")
 script = ExtResource("1_nr4xa")
 metadata/_custom_type_script = "uid://co0yykjjmnb8w"

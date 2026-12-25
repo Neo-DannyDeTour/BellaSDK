@@ -11,6 +11,9 @@ const WAKE_DIST_MARGIN: float = 20.0
 ## Coarse interval in seconds for camera proximity wake checks.
 const WAKE_CHECK_INTERVAL: float = 0.25
 
+## Interval in seconds between throttled vision cone and line-of-sight queries.
+const PERCEPTION_POLL_INTERVAL: float = 0.2
+
 ## When true, ignores hostiles and stays in an idle scanning state.
 @export var is_friendly: bool = false
 
@@ -65,6 +68,15 @@ var _wake_timer: Timer = null
 ## Tracks whether the player camera is within active scanning range.
 var _is_player_nearby: bool = false
 
+## Accumulator gating throttled vision cone sweeps during scanning.
+var _vision_poll_timer: float = 0.0
+
+## Accumulator gating throttled line-of-sight raycasts during targeting.
+var _los_poll_timer: float = 0.0
+
+## Cached reference to the global SmokeManager autoload.
+var _smoke_manager: Node = null
+
 
 ## Orients targeting laser and binds state timer completion.
 func _ready() -> void:
@@ -77,6 +89,7 @@ func _ready() -> void:
 	_vision_query.collision_mask = CollisionLayers.MASK_PLAYER
 	_los_query.collision_mask = CollisionLayers.MASK_ENVIRONMENT | CollisionLayers.MASK_PLAYER
 	_los_query.exclude = [get_rid()]
+	_smoke_manager = get_node_or_null("/root/SmokeManager")
 	Utilities.safe_connect(state_timer.timeout, _on_state_timer_timeout)
 	set_physics_process(false)
 	_setup_wake_timer()
@@ -88,16 +101,20 @@ func _physics_process(delta: float) -> void:
 		GuardianPillar.State.SCANNING:
 			_process_scanning(delta)
 		GuardianPillar.State.TARGETING:
-			_process_targeting()
+			_process_targeting(delta)
 		GuardianPillar.State.FROZEN:
 			pass
 		GuardianPillar.State.COOLDOWN:
 			pass
 
 
-## Rotates turret head and inspects vision cone for hostiles.
+## Rotates turret head at 60 Hz and inspects vision cone at 5 Hz for hostiles.
 func _process_scanning(delta: float) -> void:
 	head.rotate_y(scan_speed * delta)
+	_vision_poll_timer -= delta
+	if _vision_poll_timer > 0.0 and not is_zero_approx(_vision_poll_timer):
+		return
+	_vision_poll_timer = PERCEPTION_POLL_INTERVAL
 	_detect_player_in_cone()
 
 
@@ -107,7 +124,8 @@ func _detect_player_in_cone() -> void:
 		return
 
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	_vision_shape.radius = vision_radius
+	if not is_equal_approx(_vision_shape.radius, vision_radius):
+		_vision_shape.radius = vision_radius
 	_vision_query.transform = global_transform
 
 	var results: Array[Dictionary] = space_state.intersect_shape(_vision_query)
@@ -135,9 +153,11 @@ func _has_line_of_sight(target: Node3D) -> bool:
 	var start_pos: Vector3 = head.global_position
 	var end_pos: Vector3 = target.global_position
 
-	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"is_line_of_sight_obscured"):
-		if bool(smoke_mgr.call(&"is_line_of_sight_obscured", start_pos, end_pos)):
+	if (
+		is_instance_valid(_smoke_manager)
+		and _smoke_manager.has_method(&"is_line_of_sight_obscured")
+	):
+		if bool(_smoke_manager.call(&"is_line_of_sight_obscured", start_pos, end_pos)):
 			return false
 
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -148,11 +168,18 @@ func _has_line_of_sight(target: Node3D) -> bool:
 	return not result.is_empty() and result.get("collider") == target
 
 
-## Adjusts head to track active target and scales laser beam.
-func _process_targeting() -> void:
-	if is_friendly or not is_instance_valid(target_player) or not _has_line_of_sight(target_player):
+## Adjusts head to track active target and scales laser beam, polling LOS at 5 Hz.
+func _process_targeting(delta: float) -> void:
+	if is_friendly or not is_instance_valid(target_player):
 		_change_state(GuardianPillar.State.SCANNING)
 		return
+
+	_los_poll_timer -= delta
+	if _los_poll_timer <= 0.0 or is_zero_approx(_los_poll_timer):
+		_los_poll_timer = PERCEPTION_POLL_INTERVAL
+		if not _has_line_of_sight(target_player):
+			_change_state(GuardianPillar.State.SCANNING)
+			return
 
 	var target_pos: Vector3 = target_player.global_position
 	head.look_at(target_pos, Vector3.UP)
@@ -174,8 +201,10 @@ func _change_state(new_state: GuardianPillar.State) -> void:
 		GuardianPillar.State.SCANNING:
 			laser_mesh.hide()
 			target_player = null
+			_vision_poll_timer = 0.0
 		GuardianPillar.State.TARGETING:
 			laser_mesh.show()
+			_los_poll_timer = PERCEPTION_POLL_INTERVAL
 			state_timer.start(targeting_time)
 		GuardianPillar.State.FROZEN:
 			state_timer.start(freeze_time)

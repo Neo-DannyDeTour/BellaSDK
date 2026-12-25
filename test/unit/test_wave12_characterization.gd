@@ -100,6 +100,8 @@ func test_drone_swarm_controller_contracts() -> void:
 func test_evil_goon_contracts() -> void:
 	assert_eq(EvilGoon.DEATH_FX_OFFSET, Vector3(0.0, 0.4, 0.0))
 	assert_eq(EvilGoon.HIT_HEIGHT_CLAMP, 0.6)
+	assert_eq(EvilGoon.MAX_ACTIVE_DIST_SQ, 10000.0)
+	assert_eq(EvilGoon.DIST_CHECK_INTERVAL, 0.25)
 
 	var goon: EvilGoon = EVIL_GOON_SCENE.instantiate() as EvilGoon
 	assert_not_null(goon)
@@ -118,6 +120,64 @@ func test_evil_goon_contracts() -> void:
 	var start_hp: int = goon.health_component.current_health
 	goon.take_damage(10, goon.global_position, Vector3.FORWARD)
 	assert_eq(goon.health_component.current_health, start_hp - 10)
+
+
+## Verifies [EvilGoon] gates bobbing behind [VisibilityGateComponent] and wakes cleanly.
+func test_evil_goon_visibility_gating_and_sleep_contracts() -> void:
+	var cam: Camera3D = Camera3D.new()
+	cam.position = Vector3(0.0, 2.0, 5.0)
+	add_child_autofree(cam)
+	cam.current = true
+
+	var goon: EvilGoon = EVIL_GOON_SCENE.instantiate() as EvilGoon
+	assert_not_null(goon)
+	add_child_autofree(goon)
+
+	assert_false(goon.is_processing(), "EvilGoon must keep _process disabled.")
+	assert_false(goon.is_physics_processing(), "EvilGoon must keep _physics_process disabled.")
+
+	var vis_gate: VisibilityGateComponent = goon.get(&"_vis_gate") as VisibilityGateComponent
+	assert_not_null(vis_gate, "EvilGoon must attach a VisibilityGateComponent.")
+	assert_eq(vis_gate.max_active_dist_sq, 10000.0, "EvilGoon gate range must match 100m squared.")
+	assert_eq(vis_gate.dist_check_interval, 0.25, "EvilGoon distance check interval must be 0.25s.")
+	var notifier: VisibleOnScreenNotifier3D = vis_gate.get_notifier()
+	assert_not_null(notifier, "EvilGoon VisibilityGateComponent must attach a notifier.")
+	assert_eq(notifier.name, &"EvilGoonVisibilityNotifier")
+
+	# Off-screen disables bobbing without freezing so gravity can settle the body into sleep.
+	vis_gate.set_on_screen(false)
+	assert_false(bool(goon.get(&"_bob_active")), "Off-screen EvilGoon must pause bobbing.")
+	assert_false(goon.freeze, "Off-screen EvilGoon must not set freeze = true.")
+
+	# Active state wakes an unfrozen sleeping dummy.
+	goon.sleeping = true
+	vis_gate.set_on_screen(true)
+	assert_true(bool(goon.get(&"_bob_active")), "On-screen in-range EvilGoon must enable bobbing.")
+	assert_false(goon.sleeping, "Becoming active must wake an unfrozen sleeping EvilGoon.")
+
+	# Moving past 100m disables bobbing.
+	cam.position = Vector3(0.0, 2.0, 150.0)
+	vis_gate.evaluate_active_state()
+	assert_false(bool(goon.get(&"_bob_active")), "EvilGoon beyond 100m must pause bobbing.")
+
+	# Active state must not wake a frozen display dummy (e.g. levels/asset_zoo.tscn).
+	goon.freeze = true
+	goon.sleeping = true
+	cam.position = Vector3(0.0, 2.0, 5.0)
+	vis_gate.evaluate_active_state()
+	assert_true(goon.sleeping, "Becoming active must not wake a frozen EvilGoon.")
+
+	# take_damage() still works while sleeping.
+	goon.freeze = false
+	vis_gate.set_on_screen(false)
+	goon.sleeping = true
+	var hp_before: int = goon.health_component.current_health
+	goon.take_damage(15, goon.global_position, Vector3.FORWARD)
+	assert_eq(
+		goon.health_component.current_health,
+		hp_before - 15,
+		"take_damage() must still apply damage to a sleeping EvilGoon.",
+	)
 
 
 ## Verifies [VolumetricFire] constants, signals, setters, and ignite/extinguish lifecycle.

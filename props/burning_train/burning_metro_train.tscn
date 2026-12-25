@@ -25,7 +25,7 @@ shader_parameter/noise_scale = 0.55
 shader_parameter/noise_threshold = 0.36
 shader_parameter/fire_height = 2.4
 shader_parameter/fire_width = 2.2
-shader_parameter/box_center = Vector3(0, 0, 0)
+shader_parameter/box_center = Vector3(0, -1.35, 0.7)
 shader_parameter/sharpness_cutoff = 2.2
 shader_parameter/wind_direction = Vector3(0, 0, -1)
 shader_parameter/wind_strength = 1.4
@@ -36,7 +36,7 @@ shader_parameter/color_outer = Vector3(0.75, 0.08, 0.01)
 shader_parameter/color_smoke = Vector3(0.08, 0.06, 0.06)
 
 [sub_resource type="BoxMesh" id="BoxMesh_train_flame"]
-size = Vector3(3.4, 3.2, 5.2)
+size = Vector3(2.8, 2.9, 4.2)
 
 [sub_resource type="Gradient" id="Gradient_ember"]
 offsets = PackedFloat32Array(0, 0.65, 1)
@@ -119,19 +119,19 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -6.2)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6.2)
 
 [node name="FlameVolumeRear" type="MeshInstance3D" parent="TrainBody"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, -6.2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.55, -6.9)
 layers = 512
 material_override = SubResource("ShaderMaterial_train_fire")
 mesh = SubResource("BoxMesh_train_flame")
 
 [node name="FlameVolumeMid" type="MeshInstance3D" parent="TrainBody"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.55, -0.7)
 layers = 512
 material_override = SubResource("ShaderMaterial_train_fire")
 mesh = SubResource("BoxMesh_train_flame")
 
 [node name="FlameVolumeFront" type="MeshInstance3D" parent="TrainBody"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 6.2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.55, 5.5)
 layers = 512
 material_override = SubResource("ShaderMaterial_train_fire")
 mesh = SubResource("BoxMesh_train_flame")
