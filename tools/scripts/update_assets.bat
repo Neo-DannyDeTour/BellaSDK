@@ -20,6 +20,10 @@ if %ERRORLEVEL% EQU 0 (
     )
 )
 
+set "ASSET_MODE=stubs"
+set "LFS_ONLY=0"
+call :detect_mode %*
+
 %PYTHON_BIN% "%REPO_ROOT%\tools\scripts\setup_assets.py" %*
 set "EXIT_CODE=%ERRORLEVEL%"
 
@@ -31,5 +35,30 @@ if not "%EXIT_CODE%"=="0" (
 )
 
 echo.
-echo Asset setup complete!
+if /i "%ASSET_MODE%"=="stubs" (
+    echo Asset setup complete (stubs mode^).
+) else if /i "%ASSET_MODE%"=="reset" (
+    echo Asset reset complete.
+) else if /i "%ASSET_MODE%"=="full" (
+    if "%LFS_ONLY%"=="1" (
+        echo Git LFS asset sync complete (LFS-only mode^).
+    ) else (
+        echo Full asset setup complete.
+    )
+) else (
+    echo Asset setup complete.
+)
 exit /b 0
+
+:detect_mode
+if "%~1"=="" exit /b 0
+if /i "%~1"=="--mode" (
+    if not "%~2"=="" (
+        set "ASSET_MODE=%~2"
+        shift
+    )
+) else if /i "%~1"=="--lfs-only" (
+    set "LFS_ONLY=1"
+)
+shift
+goto :detect_mode

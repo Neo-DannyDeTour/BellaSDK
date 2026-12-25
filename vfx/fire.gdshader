@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_front, blend_mix, depth_draw_never, depth_test_disabled;
+render_mode unshaded, cull_back, blend_mix, depth_draw_never;
 
 group_uniforms quality_and_performance;
 uniform int raymarch_steps : hint_range(4, 24) = 14;
@@ -56,6 +56,12 @@ float flame_sdf(vec3 p, vec3 base_pos) {
 	dist = max(dist, -bent_pos.y);
 	dist = max(dist, (bent_pos.y - fire_height) * 0.8);
 
+	float noise_amp = mix(0.28, 0.80, clamp(h_ratio, 0.0, 1.0));
+	float max_inward_shift = max(noise_threshold, 0.0) * noise_amp;
+	if (dist >= max_inward_shift) {
+		return dist;
+	}
+
 	// 3-octave upward curl turbulence for semi-realistic wispy HL2 flames.
 	vec3 uv1 = bent_pos * noise_scale + vec3(0.0, -TIME * time_scale * 1.9, 0.0);
 	float n1 = texture(sample_noise, fract(uv1)).r;
@@ -74,13 +80,13 @@ float flame_sdf(vec3 p, vec3 base_pos) {
 	float combined_ridge = ridge1 * 0.48 + ridge2 * 0.34 + ridge3 * 0.18;
 	float sharpened_ridge = mix(combined_ridge, smoothstep(0.10, 0.90, combined_ridge), 0.38);
 
-	dist += (sharpened_ridge - noise_threshold) * mix(0.28, 0.80, clamp(h_ratio, 0.0, 1.0));
+	dist += (sharpened_ridge - noise_threshold) * noise_amp;
 	return dist;
 }
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	world_camera = (inverse(VIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	world_camera = INV_VIEW_MATRIX[3].xyz;
 }
 
 void fragment() {
@@ -88,11 +94,14 @@ void fragment() {
 	vec3 ray_direction = normalize(world_position - world_camera);
 
 	vec3 base_world = NODE_POSITION_WORLD + box_center;
-	float max_reach = max(fire_width, fire_height) + wind_strength;
+	float noise_margin = max(noise_threshold, 0.0) * 0.80;
+	float horiz_radius = fire_width * 0.5 + noise_margin;
+	float top_height = min(fire_height * 1.25, fire_height + max(noise_threshold, 0.0));
+	float bottom_margin = min(fire_height * 0.05, max(noise_threshold, 0.0) * 0.28);
 	vec3 wind_offset = wind_direction * wind_strength;
-	vec3 box_min_world = base_world + vec3(-max_reach * 0.7, -0.2, -max_reach * 0.7)
+	vec3 box_min_world = base_world + vec3(-horiz_radius, -bottom_margin, -horiz_radius)
 			+ min(wind_offset, vec3(0.0));
-	vec3 box_max_world = base_world + vec3(max_reach * 0.7, fire_height * 1.3, max_reach * 0.7)
+	vec3 box_max_world = base_world + vec3(horiz_radius, top_height, horiz_radius)
 			+ max(wind_offset, vec3(0.0));
 
 	vec3 safe_dir = sign(ray_direction) * max(abs(ray_direction), vec3(0.00001));
@@ -110,8 +119,7 @@ void fragment() {
 	if (depth_raw > 0.00001) {
 		vec4 view_pos = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth_raw, 1.0);
 		view_pos.xyz /= view_pos.w;
-		vec3 scene_world_pos = (inverse(VIEW_MATRIX) * vec4(view_pos.xyz, 1.0)).xyz;
-		scene_depth_dist = length(scene_world_pos - ray_origin);
+		scene_depth_dist = length(view_pos.xyz);
 	}
 
 	t_exit = min(t_exit, scene_depth_dist);

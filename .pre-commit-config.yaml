@@ -40,6 +40,14 @@ repos:
         exclude: ^(addons|test)/
         pass_filenames: true
 
+      - id: check-autoload-signal-guards
+        name: Check redundant autoload has_signal() guards
+        entry: python3 tools/scripts/check_autoload_signal_guards.py
+        language: system
+        files: \.gd$
+        exclude: ^(addons|test)/
+        pass_filenames: true
+
       - id: check-deprecated-image-create
         name: Check deprecated Image.create()
         entry: python3 tools/scripts/check_deprecated_image_create.py

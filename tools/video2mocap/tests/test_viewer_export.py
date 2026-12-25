@@ -110,3 +110,87 @@ def test_save_edits_persists_files_and_rejects_invalid_tracks(tmp_path):
         export.save_edits(run_dir, "../outside", [])
     with pytest.raises(ValueError, match="unknown track"):
         export.save_edits(run_dir, "nonexistent", [])
+
+
+def test_serve_http_post_api_edits_and_error_responses(monkeypatch, tmp_path):
+    import http.server
+    import threading
+    import urllib.error
+    import urllib.request
+
+    run_dir, tdir = _setup_run_dir(tmp_path)
+    started = threading.Event()
+    holder = {}
+    real_server_cls = http.server.ThreadingHTTPServer
+
+    class CapturingServer(real_server_cls):
+        def __init__(self, server_address, handler_cls):
+            super().__init__(server_address, handler_cls)
+            holder["httpd"] = self
+            started.set()
+
+    monkeypatch.setattr(http.server, "ThreadingHTTPServer", CapturingServer)
+
+    thread = threading.Thread(target=export.serve, args=(run_dir,), kwargs={"port": 0, "open_browser": False}, daemon=True)
+    thread.start()
+    assert started.wait(timeout=5.0)
+    httpd = holder["httpd"]
+    port = httpd.server_address[1]
+    base_url = f"http://127.0.0.1:{port}"
+
+    try:
+        # GET /index.html succeeds
+        with urllib.request.urlopen(f"{base_url}/index.html", timeout=5) as resp:
+            assert resp.status == 200
+
+        # Valid POST /api/edits persists edits and returns 200 JSON
+        payload = json.dumps({
+            "track": "track_00",
+            "edits": [{"op": "offset_root", "frames": [0, 3], "delta_m": [0.0, 0.02, 0.0]}],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"{base_url}/api/edits",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            assert resp.status == 200
+            body = json.loads(resp.read().decode("utf-8"))
+            assert body == {"ok": True, "edits": 1, "files": ["edits.json", "edited.npz", "edited.bvh"]}
+        assert (tdir / "edited.npz").exists()
+        assert (tdir / "edited.bvh").exists()
+
+        # Invalid track returns 400 JSON error
+        bad_track_req = urllib.request.Request(
+            f"{base_url}/api/edits",
+            data=json.dumps({"track": "../escape", "edits": []}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(bad_track_req, timeout=5)
+        assert exc_info.value.code == 400
+        err_body = json.loads(exc_info.value.read().decode("utf-8"))
+        assert err_body["ok"] is False and "unknown track" in err_body["error"]
+
+        # Malformed JSON returns 400 JSON error
+        bad_json_req = urllib.request.Request(
+            f"{base_url}/api/edits",
+            data=b"{not-json",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(bad_json_req, timeout=5)
+        assert exc_info.value.code == 400
+        assert json.loads(exc_info.value.read().decode("utf-8"))["ok"] is False
+
+        # Unknown POST endpoint returns 404
+        not_found_req = urllib.request.Request(f"{base_url}/api/other", data=b"{}", method="POST")
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(not_found_req, timeout=5)
+        assert exc_info.value.code == 404
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=5.0)
