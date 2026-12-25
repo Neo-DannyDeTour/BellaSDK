@@ -14,9 +14,9 @@ inputs:
     required: false
     default: "false"
   gut-version:
-    description: "GUT addon git tag or version"
+    description: "Optional GUT addon git tag override (e.g. v9.7.1). Defaults to .gut-version."
     required: false
-    default: "v9.7.1"
+    default: ""
 
 runs:
   using: "composite"
@@ -142,23 +142,31 @@ runs:
         mv /tmp/godot-templates/templates "${TEMPLATES_DIR}"
         rm -rf /tmp/export_templates.tpz /tmp/godot-templates
 
+    - name: Resolve GUT Version
+      if: ${{ inputs.install-gut == 'true' }}
+      id: resolve-gut-version
+      shell: bash
+      env:
+        INPUT_GUT_VERSION: ${{ inputs.gut-version }}
+      run: |
+        set -euo pipefail
+        GUT_VERSION="$(python3 -c 'import os, pathlib, sys; sys.path.insert(0, "tools/scripts"); import run_gut_tests; print(run_gut_tests.read_gut_version(pathlib.Path("."), os.environ.get("INPUT_GUT_VERSION")))')"
+        echo "version=${GUT_VERSION}" >> "${GITHUB_OUTPUT}"
+        echo "Resolved GUT ${GUT_VERSION}"
+
     - name: Cache GUT Addon
       if: ${{ inputs.install-gut == 'true' }}
       id: cache-gut
       uses: actions/cache@v4
       with:
         path: addons/gut
-        key: ${{ runner.os }}-gut-${{ inputs.gut-version }}
+        key: ${{ runner.os }}-gut-${{ steps.resolve-gut-version.outputs.version }}
 
     - name: Install GUT Addon
       if: ${{ inputs.install-gut == 'true' && steps.cache-gut.outputs.cache-hit != 'true' }}
       shell: bash
       env:
-        GUT_VERSION: ${{ inputs.gut-version }}
+        GUT_VERSION: ${{ steps.resolve-gut-version.outputs.version }}
       run: |
         set -euo pipefail
-        rm -rf /tmp/gut addons/gut
-        git clone --depth 1 --branch "${GUT_VERSION}" https://github.com/bitwes/Gut.git /tmp/gut
-        mkdir -p addons
-        cp -r /tmp/gut/addons/gut addons/
-        rm -rf /tmp/gut
+        python3 tools/scripts/run_gut_tests.py --bootstrap-only --version "${GUT_VERSION}"

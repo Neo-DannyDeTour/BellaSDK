@@ -118,13 +118,18 @@ func _input(event: InputEvent) -> void:
 	if not _is_reading or _current_note == null:
 		return
 
-	if event is InputEventKey:
-		var key_event: InputEventKey = event
-		if key_event.physical_keycode == KEY_Z and key_event.pressed and not key_event.echo:
-			_is_glass_active = not _is_glass_active
-			if is_instance_valid(_zoomed_mesh_instance):
-				_zoomed_mesh_instance.visible = _is_glass_active
-			print("NoteReader: 3D Magnifying glass toggled -> ", _is_glass_active)
+	if event.is_action_pressed(&"zoom") and not event.is_echo():
+		_is_glass_active = not _is_glass_active
+		if is_instance_valid(_zoomed_mesh_instance):
+			_zoomed_mesh_instance.visible = _is_glass_active
+		print("NoteReader: 3D Magnifying glass toggled -> ", _is_glass_active)
+		get_viewport().set_input_as_handled()
+		return
+
+	if _is_glass_active:
+		var scale_dir: float = _get_non_mouse_zoom_direction(event)
+		if not is_zero_approx(scale_dir):
+			_adjust_3d_glass(scale_dir)
 			get_viewport().set_input_as_handled()
 			return
 
@@ -198,10 +203,17 @@ func _process(delta: float) -> void:
 	_target_rot.x = wrapf(_target_rot.x, -PI, PI)
 	_target_rot.y = wrapf(_target_rot.y, -PI, PI)
 
-	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
 	var screen_size: Vector2 = get_viewport().get_visible_rect().size
 	var center: Vector2 = screen_size * 0.5
-	var mouse_offset: Vector2 = (mouse_pos - center) / center
+	var use_centered_lens: bool = (
+		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
+	)
+	var mouse_pos: Vector2 = center if use_centered_lens else get_viewport().get_mouse_position()
+	var mouse_offset: Vector2 = (
+		Vector2.ZERO
+		if use_centered_lens or center.x <= 0.0 or center.y <= 0.0
+		else (mouse_pos - center) / center
+	)
 
 	var hover_tilt_x: float = mouse_offset.y * hover_tilt_strength
 	var hover_tilt_y: float = -mouse_offset.x * hover_tilt_strength
@@ -307,6 +319,22 @@ func close_note() -> void:
 	Events.note_closed.emit()
 
 
+## Returns +1.0 / -1.0 for keyboard page or gamepad bumper zoom scaling, or 0.0.
+func _get_non_mouse_zoom_direction(event: InputEvent) -> float:
+	if event.is_action_pressed(&"ui_page_up"):
+		return 1.0
+	if event.is_action_pressed(&"ui_page_down"):
+		return -1.0
+	if event is InputEventJoypadButton:
+		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
+		if joy_ev.pressed:
+			if joy_ev.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+				return 1.0
+			if joy_ev.button_index == JOY_BUTTON_LEFT_SHOULDER:
+				return -1.0
+	return 0.0
+
+
 ## Adjusts magnifying glass zoom factor and aperture radius.
 func _adjust_3d_glass(direction: float) -> void:
 	_current_zoom = clampf(_current_zoom + (0.5 * direction), min_zoom, max_zoom)
@@ -317,8 +345,13 @@ func _adjust_3d_glass(direction: float) -> void:
 ## Updates shader parameters and computes raycast UV coordinates on quad.
 func _update_magnifier_shader(mouse_pos: Vector2, screen_size: Vector2) -> void:
 	_zoomed_mesh_instance.rotation = _proxy_mesh_instance.rotation
-	var aspect: float = screen_size.x / screen_size.y
-	var mouse_uv: Vector2 = mouse_pos / screen_size
+	var use_centered_lens: bool = (
+		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
+	)
+	var aspect: float = screen_size.x / screen_size.y if screen_size.y > 0.0 else 1.0
+	var mouse_uv: Vector2 = Vector2(0.5, 0.5)
+	if not use_centered_lens and screen_size.x > 0.0 and screen_size.y > 0.0:
+		mouse_uv = mouse_pos / screen_size
 
 	_zoomed_material.set_shader_parameter(&"mouse_uv", mouse_uv)
 	_zoomed_material.set_shader_parameter(&"aspect_ratio", aspect)
@@ -327,10 +360,13 @@ func _update_magnifier_shader(mouse_pos: Vector2, screen_size: Vector2) -> void:
 
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
+		if use_centered_lens:
+			_zoomed_material.set_shader_parameter(&"focus_uv", Vector2(0.5, 0.5))
 		return
 
-	var ray_origin: Vector3 = cam.project_ray_origin(mouse_pos)
-	var ray_dir: Vector3 = cam.project_ray_normal(mouse_pos)
+	var target_screen_pos: Vector2 = screen_size * 0.5 if use_centered_lens else mouse_pos
+	var ray_origin: Vector3 = cam.project_ray_origin(target_screen_pos)
+	var ray_dir: Vector3 = cam.project_ray_normal(target_screen_pos)
 	var normal: Vector3 = _proxy_mesh_instance.global_transform.basis.z
 	var plane: Plane = Plane(normal, _proxy_mesh_instance.global_position)
 	var hit_variant: Variant = plane.intersects_ray(ray_origin, ray_dir)
@@ -473,29 +509,23 @@ func _update_instruction_text() -> void:
 	var back_k: String = _get_key_string_for_action(&"backward", "S")
 	var right_k: String = _get_key_string_for_action(&"right", "D")
 	var interact_k: String = _get_key_string_for_action(&"interact", "E")
+	var zoom_k: String = _get_key_string_for_action(&"zoom", "Z")
 
-	var shoot_events: Array[InputEvent] = InputMap.action_get_events(&"shoot")
-	var shoot_str: String = "Left Click"
-	if not shoot_events.is_empty() and shoot_events[0] is InputEventKey:
-		shoot_str = OS.get_keycode_string((shoot_events[0] as InputEventKey).physical_keycode)
+	var shoot_str: String = InputHelper.get_action_key_label(&"shoot", "Left Click")
 
 	var mode_str: String = "INVERTED" if _is_inverted else "DEFAULT"
 	var text_fmt: String = (
 		"--- [ %s MODE ] ---\n"
 		+ "Use %s%s%s%s or Hold [%s] + Mouse to Rotate.\n"
 		+ "Double L-Click to Reset | Double R-Click to Invert Axis.\n"
-		+ "Press [Z] for Magnifying Glass (Scroll to Scale) | Press [%s] to Close."
+		+ "Press %s for Magnifying Glass (Scroll/PgUp/PgDn to Scale) | Press %s to Close."
 	)
-	ui_label.text = text_fmt % [mode_str, forward_k, left_k, back_k, right_k, shoot_str, interact_k]
+	ui_label.text = (
+		text_fmt % [mode_str, forward_k, left_k, back_k, right_k, shoot_str, zoom_k, interact_k]
+	)
 	print("NoteReader: Instruction text updated.")
 
 
 ## Resolves key display string from active [InputMap] action.
 func _get_key_string_for_action(action_name: StringName, fallback: String) -> String:
-	if InputMap.has_action(action_name):
-		var events: Array[InputEvent] = InputMap.action_get_events(action_name)
-		for ev: InputEvent in events:
-			if ev is InputEventKey:
-				var key_ev: InputEventKey = ev
-				return "[" + OS.get_keycode_string(key_ev.physical_keycode) + "]"
-	return "[" + fallback + "]"
+	return "[" + InputHelper.get_action_key_label(action_name, fallback) + "]"

@@ -21,7 +21,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
-          submodules: "recursive"
 
       - name: "⚙️ Setup Godot & GUT Environment"
         uses: ./.github/actions/setup-godot-env
@@ -29,14 +28,21 @@ jobs:
           install-gut: "true"
 
       - name: "🧩 Create Stub Files for Excluded Assets"
-        run: python3 .github/scripts/create_excluded_asset_stubs.py
+        run: python3 tools/scripts/setup_assets.py --mode stubs
 
       - name: "🔄 Import Godot Assets & Build Class Cache"
-        run: godot --headless --editor --quit-after 200
+        run: godot --headless --import
 
       - name: "🚀 Execute Headless GUT Suite"
         run: |
-          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+          rm -f gut_test_results.xml
+          GUT_EXIT=0
+          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause || GUT_EXIT=$?
+          VERIFY_EXIT=0
+          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit || VERIFY_EXIT=$?
+          if [ "$GUT_EXIT" -ne 0 ] || [ "$VERIFY_EXIT" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: "📤 Upload GUT Test Results"
         if: always()
