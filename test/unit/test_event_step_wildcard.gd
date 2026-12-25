@@ -148,7 +148,7 @@ func test_execute_calls_method_on_all_matched_targets() -> void:
 
 	step.execute(_caller, null)
 
-	assert_true(step.has_fired, "Step should mark has_fired after execution.")
+	assert_false(step.has_fired, "Step must not mutate shared has_fired state after execution.")
 	for target: MockTargetNode in matched:
 		assert_eq(target.call_count, 1, target.name + " should be called once.")
 		assert_eq(target.last_arg, "boom", target.name + " should receive parameter.")
