@@ -14,6 +14,9 @@ const FADE_DURATION: float = 0.2
 ## Canvas layer priority ensuring subtitles render above menus.
 const SUBTITLE_LAYER_INDEX: int = 125
 
+## Maximum number of pending gameplay subtitles retained in the FIFO queue.
+const MAX_QUEUE_SIZE: int = 16
+
 ## Chromatic subset of the subtitle palette used for deterministic per-speaker coloring.
 const SPEAKER_PALETTE_COLORS: Array[String] = ["yellow", "green", "red", "magenta", "cyan", "blue"]
 
@@ -51,6 +54,9 @@ var is_speaker_name_shown: bool = true
 ## Controls whether each speaker receives a deterministic palette color.
 var is_subtitle_colors_enabled: bool = true
 
+## Alias kept for backwards compatibility with subtitle queue tests.
+var is_speaker_colors_enabled: bool = true
+
 ## Master toggle determining if subtitles are permitted to render on screen.
 var is_subtitles_enabled: bool = true
 
@@ -59,6 +65,15 @@ var _current_raw_text: String = ""
 
 ## Cached speaker name of the dialogue currently displayed.
 var _current_speaker: String = ""
+
+## Bounded FIFO queue of pending gameplay subtitle entries.
+var _subtitle_queue: Array[Dictionary] = []
+
+## Tracks whether a subtitle is currently active on screen.
+var _is_subtitle_active: bool = false
+
+## Tracks whether the currently active subtitle is a settings preview.
+var _is_active_preview: bool = false
 
 
 ## Initializes layer priority, node properties, saved settings, and signals.
@@ -141,7 +156,44 @@ func _load_saved_settings() -> void:
 	is_speaker_name_shown = show_names_raw == true
 	var sub_colors_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_colors", true)
 	is_subtitle_colors_enabled = sub_colors_raw == true
+	is_speaker_colors_enabled = is_subtitle_colors_enabled
 	print("SubtitleLayer: Subtitles enabled state: ", is_subtitles_enabled)
+
+
+## Disconnects global [Events] signals when leaving the scene tree.
+func _exit_tree() -> void:
+	if not is_instance_valid(Events):
+		return
+	if Events.subtitle_requested.is_connected(show_subtitle):
+		Events.subtitle_requested.disconnect(show_subtitle)
+	if (
+		Events.has_signal(&"subtitle_preview_requested")
+		and Events.subtitle_preview_requested.is_connected(show_preview_subtitle)
+	):
+		Events.subtitle_preview_requested.disconnect(show_preview_subtitle)
+	if Events.subtitle_canceled.is_connected(hide_subtitle):
+		Events.subtitle_canceled.disconnect(hide_subtitle)
+	if Events.subtitles_toggled.is_connected(_on_subtitles_toggled):
+		Events.subtitles_toggled.disconnect(_on_subtitles_toggled)
+	if Events.subtitle_size_changed.is_connected(_on_subtitle_size_changed):
+		Events.subtitle_size_changed.disconnect(_on_subtitle_size_changed)
+	if Events.subtitle_bg_opacity_changed.is_connected(_on_subtitle_bg_opacity_changed):
+		Events.subtitle_bg_opacity_changed.disconnect(_on_subtitle_bg_opacity_changed)
+	if Events.subtitle_text_color_changed.is_connected(_on_subtitle_text_color_changed):
+		Events.subtitle_text_color_changed.disconnect(_on_subtitle_text_color_changed)
+	if Events.subtitle_bg_color_changed.is_connected(_on_subtitle_bg_color_changed):
+		Events.subtitle_bg_color_changed.disconnect(_on_subtitle_bg_color_changed)
+	if Events.subtitle_speaker_color_changed.is_connected(_on_subtitle_speaker_color_changed):
+		Events.subtitle_speaker_color_changed.disconnect(_on_subtitle_speaker_color_changed)
+	if Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
+		Events.subtitle_show_names_toggled.disconnect(_on_subtitle_show_names_toggled)
+	if (
+		Events.has_signal(&"subtitle_colors_toggled")
+		and Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled)
+	):
+		Events.subtitle_colors_toggled.disconnect(_on_subtitle_colors_toggled)
+	if Events.has_signal(&"font_changed") and Events.font_changed.is_connected(_on_font_changed):
+		Events.font_changed.disconnect(_on_font_changed)
 
 
 ## Binds subtitle and dialogue customization signals from the global [Events] bus.
@@ -149,6 +201,11 @@ func _connect_signals() -> void:
 	print("SubtitleLayer: Connecting subtitle event bus signals.")
 	if not Events.subtitle_requested.is_connected(show_subtitle):
 		Events.subtitle_requested.connect(show_subtitle)
+	if (
+		Events.has_signal(&"subtitle_preview_requested")
+		and not Events.subtitle_preview_requested.is_connected(show_preview_subtitle)
+	):
+		Events.subtitle_preview_requested.connect(show_preview_subtitle)
 	if not Events.subtitle_canceled.is_connected(hide_subtitle):
 		Events.subtitle_canceled.connect(hide_subtitle)
 	if not Events.subtitles_toggled.is_connected(_on_subtitles_toggled):
@@ -187,6 +244,7 @@ func _hide_subtitles_immediate() -> void:
 
 
 ## Renders typewriter subtitle dialogue synced to duration with reading grace time.
+## Overlapping gameplay requests wait in a bounded FIFO queue.
 func show_subtitle(speaker: String, text: String, duration: float) -> void:
 	if not is_subtitles_enabled:
 		print("SubtitleLayer: Subtitles disabled; dropping request.")
@@ -196,11 +254,51 @@ func show_subtitle(speaker: String, text: String, duration: float) -> void:
 		push_warning("SubtitleLayer: Subtitle UI nodes are invalid.")
 		return
 
+	if _is_subtitle_active and not _is_active_preview:
+		if _subtitle_queue.size() < MAX_QUEUE_SIZE:
+			(
+				_subtitle_queue
+				. append(
+					{
+						"speaker": speaker,
+						"text": text,
+						"duration": duration,
+					}
+				)
+			)
+		return
+
+	_play_subtitle_entry(speaker, text, duration, false)
+
+
+## Displays or immediately replaces an active settings preview subtitle without queuing.
+func show_preview_subtitle(speaker: String, text: String, duration: float) -> void:
+	if not is_subtitles_enabled:
+		print("SubtitleLayer: Subtitles disabled; dropping preview request.")
+		return
+
+	if not is_instance_valid(subtitle_label) or not is_instance_valid(background_panel):
+		push_warning("SubtitleLayer: Subtitle UI nodes are invalid.")
+		return
+
+	_play_subtitle_entry(speaker, text, duration, true)
+
+
+## Returns the number of pending gameplay subtitles waiting in the FIFO queue.
+func get_queued_subtitle_count() -> int:
+	return _subtitle_queue.size()
+
+
+## Starts rendering a single subtitle line and schedules fade-out and queue advancement.
+func _play_subtitle_entry(speaker: String, text: String, duration: float, is_preview: bool) -> void:
 	print("SubtitleLayer: Displaying dialogue from '", speaker, "'.")
+	var was_showing_preview: bool = (
+		_is_active_preview and background_panel.visible and background_panel.modulate.a > 0.2
+	)
 	_current_speaker = speaker
 	_current_raw_text = text
-
-	var is_already_showing: bool = background_panel.visible and background_panel.modulate.a > 0.2
+	_is_subtitle_active = true
+	_is_active_preview = is_preview
 
 	fade_tween = Utilities.reset_tween(self, fade_tween)
 
@@ -213,7 +311,7 @@ func show_subtitle(speaker: String, text: String, duration: float) -> void:
 
 	background_panel.visible = true
 
-	if is_already_showing:
+	if is_preview and was_showing_preview:
 		background_panel.modulate.a = 1.0
 		subtitle_label.visible_characters = -1
 		fade_tween.tween_interval(duration + READING_GRACE_PERIOD)
@@ -223,7 +321,7 @@ func show_subtitle(speaker: String, text: String, duration: float) -> void:
 			. set_trans(Tween.TRANS_SINE)
 			. set_ease(Tween.EASE_IN)
 		)
-		fade_tween.tween_callback(_hide_subtitles_immediate)
+		fade_tween.tween_callback(_on_subtitle_finished)
 		return
 
 	subtitle_label.scroll_following = false
@@ -262,7 +360,27 @@ func show_subtitle(speaker: String, text: String, duration: float) -> void:
 		. set_trans(Tween.TRANS_SINE)
 		. set_ease(Tween.EASE_IN)
 	)
-	fade_tween.tween_callback(_hide_subtitles_immediate)
+	fade_tween.tween_callback(_on_subtitle_finished)
+
+
+## Advances the FIFO queue when the active subtitle completes, or hides the overlay.
+func _on_subtitle_finished() -> void:
+	if is_subtitles_enabled and not _subtitle_queue.is_empty():
+		var next_entry: Dictionary = _subtitle_queue.pop_front()
+		var next_speaker: String = str(next_entry.get("speaker", ""))
+		var next_text: String = str(next_entry.get("text", ""))
+		var raw_dur: Variant = next_entry.get("duration", 0.0)
+		var next_dur: float = raw_dur if raw_dur is float else 0.0
+		_play_subtitle_entry(next_speaker, next_text, next_dur, false)
+		return
+	_is_subtitle_active = false
+	_is_active_preview = false
+	_hide_subtitles_immediate()
+
+
+## Escapes literal opening square brackets so user text cannot inject BBCode tags.
+static func escape_bbcode(raw: String) -> String:
+	return raw.replace("[", "[lb]")
 
 
 ## Formats stored speaker and dialogue text using active BBCode palette colors.
@@ -272,10 +390,10 @@ func _format_and_apply_text() -> void:
 		return
 	var formatted_body: String = ""
 	if is_speaker_name_shown and not _current_speaker.is_empty():
-		var localized_speaker: String = tr(_current_speaker)
+		var localized_speaker: String = escape_bbcode(tr(_current_speaker))
 		var speaker_color: String = _resolve_speaker_color(_current_speaker)
 		formatted_body = ("[color=" + speaker_color + "]" + localized_speaker + ":[/color] ")
-	var localized_text: String = tr(_current_raw_text)
+	var localized_text: String = escape_bbcode(tr(_current_raw_text))
 	formatted_body += ("[color=" + active_text_color + "]" + localized_text + "[/color]")
 	subtitle_label.text = formatted_body
 
@@ -332,9 +450,12 @@ func _animate_typing_and_scroll(char_count: int) -> void:
 		subtitle_label.scroll_to_line(current_line)
 
 
-## Fades out and hides active subtitle dialogs.
+## Clears queued subtitles and fades out active subtitle dialogue.
 func hide_subtitle() -> void:
 	print("SubtitleLayer: Hiding active subtitle dialogue.")
+	_subtitle_queue.clear()
+	_is_subtitle_active = false
+	_is_active_preview = false
 	if not is_instance_valid(background_panel):
 		return
 
@@ -368,6 +489,11 @@ func _on_subtitles_toggled(is_active: bool) -> void:
 	print("SubtitleLayer: Master subtitle visibility toggled -> ", is_active)
 	is_subtitles_enabled = is_active
 	if not is_active:
+		_subtitle_queue.clear()
+		_is_subtitle_active = false
+		_is_active_preview = false
+		if is_instance_valid(fade_tween) and fade_tween.is_running():
+			fade_tween.kill()
 		_hide_subtitles_immediate()
 
 
@@ -444,4 +570,5 @@ func _on_subtitle_show_names_toggled(enabled: bool) -> void:
 func _on_subtitle_colors_toggled(enabled: bool) -> void:
 	print("SubtitleLayer: Subtitle speaker colors toggled -> ", enabled)
 	is_subtitle_colors_enabled = enabled
+	is_speaker_colors_enabled = enabled
 	_refresh_current_dialogue()

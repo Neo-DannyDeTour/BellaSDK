@@ -870,6 +870,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	action_label.text = tr(action_key)
 	action_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_label.size_flags_stretch_ratio = 2.0
+	action_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent_grid.add_child(action_label)
 
 	var primary_btn: Button = Button.new()

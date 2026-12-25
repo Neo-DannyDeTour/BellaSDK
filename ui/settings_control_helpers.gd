@@ -34,6 +34,21 @@ static func apply_invert_y(tree: SceneTree, inverted: bool) -> void:
 		controller.invert_y = inverted
 
 
+## Applies runtime gamepad vibration strength and emits a brief confirmation pulse if requested.
+static func apply_vibration_strength(
+	tree: SceneTree, strength: float, emit_confirmation: bool = true
+) -> void:
+	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
+		return
+	var haptics: Node = tree.root.get_node_or_null("HapticsManager")
+	if not is_instance_valid(haptics):
+		return
+	if haptics.has_method(&"set_vibration_strength"):
+		haptics.call(&"set_vibration_strength", strength)
+	if emit_confirmation and strength > 0.0 and haptics.has_method(&"play_confirmation_pulse"):
+		haptics.call(&"play_confirmation_pulse")
+
+
 ## Updates toggle button active states for aim assist modes without firing signals.
 static func update_aim_assist_buttons(
 	off_btn: Button, mid_btn: Button, full_btn: Button, active_mode: int
@@ -181,7 +196,10 @@ static func bind_shared_input_controls(
 			0.0,
 			2.0,
 			commit_mode,
-			SettingsSchema.SECTION_GAMEPLAY
+			SettingsSchema.SECTION_GAMEPLAY,
+			false,
+			0.0,
+			func(val: float) -> void: apply_vibration_strength(tree, val, true)
 		)
 
 	if is_instance_valid(invert_y_toggle):
@@ -292,6 +310,7 @@ static func load_shared_input_controls(
 			default_vibration,
 			SettingsSchema.SECTION_GAMEPLAY
 		)
+		apply_vibration_strength(tree, vib_slider.value, false)
 	apply_mouse_sensitivity(
 		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens
 	)
@@ -329,6 +348,7 @@ static func reset_shared_input_controls(
 
 	apply_mouse_sensitivity(tree, default_mouse_sens)
 	apply_invert_y(tree, default_invert_y)
+	apply_vibration_strength(tree, default_vibration, false)
 
 	if is_instance_valid(Events):
 		if Events.has_signal(&"aim_assist_mode_changed"):
@@ -424,3 +444,56 @@ static func get_dropdown_canonical_value(dropdown: OptionButton, index: int) -> 
 		if not meta_str.is_empty():
 			return meta_str
 	return dropdown.get_item_text(index)
+
+
+## Scales TopHeaderBar tab button font sizes so all tabs and search edit fit in [param avail_width].
+static func fit_header_tab_typography(
+	tab_buttons: Array[Button],
+	search_edit: LineEdit,
+	avail_width: float,
+	tab_sep: float = 8.0,
+	bar_sep: float = 4.0,
+	max_font_size: int = 24,
+	min_font_size: int = 14,
+	min_search_width: float = 200.0
+) -> int:
+	var valid_tabs: Array[Button] = []
+	for btn: Button in tab_buttons:
+		if is_instance_valid(btn):
+			valid_tabs.append(btn)
+	if valid_tabs.is_empty():
+		return max_font_size
+
+	var effective_width: float = avail_width if avail_width > 0.0 else 1216.0
+	var search_reserve: float = min_search_width
+	if is_instance_valid(search_edit):
+		search_reserve = maxf(search_reserve, search_edit.custom_minimum_size.x)
+
+	var max_tabs_width: float = maxf(
+		200.0, effective_width - search_reserve - bar_sep - tab_sep * float(valid_tabs.size() - 1)
+	)
+
+	var chosen_size: int = min_font_size
+	var candidate: int = max_font_size
+	while candidate >= min_font_size:
+		var total_w: float = 0.0
+		for btn: Button in valid_tabs:
+			var font: Font = btn.get_theme_font(&"font", &"Button")
+			if font == null:
+				font = ThemeDB.fallback_font
+			var style: StyleBox = btn.get_theme_stylebox(&"normal", &"Button")
+			var pad_x: float = style.get_minimum_size().x if is_instance_valid(style) else 20.0
+			var text_w: float = (
+				font.get_string_size(btn.tr(btn.text), HORIZONTAL_ALIGNMENT_LEFT, -1.0, candidate).x
+			)
+			total_w += text_w + pad_x + 4.0
+		if total_w <= max_tabs_width:
+			chosen_size = candidate
+			break
+		candidate -= 1
+
+	for btn: Button in valid_tabs:
+		btn.add_theme_font_size_override(&"font_size", chosen_size)
+	if is_instance_valid(search_edit):
+		search_edit.add_theme_font_size_override(&"font_size", mini(chosen_size, 22))
+	return chosen_size

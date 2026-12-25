@@ -46,9 +46,9 @@ columns = 3
 
 [node name="MouseSensitivityLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001002]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Mouse Sensitivity"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -68,9 +68,9 @@ size_flags_stretch_ratio = 1.4
 
 [node name="InvertYLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001005]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Invert Y Axis"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -83,9 +83,9 @@ layout_mode = 2
 
 [node name="AimAssistToggleLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001008]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Aim Assist"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -130,9 +130,9 @@ clip_text = true
 
 [node name="AimAssistAmountLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001011]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Aim Assist Amount"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 
@@ -153,9 +153,9 @@ size_flags_stretch_ratio = 1.4
 [node name="VibrationLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001014]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Vibration Strength"
 custom_minimum_size = Vector2(180, 0)
-size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 autowrap_mode = 3
 

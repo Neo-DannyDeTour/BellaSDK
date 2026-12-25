@@ -314,6 +314,10 @@ signal object_focused(text: String, caller: Node)
 signal subtitle_requested(speaker: String, text: String, duration: float)
 
 @warning_ignore("unused_signal")
+## Emitted to display or immediately replace a settings preview subtitle without queuing.
+signal subtitle_preview_requested(speaker: String, text: String, duration: float)
+
+@warning_ignore("unused_signal")
 ## Emitted when a currently playing subtitle should be stopped early.
 signal subtitle_canceled
 
@@ -366,6 +370,10 @@ signal subtitle_colors_toggled(enabled: bool)
 @warning_ignore("unused_signal")
 ## Emitted when primary speaker label color is changed. Passes [param color_key].
 signal subtitle_speaker_color_changed(color_key: String)
+
+@warning_ignore("unused_signal")
+## Emitted when distinct speaker name colors are toggled. Passes [param enabled].
+signal subtitle_colors_toggled(enabled: bool)
 
 @warning_ignore("unused_signal")
 ## Emitted when player enters or exits a sprint-blocking sand surface.
@@ -688,19 +696,6 @@ const BASE_FONT_SIZES: Dictionary[StringName, int] = {
 ## Metadata key storing original explicit font-size overrides on Control nodes.
 const BASE_FONT_SIZE_OVERRIDES_META: StringName = &"_bella_base_font_size_overrides"
 
-## Preloaded font resources keyed by typography identifier.
-const PRELOADED_FONTS: Dictionary[String, Font] = {
-	"kramola": preload("res://assets/fonts/kramola/Kramola.otf"),
-	"dyslexic": preload("res://assets/fonts/opendyslexic-0.92/OpenDyslexic-Regular.otf"),
-	"papyrus": preload("res://assets/fonts/papyrus-font/papyrus.ttf"),
-	"comic": preload("res://assets/fonts/Comic Sans MS.ttf"),
-	"futura": preload("res://assets/fonts/FuturaHandwritten.ttf"),
-	"help_me": preload("res://assets/fonts/HelpMe.ttf"),
-	"olde_english": preload("res://assets/fonts/OldeEnglish.ttf"),
-	"stalinist": preload("res://assets/fonts/StalinistOne-Regular.ttf"),
-	"super_funky": preload("res://assets/fonts/Super Funky.ttf"),
-}
-
 # --------------------------------------
 # VARIABLES
 # --------------------------------------
@@ -891,19 +886,30 @@ func _on_font_changed(font_name: String) -> void:
 	print("Events: Global font changed to '", lookup_key, "'.")
 
 
-## Populates the runtime font cache from [constant PRELOADED_FONTS].
+## Populates the runtime font cache from [GlobalSettings] as the single source of truth.
 func _load_registered_fonts() -> void:
 	if _is_cached:
 		return
 
 	engine_fallback_font = ThemeDB.fallback_font
-	for font_id: String in PRELOADED_FONTS:
-		var font_res: Font = PRELOADED_FONTS[font_id]
-		if is_instance_valid(font_res):
-			fonts[font_id] = font_res
+	var gs: Node = get_node_or_null("/root/GlobalSettings")
+	if (
+		is_instance_valid(gs)
+		and gs.has_method(&"get_font_ids")
+		and gs.has_method(&"get_font_resource")
+	):
+		var raw_ids: Variant = gs.call(&"get_font_ids")
+		if raw_ids is Array:
+			for raw_id: Variant in raw_ids:
+				var font_id: String = str(raw_id)
+				var raw_font: Variant = gs.call(&"get_font_resource", font_id)
+				if raw_font is Font and is_instance_valid(raw_font):
+					fonts[font_id] = raw_font as Font
 
 	if fonts.has("kramola"):
 		fonts["default"] = fonts["kramola"]
+	elif is_instance_valid(engine_fallback_font):
+		fonts["default"] = engine_fallback_font
 
 	_is_cached = true
 

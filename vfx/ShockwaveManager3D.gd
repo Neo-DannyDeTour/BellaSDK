@@ -24,10 +24,29 @@ var _particles_pool: Array[GPUParticles3D] = []
 var _pool_index: int = 0
 
 
-## Initializes the internal particle pool to prevent runtime allocations.
+## Initializes the internal particle pool and binds [signal SceneTree.scene_changed].
 func _ready() -> void:
 	print("ShockwaveManager: Initializing pooled particle instances.")
 	_init_pool()
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, _on_scene_changed)
+
+
+## Disconnects global [SceneTree] signals when exiting the tree.
+func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Stops emission on all pooled shockwave particles and resets the ring index on scene change.
+func _on_scene_changed() -> void:
+	print("ShockwaveManager: Scene changed, stopping active shockwaves.")
+	for effect: GPUParticles3D in _particles_pool:
+		if is_instance_valid(effect):
+			effect.emitting = false
+	_pool_index = 0
 
 
 ## Pre-allocates shockwave particle nodes in the scene tree.

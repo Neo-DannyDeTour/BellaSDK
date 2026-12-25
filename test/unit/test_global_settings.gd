@@ -11,6 +11,10 @@ const TEST_POLLUTANT_BOOL_KEY: String = "test_pollutant_bool"
 const TEST_POLLUTANT_FLOAT_KEY: String = "test_pollutant_float"
 const TEST_POLLUTANT_ARRAY_KEY: String = "test_pollutant_array"
 
+## Preloaded scripts under test.
+const HIGH_CONTRAST_SCRIPT: GDScript = preload("res://ui/HighContrastManager.gd")
+const VISION_ASSIST_SCRIPT: GDScript = preload("res://ui/VisionAssistManager.gd")
+
 ## The isolated [GlobalSettings] test instance used during testing.
 var settings: Node = null
 
@@ -125,6 +129,18 @@ func test_settings_schema_defaults_and_types() -> void:
 		true
 	)
 	assert_eq(
+		SettingsSchema.get_default(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI
+		),
+		false
+	)
+	assert_eq(
+		SettingsSchema.get_value_type(
+			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI
+		),
+		TYPE_BOOL
+	)
+	assert_eq(
 		SettingsSchema.get_default(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO),
 		false
 	)
@@ -149,18 +165,6 @@ func test_settings_schema_defaults_and_types() -> void:
 			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CROSSHAIR_ENABLED
 		),
 		true
-	)
-	assert_eq(
-		SettingsSchema.get_default(
-			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI
-		),
-		false
-	)
-	assert_eq(
-		SettingsSchema.get_value_type(
-			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI
-		),
-		TYPE_BOOL
 	)
 	assert_eq(SettingsSchema.resolve_locale(0), "en")
 	assert_eq(SettingsSchema.resolve_locale(1), "es")
@@ -196,6 +200,9 @@ func test_legacy_key_migration_maps_all_keys_and_is_idempotent() -> void:
 	cfg.set_value(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.LEGACY_KEY_SPRINT_MODE, "Toggle")
 	cfg.set_value(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP, false)
 	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_MONO_AUDIO, true)
+	cfg.set_value(
+		SettingsSchema.SECTION_AUDIO, SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX, 62.5
+	)
 	settings.set("config", cfg)
 
 	var first_run: Variant = settings.call("migrate_legacy_settings")
@@ -213,6 +220,20 @@ func test_legacy_key_migration_maps_all_keys_and_is_idempotent() -> void:
 		)
 	)
 	assert_true(cfg.get_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, false))
+	assert_almost_eq(
+		float(
+			cfg.get_value(
+				SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX, 0.0
+			)
+		),
+		62.5,
+		0.001
+	)
+	assert_false(
+		cfg.has_section_key(
+			SettingsSchema.SECTION_AUDIO, SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX
+		)
+	)
 
 	var second_run: Variant = settings.call("migrate_legacy_settings")
 	assert_false(second_run is bool and (second_run as bool), "Second migration must be a no-op.")
@@ -227,6 +248,10 @@ func test_legacy_migration_never_overwrites_canonical_keys() -> void:
 
 	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, false)
 	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_MONO_AUDIO, true)
+	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX, 80.0)
+	cfg.set_value(
+		SettingsSchema.SECTION_AUDIO, SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX, 20.0
+	)
 	settings.set("config", cfg)
 
 	var migrated: Variant = settings.call("migrate_legacy_settings")
@@ -235,6 +260,15 @@ func test_legacy_migration_never_overwrites_canonical_keys() -> void:
 		cfg.get_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_CROUCH, true)
 	)
 	assert_false(cfg.get_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, true))
+	assert_almost_eq(
+		float(
+			cfg.get_value(
+				SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX, 0.0
+			)
+		),
+		80.0,
+		0.001
+	)
 
 
 ## Verifies _apply_input_mappings ignores non-InputEvent settings under Controls.
@@ -361,16 +395,9 @@ func test_boot_applier_restores_vision_assist_state() -> void:
 	assert_eq(observed_colors.get("enemies", ""), "red")
 
 
-## Verifies High Contrast boot restoration emits high_contrast_toggled and updates PostProcessLayer.
+## Verifies High Contrast boot restoration emits Events.high_contrast_toggled.
 func test_boot_applier_restores_high_contrast_state() -> void:
-	var prev_hc_visible: bool = (
-		PostProcessLayer.high_contrast_rect.visible
-		if (
-			is_instance_valid(PostProcessLayer)
-			and is_instance_valid(PostProcessLayer.high_contrast_rect)
-		)
-		else false
-	)
+	var prev_active: bool = HighContrastManager.is_active
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, true)
 
@@ -378,21 +405,17 @@ func test_boot_applier_restores_high_contrast_state() -> void:
 	var on_toggled: Callable = func(active: bool) -> void: observed.append(active)
 	Events.high_contrast_toggled.connect(on_toggled)
 
-	var applied: bool = SettingsBootApplier.apply_high_contrast(cfg, Events)
+	var applied_true: bool = SettingsBootApplier.apply_high_contrast(cfg, Events)
+	var applied_false: bool = SettingsBootApplier.apply_high_contrast(ConfigFile.new(), Events)
 
 	Events.high_contrast_toggled.disconnect(on_toggled)
+	Events.high_contrast_toggled.emit(prev_active)
 
-	assert_true(applied, "apply_high_contrast should return saved true state.")
-	assert_eq(observed, [true], "apply_high_contrast must emit Events.high_contrast_toggled.")
-	if (
-		is_instance_valid(PostProcessLayer)
-		and is_instance_valid(PostProcessLayer.high_contrast_rect)
-	):
-		assert_true(
-			PostProcessLayer.high_contrast_rect.visible,
-			"PostProcessLayer.high_contrast_rect must become visible on boot restore."
-		)
-		Events.high_contrast_toggled.emit(prev_hc_visible)
+	assert_true(applied_true, "apply_high_contrast should return saved true state.")
+	assert_false(applied_false, "apply_high_contrast should return default false state.")
+	assert_eq(
+		observed, [true, false], "apply_high_contrast must emit Events.high_contrast_toggled."
+	)
 
 
 ## Verifies NativeDisplayServerBackend invalidates cached voice ID when locale changes.
@@ -478,6 +501,111 @@ func test_runtime_consumers_react_to_setting_changed() -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED, saved_headbob
 	)
+
+
+## Verifies HighContrastManager styles already-mounted text nodes when active at startup.
+func test_high_contrast_manager_styles_mounted_nodes_on_ready() -> void:
+	var saved_hc: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_HIGH_CONTRAST_UI,
+		SettingsSchema.DEFAULT_HIGH_CONTRAST_UI
+	)
+	var prev_active: bool = HighContrastManager.is_active
+
+	var label: Label = Label.new()
+	label.text = "Boot Contrast Test"
+	add_child_autofree(label)
+	label.remove_theme_stylebox_override(&"normal")
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, true
+	)
+	var mgr: Node = HIGH_CONTRAST_SCRIPT.new() as Node
+	add_child_autofree(mgr)
+
+	assert_true(mgr.get(&"is_active") == true)
+	assert_true(
+		label.has_theme_stylebox_override(&"normal"),
+		"Mounted Label should receive high-contrast stylebox during _ready()."
+	)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, saved_hc
+	)
+	Events.high_contrast_toggled.emit(prev_active)
+	if not prev_active:
+		label.remove_theme_stylebox_override(&"normal")
+
+
+## Verifies VisionAssistManager default mode and group colors match SettingsSchema.
+func test_vision_assist_manager_defaults_match_settings_schema() -> void:
+	var mgr: Node = VISION_ASSIST_SCRIPT.new() as Node
+	autofree(mgr)
+
+	var expected_mode: String = SettingsSchema.resolve_vision_mode(
+		SettingsSchema.DEFAULT_VISION_ASSIST_MODE
+	)
+	assert_eq(str(mgr.get(&"current_mode")), expected_mode)
+
+	var raw_colors: Variant = mgr.get(&"group_colors")
+	assert_true(raw_colors is Dictionary)
+	var colors: Dictionary = raw_colors as Dictionary
+	var raw_palette: Variant = VISION_ASSIST_SCRIPT.get(&"COLOR_PALETTE")
+	var palette: Dictionary = raw_palette as Dictionary
+
+	for group_name: String in SettingsSchema.VISION_GROUP_DEFAULT_COLORS.keys():
+		var idx: int = SettingsSchema.VISION_GROUP_DEFAULT_COLORS[group_name]
+		var color_name: String = SettingsSchema.resolve_vision_color(idx)
+		assert_true(colors.has(group_name), "Missing group color: " + group_name)
+		assert_eq(colors[group_name], palette[color_name])
+
+
+## Verifies console visionassist mode command validates against SettingsSchema.VISION_MODE_KEYS.
+func test_console_visionassist_mode_validates_against_settings_schema() -> void:
+	var prev_mode: String = VisionAssistManager.current_mode
+	var ctx: ConsoleContext = ConsoleContext.new(null, {})
+	var cmds: ConsoleSettingsCommands = ConsoleSettingsCommands.new(ctx)
+
+	var emitted_modes: Array[String] = []
+	var on_mode: Callable = func(mode: String) -> void: emitted_modes.append(mode)
+	Events.vision_assist_mode_changed.connect(on_mode)
+
+	for mode_key: String in SettingsSchema.VISION_MODE_KEYS:
+		cmds._cmd_visionassist(PackedStringArray(["mode", mode_key]))
+
+	cmds._cmd_visionassist(PackedStringArray(["mode", "aaa_blue"]))
+
+	Events.vision_assist_mode_changed.disconnect(on_mode)
+	Events.vision_assist_mode_changed.emit(prev_mode)
+
+	assert_eq(emitted_modes, SettingsSchema.VISION_MODE_KEYS)
+
+
+## Verifies ExtendedCamera3D syncs active Vision Assist visibility and mode in _ready().
+func test_extended_camera_syncs_vision_assist_state_on_ready() -> void:
+	var prev_active: bool = VisionAssistManager.is_active
+	var prev_mode: String = VisionAssistManager.current_mode
+
+	VisionAssistManager.is_active = true
+	VisionAssistManager.current_mode = "grey"
+
+	var cam: ExtendedCamera3D = ExtendedCamera3D.new()
+	cam.is_player_camera = true
+	var va_mesh: MeshInstance3D = MeshInstance3D.new()
+	va_mesh.name = "VisionAssistMesh"
+	va_mesh.mesh = QuadMesh.new()
+	va_mesh.visible = false
+	var va_mat: ShaderMaterial = ShaderMaterial.new()
+	va_mesh.set_surface_override_material(0, va_mat)
+	cam.add_child(va_mesh)
+	add_child_autofree(cam)
+
+	assert_true(va_mesh.visible, "VisionAssistMesh should sync visible when active on spawn.")
+	var applied_mat: ShaderMaterial = va_mesh.get_surface_override_material(0) as ShaderMaterial
+	assert_eq(applied_mat.get_shader_parameter(ExtendedCamera3D.PARAM_MODE), 3)
+
+	VisionAssistManager.is_active = prev_active
+	VisionAssistManager.current_mode = prev_mode
 
 
 ## Verifies parse_display_cli_overrides handles --safe-display and -safe flags.

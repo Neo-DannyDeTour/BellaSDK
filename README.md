@@ -98,6 +98,7 @@ If you started in `stubs` mode and want to restore tracked Git LFS pointers befo
 
 BellaSDK is organized by gameplay and engine domain so scenes, scripts, prefabs, and tools stay decoupled and easy to navigate.
 
+- Browse the published **[BellaSDK API Reference](https://neo-dannydetour.github.io/BellaSDK/)** for autoload singletons, core/gameplay classes, and first-party editor addons.
 - Read the full **[Directory Structure & Domain Architecture Guide](docs/DIRECTORY_STRUCTURE.md)** for the complete folder map and subsystem responsibilities.
 - Key top-level directories:
   - `core/` — Autoloads, singletons, event bus, pooling, save/settings, and accessibility managers

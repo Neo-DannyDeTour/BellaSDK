@@ -312,9 +312,14 @@ func _request_preview_subtitle() -> void:
 		return
 
 	print("UI: Emitting subtitle preview request.")
-	Events.subtitle_requested.emit(
-		"Narrator", "This is a preview of dialogue text with current settings.", 3.0
-	)
+	if is_instance_valid(Events) and Events.has_signal(&"subtitle_preview_requested"):
+		Events.subtitle_preview_requested.emit(
+			"Narrator", "This is a preview of dialogue text with current settings.", 3.0
+		)
+	elif is_instance_valid(Events) and Events.has_signal(&"subtitle_requested"):
+		Events.subtitle_requested.emit(
+			"Narrator", "This is a preview of dialogue text with current settings.", 3.0
+		)
 
 
 ## Handles master subtitle enabling and broadcasts changes.
@@ -486,10 +491,11 @@ func _on_sub_colors_toggled(toggled_on: bool) -> void:
 	_request_preview_subtitle()
 
 
-## Broadcasts per-speaker subtitle color distinction toggle across the [Events] bus.
+## Broadcasts speaker name color distinction toggle across the [Events] bus.
 func _apply_subtitle_colors(enabled: bool) -> void:
 	print("Engine: Applying Subtitle Speaker Colors: ", enabled)
-	Events.subtitle_colors_toggled.emit(enabled)
+	if is_instance_valid(Events) and Events.has_signal(&"subtitle_colors_toggled"):
+		Events.subtitle_colors_toggled.emit(enabled)
 
 
 ## Handles Text-to-Speech narration toggling.
@@ -543,12 +549,12 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 		and key == SettingsSchema.KEY_SUBTITLE_COLORS
 	):
 		if value is bool:
-			var sub_colors_on: bool = value as bool
+			var colors_on: bool = value as bool
 			if (
 				is_instance_valid(sub_colors_toggle)
-				and sub_colors_toggle.button_pressed != sub_colors_on
+				and sub_colors_toggle.button_pressed != colors_on
 			):
-				sub_colors_toggle.set_pressed_no_signal(sub_colors_on)
+				sub_colors_toggle.set_pressed_no_signal(colors_on)
 	elif section == SettingsSchema.SECTION_SETTINGS and key == SettingsSchema.KEY_FONT_MODE:
 		if value is int or value is float:
 			var font_idx: int = int(value)
