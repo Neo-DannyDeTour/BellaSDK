@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled;
 
+global uniform bool visual_safety_photosensitivity;
+
 uniform vec4 core_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 plasma_color : source_color = vec4(0.2, 0.7, 1.0, 1.0);
 uniform vec4 rim_color : source_color = vec4(0.5, 0.9, 1.0, 1.0);
@@ -43,8 +45,10 @@ float noise3d(vec3 p) {
 }
 
 void vertex() {
-	float wobble = sin(TIME * 24.0 + VERTEX.x * 12.0 + VERTEX.y * 14.0);
-	VERTEX += NORMAL * wobble * 0.015;
+	if (!visual_safety_photosensitivity) {
+		float wobble = sin(TIME * 24.0 + VERTEX.x * 12.0 + VERTEX.y * 14.0);
+		VERTEX += NORMAL * wobble * 0.015;
+	}
 }
 
 void fragment() {
@@ -57,7 +61,9 @@ void fragment() {
 
 	float filament = pow(clamp(1.0 - plasma_field, 0.0, 1.0), filament_sharpness);
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), fresnel_power);
-	float flicker = mix(0.85, 1.2, fract(sin(floor(TIME * 30.0) * 43.12) * 43758.54));
+	float flicker = visual_safety_photosensitivity
+		? 1.0
+		: mix(0.85, 1.2, fract(sin(floor(TIME * 30.0) * 43.12) * 43758.54));
 
 	vec3 filament_color = filament * core_color.rgb * 5.0;
 	vec3 glow_sphere = plasma_color.rgb * (0.35 + fresnel * 2.0);

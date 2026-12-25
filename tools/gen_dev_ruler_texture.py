@@ -5,21 +5,20 @@ Run via:
     .venv/bin/python tools/gen_dev_ruler_texture.py
 
 Outputs:
-    assets/images/dev_textures/dev_texture_metric_4m_1024.png
-    assets/images/dev_textures/dev_texture_metric_4m_stone_1024.png
-    assets/images/dev_textures/dev_texture_metric_4m_mep_dark_1024.png
-    assets/images/dev_textures/dev_texture_metric_4m_orange_1024.png
+    prefabs/materials/textures/dev_texture_metric_4m_1024.png
+    prefabs/materials/textures/dev_texture_metric_4m_stone_1024.png
+    prefabs/materials/textures/dev_texture_metric_4m_mep_dark_1024.png
+    prefabs/materials/textures/dev_texture_metric_4m_orange_1024.png
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[1]
-OUT_DIR: Path = REPO_ROOT / "assets" / "images" / "dev_textures"
-SRC_BELLA: Path = OUT_DIR / "bella_apose_silhouette.png"
+OUT_DIR: Path = REPO_ROOT / "prefabs" / "materials" / "textures"
+SRC_BELLA: Path = REPO_ROOT / "assets" / "images" / "dev_textures" / "bella_apose_silhouette.png"
 
 SIZE: int = 1024
 PX_PER_M: int = 256
@@ -45,11 +44,17 @@ def _load_font(size: int, mono: bool = False) -> ImageFont.FreeTypeFont | ImageF
         [
             "/usr/share/fonts/fonts-go/Go-Mono-Bold.ttf",
             "/usr/share/fonts/fonts-go/Go-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         ]
         if mono
         else [
             "/usr/share/fonts/fonts-go/Go-Bold.ttf",
             "/usr/share/fonts/fonts-go/Go-Mono-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
         ]
     )
     for path in candidates:
@@ -58,22 +63,111 @@ def _load_font(size: int, mono: bool = False) -> ImageFont.FreeTypeFont | ImageF
     return ImageFont.load_default()
 
 
+def _draw_procedural_scale_figure(target_height_px: int = 420) -> Image.Image:
+    """Draw a clean anti-aliased white procedural 1.64m A-pose humanoid silhouette."""
+    scale = 2
+    h = max(1, target_height_px) * scale
+    w = max(1, round(target_height_px * 0.48)) * scale
+    cx = w / 2.0
+
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    white = (255, 255, 255, 255)
+
+    def px(fx: float) -> float:
+        return cx + fx * h
+
+    def py(fy: float) -> float:
+        return fy * h
+
+    # Head (top touches y=0)
+    head_r_x = 0.056 * h
+    head_r_y = 0.066 * h
+    draw.ellipse(
+        [(cx - head_r_x, 0.0), (cx + head_r_x, head_r_y * 2.0)],
+        fill=white,
+    )
+
+    # Neck
+    draw.rectangle(
+        [(px(-0.022), py(0.118)), (px(0.022), py(0.168))],
+        fill=white,
+    )
+
+    # Torso (shoulders -> waist -> hips)
+    torso = [
+        (px(-0.105), py(0.168)),
+        (px(0.105), py(0.168)),
+        (px(0.072), py(0.380)),
+        (px(0.088), py(0.505)),
+        (px(-0.088), py(0.505)),
+        (px(-0.072), py(0.380)),
+    ]
+    draw.polygon(torso, fill=white)
+
+    # Rounded shoulders
+    sh_r = 0.028 * h
+    for side in (-1.0, 1.0):
+        sx, sy = px(side * 0.100), py(0.184)
+        draw.ellipse([(sx - sh_r, sy - sh_r), (sx + sh_r, sy + sh_r)], fill=white)
+
+    # A-pose arms (shoulders down to hands at ~30 deg outward)
+    arm_w = max(2, round(0.040 * h))
+    hand_r = 0.022 * h
+    for side in (-1.0, 1.0):
+        p0 = (px(side * 0.102), py(0.188))
+        p1 = (px(side * 0.160), py(0.345))
+        p2 = (px(side * 0.205), py(0.495))
+        draw.line([p0, p1, p2], fill=white, width=arm_w, joint="curve")
+        draw.ellipse(
+            [(p2[0] - hand_r, p2[1] - hand_r), (p2[0] + hand_r, p2[1] + hand_r)],
+            fill=white,
+        )
+
+    # Legs (hips -> knees -> ankles -> feet touching y=h-1)
+    for side in (-1.0, 1.0):
+        leg = [
+            (px(side * 0.012), py(0.490)),
+            (px(side * 0.086), py(0.490)),
+            (px(side * 0.080), py(0.735)),
+            (px(side * 0.068), py(0.955)),
+            (px(side * 0.026), py(0.955)),
+            (px(side * 0.024), py(0.735)),
+        ]
+        draw.polygon(leg, fill=white)
+        # Foot base
+        fx0 = px(side * 0.022)
+        fx1 = px(side * 0.082)
+        draw.rounded_rectangle(
+            [(min(fx0, fx1), py(0.945)), (max(fx0, fx1), float(h - 1))],
+            radius=max(2, round(0.014 * h)),
+            fill=white,
+        )
+
+    bbox = img.getbbox()
+    if bbox is not None:
+        img = img.crop(bbox)
+    new_w = max(1, round(img.width * (target_height_px / img.height)))
+    return img.resize((new_w, target_height_px), Image.Resampling.LANCZOS)
+
+
 def _extract_bella_silhouette(src_path: Path, target_height_px: int = 420) -> Image.Image:
     """Extract clean anti-aliased white Bella A-pose silhouette scaled to target_height_px."""
     src = Image.open(src_path).convert("L")
-    arr = np.array(src, dtype=np.float32)
+    lut = [
+        int(max(0.0, min(1.0, (val - 24.0) / (232.0 - 24.0))) * 255.0)
+        for val in range(256)
+    ]
+    alpha = src.point(lut)
+    mask = alpha.point(lambda p: 255 if p > 8 else 0)
+    bbox = mask.getbbox()
+    if bbox is None:
+        return _draw_procedural_scale_figure(target_height_px=target_height_px)
 
-    alpha = np.clip((arr - 24.0) / (232.0 - 24.0), 0.0, 1.0)
-    alpha_u8 = (alpha * 255.0).astype(np.uint8)
+    alpha_crop = alpha.crop(bbox)
+    sil = Image.new("RGBA", alpha_crop.size, (255, 255, 255, 0))
+    sil.putalpha(alpha_crop)
 
-    ys, xs = np.where(alpha_u8 > 8)
-    x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
-
-    rgba = np.zeros((y1 - y0, x1 - x0, 4), dtype=np.uint8)
-    rgba[:, :, :3] = 255
-    rgba[:, :, 3] = alpha_u8[y0:y1, x0:x1]
-
-    sil = Image.fromarray(rgba, mode="RGBA")
     new_w = max(1, round(sil.width * (target_height_px / sil.height)))
     return sil.resize((new_w, target_height_px), Image.Resampling.LANCZOS)
 
@@ -150,16 +244,15 @@ def build_metric_ruler_texture(
 ) -> Image.Image:
     """Build the 1024x1024 4.0m metric ruler dev texture for one tile palette."""
     # 1. Alternating 1.0m major checker blocks (4x4 grid)
-    base_arr = np.zeros((SIZE, SIZE, 4), dtype=np.uint8)
+    canvas = Image.new("RGBA", (SIZE, SIZE), (*dark_tile, 255))
+    cdraw = ImageDraw.Draw(canvas)
     for row in range(4):
         for col in range(4):
             color = light_tile if (row + col) % 2 == 0 else dark_tile
             y0, y1 = row * PX_PER_M, (row + 1) * PX_PER_M
             x0, x1 = col * PX_PER_M, (col + 1) * PX_PER_M
-            base_arr[y0:y1, x0:x1, :3] = color
-            base_arr[y0:y1, x0:x1, 3] = 255
+            cdraw.rectangle([(x0, y0), (x1 - 1, y1 - 1)], fill=(*color, 255))
 
-    canvas = Image.fromarray(base_arr, mode="RGBA")
     grid_layer = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     gdraw = ImageDraw.Draw(grid_layer)
 
@@ -174,9 +267,12 @@ def build_metric_ruler_texture(
 
     canvas = Image.alpha_composite(canvas, grid_layer)
 
-    # 3. Composite white Bella A-pose silhouette: y=0.0m (py=1024) to y=1.64m (py=604)
+    # 3. Composite white 1.64m scale figure: y=0.0m (py=1024) to y=1.64m (py=604)
     bella_h_px = round(1.64 / 4.0 * SIZE)
-    sil = _extract_bella_silhouette(SRC_BELLA, target_height_px=bella_h_px)
+    if SRC_BELLA.is_file():
+        sil = _extract_bella_silhouette(SRC_BELLA, target_height_px=bella_h_px)
+    else:
+        sil = _draw_procedural_scale_figure(target_height_px=bella_h_px)
     sil_x = 256 - sil.width // 2
     sil_y = SIZE - bella_h_px
     canvas.alpha_composite(sil, dest=(sil_x, sil_y))

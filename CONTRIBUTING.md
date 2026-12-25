@@ -131,10 +131,12 @@ rm -rf /tmp/gut
 On a clean checkout without the optional >4GB full asset archive, generate minimal stubs for `.gitignore`-matched assets, import the project, and run the full GUT suite:
 
 ```bash
-python3 .github/scripts/create_excluded_asset_stubs.py
+./tools/scripts/update_assets.sh --mode stubs
 godot --headless --import
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
 ```
+
+*(Windows: `tools\scripts\update_assets.bat --mode stubs`)*
 
 To run a single test file (for example, `test/unit/test_example.gd`):
 

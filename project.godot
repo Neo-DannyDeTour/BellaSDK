@@ -56,7 +56,7 @@ humanizer/atlas_resolution=2048
 
 config/name="BellaSDK"
 config/description="A replacement for Source. Something to help you start building your next super-duper next-gen FPS masterpiece. "
-run/main_scene="uid://c261acv3ex6c0"
+run/main_scene="uid://ctplsgipirsn1"
 config/features=PackedStringArray("4.8", "Forward Plus")
 run/max_fps=60
 boot_splash/bg_color=Color(0, 0, 0, 1)
@@ -998,4 +998,12 @@ wind_intensity={
 wind_speed={
 "type": "float",
 "value": 1.0
+}
+visual_safety_photosensitivity={
+"type": "bool",
+"value": false
+}
+visual_safety_reduce_motion={
+"type": "bool",
+"value": false
 }
