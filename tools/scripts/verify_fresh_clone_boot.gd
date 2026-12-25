@@ -4,38 +4,30 @@ extends SceneTree
 ## Exit code returned when any fresh-clone boot invariant fails.
 const EXIT_FAILURE: int = 1
 
-## Core scripts that previously held broken compile-time preload() calls or optional refs.
-const CORE_SCRIPTS_TO_PARSE: PackedStringArray = [
-	"res://core/asset_resolver.gd",
-	"res://core/audio/sonar_manager.gd",
-	"res://core/console/console_cheat_commands.gd",
-	"res://enemies/dark_man/dark_man_visuals.gd",
-	"res://enemies/imp/imp.gd",
-	"res://enemies/imp/imp_homing_orb.gd",
-	"res://environment/dynamic_ocean/ocean.gd",
-	"res://environment/supply_shell.gd",
-	"res://interactables/door_exit_interactable.gd",
-	"res://interactables/drop_ladder.gd",
-	"res://interactables/dynamic_metal_ladder.gd",
-	"res://interactables/emergency_vent_button.gd",
-	"res://interactables/floor_grate_door.gd",
-	"res://interactables/hand_winch.gd",
-	"res://interactables/health_dispenser.gd",
-	"res://interactables/industrial_door.gd",
-	"res://interactables/mannequin_ragdoll.gd",
-	"res://interactables/metro_hermetic_gate.gd",
-	"res://interactables/ui_circle_keypad.gd",
-	"res://player/flashlight_controller.gd",
-	"res://player/footstep_manager.gd",
-	"res://player/player.gd",
-	"res://player/player_interaction_scanner.gd",
-	"res://props/ventilator_neon_plaque/ventilator_neon_plaque.gd",
-	"res://ui/InputHelper.gd",
-	"res://ui/crosshair_hud.gd",
-	"res://ui/death_screen.gd",
-	"res://ui/notification_hud.gd",
-	"res://ui/player_status_hud.gd",
-	"res://weapons/shephard_wrench/shephard_wrench.gd",
+## Maximum directory traversal depth to prevent infinite recursion.
+const MAX_SEARCH_DEPTH: int = 32
+
+## Root directory scanned for non-addon, non-test GDScript files.
+const SCAN_ROOT_PATH: String = "res://"
+
+## Top-level directories skipped during clean-clone GDScript discovery.
+const EXCLUDED_DIRS: PackedStringArray = [
+	"addons",
+	"test",
+]
+
+## Minimal exclusion list for scripts that intentionally require gitignored production assets.
+## Keep this list as small as possible and document every entry.
+const EXCLUDED_SCRIPTS: PackedStringArray = [
+	# References VisualTestGrid (res://test/visual_grid/visual_test_grid.gd), whose cells
+	# preload asset-dependent scenes (door_interact.tscn, evil_goon.tscn) requiring gitignored art.
+	"res://tools/run_visual_tests.gd",
+]
+
+## Additional boot-critical UI scenes verified alongside res://ui/main_menu.tscn.
+const BOOT_CRITICAL_UI_SCENES: PackedStringArray = [
+	"res://ui/menu_chapter_screen.tscn",
+	"res://ui/loading_screen_anim.tscn",
 ]
 
 ## Tracks whether the post-ready verification pass has already run.
@@ -49,9 +41,12 @@ var _starter_node: Node = null
 func _initialize() -> void:
 	var errors: PackedStringArray = PackedStringArray()
 	_verify_project_settings(errors)
-	_verify_core_scripts_parse(errors)
+	_verify_autoloads(errors)
+	_verify_all_scripts_parse(errors)
+	_verify_screen_filter_shaders(errors)
 	_verify_testbed_loader(errors)
 	_verify_main_menu_scene(errors)
+	_verify_boot_ui_scenes(errors)
 
 	var starter_packed: PackedScene = load("res://levels/sdk_starter.tscn") as PackedScene
 	if starter_packed == null:
@@ -151,9 +146,94 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 			errors.append("Gitignored editor plugin must not be enabled: " + forbidden_plugin)
 
 
-## Verifies all core scripts compile cleanly without external assets or synthetic stubs.
-func _verify_core_scripts_parse(errors: PackedStringArray) -> void:
-	for script_path: String in CORE_SCRIPTS_TO_PARSE:
+## Dynamically reads all [autoload] entries from project.godot, resolves uid:// targets,
+## and verifies each autoload script or scene loads and instantiates cleanly without stubs.
+func _verify_autoloads(errors: PackedStringArray) -> void:
+	var config: ConfigFile = ConfigFile.new()
+	var load_err: Error = config.load("res://project.godot")
+	if load_err != OK:
+		errors.append("Failed to load res://project.godot (error %d)." % int(load_err))
+		return
+
+	if not config.has_section("autoload"):
+		errors.append("res://project.godot is missing the [autoload] section.")
+		return
+
+	var autoload_keys: PackedStringArray = config.get_section_keys("autoload")
+	if autoload_keys.is_empty():
+		errors.append("res://project.godot [autoload] section contains no entries.")
+		return
+
+	var verified_count: int = 0
+	for key: String in autoload_keys:
+		var raw_value: String = String(config.get_value("autoload", key, ""))
+		var target: String = raw_value.trim_prefix("*")
+		if target.is_empty():
+			errors.append("Autoload '%s' has an empty target path." % key)
+			continue
+
+		var resolved_path: String = target
+		if target.begins_with("uid://"):
+			var uid_id: int = ResourceUID.text_to_id(target)
+			if uid_id == ResourceUID.INVALID_ID or not ResourceUID.has_id(uid_id):
+				errors.append("Autoload '%s' has an unresolved UID: %s" % [key, target])
+				continue
+			resolved_path = ResourceUID.get_id_path(uid_id)
+
+		if not FileAccess.file_exists(resolved_path):
+			errors.append("Autoload '%s' target does not exist on disk: %s" % [key, resolved_path])
+			continue
+
+		var loaded: Resource = ResourceLoader.load(resolved_path)
+		if loaded == null:
+			errors.append("Autoload '%s' failed to load: %s" % [key, resolved_path])
+			continue
+
+		var instance: Variant = null
+		if loaded is PackedScene:
+			instance = (loaded as PackedScene).instantiate()
+		elif loaded is GDScript:
+			var gd_script: GDScript = loaded as GDScript
+			if not gd_script.can_instantiate():
+				errors.append("Autoload '%s' script cannot instantiate: %s" % [key, resolved_path])
+				continue
+			instance = gd_script.new()
+		else:
+			errors.append(
+				"Autoload '%s' resolved to unsupported resource type: %s" % [key, resolved_path]
+			)
+			continue
+
+		if instance == null:
+			errors.append("Autoload '%s' failed to instantiate: %s" % [key, resolved_path])
+			continue
+
+		if instance is Node:
+			(instance as Node).free()
+		verified_count += 1
+
+	print(
+		(
+			"FreshCloneBootCheck: Verified %d/%d project.godot autoload(s)."
+			% [verified_count, autoload_keys.size()]
+		)
+	)
+
+
+## Recursively discovers all non-addon, non-test .gd files and verifies clean compilation.
+func _verify_all_scripts_parse(errors: PackedStringArray) -> void:
+	var discovered: Array[String] = _gather_project_scripts(SCAN_ROOT_PATH, 0, errors)
+	discovered.sort()
+	if discovered.is_empty():
+		errors.append("Recursive script discovery found 0 .gd files under res://.")
+		return
+
+	var verified_count: int = 0
+	var excluded_count: int = 0
+	for script_path: String in discovered:
+		if EXCLUDED_SCRIPTS.has(script_path):
+			excluded_count += 1
+			continue
 		var loaded: Resource = ResourceLoader.load(script_path)
 		if not (loaded is GDScript):
 			errors.append("Failed to load GDScript without stubs: " + script_path)
@@ -161,6 +241,91 @@ func _verify_core_scripts_parse(errors: PackedStringArray) -> void:
 		var gd_script: GDScript = loaded as GDScript
 		if not gd_script.can_instantiate():
 			errors.append("GDScript failed to compile cleanly without stubs: " + script_path)
+			continue
+		verified_count += 1
+
+	print(
+		(
+			"FreshCloneBootCheck: Verified %d clean-clone GDScript(s) (%d excluded)."
+			% [verified_count, excluded_count]
+		)
+	)
+
+
+## Recursively gathers .gd files under [param dir_path], skipping dot-dirs, addons/, and test/.
+func _gather_project_scripts(
+	dir_path: String, depth: int, errors: PackedStringArray
+) -> Array[String]:
+	var results: Array[String] = []
+	if depth > MAX_SEARCH_DEPTH:
+		errors.append("Maximum recursion depth exceeded while scanning: " + dir_path)
+		return results
+
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		errors.append("Failed to open directory during script discovery: " + dir_path)
+		return results
+
+	dir.list_dir_begin()
+	var entry_name: String = dir.get_next()
+	while entry_name != "":
+		var full_path: String = dir_path.path_join(entry_name)
+		if dir.current_is_dir():
+			var skip_top_level: bool = depth == 0 and EXCLUDED_DIRS.has(entry_name)
+			if not entry_name.begins_with(".") and not skip_top_level:
+				results.append_array(_gather_project_scripts(full_path, depth + 1, errors))
+		elif entry_name.ends_with(".gd"):
+			results.append(full_path)
+		entry_name = dir.get_next()
+	dir.list_dir_end()
+	return results
+
+
+## Verifies every non-empty shader path in GlobalSettings.SCREEN_FILTER_REGISTRY exists on disk.
+func _verify_screen_filter_shaders(errors: PackedStringArray) -> void:
+	var settings_script: GDScript = ResourceLoader.load("res://core/global_settings.gd") as GDScript
+	if settings_script == null:
+		errors.append("Failed to load res://core/global_settings.gd for shader registry check.")
+		return
+
+	var raw_registry: Variant = settings_script.get(&"SCREEN_FILTER_REGISTRY")
+	if not (raw_registry is Array):
+		errors.append("GlobalSettings.SCREEN_FILTER_REGISTRY is missing or not an Array.")
+		return
+
+	var registry: Array = raw_registry as Array
+	for item_var: Variant in registry:
+		if not (item_var is Dictionary):
+			continue
+		var item: Dictionary = item_var as Dictionary
+		var shader_path: String = String(item.get("path", ""))
+		if shader_path.is_empty():
+			continue
+		if not FileAccess.file_exists(shader_path):
+			errors.append("GlobalSettings screen filter shader missing on disk: " + shader_path)
+
+
+## Verifies additional boot-critical UI scenes load and instantiate cleanly without stubs.
+func _verify_boot_ui_scenes(errors: PackedStringArray) -> void:
+	for scene_path: String in BOOT_CRITICAL_UI_SCENES:
+		if not FileAccess.file_exists(scene_path):
+			errors.append("Boot-critical UI scene missing on disk: " + scene_path)
+			continue
+		var packed: PackedScene = ResourceLoader.load(scene_path) as PackedScene
+		if packed == null:
+			errors.append("Failed to load boot-critical UI scene: " + scene_path)
+			continue
+		var instance: Node = packed.instantiate()
+		if instance == null:
+			errors.append("Failed to instantiate boot-critical UI scene: " + scene_path)
+			continue
+		instance.free()
+	print(
+		(
+			"FreshCloneBootCheck: Verified %d additional boot-critical UI scene(s)."
+			% BOOT_CRITICAL_UI_SCENES.size()
+		)
+	)
 
 
 ## Verifies testbed_loader.tscn loads cleanly and routes to sdk_starter.tscn on fresh clones.

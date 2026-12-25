@@ -166,7 +166,7 @@ jobs:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
     needs: lint-and-format
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,22 +179,18 @@ jobs:
           install-gut: "true"
 
       - name: Import Project Without Asset Stubs
-        run: godot --headless --import
-
-      - name: Validate Fresh-Clone Fallback Boot & Core Scripts
-        run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
-
-      - name: Run Core GUT Unit Tests Without Asset Stubs
         shell: bash
         run: |
-          for test_stem in test_asset_resolver test_testbed_loader_fallback test_optional_addon_bootstrap; do
-            echo "=== Running clean-clone GUT suite: ${test_stem} ==="
-            godot --headless -s res://addons/gut/gut_cmdln.gd \
-              -gconfig=res://.gutconfig.json \
-              -gselect="${test_stem}" \
-              -gjunit_xml_file= \
-              -gexit -gignore_pause
-          done
+          # First pass populates .godot/ (uid_cache.bin, imported resources, class cache).
+          godot --headless --import
+          # Second pass verifies clean project import with strict stderr error gating.
+          python3 .github/scripts/run_godot_with_stderr_gate.py -- godot --headless --import
+
+      - name: Validate Fresh-Clone Fallback Boot & Core Scripts
+        run: python3 .github/scripts/run_godot_with_stderr_gate.py -- godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
+
+      - name: Run Clean-Clone GUT Unit Tests Without Asset Stubs
+        run: python3 .github/scripts/run_fresh_clone_gut.py
 
   unit-tests:
     name: GUT Headless Unit Tests
