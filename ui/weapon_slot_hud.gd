@@ -107,7 +107,7 @@ func _exit_tree() -> void:
 			Events.weapon_slot_preview_changed.disconnect(_on_weapon_slot_preview_changed)
 		if Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
 			Events.reduce_motion_toggled.disconnect(_on_reduce_motion_toggled)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	Utilities.safe_kill_tween(_strip_tween)
@@ -501,7 +501,7 @@ func _connect_signals() -> void:
 			Events.weapon_slot_preview_changed.connect(_on_weapon_slot_preview_changed)
 		if not Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
 			Events.reduce_motion_toggled.connect(_on_reduce_motion_toggled)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 

@@ -8,6 +8,22 @@ signal transition_failed(target_path: String, reason: String)
 ## Fallback main menu scene path used by the inline recovery prompt.
 const MAIN_MENU_SCENE_PATH: String = "res://ui/main_menu.tscn"
 
+## Path to the optional baked shader cache loaded only when full production assets exist.
+const SHADER_CACHE_PATH: String = "res://core/shader_cache.tres"
+
+## Path to the optional bella wrench loading audio stream.
+const AUDIO_BELLA_WRENCH_PATH: String = (
+	"res://assets/images/loading_screens/" + "bella_wrench_loading_frames/bella_wrench_sound.ogg"
+)
+
+## Path to the optional priestess two-face loading audio stream.
+const AUDIO_PRIESTESS_TWOFACE_PATH: String = (
+	"res://assets/images/loading_screens/" + "priestess_two_face/priestess_two_face.ogg"
+)
+
+## Path to the optional static splash texture displayed after loading animations finish.
+const STATIC_SPLASH_PATH: String = "res://assets/images/Godiva_Creative_Wave.jpeg"
+
 ## Default player-facing message shown when level loading fails.
 const DEFAULT_ABORT_MESSAGE: String = (
 	"We couldn't load this level right now. " + "Please try again or return to the main menu."
@@ -203,8 +219,6 @@ func _ready() -> void:
 		)
 		return
 
-	_select_random_presentation()
-
 	# Threaded request without subthreads to avoid ResourceLoader/RenderThread deadlocks.
 	var level_error: Error = ResourceLoader.load_threaded_request(level_scene_path, "", false)
 	if level_error != OK:
@@ -213,6 +227,18 @@ func _ready() -> void:
 			"LoadingScreen: Level request failed: " + error_string(level_error)
 		)
 		return
+
+	if not _has_full_production_assets():
+		print("LoadingScreen: Clean-clone mode active; skipping production animation and warmup.")
+		animation.visible = false
+		animation.sprite_frames = null
+		static_splash.visible = false
+		_is_frames_loaded = true
+		_is_animation_finished = true
+		return
+
+	_resolve_optional_production_assets()
+	_select_random_presentation()
 
 	# Threaded request for ONLY the selected animation's SpriteFrames resource.
 	var frame_error: Error = ResourceLoader.load_threaded_request(_selected_frames_path, "", false)
@@ -226,6 +252,33 @@ func _ready() -> void:
 		)
 		_is_frames_loaded = true
 		_on_single_animation_cycle_finished()
+
+
+## Returns true when the optional full production asset archive is installed.
+func _has_full_production_assets() -> bool:
+	return DevTestbedLoader.has_full_production_assets()
+
+
+## Dynamically resolves optional production audio, splash, and shader cache via [AssetResolver].
+func _resolve_optional_production_assets() -> void:
+	if not _has_full_production_assets():
+		return
+	if not is_instance_valid(baked_shader_cache):
+		baked_shader_cache = (
+			AssetResolver.try_load(SHADER_CACHE_PATH, &"loading_screen") as ShaderCache
+		)
+	if not is_instance_valid(audio_bella_wrench):
+		audio_bella_wrench = (
+			AssetResolver.try_load(AUDIO_BELLA_WRENCH_PATH, &"loading_screen") as AudioStream
+		)
+	if not is_instance_valid(audio_priestess_twoface):
+		audio_priestess_twoface = (
+			AssetResolver.try_load(AUDIO_PRIESTESS_TWOFACE_PATH, &"loading_screen") as AudioStream
+		)
+	if is_instance_valid(static_splash) and static_splash.texture == null:
+		static_splash.texture = (
+			AssetResolver.try_load(STATIC_SPLASH_PATH, &"loading_screen") as Texture2D
+		)
 
 
 ## Cleans up allocated warmup resources, tweens, and unparented pending scenes on tree exit.
@@ -279,7 +332,8 @@ func _process(delta: float) -> void:
 		_status = ResourceLoader.load_threaded_get_status(level_scene_path, _progress_array)
 
 		var needs_shader_warmup: bool = (
-			is_instance_valid(baked_shader_cache)
+			_has_full_production_assets()
+			and is_instance_valid(baked_shader_cache)
 			and not baked_shader_cache.materials.is_empty()
 			and not is_session_warmup_completed()
 			and not _is_headless_display()
@@ -380,6 +434,12 @@ func _is_headless_display() -> bool:
 
 ## Sets up the isolated warmup viewport and begins pipeline compilation.
 func _start_shader_warmup() -> void:
+	if not _has_full_production_assets():
+		print("LoadingScreen: Clean-clone mode active. Skipping shader cache warmup.")
+		_target_progress = maxf(_target_progress, 40.0)
+		_is_warmup_complete = true
+		return
+
 	if not is_instance_valid(baked_shader_cache) or baked_shader_cache.materials.is_empty():
 		print("LoadingScreen: No shader cache found. Skipping warmup phase.")
 		_target_progress = maxf(_target_progress, 40.0)

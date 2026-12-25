@@ -113,6 +113,9 @@ const DEFAULT_DEBUG_CHORDS: Dictionary[String, Array] = {
 	"debug_toggle_9": [KEY_QUOTELEFT, KEY_9]
 }
 
+## Actions that must never be left completely unbound when applying saved mappings.
+const REQUIRED_INPUT_ACTIONS: Array[String] = ["exit"]
+
 ## The configuration object used to read, cache, and write save file data.
 var config: ConfigFile = ConfigFile.new()
 
@@ -161,10 +164,10 @@ func _notification(what: int) -> void:
 
 
 ## Ensures weapon slot, save hotkey, debug chord, and default hold bindings exist in [InputMap].
-func ensure_default_actions() -> void:
-	_ensure_default_weapon_actions()
-	_ensure_default_save_actions()
-	_ensure_default_debug_chord_actions()
+func ensure_default_actions(respect_saved_unbound: bool = false) -> void:
+	_ensure_default_weapon_actions(respect_saved_unbound)
+	_ensure_default_save_actions(respect_saved_unbound)
+	_ensure_default_debug_chord_actions(respect_saved_unbound)
 	_ensure_default_hold_action_metadata()
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
@@ -676,6 +679,11 @@ func _apply_input_mappings() -> void:
 	var saved_actions: PackedStringArray = config.get_section_keys(SettingsSchema.SECTION_CONTROLS)
 	for action: String in saved_actions:
 		var saved_data: Variant = config.get_value(SettingsSchema.SECTION_CONTROLS, action)
+		if _is_explicit_unbound_mapping(saved_data):
+			if InputMap.has_action(action) and action not in REQUIRED_INPUT_ACTIONS:
+				InputMap.action_erase_events(action)
+			continue
+
 		var valid_events: Array[InputEvent] = _extract_valid_input_events(saved_data)
 		if valid_events.is_empty():
 			continue
@@ -689,6 +697,25 @@ func _apply_input_mappings() -> void:
 
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
+
+
+## Returns true when [param saved_data] explicitly marks an action as unbound.
+func _is_explicit_unbound_mapping(saved_data: Variant) -> bool:
+	if saved_data is String:
+		return (saved_data as String) == SettingsSchema.KEYBIND_UNBOUND_SENTINEL
+	if saved_data is Array:
+		return (saved_data as Array).is_empty()
+	return false
+
+
+## Returns true when [param action] has an explicit unbound marker saved in [member config].
+func _is_action_saved_unbound(action: String) -> bool:
+	if action in REQUIRED_INPUT_ACTIONS:
+		return false
+	if not config.has_section_key(SettingsSchema.SECTION_CONTROLS, action):
+		return false
+	var saved_data: Variant = config.get_value(SettingsSchema.SECTION_CONTROLS, action)
+	return _is_explicit_unbound_mapping(saved_data)
 
 
 ## Extracts valid [InputEvent] entries from [param saved_data], returning empty for non-keybinds.
@@ -799,9 +826,10 @@ func _queue_debounced_save() -> void:
 
 
 ## Ensures weapon slot bindings exist in [InputMap] on boot.
-func _ensure_default_weapon_actions() -> void:
+func _ensure_default_weapon_actions(respect_saved_unbound: bool = false) -> void:
 	print("System: Registering default weapon slot actions.")
 	var defaults: Dictionary[String, Key] = {
+		"reload": KEY_R,
 		"weapon_slot_1": KEY_1,
 		"weapon_slot_2": KEY_2,
 		"weapon_slot_3": KEY_3,
@@ -811,6 +839,7 @@ func _ensure_default_weapon_actions() -> void:
 		"weapon_inspect": KEY_R,
 	}
 	var joypad_defaults: Dictionary[String, JoyButton] = {
+		"reload": JOY_BUTTON_X,
 		"weapon_slot_1": JOY_BUTTON_DPAD_LEFT,
 		"weapon_slot_2": JOY_BUTTON_DPAD_RIGHT,
 		"weapon_slot_3": JOY_BUTTON_DPAD_DOWN,
@@ -827,9 +856,11 @@ func _ensure_default_weapon_actions() -> void:
 	}
 
 	for action: String in defaults:
-		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
-			if not InputMap.has_action(action):
-				InputMap.add_action(action)
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		if respect_saved_unbound and _is_action_saved_unbound(action):
+			continue
+		if InputMap.action_get_events(action).is_empty():
 			var key_ev: InputEventKey = InputEventKey.new()
 			var key_val: Key = defaults[action]
 			key_ev.keycode = key_val
@@ -846,9 +877,11 @@ func _ensure_default_weapon_actions() -> void:
 				InputMap.action_add_event(action, joy_ev)
 
 	for action: String in mouse_defaults:
-		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
-			if not InputMap.has_action(action):
-				InputMap.add_action(action)
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		if respect_saved_unbound and _is_action_saved_unbound(action):
+			continue
+		if InputMap.action_get_events(action).is_empty():
 			var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
 			mouse_ev.button_index = mouse_defaults[action]
 			mouse_ev.pressed = true
@@ -861,16 +894,18 @@ func _ensure_default_weapon_actions() -> void:
 
 
 ## Ensures default quicksave (F6) and quickload (F9) actions exist in [InputMap].
-func _ensure_default_save_actions() -> void:
+func _ensure_default_save_actions(respect_saved_unbound: bool = false) -> void:
 	print("System: Registering default quicksave/quickload actions.")
 	var save_defaults: Dictionary[String, Key] = {
 		"quicksave": KEY_F6,
 		"quickload": KEY_F9,
 	}
 	for action: String in save_defaults:
-		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
-			if not InputMap.has_action(action):
-				InputMap.add_action(action)
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		if respect_saved_unbound and _is_action_saved_unbound(action):
+			continue
+		if InputMap.action_get_events(action).is_empty():
 			var key_ev: InputEventKey = InputEventKey.new()
 			var key_val: Key = save_defaults[action]
 			key_ev.keycode = key_val
@@ -879,12 +914,14 @@ func _ensure_default_save_actions() -> void:
 
 
 ## Ensures default Tilde + 1..9 ordered chord actions exist in [InputMap].
-func _ensure_default_debug_chord_actions() -> void:
+func _ensure_default_debug_chord_actions(respect_saved_unbound: bool = false) -> void:
 	print("System: Registering default debug chord actions.")
 	for action: String in DEFAULT_DEBUG_CHORDS.keys():
-		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
-			if not InputMap.has_action(action):
-				InputMap.add_action(action)
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		if respect_saved_unbound and _is_action_saved_unbound(action):
+			continue
+		if InputMap.action_get_events(action).is_empty():
 			var chord_seq: Array = DEFAULT_DEBUG_CHORDS[action]
 			if chord_seq.size() < 2:
 				continue

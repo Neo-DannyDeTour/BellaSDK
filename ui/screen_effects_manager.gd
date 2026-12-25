@@ -183,9 +183,8 @@ func _exit_tree() -> void:
 		Events.player_crouch_changed.disconnect(_on_player_crouched)
 	if Events.player_electrocuted.is_connected(_on_player_electrocuted):
 		Events.player_electrocuted.disconnect(_on_player_electrocuted)
-	if Events.has_signal(&"electricity_vignette_changed"):
-		if Events.electricity_vignette_changed.is_connected(_on_electricity_vignette_changed):
-			Events.electricity_vignette_changed.disconnect(_on_electricity_vignette_changed)
+	if Events.electricity_vignette_changed.is_connected(_on_electricity_vignette_changed):
+		Events.electricity_vignette_changed.disconnect(_on_electricity_vignette_changed)
 	if Events.player_zoomed.is_connected(_on_player_zoomed):
 		Events.player_zoomed.disconnect(_on_player_zoomed)
 	if Events.underwater_vfx_toggled.is_connected(_on_underwater_vfx_toggled):
@@ -194,21 +193,16 @@ func _exit_tree() -> void:
 		Events.waterfall_vfx_toggled.disconnect(_on_waterfall_vfx_toggled)
 	if Events.rain_vfx_toggled.is_connected(_on_rain_vfx_toggled):
 		Events.rain_vfx_toggled.disconnect(_on_rain_vfx_toggled)
-	if Events.has_signal(&"screen_blackout_instant_requested"):
-		if Events.screen_blackout_instant_requested.is_connected(set_screen_black_instant):
-			Events.screen_blackout_instant_requested.disconnect(set_screen_black_instant)
-	if Events.has_signal(&"screen_wake_up_requested"):
-		if Events.screen_wake_up_requested.is_connected(start_wake_up):
-			Events.screen_wake_up_requested.disconnect(start_wake_up)
-	if Events.has_signal(&"screen_fade_requested"):
-		if Events.screen_fade_requested.is_connected(_on_screen_fade_requested):
-			Events.screen_fade_requested.disconnect(_on_screen_fade_requested)
-	if Events.has_signal(&"wolf_vision_toggled"):
-		if Events.wolf_vision_toggled.is_connected(_on_wolf_vision_toggled):
-			Events.wolf_vision_toggled.disconnect(_on_wolf_vision_toggled)
-	if Events.has_signal(&"wolf_wall_run_vfx_toggled"):
-		if Events.wolf_wall_run_vfx_toggled.is_connected(_on_wolf_wall_run_vfx_toggled):
-			Events.wolf_wall_run_vfx_toggled.disconnect(_on_wolf_wall_run_vfx_toggled)
+	if Events.screen_blackout_instant_requested.is_connected(set_screen_black_instant):
+		Events.screen_blackout_instant_requested.disconnect(set_screen_black_instant)
+	if Events.screen_wake_up_requested.is_connected(start_wake_up):
+		Events.screen_wake_up_requested.disconnect(start_wake_up)
+	if Events.screen_fade_requested.is_connected(_on_screen_fade_requested):
+		Events.screen_fade_requested.disconnect(_on_screen_fade_requested)
+	if Events.wolf_vision_toggled.is_connected(_on_wolf_vision_toggled):
+		Events.wolf_vision_toggled.disconnect(_on_wolf_vision_toggled)
+	if Events.wolf_wall_run_vfx_toggled.is_connected(_on_wolf_wall_run_vfx_toggled):
+		Events.wolf_wall_run_vfx_toggled.disconnect(_on_wolf_wall_run_vfx_toggled)
 	if Events.smoke_hazard_changed.is_connected(_on_smoke_hazard_changed):
 		Events.smoke_hazard_changed.disconnect(_on_smoke_hazard_changed)
 	if Events.photosensitivity_mode_toggled.is_connected(_on_visual_safety_toggled):
@@ -590,9 +584,8 @@ func _connect_signals() -> void:
 		Events.player_crouch_changed.connect(_on_player_crouched)
 	if not Events.player_electrocuted.is_connected(_on_player_electrocuted):
 		Events.player_electrocuted.connect(_on_player_electrocuted)
-	if Events.has_signal(&"electricity_vignette_changed"):
-		if not Events.electricity_vignette_changed.is_connected(_on_electricity_vignette_changed):
-			Events.electricity_vignette_changed.connect(_on_electricity_vignette_changed)
+	if not Events.electricity_vignette_changed.is_connected(_on_electricity_vignette_changed):
+		Events.electricity_vignette_changed.connect(_on_electricity_vignette_changed)
 	if not Events.player_zoomed.is_connected(_on_player_zoomed):
 		Events.player_zoomed.connect(_on_player_zoomed)
 	if not Events.underwater_vfx_toggled.is_connected(_on_underwater_vfx_toggled):
@@ -601,18 +594,13 @@ func _connect_signals() -> void:
 		Events.waterfall_vfx_toggled.connect(_on_waterfall_vfx_toggled)
 	if not Events.rain_vfx_toggled.is_connected(_on_rain_vfx_toggled):
 		Events.rain_vfx_toggled.connect(_on_rain_vfx_toggled)
-	if Events.has_signal(&"screen_blackout_instant_requested"):
-		Utilities.safe_connect(Events.screen_blackout_instant_requested, set_screen_black_instant)
-	if Events.has_signal(&"screen_wake_up_requested"):
-		Utilities.safe_connect(Events.screen_wake_up_requested, start_wake_up)
-	if Events.has_signal(&"screen_fade_requested"):
-		Utilities.safe_connect(Events.screen_fade_requested, _on_screen_fade_requested)
-	if Events.has_signal(&"wolf_vision_toggled"):
-		if not Events.wolf_vision_toggled.is_connected(_on_wolf_vision_toggled):
-			Events.wolf_vision_toggled.connect(_on_wolf_vision_toggled)
-	if Events.has_signal(&"wolf_wall_run_vfx_toggled"):
-		if not Events.wolf_wall_run_vfx_toggled.is_connected(_on_wolf_wall_run_vfx_toggled):
-			Events.wolf_wall_run_vfx_toggled.connect(_on_wolf_wall_run_vfx_toggled)
+	Utilities.safe_connect(Events.screen_blackout_instant_requested, set_screen_black_instant)
+	Utilities.safe_connect(Events.screen_wake_up_requested, start_wake_up)
+	Utilities.safe_connect(Events.screen_fade_requested, _on_screen_fade_requested)
+	if not Events.wolf_vision_toggled.is_connected(_on_wolf_vision_toggled):
+		Events.wolf_vision_toggled.connect(_on_wolf_vision_toggled)
+	if not Events.wolf_wall_run_vfx_toggled.is_connected(_on_wolf_wall_run_vfx_toggled):
+		Events.wolf_wall_run_vfx_toggled.connect(_on_wolf_wall_run_vfx_toggled)
 	if not Events.smoke_hazard_changed.is_connected(_on_smoke_hazard_changed):
 		Events.smoke_hazard_changed.connect(_on_smoke_hazard_changed)
 	Utilities.safe_connect(Events.photosensitivity_mode_toggled, _on_visual_safety_toggled)

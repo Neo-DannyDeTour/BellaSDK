@@ -11,6 +11,9 @@ const DEFAULT_FALLBACK_SCENE_PATH: String = "res://levels/sdk_starter.tscn"
 ## Main menu scene launched when running an exported release build as the main scene.
 const DEFAULT_RELEASE_SCENE_PATH: String = "res://ui/main_menu.tscn"
 
+## Local gitignored ledger written by [code]tools/scripts/setup_assets.py --mode stubs[/code].
+const STUB_LEDGER_PATH: String = "res://assets/.bellasdk_stub_state.json"
+
 ## Sentinel gitignored production assets required for [code]levels/game_test.tscn[/code].
 const FULL_ASSET_SENTINEL_PATHS: PackedStringArray = [
 	"res://assets/sounds/ConcreteFS_1.wav",
@@ -58,12 +61,60 @@ static func has_debug_auto_launch_flag(
 	return false
 
 
+## Loads the active stub entries dictionary from [param ledger_path], or returns empty if absent.
+static func _load_active_stub_entries(ledger_path: String = STUB_LEDGER_PATH) -> Dictionary:
+	if ledger_path.is_empty() or not FileAccess.file_exists(ledger_path):
+		return {}
+	var ledger_file: FileAccess = FileAccess.open(ledger_path, FileAccess.READ)
+	if ledger_file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(ledger_file.get_as_text())
+	if parsed is Dictionary:
+		var parsed_dict: Dictionary = parsed as Dictionary
+		var files: Variant = parsed_dict.get("files", {})
+		if files is Dictionary:
+			return files as Dictionary
+	return {}
+
+
+## Returns true if [param asset_path] is recorded as an unmodified active stub in [param stubs].
+static func _is_active_stub_asset(asset_path: String, stubs: Dictionary) -> bool:
+	if stubs.is_empty():
+		return false
+	var rel_path: String = asset_path.trim_prefix("res://")
+	var entry: Variant = null
+	if stubs.has(rel_path):
+		entry = stubs[rel_path]
+	elif stubs.has(asset_path):
+		entry = stubs[asset_path]
+	else:
+		return false
+
+	var recorded_sha256: String = ""
+	if entry is Dictionary:
+		recorded_sha256 = String((entry as Dictionary).get("sha256", "")).to_lower()
+	elif entry is String:
+		recorded_sha256 = String(entry).to_lower()
+
+	if recorded_sha256.is_empty():
+		return true
+
+	var actual_sha256: String = FileAccess.get_sha256(asset_path).to_lower()
+	if actual_sha256.is_empty():
+		return true
+	return actual_sha256 == recorded_sha256
+
+
 ## Returns true when all sentinel production assets from the full archive are installed.
 static func has_full_production_assets(
 	sentinel_paths: PackedStringArray = FULL_ASSET_SENTINEL_PATHS,
+	ledger_path: String = STUB_LEDGER_PATH,
 ) -> bool:
+	var active_stubs: Dictionary = _load_active_stub_entries(ledger_path)
 	for asset_path: String in sentinel_paths:
 		if not FileAccess.file_exists(asset_path):
+			return false
+		if _is_active_stub_asset(asset_path, active_stubs):
 			return false
 	return true
 

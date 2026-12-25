@@ -87,6 +87,10 @@ def render_contact_sheet(motion: Motion, frames: list[int], out_path: str | Path
                          kp2d: np.ndarray | None = None, cols: int = 4, title: str = "") -> Path:
     """One tile per frame: [video + projected skeleton (if available)] | front view | side view.
     Bones: left side blue, right side red, centre grey. Contact joints are drawn as green squares."""
+    if not frames:
+        raise ValueError("frames must be non-empty")
+    if cols <= 0:
+        raise ValueError(f"cols must be positive, got {cols}")
     import matplotlib
 
     matplotlib.use("Agg")
