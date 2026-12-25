@@ -482,6 +482,9 @@ func _apply_boot_settings() -> void:
 			var font_id: String = str(FONT_REGISTRY[saved_font_idx].get("id", ""))
 			Events.font_changed.emit(font_id)
 
+		var saved_font_scale: float = get_setting_float("Settings", "font_scale", 1.0)
+		Events.font_scale_changed.emit(saved_font_scale)
+
 		var saved_cb: int = get_setting_int("Settings", "colorblind_mode", 0)
 		Events.colorblind_mode_changed.emit(saved_cb)
 
