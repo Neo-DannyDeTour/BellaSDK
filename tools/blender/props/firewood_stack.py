@@ -1,6 +1,6 @@
 """Procedural Firewood Stack with Split Bark-Edged Logs & Staggered Ends (0.95m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-10_19-24.png:
+Matches reference hl2_refs/2026-11-10_19-24.png:
 - Grounded min_y = 0.0 (bottom logs rest cleanly on floor)
 - 1.45m wide x 0.95m tall x ~0.50m deep
 - Neatly piled split quarter/half/round firewood logs with staggered ends
@@ -34,7 +34,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / f"{SLUG}_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / f"{SLUG}_normal.png"
 ORM_PATH: Path = ASSET_DIR / f"{SLUG}_orm.png"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-11-10_19-24.png"
+REF_IMAGE: str = "hl2_refs/2026-11-10_19-24.png"
 
 MAT_BARK: Path = REPO_ROOT / "assets" / "materials" / "overgrown_bark" / "textures"
 MAT_WOOD: Path = REPO_ROOT / "assets" / "materials" / "roof_truss_timber" / "textures"

@@ -303,10 +303,12 @@ func test_display_transaction_confirm_persists_only_on_confirm() -> void:
 
 	var started_seconds: Array[int] = []
 	var confirmed_count: Array[int] = [0]
-	graphics.connect(
-		&"display_revert_started", func(secs: int) -> void: started_seconds.append(secs)
+	Signal(graphics, &"display_revert_started").connect(
+		func(secs: int) -> void: started_seconds.append(secs)
 	)
-	graphics.connect(&"display_transaction_confirmed", func() -> void: confirmed_count[0] += 1)
+	Signal(graphics, &"display_transaction_confirmed").connect(
+		func() -> void: confirmed_count[0] += 1
+	)
 
 	var pending: Dictionary = {
 		"display_mode": DisplayServer.WINDOW_MODE_WINDOWED,
@@ -382,7 +384,9 @@ func test_display_transaction_cancel_rollback_restores_snapshot() -> void:
 	var orig_scale: float = float(graphics.call("get_setting", "ui_scale", 1.0))
 
 	var reverted_count: Array[int] = [0]
-	graphics.connect(&"display_transaction_reverted", func() -> void: reverted_count[0] += 1)
+	Signal(graphics, &"display_transaction_reverted").connect(
+		func() -> void: reverted_count[0] += 1
+	)
 
 	(
 		graphics
@@ -438,8 +442,10 @@ func test_display_transaction_timeout_auto_reverts() -> void:
 	var orig_res_x: int = int(graphics.call("get_setting", "resolution_x", -1))
 	var ticks: Array[int] = []
 	var reverted_count: Array[int] = [0]
-	graphics.connect(&"display_revert_tick", func(secs: int) -> void: ticks.append(secs))
-	graphics.connect(&"display_transaction_reverted", func() -> void: reverted_count[0] += 1)
+	Signal(graphics, &"display_revert_tick").connect(func(secs: int) -> void: ticks.append(secs))
+	Signal(graphics, &"display_transaction_reverted").connect(
+		func() -> void: reverted_count[0] += 1
+	)
 
 	(
 		graphics

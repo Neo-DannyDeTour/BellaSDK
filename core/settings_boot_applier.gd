@@ -126,7 +126,7 @@ static func apply_high_contrast(config: ConfigFile, events_bus: Node) -> bool:
 		SettingsSchema.DEFAULT_HIGH_CONTRAST_UI
 	)
 	if is_instance_valid(events_bus) and events_bus.has_signal(&"high_contrast_toggled"):
-		events_bus.emit_signal(&"high_contrast_toggled", enabled)
+		Signal(events_bus, &"high_contrast_toggled").emit(enabled)
 	return enabled
 
 
@@ -145,7 +145,7 @@ static func apply_vision_assist(config: ConfigFile, events_bus: Node) -> void:
 				default_idx
 			)
 			var color_name: String = SettingsSchema.resolve_vision_color(color_idx)
-			events_bus.emit_signal(&"vision_assist_color_changed", group_name, color_name)
+			Signal(events_bus, &"vision_assist_color_changed").emit(group_name, color_name)
 
 	if events_bus.has_signal(&"vision_assist_mode_changed"):
 		var mode_idx: int = _get_config_int(
@@ -155,7 +155,7 @@ static func apply_vision_assist(config: ConfigFile, events_bus: Node) -> void:
 			SettingsSchema.DEFAULT_VISION_ASSIST_MODE
 		)
 		var mode_key: String = SettingsSchema.resolve_vision_mode(mode_idx)
-		events_bus.emit_signal(&"vision_assist_mode_changed", mode_key)
+		Signal(events_bus, &"vision_assist_mode_changed").emit(mode_key)
 
 	if events_bus.has_signal(&"vision_assist_toggled"):
 		var enabled: bool = _get_config_bool(
@@ -164,7 +164,7 @@ static func apply_vision_assist(config: ConfigFile, events_bus: Node) -> void:
 			SettingsSchema.KEY_VISION_ASSIST_ENABLED,
 			SettingsSchema.DEFAULT_VISION_ASSIST_ENABLED
 		)
-		events_bus.emit_signal(&"vision_assist_toggled", enabled)
+		Signal(events_bus, &"vision_assist_toggled").emit(enabled)
 
 
 ## Reads a raw setting from [param config] with fallback when missing or null.

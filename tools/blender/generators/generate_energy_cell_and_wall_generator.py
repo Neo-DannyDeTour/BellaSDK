@@ -1,10 +1,20 @@
+import argparse
+import math
+import sys
+from pathlib import Path
+
 import bpy
 import bmesh
-import math
-import os
 from mathutils import Vector, Matrix
 
-EXPORT_DIR: str = "/home/dkd/Documents/BellaSDK/interactables"
+_REPO_HINT = Path(__file__).resolve().parents[3]
+if str(_REPO_HINT) not in sys.path:
+    sys.path.insert(0, str(_REPO_HINT))
+
+from tools.blender.common.paths import (  # noqa: E402
+    parse_blender_cli_args,
+    resolve_output_dir,
+)
 
 
 def clear_scene() -> None:
@@ -288,23 +298,45 @@ def build_wall_generator(
     return obj
 
 
-def export_glb(obj: bpy.types.Object, filepath: str) -> None:
+def export_glb(obj: bpy.types.Object, filepath: Path) -> None:
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     orig_loc = obj.location.copy()
     obj.location = (0.0, 0.0, 0.0)
-    bpy.ops.export_scene.gltf(
-        filepath=filepath,
-        use_selection=True,
-        export_format="GLB",
-        export_apply=True,
-        export_yup=True,
+    try:
+        result = bpy.ops.export_scene.gltf(
+            filepath=str(filepath),
+            use_selection=True,
+            export_format="GLB",
+            export_apply=True,
+            export_yup=True,
+        )
+    finally:
+        obj.location = orig_loc
+
+    if isinstance(result, set) and "FINISHED" not in result:
+        raise RuntimeError(f"Blender glTF export did not finish for {filepath}: {result}")
+    if not filepath.is_file():
+        raise RuntimeError(f"Expected exported GLB file was not created: {filepath}")
+    print(f"Exported {obj.name} -> {filepath}")
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Generate EnergyCell and WallGenerator GLB models."
     )
-    obj.location = orig_loc
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Output directory for exported GLB files (default: <repo_root>/interactables).",
+    )
+    return parser.parse_args(parse_blender_cli_args(argv))
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    export_dir = resolve_output_dir("interactables", args.output_dir)
     clear_scene()
 
     mat_core = make_pbr_mat(
@@ -366,9 +398,13 @@ def main() -> None:
     # Offset EnergyCell in viewport so both can be inspected side-by-side
     cell_obj.location = (1.0, 0.0, 0.0)
 
-    if EXPORT_DIR and os.path.isdir(EXPORT_DIR):
-        export_glb(cell_obj, os.path.join(EXPORT_DIR, "energy_cell.glb"))
-        export_glb(gen_obj, os.path.join(EXPORT_DIR, "wall_generator.glb"))
+    try:
+        export_dir.mkdir(parents=True, exist_ok=True)
+        export_glb(cell_obj, export_dir / "energy_cell.glb")
+        export_glb(gen_obj, export_dir / "wall_generator.glb")
+    except Exception as exc:
+        print(f"ERROR: Failed to export GLBs to '{export_dir}': {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

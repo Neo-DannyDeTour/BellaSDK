@@ -23,7 +23,7 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / "hemisphere_bollard"
 TEXTURE_DIR: Path = ASSET_DIR / "textures"
 PROCESS_PBR: Path = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
-REFERENCE_IMAGE: str = "/home/dkd/Desktop/Refs/IMG_20261125_170140.jpg"
+REFERENCE_IMAGE: str = "refs/IMG_20261125_170140.jpg"
 
 TARGET_HEIGHT_M: float = 0.28
 BASE_RADIUS_M: float = 0.275

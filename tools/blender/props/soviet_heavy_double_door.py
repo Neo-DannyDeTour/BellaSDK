@@ -1,7 +1,7 @@
 """Procedural Soviet Heavy Double Door with Separate Frame & Hinged Leaves (2.20m H).
 
-Matches references /home/dkd/Downloads/hl2_refs/2026-10-30_18-28_2.png and
-/home/dkd/Downloads/hl2_refs/2026-11-05_19-30.png:
+Matches references hl2_refs/2026-10-30_18-28_2.png and
+hl2_refs/2026-11-05_19-30.png:
 - DoorFrame: stepped architrave casing, rebate jambs, steel threshold, 6 barrel hinges
 - DoorLeafLeft: pivot centered at left hinge edge (-0.684, 0.015, 0.025 in Godot)
 - DoorLeafRight: pivot centered at right hinge edge (+0.684, 0.015, 0.025 in Godot)
@@ -33,7 +33,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_normal.png"
 ORM_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_orm.png"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-28_2.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-28_2.png"
 
 MAT_WOOD: Path = REPO_ROOT / "assets" / "materials" / "weathered_olive_crate_wood" / "textures"
 MAT_RUSTED_STEEL: Path = REPO_ROOT / "assets" / "materials" / "rusted_steel" / "textures"
