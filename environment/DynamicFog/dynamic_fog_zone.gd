@@ -197,9 +197,7 @@ func _ready() -> void:
 
 	# shortcut: FogVolume is not a GeometryInstance3D, so instance uniforms are unavailable.
 	if material is ShaderMaterial:
-		_shader_mat = (
-			MaterialCache.get_variant(material, str(get_instance_id())) as ShaderMaterial
-		)
+		_shader_mat = material.duplicate() as ShaderMaterial
 		material = _shader_mat
 
 	_sync_bounds()

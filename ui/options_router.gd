@@ -73,6 +73,28 @@ var _instantiated_diorama: Node3D = null
 ## Reset to defaults button for active settings panels.
 @onready var reset_defaults_button: Button = %ResetDefaultsButton
 
+## Button to apply staged display changes with a 15-second confirmation countdown.
+@onready var apply_changes_button: Button = get_node_or_null("%ApplyChangesButton") as Button
+
+## Button to discard staged display changes without applying them.
+@onready var cancel_changes_button: Button = get_node_or_null("%CancelChangesButton") as Button
+
+## Confirmation dialog prompting the player to keep or revert applied display changes.
+@onready var display_revert_dialog: ConfirmationDialog = (
+	get_node_or_null("%DisplayRevertDialog") as ConfirmationDialog
+)
+
+## Countdown message label embedded in [member display_revert_dialog].
+@onready var display_revert_label: Label = get_node_or_null("%DisplayRevertLabel") as Label
+
+## Countdown progress bar embedded in [member display_revert_dialog].
+@onready var display_revert_progress_bar: ProgressBar = (
+	get_node_or_null("%DisplayRevertProgressBar") as ProgressBar
+)
+
+## Cached human-readable summary of the currently applied display batch.
+var _active_display_batch_summary: String = ""
+
 ## TextureRect displaying the live diorama inside the video settings panel.
 @onready var video_display: TextureRect = (
 	video_panel.find_child("VideoDioramaDisplay", true, false) as TextureRect
@@ -103,11 +125,37 @@ func _ready() -> void:
 	if is_instance_valid(reset_defaults_button):
 		reset_defaults_button.pressed.connect(_on_reset_defaults_pressed)
 
+	if is_instance_valid(apply_changes_button):
+		apply_changes_button.pressed.connect(_on_apply_changes_pressed)
+
+	if is_instance_valid(cancel_changes_button):
+		cancel_changes_button.pressed.connect(_on_cancel_changes_pressed)
+
+	_configure_display_revert_dialog()
+	_connect_staged_display_signals()
+
 	visibility_changed.connect(_on_visibility_changed)
 	_current_panel = video_panel
 	_update_reset_button_visibility()
+	_update_display_action_buttons()
 	_route_diorama_view(video_panel)
 	_evaluate_diorama_state()
+
+
+## Disconnects global [GraphicsManager] display transaction signals on exit.
+func _exit_tree() -> void:
+	if not is_instance_valid(GraphicsManager):
+		return
+	if GraphicsManager.display_revert_started.is_connected(_on_display_revert_started):
+		GraphicsManager.display_revert_started.disconnect(_on_display_revert_started)
+	if GraphicsManager.display_revert_tick.is_connected(_on_display_revert_tick):
+		GraphicsManager.display_revert_tick.disconnect(_on_display_revert_tick)
+	if GraphicsManager.display_transaction_confirmed.is_connected(
+		_on_display_transaction_confirmed
+	):
+		GraphicsManager.display_transaction_confirmed.disconnect(_on_display_transaction_confirmed)
+	if GraphicsManager.display_transaction_reverted.is_connected(_on_display_transaction_reverted):
+		GraphicsManager.display_transaction_reverted.disconnect(_on_display_transaction_reverted)
 
 
 ## Returns all options category panels as a typed array.
@@ -335,14 +383,13 @@ func _neutralize_diorama_hotspots() -> void:
 func _on_visibility_changed() -> void:
 	if not is_inside_tree():
 		return
-	if (
-		not is_visible_in_tree()
-		and is_instance_valid(controls_panel)
-		and controls_panel.has_method(&"cancel_remapping")
-	):
-		controls_panel.call(&"cancel_remapping", false)
+	if not is_visible_in_tree():
+		_cleanup_pending_display_edits()
+		if is_instance_valid(controls_panel) and controls_panel.has_method(&"cancel_remapping"):
+			controls_panel.call(&"cancel_remapping", false)
 	_evaluate_diorama_state()
 	if is_visible_in_tree() and is_instance_valid(_current_panel):
+		_update_display_action_buttons()
 		if is_instance_valid(UIFocusManager):
 			var vp: Viewport = get_viewport()
 			var owner: Control = vp.gui_get_focus_owner() if is_instance_valid(vp) else null
@@ -354,6 +401,8 @@ func _on_visibility_changed() -> void:
 func _on_tab_pressed(active_panel: Panel) -> void:
 	if not is_instance_valid(active_panel):
 		return
+	if active_panel != _current_panel:
+		_cleanup_pending_display_edits()
 	if (
 		active_panel != controls_panel
 		and is_instance_valid(controls_panel)
@@ -370,17 +419,20 @@ func _on_tab_pressed(active_panel: Panel) -> void:
 	accessibility_panel.visible = (active_panel == accessibility_panel)
 
 	_update_reset_button_visibility()
+	_update_display_action_buttons()
 	_route_diorama_view(active_panel)
 	_evaluate_diorama_state()
 	if is_visible_in_tree() and is_instance_valid(UIFocusManager):
 		UIFocusManager.focus_first_valid(active_panel)
 
 
-## Shows the Reset Defaults button on tabs that support resetting (Video and Controls).
+## Shows the Reset Defaults button on tabs that support resetting (Video, Controls, Accessibility).
 func _update_reset_button_visibility() -> void:
 	if is_instance_valid(reset_defaults_button):
 		reset_defaults_button.visible = (
-			_current_panel == video_panel or _current_panel == controls_panel
+			_current_panel == video_panel
+			or _current_panel == controls_panel
+			or _current_panel == accessibility_panel
 		)
 
 
@@ -464,15 +516,304 @@ func _set_preview_shader_active(is_active: bool) -> void:
 ## Handles clicks on the master back button.
 func _on_master_back_pressed() -> void:
 	print("OptionsRouter: Master back button pressed.")
+	_cleanup_pending_display_edits()
 	teardown_diorama()
 	back_requested.emit()
 
 
-## Invokes `reset_to_defaults()` on the active panel (Video or Controls).
+## Invokes confirmed or direct default reset on Video, Controls, or Accessibility.
 func _on_reset_defaults_pressed() -> void:
 	print("OptionsRouter: Reset to defaults pressed.")
-	if is_instance_valid(_current_panel) and _current_panel.has_method(&"reset_to_defaults"):
+	if not is_instance_valid(_current_panel):
+		return
+	if _current_panel.has_method(&"request_reset_to_defaults"):
+		_current_panel.call(&"request_reset_to_defaults")
+	elif _current_panel.has_method(&"reset_to_defaults"):
 		_current_panel.call(&"reset_to_defaults")
+	_update_display_action_buttons()
+
+
+## Configures styling and signal hooks for [member display_revert_dialog].
+func _configure_display_revert_dialog() -> void:
+	if not is_instance_valid(display_revert_dialog):
+		return
+	display_revert_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	display_revert_dialog.hide()
+	if not display_revert_dialog.confirmed.is_connected(_on_display_revert_confirmed):
+		display_revert_dialog.confirmed.connect(_on_display_revert_confirmed)
+	if not display_revert_dialog.canceled.is_connected(_on_display_revert_canceled):
+		display_revert_dialog.canceled.connect(_on_display_revert_canceled)
+
+	if is_instance_valid(display_revert_progress_bar):
+		display_revert_progress_bar.max_value = float(GraphicsManager.DISPLAY_REVERT_DURATION_SEC)
+		display_revert_progress_bar.value = float(GraphicsManager.DISPLAY_REVERT_DURATION_SEC)
+		var fill_style: StyleBoxFlat = StyleBoxFlat.new()
+		fill_style.bg_color = Color(0.86, 0.15, 0.15, 1.0)
+		var bg_style: StyleBoxFlat = StyleBoxFlat.new()
+		bg_style.bg_color = Color(0.08, 0.08, 0.1, 1.0)
+		display_revert_progress_bar.add_theme_stylebox_override("fill", fill_style)
+		display_revert_progress_bar.add_theme_stylebox_override("background", bg_style)
+
+
+## Connects staged display signals from Video and Accessibility panels and [GraphicsManager].
+func _connect_staged_display_signals() -> void:
+	if is_instance_valid(video_panel) and video_panel.has_signal(&"staged_display_changed"):
+		video_panel.connect(&"staged_display_changed", _on_staged_display_changed)
+	if (
+		is_instance_valid(accessibility_panel)
+		and accessibility_panel.has_signal(&"staged_display_changed")
+	):
+		accessibility_panel.connect(&"staged_display_changed", _on_staged_display_changed)
+
+	if is_instance_valid(GraphicsManager):
+		if not GraphicsManager.display_revert_started.is_connected(_on_display_revert_started):
+			GraphicsManager.display_revert_started.connect(_on_display_revert_started)
+		if not GraphicsManager.display_revert_tick.is_connected(_on_display_revert_tick):
+			GraphicsManager.display_revert_tick.connect(_on_display_revert_tick)
+		if not GraphicsManager.display_transaction_confirmed.is_connected(
+			_on_display_transaction_confirmed
+		):
+			GraphicsManager.display_transaction_confirmed.connect(_on_display_transaction_confirmed)
+		if not GraphicsManager.display_transaction_reverted.is_connected(
+			_on_display_transaction_reverted
+		):
+			GraphicsManager.display_transaction_reverted.connect(_on_display_transaction_reverted)
+
+
+## Returns true if either Video or Accessibility panels currently hold staged display edits.
+func has_staged_display_changes() -> bool:
+	var video_dirty: bool = (
+		is_instance_valid(video_panel)
+		and video_panel.has_method(&"has_staged_display_changes")
+		and bool(video_panel.call(&"has_staged_display_changes"))
+	)
+	var access_dirty: bool = (
+		is_instance_valid(accessibility_panel)
+		and accessibility_panel.has_method(&"has_staged_display_changes")
+		and bool(accessibility_panel.call(&"has_staged_display_changes"))
+	)
+	return video_dirty or access_dirty
+
+
+## Collects merged staged display changes from Video and Accessibility panels.
+func collect_staged_display_changes() -> Dictionary:
+	var merged: Dictionary = {}
+	if is_instance_valid(video_panel) and video_panel.has_method(&"get_staged_display_changes"):
+		var video_changes: Variant = video_panel.call(&"get_staged_display_changes")
+		if video_changes is Dictionary:
+			merged.merge(video_changes as Dictionary, true)
+	if (
+		is_instance_valid(accessibility_panel)
+		and accessibility_panel.has_method(&"get_staged_display_changes")
+	):
+		var access_changes: Variant = accessibility_panel.call(&"get_staged_display_changes")
+		if access_changes is Dictionary:
+			merged.merge(access_changes as Dictionary, true)
+	return merged
+
+
+## Updates visibility and enabled state of Apply and Cancel buttons in the bottom bar.
+func _update_display_action_buttons() -> void:
+	var has_staged: bool = has_staged_display_changes()
+	var on_display_tab: bool = (
+		_current_panel == video_panel or _current_panel == accessibility_panel
+	)
+	var show_actions: bool = on_display_tab or has_staged
+
+	if is_instance_valid(apply_changes_button):
+		apply_changes_button.visible = show_actions
+		apply_changes_button.disabled = not has_staged
+	if is_instance_valid(cancel_changes_button):
+		cancel_changes_button.visible = show_actions
+		cancel_changes_button.disabled = not has_staged
+
+
+## Refreshes Apply/Cancel button state whenever staged display settings change.
+func _on_staged_display_changed(_has_changes: bool) -> void:
+	_update_display_action_buttons()
+
+
+## Applies all staged display changes transactionally and opens the 15-second revert dialog.
+func _on_apply_changes_pressed() -> void:
+	var pending: Dictionary = collect_staged_display_changes()
+	if pending.is_empty():
+		return
+	print("OptionsRouter: Applying staged display batch -> ", pending)
+	_active_display_batch_summary = _format_staged_summary(pending)
+	GraphicsManager.begin_display_transaction(pending)
+
+
+## Discards all staged display edits without mutating window or disk settings.
+func _on_cancel_changes_pressed() -> void:
+	print("OptionsRouter: Discarding staged display changes.")
+	_discard_all_staged_changes()
+
+
+## Rolls back any active unconfirmed transaction and discards staged edits.
+func _cleanup_pending_display_edits() -> void:
+	if is_instance_valid(GraphicsManager) and GraphicsManager.has_pending_display_transaction():
+		GraphicsManager.rollback_display_transaction()
+	_discard_all_staged_changes()
+
+
+## Discards staged changes across both Video and Accessibility panels.
+func _discard_all_staged_changes() -> void:
+	if is_instance_valid(video_panel) and video_panel.has_method(&"discard_staged_display_changes"):
+		video_panel.call(&"discard_staged_display_changes")
+	if (
+		is_instance_valid(accessibility_panel)
+		and accessibility_panel.has_method(&"discard_staged_display_changes")
+	):
+		accessibility_panel.call(&"discard_staged_display_changes")
+	_update_display_action_buttons()
+
+
+## Opens [member display_revert_dialog] centered within safe viewport bounds on transaction start.
+func _on_display_revert_started(seconds_left: int) -> void:
+	_update_display_revert_dialog(seconds_left)
+	_popup_display_revert_dialog_clamped()
+
+
+## Updates countdown text and progress bar on each second tick.
+func _on_display_revert_tick(seconds_left: int) -> void:
+	_update_display_revert_dialog(seconds_left)
+
+
+## Confirms the active display transaction when the player clicks Keep Changes.
+func _on_display_revert_confirmed() -> void:
+	print("OptionsRouter: Player confirmed display changes.")
+	GraphicsManager.confirm_display_transaction()
+
+
+## Rolls back the active display transaction when the player clicks Revert Now or presses Escape.
+func _on_display_revert_canceled() -> void:
+	print("OptionsRouter: Player canceled display changes; rolling back.")
+	GraphicsManager.rollback_display_transaction()
+
+
+## Hides the revert dialog and resyncs staged state after confirmation.
+func _on_display_transaction_confirmed() -> void:
+	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
+		display_revert_dialog.hide()
+	_active_display_batch_summary = ""
+	_reload_display_sections()
+	_update_display_action_buttons()
+
+
+## Hides the revert dialog and resyncs UI controls after rollback or timeout.
+func _on_display_transaction_reverted() -> void:
+	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
+		display_revert_dialog.hide()
+	_active_display_batch_summary = ""
+	_reload_display_sections()
+	_update_display_action_buttons()
+
+
+## Reloads display and UI-scale widgets from active [GraphicsManager] state.
+func _reload_display_sections() -> void:
+	if is_instance_valid(video_panel) and video_panel.has_method(&"reload_display_section"):
+		video_panel.call(&"reload_display_section")
+	if (
+		is_instance_valid(accessibility_panel)
+		and accessibility_panel.has_method(&"reload_display_ui_section")
+	):
+		accessibility_panel.call(&"reload_display_ui_section")
+
+
+## Updates the dialog message and progress bar for [param seconds_left].
+func _update_display_revert_dialog(seconds_left: int) -> void:
+	if not is_instance_valid(display_revert_dialog):
+		return
+	var summary_clause: String = ""
+	if not _active_display_batch_summary.is_empty():
+		summary_clause = " (" + _active_display_batch_summary + ")"
+	var message: String = (
+		"New display settings%s were applied. Reverting to previous display settings in %d seconds."
+		% [summary_clause, seconds_left]
+	)
+	if is_instance_valid(display_revert_label):
+		display_revert_label.text = message
+	else:
+		display_revert_dialog.dialog_text = message
+	if is_instance_valid(display_revert_progress_bar):
+		display_revert_progress_bar.max_value = float(GraphicsManager.DISPLAY_REVERT_DURATION_SEC)
+		display_revert_progress_bar.value = float(seconds_left)
+
+
+## Opens [member display_revert_dialog] clamped inside the viewport and focuses Revert Now.
+func _popup_display_revert_dialog_clamped() -> void:
+	if not is_instance_valid(display_revert_dialog):
+		return
+	var vp: Viewport = get_viewport()
+	var vp_size: Vector2 = (
+		vp.get_visible_rect().size if is_instance_valid(vp) else Vector2(1280, 720)
+	)
+	var max_w: int = maxi(280, int(vp_size.x * 0.9))
+	var max_h: int = maxi(160, int(vp_size.y * 0.9))
+	var target_size: Vector2i = Vector2i(mini(480, max_w), mini(190, max_h))
+	if is_instance_valid(display_revert_label):
+		display_revert_label.custom_minimum_size = Vector2(
+			float(maxi(220, target_size.x - 40)), 0.0
+		)
+	display_revert_dialog.min_size = Vector2i(mini(280, max_w), mini(160, max_h))
+	display_revert_dialog.max_size = Vector2i(max_w, max_h)
+	display_revert_dialog.size = target_size
+	display_revert_dialog.popup_centered(target_size)
+	_focus_revert_now_button.call_deferred()
+
+
+## Moves default keyboard focus to Revert Now so accidental Enter presses stay safe.
+func _focus_revert_now_button() -> void:
+	if not is_instance_valid(display_revert_dialog) or not display_revert_dialog.visible:
+		return
+	var cancel_btn: Button = display_revert_dialog.get_cancel_button()
+	if is_instance_valid(cancel_btn):
+		cancel_btn.grab_focus()
+
+
+## Formats a human-readable summary string for the staged display batch.
+func _format_staged_summary(changes: Dictionary) -> String:
+	var parts: Array[String] = []
+	if changes.has("display_mode"):
+		var mode_val: int = int(changes["display_mode"])
+		match mode_val:
+			DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+				parts.append("Fullscreen")
+			DisplayServer.WINDOW_MODE_FULLSCREEN:
+				parts.append("Borderless")
+			DisplayServer.WINDOW_MODE_WINDOWED:
+				parts.append("Windowed")
+	if changes.has("screen_index"):
+		parts.append("Monitor %d" % (int(changes["screen_index"]) + 1))
+	if changes.has("resolution_x") or changes.has("resolution_y"):
+		var rx: int = int(
+			changes.get(
+				"resolution_x",
+				GraphicsManager.get_setting("resolution_x", VideoConfig.DEFAULT_RES_X)
+			)
+		)
+		var ry: int = int(
+			changes.get(
+				"resolution_y",
+				GraphicsManager.get_setting("resolution_y", VideoConfig.DEFAULT_RES_Y)
+			)
+		)
+		parts.append("%d x %d" % [rx, ry])
+	if changes.has("vsync_mode"):
+		var vsync_val: int = int(changes["vsync_mode"])
+		match vsync_val:
+			DisplayServer.VSYNC_DISABLED:
+				parts.append("VSync Off")
+			DisplayServer.VSYNC_ENABLED:
+				parts.append("VSync On")
+			DisplayServer.VSYNC_ADAPTIVE:
+				parts.append("VSync Adaptive")
+	if changes.has("fps_limit"):
+		var fps_val: int = int(changes["fps_limit"])
+		parts.append("Unlimited FPS" if fps_val <= 0 else "%d FPS" % fps_val)
+	if changes.has("ui_scale"):
+		parts.append("UI Scale %.2fx" % float(changes["ui_scale"]))
+	return ", ".join(parts)
 
 
 ## Recursively assigns 3D render layer bitmasks to all visual instances in the diorama.

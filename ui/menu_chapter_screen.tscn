@@ -8,10 +8,8 @@
 
 [sub_resource type="Resource" id="Resource_53ons"]
 script = ExtResource("2_sl2hs")
-chapter_name = "TESTBed"
-description = "A level containing all gameplay mechanics and effects.
-
-This is where you can find all the gameplay mechanics and effects"
+chapter_name = "Gameplay Sandbox"
+description = "Explore the full suite of movement, combat, physics, and interactive mechanics in one arena."
 image_path = "res://assets/images/chapter_imgs/TestBED.png"
 scene_path = "res://levels/testbed.tscn"
 requires_full_production_assets = true
@@ -19,10 +17,8 @@ metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_h04da"]
 script = ExtResource("2_sl2hs")
-chapter_name = "TESTVis"
-description = "A simple level with first visuals.
-
-A simple level with first visuals. "
+chapter_name = "Visual Showcase"
+description = "Walk through an atmospheric environment highlighting lighting, materials, and visual composition."
 image_path = "res://assets/images/chapter_imgs/VisTEST.png"
 scene_path = "uid://b285s5kmnxvmg"
 requires_full_production_assets = true
@@ -31,7 +27,7 @@ metadata/_custom_type_script = "uid://45jvq8yps1jm"
 [sub_resource type="Resource" id="Resource_xs68i"]
 script = ExtResource("2_sl2hs")
 chapter_name = "Procedural Labyrinth"
-description = "Procedural labyrinth made for inspiration. I'll be generating new rooms and seeing what can be moved to the main game"
+description = "Navigate a procedurally generated maze of interconnected rooms and corridors."
 image_path = "res://assets/images/chapter_imgs/ProceduralTEST.png"
 scene_path = "uid://dxdy3802b0jpj"
 requires_full_production_assets = true
@@ -40,17 +36,19 @@ metadata/_custom_type_script = "uid://45jvq8yps1jm"
 [sub_resource type="Resource" id="Resource_aecl6"]
 script = ExtResource("2_sl2hs")
 chapter_name = "VFX Combat Showcase"
-description = "Test map with fire and smoke vfx"
+description = "Developer showcase for fire, smoke, and combat visual effects."
 scene_path = "res://scenes/vfx/vfx_combat_showcase.tscn"
 requires_full_production_assets = true
+dev_only = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_ief2m"]
 script = ExtResource("2_sl2hs")
-chapter_name = "Ghost Girl Facial "
-description = "Animation Test"
+chapter_name = "Ghost Girl Facial Preview"
+description = "Developer studio preview for comparing facial blendshapes and animation rigs."
 scene_path = "res://scenes/ghost_girl_face_preview.tscn"
 requires_full_production_assets = true
+dev_only = true
 metadata/_custom_type_script = "uid://45jvq8yps1jm"
 
 [sub_resource type="Resource" id="Resource_sdk_starter"]
@@ -201,7 +199,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 175)
 layout_mode = 2
 size_flags_vertical = 3
-text = "Test Description"
 
 [node name="ButtonSection" type="VBoxContainer" parent="MarginContainer/VBoxContainer/MainLayout/DetailsPanel/MarginContainer/BottomSplit" unique_id=773401128]
 custom_minimum_size = Vector2(150, 75)

@@ -5,6 +5,9 @@ extends Control
 ## Scene path loaded on demand to manage background streaming.
 const LOADING_SCREEN_SCENE_PATH: String = "res://ui/loading_screen_anim.tscn"
 
+## Fallback thumbnail texture used when a [ChapterData] entry has no image assigned.
+const FALLBACK_CHAPTER_THUMBNAIL: Texture2D = preload("res://assets/Bella_SDK_Logo.svg")
+
 ## Optional production play icon texture assigned to chapter cards when installed.
 const PLAY_ICON_PATH: String = (
 	"res://assets/kenney_input-prompts_1.5/"
@@ -151,7 +154,7 @@ func get_visible_chapters(
 	return visible_chapters
 
 
-## Resolves [param chapter]'s preview texture or returns a procedural fallback via [AssetResolver].
+## Resolves [param chapter]'s preview texture or returns [constant FALLBACK_CHAPTER_THUMBNAIL].
 func resolve_chapter_texture(
 	chapter: ChapterData,
 	include_production_assets: bool = _has_full_production_assets(),
@@ -159,12 +162,12 @@ func resolve_chapter_texture(
 	if chapter != null and chapter.image != null:
 		return chapter.image
 	if chapter != null and include_production_assets and not chapter.image_path.is_empty():
-		return AssetResolver.get_texture(
-			chapter.image_path, &"chapter_screen", FALLBACK_CHAPTER_COLOR, FALLBACK_CHAPTER_SIZE
+		var loaded: Texture2D = (
+			AssetResolver.try_load(chapter.image_path, &"chapter_screen") as Texture2D
 		)
-	return AssetResolver.get_texture(
-		"", &"chapter_screen", FALLBACK_CHAPTER_COLOR, FALLBACK_CHAPTER_SIZE
-	)
+		if is_instance_valid(loaded):
+			return loaded
+	return FALLBACK_CHAPTER_THUMBNAIL
 
 
 ## Cleans up static active instance reference upon scene exit.

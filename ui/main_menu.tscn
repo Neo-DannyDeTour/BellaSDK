@@ -382,6 +382,58 @@ glitch_text = "No Going Back"
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="DisplayActionButtons" type="HBoxContainer" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar/MarginContainer3" unique_id=1890577679]
+layout_mode = 2
+size_flags_horizontal = 8
+theme_override_constants/separation = 12
+
+[node name="CancelChangesButton" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar/MarginContainer3/DisplayActionButtons" unique_id=1890577680 instance=ExtResource("3_kaxbk")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(180, 64)
+layout_mode = 2
+disabled = true
+custom_text = "Cancel"
+glitch_text = "Forget it"
+
+[node name="ApplyChangesButton" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar/MarginContainer3/DisplayActionButtons" unique_id=1890577681 instance=ExtResource("3_kaxbk")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(200, 64)
+layout_mode = 2
+disabled = true
+custom_text = "Apply Changes"
+glitch_text = "Seal the pact"
+
+[node name="DisplayRevertDialog" type="ConfirmationDialog" parent="CenterContainer/OptionsMenu" unique_id=1890577682]
+unique_name_in_owner = true
+process_mode = 3
+title = "Keep Display Changes?"
+initial_position = 2
+size = Vector2i(480, 190)
+ok_button_text = "Keep Changes"
+cancel_button_text = "Revert Now"
+
+[node name="DisplayRevertContent" type="VBoxContainer" parent="CenterContainer/OptionsMenu/DisplayRevertDialog" unique_id=1890577684]
+theme_override_constants/separation = 12
+
+[node name="DisplayRevertLabel" type="Label" parent="CenterContainer/OptionsMenu/DisplayRevertDialog/DisplayRevertContent" unique_id=1890577685]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 0)
+layout_mode = 2
+size_flags_vertical = 0
+text = "New display settings were applied. Reverting to previous display settings in 15 seconds."
+autowrap_mode = 3
+
+[node name="DisplayRevertProgressBar" type="ProgressBar" parent="CenterContainer/OptionsMenu/DisplayRevertDialog/DisplayRevertContent" unique_id=1890577683]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+size_flags_vertical = 0
+max_value = 15.0
+value = 15.0
+show_percentage = false
+
 [node name="SaveLoadPanel" parent="." unique_id=1719296314 instance=ExtResource("8_lsdqh")]
 
 [node name="MainThemePlayer" type="AudioStreamPlayer" parent="." unique_id=122940660]

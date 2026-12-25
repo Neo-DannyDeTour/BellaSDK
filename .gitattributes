@@ -4,6 +4,8 @@
 # Git LFS Configuration for Godot Projects
 # Images & Textures
 *.png filter=lfs diff=lfs merge=lfs -text
+# Boot splash PNG must be readable as a raw PNG on fresh clones without Git LFS.
+assets/Bella_SDK_Logo.png -filter -diff -merge -text
 *.exr filter=lfs diff=lfs merge=lfs -text
 *.jpg filter=lfs diff=lfs merge=lfs -text
 *.jpeg filter=lfs diff=lfs merge=lfs -text
