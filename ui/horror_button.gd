@@ -403,9 +403,7 @@ func _ready() -> void:
 	glitch_timer = randf_range(min_glitch_time, max_glitch_time)
 
 	if is_instance_valid(bg_rect) and bg_rect.material is ShaderMaterial:
-		bg_material = (
-			MaterialCache.get_variant(bg_rect.material, str(get_instance_id())) as ShaderMaterial
-		)
+		bg_material = bg_rect.material.duplicate() as ShaderMaterial
 		bg_rect.material = bg_material
 		bg_material.set_shader_parameter("hover_intensity", 0.0)
 		bg_material.set_shader_parameter(
@@ -422,10 +420,7 @@ func _ready() -> void:
 		bg_material = null
 
 	if is_instance_valid(border_rect) and border_rect.material is ShaderMaterial:
-		border_material = (
-			MaterialCache.get_variant(border_rect.material, str(get_instance_id()))
-			as ShaderMaterial
-		)
+		border_material = border_rect.material.duplicate() as ShaderMaterial
 		border_rect.material = border_material
 		border_material.set_shader_parameter("hover_intensity", 0.0)
 	else:
@@ -441,9 +436,7 @@ func _ready() -> void:
 	can_glitch = not glitch_text.is_empty()
 
 	if is_instance_valid(text_label) and text_label.material is ShaderMaterial:
-		label_material = (
-			MaterialCache.get_variant(text_label.material, str(get_instance_id())) as ShaderMaterial
-		)
+		label_material = text_label.material.duplicate() as ShaderMaterial
 		text_label.material = label_material
 
 		for i: int in 2:
