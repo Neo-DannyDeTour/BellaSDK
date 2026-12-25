@@ -212,12 +212,18 @@ void fragment() {
 ## [param strength] Blur intensity scalar to assign.
 func set_motion_blur_strength(strength: float) -> void:
 	print("ExtendedCamera3D: Setting motion blur strength to: ", strength)
-	var is_active: bool = strength > 0.005
+	var blur_allowed: bool = (
+		VisualSafetyManager.is_motion_blur_allowed()
+		if is_instance_valid(VisualSafetyManager)
+		else true
+	)
+	var effective_strength: float = strength if blur_allowed else 0.0
+	var is_active: bool = effective_strength > 0.005
 	if is_instance_valid(motion_blur_layer):
 		motion_blur_layer.visible = is_active
 	if is_instance_valid(_motion_blur_material):
 		_motion_blur_material.set_shader_parameter(
-			"motion_blur_strength", strength if is_active else 0.0
+			"motion_blur_strength", effective_strength if is_active else 0.0
 		)
 
 
@@ -348,10 +354,12 @@ func stop_camera_shake() -> void:
 	rotation_degrees.z = 0.0
 
 
-## Halts active camera shake immediately when visual safety or reduce motion is enabled.
+## Halts active camera shake and motion blur immediately when safety settings toggle on.
 func _on_visual_safety_changed(is_active: bool) -> void:
 	if is_active:
 		stop_camera_shake()
+	if is_instance_valid(VisualSafetyManager) and not VisualSafetyManager.is_motion_blur_allowed():
+		set_motion_blur_strength(0.0)
 
 
 ## Receives shake impulse event from bus and sets [member _trauma] and decay rate.

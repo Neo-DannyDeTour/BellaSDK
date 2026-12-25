@@ -81,6 +81,21 @@ func is_strobe_allowed() -> bool:
 	return not photosensitivity_enabled
 
 
+## Returns false when screen-space motion blur must be disabled under reduce-motion policy.
+func is_motion_blur_allowed() -> bool:
+	return not reduce_motion_enabled
+
+
+## Returns false when dynamic sprint FOV shifts must be suppressed under reduce-motion policy.
+func is_sprint_fov_allowed() -> bool:
+	return not reduce_motion_enabled
+
+
+## Returns false when procedural camera roll/FOV waves or weapon sway/bobbing must be suppressed.
+func is_procedural_sway_allowed() -> bool:
+	return not reduce_motion_enabled
+
+
 ## Returns the scalar applied to flash and light energy peaks.
 func get_flash_energy_scale() -> float:
 	return SAFE_FLASH_ENERGY_SCALE if photosensitivity_enabled else 1.0
