@@ -71,8 +71,8 @@ const KEY_AUDIO_MASTER: String = "Master"
 ## Audio bus key for SFX volume.
 const KEY_AUDIO_SFX: String = "SFX"
 
-## Audio bus key for AccesibilitySFX volume.
-const KEY_AUDIO_ACCESSIBILITY_SFX: String = "AccesibilitySFX"
+## Audio bus key for AccessibilitySFX volume.
+const KEY_AUDIO_ACCESSIBILITY_SFX: String = "AccessibilitySFX"
 
 ## Audio bus key for Music volume.
 const KEY_AUDIO_MUSIC: String = "Music"
@@ -191,6 +191,9 @@ const LEGACY_KEY_CROUCH_MODE: String = "crouch_mode"
 
 ## Legacy string key previously storing sprint Hold/Toggle mode under Gameplay.
 const LEGACY_KEY_SPRINT_MODE: String = "sprint_mode"
+
+## Legacy misspelled audio bus key previously storing AccessibilitySFX volume under Audio.
+const LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX: String = "AccesibilitySFX"
 
 # --------------------------------------
 # SUPPORTED LOCALES & VISION ASSIST TABLES

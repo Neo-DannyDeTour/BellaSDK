@@ -408,6 +408,15 @@ func migrate_legacy_settings() -> bool:
 		)
 		or migrated
 	)
+	migrated = (
+		_migrate_legacy_float_key(
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX,
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX
+		)
+		or migrated
+	)
 
 	return migrated
 
@@ -701,6 +710,26 @@ func _migrate_legacy_mode_string_key(
 		return false
 	var mode_str: String = (raw_val as String).strip_edges().to_lower()
 	config.set_value(new_section, new_key, mode_str == "toggle")
+	config.erase_section_key(old_section, old_key)
+	return true
+
+
+## Migrates a legacy numeric key to a canonical float key when the canonical key is absent.
+func _migrate_legacy_float_key(
+	old_section: String, old_key: String, new_section: String, new_key: String
+) -> bool:
+	if not config.has_section_key(old_section, old_key):
+		return false
+	if config.has_section_key(new_section, new_key):
+		return false
+	var raw_val: Variant = config.get_value(old_section, old_key)
+	if raw_val is float:
+		config.set_value(new_section, new_key, raw_val as float)
+	elif raw_val is int:
+		var int_val: int = raw_val
+		config.set_value(new_section, new_key, float(int_val))
+	else:
+		return false
 	config.erase_section_key(old_section, old_key)
 	return true
 

@@ -200,6 +200,9 @@ func test_legacy_key_migration_maps_all_keys_and_is_idempotent() -> void:
 	cfg.set_value(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.LEGACY_KEY_SPRINT_MODE, "Toggle")
 	cfg.set_value(SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP, false)
 	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_MONO_AUDIO, true)
+	cfg.set_value(
+		SettingsSchema.SECTION_AUDIO, SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX, 62.5
+	)
 	settings.set("config", cfg)
 
 	var first_run: Variant = settings.call("migrate_legacy_settings")
@@ -217,6 +220,20 @@ func test_legacy_key_migration_maps_all_keys_and_is_idempotent() -> void:
 		)
 	)
 	assert_true(cfg.get_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, false))
+	assert_almost_eq(
+		float(
+			cfg.get_value(
+				SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX, 0.0
+			)
+		),
+		62.5,
+		0.001
+	)
+	assert_false(
+		cfg.has_section_key(
+			SettingsSchema.SECTION_AUDIO, SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX
+		)
+	)
 
 	var second_run: Variant = settings.call("migrate_legacy_settings")
 	assert_false(second_run is bool and (second_run as bool), "Second migration must be a no-op.")
@@ -231,6 +248,10 @@ func test_legacy_migration_never_overwrites_canonical_keys() -> void:
 
 	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, false)
 	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_MONO_AUDIO, true)
+	cfg.set_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX, 80.0)
+	cfg.set_value(
+		SettingsSchema.SECTION_AUDIO, SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX, 20.0
+	)
 	settings.set("config", cfg)
 
 	var migrated: Variant = settings.call("migrate_legacy_settings")
@@ -239,6 +260,15 @@ func test_legacy_migration_never_overwrites_canonical_keys() -> void:
 		cfg.get_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TOGGLE_CROUCH, true)
 	)
 	assert_false(cfg.get_value(SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_MONO_AUDIO, true))
+	assert_almost_eq(
+		float(
+			cfg.get_value(
+				SettingsSchema.SECTION_AUDIO, SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX, 0.0
+			)
+		),
+		80.0,
+		0.001
+	)
 
 
 ## Verifies _apply_input_mappings ignores non-InputEvent settings under Controls.
