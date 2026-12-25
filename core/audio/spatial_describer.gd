@@ -90,16 +90,13 @@ func describe_surroundings(origin_node: Node3D) -> void:
 	var query_groups: Array[StringName] = [&"interactables"]
 	var tree: SceneTree = get_tree() if is_inside_tree() else null
 	var collected_targets: Array[Node3D] = AudioTargetScanner.collect_targets(
-		tree,
-		origin_node,
-		target_viewport,
-		query_groups,
-		spatial_deduplication_threshold_sq,
-		_is_menu_or_diorama_node,
-		true
+		tree, origin_node, target_viewport, query_groups, 0.0, _is_menu_or_diorama_node, true
 	)
 
 	var max_radius_sq: float = description_radius * description_radius
+	var use_spatial_dedup: bool = spatial_deduplication_threshold_sq > 0.0
+	var cell_size: float = sqrt(spatial_deduplication_threshold_sq) if use_spatial_dedup else 1.0
+	var spatial_hash: Dictionary[Vector3i, Array] = {}
 	var filtered_targets: Array[Node3D] = []
 	for candidate: Node3D in collected_targets:
 		var candidate_pos: Vector3 = candidate.global_position
@@ -109,6 +106,45 @@ func describe_surroundings(origin_node: Node3D) -> void:
 
 		if not camera.is_position_in_frustum(candidate_pos):
 			continue
+
+		if use_spatial_dedup:
+			var base_cell: Vector3i = Vector3i(
+				int(floorf(candidate_pos.x / cell_size)),
+				int(floorf(candidate_pos.y / cell_size)),
+				int(floorf(candidate_pos.z / cell_size))
+			)
+			var is_dup: bool = false
+			for dx: int in range(-1, 2):
+				for dy: int in range(-1, 2):
+					for dz: int in range(-1, 2):
+						var ncell: Vector3i = Vector3i(
+							base_cell.x + dx, base_cell.y + dy, base_cell.z + dz
+						)
+						if not spatial_hash.has(ncell):
+							continue
+						var bucket: Array = spatial_hash[ncell]
+						for seen_item: Variant in bucket:
+							if (
+								seen_item is Vector3
+								and (
+									(seen_item as Vector3).distance_squared_to(candidate_pos)
+									< spatial_deduplication_threshold_sq
+								)
+							):
+								is_dup = true
+								break
+						if is_dup:
+							break
+					if is_dup:
+						break
+				if is_dup:
+					break
+			if is_dup:
+				continue
+			if spatial_hash.has(base_cell):
+				(spatial_hash[base_cell] as Array).append(candidate_pos)
+			else:
+				spatial_hash[base_cell] = [candidate_pos]
 
 		filtered_targets.append(candidate)
 

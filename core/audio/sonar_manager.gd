@@ -117,31 +117,68 @@ func trigger_sonar(origin_node: Node3D) -> void:
 		return
 
 	var candidate_nodes: Array[Node3D] = AudioTargetScanner.collect_targets(
-		tree,
-		origin_node,
-		target_viewport,
-		query_groups,
-		SPATIAL_DEDUPLICATION_THRESHOLD_SQ,
-		Callable(),
-		false
+		tree, origin_node, target_viewport, query_groups, 0.0, Callable(), false
 	)
 
 	var scan_radius_sq: float = scan_radius * scan_radius
+	var use_spatial_dedup: bool = SPATIAL_DEDUPLICATION_THRESHOLD_SQ > 0.0
+	var cell_size: float = sqrt(SPATIAL_DEDUPLICATION_THRESHOLD_SQ) if use_spatial_dedup else 1.0
+	var spatial_hash: Dictionary[Vector3i, Array] = {}
 	var targets_to_ping: Array[Dictionary] = []
 	for target_3d: Node3D in candidate_nodes:
-		var dist_sq: float = origin_pos.distance_squared_to(target_3d.global_position)
-		if dist_sq <= scan_radius_sq:
-			var priority: int = _get_target_priority(target_3d)
-			(
-				targets_to_ping
-				. append(
-					{
-						"node": target_3d,
-						"distance_sq": dist_sq,
-						"priority": priority,
-					}
-				)
+		var target_pos: Vector3 = target_3d.global_position
+		var dist_sq: float = origin_pos.distance_squared_to(target_pos)
+		if dist_sq > scan_radius_sq:
+			continue
+		if use_spatial_dedup:
+			var base_cell: Vector3i = Vector3i(
+				int(floorf(target_pos.x / cell_size)),
+				int(floorf(target_pos.y / cell_size)),
+				int(floorf(target_pos.z / cell_size))
 			)
+			var is_dup: bool = false
+			for dx: int in range(-1, 2):
+				for dy: int in range(-1, 2):
+					for dz: int in range(-1, 2):
+						var ncell: Vector3i = Vector3i(
+							base_cell.x + dx, base_cell.y + dy, base_cell.z + dz
+						)
+						if not spatial_hash.has(ncell):
+							continue
+						var bucket: Array = spatial_hash[ncell]
+						for seen_item: Variant in bucket:
+							if (
+								seen_item is Vector3
+								and (
+									(seen_item as Vector3).distance_squared_to(target_pos)
+									< SPATIAL_DEDUPLICATION_THRESHOLD_SQ
+								)
+							):
+								is_dup = true
+								break
+						if is_dup:
+							break
+					if is_dup:
+						break
+				if is_dup:
+					break
+			if is_dup:
+				continue
+			if spatial_hash.has(base_cell):
+				(spatial_hash[base_cell] as Array).append(target_pos)
+			else:
+				spatial_hash[base_cell] = [target_pos]
+		var priority: int = _get_target_priority(target_3d)
+		(
+			targets_to_ping
+			. append(
+				{
+					"node": target_3d,
+					"distance_sq": dist_sq,
+					"priority": priority,
+				}
+			)
+		)
 
 	targets_to_ping.sort_custom(
 		func(a: Dictionary, b: Dictionary) -> bool:
