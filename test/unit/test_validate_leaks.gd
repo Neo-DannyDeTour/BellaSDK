@@ -566,6 +566,7 @@ func test_retry_pass_cleans_up_allowlisted_root_children() -> void:
 		scene_path:
 		{
 			"root_children": 1,
+			"objects": 1,
 			"reason": "Test allowlisted root child with transient retry",
 		},
 	}

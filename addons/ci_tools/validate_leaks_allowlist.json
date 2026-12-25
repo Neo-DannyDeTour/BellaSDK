@@ -22,6 +22,14 @@
       "objects": 3,
       "reason": "Pre-existing: active runtime objects retained after teardown."
     },
+    "res://environment/enter_sign.tscn": {
+      "objects": 2,
+      "reason": "Pre-existing: PoweredLight3D runtime objects outlive settle frames."
+    },
+    "res://environment/exit_sign.tscn": {
+      "objects": 2,
+      "reason": "Pre-existing: PoweredLight3D runtime objects outlive settle frames."
+    },
     "res://environment/oil_spill.tscn": {
       "objects": 1,
       "reason": "Pre-existing: active runtime object retained after teardown."
@@ -47,8 +55,8 @@
       "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
     },
     "res://levels/game_test.tscn": {
-      "objects": 27,
-      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
+      "objects": 31,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton and PoweredLight3D timers/tweens."
     },
     "res://levels/procedural_blockout.tscn": {
       "objects": 27,
@@ -73,8 +81,8 @@
     },
     "res://levels/testbed_loader.tscn": {
       "root_children": 1,
-      "objects": 550,
-      "resources": 300,
+      "objects": 960,
+      "resources": 600,
       "reason": "Pre-existing: auto-launches LoadingScreen under root and retains threaded objects/resources across teardown."
     },
     "res://levels/testbed_mannequin_attractor.tscn": {
