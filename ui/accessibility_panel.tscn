@@ -56,10 +56,9 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-current_tab = 3
+current_tab = 0
 
 [node name="Vision & Contrast" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs" unique_id=984845854]
-visible = false
 layout_mode = 2
 metadata/_tab_index = 0
 
@@ -744,6 +743,7 @@ value = 1.0
 size_flags_stretch_ratio = 1.25
 
 [node name="Controls" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs" unique_id=72797506]
+visible = false
 layout_mode = 2
 metadata/_tab_index = 3
 

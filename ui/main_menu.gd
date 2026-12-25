@@ -228,16 +228,13 @@ func _connect_subcomponents() -> void:
 ## [param target] Target control widget.
 func _on_setting_navigated(tab_idx: int, target: Control) -> void:
 	print("UI: Routing player from search result to tab ", tab_idx)
-	if not options_menu_container.visible:
+	if is_instance_valid(options_menu_container) and not options_menu_container.visible:
 		_on_options_pressed()
 
 	if is_instance_valid(options_router):
-		options_router.select_tab_by_index(tab_idx)
-
-	if is_instance_valid(target):
-		if target.focus_mode == Control.FOCUS_NONE:
-			target.focus_mode = Control.FOCUS_ALL
-		target.grab_focus()
+		options_router.focus_setting_target(tab_idx, target)
+	elif is_instance_valid(target) and is_instance_valid(UIFocusManager):
+		UIFocusManager.reveal_and_focus(target)
 
 
 ## Disables active grading volume nodes across the scene tree.
