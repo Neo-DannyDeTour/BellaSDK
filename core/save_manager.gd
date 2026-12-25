@@ -322,22 +322,6 @@ func _write_metadata_file_checked(
 	return false
 
 
-## Encodes slot metadata dictionary with payload checksum into JSON file on disk.
-func _write_metadata(
-	path: String, display_name: String, time_str: String, fav: bool, dat_path: String = ""
-) -> void:
-	var current_scene_path: String = ""
-	var current_scene: Node = get_tree().current_scene
-	if current_scene:
-		current_scene_path = current_scene.scene_file_path
-
-	var payload_checksum: String = ""
-	if dat_path != "":
-		payload_checksum = compute_file_sha256(dat_path)
-
-	_write_metadata_file(path, display_name, time_str, fav, current_scene_path, payload_checksum)
-
-
 ## Collects and deep-copies data from all nodes in the saveable group on the main thread.
 func _collect_game_state() -> Dictionary:
 	var total_state: Dictionary = {}
@@ -355,14 +339,6 @@ func _collect_game_state() -> Dictionary:
 
 	var thread_safe_state: Dictionary = total_state.duplicate(true)
 	return {"state": thread_safe_state, "count": saved_nodes_count}
-
-
-## Collects data from saveable group and writes encrypted payload to disk.
-func _write_game_state(path: String) -> void:
-	var snapshot: Dictionary = _collect_game_state()
-	var thread_safe_state: Dictionary = snapshot.get("state", {})
-	var saved_nodes_count: int = int(snapshot.get("count", 0))
-	_threaded_write_data(path, thread_safe_state, saved_nodes_count)
 
 
 ## Writes encrypted binary game state dictionary to disk.
@@ -445,27 +421,6 @@ func _apply_game_state(total_state: Dictionary) -> void:
 			push_warning("SaveManager: Node missing from tree: " + node_path_str)
 
 	print("SaveManager: Restored nodes count: ", loaded_nodes_count)
-
-
-## Reads encrypted file and applies state back to nodes.
-func _load_game_state(path: String) -> void:
-	var result: Dictionary = _read_and_validate_state_file(path)
-	if not bool(result.get("ok", false)):
-		var warning_msg: String = str(result.get("warning", ""))
-		if not warning_msg.is_empty():
-			push_warning(warning_msg)
-		var clean_base: String = _strip_save_extension(path)
-		var reason: String = (
-			warning_msg
-			if not warning_msg.is_empty()
-			else "SaveManager: Failed to load save state: " + path
-		)
-		load_failed.emit(reason, clean_base)
-		return
-
-	var raw_state: Variant = result.get("state", {})
-	var total_state: Dictionary = raw_state if raw_state is Dictionary else {}
-	_apply_game_state(total_state)
 
 
 ## Strips known save file extensions to normalize a base path.

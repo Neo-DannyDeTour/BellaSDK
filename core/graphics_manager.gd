@@ -202,16 +202,6 @@ func has_pending_display_transaction() -> bool:
 	return not _pending_display_snapshot.is_empty()
 
 
-## Returns the remaining countdown seconds for the active display transaction.
-func get_display_revert_seconds_left() -> int:
-	return _display_revert_seconds_left
-
-
-## Returns a copy of the pending display changes currently awaiting confirmation.
-func get_pending_display_changes() -> Dictionary:
-	return _pending_display_changes.duplicate(true)
-
-
 ## Applies [param pending_changes] live without persisting to disk and starts a 15-second
 ## auto-revert timer.
 func begin_display_transaction(pending_changes: Dictionary) -> void:
@@ -578,11 +568,6 @@ func set_diorama_killed(killed: bool) -> void:
 		set_diorama_mode(false)
 
 
-## Configures Variable Rate Shading state on the root gameplay [Viewport].
-func apply_vrs_state(enabled: bool) -> void:
-	set_setting("vrs_mode", "Texture" if enabled else "Disabled")
-
-
 ## Suspends SDFGI and volumetric fog on gameplay environments while the diorama is open.
 func _suspend_gameplay_gi(tree: SceneTree, diorama_vp: SubViewport) -> void:
 	var we_nodes: Array[Node] = tree.root.find_children("*", "WorldEnvironment", true, false)
@@ -761,29 +746,3 @@ func _get_config_bool(key: String, default_val: bool) -> bool:
 	if raw is bool:
 		return raw
 	return default_val
-
-
-## Reads a string setting from [member active_config] with type narrowing.
-func _get_config_str(key: String, default_val: String) -> String:
-	var raw: Variant = active_config.get(key, default_val)
-	return str(raw) if raw != null else default_val
-
-
-## Updates window resolution width and height atomically and applies display settings.
-func set_resolution(resolution: Vector2i) -> void:
-	var cur_x: int = _get_config_int("resolution_x", VideoConfig.DEFAULT_RES_X)
-	var cur_y: int = _get_config_int("resolution_y", VideoConfig.DEFAULT_RES_Y)
-	if cur_x == resolution.x and cur_y == resolution.y:
-		return
-
-	active_config["resolution_x"] = resolution.x
-	active_config["resolution_y"] = resolution.y
-	active_config["resolution_user_set"] = true
-	GlobalSettings.save_setting("Settings", "resolution_user_set", true, false)
-	GlobalSettings.save_setting("Settings", "resolution_x", resolution.x, false)
-	GlobalSettings.save_setting("Settings", "resolution_y", resolution.y, true)
-
-	apply_display_settings()
-	if not is_diorama_active:
-		commit_gameplay_pipeline()
-	settings_changed.emit(active_config)

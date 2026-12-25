@@ -252,7 +252,7 @@ BellaSDK is a Godot `4.8` (`Forward Plus` renderer, `Jolt Physics` 3D engine, `r
   - `interactables/gas_stove.gd:9`: `signal stove_impacted(impulse_sq: float)` (with `@warning_ignore("unused_signal")` at `L8`).
   - `ui/diagnostics_panel.gd:7`: `signal metrics_updated(data: Dictionary)` (with `@warning_ignore("unused_signal")` at `L5`).
 - **Unused Public Functions in `core/` (Zero Runtime or Test Callers)**:
-  - `core/global_settings.gd:199` (`get_font_index`), `core/graphics_manager.gd:339` (`apply_vrs_state`), `core/node_query.gd:34` (`find_ancestor_with_method`), `core/node_query.gd:68` (`find_children_of_type`), `core/render_context.gd:125` (`create_uniform_buffer`), `core/save_manager.gd:304` (`update_save_meta`), `core/spike_forensics.gd:151` (`get_recent_spikes`), `core/spike_forensics.gd:156` (`get_log_path`), `core/utilities.gd:28` (`clear_children_in_group`).
+  - `core/global_settings.gd:199` (`get_font_index`), `core/node_query.gd:34` (`find_ancestor_with_method`), `core/node_query.gd:68` (`find_children_of_type`), `core/render_context.gd:125` (`create_uniform_buffer`), `core/save_manager.gd:304` (`update_save_meta`), `core/spike_forensics.gd:151` (`get_recent_spikes`), `core/spike_forensics.gd:156` (`get_log_path`), `core/utilities.gd:28` (`clear_children_in_group`).
 
 ---
 
