@@ -14,9 +14,6 @@ enum ActionType {
 	SUBDIVIDE_EDGE,
 	ARCH_EDGE,
 	CLIP_BRUSH,
-	WALL_ADD_CUT,
-	WALL_EXTRUDE_CUT,
-	WALL_ARCH_CUT,
 }
 
 var _last_type: ActionType = ActionType.NONE

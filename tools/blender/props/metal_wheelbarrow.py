@@ -1,6 +1,6 @@
 """Procedural Metal Wheelbarrow with Dented Tray, Tubular Frame & Front Wheel (0.68m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-10_19-26.png:
+Matches reference hl2_refs/2026-11-10_19-26.png:
 - Grounded min_y = 0.0 (both front pneumatic tire and twin rear legs touch floor)
 - ~1.42m long x ~0.62m wide x 0.68m tall
 - Tapered dented painted steel tray with rolled rim
@@ -34,7 +34,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / f"{SLUG}_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / f"{SLUG}_normal.png"
 ORM_PATH: Path = ASSET_DIR / f"{SLUG}_orm.png"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-11-10_19-26.png"
+REF_IMAGE: str = "hl2_refs/2026-11-10_19-26.png"
 
 MAT_TRAY: Path = REPO_ROOT / "assets" / "materials" / "chipped_red_enamel_metal" / "textures"
 MAT_RUST: Path = REPO_ROOT / "assets" / "materials" / "rusted_steel" / "textures"

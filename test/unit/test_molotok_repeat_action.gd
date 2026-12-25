@@ -154,7 +154,6 @@ func test_brush_tool_repeat_extrude_vertex_edge_and_create() -> void:
 	var ext_old_f: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(box.faces)
 	box.extrude_face(front_idx, 0.5)
 	tool._pp_dragging = true
-	tool._pp_is_poly = true
 	tool._pp_poly_brush = box
 	tool._pp_face_idx = front_idx
 	tool._pp_old_verts = ext_old_v
@@ -287,24 +286,6 @@ func test_brush_tool_repeat_extrude_vertex_edge_and_create() -> void:
 		"Third brush should step by another +2.0m along X."
 	)
 	create_root.free()
-
-	# 6. Repeated wall cut arch edit.
-	var wall: MolotokWallBrush = MolotokWallBrush.new()
-	root.add_child(wall)
-	var cut0: int = wall.add_cut(-1.5, -0.5, 0.5, 1.5)
-	var cut1: int = wall.add_cut(0.5, 1.5, 0.5, 1.5)
-	tool.sync_selection([wall])
-	tool._selected_cut_idx = cut0
-	assert_true(tool.apply_arch_to_selected(0.4, 8, null), "Initial wall arch should succeed.")
-	assert_eq(tool.get_last_action_label(), "Wall Arch Cut", "Wall arch should be recorded.")
-	tool._selected_cut_idx = cut1
-	assert_true(tool.repeat_last_action(root, null, null), "Repeat wall arch on cut1 succeeds.")
-	assert_almost_eq(
-		MolotokGeometryUtils.get_float(wall.cuts[cut1], "arch_height", 0.0),
-		0.4,
-		0.001,
-		"Repeated wall arch should apply 0.4m arch_height to cut1."
-	)
 	tool.cleanup()
 	root.free()
 
@@ -374,19 +355,6 @@ func test_brush_tool_repeat_noop_guards() -> void:
 		tool.repeat_last_action(root, null, null),
 		"repeat_last_action with freed brush must return false."
 	)
-
-	# Out-of-bounds wall cut index must return false.
-	var wall: MolotokWallBrush = MolotokWallBrush.new()
-	tool.sync_selection([wall])
-	tool._selected_cut_idx = 5
-	tool.get_action_recorder().record(
-		MolotokActionRecorder.ActionType.WALL_EXTRUDE_CUT, "Wall Extrude Cut", {"delta": 0.25}
-	)
-	assert_false(
-		tool.repeat_last_action(root, null, null),
-		"repeat_last_action with out-of-bounds wall cut index must return false."
-	)
-	wall.free()
 
 	# cleanup() must clear recorder state.
 	assert_true(tool.has_last_action(), "Recorder should still hold action before cleanup().")

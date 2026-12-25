@@ -1,7 +1,7 @@
 @tool
 class_name MolotokPrefabExporter
 extends RefCounted
-## Exports a [MolotokBrush] or [MolotokWallBrush] into an editable [MolotokBrush] .tscn prefab.
+## Exports a [MolotokBrush] into an editable [MolotokBrush] .tscn prefab.
 
 
 ## Resolves the sanitized target `.tscn` path for [param prefab_name] under [param out_dir].
@@ -34,8 +34,8 @@ static func save_brush_as_prefab(
 	if snake_name.is_empty():
 		return {"ok": false, "error": "Prefab name cannot be empty.", "path": ""}
 
-	if not (brush is MolotokBrush or brush is MolotokWallBrush):
-		return {"ok": false, "error": "Expected MolotokBrush or MolotokWallBrush.", "path": ""}
+	if not (brush is MolotokBrush):
+		return {"ok": false, "error": "Expected MolotokBrush.", "path": ""}
 
 	var saved_path: String = resolve_prefab_path(prefab_name, out_dir)
 	if not allow_overwrite and FileAccess.file_exists(saved_path):
@@ -56,8 +56,8 @@ static func save_brush_as_prefab(
 			cloned_faces.append(f_dict.duplicate(true))
 		export_brush.faces = cloned_faces
 		export_brush.brush_material = src.brush_material
-	elif brush is MolotokWallBrush:
-		export_brush = MolotokBrush.from_wall_brush(brush as MolotokWallBrush)
+	else:
+		return {"ok": false, "error": "Expected MolotokBrush.", "path": ""}
 
 	if not is_instance_valid(export_brush):
 		return {"ok": false, "error": "Failed to convert brush for export.", "path": ""}
