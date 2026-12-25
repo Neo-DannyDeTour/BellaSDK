@@ -8,6 +8,9 @@ const DEFAULT_LOADING_SCREEN_PATH: String = "res://ui/loading_screen_anim.tscn"
 ## Self-contained CSG starter scene used when the optional full asset pack is absent.
 const DEFAULT_FALLBACK_SCENE_PATH: String = "res://levels/sdk_starter.tscn"
 
+## Main menu scene launched when running an exported release build as the main scene.
+const DEFAULT_RELEASE_SCENE_PATH: String = "res://ui/main_menu.tscn"
+
 ## Sentinel gitignored production assets required for [code]levels/game_test.tscn[/code].
 const FULL_ASSET_SENTINEL_PATHS: PackedStringArray = [
 	"res://assets/sounds/ConcreteFS_1.wav",
@@ -30,6 +33,9 @@ const DEBUG_AUTO_LAUNCH_FLAGS: PackedStringArray = [
 
 ## Self-contained fallback scene path launched when full production assets are absent.
 @export_file("*.tscn", "*.scn") var fallback_scene_path: String = DEFAULT_FALLBACK_SCENE_PATH
+
+## Main menu scene path launched when running as the main scene in exported release builds.
+@export_file("*.tscn", "*.scn") var release_scene_path: String = DEFAULT_RELEASE_SCENE_PATH
 
 ## If true, automatically loads the testbed when running in debug mode.
 @export var auto_launch_in_debug: bool = true
@@ -69,6 +75,15 @@ func resolve_launch_scene_path() -> String:
 	return fallback_scene_path
 
 
+## Resolves the boot target scene for debug runs or exported release builds.
+func resolve_boot_scene_path(is_debug_build: bool = OS.is_debug_build()) -> String:
+	if not is_debug_build:
+		return (
+			release_scene_path if not release_scene_path.is_empty() else DEFAULT_RELEASE_SCENE_PATH
+		)
+	return resolve_launch_scene_path()
+
+
 ## Returns true when this loader is running as the direct current scene of the [SceneTree].
 func _is_direct_main_scene() -> bool:
 	var tree: SceneTree = get_tree()
@@ -86,11 +101,28 @@ func should_auto_launch(
 	return is_direct_launch or has_flag
 
 
-## Evaluates debug mode and schedules auto-launch only when directly launched or opted in via flag.
+## Evaluates debug mode or main-scene launch and schedules auto-launch if configured.
 func _ready() -> void:
-	if should_auto_launch():
+	var is_main_scene: bool = _is_direct_main_scene()
+	if should_auto_launch(OS.is_debug_build(), is_main_scene, has_debug_auto_launch_flag()):
 		print("DevTestbedLoader: Auto-launching testbed.")
 		launch_testbed.call_deferred()
+	elif not OS.is_debug_build() and is_main_scene:
+		print("DevTestbedLoader: Routing release build to main menu.")
+		launch_release_menu.call_deferred()
+
+
+## Routes exported release builds directly to [member release_scene_path].
+func launch_release_menu() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+
+	var target_path: String = resolve_boot_scene_path(false)
+	if target_path.is_empty():
+		push_error("DevTestbedLoader: No release menu scene path configured!")
+		return
+
+	_launch_scene_directly(target_path)
 
 
 ## Listens for [member quick_load_key] to start transition in debug builds.

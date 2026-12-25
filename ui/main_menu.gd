@@ -11,6 +11,15 @@ const CHAPTER_SCREEN: PackedScene = preload("res://ui/menu_chapter_screen.tscn")
 
 const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.tscn")
 
+## Optional gitignored key art background texture loaded at runtime when present.
+const OPTIONAL_KEY_ART_PATH: String = "res://assets/images/Concept/Key_art.PNG"
+
+## Optional gitignored metal plate texture loaded at runtime when present.
+const OPTIONAL_METAL_PLATE_PATH: String = "res://assets/images/MainMenuPlate.png"
+
+## Fallback color for the metal plate backdrop when optional textures are absent.
+const FALLBACK_PLATE_COLOR: Color = Color(0.08, 0.08, 0.1, 0.88)
+
 ## Audio stream player configured for main theme playback.
 @export var main_theme_player: AudioStreamPlayer
 
@@ -26,6 +35,15 @@ var settings_search: SettingsSearch = get_node_or_null("%SearchBarContainer") as
 
 ## Center container wrapping the metal plate and root navigation buttons.
 @onready var plate_center_container: CenterContainer = %PlateCenterContainer
+
+## Full-screen background panel behind the main menu.
+@onready var background_panel: Panel = get_node_or_null("Background") as Panel
+
+## Optional decorative metal plate backing the main menu buttons.
+@onready var metal_plate: TextureRect = (
+	get_node_or_null("PlateCenterContainer/MarginContainer/PlateContainer/MetalPlate")
+	as TextureRect
+)
 
 ## Vertical container grouping root buttons.
 @onready var main_buttons: VBoxContainer = %MainButtons
@@ -89,6 +107,7 @@ func _ready() -> void:
 		tree.change_scene_to_file.call_deferred("res://levels/testbed_loader.tscn")
 		return
 
+	_apply_optional_menu_visuals()
 	_disable_active_grading_volumes()
 	_connect_primary_buttons()
 	_connect_subcomponents()
@@ -99,6 +118,27 @@ func _ready() -> void:
 
 	# Sleep diorama rendering on boot until options are opened
 	_set_diorama_mode(false)
+
+
+## Applies optional key art and plate textures when present, keeping tracked fallbacks otherwise.
+func _apply_optional_menu_visuals() -> void:
+	if is_instance_valid(background_panel):
+		var key_art: Resource = AssetResolver.try_load(OPTIONAL_KEY_ART_PATH, &"main_menu_visuals")
+		if key_art is Texture2D:
+			var bg_style: StyleBoxTexture = StyleBoxTexture.new()
+			bg_style.texture = key_art as Texture2D
+			background_panel.add_theme_stylebox_override(&"panel", bg_style)
+
+	if is_instance_valid(metal_plate):
+		metal_plate.texture = (
+			AssetResolver
+			. get_texture(
+				OPTIONAL_METAL_PLATE_PATH,
+				&"main_menu_visuals",
+				FALLBACK_PLATE_COLOR,
+				Vector2i(16, 16),
+			)
+		)
 
 
 ## Establishes focus when the menu layer becomes visible (e.g. pause toggle).
@@ -366,23 +406,25 @@ func _on_options_pressed() -> void:
 ## Opens the save/load menu overlay for saving.
 func _on_save_pressed() -> void:
 	print("UI: Player clicked Save Game.")
-	_open_save_load_panel(save_button)
+	_open_save_load_panel(save_button, true)
 
 
 ## Opens the save/load menu overlay.
 func _on_load_pressed() -> void:
 	print("UI: Player clicked Load Game.")
-	_open_save_load_panel(load_button)
+	_open_save_load_panel(load_button, false)
 
 
 ## Transitions to the save/load panel while recording [param trigger_button] in focus history.
-func _open_save_load_panel(trigger_button: Control) -> void:
+func _open_save_load_panel(trigger_button: Control, is_saving: bool = false) -> void:
 	if is_instance_valid(UIFocusManager):
 		UIFocusManager.push_current_focus(trigger_button)
 	_set_main_menu_visible(false)
 	if is_instance_valid(options_menu_container):
 		options_menu_container.visible = false
 	if is_instance_valid(save_load_panel):
+		if save_load_panel.has_method(&"set_mode"):
+			save_load_panel.call(&"set_mode", is_saving)
 		save_load_panel.visible = true
 
 
@@ -458,6 +500,16 @@ func _input(event: InputEvent) -> void:
 				settings_search.hide_search_results()
 				get_viewport().set_input_as_handled()
 				return
+
+		if (
+			is_instance_valid(save_load_panel)
+			and save_load_panel.visible
+			and save_load_panel.has_method(&"close_active_dialog")
+			and bool(save_load_panel.call(&"close_active_dialog"))
+		):
+			print("UI: Cancel input caught -> Closing active SaveLoadPanel dialog.")
+			get_viewport().set_input_as_handled()
+			return
 
 		if options_menu_container.visible or save_load_panel.visible:
 			print("UI: Cancel input caught -> Returning to main view.")
