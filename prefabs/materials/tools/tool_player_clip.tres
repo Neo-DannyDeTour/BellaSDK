@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "tool_player_clip"
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.95, 0.25, 0.58, 0.55)
+metadata/molotok_tool_role = "player_clip"

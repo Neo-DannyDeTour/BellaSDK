@@ -6,16 +6,17 @@ extends CanvasLayer
 ## Default fallback sensitivity multiplier.
 const DEFAULT_SENSITIVITY: float = 0.5
 
-## Scene preloaded for instantaneous chapter view display.
-const CHAPTER_SCREEN: PackedScene = preload("res://ui/menu_chapter_screen.tscn")
+## Scene path loaded on demand for chapter view display.
+const CHAPTER_SCREEN_PATH: String = "res://ui/menu_chapter_screen.tscn"
 
-const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.tscn")
+## Scene path loaded on demand for background level streaming.
+const LOADING_SCREEN_SCENE_PATH: String = "res://ui/loading_screen_anim.tscn"
 
-## Optional gitignored key art background texture loaded at runtime when present.
-const OPTIONAL_KEY_ART_PATH: String = "res://assets/images/Concept/Key_art.PNG"
+## Optional production key art texture path applied to the menu background.
+const BACKGROUND_ART_PATH: String = "res://assets/images/Concept/Key_art.PNG"
 
-## Optional gitignored metal plate texture loaded at runtime when present.
-const OPTIONAL_METAL_PLATE_PATH: String = "res://assets/images/MainMenuPlate.png"
+## Optional production metal plate texture path displayed behind main buttons.
+const METAL_PLATE_PATH: String = "res://assets/images/MainMenuPlate.png"
 
 ## Fallback color for the metal plate backdrop when optional textures are absent.
 const FALLBACK_PLATE_COLOR: Color = Color(0.08, 0.08, 0.1, 0.88)
@@ -30,20 +31,17 @@ const FALLBACK_PLATE_COLOR: Color = Color(0.08, 0.08, 0.1, 0.88)
 @onready
 var settings_search: SettingsSearch = get_node_or_null("%SearchBarContainer") as SettingsSearch
 
+## Background panel displaying optional production key art or clean fallback fill.
+@onready var background_panel: Panel = get_node_or_null("%Background") as Panel
+
+## Optional decorative metal plate texture behind the root navigation buttons.
+@onready var metal_plate: TextureRect = get_node_or_null("%MetalPlate") as TextureRect
+
 ## Primary game title label.
 @onready var game_name_label: Label = %GameNameLabel
 
 ## Center container wrapping the metal plate and root navigation buttons.
 @onready var plate_center_container: CenterContainer = %PlateCenterContainer
-
-## Full-screen background panel behind the main menu.
-@onready var background_panel: Panel = get_node_or_null("Background") as Panel
-
-## Optional decorative metal plate backing the main menu buttons.
-@onready var metal_plate: TextureRect = (
-	get_node_or_null("PlateCenterContainer/MarginContainer/PlateContainer/MetalPlate")
-	as TextureRect
-)
 
 ## Vertical container grouping root buttons.
 @onready var main_buttons: VBoxContainer = %MainButtons
@@ -107,8 +105,8 @@ func _ready() -> void:
 		tree.change_scene_to_file.call_deferred("res://levels/testbed_loader.tscn")
 		return
 
-	_apply_optional_menu_visuals()
 	_disable_active_grading_volumes()
+	_apply_optional_production_art()
 	_connect_primary_buttons()
 	_connect_subcomponents()
 	_check_game_context()
@@ -120,25 +118,44 @@ func _ready() -> void:
 	_set_diorama_mode(false)
 
 
-## Applies optional key art and plate textures when present, keeping tracked fallbacks otherwise.
-func _apply_optional_menu_visuals() -> void:
-	if is_instance_valid(background_panel):
-		var key_art: Resource = AssetResolver.try_load(OPTIONAL_KEY_ART_PATH, &"main_menu_visuals")
-		if key_art is Texture2D:
-			var bg_style: StyleBoxTexture = StyleBoxTexture.new()
-			bg_style.texture = key_art as Texture2D
-			background_panel.add_theme_stylebox_override(&"panel", bg_style)
+## Returns true when the optional full production asset archive is installed.
+func _has_full_production_assets() -> bool:
+	return DevTestbedLoader.has_full_production_assets()
+
+
+## Applies optional production background and metal plate textures when full assets exist,
+## keeping tracked fallback styling and a cached procedural plate texture on clean clones.
+func _apply_optional_production_art() -> void:
+	if not _has_full_production_assets():
+		if is_instance_valid(metal_plate):
+			metal_plate.texture = (
+				AssetResolver
+				. get_texture(
+					"",
+					&"main_menu",
+					FALLBACK_PLATE_COLOR,
+					Vector2i(16, 16),
+				)
+			)
+		return
+
+	var bg_tex: Texture2D = AssetResolver.try_load(BACKGROUND_ART_PATH, &"main_menu") as Texture2D
+	if is_instance_valid(bg_tex) and is_instance_valid(background_panel):
+		var style: StyleBoxTexture = StyleBoxTexture.new()
+		style.texture = bg_tex
+		background_panel.add_theme_stylebox_override(&"panel", style)
 
 	if is_instance_valid(metal_plate):
 		metal_plate.texture = (
 			AssetResolver
 			. get_texture(
-				OPTIONAL_METAL_PLATE_PATH,
-				&"main_menu_visuals",
+				METAL_PLATE_PATH,
+				&"main_menu",
 				FALLBACK_PLATE_COLOR,
 				Vector2i(16, 16),
 			)
 		)
+		metal_plate.visible = true
 
 
 ## Establishes focus when the menu layer becomes visible (e.g. pause toggle).
@@ -211,16 +228,13 @@ func _connect_subcomponents() -> void:
 ## [param target] Target control widget.
 func _on_setting_navigated(tab_idx: int, target: Control) -> void:
 	print("UI: Routing player from search result to tab ", tab_idx)
-	if not options_menu_container.visible:
+	if is_instance_valid(options_menu_container) and not options_menu_container.visible:
 		_on_options_pressed()
 
 	if is_instance_valid(options_router):
-		options_router.select_tab_by_index(tab_idx)
-
-	if is_instance_valid(target):
-		if target.focus_mode == Control.FOCUS_NONE:
-			target.focus_mode = Control.FOCUS_ALL
-		target.grab_focus()
+		options_router.focus_setting_target(tab_idx, target)
+	elif is_instance_valid(target) and is_instance_valid(UIFocusManager):
+		UIFocusManager.reveal_and_focus(target)
 
 
 ## Disables active grading volume nodes across the scene tree.
@@ -330,10 +344,18 @@ func _on_new_game_pressed() -> void:
 
 	_set_main_menu_visible(false)
 
-	var chapter_window: Node = CHAPTER_SCREEN.instantiate()
+	var chapter_scene: PackedScene = ResourceLoader.load(CHAPTER_SCREEN_PATH) as PackedScene
+	if not is_instance_valid(chapter_scene):
+		push_error("UI: Failed to load chapter screen scene at " + CHAPTER_SCREEN_PATH)
+		_return_to_main_buttons()
+		return
+
+	var chapter_window: Node = chapter_scene.instantiate()
 	if is_instance_valid(chapter_window):
 		chapter_window.tree_exited.connect(_on_chapter_screen_closed)
 		add_child(chapter_window)
+	else:
+		_return_to_main_buttons()
 
 
 ## Restores main menu visibility when the chapter selection screen closes.
@@ -373,7 +395,12 @@ func _on_start_game_pressed() -> void:
 		await prepare_for_level_transition()
 		var current_path: String = get_tree().current_scene.scene_file_path
 		if not current_path.is_empty():
-			var raw_instance: Node = LOADING_SCREEN_SCENE.instantiate()
+			var loading_scene: PackedScene = (
+				ResourceLoader.load(LOADING_SCREEN_SCENE_PATH) as PackedScene
+			)
+			var raw_instance: Node = (
+				loading_scene.instantiate() if is_instance_valid(loading_scene) else null
+			)
 			var loader: LoadingScreen = raw_instance as LoadingScreen
 			if is_instance_valid(loader):
 				loader.level_scene_path = current_path
@@ -400,7 +427,10 @@ func _on_options_pressed() -> void:
 	if is_instance_valid(options_router):
 		options_router.select_tab_by_index(0)
 
-	GraphicsManager.set_diorama_mode(true)
+	var diorama_available: bool = (
+		is_instance_valid(options_router) and options_router.is_diorama_available()
+	)
+	GraphicsManager.set_diorama_mode(diorama_available)
 
 
 ## Opens the save/load menu overlay for saving.

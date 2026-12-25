@@ -95,10 +95,7 @@ func _exit_tree() -> void:
 		Events.vault_prompt_updated.disconnect(_on_vault_prompt_updated)
 	if Events.held_item_changed.is_connected(_on_held_item_changed):
 		Events.held_item_changed.disconnect(_on_held_item_changed)
-	if (
-		Events.has_signal(&"claw_target_updated")
-		and Events.claw_target_updated.is_connected(_on_claw_target_updated)
-	):
+	if Events.claw_target_updated.is_connected(_on_claw_target_updated):
 		Events.claw_target_updated.disconnect(_on_claw_target_updated)
 	var helper: Node = _resolve_input_helper()
 	if (
@@ -163,10 +160,7 @@ func _connect_signals() -> void:
 		Events.vault_prompt_updated.connect(_on_vault_prompt_updated)
 	if not Events.held_item_changed.is_connected(_on_held_item_changed):
 		Events.held_item_changed.connect(_on_held_item_changed)
-	if (
-		Events.has_signal(&"claw_target_updated")
-		and not Events.claw_target_updated.is_connected(_on_claw_target_updated)
-	):
+	if not Events.claw_target_updated.is_connected(_on_claw_target_updated):
 		Events.claw_target_updated.connect(_on_claw_target_updated)
 	var helper: Node = _resolve_input_helper()
 	if (
