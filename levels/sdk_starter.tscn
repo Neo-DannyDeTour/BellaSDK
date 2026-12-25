@@ -6,15 +6,9 @@
 [ext_resource type="Script" path="res://levels/fallback_banner.gd" id="4_banner"]
 [ext_resource type="Script" path="res://interactables/interact_component.gd" id="5_interact"]
 [ext_resource type="Script" uid="uid://bimcwbwgela7r" path="res://addons/molotok/molotok_brush.gd" id="6_molotok_brush"]
-[ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="7_grid_grey"]
-[ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="8_accent_orange"]
-[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_cube_1m.tscn" id="9_prim_cube_1m"]
-[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_cube_2m.tscn" id="10_prim_cube_2m"]
-[ext_resource type="PackedScene" path="res://prefabs/architecture/arch_column_cut_4m.tscn" id="11_arch_column"]
-[ext_resource type="PackedScene" path="res://prefabs/primitives/prim_arch_semicircle_4m.tscn" id="12_prim_arch"]
-[ext_resource type="Script" uid="uid://c5t4572bmo3lm" path="res://addons/detour_event_sequencer/event_sequence_trigger.gd" id="13_event_trigger"]
-[ext_resource type="Script" uid="uid://cqxhxsogcj5qt" path="res://addons/detour_event_sequencer/event_step.gd" id="14_event_step"]
-[ext_resource type="Script" uid="uid://q4v42nidwdr2" path="res://triggers/editor_trigger_visualizer.gd" id="15_trigger_vis"]
+[ext_resource type="Script" uid="uid://c5t4572bmo3lm" path="res://addons/detour_event_sequencer/event_sequence_trigger.gd" id="7_event_trigger"]
+[ext_resource type="Script" uid="uid://cqxhxsogcj5qt" path="res://addons/detour_event_sequencer/event_step.gd" id="8_event_step"]
+[ext_resource type="Script" uid="uid://q4v42nidwdr2" path="res://triggers/editor_trigger_visualizer.gd" id="9_trigger_vis"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_starter"]
 sky_top_color = Color(0.16, 0.26, 0.42, 1)
@@ -70,17 +64,17 @@ material = SubResource("StandardMaterial3D_trigger_vis")
 size = Vector3(2.2, 2.2, 1.6)
 
 [sub_resource type="Resource" id="EventStep_open_door"]
-script = ExtResource("14_event_step")
+script = ExtResource("8_event_step")
 target_path = NodePath("../IndustrialDoor")
 method_name = &"interact"
 
 [sub_resource type="Resource" id="EventStep_update_sign"]
-script = ExtResource("14_event_step")
+script = ExtResource("8_event_step")
 step_type = 1
 target_path = NodePath("../DoorSignage")
 method_name = &"text"
 parameter = "DOOR SEQUENCE TRIGGERED
-Explore Molotok Brushes & Modular Prefabs"
+Explore Molotok Brushes & Event Triggers"
 
 [node name="SdkStarter" type="Node3D"]
 
@@ -211,7 +205,7 @@ faces = Array[Dictionary]([{
 "uv_rotation": 0.0,
 "uv_scale": Vector2(1, 1)
 }])
-brush_material = ExtResource("7_grid_grey")
+brush_material = SubResource("Mat_Platform")
 
 [node name="BrushCoverWall" type="StaticBody3D" parent="MolotokSection"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.2, 0.5, -8.45)
@@ -255,24 +249,183 @@ faces = Array[Dictionary]([{
 "uv_rotation": 0.0,
 "uv_scale": Vector2(1, 1)
 }])
-brush_material = ExtResource("8_accent_orange")
+brush_material = SubResource("Mat_Accent")
 
-[node name="ModularPrefabs" type="Node3D" parent="."]
-
-[node name="PrefabCrateLeft" parent="ModularPrefabs" instance=ExtResource("9_prim_cube_1m")]
+[node name="BrushCrateLeft" type="StaticBody3D" parent="MolotokSection"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0, 3.2)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 1, -0.5, -0.5, 1, -0.5, -0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 1, 0.5, -0.5, 1, 0.5)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Accent")
 
-[node name="PrefabCrateRight" parent="ModularPrefabs" instance=ExtResource("10_prim_cube_2m")]
+[node name="BrushCrateRight" type="StaticBody3D" parent="MolotokSection"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.0, 0, 2.5)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-1, 0, -1, 1, 0, -1, 1, 2, -1, -1, 2, -1, -1, 0, 1, 1, 0, 1, 1, 2, 1, -1, 2, 1)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Wall")
 
-[node name="PrefabColumnLeft" parent="ModularPrefabs" instance=ExtResource("11_arch_column")]
+[node name="BrushColumnLeft" type="StaticBody3D" parent="MolotokSection"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.0, 0, 0.75)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-0.375, 0, -0.375, 0.375, 0, -0.375, 0.375, 4, -0.375, -0.375, 4, -0.375, -0.375, 0, 0.375, 0.375, 0, 0.375, 0.375, 4, 0.375, -0.375, 4, 0.375)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Wall")
 
-[node name="PrefabColumnRight" parent="ModularPrefabs" instance=ExtResource("11_arch_column")]
+[node name="BrushColumnRight" type="StaticBody3D" parent="MolotokSection"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.0, 0, 0.75)
-
-[node name="PrefabBackArch" parent="ModularPrefabs" instance=ExtResource("12_prim_arch")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2.5)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-0.375, 0, -0.375, 0.375, 0, -0.375, 0.375, 4, -0.375, -0.375, 4, -0.375, -0.375, 0, 0.375, 0.375, 0, 0.375, 0.375, 4, 0.375, -0.375, 4, 0.375)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Wall")
 
 [node name="IndustrialDoor" type="Node3D" parent="."]
 script = ExtResource("2_door")
@@ -282,8 +435,8 @@ script = ExtResource("5_interact")
 
 [node name="DoorApproachTrigger" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 2.0)
-script = ExtResource("13_event_trigger")
-steps = Array[ExtResource("14_event_step")]([SubResource("EventStep_open_door"), SubResource("EventStep_update_sign")])
+script = ExtResource("7_event_trigger")
+steps = Array[ExtResource("8_event_step")]([SubResource("EventStep_open_door"), SubResource("EventStep_update_sign")])
 trigger_once = true
 show_orientation = false
 
@@ -292,7 +445,7 @@ shape = SubResource("BoxShape3D_door_trigger")
 
 [node name="EditorTriggerVisualizer" type="MeshInstance3D" parent="DoorApproachTrigger"]
 mesh = SubResource("BoxMesh_door_trigger")
-script = ExtResource("15_trigger_vis")
+script = ExtResource("9_trigger_vis")
 show_orientation = false
 trigger_text = "DOOR APPROACH SEQUENCE"
 

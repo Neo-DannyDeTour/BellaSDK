@@ -74,7 +74,7 @@ BellaSDK ships with a **1 m-grid modular prefab library** (`prefabs/`) organized
 
 Shared world-triplanar materials live in `prefabs/materials/` (`prefab_grid_grey.tres`, `prefab_accent_orange.tres`, `prefab_gothic_stone.tres`, `prefab_mep_dark.tres`, plus `tools/`).
 
-> **Stubs Mode Note:** Pure `MolotokBrush`-based prefabs (including `prefabs/primitives/`, `prefabs/openings/`, and `prefabs/architecture/arch_column_*.tscn`) embed their meshes directly inside the `.tscn` and work in `stubs` mode with zero external downloads. GLB-backed prefabs (such as `stairs/`, `mep/`, `gothic/`, and `medieval/`) require `full` mode assets under `assets/models/prefabs/`.
+> **Stubs Mode Note:** Shared `prefabs/materials/` resources reference dev textures under gitignored `assets/images/dev_textures/`, so run `./tools/scripts/update_assets.sh --mode stubs` (or `--mode full`) before placing `prefabs/` instances. Once bootstrapped, pure `MolotokBrush`-based prefabs (including `prefabs/primitives/`, `prefabs/openings/`, and `prefabs/architecture/arch_column_*.tscn`) embed their meshes directly inside the `.tscn` and work in `stubs` mode with zero external downloads. GLB-backed prefabs (such as `stairs/`, `mep/`, `gothic/`, and `medieval/`) require `full` mode assets under `assets/models/prefabs/`.
 
 ### Dragging and Snapping Prefabs in Molotok
 
@@ -115,10 +115,10 @@ Use **DeTour Event Sequencer** to connect triggers, doors, lights, signage, audi
 
 ### Inspecting the Worked Example in `levels/sdk_starter.tscn`
 
-Open `levels/sdk_starter.tscn` in Godot to see all three systems working together:
-- **`MolotokSection`** — Worked `MolotokBrush` platform and cover wall using `prefab_grid_grey.tres` and `prefab_accent_orange.tres`.
-- **`ModularPrefabs`** — Self-contained `prefabs/primitives/` and `prefabs/architecture/` instances (`prim_cube_1m`, `prim_cube_2m`, `prim_arch_semicircle_4m`, and `arch_column_cut_4m`).
+Open `levels/sdk_starter.tscn` in Godot to see Molotok brushes and event triggers working together cleanly even on a bare fresh clone without stubs:
+- **`MolotokSection`** — Worked `MolotokBrush` platform, cover wall, crates, and columns using self-contained `StandardMaterial3D` sub-resources.
 - **`DoorApproachTrigger`** — An `EventSequenceTrigger` in front of `IndustrialDoor` that automatically calls `IndustrialDoor.interact()` and updates `DoorSignage.text` when the player walks into the trigger volume.
+- **Try adding modular prefabs:** After running `./tools/scripts/update_assets.sh --mode stubs` (or `--mode full`), drag pieces from `prefabs/primitives/` or `prefabs/architecture/` (such as `prim_cube_1m`, `prim_arch_semicircle_4m`, or `arch_column_cut_4m`) into the arena from the Molotok dock.
 
 ---
 

@@ -4,7 +4,9 @@ extends StaticBody3D
 ## Procedural parametric wall brush supporting cuts, extrusions, niches, openings, and arches.
 
 ## Default grid material assigned when [member wall_material] is null.
-const DEFAULT_WALL_MATERIAL: Material = preload("res://prefabs/materials/prefab_grid_grey.tres")
+static var DEFAULT_WALL_MATERIAL: Material:
+	get:
+		return MolotokBrush.get_default_brush_material()
 
 ## Geometric comparison tolerance in meters for cut edges and bounds.
 const GEOM_EPS: float = 0.0005
