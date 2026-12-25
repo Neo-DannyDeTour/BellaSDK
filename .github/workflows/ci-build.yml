@@ -46,8 +46,12 @@ jobs:
         with:
           include-templates: "true"
 
-      - name: Create Export Directory
-        run: mkdir -p "build/${{ matrix.artifact_name }}"
+      - name: Verify Export Directory Exists
+        run: |
+          if [ ! -d "build/${{ matrix.artifact_name }}" ]; then
+            echo "::error::Export directory 'build/${{ matrix.artifact_name }}' is missing from clean checkout."
+            exit 1
+          fi
 
       - name: Verify Export Preset Exists
         env:
@@ -61,6 +65,10 @@ jobs:
       - name: Export Project
         run: |
           godot --headless --export-release "${{ matrix.target }}" "build/${{ matrix.artifact_name }}/${{ matrix.binary_name }}"
+
+      - name: Audit Exported PCK Manifest
+        run: |
+          python3 tools/scripts/audit_export_pck.py "build/${{ matrix.artifact_name }}/BellaSDK.pck"
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
