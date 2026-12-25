@@ -1,6 +1,6 @@
 """Procedural cast-iron clawfoot bathtub (0.58m H, ~1.65m L): rolled rim, curved tub, cast feet.
 
-Ref: /home/dkd/Downloads/hl2_refs/2026-11-04_03-46.png
+Ref: hl2_refs/2026-11-04_03-46.png
 Usage:
     python3 tools/blender/run.py tools/blender/props/cast_iron_bathtub.py
 Regions: 0 = aged outer enamel, 1 = stained inner enamel, 2 = cast-iron feet, 3 = brass/chrome drain.
@@ -26,7 +26,7 @@ CFG: dict = {
     "node_name": "CastIronBathtub",
     "mat_name": "M_CastIronBathtub",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-11-04_03-46.png",
+    "ref_image": "hl2_refs/2026-11-04_03-46.png",
     "tri_budget": 1800,
     "body": "static",
     "seed": 37,

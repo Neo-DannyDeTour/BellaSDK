@@ -170,12 +170,11 @@ func _ready() -> void:
 		if not Events.item_prompts_toggled.is_connected(_on_item_prompts_toggled):
 			Events.item_prompts_toggled.connect(_on_item_prompts_toggled)
 
-	if (
-		is_instance_valid(InputHelper)
-		and InputHelper.has_signal(&"active_device_changed")
-		and not InputHelper.is_connected(&"active_device_changed", _on_active_device_changed)
-	):
-		InputHelper.connect(&"active_device_changed", _on_active_device_changed)
+	if is_instance_valid(InputHelper) and InputHelper.has_signal(&"active_device_changed"):
+		if not Signal(InputHelper, &"active_device_changed").is_connected(
+			_on_active_device_changed
+		):
+			Signal(InputHelper, &"active_device_changed").connect(_on_active_device_changed)
 
 	var raw_wheel: Variant = get_node_or_null("Valve")
 	wheel = raw_wheel if raw_wheel is Node3D else null
@@ -214,9 +213,9 @@ func _exit_tree() -> void:
 		not Engine.is_editor_hint()
 		and is_instance_valid(InputHelper)
 		and InputHelper.has_signal(&"active_device_changed")
-		and InputHelper.is_connected(&"active_device_changed", _on_active_device_changed)
 	):
-		InputHelper.disconnect(&"active_device_changed", _on_active_device_changed)
+		if Signal(InputHelper, &"active_device_changed").is_connected(_on_active_device_changed):
+			Signal(InputHelper, &"active_device_changed").disconnect(_on_active_device_changed)
 
 
 ## Refreshes focused valve prompt label and icon when active input device switches.

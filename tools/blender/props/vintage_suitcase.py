@@ -1,6 +1,6 @@
 """Procedural Vintage Soviet Fiberboard/Leather Suitcase (0.22m H, ~0.68m L).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-22.png:
+Matches reference hl2_refs/2026-10-30_18-22.png:
 - Lying flat (min_y = 0, height = 0.22m, length = 0.68m, depth = 0.44m)
 - Worn dark navy/charcoal vulcanized fiberboard shell with beveled lid seam
 - 8 riveted metal corner guards, stitched leather carry handle + brackets, twin brass latches
@@ -26,7 +26,7 @@ from tools.blender.common.domestic_kit import (  # noqa: E402
     run_prop,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-22.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-22.png"
 
 CFG: dict = {
     "slug": "vintage_suitcase",

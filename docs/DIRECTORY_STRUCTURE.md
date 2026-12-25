@@ -52,9 +52,9 @@ BellaSDK/
   - Subfolders: `prefabs/materials/` (shared world-triplanar `.tres`), `prefabs/primitives/`, `prefabs/architecture/`, `prefabs/stairs/`, `prefabs/openings/`, `prefabs/mep/`, `prefabs/vertical/`, `prefabs/rails/`, `prefabs/gothic/`, `prefabs/medieval/`.
   - Generators: `tools/blender/prefabs/`. Source GLBs are distributed in the external bundle (see [External / Gitignored Paths](#external--gitignored-paths)).
   - Gate: `test/unit/test_prefabs_integrity.gd`. Showcase: `scenes/prefabs_showcase.tscn`.
-- **`tools/`**:
-  - `tools/blender/`: Headless Blender generators (`tools/blender/run.py`, `tools/blender/postprocess_trellis.py`, `tools/blender/common/`).
-  - `tools/scripts/`: Asset, lint, LFS, and documentation drift scripts (`tools/scripts/colab_asset_sync.py`, `tools/scripts/format_and_lint.sh`, `tools/scripts/check_docs_drift.py`, `tools/scripts/check_git_lfs.py`, `tools/scripts/check_typed_call_deferred.py`).
+- **`tools/`**: See the [Creator Tools Setup Guide](CREATOR_TOOLS_SETUP.md) (`docs/CREATOR_TOOLS_SETUP.md`) for virtual environment setup, `tools/requirements-core.txt` / `tools/requirements-ai.txt`, and environment variables.
+  - `tools/blender/`: Headless Blender generators (`tools/blender/run.py`, `tools/blender/postprocess_trellis.py`, `tools/blender/common/paths.py`, `tools/blender/common/`, `tools/blender/props/`).
+  - `tools/scripts/`: Asset, portability, release, lint, LFS, and documentation drift scripts (`tools/scripts/check_tools_portability.py`, `tools/scripts/publish_release.sh`, `tools/scripts/colab_asset_sync.py`, `tools/scripts/format_and_lint.sh`, `tools/scripts/check_docs_drift.py`, `tools/scripts/check_git_lfs.py`, `tools/scripts/check_typed_call_deferred.py`, `tools/scripts/check_typed_signals.py`, `tools/scripts/check_ui_translations.py`).
   - `tools/video2mocap/`: Python video-to-mocap package linted with Ruff and tested with pytest in CI.
   - `tools/generate_sfx.py`: ElevenLabs / AudioLDM2 SFX generator.
 - **`test/unit/`**: GUT 9.7.1 unit tests (`test/unit/test_*.gd`) configured via `.gutconfig.json`.

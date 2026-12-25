@@ -1,6 +1,6 @@
 """Procedural Railway Manual Switch Throw & Target Flag (1.35m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-21.png:
+Matches reference hl2_refs/2026-10-30_18-21.png:
 - Twin creosote/weathered sleeper base ties grounded at min_y = 0
 - Flared cast-iron switch stand pedestal with bolted foot plates & central web
 - Manual switch throw gear box, notched latch sector plate, & drop-down lever arm
@@ -32,7 +32,7 @@ from tools.blender.common.street_prop import (  # noqa: E402
     ry,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-21.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-21.png"
 TARGET_H: float = 1.35
 
 
