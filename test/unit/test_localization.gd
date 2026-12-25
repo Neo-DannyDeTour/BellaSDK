@@ -926,3 +926,69 @@ func test_scene_transition_overlays_localize_and_refresh_on_locale_change() -> v
 	SceneTransition.set(&"_error_message_key", SceneTransition.DEFAULT_ERROR_MESSAGE)
 	SceneTransition.dismiss_error_overlay()
 	SceneTransition.dismiss_escape_overlay(false)
+
+
+## Verifies LoadingScreen recovery overlay refreshes title, message, and buttons on locale change.
+func test_loading_screen_recovery_overlay_refreshes_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	LoadingScreen.is_transition_active = false
+
+	var loading: LoadingScreen = LoadingScreen.new()
+	var visual_root: Control = Control.new()
+	visual_root.name = "VisualRoot"
+	var center: CenterContainer = CenterContainer.new()
+	center.name = "CenterContainer"
+	var anchor: Control = Control.new()
+	anchor.name = "SpriteAnchor"
+	var anim: AnimatedSprite2D = AnimatedSprite2D.new()
+	anim.name = "AnimatedSprite2D"
+	var bar: ProgressBar = ProgressBar.new()
+	bar.name = "ProgressBar"
+	var splash: TextureRect = TextureRect.new()
+	splash.name = "StaticSplash"
+	var audio: AudioStreamPlayer = AudioStreamPlayer.new()
+	audio.name = "AudioStreamPlayer"
+
+	anchor.add_child(anim)
+	anchor.add_child(bar)
+	center.add_child(anchor)
+	visual_root.add_child(splash)
+	visual_root.add_child(center)
+	visual_root.add_child(audio)
+	loading.add_child(visual_root)
+	add_child_autofree(loading)
+
+	loading._abort_transition(SceneTransition.DEFAULT_ERROR_MESSAGE)
+	assert_push_error_count(2)
+
+	var overlay: Control = loading.get_node_or_null("RecoveryOverlay") as Control
+	assert_not_null(overlay)
+	var title_label: Label = overlay.find_child("RecoveryTitleLabel", true, false) as Label
+	var msg_label: Label = overlay.find_child("RecoveryMessageLabel", true, false) as Label
+	var retry_btn: Button = overlay.find_child("RetryButton", true, false) as Button
+	var menu_btn: Button = overlay.find_child("ReturnToMenuButton", true, false) as Button
+	assert_not_null(title_label)
+	assert_not_null(msg_label)
+	assert_not_null(retry_btn)
+	assert_not_null(menu_btn)
+
+	assert_eq(title_label.text, "Unable to Load Level")
+	assert_eq(msg_label.text, SceneTransition.DEFAULT_ERROR_MESSAGE)
+	assert_eq(retry_btn.text, "Retry")
+	assert_eq(menu_btn.text, "Return to Main Menu")
+
+	TranslationServer.set_locale("es")
+	overlay.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(title_label.text, "No se pudo cargar el nivel")
+	assert_true(msg_label.text.begins_with("No pudimos abrir"))
+	assert_eq(retry_btn.text, "Reintentar")
+	assert_eq(menu_btn.text, "Volver al menú principal")
+
+	TranslationServer.set_locale("ru")
+	overlay.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(title_label.text, "Не удалось загрузить уровень")
+	assert_true(msg_label.text.begins_with("Сейчас не удалось открыть"))
+	assert_eq(retry_btn.text, "Повторить")
+	assert_eq(menu_btn.text, "Вернуться в главное меню")
+
+	LoadingScreen.is_transition_active = false
