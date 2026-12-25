@@ -3,21 +3,17 @@ name: Publish API Documentation
 on:
   push:
     branches: ["main"]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  build-and-deploy-docs:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build-docs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -50,7 +46,7 @@ jobs:
             libasound2t64
 
       - name: Pre-import Godot Assets
-        run: godot --headless --editor --quit-after 200
+        run: godot --headless --import
 
       - name: Generate 3D Previews
         run: |
@@ -234,6 +230,17 @@ jobs:
         with:
           path: "site"
 
+  deploy-docs:
+    needs: build-docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
