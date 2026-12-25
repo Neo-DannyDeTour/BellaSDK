@@ -21,7 +21,7 @@ func _ready() -> void:
 func tug_curtain(force_multiplier: float) -> void:
 	print("Player tugged the curtain with force multiplier: ", force_multiplier)
 
-	if not is_interactable:
+	if not is_interactable or not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	# Temporarily reduce stiffness to simulate a flowing tug
@@ -29,4 +29,6 @@ func tug_curtain(force_multiplier: float) -> void:
 
 	# Reset the stiffness after a short delay
 	await get_tree().create_timer(0.5).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	linear_stiffness = default_stiffness

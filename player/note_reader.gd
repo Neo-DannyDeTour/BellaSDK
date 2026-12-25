@@ -38,6 +38,9 @@ const ZOOM_SHADER: Shader = preload("res://vfx/zoom_mask.gdshader")
 ## Minimum zoom factor scalar for the 3D magnifying glass shader.
 @export var min_zoom: float = 1.5
 
+## Normalized UV cursor speed per second when steering the lens without a mouse.
+@export var virtual_lens_speed: float = 0.65
+
 ## Target rotation angle calculated from relative mouse input.
 var _target_sway: Vector3 = Vector3.ZERO
 
@@ -61,6 +64,9 @@ var _current_zoom: float = 2.0
 
 ## Current glass radius passed to the 3D magnification shader.
 var _current_radius: float = 0.2
+
+## Normalized screen UV coordinate used by the magnifying lens in non-mouse mode.
+var _virtual_lens_uv: Vector2 = Vector2(0.5, 0.5)
 
 ## Reference to the original world note entity being inspected.
 var _current_note: Node3D = null
@@ -111,30 +117,47 @@ func _ready() -> void:
 	_setup_proxy_hierarchy()
 	_setup_dimmer()
 	_setup_instruction_ui()
+	if is_instance_valid(UIFocusManager):
+		if not UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.connect(_on_input_modality_changed)
 
 
-## Handles keyboard, mouse motion, and button events during reading.
+## Disconnects global modality signal on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(UIFocusManager):
+		if UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.disconnect(_on_input_modality_changed)
+
+
+## Handles keyboard, gamepad, mouse motion, and button events during reading.
 func _input(event: InputEvent) -> void:
 	if not _is_reading or _current_note == null:
 		return
 
 	if event.is_action_pressed(&"zoom") and not event.is_echo():
-		_is_glass_active = not _is_glass_active
-		if is_instance_valid(_zoomed_mesh_instance):
-			_zoomed_mesh_instance.visible = _is_glass_active
-		print("NoteReader: 3D Magnifying glass toggled -> ", _is_glass_active)
+		_toggle_3d_glass()
 		get_viewport().set_input_as_handled()
 		return
 
 	if _is_glass_active:
-		var scale_dir: float = _get_non_mouse_zoom_direction(event)
-		if not is_zero_approx(scale_dir):
-			_adjust_3d_glass(scale_dir)
+		var zoom_dir: float = _get_zoom_step_direction(event)
+		if not is_zero_approx(zoom_dir):
+			_adjust_3d_glass(zoom_dir)
 			get_viewport().set_input_as_handled()
 			return
 
+	if _is_reset_rotation_event(event):
+		_reset_note_rotation()
+		get_viewport().set_input_as_handled()
+		return
+
+	if _is_invert_axis_event(event):
+		_toggle_invert_axes()
+		get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventMouseButton:
-		var mouse_event: InputEventMouseButton = event
+		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 		if _is_glass_active and mouse_event.pressed:
 			if mouse_event.button_index == MOUSE_BUTTON_WHEEL_UP:
 				_adjust_3d_glass(1.0)
@@ -147,18 +170,10 @@ func _input(event: InputEvent) -> void:
 
 		if mouse_event.double_click:
 			if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-				_target_rot = Vector2.ZERO
-				if is_instance_valid(_proxy_mesh_instance):
-					_proxy_mesh_instance.rotation.x = wrapf(
-						_proxy_mesh_instance.rotation.x, -PI, PI
-					)
-					_proxy_mesh_instance.rotation.y = wrapf(
-						_proxy_mesh_instance.rotation.y, -PI, PI
-					)
+				_reset_note_rotation()
 				print("NoteReader: Double L-Click detected. Resetting rotation.")
 			elif mouse_event.button_index == MOUSE_BUTTON_RIGHT:
-				_is_inverted = not _is_inverted
-				_update_instruction_text()
+				_toggle_invert_axes()
 				print("NoteReader: Double R-Click detected. Axis inverted: ", _is_inverted)
 
 	if event.is_action_pressed(&"interact"):
@@ -204,19 +219,30 @@ func _process(delta: float) -> void:
 	_target_rot.y = wrapf(_target_rot.y, -PI, PI)
 
 	var screen_size: Vector2 = get_viewport().get_visible_rect().size
-	var center: Vector2 = screen_size * 0.5
-	var use_centered_lens: bool = (
+	var is_non_mouse: bool = (
 		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
 	)
-	var mouse_pos: Vector2 = center if use_centered_lens else get_viewport().get_mouse_position()
-	var mouse_offset: Vector2 = (
-		Vector2.ZERO
-		if use_centered_lens or center.x <= 0.0 or center.y <= 0.0
-		else (mouse_pos - center) / center
-	)
+	var hover_tilt_x: float = 0.0
+	var hover_tilt_y: float = 0.0
+	var lens_pos: Vector2 = screen_size * _virtual_lens_uv
 
-	var hover_tilt_x: float = mouse_offset.y * hover_tilt_strength
-	var hover_tilt_y: float = -mouse_offset.x * hover_tilt_strength
+	if is_non_mouse:
+		if _is_glass_active:
+			var lens_dir: Vector2 = _get_virtual_lens_input()
+			if lens_dir.length_squared() > 0.0001:
+				_virtual_lens_uv = (_virtual_lens_uv + lens_dir * virtual_lens_speed * delta).clamp(
+					Vector2.ZERO, Vector2.ONE
+				)
+			lens_pos = _virtual_lens_uv * screen_size
+	else:
+		var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+		lens_pos = mouse_pos
+		if screen_size.x > 0.0 and screen_size.y > 0.0:
+			var center: Vector2 = screen_size * 0.5
+			var mouse_offset: Vector2 = (mouse_pos - center) / center
+			hover_tilt_x = mouse_offset.y * hover_tilt_strength
+			hover_tilt_y = -mouse_offset.x * hover_tilt_strength
+			_virtual_lens_uv = (mouse_pos / screen_size).clamp(Vector2.ZERO, Vector2.ONE)
 
 	position = Vector3(0.0, 0.0, -reading_distance)
 
@@ -237,7 +263,8 @@ func _process(delta: float) -> void:
 	_target_sway = MathUtils.damp_v3(_target_sway, Vector3.ZERO, sway_return_speed * 0.5, delta)
 
 	if _is_glass_active and is_instance_valid(_zoomed_mesh_instance):
-		_update_magnifier_shader(mouse_pos, screen_size)
+		if screen_size.x > 0.0 and screen_size.y > 0.0:
+			_update_magnifier_shader(lens_pos, screen_size)
 
 
 ## Reparents to camera, displays proxy meshes, and opens note view.
@@ -248,6 +275,7 @@ func open_note(note_node: Node3D, note_text: String, player_character: Character
 	_is_glass_active = false
 	_current_zoom = 2.0
 	_current_radius = 0.2
+	_virtual_lens_uv = Vector2(0.5, 0.5)
 	_current_note = note_node
 	_current_player = player_character
 
@@ -319,13 +347,59 @@ func close_note() -> void:
 	Events.note_closed.emit()
 
 
-## Returns +1.0 / -1.0 for keyboard page or gamepad bumper zoom scaling, or 0.0.
-func _get_non_mouse_zoom_direction(event: InputEvent) -> float:
+## Adjusts magnifying glass zoom factor and aperture radius.
+func _adjust_3d_glass(direction: float) -> void:
+	_current_zoom = clampf(_current_zoom + (0.5 * direction), min_zoom, max_zoom)
+	_current_radius = clampf(_current_radius + (0.05 * direction), min_radius, max_radius)
+	print("NoteReader: Glass scaled | Zoom: ", _current_zoom, " | Radius: ", _current_radius)
+
+
+## Toggles the 3D magnifying glass overlay and centers virtual lens cursor in non-mouse mode.
+func _toggle_3d_glass() -> void:
+	_is_glass_active = not _is_glass_active
+	if (
+		_is_glass_active
+		and is_instance_valid(UIFocusManager)
+		and UIFocusManager.is_using_keyboard_or_gamepad()
+	):
+		_virtual_lens_uv = Vector2(0.5, 0.5)
+	if is_instance_valid(_zoomed_mesh_instance):
+		_zoomed_mesh_instance.visible = _is_glass_active
+	print("NoteReader: 3D Magnifying glass toggled -> ", _is_glass_active)
+
+
+## Resets target note rotation to its default upright orientation.
+func _reset_note_rotation() -> void:
+	_target_rot = Vector2.ZERO
+	if is_instance_valid(_proxy_mesh_instance):
+		_proxy_mesh_instance.rotation.x = wrapf(_proxy_mesh_instance.rotation.x, -PI, PI)
+		_proxy_mesh_instance.rotation.y = wrapf(_proxy_mesh_instance.rotation.y, -PI, PI)
+
+
+## Toggles inverted inspection axes and refreshes on-screen control hints.
+func _toggle_invert_axes() -> void:
+	_is_inverted = not _is_inverted
+	_update_instruction_text()
+
+
+## Returns +1.0 for zoom-in, -1.0 for zoom-out, or 0.0 for unrelated keyboard/gamepad events.
+func _get_zoom_step_direction(event: InputEvent) -> float:
+	if event.is_echo():
+		return 0.0
 	if event.is_action_pressed(&"ui_page_up"):
 		return 1.0
 	if event.is_action_pressed(&"ui_page_down"):
 		return -1.0
-	if event is InputEventJoypadButton:
+	if event is InputEventKey and event.is_pressed():
+		var key_ev: InputEventKey = event as InputEventKey
+		var code: Key = (
+			key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
+		)
+		if code == KEY_EQUAL or code == KEY_PLUS or code == KEY_KP_ADD or code == KEY_BRACKETRIGHT:
+			return 1.0
+		if code == KEY_MINUS or code == KEY_KP_SUBTRACT or code == KEY_BRACKETLEFT:
+			return -1.0
+	elif event is InputEventJoypadButton:
 		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
 		if joy_ev.pressed:
 			if joy_ev.button_index == JOY_BUTTON_RIGHT_SHOULDER:
@@ -335,23 +409,63 @@ func _get_non_mouse_zoom_direction(event: InputEvent) -> float:
 	return 0.0
 
 
-## Adjusts magnifying glass zoom factor and aperture radius.
-func _adjust_3d_glass(direction: float) -> void:
-	_current_zoom = clampf(_current_zoom + (0.5 * direction), min_zoom, max_zoom)
-	_current_radius = clampf(_current_radius + (0.05 * direction), min_radius, max_radius)
-	print("NoteReader: Glass scaled | Zoom: ", _current_zoom, " | Radius: ", _current_radius)
+## Returns true when [param event] is a non-mouse rotation reset binding.
+func _is_reset_rotation_event(event: InputEvent) -> bool:
+	if event.is_echo():
+		return false
+	if event is InputEventKey and event.is_pressed():
+		var key_ev: InputEventKey = event as InputEventKey
+		var code: Key = (
+			key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
+		)
+		return code == KEY_R
+	if event is InputEventJoypadButton:
+		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
+		return joy_ev.pressed and joy_ev.button_index == JOY_BUTTON_Y
+	return false
+
+
+## Returns true when [param event] is a non-mouse axis inversion binding.
+func _is_invert_axis_event(event: InputEvent) -> bool:
+	if event.is_echo():
+		return false
+	if event is InputEventKey and event.is_pressed():
+		var key_ev: InputEventKey = event as InputEventKey
+		var code: Key = (
+			key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
+		)
+		return code == KEY_I
+	if event is InputEventJoypadButton:
+		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
+		return joy_ev.pressed and joy_ev.button_index == JOY_BUTTON_B
+	return false
+
+
+## Samples directional arrows, D-pad, and gamepad right stick to steer the virtual lens cursor.
+func _get_virtual_lens_input() -> Vector2:
+	var dir: Vector2 = Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
+	var pad_vec: Vector2 = Vector2(
+		Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
+		Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y),
+	)
+	if pad_vec.length() >= 0.2:
+		dir += pad_vec
+	if dir.length() > 1.0:
+		dir = dir.normalized()
+	return dir
+
+
+## Refreshes on-screen control prompts whenever the active input modality changes.
+func _on_input_modality_changed(_modality: int) -> void:
+	if _is_reading:
+		_update_instruction_text()
 
 
 ## Updates shader parameters and computes raycast UV coordinates on quad.
 func _update_magnifier_shader(mouse_pos: Vector2, screen_size: Vector2) -> void:
 	_zoomed_mesh_instance.rotation = _proxy_mesh_instance.rotation
-	var use_centered_lens: bool = (
-		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
-	)
-	var aspect: float = screen_size.x / screen_size.y if screen_size.y > 0.0 else 1.0
-	var mouse_uv: Vector2 = Vector2(0.5, 0.5)
-	if not use_centered_lens and screen_size.x > 0.0 and screen_size.y > 0.0:
-		mouse_uv = mouse_pos / screen_size
+	var aspect: float = screen_size.x / screen_size.y
+	var mouse_uv: Vector2 = mouse_pos / screen_size
 
 	_zoomed_material.set_shader_parameter(&"mouse_uv", mouse_uv)
 	_zoomed_material.set_shader_parameter(&"aspect_ratio", aspect)
@@ -360,13 +474,10 @@ func _update_magnifier_shader(mouse_pos: Vector2, screen_size: Vector2) -> void:
 
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
-		if use_centered_lens:
-			_zoomed_material.set_shader_parameter(&"focus_uv", Vector2(0.5, 0.5))
 		return
 
-	var target_screen_pos: Vector2 = screen_size * 0.5 if use_centered_lens else mouse_pos
-	var ray_origin: Vector3 = cam.project_ray_origin(target_screen_pos)
-	var ray_dir: Vector3 = cam.project_ray_normal(target_screen_pos)
+	var ray_origin: Vector3 = cam.project_ray_origin(mouse_pos)
+	var ray_dir: Vector3 = cam.project_ray_normal(mouse_pos)
 	var normal: Vector3 = _proxy_mesh_instance.global_transform.basis.z
 	var plane: Plane = Plane(normal, _proxy_mesh_instance.global_position)
 	var hit_variant: Variant = plane.intersects_ray(ray_origin, ray_dir)
@@ -491,7 +602,7 @@ func _setup_instruction_ui() -> void:
 	_instruction_ui.add_child(_instruction_label)
 
 
-## Updates instruction text on UI label according to active input mappings.
+## Updates instruction text on UI label according to active input modality and bindings.
 func _update_instruction_text() -> void:
 	var ui_label: Label = _instruction_label
 	var global_label_node: Node = get_tree().get_first_node_in_group(&"note_instruction_label")
@@ -504,37 +615,61 @@ func _update_instruction_text() -> void:
 	if not is_instance_valid(ui_label):
 		return
 
-	var forward_k: String = _get_key_string_for_action(&"forward", "W")
-	var left_k: String = _get_key_string_for_action(&"left", "A")
-	var back_k: String = _get_key_string_for_action(&"backward", "S")
-	var right_k: String = _get_key_string_for_action(&"right", "D")
-	var interact_k: String = _get_key_string_for_action(&"interact", "E")
-	var zoom_k: String = _get_key_string_for_action(&"zoom", "Z")
-
-	var shoot_events: Array[InputEvent] = InputMap.action_get_events(&"shoot")
-	var shoot_str: String = "Left Click"
-	if not shoot_events.is_empty() and shoot_events[0] is InputEventKey:
-		shoot_str = OS.get_keycode_string((shoot_events[0] as InputEventKey).physical_keycode)
-
+	var is_gamepad: bool = is_instance_valid(UIFocusManager) and UIFocusManager.is_using_gamepad()
+	var is_non_mouse: bool = (
+		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
+	)
 	var mode_str: String = "INVERTED" if _is_inverted else "DEFAULT"
-	var text_fmt: String = (
-		"--- [ %s MODE ] ---\n"
-		+ "Use %s%s%s%s or Hold [%s] + Mouse to Rotate.\n"
-		+ "Double L-Click to Reset | Double R-Click to Invert Axis.\n"
-		+ "Press %s for Magnifying Glass (Scroll/PgUp/PgDn to Scale) | Press %s to Close."
-	)
-	ui_label.text = (
-		text_fmt % [mode_str, forward_k, left_k, back_k, right_k, shoot_str, zoom_k, interact_k]
-	)
+
+	var zoom_k: String = _get_action_label(&"zoom", is_gamepad, "R3" if is_gamepad else "Z")
+	var interact_k: String = _get_action_label(&"interact", is_gamepad, "X" if is_gamepad else "E")
+
+	if is_gamepad:
+		var text_pad: String = (
+			"--- [ %s MODE ] ---\n"
+			+ "Use [L-Stick] to Rotate | [Y] to Reset | [B] to Invert Axis.\n"
+			+ "Press %s for Magnifying Glass (R-Stick / D-Pad to Aim, LB / RB to Scale)"
+			+ " | Press %s to Close."
+		)
+		ui_label.text = text_pad % [mode_str, zoom_k, interact_k]
+	elif is_non_mouse:
+		var forward_k: String = _get_action_label(&"forward", false, "W")
+		var left_k: String = _get_action_label(&"left", false, "A")
+		var back_k: String = _get_action_label(&"backward", false, "S")
+		var right_k: String = _get_action_label(&"right", false, "D")
+		var text_kb: String = (
+			"--- [ %s MODE ] ---\n"
+			+ "Use %s%s%s%s to Rotate | [R] to Reset | [I] to Invert Axis.\n"
+			+ "Press %s for Magnifying Glass (Arrows to Aim, +/- to Scale)"
+			+ " | Press %s to Close."
+		)
+		ui_label.text = (
+			text_kb % [mode_str, forward_k, left_k, back_k, right_k, zoom_k, interact_k]
+		)
+	else:
+		var forward_k: String = _get_action_label(&"forward", false, "W")
+		var left_k: String = _get_action_label(&"left", false, "A")
+		var back_k: String = _get_action_label(&"backward", false, "S")
+		var right_k: String = _get_action_label(&"right", false, "D")
+		var shoot_k: String = _get_action_label(&"shoot", false, "LMB")
+		var text_mouse: String = (
+			"--- [ %s MODE ] ---\n"
+			+ "Use %s%s%s%s or Hold %s + Mouse to Rotate.\n"
+			+ "Double L-Click or [R] to Reset | Double R-Click or [I] to Invert Axis.\n"
+			+ "Press %s for Magnifying Glass (Scroll or +/- to Scale) | Press %s to Close."
+		)
+		ui_label.text = (
+			text_mouse % [mode_str, forward_k, left_k, back_k, right_k, shoot_k, zoom_k, interact_k]
+		)
+
 	print("NoteReader: Instruction text updated.")
 
 
-## Resolves key display string from active [InputMap] action.
-func _get_key_string_for_action(action_name: StringName, fallback: String) -> String:
-	if InputMap.has_action(action_name):
-		var events: Array[InputEvent] = InputMap.action_get_events(action_name)
-		for ev: InputEvent in events:
-			if ev is InputEventKey:
-				var key_ev: InputEventKey = ev
-				return "[" + OS.get_keycode_string(key_ev.physical_keycode) + "]"
+## Resolves bracketed display label for [param action_name] via [InputHelper].
+func _get_action_label(action_name: StringName, prefer_gamepad: bool, fallback: String) -> String:
+	if is_instance_valid(InputHelper):
+		var resolved: String = InputHelper.get_action_label_for_modality(
+			action_name, prefer_gamepad, fallback
+		)
+		return "[" + resolved + "]"
 	return "[" + fallback + "]"

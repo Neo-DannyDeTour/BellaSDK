@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify Godot Version Sync
         run: python3 tools/scripts/check_godot_version_sync.py
@@ -43,7 +43,7 @@ jobs:
           echo "No tracked ignored files found."
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: "pip"
@@ -91,6 +91,9 @@ jobs:
       - name: Verify Typed Callable.call_deferred() Usage
         run: python3 tools/scripts/check_typed_call_deferred.py
 
+      - name: Verify Screen Texture Mipmap Usage
+        run: python3 tools/scripts/check_screen_texture_mipmaps.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
@@ -98,7 +101,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
@@ -133,7 +136,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
@@ -161,7 +164,7 @@ jobs:
 
       - name: Upload GUT Test Results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gut-test-results
           path: gut_test_results.xml
@@ -174,7 +177,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
@@ -202,10 +205,10 @@ jobs:
         working-directory: tools/video2mocap
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: "pip"
@@ -221,3 +224,32 @@ jobs:
 
       - name: Run Pytest Suite
         run: pytest
+
+  api-docs-check:
+    name: API Docs Generator Tests & MkDocs Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements-docs.txt"
+
+      - name: Install MkDocs Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-docs.txt
+
+      - name: Run API Docs Generator Unit Tests
+        run: python3 -m unittest discover -s tools/scripts/tests -p "test_*.py" -v
+
+      - name: Generate API Documentation
+        run: python3 tools/scripts/generate_api_docs.py
+
+      - name: Verify MkDocs Strict Build
+        run: python -m mkdocs build --strict

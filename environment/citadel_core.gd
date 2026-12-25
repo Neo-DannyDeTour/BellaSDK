@@ -62,15 +62,14 @@ func _ready() -> void:
 	set_process(_vis_gate.is_on_screen)
 
 
-## Binds shader materials to core meshes using [MaterialCache].
+## Binds duplicated per-instance shader materials to core meshes.
 func _initialize_materials() -> void:
-	print("CitadelCore: Binding materials via MaterialCache.")
 	_circle_mat = _setup_material(glowing_circle)
 	_wave_mat = _setup_material(wave_mesh)
 	_slime_mat = _setup_material(outer_liquid_shell)
 
 
-## Retrieves or creates a cached [ShaderMaterial] for [param mesh_node].
+## Duplicates an isolated [ShaderMaterial] for [param mesh_node].
 func _setup_material(mesh_node: MeshInstance3D) -> ShaderMaterial:
 	var target_name: StringName = mesh_node.name if is_instance_valid(mesh_node) else &"null"
 	print("CitadelCore: Setting up material for: ", target_name)
@@ -79,10 +78,8 @@ func _setup_material(mesh_node: MeshInstance3D) -> ShaderMaterial:
 
 	var mat: Material = mesh_node.get_active_material(0)
 	if mat is ShaderMaterial:
-		var variant_key: String = "%d_%s" % [get_instance_id(), mesh_node.name]
-		var cached_mat: Material = MaterialCache.get_variant(mat, variant_key)
-		if cached_mat is ShaderMaterial:
-			var shader_mat: ShaderMaterial = cached_mat if cached_mat is ShaderMaterial else null
+		var shader_mat: ShaderMaterial = mat.duplicate() as ShaderMaterial
+		if is_instance_valid(shader_mat):
 			mesh_node.material_override = shader_mat
 			return shader_mat
 

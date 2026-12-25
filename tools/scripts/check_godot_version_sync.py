@@ -4,11 +4,13 @@
 Checks that:
 1. ``.godot-version`` at the repository root declares a valid
    ``<major>.<minor>[.<patch>]-<stable|rcN|betaN|devN>`` tag.
-2. ``project.godot`` ``config/features=PackedStringArray(...)`` matches the
+2. ``.godot-checksums`` at the repository root contains valid, non-duplicate
+   SHA-512 digests for the pinned Linux binary and export templates archives.
+3. ``project.godot`` ``config/features=PackedStringArray(...)`` matches the
    manifest's ``major.minor`` version.
-3. ``README.md`` and ``AGENTS.md`` reference the same ``major.minor`` version
+4. ``README.md`` and ``AGENTS.md`` reference the same ``major.minor`` version
    (allowing optional patch suffixes such as ``4.8.1``).
-4. No workflow under ``.github/workflows/`` hardcodes a conflicting
+5. No workflow under ``.github/workflows/`` hardcodes a conflicting
    ``godot-version`` input.
 """
 
@@ -40,6 +42,7 @@ AGENTS_VERSION_PATTERNS = (
     ),
 )
 WORKFLOW_INPUT_RE = re.compile(r"^\s*godot-version\s*:\s*(?P<value>.+?)\s*$")
+CHECKSUM_ENTRY_RE = re.compile(r"^([0-9a-fA-F]{128})\s+\*?(\S+)$")
 
 
 def parse_manifest(repo_root: Path) -> tuple[str, str]:
@@ -201,10 +204,54 @@ def check_workflows(
     return errors
 
 
+def check_godot_checksums(repo_root: Path, canonical_tag: str) -> list[str]:
+    """Verify ``.godot-checksums`` contains valid SHA-512 entries for ``canonical_tag``."""
+    checksums_path = repo_root / ".godot-checksums"
+    if not checksums_path.is_file():
+        return [".godot-checksums manifest is missing at repository root."]
+
+    errors: list[str] = []
+    checksums: dict[str, str] = {}
+    for line_no, raw_line in enumerate(
+        checksums_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        entry_match = CHECKSUM_ENTRY_RE.fullmatch(line)
+        if not entry_match:
+            errors.append(
+                f"Invalid SHA-512 entry at .godot-checksums:{line_no}: '{raw_line}'. "
+                "Expected '<128-hex-sha512>  <archive-filename>'."
+            )
+            continue
+        digest, filename = entry_match.group(1).lower(), entry_match.group(2)
+        if filename in checksums:
+            errors.append(
+                f"Duplicate entry for '{filename}' at .godot-checksums:{line_no}."
+            )
+            continue
+        checksums[filename] = digest
+
+    required_archives = [
+        f"Godot_v{canonical_tag}_linux.x86_64.zip",
+        f"Godot_v{canonical_tag}_export_templates.tpz",
+    ]
+    missing_archives = [name for name in required_archives if name not in checksums]
+    if missing_archives:
+        errors.append(
+            f".godot-checksums is missing SHA-512 entries for {missing_archives} "
+            f"(required for .godot-version '{canonical_tag}')."
+        )
+
+    return errors
+
+
 def validate_repo(repo_root: Path) -> tuple[str, str, list[str]]:
     """Run all Godot version parity checks against ``repo_root``."""
     canonical_tag, major_minor = parse_manifest(repo_root)
     errors: list[str] = []
+    errors.extend(check_godot_checksums(repo_root, canonical_tag))
     errors.extend(check_project_godot(repo_root, major_minor))
     errors.extend(
         check_doc_versions(repo_root, "README.md", README_VERSION_PATTERNS, major_minor)
@@ -243,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         f"OK: .godot-version ('{canonical_tag}', major.minor '{major_minor}') "
-        "is in sync across project.godot, README.md, AGENTS.md, and .github/workflows/."
+        "is in sync across .godot-checksums, project.godot, README.md, AGENTS.md, and .github/workflows/."
     )
     return 0
 

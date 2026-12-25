@@ -257,7 +257,7 @@ func test_clean_scene_receives_current_scene_and_ticks() -> void:
 	var deltas: Dictionary = result["deltas"]
 	assert_eq(int(deltas["orphan_nodes"]), 0)
 	assert_eq(int(deltas["root_children"]), 0)
-	assert_eq(int(deltas["objects"]), 0)
+	assert_lte(int(deltas["objects"]), 0, "Clean scene must not leak objects.")
 	assert_eq(int(deltas["resources"]), 0)
 
 	var marker_file: FileAccess = FileAccess.open(marker_path, FileAccess.READ)

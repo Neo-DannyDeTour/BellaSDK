@@ -345,20 +345,42 @@ func _cmd_gamespeed(args: PackedStringArray) -> void:
 		context.write("Usage: gamespeed <value>", "yellow")
 
 
-## Sets the UI display scale factor.
+## Sets the UI display scale factor with bounds validation and optional non-persistent mode.
 func _cmd_uiscale(args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: _cmd_uiscale called with args: ", args)
 	if args.is_empty():
-		context.write("Usage: uiscale <float> (0.5 - 2.5, Default: 1.0)", "yellow")
+		context.write("Usage: uiscale <float> [nosave] (0.5 - 2.5, Default: 1.0)", "yellow")
 		return
 
-	var sc: float = clampf(args[0].to_float(), 0.5, 2.5)
+	var raw_scale: String = args[0].strip_edges()
+	if not raw_scale.is_valid_float():
+		context.write("Invalid UI scale value: " + raw_scale + " (expected 0.5 - 2.5)", "red")
+		return
+
+	var requested: float = raw_scale.to_float()
+	if is_nan(requested) or is_inf(requested):
+		context.write("Invalid UI scale value: " + raw_scale, "red")
+		return
+
+	var sc: float = clampf(requested, 0.5, 2.5)
+	var bypass_save: bool = false
+	for idx: int in range(1, args.size()):
+		var flag: String = args[idx].strip_edges().to_lower()
+		if flag in ["nosave", "--no-save", "temp", "preview"]:
+			bypass_save = true
+
 	var tree: SceneTree = context.get_tree()
 	if is_instance_valid(tree) and is_instance_valid(tree.root):
 		tree.root.content_scale_factor = sc
-	GlobalSettings.save_setting("Settings", "ui_scale", sc, true)
-	GraphicsManager.set_setting("ui_scale", sc)
-	context.write("UI Scale set to: " + str(sc), "green")
+
+	if bypass_save:
+		GraphicsManager.active_config["ui_scale"] = sc
+		GraphicsManager.settings_changed.emit(GraphicsManager.active_config)
+		context.write("UI Scale preview set to: " + str(sc) + " (not saved to disk)", "yellow")
+	else:
+		GraphicsManager.set_setting("ui_scale", sc)
+		GlobalSettings.flush_to_disk()
+		context.write("UI Scale set to: " + str(sc), "green")
 
 
 ## Loads a level scene by shorthand name or explicit resource path.
@@ -535,14 +557,20 @@ func _cmd_pause(_args: PackedStringArray) -> void:
 ## Saves gameplay state directly to quicksave slot without blocking viewport capture.
 func _cmd_quicksave(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quicksave.")
-	SaveManager.create_save("quicksave", false, "quicksave", false)
+	SaveManager.quicksave(false)
 	context.write("Game saved successfully (quicksave).", "green")
 
 
 ## Loads gameplay state directly from quicksave slot.
 func _cmd_quickload(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quickload.")
-	_cmd_load(PackedStringArray(["quicksave"]))
+	if not SaveManager.has_quicksave():
+		context.write("Save 'quicksave' not found.", "red")
+		return
+	context.write("Loading quicksave...", "green")
+	if is_instance_valid(context.host) and context.host.has_method(&"_on_console_toggle_requested"):
+		context.host.call(&"_on_console_toggle_requested")
+	SaveManager.quickload()
 
 
 ## Binds a physical key name to a console command or prints current binding.

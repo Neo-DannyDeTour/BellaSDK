@@ -17,9 +17,28 @@ if str(SCRIPTS_DIR) not in sys.path:
 import check_godot_version_sync  # noqa: E402
 
 
+DUMMY_SHA512_A = "a" * 128
+DUMMY_SHA512_B = "b" * 128
+
+
+def _default_checksums_for_manifest(manifest: str) -> str:
+    tag = ""
+    for line in manifest.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            tag = stripped
+            break
+    tag = tag or "4.8-stable"
+    return (
+        f"{DUMMY_SHA512_A}  Godot_v{tag}_linux.x86_64.zip\n"
+        f"{DUMMY_SHA512_B}  Godot_v{tag}_export_templates.tpz\n"
+    )
+
+
 def _write_minimal_repo(
     root: Path,
     manifest: str = "4.8-stable\n",
+    checksums: str | None = None,
     project_features: str = 'config/features=PackedStringArray("4.8", "Forward Plus")\n',
     readme: str = (
         "![Godot 4.8](https://img.shields.io/badge/Godot-4.8-478CBF)\n"
@@ -40,6 +59,10 @@ def _write_minimal_repo(
     """Populate a temporary repository fixture for parity checks."""
     if manifest is not None:
         (root / ".godot-version").write_text(manifest, encoding="utf-8")
+    checksums_text = (
+        _default_checksums_for_manifest(manifest) if checksums is None else checksums
+    )
+    (root / ".godot-checksums").write_text(checksums_text, encoding="utf-8")
     (root / "project.godot").write_text(
         "[application]\n" + project_features, encoding="utf-8"
     )
@@ -157,6 +180,43 @@ class CheckGodotVersionSyncTests(unittest.TestCase):
             )
             _, _, errors = check_godot_version_sync.validate_repo(root)
             self.assertEqual(errors, [])
+
+    def test_missing_checksums_file_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_repo(root)
+            (root / ".godot-checksums").unlink()
+            _, _, errors = check_godot_version_sync.validate_repo(root)
+            self.assertTrue(any(".godot-checksums" in err for err in errors), errors)
+
+    def test_malformed_and_duplicate_checksum_entries_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_repo(
+                root,
+                checksums=(
+                    "not-a-valid-sha  Godot_v4.8-stable_linux.x86_64.zip\n"
+                    f"{DUMMY_SHA512_A}  Godot_v4.8-stable_export_templates.tpz\n"
+                    f"{DUMMY_SHA512_B}  Godot_v4.8-stable_export_templates.tpz\n"
+                ),
+            )
+            _, _, errors = check_godot_version_sync.validate_repo(root)
+            self.assertTrue(any("Invalid SHA-512 entry" in err for err in errors), errors)
+            self.assertTrue(any("Duplicate entry" in err for err in errors), errors)
+            self.assertTrue(any("missing SHA-512 entries" in err for err in errors), errors)
+
+    def test_checksums_version_drift_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_repo(
+                root,
+                checksums=(
+                    f"{DUMMY_SHA512_A}  Godot_v4.7.1-stable_linux.x86_64.zip\n"
+                    f"{DUMMY_SHA512_B}  Godot_v4.7.1-stable_export_templates.tpz\n"
+                ),
+            )
+            _, _, errors = check_godot_version_sync.validate_repo(root)
+            self.assertTrue(any("missing SHA-512 entries" in err for err in errors), errors)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ theme_override_constants/margin_right = 32
 theme_override_constants/margin_bottom = 32
 
 [node name="MainVBoxContainer" type="VBoxContainer" parent="MarginContainer" unique_id=1622851961]
-custom_minimum_size = Vector2(640, 0)
+custom_minimum_size = Vector2(860, 0)
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 3
@@ -144,8 +144,21 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Enable Developer Console"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="DeveloperConsoleCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001016]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FastWeaponSwitchLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001017]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Fast Weapon Switch"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
+
+[node name="FastWeaponSwitchCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001018]
 unique_name_in_owner = true
 layout_mode = 2
 

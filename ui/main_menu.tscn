@@ -1,8 +1,6 @@
 [gd_scene format=3 uid="uid://c261acv3ex6c0"]
 
 [ext_resource type="Script" uid="uid://4nkt0134wccl" path="res://ui/main_menu.gd" id="1_2o76q"]
-[ext_resource type="Texture2D" uid="uid://dutrfuowe3e1q" path="res://assets/images/Concept/Key_art.PNG" id="2_0nobx"]
-[ext_resource type="Texture2D" uid="uid://2txo48fixqan" path="res://assets/images/MainMenuPlate.png" id="3_8jgmr"]
 [ext_resource type="PackedScene" uid="uid://8m8l0uplgvm" path="res://ui/HorrorButton.tscn" id="3_kaxbk"]
 [ext_resource type="Script" uid="uid://b53ak0y1rcvq4" path="res://ui/settings_search.gd" id="5_kaxbk"]
 [ext_resource type="Script" uid="uid://dbuos71yhftq2" path="res://ui/options_router.gd" id="5_lsdqh"]
@@ -19,8 +17,8 @@
 
 [sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_50h1w"]
 
-[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_6bivr"]
-texture = ExtResource("2_0nobx")
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_6bivr"]
+bg_color = Color(0.04, 0.04, 0.05, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_jiymt"]
 bg_color = Color(0, 0, 0, 1)
@@ -63,7 +61,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxTexture_6bivr")
+theme_override_styles/panel = SubResource("StyleBoxFlat_6bivr")
 
 [node name="GameNameLabel" type="Label" parent="." unique_id=1725804782]
 unique_name_in_owner = true
@@ -100,7 +98,6 @@ layout_mode = 2
 
 [node name="MetalPlate" type="TextureRect" parent="PlateCenterContainer/MarginContainer/PlateContainer" unique_id=705311146]
 layout_mode = 2
-texture = ExtResource("3_8jgmr")
 expand_mode = 1
 stretch_mode = 5
 
@@ -125,42 +122,49 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 custom_text = "Continue"
+max_button_width = 460.0
 glitch_text = "Suffering"
 
 [node name="NewGame" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1685051035 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
 layout_mode = 2
 custom_text = "New Game"
+max_button_width = 460.0
 glitch_text = "No Game"
 
 [node name="RestartGame" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=2058699631 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
 layout_mode = 2
 custom_text = "Restart"
+max_button_width = 460.0
 glitch_text = "Stop Trying"
 
 [node name="SaveGame" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1011578983 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
 layout_mode = 2
 custom_text = "Save Game"
+max_button_width = 460.0
 glitch_text = "Nowhere is Safe"
 
 [node name="LoadGame" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1565020865 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
 layout_mode = 2
 custom_text = "Load Game"
+max_button_width = 460.0
 glitch_text = "Load Pain"
 
 [node name="Options" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=457392862 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
 layout_mode = 2
 custom_text = "Options"
+max_button_width = 460.0
 glitch_text = "No Options"
 
 [node name="Exit" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=105712239 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
 layout_mode = 2
 custom_text = "Exit"
+max_button_width = 460.0
 glitch_text = "No Escape"
 
 [node name="CenterContainer" type="MarginContainer" parent="." unique_id=722417156]
@@ -193,14 +197,14 @@ layout_mode = 2
 [node name="TabButtons" type="HBoxContainer" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar" unique_id=712872147]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="VideoButton" type="Button" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar/TabButtons" unique_id=603167491]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 tooltip_text = "Graphics"
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 24
 text = "Graphics"
 text_overrun_behavior = 3
 clip_text = true
@@ -210,7 +214,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 tooltip_text = "Audio"
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 24
 text = "Audio"
 text_overrun_behavior = 3
 clip_text = true
@@ -220,7 +224,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 tooltip_text = "Gameplay"
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 24
 text = "Gameplay"
 text_overrun_behavior = 3
 clip_text = true
@@ -230,7 +234,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 tooltip_text = "Controls"
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 24
 text = "Controls"
 text_overrun_behavior = 3
 clip_text = true
@@ -240,7 +244,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 tooltip_text = "Accessibility"
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 24
 text = "Accessibility"
 text_overrun_behavior = 3
 clip_text = true
@@ -260,7 +264,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 48)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 22
 
 [node name="SearchDropdownAnchor" type="Control" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar/SearchBarContainer" unique_id=680397762]
 layout_mode = 2
@@ -356,6 +360,7 @@ columns = 3
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar" unique_id=1354653549]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.5
 
 [node name="ResetDefaultsButton" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar/MarginContainer" unique_id=941489246 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
@@ -364,6 +369,7 @@ custom_minimum_size = Vector2(200, 64)
 layout_mode = 2
 size_flags_horizontal = 0
 custom_text = "Reset to Defaults"
+max_button_width = 460.0
 glitch_text = "Cut to pieces"
 
 [node name="MarginContainer2" type="MarginContainer" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar" unique_id=643964401]
@@ -382,6 +388,58 @@ glitch_text = "No Going Back"
 [node name="MarginContainer3" type="MarginContainer" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar" unique_id=1890577678]
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="DisplayActionButtons" type="HBoxContainer" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar/MarginContainer3" unique_id=1890577679]
+layout_mode = 2
+size_flags_horizontal = 8
+theme_override_constants/separation = 12
+
+[node name="CancelChangesButton" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar/MarginContainer3/DisplayActionButtons" unique_id=1890577680 instance=ExtResource("3_kaxbk")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(180, 64)
+layout_mode = 2
+disabled = true
+custom_text = "Cancel"
+glitch_text = "Forget it"
+
+[node name="ApplyChangesButton" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar/MarginContainer3/DisplayActionButtons" unique_id=1890577681 instance=ExtResource("3_kaxbk")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(200, 64)
+layout_mode = 2
+disabled = true
+custom_text = "Apply Changes"
+glitch_text = "Seal the pact"
+
+[node name="DisplayRevertDialog" type="ConfirmationDialog" parent="CenterContainer/OptionsMenu" unique_id=1890577682]
+unique_name_in_owner = true
+process_mode = 3
+title = "Keep Display Changes?"
+initial_position = 2
+size = Vector2i(480, 190)
+ok_button_text = "Keep Changes"
+cancel_button_text = "Revert Now"
+
+[node name="DisplayRevertContent" type="VBoxContainer" parent="CenterContainer/OptionsMenu/DisplayRevertDialog" unique_id=1890577684]
+theme_override_constants/separation = 12
+
+[node name="DisplayRevertLabel" type="Label" parent="CenterContainer/OptionsMenu/DisplayRevertDialog/DisplayRevertContent" unique_id=1890577685]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 0)
+layout_mode = 2
+size_flags_vertical = 0
+text = "New display settings were applied. Reverting to previous display settings in 15 seconds."
+autowrap_mode = 3
+
+[node name="DisplayRevertProgressBar" type="ProgressBar" parent="CenterContainer/OptionsMenu/DisplayRevertDialog/DisplayRevertContent" unique_id=1890577683]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+size_flags_vertical = 0
+max_value = 15.0
+value = 15.0
+show_percentage = false
 
 [node name="SaveLoadPanel" parent="." unique_id=1719296314 instance=ExtResource("8_lsdqh")]
 
