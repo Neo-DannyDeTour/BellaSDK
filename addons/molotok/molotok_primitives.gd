@@ -34,7 +34,7 @@ static func generate(shape: ShapeType, params: Dictionary = {}) -> Dictionary:
 			w = sz.x
 			h = sz.y
 			d = sz.z
-		var centered_y: bool = _get_bool(params, "centered_y", false)
+		var centered_y: bool = MolotokGeometryUtils.get_bool(params, "centered_y", false)
 		return _make_box_data(w, h, d, centered_y)
 	if shape == ShapeType.WEDGE_RAMP:
 		var w: float = MolotokGeometryUtils.get_float(params, "width", 2.0)
@@ -62,8 +62,8 @@ static func generate(shape: ShapeType, params: Dictionary = {}) -> Dictionary:
 		var r: float = MolotokGeometryUtils.get_float(params, "radius", 1.0)
 		var rings: int = MolotokGeometryUtils.get_int(params, "rings", 6)
 		var segs: int = MolotokGeometryUtils.get_int(params, "segments", 12)
-		var is_dome: bool = _get_bool(params, "is_dome", false)
-		var centered: bool = _get_bool(params, "centered", false)
+		var is_dome: bool = MolotokGeometryUtils.get_bool(params, "is_dome", false)
+		var centered: bool = MolotokGeometryUtils.get_bool(params, "centered", false)
 		return _make_sphere_data(r, rings, segs, is_dome, centered)
 	var sw: float = MolotokGeometryUtils.get_float(params, "width", 2.0)
 	var sh: float = MolotokGeometryUtils.get_float(params, "height", 2.0)
@@ -627,11 +627,3 @@ static func _point_in_any_rect(x: float, y: float, rects: Array[Rect2]) -> bool:
 		):
 			return true
 	return false
-
-
-## Safely reads a bool field from [param dict].
-static func _get_bool(dict: Dictionary, key: String, fallback: bool) -> bool:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is bool:
-		return raw
-	return fallback

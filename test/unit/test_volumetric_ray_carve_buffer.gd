@@ -152,6 +152,7 @@ func test_step_decay_to_zero_and_shader_uniforms() -> void:
 	var mat: ShaderMaterial = ShaderMaterial.new()
 
 	assert_true(buf.record_segment(mat, Vector3.ZERO, Vector3(0.0, 0.0, 4.0), 1.0, 1.0))
+	assert_eq(int(mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS)), 1)
 	assert_true(buf.record_segment(mat, Vector3(20.0, 0.0, 0.0), Vector3(20.0, 0.0, 4.0), 1.5, 2.0))
 	assert_eq(int(mat.get_shader_parameter(VolumetricRayCarveBuffer.PARAM_ACTIVE_RAYS)), 2)
 

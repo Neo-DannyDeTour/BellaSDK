@@ -404,7 +404,7 @@ func test_state_ladder_contracts() -> void:
 
 ## Verifies [SystemMenuController] signals, defaults, and noclip/pause methods.
 func test_system_menu_controller_contracts() -> void:
-	assert_not_null(SystemMenuController.DEFAULT_MENU_SCENE)
+	assert_eq(SystemMenuController.DEFAULT_MENU_SCENE_PATH, "res://ui/main_menu.tscn")
 
 	var ctrl: SystemMenuController = SystemMenuController.new()
 	add_child_autofree(ctrl)

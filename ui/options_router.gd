@@ -11,8 +11,11 @@ const PREVIEW_LAYER_MASK: int = 1 << 10
 ## Visual layer bitmask assigned to volumetric fog volumes (3D Render Layer 10).
 const VOLUMETRIC_LAYER_MASK: int = CollisionLayers.RENDER_MASK_VOLUMETRICS
 
-## Preloaded 3D diorama scene instantiated inside the isolated preview SubViewport.
-const SETTINGS_LEVEL_SCENE: PackedScene = preload("res://player/settings_level.tscn")
+## Path to the 3D diorama scene loaded on demand inside the isolated preview SubViewport.
+const SETTINGS_LEVEL_SCENE_PATH: String = "res://player/settings_level.tscn"
+
+## Fallback preview color used for diorama displays on clean clones without production assets.
+const FALLBACK_PREVIEW_COLOR: Color = Color(0.1, 0.11, 0.14, 1.0)
 
 ## Preferred font size for options category tab buttons at 1280x780.
 const HEADER_TAB_MAX_FONT_SIZE: int = 24
@@ -142,6 +145,7 @@ func _ready() -> void:
 
 	_isolate_viewport_scenario()
 	_connect_tab_buttons()
+	_bind_nested_tab_containers()
 
 	if is_instance_valid(master_back_button):
 		master_back_button.pressed.connect(_on_master_back_pressed)
@@ -228,6 +232,38 @@ func select_tab_by_index(index: int) -> void:
 		_on_tab_pressed(panels[index] as Panel)
 
 
+## Switches to [param tab_idx] without overwriting focus, then reveals and focuses [param target].
+func focus_setting_target(tab_idx: int, target: Control) -> void:
+	var panels: Array[Control] = get_all_panels()
+	var active_panel: Panel = null
+	if tab_idx >= 0 and tab_idx < panels.size():
+		active_panel = panels[tab_idx] as Panel
+		_switch_to_panel(active_panel, false)
+
+	if is_instance_valid(UIFocusManager):
+		if is_instance_valid(target) and UIFocusManager.reveal_and_focus(target):
+			return
+		if is_instance_valid(active_panel) and is_visible_in_tree():
+			UIFocusManager.focus_first_valid(active_panel)
+	elif is_instance_valid(target):
+		target.grab_focus()
+
+
+## Registers all nested [TabContainer] nodes across options panels for sub-tab focus routing.
+func _bind_nested_tab_containers() -> void:
+	if not is_instance_valid(UIFocusManager):
+		return
+	for panel: Control in get_all_panels():
+		if not is_instance_valid(panel):
+			continue
+		if panel is TabContainer:
+			UIFocusManager.bind_tab_container_focus(panel as TabContainer)
+		var nested_tabs: Array[Node] = panel.find_children("*", "TabContainer", true, false)
+		for tab_node: Node in nested_tabs:
+			if tab_node is TabContainer:
+				UIFocusManager.bind_tab_container_focus(tab_node as TabContainer)
+
+
 ## Puts the diorama sandbox into dormant sleep and purges it from memory.
 func teardown_diorama() -> void:
 	_purge_diorama()
@@ -248,9 +284,37 @@ func _isolate_viewport_scenario() -> void:
 	diorama_viewport.process_mode = Node.PROCESS_MODE_DISABLED
 
 
+## Returns true when the optional full production asset archive is installed.
+func _has_full_production_assets() -> bool:
+	return DevTestbedLoader.has_full_production_assets()
+
+
+## Returns true when the 3D settings diorama can be loaded and rendered.
+func is_diorama_available() -> bool:
+	return _has_full_production_assets()
+
+
+## Applies a procedural fallback texture to diorama preview displays when full assets are absent.
+func _apply_clean_clone_diorama_fallback() -> void:
+	var fallback_tex: Texture2D = AssetResolver.get_texture(
+		"", &"options_diorama", FALLBACK_PREVIEW_COLOR, Vector2i(320, 180)
+	)
+	if is_instance_valid(video_display):
+		video_display.texture = fallback_tex
+		video_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		video_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if is_instance_valid(access_display):
+		access_display.texture = fallback_tex
+		access_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		access_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+
+
 ## Instantiates the 3D diorama scene from scratch and neutralizes physics collisions.
 func _rebuild_diorama() -> void:
 	if not is_instance_valid(diorama_viewport):
+		return
+	if not is_diorama_available():
+		_apply_clean_clone_diorama_fallback()
 		return
 	if is_instance_valid(_instantiated_diorama):
 		return
@@ -262,7 +326,13 @@ func _rebuild_diorama() -> void:
 
 	VideoApplier.configure_diorama_sandbox(diorama_viewport)
 
-	var raw_instance: Node = SETTINGS_LEVEL_SCENE.instantiate()
+	var settings_scene: PackedScene = ResourceLoader.load(SETTINGS_LEVEL_SCENE_PATH) as PackedScene
+	if not is_instance_valid(settings_scene):
+		push_warning("OptionsRouter: Failed to load diorama scene at " + SETTINGS_LEVEL_SCENE_PATH)
+		_apply_clean_clone_diorama_fallback()
+		return
+
+	var raw_instance: Node = settings_scene.instantiate()
 	if raw_instance is Node3D:
 		_instantiated_diorama = raw_instance as Node3D
 		diorama_viewport.add_child(_instantiated_diorama)
@@ -406,6 +476,11 @@ func _on_visibility_changed() -> void:
 
 ## Switches the active category tab and updates diorama routing.
 func _on_tab_pressed(active_panel: Panel) -> void:
+	_switch_to_panel(active_panel, true)
+
+
+## Activates [param active_panel], routes diorama view, and optionally focuses its first control.
+func _switch_to_panel(active_panel: Panel, focus_first: bool = true) -> void:
 	if not is_instance_valid(active_panel):
 		return
 	if active_panel != _current_panel:
@@ -429,7 +504,7 @@ func _on_tab_pressed(active_panel: Panel) -> void:
 	_update_display_action_buttons()
 	_route_diorama_view(active_panel)
 	_evaluate_diorama_state()
-	if is_visible_in_tree() and is_instance_valid(UIFocusManager):
+	if focus_first and is_visible_in_tree() and is_instance_valid(UIFocusManager):
 		UIFocusManager.focus_first_valid(active_panel)
 
 
@@ -472,7 +547,8 @@ func _evaluate_diorama_state() -> void:
 	var is_preview_tab: bool = (
 		_current_panel == video_panel or _current_panel == accessibility_panel
 	)
-	var should_render: bool = is_visible_in_tree() and is_preview_tab
+	var diorama_ready: bool = is_diorama_available()
+	var should_render: bool = is_visible_in_tree() and is_preview_tab and diorama_ready
 
 	if should_render:
 		_rebuild_diorama()
@@ -480,6 +556,8 @@ func _evaluate_diorama_state() -> void:
 		_route_diorama_view(_current_panel)
 	else:
 		_purge_diorama()
+		if is_visible_in_tree() and is_preview_tab and not diorama_ready:
+			_apply_clean_clone_diorama_fallback()
 
 	_set_preview_shader_active(should_render)
 

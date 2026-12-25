@@ -14,6 +14,8 @@ ORDER = "ZXY"  # rotation channel order; ZXY is the most widely supported
 
 
 def write_bvh(motion: Motion, path: str | Path, scale: float = 100.0, order: str = ORDER) -> None:
+    if motion.fps <= 0:
+        raise ValueError(f"motion.fps must be positive, got {motion.fps}")
     sk = motion.skeleton
     # BVH has no rest rotations: bake them into the animated rotation.
     loc = quat.mul(np.broadcast_to(sk.rest_rot, motion.local_rot.shape), motion.local_rot)
@@ -98,6 +100,8 @@ def read_bvh(path: str | Path, scale: float = 100.0) -> Motion:
             i += 1
     nframes = int(tokens[i + 2])
     ftime = float(tokens[i + 5])
+    if ftime <= 0:
+        raise ValueError(f"BVH Frame Time must be positive, got {ftime}")
     data = np.array(tokens[i + 6 :], dtype=float).reshape(nframes, -1)
     sk = Skeleton(names, np.array(parents), np.array(offsets))
     J = len(names)

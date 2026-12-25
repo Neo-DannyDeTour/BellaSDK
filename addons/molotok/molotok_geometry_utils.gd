@@ -90,3 +90,205 @@ static func get_int(dict: Dictionary, key: String, fallback: int) -> int:
 	if raw is float:
 		return int(raw)
 	return fallback
+
+
+## Safely reads a Vector2 field from [param dict] without Variant cast warnings.
+static func get_vec2(dict: Dictionary, key: String, fallback: Vector2) -> Vector2:
+	var raw: Variant = dict.get(key, fallback)
+	if raw is Vector2:
+		return raw
+	return fallback
+
+
+## Safely reads a String field from [param dict] without Variant cast warnings.
+static func get_str(dict: Dictionary, key: String, fallback: String = "") -> String:
+	var raw: Variant = dict.get(key, fallback)
+	if raw is String:
+		return raw
+	return fallback
+
+
+## Safely reads a bool field from [param dict] without Variant cast warnings.
+static func get_bool(dict: Dictionary, key: String, fallback: bool = false) -> bool:
+	var raw: Variant = dict.get(key, fallback)
+	if raw is bool:
+		return raw
+	return fallback
+
+
+## Welds [param pos] into [param verts] within [param eps] using a 3D spatial hash grid.
+static func weld_spatial_vertex(
+	pos: Vector3,
+	verts: PackedVector3Array,
+	grid: Dictionary[Vector3i, Array],
+	eps: float,
+) -> int:
+	var cell: Vector3i = Vector3i(
+		roundi(pos.x / eps),
+		roundi(pos.y / eps),
+		roundi(pos.z / eps),
+	)
+	var eps_sq: float = eps * eps
+	for dx: int in range(-1, 2):
+		for dy: int in range(-1, 2):
+			for dz: int in range(-1, 2):
+				var key: Vector3i = cell + Vector3i(dx, dy, dz)
+				if not grid.has(key):
+					continue
+				var bucket: Array = grid[key]
+				for raw_idx: Variant in bucket:
+					if raw_idx is int:
+						var vi: int = raw_idx
+						if verts[vi].distance_squared_to(pos) <= eps_sq:
+							return vi
+	var new_idx: int = verts.size()
+	verts.append(pos)
+	if not grid.has(cell):
+		grid[cell] = []
+	(grid[cell] as Array).append(new_idx)
+	return new_idx
+
+
+## Removes unreferenced vertices and remaps all face indices into a compact vertex array.
+## When [param drop_degenerate] is true, remapped faces with fewer than 3 indices are omitted.
+static func prune_unused_vertices(
+	verts: PackedVector3Array,
+	faces: Array[Dictionary],
+	drop_degenerate: bool = true,
+) -> Dictionary:
+	var used: Array[bool] = []
+	used.resize(verts.size())
+	used.fill(false)
+	for f_dict: Dictionary in faces:
+		for vi: int in get_face_indices(f_dict):
+			if vi >= 0 and vi < verts.size():
+				used[vi] = true
+
+	var remap: PackedInt32Array = PackedInt32Array()
+	remap.resize(verts.size())
+	remap.fill(-1)
+	var compacted: PackedVector3Array = PackedVector3Array()
+	for i: int in range(verts.size()):
+		if used[i]:
+			remap[i] = compacted.size()
+			compacted.append(verts[i])
+
+	var remapped_faces: Array[Dictionary] = []
+	for f_dict: Dictionary in faces:
+		var old_idx: PackedInt32Array = get_face_indices(f_dict)
+		var new_idx: PackedInt32Array = PackedInt32Array()
+		for vi: int in old_idx:
+			if vi >= 0 and vi < remap.size() and remap[vi] >= 0:
+				new_idx.append(remap[vi])
+		if not drop_degenerate or new_idx.size() >= 3:
+			remapped_faces.append(clone_face_with_indices(f_dict, new_idx))
+
+	return {"vertices": compacted, "faces": remapped_faces}
+
+
+## Computes Godot CW-winding outward polygon normal via Newell's method.
+static func compute_polygon_normal(poly: PackedVector3Array) -> Vector3:
+	var n: Vector3 = Vector3.ZERO
+	var count: int = poly.size()
+	if count < 3:
+		return Vector3.ZERO
+	for i: int in range(count):
+		var curr: Vector3 = poly[i]
+		var nxt: Vector3 = poly[(i + 1) % count]
+		n.x += (nxt.y - curr.y) * (curr.z + nxt.z)
+		n.y += (nxt.z - curr.z) * (curr.x + nxt.x)
+		n.z += (nxt.x - curr.x) * (curr.y + nxt.y)
+	var len_sq: float = n.length_squared()
+	if len_sq < 1e-12:
+		return Vector3.ZERO
+	return n / sqrt(len_sq)
+
+
+## Computes Godot CW-winding outward normal for indexed polygon [param loop] in [param verts].
+static func compute_face_normal(verts: PackedVector3Array, loop: PackedInt32Array) -> Vector3:
+	var count: int = loop.size()
+	if count < 3:
+		return Vector3.ZERO
+	var poly: PackedVector3Array = PackedVector3Array()
+	poly.resize(count)
+	for i: int in range(count):
+		var vi: int = loop[i]
+		if vi < 0 or vi >= verts.size():
+			return Vector3.ZERO
+		poly[i] = verts[vi]
+	return compute_polygon_normal(poly)
+
+
+## Returns orthonormal planar tangent axes [u_axis, v_axis] for a face with [param norm].
+static func compute_face_axes(norm: Vector3) -> Array[Vector3]:
+	var u_axis: Vector3 = Vector3.RIGHT
+	var v_axis: Vector3 = Vector3.BACK
+	if absf(norm.y) <= 0.9:
+		u_axis = Vector3.UP.cross(norm).normalized()
+		v_axis = u_axis.cross(norm).normalized()
+	else:
+		u_axis = Vector3.RIGHT
+		v_axis = norm.cross(u_axis).normalized()
+	return [u_axis, v_axis]
+
+
+## Removes consecutive duplicate vertex indices from a loop.
+static func dedup_consecutive(loop: PackedInt32Array) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	for vi: int in loop:
+		if out.is_empty() or out[out.size() - 1] != vi:
+			out.append(vi)
+	if out.size() > 1 and out[0] == out[out.size() - 1]:
+		out.remove_at(out.size() - 1)
+	return out
+
+
+## Returns the count of distinct vertex indices in [param loop].
+static func count_unique_indices(loop: PackedInt32Array) -> int:
+	var seen: Dictionary[int, bool] = {}
+	for vi: int in loop:
+		seen[vi] = true
+	return seen.size()
+
+
+## Deep-clones a typed dictionary array preserving the Array[Dictionary] type.
+static func clone_dict_array(src: Array[Dictionary]) -> Array[Dictionary]:
+	var cloned: Array[Dictionary] = []
+	for entry: Dictionary in src:
+		cloned.append(entry.duplicate(true))
+	return cloned
+
+
+## Duplicates a face dictionary while replacing its vertex index array.
+static func clone_face_with_indices(src: Dictionary, new_indices: PackedInt32Array) -> Dictionary:
+	var raw_mat: Variant = src.get("material", null)
+	var mat: Material = (
+		raw_mat as Material
+		if raw_mat is Material and is_instance_valid(raw_mat as Material)
+		else null
+	)
+	return {
+		"indices": new_indices,
+		"material": mat,
+		"uv_scale": get_vec2(src, "uv_scale", Vector2.ONE),
+		"uv_offset": get_vec2(src, "uv_offset", Vector2.ZERO),
+		"uv_rotation": get_float(src, "uv_rotation", 0.0),
+	}
+
+
+## Converts an untyped Variant face list into Array[Dictionary].
+static func to_typed_faces(raw_list: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if raw_list is Array:
+		for item: Variant in raw_list as Array:
+			if item is Dictionary:
+				out.append(item as Dictionary)
+	return out
+
+
+## Safely reads vertex indices from a face dictionary.
+static func get_face_indices(f_dict: Dictionary) -> PackedInt32Array:
+	var raw: Variant = f_dict.get("indices", PackedInt32Array())
+	if raw is PackedInt32Array:
+		return raw
+	return PackedInt32Array()
