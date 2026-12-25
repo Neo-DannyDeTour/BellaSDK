@@ -116,6 +116,7 @@ Contributions, bug reports, and pull requests are welcome!
 
 - Read **[CONTRIBUTING.md](CONTRIBUTING.md)** for Python environment setup (`requirements.txt`), pre-commit hooks (`.pre-commit-config.yaml`), GDScript formatting/linting (`tools/scripts/format_and_lint.sh`), Git LFS rules (`.gitattributes`), and headless GUT unit tests (`.gutconfig.json`).
 - See **[AGENTS.md](AGENTS.md)** for the complete local CI command reference, export presets, asset/leak validators, and performance benchmarks.
+- See the **[Creator Tools Setup Guide](docs/CREATOR_TOOLS_SETUP.md)** for Blender asset generators, SFX, motion-capture, and release packaging setup.
 
 ---
 
