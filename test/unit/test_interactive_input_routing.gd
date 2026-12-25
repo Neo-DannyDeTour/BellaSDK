@@ -107,6 +107,51 @@ func test_loading_screen_recovery_overlay_focus_and_neighbors() -> void:
 	)
 
 
+## Verifies SceneTransition error overlay wires FOCUS_ALL, neighbors, and focuses RetryButton.
+func test_scene_transition_error_overlay_focus_and_neighbors() -> void:
+	var bad_path: String = "res://ui/does_not_exist_scene_focus_test.tscn"
+	SceneTransition.change_scene_to_file(bad_path, 0.05)
+	assert_push_error_count(1, "Missing scene path should emit expected push_error.")
+
+	var overlay: Control = SceneTransition.get(&"_error_overlay") as Control
+	var retry_btn: Button = SceneTransition.get(&"_error_retry_button") as Button
+	var menu_btn: Button = SceneTransition.get(&"_error_return_button") as Button
+
+	assert_not_null(overlay, "Error recovery overlay must be created on scene load failure.")
+	assert_true(overlay.visible, "Error recovery overlay must be visible on failure.")
+	assert_not_null(retry_btn, "RetryButton must be tracked on SceneTransition.")
+	assert_not_null(menu_btn, "ReturnToMenuButton must be tracked on SceneTransition.")
+	assert_eq(retry_btn.focus_mode, Control.FOCUS_ALL, "RetryButton must use FOCUS_ALL.")
+	assert_eq(menu_btn.focus_mode, Control.FOCUS_ALL, "ReturnToMenuButton must use FOCUS_ALL.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		retry_btn,
+		"RetryButton must receive focus immediately via UIFocusManager on error."
+	)
+	assert_eq(
+		retry_btn.get_node(retry_btn.focus_neighbor_right),
+		menu_btn,
+		"RetryButton right focus neighbor must link to ReturnToMenuButton."
+	)
+	assert_eq(
+		retry_btn.get_node(retry_btn.focus_neighbor_left),
+		menu_btn,
+		"RetryButton left focus neighbor must link to ReturnToMenuButton."
+	)
+	assert_eq(
+		menu_btn.get_node(menu_btn.focus_neighbor_left),
+		retry_btn,
+		"ReturnToMenuButton left focus neighbor must link to RetryButton."
+	)
+	assert_eq(
+		menu_btn.get_node(menu_btn.focus_neighbor_right),
+		retry_btn,
+		"ReturnToMenuButton right focus neighbor must link to RetryButton."
+	)
+
+	SceneTransition.dismiss_error_overlay()
+
+
 ## Verifies UIKeypad FOCUS_ALL, digits/Backspace/Enter, and DoorKeypad SubViewport forwarding.
 func test_ui_keypad_focus_digits_and_door_keypad_forwarding() -> void:
 	var door_keypad: DoorKeypad = DoorKeypad.new()
