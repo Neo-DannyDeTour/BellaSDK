@@ -1139,27 +1139,14 @@ func _refresh_load_save_button() -> void:
 
 ## Returns the most recent save metadata dictionary by ISO timestamp with mtime/ID fallbacks.
 func _select_most_recent_save(saves: Array[Dictionary]) -> Dictionary:
-	var best_save: Dictionary = {}
-	var has_best: bool = false
-
-	for entry: Dictionary in saves:
-		var base_path: String = str(entry.get("base_path", ""))
-		if base_path.is_empty():
-			continue
-		if not has_best or SaveManager.is_save_more_recent(entry, best_save):
-			best_save = entry
-			has_best = true
-
-	return best_save
+	return SaveManager.select_most_recent_save(saves)
 
 
-## Queries [SaveManager] for the newest save base path by numeric timestamp ID.
+## Queries [SaveManager] for the newest save base path across all saves.
 func _get_most_recent_save_base_path() -> String:
 	if not is_instance_valid(SaveManager) or not SaveManager.has_saves():
 		return ""
-	var all_saves: Array[Dictionary] = SaveManager.get_all_saves()
-	var latest: Dictionary = _select_most_recent_save(all_saves)
-	return str(latest.get("base_path", ""))
+	return SaveManager.get_most_recent_save_base_path()
 
 
 ## Resolves the active playable level scene path or falls back to the main menu.

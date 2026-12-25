@@ -626,6 +626,33 @@ static func is_save_more_recent(a: Dictionary, b: Dictionary) -> bool:
 	return a_id_str.to_int() > b_id_str.to_int()
 
 
+## Returns the most recent save metadata dictionary from [param saves], ignoring favorite priority.
+static func select_most_recent_save(saves: Array[Dictionary]) -> Dictionary:
+	var best_save: Dictionary = {}
+	var has_best: bool = false
+
+	for entry: Dictionary in saves:
+		var base_path: String = str(entry.get("base_path", ""))
+		if base_path.is_empty():
+			continue
+		if not has_best or is_save_more_recent(entry, best_save):
+			best_save = entry
+			has_best = true
+
+	return best_save
+
+
+## Returns the most recent save metadata dictionary across all saves, or an empty dictionary.
+func get_most_recent_save() -> Dictionary:
+	return select_most_recent_save(get_all_saves())
+
+
+## Returns the base path of the most recent save across all saves, or an empty string.
+func get_most_recent_save_base_path() -> String:
+	var latest: Dictionary = get_most_recent_save()
+	return str(latest.get("base_path", ""))
+
+
 ## Compares two save records by favorite flag and recency timestamp order.
 func _sort_saves(a: Dictionary, b: Dictionary) -> bool:
 	var a_fav_raw: Variant = a.get("is_favorite", false)

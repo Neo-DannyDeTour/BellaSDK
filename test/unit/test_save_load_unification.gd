@@ -3,8 +3,34 @@ class_name TestSaveLoadUnification
 extends GutTest
 
 const SAVE_LOAD_PANEL_SCENE: PackedScene = preload("res://ui/save_load_panel.tscn")
+const MAIN_MENU_SCENE: PackedScene = preload("res://ui/main_menu.tscn")
 const SYSTEM_MENU_CONTROLLER_SCRIPT: GDScript = preload("res://player/system_menu_controller.gd")
 const GLOBAL_SETTINGS_SCRIPT: GDScript = preload("res://core/global_settings.gd")
+
+
+## Mock gameplay player exposing activate_gameplay_camera for pause-mode Continue tests.
+class MockGameplayPlayer:
+	extends Node
+
+	## Number of times activate_gameplay_camera was invoked.
+	var camera_activations: int = 0
+
+	## Records gameplay camera reactivation.
+	func activate_gameplay_camera() -> void:
+		camera_activations += 1
+
+
+## Mock pause-capable parent exposing toggle_pause for MainMenu pause-mode tests.
+class MockPauseParent:
+	extends Node
+
+	## Number of times toggle_pause was invoked.
+	var toggle_pause_calls: int = 0
+
+	## Records a pause toggle request from MainMenu.
+	func toggle_pause() -> void:
+		toggle_pause_calls += 1
+
 
 ## Save IDs created during each test to clean up in after_each.
 var _created_save_ids: Array[String] = []
@@ -325,3 +351,179 @@ func test_system_menu_controller_quicksave_quickload_hotkeys() -> void:
 	assert_true(SaveManager.has_quicksave(), "F6 during gameplay must create quicksave slot.")
 
 	Events.hint_requested.disconnect(on_hint)
+
+
+## Verifies SaveManager newest-save helpers beat older favorites and skip empty base paths.
+func test_save_manager_get_most_recent_save_beats_older_favorite() -> void:
+	var old_fav_id: String = "fav_old_" + str(Time.get_ticks_usec())
+	var newest_id: String = "newest_" + str(Time.get_ticks_usec() + 1)
+	_create_dummy_triplet(old_fav_id, "Old Favorite", true, "2026-12-20T08:00:00", false)
+	var newest_base: String = _create_dummy_triplet(
+		newest_id, "Latest Progress", false, "2098-06-15T14:30:00", false
+	)
+
+	var all_saves: Array[Dictionary] = SaveManager.get_all_saves()
+	assert_gte(all_saves.size(), 2, "Both created saves must appear in get_all_saves().")
+	assert_true(
+		bool(all_saves[0].get("is_favorite", false)),
+		"get_all_saves() should still sort favorite saves ahead of non-favorites."
+	)
+
+	var latest: Dictionary = SaveManager.get_most_recent_save()
+	assert_eq(
+		str(latest.get("id", "")),
+		newest_id,
+		"get_most_recent_save() must select the newer non-favorite over an older favorite."
+	)
+	assert_eq(
+		SaveManager.get_most_recent_save_base_path(),
+		newest_base,
+		"get_most_recent_save_base_path() must return the newest save base path."
+	)
+
+	var empty_entries: Array[Dictionary] = [
+		{"id": "9999", "timestamp": "2099-01-01T00:00:00", "base_path": ""},
+	]
+	assert_true(
+		SaveManager.select_most_recent_save(empty_entries).is_empty(),
+		"select_most_recent_save() must ignore entries with empty base_path."
+	)
+
+
+## Verifies title-screen Continue toggles visibility and tooltip metadata as saves change.
+func test_title_screen_continue_visibility_and_tooltip_toggle_with_saves() -> void:
+	var pre_existing: Array[Dictionary] = SaveManager.get_all_saves()
+	var menu: MainMenu = MAIN_MENU_SCENE.instantiate() as MainMenu
+	assert_not_null(menu, "MainMenu scene must instantiate.")
+	add_child_autofree(menu)
+
+	if pre_existing.is_empty():
+		assert_false(
+			menu.continue_button.visible,
+			"Title-screen Continue must be hidden when no saves exist."
+		)
+		assert_eq(
+			menu.continue_button.tooltip_text,
+			"",
+			"Title-screen Continue tooltip must be empty when no saves exist."
+		)
+
+	var old_fav_id: String = "menu_fav_" + str(Time.get_ticks_usec())
+	var newest_id: String = "menu_new_" + str(Time.get_ticks_usec() + 1)
+	_create_dummy_triplet(old_fav_id, "Pinned Old Save", true, "2026-12-20T09:00:00", false)
+	_create_dummy_triplet(newest_id, "Dockyard Checkpoint", false, "2098-07-01T18:45:00", false)
+
+	menu._check_game_context()
+	assert_true(
+		menu.continue_button.visible, "Title-screen Continue must be visible when saves exist."
+	)
+	assert_string_contains(
+		menu.continue_button.tooltip_text,
+		"Dockyard Checkpoint",
+		"Title-screen Continue tooltip must include newest save name."
+	)
+	assert_string_contains(
+		menu.continue_button.tooltip_text,
+		"2098-07-01T18:45:00",
+		"Title-screen Continue tooltip must include newest save timestamp."
+	)
+
+	SaveManager.delete_save(old_fav_id)
+	SaveManager.delete_save(newest_id)
+	menu._check_game_context()
+	if pre_existing.is_empty():
+		assert_false(
+			menu.continue_button.visible,
+			"Title-screen Continue must hide again once all saves are deleted."
+		)
+		assert_eq(
+			menu.continue_button.tooltip_text,
+			"",
+			"Title-screen Continue tooltip must clear when saves are deleted."
+		)
+
+
+## Verifies pause-mode Continue keeps resuming the active level and clears title tooltip.
+func test_pause_mode_continue_resumes_and_clears_tooltip() -> void:
+	var sid: String = "pause_save_" + str(Time.get_ticks_usec())
+	_create_dummy_triplet(sid, "Paused Save", false, "2098-07-02T10:00:00", false)
+
+	var pause_parent: MockPauseParent = MockPauseParent.new()
+	var mock_player: MockGameplayPlayer = MockGameplayPlayer.new()
+	mock_player.name = "Player"
+	pause_parent.add_child(mock_player)
+	add_child_autofree(pause_parent)
+
+	var menu: MainMenu = MAIN_MENU_SCENE.instantiate() as MainMenu
+	assert_not_null(menu, "MainMenu scene must instantiate.")
+	pause_parent.add_child(menu)
+
+	assert_true(menu.continue_button.visible, "Pause-mode Continue must be visible.")
+	assert_eq(
+		menu.continue_button.tooltip_text,
+		"",
+		"Pause-mode Continue must clear any title-screen save tooltip."
+	)
+
+	await menu._on_continue_pressed()
+	assert_eq(
+		pause_parent.toggle_pause_calls, 1, "Pause-mode Continue must invoke parent.toggle_pause()."
+	)
+	assert_eq(
+		mock_player.camera_activations, 1, "Pause-mode Continue must reactivate gameplay camera."
+	)
+
+
+## Verifies failed title-screen Continue load restores button state, music, and Load panel.
+func test_title_screen_continue_failed_load_restores_menu_and_opens_load_panel() -> void:
+	var bad_id: String = "corrupt_continue_" + str(Time.get_ticks_usec())
+	var bad_base: String = _create_dummy_triplet(
+		bad_id, "Corrupt Latest", false, "2099-01-01T00:00:00", false
+	)
+	var meta_file: FileAccess = FileAccess.open(bad_base + ".meta", FileAccess.WRITE)
+	assert_not_null(meta_file, "Corrupt .meta should open for writing.")
+	(
+		meta_file
+		. store_string(
+			(
+				JSON
+				. stringify(
+					{
+						"name": "Corrupt Latest",
+						"timestamp": "2099-01-01T00:00:00",
+						"is_favorite": false,
+						"level_path": "",
+						"checksum":
+						"0000000000000000000000000000000000000000000000000000000000000000",
+					}
+				)
+			)
+		)
+	)
+	meta_file.close()
+
+	var menu: MainMenu = MAIN_MENU_SCENE.instantiate() as MainMenu
+	assert_not_null(menu, "MainMenu scene must instantiate.")
+	var theme_player: AudioStreamPlayer = AudioStreamPlayer.new()
+	theme_player.stream = AudioStreamGenerator.new()
+	menu.add_child(theme_player)
+	menu.main_theme_player = theme_player
+	add_child_autofree(menu)
+
+	assert_true(menu.continue_button.visible, "Continue must be visible for latest save.")
+	assert_false(menu.continue_button.disabled, "Continue must start enabled.")
+
+	await menu._on_continue_pressed()
+	assert_push_warning("Checksum mismatch", "Corrupt save load must warn on checksum mismatch.")
+	assert_false(
+		menu.continue_button.disabled, "Failed Continue load must re-enable continue_button."
+	)
+	assert_true(
+		menu.save_load_panel.visible,
+		"Failed Continue load must open save_load_panel for slot recovery."
+	)
+	var title_lbl: Label = menu.save_load_panel.get_node("%SaveLoadTitle") as Label
+	assert_eq(
+		title_lbl.text, "LOAD GAME", "Failed Continue load must open save_load_panel in Load mode."
+	)
+	assert_true(theme_player.playing, "Failed Continue load must restart main theme playback.")
