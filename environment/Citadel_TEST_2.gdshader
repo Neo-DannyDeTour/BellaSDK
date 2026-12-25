@@ -2,7 +2,7 @@ shader_type spatial;
 // Unshaded disables PBR overhead for maximum 60fps performance.
 render_mode unshaded, cull_back;
 
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D flow_map : hint_default_black;
 uniform sampler2D normal_map : hint_normal;
 uniform sampler2D color_ramp : hint_default_white;
