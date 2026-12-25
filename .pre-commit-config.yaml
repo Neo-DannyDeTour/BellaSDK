@@ -72,10 +72,10 @@ repos:
         pass_filenames: false
 
       - id: check-tools-portability
-        name: Check tools/ for hardcoded author paths
+        name: Check tools/, addons/, and levels/ for hardcoded author paths
         entry: python3 tools/scripts/check_tools_portability.py
         language: system
-        files: ^tools/
+        files: ^(tools|addons|levels)/
         pass_filenames: true
 
       - id: no-tracked-ignored-files
