@@ -168,7 +168,12 @@ func resolve_target(caller: Node, activator: Node3D) -> Node:
 func execute(caller: Node, activator: Node3D) -> void:
 	var targets: Array[Node] = resolve_targets(caller, activator)
 	if targets.is_empty():
-		print("EventStep: Target invalid for path -> ", target_path)
+		var source_name: String = str(caller.name) if is_instance_valid(caller) else "<unknown>"
+		var target_desc: String = "[Activator]" if target_is_activator else str(target_path)
+		push_warning(
+			"EventStep: Source '%s' could not resolve target '%s' for member '%s'."
+			% [source_name, target_desc, method_name]
+		)
 		return
 
 	if method_name.is_empty():
@@ -200,6 +205,15 @@ func _collect_matching_descendants(root: Node, pattern: String, out: Array[Node]
 
 ## Invokes [member method_name] on [param target] with zero or one resolved argument.
 func _execute_method(caller: Node, target: Node, clean_param: String) -> void:
+	if not target.has_method(method_name):
+		var source_name: String = str(caller.name) if is_instance_valid(caller) else "<unknown>"
+		var target_desc: String = "[Activator]" if target_is_activator else str(target_path)
+		push_warning(
+			"EventStep: Source '%s' target '%s' (path '%s') is missing method '%s'."
+			% [source_name, target.name, target_desc, method_name]
+		)
+		return
+
 	print("EventStep: Calling ", method_name, " on ", target.name)
 	var arg_count: int = 0
 	for m: Dictionary in target.get_method_list():
@@ -220,9 +234,29 @@ func _execute_method(caller: Node, target: Node, clean_param: String) -> void:
 
 ## Assigns [member method_name] property on [param target] to resolved [param clean_param].
 func _execute_property(caller: Node, target: Node, clean_param: String) -> void:
+	if not _target_has_property(target, method_name):
+		var source_name: String = str(caller.name) if is_instance_valid(caller) else "<unknown>"
+		var target_desc: String = "[Activator]" if target_is_activator else str(target_path)
+		push_warning(
+			"EventStep: Source '%s' target '%s' (path '%s') is missing property '%s'."
+			% [source_name, target.name, target_desc, method_name]
+		)
+		return
+
 	var resolved_val: Variant = _resolve_parameter(caller, clean_param)
 	print("EventStep: Setting ", method_name, " = ", resolved_val, " on ", target.name)
 	target.set(method_name, resolved_val)
+
+
+## Returns true if [param target] declares a property matching [param prop_name].
+static func _target_has_property(target: Node, prop_name: StringName) -> bool:
+	if not is_instance_valid(target) or prop_name.is_empty():
+		return false
+	for p: Dictionary in target.get_property_list():
+		var raw_name: Variant = p.get("name")
+		if raw_name is String and StringName(str(raw_name)) == prop_name:
+			return true
+	return false
 
 
 ## Converts raw parameter string into [bool], [int], [float], [Node], or [String].

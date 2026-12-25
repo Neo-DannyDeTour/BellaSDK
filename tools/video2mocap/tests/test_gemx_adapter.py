@@ -27,10 +27,23 @@ def _fake_track(tmp_path, C_world):
     K = np.tile(np.array([[1000, 0, 640], [0, 1000, 360], [0, 0, 1.0]]), (T, 1, 1))
     R = np.tile(np.eye(3) @ C_world.T, (T, 1, 1))
     t = np.tile([0, 0, 5.0], (T, 1))
-    np.savez(tmp_path / "motion_raw.npz", joint_names=np.array(sk.names), parents=sk.parents, offsets=sk.offsets,
-             rest_rot=quat.identity((sk.num_joints,)), bvh_local=bvh_local, root_pos=m.root_pos @ C_world.T,
-             fps=30.0, frame_start=10, frame_end=10 + T - 1, track_id=3, kp2d=np.zeros((T, 77, 3)), K=K,
-             cam_R=R, cam_t=t)
+    np.savez(
+        tmp_path / "motion_raw.npz",
+        joint_names=np.array(sk.names),
+        parents=sk.parents,
+        offsets=sk.offsets,
+        rest_rot=quat.identity((sk.num_joints,)),
+        bvh_local=bvh_local,
+        root_pos=m.root_pos @ C_world.T,
+        fps=30.0,
+        frame_start=10,
+        frame_end=10 + T - 1,
+        track_id=3,
+        kp2d=np.zeros((T, 77, 3)),
+        K=K,
+        cam_R=R,
+        cam_t=t,
+    )
     return m
 
 
@@ -45,6 +58,7 @@ def test_load_track_restores_y_up_and_camera(tmp_path, C_world):
     # camera must see the same pixels before and after the world change
     uv_new, _ = cam.project(p)
     from video2mocap.qa.review import Camera
+
     raw = np.load(tmp_path / "motion_raw.npz")
     cam_raw = Camera(raw["K"], raw["cam_R"], raw["cam_t"])
     uv_raw, _ = cam_raw.project(p_ref @ C_world.T)

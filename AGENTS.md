@@ -20,7 +20,7 @@ curl -fsSL "https://github.com/godotengine/godot/releases/download/${VERSION}/SH
 ## 1. Python Environment Setup
 
 Python tool versions are pinned in split requirements files so local environments match CI:
-- `requirements-lint.txt` — pinned `gdtoolkit` (`gdformat` and `gdlint`)
+- `requirements-lint.txt` — pinned `gdtoolkit` (`gdformat` and `gdlint`) and `ruff`
 - `requirements-docs.txt` — pinned `mkdocs` and `mkdocs-material`
 - `requirements.txt` — installs both via `-r`
 
@@ -45,12 +45,12 @@ pip install -r requirements-docs.txt
 
 ### Setup
 
-Install `tools/video2mocap` in editable mode with the `dev` and `video` extras (Python 3.10+, CI uses Python 3.11):
+Install `tools/video2mocap` in editable mode with the `dev` and `video` extras using `constraints-ci.txt` to pin `ruff` and `pytest` to the exact CI versions (Python 3.10+, CI uses Python 3.11):
 
 ```bash
 cd tools/video2mocap
 python -m pip install --upgrade pip
-pip install -e ".[dev,video]"
+pip install -c constraints-ci.txt -e ".[dev,video]"
 ```
 
 ### Lint and Unit Tests
@@ -59,16 +59,18 @@ Run from `tools/video2mocap`:
 
 ```bash
 ruff check .
+ruff format --check .
 pytest
 ```
 
 Notes:
-- `ruff check .` must exit with code `0` and zero lint violations. Do not weaken `tools/video2mocap/pyproject.toml` or add broad `# noqa` suppressions.
+- Both `ruff check .` and `ruff format --check .` must exit with code `0` with zero lint or formatting violations. Do not weaken `tools/video2mocap/pyproject.toml` or add broad `# noqa` suppressions.
+- `tools/video2mocap/constraints-ci.txt` pins `ruff` (kept in exact parity with `requirements-lint.txt` and `.pre-commit-config.yaml`) and `pytest` for deterministic CI runs.
 - Blender-dependent tests are automatically skipped when Blender is not installed on the machine.
 
 ## 2. Pre-commit Hooks & Workflow Validation
 
-`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, and `gitleaks`.
+`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), `ruff-check` and `ruff-format` on `tools/video2mocap/` plus `ruff-check-scripts` (`--select E4,E7,E9,F`) on `.github/scripts/`, `tools/scripts/`, and `test/` pinned to the exact `ruff` version in `requirements-lint.txt`, along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, and `gitleaks`.
 
 Install and enable pre-commit hooks:
 
@@ -97,7 +99,7 @@ Run the full repository formatting and lint check script:
 ./tools/scripts/format_and_lint.sh
 ```
 
-This script verifies that `gdformat` and `gdlint` are installed and match the exact `gdtoolkit` version pinned in `requirements-lint.txt`, then runs:
+This script verifies that `gdformat`, `gdlint`, and `ruff` are installed and match the exact versions pinned in `requirements-lint.txt`, then runs:
 
 ```bash
 # Check GDScript formatting (uses .gdformatrc)
@@ -112,16 +114,19 @@ gdlint .
 # Verify typed Callable.call_deferred() usage
 python3 tools/scripts/check_typed_call_deferred.py
 
+# Lint Python repository and CI scripts
+ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
+
 # Run Python script guardrail unit tests (standard library only)
 python3 -m unittest discover -s test -p "test_*.py" -v
 
-# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, gitleaks, etc.)
+# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, ruff, gitleaks, etc.)
 pre-commit run --all-files
 ```
 
 Notes:
 - Formatting and lint rules are configured in `.gdformatrc` and `.gdlintrc`. Do not weaken rules or remove `exclude: ^addons/`.
-- When updating the `gdtoolkit` pin, update both `requirements-lint.txt` and `.pre-commit-config.yaml` together (enforced by CI).
+- When updating the `gdtoolkit` or `ruff` pin, update `requirements-lint.txt`, `.pre-commit-config.yaml`, and (for `ruff`) `tools/video2mocap/constraints-ci.txt` together (enforced by CI).
 
 ## 4. Headless GUT Unit Tests (CI: `code-quality.yml` -> `unit-tests`)
 
