@@ -2,6 +2,9 @@
 class_name AccessibilityDisplayUISection
 extends GridContainer
 
+## Emitted when the staged UI scale diverges from or matches the active scale.
+signal staged_ui_scale_changed(has_changes: bool)
+
 # --------------------------------------
 # CONSTANTS
 # --------------------------------------
@@ -57,12 +60,22 @@ const DEFAULT_FONT_SCALE: float = 1.0
 ## Text input for manual typography font scaling factor entry.
 @onready var font_scale_input: LineEdit = get_node_or_null("%Font_ScaleLine")
 
+## Staged UI scale factor awaiting explicit Apply confirmation (-1.0 when clean).
+var _staged_ui_scale: float = -1.0
+
 
 ## Lifecycle initialization registering typography options and bindings.
 func _ready() -> void:
 	print("UI: Initializing Display & UI Section.")
 	_populate_dropdowns()
 	_connect_signals()
+
+
+## Disconnects live settings listeners when removed from the scene tree.
+func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
 
 ## Populates [OptionButton] items for typography fonts.
@@ -99,11 +112,11 @@ func _connect_signals() -> void:
 		"ui_scale",
 		0.5,
 		2.5,
-		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
 		"Settings",
 		false,
 		0.0,
-		_apply_ui_scale
+		_on_ui_scale_staged
 	)
 	SettingsSliderBinder.bind_slider(
 		font_scale_slider,
@@ -121,6 +134,10 @@ func _connect_signals() -> void:
 	if is_instance_valid(font_option):
 		font_option.item_selected.connect(_on_font_selected)
 
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+
 
 ## Reads display, UI, and FOV preferences from [GlobalSettings] silently.
 func load_settings() -> void:
@@ -135,18 +152,62 @@ func load_settings() -> void:
 		sprint_fov_checkbox.set_pressed_no_signal(disable_sprint)
 	apply_current_fov_to_preview()
 
-	SettingsSliderBinder.load_slider(
-		ui_scale_slider, ui_scale_input, "ui_scale", DEFAULT_UI_SCALE, "Settings"
-	)
+	_staged_ui_scale = -1.0
+	var active_ui_scale: float = _get_active_ui_scale()
+	if is_instance_valid(ui_scale_slider):
+		ui_scale_slider.set_value_no_signal(active_ui_scale)
+		if is_instance_valid(ui_scale_input):
+			ui_scale_input.text = SettingsSliderBinder.format_value(active_ui_scale, false, 0.0)
+	staged_ui_scale_changed.emit(false)
+
 	SettingsSliderBinder.load_slider(
 		font_scale_slider, font_scale_input, "font_scale", DEFAULT_FONT_SCALE, "Settings"
 	)
 
 	if is_instance_valid(font_option):
 		var saved_font_idx: int = GlobalSettings.get_setting_int(
-			"Settings", "font_mode", DEFAULT_FONT_MODE
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FONT_MODE,
+			SettingsSchema.DEFAULT_FONT_MODE
 		)
-		font_option.selected = saved_font_idx
+		if saved_font_idx >= 0 and saved_font_idx < font_option.get_item_count():
+			font_option.select(saved_font_idx)
+
+
+## Returns true if a staged UI scale change is awaiting Apply confirmation.
+func has_staged_changes() -> bool:
+	return _staged_ui_scale > 0.0
+
+
+## Returns staged display changes dictionary for [GraphicsManager] transactions.
+func get_staged_display_changes() -> Dictionary:
+	if _staged_ui_scale > 0.0:
+		return {"ui_scale": _staged_ui_scale}
+	return {}
+
+
+## Discards staged UI scale changes and resyncs slider and text box to active scale.
+func discard_staged_changes() -> void:
+	if not has_staged_changes():
+		return
+	_staged_ui_scale = -1.0
+	var active_ui_scale: float = _get_active_ui_scale()
+	if is_instance_valid(ui_scale_slider):
+		ui_scale_slider.set_value_no_signal(active_ui_scale)
+	if is_instance_valid(ui_scale_input):
+		ui_scale_input.text = SettingsSliderBinder.format_value(active_ui_scale, false, 0.0)
+	staged_ui_scale_changed.emit(false)
+
+
+## Reads the active UI scale from [GraphicsManager] with fallback to [GlobalSettings].
+func _get_active_ui_scale() -> float:
+	var raw: Variant = GraphicsManager.get_setting("ui_scale", null)
+	if raw is float:
+		return raw
+	if raw is int:
+		var i_val: int = raw
+		return float(i_val)
+	return GlobalSettings.get_setting_float("Settings", "ui_scale", DEFAULT_UI_SCALE)
 
 
 ## Handles slider and typed FOV adjustments.
@@ -201,21 +262,49 @@ func apply_current_fov_to_preview() -> void:
 			cam.fov = fov_slider.value
 
 
-## Adjusts window content scaling factor for user interface elements.
-func _apply_ui_scale(scale_val: float) -> void:
-	print("Engine: Applying UI Scale adjustments: ", scale_val)
-	get_window().content_scale_factor = scale_val
+## Stages UI scale adjustments for transactional Apply with 15-second revert protection.
+func _on_ui_scale_staged(scale_val: float) -> void:
+	var clamped: float = clampf(scale_val, 0.5, 2.5)
+	var active_scale: float = _get_active_ui_scale()
+	if is_equal_approx(clamped, active_scale):
+		_staged_ui_scale = -1.0
+		staged_ui_scale_changed.emit(false)
+	else:
+		_staged_ui_scale = clamped
+		staged_ui_scale_changed.emit(true)
 
 
 ## Handles font override selection changes from the dropdown menu.
 func _on_font_selected(index: int) -> void:
-	var current: int = GlobalSettings.get_setting_int("Settings", "font_mode", DEFAULT_FONT_MODE)
+	var current: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_SETTINGS,
+		SettingsSchema.KEY_FONT_MODE,
+		SettingsSchema.DEFAULT_FONT_MODE
+	)
 	if current == index:
 		return
 
 	print("UI: Player selected font dropdown index: ", index)
-	GlobalSettings.save_setting("Settings", "font_mode", index)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_SETTINGS, SettingsSchema.KEY_FONT_MODE, index
+	)
 	_apply_font_settings()
+
+
+## Synchronizes typography dropdowns when updated from another panel or console.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section != SettingsSchema.SECTION_SETTINGS or key != SettingsSchema.KEY_FONT_MODE:
+		return
+	if not (value is int or value is float):
+		return
+	var font_idx: int = int(value)
+	if (
+		is_instance_valid(font_option)
+		and font_idx >= 0
+		and font_idx < font_option.get_item_count()
+		and font_option.selected != font_idx
+	):
+		font_option.select(font_idx)
 
 
 ## Broadcasts font override mode changes across the [Events] bus.
@@ -238,34 +327,10 @@ func _apply_font_scale_settings(scale_val: float) -> void:
 	Events.font_scale_changed.emit(scale_val)
 
 
-## Updates the font sizes across common [Control] types using active theme.
+## Updates the font sizes across standard [Control] types via [Events].
 func apply_font_scale_to_theme(scale_factor: float) -> void:
 	print("UI: Rescaling base theme font sizes with factor: ", scale_factor)
-	var target_theme: Theme = theme
-	if not is_instance_valid(target_theme):
-		target_theme = ThemeDB.get_project_theme()
-	if not is_instance_valid(target_theme):
-		target_theme = ThemeDB.get_default_theme()
-	if not is_instance_valid(target_theme):
-		push_warning("UI: No valid Theme found to scale.")
+	if is_instance_valid(Events):
+		Events.apply_font_scale_to_active_themes(scale_factor, theme)
 		return
-
-	var base_default_int: int = 16
-	if BASE_FONT_SIZES.has("default"):
-		var raw_default: Variant = BASE_FONT_SIZES["default"]
-		if raw_default is int:
-			base_default_int = raw_default
-	var base_default: float = float(base_default_int)
-	var def_size: int = roundi(base_default * scale_factor)
-	target_theme.default_font_size = def_size
-
-	for type_name: String in BASE_FONT_SIZES:
-		if type_name == "default":
-			continue
-		var raw_size: Variant = BASE_FONT_SIZES[type_name]
-		var base_size_int: int = 14
-		if raw_size is int:
-			base_size_int = raw_size
-		var base_size: float = float(base_size_int)
-		var new_size: int = roundi(base_size * scale_factor)
-		target_theme.set_font_size("font_size", type_name, new_size)
+	push_warning("UI: Events autoload unavailable for font scaling.")

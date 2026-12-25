@@ -10,6 +10,7 @@ var _saved_mouse_sensitivity: float = 1.0
 var _saved_invert_y: bool = false
 var _saved_aim_assist_amount: float = 0.5
 var _saved_vibration_strength: float = 1.0
+var _saved_font_mode: int = 0
 
 
 ## Captures mutable GlobalSettings keys before each test.
@@ -26,6 +27,11 @@ func before_each() -> void:
 	_saved_vibration_strength = GlobalSettings.get_setting_float(
 		"Gameplay", "vibration_strength", 1.0
 	)
+	_saved_font_mode = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_SETTINGS,
+		SettingsSchema.KEY_FONT_MODE,
+		SettingsSchema.DEFAULT_FONT_MODE
+	)
 
 
 ## Restores mutable GlobalSettings keys after each test.
@@ -36,6 +42,9 @@ func after_each() -> void:
 	GlobalSettings.save_setting("Controls", "invert_y", _saved_invert_y)
 	GlobalSettings.save_setting("Gameplay", "aim_assist_amount", _saved_aim_assist_amount)
 	GlobalSettings.save_setting("Gameplay", "vibration_strength", _saved_vibration_strength)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_SETTINGS, SettingsSchema.KEY_FONT_MODE, _saved_font_mode
+	)
 
 
 ## Verifies integer, one-decimal (step 0.1), and two-decimal formatting rules.
@@ -531,3 +540,384 @@ func test_shared_input_controls_throttled_global() -> void:
 	assert_false(aim_slider.editable)
 	assert_false(aim_input.editable)
 	assert_eq(GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1), 0)
+
+
+## Verifies SettingsSchema registers canonical Settings/font_mode constants and metadata.
+func test_settings_schema_registers_font_mode() -> void:
+	assert_eq(SettingsSchema.KEY_FONT_MODE, "font_mode")
+	assert_eq(SettingsSchema.DEFAULT_FONT_MODE, 0)
+	var def: SettingsSchema.SettingDef = SettingsSchema.get_definition(
+		SettingsSchema.SECTION_SETTINGS, SettingsSchema.KEY_FONT_MODE
+	)
+	assert_not_null(def)
+	assert_eq(def.section, SettingsSchema.SECTION_SETTINGS)
+	assert_eq(def.key, SettingsSchema.KEY_FONT_MODE)
+	assert_eq(def.default_value, 0)
+	assert_eq(def.value_type, TYPE_INT)
+
+
+## Builds a container with the 5 shared input widgets and returns them in a dictionary.
+func _build_shared_input_rig(root: Node) -> Dictionary:
+	var mouse_slider: HSlider = HSlider.new()
+	var mouse_input: LineEdit = LineEdit.new()
+	var aim_slider: HSlider = HSlider.new()
+	var aim_input: LineEdit = LineEdit.new()
+	var vib_slider: HSlider = HSlider.new()
+	var vib_input: LineEdit = LineEdit.new()
+	var invert_y: CheckButton = CheckButton.new()
+	var off_btn: Button = Button.new()
+	var mid_btn: Button = Button.new()
+	var full_btn: Button = Button.new()
+	mouse_slider.step = 0.05
+	aim_slider.step = 0.05
+	vib_slider.step = 0.05
+	off_btn.toggle_mode = true
+	mid_btn.toggle_mode = true
+	full_btn.toggle_mode = true
+	for ctrl: Control in [
+		mouse_slider,
+		mouse_input,
+		aim_slider,
+		aim_input,
+		vib_slider,
+		vib_input,
+		invert_y,
+		off_btn,
+		mid_btn,
+		full_btn,
+	]:
+		root.add_child(ctrl)
+	return {
+		"sliders": [mouse_slider, aim_slider, vib_slider] as Array[HSlider],
+		"inputs": [mouse_input, aim_input, vib_input] as Array[LineEdit],
+		"invert_y": invert_y,
+		"aim_buttons": [off_btn, mid_btn, full_btn] as Array[Button],
+	}
+
+
+## Verifies bidirectional live sync across both commit modes and external saves without loops.
+func test_shared_input_controls_cross_tab_sync_and_no_loops() -> void:
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_MOUSE_SENSITIVITY, 1.0
+	)
+	GlobalSettings.save_setting(SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_INVERT_Y, false)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AIM_ASSIST_MODE, 1
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AIM_ASSIST_AMOUNT, 0.5
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_VIBRATION_STRENGTH, 1.0
+	)
+
+	var root_a: Control = Control.new()
+	var root_b: Control = Control.new()
+	add_child_autofree(root_a)
+	add_child_autofree(root_b)
+	var rig_a: Dictionary = _build_shared_input_rig(root_a)
+	var rig_b: Dictionary = _build_shared_input_rig(root_b)
+
+	var sliders_a: Array[HSlider] = rig_a["sliders"]
+	var inputs_a: Array[LineEdit] = rig_a["inputs"]
+	var invert_a: CheckButton = rig_a["invert_y"]
+	var buttons_a: Array[Button] = rig_a["aim_buttons"]
+
+	var sliders_b: Array[HSlider] = rig_b["sliders"]
+	var inputs_b: Array[LineEdit] = rig_b["inputs"]
+	var invert_b: CheckButton = rig_b["invert_y"]
+	var buttons_b: Array[Button] = rig_b["aim_buttons"]
+
+	SettingsControlHelpers.bind_shared_input_controls(
+		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
+		get_tree(),
+		sliders_a,
+		inputs_a,
+		invert_a,
+		buttons_a,
+		false
+	)
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), sliders_a, inputs_a, invert_a, buttons_a
+	)
+
+	SettingsControlHelpers.bind_shared_input_controls(
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		get_tree(),
+		sliders_b,
+		inputs_b,
+		invert_b,
+		buttons_b,
+		true
+	)
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), sliders_b, inputs_b, invert_b, buttons_b
+	)
+
+	var emission_count: Array[int] = [0]
+	var counter_cb: Callable = func(_s: String, _k: String, _v: Variant) -> void:
+		emission_count[0] += 1
+	GlobalSettings.setting_changed.connect(counter_cb)
+
+	# Tab A (LIVE_DRAG_SAVE_GLOBAL) -> Tab B (THROTTLED_GLOBAL): mouse_sensitivity
+	emission_count[0] = 0
+	sliders_a[0].value = 2.25
+	sliders_a[0].drag_ended.emit(true)
+	assert_almost_eq(sliders_b[0].value, 2.25, 0.001)
+	assert_eq(inputs_b[0].text, "2.25")
+	assert_eq(emission_count[0], 1)
+
+	# Tab B -> Tab A: aim_assist_amount & vibration_strength
+	emission_count[0] = 0
+	sliders_b[1].value = 0.85
+	assert_almost_eq(sliders_a[1].value, 0.85, 0.001)
+	assert_eq(inputs_a[1].text, "0.85")
+	assert_eq(emission_count[0], 1)
+
+	emission_count[0] = 0
+	sliders_b[2].value = 1.6
+	assert_almost_eq(sliders_a[2].value, 1.6, 0.001)
+	assert_eq(inputs_a[2].text, "1.60")
+	assert_eq(emission_count[0], 1)
+
+	# Tab A -> Tab B: invert_y
+	emission_count[0] = 0
+	invert_a.toggled.emit(true)
+	assert_true(invert_b.button_pressed)
+	assert_eq(emission_count[0], 1)
+
+	# Tab B -> Tab A: invert_y
+	emission_count[0] = 0
+	invert_b.toggled.emit(false)
+	assert_false(invert_a.button_pressed)
+	assert_eq(emission_count[0], 1)
+
+	# Tab A -> Tab B: aim_assist_mode = 0 disables slider & input on both tabs.
+	buttons_a[0].pressed.emit()
+	assert_true(buttons_a[0].button_pressed)
+	assert_true(buttons_b[0].button_pressed)
+	assert_false(buttons_b[1].button_pressed)
+	assert_false(buttons_b[2].button_pressed)
+	assert_false(sliders_a[1].editable)
+	assert_false(inputs_a[1].editable)
+	assert_false(sliders_b[1].editable)
+	assert_false(inputs_b[1].editable)
+
+	# Tab B -> Tab A: aim_assist_mode = 2 re-enables slider & input on both tabs.
+	buttons_b[2].pressed.emit()
+	assert_true(buttons_a[2].button_pressed)
+	assert_false(buttons_a[0].button_pressed)
+	assert_true(sliders_a[1].editable)
+	assert_true(inputs_a[1].editable)
+	assert_true(sliders_b[1].editable)
+	assert_true(inputs_b[1].editable)
+
+	# External console update syncs both tabs immediately with no duplicate saves.
+	emission_count[0] = 0
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_MOUSE_SENSITIVITY, 3.5
+	)
+	assert_almost_eq(sliders_a[0].value, 3.5, 0.001)
+	assert_eq(inputs_a[0].text, "3.50")
+	assert_almost_eq(sliders_b[0].value, 3.5, 0.001)
+	assert_eq(inputs_b[0].text, "3.50")
+	assert_eq(emission_count[0], 1)
+
+	GlobalSettings.setting_changed.disconnect(counter_cb)
+
+
+## Verifies focused LineEdit text is not overwritten by external setting_changed notifications.
+func test_slider_binder_guards_focused_line_edit() -> void:
+	var slider: HSlider = HSlider.new()
+	var line: LineEdit = LineEdit.new()
+	add_child_autofree(slider)
+	add_child_autofree(line)
+
+	var key: String = "focused_guard_test_val"
+	GlobalSettings.save_setting(TEST_SECTION, key, 1.0)
+	SettingsSliderBinder.bind_slider(
+		slider, line, key, 0.0, 5.0, SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL, TEST_SECTION
+	)
+	SettingsSliderBinder.load_slider(slider, line, key, 1.0, TEST_SECTION)
+
+	line.grab_focus()
+	line.text = "2.7"
+	assert_true(line.has_focus())
+
+	GlobalSettings.save_setting(TEST_SECTION, key, 4.0)
+	assert_almost_eq(slider.value, 4.0, 0.001)
+	assert_eq(line.text, "2.7")
+	line.release_focus()
+
+
+## Verifies font_mode loads in SubsAudio and syncs bidirectionally with DisplayUI without loops.
+func test_font_mode_loads_and_syncs_across_display_and_subs_sections() -> void:
+	GlobalSettings.save_setting(SettingsSchema.SECTION_SETTINGS, SettingsSchema.KEY_FONT_MODE, 2)
+
+	var display_sec: AccessibilityDisplayUISection = AccessibilityDisplayUISection.new()
+	var font_opt_1: OptionButton = OptionButton.new()
+	font_opt_1.name = "FontOption"
+	display_sec.add_child(font_opt_1)
+	font_opt_1.owner = display_sec
+	font_opt_1.unique_name_in_owner = true
+
+	var subs_sec: AccessibilitySubsAudioSection = AccessibilitySubsAudioSection.new()
+	var font_opt_2: OptionButton = OptionButton.new()
+	font_opt_2.name = "FontOption2"
+	subs_sec.add_child(font_opt_2)
+	font_opt_2.owner = subs_sec
+	font_opt_2.unique_name_in_owner = true
+
+	add_child_autofree(display_sec)
+	add_child_autofree(subs_sec)
+	display_sec.load_settings()
+
+	assert_eq(display_sec.font_option.selected, 2)
+	assert_eq(subs_sec.font_option_2.selected, 2)
+
+	var emission_count: Array[int] = [0]
+	var counter_cb: Callable = func(_s: String, _k: String, _v: Variant) -> void:
+		emission_count[0] += 1
+	GlobalSettings.setting_changed.connect(counter_cb)
+
+	# DisplayUI -> SubsAudio
+	emission_count[0] = 0
+	display_sec.font_option.select(3)
+	display_sec.font_option.item_selected.emit(3)
+	assert_eq(subs_sec.font_option_2.selected, 3)
+	assert_eq(emission_count[0], 1)
+
+	# SubsAudio -> DisplayUI
+	emission_count[0] = 0
+	subs_sec.font_option_2.select(1)
+	subs_sec.font_option_2.item_selected.emit(1)
+	assert_eq(display_sec.font_option.selected, 1)
+	assert_eq(emission_count[0], 1)
+
+	# External save updates both silently
+	emission_count[0] = 0
+	GlobalSettings.save_setting(SettingsSchema.SECTION_SETTINGS, SettingsSchema.KEY_FONT_MODE, 4)
+	assert_eq(display_sec.font_option.selected, 4)
+	assert_eq(subs_sec.font_option_2.selected, 4)
+	assert_eq(emission_count[0], 1)
+
+	GlobalSettings.setting_changed.disconnect(counter_cb)
+
+
+## Verifies freeing panels and sections leaves no dangling GlobalSettings.setting_changed listeners.
+func test_freeing_panels_leaves_no_dangling_setting_changed_connections() -> void:
+	var baseline_count: int = GlobalSettings.setting_changed.get_connections().size()
+
+	# 1. AccessibilityDisplayUISection
+	var display_sec: AccessibilityDisplayUISection = AccessibilityDisplayUISection.new()
+	var font_opt_1: OptionButton = OptionButton.new()
+	font_opt_1.name = "FontOption"
+	display_sec.add_child(font_opt_1)
+	font_opt_1.owner = display_sec
+	font_opt_1.unique_name_in_owner = true
+	add_child(display_sec)
+	assert_gt(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
+	remove_child(display_sec)
+	display_sec.free()
+	assert_eq(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
+
+	# 2. AccessibilitySubsAudioSection
+	var subs_sec: AccessibilitySubsAudioSection = AccessibilitySubsAudioSection.new()
+	var font_opt_2: OptionButton = OptionButton.new()
+	font_opt_2.name = "FontOption2"
+	subs_sec.add_child(font_opt_2)
+	font_opt_2.owner = subs_sec
+	font_opt_2.unique_name_in_owner = true
+	add_child(subs_sec)
+	assert_gt(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
+	remove_child(subs_sec)
+	subs_sec.free()
+	assert_eq(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
+
+	# 3. AccessibilityControlsSection
+	var controls_sec: AccessibilityControlsSection = AccessibilityControlsSection.new()
+	var ctrl_nodes: Dictionary[String, Control] = {
+		"MouseSensitivitySlider": HSlider.new(),
+		"MouseSensitivityLine": LineEdit.new(),
+		"InvertYToggle": CheckButton.new(),
+		"AimAssistOffButton": Button.new(),
+		"AimAssistMidButton": Button.new(),
+		"AimAssistFullButton": Button.new(),
+		"AimAssistSlider": HSlider.new(),
+		"AimAssistLine": LineEdit.new(),
+		"VibrationSlider": HSlider.new(),
+		"VibrationLine": LineEdit.new(),
+		"InfiniteSwimToggle": CheckButton.new(),
+		"InfiniteAmmoToggle": CheckButton.new(),
+	}
+	for node_name: String in ctrl_nodes.keys():
+		var ctrl: Control = ctrl_nodes[node_name]
+		ctrl.name = node_name
+		controls_sec.add_child(ctrl)
+		ctrl.owner = controls_sec
+		ctrl.unique_name_in_owner = true
+	add_child(controls_sec)
+	assert_gt(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
+	remove_child(controls_sec)
+	controls_sec.free()
+	assert_eq(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
+
+	# 4. ControlsPanel (via scene)
+	var controls_panel_scene: PackedScene = load("res://ui/controls_panel.tscn") as PackedScene
+	if is_instance_valid(controls_panel_scene):
+		var panel: Node = controls_panel_scene.instantiate()
+		add_child(panel)
+		assert_gt(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
+		remove_child(panel)
+		panel.free()
+		assert_eq(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
+
+
+## Verifies reset_shared_input_controls restores defaults and emits aim assist signals.
+func test_reset_shared_input_controls() -> void:
+	GlobalSettings.save_setting("Controls", "mouse_sensitivity", 3.5)
+	GlobalSettings.save_setting("Controls", "invert_y", true)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", 0)
+	GlobalSettings.save_setting("Gameplay", "aim_assist", false)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_amount", 0.15)
+	GlobalSettings.save_setting("Gameplay", "vibration_strength", 0.25)
+
+	var received_modes: Array[int] = []
+	var received_amounts: Array[float] = []
+	var on_mode: Callable = func(m: int) -> void: received_modes.append(m)
+	var on_amount: Callable = func(a: float) -> void: received_amounts.append(a)
+	Events.aim_assist_mode_changed.connect(on_mode)
+	Events.aim_assist_amount_changed.connect(on_amount)
+
+	SettingsControlHelpers.reset_shared_input_controls(get_tree())
+
+	Events.aim_assist_mode_changed.disconnect(on_mode)
+	Events.aim_assist_amount_changed.disconnect(on_amount)
+
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", -1.0),
+		SettingsSchema.DEFAULT_MOUSE_SENSITIVITY,
+		0.001
+	)
+	assert_eq(
+		GlobalSettings.get_setting_bool("Controls", "invert_y", true),
+		SettingsSchema.DEFAULT_INVERT_Y
+	)
+	assert_eq(
+		GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1),
+		SettingsSchema.DEFAULT_AIM_ASSIST_MODE
+	)
+	assert_true(GlobalSettings.get_setting_bool("Gameplay", "aim_assist", false))
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "aim_assist_amount", -1.0),
+		SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT,
+		0.001
+	)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0),
+		SettingsSchema.DEFAULT_VIBRATION_STRENGTH,
+		0.001
+	)
+	assert_eq(received_modes, [SettingsSchema.DEFAULT_AIM_ASSIST_MODE])
+	assert_eq(received_amounts.size(), 1)
+	assert_almost_eq(received_amounts[0], SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT, 0.001)
