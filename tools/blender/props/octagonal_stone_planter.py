@@ -1,8 +1,8 @@
 """Procedural Octagonal Stone Planter (Stepped Plinth + Relief Panels + White Collar, 0.52m tall).
 
 References:
-    /home/dkd/Desktop/Refs/IMG_20261125_161224.jpg
-    /home/dkd/Desktop/Refs/IMG_20261125_163802.jpg
+    refs/IMG_20261125_161224.jpg
+    refs/IMG_20261125_163802.jpg
 
 Run headless:
     python3 tools/blender/run.py tools/blender/props/octagonal_stone_planter.py
@@ -25,8 +25,8 @@ if str(REPO_ROOT) not in sys.path:
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / "octagonal_stone_planter"
 SLUG: str = "octagonal_stone_planter"
 REF_IMAGES: list[str] = [
-    "/home/dkd/Desktop/Refs/IMG_20261125_161224.jpg",
-    "/home/dkd/Desktop/Refs/IMG_20261125_163802.jpg",
+    "refs/IMG_20261125_161224.jpg",
+    "refs/IMG_20261125_163802.jpg",
 ]
 PROCESS_PBR: Path = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
 

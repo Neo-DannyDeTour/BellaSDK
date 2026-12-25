@@ -1,8 +1,8 @@
 """Procedural Double Metal Industrial Locker (1.90m H).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-37_3.png
-- /home/dkd/Downloads/hl2_refs/2026-11-01_13-40.png
+- hl2_refs/2026-10-30_18-37_3.png
+- hl2_refs/2026-11-01_13-40.png
 
 Features:
 - Grounded recessed steel plinth with front intake vent grille (min_y = 0)
@@ -38,7 +38,7 @@ ALBEDO_PATH: Path = TEX_DIR / f"{PROP_SLUG}_albedo.png"
 NORMAL_PATH: Path = TEX_DIR / f"{PROP_SLUG}_normal.png"
 ORM_PATH: Path = TEX_DIR / f"{PROP_SLUG}_orm.png"
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-37_3.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-37_3.png"
 TARGET_HEIGHT_M: float = 1.90
 TRI_BUDGET: int = 1600
 

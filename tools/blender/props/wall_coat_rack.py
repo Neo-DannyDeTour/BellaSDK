@@ -1,6 +1,6 @@
 """Procedural Wall Coat Rack with Wooden Hat Shelf, Angled Brackets & Cast Hooks (0.34m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-30_3.png:
+Matches reference hl2_refs/2026-10-30_18-30_3.png:
 - Grounded min_y = 0.0 (bottom of bracket mounting straps in Godot Y)
 - 1.25m wide x 0.34m tall x ~0.30m deep
 - 3 longitudinal slatted wooden hat-shelf boards + rear mounting batten
@@ -34,7 +34,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / f"{SLUG}_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / f"{SLUG}_normal.png"
 ORM_PATH: Path = ASSET_DIR / f"{SLUG}_orm.png"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-30_3.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-30_3.png"
 
 MAT_WOOD_A: Path = REPO_ROOT / "assets" / "materials" / "roof_truss_timber" / "textures"
 MAT_WOOD_B: Path = REPO_ROOT / "assets" / "materials" / "dark_varnished_planks" / "textures"

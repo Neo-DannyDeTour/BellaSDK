@@ -4,15 +4,28 @@ Generates game-ready GLB models + asset_manifest.json with clean UVs, exact
 game_test.tscn dimensions, and separate rotating sub-meshes for the Hand Winch.
 """
 
+import argparse
 import json
 import math
 import os
+import sys
+from pathlib import Path
+
 import bpy
 import bmesh
 from mathutils import Matrix, Vector
 
+_REPO_HINT = Path(__file__).resolve().parents[3]
+if str(_REPO_HINT) not in sys.path:
+    sys.path.insert(0, str(_REPO_HINT))
 
-PROJECT_ROOT = "/home/dkd/Documents/BellaSDK"
+from tools.blender.common.paths import (  # noqa: E402
+    REPO_ROOT,
+    parse_blender_cli_args,
+    resolve_output_dir,
+)
+
+PROJECT_ROOT: Path = REPO_ROOT
 
 
 def clear_scene() -> None:
@@ -29,13 +42,13 @@ def make_pbr_material(name: str, albedo_rel: str, orm_rel: str, normal_rel: str)
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
 
-    albedo_path = os.path.join(PROJECT_ROOT, albedo_rel)
+    albedo_path = str(PROJECT_ROOT / albedo_rel)
     if os.path.isfile(albedo_path):
         tex_a = nt.nodes.new("ShaderNodeTexImage")
         tex_a.image = bpy.data.images.load(albedo_path, check_existing=True)
         nt.links.new(tex_a.outputs["Color"], bsdf.inputs["Base Color"])
 
-    orm_path = os.path.join(PROJECT_ROOT, orm_rel)
+    orm_path = str(PROJECT_ROOT / orm_rel)
     if os.path.isfile(orm_path):
         tex_orm = nt.nodes.new("ShaderNodeTexImage")
         tex_orm.image = bpy.data.images.load(orm_path, check_existing=True)
@@ -45,7 +58,7 @@ def make_pbr_material(name: str, albedo_rel: str, orm_rel: str, normal_rel: str)
         nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
         nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
 
-    norm_path = os.path.join(PROJECT_ROOT, normal_rel)
+    norm_path = str(PROJECT_ROOT / normal_rel)
     if os.path.isfile(norm_path):
         tex_n = nt.nodes.new("ShaderNodeTexImage")
         tex_n.image = bpy.data.images.load(norm_path, check_existing=True)
@@ -180,10 +193,12 @@ def export_glb_and_manifest(
     collision_hint: str,
     layer: str,
     materials_used: list[str],
+    output_root: Path | None = None,
 ) -> None:
-    out_dir = os.path.join(PROJECT_ROOT, "assets", "models", slug)
-    os.makedirs(out_dir, exist_ok=True)
-    glb_path = os.path.join(out_dir, f"{slug}.glb")
+    base_dir = output_root if output_root is not None else (PROJECT_ROOT / "assets" / "models")
+    out_dir = base_dir / slug
+    out_dir.mkdir(parents=True, exist_ok=True)
+    glb_path = str(out_dir / f"{slug}.glb")
 
     bpy.ops.object.select_all(action="DESELECT")
     total_tris = 0
@@ -235,7 +250,7 @@ def export_glb_and_manifest(
         "materials": materials_used,
         "submeshes": [o.name for o in objects],
     }
-    manifest_path = os.path.join(out_dir, "asset_manifest.json")
+    manifest_path = out_dir / "asset_manifest.json"
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
     print(f"Exported {slug}: {total_tris} tris, dims(Godot)={manifest['dimensions_m']} -> {glb_path}")
@@ -244,7 +259,7 @@ def export_glb_and_manifest(
 # ---------------------------------------------------------------------------
 # 1. RAIL BEAM (1.0m x 0.30m x 0.30m in Godot; scalable along X)
 # ---------------------------------------------------------------------------
-def build_rail_beam() -> None:
+def build_rail_beam(output_root: Path | None = None) -> None:
     clear_scene()
     mat_steel, _ = make_materials()
 
@@ -302,13 +317,14 @@ def build_rail_beam() -> None:
         collision_hint="BoxShape3D",
         layer="Layer 1 Environment",
         materials_used=["res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres"],
+        output_root=output_root,
     )
 
 
 # ---------------------------------------------------------------------------
 # 2. MOVING PLATFORM (Godot: X=1.31m travel, Y=0.30m height, Z=2.30m width)
 # ---------------------------------------------------------------------------
-def build_moving_platform() -> None:
+def build_moving_platform(output_root: Path | None = None) -> None:
     clear_scene()
     mat_steel, mat_enamel = make_materials()
 
@@ -392,13 +408,14 @@ def build_moving_platform() -> None:
             "res://assets/materials/industrial_enamel_iron/industrial_enamel_iron.tres",
             "res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres",
         ],
+        output_root=output_root,
     )
 
 
 # ---------------------------------------------------------------------------
 # 3. HAND WINCH / WINDLASS (Godot: ~1.05m tall, base at Y=0, separate Drum & Crank)
 # ---------------------------------------------------------------------------
-def build_hand_winch() -> None:
+def build_hand_winch(output_root: Path | None = None) -> None:
     clear_scene()
     mat_steel, mat_enamel = make_materials()
 
@@ -521,10 +538,29 @@ def build_hand_winch() -> None:
             "res://assets/materials/industrial_enamel_iron/industrial_enamel_iron.tres",
             "res://assets/materials/rail_weathered_steel/rail_weathered_steel.tres",
         ],
+        output_root=output_root,
     )
 
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Generate rail_beam, moving_platform, and hand_winch GLBs and manifests."
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Base output directory for generated asset folders (default: <repo_root>/assets/models).",
+    )
+    return parser.parse_args(parse_blender_cli_args(argv))
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    output_root = resolve_output_dir(Path("assets") / "models", args.output_dir)
+    build_rail_beam(output_root=output_root)
+    build_moving_platform(output_root=output_root)
+    build_hand_winch(output_root=output_root)
+
+
 if __name__ == "__main__":
-    build_rail_beam()
-    build_moving_platform()
-    build_hand_winch()
+    main()

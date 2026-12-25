@@ -1,6 +1,6 @@
 """Procedural Post-Soviet Courtyard Carpet-Beating / Drying Frame (2.10m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-29_2.png:
+Matches reference hl2_refs/2026-10-30_18-29_2.png:
 - 4 grounded tubular steel vertical posts (2.40m span x 0.90m depth x 2.10m H)
 - Twin upper longitudinal horizontal steel rails + 4 transverse overhead cross-rungs
 - Lower twin rungs on each end frame + angled corner side gusset braces
@@ -30,7 +30,7 @@ from tools.blender.common.street_prop import (  # noqa: E402
     ry,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-29_2.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-29_2.png"
 
 
 def _add_strut(b: Builder, p0, p1, radius: float, segs: int, region: int) -> None:
