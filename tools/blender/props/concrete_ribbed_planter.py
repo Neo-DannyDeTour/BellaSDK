@@ -1,6 +1,6 @@
 """Procedural Concrete Ribbed Street Planter (Chamfered Square, 0.48m tall).
 
-Reference: /home/dkd/Desktop/Refs/IMG_20261125_160414.jpg
+Reference: refs/IMG_20261125_160414.jpg
 
 Run headless:
     python3 tools/blender/run.py tools/blender/props/concrete_ribbed_planter.py
@@ -16,14 +16,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT: Path = Path(__file__).resolve().parents[3]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+_REPO_HINT: Path = Path(__file__).resolve().parents[3]
+if str(_REPO_HINT) not in sys.path:
+    sys.path.insert(0, str(_REPO_HINT))
+
+from tools.blender.common.paths import REPO_ROOT, resolve_ref_path  # noqa: E402
 
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / "concrete_ribbed_planter"
 SLUG: str = "concrete_ribbed_planter"
-REF_IMAGE: str = "/home/dkd/Desktop/Refs/IMG_20261125_160414.jpg"
-SOIL_REF_IMAGE: Path = Path("/home/dkd/Desktop/Refs/IMG_20261125_161224.jpg")
+REF_IMAGE: str = "refs/IMG_20261125_160414.jpg"
+SOIL_REF_LABEL: str = "refs/IMG_20261125_161224.jpg"
 PROCESS_PBR: Path = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
 
 MAT_WEATHERED: Path = REPO_ROOT / "assets" / "materials" / "weathered_concrete" / "textures"
@@ -148,18 +150,88 @@ def _dilate_uv_islands(arr: Any, mask: Any, iterations: int = 14) -> Any:
     return out
 
 
+def _synthesize_procedural_soil_rgb(width: int, height: int) -> Any:
+    """Synthesize a deterministic damp humus soil + dry leaf litter RGB image."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    rng = np.random.default_rng(20261125)
+
+    def _fbm(octaves: list[tuple[int, float]]) -> Any:
+        acc = np.zeros((height, width), dtype=np.float32)
+        total_w = 0.0
+        for grid, weight in octaves:
+            coarse = rng.random((max(2, grid), max(2, grid)), dtype=np.float32)
+            img = Image.fromarray((coarse * 255.0).astype(np.uint8), mode="L")
+            up = np.asarray(img.resize((width, height), Image.Resampling.BICUBIC), dtype=np.float32) / 255.0
+            acc += up * weight
+            total_w += weight
+        return np.clip(acc / max(total_w, 1e-6), 0.0, 1.0)
+
+    clumps = _fbm([(6, 0.45), (16, 0.35), (40, 0.20)])
+    grit = _fbm([(64, 0.55), (160, 0.45)])
+
+    # Base damp humus earth tones (brown-umbe rwith darker moisture pockets)
+    rgb = np.zeros((height, width, 3), dtype=np.float32)
+    tone = 0.55 * clumps + 0.45 * grit
+    rgb[..., 0] = 56.0 + tone * 62.0
+    rgb[..., 1] = 44.0 + tone * 46.0
+    rgb[..., 2] = 34.0 + tone * 32.0
+
+    # Scattered small mineral pebbles and organic mulch specs
+    pebble_mask = grit > 0.78
+    rgb[pebble_mask, 0] = np.clip(rgb[pebble_mask, 0] * 1.25 + 14.0, 0.0, 220.0)
+    rgb[pebble_mask, 1] = np.clip(rgb[pebble_mask, 1] * 1.22 + 12.0, 0.0, 210.0)
+    rgb[pebble_mask, 2] = np.clip(rgb[pebble_mask, 2] * 1.18 + 10.0, 0.0, 195.0)
+
+    patch = Image.fromarray(np.clip(rgb, 34.0, 220.0).astype(np.uint8), mode="RGB")
+    draw = ImageDraw.Draw(patch)
+
+    # Dry fallen leaf flecks and pine needle fragments
+    leaf_colors = [
+        (112, 82, 52),
+        (96, 70, 44),
+        (132, 98, 60),
+        (84, 68, 46),
+    ]
+    n_leaves = max(40, (width * height) // 3500)
+    for _ in range(n_leaves):
+        cx = int(rng.integers(0, width))
+        cy = int(rng.integers(0, height))
+        rx = int(rng.integers(3, max(4, width // 55)))
+        ry = int(rng.integers(2, max(3, height // 70)))
+        color = leaf_colors[int(rng.integers(0, len(leaf_colors)))]
+        draw.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=color)
+
+    n_needles = max(50, (width * height) // 3000)
+    for _ in range(n_needles):
+        x0 = int(rng.integers(0, width))
+        y0 = int(rng.integers(0, height))
+        ang = float(rng.uniform(0.0, math.tau))
+        length = float(rng.uniform(6.0, max(8.0, width / 28.0)))
+        x1 = int(round(x0 + math.cos(ang) * length))
+        y1 = int(round(y0 + math.sin(ang) * length))
+        draw.line((x0, y0, x1, y1), fill=(104, 82, 54), width=1)
+
+    return patch
+
+
 def _prepare_soil_patch(target_box: tuple[int, int, int, int], size: int) -> tuple[Any, Any, Any, Any]:
-    """Build delighted photorealistic soil+leaf litter tile and derive companion maps."""
+    """Build delighted soil+leaf litter tile (photo-backed or procedural fallback) and derive maps."""
     import numpy as np
     from PIL import Image
 
     x0, y0, x1, y1 = target_box
     bw, bh = x1 - x0 + 1, y1 - y0 + 1
 
-    # Extract clean flat-lit soil + dry leaf litter region from reference photo
-    src = Image.open(SOIL_REF_IMAGE).convert("RGB")
-    patch = src.crop((1170, 910, 1830, 1570))  # 660x660 pure soil + leaves + pine needles
-    patch = patch.resize((bw, bh), Image.Resampling.LANCZOS)
+    soil_ref = resolve_ref_path(SOIL_REF_LABEL)
+    if soil_ref is not None:
+        # Extract clean flat-lit soil + dry leaf litter region from optional reference photo
+        src = Image.open(soil_ref).convert("RGB")
+        patch = src.crop((1170, 910, 1830, 1570))  # 660x660 pure soil + leaves + pine needles
+        patch = patch.resize((bw, bh), Image.Resampling.LANCZOS)
+    else:
+        patch = _synthesize_procedural_soil_rgb(bw, bh)
 
     soil_tmp_dir = Path("/tmp") / f"{SLUG}_soil_tmp"
     soil_tmp_dir.mkdir(parents=True, exist_ok=True)

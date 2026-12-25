@@ -28,7 +28,8 @@ func before_each() -> void:
 
 	var portal_sound: AudioStreamPlayer = AudioStreamPlayer.new()
 	portal_sound.name = "AudioStreamPlayer"
-	portal_sound.stream = _make_dummy_wav()
+	var dummy_stream: AudioStreamGenerator = AudioStreamGenerator.new()
+	portal_sound.stream = dummy_stream
 	_teleport.add_child(portal_sound)
 	_teleport.portal_sound = portal_sound
 	add_child_autoqfree(_teleport)
@@ -123,7 +124,7 @@ func test_mutually_linked_portals_suppress_retrigger_until_exit() -> void:
 	var portal_a: Teleport = Teleport.new()
 	portal_a.name = "PortalA"
 	var sound_a: AudioStreamPlayer = AudioStreamPlayer.new()
-	sound_a.stream = _make_dummy_wav()
+	sound_a.stream = AudioStreamGenerator.new()
 	portal_a.add_child(sound_a)
 	portal_a.portal_sound = sound_a
 	add_child_autoqfree(portal_a)
@@ -132,7 +133,7 @@ func test_mutually_linked_portals_suppress_retrigger_until_exit() -> void:
 	var portal_b: Teleport = Teleport.new()
 	portal_b.name = "PortalB"
 	var sound_b: AudioStreamPlayer = AudioStreamPlayer.new()
-	sound_b.stream = _make_dummy_wav()
+	sound_b.stream = AudioStreamGenerator.new()
 	portal_b.add_child(sound_b)
 	portal_b.portal_sound = sound_b
 	add_child_autoqfree(portal_b)

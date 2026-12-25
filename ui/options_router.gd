@@ -210,6 +210,24 @@ func get_all_panels() -> Array[Control]:
 	]
 
 
+## Closes the topmost active confirmation dialog in Options, returning true if one was open.
+func close_active_dialog() -> bool:
+	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
+		if is_instance_valid(GraphicsManager) and GraphicsManager.has_pending_display_transaction():
+			GraphicsManager.rollback_display_transaction()
+		if display_revert_dialog.visible:
+			display_revert_dialog.hide()
+		return true
+	for panel: Control in get_all_panels():
+		if (
+			is_instance_valid(panel)
+			and panel.has_method(&"close_active_dialog")
+			and bool(panel.call(&"close_active_dialog"))
+		):
+			return true
+	return false
+
+
 ## Returns all category tab navigation buttons as a typed array.
 func get_all_tab_buttons() -> Array[Button]:
 	return [
@@ -639,12 +657,12 @@ func _configure_display_revert_dialog() -> void:
 ## Connects staged display signals from Video and Accessibility panels and [GraphicsManager].
 func _connect_staged_display_signals() -> void:
 	if is_instance_valid(video_panel) and video_panel.has_signal(&"staged_display_changed"):
-		video_panel.connect(&"staged_display_changed", _on_staged_display_changed)
+		Signal(video_panel, &"staged_display_changed").connect(_on_staged_display_changed)
 	if (
 		is_instance_valid(accessibility_panel)
 		and accessibility_panel.has_signal(&"staged_display_changed")
 	):
-		accessibility_panel.connect(&"staged_display_changed", _on_staged_display_changed)
+		Signal(accessibility_panel, &"staged_display_changed").connect(_on_staged_display_changed)
 
 	if is_instance_valid(GraphicsManager):
 		if not GraphicsManager.display_revert_started.is_connected(_on_display_revert_started):
