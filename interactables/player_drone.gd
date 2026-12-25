@@ -126,9 +126,15 @@ func exit_drone() -> void:
 	original_player = null
 
 
-## Intercepts look motion and double-tap exit inputs while possessed.
+## Intercepts look motion, cancel exit, and double-tap exit inputs while possessed.
 func _input(event: InputEvent) -> void:
 	if not is_possessed:
+		return
+
+	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		print("PlayerDrone: Player pressed ui_cancel. Triggering exit.")
+		exit_drone()
+		get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventMouseButton:

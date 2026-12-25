@@ -184,7 +184,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _is_console_active():
 		return
 
-	if event.is_action_pressed(&"ui_cancel"):
+	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		if _is_player_dead():
+			return
 		print("SystemMenuController: ui_cancel intercepted. Toggling pause.")
 		toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -259,6 +261,15 @@ func _is_console_active() -> bool:
 	if not is_instance_valid(_in_game_console):
 		_find_console_reference()
 	return is_instance_valid(_in_game_console) and _in_game_console.visible
+
+
+## Checks whether the associated player body is currently marked as dead.
+func _is_player_dead() -> bool:
+	if not is_instance_valid(player_body):
+		return false
+	if player_body is Player:
+		return (player_body as Player).is_dead
+	return bool(player_body.get(&"is_dead"))
 
 
 ## Checks if sprint input action is currently held down.

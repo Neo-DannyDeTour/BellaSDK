@@ -10,6 +10,9 @@ const AUDIO_PANEL_SCENE: PackedScene = preload("res://ui/audio_panel.tscn")
 const CONTROLS_PANEL_SCENE: PackedScene = preload("res://ui/controls_panel.tscn")
 const GAMEPLAY_PANEL_SCENE: PackedScene = preload("res://ui/GameplayPanel.tscn")
 const SAVE_SLOT_SCENE: PackedScene = preload("res://ui/save_slot.tscn")
+const DEATH_SCREEN_SCENE: PackedScene = preload("res://ui/death_screen.tscn")
+const MACHINE_LOCK_SCENE: PackedScene = preload("res://ui/machine_lock_ui.tscn")
+const REFERENCE_VIEWPORT_SIZE: Vector2 = Vector2(1280.0, 720.0)
 
 var _saved_locale: String = "en"
 
@@ -251,3 +254,291 @@ func test_save_slot_action_button_wraps_and_expands() -> void:
 		),
 		"SaveSlot ActionButton must expand horizontally."
 	)
+
+
+## Helper creating a HorrorButton with a child Label for headless layout tests.
+func _make_horror_button(
+	btn_name: String, min_size: Vector2, label_text: String, glitch_txt: String, max_w: float
+) -> HorrorButton:
+	var btn: HorrorButton = HorrorButton.new()
+	btn.name = btn_name
+	var lbl: Label = Label.new()
+	lbl.add_theme_font_size_override(&"font_size", 42)
+	btn.add_child(lbl)
+	btn.custom_minimum_size = min_size
+	btn.custom_text = label_text
+	btn.glitch_text = glitch_txt
+	btn.max_button_width = max_w
+	return btn
+
+
+## Reads a float property for a named node from a .tscn file.
+func _read_tscn_node_float_prop(scene_path: String, node_name: String, prop_name: String) -> float:
+	var file: FileAccess = FileAccess.open(scene_path, FileAccess.READ)
+	if file == null:
+		return 0.0
+	var in_target: bool = false
+	var header_prefix: String = '[node name="%s"' % node_name
+	var prop_prefix: String = "%s =" % prop_name
+	while not file.eof_reached():
+		var line: String = file.get_line().strip_edges()
+		if line.begins_with("[node "):
+			in_target = line.begins_with(header_prefix)
+		elif in_target and line.begins_with(prop_prefix):
+			var parts: PackedStringArray = line.split("=", false, 1)
+			file.close()
+			return parts[1].strip_edges().to_float() if parts.size() == 2 else 0.0
+	file.close()
+	return 0.0
+
+
+## Verifies OptionsMenu/BottomBar with all 4 buttons visible fits inside 1280x720 across locales.
+func test_options_bottom_bar_fits_within_1280x720_across_locales() -> void:
+	var reset_max_w: float = _read_tscn_node_float_prop(
+		"res://ui/main_menu.tscn", "ResetDefaultsButton", "max_button_width"
+	)
+	var cancel_max_w: float = _read_tscn_node_float_prop(
+		"res://ui/main_menu.tscn", "CancelChangesButton", "max_button_width"
+	)
+	var apply_max_w: float = _read_tscn_node_float_prop(
+		"res://ui/main_menu.tscn", "ApplyChangesButton", "max_button_width"
+	)
+	assert_gt(reset_max_w, 0.0, "ResetDefaultsButton must set max_button_width in main_menu.tscn")
+	assert_gt(cancel_max_w, 0.0, "CancelChangesButton must set max_button_width in main_menu.tscn")
+	assert_gt(apply_max_w, 0.0, "ApplyChangesButton must set max_button_width in main_menu.tscn")
+
+	var bottom_bar: GridContainer = GridContainer.new()
+	bottom_bar.name = "BottomBar"
+	bottom_bar.columns = 3
+	bottom_bar.size = Vector2(REFERENCE_VIEWPORT_SIZE.x, 80.0)
+
+	var m1: MarginContainer = MarginContainer.new()
+	m1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m1.size_flags_stretch_ratio = 1.5
+	var reset_btn: HorrorButton = _make_horror_button(
+		"ResetDefaultsButton",
+		Vector2(200.0, 64.0),
+		"Reset to Defaults",
+		"Cut to pieces",
+		reset_max_w
+	)
+	m1.add_child(reset_btn)
+	bottom_bar.add_child(m1)
+
+	var m2: MarginContainer = MarginContainer.new()
+	m2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var back_btn: HorrorButton = _make_horror_button(
+		"MasterBackButton", Vector2(200.0, 64.0), "Back", "No Going Back", 0.0
+	)
+	m2.add_child(back_btn)
+	bottom_bar.add_child(m2)
+
+	var m3: MarginContainer = MarginContainer.new()
+	m3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var actions_box: HBoxContainer = HBoxContainer.new()
+	actions_box.name = "DisplayActionButtons"
+	actions_box.add_theme_constant_override(&"separation", 12)
+	var cancel_btn: HorrorButton = _make_horror_button(
+		"CancelChangesButton", Vector2(180.0, 64.0), "Cancel", "Forget it", cancel_max_w
+	)
+	var apply_btn: HorrorButton = _make_horror_button(
+		"ApplyChangesButton", Vector2(200.0, 64.0), "Apply Changes", "Seal the pact", apply_max_w
+	)
+	actions_box.add_child(cancel_btn)
+	actions_box.add_child(apply_btn)
+	m3.add_child(actions_box)
+	bottom_bar.add_child(m3)
+	add_child_autofree(bottom_bar)
+
+	for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+		TranslationServer.set_locale(locale)
+		bottom_bar.propagate_notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+		await get_tree().process_frame
+		var min_w: float = bottom_bar.get_combined_minimum_size().x
+		assert_lte(
+			min_w,
+			1216.0,
+			(
+				"OptionsMenu/BottomBar overflowed 1216px usable width in locale=%s (min_w=%.1f)"
+				% [locale, min_w]
+			)
+		)
+
+
+## Verifies DisplayRevertDialog fits inside 1280x720 with wrapped text across en, es, and ru.
+func test_display_revert_dialog_fits_within_1280x720_across_locales() -> void:
+	var router: OptionsRouter = OptionsRouter.new()
+	var dlg: ConfirmationDialog = ConfirmationDialog.new()
+	dlg.name = "DisplayRevertDialog"
+	var content: VBoxContainer = VBoxContainer.new()
+	var lbl: Label = Label.new()
+	lbl.name = "DisplayRevertLabel"
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.custom_minimum_size = Vector2(440.0, 0.0)
+	var bar: ProgressBar = ProgressBar.new()
+	bar.name = "DisplayRevertProgressBar"
+	bar.custom_minimum_size = Vector2(0.0, 8.0)
+	content.add_child(lbl)
+	content.add_child(bar)
+	dlg.add_child(content)
+	router.add_child(dlg)
+	router.display_revert_dialog = dlg
+	router.display_revert_label = lbl
+	router.display_revert_progress_bar = bar
+	autofree(router)
+
+	router._configure_display_revert_dialog()
+	router._active_display_batch_changes = {
+		"display_mode": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN,
+		"resolution_x": 1920,
+		"resolution_y": 1080,
+		"vsync_mode": DisplayServer.VSYNC_ADAPTIVE,
+		"fps_limit": 0,
+		"ui_scale": 1.25,
+	}
+
+	for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+		TranslationServer.set_locale(locale)
+		router._active_display_batch_summary = router._format_staged_summary(
+			router._active_display_batch_changes
+		)
+		router._update_display_revert_dialog(15)
+		router._refresh_localized_dialogs()
+		await get_tree().process_frame
+		assert_lte(
+			float(dlg.size.x),
+			REFERENCE_VIEWPORT_SIZE.x * 0.9,
+			"DisplayRevertDialog width overflowed in locale=%s" % locale
+		)
+		assert_lte(
+			float(dlg.size.y),
+			REFERENCE_VIEWPORT_SIZE.y * 0.9,
+			"DisplayRevertDialog height overflowed in locale=%s" % locale
+		)
+		assert_eq(
+			lbl.autowrap_mode,
+			TextServer.AUTOWRAP_WORD_SMART,
+			"DisplayRevertLabel must wrap long localized countdown text."
+		)
+
+
+## Verifies DeathScreen recovery menu and skip prompt fit inside 1280x720 across en, es, and ru.
+func test_death_screen_fits_within_1280x720_across_locales() -> void:
+	var screen: CanvasLayer = DEATH_SCREEN_SCENE.instantiate() as CanvasLayer
+	assert_not_null(screen)
+	add_child_autofree(screen)
+
+	var recovery: VBoxContainer = screen.get_node_or_null("RecoveryMenu") as VBoxContainer
+	var retry_btn: Button = screen.get_node_or_null("RecoveryMenu/RetryButton") as Button
+	var load_btn: Button = screen.get_node_or_null("RecoveryMenu/LoadLastSaveButton") as Button
+	var menu_btn: Button = screen.get_node_or_null("RecoveryMenu/MainMenuButton") as Button
+	assert_not_null(recovery)
+	assert_not_null(retry_btn)
+	assert_not_null(load_btn)
+	assert_not_null(menu_btn)
+
+	for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+		TranslationServer.set_locale(locale)
+		screen.propagate_notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+		await get_tree().process_frame
+		assert_lte(
+			recovery.get_combined_minimum_size().x,
+			REFERENCE_VIEWPORT_SIZE.x,
+			"DeathScreen RecoveryMenu overflowed 1280px in locale=%s" % locale
+		)
+		for btn: Button in [retry_btn, load_btn, menu_btn]:
+			assert_true(btn.clip_text, "DeathScreen %s must clip overflowing text" % btn.name)
+			assert_lte(
+				btn.get_combined_minimum_size().x,
+				REFERENCE_VIEWPORT_SIZE.x,
+				"DeathScreen %s overflowed 1280px in locale=%s" % [btn.name, locale]
+			)
+
+
+## Verifies MachineLockUI panel and Unlock button fit inside 1280x720 across en, es, and ru.
+func test_machine_lock_ui_fits_within_1280x720_across_locales() -> void:
+	var lock_ui: CanvasLayer = MACHINE_LOCK_SCENE.instantiate() as CanvasLayer
+	assert_not_null(lock_ui)
+	add_child_autofree(lock_ui)
+
+	var panel: PanelContainer = (
+		lock_ui.get_node_or_null("CenterContainer/PanelContainer") as PanelContainer
+	)
+	var submit_btn: Button = (
+		lock_ui.get_node_or_null("CenterContainer/PanelContainer/VBoxContainer/SubmitButton")
+		as Button
+	)
+	assert_not_null(panel)
+	assert_not_null(submit_btn)
+
+	for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+		TranslationServer.set_locale(locale)
+		lock_ui.propagate_notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+		await get_tree().process_frame
+		var min_sz: Vector2 = panel.get_combined_minimum_size()
+		assert_lte(
+			min_sz.x,
+			REFERENCE_VIEWPORT_SIZE.x,
+			"MachineLockUI width %.1f overflowed 1280px in locale=%s" % [min_sz.x, locale]
+		)
+		assert_lte(
+			min_sz.y,
+			REFERENCE_VIEWPORT_SIZE.y,
+			"MachineLockUI height %.1f overflowed 720px in locale=%s" % [min_sz.y, locale]
+		)
+		assert_ne(
+			submit_btn.autowrap_mode,
+			TextServer.AUTOWRAP_OFF,
+			"MachineLockUI SubmitButton must enable autowrap for localized Unlock."
+		)
+
+
+## Verifies WeaponSlotHUD 98x86px tiles clamp/clip localized labels across en, es, and ru.
+func test_weapon_slot_hud_tiles_clip_and_fit_across_locales() -> void:
+	var hud: WeaponSlotHUD = WeaponSlotHUD.new()
+	add_child_autofree(hud)
+	var snapshot: Array[Dictionary] = [
+		{"index": 0, "occupied": true, "weapon_id": "shephard_wrench", "uses_ammo": false},
+		{"index": 1, "occupied": true, "weapon_id": "revolver", "uses_ammo": true, "capacity": 6},
+		{"index": 2, "occupied": true, "weapon_id": "shotgun", "uses_ammo": true, "capacity": 8},
+		{
+			"index": 3,
+			"occupied": true,
+			"weapon_id": "signal_rocket",
+			"uses_ammo": true,
+			"capacity": 1
+		},
+		{
+			"index": 4,
+			"occupied": true,
+			"weapon_id": "smoke_grenade",
+			"uses_ammo": true,
+			"capacity": 3
+		},
+	]
+	hud.apply_snapshot(snapshot, 0, 1, false)
+
+	for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+		TranslationServer.set_locale(locale)
+		hud.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+		await get_tree().process_frame
+
+		var strip_w: float = hud._slots_container.get_combined_minimum_size().x
+		assert_lte(
+			strip_w,
+			REFERENCE_VIEWPORT_SIZE.x,
+			"WeaponSlotHUD strip overflowed 1280px in locale=%s (%.1f)" % [locale, strip_w]
+		)
+		for idx: int in range(WeaponSlotHUD.SLOT_COUNT):
+			var tile: PanelContainer = hud.get_slot_tile(idx)
+			var status_lbl: Label = tile.get_node("TileVBox/HeaderRow/StatusLabel") as Label
+			var badge_lbl: Label = tile.get_node("TileVBox/IconContainer/FallbackBadge") as Label
+			var name_lbl: Label = tile.get_node("TileVBox/WeaponNameLabel") as Label
+			assert_true(status_lbl.clip_text, "StatusLabel must enable clip_text")
+			assert_true(badge_lbl.clip_text, "FallbackBadge must enable clip_text")
+			assert_true(name_lbl.clip_text, "WeaponNameLabel must enable clip_text")
+			assert_lte(
+				tile.get_combined_minimum_size().x,
+				WeaponSlotHUD.TILE_MIN_SIZE.x + 2.0,
+				"WeaponSlotHUD tile %d expanded past 98px in locale=%s" % [idx, locale]
+			)
