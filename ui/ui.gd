@@ -20,14 +20,11 @@ const ACTION_DEBUG_MENU: StringName = &"debug_menu"
 ## Tracks whether the user interface is currently hidden for clean screenshots.
 var is_ui_hidden: bool = false
 
+## Tracks whether the render diagnostics panel is currently open.
+var _is_diagnostics_open: bool = false
+
 ## Security variable: Indicates if debug commands are allowed via input or events.
 var is_debug_allowed: bool = OS.has_feature("debug")
-
-## Tracks whether a chord combination was triggered while Tilde was held down.
-var _tilde_chord_used: bool = false
-
-## Tracks whether the Tilde/console key is currently held down.
-var _tilde_held: bool = false
 
 ## Reference to the screen post-processing manager [ScreenEffectsManager].
 @onready var screen_effects: ScreenEffectsManager = $ScreenEffectsManager
@@ -66,6 +63,7 @@ func _ready() -> void:
 		frame_graph.hide()
 
 	_connect_signals()
+	_refresh_debug_toggle_labels()
 	_check_if_testbed.call_deferred()
 
 
@@ -109,12 +107,9 @@ func _connect_signals() -> void:
 		GestureInputManager.action_triggered.connect(_on_gesture_action_triggered)
 
 
-## Intercepts global debug hotkeys and blocked movement inputs.
+## Intercepts blocked movement inputs.
 ## [param event] The [InputEvent] received from the engine.
 func _input(event: InputEvent) -> void:
-	if _handle_console_and_debug_hotkeys(event):
-		return
-
 	if event is InputEventKey and event.is_pressed() and not event.is_echo():
 		if is_instance_valid(player_status_hud) and player_status_hud.is_immobilized:
 			if (
@@ -133,85 +128,21 @@ func _input(event: InputEvent) -> void:
 					notification_hud.show_warning_message("Can't sprint", 2.0)
 
 
-## Dispatches console toggle on unchorded Tilde release so Tilde+1..9 chords can fire.
-func _handle_console_and_debug_hotkeys(event: InputEvent) -> bool:
-	var is_tilde_event: bool = false
-	var is_pressed: bool = false
-	if event is InputEventKey:
-		var key_ev: InputEventKey = event as InputEventKey
-		if key_ev.is_echo():
-			return false
-		if (
-			key_ev.physical_keycode in [KEY_QUOTELEFT, KEY_ASCIITILDE]
-			or key_ev.keycode in [KEY_QUOTELEFT, KEY_ASCIITILDE]
-		):
-			is_tilde_event = true
-			is_pressed = key_ev.is_pressed()
-		elif InputMap.has_action(ACTION_CONSOLE) and event.is_action(ACTION_CONSOLE):
-			is_tilde_event = true
-			is_pressed = event.is_pressed()
-
-	if is_tilde_event:
-		# Let press pass through to GestureInputManager so _held_keys tracks Tilde.
-		if is_pressed:
-			_tilde_held = true
-			_tilde_chord_used = false
-			return false
-
-		# On release: open/close console only if no chord was triggered while held.
-		var should_toggle_console: bool = _tilde_held and not _tilde_chord_used
-		_tilde_held = false
-		_tilde_chord_used = false
-		if should_toggle_console and is_debug_allowed:
-			print("UIController: Unchorded console key released. Toggling console.")
-			Events.console_toggle_requested.emit()
-			get_viewport().set_input_as_handled()
-			return true
-		return false
-
-	if not is_debug_allowed:
-		return false
-
-	var is_f3_or_debug_menu: bool = false
-	if InputMap.has_action(ACTION_DEBUG_MENU) and event.is_action_pressed(ACTION_DEBUG_MENU):
-		is_f3_or_debug_menu = true
-	elif event is InputEventKey:
-		var k_ev: InputEventKey = event as InputEventKey
-		if k_ev.is_pressed() and not k_ev.is_echo() and k_ev.keycode == KEY_F3:
-			is_f3_or_debug_menu = true
-
-	if is_f3_or_debug_menu:
-		print("UIController: Debug menu key pressed. Emitting console_toggle_requested.")
-		Events.console_toggle_requested.emit()
-		get_viewport().set_input_as_handled()
-		return true
-
-	return false
-
-
-## Routes debug actions and marks chord consumption when triggered via [GestureInputManager].
-func _on_gesture_action_triggered(action: String, gesture: String) -> void:
-	if gesture in ["chord", "ordered_chord"] and _tilde_held:
-		_tilde_chord_used = true
-
+## Routes debug chord actions triggered via [GestureInputManager].
+func _on_gesture_action_triggered(action: String, _gesture: String) -> void:
 	match action:
 		"debug_toggle_metrics":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> debug_toggle_metrics")
 			Events.metrics_panel_toggle_requested.emit()
 		"debug_toggle_ui":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> debug_toggle_ui")
 			Events.ui_visibility_toggle_requested.emit()
 		"debug_toggle_diagnostics":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> debug_toggle_diagnostics")
 			Events.render_diagnostics_toggle_requested.emit()
 		"debug_toggle_4", "debug_toggle_5", "debug_toggle_6":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> ", action, " (unassigned)")
 		"debug_toggle_7", "debug_toggle_8", "debug_toggle_9":
-			_tilde_chord_used = true
 			print("UIController: Chord triggered -> ", action, " (unassigned)")
 
 
@@ -231,6 +162,33 @@ func _on_player_healed(amount: int) -> void:
 		screen_effects.trigger_heal_effect()
 
 
+## Refreshes localized debug button labels owned by [UIController] on locale change.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_debug_toggle_labels()
+
+
+## Synchronizes localized toggle labels on [member debug_overlay] buttons.
+func _refresh_debug_toggle_labels() -> void:
+	if not is_instance_valid(debug_overlay):
+		return
+	if is_instance_valid(debug_overlay.hide_ui_button):
+		var hide_text: String = tr("Show UI") if is_ui_hidden else tr("Hide UI")
+		debug_overlay.hide_ui_button.text = hide_text
+		debug_overlay.hide_ui_button.tooltip_text = hide_text
+	if is_instance_valid(debug_overlay.metrics_button):
+		var metrics_open: bool = is_instance_valid(metrics_panel) and metrics_panel.visible
+		var metrics_text: String = tr("Metrics ON") if metrics_open else tr("Metrics OFF")
+		debug_overlay.metrics_button.text = metrics_text
+		debug_overlay.metrics_button.tooltip_text = metrics_text
+	if is_instance_valid(debug_overlay.render_diagnostic_button):
+		var diag_text: String = (
+			tr("Diagnostics ON") if _is_diagnostics_open else tr("Render Diagnostics")
+		)
+		debug_overlay.render_diagnostic_button.text = diag_text
+		debug_overlay.render_diagnostic_button.tooltip_text = diag_text
+
+
 ## Toggles gameplay HUD visibility for clean screenshots or immersion.
 func _toggle_ui_elements() -> void:
 	is_ui_hidden = !is_ui_hidden
@@ -245,7 +203,9 @@ func _toggle_ui_elements() -> void:
 		screen_effects.visible = visibility
 
 	if is_instance_valid(debug_overlay) and is_instance_valid(debug_overlay.hide_ui_button):
-		debug_overlay.hide_ui_button.text = "Show UI" if is_ui_hidden else "Hide UI"
+		var hide_text: String = tr("Show UI") if is_ui_hidden else tr("Hide UI")
+		debug_overlay.hide_ui_button.text = hide_text
+		debug_overlay.hide_ui_button.tooltip_text = hide_text
 
 
 ## Toggles metrics panel and frame graph visibility.
@@ -258,9 +218,11 @@ func _toggle_metrics_panel() -> void:
 			frame_graph.visible = metrics_panel.visible
 
 		if is_instance_valid(debug_overlay) and is_instance_valid(debug_overlay.metrics_button):
-			debug_overlay.metrics_button.text = (
-				"Metrics ON" if metrics_panel.visible else "Metrics OFF"
+			var metrics_text: String = (
+				tr("Metrics ON") if metrics_panel.visible else tr("Metrics OFF")
 			)
+			debug_overlay.metrics_button.text = metrics_text
+			debug_overlay.metrics_button.tooltip_text = metrics_text
 
 
 ## Toggles the render diagnostics panel visibility.
@@ -268,14 +230,16 @@ func _toggle_diagnostics_panel() -> void:
 	print("UIController: Toggling diagnostics panel.")
 	if is_instance_valid(diagnostics_panel) and diagnostics_panel.has_method(&"toggle_window"):
 		var toggle_result: Variant = diagnostics_panel.call(&"toggle_window")
-		var is_open: bool = toggle_result == true
+		_is_diagnostics_open = toggle_result == true
 		if (
 			is_instance_valid(debug_overlay)
 			and is_instance_valid(debug_overlay.render_diagnostic_button)
 		):
-			debug_overlay.render_diagnostic_button.text = (
-				"Diagnostics ON" if is_open else "Render Diagnostics"
+			var diag_text: String = (
+				tr("Diagnostics ON") if _is_diagnostics_open else tr("Render Diagnostics")
 			)
+			debug_overlay.render_diagnostic_button.text = diag_text
+			debug_overlay.render_diagnostic_button.tooltip_text = diag_text
 
 
 ## Checks if current scene is a testbed or visual test level to show metrics.

@@ -4,16 +4,46 @@ extends RefCounted
 
 ## Dictionary storing registered [ConsoleCommand] references keyed by name.
 var _commands: Dictionary = {}
-## Caches debug authorization state based on build flags.
-var _is_debug_allowed: bool = OS.has_feature("debug")
+
+## Runtime flag controlling whether cheat-flagged commands may execute (sv_cheats).
+var cheats_enabled: bool = OS.is_debug_build()
 
 
-## Adds a command to the catalog if build permissions allow it.
+## Adds a command to the catalog regardless of build permissions; cheats are gated at runtime.
 func register_command(cmd: ConsoleCommand) -> void:
-	if cmd.is_debug and not _is_debug_allowed:
-		return
-	#print("ConsoleCommandRegistry: Adding command '", cmd.name, "'")
 	_commands[cmd.name.to_lower()] = cmd
+
+
+## Enables or disables runtime cheat command execution (sv_cheats).
+func set_cheats_enabled(enabled: bool) -> void:
+	cheats_enabled = enabled
+
+
+## Returns whether cheat-flagged commands are currently allowed to execute.
+func is_cheats_enabled() -> bool:
+	return cheats_enabled
+
+
+## Returns whether [param cmd] is permitted to execute under the current sv_cheats state.
+func can_execute_command(cmd: ConsoleCommand) -> bool:
+	if cmd == null:
+		return false
+	return not cmd.is_debug or cheats_enabled
+
+
+## Searches registered commands case-insensitively by name or description substring.
+func search_commands(query: String) -> Array[ConsoleCommand]:
+	var needle: String = query.strip_edges().to_lower()
+	var results: Array[ConsoleCommand] = []
+	if needle.is_empty():
+		return results
+	for cmd_name: String in get_valid_commands():
+		var cmd: ConsoleCommand = get_command(cmd_name)
+		if cmd == null:
+			continue
+		if cmd.name.to_lower().contains(needle) or cmd.description.to_lower().contains(needle):
+			results.append(cmd)
+	return results
 
 
 ## Removes a previously registered command by its identifier.
