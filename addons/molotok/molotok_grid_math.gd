@@ -159,3 +159,16 @@ static func compute_camera_nudge_vector(
 	if ay >= ax and ay >= az:
 		return Vector3(0.0, signf(raw_world.y), 0.0) * grid_step
 	return Vector3(0.0, 0.0, signf(raw_world.z)) * grid_step
+
+
+## Computes an orthonormal Basis with +Y aligned to [param surface_normal] and local yaw applied.
+static func compute_surface_aligned_basis(surface_normal: Vector3, yaw_deg: float) -> Basis:
+	var up: Vector3 = surface_normal.normalized()
+	if up.length_squared() < 1e-6:
+		up = Vector3.UP
+	var ref: Vector3 = Vector3.FORWARD if absf(up.dot(Vector3.UP)) > 0.999 else Vector3.UP
+	var x_axis: Vector3 = ref.cross(up).normalized()
+	var z_axis: Vector3 = x_axis.cross(up).normalized()
+	var base_basis: Basis = Basis(x_axis, up, z_axis).orthonormalized()
+	var yaw_rad: float = deg_to_rad(yaw_deg)
+	return (base_basis * Basis(Vector3.UP, yaw_rad)).orthonormalized()

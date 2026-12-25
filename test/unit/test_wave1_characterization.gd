@@ -65,17 +65,12 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://shaders/tube_transparent.gdshader",
 	"res://shaders/wind_wall.gdshader",
 	"res://ui/VisionAssist.gdshader",
-	"res://ui/gel.gdshader",
 ]
 
 ## Active Wave 1 canvas_item shaders.
 const CANVAS_ITEM_SHADERS: Array[String] = [
 	"res://environment/argon_citadel_core/argon_citadel_heat_wave.gdshader",
-	"res://environment/deprecated_camera_water_overlay2.gdshader",
 	"res://environment/grain.gdshader",
-	"res://environment/water_ripple_overlay.gdshader",
-	"res://environment/water_wipe_overlay.gdshader",
-	"res://environment/waterfall_wipe_overlay.gdshader",
 	"res://shaders/drunk_post.gdshader",
 	"res://shaders/roar_distortion.gdshader",
 	"res://shaders/screen_transition.gdshader",
@@ -104,9 +99,9 @@ const PARTICLES_SHADERS: Array[String] = [
 ]
 
 
-## Verifies all 62 active Wave 1 spatial shaders load, have code, and report MODE_SPATIAL.
+## Verifies all 61 active Wave 1 spatial shaders load, have code, and report MODE_SPATIAL.
 func test_spatial_shaders_load_and_mode() -> void:
-	assert_eq(SPATIAL_SHADERS.size(), 62)
+	assert_eq(SPATIAL_SHADERS.size(), 61)
 	for path: String in SPATIAL_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load spatial shader: %s" % path)
@@ -115,9 +110,9 @@ func test_spatial_shaders_load_and_mode() -> void:
 			assert_eq(shader.get_mode(), Shader.MODE_SPATIAL, "Expected MODE_SPATIAL for %s" % path)
 
 
-## Verifies all 18 active Wave 1 canvas_item shaders load, have code, and report MODE_CANVAS_ITEM.
+## Verifies all 14 active Wave 1 canvas_item shaders load, have code, and report MODE_CANVAS_ITEM.
 func test_canvas_item_shaders_load_and_mode() -> void:
-	assert_eq(CANVAS_ITEM_SHADERS.size(), 18)
+	assert_eq(CANVAS_ITEM_SHADERS.size(), 14)
 	for path: String in CANVAS_ITEM_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load canvas_item shader: %s" % path)

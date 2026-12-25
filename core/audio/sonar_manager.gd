@@ -9,7 +9,7 @@ signal on_scan_completed(targets_found: int)
 const MAX_AUDIO_PLAYERS: int = 16
 
 ## Dedicated audio bus name for accessibility sound effects.
-const SFX_BUS_NAME: StringName = &"AccesibilitySFX"
+const SFX_BUS_NAME: StringName = &"AccessibilitySFX"
 
 ## Minimum spatial distance squared (1.0m) to filter duplicate level instances.
 const SPATIAL_DEDUPLICATION_THRESHOLD_SQ: float = 1.0
@@ -110,88 +110,39 @@ func trigger_sonar(origin_node: Node3D) -> void:
 		&"hazard", &"waypoint", &"interactables", &"interactable", &"props"
 	]
 
+	if not is_inside_tree():
+		return
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return
 
-	var unique_targets: Dictionary[int, Node3D] = {}
-	for group_name: StringName in query_groups:
-		for item: Node in tree.get_nodes_in_group(group_name):
-			if not is_instance_valid(item):
-				continue
-
-			if item.get_viewport() != target_viewport:
-				continue
-
-			var node_3d: Node3D = null
-			if item is Node3D:
-				node_3d = item
-			elif item.get_parent() is Node3D:
-				var parent_node: Node = item.get_parent()
-				if parent_node is Node3D:
-					node_3d = parent_node
-
-			if not is_instance_valid(node_3d) or node_3d == origin_node:
-				continue
-
-			var root_target: Node3D = _resolve_interactable_root(node_3d)
-			if is_instance_valid(root_target) and root_target != origin_node:
-				var root_id: int = root_target.get_instance_id()
-				if not unique_targets.has(root_id):
-					unique_targets[root_id] = root_target
-
-	var candidate_nodes: Array[Node3D] = []
-	var seen_positions: Array[Vector3] = []
-
-	for root_id: int in unique_targets:
-		var node: Node3D = unique_targets[root_id]
-
-		if not node.is_visible_in_tree():
-			continue
-		if "is_held" in node and node.get("is_held") == true:
-			continue
-		if "holder" in node and is_instance_valid(node.get("holder")):
-			continue
-
-		var is_child_of_another: bool = false
-		for other_id: int in unique_targets:
-			if root_id != other_id:
-				var other: Node3D = unique_targets[other_id]
-				if is_instance_valid(other) and other.is_ancestor_of(node):
-					is_child_of_another = true
-					break
-
-		if is_child_of_another:
-			continue
-
-		var is_spatial_duplicate: bool = false
-		for seen_pos: Vector3 in seen_positions:
-			if (
-				seen_pos.distance_squared_to(node.global_position)
-				< SPATIAL_DEDUPLICATION_THRESHOLD_SQ
-			):
-				is_spatial_duplicate = true
-				break
-
-		if not is_spatial_duplicate:
-			seen_positions.append(node.global_position)
-			candidate_nodes.append(node)
-
 	var scan_radius_sq: float = scan_radius * scan_radius
+	var candidate_nodes: Array[Node3D] = AudioTargetScanner.collect_targets(
+		tree,
+		origin_node,
+		target_viewport,
+		query_groups,
+		SPATIAL_DEDUPLICATION_THRESHOLD_SQ,
+		Callable(),
+		false,
+		origin_pos,
+		scan_radius_sq
+	)
+
 	var targets_to_ping: Array[Dictionary] = []
 	for target_3d: Node3D in candidate_nodes:
 		var dist_sq: float = origin_pos.distance_squared_to(target_3d.global_position)
-		if dist_sq <= scan_radius_sq:
-			var priority: int = _get_target_priority(target_3d)
-			var is_occluded: bool = _check_occlusion(space_state, origin_pos, target_3d)
-			targets_to_ping.append(
+		var priority: int = _get_target_priority(target_3d)
+		(
+			targets_to_ping
+			. append(
 				{
 					"node": target_3d,
 					"distance_sq": dist_sq,
 					"priority": priority,
-					"is_occluded": is_occluded
 				}
 			)
+		)
 
 	targets_to_ping.sort_custom(
 		func(a: Dictionary, b: Dictionary) -> bool:
@@ -208,7 +159,9 @@ func trigger_sonar(origin_node: Node3D) -> void:
 			return dist_a < dist_b
 	)
 
-	if targets_to_ping.size() > max_audible_targets:
+	if max_audible_targets <= 0:
+		targets_to_ping.clear()
+	elif targets_to_ping.size() > max_audible_targets:
 		targets_to_ping = targets_to_ping.slice(0, max_audible_targets)
 
 	targets_to_ping.sort_custom(
@@ -227,8 +180,11 @@ func trigger_sonar(origin_node: Node3D) -> void:
 		var raw_dist_sq: Variant = target_data.get("distance_sq", 0.0)
 		var dist_sq: float = raw_dist_sq if raw_dist_sq is float else 0.0
 		var distance: float = sqrt(dist_sq)
-		var raw_occluded: Variant = target_data.get("is_occluded", false)
-		var is_occluded: bool = raw_occluded if raw_occluded is bool else false
+		var is_occluded: bool = (
+			_check_occlusion(space_state, origin_pos, target_node)
+			if is_instance_valid(target_node)
+			else false
+		)
 		var natural_delay: float = distance / wave_speed
 		var scheduled_delay: float = maxf(natural_delay, last_scheduled_time + min_cue_separation)
 		last_scheduled_time = scheduled_delay
@@ -248,54 +204,23 @@ func trigger_sonar(origin_node: Node3D) -> void:
 ## Configures local ping player and resolves accessibility audio bus routing.
 func _setup_audio_nodes() -> void:
 	print("SonarManager: Configuring audio bus routing.")
-	var resolved_bus: StringName = SFX_BUS_NAME
-	if AudioServer.get_bus_index(resolved_bus) == -1:
-		resolved_bus = &"AccessibilitySFX"
-		if AudioServer.get_bus_index(resolved_bus) == -1:
-			resolved_bus = &"Master"
+	var resolved_bus: StringName = _resolve_sfx_bus()
 
-	_local_ping_player = AudioPool.get_pooled_player_2d()
-	if is_instance_valid(_local_ping_player):
-		_local_ping_player.bus = resolved_bus
-		if ping_emitter_sound != null:
-			_local_ping_player.stream = ping_emitter_sound
+	if not is_instance_valid(_local_ping_player):
+		_local_ping_player = AudioStreamPlayer.new()
+		_local_ping_player.name = "LocalPingPlayer"
+		add_child(_local_ping_player)
+
+	_local_ping_player.bus = resolved_bus
+	if ping_emitter_sound != null:
+		_local_ping_player.stream = ping_emitter_sound
 
 
-## Ascends node hierarchy to find canonical root [Node3D] using [NodeQuery].
-func _resolve_interactable_root(node: Node3D) -> Node3D:
-	if not is_instance_valid(node):
-		return null
-
-	var canonical: Node3D = NodeQuery.resolve_interactable_root(node)
-	if is_instance_valid(canonical) and canonical != node:
-		return canonical
-
-	var candidate: Node3D = node
-	var current: Node = node
-	var tree: SceneTree = get_tree()
-	var scene_root: Node = tree.root if tree != null else null
-	var curr_scene: Node = tree.current_scene if tree != null else null
-
-	while is_instance_valid(current) and current != scene_root:
-		if current == curr_scene:
-			break
-
-		if current is Node3D:
-			var curr_3d: Node3D = current
-			if (
-				curr_3d.has_method(&"_get_clean_mesh_name")
-				or curr_3d.has_method(&"pickup")
-				or curr_3d.is_in_group(&"pickable")
-			):
-				return curr_3d
-			if curr_3d.has_node("InteractComponent") or curr_3d.has_node("TTSInteractComponent"):
-				candidate = curr_3d
-			elif curr_3d is CollisionObject3D:
-				candidate = curr_3d
-
-		current = current.get_parent()
-
-	return candidate
+## Resolves the accessibility SFX audio bus, falling back to Master if absent.
+func _resolve_sfx_bus() -> StringName:
+	if AudioServer.get_bus_index(SFX_BUS_NAME) != -1:
+		return SFX_BUS_NAME
+	return &"Master"
 
 
 ## Calculates integer priority rank for audio filtering.
@@ -345,20 +270,17 @@ func _play_target_echo(
 	if stream_to_play == null:
 		return
 
-	var resolved_bus: StringName = SFX_BUS_NAME
-	if AudioServer.get_bus_index(resolved_bus) == -1:
-		resolved_bus = &"AccessibilitySFX"
-		if AudioServer.get_bus_index(resolved_bus) == -1:
-			resolved_bus = &"Master"
+	var resolved_bus: StringName = _resolve_sfx_bus()
 
-	var player_3d: AudioStreamPlayer3D = AudioPool.play_sfx_3d(
-		stream_to_play, target_node.global_position, resolved_bus
-	)
+	var player_3d: AudioStreamPlayer3D = AudioPool.get_pooled_player_3d()
 	if not is_instance_valid(player_3d):
 		return
 
+	player_3d.global_position = target_node.global_position
+	player_3d.stream = stream_to_play
+	player_3d.bus = resolved_bus
 	player_3d.max_distance = scan_radius
-	player_3d.attenuation_model = (AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE)
+	player_3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	player_3d.unit_size = 3.0
 
 	var height_diff: float = target_node.global_position.y - player_pos.y
@@ -378,6 +300,7 @@ func _play_target_echo(
 
 	player_3d.pitch_scale = clampf(final_pitch, 0.5, 2.0)
 	player_3d.volume_db = final_volume_db
+	player_3d.play()
 
 	print(
 		"SonarManager: Echoing ",

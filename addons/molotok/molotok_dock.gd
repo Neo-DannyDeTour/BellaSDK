@@ -12,6 +12,12 @@ signal grid_step_changed(step: float)
 ## Emitted when the user toggles Godot translate snap synchronization.
 signal sync_snap_toggled(enabled: bool)
 
+## Emitted when the user toggles surface-normal alignment during prefab placement.
+signal align_normal_toggled(enabled: bool)
+
+## Emitted when the user clicks Drop to Floor in the dock toolbar.
+signal drop_to_floor_requested
+
 ## Emitted when the user toggles the Hammer 4-viewport layout.
 signal hammer_four_view_toggled(enabled: bool)
 
@@ -69,6 +75,12 @@ signal save_prefab_requested
 ## Emitted when the user confirms a prefab name in the Save Prefab dialog.
 signal save_prefab_confirmed(prefab_name: String)
 
+## Emitted when the user approves overwriting an existing prefab file.
+signal save_prefab_overwrite_confirmed(prefab_name: String)
+
+## Emitted when the user cancels the prefab overwrite confirmation dialog.
+signal save_prefab_overwrite_canceled
+
 ## Emitted when the user clicks Shortcuts to open the rebind dialog.
 signal shortcuts_dialog_requested
 
@@ -96,6 +108,8 @@ var _grid_dec_btn: Button = null
 var _grid_option: OptionButton = null
 var _grid_inc_btn: Button = null
 var _sync_snap_check: CheckBox = null
+var _align_normal_check: CheckBox = null
+var _drop_to_floor_btn: Button = null
 var _thumb_slider: HSlider = null
 var _four_view_check: CheckBox = null
 var _reset_ortho_btn: Button = null
@@ -132,6 +146,8 @@ var _merge_brushes_btn: Button = null
 
 var _save_dialog: ConfirmationDialog = null
 var _save_name_edit: LineEdit = null
+var _overwrite_dialog: ConfirmationDialog = null
+var _pending_overwrite_name: String = ""
 var _asset_list: MolotokAssetList = null
 
 var _current_entries: Array[Dictionary] = []
@@ -310,6 +326,10 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 				shortcuts.format_shortcut(&"toggle_game_view"),
 			]
 		)
+	if is_instance_valid(_drop_to_floor_btn):
+		_drop_to_floor_btn.tooltip_text = (
+			"Drop selected nodes to floor below (%s)" % shortcuts.format_shortcut(&"drop_to_floor")
+		)
 
 
 ## Returns true when the Quick Thicken Delete Backfaces option is checked.
@@ -354,6 +374,25 @@ func open_save_prefab_dialog(default_name: String) -> void:
 	_save_dialog.popup_centered()
 	if is_instance_valid(_save_name_edit):
 		_save_name_edit.grab_focus()
+
+
+## Opens a ConfirmationDialog warning that [param target_path] already exists before overwriting.
+func open_overwrite_prefab_dialog(prefab_name: String, target_path: String) -> void:
+	if not is_instance_valid(_overwrite_dialog):
+		_overwrite_dialog = ConfirmationDialog.new()
+		_overwrite_dialog.title = "Overwrite Existing Prefab?"
+		_overwrite_dialog.ok_button_text = "Overwrite"
+		_overwrite_dialog.min_size = Vector2i(380, 120)
+		_overwrite_dialog.confirmed.connect(_on_overwrite_dialog_confirmed)
+		_overwrite_dialog.canceled.connect(_on_overwrite_dialog_canceled)
+		add_child(_overwrite_dialog)
+
+	_pending_overwrite_name = prefab_name
+	_overwrite_dialog.dialog_text = (
+		"Prefab '%s' already exists at:\n%s\n\nOverwrite the existing file?"
+		% [target_path.get_file(), target_path]
+	)
+	_overwrite_dialog.popup_centered()
 
 
 ## Constructs the streamlined top toolbar with prefab filters, grid, 4-view, and shading controls.
@@ -418,6 +457,19 @@ func _build_toolbar() -> void:
 	_sync_snap_check.tooltip_text = "Sync Godot 3D translate snap"
 	_sync_snap_check.toggled.connect(_on_sync_snap_toggled)
 	_toolbar.add_child(_sync_snap_check)
+
+	_align_normal_check = CheckBox.new()
+	_align_normal_check.text = "Align Normal"
+	_align_normal_check.button_pressed = false
+	_align_normal_check.tooltip_text = "Align placed prefabs to hit surface normal"
+	_align_normal_check.toggled.connect(_on_align_normal_toggled)
+	_toolbar.add_child(_align_normal_check)
+
+	_drop_to_floor_btn = Button.new()
+	_drop_to_floor_btn.text = "Drop to Floor"
+	_drop_to_floor_btn.tooltip_text = "Drop selected nodes to floor below (Ctrl+Numpad 1)"
+	_drop_to_floor_btn.pressed.connect(_on_drop_to_floor_pressed)
+	_toolbar.add_child(_drop_to_floor_btn)
 
 	_thumb_slider = HSlider.new()
 	_thumb_slider.min_value = float(THUMB_MIN_PX)
@@ -867,6 +919,14 @@ func _on_sync_snap_toggled(toggled_on: bool) -> void:
 	sync_snap_toggled.emit(toggled_on)
 
 
+func _on_align_normal_toggled(toggled_on: bool) -> void:
+	align_normal_toggled.emit(toggled_on)
+
+
+func _on_drop_to_floor_pressed() -> void:
+	drop_to_floor_requested.emit()
+
+
 func _on_thumb_size_changed(value: float) -> void:
 	if not is_instance_valid(_asset_list):
 		return
@@ -974,6 +1034,17 @@ func _on_save_dialog_text_submitted(_text: String) -> void:
 	if is_instance_valid(_save_dialog):
 		_save_dialog.hide()
 	_on_save_dialog_confirmed()
+
+
+func _on_overwrite_dialog_confirmed() -> void:
+	var prefab_name: String = _pending_overwrite_name
+	_pending_overwrite_name = ""
+	save_prefab_overwrite_confirmed.emit(prefab_name)
+
+
+func _on_overwrite_dialog_canceled() -> void:
+	_pending_overwrite_name = ""
+	save_prefab_overwrite_canceled.emit()
 
 
 class MolotokAssetList:

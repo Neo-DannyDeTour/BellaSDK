@@ -818,6 +818,27 @@ func test_console_captures_and_restores_pause_and_mouse_mode() -> void:
 	Input.mouse_mode = orig_mouse
 
 
+## Tests that rapid open/close console toggles do not leave hidden command_input focused.
+func test_console_toggle_open_and_close_releases_focus() -> void:
+	var tree: SceneTree = get_tree()
+	var orig_paused: bool = tree.paused
+	var orig_mouse: Input.MouseMode = Input.mouse_mode
+
+	_console.call("_on_console_toggle_requested")
+	_console.call("_on_console_toggle_requested")
+	await tree.process_frame
+
+	assert_false(_console.visible, "Console should remain closed after open/close pair.")
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	assert_false(
+		focus_owner == _console.get("command_input"),
+		"Closed console must not retain deferred focus on hidden command_input."
+	)
+
+	tree.paused = orig_paused
+	Input.mouse_mode = orig_mouse
+
+
 ## Tests global Tilde release toggle, Tilde+chord suppression, and F3 toggle.
 func test_global_tilde_and_f3_hotkeys_preserve_chords() -> void:
 	watch_signals(Events)

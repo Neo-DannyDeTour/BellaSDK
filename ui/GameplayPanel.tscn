@@ -23,7 +23,7 @@ theme_override_constants/margin_right = 32
 theme_override_constants/margin_bottom = 32
 
 [node name="MainVBoxContainer" type="VBoxContainer" parent="MarginContainer" unique_id=1622851961]
-custom_minimum_size = Vector2(640, 0)
+custom_minimum_size = Vector2(860, 0)
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 3
@@ -60,31 +60,43 @@ columns = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Difficulty"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="DifficultyOption" type="OptionButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=1079690915]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="LanguageLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=1882766298]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Language"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="LanguageOption" type="OptionButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=471881139]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="RegionLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=311362195]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Matchmaking Region"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="RegionOption" type="OptionButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SessionGrid" unique_id=1883651464]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="HSeparator1" type="HSeparator" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer" unique_id=1336961044]
 layout_mode = 2
@@ -99,6 +111,8 @@ columns = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Show Crosshair"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="CrosshairCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=988034891]
 unique_name_in_owner = true
@@ -108,6 +122,8 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Enable Item Prompts"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="ItemPromptsCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=2017212521]
 unique_name_in_owner = true
@@ -117,6 +133,8 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Enable Tutorials"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="TutorialsToggle" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=212467166]
 unique_name_in_owner = true
@@ -126,8 +144,21 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Enable Developer Console"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="DeveloperConsoleCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001016]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FastWeaponSwitchLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001017]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Fast Weapon Switch"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
+
+[node name="FastWeaponSwitchCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001018]
 unique_name_in_owner = true
 layout_mode = 2
 
@@ -144,6 +175,8 @@ columns = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Enable Headbob"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="HeadbobCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/MotionGrid" unique_id=2008947024]
 unique_name_in_owner = true
@@ -153,6 +186,8 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Reduce Motion"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="ReduceMotionCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/MotionGrid" unique_id=1001001011]
 unique_name_in_owner = true
@@ -172,6 +207,8 @@ columns = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Debug Mode"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
 
 [node name="GodmodeToggle" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/SectionDebug" unique_id=259794659]
 unique_name_in_owner = true
