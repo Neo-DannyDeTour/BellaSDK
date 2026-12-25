@@ -1,0 +1,10 @@
+# Optional AI/ML dependencies for audio generation (tools/generate_sfx.py),
+# video-to-BVH motion capture (tools/scripts/video_to_bvh.py), and Colab pipelines.
+# Note: tools/video2mocap/ manages its own dependencies via pyproject.toml.
+-r requirements-core.txt
+torch
+diffusers
+mediapipe
+opencv-python
+rembg
+huggingface_hub

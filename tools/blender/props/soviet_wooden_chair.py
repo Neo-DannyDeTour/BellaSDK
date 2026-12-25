@@ -1,8 +1,8 @@
 """Procedural Soviet Wooden Kitchen Chair with Woven Seat Pad (0.86m H).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-10-29_18-24_1.png
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-31_2.png
+- hl2_refs/2026-10-29_18-24_1.png
+- hl2_refs/2026-10-30_18-31_2.png
 
 Features:
 - 4 splayed tapered wooden legs (rear legs rise into canted backrest stiles, min_y = 0)
@@ -38,7 +38,7 @@ ALBEDO_PATH: Path = TEX_DIR / f"{PROP_SLUG}_albedo.png"
 NORMAL_PATH: Path = TEX_DIR / f"{PROP_SLUG}_normal.png"
 ORM_PATH: Path = TEX_DIR / f"{PROP_SLUG}_orm.png"
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-29_18-24_1.png"
+REF_IMAGE: str = "hl2_refs/2026-10-29_18-24_1.png"
 TARGET_HEIGHT_M: float = 0.86
 TRI_BUDGET: int = 1400
 

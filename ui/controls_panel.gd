@@ -383,6 +383,19 @@ func _process(delta: float) -> void:
 			_finalize_gesture_remap(_pending_event)
 
 
+## Closes the topmost active confirmation dialog and restores prior focus, returning true if open.
+func close_active_dialog() -> bool:
+	if is_instance_valid(conflict_dialog) and conflict_dialog.visible:
+		conflict_dialog.hide()
+		resolve_conflict_cancel(true)
+		return true
+	if is_instance_valid(reset_confirm_dialog) and reset_confirm_dialog.visible:
+		reset_confirm_dialog.hide()
+		_on_reset_dialog_canceled(true)
+		return true
+	return false
+
+
 ## Captures incoming input events during remapping and handles dialog cancel guards.
 func _input(event: InputEvent) -> void:
 	if not visible:
@@ -390,15 +403,13 @@ func _input(event: InputEvent) -> void:
 
 	if is_instance_valid(conflict_dialog) and conflict_dialog.visible:
 		if _is_cancel_dialog_event(event):
-			conflict_dialog.hide()
-			resolve_conflict_cancel(true)
+			close_active_dialog()
 			_mark_input_handled()
 		return
 
 	if is_instance_valid(reset_confirm_dialog) and reset_confirm_dialog.visible:
 		if _is_cancel_dialog_event(event):
-			reset_confirm_dialog.hide()
-			_on_reset_dialog_canceled(true)
+			close_active_dialog()
 			_mark_input_handled()
 		return
 

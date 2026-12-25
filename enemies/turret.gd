@@ -410,8 +410,22 @@ func shoot() -> void:
 	else:
 		bullet_particles.emitting = true
 
+	var has_registered_caption: bool = false
 	if is_instance_valid(shoot_sound):
+		has_registered_caption = (
+			AudioCaptionRegistry.get_default().lookup_stream(shoot_sound) != null
+		)
 		AudioPool.play_sfx_3d(shoot_sound, muzzle_pos)
+	if not has_registered_caption and is_instance_valid(Events):
+		Events.closed_caption_requested.emit(
+			"CC_TURRET_FIRE",
+			AudioCaptionRegistry.CATEGORY_COMBAT,
+			AudioCaptionRegistry.PRIORITY_HIGH,
+			muzzle_pos,
+			true,
+			40.0,
+			2.2
+		)
 	if is_instance_valid(target):
 		_damage_target()
 
