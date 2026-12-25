@@ -362,6 +362,28 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 		_save_prefab_btn.tooltip_text = (
 			"Save Selected Brush as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
 		)
+	if is_instance_valid(_four_view_check):
+		_four_view_check.tooltip_text = (
+			"Toggle Hammer 4-Viewport Layout (%s)" % shortcuts.format_shortcut(&"viewport_maximize")
+		)
+	if is_instance_valid(_reset_ortho_btn):
+		_reset_ortho_btn.tooltip_text = (
+			"Re-snap Top/Front/Right Orthogonal views & lock roll (%s / %s / %s / %s)"
+			% [
+				shortcuts.format_shortcut(&"view_top"),
+				shortcuts.format_shortcut(&"view_front"),
+				shortcuts.format_shortcut(&"view_right"),
+				shortcuts.format_shortcut(&"view_perspective"),
+			]
+		)
+	if is_instance_valid(_ortho_mode_option):
+		_ortho_mode_option.tooltip_text = (
+			"Viewport Shading Mode (Wireframe: %s | Game View: %s)"
+			% [
+				shortcuts.format_shortcut(&"toggle_wireframe_overlay"),
+				shortcuts.format_shortcut(&"toggle_game_view"),
+			]
+		)
 	if is_instance_valid(_drop_to_floor_btn):
 		_drop_to_floor_btn.tooltip_text = (
 			"Drop selected nodes to floor below (%s)" % shortcuts.format_shortcut(&"drop_to_floor")

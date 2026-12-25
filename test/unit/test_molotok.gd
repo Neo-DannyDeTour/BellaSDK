@@ -329,8 +329,43 @@ func test_molotok_shortcuts_match_and_persistence() -> void:
 		"[ should match default grid_smaller shortcut."
 	)
 
+	var new_shortcut_specs: Array[Dictionary] = [
+		{"action": &"isolate_selected", "key": KEY_H, "ctrl": true, "shift": false},
+		{"action": &"hide_selected", "key": KEY_H, "ctrl": false, "shift": false},
+		{"action": &"unhide_all", "key": KEY_U, "ctrl": false, "shift": false},
+		{"action": &"nudge_left", "key": KEY_LEFT, "ctrl": false, "shift": true},
+		{"action": &"nudge_right", "key": KEY_RIGHT, "ctrl": false, "shift": true},
+		{"action": &"nudge_up", "key": KEY_UP, "ctrl": false, "shift": true},
+		{"action": &"nudge_down", "key": KEY_DOWN, "ctrl": false, "shift": true},
+		{"action": &"viewport_maximize", "key": KEY_Z, "ctrl": false, "shift": true},
+		{"action": &"view_top", "key": KEY_F2, "ctrl": false, "shift": false},
+		{"action": &"view_front", "key": KEY_F3, "ctrl": false, "shift": false},
+		{"action": &"view_right", "key": KEY_F4, "ctrl": false, "shift": false},
+		{"action": &"view_perspective", "key": KEY_F5, "ctrl": false, "shift": false},
+		{"action": &"toggle_game_view", "key": KEY_O, "ctrl": false, "shift": true},
+		{"action": &"toggle_wireframe_overlay", "key": KEY_F8, "ctrl": false, "shift": false},
+	]
+	for spec: Dictionary in new_shortcut_specs:
+		var action_name: StringName = spec["action"] as StringName
+		var ev: InputEventKey = InputEventKey.new()
+		ev.pressed = true
+		ev.echo = false
+		ev.keycode = spec["key"] as Key
+		ev.ctrl_pressed = spec["ctrl"] as bool
+		ev.shift_pressed = spec["shift"] as bool
+		assert_true(
+			shortcuts.matches_event(action_name, ev),
+			"Default binding should match %s." % String(action_name)
+		)
+		assert_true(
+			MolotokShortcuts.ACTION_ORDER.has(action_name),
+			"ACTION_ORDER should include %s." % String(action_name)
+		)
+
 	var test_cfg_path: String = "user://test_molotok_shortcuts.cfg"
 	shortcuts.set_binding(&"tool_wall", int(KEY_W), true, false, true)
+	shortcuts.set_binding(&"isolate_selected", int(KEY_I), true, true, false)
+	shortcuts.set_binding(&"viewport_maximize", int(KEY_SPACE), false, true, false)
 	assert_eq(
 		shortcuts.format_shortcut(&"tool_wall"),
 		"Ctrl+Alt+W",
@@ -356,6 +391,33 @@ func test_molotok_shortcuts_match_and_persistence() -> void:
 	assert_true(
 		reloaded.matches_event(&"tool_wall", rebound_ev),
 		"Reloaded binding should match Ctrl+Alt+W."
+	)
+
+	var rebound_iso: InputEventKey = InputEventKey.new()
+	rebound_iso.pressed = true
+	rebound_iso.keycode = KEY_I
+	rebound_iso.ctrl_pressed = true
+	rebound_iso.shift_pressed = true
+	assert_true(
+		reloaded.matches_event(&"isolate_selected", rebound_iso),
+		"Reloaded binding should preserve rebound isolate_selected."
+	)
+
+	var rebound_max: InputEventKey = InputEventKey.new()
+	rebound_max.pressed = true
+	rebound_max.keycode = KEY_SPACE
+	rebound_max.shift_pressed = true
+	assert_true(
+		reloaded.matches_event(&"viewport_maximize", rebound_max),
+		"Reloaded binding should preserve rebound viewport_maximize."
+	)
+
+	var persisted_f8: InputEventKey = InputEventKey.new()
+	persisted_f8.pressed = true
+	persisted_f8.keycode = KEY_F8
+	assert_true(
+		reloaded.matches_event(&"toggle_wireframe_overlay", persisted_f8),
+		"Reloaded config should preserve default F8 wireframe overlay shortcut."
 	)
 
 	DirAccess.remove_absolute(test_cfg_path)
