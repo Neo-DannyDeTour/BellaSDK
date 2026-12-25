@@ -11,7 +11,7 @@ uniform sampler2D base_texture : source_color, filter_linear_mipmap;
 uniform float alpha_scissor_threshold : hint_range(0.0, 1.0) = 0.5;
 
 // Required to calculate color inversion for extreme sunlight visibility
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 
 // Instance parameter set strictly from GDScript.
 // Uses 1 shared material resource while allowing branched behavior!

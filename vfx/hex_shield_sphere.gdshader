@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 
 uniform vec4 base_interior_color : source_color = vec4(0.08, 0.24, 0.68, 0.42);
 uniform vec4 base_edge_color : source_color = vec4(0.35, 0.78, 1.0, 0.95);
