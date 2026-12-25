@@ -440,6 +440,16 @@ signal weapon_tag_displayed(weapon_id: String)
 signal active_weapon_changed(weapon_id: String)
 
 @warning_ignore("unused_signal")
+## Emitted whenever weapon inventory slot contents, active/pending slot, or ammo state updates.
+signal weapon_slots_updated(
+	snapshot: Array[Dictionary], active_slot_index: int, pending_slot_index: int, show_hud: bool
+)
+
+@warning_ignore("unused_signal")
+## Emitted when pending weapon slot preview changes in non-fast-switch mode (-1 when cleared).
+signal weapon_slot_preview_changed(pending_slot_index: int, weapon_id: String)
+
+@warning_ignore("unused_signal")
 ## Emitted when active weapon ammunition count updates.
 signal weapon_ammo_changed(current: int, reserve: int, capacity: int)
 
