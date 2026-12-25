@@ -33,8 +33,11 @@ layout_mode = 2
 
 [node name="SaveLoadTitle" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1653546332]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "SAVE GAME"
+autowrap_mode = 3
 
 [node name="Control" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1721800097]
 layout_mode = 2
@@ -42,14 +45,21 @@ size_flags_horizontal = 3
 
 [node name="CloseSaveMenuButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1490033104]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
+tooltip_text = "Back"
 text = "Back"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="CreateNewSaveButton" type="Button" parent="MarginContainer/VBoxContainer" unique_id=1828245050]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
+tooltip_text = "+ CREATE NEW SAVE"
 text = "+ CREATE NEW SAVE"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="ScrollContainer" type="ScrollContainer" parent="MarginContainer/VBoxContainer" unique_id=1986193705]
 layout_mode = 2
