@@ -481,10 +481,14 @@ func _on_master_back_pressed() -> void:
 	back_requested.emit()
 
 
-## Invokes `reset_to_defaults()` on the active panel (Video, Controls, or Accessibility).
+## Invokes confirmed or direct default reset on Video, Controls, or Accessibility.
 func _on_reset_defaults_pressed() -> void:
 	print("OptionsRouter: Reset to defaults pressed.")
-	if is_instance_valid(_current_panel) and _current_panel.has_method(&"reset_to_defaults"):
+	if not is_instance_valid(_current_panel):
+		return
+	if _current_panel.has_method(&"request_reset_to_defaults"):
+		_current_panel.call(&"request_reset_to_defaults")
+	elif _current_panel.has_method(&"reset_to_defaults"):
 		_current_panel.call(&"reset_to_defaults")
 	_update_display_action_buttons()
 
