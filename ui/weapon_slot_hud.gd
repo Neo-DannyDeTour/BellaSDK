@@ -115,11 +115,17 @@ func _exit_tree() -> void:
 		_dismiss_timer.stop()
 
 
-## Re-translates weapon badge names and preview status labels when the active locale changes.
+## Refreshes visible slot tiles from [member _slots_snapshot] when the locale changes.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
-		for i: int in range(SLOT_COUNT):
-			_update_tile(i, _find_slot_entry(_slots_snapshot, i))
+		_refresh_tiles_from_snapshot()
+
+
+## Re-renders all 5 slot tiles from the cached snapshot without altering strip visibility.
+func _refresh_tiles_from_snapshot() -> void:
+	for i: int in range(SLOT_COUNT):
+		var entry: Dictionary = _find_slot_entry(_slots_snapshot, i)
+		_update_tile(i, entry)
 
 
 ## Applies a structured 5-slot snapshot to all tiles and optionally reveals the HUD strip.
@@ -167,7 +173,7 @@ static func format_weapon_display_name(weapon_id: String) -> String:
 	if weapon_id.is_empty():
 		return "—"
 	if WEAPON_DISPLAY_NAMES.has(weapon_id):
-		return String(TranslationServer.translate(WEAPON_DISPLAY_NAMES[weapon_id]))
+		return TranslationServer.translate(WEAPON_DISPLAY_NAMES[weapon_id])
 	return weapon_id.replace("_", " ").to_upper()
 
 
@@ -245,6 +251,10 @@ func _create_slot_tile(slot_index: int) -> PanelContainer:
 	var status_label: Label = Label.new()
 	status_label.name = "StatusLabel"
 	status_label.text = ""
+	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_label.clip_text = true
+	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_label.add_theme_font_size_override("font_size", 10)
 	header_row.add_child(status_label)
@@ -268,8 +278,11 @@ func _create_slot_tile(slot_index: int) -> PanelContainer:
 	var fallback_badge: Label = Label.new()
 	fallback_badge.name = "FallbackBadge"
 	fallback_badge.text = "—"
+	fallback_badge.custom_minimum_size = Vector2(82.0, 0.0)
 	fallback_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fallback_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	fallback_badge.clip_text = true
+	fallback_badge.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	fallback_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fallback_badge.add_theme_font_size_override("font_size", 13)
 	icon_center.add_child(fallback_badge)
@@ -278,6 +291,8 @@ func _create_slot_tile(slot_index: int) -> PanelContainer:
 	name_label.name = "WeaponNameLabel"
 	name_label.text = "—"
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_label.add_theme_font_size_override("font_size", 11)
 	vbox.add_child(name_label)
@@ -362,7 +377,12 @@ func _update_tile(index: int, entry: Dictionary) -> void:
 		else:
 			status_label.text = ""
 
-	var display_name: String = format_weapon_display_name(weapon_id) if occupied else "—"
+	var display_name: String = "—"
+	if occupied:
+		if WEAPON_DISPLAY_NAMES.has(weapon_id):
+			display_name = tr(WEAPON_DISPLAY_NAMES[weapon_id])
+		else:
+			display_name = format_weapon_display_name(weapon_id)
 	if is_instance_valid(name_label):
 		name_label.text = display_name
 

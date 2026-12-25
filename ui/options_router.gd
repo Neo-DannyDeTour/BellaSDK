@@ -116,11 +116,11 @@ var _instantiated_diorama: Node3D = null
 ## Cached human-readable summary of the currently applied display batch.
 var _active_display_batch_summary: String = ""
 
-## Cached raw staged display changes dictionary for live locale re-formatting.
+## Cached staged display changes dictionary for re-translating the active summary on locale switch.
 var _active_display_batch_changes: Dictionary = {}
 
-## Most recent countdown value rendered in [member display_revert_dialog].
-var _last_revert_seconds_left: int = 15
+## Cached remaining countdown seconds for refreshing the display revert dialog on locale switch.
+var _active_display_revert_seconds: int = 0
 
 ## TextureRect displaying the live diorama inside the video settings panel.
 @onready var video_display: TextureRect = (
@@ -172,17 +172,13 @@ func _ready() -> void:
 	_fit_header_tab_typography.call_deferred()
 
 
-## Refits header tab typography and refreshes active revert dialog text on locale/theme changes.
+## Refits header tab typography and refreshes localized modal dialogs when locale or theme changes.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
-		if not _active_display_batch_changes.is_empty():
-			_active_display_batch_summary = _format_staged_summary(_active_display_batch_changes)
-		if (
-			is_instance_valid(display_revert_dialog)
-			and (display_revert_dialog.visible or not _active_display_batch_changes.is_empty())
-		):
-			_update_display_revert_dialog(_last_revert_seconds_left)
-	if what == NOTIFICATION_TRANSLATION_CHANGED or what == NOTIFICATION_THEME_CHANGED:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		if is_node_ready():
+			_refresh_localized_dialogs()
+			_fit_header_tab_typography.call_deferred()
+	elif what == NOTIFICATION_THEME_CHANGED:
 		if is_node_ready():
 			_fit_header_tab_typography.call_deferred()
 
@@ -621,6 +617,9 @@ func _configure_display_revert_dialog() -> void:
 		return
 	display_revert_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
 	display_revert_dialog.hide()
+	SettingsControlHelpers.register_localized_modal(
+		display_revert_dialog, "Keep Display Changes?", "Keep Changes", "Revert Now"
+	)
 	if not display_revert_dialog.confirmed.is_connected(_on_display_revert_confirmed):
 		display_revert_dialog.confirmed.connect(_on_display_revert_confirmed)
 	if not display_revert_dialog.canceled.is_connected(_on_display_revert_canceled):
@@ -722,7 +721,7 @@ func _on_apply_changes_pressed() -> void:
 		return
 	print("OptionsRouter: Applying staged display batch -> ", pending)
 	_active_display_batch_changes = pending.duplicate(true)
-	_active_display_batch_summary = _format_staged_summary(pending)
+	_active_display_batch_summary = _format_staged_summary(_active_display_batch_changes)
 	GraphicsManager.begin_display_transaction(pending)
 
 
@@ -778,8 +777,9 @@ func _on_display_revert_canceled() -> void:
 func _on_display_transaction_confirmed() -> void:
 	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
 		display_revert_dialog.hide()
-	_active_display_batch_changes.clear()
 	_active_display_batch_summary = ""
+	_active_display_batch_changes.clear()
+	_active_display_revert_seconds = 0
 	_reload_display_sections()
 	_update_display_action_buttons()
 
@@ -788,8 +788,9 @@ func _on_display_transaction_confirmed() -> void:
 func _on_display_transaction_reverted() -> void:
 	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
 		display_revert_dialog.hide()
-	_active_display_batch_changes.clear()
 	_active_display_batch_summary = ""
+	_active_display_batch_changes.clear()
+	_active_display_revert_seconds = 0
 	_reload_display_sections()
 	_update_display_action_buttons()
 
@@ -805,20 +806,33 @@ func _reload_display_sections() -> void:
 		accessibility_panel.call(&"reload_display_ui_section")
 
 
+## Refreshes [member display_revert_dialog] title, buttons, summary, and countdown on locale change.
+func _refresh_localized_dialogs() -> void:
+	SettingsControlHelpers.refresh_localized_modal(display_revert_dialog)
+	if not _active_display_batch_changes.is_empty():
+		_active_display_batch_summary = _format_staged_summary(_active_display_batch_changes)
+	if (
+		_active_display_revert_seconds > 0
+		or (is_instance_valid(display_revert_dialog) and display_revert_dialog.visible)
+	):
+		_update_display_revert_dialog(_active_display_revert_seconds)
+	elif is_instance_valid(display_revert_label):
+		display_revert_label.text = tr(
+			"New display settings were applied. Reverting to previous display settings in 15 seconds."
+		)
+
+
 ## Updates the dialog message and progress bar for [param seconds_left].
 func _update_display_revert_dialog(seconds_left: int) -> void:
 	if not is_instance_valid(display_revert_dialog):
 		return
-	_last_revert_seconds_left = seconds_left
+	_active_display_revert_seconds = seconds_left
 	var summary_clause: String = ""
 	if not _active_display_batch_summary.is_empty():
 		summary_clause = " (" + _active_display_batch_summary + ")"
 	var message: String = (
 		tr(
-			(
-				"New display settings%s were applied. "
-				+ "Reverting to previous display settings in %d seconds."
-			)
+			"New display settings%s were applied. Reverting to previous display settings in %d seconds."
 		)
 		% [summary_clause, seconds_left]
 	)

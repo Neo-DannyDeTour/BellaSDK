@@ -41,9 +41,6 @@ var _error_dialog: AcceptDialog = null
 ## Reference to the optional "Delete Corrupt Save" action button on [_error_dialog].
 var _delete_corrupt_button: Button = null
 
-## Canonical translation key for the current [_error_dialog] title.
-var _error_dialog_title_key: String = "Save/Load Error"
-
 # --------------------------------------
 # NODE REFERENCES
 # --------------------------------------
@@ -84,11 +81,13 @@ func _exit_tree() -> void:
 	_disconnect_save_manager_signals()
 
 
-## Updates localized titles and button labels when the active locale changes.
+## Updates localized titles, button labels, and modal dialogs when the active locale changes.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_update_mode_ui()
-		_update_dialog_translations()
+		SettingsControlHelpers.refresh_localized_modals(
+			[_overwrite_dialog, _delete_dialog, _error_dialog]
+		)
 
 
 ## Configures the panel for Save mode ([param is_saving] = true) or Load mode (false).
@@ -110,7 +109,6 @@ func close_active_dialog() -> bool:
 	if is_instance_valid(_error_dialog) and _error_dialog.visible:
 		_error_dialog.hide()
 		_pending_corrupt_save_id = ""
-		_error_dialog_title_key = "Save/Load Error"
 		_focus_after_refresh(-1)
 		return true
 	if is_instance_valid(_delete_dialog) and _delete_dialog.visible:
@@ -139,26 +137,24 @@ func has_open_dialog() -> bool:
 func _setup_dialogs() -> void:
 	_overwrite_dialog = ConfirmationDialog.new()
 	_overwrite_dialog.name = "OverwriteConfirmDialog"
-	_overwrite_dialog.title = tr("Overwrite Save")
-	_overwrite_dialog.ok_button_text = tr("Overwrite")
-	_overwrite_dialog.cancel_button_text = tr("Cancel")
 	_overwrite_dialog.confirmed.connect(_on_overwrite_confirmed)
 	_overwrite_dialog.canceled.connect(_on_overwrite_canceled)
 	add_child(_overwrite_dialog)
+	SettingsControlHelpers.register_localized_modal(
+		_overwrite_dialog, "Overwrite Save", "Overwrite", "Cancel"
+	)
 
 	_delete_dialog = ConfirmationDialog.new()
 	_delete_dialog.name = "DeleteConfirmDialog"
-	_delete_dialog.title = tr("Delete Save")
-	_delete_dialog.ok_button_text = tr("Delete")
-	_delete_dialog.cancel_button_text = tr("Cancel")
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
 	_delete_dialog.canceled.connect(_on_delete_canceled)
 	add_child(_delete_dialog)
+	SettingsControlHelpers.register_localized_modal(
+		_delete_dialog, "Delete Save", "Delete", "Cancel"
+	)
 
 	_error_dialog = AcceptDialog.new()
 	_error_dialog.name = "SaveErrorDialog"
-	_error_dialog.title = tr("Save/Load Error")
-	_error_dialog.ok_button_text = tr("Dismiss")
 	_delete_corrupt_button = _error_dialog.add_button(
 		tr("Delete Corrupt Save"), false, String(ACTION_DELETE_CORRUPT)
 	)
@@ -168,42 +164,14 @@ func _setup_dialogs() -> void:
 	_error_dialog.confirmed.connect(_on_error_dialog_dismissed)
 	_error_dialog.canceled.connect(_on_error_dialog_dismissed)
 	add_child(_error_dialog)
-
-
-## Refreshes cached confirmation and error dialog titles, buttons, and active prompts.
-func _update_dialog_translations() -> void:
-	if is_instance_valid(_overwrite_dialog):
-		_overwrite_dialog.title = tr("Overwrite Save")
-		_overwrite_dialog.ok_button_text = tr("Overwrite")
-		_overwrite_dialog.cancel_button_text = tr("Cancel")
-		if not _pending_overwrite.is_empty():
-			var slot_name: String = str(_pending_overwrite.get("name", ""))
-			_overwrite_dialog.dialog_text = tr("Overwrite save '%s'?") % slot_name
-
-	if is_instance_valid(_delete_dialog):
-		_delete_dialog.title = tr("Delete Save")
-		_delete_dialog.ok_button_text = tr("Delete")
-		_delete_dialog.cancel_button_text = tr("Cancel")
-		if not _pending_delete.is_empty():
-			var display_name: String = str(
-				_pending_delete.get("display_name", _pending_delete.get("id", ""))
-			)
-			_delete_dialog.dialog_text = (
-				tr("Delete save '%s'? This cannot be undone.") % display_name
-			)
-
-	if is_instance_valid(_error_dialog):
-		match _error_dialog_title_key:
-			"Load Failed":
-				_error_dialog.title = tr("Load Failed")
-			"Save Failed":
-				_error_dialog.title = tr("Save Failed")
-			_:
-				_error_dialog.title = tr("Save/Load Error")
-		_error_dialog.ok_button_text = tr("Dismiss")
-
+	var error_custom_buttons: Array[Dictionary] = []
 	if is_instance_valid(_delete_corrupt_button):
-		_delete_corrupt_button.text = tr("Delete Corrupt Save")
+		error_custom_buttons.append(
+			{"button": _delete_corrupt_button, "key": "Delete Corrupt Save"}
+		)
+	SettingsControlHelpers.register_localized_modal(
+		_error_dialog, "Save/Load Error", "Dismiss", "", "", error_custom_buttons
+	)
 
 
 ## Connects [SaveManager] lifecycle and error signals if not already bound.
@@ -260,7 +228,6 @@ func _hide_all_dialogs() -> void:
 	_pending_overwrite.clear()
 	_pending_delete.clear()
 	_pending_corrupt_save_id = ""
-	_error_dialog_title_key = "Save/Load Error"
 
 
 ## Rebuilds the slot list from [method SaveManager.get_all_saves].
@@ -348,8 +315,9 @@ func _on_slot_action_pressed(base_path: String, slot: SaveSlot, save_id: String)
 		"is_favorite": is_fav,
 	}
 	if is_instance_valid(_overwrite_dialog):
-		_overwrite_dialog.title = tr("Overwrite Save")
-		_overwrite_dialog.dialog_text = tr("Overwrite save '%s'?") % slot_name
+		SettingsControlHelpers.set_localized_modal_body(
+			_overwrite_dialog, "Overwrite save '%s'?", [slot_name]
+		)
 		_overwrite_dialog.popup_centered()
 
 
@@ -407,13 +375,13 @@ func _on_slot_delete_pressed(save_id: String, base_path: String, slot: SaveSlot)
 
 	_pending_delete = {
 		"id": save_id,
-		"display_name": display_name,
 		"base_path": base_path,
 		"index": slot_index,
 	}
 	if is_instance_valid(_delete_dialog):
-		_delete_dialog.title = tr("Delete Save")
-		_delete_dialog.dialog_text = tr("Delete save '%s'? This cannot be undone.") % display_name
+		SettingsControlHelpers.set_localized_modal_body(
+			_delete_dialog, "Delete save '%s'? This cannot be undone.", [display_name]
+		)
 		_delete_dialog.popup_centered()
 
 
@@ -454,8 +422,7 @@ func _on_load_failed(reason: String, base_path: String) -> void:
 	if is_instance_valid(_delete_corrupt_button):
 		_delete_corrupt_button.visible = not _pending_corrupt_save_id.is_empty()
 
-	_error_dialog_title_key = "Load Failed"
-	_error_dialog.title = tr("Load Failed")
+	SettingsControlHelpers.set_localized_modal_title_key(_error_dialog, "Load Failed")
 	_error_dialog.dialog_text = reason
 	_error_dialog.popup_centered()
 
@@ -469,8 +436,7 @@ func _on_save_failed(reason: String) -> void:
 	if is_instance_valid(_delete_corrupt_button):
 		_delete_corrupt_button.hide()
 
-	_error_dialog_title_key = "Save Failed"
-	_error_dialog.title = tr("Save Failed")
+	SettingsControlHelpers.set_localized_modal_title_key(_error_dialog, "Save Failed")
 	_error_dialog.dialog_text = reason
 	_error_dialog.popup_centered()
 
@@ -492,7 +458,6 @@ func _on_error_dialog_custom_action(action: StringName) -> void:
 ## Clears pending corrupt save state when the error dialog is dismissed.
 func _on_error_dialog_dismissed() -> void:
 	_pending_corrupt_save_id = ""
-	_error_dialog_title_key = "Save/Load Error"
 	_focus_after_refresh(-1)
 
 

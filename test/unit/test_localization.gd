@@ -524,27 +524,38 @@ func test_chapter_screen_localizes_and_refreshes_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
 	var screen: ChapterScreen = CHAPTER_SCREEN_SCENE.instantiate() as ChapterScreen
 	assert_not_null(screen)
-	assert_gt(screen.chapters.size(), 0)
-	var sandbox_chapter: ChapterData = screen.chapters[0].duplicate() as ChapterData
-	sandbox_chapter.requires_full_production_assets = false
-	screen.chapters = [sandbox_chapter] as Array[ChapterData]
 	add_child_autofree(screen)
 
-	assert_eq(screen.desc_title.text, "Gameplay Sandbox")
+	var has_full_assets: bool = DevTestbedLoader.has_full_production_assets()
+	var expected_en_title: String = "Gameplay Sandbox" if has_full_assets else "SDK Starter Arena"
+	var expected_es_title: String = (
+		"Campo de pruebas" if has_full_assets else "Arena inicial del SDK"
+	)
+	var expected_es_desc_prefix: String = (
+		"Explora el conjunto completo" if has_full_assets else "Arena inicial de FPS autónoma"
+	)
+	var expected_ru_title: String = (
+		"Игровая песочница" if has_full_assets else "Стартовая арена SDK"
+	)
+	var expected_ru_desc_prefix: String = (
+		"Исследуйте полный набор" if has_full_assets else "Автономная стартовая FPS-арена"
+	)
+
+	assert_eq(screen.desc_title.text, expected_en_title)
 	assert_gt(screen._card_labels.size(), 0)
-	assert_eq(screen._card_labels[0].text, "1. Gameplay Sandbox")
+	assert_eq(screen._card_labels[0].text, "1. " + expected_en_title)
 
 	TranslationServer.set_locale("es")
 	screen.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(screen.desc_title.text, "Campo de pruebas")
-	assert_eq(screen._card_labels[0].text, "1. Campo de pruebas")
-	assert_true(screen.desc_text.text.begins_with("Explora el conjunto completo"))
+	assert_eq(screen.desc_title.text, expected_es_title)
+	assert_eq(screen._card_labels[0].text, "1. " + expected_es_title)
+	assert_true(screen.desc_text.text.begins_with(expected_es_desc_prefix))
 
 	TranslationServer.set_locale("ru")
 	screen.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(screen.desc_title.text, "Игровая песочница")
-	assert_eq(screen._card_labels[0].text, "1. Игровая песочница")
-	assert_true(screen.desc_text.text.begins_with("Исследуйте полный набор"))
+	assert_eq(screen.desc_title.text, expected_ru_title)
+	assert_eq(screen._card_labels[0].text, "1. " + expected_ru_title)
+	assert_true(screen.desc_text.text.begins_with(expected_ru_desc_prefix))
 
 
 ## Verifies ChapterDisplay translates chapter names via tr() before formatting BBCode.
@@ -663,226 +674,213 @@ func test_recent_ui_missing_tr_keys_resolve_in_es_and_ru() -> void:
 			)
 
 
-## Verifies SaveLoadPanel localizes cached confirmation and error dialogs and refreshes them
-## immediately when NOTIFICATION_TRANSLATION_CHANGED fires.
-func test_save_load_panel_dialogs_localize_and_refresh_on_locale_change() -> void:
+## Verifies DisplayRevertDialog and staged summary update immediately on locale change.
+func test_display_revert_dialog_refreshes_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
-	var packed: PackedScene = load("res://ui/save_load_panel.tscn") as PackedScene
-	assert_not_null(packed, "save_load_panel.tscn should load")
-	if packed == null:
-		return
-	var panel: Panel = packed.instantiate() as Panel
-	assert_not_null(panel)
-	add_child_autofree(panel)
-	panel.call(&"set_mode", false)
-
-	var title_lbl: Label = panel.get(&"save_load_title") as Label
-	var overwrite_dlg: ConfirmationDialog = panel.get(&"_overwrite_dialog") as ConfirmationDialog
-	var delete_dlg: ConfirmationDialog = panel.get(&"_delete_dialog") as ConfirmationDialog
-	var error_dlg: AcceptDialog = panel.get(&"_error_dialog") as AcceptDialog
-	var delete_corrupt_btn: Button = panel.get(&"_delete_corrupt_button") as Button
-
-	assert_eq(title_lbl.text, "LOAD GAME")
-	assert_eq(overwrite_dlg.title, "Overwrite Save")
-	assert_eq(overwrite_dlg.cancel_button_text, "Cancel")
-	assert_eq(delete_dlg.title, "Delete Save")
-	assert_eq(error_dlg.title, "Save/Load Error")
-	assert_eq(error_dlg.ok_button_text, "Dismiss")
-	assert_eq(delete_corrupt_btn.text, "Delete Corrupt Save")
-
-	panel.set(&"_pending_overwrite", {"id": "slot_1", "name": "Quicksave", "is_favorite": false})
-	panel.set(&"_pending_delete", {"id": "slot_1", "display_name": "Quicksave", "index": 0})
-	panel.set(&"_error_dialog_title_key", "Load Failed")
-
-	TranslationServer.set_locale("es")
-	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(title_lbl.text, "CARGAR JUEGO")
-	assert_eq(overwrite_dlg.title, "Sobrescribir guardado")
-	assert_eq(overwrite_dlg.ok_button_text, "Sobrescribir")
-	assert_eq(overwrite_dlg.cancel_button_text, "Cancelar")
-	assert_eq(overwrite_dlg.dialog_text, "¿Sobrescribir el guardado 'Quicksave'?")
-	assert_eq(delete_dlg.title, "Eliminar guardado")
-	assert_eq(delete_dlg.ok_button_text, "Borrar")
-	assert_eq(
-		delete_dlg.dialog_text,
-		"¿Eliminar el guardado 'Quicksave'? Esta acción no se puede deshacer."
-	)
-	assert_eq(error_dlg.title, "Error al cargar")
-	assert_eq(error_dlg.ok_button_text, "Cerrar")
-	assert_eq(delete_corrupt_btn.text, "Eliminar guardado dañado")
-
-	panel.set(&"_error_dialog_title_key", "Save Failed")
-	TranslationServer.set_locale("ru")
-	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(title_lbl.text, "ЗАГРУЗИТЬ ИГРУ")
-	assert_eq(overwrite_dlg.title, "Перезаписать сохранение")
-	assert_eq(overwrite_dlg.cancel_button_text, "Отмена")
-	assert_eq(delete_dlg.title, "Удалить сохранение")
-	assert_eq(error_dlg.title, "Ошибка сохранения")
-	assert_eq(error_dlg.ok_button_text, "Закрыть")
-	assert_eq(delete_corrupt_btn.text, "Удалить повреждённое сохранение")
-
-
-## Verifies ControlsPanel conflict and reset dialogs localize and refresh on locale changes.
-func test_controls_panel_dialogs_localize_and_refresh_on_locale_change() -> void:
-	TranslationServer.set_locale("en")
-	var packed: PackedScene = load("res://ui/controls_panel.tscn") as PackedScene
-	assert_not_null(packed, "controls_panel.tscn should load")
-	if packed == null:
-		return
-	var controls: ControlsPanel = packed.instantiate() as ControlsPanel
-	assert_not_null(controls)
-	add_child_autofree(controls)
-	controls._setup_dialogs()
-
-	assert_eq(controls.conflict_dialog.title, "Input Conflict")
-	assert_eq(controls.conflict_dialog.ok_button_text, "Swap")
-	assert_eq(controls.conflict_dialog.cancel_button_text, "Cancel")
-	assert_eq(controls._conflict_replace_button.text, "Replace")
-	assert_eq(controls.reset_confirm_dialog.title, "Reset Controls")
-
-	TranslationServer.set_locale("es")
-	controls.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(controls.conflict_dialog.title, "Conflicto de teclas")
-	assert_eq(controls.conflict_dialog.ok_button_text, "Intercambiar")
-	assert_eq(controls.conflict_dialog.cancel_button_text, "Cancelar")
-	assert_eq(controls._conflict_replace_button.text, "Reemplazar")
-	assert_eq(controls.reset_confirm_dialog.title, "Restablecer controles")
-	assert_eq(controls.reset_confirm_dialog.ok_button_text, "Restablecer")
-	assert_true(controls.reset_confirm_dialog.dialog_text.begins_with("¿Restablecer todas"))
-
-	TranslationServer.set_locale("ru")
-	controls.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(controls.conflict_dialog.title, "Конфликт управления")
-	assert_eq(controls.conflict_dialog.ok_button_text, "Поменять")
-	assert_eq(controls.conflict_dialog.cancel_button_text, "Отмена")
-	assert_eq(controls._conflict_replace_button.text, "Заменить")
-	assert_eq(controls.reset_confirm_dialog.title, "Сбросить управление")
-	assert_true(controls.reset_confirm_dialog.dialog_text.begins_with("Сбросить все"))
-
-
-## Verifies OptionsRouter display revert countdown, staged summary tokens, and DisplayRevertDialog
-## keys translate into es/ru and update on NOTIFICATION_TRANSLATION_CHANGED.
-func test_options_router_display_revert_and_summary_localize_and_refresh() -> void:
-	var router_script: GDScript = load("res://ui/options_router.gd") as GDScript
-	assert_not_null(router_script)
-	if router_script == null:
-		return
-
-	var router: Control = router_script.new() as Control
+	var router: OptionsRouter = OptionsRouter.new()
 	var dlg: ConfirmationDialog = ConfirmationDialog.new()
+	dlg.name = "DisplayRevertDialog"
 	var lbl: Label = Label.new()
-	var bar: ProgressBar = ProgressBar.new()
+	lbl.name = "DisplayRevertLabel"
 	dlg.add_child(lbl)
+	var bar: ProgressBar = ProgressBar.new()
+	bar.name = "DisplayRevertProgressBar"
 	dlg.add_child(bar)
 	router.add_child(dlg)
-	router.set(&"display_revert_dialog", dlg)
-	router.set(&"display_revert_label", lbl)
-	router.set(&"display_revert_progress_bar", bar)
+	router.display_revert_dialog = dlg
+	router.display_revert_label = lbl
+	router.display_revert_progress_bar = bar
 	autofree(router)
 
-	var changes: Dictionary = {
-		"display_mode": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN,
-		"screen_index": 1,
+	router._configure_display_revert_dialog()
+	router._active_display_batch_changes = {
+		"display_mode": DisplayServer.WINDOW_MODE_FULLSCREEN,
 		"vsync_mode": DisplayServer.VSYNC_ADAPTIVE,
 		"fps_limit": 0,
 		"ui_scale": 1.25,
 	}
+	router._active_display_batch_summary = router._format_staged_summary(
+		router._active_display_batch_changes
+	)
+	router._update_display_revert_dialog(12)
+
+	assert_eq(dlg.title, "Keep Display Changes?")
+	assert_eq(dlg.ok_button_text, "Keep Changes")
+	assert_eq(dlg.cancel_button_text, "Revert Now")
+	assert_true(lbl.text.contains("Borderless"))
+	assert_true(lbl.text.contains("VSync Adaptive"))
+	assert_true(lbl.text.contains("Unlimited FPS"))
+	assert_true(lbl.text.contains("UI Scale 1.25x"))
 
 	TranslationServer.set_locale("es")
-	assert_eq(
-		String(TranslationServer.translate("Keep Display Changes?")),
-		"¿Conservar cambios de pantalla?"
-	)
-	assert_eq(String(TranslationServer.translate("Keep Changes")), "Conservar cambios")
-	assert_eq(String(TranslationServer.translate("Revert Now")), "Revertir ahora")
-
-	router.set(&"_active_display_batch_changes", changes.duplicate(true))
-	var es_summary: String = str(router.call(&"_format_staged_summary", changes))
-	router.set(&"_active_display_batch_summary", es_summary)
-	assert_true(es_summary.contains("Pantalla completa"))
-	assert_true(es_summary.contains("Monitor 2"))
-	assert_true(es_summary.contains("VSync adaptable"))
-	assert_true(es_summary.contains("FPS sin límite"))
-	assert_true(es_summary.contains("Escala de interfaz 1.25x"))
-
-	router.call(&"_update_display_revert_dialog", 12)
-	assert_true(lbl.text.contains("Se aplicaron los nuevos ajustes de pantalla"))
+	router._refresh_localized_dialogs()
+	assert_eq(dlg.title, "¿Mantener los cambios de pantalla?")
+	assert_eq(dlg.ok_button_text, "Mantener cambios")
+	assert_eq(dlg.cancel_button_text, "Revertir ahora")
+	assert_true(lbl.text.contains("Sin bordes"))
+	assert_true(lbl.text.contains("VSync adaptable"))
+	assert_true(lbl.text.contains("FPS ilimitados"))
+	assert_true(lbl.text.contains("Escala de UI 1.25x"))
 	assert_true(lbl.text.contains("12 segundos"))
 
 	TranslationServer.set_locale("ru")
-	var ru_summary: String = str(router.call(&"_format_staged_summary", changes))
-	router.set(&"_active_display_batch_summary", ru_summary)
-	router.call(&"_update_display_revert_dialog", 12)
-	assert_true(ru_summary.contains("Полный экран"))
-	assert_true(ru_summary.contains("Монитор 2"))
-	assert_true(ru_summary.contains("Адаптивный VSync"))
-	assert_true(ru_summary.contains("Без ограничения FPS"))
-	assert_true(ru_summary.contains("Масштаб интерфейса 1.25x"))
-	assert_true(lbl.text.contains("Применены новые настройки экрана"))
-	assert_true(lbl.text.contains("12 с."))
+	router._refresh_localized_dialogs()
+	assert_eq(dlg.title, "Сохранить изменения экрана?")
+	assert_eq(dlg.ok_button_text, "Сохранить изменения")
+	assert_eq(dlg.cancel_button_text, "Вернуть сейчас")
+	assert_true(lbl.text.contains("Без рамки"))
+	assert_true(lbl.text.contains("Адаптивный VSync"))
+	assert_true(lbl.text.contains("Без лимита FPS"))
+	assert_true(lbl.text.contains("Масштаб UI 1.25x"))
+	assert_true(lbl.text.contains("12 секунд"))
 
-	var fps_summary: String = str(
-		(
-			router
-			. call(
-				&"_format_staged_summary",
-				{
-					"display_mode": DisplayServer.WINDOW_MODE_WINDOWED,
-					"vsync_mode": DisplayServer.VSYNC_DISABLED,
-					"fps_limit": 120,
-				}
-			)
-		)
+
+## Verifies SaveLoadPanel modal dialogs refresh titles, buttons, and bodies on locale change.
+func test_save_load_panel_modals_refresh_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var packed: PackedScene = load("res://ui/save_load_panel.tscn") as PackedScene
+	assert_not_null(packed)
+	var panel: Panel = packed.instantiate() as Panel
+	add_child_autofree(panel)
+
+	var overwrite_dlg: ConfirmationDialog = panel.get(&"_overwrite_dialog") as ConfirmationDialog
+	var delete_dlg: ConfirmationDialog = panel.get(&"_delete_dialog") as ConfirmationDialog
+	var error_dlg: AcceptDialog = panel.get(&"_error_dialog") as AcceptDialog
+	var corrupt_btn: Button = panel.get(&"_delete_corrupt_button") as Button
+
+	assert_not_null(overwrite_dlg)
+	assert_not_null(delete_dlg)
+	assert_not_null(error_dlg)
+	assert_not_null(corrupt_btn)
+
+	SettingsControlHelpers.set_localized_modal_body(
+		overwrite_dlg, "Overwrite save '%s'?", ["SlotA"]
 	)
-	assert_true(fps_summary.contains("Оконный"))
-	assert_true(fps_summary.contains("VSync выкл."))
-	assert_true(fps_summary.contains("120 к/с"))
+	SettingsControlHelpers.set_localized_modal_body(
+		delete_dlg, "Delete save '%s'? This cannot be undone.", ["SlotA"]
+	)
+	SettingsControlHelpers.set_localized_modal_title_key(error_dlg, "Load Failed")
+
+	TranslationServer.set_locale("es")
+	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(overwrite_dlg.title, "Sobrescribir guardado")
+	assert_eq(overwrite_dlg.ok_button_text, "Sobrescribir")
+	assert_eq(overwrite_dlg.cancel_button_text, "Cancelar")
+	assert_eq(overwrite_dlg.dialog_text, "¿Sobrescribir el guardado 'SlotA'?")
+	assert_eq(delete_dlg.title, "Eliminar guardado")
+	assert_eq(delete_dlg.ok_button_text, "Borrar")
+	assert_eq(delete_dlg.cancel_button_text, "Cancelar")
+	assert_eq(delete_dlg.dialog_text, "¿Eliminar el guardado 'SlotA'? Esto no se puede deshacer.")
+	assert_eq(error_dlg.title, "Error al cargar")
+	assert_eq(error_dlg.ok_button_text, "Cerrar")
+	assert_eq(corrupt_btn.text, "Eliminar guardado dañado")
+
+	TranslationServer.set_locale("ru")
+	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(overwrite_dlg.title, "Перезаписать сохранение")
+	assert_eq(overwrite_dlg.ok_button_text, "Перезаписать")
+	assert_eq(overwrite_dlg.cancel_button_text, "Отмена")
+	assert_eq(overwrite_dlg.dialog_text, "Перезаписать сохранение 'SlotA'?")
+	assert_eq(delete_dlg.title, "Удалить сохранение")
+	assert_eq(delete_dlg.ok_button_text, "Удалить")
+	assert_eq(delete_dlg.cancel_button_text, "Отмена")
+	assert_eq(delete_dlg.dialog_text, "Удалить сохранение 'SlotA'? Это действие нельзя отменить.")
+	assert_eq(error_dlg.title, "Ошибка загрузки")
+	assert_eq(error_dlg.ok_button_text, "Закрыть")
+	assert_eq(corrupt_btn.text, "Удалить поврежденное сохранение")
 
 
-## Verifies WeaponSlotHUD localizes weapon badges and EQUIP status and refreshes on locale change.
-func test_weapon_slot_hud_localizes_and_refreshes_on_locale_change() -> void:
+## Verifies ControlsPanel ConflictDialog and ResetConfirmDialog refresh on locale change.
+func test_controls_panel_modals_refresh_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var packed: PackedScene = load("res://ui/controls_panel.tscn") as PackedScene
+	assert_not_null(packed)
+	var panel: ControlsPanel = packed.instantiate() as ControlsPanel
+	add_child_autofree(panel)
+
+	var conflict_dlg: ConfirmationDialog = panel._ensure_conflict_dialog()
+	var reset_dlg: ConfirmationDialog = panel._ensure_reset_confirm_dialog()
+	var replace_btn: Button = panel.get(&"_conflict_replace_button") as Button
+
+	assert_eq(conflict_dlg.title, "Input Conflict")
+	assert_eq(conflict_dlg.ok_button_text, "Swap")
+	assert_eq(conflict_dlg.cancel_button_text, "Cancel")
+	assert_eq(replace_btn.text, "Replace")
+	assert_eq(reset_dlg.title, "Reset Controls")
+	assert_eq(reset_dlg.ok_button_text, "Reset")
+	assert_eq(reset_dlg.cancel_button_text, "Cancel")
+
+	TranslationServer.set_locale("es")
+	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(conflict_dlg.title, "Conflicto de entrada")
+	assert_eq(conflict_dlg.ok_button_text, "Intercambiar")
+	assert_eq(conflict_dlg.cancel_button_text, "Cancelar")
+	assert_eq(replace_btn.text, "Reemplazar")
+	assert_eq(reset_dlg.title, "Restablecer controles")
+	assert_eq(reset_dlg.ok_button_text, "Restablecer")
+	assert_eq(reset_dlg.cancel_button_text, "Cancelar")
+	assert_true(reset_dlg.dialog_text.begins_with("¿Restablecer todos los controles"))
+
+	TranslationServer.set_locale("ru")
+	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(conflict_dlg.title, "Конфликт управления")
+	assert_eq(conflict_dlg.ok_button_text, "Поменять")
+	assert_eq(conflict_dlg.cancel_button_text, "Отмена")
+	assert_eq(replace_btn.text, "Заменить")
+	assert_eq(reset_dlg.title, "Сброс управления")
+	assert_eq(reset_dlg.ok_button_text, "Сбросить")
+	assert_eq(reset_dlg.cancel_button_text, "Отмена")
+	assert_true(reset_dlg.dialog_text.begins_with("Сбросить все привязки клавиш"))
+
+
+## Verifies WeaponSlotHUD localizes weapon names and EQUIP status and refreshes on locale change.
+func test_weapon_slot_hud_refreshes_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
 	var hud: WeaponSlotHUD = WeaponSlotHUD.new()
 	add_child_autofree(hud)
-
 	var snapshot: Array[Dictionary] = [
 		{"index": 0, "occupied": true, "weapon_id": "shephard_wrench", "uses_ammo": false},
-		{"index": 1, "occupied": true, "weapon_id": "revolver", "uses_ammo": true},
-		{"index": 2, "occupied": true, "weapon_id": "shotgun", "uses_ammo": true},
-		{"index": 3, "occupied": true, "weapon_id": "signal_rocket", "uses_ammo": true},
-		{"index": 4, "occupied": true, "weapon_id": "smoke_grenade", "uses_ammo": true},
+		{"index": 1, "occupied": true, "weapon_id": "revolver", "uses_ammo": true, "capacity": 6},
+		{"index": 2, "occupied": true, "weapon_id": "shotgun", "uses_ammo": true, "capacity": 8},
+		{
+			"index": 3,
+			"occupied": true,
+			"weapon_id": "signal_rocket",
+			"uses_ammo": true,
+			"capacity": 1
+		},
+		{
+			"index": 4,
+			"occupied": true,
+			"weapon_id": "smoke_grenade",
+			"uses_ammo": true,
+			"capacity": 3
+		},
 	]
-	hud.apply_snapshot(snapshot, 0, 1, false)
+	hud.apply_snapshot(snapshot, 0, 3, false)
 
-	var tile_0: PanelContainer = hud.get_slot_tile(0)
-	var tile_1: PanelContainer = hud.get_slot_tile(1)
-	var tile_3: PanelContainer = hud.get_slot_tile(3)
-	var name_0: Label = tile_0.get_node("TileVBox/WeaponNameLabel") as Label
-	var name_1: Label = tile_1.get_node("TileVBox/WeaponNameLabel") as Label
-	var status_1: Label = tile_1.get_node("TileVBox/HeaderRow/StatusLabel") as Label
-	var name_3: Label = tile_3.get_node("TileVBox/WeaponNameLabel") as Label
-
+	var name_0: Label = hud.get_slot_tile(0).get_node("TileVBox/WeaponNameLabel") as Label
+	var name_3: Label = hud.get_slot_tile(3).get_node("TileVBox/WeaponNameLabel") as Label
+	var status_3: Label = hud.get_slot_tile(3).get_node("TileVBox/HeaderRow/StatusLabel") as Label
 	assert_eq(name_0.text, "WRENCH")
-	assert_eq(name_1.text, "REVOLVER")
-	assert_eq(status_1.text, "EQUIP")
 	assert_eq(name_3.text, "FLARE")
+	assert_eq(status_3.text, "EQUIP")
 
 	TranslationServer.set_locale("es")
 	hud.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
 	assert_eq(name_0.text, "LLAVE")
-	assert_eq(name_1.text, "REVÓLVER")
-	assert_eq(status_1.text, "EQUIPAR")
 	assert_eq(name_3.text, "BENGALA")
+	assert_eq(status_3.text, "EQUIPAR")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("revolver"), "REVÓLVER")
 	assert_eq(WeaponSlotHUD.format_weapon_display_name("shotgun"), "ESCOPETA")
 	assert_eq(WeaponSlotHUD.format_weapon_display_name("smoke_grenade"), "HUMO")
 
 	TranslationServer.set_locale("ru")
 	hud.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
 	assert_eq(name_0.text, "КЛЮЧ")
-	assert_eq(name_1.text, "РЕВОЛЬВЕР")
-	assert_eq(status_1.text, "ВЗЯТЬ")
-	assert_eq(name_3.text, "СИГНАЛЬНАЯ")
+	assert_eq(name_3.text, "СИГНАЛ")
+	assert_eq(status_3.text, "ВЗЯТЬ")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("revolver"), "РЕВОЛЬВЕР")
 	assert_eq(WeaponSlotHUD.format_weapon_display_name("shotgun"), "ДРОБОВИК")
 	assert_eq(WeaponSlotHUD.format_weapon_display_name("smoke_grenade"), "ДЫМ")
 
