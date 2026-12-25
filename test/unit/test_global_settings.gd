@@ -478,3 +478,22 @@ func test_runtime_consumers_react_to_setting_changed() -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED, saved_headbob
 	)
+
+
+## Verifies _apply_boot_settings emits Events.font_scale_changed with saved Settings/font_scale.
+func test_apply_boot_settings_restores_saved_font_scale() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value("Settings", "font_scale", 1.5)
+	settings.set("config", cfg)
+
+	var observed_scales: Array[float] = []
+	var on_font_scale: Callable = func(scale_val: float) -> void: observed_scales.append(scale_val)
+	Events.font_scale_changed.connect(on_font_scale)
+
+	settings.call("_apply_boot_settings")
+
+	Events.font_scale_changed.disconnect(on_font_scale)
+	Events.font_scale_changed.emit(1.0)
+
+	assert_eq(observed_scales.size(), 1, "Boot settings should emit font_scale_changed once.")
+	assert_almost_eq(observed_scales[0], 1.5, 0.001)

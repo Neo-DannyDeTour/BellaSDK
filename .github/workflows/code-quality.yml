@@ -196,7 +196,7 @@ jobs:
           gut-version: "v9.7.1"
 
       - name: Create Stub Files for Excluded Assets
-        run: python3 .github/scripts/create_excluded_asset_stubs.py
+        run: python3 tools/scripts/setup_assets.py --mode stubs
 
       - name: Import Godot Assets & Build Class Cache
         run: godot --headless --import
@@ -235,7 +235,7 @@ jobs:
         uses: ./.github/actions/setup-godot-env
 
       - name: Create Stub Files for Excluded Assets
-        run: python3 .github/scripts/create_excluded_asset_stubs.py
+        run: python3 tools/scripts/setup_assets.py --mode stubs
 
       - name: Import Godot Assets & Build Class Cache
         run: godot --headless --import

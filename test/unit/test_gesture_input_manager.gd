@@ -505,8 +505,8 @@ func test_joypad_axis_deadzone_and_hysteresis() -> void:
 func test_joypad_chord_matching() -> void:
 	assert_not_null(input_manager, "Input manager node must be valid.")
 
-	var lb_id: int = 200000 + int(JOY_BUTTON_LEFT_SHOULDER)
-	var rt_id: int = 300000 + int(JOY_AXIS_TRIGGER_RIGHT) * 2 + 1
+	var lb_id: int = InputEventCodec.JOYPAD_BUTTON_ID_OFFSET + int(JOY_BUTTON_LEFT_SHOULDER)
+	var rt_id: int = InputEventCodec.encode_joypad_axis_id(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 
 	InputMap.add_action(&"test_joy_ordered_chord")
 	var chord_ev: InputEventJoypadMotion = _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 1.0)

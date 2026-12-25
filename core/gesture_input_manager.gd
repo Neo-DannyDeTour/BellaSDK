@@ -19,21 +19,6 @@ const MASH_TAP_COUNT: int = 3
 ## Duration in seconds an input trigger is preserved in the buffer queue.
 const BUFFER_DURATION: float = 0.20
 
-## Event ID offset reserved for mouse buttons.
-const MOUSE_BUTTON_ID_OFFSET: int = 100000
-
-## Event ID offset reserved for joypad buttons.
-const JOYPAD_BUTTON_ID_OFFSET: int = 200000
-
-## Event ID offset reserved for signed joypad axes.
-const JOYPAD_AXIS_ID_OFFSET: int = 300000
-
-## Axis deflection magnitude required to trigger a digital press edge.
-const JOYPAD_AXIS_PRESS_THRESHOLD: float = 0.5
-
-## Axis deflection magnitude below which an active axis releases (hysteresis).
-const JOYPAD_AXIS_RELEASE_THRESHOLD: float = 0.35
-
 
 ## Pre-indexed binding record for O(1) input event and action polling lookups.
 class BindingEntry:
@@ -252,35 +237,19 @@ func _handle_joypad_motion_input(motion: InputEventJoypadMotion) -> void:
 	var axis_idx: int = int(motion.axis)
 	var val: float = motion.axis_value
 	var prev_dir: int = _active_joypad_axes[axis_idx] if _active_joypad_axes.has(axis_idx) else 0
-	var new_dir: int = prev_dir
-
-	if prev_dir == 0:
-		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = 1
-		elif val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = -1
-	elif prev_dir == 1:
-		if val <= -JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = -1
-		elif val < JOYPAD_AXIS_RELEASE_THRESHOLD:
-			new_dir = 0
-	elif prev_dir == -1:
-		if val >= JOYPAD_AXIS_PRESS_THRESHOLD:
-			new_dir = 1
-		elif val > -JOYPAD_AXIS_RELEASE_THRESHOLD:
-			new_dir = 0
+	var new_dir: int = InputEventCodec.step_joypad_axis_direction(prev_dir, val)
 
 	if new_dir == prev_dir:
 		return
 
 	if prev_dir != 0:
-		var release_id: int = _encode_joypad_axis_id(motion.axis, float(prev_dir))
+		var release_id: int = InputEventCodec.encode_joypad_axis_id(motion.axis, float(prev_dir))
 		var release_ids: Array[int] = [release_id]
 		_handle_discrete_input(release_id, release_ids, false)
 
 	if new_dir != 0:
 		_active_joypad_axes[axis_idx] = new_dir
-		var press_id: int = _encode_joypad_axis_id(motion.axis, float(new_dir))
+		var press_id: int = InputEventCodec.encode_joypad_axis_id(motion.axis, float(new_dir))
 		var press_ids: Array[int] = [press_id]
 		_handle_discrete_input(press_id, press_ids, true)
 	else:
@@ -579,11 +548,6 @@ func _get_bindings_for_event(input_id: int, event_ids: Array[int]) -> Array[Bind
 	return matches
 
 
-## Encodes a signed joypad axis into a unique non-overlapping integer ID.
-func _encode_joypad_axis_id(axis: JoyAxis, axis_value: float) -> int:
-	return JOYPAD_AXIS_ID_OFFSET + int(axis) * 2 + (1 if axis_value >= 0.0 else 0)
-
-
 ## Collects all unique integer key/button identifiers for an [InputEvent].
 ## [param event] The [InputEvent] to inspect.
 ## Returns an [Array] of integer IDs including both physical and logical keycodes.
@@ -595,15 +559,10 @@ func _get_event_ids(event: InputEvent) -> Array[int]:
 			ids.append(k.physical_keycode)
 		if k.keycode != KEY_NONE and not ids.has(k.keycode):
 			ids.append(k.keycode)
-	elif event is InputEventMouseButton:
-		var m: InputEventMouseButton = event
-		ids.append(MOUSE_BUTTON_ID_OFFSET + m.button_index)
-	elif event is InputEventJoypadButton:
-		var jb: InputEventJoypadButton = event
-		ids.append(JOYPAD_BUTTON_ID_OFFSET + jb.button_index)
-	elif event is InputEventJoypadMotion:
-		var jm: InputEventJoypadMotion = event
-		ids.append(_encode_joypad_axis_id(jm.axis, jm.axis_value))
+	else:
+		var encoded_id: int = InputEventCodec.encode_event_id(event)
+		if encoded_id != -1:
+			ids.append(encoded_id)
 	return ids
 
 
@@ -611,19 +570,7 @@ func _get_event_ids(event: InputEvent) -> Array[int]:
 ## [param event] The [InputEvent] to identify.
 ## Returns a unique integer ID.
 func _get_unique_event_id(event: InputEvent) -> int:
-	if event is InputEventKey:
-		var k: InputEventKey = event
-		return k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
-	if event is InputEventMouseButton:
-		var m: InputEventMouseButton = event
-		return MOUSE_BUTTON_ID_OFFSET + m.button_index
-	if event is InputEventJoypadButton:
-		var jb: InputEventJoypadButton = event
-		return JOYPAD_BUTTON_ID_OFFSET + jb.button_index
-	if event is InputEventJoypadMotion:
-		var jm: InputEventJoypadMotion = event
-		return _encode_joypad_axis_id(jm.axis, jm.axis_value)
-	return -1
+	return InputEventCodec.encode_event_id(event)
 
 
 ## Cancels any pending deferred single-tap actions sharing [param input_id] once a hold fires.
