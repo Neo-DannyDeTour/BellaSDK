@@ -147,15 +147,20 @@ func test_save_manager_emits_load_failed_on_corrupt_saves() -> void:
 	assert_push_warning("Invalid metadata JSON schema", "Invalid JSON should warn.")
 	assert_eq(received.size(), 2, "Invalid JSON must emit load_failed.")
 
-	# 3. Bad header via _load_game_state
+	# 3. Bad header via load_save_game
 	var bad_hdr_id: String = "bad_hdr_" + str(Time.get_ticks_usec())
 	var bad_hdr_base: String = _create_dummy_triplet(bad_hdr_id, "Bad Header", false, "Now", false)
 	var dat_file: FileAccess = FileAccess.open(bad_hdr_base + ".dat", FileAccess.WRITE)
 	dat_file.store_string("PLAINTEXT_NOT_ENCRYPTED")
 	dat_file.close()
-	SaveManager._load_game_state(bad_hdr_base + ".dat")
+	var bad_hdr_checksum: String = SaveManager.compute_file_sha256(bad_hdr_base + ".dat")
+	var bad_hdr_meta_ok: bool = SaveManager._write_metadata_file_checked(
+		bad_hdr_base + ".meta", "Bad Header", "Now", false, "", bad_hdr_checksum
+	)
+	assert_true(bad_hdr_meta_ok, "Bad header test metadata should write.")
+	await SaveManager.load_save_game(bad_hdr_base)
 	assert_push_warning("Unrecognized or unencrypted save header", "Bad header should warn.")
-	assert_eq(received.size(), 3, "Bad header in _load_game_state must emit load_failed.")
+	assert_eq(received.size(), 3, "Bad header in load_save_game must emit load_failed.")
 
 	SaveManager.load_failed.disconnect(on_load_failed)
 
