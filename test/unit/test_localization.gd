@@ -526,12 +526,6 @@ func test_chapter_screen_localizes_and_refreshes_on_locale_change() -> void:
 	assert_not_null(screen)
 	if screen == null:
 		return
-	if not screen.chapters.is_empty() and screen.chapters[0] != null:
-		var sandbox: ChapterData = screen.chapters[0].duplicate() as ChapterData
-		sandbox.requires_full_production_assets = false
-		var updated_chapters: Array[ChapterData] = screen.chapters.duplicate()
-		updated_chapters[0] = sandbox
-		screen.chapters = updated_chapters
 	add_child_autofree(screen)
 
 	var has_full_assets: bool = DevTestbedLoader.has_full_production_assets()
@@ -640,6 +634,46 @@ func test_debug_overlay_and_ui_controller_localize_toggle_labels() -> void:
 	assert_eq(overlay.hide_ui_button.text, "Показать интерфейс")
 	assert_eq(overlay.render_diagnostic_button.text, "Диагностика ВКЛ")
 	assert_eq(overlay.fullbright_button.text, "Фулбрайт ВКЛ")
+
+
+## Verifies all 20 unique previously missing tr() keys across SaveLoadPanel, ControlsPanel,
+## and SystemMenuController resolve to non-English translations in es and ru.
+func test_recent_ui_missing_tr_keys_resolve_in_es_and_ru() -> void:
+	var keys: Array[String] = [
+		"Overwrite Save",
+		"Cancel",
+		"Delete Save",
+		"Save/Load Error",
+		"Dismiss",
+		"Delete Corrupt Save",
+		"LOAD GAME",
+		"Overwrite save '%s'?",
+		"Delete save '%s'? This cannot be undone.",
+		"Load Failed",
+		"Save Failed",
+		"Input Conflict",
+		"Swap",
+		"Replace",
+		"Reset Controls",
+		(
+			"Reset all keybinds, sensitivity, aim assist, vibration, and control behavior modes "
+			+ "to defaults?"
+		),
+		"%s is already bound to %s. Swap bindings, replace it, or cancel?",
+		"Quicksaved",
+		"Loading Quicksave...",
+		"No quicksave found.",
+	]
+
+	for locale: String in ["es", "ru"]:
+		TranslationServer.set_locale(locale)
+		for key: String in keys:
+			var translated: String = String(TranslationServer.translate(key))
+			assert_ne(
+				translated,
+				key,
+				"Key '%s' must resolve to a non-English translation in '%s'" % [key, locale]
+			)
 
 
 ## Verifies DisplayRevertDialog and staged summary update immediately on locale change.
@@ -839,9 +873,65 @@ func test_weapon_slot_hud_refreshes_on_locale_change() -> void:
 	assert_eq(name_0.text, "LLAVE")
 	assert_eq(name_3.text, "BENGALA")
 	assert_eq(status_3.text, "EQUIPAR")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("revolver"), "REVÓLVER")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("shotgun"), "ESCOPETA")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("smoke_grenade"), "HUMO")
 
 	TranslationServer.set_locale("ru")
 	hud.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
 	assert_eq(name_0.text, "КЛЮЧ")
 	assert_eq(name_3.text, "СИГНАЛ")
 	assert_eq(status_3.text, "ВЗЯТЬ")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("revolver"), "РЕВОЛЬВЕР")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("shotgun"), "ДРОБОВИК")
+	assert_eq(WeaponSlotHUD.format_weapon_display_name("smoke_grenade"), "ДЫМ")
+
+
+## Verifies SceneTransition pause and error recovery overlays localize and update live
+## when NOTIFICATION_TRANSLATION_CHANGED fires.
+func test_scene_transition_overlays_localize_and_refresh_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	SceneTransition.call(&"_ensure_escape_overlay")
+	SceneTransition.call(&"_ensure_error_overlay")
+	SceneTransition.set(&"_error_message_key", SceneTransition.DEFAULT_ERROR_MESSAGE)
+	SceneTransition.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+
+	var esc_title: Label = SceneTransition.get(&"_escape_title_label") as Label
+	var esc_resume: Button = SceneTransition.get(&"_escape_resume_button") as Button
+	var esc_return: Button = SceneTransition.get(&"_escape_return_button") as Button
+	var err_title: Label = SceneTransition.get(&"_error_title_label") as Label
+	var err_msg: Label = SceneTransition.get(&"_error_message_label") as Label
+	var err_retry: Button = SceneTransition.get(&"_error_retry_button") as Button
+	var err_return: Button = SceneTransition.get(&"_error_return_button") as Button
+
+	assert_eq(esc_title.text, "Paused")
+	assert_eq(esc_resume.text, "Resume")
+	assert_eq(esc_return.text, "Return to Main Menu")
+	assert_eq(err_title.text, "Unable to Load Scene")
+	assert_eq(err_retry.text, "Retry")
+	assert_eq(err_return.text, "Return to Main Menu")
+
+	TranslationServer.set_locale("es")
+	SceneTransition.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(esc_title.text, "En pausa")
+	assert_eq(esc_resume.text, "Reanudar")
+	assert_eq(esc_return.text, "Volver al menú principal")
+	assert_eq(err_title.text, "No se pudo cargar la escena")
+	assert_eq(err_retry.text, "Reintentar")
+	assert_eq(err_return.text, "Volver al menú principal")
+	assert_true(err_msg.text.begins_with("No pudimos abrir"))
+
+	SceneTransition.set(&"_error_message_key", SceneTransition.MISSING_SCENE_ERROR_MESSAGE)
+	TranslationServer.set_locale("ru")
+	SceneTransition.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(esc_title.text, "Пауза")
+	assert_eq(esc_resume.text, "Продолжить")
+	assert_eq(esc_return.text, "Вернуться в главное меню")
+	assert_eq(err_title.text, "Не удалось загрузить сцену")
+	assert_eq(err_retry.text, "Повторить")
+	assert_eq(err_return.text, "Вернуться в главное меню")
+	assert_true(err_msg.text.begins_with("Запрошенная область"))
+
+	SceneTransition.set(&"_error_message_key", SceneTransition.DEFAULT_ERROR_MESSAGE)
+	SceneTransition.dismiss_error_overlay()
+	SceneTransition.dismiss_escape_overlay(false)

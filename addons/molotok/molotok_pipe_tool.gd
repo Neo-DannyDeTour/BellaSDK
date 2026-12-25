@@ -27,6 +27,7 @@ const COLOR_EXTRUDE: Color = Color(1.0, 0.55, 0.2, 1.0)
 var _active: bool = false
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _elevation_y: float = 0.0
+var _work_plane: Transform3D = Transform3D.IDENTITY
 
 var _drawing: bool = false
 var _draw_points: PackedVector3Array = PackedVector3Array()
@@ -50,6 +51,18 @@ var _extrude_target_world: Vector3 = Vector3.ZERO
 func set_grid_step(step: float) -> void:
 	if step > 0.0:
 		_grid_step = step
+
+
+## Updates the active work plane transform used for pipe routing and grid snapping.
+func set_work_plane(work_plane: Transform3D) -> void:
+	_work_plane = work_plane
+	if not _drawing:
+		_elevation_y = 0.0
+
+
+## Returns the active work plane transform used for pipe routing.
+func get_work_plane() -> Transform3D:
+	return _work_plane
 
 
 ## Enables or disables PIPE drawing mode, clearing any active preview when deactivated.
@@ -252,12 +265,20 @@ func _handle_mouse_button(
 	if not _drawing:
 		_drawing = true
 		_draw_points = PackedVector3Array([click_pt])
-		_elevation_y = click_pt.y
+		_elevation_y = (
+			click_pt.y
+			if _work_plane == Transform3D.IDENTITY
+			else MolotokGridMath.world_to_work_plane(click_pt, _work_plane).y
+		)
 	else:
 		var last_pt: Vector3 = _draw_points[_draw_points.size() - 1]
 		if last_pt.distance_to(click_pt) >= MolotokPipe.MIN_POINT_DIST:
 			_draw_points.append(click_pt)
-			_elevation_y = click_pt.y
+			_elevation_y = (
+				click_pt.y
+				if _work_plane == Transform3D.IDENTITY
+				else MolotokGridMath.world_to_work_plane(click_pt, _work_plane).y
+			)
 
 	_sync_preview_pipe(edited_root)
 	_redraw_overlay(edited_root)
@@ -270,7 +291,12 @@ func _pop_last_draw_point(edited_root: Node) -> void:
 		_reset_draw_state()
 	else:
 		_draw_points.resize(_draw_points.size() - 1)
-		_elevation_y = _draw_points[_draw_points.size() - 1].y
+		var tail_pt: Vector3 = _draw_points[_draw_points.size() - 1]
+		_elevation_y = (
+			tail_pt.y
+			if _work_plane == Transform3D.IDENTITY
+			else MolotokGridMath.world_to_work_plane(tail_pt, _work_plane).y
+		)
 		_sync_preview_pipe(edited_root)
 	_redraw_overlay(edited_root)
 
@@ -504,7 +530,9 @@ func _reset_draw_state() -> void:
 func _get_active_ref_point() -> Vector3:
 	if _drawing and not _draw_points.is_empty():
 		return _draw_points[_draw_points.size() - 1]
-	return Vector3(0.0, _elevation_y, 0.0)
+	if _work_plane == Transform3D.IDENTITY:
+		return Vector3(0.0, _elevation_y, 0.0)
+	return MolotokGridMath.work_plane_to_world(Vector3(0.0, _elevation_y, 0.0), _work_plane)
 
 
 ## Resolves the cursor ray to either a snapped [MolotokPipe] centerline point or grid plane point.
@@ -536,13 +564,21 @@ func _resolve_cursor_point(
 	var snap_y: bool = raw_snap_y if raw_snap_y is bool else false
 
 	if snap_grid:
-		pt = MolotokGridMath.snap_vector3(pt, _grid_step, snap_y)
-		if not snap_y:
-			pt.y = ref_pt.y
+		if _work_plane == Transform3D.IDENTITY:
+			pt = MolotokGridMath.snap_vector3(pt, _grid_step, snap_y)
+			if not snap_y:
+				pt.y = ref_pt.y
+		else:
+			var local_pt: Vector3 = MolotokGridMath.world_to_work_plane(pt, _work_plane)
+			var snapped_local: Vector3 = MolotokGridMath.snap_vector3(local_pt, _grid_step, snap_y)
+			if not snap_y:
+				var ref_local: Vector3 = MolotokGridMath.world_to_work_plane(ref_pt, _work_plane)
+				snapped_local.y = ref_local.y
+			pt = MolotokGridMath.work_plane_to_world(snapped_local, _work_plane)
 	return {"hit": true, "point": pt, "snapped_pipe": false}
 
 
-## Intersects cursor ray with the horizontal or ortho work plane anchored at [param ref_pt].
+## Intersects cursor ray with the active work plane or ortho plane anchored at [param ref_pt].
 func _intersect_work_plane(
 	cam: Camera3D,
 	ray_origin: Vector3,
@@ -556,9 +592,15 @@ func _intersect_work_plane(
 		)
 		ortho_hit["snap_y"] = true
 		return ortho_hit
-	if absf(Vector3.UP.dot(ray_dir)) >= 0.02:
+	var plane_n: Vector3 = (
+		Vector3.UP if _work_plane == Transform3D.IDENTITY else _work_plane.basis.y.normalized()
+	)
+	if absf(plane_n.dot(ray_dir)) >= 0.02:
+		var plane_d: float = (
+			ref_pt.y if _work_plane == Transform3D.IDENTITY else plane_n.dot(ref_pt)
+		)
 		var horiz_hit: Dictionary = MolotokGridMath.intersect_plane(
-			ray_origin, ray_dir, Vector3.UP, ref_pt.y
+			ray_origin, ray_dir, plane_n, plane_d
 		)
 		horiz_hit["snap_y"] = false
 		return horiz_hit
