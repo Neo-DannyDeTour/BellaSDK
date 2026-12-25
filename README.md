@@ -90,6 +90,8 @@ Their squires are going to be little boys that girl knights are going to tease a
 "You better! Your skin is on the line. HA!"<br>
 </i>
 
+(I wonder how we're going portray the Tross and "Hurenweibel" in later games)
+
 If you feel unsure - just ask Japan. They've been doing samurai chicks, sci-fi chicks, cat chicks, all sorts of chicks for decades now.
 I'd've paid a huge buck to play a game about chicks doing knight shit in semi-historically accurate armor and setting! IT'S SO COOL!
 Just hire [Jill Bearup](https://www.youtube.com/@JillBearup/videos) and [Lindsay Holiday](https://www.youtube.com/@LindsayHoliday/videos) or somebody along those lines! Don't try to outsmart history.
