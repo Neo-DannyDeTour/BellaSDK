@@ -93,9 +93,8 @@ func _ready() -> void:
 
 	var mat: Material = portal_mesh.get_active_material(0)
 	if mat is ShaderMaterial:
-		var variant_key: String = "portal_%d" % get_instance_id()
-		var cached_mat: Material = MaterialCache.get_variant(mat, variant_key)
-		portal_mesh.set_surface_override_material(0, cached_mat)
+		var unique_mat: Material = mat.duplicate() as Material
+		portal_mesh.set_surface_override_material(0, unique_mat)
 		_update_mesh_texture.call_deferred()
 
 	_on_viewport_size_changed()
