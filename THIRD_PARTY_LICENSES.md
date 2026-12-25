@@ -13,7 +13,6 @@ This document clarifies the licensing scope of **BellaSDK**, enumerates licenses
 - **License:** MIT License ([`LICENSE`](LICENSE), lines 1–22)
 - **Copyright:** Copyright (c) 2026 DannyDeTour
 - **Scope:** Applies to original first-party BellaSDK GDScript code, scenes, shaders, documentation, and first-party editor plugins authored by DannyDeTour / BellaSDK, including:
-  - `addons/KGB_Agent/` (KGB Agent — DannyDeTour)
   - `addons/ci_tools/` (BellaSDK CI validation scripts)
   - `addons/detour_event_sequencer/` (DeTour Event Sequencer — DannyDeTour)
   - `addons/molotok/` (Molotok — BellaSDK)
@@ -33,9 +32,7 @@ The following third-party plugins are vendored under `addons/`:
 
 | Addon Path | Name & Version | Author | License Status | Reference |
 | --- | --- | --- | --- | --- |
-| `addons/assets_manager/` | Asset Manager `v1.5` | Game Developers | **MIT License** | [`addons/assets_manager/LICENSE`](addons/assets_manager/LICENSE) |
 | `addons/godot_arkit/` | GodotARKit `v1.0` | Jules Neghnagh--Chenavas | **MIT License** | [`addons/godot_arkit/LICENSE.md`](addons/godot_arkit/LICENSE.md) |
-| `addons/hammerforge/` | HammerForge `v0.4.1-dev` | Shane Wall | **MIT License** *(declared in README; standalone `LICENSE` file not yet copied into directory)* | [`addons/hammerforge/README.md`](addons/hammerforge/README.md) ([upstream](https://github.com/saworbit/hammerforge)) |
 | `addons/SunshineClouds2/` | SunshineClouds2 `v2.7` | Bonkahe | **Pending maintainer verification** *(no `LICENSE` file bundled on disk)* | [`addons/SunshineClouds2/plugin.cfg`](addons/SunshineClouds2/plugin.cfg) |
 | `addons/renderdoc_launcher/` | RenderDocLauncher `v1.0` | José Lico | **Pending maintainer verification** *(no `LICENSE` file bundled on disk)* | [`addons/renderdoc_launcher/plugin.cfg`](addons/renderdoc_launcher/plugin.cfg) |
 
