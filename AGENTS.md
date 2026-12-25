@@ -369,6 +369,69 @@ Scan the latest commit (matches CI `workflow_dispatch` scans):
 gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="-1 HEAD" .
 ```
 
+## 12. Main Branch Protection Ruleset (Ruleset `18296356`)
+
+The canonical GitHub repository ruleset for `refs/heads/main` (`Main Branch Protection`, ruleset ID `18296356`) is version-controlled in `.github/rulesets/main-branch-protection.json`. It enforces:
+
+- `deletion` (blocks deleting `main`)
+- `non_fast_forward` (blocks force-pushes to `main`)
+- `required_status_checks` pinned to GitHub Actions (`integration_id: 15368`) for all 9 green pull request checks:
+  1. `GDFormat & GDLint Checks` (`.github/workflows/code-quality.yml`)
+  2. `Fresh-Clone Headless Boot Check` (`.github/workflows/code-quality.yml`)
+  3. `Godot Asset & Leak Validation` (`.github/workflows/code-quality.yml`)
+  4. `Python Video2Mocap Lint & Tests` (`.github/workflows/code-quality.yml`)
+  5. `check-lfs` (`.github/workflows/ci-lfs-check.yml`)
+  6. `Gitleaks Secret Scan` (`.github/workflows/secret-scanning.yml`)
+  7. `Headless CPU Simulation Gate` (`.github/workflows/performance_benchmark.yml`)
+  8. `Export (linux)` (`.github/workflows/ci-build.yml`)
+  9. `Export (windows)` (`.github/workflows/ci-build.yml`)
+
+> **Guardrail:** Do **not** add checks from non-PR workflows such as `.github/workflows/ci-docs.yml` (`push` only) or `.github/workflows/gut_tests.yml` (`workflow_dispatch` only), because those checks never run on pull requests and would deadlock merges.
+
+### Local Validation & Live Drift Audit (Read-Only)
+
+Verify that `.github/rulesets/main-branch-protection.json` is valid and that every required check resolves to an active `pull_request` job targeting `main` in `.github/workflows/`:
+
+```bash
+python3 tools/scripts/verify_branch_ruleset.py
+```
+
+Compare the version-controlled manifest against live ruleset `18296356` via `gh api`:
+
+```bash
+python3 tools/scripts/verify_branch_ruleset.py --check-live
+```
+
+### Applying Ruleset `18296356` (Repository Admin Only)
+
+Applying ruleset updates requires repository admin privileges (`Administration: write`). Update existing ruleset `18296356` in place (do not create a second overlapping ruleset):
+
+```bash
+gh api \
+  --method PUT \
+  -H "Accept: application/vnd.github+json" \
+  -H "X-GitHub-Api-Version: 2022-11-28" \
+  /repos/Neo-DannyDeTour/BellaSDK/rulesets/18296356 \
+  --input .github/rulesets/main-branch-protection.json
+```
+
+Confirm the effective branch rules on `main` and verify zero drift:
+
+```bash
+gh api /repos/Neo-DannyDeTour/BellaSDK/rules/branches/main
+python3 tools/scripts/verify_branch_ruleset.py --check-live
+```
+
+### Staged Follow-Up: Adding `GUT Headless Unit Tests`
+
+`GUT Headless Unit Tests` (`.github/workflows/code-quality.yml` -> `unit-tests`) is intentionally excluded from the initial required checks list until the headless GUT unit test failure is resolved on `main` (requiring a failing check would deadlock all merges).
+
+**Trigger condition:** Once `GUT Headless Unit Tests` passes reliably on `main`:
+
+1. Add `{"context": "GUT Headless Unit Tests", "integration_id": 15368}` to `required_status_checks` in `.github/rulesets/main-branch-protection.json`.
+2. Run `python3 tools/scripts/verify_branch_ruleset.py` to confirm it resolves cleanly.
+3. Re-apply ruleset `18296356` with the `gh api --method PUT` command above and verify zero drift with `--check-live`.
+
 ## Local UID Repair (Mutating — Local Maintenance Only)
 
 To scan and resave `.tscn` and `.tres` resources to refresh UIDs locally:
