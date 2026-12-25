@@ -12,6 +12,9 @@ var _active_players: Dictionary[Node, StringName] = {}
 ## Connected finished callbacks indexed by active pooled player.
 var _active_player_callbacks: Dictionary[Node, Callable] = {}
 
+## Registry mapping played audio stream paths to localized closed-caption metadata.
+var caption_registry: AudioCaptionRegistry = AudioCaptionRegistry.get_default()
+
 
 ## Lifecycle initializer configuring process mode, pool reclaim tracking, and scene reset hooks.
 func _ready() -> void:
@@ -80,6 +83,7 @@ func play_sfx_2d_throttled(
 	player.bus = bus
 	player.pitch_scale = randf_range(pitch_range.x, pitch_range.y)
 	player.play()
+	_emit_caption_for_stream(stream, Vector3.ZERO, false)
 	print("[AudioManager] Playing throttled 2D SFX: ", stream_key)
 
 	var callable: Callable = _on_player_2d_finished.bind(player, stream_key)
@@ -126,6 +130,7 @@ func play_sfx_3d_throttled(
 	player.bus = bus
 	player.pitch_scale = randf_range(pitch_range.x, pitch_range.y)
 	player.play()
+	_emit_caption_for_stream(stream, global_pos, true)
 	print("[AudioManager] Playing throttled 3D SFX at: ", global_pos)
 
 	var callable: Callable = _on_player_3d_finished.bind(player, stream_key)
@@ -160,6 +165,24 @@ func _handle_player_finished(player: Node, stream_key: StringName) -> void:
 
 	var current: int = _active_sfx_counts.get(stream_key, 0)
 	_active_sfx_counts[stream_key] = maxi(0, current - 1)
+
+
+## Emits [signal Events.closed_caption_requested] when [param stream] is registered.
+func _emit_caption_for_stream(stream: AudioStream, world_pos: Vector3, is_positional: bool) -> void:
+	if caption_registry == null or not is_instance_valid(Events):
+		return
+	var entry: AudioCaptionEntry = caption_registry.lookup_stream(stream)
+	if entry == null:
+		return
+	Events.closed_caption_requested.emit(
+		entry.caption_key,
+		entry.category,
+		entry.priority,
+		world_pos,
+		is_positional,
+		entry.max_range,
+		entry.duration
+	)
 
 
 ## Releases tracking state and active count for a reclaimed or recycled player.

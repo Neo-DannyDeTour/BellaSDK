@@ -43,36 +43,43 @@ Ideal for reading GDScript, fixing bugs, or running headless GUT tests without d
    ./tools/scripts/update_assets.sh --mode stubs
    ```
    *(Windows: `tools\scripts\update_assets.bat --mode stubs`)*
-   - Generates lightweight valid placeholder files for missing gitignored assets and unresolved Git LFS pointers.
+   - Generates lightweight valid placeholder files for missing gitignored assets and unresolved Git LFS pointers, recording generated gitignored stubs and sidecars in a local gitignored manifest (`assets/.bellasdk_stub_state.json`).
    - Marks stubbed tracked LFS pointers with `git update-index --skip-worktree` so `git status` remains clean and placeholders cannot be committed by mistake.
 2. **Open and Run in Godot 4.8:**
    - Launch **Godot 4.8** and import `project.godot` from the repository root.
    - Wait for the initial asset import to finish, then press **Play (`F5`)**.
-   - Pressing **Play (`F5`)** opens `ui/main_menu.tscn` (the main scene configured in `project.godot`).
-   - To skip the main menu in debug builds and auto-launch `levels/testbed_loader.tscn` (which loads the self-contained procedural starter scene `levels/sdk_starter.tscn` on Linux X11 & Wayland and Windows with zero external downloads), pass `--testbed` or `--auto-launch-testbed` on the command line (for example, `godot -- --testbed` or `godot -- --auto-launch-testbed`, or add the flag under **Project Settings → Application → Run → Main Run Args**).
+   - `levels/testbed_loader.tscn` detects stubbed or absent production assets and automatically launches the self-contained procedural starter scene (`levels/sdk_starter.tscn`) on Linux (X11 & Wayland) and Windows with zero external downloads. Exported release builds still route to `ui/main_menu.tscn`, and `levels/sdk_starter.tscn` is also available in the chapter menu.
    - **Default controls:** `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
 
 ### Option B — Full Asset Setup (`full` mode — Commissioned 3D Models, Textures & Audio)
 
 For level designers and creators who want the complete production assets:
 
-1. **Sync full assets via the bootstrap script:**
-   ```bash
-   ./tools/scripts/update_assets.sh --mode full
-   ```
-   *(Windows: `tools\scripts\update_assets.bat --mode full`)*
-   - Automatically resets any active stubbed pointers, pulls Git LFS objects when `git-lfs` is installed, and downloads + SHA-256 verifies any external archives declared in `tools/scripts/asset_manifest.json` (or overridden via `--manifest-url` / `--archive-url` / `BELLASDK_ASSET_ARCHIVE_URL`).
-   - You can also download the full project archive (>4 GB, synchronized daily at **6:00 PM**) manually from the [Google Drive Full Project Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link) and extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
-   - On the next launch, pressing **Play (`F5`)** still opens `ui/main_menu.tscn`. Passing `--testbed` or `--auto-launch-testbed` in debug builds (or running `levels/testbed_loader.tscn` directly) detects the installed production assets and boots into the full `levels/game_test.tscn` level.
+1. **Sync full assets via the bootstrap script or manual archive extraction:**
+   - By default, `tools/scripts/asset_manifest.json` leaves the external archive `url` and `sha256` fields empty. Running `./tools/scripts/update_assets.sh --mode full` without an archive URL override exits with an error and prints recovery instructions.
+   - **Manual archive download (default):** Download the full project archive (>4 GB, synchronized daily at **6:00 PM**) from the [Google Drive Full Project Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link), run `./tools/scripts/update_assets.sh --mode reset` if you previously ran `stubs` mode, and extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
+   - **Automated download with a mirror URL or LFS-only sync:**
+     ```bash
+     # Pull tracked Git LFS assets only (exits 0 without external archive URL):
+     ./tools/scripts/update_assets.sh --mode full --lfs-only
+
+     # Or point full mode at an external archive or manifest URL:
+     ./tools/scripts/update_assets.sh --mode full --archive-url <https-archive-url>
+     ```
+     *(Windows: `tools\scripts\update_assets.bat --mode full ...`)*
+   - Automatically resets any active stubbed pointers and manifest-tracked gitignored stubs, pulls Git LFS objects when `git-lfs` is installed, and downloads + SHA-256 verifies any external archives declared in `tools/scripts/asset_manifest.json` (or overridden via `--manifest-url` / `--archive-url` / `BELLASDK_ASSET_ARCHIVE_URL`).
+   - On the next launch, `levels/testbed_loader.tscn` automatically detects the installed production assets and boots into the full `levels/game_test.tscn` level.
    - Optional runtime addons (`addons/piper_tts_extension/` for `TTSManager` and `addons/humanizer/` for `HumanizerAPI`) are registered automatically when present.
 
-### Switching Modes / Resetting Tracked Pointers (`reset` mode)
+### Switching Modes / Resetting Stubs and Tracked Pointers (`reset` mode)
 
-If you started in `stubs` mode and want to restore tracked Git LFS pointers before switching to full assets:
+If you started in `stubs` mode and want to clean up generated stubs and restore tracked Git LFS pointers before switching to full assets:
 
 ```bash
 ./tools/scripts/update_assets.sh --mode reset
 ```
+
+This restores tracked Git LFS pointers, clears `skip-worktree` flags, deletes every unmodified manifest-tracked gitignored stub file and sidecar (along with empty parent folders and `assets/.bellasdk_stub_state.json`), and preserves any tracked files or user-authored gitignored assets.
 
 > **Note on `tools/scripts/colab_asset_sync.py`:** `colab_asset_sync.py` is **not** a general project asset bootstrapper. It is a specialized ingestion bridge that only unpacks and validates Google Colab 3D prop bundles (GLB + ORM textures) into the gitignored `assets/models/` directory.
 
@@ -114,7 +121,7 @@ BellaSDK is organized by gameplay and engine domain so scenes, scripts, prefabs,
 
 Contributions, bug reports, and pull requests are welcome!
 
-- Read **[CONTRIBUTING.md](CONTRIBUTING.md)** for Python environment setup (`requirements.txt`), pre-commit hooks (`.pre-commit-config.yaml`), cross-platform GDScript formatting/linting (`tools/scripts/format_and_lint.py`, with Unix wrapper `tools/scripts/format_and_lint.sh`), Git LFS rules (`.gitattributes`), and headless GUT unit tests (`tools/scripts/run_gut_tests.py` and `.gutconfig.json`).
+- Read **[CONTRIBUTING.md](CONTRIBUTING.md)** for Python environment setup (`requirements.txt`), pre-commit hooks (`.pre-commit-config.yaml`), GDScript formatting/linting (`tools/scripts/format_and_lint.sh`), Git LFS rules (`.gitattributes`), and headless GUT unit tests (`.gutconfig.json`).
 - See **[AGENTS.md](AGENTS.md)** for the complete local CI command reference, export presets, asset/leak validators, and performance benchmarks.
 - See the **[Creator Tools Setup Guide](docs/CREATOR_TOOLS_SETUP.md)** for Blender asset generators, SFX, motion-capture, and release packaging setup.
 
