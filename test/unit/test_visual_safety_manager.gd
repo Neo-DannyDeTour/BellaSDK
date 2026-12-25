@@ -6,6 +6,7 @@ const CAMERA_CONTROLLER_SCRIPT: GDScript = preload("res://player/camera_controll
 const EXTENDED_CAMERA_SCRIPT: GDScript = preload("res://player/camera_3d.gd")
 const HARSH_CONTRAST_SCRIPT: GDScript = preload("res://ui/harsh_contrast_effect.gd")
 const ADVISOR_PSYCHIC_SCRIPT: GDScript = preload("res://ui/advisor_psychic_effect.gd")
+const ROAR_SCREEN_EFFECT_SCRIPT: GDScript = preload("res://ui/roar_screen_effect.gd")
 const CONTROL_EXPLOSION_SCRIPT: GDScript = preload("res://vfx/effects/control_explosion.gd")
 const POWERED_LIGHT_SCRIPT: GDScript = preload("res://environment/powered_light_3d.gd")
 const ENEMY_IMP_SCRIPT: GDScript = preload("res://enemies/imp/imp.gd")
@@ -241,6 +242,30 @@ func test_screen_effect_intensity_clamping_under_photosensitivity() -> void:
 	var psychic_mat: ShaderMaterial = psychic.material as ShaderMaterial
 	assert_almost_eq(
 		float(psychic_mat.get_shader_parameter(&"intensity")),
+		VisualSafetyManager.SAFE_SCREEN_EFFECT_SCALE,
+		0.001
+	)
+
+	psychic.call(&"set_intensity_from_distance", Vector3.ZERO, Vector3(10.0, 0.0, 0.0), 20.0)
+	assert_true(psychic.visible)
+	assert_almost_eq(
+		float(psychic_mat.get_shader_parameter(&"intensity")),
+		0.75 * VisualSafetyManager.SAFE_SCREEN_EFFECT_SCALE,
+		0.001
+	)
+
+	var roar: ColorRect = ROAR_SCREEN_EFFECT_SCRIPT.new() as ColorRect
+	var roar_mat: ShaderMaterial = ShaderMaterial.new()
+	roar.material = roar_mat
+	add_child_autofree(roar)
+
+	roar.call(&"_on_monster_roared", 0.5)
+	assert_true(roar.visible)
+	var roar_tween: Tween = roar.get(&"_tween") as Tween
+	assert_not_null(roar_tween)
+	roar_tween.custom_step(0.26)
+	assert_almost_eq(
+		float(roar_mat.get_shader_parameter(&"intensity")),
 		VisualSafetyManager.SAFE_SCREEN_EFFECT_SCALE,
 		0.001
 	)
