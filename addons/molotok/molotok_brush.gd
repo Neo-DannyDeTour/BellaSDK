@@ -6,6 +6,43 @@ extends StaticBody3D
 ## Default grid material assigned when a face or brush has no material.
 const DEFAULT_BRUSH_MATERIAL: Material = preload("res://prefabs/materials/prefab_grid_grey.tres")
 
+## Built-in Nodraw tool material (hidden at runtime, solid collision, editor preview).
+const TOOL_NODRAW_MATERIAL: Material = preload("res://prefabs/materials/tools/tool_nodraw.tres")
+
+## Built-in Shadow Blocker tool material (shadows-only at runtime, non-solid, editor preview).
+const TOOL_SHADOW_BLOCKER_MATERIAL: Material = preload(
+	"res://prefabs/materials/tools/tool_shadow_blocker.tres"
+)
+
+## Built-in Player Clip tool material (hidden at runtime, solid layer-1 collision, editor preview).
+const TOOL_PLAYER_CLIP_MATERIAL: Material = preload(
+	"res://prefabs/materials/tools/tool_player_clip.tres"
+)
+
+## Metadata key stored on built-in tool [Material] resources identifying their tool role.
+const TOOL_ROLE_META_KEY: StringName = &"molotok_tool_role"
+
+## Role tag for regular visible brush faces.
+const TOOL_ROLE_NONE: String = ""
+
+## Role tag for Nodraw faces (solid collision, omitted from runtime render mesh).
+const TOOL_ROLE_NODRAW: String = "nodraw"
+
+## Role tag for Shadow Blocker faces (shadows-only mesh, non-solid collision).
+const TOOL_ROLE_SHADOW_BLOCKER: String = "shadow_blocker"
+
+## Role tag for Player Clip faces (solid collision on layer 1, omitted from runtime render mesh).
+const TOOL_ROLE_PLAYER_CLIP: String = "player_clip"
+
+## Child node name for the standard visible render pass mesh.
+const BRUSH_MESH_NODE_NAME: StringName = &"BrushMesh"
+
+## Child node name for the shadows-only shadow-blocker pass mesh.
+const BRUSH_SHADOW_MESH_NODE_NAME: StringName = &"BrushShadowMesh"
+
+## Child node name for the editor-only tool material preview mesh.
+const BRUSH_TOOL_MESH_NODE_NAME: StringName = &"BrushToolMesh"
+
 ## Clip mode keeping both front and back split halves.
 const KEEP_BOTH: int = 0
 
@@ -59,6 +96,9 @@ const SHELL_COLLIDER_THICKNESS: float = 0.05
 			_sync_child_owners()
 
 var _cached_tri_mesh: TriangleMesh = null
+var _force_editor_tool_preview: bool = false
+
+static var _show_tool_faces_in_editor: bool = true
 
 
 ## Initializes physics layer conventions for environment geometry.
@@ -71,10 +111,13 @@ func _init() -> void:
 func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 0
+	if not _should_build_tool_mesh():
+		_remove_child_mesh(BRUSH_TOOL_MESH_NODE_NAME)
 	var existing_mesh: MeshInstance3D = get_node_or_null("BrushMesh") as MeshInstance3D
 	if (
 		serialize_children
 		and not scene_file_path.is_empty()
+		and not _has_any_tool_faces()
 		and is_instance_valid(existing_mesh)
 		and is_instance_valid(existing_mesh.mesh)
 	):
@@ -85,51 +128,151 @@ func _ready() -> void:
 		rebuild_mesh()
 
 
-## Rebuilds per-material [ArrayMesh], convex [CollisionShape3D] children, and TriangleMesh cache.
+## Returns the tool role string for [param mat] ("nodraw", "shadow_blocker", "player_clip", or "").
+static func get_material_tool_role(mat: Material) -> String:
+	if not is_instance_valid(mat):
+		return TOOL_ROLE_NONE
+	if mat.has_meta(TOOL_ROLE_META_KEY):
+		var raw_role: Variant = mat.get_meta(TOOL_ROLE_META_KEY)
+		if raw_role is String:
+			var normalized: String = (raw_role as String).strip_edges().to_lower()
+			if (
+				normalized == TOOL_ROLE_NODRAW
+				or normalized == TOOL_ROLE_SHADOW_BLOCKER
+				or normalized == TOOL_ROLE_PLAYER_CLIP
+			):
+				return normalized
+	var lower_path: String = mat.resource_path.to_lower()
+	if lower_path.ends_with("/tool_nodraw.tres"):
+		return TOOL_ROLE_NODRAW
+	if lower_path.ends_with("/tool_shadow_blocker.tres"):
+		return TOOL_ROLE_SHADOW_BLOCKER
+	if lower_path.ends_with("/tool_player_clip.tres"):
+		return TOOL_ROLE_PLAYER_CLIP
+	return TOOL_ROLE_NONE
+
+
+## Returns the built-in tool [Material] matching [param role], or null when unrecognized.
+static func get_tool_material(role: String) -> Material:
+	var normalized: String = role.strip_edges().to_lower()
+	if normalized == TOOL_ROLE_NODRAW:
+		return TOOL_NODRAW_MATERIAL
+	if normalized == TOOL_ROLE_SHADOW_BLOCKER:
+		return TOOL_SHADOW_BLOCKER_MATERIAL
+	if normalized == TOOL_ROLE_PLAYER_CLIP:
+		return TOOL_PLAYER_CLIP_MATERIAL
+	return null
+
+
+## Returns whether editor tool-face preview meshes are currently shown.
+static func is_editor_tool_faces_visible() -> bool:
+	return _show_tool_faces_in_editor
+
+
+## Updates the global editor visibility preference for [constant BRUSH_TOOL_MESH_NODE_NAME].
+static func set_editor_tool_faces_visible(enabled: bool) -> void:
+	_show_tool_faces_in_editor = enabled
+
+
+## Applies [param enabled] visibility to every [MolotokBrush] tool preview mesh under [param root].
+static func apply_tool_faces_visibility_to_tree(root: Node, enabled: bool) -> void:
+	_show_tool_faces_in_editor = enabled
+	if not is_instance_valid(root):
+		return
+	if root is MolotokBrush:
+		(root as MolotokBrush).set_tool_faces_visible(enabled)
+	for child: Node in root.get_children():
+		apply_tool_faces_visibility_to_tree(child, enabled)
+
+
+## Sets visibility on this brush's editor-only [constant BRUSH_TOOL_MESH_NODE_NAME] child if present.
+func set_tool_faces_visible(enabled: bool) -> void:
+	var tool_inst: MeshInstance3D = get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME)) as MeshInstance3D
+	if is_instance_valid(tool_inst):
+		tool_inst.visible = enabled
+
+
+## Rebuilds split render/shadow/tool [ArrayMesh]es, convex colliders, and TriangleMesh cache.
 func rebuild_mesh() -> void:
 	var mesh_inst: MeshInstance3D = _ensure_mesh_instance()
-	var surf_mats: Array[Material] = []
-	var surf_face_lists: Array[Array] = []
 	var fallback_mat: Material = (
 		brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
 	)
 
+	var standard_faces: Array[Dictionary] = []
+	var shadow_faces: Array[Dictionary] = []
+	var tool_faces: Array[Dictionary] = []
+	var solid_faces: Array[Dictionary] = []
+	var solid_face_indices: Array[int] = []
+
 	for f_idx: int in range(faces.size()):
 		var f_dict: Dictionary = faces[f_idx]
 		var mat: Material = _get_face_material(f_dict, fallback_mat)
-		var group_idx: int = surf_mats.find(mat)
-		if group_idx < 0:
-			group_idx = surf_mats.size()
-			surf_mats.append(mat)
-			surf_face_lists.append([])
-		var bucket: Array = surf_face_lists[group_idx]
-		bucket.append(f_dict)
+		var role: String = get_material_tool_role(mat)
+		if role == TOOL_ROLE_NONE:
+			standard_faces.append(f_dict)
+			solid_faces.append(f_dict)
+			solid_face_indices.append(f_idx)
+		elif role == TOOL_ROLE_SHADOW_BLOCKER:
+			shadow_faces.append(f_dict)
+			tool_faces.append(f_dict)
+		else:
+			# nodraw and player_clip: omitted from BrushMesh/BrushShadowMesh, solid collision.
+			tool_faces.append(f_dict)
+			solid_faces.append(f_dict)
+			solid_face_indices.append(f_idx)
 
-	var array_mesh: ArrayMesh = null
-	for s_idx: int in range(surf_mats.size()):
-		var st: SurfaceTool = SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var s_mat: Material = surf_mats[s_idx]
-		if is_instance_valid(s_mat):
-			st.set_material(s_mat)
-		var f_list: Array = surf_face_lists[s_idx]
-		var emitted_any: bool = false
-		for raw_f: Variant in f_list:
-			if raw_f is Dictionary:
-				if _emit_face_triangles(st, raw_f as Dictionary):
-					emitted_any = true
-		if emitted_any:
-			array_mesh = st.commit(array_mesh)
-
-	mesh_inst.mesh = array_mesh
+	var visible_mesh: ArrayMesh = _build_array_mesh_from_faces(standard_faces, fallback_mat)
+	mesh_inst.mesh = visible_mesh
 	mesh_inst.layers = 1
-	_rebuild_convex_collisions(array_mesh)
+
+	if not shadow_faces.is_empty():
+		var shadow_mat: StandardMaterial3D = _create_shadow_blocker_pass_material()
+		var shadow_mesh: ArrayMesh = _build_array_mesh_from_faces(
+			shadow_faces, fallback_mat, shadow_mat
+		)
+		if is_instance_valid(shadow_mesh) and shadow_mesh.get_surface_count() > 0:
+			var shadow_inst: MeshInstance3D = _ensure_shadow_mesh_instance()
+			shadow_inst.mesh = shadow_mesh
+			shadow_inst.layers = 1
+			shadow_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		else:
+			_remove_child_mesh(BRUSH_SHADOW_MESH_NODE_NAME)
+	else:
+		_remove_child_mesh(BRUSH_SHADOW_MESH_NODE_NAME)
+
+	if _should_build_tool_mesh() and not tool_faces.is_empty():
+		var tool_mesh: ArrayMesh = _build_array_mesh_from_faces(tool_faces, fallback_mat)
+		if is_instance_valid(tool_mesh) and tool_mesh.get_surface_count() > 0:
+			var tool_inst: MeshInstance3D = _ensure_tool_mesh_instance()
+			tool_inst.mesh = tool_mesh
+			tool_inst.layers = 1
+			tool_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tool_inst.visible = _show_tool_faces_in_editor
+		else:
+			_remove_child_mesh(BRUSH_TOOL_MESH_NODE_NAME)
+	else:
+		_remove_child_mesh(BRUSH_TOOL_MESH_NODE_NAME)
+
+	var collision_mesh: ArrayMesh = null
+	if solid_face_indices.size() == faces.size():
+		if tool_faces.is_empty():
+			collision_mesh = visible_mesh
+		else:
+			collision_mesh = _build_untextured_array_mesh(solid_faces)
+	elif not solid_faces.is_empty():
+		collision_mesh = _build_untextured_array_mesh(solid_faces)
+
+	_rebuild_convex_collisions(collision_mesh, solid_face_indices)
 	_sync_child_owners()
 
-	if is_instance_valid(array_mesh) and array_mesh.get_surface_count() > 0:
-		_cached_tri_mesh = array_mesh.generate_triangle_mesh()
+	if tool_faces.is_empty():
+		if is_instance_valid(visible_mesh) and visible_mesh.get_surface_count() > 0:
+			_cached_tri_mesh = visible_mesh.generate_triangle_mesh()
+		else:
+			_cached_tri_mesh = null
 	else:
-		_cached_tri_mesh = null
+		_cached_tri_mesh = _build_all_faces_triangle_mesh()
 	update_gizmos()
 
 
@@ -316,12 +459,15 @@ func get_unique_edges() -> Array[Vector2i]:
 	return edges
 
 
-## Returns the cached [TriangleMesh] for editor viewport click picking.
+## Returns the cached [TriangleMesh] for editor viewport click picking (standard + tool faces).
 func get_mesh_triangle_mesh() -> TriangleMesh:
 	if not is_instance_valid(_cached_tri_mesh):
-		var mesh_inst: MeshInstance3D = get_node_or_null("BrushMesh") as MeshInstance3D
-		if is_instance_valid(mesh_inst) and is_instance_valid(mesh_inst.mesh):
-			_cached_tri_mesh = mesh_inst.mesh.generate_triangle_mesh()
+		if not vertices.is_empty() and not faces.is_empty():
+			_cached_tri_mesh = _build_all_faces_triangle_mesh()
+		else:
+			var mesh_inst: MeshInstance3D = get_node_or_null("BrushMesh") as MeshInstance3D
+			if is_instance_valid(mesh_inst) and is_instance_valid(mesh_inst.mesh):
+				_cached_tri_mesh = mesh_inst.mesh.generate_triangle_mesh()
 	return _cached_tri_mesh
 
 
@@ -1167,16 +1313,144 @@ static func _remove_collinear_loop_verts(
 	return PackedInt32Array(current)
 
 
+## Returns true if editor tool preview meshes should be built for this brush.
+func _should_build_tool_mesh() -> bool:
+	return Engine.is_editor_hint() or _force_editor_tool_preview
+
+
+## Returns true if any face in this brush resolves to a built-in tool material role.
+func _has_any_tool_faces() -> bool:
+	var fallback_mat: Material = (
+		brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
+	)
+	for f_dict: Dictionary in faces:
+		var mat: Material = _get_face_material(f_dict, fallback_mat)
+		if get_material_tool_role(mat) != TOOL_ROLE_NONE:
+			return true
+	return false
+
+
+## Builds an opaque double-sided material for [constant BRUSH_SHADOW_MESH_NODE_NAME].
+static func _create_shadow_blocker_pass_material() -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.resource_name = "tool_shadow_blocker_pass"
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+
+## Builds a multi-surface [ArrayMesh] grouped by material for [param face_list].
+func _build_array_mesh_from_faces(
+	face_list: Array[Dictionary],
+	fallback_mat: Material,
+	override_mat: Material = null,
+) -> ArrayMesh:
+	if face_list.is_empty():
+		return null
+	var surf_mats: Array[Material] = []
+	var surf_face_lists: Array[Array] = []
+	if is_instance_valid(override_mat):
+		surf_mats.append(override_mat)
+		var all_bucket: Array = []
+		for f_dict: Dictionary in face_list:
+			all_bucket.append(f_dict)
+		surf_face_lists.append(all_bucket)
+	else:
+		for f_dict: Dictionary in face_list:
+			var mat: Material = _get_face_material(f_dict, fallback_mat)
+			var group_idx: int = surf_mats.find(mat)
+			if group_idx < 0:
+				group_idx = surf_mats.size()
+				surf_mats.append(mat)
+				surf_face_lists.append([])
+			var bucket: Array = surf_face_lists[group_idx]
+			bucket.append(f_dict)
+
+	var array_mesh: ArrayMesh = null
+	for s_idx: int in range(surf_mats.size()):
+		var st: SurfaceTool = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var s_mat: Material = surf_mats[s_idx]
+		if is_instance_valid(s_mat):
+			st.set_material(s_mat)
+		var f_list: Array = surf_face_lists[s_idx]
+		var emitted_any: bool = false
+		for raw_f: Variant in f_list:
+			if raw_f is Dictionary:
+				if _emit_face_triangles(st, raw_f as Dictionary):
+					emitted_any = true
+		if emitted_any:
+			array_mesh = st.commit(array_mesh)
+	return array_mesh
+
+
+## Builds a lightweight single-surface [ArrayMesh] without materials for collision or picking.
+func _build_untextured_array_mesh(face_list: Array[Dictionary]) -> ArrayMesh:
+	if face_list.is_empty():
+		return null
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var emitted_any: bool = false
+	for f_dict: Dictionary in face_list:
+		if _emit_face_triangles(st, f_dict):
+			emitted_any = true
+	if not emitted_any:
+		return null
+	return st.commit()
+
+
+## Builds a [TriangleMesh] spanning all brush faces (standard + tool faces) for viewport picking.
+func _build_all_faces_triangle_mesh() -> TriangleMesh:
+	var all_mesh: ArrayMesh = _build_untextured_array_mesh(faces)
+	if is_instance_valid(all_mesh) and all_mesh.get_surface_count() > 0:
+		return all_mesh.generate_triangle_mesh()
+	return null
+
+
 ## Ensures child MeshInstance3D "BrushMesh" exists and returns it.
 func _ensure_mesh_instance() -> MeshInstance3D:
-	var existing: Node = get_node_or_null("BrushMesh")
+	var existing: Node = get_node_or_null(NodePath(BRUSH_MESH_NODE_NAME))
 	if existing is MeshInstance3D:
 		return existing as MeshInstance3D
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-	mesh_inst.name = &"BrushMesh"
+	mesh_inst.name = BRUSH_MESH_NODE_NAME
 	mesh_inst.layers = 1
 	add_child(mesh_inst)
 	return mesh_inst
+
+
+## Ensures child MeshInstance3D "BrushShadowMesh" exists and returns it.
+func _ensure_shadow_mesh_instance() -> MeshInstance3D:
+	var existing: Node = get_node_or_null(NodePath(BRUSH_SHADOW_MESH_NODE_NAME))
+	if existing is MeshInstance3D:
+		return existing as MeshInstance3D
+	var shadow_inst: MeshInstance3D = MeshInstance3D.new()
+	shadow_inst.name = BRUSH_SHADOW_MESH_NODE_NAME
+	shadow_inst.layers = 1
+	shadow_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(shadow_inst)
+	return shadow_inst
+
+
+## Ensures child MeshInstance3D "BrushToolMesh" exists and returns it.
+func _ensure_tool_mesh_instance() -> MeshInstance3D:
+	var existing: Node = get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME))
+	if existing is MeshInstance3D:
+		return existing as MeshInstance3D
+	var tool_inst: MeshInstance3D = MeshInstance3D.new()
+	tool_inst.name = BRUSH_TOOL_MESH_NODE_NAME
+	tool_inst.layers = 1
+	tool_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tool_inst.visible = _show_tool_faces_in_editor
+	add_child(tool_inst)
+	return tool_inst
+
+
+## Immediately removes and frees a generated child mesh node if present.
+func _remove_child_mesh(node_name: StringName) -> void:
+	var existing: Node = get_node_or_null(NodePath(node_name))
+	if is_instance_valid(existing):
+		remove_child(existing)
+		existing.free()
 
 
 ## Updates child node owners according to [member serialize_children].
@@ -1185,16 +1459,28 @@ func _sync_child_owners() -> void:
 	if serialize_children:
 		target_owner = owner if is_instance_valid(owner) else self
 	for child: Node in get_children():
-		if child.name == &"BrushMesh" or String(child.name).begins_with("BrushCol_"):
+		if child.name == BRUSH_TOOL_MESH_NODE_NAME:
+			child.owner = null
+		elif (
+			child.name == BRUSH_MESH_NODE_NAME
+			or child.name == BRUSH_SHADOW_MESH_NODE_NAME
+			or String(child.name).begins_with("BrushCol_")
+		):
 			child.owner = target_owner
 
 
-## Rebuilds direct convex-only BrushCol_0..N [CollisionShape3D] children from [param mesh].
-func _rebuild_convex_collisions(mesh: ArrayMesh) -> void:
+## Rebuilds direct convex-only BrushCol_0..N [CollisionShape3D] children from solid faces.
+func _rebuild_convex_collisions(
+	mesh: ArrayMesh,
+	solid_face_indices: Array[int] = [],
+) -> void:
 	var shapes: Array[Shape3D] = []
-	if is_instance_valid(mesh) and mesh.get_surface_count() > 0:
-		if _is_inward_hollow_shell() or _is_zero_thickness_sheet():
-			shapes = _build_per_face_slab_shapes()
+	var has_all_faces_solid: bool = solid_face_indices.size() == faces.size()
+	if not solid_face_indices.is_empty() and is_instance_valid(mesh) and mesh.get_surface_count() > 0:
+		if not has_all_faces_solid:
+			shapes = _build_per_face_slab_shapes(solid_face_indices)
+		elif _is_inward_hollow_shell() or _is_zero_thickness_sheet():
+			shapes = _build_per_face_slab_shapes(solid_face_indices)
 		elif _is_mesh_convex():
 			var hull: ConvexPolygonShape3D = mesh.create_convex_shape(true, true)
 			if is_instance_valid(hull):
@@ -1289,10 +1575,21 @@ func _compute_signed_volume() -> float:
 	return vol6 / 6.0
 
 
-## Builds thin outward-extruded [ConvexPolygonShape3D] wall slabs behind each face.
-func _build_per_face_slab_shapes() -> Array[Shape3D]:
+## Builds thin outward-extruded [ConvexPolygonShape3D] wall slabs behind solid faces.
+func _build_per_face_slab_shapes(face_indices: Array[int] = []) -> Array[Shape3D]:
 	var shapes: Array[Shape3D] = []
-	for f_idx: int in range(faces.size()):
+	var target_indices: Array[int] = face_indices
+	if target_indices.is_empty():
+		var fallback_mat: Material = (
+			brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
+		)
+		for idx: int in range(faces.size()):
+			var mat: Material = _get_face_material(faces[idx], fallback_mat)
+			if get_material_tool_role(mat) != TOOL_ROLE_SHADOW_BLOCKER:
+				target_indices.append(idx)
+	for f_idx: int in target_indices:
+		if f_idx < 0 or f_idx >= faces.size():
+			continue
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue

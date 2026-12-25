@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "tool_shadow_blocker"
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.62, 0.22, 0.92, 0.55)
+metadata/molotok_tool_role = "shadow_blocker"
