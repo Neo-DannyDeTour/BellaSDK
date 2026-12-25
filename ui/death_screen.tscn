@@ -202,12 +202,16 @@ custom_minimum_size = Vector2(260, 44)
 layout_mode = 2
 focus_mode = 2
 text = "Load Last Save"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="MainMenuButton" type="Button" parent="RecoveryMenu" unique_id=1428910414]
 custom_minimum_size = Vector2(260, 44)
 layout_mode = 2
 focus_mode = 2
 text = "Main Menu"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="SkipPromptLabel" type="Label" parent="." unique_id=1428910415]
 visible = false

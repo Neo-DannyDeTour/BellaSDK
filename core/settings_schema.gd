@@ -53,6 +53,9 @@ const KEY_INFINITE_AMMO: String = "infinite_ammo"
 ## Key for Text-to-Speech narration toggle (canonical section: Accessibility).
 const KEY_TTS_ENABLED: String = "tts_enabled"
 
+## Key for High Contrast UI and post-process overlay toggle (canonical section: Accessibility).
+const KEY_HIGH_CONTRAST_UI: String = "high_contrast_ui"
+
 # --------------------------------------
 # AUDIO KEYS
 # --------------------------------------
@@ -247,6 +250,9 @@ const DEFAULT_INFINITE_AMMO: bool = false
 ## Default value for [constant KEY_TTS_ENABLED].
 const DEFAULT_TTS_ENABLED: bool = false
 
+## Default value for [constant KEY_HIGH_CONTRAST_UI].
+const DEFAULT_HIGH_CONTRAST_UI: bool = false
+
 ## Default linear percentage volume for all audio buses.
 const DEFAULT_AUDIO_VOLUME: float = 100.0
 
@@ -426,6 +432,7 @@ static func _ensure_definitions_built() -> void:
 	_register(SECTION_ACCESSIBILITY, KEY_INFINITE_SWIM, DEFAULT_INFINITE_SWIM, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_INFINITE_AMMO, DEFAULT_INFINITE_AMMO, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_TTS_ENABLED, DEFAULT_TTS_ENABLED, TYPE_BOOL)
+	_register(SECTION_ACCESSIBILITY, KEY_HIGH_CONTRAST_UI, DEFAULT_HIGH_CONTRAST_UI, TYPE_BOOL)
 	_register(SECTION_CONTROLS, KEY_INVERT_Y, DEFAULT_INVERT_Y, TYPE_BOOL)
 	_register(SECTION_CONTROLS, KEY_MOUSE_SENSITIVITY, DEFAULT_MOUSE_SENSITIVITY, TYPE_FLOAT)
 
