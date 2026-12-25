@@ -136,6 +136,7 @@ func _ready() -> void:
 
 	_isolate_viewport_scenario()
 	_connect_tab_buttons()
+	_bind_nested_tab_containers()
 
 	if is_instance_valid(master_back_button):
 		master_back_button.pressed.connect(_on_master_back_pressed)
@@ -212,6 +213,38 @@ func select_tab_by_index(index: int) -> void:
 	var panels: Array[Control] = get_all_panels()
 	if index >= 0 and index < panels.size():
 		_on_tab_pressed(panels[index] as Panel)
+
+
+## Switches to [param tab_idx] without overwriting focus, then reveals and focuses [param target].
+func focus_setting_target(tab_idx: int, target: Control) -> void:
+	var panels: Array[Control] = get_all_panels()
+	var active_panel: Panel = null
+	if tab_idx >= 0 and tab_idx < panels.size():
+		active_panel = panels[tab_idx] as Panel
+		_switch_to_panel(active_panel, false)
+
+	if is_instance_valid(UIFocusManager):
+		if is_instance_valid(target) and UIFocusManager.reveal_and_focus(target):
+			return
+		if is_instance_valid(active_panel) and is_visible_in_tree():
+			UIFocusManager.focus_first_valid(active_panel)
+	elif is_instance_valid(target):
+		target.grab_focus()
+
+
+## Registers all nested [TabContainer] nodes across options panels for sub-tab focus routing.
+func _bind_nested_tab_containers() -> void:
+	if not is_instance_valid(UIFocusManager):
+		return
+	for panel: Control in get_all_panels():
+		if not is_instance_valid(panel):
+			continue
+		if panel is TabContainer:
+			UIFocusManager.bind_tab_container_focus(panel as TabContainer)
+		var nested_tabs: Array[Node] = panel.find_children("*", "TabContainer", true, false)
+		for tab_node: Node in nested_tabs:
+			if tab_node is TabContainer:
+				UIFocusManager.bind_tab_container_focus(tab_node as TabContainer)
 
 
 ## Puts the diorama sandbox into dormant sleep and purges it from memory.
@@ -392,6 +425,11 @@ func _on_visibility_changed() -> void:
 
 ## Switches the active category tab and updates diorama routing.
 func _on_tab_pressed(active_panel: Panel) -> void:
+	_switch_to_panel(active_panel, true)
+
+
+## Activates [param active_panel], routes diorama view, and optionally focuses its first control.
+func _switch_to_panel(active_panel: Panel, focus_first: bool = true) -> void:
 	if not is_instance_valid(active_panel):
 		return
 	if active_panel != _current_panel:
@@ -415,7 +453,7 @@ func _on_tab_pressed(active_panel: Panel) -> void:
 	_update_display_action_buttons()
 	_route_diorama_view(active_panel)
 	_evaluate_diorama_state()
-	if is_visible_in_tree() and is_instance_valid(UIFocusManager):
+	if focus_first and is_visible_in_tree() and is_instance_valid(UIFocusManager):
 		UIFocusManager.focus_first_valid(active_panel)
 
 
