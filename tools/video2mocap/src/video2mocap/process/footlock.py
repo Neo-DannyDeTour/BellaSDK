@@ -104,7 +104,7 @@ def place_on_ground(
     up_axis: int = 1,
 ) -> tuple[Motion, float]:
     """Shift the whole motion vertically so contact joints rest at y = sole_offset on average.
-    Returns the new motion and the ground height (always 0 after shifting) for later stages."""
+    Returns the new motion and the target contact height (sole_offset) for later stages."""
     out = motion.copy()
     gpos, _ = out.fk()
     hs = []
@@ -113,10 +113,10 @@ def place_on_ground(
         if m is not None and m.any():
             hs.append(gpos[m, out.skeleton.index(name), up_axis])
     if not hs:
-        return out, 0.0
+        return out, float(sole_offset)
     level = float(np.median(np.concatenate(hs)))
     out.root_pos[:, up_axis] -= level - sole_offset
     shift = [0.0, 0.0, 0.0]
     shift[up_axis] = -(level - sole_offset)
     out.meta.setdefault("history", []).append({"op": "place_on_ground", "shift": shift})
-    return out, 0.0
+    return out, float(sole_offset)

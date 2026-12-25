@@ -253,7 +253,14 @@ jobs:
 
       - name: Run GUT Test Suite
         run: |
-          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+          rm -f gut_test_results.xml
+          GUT_EXIT=0
+          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause || GUT_EXIT=$?
+          VERIFY_EXIT=0
+          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit || VERIFY_EXIT=$?
+          if [ "$GUT_EXIT" -ne 0 ] || [ "$VERIFY_EXIT" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Upload GUT Test Results
         if: always()

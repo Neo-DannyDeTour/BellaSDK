@@ -29,7 +29,7 @@ GODOT_HUMANOID_REMAP = [
 argv = sys.argv[sys.argv.index("--") + 1 :]
 src, dst = argv[0], argv[1]
 fps = float(argv[argv.index("--fps") + 1]) if "--fps" in argv else None
-remap_godot = "--remap-godot" in argv or True  # default remap for Godot SkeletonProfileHumanoid
+remap_godot = "--remap-godot" in argv
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene

@@ -8,7 +8,7 @@ const OCEAN_SCRIPT_PATH: String = "res://environment/dynamic_ocean/ocean.gd"
 
 ## Creates a solid-color RGBAH byte array matching a square [param size] texture.
 func _make_rgbah_bytes(size: int, color: Color) -> PackedByteArray:
-	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBAH)
+	var img: Image = Image.create_empty(size, size, false, Image.FORMAT_RGBAH)
 	img.fill(color)
 	return img.get_data()
 

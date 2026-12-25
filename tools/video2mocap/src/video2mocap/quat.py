@@ -6,7 +6,13 @@ import numpy as np
 
 
 def normalize(q: np.ndarray) -> np.ndarray:
-    return q / np.linalg.norm(q, axis=-1, keepdims=True)
+    q = np.asarray(q, dtype=float)
+    n = np.linalg.norm(q, axis=-1, keepdims=True)
+    zero = n < 1e-12
+    out = q / np.where(zero, 1.0, n)
+    if np.any(zero):
+        out = np.where(zero, identity(), out)
+    return out
 
 
 def identity(shape: tuple[int, ...] = ()) -> np.ndarray:
@@ -164,8 +170,13 @@ def slerp(a: np.ndarray, b: np.ndarray, t: np.ndarray) -> np.ndarray:
 
 def between(u: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Shortest-arc rotation taking direction u to direction v."""
-    u = u / np.linalg.norm(u, axis=-1, keepdims=True)
-    v = v / np.linalg.norm(v, axis=-1, keepdims=True)
+    u = np.asarray(u, dtype=float)
+    v = np.asarray(v, dtype=float)
+    nu = np.linalg.norm(u, axis=-1, keepdims=True)
+    nv = np.linalg.norm(v, axis=-1, keepdims=True)
+    zero = (nu < 1e-12) | (nv < 1e-12)
+    u = u / np.where(nu < 1e-12, 1.0, nu)
+    v = v / np.where(nv < 1e-12, 1.0, nv)
     c = np.cross(u, v)
     d = np.sum(u * v, axis=-1, keepdims=True)
     q = np.concatenate([1.0 + d, c], axis=-1)
@@ -176,4 +187,7 @@ def between(u: np.ndarray, v: np.ndarray) -> np.ndarray:
         bad = np.linalg.norm(ortho, axis=-1) < 1e-6
         ortho = np.where(bad[..., None], np.cross(u, np.array([0, 1.0, 0])), ortho)
         q = np.where(anti[..., None], np.concatenate([np.zeros_like(d), ortho], axis=-1), q)
-    return normalize(q)
+    q = normalize(q)
+    if np.any(zero):
+        q = np.where(zero, identity(), q)
+    return q

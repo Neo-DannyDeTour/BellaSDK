@@ -134,16 +134,33 @@ Import Godot assets and build the script class cache headlessly:
 godot --headless --import
 ```
 
-Run the full headless GUT unit test suite (configured by `.gutconfig.json`, which runs `test/unit` with error tracking enabled and writes `gut_test_results.xml`):
+Run the portable headless GUT unit test suite (configured by `.gutconfig.json`, which runs `res://test/unit` with error tracking enabled and writes `gut_test_results.xml`), then verify zero failures, pending tests, or unloaded scripts:
 
 ```bash
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit
 ```
 
 To run a single test file (e.g., `test/unit/test_foo.gd`):
 
 ```bash
 godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_foo -gexit -gignore_pause
+```
+
+#### Local Full-Asset Integration Suites (Maintainers with Full Assets)
+
+Asset-dependent suites (GLB/OGV hierarchies, mannequin rigs, gitignored `assets/weapons` scripts, and optional `addons/humanizer` integration) live in `test/asset_integration/`.
+
+Run only the asset-dependent integration suites locally:
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.asset_integration.json -gexit -gignore_pause
+```
+
+Run **both** portable unit suites (`res://test/unit`) and full-asset integration suites (`res://test/asset_integration`) together before release with one command:
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.full.json -gexit -gignore_pause
 ```
 
 ## 5. Building API Documentation (CI: `ci-docs.yml`)

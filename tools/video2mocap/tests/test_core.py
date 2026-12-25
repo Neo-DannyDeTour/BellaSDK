@@ -143,3 +143,35 @@ def test_foot_skate_metric_zero_for_static():
     m = stand()
     m.contacts = {"LeftToeBase": np.ones(m.num_frames, bool)}
     assert foot_skate(m)["LeftToeBase"] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_quat_normalize_zero_norm_returns_identity():
+    q_zero = np.zeros(4)
+    out = quat.normalize(q_zero)
+    assert np.all(np.isfinite(out))
+    assert np.allclose(out, [1.0, 0.0, 0.0, 0.0])
+
+    batch = np.array([[0.0, 0.0, 0.0, 0.0], [0.0, 3.0, 4.0, 0.0], [1e-15, 0.0, 0.0, 0.0]])
+    out_b = quat.normalize(batch)
+    assert np.all(np.isfinite(out_b))
+    assert np.allclose(out_b[0], [1.0, 0.0, 0.0, 0.0])
+    assert np.allclose(out_b[1], [0.0, 0.6, 0.8, 0.0])
+    assert np.allclose(out_b[2], [1.0, 0.0, 0.0, 0.0])
+
+
+def test_quat_between_zero_norm_returns_identity():
+    ident = np.array([1.0, 0.0, 0.0, 0.0])
+    q1 = quat.between(np.zeros(3), np.array([1.0, 0.0, 0.0]))
+    q2 = quat.between(np.array([0.0, 1.0, 0.0]), np.zeros(3))
+    q3 = quat.between(np.zeros(3), np.zeros(3))
+    for q in (q1, q2, q3):
+        assert np.all(np.isfinite(q))
+        assert np.allclose(q, ident)
+
+    u = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+    v = np.array([[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+    qb = quat.between(u, v)
+    assert np.all(np.isfinite(qb))
+    assert np.allclose(qb[0], ident)
+    assert np.allclose(quat.rotate(qb[1], u[1]), v[1], atol=1e-6)
+    assert np.allclose(quat.rotate(qb[2], u[2]), v[2], atol=1e-6)

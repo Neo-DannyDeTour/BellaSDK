@@ -14,7 +14,9 @@ or size), which would break photogrammetry. So the edit is never used as-is:
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -59,6 +61,9 @@ def codex_edit(image: Path, out: Path, timeout_s: int = 600) -> str:
     # The prompt goes through stdin ("-"): on Windows the npm .cmd shim truncates multi-line arguments,
     # and `codex exec` waits forever on an open stdin that never closes.
     t_start = time.time()
+    popen_kwargs: dict = {}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
     proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
@@ -67,12 +72,21 @@ def codex_edit(image: Path, out: Path, timeout_s: int = 600) -> str:
         text=True,
         encoding="utf-8",
         errors="ignore",
+        **popen_kwargs,
     )
     try:
         proc.communicate(input=PROMPT.format(out=out.as_posix()), timeout=timeout_s)
     except subprocess.TimeoutExpired:
-        # on Windows codex is a .cmd -> node -> codex.exe chain: kill the whole tree
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], check=False, capture_output=True)
+        if os.name == "nt":
+            # on Windows codex is a .cmd -> node -> codex.exe chain: kill the whole tree
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], check=False, capture_output=True)
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                proc.kill()
         proc.communicate()
     if not out.exists():  # Codex sometimes picks its own file name: take the newest PNG it wrote
         new = [p for p in out.parent.glob("*.png") if p.stat().st_mtime >= t_start and p != out]
@@ -129,8 +143,9 @@ def composite(
 
     # global colour drift of the editor (estimated where it clearly did NOT edit)
     d0 = np.abs(o - e).mean(axis=2)
-    calm = d0 < np.percentile(d0, 60)
-    e = e - (e[calm].mean(axis=0) - o[calm].mean(axis=0))
+    calm = d0 <= np.percentile(d0, 60)
+    if calm.any():
+        e = e - (e[calm].mean(axis=0) - o[calm].mean(axis=0))
 
     # change mask: blurred luminance/colour difference, cleaned with morphology
     d = Image.fromarray(np.clip(np.abs(o - e).mean(axis=2), 0, 255).astype(np.uint8)).filter(
