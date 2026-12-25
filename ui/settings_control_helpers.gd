@@ -364,6 +364,370 @@ static func reset_shared_input_controls(
 		Events.aim_assist_amount_changed.emit(default_aim_assist_amount)
 
 
+## Populates closed-caption filter choices (All Sounds, Threats Only) on a dropdown.
+static func populate_caption_filter_dropdown(caption_filter_option: OptionButton) -> void:
+	if not is_instance_valid(caption_filter_option):
+		return
+	caption_filter_option.clear()
+	caption_filter_option.add_item(caption_filter_option.tr("All Sounds"))
+	caption_filter_option.add_item(caption_filter_option.tr("Threats Only"))
+
+
+## Emits a live dialogue subtitle preview when subtitles are enabled.
+static func request_preview_subtitle(
+	enable_subs_toggle: CheckButton, duration: float = 2.5
+) -> void:
+	if is_instance_valid(enable_subs_toggle) and not enable_subs_toggle.button_pressed:
+		return
+	if is_instance_valid(Events):
+		Events.subtitle_preview_requested.emit(
+			"Narrator", "This is a preview of dialogue text with current settings.", duration
+		)
+
+
+## Emits a live closed-caption preview when closed captions are enabled.
+static func request_preview_closed_caption(
+	closed_captions_toggle: CheckButton, duration: float = 2.5
+) -> void:
+	if is_instance_valid(closed_captions_toggle) and not closed_captions_toggle.button_pressed:
+		return
+	if is_instance_valid(Events):
+		Events.closed_caption_requested.emit(
+			"CC_PREVIEW_CAPTION",
+			AudioCaptionRegistry.CATEGORY_COMBAT,
+			AudioCaptionRegistry.PRIORITY_HIGH,
+			Vector3(5.0, 0.0, 0.0),
+			true,
+			0.0,
+			duration
+		)
+
+
+## Synchronizes the subtitles enabled toggle silently without firing signals.
+static func sync_subtitles_enabled(enable_subs_toggle: CheckButton, enabled: bool) -> void:
+	if is_instance_valid(enable_subs_toggle) and enable_subs_toggle.button_pressed != enabled:
+		enable_subs_toggle.set_pressed_no_signal(enabled)
+
+
+## Synchronizes the subtitle font size slider and input silently without firing signals.
+static func sync_subtitle_size(
+	sub_size_slider: HSlider, sub_size_input: LineEdit, size_val: float
+) -> void:
+	if is_instance_valid(sub_size_slider) and not is_equal_approx(sub_size_slider.value, size_val):
+		sub_size_slider.set_value_no_signal(size_val)
+		if is_instance_valid(sub_size_input):
+			sub_size_input.text = str(int(size_val))
+
+
+## Synchronizes the subtitle background opacity slider and input silently from normalized alpha.
+static func sync_subtitle_opacity(
+	sub_bg_opacity_slider: HSlider, sub_bg_opacity_input: LineEdit, norm_alpha: float
+) -> void:
+	var percent_val: float = norm_alpha * 100.0
+	if (
+		is_instance_valid(sub_bg_opacity_slider)
+		and not is_equal_approx(sub_bg_opacity_slider.value, percent_val)
+	):
+		sub_bg_opacity_slider.set_value_no_signal(percent_val)
+		if is_instance_valid(sub_bg_opacity_input):
+			sub_bg_opacity_input.text = str(int(percent_val))
+
+
+## Synchronizes the closed-captions enabled toggle silently without firing signals.
+static func sync_closed_captions_enabled(
+	closed_captions_toggle: CheckButton, enabled: bool
+) -> void:
+	if (
+		is_instance_valid(closed_captions_toggle)
+		and closed_captions_toggle.button_pressed != enabled
+	):
+		closed_captions_toggle.set_pressed_no_signal(enabled)
+
+
+## Synchronizes the closed-caption filter dropdown silently without firing signals.
+static func sync_caption_filter(caption_filter_option: OptionButton, mode: int) -> void:
+	var clamped: int = clampi(mode, 0, 1)
+	if is_instance_valid(caption_filter_option) and caption_filter_option.selected != clamped:
+		caption_filter_option.select(clamped)
+
+
+## Synchronizes the closed-caption directional arrows toggle silently without firing signals.
+static func sync_caption_arrows(caption_arrows_toggle: CheckButton, enabled: bool) -> void:
+	if is_instance_valid(caption_arrows_toggle) and caption_arrows_toggle.button_pressed != enabled:
+		caption_arrows_toggle.set_pressed_no_signal(enabled)
+
+
+## Connects the 6 mirrored subtitle and closed-caption controls and auto-disconnects listeners.
+static func bind_shared_subtitle_caption_controls(
+	commit_mode: SettingsSliderBinder.CommitMode,
+	preview_duration: float,
+	skip_unchanged_subs_toggle: bool,
+	enable_subs_toggle: CheckButton,
+	sub_size_slider: HSlider,
+	sub_size_input: LineEdit,
+	sub_bg_opacity_slider: HSlider,
+	sub_bg_opacity_input: LineEdit,
+	closed_captions_toggle: CheckButton,
+	caption_filter_option: OptionButton,
+	caption_arrows_toggle: CheckButton,
+	caption_preview_duration: float = 2.5
+) -> void:
+	if is_instance_valid(enable_subs_toggle):
+		enable_subs_toggle.toggled.connect(
+			func(toggled_on: bool) -> void:
+				if skip_unchanged_subs_toggle:
+					var current: bool = GlobalSettings.get_setting_bool(
+						SettingsSchema.SECTION_ACCESSIBILITY,
+						SettingsSchema.KEY_SUBTITLES_ENABLED,
+						SettingsSchema.DEFAULT_SUBTITLES_ENABLED
+					)
+					if current == toggled_on:
+						return
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_SUBTITLES_ENABLED,
+					toggled_on
+				)
+				if is_instance_valid(Events):
+					Events.subtitles_toggled.emit(toggled_on)
+				if toggled_on:
+					request_preview_subtitle(enable_subs_toggle, preview_duration)
+		)
+
+	SettingsSliderBinder.bind_slider(
+		sub_size_slider,
+		sub_size_input,
+		SettingsSchema.KEY_SUBTITLE_SIZE,
+		12.0,
+		48.0,
+		commit_mode,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		true,
+		0.0,
+		func(val: float) -> void:
+			if is_instance_valid(Events):
+				Events.subtitle_size_changed.emit(val)
+			request_preview_subtitle(enable_subs_toggle, preview_duration)
+	)
+
+	SettingsSliderBinder.bind_slider(
+		sub_bg_opacity_slider,
+		sub_bg_opacity_input,
+		SettingsSchema.KEY_SUBTITLE_BG_OPACITY,
+		0.0,
+		100.0,
+		commit_mode,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		true,
+		0.0,
+		func(val: float) -> void:
+			var alpha: float = clampf(val / 100.0, 0.0, 1.0)
+			if is_instance_valid(Events):
+				Events.subtitle_bg_opacity_changed.emit(alpha)
+			request_preview_subtitle(enable_subs_toggle, preview_duration)
+	)
+
+	if is_instance_valid(closed_captions_toggle):
+		closed_captions_toggle.toggled.connect(
+			func(toggled_on: bool) -> void:
+				var current: bool = GlobalSettings.get_setting_bool(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
+					SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
+				)
+				if current == toggled_on:
+					return
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
+					toggled_on
+				)
+				if is_instance_valid(Events):
+					Events.closed_captions_toggled.emit(toggled_on)
+				if toggled_on:
+					request_preview_closed_caption(closed_captions_toggle, caption_preview_duration)
+		)
+
+	if is_instance_valid(caption_filter_option):
+		caption_filter_option.item_selected.connect(
+			func(index: int) -> void:
+				var clamped: int = clampi(index, 0, 1)
+				var current: int = GlobalSettings.get_setting_int(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
+					SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
+				)
+				if current == clamped:
+					return
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
+					clamped
+				)
+				if is_instance_valid(Events):
+					Events.closed_caption_filter_changed.emit(clamped)
+				request_preview_closed_caption(closed_captions_toggle, caption_preview_duration)
+		)
+
+	if is_instance_valid(caption_arrows_toggle):
+		caption_arrows_toggle.toggled.connect(
+			func(toggled_on: bool) -> void:
+				var current: bool = GlobalSettings.get_setting_bool(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
+					SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
+				)
+				if current == toggled_on:
+					return
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_ACCESSIBILITY,
+					SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
+					toggled_on
+				)
+				if is_instance_valid(Events):
+					Events.closed_caption_arrows_toggled.emit(toggled_on)
+				request_preview_closed_caption(closed_captions_toggle, caption_preview_duration)
+		)
+
+	var lifecycle_node: Control = _first_valid_control(
+		[
+			enable_subs_toggle,
+			sub_size_slider,
+			sub_size_input,
+			sub_bg_opacity_slider,
+			sub_bg_opacity_input,
+			closed_captions_toggle,
+			caption_filter_option,
+			caption_arrows_toggle,
+		]
+	)
+	if not is_instance_valid(lifecycle_node):
+		return
+
+	var on_subtitles_toggled: Callable = func(enabled: bool) -> void:
+		sync_subtitles_enabled(enable_subs_toggle, enabled)
+	var on_subtitle_size_changed: Callable = func(val: float) -> void:
+		sync_subtitle_size(sub_size_slider, sub_size_input, val)
+	var on_subtitle_opacity_changed: Callable = func(alpha: float) -> void:
+		sync_subtitle_opacity(sub_bg_opacity_slider, sub_bg_opacity_input, alpha)
+	var on_closed_captions_toggled: Callable = func(enabled: bool) -> void:
+		sync_closed_captions_enabled(closed_captions_toggle, enabled)
+	var on_caption_filter_changed: Callable = func(mode: int) -> void:
+		sync_caption_filter(caption_filter_option, mode)
+	var on_caption_arrows_toggled: Callable = func(enabled: bool) -> void:
+		sync_caption_arrows(caption_arrows_toggle, enabled)
+
+	if is_instance_valid(Events):
+		Events.subtitles_toggled.connect(on_subtitles_toggled)
+		Events.subtitle_size_changed.connect(on_subtitle_size_changed)
+		Events.subtitle_bg_opacity_changed.connect(on_subtitle_opacity_changed)
+		Events.closed_captions_toggled.connect(on_closed_captions_toggled)
+		Events.closed_caption_filter_changed.connect(on_caption_filter_changed)
+		Events.closed_caption_arrows_toggled.connect(on_caption_arrows_toggled)
+
+	var on_setting_changed: Callable = func(
+		changed_section: String, changed_key: String, value: Variant
+	) -> void:
+		if changed_section != SettingsSchema.SECTION_ACCESSIBILITY:
+			return
+		if changed_key == SettingsSchema.KEY_SUBTITLES_ENABLED and value is bool:
+			sync_subtitles_enabled(enable_subs_toggle, value as bool)
+		elif changed_key == SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED and value is bool:
+			sync_closed_captions_enabled(closed_captions_toggle, value as bool)
+		elif changed_key == SettingsSchema.KEY_CLOSED_CAPTION_FILTER and value is int:
+			sync_caption_filter(caption_filter_option, value as int)
+		elif changed_key == SettingsSchema.KEY_CLOSED_CAPTION_ARROWS and value is bool:
+			sync_caption_arrows(caption_arrows_toggle, value as bool)
+
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.setting_changed.connect(on_setting_changed)
+
+	lifecycle_node.tree_exiting.connect(
+		func() -> void:
+			if is_instance_valid(GlobalSettings):
+				if GlobalSettings.setting_changed.is_connected(on_setting_changed):
+					GlobalSettings.setting_changed.disconnect(on_setting_changed)
+			if is_instance_valid(Events):
+				if Events.subtitles_toggled.is_connected(on_subtitles_toggled):
+					Events.subtitles_toggled.disconnect(on_subtitles_toggled)
+				if Events.subtitle_size_changed.is_connected(on_subtitle_size_changed):
+					Events.subtitle_size_changed.disconnect(on_subtitle_size_changed)
+				if Events.subtitle_bg_opacity_changed.is_connected(on_subtitle_opacity_changed):
+					Events.subtitle_bg_opacity_changed.disconnect(on_subtitle_opacity_changed)
+				if Events.closed_captions_toggled.is_connected(on_closed_captions_toggled):
+					Events.closed_captions_toggled.disconnect(on_closed_captions_toggled)
+				if Events.closed_caption_filter_changed.is_connected(on_caption_filter_changed):
+					Events.closed_caption_filter_changed.disconnect(on_caption_filter_changed)
+				if Events.closed_caption_arrows_toggled.is_connected(on_caption_arrows_toggled):
+					Events.closed_caption_arrows_toggled.disconnect(on_caption_arrows_toggled),
+		Object.CONNECT_ONE_SHOT
+	)
+
+
+## Loads the 6 shared subtitle and closed-caption settings from [GlobalSettings] silently.
+static func load_shared_subtitle_caption_controls(
+	enable_subs_toggle: CheckButton,
+	sub_size_slider: HSlider,
+	sub_size_input: LineEdit,
+	sub_bg_opacity_slider: HSlider,
+	sub_bg_opacity_input: LineEdit,
+	closed_captions_toggle: CheckButton,
+	caption_filter_option: OptionButton,
+	caption_arrows_toggle: CheckButton,
+	default_subtitles_enabled: bool = SettingsSchema.DEFAULT_SUBTITLES_ENABLED,
+	default_sub_size: float = SettingsSchema.DEFAULT_SUBTITLE_SIZE,
+	default_sub_bg_opacity: float = SettingsSchema.DEFAULT_SUBTITLE_BG_OPACITY
+) -> void:
+	if is_instance_valid(enable_subs_toggle):
+		var subs_enabled: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLES_ENABLED,
+			default_subtitles_enabled
+		)
+		enable_subs_toggle.set_pressed_no_signal(subs_enabled)
+
+	SettingsSliderBinder.load_slider(
+		sub_size_slider,
+		sub_size_input,
+		SettingsSchema.KEY_SUBTITLE_SIZE,
+		default_sub_size,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		true
+	)
+	SettingsSliderBinder.load_slider(
+		sub_bg_opacity_slider,
+		sub_bg_opacity_input,
+		SettingsSchema.KEY_SUBTITLE_BG_OPACITY,
+		default_sub_bg_opacity,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		true
+	)
+
+	if is_instance_valid(closed_captions_toggle):
+		var cc_enabled: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
+			SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
+		)
+		closed_captions_toggle.set_pressed_no_signal(cc_enabled)
+
+	if is_instance_valid(caption_filter_option):
+		var cc_filter: int = GlobalSettings.get_setting_int(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
+			SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
+		)
+		caption_filter_option.select(clampi(cc_filter, 0, 1))
+
+	if is_instance_valid(caption_arrows_toggle):
+		var cc_arrows: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
+			SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
+		)
+		caption_arrows_toggle.set_pressed_no_signal(cc_arrows)
+
+
 ## Assigns a unified exclusive [ButtonGroup] and pressed visual styles to a button dictionary.
 static func setup_button_group(mapping: Dictionary[String, Button]) -> void:
 	var group: ButtonGroup = ButtonGroup.new()
