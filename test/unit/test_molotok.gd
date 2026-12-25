@@ -2,7 +2,7 @@
 class_name TestMolotok
 extends GutTest
 
-## All eighteen GDScript files comprising the Molotok editor plugin.
+## All twenty GDScript files comprising the Molotok editor plugin.
 const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_grid_math.gd",
 	"res://addons/molotok/molotok_geometry_utils.gd",
@@ -11,6 +11,8 @@ const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_thumbnail_renderer.gd",
 	"res://addons/molotok/molotok_shortcuts.gd",
 	"res://addons/molotok/molotok_topology_ops.gd",
+	"res://addons/molotok/molotok_selection_state.gd",
+	"res://addons/molotok/molotok_topology_query.gd",
 	"res://addons/molotok/molotok_brush.gd",
 	"res://addons/molotok/molotok_primitives.gd",
 	"res://addons/molotok/molotok_brush_gizmo_plugin.gd",
@@ -2318,10 +2320,14 @@ func test_molotok_brush_tool_face_texturing_rmb_and_snapshots() -> void:
 	var orig_v_pos: Vector3 = brush.vertices[v_idx]
 	var orig_front_off: Vector2 = brush.faces[front_idx]["uv_offset"] as Vector2
 	tool._vert_dragging = true
-	tool._vert_brush = brush
-	tool._vert_idx = v_idx
-	tool._vert_old_verts = brush.vertices.duplicate()
-	tool._vert_old_faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	tool._vert_drag_snapshots = [
+		{
+			"brush": brush,
+			"verts": [v_idx],
+			"old_verts": brush.vertices.duplicate(),
+			"old_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+		}
+	]
 	brush.move_vertex(v_idx, orig_v_pos + Vector3(0.5, 0.0, 0.0), true)
 	assert_ne(
 		brush.faces[front_idx]["uv_offset"],
