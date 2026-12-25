@@ -16,15 +16,6 @@ const BAKE_PROCEDURAL_CSG: bool = false
 ## Set to true to externalize inline ArrayMesh subresources into binary .res files.
 const EXTERNALIZE_INLINE_MESHES: bool = true
 
-## Procedural CSG script paths kept live when [constant BAKE_PROCEDURAL_CSG] is false.
-const PROCEDURAL_CSG_SCRIPTS: Array[String] = [
-	"res://environment/procedural_fence_csg.gd",
-	"res://environment/procedural_monkey_bars.gd",
-	"res://interactables/procedural_ladder.gd",
-	"res://player/procedural_spiral_stairs_csg.gd",
-	"res://player/procedural_stairs_csg.gd",
-]
-
 ## Standard functional bucket names created under the scene root.
 const BUCKET_NAMES: Array[StringName] = [
 	&"Environment",
@@ -77,127 +68,29 @@ static func organize_scene(root: Node) -> Dictionary[StringName, int]:
 				push_error("OrganizeAndBakeTestbed: Failed to create dir: " + BAKED_MESH_DIR)
 				return stats
 
-	var links: Array[Dictionary] = _capture_all_nodepath_references(root)
+	var links: Array[Dictionary] = SceneBakeUtils.capture_nodepath_references(root)
+	var replaced_map: Dictionary[Node, Node] = {}
+	var nodes_to_free: Array[Node] = []
 
 	if BAKE_CSG:
-		stats[&"baked_csg"] = _bake_all_csg_roots(root)
+		stats[&"baked_csg"] = _bake_all_csg_roots(root, replaced_map, nodes_to_free)
 
 	if EXTERNALIZE_INLINE_MESHES:
 		stats[&"ext_meshes"] = _externalize_inline_array_meshes(root)
 
 	var buckets: Dictionary[StringName, Node3D] = _ensure_buckets(root)
 	stats[&"moved_nodes"] = _organize_root_children(root, buckets)
-	_restore_all_nodepath_references(links)
+	SceneBakeUtils.restore_nodepath_references(links, replaced_map)
+	for old_node: Node in nodes_to_free:
+		if is_instance_valid(old_node):
+			old_node.free()
 	return stats
 
 
-## Scans [param root] descendants and records resolved targets for all NodePath properties.
-static func _capture_all_nodepath_references(root: Node) -> Array[Dictionary]:
-	var links: Array[Dictionary] = []
-	var all_nodes: Array[Node] = _get_all_descendants(root)
-	all_nodes.push_front(root)
-
-	for node: Node in all_nodes:
-		for prop: Dictionary in node.get_property_list():
-			var raw_usage: Variant = prop.get("usage", 0)
-			var usage: int = raw_usage if raw_usage is int else 0
-			if (usage & PROPERTY_USAGE_STORAGE) == 0:
-				continue
-
-			var raw_name: Variant = prop.get("name", &"")
-			var prop_name: StringName = StringName(raw_name) if raw_name is StringName else &""
-			if prop_name == &"" and raw_name is String:
-				prop_name = StringName(raw_name as String)
-
-			var raw_type: Variant = prop.get("type", TYPE_NIL)
-			var prop_type: int = raw_type if raw_type is int else TYPE_NIL
-
-			if prop_type == TYPE_NODE_PATH:
-				if node is AnimationPlayer and prop_name == &"root_node":
-					continue
-				var raw_np: Variant = node.get(prop_name)
-				if raw_np is NodePath:
-					var np: NodePath = raw_np
-					if not np.is_empty():
-						var target: Node = node.get_node_or_null(np)
-						if is_instance_valid(target):
-							(
-								links
-								. append(
-									{
-										"source": node,
-										"property": prop_name,
-										"is_array": false,
-										"target": target,
-									}
-								)
-							)
-			elif prop_type == TYPE_ARRAY:
-				var raw_arr: Variant = node.get(prop_name)
-				if raw_arr is Array:
-					var arr: Array = raw_arr
-					if not arr.is_empty() and arr[0] is NodePath:
-						var targets: Array[Node] = []
-						var has_valid: bool = false
-						for item: Variant in arr:
-							if item is NodePath:
-								var item_np: NodePath = item
-								if not item_np.is_empty():
-									var tgt: Node = node.get_node_or_null(item_np)
-									targets.append(tgt)
-									if is_instance_valid(tgt):
-										has_valid = true
-									continue
-							targets.append(null)
-						if has_valid:
-							(
-								links
-								. append(
-									{
-										"source": node,
-										"property": prop_name,
-										"is_array": true,
-										"targets": targets,
-									}
-								)
-							)
-	return links
-
-
-## Recomputes relative NodePath values after hierarchy reorganization.
-static func _restore_all_nodepath_references(links: Array[Dictionary]) -> void:
-	for entry: Dictionary in links:
-		var raw_source: Variant = entry.get("source")
-		var source: Node = raw_source if raw_source is Node else null
-		if not is_instance_valid(source):
-			continue
-
-		var raw_prop: Variant = entry.get("property", &"")
-		var prop_name: StringName = raw_prop if raw_prop is StringName else &""
-		var raw_is_arr: Variant = entry.get("is_array", false)
-		var is_array: bool = raw_is_arr if raw_is_arr is bool else false
-
-		if not is_array:
-			var raw_target: Variant = entry.get("target")
-			var target: Node = raw_target if raw_target is Node else null
-			if is_instance_valid(target):
-				source.set(prop_name, source.get_path_to(target))
-		else:
-			var raw_targets: Variant = entry.get("targets")
-			var raw_current: Variant = source.get(prop_name)
-			if raw_targets is Array and raw_current is Array:
-				var targets: Array = raw_targets
-				var current_arr: Array = (raw_current as Array).duplicate()
-				for i: int in range(mini(targets.size(), current_arr.size())):
-					var raw_t: Variant = targets[i]
-					var tgt: Node = raw_t if raw_t is Node else null
-					if is_instance_valid(tgt):
-						current_arr[i] = source.get_path_to(tgt)
-				source.set(prop_name, current_arr)
-
-
 ## Converts root CSGShape3D trees into StaticBody3D + external binary .res ArrayMesh.
-static func _bake_all_csg_roots(root: Node) -> int:
+static func _bake_all_csg_roots(
+	root: Node, replaced_map: Dictionary[Node, Node], nodes_to_free: Array[Node]
+) -> int:
 	var csg_roots: Array[CSGShape3D] = []
 	_collect_csg_roots(root, root, csg_roots)
 
@@ -208,12 +101,9 @@ static func _bake_all_csg_roots(root: Node) -> int:
 		if not is_instance_valid(csg):
 			continue
 
-		var raw_scr: Variant = csg.get_script()
-		var scr: Script = raw_scr if raw_scr is Script else null
-		if scr != null and not BAKE_PROCEDURAL_CSG:
-			if scr.resource_path in PROCEDURAL_CSG_SCRIPTS:
-				print("OrganizeAndBakeTestbed: Keeping live procedural CSG: ", csg.name)
-				continue
+		if not BAKE_PROCEDURAL_CSG and SceneBakeUtils.is_procedural_csg(csg):
+			print("OrganizeAndBakeTestbed: Keeping live procedural CSG: ", csg.name)
+			continue
 
 		if csg.has_method(&"_update_shape"):
 			csg.call(&"_update_shape")
@@ -231,74 +121,33 @@ static func _bake_all_csg_roots(root: Node) -> int:
 		var mesh_path: String = (
 			"%s%s_%s_%d.res" % [BAKED_MESH_DIR, scene_prefix, safe_name, baked_count]
 		)
-		var save_err: Error = ResourceSaver.save(array_mesh, mesh_path, ResourceSaver.FLAG_COMPRESS)
-		if save_err != OK:
-			push_error("OrganizeAndBakeTestbed: Failed saving mesh: " + mesh_path)
-			continue
-
-		var saved_mesh: ArrayMesh = ResourceLoader.load(mesh_path) as ArrayMesh
-		var parent: Node = csg.get_parent()
-		var orig_name: String = csg.name
-		var orig_xform: Transform3D = csg.transform
-		var use_collision: bool = csg.use_collision
+		var col_path: String = (
+			"%s%s_%s_%d_col.res" % [BAKED_MESH_DIR, scene_prefix, safe_name, baked_count]
+		)
 		var col_layer: int = (
 			csg.collision_layer | CollisionLayers.MASK_ENVIRONMENT
-			if use_collision
+			if csg.use_collision
 			else CollisionLayers.MASK_ENVIRONMENT
 		)
-		var col_mask: int = csg.collision_mask if use_collision else 1
+		var col_mask: int = csg.collision_mask if csg.use_collision else 1
 
-		var replacement: Node3D = null
-		if use_collision:
-			var static_body: StaticBody3D = StaticBody3D.new()
-			static_body.collision_layer = col_layer
-			static_body.collision_mask = col_mask
-
-			var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-			mesh_inst.name = "MeshInstance3D"
-			mesh_inst.mesh = saved_mesh
-			mesh_inst.gi_mode = csg.gi_mode
-			mesh_inst.cast_shadow = csg.cast_shadow
-			static_body.add_child(mesh_inst)
-
-			var col_shape: CollisionShape3D = CollisionShape3D.new()
-			col_shape.name = "CollisionShape3D"
-			var concave: ConcavePolygonShape3D = saved_mesh.create_trimesh_shape()
-			if concave != null:
-				concave.backface_collision = true
-				var col_path: String = (
-					"%s%s_%s_%d_col.res" % [BAKED_MESH_DIR, scene_prefix, safe_name, baked_count]
-				)
-				if ResourceSaver.save(concave, col_path, ResourceSaver.FLAG_COMPRESS) == OK:
-					col_shape.shape = ResourceLoader.load(col_path) as ConcavePolygonShape3D
-				else:
-					col_shape.shape = concave
-			static_body.add_child(col_shape)
-			replacement = static_body
-		else:
-			var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-			mesh_inst.mesh = saved_mesh
-			mesh_inst.gi_mode = csg.gi_mode
-			mesh_inst.cast_shadow = csg.cast_shadow
-			replacement = mesh_inst
-
-		replacement.transform = orig_xform
-		parent.add_child(replacement)
-		parent.move_child(replacement, csg.get_index())
-		replacement.owner = root
-		for child: Node in replacement.get_children():
-			child.owner = root
-
-		for child: Node in csg.get_children():
-			if not (child is CSGShape3D):
-				csg.remove_child(child)
-				replacement.add_child(child)
-				_set_owner_recursive(child, root)
-
-		parent.remove_child(csg)
-		csg.free()
-		replacement.name = orig_name
-		baked_count += 1
+		var replacement: Node3D = (
+			SceneBakeUtils
+			. replace_csg_with_baked_node(
+				csg,
+				root,
+				array_mesh,
+				mesh_path,
+				col_path,
+				col_layer,
+				col_mask,
+				ResourceLoader.CACHE_MODE_REUSE,
+			)
+		)
+		if replacement != null:
+			replaced_map[csg] = replacement
+			nodes_to_free.append(csg)
+			baked_count += 1
 
 	return baked_count
 
@@ -307,7 +156,7 @@ static func _bake_all_csg_roots(root: Node) -> int:
 static func _externalize_inline_array_meshes(root: Node) -> int:
 	var count: int = 0
 	var scene_prefix: String = root.name.to_snake_case()
-	var all_nodes: Array[Node] = _get_all_descendants(root)
+	var all_nodes: Array[Node] = SceneBakeUtils.get_all_descendants(root)
 
 	for node: Node in all_nodes:
 		if node != root and not node.scene_file_path.is_empty():
@@ -404,10 +253,10 @@ static func _safe_reparent(node: Node, new_parent: Node, root: Node) -> void:
 		parent_3d.transform * prev_xform if parent_3d != null else prev_xform
 	)
 
-	_set_owner_recursive(node, null)
+	SceneBakeUtils.set_owner_recursive(node, null)
 	node.get_parent().remove_child(node)
 	new_parent.add_child(node)
-	_set_owner_recursive(node, root)
+	SceneBakeUtils.set_owner_recursive(node, root)
 
 	if node_3d != null:
 		var new_parent_3d: Node3D = new_parent as Node3D if new_parent is Node3D else null
@@ -489,20 +338,3 @@ static func _classify_node(node: Node) -> StringName:
 	):
 		return &"Environment"
 	return &"Geometry"
-
-
-## Collects all descendants of [param node] recursively.
-static func _get_all_descendants(node: Node) -> Array[Node]:
-	var result: Array[Node] = []
-	for child: Node in node.get_children():
-		result.append(child)
-		result.append_array(_get_all_descendants(child))
-	return result
-
-
-## Sets [param new_owner] recursively on [param node] without entering instanced sub-scenes.
-static func _set_owner_recursive(node: Node, new_owner: Node) -> void:
-	node.owner = new_owner
-	if node.scene_file_path.is_empty():
-		for child: Node in node.get_children():
-			_set_owner_recursive(child, new_owner)

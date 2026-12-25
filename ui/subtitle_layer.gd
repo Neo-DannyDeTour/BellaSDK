@@ -199,10 +199,7 @@ func _exit_tree() -> void:
 		return
 	if Events.subtitle_requested.is_connected(show_subtitle):
 		Events.subtitle_requested.disconnect(show_subtitle)
-	if (
-		Events.has_signal(&"subtitle_preview_requested")
-		and Events.subtitle_preview_requested.is_connected(show_preview_subtitle)
-	):
+	if Events.subtitle_preview_requested.is_connected(show_preview_subtitle):
 		Events.subtitle_preview_requested.disconnect(show_preview_subtitle)
 	if Events.subtitle_canceled.is_connected(hide_subtitle):
 		Events.subtitle_canceled.disconnect(hide_subtitle)
@@ -220,37 +217,19 @@ func _exit_tree() -> void:
 		Events.subtitle_speaker_color_changed.disconnect(_on_subtitle_speaker_color_changed)
 	if Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
 		Events.subtitle_show_names_toggled.disconnect(_on_subtitle_show_names_toggled)
-	if (
-		Events.has_signal(&"subtitle_colors_toggled")
-		and Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled)
-	):
+	if Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled):
 		Events.subtitle_colors_toggled.disconnect(_on_subtitle_colors_toggled)
-	if Events.has_signal(&"font_changed") and Events.font_changed.is_connected(_on_font_changed):
+	if Events.font_changed.is_connected(_on_font_changed):
 		Events.font_changed.disconnect(_on_font_changed)
-	if (
-		Events.has_signal(&"closed_caption_requested")
-		and Events.closed_caption_requested.is_connected(show_closed_caption)
-	):
+	if Events.closed_caption_requested.is_connected(show_closed_caption):
 		Events.closed_caption_requested.disconnect(show_closed_caption)
-	if (
-		Events.has_signal(&"closed_captions_toggled")
-		and Events.closed_captions_toggled.is_connected(_on_closed_captions_toggled)
-	):
+	if Events.closed_captions_toggled.is_connected(_on_closed_captions_toggled):
 		Events.closed_captions_toggled.disconnect(_on_closed_captions_toggled)
-	if (
-		Events.has_signal(&"closed_caption_filter_changed")
-		and Events.closed_caption_filter_changed.is_connected(_on_closed_caption_filter_changed)
-	):
+	if Events.closed_caption_filter_changed.is_connected(_on_closed_caption_filter_changed):
 		Events.closed_caption_filter_changed.disconnect(_on_closed_caption_filter_changed)
-	if (
-		Events.has_signal(&"closed_caption_arrows_toggled")
-		and Events.closed_caption_arrows_toggled.is_connected(_on_closed_caption_arrows_toggled)
-	):
+	if Events.closed_caption_arrows_toggled.is_connected(_on_closed_caption_arrows_toggled):
 		Events.closed_caption_arrows_toggled.disconnect(_on_closed_caption_arrows_toggled)
-	if (
-		Events.has_signal(&"player_camera_registered")
-		and Events.player_camera_registered.is_connected(_on_player_camera_registered)
-	):
+	if Events.player_camera_registered.is_connected(_on_player_camera_registered):
 		Events.player_camera_registered.disconnect(_on_player_camera_registered)
 
 
@@ -350,10 +329,7 @@ func _connect_signals() -> void:
 	print("SubtitleLayer: Connecting subtitle event bus signals.")
 	if not Events.subtitle_requested.is_connected(show_subtitle):
 		Events.subtitle_requested.connect(show_subtitle)
-	if (
-		Events.has_signal(&"subtitle_preview_requested")
-		and not Events.subtitle_preview_requested.is_connected(show_preview_subtitle)
-	):
+	if not Events.subtitle_preview_requested.is_connected(show_preview_subtitle):
 		Events.subtitle_preview_requested.connect(show_preview_subtitle)
 	if not Events.subtitle_canceled.is_connected(hide_subtitle):
 		Events.subtitle_canceled.connect(hide_subtitle)
@@ -371,29 +347,20 @@ func _connect_signals() -> void:
 		Events.subtitle_speaker_color_changed.connect(_on_subtitle_speaker_color_changed)
 	if not Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
 		Events.subtitle_show_names_toggled.connect(_on_subtitle_show_names_toggled)
-	if (
-		Events.has_signal(&"subtitle_colors_toggled")
-		and not Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled)
-	):
+	if not Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled):
 		Events.subtitle_colors_toggled.connect(_on_subtitle_colors_toggled)
-	if Events.has_signal("font_changed"):
-		if not Events.font_changed.is_connected(_on_font_changed):
-			Events.font_changed.connect(_on_font_changed)
-	if Events.has_signal(&"closed_caption_requested"):
-		if not Events.closed_caption_requested.is_connected(show_closed_caption):
-			Events.closed_caption_requested.connect(show_closed_caption)
-	if Events.has_signal(&"closed_captions_toggled"):
-		if not Events.closed_captions_toggled.is_connected(_on_closed_captions_toggled):
-			Events.closed_captions_toggled.connect(_on_closed_captions_toggled)
-	if Events.has_signal(&"closed_caption_filter_changed"):
-		if not Events.closed_caption_filter_changed.is_connected(_on_closed_caption_filter_changed):
-			Events.closed_caption_filter_changed.connect(_on_closed_caption_filter_changed)
-	if Events.has_signal(&"closed_caption_arrows_toggled"):
-		if not Events.closed_caption_arrows_toggled.is_connected(_on_closed_caption_arrows_toggled):
-			Events.closed_caption_arrows_toggled.connect(_on_closed_caption_arrows_toggled)
-	if Events.has_signal(&"player_camera_registered"):
-		if not Events.player_camera_registered.is_connected(_on_player_camera_registered):
-			Events.player_camera_registered.connect(_on_player_camera_registered)
+	if not Events.font_changed.is_connected(_on_font_changed):
+		Events.font_changed.connect(_on_font_changed)
+	if not Events.closed_caption_requested.is_connected(show_closed_caption):
+		Events.closed_caption_requested.connect(show_closed_caption)
+	if not Events.closed_captions_toggled.is_connected(_on_closed_captions_toggled):
+		Events.closed_captions_toggled.connect(_on_closed_captions_toggled)
+	if not Events.closed_caption_filter_changed.is_connected(_on_closed_caption_filter_changed):
+		Events.closed_caption_filter_changed.connect(_on_closed_caption_filter_changed)
+	if not Events.closed_caption_arrows_toggled.is_connected(_on_closed_caption_arrows_toggled):
+		Events.closed_caption_arrows_toggled.connect(_on_closed_caption_arrows_toggled)
+	if not Events.player_camera_registered.is_connected(_on_player_camera_registered):
+		Events.player_camera_registered.connect(_on_player_camera_registered)
 
 
 ## Instantly resets subtitle visibility, scrolls, and alpha modulation to zero.

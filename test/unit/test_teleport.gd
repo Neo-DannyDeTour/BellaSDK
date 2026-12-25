@@ -10,6 +10,17 @@ var _player: Node3D = null
 var _target_portal: Area3D = null
 
 
+## Creates a non-empty silent [AudioStreamWAV] so playback does not race to finish immediately.
+static func _make_dummy_wav() -> AudioStreamWAV:
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var pcm: PackedByteArray = PackedByteArray()
+	pcm.resize(22050 * 2)
+	wav.data = pcm
+	return wav
+
+
 ## Prepares test nodes and wiring before each test execution.
 func before_each() -> void:
 	print("TestTeleport: Setting up test environment.")

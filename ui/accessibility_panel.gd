@@ -379,11 +379,18 @@ func _on_staged_ui_scale_changed(has_changes: bool) -> void:
 	staged_display_changed.emit(has_changes)
 
 
-## Refreshes docked diorama cameras and resets preview shader.
+## Refreshes docked diorama cameras and syncs preview shader with the active sub-tab.
 func _setup_diorama_cameras() -> void:
 	print("AccessibilityPanel: Refreshing diorama cameras.")
 	if is_instance_valid(vision_section):
 		vision_section.cache_diorama_cameras()
-		vision_section.set_preview_effects_active(false)
+		var is_vision_active: bool = false
+		if is_instance_valid(settings_tabs):
+			var active_tab: Control = settings_tabs.get_current_tab_control()
+			if is_instance_valid(active_tab):
+				is_vision_active = (
+					active_tab == vision_section or active_tab.is_ancestor_of(vision_section)
+				)
+		vision_section.set_preview_effects_active(is_vision_active)
 	if is_instance_valid(display_ui_section):
 		display_ui_section.apply_current_fov_to_preview()

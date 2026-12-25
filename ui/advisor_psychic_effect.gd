@@ -154,5 +154,5 @@ func _on_effect_finished() -> void:
 	if is_instance_valid(_shader_mat):
 		_shader_mat.set_shader_parameter(PARAM_CENTER_UV, DEFAULT_CENTER)
 	pulse_finished.emit()
-	if is_instance_valid(Events) and Events.has_signal(&"advisor_psychic_pulse_finished"):
+	if is_instance_valid(Events):
 		Events.advisor_psychic_pulse_finished.emit()

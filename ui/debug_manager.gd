@@ -10,8 +10,7 @@ extends Node
 ## Returns void.
 func _ready() -> void:
 	print("System: Debug Manager initialized.")
-	if Events.has_signal("wireframe_toggled"):
-		Events.wireframe_toggled.connect(_on_events_wireframe_toggled)
+	Events.wireframe_toggled.connect(_on_events_wireframe_toggled)
 
 
 ## Handles global wireframe rendering toggles in debug builds.

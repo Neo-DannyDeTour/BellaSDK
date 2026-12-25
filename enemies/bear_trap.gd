@@ -92,10 +92,8 @@ func snap_shut(target_player: Node) -> void:
 	if is_instance_valid(loco_comp_obj):
 		loco_comp_obj.set(&"can_sprint", false)
 
-	if Events.has_signal(&"sprint_debuff_applied"):
-		Events.sprint_debuff_applied.emit(5.0)
-	if Events.has_signal(&"immobilize_debuff_applied"):
-		Events.immobilize_debuff_applied.emit(2.0)
+	Events.sprint_debuff_applied.emit(5.0)
+	Events.immobilize_debuff_applied.emit(2.0)
 
 	if is_instance_valid(immobilize_timer):
 		immobilize_timer.start(2.0)

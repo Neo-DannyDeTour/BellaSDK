@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, unshaded;
 
+#include "res://shaders/noise3d_common.gdshaderinc"
+
 instance uniform float pulse_phase : hint_range(0.0, 1.0) = 0.0;
 
 group_uniforms Bubble_Motion;
@@ -30,49 +32,13 @@ uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nea
 
 varying vec3 v_obj_pos;
 
-float hash31(vec3 p) {
-	p = fract(p * 0.1031);
-	p += dot(p, p.zyx + 31.32);
-	return fract((p.x + p.y) * p.z);
-}
-
-float noise3d(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
-	float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-	float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-	float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-	float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-	float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-	float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-	float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-	return mix(
-		mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
-		mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
-		f.z
-	);
-}
-
-float fbm3d(vec3 p) {
-	float val = 0.0;
-	float amp = 0.5;
-	for (int i = 0; i < 3; i++) {
-		val += noise3d(p) * amp;
-		p = p * 2.02 + vec3(9.3, 15.7, 4.1);
-		amp *= 0.5;
-	}
-	return val;
-}
-
 vec3 fluid_gradient(vec3 p) {
 	float eps = 0.08;
-	float c = fbm3d(p);
+	float c = fbm3d_01031(p, 2.02, vec3(9.3, 15.7, 4.1));
 	return vec3(
-		fbm3d(p + vec3(eps, 0.0, 0.0)) - c,
-		fbm3d(p + vec3(0.0, eps, 0.0)) - c,
-		fbm3d(p + vec3(0.0, 0.0, eps)) - c
+		fbm3d_01031(p + vec3(eps, 0.0, 0.0), 2.02, vec3(9.3, 15.7, 4.1)) - c,
+		fbm3d_01031(p + vec3(0.0, eps, 0.0), 2.02, vec3(9.3, 15.7, 4.1)) - c,
+		fbm3d_01031(p + vec3(0.0, 0.0, eps), 2.02, vec3(9.3, 15.7, 4.1)) - c
 	) / eps;
 }
 
@@ -83,7 +49,11 @@ void vertex() {
 	float harmonic = sin(TIME * wobble_frequency + VERTEX.y * 1.7)
 		* cos(TIME * (wobble_frequency * 0.73) + VERTEX.x * 1.5)
 		* sin(TIME * (wobble_frequency * 0.57) - VERTEX.z * 1.6);
-	float surface_wave = fbm3d(VERTEX * 1.35 + vec3(TIME * 0.65, -TIME * 0.85, TIME * 0.45)) - 0.5;
+	float surface_wave = fbm3d_01031(
+		VERTEX * 1.35 + vec3(TIME * 0.65, -TIME * 0.85, TIME * 0.45),
+		2.02,
+		vec3(9.3, 15.7, 4.1)
+	) - 0.5;
 
 	float wobble = (harmonic * 0.55 + surface_wave * 0.85)
 		* wobble_amplitude * (0.7 + active_surge * 0.65);
@@ -102,7 +72,7 @@ void fragment() {
 	vec3 combined_grad = (grad_a + grad_b) * 0.5;
 	vec2 blended_flow = combined_grad.xy + combined_grad.zy * 0.5;
 
-	float fluid_val = fbm3d(p_a + combined_grad * 0.25);
+	float fluid_val = fbm3d_01031(p_a + combined_grad * 0.25, 2.02, vec3(9.3, 15.7, 4.1));
 	float meniscus = smoothstep(0.32, 0.74, fluid_val);
 
 	float raw_depth = texture(depth_texture, SCREEN_UV).r;
