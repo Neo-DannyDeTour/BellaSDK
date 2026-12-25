@@ -108,7 +108,11 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	var splash_path: String = String(
 		ProjectSettings.get_setting("application/boot_splash/image", "")
 	)
-	if splash_path != "res://assets/Bella_SDK_Logo.svg" or not FileAccess.file_exists(splash_path):
+	if (
+		splash_path != "res://assets/Bella_SDK_Logo.png"
+		or not splash_path.ends_with(".png")
+		or not FileAccess.file_exists(splash_path)
+	):
 		errors.append("Invalid boot_splash/image: " + splash_path)
 
 	var linux_driver: String = String(
