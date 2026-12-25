@@ -143,6 +143,39 @@ class CheckGitLfsTests(unittest.TestCase):
         self.assertEqual(checked, 0)
         self.assertEqual(errors, [])
 
+    def test_directory_scoped_glob_exemption_in_root_gitattributes_passes(self) -> None:
+        self._write_file(
+            ".gitattributes",
+            (
+                DEFAULT_GITATTRIBUTES
+                + "prefabs/materials/textures/*.png -filter -diff -merge -text\n"
+            ).encode("utf-8"),
+        )
+        self._git("add", ".gitattributes")
+        raw_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRprefab-grid"
+        self._stage_blob("prefabs/materials/textures/grid.png", raw_png)
+        # Nested subdirectories are not matched by single-level glob.
+        self._stage_blob("prefabs/materials/textures/nested/grid.png", raw_png)
+
+        checked, errors = check_git_lfs.validate_repository(self.repo)
+        self.assertEqual(checked, 1)
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0].path, "prefabs/materials/textures/nested/grid.png")
+
+    def test_bare_root_glob_exemption_is_rejected(self) -> None:
+        self._write_file(
+            ".gitattributes",
+            (DEFAULT_GITATTRIBUTES + "*.png -filter -diff -merge -text\n").encode("utf-8"),
+        )
+        self._git("add", ".gitattributes")
+        raw_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRbypass"
+        self._stage_blob("assets/bypass.png", raw_png)
+
+        checked, errors = check_git_lfs.validate_repository(self.repo)
+        self.assertEqual(checked, 1)
+        self.assertGreaterEqual(len(errors), 1)
+        self.assertEqual(errors[0].path, "assets/bypass.png")
+
     def test_raw_binary_blob_fails_pointer_validation(self) -> None:
         raw_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRraw-binary-content"
         self._stage_blob("assets/raw_texture.png", raw_png)

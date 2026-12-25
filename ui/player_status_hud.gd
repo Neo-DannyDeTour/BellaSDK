@@ -2,6 +2,18 @@
 class_name PlayerStatusHUD
 extends MarginContainer
 
+## Health threshold at or below which the persistent low-health warning activates.
+const LOW_HEALTH_THRESHOLD: int = 75
+
+## Warning tint applied to hearts during critical health.
+const LOW_HEALTH_PULSE_COLOR: Color = Color(1.0, 0.25, 0.25, 1.0)
+
+## Half-cycle duration in seconds for the looping low-health heart pulse.
+const LOW_HEALTH_PULSE_DURATION: float = 0.45
+
+## Optional external icon path for the compact flashlight HUD badge.
+const FLASHLIGHT_ICON_PATH: String = "res://assets/images/UI_icon_flashlight.png"
+
 ## Sliced texture frames of health hearts for varying status levels.
 @export var hearts_atlas: Texture2D
 
@@ -82,6 +94,24 @@ var _active_smoke_hazards: int = 0
 
 ## Current normalized [0.0, 1.0] smoke exposure/density displayed on the status bar.
 var _current_smoke_density: float = 0.0
+
+## Accessibility flag replacing pulsing low-health animation with a steady red tint.
+var reduce_motion: bool = false
+
+## Tracks whether the persistent low-health warning is currently active.
+var is_low_health: bool = false
+
+## Active looping pulse tween on [member hearts_container] while health is critically low.
+var low_health_tween: Tween = null
+
+## Tracks whether the player flashlight is currently active.
+var is_flashlight_on: bool = false
+
+## Compact flashlight status badge container displayed while the flashlight is active.
+var flashlight_indicator: PanelContainer = null
+
+## Icon texture rect inside [member flashlight_indicator].
+var flashlight_icon: TextureRect = null
 
 ## Container arranging health heart icons horizontally.
 @onready var hearts_container: HBoxContainer = $VBoxContainer/HeartsContainer
@@ -170,9 +200,11 @@ func _ready() -> void:
 	var swim_val: Variant = GlobalSettings.get_setting("Accessibility", "infinite_swim", false)
 	if swim_val is bool:
 		is_infinite_swim = swim_val
+	reduce_motion = GlobalSettings.get_setting_bool("Accessibility", "reduce_motion", false)
 
 	_resolve_optional_hud_textures()
 	_initialize_indicators()
+	_initialize_flashlight_indicator()
 	_initialize_hearts()
 	_connect_signals()
 
@@ -265,10 +297,18 @@ func _apply_debuff_textures(
 
 ## Disconnects global event bus signals when leaving the scene tree.
 func _exit_tree() -> void:
+	Utilities.safe_kill_tween(low_health_tween)
+	low_health_tween = null
 	if not is_instance_valid(Events):
 		return
 	if Events.player_health_changed.is_connected(update_health):
 		Events.player_health_changed.disconnect(update_health)
+	if Events.player_died.is_connected(_on_player_died):
+		Events.player_died.disconnect(_on_player_died)
+	if Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
+		Events.reduce_motion_toggled.disconnect(_on_reduce_motion_toggled)
+	if Events.flashlight_toggled.is_connected(_on_flashlight_toggled):
+		Events.flashlight_toggled.disconnect(_on_flashlight_toggled)
 	if Events.sprint_debuff_applied.is_connected(_on_sprint_debuff_applied):
 		Events.sprint_debuff_applied.disconnect(_on_sprint_debuff_applied)
 	if Events.immobilize_debuff_applied.is_connected(_on_immobilize_debuff_applied):
@@ -304,6 +344,7 @@ func update_health(new_health: int) -> void:
 	var health_increased: bool = new_health > current_health
 	var previous_health: int = current_health
 	current_health = new_health
+	_update_low_health_warning()
 
 	if heart_nodes.is_empty() or heart_textures.is_empty():
 		return
@@ -367,6 +408,9 @@ func _initialize_indicators() -> void:
 func _connect_signals() -> void:
 	print("PlayerStatusHUD: Connecting global event bus signals.")
 	Utilities.safe_connect(Events.player_health_changed, update_health)
+	Utilities.safe_connect(Events.player_died, _on_player_died)
+	Utilities.safe_connect(Events.reduce_motion_toggled, _on_reduce_motion_toggled)
+	Utilities.safe_connect(Events.flashlight_toggled, _on_flashlight_toggled)
 	Utilities.safe_connect(Events.sprint_debuff_applied, _on_sprint_debuff_applied)
 	Utilities.safe_connect(Events.immobilize_debuff_applied, _on_immobilize_debuff_applied)
 	Utilities.safe_connect(Events.sand_surface_toggled, _on_sand_surface_toggled)
@@ -784,3 +828,118 @@ func _sync_sprint_display() -> void:
 	if not is_sprint_timer_active:
 		sprint_bar.hide()
 		sprint_timer_label.hide()
+
+
+## Builds the compact flashlight status badge using [AssetResolver] fallback loading.
+func _initialize_flashlight_indicator() -> void:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = "FlashlightIndicator"
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.09, 0.12, 0.82)
+	style.border_color = Color(1.0, 0.88, 0.45, 0.92)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	style.content_margin_left = 6.0
+	style.content_margin_right = 6.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	panel.add_theme_stylebox_override("panel", style)
+
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.name = "FlashlightIcon"
+	icon_rect.custom_minimum_size = Vector2(28.0, 28.0)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.texture = (
+		AssetResolver
+		. get_texture(
+			FLASHLIGHT_ICON_PATH,
+			&"ui_textures",
+			Color(1.0, 0.92, 0.55, 1.0),
+			Vector2i(32, 32),
+		)
+	)
+	panel.add_child(icon_rect)
+
+	var vbox: Node = get_node_or_null("VBoxContainer")
+	if is_instance_valid(vbox):
+		vbox.add_child(panel)
+		if is_instance_valid(hearts_container) and hearts_container.get_parent() == vbox:
+			vbox.move_child(panel, hearts_container.get_index())
+	else:
+		add_child(panel)
+
+	flashlight_indicator = panel
+	flashlight_icon = icon_rect
+	is_flashlight_on = false
+	flashlight_indicator.hide()
+
+
+## Updates the persistent low-health warning pulse or steady tint on [member hearts_container].
+func _update_low_health_warning() -> void:
+	var should_warn: bool = current_health > 0 and current_health <= LOW_HEALTH_THRESHOLD
+	is_low_health = should_warn
+	if not is_instance_valid(hearts_container):
+		return
+
+	if not should_warn:
+		Utilities.safe_kill_tween(low_health_tween)
+		low_health_tween = null
+		hearts_container.modulate = Color.WHITE
+		return
+
+	if reduce_motion:
+		Utilities.safe_kill_tween(low_health_tween)
+		low_health_tween = null
+		hearts_container.modulate = LOW_HEALTH_PULSE_COLOR
+		return
+
+	if (
+		is_instance_valid(low_health_tween)
+		and low_health_tween.is_valid()
+		and low_health_tween.is_running()
+	):
+		return
+
+	hearts_container.modulate = Color.WHITE
+	low_health_tween = Utilities.reset_tween_ext(
+		self, low_health_tween, Tween.TRANS_SINE, Tween.EASE_IN_OUT
+	)
+	if not is_instance_valid(low_health_tween):
+		return
+
+	low_health_tween.set_loops()
+	low_health_tween.tween_property(
+		hearts_container, "modulate", LOW_HEALTH_PULSE_COLOR, LOW_HEALTH_PULSE_DURATION
+	)
+	low_health_tween.tween_property(
+		hearts_container, "modulate", Color.WHITE, LOW_HEALTH_PULSE_DURATION
+	)
+
+
+## Updates [member reduce_motion] and refreshes the low-health warning style.
+func _on_reduce_motion_toggled(is_active: bool) -> void:
+	reduce_motion = is_active
+	_update_low_health_warning()
+
+
+## Toggles the compact flashlight badge when [signal Events.flashlight_toggled] fires.
+func _on_flashlight_toggled(is_on: bool) -> void:
+	is_flashlight_on = is_on
+	if is_instance_valid(flashlight_indicator):
+		flashlight_indicator.visible = is_on
+
+
+## Clears active low-health warning and flashlight badge when the player dies.
+func _on_player_died(_death_state: int = 0) -> void:
+	is_low_health = false
+	Utilities.safe_kill_tween(low_health_tween)
+	low_health_tween = null
+	if is_instance_valid(hearts_container):
+		hearts_container.modulate = Color.WHITE
+	_on_flashlight_toggled(false)

@@ -165,9 +165,6 @@ func sync_selection(selected_nodes: Array[Node]) -> void:
 	for node: Node in selected_nodes:
 		if not is_instance_valid(node):
 			continue
-		if node is MolotokWallBrush:
-			convertible = true
-			break
 		if node is MeshInstance3D or node is CSGShape3D:
 			convertible = true
 			break

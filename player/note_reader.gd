@@ -134,6 +134,11 @@ func _input(event: InputEvent) -> void:
 	if not _is_reading or _current_note == null:
 		return
 
+	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		close_note()
+		return
+
 	if event.is_action_pressed(&"zoom") and not event.is_echo():
 		_toggle_3d_glass()
 		get_viewport().set_input_as_handled()

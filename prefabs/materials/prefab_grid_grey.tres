@@ -1,6 +1,6 @@
 [gd_resource type="StandardMaterial3D" format=3]
 
-[ext_resource type="Texture2D" uid="uid://bkan1etcfogif" path="res://assets/images/dev_textures/dev_texture_metric_4m_1024.png" id="1_albedo"]
+[ext_resource type="Texture2D" path="res://prefabs/materials/textures/dev_texture_metric_4m_1024.png" id="1_albedo"]
 
 [resource]
 resource_name = "prefab_grid_grey"

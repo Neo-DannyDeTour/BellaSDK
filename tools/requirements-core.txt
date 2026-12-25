@@ -1,0 +1,8 @@
+# Core Python dependencies for BellaSDK creator tools (tools/ and tools/scripts/).
+# Kept separate from root requirements.txt so CI lint/docs jobs remain fast.
+pillow
+numpy
+scipy
+requests
+python-dotenv
+trimesh

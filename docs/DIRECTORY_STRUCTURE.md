@@ -63,8 +63,8 @@ Plugin activation is configured in `project.godot` under `[editor_plugins]`.
     `stairs/`, `openings/`, `mep/`, `vertical/`, `rails/`, `gothic/`, `medieval/`.
   - Source GLBs: `assets/models/prefabs/`. Generators: `tools/blender/prefabs/`.
   - Gate: `test/unit/test_prefabs_integrity.gd`. Showcase: `scenes/prefabs_showcase.tscn`.
-- **`tools/`**:
-  - `tools/blender/`: Headless Blender generators (`run.py`, `postprocess_trellis.py`, `common/`).
-  - `tools/scripts/`: Asset & lint scripts (`trellis_asset_gen.py`, `colab_asset_sync.py`, `format_and_lint.sh`).
+- **`tools/`**: See the [Creator Tools Setup Guide](CREATOR_TOOLS_SETUP.md) for virtual environment setup, `tools/requirements-core.txt` / `tools/requirements-ai.txt`, and environment variables.
+  - `tools/blender/`: Headless Blender generators (`run.py`, `postprocess_trellis.py`, `common/paths.py`, `common/`, `props/`).
+  - `tools/scripts/`: Asset, portability, release, & lint scripts (`check_tools_portability.py`, `publish_release.sh`, `trellis_asset_gen.py`, `colab_asset_sync.py`, `format_and_lint.sh`).
   - `tools/generate_sfx.py`: ElevenLabs / AudioLDM2 SFX generator.
 - **`test/unit/`**: GUT 9.7.1 unit tests (`res://test/unit/test_*.gd`) configured via `.gutconfig.json`.
