@@ -123,8 +123,8 @@ func test_chapter_screen_filters_dev_only_in_release_builds() -> void:
 	if screen == null:
 		return
 
-	var release_chapters: Array[ChapterData] = screen.get_visible_chapters(false)
-	var debug_chapters: Array[ChapterData] = screen.get_visible_chapters(true)
+	var release_chapters: Array[ChapterData] = screen.get_visible_chapters(false, true)
+	var debug_chapters: Array[ChapterData] = screen.get_visible_chapters(true, true)
 
 	assert_gt(release_chapters.size(), 0, "Release builds should show curated player chapters.")
 	assert_gt(
