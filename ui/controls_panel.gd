@@ -155,6 +155,18 @@ var _pre_reset_focus_owner: Control = null
 ## LineEdit input for mouse sensitivity.
 @onready var mouse_sens_input: LineEdit = %MouseSensitivityLine
 
+## Slider for controller look sensitivity.
+@onready var controller_sens_slider: HSlider = get_node_or_null("%ControllerSensitivitySlider")
+
+## LineEdit input for controller sensitivity.
+@onready var controller_sens_input: LineEdit = get_node_or_null("%ControllerSensitivityLine")
+
+## Slider for right-stick radial deadzone.
+@onready var stick_deadzone_slider: HSlider = get_node_or_null("%StickDeadzoneSlider")
+
+## LineEdit input for right-stick radial deadzone.
+@onready var stick_deadzone_input: LineEdit = get_node_or_null("%StickDeadzoneLine")
+
 ## CheckButton for vertical axis inversion.
 @onready var invert_y_toggle: CheckButton = %InvertYToggle
 
@@ -612,10 +624,22 @@ func reset_to_defaults() -> void:
 	_reload_accessibility_controls_sections()
 
 
-## Reloads mouse sensitivity, invert Y, aim assist, and vibration widgets from [GlobalSettings].
+## Reloads sensitivity, deadzone, invert Y, aim assist, and vibration widgets from [GlobalSettings].
 func _reload_shared_input_widgets() -> void:
-	var shared_sliders: Array[HSlider] = [mouse_sens_slider, aim_assist_slider, vibration_slider]
-	var shared_inputs: Array[LineEdit] = [mouse_sens_input, aim_assist_input, vibration_input]
+	var shared_sliders: Array[HSlider] = [
+		mouse_sens_slider,
+		aim_assist_slider,
+		vibration_slider,
+		controller_sens_slider,
+		stick_deadzone_slider
+	]
+	var shared_inputs: Array[LineEdit] = [
+		mouse_sens_input,
+		aim_assist_input,
+		vibration_input,
+		controller_sens_input,
+		stick_deadzone_input
+	]
 	var aim_buttons: Array[Button] = [
 		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button
 	]
@@ -692,11 +716,23 @@ func _reload_accessibility_controls_sections() -> void:
 			(node as AccessibilityControlsSection).load_settings()
 
 
-## Connects and synchronizes mouse and aim input widgets.
+## Connects and synchronizes mouse, controller, and aim input widgets.
 func _setup_mouse_aim_controls() -> void:
 	print("UI: Configuring Mouse & Aim sliders.")
-	var shared_sliders: Array[HSlider] = [mouse_sens_slider, aim_assist_slider, vibration_slider]
-	var shared_inputs: Array[LineEdit] = [mouse_sens_input, aim_assist_input, vibration_input]
+	var shared_sliders: Array[HSlider] = [
+		mouse_sens_slider,
+		aim_assist_slider,
+		vibration_slider,
+		controller_sens_slider,
+		stick_deadzone_slider
+	]
+	var shared_inputs: Array[LineEdit] = [
+		mouse_sens_input,
+		aim_assist_input,
+		vibration_input,
+		controller_sens_input,
+		stick_deadzone_input
+	]
 	var aim_buttons: Array[Button] = [
 		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button
 	]

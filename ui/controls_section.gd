@@ -8,6 +8,12 @@ extends GridContainer
 ## Default constant value for mouse look sensitivity.
 const DEFAULT_MOUSE_SENSITIVITY: float = 1.0
 
+## Default constant value for gamepad look sensitivity multiplier.
+const DEFAULT_GAMEPAD_SENSITIVITY: float = SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
+
+## Default constant value for gamepad right-stick deadzone.
+const DEFAULT_GAMEPAD_DEADZONE: float = SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
+
 ## Default constant value for motion sickness reduction.
 const DEFAULT_REDUCE_MOTION: bool = false
 
@@ -46,6 +52,18 @@ const DEFAULT_INFINITE_AMMO: bool = false
 
 ## Text input for manual mouse sensitivity entry.
 @onready var mouse_sens_input: LineEdit = get_node_or_null("%MouseSensitivityLine")
+
+## Slider for adjusting controller look sensitivity.
+@onready var controller_sens_slider: HSlider = get_node_or_null("%ControllerSensitivitySlider")
+
+## Text input for manual controller sensitivity entry.
+@onready var controller_sens_input: LineEdit = get_node_or_null("%ControllerSensitivityLine")
+
+## Slider for adjusting right-stick radial deadzone.
+@onready var stick_deadzone_slider: HSlider = get_node_or_null("%StickDeadzoneSlider")
+
+## Text input for manual right-stick deadzone entry.
+@onready var stick_deadzone_input: LineEdit = get_node_or_null("%StickDeadzoneLine")
 
 ## Toggle switch for vertical camera axis inversion.
 @onready var invert_y_toggle: CheckButton = get_node_or_null("%InvertYToggle")
@@ -139,8 +157,20 @@ func _resolve_ammo_toggle() -> CheckButton:
 ## Connects interactive controls inputs and slider listeners.
 func _connect_signals() -> void:
 	print("UI: Binding controls section input signals.")
-	var shared_sliders: Array[HSlider] = [mouse_sens_slider, aim_assist_slider, vibration_slider]
-	var shared_inputs: Array[LineEdit] = [mouse_sens_input, aim_assist_input, vibration_input]
+	var shared_sliders: Array[HSlider] = [
+		mouse_sens_slider,
+		aim_assist_slider,
+		vibration_slider,
+		controller_sens_slider,
+		stick_deadzone_slider
+	]
+	var shared_inputs: Array[LineEdit] = [
+		mouse_sens_input,
+		aim_assist_input,
+		vibration_input,
+		controller_sens_input,
+		stick_deadzone_input
+	]
 	var aim_buttons: Array[Button] = [
 		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button
 	]
@@ -179,8 +209,20 @@ func _connect_signals() -> void:
 ## Loads stored control preferences from [GlobalSettings] silently.
 func load_settings() -> void:
 	print("UI: Loading Controls settings.")
-	var shared_sliders: Array[HSlider] = [mouse_sens_slider, aim_assist_slider, vibration_slider]
-	var shared_inputs: Array[LineEdit] = [mouse_sens_input, aim_assist_input, vibration_input]
+	var shared_sliders: Array[HSlider] = [
+		mouse_sens_slider,
+		aim_assist_slider,
+		vibration_slider,
+		controller_sens_slider,
+		stick_deadzone_slider
+	]
+	var shared_inputs: Array[LineEdit] = [
+		mouse_sens_input,
+		aim_assist_input,
+		vibration_input,
+		controller_sens_input,
+		stick_deadzone_input
+	]
 	var aim_buttons: Array[Button] = [
 		aim_assist_off_button, aim_assist_mid_button, aim_assist_full_button
 	]
@@ -194,7 +236,9 @@ func load_settings() -> void:
 		DEFAULT_AIM_ASSIST_AMOUNT,
 		DEFAULT_VIBRATION,
 		DEFAULT_INVERT_Y,
-		DEFAULT_AIM_ASSIST_MODE
+		DEFAULT_AIM_ASSIST_MODE,
+		DEFAULT_GAMEPAD_SENSITIVITY,
+		DEFAULT_GAMEPAD_DEADZONE
 	)
 
 	if is_instance_valid(toggle_crouch_button):

@@ -1585,3 +1585,5 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "CC_VENT_RATTLE","[Metal vent rattles]","[Conducto metálico traquetea]","[Грохот вентиляции]"
 "CC_WATER_DRIP","[Water dripping]","[Goteo de agua]","[Капает вода]"
 "CC_SONAR_PING","[Sonar ping]","[Pulso de sonar]","[Импульс сонара]"
+"Controller Sensitivity","Controller Sensitivity","Sensibilidad del mando","Чувствительность геймпада"
+"Stick Deadzone","Stick Deadzone","Zona muerta del stick","Мёртвая зона стика"

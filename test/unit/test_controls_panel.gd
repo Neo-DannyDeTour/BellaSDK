@@ -7,6 +7,8 @@ const CONTROLS_PANEL_SCENE: PackedScene = preload("res://ui/controls_panel.tscn"
 var _panel: ControlsPanel = null
 var _saved_actions: Dictionary[String, Array] = {}
 var _saved_mouse_sens: float = 1.0
+var _saved_gamepad_sens: float = 1.0
+var _saved_gamepad_deadzone: float = 0.15
 var _saved_invert_y: bool = false
 var _saved_aim_mode: int = 1
 var _saved_aim_flag: bool = true
@@ -28,6 +30,16 @@ func before_each() -> void:
 				_saved_actions[action] = InputMap.action_get_events(action).duplicate()
 
 	_saved_mouse_sens = GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", 1.0)
+	_saved_gamepad_sens = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+		SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
+	)
+	_saved_gamepad_deadzone = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_DEADZONE,
+		SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
+	)
 	_saved_invert_y = GlobalSettings.get_setting_bool("Controls", "invert_y", false)
 	_saved_aim_mode = GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", 1)
 	_saved_aim_flag = GlobalSettings.get_setting_bool("Gameplay", "aim_assist", true)
@@ -62,6 +74,14 @@ func after_each() -> void:
 		GlobalSettings.save_setting("Controls", action, InputMap.action_get_events(action))
 
 	GlobalSettings.save_setting("Controls", "mouse_sensitivity", _saved_mouse_sens)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY, _saved_gamepad_sens
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_DEADZONE,
+		_saved_gamepad_deadzone
+	)
 	GlobalSettings.save_setting("Controls", "invert_y", _saved_invert_y)
 	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", _saved_aim_mode)
 	GlobalSettings.save_setting("Gameplay", "aim_assist", _saved_aim_flag)
@@ -212,12 +232,28 @@ func test_reset_confirmation_cancel_and_confirm_full_reset() -> void:
 	acc_ammo.unique_name_in_owner = true
 	acc_section.add_child(acc_ammo)
 	acc_ammo.owner = acc_section
+	var acc_gp_sens: HSlider = HSlider.new()
+	acc_gp_sens.name = "ControllerSensitivitySlider"
+	acc_gp_sens.unique_name_in_owner = true
+	acc_section.add_child(acc_gp_sens)
+	acc_gp_sens.owner = acc_section
+	var acc_gp_dz: HSlider = HSlider.new()
+	acc_gp_dz.name = "StickDeadzoneSlider"
+	acc_gp_dz.unique_name_in_owner = true
+	acc_section.add_child(acc_gp_dz)
+	acc_gp_dz.owner = acc_section
 	add_child_autofree(acc_section)
 
 	# Mutate bindings and all control settings away from defaults.
 	InputMap.action_erase_events("jump")
 	InputMap.action_add_event("jump", _make_key(KEY_K))
 	GlobalSettings.save_setting("Controls", "mouse_sensitivity", 3.25)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY, 2.25
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE, 0.35
+	)
 	GlobalSettings.save_setting("Controls", "invert_y", true)
 	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", 0)
 	GlobalSettings.save_setting("Gameplay", "aim_assist", false)
@@ -264,6 +300,28 @@ func test_reset_confirmation_cancel_and_confirm_full_reset() -> void:
 		SettingsSchema.DEFAULT_MOUSE_SENSITIVITY,
 		0.001
 	)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY, -1.0
+		),
+		SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY,
+		0.001
+	)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE, -1.0
+		),
+		SettingsSchema.DEFAULT_GAMEPAD_DEADZONE,
+		0.001
+	)
+	assert_almost_eq(
+		_panel.controller_sens_slider.value, SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY, 0.001
+	)
+	assert_almost_eq(
+		_panel.stick_deadzone_slider.value, SettingsSchema.DEFAULT_GAMEPAD_DEADZONE, 0.001
+	)
+	assert_almost_eq(acc_gp_sens.value, SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY, 0.001)
+	assert_almost_eq(acc_gp_dz.value, SettingsSchema.DEFAULT_GAMEPAD_DEADZONE, 0.001)
 	assert_false(GlobalSettings.get_setting_bool("Controls", "invert_y", true))
 	assert_eq(
 		GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1),
