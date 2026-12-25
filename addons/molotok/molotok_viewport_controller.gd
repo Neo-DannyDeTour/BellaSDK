@@ -64,14 +64,14 @@ func set_hammer_four_view(enabled: bool) -> bool:
 		if not triggered:
 			return false
 		_four_view_active = true
-		Callable(self, &"_apply_four_view_layout").call_deferred()
+		_apply_four_view_layout.call_deferred()
 		return true
 
 	_four_view_active = false
 	_remove_overlays()
 	_restore_all_ortho_states()
 	var single_ok: bool = _trigger_menu_button_item(view_btn, ["1 Viewport"])
-	Callable(self, &"refresh_overlays").call_deferred()
+	refresh_overlays.call_deferred()
 	return single_ok
 
 

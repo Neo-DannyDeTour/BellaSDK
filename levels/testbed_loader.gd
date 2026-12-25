@@ -289,5 +289,5 @@ func _launch_scene_directly(scene_path: String) -> void:
 		push_error("DevTestbedLoader: Failed to change scene to ", scene_path)
 		return
 
-	if is_instance_valid(graphics_mgr) and graphics_mgr.has_method(&"commit_gameplay_pipeline"):
-		Callable(graphics_mgr, &"commit_gameplay_pipeline").call_deferred()
+	if is_instance_valid(GraphicsManager):
+		GraphicsManager.commit_gameplay_pipeline.call_deferred()
