@@ -45,3 +45,4 @@ mesh_library = ExtResource("2_meshlib")
 
 [node name="FallbackBanner" type="CanvasLayer" parent="."]
 script = ExtResource("4_banner")
+cancel_action_label = "Cursor"
