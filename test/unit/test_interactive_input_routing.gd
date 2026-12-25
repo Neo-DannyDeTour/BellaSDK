@@ -12,6 +12,11 @@ func before_each() -> void:
 	if is_instance_valid(UIFocusManager):
 		UIFocusManager.clear_history()
 		UIFocusManager.set_input_modality(UIFocusManager.InputModality.MOUSE)
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp):
+		var focus_owner: Control = vp.gui_get_focus_owner()
+		if is_instance_valid(focus_owner):
+			focus_owner.release_focus()
 
 
 ## Cleans up shared focus history after each test.
