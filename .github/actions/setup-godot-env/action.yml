@@ -247,15 +247,31 @@ runs:
         mv /tmp/godot-templates/templates "${TEMPLATES_DIR}"
         rm -rf /tmp/export_templates.tpz /tmp/godot-templates
 
-    - name: Install GUT Addon
+    - name: Resolve GUT Version
       if: ${{ inputs.install-gut == 'true' }}
+      id: resolve-gut-version
       shell: bash
       env:
-        GUT_VERSION: ${{ inputs.gut-version }}
+        INPUT_GUT_VERSION: ${{ inputs.gut-version }}
       run: |
         set -euo pipefail
-        if [[ -n "${GUT_VERSION// }" ]]; then
-          python3 tools/scripts/run_gut_tests.py --bootstrap-only --version "${GUT_VERSION}"
-        else
-          python3 tools/scripts/run_gut_tests.py --bootstrap-only
-        fi
+        GUT_VERSION="$(python3 -c 'import os, pathlib, sys; sys.path.insert(0, "tools/scripts"); import run_gut_tests; print(run_gut_tests.read_gut_version(pathlib.Path("."), os.environ.get("INPUT_GUT_VERSION")))')"
+        echo "version=${GUT_VERSION}" >> "${GITHUB_OUTPUT}"
+        echo "Resolved GUT ${GUT_VERSION}"
+
+    - name: Cache GUT Addon
+      if: ${{ inputs.install-gut == 'true' }}
+      id: cache-gut
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: addons/gut
+        key: ${{ runner.os }}-gut-${{ steps.resolve-gut-version.outputs.version }}
+
+    - name: Install GUT Addon
+      if: ${{ inputs.install-gut == 'true' && steps.cache-gut.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        GUT_VERSION: ${{ steps.resolve-gut-version.outputs.version }}
+      run: |
+        set -euo pipefail
+        python3 tools/scripts/run_gut_tests.py --bootstrap-only --version "${GUT_VERSION}"

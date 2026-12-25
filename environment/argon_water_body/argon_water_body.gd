@@ -38,6 +38,8 @@ const WAVE_DIR_2: Vector2 = Vector2(0.319222, -0.947680)
 const PARAM_WATER_TIME: StringName = &"water_time"
 ## Shader parameter for the 16-slot ripple ring buffer.
 const PARAM_RIPPLES: StringName = &"ripples"
+## Shader parameter for the number of active ripples in the packed prefix.
+const PARAM_ACTIVE_RIPPLE_COUNT: StringName = &"active_ripple_count"
 ## Shader parameter for wave amplitude.
 const PARAM_WAVE_AMP: StringName = &"wave_amplitude"
 ## Shader parameter for wave frequency.
@@ -220,7 +222,8 @@ func get_wave_height_at_pos(global_pos: Vector3) -> float:
 		t
 	)
 	if _active_ripple_count > 0:
-		for i: int in range(MAX_RIPPLES):
+		var ripple_count: int = mini(_active_ripple_count, MAX_RIPPLES)
+		for i: int in range(ripple_count):
 			var r: Vector4 = _ripples[i]
 			if r.w > 0.001:
 				var age: float = t - r.z
@@ -268,7 +271,8 @@ func get_water_surface_normal(global_pos: Vector3) -> Vector3:
 		t
 	)
 	if _active_ripple_count > 0:
-		for i: int in range(MAX_RIPPLES):
+		var ripple_count: int = mini(_active_ripple_count, MAX_RIPPLES)
+		for i: int in range(ripple_count):
 			var r: Vector4 = _ripples[i]
 			if r.w > 0.001:
 				var age: float = t - r.z
@@ -408,15 +412,22 @@ func _update_custom_aabb() -> void:
 	custom_aabb = AABB(pos, sz)
 
 
-## Pushes exported wave parameters to the cached material [RID].
+## Pushes exported wave parameters and current ripple state to the cached material [RID].
 func _sync_wave_uniforms() -> void:
 	_cache_material_rid()
 	if not _material_rid.is_valid():
 		return
-	RenderingServer.material_set_param(_material_rid, PARAM_WAVE_AMP, wave_amplitude)
-	RenderingServer.material_set_param(_material_rid, PARAM_WAVE_FREQ, wave_frequency)
-	RenderingServer.material_set_param(_material_rid, PARAM_WAVE_SPEED, wave_speed)
-	RenderingServer.material_set_param(_material_rid, PARAM_WAVE_STEEP, wave_steepness)
+	_set_shader_param(PARAM_WAVE_AMP, wave_amplitude)
+	_set_shader_param(PARAM_WAVE_FREQ, wave_frequency)
+	_set_shader_param(PARAM_WAVE_SPEED, wave_speed)
+	_set_shader_param(PARAM_WAVE_STEEP, wave_steepness)
+	_flush_ripples_to_gpu()
+
+
+## Sets a shader parameter on the cached material [RID] via [RenderingServer].
+func _set_shader_param(param: StringName, value: Variant) -> void:
+	if _material_rid.is_valid():
+		RenderingServer.material_set_param(_material_rid, param, value)
 
 
 ## Assigns SFX audio bus if available in [AudioServer], otherwise keeps default bus.
@@ -448,28 +459,40 @@ func _eval_octave_grad(
 	return dir * (dh_dphase * freq)
 
 
-## Zeroes expired ripples and flushes the buffer to the GPU in a single call if changed.
+## Compacts live ripples into contiguous prefix slots, zeroes expired slots, and flushes to GPU.
 func _expire_old_ripples(now: float) -> void:
 	var dirty: bool = false
+	var prev_count: int = mini(_active_ripple_count, MAX_RIPPLES)
 	var remaining: int = 0
-	for i: int in range(MAX_RIPPLES):
+	for i: int in range(prev_count):
 		var r: Vector4 = _ripples[i]
-		if r.w > 0.001:
-			if now - r.z >= RIPPLE_MAX_AGE:
-				_ripples[i] = Vector4.ZERO
-				_ripple_packed[i] = Vector4.ZERO
-				dirty = true
-			else:
-				remaining += 1
+		if r.w <= 0.001 or now - r.z >= RIPPLE_MAX_AGE:
+			dirty = true
+			continue
+		if remaining != i:
+			_ripples[remaining] = r
+			_ripple_packed[remaining] = r
+			dirty = true
+		remaining += 1
+	for i: int in range(remaining, prev_count):
+		if _ripples[i] != Vector4.ZERO:
+			_ripples[i] = Vector4.ZERO
+			_ripple_packed[i] = Vector4.ZERO
+			dirty = true
+	if remaining != _active_ripple_count:
+		dirty = true
 	_active_ripple_count = remaining
 	if dirty:
+		_ripple_head = remaining % MAX_RIPPLES
 		_flush_ripples_to_gpu()
 
 
-## Sends the packed 16-slot ripple array to the shader via [RenderingServer].
+## Sends the packed 16-slot ripple array and active count to the shader via [RenderingServer].
 func _flush_ripples_to_gpu() -> void:
 	if _material_rid.is_valid():
-		RenderingServer.material_set_param(_material_rid, PARAM_RIPPLES, _ripple_packed)
+		if _ripple_packed.size() == MAX_RIPPLES:
+			_set_shader_param(PARAM_RIPPLES, _ripple_packed)
+		_set_shader_param(PARAM_ACTIVE_RIPPLE_COUNT, _active_ripple_count)
 
 
 ## Handles bodies entering [member _swimmable_area], registering physics and triggering splashes.

@@ -1006,8 +1006,7 @@ func _cmd_infinite_ammo(args: PackedStringArray) -> void:
 	var active: bool = parsed == true
 	context.toggle_states["infinite_ammo"] = active
 	GlobalSettings.save_setting("Accessibility", "infinite_ammo", active, true)
-	if Events.has_signal(&"infinite_ammo_toggled"):
-		Events.infinite_ammo_toggled.emit(active)
+	Events.infinite_ammo_toggled.emit(active)
 	context.write("Infinite ammo " + ("activated." if active else "deactivated."), "green")
 
 
@@ -1142,8 +1141,7 @@ func _cmd_infinite_swim(args: PackedStringArray) -> void:
 	var active: bool = parsed == true
 	context.toggle_states["infinite_swim"] = active
 	GlobalSettings.save_setting("Accessibility", "infinite_swim", active, true)
-	if Events.has_signal(&"infinite_swim_toggled"):
-		Events.infinite_swim_toggled.emit(active)
+	Events.infinite_swim_toggled.emit(active)
 	context.write("Infinite swim " + ("activated." if active else "deactivated."), "green")
 
 
@@ -1166,8 +1164,7 @@ func _cmd_noclip_speed(args: PackedStringArray) -> void:
 		if is_instance_valid(smc):
 			smc.set("noclip_speed_multiplier", speed)
 
-	if Events.has_signal(&"noclip_speed_changed"):
-		Events.noclip_speed_changed.emit(speed)
+	Events.noclip_speed_changed.emit(speed)
 	context.write("Noclip speed set to: %.1f" % speed, "green")
 
 
@@ -1417,8 +1414,7 @@ func _cmd_psychic_pulse(args: PackedStringArray) -> void:
 			clampf(args[2].to_float(), 0.0, 1.0), clampf(args[3].to_float(), 0.0, 1.0)
 		)
 
-	if Events.has_signal(&"advisor_psychic_pulse_requested"):
-		Events.advisor_psychic_pulse_requested.emit(duration, peak, center_uv)
+	Events.advisor_psychic_pulse_requested.emit(duration, peak, center_uv)
 	context.write(
 		"Advisor psychic pulse triggered (duration: %.2fs, peak: %.2f)." % [duration, peak], "green"
 	)
@@ -1443,8 +1439,7 @@ func _cmd_psychic_vfx(args: PackedStringArray) -> void:
 		context.write("Usage: psychic_vfx <0.0..1.0 | off>", "yellow")
 		return
 
-	if Events.has_signal(&"advisor_psychic_intensity_requested"):
-		Events.advisor_psychic_intensity_requested.emit(intensity)
+	Events.advisor_psychic_intensity_requested.emit(intensity)
 	context.write(
 		"Advisor psychic VFX intensity set to: %.2f" % intensity,
 		"green" if intensity > 0.0 else "yellow"
@@ -1467,8 +1462,7 @@ func _cmd_contrast_pulse(args: PackedStringArray) -> void:
 	if args.size() > 3 and args[3].strip_edges().is_valid_float():
 		flash_boost = clampf(args[3].to_float(), 0.0, 1.0)
 
-	if Events.has_signal(&"harsh_contrast_pulse_requested"):
-		Events.harsh_contrast_pulse_requested.emit(duration, peak, threshold, flash_boost)
+	Events.harsh_contrast_pulse_requested.emit(duration, peak, threshold, flash_boost)
 	context.write(
 		(
 			"Harsh contrast pulse triggered (duration: %.2fs, peak: %.2f, threshold: %.2f)."
@@ -1508,8 +1502,7 @@ func _cmd_contrast_vfx(args: PackedStringArray) -> void:
 	if args.size() > 2 and args[2].strip_edges().is_valid_float():
 		softness = clampf(args[2].to_float(), 0.001, 0.5)
 
-	if Events.has_signal(&"harsh_contrast_intensity_requested"):
-		Events.harsh_contrast_intensity_requested.emit(intensity, threshold, softness)
+	Events.harsh_contrast_intensity_requested.emit(intensity, threshold, softness)
 	context.write(
 		"Harsh contrast VFX intensity set to: %.2f (threshold: %.2f)" % [intensity, threshold],
 		"green" if intensity > 0.0 else "yellow"
@@ -1523,8 +1516,7 @@ func _cmd_roar(args: PackedStringArray) -> void:
 	if args.size() > 0 and args[0].strip_edges().is_valid_float():
 		duration = clampf(args[0].to_float(), 0.0, 10.0)
 
-	if Events.has_signal(&"monster_roared"):
-		Events.monster_roared.emit(duration)
+	Events.monster_roared.emit(duration)
 	context.write("Monster roar triggered (sustain duration: %.2fs)." % duration, "green")
 
 
@@ -1551,8 +1543,7 @@ func _cmd_drunk(args: PackedStringArray) -> void:
 	if args.size() > 1 and args[1].strip_edges().is_valid_float():
 		duration = maxf(args[1].to_float(), 0.0)
 
-	if Events.has_signal(&"drunk_intensity_changed"):
-		Events.drunk_intensity_changed.emit(intensity, duration)
+	Events.drunk_intensity_changed.emit(intensity, duration)
 	context.write(
 		"Drunk effect intensity set to: %.2f (duration: %.2fs)" % [intensity, duration],
 		"green" if intensity > 0.0 else "yellow"
@@ -1612,8 +1603,7 @@ func _cmd_notarget(args: PackedStringArray) -> void:
 	if is_instance_valid(player_node):
 		player_node.set_meta(&"notarget", active)
 
-	if Events.has_signal(&"player_notarget_toggled"):
-		Events.player_notarget_toggled.emit(active)
+	Events.player_notarget_toggled.emit(active)
 
 	var msg: String = (
 		"Notarget enabled: Enemies will ignore player."

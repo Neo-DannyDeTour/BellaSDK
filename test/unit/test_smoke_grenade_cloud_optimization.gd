@@ -104,6 +104,97 @@ func test_shader_early_exit_order_and_uniform_contract() -> void:
 	assert_lt(idx_billow_fbm, idx_clumps_fbm, "billow_disp fbm3 must precede raw_clumps fbm3.")
 
 
+## Verifies smoke shader samples the 3D LUT with linear repeat filtering and zero hash31 calls.
+func test_shader_uses_3d_lut_without_procedural_noise_calls() -> void:
+	var shader: Shader = load(SMOKE_SHADER_PATH) as Shader
+	assert_not_null(shader, "Smoke grenade shader must load cleanly.")
+	if shader == null:
+		return
+
+	var code: String = shader.code
+	assert_true(
+		code.find("uniform sampler3D noise_lut : filter_linear, repeat_enable;") != -1,
+		"Shader must declare tileable linear-filtered sampler3D noise_lut uniform."
+	)
+	assert_true(
+		code.find("texture(noise_lut,") != -1, "Shader must sample noise_lut via texture()."
+	)
+	assert_eq(
+		code.find("volumetric_fbm3("), -1, "Shader must not call procedural volumetric_fbm3()."
+	)
+	assert_eq(
+		code.find("volumetric_sample_curl("),
+		-1,
+		"Shader must not call procedural volumetric_sample_curl()."
+	)
+	assert_eq(code.find("value_noise("), -1, "Shader must not call procedural value_noise().")
+	assert_eq(code.find("hash31("), -1, "Shader must not call procedural hash31().")
+
+	var found_lut_uniform: bool = false
+	for entry_raw: Variant in shader.get_shader_uniform_list():
+		if entry_raw is Dictionary:
+			var entry: Dictionary = entry_raw
+			if str(entry.get("name", "")) == "noise_lut":
+				found_lut_uniform = true
+				break
+	assert_true(found_lut_uniform, "Compiled shader uniform list must expose noise_lut.")
+
+
+## Verifies shared 32x32x32 RGBA8 LUT is cached once per process and bound on _ready().
+func test_shared_noise_lut_caching_format_and_binding() -> void:
+	var lut_a: ImageTexture3D = SmokeGrenadeCloud.get_shared_noise_lut()
+	var lut_b: ImageTexture3D = SmokeGrenadeCloud.get_shared_noise_lut()
+	assert_not_null(lut_a, "Shared 3D noise LUT must be created.")
+	assert_same(lut_a, lut_b, "Shared 3D noise LUT must be cached and reused.")
+	if lut_a == null:
+		return
+
+	assert_eq(lut_a.get_width(), 32, "LUT width must be 32.")
+	assert_eq(lut_a.get_height(), 32, "LUT height must be 32.")
+	assert_eq(lut_a.get_depth(), 32, "LUT depth must be 32.")
+	assert_eq(lut_a.get_format(), Image.FORMAT_RGBA8, "LUT format must be RGBA8.")
+	assert_false(lut_a.has_mipmaps(), "LUT must not allocate mipmaps (<= 128 KiB VRAM).")
+
+	var slices: Array[Image] = SmokeGrenadeCloud._build_noise_lut_slices()
+	assert_eq(slices.size(), 32, "LUT must contain 32 depth slices.")
+	if slices.size() == 32:
+		var min_a: float = 1.0
+		var max_a: float = 0.0
+		var min_r: float = 1.0
+		var max_r: float = 0.0
+		for z: int in range(0, 32, 4):
+			var img: Image = slices[z]
+			assert_eq(img.get_width(), 32)
+			assert_eq(img.get_height(), 32)
+			assert_eq(img.get_format(), Image.FORMAT_RGBA8)
+			for y: int in range(0, 32, 4):
+				for x: int in range(0, 32, 4):
+					var px: Color = img.get_pixel(x, y)
+					min_a = minf(min_a, px.a)
+					max_a = maxf(max_a, px.a)
+					min_r = minf(min_r, px.r)
+					max_r = maxf(max_r, px.r)
+		assert_gt(max_a - min_a, 0.15, "LUT alpha FBM channel must have non-trivial variation.")
+		assert_lte(max_a, 0.92, "LUT alpha FBM channel must stay within shader early-exit ceiling.")
+		assert_gt(max_r - min_r, 0.15, "LUT RGB curl channels must have non-trivial variation.")
+
+	var cloud_1: SmokeGrenadeCloud = SMOKE_CLOUD_SCENE.instantiate() as SmokeGrenadeCloud
+	var cloud_2: SmokeGrenadeCloud = SMOKE_CLOUD_SCENE.instantiate() as SmokeGrenadeCloud
+	assert_not_null(cloud_1)
+	assert_not_null(cloud_2)
+	add_child_autofree(cloud_1)
+	add_child_autofree(cloud_2)
+
+	var bound_1: Variant = cloud_1._shader_mat.get_shader_parameter(
+		SmokeGrenadeCloud.PARAM_NOISE_LUT
+	)
+	var bound_2: Variant = cloud_2._shader_mat.get_shader_parameter(
+		SmokeGrenadeCloud.PARAM_NOISE_LUT
+	)
+	assert_same(bound_1, lut_a, "Cloud 1 must bind the shared 3D noise LUT.")
+	assert_same(bound_2, lut_a, "Cloud 2 must share the exact same 3D noise LUT instance.")
+
+
 ## Verifies corner-compressed lobes shrink FogVolume below legacy bounds and grow without clipping.
 func test_corner_compressed_bounds_and_smooth_expansion_growth() -> void:
 	var room_origin: Vector3 = Vector3(120.0, 0.0, 120.0)

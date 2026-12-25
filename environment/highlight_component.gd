@@ -284,41 +284,32 @@ func _connect_outline_events() -> void:
 	if not is_instance_valid(Events):
 		return
 
-	if Events.has_signal(&"outline_mode_changed"):
-		if not Events.outline_mode_changed.is_connected(_on_outline_mode_changed):
-			Events.outline_mode_changed.connect(_on_outline_mode_changed)
+	if not Events.outline_mode_changed.is_connected(_on_outline_mode_changed):
+		Events.outline_mode_changed.connect(_on_outline_mode_changed)
 
-	if Events.has_signal(&"outline_first_sight_toggled"):
-		if not Events.outline_first_sight_toggled.is_connected(_on_outline_first_sight_toggled):
-			Events.outline_first_sight_toggled.connect(_on_outline_first_sight_toggled)
+	if not Events.outline_first_sight_toggled.is_connected(_on_outline_first_sight_toggled):
+		Events.outline_first_sight_toggled.connect(_on_outline_first_sight_toggled)
 
-	if Events.has_signal(&"outline_periodic_toggled"):
-		if not Events.outline_periodic_toggled.is_connected(_on_outline_periodic_toggled):
-			Events.outline_periodic_toggled.connect(_on_outline_periodic_toggled)
+	if not Events.outline_periodic_toggled.is_connected(_on_outline_periodic_toggled):
+		Events.outline_periodic_toggled.connect(_on_outline_periodic_toggled)
 
-	if Events.has_signal(&"outline_color_changed"):
-		if not Events.outline_color_changed.is_connected(_on_outline_color_changed):
-			Events.outline_color_changed.connect(_on_outline_color_changed)
+	if not Events.outline_color_changed.is_connected(_on_outline_color_changed):
+		Events.outline_color_changed.connect(_on_outline_color_changed)
 
-	if Events.has_signal(&"outline_blink_speed_changed"):
-		if not Events.outline_blink_speed_changed.is_connected(_on_outline_blink_speed_changed):
-			Events.outline_blink_speed_changed.connect(_on_outline_blink_speed_changed)
+	if not Events.outline_blink_speed_changed.is_connected(_on_outline_blink_speed_changed):
+		Events.outline_blink_speed_changed.connect(_on_outline_blink_speed_changed)
 
-	if Events.has_signal(&"outline_min_intensity_changed"):
-		if not Events.outline_min_intensity_changed.is_connected(_on_outline_min_intensity_changed):
-			Events.outline_min_intensity_changed.connect(_on_outline_min_intensity_changed)
+	if not Events.outline_min_intensity_changed.is_connected(_on_outline_min_intensity_changed):
+		Events.outline_min_intensity_changed.connect(_on_outline_min_intensity_changed)
 
-	if Events.has_signal(&"outline_max_intensity_changed"):
-		if not Events.outline_max_intensity_changed.is_connected(_on_outline_max_intensity_changed):
-			Events.outline_max_intensity_changed.connect(_on_outline_max_intensity_changed)
+	if not Events.outline_max_intensity_changed.is_connected(_on_outline_max_intensity_changed):
+		Events.outline_max_intensity_changed.connect(_on_outline_max_intensity_changed)
 
-	if Events.has_signal(&"outline_interval_changed"):
-		if not Events.outline_interval_changed.is_connected(_on_outline_interval_changed):
-			Events.outline_interval_changed.connect(_on_outline_interval_changed)
+	if not Events.outline_interval_changed.is_connected(_on_outline_interval_changed):
+		Events.outline_interval_changed.connect(_on_outline_interval_changed)
 
-	if Events.has_signal(&"outline_duration_changed"):
-		if not Events.outline_duration_changed.is_connected(_on_outline_duration_changed):
-			Events.outline_duration_changed.connect(_on_outline_duration_changed)
+	if not Events.outline_duration_changed.is_connected(_on_outline_duration_changed):
+		Events.outline_duration_changed.connect(_on_outline_duration_changed)
 
 
 ## Unsubscribes from all global outline signals on the event bus.

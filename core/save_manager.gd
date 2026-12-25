@@ -559,6 +559,7 @@ func get_all_saves() -> Array[Dictionary]:
 					var data: Dictionary = parsed if parsed is Dictionary else {}
 					data["base_path"] = base_path
 					data["id"] = file_name.replace("save_", "").replace(".meta", "")
+					data["modified_time"] = FileAccess.get_modified_time(SAVES_DIR + file_name)
 					saves.append(data)
 		file_name = dir.get_next()
 
@@ -566,7 +567,66 @@ func get_all_saves() -> Array[Dictionary]:
 	return saves
 
 
-## Compares two save records by favorite flag and ID timestamp order.
+## Parses an ISO-8601 datetime string into Unix seconds, returning 0 for invalid or legacy strings.
+static func parse_iso_timestamp(ts: String) -> int:
+	var trimmed: String = ts.strip_edges()
+	if trimmed.length() < 19:
+		return 0
+	if trimmed[4] != "-" or trimmed[7] != "-" or trimmed[13] != ":" or trimmed[16] != ":":
+		return 0
+	var sep: String = trimmed[10]
+	if sep != "T" and sep != " ":
+		return 0
+	var iso_prefix: String = trimmed.substr(0, 19)
+	for idx: int in [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18]:
+		var ch: String = iso_prefix[idx]
+		if ch < "0" or ch > "9":
+			return 0
+	return Time.get_unix_time_from_datetime_string(iso_prefix)
+
+
+## Returns file modification time in Unix seconds for a save entry, or 0 if unavailable.
+static func get_save_modified_time(entry: Dictionary) -> int:
+	var raw_mtime: Variant = entry.get("modified_time", 0)
+	if raw_mtime is int and int(raw_mtime) > 0:
+		return int(raw_mtime)
+	var base_path: String = str(entry.get("base_path", ""))
+	if not base_path.is_empty():
+		var meta_path: String = base_path + ".meta"
+		if FileAccess.file_exists(meta_path):
+			return int(FileAccess.get_modified_time(meta_path))
+		var dat_path: String = base_path + ".dat"
+		if FileAccess.file_exists(dat_path):
+			return int(FileAccess.get_modified_time(dat_path))
+	return 0
+
+
+## Returns the best available Unix timestamp for sorting a save record by recency.
+static func get_save_recency_time(entry: Dictionary) -> int:
+	var ts_unix: int = parse_iso_timestamp(str(entry.get("timestamp", "")))
+	if ts_unix > 0:
+		return ts_unix
+	return get_save_modified_time(entry)
+
+
+## Returns true when save [param a] is strictly more recent than save [param b].
+static func is_save_more_recent(a: Dictionary, b: Dictionary) -> bool:
+	var a_time: int = get_save_recency_time(a)
+	var b_time: int = get_save_recency_time(b)
+	if a_time != b_time:
+		return a_time > b_time
+
+	var a_mtime: int = get_save_modified_time(a)
+	var b_mtime: int = get_save_modified_time(b)
+	if a_mtime != b_mtime:
+		return a_mtime > b_mtime
+
+	var a_id_str: String = str(a.get("id", "0"))
+	var b_id_str: String = str(b.get("id", "0"))
+	return a_id_str.to_int() > b_id_str.to_int()
+
+
+## Compares two save records by favorite flag and recency timestamp order.
 func _sort_saves(a: Dictionary, b: Dictionary) -> bool:
 	var a_fav_raw: Variant = a.get("is_favorite", false)
 	var b_fav_raw: Variant = b.get("is_favorite", false)
@@ -576,9 +636,7 @@ func _sort_saves(a: Dictionary, b: Dictionary) -> bool:
 	if a_fav != b_fav:
 		return a_fav
 
-	var a_id_str: String = str(a.get("id", "0"))
-	var b_id_str: String = str(b.get("id", "0"))
-	return a_id_str.to_int() > b_id_str.to_int()
+	return is_save_more_recent(a, b)
 
 
 ## Reads existing metadata, updates display fields, and rewrites file reusing stored checksum.
@@ -678,7 +736,8 @@ func _on_load_task_completed(request_id: int, result: Dictionary) -> void:
 
 
 ## Validates and decrypts save off-thread, switches scene via SceneTransition, and restores state.
-func load_save_game(base_path: String) -> void:
+## Returns [code]true[/code] when the save is loaded and applied, or [code]false[/code] on failure.
+func load_save_game(base_path: String) -> bool:
 	print("SaveManager: Loading game from base path: ", base_path)
 	var clean_base: String = _strip_save_extension(base_path)
 
@@ -710,7 +769,7 @@ func load_save_game(base_path: String) -> void:
 			else "SaveManager: Failed to load save: " + clean_base
 		)
 		load_failed.emit(fail_reason, clean_base)
-		return
+		return false
 
 	var level_path: String = str(result.get("level_path", ""))
 	var raw_state: Variant = result.get("state", {})
@@ -726,15 +785,16 @@ func load_save_game(base_path: String) -> void:
 			and scene_transition.has_method(&"change_scene_to_file")
 			and scene_transition.has_signal(&"scene_swapped")
 		):
-			await _transition_and_apply_state(scene_transition, level_path, state_data, clean_base)
-			return
+			return await _transition_and_apply_state(
+				scene_transition, level_path, state_data, clean_base
+			)
 
 		var err: Error = get_tree().change_scene_to_file(level_path)
 		if err != OK:
 			var scene_err: String = "SaveManager: Failed changing scene to: " + level_path
 			push_error(scene_err)
 			load_failed.emit(scene_err, clean_base)
-			return
+			return false
 
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -742,27 +802,29 @@ func load_save_game(base_path: String) -> void:
 	_apply_game_state(state_data)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	return true
 
 
 ## Transitions to [param level_path] via [SceneTransition] and restores state before fade-in.
 func _transition_and_apply_state(
 	scene_transition: Node, level_path: String, state_data: Dictionary, clean_base: String = ""
-) -> void:
+) -> bool:
 	if scene_transition.has_method(&"get_state") and int(scene_transition.call(&"get_state")) != 0:
 		var busy_err: String = (
 			"SaveManager: SceneTransition busy, failed changing scene to: " + level_path
 		)
 		push_error(busy_err)
 		load_failed.emit(busy_err, clean_base)
-		return
+		return false
 
-	var state_box: Dictionary = {"done": false}
+	var state_box: Dictionary = {"done": false, "ok": false}
 	var on_swapped: Callable = func(swapped_path: String) -> void:
 		if swapped_path != level_path:
 			return
 		_apply_game_state(state_data)
 		get_tree().paused = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		state_box["ok"] = true
 		state_box["done"] = true
 
 	var on_failed: Callable = func(failed_path: String, fail_detail: String = "") -> void:
@@ -773,6 +835,7 @@ func _transition_and_apply_state(
 			trans_err += " (" + fail_detail + ")"
 		push_error(trans_err)
 		load_failed.emit(trans_err, clean_base)
+		state_box["ok"] = false
 		state_box["done"] = true
 
 	scene_transition.connect(&"scene_swapped", on_swapped)
@@ -791,3 +854,5 @@ func _transition_and_apply_state(
 		and scene_transition.is_connected(&"transition_failed", on_failed)
 	):
 		scene_transition.disconnect(&"transition_failed", on_failed)
+
+	return bool(state_box["ok"])
