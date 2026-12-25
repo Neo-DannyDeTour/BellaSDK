@@ -1,4 +1,5 @@
 """Export ARKit-52 facial animation curves + head rotation to a Godot 4.7+ Animation .tres resource."""
+
 from __future__ import annotations
 
 import json
@@ -177,15 +178,17 @@ def export_face_to_godot_tres(
         nonlocal track_idx
         b_entries = [f"{times[t_idx]:.4f}, 1.0, {float(v):.4f}" for t_idx, v in enumerate(vals)]
         b_str = ", ".join(b_entries)
-        lines.extend([
-            f'tracks/{track_idx}/type = "blend_shape"',
-            f"tracks/{track_idx}/imported = false",
-            f"tracks/{track_idx}/enabled = true",
-            f'tracks/{track_idx}/path = NodePath("{node_path}:{shape_name}")',
-            f"tracks/{track_idx}/interp = 1",
-            f"tracks/{track_idx}/loop_wrap = true",
-            f"tracks/{track_idx}/keys = PackedFloat32Array({b_str})",
-        ])
+        lines.extend(
+            [
+                f'tracks/{track_idx}/type = "blend_shape"',
+                f"tracks/{track_idx}/imported = false",
+                f"tracks/{track_idx}/enabled = true",
+                f'tracks/{track_idx}/path = NodePath("{node_path}:{shape_name}")',
+                f"tracks/{track_idx}/interp = 1",
+                f"tracks/{track_idx}/loop_wrap = true",
+                f"tracks/{track_idx}/keys = PackedFloat32Array({b_str})",
+            ]
+        )
         track_idx += 1
 
     zeros = np.zeros(num_frames, dtype=np.float32)
@@ -213,14 +216,10 @@ def export_face_to_godot_tres(
             head_rot = quat.make_continuous(quat.normalize(np.asarray(head_rot, dtype=np.float64)))
             if neutral_center and not is_additive:
                 q_neutral = quat.normalize(head_rot.mean(axis=0))
-                q_delta = quat.normalize(
-                    quat.mul(np.broadcast_to(quat.conj(q_neutral), head_rot.shape), head_rot)
-                )
+                q_delta = quat.normalize(quat.mul(np.broadcast_to(quat.conj(q_neutral), head_rot.shape), head_rot))
             else:
                 q_delta = head_rot
-            q_final = quat.make_continuous(
-                quat.normalize(quat.mul(np.broadcast_to(q_rest, q_delta.shape), q_delta))
-            )
+            q_final = quat.make_continuous(quat.normalize(quat.mul(np.broadcast_to(q_rest, q_delta.shape), q_delta)))
         else:
             q_final = np.empty((0, 4), dtype=np.float64)
 
@@ -230,15 +229,17 @@ def export_face_to_godot_tres(
             w, x, y, z = float(q[0]), float(q[1]), float(q[2]), float(q[3])
             q_entries.append(f"{times[t_idx]:.4f}, 1.0, {x:.5f}, {y:.5f}, {z:.5f}, {w:.5f}")
         q_str = ", ".join(q_entries)
-        lines.extend([
-            f'tracks/{track_idx}/type = "rotation_3d"',
-            f"tracks/{track_idx}/imported = false",
-            f"tracks/{track_idx}/enabled = true",
-            f'tracks/{track_idx}/path = NodePath("{skeleton_path}:Head")',
-            f"tracks/{track_idx}/interp = 1",
-            f"tracks/{track_idx}/loop_wrap = true",
-            f"tracks/{track_idx}/keys = PackedFloat32Array({q_str})",
-        ])
+        lines.extend(
+            [
+                f'tracks/{track_idx}/type = "rotation_3d"',
+                f"tracks/{track_idx}/imported = false",
+                f"tracks/{track_idx}/enabled = true",
+                f'tracks/{track_idx}/path = NodePath("{skeleton_path}:Head")',
+                f"tracks/{track_idx}/interp = 1",
+                f"tracks/{track_idx}/loop_wrap = true",
+                f"tracks/{track_idx}/keys = PackedFloat32Array({q_str})",
+            ]
+        )
         track_idx += 1
 
     out_p = Path(out_tres_path)

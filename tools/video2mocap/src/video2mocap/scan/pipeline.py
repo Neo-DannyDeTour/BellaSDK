@@ -9,6 +9,7 @@ Stages (each one is skipped if its output exists, so a run can be resumed):
 
 External tools are found through $COLMAP / $OPENMVS_DIR, or the default install in ~/tools.
 """
+
 from __future__ import annotations
 
 import json
@@ -31,8 +32,12 @@ def tool(name: str) -> str:
         cands = [os.environ.get("COLMAP"), shutil.which("colmap"), home / "colmap/bin/colmap.exe"]
     else:
         d = os.environ.get("OPENMVS_DIR")
-        cands = [Path(d) / f"{name}.exe" if d else None, Path(d) / name if d else None, shutil.which(name),
-                 home / f"openmvs/vc17/x64/Release/{name}.exe"]
+        cands = [
+            Path(d) / f"{name}.exe" if d else None,
+            Path(d) / name if d else None,
+            shutil.which(name),
+            home / f"openmvs/vc17/x64/Release/{name}.exe",
+        ]
     for c in cands:
         if c and Path(c).exists():
             return str(c)
@@ -58,8 +63,7 @@ def sharpness(gray: np.ndarray) -> float:
     return float(lap.var())
 
 
-def ingest(src: Path, out_dir: Path, max_images: int = 300, max_side: int = 3200,
-           video_every_s: float = 0.33) -> dict:
+def ingest(src: Path, out_dir: Path, max_images: int = 300, max_side: int = 3200, video_every_s: float = 0.33) -> dict:
     """Copy (and downscale) the input images, or extract sharp frames from a video: one candidate
     every `video_every_s` seconds, keeping the sharpest frame of each window."""
     from PIL import Image, ImageOps
@@ -147,8 +151,9 @@ def scan(src: str | Path, out: str | Path, cfg: ScanConfig | None = None) -> dic
     if cfg.clean:
         from .clean import clean_folder
 
-        report["stages"]["clean"] = {"edited": sum(1 for v in clean_folder(images, out).values()
-                                                   if v.get("edited_area", 0) > 0)}
+        report["stages"]["clean"] = {
+            "edited": sum(1 for v in clean_folder(images, out).values() if v.get("edited_area", 0) > 0)
+        }
         # COLMAP ignores features where its mask is black: invert our "edited region" masks so no
         # geometry is ever derived from invented pixels (the real background comes from other photos)
         from PIL import Image, ImageOps
@@ -164,8 +169,22 @@ def scan(src: str | Path, out: str | Path, cfg: ScanConfig | None = None) -> dic
     db = out / "database.db"
     if not (sparse / "0").exists():
         sparse.mkdir(exist_ok=True)
-        run([colmap, "feature_extractor", "--database_path", db, "--image_path", images,
-             "--ImageReader.single_camera", "1", "--ImageReader.camera_model", "OPENCV", *mask_args], log)
+        run(
+            [
+                colmap,
+                "feature_extractor",
+                "--database_path",
+                db,
+                "--image_path",
+                images,
+                "--ImageReader.single_camera",
+                "1",
+                "--ImageReader.camera_model",
+                "OPENCV",
+                *mask_args,
+            ],
+            log,
+        )
         run([colmap, f"{cfg.matcher}_matcher", "--database_path", db], log)
         run([colmap, "mapper", "--database_path", db, "--image_path", images, "--output_path", sparse], log)
     aligned = out / "sparse_aligned"
@@ -174,40 +193,129 @@ def scan(src: str | Path, out: str | Path, cfg: ScanConfig | None = None) -> dic
         # building lines (falls back to image orientation for objects without straight lines)
         aligned.mkdir(exist_ok=True)
         try:
-            run([colmap, "model_orientation_aligner", "--image_path", images, "--input_path", sparse / "0",
-                 "--output_path", aligned, "--method", "MANHATTAN-WORLD"], log)
+            run(
+                [
+                    colmap,
+                    "model_orientation_aligner",
+                    "--image_path",
+                    images,
+                    "--input_path",
+                    sparse / "0",
+                    "--output_path",
+                    aligned,
+                    "--method",
+                    "MANHATTAN-WORLD",
+                ],
+                log,
+            )
         except RuntimeError:
-            run([colmap, "model_orientation_aligner", "--image_path", images, "--input_path", sparse / "0",
-                 "--output_path", aligned, "--method", "IMAGE-ORIENTATION"], log)
+            run(
+                [
+                    colmap,
+                    "model_orientation_aligner",
+                    "--image_path",
+                    images,
+                    "--input_path",
+                    sparse / "0",
+                    "--output_path",
+                    aligned,
+                    "--method",
+                    "IMAGE-ORIENTATION",
+                ],
+                log,
+            )
     if not (dense / "sparse").exists():
-        run([colmap, "image_undistorter", "--image_path", images, "--input_path", aligned,
-             "--output_path", dense, "--output_type", "COLMAP"], log)
+        run(
+            [
+                colmap,
+                "image_undistorter",
+                "--image_path",
+                images,
+                "--input_path",
+                aligned,
+                "--output_path",
+                dense,
+                "--output_type",
+                "COLMAP",
+            ],
+            log,
+        )
     report["stages"]["sfm"] = _sfm_stats(colmap, sparse / "0", log)
 
     mvs = out / "mvs"
     mvs.mkdir(exist_ok=True)
     om = lambda n: tool(n)
-    scene, dscene, mesh, rmesh, tmesh = (mvs / n for n in ("scene.mvs", "scene_dense.mvs", "scene_mesh.ply",
-                                                            "scene_mesh_refine.ply", "scene_textured.obj"))
+    scene, dscene, mesh, rmesh, tmesh = (
+        mvs / n
+        for n in ("scene.mvs", "scene_dense.mvs", "scene_mesh.ply", "scene_mesh_refine.ply", "scene_textured.obj")
+    )
     if not scene.exists():
         run([om("InterfaceCOLMAP"), "-i", dense, "-o", scene, "--image-folder", dense / "images"], log, cwd=mvs)
     if not dscene.exists():
-        run([om("DensifyPointCloud"), "-i", scene, "-o", dscene, "--resolution-level", str(cfg.resolution_level)], log, cwd=mvs)
+        run(
+            [om("DensifyPointCloud"), "-i", scene, "-o", dscene, "--resolution-level", str(cfg.resolution_level)],
+            log,
+            cwd=mvs,
+        )
     if not mesh.exists():
-        run([om("ReconstructMesh"), "-i", dscene, "-p", mvs / "scene_dense.ply", "-o", mesh,
-             "--decimate", str(cfg.decimate)], log, cwd=mvs)
+        run(
+            [
+                om("ReconstructMesh"),
+                "-i",
+                dscene,
+                "-p",
+                mvs / "scene_dense.ply",
+                "-o",
+                mesh,
+                "--decimate",
+                str(cfg.decimate),
+            ],
+            log,
+            cwd=mvs,
+        )
     src_mesh = mesh
     if cfg.refine:
         if not rmesh.exists():
-            run([om("RefineMesh"), "-i", dscene, "-m", mesh, "-o", rmesh, "--resolution-level", str(cfg.resolution_level + 1)],
-                log, cwd=mvs)
+            run(
+                [
+                    om("RefineMesh"),
+                    "-i",
+                    dscene,
+                    "-m",
+                    mesh,
+                    "-o",
+                    rmesh,
+                    "--resolution-level",
+                    str(cfg.resolution_level + 1),
+                ],
+                log,
+                cwd=mvs,
+            )
         src_mesh = rmesh
     if not tmesh.exists():
-        run([om("TextureMesh"), "-i", dscene, "-m", src_mesh, "-o", tmesh, "--export-type", "obj",
-             "--max-texture-size", str(cfg.texture_size),
-             # seam levelling in the OpenMVS 2.4.0 Windows build fills patches with black (verified on
-             # the openMVS sample: 56 % black texels with it, 0 % without), so it is off for now
-             "--global-seam-leveling", "0", "--local-seam-leveling", "0"], log, cwd=mvs)
+        run(
+            [
+                om("TextureMesh"),
+                "-i",
+                dscene,
+                "-m",
+                src_mesh,
+                "-o",
+                tmesh,
+                "--export-type",
+                "obj",
+                "--max-texture-size",
+                str(cfg.texture_size),
+                # seam levelling in the OpenMVS 2.4.0 Windows build fills patches with black (verified on
+                # the openMVS sample: 56 % black texels with it, 0 % without), so it is off for now
+                "--global-seam-leveling",
+                "0",
+                "--local-seam-leveling",
+                "0",
+            ],
+            log,
+            cwd=mvs,
+        )
 
     final = out / "model"
     final.mkdir(exist_ok=True)

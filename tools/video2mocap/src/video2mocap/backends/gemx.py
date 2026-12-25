@@ -1,4 +1,5 @@
 """Convert the GEM-X runner output (track_XX/motion_raw.npz, written in WSL) into a Motion + Camera."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -44,9 +45,14 @@ def load_track(track_dir: str | Path) -> tuple[Motion, Camera, np.ndarray]:
         bvh_local = np.asarray(d["bvh_local"], float)  # = rest * anim
         local = quat.mul(quat.conj(np.broadcast_to(rest, bvh_local.shape)), bvh_local)
         m = Motion(sk, float(d["fps"]), d["root_pos"], local)
-        m.meta = {"backend": "gemx", "license": "commercial-ok", "source_dir": str(track_dir),
-                  "frame_start": int(d["frame_start"]), "frame_end": int(d["frame_end"]),
-                  "track_id": int(d["track_id"])}
+        m.meta = {
+            "backend": "gemx",
+            "license": "commercial-ok",
+            "source_dir": str(track_dir),
+            "frame_start": int(d["frame_start"]),
+            "frame_end": int(d["frame_end"]),
+            "track_id": int(d["track_id"]),
+        }
         cam = Camera(np.asarray(d["K"], float), np.asarray(d["cam_R"], float), np.asarray(d["cam_t"], float))
         kp2d = np.asarray(d["kp2d"], float)
 

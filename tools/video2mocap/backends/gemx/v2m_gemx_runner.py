@@ -14,6 +14,7 @@ per track, and writes one self-contained `track_XX/motion_raw.npz` per person:
 It only needs numpy/scipy/torch plus the GEM-X repo. The skeleton/rotation conversion follows
 GEM-X's scripts/demo/retarget_utils.py (Apache-2.0) but avoids its soma-retargeter dependency.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -62,12 +63,14 @@ def _free_gpu() -> None:
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
+
 SOMA_BVH = GEMX / "third_party/soma-retargeter/soma_retargeter/configs/soma/soma_zero_frame0.bvh"
 
 
 # ----------------------------------------------------------------------------------------- tracking
-def track_all(video: str, min_frames: int, max_people: int, cache: Path | None = None
-              ) -> tuple[dict[int, dict], int, int, int, float]:
+def track_all(
+    video: str, min_frames: int, max_people: int, cache: Path | None = None
+) -> tuple[dict[int, dict], int, int, int, float]:
     """Detect + track every person. Raw per-frame detections are checkpointed to `cache` every 50
     frames, so a GPU failure (e.g. another app grabbing the GPU) resumes instead of starting over.
     Detections are cached (not tracker state): on resume, tracking is replayed from frame 0, which
@@ -116,8 +119,14 @@ def track_all(video: str, min_frames: int, max_people: int, cache: Path | None =
         full[:, [0, 2]] = full[:, [0, 2]].clip(0, W - 1)
         full[:, [1, 3]] = full[:, [1, 3]].clip(0, H - 1)
         area = float(((full[:, 2] - full[:, 0]) * (full[:, 3] - full[:, 1])).mean())
-        tracks[tid] = {"start": s, "end": e, "bbx_xyxy": full.astype(np.float32), "mean_area": area,
-                       "observed": len(obs), "coverage": len(obs) / (e - s + 1)}
+        tracks[tid] = {
+            "start": s,
+            "end": e,
+            "bbx_xyxy": full.astype(np.float32),
+            "mean_area": area,
+            "observed": len(obs),
+            "coverage": len(obs) / (e - s + 1),
+        }
     keep = sorted(tracks, key=lambda k: -tracks[k]["mean_area"] * tracks[k]["observed"])[:max_people]
     return {k: tracks[k] for k in keep}, T, W, H, fps
 
@@ -125,22 +134,53 @@ def track_all(video: str, min_frames: int, max_people: int, cache: Path | None =
 def cut_clip(video: str, start: int, end: int, fps: float, out: Path) -> None:
     """Frame-exact sub-clip [start, end] (re-encoded, near-lossless)."""
     vf = f"select=between(n\\,{start}\\,{end}),setpts=PTS-STARTPTS"
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", video, "-vf", vf, "-r", f"{fps}", "-c:v", "libx264",
-                    "-crf", "12", "-pix_fmt", "yuv420p", "-an", str(out)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            video,
+            "-vf",
+            vf,
+            "-r",
+            f"{fps}",
+            "-c:v",
+            "libx264",
+            "-crf",
+            "12",
+            "-pix_fmt",
+            "yuv420p",
+            "-an",
+            str(out),
+        ],
+        check=True,
+    )
 
 
 # ----------------------------------------------------------------------------------------- GEM-X
-def run_gemx_on_track(clip: Path, out_dir: Path, bbx_xyxy: np.ndarray, static_cam: bool, no_imgfeat: bool,
-                      ddim: bool) -> dict:
+def run_gemx_on_track(
+    clip: Path, out_dir: Path, bbx_xyxy: np.ndarray, static_cam: bool, no_imgfeat: bool, ddim: bool
+) -> dict:
     from gem.utils.geo_transform import get_bbx_xys_from_xyxy
     from gem.utils.kp2d_utils import smooth_bbx_xyxy
     from scripts.demo import demo_soma_onnx as demo
 
     _limit_sam3db_batch()
     _free_gpu()
-    args = SimpleNamespace(video=str(clip), output_root=str(out_dir), static_cam=static_cam, verbose=False,
-                           ckpt=None, exp="gem_soma_regression", force_pytorch=False, retarget=False,
-                           no_imgfeat=no_imgfeat, ddim=ddim)
+    args = SimpleNamespace(
+        video=str(clip),
+        output_root=str(out_dir),
+        static_cam=static_cam,
+        verbose=False,
+        ckpt=None,
+        exp="gem_soma_regression",
+        force_pytorch=False,
+        retarget=False,
+        no_imgfeat=no_imgfeat,
+        ddim=ddim,
+    )
     cfg = demo._build_cfg(args)
     bbx = smooth_bbx_xyxy(torch.from_numpy(bbx_xyxy).float(), window=5)
     bbx_xys = get_bbx_xys_from_xyxy(bbx, base_enlarge=1.2).float()
@@ -197,8 +237,7 @@ def soma_motion(body_params: dict) -> dict:
     with np.load(root_dir / "SOMA_neutral.npz") as neutral:
         orient = Rotation.from_matrix(neutral["t_pose_world"][..., :3, :3])
 
-    soma = SomaLayer(data_root="inputs/soma_assets", low_lod=True, device="cpu", identity_model_type="mhr",
-                     mode="warp")
+    soma = SomaLayer(data_root="inputs/soma_assets", low_lod=True, device="cpu", identity_model_type="mhr", mode="warp")
     ident = torch.as_tensor(_np(body_params["identity_coeffs"]), dtype=torch.float32)[0:1]
     scale = torch.as_tensor(_np(body_params["scale_params"]), dtype=torch.float32)[0:1]
     with torch.no_grad():
@@ -281,9 +320,18 @@ def main() -> None:
         np.savez(tracks_file, tracks=np.array(tracks, dtype=object), info=np.array([T, W, H, fps]))
     print(f"[v2m] {len(tracks)} people: " + ", ".join(f"id{k} f{v['start']}-{v['end']}" for k, v in tracks.items()))
 
-    summary = {"video": video, "frames": int(T), "width": int(W), "height": int(H), "fps": float(fps),
-               "backend": "gemx", "license": "commercial-ok (see docs/LICENSES.md)",
-               "image_features": not a.no_imgfeat, "static_cam": a.static_cam, "tracks": []}
+    summary = {
+        "video": video,
+        "frames": int(T),
+        "width": int(W),
+        "height": int(H),
+        "fps": float(fps),
+        "backend": "gemx",
+        "license": "commercial-ok (see docs/LICENSES.md)",
+        "image_features": not a.no_imgfeat,
+        "static_cam": a.static_cam,
+        "tracks": [],
+    }
     for n, (tid, tr) in enumerate(sorted(tracks.items(), key=lambda kv: kv[1]["start"])):
         tdir = out / f"track_{n:02d}"
         tdir.mkdir(exist_ok=True)
@@ -295,10 +343,27 @@ def main() -> None:
         sm = soma_motion(pred["body_params_global"])
         K, R, t = camera_from_pred(pred)
         np.savez_compressed(
-            tdir / "motion_raw.npz", fps=fps, frame_start=tr["start"], frame_end=tr["end"], track_id=tid,
-            kp2d=_np(res["vitpose"]), K=K, cam_R=R, cam_t=t, bbx_xyxy=tr["bbx_xyxy"], **sm)
-        summary["tracks"].append({"dir": tdir.name, "track_id": int(tid), "start": int(tr["start"]),
-                                  "end": int(tr["end"]), "coverage": tr["coverage"]})
+            tdir / "motion_raw.npz",
+            fps=fps,
+            frame_start=tr["start"],
+            frame_end=tr["end"],
+            track_id=tid,
+            kp2d=_np(res["vitpose"]),
+            K=K,
+            cam_R=R,
+            cam_t=t,
+            bbx_xyxy=tr["bbx_xyxy"],
+            **sm,
+        )
+        summary["tracks"].append(
+            {
+                "dir": tdir.name,
+                "track_id": int(tid),
+                "start": int(tr["start"]),
+                "end": int(tr["end"]),
+                "coverage": tr["coverage"],
+            }
+        )
         print(f"[v2m] track {n} done -> {tdir / 'motion_raw.npz'}")
         del res, pred
         _free_gpu()

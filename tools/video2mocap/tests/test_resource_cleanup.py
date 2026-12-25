@@ -1,4 +1,5 @@
 """Unit tests verifying deterministic file/archive/video handle closure and temp cleanup."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -230,14 +231,16 @@ def test_package_npz_loaders_close_handles(monkeypatch, tmp_path):
     video = tmp_path / "input.mp4"
     video.write_bytes(b"fake")
     (tmp_path / "run" / "run.json").write_text(
-        json.dumps({
-            "video": str(video),
-            "fps": 30.0,
-            "frames": m.num_frames,
-            "width": 640,
-            "height": 480,
-            "tracks": [{"dir": "track_00", "start": 0, "end": m.num_frames - 1}],
-        }),
+        json.dumps(
+            {
+                "video": str(video),
+                "fps": 30.0,
+                "frames": m.num_frames,
+                "width": 640,
+                "height": 480,
+                "tracks": [{"dir": "track_00", "start": 0, "end": m.num_frames - 1}],
+            }
+        ),
         encoding="utf-8",
     )
     viewer_export.build_viewer_data(tmp_path / "run")
@@ -398,13 +401,15 @@ def test_gemx_runner_closes_npz_and_releases_video_capture(monkeypatch, tmp_path
     monkeypatch.setitem(sys.modules, "gem.utils.soma_utils.soma_layer", soma_layer_mod)
     monkeypatch.chdir(tmp_path)
 
-    sm = runner.soma_motion({
-        "identity_coeffs": np.zeros((1, 10), dtype=np.float32),
-        "scale_params": np.zeros((1, 3), dtype=np.float32),
-        "global_orient": np.zeros((2, 3), dtype=np.float32),
-        "body_pose": np.zeros((2, 0), dtype=np.float32),
-        "transl": np.zeros((2, 3), dtype=np.float32),
-    })
+    sm = runner.soma_motion(
+        {
+            "identity_coeffs": np.zeros((1, 10), dtype=np.float32),
+            "scale_params": np.zeros((1, 3), dtype=np.float32),
+            "global_orient": np.zeros((2, 3), dtype=np.float32),
+            "body_pose": np.zeros((2, 0), dtype=np.float32),
+            "transl": np.zeros((2, 3), dtype=np.float32),
+        }
+    )
     assert list(sm["joint_names"]) == ["Hips"]
     assert len(opened_npz) == 2 and opened_npz[1].is_closed
 
@@ -412,14 +417,18 @@ def test_gemx_runner_closes_npz_and_releases_video_capture(monkeypatch, tmp_path
     out_cached = tmp_path / "out_cached"
     out_cached.mkdir()
     np.savez(out_cached / "tracks.npz", tracks=np.array({}, dtype=object), info=np.array([2, 16, 16, 25.0]))
-    monkeypatch.setattr(sys, "argv", ["v2m_gemx_runner.py", "--video", str(tmp_path / "v.mp4"), "--out", str(out_cached)])
+    monkeypatch.setattr(
+        sys, "argv", ["v2m_gemx_runner.py", "--video", str(tmp_path / "v.mp4"), "--out", str(out_cached)]
+    )
     runner.main()
     assert len(opened_npz) == 3 and opened_npz[2].is_closed
 
     # 3b. main (uncached): releases VideoCapture on both success and failure
     out_fresh = tmp_path / "out_fresh"
     monkeypatch.setattr(runner, "track_all", lambda *_a, **_kw: ({}, 2, 16, 16, 25.0))
-    monkeypatch.setattr(sys, "argv", ["v2m_gemx_runner.py", "--video", str(tmp_path / "v.mp4"), "--out", str(out_fresh)])
+    monkeypatch.setattr(
+        sys, "argv", ["v2m_gemx_runner.py", "--video", str(tmp_path / "v.mp4"), "--out", str(out_fresh)]
+    )
     runner.main()
     assert len(captures) == 3 and captures[2].released
 

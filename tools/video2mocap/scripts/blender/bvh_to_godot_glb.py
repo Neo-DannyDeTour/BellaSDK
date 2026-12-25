@@ -5,6 +5,7 @@ Imports a v2m BVH (centimetres, Y-up) with global_scale=0.01 (1 Blender unit = 1
 optionally renames bones to Godot 4.7 SkeletonProfileHumanoid convention, pushes the action to an NLA track,
 and exports a clean GLB.
 """
+
 import sys
 
 import bpy

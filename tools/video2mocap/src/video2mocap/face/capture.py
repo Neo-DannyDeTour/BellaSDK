@@ -4,6 +4,7 @@ Backend: MediaPipe Face Landmarker (code and blendshape model under Apache-2.0, 
 "Blendshape V2", Nov 2022). Runs on CPU, so it never competes with the body estimator for the GPU.
 Best input: a face-cam take (phone in front of the face, face filling the frame, even light).
 """
+
 from __future__ import annotations
 
 import os
@@ -67,16 +68,29 @@ class FaceTake:
     def save(self, path: str | Path) -> None:
         import json
 
-        np.savez_compressed(path, fps=self.fps, names=np.array(self.names), curves=self.curves,
-                            head_rot=self.head_rot, valid=self.valid, meta=json.dumps(self.meta))
+        np.savez_compressed(
+            path,
+            fps=self.fps,
+            names=np.array(self.names),
+            curves=self.curves,
+            head_rot=self.head_rot,
+            valid=self.valid,
+            meta=json.dumps(self.meta),
+        )
 
     @classmethod
     def load(cls, path: str | Path) -> FaceTake:
         import json
 
         with np.load(path, allow_pickle=False) as d:
-            return cls(float(d["fps"]), [str(n) for n in d["names"]], d["curves"], d["head_rot"], d["valid"],
-                       json.loads(str(d["meta"])))
+            return cls(
+                float(d["fps"]),
+                [str(n) for n in d["names"]],
+                d["curves"],
+                d["head_rot"],
+                d["valid"],
+                json.loads(str(d["meta"])),
+            )
 
 
 def _apply_frame_rotation(rgb: np.ndarray, rotation_deg: int) -> np.ndarray:
@@ -99,15 +113,19 @@ def _iter_frames(video: str | Path):
             yield fps, _apply_frame_rotation(fr.to_ndarray(format="rgb24"), rot)
 
 
-def capture_face(video: str | Path, max_gap_s: float = 0.5, cutoff_hz: float = 10.0,
-                 blink_cutoff_hz: float = 15.0) -> FaceTake:
+def capture_face(
+    video: str | Path, max_gap_s: float = 0.5, cutoff_hz: float = 10.0, blink_cutoff_hz: float = 15.0
+) -> FaceTake:
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
     opts = vision.FaceLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(model_path())),
-        running_mode=vision.RunningMode.VIDEO, num_faces=1,
-        output_face_blendshapes=True, output_facial_transformation_matrixes=True)
+        running_mode=vision.RunningMode.VIDEO,
+        num_faces=1,
+        output_face_blendshapes=True,
+        output_facial_transformation_matrixes=True,
+    )
     names: list[str] | None = None
     curves, rots, valid = [], [], []
     fps = 30.0
@@ -143,9 +161,19 @@ def capture_face(video: str | Path, max_gap_s: float = 0.5, cutoff_hz: float = 1
         R[ok] = quat.normalize(lowpass(quat.make_continuous(R[ok]), fps, cutoff_hz))
     C = np.nan_to_num(C, nan=0.0)
     R[np.isnan(R[:, 0])] = [1, 0, 0, 0]
-    return FaceTake(fps, names, C.astype(np.float32), R, valid_a,
-                    {"source": str(video), "backend": "mediapipe-face-landmarker", "license": "Apache-2.0",
-                     "valid_ratio": float(valid_a.mean())})
+    return FaceTake(
+        fps,
+        names,
+        C.astype(np.float32),
+        R,
+        valid_a,
+        {
+            "source": str(video),
+            "backend": "mediapipe-face-landmarker",
+            "license": "Apache-2.0",
+            "valid_ratio": float(valid_a.mean()),
+        },
+    )
 
 
 def _fill_gaps(C: np.ndarray, R: np.ndarray, valid: np.ndarray, max_gap: int) -> tuple[np.ndarray, np.ndarray]:
@@ -199,8 +227,11 @@ def capture_face_from_track(run_dir: str | Path, person: int, crop_px: int = 384
                 img = fr.to_image()
                 c, h = centre[i], size[i] / 2
                 box = (int(c[0] - h), int(c[1] - h), int(c[0] + h), int(c[1] + h))
-                crop = img.crop(box).resize((crop_px, crop_px), Image.BICUBIC) if z[i, head_idx] > 0 else \
-                    Image.new("RGB", (crop_px, crop_px))
+                crop = (
+                    img.crop(box).resize((crop_px, crop_px), Image.BICUBIC)
+                    if z[i, head_idx] > 0
+                    else Image.new("RGB", (crop_px, crop_px))
+                )
                 for p in out.encode(av.VideoFrame.from_image(crop)):
                     dst.mux(p)
             for p in out.encode():

@@ -9,6 +9,7 @@ local/private, and credit "Fuente: Dirección General del Catastro".
   2. facade photo per parcel   OVCFotoFachada service, one request at a time, politely throttled
 Resumable: existing photos are skipped; index.json records every parcel and its status.
 """
+
 from __future__ import annotations
 
 import http.client
@@ -18,10 +19,14 @@ import time
 import urllib.request
 from pathlib import Path
 
-WFS = ("https://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2.0.0&request=GetFeature"
-       "&typeNames=CP:CadastralParcel&srsName=EPSG::25831&bbox={x0},{y0},{x1},{y1}")
-PHOTO = ("https://ovc.catastro.meh.es/OVCServWeb/OVCWcfLibres/OVCFotoFachada.svc/"
-         "RecuperarFotoFachadaGet?ReferenciaCatastral={rc}")
+WFS = (
+    "https://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2.0.0&request=GetFeature"
+    "&typeNames=CP:CadastralParcel&srsName=EPSG::25831&bbox={x0},{y0},{x1},{y1}"
+)
+PHOTO = (
+    "https://ovc.catastro.meh.es/OVCServWeb/OVCWcfLibres/OVCFotoFachada.svc/"
+    "RecuperarFotoFachadaGet?ReferenciaCatastral={rc}"
+)
 UA = {"User-Agent": "video2mocap/0.2 (github.com/freddysae0/video2mocap)"}
 
 
@@ -44,8 +49,12 @@ def area_polygon_utm(geojson: str | Path, name: str):
     from shapely.ops import transform
 
     d = json.loads(Path(geojson).read_text(encoding="utf-8"))
-    feat = next(f for f in d["features"] if name.lower() in json.dumps(f["properties"], ensure_ascii=False).lower()
-                and f["properties"].get("NOM", name).lower() == name.lower())
+    feat = next(
+        f
+        for f in d["features"]
+        if name.lower() in json.dumps(f["properties"], ensure_ascii=False).lower()
+        and f["properties"].get("NOM", name).lower() == name.lower()
+    )
     tr = Transformer.from_crs("EPSG:4326", "EPSG:25831", always_xy=True)
     return transform(tr.transform, shape(feat["geometry"]))
 
@@ -72,8 +81,12 @@ def parcels_in(poly, tile_m: float = 250.0, delay_s: float = 1.0) -> list[dict]:
                     pg = pg.buffer(0)
                 c = pg.representative_point()
                 if poly.contains(c):
-                    out[rc.group(1)] = {"rc": rc.group(1), "x": round(c.x, 2), "y": round(c.y, 2),
-                                        "area_m2": float(area.group(1)) if area else round(pg.area, 1)}
+                    out[rc.group(1)] = {
+                        "rc": rc.group(1),
+                        "x": round(c.x, 2),
+                        "y": round(c.y, 2),
+                        "area_m2": float(area.group(1)) if area else round(pg.area, 1),
+                    }
             time.sleep(delay_s)
             y += tile_m
         x += tile_m
