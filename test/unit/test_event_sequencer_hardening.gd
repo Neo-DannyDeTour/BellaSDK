@@ -412,3 +412,273 @@ func test_inputs_view_lists_incoming_triggers_and_transmitters() -> void:
 		EventSequencerDock.TAB_INPUTS,
 		"Selecting a non-trigger Node3D must switch the dock to the Inputs tab."
 	)
+
+
+## Verifies VSeparators sit between add/delete buttons and delete buttons disable without selection.
+func test_dock_toolbar_separators_and_delete_button_states() -> void:
+	var trigger: EventSequenceTrigger = EventSequenceTrigger.new()
+	trigger.name = "ToolbarTrigger"
+	_scene_root.add_child(trigger)
+
+	var dock: EventSequencerDock = EventSequencerDock.new()
+	add_child_autofree(dock)
+
+	var ur: UndoRedo = UndoRedo.new()
+	dock.set_undo_redo(ur)
+
+	# Both delete buttons start disabled before any trigger or row is selected.
+	assert_true(
+		dock._del_cond_btn.disabled,
+		"Condition delete button must start disabled with no trigger selected."
+	)
+	assert_true(
+		dock._del_step_btn.disabled,
+		"Step delete button must start disabled with no trigger selected."
+	)
+
+	# Verify a VSeparator directly separates + Cond from - Del and + Add Step from - Delete.
+	var cond_bar: Node = dock._del_cond_btn.get_parent()
+	var del_cond_idx: int = dock._del_cond_btn.get_index()
+	assert_true(
+		del_cond_idx >= 2, "Condition toolbar must have + Cond and a separator before - Del."
+	)
+	var cond_sep: Node = cond_bar.get_child(del_cond_idx - 1)
+	var add_cond_btn: Button = cond_bar.get_child(del_cond_idx - 2) as Button
+	assert_true(cond_sep is VSeparator, "VSeparator must sit between + Cond and - Del.")
+	assert_not_null(add_cond_btn, "+ Cond button must precede the condition separator.")
+	assert_eq(add_cond_btn.text, "+ Cond", "Button before condition separator must be + Cond.")
+
+	var step_bar: Node = dock._del_step_btn.get_parent()
+	var del_step_idx: int = dock._del_step_btn.get_index()
+	assert_true(
+		del_step_idx >= 2, "Steps toolbar must have + Add Step and a separator before - Delete."
+	)
+	var step_sep: Node = step_bar.get_child(del_step_idx - 1)
+	var add_step_btn: Button = step_bar.get_child(del_step_idx - 2) as Button
+	assert_true(step_sep is VSeparator, "VSeparator must sit between + Add Step and - Delete.")
+	assert_not_null(add_step_btn, "+ Add Step button must precede the step separator.")
+	assert_eq(add_step_btn.text, "+ Add Step", "Button before step separator must be + Add Step.")
+
+	# Empty trigger keeps both delete buttons disabled.
+	dock.inspect_trigger(trigger, _scene_root)
+	assert_true(
+		dock._del_cond_btn.disabled,
+		"Condition delete button must stay disabled when trigger has no conditions."
+	)
+	assert_true(
+		dock._del_step_btn.disabled,
+		"Step delete button must stay disabled when trigger has no steps."
+	)
+
+	# Adding rows selects them and enables both delete buttons.
+	dock._on_add_condition_pressed()
+	dock._on_add_sequence_pressed()
+	assert_false(
+		dock._del_cond_btn.disabled,
+		"Condition delete button must enable when a condition row is selected."
+	)
+	assert_false(
+		dock._del_step_btn.disabled, "Step delete button must enable when a step row is selected."
+	)
+
+	# Clicking empty tree space clears selection and disables delete buttons.
+	dock._on_cond_nothing_selected()
+	dock._on_step_nothing_selected()
+	assert_eq(dock.active_cond_idx, -1, "nothing_selected must clear active_cond_idx.")
+	assert_eq(dock.active_editing_idx, -1, "nothing_selected must clear active_editing_idx.")
+	assert_true(
+		dock._del_cond_btn.disabled,
+		"Condition delete button must disable when condition selection is cleared."
+	)
+	assert_true(
+		dock._del_step_btn.disabled,
+		"Step delete button must disable when step selection is cleared."
+	)
+
+	# Re-inspecting selects row 0; deleting removes it and disables; undo restores and re-enables.
+	dock.inspect_trigger(trigger, _scene_root)
+	assert_false(dock._del_step_btn.disabled, "Inspecting populated trigger must enable - Delete.")
+	dock._on_delete_step_pressed()
+	assert_true(
+		dock._del_step_btn.disabled, "Step delete button must disable after deleting the last step."
+	)
+	ur.undo()
+	assert_false(
+		dock._del_step_btn.disabled,
+		"Undo restoring the step must re-enable the step delete button."
+	)
+	ur.free()
+
+
+## Verifies compound dropdown changes restore all overwritten fields in a single undo step.
+func test_dock_compound_undo_restores_all_overwritten_fields() -> void:
+	var trigger: EventSequenceTrigger = EventSequenceTrigger.new()
+	trigger.name = "CompoundTrigger"
+	_scene_root.add_child(trigger)
+
+	var target: MockIoTarget = MockIoTarget.new()
+	target.name = "TargetNode"
+	_scene_root.add_child(target)
+
+	var step: EventStep = EventStep.new()
+	step.step_type = EventStep.StepType.CALL_METHOD
+	step.target_path = NodePath("../TargetNode")
+	step.method_name = &"ping"
+	step.parameter = "custom_arg"
+	step.angle_deg = 45.0
+	step.distance = 9.5
+	step.duration = 3.25
+	step.fade_hold_duration = 4.5
+	trigger.steps = [step]
+
+	var dock: EventSequencerDock = EventSequencerDock.new()
+	add_child_autofree(dock)
+
+	var ur: UndoRedo = UndoRedo.new()
+	dock.set_undo_redo(ur)
+	dock.inspect_trigger(trigger, _scene_root)
+
+	# Switching step type to PUSH_PLAYER overwrites method_name, parameter, and numeric fields.
+	dock._on_type_opt_selected(int(EventStep.StepType.PUSH_PLAYER))
+	assert_eq(step.step_type, EventStep.StepType.PUSH_PLAYER, "Step type must switch.")
+	assert_eq(step.method_name, &"", "Step type change must clear method_name.")
+	assert_eq(step.parameter, "", "Step type change must clear parameter.")
+	assert_almost_eq(step.angle_deg, 22.0, 0.001, "PUSH_PLAYER must set default angle_deg.")
+	assert_almost_eq(step.distance, 1.2, 0.001, "PUSH_PLAYER must set default distance.")
+
+	# One undo must restore every overwritten field atomically.
+	ur.undo()
+	assert_eq(
+		step.step_type, EventStep.StepType.CALL_METHOD, "One undo must restore prior step_type."
+	)
+	assert_eq(step.method_name, &"ping", "One undo must restore cleared method_name.")
+	assert_eq(step.parameter, "custom_arg", "One undo must restore cleared parameter.")
+	assert_almost_eq(step.angle_deg, 45.0, 0.001, "One undo must restore angle_deg.")
+	assert_almost_eq(step.distance, 9.5, 0.001, "One undo must restore distance.")
+	assert_almost_eq(step.duration, 3.25, 0.001, "One undo must restore duration.")
+	assert_almost_eq(
+		step.fade_hold_duration, 4.5, 0.001, "One undo must restore fade_hold_duration."
+	)
+
+	# Changing action dropdown clears parameter; one undo must restore both method and parameter.
+	dock._action_opt.clear()
+	dock._action_opt.add_item("other_method", 0)
+	dock._action_opt.set_item_metadata(0, {"name": "other_method"})
+	dock._on_action_opt_selected(0)
+	assert_eq(step.method_name, &"other_method", "Action dropdown must update method_name.")
+	assert_eq(step.parameter, "", "Action dropdown must clear parameter.")
+
+	ur.undo()
+	assert_eq(step.method_name, &"ping", "One undo must restore prior method_name.")
+	assert_eq(step.parameter, "custom_arg", "One undo must restore cleared parameter.")
+	ur.free()
+
+
+## Verifies MERGE_ENDS coalesces consecutive text and numeric edits into one undo step.
+func test_dock_merge_ends_coalesces_consecutive_text_and_numeric_edits() -> void:
+	var trigger: EventSequenceTrigger = EventSequenceTrigger.new()
+	trigger.name = "MergeTrigger"
+	_scene_root.add_child(trigger)
+
+	var cond: EventCondition = EventCondition.new()
+	cond.compare_value = "start"
+	trigger.conditions = [cond]
+
+	var step: EventStep = EventStep.new()
+	step.parameter = "init"
+	step.delay = 0.0
+	trigger.steps = [step]
+
+	var dock: EventSequencerDock = EventSequencerDock.new()
+	add_child_autofree(dock)
+
+	var ur: UndoRedo = UndoRedo.new()
+	dock.set_undo_redo(ur)
+	dock.inspect_trigger(trigger, _scene_root)
+
+	# Rapid LineEdit typing on step parameter should merge into a single undo entry.
+	dock._on_param_string_changed("h")
+	dock._on_param_string_changed("he")
+	dock._on_param_string_changed("hello")
+	assert_eq(step.parameter, "hello", "Final typed parameter must be applied.")
+	ur.undo()
+	assert_eq(
+		step.parameter, "init", "One undo must revert all consecutive MERGE_ENDS parameter edits."
+	)
+
+	# Rapid SpinBox scrubbing on delay should merge into a single undo entry.
+	dock._on_delay_changed(0.5)
+	dock._on_delay_changed(1.0)
+	dock._on_delay_changed(2.75)
+	assert_almost_eq(step.delay, 2.75, 0.001, "Final scrubbed delay must be applied.")
+	ur.undo()
+	assert_almost_eq(
+		step.delay, 0.0, 0.001, "One undo must revert all consecutive MERGE_ENDS delay edits."
+	)
+
+	# Rapid LineEdit typing on condition compare_value should merge into a single undo entry.
+	dock._on_cond_val_changed("1")
+	dock._on_cond_val_changed("12")
+	dock._on_cond_val_changed("123")
+	assert_eq(cond.compare_value, "123", "Final condition value must be applied.")
+	ur.undo()
+	assert_eq(
+		cond.compare_value,
+		"start",
+		"One undo must revert all consecutive MERGE_ENDS condition value edits."
+	)
+	ur.free()
+
+
+## Verifies reorder and delete preserve resource instances and null undo manager works safely.
+func test_dock_reorder_and_delete_preserve_instances_and_null_undo_fallback() -> void:
+	var trigger: EventSequenceTrigger = EventSequenceTrigger.new()
+	trigger.name = "InstanceTrigger"
+	_scene_root.add_child(trigger)
+
+	var step_a: EventStep = EventStep.new()
+	step_a.parameter = "A"
+	var step_b: EventStep = EventStep.new()
+	step_b.parameter = "B"
+	trigger.steps = [step_a, step_b]
+
+	var cond_a: EventCondition = EventCondition.new()
+	cond_a.compare_value = "CA"
+	trigger.conditions = [cond_a]
+
+	var dock: EventSequencerDock = EventSequencerDock.new()
+	add_child_autofree(dock)
+
+	var ur: UndoRedo = UndoRedo.new()
+	dock.set_undo_redo(ur)
+	dock.inspect_trigger(trigger, _scene_root)
+
+	# Reorder step 0 down to index 1, then undo and verify exact instances are preserved.
+	dock._on_move_step_pressed(1)
+	assert_same(trigger.steps[0], step_b, "Step B must move to index 0.")
+	assert_same(trigger.steps[1], step_a, "Step A must move to index 1.")
+	assert_eq(dock.active_editing_idx, 1, "Selection must follow moved step.")
+
+	ur.undo()
+	assert_same(trigger.steps[0], step_a, "Undo reorder must preserve exact Step A instance.")
+	assert_same(trigger.steps[1], step_b, "Undo reorder must preserve exact Step B instance.")
+	assert_eq(dock.active_editing_idx, 0, "Undo reorder must restore prior selection index.")
+
+	# Delete condition and undo must preserve exact EventCondition instance.
+	dock._on_del_condition_pressed()
+	assert_eq(trigger.conditions.size(), 0, "Delete must remove condition.")
+	ur.undo()
+	assert_eq(trigger.conditions.size(), 1, "Undo must restore deleted condition.")
+	assert_same(
+		trigger.conditions[0], cond_a, "Undo delete must preserve exact EventCondition instance."
+	)
+	ur.free()
+
+	# Null undo manager fallback must apply edits safely without errors.
+	dock.set_undo_redo(null)
+	dock._on_delay_changed(3.5)
+	assert_almost_eq(
+		step_a.delay, 3.5, 0.001, "Null undo manager fallback must still apply property edits."
+	)
+	dock._on_add_sequence_pressed()
+	assert_eq(trigger.steps.size(), 3, "Null undo manager fallback must still append steps.")

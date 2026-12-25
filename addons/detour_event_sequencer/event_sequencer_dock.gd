@@ -131,6 +131,8 @@ var _chk_trigger_once: CheckBox = null
 
 ## Tree displaying pre-trigger [EventCondition] rows.
 var _cond_tree: Tree = null
+## Button deleting the currently selected condition row.
+var _del_cond_btn: Button = null
 ## Scroll wrapper bounding horizontal width of condition editor controls.
 var _cond_editor_scroll: ScrollContainer = null
 ## Container holding condition editor controls.
@@ -154,6 +156,8 @@ var _cond_val_edit: LineEdit = null
 
 ## Tree displaying [EventStep] sequence rows.
 var _tree_view: Tree = null
+## Button deleting the currently selected step row.
+var _del_step_btn: Button = null
 ## Scroll wrapper bounding horizontal width of step property editor controls.
 var _detail_scroll: ScrollContainer = null
 ## Container holding step property editor controls.
@@ -340,6 +344,7 @@ func refresh_view() -> void:
 		_cond_editor_scroll.visible = false
 		_volume_filter_box.visible = true
 		_signal_filter_box.visible = false
+		_update_delete_button_states()
 		_updating_ui = false
 		return
 
@@ -366,6 +371,7 @@ func refresh_view() -> void:
 
 	_refresh_conditions_tree()
 	_refresh_steps_tree()
+	_update_delete_button_states()
 	current_trigger.update_gizmos()
 	_updating_ui = false
 
@@ -615,10 +621,14 @@ func _build_conditions_pane(parent: HSplitContainer) -> void:
 	add_c.pressed.connect(_on_add_condition_pressed)
 	bar.add_child(add_c)
 
-	var del_c: Button = Button.new()
-	del_c.text = "- Del"
-	del_c.pressed.connect(_on_del_condition_pressed)
-	bar.add_child(del_c)
+	var cond_sep: VSeparator = VSeparator.new()
+	bar.add_child(cond_sep)
+
+	_del_cond_btn = Button.new()
+	_del_cond_btn.text = "- Del"
+	_del_cond_btn.disabled = true
+	_del_cond_btn.pressed.connect(_on_del_condition_pressed)
+	bar.add_child(_del_cond_btn)
 
 	_cond_tree = Tree.new()
 	_cond_tree.columns = 3
@@ -631,6 +641,7 @@ func _build_conditions_pane(parent: HSplitContainer) -> void:
 	_cond_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_cond_tree.custom_minimum_size = Vector2(0, 110)
 	_cond_tree.item_selected.connect(_on_cond_row_selected)
+	_cond_tree.nothing_selected.connect(_on_cond_nothing_selected)
 	box.add_child(_cond_tree)
 
 	_cond_editor_scroll = _create_horizontal_scroll(36)
@@ -719,10 +730,14 @@ func _build_steps_pane(parent: HSplitContainer) -> void:
 	add_btn.pressed.connect(_on_add_sequence_pressed)
 	bar.add_child(add_btn)
 
-	var del_btn: Button = Button.new()
-	del_btn.text = "- Delete"
-	del_btn.pressed.connect(_on_delete_step_pressed)
-	bar.add_child(del_btn)
+	var step_sep: VSeparator = VSeparator.new()
+	bar.add_child(step_sep)
+
+	_del_step_btn = Button.new()
+	_del_step_btn.text = "- Delete"
+	_del_step_btn.disabled = true
+	_del_step_btn.pressed.connect(_on_delete_step_pressed)
+	bar.add_child(_del_step_btn)
 
 	_tree_view = Tree.new()
 	_tree_view.columns = 6
@@ -738,6 +753,7 @@ func _build_steps_pane(parent: HSplitContainer) -> void:
 	_tree_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tree_view.custom_minimum_size = Vector2(0, 110)
 	_tree_view.item_selected.connect(_on_step_row_selected)
+	_tree_view.nothing_selected.connect(_on_step_nothing_selected)
 	box.add_child(_tree_view)
 
 	_build_step_detail_editor(box)
@@ -2159,6 +2175,17 @@ func _on_cond_row_selected() -> void:
 		return
 	active_cond_idx = item.get_metadata(0)
 	_load_condition_into_editor(active_cond_idx)
+	_update_delete_button_states()
+
+
+## Clears active condition selection when clicking empty tree space.
+func _on_cond_nothing_selected() -> void:
+	if _updating_ui:
+		return
+	active_cond_idx = -1
+	if is_instance_valid(_cond_editor_scroll):
+		_cond_editor_scroll.visible = false
+	_update_delete_button_states()
 
 
 ## Updates condition type from dropdown.
@@ -2278,6 +2305,34 @@ func _on_step_row_selected() -> void:
 		return
 	active_editing_idx = item.get_metadata(0)
 	_load_step_into_editor(active_editing_idx)
+	_update_delete_button_states()
+
+
+## Clears active step selection when clicking empty tree space.
+func _on_step_nothing_selected() -> void:
+	if _updating_ui:
+		return
+	active_editing_idx = -1
+	if is_instance_valid(_detail_scroll):
+		_detail_scroll.visible = false
+	_update_delete_button_states()
+
+
+## Synchronizes enabled state of condition and step delete buttons with active row selection.
+func _update_delete_button_states() -> void:
+	var has_trigger: bool = is_instance_valid(current_trigger) and current_trigger.is_inside_tree()
+	if is_instance_valid(_del_cond_btn):
+		_del_cond_btn.disabled = not (
+			has_trigger
+			and active_cond_idx >= 0
+			and active_cond_idx < current_trigger.conditions.size()
+		)
+	if is_instance_valid(_del_step_btn):
+		_del_step_btn.disabled = not (
+			has_trigger
+			and active_editing_idx >= 0
+			and active_editing_idx < current_trigger.steps.size()
+		)
 
 
 ## Updates execution flow mode on active step.
@@ -2689,22 +2744,23 @@ func _commit_steps_change(
 		_on_undo_redo_applied(current_trigger, active_cond_idx, new_step_idx)
 
 
-## Restores selection indices, refreshes UI and 3D gizmos, and marks scene unsaved after do/undo.
+## Restores selection indices and refreshes UI and 3D gizmos after do/undo.
 func _on_undo_redo_applied(
 	trigger: EventSequenceTrigger, cond_idx: int, step_idx: int
 ) -> void:
 	if is_instance_valid(trigger):
 		trigger.update_gizmos()
-	_mark_scene_unsaved()
+	if not (_undo_redo is EditorUndoRedoManager):
+		_mark_scene_unsaved()
 	if current_trigger == trigger and is_instance_valid(trigger):
 		active_cond_idx = (
 			clampi(cond_idx, 0, trigger.conditions.size() - 1)
-			if not trigger.conditions.is_empty()
+			if cond_idx >= 0 and not trigger.conditions.is_empty()
 			else -1
 		)
 		active_editing_idx = (
 			clampi(step_idx, 0, trigger.steps.size() - 1)
-			if not trigger.steps.is_empty()
+			if step_idx >= 0 and not trigger.steps.is_empty()
 			else -1
 		)
 		refresh_view()
