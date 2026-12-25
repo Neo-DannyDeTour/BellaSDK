@@ -159,10 +159,7 @@ func _exit_tree() -> void:
 		return
 	if Events.subtitle_requested.is_connected(show_subtitle):
 		Events.subtitle_requested.disconnect(show_subtitle)
-	if (
-		Events.has_signal(&"subtitle_preview_requested")
-		and Events.subtitle_preview_requested.is_connected(show_preview_subtitle)
-	):
+	if Events.subtitle_preview_requested.is_connected(show_preview_subtitle):
 		Events.subtitle_preview_requested.disconnect(show_preview_subtitle)
 	if Events.subtitle_canceled.is_connected(hide_subtitle):
 		Events.subtitle_canceled.disconnect(hide_subtitle)
@@ -180,12 +177,9 @@ func _exit_tree() -> void:
 		Events.subtitle_speaker_color_changed.disconnect(_on_subtitle_speaker_color_changed)
 	if Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
 		Events.subtitle_show_names_toggled.disconnect(_on_subtitle_show_names_toggled)
-	if (
-		Events.has_signal(&"subtitle_colors_toggled")
-		and Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled)
-	):
+	if Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled):
 		Events.subtitle_colors_toggled.disconnect(_on_subtitle_colors_toggled)
-	if Events.has_signal(&"font_changed") and Events.font_changed.is_connected(_on_font_changed):
+	if Events.font_changed.is_connected(_on_font_changed):
 		Events.font_changed.disconnect(_on_font_changed)
 
 
@@ -194,10 +188,7 @@ func _connect_signals() -> void:
 	print("SubtitleLayer: Connecting subtitle event bus signals.")
 	if not Events.subtitle_requested.is_connected(show_subtitle):
 		Events.subtitle_requested.connect(show_subtitle)
-	if (
-		Events.has_signal(&"subtitle_preview_requested")
-		and not Events.subtitle_preview_requested.is_connected(show_preview_subtitle)
-	):
+	if not Events.subtitle_preview_requested.is_connected(show_preview_subtitle):
 		Events.subtitle_preview_requested.connect(show_preview_subtitle)
 	if not Events.subtitle_canceled.is_connected(hide_subtitle):
 		Events.subtitle_canceled.connect(hide_subtitle)
@@ -215,14 +206,10 @@ func _connect_signals() -> void:
 		Events.subtitle_speaker_color_changed.connect(_on_subtitle_speaker_color_changed)
 	if not Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
 		Events.subtitle_show_names_toggled.connect(_on_subtitle_show_names_toggled)
-	if (
-		Events.has_signal(&"subtitle_colors_toggled")
-		and not Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled)
-	):
+	if not Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled):
 		Events.subtitle_colors_toggled.connect(_on_subtitle_colors_toggled)
-	if Events.has_signal("font_changed"):
-		if not Events.font_changed.is_connected(_on_font_changed):
-			Events.font_changed.connect(_on_font_changed)
+	if not Events.font_changed.is_connected(_on_font_changed):
+		Events.font_changed.connect(_on_font_changed)
 
 
 ## Instantly resets subtitle visibility, scrolls, and alpha modulation to zero.

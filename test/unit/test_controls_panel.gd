@@ -367,3 +367,206 @@ func test_controller_family_changed_refreshes_slot_buttons() -> void:
 
 	cache.erase(xbox_path)
 	cache.erase(ps_path)
+
+
+## Builds a JoypadButton InputEvent with the given button index and pressed state.
+func _make_joy_button(button_index: JoyButton, pressed: bool) -> InputEventJoypadButton:
+	var ev: InputEventJoypadButton = InputEventJoypadButton.new()
+	ev.button_index = button_index
+	ev.pressed = pressed
+	return ev
+
+
+## Finds the clear button in ControlsPanel matching action and slot index.
+func _find_clear_button(action: String, slot_idx: int) -> Button:
+	var grids: Array[Node] = _panel.action_list_container.find_children(
+		"", "GridContainer", true, false
+	)
+	for grid: Node in grids:
+		for child: Node in grid.get_children():
+			if child is Button and child.has_meta("clear_action") and child.has_meta("clear_slot"):
+				if (
+					str(child.get_meta("clear_action")) == action
+					and int(child.get_meta("clear_slot")) == slot_idx
+				):
+					return child as Button
+	return null
+
+
+## Verifies pressing JOY_BUTTON_B during remapping binds single tap, hold, and chord gestures.
+func test_joy_button_b_binds_tap_hold_and_chord_instead_of_canceling() -> void:
+	InputMap.action_erase_events("crouch")
+	InputMap.action_add_event("crouch", _make_key(KEY_CTRL))
+	var crouch_slot_1: Button = _find_slot_button("crouch", 1)
+	assert_not_null(crouch_slot_1)
+
+	# 1. Single tap JOY_BUTTON_B binds instead of canceling.
+	_panel._on_remap_button_toggled(true, crouch_slot_1, "crouch", 1)
+	assert_true(_panel.is_remapping)
+	_panel._input(_make_joy_button(JOY_BUTTON_B, true))
+	assert_true(_panel.is_remapping, "JOY_BUTTON_B press must not cancel remapping.")
+	_panel._input(_make_joy_button(JOY_BUTTON_B, false))
+	_panel._process(ControlsPanel.MULTI_TAP_TIME_WINDOW + 0.05)
+	assert_false(_panel.is_remapping)
+	var tap_events: Array[InputEvent] = InputMap.action_get_events("crouch")
+	assert_eq(tap_events.size(), 2)
+	assert_true(tap_events[1] is InputEventJoypadButton)
+	assert_eq((tap_events[1] as InputEventJoypadButton).button_index, JOY_BUTTON_B)
+	assert_eq(str(tap_events[1].get_meta("gesture", "")), "single_tap")
+
+	# 2. Hold JOY_BUTTON_B binds with "hold" gesture metadata.
+	_panel._on_remap_button_toggled(true, crouch_slot_1, "crouch", 1)
+	_panel._input(_make_joy_button(JOY_BUTTON_B, true))
+	_panel._process(ControlsPanel.HOLD_TIME_THRESHOLD + 0.05)
+	_panel._input(_make_joy_button(JOY_BUTTON_B, false))
+	assert_false(_panel.is_remapping)
+	var hold_events: Array[InputEvent] = InputMap.action_get_events("crouch")
+	assert_eq(hold_events.size(), 2)
+	assert_true(hold_events[1] is InputEventJoypadButton)
+	assert_eq((hold_events[1] as InputEventJoypadButton).button_index, JOY_BUTTON_B)
+	assert_eq(str(hold_events[1].get_meta("gesture", "")), "hold")
+
+	# 3. Chord containing JOY_BUTTON_B (e.g. LB + B) binds as ordered_chord.
+	_panel._on_remap_button_toggled(true, crouch_slot_1, "crouch", 1)
+	_panel._input(_make_joy_button(JOY_BUTTON_LEFT_SHOULDER, true))
+	_panel._input(_make_joy_button(JOY_BUTTON_B, true))
+	_panel._process(ControlsPanel.CHORD_COMPLETION_WINDOW + 0.05)
+	assert_false(_panel.is_remapping)
+	var chord_events: Array[InputEvent] = InputMap.action_get_events("crouch")
+	assert_eq(chord_events.size(), 2)
+	assert_eq(str(chord_events[1].get_meta("gesture", "")), "ordered_chord")
+	var expected_b_id: int = InputEventCodec.encode_event_id(_make_joy_button(JOY_BUTTON_B, true))
+	var recorded_chord: Variant = chord_events[1].get_meta("chord_keys", [])
+	assert_true(recorded_chord is Array and (recorded_chord as Array).has(expected_b_id))
+
+
+## Verifies KEY_ESCAPE cancels immediately and 8s idle timeout auto-cancels and restores focus.
+func test_escape_cancels_and_idle_timer_auto_cancels_with_countdown_and_focus() -> void:
+	var jump_btn: Button = _find_slot_button("jump", 0)
+	assert_not_null(jump_btn)
+
+	# 1. KEY_ESCAPE cancels immediately.
+	_panel._on_remap_button_toggled(true, jump_btn, "jump", 0)
+	assert_true(_panel.is_remapping)
+	assert_true(jump_btn.text.contains("8"), "Initial remap prompt should show 8s countdown.")
+	var esc_ev: InputEventKey = _make_key(KEY_ESCAPE)
+	esc_ev.pressed = true
+	_panel._input(esc_ev)
+	assert_false(_panel.is_remapping, "KEY_ESCAPE must cancel active remapping immediately.")
+
+	# 2. 8-second idle countdown updates text, auto-cancels, and restores focus to slot button.
+	_panel._on_remap_button_toggled(true, jump_btn, "jump", 0)
+	assert_true(_panel.is_remapping)
+	_panel._process(3.1)
+	assert_true(_panel.is_remapping, "Remapping should remain active before 8 seconds elapse.")
+	assert_true(jump_btn.text.contains("5"), "Countdown should update as idle time elapses.")
+	_panel._process(5.0)
+	assert_false(_panel.is_remapping, "Remapping should auto-cancel after 8 seconds of inactivity.")
+	assert_eq(
+		_panel.get_viewport().gui_get_focus_owner(),
+		jump_btn,
+		"Idle auto-cancel must restore focus to the slot button."
+	)
+
+
+## Verifies clearing all slots of an optional action persists unbound state across boot and resets.
+func test_clearing_optional_action_persists_unbound_and_reset_restores_default() -> void:
+	var primary_btn: Button = _find_slot_button("grenade_throw", 0)
+	var secondary_btn: Button = _find_slot_button("grenade_throw", 1)
+	assert_not_null(primary_btn)
+	assert_not_null(secondary_btn)
+
+	while not InputMap.action_get_events("grenade_throw").is_empty():
+		_panel._on_clear_slot_pressed("grenade_throw", 0, primary_btn, secondary_btn)
+
+	assert_eq(InputMap.action_get_events("grenade_throw").size(), 0)
+	assert_eq(
+		GlobalSettings.get_setting(SettingsSchema.SECTION_CONTROLS, "grenade_throw", null),
+		SettingsSchema.KEYBIND_UNBOUND_SENTINEL,
+		"Clearing all slots of an optional action must save KEYBIND_UNBOUND_SENTINEL."
+	)
+
+	# Simulate boot: reload project defaults then apply saved input mappings.
+	InputMap.load_from_project_settings()
+	GlobalSettings.ensure_default_actions()
+	GlobalSettings.call("_apply_input_mappings")
+	assert_eq(
+		InputMap.action_get_events("grenade_throw").size(),
+		0,
+		"Cleared optional action must remain unbound after _apply_input_mappings() on boot."
+	)
+
+	# Resetting to defaults restores bindings and overwrites the unbound sentinel.
+	_panel.reset_to_defaults()
+	assert_gt(
+		InputMap.action_get_events("grenade_throw").size(),
+		0,
+		"reset_to_defaults() must restore default bindings for previously unbound actions."
+	)
+	var saved_after_reset: Variant = GlobalSettings.get_setting(
+		SettingsSchema.SECTION_CONTROLS, "grenade_throw", null
+	)
+	assert_true(
+		saved_after_reset is Array and not (saved_after_reset as Array).is_empty(),
+		"reset_to_defaults() must replace saved unbound sentinels with default event arrays."
+	)
+
+
+## Verifies ControlsPanel blocks clearing the last remaining binding of exit and disables clear UI.
+func test_exit_action_cannot_clear_last_binding() -> void:
+	InputMap.action_erase_events("exit")
+	InputMap.action_add_event("exit", _make_key(KEY_ESCAPE))
+	InputMap.action_add_event("exit", _make_joy_button(JOY_BUTTON_START, false))
+	_panel._refresh_all_slot_buttons("exit")
+
+	var primary_btn: Button = _find_slot_button("exit", 0)
+	var secondary_btn: Button = _find_slot_button("exit", 1)
+	var clear_primary: Button = _find_clear_button("exit", 0)
+	var clear_secondary: Button = _find_clear_button("exit", 1)
+	assert_not_null(primary_btn)
+	assert_not_null(secondary_btn)
+	assert_not_null(clear_primary)
+	assert_not_null(clear_secondary)
+	assert_false(clear_primary.disabled, "Clear button should be enabled when exit has 2 bindings.")
+
+	# Clearing slot 1 leaves 1 binding and disables clear buttons.
+	_panel._on_clear_slot_pressed("exit", 1, primary_btn, secondary_btn)
+	assert_eq(InputMap.action_get_events("exit").size(), 1)
+	assert_true(clear_primary.disabled, "Clear button must be disabled when exit has 1 binding.")
+	assert_true(clear_secondary.disabled)
+
+	# Attempting to clear the last remaining slot is blocked.
+	_panel._on_clear_slot_pressed("exit", 0, primary_btn, secondary_btn)
+	assert_eq(
+		InputMap.action_get_events("exit").size(),
+		1,
+		"ControlsPanel must prevent removing the last binding of exit."
+	)
+
+
+## Verifies ACTION_CATEGORIES includes secondary_fire, excludes ttsandy, and reload has defaults.
+func test_action_categories_and_reload_defaults() -> void:
+	var combat_actions: Array = ControlsPanel.ACTION_CATEGORIES["Interactions & Combat"]
+	assert_true(
+		combat_actions.has("secondary_fire"), "Interactions & Combat must include secondary_fire."
+	)
+	assert_false(combat_actions.has("ttsandy"), "ACTION_CATEGORIES must not list orphaned ttsandy.")
+	assert_false(
+		ControlsPanel.HOLD_ACTIONS.has("ttsandy"), "HOLD_ACTIONS must not list orphaned ttsandy."
+	)
+	assert_not_null(_find_slot_button("secondary_fire", 0))
+
+	_panel.reset_to_defaults()
+	var reload_events: Array[InputEvent] = InputMap.action_get_events("reload")
+	var has_key_r: bool = false
+	var has_joy_x: bool = false
+	for ev: InputEvent in reload_events:
+		if ev is InputEventKey:
+			var key_ev: InputEventKey = ev
+			if key_ev.physical_keycode == KEY_R or key_ev.keycode == KEY_R:
+				has_key_r = true
+		elif ev is InputEventJoypadButton:
+			if (ev as InputEventJoypadButton).button_index == JOY_BUTTON_X:
+				has_joy_x = true
+	assert_true(has_key_r, "reload must have default KEY_R binding after reset.")
+	assert_true(has_joy_x, "reload must have default JOY_BUTTON_X binding after reset.")
