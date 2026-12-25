@@ -121,13 +121,15 @@ func _ready() -> void:
 
 ## Starts drop countdown before invoking [method _start_flight].
 func trigger_drop() -> void:
-	if _has_triggered:
+	if _has_triggered or not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	_has_triggered = true
 	print("SupplyShell: Triggering slow cargo descent with delay: ", drop_delay)
 	if drop_delay > 0.0:
 		await get_tree().create_timer(drop_delay).timeout
+		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+			return
 	_start_flight()
 
 
@@ -217,13 +219,16 @@ func _on_touchdown() -> void:
 	_trigger_screenshake()
 	_deploy_ammo_cargo()
 
-	if is_instance_valid(landing_smoke):
+	if is_instance_valid(landing_smoke) and is_inside_tree() and not is_queued_for_deletion():
 		print("SupplyShell: Retaining landing smoke for ", landing_smoke_duration, " seconds.")
 		get_tree().create_timer(landing_smoke_duration).timeout.connect(
 			func() -> void:
+				if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+					return
 				print("SupplyShell: Shutting off landing ground smoke.")
 				if is_instance_valid(landing_smoke):
-					landing_smoke.emitting = false
+					landing_smoke.emitting = false,
+			Object.CONNECT_ONE_SHOT
 		)
 
 

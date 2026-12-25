@@ -91,6 +91,8 @@ func _configure_search_nodes() -> void:
 	search_bar.placeholder_text = tr("Search settings...")
 	search_bar.text_changed.connect(_on_search_text_changed)
 	search_bar.focus_entered.connect(_on_search_bar_focused)
+	search_bar.gui_input.connect(_on_search_bar_gui_input)
+	search_bar.text_submitted.connect(_on_search_bar_text_submitted)
 
 	if is_instance_valid(search_results_panel):
 		search_results_panel.top_level = true
@@ -106,11 +108,15 @@ func _configure_search_nodes() -> void:
 ## Closes floating search popup and clears any pending query text.
 func hide_search_results() -> void:
 	print("UI: Dismissing settings search dropdown.")
+	var should_restore_focus: bool = _is_focus_inside_results_panel()
+	_clear_search_bar_focus_neighbor()
 	_clear_result_rows()
 	if is_instance_valid(search_results_panel):
 		search_results_panel.visible = false
 	if is_instance_valid(search_bar):
 		search_bar.text = ""
+		if should_restore_focus and search_bar.is_visible_in_tree():
+			search_bar.grab_focus()
 
 
 ## Parses registered panel trees to populate the cached search catalog.
@@ -353,6 +359,7 @@ func _on_search_text_changed(query: String) -> void:
 	_clear_result_rows()
 
 	if clean_query.is_empty():
+		_clear_search_bar_focus_neighbor()
 		if is_instance_valid(search_results_panel):
 			search_results_panel.visible = false
 		return
@@ -375,14 +382,138 @@ func _on_search_text_changed(query: String) -> void:
 	_align_dropdown_panel()
 	if is_instance_valid(search_results_panel):
 		search_results_panel.visible = (matched_count > 0)
+	if matched_count > 0:
+		_link_result_focus_neighbors()
+	else:
+		_clear_search_bar_focus_neighbor()
 
 
 ## Refreshes dropdown results when the player focuses the [LineEdit].
 func _on_search_bar_focused() -> void:
 	print("UI: Search input focused.")
+	if is_instance_valid(search_results_panel) and search_results_panel.visible:
+		return
 	if is_instance_valid(search_bar):
 		if not search_bar.text.strip_edges().is_empty():
 			_on_search_text_changed(search_bar.text)
+
+
+## Moves focus from the search bar into the first visible result row on downward input.
+func _on_search_bar_gui_input(event: InputEvent) -> void:
+	if not is_instance_valid(search_results_panel) or not search_results_panel.visible:
+		return
+	if event.is_action_pressed("ui_down"):
+		if _focus_first_result():
+			search_bar.accept_event()
+
+
+## Moves focus from the search bar into the first visible result row on text submission.
+func _on_search_bar_text_submitted(_submitted_text: String) -> void:
+	if not is_instance_valid(search_results_panel) or not search_results_panel.visible:
+		return
+	_focus_first_result()
+
+
+## Focuses the primary link button of the first visible search result row.
+func _focus_first_result() -> bool:
+	var first_btn: Button = _get_first_result_link_button()
+	if not is_instance_valid(first_btn) or not first_btn.is_visible_in_tree():
+		return false
+	first_btn.grab_focus()
+	return true
+
+
+## Returns the primary link [Button] of the first visible result row, or null.
+func _get_first_result_link_button() -> Button:
+	if not is_instance_valid(search_results_list):
+		return null
+	for child: Node in search_results_list.get_children():
+		if not (child is Control):
+			continue
+		var row: Control = child as Control
+		if not row.visible:
+			continue
+		for row_child: Node in row.get_children():
+			if row_child is Button and (row_child as Button).visible:
+				return row_child as Button
+	return null
+
+
+## Returns all visible, focusable [Control] children inside a search result row.
+func _get_row_focusable_controls(row: Control) -> Array[Control]:
+	var controls: Array[Control] = []
+	for child: Node in row.get_children():
+		if not (child is Control):
+			continue
+		var ctrl: Control = child as Control
+		if not ctrl.visible:
+			continue
+		if ctrl.focus_mode == Control.FOCUS_ALL or ctrl.focus_mode == Control.FOCUS_CLICK:
+			controls.append(ctrl)
+	return controls
+
+
+## Links vertical focus neighbors between [member search_bar] and all visible result rows.
+func _link_result_focus_neighbors() -> void:
+	if not is_instance_valid(search_bar) or not is_instance_valid(search_results_list):
+		return
+	if not search_bar.is_inside_tree():
+		return
+
+	var rows_controls: Array[Array] = []
+	for child: Node in search_results_list.get_children():
+		if not (child is Control):
+			continue
+		var row: Control = child as Control
+		if not row.visible or not row.is_inside_tree():
+			continue
+		var row_controls: Array[Control] = _get_row_focusable_controls(row)
+		if not row_controls.is_empty():
+			rows_controls.append(row_controls)
+
+	if rows_controls.is_empty():
+		_clear_search_bar_focus_neighbor()
+		return
+
+	var first_row_controls: Array = rows_controls[0]
+	var first_link_btn: Control = first_row_controls[0] as Control
+	search_bar.focus_neighbor_bottom = search_bar.get_path_to(first_link_btn)
+	for ctrl_item: Variant in first_row_controls:
+		var ctrl: Control = ctrl_item as Control
+		ctrl.focus_neighbor_top = ctrl.get_path_to(search_bar)
+
+	for row_idx: int in range(1, rows_controls.size()):
+		var prev_controls: Array = rows_controls[row_idx - 1]
+		var curr_controls: Array = rows_controls[row_idx]
+		for prev_col: int in range(prev_controls.size()):
+			var prev_ctrl: Control = prev_controls[prev_col] as Control
+			var target_col: int = mini(prev_col, curr_controls.size() - 1)
+			var target_ctrl: Control = curr_controls[target_col] as Control
+			prev_ctrl.focus_neighbor_bottom = prev_ctrl.get_path_to(target_ctrl)
+		for curr_col: int in range(curr_controls.size()):
+			var curr_ctrl: Control = curr_controls[curr_col] as Control
+			var target_col: int = mini(curr_col, prev_controls.size() - 1)
+			var target_ctrl: Control = prev_controls[target_col] as Control
+			curr_ctrl.focus_neighbor_top = curr_ctrl.get_path_to(target_ctrl)
+
+
+## Clears the downward focus neighbor on [member search_bar].
+func _clear_search_bar_focus_neighbor() -> void:
+	if is_instance_valid(search_bar):
+		search_bar.focus_neighbor_bottom = NodePath("")
+
+
+## Returns true if the current viewport focus owner resides inside [member search_results_panel].
+func _is_focus_inside_results_panel() -> bool:
+	if not is_instance_valid(search_results_panel) or not is_inside_tree():
+		return false
+	var vp: Viewport = get_viewport()
+	if not is_instance_valid(vp):
+		return false
+	var focus_owner: Control = vp.gui_get_focus_owner()
+	if not is_instance_valid(focus_owner):
+		return false
+	return focus_owner == search_results_panel or search_results_panel.is_ancestor_of(focus_owner)
 
 
 ## Dynamically positions the dropdown list directly beneath the search field.

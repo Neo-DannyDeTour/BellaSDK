@@ -519,6 +519,137 @@ func test_molotok_prefab_exporter_saves_valid_scene() -> void:
 		DirAccess.remove_absolute(test_dir)
 
 
+## Verifies resolve_prefab_path normalizes colliding names and output directories consistently.
+func test_molotok_prefab_exporter_resolve_prefab_path() -> void:
+	assert_eq(
+		MolotokPrefabExporter.resolve_prefab_path("Custom Wall", "user://prefab_dir/"),
+		"user://prefab_dir/custom_wall.tscn",
+		"Spaces and uppercase should sanitize to snake_case .tscn path."
+	)
+	assert_eq(
+		MolotokPrefabExporter.resolve_prefab_path("custom_wall.tscn", "user://prefab_dir"),
+		"user://prefab_dir/custom_wall.tscn",
+		"Equivalent .tscn name should resolve to the same target path."
+	)
+	assert_eq(
+		MolotokPrefabExporter.resolve_prefab_path("my_arch", ""),
+		"res://prefabs/custom/my_arch.tscn",
+		"Empty out_dir should fall back to res://prefabs/custom."
+	)
+	assert_eq(
+		MolotokPrefabExporter.resolve_prefab_path("   ", "user://prefab_dir"),
+		"",
+		"Blank prefab names should resolve to an empty path."
+	)
+
+
+## Verifies save_brush_as_prefab blocks overwrites by default and allows explicit overwrite.
+func test_molotok_prefab_exporter_overwrite_guard() -> void:
+	var test_dir: String = "user://test_molotok_overwrite_guard"
+	var first_brush: MolotokWallBrush = MolotokWallBrush.new()
+	first_brush.wall_width = 4.0
+	first_brush.wall_height = 3.0
+	first_brush.wall_depth = 0.25
+
+	var first_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		first_brush, "Custom Wall", test_dir
+	)
+	first_brush.free()
+	var first_ok: Variant = first_res.get("ok", false)
+	var first_path_raw: Variant = first_res.get("path", "")
+	var saved_path: String = first_path_raw if first_path_raw is String else ""
+	assert_true(first_ok if first_ok is bool else false, "Initial prefab save should succeed.")
+	assert_true(FileAccess.file_exists(saved_path), "Initial prefab file should exist on disk.")
+	var original_text: String = FileAccess.get_file_as_string(saved_path)
+
+	var second_brush: MolotokWallBrush = MolotokWallBrush.new()
+	second_brush.wall_width = 8.0
+	second_brush.wall_height = 5.0
+	second_brush.wall_depth = 0.5
+
+	var blocked_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		second_brush, "custom_wall.tscn", test_dir
+	)
+	var blocked_ok: Variant = blocked_res.get("ok", true)
+	var blocked_exists: Variant = blocked_res.get("exists", false)
+	var blocked_path_raw: Variant = blocked_res.get("path", "")
+	var blocked_err_raw: Variant = blocked_res.get("error", "")
+	var blocked_err: String = blocked_err_raw if blocked_err_raw is String else ""
+	assert_false(
+		blocked_ok if blocked_ok is bool else true,
+		"Colliding sanitized prefab name must fail when allow_overwrite is false."
+	)
+	assert_true(
+		blocked_exists if blocked_exists is bool else false,
+		"Blocked overwrite result must set exists=true."
+	)
+	assert_eq(
+		blocked_path_raw if blocked_path_raw is String else "",
+		saved_path,
+		"Blocked overwrite result must return the colliding target path."
+	)
+	assert_false(
+		blocked_err.is_empty(), "Blocked overwrite result must include a descriptive error message."
+	)
+	assert_eq(
+		FileAccess.get_file_as_string(saved_path),
+		original_text,
+		"Blocked overwrite must not modify the existing prefab file on disk."
+	)
+
+	var overwrite_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
+		second_brush, "custom_wall.tscn", test_dir, true
+	)
+	second_brush.free()
+	var overwrite_ok: Variant = overwrite_res.get("ok", false)
+	assert_true(
+		overwrite_ok if overwrite_ok is bool else false,
+		"Explicit allow_overwrite=true should replace the existing prefab."
+	)
+	assert_ne(
+		FileAccess.get_file_as_string(saved_path),
+		original_text,
+		"Explicit overwrite should update the prefab file contents on disk."
+	)
+
+	if FileAccess.file_exists(saved_path):
+		DirAccess.remove_absolute(saved_path)
+	if DirAccess.dir_exists_absolute(test_dir):
+		DirAccess.remove_absolute(test_dir)
+
+
+## Verifies MolotokDock overwrite confirmation dialog emits confirm and cancel signals cleanly.
+func test_molotok_dock_overwrite_dialog_signals() -> void:
+	var dock: MolotokDock = MolotokDock.new()
+	add_child_autofree(dock)
+
+	var confirmed_names: Array[String] = []
+	var cancel_count: Array[int] = [0]
+	dock.save_prefab_overwrite_confirmed.connect(
+		func(prefab_name: String) -> void: confirmed_names.append(prefab_name)
+	)
+	dock.save_prefab_overwrite_canceled.connect(func() -> void: cancel_count[0] += 1)
+
+	dock.open_overwrite_prefab_dialog("Custom Wall", "res://prefabs/custom/custom_wall.tscn")
+	assert_not_null(dock._overwrite_dialog, "Overwrite confirmation dialog should be created.")
+	assert_true(
+		dock._overwrite_dialog.dialog_text.contains("custom_wall.tscn"),
+		"Overwrite dialog should display the colliding prefab filename."
+	)
+	dock._overwrite_dialog.confirmed.emit()
+	assert_eq(
+		confirmed_names,
+		["Custom Wall"],
+		"Confirming overwrite dialog should emit save_prefab_overwrite_confirmed with prefab name."
+	)
+
+	dock.open_overwrite_prefab_dialog("Custom Wall", "res://prefabs/custom/custom_wall.tscn")
+	dock._overwrite_dialog.canceled.emit()
+	assert_eq(
+		cancel_count[0], 1, "Canceling overwrite dialog should emit save_prefab_overwrite_canceled."
+	)
+
+
 ## Verifies MolotokPlacer.single_shot defaults true, disarms on click, and stays armed with Shift.
 func test_placer_single_shot_disarms_after_stamp() -> void:
 	var placer: MolotokPlacer = MolotokPlacer.new()
@@ -1267,11 +1398,26 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 	var interactables: Array[Dictionary] = MolotokCatalog.scan_root("interactables")
 	var triggers: Array[Dictionary] = MolotokCatalog.scan_root("triggers")
 	var enemies: Array[Dictionary] = MolotokCatalog.scan_root("enemies")
+	var npcs: Array[Dictionary] = MolotokCatalog.scan_root("npcs")
 	var assets_mats: Array[Dictionary] = MolotokCatalog.scan_root("assets_materials")
 	var prefab_mats: Array[Dictionary] = MolotokCatalog.scan_root("prefabs_materials")
 
+	assert_has(
+		MolotokCatalog.DEFAULT_ASSET_ROOTS,
+		"res://npcs",
+		"DEFAULT_ASSET_ROOTS must include res://npcs by default."
+	)
+	assert_gte(npcs.size(), 4, "res://npcs default root should index at least 4 NPC scenes.")
+	for npc_entry: Dictionary in npcs:
+		var raw_npc_type: Variant = npc_entry.get("asset_type", "")
+		assert_eq(
+			raw_npc_type if raw_npc_type is String else "",
+			MolotokCatalog.TYPE_GAMEPLAY_ENTITIES,
+			"NPC catalog entries must be classified as Gameplay Entities."
+		)
+
 	var gameplay_scene_count: int = 0
-	for group: Array[Dictionary] in [interactables, triggers, enemies]:
+	for group: Array[Dictionary] in [interactables, triggers, enemies, npcs]:
 		for entry: Dictionary in group:
 			var raw_kind: Variant = entry.get("resource_kind", "")
 			var kind: String = raw_kind if raw_kind is String else ""
@@ -1279,8 +1425,8 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 				gameplay_scene_count += 1
 	assert_gte(
 		gameplay_scene_count,
-		140,
-		"interactables, triggers, and enemies should index at least 140 gameplay entity scenes."
+		144,
+		"interactables, triggers, enemies, and npcs should index at least 144 gameplay scenes."
 	)
 	assert_gte(
 		assets_mats.size() + prefab_mats.size(),
@@ -1306,7 +1452,7 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS
 	)
 	assert_gte(prefab_prop_items.size(), 526, "All scan should include >= 526 prefab/prop scenes.")
-	assert_gte(gameplay_items.size(), 140, "All scan should include >= 140 gameplay entities.")
+	assert_gte(gameplay_items.size(), 144, "All scan should include >= 144 gameplay entities.")
 	assert_gte(material_items.size(), 100, "All scan should include >= 100 materials.")
 
 	var filtered_triggers: Array[Dictionary] = MolotokCatalog.filter_entries(
@@ -1326,24 +1472,24 @@ func test_catalog_configurable_project_settings_roots() -> void:
 	var prev_val: Variant = ProjectSettings.get_setting(key) if had_prev else null
 
 	var custom_roots: PackedStringArray = MolotokCatalog.DEFAULT_ASSET_ROOTS.duplicate()
-	custom_roots.append("res://npcs/")
+	custom_roots.append("res://custom/entities/")
 	ProjectSettings.set_setting(key, custom_roots)
 
 	var presets: Array[Dictionary] = MolotokCatalog.get_root_presets()
-	var found_npcs: bool = false
+	var found_custom: bool = false
 	for preset: Dictionary in presets:
 		var raw_path: Variant = preset.get("path", "")
 		var ppath: String = raw_path if raw_path is String else ""
-		if ppath == "res://npcs":
-			found_npcs = true
+		if ppath == "res://custom/entities":
+			found_custom = true
 			var raw_type: Variant = preset.get("asset_type", "")
 			assert_eq(
 				raw_type if raw_type is String else "",
 				MolotokCatalog.TYPE_GAMEPLAY_ENTITIES,
-				"Custom res://npcs root should infer Gameplay Entities asset type."
+				"Custom res://custom/entities root should infer Gameplay Entities asset type."
 			)
 			break
-	assert_true(found_npcs, "Custom root added to ProjectSettings must appear in root presets.")
+	assert_true(found_custom, "Custom root added to ProjectSettings must appear in root presets.")
 
 	if had_prev:
 		ProjectSettings.set_setting(key, prev_val)
@@ -1986,6 +2132,263 @@ func test_overlay_helper_lifecycle_and_emission() -> void:
 	helper.clear()
 	assert_false(is_instance_valid(off_node), "clear() on out-of-tree overlay should free it.")
 	off_root.free()
+
+
+## Verifies drop_to_floor shortcut default binding, label formatting, and ConfigFile persistence.
+func test_drop_to_floor_shortcut_default_and_persistence() -> void:
+	assert_has(
+		MolotokShortcuts.ACTION_ORDER,
+		&"drop_to_floor",
+		"ACTION_ORDER should register drop_to_floor."
+	)
+
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+	assert_eq(
+		shortcuts.format_shortcut(&"drop_to_floor"),
+		"Ctrl+Numpad 1",
+		"drop_to_floor should format as Ctrl+Numpad 1 by default."
+	)
+
+	var binding: Dictionary = shortcuts.get_binding(&"drop_to_floor")
+	assert_eq(binding.get("keycode", 0), int(KEY_KP_1), "Default keycode should be KEY_KP_1.")
+	assert_true(binding.get("ctrl", false), "Default drop_to_floor should require Ctrl.")
+	assert_false(binding.get("shift", true), "Default drop_to_floor should not require Shift.")
+	assert_false(binding.get("alt", true), "Default drop_to_floor should not require Alt.")
+
+	var match_ev: InputEventKey = InputEventKey.new()
+	match_ev.pressed = true
+	match_ev.echo = false
+	match_ev.keycode = KEY_KP_1
+	match_ev.ctrl_pressed = true
+	assert_true(
+		shortcuts.matches_event(&"drop_to_floor", match_ev),
+		"Ctrl+Numpad 1 should match drop_to_floor."
+	)
+
+	match_ev.ctrl_pressed = false
+	assert_false(
+		shortcuts.matches_event(&"drop_to_floor", match_ev),
+		"Plain Numpad 1 without Ctrl must not match drop_to_floor."
+	)
+
+	var cfg_path: String = "user://test_molotok_drop_shortcut.cfg"
+	shortcuts.set_binding(&"drop_to_floor", int(KEY_KP_2), true, true, false)
+	assert_eq(
+		shortcuts.format_shortcut(&"drop_to_floor"),
+		"Ctrl+Shift+Numpad 2",
+		"Rebound numpad shortcut should format as Ctrl+Shift+Numpad 2."
+	)
+	assert_eq(shortcuts.save_to_config(cfg_path), OK, "Saving shortcuts config should succeed.")
+
+	var reloaded: MolotokShortcuts = MolotokShortcuts.new()
+	assert_eq(reloaded.load_from_config(cfg_path), OK, "Loading shortcuts config should succeed.")
+	assert_eq(
+		reloaded.format_shortcut(&"drop_to_floor"),
+		"Ctrl+Shift+Numpad 2",
+		"Reloaded drop_to_floor shortcut should persist across ConfigFile save/load."
+	)
+	DirAccess.remove_absolute(cfg_path)
+
+	var dock: MolotokDock = MolotokDock.new()
+	add_child_autofree(dock)
+	watch_signals(dock)
+	assert_not_null(dock._align_normal_check, "Dock should create Align Normal checkbox.")
+	assert_not_null(dock._drop_to_floor_btn, "Dock should create Drop to Floor button.")
+	assert_false(
+		dock._align_normal_check.button_pressed, "Align Normal checkbox should default unchecked."
+	)
+	dock.update_shortcut_tooltips(reloaded)
+	assert_true(
+		dock._drop_to_floor_btn.tooltip_text.contains("Ctrl+Shift+Numpad 2"),
+		"Drop to Floor tooltip should reflect rebound shortcut."
+	)
+	dock._align_normal_check.button_pressed = true
+	assert_signal_emitted_with_parameters(dock, "align_normal_toggled", [true])
+	dock._drop_to_floor_btn.pressed.emit()
+	assert_signal_emitted(dock, "drop_to_floor_requested")
+
+
+## Verifies compute_surface_aligned_basis on flat, sloped, vertical, ceiling, and zero normals.
+func test_grid_math_compute_surface_aligned_basis() -> void:
+	var flat_zero: Basis = MolotokGridMath.compute_surface_aligned_basis(Vector3.UP, 0.0)
+	_assert_orthonormal_basis_with_up(flat_zero, Vector3.UP, "Flat floor yaw=0")
+	assert_true(
+		flat_zero.is_equal_approx(Basis.IDENTITY),
+		"Flat floor with yaw=0 should produce Basis.IDENTITY."
+	)
+
+	var flat_90: Basis = MolotokGridMath.compute_surface_aligned_basis(Vector3.UP, 90.0)
+	var expected_90: Basis = Basis.from_euler(Vector3(0.0, deg_to_rad(90.0), 0.0))
+	_assert_orthonormal_basis_with_up(flat_90, Vector3.UP, "Flat floor yaw=90")
+	assert_true(
+		flat_90.is_equal_approx(expected_90),
+		"Flat floor with yaw=90 should match standard Y-axis rotation."
+	)
+
+	var slope_norm: Vector3 = Vector3(0.0, 1.0, 1.0).normalized()
+	var slope_0: Basis = MolotokGridMath.compute_surface_aligned_basis(slope_norm, 0.0)
+	var slope_45: Basis = MolotokGridMath.compute_surface_aligned_basis(slope_norm, 45.0)
+	_assert_orthonormal_basis_with_up(slope_0, slope_norm, "Sloped surface yaw=0")
+	_assert_orthonormal_basis_with_up(slope_45, slope_norm, "Sloped surface yaw=45")
+	assert_almost_eq(
+		slope_0.x.dot(slope_45.x),
+		cos(deg_to_rad(45.0)),
+		0.001,
+		"Yaw=45 on slope should rotate local X by 45 degrees around surface normal."
+	)
+
+	var wall_right: Basis = MolotokGridMath.compute_surface_aligned_basis(Vector3.RIGHT, 90.0)
+	_assert_orthonormal_basis_with_up(wall_right, Vector3.RIGHT, "Vertical wall +X yaw=90")
+
+	var wall_back: Basis = MolotokGridMath.compute_surface_aligned_basis(Vector3.BACK, 0.0)
+	_assert_orthonormal_basis_with_up(wall_back, Vector3.BACK, "Vertical wall +Z yaw=0")
+
+	var ceiling_0: Basis = MolotokGridMath.compute_surface_aligned_basis(Vector3.DOWN, 0.0)
+	var ceiling_180: Basis = MolotokGridMath.compute_surface_aligned_basis(Vector3.DOWN, 180.0)
+	_assert_orthonormal_basis_with_up(ceiling_0, Vector3.DOWN, "Ceiling yaw=0")
+	_assert_orthonormal_basis_with_up(ceiling_180, Vector3.DOWN, "Ceiling yaw=180")
+	assert_almost_eq(
+		ceiling_0.x.dot(ceiling_180.x), -1.0, 0.001, "Yaw=180 on ceiling should invert local X."
+	)
+
+	var zero_fb: Basis = MolotokGridMath.compute_surface_aligned_basis(Vector3.ZERO, 0.0)
+	_assert_orthonormal_basis_with_up(zero_fb, Vector3.UP, "Zero normal fallback")
+
+
+## Verifies merged world AABB calculation, top-level filtering, align toggle, and floor drop.
+func test_placer_world_aabb_and_floor_drop() -> void:
+	var placer: MolotokPlacer = MolotokPlacer.new()
+	assert_false(
+		placer.is_align_to_surface_normal_enabled(),
+		"Surface-normal alignment should default to false."
+	)
+	placer.set_align_to_surface_normal(true)
+	assert_true(
+		placer.is_align_to_surface_normal_enabled(),
+		"set_align_to_surface_normal(true) should enable alignment."
+	)
+	placer.set_align_to_surface_normal(false)
+
+	var scene_root: Node3D = Node3D.new()
+	add_child_autofree(scene_root)
+
+	# Static floor slab whose top surface sits at y = 0.0 (from x=-10..10, z=-10..10)
+	var floor_body: StaticBody3D = StaticBody3D.new()
+	floor_body.position = Vector3(0.0, -0.5, 0.0)
+	var floor_col: CollisionShape3D = CollisionShape3D.new()
+	var floor_box: BoxShape3D = BoxShape3D.new()
+	floor_box.size = Vector3(20.0, 1.0, 20.0)
+	floor_col.shape = floor_box
+	floor_body.add_child(floor_col)
+	scene_root.add_child(floor_body)
+
+	# Compound prop with two offset visual meshes and its own StaticBody3D collider
+	var prop_root: Node3D = Node3D.new()
+	prop_root.position = Vector3(2.0, 5.0, -1.0)
+	var upper_mesh: MeshInstance3D = MeshInstance3D.new()
+	var upper_box: BoxMesh = BoxMesh.new()
+	upper_box.size = Vector3(1.0, 2.0, 1.0)
+	upper_mesh.mesh = upper_box
+	upper_mesh.position = Vector3(0.0, 1.0, 0.0)
+	prop_root.add_child(upper_mesh)
+
+	var lower_mesh: MeshInstance3D = MeshInstance3D.new()
+	var lower_box: BoxMesh = BoxMesh.new()
+	lower_box.size = Vector3(2.0, 1.0, 2.0)
+	lower_mesh.mesh = lower_box
+	lower_mesh.position = Vector3(0.0, -1.0, 0.0)
+	prop_root.add_child(lower_mesh)
+
+	var prop_body: StaticBody3D = StaticBody3D.new()
+	var prop_col: CollisionShape3D = CollisionShape3D.new()
+	var prop_shape: BoxShape3D = BoxShape3D.new()
+	prop_shape.size = Vector3(2.0, 3.0, 2.0)
+	prop_col.shape = prop_shape
+	prop_body.add_child(prop_col)
+	prop_root.add_child(prop_body)
+	scene_root.add_child(prop_root)
+
+	# Verify merged world AABB bottom: lower_mesh spans y=[-1.5, -0.5] local -> [3.5, 4.5] world
+	var aabb_info: Dictionary = MolotokPlacer.compute_world_aabb(prop_root)
+	assert_true(aabb_info.get("valid", false), "Compound prop should report valid world AABB.")
+	var world_aabb: AABB = aabb_info.get("aabb", AABB()) as AABB
+	assert_almost_eq(
+		world_aabb.position.y,
+		3.5,
+		0.001,
+		"Merged world AABB bottom should be at y=3.5 (5.0 - 1.5)."
+	)
+	assert_almost_eq(
+		world_aabb.position.y + world_aabb.size.y,
+		7.0,
+		0.001,
+		"Merged world AABB top should be at y=7.0 (5.0 + 2.0)."
+	)
+
+	# Node without VisualInstance3D children should report invalid AABB and fall back to position
+	var empty_node: Node3D = Node3D.new()
+	empty_node.position = Vector3(-2.0, 3.0, 1.0)
+	scene_root.add_child(empty_node)
+	var empty_aabb: Dictionary = MolotokPlacer.compute_world_aabb(empty_node)
+	assert_false(
+		empty_aabb.get("valid", true), "Node with no VisualInstance3D should report valid=false."
+	)
+
+	# Node outside floor bounds (no surface below)
+	var floating_node: Node3D = Node3D.new()
+	floating_node.position = Vector3(50.0, 4.0, 50.0)
+	scene_root.add_child(floating_node)
+
+	# Verify top-level filter drops child when ancestor is also selected
+	var filtered: Array[Node3D] = MolotokPlacer.filter_top_level_nodes(
+		[prop_root, lower_mesh, empty_node]
+	)
+	assert_eq(filtered.size(), 2, "Selected descendant should be excluded when ancestor selected.")
+	assert_has(filtered, prop_root, "Top-level prop_root should remain.")
+	assert_has(filtered, empty_node, "Independent empty_node should remain.")
+
+	# Wait for physics server to register StaticBody3D colliders
+	await wait_physics_frames(2)
+
+	var world: World3D = scene_root.get_world_3d()
+	var dropped: int = placer.drop_nodes_to_floor(
+		[prop_root, lower_mesh, empty_node, floating_node], world, null
+	)
+	assert_eq(dropped, 2, "Only prop_root and empty_node have a floor surface below.")
+	assert_almost_eq(
+		prop_root.global_position.y,
+		1.5,
+		0.01,
+		"prop_root should drop by 3.5m so its AABB bottom rests on y=0.0."
+	)
+	assert_almost_eq(
+		empty_node.global_position.y,
+		0.0,
+		0.01,
+		"empty_node without visuals should drop its origin onto y=0.0."
+	)
+	assert_almost_eq(
+		floating_node.global_position.y,
+		4.0,
+		0.001,
+		"floating_node with no surface below should remain unchanged."
+	)
+
+
+## Asserts [param basis] is right-handed orthonormal with +Y aligned to [param expected_up].
+func _assert_orthonormal_basis_with_up(basis: Basis, expected_up: Vector3, label: String) -> void:
+	assert_almost_eq(basis.determinant(), 1.0, 0.001, "%s determinant must be +1." % label)
+	assert_almost_eq(basis.x.length(), 1.0, 0.001, "%s X axis must be unit length." % label)
+	assert_almost_eq(basis.y.length(), 1.0, 0.001, "%s Y axis must be unit length." % label)
+	assert_almost_eq(basis.z.length(), 1.0, 0.001, "%s Z axis must be unit length." % label)
+	assert_almost_eq(basis.x.dot(basis.y), 0.0, 0.001, "%s X and Y must be orthogonal." % label)
+	assert_almost_eq(basis.y.dot(basis.z), 0.0, 0.001, "%s Y and Z must be orthogonal." % label)
+	assert_almost_eq(basis.z.dot(basis.x), 0.0, 0.001, "%s Z and X must be orthogonal." % label)
+	assert_gt(
+		basis.y.dot(expected_up.normalized()),
+		0.999,
+		"%s +Y axis must align with surface normal." % label
+	)
 
 
 ## Asserts all CollisionShape3D children on [param body] are ConvexPolygonShape3D only.

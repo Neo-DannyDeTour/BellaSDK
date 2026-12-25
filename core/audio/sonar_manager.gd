@@ -9,7 +9,7 @@ signal on_scan_completed(targets_found: int)
 const MAX_AUDIO_PLAYERS: int = 16
 
 ## Dedicated audio bus name for accessibility sound effects.
-const SFX_BUS_NAME: StringName = &"AccesibilitySFX"
+const SFX_BUS_NAME: StringName = &"AccessibilitySFX"
 
 ## Minimum spatial distance squared (1.0m) to filter duplicate level instances.
 const SPATIAL_DEDUPLICATION_THRESHOLD_SQ: float = 1.0
@@ -116,6 +116,7 @@ func trigger_sonar(origin_node: Node3D) -> void:
 	if tree == null:
 		return
 
+	var scan_radius_sq: float = scan_radius * scan_radius
 	var candidate_nodes: Array[Node3D] = AudioTargetScanner.collect_targets(
 		tree,
 		origin_node,
@@ -123,24 +124,25 @@ func trigger_sonar(origin_node: Node3D) -> void:
 		query_groups,
 		SPATIAL_DEDUPLICATION_THRESHOLD_SQ,
 		Callable(),
-		false
+		false,
+		origin_pos,
+		scan_radius_sq
 	)
 
-	var scan_radius_sq: float = scan_radius * scan_radius
 	var targets_to_ping: Array[Dictionary] = []
 	for target_3d: Node3D in candidate_nodes:
 		var dist_sq: float = origin_pos.distance_squared_to(target_3d.global_position)
-		if dist_sq <= scan_radius_sq:
-			var priority: int = _get_target_priority(target_3d)
-			var is_occluded: bool = _check_occlusion(space_state, origin_pos, target_3d)
-			targets_to_ping.append(
+		var priority: int = _get_target_priority(target_3d)
+		(
+			targets_to_ping
+			. append(
 				{
 					"node": target_3d,
 					"distance_sq": dist_sq,
 					"priority": priority,
-					"is_occluded": is_occluded
 				}
 			)
+		)
 
 	targets_to_ping.sort_custom(
 		func(a: Dictionary, b: Dictionary) -> bool:
@@ -157,7 +159,9 @@ func trigger_sonar(origin_node: Node3D) -> void:
 			return dist_a < dist_b
 	)
 
-	if targets_to_ping.size() > max_audible_targets:
+	if max_audible_targets <= 0:
+		targets_to_ping.clear()
+	elif targets_to_ping.size() > max_audible_targets:
 		targets_to_ping = targets_to_ping.slice(0, max_audible_targets)
 
 	targets_to_ping.sort_custom(
@@ -176,8 +180,11 @@ func trigger_sonar(origin_node: Node3D) -> void:
 		var raw_dist_sq: Variant = target_data.get("distance_sq", 0.0)
 		var dist_sq: float = raw_dist_sq if raw_dist_sq is float else 0.0
 		var distance: float = sqrt(dist_sq)
-		var raw_occluded: Variant = target_data.get("is_occluded", false)
-		var is_occluded: bool = raw_occluded if raw_occluded is bool else false
+		var is_occluded: bool = (
+			_check_occlusion(space_state, origin_pos, target_node)
+			if is_instance_valid(target_node)
+			else false
+		)
 		var natural_delay: float = distance / wave_speed
 		var scheduled_delay: float = maxf(natural_delay, last_scheduled_time + min_cue_separation)
 		last_scheduled_time = scheduled_delay
@@ -197,11 +204,7 @@ func trigger_sonar(origin_node: Node3D) -> void:
 ## Configures local ping player and resolves accessibility audio bus routing.
 func _setup_audio_nodes() -> void:
 	print("SonarManager: Configuring audio bus routing.")
-	var resolved_bus: StringName = SFX_BUS_NAME
-	if AudioServer.get_bus_index(resolved_bus) == -1:
-		resolved_bus = &"AccessibilitySFX"
-		if AudioServer.get_bus_index(resolved_bus) == -1:
-			resolved_bus = &"Master"
+	var resolved_bus: StringName = _resolve_sfx_bus()
 
 	if not is_instance_valid(_local_ping_player):
 		_local_ping_player = AudioStreamPlayer.new()
@@ -211,6 +214,13 @@ func _setup_audio_nodes() -> void:
 	_local_ping_player.bus = resolved_bus
 	if ping_emitter_sound != null:
 		_local_ping_player.stream = ping_emitter_sound
+
+
+## Resolves the accessibility SFX audio bus, falling back to Master if absent.
+func _resolve_sfx_bus() -> StringName:
+	if AudioServer.get_bus_index(SFX_BUS_NAME) != -1:
+		return SFX_BUS_NAME
+	return &"Master"
 
 
 ## Calculates integer priority rank for audio filtering.
@@ -260,11 +270,7 @@ func _play_target_echo(
 	if stream_to_play == null:
 		return
 
-	var resolved_bus: StringName = SFX_BUS_NAME
-	if AudioServer.get_bus_index(resolved_bus) == -1:
-		resolved_bus = &"AccessibilitySFX"
-		if AudioServer.get_bus_index(resolved_bus) == -1:
-			resolved_bus = &"Master"
+	var resolved_bus: StringName = _resolve_sfx_bus()
 
 	var player_3d: AudioStreamPlayer3D = AudioPool.get_pooled_player_3d()
 	if not is_instance_valid(player_3d):
