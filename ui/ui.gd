@@ -20,6 +20,9 @@ const ACTION_DEBUG_MENU: StringName = &"debug_menu"
 ## Tracks whether the user interface is currently hidden for clean screenshots.
 var is_ui_hidden: bool = false
 
+## Tracks whether the render diagnostics panel is currently open.
+var _is_diagnostics_open: bool = false
+
 ## Security variable: Indicates if debug commands are allowed via input or events.
 var is_debug_allowed: bool = OS.has_feature("debug")
 
@@ -60,6 +63,7 @@ func _ready() -> void:
 		frame_graph.hide()
 
 	_connect_signals()
+	_refresh_debug_toggle_labels()
 	_check_if_testbed.call_deferred()
 
 
@@ -158,6 +162,33 @@ func _on_player_healed(amount: int) -> void:
 		screen_effects.trigger_heal_effect()
 
 
+## Refreshes localized debug button labels owned by [UIController] on locale change.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_debug_toggle_labels()
+
+
+## Synchronizes localized toggle labels on [member debug_overlay] buttons.
+func _refresh_debug_toggle_labels() -> void:
+	if not is_instance_valid(debug_overlay):
+		return
+	if is_instance_valid(debug_overlay.hide_ui_button):
+		var hide_text: String = tr("Show UI") if is_ui_hidden else tr("Hide UI")
+		debug_overlay.hide_ui_button.text = hide_text
+		debug_overlay.hide_ui_button.tooltip_text = hide_text
+	if is_instance_valid(debug_overlay.metrics_button):
+		var metrics_open: bool = is_instance_valid(metrics_panel) and metrics_panel.visible
+		var metrics_text: String = tr("Metrics ON") if metrics_open else tr("Metrics OFF")
+		debug_overlay.metrics_button.text = metrics_text
+		debug_overlay.metrics_button.tooltip_text = metrics_text
+	if is_instance_valid(debug_overlay.render_diagnostic_button):
+		var diag_text: String = (
+			tr("Diagnostics ON") if _is_diagnostics_open else tr("Render Diagnostics")
+		)
+		debug_overlay.render_diagnostic_button.text = diag_text
+		debug_overlay.render_diagnostic_button.tooltip_text = diag_text
+
+
 ## Toggles gameplay HUD visibility for clean screenshots or immersion.
 func _toggle_ui_elements() -> void:
 	is_ui_hidden = !is_ui_hidden
@@ -172,7 +203,9 @@ func _toggle_ui_elements() -> void:
 		screen_effects.visible = visibility
 
 	if is_instance_valid(debug_overlay) and is_instance_valid(debug_overlay.hide_ui_button):
-		debug_overlay.hide_ui_button.text = "Show UI" if is_ui_hidden else "Hide UI"
+		var hide_text: String = tr("Show UI") if is_ui_hidden else tr("Hide UI")
+		debug_overlay.hide_ui_button.text = hide_text
+		debug_overlay.hide_ui_button.tooltip_text = hide_text
 
 
 ## Toggles metrics panel and frame graph visibility.
@@ -185,9 +218,11 @@ func _toggle_metrics_panel() -> void:
 			frame_graph.visible = metrics_panel.visible
 
 		if is_instance_valid(debug_overlay) and is_instance_valid(debug_overlay.metrics_button):
-			debug_overlay.metrics_button.text = (
-				"Metrics ON" if metrics_panel.visible else "Metrics OFF"
+			var metrics_text: String = (
+				tr("Metrics ON") if metrics_panel.visible else tr("Metrics OFF")
 			)
+			debug_overlay.metrics_button.text = metrics_text
+			debug_overlay.metrics_button.tooltip_text = metrics_text
 
 
 ## Toggles the render diagnostics panel visibility.
@@ -195,14 +230,16 @@ func _toggle_diagnostics_panel() -> void:
 	print("UIController: Toggling diagnostics panel.")
 	if is_instance_valid(diagnostics_panel) and diagnostics_panel.has_method(&"toggle_window"):
 		var toggle_result: Variant = diagnostics_panel.call(&"toggle_window")
-		var is_open: bool = toggle_result == true
+		_is_diagnostics_open = toggle_result == true
 		if (
 			is_instance_valid(debug_overlay)
 			and is_instance_valid(debug_overlay.render_diagnostic_button)
 		):
-			debug_overlay.render_diagnostic_button.text = (
-				"Diagnostics ON" if is_open else "Render Diagnostics"
+			var diag_text: String = (
+				tr("Diagnostics ON") if _is_diagnostics_open else tr("Render Diagnostics")
 			)
+			debug_overlay.render_diagnostic_button.text = diag_text
+			debug_overlay.render_diagnostic_button.tooltip_text = diag_text
 
 
 ## Checks if current scene is a testbed or visual test level to show metrics.
