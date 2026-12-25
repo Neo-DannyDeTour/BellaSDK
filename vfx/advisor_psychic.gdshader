@@ -1,6 +1,6 @@
 shader_type canvas_item;
 
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform float intensity : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 center_uv = vec2(0.5, 0.5);
 uniform float blur_strength : hint_range(0.0, 0.25) = 0.08;

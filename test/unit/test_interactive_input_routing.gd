@@ -12,6 +12,11 @@ func before_each() -> void:
 	if is_instance_valid(UIFocusManager):
 		UIFocusManager.clear_history()
 		UIFocusManager.set_input_modality(UIFocusManager.InputModality.MOUSE)
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp):
+		var focus_owner: Control = vp.gui_get_focus_owner()
+		if is_instance_valid(focus_owner):
+			focus_owner.release_focus()
 
 
 ## Cleans up shared focus history after each test.
@@ -250,7 +255,10 @@ func test_circle_timing_keypad_remapped_actions_gamepad_and_prompts() -> void:
 	circle_ui.active_key = "W"
 	circle_ui.current_radius = circle_ui.target_radius
 	circle_ui._refresh_prompt_display()
-	assert_true(circle_ui.prompt_label.visible, "Gamepad prompt must fall back to text label.")
+	assert_true(circle_ui.prompt_icon.visible, "Gamepad prompt must display procedural badge icon.")
+	assert_not_null(
+		circle_ui.prompt_icon.texture, "Gamepad prompt icon must have a procedural badge texture."
+	)
 	assert_eq(circle_ui.prompt_label.text, "L-Stick Up", "Gamepad prompt must show L-Stick Up.")
 
 	# Analog stick edge detection: first deflection triggers hit, held deflection does not double-fire

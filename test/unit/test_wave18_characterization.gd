@@ -33,7 +33,7 @@ func test_keycard_system_contracts() -> void:
 func test_sonar_manager_contracts() -> void:
 	assert_true(SonarManager.has_signal(&"on_scan_completed"))
 	assert_eq(SonarManager.get(&"MAX_AUDIO_PLAYERS"), 16)
-	assert_eq(SonarManager.get(&"SFX_BUS_NAME"), &"AccesibilitySFX")
+	assert_eq(SonarManager.get(&"SFX_BUS_NAME"), &"AccessibilitySFX")
 	assert_almost_eq(float(SonarManager.get(&"SPATIAL_DEDUPLICATION_THRESHOLD_SQ")), 1.0, 0.001)
 	assert_almost_eq(float(SonarManager.get(&"scan_radius")), 25.0, 0.001)
 	assert_almost_eq(float(SonarManager.get(&"wave_speed")), 40.0, 0.001)

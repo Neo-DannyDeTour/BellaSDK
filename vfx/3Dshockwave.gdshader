@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 uniform float distortion_strength : hint_range(0.0, 1.0) = 0.1;
 uniform float rim_power : hint_range(0.1, 10.0) = 3.0;
 

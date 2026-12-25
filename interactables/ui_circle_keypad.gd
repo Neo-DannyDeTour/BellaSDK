@@ -209,6 +209,9 @@ func _refresh_prompt_display() -> void:
 			action_name, prefer_gamepad, active_key
 		)
 
+	if is_instance_valid(prompt_label):
+		prompt_label.text = fallback_label
+
 	if found_tex != null:
 		if is_instance_valid(prompt_icon):
 			prompt_icon.texture = found_tex
@@ -217,7 +220,6 @@ func _refresh_prompt_display() -> void:
 			prompt_label.visible = false
 	else:
 		if is_instance_valid(prompt_label):
-			prompt_label.text = fallback_label
 			prompt_label.visible = true
 		if is_instance_valid(prompt_icon):
 			prompt_icon.visible = false
