@@ -795,6 +795,7 @@ size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
 
 [node name="VibrationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1895783728]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Vibration"
@@ -804,11 +805,13 @@ autowrap_mode = 3
 
 [node name="VibrationLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1595979355]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="VibrationSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1962313817]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
