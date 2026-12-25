@@ -214,14 +214,14 @@ godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/Bell
 Large and WIP assets listed in `.gitignore` are excluded from the repository. On a clean checkout without those local assets, generate minimal stubs strictly for `.gitignore`-matched paths, then build the `.godot` import and class cache:
 
 ```bash
-# Create stub files strictly for missing .gitignore-matched assets
-python3 .github/scripts/create_excluded_asset_stubs.py
+# Create stub files for missing .gitignore-matched assets and unresolved LFS pointers
+python3 tools/scripts/setup_assets.py --mode stubs
 
 # Import assets and build the .godot class cache
 godot --headless --import
 ```
 
-> **Note:** `create_excluded_asset_stubs.py` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked.
+> **Note:** `tools/scripts/setup_assets.py --mode stubs` intentionally skips missing tracked (non-ignored) `.tscn`, `.tres`, and `.gd` files so real broken references are caught rather than masked, and marks stubbed tracked LFS pointers with `--skip-worktree` (reversible via `--mode reset`).
 
 ## 9. Asset Integrity & Orphan Node Leak Validation (CI: `code-quality.yml` -> `validate-assets-and-leaks`)
 
