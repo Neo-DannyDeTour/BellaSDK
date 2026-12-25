@@ -122,7 +122,7 @@ func test_active_device_tracking_and_signal() -> void:
 	var recorded: Array[Array] = []
 	var listener: Callable = func(device_type: int, joypad_id: int) -> void:
 		recorded.append([device_type, joypad_id])
-	_input_helper.connect(&"active_device_changed", listener)
+	Signal(_input_helper, &"active_device_changed").connect(listener)
 
 	assert_false(
 		bool(_input_helper.call(&"is_gamepad_active")),
@@ -178,7 +178,7 @@ func test_active_device_tracking_and_signal() -> void:
 	assert_false(bool(_input_helper.call(&"is_gamepad_active")))
 	assert_eq(recorded.size(), 4)
 
-	_input_helper.disconnect(&"active_device_changed", listener)
+	Signal(_input_helper, &"active_device_changed").disconnect(listener)
 
 
 ## Verifies get_primary_action_event() and get_action_key_label() follow the active input device.
@@ -407,8 +407,8 @@ func test_classify_controller_name_families() -> void:
 ## Verifies controller_family_changed emits only when the active family changes.
 func test_controller_family_changed_signal() -> void:
 	var received: Array[String] = []
-	_input_helper.connect(
-		&"controller_family_changed", func(fam: String) -> void: received.append(fam)
+	Signal(_input_helper, &"controller_family_changed").connect(
+		func(fam: String) -> void: received.append(fam)
 	)
 
 	_input_helper.call("set_controller_family", "xbox")

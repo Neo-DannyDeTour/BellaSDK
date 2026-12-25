@@ -1,6 +1,6 @@
 """Procedural Heavy Cast-Iron Wood Stove (0.92m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-29_18-24.png:
+Matches reference hl2_refs/2026-10-29_18-24.png:
 - 4 splayed stubby cast-iron feet grounded at min_y = 0
 - Stepped base apron, riveted cast-iron firebox box, overhanging top stove plate + twin side wire handles
 - Front arched/domed firebox door with hinges & latch bar + lower slotted ash draft vent
@@ -29,7 +29,7 @@ CFG: dict = {
     "node_name": "CastIronWoodStove",
     "mat_name": "M_CastIronWoodStove",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-29_18-24.png",
+    "ref_image": "hl2_refs/2026-10-29_18-24.png",
     "tri_budget": 1600,
     "body": "static",
     "seed": 29182,

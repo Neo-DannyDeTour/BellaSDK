@@ -639,12 +639,12 @@ func _configure_display_revert_dialog() -> void:
 ## Connects staged display signals from Video and Accessibility panels and [GraphicsManager].
 func _connect_staged_display_signals() -> void:
 	if is_instance_valid(video_panel) and video_panel.has_signal(&"staged_display_changed"):
-		video_panel.connect(&"staged_display_changed", _on_staged_display_changed)
+		Signal(video_panel, &"staged_display_changed").connect(_on_staged_display_changed)
 	if (
 		is_instance_valid(accessibility_panel)
 		and accessibility_panel.has_signal(&"staged_display_changed")
 	):
-		accessibility_panel.connect(&"staged_display_changed", _on_staged_display_changed)
+		Signal(accessibility_panel, &"staged_display_changed").connect(_on_staged_display_changed)
 
 	if is_instance_valid(GraphicsManager):
 		if not GraphicsManager.display_revert_started.is_connected(_on_display_revert_started):

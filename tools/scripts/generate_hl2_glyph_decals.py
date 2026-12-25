@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -12,9 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 FONT_PATH = Path("/usr/share/fonts/truetype/noto/NotoSans-CondensedExtraBold.ttf")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_BASE = REPO_ROOT / "assets" / "decals" / "signage"
-QA_SHEET_PATH = Path(
-    "/home/dkd/.gemini/antigravity/brain/6efed11c-caeb-4068-ba9a-a4adccb4b7e9/scratch/qa_glyphs_sheet.png"
-)
+DEFAULT_QA_SHEET_PATH = Path(tempfile.gettempdir()) / "bella_qa_glyphs_sheet.png"
 
 CANVAS_SIZE = 512
 BORDER_MARGIN = 20  # >= 16px transparent margin on all 4 sides
@@ -198,7 +198,7 @@ def generate_sector_04_stencil() -> Path:
     return out_path
 
 
-def build_qa_sheet(entries: list[tuple[str, Path]], sector_path: Path) -> None:
+def build_qa_sheet(entries: list[tuple[str, Path]], sector_path: Path, qa_sheet_path: Path) -> None:
     """Render dark-concrete contact sheet for visual verification."""
     cols = 10
     cell = 136
@@ -230,11 +230,26 @@ def build_qa_sheet(entries: list[tuple[str, Path]], sector_path: Path) -> None:
     draw.rectangle([20, sy, 20 + sec_w, sy + sec_h], outline=(76, 80, 84), width=1)
     bg.paste(sec_resized, (20, sy), sec_resized)
 
-    QA_SHEET_PATH.parent.mkdir(parents=True, exist_ok=True)
-    bg.save(QA_SHEET_PATH, "PNG")
+    qa_sheet_path.parent.mkdir(parents=True, exist_ok=True)
+    bg.save(qa_sheet_path, "PNG")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Generate HL2:EP1-style weathered glyph decals and СЕКТОР 04 stencil."
+    )
+    parser.add_argument(
+        "--qa-sheet",
+        type=Path,
+        default=DEFAULT_QA_SHEET_PATH,
+        help=f"Path to write the QA contact sheet PNG (default: {DEFAULT_QA_SHEET_PATH}).",
+    )
+    return parser.parse_args()
 
 
 def main() -> None:
+    args = parse_args()
+    qa_sheet_path = args.qa_sheet.expanduser().resolve()
     font = ImageFont.truetype(str(FONT_PATH), FONT_SIZE)
     _, base_y = _compute_anchor_origin(font)
 
@@ -256,8 +271,8 @@ def main() -> None:
             qa_entries.append((f"{prefix}{ch}", out_path))
 
     sector_path = generate_sector_04_stencil()
-    build_qa_sheet(qa_entries, sector_path)
-    print(f"Generated {len(qa_entries)} glyphs + {sector_path.name}; QA sheet -> {QA_SHEET_PATH}")
+    build_qa_sheet(qa_entries, sector_path, qa_sheet_path)
+    print(f"Generated {len(qa_entries)} glyphs + {sector_path.name}; QA sheet -> {qa_sheet_path}")
 
 
 if __name__ == "__main__":

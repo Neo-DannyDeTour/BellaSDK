@@ -97,11 +97,17 @@ jobs:
       - name: Verify No Redundant Autoload Signal Guards
         run: python3 tools/scripts/check_autoload_signal_guards.py
 
+      - name: Verify Typed Godot 4 Signal API Usage
+        run: python3 tools/scripts/check_typed_signals.py
+
       - name: Verify UI Translation Key Coverage
         run: python3 tools/scripts/check_ui_translations.py
 
       - name: Run UI Translation Checker Unit Tests
         run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_ui_translations.py" -v
+
+      - name: Verify Tools Portability (No Hardcoded Author Paths)
+        run: python3 tools/scripts/check_tools_portability.py
 
       - name: Audit Main Branch Protection Ruleset
         run: |

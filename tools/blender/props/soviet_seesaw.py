@@ -1,6 +1,6 @@
 """Procedural Soviet Courtyard Seesaw with Separate Base & Pivoting Plank (0.78m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-29_1.png:
+Matches reference hl2_refs/2026-10-30_18-29_1.png:
 - SeesawBase: grounded tubular steel A-frame fulcrum legs (min_y = 0) + horizontal pivot axle + collars
 - SeesawPlank: pivot centered on fulcrum axle (0, 0.56, 0 in Godot), weathered pine plank with
   tapered/beveled ends, rusty under-plank saddle bracket, and twin tubular steel U-handles
@@ -39,7 +39,7 @@ TEX_DIR: Path = ASSET_DIR / "textures"
 GLB_PATH: Path = ASSET_DIR / f"{PROP_SLUG}.glb"
 TRES_PATH: Path = ASSET_DIR / f"{PROP_SLUG}.tres"
 MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-29_1.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-29_1.png"
 
 MAT_WOOD: Path = REPO_ROOT / "assets" / "materials" / "roof_truss_timber" / "textures"
 MAT_RUST: Path = REPO_ROOT / "assets" / "materials" / "rusted_steel" / "textures"
