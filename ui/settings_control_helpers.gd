@@ -2,6 +2,9 @@
 class_name SettingsControlHelpers
 extends RefCounted
 
+## Metadata key storing localization keys for registered modal dialogs.
+const MODAL_LOCALIZATION_META: StringName = &"_localized_modal_keys"
+
 
 ## Retrieves the active [CameraController] node from the player group safely.
 static func get_camera_controller(tree: SceneTree) -> CameraController:
@@ -184,18 +187,19 @@ static func bind_shared_input_controls(
 			if is_instance_valid(Events):
 				Events.aim_assist_amount_changed.emit(val)
 	)
-	SettingsSliderBinder.bind_slider(
-		vib_slider,
-		vib_input,
-		SettingsSchema.KEY_VIBRATION_STRENGTH,
-		0.0,
-		2.0,
-		commit_mode,
-		SettingsSchema.SECTION_GAMEPLAY,
-		false,
-		0.0,
-		func(val: float) -> void: apply_vibration_strength(tree, val, true)
-	)
+	if is_instance_valid(vib_slider) and vib_slider.visible:
+		SettingsSliderBinder.bind_slider(
+			vib_slider,
+			vib_input,
+			SettingsSchema.KEY_VIBRATION_STRENGTH,
+			0.0,
+			2.0,
+			commit_mode,
+			SettingsSchema.SECTION_GAMEPLAY,
+			false,
+			0.0,
+			func(val: float) -> void: apply_vibration_strength(tree, val, true)
+		)
 
 	if is_instance_valid(invert_y_toggle):
 		invert_y_toggle.toggled.connect(
@@ -297,16 +301,25 @@ static func load_shared_input_controls(
 		default_aim_assist_amount,
 		SettingsSchema.SECTION_GAMEPLAY
 	)
-	SettingsSliderBinder.load_slider(
-		vib_slider,
-		vib_input,
-		SettingsSchema.KEY_VIBRATION_STRENGTH,
-		default_vibration,
-		SettingsSchema.SECTION_GAMEPLAY
-	)
-	apply_vibration_strength(
-		tree, vib_slider.value if is_instance_valid(vib_slider) else default_vibration, false
-	)
+	if is_instance_valid(vib_slider) and vib_slider.visible:
+		SettingsSliderBinder.load_slider(
+			vib_slider,
+			vib_input,
+			SettingsSchema.KEY_VIBRATION_STRENGTH,
+			default_vibration,
+			SettingsSchema.SECTION_GAMEPLAY
+		)
+		apply_vibration_strength(tree, vib_slider.value, false)
+	else:
+		apply_vibration_strength(
+			tree,
+			GlobalSettings.get_setting_float(
+				SettingsSchema.SECTION_GAMEPLAY,
+				SettingsSchema.KEY_VIBRATION_STRENGTH,
+				default_vibration
+			),
+			false
+		)
 	apply_mouse_sensitivity(
 		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens
 	)
@@ -491,3 +504,109 @@ static func fit_header_tab_typography(
 	if is_instance_valid(search_edit):
 		search_edit.add_theme_font_size_override(&"font_size", mini(chosen_size, 22))
 	return chosen_size
+
+
+## Registers translation keys on [param dialog] and immediately applies localized text.
+static func register_localized_modal(
+	dialog: AcceptDialog,
+	title_key: String,
+	ok_key: String,
+	cancel_key: String = "",
+	body_key: String = "",
+	custom_buttons: Array[Dictionary] = []
+) -> void:
+	if not is_instance_valid(dialog):
+		return
+	var meta: Dictionary = {
+		"title": title_key,
+		"ok": ok_key,
+		"cancel": cancel_key,
+		"body": body_key,
+		"body_args": [],
+		"custom_buttons": custom_buttons.duplicate(),
+	}
+	dialog.set_meta(MODAL_LOCALIZATION_META, meta)
+	refresh_localized_modal(dialog)
+
+
+## Updates the stored title translation key on a registered modal dialog and refreshes it.
+static func set_localized_modal_title_key(dialog: AcceptDialog, title_key: String) -> void:
+	if not is_instance_valid(dialog):
+		return
+	var raw_meta: Variant = (
+		dialog.get_meta(MODAL_LOCALIZATION_META) if dialog.has_meta(MODAL_LOCALIZATION_META) else {}
+	)
+	var meta: Dictionary = raw_meta if raw_meta is Dictionary else {}
+	meta["title"] = title_key
+	dialog.set_meta(MODAL_LOCALIZATION_META, meta)
+	refresh_localized_modal(dialog)
+
+
+## Updates the stored body translation key and optional format args on a registered modal dialog.
+static func set_localized_modal_body(
+	dialog: AcceptDialog, body_key: String, format_args: Array = []
+) -> void:
+	if not is_instance_valid(dialog):
+		return
+	var raw_meta: Variant = (
+		dialog.get_meta(MODAL_LOCALIZATION_META) if dialog.has_meta(MODAL_LOCALIZATION_META) else {}
+	)
+	var meta: Dictionary = raw_meta if raw_meta is Dictionary else {}
+	meta["body"] = body_key
+	meta["body_args"] = format_args.duplicate()
+	dialog.set_meta(MODAL_LOCALIZATION_META, meta)
+	refresh_localized_modal(dialog)
+
+
+## Reapplies tr() to title, OK, cancel, body, and custom buttons for a registered modal dialog.
+static func refresh_localized_modal(dialog: AcceptDialog) -> void:
+	if not is_instance_valid(dialog) or not dialog.has_meta(MODAL_LOCALIZATION_META):
+		return
+	var raw_meta: Variant = dialog.get_meta(MODAL_LOCALIZATION_META)
+	if not (raw_meta is Dictionary):
+		return
+	var meta: Dictionary = raw_meta
+
+	var title_key: String = str(meta.get("title", ""))
+	if not title_key.is_empty():
+		dialog.title = dialog.tr(title_key)
+
+	var ok_key: String = str(meta.get("ok", ""))
+	if not ok_key.is_empty():
+		dialog.ok_button_text = dialog.tr(ok_key)
+
+	if dialog is ConfirmationDialog:
+		var cancel_key: String = str(meta.get("cancel", ""))
+		if not cancel_key.is_empty():
+			(dialog as ConfirmationDialog).cancel_button_text = dialog.tr(cancel_key)
+
+	var body_key: String = str(meta.get("body", ""))
+	if not body_key.is_empty():
+		var translated_body: String = dialog.tr(body_key)
+		var raw_args: Variant = meta.get("body_args", [])
+		if raw_args is Array:
+			var args_arr: Array = raw_args
+			if not args_arr.is_empty():
+				dialog.dialog_text = translated_body % args_arr
+			else:
+				dialog.dialog_text = translated_body
+		else:
+			dialog.dialog_text = translated_body
+
+	var raw_buttons: Variant = meta.get("custom_buttons", [])
+	if raw_buttons is Array:
+		var buttons_arr: Array = raw_buttons
+		for entry_val: Variant in buttons_arr:
+			if not (entry_val is Dictionary):
+				continue
+			var entry: Dictionary = entry_val
+			var btn_val: Variant = entry.get("button", null)
+			var key_str: String = str(entry.get("key", ""))
+			if btn_val is Button and is_instance_valid(btn_val) and not key_str.is_empty():
+				(btn_val as Button).text = dialog.tr(key_str)
+
+
+## Refreshes an array of registered modal dialogs on locale change.
+static func refresh_localized_modals(dialogs: Array[AcceptDialog]) -> void:
+	for dialog: AcceptDialog in dialogs:
+		refresh_localized_modal(dialog)
