@@ -475,7 +475,11 @@ func _apply_boot_settings() -> void:
 	SettingsBootApplier.apply_audio_settings(config)
 
 	if is_instance_valid(Events):
-		var saved_font_idx: int = get_setting_int("Settings", "font_mode", 0)
+		var saved_font_idx: int = get_setting_int(
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FONT_MODE,
+			SettingsSchema.DEFAULT_FONT_MODE
+		)
 		if saved_font_idx >= 0 and saved_font_idx < FONT_REGISTRY.size():
 			var font_id: String = str(FONT_REGISTRY[saved_font_idx].get("id", ""))
 			Events.font_changed.emit(font_id)
