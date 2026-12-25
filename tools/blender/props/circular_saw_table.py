@@ -1,8 +1,8 @@
 """Procedural Workshop Circular Saw Table (0.85m H, 2 separate GLB objects).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-11-05_19-28_2.png (weathered timber/steel sawbench frame)
-- /home/dkd/Downloads/hl2_refs/2026-11-05_19-27_2.png (toothed rusted circular steel sawblade)
+- hl2_refs/2026-11-05_19-28_2.png (weathered timber/steel sawbench frame)
+- hl2_refs/2026-11-05_19-27_2.png (toothed rusted circular steel sawblade)
 
 Separate GLB objects:
 - SawTableBase: grounded frame, slotted timber deck, steel throat plate, arbor cradle, motor & switch
@@ -40,8 +40,8 @@ TEX_DIR: Path = ASSET_DIR / "textures"
 GLB_PATH: Path = ASSET_DIR / f"{PROP_SLUG}.glb"
 TRES_PATH: Path = ASSET_DIR / f"{PROP_SLUG}.tres"
 MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-11-05_19-28_2.png"
-REF_BLADE: str = "/home/dkd/Downloads/hl2_refs/2026-11-05_19-27_2.png"
+REF_IMAGE: str = "hl2_refs/2026-11-05_19-28_2.png"
+REF_BLADE: str = "hl2_refs/2026-11-05_19-27_2.png"
 
 MAT_WOOD: Path = REPO_ROOT / "assets" / "materials" / "weathered_deck_planks" / "textures"
 MAT_RUST: Path = REPO_ROOT / "assets" / "materials" / "rusted_steel" / "textures"

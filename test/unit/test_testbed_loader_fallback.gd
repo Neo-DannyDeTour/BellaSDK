@@ -74,6 +74,47 @@ func test_has_full_production_assets_false_when_sentinel_in_stub_ledger() -> voi
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ledger_path))
 
 
+## Verifies dummy stub payloads return false even when no stub ledger exists on disk.
+func test_has_full_production_assets_false_for_dummy_stub_payload_without_ledger() -> void:
+	var missing_ledger: String = "user://nonexistent_bellasdk_stub_state.json"
+	var dummy_scene_path: String = "user://test_dummy_sentinel.tscn"
+	var scene_file: FileAccess = FileAccess.open(dummy_scene_path, FileAccess.WRITE)
+	assert_not_null(scene_file, "Should be able to write temporary dummy scene in user://.")
+	if scene_file == null:
+		return
+	scene_file.store_string('[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n')
+	scene_file.close()
+
+	assert_false(
+		(
+			DevTestbedLoader
+			. has_full_production_assets(
+				PackedStringArray([dummy_scene_path]),
+				missing_ledger,
+			)
+		),
+		"Dummy .tscn stub payload must return false even when the stub ledger is absent.",
+	)
+
+	var real_scene_file: FileAccess = FileAccess.open(dummy_scene_path, FileAccess.WRITE)
+	if real_scene_file != null:
+		real_scene_file.store_string('[gd_scene format=3]\n[node name="RealAsset" type="Node3D"]\n')
+		real_scene_file.close()
+
+	assert_true(
+		(
+			DevTestbedLoader
+			. has_full_production_assets(
+				PackedStringArray([dummy_scene_path]),
+				missing_ledger,
+			)
+		),
+		"Non-dummy .tscn sentinel should return true when the stub ledger is absent.",
+	)
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dummy_scene_path))
+
+
 ## Verifies fallback blockout scene loads and spawns a FallbackPlayer with ProceduralSkyMaterial.
 func test_fallback_blockout_scene_is_self_contained() -> void:
 	var packed: PackedScene = load("res://levels/fallback_blockout.tscn") as PackedScene

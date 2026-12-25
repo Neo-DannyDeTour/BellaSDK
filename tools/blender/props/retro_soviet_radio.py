@@ -1,8 +1,8 @@
 """Procedural Retro Soviet Tabletop Radio Receiver (0.26m H).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-10-29_18-06_1.png
-- /home/dkd/Downloads/hl2_refs/2026-10-29_18-23_1.png
+- hl2_refs/2026-10-29_18-06_1.png
+- hl2_refs/2026-10-29_18-23_1.png
 
 Features:
 - Rounded-top chamfered olive-gray/wood cabinet on 4 tiny rubber feet (min_y = 0)
@@ -38,7 +38,7 @@ ALBEDO_PATH: Path = TEX_DIR / f"{PROP_SLUG}_albedo.png"
 NORMAL_PATH: Path = TEX_DIR / f"{PROP_SLUG}_normal.png"
 ORM_PATH: Path = TEX_DIR / f"{PROP_SLUG}_orm.png"
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-29_18-06_1.png"
+REF_IMAGE: str = "hl2_refs/2026-10-29_18-06_1.png"
 TARGET_HEIGHT_M: float = 0.26
 TRI_BUDGET: int = 1200
 

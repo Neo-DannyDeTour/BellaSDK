@@ -83,6 +83,8 @@ func _ready() -> void:
 
 	if omni_light != null:
 		omni_light.visible = false
+	if is_instance_valid(Events):
+		Events.flashlight_toggled.emit(false)
 
 	jitter_noise.noise_type = FastNoiseLite.TYPE_PERLIN
 	jitter_noise.frequency = 0.8
@@ -98,11 +100,15 @@ func _ready() -> void:
 ## Catches unhandled input for flashlight toggle actions.
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"flashlight"):
+		if not is_instance_valid(flashlight):
+			return
 		var new_state: bool = not flashlight.visible
 		flashlight.visible = new_state
 		if omni_light != null:
 			omni_light.visible = new_state
 		set_process(new_state)
+		if is_instance_valid(Events):
+			Events.flashlight_toggled.emit(new_state)
 		print("FlashlightController: Toggled flashlight visibility -> ", new_state)
 
 

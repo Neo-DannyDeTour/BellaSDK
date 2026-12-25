@@ -76,20 +76,19 @@ func setup(owner_node: Node, label_node: Label3D, icon_node: Sprite3D) -> void:
 			_show_text_prompts = prompt_setting
 
 	_events_node = _owner.get_node_or_null("/root/Events")
-	if (
-		is_instance_valid(_events_node)
-		and _events_node.has_signal(&"item_prompts_toggled")
-		and not _events_node.is_connected(&"item_prompts_toggled", _on_item_prompts_toggled)
-	):
-		_events_node.connect(&"item_prompts_toggled", _on_item_prompts_toggled)
+	if is_instance_valid(_events_node) and _events_node.has_signal(&"item_prompts_toggled"):
+		var toggle_sig: Signal = Signal(_events_node, &"item_prompts_toggled")
+		if not toggle_sig.is_connected(_on_item_prompts_toggled):
+			toggle_sig.connect(_on_item_prompts_toggled)
 
 	_input_helper_node = _owner.get_node_or_null("/root/InputHelper")
 	if (
 		is_instance_valid(_input_helper_node)
 		and _input_helper_node.has_signal(&"active_device_changed")
-		and not _input_helper_node.is_connected(&"active_device_changed", _on_active_device_changed)
 	):
-		_input_helper_node.connect(&"active_device_changed", _on_active_device_changed)
+		var dev_sig: Signal = Signal(_input_helper_node, &"active_device_changed")
+		if not dev_sig.is_connected(_on_active_device_changed):
+			dev_sig.connect(_on_active_device_changed)
 
 
 ## Disconnects global prompt toggle listener and clears cached node references.
@@ -98,23 +97,19 @@ func teardown() -> void:
 	if not is_instance_valid(events_node) and is_instance_valid(_owner) and _owner.is_inside_tree():
 		events_node = _owner.get_node_or_null("/root/Events")
 
-	if (
-		is_instance_valid(events_node)
-		and events_node.has_signal(&"item_prompts_toggled")
-		and events_node.is_connected(&"item_prompts_toggled", _on_item_prompts_toggled)
-	):
-		events_node.disconnect(&"item_prompts_toggled", _on_item_prompts_toggled)
+	if is_instance_valid(events_node) and events_node.has_signal(&"item_prompts_toggled"):
+		var toggle_sig: Signal = Signal(events_node, &"item_prompts_toggled")
+		if toggle_sig.is_connected(_on_item_prompts_toggled):
+			toggle_sig.disconnect(_on_item_prompts_toggled)
 
 	var helper_node: Node = _input_helper_node
 	if not is_instance_valid(helper_node) and is_instance_valid(_owner) and _owner.is_inside_tree():
 		helper_node = _owner.get_node_or_null("/root/InputHelper")
 
-	if (
-		is_instance_valid(helper_node)
-		and helper_node.has_signal(&"active_device_changed")
-		and helper_node.is_connected(&"active_device_changed", _on_active_device_changed)
-	):
-		helper_node.disconnect(&"active_device_changed", _on_active_device_changed)
+	if is_instance_valid(helper_node) and helper_node.has_signal(&"active_device_changed"):
+		var dev_sig: Signal = Signal(helper_node, &"active_device_changed")
+		if dev_sig.is_connected(_on_active_device_changed):
+			dev_sig.disconnect(_on_active_device_changed)
 
 	_events_node = null
 	_input_helper_node = null

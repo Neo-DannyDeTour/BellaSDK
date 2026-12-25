@@ -78,3 +78,4 @@ stream = ExtResource("2_65w8c")
 
 [connection signal="body_entered" from="Detector" to="." method="_on_detector_body_entered"]
 [connection signal="body_exited" from="Detector" to="." method="_on_detector_body_exited"]
+[connection signal="timeout" from="CloseTimer" to="." method="_on_close_timer_timeout"]

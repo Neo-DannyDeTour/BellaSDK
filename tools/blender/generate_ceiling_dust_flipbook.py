@@ -4,12 +4,24 @@ Bakes a 64-frame gas simulation with top downward emitter and bottom floor colli
 Stitches 256x256 rendered frames into a 2048x2048 RGBA flipbook texture atlas.
 """
 
+import argparse
 import os
 import sys
 import glob
 import math
 import tempfile
+from pathlib import Path
+
 import bpy
+
+_REPO_HINT = Path(__file__).resolve().parents[2]
+if str(_REPO_HINT) not in sys.path:
+    sys.path.insert(0, str(_REPO_HINT))
+
+from tools.blender.common.paths import (  # noqa: E402
+    parse_blender_cli_args,
+    resolve_output_dir,
+)
 
 
 def generate_ceiling_dust_flipbook(output_dir: str, target_png_path: str) -> None:
@@ -164,25 +176,23 @@ def stitch_atlas(directory: str, target_png_path: str) -> None:
     except ImportError:
         import subprocess
         # Fall back to host system python3 if Blender python lacks PIL
-        cmd = [
-            "python3", "-c",
-            f"""
-import os, glob
-from PIL import Image
-frames = sorted(glob.glob('{directory}/frame_*.png'))
-sheet = Image.new('RGBA', (2048, 2048), (0, 0, 0, 0))
-for idx, path in enumerate(frames[:64]):
-    im = Image.open(path).convert('RGBA')
-    r, g, b, _ = im.split()
-    remapped = Image.merge('RGBA', (r, g, b, r))
-    row = idx // 8
-    col = idx % 8
-    sheet.paste(remapped, (col * 256, row * 256))
-os.makedirs(os.path.dirname('{target_png_path}'), exist_ok=True)
-sheet.save('{target_png_path}')
-print('Packed 8x8 flipbook via system python: {target_png_path}')
-"""
-        ]
+        helper_code = (
+            "import glob, os, sys\n"
+            "from PIL import Image\n"
+            "directory, target_png_path = sys.argv[1], sys.argv[2]\n"
+            "frames = sorted(glob.glob(os.path.join(directory, 'frame_*.png')))\n"
+            "sheet = Image.new('RGBA', (2048, 2048), (0, 0, 0, 0))\n"
+            "for idx, path in enumerate(frames[:64]):\n"
+            "    im = Image.open(path).convert('RGBA')\n"
+            "    r, g, b, _ = im.split()\n"
+            "    remapped = Image.merge('RGBA', (r, g, b, r))\n"
+            "    row, col = idx // 8, idx % 8\n"
+            "    sheet.paste(remapped, (col * 256, row * 256))\n"
+            "os.makedirs(os.path.dirname(os.path.abspath(target_png_path)), exist_ok=True)\n"
+            "sheet.save(target_png_path)\n"
+            "print(f'Packed 8x8 flipbook via system python: {target_png_path}')\n"
+        )
+        cmd = ["python3", "-c", helper_code, directory, target_png_path]
         subprocess.run(cmd, check=True)
         return
 
@@ -204,7 +214,26 @@ print('Packed 8x8 flipbook via system python: {target_png_path}')
     print(f"Packed 8x8 flipbook successfully saved to {target_png_path}")
 
 
-if __name__ == "__main__":
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Bake ceiling dust Mantaflow simulation and pack 8x8 flipbook atlas."
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Output directory for ceiling_dust_flipbook_8x8.png (default: <repo_root>/vfx/ceiling_dust).",
+    )
+    return parser.parse_args(parse_blender_cli_args(argv))
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    out_dir = resolve_output_dir(Path("vfx") / "ceiling_dust", args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_file = str(out_dir / "ceiling_dust_flipbook_8x8.png")
     work_dir = tempfile.mkdtemp(prefix="mantaflow_ceiling_dust_")
-    out_file = "/home/dkd/Documents/BellaSDK/vfx/ceiling_dust/ceiling_dust_flipbook_8x8.png"
     generate_ceiling_dust_flipbook(work_dir, out_file)
+
+
+if __name__ == "__main__":
+    main()
