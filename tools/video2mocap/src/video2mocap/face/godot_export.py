@@ -127,12 +127,12 @@ def _load_face_data(
             np.asarray(take_or_npz_path.head_rot, dtype=np.float64),
             False,
         )
-    d = np.load(take_or_npz_path, allow_pickle=False)
-    fps = float(d["fps"])
-    names = [str(n) for n in d["names"]]
-    curves = np.asarray(d["curves"], dtype=np.float32)
-    is_additive = "head_additive" in d.files
-    rot = np.asarray(d["head_additive"] if is_additive else d["head_rot"], dtype=np.float64)
+    with np.load(take_or_npz_path, allow_pickle=False) as d:
+        fps = float(d["fps"])
+        names = [str(n) for n in d["names"]]
+        curves = np.asarray(d["curves"], dtype=np.float32)
+        is_additive = "head_additive" in d.files
+        rot = np.asarray(d["head_additive"] if is_additive else d["head_rot"], dtype=np.float64)
     return fps, names, curves, rot, is_additive
 
 

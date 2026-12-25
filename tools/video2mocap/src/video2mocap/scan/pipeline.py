@@ -74,18 +74,20 @@ def ingest(src: Path, out_dir: Path, max_images: int = 300, max_side: int = 3200
         files = sorted(p for p in src.iterdir() if p.suffix.lower() in IMG_EXT)
         scores = []
         for p in files:
-            im = ImageOps.exif_transpose(Image.open(p))
-            small = np.asarray(im.convert("L").resize((800, int(800 * im.height / im.width))))
+            with Image.open(p) as raw_im:
+                im = ImageOps.exif_transpose(raw_im)
+                small = np.asarray(im.convert("L").resize((800, int(800 * im.height / im.width))))
             scores.append(sharpness(small))
         thr = np.percentile(scores, 10) * 0.5 if scores else 0  # drop only clearly blurry shots
         for p, s in zip(files, scores):
             if s < thr:
                 dropped += 1
                 continue
-            im = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
-            im.thumbnail((max_side, max_side))
-            dst = out_dir / (p.stem + ".jpg")
-            im.save(dst, quality=95)
+            with Image.open(p) as raw_im:
+                im = ImageOps.exif_transpose(raw_im).convert("RGB")
+                im.thumbnail((max_side, max_side))
+                dst = out_dir / (p.stem + ".jpg")
+                im.save(dst, quality=95)
             kept.append(dst.name)
         if len(kept) > max_images:  # uniform subsample keeps coverage
             idx = set(np.linspace(0, len(kept) - 1, max_images).round().astype(int))
@@ -159,7 +161,8 @@ def scan(src: str | Path, out: str | Path, cfg: ScanConfig | None = None) -> dic
         cm = out / "colmap_masks"
         cm.mkdir(exist_ok=True)
         for mpath in (out / "masks").glob("*.png"):
-            ImageOps.invert(Image.open(mpath).convert("L")).save(cm / f"{mpath.stem}.jpg.png")
+            with Image.open(mpath) as mask_im:
+                ImageOps.invert(mask_im.convert("L")).save(cm / f"{mpath.stem}.jpg.png")
         images = out / "images_clean"
         mask_args = ["--ImageReader.mask_path", cm]
     colmap = tool("colmap")

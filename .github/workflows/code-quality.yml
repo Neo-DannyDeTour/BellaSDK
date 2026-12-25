@@ -295,7 +295,7 @@ jobs:
         run: ruff format --check .
 
       - name: Run Pytest Suite
-        run: pytest --cov=video2mocap --cov-report=term-missing --cov-fail-under=75
+        run: pytest -W error::ResourceWarning --cov=video2mocap --cov-report=term-missing --cov-fail-under=75
 
   api-docs-check:
     name: API Docs Generator Tests & MkDocs Build
