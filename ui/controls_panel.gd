@@ -174,10 +174,10 @@ var _pre_reset_focus_owner: Control = null
 @onready var aim_assist_input: LineEdit = %AimAssistLine
 
 ## Slider for controller vibration.
-@onready var vibration_slider: HSlider = %VibrationSlider
+@onready var vibration_slider: HSlider = get_node_or_null("%VibrationSlider")
 
 ## LineEdit input for vibration strength.
-@onready var vibration_input: LineEdit = %VibrationLine
+@onready var vibration_input: LineEdit = get_node_or_null("%VibrationLine")
 
 ## Container holding categorized action rows.
 @onready var action_list_container: VBoxContainer = %ActionListContainer
@@ -270,13 +270,14 @@ func _ensure_conflict_dialog() -> ConfirmationDialog:
 		conflict_dialog.name = "ConflictDialog"
 		add_child(conflict_dialog)
 	conflict_dialog.hide()
-	conflict_dialog.title = tr("Input Conflict")
-	conflict_dialog.ok_button_text = tr("Swap")
-	conflict_dialog.cancel_button_text = tr("Cancel")
 	if not is_instance_valid(_conflict_replace_button):
 		_conflict_replace_button = conflict_dialog.add_button(tr("Replace"), false, "replace")
-	else:
-		_conflict_replace_button.text = tr("Replace")
+	var conflict_custom_buttons: Array[Dictionary] = []
+	if is_instance_valid(_conflict_replace_button):
+		conflict_custom_buttons.append({"button": _conflict_replace_button, "key": "Replace"})
+	SettingsControlHelpers.register_localized_modal(
+		conflict_dialog, "Input Conflict", "Swap", "Cancel", "", conflict_custom_buttons
+	)
 	if not conflict_dialog.confirmed.is_connected(_on_conflict_dialog_confirmed):
 		conflict_dialog.confirmed.connect(_on_conflict_dialog_confirmed)
 	if not conflict_dialog.canceled.is_connected(_on_conflict_dialog_canceled):
@@ -295,10 +296,11 @@ func _ensure_reset_confirm_dialog() -> ConfirmationDialog:
 		reset_confirm_dialog.name = "ResetConfirmDialog"
 		add_child(reset_confirm_dialog)
 	reset_confirm_dialog.hide()
-	reset_confirm_dialog.title = tr("Reset Controls")
-	reset_confirm_dialog.ok_button_text = tr("Reset")
-	reset_confirm_dialog.cancel_button_text = tr("Cancel")
-	reset_confirm_dialog.dialog_text = tr(
+	SettingsControlHelpers.register_localized_modal(
+		reset_confirm_dialog,
+		"Reset Controls",
+		"Reset",
+		"Cancel",
 		(
 			"Reset all keybinds, sensitivity, aim assist, vibration, and control behavior modes "
 			+ "to defaults?"
@@ -381,6 +383,19 @@ func _process(delta: float) -> void:
 			_finalize_gesture_remap(_pending_event)
 
 
+## Closes the topmost active confirmation dialog and restores prior focus, returning true if open.
+func close_active_dialog() -> bool:
+	if is_instance_valid(conflict_dialog) and conflict_dialog.visible:
+		conflict_dialog.hide()
+		resolve_conflict_cancel(true)
+		return true
+	if is_instance_valid(reset_confirm_dialog) and reset_confirm_dialog.visible:
+		reset_confirm_dialog.hide()
+		_on_reset_dialog_canceled(true)
+		return true
+	return false
+
+
 ## Captures incoming input events during remapping and handles dialog cancel guards.
 func _input(event: InputEvent) -> void:
 	if not visible:
@@ -388,15 +403,13 @@ func _input(event: InputEvent) -> void:
 
 	if is_instance_valid(conflict_dialog) and conflict_dialog.visible:
 		if _is_cancel_dialog_event(event):
-			conflict_dialog.hide()
-			resolve_conflict_cancel(true)
+			close_active_dialog()
 			_mark_input_handled()
 		return
 
 	if is_instance_valid(reset_confirm_dialog) and reset_confirm_dialog.visible:
 		if _is_cancel_dialog_event(event):
-			reset_confirm_dialog.hide()
-			_on_reset_dialog_canceled(true)
+			close_active_dialog()
 			_mark_input_handled()
 		return
 
@@ -794,11 +807,23 @@ func _ensure_all_actions_registered() -> void:
 		GestureInputManager.rebuild_binding_cache()
 
 
-## Refreshes localized behavior labels, dropdown items, and action list on locale changes.
+## Refreshes localized behavior labels, dropdown items, action list, and modals on locale changes.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_populate_behavior_controls()
 		_create_control_list()
+		_refresh_localized_dialogs()
+
+
+## Refreshes [member conflict_dialog] and [member reset_confirm_dialog] on locale change.
+func _refresh_localized_dialogs() -> void:
+	SettingsControlHelpers.refresh_localized_modals([conflict_dialog, reset_confirm_dialog])
+	if (
+		is_instance_valid(conflict_dialog)
+		and _pending_conflict_event != null
+		and not _pending_conflict_source_action.is_empty()
+	):
+		_refresh_conflict_dialog_body(conflict_dialog)
 
 
 ## Configures behavior dropdowns for crouch, sprint, and valve interactions.
@@ -1435,16 +1460,24 @@ func _open_conflict_dialog(
 	_pending_conflict_button = active_btn
 
 	var dlg: ConfirmationDialog = _ensure_conflict_dialog()
-	var input_label: String = _format_event_display_name(new_event)
-	var conflict_label: String = _format_action_display_name(source_action)
-	dlg.dialog_text = (
-		tr("%s is already bound to %s. Swap bindings, replace it, or cancel?")
-		% [input_label, conflict_label]
-	)
+	_refresh_conflict_dialog_body(dlg)
 	dlg.popup_centered()
 	var ok_btn: Button = dlg.get_ok_button()
 	if is_instance_valid(ok_btn) and ok_btn.is_visible_in_tree():
 		ok_btn.grab_focus()
+
+
+## Updates [param dlg] body text with localized input and action names for the pending conflict.
+func _refresh_conflict_dialog_body(dlg: ConfirmationDialog) -> void:
+	if not is_instance_valid(dlg) or _pending_conflict_event == null:
+		return
+	var input_label: String = _format_event_display_name(_pending_conflict_event)
+	var conflict_label: String = _format_action_display_name(_pending_conflict_source_action)
+	SettingsControlHelpers.set_localized_modal_body(
+		dlg,
+		"%s is already bound to %s. Swap bindings, replace it, or cancel?",
+		[input_label, conflict_label]
+	)
 
 
 ## Handles [signal ConfirmationDialog.confirmed] on [member conflict_dialog] (Swap).

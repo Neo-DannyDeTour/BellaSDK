@@ -56,10 +56,9 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-current_tab = 3
+current_tab = 0
 
 [node name="Vision & Contrast" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs" unique_id=984845854]
-visible = false
 layout_mode = 2
 metadata/_tab_index = 0
 
@@ -744,6 +743,7 @@ value = 1.0
 size_flags_stretch_ratio = 1.25
 
 [node name="Controls" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs" unique_id=72797506]
+visible = false
 layout_mode = 2
 metadata/_tab_index = 3
 
@@ -795,6 +795,7 @@ size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
 
 [node name="VibrationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1895783728]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Vibration"
@@ -804,11 +805,13 @@ autowrap_mode = 3
 
 [node name="VibrationLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1595979355]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 
 [node name="VibrationSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1962313817]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
@@ -1170,6 +1173,54 @@ autowrap_mode = 3
 layout_mode = 2
 
 [node name="MonoAudioToggle" type="CheckButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221315]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ClosedCaptionsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221401]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Closed Captions (SFX)"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="Spacer_ClosedCaptions" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221402]
+layout_mode = 2
+
+[node name="ClosedCaptionsToggle" type="CheckButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221403]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CaptionFilterLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221404]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Caption Filter"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="Spacer_CaptionFilter" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221405]
+layout_mode = 2
+
+[node name="CaptionFilterOption" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221406]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CaptionArrowsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221407]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Caption Direction Arrows"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="Spacer_CaptionArrows" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221408]
+layout_mode = 2
+
+[node name="CaptionArrowsToggle" type="CheckButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221409]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

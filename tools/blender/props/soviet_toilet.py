@@ -1,6 +1,6 @@
 """Procedural Soviet pedestal toilet (0.78m H): porcelain bowl, rear cistern, bakelite seat.
 
-Ref: /home/dkd/Downloads/hl2_refs/2026-11-04_03-46.png
+Ref: hl2_refs/2026-11-04_03-46.png
 Usage:
     python3 tools/blender/run.py tools/blender/props/soviet_toilet.py
 Regions: 0 = aged glazed porcelain, 1 = stained bowl interior, 2 = bakelite/wood seat, 3 = metal.
@@ -27,7 +27,7 @@ CFG: dict = {
     "node_name": "SovietToilet",
     "mat_name": "M_SovietToilet",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-11-04_03-46.png",
+    "ref_image": "hl2_refs/2026-11-04_03-46.png",
     "tri_budget": 1600,
     "body": "static",
     "seed": 23,

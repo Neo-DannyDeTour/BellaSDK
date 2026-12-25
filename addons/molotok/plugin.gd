@@ -9,6 +9,7 @@ const PANEL_TITLE: String = "Molotok"
 const CUSTOM_PREFAB_DIR: String = "res://prefabs/custom"
 
 var _dock: MolotokDock = null
+var _dock_container: EditorDock = null
 var _tool_rail: MolotokToolRail = null
 var _gizmo_plugin: MolotokBrushGizmoPlugin = null
 var _pipe_gizmo_plugin: MolotokPipeGizmoPlugin = null
@@ -39,7 +40,14 @@ func _enter_tree() -> void:
 	add_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
 
 	_dock = MolotokDock.new()
-	add_control_to_bottom_panel(_dock, PANEL_TITLE)
+	_dock_container = EditorDock.new()
+	_dock_container.title = PANEL_TITLE
+	_dock_container.default_slot = EditorDock.DOCK_SLOT_BOTTOM
+	_dock_container.available_layouts = (
+		EditorDock.DOCK_LAYOUT_HORIZONTAL | EditorDock.DOCK_LAYOUT_FLOATING
+	)
+	_dock_container.add_child(_dock)
+	add_dock(_dock_container)
 
 	_tool_rail = MolotokToolRail.new()
 	add_control_to_container(EditorPlugin.CONTAINER_SPATIAL_EDITOR_SIDE_LEFT, _tool_rail)
@@ -88,7 +96,6 @@ func _enter_tree() -> void:
 	_tool_rail.convert_to_brush_requested.connect(_on_convert_to_brush_requested)
 
 	_brush_tool.mode_changed.connect(_on_brush_tool_mode_changed)
-	_brush_tool.cut_selected.connect(_on_brush_cut_selected)
 	_brush_tool.active_material_changed.connect(_on_brush_tool_active_material_changed)
 	_pipe_tool.deactivated.connect(_on_pipe_tool_deactivated)
 
@@ -147,10 +154,13 @@ func _exit_tree() -> void:
 		_tool_rail.queue_free()
 		_tool_rail = null
 
-	if is_instance_valid(_dock):
-		remove_control_from_bottom_panel(_dock)
+	if is_instance_valid(_dock_container):
+		remove_dock(_dock_container)
+		_dock_container.queue_free()
+		_dock_container = null
+	elif is_instance_valid(_dock):
 		_dock.queue_free()
-		_dock = null
+	_dock = null
 
 	if is_instance_valid(_pipe_gizmo_plugin):
 		remove_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
@@ -399,16 +409,16 @@ func _apply_grid_step(step: float) -> void:
 			_viewport_ctrl.sync_godot_translate_snap(step)
 
 
-## Resolves the target [MolotokBrush] or [MolotokWallBrush] from EditorSelection or BrushTool.
+## Resolves the target [MolotokBrush] from EditorSelection or BrushTool.
 func _resolve_selected_brush_node() -> Node:
 	var selection: EditorSelection = EditorInterface.get_selection()
 	if is_instance_valid(selection):
 		var selected: Array[Node] = selection.get_selected_nodes()
 		for node: Node in selected:
-			if node is MolotokBrush or node is MolotokWallBrush:
+			if node is MolotokBrush:
 				return node
 	if is_instance_valid(_brush_tool):
-		var active_brush: Node = _brush_tool.get_selected_brush()
+		var active_brush: Node = _brush_tool.get_selected_poly_brush()
 		if is_instance_valid(active_brush):
 			return active_brush
 	return null
@@ -534,7 +544,7 @@ func _on_convert_to_brush_requested() -> void:
 		if is_instance_valid(converted):
 			_dock.set_status_message("Converted to MolotokBrush")
 		else:
-			_dock.set_status_message("Select a Mesh or WallBrush to convert")
+			_dock.set_status_message("Select a Mesh to convert to MolotokBrush")
 
 
 func _on_clip_keep_mode_changed(keep_mode: int) -> void:
@@ -749,16 +759,6 @@ func _execute_quick_thicken(show_missing_status: bool) -> bool:
 	return ok
 
 
-func _on_brush_cut_selected(
-	_brush: MolotokWallBrush,
-	_cut_idx: int,
-	arch_height: float,
-	arch_steps: int,
-) -> void:
-	if is_instance_valid(_dock):
-		_dock.set_arch_values_ui(arch_height, arch_steps)
-
-
 func _on_apply_arch_requested(arch_height: float, arch_steps: int) -> void:
 	if not is_instance_valid(_brush_tool):
 		return
@@ -771,16 +771,11 @@ func _on_save_prefab_requested() -> void:
 	var brush: Node = _resolve_selected_brush_node()
 	if not is_instance_valid(brush):
 		if is_instance_valid(_dock):
-			_dock.set_status_message("Select a MolotokBrush or WallBrush first")
+			_dock.set_status_message("Select a MolotokBrush first")
 		return
 	_pending_export_node = brush
 	var default_name: String = "custom_brush"
-	if brush is MolotokWallBrush:
-		var wall: MolotokWallBrush = brush as MolotokWallBrush
-		var w_str: String = String.num(wall.wall_width, 2)
-		var h_str: String = String.num(wall.wall_height, 2)
-		default_name = "custom_wall_%sx%s" % [w_str, h_str]
-	elif not brush.name.is_empty():
+	if not brush.name.is_empty():
 		default_name = String(brush.name).to_snake_case()
 	if is_instance_valid(_dock):
 		_dock.open_save_prefab_dialog(default_name)

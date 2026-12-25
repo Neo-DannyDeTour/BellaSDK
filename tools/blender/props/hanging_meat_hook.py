@@ -1,6 +1,6 @@
 """Procedural Forged Rusted Iron Hanging Meat Hook (0.55m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-05_19-30_2.png:
+Matches reference hl2_refs/2026-11-05_19-30_2.png:
 - Grounded at min_y = 0 (bottom of the J-hook curve), height 0.55m
 - Forged S-curve octagonal shank transitioning into a heavy curved hook bowl + sharp tip
 - Forged upper mounting eye with bolted steel U-bracket clevis at top
@@ -29,7 +29,7 @@ CFG: dict = {
     "node_name": "HangingMeatHook",
     "mat_name": "M_HangingMeatHook",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-11-05_19-30_2.png",
+    "ref_image": "hl2_refs/2026-11-05_19-30_2.png",
     "tri_budget": 900,
     "body": "rigid",
     "mass": 4.5,

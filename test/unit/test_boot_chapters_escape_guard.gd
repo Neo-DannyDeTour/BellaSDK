@@ -3,7 +3,7 @@
 class_name TestBootChaptersEscapeGuard
 extends GutTest
 
-const MAIN_MENU_UID: String = "uid://c261acv3ex6c0"
+const TESTBED_LOADER_UID: String = "uid://ctplsgipirsn1"
 const CHAPTER_SCREEN_SCENE: PackedScene = preload("res://ui/menu_chapter_screen.tscn")
 const HORROR_BUTTON_SCENE: PackedScene = preload("res://ui/HorrorButton.tscn")
 const FACE_PREVIEW_SCENE: PackedScene = preload("res://scenes/ghost_girl_face_preview.tscn")
@@ -44,13 +44,13 @@ func _mount_as_current_scene(node: Node) -> void:
 	get_tree().current_scene = node
 
 
-## Verifies project.godot boots directly into ui/main_menu.tscn.
-func test_project_main_scene_is_main_menu() -> void:
+## Verifies project.godot boots through levels/testbed_loader.tscn for debug/release routing.
+func test_project_main_scene_is_testbed_loader() -> void:
 	var main_scene: String = String(ProjectSettings.get_setting("application/run/main_scene", ""))
 	assert_eq(
 		main_scene,
-		MAIN_MENU_UID,
-		"application/run/main_scene should point to ui/main_menu.tscn (uid://c261acv3ex6c0).",
+		TESTBED_LOADER_UID,
+		"application/run/main_scene should point to levels/testbed_loader.tscn.",
 	)
 
 
@@ -123,8 +123,8 @@ func test_chapter_screen_filters_dev_only_in_release_builds() -> void:
 	if screen == null:
 		return
 
-	var release_chapters: Array[ChapterData] = screen.get_visible_chapters(false)
-	var debug_chapters: Array[ChapterData] = screen.get_visible_chapters(true)
+	var release_chapters: Array[ChapterData] = screen.get_visible_chapters(false, true)
+	var debug_chapters: Array[ChapterData] = screen.get_visible_chapters(true, true)
 
 	assert_gt(release_chapters.size(), 0, "Release builds should show curated player chapters.")
 	assert_gt(
