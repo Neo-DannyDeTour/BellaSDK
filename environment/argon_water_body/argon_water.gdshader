@@ -47,7 +47,7 @@ uniform float foam_crest_threshold : hint_range(0.1, 1.5, 0.05) = 0.65;
 uniform float foam_intensity : hint_range(0.0, 2.0, 0.05) = 0.85;
 uniform float foam_uv_scale : hint_range(0.05, 2.0, 0.05) = 0.28;
 
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 
 varying vec3 v_world_pos;

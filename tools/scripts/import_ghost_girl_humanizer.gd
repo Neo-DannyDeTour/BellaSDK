@@ -597,7 +597,7 @@ func _import_equipment_material(equip_id: String, src_dir: String) -> bool:
 	if not png_src.is_empty():
 		img = Image.load_from_file(ProjectSettings.globalize_path(png_src))
 	if img == null or img.is_empty():
-		img = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		img = Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
 		img.fill(Color.WHITE)
 
 	if equip_id == "GhostGirl_Cape":
@@ -696,7 +696,7 @@ func _import_skin_material() -> bool:
 			if img != null and not img.is_empty():
 				break
 	if img == null or img.is_empty():
-		img = Image.create(256, 256, false, Image.FORMAT_RGBA8)
+		img = Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
 		img.fill(DEFAULT_SKIN_COLOR)
 
 	var skin_dir: String = MAT_OUT_ROOT.path_join("Body-Default")

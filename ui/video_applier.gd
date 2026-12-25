@@ -39,7 +39,11 @@ static func apply_window_settings(
 	if window.content_scale_size != design_res:
 		window.content_scale_size = design_res
 
-	if Engine.is_embedded_in_editor() or window.is_embedded():
+	if (
+		DisplayServer.get_name() == "headless"
+		or Engine.is_embedded_in_editor()
+		or window.is_embedded()
+	):
 		return
 
 	var screen_count: int = DisplayServer.get_screen_count()

@@ -324,3 +324,148 @@ func test_aim_assist_signal_deduplicated_and_crosshair_converges() -> void:
 		hud.is_processing(),
 		"Redundant signal with unchanged settled offset should not re-enable _process()."
 	)
+
+
+## Verifies right-stick radial deadzone and nonlinear response curve math.
+func test_stick_deadzone_and_nonlinear_curve() -> void:
+	var inside_dz: Vector2 = CameraController.evaluate_stick_vector(Vector2(0.1, 0.05))
+	assert_eq(inside_dz, Vector2.ZERO, "Input inside radial deadzone must return ZERO.")
+
+	var mid_stick: Vector2 = CameraController.evaluate_stick_vector(Vector2(0.575, 0.0))
+	assert_almost_eq(
+		mid_stick.x, 0.25, 0.01, "Halfway past deadzone should follow quadratic curve."
+	)
+	assert_almost_eq(mid_stick.y, 0.0, 0.001)
+
+	var full_stick: Vector2 = CameraController.evaluate_stick_vector(Vector2(1.0, 0.0))
+	assert_almost_eq(full_stick.x, 1.0, 0.001, "Full deflection should reach 1.0 magnitude.")
+
+
+## Verifies right-stick look rotates camera, respects invert_y, terminal scaling, and clamps.
+func test_handle_stick_input_rotation_invert_y_and_clamps() -> void:
+	_controller.aim_assist_mode = 0
+	_controller.invert_y = false
+	_controller.gamepad_look_sensitivity = 100.0
+
+	_controller.handle_stick_input(Vector2(1.0, 1.0), 0.1, false, false, 0.0)
+	var expected_rad: float = deg_to_rad(10.0 * (1.0 / sqrt(2.0)))
+	assert_almost_eq(_body.rotation.y, -expected_rad, 0.005, "Positive X should rotate yaw right.")
+	assert_almost_eq(_head.rotation.x, -expected_rad, 0.005, "Positive Y should pitch down.")
+
+	# Invert Y flips pitch direction.
+	_body.rotation.y = 0.0
+	_head.rotation.x = 0.0
+	_controller.invert_y = true
+	_controller.handle_stick_input(Vector2(0.0, 1.0), 0.1, false, false, 0.0)
+	assert_almost_eq(_head.rotation.x, deg_to_rad(10.0), 0.005, "invert_y must flip stick pitch.")
+
+	# Terminal mode halves angular speed.
+	_body.rotation.y = 0.0
+	_controller.invert_y = false
+	_controller.handle_stick_input(Vector2(1.0, 0.0), 0.1, true, false, 0.0)
+	assert_almost_eq(
+		_body.rotation.y, -deg_to_rad(5.0), 0.005, "Terminal mode must halve stick yaw."
+	)
+
+	# Heavy lifting clamps head yaw to +-15 deg and pitch to [-15, 89] deg.
+	_head.rotation = Vector3.ZERO
+	_controller.handle_stick_input(Vector2(1.0, 1.0), 1.0, false, true, 0.0)
+	assert_almost_eq(_head.rotation.y, deg_to_rad(-15.0), 0.005)
+	assert_almost_eq(_head.rotation.x, deg_to_rad(-15.0), 0.005)
+
+
+## Verifies right-stick look applies aim assist friction and adhesion identically to mouse look.
+func test_stick_and_mouse_aim_assist_parity() -> void:
+	_controller.aim_assist_mode = 2
+	_controller.aim_assist_amount = 0.8
+	_controller.invert_y = false
+	_controller.set_mouse_sensitivity(1.0)
+	_controller.gamepad_look_sensitivity = 100.0
+	_camera.current = true
+
+	var enemy: Node3D = Node3D.new()
+	enemy.add_to_group(&"enemy")
+	enemy.position = Vector3(0.4, 0.0, -10.0)
+	add_child_autoqfree(enemy)
+
+	_controller.update_camera(0.05, Vector2.ZERO, false, false, true, 0.0)
+	assert_true(bool(_controller.get(&"_has_acquired_target")), "Enemy should be acquired.")
+
+	# Measure mouse look delta of 5.0 deg yaw, 2.0 deg pitch.
+	_body.rotation = Vector3.ZERO
+	_head.rotation = Vector3.ZERO
+	var mouse_ev: InputEventMouseMotion = InputEventMouseMotion.new()
+	mouse_ev.relative = Vector2(5.0, 2.0)
+	_controller.handle_mouse_input(mouse_ev, false, false, 0.0)
+	var mouse_yaw: float = _body.rotation.y
+	var mouse_pitch: float = _head.rotation.x
+
+	# Apply identical 5.0 deg yaw, 2.0 deg pitch via stick look (unit vector * 5.38516 deg).
+	_body.rotation = Vector3.ZERO
+	_head.rotation = Vector3.ZERO
+	var dir: Vector2 = Vector2(5.0, 2.0).normalized()
+	var delta_for_exact_deg: float = Vector2(5.0, 2.0).length() / 100.0
+	_controller.handle_stick_input(dir, delta_for_exact_deg, false, false, 0.0)
+	var stick_yaw: float = _body.rotation.y
+	var stick_pitch: float = _head.rotation.x
+
+	assert_almost_eq(
+		stick_yaw, mouse_yaw, 0.001, "Stick yaw must match mouse yaw under Full aim assist."
+	)
+	assert_almost_eq(
+		stick_pitch, mouse_pitch, 0.001, "Stick pitch must match mouse pitch under Full aim assist."
+	)
+	assert_lt(
+		absf(stick_yaw),
+		deg_to_rad(5.0),
+		"Aim assist friction should slow stick yaw relative to raw unassisted input."
+	)
+
+
+## Verifies FallbackPlayer and PlayerDrone rotate camera with right-stick and honor invert_y.
+func test_fallback_player_and_drone_stick_look() -> void:
+	var fallback: FallbackPlayer = FallbackPlayer.new()
+	var fb_head: Node3D = Node3D.new()
+	fb_head.name = "Head"
+	var fb_cam: Camera3D = Camera3D.new()
+	fb_cam.name = "Camera3D"
+	fb_head.add_child(fb_cam)
+	fallback.add_child(fb_head)
+	add_child_autoqfree(fallback)
+
+	fallback.invert_y = false
+	fallback.apply_stick_look(Vector2(0.05, 0.05), 0.1)
+	assert_almost_eq(fallback.rotation.y, 0.0, 0.0001, "FallbackPlayer must ignore deadzone input.")
+
+	fallback.apply_stick_look(Vector2(1.0, 0.0), 0.1)
+	assert_lt(fallback.rotation.y, -0.1, "FallbackPlayer must rotate yaw on right-stick X.")
+
+	fallback.invert_y = true
+	fallback.apply_stick_look(Vector2(0.0, 1.0), 0.1)
+	assert_gt(fb_head.rotation.x, 0.1, "FallbackPlayer must honor invert_y on right-stick Y.")
+
+	var drone: PlayerDrone = PlayerDrone.new()
+	var pivot: Node3D = Node3D.new()
+	pivot.name = "TiltPivot"
+	var drone_cam: Camera3D = Camera3D.new()
+	drone_cam.name = "DroneCamera"
+	pivot.add_child(drone_cam)
+	drone.add_child(pivot)
+	var drone_hud: CanvasLayer = CanvasLayer.new()
+	drone_hud.name = "DroneHUD"
+	drone.add_child(drone_hud)
+	var interact_comp: InteractComponent = InteractComponent.new()
+	interact_comp.name = "InteractComponent"
+	drone.add_child(interact_comp)
+	add_child_autoqfree(drone)
+
+	drone.invert_y = false
+	drone.apply_stick_look(Vector2(0.05, 0.05), 0.1)
+	assert_almost_eq(drone.rotation.y, 0.0, 0.0001, "PlayerDrone must ignore deadzone input.")
+
+	drone.apply_stick_look(Vector2(1.0, 0.0), 0.1)
+	assert_lt(drone.rotation.y, -0.1, "PlayerDrone must rotate yaw on right-stick X.")
+
+	drone.invert_y = true
+	drone.apply_stick_look(Vector2(0.0, 1.0), 0.1)
+	assert_gt(drone.camera_pitch, 0.1, "PlayerDrone must honor invert_y on right-stick Y.")

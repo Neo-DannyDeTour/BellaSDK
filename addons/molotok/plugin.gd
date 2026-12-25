@@ -52,6 +52,8 @@ func _enter_tree() -> void:
 	_dock.prefab_drag_started.connect(_on_prefab_drag_started)
 	_dock.grid_step_changed.connect(_on_grid_step_changed)
 	_dock.sync_snap_toggled.connect(_on_sync_snap_toggled)
+	_dock.align_normal_toggled.connect(_on_align_normal_toggled)
+	_dock.drop_to_floor_requested.connect(_on_drop_to_floor_requested)
 	_dock.hammer_four_view_toggled.connect(_on_hammer_four_view_toggled)
 	_dock.reset_ortho_requested.connect(_on_reset_ortho_requested)
 	_dock.ortho_shading_changed.connect(_on_ortho_shading_changed)
@@ -71,6 +73,8 @@ func _enter_tree() -> void:
 	_dock.thicken_delete_backfaces_toggled.connect(_on_thicken_delete_backfaces_toggled)
 	_dock.save_prefab_requested.connect(_on_save_prefab_requested)
 	_dock.save_prefab_confirmed.connect(_on_save_prefab_confirmed)
+	_dock.save_prefab_overwrite_confirmed.connect(_on_save_prefab_overwrite_confirmed)
+	_dock.save_prefab_overwrite_canceled.connect(_on_save_prefab_overwrite_canceled)
 	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
 
 	_tool_rail.tool_selected.connect(_on_tool_rail_selected)
@@ -329,6 +333,9 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 	if _shortcuts.matches_event(&"save_prefab", key_event):
 		_on_save_prefab_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"drop_to_floor", key_event):
+		_on_drop_to_floor_requested()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 
@@ -408,6 +415,48 @@ func _on_sync_snap_toggled(enabled: bool) -> void:
 	_sync_snap_enabled = enabled
 	if enabled and is_instance_valid(_viewport_ctrl):
 		_viewport_ctrl.sync_godot_translate_snap(_grid_step)
+
+
+func _on_align_normal_toggled(enabled: bool) -> void:
+	if is_instance_valid(_placer):
+		_placer.set_align_to_surface_normal(enabled)
+	if is_instance_valid(_dock):
+		_dock.set_status_message(
+			"Surface-normal alignment: ON" if enabled else "Surface-normal alignment: OFF"
+		)
+
+
+func _on_drop_to_floor_requested() -> void:
+	if not is_instance_valid(_placer):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var selected: Array[Node] = selection.get_selected_nodes()
+	var has_node3d: bool = false
+	var world: World3D = null
+	for node: Node in selected:
+		if is_instance_valid(node) and node is Node3D:
+			has_node3d = true
+			if not is_instance_valid(world):
+				var node_3d: Node3D = node as Node3D
+				world = node_3d.get_world_3d()
+	if not has_node3d:
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Select one or more 3D nodes to drop to floor")
+		return
+	if not is_instance_valid(world):
+		var edited_root: Node = EditorInterface.get_edited_scene_root()
+		if edited_root is Node3D:
+			world = (edited_root as Node3D).get_world_3d()
+	var dropped: int = _placer.drop_nodes_to_floor(selected, world, get_undo_redo())
+	if is_instance_valid(_dock):
+		if dropped > 0:
+			_dock.set_status_message(
+				"Dropped %d node%s to floor" % [dropped, "" if dropped == 1 else "s"]
+			)
+		else:
+			_dock.set_status_message("No floor surface found below selection")
 
 
 func _on_hammer_four_view_toggled(enabled: bool) -> void:
@@ -666,15 +715,46 @@ func _on_save_prefab_requested() -> void:
 
 func _on_save_prefab_confirmed(prefab_name: String) -> void:
 	var brush: Node = _pending_export_node
-	_pending_export_node = null
 	if not is_instance_valid(brush):
 		brush = _resolve_selected_brush_node()
 	if not is_instance_valid(brush):
+		_pending_export_node = null
 		if is_instance_valid(_dock):
 			_dock.set_status_message("No brush selected")
 		return
+	var target_path: String = MolotokPrefabExporter.resolve_prefab_path(
+		prefab_name, CUSTOM_PREFAB_DIR
+	)
+	if not target_path.is_empty() and FileAccess.file_exists(target_path):
+		if is_instance_valid(_dock):
+			_pending_export_node = brush
+			_dock.open_overwrite_prefab_dialog(prefab_name, target_path)
+		else:
+			_pending_export_node = null
+		return
+	_pending_export_node = null
+	_save_prefab_node(brush, prefab_name, false)
+
+
+func _on_save_prefab_overwrite_confirmed(prefab_name: String) -> void:
+	var brush: Node = _pending_export_node
+	_pending_export_node = null
+	if not is_instance_valid(brush):
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Selected brush is no longer valid; overwrite cancelled")
+		return
+	_save_prefab_node(brush, prefab_name, true)
+
+
+func _on_save_prefab_overwrite_canceled() -> void:
+	_pending_export_node = null
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Prefab save cancelled")
+
+
+func _save_prefab_node(brush: Node, prefab_name: String, allow_overwrite: bool) -> void:
 	var res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
-		brush, prefab_name, CUSTOM_PREFAB_DIR
+		brush, prefab_name, CUSTOM_PREFAB_DIR, allow_overwrite
 	)
 	var raw_ok: Variant = res.get("ok", false)
 	if raw_ok is bool and raw_ok:

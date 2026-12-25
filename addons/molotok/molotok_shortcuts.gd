@@ -26,6 +26,7 @@ const ACTION_ORDER: Array[StringName] = [
 	&"quick_thicken",
 	&"repeat_last_action",
 	&"save_prefab",
+	&"drop_to_floor",
 ]
 
 ## Default configuration file path for persisted shortcut bindings.
@@ -278,6 +279,14 @@ func reset_defaults() -> void:
 			"shift": true,
 			"alt": false,
 		},
+		&"drop_to_floor":
+		{
+			"label": "Drop to Floor",
+			"keycode": int(KEY_KP_1),
+			"ctrl": true,
+			"shift": false,
+			"alt": false,
+		},
 	}
 
 
@@ -391,6 +400,8 @@ func _keycode_to_label(keycode: int) -> String:
 		return "Delete"
 	if keycode == int(KEY_BACKSPACE):
 		return "Backspace"
+	if keycode >= int(KEY_KP_0) and keycode <= int(KEY_KP_9):
+		return "Numpad %d" % (keycode - int(KEY_KP_0))
 	var key_enum: Key = keycode as Key
 	return OS.get_keycode_string(key_enum)
 

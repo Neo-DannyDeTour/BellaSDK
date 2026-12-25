@@ -34,6 +34,7 @@
 [ext_resource type="Script" uid="uid://dk0vjeyaoeh50" path="res://ui/harsh_contrast_effect.gd" id="41_hcntfx"]
 [ext_resource type="Shader" uid="uid://50aul67ruh4f" path="res://shaders/roar_distortion.gdshader" id="42_roar_sh"]
 [ext_resource type="Script" uid="uid://q6eupbc0dq3k" path="res://ui/roar_screen_effect.gd" id="43_roar_scr"]
+[ext_resource type="Script" path="res://ui/weapon_slot_hud.gd" id="44_wslot"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_p7vwb"]
 shader = ExtResource("5_8dubc")
@@ -408,6 +409,18 @@ layout_mode = 0
 offset_right = 264.0
 offset_bottom = 420.0
 stretch_mode = 5
+
+[node name="WeaponSlotHUD" type="Control" parent="." unique_id=1944889799]
+layout_mode = 3
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_right = 280.0
+offset_bottom = 120.0
+grow_horizontal = 2
+mouse_filter = 2
+script = ExtResource("44_wslot")
 
 [node name="PlayerStatusHUD" type="MarginContainer" parent="." unique_id=2046781798]
 anchors_preset = 2
@@ -838,7 +851,8 @@ theme_override_font_sizes/font_size = 16
 [node name="DebugPanel" type="CanvasLayer" parent="DebugOverlay" unique_id=1244748191]
 
 [node name="PanelContainer" type="PanelContainer" parent="DebugOverlay/DebugPanel" unique_id=223301833]
-offset_right = 40.0
+custom_minimum_size = Vector2(220, 0)
+offset_right = 220.0
 offset_bottom = 40.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_bi8hs")
 
@@ -848,50 +862,74 @@ layout_mode = 2
 [node name="FullbrightButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=331063187]
 layout_mode = 2
 size_flags_vertical = 3
+tooltip_text = "Fullbright Off"
 theme_override_font_sizes/font_size = 16
 text = "Fullbright Off"
 alignment = 0
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="WireframeButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=821633458]
 layout_mode = 2
 size_flags_vertical = 3
+tooltip_text = "Wireframe Off"
 text = "Wireframe Off"
 alignment = 0
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="WireframeOverlayButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=496048571]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
+tooltip_text = "Wireframe Overlay Off"
 text = "Wireframe Overlay Off"
 alignment = 0
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="NoclipButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=720158026]
 layout_mode = 2
 size_flags_vertical = 3
+tooltip_text = "Noclip Off"
 text = "Noclip Off"
 alignment = 0
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="MetricsButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=2062671107]
 layout_mode = 2
 size_flags_vertical = 3
+tooltip_text = "Metrics Off"
 text = "Metrics Off"
 alignment = 0
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="CollisionButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=1630206710]
 layout_mode = 2
+tooltip_text = "Collisions Off"
 text = "Collisions Off"
 alignment = 0
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="HideUIButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=1558548453]
 layout_mode = 2
+tooltip_text = "Hide UI"
 text = "Hide UI"
 alignment = 0
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="RenderDiagnosticButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=1977478197]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Render Diagnostics Off"
 text = "Render Diagnostics Off"
 alignment = 0
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="MetricsPanel" type="PanelContainer" parent="." unique_id=1400618986]
 anchors_preset = 11
@@ -937,17 +975,29 @@ alignment = 1
 [node name="SubViewportsTabButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer" unique_id=2041878220]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "SubViewports"
 text = "SubViewports"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="PerfTabButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer" unique_id=1046534352]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Performance"
 text = "Performance"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="LiveIsolatorTabButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer" unique_id=374366222]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Live Isolator"
 text = "Live Isolator"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="HBoxContainer2" type="HBoxContainer" parent="DiagnosticsPanel/MarginContainer/VBoxContainer" unique_id=961712230]
 layout_mode = 2
@@ -956,17 +1006,29 @@ alignment = 1
 [node name="ScanGeometryButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer2" unique_id=2081431460]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Scan Scene Geometry"
 text = "Scan Scene Geometry"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="ScanOrphansButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer2" unique_id=2081431461]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Scan Orphans"
 text = "Scan Orphans"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="DumpAuditButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer2" unique_id=1078534750]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Dump Audit"
 text = "Dump Audit"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="HBoxContainer3" type="HBoxContainer" parent="DiagnosticsPanel/MarginContainer/VBoxContainer" unique_id=139934946]
 layout_mode = 2
@@ -975,27 +1037,47 @@ alignment = 1
 [node name="ToggleShadowsButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer3" unique_id=1812698233]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Shadows"
 text = "Shadows"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="ToggleSdfgiButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer3" unique_id=255044364]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "SDFGI"
 text = "SDFGI"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="ToggleFogButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer3" unique_id=477872202]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Fog"
 text = "Fog"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="ToggleDioramaButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer3" unique_id=1269942055]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Diorama"
 text = "Diorama"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="TriageGlitchButton" type="Button" parent="DiagnosticsPanel/MarginContainer/VBoxContainer/HBoxContainer3" unique_id=1992837465]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Triage Glitch"
 text = "Triage Glitch"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="ScrollContainer" type="ScrollContainer" parent="DiagnosticsPanel/MarginContainer/VBoxContainer" unique_id=1063004264]
 layout_mode = 2

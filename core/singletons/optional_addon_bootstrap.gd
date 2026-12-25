@@ -13,6 +13,11 @@ const HUMANIZER_API_PATHS: PackedStringArray = [
 	"res://addons/humanizer/scenes/humanizer_api.tscn",
 ]
 
+## Candidate resource paths checked in order when mounting the debug/editor-only ARKitSingleton.
+const ARKIT_SINGLETON_PATHS: PackedStringArray = [
+	"res://addons/godot_arkit/arkit_autoload.gd",
+]
+
 ## Tracks optional singletons successfully mounted during this session.
 var _registered_addons: Dictionary[StringName, Node] = {}
 
@@ -22,10 +27,20 @@ func _ready() -> void:
 	bootstrap_optional_addons()
 
 
+## Returns true when editor- or debug-only optional addons should be mounted.
+static func should_register_debug_addons(
+	is_editor_hint: bool = Engine.is_editor_hint(),
+	is_debug_build: bool = OS.is_debug_build(),
+) -> bool:
+	return is_editor_hint or is_debug_build
+
+
 ## Attempts to register all supported optional addons if their files exist on disk.
 func bootstrap_optional_addons() -> void:
 	register_optional_addon(&"TTSManager", TTS_MANAGER_PATHS)
 	register_optional_addon(&"HumanizerAPI", HUMANIZER_API_PATHS)
+	if should_register_debug_addons():
+		register_optional_addon(&"ARKitSingleton", ARKIT_SINGLETON_PATHS)
 
 
 ## Registers [param singleton_name] under [param target_root] from the first existing path.
