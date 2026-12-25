@@ -96,7 +96,13 @@ test/unit/test_bella_face_rig.*
 tools/blender/*bella*
 
 # Build artifacts and pycache
-build/
+build/*
+!build/BellaSDK_Windows/
+build/BellaSDK_Windows/*
+!build/BellaSDK_Windows/.gitkeep
+!build/BellaSDK_Linux/
+build/BellaSDK_Linux/*
+!build/BellaSDK_Linux/.gitkeep
 __pycache__/
 *.pyc
 tools/video2mocap/.venv/

@@ -198,6 +198,46 @@ static func load_shared_input_controls(
 	)
 
 
+## Resets the shared mouse, aim assist, and vibration settings to defaults,
+## applies live [CameraController] updates, and emits [Events] aim assist signals.
+static func reset_shared_input_controls(
+	tree: SceneTree,
+	default_mouse_sens: float = SettingsSchema.DEFAULT_MOUSE_SENSITIVITY,
+	default_aim_assist_amount: float = SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT,
+	default_vibration: float = SettingsSchema.DEFAULT_VIBRATION_STRENGTH,
+	default_invert_y: bool = SettingsSchema.DEFAULT_INVERT_Y,
+	default_aim_assist_mode: int = SettingsSchema.DEFAULT_AIM_ASSIST_MODE
+) -> void:
+	var clamped_mode: int = clampi(default_aim_assist_mode, 0, 2)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_MOUSE_SENSITIVITY, default_mouse_sens
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_INVERT_Y, default_invert_y
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AIM_ASSIST_MODE, clamped_mode
+	)
+	GlobalSettings.save_setting(SettingsSchema.SECTION_GAMEPLAY, "aim_assist", clamped_mode > 0)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_AIM_ASSIST_AMOUNT,
+		default_aim_assist_amount
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_VIBRATION_STRENGTH, default_vibration
+	)
+
+	apply_mouse_sensitivity(tree, default_mouse_sens)
+	apply_invert_y(tree, default_invert_y)
+
+	if is_instance_valid(Events):
+		if Events.has_signal(&"aim_assist_mode_changed"):
+			Events.aim_assist_mode_changed.emit(clamped_mode)
+		if Events.has_signal(&"aim_assist_amount_changed"):
+			Events.aim_assist_amount_changed.emit(default_aim_assist_amount)
+
+
 ## Assigns a unified exclusive [ButtonGroup] and pressed visual styles to a button dictionary.
 static func setup_button_group(mapping: Dictionary[String, Button]) -> void:
 	var group: ButtonGroup = ButtonGroup.new()
