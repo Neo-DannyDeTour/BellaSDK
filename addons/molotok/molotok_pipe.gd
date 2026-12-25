@@ -4,7 +4,9 @@ extends StaticBody3D
 ## Procedural swept pipe brush along a local-space polyline with rounded bends.
 
 ## Default grid material assigned when [member pipe_material] is null.
-const DEFAULT_PIPE_MATERIAL: Material = preload("res://prefabs/materials/prefab_grid_grey.tres")
+static var DEFAULT_PIPE_MATERIAL: Material:
+	get:
+		return MolotokBrush.get_default_brush_material()
 
 ## Minimum distance in meters between consecutive points; closer duplicates are skipped.
 const MIN_POINT_DIST: float = 0.001
