@@ -258,6 +258,11 @@ var _node_picker_tree: Tree = null
 ## Modal file dialog for selecting [AudioStream] assets.
 var _audio_file_dialog: FileDialog = null
 
+## Split container hosting conditions and action steps panes.
+var _content_split: HSplitContainer = null
+## Guided onboarding panel shown when no [EventSequenceTrigger] is selected.
+var _empty_state_panel: CenterContainer = null
+
 
 ## Builds dock layout and disables per-frame processing.
 func _ready() -> void:
@@ -271,6 +276,7 @@ func _ready() -> void:
 	_cond_editor_scroll.visible = false
 	_detail_scroll.visible = false
 	_signal_filter_box.visible = false
+	refresh_view()
 
 
 ## Assigns the [EditorUndoRedoManager] (or [UndoRedo] in tests) used for all dock edits.
@@ -336,12 +342,21 @@ func refresh_view() -> void:
 			_header_label.text = "Trigger: (None Selected)"
 		if is_instance_valid(_trigger_controls_box):
 			_trigger_controls_box.visible = false
+		if is_instance_valid(_content_split):
+			_content_split.visible = false
+		if is_instance_valid(_empty_state_panel):
+			_empty_state_panel.visible = true
 		_detail_scroll.visible = false
 		_cond_editor_scroll.visible = false
-		_volume_filter_box.visible = true
+		_volume_filter_box.visible = false
 		_signal_filter_box.visible = false
 		_updating_ui = false
 		return
+
+	if is_instance_valid(_content_split):
+		_content_split.visible = true
+	if is_instance_valid(_empty_state_panel):
+		_empty_state_panel.visible = false
 
 	_header_label.text = "Trigger: " + current_trigger.name
 	if is_instance_valid(_trigger_controls_box):
@@ -387,17 +402,59 @@ func _build_ui() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_vbox.add_child(_tabs)
 
-	var split: HSplitContainer = HSplitContainer.new()
-	split.name = "Sequence"
-	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.split_offset = 300
-	_tabs.add_child(split)
+	var sequence_tab: VBoxContainer = VBoxContainer.new()
+	sequence_tab.name = "Sequence"
+	sequence_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sequence_tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tabs.add_child(sequence_tab)
 
-	_build_conditions_pane(split)
-	_build_steps_pane(split)
+	_build_empty_state(sequence_tab)
+
+	_content_split = HSplitContainer.new()
+	_content_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content_split.split_offset = 300
+	sequence_tab.add_child(_content_split)
+
+	_build_conditions_pane(_content_split)
+	_build_steps_pane(_content_split)
 	_build_inputs_tab(_tabs)
 	_build_io_check_tab(_tabs)
+
+
+## Builds guided empty-state panel shown when no [EventSequenceTrigger] is selected.
+func _build_empty_state(parent: VBoxContainer) -> void:
+	_empty_state_panel = CenterContainer.new()
+	_empty_state_panel.name = &"EmptyStatePanel"
+	_empty_state_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_empty_state_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(_empty_state_panel)
+
+	var content_box: VBoxContainer = VBoxContainer.new()
+	content_box.custom_minimum_size = Vector2(520.0, 0.0)
+	content_box.add_theme_constant_override(&"separation", 6)
+	_empty_state_panel.add_child(content_box)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.name = &"EmptyStateTitle"
+	title_lbl.text = "No EventSequenceTrigger Selected"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override(&"font_size", 15)
+	content_box.add_child(title_lbl)
+
+	var guide_lbl: Label = Label.new()
+	guide_lbl.name = &"EmptyStateGuide"
+	guide_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	guide_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide_lbl.text = (
+		"Select an EventSequenceTrigger node in the Scene tree to edit its conditions and "
+		+ "action steps.\n\n"
+		+ "To create a new sequence:\n"
+		+ "1. Click '+' in the Scene dock and add an EventSequenceTrigger node.\n"
+		+ "2. Add a CollisionShape3D child for Volume Entry, or switch Mode to Node Signal.\n"
+		+ "3. Keep the trigger selected to add conditions and sequence steps here."
+	)
+	content_box.add_child(guide_lbl)
 
 
 ## Builds mode selector, activator filter bar, signal source bar, trigger-once toggle, and Check I/O.

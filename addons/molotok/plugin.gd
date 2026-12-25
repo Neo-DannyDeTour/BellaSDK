@@ -243,9 +243,77 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 
+## Returns true when any Molotok tool, pipe tool, placer, or brush selection is active.
+static func is_context_active(
+	brush_tool: MolotokBrushTool,
+	pipe_tool: MolotokPipeTool,
+	placer: MolotokPlacer,
+	selected_brush: Node,
+) -> bool:
+	if is_instance_valid(brush_tool):
+		if brush_tool.is_active() or brush_tool.get_mode() != int(MolotokBrushTool.ToolMode.NONE):
+			return true
+	if is_instance_valid(pipe_tool) and (pipe_tool.is_active() or pipe_tool.is_drag_active()):
+		return true
+	if is_instance_valid(placer) and placer.is_armed():
+		return true
+	return is_instance_valid(selected_brush)
+
+
+## Resolves which Molotok shortcut action applies to [param key_event] under active-context gating.
+## Returns &"cancel", &"toggle_molotok_mode", a matched action, or &"" for AFTER_GUI_INPUT_PASS.
+static func resolve_shortcut_action(
+	shortcuts: MolotokShortcuts,
+	key_event: InputEventKey,
+	brush_tool: MolotokBrushTool,
+	pipe_tool: MolotokPipeTool,
+	placer: MolotokPlacer,
+	selected_brush: Node,
+) -> StringName:
+	if not is_instance_valid(shortcuts) or not is_instance_valid(key_event):
+		return &""
+	if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
+		var has_active_tool: bool = (
+			(is_instance_valid(placer) and placer.is_armed())
+			or (
+				is_instance_valid(pipe_tool)
+				and (pipe_tool.is_active() or pipe_tool.is_drag_active())
+			)
+			or (
+				is_instance_valid(brush_tool)
+				and (
+					brush_tool.is_active()
+					or brush_tool.get_mode() != int(MolotokBrushTool.ToolMode.NONE)
+				)
+			)
+		)
+		return &"cancel" if has_active_tool else &""
+	if shortcuts.matches_event(&"toggle_molotok_mode", key_event):
+		return &"toggle_molotok_mode"
+	if not is_context_active(brush_tool, pipe_tool, placer, selected_brush):
+		return &""
+	for action: StringName in MolotokShortcuts.ACTION_ORDER:
+		if action == &"toggle_molotok_mode":
+			continue
+		if shortcuts.matches_event(action, key_event):
+			return action
+	return &""
+
+
 ## Evaluates configurable Molotok keyboard shortcuts and executes matching actions.
 func _handle_shortcut_key(key_event: InputEventKey) -> int:
-	if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
+	var action: StringName = resolve_shortcut_action(
+		_shortcuts,
+		key_event,
+		_brush_tool,
+		_pipe_tool,
+		_placer,
+		_resolve_selected_brush_node(),
+	)
+	if action == &"":
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	if action == &"cancel":
 		if (
 			is_instance_valid(_brush_tool)
 			and _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
@@ -255,54 +323,67 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		if is_instance_valid(_pipe_tool) and _pipe_tool.is_drag_active():
 			_pipe_tool.cancel()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
-		var had_active: bool = (
+		_on_placement_cancelled()
+		_set_brush_mode(int(MolotokBrushTool.ToolMode.NONE))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	if action == &"toggle_molotok_mode":
+		var is_mode_active: bool = (
 			(is_instance_valid(_placer) and _placer.is_armed())
 			or (is_instance_valid(_pipe_tool) and _pipe_tool.is_active())
-			or (is_instance_valid(_brush_tool) and _brush_tool.is_active())
+			or (
+				is_instance_valid(_brush_tool)
+				and (
+					_brush_tool.is_active()
+					or _brush_tool.get_mode() != int(MolotokBrushTool.ToolMode.NONE)
+				)
+			)
 		)
-		if had_active:
+		if is_mode_active:
 			_on_placement_cancelled()
 			_set_brush_mode(int(MolotokBrushTool.ToolMode.NONE))
-			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		else:
+			_set_brush_mode(int(MolotokBrushTool.ToolMode.SELECT))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 
-	if _shortcuts.matches_event(&"grid_smaller", key_event):
+	if action == &"grid_smaller":
 		_apply_grid_step(MolotokGridMath.step_grid_preset(_grid_step, -1))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"grid_larger", key_event):
+	if action == &"grid_larger":
 		_apply_grid_step(MolotokGridMath.step_grid_preset(_grid_step, 1))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_select", key_event):
+	if action == &"tool_select":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.SELECT))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_vertex", key_event):
+	if action == &"tool_vertex":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.VERTEX))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_edge", key_event):
+	if action == &"tool_edge":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.EDGE))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_face", key_event):
+	if action == &"tool_face":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_cut", key_event):
+	if action == &"tool_cut":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.CUT))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_clip", key_event):
+	if action == &"tool_clip":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.CLIP))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_arc", key_event):
+	if action == &"tool_arc":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.ARC))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_wall", key_event):
+	if action == &"tool_wall":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.WALL))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"tool_pipe", key_event):
+	if action == &"tool_pipe":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.PIPE))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"delete_element", key_event):
+	if action == &"delete_element":
 		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 			if _brush_tool.delete_selected_face_or_cut(get_undo_redo()):
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"dissolve_edge", key_event):
+	if action == &"dissolve_edge":
 		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 			if (
 				_brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.EDGE)
@@ -310,7 +391,7 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 			):
 				_on_dissolve_edge_requested()
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"detach_faces", key_event):
+	if action == &"detach_faces":
 		if (
 			is_instance_valid(_brush_tool)
 			and (
@@ -320,7 +401,7 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		):
 			_on_detach_faces_requested()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"merge_brushes", key_event):
+	if action == &"merge_brushes":
 		if (
 			is_instance_valid(_brush_tool)
 			and (
@@ -331,7 +412,7 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		):
 			_on_merge_brushes_requested()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"connect_or_loop_cut", key_event):
+	if action == &"connect_or_loop_cut":
 		if (
 			is_instance_valid(_brush_tool)
 			and (
@@ -341,7 +422,7 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		):
 			_on_connect_or_loop_cut_requested()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"bridge_edges", key_event):
+	if action == &"bridge_edges":
 		if (
 			is_instance_valid(_brush_tool)
 			and (
@@ -351,31 +432,31 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		):
 			_on_bridge_edges_requested()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"flip_normals", key_event):
+	if action == &"flip_normals":
 		if _execute_flip_normals(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
-	if _shortcuts.matches_event(&"quick_thicken", key_event):
+	if action == &"quick_thicken":
 		if _execute_quick_thicken(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
-	if _shortcuts.matches_event(&"apply_material", key_event):
+	if action == &"apply_material":
 		if _execute_apply_material(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
-	if _shortcuts.matches_event(&"toggle_texture_lock", key_event):
+	if action == &"toggle_texture_lock":
 		_toggle_texture_lock()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"save_prefab", key_event):
+	if action == &"save_prefab":
 		_on_save_prefab_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"drop_to_floor", key_event):
+	if action == &"drop_to_floor":
 		_on_drop_to_floor_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"pick_work_plane", key_event):
+	if action == &"pick_work_plane":
 		_begin_work_plane_pick()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if _shortcuts.matches_event(&"reset_work_plane", key_event):
+	if action == &"reset_work_plane":
 		_reset_work_plane()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
@@ -482,12 +563,13 @@ func _on_work_plane_pick_cancelled() -> void:
 
 ## Resolves the target [MolotokBrush] from EditorSelection or BrushTool.
 func _resolve_selected_brush_node() -> Node:
-	var selection: EditorSelection = EditorInterface.get_selection()
-	if is_instance_valid(selection):
-		var selected: Array[Node] = selection.get_selected_nodes()
-		for node: Node in selected:
-			if node is MolotokBrush:
-				return node
+	if Engine.is_editor_hint():
+		var selection: EditorSelection = EditorInterface.get_selection()
+		if is_instance_valid(selection):
+			var selected: Array[Node] = selection.get_selected_nodes()
+			for node: Node in selected:
+				if node is MolotokBrush:
+					return node
 	if is_instance_valid(_brush_tool):
 		var active_brush: Node = _brush_tool.get_selected_poly_brush()
 		if is_instance_valid(active_brush):

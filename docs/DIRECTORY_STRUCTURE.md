@@ -8,7 +8,7 @@ Defines the project layout of BellaSDK (Godot 4.8 / Forward Plus / Jolt Physics)
 
 ```
 BellaSDK/
-├── addons/          # In-editor plugins (Molotok, DeTour Event Sequencer, HammerForge)
+├── addons/          # Editor plugins (enabled: molotok, detour_event_sequencer, etc.; disabled: hammerforge)
 ├── assets/          # Static art, audio, materials, 3D models, decals, fonts, HDRs
 ├── core/            # Engine architecture, autoloads, singletons, pools, utilities
 ├── docs/            # Creator guides (`docs/guides/`) and technical architecture specs
@@ -34,9 +34,27 @@ BellaSDK/
 
 ---
 
+## Editor Plugins (`addons/`)
+
+Plugin activation is configured in `project.godot` under `[editor_plugins]`.
+
+| Plugin Path | Status | Purpose | Guide |
+| --- | --- | --- | --- |
+| `addons/molotok/` | **Enabled** | Active level-design toolkit: prefab browser bottom dock, collapsible 3D tool rail, grid snapper, B-Rep brush/pipe modeling, and Hammer 4-viewport helper. | [Molotok README](../addons/molotok/README.md) |
+| `addons/detour_event_sequencer/` | **Enabled** | Hammer-style I/O event sequence dock and 3D gizmo editor for `EventSequenceTrigger` nodes. | [Event Sequencer README](../addons/detour_event_sequencer/README.md) |
+| `addons/SunshineClouds2/` | **Enabled** | Compositor-based 3D volumetric clouds system. | — |
+| `addons/godot_arkit/` | **Enabled** | Real-time ARKit facial blendshape UDP streaming (`ARKitSingleton` autoload). | — |
+| `addons/renderdoc_launcher/` | **Enabled** | Editor toolbar integration to launch and capture frames in RenderDoc. | — |
+| `addons/hammerforge/` | **Disabled** | Alternative brush-based level editor for Godot 4.7+. Kept disabled by default while `addons/molotok/` is the active level-design workflow so teams can evaluate it separately without shortcut or viewport conflicts. | — |
+| `addons/assets_manager/` | **Disabled** | Legacy asset browser superseded by Molotok's unified prefab and asset browser. | — |
+| `addons/KGB_Agent/` | **Disabled** | Kinematic Gameplay Base generator utility. | — |
+| `addons/ci_tools/` | **CLI / Headless** | Headless validation scripts (`validate_assets.gd`, `validate_leaks.gd`, `fix_uids.gd`) invoked by CI and local checks (no `plugin.cfg`). | — |
+
+---
+
 ## Key Domain Notes
 
-- **`addons/`**: First-party editor plugins (`addons/molotok/` and `addons/detour_event_sequencer/` are enabled by default in `project.godot`; `addons/hammerforge/` is optional):
+- **`addons/`**: Houses enabled editor plugins (`molotok`, `detour_event_sequencer`, `SunshineClouds2`, `godot_arkit`, `renderdoc_launcher`), disabled alternatives (`hammerforge`, `assets_manager`, `KGB_Agent`), and headless CI scripts (`ci_tools`). See the table above and per-plugin READMEs for workflows:
   - **`addons/molotok/`** ([README](../addons/molotok/README.md)) — Source/Hammer-style B-Rep brush editor (`MolotokBrush`, `MolotokPipe`), 1 m grid snapper, Hammer 4-viewport helper, and visual prefab browser.
   - **`addons/detour_event_sequencer/`** ([README](../addons/detour_event_sequencer/README.md)) — Hammer-style I/O trigger & sequence editor (`EventSequenceTrigger`, `EventCondition`, `EventStep`) with 3D link gizmos.
 - **`docs/guides/`**: Creator-facing tutorials published to the web docs site:

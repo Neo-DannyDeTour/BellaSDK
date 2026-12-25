@@ -5,6 +5,7 @@ extends RefCounted
 
 ## Ordered list of registered Molotok shortcut action identifiers.
 const ACTION_ORDER: Array[StringName] = [
+	&"toggle_molotok_mode",
 	&"grid_smaller",
 	&"grid_larger",
 	&"tool_select",
@@ -112,8 +113,18 @@ func set_binding(action: StringName, keycode: int, ctrl: bool, shift: bool, alt:
 
 
 ## Restores all shortcut bindings to their built-in Molotok defaults.
+## Single-key tool/grid shortcuts apply only while a Molotok tool is active, a placer is armed,
+## or a MolotokBrush is selected; use toggle_molotok_mode (Ctrl+Shift+M) to enter from idle.
 func reset_defaults() -> void:
 	_bindings = {
+		&"toggle_molotok_mode":
+		{
+			"label": "Enter / Exit Molotok Mode",
+			"keycode": int(KEY_M),
+			"ctrl": true,
+			"shift": true,
+			"alt": false,
+		},
 		&"grid_smaller":
 		{
 			"label": "Smaller Grid",
@@ -380,7 +391,7 @@ func load_from_config(path: String = DEFAULT_CONFIG_PATH) -> Error:
 func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	var dialog: AcceptDialog = AcceptDialog.new()
 	dialog.title = "Molotok Shortcuts"
-	dialog.min_size = Vector2i(460, 340)
+	dialog.min_size = Vector2i(500, 380)
 	dialog.add_button("Reset Defaults", false, &"reset_defaults")
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
@@ -391,6 +402,12 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	var hint_label: Label = Label.new()
 	hint_label.text = "Click Rebind, then press a new key combination."
 	root_vbox.add_child(hint_label)
+
+	var scope_label: Label = Label.new()
+	scope_label.name = &"ScopeInfoLabel"
+	scope_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scope_label.text = _format_scope_hint()
+	root_vbox.add_child(scope_label)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -403,7 +420,7 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	scroll.add_child(grid)
 
 	var controller: ShortcutDialogController = ShortcutDialogController.new()
-	controller.setup(self, dialog, hint_label, on_changed)
+	controller.setup(self, dialog, hint_label, scope_label, on_changed)
 	dialog.add_child(controller)
 
 	for action: StringName in ACTION_ORDER:
@@ -433,6 +450,19 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	return dialog
 
 
+## Returns plain-language active-context scoping guidance for the shortcuts dialog.
+func _format_scope_hint() -> String:
+	var toggle_key: String = format_shortcut(&"toggle_molotok_mode")
+	return (
+		"Active-context scoping: Single-key Molotok shortcuts only run when a Molotok tool is "
+		+ "active, a prefab placer is armed, or a MolotokBrush is selected. Native Godot 3D "
+		+ (
+			"shortcuts work normally when idle. Press %s to enter or exit Molotok mode from idle."
+			% toggle_key
+		)
+	)
+
+
 ## Converts a keycode into a concise display label, preserving [ and ] literals.
 func _keycode_to_label(keycode: int) -> String:
 	if keycode == int(KEY_BRACKETLEFT):
@@ -456,6 +486,7 @@ class ShortcutDialogController:
 	var _shortcuts: MolotokShortcuts = null
 	var _dialog: AcceptDialog = null
 	var _hint_label: Label = null
+	var _scope_label: Label = null
 	var _on_changed: Callable = Callable()
 	var _capturing_action: StringName = &""
 	var _key_labels: Dictionary[StringName, Label] = {}
@@ -466,11 +497,13 @@ class ShortcutDialogController:
 		shortcuts: MolotokShortcuts,
 		dialog: AcceptDialog,
 		hint_label: Label,
+		scope_label: Label,
 		on_changed: Callable,
 	) -> void:
 		_shortcuts = shortcuts
 		_dialog = dialog
 		_hint_label = hint_label
+		_scope_label = scope_label
 		_on_changed = on_changed
 		_dialog.window_input.connect(_on_window_input)
 		_dialog.custom_action.connect(_on_custom_action)
@@ -507,6 +540,8 @@ class ShortcutDialogController:
 				var btn: Button = _rebind_buttons[action]
 				if is_instance_valid(btn):
 					btn.text = "Listening..." if action == _capturing_action else "Rebind"
+		if is_instance_valid(_scope_label):
+			_scope_label.text = _shortcuts._format_scope_hint()
 
 	## Captures the next non-modifier key press when rebinding an action.
 	func _on_window_input(event: InputEvent) -> void:
