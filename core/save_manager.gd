@@ -11,7 +11,7 @@ signal save_failed(reason: String)
 signal load_completed(base_path: String)
 
 ## Emitted when loading or validating a save file fails.
-signal load_failed(reason: String)
+signal load_failed(reason: String, base_path: String)
 
 ## Emitted when a save slot and its associated files are deleted from disk.
 signal save_deleted(base_path: String)
@@ -33,6 +33,8 @@ const ENCRYPTED_MAGIC: int = 0x43455447
 const GODOT_ENCRYPTED_MAGIC: int = 0x43454447
 ## Directory storing serialized save files.
 const SAVES_DIR: String = "user://saves/"
+## Fixed slot identifier used for quicksave and quickload operations.
+const QUICKSAVE_ID: String = "quicksave"
 ## Thumbnail pixel width for save slots.
 const THUMB_WIDTH: int = 320
 ## Thumbnail pixel height for save slots.
@@ -489,11 +491,106 @@ func _load_game_state(path: String) -> bool:
 		var warning_msg: String = str(result.get("warning", ""))
 		if not warning_msg.is_empty():
 			push_warning(warning_msg)
+		var clean_base: String = _normalize_base_path(path)
+		var reason: String = str(result.get("reason", ""))
+		if reason.is_empty():
+			reason = (
+				warning_msg
+				if not warning_msg.is_empty()
+				else "SaveManager: Failed to load save state: " + path
+			)
+		load_failed.emit(reason, clean_base)
 		return false
 
 	var raw_state: Variant = result.get("state", {})
 	var total_state: Dictionary = raw_state if raw_state is Dictionary else {}
 	return _apply_game_state(total_state)
+
+
+## Strips known save file extensions to normalize a base path.
+func _normalize_base_path(base_path: String) -> String:
+	var clean_base: String = base_path.strip_edges()
+	for ext: String in [".meta", ".dat", ".webp", ".save"]:
+		if clean_base.ends_with(ext):
+			clean_base = clean_base.left(-ext.length())
+			break
+	return clean_base
+
+
+## Deletes the .dat, .meta, and .webp file triplet for [param save_id_or_path].
+## Accepts either a bare save ID or a full base path under [constant SAVES_DIR].
+## Returns [code]true[/code] if at least one file existed and all deletions succeeded.
+func delete_save(save_id_or_path: String) -> bool:
+	var raw: String = save_id_or_path.strip_edges()
+	if raw.is_empty() or raw.contains("..") or raw.contains("\\"):
+		delete_failed.emit("Invalid save path.")
+		return false
+
+	var clean_base: String = ""
+	if raw.begins_with(SAVES_DIR):
+		clean_base = _normalize_base_path(raw)
+		var rel: String = clean_base.trim_prefix(SAVES_DIR)
+		if rel.is_empty() or rel.contains("/"):
+			delete_failed.emit("Invalid save path.")
+			return false
+	else:
+		if raw.contains("/"):
+			delete_failed.emit("Invalid save path.")
+			return false
+		clean_base = SAVES_DIR + "save_" + raw
+
+	_pending_write_jobs.erase(clean_base)
+	if _active_write_tasks.has(clean_base):
+		var task_id: int = int(_active_write_tasks[clean_base])
+		WorkerThreadPool.wait_for_task_completion(task_id)
+		_active_write_tasks.erase(clean_base)
+
+	var target_paths: Array[String] = []
+	for ext: String in [".dat", ".meta", ".webp"]:
+		var candidate: String = clean_base + ext
+		if FileAccess.file_exists(candidate):
+			target_paths.append(candidate)
+
+	if target_paths.is_empty():
+		delete_failed.emit("Save file not found on disk.")
+		return false
+
+	for file_path: String in target_paths:
+		var err: Error = DirAccess.remove_absolute(file_path)
+		if err != OK:
+			var remove_reason: String = "Failed to delete save file: " + file_path.get_file()
+			push_error("SaveManager: " + remove_reason + " (" + str(err) + ")")
+			delete_failed.emit(remove_reason)
+			return false
+
+	print("SaveManager: Deleted save slot: ", clean_base)
+	save_deleted.emit(clean_base)
+	return true
+
+
+## Returns [code]true[/code] if the dedicated quicksave slot exists on disk.
+func has_quicksave() -> bool:
+	var base_path: String = SAVES_DIR + "save_" + QUICKSAVE_ID
+	return (
+		FileAccess.file_exists(base_path + ".dat") and FileAccess.file_exists(base_path + ".meta")
+	)
+
+
+## Overwrites the single dedicated quicksave slot without creating duplicate files.
+func quicksave(capture_thumbnail: bool = false) -> void:
+	create_save("Quicksave", false, QUICKSAVE_ID, capture_thumbnail)
+
+
+## Loads the dedicated quicksave slot if present, returning [code]true[/code] when started.
+func quickload() -> bool:
+	var base_path: String = SAVES_DIR + "save_" + QUICKSAVE_ID
+	if not has_quicksave():
+		var reason: String = "SaveManager: No quicksave slot found."
+		push_warning(reason)
+		load_failed.emit(reason, base_path)
+		return false
+	load_save_game(base_path)
+	return true
 
 
 ## Returns parsed and sorted metadata list for all discovered save files.
@@ -567,48 +664,6 @@ func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> v
 		)
 
 
-## Strips known save file extensions to produce a normalized base path.
-func _normalize_base_path(base_path: String) -> String:
-	var clean_base: String = base_path.strip_edges()
-	for ext: String in [".meta", ".dat", ".webp", ".save"]:
-		if clean_base.ends_with(ext):
-			clean_base = clean_base.left(-ext.length())
-			break
-	return clean_base
-
-
-## Deletes a save slot's .dat, .meta, and .webp files and emits result signals.
-func delete_save(base_path: String) -> bool:
-	var clean_base: String = _normalize_base_path(base_path)
-	if clean_base.is_empty():
-		var empty_reason: String = "Invalid save path."
-		delete_failed.emit(empty_reason)
-		return false
-
-	var target_paths: Array[String] = []
-	for ext: String in [".dat", ".meta", ".webp"]:
-		var candidate: String = clean_base + ext
-		if FileAccess.file_exists(candidate):
-			target_paths.append(candidate)
-
-	if target_paths.is_empty():
-		var missing_reason: String = "Save file not found on disk."
-		delete_failed.emit(missing_reason)
-		return false
-
-	for file_path: String in target_paths:
-		var err: Error = DirAccess.remove_absolute(file_path)
-		if err != OK:
-			var remove_reason: String = "Failed to delete save file: " + file_path.get_file()
-			push_error("SaveManager: " + remove_reason + " (" + str(err) + ")")
-			delete_failed.emit(remove_reason)
-			return false
-
-	print("SaveManager: Deleted save slot: ", clean_base)
-	save_deleted.emit(clean_base)
-	return true
-
-
 ## Performs off-thread metadata parsing, SHA-256 check, header probe, and dat decryption.
 func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 	var meta_path: String = clean_base + ".meta"
@@ -631,14 +686,14 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 	var raw_text: String = file.get_as_text()
 	file.close()
 
-	var parsed: Variant = JSON.parse_string(raw_text)
-	if not (parsed is Dictionary):
+	var json: JSON = JSON.new()
+	if json.parse(raw_text) != OK or not (json.data is Dictionary):
 		return {
 			"ok": false,
 			"warning": "SaveManager: Invalid metadata JSON schema in: " + meta_path,
 			"reason": "Save metadata is corrupted (invalid JSON)."
 		}
-	var meta_data: Dictionary = parsed if parsed is Dictionary else {}
+	var meta_data: Dictionary = json.data as Dictionary
 
 	var expected_checksum: String = str(meta_data.get("checksum", ""))
 	if expected_checksum.is_empty():
@@ -724,8 +779,8 @@ func load_save_game(base_path: String) -> void:
 			push_warning(warning_msg)
 		var reason: String = str(result.get("reason", ""))
 		if reason.is_empty():
-			reason = "Unable to load save file."
-		load_failed.emit(reason)
+			reason = (warning_msg if not warning_msg.is_empty() else "Unable to load save file.")
+		load_failed.emit(reason, clean_base)
 		return
 
 	var level_path: String = str(result.get("level_path", ""))
@@ -748,14 +803,14 @@ func load_save_game(base_path: String) -> void:
 		var err: Error = get_tree().change_scene_to_file(level_path)
 		if err != OK:
 			push_error("SaveManager: Failed changing scene to: " + level_path)
-			load_failed.emit("Failed to load level scene: " + level_path)
+			load_failed.emit("Failed to load level scene: " + level_path, clean_base)
 			return
 
 		await get_tree().process_frame
 		await get_tree().process_frame
 
 	if not _apply_game_state(state_data):
-		load_failed.emit("Failed to restore saved game state.")
+		load_failed.emit("Failed to restore saved game state.", clean_base)
 		return
 
 	get_tree().paused = false
@@ -769,7 +824,7 @@ func _transition_and_apply_state(
 ) -> void:
 	if scene_transition.has_method(&"get_state") and int(scene_transition.call(&"get_state")) != 0:
 		push_error("SaveManager: SceneTransition busy, failed changing scene to: " + level_path)
-		load_failed.emit("Cannot load save while another transition is in progress.")
+		load_failed.emit("Cannot load save while another transition is in progress.", clean_base)
 		return
 
 	var state_box: Dictionary = {"done": false}
@@ -781,14 +836,17 @@ func _transition_and_apply_state(
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			load_completed.emit(clean_base)
 		else:
-			load_failed.emit("Failed to restore saved game state.")
+			load_failed.emit("Failed to restore saved game state.", clean_base)
 		state_box["done"] = true
 
-	var on_failed: Callable = func(failed_path: String, _reason: String = "") -> void:
+	var on_failed: Callable = func(failed_path: String, fail_detail: String = "") -> void:
 		if failed_path != level_path:
 			return
-		push_error("SaveManager: Failed changing scene to: " + level_path)
-		load_failed.emit("Failed to load level scene: " + level_path)
+		var trans_err: String = "Failed to load level scene: " + level_path
+		if not fail_detail.is_empty():
+			trans_err += " (" + fail_detail + ")"
+		push_error("SaveManager: " + trans_err)
+		load_failed.emit(trans_err, clean_base)
 		state_box["done"] = true
 
 	scene_transition.connect(&"scene_swapped", on_swapped)

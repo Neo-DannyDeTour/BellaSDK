@@ -331,21 +331,29 @@ func test_notification_hud_contracts() -> void:
 	assert_eq(warning_label.text, "Alert!")
 
 
-## Verifies save/load panel constants, mode helpers, and dynamic SaveSlot UI nodes.
+## Verifies save/load panel constants, mode switching, and unified SaveSlot container wiring.
 func test_save_load_panel_contracts() -> void:
-	assert_eq(SAVE_LOAD_PANEL_SCRIPT.SAVES_DIR, "user://saves/")
+	assert_not_null(SAVE_LOAD_PANEL_SCRIPT.get(&"SAVE_SLOT_SCENE"))
+	assert_eq(SAVE_LOAD_PANEL_SCRIPT.get(&"ACTION_DELETE_CORRUPT"), &"delete_corrupt")
 
 	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
 	assert_not_null(panel)
 	add_child_autofree(panel)
 
-	assert_null(panel.get_node_or_null("%SaveSlotTemplate"))
+	assert_null(panel.find_child("SaveSlotTemplate", true, false))
 	assert_not_null(panel.get_node_or_null("%SaveListContainer"))
 	assert_not_null(panel.get_node_or_null("%StatusBanner"))
 	assert_not_null(panel.get_node_or_null("%EmptyStateLabel"))
 	assert_not_null(panel.get_node_or_null("%ConfirmActionDialog"))
 	assert_true(panel.has_method(&"open_save_mode"))
 	assert_true(panel.has_method(&"open_load_mode"))
+	assert_false(bool(panel.call(&"is_saving_mode")))
+	assert_false(bool(panel.call(&"has_open_dialog")))
+
+	panel.call(&"set_mode", true)
+	assert_true(bool(panel.call(&"is_saving_mode")))
+	panel.call(&"set_mode", false)
+	assert_false(bool(panel.call(&"is_saving_mode")))
 
 
 ## Verifies [AccessibilitySubsAudioSection] constants and external sync helpers.

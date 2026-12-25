@@ -366,18 +366,20 @@ func _on_load_pressed() -> void:
 
 
 ## Transitions to the save/load panel while recording [param trigger_button] in focus history.
-func _open_save_load_panel(trigger_button: Control, is_save_mode: bool = false) -> void:
+func _open_save_load_panel(trigger_button: Control, is_saving: bool = false) -> void:
 	if is_instance_valid(UIFocusManager):
 		UIFocusManager.push_current_focus(trigger_button)
 	_set_main_menu_visible(false)
 	if is_instance_valid(options_menu_container):
 		options_menu_container.visible = false
 	if is_instance_valid(save_load_panel):
-		if is_save_mode and save_load_panel.has_method(&"open_save_mode"):
+		if is_saving and save_load_panel.has_method(&"open_save_mode"):
 			save_load_panel.call(&"open_save_mode")
-		elif not is_save_mode and save_load_panel.has_method(&"open_load_mode"):
+		elif not is_saving and save_load_panel.has_method(&"open_load_mode"):
 			save_load_panel.call(&"open_load_mode")
 		else:
+			if save_load_panel.has_method(&"set_mode"):
+				save_load_panel.call(&"set_mode", is_saving)
 			save_load_panel.visible = true
 
 
@@ -457,9 +459,11 @@ func _input(event: InputEvent) -> void:
 		if (
 			is_instance_valid(save_load_panel)
 			and save_load_panel.visible
-			and save_load_panel.has_method(&"has_open_dialog")
-			and bool(save_load_panel.call(&"has_open_dialog"))
+			and save_load_panel.has_method(&"close_active_dialog")
+			and bool(save_load_panel.call(&"close_active_dialog"))
 		):
+			print("UI: Cancel input caught -> Closing active SaveLoadPanel dialog.")
+			get_viewport().set_input_as_handled()
 			return
 
 		if options_menu_container.visible or save_load_panel.visible:

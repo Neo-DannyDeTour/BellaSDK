@@ -1,14 +1,15 @@
-## Manages save slot listing, creation, overwriting, loading, and deletion in the save/load menu.
+## Manages save slot listing, creation, overwriting, metadata updates, deletion,
+## and structured error feedback in the save/load menu.
 extends Panel
 
 # --------------------------------------
 # CONSTANTS
 # --------------------------------------
-## Path to user filesystem directory containing persistent save files.
-const SAVES_DIR: String = "user://saves/"
-
 ## Preloaded [SaveSlot] scene instantiated dynamically for each save entry.
 const SAVE_SLOT_SCENE: PackedScene = preload("res://ui/save_slot.tscn")
+
+## Custom action identifier on the error dialog to remove a corrupt save slot.
+const ACTION_DELETE_CORRUPT: StringName = &"delete_corrupt"
 
 # --------------------------------------
 # VARIABLES
@@ -42,6 +43,15 @@ var _pending_is_favorite: bool = false
 
 ## Preferred slot index to restore focus to after deleting a slot.
 var _pending_slot_index: int = -1
+
+## Save ID associated with the most recent load failure for optional deletion.
+var _pending_corrupt_save_id: String = ""
+
+## Modal error dialog reporting load failures with optional corrupt-slot deletion.
+var _error_dialog: AcceptDialog = null
+
+## Reference to the optional "Delete Corrupt Save" action button on [_error_dialog].
+var _delete_corrupt_button: Button = null
 
 # --------------------------------------
 # NODE REFERENCES
@@ -81,9 +91,13 @@ var save_list_container: VBoxContainer = get_node_or_null("%SaveListContainer") 
 )
 
 
-## Connects UI controls, confirmation dialog, and [SaveManager] signals.
+## Connects UI controls, modal dialogs, and [SaveManager] signals.
 func _ready() -> void:
 	print("UI: Save/Load Panel initialized.")
+	if not is_instance_valid(save_load_title):
+		save_load_title = find_child("SaveLoadTitle", true, false) as Label
+	if not is_instance_valid(create_new_save_button):
+		create_new_save_button = find_child("CreateNewSaveButton", true, false) as Button
 	if not is_instance_valid(close_save_menu_button):
 		close_save_menu_button = find_child("CloseSaveMenuButton", true, false) as Button
 	if is_instance_valid(create_new_save_button):
@@ -94,6 +108,7 @@ func _ready() -> void:
 		confirm_action_dialog.confirmed.connect(_on_confirm_dialog_confirmed)
 		confirm_action_dialog.canceled.connect(_on_confirm_dialog_canceled)
 
+	_setup_error_dialog()
 	_connect_save_manager_signals()
 	visibility_changed.connect(_on_visibility_changed)
 	_apply_mode_ui()
@@ -103,6 +118,26 @@ func _ready() -> void:
 ## Disconnects autoload signals cleanly when the panel exits the scene tree.
 func _exit_tree() -> void:
 	_disconnect_save_manager_signals()
+
+
+## Updates localized titles and button labels when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_apply_mode_ui()
+
+
+## Configures the panel for Save mode ([param is_saving] = true) or Load mode (false).
+func set_mode(is_saving: bool) -> void:
+	_is_saving = is_saving
+	_apply_mode_ui()
+	if visible:
+		_refresh_save_list()
+		_focus_after_refresh(-1)
+
+
+## Returns whether the panel is currently in Save mode.
+func is_saving_mode() -> bool:
+	return _is_saving
 
 
 ## Opens the panel in save mode with the SAVE GAME header and create button visible.
@@ -129,9 +164,45 @@ func open_load_mode() -> void:
 		_focus_after_refresh(-1)
 
 
-## Returns true if a modal confirmation dialog is currently open.
+## Returns true if any modal confirmation or error dialog owned by this panel is visible.
 func has_open_dialog() -> bool:
-	return is_instance_valid(confirm_action_dialog) and confirm_action_dialog.visible
+	return (
+		(is_instance_valid(_error_dialog) and _error_dialog.visible)
+		or (is_instance_valid(confirm_action_dialog) and confirm_action_dialog.visible)
+	)
+
+
+## Closes the topmost active confirmation or error dialog, returning true if one was open.
+func close_active_dialog() -> bool:
+	if is_instance_valid(_error_dialog) and _error_dialog.visible:
+		_error_dialog.hide()
+		_pending_corrupt_save_id = ""
+		_focus_after_refresh(-1)
+		return true
+	if is_instance_valid(confirm_action_dialog) and confirm_action_dialog.visible:
+		var slot_index: int = _pending_slot_index
+		confirm_action_dialog.hide()
+		_reset_pending_action()
+		_focus_after_refresh(slot_index)
+		return true
+	return false
+
+
+## Creates and attaches the owned error dialog with optional corrupt-save deletion.
+func _setup_error_dialog() -> void:
+	_error_dialog = AcceptDialog.new()
+	_error_dialog.name = "SaveErrorDialog"
+	_error_dialog.title = tr("Save/Load Error")
+	_error_dialog.ok_button_text = tr("Dismiss")
+	_delete_corrupt_button = _error_dialog.add_button(
+		tr("Delete Corrupt Save"), false, String(ACTION_DELETE_CORRUPT)
+	)
+	if is_instance_valid(_delete_corrupt_button):
+		_delete_corrupt_button.hide()
+	_error_dialog.custom_action.connect(_on_error_dialog_custom_action)
+	_error_dialog.confirmed.connect(_on_error_dialog_dismissed)
+	_error_dialog.canceled.connect(_on_error_dialog_dismissed)
+	add_child(_error_dialog)
 
 
 ## Connects to [SaveManager] result and error signals.
@@ -182,22 +253,38 @@ func _apply_mode_ui() -> void:
 		)
 
 
-## Refreshes displayed save slots whenever panel visibility changes to true.
+## Refreshes displayed save slots when shown, and hides dialogs when closed.
 func _on_visibility_changed() -> void:
-	if visible and is_visible_in_tree():
+	if visible:
 		_apply_mode_ui()
 		_refresh_save_list()
 		_focus_after_refresh(-1)
+	else:
+		_hide_all_dialogs()
+
+
+## Hides all owned dialogs and clears pending confirmation payloads.
+func _hide_all_dialogs() -> void:
+	if is_instance_valid(confirm_action_dialog) and confirm_action_dialog.visible:
+		confirm_action_dialog.hide()
+	if is_instance_valid(_error_dialog) and _error_dialog.visible:
+		_error_dialog.hide()
+	_reset_pending_action()
+	_pending_corrupt_save_id = ""
 
 
 ## Populates the save list with dynamic [SaveSlot] instances from [SaveManager].
-func _refresh_save_list() -> void:
+## Set [param defer_free] to true when called synchronously from a [SaveSlot] signal.
+func _refresh_save_list(defer_free: bool = false) -> void:
 	if not is_instance_valid(save_list_container):
 		return
 
 	for child: Node in save_list_container.get_children():
 		save_list_container.remove_child(child)
-		child.queue_free()
+		if defer_free:
+			child.queue_free()
+		else:
+			child.free()
 
 	_slot_meta_by_base_path.clear()
 	_slot_meta_by_id.clear()
@@ -231,8 +318,11 @@ func _create_save_slot(save_data: Dictionary) -> void:
 	if not is_instance_valid(save_list_container):
 		return
 
-	var slot: SaveSlot = SAVE_SLOT_SCENE.instantiate() as SaveSlot
+	var raw_instance: Node = SAVE_SLOT_SCENE.instantiate()
+	var slot: SaveSlot = raw_instance as SaveSlot
 	if not is_instance_valid(slot):
+		if is_instance_valid(raw_instance):
+			raw_instance.queue_free()
 		return
 
 	save_list_container.add_child(slot)
@@ -329,7 +419,7 @@ func _on_slot_meta_updated(save_id: String, new_name: String, is_favorite: bool)
 		_slot_meta_by_base_path[base_path] = existing_meta
 
 	if is_favorite != old_fav:
-		_refresh_save_list()
+		_refresh_save_list(true)
 
 
 ## Opens modal confirmation dialog before deleting the requested save slot.
@@ -447,10 +537,43 @@ func _on_load_completed(_base_path: String) -> void:
 	_clear_status_message()
 
 
-## Keeps the panel visible with cursor unlocked and displays an error banner on load failure.
-func _on_load_failed(reason: String) -> void:
+## Keeps the panel visible with cursor unlocked and displays error feedback on load failure.
+func _on_load_failed(reason: String, base_path: String = "") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	show_error_message(tr("Unable to load save: %s Please retry or select another slot.") % reason)
+
+	if not visible or not is_instance_valid(_error_dialog):
+		return
+
+	_pending_corrupt_save_id = _extract_save_id_from_base_path(base_path)
+	if is_instance_valid(_delete_corrupt_button):
+		_delete_corrupt_button.visible = not _pending_corrupt_save_id.is_empty()
+
+	_error_dialog.title = tr("Load Failed")
+	_error_dialog.dialog_text = reason
+	_error_dialog.popup_centered()
+
+
+## Handles custom recovery actions on the error dialog (deleting a corrupt save slot).
+func _on_error_dialog_custom_action(action: StringName) -> void:
+	if action == ACTION_DELETE_CORRUPT and not _pending_corrupt_save_id.is_empty():
+		var corrupt_id: String = _pending_corrupt_save_id
+		_pending_corrupt_save_id = ""
+		if is_instance_valid(_error_dialog):
+			_error_dialog.hide()
+		var deleted: bool = false
+		if is_instance_valid(SaveManager) and SaveManager.has_method(&"delete_save"):
+			deleted = SaveManager.delete_save(corrupt_id)
+		if not deleted:
+			_refresh_save_list()
+			_focus_after_refresh(0)
+			_notify_parent_game_context()
+
+
+## Clears pending corrupt save state when the error dialog is dismissed.
+func _on_error_dialog_dismissed() -> void:
+	_pending_corrupt_save_id = ""
+	_focus_after_refresh(-1)
 
 
 ## Refreshes slots, restores focus, and updates parent menu context after a save is deleted.
@@ -468,6 +591,20 @@ func _on_save_deleted(_base_path: String) -> void:
 func _on_delete_failed(reason: String) -> void:
 	_pending_slot_index = -1
 	show_error_message(tr("Unable to delete save: %s") % reason)
+
+
+## Extracts the save ID from a [SaveManager] base path such as `user://saves/save_<id>`.
+func _extract_save_id_from_base_path(base_path: String) -> String:
+	var prefix: String = SaveManager.SAVES_DIR + "save_"
+	if base_path.begins_with(prefix):
+		var candidate: String = base_path.trim_prefix(prefix)
+		if (
+			not candidate.is_empty()
+			and not candidate.contains("/")
+			and not candidate.contains("..")
+		):
+			return candidate
+	return ""
 
 
 ## Notifies parent MainMenu to re-evaluate LoadGame visibility.
