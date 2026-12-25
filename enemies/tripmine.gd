@@ -427,6 +427,17 @@ func _trigger_explosion_effects() -> void:
 	if is_instance_valid(explosion_audio) and explosion_audio.stream != null:
 		explosion_audio.play()
 
+	if is_instance_valid(Events):
+		Events.closed_caption_requested.emit(
+			"CC_TRIPMINE_EXPLOSION",
+			AudioCaptionRegistry.CATEGORY_HAZARD,
+			AudioCaptionRegistry.PRIORITY_CRITICAL,
+			global_position,
+			true,
+			45.0,
+			3.0
+		)
+
 	# Free after debris and smoke conclude
 	get_tree().create_timer(1.8).timeout.connect(queue_free)
 

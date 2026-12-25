@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
+import os
+import tempfile
 from collections import deque
 from pathlib import Path
 
@@ -10,9 +13,12 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ARTIFACT_DIR = Path("/home/dkd/.gemini/antigravity/brain/6efed11c-caeb-4068-ba9a-a4adccb4b7e9")
+DEFAULT_INPUT_DIR = Path(
+    os.environ.get("BELLASDK_SIGNAGE_RAW_DIR", "").strip()
+    or (REPO_ROOT / "assets" / "decals" / "signage" / "raw")
+)
 OUT_DIR = REPO_ROOT / "assets" / "decals" / "signage"
-QA_SHEET_PATH = ARTIFACT_DIR / "scratch" / "qa_signage_sheet.png"
+DEFAULT_QA_SHEET_PATH = Path(tempfile.gettempdir()) / "bella_qa_signage_sheet.png"
 FONT_PATH = Path("/usr/share/fonts/truetype/noto/NotoSans-CondensedExtraBold.ttf")
 
 MAX_CONTENT_DIM = 976
@@ -32,10 +38,13 @@ DECALS: list[tuple[str, str, str, str]] = [
 ]
 
 
-def _find_latest_raw(prefix: str) -> Path:
-    matches = sorted(ARTIFACT_DIR.glob(f"{prefix}*.jpg"), key=lambda p: p.stat().st_mtime)
+def _find_latest_raw(prefix: str, input_dir: Path) -> Path:
+    matches = sorted(input_dir.glob(f"{prefix}*.jpg"), key=lambda p: p.stat().st_mtime)
     if not matches:
-        raise FileNotFoundError(f"No raw JPG found for prefix {prefix!r} in {ARTIFACT_DIR}")
+        raise FileNotFoundError(
+            f"No raw JPG found for prefix {prefix!r} in {input_dir}. "
+            "Pass --input-dir or set BELLASDK_SIGNAGE_RAW_DIR."
+        )
     return matches[-1]
 
 
@@ -179,8 +188,8 @@ def _extract_plate(rgb: np.ndarray, key: np.ndarray, key_type: str) -> tuple[np.
     return clean_rgb, alpha
 
 
-def process_one(name: str, prefix: str, mode: str, key_type: str) -> Path:
-    raw_path = _find_latest_raw(prefix)
+def process_one(name: str, prefix: str, mode: str, key_type: str, input_dir: Path) -> Path:
+    raw_path = _find_latest_raw(prefix, input_dir)
     img = Image.open(raw_path).convert("RGB")
     rgb = np.asarray(img, dtype=np.float32)
     key = _sample_corner_key(rgb)
@@ -226,7 +235,7 @@ def process_one(name: str, prefix: str, mode: str, key_type: str) -> Path:
     return out_path
 
 
-def build_qa_sheet(paths: list[Path]) -> None:
+def build_qa_sheet(paths: list[Path], qa_sheet_path: Path) -> None:
     cols = 5
     cell_w, cell_h = 340, 300
     pad = 16
@@ -253,20 +262,43 @@ def build_qa_sheet(paths: list[Path]) -> None:
         sheet.paste(tile_r, (px, py), tile_r)
         draw.text((x0 + 12, y0 + cell_h - 32), p.name, fill=(225, 225, 225), font=font)
 
-    QA_SHEET_PATH.parent.mkdir(parents=True, exist_ok=True)
-    sheet.save(QA_SHEET_PATH, "PNG")
-    print(f"Saved signage QA sheet -> {QA_SHEET_PATH}")
+    qa_sheet_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(qa_sheet_path, "PNG")
+    print(f"Saved signage QA sheet -> {qa_sheet_path}")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Extract transparent RGBA decals from chroma-keyed signage renders."
+    )
+    parser.add_argument(
+        "--input-dir",
+        type=Path,
+        default=DEFAULT_INPUT_DIR,
+        help="Directory containing raw signage JPG renders (or set BELLASDK_SIGNAGE_RAW_DIR).",
+    )
+    parser.add_argument(
+        "--qa-sheet",
+        type=Path,
+        default=DEFAULT_QA_SHEET_PATH,
+        help=f"Path to write the QA contact sheet PNG (default: {DEFAULT_QA_SHEET_PATH}).",
+    )
+    return parser.parse_args()
 
 
 def main() -> None:
+    args = parse_args()
+    input_dir = args.input_dir.expanduser().resolve()
+    qa_sheet_path = args.qa_sheet.expanduser().resolve()
+
     out_paths: list[Path] = []
     for name, prefix, mode, key_type in DECALS:
-        out_paths.append(process_one(name, prefix, mode, key_type))
+        out_paths.append(process_one(name, prefix, mode, key_type, input_dir))
 
     sector_path = OUT_DIR / "sector_04_stencil.png"
     assert sector_path.exists(), f"Missing {sector_path}"
     out_paths.append(sector_path)
-    build_qa_sheet(sorted(out_paths, key=lambda p: p.name))
+    build_qa_sheet(sorted(out_paths, key=lambda p: p.name), qa_sheet_path)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """Procedural Slatted Concrete Street Bin with Crinkled Polyethylene Liner (0.78m).
 
-Matches reference /home/dkd/Desktop/Refs/IMG_20261125_163031.jpg:
+Matches reference refs/IMG_20261125_163031.jpg:
 - Grounded square concrete footing pad (min_y = 0 at origin)
 - Square concrete housing with 2 tiers of 5 vertical slots on all 4 sides
 - Overhanging beveled concrete top collar
@@ -31,7 +31,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / "slatted_street_bin_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / "slatted_street_bin_normal.png"
 ORM_PATH: Path = ASSET_DIR / "slatted_street_bin_orm.png"
-REF_IMAGE: str = "/home/dkd/Desktop/Refs/IMG_20261125_163031.jpg"
+REF_IMAGE: str = "refs/IMG_20261125_163031.jpg"
 
 MAT_WEATHERED_CONCRETE: Path = REPO_ROOT / "assets" / "materials" / "weathered_concrete" / "textures"
 MAT_AGGREGATE_CONCRETE: Path = REPO_ROOT / "assets" / "materials" / "aggregate_concrete" / "textures"

@@ -435,3 +435,180 @@ func test_cctv_keyboard_and_gamepad_zoom() -> void:
 	assert_almost_eq(
 		cctv.target_fov, fov_after_kb, 0.001, "Gamepad LB must increase CCTV target_fov."
 	)
+
+
+## Verifies non-echo ui_cancel closes NoteReader without opening pause and preserves interact exit.
+func test_note_reader_ui_cancel_closes_and_blocks_pause() -> void:
+	var saved_mouse_mode: Input.MouseMode = Input.mouse_mode
+	var menu_controller: SystemMenuController = SystemMenuController.new()
+	menu_controller.menu_scene = null
+	add_child_autofree(menu_controller)
+
+	var reader: NoteReader = NoteReader.new()
+	add_child_autofree(reader)
+
+	var dummy_note: Node3D = Node3D.new()
+	add_child_autofree(dummy_note)
+	var dummy_player: CharacterBody3D = CharacterBody3D.new()
+	add_child_autofree(dummy_player)
+
+	reader.open_note(dummy_note, "Test note", dummy_player)
+	assert_true(reader._is_reading, "NoteReader should be actively reading.")
+
+	var echo_esc: InputEventKey = InputEventKey.new()
+	echo_esc.physical_keycode = KEY_ESCAPE
+	echo_esc.keycode = KEY_ESCAPE
+	echo_esc.pressed = true
+	echo_esc.echo = true
+	get_viewport().push_input(echo_esc)
+	assert_true(reader._is_reading, "Echo ui_cancel must not close NoteReader.")
+	assert_false(menu_controller.is_paused, "Echo ui_cancel must not open pause menu.")
+
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.physical_keycode = KEY_ESCAPE
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+	get_viewport().push_input(esc_ev)
+	assert_false(reader._is_reading, "Escape must close NoteReader.")
+	assert_false(menu_controller.is_paused, "Closing NoteReader with Escape must not pause game.")
+	assert_false(get_tree().paused, "Scene tree must remain unpaused after closing note.")
+
+	reader.open_note(dummy_note, "Test note 2", dummy_player)
+	var cancel_action_ev: InputEventAction = InputEventAction.new()
+	cancel_action_ev.action = &"ui_cancel"
+	cancel_action_ev.pressed = true
+	get_viewport().push_input(cancel_action_ev)
+	assert_false(reader._is_reading, "ui_cancel action must close NoteReader.")
+	assert_false(
+		menu_controller.is_paused, "Closing NoteReader with ui_cancel action must not pause."
+	)
+
+	reader.open_note(dummy_note, "Test note 3", dummy_player)
+	var interact_ev: InputEventAction = InputEventAction.new()
+	interact_ev.action = &"interact"
+	interact_ev.pressed = true
+	get_viewport().push_input(interact_ev)
+	assert_false(reader._is_reading, "Interact action must continue to close NoteReader.")
+	Input.mouse_mode = saved_mouse_mode
+
+
+## Verifies non-echo ui_cancel disconnects CCTV without opening pause even during cooldown.
+func test_cctv_ui_cancel_disconnects_and_blocks_pause() -> void:
+	var saved_mouse_mode: Input.MouseMode = Input.mouse_mode
+	var menu_controller: SystemMenuController = SystemMenuController.new()
+	menu_controller.menu_scene = null
+	add_child_autofree(menu_controller)
+
+	var cctv: CCTV = CCTV.new()
+	var screen_mesh: MeshInstance3D = MeshInstance3D.new()
+	screen_mesh.name = "ScreenMesh"
+	screen_mesh.mesh = QuadMesh.new()
+	var interact_comp: Node = Node.new()
+	interact_comp.name = "InteractComponent"
+	var vp: SubViewport = SubViewport.new()
+	vp.name = "CCTVViewport"
+	var cam: Camera3D = Camera3D.new()
+	cam.name = "CCTVCamera"
+	var canvas: CanvasLayer = CanvasLayer.new()
+	canvas.name = "CanvasLayer"
+	var margin: MarginContainer = MarginContainer.new()
+	margin.name = "MarginContainer"
+	var tut_label: Label = Label.new()
+	tut_label.name = "TutorialLabel"
+
+	margin.add_child(tut_label)
+	canvas.add_child(margin)
+	vp.add_child(cam)
+	vp.add_child(canvas)
+	cctv.add_child(screen_mesh)
+	cctv.add_child(interact_comp)
+	cctv.add_child(vp)
+	add_child_autofree(cctv)
+
+	cctv.is_controlling = true
+	cctv._interaction_cooldown = 0.3
+
+	var echo_esc: InputEventKey = InputEventKey.new()
+	echo_esc.physical_keycode = KEY_ESCAPE
+	echo_esc.keycode = KEY_ESCAPE
+	echo_esc.pressed = true
+	echo_esc.echo = true
+	get_viewport().push_input(echo_esc)
+	assert_true(cctv.is_controlling, "Echo ui_cancel must not disconnect CCTV.")
+	assert_false(menu_controller.is_paused, "Echo ui_cancel must not open pause menu.")
+
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.physical_keycode = KEY_ESCAPE
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+	get_viewport().push_input(esc_ev)
+	assert_false(cctv.is_controlling, "Escape must disconnect from CCTV.")
+	assert_false(menu_controller.is_paused, "Disconnecting CCTV with Escape must not pause game.")
+	assert_false(get_tree().paused, "Scene tree must remain unpaused after exiting CCTV.")
+
+	cctv.is_controlling = true
+	var cancel_action_ev: InputEventAction = InputEventAction.new()
+	cancel_action_ev.action = &"ui_cancel"
+	cancel_action_ev.pressed = true
+	get_viewport().push_input(cancel_action_ev)
+	assert_false(cctv.is_controlling, "ui_cancel action must disconnect from CCTV.")
+	assert_false(
+		menu_controller.is_paused, "Disconnecting CCTV with ui_cancel action must not pause."
+	)
+	Input.mouse_mode = saved_mouse_mode
+
+
+## Verifies non-echo ui_cancel exits PlayerDrone cleanly without opening pause.
+func test_player_drone_ui_cancel_exits_and_blocks_pause() -> void:
+	var saved_mouse_mode: Input.MouseMode = Input.mouse_mode
+	var menu_controller: SystemMenuController = SystemMenuController.new()
+	menu_controller.menu_scene = null
+	add_child_autofree(menu_controller)
+
+	var drone: PlayerDrone = PlayerDrone.new()
+	var tilt_pivot: Node3D = Node3D.new()
+	tilt_pivot.name = "TiltPivot"
+	var drone_cam: Camera3D = Camera3D.new()
+	drone_cam.name = "DroneCamera"
+	tilt_pivot.add_child(drone_cam)
+	var interact_comp: InteractComponent = InteractComponent.new()
+	interact_comp.name = "InteractComponent"
+	var hud: CanvasLayer = CanvasLayer.new()
+	hud.name = "DroneHUD"
+	drone.add_child(tilt_pivot)
+	drone.add_child(interact_comp)
+	drone.add_child(hud)
+	add_child_autofree(drone)
+
+	drone.possess_drone()
+	assert_true(drone.is_possessed, "Drone should be possessed.")
+	assert_true(drone.camera.current, "Drone camera should be active while possessed.")
+
+	var echo_esc: InputEventKey = InputEventKey.new()
+	echo_esc.physical_keycode = KEY_ESCAPE
+	echo_esc.keycode = KEY_ESCAPE
+	echo_esc.pressed = true
+	echo_esc.echo = true
+	get_viewport().push_input(echo_esc)
+	assert_true(drone.is_possessed, "Echo ui_cancel must not exit PlayerDrone.")
+	assert_false(menu_controller.is_paused, "Echo ui_cancel must not open pause menu.")
+
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.physical_keycode = KEY_ESCAPE
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+	get_viewport().push_input(esc_ev)
+	assert_false(drone.is_possessed, "Escape must exit PlayerDrone.")
+	assert_false(drone.camera.current, "Drone camera must be deactivated on exit.")
+	assert_false(drone.drone_hud.visible, "Drone HUD must hide on exit.")
+	assert_false(menu_controller.is_paused, "Exiting drone with Escape must not pause game.")
+	assert_false(get_tree().paused, "Scene tree must remain unpaused after exiting drone.")
+
+	drone.possess_drone()
+	var cancel_action_ev: InputEventAction = InputEventAction.new()
+	cancel_action_ev.action = &"ui_cancel"
+	cancel_action_ev.pressed = true
+	get_viewport().push_input(cancel_action_ev)
+	assert_false(drone.is_possessed, "ui_cancel action must exit PlayerDrone.")
+	assert_false(menu_controller.is_paused, "Exiting drone with ui_cancel action must not pause.")
+	Input.mouse_mode = saved_mouse_mode

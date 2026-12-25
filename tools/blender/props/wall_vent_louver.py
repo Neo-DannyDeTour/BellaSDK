@@ -1,7 +1,7 @@
 """Procedural Industrial Wall Vent Louver (0.62m H).
 
-Matches references /home/dkd/Downloads/hl2_refs/2026-10-29_18-26_4.png and
-/home/dkd/Downloads/hl2_refs/2026-10-31_15-51_1.png:
+Matches references hl2_refs/2026-10-29_18-26_4.png and
+hl2_refs/2026-10-31_15-51_1.png:
 - Recessed painted steel duct housing & dark soot-stained plenum cavity
 - Perimeter mounting flange with overhanging top rain lip & 10 perimeter screw heads
 - 9 angled horizontal weatherproof louver blades + recessed vertical center mullion
@@ -29,7 +29,7 @@ CFG: dict = {
     "node_name": "WallVentLouver",
     "mat_name": "M_WallVentLouver",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-29_18-26_4.png",
+    "ref_image": "hl2_refs/2026-10-29_18-26_4.png",
     "tri_budget": 1100,
     "body": "static",
     "seed": 18264,
