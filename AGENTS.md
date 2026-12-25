@@ -300,13 +300,14 @@ Both scripts exit with status `0` on success and status `1` on failure.
 
 ## 10. Headless CPU Simulation Benchmark (CI: `performance_benchmark.yml`)
 
-The CI performance gate in `.github/workflows/performance_benchmark.yml` runs a deterministic headless CPU simulation benchmark against `res://tools/stress_test.tscn`. It measures CPU process time (`Performance.TIME_PROCESS`), Jolt Physics step time (`Performance.TIME_PHYSICS_PROCESS`), frame delta, static memory drift, and orphan node count (`Performance.OBJECT_ORPHAN_NODE_COUNT`). GPU and rendering performance are not measured in headless mode.
+The CI performance gate in `.github/workflows/performance_benchmark.yml` runs a deterministic headless CPU simulation benchmark against `res://tools/stress_test.tscn`. It brackets the stress scene (or any `--scene=` override) with pre-pass and post-pass priority sentinel nodes to measure per-frame monotonic microsecond (`Time.get_ticks_usec()`) CPU process duration, physics step duration, and frame delta over 1,200 frames after 120 warm-up frames. It also records 1 Hz engine monitors (`Performance.TIME_PROCESS` and `Performance.TIME_PHYSICS_PROCESS`) once per second as informational telemetry, alongside static memory drift and orphan node count (`Performance.OBJECT_ORPHAN_NODE_COUNT`). GPU and rendering performance are not measured in headless mode.
 
 ### Local Reproduction Commands
 
-Run the exact same commands executed in `.github/workflows/performance_benchmark.yml`:
+Run the exact same stub, import, and benchmark commands executed in `.github/workflows/performance_benchmark.yml`:
 
 ```bash
+python3 .github/scripts/create_excluded_asset_stubs.py
 godot --headless --import
 godot --headless res://tools/benchmark_main.tscn
 ```
@@ -317,9 +318,11 @@ To benchmark an alternate scene, pass the optional `--scene=<res://path>` CLI ov
 godot --headless res://tools/benchmark_main.tscn -- --scene=res://tools/stress_test.tscn
 ```
 
-### Benchmark Report & Exit Codes
+### Benchmark Report, Thresholds & Exit Codes
 
 - **Report path**: `user://benchmark_report.json` (`~/.local/share/godot/app_userdata/BellaSDK/benchmark_report.json` on Linux).
+- **Thresholds**: Gates on outlier-tolerant `p95` and `p99` percentile budgets plus bounded multi-frame spike count (`<= 12`) and consecutive spike streaks (`<= 3`) above `20.0 ms`, while keeping strict zero-tolerance failures for startup/scene errors and any `orphan_nodes > 0`.
+- **CI confirmation retry**: `.github/workflows/performance_benchmark.yml` performs at most one confirmation retry when the benchmark exits non-zero solely due to a `timing_budget` failure (`orphan_nodes == 0` and `samples_evaluated > 0`), and fails immediately without retry on `startup` or `orphan_nodes` failures.
 - **Exit code `0`**: All CPU, physics, frame delta, and orphan node budgets passed.
 - **Exit code `1`**: Either the target stress scene was missing/invalid/empty (fail-fast before frame sampling) or one or more performance/orphan budgets were exceeded.
 
