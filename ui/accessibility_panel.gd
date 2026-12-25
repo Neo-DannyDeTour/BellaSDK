@@ -195,11 +195,9 @@ func _on_external_vision_assist_changed(active: bool) -> void:
 		vision_section.sync_external_vision_assist(active)
 
 
-## Responds to global font scaling updates and refreshes theme.
+## Responds to global font scaling updates and refreshes panel theme caches.
 func _on_font_scale_changed(scale_factor: float) -> void:
 	print("AccessibilityPanel: Font scale changed: ", scale_factor)
-	if is_instance_valid(display_ui_section):
-		display_ui_section.apply_font_scale_to_theme(scale_factor)
 	_propagate_theme_refresh(self)
 
 

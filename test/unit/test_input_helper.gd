@@ -108,8 +108,8 @@ func test_get_action_key_label_joypad_chord() -> void:
 		. set_meta(
 			"chord_keys",
 			[
-				200000 + int(JOY_BUTTON_LEFT_SHOULDER),
-				300000 + int(JOY_AXIS_TRIGGER_RIGHT) * 2 + 1,
+				InputEventCodec.JOYPAD_BUTTON_ID_OFFSET + int(JOY_BUTTON_LEFT_SHOULDER),
+				InputEventCodec.encode_joypad_axis_id(JOY_AXIS_TRIGGER_RIGHT, 1.0),
 			]
 		)
 	)
