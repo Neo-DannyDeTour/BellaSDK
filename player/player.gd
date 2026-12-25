@@ -650,8 +650,33 @@ func load_save_data(data: Dictionary) -> void:
 			yaw = _extract_float_from_dict(data, "head_rot_y", yaw)
 		camera_controller.global_rotation = Vector3(pitch, yaw, 0.0)
 
+	var has_explicit_zero_health: bool = false
+	if data.has("health"):
+		var raw_health: Variant = data.get("health")
+		if (
+			(raw_health is int and int(raw_health) <= 0)
+			or (raw_health is float and float(raw_health) <= 0.0)
+		):
+			has_explicit_zero_health = true
+
 	if is_instance_valid(stats_component):
 		stats_component.load_save_data(data)
+
+	var is_living_player: bool = (
+		not has_explicit_zero_health
+		and (not is_instance_valid(health_component) or health_component.current_health > 0)
+	)
+	if is_living_player:
+		is_dead = false
+		if is_instance_valid(locomotion_component):
+			locomotion_component.set_physics_active(true)
+		if is_instance_valid(state_machine):
+			var disable_states: bool = (
+				_is_input_blocked() or (is_instance_valid(system_menu) and system_menu.flying)
+			)
+			state_machine.process_mode = (
+				Node.PROCESS_MODE_DISABLED if disable_states else Node.PROCESS_MODE_INHERIT
+			)
 
 
 ## Forwards rain entrance notification to [member environment_component].

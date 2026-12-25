@@ -150,6 +150,8 @@ func _scan_node_recursively(root_node: Node, tab_idx: int, tab_name: String) -> 
 
 	if root_node is Label:
 		var label: Label = root_node if root_node is Label else null
+		if not label.visible:
+			return
 		var label_text: String = label.text.strip_edges()
 		var is_header: bool = (
 			label.name == "HeaderLabel"
@@ -192,6 +194,8 @@ func _inspect_row_siblings(parent: Node, label_node: Label, tab_idx: int, tab_na
 			break
 		var sibling: Node = parent.get_child(target_idx, true)
 		if not is_instance_valid(sibling):
+			continue
+		if sibling is CanvasItem and not (sibling as CanvasItem).visible:
 			continue
 
 		if sibling is HSeparator or sibling is VSeparator:

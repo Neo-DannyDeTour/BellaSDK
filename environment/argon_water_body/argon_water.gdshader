@@ -20,6 +20,7 @@ uniform float ripple_speed : hint_range(0.5, 15.0, 0.1) = 4.5;
 uniform float ripple_decay : hint_range(0.1, 10.0, 0.1) = 1.8;
 uniform float ripple_spatial_decay : hint_range(0.1, 5.0, 0.05) = 0.85;
 uniform vec4 ripples[16];
+uniform int active_ripple_count = 0;
 
 group_uniforms Optics_HL2;
 uniform vec4 shallow_color : source_color = vec4(0.11, 0.27, 0.29, 1.0);
@@ -97,24 +98,27 @@ float eval_waves_and_ripples(
 		wave_speed * 1.75, wave_steepness * 0.6, t, total_grad
 	);
 
-	for (int i = 0; i < MAX_RIPPLES; i++) {
-		vec4 r = ripples[i];
-		if (r.w > 0.001) {
-			float age = t - r.z;
-			if (age >= 0.0 && age < 4.0) {
-				vec2 delta = xz - r.xy;
-				float dist = sqrt(dot(delta, delta) + 0.0001);
-				float radius = age * ripple_speed;
-				if (dist < radius) {
-					float front = clamp(1.0 - dist / max(radius, 0.001), 0.0, 1.0);
-					float env = r.w * exp(-age * ripple_decay) * exp(-dist * ripple_spatial_decay) * front;
-					float r_phase = (dist - radius) * ripple_frequency;
-					float sr = sin(r_phase);
-					float cr = cos(r_phase);
-					h += sr * env;
-					vec2 r_dir = delta / dist;
-					total_grad += r_dir * (cr * ripple_frequency * env);
-					ripple_foam_accum += clamp(abs(sr) * env * 2.2, 0.0, 1.0);
+	if (active_ripple_count > 0) {
+		int count = min(active_ripple_count, MAX_RIPPLES);
+		for (int i = 0; i < count; i++) {
+			vec4 r = ripples[i];
+			if (r.w > 0.001) {
+				float age = t - r.z;
+				if (age >= 0.0 && age < 4.0) {
+					vec2 delta = xz - r.xy;
+					float dist = sqrt(dot(delta, delta) + 0.0001);
+					float radius = age * ripple_speed;
+					if (dist < radius) {
+						float front = clamp(1.0 - dist / max(radius, 0.001), 0.0, 1.0);
+						float env = r.w * exp(-age * ripple_decay) * exp(-dist * ripple_spatial_decay) * front;
+						float r_phase = (dist - radius) * ripple_frequency;
+						float sr = sin(r_phase);
+						float cr = cos(r_phase);
+						h += sr * env;
+						vec2 r_dir = delta / dist;
+						total_grad += r_dir * (cr * ripple_frequency * env);
+						ripple_foam_accum += clamp(abs(sr) * env * 2.2, 0.0, 1.0);
+					}
 				}
 			}
 		}

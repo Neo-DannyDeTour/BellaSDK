@@ -14,8 +14,8 @@ signal noclip_toggled(is_flying: bool)
 # --------------------------------------
 # CONSTANTS
 # --------------------------------------
-## Fallback preloaded system menu packed scene avoiding runtime load stalls.
-const DEFAULT_MENU_SCENE: PackedScene = preload("res://ui/main_menu.tscn")
+## Path to the default system menu scene loaded lazily on first pause.
+const DEFAULT_MENU_SCENE_PATH: String = "res://ui/main_menu.tscn"
 
 # --------------------------------------
 # EXPORTS
@@ -93,12 +93,11 @@ var _in_game_console: CanvasLayer = null
 var _is_noclip_sprinting: bool = false
 
 
-## Lifecycle initialization connecting debug events and instantiating menus.
+## Lifecycle initialization connecting debug events and fullbright resources.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	print("SystemMenuController: Initializing system menu and debug handlers.")
 	noclip_speed_multiplier = default_noclip_speed_multiplier
-	_setup_menu()
 	_setup_fullbright_environment()
 	_find_console_reference()
 
@@ -131,11 +130,19 @@ func _find_console_reference() -> void:
 		_in_game_console = get_node_or_null("/root/Console") as CanvasLayer
 
 
-## Instantiates the menu scene and attaches it to the viewport root safely.
+## Lazily loads and instantiates the menu scene on demand and attaches it safely.
 func _setup_menu() -> void:
-	print("SystemMenuController: Setting up system menu scene.")
+	if is_instance_valid(menu_instance):
+		return
+
+	print("SystemMenuController: Lazily setting up system menu scene.")
 	if not is_instance_valid(menu_scene):
-		menu_scene = DEFAULT_MENU_SCENE
+		menu_scene = ResourceLoader.load(DEFAULT_MENU_SCENE_PATH) as PackedScene
+		if not is_instance_valid(menu_scene):
+			push_error(
+				"SystemMenuController: Failed to load menu_scene from " + DEFAULT_MENU_SCENE_PATH
+			)
+			return
 
 	var scene_node: Node = menu_scene.instantiate()
 	if not is_instance_valid(scene_node):
@@ -272,6 +279,7 @@ func toggle_pause() -> void:
 	print("SystemMenuController: toggle_pause() called. Paused state: ", is_paused)
 
 	if is_paused:
+		_setup_menu()
 		if is_instance_valid(menu_instance):
 			menu_instance.show()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
