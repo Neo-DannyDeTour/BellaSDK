@@ -97,6 +97,12 @@ jobs:
       - name: Verify No Redundant Autoload Signal Guards
         run: python3 tools/scripts/check_autoload_signal_guards.py
 
+      - name: Verify UI Translation Key Coverage
+        run: python3 tools/scripts/check_ui_translations.py
+
+      - name: Run UI Translation Checker Unit Tests
+        run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_ui_translations.py" -v
+
       - name: Run Python Script Guardrail Unit Tests
         run: python3 -m unittest discover -s test -p "test_*.py" -v
 
