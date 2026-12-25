@@ -884,6 +884,8 @@ func _show_recovery_overlay(message: String) -> void:
 		_recovery_message_label.text = message
 	if is_instance_valid(_recovery_overlay):
 		_recovery_overlay.visible = true
+		if is_instance_valid(UIFocusManager):
+			UIFocusManager.focus_first_valid(_recovery_overlay)
 
 
 ## Retries loading [member level_scene_path] from the recovery overlay.

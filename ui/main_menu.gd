@@ -18,6 +18,9 @@ const BACKGROUND_ART_PATH: String = "res://assets/images/Concept/Key_art.PNG"
 ## Optional production metal plate texture path displayed behind main buttons.
 const METAL_PLATE_PATH: String = "res://assets/images/MainMenuPlate.png"
 
+## Fallback color for the metal plate backdrop when optional textures are absent.
+const FALLBACK_PLATE_COLOR: Color = Color(0.08, 0.08, 0.1, 0.88)
+
 ## Audio stream player configured for main theme playback.
 @export var main_theme_player: AudioStreamPlayer
 
@@ -109,11 +112,20 @@ func _has_full_production_assets() -> bool:
 	return DevTestbedLoader.has_full_production_assets()
 
 
-## Applies optional production background and metal plate textures when full assets exist.
+## Applies optional production background and metal plate textures when full assets exist,
+## keeping tracked fallback styling and a cached procedural plate texture on clean clones.
 func _apply_optional_production_art() -> void:
 	if not _has_full_production_assets():
 		if is_instance_valid(metal_plate):
-			metal_plate.visible = false
+			metal_plate.texture = (
+				AssetResolver
+				. get_texture(
+					"",
+					&"main_menu",
+					FALLBACK_PLATE_COLOR,
+					Vector2i(16, 16),
+				)
+			)
 		return
 
 	var bg_tex: Texture2D = AssetResolver.try_load(BACKGROUND_ART_PATH, &"main_menu") as Texture2D
@@ -122,13 +134,17 @@ func _apply_optional_production_art() -> void:
 		style.texture = bg_tex
 		background_panel.add_theme_stylebox_override(&"panel", style)
 
-	var plate_tex: Texture2D = AssetResolver.try_load(METAL_PLATE_PATH, &"main_menu") as Texture2D
 	if is_instance_valid(metal_plate):
-		if is_instance_valid(plate_tex):
-			metal_plate.texture = plate_tex
-			metal_plate.visible = true
-		else:
-			metal_plate.visible = false
+		metal_plate.texture = (
+			AssetResolver
+			. get_texture(
+				METAL_PLATE_PATH,
+				&"main_menu",
+				FALLBACK_PLATE_COLOR,
+				Vector2i(16, 16),
+			)
+		)
+		metal_plate.visible = true
 
 
 ## Establishes focus when the menu layer becomes visible (e.g. pause toggle).
@@ -412,23 +428,25 @@ func _on_options_pressed() -> void:
 ## Opens the save/load menu overlay for saving.
 func _on_save_pressed() -> void:
 	print("UI: Player clicked Save Game.")
-	_open_save_load_panel(save_button)
+	_open_save_load_panel(save_button, true)
 
 
 ## Opens the save/load menu overlay.
 func _on_load_pressed() -> void:
 	print("UI: Player clicked Load Game.")
-	_open_save_load_panel(load_button)
+	_open_save_load_panel(load_button, false)
 
 
 ## Transitions to the save/load panel while recording [param trigger_button] in focus history.
-func _open_save_load_panel(trigger_button: Control) -> void:
+func _open_save_load_panel(trigger_button: Control, is_saving: bool = false) -> void:
 	if is_instance_valid(UIFocusManager):
 		UIFocusManager.push_current_focus(trigger_button)
 	_set_main_menu_visible(false)
 	if is_instance_valid(options_menu_container):
 		options_menu_container.visible = false
 	if is_instance_valid(save_load_panel):
+		if save_load_panel.has_method(&"set_mode"):
+			save_load_panel.call(&"set_mode", is_saving)
 		save_load_panel.visible = true
 
 
@@ -504,6 +522,16 @@ func _input(event: InputEvent) -> void:
 				settings_search.hide_search_results()
 				get_viewport().set_input_as_handled()
 				return
+
+		if (
+			is_instance_valid(save_load_panel)
+			and save_load_panel.visible
+			and save_load_panel.has_method(&"close_active_dialog")
+			and bool(save_load_panel.call(&"close_active_dialog"))
+		):
+			print("UI: Cancel input caught -> Closing active SaveLoadPanel dialog.")
+			get_viewport().set_input_as_handled()
+			return
 
 		if options_menu_container.visible or save_load_panel.visible:
 			print("UI: Cancel input caught -> Returning to main view.")
