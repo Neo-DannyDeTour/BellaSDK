@@ -136,7 +136,7 @@ var _screen_is_visible: bool = false
 ## Lifecycle teardown restoring modified environment states and feeds.
 func _exit_tree() -> void:
 	print("CCTV: Restoring environment states on exit tree.")
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(screen_notifier):
@@ -199,7 +199,7 @@ func _ready() -> void:
 
 	_update_tutorial_text()
 
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
