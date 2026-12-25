@@ -129,8 +129,6 @@ var _update_queued: bool = false
 var _container: Node3D
 ## Full physical standing height of the character in meters.
 var _character_height: float = 1.64
-## Eye level height of the player head node in meters.
-var _standing_height: float = 1.52
 ## Head eye level height during crouch stance in meters.
 var _crouch_height: float = 0.9
 ## Collision capsule horizontal radius in meters.

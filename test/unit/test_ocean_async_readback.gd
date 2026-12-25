@@ -136,7 +136,12 @@ func test_empty_payload_decrements_pending_and_gates_steady_state() -> void:
 
 	# While initial readbacks are pending, steady-state updates must not overlap.
 	ocean._displacement_textures_update_time = 10.0
-	ocean._manage_cpu_displacement_textures_updates(0.1)
+	var reserved: Vector2i = ocean._reserve_next_readback(0.1)
+	assert_eq(
+		reserved,
+		Vector2i(-1, -1),
+		"Steady-state readback must not reserve while initial readbacks are pending."
+	)
 	assert_false(
 		ocean._is_reading_back,
 		"Steady-state readback must not start while initial readbacks are pending."
