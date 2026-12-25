@@ -75,7 +75,10 @@ func setup(is_letters_mode: bool) -> void:
 
 ## Handles directional wheel navigation, dedicated submit, cancellation, and direct typing.
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"ui_cancel"):
+	if (
+		(event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"exit"))
+		and not event.is_echo()
+	):
 		print("MachineLockUI: Player aborted lock interaction.")
 		aborted.emit()
 		get_viewport().set_input_as_handled()

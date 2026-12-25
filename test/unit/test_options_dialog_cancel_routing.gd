@@ -17,7 +17,7 @@ func before_each() -> void:
 		UIFocusManager.clear_history()
 	_saved_mouse_mode = Input.mouse_mode
 	_saved_actions.clear()
-	for action: String in ["jump", "interact"]:
+	for action: String in ["jump", "interact", "exit"]:
 		if InputMap.has_action(action):
 			_saved_actions[action] = InputMap.action_get_events(action).duplicate()
 
@@ -389,7 +389,7 @@ func test_main_menu_cancel_priority_order_preserved() -> void:
 	router.select_tab_by_index(3)
 	var controls_panel: ControlsPanel = router.controls_panel as ControlsPanel
 
-	# 1. Active remapping lets Gamepad B pass through for binding, while Escape cancels remap.
+	# 1. Active remapping lets Gamepad B and non-Escape exit inputs pass through, while Escape cancels.
 	var jump_btn: Button = _find_slot_button(controls_panel, "jump", 0)
 	controls_panel._on_remap_button_toggled(true, jump_btn, "jump", 0)
 	assert_true(controls_panel.is_remapping)
@@ -397,6 +397,11 @@ func test_main_menu_cancel_priority_order_preserved() -> void:
 	assert_true(
 		controls_panel.is_remapping,
 		"MainMenu._input() must not cancel active remapping on Gamepad B.",
+	)
+	menu._input(_make_joy_button(JOY_BUTTON_START, true))
+	assert_true(
+		controls_panel.is_remapping,
+		"MainMenu._input() must not cancel active remapping on Gamepad Start (exit).",
 	)
 	menu._input(_make_key(KEY_ESCAPE, true))
 	assert_false(controls_panel.is_remapping, "Escape must cancel active remapping first.")
@@ -426,3 +431,56 @@ func test_main_menu_cancel_priority_order_preserved() -> void:
 	menu._input(_make_key(KEY_ESCAPE, true))
 	assert_false(menu.options_menu_container.visible)
 	assert_true(menu.main_buttons.visible)
+
+
+## Verifies MainMenu._input() handles Gamepad Start, remapped exit, and Gamepad B to resume.
+func test_main_menu_exit_and_gamepad_b_back_out_and_resume() -> void:
+	var menu_controller: SystemMenuController = SystemMenuController.new()
+	var menu: MainMenu = MAIN_MENU_SCENE.instantiate() as MainMenu
+	menu_controller.menu_instance = menu
+	menu_controller.add_child(menu)
+	add_child_autofree(menu_controller)
+
+	# Pause via Gamepad Start, open Options, back out via Gamepad Start, resume via Gamepad Start.
+	menu_controller._unhandled_input(_make_joy_button(JOY_BUTTON_START, true))
+	assert_true(menu_controller.is_paused, "Gamepad Start must open pause menu.")
+	assert_true(menu.visible, "MainMenu should be visible while paused.")
+
+	menu._on_options_pressed()
+	assert_true(menu.options_menu_container.visible)
+	menu._input(_make_joy_button(JOY_BUTTON_START, true))
+	assert_false(
+		menu.options_menu_container.visible,
+		"Gamepad Start (exit) must close Options submenu.",
+	)
+	assert_true(menu.main_buttons.visible)
+
+	menu._input(_make_joy_button(JOY_BUTTON_START, true))
+	await wait_process_frames(2)
+	assert_false(menu_controller.is_paused, "Gamepad Start on top-level pause must resume game.")
+	assert_false(get_tree().paused, "Scene tree must unpause on Gamepad Start resume.")
+
+	# Pause again, verify Gamepad B resumes from top-level pause menu.
+	menu_controller._unhandled_input(_make_joy_button(JOY_BUTTON_START, true))
+	assert_true(menu_controller.is_paused)
+	menu._input(_make_joy_button(JOY_BUTTON_B, true))
+	await wait_process_frames(2)
+	assert_false(menu_controller.is_paused, "Gamepad B on top-level pause must resume game.")
+	assert_false(get_tree().paused, "Scene tree must unpause on Gamepad B resume.")
+
+	# Remap exit to KEY_P and verify it opens pause, backs out of Options, and resumes.
+	InputMap.action_erase_events(&"exit")
+	InputMap.action_add_event(&"exit", _make_key(KEY_P, false))
+	menu_controller._unhandled_input(_make_key(KEY_P, true))
+	assert_true(menu_controller.is_paused, "Custom remapped exit key must open pause menu.")
+	menu._on_options_pressed()
+	menu._input(_make_key(KEY_P, true))
+	assert_false(
+		menu.options_menu_container.visible, "Custom remapped exit key must close Options submenu."
+	)
+	menu._input(_make_key(KEY_P, true))
+	await wait_process_frames(2)
+	assert_false(
+		menu_controller.is_paused, "Custom remapped exit key on top-level pause must resume game."
+	)
+	assert_false(get_tree().paused)

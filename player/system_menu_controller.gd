@@ -184,10 +184,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _is_console_active():
 		return
 
-	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+	if event.is_action_pressed(&"exit") and not event.is_echo():
 		if _is_player_dead():
 			return
-		print("SystemMenuController: ui_cancel intercepted. Toggling pause.")
+		print("SystemMenuController: exit intercepted. Toggling pause.")
 		toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
@@ -269,7 +269,8 @@ func _is_player_dead() -> bool:
 		return false
 	if player_body is Player:
 		return (player_body as Player).is_dead
-	return bool(player_body.get(&"is_dead"))
+	var raw_dead: Variant = player_body.get(&"is_dead")
+	return raw_dead is bool and (raw_dead as bool)
 
 
 ## Checks if sprint input action is currently held down.
