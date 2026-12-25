@@ -11,6 +11,9 @@ var _pending_renderer: String = ""
 ## Cached pending GPU adapter hardware index chosen before application restart.
 var _pending_gpu_index: int = -1
 
+## Focus owner captured before opening [member restart_dialog].
+var _pre_restart_focus_owner: Control = null
+
 ## Guard flag preventing recursive signal loops during bulk preset or default resets.
 var _is_applying_batch: bool = false
 
@@ -43,6 +46,7 @@ func _ready() -> void:
 		restart_dialog.hide()
 
 	resized.connect(_on_panel_resized)
+	visibility_changed.connect(_on_visibility_changed)
 	_on_panel_resized()
 
 	display_section.display_settings_changed.connect(_on_display_settings_changed)
@@ -51,7 +55,9 @@ func _ready() -> void:
 	quality_section.quality_settings_changed.connect(_on_pipeline_settings_changed)
 	effects_section.effects_settings_changed.connect(_on_pipeline_settings_changed)
 	hardware_section.restart_required.connect(_on_restart_required)
-	restart_dialog.confirmed.connect(_on_restart_dialog_confirmed)
+	if is_instance_valid(restart_dialog):
+		restart_dialog.confirmed.connect(_on_restart_dialog_confirmed)
+		restart_dialog.canceled.connect(_on_restart_dialog_canceled)
 
 	if not GraphicsManager.settings_changed.is_connected(_on_external_settings_changed):
 		GraphicsManager.settings_changed.connect(_on_external_settings_changed)
@@ -147,18 +153,85 @@ func _on_external_settings_changed(_config: Dictionary) -> void:
 		return
 
 
+## Closes [member restart_dialog] if open, clears pending state, and restores prior focus.
+func close_active_dialog() -> bool:
+	if is_instance_valid(restart_dialog) and restart_dialog.visible:
+		restart_dialog.hide()
+		_on_restart_dialog_canceled(true)
+		return true
+	return false
+
+
+## Handles cancel input for an open restart dialog when tested standalone outside MainMenu.
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if is_instance_valid(restart_dialog) and restart_dialog.visible:
+		if _is_cancel_dialog_event(event):
+			close_active_dialog()
+			var vp: Viewport = get_viewport()
+			if vp != null:
+				vp.set_input_as_handled()
+
+
+## Returns true when [param event] cancels an open confirmation dialog (ui_cancel or Gamepad B).
+func _is_cancel_dialog_event(event: InputEvent) -> bool:
+	if event.is_action_pressed("ui_cancel"):
+		return true
+	if event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event
+		if joy_btn.is_pressed() and joy_btn.button_index == JOY_BUTTON_B:
+			return true
+	return false
+
+
+## Closes [member restart_dialog] and clears pending restart state when panel loses visibility.
+func _on_visibility_changed() -> void:
+	if is_visible_in_tree():
+		return
+	if is_instance_valid(restart_dialog) and restart_dialog.visible:
+		restart_dialog.hide()
+		_on_restart_dialog_canceled(false)
+	else:
+		_pending_renderer = ""
+		_pending_gpu_index = -1
+		_pre_restart_focus_owner = null
+
+
 ## Displays the restart confirmation dialog when GPU or renderer backend changes.
 func _on_restart_required(msg: String, rend_key: String, gpu_idx: int) -> void:
 	print("VideoOptions: Prompting player for application restart.")
+	var vp: Viewport = get_viewport()
+	_pre_restart_focus_owner = vp.gui_get_focus_owner() if vp != null else null
 	_pending_renderer = rend_key
 	_pending_gpu_index = gpu_idx
+	if not is_instance_valid(restart_dialog):
+		return
 	restart_dialog.dialog_text = msg
 	restart_dialog.popup_centered()
+	var cancel_btn: Button = restart_dialog.get_cancel_button()
+	if is_instance_valid(cancel_btn) and cancel_btn.is_visible_in_tree():
+		cancel_btn.grab_focus()
+	else:
+		var ok_btn: Button = restart_dialog.get_ok_button()
+		if is_instance_valid(ok_btn) and ok_btn.is_visible_in_tree():
+			ok_btn.grab_focus()
+
+
+## Clears pending restart state when [member restart_dialog] is canceled and restores focus.
+func _on_restart_dialog_canceled(restore_focus: bool = true) -> void:
+	_pending_renderer = ""
+	_pending_gpu_index = -1
+	var target_ctrl: Control = _pre_restart_focus_owner
+	_pre_restart_focus_owner = null
+	if restore_focus and is_instance_valid(target_ctrl) and target_ctrl.is_visible_in_tree():
+		target_ctrl.grab_focus()
 
 
 ## Persists renderer or GPU launch flags and restarts the process.
 func _on_restart_dialog_confirmed() -> void:
 	print("VideoOptions: Restart confirmed; saving hardware flags and restarting.")
+	_pre_restart_focus_owner = null
 	var restart_args: Array[String] = []
 
 	if not _pending_renderer.is_empty():
