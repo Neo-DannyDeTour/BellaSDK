@@ -4,6 +4,7 @@ Offline we can look into the future, so we use forward-backward (filtfilt) Butte
 no lag, no overshoot of contacts in time. Default cut-offs are deliberately conservative: our goal is
 to remove estimator jitter, never to remove real motion (impacts, snaps, hand flicks).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -38,8 +39,22 @@ class SmoothingConfig:
     body_cutoff_hz: float = 8.0
     extremity_cutoff_hz: float = 10.0  # hands/feet move fast; keep their detail
     # joints whose name contains one of these tokens use extremity_cutoff_hz
-    extremity_tokens: tuple[str, ...] = ("hand", "wrist", "finger", "thumb", "index", "middle", "ring",
-                                         "pinky", "foot", "ankle", "toe", "head", "jaw", "eye")
+    extremity_tokens: tuple[str, ...] = (
+        "hand",
+        "wrist",
+        "finger",
+        "thumb",
+        "index",
+        "middle",
+        "ring",
+        "pinky",
+        "foot",
+        "ankle",
+        "toe",
+        "head",
+        "jaw",
+        "eye",
+    )
     # optional per-joint override, name -> cutoff (0 disables filtering for that joint)
     overrides: dict[str, float] | None = None
 
@@ -55,5 +70,7 @@ def smooth_motion(motion: Motion, cfg: SmoothingConfig | None = None) -> Motion:
         if cfg.overrides and name in cfg.overrides:
             cutoff = cfg.overrides[name]
         out.local_rot[:, j] = smooth_quaternions(motion.local_rot[:, j], motion.fps, cutoff)
-    out.meta.setdefault("history", []).append({"op": "smooth", "cfg": cfg.__dict__ | {"extremity_tokens": list(cfg.extremity_tokens)}})
+    out.meta.setdefault("history", []).append(
+        {"op": "smooth", "cfg": cfg.__dict__ | {"extremity_tokens": list(cfg.extremity_tokens)}}
+    )
     return out

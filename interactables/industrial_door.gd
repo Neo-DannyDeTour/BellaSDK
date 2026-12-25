@@ -114,7 +114,27 @@ func interact(caller: Node3D = null) -> void:
 		door_locked.emit()
 		return
 
-	is_open = not is_open
+	_set_open_state(not is_open, caller)
+
+
+## Opens the door when energized by an [OutputTransmitter3D] or power source.
+func power_on() -> void:
+	if not is_open:
+		_set_open_state(true)
+
+
+## Closes the door when de-energized by an [OutputTransmitter3D] or power source.
+func power_off() -> void:
+	if is_open:
+		_set_open_state(false)
+
+
+## Applies open or closed state, tweening leaf rotation, playing audio, and emitting signal.
+func _set_open_state(open_state: bool, caller: Node3D = null) -> void:
+	if not is_instance_valid(_leaf_body) or not is_inside_tree():
+		return
+
+	is_open = open_state
 	var target_yaw: float = 0.0
 	if is_open:
 		target_yaw = _calculate_target_yaw(caller)

@@ -58,12 +58,17 @@ class TestFormatAndLintRunner(unittest.TestCase):
             cwd = kwargs.get("cwd")
             calls.append((list(cmd), str(cwd) if cwd is not None else None))
             if cmd[-1] == "--version":
+                if "ruff" in cmd[0]:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="ruff 0.17.7\n", stderr="")
                 return subprocess.CompletedProcess(cmd, 0, stdout="tool 4.5.0\n", stderr="")
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "requirements-lint.txt").write_text("gdtoolkit==4.5.0\n", encoding="utf-8")
+            (root / "requirements-lint.txt").write_text(
+                "gdtoolkit==4.5.0\nruff==0.17.7\n",
+                encoding="utf-8",
+            )
             rc = runner.run_format_and_lint(
                 root,
                 which_fn=lambda name: f"/bin/{name}",
@@ -76,8 +81,14 @@ class TestFormatAndLintRunner(unittest.TestCase):
             [
                 (["/bin/gdformat", "--version"], None),
                 (["/bin/gdlint", "--version"], None),
+                (["/bin/ruff", "--version"], None),
                 (["/bin/gdformat", "--check", "."], str(root)),
                 (["/bin/gdlint", "."], str(root)),
+                ([sys.executable, "tools/scripts/check_typed_call_deferred.py"], str(root)),
+                (
+                    ["/bin/ruff", "check", "--select", "E4,E7,E9,F", ".github/scripts", "tools/scripts", "test"],
+                    str(root),
+                ),
             ],
         )
 
@@ -87,6 +98,8 @@ class TestFormatAndLintRunner(unittest.TestCase):
         def fake_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
             calls.append(list(cmd))
             if cmd[-1] == "--version":
+                if "ruff" in cmd[0]:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="ruff 0.17.7\n", stderr="")
                 return subprocess.CompletedProcess(cmd, 0, stdout="tool 4.5.0\n", stderr="")
             if "--check" in cmd:
                 return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
@@ -94,7 +107,10 @@ class TestFormatAndLintRunner(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "requirements-lint.txt").write_text("gdtoolkit==4.5.0\n", encoding="utf-8")
+            (root / "requirements-lint.txt").write_text(
+                "gdtoolkit==4.5.0\nruff==0.17.7\n",
+                encoding="utf-8",
+            )
             rc = runner.run_format_and_lint(
                 root,
                 which_fn=lambda name: f"/bin/{name}",
@@ -102,7 +118,7 @@ class TestFormatAndLintRunner(unittest.TestCase):
             )
 
         self.assertEqual(rc, 1)
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)
 
 
 if __name__ == "__main__":

@@ -38,6 +38,7 @@ OPTIONAL_OR_GENERATED_PATHS = frozenset(
         "addons/gut",
         "addons/piper_tts_extension",
         "addons/humanizer",
+        "assets/.bellasdk_stub_state.json",
         "assets/models",
         "build",
     }
