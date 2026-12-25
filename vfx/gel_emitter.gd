@@ -76,7 +76,7 @@ var particle_pool: Array[Particle] = []
 var first_decal: Node3D = null
 
 ## Raw image buffer storing active particle position and radius vectors.
-var data_texture: Image = Image.create(DATA_TEXTURE_WIDTH, 1, false, Image.FORMAT_RGBAF)
+var data_texture: Image = Image.create_empty(DATA_TEXTURE_WIDTH, 1, false, Image.FORMAT_RGBAF)
 
 ## Hardware texture resource displaying [member data_texture].
 var tc: ImageTexture
@@ -85,7 +85,7 @@ var tc: ImageTexture
 var particle_data: PackedFloat32Array = PackedFloat32Array()
 
 ## Raw image buffer storing decal hit positions and emission timestamps.
-var splat_pos: Image = Image.create(1024, 1, false, Image.FORMAT_RGBAF)
+var splat_pos: Image = Image.create_empty(1024, 1, false, Image.FORMAT_RGBAF)
 
 ## Hardware texture resource displaying [member splat_pos].
 var splat_tex: ImageTexture
