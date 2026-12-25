@@ -20,6 +20,30 @@ const FIRE_FLIPBOOK_SCRIPT: GDScript = preload("res://vfx/fire_flipbook_emitter.
 const GAS_LEAK_SCRIPT: GDScript = preload("res://vfx/gas_leak_emitter.gd")
 const DRUNK_EFFECT_SCRIPT: GDScript = preload("res://player/drunk_effect.gd")
 const WEAPON_ANIMATOR_SCRIPT: GDScript = preload("res://player/weapon_procedural_animator.gd")
+const SIGNAL_ROCKET_WEAPON_SCRIPT: GDScript = preload(
+	"res://weapons/signal_rocket/signal_rocket_weapon.gd"
+)
+const SIGNAL_ROCKET_PROJECTILE_SCRIPT: GDScript = preload(
+	"res://weapons/signal_rocket/signal_rocket_projectile.gd"
+)
+const FLASHLIGHT_CONTROLLER_SCRIPT: GDScript = preload("res://player/flashlight_controller.gd")
+const BURNING_METRO_TRAIN_SCRIPT: GDScript = preload(
+	"res://props/burning_train/burning_metro_train.gd"
+)
+const ROTATING_LAMP_SCRIPT: GDScript = preload("res://environment/rotating_lamp.gd")
+const HIGHLIGHT_COMPONENT_SCRIPT: GDScript = preload("res://environment/highlight_component.gd")
+const SCREEN_EFFECTS_MANAGER_SCRIPT: GDScript = preload("res://ui/screen_effects_manager.gd")
+
+const AUDITED_SAFETY_SHADER_PATHS: Array[String] = [
+	"res://vfx/unlit_outline_material.gdshader",
+	"res://environment/lightning_orb.gdshader",
+	"res://environment/lightning_orb_arc.gdshader",
+	"res://vfx/imp/imp_lightning_line.gdshader",
+	"res://vfx/chapter_text_neon.gdshader",
+	"res://vfx/pressurized_fire_jet/pressurized_fire_jet.gdshader",
+	"res://environment/argon_citadel_core/argon_citadel_energy.gdshader",
+	"res://interactables/indicator_led.gdshader",
+]
 
 var _saved_photosensitivity: bool = false
 var _saved_reduce_motion: bool = false
@@ -526,6 +550,260 @@ func test_camera_controller_suppresses_sprint_fov_under_reduce_motion() -> void:
 	assert_almost_eq(ctrl.target_fov, 75.0, 0.001)
 
 
+## Verifies [VisualSafetyManager] syncs global shader parameters on boot and live toggles.
+func test_global_shader_parameters_sync_on_boot_and_live_toggles() -> void:
+	var globals_list: PackedStringArray = RenderingServer.global_shader_parameter_get_list()
+	assert_true(globals_list.has(String(VisualSafetyManager.SHADER_PARAM_PHOTOSENSITIVITY)))
+	assert_true(globals_list.has(String(VisualSafetyManager.SHADER_PARAM_REDUCE_MOTION)))
+	assert_eq(
+		RenderingServer.global_shader_parameter_get_type(
+			VisualSafetyManager.SHADER_PARAM_PHOTOSENSITIVITY
+		),
+		RenderingServer.GLOBAL_VAR_TYPE_BOOL
+	)
+	assert_eq(
+		RenderingServer.global_shader_parameter_get_type(
+			VisualSafetyManager.SHADER_PARAM_REDUCE_MOTION
+		),
+		RenderingServer.GLOBAL_VAR_TYPE_BOOL
+	)
+
+	_assert_global_shader_bool(VisualSafetyManager.SHADER_PARAM_PHOTOSENSITIVITY, false)
+	_assert_global_shader_bool(VisualSafetyManager.SHADER_PARAM_REDUCE_MOTION, false)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_true(VisualSafetyManager.is_photosensitivity_active())
+	_assert_global_shader_bool(VisualSafetyManager.SHADER_PARAM_PHOTOSENSITIVITY, true)
+
+	Events.reduce_motion_toggled.emit(true)
+	assert_true(VisualSafetyManager.is_reduce_motion_active())
+	_assert_global_shader_bool(VisualSafetyManager.SHADER_PARAM_REDUCE_MOTION, true)
+
+	GlobalSettings.save_setting("Accessibility", "photosensitivity", false)
+	GlobalSettings.save_setting("Accessibility", "reduce_motion", false)
+	VisualSafetyManager.sync_from_settings()
+	assert_false(VisualSafetyManager.is_photosensitivity_active())
+	assert_false(VisualSafetyManager.is_reduce_motion_active())
+	_assert_global_shader_bool(VisualSafetyManager.SHADER_PARAM_PHOTOSENSITIVITY, false)
+	_assert_global_shader_bool(VisualSafetyManager.SHADER_PARAM_REDUCE_MOTION, false)
+
+
+## Verifies [SignalRocketWeapon] stops flare strobing and clamps energy under photosensitivity.
+func test_signal_rocket_weapon_guards_flare_strobe_and_toggles_live() -> void:
+	var weapon: SignalRocketWeapon = SIGNAL_ROCKET_WEAPON_SCRIPT.new() as SignalRocketWeapon
+	var light: OmniLight3D = OmniLight3D.new()
+	weapon.add_child(light)
+	weapon.flare_light = light
+	add_child_autofree(weapon)
+
+	weapon.call(&"_set_flare_active", true)
+	var active_tween: Tween = weapon.get(&"_flicker_tween") as Tween
+	assert_true(is_instance_valid(active_tween) and active_tween.is_valid())
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	var stopped_tween: Tween = weapon.get(&"_flicker_tween") as Tween
+	assert_false(is_instance_valid(stopped_tween) and stopped_tween.is_valid())
+	assert_almost_eq(
+		light.light_energy,
+		VisualSafetyManager.clamp_flash_energy(SignalRocketWeapon.FLARE_ENERGY_MIN),
+		0.001
+	)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	var resumed_tween: Tween = weapon.get(&"_flicker_tween") as Tween
+	assert_true(is_instance_valid(resumed_tween) and resumed_tween.is_valid())
+
+
+## Verifies [SignalRocketProjectile] stops flare strobing and clamps energy under photosensitivity.
+func test_signal_rocket_projectile_guards_flare_strobe_and_toggles_live() -> void:
+	var projectile: SignalRocketProjectile = (
+		SIGNAL_ROCKET_PROJECTILE_SCRIPT.new() as SignalRocketProjectile
+	)
+	var light: OmniLight3D = OmniLight3D.new()
+	projectile.add_child(light)
+	projectile.flare_light = light
+	add_child_autofree(projectile)
+
+	var active_tween: Tween = projectile.get(&"_light_tween") as Tween
+	assert_true(is_instance_valid(active_tween) and active_tween.is_valid())
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	var stopped_tween: Tween = projectile.get(&"_light_tween") as Tween
+	assert_false(is_instance_valid(stopped_tween) and stopped_tween.is_valid())
+	assert_almost_eq(
+		light.light_energy,
+		VisualSafetyManager.clamp_flash_energy(SignalRocketProjectile.FLARE_ENERGY_MIN),
+		0.001
+	)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	var resumed_tween: Tween = projectile.get(&"_light_tween") as Tween
+	assert_true(is_instance_valid(resumed_tween) and resumed_tween.is_valid())
+
+
+## Verifies [FlashlightController] suppresses flicker bursts, sway, and jitter when guarded.
+func test_flashlight_controller_respects_photosensitivity_and_reduce_motion() -> void:
+	var ctrl: FlashlightController = FLASHLIGHT_CONTROLLER_SCRIPT.new() as FlashlightController
+	var spot: SpotLight3D = SpotLight3D.new()
+	ctrl.add_child(spot)
+	ctrl.flashlight = spot
+	ctrl.base_energy = 10.0
+	add_child_autofree(ctrl)
+
+	spot.visible = true
+	ctrl.is_flickering = true
+	ctrl.flicker_timer = 0.5
+	spot.light_energy = 2.5
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	ctrl.call(&"_apply_instability", 0.016)
+	assert_false(ctrl.is_flickering)
+	assert_almost_eq(spot.light_energy, 10.0, 0.001)
+
+	ctrl.sway_target = Vector2(80.0, -60.0)
+	ctrl.rotation = Vector3(0.2, -0.15, 0.0)
+	Events.reduce_motion_toggled.emit(true)
+	ctrl.call(&"_apply_sway", 0.016)
+	ctrl.call(&"_apply_instability", 0.016)
+	assert_almost_eq(ctrl.sway_target.length(), 0.0, 0.0001)
+	assert_almost_eq(ctrl.rotation.length(), 0.0, 0.0001)
+
+
+## Verifies [BurningMetroTrain] holds steady clamped fire light energy under photosensitivity.
+func test_burning_metro_train_stabilizes_fire_lights_under_photosensitivity() -> void:
+	var train: BurningMetroTrain = BURNING_METRO_TRAIN_SCRIPT.new() as BurningMetroTrain
+	var body: Node3D = Node3D.new()
+	body.name = "TrainBody"
+	var light: OmniLight3D = OmniLight3D.new()
+	body.add_child(light)
+	train.add_child(body)
+	train.train_body = body
+	train.fire_lights = [light]
+	add_child_autofree(train)
+
+	train.launch_train(5.0)
+	assert_true(train.is_processing())
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_false(train.is_processing())
+	assert_almost_eq(
+		light.light_energy,
+		VisualSafetyManager.clamp_flash_energy(BurningMetroTrain.BASE_LIGHT_ENERGY),
+		0.001
+	)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	assert_true(train.is_processing())
+
+
+## Verifies [RotatingLamp] stops rotor spin and clamps energy under visual safety modes.
+func test_rotating_lamp_stops_spin_and_clamps_energy_under_visual_safety() -> void:
+	var lamp: RotatingLamp = _build_rotating_lamp(5.0)
+	var vis_gate: VisibilityGateComponent = lamp.get(&"_vis_gate") as VisibilityGateComponent
+	vis_gate.set_on_screen(true)
+	assert_true(lamp.is_processing())
+
+	var initial_y: float = lamp.rotor.rotation.y
+	lamp._process(0.1)
+	assert_ne(lamp.rotor.rotation.y, initial_y)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_false(lamp.is_processing())
+	var clamped_energy: float = VisualSafetyManager.clamp_flash_energy(5.0)
+	assert_almost_eq(lamp.spot_light.light_energy, clamped_energy, 0.001)
+	var bulb_mat: StandardMaterial3D = lamp.get(&"_lamp_material") as StandardMaterial3D
+	assert_almost_eq(bulb_mat.emission_energy_multiplier, clamped_energy, 0.001)
+
+	var frozen_y: float = lamp.rotor.rotation.y
+	lamp._process(0.1)
+	assert_almost_eq(lamp.rotor.rotation.y, frozen_y, 0.0001)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	assert_true(lamp.is_processing())
+	assert_almost_eq(lamp.spot_light.light_energy, 5.0, 0.001)
+
+	Events.reduce_motion_toggled.emit(true)
+	assert_false(lamp.is_processing())
+	var rm_frozen_y: float = lamp.rotor.rotation.y
+	lamp._process(0.1)
+	assert_almost_eq(lamp.rotor.rotation.y, rm_frozen_y, 0.0001)
+
+
+## Verifies [HighlightComponent] clamps outline blink speed to 0.0 live under photosensitivity.
+func test_highlight_component_clamps_blink_speed_under_photosensitivity() -> void:
+	var host: Node3D = Node3D.new()
+	var notifier: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
+	host.add_child(notifier)
+	add_child_autofree(host)
+	var comp: HighlightComponent = HIGHLIGHT_COMPONENT_SCRIPT.new() as HighlightComponent
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = load("res://vfx/unlit_outline_material.gdshader") as Shader
+	comp.outline_material = mat
+	comp.visibility_notifier = notifier
+	host.add_child(comp)
+
+	Events.outline_blink_speed_changed.emit(12.0)
+	assert_almost_eq(float(mat.get_shader_parameter(&"blink_speed")), 12.0, 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_almost_eq(float(mat.get_shader_parameter(&"blink_speed")), 0.0, 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	assert_almost_eq(float(mat.get_shader_parameter(&"blink_speed")), 12.0, 0.001)
+
+
+## Verifies [ScreenEffectsManager] scales pain/heal, simplifies wake-up, and skips fisheye zoom.
+func test_screen_effects_manager_guards_pain_heal_wakeup_and_fisheye() -> void:
+	var mgr: ScreenEffectsManager = _build_screen_effects_manager()
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	mgr.trigger_pain_effect()
+	assert_almost_eq(mgr.pain_overlay.color.a, VisualSafetyManager.scale_screen_effect(0.45), 0.001)
+
+	mgr.trigger_heal_effect()
+	var heal_mat: ShaderMaterial = mgr.heal_vignette.material as ShaderMaterial
+	assert_almost_eq(
+		float(heal_mat.get_shader_parameter(&"intensity")),
+		VisualSafetyManager.scale_screen_effect(0.8),
+		0.001
+	)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	Events.reduce_motion_toggled.emit(true)
+
+	mgr.start_wake_up(Color.BLACK, 2.0, 2.5, 3, 1.5)
+	var fade_mat: ShaderMaterial = mgr.get(&"_fade_material") as ShaderMaterial
+	assert_almost_eq(float(fade_mat.get_shader_parameter(&"blur_amount")), 0.0, 0.001)
+	assert_almost_eq(float(fade_mat.get_shader_parameter(&"blink_openness")), 1.0, 0.001)
+	assert_almost_eq(float(fade_mat.get_shader_parameter(&"fade_amount")), 1.0, 0.001)
+	mgr.fade_tween.custom_step(1.0)
+	assert_almost_eq(float(fade_mat.get_shader_parameter(&"blink_openness")), 1.0, 0.001)
+	assert_almost_eq(float(fade_mat.get_shader_parameter(&"blur_amount")), 0.0, 0.001)
+
+	Events.player_zoomed.emit(true)
+	var fisheye_mat: ShaderMaterial = mgr.fisheye_zoom.material as ShaderMaterial
+	assert_false(mgr.fisheye_zoom.visible)
+	assert_almost_eq(float(fisheye_mat.get_shader_parameter(&"effect_strength")), 0.0, 0.001)
+
+	Events.reduce_motion_toggled.emit(false)
+	Events.player_zoomed.emit(true)
+	assert_true(mgr.fisheye_zoom.visible)
+	Events.reduce_motion_toggled.emit(true)
+	assert_false(mgr.fisheye_zoom.visible)
+	assert_almost_eq(float(fisheye_mat.get_shader_parameter(&"effect_strength")), 0.0, 0.001)
+
+
+## Verifies all audited shaders load cleanly and reference the global photosensitivity uniform.
+func test_audited_shaders_load_and_declare_global_safety_uniform() -> void:
+	for shader_path: String in AUDITED_SAFETY_SHADER_PATHS:
+		var shader: Shader = load(shader_path) as Shader
+		assert_not_null(shader, "Failed to load shader: %s" % shader_path)
+		assert_true(
+			shader.code.contains("global uniform bool visual_safety_photosensitivity;"),
+			"Missing global safety uniform in shader: %s" % shader_path
+		)
+
+
 ## Builds a minimal [PoweredLight3D] hierarchy for unit testing.
 func _build_powered_light(
 	preset: PoweredLight3D.FlickerPreset, energy: float, emission_energy: float
@@ -689,3 +967,52 @@ func _build_fire_flipbook(energy: float) -> FireFlipbookEmitter:
 	emitter.add_child(notifier)
 	add_child_autofree(emitter)
 	return emitter
+
+
+## Builds a minimal [RotatingLamp] hierarchy for unit testing.
+func _build_rotating_lamp(energy: float) -> RotatingLamp:
+	var lamp: RotatingLamp = ROTATING_LAMP_SCRIPT.new() as RotatingLamp
+	lamp.lamp_energy = energy
+	var rotor: Node3D = Node3D.new()
+	rotor.name = "Rotor"
+	var spot: SpotLight3D = SpotLight3D.new()
+	spot.name = "SpotLight3D"
+	rotor.add_child(spot)
+	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
+	mesh_inst.name = "LightMesh"
+	mesh_inst.mesh = BoxMesh.new()
+	rotor.add_child(mesh_inst)
+	lamp.add_child(rotor)
+	add_child_autofree(lamp)
+	return lamp
+
+
+## Builds a minimal [ScreenEffectsManager] hierarchy for unit testing.
+func _build_screen_effects_manager() -> ScreenEffectsManager:
+	var mgr: ScreenEffectsManager = SCREEN_EFFECTS_MANAGER_SCRIPT.new() as ScreenEffectsManager
+	var overlay_names: Array[String] = [
+		"Vignette",
+		"PainOverlay",
+		"HealVignette",
+		"ElectricityVignette",
+		"GlitchOverlay",
+		"FisheyeZoom",
+		"WaterVFXOverlay",
+		"WolfVisionOverlay",
+		"FadeOverlay",
+	]
+	for overlay_name: String in overlay_names:
+		var rect: ColorRect = ColorRect.new()
+		rect.name = overlay_name
+		if overlay_name == "HealVignette" or overlay_name == "FisheyeZoom":
+			rect.material = ShaderMaterial.new()
+		mgr.add_child(rect)
+	add_child_autofree(mgr)
+	return mgr
+
+
+## Asserts a global shader bool value when a rendering backend stores parameter state.
+func _assert_global_shader_bool(param: StringName, expected: bool) -> void:
+	var raw: Variant = RenderingServer.global_shader_parameter_get(param)
+	if raw != null:
+		assert_eq(raw, expected)

@@ -1,49 +1,54 @@
-# DeTour Event Sequencer Plugin
+# DeTour Event Sequencer
 
-**DeTour Event Sequencer** (`addons/detour_event_sequencer/`) provides a zero-code, Hammer-style I/O editor for `EventSequenceTrigger` nodes inside Godot's **Event Sequence** bottom panel, paired with 3D viewport connection gizmos.
+Hammer-style I/O event sequence viewer, 3D link gizmo, and zero-code trigger controller for **BellaSDK**.
 
----
+Requires Godot 4.8.
 
-## Core Workflows
+## Enable it
 
-### 1. Creating an `EventSequenceTrigger`
-1. In Godot's **Scene** dock, click **`+`** and add an `EventSequenceTrigger` node to your level.
-2. Choose how the sequence activates in the **Event Sequence** bottom panel toolbar:
-   - **Volume Entry**: Add a `CollisionShape3D` child to the trigger and check which physics layers activate it (`Player (L2)`, `Box/Interactive (L3)`, `Debris (L4)`, `NPC/Enemy (L5)`, or `Any`).
-   - **Node Signal**: Pick a source node (`[Pick Source...]` or **Use Selected**) and choose the signal that fires the sequence.
-3. Toggle **Trigger Once** if the sequence should fire only a single time.
+DeTour Event Sequencer is enabled by default in `project.godot`.
 
-### 2. Adding Gate Conditions (Left Pane)
-All conditions in the **Conditions (All Must Pass)** list must evaluate to true before action steps run.
-1. Click **`+ Cond`** to add a condition and select its row to edit it:
-   - **Has Layer**: Requires an overlapping body on a specific physics layer.
-   - **Has Node**: Requires a specific scene node inside the trigger volume.
-   - **Property**: Compares a property (`==`, `!=`, `>`, `<`) on either the entering activator or a picked scene node.
-2. Click **`- Del`** to remove the selected condition.
+To toggle it manually, open **Project > Project Settings > Plugins**, locate **DeTour Event Sequencer**, and check **Enable**. No editor restart is required.
 
-### 3. Building Action Steps (Right Pane)
-1. Click **`+ Add Step`** to append a step and select its row to open the inline detail editor below the table.
-2. Use **`▲ Up`** / **`▼ Down`** to reorder steps and **`- Delete`** to remove one.
-3. Configure each step's **Flow** mode:
-   - **Sequential**: Waits for the step to finish before advancing.
-   - **Parallel (No Wait)**: Fires immediately and continues to the next step.
-   - **Wait Signal**: Pauses the sequence until a chosen signal fires on the target node.
-   - **Wait Look**: Pauses until the player looks at the target for the configured duration and angle tolerance.
-4. Pick a **Type** (`Call Method`, `Set Property`, `Player Lock`, `Look At`, `Move Towards`, `Move Offset`, `Camera Tilt`, `Camera FOV`, `Screen Drunk`, `Screen Roar`, `Screen Fade`, `Play Audio`, `Teleport Player`, `NPC Follow`, `Push Player`) and assign a target using **`[Pick Target...]`** or **`Use Selected`**.
+## Editor UI & Dock
 
----
+When you select any `EventSequenceTrigger` node in the Scene tree:
 
-## Controls & Editor Integration
+- The **Event Sequence** bottom dock (`EventSequencerDock`) opens automatically for configuring trigger modes, activator layers, pre-trigger conditions, and ordered action steps. When no trigger is selected, the dock displays a guided onboarding panel explaining how to select or create one.
+- **Quick Target Assignment:** Select any target node in the Scene tree or 3D viewport and click **`Use Selected`** in the dock to bind it without opening the modal picker.
+- The **3D Link Gizmo** (`EventSequencerGizmoPlugin`, listed as `EventSequenceTriggerLinks` in the 3D View menu) draws color-coded directional arrows in the viewport:
+  - **Amber** — Action step targets (`EventStep`)
+  - **Cyan** — Gate condition targets (`EventCondition`)
+  - **Magenta** — Node parameter targets
+  - **Green** — Signal source input (when `TriggerMode` is `NODE_SIGNAL`)
 
-- **Automatic Panel Visibility**: Selecting an `EventSequenceTrigger` in the Scene tree opens the **Event Sequence** bottom panel and loads its conditions and steps.
-- **Quick Target Assignment**: Select any target node in the Scene tree or 3D viewport and click **`Use Selected`** in the dock to bind it without opening the modal picker.
-- **3D Connection Gizmos**: Editing a trigger's targets automatically refreshes 3D connection lines in the viewport.
+## Core Node & Resource Types
 
----
+- **`EventSequenceTrigger`** (`addons/detour_event_sequencer/event_sequence_trigger.gd`) — `BaseTriggerArea3D` (`Area3D`) trigger that evaluates `conditions` and executes `steps`, emitting `sequence_completed` when non-parallel steps finish. Supports two `TriggerMode` values:
+  - `VOLUME_ENTRY` — Fires when an eligible physics body enters the volume (configurable `activator_mask`: Player L2, Interactive L3, Debris L4, Enemies L5).
+  - `NODE_SIGNAL` — Fires when `signal_source_path` emits `trigger_signal_name`.
+- **`EventCondition`** (`addons/detour_event_sequencer/event_condition.gd`) — Pre-trigger gate `Resource`. Every condition must pass before steps run:
+  - `VOLUME_HAS_LAYER` — Requires an overlapping body on a physics layer bitmask.
+  - `VOLUME_HAS_NODE` — Requires a specific scene node inside the trigger volume.
+  - `PROPERTY_COMPARE` — Compares a property on a target node or the entering activator (`EQUAL`, `NOT_EQUAL`, `GREATER`, `LESS`).
+- **`EventStep`** (`addons/detour_event_sequencer/event_step.gd`) — Single action `Resource` supporting `ExecMode` (`SEQUENTIAL`, `PARALLEL`, `WAIT_SIGNAL`, `WAIT_LOOK`), optional `delay` and `fire_once`, Hammer-style target wildcards (`*`, `?`), and 15 `StepType` operations: `CALL_METHOD`, `SET_PROPERTY`, `PLAYER_LOCK`, `LOOK_AT`, `MOVE_TOWARDS`, `MOVE_OFFSET`, `CAMERA_TILT`, `CAMERA_FOV`, `SCREEN_DRUNK`, `SCREEN_ROAR`, `SCREEN_FADE`, `PLAY_AUDIO`, `TELEPORT_PLAYER`, `NPC_FOLLOW`, and `PUSH_PLAYER`.
+
+## Common Workflows
+
+1. **Create a trigger volume:** Instance `triggers/event_sequence_trigger.tscn` into your scene (or add an `EventSequenceTrigger` node with a `CollisionShape3D` child) and size the box to cover the doorway or hallway.
+2. **Wire an interactable or prop:** Select the trigger to open the **Event Sequence** dock, click **Add Step**, set `StepType` to `CALL_METHOD` (or `SET_PROPERTY`), pick a target node (e.g., `../IndustrialDoor`), and enter the method or property name (e.g., `interact`).
+3. **Trigger from a signal instead of a volume:** Switch **Trigger Mode** to `NODE_SIGNAL`, pick the source node (such as an `IndustrialDoor` or switch), and choose a signal (such as `state_changed`) from the dropdown.
+4. **Gate execution with conditions:** Add an `EventCondition` row to require an item on Layer 3 inside the volume or check a boolean state property before firing.
+5. **Target multiple nodes at once:** Use `*` or `?` wildcards in `target_path` (for example, `RoomLight_*`) to invoke the same method or property change across matching nodes.
 
 ## Troubleshooting
 
-- **The Event Sequence panel shows "No EventSequenceTrigger Selected"**: Select an existing `EventSequenceTrigger` node in the Scene tree, or add one via `+` in the Scene dock.
-- **A Volume Entry trigger never fires**: Confirm the `EventSequenceTrigger` has a `CollisionShape3D` child with a valid shape and that the matching activator layer checkbox (for example, `Player (L2)`) is enabled in the toolbar.
-- **A Node Signal trigger never fires**: Verify **Mode** is set to `Node Signal`, a valid **Source** node is assigned, and a **Signal** is selected in the dropdown.
-- **Expected method or property is missing from the Action dropdown**: Check **Engine Methods** to include built-in Godot node methods, or make sure the target script declares the method/property cleanly without parse errors.
+- **The Event Sequence panel shows "No EventSequenceTrigger Selected":** Select an existing `EventSequenceTrigger` node in the Scene tree, or add one via `+` in the Scene dock.
+- **A Volume Entry trigger never fires:** Confirm the `EventSequenceTrigger` has a `CollisionShape3D` child with a valid shape and that the matching activator layer checkbox (for example, `Player (L2)`) is enabled in the toolbar.
+- **A Node Signal trigger never fires:** Verify **Mode** is set to `Node Signal`, a valid **Source** node is assigned, and a **Signal** is selected in the dropdown.
+- **Expected method or property is missing from the Action dropdown:** Check **Engine Methods** to include built-in Godot node methods, or make sure the target script declares the method/property cleanly without parse errors.
+
+## Further Reading
+
+- [Creator Level-Building Quickstart](../../docs/guides/level_building_quickstart.md)
+- Worked example scene: `levels/sdk_starter.tscn` (`DoorApproachTrigger` wired to `IndustrialDoor` and `DoorSignage`)

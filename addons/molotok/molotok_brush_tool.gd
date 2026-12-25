@@ -9,6 +9,12 @@ signal mode_changed(mode: int)
 ## Emitted when the active brush face material changes via picker or Shift+RMB eyedropper.
 signal active_material_changed(material: Material)
 
+## Emitted when the user picks a new work plane in PICK_WORK_PLANE mode.
+signal work_plane_picked(work_plane: Transform3D)
+
+## Emitted when the user cancels PICK_WORK_PLANE mode without changing the active plane.
+signal work_plane_pick_cancelled
+
 ## Active brush modeling tool modes.
 enum ToolMode {
 	NONE,
@@ -28,6 +34,7 @@ enum ToolMode {
 	CLIP,
 	ARC,
 	PIPE,
+	PICK_WORK_PLANE,
 }
 
 ## Default wall height in meters when drawing a new wall or arch brush.
@@ -60,9 +67,24 @@ const COLOR_CLIP_LINE: Color = Color(1.0, 0.35, 0.25, 1.0)
 ## Small normal offset in meters so 3D highlight lines do not Z-fight with faces.
 const OVERLAY_Z_OFFSET: float = 0.006
 
+## Maximum raycast distance in meters for physics fallback during work-plane face picking.
+const WORK_PLANE_RAY_LENGTH: float = 500.0
+
+## Minor grid line color for the active 3D shifted work-plane gizmo.
+const COLOR_WP_GRID_MINOR: Color = Color(0.25, 0.75, 1.0, 0.35)
+
+## Major grid line color for the active 3D shifted work-plane gizmo.
+const COLOR_WP_GRID_MAJOR: Color = Color(0.35, 0.88, 1.0, 0.7)
+
+## RGB origin axis colors for the active 3D shifted work-plane gizmo.
+const COLOR_WP_AXIS_X: Color = Color(1.0, 0.25, 0.25, 1.0)
+const COLOR_WP_AXIS_Y: Color = Color(0.25, 1.0, 0.3, 1.0)
+const COLOR_WP_AXIS_Z: Color = Color(0.25, 0.55, 1.0, 1.0)
+
 var _mode: ToolMode = ToolMode.NONE
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _elevation_y: float = 0.0
+var _work_plane: Transform3D = Transform3D.IDENTITY
 var _clip_keep_mode: int = MolotokBrush.KEEP_BOTH
 var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
 var _texture_lock: bool = false
@@ -82,6 +104,15 @@ var _hovered_edge: Vector2i = Vector2i(-1, -1)
 var _hovered_face_idx: int = -1
 
 var _overlay: MolotokOverlayHelper = MolotokOverlayHelper.new(&"MolotokBrushOverlay")
+var _work_plane_overlay: MolotokOverlayHelper = MolotokOverlayHelper.new(&"MolotokWorkPlaneOverlay")
+
+var _pick_plane_prev_mode: ToolMode = ToolMode.NONE
+var _pick_plane_has_hover: bool = false
+var _pick_plane_hover_pos: Vector3 = Vector3.ZERO
+var _pick_plane_hover_normal: Vector3 = Vector3.UP
+var _pick_plane_hover_brush: MolotokBrush = null
+var _pick_plane_hover_face_idx: int = -1
+var _pick_plane_hover_xf: Transform3D = Transform3D.IDENTITY
 
 var _create_dragging: bool = false
 var _create_start_pt: Vector3 = Vector3.ZERO
@@ -143,11 +174,13 @@ var _arc_steps: int = 8
 ## Switches active tool mode, cancelling any in-progress drag and clearing stale overlays.
 func set_mode(mode: int) -> void:
 	var target: ToolMode = ToolMode.NONE
-	if mode >= int(ToolMode.NONE) and mode <= int(ToolMode.PIPE):
+	if mode >= int(ToolMode.NONE) and mode <= int(ToolMode.PICK_WORK_PLANE):
 		target = mode as ToolMode
 	if _mode == target:
 		return
 	_cancel_active_drag(true)
+	if _mode == ToolMode.PICK_WORK_PLANE:
+		_clear_pick_plane_hover()
 	_mode = target
 	if _mode == ToolMode.NONE or _mode == ToolMode.SELECT or _mode == ToolMode.PIPE:
 		_overlay.clear()
@@ -186,6 +219,88 @@ func is_dragging() -> bool:
 func set_grid_step(step: float) -> void:
 	if step > 0.0:
 		_grid_step = step
+		if not MolotokGridMath.is_identity_work_plane(_work_plane) and Engine.is_editor_hint():
+			var edited_root: Node = EditorInterface.get_edited_scene_root()
+			if is_instance_valid(edited_root):
+				refresh_work_plane_overlay(edited_root)
+
+
+## Updates the active work plane transform used for snapping and orientation.
+func set_work_plane(work_plane: Transform3D) -> void:
+	_work_plane = work_plane
+
+
+## Returns the active work plane transform.
+func get_work_plane() -> Transform3D:
+	return _work_plane
+
+
+## Enters interactive face-pick mode while remembering the previous tool mode.
+func begin_pick_work_plane() -> void:
+	if _mode != ToolMode.PICK_WORK_PLANE:
+		_pick_plane_prev_mode = _mode
+	_clear_pick_plane_hover()
+	set_mode(int(ToolMode.PICK_WORK_PLANE))
+
+
+## Exits face-pick mode without changing [_work_plane] and restores the previous tool mode.
+func cancel_pick_work_plane() -> void:
+	if _mode != ToolMode.PICK_WORK_PLANE:
+		return
+	_clear_pick_plane_hover()
+	var restore_mode: ToolMode = (
+		_pick_plane_prev_mode
+		if _pick_plane_prev_mode != ToolMode.PICK_WORK_PLANE
+		else ToolMode.NONE
+	)
+	_pick_plane_prev_mode = ToolMode.NONE
+	set_mode(int(restore_mode))
+	work_plane_pick_cancelled.emit()
+
+
+## Renders or clears the 3D wireframe grid and RGB origin axes gizmo for [_work_plane].
+func refresh_work_plane_overlay(edited_root: Node) -> void:
+	if MolotokGridMath.is_identity_work_plane(_work_plane) or not is_instance_valid(edited_root):
+		_work_plane_overlay.clear()
+		return
+	var mesh_inst: MeshInstance3D = _work_plane_overlay.ensure_node(edited_root)
+	if not is_instance_valid(mesh_inst):
+		return
+	var imm: ImmediateMesh = mesh_inst.mesh as ImmediateMesh
+	if not is_instance_valid(imm):
+		imm = ImmediateMesh.new()
+		mesh_inst.mesh = imm
+	imm.clear_surfaces()
+	imm.surface_begin(Mesh.PRIMITIVE_LINES, _work_plane_overlay.get_material())
+
+	var step: float = maxf(_grid_step, 0.25)
+	var half_cells: int = clampi(int(ceil(4.0 / step)), 8, 20)
+	var half_extent: float = float(half_cells) * step
+	var y_off: float = OVERLAY_Z_OFFSET
+
+	for i: int in range(-half_cells, half_cells + 1):
+		var offset: float = float(i) * step
+		var is_major: bool = i % 4 == 0
+		var col: Color = COLOR_WP_GRID_MAJOR if is_major else COLOR_WP_GRID_MINOR
+		var a_z: Vector3 = _work_plane * Vector3(offset, y_off, -half_extent)
+		var b_z: Vector3 = _work_plane * Vector3(offset, y_off, half_extent)
+		MolotokOverlayHelper.emit_line(imm, a_z, b_z, col)
+		var a_x: Vector3 = _work_plane * Vector3(-half_extent, y_off, offset)
+		var b_x: Vector3 = _work_plane * Vector3(half_extent, y_off, offset)
+		MolotokOverlayHelper.emit_line(imm, a_x, b_x, col)
+
+	var axis_len: float = maxf(step * 2.0, 1.0)
+	var origin_pt: Vector3 = _work_plane * Vector3(0.0, y_off, 0.0)
+	MolotokOverlayHelper.emit_line(
+		imm, origin_pt, _work_plane * Vector3(axis_len, y_off, 0.0), COLOR_WP_AXIS_X
+	)
+	MolotokOverlayHelper.emit_line(
+		imm, origin_pt, _work_plane * Vector3(0.0, y_off + axis_len, 0.0), COLOR_WP_AXIS_Y
+	)
+	MolotokOverlayHelper.emit_line(
+		imm, origin_pt, _work_plane * Vector3(0.0, y_off, axis_len), COLOR_WP_AXIS_Z
+	)
+	imm.surface_end()
 
 
 ## Sets the Clip tool keep mode (0=KEEP_BOTH, 1=KEEP_FRONT, 2=KEEP_BACK).
@@ -992,6 +1107,9 @@ func apply_arch_to_selected(
 
 ## Cancels any active drag, clears 3D overlays, and resets mode to SELECT/NONE.
 func cancel() -> void:
+	if _mode == ToolMode.PICK_WORK_PLANE:
+		cancel_pick_work_plane()
+		return
 	_cancel_active_drag(true)
 	_clear_hover()
 	_overlay.clear()
@@ -1002,6 +1120,8 @@ func cancel() -> void:
 
 ## Releases all temporary preview nodes and overlay meshes when unloading or changing scenes.
 func cleanup() -> void:
+	_clear_pick_plane_hover()
+	_work_plane_overlay.clear()
 	cancel()
 	_selected_poly_brush = null
 	_selected_poly_brushes.clear()
@@ -1026,7 +1146,13 @@ func handle_3d_input(
 		if key_ev.pressed and not key_ev.echo:
 			if key_ev.keycode == KEY_ESCAPE:
 				cancel()
+				_redraw_overlay(edited_root)
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if _mode == ToolMode.PICK_WORK_PLANE:
+				if key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+					_commit_pick_work_plane(edited_root)
+					return EditorPlugin.AFTER_GUI_INPUT_STOP
+				return EditorPlugin.AFTER_GUI_INPUT_PASS
 			if key_ev.keycode == KEY_DELETE:
 				if delete_selected_face_or_cut(undo_redo):
 					_redraw_overlay(edited_root)
@@ -1099,6 +1225,10 @@ func _handle_mouse_button(
 	undo_redo: EditorUndoRedoManager,
 ) -> int:
 	if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		if _mode == ToolMode.PICK_WORK_PLANE:
+			cancel_pick_work_plane()
+			_redraw_overlay(edited_root)
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		if not is_any_drag_active() and not mb.ctrl_pressed and not mb.meta_pressed:
 			if mb.shift_pressed or mb.alt_pressed:
 				return _handle_face_texturing_rmb(camera, mb, edited_root, undo_redo)
@@ -1115,6 +1245,10 @@ func _handle_mouse_button(
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 	if mb.pressed:
+		if _mode == ToolMode.PICK_WORK_PLANE:
+			_update_pick_work_plane_hover(camera, mb.position, edited_root)
+			_commit_pick_work_plane(edited_root)
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		if _is_creation_mode(_mode):
 			return _begin_create_drag(camera, mb, edited_root)
 		if mb.alt_pressed:
@@ -1233,20 +1367,38 @@ func _begin_create_drag(
 	mb: InputEventMouseButton,
 	edited_root: Node,
 ) -> int:
-	var hit_pt: Dictionary = _intersect_ground_plane(camera, mb.position, _elevation_y)
+	var plane_y: float = _elevation_y if _work_plane == Transform3D.IDENTITY else 0.0
+	var hit_pt: Dictionary = _intersect_ground_plane(camera, mb.position, plane_y)
 	var raw_ok: Variant = hit_pt.get("hit", false)
 	if not (raw_ok is bool and raw_ok):
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 	var raw_pos: Variant = hit_pt.get("point", Vector3.ZERO)
 	var pt: Vector3 = raw_pos if raw_pos is Vector3 else Vector3.ZERO
-	var snapped: Vector3 = MolotokGridMath.snap_vector3(pt, _grid_step, false)
-	snapped.y = _elevation_y
+	var snapped: Vector3 = Vector3.ZERO
+	var init_end: Vector3 = Vector3.ZERO
+	if _work_plane == Transform3D.IDENTITY:
+		snapped = MolotokGridMath.snap_vector3(pt, _grid_step, false)
+		snapped.y = _elevation_y
+		init_end = (
+			snapped + Vector3(_grid_step, 0.0, 0.0)
+			if _is_linear_wall_mode(_mode)
+			else snapped + Vector3(_grid_step, 0.0, _grid_step)
+		)
+	else:
+		var local_pt: Vector3 = MolotokGridMath.world_to_work_plane(pt, _work_plane)
+		var local_snapped: Vector3 = MolotokGridMath.snap_vector3(local_pt, _grid_step, false)
+		local_snapped.y = 0.0
+		snapped = MolotokGridMath.work_plane_to_world(local_snapped, _work_plane)
+		var local_end: Vector3 = (
+			local_snapped + Vector3(_grid_step, 0.0, 0.0)
+			if _is_linear_wall_mode(_mode)
+			else local_snapped + Vector3(_grid_step, 0.0, _grid_step)
+		)
+		init_end = MolotokGridMath.work_plane_to_world(local_end, _work_plane)
 
 	_create_dragging = true
 	_create_start_pt = snapped
-	_create_end_pt = snapped + Vector3(_grid_step, 0.0, _grid_step)
-	if _is_linear_wall_mode(_mode):
-		_create_end_pt = snapped + Vector3(_grid_step, 0.0, 0.0)
+	_create_end_pt = init_end
 	_create_height = _default_height_for_mode(_mode)
 	_create_angle_step = _angle_step_for_modifiers(mb.shift_pressed, mb.alt_pressed)
 	_create_last_mouse_y = mb.position.y
@@ -1260,16 +1412,31 @@ func _begin_create_drag(
 func _update_create_drag(camera: Camera3D, motion: InputEventMouseMotion) -> void:
 	_create_angle_step = _angle_step_for_modifiers(motion.shift_pressed, motion.alt_pressed)
 	_create_last_mouse_y = motion.position.y
-	var hit_pt: Dictionary = _intersect_ground_plane(camera, motion.position, _create_start_pt.y)
+	var plane_y: float = (
+		_create_start_pt.y
+		if _work_plane == Transform3D.IDENTITY
+		else MolotokGridMath.world_to_work_plane(_create_start_pt, _work_plane).y
+	)
+	var hit_pt: Dictionary = _intersect_ground_plane(camera, motion.position, plane_y)
 	var raw_ok: Variant = hit_pt.get("hit", false)
 	if raw_ok is bool and raw_ok:
 		var raw_pos: Variant = hit_pt.get("point", _create_end_pt)
 		var pt: Vector3 = raw_pos if raw_pos is Vector3 else _create_end_pt
-		var snapped: Vector3 = (
-			pt if motion.alt_pressed else MolotokGridMath.snap_vector3(pt, _grid_step, false)
-		)
-		snapped.y = _create_start_pt.y
-		_create_end_pt = snapped
+		if _work_plane == Transform3D.IDENTITY:
+			var snapped: Vector3 = (
+				pt if motion.alt_pressed else MolotokGridMath.snap_vector3(pt, _grid_step, false)
+			)
+			snapped.y = _create_start_pt.y
+			_create_end_pt = snapped
+		else:
+			var local_pt: Vector3 = MolotokGridMath.world_to_work_plane(pt, _work_plane)
+			var local_snapped: Vector3 = (
+				local_pt
+				if motion.alt_pressed
+				else MolotokGridMath.snap_vector3(local_pt, _grid_step, false)
+			)
+			local_snapped.y = plane_y
+			_create_end_pt = MolotokGridMath.work_plane_to_world(local_snapped, _work_plane)
 		_sync_create_preview()
 
 
@@ -1292,8 +1459,7 @@ func _finish_create_drag(
 	var params: Dictionary = raw_params if raw_params is Dictionary else {}
 	var brush: MolotokBrush = MolotokPrimitives.create_brush(shape, params)
 	brush.name = StringName(_node_name_for_mode(_mode))
-	brush.position = _get_vec3(spec, "center", Vector3.ZERO)
-	brush.rotation = Vector3(0.0, MolotokGeometryUtils.get_float(spec, "yaw", 0.0), 0.0)
+	_apply_create_spec_transform(brush, spec, edited_root)
 
 	if is_instance_valid(undo_redo):
 		undo_redo.create_action("Molotok Create Brush")
@@ -1370,7 +1536,9 @@ func _update_vertex_drag(camera: Camera3D, cursor_pos: Vector2) -> void:
 	var hit: Variant = _vert_drag_plane.intersects_ray(ray_origin, ray_dir)
 	if not (hit is Vector3):
 		return
-	var snapped_world: Vector3 = MolotokGridMath.snap_vector3(hit as Vector3, _grid_step, true)
+	var snapped_world: Vector3 = MolotokGridMath.snap_vector3_on_plane(
+		hit as Vector3, _grid_step, _work_plane, true
+	)
 	var local_pos: Vector3 = _vert_brush.global_transform.affine_inverse() * snapped_world
 	_vert_brush.vertices = _vert_old_verts.duplicate()
 	_vert_brush.faces = MolotokGeometryUtils.clone_dict_array(_vert_old_faces)
@@ -1458,8 +1626,8 @@ func _update_edge_drag(camera: Camera3D, cursor_pos: Vector2) -> void:
 	var hit: Variant = _edge_drag_plane.intersects_ray(ray_origin, ray_dir)
 	if not (hit is Vector3):
 		return
-	var delta_world: Vector3 = MolotokGridMath.snap_vector3(
-		(hit as Vector3) - _edge_start_hit, _grid_step, true
+	var delta_world: Vector3 = MolotokGridMath.snap_delta_on_plane(
+		(hit as Vector3) - _edge_start_hit, _grid_step, _work_plane, true
 	)
 	var delta_local: Vector3 = _edge_brush.global_transform.basis.inverse() * delta_world
 	_edge_brush.vertices = _edge_old_verts.duplicate()
@@ -1675,7 +1843,9 @@ func _begin_clip_drag(camera: Camera3D, cursor_pos: Vector2, edited_root: Node) 
 	var hit: Variant = slice_plane.intersects_ray(ray_origin, ray_dir)
 	if not (hit is Vector3):
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
-	var snapped: Vector3 = MolotokGridMath.snap_vector3(hit as Vector3, _grid_step, true)
+	var snapped: Vector3 = MolotokGridMath.snap_vector3_on_plane(
+		hit as Vector3, _grid_step, _work_plane, true
+	)
 	_clip_dragging = true
 	_clip_start_pt = snapped
 	_clip_end_pt = snapped
@@ -1696,7 +1866,7 @@ func _update_clip_drag(camera: Camera3D, motion: InputEventMouseMotion) -> void:
 	var pt: Vector3 = (
 		hit as Vector3
 		if motion.alt_pressed
-		else MolotokGridMath.snap_vector3(hit as Vector3, _grid_step, true)
+		else MolotokGridMath.snap_vector3_on_plane(hit as Vector3, _grid_step, _work_plane, true)
 	)
 	_clip_end_pt = pt
 	var seg: Vector3 = _clip_end_pt - _clip_start_pt
@@ -1807,6 +1977,9 @@ func _update_hover(
 	selection: EditorSelection,
 ) -> void:
 	_clear_hover()
+	if _mode == ToolMode.PICK_WORK_PLANE:
+		_update_pick_work_plane_hover(camera, cursor_pos, edited_root)
+		return
 	if _is_creation_mode(_mode) or _mode == ToolMode.CLIP:
 		return
 	if _mode == ToolMode.VERTEX:
@@ -1925,12 +2098,36 @@ func _sync_create_preview() -> void:
 			if item is Dictionary:
 				typed_f.append(item as Dictionary)
 	_create_preview.faces = typed_f
-	_create_preview.position = _get_vec3(spec, "center", _create_start_pt)
-	_create_preview.rotation = Vector3(0.0, MolotokGeometryUtils.get_float(spec, "yaw", 0.0), 0.0)
+	_apply_create_spec_transform(_create_preview, spec, _create_preview.get_parent())
 	_create_preview.rebuild_mesh()
 	for child: Node in _create_preview.get_children():
 		if child is CollisionShape3D:
 			(child as CollisionShape3D).disabled = true
+
+
+## Applies position and basis/rotation from [param spec] to [param brush].
+func _apply_create_spec_transform(
+	brush: MolotokBrush,
+	spec: Dictionary,
+	parent_node: Node,
+) -> void:
+	var center: Vector3 = _get_vec3(spec, "center", _create_start_pt)
+	if _work_plane == Transform3D.IDENTITY:
+		brush.position = center
+		brush.rotation = Vector3(0.0, MolotokGeometryUtils.get_float(spec, "yaw", 0.0), 0.0)
+		return
+	var raw_basis: Variant = spec.get("basis", _work_plane.basis)
+	var world_basis: Basis = (
+		(raw_basis as Basis).orthonormalized()
+		if raw_basis is Basis
+		else _work_plane.basis.orthonormalized()
+	)
+	var world_xf: Transform3D = Transform3D(world_basis, center)
+	if is_instance_valid(parent_node) and parent_node is Node3D:
+		var parent_3d: Node3D = parent_node as Node3D
+		brush.transform = parent_3d.global_transform.affine_inverse() * world_xf
+	else:
+		brush.transform = world_xf
 
 
 ## Frees the temporary creation preview node.
@@ -1943,32 +2140,48 @@ func _free_create_preview() -> void:
 	_create_preview = null
 
 
-## Computes primitive dimensions, center, and yaw from start/end drag points.
+## Computes primitive dimensions, center, yaw, and basis from start/end drag points.
 func _compute_create_spec() -> Dictionary:
 	if _is_linear_wall_mode(_mode):
 		var depth_val: float = 0.5 if _mode == ToolMode.ARCH_PRIMITIVE else DEFAULT_WALL_DEPTH
-		var pose: Dictionary = MolotokGridMath.compute_edge_aligned_wall_pose(
-			_create_start_pt, _create_end_pt, depth_val, _grid_step, _create_angle_step
+		var pose: Dictionary = (
+			MolotokGridMath
+			. compute_edge_aligned_wall_pose_on_plane(
+				_create_start_pt,
+				_create_end_pt,
+				depth_val,
+				_grid_step,
+				_work_plane,
+				_create_angle_step,
+			)
 		)
 		var width_val: float = maxf(MolotokGeometryUtils.get_float(pose, "width", 0.0), _grid_step)
+		var raw_pose_basis: Variant = pose.get("basis", Basis.IDENTITY)
+		var pose_basis: Basis = (
+			raw_pose_basis as Basis if raw_pose_basis is Basis else Basis.IDENTITY
+		)
 		return {
 			"valid": MolotokGeometryUtils.get_float(pose, "width", 0.0) >= 0.25,
 			"center": _get_vec3(pose, "center", _create_start_pt),
 			"yaw": MolotokGeometryUtils.get_float(pose, "yaw", 0.0),
+			"basis": pose_basis,
 			"params": {"width": width_val, "height": _create_height, "depth": depth_val},
 		}
 
-	var dx: float = _create_end_pt.x - _create_start_pt.x
-	var dz: float = _create_end_pt.z - _create_start_pt.z
+	var local_start: Vector3 = MolotokGridMath.world_to_work_plane(_create_start_pt, _work_plane)
+	var local_end: Vector3 = MolotokGridMath.world_to_work_plane(_create_end_pt, _work_plane)
+	var dx: float = local_end.x - local_start.x
+	var dz: float = local_end.z - local_start.z
 	var w: float = maxf(absf(dx), _grid_step)
 	var d: float = maxf(absf(dz), _grid_step)
 	var sx: float = 1.0 if dx >= 0.0 else -1.0
 	var sz: float = 1.0 if dz >= 0.0 else -1.0
-	var center: Vector3 = Vector3(
-		_create_start_pt.x + sx * w * 0.5,
-		_create_start_pt.y,
-		_create_start_pt.z + sz * d * 0.5,
+	var local_center: Vector3 = Vector3(
+		local_start.x + sx * w * 0.5,
+		local_start.y,
+		local_start.z + sz * d * 0.5,
 	)
+	var center: Vector3 = MolotokGridMath.work_plane_to_world(local_center, _work_plane)
 	var valid_span: bool = absf(dx) >= 0.1 or absf(dz) >= 0.1
 	var params: Dictionary = {}
 	if _mode == ToolMode.FLOOR:
@@ -1984,7 +2197,14 @@ func _compute_create_spec() -> Dictionary:
 	else:
 		var steps_cnt: int = clampi(roundi(d / 0.25), 2, 16)
 		params = {"width": w, "height": maxf(1.0, d * 0.5), "depth": d, "steps": steps_cnt}
-	return {"valid": valid_span, "center": center, "yaw": 0.0, "params": params}
+	var spec_basis: Basis = (
+		Basis.IDENTITY
+		if _work_plane == Transform3D.IDENTITY
+		else _work_plane.basis.orthonormalized()
+	)
+	return {
+		"valid": valid_span, "center": center, "yaw": 0.0, "basis": spec_basis, "params": params
+	}
 
 
 ## Returns angle snap degrees for Wall/Arch drag (90 default, 45 Shift, 0 Alt free).
@@ -2259,7 +2479,10 @@ func _compute_drag_plane(camera: Camera3D, anchor_world: Vector3) -> Plane:
 	if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
 		var cam_n: Vector3 = -camera.global_transform.basis.z.normalized()
 		return Plane(cam_n, cam_n.dot(anchor_world))
-	return Plane(Vector3.UP, anchor_world.y)
+	if _work_plane == Transform3D.IDENTITY:
+		return Plane(Vector3.UP, anchor_world.y)
+	var plane_n: Vector3 = _work_plane.basis.y.normalized()
+	return Plane(plane_n, plane_n.dot(anchor_world))
 
 
 ## Computes the work plane used for 2-point CLIP dragging in perspective or ortho views.
@@ -2272,7 +2495,10 @@ func _compute_clip_work_plane(camera: Camera3D) -> Plane:
 			else Vector3(0.0, _elevation_y, 0.0)
 		)
 		return Plane(cam_n, cam_n.dot(target_center))
-	return Plane(Vector3.UP, _elevation_y)
+	if _work_plane == Transform3D.IDENTITY:
+		return Plane(Vector3.UP, _elevation_y)
+	var plane_n: Vector3 = _work_plane.basis.y.normalized()
+	return Plane(plane_n, plane_n.dot(_work_plane.origin))
 
 
 ## Computes signed drag meters along [param axis_world] from screen mouse delta.
@@ -2291,7 +2517,7 @@ func _compute_normal_drag_meters(
 	return (start_mouse.y - cursor_pos.y) * 0.02
 
 
-## Intersects cursor ray with the horizontal plane at [param plane_y], with ortho fallback.
+## Intersects cursor ray with the active work plane at [param plane_y], with ortho fallback.
 func _intersect_ground_plane(
 	camera: Camera3D,
 	cursor_pos: Vector2,
@@ -2299,11 +2525,24 @@ func _intersect_ground_plane(
 ) -> Dictionary:
 	var ray_origin: Vector3 = camera.project_ray_origin(cursor_pos)
 	var ray_dir: Vector3 = camera.project_ray_normal(cursor_pos)
-	if absf(Vector3.UP.dot(ray_dir)) >= 0.01:
-		return MolotokGridMath.intersect_plane(ray_origin, ray_dir, Vector3.UP, plane_y)
-	var cam_normal: Vector3 = -camera.global_transform.basis.z.normalized()
-	var ref_pt: Vector3 = Vector3(0.0, plane_y, 0.0)
-	return MolotokGridMath.intersect_plane(ray_origin, ray_dir, cam_normal, cam_normal.dot(ref_pt))
+	if _work_plane == Transform3D.IDENTITY:
+		if absf(Vector3.UP.dot(ray_dir)) >= 0.01:
+			return MolotokGridMath.intersect_plane(ray_origin, ray_dir, Vector3.UP, plane_y)
+		var cam_normal: Vector3 = -camera.global_transform.basis.z.normalized()
+		var ref_pt: Vector3 = Vector3(0.0, plane_y, 0.0)
+		return MolotokGridMath.intersect_plane(
+			ray_origin, ray_dir, cam_normal, cam_normal.dot(ref_pt)
+		)
+	var plane_n: Vector3 = _work_plane.basis.y.normalized()
+	var plane_origin: Vector3 = _work_plane.origin + plane_n * plane_y
+	if absf(plane_n.dot(ray_dir)) >= 0.01:
+		return MolotokGridMath.intersect_plane(
+			ray_origin, ray_dir, plane_n, plane_n.dot(plane_origin)
+		)
+	var fallback_n: Vector3 = -camera.global_transform.basis.z.normalized()
+	return MolotokGridMath.intersect_plane(
+		ray_origin, ray_dir, fallback_n, fallback_n.dot(plane_origin)
+	)
 
 
 ## Projects cursor ray onto a [MolotokBrush] face plane in face-local (u, v) coordinates.
@@ -2344,6 +2583,10 @@ func _redraw_overlay(edited_root: Node) -> void:
 
 	var has_lines: bool = false
 	imm.surface_begin(Mesh.PRIMITIVE_LINES, _overlay.get_material())
+
+	if _mode == ToolMode.PICK_WORK_PLANE and _pick_plane_has_hover:
+		_draw_pick_work_plane_preview(imm)
+		has_lines = true
 
 	if _create_dragging and is_instance_valid(_create_preview):
 		_draw_poly_brush_edges(imm, _create_preview, COLOR_PREVIEW)
@@ -2519,3 +2762,150 @@ func _get_vec3(dict: Dictionary, key: String, fallback: Vector3) -> Vector3:
 	if raw is Vector3:
 		return raw
 	return fallback
+
+
+## Raycasts [MolotokBrush] faces, with physics fallback, for work-plane pick.
+func _raycast_work_plane_face(
+	camera: Camera3D,
+	cursor_pos: Vector2,
+	edited_root: Node,
+) -> Dictionary:
+	var ray_origin: Vector3 = camera.project_ray_origin(cursor_pos)
+	var ray_dir: Vector3 = camera.project_ray_normal(cursor_pos)
+	var poly_brushes: Array[MolotokBrush] = []
+	_collect_brushes(edited_root, poly_brushes)
+	var hit: Dictionary = _raycast_brush_lists(ray_origin, ray_dir, poly_brushes)
+	var raw_ok: Variant = hit.get("hit", false)
+	if raw_ok is bool and raw_ok:
+		var world_pos: Vector3 = _get_vec3(hit, "world_point", Vector3.ZERO)
+		var world_norm: Vector3 = Vector3.UP
+		var ref_axis: Vector3 = Vector3.ZERO
+		var hit_brush: MolotokBrush = hit.get("brush", null) as MolotokBrush
+		var hit_face_idx: int = MolotokGeometryUtils.get_int(hit, "face_idx", -1)
+		var local_n: Vector3 = _get_vec3(hit, "normal_local", Vector3.UP)
+		if is_instance_valid(hit_brush):
+			world_norm = (
+				(hit_brush.global_transform.basis.inverse().transposed() * local_n).normalized()
+			)
+			if absf(world_norm.dot(Vector3.UP)) > 0.999 and hit_face_idx >= 0:
+				var poly: PackedVector3Array = hit_brush.get_face_polygon(hit_face_idx)
+				if poly.size() >= 2:
+					ref_axis = (hit_brush.global_transform.basis * (poly[1] - poly[0]))
+		var plane_xf: Transform3D = MolotokGridMath.build_work_plane_from_face(
+			world_pos, world_norm, ref_axis
+		)
+		return {
+			"hit": true,
+			"position": world_pos,
+			"normal": world_norm,
+			"work_plane": plane_xf,
+			"brush": hit_brush,
+			"face_idx": hit_face_idx,
+		}
+
+	var world: World3D = camera.get_world_3d()
+	if is_instance_valid(world):
+		var space_state: PhysicsDirectSpaceState3D = world.direct_space_state
+		if is_instance_valid(space_state):
+			var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				ray_origin, ray_origin + ray_dir * WORK_PLANE_RAY_LENGTH, 0xFFFFFFFF
+			)
+			var phys_hit: Dictionary = space_state.intersect_ray(query)
+			if not phys_hit.is_empty() and phys_hit.has("position"):
+				var p_pos: Vector3 = _get_vec3(phys_hit, "position", Vector3.ZERO)
+				var p_norm: Vector3 = _get_vec3(phys_hit, "normal", Vector3.UP).normalized()
+				if p_norm.length_squared() < 1e-6:
+					p_norm = Vector3.UP
+				var p_xf: Transform3D = MolotokGridMath.build_work_plane_from_face(p_pos, p_norm)
+				return {
+					"hit": true,
+					"position": p_pos,
+					"normal": p_norm,
+					"work_plane": p_xf,
+					"brush": null,
+					"face_idx": -1,
+				}
+	return {"hit": false}
+
+
+## Updates hovered face preview state during PICK_WORK_PLANE mode.
+func _update_pick_work_plane_hover(
+	camera: Camera3D,
+	cursor_pos: Vector2,
+	edited_root: Node,
+) -> void:
+	_clear_pick_plane_hover()
+	var res: Dictionary = _raycast_work_plane_face(camera, cursor_pos, edited_root)
+	var raw_ok: Variant = res.get("hit", false)
+	if not (raw_ok is bool and raw_ok):
+		return
+	_pick_plane_has_hover = true
+	_pick_plane_hover_pos = _get_vec3(res, "position", Vector3.ZERO)
+	_pick_plane_hover_normal = _get_vec3(res, "normal", Vector3.UP)
+	_pick_plane_hover_brush = res.get("brush", null) as MolotokBrush
+	_pick_plane_hover_face_idx = MolotokGeometryUtils.get_int(res, "face_idx", -1)
+	var raw_xf: Variant = res.get("work_plane", Transform3D.IDENTITY)
+	_pick_plane_hover_xf = raw_xf as Transform3D if raw_xf is Transform3D else Transform3D.IDENTITY
+
+
+## Commits the hovered work plane, restores previous mode, and emits [signal work_plane_picked].
+func _commit_pick_work_plane(edited_root: Node) -> bool:
+	if not _pick_plane_has_hover:
+		return false
+	var chosen_xf: Transform3D = _pick_plane_hover_xf
+	_work_plane = chosen_xf
+	_clear_pick_plane_hover()
+	var restore_mode: ToolMode = (
+		_pick_plane_prev_mode
+		if _pick_plane_prev_mode != ToolMode.PICK_WORK_PLANE
+		else ToolMode.NONE
+	)
+	_pick_plane_prev_mode = ToolMode.NONE
+	set_mode(int(restore_mode))
+	refresh_work_plane_overlay(edited_root)
+	_redraw_overlay(edited_root)
+	work_plane_picked.emit(chosen_xf)
+	return true
+
+
+## Clears temporary hover state for PICK_WORK_PLANE mode.
+func _clear_pick_plane_hover() -> void:
+	_pick_plane_has_hover = false
+	_pick_plane_hover_pos = Vector3.ZERO
+	_pick_plane_hover_normal = Vector3.UP
+	_pick_plane_hover_brush = null
+	_pick_plane_hover_face_idx = -1
+	_pick_plane_hover_xf = Transform3D.IDENTITY
+
+
+## Draws hovered face outline, normal vector, and tangent axes during PICK_WORK_PLANE mode.
+func _draw_pick_work_plane_preview(imm: ImmediateMesh) -> void:
+	if (
+		is_instance_valid(_pick_plane_hover_brush)
+		and _pick_plane_hover_brush.is_inside_tree()
+		and _pick_plane_hover_face_idx >= 0
+		and _pick_plane_hover_face_idx < _pick_plane_hover_brush.faces.size()
+	):
+		var xf: Transform3D = _pick_plane_hover_brush.global_transform
+		var poly: PackedVector3Array = _pick_plane_hover_brush.get_face_polygon(
+			_pick_plane_hover_face_idx
+		)
+		var norm_off: Vector3 = (
+			_pick_plane_hover_brush.get_face_normal(_pick_plane_hover_face_idx) * OVERLAY_Z_OFFSET
+		)
+		for i: int in range(poly.size()):
+			var a: Vector3 = xf * (poly[i] + norm_off)
+			var b: Vector3 = xf * (poly[(i + 1) % poly.size()] + norm_off)
+			MolotokOverlayHelper.emit_line(imm, a, b, COLOR_CUT_ACTIVE)
+
+	var p: Vector3 = _pick_plane_hover_pos + _pick_plane_hover_normal * OVERLAY_Z_OFFSET
+	var axis_len: float = 0.75
+	MolotokOverlayHelper.emit_line(
+		imm, p, p + _pick_plane_hover_xf.basis.x * axis_len, COLOR_WP_AXIS_X
+	)
+	MolotokOverlayHelper.emit_line(
+		imm, p, p + _pick_plane_hover_xf.basis.y * (axis_len * 1.35), COLOR_WP_AXIS_Y
+	)
+	MolotokOverlayHelper.emit_line(
+		imm, p, p + _pick_plane_hover_xf.basis.z * axis_len, COLOR_WP_AXIS_Z
+	)

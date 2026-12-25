@@ -311,6 +311,9 @@ func _connect_outline_events() -> void:
 	if not Events.outline_duration_changed.is_connected(_on_outline_duration_changed):
 		Events.outline_duration_changed.connect(_on_outline_duration_changed)
 
+	if not Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.connect(_on_photosensitivity_mode_toggled)
+
 
 ## Unsubscribes from all global outline signals on the event bus.
 func _disconnect_outline_events() -> void:
@@ -335,6 +338,8 @@ func _disconnect_outline_events() -> void:
 		Events.outline_interval_changed.disconnect(_on_outline_interval_changed)
 	if Events.outline_duration_changed.is_connected(_on_outline_duration_changed):
 		Events.outline_duration_changed.disconnect(_on_outline_duration_changed)
+	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 
 
 ## Reads initial outline configuration from [GlobalSettings] silently.
@@ -452,14 +457,23 @@ func _on_outline_duration_changed(duration: float) -> void:
 		_duration_timer.wait_time = duration
 
 
+## Responds to global photosensitivity mode changes and refreshes outline shader uniforms.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	_apply_shader_parameters()
+
+
 ## Applies active outline parameters directly to the [ShaderMaterial].
 func _apply_shader_parameters() -> void:
 	#print("HighlightComponent: Applying outline shader uniforms.")
 	if not is_instance_valid(outline_material):
 		return
 
+	var effective_blink_speed: float = _blink_speed
+	if is_instance_valid(VisualSafetyManager) and not VisualSafetyManager.is_strobe_allowed():
+		effective_blink_speed = 0.0
+
 	outline_material.set_shader_parameter(_PARAM_HIGHLIGHT_COLOR, _outline_color)
-	outline_material.set_shader_parameter(_PARAM_BLINK_SPEED, _blink_speed)
+	outline_material.set_shader_parameter(_PARAM_BLINK_SPEED, effective_blink_speed)
 	outline_material.set_shader_parameter(_PARAM_MIN_INTENSITY, _min_intensity)
 	outline_material.set_shader_parameter(_PARAM_MAX_INTENSITY, _max_intensity)
 
