@@ -130,3 +130,41 @@ func test_gaze_threshold_triggers_target() -> void:
 	assert_false(
 		_trigger.is_processing(), "TriggerLook must stop processing once fire_once trigger fires."
 	)
+
+
+## Verifies repeatable TriggerLook (fire_once = false) fires once per full hold interval.
+func test_repeatable_gaze_fires_once_per_hold_interval() -> void:
+	print("TestTriggerLook: test_repeatable_gaze_fires_once_per_hold_interval() executing.")
+	_trigger.fire_once = false
+	_trigger.required_look_time = 0.5
+	_trigger._on_body_entered(_player)
+
+	_camera.look_at(Vector3(0.0, 0.0, -5.0), Vector3.UP)
+
+	# First hold interval (0.3 + 0.3 >= 0.5)
+	_trigger._process(0.3)
+	assert_eq(_target.power_calls, 0, "Must not fire before first full hold interval.")
+	_trigger._process(0.3)
+	assert_eq(_target.power_calls, 1, "Must fire once after first full hold interval.")
+	assert_eq(_trigger._current_look_time, 0.0, "Gaze timer must reset to 0.0 after firing.")
+	assert_true(
+		_trigger.is_processing(), "Repeatable TriggerLook must remain processing after firing."
+	)
+
+	# Subsequent frames before second full hold interval must NOT fire every frame
+	_trigger._process(0.1)
+	_trigger._process(0.2)
+	assert_eq(
+		_target.power_calls,
+		1,
+		"Repeatable TriggerLook must not fire on every frame after first pulse."
+	)
+
+	# Completing second full hold interval (0.1 + 0.2 + 0.25 >= 0.5) fires a second time
+	_trigger._process(0.25)
+	assert_eq(
+		_target.power_calls,
+		2,
+		"Repeatable TriggerLook must fire a second time after a full second hold interval."
+	)
+	assert_eq(_trigger._current_look_time, 0.0, "Gaze timer must reset again after second pulse.")

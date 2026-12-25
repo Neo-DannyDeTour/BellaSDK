@@ -8,6 +8,19 @@ const CONSOLE_SCENE: PackedScene = preload("res://ui/in_game_console.tscn")
 ## Preloaded script reference for the spectator freecam camera controller.
 const FREECAM_SCRIPT: GDScript = preload("res://core/console/freecam_controller.gd")
 
+
+## Lightweight weapon fixture for ammo topup tests when gitignored weapon scripts are absent.
+class MockAmmoWeapon:
+	extends Node3D
+
+	var ammo_capacity: int = 6
+	var current_ammo: int = 0
+	var reserve_ammo: int = 0
+
+	func sync_ammo_ui() -> void:
+		pass
+
+
 ## Instance of the console UI under test.
 var _console: CanvasLayer = null
 
@@ -45,9 +58,9 @@ func test_update_suggestion_ui_formatting() -> void:
 	)
 
 	var label_node: Node = _console.get_node_or_null(
-		"BackgroundPanel/LayoutContainer/SuggestionLog"
+		"BackgroundPanel/LayoutContainer/SuggestionScroll/SuggestionLog"
 	)
-	assert_not_null(label_node, "SuggestionLog node should be present.")
+	assert_not_null(label_node, "SuggestionLog node should be present inside SuggestionScroll.")
 	if label_node is RichTextLabel:
 		var label: RichTextLabel = label_node
 		assert_eq(label.text, expected)
@@ -63,9 +76,9 @@ func test_update_suggestion_ui_empty() -> void:
 	_console.call("_update_suggestion_ui")
 
 	var label_node: Node = _console.get_node_or_null(
-		"BackgroundPanel/LayoutContainer/SuggestionLog"
+		"BackgroundPanel/LayoutContainer/SuggestionScroll/SuggestionLog"
 	)
-	assert_not_null(label_node, "SuggestionLog node should be present.")
+	assert_not_null(label_node, "SuggestionLog node should be present inside SuggestionScroll.")
 	if label_node is RichTextLabel:
 		var label: RichTextLabel = label_node
 		assert_eq(label.text, "")
@@ -196,22 +209,13 @@ func test_give_keycard_clearance() -> void:
 	KeycardSystem.consume_card(&"R")
 
 
-## Minimal weapon double exposing ammo fields consumed by ConsoleCheatCommands._topup_weapon_ammo.
-class MockTopupWeapon:
-	extends Node3D
-
-	var ammo_capacity: int = 6
-	var current_ammo: int = 0
-	var reserve_ammo: int = 0
-
-
 ## Tests that weapon topup gives 1 + 2 clips by default and clamps to 5x capacity.
 func test_weapon_ammo_defaults_and_clamp() -> void:
 	print("TestInGameConsole: Running test_weapon_ammo_defaults_and_clamp().")
 	var cheats: ConsoleCheatCommands = _get_cheat_commands()
 	assert_not_null(cheats, "ConsoleCheatCommands module should exist.")
 
-	var revolver: MockTopupWeapon = MockTopupWeapon.new()
+	var revolver: MockAmmoWeapon = MockAmmoWeapon.new()
 	autofree(revolver)
 	revolver.ammo_capacity = 6
 
@@ -710,6 +714,376 @@ func test_showtriggers_and_hidetriggers_commands() -> void:
 	_console.call("execute_command_string", "hidetrigger")
 	assert_false(EditorTriggerVisualizer.debug_force_visible, "debug_force_visible must be false.")
 	assert_false(visual.visible, "Visualizer should be hidden via singular hidetrigger.")
+
+
+## Tests that SuggestionScroll bounds height even when broad prefix returns many matches.
+func test_suggestion_scroll_container_bounded_height() -> void:
+	var scroll_node: Node = _console.get_node_or_null(
+		"BackgroundPanel/LayoutContainer/SuggestionScroll"
+	)
+	assert_true(scroll_node is ScrollContainer, "SuggestionScroll should be a ScrollContainer.")
+	var scroll: ScrollContainer = scroll_node as ScrollContainer
+
+	_console.call("_on_text_changed", "s")
+	assert_true(scroll.visible, "SuggestionScroll should be visible for broad match 's'.")
+	assert_lte(
+		scroll.custom_minimum_size.y,
+		160.0,
+		"SuggestionScroll height should be capped at MAX_SUGGESTION_HEIGHT."
+	)
+	assert_gt(scroll.custom_minimum_size.y, 0.0, "SuggestionScroll height should be positive.")
+
+	_console.call("_on_text_changed", "")
+	assert_false(scroll.visible, "SuggestionScroll should hide when input is cleared.")
+
+
+## Tests developer_console setting, -console flag, and non-debug access gating.
+func test_console_access_gating_settings_and_cmdline() -> void:
+	var prev_setting: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_DEVELOPER_CONSOLE,
+		SettingsSchema.DEFAULT_DEVELOPER_CONSOLE
+	)
+	_console.set("debug_build_override", false)
+	_console.set("cmdline_args_override", PackedStringArray())
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DEVELOPER_CONSOLE, false
+	)
+	assert_false(
+		_console.call("is_console_access_enabled"),
+		"Console access should be disabled in release build without setting or -console."
+	)
+
+	_console.call("_on_console_toggle_requested")
+	assert_false(_console.visible, "Console should stay closed when access is disabled.")
+
+	_console.set("cmdline_args_override", PackedStringArray(["-console"]))
+	assert_true(
+		_console.call("is_console_access_enabled"),
+		"Console access should be enabled when -console flag is present."
+	)
+
+	_console.set("cmdline_args_override", PackedStringArray())
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DEVELOPER_CONSOLE, true
+	)
+	assert_true(
+		_console.call("is_console_access_enabled"),
+		"Console access should be enabled when developer_console setting is true."
+	)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DEVELOPER_CONSOLE, prev_setting
+	)
+
+
+## Tests that opening and closing InGameConsole captures and restores pause and mouse mode.
+func test_console_captures_and_restores_pause_and_mouse_mode() -> void:
+	var tree: SceneTree = get_tree()
+	var orig_paused: bool = tree.paused
+	var orig_mouse: Input.MouseMode = Input.mouse_mode
+
+	# Simulate Main Menu / Pause Menu state: paused=false, mouse=VISIBLE
+	tree.paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_console.call("_on_console_toggle_requested")
+	assert_true(_console.visible, "Console should open.")
+	assert_true(tree.paused, "Console should pause the tree while open.")
+	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE, "Mouse should remain visible.")
+
+	_console.call("_on_console_toggle_requested")
+	assert_false(_console.visible, "Console should close.")
+	assert_false(tree.paused, "Closing console should restore unpaused state.")
+	assert_eq(
+		Input.mouse_mode,
+		Input.MOUSE_MODE_VISIBLE,
+		"Closing console on Main Menu should restore MOUSE_MODE_VISIBLE."
+	)
+
+	# Simulate Pause Menu state: paused=true, mouse=VISIBLE
+	tree.paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_console.call("_on_console_toggle_requested")
+	assert_true(_console.visible, "Console should open over pause menu.")
+	_console.call("_on_console_toggle_requested")
+	assert_false(_console.visible, "Console should close over pause menu.")
+	assert_true(tree.paused, "Closing console over pause menu should keep tree paused.")
+	assert_eq(
+		Input.mouse_mode,
+		Input.MOUSE_MODE_VISIBLE,
+		"Closing console over pause menu should restore MOUSE_MODE_VISIBLE."
+	)
+
+	tree.paused = orig_paused
+	Input.mouse_mode = orig_mouse
+
+
+## Tests that rapid open/close console toggles do not leave hidden command_input focused.
+func test_console_toggle_open_and_close_releases_focus() -> void:
+	var tree: SceneTree = get_tree()
+	var orig_paused: bool = tree.paused
+	var orig_mouse: Input.MouseMode = Input.mouse_mode
+
+	_console.call("_on_console_toggle_requested")
+	_console.call("_on_console_toggle_requested")
+	await tree.process_frame
+
+	assert_false(_console.visible, "Console should remain closed after open/close pair.")
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	assert_false(
+		focus_owner == _console.get("command_input"),
+		"Closed console must not retain deferred focus on hidden command_input."
+	)
+
+	tree.paused = orig_paused
+	Input.mouse_mode = orig_mouse
+
+
+## Tests global Tilde release toggle, Tilde+chord suppression, and F3 toggle.
+func test_global_tilde_and_f3_hotkeys_preserve_chords() -> void:
+	watch_signals(Events)
+
+	# Unchorded Tilde press + release emits console_toggle_requested
+	var tilde_down: InputEventKey = InputEventKey.new()
+	tilde_down.physical_keycode = KEY_QUOTELEFT
+	tilde_down.keycode = KEY_QUOTELEFT
+	tilde_down.pressed = true
+	_console.call("_handle_console_toggle_hotkeys", tilde_down)
+	assert_signal_not_emitted(Events, "console_toggle_requested")
+
+	var tilde_up: InputEventKey = InputEventKey.new()
+	tilde_up.physical_keycode = KEY_QUOTELEFT
+	tilde_up.keycode = KEY_QUOTELEFT
+	tilde_up.pressed = false
+	_console.call("_handle_console_toggle_hotkeys", tilde_up)
+	assert_signal_emit_count(Events, "console_toggle_requested", 1)
+
+	# Tilde held + GestureInputManager chord suppresses toggle on release
+	_console.call("_handle_console_toggle_hotkeys", tilde_down)
+	_console.call("_on_gesture_action_triggered", "debug_toggle_metrics", "chord")
+	_console.call("_handle_console_toggle_hotkeys", tilde_up)
+	assert_signal_emit_count(Events, "console_toggle_requested", 1)
+
+	# F3 toggles console immediately
+	var f3_down: InputEventKey = InputEventKey.new()
+	f3_down.keycode = KEY_F3
+	f3_down.pressed = true
+	_console.call("_handle_console_toggle_hotkeys", f3_down)
+	assert_signal_emit_count(Events, "console_toggle_requested", 2)
+
+	if _console.visible:
+		_console.call("_on_console_toggle_requested")
+
+
+## Tests runtime sv_cheats 0 blocking cheats, allowing safe commands, and sv_cheats 1 unlocking.
+func test_runtime_sv_cheats_blocks_and_unlocks_cheats() -> void:
+	var reg: ConsoleCommandRegistry = _get_registry()
+	var states: Dictionary = _get_toggle_states()
+	states["god"] = false
+	reg.set_cheats_enabled(false)
+
+	# Safe command works when sv_cheats is 0
+	_console.call("execute_command_string", "echo safe_ok")
+	assert_true(
+		_get_output_text().contains("safe_ok"),
+		"Safe command 'echo' should execute when sv_cheats is 0."
+	)
+
+	# Cheat command is blocked when sv_cheats is 0
+	_console.call("execute_command_string", "god 1")
+	assert_false(states["god"], "Cheat 'god' should be blocked when sv_cheats is 0.")
+	assert_true(
+		_get_output_text().contains("requires sv_cheats 1"),
+		"Blocked cheat should print a sv_cheats 1 warning."
+	)
+
+	# sv_cheats 1 unlocks cheat commands
+	_console.call("execute_command_string", "sv_cheats 1")
+	assert_true(reg.is_cheats_enabled(), "sv_cheats 1 should enable cheats.")
+	_console.call("execute_command_string", "god 1")
+	assert_true(states["god"], "Cheat 'god' should execute once sv_cheats is 1.")
+	_console.call("execute_command_string", "god 0")
+
+
+## Tests help <command> and find <substring> output.
+func test_help_and_find_commands() -> void:
+	_console.call("execute_command_string", "help noclip")
+	var out_help: String = _get_output_text()
+	assert_true(
+		out_help.contains("Toggles noclip collision mode."),
+		"help noclip should print command description."
+	)
+	assert_true(out_help.contains("sv_cheats 1"), "help noclip should indicate cheat requirement.")
+
+	_console.call("execute_command_string", "find audio")
+	var out_find: String = _get_output_text()
+	assert_true(out_find.contains("Found "), "find audio should print match count header.")
+	assert_true(
+		out_find.contains("audio_spatial") or out_find.contains("mono_audio"),
+		"find audio should list audio commands."
+	)
+
+
+## Tests ConsoleCommandParser quotes, escapes, semicolon chaining, and // comments.
+func test_console_command_parser_quotes_chaining_and_comments() -> void:
+	var parsed: Array[PackedStringArray] = ConsoleCommandParser.parse_line(
+		'bind f "sv_cheats 1; noclip; god" // bind loadout'
+	)
+	assert_eq(parsed.size(), 1, "Quoted semicolons and trailing // comment should yield 1 command.")
+	assert_eq(parsed[0][0], "bind")
+	assert_eq(parsed[0][1], "f")
+	assert_eq(parsed[0][2], "sv_cheats 1; noclip; god")
+
+	var chained: Array[PackedStringArray] = ConsoleCommandParser.parse_line(
+		'echo "hello; world"; echo second // ignore me'
+	)
+	assert_eq(chained.size(), 2, "Unquoted semicolon should split into 2 commands.")
+	assert_eq(chained[0][0], "echo")
+	assert_eq(chained[0][1], "hello; world")
+	assert_eq(chained[1][0], "echo")
+	assert_eq(chained[1][1], "second")
+
+	var path_cmd: Array[PackedStringArray] = ConsoleCommandParser.parse_line(
+		"exec user://cfg/autoexec.cfg // run startup"
+	)
+	assert_eq(path_cmd.size(), 1, "Unquoted user:// path should not be treated as a comment.")
+	assert_eq(path_cmd[0][1], "user://cfg/autoexec.cfg")
+
+
+## Tests quoted multi-command bind execution via custom keybind and chained commands.
+func test_quoted_bind_and_chained_command_execution() -> void:
+	var reg: ConsoleCommandRegistry = _get_registry()
+	reg.set_cheats_enabled(true)
+	var states: Dictionary = _get_toggle_states()
+	states["noclip"] = false
+	states["god"] = false
+
+	_console.call("execute_command_string", 'bind f "noclip 1; god 1"')
+	var keybinds: Dictionary[String, String] = _get_console_keybinds()
+	assert_eq(keybinds.get("f", ""), "noclip 1; god 1", "Key 'f' should store chained bind.")
+
+	# Simulate pressing 'f' while console is closed
+	watch_signals(Events)
+	var key_f: InputEventKey = InputEventKey.new()
+	key_f.physical_keycode = KEY_F
+	key_f.keycode = KEY_F
+	key_f.pressed = true
+	_console.visible = false
+	_console._input(key_f)
+
+	assert_signal_emitted(
+		Events, "noclip_ui_button_pressed", "Pressing bound key 'f' should execute noclip 1."
+	)
+	assert_true(states["god"], "Pressing bound key 'f' should execute god 1.")
+
+	_console.call("execute_command_string", "noclip 0; god 0; unbind f")
+
+
+## Tests echo, alias expansion, and alias recursion depth guardrail.
+func test_echo_alias_and_recursion_limit() -> void:
+	_console.call("execute_command_string", 'alias greet "echo hello_alias; echo second_line"')
+	_console.call("execute_command_string", "greet")
+	var out: String = _get_output_text()
+	assert_true(out.contains("hello_alias"), "Alias should expand and run first command.")
+	assert_true(out.contains("second_line"), "Alias should expand and run chained command.")
+
+	# Recursive alias must hit MAX_RECURSION_DEPTH cleanly without infinite loop
+	_console.call("execute_command_string", 'alias loop_a "loop_b"')
+	_console.call("execute_command_string", 'alias loop_b "loop_a"')
+	_console.call("execute_command_string", "loop_a")
+	assert_true(
+		_get_output_text().contains("Alias recursion limit"),
+		"Recursive alias should report recursion limit error."
+	)
+
+	_console.call("execute_command_string", 'alias loop_a ""')
+	_console.call("execute_command_string", 'alias loop_b ""')
+	_console.call("execute_command_string", 'alias greet ""')
+
+
+## Tests exec sandboxing, recursion depth limit, and startup autoexec.cfg loading.
+func test_exec_sandbox_recursion_and_autoexec() -> void:
+	# Path traversal, absolute paths, and non-.cfg files must be rejected
+	assert_eq(_console.call("resolve_exec_path", "../secret.cfg"), "")
+	assert_eq(_console.call("resolve_exec_path", "/etc/passwd"), "")
+	assert_eq(_console.call("resolve_exec_path", "user://settings.cfg"), "")
+	assert_eq(_console.call("resolve_exec_path", "user://cfg/evil.gd"), "")
+	assert_eq(_console.call("resolve_exec_path", "res://ui/in_game_console.gd"), "")
+	assert_eq(_console.call("resolve_exec_path", "user://cfg/test.cfg"), "user://cfg/test.cfg")
+
+	var cfg_dir_err: Error = DirAccess.make_dir_recursive_absolute(
+		ProjectSettings.globalize_path("user://cfg")
+	)
+	assert_eq(cfg_dir_err, OK, "user://cfg directory should be creatable.")
+
+	# Valid .cfg execution with comments and chaining
+	var test_cfg_path: String = "user://cfg/unit_test_script.cfg"
+	var f1: FileAccess = FileAccess.open(test_cfg_path, FileAccess.WRITE)
+	assert_not_null(f1)
+	f1.store_line("// comment line")
+	f1.store_line('echo "from_unit_cfg"; alias cfg_macro "echo macro_ran"')
+	f1.store_line("cfg_macro")
+	f1.close()
+
+	_console.call("execute_command_string", "exec unit_test_script.cfg")
+	var out_cfg: String = _get_output_text()
+	assert_true(out_cfg.contains("from_unit_cfg"), "exec should run commands from user://cfg/.")
+	assert_true(out_cfg.contains("macro_ran"), "exec should support aliases defined inside cfg.")
+
+	# Self-recursive exec must hit recursion limit
+	var loop_cfg_path: String = "user://cfg/unit_test_loop.cfg"
+	var f2: FileAccess = FileAccess.open(loop_cfg_path, FileAccess.WRITE)
+	assert_not_null(f2)
+	f2.store_line("exec unit_test_loop.cfg")
+	f2.close()
+
+	_console.call("execute_command_string", "exec unit_test_loop.cfg")
+	assert_true(
+		_get_output_text().contains("Exec recursion limit"),
+		"Recursive exec should report recursion limit error."
+	)
+
+	# Test autoexec.cfg on fresh InGameConsole._ready()
+	var autoexec_path: String = "user://cfg/autoexec.cfg"
+	var had_autoexec: bool = FileAccess.file_exists(autoexec_path)
+	var prev_autoexec_content: String = ""
+	if had_autoexec:
+		var prev_file: FileAccess = FileAccess.open(autoexec_path, FileAccess.READ)
+		if prev_file != null:
+			prev_autoexec_content = prev_file.get_as_text()
+			prev_file.close()
+
+	var f3: FileAccess = FileAccess.open(autoexec_path, FileAccess.WRITE)
+	assert_not_null(f3)
+	f3.store_line('alias autoexec_marker "echo autoexec_loaded_ok"')
+	f3.close()
+
+	var fresh_console: CanvasLayer = CONSOLE_SCENE.instantiate() as CanvasLayer
+	add_child_autofree(fresh_console)
+	var fresh_aliases: Variant = fresh_console.call("get_aliases")
+	assert_true(
+		fresh_aliases is Dictionary and (fresh_aliases as Dictionary).has("autoexec_marker"),
+		"InGameConsole._ready() should execute user://cfg/autoexec.cfg once."
+	)
+
+	# Cleanup temporary cfg files
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_cfg_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(loop_cfg_path))
+	if had_autoexec:
+		var restore_file: FileAccess = FileAccess.open(autoexec_path, FileAccess.WRITE)
+		if restore_file != null:
+			restore_file.store_string(prev_autoexec_content)
+			restore_file.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(autoexec_path))
+
+
+## Helper returning plain text currently written to OutputLog.
+func _get_output_text() -> String:
+	var log_node: Node = _console.get_node_or_null("BackgroundPanel/LayoutContainer/OutputLog")
+	if log_node is RichTextLabel:
+		return (log_node as RichTextLabel).get_parsed_text()
+	return ""
 
 
 ## Helper retrieving custom keybinds dictionary from console under test.

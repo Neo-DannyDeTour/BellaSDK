@@ -56,9 +56,9 @@ vec3 apply_deuteranopia(vec3 c) {
 	vec3 sim_rgb = clamp(lms_to_rgb(max(sim_lms, vec3(0.0))), 0.0, 1.0);
 	vec3 err = c - sim_rgb;
 	vec3 shift = vec3(
+		(0.7 * err.g) + err.r,
 		0.0,
-		(0.7 * err.r) + err.g,
-		(0.7 * err.r) + err.b
+		(0.7 * err.g) + err.b
 	);
 	return clamp(c + shift, 0.0, 1.0);
 }

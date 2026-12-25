@@ -292,6 +292,10 @@ func test_imp_autonomous_stack_slam_without_coordinator() -> void:
 	imp._set_state(EnemyImp.ImpState.CHASE)
 	ally1._set_state(EnemyImp.ImpState.CHASE)
 	ally2._set_state(EnemyImp.ImpState.CHASE)
+	# Prevent random playful/evasive hops into LEAP while settling onto the floor.
+	imp._leap_cooldown_timer = 10.0
+	ally1._leap_cooldown_timer = 10.0
+	ally2._leap_cooldown_timer = 10.0
 	imp.set_physics_process(true)
 	ally1.set_physics_process(true)
 	ally2.set_physics_process(true)
