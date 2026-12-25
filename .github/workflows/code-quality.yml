@@ -196,15 +196,14 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
+        with:
+          install-gut: "true"
 
       - name: Import Project Without Asset Stubs
         run: godot --headless --import
 
       - name: Validate Fresh-Clone Fallback Boot & Core Scripts
         run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
-
-      - name: Install GUT Addon
-        run: python3 tools/scripts/run_gut_tests.py --bootstrap-only
 
       - name: Run Core GUT Unit Tests Without Asset Stubs
         shell: bash
