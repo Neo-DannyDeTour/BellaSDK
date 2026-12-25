@@ -11,6 +11,12 @@ var _pending_renderer: String = ""
 ## Cached pending GPU adapter hardware index chosen before application restart.
 var _pending_gpu_index: int = -1
 
+## Active translation key for the restart confirmation dialog body.
+var _pending_restart_body_key: String = ""
+
+## Active format arguments for the restart confirmation dialog body.
+var _pending_restart_body_args: Array = []
+
 ## Focus owner captured before opening [member restart_dialog].
 var _pre_restart_focus_owner: Control = null
 
@@ -44,6 +50,9 @@ func _ready() -> void:
 
 	if is_instance_valid(restart_dialog):
 		restart_dialog.hide()
+		SettingsControlHelpers.register_localized_modal(
+			restart_dialog, "Restart Required", "Restart", "Cancel"
+		)
 
 	resized.connect(_on_panel_resized)
 	visibility_changed.connect(_on_visibility_changed)
@@ -68,6 +77,17 @@ func _exit_tree() -> void:
 	print("VideoOptions: Exiting tree; disconnecting global signals.")
 	if GraphicsManager.settings_changed.is_connected(_on_external_settings_changed):
 		GraphicsManager.settings_changed.disconnect(_on_external_settings_changed)
+
+
+## Refreshes localized restart confirmation dialog text when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		if not _pending_renderer.is_empty() and not _pending_restart_body_key.is_empty():
+			SettingsControlHelpers.set_localized_modal_body(
+				restart_dialog, _pending_restart_body_key, _resolve_restart_body_args()
+			)
+		else:
+			SettingsControlHelpers.refresh_localized_modal(restart_dialog)
 
 
 ## Resets all video settings to the default "Ultra" preset and refreshes all sub-sections.
@@ -195,19 +215,27 @@ func _on_visibility_changed() -> void:
 	else:
 		_pending_renderer = ""
 		_pending_gpu_index = -1
+		_pending_restart_body_key = ""
+		_pending_restart_body_args.clear()
 		_pre_restart_focus_owner = null
 
 
 ## Displays the restart confirmation dialog when GPU or renderer backend changes.
-func _on_restart_required(msg: String, rend_key: String, gpu_idx: int) -> void:
+func _on_restart_required(
+	body_key: String, rend_key: String, gpu_idx: int, body_args: Array = []
+) -> void:
 	print("VideoOptions: Prompting player for application restart.")
 	var vp: Viewport = get_viewport()
 	_pre_restart_focus_owner = vp.gui_get_focus_owner() if vp != null else null
 	_pending_renderer = rend_key
 	_pending_gpu_index = gpu_idx
+	_pending_restart_body_key = body_key
+	_pending_restart_body_args = body_args.duplicate()
 	if not is_instance_valid(restart_dialog):
 		return
-	restart_dialog.dialog_text = msg
+	SettingsControlHelpers.set_localized_modal_body(
+		restart_dialog, body_key, _resolve_restart_body_args()
+	)
 	restart_dialog.popup_centered()
 	var cancel_btn: Button = restart_dialog.get_cancel_button()
 	if is_instance_valid(cancel_btn) and cancel_btn.is_visible_in_tree():
@@ -218,10 +246,24 @@ func _on_restart_required(msg: String, rend_key: String, gpu_idx: int) -> void:
 			ok_btn.grab_focus()
 
 
+## Resolves localized format arguments for the pending restart confirmation dialog body.
+func _resolve_restart_body_args() -> Array:
+	if _pending_restart_body_args.is_empty():
+		return []
+	if not _pending_renderer.is_empty():
+		var translated_args: Array = []
+		for arg: Variant in _pending_restart_body_args:
+			translated_args.append(tr(str(arg)))
+		return translated_args
+	return _pending_restart_body_args.duplicate()
+
+
 ## Clears pending restart state when [member restart_dialog] is canceled and restores focus.
 func _on_restart_dialog_canceled(restore_focus: bool = true) -> void:
 	_pending_renderer = ""
 	_pending_gpu_index = -1
+	_pending_restart_body_key = ""
+	_pending_restart_body_args.clear()
 	var target_ctrl: Control = _pre_restart_focus_owner
 	_pre_restart_focus_owner = null
 	if restore_focus and is_instance_valid(target_ctrl) and target_ctrl.is_visible_in_tree():

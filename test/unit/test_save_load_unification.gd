@@ -107,6 +107,11 @@ func test_save_manager_quicksave_and_quickload_single_slot() -> void:
 	assert_false(started_empty, "quickload() must return false when no quicksave exists.")
 	assert_push_warning("No quicksave slot found", "Missing quicksave should warn.")
 	assert_eq(failed_events.size(), 1, "load_failed must emit when quickload has no slot.")
+	assert_eq(
+		str(failed_events[0][0]),
+		SaveManager.ERR_LOAD_NO_QUICKSAVE,
+		"quickload failure must emit structured ERR_LOAD_NO_QUICKSAVE key.",
+	)
 
 	SaveManager.load_failed.disconnect(on_fail)
 
@@ -135,6 +140,12 @@ func test_save_manager_emits_load_failed_on_corrupt_saves() -> void:
 	await SaveManager.load_save_game(missing_base)
 	assert_push_warning("Missing save file set", "Missing save should warn.")
 	assert_eq(received.size(), 1, "Missing save must emit load_failed.")
+	assert_eq(
+		str(received[0][0]),
+		SaveManager.ERR_LOAD_MISSING_FILES,
+		"Missing save must emit structured ERR_LOAD_MISSING_FILES key.",
+	)
+	assert_false(str(received[0][0]).contains("user://"))
 	assert_eq(str(received[0][1]), missing_base, "load_failed base_path must match.")
 
 	# 2. Invalid JSON metadata
@@ -146,6 +157,12 @@ func test_save_manager_emits_load_failed_on_corrupt_saves() -> void:
 	await SaveManager.load_save_game(bad_json_base)
 	assert_push_warning("Invalid metadata JSON schema", "Invalid JSON should warn.")
 	assert_eq(received.size(), 2, "Invalid JSON must emit load_failed.")
+	assert_eq(
+		str(received[1][0]),
+		SaveManager.ERR_LOAD_META_INVALID,
+		"Invalid JSON must emit structured ERR_LOAD_META_INVALID key.",
+	)
+	assert_false(str(received[1][0]).contains("user://"))
 
 	# 3. Bad header via _load_game_state
 	var bad_hdr_id: String = "bad_hdr_" + str(Time.get_ticks_usec())
@@ -156,6 +173,12 @@ func test_save_manager_emits_load_failed_on_corrupt_saves() -> void:
 	SaveManager._load_game_state(bad_hdr_base + ".dat")
 	assert_push_warning("Unrecognized or unencrypted save header", "Bad header should warn.")
 	assert_eq(received.size(), 3, "Bad header in _load_game_state must emit load_failed.")
+	assert_eq(
+		str(received[2][0]),
+		SaveManager.ERR_LOAD_INVALID_HEADER,
+		"Bad header must emit structured ERR_LOAD_INVALID_HEADER key.",
+	)
+	assert_false(str(received[2][0]).contains("user://"))
 
 	SaveManager.load_failed.disconnect(on_load_failed)
 

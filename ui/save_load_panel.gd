@@ -422,8 +422,9 @@ func _on_load_failed(reason: String, base_path: String) -> void:
 	if is_instance_valid(_delete_corrupt_button):
 		_delete_corrupt_button.visible = not _pending_corrupt_save_id.is_empty()
 
+	var reason_key: String = _resolve_error_reason_key(reason, SaveManager.ERR_LOAD_FAILED)
 	SettingsControlHelpers.set_localized_modal_title_key(_error_dialog, "Load Failed")
-	_error_dialog.dialog_text = reason
+	SettingsControlHelpers.set_localized_modal_body(_error_dialog, reason_key)
 	_error_dialog.popup_centered()
 
 
@@ -436,9 +437,17 @@ func _on_save_failed(reason: String) -> void:
 	if is_instance_valid(_delete_corrupt_button):
 		_delete_corrupt_button.hide()
 
+	var reason_key: String = _resolve_error_reason_key(reason, SaveManager.ERR_SAVE_FAILED)
 	SettingsControlHelpers.set_localized_modal_title_key(_error_dialog, "Save Failed")
-	_error_dialog.dialog_text = reason
+	SettingsControlHelpers.set_localized_modal_body(_error_dialog, reason_key)
 	_error_dialog.popup_centered()
+
+
+## Resolves [param reason] to a known SaveManager translation key or [param fallback_key].
+func _resolve_error_reason_key(reason: String, fallback_key: String) -> String:
+	if is_instance_valid(SaveManager) and SaveManager.is_known_error_key(reason):
+		return reason
+	return fallback_key
 
 
 ## Handles custom recovery actions on the error dialog (deleting a corrupt save slot).

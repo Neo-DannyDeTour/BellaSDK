@@ -29,6 +29,16 @@ const DEFAULT_ABORT_MESSAGE: String = (
 	"We couldn't load this level right now. " + "Please try again or return to the main menu."
 )
 
+## Player-facing message shown when no level scene path was provided.
+const NO_LEVEL_SELECTED_MESSAGE: String = (
+	"No level was selected to load. " + "Please return to the main menu and try again."
+)
+
+## Player-facing message shown when the requested level resource cannot be found.
+const LEVEL_NOT_FOUND_MESSAGE: String = (
+	"The selected level could not be found. " + "Please return to the main menu."
+)
+
 ## Maximum number of materials compiled concurrently in a single frame.
 const WARMUP_POOL_SIZE: int = 4
 
@@ -156,8 +166,14 @@ var _pending_scene: Node = null
 ## Inline recovery overlay displayed when a level fails to load or instantiate.
 var _recovery_overlay: Control = null
 
+## Title label inside the inline recovery overlay.
+var _recovery_title_label: Label = null
+
 ## Label showing the player-facing error message inside the recovery overlay.
 var _recovery_message_label: Label = null
+
+## Active translation key for the player-facing recovery error message.
+var _recovery_message_key: String = DEFAULT_ABORT_MESSAGE
 
 ## Retry button inside the inline recovery overlay.
 var _recovery_retry_button: Button = null
@@ -214,8 +230,8 @@ func _ready() -> void:
 
 	if level_scene_path.is_empty():
 		_abort_transition(
-			"No level was selected to load. Please return to the main menu and try again.",
-			"LoadingScreen: No level_scene_path assigned!"
+			NO_LEVEL_SELECTED_MESSAGE,
+			"LoadingScreen: No level_scene_path assigned!",
 		)
 		return
 
@@ -292,6 +308,12 @@ func _exit_tree() -> void:
 	_free_pending_scene()
 
 
+## Re-translates recovery overlay labels and buttons when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_recovery_overlay_text()
+
+
 ## Monitors loading progress for SpriteFrames, levels, and coordinates pipeline.
 func _process(delta: float) -> void:
 	_update_progress_bar_visual(delta)
@@ -357,8 +379,8 @@ func _process(delta: float) -> void:
 
 			ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 				_abort_transition(
-					"The selected level could not be found. Please return to the main menu.",
-					"LoadingScreen: Invalid scene path provided: " + level_scene_path
+					LEVEL_NOT_FOUND_MESSAGE,
+					"LoadingScreen: Invalid scene path provided: " + level_scene_path,
 				)
 
 	elif _is_warmup_complete and _is_animation_finished and not _is_transitioning_scene:
@@ -919,6 +941,7 @@ func _show_recovery_overlay(message: String) -> void:
 		title_label.text = tr("Unable to Load Level")
 		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(title_label)
+		_recovery_title_label = title_label
 
 		var msg_label: Label = Label.new()
 		msg_label.name = "RecoveryMessageLabel"
@@ -962,8 +985,8 @@ func _show_recovery_overlay(message: String) -> void:
 		menu_button.focus_next = to_retry
 		menu_button.focus_previous = to_retry
 
-	if is_instance_valid(_recovery_message_label):
-		_recovery_message_label.text = message
+	_recovery_message_key = message if not message.is_empty() else DEFAULT_ABORT_MESSAGE
+	_refresh_recovery_overlay_text()
 	if is_instance_valid(_recovery_overlay):
 		_recovery_overlay.visible = true
 		if is_instance_valid(UIFocusManager):
@@ -972,12 +995,38 @@ func _show_recovery_overlay(message: String) -> void:
 			_recovery_retry_button.grab_focus()
 
 
+## Reapplies localized text to all recovery overlay labels and buttons.
+func _refresh_recovery_overlay_text() -> void:
+	if is_instance_valid(_recovery_title_label):
+		_recovery_title_label.text = tr("Unable to Load Level")
+	if is_instance_valid(_recovery_message_label):
+		_recovery_message_label.text = _translate_recovery_message(_recovery_message_key)
+	if is_instance_valid(_recovery_retry_button):
+		_recovery_retry_button.text = tr("Retry")
+	if is_instance_valid(_recovery_menu_button):
+		_recovery_menu_button.text = tr("Return to Main Menu")
+
+
+## Translates a canonical level-loading recovery message key into the active locale.
+func _translate_recovery_message(message_key: String) -> String:
+	if message_key == DEFAULT_ABORT_MESSAGE:
+		return tr(
+			(
+				"We couldn't load this level right now. "
+				+ "Please try again or return to the main menu."
+			)
+		)
+	if message_key == NO_LEVEL_SELECTED_MESSAGE:
+		return tr("No level was selected to load. Please return to the main menu and try again.")
+	if message_key == LEVEL_NOT_FOUND_MESSAGE:
+		return tr("The selected level could not be found. Please return to the main menu.")
+	return tr(message_key)
+
+
 ## Retries loading [member level_scene_path] from the recovery overlay.
 func _on_retry_pressed() -> void:
 	if level_scene_path.is_empty():
-		_show_recovery_overlay(
-			"No level was selected to load. Please return to the main menu and try again."
-		)
+		_show_recovery_overlay(NO_LEVEL_SELECTED_MESSAGE)
 		return
 	if is_transition_active:
 		return

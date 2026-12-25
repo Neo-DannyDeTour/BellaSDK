@@ -5,6 +5,7 @@ extends GutTest
 const CSV_PATH: String = "res://translations/translations.csv"
 const VIDEO_OPTIONS_SCENE: PackedScene = preload("res://ui/video_options_panel.tscn")
 const SAVE_SLOT_SCENE: PackedScene = preload("res://ui/save_slot.tscn")
+const SAVE_LOAD_PANEL_SCENE: PackedScene = preload("res://ui/save_load_panel.tscn")
 const CHAPTER_SCREEN_SCENE: PackedScene = preload("res://ui/menu_chapter_screen.tscn")
 const REFERENCE_VIEWPORT_SIZE: Vector2 = Vector2(1280.0, 720.0)
 const SETTINGS_PANEL_PATHS: Array[String] = [
@@ -731,9 +732,8 @@ func test_display_revert_dialog_refreshes_on_locale_change() -> void:
 ## Verifies SaveLoadPanel modal dialogs refresh titles, buttons, and bodies on locale change.
 func test_save_load_panel_modals_refresh_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
-	var packed: PackedScene = load("res://ui/save_load_panel.tscn") as PackedScene
-	assert_not_null(packed)
-	var panel: Panel = packed.instantiate() as Panel
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	assert_not_null(panel)
 	add_child_autofree(panel)
 
 	var overwrite_dlg: ConfirmationDialog = panel.get(&"_overwrite_dialog") as ConfirmationDialog
@@ -926,3 +926,200 @@ func test_scene_transition_overlays_localize_and_refresh_on_locale_change() -> v
 	SceneTransition.set(&"_error_message_key", SceneTransition.DEFAULT_ERROR_MESSAGE)
 	SceneTransition.dismiss_error_overlay()
 	SceneTransition.dismiss_escape_overlay(false)
+
+
+## Verifies SaveLoadPanel localizes SaveManager structured error keys and unknown fallbacks
+## without exposing user:// or res:// paths, and updates live on locale change.
+func test_save_load_panel_error_dialog_localizes_keys_without_paths() -> void:
+	TranslationServer.set_locale("en")
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	assert_not_null(panel)
+	add_child_autofree(panel)
+	panel.visible = true
+
+	var error_dlg: AcceptDialog = panel.get(&"_error_dialog") as AcceptDialog
+	assert_not_null(error_dlg)
+
+	# Structured checksum mismatch load error
+	panel.call(
+		&"_on_load_failed", SaveManager.ERR_LOAD_CHECKSUM_MISMATCH, "user://saves/save_corrupt_1"
+	)
+	assert_eq(error_dlg.title, "Load Failed")
+	assert_eq(
+		error_dlg.dialog_text,
+		"This save file failed integrity verification and may be corrupted.",
+	)
+	assert_false(error_dlg.dialog_text.contains("user://"))
+	assert_false(error_dlg.dialog_text.contains("res://"))
+
+	TranslationServer.set_locale("es")
+	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(error_dlg.title, "Error al cargar")
+	assert_eq(
+		error_dlg.dialog_text,
+		"Este archivo de guardado no superó la verificación de integridad y puede estar dañado.",
+	)
+	assert_false(error_dlg.dialog_text.contains("user://"))
+
+	TranslationServer.set_locale("ru")
+	panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(error_dlg.title, "Ошибка загрузки")
+	assert_eq(
+		error_dlg.dialog_text,
+		"Этот файл сохранения не прошёл проверку целостности и может быть повреждён.",
+	)
+	assert_false(error_dlg.dialog_text.contains("user://"))
+
+	# Unknown raw reason containing user:// must fall back to localized generic key
+	panel.call(&"_on_save_failed", "SaveManager: Raw error at user://saves/save_99.dat")
+	assert_eq(error_dlg.title, "Ошибка сохранения")
+	assert_eq(
+		error_dlg.dialog_text,
+		"Не удалось сохранить игру. Проверьте свободное место на диске и попробуйте ещё раз.",
+	)
+	assert_false(error_dlg.dialog_text.contains("user://"))
+	assert_false(error_dlg.dialog_text.contains("res://"))
+
+	panel.call(&"close_active_dialog")
+
+
+## Verifies LoadingScreen recovery overlay localizes all message keys and updates live
+## when NOTIFICATION_TRANSLATION_CHANGED fires.
+func test_loading_screen_recovery_overlay_localizes_and_refreshes_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var packed: PackedScene = load("res://ui/loading_screen_anim.tscn") as PackedScene
+	assert_not_null(packed)
+	var loading: LoadingScreen = packed.instantiate() as LoadingScreen
+	loading.level_scene_path = ""
+	add_child_autofree(loading)
+	assert_push_error("No level_scene_path assigned", "Empty level_scene_path logs error.")
+
+	var title_lbl: Label = loading.get(&"_recovery_title_label") as Label
+	var msg_lbl: Label = loading.get(&"_recovery_message_label") as Label
+	var retry_btn: Button = loading.get(&"_recovery_retry_button") as Button
+	var menu_btn: Button = loading.get(&"_recovery_menu_button") as Button
+	assert_not_null(title_lbl)
+	assert_not_null(msg_lbl)
+	assert_not_null(retry_btn)
+	assert_not_null(menu_btn)
+
+	assert_eq(title_lbl.text, "Unable to Load Level")
+	assert_eq(
+		msg_lbl.text,
+		"No level was selected to load. Please return to the main menu and try again.",
+	)
+	assert_eq(retry_btn.text, "Retry")
+	assert_eq(menu_btn.text, "Return to Main Menu")
+
+	TranslationServer.set_locale("es")
+	loading.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(title_lbl.text, "No se pudo cargar el nivel")
+	assert_eq(
+		msg_lbl.text,
+		"No se seleccionó ningún nivel para cargar. Vuelve al menú principal e inténtalo de nuevo.",
+	)
+	assert_eq(retry_btn.text, "Reintentar")
+	assert_eq(menu_btn.text, "Volver al menú principal")
+
+	loading.call(&"_show_recovery_overlay", LoadingScreen.LEVEL_NOT_FOUND_MESSAGE)
+	TranslationServer.set_locale("ru")
+	loading.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(title_lbl.text, "Не удалось загрузить уровень")
+	assert_eq(
+		msg_lbl.text,
+		"Выбранный уровень не найден. Вернитесь в главное меню.",
+	)
+	assert_eq(retry_btn.text, "Повторить")
+	assert_eq(menu_btn.text, "Вернуться в главное меню")
+
+	loading.call(&"_show_recovery_overlay", LoadingScreen.DEFAULT_ABORT_MESSAGE)
+	assert_eq(
+		msg_lbl.text,
+		"Сейчас не удалось загрузить этот уровень. Попробуйте ещё раз или вернитесь в главное меню.",
+	)
+
+
+## Verifies VideoOptions RestartDialog localizes title, body, and Restart/Cancel buttons
+## and refreshes live on NOTIFICATION_TRANSLATION_CHANGED for GPU and renderer prompts.
+func test_video_options_restart_dialog_localizes_and_refreshes_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var video_panel: VideoOptions = VIDEO_OPTIONS_SCENE.instantiate() as VideoOptions
+	assert_not_null(video_panel)
+	add_child_autofree(video_panel)
+
+	var dlg: ConfirmationDialog = video_panel.restart_dialog
+	assert_not_null(dlg)
+	assert_eq(dlg.title, "Restart Required")
+	assert_eq(dlg.ok_button_text, "Restart")
+	assert_eq(dlg.cancel_button_text, "Cancel")
+
+	(
+		video_panel
+		. hardware_section
+		. restart_required
+		. emit(
+			"Changing the rendering engine to '%s' requires restarting the game.\n\nRestart now?",
+			"mobile",
+			-1,
+			["Mobile (Vulkan Mobile)"],
+		)
+	)
+	assert_true(dlg.dialog_text.contains("Mobile (Vulkan Mobile)"))
+
+	TranslationServer.set_locale("es")
+	video_panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(dlg.title, "Reinicio requerido")
+	assert_eq(dlg.ok_button_text, "Reiniciar")
+	assert_eq(dlg.cancel_button_text, "Cancelar")
+	assert_true(dlg.dialog_text.contains("Mobile (Vulkan móvil)"))
+	assert_true(dlg.dialog_text.begins_with("Cambiar el motor de renderizado"))
+
+	TranslationServer.set_locale("ru")
+	video_panel.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq(dlg.title, "Требуется перезапуск")
+	assert_eq(dlg.ok_button_text, "Перезапуск")
+	assert_eq(dlg.cancel_button_text, "Отмена")
+	assert_true(dlg.dialog_text.contains("Mobile (Vulkan мобильный)"))
+	assert_true(dlg.dialog_text.begins_with("Смена графического движка"))
+
+	video_panel.close_active_dialog()
+
+
+## Verifies CCTV terminal tutorial text localizes in EN, ES, and RU and refreshes live
+## on NOTIFICATION_TRANSLATION_CHANGED.
+func test_cctv_tutorial_text_localizes_and_refreshes_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var packed: PackedScene = load("res://ui/CCTV.tscn") as PackedScene
+	assert_not_null(packed)
+	var cctv: Node = packed.instantiate()
+	assert_not_null(cctv)
+	add_child_autofree(cctv)
+
+	var label: Label = cctv.get(&"tutorial_label") as Label
+	if not is_instance_valid(label):
+		label = Label.new()
+		cctv.set(&"tutorial_label", label)
+		add_child_autofree(label)
+
+	cctv.call(&"_update_tutorial_text")
+	assert_true(label.text.contains("CONTROLS:"))
+	assert_true(label.text.contains("Move Camera"))
+	assert_true(label.text.contains("Zoom In / Out"))
+	assert_true(label.text.contains("Switch Camera"))
+	assert_true(label.text.contains("Cameras Connected: 0"))
+
+	TranslationServer.set_locale("es")
+	cctv.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_true(label.text.contains("CONTROLES:"))
+	assert_true(label.text.contains("Mover cámara"))
+	assert_true(label.text.contains("Acercar / Alejar"))
+	assert_true(label.text.contains("Cambiar cámara"))
+	assert_true(label.text.contains("Cámaras conectadas: 0"))
+
+	TranslationServer.set_locale("ru")
+	cctv.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_true(label.text.contains("УПРАВЛЕНИЕ:"))
+	assert_true(label.text.contains("Двигать камеру"))
+	assert_true(label.text.contains("Приблизить / Отдалить"))
+	assert_true(label.text.contains("Переключить камеру"))
+	assert_true(label.text.contains("Подключено камер: 0"))
