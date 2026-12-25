@@ -26,6 +26,9 @@ const PRIORITY_HIGH: int = 2
 ## Critical priority tier for imminent lethal threats (aim lock, explosions, orb attacks).
 const PRIORITY_CRITICAL: int = 3
 
+## Maximum recursion depth when unwrapping nested [AudioStreamRandomizer] resources.
+const MAX_RANDOMIZER_DEPTH: int = 4
+
 ## Shared cached default registry instance for zero-allocation runtime lookups.
 static var _default_instance: AudioCaptionRegistry = null
 
@@ -35,7 +38,10 @@ static var _default_instance: AudioCaptionRegistry = null
 ## Cached O(1) lookup table mapping normalized audio resource paths to entries.
 var _path_index: Dictionary[String, AudioCaptionEntry] = {}
 
-## Tracks whether [member _path_index] reflects current [member entries].
+## Cached O(1) lookup table mapping caption keys to canonical entries.
+var _caption_key_index: Dictionary[String, AudioCaptionEntry] = {}
+
+## Tracks whether lookup indices reflect current [member entries].
 var _is_index_dirty: bool = true
 
 
@@ -425,6 +431,8 @@ func register_entry(
 	entries.append(entry)
 	if not audio_path.is_empty():
 		_path_index[audio_path] = entry
+	if not caption_key.is_empty() and not _caption_key_index.has(caption_key):
+		_caption_key_index[caption_key] = entry
 	_is_index_dirty = false
 	return entry
 
@@ -438,17 +446,77 @@ func lookup_path(path: String) -> AudioCaptionEntry:
 	return _path_index.get(path, null)
 
 
-## Resolves an [AudioCaptionEntry] for [param stream] via its [member Resource.resource_path].
-func lookup_stream(stream: AudioStream) -> AudioCaptionEntry:
+## Resolves an [AudioCaptionEntry] by localized [param caption_key], or returns null when absent.
+func lookup_caption_key(caption_key: String) -> AudioCaptionEntry:
+	if caption_key.is_empty():
+		return null
+	if _is_index_dirty:
+		_rebuild_index()
+	return _caption_key_index.get(caption_key, null)
+
+
+## Resolves an [AudioCaptionEntry] for [param stream], inspecting [AudioStreamRandomizer] children.
+func lookup_stream(stream: AudioStream, depth: int = 0) -> AudioCaptionEntry:
 	if stream == null:
 		return null
-	return lookup_path(stream.resource_path)
+	var direct_entry: AudioCaptionEntry = lookup_path(stream.resource_path)
+	if direct_entry != null:
+		return direct_entry
+	if stream is AudioStreamRandomizer and depth < MAX_RANDOMIZER_DEPTH:
+		var randomizer: AudioStreamRandomizer = stream as AudioStreamRandomizer
+		for i: int in range(randomizer.streams_count):
+			var sub_stream: AudioStream = randomizer.get_stream(i)
+			var sub_entry: AudioCaptionEntry = lookup_stream(sub_stream, depth + 1)
+			if sub_entry != null:
+				return sub_entry
+	return null
 
 
-## Rebuilds [member _path_index] from [member entries].
+## Emits [signal Events.closed_caption_requested] for a stream or caption key override.
+func emit_caption_for_stream(
+	stream: AudioStream,
+	world_pos: Vector3 = Vector3.ZERO,
+	is_positional: bool = false,
+	caption_key_override: String = ""
+) -> bool:
+	if not is_instance_valid(Events):
+		return false
+
+	var entry: AudioCaptionEntry = null
+	var resolved_key: String = caption_key_override
+	if not caption_key_override.is_empty():
+		entry = lookup_caption_key(caption_key_override)
+		if entry == null:
+			entry = lookup_stream(stream)
+	else:
+		entry = lookup_stream(stream)
+		if entry == null:
+			return false
+		resolved_key = entry.caption_key
+
+	if resolved_key.is_empty():
+		return false
+
+	var category: StringName = entry.category if entry != null else CATEGORY_INTERACTION
+	var priority: int = entry.priority if entry != null else PRIORITY_NORMAL
+	var max_range: float = entry.max_range if entry != null else 25.0
+	var duration: float = entry.duration if entry != null else 2.5
+
+	Events.closed_caption_requested.emit(
+		resolved_key, category, priority, world_pos, is_positional, max_range, duration
+	)
+	return true
+
+
+## Rebuilds [member _path_index] and [member _caption_key_index] from [member entries].
 func _rebuild_index() -> void:
 	_path_index.clear()
+	_caption_key_index.clear()
 	for entry: AudioCaptionEntry in entries:
-		if entry != null and not entry.audio_path.is_empty():
+		if entry == null:
+			continue
+		if not entry.audio_path.is_empty():
 			_path_index[entry.audio_path] = entry
+		if not entry.caption_key.is_empty() and not _caption_key_index.has(entry.caption_key):
+			_caption_key_index[entry.caption_key] = entry
 	_is_index_dirty = false

@@ -144,21 +144,12 @@ func play_sfx_3d(
 
 
 ## Emits [signal Events.closed_caption_requested] when [param stream] is registered.
-func _emit_caption_for_stream(stream: AudioStream, world_pos: Vector3, is_positional: bool) -> void:
-	if caption_registry == null or not is_instance_valid(Events):
+func _emit_caption_for_stream(
+	stream: AudioStream, world_pos: Vector3, is_positional: bool, caption_key_override: String = ""
+) -> void:
+	if caption_registry == null:
 		return
-	var entry: AudioCaptionEntry = caption_registry.lookup_stream(stream)
-	if entry == null:
-		return
-	Events.closed_caption_requested.emit(
-		entry.caption_key,
-		entry.category,
-		entry.priority,
-		world_pos,
-		is_positional,
-		entry.max_range,
-		entry.duration
-	)
+	caption_registry.emit_caption_for_stream(stream, world_pos, is_positional, caption_key_override)
 
 
 ## Obtains an idle 2D audio stream player from the pool, falling back to ring reclaim.

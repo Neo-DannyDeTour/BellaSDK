@@ -153,7 +153,10 @@ func ignite_torch() -> void:
 	if is_instance_valid(_light):
 		_light.visible = true
 	if is_instance_valid(_flame_audio) and not _flame_audio.playing:
-		_flame_audio.play()
+		if is_instance_valid(AudioManager):
+			AudioManager.play_player_with_caption(_flame_audio)
+		else:
+			_flame_audio.play()
 	_sync_process_state()
 
 

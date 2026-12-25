@@ -202,7 +202,10 @@ func activate_checkpoint() -> void:
 	if is_instance_valid(audio_player) and activation_sound:
 		print("Checkpoint: Playing activation sound.")
 		audio_player.stream = activation_sound
-		audio_player.play()
+		if is_instance_valid(AudioManager):
+			AudioManager.play_player_with_caption(audio_player)
+		else:
+			audio_player.play()
 	else:
 		print("Checkpoint: Warning - No audio_player or activation_sound assigned.")
 
