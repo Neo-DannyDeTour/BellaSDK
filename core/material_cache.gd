@@ -43,6 +43,19 @@ static func get_variant(base_material: Material, variant_key: String) -> Materia
 	return new_inst
 
 
+## Releases a cached material variant for [param base_material] and [param variant_key].
+static func release_variant(base_material: Material, variant_key: String) -> void:
+	if base_material == null:
+		return
+
+	var base_id: String = base_material.resource_path
+	if base_id.is_empty():
+		base_id = str(base_material.get_instance_id())
+
+	var composite_key: String = "%s:%s" % [base_id, variant_key]
+	_material_cache.erase(composite_key)
+
+
 ## Clears all cached material instances to free graphics memory.
 static func clear_cache() -> void:
 	var count: int = _material_cache.size()

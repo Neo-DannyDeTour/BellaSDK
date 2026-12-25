@@ -35,3 +35,23 @@ func test_clear_cache() -> void:
 
 	var inst2: Material = MaterialCache.get_instance(mock_mat)
 	assert_ne(inst1, inst2, "After clearing cache, a new instance should be created")
+
+
+func test_release_variant() -> void:
+	var mock_mat: StandardMaterial3D = StandardMaterial3D.new()
+	var var1: Material = MaterialCache.get_variant(mock_mat, "btn_1")
+	var var2: Material = MaterialCache.get_variant(mock_mat, "btn_2")
+	assert_not_null(var1)
+	assert_not_null(var2)
+	assert_eq(MaterialCache.get_variant(mock_mat, "btn_1"), var1)
+
+	MaterialCache.release_variant(null, "btn_1")
+	MaterialCache.release_variant(mock_mat, "btn_1")
+
+	var var1_after: Material = MaterialCache.get_variant(mock_mat, "btn_1")
+	assert_ne(var1_after, var1, "Released variant should be evicted and recreated on demand")
+	assert_eq(
+		MaterialCache.get_variant(mock_mat, "btn_2"),
+		var2,
+		"Unrelated variants should remain cached"
+	)
