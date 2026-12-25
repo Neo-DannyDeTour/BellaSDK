@@ -62,8 +62,8 @@ func reset() -> void:
 	live_ray_count = 0
 
 
-## Writes or coalesces a carve segment in the ring buffer and uploads to [param shader_mat].
-## Returns true when a new slot was allocated, or false when coalesced into an existing slot.
+## Writes or coalesces a carve segment in the dense live-ray buffer and uploads to
+## [param shader_mat]. Returns true when a new slot was allocated, or false when coalesced.
 func record_segment(
 	shader_mat: ShaderMaterial,
 	start_pos: Vector3,
@@ -71,7 +71,7 @@ func record_segment(
 	radius: float,
 	duration: float,
 ) -> bool:
-	for i: int in range(MAX_RAYS):
+	for i: int in range(live_ray_count):
 		if _is_fresh_matching_ray(i, start_pos, end_pos):
 			var cur_end: Vector4 = _ray_ends[i]
 			cur_end.w = minf(cur_end.w + _coalesce_radius_step, _coalesce_radius_cap)
@@ -81,17 +81,26 @@ func record_segment(
 				shader_mat.set_shader_parameter(PARAM_RAY_ENDS, _ray_ends)
 			return false
 
-	var slot: int = next_ray_slot
-	next_ray_slot = (next_ray_slot + 1) % MAX_RAYS
+	var slot: int = live_ray_count
+	if live_ray_count < MAX_RAYS:
+		live_ray_count += 1
+	else:
+		slot = 0
+		var min_timer: float = _ray_timers[0]
+		for i: int in range(1, MAX_RAYS):
+			if _ray_timers[i] < min_timer:
+				min_timer = _ray_timers[i]
+				slot = i
+
+	next_ray_slot = (slot + 1) % MAX_RAYS
 
 	_ray_durations[slot] = maxf(duration, 0.1)
 	_ray_timers[slot] = _ray_durations[slot]
 	_ray_starts[slot] = Vector4(start_pos.x, start_pos.y, start_pos.z, 1.0)
 	_ray_ends[slot] = Vector4(end_pos.x, end_pos.y, end_pos.z, radius)
 
-	live_ray_count = mini(live_ray_count + 1, MAX_RAYS)
 	if is_instance_valid(shader_mat):
-		shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, MAX_RAYS)
+		shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, live_ray_count)
 		shader_mat.set_shader_parameter(PARAM_RAY_STARTS, _ray_starts)
 		shader_mat.set_shader_parameter(PARAM_RAY_ENDS, _ray_ends)
 	return true
@@ -109,27 +118,45 @@ func record_sphere(
 	return record_segment(shader_mat, blast_start, blast_end, radius, duration)
 
 
-## Steps ray timers by [param delta], uploads normalized life to [param shader_mat],
-## and returns the remaining active ray count.
+## Steps ray timers by [param delta], compacts live slots in place, uploads normalized life
+## to [param shader_mat], and returns the remaining active ray count.
 func step_decay(shader_mat: ShaderMaterial, delta: float) -> int:
-	var active_remaining: int = 0
+	var prev_count: int = live_ray_count
+	var write_idx: int = 0
+	var compacted: bool = false
 
-	for i: int in range(MAX_RAYS):
-		var remaining: float = _ray_timers[i]
-		if remaining > 0.0:
-			remaining = maxf(0.0, remaining - delta)
-			_ray_timers[i] = remaining
-			var start_vec: Vector4 = _ray_starts[i]
-			start_vec.w = remaining / _ray_durations[i]
+	for i: int in range(prev_count):
+		var remaining: float = maxf(0.0, _ray_timers[i] - delta)
+		if remaining <= 0.0:
+			compacted = true
+			continue
+
+		var start_vec: Vector4 = _ray_starts[i]
+		start_vec.w = remaining / _ray_durations[i]
+		if write_idx != i:
+			_ray_starts[write_idx] = start_vec
+			_ray_ends[write_idx] = _ray_ends[i]
+			_ray_timers[write_idx] = remaining
+			_ray_durations[write_idx] = _ray_durations[i]
+			compacted = true
+		else:
 			_ray_starts[i] = start_vec
-			if remaining > 0.0:
-				active_remaining += 1
+			_ray_timers[i] = remaining
+		write_idx += 1
 
-	live_ray_count = active_remaining
+	for i: int in range(write_idx, prev_count):
+		_ray_starts[i] = Vector4.ZERO
+		_ray_ends[i] = Vector4.ZERO
+		_ray_timers[i] = 0.0
+		_ray_durations[i] = 1.0
+
+	live_ray_count = write_idx
+	next_ray_slot = live_ray_count % MAX_RAYS
 	if is_instance_valid(shader_mat):
-		var shader_count: int = MAX_RAYS if live_ray_count > 0 else 0
-		shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, shader_count)
+		shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, live_ray_count)
 		shader_mat.set_shader_parameter(PARAM_RAY_STARTS, _ray_starts)
+		if compacted:
+			shader_mat.set_shader_parameter(PARAM_RAY_ENDS, _ray_ends)
 	return live_ray_count
 
 

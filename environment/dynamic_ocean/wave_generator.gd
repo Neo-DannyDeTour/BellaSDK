@@ -66,32 +66,45 @@ func _ready() -> void:
 	set_physics_process(false)
 
 
-## Releases GPU context when leaving tree to avoid dangling RD resources.
-func _exit_tree() -> void:
+## Releases GPU resources and defers rendering context disposal onto the render thread.
+func release_gpu_resources() -> void:
 	is_initialized = false
 	pipelines.clear()
 	descriptors.clear()
-	if context:
-		context.free()
+	if is_instance_valid(context):
+		var old_context: RenderingContext = context
+		context = null
+		if RenderingServer.get_rendering_device():
+			RenderingServer.call_on_render_thread(old_context.free)
+		else:
+			old_context.free()
+	else:
 		context = null
 
 
-## Cleans up allocated rendering context memory when deleted.
+## Returns the downsampled CPU displacement texture [RID], or an invalid [RID] if unavailable.
+func get_downsampled_texture_rid() -> RID:
+	if not descriptors.has(KEY_DOWNSAMPLED):
+		return RID()
+	var desc: RenderingContext.Descriptor = descriptors[KEY_DOWNSAMPLED]
+	if not is_instance_valid(desc):
+		return RID()
+	return desc.rid
+
+
+## Releases GPU resources after tree_exiting and cleans up remaining context on predelete.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE:
-		if context:
+	if what == NOTIFICATION_EXIT_TREE:
+		release_gpu_resources()
+	elif what == NOTIFICATION_PREDELETE:
+		if is_instance_valid(context):
 			context.free()
-			context = null
+		context = null
 
 
 ## Allocates GPU textures, buffers, and compute pipelines for the wave system.
 func init_gpu(num_cascades: int) -> void:
-	is_initialized = false
-	if context:
-		context.free()
-		context = null
-	pipelines.clear()
-	descriptors.clear()
+	release_gpu_resources()
 
 	var rd: RenderingDevice = RenderingServer.get_rendering_device()
 	if not rd:
