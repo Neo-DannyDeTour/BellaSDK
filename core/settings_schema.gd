@@ -132,6 +132,9 @@ const KEY_VALVE_TURN_MODE: String = "valve_turn_mode"
 ## Key for instant weapon switching vs preview-then-confirm (canonical section: Gameplay).
 const KEY_FAST_WEAPON_SWITCH: String = "fast_weapon_switch"
 
+## Key for enabling developer console access in non-debug builds (canonical section: Gameplay).
+const KEY_DEVELOPER_CONSOLE: String = "developer_console"
+
 # --------------------------------------
 # SUBTITLE KEYS
 # --------------------------------------
@@ -295,6 +298,9 @@ const DEFAULT_VALVE_TURN_MODE: String = "Hold"
 ## Default value for [constant KEY_FAST_WEAPON_SWITCH].
 const DEFAULT_FAST_WEAPON_SWITCH: bool = true
 
+## Default value for [constant KEY_DEVELOPER_CONSOLE].
+const DEFAULT_DEVELOPER_CONSOLE: bool = false
+
 ## Default value for [constant KEY_SUBTITLES_ENABLED].
 const DEFAULT_SUBTITLES_ENABLED: bool = true
 
@@ -449,6 +455,7 @@ static func _ensure_definitions_built() -> void:
 	_register(SECTION_GAMEPLAY, KEY_VIBRATION_STRENGTH, DEFAULT_VIBRATION_STRENGTH, TYPE_FLOAT)
 	_register(SECTION_GAMEPLAY, KEY_VALVE_TURN_MODE, DEFAULT_VALVE_TURN_MODE, TYPE_STRING)
 	_register(SECTION_GAMEPLAY, KEY_FAST_WEAPON_SWITCH, DEFAULT_FAST_WEAPON_SWITCH, TYPE_BOOL)
+	_register(SECTION_GAMEPLAY, KEY_DEVELOPER_CONSOLE, DEFAULT_DEVELOPER_CONSOLE, TYPE_BOOL)
 
 	# Subtitles
 	_register(SECTION_ACCESSIBILITY, KEY_SUBTITLES_ENABLED, DEFAULT_SUBTITLES_ENABLED, TYPE_BOOL)

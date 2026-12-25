@@ -122,12 +122,21 @@ text = "Enable Tutorials"
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="FastWeaponSwitchLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001015]
+[node name="DeveloperConsoleLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001015]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Enable Developer Console"
+
+[node name="DeveloperConsoleCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001016]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FastWeaponSwitchLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001017]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Fast Weapon Switch"
 
-[node name="FastWeaponSwitchCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001016]
+[node name="FastWeaponSwitchCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001018]
 unique_name_in_owner = true
 layout_mode = 2
 
