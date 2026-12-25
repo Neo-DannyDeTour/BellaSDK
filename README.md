@@ -29,37 +29,51 @@
 ### Prerequisites
 
 - **Godot 4.8** (canonical version pinned in [`.godot-version`](.godot-version) as `4.8-stable`)
-- **Git** and **Git LFS** (required to pull binary textures, audio, models, and videos tracked in [`.gitattributes`](.gitattributes))
+- **Python 3** (standard library only for `stubs` mode; no `pip` or network access required)
+- **Git** and optional **Git LFS** (needed for `full` mode to pull binary assets tracked in [`.gitattributes`](.gitattributes))
 
-### 1. Clone with Git LFS
+### Option A — Fast SDK Setup (`stubs` mode — No External Downloads or Git LFS Required)
+
+Ideal for reading GDScript, fixing bugs, or running headless GUT tests without downloading >4 GB of assets:
+
+1. **Clone the repository and bootstrap local stubs:**
+   ```bash
+   git clone https://github.com/Neo-DannyDeTour/BellaSDK.git
+   cd BellaSDK
+   ./tools/scripts/update_assets.sh --mode stubs
+   ```
+   *(Windows: `tools\scripts\update_assets.bat --mode stubs`)*
+   - Generates lightweight valid placeholder files for missing gitignored assets and unresolved Git LFS pointers.
+   - Marks stubbed tracked LFS pointers with `git update-index --skip-worktree` so `git status` remains clean and placeholders cannot be committed by mistake.
+2. **Open and Run in Godot 4.8:**
+   - Launch **Godot 4.8** and import `project.godot` from the repository root.
+   - Wait for the initial asset import to finish, then press **Play (`F5`)**.
+   - `levels/testbed_loader.tscn` automatically launches the self-contained procedural starter scene (`levels/sdk_starter.tscn`) on Linux (X11 & Wayland) and Windows with zero external downloads.
+   - **Default controls:** `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
+
+### Option B — Full Asset Setup (`full` mode — Commissioned 3D Models, Textures & Audio)
+
+For level designers and creators who want the complete production assets:
+
+1. **Sync full assets via the bootstrap script:**
+   ```bash
+   ./tools/scripts/update_assets.sh --mode full
+   ```
+   *(Windows: `tools\scripts\update_assets.bat --mode full`)*
+   - Automatically resets any active stubbed pointers, pulls Git LFS objects when `git-lfs` is installed, and downloads + SHA-256 verifies any external archives declared in `tools/scripts/asset_manifest.json` (or overridden via `--manifest-url` / `--archive-url` / `BELLASDK_ASSET_ARCHIVE_URL`).
+   - You can also download the full project archive (>4 GB, synchronized daily at **6:00 PM**) manually from the [Google Drive Full Project Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link) and extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
+   - On the next launch, `levels/testbed_loader.tscn` automatically detects the installed production assets and boots into the full `levels/game_test.tscn` level.
+   - Optional runtime addons (`addons/piper_tts_extension/` for `TTSManager` and `addons/humanizer/` for `HumanizerAPI`) are registered automatically when present.
+
+### Switching Modes / Resetting Tracked Pointers (`reset` mode)
+
+If you started in `stubs` mode and want to restore tracked Git LFS pointers before switching to full assets:
 
 ```bash
-git lfs install
-git clone https://github.com/Neo-DannyDeTour/BellaSDK.git
-cd BellaSDK
+./tools/scripts/update_assets.sh --mode reset
 ```
 
-If you cloned the repository before installing Git LFS, pull LFS objects with:
-
-```bash
-git lfs pull
-```
-
-### 2. Open and Run in Godot 4.8
-
-1. Launch **Godot 4.8** and import `project.godot` from the repository root.
-2. Wait for the initial asset import to finish, then press **Play (`F5`)**.
-3. On a fresh clone (no external downloads required), `levels/testbed_loader.tscn` automatically launches the self-contained procedural starter scene (`levels/sdk_starter.tscn`) on Linux (X11 & Wayland) and Windows.
-4. **Default controls:** `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
-
-### 3. Optional — Full Asset Archive (>4GB)
-
-Large production assets that exceed Git LFS limits are synchronized daily at **6:00 PM** to Google Drive:
-
-1. Download the latest archive from the [Google Drive Full Project Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link).
-2. Extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
-3. On the next launch, `levels/testbed_loader.tscn` automatically detects the full production assets and boots into the full testbed level (`levels/game_test.tscn`).
-4. Optional runtime addons (`addons/piper_tts_extension/` for `TTSManager` and `addons/humanizer/` for `HumanizerAPI`) are registered automatically when present.
+> **Note on `tools/scripts/colab_asset_sync.py`:** `colab_asset_sync.py` is **not** a general project asset bootstrapper. It is a specialized ingestion bridge that only unpacks and validates Google Colab 3D prop bundles (GLB + ORM textures) into the gitignored `assets/models/` directory.
 
 ---
 

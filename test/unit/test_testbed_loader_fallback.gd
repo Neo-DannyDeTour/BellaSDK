@@ -56,9 +56,14 @@ func test_fallback_blockout_scene_is_self_contained() -> void:
 		)
 
 
+## Helper loading levels/testbed_loader.tscn once to satisfy gdlint duplicated-load.
+func _load_testbed_loader_scene() -> PackedScene:
+	return load("res://levels/testbed_loader.tscn") as PackedScene
+
+
 ## Verifies testbed_loader.tscn defaults to levels/sdk_starter.tscn when full assets are absent.
 func test_testbed_loader_routes_to_sdk_starter_on_clean_clone() -> void:
-	var loader_packed: PackedScene = load("res://levels/testbed_loader.tscn") as PackedScene
+	var loader_packed: PackedScene = _load_testbed_loader_scene()
 	assert_not_null(loader_packed, "levels/testbed_loader.tscn should load cleanly.")
 	if loader_packed == null:
 		return
@@ -83,3 +88,106 @@ func test_testbed_loader_routes_to_sdk_starter_on_clean_clone() -> void:
 			"Clean clone should resolve launch path to levels/sdk_starter.tscn.",
 		)
 	loader.free()
+
+
+## Verifies DevTestbedLoader routes exported release builds to ui/main_menu.tscn.
+func test_testbed_loader_routes_release_builds_to_main_menu() -> void:
+	var loader_packed: PackedScene = _load_testbed_loader_scene()
+	assert_not_null(loader_packed, "levels/testbed_loader.tscn should load cleanly.")
+	if loader_packed == null:
+		return
+
+	var loader_node: Node = loader_packed.instantiate()
+	assert_true(loader_node is DevTestbedLoader)
+	if not (loader_node is DevTestbedLoader):
+		if is_instance_valid(loader_node):
+			loader_node.free()
+		return
+
+	var loader: DevTestbedLoader = loader_node as DevTestbedLoader
+	assert_eq(
+		DevTestbedLoader.DEFAULT_RELEASE_SCENE_PATH,
+		"res://ui/main_menu.tscn",
+		"DEFAULT_RELEASE_SCENE_PATH should target res://ui/main_menu.tscn.",
+	)
+	assert_eq(
+		loader.release_scene_path,
+		"res://ui/main_menu.tscn",
+		"testbed_loader.tscn should default release_scene_path to res://ui/main_menu.tscn.",
+	)
+	assert_eq(
+		loader.resolve_boot_scene_path(false),
+		"res://ui/main_menu.tscn",
+		"Exported release builds should route to res://ui/main_menu.tscn.",
+	)
+	assert_eq(
+		loader.resolve_boot_scene_path(true),
+		loader.resolve_launch_scene_path(),
+		"Debug builds should preserve testbed/starter launch routing.",
+	)
+	loader.free()
+
+
+## Verifies ui/main_menu.tscn loads cleanly without hard references to gitignored textures.
+func test_main_menu_scene_loads_without_gitignored_textures() -> void:
+	var menu_path: String = "res://ui/main_menu.tscn"
+	var deps: PackedStringArray = ResourceLoader.get_dependencies(menu_path)
+	for dep: String in deps:
+		assert_false(
+			dep.contains("Key_art.PNG"),
+			"ui/main_menu.tscn must not hard-reference gitignored Key_art.PNG.",
+		)
+		assert_false(
+			dep.contains("MainMenuPlate.png"),
+			"ui/main_menu.tscn must not hard-reference gitignored MainMenuPlate.png.",
+		)
+
+	var menu_packed: PackedScene = load(menu_path) as PackedScene
+	assert_not_null(menu_packed, "res://ui/main_menu.tscn should load cleanly.")
+	if menu_packed == null:
+		return
+
+	var menu_node: Node = menu_packed.instantiate()
+	assert_not_null(menu_node, "res://ui/main_menu.tscn should instantiate cleanly.")
+	if menu_node == null:
+		return
+	add_child_autofree(menu_node)
+
+	var bg_panel: Panel = menu_node.get_node_or_null("Background") as Panel
+	assert_not_null(bg_panel, "ui/main_menu.tscn should contain a Background Panel.")
+	if bg_panel != null:
+		assert_not_null(
+			bg_panel.get_theme_stylebox(&"panel"),
+			"Background Panel should have a valid stylebox.",
+		)
+
+	var plate: TextureRect = (
+		menu_node.get_node_or_null("PlateCenterContainer/MarginContainer/PlateContainer/MetalPlate")
+		as TextureRect
+	)
+	assert_not_null(plate, "ui/main_menu.tscn should contain a MetalPlate TextureRect.")
+	if plate != null:
+		assert_not_null(
+			plate.texture,
+			"MetalPlate should resolve either MainMenuPlate.png or a cached fallback texture.",
+		)
+
+
+## Verifies ARKitSingleton is absent from global autoloads and gated to editor/debug runs.
+func test_arkit_singleton_absent_from_global_autoloads() -> void:
+	assert_false(
+		ProjectSettings.has_setting("autoload/ARKitSingleton"),
+		"ARKitSingleton must not be registered as a global autoload in project.godot.",
+	)
+	assert_false(
+		OptionalAddonBootstrapper.should_register_debug_addons(false, false),
+		"Release builds must not register debug/editor-only addons such as ARKitSingleton.",
+	)
+	assert_true(
+		OptionalAddonBootstrapper.should_register_debug_addons(false, true),
+		"Debug builds should register debug/editor-only addons such as ARKitSingleton.",
+	)
+	assert_true(
+		OptionalAddonBootstrapper.should_register_debug_addons(true, false),
+		"Editor runs should register debug/editor-only addons such as ARKitSingleton.",
+	)

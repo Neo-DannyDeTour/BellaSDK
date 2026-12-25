@@ -64,18 +64,14 @@ func _resolve_node_references() -> void:
 			trigger_area = found_area as Area3D
 
 
-## Caches unique clean [ShaderMaterial] state via [MaterialCache].
+## Duplicates a clean per-instance [ShaderMaterial] so burn progress stays isolated.
 func _initialize_material_state() -> void:
-	print("BurnableObstacle: Initializing material state via MaterialCache.")
 	if not is_instance_valid(mesh_instance):
 		return
 
 	var mat: Material = mesh_instance.get_active_material(0)
 	if mat is ShaderMaterial:
-		var variant_key: String = "burnable_%d" % get_instance_id()
-		var unique_mat: ShaderMaterial = (
-			MaterialCache.get_variant(mat, variant_key) as ShaderMaterial
-		)
+		var unique_mat: ShaderMaterial = mat.duplicate() as ShaderMaterial
 		if is_instance_valid(unique_mat):
 			unique_mat.set_shader_parameter(PARAM_RADIUS, 0.0)
 			mesh_instance.set_surface_override_material(0, unique_mat)

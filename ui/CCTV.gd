@@ -310,8 +310,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	var zoom_dir: float = _get_zoom_step_direction(event)
+	if not is_zero_approx(zoom_dir):
+		target_fov -= zoom_speed * zoom_dir
+		get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventMouseButton:
-		var mouse_event: InputEventMouseButton = event if event is InputEventMouseButton else null
+		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 		if mouse_event.is_pressed():
 			if mouse_event.button_index == MOUSE_BUTTON_WHEEL_UP:
 				print("CCTV: Zooming camera IN.")
@@ -321,6 +327,33 @@ func _input(event: InputEvent) -> void:
 				print("CCTV: Zooming camera OUT.")
 				target_fov += zoom_speed
 				get_viewport().set_input_as_handled()
+
+
+## Returns +1.0 for zoom-in, -1.0 for zoom-out, or 0.0 for unrelated keyboard/gamepad events.
+func _get_zoom_step_direction(event: InputEvent) -> float:
+	if event.is_echo():
+		return 0.0
+	if event.is_action_pressed(&"ui_page_up"):
+		return 1.0
+	if event.is_action_pressed(&"ui_page_down"):
+		return -1.0
+	if event is InputEventKey and event.is_pressed():
+		var key_ev: InputEventKey = event as InputEventKey
+		var code: Key = (
+			key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
+		)
+		if code == KEY_EQUAL or code == KEY_PLUS or code == KEY_KP_ADD or code == KEY_BRACKETRIGHT:
+			return 1.0
+		if code == KEY_MINUS or code == KEY_KP_SUBTRACT or code == KEY_BRACKETLEFT:
+			return -1.0
+	elif event is InputEventJoypadButton:
+		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
+		if joy_ev.pressed:
+			if joy_ev.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+				return 1.0
+			if joy_ev.button_index == JOY_BUTTON_LEFT_SHOULDER:
+				return -1.0
+	return 0.0
 
 
 ## Overrides camera environment to permanently disable heavy render passes.
@@ -358,10 +391,18 @@ func _update_tutorial_text() -> void:
 		return
 
 	var total_cams: int = camera_locations.size()
+	var is_gamepad: bool = is_instance_valid(UIFocusManager) and UIFocusManager.is_using_gamepad()
+	var switch_hint: String = "Left Click"
+	if is_instance_valid(InputHelper):
+		switch_hint = InputHelper.get_action_label_for_modality(
+			&"shoot", is_gamepad, "RT" if is_gamepad else "LMB"
+		)
+	var move_hint: String = "L-Stick" if is_gamepad else "WASD"
+	var zoom_hint: String = "LB / RB" if is_gamepad else "Wheel or +/-"
 	var display_text: String = "CONTROLS:\n"
-	display_text += "WASD - Move Camera\n"
-	display_text += "Wheel - Zoom In / Out\n"
-	display_text += "Left Click - Switch Camera\n"
+	display_text += "%s - Move Camera\n" % move_hint
+	display_text += "%s - Zoom In / Out\n" % zoom_hint
+	display_text += "%s - Switch Camera\n" % switch_hint
 	display_text += "Cameras Connected: %d" % total_cams
 
 	tutorial_label.text = display_text
@@ -383,6 +424,7 @@ func _on_interacted(body: Node) -> void:
 	_update_timer = 0.0
 	_idle_timer = 0.0
 
+	_update_tutorial_text()
 	if is_instance_valid(tutorial_label):
 		tutorial_label.visible = true
 

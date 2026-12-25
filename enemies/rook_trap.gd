@@ -6,6 +6,9 @@ extends Node3D
 ## Defines sequential operational phases of moving trap body.
 enum State { IDLE, ATTACKING, RETURNING }
 
+## Shared archetype material used to request track variants from [MaterialCache].
+static var _track_archetype_material: StandardMaterial3D = null
+
 ## Speed in meters per second during forward attack rush.
 @export var attack_speed: float = 25.0
 
@@ -133,20 +136,27 @@ func _check_immediate_overlap() -> void:
 		_on_player_hitbox_body_entered(body)
 
 
+## Returns the shared archetype [StandardMaterial3D] used for caching track materials.
+static func _get_track_archetype_material() -> StandardMaterial3D:
+	if not is_instance_valid(_track_archetype_material):
+		_track_archetype_material = StandardMaterial3D.new()
+		_track_archetype_material.resource_name = "RookTrapTrackArchetype"
+		_track_archetype_material.albedo_color = Color.BLACK
+		_track_archetype_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return _track_archetype_material
+
+
 ## Generates flat track meshes using [method MathUtils.get_midpoint].
 func _draw_path_lines() -> void:
 	print("RookTrap: _draw_path_lines() building track meshes.")
 	if not is_instance_valid(path_lines_container):
 		return
 
-	Utilities.clear_children(path_lines_container)
-
-	var base_mat: StandardMaterial3D = StandardMaterial3D.new()
-	base_mat.albedo_color = Color.BLACK
-	base_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
+	var base_mat: StandardMaterial3D = _get_track_archetype_material()
 	var raw_mat: Material = MaterialCache.get_variant(base_mat, "black_track")
 	var cached_mat: StandardMaterial3D = raw_mat if raw_mat is StandardMaterial3D else null
+
+	Utilities.clear_children(path_lines_container)
 
 	for marker: Marker3D in markers:
 		if not is_instance_valid(marker):

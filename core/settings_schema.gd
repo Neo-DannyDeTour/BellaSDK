@@ -24,6 +24,12 @@ const SECTION_AUDIO: String = "Audio"
 const SECTION_VISION_ASSIST: String = "VisionAssist"
 
 # --------------------------------------
+# DISPLAY & TYPOGRAPHY KEYS
+# --------------------------------------
+## Key for global typography font override index (canonical section: Settings).
+const KEY_FONT_MODE: String = "font_mode"
+
+# --------------------------------------
 # MOVEMENT & CONTROLS KEYS
 # --------------------------------------
 ## Key for toggle-crouch behavior (canonical section: Accessibility).
@@ -52,6 +58,9 @@ const KEY_INFINITE_AMMO: String = "infinite_ammo"
 
 ## Key for Text-to-Speech narration toggle (canonical section: Accessibility).
 const KEY_TTS_ENABLED: String = "tts_enabled"
+
+## Key for High Contrast UI and post-process overlay toggle (canonical section: Accessibility).
+const KEY_HIGH_CONTRAST_UI: String = "high_contrast_ui"
 
 # --------------------------------------
 # AUDIO KEYS
@@ -223,6 +232,9 @@ const VISION_GROUP_DEFAULT_COLORS: Dictionary[String, int] = {
 # --------------------------------------
 # CANONICAL DEFAULTS
 # --------------------------------------
+## Default value for [constant KEY_FONT_MODE] (0 = Kramola).
+const DEFAULT_FONT_MODE: int = 0
+
 ## Default value for [constant KEY_TOGGLE_CROUCH].
 const DEFAULT_TOGGLE_CROUCH: bool = false
 
@@ -249,6 +261,9 @@ const DEFAULT_INFINITE_AMMO: bool = false
 
 ## Default value for [constant KEY_TTS_ENABLED].
 const DEFAULT_TTS_ENABLED: bool = false
+
+## Default value for [constant KEY_HIGH_CONTRAST_UI].
+const DEFAULT_HIGH_CONTRAST_UI: bool = false
 
 ## Default linear percentage volume for all audio buses.
 const DEFAULT_AUDIO_VOLUME: float = 100.0
@@ -422,6 +437,9 @@ static func _ensure_definitions_built() -> void:
 	if not _definitions_cache.is_empty():
 		return
 
+	# Display & Typography
+	_register(SECTION_SETTINGS, KEY_FONT_MODE, DEFAULT_FONT_MODE, TYPE_INT)
+
 	# Movement & Controls
 	_register(SECTION_ACCESSIBILITY, KEY_TOGGLE_CROUCH, DEFAULT_TOGGLE_CROUCH, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_TOGGLE_SPRINT, DEFAULT_TOGGLE_SPRINT, TYPE_BOOL)
@@ -432,6 +450,7 @@ static func _ensure_definitions_built() -> void:
 	_register(SECTION_ACCESSIBILITY, KEY_INFINITE_SWIM, DEFAULT_INFINITE_SWIM, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_INFINITE_AMMO, DEFAULT_INFINITE_AMMO, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_TTS_ENABLED, DEFAULT_TTS_ENABLED, TYPE_BOOL)
+	_register(SECTION_ACCESSIBILITY, KEY_HIGH_CONTRAST_UI, DEFAULT_HIGH_CONTRAST_UI, TYPE_BOOL)
 	_register(SECTION_CONTROLS, KEY_INVERT_Y, DEFAULT_INVERT_Y, TYPE_BOOL)
 	_register(SECTION_CONTROLS, KEY_MOUSE_SENSITIVITY, DEFAULT_MOUSE_SENSITIVITY, TYPE_FLOAT)
 

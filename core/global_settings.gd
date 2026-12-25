@@ -154,10 +154,12 @@ func _notification(what: int) -> void:
 		_handle_focus_in()
 
 
-## Ensures weapon slot and debug chord bindings exist in [InputMap].
+## Ensures weapon slot, save hotkey, debug chord, and default hold bindings exist in [InputMap].
 func ensure_default_actions() -> void:
 	_ensure_default_weapon_actions()
+	_ensure_default_save_actions()
 	_ensure_default_debug_chord_actions()
+	_ensure_default_hold_action_metadata()
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
 
@@ -473,10 +475,17 @@ func _apply_boot_settings() -> void:
 	SettingsBootApplier.apply_audio_settings(config)
 
 	if is_instance_valid(Events):
-		var saved_font_idx: int = get_setting_int("Settings", "font_mode", 0)
+		var saved_font_idx: int = get_setting_int(
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FONT_MODE,
+			SettingsSchema.DEFAULT_FONT_MODE
+		)
 		if saved_font_idx >= 0 and saved_font_idx < FONT_REGISTRY.size():
 			var font_id: String = str(FONT_REGISTRY[saved_font_idx].get("id", ""))
 			Events.font_changed.emit(font_id)
+
+		var saved_font_scale: float = get_setting_float("Settings", "font_scale", 1.0)
+		Events.font_scale_changed.emit(saved_font_scale)
 
 		var saved_cb: int = get_setting_int("Settings", "colorblind_mode", 0)
 		Events.colorblind_mode_changed.emit(saved_cb)
@@ -520,6 +529,7 @@ func _apply_boot_settings() -> void:
 		)
 		Events.aim_assist_mode_changed.emit(assist_mode)
 
+		SettingsBootApplier.apply_high_contrast(config, Events)
 		SettingsBootApplier.apply_vision_assist(config, Events)
 
 
@@ -696,6 +706,24 @@ func _ensure_default_weapon_actions() -> void:
 				InputMap.action_add_event(action, joy_ev)
 
 
+## Ensures default quicksave (F6) and quickload (F9) actions exist in [InputMap].
+func _ensure_default_save_actions() -> void:
+	print("System: Registering default quicksave/quickload actions.")
+	var save_defaults: Dictionary[String, Key] = {
+		"quicksave": KEY_F6,
+		"quickload": KEY_F9,
+	}
+	for action: String in save_defaults:
+		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
+			if not InputMap.has_action(action):
+				InputMap.add_action(action)
+			var key_ev: InputEventKey = InputEventKey.new()
+			var key_val: Key = save_defaults[action]
+			key_ev.keycode = key_val
+			key_ev.physical_keycode = key_val
+			InputMap.action_add_event(action, key_ev)
+
+
 ## Ensures default Tilde + 1..9 ordered chord actions exist in [InputMap].
 func _ensure_default_debug_chord_actions() -> void:
 	print("System: Registering default debug chord actions.")
@@ -717,3 +745,14 @@ func _ensure_default_debug_chord_actions() -> void:
 			key_ev.set_meta("gesture", "ordered_chord")
 			key_ev.set_meta("chord_keys", chord_seq.duplicate())
 			InputMap.action_add_event(action, key_ev)
+
+
+## Ensures default hold-only actions carry explicit "hold" gesture metadata when untagged.
+func _ensure_default_hold_action_metadata() -> void:
+	var default_hold_actions: Array[StringName] = [&"describe_surroundings"]
+	for action: StringName in default_hold_actions:
+		if not InputMap.has_action(action):
+			continue
+		for bound_event: InputEvent in InputMap.action_get_events(action):
+			if not bound_event.has_meta("gesture"):
+				bound_event.set_meta("gesture", "hold")

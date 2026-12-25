@@ -62,3 +62,103 @@ func test_on_font_changed() -> void:
 	print("Testing Events._on_font_changed()")
 	_events_instance._on_font_changed("default")
 	assert_true(true, "Font changed without errors")
+
+
+## Verifies font_scale_changed scales all 12 UI_FONT_TYPES and RichTextLabel size keys.
+func test_font_scale_scales_all_ui_types_and_rich_text_keys() -> void:
+	_events_instance.font_scale_changed.emit(1.5)
+	assert_almost_eq(_events_instance.current_font_scale, 1.5, 0.001)
+
+	var project_theme: Theme = ThemeDB.get_project_theme()
+	assert_not_null(project_theme, "Project theme should be available.")
+	assert_eq(project_theme.default_font_size, roundi(16.0 * 1.5))
+
+	for type_name: StringName in _events_instance.UI_FONT_TYPES:
+		var base_size: int = _events_instance.BASE_FONT_SIZES.get(type_name, 16)
+		var expected_size: int = roundi(float(base_size) * 1.5)
+		assert_eq(
+			project_theme.get_font_size("font_size", type_name),
+			expected_size,
+			"Theme font_size should scale for " + String(type_name)
+		)
+
+	for rt_key: StringName in _events_instance.RICH_TEXT_FONT_SIZE_KEYS:
+		assert_eq(
+			project_theme.get_font_size(rt_key, &"RichTextLabel"),
+			roundi(16.0 * 1.5),
+			"RichTextLabel theme key should scale: " + String(rt_key)
+		)
+
+	_events_instance.font_scale_changed.emit(1.0)
+
+
+## Verifies out-of-range and corrupt scale factors are clamped to [0.75, 2.0].
+func test_font_scale_clamps_out_of_range_values() -> void:
+	_events_instance.font_scale_changed.emit(0.0)
+	assert_almost_eq(_events_instance.current_font_scale, 0.75, 0.001)
+	var project_theme: Theme = ThemeDB.get_project_theme()
+	assert_gte(project_theme.default_font_size, 1)
+
+	_events_instance.font_scale_changed.emit(-2.5)
+	assert_almost_eq(_events_instance.current_font_scale, 0.75, 0.001)
+
+	_events_instance.font_scale_changed.emit(5.0)
+	assert_almost_eq(_events_instance.current_font_scale, 2.0, 0.001)
+	assert_eq(project_theme.default_font_size, roundi(16.0 * 2.0))
+
+	_events_instance.font_scale_changed.emit(1.0)
+
+
+## Verifies explicit theme_override_font_sizes scale without compounding on repeated updates.
+func test_explicit_font_size_overrides_do_not_compound() -> void:
+	var label: Label = Label.new()
+	label.add_theme_font_size_override(&"font_size", 32)
+	add_child_autofree(label)
+
+	var rich_label: RichTextLabel = RichTextLabel.new()
+	rich_label.add_theme_font_size_override(&"normal_font_size", 64)
+	add_child_autofree(rich_label)
+
+	_events_instance.font_scale_changed.emit(1.5)
+	assert_eq(label.get_theme_font_size(&"font_size"), 48)
+	assert_eq(rich_label.get_theme_font_size(&"normal_font_size"), 96)
+
+	_events_instance.font_scale_changed.emit(1.5)
+	assert_eq(label.get_theme_font_size(&"font_size"), 48, "Repeated scaling must not compound.")
+	assert_eq(
+		rich_label.get_theme_font_size(&"normal_font_size"),
+		96,
+		"Repeated RichTextLabel scaling must not compound."
+	)
+
+	_events_instance.font_scale_changed.emit(2.0)
+	assert_eq(label.get_theme_font_size(&"font_size"), 64)
+	assert_eq(rich_label.get_theme_font_size(&"normal_font_size"), 128)
+
+	var late_label: Label = Label.new()
+	late_label.add_theme_font_size_override(&"font_size", 20)
+	add_child_autofree(late_label)
+	assert_eq(
+		late_label.get_theme_font_size(&"font_size"),
+		40,
+		"Newly added control should scale immediately via node_added."
+	)
+
+	_events_instance.font_scale_changed.emit(1.0)
+	assert_eq(label.get_theme_font_size(&"font_size"), 32)
+	assert_eq(rich_label.get_theme_font_size(&"normal_font_size"), 64)
+	assert_eq(late_label.get_theme_font_size(&"font_size"), 20)
+
+
+## Verifies switching fonts preserves current_font_scale on root_window.theme.
+func test_font_changed_preserves_current_font_scale_on_root_theme() -> void:
+	_events_instance.font_scale_changed.emit(1.5)
+	_events_instance._on_font_changed("default")
+
+	var root_theme: Theme = get_tree().root.theme
+	assert_not_null(root_theme)
+	assert_eq(root_theme.default_font_size, roundi(16.0 * 1.5))
+	assert_eq(root_theme.get_font_size("font_size", &"TabBar"), roundi(16.0 * 1.5))
+	assert_eq(root_theme.get_font_size(&"normal_font_size", &"RichTextLabel"), roundi(16.0 * 1.5))
+
+	_events_instance.font_scale_changed.emit(1.0)
