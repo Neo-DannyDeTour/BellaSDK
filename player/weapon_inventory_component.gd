@@ -14,8 +14,17 @@ const SLOT_ACTIONS: Array[StringName] = [
 ## Action name for quick swapping to previous weapon slot.
 const LAST_WEAPON_ACTION: StringName = &"last_weapon"
 
+## Action name for cycling forward to the next occupied weapon slot.
+const WEAPON_NEXT_ACTION: StringName = &"weapon_next"
+
+## Action name for cycling backward to the previous occupied weapon slot.
+const WEAPON_PREV_ACTION: StringName = &"weapon_prev"
+
 ## Total number of available weapon inventory slots.
 const MAX_SLOT_COUNT: int = 5
+
+## Auto-dismiss timeout in seconds for pending slot preview when fast switch is off.
+const PENDING_PREVIEW_TIMEOUT: float = 2.5
 
 ## Scene group identifier enabling O(1) weapon inventory discovery.
 const GROUP_WEAPON_INVENTORY: StringName = &"weapon_inventory"
@@ -29,8 +38,26 @@ var current_slot_index: int = -1
 ## Index of previously equipped slot for fast swapping.
 var previous_slot_index: int = -1
 
+## Index of pending preview slot when [member fast_weapon_switch] is disabled (-1 when inactive).
+var pending_slot_index: int = -1
+
+## When true, cycling or pressing slot keys equips immediately; when false, previews until confirm.
+var fast_weapon_switch: bool = true
+
 ## Controls whether the currently equipped weapon is permitted to fire.
 var can_fire: bool = true
+
+## Remaining time in seconds before an unconfirmed pending slot preview auto-cancels.
+var _pending_preview_timer: float = 0.0
+
+## Cached flag tracking whether noclip or flight mode is active.
+var _is_noclip_active: bool = false
+
+## Cached flag tracking whether a readable note overlay is currently open.
+var _is_note_open: bool = false
+
+## Cached flag tracking whether the developer console overlay is currently open.
+var _is_console_open: bool = false
 
 ## Reference to the [member weapon_holder] 3D socket node.
 @export var weapon_holder: Node3D
@@ -43,17 +70,58 @@ var can_fire: bool = true
 func _ready() -> void:
 	print("WeaponInventoryComponent: _ready() called. Initializing inventory.")
 	add_to_group(GROUP_WEAPON_INVENTORY)
+	_load_fast_switch_setting()
+	_connect_global_listeners()
 	_scan_existing_weapons()
+	_emit_slots_updated(false)
 
 
-## Polls gesture manager for slot swaps and quick swap requests each frame.
-func _process(_delta: float) -> void:
+## Disconnects global settings and event listeners on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(Events):
+		if Events.weapon_ammo_changed.is_connected(_on_weapon_ammo_changed):
+			Events.weapon_ammo_changed.disconnect(_on_weapon_ammo_changed)
+		if Events.noclip_toggled.is_connected(_on_noclip_toggled):
+			Events.noclip_toggled.disconnect(_on_noclip_toggled)
+		if Events.flight_mode_toggled.is_connected(_on_noclip_toggled):
+			Events.flight_mode_toggled.disconnect(_on_noclip_toggled)
+		if Events.note_opened.is_connected(_on_note_opened):
+			Events.note_opened.disconnect(_on_note_opened)
+		if Events.note_closed.is_connected(_on_note_closed):
+			Events.note_closed.disconnect(_on_note_closed)
+		if Events.console_toggled.is_connected(_on_console_toggled):
+			Events.console_toggled.disconnect(_on_console_toggled)
+
+
+## Polls gesture manager for slot swaps, scroll cycling, and preview timeouts each frame.
+func _process(delta: float) -> void:
+	if pending_slot_index != -1:
+		_pending_preview_timer -= delta
+		if _pending_preview_timer <= 0.0:
+			cancel_pending_slot()
+
+	if is_weapon_cycling_blocked():
+		GestureInputManager.consume_buffered_action(WEAPON_NEXT_ACTION)
+		GestureInputManager.consume_buffered_action(WEAPON_PREV_ACTION)
+		return
+
 	for i: int in range(MAX_SLOT_COUNT):
 		var action_name: StringName = SLOT_ACTIONS[i]
 		if GestureInputManager.consume_buffered_action(action_name):
 			print("WeaponInventoryComponent: Swapping via gesture to slot ", i + 1)
-			select_slot(i)
+			request_slot_selection(i)
 			return
+
+	if GestureInputManager.consume_buffered_action(WEAPON_NEXT_ACTION):
+		select_next_weapon()
+		return
+
+	if GestureInputManager.consume_buffered_action(WEAPON_PREV_ACTION):
+		select_prev_weapon()
+		return
 
 	if GestureInputManager.consume_buffered_action(LAST_WEAPON_ACTION):
 		print("WeaponInventoryComponent: Swapping to last weapon via gesture.")
@@ -113,6 +181,7 @@ func select_slot(index: int) -> void:
 		print("WeaponInventoryComponent: Slot ", index + 1, " is empty.")
 		return
 	if current_slot_index == index:
+		_clear_pending_preview_silent()
 		var current_gun: Node3D = slots[current_slot_index]
 		var current_tag_val: Variant = current_gun.get("weapon_tag")
 		var current_tag: String = (
@@ -122,6 +191,7 @@ func select_slot(index: int) -> void:
 			Events.active_weapon_changed.emit(current_tag)
 		if current_gun.has_method("sync_ammo_ui"):
 			current_gun.call("sync_ammo_ui")
+		_emit_slots_updated(true)
 		return
 
 	print("WeaponInventoryComponent: Switching to slot ", index + 1)
@@ -134,6 +204,7 @@ func select_slot(index: int) -> void:
 	if index < 0 or index >= slots.size() or slots[index] == null:
 		return
 
+	_clear_pending_preview_silent()
 	current_slot_index = index
 
 	for i: int in range(slots.size()):
@@ -153,6 +224,163 @@ func select_slot(index: int) -> void:
 		Events.active_weapon_changed.emit(active_tag)
 	if active_gun.has_method("sync_ammo_ui"):
 		active_gun.call("sync_ammo_ui")
+	_emit_slots_updated(true)
+
+
+## Routes a player slot hotkey through immediate equip or pending preview based on fast-switch mode.
+func request_slot_selection(index: int) -> void:
+	if index < 0 or index >= slots.size() or not is_instance_valid(slots[index]):
+		return
+	if fast_weapon_switch:
+		select_slot(index)
+	else:
+		set_pending_slot(index)
+
+
+## Cycles forward to the next occupied slot, wrapping around and skipping empty slots.
+func select_next_weapon() -> void:
+	_cycle_occupied_slot(1)
+
+
+## Cycles backward to the previous occupied slot, wrapping around and skipping empty slots.
+func select_prev_weapon() -> void:
+	_cycle_occupied_slot(-1)
+
+
+## Returns true if a pending preview slot is currently awaiting confirmation.
+func has_pending_slot() -> bool:
+	return pending_slot_index != -1
+
+
+## Sets [member pending_slot_index] for preview-then-confirm selection and starts timeout.
+func set_pending_slot(index: int) -> void:
+	if index < 0 or index >= slots.size() or not is_instance_valid(slots[index]):
+		return
+	pending_slot_index = index
+	_pending_preview_timer = PENDING_PREVIEW_TIMEOUT
+	var weapon: Node3D = slots[index]
+	var tag: String = _get_weapon_tag(weapon)
+	if is_instance_valid(Events):
+		Events.weapon_slot_preview_changed.emit(pending_slot_index, tag)
+	_emit_slots_updated(true)
+
+
+## Equips the currently pending preview slot and clears preview state. Returns true if confirmed.
+func confirm_pending_slot() -> bool:
+	if pending_slot_index == -1:
+		return false
+	var target: int = pending_slot_index
+	pending_slot_index = -1
+	_pending_preview_timer = 0.0
+	if is_instance_valid(Events):
+		Events.weapon_slot_preview_changed.emit(-1, "")
+	if target >= 0 and target < slots.size() and is_instance_valid(slots[target]):
+		select_slot(target)
+		return true
+	_emit_slots_updated(false)
+	return false
+
+
+## Cancels any active pending preview slot without changing the equipped weapon.
+func cancel_pending_slot() -> bool:
+	if pending_slot_index == -1:
+		return false
+	pending_slot_index = -1
+	_pending_preview_timer = 0.0
+	if is_instance_valid(Events):
+		Events.weapon_slot_preview_changed.emit(-1, "")
+	_emit_slots_updated(false)
+	return true
+
+
+## Returns a structured 5-slot snapshot for [WeaponSlotHUD] and diagnostics.
+func get_slots_snapshot() -> Array[Dictionary]:
+	var snapshot: Array[Dictionary] = []
+	for i: int in range(MAX_SLOT_COUNT):
+		var weapon: Node3D = slots[i]
+		var occupied: bool = is_instance_valid(weapon)
+		var entry: Dictionary = {
+			"index": i,
+			"slot_number": i + 1,
+			"occupied": occupied,
+			"weapon_id": _get_weapon_tag(weapon) if occupied else "",
+			"current_ammo": 0,
+			"reserve_ammo": 0,
+			"capacity": 0,
+			"uses_ammo": false,
+		}
+		if occupied:
+			var cur_val: Variant = weapon.get("current_ammo")
+			var res_val: Variant = weapon.get("reserve_ammo")
+			var cap_val: Variant = weapon.get("ammo_capacity")
+			var max_val: Variant = weapon.get("max_ammo")
+			var uses_ammo: bool = cur_val != null or cap_val != null or max_val != null
+			entry["uses_ammo"] = uses_ammo
+			if cur_val is int:
+				entry["current_ammo"] = cur_val
+			elif cur_val is float:
+				entry["current_ammo"] = int(cur_val)
+			if res_val is int:
+				entry["reserve_ammo"] = res_val
+			elif res_val is float:
+				entry["reserve_ammo"] = int(res_val)
+			if cap_val is int:
+				entry["capacity"] = cap_val
+			elif cap_val is float:
+				entry["capacity"] = int(cap_val)
+			elif max_val is int:
+				entry["capacity"] = max_val
+			elif max_val is float:
+				entry["capacity"] = int(max_val)
+		snapshot.append(entry)
+	return snapshot
+
+
+## Returns true when modal tools, menus, console, noclip, or freecam should block scroll cycling.
+func is_weapon_cycling_blocked() -> bool:
+	if _is_noclip_active or _is_note_open or _is_console_open:
+		return true
+
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree):
+		return false
+	if tree.paused:
+		return true
+
+	var console_node: Node = tree.root.get_node_or_null("InGameConsole")
+	if is_instance_valid(console_node) and console_node is CanvasLayer:
+		var console_layer: CanvasLayer = console_node as CanvasLayer
+		if console_layer.visible:
+			return true
+
+	var player_node: Node = NodeQuery.find_ancestor_in_group(self, &"player")
+	if is_instance_valid(player_node):
+		var sys_menu: Variant = player_node.get(&"system_menu")
+		if sys_menu is Node and is_instance_valid(sys_menu):
+			var menu_node: Node = sys_menu as Node
+			if (
+				menu_node.get(&"is_paused") == true
+				or menu_node.get(&"is_menu_open") == true
+				or menu_node.get(&"flying") == true
+			):
+				return true
+
+	if not tree.get_nodes_in_group(&"freecam").is_empty():
+		return true
+
+	for reader: Node in tree.get_nodes_in_group(&"note_reader"):
+		if is_instance_valid(reader) and reader.get(&"_is_reading") == true:
+			return true
+
+	for glass: Node in tree.get_nodes_in_group(&"magnifying_glass_ui"):
+		if is_instance_valid(glass) and glass.get(&"_is_active") == true:
+			return true
+
+	for cctv: Node in tree.get_nodes_in_group(&"cctv_controller"):
+		if is_instance_valid(cctv) and cctv.get(&"is_controlling") == true:
+			return true
+
+	return false
 
 
 ## Swaps directly back to previously equipped weapon slot.
@@ -234,6 +462,8 @@ func add_ammo(target_ammo_type: StringName, amount: int) -> bool:
 
 	if is_instance_valid(Events):
 		Events.ammo_collected.emit(target_ammo_type, amount)
+	if applied:
+		_emit_slots_updated(false)
 	return applied
 
 
@@ -244,12 +474,15 @@ func clear_slot(index: int) -> void:
 	var weapon: Node3D = slots[index]
 	slots[index] = null
 	print("WeaponInventoryComponent: Cleared slot ", index + 1)
+	if pending_slot_index == index:
+		_clear_pending_preview_silent()
 	if current_slot_index == index:
 		current_slot_index = -1
 		if is_instance_valid(weapon):
 			weapon.visible = false
 			weapon.set_process(false)
 			weapon.set_physics_process(false)
+	_emit_slots_updated(_count_occupied_slots() > 0)
 
 
 ## Unregisters [param weapon] from its assigned inventory slot.
@@ -273,3 +506,124 @@ func quick_throw_grenade() -> bool:
 				print("WeaponInventoryComponent: Quick-throwing grenade: ", throwable.weapon_tag)
 				return throwable.shoot(camera)
 	return false
+
+
+## Steps forward or backward across occupied slots, wrapping around and skipping empty slots.
+func _cycle_occupied_slot(direction: int) -> void:
+	if _count_occupied_slots() <= 1:
+		return
+
+	var origin: int = pending_slot_index if pending_slot_index != -1 else current_slot_index
+	if origin < 0 or origin >= MAX_SLOT_COUNT:
+		origin = 0 if direction > 0 else MAX_SLOT_COUNT - 1
+
+	for offset: int in range(1, MAX_SLOT_COUNT + 1):
+		var candidate: int = posmod(origin + direction * offset, MAX_SLOT_COUNT)
+		if is_instance_valid(slots[candidate]):
+			if fast_weapon_switch:
+				select_slot(candidate)
+			else:
+				set_pending_slot(candidate)
+			return
+
+
+## Counts how many inventory slots currently hold a valid weapon instance.
+func _count_occupied_slots() -> int:
+	var count: int = 0
+	for weapon: Node3D in slots:
+		if is_instance_valid(weapon):
+			count += 1
+	return count
+
+
+## Resolves the string weapon identifier tag for [param weapon].
+func _get_weapon_tag(weapon: Node3D) -> String:
+	if not is_instance_valid(weapon):
+		return ""
+	var weapon_tag_val: Variant = weapon.get("weapon_tag")
+	return str(weapon_tag_val) if weapon_tag_val != null else String(weapon.name)
+
+
+## Clears pending preview state and notifies preview listeners without emitting a full snapshot.
+func _clear_pending_preview_silent() -> void:
+	if pending_slot_index == -1:
+		return
+	pending_slot_index = -1
+	_pending_preview_timer = 0.0
+	if is_instance_valid(Events):
+		Events.weapon_slot_preview_changed.emit(-1, "")
+
+
+## Broadcasts the current 5-slot snapshot to [signal Events.weapon_slots_updated].
+func _emit_slots_updated(show_hud: bool) -> void:
+	if is_instance_valid(Events) and Events.has_signal(&"weapon_slots_updated"):
+		Events.weapon_slots_updated.emit(
+			get_slots_snapshot(), current_slot_index, pending_slot_index, show_hud
+		)
+
+
+## Loads [member fast_weapon_switch] from [GlobalSettings].
+func _load_fast_switch_setting() -> void:
+	if is_instance_valid(GlobalSettings):
+		fast_weapon_switch = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_FAST_WEAPON_SWITCH,
+			SettingsSchema.DEFAULT_FAST_WEAPON_SWITCH
+		)
+
+
+## Connects global setting and modal state listeners.
+func _connect_global_listeners() -> void:
+	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	if is_instance_valid(Events):
+		if not Events.weapon_ammo_changed.is_connected(_on_weapon_ammo_changed):
+			Events.weapon_ammo_changed.connect(_on_weapon_ammo_changed)
+		if not Events.noclip_toggled.is_connected(_on_noclip_toggled):
+			Events.noclip_toggled.connect(_on_noclip_toggled)
+		if not Events.flight_mode_toggled.is_connected(_on_noclip_toggled):
+			Events.flight_mode_toggled.connect(_on_noclip_toggled)
+		if not Events.note_opened.is_connected(_on_note_opened):
+			Events.note_opened.connect(_on_note_opened)
+		if not Events.note_closed.is_connected(_on_note_closed):
+			Events.note_closed.connect(_on_note_closed)
+		if not Events.console_toggled.is_connected(_on_console_toggled):
+			Events.console_toggled.connect(_on_console_toggled)
+
+
+## Synchronizes [member fast_weapon_switch] when toggled in [GameplayPanel].
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if (
+		section == SettingsSchema.SECTION_GAMEPLAY
+		and key == SettingsSchema.KEY_FAST_WEAPON_SWITCH
+		and value is bool
+	):
+		fast_weapon_switch = value as bool
+		if fast_weapon_switch and pending_slot_index != -1:
+			cancel_pending_slot()
+
+
+## Refreshes HUD slot ammo bars when active weapon ammo updates without forcing strip reveal.
+func _on_weapon_ammo_changed(_current: int, _reserve: int, _capacity: int) -> void:
+	_emit_slots_updated(false)
+
+
+## Tracks noclip or flight mode toggles to block scroll cycling.
+func _on_noclip_toggled(is_active: bool) -> void:
+	_is_noclip_active = is_active
+
+
+## Tracks note reader open state to block scroll cycling.
+func _on_note_opened(_note_text: String) -> void:
+	_is_note_open = true
+
+
+## Tracks note reader close state to restore scroll cycling.
+func _on_note_closed() -> void:
+	_is_note_open = false
+
+
+## Tracks developer console open state to block scroll cycling.
+func _on_console_toggled(is_open: bool) -> void:
+	_is_console_open = is_open

@@ -7,7 +7,7 @@ instance uniform float shockwave_scale : hint_range(0.5, 12.0) = 5.5;
 
 uniform float refraction_strength : hint_range(0.0, 0.15) = 0.045;
 uniform vec4 shockwave_tint : source_color = vec4(0.92, 0.95, 1.0, 1.0);
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 
 void vertex() {
 	float current_radius = mix(0.25, shockwave_scale, shockwave_progress);

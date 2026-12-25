@@ -1,6 +1,11 @@
 [gd_resource type="Theme" format=3 uid="uid://c2y5wbxwkb3fp"]
 
 [ext_resource type="FontFile" uid="uid://dg3xyu4f8ta7g" path="res://assets/fonts/kramola/Kramola.otf" id="1_470mv"]
+[ext_resource type="FontFile" uid="uid://c3n5hqtguc0u" path="res://assets/fonts/opendyslexic-0.92/OpenDyslexic-Regular.otf" id="2_fallback"]
+
+[sub_resource type="FontVariation" id="FontVariation_default"]
+base_font = ExtResource("1_470mv")
+fallbacks = [ExtResource("2_fallback")]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_focus"]
 bg_color = Color(0.18, 0.07, 0.07, 0.35)
@@ -68,7 +73,7 @@ shadow_color = Color(0.95, 0.2, 0.18, 0.6)
 shadow_size = 4
 
 [resource]
-default_font = ExtResource("1_470mv")
+default_font = SubResource("FontVariation_default")
 Button/styles/focus = SubResource("StyleBoxFlat_button_focus")
 CheckButton/styles/focus = SubResource("StyleBoxFlat_button_focus")
 HSlider/styles/focus = SubResource("StyleBoxFlat_button_focus")

@@ -10,6 +10,8 @@
 [ext_resource type="PackedScene" uid="uid://duhfa76y4aubr" path="res://assets/VisTEST/2. Modular_Models/Columns/column.tscn" id="5_pv7r2"]
 [ext_resource type="PackedScene" uid="uid://q2hchnwur7h3" path="res://assets/VisTEST/2. Modular_Models/Props/wood_beam.tscn" id="6_3fhxm"]
 [ext_resource type="PackedScene" uid="uid://d20g3seyhlaak" path="res://assets/models/subway_kit/tunnel/tunnel_vent_shaft_vsh_3m/tunnel_vent_shaft_vsh_3m.glb" id="8_0e7v5"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/csg_combiner_3d_2__table_90_deg__csg_box_3d_11.res" id="8_4c1dy"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/csg_combiner_3d_2__table_90_deg__csg_box_3d_12.res" id="9_lhqxh"]
 [ext_resource type="PackedScene" uid="uid://rwrkhcgtcnw4" path="res://interactables/note_item.tscn" id="13_5ne6t"]
 [ext_resource type="PackedScene" uid="uid://dxl3sg0aratwv" path="res://interactables/wall_generator.tscn" id="14_2hipw"]
 [ext_resource type="PackedScene" uid="uid://c18sv5y7e5d6h" path="res://assets/models/crimson_priestess/crimson_priestess.glb" id="14_777c3"]
@@ -21,19 +23,39 @@
 [ext_resource type="PackedScene" path="res://props/factory_workshop/warehouse_shelf.tscn" id="16_h033c"]
 [ext_resource type="PackedScene" uid="uid://5td8xr46tw16" path="res://props/silo_tower_kit/silo_tower_modular.tscn" id="17_h033c"]
 [ext_resource type="PackedScene" uid="uid://byp862qi7tgjd" path="res://assets/models/chain_link_fence_kit/fence_straight_4m_h1m.glb" id="17_wv43l"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_11.res" id="18_v3adf"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_25.res" id="19_xjbba"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_26.res" id="20_j1hjp"]
 [ext_resource type="PackedScene" path="res://interactables/floor_grate_door.tscn" id="20_w3vcm"]
 [ext_resource type="PackedScene" path="res://interactables/combination_lock_v2.tscn" id="20_wv43l"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_27.res" id="21_j3vbv"]
 [ext_resource type="Texture2D" uid="uid://bku2uhuifq78y" path="res://assets/textures/notes/note_pass_451.png" id="22_5gxxe"]
 [ext_resource type="PackedScene" path="res://assets/models/four_post_lift/four_post_lift.tscn" id="22_cc7lr"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_16.res" id="22_gx5s8"]
 [ext_resource type="PackedScene" path="res://props/garage_gate/garage_gate.tscn" id="23_mlskg"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d.res" id="23_thj7q"]
 [ext_resource type="PackedScene" uid="uid://bg1jqu73n4opa" path="res://assets/models/props/factory_yard/ramp_panel_02.glb" id="24_777c3"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_2.res" id="24_usotc"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_19.res" id="25_alb7y"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_20.res" id="26_beodq"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_21.res" id="27_strks"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_22.res" id="28_fgyho"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_23.res" id="29_xk3s5"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_30.res" id="30_8tnu4"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_31.res" id="31_elcs8"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_34.res" id="32_fx0ce"]
 [ext_resource type="PackedScene" path="res://interactables/pickable_noodle_cup.tscn" id="32_nsxex"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_33.res" id="33_3t5ec"]
 [ext_resource type="PackedScene" path="res://interactables/pickable_white_plate.tscn" id="33_c6p2k"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_32.res" id="34_a8naq"]
 [ext_resource type="PackedScene" path="res://props/boxes_covered_in_cloth/boxes_covered_in_cloth.tscn" id="34_vh38e"]
 [ext_resource type="PackedScene" path="res://interactables/pickable_old_mattress.tscn" id="35_1y7qr"]
 [ext_resource type="PackedScene" uid="uid://c8r5m2nqv7x1p" path="res://interactables/rope/climb_rope.tscn" id="35_ab5gl"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_28.res" id="35_fudj8"]
 [ext_resource type="PackedScene" uid="uid://bt2yp0m8wpona" path="res://triggers/event_sequence_trigger.tscn" id="36_1y7qr"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__tall_shelf.res" id="36_rjphf"]
 [ext_resource type="Script" uid="uid://cqxhxsogcj5qt" path="res://addons/detour_event_sequencer/event_step.gd" id="37_dhx0k"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_29.res" id="37_g4i8b"]
 [ext_resource type="PackedScene" uid="uid://dxjw4d5665amb" path="res://assets/models/silo_tower_kit/silo_x_bracing.glb" id="38_e5m0u"]
 [ext_resource type="PackedScene" uid="uid://drls2sv6fr0vo" path="res://interactables/drop_ladder.tscn" id="40_8tyvo"]
 [ext_resource type="PackedScene" path="res://enemies/shroud_mannequinn.tscn" id="41_6cv33"]
@@ -50,13 +72,20 @@
 [ext_resource type="PackedScene" path="res://interactables/hand_winch.tscn" id="45_winch"]
 [ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/tube_straight_4m.tscn" id="46_ukwfp"]
 [ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/tube_straight_2m.tscn" id="47_817v6"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_17.res" id="48_f346l"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_18.res" id="49_3cbhw"]
 [ext_resource type="PackedScene" uid="uid://cpqik4jrgsar7" path="res://assets/props/electro_box/electro_box.glb" id="49_6jcy6"]
 [ext_resource type="PackedScene" uid="uid://rracw43ijut4" path="res://assets/props/crates/wooden_crate.glb" id="50_07b4a"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_12.res" id="50_nnjem"]
 [ext_resource type="PackedScene" uid="uid://3mp66uvc56wu" path="res://assets/models/yellow_parking_lock/yellow_parking_lock.glb" id="51_ab5gl"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_13.res" id="51_djbu2"]
 [ext_resource type="PackedScene" uid="uid://c3yjg6y0k714l" path="res://assets/models/wooden_dresser/wooden_dresser.glb" id="52_74jfl"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_14.res" id="52_b0yjj"]
 [ext_resource type="PackedScene" uid="uid://ypdl1cvtweom" path="res://assets/models/water_tank/water_tank.glb" id="53_74jfl"]
 [ext_resource type="PackedScene" uid="uid://b0wj70648sm2h" path="res://assets/models/handrail_kit/handrail_corner_90.glb" id="53_cc7lr"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_24.res" id="53_v0f2j"]
 [ext_resource type="PackedScene" uid="uid://dhplvtgw64e21" path="res://assets/models/handrail_kit/handrail_crooked_2m.glb" id="54_mlskg"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_15.res" id="54_wb2gk"]
 [ext_resource type="PackedScene" uid="uid://ej1a4ja1nnnq" path="res://assets/models/handrail_kit/handrail_straight_2m.glb" id="55_777c3"]
 [ext_resource type="PackedScene" uid="uid://bksk67d86b2t4" path="res://assets/models/factory_shells/garage_shutter_4m.glb" id="57_dk1pw"]
 [ext_resource type="Texture2D" uid="uid://c64lkbo8ifyni" path="res://assets/decals/graffiti/graffiti_gasmask_alert_bw.png" id="58_dk1pw"]
@@ -77,6 +106,11 @@
 [ext_resource type="PackedScene" path="res://props/vent_kit/vent_straight_clean.tscn" id="78_3huhb"]
 [ext_resource type="PackedScene" path="res://props/vent_kit/vent_z_section_clean.tscn" id="79_hos5f"]
 [ext_resource type="PackedScene" path="res://props/vent_kit/vent_straight_side_pipes.tscn" id="81_ofcqd"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/garage_seq__csg_box_3d_12.res" id="94_sine2"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/garage_seq__csg_box_3d_14.res" id="95_eqebr"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/garage_seq__csg_box_3d_15.res" id="96_7cp6e"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/garage_seq__csg_box_3d_13.res" id="97_88min"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/garage_seq__csg_box_3d_11.res" id="98_3stxs"]
 [ext_resource type="PackedScene" path="res://props/bricked_doorway/bricked_doorway.tscn" id="121_chnb5"]
 [ext_resource type="PackedScene" path="res://prefabs/openings/door_frame_single_ar.tscn" id="124_d27h2"]
 [ext_resource type="PackedScene" path="res://interactables/destructible_glass.tscn" id="125_ek44r"]
@@ -91,40 +125,180 @@
 [ext_resource type="PackedScene" uid="uid://cdvgjdonukhng" path="res://interactables/keycard_lock.tscn" id="135_od78y"]
 [ext_resource type="PackedScene" uid="uid://b2bdv8shon0vx" path="res://assets/models/industrial_gothic_kit/tube_elbow_90.glb" id="140_m44ty"]
 [ext_resource type="PackedScene" uid="uid://26o5cyftndrs" path="res://assets/models/industrial_gothic_kit/tube_straight_2m.glb" id="141_mtx4v"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__vent.res" id="141_qagsy"]
 [ext_resource type="PackedScene" uid="uid://mcwwdsbcykhp" path="res://assets/models/industrial_gothic_kit/tube_straight_4m.glb" id="142_5j1yt"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__vent_col.res" id="142_rbyr4"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__vent_2.res" id="143_gyds0"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__vent_2_col.res" id="144_go0vv"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_8.res" id="145_kdafo"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_8_col.res" id="146_m254x"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_15.res" id="147_g547u"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_15_col.res" id="148_s3j5f"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_25.res" id="149_cfu67"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_25_col.res" id="150_i5yvr"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_19.res" id="151_jxh5b"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_19_col.res" id="152_kgudl"]
 [ext_resource type="PackedScene" path="res://environment/factory_shells/factory_stairs_4m.tscn" id="152_q7bus"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_31.res" id="153_iur5d"]
 [ext_resource type="PackedScene" uid="uid://wmyjhovjnea4" path="res://interactables/ladder.tscn" id="153_ksdkk"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_31_col.res" id="154_jsvn0"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_29.res" id="155_mknv2"]
 [ext_resource type="PackedScene" uid="uid://4m1edbr3oqv5" path="res://triggers/trigger_hint.tscn" id="155_twxvu"]
 [ext_resource type="PackedScene" path="res://props/construction/brick_stack.tscn" id="155_vuyt7"]
 [ext_resource type="PackedScene" path="res://props/construction/brick_palette_stack.tscn" id="156_27y3n"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_29_col.res" id="156_ynwc8"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_16.res" id="157_1erh3"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_16_col.res" id="158_0r52f"]
 [ext_resource type="PackedScene" path="res://environment/factory_shells/door_exit_frame.tscn" id="158_khq5w"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_28.res" id="159_nsrj5"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_28_col.res" id="160_x1bnr"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_27.res" id="161_qx0pv"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_27_col.res" id="162_go5a7"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34.res" id="163_gm8it"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_col.res" id="164_n58gp"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_upper.res" id="165_oonjj"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_upper_col.res" id="166_uj0ko"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_top_floor.res" id="167_afcha"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_top_floor_col.res" id="168_nbiii"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_top_floor_mid.res" id="169_k3gvl"]
 [ext_resource type="PackedScene" uid="uid://hgnw48m6sspe" path="res://assets/models/subway_kit/pipes_vent/vent_tunnel_fan_unit/vent_tunnel_fan_unit.glb" id="170_2g223"]
 [ext_resource type="PackedScene" uid="uid://d3ouxg1x5uxou" path="res://assets/models/subway_kit/electrical_equipment/control_panel_tall/control_panel_tall.glb" id="170_gobrp"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_top_floor_mid_col.res" id="170_h7u3m"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_top_floor_top.res" id="171_kb5ia"]
 [ext_resource type="PackedScene" uid="uid://cknp1sgb4bbsc" path="res://assets/models/subway_kit/pipes_vent/cistern_tank_industrial/cistern_tank_industrial.glb" id="171_xvq0f"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_34_top_floor_top_col.res" id="172_uvvx5"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35.res" id="173_8jcmt"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_col.res" id="174_nyyij"]
 [ext_resource type="PackedScene" path="res://props/toolbox/toolbox_portable.tscn" id="175_27p0a"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_upper.res" id="175_df0hq"]
 [ext_resource type="PackedScene" path="res://props/industrial_table/industrial_table.tscn" id="176_hy516"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_upper_col.res" id="176_skwny"]
 [ext_resource type="PackedScene" uid="uid://dikox6d0aonhb" path="res://assets/VisTEST/2. Modular_Models/Props/Computer.glb" id="177_2a032"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_top_floor.res" id="177_7hxb5"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_top_floor_col.res" id="178_6d3un"]
 [ext_resource type="PackedScene" uid="uid://j3sop5koms8a" path="res://assets/models/office_swivel_chair/office_swivel_chair.glb" id="178_hy516"]
 [ext_resource type="PackedScene" uid="uid://ciqd2hnrveuuk" path="res://environment/factory_shells/factory_roof_4m.tscn" id="179_2a032"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_top_floor_mid.res" id="179_t37g8"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_top_floor_mid_col.res" id="180_21e3e"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_top_floor_top.res" id="181_yep48"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_35_top_floor_top_col.res" id="182_8f26o"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_21.res" id="183_60ssn"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_21_col.res" id="184_ac1vw"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_21_mid.res" id="185_tiy3p"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_21_mid_col.res" id="186_id5l0"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_21_top.res" id="187_12p4c"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_21_top_col.res" id="188_lmo0u"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_22.res" id="189_gn4nk"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_22_col.res" id="190_3td1q"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_22_mid.res" id="191_w7wdk"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_22_mid_col.res" id="192_6vlmg"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_22_top.res" id="193_barr1"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_22_top_col.res" id="194_kmy0a"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_20.res" id="195_tv78c"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_20_col.res" id="196_j3df8"]
 [ext_resource type="Texture2D" uid="uid://doo8lpj4xlst5" path="res://assets/models/dynamic_metal_ladder/ladder_rail_1m_weathered_galvanized_steel_albedo.png" id="196_tu3s8"]
 [ext_resource type="Texture2D" uid="uid://dikkenbdcxcmx" path="res://assets/models/dynamic_metal_ladder/ladder_rail_1m_weathered_galvanized_steel_metallic-weathered_galvanized_steel_roughness.png" id="197_mtof4"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_20_mid.res" id="197_q4dg5"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_20_mid_col.res" id="198_pjfnj"]
 [ext_resource type="Texture2D" uid="uid://cfvusqem2fyld" path="res://assets/models/dynamic_metal_ladder/ladder_rail_1m_weathered_galvanized_steel_normal.png" id="198_qim3w"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_20_top.res" id="199_5jis7"]
 [ext_resource type="Texture2D" uid="uid://bdrqi2q2l4pt4" path="res://assets/models/dynamic_metal_ladder/ladder_rung_weathered_galvanized_steel_albedo.png" id="199_u5rqh"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_20_top_col.res" id="200_d4utd"]
 [ext_resource type="Texture2D" uid="uid://dwmqaq8twrrpm" path="res://assets/models/dynamic_metal_ladder/ladder_rung_weathered_galvanized_steel_metallic-weathered_galvanized_steel_roughness.png" id="200_iksat"]
 [ext_resource type="Texture2D" uid="uid://di1e78ghv16l1" path="res://assets/models/dynamic_metal_ladder/ladder_rung_weathered_galvanized_steel_normal.png" id="201_gitmd"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_23.res" id="201_l7ekj"]
 [ext_resource type="Texture2D" uid="uid://crdqkoh0ternl" path="res://assets/models/dynamic_metal_ladder/ladder_rung_rusted_steel_albedo.png" id="202_52wlj"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_23_col.res" id="202_yrv41"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_23_mid.res" id="203_eyn52"]
 [ext_resource type="Texture2D" uid="uid://yi68jxpqpc5h" path="res://assets/models/dynamic_metal_ladder/ladder_rung_rusted_steel_roughness.png" id="203_pkbjf"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_23_mid_col.res" id="204_2ihtr"]
 [ext_resource type="Texture2D" uid="uid://c7fxn3qmtjw6w" path="res://assets/models/dynamic_metal_ladder/ladder_rung_rusted_steel_normal.png" id="204_yng3c"]
 [ext_resource type="Texture2D" uid="uid://bdxueetkjdk5l" path="res://assets/models/dynamic_metal_ladder/ladder_bracket_weathered_galvanized_steel_albedo.png" id="205_ksmjd"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_23_top.res" id="205_l185l"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_23_top_col.res" id="206_dyrqy"]
 [ext_resource type="Texture2D" uid="uid://343yy0i4lema" path="res://assets/models/dynamic_metal_ladder/ladder_bracket_weathered_galvanized_steel_metallic-weathered_galvanized_steel_roughness.png" id="206_rhlee"]
 [ext_resource type="Texture2D" uid="uid://d3u4c8sbxlovv" path="res://assets/models/dynamic_metal_ladder/ladder_bracket_weathered_galvanized_steel_normal.png" id="207_s6jkx"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_24.res" id="207_w1ro6"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_24_col.res" id="208_o50yt"]
 [ext_resource type="Texture2D" uid="uid://d1kdah4ek6gg8" path="res://assets/models/dynamic_metal_ladder/ladder_bracket_rusted_steel_albedo.png" id="208_rveat"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_24_mid.res" id="209_enyky"]
 [ext_resource type="Texture2D" uid="uid://d2ay5501qdrxj" path="res://assets/models/dynamic_metal_ladder/ladder_bracket_rusted_steel_roughness.png" id="209_rtgl6"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_24_mid_col.res" id="210_eyvyq"]
 [ext_resource type="Texture2D" uid="uid://dfqcfhxgp57v4" path="res://assets/models/dynamic_metal_ladder/ladder_bracket_rusted_steel_normal.png" id="210_ucyb8"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_24_top.res" id="211_yd7sm"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_24_top_col.res" id="212_52f2p"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_17.res" id="213_sxvm5"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_17_col.res" id="214_51vog"]
 [ext_resource type="PackedScene" uid="uid://b3nwdm8dlk16p" path="res://triggers/trigger_look.tscn" id="214_mtof4"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_17_mid.res" id="215_7wp5r"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_17_mid_col.res" id="216_ekukt"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_17_top.res" id="217_a05ka"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_17_top_col.res" id="218_2tf0k"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_9.res" id="219_ehlck"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_9_col.res" id="220_50567"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_9_mid.res" id="221_nn175"]
 [ext_resource type="PackedScene" path="res://prefabs/primitives/prim_slab_4x2.tscn" id="222_qim3w"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_9_mid_col.res" id="222_y5d7x"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_9_top.res" id="223_ptwa3"]
 [ext_resource type="PackedScene" path="res://prefabs/primitives/prim_cube_2m.tscn" id="223_u5rqh"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_9_top_col.res" id="224_s6c1r"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_26.res" id="225_ak3i1"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_26_col.res" id="226_2c2lh"]
 [ext_resource type="PackedScene" uid="uid://cx575tcc1k6w8" path="res://assets/models/industrial_gothic_kit/fence_post_3m.glb" id="226_52wlj"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_26_mid.res" id="227_p576m"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_26_mid_col.res" id="228_5rxdq"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_26_top.res" id="229_dl70e"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_26_top_col.res" id="230_8oo2p"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_14.res" id="231_njars"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_14_col.res" id="232_4shu2"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_14_mid.res" id="233_ea8be"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_14_mid_col.res" id="234_exp55"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_14_top.res" id="235_8jevf"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_14_top_col.res" id="236_i72c6"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_7.res" id="237_h2xjf"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_7_col.res" id="238_wfqcc"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_7_mid.res" id="239_21oqj"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_7_mid_col.res" id="240_oy6jj"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_7_top.res" id="241_47v3q"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_7_top_col.res" id="242_3qn83"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_7_top_2.res" id="243_maix1"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_7_top_2_col.res" id="244_fsci1"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_18.res" id="245_86mwk"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_18_col.res" id="246_whrls"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_18_mid.res" id="247_y7p73"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_18_mid_col.res" id="248_wk65j"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_32.res" id="249_lxuo6"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_32_col.res" id="250_dlncq"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_32_mid.res" id="251_hd6ex"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_32_mid_col.res" id="252_hao52"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_33.res" id="253_g6ct7"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_33_col.res" id="254_ygpjo"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_30.res" id="255_1eyq6"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_30_col.res" id="256_0g2y7"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_30_top.res" id="257_vix45"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__csg_box_3d_30_top_col.res" id="258_tqmvq"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_north.res" id="259_d23sa"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_north_col.res" id="260_jqxny"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_north_mid.res" id="261_n5kp2"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_north_mid_col.res" id="262_17w86"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_north_top.res" id="263_pylb6"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_north_top_col.res" id="264_e22wu"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_sill.res" id="265_ax3mj"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_sill_col.res" id="266_48d7m"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_header.res" id="267_cxkth"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_header_col.res" id="268_fsy08"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__csg_box_3d_14.res" id="366_lkgtk"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/roof__recharger_seq__csg_box_3d_14_col.res" id="367_yacvl"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__old_stone_floor.res" id="368_d2d3o"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/roof__recharger_seq__old_stone_floor_col.res" id="369_vfpfm"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__wood.res" id="370_cof0s"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/roof__recharger_seq__wood_col.res" id="371_ehvlq"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__central_floor.res" id="383_n0h8n"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__csg_box_3d_2.res" id="384_0768u"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__csg_box_3d_3.res" id="385_pb6ot"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__csg_box_3d_4.res" id="386_dbly1"]
+[ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__arch_closed_corner_seal.res" id="388_5dtjb"]
+[ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/roof__recharger_seq__arch_closed_corner_seal_col.res" id="389_i6478"]
 [ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/arch_closed_deep.tscn" id="arch_closed_deep"]
 [ext_resource type="PackedScene" path="res://props/breakable_tall_crate/breakable_tall_crate.tscn" id="breakable_tall_crate"]
 [ext_resource type="PackedScene" path="res://props/breakable_vent/breakable_vent.tscn" id="breakable_vent_scene"]
@@ -166,11 +340,6 @@
 [ext_resource type="PackedScene" path="res://props/industrial_gothic_kit/gothic_rose_window_wall.tscn" id="gothic_rose_window_wall"]
 [ext_resource type="PackedScene" path="res://interactables/heavy_pickable_cabinet.tscn" id="heavy_pickable_cabinet"]
 [ext_resource type="PackedScene" path="res://environment/lethal_wall_fan.tscn" id="lethal_wall_fan"]
-[ext_resource type="Material" path="res://assets/materials/soviet_blue_dado_concrete/soviet_blue_dado_concrete.tres" id="mat_soviet_blue_dado"]
-[ext_resource type="Material" uid="uid://5n1h1qe3ugur" path="res://assets/materials/stone_wall_masonry/stone_wall_masonry.tres" id="mat_stone_wall_masonry"]
-[ext_resource type="Material" uid="uid://ddsnqob7l8st3" path="res://assets/materials/vertical_cinder_block/vertical_cinder_block.tres" id="mat_vertical_cinder_block"]
-[ext_resource type="Material" path="res://assets/materials/vertical_weathered_concrete/vertical_weathered_concrete.tres" id="mat_vertical_weathered_concrete"]
-[ext_resource type="Material" uid="uid://cu573tosng6d1" path="res://assets/materials/weathered_galvanized_steel/weathered_galvanized_steel.tres" id="mat_weathered_galvanized_steel"]
 [ext_resource type="PackedScene" path="res://interactables/metro_hermetic_gate.tscn" id="metro_hermetic_gate"]
 [ext_resource type="PackedScene" path="res://assets/models/industrial_gothic_kit/pillar_ribbed_4m.tscn" id="pillar_ribbed_4m"]
 [ext_resource type="PackedScene" path="res://props/silo_mep_kit/pipe_rack_curved_6m.tscn" id="pipe_c6"]
@@ -572,10 +741,6 @@ distance = 1.0
 angle_deg = 22.0
 fade_hold_duration = 2.0
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_trench_dark"]
-albedo_color = Color(0.06, 0.08, 0.07, 1)
-roughness = 0.92
-
 [sub_resource type="Curve3D" id="Curve3D_recharger_wire_1"]
 _data = {
 "points": PackedVector3Array(0, 0, 0, 0, 0, 0, 5.2631345, -9.120739, 7.7990294, 0, 0, 0, 0, 0, 0, 1.4707274, -7.200001, 10.040688, 0, 0, 0, 0, 0, 0, -0.21406358, -7.4208527, 11.05),
@@ -636,81 +801,20 @@ collision_layer = 4
 collision_mask = 0
 note_texture = ExtResource("22_5gxxe")
 
-[node name="CSGCombiner3D2" type="CSGCombiner3D" parent="." unique_id=1005519627]
+[node name="CSGCombiner3D2" type="Node3D" parent="." unique_id=527049694]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18522072, -13.008339, -17.191874)
-use_collision = true
-
-[node name="CSGBox3D12" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=915935017]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 10.480871, 0.94779587, -2.4140415)
-visible = false
-size = Vector3(8.920898, 0.25, 12.251709)
-
-[node name="CSGBox3D8" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=920896187]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.027838, -10.281477, -2.5278702)
-visible = false
-size = Vector3(10.228699, 0.25, 5.5)
 
 [node name="table_90deg" type="Node3D" parent="CSGCombiner3D2" unique_id=2100082665]
 
-[node name="CSGBox3D11" type="CSGBox3D" parent="CSGCombiner3D2/table_90deg" unique_id=1614955457]
+[node name="CSGBox3D11" type="MeshInstance3D" parent="CSGCombiner3D2/table_90deg" unique_id=209468979]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.163301, -9.441954, -4.814247)
 visible = false
-size = Vector3(3.099144, 0.25, 0.9272461)
+mesh = ExtResource("8_4c1dy")
 
-[node name="CSGBox3D12" type="CSGBox3D" parent="CSGCombiner3D2/table_90deg" unique_id=634740120]
+[node name="CSGBox3D12" type="MeshInstance3D" parent="CSGCombiner3D2/table_90deg" unique_id=76259453]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.229713, -9.441954, -4.029457)
 visible = false
-size = Vector3(1.9555779, 0.25, 2.4968262)
-
-[node name="CSGBox3D5" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=2076895644]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.952963, -7.832531, -3.1779785)
-visible = false
-size = Vector3(1.8095703, 4.8270874, 6.644043)
-
-[node name="CSGBox3D" type="CSGBox3D" parent="CSGCombiner3D2/CSGBox3D5" unique_id=2127010395]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 1.5236816, 0.32885742)
-operation = 2
-size = Vector3(2, 1.9526367, 6.342285)
-
-[node name="CSGBox3D9" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=60062697]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.245932, -8.698162, -0.47790527)
-visible = false
-size = Vector3(9.604492, 3.0958252, 1.2438965)
-
-[node name="CSGBox3D13" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=1564157557]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.245932, -7.7884636, 0.850996)
-visible = false
-size = Vector3(9.604492, 4.915222, 1.2438965)
-
-[node name="CSGBox3D10" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=1561007088]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.942465, -8.698162, -3.0031128)
-visible = false
-size = Vector3(0.9975586, 3.0958252, 6.2943115)
-
-[node name="CSGBox3D7" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=1614843651]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.689047, -6.5981407, -6)
-visible = false
-size = Vector3(8.718262, 2.5708923, 1)
-
-[node name="CSGBox3D11" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=961726749]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.689047, -5.621189, -3.0742798)
-visible = false
-size = Vector3(8.718262, 0.61698914, 6.8514404)
-
-[node name="CSGBox3D14" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=238359985]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.87908, -8.693203, -6)
-visible = false
-size = Vector3(2.3381958, 3.085907, 1)
-
-[node name="CSGBox3D6" type="CSGBox3D" parent="CSGCombiner3D2" unique_id=1529834024]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.91482, -8.698162, -6)
-visible = false
-size = Vector3(5.1815186, 3.0958252, 1)
-
-[node name="CSGBox3D" type="CSGBox3D" parent="CSGCombiner3D2/CSGBox3D6" unique_id=386080622]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.112528324, 0)
-operation = 2
-size = Vector3(4, 1.3959961, 1)
+mesh = ExtResource("9_lhqxh")
 
 [node name="WallGenerator" parent="CSGCombiner3D2" unique_id=1081908824 instance=ExtResource("14_2hipw")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 17.082888, -6.413599, -0.35995293)
@@ -766,117 +870,85 @@ visible = false
 [node name="Office_entrance_seq" type="Node3D" parent="." unique_id=1805248105]
 visible = false
 
-[node name="CSGBox3D11" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1621772950]
+[node name="CSGBox3D11" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=988911108]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.473043, -23.289816, -21.596052)
-size = Vector3(10.256531, 0.25, 12.857422)
+mesh = ExtResource("18_v3adf")
 
-[node name="CSGBox3D25" type="CSGBox3D" parent="Office_entrance_seq" unique_id=61276421]
+[node name="CSGBox3D25" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1580308892]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.742355, -23.289816, -20.393171)
-size = Vector3(10.256531, 0.25, 15.263184)
+mesh = ExtResource("19_xjbba")
 
-[node name="CSGBox3D26" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1448956359]
+[node name="CSGBox3D26" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1373563035]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.742355, -21.033407, -21.58772)
-size = Vector3(10.256531, 4.7628174, 0.8722534)
+mesh = ExtResource("20_j1hjp")
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Office_entrance_seq/CSGBox3D26" unique_id=829401642]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-operation = 2
-size = Vector3(5, 2, 1)
-
-[node name="CSGBox3D27" type="CSGBox3D" parent="Office_entrance_seq" unique_id=14514947]
+[node name="CSGBox3D27" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1990399852]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 37.784378, -21.033407, -18.64569)
-size = Vector3(6.945648, 4.7628174, 0.8722534)
+mesh = ExtResource("21_j3vbv")
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Office_entrance_seq/CSGBox3D27" unique_id=1342975772]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-operation = 2
-size = Vector3(5, 2, 1)
-
-[node name="CSGBox3D16" type="CSGBox3D" parent="Office_entrance_seq" unique_id=142771341]
+[node name="CSGBox3D16" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=535217432]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.473043, -23.289816, -34.480297)
-size = Vector3(10.256531, 0.25, 12.857422)
+mesh = ExtResource("22_gx5s8")
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Office_entrance_seq" unique_id=455138642]
+[node name="CSGBox3D" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=880041394]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.450748, -22.074972, -28.238201)
-operation = 2
-size = Vector3(1, 2.2070313, 1.7202148)
+mesh = ExtResource("23_thj7q")
 
-[node name="CSGBox3D2" type="CSGBox3D" parent="Office_entrance_seq" unique_id=822180148]
+[node name="CSGBox3D2" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1650828728]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.796225, -22.074972, -36.56954)
-operation = 2
-size = Vector3(1, 2.2070313, 1.7202148)
+mesh = ExtResource("24_usotc")
 
-[node name="CSGBox3D19" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1308034782]
+[node name="CSGBox3D19" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1262851649]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.187954, -21.471457, -32.740475)
-size = Vector3(2.8351493, 3.8867188, 9.377777)
+mesh = ExtResource("25_alb7y")
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Office_entrance_seq/CSGBox3D19" unique_id=1590293760]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.665411, -0.6035156, -0.072021484)
-operation = 2
-size = Vector3(1, 2.2070313, 1.7202148)
-
-[node name="CSGBox3D20" type="CSGBox3D" parent="Office_entrance_seq" unique_id=312426113]
+[node name="CSGBox3D20" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1119727863]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.649868, -21.471457, -32.790424)
-size = Vector3(0.45038366, 3.8867188, 9.277878)
+mesh = ExtResource("26_beodq")
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Office_entrance_seq/CSGBox3D20" unique_id=7808962]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.665411, -0.6035156, -0.072021484)
-operation = 2
-size = Vector3(1, 2.2070313, 1.7202148)
-
-[node name="CSGBox3D21" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1708118582]
+[node name="CSGBox3D21" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1378143535]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.407389, -21.471457, -32.714188)
-size = Vector3(1.9654262, 3.8867188, 0.21693039)
+mesh = ExtResource("27_strks")
 
-[node name="CSGBox3D22" type="CSGBox3D" parent="Office_entrance_seq" unique_id=686738390]
+[node name="CSGBox3D22" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=2036425245]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.407389, -21.471457, -30.966099)
-size = Vector3(1.9654262, 3.8867188, 0.21693039)
+mesh = ExtResource("28_fgyho")
 
-[node name="CSGBox3D23" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1188409514]
+[node name="CSGBox3D23" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1117021764]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.407389, -21.471457, -29.229992)
-size = Vector3(1.9654262, 3.8867188, 0.21693039)
+mesh = ExtResource("29_xk3s5")
 
-[node name="CSGBox3D30" type="CSGBox3D" parent="Office_entrance_seq" unique_id=563567202]
+[node name="CSGBox3D30" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=746138135]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.425022, -17.781096, -19.383436)
-size = Vector3(3.075262, 0.25, 8.43219)
+mesh = ExtResource("30_8tnu4")
 
-[node name="CSGBox3D31" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1434968979]
+[node name="CSGBox3D31" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=580444765]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33.10192, -15.671232, -10.5707)
-size = Vector3(10.892834, 4.4697266, 0.5739136)
+mesh = ExtResource("31_elcs8")
 
-[node name="CSGBox3D34" type="CSGBox3D" parent="Office_entrance_seq" unique_id=309458499]
+[node name="CSGBox3D34" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=98130053]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33.10192, -15.671232, -21.863752)
-size = Vector3(10.892834, 4.4697266, 0.5739136)
+mesh = ExtResource("32_fx0ce")
 
-[node name="CSGBox3D33" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1844012698]
+[node name="CSGBox3D33" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1056568833]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 38.389328, -15.753944, -16.199095)
-size = Vector3(10.892834, 4.4697266, 0.5739136)
+mesh = ExtResource("33_3t5ec")
 
-[node name="CSGBox3D32" type="CSGBox3D" parent="Office_entrance_seq" unique_id=2042454360]
+[node name="CSGBox3D32" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=726382257]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 33.10192, -18.190332, -16.198235)
-size = Vector3(10.892834, 11.375244, 0.5739136)
+mesh = ExtResource("34_a8naq")
 
-[node name="CSGBox3D28" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1957676256]
+[node name="CSGBox3D28" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=143784144]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 28.3618, -20.564402, -17.613268)
-size = Vector3(9.704613, 6.026001, 0.5739136)
+mesh = ExtResource("35_fudj8")
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Office_entrance_seq/CSGBox3D28" unique_id=2009264635]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, -1, 0)
-operation = 2
-size = Vector3(2, 3, 1)
-
-[node name="tall shelf" type="CSGBox3D" parent="Office_entrance_seq" unique_id=948505505]
+[node name="tall shelf" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1430941613]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 29.574766, -20.564402, -14.501812)
-size = Vector3(3.481701, 6.026001, 2.9998474)
+mesh = ExtResource("36_rjphf")
 
-[node name="CSGBox3D29" type="CSGBox3D" parent="Office_entrance_seq" unique_id=780164241]
+[node name="CSGBox3D29" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1635148658]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 28.3618, -14.670017, -17.613268)
-size = Vector3(9.704613, 6.026001, 0.5739136)
-
-[node name="CSGBox3D" type="CSGBox3D" parent="Office_entrance_seq/CSGBox3D29" unique_id=546736409]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, -1, 0)
-operation = 2
-size = Vector3(2, 3, 1)
+mesh = ExtResource("37_g4i8b")
 
 [node name="SovietToilet" parent="Office_entrance_seq" unique_id=32103972 instance=ExtResource("14_sf12v")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 24.465939, -23.164814, -30.529175)
@@ -937,33 +1009,33 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 28.1
 [node name="WindowWall3x2Thick" parent="Office_entrance_seq" unique_id=605426707 instance=ExtResource("127_eb1fr")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25.039091, -17.591272, -15.663648)
 
-[node name="CSGBox3D17" type="CSGBox3D" parent="Office_entrance_seq" unique_id=884922913]
+[node name="CSGBox3D17" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1633367576]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.452553, -21.471457, -28.16618)
-size = Vector3(10.30595, 3.8867188, 0.22918701)
+mesh = ExtResource("48_f346l")
 
-[node name="CSGBox3D18" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1276479933]
+[node name="CSGBox3D18" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1787304821]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.461636, -21.471457, -36.497517)
-size = Vector3(10.2877865, 3.8867188, 1.8636932)
+mesh = ExtResource("49_3cbhw")
 
-[node name="CSGBox3D12" type="CSGBox3D" parent="Office_entrance_seq" unique_id=2102290303]
+[node name="CSGBox3D12" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=61546542]
 transform = Transform3D(1, 0, 0, 0, 0.9786496, 0.2055357, 0, -0.2055357, 0.9786496, 18.639624, -18.243227, -20.197638)
-size = Vector3(2.5896912, 0.25, 4.6120605)
+mesh = ExtResource("50_nnjem")
 
-[node name="CSGBox3D13" type="CSGBox3D" parent="Office_entrance_seq" unique_id=1981835770]
+[node name="CSGBox3D13" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1474011116]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.197084, -17.781096, -16.712812)
-size = Vector3(9.704613, 0.25, 3.0909424)
+mesh = ExtResource("51_djbu2")
 
-[node name="CSGBox3D14" type="CSGBox3D" parent="Office_entrance_seq" unique_id=2367120]
+[node name="CSGBox3D14" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=141368479]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.791195, -15.671232, -15.454298)
-size = Vector3(10.892834, 4.4697266, 0.5739136)
+mesh = ExtResource("52_b0yjj")
 
-[node name="CSGBox3D24" type="CSGBox3D" parent="Office_entrance_seq" unique_id=481030036]
+[node name="CSGBox3D24" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=444327572]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.197084, -20.564402, -15.454298)
-size = Vector3(9.704613, 6.026001, 0.5739136)
+mesh = ExtResource("53_v0f2j")
 
-[node name="CSGBox3D15" type="CSGBox3D" parent="Office_entrance_seq" unique_id=402569782]
+[node name="CSGBox3D15" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1760142364]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.197084, -13.586943, -22.016874)
-size = Vector3(9.704613, 0.30114746, 13.699066)
+mesh = ExtResource("54_wb2gk")
 
 [node name="OfficeBathroomCeiling" parent="Office_entrance_seq" unique_id=950000001 instance=ExtResource("factory_floor_4m")]
 transform = Transform3D(2.567, 0, 0, 0, 1, 0, 0, 0, 2.345, 22.475, -19.528, -32.74)
@@ -1059,8 +1131,8 @@ trigger_mode = 1
 signal_source_path = NodePath("../CombinationLock")
 trigger_signal_name = &"unlocked"
 steps = Array[ExtResource("37_dhx0k")]([SubResource("Resource_e5m0u")])
-trigger_size = Vector3(1.35, 2, 0.455)
 auto_consume_on_entry = false
+trigger_size = Vector3(1.35, 2, 0.455)
 trigger_text = "Unlock the first door"
 
 [node name="silo_x_bracing2" parent="." unique_id=1859841489 instance=ExtResource("38_e5m0u")]
@@ -1266,25 +1338,25 @@ visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.8757534, 0, 0)
 visible = false
 
-[node name="CSGBox3D12" type="CSGBox3D" parent="Garage_seq" unique_id=1031046548]
+[node name="CSGBox3D12" type="MeshInstance3D" parent="Garage_seq" unique_id=810408133]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35.51274, -23.289816, -22.669325)
-size = Vector3(4.926056, 0.25, 10.710876)
+mesh = ExtResource("94_sine2")
 
-[node name="CSGBox3D14" type="CSGBox3D" parent="Garage_seq" unique_id=1966589111]
+[node name="CSGBox3D14" type="MeshInstance3D" parent="Garage_seq" unique_id=957281307]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 37.805717, -21.768759, -24.823164)
-size = Vector3(0.34010315, 3.2921143, 6.4031982)
+mesh = ExtResource("95_eqebr")
 
-[node name="CSGBox3D15" type="CSGBox3D" parent="Garage_seq" unique_id=719041375]
+[node name="CSGBox3D15" type="MeshInstance3D" parent="Garage_seq" unique_id=1334567846]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33.75232, -21.768759, -27.868544)
-size = Vector3(8.446907, 3.2921143, 0.31243896)
+mesh = ExtResource("96_7cp6e")
 
-[node name="CSGBox3D13" type="CSGBox3D" parent="Garage_seq" unique_id=1352841355]
+[node name="CSGBox3D13" type="MeshInstance3D" parent="Garage_seq" unique_id=398891634]
 transform = Transform3D(1, 0, 0, 0, 0.8389919, -0.544144, 0, 0.544144, 0.8389919, 35.547516, -24.779146, -15.114902)
-size = Vector3(3.105774, 0.25, 5.5)
+mesh = ExtResource("97_88min")
 
-[node name="CSGBox3D11" type="CSGBox3D" parent="Garage_seq" unique_id=1430257387]
+[node name="CSGBox3D11" type="MeshInstance3D" parent="Garage_seq" unique_id=1070748236]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 43.975563, -28.177013, -26.744856)
-size = Vector3(13.322632, 0.25, 23.461182)
+mesh = ExtResource("98_3stxs")
 
 [node name="FourPostLift" parent="Garage_seq" unique_id=1534052891 instance=ExtResource("22_cc7lr")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42.617653, -28.047192, -24.97985)
@@ -1354,13 +1426,13 @@ particle_lifetime = 0.15
 particle_speed = 10.0
 velocity_min = 3.585
 spread = 8.698
+trigger_color = Color(0.9, 0.2, 0.1, 0.25)
+outline_color = Color(1, 0.4, 0.2, 0.9)
+trigger_text = "SMOKE HAZARD"
 
 [node name="wall_fan_episode" type="Node3D" parent="." unique_id=898258481]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.5490675, -29.811705, -30.056824)
 visible = false
-
-[node name="CSGCombiner3D" type="CSGCombiner3D" parent="wall_fan_episode" unique_id=1805431508]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5957689, -0.82533073, 0.48583412)
 
 [node name="SiloSubLevel" type="Node3D" parent="." unique_id=1320412503]
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0, -11.652075, 0)
@@ -1691,409 +1763,581 @@ visible = false
 [node name="breakable_vent" parent="Vertical_episode" unique_id=498010961 instance=ExtResource("breakable_vent_scene")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -3.156362, -10.541743)
 
-[node name="vent" type="CSGBox3D" parent="Vertical_episode" unique_id=100923573]
+[node name="vent" type="StaticBody3D" parent="Vertical_episode" unique_id=733423327]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -3.156362, -21.979813)
-use_collision = true
-size = Vector3(0.89, 1.612, 10.344)
-material = ExtResource("mat_weathered_galvanized_steel")
 
-[node name="vent2" type="CSGBox3D" parent="Vertical_episode" unique_id=2043727245]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/vent" unique_id=1747002228]
+mesh = ExtResource("141_qagsy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/vent" unique_id=500648190]
+shape = ExtResource("142_rbyr4")
+
+[node name="vent2" type="StaticBody3D" parent="Vertical_episode" unique_id=1545960875]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -3.156362, -16.261)
-use_collision = true
-size = Vector3(0.89, 1.612, 1.094)
-material = ExtResource("mat_weathered_galvanized_steel")
 
-[node name="CSGBox3D8" type="CSGBox3D" parent="Vertical_episode" unique_id=1771027834]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/vent2" unique_id=255921043]
+mesh = ExtResource("143_gyds0")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/vent2" unique_id=479095668]
+shape = ExtResource("144_go0vv")
+
+[node name="CSGBox3D8" type="StaticBody3D" parent="Vertical_episode" unique_id=707746363]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.815756, -3.156362, -17.654293)
-use_collision = true
-size = Vector3(7.772461, 1.6124268, 24.56932)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Vertical_episode/CSGBox3D8" unique_id=2020299582]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.23507786, 0.62414455, -1.9118919)
-operation = 2
-size = Vector3(3.9267578, 3.9082031, 3.7558594)
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D8" unique_id=280743899]
+mesh = ExtResource("145_kdafo")
 
-[node name="CSGBox3D15" type="CSGBox3D" parent="Vertical_episode" unique_id=1805961592]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D8" unique_id=1309847785]
+shape = ExtResource("146_m254x")
+
+[node name="CSGBox3D15" type="StaticBody3D" parent="Vertical_episode" unique_id=696999051]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.341391, 2.6, -17.654293)
-use_collision = true
-size = Vector3(12.82373, 0.5, 24.56932)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D" type="CSGBox3D" parent="Vertical_episode/CSGBox3D15" unique_id=1501767181]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.23507786, 0, 6.682437)
-operation = 2
-size = Vector3(3.9267578, 3.9082031, 3.7558594)
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D15" unique_id=1320387082]
+mesh = ExtResource("147_g547u")
 
-[node name="CSGBox3D25" type="CSGBox3D" parent="Vertical_episode" unique_id=566655362]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D15" unique_id=1711141266]
+shape = ExtResource("148_s3j5f")
+
+[node name="CSGBox3D25" type="StaticBody3D" parent="Vertical_episode" unique_id=889945971]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.105795, 2.0122752, -2.099369)
-use_collision = true
-size = Vector3(4.352539, 1.6124268, 7.018547)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D19" type="CSGBox3D" parent="Vertical_episode" unique_id=775048664]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D25" unique_id=1528859729]
+mesh = ExtResource("149_cfu67")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D25" unique_id=1090882480]
+shape = ExtResource("150_i5yvr")
+
+[node name="CSGBox3D19" type="StaticBody3D" parent="Vertical_episode" unique_id=1395110904]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -3.156362, -16.68562)
-use_collision = true
-size = Vector3(4.4648438, 1.6124268, 15.87207)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D31" type="CSGBox3D" parent="Vertical_episode" unique_id=414034474]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D19" unique_id=578594968]
+mesh = ExtResource("151_jxh5b")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D19" unique_id=297331377]
+shape = ExtResource("152_kgudl")
+
+[node name="CSGBox3D31" type="StaticBody3D" parent="Vertical_episode" unique_id=837780752]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.0777874, -17.789328, -32.603333)
-use_collision = true
-size = Vector3(1.527832, 28.268906, 5.7121544)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D29" type="CSGBox3D" parent="Vertical_episode" unique_id=1510519124]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D31" unique_id=533144388]
+mesh = ExtResource("153_iur5d")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D31" unique_id=304981563]
+shape = ExtResource("154_jsvn0")
+
+[node name="CSGBox3D29" type="StaticBody3D" parent="Vertical_episode" unique_id=139079399]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.316366, -13.296278, -35.284252)
-use_collision = true
-size = Vector3(6.77124, 18.155548, 2.3159103)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D16" type="CSGBox3D" parent="Vertical_episode" unique_id=1033087342]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D29" unique_id=1455719042]
+mesh = ExtResource("155_mknv2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D29" unique_id=1869117186]
+shape = ExtResource("156_ynwc8")
+
+[node name="CSGBox3D16" type="StaticBody3D" parent="Vertical_episode" unique_id=1392382941]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.566301, -8.243859, -19.20379)
-use_collision = true
-size = Vector3(8.063301, 1.6124268, 16.387695)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D28" type="CSGBox3D" parent="Vertical_episode" unique_id=1092590949]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D16" unique_id=317212977]
+mesh = ExtResource("157_1erh3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D16" unique_id=1387177587]
+shape = ExtResource("158_0r52f")
+
+[node name="CSGBox3D28" type="StaticBody3D" parent="Vertical_episode" unique_id=1875629407]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.723438, -6.4428644, -19.20379)
-use_collision = true
-size = Vector3(0.17053986, 5.2144165, 17.17651)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D27" type="CSGBox3D" parent="Vertical_episode" unique_id=1787321002]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D28" unique_id=2024745756]
+mesh = ExtResource("159_nsrj5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D28" unique_id=653238419]
+shape = ExtResource("160_x1bnr")
+
+[node name="CSGBox3D27" type="StaticBody3D" parent="Vertical_episode" unique_id=871832504]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.093658, -6.1323175, -11.447688)
-use_collision = true
-size = Vector3(8.900974, 5.8355103, 1.6643047)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D34" type="CSGBox3D" parent="Vertical_episode" unique_id=245007462]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D27" unique_id=1400695661]
+mesh = ExtResource("161_qx0pv")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D27" unique_id=687321786]
+shape = ExtResource("162_go5a7")
+
+[node name="CSGBox3D34" type="StaticBody3D" parent="Vertical_episode" unique_id=500540859]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -13.175887, -6.712, 0.6038561)
-use_collision = true
-size = Vector3(0.68896484, 8.724, 12.642944)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D34_Upper" type="CSGBox3D" parent="Vertical_episode" unique_id=572117110]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D34" unique_id=1391506860]
+mesh = ExtResource("163_gm8it")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D34" unique_id=1817045538]
+shape = ExtResource("164_n58gp")
+
+[node name="CSGBox3D34_Upper" type="StaticBody3D" parent="Vertical_episode" unique_id=2010014799]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -13.175887, 3.062, 0.6038561)
-use_collision = true
-size = Vector3(0.68896484, 3.724, 12.642944)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D34_TopFloor" type="CSGBox3D" parent="Vertical_episode" unique_id=1158580146]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D34_Upper" unique_id=1711628769]
+mesh = ExtResource("165_oonjj")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D34_Upper" unique_id=1287015235]
+shape = ExtResource("166_uj0ko")
+
+[node name="CSGBox3D34_TopFloor" type="StaticBody3D" parent="Vertical_episode" unique_id=223412585]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -13.175887, -1.75, 0.6038561)
-use_collision = true
-size = Vector3(0.68896484, 1.2, 12.642944)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D34_TopFloor_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=1914433662]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D34_TopFloor" unique_id=270063127]
+mesh = ExtResource("167_afcha")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D34_TopFloor" unique_id=811930308]
+shape = ExtResource("168_nbiii")
+
+[node name="CSGBox3D34_TopFloor_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=109845806]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -13.175887, -0.275, 0.6038561)
-use_collision = true
-size = Vector3(0.68896484, 1.75, 12.642944)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D34_TopFloor_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=656799040]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D34_TopFloor_Mid" unique_id=1954458596]
+mesh = ExtResource("169_k3gvl")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D34_TopFloor_Mid" unique_id=900687666]
+shape = ExtResource("170_h7u3m")
+
+[node name="CSGBox3D34_TopFloor_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=1324941928]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -13.175887, 0.9, 0.6038561)
-use_collision = true
-size = Vector3(0.68896484, 0.6, 12.642944)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D35" type="CSGBox3D" parent="Vertical_episode" unique_id=306385193]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D34_TopFloor_Top" unique_id=808312953]
+mesh = ExtResource("171_kb5ia")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D34_TopFloor_Top" unique_id=826815313]
+shape = ExtResource("172_uvvx5")
+
+[node name="CSGBox3D35" type="StaticBody3D" parent="Vertical_episode" unique_id=1229226132]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -18.241959, -6.712, -1.8625748)
-use_collision = true
-size = Vector3(5.621826, 8.724, 2.5108032)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D35_Upper" type="CSGBox3D" parent="Vertical_episode" unique_id=226911763]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D35" unique_id=1999593798]
+mesh = ExtResource("173_8jcmt")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D35" unique_id=479294793]
+shape = ExtResource("174_nyyij")
+
+[node name="CSGBox3D35_Upper" type="StaticBody3D" parent="Vertical_episode" unique_id=1510199437]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -18.241959, 3.062, -1.8625748)
-use_collision = true
-size = Vector3(5.621826, 3.724, 2.5108032)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D35_TopFloor" type="CSGBox3D" parent="Vertical_episode" unique_id=551232092]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D35_Upper" unique_id=706494620]
+mesh = ExtResource("175_df0hq")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D35_Upper" unique_id=1438983241]
+shape = ExtResource("176_skwny")
+
+[node name="CSGBox3D35_TopFloor" type="StaticBody3D" parent="Vertical_episode" unique_id=396911420]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -18.241959, -1.75, -1.8625748)
-use_collision = true
-size = Vector3(5.621826, 1.2, 2.5108032)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D35_TopFloor_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=871210227]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D35_TopFloor" unique_id=543588911]
+mesh = ExtResource("177_7hxb5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D35_TopFloor" unique_id=1807069850]
+shape = ExtResource("178_6d3un")
+
+[node name="CSGBox3D35_TopFloor_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=1193928485]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -18.241959, -0.275, -1.8625748)
-use_collision = true
-size = Vector3(5.621826, 1.75, 2.5108032)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D35_TopFloor_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=2094026356]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D35_TopFloor_Mid" unique_id=712121343]
+mesh = ExtResource("179_t37g8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D35_TopFloor_Mid" unique_id=521559714]
+shape = ExtResource("180_21e3e")
+
+[node name="CSGBox3D35_TopFloor_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=1634598459]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -18.241959, 0.9, -1.8625748)
-use_collision = true
-size = Vector3(5.621826, 0.6, 2.5108032)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D21" type="CSGBox3D" parent="Vertical_episode" unique_id=200081688]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D35_TopFloor_Top" unique_id=1426848831]
+mesh = ExtResource("181_yep48")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D35_TopFloor_Top" unique_id=1104067820]
+shape = ExtResource("182_8f26o")
+
+[node name="CSGBox3D21" type="StaticBody3D" parent="Vertical_episode" unique_id=1254690927]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -1.75, -24.127087)
-use_collision = true
-size = Vector3(4.4648438, 1.2, 0.98913574)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D21_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=629345849]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D21" unique_id=460453194]
+mesh = ExtResource("183_60ssn")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D21" unique_id=1186187481]
+shape = ExtResource("184_ac1vw")
+
+[node name="CSGBox3D21_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=1844232673]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -0.275, -24.127087)
-use_collision = true
-size = Vector3(4.4648438, 1.75, 0.98913574)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D21_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=920057944]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D21_Mid" unique_id=822576886]
+mesh = ExtResource("185_tiy3p")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D21_Mid" unique_id=812796531]
+shape = ExtResource("186_id5l0")
+
+[node name="CSGBox3D21_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=244890766]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, 0.9, -24.127087)
-use_collision = true
-size = Vector3(4.4648438, 0.6, 0.98913574)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D22" type="CSGBox3D" parent="Vertical_episode" unique_id=267777683]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D21_Top" unique_id=874388426]
+mesh = ExtResource("187_12p4c")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D21_Top" unique_id=1450187941]
+shape = ExtResource("188_lmo0u")
+
+[node name="CSGBox3D22" type="StaticBody3D" parent="Vertical_episode" unique_id=55876499]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -1.75, -11.45917)
-use_collision = true
-size = Vector3(4.4648438, 1.2, 0.98913574)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D22_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=931564638]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D22" unique_id=707502948]
+mesh = ExtResource("189_gn4nk")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D22" unique_id=1404187543]
+shape = ExtResource("190_3td1q")
+
+[node name="CSGBox3D22_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=2042933023]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -0.275, -11.45917)
-use_collision = true
-size = Vector3(4.4648438, 1.75, 0.98913574)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D22_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=833506524]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D22_Mid" unique_id=1841362387]
+mesh = ExtResource("191_w7wdk")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D22_Mid" unique_id=1650377732]
+shape = ExtResource("192_6vlmg")
+
+[node name="CSGBox3D22_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=311667274]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, 0.9, -11.45917)
-use_collision = true
-size = Vector3(4.4648438, 0.6, 0.98913574)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D20" type="CSGBox3D" parent="Vertical_episode" unique_id=1569925192]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D22_Top" unique_id=25026085]
+mesh = ExtResource("193_barr1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D22_Top" unique_id=1028460388]
+shape = ExtResource("194_kmy0a")
+
+[node name="CSGBox3D20" type="StaticBody3D" parent="Vertical_episode" unique_id=1473589635]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.78024, -1.75, -17.005505)
-use_collision = true
-size = Vector3(0.68896484, 1.2, 15.2323)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D20_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=1248846827]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D20" unique_id=1910906922]
+mesh = ExtResource("195_tv78c")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D20" unique_id=1253685345]
+shape = ExtResource("196_j3df8")
+
+[node name="CSGBox3D20_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=983347499]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.78024, -0.275, -17.005505)
-use_collision = true
-size = Vector3(0.68896484, 1.75, 15.2323)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D20_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=605221257]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D20_Mid" unique_id=892690833]
+mesh = ExtResource("197_q4dg5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D20_Mid" unique_id=141014259]
+shape = ExtResource("198_pjfnj")
+
+[node name="CSGBox3D20_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=1517176150]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.78024, 0.9, -17.005505)
-use_collision = true
-size = Vector3(0.68896484, 0.6, 15.2323)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D23" type="CSGBox3D" parent="Vertical_episode" unique_id=1183918220]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D20_Top" unique_id=645627283]
+mesh = ExtResource("199_5jis7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D20_Top" unique_id=14598761]
+shape = ExtResource("200_d4utd")
+
+[node name="CSGBox3D23" type="StaticBody3D" parent="Vertical_episode" unique_id=894836678]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.896857, -1.75, -10.39847)
-use_collision = true
-size = Vector3(0.68896484, 1.2, 11.161499)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D23_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=534827772]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D23" unique_id=1068039676]
+mesh = ExtResource("201_l7ekj")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D23" unique_id=847500035]
+shape = ExtResource("202_yrv41")
+
+[node name="CSGBox3D23_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=1996842083]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.896857, -0.275, -10.39847)
-use_collision = true
-size = Vector3(0.68896484, 1.75, 11.161499)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D23_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=1115203868]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D23_Mid" unique_id=1422943735]
+mesh = ExtResource("203_eyn52")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D23_Mid" unique_id=748942501]
+shape = ExtResource("204_2ihtr")
+
+[node name="CSGBox3D23_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=1253528899]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.896857, 0.9, -10.39847)
-use_collision = true
-size = Vector3(0.68896484, 0.6, 11.161499)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D24" type="CSGBox3D" parent="Vertical_episode" unique_id=238967357]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D23_Top" unique_id=1451252684]
+mesh = ExtResource("205_l185l")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D23_Top" unique_id=1334753008]
+shape = ExtResource("206_dyrqy")
+
+[node name="CSGBox3D24" type="StaticBody3D" parent="Vertical_episode" unique_id=460320918]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.692583, -1.75, 0.6038561)
-use_collision = true
-size = Vector3(0.68896484, 1.2, 12.642944)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D24_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=1789881365]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D24" unique_id=279181009]
+mesh = ExtResource("207_w1ro6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D24" unique_id=306013313]
+shape = ExtResource("208_o50yt")
+
+[node name="CSGBox3D24_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=302722753]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.692583, -0.275, 0.6038561)
-use_collision = true
-size = Vector3(0.68896484, 1.75, 12.642944)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D24_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=1097860652]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D24_Mid" unique_id=1044002328]
+mesh = ExtResource("209_enyky")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D24_Mid" unique_id=1961767865]
+shape = ExtResource("210_eyvyq")
+
+[node name="CSGBox3D24_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=185721641]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.692583, 0.9, 0.6038561)
-use_collision = true
-size = Vector3(0.68896484, 0.6, 12.642944)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D17" type="CSGBox3D" parent="Vertical_episode" unique_id=2142752489]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D24_Top" unique_id=62941771]
+mesh = ExtResource("211_yd7sm")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D24_Top" unique_id=1080305139]
+shape = ExtResource("212_52f2p")
+
+[node name="CSGBox3D17" type="StaticBody3D" parent="Vertical_episode" unique_id=143366568]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.044271, -1.75, -26.613821)
-use_collision = true
-size = Vector3(1.3154297, 1.2, 6.6502647)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D17_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=1557077571]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D17" unique_id=1685424999]
+mesh = ExtResource("213_sxvm5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D17" unique_id=908604107]
+shape = ExtResource("214_51vog")
+
+[node name="CSGBox3D17_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=1319583293]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.044271, -0.275, -26.613821)
-use_collision = true
-size = Vector3(1.3154297, 1.75, 6.6502647)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D17_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=383100535]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D17_Mid" unique_id=1010338767]
+mesh = ExtResource("215_7wp5r")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D17_Mid" unique_id=914406099]
+shape = ExtResource("216_ekukt")
+
+[node name="CSGBox3D17_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=2139445187]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.044271, 0.9, -26.613821)
-use_collision = true
-size = Vector3(1.3154297, 0.6, 6.6502647)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D9" type="CSGBox3D" parent="Vertical_episode" unique_id=384779439]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D17_Top" unique_id=511590732]
+mesh = ExtResource("217_a05ka")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D17_Top" unique_id=1013885951]
+shape = ExtResource("218_2tf0k")
+
+[node name="CSGBox3D9" type="StaticBody3D" parent="Vertical_episode" unique_id=846285589]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.225859, -1.75, -16.263142)
-use_collision = true
-size = Vector3(0.96240234, 1.2, 1.2655945)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D9_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=258943013]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D9" unique_id=985680692]
+mesh = ExtResource("219_ehlck")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D9" unique_id=1355375195]
+shape = ExtResource("220_50567")
+
+[node name="CSGBox3D9_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=483849657]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.225859, -0.275, -16.263142)
-use_collision = true
-size = Vector3(0.96240234, 1.75, 1.2655945)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D9_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=1999551127]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D9_Mid" unique_id=967954494]
+mesh = ExtResource("221_nn175")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D9_Mid" unique_id=669312519]
+shape = ExtResource("222_y5d7x")
+
+[node name="CSGBox3D9_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=2056035411]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.225859, 0.9, -16.263142)
-use_collision = true
-size = Vector3(0.96240234, 0.6, 1.2655945)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D26" type="CSGBox3D" parent="Vertical_episode" unique_id=943713210]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D9_Top" unique_id=219348227]
+mesh = ExtResource("223_ptwa3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D9_Top" unique_id=1673508145]
+shape = ExtResource("224_s6c1r")
+
+[node name="CSGBox3D26" type="StaticBody3D" parent="Vertical_episode" unique_id=1975455120]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.385069, -1.75, -29.23634)
-use_collision = true
-size = Vector3(6.784973, 1.2, 1.2655945)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D26_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=1498217388]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D26" unique_id=569510971]
+mesh = ExtResource("225_ak3i1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D26" unique_id=175695050]
+shape = ExtResource("226_2c2lh")
+
+[node name="CSGBox3D26_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=1430278257]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.385069, -0.275, -29.23634)
-use_collision = true
-size = Vector3(6.784973, 1.75, 1.2655945)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D26_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=866260286]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D26_Mid" unique_id=338134255]
+mesh = ExtResource("227_p576m")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D26_Mid" unique_id=354242773]
+shape = ExtResource("228_5rxdq")
+
+[node name="CSGBox3D26_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=376157105]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.385069, 0.9, -29.23634)
-use_collision = true
-size = Vector3(6.784973, 0.6, 1.2655945)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D14" type="CSGBox3D" parent="Vertical_episode" unique_id=2030062590]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D26_Top" unique_id=1517933177]
+mesh = ExtResource("229_dl70e")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D26_Top" unique_id=1786790370]
+shape = ExtResource("230_8oo2p")
+
+[node name="CSGBox3D14" type="StaticBody3D" parent="Vertical_episode" unique_id=892589907]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.842131, -1.75, -16.263142)
-use_collision = true
-size = Vector3(3.4768066, 1.2, 1.2655945)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D14_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=664393507]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D14" unique_id=9152613]
+mesh = ExtResource("231_njars")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D14" unique_id=1093936510]
+shape = ExtResource("232_4shu2")
+
+[node name="CSGBox3D14_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=433907298]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.842131, -0.275, -16.263142)
-use_collision = true
-size = Vector3(3.4768066, 1.75, 1.2655945)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D14_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=451015778]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D14_Mid" unique_id=1363887383]
+mesh = ExtResource("233_ea8be")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D14_Mid" unique_id=1551243402]
+shape = ExtResource("234_exp55")
+
+[node name="CSGBox3D14_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=1348148094]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.842131, 0.9, -16.263142)
-use_collision = true
-size = Vector3(3.4768066, 0.6, 1.2655945)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D7" type="CSGBox3D" parent="Vertical_episode" unique_id=779659318]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D14_Top" unique_id=255920897]
+mesh = ExtResource("235_8jevf")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D14_Top" unique_id=51019804]
+shape = ExtResource("236_i72c6")
+
+[node name="CSGBox3D7" type="StaticBody3D" parent="Vertical_episode" unique_id=1008189892]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -1.75, -16.817963)
-use_collision = true
-size = Vector3(0.8886719, 1.2, 2.3752365)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D7_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=450913095]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D7" unique_id=374144812]
+mesh = ExtResource("237_h2xjf")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D7" unique_id=1390335492]
+shape = ExtResource("238_wfqcc")
+
+[node name="CSGBox3D7_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=799843368]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -0.2750001, -16.81686)
-use_collision = true
-size = Vector3(0.8886719, 1.75, 2.3730316)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D7_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=769642897]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D7_Mid" unique_id=1479796231]
+mesh = ExtResource("239_21oqj")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D7_Mid" unique_id=869512836]
+shape = ExtResource("240_oy6jj")
+
+[node name="CSGBox3D7_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=1411052046]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, 0.9000001, -20.272186)
-use_collision = true
-size = Vector3(0.8886719, 0.6, 9.283684)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D7_Top2" type="CSGBox3D" parent="Vertical_episode" unique_id=1645500757]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D7_Top" unique_id=1712841979]
+mesh = ExtResource("241_47v3q")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D7_Top" unique_id=1197483042]
+shape = ExtResource("242_3qn83")
+
+[node name="CSGBox3D7_Top2" type="StaticBody3D" parent="Vertical_episode" unique_id=1265853521]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.3233757, -15.77092, -25.6606)
-use_collision = true
-size = Vector3(0.35351563, 7.9245973, 7.3212)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="VentExitCutout" type="CSGBox3D" parent="Vertical_episode/CSGBox3D7_Top2" unique_id=950000008]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.57028, 2.4106)
-operation = 2
-size = Vector3(1, 1.48, 1.48)
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D7_Top2" unique_id=663498157]
+mesh = ExtResource("243_maix1")
 
-[node name="DoorExitCutout" type="CSGBox3D" parent="Vertical_episode/CSGBox3D7_Top2" unique_id=950000009]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.87517, -1.23194)
-operation = 2
-size = Vector3(1, 2.25, 1.15)
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D7_Top2" unique_id=2139728824]
+shape = ExtResource("244_fsci1")
 
-[node name="CSGBox3D18" type="CSGBox3D" parent="Vertical_episode" unique_id=600208366]
+[node name="CSGBox3D18" type="StaticBody3D" parent="Vertical_episode" unique_id=1293793074]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.028876, -1.75, -23.515375)
-use_collision = true
-size = Vector3(1.9051514, 1.2, 1.2655945)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D18_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=575896787]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D18" unique_id=416474808]
+mesh = ExtResource("245_86mwk")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D18" unique_id=777932924]
+shape = ExtResource("246_whrls")
+
+[node name="CSGBox3D18_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=2016488997]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.0280213, -0.2750001, -23.515375)
-use_collision = true
-size = Vector3(1.9068604, 1.75, 1.2655945)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D32" type="CSGBox3D" parent="Vertical_episode" unique_id=1884654363]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D18_Mid" unique_id=1709797417]
+mesh = ExtResource("247_y7p73")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D18_Mid" unique_id=111612070]
+shape = ExtResource("248_wk65j")
+
+[node name="CSGBox3D32" type="StaticBody3D" parent="Vertical_episode" unique_id=591495155]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.6527, -1.75, -23.515375)
-use_collision = true
-size = Vector3(0.96240234, 1.2, 1.2655945)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="CSGBox3D32_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=1670980942]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D32" unique_id=1016606740]
+mesh = ExtResource("249_lxuo6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D32" unique_id=1548268401]
+shape = ExtResource("250_dlncq")
+
+[node name="CSGBox3D32_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=1988745363]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.6527, -0.275, -23.515375)
-use_collision = true
-size = Vector3(0.96240234, 1.75, 1.2655945)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D33" type="CSGBox3D" parent="Vertical_episode" unique_id=968749200]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D32_Mid" unique_id=1653803910]
+mesh = ExtResource("251_hd6ex")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D32_Mid" unique_id=1228201604]
+shape = ExtResource("252_hao52")
+
+[node name="CSGBox3D33" type="StaticBody3D" parent="Vertical_episode" unique_id=2082771356]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.55834, 0.9, -23.515375)
-use_collision = true
-size = Vector3(7.151123, 0.6, 1.2655945)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="CSGBox3D30" type="CSGBox3D" parent="Vertical_episode" unique_id=1123712529]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D33" unique_id=1178023219]
+mesh = ExtResource("253_g6ct7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D33" unique_id=525390957]
+shape = ExtResource("254_ygpjo")
+
+[node name="CSGBox3D30" type="StaticBody3D" parent="Vertical_episode" unique_id=1568316774]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.4055, 0.3, -16.263142)
-use_collision = true
-size = Vector3(1.397, 0.6, 1.2655945)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="CSGBox3D30_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=1583719248]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D30" unique_id=1762639016]
+mesh = ExtResource("255_1eyq6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D30" unique_id=15387074]
+shape = ExtResource("256_0g2y7")
+
+[node name="CSGBox3D30_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=786262389]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.4055, 0.9, -16.263142)
-use_collision = true
-size = Vector3(1.397, 0.6, 1.2655945)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="WindowWall_North" type="CSGBox3D" parent="Vertical_episode" unique_id=290429775]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D30_Top" unique_id=1575067978]
+mesh = ExtResource("257_vix45")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D30_Top" unique_id=1649898389]
+shape = ExtResource("258_tqmvq")
+
+[node name="WindowWall_North" type="StaticBody3D" parent="Vertical_episode" unique_id=561026673]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.07308, -1.75, -26.352568)
-use_collision = true
-size = Vector3(0.287, 1.2, 4.5028644)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="WindowWall_North_Mid" type="CSGBox3D" parent="Vertical_episode" unique_id=702140533]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/WindowWall_North" unique_id=168417597]
+mesh = ExtResource("259_d23sa")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/WindowWall_North" unique_id=1665934010]
+shape = ExtResource("260_jqxny")
+
+[node name="WindowWall_North_Mid" type="StaticBody3D" parent="Vertical_episode" unique_id=544096507]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.07308, -0.2750001, -26.230803)
-use_collision = true
-size = Vector3(0.287, 1.75, 4.7463946)
-material = ExtResource("mat_vertical_weathered_concrete")
 
-[node name="WindowWall_North_Top" type="CSGBox3D" parent="Vertical_episode" unique_id=1755718075]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/WindowWall_North_Mid" unique_id=120394909]
+mesh = ExtResource("261_n5kp2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/WindowWall_North_Mid" unique_id=1697300993]
+shape = ExtResource("262_17w86")
+
+[node name="WindowWall_North_Top" type="StaticBody3D" parent="Vertical_episode" unique_id=1017847749]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.07308, 0.9, -26.737)
-use_collision = true
-size = Vector3(0.287, 0.6, 3.734)
-material = ExtResource("mat_vertical_cinder_block")
 
-[node name="WindowWall_Sill" type="CSGBox3D" parent="Vertical_episode" unique_id=188095279]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/WindowWall_North_Top" unique_id=1127273398]
+mesh = ExtResource("263_pylb6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/WindowWall_North_Top" unique_id=732357959]
+shape = ExtResource("264_e22wu")
+
+[node name="WindowWall_Sill" type="StaticBody3D" parent="Vertical_episode" unique_id=1852403904]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.07308, -1.9000001, -20.49259)
-use_collision = true
-size = Vector3(0.287, 0.9, 5.017273)
-material = ExtResource("mat_soviet_blue_dado")
 
-[node name="WindowWall_Header" type="CSGBox3D" parent="Vertical_episode" unique_id=568242890]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/WindowWall_Sill" unique_id=307167684]
+mesh = ExtResource("265_ax3mj")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/WindowWall_Sill" unique_id=1914773381]
+shape = ExtResource("266_48d7m")
+
+[node name="WindowWall_Header" type="StaticBody3D" parent="Vertical_episode" unique_id=1700791319]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.07308, 1.075, -22.37)
-use_collision = true
-size = Vector3(0.287, 0.25, 5)
-material = ExtResource("mat_vertical_cinder_block")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/WindowWall_Header" unique_id=78037476]
+mesh = ExtResource("267_cxkth")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/WindowWall_Header" unique_id=1308709642]
+shape = ExtResource("268_fsy08")
 
 [node name="CrookedBarWindow" parent="Vertical_episode" unique_id=1461431539 instance=ExtResource("crooked_bar_window")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -6.07308, -0.25, -20.469799)
@@ -2194,20 +2438,29 @@ mesh = NodePath("MeshInstance3D")
 
 [node name="BreakCrate1" parent="Vertical_episode" unique_id=47250131 instance=ExtResource("breakable_tall_crate")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.714053, -7.437646, -19.926071)
+max_health = 35.0
+impact_velocity_sq_threshold = 20.0
+burst_impulse = 2.6
 
 [node name="BreakCrate2" parent="Vertical_episode" unique_id=354249546 instance=ExtResource("breakable_tall_crate")]
 transform = Transform3D(0.9911115, 0, -0.13303363, 0, 1, 0, 0.13303363, 0, 0.9911115, -10.714053, -7.437646, -19.190796)
+max_health = 35.0
+impact_velocity_sq_threshold = 20.0
+burst_impulse = 2.6
 
 [node name="BreakCrate3" parent="Vertical_episode" unique_id=1473526448 instance=ExtResource("breakable_tall_crate")]
 transform = Transform3D(0.99999994, 0, -4.3711385e-08, 4.3711385e-08, 1.9106855e-15, 0.99999994, 0, -1, 1.9106853e-15, -9.940128, -6.8599777, -18.867853)
+max_health = 35.0
+impact_velocity_sq_threshold = 20.0
+burst_impulse = 2.6
 
 [node name="EventSequenceTriggerfall" parent="Vertical_episode" unique_id=1637005131 instance=ExtResource("36_1y7qr")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.349958, -5.989543, -19.546644)
 collision_layer = 0
 collision_mask = 2
 steps = Array[ExtResource("37_dhx0k")]([SubResource("Resource_break_crates")])
-trigger_size = Vector3(1.135, 0.4, 1.2)
 auto_consume_on_entry = false
+trigger_size = Vector3(1.135, 0.4, 1.2)
 trigger_text = "EVENT SEQUENCE"
 
 [node name="EventSequenceTriggerVent" parent="Vertical_episode" unique_id=1140589537 instance=ExtResource("36_1y7qr")]
@@ -2215,8 +2468,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.4591827, -1.0409989, -10.5
 collision_layer = 0
 collision_mask = 2
 steps = Array[ExtResource("37_dhx0k")]([SubResource("Resource_break_vent")])
-trigger_size = Vector3(2, 3, 10.15)
 auto_consume_on_entry = false
+trigger_size = Vector3(2, 3, 10.15)
 trigger_text = "EVENT SEQUENCE"
 
 [node name="FenceDoor" parent="Vertical_episode" unique_id=704524961 instance=ExtResource("2_hidtk")]
@@ -2840,12 +3093,21 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 21, 12, -34)
 
 [node name="LowerCrate1" parent="tunnel_seq" unique_id=900000286 instance=ExtResource("breakable_tall_crate")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 18, 0, -30.75)
+max_health = 35.0
+impact_velocity_sq_threshold = 20.0
+burst_impulse = 2.6
 
 [node name="LowerCrate3" parent="tunnel_seq" unique_id=900000287 instance=ExtResource("breakable_tall_crate")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.25, 0, -30.5)
+max_health = 35.0
+impact_velocity_sq_threshold = 20.0
+burst_impulse = 2.6
 
 [node name="LowerCrate2" parent="tunnel_seq" unique_id=900000288 instance=ExtResource("breakable_tall_crate")]
 transform = Transform3D(0.7948912, 0, 0.6067527, 0, 1, 0, -0.6067527, 0, 0.7948912, 17.75, 0, -29.75)
+max_health = 35.0
+impact_velocity_sq_threshold = 20.0
+burst_impulse = 2.6
 
 [node name="VentElbow90" parent="tunnel_seq" unique_id=900000289 instance=ExtResource("vent_elbow_90")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 21, 24, -18)
@@ -3005,8 +3267,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.5, 2.25, -30)
 collision_layer = 0
 collision_mask = 2
 steps = Array[ExtResource("37_dhx0k")]([SubResource("Resource_tunnel_intro_1_blocker"), SubResource("Resource_tunnel_intro_2_train"), SubResource("Resource_tunnel_intro_3_show_girl"), SubResource("Resource_tunnel_intro_4_walk_anim"), SubResource("Resource_tunnel_intro_5_move_girl"), SubResource("Resource_tunnel_intro_6_idle_anim"), SubResource("Resource_tunnel_intro_7_close_gate"), SubResource("Resource_tunnel_intro_8_free_push"), SubResource("Resource_tunnel_intro_9_hide_girl")])
-trigger_size = Vector3(5, 4, 19.57)
 auto_consume_on_entry = false
+trigger_size = Vector3(5, 4, 19.57)
 trigger_text = "EVENT SEQUENCE"
 
 [node name="StairWallW_S_17" parent="tunnel_seq" unique_id=900000349 instance=ExtResource("vent_room_wall_2m")]
@@ -3029,8 +3291,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.75, 1.5, -30.5)
 collision_layer = 0
 collision_mask = 2
 steps = Array[ExtResource("37_dhx0k")]([SubResource("Resource_push_remake_1_anim"), SubResource("Resource_push_remake_2_push")])
-trigger_size = Vector3(3, 2, 8)
 auto_consume_on_entry = false
+trigger_size = Vector3(3, 2, 8)
 trigger_text = "EVENT SEQUENCE"
 
 [node name="StairWallW_N_18" parent="tunnel_seq" unique_id=1162786574 instance=ExtResource("factory_wall_4m")]
@@ -3072,8 +3334,8 @@ visible = false
 look_target = NodePath("creepy_vent_marker")
 fire_once = true
 targets = [NodePath("../VentScareFx")]
-trigger_size = Vector3(5, 2, 5)
 auto_consume_on_entry = false
+trigger_size = Vector3(5, 2, 5)
 
 [node name="creepy_vent_marker" type="Marker3D" parent="tunnel_seq/TriggerLook" unique_id=858182462]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.75, 0.25)
@@ -3348,69 +3610,6 @@ transform = Transform3D(-1, -1.509958e-07, 0, 1.509958e-07, -1, 0, 0, 0, 1.5, 4.
 [node name="ScaffSupportLegs3" parent="Roof/recharger_seq/platform" unique_id=1917381125 instance=ExtResource("scaff_legs")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.5, 4.544694, -10.845249, 6.0459414)
 
-[node name="CSG_Backup_Offset" type="Node3D" parent="Roof/recharger_seq" unique_id=261775944]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 0)
-
-[node name="CSGBox3D13" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=134222521]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5055256, -7.3848, 16.46585)
-size = Vector3(0.5899658, 8.920898, 13.044739)
-
-[node name="CSGBox3D15" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=352037114]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.204561, -7.3848, 3.5094366)
-size = Vector3(1.1918945, 8.920898, 13.044739)
-
-[node name="CSGBox3D17" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=197559763]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.204561, 1.4891453, 3.5094366)
-size = Vector3(1.1918945, 8.920898, 13.044739)
-
-[node name="CSGBox3D18" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=1412943449]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.498384, 10.427461, 3.5094366)
-size = Vector3(11.779541, 8.920898, 13.044739)
-
-[node name="CSGBox3D19" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=1539267944]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.204561, 1.4891453, 16.786663)
-size = Vector3(1.1918945, 8.920898, 13.044739)
-
-[node name="CSGBox3D20" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=1155597220]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.685152, 10.427461, 16.786663)
-size = Vector3(12.153076, 8.920898, 13.044739)
-
-[node name="CSGBox3D22" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=806129731]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38.888298, 10.427461, 31.887411)
-size = Vector3(48.57715, 18.064209, 13.044739)
-
-[node name="CSGBox3D12" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=960161607]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.3251343, -7.3848, 15.338895)
-size = Vector3(2.6715088, 8.920898, 13.044739)
-
-[node name="CSGBox3D24" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=1933832273]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3162017, -4.1419754, 16.46585)
-size = Vector3(1, 10.744191, 1)
-
-[node name="CSGBox3D27" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=365683011]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3162017, -4.1419754, 11.57397)
-size = Vector3(1, 10.744191, 1)
-
-[node name="CSGBox3D25" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=1473811384]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.4741874, -4.1419754, 16.46585)
-size = Vector3(1, 10.744191, 1)
-
-[node name="CSGBox3D26" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=1350646783]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.249253, -4.1419754, 16.46585)
-size = Vector3(1, 10.744191, 1)
-
-[node name="CSGBox3D21" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=1632339568]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.072876, -0.7515688, 16.46585)
-size = Vector3(3.1760254, 4.623535, 13.044739)
-
-[node name="CSGBox3D16" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=326503200]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -0.27685213, -7.3848, 22.003689)
-size = Vector3(1.1918945, 8.920898, 13.044739)
-
-[node name="CSGBox3D23" type="CSGBox3D" parent="Roof/recharger_seq/CSG_Backup_Offset" unique_id=1174153907]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -0.27685213, -0.37656498, 22.003689)
-size = Vector3(1.1918945, 6.2060547, 13.044739)
-
 [node name="ModularWalls" type="Node3D" parent="Roof/recharger_seq" unique_id=1945530917]
 
 [node name="EastWall_T1_0" parent="Roof/recharger_seq/ModularWalls" unique_id=1238128506 instance=ExtResource("wall_ribbed_4m")]
@@ -3640,52 +3839,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.0434986, -9.514072, 14.2356
 [node name="FencePanel3m4" parent="Roof/recharger_seq" unique_id=1385464874 instance=ExtResource("44_817v6")]
 transform = Transform3D(-0.25881904, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, -0.25881904, -0.10446417, -9.514072, 13.1165)
 
-[node name="CSGBox3D14" type="CSGCombiner3D" parent="Roof/recharger_seq" unique_id=423610556]
-use_collision = true
+[node name="CSGBox3D14" type="StaticBody3D" parent="Roof/recharger_seq" unique_id=875705521]
 
-[node name="FloorMain" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=232087274]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5050683, -10.679661, 16.675465)
-size = Vector3(16.116333, 2.3311768, 11.70752)
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=1343742914]
+mesh = ExtResource("366_lkgtk")
 
-[node name="TrenchCut1" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=931464710]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, -10.08, 12.6)
-operation = 2
-size = Vector3(3.6, 1.26, 1.15)
-
-[node name="TrenchCut2" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=62626493]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, -10.08, 15.65)
-operation = 2
-size = Vector3(1.15, 1.26, 7.26)
-
-[node name="TrenchCut3" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=487496352]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.185, -10.08, 18.7)
-operation = 2
-size = Vector3(9.53, 1.26, 1.15)
-
-[node name="TrenchCut4" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=1302293343]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.37, -10.08, 19.885)
-operation = 2
-size = Vector3(1.15, 1.26, 3.53)
-
-[node name="TrenchBacking1" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=1343847982]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, -10.74, 12.6)
-size = Vector3(3.6, 0.08, 1.15)
-material = SubResource("StandardMaterial3D_trench_dark")
-
-[node name="TrenchBacking2" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=570782442]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, -10.74, 15.65)
-size = Vector3(1.15, 0.08, 7.26)
-material = SubResource("StandardMaterial3D_trench_dark")
-
-[node name="TrenchBacking3" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=544781718]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.185, -10.74, 18.7)
-size = Vector3(9.53, 0.08, 1.15)
-material = SubResource("StandardMaterial3D_trench_dark")
-
-[node name="TrenchBacking4" type="CSGBox3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=581826346]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.37, -10.74, 19.885)
-size = Vector3(1.15, 0.08, 3.53)
-material = SubResource("StandardMaterial3D_trench_dark")
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Roof/recharger_seq/CSGBox3D14" unique_id=905312588]
+shape = ExtResource("367_yacvl")
 
 [node name="TrenchLights" type="Node3D" parent="Roof/recharger_seq" unique_id=1160069626]
 
@@ -3704,15 +3864,23 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.37, -10.35, 19.8)
 light_color = Color(0.27, 1, 0.44, 1)
 omni_range = 5.5
 
-[node name="old_stone_floor" type="CSGBox3D" parent="Roof/recharger_seq" unique_id=1131274279]
+[node name="old_stone_floor" type="StaticBody3D" parent="Roof/recharger_seq" unique_id=1112482643]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6176782, -10.679661, 10.636193)
-use_collision = true
-size = Vector3(15.891113, 2.3311768, 1.8430176)
 
-[node name="wood" type="CSGBox3D" parent="Roof/recharger_seq" unique_id=262539255]
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Roof/recharger_seq/old_stone_floor" unique_id=1433949273]
+mesh = ExtResource("368_d2d3o")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Roof/recharger_seq/old_stone_floor" unique_id=828669362]
+shape = ExtResource("369_vfpfm")
+
+[node name="wood" type="StaticBody3D" parent="Roof/recharger_seq" unique_id=1126966299]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.3847365, -9.635092, 5.5776434)
-use_collision = true
-size = Vector3(0.17858887, 2.3311768, 1.8430176)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Roof/recharger_seq/wood" unique_id=982831321]
+mesh = ExtResource("370_cof0s")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Roof/recharger_seq/wood" unique_id=123541919]
+shape = ExtResource("371_ehvlq")
 
 [node name="FenceDoor2" parent="Roof/recharger_seq" unique_id=1451803150 instance=ExtResource("2_hidtk")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -3.3944879, -9.476866, 11.311544)
@@ -3850,21 +4018,21 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3515027, -9.514072, 20.385
 [node name="TrashRustedBarrel2" parent="Roof/recharger_seq" unique_id=1995045121 instance=ExtResource("trash_barrel")]
 transform = Transform3D(0.5065335, 0, 0.8622203, 0, 1, 0, -0.8622203, 0, 0.5065335, -1.4804573, -9.514072, 20.385931)
 
-[node name="central_floor" type="CSGBox3D" parent="Roof/recharger_seq" unique_id=2081509212]
+[node name="central_floor" type="MeshInstance3D" parent="Roof/recharger_seq" unique_id=1195447936]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.642517, -11.345249, -5.008789)
-size = Vector3(18.63855, 1, 31.680664)
+mesh = ExtResource("383_n0h8n")
 
-[node name="CSGBox3D2" type="CSGBox3D" parent="Roof/recharger_seq" unique_id=2065022559]
+[node name="CSGBox3D2" type="MeshInstance3D" parent="Roof/recharger_seq" unique_id=1310836785]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.966505, -10.745247, -7.5873566)
-size = Vector3(3.5, 0.25, 6.5)
+mesh = ExtResource("384_0768u")
 
-[node name="CSGBox3D3" type="CSGBox3D" parent="Roof/recharger_seq" unique_id=930081583]
+[node name="CSGBox3D3" type="MeshInstance3D" parent="Roof/recharger_seq" unique_id=1127605004]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.0695553, -10.472343, -7.821251)
-size = Vector3(3, 0.25, 6)
+mesh = ExtResource("385_pb6ot")
 
-[node name="CSGBox3D4" type="CSGBox3D" parent="Roof/recharger_seq" unique_id=743100340]
+[node name="CSGBox3D4" type="MeshInstance3D" parent="Roof/recharger_seq" unique_id=1774720154]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.480871, -10.281477, -8.08289)
-size = Vector3(13.322632, 0.25, 5.5)
+mesh = ExtResource("386_dbly1")
 
 [node name="ArchClosed3" parent="Roof/recharger_seq" unique_id=995814236 instance=ExtResource("arch_closed_deep")]
 transform = Transform3D(-8.742278e-08, 0, 0.8716296, 0, 2, 0, -2, 0, -3.810014e-08, -7.6860037, -2.8452492, 5.132888)
@@ -3890,11 +4058,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.3002205, -2.8516607, 9.501
 [node name="ArchClosed_CornerPillar_T4" parent="Roof/recharger_seq" unique_id=1343711709 instance=ExtResource("pillar_ribbed_4m")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.3002205, 1.1483393, 9.501873)
 
-[node name="ArchClosed_CornerSeal" type="CSGBox3D" parent="Roof/recharger_seq" unique_id=1262010565]
+[node name="ArchClosed_CornerSeal" type="StaticBody3D" parent="Roof/recharger_seq" unique_id=793418089]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.485221, -2.8516607, 9.316874)
-use_collision = true
-size = Vector3(1.2, 15.8, 0.35)
-material = ExtResource("mat_stone_wall_masonry")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Roof/recharger_seq/ArchClosed_CornerSeal" unique_id=1836483612]
+mesh = ExtResource("388_5dtjb")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Roof/recharger_seq/ArchClosed_CornerSeal" unique_id=1274389284]
+shape = ExtResource("389_i6478")
 
 [node name="SaintNiche2_Weathered" parent="Roof/recharger_seq" unique_id=187229139 instance=ExtResource("saint_weathered")]
 transform = Transform3D(0, 0, 1.6, 0, 1.6, 0, -1.6, 0, 0, -7.9352207, -10.04525, 5.132888)

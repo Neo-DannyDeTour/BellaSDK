@@ -51,6 +51,11 @@ func _ready() -> void:
 			animation_player.stop()
 
 
+## Clears transient cooldown state if the door leaves the scene tree.
+func _exit_tree() -> void:
+	is_on_cooldown = false
+
+
 ## Triggered by [PowerComponent] when required power is met. Opens the door.
 func _on_powered_on() -> void:
 	print(
@@ -98,10 +103,14 @@ func toggle_open(_player: CharacterBody3D = null) -> void:
 	if is_on_cooldown:
 		return
 
-	is_on_cooldown = true
 	open = not open
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 
+	is_on_cooldown = true
 	await get_tree().create_timer(1.0).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	is_on_cooldown = false
 
 
@@ -134,10 +143,14 @@ func _on_timer_timeout() -> void:
 
 	if open:
 		if not is_on_cooldown:
+			if not is_inside_tree() or is_queued_for_deletion():
+				return
 			is_on_cooldown = true
 			open = false
 			print("DoorInteract: Auto-close timer finished. Closing.")
 			await get_tree().create_timer(1.0).timeout
+			if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+				return
 			is_on_cooldown = false
 		elif is_instance_valid(timer):
 			timer.start(0.5)

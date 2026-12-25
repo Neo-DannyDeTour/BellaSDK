@@ -1,6 +1,6 @@
 shader_type canvas_item;
 
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform float intensity : hint_range(0.0, 1.0) = 0.0;
 uniform float threshold : hint_range(0.0, 1.0) = 0.45;
 uniform float softness : hint_range(0.001, 0.5) = 0.04;
