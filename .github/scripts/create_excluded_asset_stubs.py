@@ -112,7 +112,6 @@ DUMMY_GDSHADER = b"shader_type spatial;\n"
 DUMMY_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n'
 DUMMY_TRES = b'[gd_resource type="StandardMaterial3D" format=3]\n[resource]\n'
 DUMMY_TSCN = b'[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n'
-DUMMY_GD = b"extends Node\n"
 
 _JSON_CHUNK = b'{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[]}]}'
 _JSON_CHUNK += b" " * ((4 - len(_JSON_CHUNK) % 4) % 4)
@@ -140,46 +139,93 @@ EXT_MAP: dict[str, bytes] = {
     ".gdshader": DUMMY_GDSHADER,
     ".tres": DUMMY_TRES,
     ".tscn": DUMMY_TSCN,
-    ".gd": DUMMY_GD,
     ".scn": DUMMY_TSCN,
 }
+
+# Godot 4 importer names for imported asset types that store UIDs in `<file>.import`.
+IMPORTER_MAP: dict[str, str] = {
+    ".png": "texture",
+    ".jpg": "texture",
+    ".jpeg": "texture",
+    ".hdr": "texture",
+    ".tga": "texture",
+    ".svg": "texture",
+    ".wav": "wav",
+    ".mp3": "mp3",
+    ".ogg": "oggvorbisstr",
+    ".glb": "scene",
+    ".fbx": "scene",
+    ".obj": "wavefront_obj",
+}
+
+# Non-imported asset types that store UIDs in `<file>.uid` sidecars.
+UID_SIDECAR_EXTS: set[str] = {".ogv", ".gdshader", ".occ"}
+
+# Optional runtime-bridged addons that must never receive stub files.
+SKIP_STUB_PREFIXES: tuple[str, ...] = (
+    "addons/humanizer/",
+    "addons/piper_tts_extension/",
+)
 
 # Match quoted res:// paths (preserving spaces in filenames/directories) or unquoted tokens.
 RES_REF_PATTERN = re.compile(r'["\']res://([^"\'\r\n\x00]+)["\']|res://([^"\'\s\)\x00]+)')
 CONST_RES_PATTERN = re.compile(
     r'const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*:?=\s*(["\'])res://([^"\'\r\n\x00]+)\2'
 )
+EXT_RESOURCE_UID_PATTERNS = (
+    re.compile(
+        r'\[ext_resource\b[^\]]*\buid="(uid://[a-z0-9]+)"[^\]]*\bpath="res://([^"\r\n]+)"'
+    ),
+    re.compile(
+        r'\[ext_resource\b[^\]]*\bpath="res://([^"\r\n]+)"[^\]]*\buid="(uid://[a-z0-9]+)"'
+    ),
+)
+GODOT_UID_CHARS = "abcdefghijklmnopqrstuvwxy012345678"
 SKIP_DIRS = {"addons", ".godot", ".git"}
 MAX_RSCC_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
 
 
 def _load_libzstd() -> ctypes.CDLL | None:
     """Load system libzstd via ctypes when available for Godot RSCC mode=2 resources."""
-    lib_name = ctypes.util.find_library("zstd")
-    if not lib_name:
-        return None
-    try:
-        lib = ctypes.CDLL(lib_name)
-        lib.ZSTD_decompress.argtypes = [
-            ctypes.c_void_p,
-            ctypes.c_size_t,
-            ctypes.c_void_p,
-            ctypes.c_size_t,
-        ]
-        lib.ZSTD_decompress.restype = ctypes.c_size_t
-        lib.ZSTD_isError.argtypes = [ctypes.c_size_t]
-        lib.ZSTD_isError.restype = ctypes.c_uint
-        return lib
-    except OSError:
-        return None
+    candidates = [ctypes.util.find_library("zstd"), "libzstd.so.1", "libzstd.so"]
+    for lib_name in candidates:
+        if not lib_name:
+            continue
+        try:
+            lib = ctypes.CDLL(lib_name)
+            lib.ZSTD_decompress.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_size_t,
+                ctypes.c_void_p,
+                ctypes.c_size_t,
+            ]
+            lib.ZSTD_decompress.restype = ctypes.c_size_t
+            lib.ZSTD_isError.argtypes = [ctypes.c_size_t]
+            lib.ZSTD_isError.restype = ctypes.c_uint
+            return lib
+        except OSError:
+            continue
+    return None
 
 
 _LIBZSTD = _load_libzstd()
 
 
-def _read_resource_text(path: pathlib.Path) -> str:
-    """Read text from a Godot file, decompressing RSCC binary resources if needed."""
-    data = path.read_bytes()
+def _uid_int_to_text(uid_int: int) -> str | None:
+    """Convert a positive Godot 4 64-bit ResourceUID integer to `uid://...` text."""
+    if uid_int <= 0:
+        return None
+    base = len(GODOT_UID_CHARS)
+    chars: list[str] = []
+    n = uid_int
+    while n > 0:
+        chars.append(GODOT_UID_CHARS[n % base])
+        n //= base
+    return "uid://" + "".join(reversed(chars))
+
+
+def _decompress_rscc(data: bytes) -> bytes:
+    """Decompress Godot RSCC compressed binary resource bytes when applicable."""
     if data.startswith(b"RSCC") and len(data) >= 16:
         mode, block_size, total_size = struct.unpack_from("<III", data, 4)
         if 0 < block_size <= total_size <= MAX_RSCC_UNCOMPRESSED_BYTES or (
@@ -209,20 +255,310 @@ def _read_resource_text(path: pathlib.Path) -> str:
                 else:
                     break
             if out:
-                data = bytes(out)
-    return data.decode("utf-8", errors="ignore")
+                return bytes(out)
+    return data
 
 
-def collect_missing_references(root: pathlib.Path) -> list[str]:
-    """Scan project files and return sorted missing candidate relative paths."""
+def _extract_binary_rsrc_uids(raw: bytes) -> dict[str, str]:
+    """Extract `rel_path -> uid://...` pairs from a decompressed Godot RSRC binary resource."""
+    uids: dict[str, str] = {}
+    search_pos = 0
+    prefix = b"res://"
+    while True:
+        idx = raw.find(prefix, search_pos)
+        if idx < 0:
+            break
+        end_nul = raw.find(b"\x00", idx)
+        if end_nul < 0:
+            break
+        search_pos = end_nul + 1
+        rel = raw[idx + len(prefix) : end_nul].decode("utf-8", errors="ignore")
+        if not rel or end_nul + 9 > len(raw):
+            continue
+        # In RSRC external resource entries, a little-endian signed 64-bit UID immediately follows
+        # the null-terminated `res://...` path string when FORMAT_FLAG_UIDS is enabled.
+        (uid_int,) = struct.unpack_from("<q", raw, end_nul + 1)
+        if 10**12 <= uid_int < (1 << 63):
+            uid_text = _uid_int_to_text(uid_int)
+            if uid_text and rel not in uids:
+                uids[rel] = uid_text
+    return uids
+
+
+_TSCN_EXT_RES_RE = re.compile(
+    r'\[ext_resource\b[^\]]*\bpath="res://([^"\r\n]+)"[^\]]*\bid="([^"]+)"'
+)
+_TSCN_NODE_HEADER_RE = re.compile(r"^\[node\s+([^\]]+)\]", re.MULTILINE)
+_TSCN_ATTR_RE = re.compile(r'(\w+)="([^"]*)"|(\w+)=ExtResource\("([^"]+)"\)')
+
+
+def _extract_glb_child_overrides(text: str) -> dict[str, set[str]]:
+    """Extract overridden relative node paths under instanced `.glb` resources in a `.tscn`."""
+    ext_paths: dict[str, str] = {}
+    for m in _TSCN_EXT_RES_RE.finditer(text):
+        ext_paths[m.group(2)] = m.group(1)
+
+    glb_instances: dict[str, str] = {}  # scene-relative node path -> glb rel path
+    declared_nodes: set[str] = {""}
+    overrides: dict[str, set[str]] = {}
+
+    for m in _TSCN_NODE_HEADER_RE.finditer(text):
+        attrs: dict[str, str] = {}
+        inst_id: str | None = None
+        for am in _TSCN_ATTR_RE.finditer(m.group(1)):
+            if am.group(1):
+                attrs[am.group(1)] = am.group(2)
+            elif am.group(3) == "instance":
+                inst_id = am.group(4)
+
+        name = attrs.get("name", "")
+        parent = attrs.get("parent")
+        if not name:
+            continue
+        if parent is None:
+            node_path = ""
+        elif parent == ".":
+            node_path = name
+        else:
+            node_path = f"{parent}/{name}"
+
+        if "index" not in attrs:
+            declared_nodes.add(node_path)
+
+        if inst_id and inst_id in ext_paths:
+            res_path = ext_paths[inst_id]
+            if res_path.lower().endswith(".glb"):
+                glb_instances[node_path] = res_path
+                continue
+
+        if parent is not None:
+            # Match the innermost instanced GLB first so nested GLBs (e.g. FireAxe inside DarkManModel)
+            # receive their own child overrides rather than attributing them to the outer GLB.
+            for inst_path, glb_rel in sorted(
+                glb_instances.items(), key=lambda kv: len(kv[0]), reverse=True
+            ):
+                if "index" in attrs:
+                    if inst_path == "":
+                        rel_child = node_path
+                    elif parent == inst_path:
+                        rel_child = name
+                    elif parent.startswith(inst_path + "/"):
+                        sub_parent = parent[len(inst_path) + 1 :]
+                        rel_child = f"{sub_parent}/{name}"
+                    else:
+                        continue
+                    if rel_child:
+                        overrides.setdefault(glb_rel, set()).add(rel_child)
+                        break
+                elif inst_path and parent.startswith(inst_path + "/") and parent not in declared_nodes:
+                    # A non-indexed node attached under an internal GLB sub-path (e.g. Skeleton3D)
+                    # requires the parent sub-path itself to exist inside the stubbed GLB.
+                    sub_parent = parent[len(inst_path) + 1 :]
+                    if sub_parent:
+                        overrides.setdefault(glb_rel, set()).add(sub_parent)
+                        break
+
+    return overrides
+
+
+def _build_glb_with_nodes(node_paths: set[str]) -> bytes:
+    """Build a minimal valid glTF 2.0 GLB containing named hierarchy nodes for overridden paths.
+
+    Leaf nodes reference a degenerate 1-triangle mesh so Godot imports them as
+    `MeshInstance3D` (a `GeometryInstance3D` subclass) rather than bare `Node3D`.
+    Paths traversing `Skeleton3D` use a minimal 1-bone glTF skin so Godot imports
+    a real `Skeleton3D` node rather than renaming a plain node to `Skeleton3D2`.
+    """
+    if not node_paths:
+        return DUMMY_GLB
+
+    import json
+
+    nodes: list[dict[str, object]] = []
+    index_by_path: dict[str, int] = {}
+    root_indices: list[int] = []
+    skins: list[dict[str, object]] = []
+    skinned_node_indices: set[int] = set()
+    skeleton_skin_by_parent: dict[str, int] = {}
+
+    def ensure_plain_node(path: str) -> int:
+        if path in index_by_path:
+            return index_by_path[path]
+        parts = path.split("/")
+        name = parts[-1]
+        idx = len(nodes)
+        nodes.append({"name": name})
+        index_by_path[path] = idx
+        if len(parts) == 1:
+            root_indices.append(idx)
+        else:
+            parent_idx = ensure_plain_node("/".join(parts[:-1]))
+            children = nodes[parent_idx].setdefault("children", [])
+            assert isinstance(children, list)
+            children.append(idx)
+        return idx
+
+    def ensure_skeleton_skin(parent_path: str) -> int:
+        if parent_path in skeleton_skin_by_parent:
+            return skeleton_skin_by_parent[parent_path]
+        bone_idx = len(nodes)
+        nodes.append({"name": "RootBone"})
+        if parent_path:
+            parent_idx = ensure_plain_node(parent_path)
+            children = nodes[parent_idx].setdefault("children", [])
+            assert isinstance(children, list)
+            children.append(bone_idx)
+        else:
+            root_indices.append(bone_idx)
+        skin_idx = len(skins)
+        skins.append({"joints": [bone_idx]})
+        skeleton_skin_by_parent[parent_path] = skin_idx
+        return skin_idx
+
+    for rel_path in sorted(node_paths):
+        parts = rel_path.split("/")
+        if "Skeleton3D" in parts:
+            skel_pos = parts.index("Skeleton3D")
+            parent_path = "/".join(parts[:skel_pos])
+            skin_idx = ensure_skeleton_skin(parent_path)
+            after_skel = parts[skel_pos + 1 :]
+            if after_skel:
+                # Skinned mesh directly under parent_path is reparented by Godot under Skeleton3D.
+                mesh_path = (
+                    f"{parent_path}/{after_skel[0]}" if parent_path else after_skel[0]
+                )
+                mesh_idx = ensure_plain_node(mesh_path)
+                nodes[mesh_idx]["mesh"] = 0
+                nodes[mesh_idx]["skin"] = skin_idx
+                skinned_node_indices.add(mesh_idx)
+        else:
+            ensure_plain_node(rel_path)
+
+    for idx, node in enumerate(nodes):
+        if "children" not in node and idx not in skinned_node_indices and node.get("name") != "RootBone":
+            node["mesh"] = 0
+
+    # Godot's glTF importer collapses a single root container node onto the scene root;
+    # adding a lightweight sibling anchor preserves nested paths like DarkManRig/Skeleton3D.
+    if len(root_indices) == 1 and "children" in nodes[root_indices[0]]:
+        anchor_idx = len(nodes)
+        nodes.append({"name": "_StubRootAnchor"})
+        root_indices.append(anchor_idx)
+
+    pos_bytes = struct.pack("<9f", 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.01, 0.0)
+    if skins:
+        joints_bytes = struct.pack("<12B", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        weights_bytes = struct.pack("<12f", 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+        bin_chunk = pos_bytes + joints_bytes + weights_bytes
+        bin_chunk += b"\x00" * ((4 - len(bin_chunk) % 4) % 4)
+        payload: dict[str, object] = {
+            "asset": {"version": "2.0"},
+            "scene": 0,
+            "scenes": [{"nodes": root_indices}],
+            "nodes": nodes,
+            "skins": skins,
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2}}]}],
+            "accessors": [
+                {
+                    "bufferView": 0,
+                    "componentType": 5126,
+                    "count": 3,
+                    "type": "VEC3",
+                    "min": [0.0, 0.0, 0.0],
+                    "max": [0.01, 0.01, 0.0],
+                },
+                {"bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4"},
+                {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"},
+            ],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": 0, "byteLength": len(pos_bytes)},
+                {"buffer": 0, "byteOffset": len(pos_bytes), "byteLength": len(joints_bytes)},
+                {
+                    "buffer": 0,
+                    "byteOffset": len(pos_bytes) + len(joints_bytes),
+                    "byteLength": len(weights_bytes),
+                },
+            ],
+            "buffers": [{"byteLength": len(bin_chunk)}],
+        }
+    else:
+        bin_chunk = pos_bytes
+        payload = {
+            "asset": {"version": "2.0"},
+            "scene": 0,
+            "scenes": [{"nodes": root_indices}],
+            "nodes": nodes,
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "accessors": [
+                {
+                    "bufferView": 0,
+                    "componentType": 5126,
+                    "count": 3,
+                    "type": "VEC3",
+                    "min": [0.0, 0.0, 0.0],
+                    "max": [0.01, 0.01, 0.0],
+                }
+            ],
+            "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": len(bin_chunk)}],
+            "buffers": [{"byteLength": len(bin_chunk)}],
+        }
+    json_chunk = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    json_chunk += b" " * ((4 - len(json_chunk) % 4) % 4)
+    total_len = 12 + 8 + len(json_chunk) + 8 + len(bin_chunk)
+    return (
+        struct.pack("<III", 0x46546C67, 2, total_len)
+        + struct.pack("<II", len(json_chunk), 0x4E4F534A)
+        + json_chunk
+        + struct.pack("<II", len(bin_chunk), 0x004E4942)
+        + bin_chunk
+    )
+
+
+def _read_resource_text_and_uids(path: pathlib.Path) -> tuple[str, dict[str, str]]:
+    """Read text and external resource UID mappings from a Godot file."""
+    raw = _decompress_rscc(path.read_bytes())
+    text = raw.decode("utf-8", errors="ignore")
+    uids: dict[str, str] = {}
+    if path.suffix in (".material", ".res"):
+        uids.update(_extract_binary_rsrc_uids(raw))
+    for pat_idx, pat in enumerate(EXT_RESOURCE_UID_PATTERNS):
+        for match in pat.finditer(text):
+            uid_val, rel_val = (
+                (match.group(1), match.group(2))
+                if pat_idx == 0
+                else (match.group(2), match.group(1))
+            )
+            if rel_val and uid_val and rel_val not in uids:
+                uids[rel_val] = uid_val
+    return text, uids
+
+
+def _read_resource_text(path: pathlib.Path) -> str:
+    """Read text from a Godot file, decompressing RSCC binary resources if needed."""
+    text, _ = _read_resource_text_and_uids(path)
+    return text
+
+
+def collect_missing_references_with_uids(
+    root: pathlib.Path,
+) -> tuple[list[str], dict[str, str], dict[str, set[str]]]:
+    """Scan project files and return missing paths, UIDs, and overridden GLB child node paths."""
     resolved_root = root.resolve()
     refs: set[str] = set()
+    ref_uid_counts: dict[str, dict[str, int]] = {}
+    glb_overrides: dict[str, set[str]] = {}
 
     for scan_ext in ("*.tscn", "*.tres", "*.gd", "*.material", "*.res"):
-        for path in resolved_root.rglob(scan_ext):
+        for path in sorted(resolved_root.rglob(scan_ext)):
             if any(part in SKIP_DIRS for part in path.relative_to(resolved_root).parts):
                 continue
-            text = _read_resource_text(path)
+            text, file_uids = _read_resource_text_and_uids(path)
+            for rel_key, uid_val in file_uids.items():
+                counts = ref_uid_counts.setdefault(rel_key, {})
+                counts[uid_val] = counts.get(uid_val, 0) + 1
+            if path.suffix == ".tscn":
+                for glb_rel, child_paths in _extract_glb_child_overrides(text).items():
+                    glb_overrides.setdefault(glb_rel, set()).update(child_paths)
             for match in RES_REF_PATTERN.finditer(text):
                 ref = match.group(1) or match.group(2)
                 if ref:
@@ -238,9 +574,18 @@ def collect_missing_references(root: pathlib.Path) -> list[str]:
                     for match in concat_pat.finditer(text):
                         refs.add(cval + match.group(2))
 
+    # Deterministically select the most frequently referenced UID per asset path
+    # (tie-breaking lexicographically) so filesystem traversal order never affects stubs.
+    ref_uids: dict[str, str] = {
+        rel_key: min(counts.items(), key=lambda item: (-item[1], item[0]))[0]
+        for rel_key, counts in ref_uid_counts.items()
+    }
+
     candidates: list[str] = []
     for rel in sorted(refs):
         if not rel or rel[0].isspace() or rel.startswith(".godot/") or rel.startswith("/"):
+            continue
+        if any(rel.startswith(prefix) for prefix in SKIP_STUB_PREFIXES):
             continue
         if "%" in rel or "{" in rel:
             continue
@@ -259,7 +604,59 @@ def collect_missing_references(root: pathlib.Path) -> list[str]:
             continue
         candidates.append(rel)
 
+    return candidates, ref_uids, glb_overrides
+
+
+def collect_missing_references(root: pathlib.Path) -> list[str]:
+    """Scan project files and return sorted missing candidate relative paths."""
+    candidates, _, _ = collect_missing_references_with_uids(root)
     return candidates
+
+
+def _build_stub_payload(
+    ext: str, uid: str | None, glb_nodes: set[str] | None = None
+) -> bytes:
+    """Return stub file bytes, embedding inline `uid` headers or GLB hierarchy nodes."""
+    if ext == ".glb" and glb_nodes:
+        return _build_glb_with_nodes(glb_nodes)
+    if uid:
+        if ext in (".tscn", ".scn"):
+            return (
+                f'[gd_scene format=3 uid="{uid}"]\n'
+                '[node name="DummySubScene" type="Node3D"]\n'
+            ).encode("utf-8")
+        if ext == ".tres":
+            return (
+                f'[gd_resource type="StandardMaterial3D" format=3 uid="{uid}"]\n'
+                "[resource]\n"
+            ).encode("utf-8")
+    return EXT_MAP[ext]
+
+
+def _write_uid_sidecar(target: pathlib.Path, ext: str, uid: str | None) -> None:
+    """Write a UID-aligned `.import` or `.uid` sidecar when missing."""
+    if ext == ".fbx":
+        import_path = pathlib.Path(f"{target}.import")
+        if not import_path.exists():
+            uid_line = f'uid="{uid}"\n' if uid else ""
+            import_path.write_text(
+                f'[remap]\n\nimporter="scene"\n{uid_line}\n[params]\n\nfbx/importer=0\n',
+                encoding="utf-8",
+            )
+        return
+    if not uid:
+        return
+    if ext in IMPORTER_MAP:
+        import_path = pathlib.Path(f"{target}.import")
+        if not import_path.exists():
+            import_path.write_text(
+                f'[remap]\n\nimporter="{IMPORTER_MAP[ext]}"\nuid="{uid}"\n',
+                encoding="utf-8",
+            )
+    elif ext in UID_SIDECAR_EXTS:
+        uid_path = pathlib.Path(f"{target}.uid")
+        if not uid_path.exists():
+            uid_path.write_text(f"{uid}\n", encoding="utf-8")
 
 
 def filter_gitignored_paths(root: pathlib.Path, paths: list[str]) -> set[str]:
@@ -284,12 +681,12 @@ def filter_gitignored_paths(root: pathlib.Path, paths: list[str]) -> set[str]:
 
 
 def create_stubs(root: pathlib.Path, dry_run: bool = False) -> tuple[int, int]:
-    """Create stub files for missing gitignored assets.
+    """Create stub files and UID-aligned metadata for missing gitignored assets.
 
     Returns a tuple of (created_count, skipped_non_ignored_count).
     """
     resolved_root = root.resolve()
-    candidates = collect_missing_references(resolved_root)
+    candidates, ref_uids, glb_overrides = collect_missing_references_with_uids(resolved_root)
     ignored = filter_gitignored_paths(resolved_root, candidates)
 
     created = 0
@@ -301,9 +698,11 @@ def create_stubs(root: pathlib.Path, dry_run: bool = False) -> tuple[int, int]:
             continue
         target = resolved_root / rel
         ext = target.suffix.lower()
+        uid = ref_uids.get(rel)
         if not dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(EXT_MAP[ext])
+            target.write_bytes(_build_stub_payload(ext, uid, glb_overrides.get(rel)))
+            _write_uid_sidecar(target, ext, uid)
         created += 1
 
     return created, skipped_non_ignored
