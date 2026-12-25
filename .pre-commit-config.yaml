@@ -56,6 +56,13 @@ repos:
         exclude: ^addons/
         pass_filenames: true
 
+      - id: check-ui-translations
+        name: Check UI translation key coverage
+        entry: python3 tools/scripts/check_ui_translations.py
+        language: system
+        files: ^(ui/.*\.(tscn|gd)|player/system_menu_controller\.gd|translations/translations\.csv)$
+        pass_filenames: false
+
       - id: no-tracked-ignored-files
         name: Check for tracked ignored files
         entry: >-
