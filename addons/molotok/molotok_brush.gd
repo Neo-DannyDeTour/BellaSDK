@@ -6,6 +6,43 @@ extends StaticBody3D
 ## Default grid material assigned when a face or brush has no material.
 const DEFAULT_BRUSH_MATERIAL: Material = preload("res://prefabs/materials/prefab_grid_grey.tres")
 
+## Built-in Nodraw tool material (hidden at runtime, solid collision, editor preview).
+const TOOL_NODRAW_MATERIAL: Material = preload("res://prefabs/materials/tools/tool_nodraw.tres")
+
+## Built-in Shadow Blocker tool material (shadows-only at runtime, non-solid, editor preview).
+const TOOL_SHADOW_BLOCKER_MATERIAL: Material = preload(
+	"res://prefabs/materials/tools/tool_shadow_blocker.tres"
+)
+
+## Built-in Player Clip tool material (hidden at runtime, solid layer-1 collision, editor preview).
+const TOOL_PLAYER_CLIP_MATERIAL: Material = preload(
+	"res://prefabs/materials/tools/tool_player_clip.tres"
+)
+
+## Metadata key stored on built-in tool [Material] resources identifying their tool role.
+const TOOL_ROLE_META_KEY: StringName = &"molotok_tool_role"
+
+## Role tag for regular visible brush faces.
+const TOOL_ROLE_NONE: String = ""
+
+## Role tag for Nodraw faces (solid collision, omitted from runtime render mesh).
+const TOOL_ROLE_NODRAW: String = "nodraw"
+
+## Role tag for Shadow Blocker faces (shadows-only mesh, non-solid collision).
+const TOOL_ROLE_SHADOW_BLOCKER: String = "shadow_blocker"
+
+## Role tag for Player Clip faces (solid collision on layer 1, omitted from runtime render mesh).
+const TOOL_ROLE_PLAYER_CLIP: String = "player_clip"
+
+## Child node name for the standard visible render pass mesh.
+const BRUSH_MESH_NODE_NAME: StringName = &"BrushMesh"
+
+## Child node name for the shadows-only shadow-blocker pass mesh.
+const BRUSH_SHADOW_MESH_NODE_NAME: StringName = &"BrushShadowMesh"
+
+## Child node name for the editor-only tool material preview mesh.
+const BRUSH_TOOL_MESH_NODE_NAME: StringName = &"BrushToolMesh"
+
 ## Clip mode keeping both front and back split halves.
 const KEEP_BOTH: int = 0
 
@@ -60,6 +97,9 @@ const SHELL_COLLIDER_THICKNESS: float = 0.05
 
 var _cached_tri_mesh: TriangleMesh = null
 var _rebuilding_mesh: bool = false
+var _force_editor_tool_preview: bool = false
+
+static var _show_tool_faces_in_editor: bool = true
 
 
 ## Initializes physics layer conventions for environment geometry.
@@ -72,10 +112,13 @@ func _init() -> void:
 func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 0
+	if not _should_build_tool_mesh():
+		_remove_child_mesh(BRUSH_TOOL_MESH_NODE_NAME)
 	var existing_mesh: MeshInstance3D = get_node_or_null("BrushMesh") as MeshInstance3D
 	if (
 		serialize_children
 		and not scene_file_path.is_empty()
+		and not _has_any_tool_faces()
 		and is_instance_valid(existing_mesh)
 		and is_instance_valid(existing_mesh.mesh)
 	):
@@ -86,56 +129,281 @@ func _ready() -> void:
 		rebuild_mesh()
 
 
-## Rebuilds per-material [ArrayMesh], convex [CollisionShape3D] children, and TriangleMesh cache.
+## Returns the tool role string for [param mat] ("nodraw", "shadow_blocker", "player_clip", or "").
+static func get_material_tool_role(mat: Material) -> String:
+	if not is_instance_valid(mat):
+		return TOOL_ROLE_NONE
+	if mat.has_meta(TOOL_ROLE_META_KEY):
+		var raw_role: Variant = mat.get_meta(TOOL_ROLE_META_KEY)
+		if raw_role is String:
+			var normalized: String = (raw_role as String).strip_edges().to_lower()
+			if (
+				normalized == TOOL_ROLE_NODRAW
+				or normalized == TOOL_ROLE_SHADOW_BLOCKER
+				or normalized == TOOL_ROLE_PLAYER_CLIP
+			):
+				return normalized
+	var lower_path: String = mat.resource_path.to_lower()
+	if lower_path.ends_with("/tool_nodraw.tres"):
+		return TOOL_ROLE_NODRAW
+	if lower_path.ends_with("/tool_shadow_blocker.tres"):
+		return TOOL_ROLE_SHADOW_BLOCKER
+	if lower_path.ends_with("/tool_player_clip.tres"):
+		return TOOL_ROLE_PLAYER_CLIP
+	return TOOL_ROLE_NONE
+
+
+## Returns the built-in tool [Material] matching [param role], or null when unrecognized.
+static func get_tool_material(role: String) -> Material:
+	var normalized: String = role.strip_edges().to_lower()
+	if normalized == TOOL_ROLE_NODRAW:
+		return TOOL_NODRAW_MATERIAL
+	if normalized == TOOL_ROLE_SHADOW_BLOCKER:
+		return TOOL_SHADOW_BLOCKER_MATERIAL
+	if normalized == TOOL_ROLE_PLAYER_CLIP:
+		return TOOL_PLAYER_CLIP_MATERIAL
+	return null
+
+
+## Returns whether editor tool-face preview meshes are currently shown.
+static func is_editor_tool_faces_visible() -> bool:
+	return _show_tool_faces_in_editor
+
+
+## Updates the global editor visibility preference for [constant BRUSH_TOOL_MESH_NODE_NAME].
+static func set_editor_tool_faces_visible(enabled: bool) -> void:
+	_show_tool_faces_in_editor = enabled
+
+
+## Applies [param enabled] visibility to every [MolotokBrush] tool preview mesh under [param root].
+static func apply_tool_faces_visibility_to_tree(root: Node, enabled: bool) -> void:
+	_show_tool_faces_in_editor = enabled
+	if not is_instance_valid(root):
+		return
+	if root is MolotokBrush:
+		(root as MolotokBrush).set_tool_faces_visible(enabled)
+	for child: Node in root.get_children():
+		apply_tool_faces_visibility_to_tree(child, enabled)
+
+
+## Sets visibility on this brush's editor-only [constant BRUSH_TOOL_MESH_NODE_NAME] child if present.
+func set_tool_faces_visible(enabled: bool) -> void:
+	var tool_inst: MeshInstance3D = get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME)) as MeshInstance3D
+	if is_instance_valid(tool_inst):
+		tool_inst.visible = enabled
+
+
+## Rebuilds split render/shadow/tool [ArrayMesh]es, convex colliders, and TriangleMesh cache.
 func rebuild_mesh() -> void:
 	if _rebuilding_mesh:
 		return
 	_rebuilding_mesh = true
 	var mesh_inst: MeshInstance3D = _ensure_mesh_instance()
-	var surf_mats: Array[Material] = []
-	var surf_face_lists: Array[Array] = []
 	var fallback_mat: Material = (
 		brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
 	)
 
+	var standard_faces: Array[Dictionary] = []
+	var shadow_faces: Array[Dictionary] = []
+	var tool_faces: Array[Dictionary] = []
+	var solid_faces: Array[Dictionary] = []
+	var solid_face_indices: Array[int] = []
+
 	for f_idx: int in range(faces.size()):
 		var f_dict: Dictionary = faces[f_idx]
 		var mat: Material = _get_face_material(f_dict, fallback_mat)
-		var group_idx: int = surf_mats.find(mat)
-		if group_idx < 0:
-			group_idx = surf_mats.size()
-			surf_mats.append(mat)
-			surf_face_lists.append([])
-		var bucket: Array = surf_face_lists[group_idx]
-		bucket.append(f_dict)
+		var role: String = get_material_tool_role(mat)
+		if role == TOOL_ROLE_NONE:
+			standard_faces.append(f_dict)
+			solid_faces.append(f_dict)
+			solid_face_indices.append(f_idx)
+		elif role == TOOL_ROLE_SHADOW_BLOCKER:
+			shadow_faces.append(f_dict)
+			tool_faces.append(f_dict)
+		else:
+			# nodraw and player_clip: omitted from BrushMesh/BrushShadowMesh, solid collision.
+			tool_faces.append(f_dict)
+			solid_faces.append(f_dict)
+			solid_face_indices.append(f_idx)
 
-	var array_mesh: ArrayMesh = null
-	for s_idx: int in range(surf_mats.size()):
-		var st: SurfaceTool = SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var s_mat: Material = surf_mats[s_idx]
-		if is_instance_valid(s_mat):
-			st.set_material(s_mat)
-		var f_list: Array = surf_face_lists[s_idx]
-		var emitted_any: bool = false
-		for raw_f: Variant in f_list:
-			if raw_f is Dictionary:
-				if _emit_face_triangles(st, raw_f as Dictionary):
-					emitted_any = true
-		if emitted_any:
-			array_mesh = st.commit(array_mesh)
-
-	mesh_inst.mesh = array_mesh
+	var visible_mesh: ArrayMesh = _build_array_mesh_from_faces(standard_faces, fallback_mat)
+	mesh_inst.mesh = visible_mesh
 	mesh_inst.layers = 1
-	_rebuild_convex_collisions(array_mesh)
+
+	if not shadow_faces.is_empty():
+		var shadow_mat: StandardMaterial3D = _create_shadow_blocker_pass_material()
+		var shadow_mesh: ArrayMesh = _build_array_mesh_from_faces(
+			shadow_faces, fallback_mat, shadow_mat
+		)
+		if is_instance_valid(shadow_mesh) and shadow_mesh.get_surface_count() > 0:
+			var shadow_inst: MeshInstance3D = _ensure_shadow_mesh_instance()
+			shadow_inst.mesh = shadow_mesh
+			shadow_inst.layers = 1
+			shadow_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		else:
+			_remove_child_mesh(BRUSH_SHADOW_MESH_NODE_NAME)
+	else:
+		_remove_child_mesh(BRUSH_SHADOW_MESH_NODE_NAME)
+
+	if _should_build_tool_mesh() and not tool_faces.is_empty():
+		var tool_mesh: ArrayMesh = _build_array_mesh_from_faces(tool_faces, fallback_mat)
+		if is_instance_valid(tool_mesh) and tool_mesh.get_surface_count() > 0:
+			var tool_inst: MeshInstance3D = _ensure_tool_mesh_instance()
+			tool_inst.mesh = tool_mesh
+			tool_inst.layers = 1
+			tool_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tool_inst.visible = _show_tool_faces_in_editor
+		else:
+			_remove_child_mesh(BRUSH_TOOL_MESH_NODE_NAME)
+	else:
+		_remove_child_mesh(BRUSH_TOOL_MESH_NODE_NAME)
+
+	var collision_mesh: ArrayMesh = null
+	if solid_face_indices.size() == faces.size():
+		if tool_faces.is_empty():
+			collision_mesh = visible_mesh
+		else:
+			collision_mesh = _build_untextured_array_mesh(solid_faces)
+	elif not solid_faces.is_empty():
+		collision_mesh = _build_untextured_array_mesh(solid_faces)
+
+	_rebuild_convex_collisions(collision_mesh, solid_face_indices)
 	_sync_child_owners()
 
-	if is_instance_valid(array_mesh) and array_mesh.get_surface_count() > 0:
-		_cached_tri_mesh = array_mesh.generate_triangle_mesh()
+	if tool_faces.is_empty():
+		if is_instance_valid(visible_mesh) and visible_mesh.get_surface_count() > 0:
+			_cached_tri_mesh = visible_mesh.generate_triangle_mesh()
+		else:
+			_cached_tri_mesh = null
 	else:
-		_cached_tri_mesh = null
+		_cached_tri_mesh = _build_all_faces_triangle_mesh()
 	_rebuilding_mesh = false
 	update_gizmos()
+
+
+## Returns the effective [Material] for face [param face_idx], or null if invalid.
+func get_face_material(face_idx: int) -> Material:
+	if face_idx < 0 or face_idx >= faces.size():
+		return null
+	var fallback_mat: Material = (
+		brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
+	)
+	return _get_face_material(faces[face_idx], fallback_mat)
+
+
+## Assigns [param mat] to face [param face_idx] and rebuilds the multi-surface [ArrayMesh].
+func set_face_material(face_idx: int, mat: Material) -> bool:
+	if face_idx < 0 or face_idx >= faces.size():
+		return false
+	var f_dict: Dictionary = faces[face_idx].duplicate(true)
+	f_dict["material"] = mat
+	faces[face_idx] = f_dict
+	rebuild_mesh()
+	return true
+
+
+## Updates planar UV scale, offset, and rotation on face [param face_idx] and rebuilds.
+func set_face_uv(
+	face_idx: int,
+	uv_scale: Vector2,
+	uv_offset: Vector2,
+	uv_rotation: float,
+) -> bool:
+	if face_idx < 0 or face_idx >= faces.size():
+		return false
+	var f_dict: Dictionary = faces[face_idx].duplicate(true)
+	f_dict["uv_scale"] = uv_scale
+	f_dict["uv_offset"] = uv_offset
+	f_dict["uv_rotation"] = uv_rotation
+	faces[face_idx] = f_dict
+	rebuild_mesh()
+	return true
+
+
+## Resets face [param face_idx] UV transform to grid-aligned planar projection and rebuilds.
+func align_face_uv_to_grid(face_idx: int) -> bool:
+	return set_face_uv(face_idx, Vector2.ONE, Vector2.ZERO, 0.0)
+
+
+## Copies material and UVs from [param src_brush] face [param src_face_idx] to [param dst_face_idx].
+## When [param exact_match] is false, aligns UVs seamlessly across a shared edge if present.
+func copy_face_uv(
+	src_brush: MolotokBrush,
+	src_face_idx: int,
+	dst_face_idx: int,
+	exact_match: bool = false,
+) -> bool:
+	if not is_instance_valid(src_brush):
+		return false
+	if src_face_idx < 0 or src_face_idx >= src_brush.faces.size():
+		return false
+	if dst_face_idx < 0 or dst_face_idx >= faces.size():
+		return false
+
+	var src_dict: Dictionary = src_brush.faces[src_face_idx]
+	var src_mat: Material = src_brush.get_face_material(src_face_idx)
+	var src_scale: Vector2 = MolotokGeometryUtils.get_vec2(src_dict, "uv_scale", Vector2.ONE)
+	var src_offset: Vector2 = MolotokGeometryUtils.get_vec2(src_dict, "uv_offset", Vector2.ZERO)
+	var src_rot: float = MolotokGeometryUtils.get_float(src_dict, "uv_rotation", 0.0)
+
+	var dst_dict: Dictionary = faces[dst_face_idx].duplicate(true)
+	dst_dict["material"] = src_mat
+	dst_dict["uv_scale"] = src_scale
+
+	if exact_match:
+		dst_dict["uv_offset"] = src_offset
+		dst_dict["uv_rotation"] = src_rot
+		faces[dst_face_idx] = dst_dict
+		rebuild_mesh()
+		return true
+
+	var shared_edge: Dictionary = _find_shared_face_edge(src_brush, src_face_idx, dst_face_idx)
+	var raw_found: Variant = shared_edge.get("found", false)
+	if raw_found is bool and raw_found:
+		var src_norm: Vector3 = src_brush.get_face_normal(src_face_idx)
+		var dst_norm: Vector3 = get_face_normal(dst_face_idx)
+		if src_norm.length_squared() >= 1e-10 and dst_norm.length_squared() >= 1e-10:
+			var src_axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(src_norm)
+			var dst_axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(dst_norm)
+			var p0_src: Vector3 = shared_edge.get("p0_src", Vector3.ZERO) as Vector3
+			var p1_src: Vector3 = shared_edge.get("p1_src", Vector3.ZERO) as Vector3
+			var p0_dst: Vector3 = shared_edge.get("p0_dst", Vector3.ZERO) as Vector3
+			var p1_dst: Vector3 = shared_edge.get("p1_dst", Vector3.ZERO) as Vector3
+
+			var src_e: Vector3 = p1_src - p0_src
+			var dst_e: Vector3 = p1_dst - p0_dst
+			var src_e2d: Vector2 = Vector2(src_e.dot(src_axes[0]), src_e.dot(src_axes[1]))
+			var dst_e2d: Vector2 = Vector2(dst_e.dot(dst_axes[0]), dst_e.dot(dst_axes[1]))
+			if src_e2d.length_squared() > 1e-8 and dst_e2d.length_squared() > 1e-8:
+				var src_e2d_rot: Vector2 = (
+					src_e2d.rotated(src_rot) if absf(src_rot) > 1e-6 else src_e2d
+				)
+				var dst_rot: float = wrapf(src_e2d_rot.angle() - dst_e2d.angle(), -PI, PI)
+				var src_p0_2d: Vector2 = Vector2(
+					p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1])
+				)
+				if absf(src_rot) > 1e-6:
+					src_p0_2d = src_p0_2d.rotated(src_rot)
+				var src_uv_0: Vector2 = src_p0_2d * src_scale + src_offset
+
+				var dst_p0_2d: Vector2 = Vector2(
+					p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1])
+				)
+				if absf(dst_rot) > 1e-6:
+					dst_p0_2d = dst_p0_2d.rotated(dst_rot)
+				var dst_offset: Vector2 = src_uv_0 - dst_p0_2d * src_scale
+
+				dst_dict["uv_offset"] = dst_offset
+				dst_dict["uv_rotation"] = dst_rot
+				faces[dst_face_idx] = dst_dict
+				rebuild_mesh()
+				return true
+
+	dst_dict["uv_offset"] = src_offset
+	dst_dict["uv_rotation"] = src_rot
+	faces[dst_face_idx] = dst_dict
+	rebuild_mesh()
+	return true
 
 
 ## Returns the outward unit normal of face [param face_idx], or Vector3.ZERO if invalid.
@@ -145,7 +413,7 @@ func get_face_normal(face_idx: int) -> Vector3:
 	var poly: PackedVector3Array = get_face_polygon(face_idx)
 	if poly.size() < 3:
 		return Vector3.ZERO
-	return _compute_polygon_normal(poly)
+	return MolotokGeometryUtils.compute_polygon_normal(poly)
 
 
 ## Returns the vertex centroid of face [param face_idx], or Vector3.ZERO if invalid.
@@ -166,7 +434,7 @@ func get_face_polygon(face_idx: int) -> PackedVector3Array:
 	var out: PackedVector3Array = PackedVector3Array()
 	if face_idx < 0 or face_idx >= faces.size():
 		return out
-	var indices: PackedInt32Array = _get_face_indices(faces[face_idx])
+	var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[face_idx])
 	var v_count: int = vertices.size()
 	for v_idx: int in indices:
 		if v_idx >= 0 and v_idx < v_count:
@@ -180,7 +448,7 @@ func get_unique_edges() -> Array[Vector2i]:
 	var seen: Dictionary[Vector2i, bool] = {}
 	var v_count: int = vertices.size()
 	for f_dict: Dictionary in faces:
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		var count: int = indices.size()
 		if count < 2:
 			continue
@@ -196,12 +464,15 @@ func get_unique_edges() -> Array[Vector2i]:
 	return edges
 
 
-## Returns the cached [TriangleMesh] for editor viewport click picking.
+## Returns the cached [TriangleMesh] for editor viewport click picking (standard + tool faces).
 func get_mesh_triangle_mesh() -> TriangleMesh:
 	if not is_instance_valid(_cached_tri_mesh):
-		var mesh_inst: MeshInstance3D = get_node_or_null("BrushMesh") as MeshInstance3D
-		if is_instance_valid(mesh_inst) and is_instance_valid(mesh_inst.mesh):
-			_cached_tri_mesh = mesh_inst.mesh.generate_triangle_mesh()
+		if not vertices.is_empty() and not faces.is_empty():
+			_cached_tri_mesh = _build_all_faces_triangle_mesh()
+		else:
+			var mesh_inst: MeshInstance3D = get_node_or_null("BrushMesh") as MeshInstance3D
+			if is_instance_valid(mesh_inst) and is_instance_valid(mesh_inst.mesh):
+				_cached_tri_mesh = mesh_inst.mesh.generate_triangle_mesh()
 	return _cached_tri_mesh
 
 
@@ -228,7 +499,7 @@ func raycast_face(local_origin: Vector3, local_dir: Vector3) -> Dictionary:
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() < 1e-10:
 			continue
 		var denom: float = dir.dot(norm)
@@ -256,18 +527,29 @@ func raycast_face(local_origin: Vector3, local_dir: Vector3) -> Dictionary:
 
 
 ## Moves vertex [param vert_idx] to [param new_local_pos] and rebuilds mesh and collision.
-func move_vertex(vert_idx: int, new_local_pos: Vector3) -> void:
+func move_vertex(vert_idx: int, new_local_pos: Vector3, texture_lock: bool = false) -> void:
 	if vert_idx < 0 or vert_idx >= vertices.size():
 		return
+	var delta_local: Vector3 = new_local_pos - vertices[vert_idx]
+	if texture_lock and delta_local.length_squared() > 1e-12:
+		for f_idx: int in range(faces.size()):
+			var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
+			if indices.has(vert_idx):
+				_compensate_face_uv_offset(f_idx, delta_local)
 	vertices[vert_idx] = new_local_pos
 	rebuild_mesh()
 
 
 ## Offsets both endpoints of edge ([param v0], [param v1]) by [param delta_local] and rebuilds.
-func move_edge(v0: int, v1: int, delta_local: Vector3) -> void:
+func move_edge(v0: int, v1: int, delta_local: Vector3, texture_lock: bool = false) -> void:
 	var v_count: int = vertices.size()
 	if v0 < 0 or v0 >= v_count or v1 < 0 or v1 >= v_count or v0 == v1:
 		return
+	if texture_lock and delta_local.length_squared() > 1e-12:
+		for f_idx: int in range(faces.size()):
+			var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
+			if indices.has(v0) or indices.has(v1):
+				_compensate_face_uv_offset(f_idx, delta_local)
 	vertices[v0] = vertices[v0] + delta_local
 	vertices[v1] = vertices[v1] + delta_local
 	rebuild_mesh()
@@ -286,7 +568,7 @@ func subdivide_edge(v0: int, v1: int, t: float = 0.5) -> int:
 	var inserted_any: bool = false
 	for f_idx: int in range(faces.size()):
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		var updated: PackedInt32Array = PackedInt32Array()
 		var count: int = indices.size()
 		var modified: bool = false
@@ -314,14 +596,14 @@ func inset_face(face_idx: int, uv_min: Vector2, uv_max: Vector2) -> int:
 	if face_idx < 0 or face_idx >= faces.size():
 		return -1
 	var orig_dict: Dictionary = faces[face_idx]
-	var outer_idx: PackedInt32Array = _get_face_indices(orig_dict)
+	var outer_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_dict)
 	if outer_idx.size() < 3:
 		return -1
 	var norm: Vector3 = get_face_normal(face_idx)
 	if norm.length_squared() < 1e-10:
 		return -1
 	var center: Vector3 = get_face_center(face_idx)
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
 
@@ -364,13 +646,15 @@ func inset_face(face_idx: int, uv_min: Vector2, uv_max: Vector2) -> int:
 
 	inner_idx = _orient_indices_to_normal(inner_idx, norm)
 	var ring_polys: Array[PackedInt32Array] = _split_outer_ring(
-		_get_face_indices(faces[face_idx]), inner_idx, norm
+		MolotokGeometryUtils.get_face_indices(faces[face_idx]), inner_idx, norm
 	)
 
 	faces.remove_at(face_idx)
 	for ring_poly: PackedInt32Array in ring_polys:
-		faces.append(_clone_face_with_indices(orig_dict, ring_poly))
-	var new_inner_face: Dictionary = _clone_face_with_indices(orig_dict, inner_idx)
+		faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_dict, ring_poly))
+	var new_inner_face: Dictionary = MolotokGeometryUtils.clone_face_with_indices(
+		orig_dict, inner_idx
+	)
 	faces.append(new_inner_face)
 	var inner_face_idx: int = faces.size() - 1
 	rebuild_mesh()
@@ -378,20 +662,21 @@ func inset_face(face_idx: int, uv_min: Vector2, uv_max: Vector2) -> int:
 
 
 ## Extrudes face [param face_idx] by [param distance]; dissolves on flush push to opposite face.
-func extrude_face(face_idx: int, distance: float) -> int:
+func extrude_face(face_idx: int, distance: float, texture_lock: bool = false) -> int:
 	if face_idx < 0 or face_idx >= faces.size():
 		return -1
 	if absf(distance) < GEOM_EPS:
 		return face_idx
 
 	var orig_dict: Dictionary = faces[face_idx]
-	var orig_idx: PackedInt32Array = _get_face_indices(orig_dict)
+	var orig_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_dict)
 	if orig_idx.size() < 3:
 		return -1
 	var norm: Vector3 = get_face_normal(face_idx)
 	if norm.length_squared() < 1e-10:
 		return -1
 	var center: Vector3 = get_face_center(face_idx)
+	var delta_local: Vector3 = norm * distance
 
 	if distance < 0.0:
 		var opp_info: Dictionary = _find_opposite_flush_target(face_idx, norm, center, distance)
@@ -407,11 +692,13 @@ func extrude_face(face_idx: int, distance: float) -> int:
 
 	var ext_idx: PackedInt32Array = PackedInt32Array()
 	for v_idx: int in orig_idx:
-		var new_pt: Vector3 = vertices[v_idx] + norm * distance
+		var new_pt: Vector3 = vertices[v_idx] + delta_local
 		ext_idx.append(_find_or_add_vertex(new_pt))
 
 	orig_dict["indices"] = ext_idx
 	faces[face_idx] = orig_dict
+	if texture_lock:
+		_compensate_face_uv_offset(face_idx, delta_local)
 
 	var count: int = orig_idx.size()
 	for i: int in range(count):
@@ -419,8 +706,10 @@ func extrude_face(face_idx: int, distance: float) -> int:
 		var side_poly: PackedInt32Array = PackedInt32Array(
 			[orig_idx[i], orig_idx[next_i], ext_idx[next_i], ext_idx[i]]
 		)
-		if _has_unique_indices(side_poly) >= 3:
-			faces.append(_clone_face_with_indices(orig_dict, side_poly))
+		if MolotokGeometryUtils.count_unique_indices(side_poly) >= 3:
+			faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_dict, side_poly))
+			if texture_lock:
+				_compensate_face_uv_offset(faces.size() - 1, delta_local)
 
 	rebuild_mesh()
 	return face_idx
@@ -431,7 +720,9 @@ func delete_face(face_idx: int) -> bool:
 	if face_idx < 0 or face_idx >= faces.size():
 		return false
 	faces.remove_at(face_idx)
-	_prune_unused_vertices()
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, faces)
+	vertices = pruned["vertices"] as PackedVector3Array
+	faces = MolotokGeometryUtils.to_typed_faces(pruned["faces"])
 	rebuild_mesh()
 	return true
 
@@ -448,11 +739,11 @@ func flip_faces(face_indices: PackedInt32Array = PackedInt32Array()) -> bool:
 	var flipped_any: bool = false
 	for f_idx: int in targets:
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		if indices.size() < 3:
 			continue
 		var reversed: PackedInt32Array = _reverse_int_array(indices)
-		faces[f_idx] = _clone_face_with_indices(f_dict, reversed)
+		faces[f_idx] = MolotokGeometryUtils.clone_face_with_indices(f_dict, reversed)
 		flipped_any = true
 
 	if not flipped_any:
@@ -484,7 +775,7 @@ func thicken_faces(
 
 	for f_idx: int in targets:
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		if indices.size() < 3:
 			continue
 		var norm: Vector3 = get_face_normal(f_idx)
@@ -531,12 +822,18 @@ func thicken_faces(
 		if not target_set.has(f_idx):
 			new_faces.append(f_dict)
 			continue
-		var orig_idx: PackedInt32Array = _get_face_indices(f_dict)
+		var orig_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		if not delete_backfaces:
 			if is_positive:
-				new_faces.append(_clone_face_with_indices(f_dict, _reverse_int_array(orig_idx)))
+				new_faces.append(
+					MolotokGeometryUtils.clone_face_with_indices(
+						f_dict, _reverse_int_array(orig_idx)
+					)
+				)
 			else:
-				new_faces.append(_clone_face_with_indices(f_dict, orig_idx.duplicate()))
+				new_faces.append(
+					MolotokGeometryUtils.clone_face_with_indices(f_dict, orig_idx.duplicate())
+				)
 
 		var offset_idx: PackedInt32Array = PackedInt32Array()
 		for v_idx: int in orig_idx:
@@ -545,7 +842,7 @@ func thicken_faces(
 		if offset_idx.size() >= 3:
 			if not is_positive:
 				offset_idx = _reverse_int_array(offset_idx)
-			new_faces.append(_clone_face_with_indices(f_dict, offset_idx))
+			new_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, offset_idx))
 
 	for edge_entry: Dictionary in edge_sources:
 		var raw_key: Variant = edge_entry.get("key", Vector2i(-1, -1))
@@ -568,12 +865,16 @@ func thicken_faces(
 		var side_poly: PackedInt32Array = (
 			PackedInt32Array([a, b, ob, oa]) if is_positive else PackedInt32Array([b, a, oa, ob])
 		)
-		if _has_unique_indices(side_poly) >= 3:
-			new_faces.append(_clone_face_with_indices(raw_face as Dictionary, side_poly))
+		if MolotokGeometryUtils.count_unique_indices(side_poly) >= 3:
+			new_faces.append(
+				MolotokGeometryUtils.clone_face_with_indices(raw_face as Dictionary, side_poly)
+			)
 
 	faces = new_faces
 	if delete_backfaces:
-		_prune_unused_vertices()
+		var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, faces)
+		vertices = pruned["vertices"] as PackedVector3Array
+		faces = MolotokGeometryUtils.to_typed_faces(pruned["faces"])
 	rebuild_mesh()
 	return true
 
@@ -593,7 +894,7 @@ func arch_edge(v0: int, v1: int, height: float, steps: int) -> bool:
 
 	var incident_faces: Array[int] = []
 	for f_idx: int in range(faces.size()):
-		var indices: PackedInt32Array = _get_face_indices(faces[f_idx])
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
 		if (
 			_face_contains_directed_edge(indices, v0, v1)
 			or _face_contains_directed_edge(indices, v1, v0)
@@ -624,7 +925,7 @@ func arch_edge(v0: int, v1: int, height: float, steps: int) -> bool:
 
 	for f_idx: int in incident_faces:
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		var updated: PackedInt32Array = PackedInt32Array()
 		var count: int = indices.size()
 		for i: int in range(count):
@@ -818,7 +1119,9 @@ static func from_mesh(mesh: Mesh, mat: Material = null) -> MolotokBrush:
 		var remap: PackedInt32Array = PackedInt32Array()
 		remap.resize(src_verts.size())
 		for i: int in range(src_verts.size()):
-			remap[i] = _weld_spatial_vertex(src_verts[i], welded_verts, spatial_grid)
+			remap[i] = MolotokGeometryUtils.weld_spatial_vertex(
+				src_verts[i], welded_verts, spatial_grid, WELD_EPS
+			)
 
 		var src_idx: PackedInt32Array = PackedInt32Array()
 		var raw_i: Variant = arrays[Mesh.ARRAY_INDEX]
@@ -884,39 +1187,6 @@ static func make_face(
 	}
 
 
-## Welds [param pos] into [param verts] within [constant WELD_EPS] using a spatial grid.
-static func _weld_spatial_vertex(
-	pos: Vector3,
-	verts: PackedVector3Array,
-	grid: Dictionary[Vector3i, Array],
-) -> int:
-	var cell: Vector3i = Vector3i(
-		roundi(pos.x / WELD_EPS),
-		roundi(pos.y / WELD_EPS),
-		roundi(pos.z / WELD_EPS),
-	)
-	var eps_sq: float = WELD_EPS * WELD_EPS
-	for dx: int in range(-1, 2):
-		for dy: int in range(-1, 2):
-			for dz: int in range(-1, 2):
-				var key: Vector3i = cell + Vector3i(dx, dy, dz)
-				if not grid.has(key):
-					continue
-				var bucket: Array = grid[key]
-				for raw_idx: Variant in bucket:
-					if raw_idx is int:
-						var v_idx: int = raw_idx
-						if verts[v_idx].distance_squared_to(pos) <= eps_sq:
-							return v_idx
-	var new_idx: int = verts.size()
-	verts.append(pos)
-	if not grid.has(cell):
-		grid[cell] = []
-	var cell_bucket: Array = grid[cell]
-	cell_bucket.append(new_idx)
-	return new_idx
-
-
 ## Greedily merges adjacent coplanar triangles into simple single-loop n-gon faces.
 static func _merge_coplanar_triangles(
 	tris: Array[Dictionary],
@@ -932,7 +1202,7 @@ static func _merge_coplanar_triangles(
 			continue
 		used[seed_i] = true
 		var seed_tri: Dictionary = tris[seed_i]
-		var seed_idx: PackedInt32Array = _get_face_indices(seed_tri)
+		var seed_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(seed_tri)
 		var poly: Array[int] = [seed_idx[0], seed_idx[1], seed_idx[2]]
 		var raw_norm: Variant = seed_tri.get("normal", Vector3.UP)
 		var norm: Vector3 = raw_norm if raw_norm is Vector3 else Vector3.UP
@@ -961,7 +1231,7 @@ static func _merge_coplanar_triangles(
 				if cm != mat:
 					continue
 
-				var c_idx: PackedInt32Array = _get_face_indices(cand)
+				var c_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(cand)
 				var merged_poly: Array[int] = _try_splice_triangle(poly, c_idx)
 				if not merged_poly.is_empty():
 					poly = merged_poly
@@ -1031,16 +1301,144 @@ static func _remove_collinear_loop_verts(
 	return PackedInt32Array(current)
 
 
+## Returns true if editor tool preview meshes should be built for this brush.
+func _should_build_tool_mesh() -> bool:
+	return Engine.is_editor_hint() or _force_editor_tool_preview
+
+
+## Returns true if any face in this brush resolves to a built-in tool material role.
+func _has_any_tool_faces() -> bool:
+	var fallback_mat: Material = (
+		brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
+	)
+	for f_dict: Dictionary in faces:
+		var mat: Material = _get_face_material(f_dict, fallback_mat)
+		if get_material_tool_role(mat) != TOOL_ROLE_NONE:
+			return true
+	return false
+
+
+## Builds an opaque double-sided material for [constant BRUSH_SHADOW_MESH_NODE_NAME].
+static func _create_shadow_blocker_pass_material() -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.resource_name = "tool_shadow_blocker_pass"
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+
+## Builds a multi-surface [ArrayMesh] grouped by material for [param face_list].
+func _build_array_mesh_from_faces(
+	face_list: Array[Dictionary],
+	fallback_mat: Material,
+	override_mat: Material = null,
+) -> ArrayMesh:
+	if face_list.is_empty():
+		return null
+	var surf_mats: Array[Material] = []
+	var surf_face_lists: Array[Array] = []
+	if is_instance_valid(override_mat):
+		surf_mats.append(override_mat)
+		var all_bucket: Array = []
+		for f_dict: Dictionary in face_list:
+			all_bucket.append(f_dict)
+		surf_face_lists.append(all_bucket)
+	else:
+		for f_dict: Dictionary in face_list:
+			var mat: Material = _get_face_material(f_dict, fallback_mat)
+			var group_idx: int = surf_mats.find(mat)
+			if group_idx < 0:
+				group_idx = surf_mats.size()
+				surf_mats.append(mat)
+				surf_face_lists.append([])
+			var bucket: Array = surf_face_lists[group_idx]
+			bucket.append(f_dict)
+
+	var array_mesh: ArrayMesh = null
+	for s_idx: int in range(surf_mats.size()):
+		var st: SurfaceTool = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var s_mat: Material = surf_mats[s_idx]
+		if is_instance_valid(s_mat):
+			st.set_material(s_mat)
+		var f_list: Array = surf_face_lists[s_idx]
+		var emitted_any: bool = false
+		for raw_f: Variant in f_list:
+			if raw_f is Dictionary:
+				if _emit_face_triangles(st, raw_f as Dictionary):
+					emitted_any = true
+		if emitted_any:
+			array_mesh = st.commit(array_mesh)
+	return array_mesh
+
+
+## Builds a lightweight single-surface [ArrayMesh] without materials for collision or picking.
+func _build_untextured_array_mesh(face_list: Array[Dictionary]) -> ArrayMesh:
+	if face_list.is_empty():
+		return null
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var emitted_any: bool = false
+	for f_dict: Dictionary in face_list:
+		if _emit_face_triangles(st, f_dict):
+			emitted_any = true
+	if not emitted_any:
+		return null
+	return st.commit()
+
+
+## Builds a [TriangleMesh] spanning all brush faces (standard + tool faces) for viewport picking.
+func _build_all_faces_triangle_mesh() -> TriangleMesh:
+	var all_mesh: ArrayMesh = _build_untextured_array_mesh(faces)
+	if is_instance_valid(all_mesh) and all_mesh.get_surface_count() > 0:
+		return all_mesh.generate_triangle_mesh()
+	return null
+
+
 ## Ensures child MeshInstance3D "BrushMesh" exists and returns it.
 func _ensure_mesh_instance() -> MeshInstance3D:
-	var existing: Node = get_node_or_null("BrushMesh")
+	var existing: Node = get_node_or_null(NodePath(BRUSH_MESH_NODE_NAME))
 	if existing is MeshInstance3D:
 		return existing as MeshInstance3D
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-	mesh_inst.name = &"BrushMesh"
+	mesh_inst.name = BRUSH_MESH_NODE_NAME
 	mesh_inst.layers = 1
 	add_child(mesh_inst)
 	return mesh_inst
+
+
+## Ensures child MeshInstance3D "BrushShadowMesh" exists and returns it.
+func _ensure_shadow_mesh_instance() -> MeshInstance3D:
+	var existing: Node = get_node_or_null(NodePath(BRUSH_SHADOW_MESH_NODE_NAME))
+	if existing is MeshInstance3D:
+		return existing as MeshInstance3D
+	var shadow_inst: MeshInstance3D = MeshInstance3D.new()
+	shadow_inst.name = BRUSH_SHADOW_MESH_NODE_NAME
+	shadow_inst.layers = 1
+	shadow_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(shadow_inst)
+	return shadow_inst
+
+
+## Ensures child MeshInstance3D "BrushToolMesh" exists and returns it.
+func _ensure_tool_mesh_instance() -> MeshInstance3D:
+	var existing: Node = get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME))
+	if existing is MeshInstance3D:
+		return existing as MeshInstance3D
+	var tool_inst: MeshInstance3D = MeshInstance3D.new()
+	tool_inst.name = BRUSH_TOOL_MESH_NODE_NAME
+	tool_inst.layers = 1
+	tool_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tool_inst.visible = _show_tool_faces_in_editor
+	add_child(tool_inst)
+	return tool_inst
+
+
+## Immediately removes and frees a generated child mesh node if present.
+func _remove_child_mesh(node_name: StringName) -> void:
+	var existing: Node = get_node_or_null(NodePath(node_name))
+	if is_instance_valid(existing):
+		remove_child(existing)
+		existing.free()
 
 
 ## Updates child node owners according to [member serialize_children].
@@ -1049,16 +1447,28 @@ func _sync_child_owners() -> void:
 	if serialize_children:
 		target_owner = owner if is_instance_valid(owner) else self
 	for child: Node in get_children():
-		if child.name == &"BrushMesh" or String(child.name).begins_with("BrushCol_"):
+		if child.name == BRUSH_TOOL_MESH_NODE_NAME:
+			child.owner = null
+		elif (
+			child.name == BRUSH_MESH_NODE_NAME
+			or child.name == BRUSH_SHADOW_MESH_NODE_NAME
+			or String(child.name).begins_with("BrushCol_")
+		):
 			child.owner = target_owner
 
 
-## Rebuilds direct convex-only BrushCol_0..N [CollisionShape3D] children from [param mesh].
-func _rebuild_convex_collisions(mesh: ArrayMesh) -> void:
+## Rebuilds direct convex-only BrushCol_0..N [CollisionShape3D] children from solid faces.
+func _rebuild_convex_collisions(
+	mesh: ArrayMesh,
+	solid_face_indices: Array[int] = [],
+) -> void:
 	var shapes: Array[Shape3D] = []
-	if is_instance_valid(mesh) and mesh.get_surface_count() > 0:
-		if _is_inward_hollow_shell() or _is_zero_thickness_sheet():
-			shapes = _build_per_face_slab_shapes()
+	var has_all_faces_solid: bool = solid_face_indices.size() == faces.size()
+	if not solid_face_indices.is_empty() and is_instance_valid(mesh) and mesh.get_surface_count() > 0:
+		if not has_all_faces_solid:
+			shapes = _build_per_face_slab_shapes(solid_face_indices)
+		elif _is_inward_hollow_shell() or _is_zero_thickness_sheet():
+			shapes = _build_per_face_slab_shapes(solid_face_indices)
 		elif _is_mesh_convex():
 			var hull: ConvexPolygonShape3D = mesh.create_convex_shape(true, true)
 			if is_instance_valid(hull):
@@ -1086,7 +1496,7 @@ func _is_mesh_convex() -> bool:
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() < 1e-10:
 			continue
 		var p0: Vector3 = poly[0]
@@ -1115,7 +1525,7 @@ func _is_zero_thickness_sheet() -> bool:
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() >= 1e-10:
 			ref_norm = norm
 			ref_pt = poly[0]
@@ -1153,18 +1563,29 @@ func _compute_signed_volume() -> float:
 	return vol6 / 6.0
 
 
-## Builds thin outward-extruded [ConvexPolygonShape3D] wall slabs behind each face.
-func _build_per_face_slab_shapes() -> Array[Shape3D]:
+## Builds thin outward-extruded [ConvexPolygonShape3D] wall slabs behind solid faces.
+func _build_per_face_slab_shapes(face_indices: Array[int] = []) -> Array[Shape3D]:
 	var shapes: Array[Shape3D] = []
-	for f_idx: int in range(faces.size()):
+	var target_indices: Array[int] = face_indices
+	if target_indices.is_empty():
+		var fallback_mat: Material = (
+			brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
+		)
+		for idx: int in range(faces.size()):
+			var mat: Material = _get_face_material(faces[idx], fallback_mat)
+			if get_material_tool_role(mat) != TOOL_ROLE_SHADOW_BLOCKER:
+				target_indices.append(idx)
+	for f_idx: int in target_indices:
+		if f_idx < 0 or f_idx >= faces.size():
+			continue
 		var poly: PackedVector3Array = get_face_polygon(f_idx)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() < 1e-10:
 			continue
 		var extrude_vec: Vector3 = -norm * SHELL_COLLIDER_THICKNESS
-		var axes: Array[Vector3] = _compute_face_axes(norm)
+		var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 		var u_axis: Vector3 = axes[0]
 		var v_axis: Vector3 = axes[1]
 		var poly_2d: PackedVector2Array = PackedVector2Array()
@@ -1271,11 +1692,13 @@ func _collect_bsp_convex_shapes(
 	var f_verts: PackedVector3Array = (
 		front_half.get("vertices", PackedVector3Array()) as PackedVector3Array
 	)
-	var f_faces: Array[Dictionary] = _to_typed_faces(front_half.get("faces", []))
+	var f_faces: Array[Dictionary] = MolotokGeometryUtils.to_typed_faces(
+		front_half.get("faces", [])
+	)
 	var b_verts: PackedVector3Array = (
 		back_half.get("vertices", PackedVector3Array()) as PackedVector3Array
 	)
-	var b_faces: Array[Dictionary] = _to_typed_faces(back_half.get("faces", []))
+	var b_faces: Array[Dictionary] = MolotokGeometryUtils.to_typed_faces(back_half.get("faces", []))
 	_collect_bsp_convex_shapes(f_verts, f_faces, depth + 1, out_shapes)
 	_collect_bsp_convex_shapes(b_verts, b_faces, depth + 1, out_shapes)
 
@@ -1289,7 +1712,7 @@ func _find_reflex_split_plane(
 		var poly: PackedVector3Array = _polygon_from_raw(part_verts, f_dict)
 		if poly.size() < 3:
 			continue
-		var norm: Vector3 = _compute_polygon_normal(poly)
+		var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 		if norm.length_squared() < 1e-10:
 			continue
 		var p0: Vector3 = poly[0]
@@ -1310,7 +1733,7 @@ func _find_reflex_split_plane(
 func _polygon_from_raw(part_verts: PackedVector3Array, f_dict: Dictionary) -> PackedVector3Array:
 	var out: PackedVector3Array = PackedVector3Array()
 	var v_count: int = part_verts.size()
-	for v_idx: int in _get_face_indices(f_dict):
+	for v_idx: int in MolotokGeometryUtils.get_face_indices(f_dict):
 		if v_idx >= 0 and v_idx < v_count:
 			out.append(part_verts[v_idx])
 	return out
@@ -1333,19 +1756,9 @@ func _clip_raw_part(
 	return res
 
 
-## Converts an untyped Variant face list into Array[Dictionary].
-func _to_typed_faces(raw_list: Variant) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if raw_list is Array:
-		for item: Variant in raw_list as Array:
-			if item is Dictionary:
-				out.append(item as Dictionary)
-	return out
-
-
 ## Triangulates a single n-gon face dictionary into [param st] with planar UVs.
 func _emit_face_triangles(st: SurfaceTool, f_dict: Dictionary) -> bool:
-	var indices: PackedInt32Array = _get_face_indices(f_dict)
+	var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 	if indices.size() < 3:
 		return false
 	var poly: PackedVector3Array = PackedVector3Array()
@@ -1356,14 +1769,14 @@ func _emit_face_triangles(st: SurfaceTool, f_dict: Dictionary) -> bool:
 	if poly.size() < 3:
 		return false
 
-	var norm: Vector3 = _compute_polygon_normal(poly)
+	var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 	if norm.length_squared() < 1e-10:
 		return false
 
-	var uv_scale: Vector2 = _get_vec2(f_dict, "uv_scale", Vector2.ONE)
-	var uv_offset: Vector2 = _get_vec2(f_dict, "uv_offset", Vector2.ZERO)
+	var uv_scale: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_scale", Vector2.ONE)
+	var uv_offset: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_offset", Vector2.ZERO)
 	var uv_rot: float = MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0)
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
 
@@ -1456,35 +1869,70 @@ func _add_oriented_triangle(
 	return true
 
 
-## Computes Godot CW-winding outward polygon normal via Newell's method.
-func _compute_polygon_normal(poly: PackedVector3Array) -> Vector3:
-	var n: Vector3 = Vector3.ZERO
-	var count: int = poly.size()
-	for i: int in range(count):
-		var curr: Vector3 = poly[i]
-		var nxt: Vector3 = poly[(i + 1) % count]
-		n.x += (nxt.y - curr.y) * (curr.z + nxt.z)
-		n.y += (nxt.z - curr.z) * (curr.x + nxt.x)
-		n.z += (nxt.x - curr.x) * (curr.y + nxt.y)
-	var len_sq: float = n.length_squared()
-	if len_sq < 1e-12:
-		return Vector3.ZERO
-	return n / sqrt(len_sq)
+## Compensates [param face_idx] uv_offset for a local translation [param delta_local].
+func _compensate_face_uv_offset(face_idx: int, delta_local: Vector3) -> void:
+	if face_idx < 0 or face_idx >= faces.size():
+		return
+	var norm: Vector3 = get_face_normal(face_idx)
+	if norm.length_squared() < 1e-10:
+		return
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
+	var delta_uv: Vector2 = Vector2(delta_local.dot(axes[0]), delta_local.dot(axes[1]))
+	if delta_uv.length_squared() < 1e-12:
+		return
+	var f_dict: Dictionary = faces[face_idx].duplicate(true)
+	var uv_scale: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_scale", Vector2.ONE)
+	var uv_offset: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_offset", Vector2.ZERO)
+	var uv_rot: float = MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0)
+	if absf(uv_rot) > 1e-6:
+		delta_uv = delta_uv.rotated(uv_rot)
+	f_dict["uv_offset"] = uv_offset - delta_uv * uv_scale
+	faces[face_idx] = f_dict
 
 
-## Returns orthonormal planar tangent axes [u_axis, v_axis] for a face with [param norm].
-func _compute_face_axes(norm: Vector3) -> Array[Vector3]:
-	var u_axis: Vector3 = Vector3.RIGHT
-	var v_axis: Vector3 = Vector3.BACK
-	if absf(norm.y) <= 0.9:
-		u_axis = Vector3.UP.cross(norm).normalized()
-		v_axis = u_axis.cross(norm).normalized()
-	else:
-		u_axis = Vector3.RIGHT
-		v_axis = norm.cross(u_axis).normalized()
-	return [u_axis, v_axis]
+## Finds a shared geometric edge between [param src_brush] face and this brush's [param dst_face].
+func _find_shared_face_edge(
+	src_brush: MolotokBrush,
+	src_face_idx: int,
+	dst_face_idx: int,
+) -> Dictionary:
+	var src_poly: PackedVector3Array = src_brush.get_face_polygon(src_face_idx)
+	var dst_poly: PackedVector3Array = get_face_polygon(dst_face_idx)
+	if src_poly.size() < 3 or dst_poly.size() < 3:
+		return {"found": false}
 
+	var use_world: bool = is_inside_tree() and src_brush.is_inside_tree()
+	var src_xf: Transform3D = src_brush.global_transform if use_world else src_brush.transform
+	var dst_xf: Transform3D = global_transform if use_world else transform
+	var same_brush: bool = src_brush == self
+	var eps_sq: float = (WELD_EPS * 2.0) * (WELD_EPS * 2.0)
 
+	var matched_src: Array[Vector3] = []
+	var matched_dst: Array[Vector3] = []
+	for s_pt: Vector3 in src_poly:
+		var s_cmp: Vector3 = s_pt if same_brush else src_xf * s_pt
+		for d_pt: Vector3 in dst_poly:
+			var d_cmp: Vector3 = d_pt if same_brush else dst_xf * d_pt
+			if s_cmp.distance_squared_to(d_cmp) <= eps_sq:
+				var duplicate_pt: bool = false
+				for existing: Vector3 in matched_dst:
+					if existing.distance_squared_to(d_pt) <= eps_sq:
+						duplicate_pt = true
+						break
+				if not duplicate_pt:
+					matched_src.append(s_pt)
+					matched_dst.append(d_pt)
+				break
+
+	if matched_src.size() >= 2:
+		return {
+			"found": true,
+			"p0_src": matched_src[0],
+			"p1_src": matched_src[1],
+			"p0_dst": matched_dst[0],
+			"p1_dst": matched_dst[1],
+		}
+	return {"found": false}
 ## Returns true if a 2D polygon loop is strictly convex with consistent turn sign.
 func _is_polygon_convex_2d(pts: PackedVector2Array) -> bool:
 	var count: int = pts.size()
@@ -1507,7 +1955,7 @@ func _is_polygon_convex_2d(pts: PackedVector2Array) -> bool:
 
 ## Returns true if 3D point [param pt] lies inside [param poly] on plane [param norm].
 func _point_in_polygon_3d(pt: Vector3, poly: PackedVector3Array, norm: Vector3) -> bool:
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
 	var pt_2d: Vector2 = Vector2(pt.dot(u_axis), pt.dot(v_axis))
@@ -1552,7 +2000,7 @@ func _find_or_insert_face_vertex(pos: Vector3, face_idx: int) -> int:
 	for idx: int in range(vertices.size()):
 		if vertices[idx].distance_squared_to(pos) <= eps_sq:
 			return idx
-	var indices: PackedInt32Array = _get_face_indices(faces[face_idx])
+	var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[face_idx])
 	var count: int = indices.size()
 	for i: int in range(count):
 		var v0: int = indices[i]
@@ -1579,7 +2027,7 @@ func _insert_vertex_on_edge_no_rebuild(v0: int, v1: int, pos: Vector3) -> int:
 	vertices.append(pos)
 	for f_idx: int in range(faces.size()):
 		var f_dict: Dictionary = faces[f_idx]
-		var indices: PackedInt32Array = _get_face_indices(f_dict)
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		var updated: PackedInt32Array = PackedInt32Array()
 		var count: int = indices.size()
 		var modified: bool = false
@@ -1601,7 +2049,7 @@ func _orient_indices_to_normal(indices: PackedInt32Array, target_norm: Vector3) 
 	var poly: PackedVector3Array = PackedVector3Array()
 	for v_idx: int in indices:
 		poly.append(vertices[v_idx])
-	var norm: Vector3 = _compute_polygon_normal(poly)
+	var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
 	if norm.dot(target_norm) >= 0.0:
 		return indices
 	var rev: PackedInt32Array = PackedInt32Array()
@@ -1662,36 +2110,20 @@ func _split_outer_ring(
 			ring.append(q_next)
 		if q_curr != ring[0] and q_curr != q_next:
 			ring.append(q_curr)
-		var unique_ring: PackedInt32Array = _dedup_consecutive(ring)
-		if _has_unique_indices(unique_ring) >= 3 and _polygon_area_3d(unique_ring, norm) > 1e-5:
+		var unique_ring: PackedInt32Array = MolotokGeometryUtils.dedup_consecutive(ring)
+		if (
+			MolotokGeometryUtils.count_unique_indices(unique_ring) >= 3
+			and _polygon_area_3d(unique_ring, norm) > 1e-5
+		):
 			out_polys.append(unique_ring)
 	return out_polys
-
-
-## Removes consecutive duplicate vertex indices from a loop.
-func _dedup_consecutive(loop: PackedInt32Array) -> PackedInt32Array:
-	var out: PackedInt32Array = PackedInt32Array()
-	for v_idx: int in loop:
-		if out.is_empty() or out[out.size() - 1] != v_idx:
-			out.append(v_idx)
-	if out.size() > 1 and out[0] == out[out.size() - 1]:
-		out.remove_at(out.size() - 1)
-	return out
-
-
-## Returns the count of distinct vertex indices in [param loop].
-func _has_unique_indices(loop: PackedInt32Array) -> int:
-	var seen: Dictionary[int, bool] = {}
-	for v_idx: int in loop:
-		seen[v_idx] = true
-	return seen.size()
 
 
 ## Computes the signed 2D area of [param loop] projected onto plane [param norm].
 func _polygon_area_3d(loop: PackedInt32Array, norm: Vector3) -> float:
 	if loop.size() < 3:
 		return 0.0
-	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
 	var u_axis: Vector3 = axes[0]
 	var v_axis: Vector3 = axes[1]
 	var area2: float = 0.0
@@ -1720,7 +2152,7 @@ func _find_opposite_flush_target(
 		var opp_poly: PackedVector3Array = get_face_polygon(j)
 		if opp_poly.size() < 3:
 			continue
-		var opp_norm: Vector3 = _compute_polygon_normal(opp_poly)
+		var opp_norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(opp_poly)
 		if opp_norm.dot(norm) > -0.99:
 			continue
 		var opp_d: float = (opp_poly[0] - center).dot(norm)
@@ -1746,7 +2178,7 @@ func _dissolve_through_extrude(
 	opp_d: float,
 ) -> void:
 	var orig_dict: Dictionary = faces[face_idx]
-	var orig_idx: PackedInt32Array = _get_face_indices(orig_dict)
+	var orig_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_dict)
 	var opp_dict: Dictionary = faces[opp_idx]
 	var opp_norm: Vector3 = get_face_normal(opp_idx)
 	var opp_center: Vector3 = get_face_center(opp_idx)
@@ -1758,11 +2190,13 @@ func _dissolve_through_extrude(
 
 	var hole_oriented_for_opp: PackedInt32Array = _orient_indices_to_normal(hole_idx, opp_norm)
 	var opp_ring: Array[PackedInt32Array] = _split_outer_ring(
-		_get_face_indices(faces[opp_idx]), hole_oriented_for_opp, opp_norm
+		MolotokGeometryUtils.get_face_indices(faces[opp_idx]), hole_oriented_for_opp, opp_norm
 	)
 
 	var orig_area: float = _polygon_area_3d(orig_idx, norm)
-	var opp_area: float = _polygon_area_3d(_get_face_indices(faces[opp_idx]), opp_norm)
+	var opp_area: float = _polygon_area_3d(
+		MolotokGeometryUtils.get_face_indices(faces[opp_idx]), opp_norm
+	)
 	var fully_covers_opp: bool = (
 		orig_area >= opp_area - 1e-4
 		and (get_face_center(face_idx) + norm * opp_d).distance_to(opp_center) < FLUSH_DISSOLVE_EPS
@@ -1775,7 +2209,7 @@ func _dissolve_through_extrude(
 
 	if not fully_covers_opp:
 		for ring_poly: PackedInt32Array in opp_ring:
-			faces.append(_clone_face_with_indices(opp_dict, ring_poly))
+			faces.append(MolotokGeometryUtils.clone_face_with_indices(opp_dict, ring_poly))
 
 	var count: int = orig_idx.size()
 	for i: int in range(count):
@@ -1783,16 +2217,19 @@ func _dissolve_through_extrude(
 		var side_poly: PackedInt32Array = PackedInt32Array(
 			[orig_idx[i], orig_idx[next_i], hole_idx[next_i], hole_idx[i]]
 		)
-		if _has_unique_indices(side_poly) < 3:
+		if MolotokGeometryUtils.count_unique_indices(side_poly) < 3:
 			continue
-		var side_norm: Vector3 = _compute_polygon_normal(
-			PackedVector3Array(
-				[
-					vertices[side_poly[0]],
-					vertices[side_poly[1]],
-					vertices[side_poly[2]],
-					vertices[side_poly[3]],
-				]
+		var side_norm: Vector3 = (
+			MolotokGeometryUtils
+			. compute_polygon_normal(
+				PackedVector3Array(
+					[
+						vertices[side_poly[0]],
+						vertices[side_poly[1]],
+						vertices[side_poly[2]],
+						vertices[side_poly[3]],
+					]
+				)
 			)
 		)
 		if side_norm.length_squared() < 1e-10:
@@ -1808,9 +2245,11 @@ func _dissolve_through_extrude(
 		)
 		if _dissolve_overlapping_boundary_face(side_mid, side_norm, side_poly):
 			continue
-		faces.append(_clone_face_with_indices(orig_dict, side_poly))
+		faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_dict, side_poly))
 
-	_prune_unused_vertices()
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, faces)
+	vertices = pruned["vertices"] as PackedVector3Array
+	faces = MolotokGeometryUtils.to_typed_faces(pruned["faces"])
 
 
 ## Checks if a tunnel side quad overlaps an opposite exterior boundary face (e.g. floor).
@@ -1823,7 +2262,7 @@ func _dissolve_overlapping_boundary_face(
 		var f_poly: PackedVector3Array = get_face_polygon(f_idx)
 		if f_poly.size() < 3:
 			continue
-		var f_norm: Vector3 = _compute_polygon_normal(f_poly)
+		var f_norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(f_poly)
 		if f_norm.dot(side_norm) > -0.99:
 			continue
 		if absf((side_mid - f_poly[0]).dot(f_norm)) > FLUSH_DISSOLVE_EPS:
@@ -1833,11 +2272,11 @@ func _dissolve_overlapping_boundary_face(
 		var f_dict: Dictionary = faces[f_idx]
 		var hole_oriented: PackedInt32Array = _orient_indices_to_normal(side_poly, f_norm)
 		var ring_polys: Array[PackedInt32Array] = _split_outer_ring(
-			_get_face_indices(f_dict), hole_oriented, f_norm
+			MolotokGeometryUtils.get_face_indices(f_dict), hole_oriented, f_norm
 		)
 		faces.remove_at(f_idx)
 		for ring_poly: PackedInt32Array in ring_polys:
-			faces.append(_clone_face_with_indices(f_dict, ring_poly))
+			faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, ring_poly))
 		return true
 	return false
 
@@ -1869,9 +2308,9 @@ func _build_clipped_half(plane: Plane, keep_front: bool) -> Dictionary:
 			var poly_indices: PackedInt32Array = PackedInt32Array()
 			for pt: Vector3 in clipped:
 				poly_indices.append(_weld_linear_vertex(pt, new_verts))
-			poly_indices = _dedup_consecutive(poly_indices)
-			if _has_unique_indices(poly_indices) >= 3:
-				new_faces.append(_clone_face_with_indices(f_dict, poly_indices))
+			poly_indices = MolotokGeometryUtils.dedup_consecutive(poly_indices)
+			if MolotokGeometryUtils.count_unique_indices(poly_indices) >= 3:
+				new_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, poly_indices))
 
 		if has_kept and has_culled and clipped.size() >= 2:
 			for i: int in range(clipped.size()):
@@ -1895,9 +2334,9 @@ func _build_clipped_half(plane: Plane, keep_front: bool) -> Dictionary:
 		var cap_indices: PackedInt32Array = PackedInt32Array()
 		for pt: Vector3 in loop_pts:
 			cap_indices.append(_weld_linear_vertex(pt, new_verts))
-		cap_indices = _dedup_consecutive(cap_indices)
-		if _has_unique_indices(cap_indices) >= 3:
-			var poly_norm: Vector3 = _compute_polygon_normal(loop_pts)
+		cap_indices = MolotokGeometryUtils.dedup_consecutive(cap_indices)
+		if MolotokGeometryUtils.count_unique_indices(cap_indices) >= 3:
+			var poly_norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(loop_pts)
 			if poly_norm.dot(cap_normal) < 0.0:
 				var rev: PackedInt32Array = PackedInt32Array()
 				for k: int in range(cap_indices.size() - 1, -1, -1):
@@ -2002,44 +2441,8 @@ func _apply_clip_data(clip_data: Dictionary) -> void:
 	var raw_v: Variant = clip_data.get("vertices", PackedVector3Array())
 	var raw_f: Variant = clip_data.get("faces", [])
 	vertices = raw_v if raw_v is PackedVector3Array else PackedVector3Array()
-	var typed_faces: Array[Dictionary] = []
-	if raw_f is Array:
-		for item: Variant in raw_f as Array:
-			if item is Dictionary:
-				typed_faces.append(item as Dictionary)
-	faces = typed_faces
+	faces = MolotokGeometryUtils.to_typed_faces(raw_f)
 	rebuild_mesh()
-
-
-## Removes unreferenced vertices and remaps face indices cleanly.
-func _prune_unused_vertices() -> void:
-	var used: Array[bool] = []
-	used.resize(vertices.size())
-	used.fill(false)
-	for f_dict: Dictionary in faces:
-		for v_idx: int in _get_face_indices(f_dict):
-			if v_idx >= 0 and v_idx < vertices.size():
-				used[v_idx] = true
-
-	var remap: PackedInt32Array = PackedInt32Array()
-	remap.resize(vertices.size())
-	remap.fill(-1)
-	var compacted: PackedVector3Array = PackedVector3Array()
-	for i: int in range(vertices.size()):
-		if used[i]:
-			remap[i] = compacted.size()
-			compacted.append(vertices[i])
-
-	vertices = compacted
-	for f_idx: int in range(faces.size()):
-		var f_dict: Dictionary = faces[f_idx]
-		var old_idx: PackedInt32Array = _get_face_indices(f_dict)
-		var new_idx: PackedInt32Array = PackedInt32Array()
-		for v_idx: int in old_idx:
-			if v_idx >= 0 and v_idx < remap.size() and remap[v_idx] >= 0:
-				new_idx.append(remap[v_idx])
-		f_dict["indices"] = new_idx
-		faces[f_idx] = f_dict
 
 
 ## Returns true if face [param indices] contains the directed edge ([param a], [param b]).
@@ -2051,36 +2454,9 @@ func _face_contains_directed_edge(indices: PackedInt32Array, a: int, b: int) -> 
 	return false
 
 
-## Duplicates a face dictionary while replacing its vertex index array.
-func _clone_face_with_indices(src: Dictionary, new_indices: PackedInt32Array) -> Dictionary:
-	return {
-		"indices": new_indices,
-		"material": _get_face_material(src, null),
-		"uv_scale": _get_vec2(src, "uv_scale", Vector2.ONE),
-		"uv_offset": _get_vec2(src, "uv_offset", Vector2.ZERO),
-		"uv_rotation": MolotokGeometryUtils.get_float(src, "uv_rotation", 0.0),
-	}
-
-
-## Safely reads vertex indices from a face dictionary.
-static func _get_face_indices(f_dict: Dictionary) -> PackedInt32Array:
-	var raw: Variant = f_dict.get("indices", PackedInt32Array())
-	if raw is PackedInt32Array:
-		return raw
-	return PackedInt32Array()
-
-
 ## Safely reads a material from a face dictionary with [param fallback].
 func _get_face_material(f_dict: Dictionary, fallback: Material) -> Material:
 	var raw: Variant = f_dict.get("material", null)
 	if raw is Material and is_instance_valid(raw as Material):
 		return raw as Material
-	return fallback
-
-
-## Safely reads a Vector2 field from a face dictionary.
-func _get_vec2(dict: Dictionary, key: String, fallback: Vector2) -> Vector2:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is Vector2:
-		return raw
 	return fallback

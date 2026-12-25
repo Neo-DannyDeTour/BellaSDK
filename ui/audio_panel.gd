@@ -86,27 +86,16 @@ func _ready() -> void:
 
 ## Disconnects global [Events] signals when removed from the scene tree.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if not is_instance_valid(Events):
 		return
-	if (
-		Events.has_signal(&"subtitles_toggled")
-		and Events.subtitles_toggled.is_connected(_on_external_subtitles_toggled)
-	):
+	if Events.subtitles_toggled.is_connected(_on_external_subtitles_toggled):
 		Events.subtitles_toggled.disconnect(_on_external_subtitles_toggled)
-	if (
-		Events.has_signal(&"subtitle_size_changed")
-		and Events.subtitle_size_changed.is_connected(_on_external_subtitle_size_changed)
-	):
+	if Events.subtitle_size_changed.is_connected(_on_external_subtitle_size_changed):
 		Events.subtitle_size_changed.disconnect(_on_external_subtitle_size_changed)
-	if (
-		Events.has_signal(&"subtitle_bg_opacity_changed")
-		and Events.subtitle_bg_opacity_changed.is_connected(
-			_on_external_subtitle_bg_opacity_changed
-		)
-	):
+	if Events.subtitle_bg_opacity_changed.is_connected(_on_external_subtitle_bg_opacity_changed):
 		Events.subtitle_bg_opacity_changed.disconnect(_on_external_subtitle_bg_opacity_changed)
 
 
@@ -155,7 +144,7 @@ func _connect_signals() -> void:
 		output_profile_option.item_selected.connect(_on_output_profile_selected)
 	if is_instance_valid(mute_on_focus_toggle):
 		mute_on_focus_toggle.toggled.connect(_on_mute_focus_toggled)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
@@ -169,7 +158,7 @@ func _connect_subtitle_signals() -> void:
 			func(toggled_on: bool) -> void:
 				print("AudioPanel: Subtitles toggled -> ", toggled_on)
 				GlobalSettings.save_setting("Accessibility", "subtitles_enabled", toggled_on)
-				if is_instance_valid(Events) and Events.has_signal(&"subtitles_toggled"):
+				if is_instance_valid(Events):
 					Events.subtitles_toggled.emit(toggled_on)
 				if toggled_on:
 					_request_preview_subtitle()
@@ -186,7 +175,7 @@ func _connect_subtitle_signals() -> void:
 		true,
 		0.0,
 		func(val: float) -> void:
-			if is_instance_valid(Events) and Events.has_signal(&"subtitle_size_changed"):
+			if is_instance_valid(Events):
 				Events.subtitle_size_changed.emit(val)
 			_request_preview_subtitle()
 	)
@@ -203,27 +192,18 @@ func _connect_subtitle_signals() -> void:
 		0.0,
 		func(val: float) -> void:
 			var alpha: float = clampf(val / 100.0, 0.0, 1.0)
-			if is_instance_valid(Events) and Events.has_signal(&"subtitle_bg_opacity_changed"):
+			if is_instance_valid(Events):
 				Events.subtitle_bg_opacity_changed.emit(alpha)
 			_request_preview_subtitle()
 	)
 
 	if is_instance_valid(Events):
-		if (
-			Events.has_signal(&"subtitles_toggled")
-			and not Events.subtitles_toggled.is_connected(_on_external_subtitles_toggled)
-		):
+		if not Events.subtitles_toggled.is_connected(_on_external_subtitles_toggled):
 			Events.subtitles_toggled.connect(_on_external_subtitles_toggled)
-		if (
-			Events.has_signal(&"subtitle_size_changed")
-			and not Events.subtitle_size_changed.is_connected(_on_external_subtitle_size_changed)
-		):
+		if not Events.subtitle_size_changed.is_connected(_on_external_subtitle_size_changed):
 			Events.subtitle_size_changed.connect(_on_external_subtitle_size_changed)
-		if (
-			Events.has_signal(&"subtitle_bg_opacity_changed")
-			and not Events.subtitle_bg_opacity_changed.is_connected(
-				_on_external_subtitle_bg_opacity_changed
-			)
+		if not Events.subtitle_bg_opacity_changed.is_connected(
+			_on_external_subtitle_bg_opacity_changed
 		):
 			Events.subtitle_bg_opacity_changed.connect(_on_external_subtitle_bg_opacity_changed)
 
@@ -258,12 +238,8 @@ func _on_external_subtitle_bg_opacity_changed(alpha: float) -> void:
 func _request_preview_subtitle() -> void:
 	if is_instance_valid(enable_subs_toggle) and not enable_subs_toggle.button_pressed:
 		return
-	if is_instance_valid(Events) and Events.has_signal(&"subtitle_preview_requested"):
+	if is_instance_valid(Events):
 		Events.subtitle_preview_requested.emit(
-			"Narrator", "This is a preview of dialogue text with current settings.", 2.5
-		)
-	elif is_instance_valid(Events) and Events.has_signal(&"subtitle_requested"):
-		Events.subtitle_requested.emit(
 			"Narrator", "This is a preview of dialogue text with current settings.", 2.5
 		)
 

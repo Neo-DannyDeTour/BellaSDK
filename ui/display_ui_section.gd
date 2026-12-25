@@ -73,7 +73,7 @@ func _ready() -> void:
 
 ## Disconnects live settings listeners when removed from the scene tree.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
@@ -134,7 +134,7 @@ func _connect_signals() -> void:
 	if is_instance_valid(font_option):
 		font_option.item_selected.connect(_on_font_selected)
 
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 

@@ -9,6 +9,9 @@ signal mode_changed(mode: int)
 ## Emitted when a legacy wall cut or B-Rep arch is selected/updated.
 signal cut_selected(brush: MolotokWallBrush, cut_idx: int, arch_height: float, arch_steps: int)
 
+## Emitted when the active brush face material changes via picker or Shift+RMB eyedropper.
+signal active_material_changed(material: Material)
+
 ## Active brush modeling tool modes.
 enum ToolMode {
 	NONE,
@@ -64,6 +67,8 @@ var _mode: ToolMode = ToolMode.NONE
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _elevation_y: float = 0.0
 var _clip_keep_mode: int = MolotokBrush.KEEP_BOTH
+var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
+var _texture_lock: bool = false
 
 var _selection_state: MolotokSelectionState = MolotokSelectionState.new()
 var _selected_brush: MolotokWallBrush = null
@@ -210,6 +215,117 @@ func set_clip_keep_mode(mode: int) -> void:
 ## Returns the active Clip tool keep mode.
 func get_clip_keep_mode() -> int:
 	return _clip_keep_mode
+
+
+## Updates the active material for per-face assignment and emits [signal active_material_changed].
+func set_active_material(mat: Material) -> void:
+	if _active_material != mat:
+		_active_material = mat
+		active_material_changed.emit(_active_material)
+
+
+## Returns the active material used by Apply Material (Shift+T).
+func get_active_material() -> Material:
+	return _active_material
+
+
+## Enables or disables Texture Lock UV compensation during vertex, edge, and face drags.
+func set_texture_lock(enabled: bool) -> void:
+	_texture_lock = enabled
+
+
+## Returns true when Texture Lock UV compensation is enabled.
+func is_texture_lock_enabled() -> bool:
+	return _texture_lock
+
+
+## Applies [_active_material] to selected faces on [_selected_poly_brush] via UndoRedo.
+func apply_active_material_to_selected_faces(undo_redo: EditorUndoRedoManager = null) -> bool:
+	var fn: Callable = func(b: MolotokBrush, i: int) -> bool:
+		return b.set_face_material(i, _active_material)
+	return _apply_selected_faces_edit("Molotok Apply Material", fn, undo_redo)
+
+
+## Resets selected faces on [_selected_poly_brush] to grid-aligned planar UVs via UndoRedo.
+func align_selected_faces_uv(undo_redo: EditorUndoRedoManager = null) -> bool:
+	var fn: Callable = func(b: MolotokBrush, i: int) -> bool: return b.align_face_uv_to_grid(i)
+	return _apply_selected_faces_edit("Molotok Align Face UV", fn, undo_redo)
+
+
+## Samples face [param face_idx]'s material into [_active_material] and emits change signal.
+func sample_face_material(brush: MolotokBrush, face_idx: int) -> Material:
+	if not is_instance_valid(brush) or face_idx < 0 or face_idx >= brush.faces.size():
+		return null
+	var mat: Material = brush.get_face_material(face_idx)
+	set_active_material(mat)
+	return mat
+
+
+## Copies material and UVs from the selected source face to [param dst_brush] [param dst_face_idx].
+func copy_uv_from_selected_to_face(
+	dst_brush: MolotokBrush,
+	dst_face_idx: int,
+	exact_match: bool,
+	undo_redo: EditorUndoRedoManager = null,
+) -> bool:
+	var src: MolotokBrush = get_selected_poly_brush()
+	if not is_instance_valid(src) or _selected_face_idx < 0 or not is_instance_valid(dst_brush):
+		return false
+	if dst_face_idx < 0 or (dst_brush == src and dst_face_idx == _selected_face_idx):
+		return false
+	var old_v: PackedVector3Array = dst_brush.vertices.duplicate()
+	var old_f: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(dst_brush.faces)
+	if not dst_brush.copy_face_uv(src, _selected_face_idx, dst_face_idx, exact_match):
+		return false
+	var title: String = "Molotok Copy Exact UV" if exact_match else "Molotok Copy Seamless UV"
+	var new_v: PackedVector3Array = dst_brush.vertices.duplicate()
+	var new_f: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(dst_brush.faces)
+	_commit_poly_undo_redo(dst_brush, old_v, old_f, new_v, new_f, title, undo_redo)
+	_refresh_overlay_if_active()
+	return true
+
+
+## Applies a per-face callable to explicitly selected faces across selected brushes with UndoRedo.
+func _apply_selected_faces_edit(
+	action_name: String, edit_fn: Callable, undo_redo: EditorUndoRedoManager
+) -> bool:
+	var face_brushes: Array[MolotokBrush] = _selection_state.get_brushes_with_faces()
+	if face_brushes.is_empty():
+		return false
+	var snapshots: Array[Dictionary] = []
+	for b: MolotokBrush in face_brushes:
+		if not is_instance_valid(b) or b.faces.is_empty():
+			continue
+		var target_faces: Array[int] = []
+		for f_idx: int in _selection_state.get_faces(b):
+			if f_idx >= 0 and f_idx < b.faces.size() and not target_faces.has(f_idx):
+				target_faces.append(f_idx)
+		if target_faces.is_empty():
+			continue
+		var old_v: PackedVector3Array = b.vertices.duplicate()
+		var old_f: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(b.faces)
+		var changed: bool = false
+		for f_idx: int in target_faces:
+			if edit_fn.call(b, f_idx):
+				changed = true
+		if changed:
+			(
+				snapshots
+				. append(
+					{
+						"brush": b,
+						"old_verts": old_v,
+						"old_faces": old_f,
+						"new_verts": b.vertices.duplicate(),
+						"new_faces": MolotokGeometryUtils.clone_dict_array(b.faces),
+					}
+				)
+			)
+	if snapshots.is_empty():
+		return false
+	_commit_multi_poly_undo_redo(snapshots, action_name, undo_redo)
+	_refresh_overlay_if_active()
+	return true
 
 
 ## Returns the currently selected legacy [MolotokWallBrush], if valid.
@@ -589,12 +705,12 @@ func subdivide_selected_edge(undo_redo: EditorUndoRedoManager = null) -> bool:
 	if sel_edge.x < 0 or sel_edge.y < 0:
 		return false
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
-	var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var new_vi: int = brush.subdivide_edge(sel_edge.x, sel_edge.y, 0.5)
 	if new_vi < 0:
 		return false
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
-	var new_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	_commit_poly_undo_redo(
 		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Subdivide Edge", undo_redo
 	)
@@ -612,12 +728,12 @@ func dissolve_selected_edges(undo_redo: EditorUndoRedoManager = null) -> Diction
 	if edges.is_empty():
 		return {"ok": false, "message": "Select at least one interior edge to dissolve."}
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
-	var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var res: Dictionary = brush.dissolve_edges(edges)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot dissolve selected edge."))}
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
-	var new_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	_commit_poly_undo_redo(
 		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Dissolve Edge", undo_redo
 	)
@@ -639,14 +755,14 @@ func detach_selected_faces(
 		return {"ok": false, "message": "Select at least one face to detach."}
 
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
-	var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var res: Dictionary = brush.detach_faces(face_list)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot detach selected faces."))}
 
 	var detached: MolotokBrush = res.get("detached_brush", null) as MolotokBrush
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
-	var new_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var parent_node: Node = brush.get_parent()
 	var owner_node: Node = brush.owner
 
@@ -720,13 +836,13 @@ func merge_selected_brushes(
 		)
 
 	var old_verts: PackedVector3Array = primary.vertices.duplicate()
-	var old_faces: Array[Dictionary] = _clone_dict_array(primary.faces)
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(primary.faces)
 	var res: Dictionary = primary.merge_brushes(others)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot merge selected brushes."))}
 
 	var new_verts: PackedVector3Array = primary.vertices.duplicate()
-	var new_faces: Array[Dictionary] = _clone_dict_array(primary.faces)
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(primary.faces)
 	if is_instance_valid(undo_redo):
 		undo_redo.create_action("Molotok Merge Brushes")
 		undo_redo.add_do_property(primary, &"vertices", new_verts)
@@ -783,13 +899,13 @@ func connect_or_loop_cut_selected(undo_redo: EditorUndoRedoManager = null) -> Di
 		edges_arg = _selection_state.get_edges(brush)
 
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
-	var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var res: Dictionary = brush.connect_vertices_or_loop_cut(verts_arg, edges_arg)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot connect or loop cut."))}
 
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
-	var new_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var op_mode: String = str(res.get("mode", "connect"))
 	var action_title: String = (
 		"Molotok Loop Cut" if op_mode == "loop_cut" else "Molotok Connect Vertices"
@@ -822,13 +938,13 @@ func bridge_selected_edges(undo_redo: EditorUndoRedoManager = null) -> Dictionar
 		return {"ok": false, "message": "Select at least two open border edges to bridge."}
 
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
-	var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var res: Dictionary = brush.bridge_edges(edges)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot bridge selected edges."))}
 
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
-	var new_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	_commit_poly_undo_redo(
 		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Bridge Edges", undo_redo
 	)
@@ -847,7 +963,7 @@ func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> boo
 			face_list.sort()
 			face_list.reverse()
 			var old_verts: PackedVector3Array = brush.vertices.duplicate()
-			var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+			var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 			var deleted_any: bool = false
 			for fi: int in face_list:
 				if fi >= 0 and fi < brush.faces.size():
@@ -862,7 +978,7 @@ func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> boo
 							"old_verts": old_verts,
 							"old_faces": old_faces,
 							"new_verts": brush.vertices.duplicate(),
-							"new_faces": _clone_dict_array(brush.faces),
+							"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 						}
 					)
 				)
@@ -873,11 +989,15 @@ func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> boo
 
 	if is_instance_valid(_selected_brush) and _selected_cut_idx >= 0:
 		if _selected_cut_idx < _selected_brush.cuts.size():
-			var old_cuts: Array[Dictionary] = _clone_dict_array(_selected_brush.cuts)
+			var old_cuts: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(
+				_selected_brush.cuts
+			)
 			var removed: bool = _selected_brush.remove_cut(_selected_cut_idx)
 			if not removed:
 				return false
-			var new_cuts: Array[Dictionary] = _clone_dict_array(_selected_brush.cuts)
+			var new_cuts: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(
+				_selected_brush.cuts
+			)
 			_commit_cuts_undo_redo(
 				_selected_brush, old_cuts, new_cuts, "Molotok Remove Cut", undo_redo
 			)
@@ -895,13 +1015,13 @@ func flip_selected_faces(undo_redo: EditorUndoRedoManager = null) -> bool:
 
 	var target_faces: PackedInt32Array = _resolve_selected_face_targets(brush)
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
-	var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var ok: bool = brush.flip_faces(target_faces)
 	if not ok:
 		return false
 
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
-	var new_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	_commit_poly_undo_redo(
 		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Flip Normals", undo_redo
 	)
@@ -923,13 +1043,13 @@ func thicken_selected_faces(
 
 	var target_faces: PackedInt32Array = _resolve_selected_face_targets(brush)
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
-	var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	var ok: bool = brush.thicken_faces(target_faces, thickness, delete_backfaces)
 	if not ok:
 		return false
 
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
-	var new_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 	_commit_poly_undo_redo(
 		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Quick Thicken", undo_redo
 	)
@@ -1011,13 +1131,15 @@ func apply_arch_to_selected(
 	var sel_edge: Vector2i = _selection_state.get_last_edge(poly_brush)
 	if is_instance_valid(poly_brush) and sel_edge.x >= 0:
 		var old_verts: PackedVector3Array = poly_brush.vertices.duplicate()
-		var old_faces: Array[Dictionary] = _clone_dict_array(poly_brush.faces)
+		var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(poly_brush.faces)
 		var ok: bool = poly_brush.arch_edge(
 			sel_edge.x, sel_edge.y, arch_height, clampi(arch_steps, 2, 64)
 		)
 		if ok:
 			var new_verts: PackedVector3Array = poly_brush.vertices.duplicate()
-			var new_faces: Array[Dictionary] = _clone_dict_array(poly_brush.faces)
+			var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(
+				poly_brush.faces
+			)
 			_commit_poly_undo_redo(
 				poly_brush,
 				old_verts,
@@ -1038,8 +1160,8 @@ func apply_arch_to_selected(
 		target_idx = _selected_brush.cuts.size() - 1
 		_selected_cut_idx = target_idx
 
-	var old_cuts: Array[Dictionary] = _clone_dict_array(_selected_brush.cuts)
-	var new_cuts: Array[Dictionary] = _clone_dict_array(_selected_brush.cuts)
+	var old_cuts: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(_selected_brush.cuts)
+	var new_cuts: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(_selected_brush.cuts)
 	var cut_entry: Dictionary = new_cuts[target_idx]
 	var v1_val: float = MolotokGeometryUtils.get_float(cut_entry, "v1", _selected_brush.wall_height)
 	var max_arch: float = maxf(0.0, _selected_brush.wall_height - v1_val)
@@ -1163,6 +1285,9 @@ func _handle_mouse_button(
 	undo_redo: EditorUndoRedoManager,
 ) -> int:
 	if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		if not is_any_drag_active() and not mb.ctrl_pressed and not mb.meta_pressed:
+			if mb.shift_pressed or mb.alt_pressed:
+				return _handle_face_texturing_rmb(camera, mb, edited_root, undo_redo)
 		if is_any_drag_active():
 			_cancel_active_drag(true)
 			_redraw_overlay(edited_root)
@@ -1232,6 +1357,30 @@ func _handle_mouse_button(
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+
+## Handles Shift+RMB eyedropper, Alt+RMB seamless UV copy, and Shift+Alt+RMB exact UV copy.
+func _handle_face_texturing_rmb(
+	camera: Camera3D, mb: InputEventMouseButton, edited_root: Node, undo_redo: EditorUndoRedoManager
+) -> int:
+	var poly_brushes: Array[MolotokBrush] = []
+	var wall_brushes: Array[MolotokWallBrush] = []
+	_collect_brushes(edited_root, poly_brushes, wall_brushes)
+	var empty_walls: Array[MolotokWallBrush] = []
+	var ray_o: Vector3 = camera.project_ray_origin(mb.position)
+	var ray_d: Vector3 = camera.project_ray_normal(mb.position)
+	var hit: Dictionary = _raycast_brush_lists(ray_o, ray_d, poly_brushes, empty_walls)
+	var raw_ok: Variant = hit.get("hit", false)
+	if raw_ok is bool and raw_ok:
+		var brush: MolotokBrush = hit.get("brush", null) as MolotokBrush
+		var f_idx: int = MolotokGeometryUtils.get_int(hit, "face_idx", -1)
+		if is_instance_valid(brush) and f_idx >= 0:
+			if mb.alt_pressed:
+				copy_uv_from_selected_to_face(brush, f_idx, mb.shift_pressed, undo_redo)
+			elif mb.shift_pressed:
+				sample_face_material(brush, f_idx)
+			_redraw_overlay(edited_root)
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 
 ## Returns true if [param mode] is one of the 8 primitive creation modes.
@@ -1405,13 +1554,12 @@ func _begin_vertex_drag(
 					"brush": target_b,
 					"verts": v_list,
 					"old_verts": target_b.vertices.duplicate(),
-					"old_faces": _clone_dict_array(target_b.faces),
+					"old_faces": MolotokGeometryUtils.clone_dict_array(target_b.faces),
 				}
 			)
 		)
 	if _vert_drag_snapshots.is_empty():
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
-
 	var world_pt: Vector3 = brush.global_transform * brush.vertices[v_idx]
 	_vert_drag_plane = _compute_drag_plane(camera, world_pt)
 	var ray_origin: Vector3 = camera.project_ray_origin(mb.position)
@@ -1457,7 +1605,7 @@ func _finish_vertex_drag(undo_redo: EditorUndoRedoManager) -> void:
 					"old_verts": snap["old_verts"],
 					"old_faces": same_faces,
 					"new_verts": brush.vertices.duplicate(),
-					"new_faces": _clone_dict_array(brush.faces),
+					"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 				}
 			)
 		)
@@ -1486,7 +1634,7 @@ func move_selected_vertices_world(
 					"brush": brush,
 					"verts": v_list,
 					"old_verts": brush.vertices.duplicate(),
-					"old_faces": _clone_dict_array(brush.faces),
+					"old_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 				}
 			)
 		)
@@ -1504,7 +1652,7 @@ func move_selected_vertices_world(
 					"old_verts": snap["old_verts"],
 					"old_faces": snap["old_faces"],
 					"new_verts": brush.vertices.duplicate(),
-					"new_faces": _clone_dict_array(brush.faces),
+					"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 				}
 			)
 		)
@@ -1576,7 +1724,7 @@ func _begin_edge_drag(
 					"brush": target_b,
 					"verts": unique_verts,
 					"old_verts": target_b.vertices.duplicate(),
-					"old_faces": _clone_dict_array(target_b.faces),
+					"old_faces": MolotokGeometryUtils.clone_dict_array(target_b.faces),
 				}
 			)
 		)
@@ -1630,7 +1778,7 @@ func _finish_edge_drag(undo_redo: EditorUndoRedoManager) -> void:
 					"old_verts": snap["old_verts"],
 					"old_faces": same_faces,
 					"new_verts": brush.vertices.duplicate(),
-					"new_faces": _clone_dict_array(brush.faces),
+					"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 				}
 			)
 		)
@@ -1659,7 +1807,7 @@ func move_selected_edges_world(
 					"brush": brush,
 					"verts": unique_verts,
 					"old_verts": brush.vertices.duplicate(),
-					"old_faces": _clone_dict_array(brush.faces),
+					"old_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 				}
 			)
 		)
@@ -1677,7 +1825,7 @@ func move_selected_edges_world(
 					"old_verts": snap["old_verts"],
 					"old_faces": snap["old_faces"],
 					"new_verts": brush.vertices.duplicate(),
-					"new_faces": _clone_dict_array(brush.faces),
+					"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 				}
 			)
 		)
@@ -1708,7 +1856,7 @@ func _begin_cut_drag(
 			return EditorPlugin.AFTER_GUI_INPUT_PASS
 		var f_norm: Vector3 = brush.get_face_normal(f_idx)
 		var f_center: Vector3 = brush.get_face_center(f_idx)
-		var axes: Array[Vector3] = _compute_face_axes(f_norm)
+		var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(f_norm)
 		var pt_local: Vector3 = _get_vec3(hit_info, "point_local", f_center)
 		var rel: Vector3 = pt_local - f_center
 		var start_uv: Vector2 = Vector2(
@@ -1803,12 +1951,12 @@ func _finish_cut_drag(selection: EditorSelection, undo_redo: EditorUndoRedoManag
 		if not is_instance_valid(poly_brush) or face_idx < 0:
 			return
 		var old_verts: PackedVector3Array = poly_brush.vertices.duplicate()
-		var old_faces: Array[Dictionary] = _clone_dict_array(poly_brush.faces)
+		var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(poly_brush.faces)
 		var inner_idx: int = poly_brush.inset_face(face_idx, Vector2(u0, v0), Vector2(u1, v1))
 		if inner_idx < 0:
 			return
 		var new_verts: PackedVector3Array = poly_brush.vertices.duplicate()
-		var new_faces: Array[Dictionary] = _clone_dict_array(poly_brush.faces)
+		var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(poly_brush.faces)
 		_commit_poly_undo_redo(
 			poly_brush, old_verts, old_faces, new_verts, new_faces, "Molotok Cut Face", undo_redo
 		)
@@ -1819,8 +1967,8 @@ func _finish_cut_drag(selection: EditorSelection, undo_redo: EditorUndoRedoManag
 
 	if not is_instance_valid(wall_brush):
 		return
-	var old_cuts: Array[Dictionary] = _clone_dict_array(wall_brush.cuts)
-	var new_cuts: Array[Dictionary] = _clone_dict_array(wall_brush.cuts)
+	var old_cuts: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(wall_brush.cuts)
+	var new_cuts: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(wall_brush.cuts)
 	(
 		new_cuts
 		. append(
@@ -1923,7 +2071,7 @@ func _begin_push_pull_drag(
 						"brush": target_b,
 						"faces": f_list,
 						"old_verts": target_b.vertices.duplicate(),
-						"old_faces": _clone_dict_array(target_b.faces),
+						"old_faces": MolotokGeometryUtils.clone_dict_array(target_b.faces),
 					}
 				)
 			)
@@ -1955,7 +2103,7 @@ func _begin_push_pull_drag(
 	_pp_is_poly = false
 	_pp_brush = wall
 	_pp_cut_idx = cut_idx
-	_pp_old_cuts = _clone_dict_array(wall.cuts)
+	_pp_old_cuts = MolotokGeometryUtils.clone_dict_array(wall.cuts)
 	_pp_start_extrude = MolotokGeometryUtils.get_float(cut_dict, "extrude", 0.0)
 	_pp_start_mouse = cursor_pos
 	_pp_hit_world = _get_vec3(hit_info, "world_point", wall.global_position)
@@ -1994,12 +2142,14 @@ func _update_push_pull_drag(camera: Camera3D, motion: InputEventMouseMotion) -> 
 			if not is_instance_valid(brush):
 				continue
 			brush.vertices = (snap["old_verts"] as PackedVector3Array).duplicate()
-			brush.faces = _clone_dict_array(snap["old_faces"] as Array[Dictionary])
+			brush.faces = MolotokGeometryUtils.clone_dict_array(
+				snap["old_faces"] as Array[Dictionary]
+			)
 			if absf(snapped_d) >= 0.001:
 				var f_list: Array[int] = snap["faces"]
 				for fi: int in f_list:
 					if fi >= 0 and fi < brush.faces.size():
-						brush.extrude_face(fi, snapped_d)
+						brush.extrude_face(fi, snapped_d, _texture_lock)
 			else:
 				brush.rebuild_mesh()
 		return
@@ -2037,7 +2187,7 @@ func _finish_push_pull_drag(undo_redo: EditorUndoRedoManager) -> void:
 						"old_verts": snap["old_verts"],
 						"old_faces": snap["old_faces"],
 						"new_verts": brush.vertices.duplicate(),
-						"new_faces": _clone_dict_array(brush.faces),
+						"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 					}
 				)
 			)
@@ -2053,7 +2203,7 @@ func _finish_push_pull_drag(undo_redo: EditorUndoRedoManager) -> void:
 	_pp_old_cuts = []
 	if not is_instance_valid(brush):
 		return
-	var new_cuts: Array[Dictionary] = _clone_dict_array(brush.cuts)
+	var new_cuts: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.cuts)
 	_commit_cuts_undo_redo(brush, old_cuts, new_cuts, "Molotok Push/Pull Cut", undo_redo)
 
 
@@ -2168,7 +2318,7 @@ func _begin_arc_drag(
 			_arc_poly_brush = brush
 			_arc_edge = edge
 			_arc_old_verts = brush.vertices.duplicate()
-			_arc_old_faces = _clone_dict_array(brush.faces)
+			_arc_old_faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
 			_arc_start_mouse_y = cursor_pos.y
 			_arc_start_height = 0.0
 			_arc_steps = 8
@@ -2196,7 +2346,7 @@ func _begin_arc_drag(
 	_arc_is_poly = false
 	_arc_brush = wall
 	_arc_cut_idx = cut_idx
-	_arc_old_cuts = _clone_dict_array(wall.cuts)
+	_arc_old_cuts = MolotokGeometryUtils.clone_dict_array(wall.cuts)
 	_arc_start_hit_y = uv.y
 	_arc_start_mouse_y = cursor_pos.y
 	_arc_start_height = cur_arch_h
@@ -2220,7 +2370,7 @@ func _update_arc_drag(camera: Camera3D, cursor_pos: Vector2) -> void:
 		var snap_step: float = minf(_grid_step, FINE_DRAG_STEP)
 		var arch_h: float = maxf(0.05, MolotokGridMath.snap_scalar(dy, snap_step))
 		_arc_poly_brush.vertices = _arc_old_verts.duplicate()
-		_arc_poly_brush.faces = _clone_dict_array(_arc_old_faces)
+		_arc_poly_brush.faces = MolotokGeometryUtils.clone_dict_array(_arc_old_faces)
 		_arc_poly_brush.arch_edge(_arc_edge.x, _arc_edge.y, arch_h, _arc_steps)
 		return
 
@@ -2257,7 +2407,7 @@ func _finish_arc_drag(undo_redo: EditorUndoRedoManager) -> void:
 		if not is_instance_valid(poly_brush):
 			return
 		var new_verts: PackedVector3Array = poly_brush.vertices.duplicate()
-		var new_faces: Array[Dictionary] = _clone_dict_array(poly_brush.faces)
+		var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(poly_brush.faces)
 		_commit_poly_undo_redo(
 			poly_brush, old_verts, old_faces, new_verts, new_faces, "Molotok Arch Edge", undo_redo
 		)
@@ -2271,7 +2421,7 @@ func _finish_arc_drag(undo_redo: EditorUndoRedoManager) -> void:
 	_arc_old_cuts = []
 	if not is_instance_valid(brush):
 		return
-	var new_cuts: Array[Dictionary] = _clone_dict_array(brush.cuts)
+	var new_cuts: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.cuts)
 	_commit_cuts_undo_redo(brush, old_cuts, new_cuts, "Molotok Arc Cut", undo_redo)
 
 
@@ -2343,6 +2493,9 @@ func _cancel_active_drag(revert: bool) -> void:
 				var b: MolotokBrush = snap.get("brush", null) as MolotokBrush
 				if is_instance_valid(b):
 					b.vertices = (snap["old_verts"] as PackedVector3Array).duplicate()
+					b.faces = MolotokGeometryUtils.clone_dict_array(
+						snap["old_faces"] as Array[Dictionary]
+					)
 					b.rebuild_mesh()
 		_vert_dragging = false
 		_vert_drag_snapshots.clear()
@@ -2352,6 +2505,9 @@ func _cancel_active_drag(revert: bool) -> void:
 				var b: MolotokBrush = snap.get("brush", null) as MolotokBrush
 				if is_instance_valid(b):
 					b.vertices = (snap["old_verts"] as PackedVector3Array).duplicate()
+					b.faces = MolotokGeometryUtils.clone_dict_array(
+						snap["old_faces"] as Array[Dictionary]
+					)
 					b.rebuild_mesh()
 		_edge_dragging = false
 		_edge_drag_snapshots.clear()
@@ -2368,10 +2524,12 @@ func _cancel_active_drag(revert: bool) -> void:
 					var b: MolotokBrush = snap.get("brush", null) as MolotokBrush
 					if is_instance_valid(b):
 						b.vertices = (snap["old_verts"] as PackedVector3Array).duplicate()
-						b.faces = _clone_dict_array(snap["old_faces"] as Array[Dictionary])
+						b.faces = MolotokGeometryUtils.clone_dict_array(
+							snap["old_faces"] as Array[Dictionary]
+						)
 						b.rebuild_mesh()
 			elif not _pp_is_poly and is_instance_valid(_pp_brush):
-				_pp_brush.cuts = _clone_dict_array(_pp_old_cuts)
+				_pp_brush.cuts = MolotokGeometryUtils.clone_dict_array(_pp_old_cuts)
 				_pp_brush.rebuild_mesh()
 		_pp_dragging = false
 		_pp_is_poly = false
@@ -2385,10 +2543,10 @@ func _cancel_active_drag(revert: bool) -> void:
 		if revert:
 			if _arc_is_poly and is_instance_valid(_arc_poly_brush):
 				_arc_poly_brush.vertices = _arc_old_verts.duplicate()
-				_arc_poly_brush.faces = _clone_dict_array(_arc_old_faces)
+				_arc_poly_brush.faces = MolotokGeometryUtils.clone_dict_array(_arc_old_faces)
 				_arc_poly_brush.rebuild_mesh()
 			elif not _arc_is_poly and is_instance_valid(_arc_brush):
-				_arc_brush.cuts = _clone_dict_array(_arc_old_cuts)
+				_arc_brush.cuts = MolotokGeometryUtils.clone_dict_array(_arc_old_cuts)
 				_arc_brush.rebuild_mesh()
 		_arc_dragging = false
 		_arc_is_poly = false
@@ -2573,7 +2731,7 @@ func _apply_clip_to_brushes(
 		if not _brush_intersects_plane(brush, local_plane):
 			continue
 		var old_verts: PackedVector3Array = brush.vertices.duplicate()
-		var old_faces: Array[Dictionary] = _clone_dict_array(brush.faces)
+		var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
 		var clip_res: Dictionary = brush.clip_by_plane(local_plane, _clip_keep_mode)
 		var raw_ok: Variant = clip_res.get("ok", false)
 		if not (raw_ok is bool and raw_ok):
@@ -2597,7 +2755,7 @@ func _apply_clip_to_brushes(
 					"old_verts": old_verts,
 					"old_faces": old_faces,
 					"new_verts": brush.vertices.duplicate(),
-					"new_faces": _clone_dict_array(brush.faces),
+					"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
 					"back_brush": back_brush if add_back else null,
 					"parent": parent_node,
 					"owner": brush.owner,
@@ -2991,19 +3149,6 @@ func _snap_uv_on_brush(brush: MolotokWallBrush, uv: Vector2) -> Vector2:
 	return Vector2(su, sv)
 
 
-## Returns orthonormal [u_axis, v_axis] for a face with [param norm].
-func _compute_face_axes(norm: Vector3) -> Array[Vector3]:
-	var u_axis: Vector3 = Vector3.RIGHT
-	var v_axis: Vector3 = Vector3.BACK
-	if absf(norm.y) <= 0.9:
-		u_axis = Vector3.UP.cross(norm).normalized()
-		v_axis = u_axis.cross(norm).normalized()
-	else:
-		u_axis = Vector3.RIGHT
-		v_axis = norm.cross(u_axis).normalized()
-	return [u_axis, v_axis]
-
-
 ## Rebuilds the 3D [ImmediateMesh] highlight lines for previews, sub-objects, and cuts.
 func _redraw_overlay(edited_root: Node) -> void:
 	if not is_active() or not is_instance_valid(edited_root):
@@ -3307,6 +3452,23 @@ func _apply_vertex_snapshots_delta(
 		var next_v: PackedVector3Array = old_v.duplicate()
 		var delta_local: Vector3 = brush.global_transform.basis.inverse() * delta_world
 		var v_list: Array[int] = snap["verts"]
+		brush.vertices = old_v.duplicate()
+		if snap.has("old_faces"):
+			brush.faces = MolotokGeometryUtils.clone_dict_array(
+				snap["old_faces"] as Array[Dictionary]
+			)
+		if _texture_lock and delta_local.length_squared() > 1e-12:
+			var moved_set: Dictionary[int, bool] = {}
+			for vi: int in v_list:
+				moved_set[vi] = true
+			for f_idx: int in range(brush.faces.size()):
+				var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(
+					brush.faces[f_idx]
+				)
+				for idx_v: int in indices:
+					if moved_set.has(idx_v):
+						brush._compensate_face_uv_offset(f_idx, delta_local)
+						break
 		for vi: int in v_list:
 			if vi >= 0 and vi < next_v.size():
 				next_v[vi] = next_v[vi] + delta_local
@@ -3352,14 +3514,6 @@ func _commit_cuts_undo_redo(
 	else:
 		brush.cuts = new_cuts
 		brush.rebuild_mesh()
-
-
-## Deep-clones a typed dictionary array preserving the Array[Dictionary] type.
-func _clone_dict_array(src: Array[Dictionary]) -> Array[Dictionary]:
-	var cloned: Array[Dictionary] = []
-	for entry: Dictionary in src:
-		cloned.append(entry.duplicate(true))
-	return cloned
 
 
 ## Safely reads a Vector3 field from a dictionary without Variant warnings.

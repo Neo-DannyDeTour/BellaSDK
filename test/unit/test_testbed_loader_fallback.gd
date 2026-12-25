@@ -26,6 +26,54 @@ func test_has_full_production_assets_true_when_present() -> void:
 	)
 
 
+## Verifies has_full_production_assets() returns false when a sentinel is an active stub in ledger.
+func test_has_full_production_assets_false_when_sentinel_in_stub_ledger() -> void:
+	var sentinel: String = "res://assets/Bella_SDK_Logo.svg"
+	var present_sentinels: PackedStringArray = [sentinel]
+	var ledger_path: String = "user://test_bellasdk_stub_state.json"
+	var actual_sha256: String = FileAccess.get_sha256(sentinel)
+
+	var matching_ledger: Dictionary = {
+		"version": 1,
+		"mode": "stubs",
+		"files":
+		{
+			"assets/Bella_SDK_Logo.svg": {"sha256": actual_sha256, "kind": "stub"},
+		},
+	}
+	var ledger_file: FileAccess = FileAccess.open(ledger_path, FileAccess.WRITE)
+	assert_not_null(ledger_file, "Should be able to write temporary stub ledger in user://.")
+	if ledger_file == null:
+		return
+	ledger_file.store_string(JSON.stringify(matching_ledger))
+	ledger_file.close()
+
+	assert_false(
+		DevTestbedLoader.has_full_production_assets(present_sentinels, ledger_path),
+		"has_full_production_assets() must return false when a sentinel is an active stub.",
+	)
+
+	var replaced_ledger: Dictionary = {
+		"version": 1,
+		"mode": "stubs",
+		"files":
+		{
+			"assets/Bella_SDK_Logo.svg": {"sha256": "0".repeat(64), "kind": "stub"},
+		},
+	}
+	var replaced_file: FileAccess = FileAccess.open(ledger_path, FileAccess.WRITE)
+	if replaced_file != null:
+		replaced_file.store_string(JSON.stringify(replaced_ledger))
+		replaced_file.close()
+
+	assert_true(
+		DevTestbedLoader.has_full_production_assets(present_sentinels, ledger_path),
+		"has_full_production_assets() should return true if a stub was replaced by a real asset.",
+	)
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ledger_path))
+
+
 ## Verifies fallback blockout scene loads and spawns a FallbackPlayer with ProceduralSkyMaterial.
 func test_fallback_blockout_scene_is_self_contained() -> void:
 	var packed: PackedScene = load("res://levels/fallback_blockout.tscn") as PackedScene
@@ -81,7 +129,17 @@ func test_testbed_loader_routes_to_sdk_starter_on_clean_clone() -> void:
 		"res://levels/sdk_starter.tscn",
 		"testbed_loader.tscn should configure levels/sdk_starter.tscn as fallback_scene_path.",
 	)
-	if not DevTestbedLoader.has_full_production_assets():
+	if FileAccess.file_exists(DevTestbedLoader.STUB_LEDGER_PATH):
+		assert_false(
+			DevTestbedLoader.has_full_production_assets(),
+			"Stubbed checkout must not report full production assets present.",
+		)
+		assert_eq(
+			loader.resolve_launch_scene_path(),
+			"res://levels/sdk_starter.tscn",
+			"Stubbed checkout should resolve launch path to levels/sdk_starter.tscn.",
+		)
+	elif not DevTestbedLoader.has_full_production_assets():
 		assert_eq(
 			loader.resolve_launch_scene_path(),
 			"res://levels/sdk_starter.tscn",
