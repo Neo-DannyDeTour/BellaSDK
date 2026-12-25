@@ -7,6 +7,7 @@ const DEATH_SCREEN_SCENE: PackedScene = preload("res://ui/death_screen.tscn")
 var _saved_photosensitivity: bool = false
 var _saved_reduce_motion: bool = false
 var _saved_global_main: Node = null
+var _created_save_ids: Array[String] = []
 
 
 ## Resets [VisualSafetyManager] and [Global.main] state before each test.
@@ -14,15 +15,118 @@ func before_each() -> void:
 	_saved_photosensitivity = VisualSafetyManager.is_photosensitivity_active()
 	_saved_reduce_motion = VisualSafetyManager.is_reduce_motion_active()
 	_saved_global_main = Global.main
+	_created_save_ids.clear()
 	VisualSafetyManager.set_photosensitivity_enabled(false)
 	VisualSafetyManager.set_reduce_motion_enabled(false)
 
 
 ## Restores [VisualSafetyManager] and [Global.main] state after each test.
 func after_each() -> void:
+	for save_id: String in _created_save_ids:
+		SaveManager.delete_save(save_id)
+	_created_save_ids.clear()
 	VisualSafetyManager.set_photosensitivity_enabled(_saved_photosensitivity)
 	VisualSafetyManager.set_reduce_motion_enabled(_saved_reduce_motion)
 	Global.main = _saved_global_main
+
+
+## Writes an encrypted save triplet for testing and registers it for cleanup.
+func _write_test_save(
+	save_id: String,
+	timestamp: String,
+	state_data: Dictionary,
+	level_path: String = "",
+	tamper_checksum: bool = false
+) -> String:
+	_created_save_ids.append(save_id)
+	var base_path: String = SaveManager.SAVES_DIR + "save_" + save_id
+	var dat_path: String = base_path + ".dat"
+	var meta_path: String = base_path + ".meta"
+
+	var dat_file: FileAccess = FileAccess.open_encrypted_with_pass(
+		dat_path, FileAccess.WRITE, SaveManager.ENCRYPTION_KEY
+	)
+	assert_not_null(dat_file, "Test save .dat file must open for writing.")
+	dat_file.store_var(state_data)
+	dat_file.close()
+
+	var checksum: String = SaveManager.compute_file_sha256(dat_path)
+	if tamper_checksum:
+		checksum = "0000000000000000000000000000000000000000000000000000000000000000"
+
+	var meta_file: FileAccess = FileAccess.open(meta_path, FileAccess.WRITE)
+	assert_not_null(meta_file, "Test save .meta file must open for writing.")
+	(
+		meta_file
+		. store_string(
+			(
+				JSON
+				. stringify(
+					{
+						"name": save_id,
+						"timestamp": timestamp,
+						"is_favorite": false,
+						"level_path": level_path,
+						"checksum": checksum,
+					}
+				)
+			)
+		)
+	)
+	meta_file.close()
+	return base_path
+
+
+## Builds a lightweight [Player] hierarchy with health, stats, locomotion, and state machine.
+func _create_test_player() -> Player:
+	var player: Player = Player.new()
+	player.name = "TestDeathRevivalPlayer"
+
+	var components_root: Node = Node.new()
+	components_root.name = "Components"
+	player.add_child(components_root)
+
+	var health_comp: HealthComponent = HealthComponent.new()
+	health_comp.name = "HealthComponent"
+	health_comp.max_health = 100
+	health_comp.current_health = 100
+	health_comp.use_pooling = false
+	health_comp.is_player_health = true
+	components_root.add_child(health_comp)
+
+	var stats_comp: PlayerStatsComponent = PlayerStatsComponent.new()
+	stats_comp.name = "StatsComponent"
+	stats_comp.health_component = health_comp
+	components_root.add_child(stats_comp)
+	player.stats_component = stats_comp
+
+	var loco_comp: PlayerLocomotionComponent = PlayerLocomotionComponent.new()
+	loco_comp.name = "LocomotionComponent"
+	components_root.add_child(loco_comp)
+	player.locomotion_component = loco_comp
+
+	var interaction_comp: PlayerInteractionComponent = PlayerInteractionComponent.new()
+	interaction_comp.name = "InteractionComponent"
+	components_root.add_child(interaction_comp)
+	player.interaction_component = interaction_comp
+
+	var env_comp: PlayerEnvironmentComponent = PlayerEnvironmentComponent.new()
+	env_comp.name = "EnvironmentComponent"
+	components_root.add_child(env_comp)
+	player.environment_component = env_comp
+
+	var cam_ctrl: CameraController = CameraController.new()
+	cam_ctrl.name = "CameraController"
+	player.add_child(cam_ctrl)
+	player.camera_controller = cam_ctrl
+
+	var sm: StateMachine = StateMachine.new()
+	sm.name = "StateMachine"
+	player.add_child(sm)
+	player.state_machine = sm
+
+	add_child_autofree(player)
+	return player
 
 
 ## Instantiates a fresh [DeathScreen] attached to the test scene tree.
@@ -262,3 +366,204 @@ func test_prepare_for_recovery_transition_cleans_up_resources() -> void:
 	assert_true(screen.retry_button.disabled)
 	assert_true(screen.load_last_save_button.disabled)
 	assert_true(screen.main_menu_button.disabled)
+
+
+## Verifies killing a player emits Events.player_died once with the matching DeathState.
+func test_player_death_emits_single_event_with_matching_death_state() -> void:
+	var player: Player = _create_test_player()
+	player.locomotion_component.crouching = true
+
+	var received_states: Array[int] = []
+	var on_player_died: Callable = func(death_state: int = -1) -> void:
+		received_states.append(death_state)
+	Events.player_died.connect(on_player_died)
+
+	player.health_component.take_damage(100)
+
+	Events.player_died.disconnect(on_player_died)
+
+	assert_eq(received_states.size(), 1, "Events.player_died must emit exactly once per death.")
+	assert_eq(
+		received_states[0],
+		DeathScreen.DeathState.CROUCHING,
+		"Events.player_died must carry the player's matching DeathState."
+	)
+	assert_true(player.is_dead, "Player.is_dead must be true after fatal damage.")
+	assert_false(
+		player.locomotion_component.is_active,
+		"Locomotion physics must be disabled after player death."
+	)
+
+
+## Verifies same-level load revives a dead player and preserves is_dead for zero-health saves.
+func test_post_death_same_level_load_revives_player() -> void:
+	var screen: DeathScreen = _create_death_screen()
+	var player: Player = _create_test_player()
+
+	var current_scene: Node = get_tree().current_scene
+	var same_level_path: String = (
+		current_scene.scene_file_path if is_instance_valid(current_scene) else ""
+	)
+
+	var save_id: String = "revive_test_" + str(Time.get_ticks_usec())
+	var player_path: String = str(player.get_path())
+	var state_data: Dictionary = {
+		player_path:
+		{
+			"health": 85,
+			"pos_x": 3.0,
+			"pos_y": 1.5,
+			"pos_z": -2.0,
+			"rot_y": 0.5,
+		}
+	}
+	var base_path: String = _write_test_save(
+		save_id, "2099-12-30T12:00:00", state_data, same_level_path
+	)
+
+	# Kill the player and simulate a physics frame disabling the state machine.
+	player.health_component.take_damage(100)
+	player._physics_process(0.016)
+	assert_true(player.is_dead, "Player must be dead before loading save.")
+	assert_false(player.locomotion_component.is_active, "Locomotion must be inactive while dead.")
+	assert_eq(
+		player.state_machine.process_mode,
+		Node.PROCESS_MODE_DISABLED,
+		"State machine must be disabled while player is dead."
+	)
+	assert_true(
+		bool(player.call(&"_is_input_blocked")), "Input must be blocked while player is dead."
+	)
+
+	# Load the same-level save in place via SaveManager.
+	var load_ok: bool = await SaveManager.load_save_game(base_path)
+	assert_true(load_ok, "Valid same-level save load must return true.")
+	assert_false(player.is_dead, "Same-level living save load must clear Player.is_dead.")
+	assert_true(
+		player.locomotion_component.is_active,
+		"Same-level living save load must re-enable locomotion physics."
+	)
+	assert_eq(
+		player.state_machine.process_mode,
+		Node.PROCESS_MODE_INHERIT,
+		"Same-level living save load must restore state machine process_mode."
+	)
+	assert_false(
+		bool(player.call(&"_is_input_blocked")),
+		"Player input must be unblocked immediately after revival."
+	)
+	assert_eq(player.health_component.current_health, 85, "Saved health must be restored.")
+
+	# Explicitly zero-health save data must NOT clear is_dead.
+	player.is_dead = true
+	player.load_save_data({"health": 0})
+	assert_true(player.is_dead, "Save with explicit zero health must not clear Player.is_dead.")
+
+	# Ensure DeathScreen hides cleanly when load succeeds via button handler.
+	screen.play_death_sequence(DeathScreen.DeathState.WALKING)
+	screen.call(&"_skip_to_recovery_menu")
+	await screen.call(&"_on_load_last_save_pressed")
+	assert_false(screen.visible, "DeathScreen must hide after a successful same-level load.")
+
+
+## Verifies corrupt save keeps DeathScreen visible, unlocks buttons, and displays error notice.
+func test_corrupt_save_keeps_death_menu_open_and_interactive() -> void:
+	var screen: DeathScreen = _create_death_screen()
+	var corrupt_id: String = "corrupt_death_" + str(Time.get_ticks_usec())
+	_write_test_save(corrupt_id, "2099-12-31T23:59:59", {}, "", true)
+
+	screen.play_death_sequence(DeathScreen.DeathState.WALKING)
+	screen.call(&"_skip_to_recovery_menu")
+	assert_true(screen.visible)
+	assert_true(screen.recovery_menu.visible)
+
+	await screen.call(&"_on_load_last_save_pressed")
+	assert_push_warning("Checksum mismatch", "Tampered save must emit checksum warning.")
+
+	assert_true(screen.visible, "DeathScreen must remain visible when loading a corrupt save.")
+	assert_true(
+		screen.recovery_menu.visible,
+		"Recovery menu must remain visible when loading a corrupt save."
+	)
+	assert_false(
+		bool(screen.get(&"_transition_started")),
+		"_transition_started must reset after a failed save load."
+	)
+	assert_false(screen.retry_button.disabled, "Retry button must be re-enabled on load failure.")
+	assert_false(
+		screen.load_last_save_button.disabled,
+		"Load Last Save button must be re-enabled on load failure."
+	)
+	assert_false(
+		screen.main_menu_button.disabled, "Main Menu button must be re-enabled on load failure."
+	)
+	assert_not_null(screen.load_error_label, "LoadErrorLabel node must exist on DeathScreen.")
+	assert_true(
+		screen.load_error_label.visible,
+		"LoadErrorLabel must become visible when loading a corrupt save fails."
+	)
+	assert_eq(
+		screen.load_error_label.text,
+		tr(DeathScreen.TEXT_LOAD_FAILED),
+		"LoadErrorLabel must display the localized load failure notice."
+	)
+
+
+## Verifies quicksaves newer than manual numeric saves sort first in SaveManager and DeathScreen.
+func test_quicksave_recency_selection() -> void:
+	var screen: DeathScreen = _create_death_screen()
+
+	var synthetic_saves: Array[Dictionary] = [
+		{
+			"id": "5000",
+			"timestamp": "2026-12-25T10:00:00",
+			"is_favorite": true,
+			"base_path": "user://saves/save_5000",
+		},
+		{
+			"id": SaveManager.QUICKSAVE_ID,
+			"timestamp": "2026-12-25T10:05:00",
+			"is_favorite": false,
+			"base_path": "user://saves/save_quicksave",
+		},
+	]
+	var selected: Dictionary = (
+		screen.call(&"_select_most_recent_save", synthetic_saves) as Dictionary
+	)
+	assert_eq(
+		str(selected.get("id", "")),
+		SaveManager.QUICKSAVE_ID,
+		"DeathScreen must pick the newer quicksave over an older numeric save."
+	)
+
+	# Verify real on-disk sorting through SaveManager.get_all_saves().
+	var manual_id: String = "999999999"
+	_write_test_save(manual_id, "2099-06-01T10:00:00", {})
+	_write_test_save(SaveManager.QUICKSAVE_ID, "2099-06-01T10:05:00", {})
+
+	var all_saves: Array[Dictionary] = SaveManager.get_all_saves()
+	var quicksave_idx: int = -1
+	var manual_idx: int = -1
+	for i: int in range(all_saves.size()):
+		var entry_id: String = str(all_saves[i].get("id", ""))
+		if entry_id == SaveManager.QUICKSAVE_ID:
+			quicksave_idx = i
+		elif entry_id == manual_id:
+			manual_idx = i
+
+	assert_ne(quicksave_idx, -1, "Quicksave must be returned by SaveManager.get_all_saves().")
+	assert_ne(manual_idx, -1, "Manual save must be returned by SaveManager.get_all_saves().")
+	assert_lt(
+		quicksave_idx,
+		manual_idx,
+		"Newer quicksave must sort before older numeric manual save in SaveManager.get_all_saves()."
+	)
+
+	var newest_on_disk: Dictionary = (
+		screen.call(&"_select_most_recent_save", all_saves) as Dictionary
+	)
+	assert_eq(
+		str(newest_on_disk.get("id", "")),
+		SaveManager.QUICKSAVE_ID,
+		"DeathScreen._select_most_recent_save must select the newer on-disk quicksave."
+	)

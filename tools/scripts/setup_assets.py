@@ -40,6 +40,8 @@ from typing import Any, Iterable
 
 DEFAULT_REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_MANIFEST_PATH = DEFAULT_REPO_ROOT / "tools" / "scripts" / "asset_manifest.json"
+STUB_LEDGER_REL = "assets/.bellasdk_stub_state.json"
+STUB_LEDGER_VERSION = 1
 DEFAULT_DRIVE_URL = (
     "https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link"
 )
@@ -690,8 +692,26 @@ def _build_stub_payload(
     return EXT_MAP[ext]
 
 
-def _write_uid_sidecar(target: pathlib.Path, ext: str, uid: str | None) -> None:
-    """Write a UID-aligned `.import` or `.uid` sidecar when missing."""
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path: pathlib.Path) -> str:
+    hasher = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(DOWNLOAD_CHUNK_BYTES)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def _write_uid_sidecar(target: pathlib.Path, ext: str, uid: str | None) -> pathlib.Path | None:
+    """Write a UID-aligned `.import` or `.uid` sidecar when missing.
+
+    Returns the written sidecar path if created, or ``None`` if no sidecar was written.
+    """
     if ext == ".fbx":
         import_path = pathlib.Path(f"{target}.import")
         if not import_path.exists():
@@ -700,9 +720,10 @@ def _write_uid_sidecar(target: pathlib.Path, ext: str, uid: str | None) -> None:
                 f'[remap]\n\nimporter="scene"\n{uid_line}\n[params]\n\nfbx/importer=0\n',
                 encoding="utf-8",
             )
-        return
+            return import_path
+        return None
     if not uid:
-        return
+        return None
     if ext in IMPORTER_MAP:
         import_path = pathlib.Path(f"{target}.import")
         if not import_path.exists():
@@ -710,10 +731,13 @@ def _write_uid_sidecar(target: pathlib.Path, ext: str, uid: str | None) -> None:
                 f'[remap]\n\nimporter="{IMPORTER_MAP[ext]}"\nuid="{uid}"\n',
                 encoding="utf-8",
             )
+            return import_path
     elif ext in UID_SIDECAR_EXTS:
         uid_path = pathlib.Path(f"{target}.uid")
         if not uid_path.exists():
             uid_path.write_text(f"{uid}\n", encoding="utf-8")
+            return uid_path
+    return None
 
 
 def filter_gitignored_paths(root: pathlib.Path, paths: list[str]) -> set[str]:
@@ -736,10 +760,58 @@ def filter_gitignored_paths(root: pathlib.Path, paths: list[str]) -> set[str]:
     return {entry for entry in proc.stdout.split("\0") if entry}
 
 
-def create_gitignored_stubs(root: pathlib.Path, dry_run: bool = False) -> tuple[int, int]:
+def load_stub_ledger(root: pathlib.Path) -> dict[str, dict[str, str]]:
+    """Load recorded gitignored stub/sidecar entries from the local stub ledger."""
+    ledger_path = root.resolve() / STUB_LEDGER_REL
+    if not ledger_path.is_file():
+        return {}
+    try:
+        data = json.loads(ledger_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    raw_files = data.get("files")
+    if not isinstance(raw_files, dict):
+        return {}
+    entries: dict[str, dict[str, str]] = {}
+    for rel, meta in raw_files.items():
+        if not isinstance(rel, str) or not rel:
+            continue
+        if isinstance(meta, dict):
+            sha = str(meta.get("sha256") or "").strip().lower()
+            kind = str(meta.get("kind") or "stub").strip()
+            entries[rel] = {"sha256": sha, "kind": kind}
+        elif isinstance(meta, str):
+            entries[rel] = {"sha256": meta.strip().lower(), "kind": "stub"}
+    return entries
+
+
+def write_stub_ledger(root: pathlib.Path, entries: dict[str, dict[str, str]]) -> pathlib.Path:
+    """Write the local gitignored stub ledger JSON file deterministically."""
+    ledger_path = root.resolve() / STUB_LEDGER_REL
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "version": STUB_LEDGER_VERSION,
+        "mode": "stubs",
+        "files": {rel: entries[rel] for rel in sorted(entries)},
+    }
+    ledger_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return ledger_path
+
+
+def create_gitignored_stubs(
+    root: pathlib.Path,
+    dry_run: bool = False,
+    *,
+    recorded_entries: dict[str, dict[str, str]] | None = None,
+) -> tuple[int, int]:
     """Create stub files and UID-aligned metadata for missing gitignored assets.
 
     Returns ``(created_count, skipped_non_ignored_count)``.
+    When ``recorded_entries`` is provided (and ``dry_run`` is False), newly created
+    stub files and generated ``.import``/``.uid`` sidecars are recorded with their
+    SHA-256 hashes.
     """
     resolved_root = root.resolve()
     candidates, ref_uids, glb_overrides = collect_missing_references_with_uids(resolved_root)
@@ -757,11 +829,88 @@ def create_gitignored_stubs(root: pathlib.Path, dry_run: bool = False) -> tuple[
         uid = ref_uids.get(rel)
         if not dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(_build_stub_payload(ext, uid, glb_overrides.get(rel)))
-            _write_uid_sidecar(target, ext, uid)
+            payload = _build_stub_payload(ext, uid, glb_overrides.get(rel))
+            target.write_bytes(payload)
+            sidecar_path = _write_uid_sidecar(target, ext, uid)
+            if recorded_entries is not None:
+                recorded_entries[rel] = {
+                    "sha256": _sha256_bytes(payload),
+                    "kind": "stub",
+                }
+                if sidecar_path is not None and sidecar_path.is_file():
+                    sidecar_rel = sidecar_path.relative_to(resolved_root).as_posix()
+                    recorded_entries[sidecar_rel] = {
+                        "sha256": _sha256_file(sidecar_path),
+                        "kind": "sidecar",
+                    }
         created += 1
 
     return created, skipped_non_ignored
+
+
+def reset_gitignored_stubs(
+    root: pathlib.Path, *, dry_run: bool = False
+) -> tuple[int, int, int, bool]:
+    """Delete unmodified gitignored stubs and sidecars recorded in the stub ledger.
+
+    Returns ``(deleted_count, preserved_modified_count, pruned_dirs_count, ledger_present)``.
+    Files whose current SHA-256 differs from the recorded stub hash are never deleted.
+    """
+    resolved_root = root.resolve()
+    ledger_path = resolved_root / STUB_LEDGER_REL
+    if not ledger_path.is_file():
+        return 0, 0, 0, False
+
+    entries = load_stub_ledger(resolved_root)
+    deleted = 0
+    preserved_modified = 0
+    candidate_dirs: set[pathlib.Path] = set()
+
+    for rel, meta in sorted(entries.items()):
+        posix_path = pathlib.PurePosixPath(rel)
+        if not rel or posix_path.is_absolute() or ".." in posix_path.parts:
+            continue
+        target = (resolved_root / rel).resolve()
+        try:
+            target.relative_to(resolved_root)
+        except ValueError:
+            continue
+        if target.is_symlink() or not target.is_file():
+            continue
+
+        expected_sha = str(meta.get("sha256") or "").strip().lower()
+        actual_sha = _sha256_file(target)
+        if expected_sha and actual_sha == expected_sha:
+            if not dry_run:
+                target.unlink()
+            candidate_dirs.add(target.parent)
+            deleted += 1
+        else:
+            preserved_modified += 1
+
+    if not dry_run:
+        ledger_path.unlink(missing_ok=True)
+        candidate_dirs.add(ledger_path.parent)
+
+    pruned_dirs = 0
+    if not dry_run and candidate_dirs:
+        # Walk deepest directories first and remove empty directories up to (not including) root.
+        sorted_dirs = sorted(candidate_dirs, key=lambda p: len(p.parts), reverse=True)
+        for start_dir in sorted_dirs:
+            current = start_dir
+            while current != resolved_root:
+                try:
+                    current.relative_to(resolved_root)
+                except ValueError:
+                    break
+                try:
+                    current.rmdir()
+                    pruned_dirs += 1
+                except OSError:
+                    break
+                current = current.parent
+
+    return deleted, preserved_modified, pruned_dirs, True
 
 
 def is_lfs_pointer_file(path: pathlib.Path) -> bool:
@@ -1030,9 +1179,25 @@ def _safe_extract_archive(archive_path: pathlib.Path, extract_dir: pathlib.Path,
 
 
 def run_stubs_mode(root: pathlib.Path, *, dry_run: bool = False) -> int:
-    """Run ``stubs`` mode: create gitignored stubs and materialize LFS pointer stubs."""
-    created_ignored, skipped_non_ignored = create_gitignored_stubs(root, dry_run=dry_run)
-    materialized_lfs, skipped_lfs_ext = materialize_lfs_pointer_stubs(root, dry_run=dry_run)
+    """Run ``stubs`` mode: create gitignored stubs, record ledger, and materialize LFS stubs."""
+    resolved_root = root.resolve()
+    existing_entries = load_stub_ledger(resolved_root) if not dry_run else {}
+    recorded_entries: dict[str, dict[str, str]] = {
+        rel: meta
+        for rel, meta in existing_entries.items()
+        if (resolved_root / rel).is_file()
+    }
+    created_ignored, skipped_non_ignored = create_gitignored_stubs(
+        resolved_root,
+        dry_run=dry_run,
+        recorded_entries=recorded_entries if not dry_run else None,
+    )
+    if not dry_run:
+        write_stub_ledger(resolved_root, recorded_entries)
+
+    materialized_lfs, skipped_lfs_ext = materialize_lfs_pointer_stubs(
+        resolved_root, dry_run=dry_run
+    )
 
     action = "Would create" if dry_run else "Created"
     lfs_action = "Would materialize" if dry_run else "Materialized"
@@ -1040,6 +1205,10 @@ def run_stubs_mode(root: pathlib.Path, *, dry_run: bool = False) -> int:
         f"{action} {created_ignored} stub file(s) for gitignored assets "
         f"(skipped {skipped_non_ignored} non-ignored missing reference(s))."
     )
+    if not dry_run:
+        print(
+            f"Recorded {len(recorded_entries)} stub/sidecar entry(ies) in {STUB_LEDGER_REL}."
+        )
     print(
         f"{lfs_action} {materialized_lfs} local placeholder(s) for tracked Git LFS pointer(s) "
         f"with skip-worktree enabled (skipped {skipped_lfs_ext} unsupported extension(s))."
@@ -1048,10 +1217,24 @@ def run_stubs_mode(root: pathlib.Path, *, dry_run: bool = False) -> int:
 
 
 def run_reset_mode(root: pathlib.Path, *, dry_run: bool = False) -> int:
-    """Run ``reset`` mode: clear ``skip-worktree`` flags and restore tracked LFS pointers."""
-    restored = reset_lfs_stubs(root, dry_run=dry_run)
+    """Run ``reset`` mode: restore tracked LFS pointers and remove unmodified gitignored stubs."""
+    resolved_root = root.resolve()
+    restored = reset_lfs_stubs(resolved_root, dry_run=dry_run)
+    deleted, preserved_modified, pruned_dirs, ledger_present = reset_gitignored_stubs(
+        resolved_root, dry_run=dry_run
+    )
+
     action = "Would restore" if dry_run else "Restored"
+    remove_action = "Would remove" if dry_run else "Removed"
     print(f"{action} {restored} tracked Git LFS pointer(s) and cleared skip-worktree flags.")
+    if ledger_present:
+        print(
+            f"{remove_action} {deleted} unmodified gitignored stub/sidecar file(s) from "
+            f"{STUB_LEDGER_REL} (preserved {preserved_modified} modified file(s), "
+            f"pruned {pruned_dirs} empty directory(ies))."
+        )
+    else:
+        print(f"No stub ledger found at {STUB_LEDGER_REL}; skipped gitignored stub cleanup.")
     return 0
 
 
@@ -1063,15 +1246,30 @@ def run_full_mode(
     archive_url: str | None = None,
     archive_sha256: str | None = None,
     skip_lfs: bool = False,
+    lfs_only: bool = False,
     dry_run: bool = False,
 ) -> int:
     """Run ``full`` mode: reset stubs, pull Git LFS if installed, and sync manifest archives."""
     resolved_root = root.resolve()
 
-    # 1. Clear any skip-worktree stubs before pulling real assets.
+    if lfs_only and skip_lfs:
+        print("ERROR: --lfs-only cannot be combined with --skip-lfs.", file=sys.stderr)
+        return 1
+
+    # 1. Clear tracked LFS stubs and ledger-tracked gitignored stubs before syncing real assets.
     restored = reset_lfs_stubs(resolved_root, dry_run=dry_run)
     if restored:
         print(f"Reset {restored} tracked stubbed LFS pointer(s) before full asset sync.")
+    deleted_stubs, preserved_stubs, pruned_dirs, ledger_present = reset_gitignored_stubs(
+        resolved_root, dry_run=dry_run
+    )
+    if ledger_present:
+        remove_action = "Would remove" if dry_run else "Removed"
+        print(
+            f"{remove_action} {deleted_stubs} unmodified gitignored stub/sidecar file(s) "
+            f"before full asset sync (preserved {preserved_stubs} modified file(s), "
+            f"pruned {pruned_dirs} empty directory(ies))."
+        )
 
     # 2. Attempt `git lfs pull` when available and not explicitly skipped.
     lfs_pulled = False
@@ -1087,8 +1285,7 @@ def run_full_mode(
                 print("Git LFS pull completed successfully.")
             else:
                 print(
-                    f"Warning: 'git lfs pull' exited with status {proc.returncode}. "
-                    "Continuing with manifest archive sync.",
+                    f"Warning: 'git lfs pull' exited with status {proc.returncode}.",
                     file=sys.stderr,
                 )
         else:
@@ -1096,6 +1293,20 @@ def run_full_mode(
             print("[dry-run] Would run 'git lfs pull'.")
     elif not skip_lfs:
         print("Git LFS is not installed; checking external asset manifest...")
+
+    if lfs_only:
+        if not lfs_pulled:
+            print(
+                "ERROR: --lfs-only requested, but Git LFS is not installed or 'git lfs pull' failed.\n"
+                "Install Git LFS ('git lfs install') and re-run with --mode full --lfs-only.",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            "Git LFS pull completed (LFS-only mode). External commissioned asset archives were not "
+            f"downloaded.\nFor optional >4GB archives, see: {DEFAULT_DRIVE_URL}"
+        )
+        return 0
 
     # 3. Load manifest and sync any configured archives.
     effective_manifest_url = manifest_url or os.environ.get("BELLASDK_ASSET_MANIFEST_URL") or None
@@ -1129,19 +1340,20 @@ def run_full_mode(
     configured_archives = [a for a in archives if isinstance(a, dict) and a.get("url")]
 
     if not configured_archives:
-        if lfs_pulled and not effective_manifest_url:
-            print(
-                "No external archive URLs configured in manifest; Git LFS assets are up to date.\n"
-                f"For optional >4GB archives, see: {drive_url}"
-            )
-            return 0
+        lfs_note = (
+            "Tracked Git LFS objects were pulled, but commissioned gitignored assets were NOT synced."
+            if lfs_pulled
+            else "Git LFS pull did not complete and commissioned gitignored assets were NOT synced."
+        )
         print(
-            "ERROR: No full-asset archive URL is configured and Git LFS pull did not complete.\n"
+            "ERROR: No full-asset archive URL is configured in tools/scripts/asset_manifest.json "
+            f"or CLI/environment overrides.\n{lfs_note}\n"
             f"Recovery options:\n"
-            f"  1. Install Git LFS ('git lfs install') and re-run with --mode full.\n"
-            f"  2. Pass --manifest-url <url> or --archive-url <url> "
-            f"(or set BELLASDK_ASSET_MANIFEST_URL / BELLASDK_ASSET_ARCHIVE_URL).\n"
-            f"  3. Download the archive manually from:\n"
+            f"  1. Pass --archive-url <url> or --manifest-url <url> "
+            f"(or set BELLASDK_ASSET_ARCHIVE_URL / BELLASDK_ASSET_MANIFEST_URL).\n"
+            f"  2. Run with --mode full --lfs-only if you only want tracked Git LFS assets.\n"
+            f"  3. Download the full commissioned archive manually from Google Drive and extract "
+            f"into the repository root:\n"
             f"     {drive_url}\n"
             f"  4. For fast GDScript onboarding without downloading assets, run:\n"
             f"     python3 tools/scripts/setup_assets.py --mode stubs",
@@ -1238,6 +1450,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip 'git lfs pull' during 'full' mode and use manifest archives directly.",
     )
     parser.add_argument(
+        "--lfs-only",
+        action="store_true",
+        help="In 'full' mode, pull tracked Git LFS objects only and exit 0 without external archives.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Report planned actions without modifying files or Git index flags.",
@@ -1263,6 +1480,7 @@ def main(argv: list[str] | None = None) -> int:
                 archive_url=args.archive_url,
                 archive_sha256=args.archive_sha256,
                 skip_lfs=args.skip_lfs,
+                lfs_only=args.lfs_only,
                 dry_run=args.dry_run,
             )
     except Exception as exc:  # noqa: BLE001
