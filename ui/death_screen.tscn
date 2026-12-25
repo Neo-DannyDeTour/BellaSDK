@@ -175,5 +175,55 @@ theme_override_font_sizes/font_size = 64
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="RecoveryMenu" type="VBoxContainer" parent="." unique_id=1428910411]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.62
+anchor_right = 0.5
+anchor_bottom = 0.62
+offset_left = -140.0
+offset_right = 140.0
+offset_bottom = 160.0
+grow_horizontal = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="RetryButton" type="Button" parent="RecoveryMenu" unique_id=1428910412]
+custom_minimum_size = Vector2(260, 44)
+layout_mode = 2
+focus_mode = 2
+text = "Retry"
+
+[node name="LoadLastSaveButton" type="Button" parent="RecoveryMenu" unique_id=1428910413]
+custom_minimum_size = Vector2(260, 44)
+layout_mode = 2
+focus_mode = 2
+text = "Load Last Save"
+
+[node name="MainMenuButton" type="Button" parent="RecoveryMenu" unique_id=1428910414]
+custom_minimum_size = Vector2(260, 44)
+layout_mode = 2
+focus_mode = 2
+text = "Main Menu"
+
+[node name="SkipPromptLabel" type="Label" parent="." unique_id=1428910415]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.88
+anchor_right = 0.5
+anchor_bottom = 0.88
+offset_left = -220.0
+offset_top = -16.0
+offset_right = 220.0
+offset_bottom = 16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="HeartAudio" type="AudioStreamPlayer" parent="." unique_id=168240611]
 bus = &"SFX"
