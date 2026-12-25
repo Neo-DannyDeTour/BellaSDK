@@ -107,6 +107,12 @@ func _exit_tree() -> void:
 		and helper.is_connected(&"active_device_changed", _on_active_device_changed)
 	):
 		helper.disconnect(&"active_device_changed", _on_active_device_changed)
+	if (
+		is_instance_valid(helper)
+		and helper.has_signal(&"controller_family_changed")
+		and helper.is_connected(&"controller_family_changed", _on_controller_family_changed)
+	):
+		helper.disconnect(&"controller_family_changed", _on_controller_family_changed)
 
 
 ## Interpolates prompt position across 2D viewport coordinates.
@@ -169,6 +175,12 @@ func _connect_signals() -> void:
 		and not helper.is_connected(&"active_device_changed", _on_active_device_changed)
 	):
 		helper.connect(&"active_device_changed", _on_active_device_changed)
+	if (
+		is_instance_valid(helper)
+		and helper.has_signal(&"controller_family_changed")
+		and not helper.is_connected(&"controller_family_changed", _on_controller_family_changed)
+	):
+		helper.connect(&"controller_family_changed", _on_controller_family_changed)
 
 
 ## Builds the wolf claw attack mark UI overlay with fire outline shader.
@@ -260,7 +272,7 @@ func _fade_claw_mark(target_alpha: float) -> void:
 		)
 
 
-## Resolves the global InputHelper singleton node if present in the scene tree.
+## Resolves the global InputHelper autoload node safely.
 func _resolve_input_helper() -> Node:
 	var helper: Node = get_node_or_null("/root/InputHelper")
 	if not is_instance_valid(helper):
@@ -270,6 +282,11 @@ func _resolve_input_helper() -> Node:
 
 ## Refreshes vault prompt icon when the active input device switches.
 func _on_active_device_changed(_device_type: int, _joypad_id: int) -> void:
+	_update_vault_key_icon()
+
+
+## Refreshes the vault prompt icon when the connected controller family changes.
+func _on_controller_family_changed(_family: String) -> void:
 	_update_vault_key_icon()
 
 

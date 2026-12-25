@@ -100,7 +100,6 @@ ImpactManager="*res://vfx/impact_manager.gd"
 DebrisBudget="*res://core/debris_budget.gd"
 SpikeForensics="*res://core/spike_forensics.gd"
 UIFocusManager="*res://ui/ui_focus_manager.gd"
-ARKitSingleton="*res://addons/godot_arkit/arkit_autoload.gd"
 
 [debug]
 

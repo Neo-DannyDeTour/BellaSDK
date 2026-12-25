@@ -289,6 +289,106 @@ func test_pickup_prompt_helper_switches_on_device_change() -> void:
 	helper.teardown()
 
 
+## Verifies controller family classification for Xbox, PlayStation, Nintendo, and unknown devices.
+func test_classify_controller_name_families() -> void:
+	assert_eq(
+		str(_input_helper.call("classify_controller_name", "Xbox Wireless Controller")), "xbox"
+	)
+	assert_eq(str(_input_helper.call("classify_controller_name", "XInput Gamepad")), "xbox")
+	assert_eq(
+		str(_input_helper.call("classify_controller_name", "Sony DualSense Wireless Controller")),
+		"playstation"
+	)
+	assert_eq(str(_input_helper.call("classify_controller_name", "PS4 Controller")), "playstation")
+	assert_eq(
+		str(_input_helper.call("classify_controller_name", "Nintendo Switch Pro Controller")),
+		"nintendo"
+	)
+	assert_eq(str(_input_helper.call("classify_controller_name", "Joy-Con (L/R)")), "nintendo")
+	assert_eq(str(_input_helper.call("classify_controller_name", "Unknown USB Gamepad")), "generic")
+	assert_eq(str(_input_helper.call("classify_controller_name", "")), "generic")
+
+
+## Verifies controller_family_changed emits only when the active family changes.
+func test_controller_family_changed_signal() -> void:
+	var received: Array[String] = []
+	_input_helper.connect(
+		&"controller_family_changed", func(fam: String) -> void: received.append(fam)
+	)
+
+	_input_helper.call("set_controller_family", "xbox")
+	assert_eq(str(_input_helper.call("get_controller_family")), "xbox")
+	assert_eq(received, ["xbox"])
+
+	_input_helper.call("set_controller_family", "xbox")
+	assert_eq(received.size(), 1, "Setting the same family must not re-emit signal.")
+
+	_input_helper.call("set_controller_family", "playstation")
+	assert_eq(str(_input_helper.call("get_controller_family")), "playstation")
+	assert_eq(received, ["xbox", "playstation"])
+
+	_input_helper.call("set_controller_family", "unrecognized_vendor")
+	assert_eq(str(_input_helper.call("get_controller_family")), "generic")
+	assert_eq(received, ["xbox", "playstation", "generic"])
+
+
+## Verifies device-matched icon candidate ordering, cached texture lookup, and procedural fallback.
+func test_gamepad_icon_candidates_cached_lookup_and_fallback() -> void:
+	var btn_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	btn_a.button_index = JOY_BUTTON_A
+
+	_input_helper.call("set_controller_family", "playstation")
+	var ps_candidates_var: Variant = _input_helper.call("get_gamepad_icon_candidates", btn_a)
+	var ps_candidates: Array = ps_candidates_var if ps_candidates_var is Array else []
+	assert_gt(ps_candidates.size(), 2, "Should include PlayStation and Generic fallback paths.")
+	assert_true(
+		str(ps_candidates[0]).contains("PlayStation Series/Default/playstation_button"),
+		"First PlayStation candidate should target PlayStation Series directory."
+	)
+	assert_true(
+		str(ps_candidates[ps_candidates.size() - 1]).contains("Generic/Default/generic_button"),
+		"Trailing candidates should fall back to Generic directory."
+	)
+
+	# Without Kenney assets on disk, get_event_icon falls back to a procedural ImageTexture badge.
+	var procedural_fallback: Variant = _input_helper.call("get_event_icon", btn_a)
+	assert_true(
+		procedural_fallback is ImageTexture,
+		"Missing Kenney assets should fall back to a procedural ImageTexture badge."
+	)
+
+	# Seeding _icon_cache verifies cached Texture2D lookup for the active family takes precedence.
+	var img: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+	var ps_tex: ImageTexture = ImageTexture.create_from_image(img)
+	var cache_var: Variant = _input_helper.get("_icon_cache")
+	var cache: Dictionary = cache_var if cache_var is Dictionary else {}
+	cache[str(ps_candidates[0])] = ps_tex
+
+	var resolved: Variant = _input_helper.call("get_event_icon", btn_a)
+	assert_eq(resolved, ps_tex, "Cached PlayStation texture should be returned for button A.")
+
+	# Switching to Xbox falls back to procedural badge when Xbox and Generic assets are uncached.
+	_input_helper.call("set_controller_family", "xbox")
+	var xbox_fallback: Variant = _input_helper.call("get_event_icon", btn_a)
+	assert_eq(
+		xbox_fallback,
+		procedural_fallback,
+		"Uncached Xbox family should fall back to cached procedural badge rather than PS texture."
+	)
+
+	# Caching a generic fallback texture verifies fallback resolution when family asset is absent.
+	var xbox_candidates_var: Variant = _input_helper.call("get_gamepad_icon_candidates", btn_a)
+	var xbox_candidates: Array = xbox_candidates_var if xbox_candidates_var is Array else []
+	var generic_path: String = str(xbox_candidates[xbox_candidates.size() - 1])
+	var generic_tex: ImageTexture = ImageTexture.create_from_image(img)
+	cache[generic_path] = generic_tex
+	assert_eq(
+		_input_helper.call("get_event_icon", btn_a),
+		generic_tex,
+		"Should fall back to Generic icon when family-specific asset is absent."
+	)
+
+
 ## Verifies default and custom fallback values for missing and empty actions.
 func test_get_action_key_label_missing_and_empty_action_fallbacks() -> void:
 	var missing_action: StringName = &"test_input_helper_missing_action"
