@@ -504,7 +504,8 @@ func _input(event: InputEvent) -> void:
 		if current_speed > max_mouse_speed:
 			max_mouse_speed = current_speed
 
-	if event.is_action_pressed("ui_cancel"):
+	var is_joy_b_cancel: bool = _is_joypad_b_pressed(event)
+	if event.is_action_pressed("ui_cancel") or is_joy_b_cancel:
 		if not visible:
 			return
 
@@ -522,6 +523,8 @@ func _input(event: InputEvent) -> void:
 		):
 			var ctrl_panel: ControlsPanel = options_router.controls_panel as ControlsPanel
 			if ctrl_panel.is_remapping:
+				if is_joy_b_cancel:
+					return
 				print("UI: Cancel input caught -> Canceling active control remapping.")
 				ctrl_panel.cancel_remapping()
 				if get_viewport() != null:
@@ -537,6 +540,17 @@ func _input(event: InputEvent) -> void:
 				settings_search.hide_search_results()
 				get_viewport().set_input_as_handled()
 				return
+
+		if (
+			is_instance_valid(options_menu_container)
+			and options_menu_container.visible
+			and is_instance_valid(options_router)
+			and options_router.close_active_dialog()
+		):
+			print("UI: Cancel input caught -> Closing active OptionsRouter dialog.")
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
 
 		if (
 			is_instance_valid(save_load_panel)
@@ -556,3 +570,11 @@ func _input(event: InputEvent) -> void:
 			print("UI: Cancel input caught -> Resuming game session.")
 			_on_resume_pressed()
 			get_viewport().set_input_as_handled()
+
+
+## Returns true when [param event] is a Gamepad B button press.
+func _is_joypad_b_pressed(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event
+		return joy_btn.is_pressed() and joy_btn.button_index == JOY_BUTTON_B
+	return false
