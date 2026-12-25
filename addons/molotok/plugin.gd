@@ -20,6 +20,7 @@ var _viewport_ctrl: MolotokViewportController = null
 var _shortcuts_dialog: AcceptDialog = null
 var _pending_export_node: Node = null
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
+var _work_plane: Transform3D = Transform3D.IDENTITY
 var _sync_snap_enabled: bool = true
 var _thicken_delete_backfaces: bool = false
 
@@ -87,6 +88,8 @@ func _enter_tree() -> void:
 	_brush_tool.mode_changed.connect(_on_brush_tool_mode_changed)
 	_brush_tool.cut_selected.connect(_on_brush_cut_selected)
 	_brush_tool.active_material_changed.connect(_on_brush_tool_active_material_changed)
+	_brush_tool.work_plane_picked.connect(_on_work_plane_picked)
+	_brush_tool.work_plane_pick_cancelled.connect(_on_work_plane_pick_cancelled)
 	_pipe_tool.deactivated.connect(_on_pipe_tool_deactivated)
 
 	_dock.set_active_material_ui(_brush_tool.get_active_material())
@@ -105,6 +108,7 @@ func _enter_tree() -> void:
 
 	set_input_event_forwarding_always_enabled()
 	_apply_grid_step(_grid_step)
+	_apply_work_plane(_work_plane, false)
 
 
 ## Cleans up gizmo plugin, tool rail, placer, brush overlays, 4-viewports, and dock.
@@ -227,6 +231,12 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 ## Evaluates configurable Molotok keyboard shortcuts and executes matching actions.
 func _handle_shortcut_key(key_event: InputEventKey) -> int:
 	if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
+		if (
+			is_instance_valid(_brush_tool)
+			and _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
+		):
+			_brush_tool.cancel_pick_work_plane()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		if is_instance_valid(_pipe_tool) and _pipe_tool.is_drag_active():
 			_pipe_tool.cancel()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -347,6 +357,12 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 	if _shortcuts.matches_event(&"drop_to_floor", key_event):
 		_on_drop_to_floor_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"pick_work_plane", key_event):
+		_begin_work_plane_pick()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"reset_work_plane", key_event):
+		_reset_work_plane()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 
@@ -392,6 +408,61 @@ func _apply_grid_step(step: float) -> void:
 		_viewport_ctrl.set_grid_step(step)
 		if _sync_snap_enabled:
 			_viewport_ctrl.sync_godot_translate_snap(step)
+
+
+## Synchronizes active work plane across brush tool, placer, pipe tool, 3D gizmo, and dock status.
+func _apply_work_plane(work_plane: Transform3D, announce: bool = true) -> void:
+	_work_plane = work_plane
+	if is_instance_valid(_brush_tool):
+		_brush_tool.set_work_plane(work_plane)
+		var edited_root: Node = EditorInterface.get_edited_scene_root()
+		if is_instance_valid(edited_root):
+			_brush_tool.refresh_work_plane_overlay(edited_root)
+	if is_instance_valid(_placer):
+		_placer.set_work_plane(work_plane)
+	if is_instance_valid(_pipe_tool):
+		_pipe_tool.set_work_plane(work_plane)
+	if announce and is_instance_valid(_dock):
+		if MolotokGridMath.is_identity_work_plane(work_plane):
+			_dock.set_status_message("Work Plane: World Grid")
+		else:
+			var n: Vector3 = work_plane.basis.y.normalized()
+			_dock.set_status_message(
+				"Work Plane aligned (normal %.2f, %.2f, %.2f)" % [n.x, n.y, n.z]
+			)
+
+
+## Starts or toggles interactive face picking for the shifted work plane.
+func _begin_work_plane_pick() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	if _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE):
+		_brush_tool.cancel_pick_work_plane()
+		return
+	if is_instance_valid(_placer) and _placer.is_armed():
+		_placer.cancel()
+	_brush_tool.begin_pick_work_plane()
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Pick Work Plane: Click a face or press Enter (Esc/RMB to cancel)")
+
+
+## Resets the active work plane back to world axes ([constant Transform3D.IDENTITY]).
+func _reset_work_plane() -> void:
+	if (
+		is_instance_valid(_brush_tool)
+		and _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
+	):
+		_brush_tool.cancel_pick_work_plane()
+	_apply_work_plane(Transform3D.IDENTITY, true)
+
+
+func _on_work_plane_picked(work_plane: Transform3D) -> void:
+	_apply_work_plane(work_plane, true)
+
+
+func _on_work_plane_pick_cancelled() -> void:
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Work Plane pick cancelled")
 
 
 ## Resolves the target [MolotokBrush] or [MolotokWallBrush] from EditorSelection or BrushTool.
@@ -853,6 +924,7 @@ func _on_scene_changed(_scene_root: Node) -> void:
 		_pipe_tool.cleanup()
 	if is_instance_valid(_brush_tool):
 		_brush_tool.cleanup()
+	_apply_work_plane(Transform3D.IDENTITY, false)
 	if is_instance_valid(_dock):
 		_dock.set_brush_mode_ui(int(MolotokBrushTool.ToolMode.NONE))
 	if is_instance_valid(_tool_rail):
