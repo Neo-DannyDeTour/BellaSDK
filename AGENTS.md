@@ -213,6 +213,30 @@ mkdir -p build/BellaSDK_Windows
 godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/BellaSDK.exe"
 ```
 
+### Release Script, Checksum & Provenance Verification
+
+Validate the manual release script syntax before committing changes:
+
+```bash
+bash -n tools/scripts/publish_release.sh
+```
+
+Verify downloaded Linux and Windows release archives against `SHA256SUMS.txt`:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+Verify GitHub SLSA build provenance attestations for CI-published release artifacts:
+
+```bash
+gh attestation verify BellaSDK_Linux_<tag>.zip --repo UnrealDanny/BellaSDK
+gh attestation verify BellaSDK_Windows_<tag>.zip --repo UnrealDanny/BellaSDK
+gh attestation verify SHA256SUMS.txt --repo UnrealDanny/BellaSDK
+```
+
+> **Note:** Automated releases from `.github/workflows/ci-build.yml` publish both `SHA256SUMS.txt` and SLSA build provenance attestations. Manual releases published via `tools/scripts/publish_release.sh` include `SHA256SUMS.txt` checksums without CI provenance attestations.
+
 ## 8. Preparing a Clean Checkout for Headless Godot
 
 Large and WIP assets listed in `.gitignore` are excluded from the repository. On a clean checkout without those local assets, generate minimal stubs strictly for `.gitignore`-matched paths, then build the `.godot` import and class cache:
