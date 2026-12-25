@@ -59,6 +59,9 @@ var _burn_timer: SceneTreeTimer = null
 ## Active tween driving light energy flicker.
 var _flicker_tween: Tween = null
 
+## Tracks whether the held flare light is currently burning.
+var _is_flare_active: bool = false
+
 
 # --------------------------------------
 # LIFECYCLE METHODS
@@ -78,12 +81,21 @@ func _ready() -> void:
 		flare_particles = get_node_or_null("MuzzlePoint/GPUParticles3D") as GPUParticles3D
 
 	assert(is_instance_valid(projectile_scene), "projectile_scene must be assigned")
+	if is_instance_valid(Events):
+		Utilities.safe_connect(
+			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+		)
 	_set_flare_active(false)
 
 
 ## Cleans up active timers and tweens when removed from scene tree.
 func _exit_tree() -> void:
 	super._exit_tree()
+	if (
+		is_instance_valid(Events)
+		and Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled)
+	):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 	_clear_burn_timer()
 	_kill_flicker_tween()
 
@@ -275,6 +287,7 @@ func _spawn_rocket_fallback(remaining_burn: float) -> void:
 
 ## Toggles held flare light, flicker tween, and particle emission.
 func _set_flare_active(active: bool) -> void:
+	_is_flare_active = active
 	_kill_flicker_tween()
 
 	if is_instance_valid(flare_light):
@@ -282,8 +295,11 @@ func _set_flare_active(active: bool) -> void:
 		flare_light.omni_range = 14.0
 		flare_light.visible = active
 		if active:
-			flare_light.light_energy = FLARE_ENERGY_MIN
-			_start_flicker_tween()
+			if _is_strobe_allowed():
+				flare_light.light_energy = FLARE_ENERGY_MIN
+				_start_flicker_tween()
+			else:
+				flare_light.light_energy = _get_steady_flare_energy()
 		else:
 			flare_light.light_energy = 0.0
 
@@ -295,6 +311,10 @@ func _set_flare_active(active: bool) -> void:
 func _start_flicker_tween() -> void:
 	if not is_inside_tree() or not is_instance_valid(flare_light):
 		return
+	if not _is_strobe_allowed():
+		_kill_flicker_tween()
+		flare_light.light_energy = _get_steady_flare_energy()
+		return
 
 	_flicker_tween = Utilities.reset_tween(self, _flicker_tween)
 	if is_instance_valid(_flicker_tween):
@@ -305,6 +325,32 @@ func _start_flicker_tween() -> void:
 		_flicker_tween.tween_property(
 			flare_light, "light_energy", FLARE_ENERGY_MIN, FLICKER_STEP_TIME
 		)
+
+
+## Updates active held flare illumination when photosensitivity mode toggles live.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	if not _is_flare_active or not is_instance_valid(flare_light):
+		return
+	if _is_strobe_allowed():
+		flare_light.light_energy = FLARE_ENERGY_MIN
+		_start_flicker_tween()
+	else:
+		_kill_flicker_tween()
+		flare_light.light_energy = _get_steady_flare_energy()
+
+
+## Returns true when [VisualSafetyManager] permits flare strobing.
+func _is_strobe_allowed() -> bool:
+	return (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+
+
+## Returns clamped steady flare light energy for photosensitivity mode.
+func _get_steady_flare_energy() -> float:
+	if is_instance_valid(VisualSafetyManager):
+		return VisualSafetyManager.clamp_flash_energy(FLARE_ENERGY_MIN)
+	return FLARE_ENERGY_MIN
 
 
 ## Safely terminates the active flicker tween.
