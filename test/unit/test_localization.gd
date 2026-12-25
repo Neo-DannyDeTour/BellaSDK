@@ -524,14 +524,6 @@ func test_chapter_screen_localizes_and_refreshes_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
 	var screen: ChapterScreen = CHAPTER_SCREEN_SCENE.instantiate() as ChapterScreen
 	assert_not_null(screen)
-	var localized_chapters: Array[ChapterData] = []
-	for chapter: ChapterData in screen.chapters:
-		if chapter == null:
-			continue
-		var copy: ChapterData = chapter.duplicate() as ChapterData
-		copy.requires_full_production_assets = false
-		localized_chapters.append(copy)
-	screen.chapters = localized_chapters
 	add_child_autofree(screen)
 
 	var has_full_assets: bool = DevTestbedLoader.has_full_production_assets()
