@@ -9,6 +9,7 @@ const PANEL_TITLE: String = "Molotok"
 const CUSTOM_PREFAB_DIR: String = "res://prefabs/custom"
 
 var _dock: MolotokDock = null
+var _dock_container: EditorDock = null
 var _tool_rail: MolotokToolRail = null
 var _gizmo_plugin: MolotokBrushGizmoPlugin = null
 var _pipe_gizmo_plugin: MolotokPipeGizmoPlugin = null
@@ -39,7 +40,14 @@ func _enter_tree() -> void:
 	add_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
 
 	_dock = MolotokDock.new()
-	add_control_to_bottom_panel(_dock, PANEL_TITLE)
+	_dock_container = EditorDock.new()
+	_dock_container.title = PANEL_TITLE
+	_dock_container.default_slot = EditorDock.DOCK_SLOT_BOTTOM
+	_dock_container.available_layouts = (
+		EditorDock.DOCK_LAYOUT_HORIZONTAL | EditorDock.DOCK_LAYOUT_FLOATING
+	)
+	_dock_container.add_child(_dock)
+	add_dock(_dock_container)
 
 	_tool_rail = MolotokToolRail.new()
 	add_control_to_container(EditorPlugin.CONTAINER_SPATIAL_EDITOR_SIDE_LEFT, _tool_rail)
@@ -147,10 +155,13 @@ func _exit_tree() -> void:
 		_tool_rail.queue_free()
 		_tool_rail = null
 
-	if is_instance_valid(_dock):
-		remove_control_from_bottom_panel(_dock)
+	if is_instance_valid(_dock_container):
+		remove_dock(_dock_container)
+		_dock_container.queue_free()
+		_dock_container = null
+	elif is_instance_valid(_dock):
 		_dock.queue_free()
-		_dock = null
+	_dock = null
 
 	if is_instance_valid(_pipe_gizmo_plugin):
 		remove_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
