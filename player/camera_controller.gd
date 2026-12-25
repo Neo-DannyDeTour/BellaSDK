@@ -709,6 +709,16 @@ func _update_fov(delta: float, is_sprinting: bool, is_grounded: bool, input_dir:
 		or Input.is_action_pressed(&"zoom")
 	)
 
+	var sprint_fov_allowed: bool = (
+		not disable_sprint_fov
+		and not reduce_motion
+		and (
+			VisualSafetyManager.is_sprint_fov_allowed()
+			if is_instance_valid(VisualSafetyManager)
+			else true
+		)
+	)
+
 	if is_zoom_pressed:
 		target_fov = zoom_fov
 		mouse_sensitivity = mouse_sensitivity_base / 10.0
@@ -717,7 +727,7 @@ func _update_fov(delta: float, is_sprinting: bool, is_grounded: bool, input_dir:
 			print("CameraController: Camera FOV zoom activated.")
 			Events.player_zoomed.emit(true)
 
-	elif is_valid_sprint and not disable_sprint_fov:
+	elif is_valid_sprint and sprint_fov_allowed:
 		target_fov = sprint_fov
 		mouse_sensitivity = mouse_sensitivity_base
 		if is_using_zoom:

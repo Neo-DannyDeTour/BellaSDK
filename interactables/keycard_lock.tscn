@@ -11,10 +11,11 @@
 [sub_resource type="BoxShape3D" id="BoxShape3D_lock"]
 size = Vector3(0.34, 0.48, 0.18)
 
-[node name="KeycardLock" type="Node3D" unique_id=1950226616 node_paths=PackedStringArray("reader_mesh", "status_label", "interact_component", "output_transmitter")]
+[node name="KeycardLock" type="Node3D" unique_id=1950226616 node_paths=PackedStringArray("reader_mesh", "status_label", "state_indicator_label", "interact_component", "output_transmitter")]
 script = ExtResource("1_f84it")
 reader_mesh = NodePath("Model/ReaderMesh")
 status_label = NodePath("Label3D")
+state_indicator_label = NodePath("StateIndicatorLabel")
 interact_component = NodePath("InteractComponent")
 output_transmitter = NodePath("OutputTransmitter3D")
 
@@ -38,6 +39,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.34, 0.06)
 billboard = 1
 double_sided = false
 no_depth_test = true
+
+[node name="StateIndicatorLabel" type="Label3D" parent="." unique_id=1428973105]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.24, 0.1)
+pixel_size = 0.004
+billboard = 1
+double_sided = false
+no_depth_test = true
+text = "[X] LOCKED"
+font_size = 36
+outline_size = 12
 
 [node name="InteractComponent" type="Node" parent="." unique_id=730461124]
 script = ExtResource("2_kmlfq")

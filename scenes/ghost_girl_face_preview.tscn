@@ -68,7 +68,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.44, -0.82)
 [node name="HudPanel" type="PanelContainer" parent="PreviewHUD" unique_id=154238088]
 offset_left = 16.0
 offset_top = 16.0
-offset_right = 920.0
+offset_right = 980.0
 offset_bottom = 84.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
 
@@ -86,10 +86,21 @@ theme_override_constants/separation = 4
 [node name="HudLabel" type="Label" parent="PreviewHUD/HudPanel/HudMargin/HudStack" unique_id=1905565633]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "1:Neutral 2:Happy 3:Surprised 4:Angry 5:Sad 6:Blink | V:Viseme | G:Gaze | H:RigMode | A:LiveARKit | T:SynthSweep | R:Record | P:PlayClip"
+text = "1:Neutral 2:Happy 3:Surprised 4:Angry 5:Sad 6:Blink | V:Viseme | G:Gaze | H:RigMode | A:LiveARKit | T:SynthSweep | R:Record | P:PlayClip | Esc:Menu"
 
 [node name="StatusLabel" type="Label" parent="PreviewHUD/HudPanel/HudMargin/HudStack" unique_id=1148417847]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.85, 0.95, 1)
 theme_override_font_sizes/font_size = 13
 text = "Mode: Blendshape GLB | Expr: neutral | Gaze: Camera | ARKit: Off | Rec: Idle"
+
+[node name="ExitButton" type="Button" parent="PreviewHUD" unique_id=1842639104]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -226.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 56.0
+grow_horizontal = 0
+text = "Exit to Main Menu (Esc)"
