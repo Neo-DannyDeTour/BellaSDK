@@ -180,6 +180,9 @@ jobs:
       - name: Verify Screen Texture Mipmap Usage
         run: python3 tools/scripts/check_screen_texture_mipmaps.py
 
+      - name: Verify No Deprecated Image.create() Usage
+        run: python3 tools/scripts/check_deprecated_image_create.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest

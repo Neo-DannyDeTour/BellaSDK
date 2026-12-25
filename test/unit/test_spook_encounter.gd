@@ -14,7 +14,7 @@ var camera: Camera3D = null
 
 ## Builds a 16x16 white ImageTexture for silhouette rendering without external assets.
 func _make_dummy_texture() -> ImageTexture:
-	var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color.WHITE)
 	return ImageTexture.create_from_image(img)
 
