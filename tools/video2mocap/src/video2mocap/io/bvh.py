@@ -1,6 +1,7 @@
 """BVH read/write. BVH is the lowest common denominator: Blender imports it natively and from there
 it goes to FBX for Unreal. Units: we write centimetres (scale=100) by default, which is what both
 Blender's "scale 0.01" import preset and Unreal expect."""
+
 from __future__ import annotations
 
 from pathlib import Path

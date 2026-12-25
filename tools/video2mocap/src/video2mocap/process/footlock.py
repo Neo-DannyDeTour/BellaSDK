@@ -4,6 +4,7 @@ visible artefact of video-based mocap.
 For every contact run we pick one anchor (where the foot actually planted), pin the ankle there with
 two-bone IK, and ease in/out of the pin so there is no pop when the foot lifts.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -36,8 +37,13 @@ def _ease(n: int) -> np.ndarray:
     return 0.5 - 0.5 * np.cos(np.pi * x)  # smoothstep-like cosine ramp
 
 
-def lock_feet(motion: Motion, legs: list[Leg], contacts: dict[str, np.ndarray],
-              cfg: FootLockConfig | None = None, ground_height: float | None = None) -> Motion:
+def lock_feet(
+    motion: Motion,
+    legs: list[Leg],
+    contacts: dict[str, np.ndarray],
+    cfg: FootLockConfig | None = None,
+    ground_height: float | None = None,
+) -> Motion:
     cfg = cfg or FootLockConfig()
     out = motion.copy()
     sk = out.skeleton
@@ -70,7 +76,7 @@ def lock_feet(motion: Motion, legs: list[Leg], contacts: dict[str, np.ndarray],
             lo, hi = max(0, s - n), min(T, e + n)
             w = np.zeros(T)
             w[s:e] = 1.0
-            w[lo:s] = ramp[n - (s - lo):]
+            w[lo:s] = ramp[n - (s - lo) :]
             w[e:hi] = ramp[::-1][: hi - e]
             span = slice(lo, hi)
             take = w[span] > weight[span]
@@ -84,13 +90,19 @@ def lock_feet(motion: Motion, legs: list[Leg], contacts: dict[str, np.ndarray],
             pole[:, cfg.up_axis] = 0.0
         two_bone_ik(out, chain, target, weight, pole=pole)
     out.contacts = {k: v.copy() for k, v in contacts.items()}
-    out.meta.setdefault("history", []).append({"op": "foot_lock", "legs": [leg.__dict__ for leg in legs],
-                                                "cfg": cfg.__dict__})
+    out.meta.setdefault("history", []).append(
+        {"op": "foot_lock", "legs": [leg.__dict__ for leg in legs], "cfg": cfg.__dict__}
+    )
     return out
 
 
-def place_on_ground(motion: Motion, contact_joints: list[str], contacts: dict[str, np.ndarray],
-                    sole_offset: float = 0.0, up_axis: int = 1) -> tuple[Motion, float]:
+def place_on_ground(
+    motion: Motion,
+    contact_joints: list[str],
+    contacts: dict[str, np.ndarray],
+    sole_offset: float = 0.0,
+    up_axis: int = 1,
+) -> tuple[Motion, float]:
     """Shift the whole motion vertically so contact joints rest at y = sole_offset on average.
     Returns the new motion and the target contact height (sole_offset) for later stages."""
     out = motion.copy()

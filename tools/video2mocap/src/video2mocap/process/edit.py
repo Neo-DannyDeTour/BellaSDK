@@ -12,6 +12,7 @@ Example edits.json:
 `frames` is an inclusive [start, end]; `falloff` eases the edit in/out over that many frames outside
 the range so edits never pop.
 """
+
 from __future__ import annotations
 
 import json

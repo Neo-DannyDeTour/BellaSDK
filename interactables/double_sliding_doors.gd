@@ -128,6 +128,18 @@ func _on_interact(_character: CharacterBody3D, side: String) -> void:
 			transition_to(DoubleSlidingDoors.State.RIGHT_OPEN)
 
 
+## Opens the sliding doors when energized by an [OutputTransmitter3D] or power source.
+func power_on() -> void:
+	if current_state == DoubleSlidingDoors.State.CLOSED:
+		transition_to(DoubleSlidingDoors.State.RIGHT_OPEN)
+
+
+## Closes both sliding doors when de-energized by an [OutputTransmitter3D] or power source.
+func power_off() -> void:
+	if current_state != DoubleSlidingDoors.State.CLOSED:
+		reset_doors()
+
+
 ## Transitions doors to a new operational [enum State].
 func transition_to(new_state: DoubleSlidingDoors.State) -> void:
 	print("DoubleSlidingDoors: Transitioning to state -> ", new_state)

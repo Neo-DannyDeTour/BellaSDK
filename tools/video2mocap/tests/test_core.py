@@ -119,8 +119,9 @@ def test_postprocess_walk_has_alternating_contacts_and_low_skate():
 def test_edits_with_falloff():
     m = walk()
     j = m.skeleton.index("LeftForeArm")
-    out = apply_edits(m, [{"op": "rotate", "joint": "LeftForeArm", "frames": [40, 50], "euler_deg": [0, 0, 30],
-                           "falloff": 5}])
+    out = apply_edits(
+        m, [{"op": "rotate", "joint": "LeftForeArm", "frames": [40, 50], "euler_deg": [0, 0, 30], "falloff": 5}]
+    )
     d = np.abs(np.sum(out.local_rot[:, j] * m.local_rot[:, j], -1))
     assert np.allclose(d[:34], 1.0) and np.allclose(d[56:], 1.0)
     ang = np.degrees(2 * np.arccos(np.clip(d, -1, 1)))
