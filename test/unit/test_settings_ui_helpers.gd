@@ -599,3 +599,53 @@ func test_shared_input_controls_null_and_hidden_vibration_safe() -> void:
 	assert_almost_eq(
 		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0), 0.9, 0.001
 	)
+
+
+## Verifies reset_shared_input_controls restores defaults and emits aim assist signals.
+func test_reset_shared_input_controls() -> void:
+	GlobalSettings.save_setting("Controls", "mouse_sensitivity", 3.5)
+	GlobalSettings.save_setting("Controls", "invert_y", true)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", 0)
+	GlobalSettings.save_setting("Gameplay", "aim_assist", false)
+	GlobalSettings.save_setting("Gameplay", "aim_assist_amount", 0.15)
+	GlobalSettings.save_setting("Gameplay", "vibration_strength", 0.25)
+
+	var received_modes: Array[int] = []
+	var received_amounts: Array[float] = []
+	var on_mode: Callable = func(m: int) -> void: received_modes.append(m)
+	var on_amount: Callable = func(a: float) -> void: received_amounts.append(a)
+	Events.aim_assist_mode_changed.connect(on_mode)
+	Events.aim_assist_amount_changed.connect(on_amount)
+
+	SettingsControlHelpers.reset_shared_input_controls(get_tree())
+
+	Events.aim_assist_mode_changed.disconnect(on_mode)
+	Events.aim_assist_amount_changed.disconnect(on_amount)
+
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", -1.0),
+		SettingsSchema.DEFAULT_MOUSE_SENSITIVITY,
+		0.001
+	)
+	assert_eq(
+		GlobalSettings.get_setting_bool("Controls", "invert_y", true),
+		SettingsSchema.DEFAULT_INVERT_Y
+	)
+	assert_eq(
+		GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1),
+		SettingsSchema.DEFAULT_AIM_ASSIST_MODE
+	)
+	assert_true(GlobalSettings.get_setting_bool("Gameplay", "aim_assist", false))
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "aim_assist_amount", -1.0),
+		SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT,
+		0.001
+	)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0),
+		SettingsSchema.DEFAULT_VIBRATION_STRENGTH,
+		0.001
+	)
+	assert_eq(received_modes, [SettingsSchema.DEFAULT_AIM_ASSIST_MODE])
+	assert_eq(received_amounts.size(), 1)
+	assert_almost_eq(received_amounts[0], SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT, 0.001)

@@ -79,13 +79,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _is_holding_item:
 		return
 
-	# Toggle on Z press only while an item is held
-	if event is InputEventKey:
-		var key_event: InputEventKey = event if event is InputEventKey else null
-		if key_event.physical_keycode == KEY_Z and key_event.pressed and not key_event.echo:
-			_toggle_glass()
+	# Toggle on zoom action press only while an item is held
+	if event.is_action_pressed(&"zoom") and not event.is_echo():
+		_toggle_glass()
+		get_viewport().set_input_as_handled()
+		return
 
 	if not _is_active:
+		return
+
+	var scale_dir: float = _get_non_mouse_zoom_direction(event)
+	if not is_zero_approx(scale_dir):
+		_adjust_glass(scale_dir)
+		get_viewport().set_input_as_handled()
 		return
 
 	# Handle mouse wheel scaling
@@ -110,11 +116,15 @@ func _process(_delta: float) -> void:
 	if shader_mat == null:
 		return
 
-	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
 	var screen_size: Vector2 = get_viewport().get_visible_rect().size
-
-	var mouse_uv: Vector2 = mouse_pos / screen_size
-	var aspect: float = screen_size.x / screen_size.y
+	var use_centered_lens: bool = (
+		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad()
+	)
+	var mouse_uv: Vector2 = Vector2(0.5, 0.5)
+	if not use_centered_lens and screen_size.x > 0.0 and screen_size.y > 0.0:
+		var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+		mouse_uv = mouse_pos / screen_size
+	var aspect: float = screen_size.x / screen_size.y if screen_size.y > 0.0 else 1.0
 
 	shader_mat.set_shader_parameter(PARAM_MOUSE_UV, mouse_uv)
 	shader_mat.set_shader_parameter(PARAM_ASPECT_RATIO, aspect)
@@ -161,6 +171,22 @@ func _adjust_glass(direction: float) -> void:
 	print("MagnifyingGlassUI: Adjusted | Zoom: ", _current_zoom, " | Radius: ", _current_radius)
 
 
+## Returns +1.0 / -1.0 for keyboard page or gamepad bumper zoom scaling, or 0.0.
+func _get_non_mouse_zoom_direction(event: InputEvent) -> float:
+	if event.is_action_pressed(&"ui_page_up"):
+		return 1.0
+	if event.is_action_pressed(&"ui_page_down"):
+		return -1.0
+	if event is InputEventJoypadButton:
+		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
+		if joy_ev.pressed:
+			if joy_ev.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+				return 1.0
+			if joy_ev.button_index == JOY_BUTTON_LEFT_SHOULDER:
+				return -1.0
+	return 0.0
+
+
 ## Pushes current zoom and radius values to the shader material parameters.
 func _update_shader_params() -> void:
 	if not is_instance_valid(glass_rect):
@@ -172,4 +198,6 @@ func _update_shader_params() -> void:
 	if shader_mat != null:
 		shader_mat.set_shader_parameter(PARAM_ZOOM, _current_zoom)
 		shader_mat.set_shader_parameter(PARAM_GLASS_RADIUS_UV, _current_radius)
+		if is_instance_valid(UIFocusManager) and UIFocusManager.is_using_keyboard_or_gamepad():
+			shader_mat.set_shader_parameter(PARAM_MOUSE_UV, Vector2(0.5, 0.5))
 		print("MagnifyingGlassUI: Shader parameters updated in UI.")
