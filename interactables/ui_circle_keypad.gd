@@ -14,15 +14,20 @@ signal display_updated
 ## Emitted on failure lockout with damage payload.
 signal puzzle_failed(damage: int)
 
-## Kenney input prompt icon directory.
-const ICON_BASE_PATH: String = "res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/"
+## Maps canonical direction codes to [InputMap] movement actions.
+const DIRECTION_ACTIONS: Dictionary[String, StringName] = {
+	"W": &"forward",
+	"A": &"left",
+	"S": &"backward",
+	"D": &"right",
+}
 
-## Optional key prompt texture paths keyed by uppercase WASD character.
-const KEY_ICON_PATHS: Dictionary[String, String] = {
-	"W": ICON_BASE_PATH + "keyboard_w.png",
-	"A": ICON_BASE_PATH + "keyboard_a.png",
-	"S": ICON_BASE_PATH + "keyboard_s.png",
-	"D": ICON_BASE_PATH + "keyboard_d.png",
+## Maps [InputMap] movement action names back to canonical direction codes.
+const ACTION_TO_DIRECTION: Dictionary[String, String] = {
+	"FORWARD": "W",
+	"LEFT": "A",
+	"BACKWARD": "S",
+	"RIGHT": "D",
 }
 
 ## Target stages required to solve puzzle.
@@ -101,13 +106,23 @@ var key_candidates: Array[String] = ["W", "A", "S", "D"]
 @onready var status_label: Label = $StatusLabel
 
 
-## Connects draw signals and hides initial cues.
+## Connects draw signals, modality updates, and hides initial cues.
 func _ready() -> void:
 	print("UICircleTimingKeypad: Initializing timing minigame in dormant state.")
 	set_process(false)
 	if is_instance_valid(circle_canvas):
 		circle_canvas.draw.connect(_on_canvas_draw)
+	if is_instance_valid(UIFocusManager):
+		if not UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.connect(_on_input_modality_changed)
 	_hide_challenge_elements()
+
+
+## Disconnects global modality signal on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(UIFocusManager):
+		if UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.disconnect(_on_input_modality_changed)
 
 
 ## Animates circle pulse and detects cycle timeout.
@@ -176,23 +191,44 @@ func _pick_random_challenge() -> void:
 	target_radius = randf_range(min_radius + 25.0, max_radius - 25.0)
 	active_key = key_candidates.pick_random()
 	print("UICircleTimingKeypad: Target: ", target_radius, " Key: ", active_key)
+	_refresh_prompt_display()
 
-	var icon_path: String = KEY_ICON_PATHS.get(active_key, "")
-	var raw_tex: Resource = (
-		AssetResolver.try_load(icon_path, &"ui_input_prompts") if not icon_path.is_empty() else null
+
+## Refreshes prompt icon and fallback label from [InputHelper] for the active input modality.
+func _refresh_prompt_display() -> void:
+	var action_name: StringName = DIRECTION_ACTIONS.get(active_key, &"forward")
+	var prefer_gamepad: bool = (
+		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_gamepad()
 	)
-	var found_tex: Texture2D = raw_tex as Texture2D if raw_tex is Texture2D else null
+	var found_tex: Texture2D = null
+	var fallback_label: String = active_key
+
+	if is_instance_valid(InputHelper):
+		found_tex = InputHelper.get_action_icon_for_modality(action_name, prefer_gamepad)
+		fallback_label = InputHelper.get_action_label_for_modality(
+			action_name, prefer_gamepad, active_key
+		)
 
 	if found_tex != null:
-		prompt_icon.texture = found_tex
-		prompt_icon.visible = true
-		prompt_label.visible = false
+		if is_instance_valid(prompt_icon):
+			prompt_icon.texture = found_tex
+			prompt_icon.visible = true
+		if is_instance_valid(prompt_label):
+			prompt_label.visible = false
 	else:
-		prompt_label.text = active_key
-		prompt_label.visible = true
-		prompt_icon.visible = false
+		if is_instance_valid(prompt_label):
+			prompt_label.text = fallback_label
+			prompt_label.visible = true
+		if is_instance_valid(prompt_icon):
+			prompt_icon.visible = false
 
 	display_updated.emit()
+
+
+## Updates active prompt visuals immediately when input modality switches.
+func _on_input_modality_changed(_modality: int) -> void:
+	if is_active and not is_locked:
+		_refresh_prompt_display()
 
 
 ## Validates key input, radius timing, and flawless state.
@@ -200,7 +236,8 @@ func handle_key_input(key_name: String) -> void:
 	if not is_active or is_locked:
 		return
 
-	var pressed_key: String = key_name.to_upper()
+	var raw_key: String = key_name.to_upper()
+	var pressed_key: String = ACTION_TO_DIRECTION.get(raw_key, raw_key)
 	print("UICircleTimingKeypad: Key received -> ", pressed_key)
 	button_clicked.emit(pressed_key)
 

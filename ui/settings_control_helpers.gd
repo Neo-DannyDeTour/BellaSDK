@@ -56,8 +56,10 @@ static func set_aim_assist_mode(
 	input_box: LineEdit
 ) -> void:
 	print("SettingsControlHelpers: Aim Assist mode -> ", mode)
-	GlobalSettings.save_setting("Gameplay", "aim_assist_mode", mode)
-	GlobalSettings.save_setting("Gameplay", "aim_assist", mode > 0)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AIM_ASSIST_MODE, mode
+	)
+	GlobalSettings.save_setting(SettingsSchema.SECTION_GAMEPLAY, "aim_assist", mode > 0)
 	update_aim_assist_buttons(off_btn, mid_btn, full_btn, mode)
 	if is_instance_valid(slider):
 		slider.editable = mode > 0
@@ -79,6 +81,50 @@ static func bind_aim_assist_buttons(
 				func() -> void:
 					set_aim_assist_mode(mode, off_btn, mid_btn, full_btn, slider, input_box)
 			)
+
+	var lifecycle_node: Control = _first_valid_control(
+		[off_btn, mid_btn, full_btn, slider, input_box]
+	)
+	if (
+		is_instance_valid(lifecycle_node)
+		and is_instance_valid(GlobalSettings)
+		and GlobalSettings.has_signal(&"setting_changed")
+	):
+		var on_aim_mode_changed: Callable = func(
+			changed_section: String, changed_key: String, value: Variant
+		) -> void:
+			if (
+				changed_section != SettingsSchema.SECTION_GAMEPLAY
+				or changed_key != SettingsSchema.KEY_AIM_ASSIST_MODE
+			):
+				return
+			if not (value is int or value is float):
+				return
+			var synced_mode: int = clampi(int(value), 0, 2)
+			update_aim_assist_buttons(off_btn, mid_btn, full_btn, synced_mode)
+			if is_instance_valid(slider):
+				slider.editable = synced_mode > 0
+			if is_instance_valid(input_box):
+				input_box.editable = synced_mode > 0
+
+		GlobalSettings.setting_changed.connect(on_aim_mode_changed)
+		lifecycle_node.tree_exiting.connect(
+			func() -> void:
+				if (
+					is_instance_valid(GlobalSettings)
+					and GlobalSettings.setting_changed.is_connected(on_aim_mode_changed)
+				):
+					GlobalSettings.setting_changed.disconnect(on_aim_mode_changed),
+			Object.CONNECT_ONE_SHOT
+		)
+
+
+## Returns the first valid [Control] from [param candidates], or null if none are valid.
+static func _first_valid_control(candidates: Array[Control]) -> Control:
+	for ctrl: Control in candidates:
+		if is_instance_valid(ctrl):
+			return ctrl
+	return null
 
 
 ## Connects the 5 shared input controls using the given [enum SettingsSliderBinder.CommitMode].
@@ -104,11 +150,11 @@ static func bind_shared_input_controls(
 	SettingsSliderBinder.bind_slider(
 		mouse_slider,
 		mouse_input,
-		"mouse_sensitivity",
+		SettingsSchema.KEY_MOUSE_SENSITIVITY,
 		0.05,
 		5.0,
 		commit_mode,
-		"Controls",
+		SettingsSchema.SECTION_CONTROLS,
 		false,
 		0.0,
 		func(val: float) -> void: apply_mouse_sensitivity(tree, val)
@@ -116,11 +162,11 @@ static func bind_shared_input_controls(
 	SettingsSliderBinder.bind_slider(
 		aim_slider,
 		aim_input,
-		"aim_assist_amount",
+		SettingsSchema.KEY_AIM_ASSIST_AMOUNT,
 		0.0,
 		1.0,
 		commit_mode,
-		"Gameplay",
+		SettingsSchema.SECTION_GAMEPLAY,
 		false,
 		0.0,
 		func(val: float) -> void:
@@ -128,7 +174,13 @@ static func bind_shared_input_controls(
 				Events.aim_assist_amount_changed.emit(val)
 	)
 	SettingsSliderBinder.bind_slider(
-		vib_slider, vib_input, "vibration_strength", 0.0, 2.0, commit_mode, "Gameplay"
+		vib_slider,
+		vib_input,
+		SettingsSchema.KEY_VIBRATION_STRENGTH,
+		0.0,
+		2.0,
+		commit_mode,
+		SettingsSchema.SECTION_GAMEPLAY
 	)
 
 	if is_instance_valid(invert_y_toggle):
@@ -136,14 +188,45 @@ static func bind_shared_input_controls(
 			func(toggled_on: bool) -> void:
 				if skip_unchanged_invert_y:
 					var current: bool = GlobalSettings.get_setting_bool(
-						"Controls", "invert_y", false
+						SettingsSchema.SECTION_CONTROLS,
+						SettingsSchema.KEY_INVERT_Y,
+						SettingsSchema.DEFAULT_INVERT_Y
 					)
 					if current == toggled_on:
 						return
 				print("SettingsControlHelpers: Invert Y changed -> ", toggled_on)
-				GlobalSettings.save_setting("Controls", "invert_y", toggled_on)
+				GlobalSettings.save_setting(
+					SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_INVERT_Y, toggled_on
+				)
 				apply_invert_y(tree, toggled_on)
 		)
+		if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+			var on_invert_y_changed: Callable = func(
+				changed_section: String, changed_key: String, value: Variant
+			) -> void:
+				if (
+					changed_section != SettingsSchema.SECTION_CONTROLS
+					or changed_key != SettingsSchema.KEY_INVERT_Y
+					or not (value is bool)
+				):
+					return
+				var inverted: bool = value as bool
+				if (
+					is_instance_valid(invert_y_toggle)
+					and invert_y_toggle.button_pressed != inverted
+				):
+					invert_y_toggle.set_pressed_no_signal(inverted)
+
+			GlobalSettings.setting_changed.connect(on_invert_y_changed)
+			invert_y_toggle.tree_exiting.connect(
+				func() -> void:
+					if (
+						is_instance_valid(GlobalSettings)
+						and GlobalSettings.setting_changed.is_connected(on_invert_y_changed)
+					):
+						GlobalSettings.setting_changed.disconnect(on_invert_y_changed),
+				Object.CONNECT_ONE_SHOT
+			)
 
 	bind_aim_assist_buttons(off_btn, mid_btn, full_btn, aim_slider, aim_input)
 
@@ -172,11 +255,13 @@ static func load_shared_input_controls(
 	var full_btn: Button = aim_assist_buttons[2] if aim_assist_buttons.size() > 2 else null
 
 	if is_instance_valid(invert_y_toggle):
-		var inv: bool = GlobalSettings.get_setting_bool("Controls", "invert_y", default_invert_y)
+		var inv: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_INVERT_Y, default_invert_y
+		)
 		invert_y_toggle.set_pressed_no_signal(inv)
 
 	var mode: int = GlobalSettings.get_setting_int(
-		"Gameplay", "aim_assist_mode", default_aim_assist_mode
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AIM_ASSIST_MODE, default_aim_assist_mode
 	)
 	update_aim_assist_buttons(off_btn, mid_btn, full_btn, clampi(mode, 0, 2))
 	if is_instance_valid(aim_slider):
@@ -185,13 +270,25 @@ static func load_shared_input_controls(
 		aim_input.editable = mode > 0
 
 	SettingsSliderBinder.load_slider(
-		mouse_slider, mouse_input, "mouse_sensitivity", default_mouse_sens, "Controls"
+		mouse_slider,
+		mouse_input,
+		SettingsSchema.KEY_MOUSE_SENSITIVITY,
+		default_mouse_sens,
+		SettingsSchema.SECTION_CONTROLS
 	)
 	SettingsSliderBinder.load_slider(
-		aim_slider, aim_input, "aim_assist_amount", default_aim_assist_amount, "Gameplay"
+		aim_slider,
+		aim_input,
+		SettingsSchema.KEY_AIM_ASSIST_AMOUNT,
+		default_aim_assist_amount,
+		SettingsSchema.SECTION_GAMEPLAY
 	)
 	SettingsSliderBinder.load_slider(
-		vib_slider, vib_input, "vibration_strength", default_vibration, "Gameplay"
+		vib_slider,
+		vib_input,
+		SettingsSchema.KEY_VIBRATION_STRENGTH,
+		default_vibration,
+		SettingsSchema.SECTION_GAMEPLAY
 	)
 	apply_mouse_sensitivity(
 		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens

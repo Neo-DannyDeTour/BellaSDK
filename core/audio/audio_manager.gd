@@ -65,7 +65,8 @@ func play_sfx_2d_throttled(
 	var player_id: int = player.get_instance_id()
 	_active_2d_callbacks[player_id] = callable
 	_active_2d_stream_keys[player_id] = stream_key
-	player.finished.connect(callable, CONNECT_ONE_SHOT)
+	if not player.finished.is_connected(callable):
+		player.finished.connect(callable, CONNECT_ONE_SHOT)
 	return player
 
 
@@ -109,7 +110,8 @@ func play_sfx_3d_throttled(
 	var player_id: int = player.get_instance_id()
 	_active_3d_callbacks[player_id] = callable
 	_active_3d_stream_keys[player_id] = stream_key
-	player.finished.connect(callable, CONNECT_ONE_SHOT)
+	if not player.finished.is_connected(callable):
+		player.finished.connect(callable, CONNECT_ONE_SHOT)
 	return player
 
 
