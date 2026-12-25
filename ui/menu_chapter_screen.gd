@@ -34,6 +34,15 @@ var selected_chapter: ChapterData = null
 ## Atomic flag preventing concurrent scene load executions.
 var _is_transitioning: bool = false
 
+## Tracks the currently hovered [ChapterData], if any, for locale refresh.
+var _hovered_chapter: ChapterData = null
+
+## Ordered list of instantiated chapter card title labels.
+var _card_labels: Array[Label] = []
+
+## Ordered list of [ChapterData] matching [_card_labels].
+var _card_chapters: Array[ChapterData] = []
+
 ## The [HBoxContainer] that organizes chapter buttons horizontally.
 @onready var chapter_list: HBoxContainer = %ChapterList
 
@@ -89,7 +98,9 @@ func _ready() -> void:
 		var label: Label = item.get_node_or_null("ChapterTitle") as Label
 
 		if is_instance_valid(label):
-			label.text = str(i + 1) + ". " + chapter.chapter_name
+			label.text = str(i + 1) + ". " + tr(chapter.chapter_name)
+			_card_labels.append(label)
+			_card_chapters.append(chapter)
 		if is_instance_valid(btn):
 			if is_instance_valid(optional_play_icon):
 				btn.play_icon = optional_play_icon
@@ -163,6 +174,30 @@ func _exit_tree() -> void:
 		active_instance = null
 
 
+## Refreshes localized chapter card titles and preview text when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_localized_texts()
+
+
+## Updates all chapter card labels and the preview panel for the current locale.
+func _refresh_localized_texts() -> void:
+	for i: int in range(mini(_card_labels.size(), _card_chapters.size())):
+		var label: Label = _card_labels[i]
+		var chapter: ChapterData = _card_chapters[i]
+		if is_instance_valid(label) and is_instance_valid(chapter):
+			label.text = str(i + 1) + ". " + tr(chapter.chapter_name)
+
+	var preview_chapter: ChapterData = (
+		_hovered_chapter if is_instance_valid(_hovered_chapter) else selected_chapter
+	)
+	if is_instance_valid(preview_chapter):
+		if is_instance_valid(desc_title):
+			desc_title.text = tr(preview_chapter.chapter_name)
+		if is_instance_valid(desc_text):
+			desc_text.text = tr(preview_chapter.description)
+
+
 ## Intercepts UI cancel actions to handle back navigation safely.
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
@@ -175,8 +210,8 @@ func _input(event: InputEvent) -> void:
 func _on_chapter_selected(chapter: ChapterData) -> void:
 	print("ChapterScreen: Selected chapter: ", chapter.chapter_name)
 	selected_chapter = chapter
-	desc_title.text = chapter.chapter_name
-	desc_text.text = chapter.description
+	desc_title.text = tr(chapter.chapter_name)
+	desc_text.text = tr(chapter.description)
 	background.texture = resolve_chapter_texture(chapter, _has_full_production_assets())
 
 
@@ -268,17 +303,19 @@ func _on_image_gui_input(event: InputEvent, chapter: ChapterData) -> void:
 ## Updates background and labels preview on mouse hover.
 func _on_chapter_hovered(chapter: ChapterData) -> void:
 	print("ChapterScreen: Hovered over chapter: ", chapter.chapter_name)
+	_hovered_chapter = chapter
 	background.texture = resolve_chapter_texture(chapter, _has_full_production_assets())
-	desc_title.text = chapter.chapter_name
-	desc_text.text = chapter.description
+	desc_title.text = tr(chapter.chapter_name)
+	desc_text.text = tr(chapter.description)
 
 
 ## Restores preview details back to selected chapter on mouse exit.
 func _on_chapter_unhovered() -> void:
 	print("ChapterScreen: Unhovered chapter card.")
+	_hovered_chapter = null
 	if is_instance_valid(selected_chapter):
 		background.texture = resolve_chapter_texture(
 			selected_chapter, _has_full_production_assets()
 		)
-		desc_title.text = selected_chapter.chapter_name
-		desc_text.text = selected_chapter.description
+		desc_title.text = tr(selected_chapter.chapter_name)
+		desc_text.text = tr(selected_chapter.description)
