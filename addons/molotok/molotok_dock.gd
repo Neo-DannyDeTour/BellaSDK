@@ -75,8 +75,14 @@ signal active_material_changed(material: Material)
 ## Emitted when the user toggles Texture Lock in the toolbar.
 signal texture_lock_toggled(enabled: bool)
 
+## Emitted when the user toggles editor visibility of tool-material face preview meshes.
+signal show_tool_faces_toggled(enabled: bool)
+
 ## Emitted when the user clicks Apply Material in the contextual Face options bar.
 signal apply_material_requested
+
+## Emitted when the user clicks a built-in tool material preset (Nodraw, Shadow Blocker, Player Clip).
+signal tool_material_preset_requested(material: Material)
 
 ## Emitted when the user clicks Align UV in the contextual Face options bar.
 signal align_uv_requested
@@ -122,6 +128,7 @@ var _grid_inc_btn: Button = null
 var _sync_snap_check: CheckBox = null
 var _active_material_picker: EditorResourcePicker = null
 var _texture_lock_check: CheckBox = null
+var _show_tool_faces_check: CheckBox = null
 var _align_normal_check: CheckBox = null
 var _drop_to_floor_btn: Button = null
 var _thumb_slider: HSlider = null
@@ -152,6 +159,9 @@ var _bridge_edges_btn: Button = null
 var _face_opts_box: HBoxContainer = null
 var _delete_face_btn: Button = null
 var _apply_material_btn: Button = null
+var _nodraw_preset_btn: Button = null
+var _shadow_blocker_preset_btn: Button = null
+var _player_clip_preset_btn: Button = null
 var _align_uv_btn: Button = null
 var _detach_faces_btn: Button = null
 var _flip_normals_btn: Button = null
@@ -174,6 +184,7 @@ var _four_view_checked: bool = false
 var _active_brush_mode: int = 0
 var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
 var _texture_lock_checked: bool = false
+var _show_tool_faces_checked: bool = true
 var _updating_material_ui: bool = false
 
 
@@ -193,6 +204,7 @@ func _ready() -> void:
 	set_four_view_checked(_four_view_checked)
 	set_active_material_ui(_active_material)
 	set_texture_lock_ui(_texture_lock_checked)
+	set_show_tool_faces_ui(_show_tool_faces_checked)
 	set_brush_mode_ui(_active_brush_mode)
 
 
@@ -358,6 +370,20 @@ func set_active_material_ui(mat: Material) -> void:
 	_updating_material_ui = false
 
 
+## Syncs the Show Tool Faces checkbox state to [param enabled] without emitting toggled.
+func set_show_tool_faces_ui(enabled: bool) -> void:
+	_show_tool_faces_checked = enabled
+	if is_instance_valid(_show_tool_faces_check):
+		_show_tool_faces_check.set_pressed_no_signal(enabled)
+
+
+## Returns true when the Show Tool Faces toolbar checkbox is enabled.
+func is_show_tool_faces_enabled() -> bool:
+	if is_instance_valid(_show_tool_faces_check):
+		return _show_tool_faces_check.button_pressed
+	return _show_tool_faces_checked
+
+
 ## Returns the currently selected active material in the dock.
 func get_active_material() -> Material:
 	return _active_material
@@ -515,6 +541,15 @@ func _build_toolbar() -> void:
 	_texture_lock_check.tooltip_text = "Lock face UVs during geometry drags (Shift+L)"
 	_texture_lock_check.toggled.connect(_on_texture_lock_toggled)
 	_toolbar.add_child(_texture_lock_check)
+
+	_show_tool_faces_check = CheckBox.new()
+	_show_tool_faces_check.text = "Show Tool Faces"
+	_show_tool_faces_check.button_pressed = _show_tool_faces_checked
+	_show_tool_faces_check.tooltip_text = (
+		"Show or hide editor preview meshes for Nodraw, Shadow Blocker, and Player Clip faces"
+	)
+	_show_tool_faces_check.toggled.connect(_on_show_tool_faces_toggled)
+	_toolbar.add_child(_show_tool_faces_check)
 
 	_align_normal_check = CheckBox.new()
 	_align_normal_check.text = "Align Normal"
@@ -717,6 +752,30 @@ func _build_contextual_tool_bar() -> void:
 	_apply_material_btn.tooltip_text = "Apply Active Material to Selected Faces (Shift+T)"
 	_apply_material_btn.pressed.connect(_on_apply_material_pressed)
 	_face_opts_box.add_child(_apply_material_btn)
+
+	_nodraw_preset_btn = Button.new()
+	_nodraw_preset_btn.text = "Nodraw"
+	_nodraw_preset_btn.tooltip_text = (
+		"Set active material to Nodraw (hidden at runtime, solid collision) and apply to faces"
+	)
+	_nodraw_preset_btn.pressed.connect(_on_nodraw_preset_pressed)
+	_face_opts_box.add_child(_nodraw_preset_btn)
+
+	_shadow_blocker_preset_btn = Button.new()
+	_shadow_blocker_preset_btn.text = "Shadow Blocker"
+	_shadow_blocker_preset_btn.tooltip_text = (
+		"Set active material to Shadow Blocker (shadows-only, non-solid) and apply to faces"
+	)
+	_shadow_blocker_preset_btn.pressed.connect(_on_shadow_blocker_preset_pressed)
+	_face_opts_box.add_child(_shadow_blocker_preset_btn)
+
+	_player_clip_preset_btn = Button.new()
+	_player_clip_preset_btn.text = "Player Clip"
+	_player_clip_preset_btn.tooltip_text = (
+		"Set active material to Player Clip (invisible solid collision) and apply to faces"
+	)
+	_player_clip_preset_btn.pressed.connect(_on_player_clip_preset_pressed)
+	_face_opts_box.add_child(_player_clip_preset_btn)
 
 	_align_uv_btn = Button.new()
 	_align_uv_btn.text = "Align UV"
@@ -1087,8 +1146,30 @@ func _on_texture_lock_toggled(toggled_on: bool) -> void:
 	texture_lock_toggled.emit(toggled_on)
 
 
+func _on_show_tool_faces_toggled(toggled_on: bool) -> void:
+	_show_tool_faces_checked = toggled_on
+	show_tool_faces_toggled.emit(toggled_on)
+
+
 func _on_apply_material_pressed() -> void:
 	apply_material_requested.emit()
+
+
+func _on_nodraw_preset_pressed() -> void:
+	_emit_tool_material_preset(MolotokBrush.TOOL_NODRAW_MATERIAL)
+
+
+func _on_shadow_blocker_preset_pressed() -> void:
+	_emit_tool_material_preset(MolotokBrush.TOOL_SHADOW_BLOCKER_MATERIAL)
+
+
+func _on_player_clip_preset_pressed() -> void:
+	_emit_tool_material_preset(MolotokBrush.TOOL_PLAYER_CLIP_MATERIAL)
+
+
+func _emit_tool_material_preset(mat: Material) -> void:
+	set_active_material_ui(mat)
+	tool_material_preset_requested.emit(mat)
 
 
 func _on_align_uv_pressed() -> void:
