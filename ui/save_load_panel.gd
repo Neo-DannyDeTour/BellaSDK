@@ -184,6 +184,11 @@ func _connect_save_manager_signals() -> void:
 		SaveManager.load_failed.connect(_on_load_failed)
 	if not SaveManager.save_failed.is_connected(_on_save_failed):
 		SaveManager.save_failed.connect(_on_save_failed)
+	if (
+		SaveManager.has_signal(&"load_completed")
+		and not SaveManager.load_completed.is_connected(_on_load_completed)
+	):
+		SaveManager.load_completed.connect(_on_load_completed)
 
 
 ## Disconnects [SaveManager] signals on teardown.
@@ -196,6 +201,11 @@ func _disconnect_save_manager_signals() -> void:
 		SaveManager.load_failed.disconnect(_on_load_failed)
 	if SaveManager.save_failed.is_connected(_on_save_failed):
 		SaveManager.save_failed.disconnect(_on_save_failed)
+	if (
+		SaveManager.has_signal(&"load_completed")
+		and SaveManager.load_completed.is_connected(_on_load_completed)
+	):
+		SaveManager.load_completed.disconnect(_on_load_completed)
 
 
 ## Updates header title and create-button visibility for the active Save/Load mode.
@@ -294,6 +304,7 @@ func _on_save_completed() -> void:
 func _on_slot_action_pressed(base_path: String, slot: SaveSlot, save_id: String) -> void:
 	if not _is_saving:
 		print("Player clicked Load for save: ", base_path)
+		_hide_all_dialogs()
 		if is_instance_valid(SaveManager) and SaveManager.has_method(&"load_save_game"):
 			SaveManager.load_save_game(base_path)
 		return
@@ -411,6 +422,13 @@ func _on_delete_confirmed() -> void:
 func _on_delete_canceled() -> void:
 	_pending_delete.clear()
 	_focus_after_refresh(-1)
+
+
+## Dismisses dialogs and hides the panel after [signal SaveManager.load_completed] fires.
+func _on_load_completed(_base_path: String, _same_level: bool) -> void:
+	_hide_all_dialogs()
+	if visible:
+		hide()
 
 
 ## Displays a modal error dialog when [signal SaveManager.load_failed] fires while visible.

@@ -105,20 +105,24 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.console_toggled, _on_console_toggled)
 	Utilities.safe_connect(Events.noclip_ui_button_pressed, toggle_noclip)
 	Utilities.safe_connect(Events.fullbright_toggled, _on_fullbright_toggled)
+	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
+		Utilities.safe_connect(SaveManager.load_completed, _on_save_load_completed)
 
 
-## Disconnects global [Events] listeners when leaving the scene tree.
+## Disconnects global [Events] and [SaveManager] listeners when leaving the scene tree.
 func _exit_tree() -> void:
-	if not is_instance_valid(Events):
-		return
-	if Events.debug_menu_toggled.is_connected(_on_debug_menu_toggled):
-		Events.debug_menu_toggled.disconnect(_on_debug_menu_toggled)
-	if Events.console_toggled.is_connected(_on_console_toggled):
-		Events.console_toggled.disconnect(_on_console_toggled)
-	if Events.noclip_ui_button_pressed.is_connected(toggle_noclip):
-		Events.noclip_ui_button_pressed.disconnect(toggle_noclip)
-	if Events.fullbright_toggled.is_connected(_on_fullbright_toggled):
-		Events.fullbright_toggled.disconnect(_on_fullbright_toggled)
+	if is_instance_valid(Events):
+		if Events.debug_menu_toggled.is_connected(_on_debug_menu_toggled):
+			Events.debug_menu_toggled.disconnect(_on_debug_menu_toggled)
+		if Events.console_toggled.is_connected(_on_console_toggled):
+			Events.console_toggled.disconnect(_on_console_toggled)
+		if Events.noclip_ui_button_pressed.is_connected(toggle_noclip):
+			Events.noclip_ui_button_pressed.disconnect(toggle_noclip)
+		if Events.fullbright_toggled.is_connected(_on_fullbright_toggled):
+			Events.fullbright_toggled.disconnect(_on_fullbright_toggled)
+	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
+		if SaveManager.load_completed.is_connected(_on_save_load_completed):
+			SaveManager.load_completed.disconnect(_on_save_load_completed)
 
 
 ## Locates and caches the developer console reference in the root tree.
@@ -218,12 +222,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 	if is_debug_allowed and event.is_action_pressed(&"noclip", false):
+		if _is_player_dead():
+			return
 		print("SystemMenuController: Noclip hotkey intercepted.")
 		toggle_noclip()
 		get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed(&"quicksave", false):
+		if _is_player_dead():
+			return
 		print("SystemMenuController: Quicksave hotkey intercepted.")
 		_trigger_quicksave()
 		get_viewport().set_input_as_handled()
@@ -238,6 +246,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Triggers a dedicated quicksave and emits a brief HUD hint.
 func _trigger_quicksave() -> void:
+	if _is_player_dead():
+		return
 	if is_instance_valid(SaveManager) and SaveManager.has_method(&"quicksave"):
 		SaveManager.quicksave()
 	if is_instance_valid(Events):
@@ -269,7 +279,8 @@ func _is_player_dead() -> bool:
 		return false
 	if player_body is Player:
 		return (player_body as Player).is_dead
-	return bool(player_body.get(&"is_dead"))
+	var raw_dead: Variant = player_body.get(&"is_dead")
+	return raw_dead is bool and bool(raw_dead)
 
 
 ## Checks if sprint input action is currently held down.
@@ -311,6 +322,36 @@ func toggle_pause() -> void:
 			GraphicsManager.commit_gameplay_pipeline()
 
 	pause_toggled.emit(is_paused)
+
+
+## Handles [signal SaveManager.load_completed] by closing active pause UI and resuming gameplay.
+func _on_save_load_completed(_base_path: String, _same_level: bool) -> void:
+	force_resume_from_load()
+
+
+## Resets pause state, hides the system menu, restores gameplay pipeline, and emits pause_toggled.
+func force_resume_from_load() -> void:
+	is_paused = false
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		tree.paused = false
+
+	if is_instance_valid(menu_instance):
+		if menu_instance.has_method("_return_to_main_buttons"):
+			menu_instance.call("_return_to_main_buttons")
+		menu_instance.hide()
+
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if is_instance_valid(camera):
+		camera.current = true
+	if is_instance_valid(GraphicsManager):
+		if is_instance_valid(tree) and is_instance_valid(tree.root):
+			tree.root.disable_3d = false
+		if is_instance_valid(tree) and is_instance_valid(tree.current_scene):
+			tree.current_scene.process_mode = Node.PROCESS_MODE_INHERIT
+		GraphicsManager.commit_gameplay_pipeline()
+
+	pause_toggled.emit(false)
 
 
 ## Tracks whether an external debug menu is opened.
@@ -355,7 +396,7 @@ func _on_fullbright_toggled(is_fullbright: bool) -> void:
 # --------------------------------------
 ## Toggles the noclip state, disabling player physics collisions and gravities.
 func toggle_noclip() -> void:
-	if not is_debug_allowed:
+	if not is_debug_allowed or _is_player_dead():
 		return
 
 	print("SystemMenuController: toggle_noclip() called.")

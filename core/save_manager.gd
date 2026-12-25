@@ -10,6 +10,9 @@ signal save_failed(reason: String)
 ## Emitted when loading a save fails due to missing, tampered, or invalid files.
 signal load_failed(reason: String, base_path: String)
 
+## Emitted after a save game has been loaded and its state restored.
+signal load_completed(base_path: String, same_level: bool)
+
 ## Emitted on the main thread when a background load validation task finishes.
 signal load_task_finished(request_id: int)
 
@@ -148,6 +151,27 @@ func validate_state_dictionary(state: Variant) -> bool:
 	return true
 
 
+## Returns true if any active player node in the scene tree is currently marked as dead.
+func has_dead_player() -> bool:
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree):
+		return false
+	for node: Node in tree.get_nodes_in_group(&"player"):
+		if not is_instance_valid(node):
+			continue
+		if node is Player and (node as Player).is_dead:
+			return true
+		var raw_dead: Variant = node.get(&"is_dead")
+		if raw_dead is bool and bool(raw_dead):
+			return true
+	for node: Node in tree.get_nodes_in_group(&"saveable"):
+		if not is_instance_valid(node):
+			continue
+		if node is Player and (node as Player).is_dead:
+			return true
+	return false
+
+
 ## Captures state (and optional viewport thumbnail) on main thread, then writes off-thread.
 func create_save(
 	custom_name: String = "",
@@ -155,6 +179,11 @@ func create_save(
 	existing_id: String = "",
 	capture_thumbnail: bool = true
 ) -> void:
+	if has_dead_player():
+		var reason: String = "SaveManager: Cannot save while the player is dead."
+		push_warning(reason)
+		save_failed.emit(reason)
+		return
 	print("SaveManager: Initiating save sequence.")
 	var viewport_img: Image = null
 	if capture_thumbnail:
@@ -777,8 +806,9 @@ func load_save_game(base_path: String) -> bool:
 
 	var current_scene: Node = get_tree().current_scene
 	var current_path: String = current_scene.scene_file_path if current_scene else ""
+	var is_same_level: bool = level_path == "" or current_path == level_path
 
-	if level_path != "" and current_path != level_path:
+	if not is_same_level:
 		var scene_transition: Node = get_tree().root.get_node_or_null("SceneTransition")
 		if (
 			is_instance_valid(scene_transition)
@@ -802,6 +832,7 @@ func load_save_game(base_path: String) -> bool:
 	_apply_game_state(state_data)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	load_completed.emit(clean_base, is_same_level)
 	return true
 
 
@@ -826,6 +857,7 @@ func _transition_and_apply_state(
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		state_box["ok"] = true
 		state_box["done"] = true
+		load_completed.emit(clean_base, false)
 
 	var on_failed: Callable = func(failed_path: String, fail_detail: String = "") -> void:
 		if failed_path != level_path:

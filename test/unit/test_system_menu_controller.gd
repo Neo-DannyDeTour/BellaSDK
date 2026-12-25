@@ -180,3 +180,107 @@ func test_ui_cancel_blocked_when_player_is_dead() -> void:
 		"Second ui_cancel must resume gameplay when player is alive."
 	)
 	assert_false(get_tree().paused, "Scene tree must unpause on second ui_cancel.")
+
+
+func test_dead_player_blocks_noclip_and_quicksave_but_allows_quickload() -> void:
+	print(
+		"TestSystemMenuController: test_dead_player_blocks_noclip_and_quicksave_but_allows_quickload()."
+	)
+	GlobalSettings.ensure_default_actions()
+	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+
+	var player: Player = Player.new()
+	player.is_dead = true
+	autofree(player)
+	controller.set("player_body", player)
+	controller.set("is_debug_allowed", true)
+
+	var hints: Array[String] = []
+	var on_hint: Callable = func(msg: String, _dur: float) -> void: hints.append(msg)
+	Events.hint_requested.connect(on_hint)
+
+	# Direct toggle_noclip() must be blocked while dead.
+	controller.call("toggle_noclip")
+	assert_false(
+		bool(controller.get("flying")), "toggle_noclip() must not enable flying while dead."
+	)
+
+	# Noclip hotkey must be blocked while dead.
+	var noclip_event: InputEventAction = InputEventAction.new()
+	noclip_event.action = &"noclip"
+	noclip_event.pressed = true
+	controller.call("_unhandled_input", noclip_event)
+	assert_false(
+		bool(controller.get("flying")), "Noclip hotkey must not toggle flying while player is dead."
+	)
+
+	# Quicksave (F6) hotkey must be blocked while dead and emit no Quicksaved hint.
+	var quicksave_event: InputEventAction = InputEventAction.new()
+	quicksave_event.action = &"quicksave"
+	quicksave_event.pressed = true
+	controller.call("_unhandled_input", quicksave_event)
+	assert_false(
+		SaveManager.has_quicksave(), "F6 quicksave must not create save_quicksave while dead."
+	)
+	assert_true(hints.is_empty(), "F6 quicksave while dead must not emit a false Quicksaved hint.")
+
+	# Quickload (F9) hotkey must remain enabled while dead.
+	var quickload_event: InputEventAction = InputEventAction.new()
+	quickload_event.action = &"quickload"
+	quickload_event.pressed = true
+	controller.call("_unhandled_input", quickload_event)
+	assert_push_warning("No quicksave slot found", "F9 while dead should invoke quickload.")
+	assert_eq(
+		hints.size(), 1, "F9 quickload must remain active while dead and emit quickload feedback."
+	)
+
+	Events.hint_requested.disconnect(on_hint)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+
+
+func test_force_resume_from_load_and_load_completed_signal_teardown() -> void:
+	print(
+		"TestSystemMenuController: test_force_resume_from_load_and_load_completed_signal_teardown()."
+	)
+	var stub_menu: CanvasLayer = CanvasLayer.new()
+	stub_menu.hide()
+	add_child_autofree(stub_menu)
+	controller.set("menu_instance", stub_menu)
+
+	var pause_events: Array[bool] = []
+	var on_pause_toggled: Callable = func(paused_flag: bool) -> void:
+		pause_events.append(paused_flag)
+	var pause_sig: Signal = Signal(controller, &"pause_toggled")
+	pause_sig.connect(on_pause_toggled)
+
+	# Pause the game and show the menu.
+	controller.call("toggle_pause")
+	assert_true(bool(controller.get("is_paused")), "Controller must be paused before load.")
+	assert_true(get_tree().paused, "Tree must be paused before load.")
+	assert_true(stub_menu.visible, "Menu instance must be visible while paused.")
+
+	# Emitting SaveManager.load_completed must invoke force_resume_from_load().
+	SaveManager.load_completed.emit("user://saves/save_test", true)
+	assert_false(
+		bool(controller.get("is_paused")),
+		"load_completed must clear SystemMenuController.is_paused."
+	)
+	assert_false(get_tree().paused, "load_completed must unpause the scene tree.")
+	assert_false(stub_menu.visible, "load_completed must hide menu_instance.")
+	assert_eq(pause_events.size(), 2, "pause_toggled must emit true on pause and false on resume.")
+	assert_false(pause_events[1], "force_resume_from_load must emit pause_toggled(false).")
+
+	pause_sig.disconnect(on_pause_toggled)
+
+	# Removing controller from tree must disconnect SaveManager.load_completed cleanly.
+	var load_cb: Callable = Callable(controller, &"_on_save_load_completed")
+	assert_true(
+		SaveManager.load_completed.is_connected(load_cb),
+		"Controller must be connected to SaveManager.load_completed while in tree."
+	)
+	remove_child(controller)
+	assert_false(
+		SaveManager.load_completed.is_connected(load_cb),
+		"Controller must disconnect from SaveManager.load_completed in _exit_tree()."
+	)
+	controller.free()
