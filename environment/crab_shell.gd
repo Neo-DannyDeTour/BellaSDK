@@ -104,13 +104,15 @@ func _ready() -> void:
 
 ## Initiates drop sequence with configured delay before calling [method _start_falling].
 func trigger_drop() -> void:
-	if _has_triggered:
+	if _has_triggered or not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	_has_triggered = true
 	print("CrabShell: Triggered drop sequence with delay: ", drop_delay)
 	if drop_delay > 0.0:
 		await get_tree().create_timer(drop_delay).timeout
+		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+			return
 	_start_falling()
 
 
