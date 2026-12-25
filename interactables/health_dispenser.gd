@@ -165,38 +165,138 @@ var _heal_sfx_toggle: bool = false
 ## Continuous procedural organic tentacle [MeshInstance3D].
 var _conduit_mesh_instance: MeshInstance3D = null
 
-## Dynamic [ArrayMesh] updated when the tentacle bends toward targets.
+## Dynamic [ArrayMesh] updated in place when the tentacle bends toward targets.
 var _conduit_mesh: ArrayMesh = null
 
-## Pre-allocated vertex buffer for zero-allocation tentacle curve updates.
+## Cached rendering resource ID for [_conduit_mesh] dynamic vertex uploads.
+var _conduit_mesh_rid: RID = RID()
+
+## Pre-allocated vertex buffer used during initial surface setup for tentacle skin.
 var _conduit_verts: PackedVector3Array = PackedVector3Array()
 
-## Pre-allocated normal buffer for zero-allocation tentacle curve updates.
+## Pre-allocated normal buffer used during initial surface setup for tentacle skin.
 var _conduit_normals: PackedVector3Array = PackedVector3Array()
 
-## Pre-allocated UV buffer for zero-allocation tentacle curve updates.
+## Static UV buffer populated once during setup for the tentacle skin surface.
 var _conduit_uvs: PackedVector2Array = PackedVector2Array()
 
-## Pre-allocated triangle index buffer for the tentacle skin mesh.
+## Static triangle index buffer for the tentacle skin mesh.
 var _conduit_indices: PackedInt32Array = PackedInt32Array()
 
-## Pre-allocated mesh surface arrays for the tentacle skin surface.
+## Pre-allocated mesh surface arrays used during initial tentacle skin setup.
 var _conduit_arrays: Array[Variant] = []
+
+## Pre-allocated packed normal/tangent byte stream for in-place surface 0 normal uploads.
+var _conduit_normal_bytes: PackedByteArray = PackedByteArray()
+
+## Byte offset of position attribute inside surface 0 vertex buffer.
+var _conduit_vertex_offset: int = 0
+
+## Byte stride of position attribute inside surface 0 vertex buffer.
+var _conduit_vertex_stride: int = 12
+
+## Byte offset of normal attribute inside surface 0 vertex buffer.
+var _conduit_normal_offset: int = 0
+
+## Byte stride of normal attribute inside surface 0 vertex buffer.
+var _conduit_normal_stride: int = 0
 
 ## Pre-allocated vertex buffer for paired underside suction cups.
 var _sucker_verts: PackedVector3Array = PackedVector3Array()
 
-## Pre-allocated normal buffer for paired underside suction cups.
+## Pre-allocated normal buffer used during initial setup for paired underside suction cups.
 var _sucker_normals: PackedVector3Array = PackedVector3Array()
 
-## Pre-allocated UV buffer for paired underside suction cups.
+## Static UV buffer populated once during setup for paired underside suction cups.
 var _sucker_uvs: PackedVector2Array = PackedVector2Array()
 
-## Pre-allocated triangle index buffer for paired underside suction cups.
+## Static triangle index buffer for paired underside suction cups.
 var _sucker_indices: PackedInt32Array = PackedInt32Array()
 
-## Pre-allocated mesh surface arrays for the suction cups surface.
+## Pre-allocated mesh surface arrays used during initial suction cup setup.
 var _sucker_arrays: Array[Variant] = []
+
+## Pre-allocated packed normal/tangent byte stream for in-place surface 1 normal uploads.
+var _sucker_normal_bytes: PackedByteArray = PackedByteArray()
+
+## Byte offset of position attribute inside surface 1 vertex buffer.
+var _sucker_vertex_offset: int = 0
+
+## Byte stride of position attribute inside surface 1 vertex buffer.
+var _sucker_vertex_stride: int = 12
+
+## Byte offset of normal attribute inside surface 1 vertex buffer.
+var _sucker_normal_offset: int = 0
+
+## Byte stride of normal attribute inside surface 1 vertex buffer.
+var _sucker_normal_stride: int = 0
+
+## Precomputed cubic bezier basis weights (b0..b3) for each conduit ring.
+var _conduit_b0: PackedFloat32Array = PackedFloat32Array()
+var _conduit_b1: PackedFloat32Array = PackedFloat32Array()
+var _conduit_b2: PackedFloat32Array = PackedFloat32Array()
+var _conduit_b3: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed cubic bezier tangent weights (dt0..dt2) for each conduit ring.
+var _conduit_dt0: PackedFloat32Array = PackedFloat32Array()
+var _conduit_dt1: PackedFloat32Array = PackedFloat32Array()
+var _conduit_dt2: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed tapered base radius for each conduit ring.
+var _conduit_ring_base_radius: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed peristalsis ripple base angle (t * TAU * 7.0) for each conduit ring.
+var _conduit_ring_ripple_angle: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed radial cosine values around the conduit circumference.
+var _conduit_radial_cos: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed radial sine values around the conduit circumference.
+var _conduit_radial_sin: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed ventral flatten multipliers around the conduit circumference.
+var _conduit_ventral_flatten: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed flattened radial sine values (sin * ventral_flatten) around the conduit.
+var _conduit_radial_sin_flat: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed cubic bezier basis weights (b0..b3) for each sucker row.
+var _sucker_b0: PackedFloat32Array = PackedFloat32Array()
+var _sucker_b1: PackedFloat32Array = PackedFloat32Array()
+var _sucker_b2: PackedFloat32Array = PackedFloat32Array()
+var _sucker_b3: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed cubic bezier tangent weights (dt0..dt2) for each sucker row.
+var _sucker_dt0: PackedFloat32Array = PackedFloat32Array()
+var _sucker_dt1: PackedFloat32Array = PackedFloat32Array()
+var _sucker_dt2: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed ventral body radius for each sucker row.
+var _sucker_row_body_r: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed suction cup radius for each sucker row.
+var _sucker_row_cup_r: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed suction cup height for each sucker row.
+var _sucker_row_cup_h: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed radial cosine values around each suction cup ring.
+var _sucker_radial_cos: PackedFloat32Array = PackedFloat32Array()
+
+## Precomputed radial sine values around each suction cup ring.
+var _sucker_radial_sin: PackedFloat32Array = PackedFloat32Array()
+
+## Cached world-space origin used to compute [_conduit_mesh_instance] custom_aabb.
+var _last_aabb_origin: Vector3 = Vector3(INF, INF, INF)
+
+## Visibility notifier gating offscreen tentacle animation and vertex uploads.
+var _screen_notifier: VisibleOnScreenNotifier3D = null
+
+## Tracks whether the tentacle is actively reaching or retracting back to rest.
+var _is_tentacle_active: bool = false
+
+## Counts completed [_update_tentacle_visuals] updates for regression testing.
+var _tentacle_update_count: int = 0
 
 ## Wet fleshy pink material shared by tentacle and nozzle suction cups.
 var _sucker_material: StandardMaterial3D = null
@@ -246,6 +346,7 @@ func _ready() -> void:
 	_setup_health_cylinder()
 	_setup_continuous_conduit()
 	_spawn_octopus_nozzle()
+	_setup_screen_notifier()
 
 	if is_instance_valid(depleted_label):
 		depleted_label.visible = false
@@ -255,16 +356,17 @@ func _ready() -> void:
 		_update_tentacle_visuals()
 
 	set_physics_process(false)
+	set_process(false)
 
 	if is_instance_valid(detection_area):
 		Utilities.safe_connect(detection_area.body_entered, _on_body_entered)
 		Utilities.safe_connect(detection_area.body_exited, _on_body_exited)
 
 
-## Evaluates cubic bezier S-curve interpolation to guide organic tentacle and tip.
-func _physics_process(delta: float) -> void:
-	if _is_depleted:
-		set_physics_process(false)
+## Evaluates cubic bezier S-curve interpolation to guide organic tentacle and tip while visible.
+func _process(delta: float) -> void:
+	if _is_depleted or not _is_tentacle_active:
+		set_process(false)
 		return
 
 	var is_targeting: bool = is_instance_valid(_nearby_player)
@@ -279,8 +381,7 @@ func _physics_process(delta: float) -> void:
 		_active_weight = move_toward(_active_weight, 0.0, delta * 2.0)
 		_organic_phase = move_toward(_organic_phase, 0.0, delta * 2.0)
 
-	_current_target_pos = _current_target_pos.lerp(desired_target, delta * 5.5)
-	_update_tentacle_visuals()
+	_current_target_pos = _current_target_pos.lerp(desired_target, minf(delta * 5.5, 1.0))
 
 	var is_resting: bool = (
 		not is_targeting
@@ -289,8 +390,10 @@ func _physics_process(delta: float) -> void:
 	)
 	if is_resting:
 		_current_target_pos = rest_tip
-		_update_tentacle_visuals()
-		set_physics_process(false)
+		_is_tentacle_active = false
+		set_process(false)
+
+	_update_tentacle_visuals()
 
 
 ## Dispenses health to player during continuous interaction hold events.
@@ -406,7 +509,7 @@ func _setup_screen_shader() -> void:
 	screen_sprite.material_override = _screen_material
 
 
-## Pre-allocates mesh buffers for the organic tentacle skin and underside suction cups.
+## Pre-allocates static topology, lookup tables, and dynamic mesh buffers for the tentacle.
 func _setup_continuous_conduit() -> void:
 	if not is_instance_valid(tentacle_pivot):
 		return
@@ -422,6 +525,56 @@ func _setup_continuous_conduit() -> void:
 	_conduit_normals.resize(body_vert_count)
 	_conduit_uvs.resize(body_vert_count)
 	_conduit_indices.resize(body_index_count)
+	_conduit_normals.fill(Vector3.UP)
+
+	var ring_count: int = CONDUIT_RINGS + 1
+	_conduit_b0.resize(ring_count)
+	_conduit_b1.resize(ring_count)
+	_conduit_b2.resize(ring_count)
+	_conduit_b3.resize(ring_count)
+	_conduit_dt0.resize(ring_count)
+	_conduit_dt1.resize(ring_count)
+	_conduit_dt2.resize(ring_count)
+	_conduit_ring_base_radius.resize(ring_count)
+	_conduit_ring_ripple_angle.resize(ring_count)
+	_conduit_radial_cos.resize(ring_stride)
+	_conduit_radial_sin.resize(ring_stride)
+	_conduit_ventral_flatten.resize(ring_stride)
+	_conduit_radial_sin_flat.resize(ring_stride)
+
+	for s: int in range(ring_stride):
+		var u_coord: float = float(s) / float(CONDUIT_RADIAL_SEGS)
+		var ang: float = u_coord * TAU
+		var ca: float = cos(ang)
+		var sa: float = sin(ang)
+		var ventral_flatten: float = 0.90 if sa > 0.0 else 1.0
+		_conduit_radial_cos[s] = ca
+		_conduit_radial_sin[s] = sa
+		_conduit_ventral_flatten[s] = ventral_flatten
+		_conduit_radial_sin_flat[s] = sa * ventral_flatten
+
+	for r: int in range(ring_count):
+		var t: float = float(r) / float(CONDUIT_RINGS)
+		var u: float = 1.0 - t
+		var uu: float = u * u
+		var tt: float = t * t
+		_conduit_b0[r] = uu * u
+		_conduit_b1[r] = 3.0 * uu * t
+		_conduit_b2[r] = 3.0 * u * tt
+		_conduit_b3[r] = tt * t
+		_conduit_dt0[r] = 3.0 * uu
+		_conduit_dt1[r] = 6.0 * u * t
+		_conduit_dt2[r] = 3.0 * tt
+		_conduit_ring_base_radius[r] = lerpf(
+			TENTACLE_BASE_RADIUS, TENTACLE_TIP_RADIUS, pow(t, 0.82)
+		)
+		_conduit_ring_ripple_angle[r] = t * TAU * 7.0
+		var v_coord: float = t * 6.0
+		var base_idx: int = r * ring_stride
+		for s: int in range(ring_stride):
+			_conduit_uvs[base_idx + s] = Vector2(float(s) / float(CONDUIT_RADIAL_SEGS), v_coord)
+
+	_conduit_uvs[root_center_idx] = Vector2(0.5, 0.0)
 
 	var idx: int = 0
 	for r: int in range(CONDUIT_RINGS):
@@ -449,6 +602,10 @@ func _setup_continuous_conduit() -> void:
 		idx += 3
 
 	_conduit_arrays.resize(Mesh.ARRAY_MAX)
+	_conduit_arrays[Mesh.ARRAY_VERTEX] = _conduit_verts
+	_conduit_arrays[Mesh.ARRAY_NORMAL] = _conduit_normals
+	_conduit_arrays[Mesh.ARRAY_TEX_UV] = _conduit_uvs
+	_conduit_arrays[Mesh.ARRAY_INDEX] = _conduit_indices
 
 	# Pre-allocate Surface 1: paired rows of 3D cup-shaped suckers along the underside
 	var total_suckers: int = SUCKER_ROWS * 2
@@ -458,6 +615,42 @@ func _setup_continuous_conduit() -> void:
 	_sucker_normals.resize(total_suckers * verts_per_sucker)
 	_sucker_uvs.resize(total_suckers * verts_per_sucker)
 	_sucker_indices.resize(total_suckers * indices_per_sucker)
+	_sucker_normals.fill(Vector3.UP)
+
+	_sucker_b0.resize(SUCKER_ROWS)
+	_sucker_b1.resize(SUCKER_ROWS)
+	_sucker_b2.resize(SUCKER_ROWS)
+	_sucker_b3.resize(SUCKER_ROWS)
+	_sucker_dt0.resize(SUCKER_ROWS)
+	_sucker_dt1.resize(SUCKER_ROWS)
+	_sucker_dt2.resize(SUCKER_ROWS)
+	_sucker_row_body_r.resize(SUCKER_ROWS)
+	_sucker_row_cup_r.resize(SUCKER_ROWS)
+	_sucker_row_cup_h.resize(SUCKER_ROWS)
+	for row: int in range(SUCKER_ROWS):
+		var t: float = lerpf(0.06, 0.94, float(row) / float(SUCKER_ROWS - 1))
+		var u: float = 1.0 - t
+		var uu: float = u * u
+		var tt: float = t * t
+		_sucker_b0[row] = uu * u
+		_sucker_b1[row] = 3.0 * uu * t
+		_sucker_b2[row] = 3.0 * u * tt
+		_sucker_b3[row] = tt * t
+		_sucker_dt0[row] = 3.0 * uu
+		_sucker_dt1[row] = 6.0 * u * t
+		_sucker_dt2[row] = 3.0 * tt
+		var body_r: float = lerpf(TENTACLE_BASE_RADIUS, TENTACLE_TIP_RADIUS, pow(t, 0.82)) * 0.90
+		var cup_r: float = body_r * 0.38
+		_sucker_row_body_r[row] = body_r
+		_sucker_row_cup_r[row] = cup_r
+		_sucker_row_cup_h[row] = cup_r * 0.72
+
+	_sucker_radial_cos.resize(SUCKER_RADIAL_SEGS)
+	_sucker_radial_sin.resize(SUCKER_RADIAL_SEGS)
+	for s: int in range(SUCKER_RADIAL_SEGS):
+		var ang: float = (float(s) / float(SUCKER_RADIAL_SEGS)) * TAU
+		_sucker_radial_cos[s] = cos(ang)
+		_sucker_radial_sin[s] = sin(ang)
 
 	var s_idx: int = 0
 	for sc: int in range(total_suckers):
@@ -465,6 +658,9 @@ func _setup_continuous_conduit() -> void:
 		var rim_base: int = v_base + SUCKER_RADIAL_SEGS
 		var cup_center: int = v_base + (SUCKER_RADIAL_SEGS * 2)
 		for s: int in range(SUCKER_RADIAL_SEGS):
+			var u_val: float = float(s) / float(SUCKER_RADIAL_SEGS)
+			_sucker_uvs[v_base + s] = Vector2(u_val, 0.0)
+			_sucker_uvs[rim_base + s] = Vector2(u_val, 1.0)
 			var sn: int = (s + 1) % SUCKER_RADIAL_SEGS
 			var b0: int = v_base + s
 			var b1: int = v_base + sn
@@ -482,16 +678,149 @@ func _setup_continuous_conduit() -> void:
 			_sucker_indices[s_idx + 7] = cup_center
 			_sucker_indices[s_idx + 8] = r1
 			s_idx += 9
+		_sucker_uvs[cup_center] = Vector2(0.5, 0.5)
 
 	_sucker_arrays.resize(Mesh.ARRAY_MAX)
+	_sucker_arrays[Mesh.ARRAY_VERTEX] = _sucker_verts
+	_sucker_arrays[Mesh.ARRAY_NORMAL] = _sucker_normals
+	_sucker_arrays[Mesh.ARRAY_TEX_UV] = _sucker_uvs
+	_sucker_arrays[Mesh.ARRAY_INDEX] = _sucker_indices
 
 	_conduit_mesh = ArrayMesh.new()
+	# Omit Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES so positions stay uncompressed float3.
+	var dynamic_flags: int = Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE
+	_conduit_mesh.add_surface_from_arrays(
+		Mesh.PRIMITIVE_TRIANGLES, _conduit_arrays, [], {}, dynamic_flags
+	)
+	_conduit_mesh.surface_set_material(0, OCTOPUS_MAT)
+	_conduit_mesh.add_surface_from_arrays(
+		Mesh.PRIMITIVE_TRIANGLES, _sucker_arrays, [], {}, dynamic_flags
+	)
+	_conduit_mesh.surface_set_material(1, _sucker_material)
+	_conduit_mesh_rid = _conduit_mesh.get_rid()
+	_cache_dynamic_surface_layouts()
+
 	_conduit_mesh_instance = MeshInstance3D.new()
 	_conduit_mesh_instance.name = "OrganicTentacle"
 	_conduit_mesh_instance.top_level = true
 	_conduit_mesh_instance.mesh = _conduit_mesh
 	_conduit_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	tentacle_pivot.add_child(_conduit_mesh_instance)
+	if tentacle_pivot.is_inside_tree():
+		_update_conduit_custom_aabb(tentacle_pivot.global_position)
+
+
+## Queries backend vertex offsets and strides so dynamic vertex uploads match Godot's layout.
+func _cache_dynamic_surface_layouts() -> void:
+	var conduit_surface: Dictionary = RenderingServer.mesh_get_surface(_conduit_mesh_rid, 0)
+	var conduit_fmt: int = int(conduit_surface.get("format", 0))
+	var conduit_vcount: int = int(conduit_surface.get("vertex_count", 0))
+	var conduit_raw: Variant = conduit_surface.get("vertex_data", PackedByteArray())
+	var conduit_all: PackedByteArray = (
+		conduit_raw as PackedByteArray if conduit_raw is PackedByteArray else PackedByteArray()
+	)
+	_conduit_vertex_offset = RenderingServer.mesh_surface_get_format_offset(
+		conduit_fmt, conduit_vcount, Mesh.ARRAY_VERTEX
+	)
+	_conduit_vertex_stride = RenderingServer.mesh_surface_get_format_vertex_stride(
+		conduit_fmt, conduit_vcount
+	)
+	_conduit_normal_offset = RenderingServer.mesh_surface_get_format_offset(
+		conduit_fmt, conduit_vcount, Mesh.ARRAY_NORMAL
+	)
+	_conduit_normal_stride = RenderingServer.mesh_surface_get_format_normal_tangent_stride(
+		conduit_fmt, conduit_vcount
+	)
+	var conduit_n_end: int = _conduit_normal_offset + (conduit_vcount * _conduit_normal_stride)
+	if conduit_n_end <= conduit_all.size():
+		_conduit_normal_bytes = conduit_all.slice(_conduit_normal_offset, conduit_n_end)
+	else:
+		_conduit_normal_bytes.resize(conduit_vcount * _conduit_normal_stride)
+
+	var sucker_surface: Dictionary = RenderingServer.mesh_get_surface(_conduit_mesh_rid, 1)
+	var sucker_fmt: int = int(sucker_surface.get("format", 0))
+	var sucker_vcount: int = int(sucker_surface.get("vertex_count", 0))
+	var sucker_raw: Variant = sucker_surface.get("vertex_data", PackedByteArray())
+	var sucker_all: PackedByteArray = (
+		sucker_raw as PackedByteArray if sucker_raw is PackedByteArray else PackedByteArray()
+	)
+	_sucker_vertex_offset = RenderingServer.mesh_surface_get_format_offset(
+		sucker_fmt, sucker_vcount, Mesh.ARRAY_VERTEX
+	)
+	_sucker_vertex_stride = RenderingServer.mesh_surface_get_format_vertex_stride(
+		sucker_fmt, sucker_vcount
+	)
+	_sucker_normal_offset = RenderingServer.mesh_surface_get_format_offset(
+		sucker_fmt, sucker_vcount, Mesh.ARRAY_NORMAL
+	)
+	_sucker_normal_stride = RenderingServer.mesh_surface_get_format_normal_tangent_stride(
+		sucker_fmt, sucker_vcount
+	)
+	var sucker_n_end: int = _sucker_normal_offset + (sucker_vcount * _sucker_normal_stride)
+	if sucker_n_end <= sucker_all.size():
+		_sucker_normal_bytes = sucker_all.slice(_sucker_normal_offset, sucker_n_end)
+	else:
+		_sucker_normal_bytes.resize(sucker_vcount * _sucker_normal_stride)
+
+
+## Sets a padded world-space custom AABB on [_conduit_mesh_instance] covering [member max_reach].
+func _update_conduit_custom_aabb(origin: Vector3) -> void:
+	if not is_instance_valid(_conduit_mesh_instance):
+		return
+	_last_aabb_origin = origin
+	var pad: float = max_reach + 0.5
+	var half_extents: Vector3 = Vector3(pad, pad, pad)
+	_conduit_mesh_instance.custom_aabb = AABB(origin - half_extents, half_extents * 2.0)
+
+
+## Creates a [VisibleOnScreenNotifier3D] covering the tentacle reach to gate offscreen updates.
+func _setup_screen_notifier() -> void:
+	_screen_notifier = VisibleOnScreenNotifier3D.new()
+	_screen_notifier.name = "TentacleScreenNotifier"
+	var reach_pad: float = max_reach + 0.75
+	_screen_notifier.aabb = AABB(
+		Vector3(-reach_pad, -reach_pad, -reach_pad),
+		Vector3(reach_pad * 2.0, reach_pad * 2.0, reach_pad * 2.0)
+	)
+	add_child(_screen_notifier)
+	Utilities.safe_connect(_screen_notifier.screen_entered, _on_screen_entered)
+	Utilities.safe_connect(_screen_notifier.screen_exited, _on_screen_exited)
+
+
+## Returns whether the dispenser visibility notifier is currently on screen.
+func _is_visible_on_screen() -> bool:
+	return is_instance_valid(_screen_notifier) and _screen_notifier.is_on_screen()
+
+
+## Enables visual processing only while active, not depleted, and visible on screen.
+func _update_tentacle_process_state() -> void:
+	set_process(not _is_depleted and _is_tentacle_active and _is_visible_on_screen())
+
+
+## Refreshes tentacle pose immediately when returning to view and resumes updates if active.
+func _on_screen_entered() -> void:
+	if _is_depleted:
+		set_process(false)
+		return
+
+	if _is_tentacle_active:
+		if is_instance_valid(_nearby_player):
+			_active_weight = maxf(_active_weight, 1.0)
+			_current_target_pos = _nearby_player.global_position + Vector3(0.0, 1.05, 0.0)
+			_update_tentacle_visuals()
+		else:
+			_active_weight = 0.0
+			_organic_phase = 0.0
+			_current_target_pos = _get_rest_tip_world_pos()
+			_is_tentacle_active = false
+			_update_tentacle_visuals()
+
+	_update_tentacle_process_state()
+
+
+## Pauses tentacle visual processing when the dispenser leaves the camera frustum.
+func _on_screen_exited() -> void:
+	_update_tentacle_process_state()
 
 
 ## Instantiates the rigged tentacle tip nozzle at the distal end of the tentacle.
@@ -564,9 +893,14 @@ func _get_rest_tip_world_pos() -> Vector3:
 	return tentacle_pivot.global_position + (b * Vector3(-0.08, 0.64, -0.06))
 
 
-## Rebuilds the tapered organic tentacle and underside suckers along a cubic S-curve.
+## Updates the tapered organic tentacle and underside suckers in place along a cubic S-curve.
 func _update_tentacle_visuals() -> void:
-	if not is_instance_valid(tentacle_pivot) or not is_instance_valid(_conduit_mesh):
+	if (
+		not is_instance_valid(tentacle_pivot)
+		or not is_instance_valid(_conduit_mesh)
+		or _conduit_normal_bytes.is_empty()
+		or _sucker_normal_bytes.is_empty()
+	):
 		return
 
 	var b: Basis = global_transform.basis
@@ -575,6 +909,9 @@ func _update_tentacle_visuals() -> void:
 	var fwd_dir: Vector3 = b.z.normalized()
 
 	var p0: Vector3 = tentacle_pivot.global_position
+	if p0.distance_squared_to(_last_aabb_origin) > 0.01:
+		_update_conduit_custom_aabb(p0)
+
 	var p3: Vector3 = _current_target_pos
 
 	var raw_dist_sq: float = p0.distance_squared_to(p3)
@@ -607,16 +944,31 @@ func _update_tentacle_visuals() -> void:
 
 	var p1: Vector3 = p1_rest.lerp(p1_act, _active_weight)
 	var p2: Vector3 = p2_rest.lerp(p2_act, _active_weight)
+	var d01: Vector3 = p1 - p0
+	var d12: Vector3 = p2 - p1
+	var d23: Vector3 = p3 - p2
 
 	var ring_stride: int = CONDUIT_RADIAL_SEGS + 1
 	var prev_tangent: Vector3 = up_dir
 	var ref_normal: Vector3 = right_dir
 	var binormal: Vector3 = fwd_dir
+	var phase_shift: float = _organic_phase * 2.0
+
+	var n_stride: int = _conduit_normal_stride
+	var encode_oct_normal: bool = n_stride == 4 or n_stride == 8
+	var encode_float_normal: bool = n_stride == 12
+	var n_byte: int = 0
 
 	for r: int in range(CONDUIT_RINGS + 1):
-		var t: float = float(r) / float(CONDUIT_RINGS)
-		var center: Vector3 = _get_cubic_bezier(p0, p1, p2, p3, t)
-		var tangent: Vector3 = _get_cubic_bezier_tangent(p0, p1, p2, p3, t)
+		var center: Vector3 = (
+			(p0 * _conduit_b0[r])
+			+ (p1 * _conduit_b1[r])
+			+ (p2 * _conduit_b2[r])
+			+ (p3 * _conduit_b3[r])
+		)
+		var tangent: Vector3 = (
+			(d01 * _conduit_dt0[r]) + (d12 * _conduit_dt1[r]) + (d23 * _conduit_dt2[r])
+		)
 		if tangent.length_squared() > 0.000001:
 			tangent = tangent.normalized()
 		else:
@@ -635,52 +987,61 @@ func _update_tentacle_visuals() -> void:
 		ref_normal = binormal.cross(tangent).normalized()
 
 		# Smooth organic cephalopod taper + subtle muscular peristalsis ripple
-		var base_r: float = lerpf(TENTACLE_BASE_RADIUS, TENTACLE_TIP_RADIUS, pow(t, 0.82))
-		var muscle_ripple: float = 1.0 + (0.035 * sin(t * TAU * 7.0 - _organic_phase * 2.0))
-		var radius: float = base_r * muscle_ripple
-		var v_coord: float = t * 6.0
+		var muscle_ripple: float = 1.0 + (0.035 * sin(_conduit_ring_ripple_angle[r] - phase_shift))
+		var radius: float = _conduit_ring_base_radius[r] * muscle_ripple
 
 		var base_idx: int = r * ring_stride
 		for s: int in range(ring_stride):
-			var u_coord: float = float(s) / float(CONDUIT_RADIAL_SEGS)
-			var ang: float = u_coord * TAU
-			var ca: float = cos(ang)
-			var sa: float = sin(ang)
-			# Slightly flatten ventral front side (sa > 0) where suction cups sit
-			var ventral_flatten: float = 0.90 if sa > 0.0 else 1.0
 			var radial_dir: Vector3 = (
-				((ref_normal * ca) + (binormal * (sa * ventral_flatten))).normalized()
+				((ref_normal * _conduit_radial_cos[s]) + (binormal * _conduit_radial_sin_flat[s]))
+				. normalized()
 			)
-			_conduit_verts[base_idx + s] = center + (radial_dir * (radius * ventral_flatten))
-			_conduit_normals[base_idx + s] = radial_dir
-			_conduit_uvs[base_idx + s] = Vector2(u_coord, v_coord)
+			_conduit_verts[base_idx + s] = (
+				center + (radial_dir * (radius * _conduit_ventral_flatten[s]))
+			)
+			if encode_oct_normal:
+				var oct: Vector2 = radial_dir.octahedron_encode()
+				_conduit_normal_bytes.encode_u32(
+					n_byte, int(oct.x * 65535.0) | (int(oct.y * 65535.0) << 16)
+				)
+			elif encode_float_normal:
+				_conduit_normal_bytes.encode_float(n_byte, radial_dir.x)
+				_conduit_normal_bytes.encode_float(n_byte + 4, radial_dir.y)
+				_conduit_normal_bytes.encode_float(n_byte + 8, radial_dir.z)
+			n_byte += n_stride
 
 		prev_tangent = tangent
 
 	# Root cap center vertex at r = 0
 	var root_center_idx: int = (CONDUIT_RINGS + 1) * ring_stride
 	_conduit_verts[root_center_idx] = p0
-	_conduit_normals[root_center_idx] = -up_dir
-	_conduit_uvs[root_center_idx] = Vector2(0.5, 0.0)
+	var root_norm: Vector3 = -up_dir
+	if encode_oct_normal:
+		var root_oct: Vector2 = root_norm.octahedron_encode()
+		_conduit_normal_bytes.encode_u32(
+			n_byte, int(root_oct.x * 65535.0) | (int(root_oct.y * 65535.0) << 16)
+		)
+	elif encode_float_normal:
+		_conduit_normal_bytes.encode_float(n_byte, root_norm.x)
+		_conduit_normal_bytes.encode_float(n_byte + 4, root_norm.y)
+		_conduit_normal_bytes.encode_float(n_byte + 8, root_norm.z)
 
 	# Populate Surface 1: paired rows of fleshy suction cups along ventral curve
-	_update_sucker_geometry(p0, p1, p2, p3, up_dir, fwd_dir)
+	_update_sucker_geometry(p0, p1, p2, p3, d01, d12, d23, up_dir, fwd_dir)
 
-	_conduit_arrays[Mesh.ARRAY_VERTEX] = _conduit_verts
-	_conduit_arrays[Mesh.ARRAY_NORMAL] = _conduit_normals
-	_conduit_arrays[Mesh.ARRAY_TEX_UV] = _conduit_uvs
-	_conduit_arrays[Mesh.ARRAY_INDEX] = _conduit_indices
-
-	_sucker_arrays[Mesh.ARRAY_VERTEX] = _sucker_verts
-	_sucker_arrays[Mesh.ARRAY_NORMAL] = _sucker_normals
-	_sucker_arrays[Mesh.ARRAY_TEX_UV] = _sucker_uvs
-	_sucker_arrays[Mesh.ARRAY_INDEX] = _sucker_indices
-
-	_conduit_mesh.clear_surfaces()
-	_conduit_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _conduit_arrays)
-	_conduit_mesh.surface_set_material(0, OCTOPUS_MAT)
-	_conduit_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _sucker_arrays)
-	_conduit_mesh.surface_set_material(1, _sucker_material)
+	RenderingServer.mesh_surface_update_vertex_region(
+		_conduit_mesh_rid, 0, _conduit_vertex_offset, _conduit_verts.to_byte_array()
+	)
+	RenderingServer.mesh_surface_update_vertex_region(
+		_conduit_mesh_rid, 0, _conduit_normal_offset, _conduit_normal_bytes
+	)
+	RenderingServer.mesh_surface_update_vertex_region(
+		_conduit_mesh_rid, 1, _sucker_vertex_offset, _sucker_verts.to_byte_array()
+	)
+	RenderingServer.mesh_surface_update_vertex_region(
+		_conduit_mesh_rid, 1, _sucker_normal_offset, _sucker_normal_bytes
+	)
+	_tentacle_update_count += 1
 
 	# Orient tip nozzle directly from the final ring's twist-free orthonormal basis (zero spin!)
 	if is_instance_valid(_nozzle_instance):
@@ -688,12 +1049,15 @@ func _update_tentacle_visuals() -> void:
 		_nozzle_instance.global_transform = Transform3D(tip_basis, p3)
 
 
-## Updates pre-allocated 3D suction cup vertices along the tentacle's ventral side.
+## Updates pre-allocated 3D suction cup vertices in place along the tentacle's ventral side.
 func _update_sucker_geometry(
 	p0: Vector3,
 	p1: Vector3,
 	p2: Vector3,
 	p3: Vector3,
+	d01: Vector3,
+	d12: Vector3,
+	d23: Vector3,
 	up_dir: Vector3,
 	fwd_dir: Vector3,
 ) -> void:
@@ -701,10 +1065,20 @@ func _update_sucker_geometry(
 	var prev_tangent: Vector3 = up_dir
 	var ref_normal: Vector3 = up_dir.cross(-fwd_dir).normalized()
 
+	var n_stride: int = _sucker_normal_stride
+	var encode_oct_normal: bool = n_stride == 4 or n_stride == 8
+	var encode_float_normal: bool = n_stride == 12
+
 	for row: int in range(SUCKER_ROWS):
-		var t: float = lerpf(0.06, 0.94, float(row) / float(SUCKER_ROWS - 1))
-		var center: Vector3 = _get_cubic_bezier(p0, p1, p2, p3, t)
-		var tangent: Vector3 = _get_cubic_bezier_tangent(p0, p1, p2, p3, t)
+		var center: Vector3 = (
+			(p0 * _sucker_b0[row])
+			+ (p1 * _sucker_b1[row])
+			+ (p2 * _sucker_b2[row])
+			+ (p3 * _sucker_b3[row])
+		)
+		var tangent: Vector3 = (
+			(d01 * _sucker_dt0[row]) + (d12 * _sucker_dt1[row]) + (d23 * _sucker_dt2[row])
+		)
 		if tangent.length_squared() > 0.000001:
 			tangent = tangent.normalized()
 		else:
@@ -721,9 +1095,10 @@ func _update_sucker_geometry(
 		ref_normal = binormal.cross(tangent).normalized()
 		prev_tangent = tangent
 
-		var body_r: float = lerpf(TENTACLE_BASE_RADIUS, TENTACLE_TIP_RADIUS, pow(t, 0.82)) * 0.90
-		var cup_r: float = body_r * 0.38
-		var cup_h: float = cup_r * 0.72
+		var body_r: float = _sucker_row_body_r[row]
+		var cup_r: float = _sucker_row_cup_r[row]
+		var cup_h: float = _sucker_row_cup_h[row]
+		var stalk_r: float = cup_r * 0.78
 
 		for side_idx: int in range(2):
 			var side_sign: float = -1.0 if side_idx == 0 else 1.0
@@ -740,22 +1115,51 @@ func _update_sucker_geometry(
 			var v_axis: Vector3 = cup_axis.cross(u_axis).normalized()
 			var root_pos: Vector3 = center + (cup_axis * (body_r * 0.92))
 			var rim_center: Vector3 = root_pos + (cup_axis * cup_h)
+			var cup_axis_bias: Vector3 = cup_axis * 0.35
 
+			var base_n_byte: int = v_base * n_stride
+			var rim_n_byte: int = rim_base * n_stride
 			for s: int in range(SUCKER_RADIAL_SEGS):
-				var ang: float = (float(s) / float(SUCKER_RADIAL_SEGS)) * TAU
-				var ring_dir: Vector3 = (u_axis * cos(ang)) + (v_axis * sin(ang))
-				_sucker_verts[v_base + s] = root_pos + (ring_dir * (cup_r * 0.78))
-				_sucker_normals[v_base + s] = (ring_dir + (cup_axis * 0.35)).normalized()
-				_sucker_uvs[v_base + s] = Vector2(float(s) / float(SUCKER_RADIAL_SEGS), 0.0)
-
+				var ring_dir: Vector3 = (
+					(u_axis * _sucker_radial_cos[s]) + (v_axis * _sucker_radial_sin[s])
+				)
+				_sucker_verts[v_base + s] = root_pos + (ring_dir * stalk_r)
 				_sucker_verts[rim_base + s] = rim_center + (ring_dir * cup_r)
-				_sucker_normals[rim_base + s] = (cup_axis + (ring_dir * 0.55)).normalized()
-				_sucker_uvs[rim_base + s] = Vector2(float(s) / float(SUCKER_RADIAL_SEGS), 1.0)
+
+				var base_norm: Vector3 = (ring_dir + cup_axis_bias).normalized()
+				var rim_norm: Vector3 = (cup_axis + (ring_dir * 0.55)).normalized()
+				if encode_oct_normal:
+					var base_oct: Vector2 = base_norm.octahedron_encode()
+					_sucker_normal_bytes.encode_u32(
+						base_n_byte, int(base_oct.x * 65535.0) | (int(base_oct.y * 65535.0) << 16)
+					)
+					var rim_oct: Vector2 = rim_norm.octahedron_encode()
+					_sucker_normal_bytes.encode_u32(
+						rim_n_byte, int(rim_oct.x * 65535.0) | (int(rim_oct.y * 65535.0) << 16)
+					)
+				elif encode_float_normal:
+					_sucker_normal_bytes.encode_float(base_n_byte, base_norm.x)
+					_sucker_normal_bytes.encode_float(base_n_byte + 4, base_norm.y)
+					_sucker_normal_bytes.encode_float(base_n_byte + 8, base_norm.z)
+					_sucker_normal_bytes.encode_float(rim_n_byte, rim_norm.x)
+					_sucker_normal_bytes.encode_float(rim_n_byte + 4, rim_norm.y)
+					_sucker_normal_bytes.encode_float(rim_n_byte + 8, rim_norm.z)
+				base_n_byte += n_stride
+				rim_n_byte += n_stride
 
 			# Deeply recessed suction cavity center with inverted normal for dark hollow shading
 			_sucker_verts[cup_center_idx] = root_pos - (cup_axis * (cup_h * 0.25))
-			_sucker_normals[cup_center_idx] = -cup_axis
-			_sucker_uvs[cup_center_idx] = Vector2(0.5, 0.5)
+			var cavity_norm: Vector3 = -cup_axis
+			var cavity_n_byte: int = cup_center_idx * n_stride
+			if encode_oct_normal:
+				var cavity_oct: Vector2 = cavity_norm.octahedron_encode()
+				_sucker_normal_bytes.encode_u32(
+					cavity_n_byte, int(cavity_oct.x * 65535.0) | (int(cavity_oct.y * 65535.0) << 16)
+				)
+			elif encode_float_normal:
+				_sucker_normal_bytes.encode_float(cavity_n_byte, cavity_norm.x)
+				_sucker_normal_bytes.encode_float(cavity_n_byte + 4, cavity_norm.y)
+				_sucker_normal_bytes.encode_float(cavity_n_byte + 8, cavity_norm.z)
 
 
 ## Computes point along cubic bezier curve for normalized time t in [0..1].
@@ -859,6 +1263,8 @@ func _on_dispenser_depleted() -> void:
 	_is_depleted = true
 	_nearby_player = null
 	_active_weight = 0.0
+	_is_tentacle_active = false
+	set_process(false)
 	set_physics_process(false)
 	print("HealthDispenser: Reservoir empty! Closing shutters -> ", DEPLETED_TEXT)
 
@@ -897,7 +1303,8 @@ func _on_body_entered(body: Node3D) -> void:
 		print("HealthDispenser: _on_body_entered() - Player detected.")
 		_nearby_player = character
 		_connect_player_health(_nearby_player)
-		set_physics_process(true)
+		_is_tentacle_active = true
+		_update_tentacle_process_state()
 
 
 ## Cleans up references and returns tentacle to S-curve rest when player exits.
