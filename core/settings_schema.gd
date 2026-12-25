@@ -47,6 +47,9 @@ const KEY_INVERT_Y: String = "invert_y"
 ## Key for mouse look sensitivity (canonical section: Controls).
 const KEY_MOUSE_SENSITIVITY: String = "mouse_sensitivity"
 
+## Sentinel string persisted under [constant SECTION_CONTROLS] for intentionally unbound actions.
+const KEYBIND_UNBOUND_SENTINEL: String = "__UNBOUND__"
+
 ## Key for reducing camera motion and headbob (canonical section: Accessibility).
 const KEY_REDUCE_MOTION: String = "reduce_motion"
 
