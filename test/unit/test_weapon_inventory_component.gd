@@ -319,3 +319,218 @@ func test_weapon_next_and_prev_default_actions() -> void:
 
 	assert_true(next_has_wheel_down, "weapon_next should default to MOUSE_BUTTON_WHEEL_DOWN.")
 	assert_true(prev_has_wheel_up, "weapon_prev should default to MOUSE_BUTTON_WHEEL_UP.")
+
+
+## Subclass counting `_process()` and `is_weapon_cycling_blocked()` calls for regression tests.
+class InstrumentedInventory:
+	extends WeaponInventoryComponent
+
+	var process_calls: int = 0
+	var block_check_calls: int = 0
+
+	func _process(delta: float) -> void:
+		process_calls += 1
+		super._process(delta)
+
+	func is_weapon_cycling_blocked() -> bool:
+		block_check_calls += 1
+		return super.is_weapon_cycling_blocked()
+
+
+## Mock system menu node exposing pause, menu, and flight flags.
+class MockSystemMenuNode:
+	extends Node
+
+	var is_paused: bool = false
+	var is_menu_open: bool = false
+	var flying: bool = false
+
+
+## Mock player ancestor holding a `system_menu` property.
+class MockPlayerAncestor:
+	extends Node3D
+
+	var system_menu: Node = null
+
+
+## Verifies `_process()` is disabled after `_ready()` and only enabled while a preview is pending.
+func test_idle_processing_disabled_and_toggled_for_preview_only() -> void:
+	assert_false(
+		inventory.is_processing(),
+		"WeaponInventoryComponent must disable _process() after _ready() when idle."
+	)
+
+	inventory.fast_weapon_switch = false
+	inventory.register_weapon(mock_weapon_1)
+	inventory.register_weapon(mock_weapon_2)
+	inventory.select_slot(0)
+	assert_false(inventory.is_processing(), "Selecting a slot must keep _process() disabled.")
+
+	inventory.select_next_weapon()
+	assert_eq(inventory.pending_slot_index, 1, "Pending preview slot should be active.")
+	assert_true(
+		inventory.is_processing(), "Starting a pending preview must enable _process() for timeout."
+	)
+
+	assert_true(inventory.cancel_pending_slot(), "Cancel should clear active preview.")
+	assert_false(inventory.is_processing(), "Cancelling preview must disable _process().")
+
+	inventory.set_pending_slot(1)
+	assert_true(inventory.is_processing(), "set_pending_slot() must enable _process().")
+	assert_true(inventory.confirm_pending_slot(), "Confirm should equip pending slot.")
+	assert_false(inventory.is_processing(), "Confirming preview must disable _process().")
+
+	inventory.set_pending_slot(0)
+	assert_true(inventory.is_processing(), "Preview must re-enable _process().")
+	inventory.select_slot(0)
+	assert_false(
+		inventory.is_processing(), "Silent preview clear via select_slot() must disable _process()."
+	)
+
+	inventory.set_pending_slot(1)
+	assert_true(inventory.is_processing(), "Preview must enable _process() before timeout.")
+	inventory._process(WeaponInventoryComponent.PENDING_PREVIEW_TIMEOUT + 0.1)
+	assert_false(inventory.is_processing(), "Preview timeout must disable _process().")
+
+
+## Verifies idle frames run zero `_process()` and `is_weapon_cycling_blocked()` calls.
+func test_idle_frames_skip_process_and_block_checks() -> void:
+	var mock_player: MockPlayerAncestor = MockPlayerAncestor.new()
+	mock_player.add_to_group(&"player")
+	var components: Node = Node.new()
+	mock_player.add_child(components)
+
+	var instrumented: InstrumentedInventory = InstrumentedInventory.new()
+	components.add_child(instrumented)
+	add_child_autofree(mock_player)
+
+	assert_false(
+		instrumented.is_processing(), "Instrumented inventory must be idle after _ready()."
+	)
+
+	for _i: int in range(5):
+		await get_tree().process_frame
+
+	GestureInputManager.action_triggered.emit("jump", "single_tap")
+	GestureInputManager.action_triggered.emit("interact", "single_tap")
+
+	assert_eq(instrumented.process_calls, 0, "Idle frames must execute zero _process() callbacks.")
+	assert_eq(
+		instrumented.block_check_calls,
+		0,
+		"Idle frames and non-weapon actions must execute zero is_weapon_cycling_blocked() calls."
+	)
+
+	GestureInputManager.action_triggered.emit("weapon_next", "single_tap")
+	assert_eq(
+		instrumented.block_check_calls,
+		1,
+		"Weapon action must evaluate is_weapon_cycling_blocked() exactly once."
+	)
+
+
+## Verifies GestureInputManager triggers switch/preview weapons and consume buffered actions.
+func test_gesture_action_triggered_switches_weapons_and_respects_modal_guards() -> void:
+	inventory.fast_weapon_switch = true
+	inventory.register_weapon(mock_weapon_1)
+	inventory.register_weapon(mock_weapon_2)
+	inventory.select_slot(0)
+
+	GestureInputManager._dispatch_action(&"weapon_slot_2", "single_tap")
+	assert_eq(inventory.current_slot_index, 1, "weapon_slot_2 gesture must equip slot 2.")
+	assert_false(
+		GestureInputManager._input_buffer.has(&"weapon_slot_2"),
+		"Handled weapon_slot_2 action must be consumed from GestureInputManager buffer."
+	)
+
+	GestureInputManager._dispatch_action(&"last_weapon", "single_tap")
+	assert_eq(inventory.current_slot_index, 0, "last_weapon gesture must swap back to slot 1.")
+	assert_false(
+		GestureInputManager._input_buffer.has(&"last_weapon"),
+		"Handled last_weapon action must be consumed from GestureInputManager buffer."
+	)
+
+	GestureInputManager._dispatch_action(&"weapon_next", "single_tap")
+	assert_eq(inventory.current_slot_index, 1, "weapon_next gesture must cycle to slot 2.")
+	assert_false(
+		GestureInputManager._input_buffer.has(&"weapon_next"),
+		"Handled weapon_next action must be consumed from GestureInputManager buffer."
+	)
+
+	GestureInputManager._dispatch_action(&"weapon_prev", "single_tap")
+	assert_eq(inventory.current_slot_index, 0, "weapon_prev gesture must cycle back to slot 1.")
+	assert_false(
+		GestureInputManager._input_buffer.has(&"weapon_prev"),
+		"Handled weapon_prev action must be consumed from GestureInputManager buffer."
+	)
+
+	Events.note_opened.emit("Modal guard test")
+	GestureInputManager._dispatch_action(&"weapon_slot_2", "single_tap")
+	GestureInputManager._dispatch_action(&"weapon_next", "single_tap")
+	assert_eq(
+		inventory.current_slot_index,
+		0,
+		"Active modal guard must block weapon switching via gesture actions."
+	)
+	assert_false(
+		GestureInputManager._input_buffer.has(&"weapon_slot_2"),
+		"Blocked weapon_slot_2 action must still be consumed cleanly."
+	)
+	assert_false(
+		GestureInputManager._input_buffer.has(&"weapon_next"),
+		"Blocked weapon_next action must still be consumed cleanly."
+	)
+	Events.note_closed.emit()
+
+	inventory.fast_weapon_switch = false
+	GestureInputManager._dispatch_action(&"weapon_next", "single_tap")
+	assert_eq(inventory.pending_slot_index, 1, "weapon_next with fast switch off must preview.")
+	assert_true(inventory.is_processing(), "Preview started via gesture must enable _process().")
+	inventory.cancel_pending_slot()
+	assert_false(inventory.is_processing(), "Cancelling preview must disable _process().")
+
+
+## Verifies cached player and system_menu references preserve modal blocking rules.
+func test_cached_player_system_menu_blocks_weapon_cycling() -> void:
+	var mock_menu: MockSystemMenuNode = MockSystemMenuNode.new()
+	var mock_player: MockPlayerAncestor = MockPlayerAncestor.new()
+	mock_player.add_to_group(&"player")
+	mock_player.system_menu = mock_menu
+	mock_player.add_child(mock_menu)
+
+	var components: Node = Node.new()
+	mock_player.add_child(components)
+	var player_inventory: WeaponInventoryComponent = WeaponInventoryComponent.new()
+	components.add_child(player_inventory)
+	add_child_autofree(mock_player)
+
+	assert_false(
+		player_inventory.is_weapon_cycling_blocked(),
+		"Cycling should be allowed when system_menu flags are all false."
+	)
+
+	mock_menu.is_paused = true
+	assert_true(
+		player_inventory.is_weapon_cycling_blocked(),
+		"Cached system_menu.is_paused must block weapon cycling."
+	)
+	mock_menu.is_paused = false
+
+	mock_menu.is_menu_open = true
+	assert_true(
+		player_inventory.is_weapon_cycling_blocked(),
+		"Cached system_menu.is_menu_open must block weapon cycling."
+	)
+	mock_menu.is_menu_open = false
+
+	mock_menu.flying = true
+	assert_true(
+		player_inventory.is_weapon_cycling_blocked(),
+		"Cached system_menu.flying must block weapon cycling."
+	)
+	mock_menu.flying = false
+
+	assert_false(
+		player_inventory.is_weapon_cycling_blocked(),
+		"Cycling should resume once system_menu flags clear."
+	)
