@@ -567,3 +567,69 @@ func test_quicksave_recency_selection() -> void:
 		SaveManager.QUICKSAVE_ID,
 		"DeathScreen._select_most_recent_save must select the newer on-disk quicksave."
 	)
+
+
+## Verifies ui_cancel is consumed across all active DeathScreen phases so pause never opens.
+func test_ui_cancel_consumed_across_all_active_death_screen_phases() -> void:
+	var saved_mouse_mode: Input.MouseMode = Input.mouse_mode
+	var screen: DeathScreen = _create_death_screen()
+
+	var menu_controller: SystemMenuController = SystemMenuController.new()
+	var stub_menu: CanvasLayer = CanvasLayer.new()
+	stub_menu.hide()
+	add_child_autofree(stub_menu)
+	menu_controller.menu_instance = stub_menu
+	add_child_autofree(menu_controller)
+
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.physical_keycode = KEY_ESCAPE
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+
+	var cancel_action_ev: InputEventAction = InputEventAction.new()
+	cancel_action_ev.action = &"ui_cancel"
+	cancel_action_ev.pressed = true
+
+	# Phase 1: Unskippable intro.
+	screen.play_death_sequence(DeathScreen.DeathState.WALKING)
+	get_viewport().push_input(esc_ev)
+	assert_false(screen.recovery_menu.visible, "Unskippable intro must not skip on Escape.")
+	assert_false(
+		menu_controller.is_paused, "Escape during unskippable death intro must not open pause menu."
+	)
+	assert_false(get_tree().paused, "Tree must stay unpaused during unskippable death intro.")
+
+	get_viewport().push_input(cancel_action_ev)
+	assert_false(
+		menu_controller.is_paused,
+		"ui_cancel action during unskippable death intro must not open pause menu."
+	)
+
+	# Phase 2: Recovery menu shown.
+	screen.call(&"_show_recovery_menu")
+	assert_true(screen.recovery_menu.visible, "Recovery menu should be visible.")
+	get_viewport().push_input(esc_ev)
+	assert_false(menu_controller.is_paused, "Escape on recovery menu must not open pause menu.")
+	get_viewport().push_input(cancel_action_ev)
+	assert_false(
+		menu_controller.is_paused, "ui_cancel action on recovery menu must not open pause menu."
+	)
+
+	# Phase 3: Recovery transition started.
+	screen.call(&"_prepare_for_recovery_transition")
+	get_viewport().push_input(esc_ev)
+	assert_false(
+		menu_controller.is_paused,
+		"Escape during death recovery transition must not open pause menu."
+	)
+
+	# Inactive: After DeathScreen hides, normal pause via ui_cancel must work again.
+	screen.call(&"_hide_death_screen")
+	get_viewport().push_input(esc_ev)
+	assert_true(
+		menu_controller.is_paused, "Escape must open pause menu again once DeathScreen is inactive."
+	)
+	get_viewport().push_input(esc_ev)
+	assert_false(menu_controller.is_paused, "Second Escape must close pause menu.")
+	assert_false(get_tree().paused, "Tree must be unpaused at end of test.")
+	Input.mouse_mode = saved_mouse_mode

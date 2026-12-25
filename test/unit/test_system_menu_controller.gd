@@ -147,3 +147,36 @@ func test_noclip_sprint_velocity_scaling() -> void:
 
 	Input.action_release(&"sprint")
 	Input.action_release(&"forward")
+
+
+func test_ui_cancel_blocked_when_player_is_dead() -> void:
+	print("TestSystemMenuController: test_ui_cancel_blocked_when_player_is_dead() running.")
+	var player: Player = Player.new()
+	player.is_dead = true
+	autofree(player)
+	controller.set("player_body", player)
+
+	var cancel_event: InputEventAction = InputEventAction.new()
+	cancel_event.action = &"ui_cancel"
+	cancel_event.pressed = true
+
+	controller.call("_unhandled_input", cancel_event)
+	assert_false(
+		bool(controller.get("is_paused")),
+		"ui_cancel must not open pause menu while player is dead."
+	)
+	assert_false(get_tree().paused, "Scene tree must remain unpaused while player is dead.")
+
+	player.is_dead = false
+	controller.call("_unhandled_input", cancel_event)
+	assert_true(
+		bool(controller.get("is_paused")), "ui_cancel must open pause menu when player is alive."
+	)
+	assert_true(get_tree().paused, "Scene tree must pause when player is alive.")
+
+	controller.call("_unhandled_input", cancel_event)
+	assert_false(
+		bool(controller.get("is_paused")),
+		"Second ui_cancel must resume gameplay when player is alive."
+	)
+	assert_false(get_tree().paused, "Scene tree must unpause on second ui_cancel.")
