@@ -20,6 +20,7 @@ var _shortcuts: MolotokShortcuts = null
 var _viewport_ctrl: MolotokViewportController = null
 var _shortcuts_dialog: AcceptDialog = null
 var _pending_export_node: Node = null
+var _last_perspective_camera: Camera3D = null
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _work_plane: Transform3D = Transform3D.IDENTITY
 var _sync_snap_enabled: bool = true
@@ -92,6 +93,7 @@ func _enter_tree() -> void:
 	_dock.save_prefab_overwrite_confirmed.connect(_on_save_prefab_overwrite_confirmed)
 	_dock.save_prefab_overwrite_canceled.connect(_on_save_prefab_overwrite_canceled)
 	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
+	_dock.play_from_camera_requested.connect(_on_play_from_camera_requested)
 
 	_tool_rail.tool_selected.connect(_on_tool_rail_selected)
 	_tool_rail.convert_to_brush_requested.connect(_on_convert_to_brush_requested)
@@ -175,6 +177,7 @@ func _exit_tree() -> void:
 		_gizmo_plugin = null
 
 	_pending_export_node = null
+	_last_perspective_camera = null
 	_shortcuts = null
 
 
@@ -185,6 +188,12 @@ func _handles(_object: Object) -> bool:
 
 ## Routes 3D viewport input through ViewportController, shortcuts, Placer, and BrushTool.
 func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
+	if (
+		is_instance_valid(viewport_camera)
+		and viewport_camera.projection == Camera3D.PROJECTION_PERSPECTIVE
+	):
+		_last_perspective_camera = viewport_camera
+
 	if is_instance_valid(_viewport_ctrl):
 		var has_active_drag: bool = (
 			(is_instance_valid(_brush_tool) and _brush_tool.is_any_drag_active())
@@ -377,6 +386,9 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _shortcuts.matches_event(&"reset_work_plane", key_event):
 		_reset_work_plane()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _shortcuts.matches_event(&"play_from_camera", key_event):
+		_on_play_from_camera_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
@@ -925,6 +937,50 @@ func _on_shortcuts_dialog_requested() -> void:
 	elif is_instance_valid(_dock):
 		_dock.add_child(_shortcuts_dialog)
 	_shortcuts_dialog.popup_centered()
+
+
+## Resolves the active perspective 3D editor camera, ignoring orthogonal 4-view cameras.
+func _resolve_playtest_camera() -> Camera3D:
+	if (
+		is_instance_valid(_last_perspective_camera)
+		and _last_perspective_camera.projection == Camera3D.PROJECTION_PERSPECTIVE
+	):
+		return _last_perspective_camera
+	for vp_idx: int in range(4):
+		var vp: SubViewport = EditorInterface.get_editor_viewport_3d(vp_idx)
+		if is_instance_valid(vp):
+			var cam: Camera3D = vp.get_camera_3d()
+			if is_instance_valid(cam) and cam.projection == Camera3D.PROJECTION_PERSPECTIVE:
+				return cam
+	return null
+
+
+## Writes a transient spawn request for the 3D perspective camera and plays the current scene.
+func _on_play_from_camera_requested() -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root) or edited_root.scene_file_path.strip_edges().is_empty():
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Save the scene before using Play from Camera")
+		return
+	var cam: Camera3D = _resolve_playtest_camera()
+	if not is_instance_valid(cam):
+		if is_instance_valid(_dock):
+			_dock.set_status_message("No perspective 3D camera available")
+		return
+	var spawn_pos: Vector3 = cam.global_position
+	var euler: Vector3 = cam.global_transform.basis.orthonormalized().get_euler(EULER_ORDER_YXZ)
+	var spawn_yaw: float = euler.y
+	var spawn_pitch: float = clampf(euler.x, deg_to_rad(-89.0), deg_to_rad(89.0))
+	var wrote: bool = MolotokPlaytestRequest.write(
+		edited_root.scene_file_path, spawn_pos, spawn_yaw, spawn_pitch
+	)
+	if not wrote:
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Failed to write playtest spawn request")
+		return
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Playing from camera...")
+	EditorInterface.play_current_scene()
 
 
 func _on_shortcuts_changed() -> void:

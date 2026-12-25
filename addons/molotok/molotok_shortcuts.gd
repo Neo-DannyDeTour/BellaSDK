@@ -30,6 +30,7 @@ const ACTION_ORDER: Array[StringName] = [
 	&"drop_to_floor",
 	&"pick_work_plane",
 	&"reset_work_plane",
+	&"play_from_camera",
 ]
 
 ## Default configuration file path for persisted shortcut bindings.
@@ -313,6 +314,14 @@ func reset_defaults() -> void:
 			"ctrl": false,
 			"shift": true,
 			"alt": true,
+		},
+		&"play_from_camera":
+		{
+			"label": "Play from Camera",
+			"keycode": int(KEY_F9),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
 		},
 	}
 
