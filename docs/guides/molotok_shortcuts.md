@@ -47,7 +47,7 @@ Complete reference for all **23 default keyboard shortcuts** defined in `addons/
 | `apply_material` | Apply Material | `Shift+T` | Apply the active Molotok material to selected faces |
 | `toggle_texture_lock` | Toggle Texture Lock | `Shift+L` | Lock or unlock UV coordinates when moving brush geometry |
 | `save_prefab` | Save Selection as Prefab | `Ctrl+Shift+P` | Export the current selection to `res://prefabs/custom/` |
-| `drop_to_floor` | Drop to Floor | `Ctrl+Numpad 1` | Drop selected nodes down onto the nearest floor surface below |
+| `drop_to_floor` | Drop to Floor | `Ctrl+Shift+D` | Drop selected nodes down onto the nearest floor surface below |
 
 ---
 

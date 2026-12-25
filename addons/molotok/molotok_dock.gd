@@ -12,7 +12,7 @@ signal grid_step_changed(step: float)
 ## Emitted when the user toggles Godot translate snap synchronization.
 signal sync_snap_toggled(enabled: bool)
 
-## Emitted when the user toggles surface-normal alignment during prefab placement.
+## Emitted when the user toggles surface-normal alignment for floor drops.
 signal align_normal_toggled(enabled: bool)
 
 ## Emitted when the user clicks Drop to Floor in the dock toolbar.
@@ -144,6 +144,9 @@ var _ortho_mode_option: OptionButton = null
 var _save_prefab_btn: Button = null
 var _shortcuts_btn: Button = null
 var _refresh_btn: Button = null
+var _more_btn: Button = null
+var _more_popup: PopupPanel = null
+var _thumb_size_label: Label = null
 var _status_label: Label = null
 
 var _tool_options_bar: PanelContainer = null
@@ -230,6 +233,12 @@ func _exit_tree() -> void:
 	if is_instance_valid(_save_dialog):
 		_save_dialog.queue_free()
 		_save_dialog = null
+	if is_instance_valid(_overwrite_dialog):
+		_overwrite_dialog.queue_free()
+		_overwrite_dialog = null
+	if is_instance_valid(_more_popup):
+		_more_popup.queue_free()
+		_more_popup = null
 
 
 ## Syncs the grid step dropdown UI to [param step] without emitting change signals.
@@ -538,17 +547,18 @@ func open_overwrite_prefab_dialog(prefab_name: String, target_path: String) -> v
 	_overwrite_dialog.popup_centered()
 
 
-## Constructs the streamlined top toolbar with prefab filters, grid, 4-view, and shading controls.
+## Constructs the grouped top toolbar with VSeparator dividers and a compact More overflow menu.
 func _build_toolbar() -> void:
 	_toolbar = HFlowContainer.new()
 	_toolbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_toolbar)
 
+	var catalog_group: HBoxContainer = _create_toolbar_group()
 	_root_option = OptionButton.new()
 	_root_option.tooltip_text = "Asset Root Folder"
 	_rebuild_root_options(MolotokCatalog.ROOT_ALL)
 	_root_option.item_selected.connect(_on_root_selected)
-	_toolbar.add_child(_root_option)
+	catalog_group.add_child(_root_option)
 
 	_type_option = OptionButton.new()
 	_type_option.tooltip_text = "Filter by Asset Type"
@@ -557,26 +567,29 @@ func _build_toolbar() -> void:
 		_type_option.add_item(type_label, idx)
 	_type_option.select(0)
 	_type_option.item_selected.connect(_on_type_selected)
-	_toolbar.add_child(_type_option)
+	catalog_group.add_child(_type_option)
 
 	_category_option = OptionButton.new()
 	_category_option.tooltip_text = "Filter by Category"
 	_category_option.add_item("All Categories", 0)
 	_category_option.item_selected.connect(_on_category_selected)
-	_toolbar.add_child(_category_option)
+	catalog_group.add_child(_category_option)
 
 	_search_edit = LineEdit.new()
 	_search_edit.placeholder_text = "Filter assets (drag to 3D)..."
 	_search_edit.clear_button_enabled = true
 	_search_edit.custom_minimum_size = Vector2(150.0, 0.0)
 	_search_edit.text_changed.connect(_on_search_changed)
-	_toolbar.add_child(_search_edit)
+	catalog_group.add_child(_search_edit)
 
+	_add_toolbar_separator()
+
+	var grid_group: HBoxContainer = _create_toolbar_group()
 	_grid_dec_btn = Button.new()
 	_grid_dec_btn.text = "["
 	_grid_dec_btn.tooltip_text = "Halve grid snap step ([)"
 	_grid_dec_btn.pressed.connect(_on_grid_dec_pressed)
-	_toolbar.add_child(_grid_dec_btn)
+	grid_group.add_child(_grid_dec_btn)
 
 	_grid_option = OptionButton.new()
 	_grid_option.tooltip_text = "Grid Snap Step"
@@ -585,13 +598,13 @@ func _build_toolbar() -> void:
 		_grid_option.add_item("%sm" % String.num(step_val, 2), idx)
 	_grid_option.select(0)
 	_grid_option.item_selected.connect(_on_grid_option_selected)
-	_toolbar.add_child(_grid_option)
+	grid_group.add_child(_grid_option)
 
 	_grid_inc_btn = Button.new()
 	_grid_inc_btn.text = "]"
 	_grid_inc_btn.tooltip_text = "Double grid snap step (])"
 	_grid_inc_btn.pressed.connect(_on_grid_inc_pressed)
-	_toolbar.add_child(_grid_inc_btn)
+	grid_group.add_child(_grid_inc_btn)
 
 	_sync_snap_check = CheckBox.new()
 	_sync_snap_check.text = "Sync Snap"
@@ -599,11 +612,14 @@ func _build_toolbar() -> void:
 	_sync_snap_check.button_pressed = true
 	_sync_snap_check.tooltip_text = "Sync Godot 3D translate snap"
 	_sync_snap_check.toggled.connect(_on_sync_snap_toggled)
-	_toolbar.add_child(_sync_snap_check)
+	grid_group.add_child(_sync_snap_check)
 
+	_add_toolbar_separator()
+
+	var material_group: HBoxContainer = _create_toolbar_group()
 	var mat_lbl: Label = Label.new()
 	mat_lbl.text = "Mat:"
-	_toolbar.add_child(mat_lbl)
+	material_group.add_child(mat_lbl)
 
 	if Engine.is_editor_hint():
 		_active_material_picker = EditorResourcePicker.new()
@@ -612,14 +628,14 @@ func _build_toolbar() -> void:
 		_active_material_picker.custom_minimum_size = Vector2(140.0, 0.0)
 		_active_material_picker.tooltip_text = "Active Material (Shift+T apply, Shift+RMB pick)"
 		_active_material_picker.resource_changed.connect(_on_active_material_picker_changed)
-		_toolbar.add_child(_active_material_picker)
+		material_group.add_child(_active_material_picker)
 
 	_texture_lock_check = CheckBox.new()
 	_texture_lock_check.text = "Texture Lock"
 	_texture_lock_check.button_pressed = _texture_lock_checked
 	_texture_lock_check.tooltip_text = "Lock face UVs during geometry drags (Shift+L)"
 	_texture_lock_check.toggled.connect(_on_texture_lock_toggled)
-	_toolbar.add_child(_texture_lock_check)
+	material_group.add_child(_texture_lock_check)
 
 	_show_tool_faces_check = CheckBox.new()
 	_show_tool_faces_check.text = "Show Tool Faces"
@@ -628,45 +644,34 @@ func _build_toolbar() -> void:
 		"Show or hide editor preview meshes for Nodraw, " + "Shadow Blocker, and Player Clip faces"
 	)
 	_show_tool_faces_check.toggled.connect(_on_show_tool_faces_toggled)
-	_toolbar.add_child(_show_tool_faces_check)
+	material_group.add_child(_show_tool_faces_check)
 
+	_add_toolbar_separator()
+
+	var placement_group: HBoxContainer = _create_toolbar_group()
 	_align_normal_check = CheckBox.new()
 	_align_normal_check.text = "Align Normal"
 	_align_normal_check.button_pressed = false
-	_align_normal_check.tooltip_text = "Align placed prefabs to hit surface normal"
+	_align_normal_check.tooltip_text = "Align nodes to the hit surface normal when dropping to floor"
 	_align_normal_check.toggled.connect(_on_align_normal_toggled)
-	_toolbar.add_child(_align_normal_check)
+	placement_group.add_child(_align_normal_check)
 
 	_drop_to_floor_btn = Button.new()
 	_drop_to_floor_btn.text = "Drop to Floor"
-	_drop_to_floor_btn.tooltip_text = "Drop selected nodes to floor below (Ctrl+Numpad 1)"
+	_drop_to_floor_btn.tooltip_text = "Drop selected nodes to floor below (Ctrl+Shift+D)"
 	_drop_to_floor_btn.pressed.connect(_on_drop_to_floor_pressed)
-	_toolbar.add_child(_drop_to_floor_btn)
+	placement_group.add_child(_drop_to_floor_btn)
 
-	_thumb_slider = HSlider.new()
-	_thumb_slider.min_value = float(THUMB_MIN_PX)
-	_thumb_slider.max_value = float(THUMB_MAX_PX)
-	_thumb_slider.step = float(THUMB_STEP_PX)
-	_thumb_slider.value = float(THUMB_DEFAULT_PX)
-	_thumb_slider.custom_minimum_size = Vector2(88.0, 0.0)
-	_thumb_slider.tooltip_text = "Thumbnail Size"
-	_thumb_slider.value_changed.connect(_on_thumb_size_changed)
-	_toolbar.add_child(_thumb_slider)
+	_add_toolbar_separator()
 
+	var viewport_group: HBoxContainer = _create_toolbar_group()
 	_four_view_check = CheckBox.new()
 	_four_view_check.text = "4 Viewports"
 	_four_view_check.icon = _get_editor_icon(&"Panels4")
 	_four_view_check.button_pressed = false
 	_four_view_check.tooltip_text = "Toggle Hammer 4-Viewport Layout"
 	_four_view_check.toggled.connect(_on_four_view_toggled)
-	_toolbar.add_child(_four_view_check)
-
-	_reset_ortho_btn = Button.new()
-	_reset_ortho_btn.text = "Reset Ortho"
-	_reset_ortho_btn.icon = _get_editor_icon(&"RotateLeft")
-	_reset_ortho_btn.tooltip_text = "Re-snap Top/Front/Right Orthogonal views & lock roll"
-	_reset_ortho_btn.pressed.connect(_on_reset_ortho_pressed)
-	_toolbar.add_child(_reset_ortho_btn)
+	viewport_group.add_child(_four_view_check)
 
 	_ortho_mode_option = OptionButton.new()
 	_ortho_mode_option.tooltip_text = "Viewport Shading Mode"
@@ -676,32 +681,108 @@ func _build_toolbar() -> void:
 	_ortho_mode_option.add_item("Wireframe", 3)
 	_ortho_mode_option.select(0)
 	_ortho_mode_option.item_selected.connect(_on_ortho_mode_selected)
-	_toolbar.add_child(_ortho_mode_option)
+	viewport_group.add_child(_ortho_mode_option)
 
-	_save_prefab_btn = Button.new()
-	_save_prefab_btn.text = "Save Prefab"
-	_save_prefab_btn.icon = _get_editor_icon(&"Save")
-	_save_prefab_btn.tooltip_text = "Save Selected Brush as Prefab"
-	_save_prefab_btn.pressed.connect(_on_save_prefab_pressed)
-	_toolbar.add_child(_save_prefab_btn)
+	_more_btn = Button.new()
+	_more_btn.text = "More"
+	_more_btn.icon = _get_editor_icon(&"GuiTabMenuHl")
+	_more_btn.tooltip_text = "More tools and thumbnail settings"
+	_more_btn.pressed.connect(_on_more_pressed)
+	viewport_group.add_child(_more_btn)
 
-	_shortcuts_btn = Button.new()
-	_shortcuts_btn.text = "Shortcuts"
-	_shortcuts_btn.icon = _get_editor_icon(&"Shortcut")
-	_shortcuts_btn.tooltip_text = "Configure Molotok Keyboard Shortcuts"
-	_shortcuts_btn.pressed.connect(_on_shortcuts_pressed)
-	_toolbar.add_child(_shortcuts_btn)
+	_build_more_popup()
 
-	_refresh_btn = Button.new()
-	_refresh_btn.text = "Refresh"
-	_refresh_btn.icon = _get_editor_icon(&"Reload")
-	_refresh_btn.tooltip_text = "Rescan prefabs and regenerate thumbnails"
-	_refresh_btn.pressed.connect(_on_refresh_pressed)
-	_toolbar.add_child(_refresh_btn)
+	_add_toolbar_separator()
 
 	_status_label = Label.new()
 	_status_label.text = "Ready (Drag prefab into 3D)"
 	_toolbar.add_child(_status_label)
+
+
+## Creates a horizontal control group container inside the toolbar.
+func _create_toolbar_group() -> HBoxContainer:
+	var group: HBoxContainer = HBoxContainer.new()
+	group.add_theme_constant_override(&"separation", 4)
+	_toolbar.add_child(group)
+	return group
+
+
+## Adds a vertical divider between primary toolbar control groups.
+func _add_toolbar_separator() -> void:
+	var sep: VSeparator = VSeparator.new()
+	sep.custom_minimum_size = Vector2(0.0, 20.0)
+	_toolbar.add_child(sep)
+
+
+## Builds the compact More popup housing secondary utility actions and thumbnail size controls.
+func _build_more_popup() -> void:
+	_more_popup = PopupPanel.new()
+	add_child(_more_popup)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override(&"margin_left", 8)
+	margin.add_theme_constant_override(&"margin_right", 8)
+	margin.add_theme_constant_override(&"margin_top", 6)
+	margin.add_theme_constant_override(&"margin_bottom", 6)
+	_more_popup.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override(&"separation", 4)
+	margin.add_child(vbox)
+
+	_reset_ortho_btn = Button.new()
+	_reset_ortho_btn.text = "Reset Ortho"
+	_reset_ortho_btn.icon = _get_editor_icon(&"RotateLeft")
+	_reset_ortho_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_reset_ortho_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reset_ortho_btn.tooltip_text = "Re-snap Top/Front/Right Orthogonal views & lock roll"
+	_reset_ortho_btn.pressed.connect(_on_reset_ortho_pressed)
+	vbox.add_child(_reset_ortho_btn)
+
+	_save_prefab_btn = Button.new()
+	_save_prefab_btn.text = "Save Prefab"
+	_save_prefab_btn.icon = _get_editor_icon(&"Save")
+	_save_prefab_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_save_prefab_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_save_prefab_btn.tooltip_text = "Save Selected Brush as Prefab"
+	_save_prefab_btn.pressed.connect(_on_save_prefab_pressed)
+	vbox.add_child(_save_prefab_btn)
+
+	_shortcuts_btn = Button.new()
+	_shortcuts_btn.text = "Shortcuts"
+	_shortcuts_btn.icon = _get_editor_icon(&"Shortcut")
+	_shortcuts_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_shortcuts_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shortcuts_btn.tooltip_text = "Configure Molotok Keyboard Shortcuts"
+	_shortcuts_btn.pressed.connect(_on_shortcuts_pressed)
+	vbox.add_child(_shortcuts_btn)
+
+	_refresh_btn = Button.new()
+	_refresh_btn.text = "Refresh"
+	_refresh_btn.icon = _get_editor_icon(&"Reload")
+	_refresh_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_refresh_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_refresh_btn.tooltip_text = "Rescan prefabs and regenerate thumbnails"
+	_refresh_btn.pressed.connect(_on_refresh_pressed)
+	vbox.add_child(_refresh_btn)
+
+	var h_sep: HSeparator = HSeparator.new()
+	vbox.add_child(h_sep)
+
+	_thumb_size_label = Label.new()
+	_thumb_size_label.text = "Thumbnail Size: %dpx" % THUMB_DEFAULT_PX
+	vbox.add_child(_thumb_size_label)
+
+	_thumb_slider = HSlider.new()
+	_thumb_slider.min_value = float(THUMB_MIN_PX)
+	_thumb_slider.max_value = float(THUMB_MAX_PX)
+	_thumb_slider.step = float(THUMB_STEP_PX)
+	_thumb_slider.value = float(THUMB_DEFAULT_PX)
+	_thumb_slider.custom_minimum_size = Vector2(140.0, 0.0)
+	_thumb_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_thumb_slider.tooltip_text = "Thumbnail Size"
+	_thumb_slider.value_changed.connect(_on_thumb_size_changed)
+	vbox.add_child(_thumb_slider)
 
 
 ## Constructs the contextual sub-bar shown only when Clip, Arc, Edge, or Face tool is active.
@@ -1209,10 +1290,33 @@ func _on_thumb_size_changed(value: float) -> void:
 	if not is_instance_valid(_asset_list):
 		return
 	var icon_px: int = clampi(int(value), THUMB_MIN_PX, THUMB_MAX_PX)
+	if is_instance_valid(_thumb_size_label):
+		_thumb_size_label.text = "Thumbnail Size: %dpx" % icon_px
 	_asset_list.fixed_icon_size = Vector2i(icon_px, icon_px)
 	_asset_list.fixed_column_width = icon_px + COLUMN_WIDTH_PAD
 	_last_queued_window = Vector2i(-1, -1)
 	_queue_visible_thumbnails()
+
+
+func _on_more_pressed() -> void:
+	if not is_instance_valid(_more_popup) or not is_instance_valid(_more_btn):
+		return
+	if _more_popup.visible:
+		_more_popup.hide()
+		return
+	var btn_pos: Vector2 = _more_btn.get_screen_position()
+	var btn_size: Vector2 = _more_btn.size
+	_more_popup.position = Vector2i(
+		int(btn_pos.x),
+		int(btn_pos.y + btn_size.y),
+	)
+	_more_popup.reset_size()
+	_more_popup.popup()
+
+
+func _hide_more_popup() -> void:
+	if is_instance_valid(_more_popup) and _more_popup.visible:
+		_more_popup.hide()
 
 
 func _on_four_view_toggled(toggled_on: bool) -> void:
@@ -1221,6 +1325,7 @@ func _on_four_view_toggled(toggled_on: bool) -> void:
 
 
 func _on_reset_ortho_pressed() -> void:
+	_hide_more_popup()
 	reset_ortho_requested.emit()
 
 
@@ -1229,6 +1334,7 @@ func _on_ortho_mode_selected(index: int) -> void:
 
 
 func _on_refresh_pressed() -> void:
+	_hide_more_popup()
 	_refresh_catalog(true)
 
 
@@ -1336,10 +1442,12 @@ func _on_align_uv_pressed() -> void:
 
 
 func _on_save_prefab_pressed() -> void:
+	_hide_more_popup()
 	save_prefab_requested.emit()
 
 
 func _on_shortcuts_pressed() -> void:
+	_hide_more_popup()
 	shortcuts_dialog_requested.emit()
 
 

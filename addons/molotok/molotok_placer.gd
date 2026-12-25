@@ -81,14 +81,14 @@ func is_armed() -> bool:
 	return is_instance_valid(_ghost_root) and is_instance_valid(_armed_packed_scene)
 
 
-## Toggles surface-normal alignment during prefab placement and refreshes any active ghost.
+## Toggles surface-normal alignment for floor drops (and ghost placement) and refreshes any ghost.
 func set_align_to_surface_normal(enabled: bool) -> void:
 	_align_to_surface_normal = enabled
 	if is_armed():
 		_apply_ghost_transform()
 
 
-## Returns true when surface-normal alignment is enabled for prefab placement.
+## Returns true when surface-normal alignment is enabled for floor drops and prefab placement.
 func is_align_to_surface_normal_enabled() -> bool:
 	return _align_to_surface_normal
 
@@ -124,10 +124,12 @@ static func compute_world_aabb(root: Node3D) -> Dictionary:
 
 
 ## Drops selected top-level Node3D instances onto the first surface below under one undo action.
+## When surface-normal alignment is enabled, tilts each node to match the hit surface normal
+## while preserving its local yaw and scale.
 func drop_nodes_to_floor(
 	nodes: Array[Node],
 	world: World3D,
-	undo_redo: EditorUndoRedoManager,
+	undo_redo: Object = null,
 ) -> int:
 	if not is_instance_valid(world):
 		return 0
@@ -171,27 +173,57 @@ func drop_nodes_to_floor(
 		var raw_hit_pos: Variant = hit.get("position", Vector3.ZERO)
 		var hit_pos: Vector3 = raw_hit_pos if raw_hit_pos is Vector3 else Vector3.ZERO
 		var delta_y: float = hit_pos.y - bottom_y
-		var old_pos: Vector3 = node_3d.global_position
+		var old_transform: Transform3D = node_3d.global_transform
+		var old_pos: Vector3 = old_transform.origin
 		var new_pos: Vector3 = Vector3(old_pos.x, old_pos.y + delta_y, old_pos.z)
-		changes.append({"node": node_3d, "old_pos": old_pos, "new_pos": new_pos})
+		var new_basis: Basis = old_transform.basis
+		if _align_to_surface_normal:
+			var raw_hit_normal: Variant = hit.get("normal", Vector3.UP)
+			var hit_normal: Vector3 = raw_hit_normal if raw_hit_normal is Vector3 else Vector3.UP
+			var saved_scale: Vector3 = old_transform.basis.get_scale()
+			var yaw_deg: float = rad_to_deg(old_transform.basis.orthonormalized().get_euler().y)
+			var aligned: Basis = MolotokGridMath.compute_surface_aligned_basis(hit_normal, yaw_deg)
+			new_basis = aligned.scaled_local(saved_scale)
+		var new_transform: Transform3D = Transform3D(new_basis, new_pos)
+		(
+			changes
+			. append(
+				{
+					"node": node_3d,
+					"old_transform": old_transform,
+					"new_transform": new_transform,
+				}
+			)
+		)
 
 	if changes.is_empty():
 		return 0
 
-	if is_instance_valid(undo_redo):
-		undo_redo.create_action("Molotok Drop to Floor")
+	if is_instance_valid(undo_redo) and undo_redo is EditorUndoRedoManager:
+		var editor_ur: EditorUndoRedoManager = undo_redo as EditorUndoRedoManager
+		editor_ur.create_action("Molotok Drop to Floor")
 		for change: Dictionary in changes:
 			var target: Node3D = change["node"] as Node3D
-			var old_pos: Vector3 = change["old_pos"] as Vector3
-			var new_pos: Vector3 = change["new_pos"] as Vector3
-			undo_redo.add_do_property(target, &"global_position", new_pos)
-			undo_redo.add_undo_property(target, &"global_position", old_pos)
-		undo_redo.commit_action()
+			var old_xform: Transform3D = change["old_transform"] as Transform3D
+			var new_xform: Transform3D = change["new_transform"] as Transform3D
+			editor_ur.add_do_property(target, &"global_transform", new_xform)
+			editor_ur.add_undo_property(target, &"global_transform", old_xform)
+		editor_ur.commit_action()
+	elif is_instance_valid(undo_redo) and undo_redo is UndoRedo:
+		var ur: UndoRedo = undo_redo as UndoRedo
+		ur.create_action("Molotok Drop to Floor")
+		for change: Dictionary in changes:
+			var target: Node3D = change["node"] as Node3D
+			var old_xform: Transform3D = change["old_transform"] as Transform3D
+			var new_xform: Transform3D = change["new_transform"] as Transform3D
+			ur.add_do_property(target, &"global_transform", new_xform)
+			ur.add_undo_property(target, &"global_transform", old_xform)
+		ur.commit_action()
 	else:
 		for change: Dictionary in changes:
 			var target: Node3D = change["node"] as Node3D
-			var new_pos: Vector3 = change["new_pos"] as Vector3
-			target.global_position = new_pos
+			var new_xform: Transform3D = change["new_transform"] as Transform3D
+			target.global_transform = new_xform
 
 	return changes.size()
 

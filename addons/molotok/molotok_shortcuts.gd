@@ -293,9 +293,9 @@ func reset_defaults() -> void:
 		&"drop_to_floor":
 		{
 			"label": "Drop to Floor",
-			"keycode": int(KEY_KP_1),
+			"keycode": int(KEY_D),
 			"ctrl": true,
-			"shift": false,
+			"shift": true,
 			"alt": false,
 		},
 		&"pick_work_plane":
