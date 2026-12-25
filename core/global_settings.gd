@@ -444,19 +444,87 @@ func apply_saved_locale() -> void:
 	apply_locale_by_index(saved_lang_idx)
 
 
-## Broadcasts signals and sets global variables for visual boot configurations.
-func _apply_boot_settings() -> void:
-	print("System: Applying boot settings (Locale, Window, VSync, UI scale, fonts).")
-	apply_saved_locale()
-	var win: Window = get_window()
+## Parses display safe-mode and window override flags from [param args].
+## Supports --safe-display, -safe, --windowed, -windowed, --width/-w, --height/-h, and --ui-scale.
+static func parse_display_cli_overrides(args: PackedStringArray) -> Dictionary:
+	var overrides: Dictionary = {}
+	var idx: int = 0
+	var count: int = args.size()
+
+	while idx < count:
+		var raw_arg: String = args[idx].strip_edges()
+		var flag: String = raw_arg
+		var inline_val: String = ""
+		var has_inline: bool = false
+		var eq_pos: int = raw_arg.find("=")
+		if eq_pos > 0:
+			flag = raw_arg.substr(0, eq_pos)
+			inline_val = raw_arg.substr(eq_pos + 1).strip_edges()
+			has_inline = true
+
+		match flag:
+			"--safe-display", "-safe":
+				overrides["display_mode"] = DisplayServer.WINDOW_MODE_WINDOWED
+				overrides["display_mode_user_set"] = true
+				overrides["screen_index"] = 0
+				overrides["resolution_x"] = 1280
+				overrides["resolution_y"] = 720
+				overrides["resolution_user_set"] = true
+				overrides["ui_scale"] = 1.0
+			"--windowed", "-windowed":
+				overrides["display_mode"] = DisplayServer.WINDOW_MODE_WINDOWED
+				overrides["display_mode_user_set"] = true
+			"--width", "-w":
+				var w_str: String = inline_val
+				if not has_inline and idx + 1 < count:
+					idx += 1
+					w_str = args[idx].strip_edges()
+				if w_str.is_valid_int():
+					var w_val: int = w_str.to_int()
+					if w_val > 0:
+						overrides["resolution_x"] = w_val
+						overrides["resolution_user_set"] = true
+			"--height", "-h":
+				var h_str: String = inline_val
+				if not has_inline and idx + 1 < count:
+					idx += 1
+					h_str = args[idx].strip_edges()
+				if h_str.is_valid_int():
+					var h_val: int = h_str.to_int()
+					if h_val > 0:
+						overrides["resolution_y"] = h_val
+						overrides["resolution_user_set"] = true
+			"--ui-scale":
+				var sc_str: String = inline_val
+				if not has_inline and idx + 1 < count:
+					idx += 1
+					sc_str = args[idx].strip_edges()
+				if sc_str.is_valid_float():
+					overrides["ui_scale"] = clampf(sc_str.to_float(), 0.5, 2.5)
+
+		idx += 1
+
+	return overrides
+
+
+## Resolves effective boot display settings by layering [param cli_args] over saved preferences
+## without mutating [member config].
+func resolve_boot_display_settings(cli_args: PackedStringArray) -> Dictionary:
+	var cli_overrides: Dictionary = parse_display_cli_overrides(cli_args)
+
 	var screen_idx: int = get_setting_int("Settings", "screen_index", 0)
+	if cli_overrides.has("screen_index"):
+		screen_idx = int(cli_overrides["screen_index"])
+
 	var display_user_set: bool = get_setting_bool("Settings", "display_mode_user_set", false)
 	var mode_val: int = (
 		get_setting_int("Settings", "display_mode", VideoConfig.DEFAULT_DISPLAY)
 		if display_user_set
 		else VideoConfig.DEFAULT_DISPLAY
 	)
-	var mode: DisplayServer.WindowMode = mode_val as DisplayServer.WindowMode
+	if cli_overrides.has("display_mode"):
+		mode_val = int(cli_overrides["display_mode"])
+
 	var native_res: Vector2i = VideoConfig.get_native_resolution(screen_idx)
 	var resolution_user_set: bool = get_setting_bool("Settings", "resolution_user_set", false)
 	var res_x: int = (
@@ -469,6 +537,35 @@ func _apply_boot_settings() -> void:
 		if resolution_user_set
 		else native_res.y
 	)
+	if cli_overrides.has("resolution_x"):
+		res_x = int(cli_overrides["resolution_x"])
+	if cli_overrides.has("resolution_y"):
+		res_y = int(cli_overrides["resolution_y"])
+
+	var ui_scale: float = get_setting_float("Settings", "ui_scale", VideoConfig.DEFAULT_UI_SCALE)
+	if cli_overrides.has("ui_scale"):
+		ui_scale = float(cli_overrides["ui_scale"])
+
+	return {
+		"screen_index": screen_idx,
+		"display_mode": mode_val,
+		"resolution_x": res_x,
+		"resolution_y": res_y,
+		"ui_scale": ui_scale,
+	}
+
+
+## Broadcasts signals and sets global variables for visual boot configurations.
+func _apply_boot_settings() -> void:
+	print("System: Applying boot settings (Locale, Window, VSync, UI scale, fonts).")
+	apply_saved_locale()
+	var win: Window = get_window()
+	var boot_display: Dictionary = resolve_boot_display_settings(OS.get_cmdline_args())
+	var screen_idx: int = int(boot_display.get("screen_index", 0))
+	var mode_val: int = int(boot_display.get("display_mode", VideoConfig.DEFAULT_DISPLAY))
+	var mode: DisplayServer.WindowMode = mode_val as DisplayServer.WindowMode
+	var res_x: int = int(boot_display.get("resolution_x", VideoConfig.DEFAULT_RES_X))
+	var res_y: int = int(boot_display.get("resolution_y", VideoConfig.DEFAULT_RES_Y))
 	var res: Vector2i = Vector2i(res_x, res_y)
 	VideoApplier.apply_window_settings(win, mode, screen_idx, res)
 
@@ -477,7 +574,7 @@ func _apply_boot_settings() -> void:
 	var fps_cap: int = get_setting_int("Settings", "fps_limit", VideoConfig.DEFAULT_FPS)
 	VideoApplier.apply_engine_limits(vsync, fps_cap)
 
-	var ui_scale: float = get_setting_float("Settings", "ui_scale", VideoConfig.DEFAULT_UI_SCALE)
+	var ui_scale: float = float(boot_display.get("ui_scale", VideoConfig.DEFAULT_UI_SCALE))
 	var effective_scale: float = VideoConfig.compute_effective_ui_scale(ui_scale, res)
 	win.content_scale_factor = effective_scale
 
@@ -693,6 +790,12 @@ func _ensure_default_weapon_actions() -> void:
 		"weapon_slot_5": JOY_BUTTON_PADDLE2,
 		"last_weapon": JOY_BUTTON_Y,
 		"weapon_inspect": JOY_BUTTON_X,
+		"weapon_next": JOY_BUTTON_PADDLE3,
+		"weapon_prev": JOY_BUTTON_PADDLE4,
+	}
+	var mouse_defaults: Dictionary[String, MouseButton] = {
+		"weapon_next": MOUSE_BUTTON_WHEEL_DOWN,
+		"weapon_prev": MOUSE_BUTTON_WHEEL_UP,
 	}
 
 	for action: String in defaults:
@@ -712,6 +815,20 @@ func _ensure_default_weapon_actions() -> void:
 				joy_ev.button_index = joypad_defaults[action]
 				if action == "weapon_inspect":
 					joy_ev.set_meta("gesture", "hold")
+				InputMap.action_add_event(action, joy_ev)
+
+	for action: String in mouse_defaults:
+		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
+			if not InputMap.has_action(action):
+				InputMap.add_action(action)
+			var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
+			mouse_ev.button_index = mouse_defaults[action]
+			mouse_ev.pressed = true
+			InputMap.action_add_event(action, mouse_ev)
+
+			if joypad_defaults.has(action):
+				var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+				joy_ev.button_index = joypad_defaults[action]
 				InputMap.action_add_event(action, joy_ev)
 
 

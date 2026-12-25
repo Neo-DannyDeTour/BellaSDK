@@ -129,8 +129,20 @@ func _ready() -> void:
 	_update_particle_parameters()
 	_update_burn_shape()
 	_update_volume_mesh()
-	set_process(_is_burning and enable_flicker and not Engine.is_editor_hint())
+	if not Engine.is_editor_hint() and is_instance_valid(Events):
+		Utilities.safe_connect(
+			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+		)
+	_sync_flicker_state()
 	set_physics_process(false)
+
+
+## Disconnects global [Events] listeners when leaving the scene tree.
+func _exit_tree() -> void:
+	if Engine.is_editor_hint() or not is_instance_valid(Events):
+		return
+	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 
 
 ## Updates dynamic light flicker per frame to maintain illumination.
@@ -138,6 +150,9 @@ func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
 	if not _is_burning or not enable_flicker:
+		return
+	if not _is_flicker_allowed():
+		_sync_flicker_state()
 		return
 	if not is_instance_valid(fire_light):
 		return
@@ -229,9 +244,9 @@ func ignite() -> void:
 	print("[VolumetricFire] Igniting fire and enabling burn trigger.")
 	_is_burning = true
 	_tick_timer = 0.0
-	set_process(enable_flicker and not Engine.is_editor_hint())
 	if is_instance_valid(fire_light):
 		fire_light.visible = true
+	_sync_flicker_state()
 	if is_instance_valid(mesh_instance):
 		mesh_instance.visible = true
 	if is_instance_valid(ember_particles):
@@ -474,3 +489,27 @@ func _apply_render_layer() -> void:
 		mesh_instance.layers = VOLUMETRIC_LAYER_MASK
 	if is_instance_valid(ember_particles):
 		ember_particles.layers = ENVIRONMENT_LAYER_MASK
+
+
+## Returns whether fire light flicker modulation is allowed under current visual safety policy.
+func _is_flicker_allowed() -> bool:
+	if Engine.is_editor_hint():
+		return false
+	return (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+
+
+## Pauses or resumes flicker processing and settles steady [member base_light_energy] when needed.
+func _sync_flicker_state() -> void:
+	var should_flicker: bool = (
+		_is_burning and enable_flicker and not Engine.is_editor_hint() and _is_flicker_allowed()
+	)
+	set_process(should_flicker)
+	if _is_burning and not should_flicker and is_instance_valid(fire_light):
+		fire_light.light_energy = base_light_energy
+
+
+## Updates fire light flicker processing when photosensitivity mode toggles live.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	_sync_flicker_state()
