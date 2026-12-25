@@ -147,7 +147,7 @@ jobs:
           sha256sum "BellaSDK_Linux_${TAG_NAME}.zip" "BellaSDK_Windows_${TAG_NAME}.zip" > SHA256SUMS.txt
 
       - name: Attest Build Provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             BellaSDK_Linux_${{ github.ref_name }}.zip

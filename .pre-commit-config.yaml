@@ -40,6 +40,14 @@ repos:
         exclude: ^(addons|test)/
         pass_filenames: true
 
+      - id: check-autoload-signal-guards
+        name: Check redundant autoload has_signal() guards
+        entry: python3 tools/scripts/check_autoload_signal_guards.py
+        language: system
+        files: \.gd$
+        exclude: ^(addons|test)/
+        pass_filenames: true
+
       - id: check-tools-portability
         name: Check tools/ for hardcoded author paths
         entry: python3 tools/scripts/check_tools_portability.py

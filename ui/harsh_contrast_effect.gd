@@ -137,5 +137,5 @@ func _set_flash_boost(value: float) -> void:
 func _on_effect_finished() -> void:
 	visible = false
 	pulse_finished.emit()
-	if is_instance_valid(Events) and Events.has_signal(&"harsh_contrast_pulse_finished"):
+	if is_instance_valid(Events):
 		Events.harsh_contrast_pulse_finished.emit()

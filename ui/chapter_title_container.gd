@@ -118,9 +118,8 @@ func _ready() -> void:
 	if not Events.chapter_triggered.is_connected(_on_chapter_triggered):
 		Events.chapter_triggered.connect(_on_chapter_triggered)
 
-	if Events.has_signal(&"wake_up_text_requested"):
-		if not Events.wake_up_text_requested.is_connected(_on_wake_up_text_requested):
-			Events.wake_up_text_requested.connect(_on_wake_up_text_requested)
+	if not Events.wake_up_text_requested.is_connected(_on_wake_up_text_requested):
+		Events.wake_up_text_requested.connect(_on_wake_up_text_requested)
 
 	resized.connect(_on_resized)
 	_on_resized()
@@ -132,10 +131,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(Events):
 		if Events.chapter_triggered.is_connected(_on_chapter_triggered):
 			Events.chapter_triggered.disconnect(_on_chapter_triggered)
-		if (
-			Events.has_signal(&"wake_up_text_requested")
-			and Events.wake_up_text_requested.is_connected(_on_wake_up_text_requested)
-		):
+		if Events.wake_up_text_requested.is_connected(_on_wake_up_text_requested):
 			Events.wake_up_text_requested.disconnect(_on_wake_up_text_requested)
 	if is_instance_valid(_chapter_tween) and _chapter_tween.is_valid():
 		_chapter_tween.kill()

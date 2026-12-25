@@ -542,6 +542,74 @@ func test_shared_input_controls_throttled_global() -> void:
 	assert_eq(GlobalSettings.get_setting_int("Gameplay", "aim_assist_mode", -1), 0)
 
 
+## Verifies shared input helpers safely skip omitted or hidden vibration widgets.
+func test_shared_input_controls_null_and_hidden_vibration_safe() -> void:
+	var mouse_slider: HSlider = HSlider.new()
+	var mouse_input: LineEdit = LineEdit.new()
+	var aim_slider: HSlider = HSlider.new()
+	var aim_input: LineEdit = LineEdit.new()
+	var hidden_vib_slider: HSlider = HSlider.new()
+	var hidden_vib_input: LineEdit = LineEdit.new()
+	hidden_vib_slider.visible = false
+	hidden_vib_input.visible = false
+	var invert_y: CheckButton = CheckButton.new()
+	var off_btn: Button = Button.new()
+	var mid_btn: Button = Button.new()
+	var full_btn: Button = Button.new()
+	for node: Control in [
+		mouse_slider,
+		mouse_input,
+		aim_slider,
+		aim_input,
+		hidden_vib_slider,
+		hidden_vib_input,
+		invert_y,
+		off_btn,
+		mid_btn,
+		full_btn,
+	]:
+		add_child_autofree(node)
+
+	GlobalSettings.save_setting("Gameplay", "vibration_strength", 0.9)
+
+	# 1. Omitted vibration widgets (2-element arrays).
+	var short_sliders: Array[HSlider] = [mouse_slider, aim_slider]
+	var short_inputs: Array[LineEdit] = [mouse_input, aim_input]
+	var aim_buttons: Array[Button] = [off_btn, mid_btn, full_btn]
+	SettingsControlHelpers.bind_shared_input_controls(
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		get_tree(),
+		short_sliders,
+		short_inputs,
+		invert_y,
+		aim_buttons,
+		true
+	)
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), short_sliders, short_inputs, invert_y, aim_buttons
+	)
+
+	# 2. Hidden vibration widgets do not bind or overwrite GlobalSettings.
+	var hidden_sliders: Array[HSlider] = [mouse_slider, aim_slider, hidden_vib_slider]
+	var hidden_inputs: Array[LineEdit] = [mouse_input, aim_input, hidden_vib_input]
+	SettingsControlHelpers.bind_shared_input_controls(
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		get_tree(),
+		hidden_sliders,
+		hidden_inputs,
+		invert_y,
+		aim_buttons,
+		true
+	)
+	SettingsControlHelpers.load_shared_input_controls(
+		get_tree(), hidden_sliders, hidden_inputs, invert_y, aim_buttons
+	)
+	hidden_vib_slider.value = 1.75
+	assert_almost_eq(
+		GlobalSettings.get_setting_float("Gameplay", "vibration_strength", -1.0), 0.9, 0.001
+	)
+
+
 ## Verifies SettingsSchema registers canonical Settings/font_mode constants and metadata.
 func test_settings_schema_registers_font_mode() -> void:
 	assert_eq(SettingsSchema.KEY_FONT_MODE, "font_mode")
