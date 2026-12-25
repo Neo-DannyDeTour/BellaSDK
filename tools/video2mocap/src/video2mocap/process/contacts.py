@@ -85,7 +85,10 @@ def detect_contacts(motion: Motion, foot_joints: list[str], cfg: ContactConfig |
         v[0] = v[1] if len(v) > 1 else 0.0
         p90 = float(np.percentile(v, 90))
         v_enter = max(cfg.speed_enter_mps, cfg.adaptive_speed_ratio * p90)
-        v_exit = v_enter * cfg.speed_exit_mps / cfg.speed_enter_mps
+        if cfg.speed_enter_mps > 0:
+            v_exit = v_enter * cfg.speed_exit_mps / cfg.speed_enter_mps
+        else:
+            v_exit = max(cfg.speed_exit_mps, v_enter)
         state = False
         mask = np.zeros(len(p), dtype=bool)
         for t in range(len(p)):
