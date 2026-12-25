@@ -112,3 +112,74 @@ func test_transition_to_invalid_state() -> void:
 	assert_false(state1.exit_called, "State1 exit() should not be called if transition fails.")
 	assert_eq(sm.current_state, state1, "Current state should remain State1.")
 	assert_signal_not_emitted(sm, "state_changed")
+
+
+## Mock player state redirecting to another state immediately inside enter().
+class RedirectingPlayerState:
+	extends PlayerState
+
+	## Target state name redirected to inside enter().
+	var redirect_target: StringName = &""
+	## Number of times exit() was invoked.
+	var exit_count: int = 0
+
+	func enter(_msg: Dictionary = {}) -> void:
+		if redirect_target != &"" and is_instance_valid(state_machine):
+			state_machine.transition_to(redirect_target)
+
+	func exit() -> void:
+		exit_count += 1
+
+
+## Verifies nested transition_to() inside enter() emits state_changed once per step in order.
+func test_reentrant_enter_fallback_emits_ordered_signals() -> void:
+	var mount_state: RedirectingPlayerState = RedirectingPlayerState.new()
+	mount_state.name = "Mount"
+	mount_state.redirect_target = &"Air"
+	mount_state.state_machine = sm
+	mount_state.player = mock_player
+
+	var air_state: MockState = MockState.new()
+	air_state.name = "Air"
+	air_state.state_machine = sm
+	air_state.player = mock_player
+
+	sm.add_child(mount_state)
+	sm.add_child(air_state)
+	sm._collect_states()
+	sm.current_state = state1
+
+	var transitions: Array[Array] = []
+	sm.state_changed.connect(
+		func(old_s: State, new_s: State) -> void: transitions.append([old_s, new_s])
+	)
+
+	var ok: bool = sm.transition_to(&"Mount")
+	assert_true(ok, "Transition to Mount should succeed.")
+	assert_eq(sm.current_state, air_state, "Queued fallback must settle in Air.")
+	assert_eq(mount_state.exit_count, 1, "Mount.exit() must run before Air.enter().")
+	assert_true(air_state.enter_called, "Air.enter() must be invoked.")
+	assert_eq(transitions.size(), 2, "state_changed must emit once per completed step.")
+	assert_eq(transitions[0][0], state1, "First step old_state must be State1.")
+	assert_eq(transitions[0][1], mount_state, "First step new_state must be Mount.")
+	assert_eq(transitions[1][0], mount_state, "Second step old_state must be Mount.")
+	assert_eq(transitions[1][1], air_state, "Second step new_state must be Air.")
+
+
+## Verifies infinite re-entrant loop on PlayerStateMachine halts with warning at depth cap.
+func test_reentrant_cycle_halts_with_warning() -> void:
+	sm.max_transition_depth = 3
+	var loop_a: RedirectingPlayerState = RedirectingPlayerState.new()
+	loop_a.name = "LoopA"
+	loop_a.redirect_target = &"LoopB"
+	var loop_b: RedirectingPlayerState = RedirectingPlayerState.new()
+	loop_b.name = "LoopB"
+	loop_b.redirect_target = &"LoopA"
+
+	sm.add_child(loop_a)
+	sm.add_child(loop_b)
+	sm._collect_states()
+	sm.current_state = state1
+
+	sm.transition_to(&"LoopA")
+	assert_push_warning_count(1, "Infinite cycle must log a depth-limit warning.")

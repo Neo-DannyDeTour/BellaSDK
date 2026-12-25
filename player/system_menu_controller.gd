@@ -214,6 +214,37 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	if event.is_action_pressed(&"quicksave", false):
+		print("SystemMenuController: Quicksave hotkey intercepted.")
+		_trigger_quicksave()
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.is_action_pressed(&"quickload", false):
+		print("SystemMenuController: Quickload hotkey intercepted.")
+		_trigger_quickload()
+		get_viewport().set_input_as_handled()
+		return
+
+
+## Triggers a dedicated quicksave and emits a brief HUD hint.
+func _trigger_quicksave() -> void:
+	if is_instance_valid(SaveManager) and SaveManager.has_method(&"quicksave"):
+		SaveManager.quicksave()
+	if is_instance_valid(Events):
+		Events.hint_requested.emit(tr("Quicksaved"), 2.0)
+
+
+## Triggers a quickload if a quicksave exists, otherwise shows a HUD hint.
+func _trigger_quickload() -> void:
+	if is_instance_valid(SaveManager) and SaveManager.has_method(&"quickload"):
+		var started: bool = SaveManager.quickload()
+		if is_instance_valid(Events):
+			if started:
+				Events.hint_requested.emit(tr("Loading Quicksave..."), 2.0)
+			else:
+				Events.hint_requested.emit(tr("No quicksave found."), 2.0)
+
 
 ## Checks if the developer console overlay is actively displayed.
 ## Returns [code]true[/code] if console reference is valid and visible.

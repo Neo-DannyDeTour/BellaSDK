@@ -114,13 +114,13 @@ float sample_roof_exposure(vec3 world_pos) {
 	if (in_bounds < 0.5) {
 		return 1.0;
 	}
-	// 5-tap PCF soft edge sampling on roof heightmap
+	// 5-tap PCF soft edge sampling on roof heightmap (filter_linear, no mipmaps)
 	vec2 texel = vec2(1.0 / 256.0);
-	float h0 = texture(roofing_height, roof_uv).g;
-	float h1 = texture(roofing_height, roof_uv + vec2(texel.x, 0.0)).g;
-	float h2 = texture(roofing_height, roof_uv - vec2(texel.x, 0.0)).g;
-	float h3 = texture(roofing_height, roof_uv + vec2(0.0, texel.y)).g;
-	float h4 = texture(roofing_height, roof_uv - vec2(0.0, texel.y)).g;
+	float h0 = textureLod(roofing_height, roof_uv, 0.0).g;
+	float h1 = textureLod(roofing_height, roof_uv + vec2(texel.x, 0.0), 0.0).g;
+	float h2 = textureLod(roofing_height, roof_uv - vec2(texel.x, 0.0), 0.0).g;
+	float h3 = textureLod(roofing_height, roof_uv + vec2(0.0, texel.y), 0.0).g;
+	float h4 = textureLod(roofing_height, roof_uv - vec2(0.0, texel.y), 0.0).g;
 
 	float occ0 = step(world_pos.y, h0 - occlusion_bias);
 	float occ1 = step(world_pos.y, h1 - occlusion_bias);
@@ -131,8 +131,8 @@ float sample_roof_exposure(vec3 world_pos) {
 	return 1.0 - occluded * in_bounds;
 }
 
-vec4 evaluate_droplets(vec2 uv, float time, float active_rain) {
-	vec4 tex = texture(drops_tex, uv * drops_size);
+vec4 evaluate_droplets(vec2 uv, vec2 uv_dx, vec2 uv_dy, float time, float active_rain) {
+	vec4 tex = textureGrad(drops_tex, uv * drops_size, uv_dx * drops_size, uv_dy * drops_size);
 	vec3 drop_norm = vec3(tex.rg, 1.0);
 
 	float static_mask = (1.0 - step(0.1, tex.a)) * static_drops_amount;
@@ -146,23 +146,22 @@ vec4 evaluate_droplets(vec2 uv, float time, float active_rain) {
 	return vec4(normalize(combined_rgb), combined_a);
 }
 
-vec4 evaluate_streaks(vec2 streak_uv, float time, float streak_zone, float active_rain) {
-	vec4 tex = texture(streaks_tex, streak_uv);
+vec4 evaluate_streaks(vec2 streak_uv, vec2 streak_uv_dx, vec2 streak_uv_dy, float time, float streak_zone, float active_rain) {
+	vec4 tex = textureGrad(streaks_tex, streak_uv, streak_uv_dx, streak_uv_dy);
 	vec3 streak_norm = vec3(tex.rg, 1.0);
 	float scroll_v = streak_uv.y + time * 0.2 * streaks_speed;
-	float flow_grad = texture(streaks_tex, vec2(streak_uv.x, scroll_v)).b;
+	float flow_grad = textureGrad(streaks_tex, vec2(streak_uv.x, scroll_v), streak_uv_dx, streak_uv_dy).b;
 	float threshold = 0.72 - 0.35 * streaks_length * active_rain;
 	float mask = tex.a * streak_zone * clamp(flow_grad - threshold, 0.0, 1.0);
 	mask = smoothstep(0.0, 0.2, mask) * active_rain;
 	return vec4(normalize(streak_norm), mask);
 }
 
-vec4 evaluate_ripples(vec2 uv, float time, float active_rain) {
-	vec2 r_uv = uv * ripple_density;
-	vec4 c1 = texture(ripples_tex, r_uv);
-	vec4 c2 = texture(ripples_tex, r_uv * vec2(1.0, -1.0) + vec2(0.37, 0.19));
-	vec4 c3 = texture(ripples_tex, r_uv * vec2(-1.0, 1.0) + vec2(0.71, 0.63));
-	vec4 c4 = texture(ripples_tex, r_uv * vec2(-1.0, -1.0) + vec2(0.13, 0.89));
+vec4 evaluate_ripples(vec2 r_uv, vec2 r_uv_dx, vec2 r_uv_dy, float time, float active_rain) {
+	vec4 c1 = textureGrad(ripples_tex, r_uv, r_uv_dx, r_uv_dy);
+	vec4 c2 = textureGrad(ripples_tex, r_uv * vec2(1.0, -1.0) + vec2(0.37, 0.19), r_uv_dx * vec2(1.0, -1.0), r_uv_dy * vec2(1.0, -1.0));
+	vec4 c3 = textureGrad(ripples_tex, r_uv * vec2(-1.0, 1.0) + vec2(0.71, 0.63), r_uv_dx * vec2(-1.0, 1.0), r_uv_dy * vec2(-1.0, 1.0));
+	vec4 c4 = textureGrad(ripples_tex, r_uv * vec2(-1.0, -1.0) + vec2(0.13, 0.89), r_uv_dx * vec2(-1.0, -1.0), r_uv_dy * vec2(-1.0, -1.0));
 
 	float t_base = time * 0.5 * ripple_speed;
 	float t1 = fract(t_base + (c1.b * 2.0 - 1.0));
@@ -192,8 +191,12 @@ void fragment() {
 	float active_rain = float(rain) * rain_amount;
 
 	// 1. Roof & overhang exposure
-	float roof_exposure = sample_roof_exposure(v_world_pos);
 	float overhang_mask = smoothstep(dry_angle, dry_angle + angle_blend_softness, ny);
+	float snow_angle_mask = smoothstep(without_snow_angle, 1.0, ny);
+	bool snow_active = snow_amount >= 0.001;
+	bool rain_or_wet_active = active_rain > 0.001 || wet_level > 0.001;
+	bool needs_roof_exposure = (rain_or_wet_active && overhang_mask > 0.001) || (snow_active && snow_angle_mask > 0.001);
+	float roof_exposure = needs_roof_exposure ? sample_roof_exposure(v_world_pos) : 1.0;
 	float under_rain = roof_exposure * overhang_mask;
 
 	// 2. Continuous surface angle zones
@@ -228,48 +231,109 @@ void fragment() {
 	float surface_height = texture(Material_Height, uv_mat).r;
 
 	// 5. Snow Accumulation Layer (heightmap cavity & angle aware)
-	float snow_dist = roof_exposure * smoothstep(without_snow_angle, 1.0, ny);
-	float luma = dot(dry_albedo, vec3(0.299, 0.587, 0.114));
-	float snow_cavity = mix(1.0 - surface_height, luma, 0.35);
-	float snow_mask = smoothstep(1.0 - snow_dist * snow_amount, 1.0, snow_cavity + snow_dist * snow_amount * 0.5) * step(0.001, snow_amount);
-	snow_mask = clamp(snow_mask + smoothstep(0.75, 0.95, snow_dist * snow_amount), 0.0, 1.0);
+	if (snow_active) {
+		float snow_dist = roof_exposure * snow_angle_mask;
+		float luma = dot(dry_albedo, vec3(0.299, 0.587, 0.114));
+		float snow_cavity = mix(1.0 - surface_height, luma, 0.35);
+		float snow_mask = smoothstep(1.0 - snow_dist * snow_amount, 1.0, snow_cavity + snow_dist * snow_amount * 0.5);
+		snow_mask = clamp(snow_mask + smoothstep(0.75, 0.95, snow_dist * snow_amount), 0.0, 1.0);
 
-	vec2 snow_uv = v_sample_pos.xz * scale_UV_rain * 0.1;
-	vec3 snow_normals = texture(snow_norm, snow_uv).rgb;
-	dry_albedo = mix(dry_albedo, vec3(snow_brightness), snow_mask);
-	dry_rough = mix(dry_rough, 0.9, snow_mask);
-	dry_metallic = mix(dry_metallic, 0.0, snow_mask);
-	base_norm_tex = mix(base_norm_tex, snow_normals, snow_mask);
+		vec2 snow_uv = v_sample_pos.xz * scale_UV_rain * 0.1;
+		vec2 snow_uv_dx = dFdx(snow_uv);
+		vec2 snow_uv_dy = dFdy(snow_uv);
+		if (snow_mask > 0.001) {
+			vec3 snow_normals = textureGrad(snow_norm, snow_uv, snow_uv_dx, snow_uv_dy).rgb;
+			dry_albedo = mix(dry_albedo, vec3(snow_brightness), snow_mask);
+			dry_rough = mix(dry_rough, 0.9, snow_mask);
+			dry_metallic = mix(dry_metallic, 0.0, snow_mask);
+			base_norm_tex = mix(base_norm_tex, snow_normals, snow_mask);
+		}
+	}
 
 	// 6. Droplets & Gravity Streaks
-	vec4 drops_x = evaluate_droplets(uv_x, time, active_rain);
-	vec4 drops_y = evaluate_droplets(uv_y, time, active_rain);
-	vec4 drops_z = evaluate_droplets(uv_z, time, active_rain);
-	vec4 drops = drops_x * tri_w.x + drops_y * tri_w.y + drops_z * tri_w.z;
-	drops.rgb = normalize(drops.rgb);
-	drops.a *= droplet_zone * under_rain;
+	vec4 drops = vec4(0.5, 0.5, 1.0, 0.0);
+	vec4 streaks = vec4(0.5, 0.5, 1.0, 0.0);
+	if (active_rain > 0.001) {
+		vec2 uv_x_dx = dFdx(uv_x);
+		vec2 uv_x_dy = dFdy(uv_x);
+		vec2 uv_y_dx = dFdx(uv_y);
+		vec2 uv_y_dy = dFdy(uv_y);
+		vec2 uv_z_dx = dFdx(uv_z);
+		vec2 uv_z_dy = dFdy(uv_z);
+		vec2 streak_uv_x_dx = dFdx(streak_uv_x);
+		vec2 streak_uv_x_dy = dFdy(streak_uv_x);
+		vec2 streak_uv_z_dx = dFdx(streak_uv_z);
+		vec2 streak_uv_z_dy = dFdy(streak_uv_z);
 
-	vec4 streaks_x = evaluate_streaks(streak_uv_x, time, streak_zone, active_rain);
-	vec4 streaks_z = evaluate_streaks(streak_uv_z, time, streak_zone, active_rain);
-	vec4 streaks = streaks_x * wx_lat + streaks_z * wz_lat;
-	streaks.rgb = normalize(streaks.rgb);
-	streaks.a *= under_rain;
+		float droplet_mask = droplet_zone * under_rain;
+		if (droplet_mask > 0.001) {
+			vec4 drops_acc = vec4(0.0);
+			if (tri_w.x > 0.001) {
+				drops_acc += evaluate_droplets(uv_x, uv_x_dx, uv_x_dy, time, active_rain) * tri_w.x;
+			}
+			if (tri_w.y > 0.001) {
+				drops_acc += evaluate_droplets(uv_y, uv_y_dx, uv_y_dy, time, active_rain) * tri_w.y;
+			}
+			if (tri_w.z > 0.001) {
+				drops_acc += evaluate_droplets(uv_z, uv_z_dx, uv_z_dy, time, active_rain) * tri_w.z;
+			}
+			if (dot(drops_acc.rgb, drops_acc.rgb) > 0.0001) {
+				drops.rgb = normalize(drops_acc.rgb);
+				drops.a = drops_acc.a * droplet_mask;
+			}
+		}
+
+		if (streak_zone * under_rain > 0.001) {
+			vec4 streaks_acc = vec4(0.0);
+			if (wx_lat > 0.001) {
+				streaks_acc += evaluate_streaks(streak_uv_x, streak_uv_x_dx, streak_uv_x_dy, time, streak_zone, active_rain) * wx_lat;
+			}
+			if (wz_lat > 0.001) {
+				streaks_acc += evaluate_streaks(streak_uv_z, streak_uv_z_dx, streak_uv_z_dy, time, streak_zone, active_rain) * wz_lat;
+			}
+			if (dot(streaks_acc.rgb, streaks_acc.rgb) > 0.0001) {
+				streaks.rgb = normalize(streaks_acc.rgb);
+				streaks.a = streaks_acc.a * under_rain;
+			}
+		}
+	}
 
 	// 7. Heightmap-Modulated Puddles & 4-Layer Ripples
 	float wetness = smoothstep(0.0, 0.5, wet_level) * under_rain;
 	float thin_water = smoothstep(0.5, 1.0, wet_level) * under_rain;
 	float puddle_level = smoothstep(0.05, 1.0, wet_level) * puddle_coverage;
 
-	float noise_puddle = puddles_noise ? texture(noise_tex, v_sample_pos.xz * 0.05).r : 1.0;
-	float custom_puddle = texture(puddles_tex, uv_mat).r;
-	float macro_puddle = clamp(noise_puddle * float(puddles_noise) + custom_puddle, 0.0, 1.0);
+	float puddle_mask = 0.0;
+	float puddle_submerge = 0.0;
+	if (puddle_level >= 0.001) {
+		vec2 noise_uv = v_sample_pos.xz * 0.05;
+		vec2 noise_uv_dx = dFdx(noise_uv);
+		vec2 noise_uv_dy = dFdy(noise_uv);
+		vec2 uv_mat_dx = dFdx(uv_mat);
+		vec2 uv_mat_dy = dFdy(uv_mat);
 
-	// Water fills heightmap crevices first before submerging high stones
-	float water_column = (macro_puddle * puddle_level) - (surface_height * puddle_cavity_depth * (1.0 - puddle_level * 0.85));
-	float puddle_mask = smoothstep(-0.05, 0.2, water_column) * puddle_zone * under_rain * step(0.001, puddle_level);
-	float puddle_submerge = smoothstep(0.05, 0.35, water_column) * puddle_mask;
+		if (puddle_zone > 0.001 && under_rain > 0.001) {
+			float noise_puddle = puddles_noise ? textureGrad(noise_tex, noise_uv, noise_uv_dx, noise_uv_dy).r : 1.0;
+			float custom_puddle = textureGrad(puddles_tex, uv_mat, uv_mat_dx, uv_mat_dy).r;
+			float macro_puddle = clamp(noise_puddle * float(puddles_noise) + custom_puddle, 0.0, 1.0);
 
-	vec4 ripples = evaluate_ripples(uv_y, time, active_rain);
+			// Water fills heightmap crevices first before submerging high stones
+			float water_column = (macro_puddle * puddle_level) - (surface_height * puddle_cavity_depth * (1.0 - puddle_level * 0.85));
+			puddle_mask = smoothstep(-0.05, 0.2, water_column) * puddle_zone * under_rain;
+			puddle_submerge = smoothstep(0.05, 0.35, water_column) * puddle_mask;
+		}
+	}
+
+	float ripple_surface_mask = max(puddle_submerge, thin_water * puddle_zone * 0.45);
+	vec4 ripples = vec4(0.5, 0.5, 1.0, 0.0);
+	if (active_rain > 0.001) {
+		vec2 r_uv = uv_y * ripple_density;
+		vec2 r_uv_dx = dFdx(r_uv);
+		vec2 r_uv_dy = dFdy(r_uv);
+		if (ripple_surface_mask > 0.001) {
+			ripples = evaluate_ripples(r_uv, r_uv_dx, r_uv_dy, time, active_rain);
+		}
+	}
 
 	// 8. Sebastien Lagarde Physically Based Wet Albedo & Roughness
 	float porosity = clamp((dry_rough - 0.3) / 0.5, 0.0, 1.0) * porosity_strength;
@@ -300,7 +364,6 @@ void fragment() {
 	vec3 n_combined = blend_rnm(n_base, n_drops, drop_weight);
 	n_combined = blend_rnm(n_combined, n_streaks, streaks.a * (1.0 - puddle_submerge));
 	// Blend ripples across puddle surfaces and thin wet film on top faces
-	float ripple_surface_mask = max(puddle_submerge, thin_water * puddle_zone * 0.45);
 	n_combined = blend_rnm(n_combined, n_ripples, ripples.a * ripple_surface_mask);
 
 	ALBEDO = mix(dry_albedo, wet_albedo, effective_wet);

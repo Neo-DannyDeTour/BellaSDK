@@ -16,6 +16,12 @@ class MockSequenceTarget:
 	## Number of times test_action was called.
 	var action_calls: int = 0
 
+	## Boolean property mutated by SET_PROPERTY tests.
+	var is_active: bool = false
+
+	## Numeric property mutated by SET_PROPERTY tests.
+	var energy_level: int = 0
+
 	## Receives dispatched step action.
 	func test_action() -> void:
 		action_calls += 1
@@ -78,6 +84,12 @@ class MockPushPlayer:
 	## Sequence of brace states set via [method set_psychic_brace_active].
 	var brace_history: Array[bool] = []
 
+	## Last drunk intensity passed to [method set_drunk_intensity].
+	var last_drunk_intensity: float = -1.0
+
+	## Last drunk duration passed to [method set_drunk_intensity].
+	var last_drunk_duration: float = -1.0
+
 	## Records pulse anchored to caster.
 	func trigger_psychic_pulse_from(caster: Node3D) -> void:
 		pulse_calls += 1
@@ -90,6 +102,11 @@ class MockPushPlayer:
 	## Records stretched-hands brace state transitions.
 	func set_psychic_brace_active(active: bool) -> void:
 		brace_history.append(active)
+
+	## Records screen drunk distortion requests directed at the player node.
+	func set_drunk_intensity(intensity: float, duration: float) -> void:
+		last_drunk_intensity = intensity
+		last_drunk_duration = duration
 
 
 ## The [EventSequenceTrigger] instance under test.
@@ -492,6 +509,331 @@ func test_disable_trigger_does_not_abort_active_push_player() -> void:
 	_trigger._on_body_entered(push_player)
 	await wait_process_frames(2)
 	assert_eq(push_player.pulse_calls, 1, "Disabled trigger must not re-fire PUSH_PLAYER.")
+
+
+## Verifies SET_PROPERTY assigns parsed typed values on the resolved target node.
+func test_set_property_step_execution() -> void:
+	var bool_step: EventStep = EventStep.new()
+	bool_step.step_type = EventStep.StepType.SET_PROPERTY
+	bool_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	bool_step.target_path = NodePath("ActionTarget")
+	bool_step.method_name = &"is_active"
+	bool_step.parameter = "true"
+
+	var int_step: EventStep = EventStep.new()
+	int_step.step_type = EventStep.StepType.SET_PROPERTY
+	int_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	int_step.target_path = NodePath("ActionTarget")
+	int_step.method_name = &"energy_level"
+	int_step.parameter = "42"
+
+	_trigger.steps = [bool_step, int_step]
+	_trigger.trigger_sequence(_player)
+	await wait_process_frames(2)
+
+	assert_true(_action_target.is_active, "SET_PROPERTY must assign boolean true.")
+	assert_eq(_action_target.energy_level, 42, "SET_PROPERTY must assign integer 42.")
+
+
+## Verifies PLAYER_LOCK toggles player.is_cinematic_locked and emits Events signal.
+func test_player_lock_step_execution() -> void:
+	var lock_player: MockPushPlayer = MockPushPlayer.new()
+	lock_player.name = "LockPlayer"
+	add_child_autoqfree(lock_player)
+
+	var lock_events: Array[bool] = []
+	var on_lock: Callable = func(is_locked: bool) -> void: lock_events.append(is_locked)
+	Events.player_cinematic_lock_requested.connect(on_lock)
+
+	var lock_step: EventStep = EventStep.new()
+	lock_step.step_type = EventStep.StepType.PLAYER_LOCK
+	lock_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	lock_step.parameter = "true"
+
+	var unlock_step: EventStep = EventStep.new()
+	unlock_step.step_type = EventStep.StepType.PLAYER_LOCK
+	unlock_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	unlock_step.parameter = "false"
+
+	_trigger.steps = [lock_step]
+	_trigger.trigger_sequence(lock_player)
+	await wait_process_frames(2)
+	assert_true(lock_player.is_cinematic_locked, "PLAYER_LOCK(true) must lock player.")
+
+	_trigger.steps = [unlock_step]
+	_trigger.trigger_sequence(lock_player)
+	await wait_process_frames(2)
+	assert_false(lock_player.is_cinematic_locked, "PLAYER_LOCK(false) must unlock player.")
+
+	Events.player_cinematic_lock_requested.disconnect(on_lock)
+	assert_eq(
+		lock_events,
+		[true, false],
+		"PLAYER_LOCK must emit player_cinematic_lock_requested(true) then (false)."
+	)
+
+
+## Verifies SCREEN_DRUNK dispatches to player method or Events.drunk_intensity_changed fallback.
+func test_screen_drunk_step_execution() -> void:
+	var drunk_player: MockPushPlayer = MockPushPlayer.new()
+	drunk_player.name = "DrunkPlayer"
+	add_child_autoqfree(drunk_player)
+
+	var drunk_step: EventStep = EventStep.new()
+	drunk_step.step_type = EventStep.StepType.SCREEN_DRUNK
+	drunk_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	drunk_step.effect_intensity = 0.75
+	drunk_step.duration = 0.0
+
+	_trigger.steps = [drunk_step]
+	_trigger.trigger_sequence(drunk_player)
+	await wait_process_frames(2)
+
+	assert_almost_eq(
+		drunk_player.last_drunk_intensity,
+		0.75,
+		0.001,
+		"SCREEN_DRUNK must forward effect_intensity to player.set_drunk_intensity()."
+	)
+	assert_almost_eq(
+		drunk_player.last_drunk_duration,
+		0.0,
+		0.001,
+		"SCREEN_DRUNK must forward duration to player.set_drunk_intensity()."
+	)
+
+	var signal_payloads: Array = []
+	var on_drunk: Callable = func(intensity: float, duration: float) -> void:
+		signal_payloads.append([intensity, duration])
+	Events.drunk_intensity_changed.connect(on_drunk)
+
+	_trigger.trigger_sequence(_player)
+	await wait_process_frames(2)
+
+	Events.drunk_intensity_changed.disconnect(on_drunk)
+	assert_eq(
+		signal_payloads.size(),
+		1,
+		"SCREEN_DRUNK must fall back to Events.drunk_intensity_changed when player lacks method."
+	)
+	assert_almost_eq(float(signal_payloads[0][0]), 0.75, 0.001)
+	assert_almost_eq(float(signal_payloads[0][1]), 0.0, 0.001)
+
+
+## Verifies SCREEN_ROAR emits Events.monster_roared with step.duration.
+func test_screen_roar_step_execution() -> void:
+	var roar_durations: Array[float] = []
+	var on_roar: Callable = func(dur: float) -> void: roar_durations.append(dur)
+	Events.monster_roared.connect(on_roar)
+
+	var roar_step: EventStep = EventStep.new()
+	roar_step.step_type = EventStep.StepType.SCREEN_ROAR
+	roar_step.exec_mode = EventStep.ExecMode.PARALLEL
+	roar_step.duration = 0.4
+
+	_trigger.steps = [roar_step]
+	_trigger.trigger_sequence(_player)
+	await wait_process_frames(2)
+
+	Events.monster_roared.disconnect(on_roar)
+	assert_eq(roar_durations.size(), 1, "SCREEN_ROAR must emit Events.monster_roared once.")
+	assert_almost_eq(roar_durations[0], 0.4, 0.001, "SCREEN_ROAR must forward step.duration.")
+
+
+## Verifies SCREEN_FADE emits Events.screen_fade_requested with configured fade parameters.
+func test_screen_fade_step_execution() -> void:
+	var fade_calls: Array = []
+	var on_fade: Callable = func(
+		color: Color,
+		fade_in: float,
+		hold: float,
+		fade_out: float,
+		_show_text: bool,
+		_text_delay: float,
+		_load_next: bool,
+		_style: int
+	) -> void:
+		fade_calls.append([color, fade_in, hold, fade_out])
+	Events.screen_fade_requested.connect(on_fade)
+
+	var fade_step: EventStep = EventStep.new()
+	fade_step.step_type = EventStep.StepType.SCREEN_FADE
+	fade_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	fade_step.fade_color = Color(0.2, 0.1, 0.3, 1.0)
+	fade_step.duration = 0.0
+	fade_step.fade_hold_duration = 0.25
+	fade_step.fade_out_duration = 0.5
+
+	_trigger.steps = [fade_step]
+	_trigger.trigger_sequence(_player)
+	await wait_process_frames(2)
+
+	Events.screen_fade_requested.disconnect(on_fade)
+	assert_eq(fade_calls.size(), 1, "SCREEN_FADE must emit Events.screen_fade_requested once.")
+	assert_eq(fade_calls[0][0], Color(0.2, 0.1, 0.3, 1.0), "Fade color must match step.fade_color.")
+	assert_almost_eq(float(fade_calls[0][1]), 0.0, 0.001, "Fade-in must match step.duration.")
+	assert_almost_eq(
+		float(fade_calls[0][2]), 0.25, 0.001, "Fade hold must match step.fade_hold_duration."
+	)
+	assert_almost_eq(
+		float(fade_calls[0][3]), 0.5, 0.001, "Fade-out must match step.fade_out_duration."
+	)
+
+
+## Verifies PLAY_AUDIO dispatches 2D and 3D streams through AudioPool.
+func test_play_audio_step_execution() -> void:
+	var stream_2d: AudioStreamWAV = AudioStreamWAV.new()
+	var step_2d: EventStep = EventStep.new()
+	step_2d.step_type = EventStep.StepType.PLAY_AUDIO
+	step_2d.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	step_2d.audio_stream = stream_2d
+	step_2d.duration = 0.0
+
+	var stream_3d: AudioStreamWAV = AudioStreamWAV.new()
+	var step_3d: EventStep = EventStep.new()
+	step_3d.step_type = EventStep.StepType.PLAY_AUDIO
+	step_3d.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	step_3d.target_path = NodePath("LookMarker")
+	step_3d.audio_stream = stream_3d
+	step_3d.duration = 0.0
+
+	_trigger.steps = [step_2d, step_3d]
+	_trigger.trigger_sequence(_player)
+	await wait_process_frames(2)
+
+	var found_2d: bool = false
+	for p2d: AudioStreamPlayer in AudioPool._pool_2d:
+		if p2d.stream == stream_2d:
+			found_2d = true
+			break
+	assert_true(found_2d, "PLAY_AUDIO without target_path must dispatch stream to AudioPool 2D.")
+
+	var found_3d: bool = false
+	for p3d: AudioStreamPlayer3D in AudioPool._pool_3d:
+		if p3d.stream == stream_3d:
+			found_3d = true
+			assert_eq(
+				p3d.global_position,
+				_look_marker.global_position,
+				"PLAY_AUDIO 3D must position pooled AudioStreamPlayer3D at target global_position."
+			)
+			break
+	assert_true(
+		found_3d, "PLAY_AUDIO with Node3D target_path must dispatch stream to AudioPool 3D."
+	)
+
+
+## Verifies two EventSequenceTrigger instances sharing one fire_once EventStep each run it once.
+func test_shared_fire_once_step_runs_once_per_trigger_instance() -> void:
+	var shared_step: EventStep = EventStep.new()
+	shared_step.step_type = EventStep.StepType.CALL_METHOD
+	shared_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	shared_step.target_path = NodePath("ActionTarget")
+	shared_step.method_name = &"test_action"
+	shared_step.fire_once = true
+
+	var trigger_b: EventSequenceTrigger = EventSequenceTrigger.new()
+	var target_b: MockSequenceTarget = MockSequenceTarget.new()
+	target_b.name = "ActionTarget"
+	trigger_b.add_child(target_b)
+	add_child_autoqfree(trigger_b)
+
+	_trigger.steps = [shared_step]
+	trigger_b.steps = [shared_step]
+
+	_trigger.trigger_sequence(_player)
+	await wait_process_frames(2)
+	_trigger.trigger_sequence(_player)
+	await wait_process_frames(2)
+
+	assert_eq(
+		_action_target.action_calls,
+		1,
+		"First trigger must execute shared fire_once step exactly once across repeated runs."
+	)
+	assert_false(
+		shared_step.has_fired, "Shared EventStep resource must not retain mutated has_fired state."
+	)
+
+	trigger_b.trigger_sequence(_player)
+	await wait_process_frames(2)
+	trigger_b.trigger_sequence(_player)
+	await wait_process_frames(2)
+
+	assert_eq(
+		target_b.action_calls,
+		1,
+		"Second trigger sharing the same fire_once EventStep must also execute it once."
+	)
+
+
+## Verifies freeing a WAIT_SIGNAL target before emission aborts cleanly and resets _is_running.
+func test_wait_signal_aborts_when_target_is_freed() -> void:
+	var ephemeral_target: MockSequenceTarget = MockSequenceTarget.new()
+	ephemeral_target.name = "EphemeralTarget"
+	_trigger.add_child(ephemeral_target)
+
+	var wait_step: EventStep = EventStep.new()
+	wait_step.step_type = EventStep.StepType.CALL_METHOD
+	wait_step.exec_mode = EventStep.ExecMode.WAIT_SIGNAL
+	wait_step.target_path = NodePath("EphemeralTarget")
+	wait_step.signal_name = &"unlocked"
+
+	_trigger.steps = [wait_step]
+	_trigger.trigger_sequence(_player)
+	await wait_process_frames(2)
+
+	assert_true(
+		_trigger._is_running, "Trigger should remain running while awaiting WAIT_SIGNAL target."
+	)
+
+	ephemeral_target.queue_free()
+	await wait_process_frames(3)
+
+	assert_false(
+		_trigger._is_running,
+		"Freeing a WAIT_SIGNAL target must abort the wait and reset _is_running to false."
+	)
+
+
+## Verifies removing a trigger from the tree after PLAYER_LOCK(true) unlocks player and emits false.
+func test_exit_tree_unlocks_player_after_player_lock() -> void:
+	var lock_player: MockPushPlayer = MockPushPlayer.new()
+	lock_player.name = "ExitUnlockPlayer"
+	add_child_autoqfree(lock_player)
+
+	var lock_events: Array[bool] = []
+	var on_lock: Callable = func(is_locked: bool) -> void: lock_events.append(is_locked)
+	Events.player_cinematic_lock_requested.connect(on_lock)
+
+	var lock_step: EventStep = EventStep.new()
+	lock_step.step_type = EventStep.StepType.PLAYER_LOCK
+	lock_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	lock_step.parameter = "true"
+
+	_trigger.steps = [lock_step]
+	_trigger.trigger_sequence(lock_player)
+	await wait_process_frames(2)
+
+	assert_true(lock_player.is_cinematic_locked, "Player must be locked after PLAYER_LOCK(true).")
+
+	remove_child(_trigger)
+	await wait_process_frames(1)
+
+	Events.player_cinematic_lock_requested.disconnect(on_lock)
+
+	assert_false(
+		lock_player.is_cinematic_locked,
+		"Removing trigger from tree must reset player.is_cinematic_locked to false."
+	)
+	assert_eq(
+		lock_events,
+		[true, false],
+		"Removing trigger from tree must emit Events.player_cinematic_lock_requested(false)."
+	)
+
+	_trigger.free()
+	_trigger = null
 
 
 ## Verifies EventSequencerDock hides blank trees and shows onboarding guidance with no trigger.
