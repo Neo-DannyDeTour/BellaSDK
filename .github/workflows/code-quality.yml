@@ -180,6 +180,9 @@ jobs:
       - name: Verify Screen Texture Mipmap Usage
         run: python3 tools/scripts/check_screen_texture_mipmaps.py
 
+      - name: Verify Onboarding Documentation
+        run: python3 tools/scripts/check_onboarding_docs.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest

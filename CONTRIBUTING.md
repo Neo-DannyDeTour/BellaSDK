@@ -18,9 +18,29 @@ For the full reference of CI jobs, export presets, benchmarks, and secret scanni
 
 Python tool versions are pinned across [`requirements.txt`](requirements.txt) (which includes [`requirements-lint.txt`](requirements-lint.txt) and [`requirements-docs.txt`](requirements-docs.txt)) so local runs match CI:
 
+Create a virtual environment and activate it for your shell:
+
 ```bash
+# Linux / macOS
 python3 -m venv .venv
 source .venv/bin/activate
+```
+
+```bat
+:: Windows (Command Prompt)
+py -3 -m venv .venv
+.venv\Scripts\activate.bat
+```
+
+```powershell
+# Windows (PowerShell)
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Then install the pinned Python dependencies:
+
+```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
@@ -68,11 +88,13 @@ pre-commit run --all-files
 
 ## 4. GDScript Formatting & Linting
 
-Run the repository formatting and lint script (matches `.github/workflows/code-quality.yml` -> `lint-and-format`):
+Run the cross-platform Python formatting and lint runner (Windows & Linux; matches `.github/workflows/code-quality.yml` -> `lint-and-format`):
 
 ```bash
-./tools/scripts/format_and_lint.sh
+python3 tools/scripts/format_and_lint.py
 ```
+
+*(On Linux and macOS, `./tools/scripts/format_and_lint.sh` remains available as a backward-compatible wrapper around `tools/scripts/format_and_lint.py`.)*
 
 This script verifies that your installed `gdformat` and `gdlint` match the exact `gdtoolkit` version in `requirements-lint.txt` and runs:
 
@@ -115,31 +137,32 @@ python3 tools/scripts/check_git_lfs.py
 
 Unit tests live in `test/unit/` (`test_*.gd`), are configured by [`.gutconfig.json`](.gutconfig.json), and run in CI via `.github/workflows/code-quality.yml` (`unit-tests` and `fresh-clone-boot-check`) using **GUT `v9.7.1`**.
 
-### Install GUT `v9.7.1` Locally (Gitignored)
+### Bootstrap GUT & Run Tests (`tools/scripts/run_gut_tests.py`)
 
-If `addons/gut/` is not present:
+Use the cross-platform Python 3 standard-library runner `tools/scripts/run_gut_tests.py` (works on Windows and Linux without installing `requirements.txt`). On a clean checkout without the optional >4GB full asset archive, a single command installs the pinned GUT tag from [`.gut-version`](.gut-version) into gitignored `addons/gut/`, generates excluded asset stubs, imports the project headlessly, and runs the full `test/unit/` suite configured by [`.gutconfig.json`](.gutconfig.json):
 
 ```bash
-git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
-mkdir -p addons
-cp -r /tmp/gut/addons/gut addons/
-rm -rf /tmp/gut
+python3 tools/scripts/run_gut_tests.py
 ```
 
-### Prepare the Project & Run Tests
+Subsequent runs detect the installed GUT version in `addons/gut/` and skip re-cloning automatically (pass `--force` to reinstall GUT).
 
-On a clean checkout without the optional >4GB full asset archive, generate minimal stubs for `.gitignore`-matched assets, import the project, and run the full GUT suite:
+To run a single test file during iteration (for example, `test/unit/test_asset_resolver.gd`):
 
 ```bash
-python3 .github/scripts/create_excluded_asset_stubs.py
-godot --headless --import
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+python3 tools/scripts/run_gut_tests.py --select test_asset_resolver
 ```
 
-To run a single test file (for example, `test/unit/test_example.gd`):
+Add `--skip-import` on repeat runs once `.godot/` is already built (or `--unit-test-name <test_method>` to run one test method):
 
 ```bash
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_example -gexit -gignore_pause
+python3 tools/scripts/run_gut_tests.py --select test_asset_resolver --skip-import
+```
+
+To install GUT without generating excluded asset stubs or running tests:
+
+```bash
+python3 tools/scripts/run_gut_tests.py --bootstrap-only
 ```
 
 ### Asset Integrity & Orphan Node Leak Checks
@@ -162,7 +185,7 @@ godot --headless -s res://addons/ci_tools/validate_leaks.gd
 
 ## 8. Pull Request Checklist
 
-- [ ] `./tools/scripts/format_and_lint.sh` and `python3 tools/scripts/check_typed_call_deferred.py` pass with zero errors.
+- [ ] `python3 tools/scripts/format_and_lint.py` (or `./tools/scripts/format_and_lint.sh` on Unix), `python3 tools/scripts/check_typed_call_deferred.py`, and `python3 tools/scripts/check_onboarding_docs.py` pass with zero errors.
 - [ ] `pre-commit run --all-files` passes (including `check-yaml`, `no-tracked-ignored-files`, and `gitleaks`).
 - [ ] `python3 tools/scripts/check_git_lfs.py` passes when binary assets are added or modified.
 - [ ] Relevant GUT unit tests in `test/unit/` pass under Godot 4.8.

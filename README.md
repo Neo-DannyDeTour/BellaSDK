@@ -48,7 +48,8 @@ Ideal for reading GDScript, fixing bugs, or running headless GUT tests without d
 2. **Open and Run in Godot 4.8:**
    - Launch **Godot 4.8** and import `project.godot` from the repository root.
    - Wait for the initial asset import to finish, then press **Play (`F5`)**.
-   - `levels/testbed_loader.tscn` automatically launches the self-contained procedural starter scene (`levels/sdk_starter.tscn`) on Linux (X11 & Wayland) and Windows with zero external downloads.
+   - Pressing **Play (`F5`)** opens `ui/main_menu.tscn` (the main scene configured in `project.godot`).
+   - To skip the main menu in debug builds and auto-launch `levels/testbed_loader.tscn` (which loads the self-contained procedural starter scene `levels/sdk_starter.tscn` on Linux X11 & Wayland and Windows with zero external downloads), pass `--testbed` or `--auto-launch-testbed` on the command line (for example, `godot -- --testbed` or `godot -- --auto-launch-testbed`, or add the flag under **Project Settings → Application → Run → Main Run Args**).
    - **Default controls:** `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
 
 ### Option B — Full Asset Setup (`full` mode — Commissioned 3D Models, Textures & Audio)
@@ -62,7 +63,7 @@ For level designers and creators who want the complete production assets:
    *(Windows: `tools\scripts\update_assets.bat --mode full`)*
    - Automatically resets any active stubbed pointers, pulls Git LFS objects when `git-lfs` is installed, and downloads + SHA-256 verifies any external archives declared in `tools/scripts/asset_manifest.json` (or overridden via `--manifest-url` / `--archive-url` / `BELLASDK_ASSET_ARCHIVE_URL`).
    - You can also download the full project archive (>4 GB, synchronized daily at **6:00 PM**) manually from the [Google Drive Full Project Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link) and extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
-   - On the next launch, `levels/testbed_loader.tscn` automatically detects the installed production assets and boots into the full `levels/game_test.tscn` level.
+   - On the next launch, pressing **Play (`F5`)** still opens `ui/main_menu.tscn`. Passing `--testbed` or `--auto-launch-testbed` in debug builds (or running `levels/testbed_loader.tscn` directly) detects the installed production assets and boots into the full `levels/game_test.tscn` level.
    - Optional runtime addons (`addons/piper_tts_extension/` for `TTSManager` and `addons/humanizer/` for `HumanizerAPI`) are registered automatically when present.
 
 ### Switching Modes / Resetting Tracked Pointers (`reset` mode)
@@ -113,7 +114,7 @@ BellaSDK is organized by gameplay and engine domain so scenes, scripts, prefabs,
 
 Contributions, bug reports, and pull requests are welcome!
 
-- Read **[CONTRIBUTING.md](CONTRIBUTING.md)** for Python environment setup (`requirements.txt`), pre-commit hooks (`.pre-commit-config.yaml`), GDScript formatting/linting (`tools/scripts/format_and_lint.sh`), Git LFS rules (`.gitattributes`), and headless GUT unit tests (`.gutconfig.json`).
+- Read **[CONTRIBUTING.md](CONTRIBUTING.md)** for Python environment setup (`requirements.txt`), pre-commit hooks (`.pre-commit-config.yaml`), cross-platform GDScript formatting/linting (`tools/scripts/format_and_lint.py`, with Unix wrapper `tools/scripts/format_and_lint.sh`), Git LFS rules (`.gitattributes`), and headless GUT unit tests (`tools/scripts/run_gut_tests.py` and `.gutconfig.json`).
 - See **[AGENTS.md](AGENTS.md)** for the complete local CI command reference, export presets, asset/leak validators, and performance benchmarks.
 
 ---
