@@ -96,7 +96,7 @@ class MockPushPlayer:
 		last_caster = caster
 
 	## Records fallback pulse without caster.
-	func trigger_psychic_pulse() -> void:
+	func trigger_psychic_pulse(_strength: float = 1.0) -> void:
 		pulse_calls += 1
 
 	## Records stretched-hands brace state transitions.
@@ -834,3 +834,259 @@ func test_exit_tree_unlocks_player_after_player_lock() -> void:
 
 	_trigger.free()
 	_trigger = null
+
+
+## Creates a configured [DrunkEffect] child attached to [param player_node] targeting [param cam].
+func _attach_drunk_effect(player_node: Node3D, cam: Camera3D) -> CanvasLayer:
+	var drunk_script: GDScript = load("res://player/drunk_effect.gd") as GDScript
+	var drunk: CanvasLayer = drunk_script.new() as CanvasLayer
+	drunk.name = "DrunkEffect"
+	var rect: ColorRect = ColorRect.new()
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	var shader: Shader = Shader.new()
+	shader.code = (
+		"shader_type canvas_item;\n"
+		+ "uniform float intensity = 0.0;\n"
+		+ "void fragment() { COLOR = vec4(intensity); }\n"
+	)
+	mat.shader = shader
+	rect.material = mat
+	drunk.add_child(rect)
+	drunk.set(&"post_rect", rect)
+	drunk.set(&"target_camera", cam)
+	player_node.add_child(drunk)
+	return drunk
+
+
+## Verifies PUSH_PLAYER inside PLAYER_LOCK preserves lock until final unlock step.
+func test_push_player_preserves_active_player_lock_until_unlock() -> void:
+	var push_player: MockPushPlayer = MockPushPlayer.new()
+	push_player.name = "LockedPushPlayer"
+	push_player.position = Vector3.ZERO
+	var push_cam: Camera3D = Camera3D.new()
+	push_cam.name = "Camera3D"
+	push_player.add_child(push_cam)
+	add_child_autoqfree(push_player)
+
+	var crate: MockBreakableCrate = MockBreakableCrate.new()
+	crate.name = "PushTargetCrate"
+	crate.position = Vector3(0.0, 0.0, 4.0)
+	_trigger.add_child(crate)
+
+	var lock_events: Array[bool] = []
+	var on_lock: Callable = func(is_locked: bool) -> void: lock_events.append(is_locked)
+	Events.player_cinematic_lock_requested.connect(on_lock)
+
+	var lock_step: EventStep = EventStep.new()
+	lock_step.step_type = EventStep.StepType.PLAYER_LOCK
+	lock_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	lock_step.parameter = "true"
+
+	var push_step: EventStep = EventStep.new()
+	push_step.step_type = EventStep.StepType.PUSH_PLAYER
+	push_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	push_step.target_path = NodePath("PushTargetCrate")
+	push_step.duration = 0.25
+	push_step.distance = 0.5
+	push_step.fade_hold_duration = 0.0
+
+	var check_step: EventStep = EventStep.new()
+	check_step.step_type = EventStep.StepType.CALL_METHOD
+	check_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	check_step.target_path = NodePath("ActionTarget")
+	check_step.method_name = &"test_action"
+	check_step.delay = 0.08
+
+	var unlock_step: EventStep = EventStep.new()
+	unlock_step.step_type = EventStep.StepType.PLAYER_LOCK
+	unlock_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	unlock_step.parameter = "false"
+
+	_trigger.steps = [lock_step, push_step, check_step, unlock_step]
+	_trigger.trigger_sequence(push_player)
+
+	await wait_seconds(0.30)
+	assert_eq(crate.break_calls, 1, "PUSH_PLAYER must finish flight and break crate.")
+	assert_true(
+		push_player.is_cinematic_locked,
+		"Player must stay locked after PUSH_PLAYER while PLAYER_LOCK(true) is still active."
+	)
+	assert_false(
+		lock_events.has(false),
+		"PUSH_PLAYER must not emit player_cinematic_lock_requested(false) during active PLAYER_LOCK."
+	)
+
+	await wait_seconds(0.15)
+	Events.player_cinematic_lock_requested.disconnect(on_lock)
+
+	assert_eq(_action_target.action_calls, 1, "Intermediate step must run before final unlock.")
+	assert_false(
+		push_player.is_cinematic_locked,
+		"Player must unlock only when explicit PLAYER_LOCK(false) executes."
+	)
+	assert_true(
+		lock_events.size() >= 2 and lock_events[lock_events.size() - 1] == false,
+		"Final lock event must be player_cinematic_lock_requested(false)."
+	)
+
+
+## Verifies DrunkEffect sway pauses during CAMERA_TILT, CAMERA_FOV, and PUSH_PLAYER and resumes.
+func test_drunk_effect_sway_pause_resume_and_reduce_motion() -> void:
+	var prev_reduce_motion: bool = (
+		VisualSafetyManager.reduce_motion_enabled
+		if is_instance_valid(VisualSafetyManager)
+		else false
+	)
+	Events.reduce_motion_toggled.emit(false)
+
+	var drunk_player: MockPushPlayer = MockPushPlayer.new()
+	drunk_player.name = "DrunkCameraPlayer"
+	var cam: Camera3D = Camera3D.new()
+	cam.name = "Camera3D"
+	cam.fov = 75.0
+	drunk_player.add_child(cam)
+	add_child_autoqfree(drunk_player)
+
+	var drunk: CanvasLayer = _attach_drunk_effect(drunk_player, cam)
+	drunk.call(&"transition_intensity", 0.8, 0.0)
+	assert_true(drunk.is_processing(), "DrunkEffect sway must be active before camera steps.")
+
+	# Reference-counted pause/resume directly on DrunkEffect.
+	drunk.call(&"pause_camera_sway")
+	drunk.call(&"pause_camera_sway")
+	assert_false(drunk.is_processing(), "Sway must pause when reference count > 0.")
+	drunk.call(&"resume_camera_sway")
+	assert_false(drunk.is_processing(), "Sway must remain paused until reference count reaches 0.")
+	drunk.call(&"resume_camera_sway")
+	assert_true(drunk.is_processing(), "Sway must resume once all pause guards are released.")
+
+	# CAMERA_TILT pauses during tween and resumes afterward.
+	var tilt_step: EventStep = EventStep.new()
+	tilt_step.step_type = EventStep.StepType.CAMERA_TILT
+	tilt_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	tilt_step.angle_deg = 15.0
+	tilt_step.duration = 0.12
+	_trigger.steps = [tilt_step]
+	_trigger.trigger_sequence(drunk_player)
+	await wait_seconds(0.05)
+	assert_false(drunk.is_processing(), "DrunkEffect sway must pause during CAMERA_TILT.")
+	await wait_seconds(0.15)
+	assert_true(drunk.is_processing(), "DrunkEffect sway must resume after CAMERA_TILT.")
+
+	# CAMERA_FOV pauses during tween and resumes afterward.
+	var fov_step: EventStep = EventStep.new()
+	fov_step.step_type = EventStep.StepType.CAMERA_FOV
+	fov_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	fov_step.angle_deg = 95.0
+	fov_step.duration = 0.12
+	_trigger.steps = [fov_step]
+	_trigger.trigger_sequence(drunk_player)
+	await wait_seconds(0.05)
+	assert_false(drunk.is_processing(), "DrunkEffect sway must pause during CAMERA_FOV.")
+	await wait_seconds(0.15)
+	assert_true(drunk.is_processing(), "DrunkEffect sway must resume after CAMERA_FOV.")
+
+	# PUSH_PLAYER pauses during flight/recovery and resumes afterward.
+	var push_step: EventStep = EventStep.new()
+	push_step.step_type = EventStep.StepType.PUSH_PLAYER
+	push_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	push_step.duration = 0.25
+	push_step.distance = 0.5
+	push_step.fade_hold_duration = 0.05
+	_trigger.steps = [push_step]
+	_trigger.trigger_sequence(drunk_player)
+	await wait_seconds(0.10)
+	assert_false(drunk.is_processing(), "DrunkEffect sway must pause during PUSH_PLAYER.")
+	await wait_seconds(0.30)
+	assert_true(drunk.is_processing(), "DrunkEffect sway must resume after PUSH_PLAYER.")
+
+	# Reduce Motion prevents sway from resuming even when intensity > 0.
+	Events.reduce_motion_toggled.emit(true)
+	drunk.call(&"pause_camera_sway")
+	drunk.call(&"resume_camera_sway")
+	assert_false(
+		drunk.is_processing(),
+		"DrunkEffect sway must stay disabled after resume when Reduce Motion is enabled."
+	)
+
+	Events.reduce_motion_toggled.emit(prev_reduce_motion)
+
+
+## Verifies queue_free() mid-tween wakes the coroutine, unlocks the player, and resumes drunk sway.
+func test_mid_tween_queue_free_resolves_coroutine_unlocks_and_resumes_sway() -> void:
+	var prev_reduce_motion: bool = (
+		VisualSafetyManager.reduce_motion_enabled
+		if is_instance_valid(VisualSafetyManager)
+		else false
+	)
+	Events.reduce_motion_toggled.emit(false)
+
+	var push_player: MockPushPlayer = MockPushPlayer.new()
+	push_player.name = "TeardownPushPlayer"
+	var cam: Camera3D = Camera3D.new()
+	cam.name = "Camera3D"
+	push_player.add_child(cam)
+	add_child_autoqfree(push_player)
+
+	var drunk: CanvasLayer = _attach_drunk_effect(push_player, cam)
+	drunk.call(&"transition_intensity", 0.7, 0.0)
+	assert_true(drunk.is_processing(), "DrunkEffect sway must start active.")
+
+	var lock_step: EventStep = EventStep.new()
+	lock_step.step_type = EventStep.StepType.PLAYER_LOCK
+	lock_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	lock_step.parameter = "true"
+
+	var push_step: EventStep = EventStep.new()
+	push_step.step_type = EventStep.StepType.PUSH_PLAYER
+	push_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	push_step.duration = 2.0
+	push_step.distance = 1.0
+	push_step.fade_hold_duration = 0.5
+
+	var external_target: MockSequenceTarget = MockSequenceTarget.new()
+	external_target.name = "ExternalPostTeardownTarget"
+	add_child_autoqfree(external_target)
+
+	var after_step: EventStep = EventStep.new()
+	after_step.step_type = EventStep.StepType.CALL_METHOD
+	after_step.exec_mode = EventStep.ExecMode.SEQUENTIAL
+	after_step.target_path = _trigger.get_path_to(external_target)
+	after_step.method_name = &"test_action"
+
+	_trigger.steps = [lock_step, push_step, after_step]
+
+	var coroutine_done: Array[bool] = [false]
+	var runner: Callable = func() -> void:
+		await _trigger.trigger_sequence(push_player)
+		coroutine_done[0] = true
+	runner.call()
+
+	await wait_process_frames(2)
+	assert_true(push_player.is_cinematic_locked, "Player must be locked mid-tween.")
+	assert_false(drunk.is_processing(), "DrunkEffect sway must be paused mid-tween.")
+	assert_false(coroutine_done[0], "Sequence coroutine must still be running mid-tween.")
+
+	_trigger.queue_free()
+	await wait_process_frames(2)
+
+	assert_true(
+		coroutine_done[0],
+		"Freeing EventSequenceTrigger mid-tween must wake and resolve the running coroutine."
+	)
+	assert_false(
+		push_player.is_cinematic_locked,
+		"Freeing EventSequenceTrigger mid-tween must release player cinematic lock."
+	)
+	assert_true(
+		drunk.is_processing(),
+		"Freeing EventSequenceTrigger mid-tween must resume paused DrunkEffect camera sway."
+	)
+	assert_eq(
+		external_target.action_calls,
+		0,
+		"Subsequent steps must not execute after mid-tween teardown."
+	)
+
+	_trigger = null
+	Events.reduce_motion_toggled.emit(prev_reduce_motion)

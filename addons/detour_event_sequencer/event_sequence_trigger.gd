@@ -107,6 +107,17 @@ var _signal_callable: Callable = Callable()
 ## Player node locked by an active [constant EventStep.StepType.PUSH_PLAYER] step.
 var _locked_player_during_push: Node3D = null
 
+## Active [DrunkEffect] instances paused by running camera steps on this trigger.
+var _paused_drunk_effects: Array[Node] = []
+
+## Tracks whether this trigger is currently exiting the scene tree to abort awaiting coroutines.
+var _is_exiting_tree: bool = false
+
+
+## Resets tree-exit abort guard whenever this trigger enters the scene tree.
+func _enter_tree() -> void:
+	_is_exiting_tree = false
+
 
 ## Configures collision layers, default visualizer text, and runtime listeners.
 func _ready() -> void:
@@ -125,12 +136,14 @@ func _ready() -> void:
 
 ## Disconnects external signal listener and guarantees player unlock on tree exit.
 func _exit_tree() -> void:
+	_is_exiting_tree = true
 	_disconnect_source_signal()
 	_is_running = false
 	if is_instance_valid(_locked_player_during_push):
 		_unlock_pushed_player()
 	if _has_active_player_lock or is_instance_valid(_locked_player):
 		_unlock_cinematic_player()
+	_resume_all_drunk_camera_overrides()
 
 
 ## Disables further trigger activations without freeing or interrupting running steps.
@@ -161,7 +174,12 @@ func trigger_sequence(activator: Node3D = null) -> void:
 		_activator_entry_pos = activator.global_position
 
 	for i: int in range(steps.size()):
-		if not is_instance_valid(self) or not is_inside_tree():
+		if (
+			not is_instance_valid(self)
+			or not is_inside_tree()
+			or _is_exiting_tree
+			or is_queued_for_deletion()
+		):
 			_is_running = false
 			return
 		var step: EventStep = steps[i]
@@ -182,7 +200,12 @@ func trigger_sequence(activator: Node3D = null) -> void:
 				await _run_step_action(step, activator, false)
 				await _await_step_look(step, activator)
 
-		if not is_instance_valid(self) or not is_inside_tree():
+		if (
+			not is_instance_valid(self)
+			or not is_inside_tree()
+			or _is_exiting_tree
+			or is_queued_for_deletion()
+		):
 			_is_running = false
 			return
 
@@ -434,7 +457,7 @@ func _exec_look_at(step: EventStep, activator: Node3D, await_completion: bool) -
 		tw.tween_property(player_node, "global_rotation:y", end_yaw, step.duration)
 		tw.tween_property(head, "rotation:x", target_pitch, step.duration)
 		if await_completion:
-			await tw.finished
+			await _await_tween_or_exit(tw)
 	elif is_instance_valid(cam):
 		cam.look_at(target_3d.global_position, Vector3.UP)
 
@@ -473,7 +496,7 @@ func _exec_move_towards(step: EventStep, activator: Node3D, await_completion: bo
 	var tw: Tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(actor, "global_position", end_pos, step.duration)
 	if await_completion:
-		await tw.finished
+		await _await_tween_or_exit(tw)
 
 
 ## Translates all resolved target nodes by [member EventStep.offset_vector] over duration.
@@ -507,7 +530,7 @@ func _exec_move_offset(step: EventStep, activator: Node3D, await_completion: boo
 		)
 		tw.tween_property(target_3d, "global_position", end_pos, step.duration)
 	if await_completion:
-		await tw.finished
+		await _await_tween_or_exit(tw)
 
 
 ## Tilts the active player camera roll (Dutch angle) to [member EventStep.angle_deg].
@@ -516,16 +539,20 @@ func _exec_camera_tilt(step: EventStep, activator: Node3D, await_completion: boo
 	var cam: Camera3D = _resolve_camera(player_node)
 	if not is_instance_valid(cam):
 		return
-	_halt_drunk_camera_override(player_node)
+	var drunk_layer: Node = _pause_drunk_camera_override(player_node)
 	var target_rad: float = deg_to_rad(step.angle_deg)
 	print("EventSequenceTrigger: CAMERA_TILT -> ", step.angle_deg, " deg over ", step.duration, "s")
 	if step.duration <= 0.0:
 		cam.rotation.z = target_rad
+		_resume_drunk_camera_override(drunk_layer)
 		return
 	var tw: Tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(cam, "rotation:z", target_rad, step.duration)
 	if await_completion:
-		await tw.finished
+		await _await_tween_or_exit(tw)
+		_resume_drunk_camera_override(drunk_layer)
+	elif is_instance_valid(drunk_layer):
+		tw.finished.connect(_resume_drunk_camera_override.bind(drunk_layer), CONNECT_ONE_SHOT)
 
 
 ## Transitions active camera field of view to [member EventStep.angle_deg] for Jaws dolly zoom.
@@ -534,16 +561,20 @@ func _exec_camera_fov(step: EventStep, activator: Node3D, await_completion: bool
 	var cam: Camera3D = _resolve_camera(player_node)
 	if not is_instance_valid(cam):
 		return
-	_halt_drunk_camera_override(player_node)
+	var drunk_layer: Node = _pause_drunk_camera_override(player_node)
 	var target_fov: float = clampf(step.angle_deg, 10.0, 160.0)
 	print("EventSequenceTrigger: CAMERA_FOV -> ", target_fov, " deg over ", step.duration, "s")
 	if step.duration <= 0.0:
 		cam.fov = target_fov
+		_resume_drunk_camera_override(drunk_layer)
 		return
 	var tw: Tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(cam, "fov", target_fov, step.duration)
 	if await_completion:
-		await tw.finished
+		await _await_tween_or_exit(tw)
+		_resume_drunk_camera_override(drunk_layer)
+	elif is_instance_valid(drunk_layer):
+		tw.finished.connect(_resume_drunk_camera_override.bind(drunk_layer), CONNECT_ONE_SHOT)
 
 
 ## Transitions screen drunk distortion and sway intensity via [Events] or player controller.
@@ -722,7 +753,7 @@ func _exec_push_player(step: EventStep, activator: Node3D, _await_completion: bo
 		Events.player_cinematic_lock_requested.emit(true)
 	if player_node is CharacterBody3D:
 		(player_node as CharacterBody3D).velocity = Vector3.ZERO
-	_halt_drunk_camera_override(player_node)
+	var drunk_layer: Node = _pause_drunk_camera_override(player_node)
 
 	if is_instance_valid(caster) and player_node.has_method(&"trigger_psychic_pulse_from"):
 		player_node.call(&"trigger_psychic_pulse_from", caster)
@@ -780,9 +811,15 @@ func _exec_push_player(step: EventStep, activator: Node3D, _await_completion: bo
 			. set_ease(Tween.EASE_OUT)
 		)
 
-	await tw_flight.finished
-	if not is_instance_valid(self) or not is_inside_tree():
+	var flight_completed: bool = await _await_tween_or_exit(tw_flight)
+	if (
+		not flight_completed
+		or not is_instance_valid(self)
+		or not is_inside_tree()
+		or _is_exiting_tree
+	):
 		_unlock_pushed_player()
+		_resume_drunk_camera_override(drunk_layer)
 		return
 
 	var impact_pos: Vector3 = (
@@ -798,19 +835,27 @@ func _exec_push_player(step: EventStep, activator: Node3D, _await_completion: bo
 
 	var lock_dur: float = maxf(0.0, step.fade_hold_duration)
 	if lock_dur > 0.0:
+		var recover_completed: bool = true
 		if is_instance_valid(cam):
 			var tw_recover: Tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(
 				Tween.EASE_IN_OUT
 			)
 			tw_recover.tween_property(cam, "rotation:z", 0.0, lock_dur)
-			await tw_recover.finished
+			recover_completed = await _await_tween_or_exit(tw_recover)
 		else:
 			await get_tree().create_timer(lock_dur).timeout
-		if not is_instance_valid(self) or not is_inside_tree():
+		if (
+			not recover_completed
+			or not is_instance_valid(self)
+			or not is_inside_tree()
+			or _is_exiting_tree
+		):
 			_unlock_pushed_player()
+			_resume_drunk_camera_override(drunk_layer)
 			return
 
 	_unlock_pushed_player()
+	_resume_drunk_camera_override(drunk_layer)
 
 
 ## Restores player locomotion, psychic brace pose, and camera roll after a push step.
@@ -820,12 +865,16 @@ func _unlock_pushed_player() -> void:
 	if is_instance_valid(locked_player):
 		if locked_player.has_method(&"set_psychic_brace_active"):
 			locked_player.call(&"set_psychic_brace_active", false)
-		if &"is_cinematic_locked" in locked_player:
+		if not _has_active_player_lock and &"is_cinematic_locked" in locked_player:
 			locked_player.set(&"is_cinematic_locked", false)
 		var cam: Camera3D = _resolve_camera(locked_player)
 		if is_instance_valid(cam):
 			cam.rotation.z = 0.0
-	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
+	if (
+		not _has_active_player_lock
+		and is_instance_valid(Events)
+		and Events.has_signal(&"player_cinematic_lock_requested")
+	):
 		Events.player_cinematic_lock_requested.emit(false)
 
 
@@ -856,13 +905,71 @@ func _resolve_camera(player_node: Node3D) -> Camera3D:
 	return null
 
 
-## Halts [DrunkEffect] per-frame camera roll/FOV overrides before explicit camera tweens.
-func _halt_drunk_camera_override(player_node: Node3D) -> void:
+## Pauses [DrunkEffect] per-frame camera sway before explicit camera tweens.
+func _pause_drunk_camera_override(player_node: Node3D) -> Node:
 	if not is_instance_valid(player_node):
-		return
+		return null
 	var drunk_layer: Node = player_node.get_node_or_null("DrunkEffect")
-	if is_instance_valid(drunk_layer):
+	if not is_instance_valid(drunk_layer):
+		return null
+	if drunk_layer.has_method(&"pause_camera_sway"):
+		drunk_layer.call(&"pause_camera_sway")
+		_paused_drunk_effects.append(drunk_layer)
+	else:
 		drunk_layer.set_process(false)
+	return drunk_layer
+
+
+## Resumes one paused [DrunkEffect] camera sway guard previously acquired by this trigger.
+func _resume_drunk_camera_override(drunk_layer: Node) -> void:
+	if drunk_layer == null:
+		return
+	var idx: int = _paused_drunk_effects.find(drunk_layer)
+	if idx == -1:
+		return
+	_paused_drunk_effects.remove_at(idx)
+	if is_instance_valid(drunk_layer) and drunk_layer.has_method(&"resume_camera_sway"):
+		drunk_layer.call(&"resume_camera_sway")
+
+
+## Resumes all [DrunkEffect] camera sway guards still held by this trigger on teardown.
+func _resume_all_drunk_camera_overrides() -> void:
+	var paused: Array[Node] = _paused_drunk_effects.duplicate()
+	_paused_drunk_effects.clear()
+	for drunk_layer: Node in paused:
+		if is_instance_valid(drunk_layer) and drunk_layer.has_method(&"resume_camera_sway"):
+			drunk_layer.call(&"resume_camera_sway")
+
+
+## Awaits [param tw] completion or wakes cleanly if this trigger exits the scene tree first.
+## Returns true when [param tw] finished normally, or false if aborted by tree exit.
+func _await_tween_or_exit(tw: Tween) -> bool:
+	if not is_instance_valid(tw) or not tw.is_valid():
+		return false
+	if not is_inside_tree() or _is_exiting_tree:
+		return false
+
+	var gate: _SignalWaitGate = _SignalWaitGate.new()
+	var completed_normally: Array[bool] = [false]
+	var finish_cb: Callable = func() -> void:
+		if not gate.is_done:
+			completed_normally[0] = true
+		gate.resolve()
+	var exit_cb: Callable = func() -> void:
+		_is_exiting_tree = true
+		gate.resolve()
+	tw.finished.connect(finish_cb, CONNECT_ONE_SHOT)
+	tree_exiting.connect(exit_cb, CONNECT_ONE_SHOT)
+
+	await gate.completed
+
+	if is_instance_valid(tw) and tw.finished.is_connected(finish_cb):
+		tw.finished.disconnect(finish_cb)
+	if is_instance_valid(self) and tree_exiting.is_connected(exit_cb):
+		tree_exiting.disconnect(exit_cb)
+	if not completed_normally[0] and is_instance_valid(tw) and tw.is_valid():
+		tw.kill()
+	return completed_normally[0]
 
 
 ## Awaits configured completion signal on the step target node, aborting on tree exit.
