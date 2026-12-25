@@ -1289,13 +1289,13 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 		unique_paths[p] = true
 
 	var prefab_prop_items: Array[Dictionary] = MolotokCatalog.filter_entries(
-		all_entries, "All Categories", "", MolotokCatalog.TYPE_PREFABS_PROPS
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_PREFABS_PROPS, true
 	)
 	var gameplay_items: Array[Dictionary] = MolotokCatalog.filter_entries(
-		all_entries, "All Categories", "", MolotokCatalog.TYPE_GAMEPLAY_ENTITIES
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_GAMEPLAY_ENTITIES, true
 	)
 	var material_items: Array[Dictionary] = MolotokCatalog.filter_entries(
-		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS, true
 	)
 	assert_gte(prefab_prop_items.size(), 526, "All scan should include >= 526 prefab/prop scenes.")
 	assert_gte(gameplay_items.size(), 144, "All scan should include >= 144 gameplay entities.")

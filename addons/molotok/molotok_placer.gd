@@ -32,6 +32,9 @@ func arm(scene_path: String, edited_root: Node) -> bool:
 	cancel()
 	if scene_path.is_empty() or not is_instance_valid(edited_root):
 		return false
+	var avail: Dictionary = MolotokCatalog.evaluate_asset_availability(scene_path)
+	if not MolotokGeometryUtils.get_bool(avail, "ok", false):
+		return false
 	var res: Resource = ResourceLoader.load(scene_path)
 	var packed: PackedScene = res as PackedScene
 	if not is_instance_valid(packed):
