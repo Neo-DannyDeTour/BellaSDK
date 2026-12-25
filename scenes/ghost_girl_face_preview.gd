@@ -134,6 +134,8 @@ var _facial_player: AnimationPlayer = null
 @onready var _gaze_orbit_target: Marker3D = $GazeOrbitTarget
 ## Status line [Label] inside the preview HUD.
 @onready var _status_label: Label = $PreviewHUD/HudPanel/HudMargin/HudStack/StatusLabel
+## Explicit button inside the preview HUD that returns to the main menu.
+@onready var _exit_button: Button = get_node_or_null("PreviewHUD/ExitButton") as Button
 
 
 ## Builds the Humanizer counterpart, initializes buffers, and sleeps [method _process] at idle.
@@ -149,10 +151,22 @@ func _ready() -> void:
 	assert(is_instance_valid(_gaze_orbit_target), "GhostGirlFacePreview requires GazeOrbitTarget.")
 	assert(is_instance_valid(_status_label), "GhostGirlFacePreview requires StatusLabel.")
 
+	if is_instance_valid(_exit_button):
+		_exit_button.pressed.connect(_on_exit_to_main_menu_pressed)
+
 	_setup_facial_clip_player()
 	_build_humanizer_counterpart()
 	_apply_display_mode()
 	_refresh_status_label()
+
+
+## Returns cleanly to the main menu when the HUD exit button is pressed.
+func _on_exit_to_main_menu_pressed() -> void:
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		tree.paused = false
+	SceneTransition.change_scene_to_file(SceneTransition.MAIN_MENU_SCENE_PATH, 0.3)
 
 
 ## Disconnects [code]ARKitSingleton[/code] listeners and stops UDP streaming on tree exit.

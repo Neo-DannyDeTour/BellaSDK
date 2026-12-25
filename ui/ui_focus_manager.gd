@@ -44,6 +44,9 @@ const DIRECTIONAL_ACTIONS: Array[StringName] = [
 ## Current active input modality.
 var current_modality: InputModality = InputModality.MOUSE
 
+## Tracks whether the most recent non-mouse input came from a gamepad.
+var _last_input_was_gamepad: bool = false
+
 ## Stack of previously focused controls across nested menu layers.
 var _focus_stack: Array[Control] = []
 
@@ -85,6 +88,7 @@ func _input(event: InputEvent) -> void:
 			_mouse_motion_accum += dist
 			if _mouse_motion_accum >= MOUSE_MOTION_ACCUM_THRESHOLD:
 				_mouse_motion_accum = 0.0
+				_last_input_was_gamepad = false
 				set_input_modality(InputModality.MOUSE)
 		return
 
@@ -92,18 +96,34 @@ func _input(event: InputEvent) -> void:
 		var mouse_btn: InputEventMouseButton = event as InputEventMouseButton
 		if mouse_btn.pressed:
 			_mouse_motion_accum = 0.0
+			_last_input_was_gamepad = false
 			set_input_modality(InputModality.MOUSE)
 		return
 
 	if _is_text_input_focused():
 		return
 
+	var is_gamepad_event: bool = _is_gamepad_input_event(event)
 	var is_nav_event: bool = _is_navigation_event(event)
 	if not is_nav_event:
+		if is_gamepad_event:
+			_mouse_motion_accum = 0.0
+			_last_input_was_gamepad = true
+			set_input_modality(InputModality.KEYBOARD_OR_GAMEPAD)
+		elif event is InputEventKey and (event as InputEventKey).pressed:
+			_last_input_was_gamepad = false
 		return
 
 	_mouse_motion_accum = 0.0
+	var prev_gamepad: bool = _last_input_was_gamepad
+	_last_input_was_gamepad = is_gamepad_event
+	var prev_modality: InputModality = current_modality
 	set_input_modality(InputModality.KEYBOARD_OR_GAMEPAD)
+	if (
+		prev_modality == InputModality.KEYBOARD_OR_GAMEPAD
+		and prev_gamepad != _last_input_was_gamepad
+	):
+		input_modality_changed.emit(current_modality)
 
 	if _is_directional_event(event):
 		var vp: Viewport = get_viewport()
@@ -115,6 +135,8 @@ func _input(event: InputEvent) -> void:
 
 ## Updates active input modality and emits [signal input_modality_changed] on transitions.
 func set_input_modality(modality: InputModality) -> void:
+	if modality == InputModality.MOUSE:
+		_last_input_was_gamepad = false
 	if current_modality == modality:
 		return
 	current_modality = modality
@@ -124,6 +146,11 @@ func set_input_modality(modality: InputModality) -> void:
 ## Returns true when keyboard or gamepad navigation is the active input modality.
 func is_using_keyboard_or_gamepad() -> bool:
 	return current_modality == InputModality.KEYBOARD_OR_GAMEPAD
+
+
+## Returns true when the active non-mouse input modality was driven by a gamepad.
+func is_using_gamepad() -> bool:
+	return current_modality == InputModality.KEYBOARD_OR_GAMEPAD and _last_input_was_gamepad
 
 
 ## Returns true if [param ctrl] is valid, visible in tree, enabled, and focusable.
@@ -326,9 +353,18 @@ func _is_text_input_focused() -> bool:
 	if not is_instance_valid(vp):
 		return false
 	var owner: Control = vp.gui_get_focus_owner()
-	if not is_instance_valid(owner):
+	if not is_instance_valid(owner) or not owner.is_visible_in_tree():
 		return false
 	return owner is LineEdit or owner is TextEdit
+
+
+## Returns true when [param event] is an intentional joypad button or axis input.
+func _is_gamepad_input_event(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		return (event as InputEventJoypadButton).pressed
+	if event is InputEventJoypadMotion:
+		return absf((event as InputEventJoypadMotion).axis_value) >= JOYPAD_AXIS_DEADZONE
+	return false
 
 
 ## Returns true when [param event] is a UI navigation key or joypad event.

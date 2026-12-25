@@ -170,6 +170,13 @@ func _ready() -> void:
 		if not Events.item_prompts_toggled.is_connected(_on_item_prompts_toggled):
 			Events.item_prompts_toggled.connect(_on_item_prompts_toggled)
 
+	if (
+		is_instance_valid(InputHelper)
+		and InputHelper.has_signal(&"active_device_changed")
+		and not InputHelper.is_connected(&"active_device_changed", _on_active_device_changed)
+	):
+		InputHelper.connect(&"active_device_changed", _on_active_device_changed)
+
 	var raw_wheel: Variant = get_node_or_null("Valve")
 	wheel = raw_wheel if raw_wheel is Node3D else null
 	if is_instance_valid(wheel):
@@ -203,6 +210,19 @@ func _exit_tree() -> void:
 		and Events.item_prompts_toggled.is_connected(_on_item_prompts_toggled)
 	):
 		Events.item_prompts_toggled.disconnect(_on_item_prompts_toggled)
+	if (
+		not Engine.is_editor_hint()
+		and is_instance_valid(InputHelper)
+		and InputHelper.has_signal(&"active_device_changed")
+		and InputHelper.is_connected(&"active_device_changed", _on_active_device_changed)
+	):
+		InputHelper.disconnect(&"active_device_changed", _on_active_device_changed)
+
+
+## Refreshes focused valve prompt label and icon when active input device switches.
+func _on_active_device_changed(_device_type: int, _joypad_id: int) -> void:
+	if is_focused:
+		_update_valve_label()
 
 
 ## Manages per-frame installation detection, player interaction inputs, rotation, and audio state.
@@ -633,14 +653,17 @@ func _update_valve_label() -> void:
 	var icon_tex: Texture2D = null
 
 	if is_installed:
-		var events: Array[InputEvent] = InputMap.action_get_events("interact")
 		var key_name: String = "???"
-
-		if not events.is_empty():
-			var primary_ev: InputEvent = events[0]
-			if is_instance_valid(primary_ev):
-				key_name = InputHelper.sanitize_key_name(primary_ev.as_text())
-				icon_tex = InputHelper.get_event_icon(primary_ev)
+		var primary_ev: InputEvent = null
+		if is_instance_valid(InputHelper) and InputHelper.has_method(&"get_primary_action_event"):
+			primary_ev = InputHelper.get_primary_action_event(&"interact")
+		if primary_ev == null:
+			var events: Array[InputEvent] = InputMap.action_get_events(&"interact")
+			if not events.is_empty():
+				primary_ev = events[0]
+		if is_instance_valid(primary_ev) and is_instance_valid(InputHelper):
+			key_name = InputHelper.format_event_label(primary_ev)
+			icon_tex = InputHelper.get_event_icon(primary_ev)
 
 		var effective_mode: int = _get_effective_turn_mode()
 		var action_verb: String = tr("Hold")

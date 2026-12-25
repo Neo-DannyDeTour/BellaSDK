@@ -126,12 +126,44 @@ func _ready() -> void:
 	)
 
 	Events.blood_fx_requested.connect(_on_blood_fx_requested)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, _on_scene_changed)
 
 
-## Disconnects global [Events] signal when exiting the scene tree.
+## Disconnects global [Events] and [SceneTree] signals when exiting the scene tree.
 func _exit_tree() -> void:
 	if Events.blood_fx_requested.is_connected(_on_blood_fx_requested):
 		Events.blood_fx_requested.disconnect(_on_blood_fx_requested)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Kills active decal fade tweens, hides decals, stops particle pools, and resets ring indices.
+func _on_scene_changed() -> void:
+	print("BloodManager: Scene changed, clearing blood decals and particle bursts.")
+	for i: int in range(_decal_tweens.size()):
+		var fade_tween: Tween = _decal_tweens[i]
+		if is_instance_valid(fade_tween):
+			fade_tween.kill()
+		_decal_tweens[i] = null
+	for decal: Decal in _decal_pool:
+		if is_instance_valid(decal):
+			decal.visible = false
+			decal.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	for emitter: GPUParticles3D in _hit_pool:
+		if is_instance_valid(emitter):
+			emitter.emitting = false
+	for spray: GPUParticles3D in _death_spray_emitters:
+		if is_instance_valid(spray):
+			spray.emitting = false
+	for mist: GPUParticles3D in _death_mist_emitters:
+		if is_instance_valid(mist):
+			mist.emitting = false
+	_hit_idx = 0
+	_death_idx = 0
+	_decal_idx = 0
 
 
 ## Handles incoming blood VFX requests with exterior entry/exit sprays and decals.

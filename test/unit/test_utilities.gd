@@ -257,6 +257,59 @@ func test_delay_call_orphan_node_guard() -> void:
 	assert_false(_callback_executed, "Callback should not be triggered on orphan.")
 
 
+## Verifies [method Utilities.delay_call] skips execution when node is freed before timeout.
+func test_delay_call_skips_when_node_freed_before_timeout() -> void:
+	print("[TestUtilities] Testing delay_call skips callback when node is freed.")
+	var node: Node = Node.new()
+	add_child(node)
+	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var timer: SceneTreeTimer = Utilities.delay_call(node, 0.05, target_callable, true)
+	assert_not_null(timer, "Timer instance should not be null.")
+
+	node.queue_free()
+	await timer.timeout
+	await get_tree().process_frame
+
+	assert_false(_callback_executed, "Callback must not execute after node is freed.")
+
+
+## Verifies [method Utilities.delay_call] skips execution when timer fires before queue_free flush.
+func test_delay_call_skips_when_node_queued_for_deletion_same_frame() -> void:
+	print("[TestUtilities] Testing delay_call skips callback when queued for deletion same frame.")
+	var node: Node = Node.new()
+	add_child(node)
+	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var timer: SceneTreeTimer = Utilities.delay_call(node, 0.0, target_callable, true)
+	assert_not_null(timer, "Timer instance should not be null.")
+
+	node.queue_free()
+	await timer.timeout
+	await get_tree().process_frame
+
+	assert_false(
+		_callback_executed,
+		"Callback must not execute when timer fires while node is queued for deletion."
+	)
+
+
+## Verifies [method Utilities.delay_call] skips execution when node leaves the tree before timeout.
+func test_delay_call_skips_when_node_removed_from_tree_before_timeout() -> void:
+	print("[TestUtilities] Testing delay_call skips callback when node leaves scene tree.")
+	var node: Node = Node.new()
+	add_child_autofree(node)
+	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var timer: SceneTreeTimer = Utilities.delay_call(node, 0.05, target_callable, true)
+	assert_not_null(timer, "Timer instance should not be null.")
+
+	remove_child(node)
+	await timer.timeout
+	await get_tree().process_frame
+
+	assert_false(
+		_callback_executed, "Callback must not execute after node is removed from the tree."
+	)
+
+
 ## Verifies [method NodeQuery.find_ancestor_of_type] traverses upwards to find matching script.
 func test_find_ancestor_of_type_success() -> void:
 	print("[TestUtilities] Testing find_ancestor_of_type hierarchy ascent.")

@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify Godot Version Sync
         run: |
@@ -70,6 +70,45 @@ jobs:
           print(
               f"OK: .godot-version ('{raw}') matches project.godot config/features ('{manifest_major_minor}')."
           )
+
+          checksums_path = pathlib.Path(".godot-checksums")
+          if not checksums_path.is_file():
+              sys.exit("Error: .godot-checksums manifest is missing at repository root.")
+
+          checksums = {}
+          for line_no, raw_line in enumerate(
+              checksums_path.read_text(encoding="utf-8").splitlines(), start=1
+          ):
+              line = raw_line.strip()
+              if not line or line.startswith("#"):
+                  continue
+              entry_match = re.fullmatch(r"([0-9a-fA-F]{128})\s+\*?(\S+)", line)
+              if not entry_match:
+                  sys.exit(
+                      f"Error: Invalid SHA-512 entry at .godot-checksums:{line_no}: '{raw_line}'. "
+                      "Expected '<128-hex-sha512>  <archive-filename>'."
+                  )
+              digest, filename = entry_match.group(1).lower(), entry_match.group(2)
+              if filename in checksums:
+                  sys.exit(
+                      f"Error: Duplicate entry for '{filename}' at .godot-checksums:{line_no}."
+                  )
+              checksums[filename] = digest
+
+          required_archives = [
+              f"Godot_v{raw}_linux.x86_64.zip",
+              f"Godot_v{raw}_export_templates.tpz",
+          ]
+          missing_archives = [name for name in required_archives if name not in checksums]
+          if missing_archives:
+              sys.exit(
+                  f"Error: .godot-checksums is missing SHA-512 entries for {missing_archives} "
+                  f"(required for .godot-version '{raw}')."
+              )
+
+          print(
+              f"OK: .godot-checksums contains valid SHA-512 digests for {', '.join(required_archives)}."
+          )
           PY
 
       - name: Check for Tracked Ignored Files
@@ -93,7 +132,7 @@ jobs:
         run: python3 tools/scripts/check_docs_drift.py
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: "pip"
@@ -141,6 +180,9 @@ jobs:
       - name: Verify Typed Callable.call_deferred() Usage
         run: python3 tools/scripts/check_typed_call_deferred.py
 
+      - name: Verify Screen Texture Mipmap Usage
+        run: python3 tools/scripts/check_screen_texture_mipmaps.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
@@ -148,7 +190,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
@@ -162,12 +204,7 @@ jobs:
         run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
 
       - name: Install GUT Addon
-        shell: bash
-        run: |
-          git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
-          mkdir -p addons
-          cp -r /tmp/gut/addons/gut addons/
-          rm -rf /tmp/gut
+        run: python3 tools/scripts/run_gut_tests.py --bootstrap-only
 
       - name: Run Core GUT Unit Tests Without Asset Stubs
         shell: bash
@@ -188,7 +225,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
@@ -196,21 +233,27 @@ jobs:
         uses: ./.github/actions/setup-godot-env
         with:
           install-gut: "true"
-          gut-version: "v9.7.1"
 
       - name: Create Stub Files for Excluded Assets
-        run: python3 .github/scripts/create_excluded_asset_stubs.py
+        run: python3 tools/scripts/setup_assets.py --mode stubs
 
       - name: Import Godot Assets & Build Class Cache
         run: godot --headless --import
 
       - name: Run GUT Test Suite
         run: |
-          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+          rm -f gut_test_results.xml
+          GUT_EXIT=0
+          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause || GUT_EXIT=$?
+          VERIFY_EXIT=0
+          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit || VERIFY_EXIT=$?
+          if [ "$GUT_EXIT" -ne 0 ] || [ "$VERIFY_EXIT" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Upload GUT Test Results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gut-test-results
           path: gut_test_results.xml
@@ -223,7 +266,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
@@ -231,7 +274,7 @@ jobs:
         uses: ./.github/actions/setup-godot-env
 
       - name: Create Stub Files for Excluded Assets
-        run: python3 .github/scripts/create_excluded_asset_stubs.py
+        run: python3 tools/scripts/setup_assets.py --mode stubs
 
       - name: Import Godot Assets & Build Class Cache
         run: godot --headless --import
@@ -251,10 +294,10 @@ jobs:
         working-directory: tools/video2mocap
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: "pip"
@@ -270,3 +313,32 @@ jobs:
 
       - name: Run Pytest Suite
         run: pytest
+
+  api-docs-check:
+    name: API Docs Generator Tests & MkDocs Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements-docs.txt"
+
+      - name: Install MkDocs Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-docs.txt
+
+      - name: Run API Docs Generator Unit Tests
+        run: python3 -m unittest discover -s tools/scripts/tests -p "test_*.py" -v
+
+      - name: Generate API Documentation
+        run: python3 tools/scripts/generate_api_docs.py
+
+      - name: Verify MkDocs Strict Build
+        run: python -m mkdocs build --strict

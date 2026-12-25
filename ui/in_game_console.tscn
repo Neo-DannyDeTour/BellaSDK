@@ -23,8 +23,15 @@ layout_mode = 2
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="SuggestionLog" type="RichTextLabel" parent="BackgroundPanel/LayoutContainer" unique_id=1061138206]
+[node name="SuggestionScroll" type="ScrollContainer" parent="BackgroundPanel/LayoutContainer" unique_id=1642081193]
+visible = false
+custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="SuggestionLog" type="RichTextLabel" parent="BackgroundPanel/LayoutContainer/SuggestionScroll" unique_id=1061138206]
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="CommandInput" type="LineEdit" parent="BackgroundPanel/LayoutContainer" unique_id=861806589]
 layout_mode = 2

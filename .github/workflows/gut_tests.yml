@@ -18,30 +18,35 @@ jobs:
 
     steps:
       - name: "📥 Checkout Repository"
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
-          submodules: "recursive"
 
       - name: "⚙️ Setup Godot & GUT Environment"
         uses: ./.github/actions/setup-godot-env
         with:
           install-gut: "true"
-          gut-version: "v9.7.1"
 
       - name: "🧩 Create Stub Files for Excluded Assets"
-        run: python3 .github/scripts/create_excluded_asset_stubs.py
+        run: python3 tools/scripts/setup_assets.py --mode stubs
 
       - name: "🔄 Import Godot Assets & Build Class Cache"
-        run: godot --headless --editor --quit-after 200
+        run: godot --headless --import
 
       - name: "🚀 Execute Headless GUT Suite"
         run: |
-          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
+          rm -f gut_test_results.xml
+          GUT_EXIT=0
+          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause || GUT_EXIT=$?
+          VERIFY_EXIT=0
+          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit || VERIFY_EXIT=$?
+          if [ "$GUT_EXIT" -ne 0 ] || [ "$VERIFY_EXIT" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: "📤 Upload GUT Test Results"
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gut-test-results
           path: gut_test_results.xml

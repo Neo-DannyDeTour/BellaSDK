@@ -33,13 +33,28 @@ var session_elapsed_seconds: float:
 		return float(Time.get_ticks_msec() - _start_ticks_msec) / 1000.0
 
 
-## Initializes random number generator and disables per-frame processing.
+## Initializes random number generator, disables per-frame processing, and binds scene reset.
 func _ready() -> void:
 	print("[Global] Global Autoload initialized.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_start_ticks_msec = Time.get_ticks_msec()
 	set_process(false)
 	seed_rng_from_time()
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, _on_scene_changed)
+
+
+## Disconnects global [SceneTree] signals when exiting the tree.
+func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Clears transient cached runtime entries when the [SceneTree] transitions to a new scene.
+func _on_scene_changed() -> void:
+	clear_cache()
 
 
 ## Sets active main level scene node reference and notifies listeners.
