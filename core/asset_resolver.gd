@@ -82,7 +82,7 @@ static func get_texture(
 	if _texture_cache.has(cache_key):
 		return _texture_cache[cache_key]
 
-	var img: Image = Image.create(width, height, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
 	img.fill(fallback_color)
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
 	_texture_cache[cache_key] = tex
