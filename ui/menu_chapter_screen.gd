@@ -5,6 +5,26 @@ extends Control
 ## Preloaded loading screen scene to manage background streaming.
 const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.tscn")
 
+## Optional gitignored chapter preview images keyed by chapter display name.
+const OPTIONAL_CHAPTER_IMAGE_PATHS: Dictionary[String, String] = {
+	"TESTBed": "res://assets/images/chapter_imgs/TestBED.png",
+	"TESTVis": "res://assets/images/chapter_imgs/VisTEST.png",
+	"Procedural Labyrinth": "res://assets/images/chapter_imgs/ProceduralTEST.png",
+}
+
+## Base directory for optional gitignored Kenney Steam Controller input prompt icons.
+const OPTIONAL_PLAY_ICON_DIR: String = "res://assets/kenney_input-prompts_1.5/Steam Controller/"
+
+## Optional gitignored play icon texture for chapter card overlays.
+const OPTIONAL_PLAY_ICON_PATH: String = (
+	OPTIONAL_PLAY_ICON_DIR + "Default/steam_button_start_icon.png"
+)
+
+## Optional gitignored play overlay SVG texture for chapter card overlays.
+const OPTIONAL_PLAY_OVERLAY_PATH: String = (
+	OPTIONAL_PLAY_ICON_DIR + "Vector/steam_button_start_icon.svg"
+)
+
 ## Stores the currently active instance of this screen.
 static var active_instance: Control = null
 
@@ -53,6 +73,7 @@ func _ready() -> void:
 	print("ChapterScreen: _ready() initializing chapter menu screen.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	active_instance = self
+	_apply_optional_chapter_visuals()
 	chapter_button_template.hide()
 	play_button.pressed.connect(_on_play_pressed)
 	back_button.pressed.connect(_on_back_pressed)
@@ -92,6 +113,37 @@ func _ready() -> void:
 		UIFocusManager.push_menu_layer(self, first_chapter_btn)
 	elif is_instance_valid(first_chapter_btn):
 		first_chapter_btn.grab_focus()
+
+
+## Hydrates optional gitignored chapter preview images and play icons when present on disk.
+func _apply_optional_chapter_visuals() -> void:
+	for chapter: ChapterData in chapters:
+		if not is_instance_valid(chapter) or chapter.image != null:
+			continue
+		if OPTIONAL_CHAPTER_IMAGE_PATHS.has(chapter.chapter_name):
+			var img_path: String = OPTIONAL_CHAPTER_IMAGE_PATHS[chapter.chapter_name]
+			var loaded: Resource = AssetResolver.try_load(img_path, &"chapter_screen_visuals")
+			if loaded is Texture2D:
+				chapter.image = loaded as Texture2D
+
+	if is_instance_valid(chapter_button_template):
+		var tpl_btn: HorrorButton = (
+			chapter_button_template.get_node_or_null("HorrorButton") as HorrorButton
+		)
+		if is_instance_valid(tpl_btn):
+			if tpl_btn.play_icon == null:
+				var icon_res: Resource = AssetResolver.try_load(
+					OPTIONAL_PLAY_ICON_PATH, &"chapter_screen_visuals"
+				)
+				if icon_res is Texture2D:
+					tpl_btn.play_icon = icon_res as Texture2D
+			var overlay: TextureRect = tpl_btn.get_node_or_null("PlayOverlay") as TextureRect
+			if is_instance_valid(overlay) and overlay.texture == null:
+				var overlay_res: Resource = AssetResolver.try_load(
+					OPTIONAL_PLAY_OVERLAY_PATH, &"chapter_screen_visuals"
+				)
+				if overlay_res is Texture2D:
+					overlay.texture = overlay_res as Texture2D
 
 
 ## Cleans up static active instance reference upon scene exit.
