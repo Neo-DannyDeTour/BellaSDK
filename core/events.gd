@@ -627,6 +627,53 @@ const UI_FONT_KEYS: Array[StringName] = [
 	&"font", &"normal_font", &"bold_font", &"italics_font", &"bold_italics_font", &"mono_font"
 ]
 
+## RichTextLabel font size theme property keys scaled on active themes.
+const RICH_TEXT_FONT_SIZE_KEYS: Array[StringName] = [
+	&"normal_font_size",
+	&"bold_font_size",
+	&"italics_font_size",
+	&"bold_italics_font_size",
+	&"mono_font_size",
+]
+
+## All font size theme override keys inspected on Control nodes.
+const UI_FONT_SIZE_KEYS: Array[StringName] = [
+	&"font_size",
+	&"normal_font_size",
+	&"bold_font_size",
+	&"italics_font_size",
+	&"bold_italics_font_size",
+	&"mono_font_size",
+]
+
+## Minimum supported global font scale multiplier.
+const FONT_SCALE_MIN: float = 0.75
+
+## Maximum supported global font scale multiplier.
+const FONT_SCALE_MAX: float = 2.0
+
+## Default unscaled base font size used when a Control type has no custom baseline.
+const DEFAULT_BASE_FONT_SIZE: int = 16
+
+## Unscaled base font sizes for standard UI Control types.
+const BASE_FONT_SIZES: Dictionary[StringName, int] = {
+	&"Label": 16,
+	&"Button": 16,
+	&"CheckButton": 14,
+	&"CheckBox": 16,
+	&"OptionButton": 14,
+	&"LineEdit": 14,
+	&"TextEdit": 16,
+	&"RichTextLabel": 16,
+	&"TabBar": 16,
+	&"Tree": 16,
+	&"PopupMenu": 16,
+	&"MenuButton": 16,
+}
+
+## Metadata key storing original explicit font-size overrides on Control nodes.
+const BASE_FONT_SIZE_OVERRIDES_META: StringName = &"_bella_base_font_size_overrides"
+
 # --------------------------------------
 # VARIABLES
 # --------------------------------------
@@ -638,6 +685,9 @@ var fonts: Dictionary[String, Font] = {}
 
 ## Fallback built-in engine font captured directly from [ThemeDB].
 var engine_fallback_font: Font = null
+
+## Active clamped global font scale multiplier applied across themes and controls.
+var current_font_scale: float = 1.0
 
 ## Guard to ensure disk fonts are only loaded and parsed once.
 var _is_cached: bool = false
@@ -651,6 +701,131 @@ func _init() -> void:
 ## Lifecycle method connecting signal listeners for global typography.
 func _ready() -> void:
 	font_changed.connect(_on_font_changed)
+	font_scale_changed.connect(_on_font_scale_changed)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and not tree.node_added.is_connected(_on_node_added):
+		tree.node_added.connect(_on_node_added)
+
+
+## Disconnects scene-tree signal listeners when exiting the tree.
+func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.node_added.is_connected(_on_node_added):
+		tree.node_added.disconnect(_on_node_added)
+
+
+## Clamps [param scale_factor] to the supported font scale bounds.
+func clamp_font_scale(scale_factor: float) -> float:
+	if is_nan(scale_factor) or is_inf(scale_factor):
+		return 1.0
+	return clampf(scale_factor, FONT_SCALE_MIN, FONT_SCALE_MAX)
+
+
+## Scales default, all [constant UI_FONT_TYPES], and [RichTextLabel] sizes on [param target_theme].
+func apply_font_scale_to_theme(target_theme: Theme, scale_factor: float) -> void:
+	if not is_instance_valid(target_theme):
+		return
+
+	var clamped_scale: float = clamp_font_scale(scale_factor)
+	target_theme.default_font_size = maxi(1, roundi(float(DEFAULT_BASE_FONT_SIZE) * clamped_scale))
+
+	for type_name: StringName in UI_FONT_TYPES:
+		var base_size: int = BASE_FONT_SIZES.get(type_name, DEFAULT_BASE_FONT_SIZE)
+		var scaled_size: int = maxi(1, roundi(float(base_size) * clamped_scale))
+		target_theme.set_font_size("font_size", type_name, scaled_size)
+
+	var rt_base: int = BASE_FONT_SIZES.get(&"RichTextLabel", DEFAULT_BASE_FONT_SIZE)
+	var rt_scaled: int = maxi(1, roundi(float(rt_base) * clamped_scale))
+	for rt_key: StringName in RICH_TEXT_FONT_SIZE_KEYS:
+		target_theme.set_font_size(rt_key, &"RichTextLabel", rt_scaled)
+
+
+## Applies [param scale_factor] to the project theme, root window theme, and optional extra theme.
+func apply_font_scale_to_active_themes(scale_factor: float, extra_theme: Theme = null) -> void:
+	var clamped_scale: float = clamp_font_scale(scale_factor)
+	var themes_to_scale: Array[Theme] = []
+
+	var project_theme: Theme = ThemeDB.get_project_theme()
+	if is_instance_valid(project_theme):
+		themes_to_scale.append(project_theme)
+
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and is_instance_valid(tree.root):
+		var root_theme: Theme = tree.root.theme
+		if is_instance_valid(root_theme) and not themes_to_scale.has(root_theme):
+			themes_to_scale.append(root_theme)
+
+	if is_instance_valid(extra_theme) and not themes_to_scale.has(extra_theme):
+		themes_to_scale.append(extra_theme)
+
+	if themes_to_scale.is_empty():
+		var default_theme: Theme = ThemeDB.get_default_theme()
+		if is_instance_valid(default_theme):
+			themes_to_scale.append(default_theme)
+
+	for target_theme: Theme in themes_to_scale:
+		apply_font_scale_to_theme(target_theme, clamped_scale)
+
+
+## Responds to global font scale changes by updating active themes and existing UI controls.
+func _on_font_scale_changed(scale_factor: float) -> void:
+	current_font_scale = clamp_font_scale(scale_factor)
+	apply_font_scale_to_active_themes(current_font_scale)
+
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and is_instance_valid(tree.root):
+		_apply_font_scale_recursive(tree.root, current_font_scale)
+
+
+## Scales explicit font-size overrides on newly added controls when font scale is active.
+func _on_node_added(node: Node) -> void:
+	if is_equal_approx(current_font_scale, 1.0):
+		return
+	if not (node is Control):
+		return
+
+	var ctrl: Control = node as Control
+	if _apply_font_scale_to_control(ctrl, current_font_scale):
+		ctrl.notification(Control.NOTIFICATION_THEME_CHANGED)
+
+
+## Recursively scales explicit font-size overrides and refreshes theme caches under [param parent].
+func _apply_font_scale_recursive(parent: Node, scale_factor: float) -> void:
+	if not is_instance_valid(parent):
+		return
+
+	if parent is Control:
+		var ctrl: Control = parent as Control
+		_apply_font_scale_to_control(ctrl, scale_factor)
+		ctrl.notification(Control.NOTIFICATION_THEME_CHANGED)
+
+	for child: Node in parent.get_children():
+		_apply_font_scale_recursive(child, scale_factor)
+
+
+## Caches and scales explicit font-size overrides on [param ctrl] without compounding.
+func _apply_font_scale_to_control(ctrl: Control, scale_factor: float) -> bool:
+	var base_overrides: Dictionary = {}
+	if ctrl.has_meta(BASE_FONT_SIZE_OVERRIDES_META):
+		var raw_meta: Variant = ctrl.get_meta(BASE_FONT_SIZE_OVERRIDES_META)
+		if raw_meta is Dictionary:
+			base_overrides = raw_meta as Dictionary
+
+	for size_key: StringName in UI_FONT_SIZE_KEYS:
+		if not base_overrides.has(size_key) and ctrl.has_theme_font_size_override(size_key):
+			base_overrides[size_key] = ctrl.get_theme_font_size(size_key)
+
+	if base_overrides.is_empty():
+		return false
+
+	ctrl.set_meta(BASE_FONT_SIZE_OVERRIDES_META, base_overrides)
+	for size_key: StringName in base_overrides:
+		var raw_size: Variant = base_overrides[size_key]
+		if raw_size is int or raw_size is float:
+			var scaled_size: int = maxi(1, roundi(float(raw_size) * scale_factor))
+			ctrl.add_theme_font_size_override(size_key, scaled_size)
+
+	return true
 
 
 ## Replaces root theme default font and forces an immediate UI redraw.
@@ -680,6 +855,9 @@ func _on_font_changed(font_name: String) -> void:
 
 	for type_name: StringName in UI_FONT_TYPES:
 		active_theme.set_font("font", type_name, target_font)
+
+	if active_theme != ThemeDB.get_project_theme():
+		apply_font_scale_to_theme(active_theme, current_font_scale)
 
 	_apply_font_override_recursive(root_window, target_font)
 	get_tree().call_group(&"3d_text", "set", "font", target_font)
