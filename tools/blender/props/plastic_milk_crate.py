@@ -1,6 +1,6 @@
 """Procedural Ribbed Industrial HDPE Plastic Milk Crate (0.30m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-29_18-22.png:
+Matches reference hl2_refs/2026-10-29_18-22.png:
 - Molded safety-yellow HDPE plastic crate (min_y = 0, H = 0.30m, L = 0.44m, D = 0.34m)
 - Reinforced corner posts, top & bottom rails, mid-height rib band
 - Open slatted sidewalls, recessed end carry handles, molded grid floor
@@ -26,7 +26,7 @@ from tools.blender.common.domestic_kit import (  # noqa: E402
     run_prop,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-29_18-22.png"
+REF_IMAGE: str = "hl2_refs/2026-10-29_18-22.png"
 
 CFG: dict = {
     "slug": "plastic_milk_crate",

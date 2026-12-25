@@ -1,8 +1,8 @@
 """Procedural Weathered Railway Chevron Marker Sign (0.95m H).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-20_1.png (chamfered yellow/black chevron plate)
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-21_2.png (heavy low steel trackside stand)
+- hl2_refs/2026-10-30_18-20_1.png (chamfered yellow/black chevron plate)
+- hl2_refs/2026-10-30_18-21_2.png (heavy low steel trackside stand)
 
 Features:
 - Heavy rusted steel twin-skid base stand with bolted crossbars & diagonal A-braces
@@ -33,7 +33,7 @@ from tools.blender.common.street_prop import (  # noqa: E402
     rx,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-20_1.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-20_1.png"
 TARGET_H: float = 0.95
 
 

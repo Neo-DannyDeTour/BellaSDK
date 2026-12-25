@@ -1,6 +1,6 @@
 """Procedural Industrial 3-Compartment Galvanized Washing Trough (0.88m H, ~1.90m L).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-04_03-46_2.png:
+Matches reference hl2_refs/2026-11-04_03-46_2.png:
 - Open 3-compartment galvanized sheet-metal trough basin with 2 interior dividers
 - Rolled tubular top edge rim along front and back walls
 - Raised boxy galvanized backsplash / utility end housing (reaching exact 0.88m H)
@@ -30,7 +30,7 @@ CFG: dict = {
     "node_name": "IndustrialWashingTrough",
     "mat_name": "M_IndustrialWashingTrough",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-11-04_03-46_2.png",
+    "ref_image": "hl2_refs/2026-11-04_03-46_2.png",
     "tri_budget": 1400,
     "body": "static",
     "seed": 11040346,

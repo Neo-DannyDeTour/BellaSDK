@@ -30,12 +30,33 @@ const BG_COLOR: Color = Color(0.11, 0.12, 0.14, 1.0)
 ## Preview sphere radius used when rendering Material resource thumbnails.
 const MATERIAL_SPHERE_RADIUS: float = 0.5
 
+## Canonical first-line header identifying an unpulled Git LFS v1 pointer file.
+const GIT_LFS_POINTER_HEADER: String = "version https://git-lfs.github.com/spec/v1"
+
+## Maximum file size in bytes considered when probing for a Git LFS pointer header.
+const GIT_LFS_MAX_POINTER_BYTES: int = 1024
+
+## Maximum recursion depth when statically inspecting nested .tscn/.tres ext_resource targets.
+const MAX_DEPENDENCY_DEPTH: int = 4
+
+## Maximum 3D SubViewport renders performed before yielding to the editor main loop.
+const MAX_RENDERS_PER_FRAME: int = 1
+
+## Maximum non-render operations (cache loads / pre-checks) per frame before yielding.
+const MAX_NON_RENDER_OPS_PER_FRAME: int = 8
+
+## Soft per-frame CPU time budget in microseconds for queue draining.
+const FRAME_BUDGET_USEC: int = 4000
+
 var _viewport: SubViewport = null
 var _camera: Camera3D = null
 var _holder: Node3D = null
 var _queue: Array[String] = []
 var _pending: Dictionary[String, bool] = {}
 var _busy: bool = false
+var _paused: bool = false
+var _generation: int = 0
+var _request_count: int = 0
 var _stage_warmed: bool = false
 var _cached_materials_mtime: int = -1
 
@@ -236,10 +257,85 @@ static func compute_camera_transform(bounds: AABB, fov_deg: float = CAMERA_FOV_D
 	}
 
 
+## Returns true if [param file_path] starts with a Git LFS v1 pointer header.
+static func is_git_lfs_pointer(file_path: String) -> bool:
+	if file_path.is_empty() or not FileAccess.file_exists(file_path):
+		return false
+	var file: FileAccess = FileAccess.open(file_path, FileAccess.READ)
+	if file == null:
+		return false
+	var file_len: int = file.get_length()
+	if file_len <= 0 or file_len > GIT_LFS_MAX_POINTER_BYTES:
+		file.close()
+		return false
+	var prefix_bytes: PackedByteArray = GIT_LFS_POINTER_HEADER.to_ascii_buffer()
+	if file_len < prefix_bytes.size():
+		file.close()
+		return false
+	var header_bytes: PackedByteArray = file.get_buffer(prefix_bytes.size())
+	file.close()
+	return header_bytes == prefix_bytes
+
+
+## Extracts declared [ext_resource] target paths from a .tscn or .tres header without loading it.
+static func extract_ext_resource_paths(file_path: String) -> PackedStringArray:
+	var paths: PackedStringArray = PackedStringArray()
+	var ext: String = file_path.get_extension().to_lower()
+	if ext != "tscn" and ext != "tres":
+		return paths
+	if not FileAccess.file_exists(file_path):
+		return paths
+	var file: FileAccess = FileAccess.open(file_path, FileAccess.READ)
+	if file == null:
+		return paths
+	var marker: String = 'path="'
+	while not file.eof_reached():
+		var line: String = file.get_line().strip_edges()
+		if line.is_empty():
+			continue
+		if (
+			line.begins_with("[sub_resource")
+			or line.begins_with("[node")
+			or line.begins_with("[resource")
+			or line.begins_with("[connection")
+		):
+			break
+		if not line.begins_with("[ext_resource"):
+			continue
+		var start_idx: int = line.find(marker)
+		if start_idx < 0:
+			continue
+		start_idx += marker.length()
+		var end_idx: int = line.find('"', start_idx)
+		if end_idx <= start_idx:
+			continue
+		var dep_path: String = line.substr(start_idx, end_idx - start_idx).strip_edges()
+		if dep_path.is_empty():
+			continue
+		if not dep_path.begins_with("res://") and not dep_path.begins_with("user://"):
+			dep_path = file_path.get_base_dir().path_join(dep_path)
+		paths.append(dep_path)
+	file.close()
+	return paths
+
+
+## Statically verifies [param asset_path] and its ext_resource dependencies exist and are not LFS.
+static func check_asset_dependencies(
+	asset_path: String, max_depth: int = MAX_DEPENDENCY_DEPTH
+) -> Dictionary:
+	if asset_path.is_empty() or not FileAccess.file_exists(asset_path):
+		return {"ok": false, "reason": "missing_file", "missing_path": asset_path}
+	if is_git_lfs_pointer(asset_path):
+		return {"ok": false, "reason": "git_lfs_pointer", "missing_path": asset_path}
+	var visited: Dictionary[String, bool] = {}
+	return _check_dependencies_recursive(asset_path, visited, 0, maxi(max_depth, 0))
+
+
 ## Requests a 3D thumbnail for [param scene_path], loading from disk cache when available.
 func request_thumbnail(scene_path: String) -> void:
-	if scene_path.is_empty():
+	if scene_path.is_empty() or _paused:
 		return
+	_request_count += 1
 	var cached_tex: Texture2D = _load_cached_texture(scene_path)
 	if is_instance_valid(cached_tex):
 		thumbnail_ready.emit(scene_path, cached_tex)
@@ -254,10 +350,54 @@ func request_thumbnail(scene_path: String) -> void:
 		_drain_queue()
 
 
+## Pauses or resumes thumbnail queue processing, clearing pending items when paused.
+func set_paused(paused: bool) -> void:
+	if _paused == paused:
+		return
+	_paused = paused
+	if _paused:
+		clear_queue()
+	elif not _queue.is_empty() and not _busy and DisplayServer.get_name() != "headless":
+		_drain_queue()
+
+
+## Returns true while thumbnail queue processing is paused.
+func is_paused() -> bool:
+	return _paused
+
+
+## Returns total accepted [method request_thumbnail] calls since creation.
+func get_request_count() -> int:
+	return _request_count
+
+
+## Returns the number of currently queued unrendered asset paths.
+func get_pending_count() -> int:
+	return _queue.size()
+
+
 ## Cancels queued unrendered paths so newly visible catalog items render first.
 func clear_queue() -> void:
+	_generation += 1
 	_queue.clear()
 	_pending.clear()
+
+
+## Removes queued paths not present in [param allowed_paths] while preserving visible requests.
+func retain_only(allowed_paths: Dictionary[String, bool]) -> void:
+	if _queue.is_empty():
+		return
+	var kept: Array[String] = []
+	var dropped_any: bool = false
+	for path: String in _queue:
+		if allowed_paths.has(path):
+			kept.append(path)
+		else:
+			_pending.erase(path)
+			dropped_any = true
+	if dropped_any:
+		_queue = kept
+		_generation += 1
 
 
 ## Removes cached PNG thumbnails under [constant CACHE_DIR] so assets re-render cleanly.
@@ -379,44 +519,96 @@ func _ensure_stage() -> bool:
 	return true
 
 
-## Processes queued asset paths sequentially on the shared SubViewport stage.
+## Pre-checks, loads, and instantiates [param asset_path], emitting and caching a fallback on error.
+func prepare_render_instance_or_fallback(asset_path: String) -> Node:
+	var cached_tex: Texture2D = _load_cached_texture(asset_path)
+	if is_instance_valid(cached_tex):
+		thumbnail_ready.emit(asset_path, cached_tex)
+		return null
+
+	var is_material: bool = MolotokCatalog.is_material_resource_file(asset_path)
+	var default_fallback_kind: String = (
+		"material" if is_material else classify_non_visual_scene(null, asset_path)
+	)
+	var dep_check: Dictionary = check_asset_dependencies(asset_path)
+	var raw_ok: Variant = dep_check.get("ok", false)
+	var dep_ok: bool = raw_ok if raw_ok is bool else false
+	if not dep_ok:
+		_emit_and_cache_fallback(asset_path, default_fallback_kind)
+		return null
+
+	if is_material:
+		var mat_res: Resource = ResourceLoader.load(asset_path)
+		var mat: Material = mat_res as Material
+		if mat == null:
+			_emit_and_cache_fallback(asset_path, "material")
+			return null
+		return create_material_preview_node(mat)
+
+	var res: Resource = ResourceLoader.load(asset_path)
+	var packed: PackedScene = res as PackedScene
+	if packed == null:
+		_emit_and_cache_fallback(asset_path, default_fallback_kind)
+		return null
+	var instance: Node = packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+	if instance == null:
+		_emit_and_cache_fallback(asset_path, default_fallback_kind)
+		return null
+	instance.process_mode = Node.PROCESS_MODE_DISABLED
+	return instance
+
+
+## Processes queued asset paths sequentially on the shared SubViewport stage with frame budgeting.
 func _drain_queue() -> void:
+	if _paused:
+		return
 	_busy = true
 	if not _ensure_stage():
 		_busy = false
 		return
 
-	while not _queue.is_empty():
+	var frame_start_usec: int = Time.get_ticks_usec()
+	var renders_this_frame: int = 0
+	var ops_this_frame: int = 0
+
+	while not _queue.is_empty() and not _paused:
 		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(_holder):
 			break
+
+		var needs_yield: bool = (
+			renders_this_frame >= MAX_RENDERS_PER_FRAME
+			or ops_this_frame >= MAX_NON_RENDER_OPS_PER_FRAME
+			or (
+				ops_this_frame > 0 and Time.get_ticks_usec() - frame_start_usec >= FRAME_BUDGET_USEC
+			)
+		)
+		if needs_yield:
+			var tree: SceneTree = get_tree()
+			if tree != null:
+				await tree.process_frame
+			frame_start_usec = Time.get_ticks_usec()
+			renders_this_frame = 0
+			ops_this_frame = 0
+			if (
+				not is_instance_valid(self)
+				or not is_inside_tree()
+				or not is_instance_valid(_holder)
+				or _paused
+				or _queue.is_empty()
+			):
+				break
+
 		var raw_path: Variant = _queue.pop_front()
 		var asset_path: String = raw_path if raw_path is String else ""
 		_pending.erase(asset_path)
 		if asset_path.is_empty():
 			continue
 
-		var cached_tex: Texture2D = _load_cached_texture(asset_path)
-		if is_instance_valid(cached_tex):
-			thumbnail_ready.emit(asset_path, cached_tex)
+		ops_this_frame += 1
+		var run_gen: int = _generation
+		var instance: Node = prepare_render_instance_or_fallback(asset_path)
+		if instance == null:
 			continue
-
-		var instance: Node = null
-		if MolotokCatalog.is_material_resource_file(asset_path):
-			var mat_res: Resource = ResourceLoader.load(asset_path, "Material")
-			var mat: Material = mat_res as Material
-			if mat == null:
-				_emit_and_cache_fallback(asset_path, "material")
-				continue
-			instance = create_material_preview_node(mat)
-		else:
-			var res: Resource = ResourceLoader.load(asset_path, "PackedScene")
-			var packed: PackedScene = res as PackedScene
-			if packed == null:
-				continue
-			instance = packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
-			if instance == null:
-				continue
-			instance.process_mode = Node.PROCESS_MODE_DISABLED
 
 		_holder.add_child(instance)
 		_hide_editor_tool_meshes(instance)
@@ -465,12 +657,14 @@ func _drain_queue() -> void:
 		if is_instance_valid(_holder) and instance.get_parent() == _holder:
 			_holder.remove_child(instance)
 		instance.free()
+		renders_this_frame += 1
 
 		if img != null and not img.is_empty():
 			_save_cached_image(asset_path, img)
-			var tex: ImageTexture = ImageTexture.create_from_image(img)
-			if is_instance_valid(tex):
-				thumbnail_ready.emit(asset_path, tex)
+			if not _paused and run_gen == _generation:
+				var tex: ImageTexture = ImageTexture.create_from_image(img)
+				if is_instance_valid(tex):
+					thumbnail_ready.emit(asset_path, tex)
 
 	_busy = false
 
@@ -515,6 +709,35 @@ func _save_cached_image(scene_path: String, img: Image) -> void:
 	)
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
 	img.save_png(cache_path)
+
+
+## Recursively validates [ext_resource] dependencies for [param asset_path].
+static func _check_dependencies_recursive(
+	asset_path: String,
+	visited: Dictionary[String, bool],
+	depth: int,
+	max_depth: int,
+) -> Dictionary:
+	if visited.has(asset_path):
+		return {"ok": true, "reason": "", "missing_path": ""}
+	visited[asset_path] = true
+	var dep_paths: PackedStringArray = extract_ext_resource_paths(asset_path)
+	for dep_path: String in dep_paths:
+		if not FileAccess.file_exists(dep_path):
+			return {"ok": false, "reason": "missing_dependency", "missing_path": dep_path}
+		if is_git_lfs_pointer(dep_path):
+			return {"ok": false, "reason": "lfs_dependency", "missing_path": dep_path}
+		if depth < max_depth:
+			var dep_ext: String = dep_path.get_extension().to_lower()
+			if dep_ext == "tscn" or dep_ext == "tres":
+				var nested: Dictionary = _check_dependencies_recursive(
+					dep_path, visited, depth + 1, max_depth
+				)
+				var raw_nested_ok: Variant = nested.get("ok", false)
+				var nested_ok: bool = raw_nested_ok if raw_nested_ok is bool else false
+				if not nested_ok:
+					return nested
+	return {"ok": true, "reason": "", "missing_path": ""}
 
 
 ## Hides any editor-only BrushToolMesh descendants so prefab thumbnails exclude tool overlays.

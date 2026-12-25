@@ -1,6 +1,6 @@
 """Procedural wall-hung utility sink (0.42m H): porcelain basin, twin taps, gooseneck, P-trap.
 
-Ref: /home/dkd/Downloads/hl2_refs/sink.png
+Ref: hl2_refs/sink.png
 Usage:
     python3 tools/blender/run.py tools/blender/props/wall_sink.py
 Regions: 0 = glazed porcelain, 1 = stained basin interior, 2 = chrome, 3 = trap pipe.
@@ -27,7 +27,7 @@ CFG: dict = {
     "node_name": "WallSink",
     "mat_name": "M_WallSink",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/sink.png",
+    "ref_image": "hl2_refs/sink.png",
     "tri_budget": 1500,
     "body": "static",
     "seed": 11,
