@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "description": "Tracked baseline allowlist for pre-existing scene leaks detected by addons/ci_tools/validate_leaks.gd. Each scene entry caps allowed positive metric deltas (orphan_nodes, root_children, objects, resources) so regressions above the baseline fail immediately.",
+  "scenes": {
+    "res://enemies/energy_blast.tscn": {
+      "objects": 2,
+      "reason": "Pre-existing: active SceneTreeTimer and WeakRef guard from Utilities.delay_call() outlive settle frames."
+    },
+    "res://enemies/fire.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active timer/tween object outlives settle frames."
+    },
+    "res://enemies/rook_trap.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active timer/tween object outlives settle frames."
+    },
+    "res://environment/DynamicFog/dynamic_fog_zone.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active runtime object retained after teardown."
+    },
+    "res://environment/citadel_core.tscn": {
+      "objects": 3,
+      "reason": "Pre-existing: active runtime objects retained after teardown."
+    },
+    "res://environment/enter_sign.tscn": {
+      "objects": 2,
+      "reason": "Pre-existing: PoweredLight3D runtime objects outlive settle frames."
+    },
+    "res://environment/exit_sign.tscn": {
+      "objects": 2,
+      "reason": "Pre-existing: PoweredLight3D runtime objects outlive settle frames."
+    },
+    "res://environment/oil_spill.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active runtime object retained after teardown."
+    },
+    "res://interactables/burnable_obstacle.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active runtime object retained after teardown."
+    },
+    "res://interactables/poker_projectile.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active timer/tween object outlives settle frames."
+    },
+    "res://interactables/portal.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active runtime object occasionally outlives settle frames."
+    },
+    "res://levels/asset_zoo.tscn": {
+      "objects": 40,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
+    },
+    "res://levels/frame_spike_level.tscn": {
+      "objects": 40,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
+    },
+    "res://levels/game_test.tscn": {
+      "objects": 31,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton and PoweredLight3D timers/tweens."
+    },
+    "res://levels/procedural_blockout.tscn": {
+      "objects": 27,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
+    },
+    "res://levels/sdk_starter.tscn": {
+      "objects": 27,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
+    },
+    "res://levels/test_destructible_wall.tscn": {
+      "objects": 27,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
+    },
+    "res://levels/testbed.tscn": {
+      "objects": 50,
+      "reason": "Pre-existing: embeds player.tscn and level runtime objects retained after teardown."
+    },
+    "res://levels/testbed_chunk.tscn": {
+      "objects": 450,
+      "resources": 350,
+      "reason": "Pre-existing: chunk retains streamed objects and resources across teardown."
+    },
+    "res://levels/testbed_loader.tscn": {
+      "root_children": 1,
+      "objects": 4000,
+      "resources": 2000,
+      "reason": "Pre-existing: auto-launches LoadingScreen under root whose non-deterministic threaded load of game_test.tscn is still in flight at snapshot time (observed +931..+1721 objects, +559..+1001 resources)."
+    },
+    "res://levels/testbed_mannequin_attractor.tscn": {
+      "objects": 40,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens and level runtime objects."
+    },
+    "res://levels/vistest_game.tscn": {
+      "objects": 29,
+      "reason": "Pre-existing: embeds player.tscn and runtime timers/tweens."
+    },
+    "res://player/player.tscn": {
+      "objects": 27,
+      "reason": "Pre-existing: pause menu HorrorButton timers/tweens outlive settle frames."
+    },
+    "res://scenes/vfx/vfx_combat_showcase.tscn": {
+      "objects": 27,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
+    },
+    "res://test/test_world.tscn": {
+      "objects": 67,
+      "resources": 32,
+      "reason": "Pre-existing: test world retains objects and resources across teardown."
+    },
+    "res://test/vis_test.tscn": {
+      "objects": 27,
+      "reason": "Pre-existing: embeds player.tscn UI HorrorButton timers/tweens."
+    },
+    "res://ui/HorrorButton.tscn": {
+      "objects": 3,
+      "reason": "Pre-existing: HorrorButton timers/tweens outlive settle frames."
+    },
+    "res://ui/main_menu.tscn": {
+      "objects": 27,
+      "reason": "Pre-existing: main menu HorrorButton timers/tweens outlive settle frames."
+    },
+    "res://ui/menu_chapter_screen.tscn": {
+      "objects": 24,
+      "reason": "Pre-existing: chapter menu HorrorButton timers/tweens outlive settle frames."
+    },
+    "res://vfx/water_leak.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active runtime object retained after teardown."
+    },
+    "res://weapons/signal_rocket/signal_rocket_projectile.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active lifetime timer outlives settle frames."
+    },
+    "res://weapons/smoke_grenade/smoke_grenade_cloud.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active lifetime timer outlives settle frames."
+    },
+    "res://weapons/smoke_grenade/smoke_grenade_projectile.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: active lifetime timer outlives settle frames."
+    }
+  }
+}

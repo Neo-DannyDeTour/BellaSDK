@@ -2,6 +2,24 @@
 #class_name InGameConsole
 extends CanvasLayer
 
+## Action name for toggling the developer console.
+const ACTION_CONSOLE: StringName = &"console"
+
+## Action name for toggling the developer console via F3/debug menu.
+const ACTION_DEBUG_MENU: StringName = &"debug_menu"
+
+## Maximum allowed recursion depth for nested alias expansion and exec calls.
+const MAX_RECURSION_DEPTH: int = 8
+
+## Maximum height in pixels for the bounded autocomplete suggestion scroll container.
+const MAX_SUGGESTION_HEIGHT: float = 160.0
+
+## Startup configuration script path executed once when console access is enabled.
+const AUTOEXEC_PATH: String = "user://cfg/autoexec.cfg"
+
+## Allowed sandboxed configuration directory prefixes for exec.
+const ALLOWED_CFG_PREFIXES: Array[String] = ["user://cfg/", "res://cfg/"]
+
 ## Central registry storing and routing [ConsoleCommand] instances.
 var registry: ConsoleCommandRegistry = ConsoleCommandRegistry.new()
 
@@ -68,14 +86,49 @@ var settings_commands: ConsoleSettingsCommands = null
 ## Dictionary of user-bound physical keys mapped to console command strings.
 var custom_keybinds: Dictionary[String, String] = {}
 
+## Dictionary of user-defined command macros keyed by lowercase alias name.
+var aliases: Dictionary[String, String] = {}
+
+## Optional debug-build override for unit tests (null falls back to OS.is_debug_build()).
+var debug_build_override: Variant = null
+
+## Optional command-line arguments override for unit tests (null uses OS.get_cmdline_args()).
+var cmdline_args_override: Variant = null
+
+## Tracks whether the Tilde/console key is currently held down.
+var _tilde_held: bool = false
+
+## Tracks whether a GestureInputManager chord was triggered while Tilde was held.
+var _tilde_chord_used: bool = false
+
+## Captured SceneTree pause state prior to opening the console.
+var _previous_paused_state: bool = false
+
+## Captured Input.mouse_mode prior to opening the console.
+var _previous_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
+
+## Tracks whether open state has been captured for restoration on close.
+var _has_captured_open_state: bool = false
+
+## Tracks current exec nesting depth for recursion guardrails.
+var _current_exec_depth: int = 0
+
+## Ensures startup autoexec.cfg executes at most once.
+var _autoexec_loaded: bool = false
+
 # --------------------------------------
 # NODE REFERENCES
 # --------------------------------------
 ## Reference to [RichTextLabel] output log display.
 @onready var output_log: RichTextLabel = $BackgroundPanel/LayoutContainer/OutputLog
 
+## Reference to bounded [ScrollContainer] wrapping autocomplete suggestions.
+@onready var suggestion_scroll: ScrollContainer = $BackgroundPanel/LayoutContainer/SuggestionScroll
+
 ## Reference to [RichTextLabel] suggestion display.
-@onready var suggestion_label: RichTextLabel = $BackgroundPanel/LayoutContainer/SuggestionLog
+@onready var suggestion_label: RichTextLabel = (
+	get_node("BackgroundPanel/LayoutContainer/SuggestionScroll/SuggestionLog") as RichTextLabel
+)
 
 ## Reference to [LineEdit] text input bar.
 @onready var command_input: LineEdit = $BackgroundPanel/LayoutContainer/CommandInput
@@ -110,8 +163,11 @@ func _ready() -> void:
 	output_log.selection_enabled = true
 	output_log.bbcode_enabled = true
 
+	suggestion_scroll.visible = false
+	suggestion_scroll.custom_minimum_size = Vector2(0.0, 0.0)
 	suggestion_label.bbcode_enabled = true
 	suggestion_label.fit_content = true
+	suggestion_label.scroll_active = false
 	suggestion_label.visible = false
 
 	is_ui_ready = true
@@ -138,6 +194,7 @@ func _ready() -> void:
 
 	_connect_event_bus()
 	_load_custom_keybinds()
+	_run_autoexec()
 
 
 ## Cleanly disconnects global event bus subscriptions when exiting scene tree.
@@ -157,6 +214,11 @@ func _exit_tree() -> void:
 		and Events.infinite_ammo_toggled.is_connected(_on_external_infinite_ammo_toggled)
 	):
 		Events.infinite_ammo_toggled.disconnect(_on_external_infinite_ammo_toggled)
+	if (
+		is_instance_valid(GestureInputManager)
+		and GestureInputManager.action_triggered.is_connected(_on_gesture_action_triggered)
+	):
+		GestureInputManager.action_triggered.disconnect(_on_gesture_action_triggered)
 
 	if registry != null:
 		registry.clear()
@@ -169,8 +231,11 @@ func _exit_tree() -> void:
 	registry = null
 
 
-## Intercepts Escape and UI cancellation inputs to dismiss terminal.
+## Intercepts global console hotkeys, Escape dismissal, and custom keybinds.
 func _input(event: InputEvent) -> void:
+	if _handle_console_toggle_hotkeys(event):
+		return
+
 	if event.is_action_pressed(&"ui_cancel") and visible:
 		print("InGameConsole: ui_cancel pressed. Closing console.")
 		_on_console_toggle_requested()
@@ -186,7 +251,7 @@ func _input(event: InputEvent) -> void:
 			if key_name != "" and custom_keybinds.has(key_name):
 				var bound_cmd: String = custom_keybinds[key_name]
 				print("InGameConsole: Executing custom keybind: ", key_name, " -> ", bound_cmd)
-				_on_command_submitted(bound_cmd)
+				execute_command_string(bound_cmd)
 				get_viewport().set_input_as_handled()
 
 
@@ -267,6 +332,126 @@ func execute_command_string(text: String) -> void:
 	_on_command_submitted(text)
 
 
+## Returns whether developer console access is enabled via debug build, -console, or settings.
+func is_console_access_enabled() -> bool:
+	if _is_debug_build():
+		return true
+	if _has_console_cmdline_flag():
+		return true
+	if is_instance_valid(GlobalSettings):
+		return GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_DEVELOPER_CONSOLE,
+			SettingsSchema.DEFAULT_DEVELOPER_CONSOLE
+		)
+	return false
+
+
+## Defines or updates a command macro alias.
+func set_alias(alias_name: String, command_line: String) -> void:
+	var clean_name: String = alias_name.to_lower().strip_edges()
+	var clean_cmd: String = command_line.strip_edges()
+	if clean_name.is_empty():
+		return
+	if clean_cmd.is_empty():
+		aliases.erase(clean_name)
+		return
+	aliases[clean_name] = clean_cmd
+
+
+## Removes a previously defined command alias.
+func remove_alias(alias_name: String) -> void:
+	aliases.erase(alias_name.to_lower().strip_edges())
+
+
+## Returns a read-only copy of all defined command aliases.
+func get_aliases() -> Dictionary[String, String]:
+	return aliases.duplicate()
+
+
+## Resolves and validates a sandboxed .cfg path under user://cfg/ or res://cfg/.
+## Returns an empty string if the path is invalid or violates sandbox guardrails.
+func resolve_exec_path(raw_name: String) -> String:
+	var cleaned: String = raw_name.strip_edges()
+	if cleaned.is_empty():
+		return ""
+	if cleaned.contains("..") or cleaned.contains("\\"):
+		return ""
+	if cleaned.begins_with("/") or cleaned.begins_with("~"):
+		return ""
+
+	var has_explicit_prefix: bool = false
+	var target_prefix: String = ""
+	var rel_path: String = cleaned
+
+	if cleaned.contains("://"):
+		for prefix: String in ALLOWED_CFG_PREFIXES:
+			if cleaned.begins_with(prefix):
+				has_explicit_prefix = true
+				target_prefix = prefix
+				rel_path = cleaned.substr(prefix.length())
+				break
+		if not has_explicit_prefix:
+			return ""
+	elif cleaned.contains(":"):
+		return ""
+
+	if rel_path.is_empty() or rel_path.begins_with("/") or rel_path.contains(":"):
+		return ""
+
+	var ext: String = rel_path.get_extension().to_lower()
+	if ext.is_empty():
+		rel_path += ".cfg"
+	elif ext != "cfg":
+		return ""
+
+	if has_explicit_prefix:
+		return target_prefix + rel_path
+
+	var user_candidate: String = "user://cfg/" + rel_path
+	if FileAccess.file_exists(user_candidate):
+		return user_candidate
+	var res_candidate: String = "res://cfg/" + rel_path
+	if FileAccess.file_exists(res_candidate):
+		return res_candidate
+	return user_candidate
+
+
+## Executes commands from a sandboxed .cfg script inside user://cfg/ or res://cfg/.
+func exec_config_file(raw_name: String) -> bool:
+	if _current_exec_depth >= MAX_RECURSION_DEPTH:
+		log_error("Exec recursion limit (%d) exceeded for '%s'." % [MAX_RECURSION_DEPTH, raw_name])
+		return false
+
+	var resolved_path: String = resolve_exec_path(raw_name)
+	if resolved_path.is_empty():
+		log_error(
+			(
+				"Invalid config path '%s'. Only .cfg files in user://cfg/ or res://cfg/ are allowed."
+				% raw_name
+			)
+		)
+		return false
+
+	if not FileAccess.file_exists(resolved_path):
+		log_error("Config file not found: '" + resolved_path + "'.")
+		return false
+
+	var file: FileAccess = FileAccess.open(resolved_path, FileAccess.READ)
+	if file == null:
+		log_error("Failed to open config file: '" + resolved_path + "'.")
+		return false
+
+	var content: String = file.get_as_text()
+	file.close()
+
+	write("Executing config: " + resolved_path, "cyan")
+	_current_exec_depth += 1
+	_execute_parsed_input(content, 0)
+	_current_exec_depth -= 1
+	return true
+
+
 # --------------------------------------
 # PRIVATE METHODS
 # --------------------------------------
@@ -287,6 +472,115 @@ func _connect_event_bus() -> void:
 		Events.noclip_toggled.connect(_on_external_noclip_toggled)
 	if Events.has_signal(&"infinite_ammo_toggled"):
 		Events.infinite_ammo_toggled.connect(_on_external_infinite_ammo_toggled)
+	if (
+		is_instance_valid(GestureInputManager)
+		and not GestureInputManager.action_triggered.is_connected(_on_gesture_action_triggered)
+	):
+		GestureInputManager.action_triggered.connect(_on_gesture_action_triggered)
+
+
+## Executes user://cfg/autoexec.cfg once on startup when console access is enabled.
+func _run_autoexec() -> void:
+	if _autoexec_loaded:
+		return
+	if not is_console_access_enabled():
+		return
+	if not FileAccess.file_exists(AUTOEXEC_PATH):
+		return
+	_autoexec_loaded = true
+	exec_config_file(AUTOEXEC_PATH)
+
+
+## Returns whether debug build access is active (respecting unit test override).
+func _is_debug_build() -> bool:
+	if debug_build_override is bool:
+		return debug_build_override == true
+	return OS.is_debug_build()
+
+
+## Returns whether the -console launch flag is present (respecting unit test override).
+func _has_console_cmdline_flag() -> bool:
+	var args: PackedStringArray = (
+		cmdline_args_override
+		if cmdline_args_override is PackedStringArray
+		else OS.get_cmdline_args()
+	)
+	return args.has("-console")
+
+
+## Handles global Tilde (unchorded release) and F3 console toggle hotkeys.
+func _handle_console_toggle_hotkeys(event: InputEvent) -> bool:
+	var is_tilde_event: bool = false
+	var is_pressed: bool = false
+	if event is InputEventKey:
+		var key_ev: InputEventKey = event as InputEventKey
+		if key_ev.is_echo():
+			return false
+		if (
+			key_ev.physical_keycode in [KEY_QUOTELEFT, KEY_ASCIITILDE]
+			or key_ev.keycode in [KEY_QUOTELEFT, KEY_ASCIITILDE]
+		):
+			is_tilde_event = true
+			is_pressed = key_ev.is_pressed()
+		elif InputMap.has_action(ACTION_CONSOLE) and event.is_action(ACTION_CONSOLE):
+			is_tilde_event = true
+			is_pressed = event.is_pressed()
+
+	if is_tilde_event:
+		if is_pressed:
+			_tilde_held = true
+			_tilde_chord_used = false
+			if visible:
+				get_viewport().set_input_as_handled()
+				return true
+			return false
+
+		var should_toggle: bool = _tilde_held and not _tilde_chord_used
+		_tilde_held = false
+		_tilde_chord_used = false
+		if should_toggle and (visible or is_console_access_enabled()):
+			print("InGameConsole: Unchorded console key released. Toggling console.")
+			Events.console_toggle_requested.emit()
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+
+	var is_f3_or_debug_menu: bool = false
+	if InputMap.has_action(ACTION_DEBUG_MENU) and event.is_action_pressed(ACTION_DEBUG_MENU):
+		is_f3_or_debug_menu = true
+	elif event is InputEventKey:
+		var k_ev: InputEventKey = event as InputEventKey
+		if k_ev.is_pressed() and not k_ev.is_echo() and k_ev.keycode == KEY_F3:
+			is_f3_or_debug_menu = true
+
+	if is_f3_or_debug_menu and (visible or is_console_access_enabled()):
+		print("InGameConsole: F3/debug_menu key pressed. Toggling console.")
+		Events.console_toggle_requested.emit()
+		get_viewport().set_input_as_handled()
+		return true
+
+	return false
+
+
+## Marks Tilde chord consumption when GestureInputManager fires a debug chord.
+func _on_gesture_action_triggered(action: String, gesture: String) -> void:
+	if gesture in ["chord", "ordered_chord"] and _tilde_held:
+		_tilde_chord_used = true
+	if (
+		action
+		in [
+			"debug_toggle_metrics",
+			"debug_toggle_ui",
+			"debug_toggle_diagnostics",
+			"debug_toggle_4",
+			"debug_toggle_5",
+			"debug_toggle_6",
+			"debug_toggle_7",
+			"debug_toggle_8",
+			"debug_toggle_9",
+		]
+	):
+		_tilde_chord_used = true
 
 
 ## Loads saved custom keybindings from GlobalSettings.
@@ -380,8 +674,10 @@ func _on_text_changed(new_text: String) -> void:
 	match_index = -1
 
 	if current_matches.is_empty():
+		suggestion_scroll.visible = false
 		suggestion_label.visible = false
 	else:
+		suggestion_scroll.visible = true
 		suggestion_label.visible = true
 		_update_suggestion_ui()
 		print("InGameConsole: Matches found: ", current_matches.size())
@@ -416,6 +712,12 @@ func _update_suggestion_ui() -> void:
 			lines[i] = "[color=gray]  " + current_matches[i] + "[/color]"
 
 	suggestion_label.text = "\n".join(lines).strip_edges()
+	var target_height: float = (
+		clampf(float(current_matches.size()) * 24.0 + 8.0, 28.0, MAX_SUGGESTION_HEIGHT)
+		if not current_matches.is_empty()
+		else 0.0
+	)
+	suggestion_scroll.custom_minimum_size = Vector2(0.0, target_height)
 
 
 ## Resets and clears autocomplete match arrays and labels.
@@ -423,6 +725,8 @@ func _reset_suggestions() -> void:
 	print("InGameConsole: Resetting suggestion state.")
 	current_matches.clear()
 	match_index = -1
+	suggestion_scroll.visible = false
+	suggestion_scroll.custom_minimum_size = Vector2(0.0, 0.0)
 	suggestion_label.visible = false
 	suggestion_label.text = ""
 
@@ -443,52 +747,93 @@ func _on_command_submitted(text: String) -> void:
 	_reset_suggestions()
 
 	var clean_text: String = text.strip_edges()
-	while clean_text.contains("  "):
-		clean_text = clean_text.replace("  ", " ")
-
 	if clean_text.is_empty():
 		return
 
 	history.add(clean_text)
 	write("> " + clean_text, "darkgray")
 
-	var parts: PackedStringArray = clean_text.split(" ", false)
-	if parts.is_empty():
-		return
-
-	var command_name: String = parts[0].to_lower()
-	var args: PackedStringArray = parts.slice(1)
-
-	var cmd: ConsoleCommand = registry.get_command(command_name)
-	if cmd != null:
-		print("InGameConsole: Executing command '", command_name, "'")
-		cmd.handler.call(args)
-	else:
-		var err_msg: String = "Unknown command: '" + command_name + "'. Type 'help' for a list."
-		write(err_msg, "red")
+	_execute_parsed_input(clean_text, 0)
 
 	if visible:
 		command_input.grab_focus()
 
 
-## Toggles console visibility, pause state, and mouse mode in debug builds.
+## Parses [param raw_input] into chained commands and executes each in order.
+func _execute_parsed_input(raw_input: String, alias_depth: int) -> void:
+	var parsed_commands: Array[PackedStringArray] = ConsoleCommandParser.parse_line(raw_input)
+	for tokens: PackedStringArray in parsed_commands:
+		_execute_tokens(tokens, alias_depth)
+
+
+## Dispatches a single parsed command token list with sv_cheats gating and alias expansion.
+func _execute_tokens(tokens: PackedStringArray, alias_depth: int) -> void:
+	if tokens.is_empty():
+		return
+
+	var command_name: String = tokens[0].to_lower()
+	var args: PackedStringArray = tokens.slice(1)
+
+	var cmd: ConsoleCommand = registry.get_command(command_name)
+	if cmd != null:
+		if not registry.can_execute_command(cmd):
+			write("Command '" + command_name + "' requires sv_cheats 1.", "yellow")
+			return
+		print("InGameConsole: Executing command '", command_name, "'")
+		cmd.handler.call(args)
+		return
+
+	if aliases.has(command_name):
+		if alias_depth >= MAX_RECURSION_DEPTH:
+			log_error(
+				(
+					"Alias recursion limit (%d) exceeded for '%s'."
+					% [MAX_RECURSION_DEPTH, command_name]
+				)
+			)
+			return
+		var expanded: String = aliases[command_name]
+		_execute_parsed_input(expanded, alias_depth + 1)
+		return
+
+	var err_msg: String = "Unknown command: '" + command_name + "'. Type 'help' for a list."
+	write(err_msg, "red")
+
+
+## Toggles console visibility while capturing and restoring pause state and mouse mode.
 func _on_console_toggle_requested() -> void:
-	if not OS.is_debug_build():
+	if not visible and not is_console_access_enabled():
 		return
 	print("InGameConsole: _on_console_toggle_requested() received.")
+	var tree: SceneTree = get_tree()
 	visible = not visible
 
 	if visible:
-		get_tree().paused = true
+		_previous_paused_state = tree.paused if is_instance_valid(tree) else false
+		_previous_mouse_mode = Input.mouse_mode
+		_has_captured_open_state = true
+		if is_instance_valid(tree):
+			tree.paused = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		command_input.clear()
 		_reset_suggestions()
 		history.reset_index()
-		command_input.grab_focus.call_deferred()
+		_focus_command_input_if_visible.call_deferred()
 		print("InGameConsole: Console UI toggled -> OPENED.")
 	else:
-		get_tree().paused = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if is_instance_valid(command_input) and command_input.has_focus():
+			command_input.release_focus()
+		if _has_captured_open_state:
+			if is_instance_valid(tree):
+				tree.paused = _previous_paused_state
+			Input.mouse_mode = _previous_mouse_mode
+			_has_captured_open_state = false
 		print("InGameConsole: Console UI toggled -> CLOSED.")
 
 	Events.console_toggled.emit(visible)
+
+
+## Focuses [member command_input] only when the console remains visible on deferred execution.
+func _focus_command_input_if_visible() -> void:
+	if visible and is_instance_valid(command_input):
+		command_input.grab_focus()

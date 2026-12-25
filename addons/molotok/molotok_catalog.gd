@@ -15,7 +15,7 @@ const TYPE_ALL: String = "All Types"
 ## Asset type filter value for architectural prefabs, shells, and props.
 const TYPE_PREFABS_PROPS: String = "Prefabs and Props"
 
-## Asset type filter value for interactables, triggers, and enemies.
+## Asset type filter value for interactables, triggers, enemies, and NPCs.
 const TYPE_GAMEPLAY_ENTITIES: String = "Gameplay Entities"
 
 ## Asset type filter value for material resources (.tres and .material).
@@ -37,6 +37,7 @@ const DEFAULT_ASSET_ROOTS: PackedStringArray = [
 	"res://interactables",
 	"res://triggers",
 	"res://enemies",
+	"res://npcs",
 	"res://assets/materials",
 	"res://prefabs/materials",
 ]
@@ -82,6 +83,13 @@ const _KNOWN_ROOT_META: Dictionary = {
 	{
 		"id": "enemies",
 		"label": "Enemies",
+		"asset_type": TYPE_GAMEPLAY_ENTITIES,
+		"include_materials": false,
+	},
+	"res://npcs":
+	{
+		"id": "npcs",
+		"label": "NPCs",
 		"asset_type": TYPE_GAMEPLAY_ENTITIES,
 		"include_materials": false,
 	},

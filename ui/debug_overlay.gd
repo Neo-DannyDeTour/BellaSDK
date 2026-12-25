@@ -52,6 +52,12 @@ var is_wireframe_overlay: bool = false
 ## Indicates if physics collision shapes are drawn on screen.
 var is_collision_visible: bool = false
 
+## Indicates if noclip fly mode is currently active.
+var is_noclip: bool = false
+
+## Last reported noclip speed scalar for locale refreshes.
+var _noclip_speed: float = 1.0
+
 ## Security variable: Indicates if debug commands are allowed via input or events.
 var is_debug_allowed: bool = OS.has_feature("debug")
 
@@ -112,23 +118,52 @@ func _build_wireframe_material() -> void:
 	green_wireframe_material.shader = shader
 
 
+## Refreshes localized debug toggle labels when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_button_labels()
+
+
 ## Initializes default text labels across all debug panel buttons.
 func _initialize_button_states() -> void:
 	print("DebugOverlay: Synchronizing debug button labels.")
-	if is_instance_valid(noclip_button):
-		noclip_button.text = "Noclip OFF"
-	if is_instance_valid(fullbright_button):
-		fullbright_button.text = "Fullbright OFF"
-	if is_instance_valid(wireframe_button):
-		wireframe_button.text = "Wireframe OFF"
-	if is_instance_valid(wireframe_overlay_button):
-		wireframe_overlay_button.text = "Wireframe Overlay OFF"
-	if is_instance_valid(collision_button):
-		collision_button.text = "Collisions OFF"
+	_refresh_button_labels()
 	if is_instance_valid(render_diagnostic_button):
-		render_diagnostic_button.text = "Render Diagnostics"
+		var diag_text: String = tr("Render Diagnostics")
+		render_diagnostic_button.text = diag_text
+		render_diagnostic_button.tooltip_text = diag_text
 	if is_instance_valid(hide_ui_button):
-		hide_ui_button.text = "Hide UI"
+		var hide_text: String = tr("Hide UI")
+		hide_ui_button.text = hide_text
+		hide_ui_button.tooltip_text = hide_text
+
+
+## Updates DebugOverlay-owned toggle button texts and tooltips for the active locale.
+func _refresh_button_labels() -> void:
+	if is_instance_valid(noclip_button):
+		var noclip_text: String = tr("Noclip ON") if is_noclip else tr("Noclip OFF")
+		noclip_button.text = noclip_text
+		noclip_button.tooltip_text = noclip_text
+	if is_instance_valid(fullbright_button):
+		var fb_text: String = tr("Fullbright ON") if is_fullbright else tr("Fullbright OFF")
+		fullbright_button.text = fb_text
+		fullbright_button.tooltip_text = fb_text
+	if is_instance_valid(wireframe_button):
+		var wf_text: String = tr("Wireframe ON") if is_wireframe else tr("Wireframe OFF")
+		wireframe_button.text = wf_text
+		wireframe_button.tooltip_text = wf_text
+	if is_instance_valid(wireframe_overlay_button):
+		var wfo_text: String = (
+			tr("Wireframe Overlay ON") if is_wireframe_overlay else tr("Wireframe Overlay OFF")
+		)
+		wireframe_overlay_button.text = wfo_text
+		wireframe_overlay_button.tooltip_text = wfo_text
+	if is_instance_valid(collision_button):
+		var col_text: String = tr("Collisions ON") if is_collision_visible else tr("Collisions OFF")
+		collision_button.text = col_text
+		collision_button.tooltip_text = col_text
+	if is_noclip and is_instance_valid(noclip_label_message):
+		noclip_label_message.text = tr("Noclip ON: %.1fx speed") % _noclip_speed
 
 
 ## Connects debug button callbacks and listens for event bus state changes.
@@ -175,25 +210,33 @@ func _on_noclip_button_pressed() -> void:
 ## [param is_flying] True if noclip is actively engaged.
 func _on_noclip_toggled(is_flying: bool) -> void:
 	print("DebugOverlay: Noclip state changed -> ", is_flying)
+	is_noclip = is_flying
 	if is_flying:
 		noclip_message_container.show()
-		noclip_button.text = "Noclip ON"
+		var noclip_on: String = tr("Noclip ON")
+		noclip_button.text = noclip_on
+		noclip_button.tooltip_text = noclip_on
 	else:
 		noclip_message_container.hide()
-		noclip_button.text = "Noclip OFF"
+		var noclip_off: String = tr("Noclip OFF")
+		noclip_button.text = noclip_off
+		noclip_button.tooltip_text = noclip_off
 
 
 ## Updates the noclip indicator badge label to display current speed scalar.
 ## [param speed] The updated flight velocity multiplier.
 func _on_noclip_speed_changed(speed: float) -> void:
-	noclip_label_message.text = "Noclip ON: %.1fx speed" % speed
+	_noclip_speed = speed
+	noclip_label_message.text = tr("Noclip ON: %.1fx speed") % speed
 
 
 ## Toggles fullbright unshaded rendering mode across the scene.
 func _on_fullbright_button_pressed() -> void:
 	is_fullbright = !is_fullbright
 	print("DebugOverlay: Fullbright toggled -> ", is_fullbright)
-	fullbright_button.text = "Fullbright ON" if is_fullbright else "Fullbright OFF"
+	var fb_text: String = tr("Fullbright ON") if is_fullbright else tr("Fullbright OFF")
+	fullbright_button.text = fb_text
+	fullbright_button.tooltip_text = fb_text
 	Events.fullbright_toggled.emit(is_fullbright)
 
 
@@ -201,7 +244,9 @@ func _on_fullbright_button_pressed() -> void:
 func _on_wireframe_button_pressed() -> void:
 	is_wireframe = !is_wireframe
 	print("DebugOverlay: Wireframe toggled -> ", is_wireframe)
-	wireframe_button.text = "Wireframe ON" if is_wireframe else "Wireframe OFF"
+	var wf_text: String = tr("Wireframe ON") if is_wireframe else tr("Wireframe OFF")
+	wireframe_button.text = wf_text
+	wireframe_button.tooltip_text = wf_text
 	Events.wireframe_toggled.emit(is_wireframe)
 
 
@@ -209,9 +254,11 @@ func _on_wireframe_button_pressed() -> void:
 func _on_wireframe_overlay_button_pressed() -> void:
 	is_wireframe_overlay = !is_wireframe_overlay
 	print("DebugOverlay: Wireframe overlay toggled -> ", is_wireframe_overlay)
-	wireframe_overlay_button.text = (
-		"Wireframe Overlay ON" if is_wireframe_overlay else "Wireframe Overlay OFF"
+	var wfo_text: String = (
+		tr("Wireframe Overlay ON") if is_wireframe_overlay else tr("Wireframe Overlay OFF")
 	)
+	wireframe_overlay_button.text = wfo_text
+	wireframe_overlay_button.tooltip_text = wfo_text
 	Events.wireframe_overlay_toggled.emit(is_wireframe_overlay)
 
 	var root_node: Node = get_tree().current_scene
@@ -247,7 +294,9 @@ func _on_collision_button_pressed() -> void:
 	is_collision_visible = !is_collision_visible
 	print("DebugOverlay: Collision visibility toggled -> ", is_collision_visible)
 	get_tree().debug_collisions_hint = is_collision_visible
-	collision_button.text = "Collisions ON" if is_collision_visible else "Collisions OFF"
+	var col_text: String = tr("Collisions ON") if is_collision_visible else tr("Collisions OFF")
+	collision_button.text = col_text
+	collision_button.tooltip_text = col_text
 
 	var root_node: Node = get_tree().current_scene
 	if root_node:
