@@ -93,7 +93,7 @@ enum ExecMode {
 ## If true, step executes only once per level session.
 @export var fire_once: bool = false
 
-## Runtime flag tracking if this step has already fired.
+## Legacy runtime flag retained for backward compatibility; firing is tracked per trigger instance.
 var has_fired: bool = false
 
 
@@ -177,7 +177,6 @@ func execute(caller: Node, activator: Node3D) -> void:
 		return
 
 	if method_name.is_empty():
-		has_fired = true
 		return
 
 	var clean_param: String = parameter.strip_edges()
@@ -192,8 +191,6 @@ func execute(caller: Node, activator: Node3D) -> void:
 				_execute_method(caller, target, clean_param)
 			StepType.SET_PROPERTY:
 				_execute_property(caller, target, clean_param)
-
-	has_fired = true
 
 
 ## Recursively collects descendants of [param root] whose name matches [param pattern].

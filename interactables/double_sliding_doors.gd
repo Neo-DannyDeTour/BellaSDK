@@ -87,17 +87,7 @@ func _on_focus(side: String) -> void:
 	print("DoubleSlidingDoors: Focus gained on side -> ", side)
 	var target_label: Label3D = left_label if side == "left" else right_label
 
-	var key_name: String = "E"
-	var events: Array[InputEvent] = InputMap.action_get_events(&"interact")
-	if events.size() > 0:
-		key_name = (
-			events[0]
-			. as_text()
-			. replace(" (Physical)", "")
-			. replace(" - Physical", "")
-			. replace("Left Mouse Button", "LMB")
-			. strip_edges()
-		)
+	var key_name: String = InputHelper.get_action_key_label(&"interact", "E")
 
 	target_label.text = ("[%s] to interact\nDouble [%s] to close" % [key_name, key_name])
 	target_label.show()

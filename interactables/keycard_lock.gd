@@ -9,6 +9,13 @@ extends Node3D
 ## Emitted immediately when the player successfully presents the required keycard.
 signal access_granted
 
+## Persistent non-color symbol text displayed while the lock is locked.
+const STATE_TEXT_LOCKED: String = "[X] LOCKED"
+## Persistent non-color symbol text displayed once the lock is unlocked.
+const STATE_TEXT_UNLOCKED: String = "[O] OPEN"
+## Node name used when auto-creating the persistent state indicator label.
+const STATE_INDICATOR_NODE_NAME: String = "StateIndicatorLabel"
+
 @export_category("Lock Settings")
 ## The exact ID of the required card (e.g., "A1", "Admin"). Must match [KeycardData].
 @export var required_card_id: StringName = &"R"
@@ -18,6 +25,8 @@ signal access_granted
 @export var reader_mesh: GeometryInstance3D
 ## The floating text label that displays lock status and prompts.
 @export var status_label: Label3D
+## Persistent high-contrast label displaying non-color locked/unlocked symbols at distance.
+@export var state_indicator_label: Label3D
 ## The interaction script that casts raycasts and routes player inputs.
 @export var interact_component: InteractComponent
 
@@ -93,6 +102,41 @@ func _setup_reader_visuals() -> void:
 		status_label.text = ""  # Start completely blank
 		status_label.modulate = lock_color
 
+	_ensure_state_indicator_label()
+	_update_state_indicator()
+
+
+## Resolves or creates the persistent non-color state indicator label.
+func _ensure_state_indicator_label() -> void:
+	if is_instance_valid(state_indicator_label):
+		return
+	var existing: Node = get_node_or_null(STATE_INDICATOR_NODE_NAME)
+	if existing is Label3D:
+		state_indicator_label = existing as Label3D
+		return
+	var indicator: Label3D = Label3D.new()
+	indicator.name = STATE_INDICATOR_NODE_NAME
+	indicator.position = Vector3(0.0, 0.24, 0.1)
+	indicator.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	indicator.double_sided = false
+	indicator.no_depth_test = true
+	indicator.pixel_size = 0.004
+	indicator.font_size = 36
+	indicator.outline_size = 12
+	indicator.outline_modulate = Color.BLACK
+	indicator.modulate = Color.WHITE
+	add_child(indicator)
+	state_indicator_label = indicator
+
+
+## Updates the persistent non-color state indicator text for locked or unlocked state.
+func _update_state_indicator() -> void:
+	if not is_instance_valid(state_indicator_label):
+		return
+	state_indicator_label.visible = true
+	state_indicator_label.modulate = Color.WHITE
+	state_indicator_label.text = STATE_TEXT_UNLOCKED if _is_unlocked else STATE_TEXT_LOCKED
+
 
 ## Verifies the global inventory singleton for the required ID upon player interaction.
 ## [param _interactor]: The player character.
@@ -148,16 +192,25 @@ func _unlock() -> void:
 		status_label.text = "GRANTED"
 		status_label.modulate = Color.GREEN
 
+	_update_state_indicator()
 
-## Initiates a temporary red flashing text sequence if the player lacks clearance.
+
+## Initiates a temporary denied feedback sequence if the player lacks clearance.
 func _deny_access() -> void:
 	print("KeycardLock: Playing access denied animation.")
 	if is_instance_valid(status_label):
 		status_label.text = "DENIED"
+		var allow_strobe: bool = (
+			not is_instance_valid(VisualSafetyManager) or VisualSafetyManager.is_strobe_allowed()
+		)
 		var tween: Tween = create_tween()
-		tween.tween_property(status_label, "modulate", Color.RED, 0.1)
-		tween.tween_property(status_label, "modulate", Color.WHITE, 0.1)
-		tween.tween_property(status_label, "modulate", Color.RED, 0.1)
+		if allow_strobe:
+			tween.tween_property(status_label, "modulate", Color.RED, 0.1)
+			tween.tween_property(status_label, "modulate", Color.WHITE, 0.1)
+			tween.tween_property(status_label, "modulate", Color.RED, 0.1)
+		else:
+			status_label.modulate = Color.RED
+			tween.tween_interval(0.3)
 
 		tween.finished.connect(
 			func() -> void:

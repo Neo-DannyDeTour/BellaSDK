@@ -248,7 +248,7 @@ func _ensure_material() -> void:
 	)
 
 
-## Builds or locates the Frame and Hinged Leaf nodes cleanly.
+## Builds or locates the Frame, Hinged Leaf, and InteractComponent nodes cleanly.
 func _rebuild_hierarchy() -> void:
 	var existing_frame: StaticBody3D = get_node_or_null("FrameBody") as StaticBody3D
 	if existing_frame == null:
@@ -259,6 +259,10 @@ func _rebuild_hierarchy() -> void:
 	else:
 		_leaf_body = existing_leaf
 		_deadbolt_knob = _leaf_body.get_node_or_null("DeadboltKnob") as MeshInstance3D
+	if get_node_or_null("InteractComponent") == null:
+		var interact_comp: InteractComponent = InteractComponent.new()
+		interact_comp.name = "InteractComponent"
+		add_child(interact_comp)
 
 
 ## Constructs the 3-piece jamb [StaticBody3D] on Environment Layer 1.

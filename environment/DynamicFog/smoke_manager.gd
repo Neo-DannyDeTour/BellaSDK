@@ -25,11 +25,21 @@ var _zones: Array[FogVolume] = []
 var _grenade_clouds: Array[FogVolume] = []
 
 
-## Disables per-frame processing on startup; runs strictly on weapon/zone events.
+## Disables per-frame processing on startup and binds [signal SceneTree.scene_changed].
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, clear_all)
 	print("[SmokeManager] Ready and listening for fog zone and grenade cloud registrations.")
+
+
+## Disconnects global [SceneTree] signals when exiting the tree.
+func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(clear_all):
+		tree.scene_changed.disconnect(clear_all)
 
 
 ## Force-clears all tracked references and frees orphaned clouds for test isolation.

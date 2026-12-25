@@ -19,6 +19,33 @@ signal card_used(card_id: StringName)
 var _inventory: Array[StringName] = []
 
 
+## Connects [signal SceneTree.scene_changed] to reset collected keycards between scenes.
+func _ready() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.scene_changed, _on_scene_changed)
+
+
+## Disconnects global [SceneTree] signals when exiting the tree.
+func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Clears all collected keycards from the inventory.
+func clear_inventory() -> void:
+	if _inventory.is_empty():
+		return
+	print("KeycardSystem: Clearing ", _inventory.size(), " keycards from inventory.")
+	_inventory.clear()
+
+
+## Clears collected keycards when the [SceneTree] transitions to a new scene.
+func _on_scene_changed() -> void:
+	clear_inventory()
+
+
 ## Adds a keycard to the inventory if it doesn't already exist.
 ## [param card_id] The unique [StringName] identifier of the card to add.
 func add_card(card_id: StringName) -> void:

@@ -28,6 +28,12 @@ const MAX_AIM_ASSIST_RAYCASTS: int = 4
 const AIM_ASSIST_SCREEN_POS_THRESHOLD_SQ: float = 1.0
 ## Vertical offset applied to enemy origin to target center-of-mass.
 const AIM_ASSIST_CENTER_OFFSET: Vector3 = Vector3(0.0, 0.4, 0.0)
+## Radial deadzone applied to right-stick gamepad look axes.
+const GAMEPAD_LOOK_DEADZONE: float = 0.15
+## Nonlinear response curve exponent applied to normalized right-stick magnitude.
+const GAMEPAD_LOOK_CURVE_EXPONENT: float = 2.0
+## Default maximum right-stick angular turn speed in degrees per second.
+const GAMEPAD_LOOK_SPEED_DEG: float = 150.0
 
 @export_category("Node References")
 ## Reference to the root player physics body.
@@ -42,6 +48,8 @@ const AIM_ASSIST_CENTER_OFFSET: Vector3 = Vector3(0.0, 0.4, 0.0)
 @export_category("Sensitivity & FOV")
 ## Base mouse look sensitivity factor.
 @export var mouse_sensitivity_base: float = 0.05
+## Base gamepad right-stick turn speed in degrees per second at full deflection.
+@export var gamepad_look_sensitivity: float = GAMEPAD_LOOK_SPEED_DEG
 ## Default resting field of view in degrees.
 @export var base_fov: float = 75.0
 ## Field of view applied while sprinting.
@@ -215,12 +223,14 @@ func _on_reduce_motion_toggled(enabled: bool) -> void:
 	reduce_motion = enabled
 
 
-## Reacts to live headbob and reduce-motion setting changes.
+## Reacts to live headbob, invert-Y, and reduce-motion setting changes.
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 	if not (value is bool):
 		return
 	var bool_val: bool = value as bool
-	if section == SettingsSchema.SECTION_GAMEPLAY and key == SettingsSchema.KEY_HEADBOB_ENABLED:
+	if section == SettingsSchema.SECTION_CONTROLS and key == SettingsSchema.KEY_INVERT_Y:
+		invert_y = bool_val
+	elif section == SettingsSchema.SECTION_GAMEPLAY and key == SettingsSchema.KEY_HEADBOB_ENABLED:
 		headbob_enabled = bool_val
 	elif (
 		section == SettingsSchema.SECTION_ACCESSIBILITY and key == SettingsSchema.KEY_REDUCE_MOTION
@@ -236,24 +246,50 @@ func set_mouse_sensitivity(new_sens: float) -> void:
 	mouse_sensitivity = new_sens
 
 
-## Evaluates incoming mouse motion to rotate the player body and camera head smoothly.
-## [param event] Mouse motion input event.
-## [param is_terminal_mode] Whether terminal focus restricts mouse movement.
+## Evaluates a raw 2D analog stick vector using a radial deadzone and nonlinear response curve.
+static func evaluate_stick_vector(
+	raw_input: Vector2,
+	deadzone: float = GAMEPAD_LOOK_DEADZONE,
+	exponent: float = GAMEPAD_LOOK_CURVE_EXPONENT
+) -> Vector2:
+	var clamped_deadzone: float = clampf(deadzone, 0.0, 0.95)
+	var mag: float = raw_input.length()
+	if mag <= clamped_deadzone:
+		return Vector2.ZERO
+	var rescaled: float = clampf((mag - clamped_deadzone) / (1.0 - clamped_deadzone), 0.0, 1.0)
+	var curved: float = pow(rescaled, maxf(exponent, 1.0))
+	return raw_input.normalized() * curved
+
+
+## Polls right-stick X/Y axes on [param device_id] and returns the raw stick vector.
+static func poll_right_stick(device_id: int = 0) -> Vector2:
+	var resolved_id: int = maxi(device_id, 0)
+	return Vector2(
+		Input.get_joy_axis(resolved_id, JOY_AXIS_RIGHT_X),
+		Input.get_joy_axis(resolved_id, JOY_AXIS_RIGHT_Y)
+	)
+
+
+## Applies unified yaw and pitch deltas in degrees with invert_y, aim assist, and angle clamps.
+## [param yaw_deg] Horizontal look delta in degrees before terminal scaling or aim assist.
+## [param pitch_deg] Vertical look delta in degrees before invert_y, terminal, or aim assist.
+## [param is_terminal_mode] Whether terminal focus restricts camera look speed.
 ## [param is_heavy_lifting] Whether heavy lifting restricts camera yaw/pitch.
 ## [param _heavy_lift_yaw_base] Yaw constraint baseline angle.
-func handle_mouse_input(
-	event: InputEventMouseMotion,
+func apply_look_delta(
+	yaw_deg: float,
+	pitch_deg: float,
 	is_terminal_mode: bool,
 	is_heavy_lifting: bool,
 	_heavy_lift_yaw_base: float
 ) -> void:
-	var active_sens: float = mouse_sensitivity
-	if is_terminal_mode:
-		active_sens *= 0.5
+	if is_zero_approx(yaw_deg) and is_zero_approx(pitch_deg):
+		return
 
+	var terminal_scale: float = 0.5 if is_terminal_mode else 1.0
 	var y_multiplier: float = -1.0 if invert_y else 1.0
-	var pitch_input: float = event.relative.y * active_sens * y_multiplier
-	var yaw_input: float = event.relative.x * active_sens
+	var yaw_input: float = yaw_deg * terminal_scale
+	var pitch_input: float = pitch_deg * terminal_scale * y_multiplier
 
 	if not is_terminal_mode and not is_heavy_lifting and aim_assist_mode > 0:
 		var assist_result: Vector2 = _evaluate_aim_assist_adjustments(yaw_input, pitch_input)
@@ -274,6 +310,52 @@ func handle_mouse_input(
 		)
 
 	head.rotation.z = 0.0
+
+
+## Evaluates incoming mouse motion to rotate the player body and camera head smoothly.
+## [param event] Mouse motion input event.
+## [param is_terminal_mode] Whether terminal focus restricts mouse movement.
+## [param is_heavy_lifting] Whether heavy lifting restricts camera yaw/pitch.
+## [param _heavy_lift_yaw_base] Yaw constraint baseline angle.
+func handle_mouse_input(
+	event: InputEventMouseMotion,
+	is_terminal_mode: bool,
+	is_heavy_lifting: bool,
+	_heavy_lift_yaw_base: float
+) -> void:
+	var yaw_deg: float = event.relative.x * mouse_sensitivity
+	var pitch_deg: float = event.relative.y * mouse_sensitivity
+	apply_look_delta(yaw_deg, pitch_deg, is_terminal_mode, is_heavy_lifting, _heavy_lift_yaw_base)
+
+
+## Evaluates polled right-stick input with radial deadzone and nonlinear curve via shared look path.
+## [param raw_stick] Raw right-stick vector (JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y).
+## [param delta] Frame delta time in seconds.
+## [param is_terminal_mode] Whether terminal focus restricts camera look speed.
+## [param is_heavy_lifting] Whether heavy lifting restricts camera yaw/pitch.
+## [param _heavy_lift_yaw_base] Yaw constraint baseline angle.
+## [param sensitivity_scale] Optional external multiplier such as terminal sensitivity scaling.
+func handle_stick_input(
+	raw_stick: Vector2,
+	delta: float,
+	is_terminal_mode: bool,
+	is_heavy_lifting: bool,
+	_heavy_lift_yaw_base: float,
+	sensitivity_scale: float = 1.0
+) -> void:
+	if delta <= 0.0:
+		return
+	var curved: Vector2 = evaluate_stick_vector(raw_stick)
+	if curved.is_zero_approx():
+		return
+	var step_deg: float = gamepad_look_sensitivity * sensitivity_scale * delta
+	apply_look_delta(
+		curved.x * step_deg,
+		curved.y * step_deg,
+		is_terminal_mode,
+		is_heavy_lifting,
+		_heavy_lift_yaw_base
+	)
 
 
 ## Calculates Halo-style friction slowdown and adhesion pull using cached frame target.
@@ -627,6 +709,16 @@ func _update_fov(delta: float, is_sprinting: bool, is_grounded: bool, input_dir:
 		or Input.is_action_pressed(&"zoom")
 	)
 
+	var sprint_fov_allowed: bool = (
+		not disable_sprint_fov
+		and not reduce_motion
+		and (
+			VisualSafetyManager.is_sprint_fov_allowed()
+			if is_instance_valid(VisualSafetyManager)
+			else true
+		)
+	)
+
 	if is_zoom_pressed:
 		target_fov = zoom_fov
 		mouse_sensitivity = mouse_sensitivity_base / 10.0
@@ -635,7 +727,7 @@ func _update_fov(delta: float, is_sprinting: bool, is_grounded: bool, input_dir:
 			print("CameraController: Camera FOV zoom activated.")
 			Events.player_zoomed.emit(true)
 
-	elif is_valid_sprint and not disable_sprint_fov:
+	elif is_valid_sprint and sprint_fov_allowed:
 		target_fov = sprint_fov
 		mouse_sensitivity = mouse_sensitivity_base
 		if is_using_zoom:

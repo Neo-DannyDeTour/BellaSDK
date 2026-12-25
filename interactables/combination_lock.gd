@@ -70,34 +70,75 @@ func _ready() -> void:
 		Utilities.safe_connect(interact_comp.interacted, _on_interacted)
 
 
-## Ensures detached camera and interaction signals are cleaned up on tree exit.
+## Ensures detached camera, active UI, player state, and signals are cleaned up on tree exit.
 func _exit_tree() -> void:
+	Utilities.safe_kill_tween(camera_tween)
+	camera_tween = null
+	Utilities.safe_kill_tween(_shackle_tween)
+	_shackle_tween = null
+	_close_active_ui()
 	_restore_camera_parenting()
+	_release_player_state()
 	if is_instance_valid(interact_comp):
 		if interact_comp.interacted.is_connected(_on_interacted):
 			interact_comp.interacted.disconnect(_on_interacted)
 
 
-## Begins puzzle interaction sequence and locks player movement.
+## Begins puzzle interaction sequence after validating UI setup and locks player movement.
 func _on_interacted(character: CharacterBody3D) -> void:
 	print("CombinationLock: Player interacted with lock.")
-	if _is_solved or interacting_player != null:
+	if _is_solved or interacting_player != null or not is_instance_valid(character):
+		return
+
+	var state_machine: PlayerStateMachine = (
+		character.get_node_or_null("StateMachine") as PlayerStateMachine
+	)
+	if not is_instance_valid(state_machine):
+		return
+
+	var ui_instance: MachineLockUI = _instantiate_lock_ui()
+	if not is_instance_valid(ui_instance):
 		return
 
 	interacting_player = character
-	var state_machine: PlayerStateMachine = (
-		interacting_player.get_node_or_null("StateMachine") as PlayerStateMachine
-	)
+	active_ui = ui_instance
+	state_machine.transition_to("MachineLock")
+	_focus_camera_and_ui()
 
-	if state_machine:
-		state_machine.transition_to("MachineLock")
-		_focus_camera_and_ui()
+
+## Instantiates and validates [member lock_ui_scene] as a [MachineLockUI].
+func _instantiate_lock_ui() -> MachineLockUI:
+	if lock_ui_scene == null:
+		push_warning("CombinationLock: lock_ui_scene is not configured.")
+		return null
+
+	var raw_ui: Node = lock_ui_scene.instantiate()
+	if not (raw_ui is MachineLockUI):
+		push_warning("CombinationLock: lock_ui_scene root is not MachineLockUI.")
+		if is_instance_valid(raw_ui):
+			if raw_ui.is_inside_tree():
+				raw_ui.queue_free()
+			else:
+				raw_ui.free()
+		return null
+
+	return raw_ui as MachineLockUI
 
 
 ## Tweens camera to leveled view point via top_level slerp and spawns lock UI.
 func _focus_camera_and_ui() -> void:
 	print("CombinationLock: Focusing camera and displaying lock UI.")
-	var camera: Camera3D = get_viewport().get_camera_3d()
+	if (
+		not is_instance_valid(active_ui)
+		and (lock_ui_scene != null or is_instance_valid(interacting_player))
+	):
+		active_ui = _instantiate_lock_ui()
+		if not is_instance_valid(active_ui):
+			if is_instance_valid(interacting_player):
+				_release_player()
+			return
+
+	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	if is_instance_valid(camera) and is_instance_valid(camera_view_point):
 		var start_global: Transform3D = camera.global_transform
 		original_cam_transform = start_global
@@ -123,19 +164,15 @@ func _focus_camera_and_ui() -> void:
 					puzzle_light, "light_energy", 1.5, CAMERA_TWEEN_DURATION
 				)
 
-	if lock_ui_scene:
-		var raw_ui: Node = lock_ui_scene.instantiate()
-		if not (raw_ui is MachineLockUI):
-			print("CombinationLock: UI is not MachineLockUI. Freeing.")
-			raw_ui.queue_free()
-			return
-
-		active_ui = raw_ui as MachineLockUI
-		get_tree().root.add_child(active_ui)
+	if is_instance_valid(active_ui) and is_inside_tree():
+		if not active_ui.is_inside_tree():
+			get_tree().root.add_child(active_ui)
 
 		active_ui.setup(use_letters)
-		active_ui.code_submitted.connect(_on_code_submitted)
-		active_ui.aborted.connect(_release_player)
+		if not active_ui.code_submitted.is_connected(_on_code_submitted):
+			active_ui.code_submitted.connect(_on_code_submitted)
+		if not active_ui.aborted.is_connected(_release_player):
+			active_ui.aborted.connect(_release_player)
 
 
 ## Validates submitted code, plays shackle open animation, emits [signal unlocked], and frees lock.
@@ -194,41 +231,51 @@ func _release_player() -> void:
 	_close_active_ui()
 
 	var camera: Camera3D = (
-		_focused_camera if is_instance_valid(_focused_camera) else get_viewport().get_camera_3d()
+		_focused_camera
+		if is_instance_valid(_focused_camera)
+		else (get_viewport().get_camera_3d() if is_inside_tree() else null)
 	)
 	if is_instance_valid(camera) and is_instance_valid(_focused_camera):
-		var return_start: Transform3D = camera.global_transform
-		var parent_node: Node3D = camera.get_parent() as Node3D
-		var return_target: Transform3D = (
-			parent_node.global_transform * _original_cam_local_transform
-			if is_instance_valid(parent_node)
-			else original_cam_transform
-		)
-
-		camera_tween = Utilities.reset_tween_ext(
-			self, camera_tween, Tween.TRANS_CUBIC, Tween.EASE_IN_OUT
-		)
-		if is_instance_valid(camera_tween):
-			camera_tween.set_parallel(true)
-			camera_tween.tween_method(
-				_apply_camera_lerp.bind(camera, return_start, return_target),
-				0.0,
-				1.0,
-				CAMERA_TWEEN_DURATION
+		if is_inside_tree():
+			var return_start: Transform3D = camera.global_transform
+			var parent_node: Node3D = camera.get_parent() as Node3D
+			var return_target: Transform3D = (
+				parent_node.global_transform * _original_cam_local_transform
+				if is_instance_valid(parent_node)
+				else original_cam_transform
 			)
-			if is_instance_valid(puzzle_light):
-				camera_tween.tween_property(
-					puzzle_light, "light_energy", 0.0, CAMERA_TWEEN_DURATION
+
+			camera_tween = Utilities.reset_tween_ext(
+				self, camera_tween, Tween.TRANS_CUBIC, Tween.EASE_IN_OUT
+			)
+			if is_instance_valid(camera_tween):
+				camera_tween.set_parallel(true)
+				camera_tween.tween_method(
+					_apply_camera_lerp.bind(camera, return_start, return_target),
+					0.0,
+					1.0,
+					CAMERA_TWEEN_DURATION
 				)
-			camera_tween.finished.connect(_restore_camera_parenting, Object.CONNECT_ONE_SHOT)
+				if is_instance_valid(puzzle_light):
+					camera_tween.tween_property(
+						puzzle_light, "light_energy", 0.0, CAMERA_TWEEN_DURATION
+					)
+				camera_tween.finished.connect(_restore_camera_parenting, Object.CONNECT_ONE_SHOT)
+			else:
+				_restore_camera_parenting()
 		else:
 			_restore_camera_parenting()
 
+	_release_player_state()
+
+
+## Transitions [member interacting_player] back to Ground without spawning camera tweens.
+func _release_player_state() -> void:
 	if is_instance_valid(interacting_player):
 		var state_machine: PlayerStateMachine = (
 			interacting_player.get_node_or_null("StateMachine") as PlayerStateMachine
 		)
-		if state_machine:
+		if is_instance_valid(state_machine):
 			state_machine.transition_to("Ground")
 		interacting_player = null
 
@@ -261,8 +308,11 @@ func _restore_camera_parenting() -> void:
 		_focused_camera = null
 
 
-## Frees the active [MachineLockUI] overlay if present.
+## Detaches and frees the active [MachineLockUI] overlay if present.
 func _close_active_ui() -> void:
 	if is_instance_valid(active_ui):
+		var ui_parent: Node = active_ui.get_parent()
+		if is_instance_valid(ui_parent):
+			ui_parent.remove_child(active_ui)
 		active_ui.queue_free()
 		active_ui = null

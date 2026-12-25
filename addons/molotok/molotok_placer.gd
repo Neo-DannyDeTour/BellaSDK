@@ -6,6 +6,9 @@ extends RefCounted
 ## Maximum raycast distance in meters for perspective surface placement.
 const RAYCAST_LENGTH: float = 500.0
 
+## Vertical offset above AABB bottom when starting downward floor-drop raycasts.
+const FLOOR_DROP_RAY_OFFSET: float = 0.05
+
 ## When true, left-click stamps once and exits ghost mode (Shift+Click keeps multi-stamp).
 var single_shot: bool = true
 
@@ -19,6 +22,8 @@ var _elevation_y: float = 0.0
 var _last_snapped_pos: Vector3 = Vector3.ZERO
 var _has_snapped_pos: bool = false
 var _last_stamped_node: Node = null
+var _align_to_surface_normal: bool = false
+var _last_surface_normal: Vector3 = Vector3.UP
 
 
 ## Arms placement for [param scene_path] and spawns a ghost preview under [param edited_root].
@@ -50,6 +55,7 @@ func arm(scene_path: String, edited_root: Node) -> bool:
 	_last_snapped_pos = Vector3(0.0, _elevation_y, 0.0)
 	_has_snapped_pos = false
 	_last_stamped_node = null
+	_last_surface_normal = Vector3.UP
 	_apply_ghost_transform()
 	return true
 
@@ -66,11 +72,129 @@ func cancel() -> void:
 	_armed_packed_scene = null
 	_has_snapped_pos = false
 	_last_stamped_node = null
+	_last_surface_normal = Vector3.UP
 
 
 ## Returns true when a ghost preview and packed scene are actively armed for placement.
 func is_armed() -> bool:
 	return is_instance_valid(_ghost_root) and is_instance_valid(_armed_packed_scene)
+
+
+## Toggles surface-normal alignment during prefab placement and refreshes any active ghost.
+func set_align_to_surface_normal(enabled: bool) -> void:
+	_align_to_surface_normal = enabled
+	if is_armed():
+		_apply_ghost_transform()
+
+
+## Returns true when surface-normal alignment is enabled for prefab placement.
+func is_align_to_surface_normal_enabled() -> bool:
+	return _align_to_surface_normal
+
+
+## Filters [param nodes] to unique top-level Node3D instances, excluding selected descendants.
+static func filter_top_level_nodes(nodes: Array[Node]) -> Array[Node3D]:
+	var candidates: Array[Node3D] = []
+	for node: Node in nodes:
+		if is_instance_valid(node) and node is Node3D:
+			var node_3d: Node3D = node as Node3D
+			if not candidates.has(node_3d):
+				candidates.append(node_3d)
+	var result: Array[Node3D] = []
+	for candidate: Node3D in candidates:
+		var has_selected_ancestor: bool = false
+		for other: Node3D in candidates:
+			if other != candidate and other.is_ancestor_of(candidate):
+				has_selected_ancestor = true
+				break
+		if not has_selected_ancestor:
+			result.append(candidate)
+	return result
+
+
+## Computes the merged world-space AABB across all VisualInstance3D descendants of [param root].
+static func compute_world_aabb(root: Node3D) -> Dictionary:
+	if not is_instance_valid(root):
+		return {"valid": false, "aabb": AABB()}
+	var state: Dictionary = {"valid": false, "aabb": AABB()}
+	var root_xform: Transform3D = (
+		root.global_transform if root.is_inside_tree() else root.transform
+	)
+	_accumulate_world_aabb(root, root_xform, true, state)
+	return state
+
+
+## Drops selected top-level Node3D instances onto the first surface below under one undo action.
+func drop_nodes_to_floor(
+	nodes: Array[Node],
+	world: World3D,
+	undo_redo: EditorUndoRedoManager,
+) -> int:
+	if not is_instance_valid(world):
+		return 0
+	var space_state: PhysicsDirectSpaceState3D = world.direct_space_state
+	if not is_instance_valid(space_state):
+		return 0
+
+	var targets: Array[Node3D] = filter_top_level_nodes(nodes)
+	if targets.is_empty():
+		return 0
+
+	var changes: Array[Dictionary] = []
+	for node_3d: Node3D in targets:
+		if not is_instance_valid(node_3d) or not node_3d.is_inside_tree():
+			continue
+		if node_3d == _ghost_root:
+			continue
+		var bounds_info: Dictionary = compute_world_aabb(node_3d)
+		var raw_valid: Variant = bounds_info.get("valid", false)
+		var has_bounds: bool = raw_valid if raw_valid is bool else false
+		var bottom_y: float = node_3d.global_position.y
+		var ray_origin: Vector3 = node_3d.global_position + Vector3(0.0, FLOOR_DROP_RAY_OFFSET, 0.0)
+		if has_bounds:
+			var raw_aabb: Variant = bounds_info.get("aabb", AABB())
+			var bounds: AABB = raw_aabb if raw_aabb is AABB else AABB()
+			bottom_y = bounds.position.y
+			var center: Vector3 = bounds.get_center()
+			ray_origin = Vector3(center.x, bottom_y + FLOOR_DROP_RAY_OFFSET, center.z)
+
+		var ray_end: Vector3 = ray_origin + Vector3.DOWN * RAYCAST_LENGTH
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			ray_origin, ray_end, 0xFFFFFFFF
+		)
+		var exclude_rids: Array[RID] = []
+		_collect_collision_rids(node_3d, exclude_rids)
+		query.exclude = exclude_rids
+
+		var hit: Dictionary = space_state.intersect_ray(query)
+		if hit.is_empty() or not hit.has("position"):
+			continue
+		var raw_hit_pos: Variant = hit.get("position", Vector3.ZERO)
+		var hit_pos: Vector3 = raw_hit_pos if raw_hit_pos is Vector3 else Vector3.ZERO
+		var delta_y: float = hit_pos.y - bottom_y
+		var old_pos: Vector3 = node_3d.global_position
+		var new_pos: Vector3 = Vector3(old_pos.x, old_pos.y + delta_y, old_pos.z)
+		changes.append({"node": node_3d, "old_pos": old_pos, "new_pos": new_pos})
+
+	if changes.is_empty():
+		return 0
+
+	if is_instance_valid(undo_redo):
+		undo_redo.create_action("Molotok Drop to Floor")
+		for change: Dictionary in changes:
+			var target: Node3D = change["node"] as Node3D
+			var old_pos: Vector3 = change["old_pos"] as Vector3
+			var new_pos: Vector3 = change["new_pos"] as Vector3
+			undo_redo.add_do_property(target, &"global_position", new_pos)
+			undo_redo.add_undo_property(target, &"global_position", old_pos)
+		undo_redo.commit_action()
+	else:
+		for change: Dictionary in changes:
+			var target: Node3D = change["node"] as Node3D
+			var new_pos: Vector3 = change["new_pos"] as Vector3
+			target.global_position = new_pos
+
+	return changes.size()
 
 
 ## Updates the active placement grid step in meters and re-snaps the current ghost position.
@@ -203,6 +327,7 @@ func _update_ghost_from_cursor(viewport_camera: Camera3D, cursor_pos: Vector2) -
 			var pt: Vector3 = raw_pt if raw_pt is Vector3 else Vector3.ZERO
 			_last_snapped_pos = MolotokGridMath.snap_vector3(pt, _grid_step, true)
 			_has_snapped_pos = true
+		_last_surface_normal = Vector3.UP
 		_apply_ghost_transform()
 		return
 
@@ -210,6 +335,11 @@ func _update_ghost_from_cursor(viewport_camera: Camera3D, cursor_pos: Vector2) -
 	if not ray_hit.is_empty() and ray_hit.has("position"):
 		var raw_pos: Variant = ray_hit.get("position", Vector3.ZERO)
 		var hit_pos: Vector3 = raw_pos if raw_pos is Vector3 else Vector3.ZERO
+		var raw_norm: Variant = ray_hit.get("normal", Vector3.UP)
+		var hit_norm: Vector3 = raw_norm if raw_norm is Vector3 else Vector3.UP
+		_last_surface_normal = (
+			hit_norm.normalized() if hit_norm.length_squared() > 1e-6 else Vector3.UP
+		)
 		_last_snapped_pos = MolotokGridMath.snap_vector3(hit_pos, _grid_step, true)
 		_has_snapped_pos = true
 		_apply_ghost_transform()
@@ -227,6 +357,7 @@ func _update_ghost_from_cursor(viewport_camera: Camera3D, cursor_pos: Vector2) -
 		snapped_fb.y = _elevation_y
 		_last_snapped_pos = snapped_fb
 		_has_snapped_pos = true
+	_last_surface_normal = Vector3.UP
 	_apply_ghost_transform()
 
 
@@ -332,12 +463,61 @@ func _climb_out_of_instanced_prefab(candidate: Node, edited_root: Node) -> Node:
 	return result
 
 
-## Applies [_last_snapped_pos] and [_yaw_deg] to the active ghost root.
+## Applies [_last_snapped_pos] and orientation to the active ghost root.
 func _apply_ghost_transform() -> void:
 	if not is_instance_valid(_ghost_root):
 		return
 	_ghost_root.global_position = _last_snapped_pos
-	_ghost_root.rotation_degrees = Vector3(0.0, _yaw_deg, 0.0)
+	if _align_to_surface_normal:
+		var saved_scale: Vector3 = _ghost_root.scale
+		var aligned: Basis = MolotokGridMath.compute_surface_aligned_basis(
+			_last_surface_normal, _yaw_deg
+		)
+		_ghost_root.global_basis = aligned.scaled_local(saved_scale)
+	else:
+		_ghost_root.rotation_degrees = Vector3(0.0, _yaw_deg, 0.0)
+
+
+## Recursively accumulates world-space VisualInstance3D AABBs into [param state].
+static func _accumulate_world_aabb(
+	node: Node,
+	parent_xform: Transform3D,
+	is_root: bool,
+	state: Dictionary,
+) -> void:
+	var xform: Transform3D = parent_xform
+	if not is_root and node is Node3D:
+		var node_3d: Node3D = node as Node3D
+		if node_3d.is_inside_tree():
+			xform = node_3d.global_transform
+		elif node_3d.top_level:
+			xform = node_3d.transform
+		else:
+			xform = parent_xform * node_3d.transform
+	if node is VisualInstance3D:
+		var vis: VisualInstance3D = node as VisualInstance3D
+		var local_aabb: AABB = vis.get_aabb()
+		if local_aabb.size.length_squared() > 1e-10:
+			var world_aabb: AABB = xform * local_aabb
+			var raw_valid: Variant = state.get("valid", false)
+			var has_bounds: bool = raw_valid if raw_valid is bool else false
+			if not has_bounds:
+				state["aabb"] = world_aabb
+				state["valid"] = true
+			else:
+				var existing: AABB = state["aabb"] as AABB
+				state["aabb"] = existing.merge(world_aabb)
+	for child: Node in node.get_children():
+		_accumulate_world_aabb(child, xform, false, state)
+
+
+## Recursively collects all CollisionObject3D RIDs under [param node] into [param out_rids].
+static func _collect_collision_rids(node: Node, out_rids: Array[RID]) -> void:
+	if node is CollisionObject3D:
+		var col_obj: CollisionObject3D = node as CollisionObject3D
+		out_rids.append(col_obj.get_rid())
+	for child: Node in node.get_children():
+		_collect_collision_rids(child, out_rids)
 
 
 ## Returns or lazily creates the shared translucent cyan ghost material.
