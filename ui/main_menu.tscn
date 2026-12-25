@@ -401,6 +401,7 @@ custom_minimum_size = Vector2(180, 64)
 layout_mode = 2
 disabled = true
 custom_text = "Cancel"
+max_button_width = 180.0
 glitch_text = "Forget it"
 
 [node name="ApplyChangesButton" parent="CenterContainer/OptionsMenu/ContentVBox/BottomBar/MarginContainer3/DisplayActionButtons" unique_id=1890577681 instance=ExtResource("3_kaxbk")]
@@ -410,6 +411,7 @@ custom_minimum_size = Vector2(200, 64)
 layout_mode = 2
 disabled = true
 custom_text = "Apply Changes"
+max_button_width = 210.0
 glitch_text = "Seal the pact"
 
 [node name="DisplayRevertDialog" type="ConfirmationDialog" parent="CenterContainer/OptionsMenu" unique_id=1890577682]
