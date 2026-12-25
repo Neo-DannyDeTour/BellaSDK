@@ -211,16 +211,40 @@ func _ready() -> void:
 	if not power_component.powered_off.is_connected(turn_off):
 		power_component.powered_off.connect(turn_off)
 
+	if is_instance_valid(Events):
+		Utilities.safe_connect(
+			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+		)
+
 	if start_on:
 		turn_on()
 	else:
 		turn_off()
 
 
+## Disconnects global [Events] listeners, releases bulb material, and prunes [MaterialCache].
+func _exit_tree() -> void:
+	if not Engine.is_editor_hint() and is_instance_valid(Events):
+		if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+			Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
+	_bulb_material = null
+	if (
+		is_instance_valid(emissive_mesh)
+		and is_instance_valid(emissive_mesh.mesh)
+		and emissive_surface_idx >= 0
+		and emissive_surface_idx < emissive_mesh.mesh.get_surface_count()
+	):
+		emissive_mesh.set_surface_override_material(emissive_surface_idx, null)
+	MaterialCache.prune_dead_entries()
+
+
 ## Evaluates active Quake pattern or custom curve to modulate [SpotLight3D] energy.
 func _process(delta: float) -> void:
 	if not is_instance_valid(light):
 		set_process(false)
+		return
+	if not Engine.is_editor_hint() and not _is_strobe_allowed():
+		_update_process_state()
 		return
 
 	_phase += delta * flicker_fps
@@ -369,8 +393,7 @@ func _setup_emissive_material() -> void:
 			)
 			_bulb_material = MaterialCache.get_variant(active_mat, variant_key) as BaseMaterial3D
 		else:
-			var instance_key: String = "%s_%d" % [light_color.to_html(), get_instance_id()]
-			_bulb_material = (MaterialCache.get_variant(active_mat, instance_key) as BaseMaterial3D)
+			_bulb_material = active_mat.duplicate() as BaseMaterial3D
 		emissive_mesh.set_surface_override_material(emissive_surface_idx, _bulb_material)
 	else:
 		_bulb_material = null
@@ -429,14 +452,34 @@ func _update_process_state() -> void:
 				_bulb_material.emission_energy_multiplier = base_emission_energy
 		return
 
-	var should_run: bool = is_lit and _is_on_screen and is_animated
+	var strobe_allowed: bool = _is_strobe_allowed()
+	var should_run: bool = is_lit and _is_on_screen and is_animated and strobe_allowed
 	set_process(should_run)
-	if is_lit and not is_animated:
+	if is_lit and not strobe_allowed:
+		if is_instance_valid(light):
+			light.light_energy = base_energy
+		if is_instance_valid(_bulb_material):
+			_bulb_material.emission_energy_multiplier = base_emission_energy
+	elif is_lit and not is_animated:
 		var static_mult: float = _pattern_scales[0] if _pattern_scales.size() > 0 else 1.0
 		if is_instance_valid(light):
 			light.light_energy = base_energy * static_mult
 		if is_instance_valid(_bulb_material):
 			_bulb_material.emission_energy_multiplier = base_emission_energy * static_mult
+
+
+## Returns whether flicker/strobe modulation is permitted under current visual safety policy.
+func _is_strobe_allowed() -> bool:
+	if Engine.is_editor_hint():
+		return true
+	return (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+
+
+## Updates flicker processing and settles steady energy on live photosensitivity toggles.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	_update_process_state()
 
 
 ## Creates a [VisibleOnScreenNotifier3D] bounding the spotlight range to gate `_process`.

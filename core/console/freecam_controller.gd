@@ -131,9 +131,15 @@ func _process(delta: float) -> void:
 		global_position += move_vec.normalized() * current_speed * delta
 
 
+## Registers freecam in the active freecam group so input guards can detect spectator mode.
+func _ready() -> void:
+	add_to_group(&"freecam")
+
+
 ## Configures spectator camera transform and locks player locomotion.
 func setup(source_camera: Camera3D, player_node: Node3D) -> void:
 	print("FreecamController: Initializing spectator camera.")
+	add_to_group(&"freecam")
 	_original_camera = source_camera
 	_player = player_node
 

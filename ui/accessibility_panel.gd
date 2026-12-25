@@ -2,6 +2,9 @@
 class_name AccessibilityPanel
 extends Panel
 
+## Emitted when staged display/UI scale changes become dirty or clean.
+signal staged_display_changed(has_changes: bool)
+
 ## Section managing vision assist and high contrast silhouettes.
 @export var vision_section: AccessibilityVisionSection
 
@@ -28,6 +31,8 @@ func _ready() -> void:
 	_connect_event_bus()
 	_connect_tab_routing()
 	_connect_section_hover_routing()
+	if is_instance_valid(display_ui_section):
+		display_ui_section.staged_ui_scale_changed.connect(_on_staged_ui_scale_changed)
 	_load_all_sections()
 	visible = true
 
@@ -48,21 +53,39 @@ func _exit_tree() -> void:
 		Events.font_scale_changed.disconnect(_on_font_scale_changed)
 
 
-## Resolves section node references via Scene Unique Names or NodeQuery.
+## Resolves section node references via Scene Unique Names or subtree lookup.
 func _resolve_section_references() -> void:
 	print("AccessibilityPanel: Resolving section node references.")
 	if vision_section == null:
 		vision_section = get_node_or_null("%VisionSection") as AccessibilityVisionSection
+	if vision_section == null:
+		vision_section = find_child("VisionSection", true, false) as AccessibilityVisionSection
 	if visuals_section == null:
 		visuals_section = get_node_or_null("%VisualsSection") as AccessibilityVisualsSection
+	if visuals_section == null:
+		visuals_section = find_child("VisualsSection", true, false) as AccessibilityVisualsSection
 	if display_ui_section == null:
 		display_ui_section = get_node_or_null("%DisplayUISection") as AccessibilityDisplayUISection
+	if display_ui_section == null:
+		display_ui_section = (
+			find_child("DisplayUISection", true, false) as AccessibilityDisplayUISection
+		)
 	if controls_section == null:
 		controls_section = get_node_or_null("%ControlsSection") as AccessibilityControlsSection
+	if controls_section == null:
+		controls_section = (
+			find_child("ControlsSection", true, false) as AccessibilityControlsSection
+		)
 	if subs_audio_section == null:
 		subs_audio_section = get_node_or_null("%SubsAudioSection") as AccessibilitySubsAudioSection
+	if subs_audio_section == null:
+		subs_audio_section = (
+			find_child("SubsAudioSection", true, false) as AccessibilitySubsAudioSection
+		)
 	if settings_tabs == null:
 		settings_tabs = get_node_or_null("%SettingsTabs") as TabContainer
+	if settings_tabs == null:
+		settings_tabs = find_child("SettingsTabs", true, false) as TabContainer
 
 
 ## Connects tab selection events to toggle preview shaders.
@@ -172,11 +195,9 @@ func _on_external_vision_assist_changed(active: bool) -> void:
 		vision_section.sync_external_vision_assist(active)
 
 
-## Responds to global font scaling updates and refreshes theme.
+## Responds to global font scaling updates and refreshes panel theme caches.
 func _on_font_scale_changed(scale_factor: float) -> void:
 	print("AccessibilityPanel: Font scale changed: ", scale_factor)
-	if is_instance_valid(display_ui_section):
-		display_ui_section.apply_font_scale_to_theme(scale_factor)
 	_propagate_theme_refresh(self)
 
 
@@ -188,6 +209,174 @@ func _propagate_theme_refresh(node: Node) -> void:
 		(node as Control).notification(Control.NOTIFICATION_THEME_CHANGED)
 	for child: Node in node.get_children():
 		_propagate_theme_refresh(child)
+
+
+## Returns true if [member display_ui_section] holds staged UI scale edits.
+func has_staged_display_changes() -> bool:
+	return is_instance_valid(display_ui_section) and display_ui_section.has_staged_changes()
+
+
+## Returns staged display edits from [member display_ui_section].
+func get_staged_display_changes() -> Dictionary:
+	if is_instance_valid(display_ui_section):
+		return display_ui_section.get_staged_display_changes()
+	return {}
+
+
+## Discards staged UI scale edits and resyncs [member display_ui_section].
+func discard_staged_display_changes() -> void:
+	if is_instance_valid(display_ui_section):
+		display_ui_section.discard_staged_changes()
+
+
+## Reloads [member display_ui_section] from active [GraphicsManager] state.
+func reload_display_ui_section() -> void:
+	if is_instance_valid(display_ui_section):
+		display_ui_section.load_settings()
+
+
+## Resets all Accessibility settings to safe default values and refreshes all sections.
+func reset_to_defaults() -> void:
+	print("AccessibilityPanel: Resetting all accessibility settings to defaults.")
+	if GraphicsManager.has_pending_display_transaction():
+		GraphicsManager.rollback_display_transaction()
+	discard_staged_display_changes()
+
+	(
+		GlobalSettings
+		. save_settings_bulk(
+			SettingsSchema.SECTION_SETTINGS,
+			{
+				"base_fov": AccessibilityDisplayUISection.DEFAULT_FOV,
+				"disable_sprint_fov": AccessibilityDisplayUISection.DEFAULT_DISABLE_SPRINT_FOV,
+				"ui_scale": AccessibilityDisplayUISection.DEFAULT_UI_SCALE,
+				"font_mode": AccessibilityDisplayUISection.DEFAULT_FONT_MODE,
+				"font_scale": AccessibilityDisplayUISection.DEFAULT_FONT_SCALE,
+				"colorblind_mode": AccessibilityVisualsSection.DEFAULT_COLORBLIND_MODE,
+				"screen_filter": AccessibilityVisualsSection.DEFAULT_SCREEN_FILTER,
+				"brightness": AccessibilityVisualsSection.DEFAULT_BRIGHTNESS,
+				"contrast": AccessibilityVisualsSection.DEFAULT_CONTRAST,
+				"saturation": AccessibilityVisualsSection.DEFAULT_SATURATION,
+				"gamma": AccessibilityVisualsSection.DEFAULT_GAMMA,
+				"film_grain": AccessibilityVisualsSection.DEFAULT_FILM_GRAIN,
+				"high_contrast": AccessibilityVisualsSection.DEFAULT_HIGH_CONTRAST,
+				"outline_mode": AccessibilityVisualsSection.DEFAULT_OUTLINE_MODE,
+				"outline_first_sight": AccessibilityVisualsSection.DEFAULT_OUTLINE_FIRST_SIGHT,
+				"outline_periodic": AccessibilityVisualsSection.DEFAULT_OUTLINE_PERIODIC,
+				"outline_color": AccessibilityVisualsSection.DEFAULT_OUTLINE_COLOR_INDEX,
+				"outline_blink_speed": AccessibilityVisualsSection.DEFAULT_OUTLINE_BLINK_SPEED,
+				"outline_min_intensity": AccessibilityVisualsSection.DEFAULT_OUTLINE_MIN_INTENSITY,
+				"outline_max_intensity": AccessibilityVisualsSection.DEFAULT_OUTLINE_MAX_INTENSITY,
+				"outline_interval": AccessibilityVisualsSection.DEFAULT_OUTLINE_INTERVAL,
+				"outline_duration": AccessibilityVisualsSection.DEFAULT_OUTLINE_DURATION,
+			},
+			false
+		)
+	)
+
+	(
+		GlobalSettings
+		. save_settings_bulk(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			{
+				"photosensitivity": AccessibilityVisualsSection.DEFAULT_PHOTOSENSITIVITY,
+				SettingsSchema.KEY_REDUCE_MOTION: SettingsSchema.DEFAULT_REDUCE_MOTION,
+				SettingsSchema.KEY_TOGGLE_CROUCH: SettingsSchema.DEFAULT_TOGGLE_CROUCH,
+				SettingsSchema.KEY_TOGGLE_SPRINT: SettingsSchema.DEFAULT_TOGGLE_SPRINT,
+				SettingsSchema.KEY_CANCEL_CROUCH_ON_JUMP:
+				SettingsSchema.DEFAULT_CANCEL_CROUCH_ON_JUMP,
+				SettingsSchema.KEY_INFINITE_SWIM: SettingsSchema.DEFAULT_INFINITE_SWIM,
+				SettingsSchema.KEY_INFINITE_AMMO: SettingsSchema.DEFAULT_INFINITE_AMMO,
+				SettingsSchema.KEY_TTS_ENABLED: SettingsSchema.DEFAULT_TTS_ENABLED,
+				SettingsSchema.KEY_SUBTITLES_ENABLED:
+				AccessibilitySubsAudioSection.DEFAULT_SUBTITLES_ENABLED,
+				SettingsSchema.KEY_SUBTITLE_SIZE: AccessibilitySubsAudioSection.DEFAULT_SUB_SIZE,
+				SettingsSchema.KEY_SUBTITLE_BG_OPACITY:
+				AccessibilitySubsAudioSection.DEFAULT_SUB_BG_OPACITY,
+				SettingsSchema.KEY_SUBTITLE_TEXT_COLOR:
+				AccessibilitySubsAudioSection.DEFAULT_SUB_COLOR_INDEX,
+				SettingsSchema.KEY_SUBTITLE_BG_COLOR:
+				AccessibilitySubsAudioSection.DEFAULT_SUB_BG_COLOR_INDEX,
+				SettingsSchema.KEY_SUBTITLE_SPEAKER_COLOR:
+				AccessibilitySubsAudioSection.DEFAULT_SUB_SPEAKER_COLOR_INDEX,
+				SettingsSchema.KEY_SUBTITLE_SHOW_NAMES:
+				AccessibilitySubsAudioSection.DEFAULT_SUB_SHOW_NAMES,
+				SettingsSchema.KEY_SUBTITLE_COLORS:
+				AccessibilitySubsAudioSection.DEFAULT_SUB_COLORS,
+			},
+			false
+		)
+	)
+
+	var vision_defaults: Dictionary = {
+		SettingsSchema.KEY_VISION_ASSIST_ENABLED: AccessibilityVisionSection.DEFAULT_VISION_ASSIST,
+		SettingsSchema.KEY_VISION_ASSIST_MODE:
+		AccessibilityVisionSection.DEFAULT_VISION_ASSIST_MODE,
+	}
+	for grp_key: String in SettingsSchema.VISION_GROUP_DEFAULT_COLORS.keys():
+		vision_defaults[SettingsSchema.get_vision_color_key(grp_key)] = (
+			SettingsSchema.VISION_GROUP_DEFAULT_COLORS[grp_key]
+		)
+	GlobalSettings.save_settings_bulk(SettingsSchema.SECTION_VISION_ASSIST, vision_defaults, false)
+
+	(
+		GlobalSettings
+		. save_settings_bulk(
+			SettingsSchema.SECTION_GAMEPLAY,
+			{
+				SettingsSchema.KEY_AIM_ASSIST_MODE: SettingsSchema.DEFAULT_AIM_ASSIST_MODE,
+				SettingsSchema.KEY_AIM_ASSIST_AMOUNT:
+				AccessibilityControlsSection.DEFAULT_AIM_ASSIST_AMOUNT,
+				SettingsSchema.KEY_VIBRATION_STRENGTH:
+				AccessibilityControlsSection.DEFAULT_VIBRATION,
+			},
+			false
+		)
+	)
+	(
+		GlobalSettings
+		. save_settings_bulk(
+			SettingsSchema.SECTION_CONTROLS,
+			{
+				SettingsSchema.KEY_INVERT_Y: SettingsSchema.DEFAULT_INVERT_Y,
+				SettingsSchema.KEY_MOUSE_SENSITIVITY: SettingsSchema.DEFAULT_MOUSE_SENSITIVITY,
+			},
+			false
+		)
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_AUDIO,
+		SettingsSchema.KEY_MONO_AUDIO,
+		SettingsSchema.DEFAULT_MONO_AUDIO,
+		true
+	)
+
+	GraphicsManager.set_setting("ui_scale", AccessibilityDisplayUISection.DEFAULT_UI_SCALE)
+	SettingsBootApplier.apply_mono_audio(SettingsSchema.DEFAULT_MONO_AUDIO)
+
+	if is_instance_valid(Events):
+		var font_ids: Array[String] = GlobalSettings.get_font_ids()
+		if not font_ids.is_empty():
+			Events.font_changed.emit(font_ids[0])
+		Events.font_scale_changed.emit(AccessibilityDisplayUISection.DEFAULT_FONT_SCALE)
+		Events.colorblind_mode_changed.emit(AccessibilityVisualsSection.DEFAULT_COLORBLIND_MODE)
+		Events.high_contrast_toggled.emit(AccessibilityVisualsSection.DEFAULT_HIGH_CONTRAST)
+		Events.photosensitivity_mode_toggled.emit(
+			AccessibilityVisualsSection.DEFAULT_PHOTOSENSITIVITY
+		)
+		Events.reduce_motion_toggled.emit(SettingsSchema.DEFAULT_REDUCE_MOTION)
+		Events.screen_filter_changed.emit("off")
+		Events.vision_assist_toggled.emit(AccessibilityVisionSection.DEFAULT_VISION_ASSIST)
+		Events.infinite_swim_toggled.emit(SettingsSchema.DEFAULT_INFINITE_SWIM)
+		Events.infinite_ammo_toggled.emit(SettingsSchema.DEFAULT_INFINITE_AMMO)
+		Events.aim_assist_mode_changed.emit(SettingsSchema.DEFAULT_AIM_ASSIST_MODE)
+
+	_load_all_sections()
+
+
+## Forwards staged UI scale state changes from [member display_ui_section].
+func _on_staged_ui_scale_changed(has_changes: bool) -> void:
+	staged_display_changed.emit(has_changes)
 
 
 ## Refreshes docked diorama cameras and resets preview shader.
