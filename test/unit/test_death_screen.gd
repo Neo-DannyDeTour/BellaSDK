@@ -633,3 +633,126 @@ func test_ui_cancel_consumed_across_all_active_death_screen_phases() -> void:
 	assert_false(menu_controller.is_paused, "Second Escape must close pause menu.")
 	assert_false(get_tree().paused, "Tree must be unpaused at end of test.")
 	Input.mouse_mode = saved_mouse_mode
+
+
+## Verifies F9 quickload and direct SaveManager load dismiss DeathScreen and restore ui_cancel.
+func test_quickload_and_console_load_dismiss_death_screen_and_restore_ui_cancel() -> void:
+	var saved_mouse_mode: Input.MouseMode = Input.mouse_mode
+	GlobalSettings.ensure_default_actions()
+
+	var screen: DeathScreen = _create_death_screen()
+	var player: Player = _create_test_player()
+
+	var menu_controller: SystemMenuController = SystemMenuController.new()
+	var stub_menu: CanvasLayer = CanvasLayer.new()
+	stub_menu.hide()
+	add_child_autofree(stub_menu)
+	menu_controller.menu_instance = stub_menu
+	menu_controller.player_body = player
+	player.system_menu = menu_controller
+	add_child_autofree(menu_controller)
+
+	var current_scene: Node = get_tree().current_scene
+	var same_level_path: String = (
+		current_scene.scene_file_path if is_instance_valid(current_scene) else ""
+	)
+	var player_path: String = str(player.get_path())
+	var state_data: Dictionary = {
+		player_path:
+		{
+			"health": 90,
+			"pos_x": 1.0,
+			"pos_y": 2.0,
+			"pos_z": 3.0,
+			"rot_y": 0.0,
+		}
+	}
+	_write_test_save(SaveManager.QUICKSAVE_ID, "2099-12-30T15:00:00", state_data, same_level_path)
+
+	# 1. Kill player, show DeathScreen, and trigger F9 quickload.
+	player.health_component.take_damage(100)
+	player._physics_process(0.016)
+	screen.play_death_sequence(DeathScreen.DeathState.WALKING)
+	assert_true(screen.visible, "DeathScreen must be visible after player death.")
+	assert_true(player.is_dead, "Player must be dead before F9 quickload.")
+
+	var f9_ev: InputEventAction = InputEventAction.new()
+	f9_ev.action = &"quickload"
+	f9_ev.pressed = true
+	menu_controller.call(&"_unhandled_input", f9_ev)
+	await SaveManager.load_completed
+
+	assert_false(player.is_dead, "F9 quickload must revive the player.")
+	assert_eq(
+		player.health_component.current_health, 90, "F9 quickload must restore player health."
+	)
+	assert_false(screen.visible, "F9 quickload must dismiss DeathScreen.")
+	assert_false(bool(screen.get(&"_is_dead")), "DeathScreen _is_dead must be cleared.")
+	assert_false(
+		bool(screen.get(&"_recovery_menu_shown")), "DeathScreen _recovery_menu_shown must clear."
+	)
+	assert_eq(
+		player.state_machine.process_mode,
+		Node.PROCESS_MODE_INHERIT,
+		"Player state_machine must be active after F9 quickload."
+	)
+
+	# ui_cancel must open pause menu again now that DeathScreen is hidden.
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.physical_keycode = KEY_ESCAPE
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+	get_viewport().push_input(esc_ev)
+	assert_true(
+		menu_controller.is_paused, "ui_cancel must open pause menu after F9 dismisses DeathScreen."
+	)
+	get_viewport().push_input(esc_ev)
+	assert_false(menu_controller.is_paused, "Second ui_cancel must close pause menu.")
+
+	# 2. Console load path (direct SaveManager.load_save_game) while dead also dismisses DeathScreen.
+	var console_save_id: String = "console_revive_" + str(Time.get_ticks_usec())
+	var console_base: String = _write_test_save(
+		console_save_id, "2099-12-30T15:05:00", state_data, same_level_path
+	)
+	player.health_component.take_damage(100)
+	screen.play_death_sequence(DeathScreen.DeathState.WALKING)
+	screen.call(&"_skip_to_recovery_menu")
+	assert_true(screen.visible, "DeathScreen must be visible before console load.")
+
+	var console_ok: bool = await SaveManager.load_save_game(console_base)
+	assert_true(console_ok, "Console save load must succeed.")
+	assert_false(player.is_dead, "Console save load must revive the player.")
+	assert_false(screen.visible, "Console save load must dismiss DeathScreen.")
+
+	assert_false(get_tree().paused, "Tree must be unpaused at end of test.")
+	Input.mouse_mode = saved_mouse_mode
+
+
+## Verifies corrupt save load does not emit load_completed and keeps DeathScreen open.
+func test_corrupt_load_does_not_emit_load_completed_or_hide_death_screen() -> void:
+	var screen: DeathScreen = _create_death_screen()
+	var corrupt_id: String = "corrupt_sig_" + str(Time.get_ticks_usec())
+	var corrupt_base: String = _write_test_save(corrupt_id, "2099-12-31T23:58:00", {}, "", true)
+
+	var completed_calls: Array[Array] = []
+	var on_completed: Callable = func(path: String, same_lvl: bool) -> void:
+		completed_calls.append([path, same_lvl])
+	SaveManager.load_completed.connect(on_completed)
+
+	screen.play_death_sequence(DeathScreen.DeathState.WALKING)
+	screen.call(&"_skip_to_recovery_menu")
+	assert_true(screen.visible, "DeathScreen must be visible before corrupt load.")
+
+	var load_ok: bool = await SaveManager.load_save_game(corrupt_base)
+	assert_push_warning("Checksum mismatch", "Corrupt save must warn on checksum mismatch.")
+	assert_false(load_ok, "Corrupt save load must return false.")
+	assert_true(
+		completed_calls.is_empty(), "load_completed must not emit when loading a corrupt save."
+	)
+	assert_true(screen.visible, "DeathScreen must stay visible after corrupt save load fails.")
+	assert_true(
+		screen.recovery_menu.visible,
+		"Recovery menu must stay visible after corrupt save load fails."
+	)
+
+	SaveManager.load_completed.disconnect(on_completed)

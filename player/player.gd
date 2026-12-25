@@ -203,6 +203,7 @@ func _ready() -> void:
 
 	if is_instance_valid(system_menu):
 		system_menu.process_mode = Node.PROCESS_MODE_ALWAYS
+		Utilities.safe_connect(system_menu.pause_toggled, _on_system_menu_pause_toggled)
 	if is_instance_valid(ui_controller):
 		ui_controller.process_mode = Node.PROCESS_MODE_ALWAYS
 	if is_instance_valid(in_game_console):
@@ -233,6 +234,11 @@ func _ready() -> void:
 
 ## Disconnects global event bus signals when removed from the scene tree.
 func _exit_tree() -> void:
+	if (
+		is_instance_valid(system_menu)
+		and system_menu.pause_toggled.is_connected(_on_system_menu_pause_toggled)
+	):
+		system_menu.pause_toggled.disconnect(_on_system_menu_pause_toggled)
 	if Events.player_health_set_requested.is_connected(_on_health_set_requested):
 		Events.player_health_set_requested.disconnect(_on_health_set_requested)
 	if Events.player_kill_requested.is_connected(_on_player_died):
@@ -670,13 +676,24 @@ func load_save_data(data: Dictionary) -> void:
 		is_dead = false
 		if is_instance_valid(locomotion_component):
 			locomotion_component.set_physics_active(true)
-		if is_instance_valid(state_machine):
-			var disable_states: bool = (
-				_is_input_blocked() or (is_instance_valid(system_menu) and system_menu.flying)
-			)
-			state_machine.process_mode = (
-				Node.PROCESS_MODE_DISABLED if disable_states else Node.PROCESS_MODE_INHERIT
-			)
+		_sync_state_machine_process_mode()
+
+
+## Synchronizes [member state_machine] process mode with current input-block and flight state.
+func _sync_state_machine_process_mode() -> void:
+	if not is_instance_valid(state_machine):
+		return
+	var disable_states: bool = (
+		_is_input_blocked() or (is_instance_valid(system_menu) and system_menu.flying)
+	)
+	state_machine.process_mode = (
+		Node.PROCESS_MODE_DISABLED if disable_states else Node.PROCESS_MODE_INHERIT
+	)
+
+
+## Restores or disables [member state_machine] immediately when pause state changes.
+func _on_system_menu_pause_toggled(_paused: bool) -> void:
+	_sync_state_machine_process_mode()
 
 
 ## Forwards rain entrance notification to [member environment_component].

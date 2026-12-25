@@ -325,3 +325,238 @@ func test_system_menu_controller_quicksave_quickload_hotkeys() -> void:
 	assert_true(SaveManager.has_quicksave(), "F6 during gameplay must create quicksave slot.")
 
 	Events.hint_requested.disconnect(on_hint)
+
+
+## Builds a lightweight [Player] with health, stats, locomotion, state machine, and system menu.
+func _create_player_with_pause_menu() -> Dictionary:
+	var player: Player = Player.new()
+	player.name = "TestSaveLoadPausePlayer"
+
+	var components_root: Node = Node.new()
+	components_root.name = "Components"
+	player.add_child(components_root)
+
+	var health_comp: HealthComponent = HealthComponent.new()
+	health_comp.name = "HealthComponent"
+	health_comp.max_health = 100
+	health_comp.current_health = 100
+	health_comp.use_pooling = false
+	health_comp.is_player_health = true
+	components_root.add_child(health_comp)
+
+	var stats_comp: PlayerStatsComponent = PlayerStatsComponent.new()
+	stats_comp.name = "StatsComponent"
+	stats_comp.health_component = health_comp
+	components_root.add_child(stats_comp)
+	player.stats_component = stats_comp
+
+	var loco_comp: PlayerLocomotionComponent = PlayerLocomotionComponent.new()
+	loco_comp.name = "LocomotionComponent"
+	components_root.add_child(loco_comp)
+	player.locomotion_component = loco_comp
+
+	var interaction_comp: PlayerInteractionComponent = PlayerInteractionComponent.new()
+	interaction_comp.name = "InteractionComponent"
+	components_root.add_child(interaction_comp)
+	player.interaction_component = interaction_comp
+
+	var env_comp: PlayerEnvironmentComponent = PlayerEnvironmentComponent.new()
+	env_comp.name = "EnvironmentComponent"
+	components_root.add_child(env_comp)
+	player.environment_component = env_comp
+
+	var cam_ctrl: CameraController = CameraController.new()
+	cam_ctrl.name = "CameraController"
+	player.add_child(cam_ctrl)
+	player.camera_controller = cam_ctrl
+
+	var sm: StateMachine = StateMachine.new()
+	sm.name = "StateMachine"
+	player.add_child(sm)
+	player.state_machine = sm
+
+	var menu_ctrl: SystemMenuController = SystemMenuController.new()
+	menu_ctrl.name = "SystemMenuController"
+	menu_ctrl.player_body = player
+	player.add_child(menu_ctrl)
+	player.system_menu = menu_ctrl
+
+	var main_menu_layer: CanvasLayer = CanvasLayer.new()
+	main_menu_layer.name = "StubMainMenu"
+	main_menu_layer.hide()
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	panel.visible = false
+	main_menu_layer.add_child(panel)
+	menu_ctrl.add_child(main_menu_layer)
+	menu_ctrl.menu_instance = main_menu_layer
+
+	add_child_autofree(player)
+	return {
+		"player": player,
+		"menu_ctrl": menu_ctrl,
+		"main_menu": main_menu_layer,
+		"panel": panel,
+	}
+
+
+## Verifies loading a same-level save from Pause Menu closes overlays and restores Player controls.
+func test_pause_menu_same_level_load_teardown_and_player_state_machine() -> void:
+	var rig: Dictionary = _create_player_with_pause_menu()
+	var player: Player = rig["player"] as Player
+	var menu_ctrl: SystemMenuController = rig["menu_ctrl"] as SystemMenuController
+	var main_menu: CanvasLayer = rig["main_menu"] as CanvasLayer
+	var panel: Panel = rig["panel"] as Panel
+
+	var sid: String = "pause_same_lvl_" + str(Time.get_ticks_usec())
+	_created_save_ids.append(sid)
+	var base_path: String = SaveManager.SAVES_DIR + "save_" + sid
+	var dat_path: String = base_path + ".dat"
+	var meta_path: String = base_path + ".meta"
+
+	var current_scene: Node = get_tree().current_scene
+	var same_level_path: String = (
+		current_scene.scene_file_path if is_instance_valid(current_scene) else ""
+	)
+	var state_data: Dictionary = {
+		str(player.get_path()):
+		{
+			"health": 77,
+			"pos_x": 0.0,
+			"pos_y": 1.0,
+			"pos_z": 0.0,
+			"rot_y": 0.0,
+		}
+	}
+	var dat_file: FileAccess = FileAccess.open_encrypted_with_pass(
+		dat_path, FileAccess.WRITE, SaveManager.ENCRYPTION_KEY
+	)
+	dat_file.store_var(state_data)
+	dat_file.close()
+	var checksum: String = SaveManager.compute_file_sha256(dat_path)
+	var meta_file: FileAccess = FileAccess.open(meta_path, FileAccess.WRITE)
+	(
+		meta_file
+		. store_string(
+			(
+				JSON
+				. stringify(
+					{
+						"name": "Pause Same Level",
+						"timestamp": "2099-12-30T12:00:00",
+						"is_favorite": false,
+						"level_path": same_level_path,
+						"checksum": checksum,
+					}
+				)
+			)
+		)
+	)
+	meta_file.close()
+
+	# Pause game, open SaveLoadPanel in Load mode, and disable state_machine as during pause.
+	menu_ctrl.toggle_pause()
+	player._physics_process(0.016)
+	panel.call(&"set_mode", false)
+	panel.visible = true
+	assert_true(menu_ctrl.is_paused, "SystemMenuController must be paused before load.")
+	assert_true(get_tree().paused, "SceneTree must be paused before load.")
+	assert_true(main_menu.visible, "MainMenu must be visible while paused.")
+	assert_true(panel.visible, "SaveLoadPanel must be visible in Load mode.")
+	assert_eq(
+		player.state_machine.process_mode,
+		Node.PROCESS_MODE_DISABLED,
+		"Player state_machine must be disabled while paused."
+	)
+
+	# Trigger slot Load via SaveLoadPanel._on_slot_action_pressed.
+	var completed_events: Array[Array] = []
+	var on_completed: Callable = func(path: String, same_lvl: bool) -> void:
+		completed_events.append([path, same_lvl])
+	SaveManager.load_completed.connect(on_completed)
+
+	panel.call(&"_on_slot_action_pressed", base_path, null, sid)
+	await SaveManager.load_completed
+	SaveManager.load_completed.disconnect(on_completed)
+
+	assert_eq(completed_events.size(), 1, "load_completed must emit once on valid same-level load.")
+	assert_true(bool(completed_events[0][1]), "same_level flag must be true for same-level load.")
+	assert_false(panel.visible, "SaveLoadPanel must hide after same-level load completes.")
+	assert_false(main_menu.visible, "MainMenu must hide after same-level load completes.")
+	assert_false(menu_ctrl.is_paused, "SystemMenuController.is_paused must clear after load.")
+	assert_false(get_tree().paused, "SceneTree must unpause after same-level load.")
+	assert_eq(
+		player.state_machine.process_mode,
+		Node.PROCESS_MODE_INHERIT,
+		"Player.state_machine.process_mode must restore to PROCESS_MODE_INHERIT after load."
+	)
+	assert_eq(player.health_component.current_health, 77, "Player health must restore from save.")
+
+
+## Verifies corrupt save clicked in SaveLoadPanel keeps panel open and displays error dialog.
+func test_save_load_panel_corrupt_load_stays_open_and_shows_error() -> void:
+	var sid: String = "corrupt_panel_" + str(Time.get_ticks_usec())
+	var base_path: String = _create_dummy_triplet(sid, "Corrupt Slot", false, "2099-01-01T00:00:00")
+	# Tamper with .dat to trigger checksum mismatch.
+	var dat_file: FileAccess = FileAccess.open(base_path + ".dat", FileAccess.WRITE)
+	dat_file.store_string("CORRUPTED_BYTES")
+	dat_file.close()
+
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	add_child_autofree(panel)
+	panel.call(&"set_mode", false)
+	panel.visible = true
+
+	var completed_count: int = 0
+	var on_completed: Callable = func(_p: String, _s: bool) -> void: completed_count += 1
+	SaveManager.load_completed.connect(on_completed)
+
+	panel.call(&"_on_slot_action_pressed", base_path, null, sid)
+	await SaveManager.load_failed
+	SaveManager.load_completed.disconnect(on_completed)
+
+	assert_push_warning("Checksum mismatch", "Corrupt save must emit checksum mismatch warning.")
+	assert_eq(completed_count, 0, "load_completed must not emit on corrupt save load.")
+	assert_true(panel.visible, "SaveLoadPanel must remain open when load_failed fires.")
+	assert_true(
+		bool(panel.call(&"has_open_dialog")),
+		"SaveLoadPanel must display error dialog on load failure."
+	)
+
+
+## Verifies SaveManager.create_save and quicksave abort while player is dead without overwriting.
+func test_dead_player_blocks_create_save_and_console_quicksave() -> void:
+	_created_save_ids.append(SaveManager.QUICKSAVE_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+
+	var rig: Dictionary = _create_player_with_pause_menu()
+	var player: Player = rig["player"] as Player
+	player.health_component.current_health = 88
+
+	# Save a valid living quicksave first.
+	SaveManager.quicksave(false)
+	await SaveManager.save_completed
+	assert_true(SaveManager.has_quicksave(), "Living player quicksave must succeed.")
+
+	var qs_dat_path: String = SaveManager.SAVES_DIR + "save_" + SaveManager.QUICKSAVE_ID + ".dat"
+	var original_checksum: String = SaveManager.compute_file_sha256(qs_dat_path)
+
+	# Kill the player and attempt quicksave via SaveManager.
+	player.health_component.take_damage(100)
+	assert_true(player.is_dead, "Player must be dead after lethal damage.")
+
+	var fail_reasons: Array[String] = []
+	var on_save_failed: Callable = func(reason: String) -> void: fail_reasons.append(reason)
+	SaveManager.save_failed.connect(on_save_failed)
+
+	SaveManager.quicksave(false)
+	assert_push_warning("Cannot save while the player is dead", "Dead save must emit warning.")
+	assert_eq(fail_reasons.size(), 1, "SaveManager.create_save must emit save_failed when dead.")
+
+	var after_checksum: String = SaveManager.compute_file_sha256(qs_dat_path)
+	assert_eq(
+		after_checksum,
+		original_checksum,
+		"Existing living quicksave must remain untouched when saving while dead."
+	)
+
+	SaveManager.save_failed.disconnect(on_save_failed)

@@ -317,6 +317,8 @@ func _ready() -> void:
 			ecg_mat.set_shader_parameter(PARAM_POINTS, HEALTHY_POINTS)
 
 	Utilities.safe_connect(Events.player_died, play_death_sequence)
+	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
+		Utilities.safe_connect(SaveManager.load_completed, _on_save_load_completed)
 
 
 ## Refreshes localized recovery labels when the active translation locale changes.
@@ -333,6 +335,9 @@ func _exit_tree() -> void:
 	if is_instance_valid(Events):
 		if Events.player_died.is_connected(play_death_sequence):
 			Events.player_died.disconnect(play_death_sequence)
+	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
+		if SaveManager.load_completed.is_connected(_on_save_load_completed):
+			SaveManager.load_completed.disconnect(_on_save_load_completed)
 
 
 ## Handles skip inputs via mouse, keyboard confirm/cancel, or gamepad when permitted,
@@ -1267,6 +1272,17 @@ func _prepare_for_recovery_transition() -> void:
 	_kill_active_tweens()
 	_stop_all_audio()
 	_set_recovery_buttons_disabled(true)
+
+
+## Dismisses the death screen when any save load completes (e.g. F9 quickload or console load).
+func _on_save_load_completed(_base_path: String, _same_level: bool) -> void:
+	if not is_inside_tree():
+		return
+	var is_active: bool = (
+		visible or _is_dead or _skip_allowed or _recovery_menu_shown or _transition_started
+	)
+	if is_active:
+		_hide_death_screen()
 
 
 ## Resets overlays and hides [DeathScreen] after an in-place same-scene save load.
