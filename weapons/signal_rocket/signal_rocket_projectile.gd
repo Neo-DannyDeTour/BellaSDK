@@ -112,7 +112,9 @@ func _ready() -> void:
 	if is_instance_valid(flare_light):
 		flare_light.light_color = Color(1.0, 0.25, 0.05)
 		flare_light.omni_range = 14.0
-		flare_light.light_energy = FLARE_ENERGY_MIN
+		flare_light.light_energy = (
+			FLARE_ENERGY_MIN if _is_strobe_allowed() else _get_steady_flare_energy()
+		)
 
 	if is_instance_valid(flare_particles):
 		flare_particles.emitting = true
@@ -121,6 +123,11 @@ func _ready() -> void:
 		Utilities.safe_connect(interact_comp.interacted, _on_interact_component_interacted)
 		Utilities.safe_connect(interact_comp.focused, _on_interact_focused)
 		Utilities.safe_connect(interact_comp.unfocused, _on_interact_unfocused)
+
+	if is_instance_valid(Events):
+		Utilities.safe_connect(
+			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+		)
 
 	# Cache hit in normal play (level already references weapon scene) -> resolves instantly.
 	var req_err: Error = ResourceLoader.load_threaded_request(WEAPON_SCENE_PATH)
@@ -134,6 +141,11 @@ func _ready() -> void:
 ## Disconnects timers, listeners, and kills tweens on tree exit.
 func _exit_tree() -> void:
 	_is_extinguished = true
+	if (
+		is_instance_valid(Events)
+		and Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled)
+	):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 	_clear_timers()
 	_kill_light_tween()
 	_prompt_helper.teardown()
@@ -241,6 +253,10 @@ func _pickup_rocket(character: CharacterBody3D) -> void:
 func _start_flicker() -> void:
 	if not is_inside_tree() or not is_instance_valid(flare_light):
 		return
+	if not _is_strobe_allowed():
+		_kill_light_tween()
+		flare_light.light_energy = _get_steady_flare_energy()
+		return
 
 	_light_tween = Utilities.reset_tween(self, _light_tween)
 	if is_instance_valid(_light_tween):
@@ -251,6 +267,32 @@ func _start_flicker() -> void:
 		_light_tween.tween_property(
 			flare_light, "light_energy", FLARE_ENERGY_MIN, FLICKER_STEP_TIME
 		)
+
+
+## Updates active projectile flare illumination when photosensitivity mode toggles live.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	if _is_extinguished or not is_instance_valid(flare_light):
+		return
+	if _is_strobe_allowed():
+		flare_light.light_energy = FLARE_ENERGY_MIN
+		_start_flicker()
+	else:
+		_kill_light_tween()
+		flare_light.light_energy = _get_steady_flare_energy()
+
+
+## Returns true when [VisualSafetyManager] permits flare strobing.
+func _is_strobe_allowed() -> bool:
+	return (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+
+
+## Returns clamped steady flare light energy for photosensitivity mode.
+func _get_steady_flare_energy() -> float:
+	if is_instance_valid(VisualSafetyManager):
+		return VisualSafetyManager.clamp_flash_energy(FLARE_ENERGY_MIN)
+	return FLARE_ENERGY_MIN
 
 
 ## Initiates graceful fadeout of light, stops emission, and hides prompts on burn expiry.
