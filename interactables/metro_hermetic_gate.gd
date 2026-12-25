@@ -76,7 +76,10 @@ func close_gate(duration: float = 2.2) -> void:
 
 	if is_instance_valid(gate_audio):
 		gate_audio.stream = AssetResolver.get_audio(CLOSE_SFX_PATH, &"interactables_audio")
-		gate_audio.play()
+		if is_instance_valid(AudioManager):
+			AudioManager.play_player_with_caption(gate_audio, "CC_HYDRAULIC_DOOR")
+		else:
+			gate_audio.play()
 
 	if dur <= 0.0 or not is_inside_tree() or not is_instance_valid(gate_leaf):
 		if is_instance_valid(gate_leaf):
@@ -155,7 +158,10 @@ func _set_tunnel_blocker_enabled(enabled: bool) -> void:
 func _on_close_finished() -> void:
 	if is_instance_valid(gate_audio):
 		gate_audio.stream = IMPACT_SFX
-		gate_audio.play()
+		if is_instance_valid(AudioManager):
+			AudioManager.play_player_with_caption(gate_audio, "CC_HEAVY_CLUNK")
+		else:
+			gate_audio.play()
 	print("MetroHermeticGate: Gate closed -> ", name)
 	gate_closed.emit()
 

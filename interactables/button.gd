@@ -137,7 +137,10 @@ func _on_interact(_player: CharacterBody3D) -> void:
 	can_press = false
 
 	if is_instance_valid(click_sound):
-		click_sound.play()
+		if is_instance_valid(AudioManager):
+			AudioManager.play_player_with_caption(click_sound)
+		else:
+			click_sound.play()
 
 	if is_instance_valid(highlight_component):
 		highlight_component.suppress(true)
