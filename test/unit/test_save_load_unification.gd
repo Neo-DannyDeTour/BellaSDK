@@ -66,7 +66,7 @@ func _create_dummy_triplet(
 	meta_file.close()
 
 	if with_webp:
-		var img: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		var img: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 		img.fill(Color.CORNFLOWER_BLUE)
 		img.save_webp(webp_path)
 

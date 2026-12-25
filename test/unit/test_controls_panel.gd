@@ -335,9 +335,9 @@ func test_controller_family_changed_refreshes_slot_buttons() -> void:
 	InputMap.action_erase_events("jump")
 	InputMap.action_add_event("jump", joy_a)
 
-	var img_xbox: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var img_xbox: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	var tex_xbox: ImageTexture = ImageTexture.create_from_image(img_xbox)
-	var img_ps: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var img_ps: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	var tex_ps: ImageTexture = ImageTexture.create_from_image(img_ps)
 
 	var xbox_paths_var: Variant = InputHelper.call("get_gamepad_icon_candidates", joy_a, "xbox")
