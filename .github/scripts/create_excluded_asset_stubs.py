@@ -13,7 +13,11 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from setup_assets import (  # noqa: E402, F401
     EXT_MAP,
+    IMPORTER_MAP,
+    SKIP_STUB_PREFIXES,
+    UID_SIDECAR_EXTS,
     collect_missing_references,
+    collect_missing_references_with_uids,
     create_gitignored_stubs as create_stubs,
     filter_gitignored_paths,
     main as _setup_main,
