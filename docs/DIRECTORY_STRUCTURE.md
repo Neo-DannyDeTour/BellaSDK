@@ -1,6 +1,6 @@
 # BellaSDK Directory Structure & Domain Architecture
 
-Defines the project layout of BellaSDK (Godot 4.7.1 / Forward Plus / Jolt Physics).
+Defines the project layout of BellaSDK (Godot 4.8 / Forward Plus / Jolt Physics).
 
 ---
 

@@ -178,15 +178,15 @@ static func scan_root(root_id: String) -> Array[Dictionary]:
 
 	if normalized == ROOT_ALL:
 		for preset: Dictionary in presets:
-			var pid: String = _get_str(preset, "id")
+			var pid: String = MolotokGeometryUtils.get_str(preset, "id")
 			if pid == ROOT_ALL:
 				continue
 			_scan_preset(preset, results, seen_paths)
 	else:
 		for preset: Dictionary in presets:
-			var pid: String = _get_str(preset, "id").to_lower()
-			var plabel: String = _get_str(preset, "label")
-			var ppath: String = _get_str(preset, "path")
+			var pid: String = MolotokGeometryUtils.get_str(preset, "id").to_lower()
+			var plabel: String = MolotokGeometryUtils.get_str(preset, "label")
+			var ppath: String = MolotokGeometryUtils.get_str(preset, "path")
 			if (
 				normalized == pid
 				or normalized == plabel.to_lower()
@@ -204,7 +204,7 @@ static func extract_categories(entries: Array[Dictionary]) -> Array[String]:
 	var seen: Dictionary[String, bool] = {}
 	var categories: Array[String] = []
 	for entry: Dictionary in entries:
-		var cat: String = _get_str(entry, "category")
+		var cat: String = MolotokGeometryUtils.get_str(entry, "category")
 		if not cat.is_empty() and not seen.has(cat):
 			seen[cat] = true
 			categories.append(cat)
@@ -232,15 +232,15 @@ static func filter_entries(
 	var filtered: Array[Dictionary] = []
 	for entry: Dictionary in entries:
 		if filter_type:
-			var entry_type: String = _get_str(entry, "asset_type")
+			var entry_type: String = MolotokGeometryUtils.get_str(entry, "asset_type")
 			if entry_type != target_type:
 				continue
-		var entry_cat: String = _get_str(entry, "category")
+		var entry_cat: String = MolotokGeometryUtils.get_str(entry, "category")
 		if filter_cat and entry_cat != target_cat:
 			continue
 		if filter_query:
-			var entry_name: String = _get_str(entry, "name").to_lower()
-			var entry_path: String = _get_str(entry, "path").to_lower()
+			var entry_name: String = MolotokGeometryUtils.get_str(entry, "name").to_lower()
+			var entry_path: String = MolotokGeometryUtils.get_str(entry, "path").to_lower()
 			var cat_lower: String = entry_cat.to_lower()
 			if (
 				not entry_name.contains(needle)
@@ -274,12 +274,12 @@ static func _scan_preset(
 	out: Array[Dictionary],
 	seen_paths: Dictionary[String, bool],
 ) -> void:
-	var ppath: String = _get_str(preset, "path")
+	var ppath: String = MolotokGeometryUtils.get_str(preset, "path")
 	if ppath.is_empty():
 		return
-	var plabel: String = _get_str(preset, "label")
-	var asset_type: String = _get_str(preset, "asset_type")
-	var include_materials: bool = _get_bool(preset, "include_materials")
+	var plabel: String = MolotokGeometryUtils.get_str(preset, "label")
+	var asset_type: String = MolotokGeometryUtils.get_str(preset, "asset_type")
+	var include_materials: bool = MolotokGeometryUtils.get_bool(preset, "include_materials")
 	_scan_directory_recursive(ppath, ppath, plabel, asset_type, include_materials, out, seen_paths)
 
 
@@ -397,14 +397,14 @@ static func _build_preset_for_path(
 		var raw_known: Variant = _KNOWN_ROOT_META.get(normalized, {})
 		if raw_known is Dictionary:
 			var known: Dictionary = raw_known as Dictionary
-			var known_id: String = _get_str(known, "id")
+			var known_id: String = MolotokGeometryUtils.get_str(known, "id")
 			used_ids[known_id] = true
 			return {
 				"id": known_id,
-				"label": _get_str(known, "label"),
+				"label": MolotokGeometryUtils.get_str(known, "label"),
 				"path": normalized,
-				"asset_type": _get_str(known, "asset_type"),
-				"include_materials": _get_bool(known, "include_materials"),
+				"asset_type": MolotokGeometryUtils.get_str(known, "asset_type"),
+				"include_materials": MolotokGeometryUtils.get_bool(known, "include_materials"),
 			}
 
 	var rel: String = normalized.trim_prefix("res://")
@@ -479,26 +479,10 @@ static func _extract_category(root_path: String, file_path: String) -> String:
 	return root_path.get_file()
 
 
-## Safely reads a String field from a catalog [Dictionary] without Variant warnings.
-static func _get_str(dict: Dictionary, key: String) -> String:
-	var raw: Variant = dict.get(key, "")
-	if raw is String:
-		return raw
-	return ""
-
-
-## Safely reads a bool field from a catalog [Dictionary] without Variant warnings.
-static func _get_bool(dict: Dictionary, key: String) -> bool:
-	var raw: Variant = dict.get(key, false)
-	if raw is bool:
-		return raw
-	return false
-
-
 ## Case-insensitive alphabetical comparator by entry name, then path.
 static func _compare_entries(left: Dictionary, right: Dictionary) -> bool:
-	var left_name: String = _get_str(left, "name").to_lower()
-	var right_name: String = _get_str(right, "name").to_lower()
+	var left_name: String = MolotokGeometryUtils.get_str(left, "name").to_lower()
+	var right_name: String = MolotokGeometryUtils.get_str(right, "name").to_lower()
 	if left_name != right_name:
 		return left_name < right_name
-	return _get_str(left, "path") < _get_str(right, "path")
+	return MolotokGeometryUtils.get_str(left, "path") < MolotokGeometryUtils.get_str(right, "path")
