@@ -303,22 +303,36 @@ func test_weapon_next_and_prev_default_actions() -> void:
 	assert_true(InputMap.has_action(&"weapon_prev"), "weapon_prev action must be registered.")
 
 	var next_has_wheel_down: bool = false
+	var next_has_dpad_right: bool = false
 	var prev_has_wheel_up: bool = false
+	var prev_has_dpad_left: bool = false
 	for ev: InputEvent in InputMap.action_get_events(&"weapon_next"):
 		if (
 			ev is InputEventMouseButton
 			and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_DOWN
 		):
 			next_has_wheel_down = true
+		elif (
+			ev is InputEventJoypadButton
+			and (ev as InputEventJoypadButton).button_index == JOY_BUTTON_DPAD_RIGHT
+		):
+			next_has_dpad_right = true
 	for ev: InputEvent in InputMap.action_get_events(&"weapon_prev"):
 		if (
 			ev is InputEventMouseButton
 			and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_UP
 		):
 			prev_has_wheel_up = true
+		elif (
+			ev is InputEventJoypadButton
+			and (ev as InputEventJoypadButton).button_index == JOY_BUTTON_DPAD_LEFT
+		):
+			prev_has_dpad_left = true
 
 	assert_true(next_has_wheel_down, "weapon_next should default to MOUSE_BUTTON_WHEEL_DOWN.")
+	assert_true(next_has_dpad_right, "weapon_next should default to JOY_BUTTON_DPAD_RIGHT.")
 	assert_true(prev_has_wheel_up, "weapon_prev should default to MOUSE_BUTTON_WHEEL_UP.")
+	assert_true(prev_has_dpad_left, "weapon_prev should default to JOY_BUTTON_DPAD_LEFT.")
 
 
 ## Verifies terminal mode blocks weapon cycling and cancels any pending slot preview on entry.

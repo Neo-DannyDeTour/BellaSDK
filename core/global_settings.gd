@@ -448,6 +448,7 @@ func migrate_legacy_settings() -> bool:
 		)
 		or migrated
 	)
+	migrated = _migrate_legacy_weapon_paddle_bindings() or migrated
 
 	return migrated
 
@@ -789,6 +790,109 @@ func _migrate_legacy_float_key(
 	return true
 
 
+## Migrates untouched legacy paddle weapon defaults in [constant SettingsSchema.SECTION_CONTROLS]
+## to standard D-pad cycling without overwriting custom non-paddle user bindings.
+func _migrate_legacy_weapon_paddle_bindings() -> bool:
+	if not config.has_section(SettingsSchema.SECTION_CONTROLS):
+		return false
+
+	var migrated: bool = false
+	var cycle_migrated: bool = false
+
+	if _replace_legacy_joypad_button("weapon_next", JOY_BUTTON_PADDLE3, JOY_BUTTON_DPAD_RIGHT):
+		migrated = true
+		cycle_migrated = true
+	if _replace_legacy_joypad_button("weapon_prev", JOY_BUTTON_PADDLE4, JOY_BUTTON_DPAD_LEFT):
+		migrated = true
+		cycle_migrated = true
+	if _strip_legacy_joypad_button("weapon_slot_4", JOY_BUTTON_PADDLE1):
+		migrated = true
+	if _strip_legacy_joypad_button("weapon_slot_5", JOY_BUTTON_PADDLE2):
+		migrated = true
+
+	if cycle_migrated:
+		migrated = _strip_legacy_joypad_button("weapon_slot_1", JOY_BUTTON_DPAD_LEFT) or migrated
+		migrated = _strip_legacy_joypad_button("weapon_slot_2", JOY_BUTTON_DPAD_RIGHT) or migrated
+		migrated = _strip_legacy_joypad_button("weapon_slot_3", JOY_BUTTON_DPAD_DOWN) or migrated
+
+	return migrated
+
+
+## Replaces [param legacy_button] with [param new_button] for a saved control action if present.
+func _replace_legacy_joypad_button(
+	action: String, legacy_button: JoyButton, new_button: JoyButton
+) -> bool:
+	if not config.has_section_key(SettingsSchema.SECTION_CONTROLS, action):
+		return false
+	var saved_data: Variant = config.get_value(SettingsSchema.SECTION_CONTROLS, action)
+	if _is_explicit_unbound_mapping(saved_data):
+		return false
+	var events: Array[InputEvent] = _extract_valid_input_events(saved_data)
+	if events.is_empty():
+		return false
+
+	var has_legacy: bool = false
+	var already_has_new: bool = false
+	for ev: InputEvent in events:
+		if ev is InputEventJoypadButton:
+			var joy_btn: InputEventJoypadButton = ev as InputEventJoypadButton
+			if joy_btn.button_index == legacy_button:
+				has_legacy = true
+			elif joy_btn.button_index == new_button:
+				already_has_new = true
+	if not has_legacy:
+		return false
+
+	var updated: Array[InputEvent] = []
+	for ev: InputEvent in events:
+		if (
+			ev is InputEventJoypadButton
+			and (ev as InputEventJoypadButton).button_index == legacy_button
+		):
+			if not already_has_new:
+				var replacement: InputEventJoypadButton = InputEventJoypadButton.new()
+				replacement.button_index = new_button
+				updated.append(replacement)
+				already_has_new = true
+			continue
+		updated.append(ev)
+
+	config.set_value(SettingsSchema.SECTION_CONTROLS, action, updated)
+	return true
+
+
+## Removes [param legacy_button] from a saved control action, erasing the key if no events remain.
+func _strip_legacy_joypad_button(action: String, legacy_button: JoyButton) -> bool:
+	if not config.has_section_key(SettingsSchema.SECTION_CONTROLS, action):
+		return false
+	var saved_data: Variant = config.get_value(SettingsSchema.SECTION_CONTROLS, action)
+	if _is_explicit_unbound_mapping(saved_data):
+		return false
+	var events: Array[InputEvent] = _extract_valid_input_events(saved_data)
+	if events.is_empty():
+		return false
+
+	var updated: Array[InputEvent] = []
+	var stripped: bool = false
+	for ev: InputEvent in events:
+		if (
+			ev is InputEventJoypadButton
+			and (ev as InputEventJoypadButton).button_index == legacy_button
+		):
+			stripped = true
+			continue
+		updated.append(ev)
+
+	if not stripped:
+		return false
+
+	if updated.is_empty():
+		config.erase_section_key(SettingsSchema.SECTION_CONTROLS, action)
+	else:
+		config.set_value(SettingsSchema.SECTION_CONTROLS, action, updated)
+	return true
+
+
 ## Mutes the Master bus on application focus loss when [constant SettingsSchema.KEY_MUTE_ON_FOCUS]
 ## is enabled, preserving the user's pre-focus Master mute state.
 func _handle_focus_out() -> void:
@@ -840,15 +944,10 @@ func _ensure_default_weapon_actions(respect_saved_unbound: bool = false) -> void
 	}
 	var joypad_defaults: Dictionary[String, JoyButton] = {
 		"reload": JOY_BUTTON_X,
-		"weapon_slot_1": JOY_BUTTON_DPAD_LEFT,
-		"weapon_slot_2": JOY_BUTTON_DPAD_RIGHT,
-		"weapon_slot_3": JOY_BUTTON_DPAD_DOWN,
-		"weapon_slot_4": JOY_BUTTON_PADDLE1,
-		"weapon_slot_5": JOY_BUTTON_PADDLE2,
 		"last_weapon": JOY_BUTTON_Y,
 		"weapon_inspect": JOY_BUTTON_X,
-		"weapon_next": JOY_BUTTON_PADDLE3,
-		"weapon_prev": JOY_BUTTON_PADDLE4,
+		"weapon_next": JOY_BUTTON_DPAD_RIGHT,
+		"weapon_prev": JOY_BUTTON_DPAD_LEFT,
 	}
 	var mouse_defaults: Dictionary[String, MouseButton] = {
 		"weapon_next": MOUSE_BUTTON_WHEEL_DOWN,

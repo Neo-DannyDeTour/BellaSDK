@@ -5,6 +5,21 @@ extends Control
 ## Total number of fixed weapon slots displayed in ascending order (1 to 5).
 const SLOT_COUNT: int = 5
 
+## Ordered input action names corresponding to weapon slots 1 through 5.
+const SLOT_ACTIONS: Array[StringName] = [
+	&"weapon_slot_1",
+	&"weapon_slot_2",
+	&"weapon_slot_3",
+	&"weapon_slot_4",
+	&"weapon_slot_5",
+]
+
+## Input action name for cycling to the previous occupied weapon slot.
+const WEAPON_PREV_ACTION: StringName = &"weapon_prev"
+
+## Input action name for cycling to the next occupied weapon slot.
+const WEAPON_NEXT_ACTION: StringName = &"weapon_next"
+
 ## Duration in seconds the strip stays visible before retracting off-screen.
 const DISPLAY_DURATION: float = 2.5
 
@@ -70,6 +85,12 @@ var _slots_container: HBoxContainer = null
 ## Ordered array of 5 slot tile [PanelContainer] nodes.
 var _slot_tiles: Array[PanelContainer] = []
 
+## Flanking left prompt container showing the gamepad binding for [constant WEAPON_PREV_ACTION].
+var _prev_prompt_panel: PanelContainer = null
+
+## Flanking right prompt container showing the gamepad binding for [constant WEAPON_NEXT_ACTION].
+var _next_prompt_panel: PanelContainer = null
+
 ## Cached styleboxes per tile for state highlighting without runtime allocations.
 var _tile_styles: Array[StyleBoxFlat] = []
 
@@ -94,6 +115,7 @@ func _ready() -> void:
 
 	_load_reduce_motion_setting()
 	_build_ui_hierarchy()
+	_refresh_input_prompts()
 	_connect_signals()
 	_sync_from_existing_inventory()
 
@@ -110,6 +132,11 @@ func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(InputHelper):
+		if InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.disconnect(_on_active_device_changed)
+		if InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.disconnect(_on_controller_family_changed)
 	Utilities.safe_kill_tween(_strip_tween)
 	if is_instance_valid(_dismiss_timer):
 		_dismiss_timer.stop()
@@ -119,6 +146,7 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_refresh_tiles_from_snapshot()
+		_refresh_input_prompts()
 
 
 ## Re-renders all 5 slot tiles from the cached snapshot without altering strip visibility.
@@ -157,6 +185,9 @@ func get_slot_order() -> Array[int]:
 	if not is_instance_valid(_slots_container):
 		return order
 	for child: Node in _slots_container.get_children():
+		if child.has_meta("slot_number"):
+			order.append(int(child.get_meta("slot_number")))
+			continue
 		var num_lbl: Label = child.get_node_or_null("TileVBox/HeaderRow/SlotNumberLabel") as Label
 		if is_instance_valid(num_lbl):
 			order.append(int(num_lbl.text))
@@ -194,10 +225,16 @@ func _build_ui_hierarchy() -> void:
 	_tile_styles.clear()
 	_ammo_fill_styles.clear()
 
+	_prev_prompt_panel = _create_cycle_prompt("PrevCyclePrompt")
+	_slots_container.add_child(_prev_prompt_panel)
+
 	for i: int in range(SLOT_COUNT):
 		var tile: PanelContainer = _create_slot_tile(i)
 		_slots_container.add_child(tile)
 		_slot_tiles.append(tile)
+
+	_next_prompt_panel = _create_cycle_prompt("NextCyclePrompt")
+	_slots_container.add_child(_next_prompt_panel)
 
 	_dismiss_timer = Timer.new()
 	_dismiss_timer.name = "DismissTimer"
@@ -206,10 +243,61 @@ func _build_ui_hierarchy() -> void:
 	add_child(_dismiss_timer)
 
 
+## Builds a compact flanking prompt panel for gamepad weapon cycling ([weapon_prev]/[weapon_next]).
+func _create_cycle_prompt(prompt_name: String) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = prompt_name
+	panel.custom_minimum_size = Vector2(38.0, 42.0)
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.visible = false
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = COLOR_BG_OCCUPIED
+	style.border_color = COLOR_BORDER_OCCUPIED
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(4)
+	style.content_margin_left = 4.0
+	style.content_margin_right = 4.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	panel.add_theme_stylebox_override("panel", style)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.name = "PromptVBox"
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vbox)
+
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.name = "PromptIcon"
+	icon_rect.custom_minimum_size = Vector2(28.0, 28.0)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.visible = false
+	vbox.add_child(icon_rect)
+
+	var fallback_lbl: Label = Label.new()
+	fallback_lbl.name = "PromptFallbackLabel"
+	fallback_lbl.text = ""
+	fallback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fallback_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	fallback_lbl.clip_text = true
+	fallback_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	fallback_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fallback_lbl.add_theme_font_size_override("font_size", 10)
+	fallback_lbl.visible = false
+	vbox.add_child(fallback_lbl)
+
+	return panel
+
+
 ## Builds a single numbered weapon slot tile with icon, fallback badge, label, and ammo bar.
 func _create_slot_tile(slot_index: int) -> PanelContainer:
 	var tile: PanelContainer = PanelContainer.new()
 	tile.name = "SlotTile_%d" % (slot_index + 1)
+	tile.set_meta("slot_number", slot_index + 1)
 	tile.custom_minimum_size = TILE_MIN_SIZE
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -235,6 +323,15 @@ func _create_slot_tile(slot_index: int) -> PanelContainer:
 	header_row.name = "HeaderRow"
 	header_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(header_row)
+
+	var prompt_icon: TextureRect = TextureRect.new()
+	prompt_icon.name = "SlotPromptIcon"
+	prompt_icon.custom_minimum_size = Vector2(18.0, 18.0)
+	prompt_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	prompt_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	prompt_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt_icon.visible = false
+	header_row.add_child(prompt_icon)
 
 	var num_label: Label = Label.new()
 	num_label.name = "SlotNumberLabel"
@@ -519,7 +616,7 @@ func _hide_strip() -> void:
 		_strip_tween.tween_property(_slots_container, "modulate:a", 0.0, 0.22)
 
 
-## Connects [Events] and [GlobalSettings] listeners.
+## Connects [Events], [GlobalSettings], and [InputHelper] listeners.
 func _connect_signals() -> void:
 	if is_instance_valid(Events):
 		if not Events.weapon_slots_updated.is_connected(_on_weapon_slots_updated):
@@ -531,6 +628,135 @@ func _connect_signals() -> void:
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	if is_instance_valid(InputHelper):
+		if not InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.connect(_on_active_device_changed)
+		if not InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.connect(_on_controller_family_changed)
+
+
+## Refreshes flanking cycle prompts and per-tile header prompts for the active input device.
+func _refresh_input_prompts() -> void:
+	var gamepad_active: bool = is_instance_valid(InputHelper) and InputHelper.is_gamepad_active()
+	_update_cycle_prompt(_prev_prompt_panel, WEAPON_PREV_ACTION, gamepad_active)
+	_update_cycle_prompt(_next_prompt_panel, WEAPON_NEXT_ACTION, gamepad_active)
+	for i: int in range(SLOT_COUNT):
+		_update_tile_prompt(i, gamepad_active)
+
+
+## Updates a flanking cycle prompt panel for [param action] based on gamepad visibility.
+func _update_cycle_prompt(panel: PanelContainer, action: StringName, gamepad_active: bool) -> void:
+	if not is_instance_valid(panel):
+		return
+	var icon_rect: TextureRect = panel.get_node_or_null("PromptVBox/PromptIcon") as TextureRect
+	var fallback_lbl: Label = panel.get_node_or_null("PromptVBox/PromptFallbackLabel") as Label
+	if not gamepad_active or not is_instance_valid(InputHelper):
+		panel.visible = false
+		if is_instance_valid(icon_rect):
+			icon_rect.texture = null
+			icon_rect.visible = false
+		if is_instance_valid(fallback_lbl):
+			fallback_lbl.text = ""
+			fallback_lbl.visible = false
+		return
+
+	var gamepad_ev: InputEvent = _find_action_event_for_device(action, true)
+	if gamepad_ev == null:
+		panel.visible = false
+		if is_instance_valid(icon_rect):
+			icon_rect.texture = null
+			icon_rect.visible = false
+		if is_instance_valid(fallback_lbl):
+			fallback_lbl.text = ""
+			fallback_lbl.visible = false
+		return
+
+	var formatted_label: String = InputHelper.format_event_label(gamepad_ev)
+	var icon_tex: Texture2D = InputHelper.get_action_icon(action)
+	panel.visible = true
+	if is_instance_valid(icon_tex):
+		if is_instance_valid(icon_rect):
+			icon_rect.texture = icon_tex
+			icon_rect.visible = true
+		if is_instance_valid(fallback_lbl):
+			fallback_lbl.text = formatted_label
+			fallback_lbl.visible = false
+	else:
+		if is_instance_valid(icon_rect):
+			icon_rect.texture = null
+			icon_rect.visible = false
+		if is_instance_valid(fallback_lbl):
+			fallback_lbl.text = formatted_label
+			fallback_lbl.visible = true
+
+
+## Updates a single slot tile header with keyboard key, custom gamepad glyph, or slot index.
+func _update_tile_prompt(slot_index: int, gamepad_active: bool) -> void:
+	if slot_index < 0 or slot_index >= _slot_tiles.size():
+		return
+	var tile: PanelContainer = _slot_tiles[slot_index]
+	if not is_instance_valid(tile):
+		return
+	var num_lbl: Label = tile.get_node_or_null("TileVBox/HeaderRow/SlotNumberLabel") as Label
+	var prompt_icon: TextureRect = (
+		tile.get_node_or_null("TileVBox/HeaderRow/SlotPromptIcon") as TextureRect
+	)
+	var slot_fallback: String = str(slot_index + 1)
+	var action: StringName = SLOT_ACTIONS[slot_index]
+
+	if gamepad_active and is_instance_valid(InputHelper):
+		var gamepad_ev: InputEvent = _find_action_event_for_device(action, true)
+		if gamepad_ev != null:
+			var gp_label: String = InputHelper.format_event_label(gamepad_ev)
+			var gp_icon: Texture2D = InputHelper.get_action_icon(action)
+			if is_instance_valid(gp_icon):
+				if is_instance_valid(prompt_icon):
+					prompt_icon.texture = gp_icon
+					prompt_icon.visible = true
+				if is_instance_valid(num_lbl):
+					num_lbl.text = gp_label
+					num_lbl.visible = false
+				return
+			if is_instance_valid(prompt_icon):
+				prompt_icon.texture = null
+				prompt_icon.visible = false
+			if is_instance_valid(num_lbl):
+				num_lbl.text = gp_label
+				num_lbl.visible = true
+			return
+
+		if is_instance_valid(prompt_icon):
+			prompt_icon.texture = null
+			prompt_icon.visible = false
+		if is_instance_valid(num_lbl):
+			num_lbl.text = slot_fallback
+			num_lbl.visible = true
+		return
+
+	if is_instance_valid(prompt_icon):
+		prompt_icon.texture = null
+		prompt_icon.visible = false
+	if is_instance_valid(num_lbl):
+		var kb_ev: InputEvent = _find_action_event_for_device(action, false)
+		if kb_ev != null and is_instance_valid(InputHelper):
+			var kb_label: String = InputHelper.format_event_label(kb_ev)
+			num_lbl.text = kb_label if not kb_label.is_empty() else slot_fallback
+		else:
+			num_lbl.text = slot_fallback
+		num_lbl.visible = true
+
+
+## Returns the first [InputEvent] bound to [param action] matching gamepad or keyboard/mouse mode.
+func _find_action_event_for_device(action: StringName, want_gamepad: bool) -> InputEvent:
+	if not InputMap.has_action(action):
+		return null
+	for ev: InputEvent in InputMap.action_get_events(action):
+		var is_gp: bool = ev is InputEventJoypadButton or ev is InputEventJoypadMotion
+		if want_gamepad and is_gp:
+			return ev
+		if not want_gamepad and (ev is InputEventKey or ev is InputEventMouseButton):
+			return ev
+	return null
 
 
 ## Pulls the current slot snapshot from an already-initialized [WeaponInventoryComponent].
@@ -593,7 +819,7 @@ func _on_reduce_motion_toggled(is_active: bool) -> void:
 	reduce_motion = is_active
 
 
-## Mirrors [member reduce_motion] updates from [GlobalSettings].
+## Mirrors [member reduce_motion] and control binding updates from [GlobalSettings].
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 	if (
 		section == SettingsSchema.SECTION_ACCESSIBILITY
@@ -601,3 +827,15 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 		and value is bool
 	):
 		reduce_motion = value as bool
+	elif section == SettingsSchema.SECTION_CONTROLS:
+		_refresh_input_prompts()
+
+
+## Refreshes weapon strip prompts when the active input device switches.
+func _on_active_device_changed(_device_type: InputHelper.InputDeviceType, _joypad_id: int) -> void:
+	_refresh_input_prompts()
+
+
+## Refreshes weapon strip prompts when the connected controller family changes.
+func _on_controller_family_changed(_family: String) -> void:
+	_refresh_input_prompts()

@@ -821,3 +821,187 @@ func test_ensure_default_weapon_actions_registers_reload_defaults() -> void:
 	InputMap.action_erase_events("reload")
 	for ev: InputEvent in saved_reload:
 		InputMap.action_add_event("reload", ev)
+
+
+## Verifies default weapon actions use D-pad Left/Right for cycling and no paddle buttons.
+func test_ensure_default_weapon_actions_uses_dpad_cycle_and_no_paddles() -> void:
+	var watched_actions: Array[String] = [
+		"weapon_slot_1",
+		"weapon_slot_2",
+		"weapon_slot_3",
+		"weapon_slot_4",
+		"weapon_slot_5",
+		"weapon_next",
+		"weapon_prev",
+		"last_weapon",
+	]
+	var saved_events: Dictionary[String, Array] = {}
+	for action: String in watched_actions:
+		saved_events[action] = InputMap.action_get_events(action).duplicate()
+		InputMap.action_erase_events(action)
+
+	settings.call("ensure_default_actions")
+
+	var paddle_buttons: Array[JoyButton] = [
+		JOY_BUTTON_PADDLE1,
+		JOY_BUTTON_PADDLE2,
+		JOY_BUTTON_PADDLE3,
+		JOY_BUTTON_PADDLE4,
+	]
+	for action: String in watched_actions:
+		for ev: InputEvent in InputMap.action_get_events(action):
+			if ev is InputEventJoypadButton:
+				var btn_idx: JoyButton = (ev as InputEventJoypadButton).button_index
+				assert_false(
+					paddle_buttons.has(btn_idx),
+					"Default %s must not bind rear paddle button %d." % [action, int(btn_idx)]
+				)
+
+	for slot_num: int in range(1, 6):
+		var slot_action: String = "weapon_slot_%d" % slot_num
+		var has_gp: bool = false
+		for ev: InputEvent in InputMap.action_get_events(slot_action):
+			if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+				has_gp = true
+		assert_false(has_gp, "%s should not register a default gamepad binding." % slot_action)
+
+	var next_has_dpad_right: bool = false
+	var next_has_wheel_down: bool = false
+	for ev: InputEvent in InputMap.action_get_events("weapon_next"):
+		if ev is InputEventJoypadButton:
+			if (ev as InputEventJoypadButton).button_index == JOY_BUTTON_DPAD_RIGHT:
+				next_has_dpad_right = true
+		elif ev is InputEventMouseButton:
+			if (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				next_has_wheel_down = true
+	assert_true(next_has_dpad_right, "weapon_next must default to JOY_BUTTON_DPAD_RIGHT.")
+	assert_true(next_has_wheel_down, "weapon_next must preserve MOUSE_BUTTON_WHEEL_DOWN.")
+
+	var prev_has_dpad_left: bool = false
+	var prev_has_wheel_up: bool = false
+	for ev: InputEvent in InputMap.action_get_events("weapon_prev"):
+		if ev is InputEventJoypadButton:
+			if (ev as InputEventJoypadButton).button_index == JOY_BUTTON_DPAD_LEFT:
+				prev_has_dpad_left = true
+		elif ev is InputEventMouseButton:
+			if (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_UP:
+				prev_has_wheel_up = true
+	assert_true(prev_has_dpad_left, "weapon_prev must default to JOY_BUTTON_DPAD_LEFT.")
+	assert_true(prev_has_wheel_up, "weapon_prev must preserve MOUSE_BUTTON_WHEEL_UP.")
+
+	for action: String in watched_actions:
+		InputMap.action_erase_events(action)
+		for raw_ev: Variant in saved_events[action]:
+			if raw_ev is InputEvent:
+				InputMap.action_add_event(action, raw_ev as InputEvent)
+
+
+## Verifies untouched legacy paddle weapon defaults migrate safely without clobbering custom binds.
+func test_legacy_paddle_weapon_bindings_migrate_and_preserve_custom_binds() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+
+	var wheel_down: InputEventMouseButton = InputEventMouseButton.new()
+	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	var paddle_3: InputEventJoypadButton = InputEventJoypadButton.new()
+	paddle_3.button_index = JOY_BUTTON_PADDLE3
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, "weapon_next", [wheel_down, paddle_3])
+
+	var wheel_up: InputEventMouseButton = InputEventMouseButton.new()
+	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	var paddle_4: InputEventJoypadButton = InputEventJoypadButton.new()
+	paddle_4.button_index = JOY_BUTTON_PADDLE4
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, "weapon_prev", [wheel_up, paddle_4])
+
+	var key_4: InputEventKey = InputEventKey.new()
+	key_4.physical_keycode = KEY_4
+	var paddle_1: InputEventJoypadButton = InputEventJoypadButton.new()
+	paddle_1.button_index = JOY_BUTTON_PADDLE1
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, "weapon_slot_4", [key_4, paddle_1])
+
+	var paddle_2: InputEventJoypadButton = InputEventJoypadButton.new()
+	paddle_2.button_index = JOY_BUTTON_PADDLE2
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, "weapon_slot_5", [paddle_2])
+
+	var key_1: InputEventKey = InputEventKey.new()
+	key_1.physical_keycode = KEY_1
+	var dpad_left: InputEventJoypadButton = InputEventJoypadButton.new()
+	dpad_left.button_index = JOY_BUTTON_DPAD_LEFT
+	cfg.set_value(SettingsSchema.SECTION_CONTROLS, "weapon_slot_1", [key_1, dpad_left])
+
+	settings.set("config", cfg)
+
+	var first_run: Variant = settings.call("migrate_legacy_settings")
+	assert_true(first_run is bool and (first_run as bool), "Legacy paddle save must migrate.")
+
+	var next_events: Array = cfg.get_value(SettingsSchema.SECTION_CONTROLS, "weapon_next", [])
+	assert_eq(next_events.size(), 2, "weapon_next should retain mouse wheel and migrated D-pad.")
+	assert_true(next_events[1] is InputEventJoypadButton)
+	assert_eq(
+		(next_events[1] as InputEventJoypadButton).button_index,
+		JOY_BUTTON_DPAD_RIGHT,
+		"weapon_next paddle 3 should migrate to JOY_BUTTON_DPAD_RIGHT."
+	)
+
+	var prev_events: Array = cfg.get_value(SettingsSchema.SECTION_CONTROLS, "weapon_prev", [])
+	assert_eq(prev_events.size(), 2, "weapon_prev should retain mouse wheel and migrated D-pad.")
+	assert_true(prev_events[1] is InputEventJoypadButton)
+	assert_eq(
+		(prev_events[1] as InputEventJoypadButton).button_index,
+		JOY_BUTTON_DPAD_LEFT,
+		"weapon_prev paddle 4 should migrate to JOY_BUTTON_DPAD_LEFT."
+	)
+
+	var slot4_events: Array = cfg.get_value(SettingsSchema.SECTION_CONTROLS, "weapon_slot_4", [])
+	assert_eq(slot4_events.size(), 1, "weapon_slot_4 should strip paddle 1 and preserve KEY_4.")
+	assert_true(slot4_events[0] is InputEventKey)
+
+	assert_false(
+		cfg.has_section_key(SettingsSchema.SECTION_CONTROLS, "weapon_slot_5"),
+		"weapon_slot_5 with only paddle 2 should erase saved key so project defaults apply."
+	)
+
+	var slot1_events: Array = cfg.get_value(SettingsSchema.SECTION_CONTROLS, "weapon_slot_1", [])
+	assert_eq(
+		slot1_events.size(),
+		1,
+		"Legacy D-pad Left on weapon_slot_1 should be stripped alongside cycle migration."
+	)
+	assert_true(slot1_events[0] is InputEventKey)
+
+	var second_run: Variant = settings.call("migrate_legacy_settings")
+	assert_false(
+		second_run is bool and (second_run as bool),
+		"Paddle migration must be idempotent on subsequent boots."
+	)
+
+	# Custom non-paddle user bindings must remain untouched.
+	var custom_cfg: ConfigFile = ConfigFile.new()
+	var custom_next_btn: InputEventJoypadButton = InputEventJoypadButton.new()
+	custom_next_btn.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	custom_cfg.set_value(SettingsSchema.SECTION_CONTROLS, "weapon_next", [custom_next_btn])
+	var custom_slot4_btn: InputEventJoypadButton = InputEventJoypadButton.new()
+	custom_slot4_btn.button_index = JOY_BUTTON_DPAD_DOWN
+	custom_cfg.set_value(SettingsSchema.SECTION_CONTROLS, "weapon_slot_4", [custom_slot4_btn])
+	settings.set("config", custom_cfg)
+
+	var custom_migrated: Variant = settings.call("migrate_legacy_settings")
+	assert_false(
+		custom_migrated is bool and (custom_migrated as bool),
+		"Custom non-paddle gamepad bindings must not be overwritten."
+	)
+	var preserved_next: Array = custom_cfg.get_value(
+		SettingsSchema.SECTION_CONTROLS, "weapon_next", []
+	)
+	assert_eq(
+		(preserved_next[0] as InputEventJoypadButton).button_index,
+		JOY_BUTTON_RIGHT_SHOULDER,
+		"Custom weapon_next binding must remain intact."
+	)
+	var preserved_slot4: Array = custom_cfg.get_value(
+		SettingsSchema.SECTION_CONTROLS, "weapon_slot_4", []
+	)
+	assert_eq(
+		(preserved_slot4[0] as InputEventJoypadButton).button_index,
+		JOY_BUTTON_DPAD_DOWN,
+		"Custom weapon_slot_4 binding must remain intact."
+	)
