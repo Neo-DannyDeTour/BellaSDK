@@ -62,6 +62,15 @@ var _is_console_open: bool = false
 ## Cached flag tracking whether a 3D terminal or keypad interaction is currently active.
 var _is_terminal_active: bool = false
 
+## Cached ancestor player node discovered during [method _ready].
+var _cached_player: Node = null
+
+## Cached [SystemMenuController] node from [member _cached_player].
+var _cached_system_menu: Node = null
+
+## Cached [CanvasLayer] reference to `/root/InGameConsole`.
+var _cached_console: CanvasLayer = null
+
 ## Reference to the [member weapon_holder] 3D socket node.
 @export var weapon_holder: Node3D
 
@@ -69,14 +78,16 @@ var _is_terminal_active: bool = false
 @export var camera: Camera3D
 
 
-## Connects child listeners and initializes slot states on ready.
+## Connects child listeners, caches scene references, and initializes slot states on ready.
 func _ready() -> void:
 	print("WeaponInventoryComponent: _ready() called. Initializing inventory.")
 	add_to_group(GROUP_WEAPON_INVENTORY)
 	_load_fast_switch_setting()
+	_cache_scene_references()
 	_connect_global_listeners()
 	_scan_existing_weapons()
 	_emit_slots_updated(false)
+	set_process(pending_slot_index != -1)
 
 
 ## Disconnects global settings and event listeners on tree exit.
@@ -84,6 +95,12 @@ func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	if (
+		is_instance_valid(GestureInputManager)
+		and GestureInputManager.has_signal(&"action_triggered")
+	):
+		if GestureInputManager.action_triggered.is_connected(_on_gesture_action_triggered):
+			GestureInputManager.action_triggered.disconnect(_on_gesture_action_triggered)
 	if is_instance_valid(Events):
 		if Events.weapon_ammo_changed.is_connected(_on_weapon_ammo_changed):
 			Events.weapon_ammo_changed.disconnect(_on_weapon_ammo_changed)
@@ -101,35 +118,14 @@ func _exit_tree() -> void:
 			Events.terminal_mode_toggled.disconnect(_on_terminal_mode_toggled)
 
 
-## Polls gesture manager for slot swaps, scroll cycling, and preview timeouts each frame.
+## Updates the pending slot preview auto-dismiss timer while a preview is active.
 func _process(delta: float) -> void:
-	if pending_slot_index != -1:
-		_pending_preview_timer -= delta
-		if _pending_preview_timer <= 0.0:
-			cancel_pending_slot()
-
-	if is_weapon_cycling_blocked():
-		_drain_weapon_cycling_actions()
+	if pending_slot_index == -1:
+		set_process(false)
 		return
-
-	for i: int in range(MAX_SLOT_COUNT):
-		var action_name: StringName = SLOT_ACTIONS[i]
-		if GestureInputManager.consume_buffered_action(action_name):
-			print("WeaponInventoryComponent: Swapping via gesture to slot ", i + 1)
-			request_slot_selection(i)
-			return
-
-	if GestureInputManager.consume_buffered_action(WEAPON_NEXT_ACTION):
-		select_next_weapon()
-		return
-
-	if GestureInputManager.consume_buffered_action(WEAPON_PREV_ACTION):
-		select_prev_weapon()
-		return
-
-	if GestureInputManager.consume_buffered_action(LAST_WEAPON_ACTION):
-		print("WeaponInventoryComponent: Swapping to last weapon via gesture.")
-		swap_to_previous()
+	_pending_preview_timer -= delta
+	if _pending_preview_timer <= 0.0:
+		cancel_pending_slot()
 
 
 ## Scans the [member weapon_holder] node for existing weapons in the scene.
@@ -262,6 +258,7 @@ func set_pending_slot(index: int) -> void:
 		return
 	pending_slot_index = index
 	_pending_preview_timer = PENDING_PREVIEW_TIMEOUT
+	set_process(true)
 	var weapon: Node3D = slots[index]
 	var tag: String = _get_weapon_tag(weapon)
 	if is_instance_valid(Events):
@@ -276,6 +273,7 @@ func confirm_pending_slot() -> bool:
 	var target: int = pending_slot_index
 	pending_slot_index = -1
 	_pending_preview_timer = 0.0
+	set_process(false)
 	if is_instance_valid(Events):
 		Events.weapon_slot_preview_changed.emit(-1, "")
 	if target >= 0 and target < slots.size() and is_instance_valid(slots[target]):
@@ -291,6 +289,7 @@ func cancel_pending_slot() -> bool:
 		return false
 	pending_slot_index = -1
 	_pending_preview_timer = 0.0
+	set_process(false)
 	if is_instance_valid(Events):
 		Events.weapon_slot_preview_changed.emit(-1, "")
 	_emit_slots_updated(false)
@@ -351,25 +350,24 @@ func is_weapon_cycling_blocked() -> bool:
 	if tree.paused:
 		return true
 
-	var console_node: Node = tree.root.get_node_or_null("InGameConsole")
-	if is_instance_valid(console_node) and console_node is CanvasLayer:
-		var console_layer: CanvasLayer = console_node as CanvasLayer
-		if console_layer.visible:
-			return true
+	if is_instance_valid(_cached_console) and _cached_console.visible:
+		return true
 
-	var player_node: Node = NodeQuery.find_ancestor_in_group(self, &"player")
-	if is_instance_valid(player_node):
-		if player_node.get(&"is_in_terminal_mode") == true:
+	if is_instance_valid(_cached_player):
+		if _cached_player.get(&"is_in_terminal_mode") == true:
 			return true
-		var sys_menu: Variant = player_node.get(&"system_menu")
-		if sys_menu is Node and is_instance_valid(sys_menu):
-			var menu_node: Node = sys_menu as Node
-			if (
-				menu_node.get(&"is_paused") == true
-				or menu_node.get(&"is_menu_open") == true
-				or menu_node.get(&"flying") == true
-			):
-				return true
+		if not is_instance_valid(_cached_system_menu):
+			var sys_menu: Variant = _cached_player.get(&"system_menu")
+			if sys_menu is Node and is_instance_valid(sys_menu):
+				_cached_system_menu = sys_menu as Node
+
+	if is_instance_valid(_cached_system_menu):
+		if (
+			_cached_system_menu.get(&"is_paused") == true
+			or _cached_system_menu.get(&"is_menu_open") == true
+			or _cached_system_menu.get(&"flying") == true
+		):
+			return true
 
 	if not tree.get_nodes_in_group(&"freecam").is_empty():
 		return true
@@ -556,6 +554,7 @@ func _clear_pending_preview_silent() -> void:
 		return
 	pending_slot_index = -1
 	_pending_preview_timer = 0.0
+	set_process(false)
 	if is_instance_valid(Events):
 		Events.weapon_slot_preview_changed.emit(-1, "")
 
@@ -578,11 +577,32 @@ func _load_fast_switch_setting() -> void:
 		)
 
 
-## Connects global setting and modal state listeners.
+## Caches static ancestor and autoload references used by modal lock checks.
+func _cache_scene_references() -> void:
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		var console_node: Node = tree.root.get_node_or_null("InGameConsole")
+		if is_instance_valid(console_node) and console_node is CanvasLayer:
+			_cached_console = console_node as CanvasLayer
+
+	_cached_player = NodeQuery.find_ancestor_in_group(self, &"player")
+	if is_instance_valid(_cached_player):
+		var sys_menu: Variant = _cached_player.get(&"system_menu")
+		if sys_menu is Node and is_instance_valid(sys_menu):
+			_cached_system_menu = sys_menu as Node
+
+
+## Connects global setting, gesture input, and modal state listeners.
 func _connect_global_listeners() -> void:
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	if (
+		is_instance_valid(GestureInputManager)
+		and GestureInputManager.has_signal(&"action_triggered")
+	):
+		if not GestureInputManager.action_triggered.is_connected(_on_gesture_action_triggered):
+			GestureInputManager.action_triggered.connect(_on_gesture_action_triggered)
 	if is_instance_valid(Events):
 		if not Events.weapon_ammo_changed.is_connected(_on_weapon_ammo_changed):
 			Events.weapon_ammo_changed.connect(_on_weapon_ammo_changed)
@@ -598,6 +618,43 @@ func _connect_global_listeners() -> void:
 			Events.console_toggled.connect(_on_console_toggled)
 		if not Events.terminal_mode_toggled.is_connected(_on_terminal_mode_toggled):
 			Events.terminal_mode_toggled.connect(_on_terminal_mode_toggled)
+
+
+## Handles weapon slot, scroll-cycle, and last-weapon actions from [GestureInputManager].
+func _on_gesture_action_triggered(action: String, _gesture: String) -> void:
+	var action_name: StringName = StringName(action)
+	var slot_idx: int = SLOT_ACTIONS.find(action_name)
+	var is_weapon_action: bool = (
+		slot_idx != -1
+		or action_name == WEAPON_NEXT_ACTION
+		or action_name == WEAPON_PREV_ACTION
+		or action_name == LAST_WEAPON_ACTION
+	)
+	if not is_weapon_action:
+		return
+
+	if is_instance_valid(GestureInputManager):
+		GestureInputManager.consume_buffered_action(action_name)
+
+	if is_weapon_cycling_blocked():
+		return
+
+	if slot_idx != -1:
+		print("WeaponInventoryComponent: Swapping via gesture to slot ", slot_idx + 1)
+		request_slot_selection(slot_idx)
+		return
+
+	if action_name == WEAPON_NEXT_ACTION:
+		select_next_weapon()
+		return
+
+	if action_name == WEAPON_PREV_ACTION:
+		select_prev_weapon()
+		return
+
+	if action_name == LAST_WEAPON_ACTION:
+		print("WeaponInventoryComponent: Swapping to last weapon via gesture.")
+		swap_to_previous()
 
 
 ## Synchronizes [member fast_weapon_switch] when toggled in [GameplayPanel].
