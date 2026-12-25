@@ -596,6 +596,17 @@ static func validate_scene(
 		if has_structural_leak:
 			break
 
+		if cleanup_root and not unexpected_nodes.is_empty() and attempt + 1 < max_measured_attempts:
+			var retry_threaded_paths: Array[String] = _collect_threaded_load_paths(unexpected_nodes)
+			for leaked_node: Node in unexpected_nodes:
+				if is_instance_valid(leaked_node):
+					if leaked_node.get_parent() == tree.root:
+						tree.root.remove_child(leaked_node)
+					leaked_node.queue_free()
+			await _drain_threaded_loads(tree, retry_threaded_paths)
+			unexpected_nodes = []
+			unexpected_descriptions = []
+
 	result["deltas"] = deltas
 	result["unexpected_root_children"] = unexpected_descriptions
 	result["evaluation"] = evaluation

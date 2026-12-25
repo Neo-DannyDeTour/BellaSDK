@@ -545,3 +545,61 @@ func test_confirmation_pass_filters_one_time_resource_cache_allocation() -> void
 	)
 	assert_eq(int(deltas["resources"]), 0)
 	assert_eq(int(deltas["objects"]), 0)
+
+
+## Verifies allowlisted root children from attempt 0 are cleaned up before retry attempt 1.
+func test_retry_pass_cleans_up_allowlisted_root_children() -> void:
+	var script_src: String = (
+		"extends Node\n\n"
+		+ "static var _attempt: int = 0\n"
+		+ "static var _cached_once: Resource = null\n\n"
+		+ "func _ready() -> void:\n"
+		+ "\t_attempt += 1\n"
+		+ "\tvar leaked: Node = Node.new()\n"
+		+ '\tleaked.name = "RetryRootLeaker_%d" % _attempt\n'
+		+ "\tget_tree().root.add_child.call_deferred(leaked)\n"
+		+ "\tif _cached_once == null:\n"
+		+ "\t\t_cached_once = Resource.new()\n"
+	)
+	var scene_path: String = _create_scene_fixture("RetryRootCleanupScene", script_src)
+	var allowlist_scenes: Dictionary = {
+		scene_path:
+		{
+			"root_children": 1,
+			"reason": "Test allowlisted root child with transient retry",
+		},
+	}
+	var config: Dictionary = LeakValidator.create_default_config()
+	config["use_allowlist"] = true
+	config["print_diagnostics"] = false
+	config["warmup_passes"] = 0
+	config["process_frames"] = 1
+	config["physics_frames"] = 1
+	config["settle_frames"] = 2
+	config["cleanup_unexpected_root_children"] = true
+	config["confirm_transient_failures"] = true
+
+	var result: Dictionary = await (
+		LeakValidator
+		. validate_scene(
+			get_tree(),
+			scene_path,
+			config,
+			allowlist_scenes,
+		)
+	)
+	var deltas: Dictionary = result["deltas"] as Dictionary
+	assert_true(bool(result["passed"]), "Retry pass should pass after one-time resource clears.")
+	assert_eq(
+		int(deltas["root_children"]),
+		1,
+		"Attempt 0 root child must be cleaned before retry baseline so attempt 1 reports +1.",
+	)
+	assert_null(
+		get_tree().root.get_node_or_null("RetryRootLeaker_1"),
+		"Attempt 0 root child must not remain on root after retry.",
+	)
+	assert_null(
+		get_tree().root.get_node_or_null("RetryRootLeaker_2"),
+		"Attempt 1 root child must be cleaned up after validation.",
+	)
