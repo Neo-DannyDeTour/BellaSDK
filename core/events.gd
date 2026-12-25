@@ -80,6 +80,10 @@ signal player_crouch_changed(is_crouching: bool)
 signal player_zoomed(is_zooming: bool)
 
 @warning_ignore("unused_signal")
+## Emitted when the player toggles their flashlight on or off. Passes [param is_on].
+signal flashlight_toggled(is_on: bool)
+
+@warning_ignore("unused_signal")
 ## Emitted when the player sustains shock or electric hazard damage.
 signal player_electrocuted
 
