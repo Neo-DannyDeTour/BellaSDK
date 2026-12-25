@@ -720,6 +720,12 @@ const BASE_FONT_SIZES: Dictionary[StringName, int] = {
 ## Metadata key storing original explicit font-size overrides on Control nodes.
 const BASE_FONT_SIZE_OVERRIDES_META: StringName = &"_bella_base_font_size_overrides"
 
+## Metadata key opting a Node or subtree out of global font-size override scaling.
+const FONT_SCALE_OPT_OUT_META: StringName = &"_bella_font_scale_opt_out"
+
+## Metadata key storing original font sizes on local Control.theme resources.
+const BASE_THEME_FONT_SIZES_META: StringName = &"_bella_base_theme_font_sizes"
+
 # --------------------------------------
 # VARIABLES
 # --------------------------------------
@@ -786,7 +792,125 @@ func apply_font_scale_to_theme(target_theme: Theme, scale_factor: float) -> void
 		target_theme.set_font_size(rt_key, &"RichTextLabel", rt_scaled)
 
 
-## Applies [param scale_factor] to the project theme, root window theme, and optional extra theme.
+## Returns true if [param node] directly carries the font-scale opt-out metadata.
+func _is_node_font_scale_opted_out(node: Node) -> bool:
+	if not is_instance_valid(node) or not node.has_meta(FONT_SCALE_OPT_OUT_META):
+		return false
+	var raw_val: Variant = node.get_meta(FONT_SCALE_OPT_OUT_META)
+	return raw_val is bool and (raw_val as bool)
+
+
+## Returns true if [param node] or any ancestor opts out of global font-size scaling.
+func is_font_scale_opted_out(node: Node) -> bool:
+	var curr: Node = node
+	while is_instance_valid(curr):
+		if _is_node_font_scale_opted_out(curr):
+			return true
+		curr = curr.get_parent()
+	return false
+
+
+## Returns true when [param target_theme] is one of the global project, root, or default themes.
+func _is_global_theme(target_theme: Theme) -> bool:
+	if not is_instance_valid(target_theme):
+		return false
+	if target_theme == ThemeDB.get_project_theme() or target_theme == ThemeDB.get_default_theme():
+		return true
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and is_instance_valid(tree.root):
+		if target_theme == tree.root.theme:
+			return true
+	return false
+
+
+## Scales font sizes on a local [Control.theme] resource from a cached baseline without compounding.
+func apply_font_scale_to_local_theme(target_theme: Theme, scale_factor: float) -> bool:
+	if not is_instance_valid(target_theme) or _is_global_theme(target_theme):
+		return false
+
+	var clamped_scale: float = clamp_font_scale(scale_factor)
+	var snapshot: Dictionary = {}
+	if target_theme.has_meta(BASE_THEME_FONT_SIZES_META):
+		var raw_meta: Variant = target_theme.get_meta(BASE_THEME_FONT_SIZES_META)
+		if raw_meta is Dictionary:
+			snapshot = raw_meta as Dictionary
+
+	if not snapshot.has("default_font_size"):
+		snapshot["default_font_size"] = target_theme.default_font_size
+
+	var entries: Dictionary = {}
+	var raw_entries: Variant = snapshot.get("entries", null)
+	if raw_entries is Dictionary:
+		entries = raw_entries as Dictionary
+	else:
+		snapshot["entries"] = entries
+
+	for raw_type: String in target_theme.get_font_size_type_list():
+		var type_name: StringName = StringName(raw_type)
+		var type_entries: Dictionary = {}
+		if entries.has(type_name) and entries[type_name] is Dictionary:
+			type_entries = entries[type_name] as Dictionary
+		else:
+			entries[type_name] = type_entries
+		for raw_size_name: String in target_theme.get_font_size_list(raw_type):
+			var size_name: StringName = StringName(raw_size_name)
+			if not type_entries.has(size_name):
+				type_entries[size_name] = target_theme.get_font_size(size_name, type_name)
+
+	var base_default_raw: Variant = snapshot.get("default_font_size", -1)
+	var base_default: int = int(base_default_raw) if (base_default_raw is int) else -1
+	var modified: bool = false
+
+	if base_default > 0:
+		target_theme.default_font_size = maxi(1, roundi(float(base_default) * clamped_scale))
+		modified = true
+
+	for type_key: Variant in entries.keys():
+		if not (type_key is StringName):
+			continue
+		var type_name: StringName = type_key as StringName
+		var raw_type_dict: Variant = entries[type_name]
+		if not (raw_type_dict is Dictionary):
+			continue
+		var type_dict: Dictionary = raw_type_dict as Dictionary
+		for size_key: Variant in type_dict.keys():
+			if not (size_key is StringName):
+				continue
+			var size_name: StringName = size_key as StringName
+			var raw_base: Variant = type_dict[size_name]
+			if raw_base is int or raw_base is float:
+				var scaled_size: int = maxi(1, roundi(float(raw_base) * clamped_scale))
+				target_theme.set_font_size(size_name, type_name, scaled_size)
+				modified = true
+
+	target_theme.set_meta(BASE_THEME_FONT_SIZES_META, snapshot)
+	return modified
+
+
+## Discovers and scales local [Control.theme] resources under [param parent] without compounding.
+func _scale_local_themes_recursive(
+	parent: Node,
+	scale_factor: float,
+	excluded_themes: Array[Theme],
+	scaled_theme_ids: Dictionary[int, bool]
+) -> void:
+	if not is_instance_valid(parent) or _is_node_font_scale_opted_out(parent):
+		return
+
+	if parent is Control:
+		var ctrl: Control = parent as Control
+		var local_theme: Theme = ctrl.theme
+		if is_instance_valid(local_theme) and not excluded_themes.has(local_theme):
+			var theme_id: int = local_theme.get_instance_id()
+			if not scaled_theme_ids.has(theme_id):
+				scaled_theme_ids[theme_id] = true
+				apply_font_scale_to_local_theme(local_theme, scale_factor)
+
+	for child: Node in parent.get_children():
+		_scale_local_themes_recursive(child, scale_factor, excluded_themes, scaled_theme_ids)
+
+
+## Applies [param scale_factor] to active global themes and any local [Control.theme] resources.
 func apply_font_scale_to_active_themes(scale_factor: float, extra_theme: Theme = null) -> void:
 	var clamped_scale: float = clamp_font_scale(scale_factor)
 	var themes_to_scale: Array[Theme] = []
@@ -812,6 +936,36 @@ func apply_font_scale_to_active_themes(scale_factor: float, extra_theme: Theme =
 	for target_theme: Theme in themes_to_scale:
 		apply_font_scale_to_theme(target_theme, clamped_scale)
 
+	if is_instance_valid(tree) and is_instance_valid(tree.root):
+		var scaled_local_ids: Dictionary[int, bool] = {}
+		_scale_local_themes_recursive(tree.root, clamped_scale, themes_to_scale, scaled_local_ids)
+
+
+## Refreshes cached base font-size overrides on [param ctrl] after runtime font-size updates.
+## When [param reapply_scale] is true, immediately reapplies [member current_font_scale].
+func refresh_control_base_font_sizes(ctrl: Control, reapply_scale: bool = true) -> void:
+	if not is_instance_valid(ctrl):
+		return
+	if is_font_scale_opted_out(ctrl):
+		if ctrl.has_meta(BASE_FONT_SIZE_OVERRIDES_META):
+			ctrl.remove_meta(BASE_FONT_SIZE_OVERRIDES_META)
+		return
+
+	var base_overrides: Dictionary = {}
+	for size_key: StringName in UI_FONT_SIZE_KEYS:
+		if ctrl.has_theme_font_size_override(size_key):
+			base_overrides[size_key] = ctrl.get_theme_font_size(size_key)
+
+	if base_overrides.is_empty():
+		if ctrl.has_meta(BASE_FONT_SIZE_OVERRIDES_META):
+			ctrl.remove_meta(BASE_FONT_SIZE_OVERRIDES_META)
+		return
+
+	ctrl.set_meta(BASE_FONT_SIZE_OVERRIDES_META, base_overrides)
+	if reapply_scale and not is_equal_approx(current_font_scale, 1.0):
+		_apply_font_scale_to_control(ctrl, current_font_scale)
+		ctrl.notification(Control.NOTIFICATION_THEME_CHANGED)
+
 
 ## Responds to global font scale changes by updating active themes and existing UI controls.
 func _on_font_scale_changed(scale_factor: float) -> void:
@@ -820,37 +974,57 @@ func _on_font_scale_changed(scale_factor: float) -> void:
 
 	var tree: SceneTree = get_tree()
 	if is_instance_valid(tree) and is_instance_valid(tree.root):
-		_apply_font_scale_recursive(tree.root, current_font_scale)
+		var scaled_local_ids: Dictionary[int, bool] = {}
+		_apply_font_scale_recursive(tree.root, current_font_scale, scaled_local_ids)
 
 
-## Scales explicit font-size overrides on newly added controls when font scale is active.
+## Scales explicit font-size overrides and local themes on newly added controls when active.
 func _on_node_added(node: Node) -> void:
 	if is_equal_approx(current_font_scale, 1.0):
 		return
 	if not (node is Control):
 		return
+	if is_font_scale_opted_out(node):
+		return
 
 	var ctrl: Control = node as Control
+	var changed: bool = false
+	if is_instance_valid(ctrl.theme):
+		if apply_font_scale_to_local_theme(ctrl.theme, current_font_scale):
+			changed = true
 	if _apply_font_scale_to_control(ctrl, current_font_scale):
+		changed = true
+	if changed:
 		ctrl.notification(Control.NOTIFICATION_THEME_CHANGED)
 
 
-## Recursively scales explicit font-size overrides and refreshes theme caches under [param parent].
-func _apply_font_scale_recursive(parent: Node, scale_factor: float) -> void:
-	if not is_instance_valid(parent):
+## Recursively scales font-size overrides, local themes, and theme caches under [param parent].
+func _apply_font_scale_recursive(
+	parent: Node, scale_factor: float, scaled_local_ids: Dictionary[int, bool] = {}
+) -> void:
+	if not is_instance_valid(parent) or _is_node_font_scale_opted_out(parent):
 		return
 
 	if parent is Control:
 		var ctrl: Control = parent as Control
+		var local_theme: Theme = ctrl.theme
+		if is_instance_valid(local_theme):
+			var theme_id: int = local_theme.get_instance_id()
+			if not scaled_local_ids.has(theme_id):
+				scaled_local_ids[theme_id] = true
+				apply_font_scale_to_local_theme(local_theme, scale_factor)
 		_apply_font_scale_to_control(ctrl, scale_factor)
 		ctrl.notification(Control.NOTIFICATION_THEME_CHANGED)
 
 	for child: Node in parent.get_children():
-		_apply_font_scale_recursive(child, scale_factor)
+		_apply_font_scale_recursive(child, scale_factor, scaled_local_ids)
 
 
 ## Caches and scales explicit font-size overrides on [param ctrl] without compounding.
 func _apply_font_scale_to_control(ctrl: Control, scale_factor: float) -> bool:
+	if not is_instance_valid(ctrl) or is_font_scale_opted_out(ctrl):
+		return false
+
 	var base_overrides: Dictionary = {}
 	if ctrl.has_meta(BASE_FONT_SIZE_OVERRIDES_META):
 		var raw_meta: Variant = ctrl.get_meta(BASE_FONT_SIZE_OVERRIDES_META)
