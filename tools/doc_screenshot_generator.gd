@@ -71,7 +71,7 @@ func _find_scenes(base_path: String) -> Array[String]:
 	var file_name: String = dir.get_next()
 	while not file_name.is_empty():
 		if dir.current_is_dir():
-			if not file_name in [".git", ".github", "addons", "docs_md", "site"]:
+			if not file_name in [".git", ".github", "addons", "docs_md", "site", "test"]:
 				result.append_array(_find_scenes(base_path.path_join(file_name)))
 		elif file_name.ends_with(".tscn"):
 			result.append(base_path.path_join(file_name))

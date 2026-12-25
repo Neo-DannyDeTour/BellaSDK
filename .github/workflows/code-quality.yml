@@ -271,3 +271,32 @@ jobs:
 
       - name: Run Pytest Suite
         run: pytest
+
+  api-docs-check:
+    name: API Docs Generator Tests & MkDocs Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements-docs.txt"
+
+      - name: Install MkDocs Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-docs.txt
+
+      - name: Run API Docs Generator Unit Tests
+        run: python3 -m unittest discover -s tools/scripts/tests -p "test_*.py" -v
+
+      - name: Generate API Documentation
+        run: python3 tools/scripts/generate_api_docs.py
+
+      - name: Verify MkDocs Strict Build
+        run: python -m mkdocs build --strict
