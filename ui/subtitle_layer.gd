@@ -14,6 +14,9 @@ const FADE_DURATION: float = 0.2
 ## Canvas layer priority ensuring subtitles render above menus.
 const SUBTITLE_LAYER_INDEX: int = 125
 
+## Maximum number of pending gameplay subtitles retained in the FIFO queue.
+const MAX_QUEUE_SIZE: int = 16
+
 ## Maximum number of simultaneous stacked closed-caption rows rendered on screen.
 const MAX_CAPTION_SLOTS: int = 4
 
@@ -79,9 +82,6 @@ class CaptionSlot:
 	## Number of coalesced occurrences for identical repeated captions.
 	var repeat_count: int = 1
 
-
-## Maximum number of pending gameplay subtitles retained in the FIFO queue.
-const MAX_QUEUE_SIZE: int = 16
 
 ## Main background panel providing contrast backing behind subtitle text.
 @onready var background_panel: PanelContainer = $MarginContainer/BackgroundPanel
@@ -199,6 +199,11 @@ func _exit_tree() -> void:
 		return
 	if Events.subtitle_requested.is_connected(show_subtitle):
 		Events.subtitle_requested.disconnect(show_subtitle)
+	if (
+		Events.has_signal(&"subtitle_preview_requested")
+		and Events.subtitle_preview_requested.is_connected(show_preview_subtitle)
+	):
+		Events.subtitle_preview_requested.disconnect(show_preview_subtitle)
 	if Events.subtitle_canceled.is_connected(hide_subtitle):
 		Events.subtitle_canceled.disconnect(hide_subtitle)
 	if Events.subtitles_toggled.is_connected(_on_subtitles_toggled):
@@ -215,6 +220,11 @@ func _exit_tree() -> void:
 		Events.subtitle_speaker_color_changed.disconnect(_on_subtitle_speaker_color_changed)
 	if Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
 		Events.subtitle_show_names_toggled.disconnect(_on_subtitle_show_names_toggled)
+	if (
+		Events.has_signal(&"subtitle_colors_toggled")
+		and Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled)
+	):
+		Events.subtitle_colors_toggled.disconnect(_on_subtitle_colors_toggled)
 	if Events.has_signal(&"font_changed") and Events.font_changed.is_connected(_on_font_changed):
 		Events.font_changed.disconnect(_on_font_changed)
 	if (
@@ -298,6 +308,8 @@ func _load_saved_settings() -> void:
 		&"get_setting", "Accessibility", "subtitle_show_names", true
 	)
 	is_speaker_name_shown = show_names_raw == true
+	var sub_colors_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_colors", true)
+	is_speaker_colors_enabled = sub_colors_raw == true
 
 	var cc_enabled_raw: Variant = gs.call(
 		&"get_setting",
@@ -330,46 +342,7 @@ func _load_saved_settings() -> void:
 	)
 	is_caption_arrows_enabled = cc_arrows_raw == true
 	_apply_caption_styles()
-
-	var sub_colors_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_colors", true)
-	is_speaker_colors_enabled = sub_colors_raw == true
 	print("SubtitleLayer: Subtitles enabled state: ", is_subtitles_enabled)
-
-
-## Disconnects global [Events] signals when leaving the scene tree.
-func _exit_tree() -> void:
-	if not is_instance_valid(Events):
-		return
-	if Events.subtitle_requested.is_connected(show_subtitle):
-		Events.subtitle_requested.disconnect(show_subtitle)
-	if (
-		Events.has_signal(&"subtitle_preview_requested")
-		and Events.subtitle_preview_requested.is_connected(show_preview_subtitle)
-	):
-		Events.subtitle_preview_requested.disconnect(show_preview_subtitle)
-	if Events.subtitle_canceled.is_connected(hide_subtitle):
-		Events.subtitle_canceled.disconnect(hide_subtitle)
-	if Events.subtitles_toggled.is_connected(_on_subtitles_toggled):
-		Events.subtitles_toggled.disconnect(_on_subtitles_toggled)
-	if Events.subtitle_size_changed.is_connected(_on_subtitle_size_changed):
-		Events.subtitle_size_changed.disconnect(_on_subtitle_size_changed)
-	if Events.subtitle_bg_opacity_changed.is_connected(_on_subtitle_bg_opacity_changed):
-		Events.subtitle_bg_opacity_changed.disconnect(_on_subtitle_bg_opacity_changed)
-	if Events.subtitle_text_color_changed.is_connected(_on_subtitle_text_color_changed):
-		Events.subtitle_text_color_changed.disconnect(_on_subtitle_text_color_changed)
-	if Events.subtitle_bg_color_changed.is_connected(_on_subtitle_bg_color_changed):
-		Events.subtitle_bg_color_changed.disconnect(_on_subtitle_bg_color_changed)
-	if Events.subtitle_speaker_color_changed.is_connected(_on_subtitle_speaker_color_changed):
-		Events.subtitle_speaker_color_changed.disconnect(_on_subtitle_speaker_color_changed)
-	if Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
-		Events.subtitle_show_names_toggled.disconnect(_on_subtitle_show_names_toggled)
-	if (
-		Events.has_signal(&"subtitle_colors_toggled")
-		and Events.subtitle_colors_toggled.is_connected(_on_subtitle_colors_toggled)
-	):
-		Events.subtitle_colors_toggled.disconnect(_on_subtitle_colors_toggled)
-	if Events.has_signal(&"font_changed") and Events.font_changed.is_connected(_on_font_changed):
-		Events.font_changed.disconnect(_on_font_changed)
 
 
 ## Binds subtitle and dialogue customization signals from the global [Events] bus.
@@ -752,6 +725,13 @@ func _on_subtitle_show_names_toggled(enabled: bool) -> void:
 	_refresh_current_dialogue()
 
 
+## Toggles whether speaker names render with a distinct speaker color.
+func _on_subtitle_colors_toggled(enabled: bool) -> void:
+	print("SubtitleLayer: Subtitle speaker colors toggled -> ", enabled)
+	is_speaker_colors_enabled = enabled
+	_refresh_current_dialogue()
+
+
 # --------------------------------------
 # CLOSED CAPTIONS & DIRECTIONAL ARROWS
 # --------------------------------------
@@ -1098,10 +1078,3 @@ func _on_closed_caption_arrows_toggled(enabled: bool) -> void:
 	for slot: CaptionSlot in _caption_slots:
 		if slot.active:
 			_update_slot_arrow(slot, cam)
-
-
-## Toggles whether speaker names render with a distinct speaker color.
-func _on_subtitle_colors_toggled(enabled: bool) -> void:
-	print("SubtitleLayer: Subtitle speaker colors toggled -> ", enabled)
-	is_speaker_colors_enabled = enabled
-	_refresh_current_dialogue()
