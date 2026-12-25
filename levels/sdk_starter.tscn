@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://interactables/industrial_door.gd" id="2_door"]
 [ext_resource type="Script" path="res://interactables/dynamic_metal_ladder.gd" id="3_ladder"]
 [ext_resource type="Script" path="res://levels/fallback_banner.gd" id="4_banner"]
+[ext_resource type="Script" path="res://interactables/interact_component.gd" id="5_interact"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_starter"]
 sky_top_color = Color(0.16, 0.26, 0.42, 1)
@@ -39,6 +40,10 @@ roughness = 0.65
 albedo_color = Color(0.28, 0.33, 0.38, 1)
 metallic = 0.25
 roughness = 0.6
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_starter_ladder"]
+resource_local_to_scene = true
+size = Vector3(0.85, 1.6, 0.28)
 
 [node name="SdkStarter" type="Node3D"]
 
@@ -138,9 +143,18 @@ material = SubResource("Mat_Accent")
 [node name="IndustrialDoor" type="Node3D" parent="."]
 script = ExtResource("2_door")
 
+[node name="InteractComponent" type="Node" parent="IndustrialDoor"]
+script = ExtResource("5_interact")
+
 [node name="StarterLadder" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0, -2.9)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.8, -3.0)
+collision_mask = 2
 script = ExtResource("3_ladder")
+ladder_height = 1.6
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="StarterLadder"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.26)
+shape = SubResource("BoxShape3D_starter_ladder")
 
 [node name="DoorSignage" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.55, 0.18)
