@@ -108,12 +108,236 @@ func test_get_action_key_label_joypad_chord() -> void:
 		. set_meta(
 			"chord_keys",
 			[
-				200000 + int(JOY_BUTTON_LEFT_SHOULDER),
-				300000 + int(JOY_AXIS_TRIGGER_RIGHT) * 2 + 1,
+				InputEventCodec.JOYPAD_BUTTON_ID_OFFSET + int(JOY_BUTTON_LEFT_SHOULDER),
+				InputEventCodec.encode_joypad_axis_id(JOY_AXIS_TRIGGER_RIGHT, 1.0),
 			]
 		)
 	)
 	InputMap.action_add_event(action, chord_ev)
 
 	assert_eq(str(_input_helper.call("get_action_key_label", action)), "LB → RT")
+	InputMap.erase_action(action)
+
+
+## Verifies controller family classification for Xbox, PlayStation, Nintendo, and unknown devices.
+func test_classify_controller_name_families() -> void:
+	assert_eq(
+		str(_input_helper.call("classify_controller_name", "Xbox Wireless Controller")), "xbox"
+	)
+	assert_eq(str(_input_helper.call("classify_controller_name", "XInput Gamepad")), "xbox")
+	assert_eq(
+		str(_input_helper.call("classify_controller_name", "Sony DualSense Wireless Controller")),
+		"playstation"
+	)
+	assert_eq(str(_input_helper.call("classify_controller_name", "PS4 Controller")), "playstation")
+	assert_eq(
+		str(_input_helper.call("classify_controller_name", "Nintendo Switch Pro Controller")),
+		"nintendo"
+	)
+	assert_eq(str(_input_helper.call("classify_controller_name", "Joy-Con (L/R)")), "nintendo")
+	assert_eq(str(_input_helper.call("classify_controller_name", "Unknown USB Gamepad")), "generic")
+	assert_eq(str(_input_helper.call("classify_controller_name", "")), "generic")
+
+
+## Verifies controller_family_changed emits only when the active family changes.
+func test_controller_family_changed_signal() -> void:
+	var received: Array[String] = []
+	_input_helper.connect(
+		&"controller_family_changed", func(fam: String) -> void: received.append(fam)
+	)
+
+	_input_helper.call("set_controller_family", "xbox")
+	assert_eq(str(_input_helper.call("get_controller_family")), "xbox")
+	assert_eq(received, ["xbox"])
+
+	_input_helper.call("set_controller_family", "xbox")
+	assert_eq(received.size(), 1, "Setting the same family must not re-emit signal.")
+
+	_input_helper.call("set_controller_family", "playstation")
+	assert_eq(str(_input_helper.call("get_controller_family")), "playstation")
+	assert_eq(received, ["xbox", "playstation"])
+
+	_input_helper.call("set_controller_family", "unrecognized_vendor")
+	assert_eq(str(_input_helper.call("get_controller_family")), "generic")
+	assert_eq(received, ["xbox", "playstation", "generic"])
+
+
+## Verifies device-matched icon candidate ordering, cached texture lookup, and null fallback.
+func test_gamepad_icon_candidates_cached_lookup_and_fallback() -> void:
+	var btn_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	btn_a.button_index = JOY_BUTTON_A
+
+	_input_helper.call("set_controller_family", "playstation")
+	var ps_candidates_var: Variant = _input_helper.call("get_gamepad_icon_candidates", btn_a)
+	var ps_candidates: Array = ps_candidates_var if ps_candidates_var is Array else []
+	assert_gt(ps_candidates.size(), 2, "Should include PlayStation and Generic fallback paths.")
+	assert_true(
+		str(ps_candidates[0]).contains("PlayStation Series/Default/playstation_button"),
+		"First PlayStation candidate should target PlayStation Series directory."
+	)
+	assert_true(
+		str(ps_candidates[ps_candidates.size() - 1]).contains("Generic/Default/generic_button"),
+		"Trailing candidates should fall back to Generic directory."
+	)
+
+	# Without assets on disk, get_event_icon returns null cleanly.
+	assert_null(_input_helper.call("get_event_icon", btn_a))
+
+	# Seeding _icon_cache verifies cached Texture2D lookup for the active family.
+	var img: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+	var ps_tex: ImageTexture = ImageTexture.create_from_image(img)
+	var cache_var: Variant = _input_helper.get("_icon_cache")
+	var cache: Dictionary = cache_var if cache_var is Dictionary else {}
+	cache[str(ps_candidates[0])] = ps_tex
+
+	var resolved: Variant = _input_helper.call("get_event_icon", btn_a)
+	assert_eq(resolved, ps_tex, "Cached PlayStation texture should be returned for button A.")
+
+	# Switching to Xbox resolves Xbox candidates (missing -> falls back to null if uncached).
+	_input_helper.call("set_controller_family", "xbox")
+	assert_null(_input_helper.call("get_event_icon", btn_a))
+
+	# Caching a generic fallback texture verifies fallback resolution when family asset is absent.
+	var xbox_candidates_var: Variant = _input_helper.call("get_gamepad_icon_candidates", btn_a)
+	var xbox_candidates: Array = xbox_candidates_var if xbox_candidates_var is Array else []
+	var generic_path: String = str(xbox_candidates[xbox_candidates.size() - 1])
+	var generic_tex: ImageTexture = ImageTexture.create_from_image(img)
+	cache[generic_path] = generic_tex
+	assert_eq(
+		_input_helper.call("get_event_icon", btn_a),
+		generic_tex,
+		"Should fall back to Generic icon when family-specific asset is absent."
+	)
+
+
+## Verifies default and custom fallback values for missing and empty actions.
+func test_get_action_key_label_missing_and_empty_action_fallbacks() -> void:
+	var missing_action: StringName = &"test_input_helper_missing_action"
+	if InputMap.has_action(missing_action):
+		InputMap.erase_action(missing_action)
+
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", missing_action)),
+		"???",
+		"Missing action with default fallback should return '???'."
+	)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", missing_action, "E")),
+		"E",
+		"Missing action with custom fallback should return custom fallback."
+	)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", missing_action, "")),
+		"",
+		"Missing action with empty fallback should return empty string."
+	)
+
+	var empty_action: StringName = &"test_input_helper_empty_action"
+	if InputMap.has_action(empty_action):
+		InputMap.erase_action(empty_action)
+	InputMap.add_action(empty_action)
+
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", empty_action)),
+		"???",
+		"Action with no events and default fallback should return '???'."
+	)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", empty_action, "Left Click")),
+		"Left Click",
+		"Action with no events and custom fallback should return custom fallback."
+	)
+	InputMap.erase_action(empty_action)
+
+
+## Verifies mouse button abbreviations returned by get_action_key_label().
+func test_get_action_key_label_mouse_abbreviations() -> void:
+	var action: StringName = &"test_input_helper_mouse_action"
+	var cases: Array[Dictionary] = [
+		{"button": MOUSE_BUTTON_LEFT, "expected": "LMB"},
+		{"button": MOUSE_BUTTON_RIGHT, "expected": "RMB"},
+		{"button": MOUSE_BUTTON_MIDDLE, "expected": "MMB"},
+	]
+	for entry: Dictionary in cases:
+		if InputMap.has_action(action):
+			InputMap.erase_action(action)
+		InputMap.add_action(action)
+		var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
+		mouse_ev.button_index = entry["button"] as MouseButton
+		InputMap.action_add_event(action, mouse_ev)
+		assert_eq(
+			str(_input_helper.call("get_action_key_label", action, "E")),
+			str(entry["expected"]),
+			"Mouse button should format to expected abbreviation."
+		)
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+
+
+## Verifies joypad button and trigger labels returned by get_action_key_label().
+func test_get_action_key_label_joypad_labels() -> void:
+	var action: StringName = &"test_input_helper_joy_label"
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action)
+
+	var joy_btn: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_btn.button_index = JOY_BUTTON_LEFT_SHOULDER
+	InputMap.action_add_event(action, joy_btn)
+	assert_eq(str(_input_helper.call("get_action_key_label", action, "E")), "LB")
+
+	InputMap.action_erase_events(action)
+	var joy_motion: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	joy_motion.axis = JOY_AXIS_TRIGGER_RIGHT
+	joy_motion.axis_value = 1.0
+	InputMap.action_add_event(action, joy_motion)
+	assert_eq(str(_input_helper.call("get_action_key_label", action, "E")), "RT")
+
+	InputMap.erase_action(action)
+
+
+## Verifies simultaneous chord metadata joins keyboard and mouse parts with ' + '.
+func test_get_action_key_label_simultaneous_chord() -> void:
+	var action: StringName = &"test_input_helper_sim_chord"
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action)
+
+	var chord_ev: InputEventMouseButton = InputEventMouseButton.new()
+	chord_ev.button_index = MOUSE_BUTTON_LEFT
+	chord_ev.set_meta("chord_keys", [int(KEY_SHIFT), 100000 + int(MOUSE_BUTTON_LEFT)])
+	InputMap.action_add_event(action, chord_ev)
+
+	assert_eq(str(_input_helper.call("get_action_key_label", action, "E")), "Shift + LMB")
+	InputMap.erase_action(action)
+
+
+## Verifies keycode-only and physical-keycode InputEventKey bindings format cleanly.
+func test_get_action_key_label_keycode_only_binding() -> void:
+	var action: StringName = &"test_input_helper_keycode_only"
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action)
+
+	var keycode_ev: InputEventKey = InputEventKey.new()
+	keycode_ev.physical_keycode = KEY_NONE
+	keycode_ev.keycode = KEY_F
+	InputMap.action_add_event(action, keycode_ev)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", action, "E")),
+		"F",
+		"Keycode-only binding without physical_keycode should format cleanly."
+	)
+
+	InputMap.action_erase_events(action)
+	var physical_ev: InputEventKey = InputEventKey.new()
+	physical_ev.physical_keycode = KEY_G
+	physical_ev.keycode = KEY_NONE
+	InputMap.action_add_event(action, physical_ev)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", action, "E")),
+		"G",
+		"Physical-keycode binding should strip '(Physical)' tag."
+	)
+
 	InputMap.erase_action(action)

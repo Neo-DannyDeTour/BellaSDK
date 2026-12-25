@@ -81,6 +81,27 @@ def parse_lfs_extensions(gitattributes_path: Path) -> set[str]:
     return extensions
 
 
+def parse_lfs_exempt_paths(gitattributes_path: Path) -> set[str]:
+    """Extract exact non-glob paths explicitly exempted with ``-filter`` in root ``.gitattributes``."""
+    if not gitattributes_path.is_file():
+        return set()
+
+    exempt_paths: set[str] = set()
+    for raw_line in gitattributes_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        tokens = line.split()
+        if len(tokens) < 2:
+            continue
+        pattern, attrs = tokens[0], tokens[1:]
+        if any(ch in pattern for ch in "*?["):
+            continue
+        if "-filter" in attrs or "!filter" in attrs:
+            exempt_paths.add(pattern.lstrip("/"))
+    return exempt_paths
+
+
 def list_tracked_binary_entries(
     repo_root: Path, lfs_extensions: set[str]
 ) -> list[TrackedEntry]:
@@ -233,7 +254,12 @@ def validate_repository(repo_root: Path) -> tuple[int, list[ValidationError]]:
             )
         ]
 
-    entries = list_tracked_binary_entries(repo_root, lfs_extensions)
+    exempt_paths = parse_lfs_exempt_paths(gitattributes_path)
+    entries = [
+        entry
+        for entry in list_tracked_binary_entries(repo_root, lfs_extensions)
+        if entry.path not in exempt_paths
+    ]
     if not entries:
         return 0, []
 
