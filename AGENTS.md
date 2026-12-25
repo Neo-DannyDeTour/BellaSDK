@@ -68,7 +68,7 @@ Notes:
 
 ## 2. Pre-commit Hooks & Workflow Validation
 
-`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, and `gitleaks`.
+`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `check-pinned-github-actions`, `no-tracked-ignored-files`, and `gitleaks`.
 
 Install and enable pre-commit hooks:
 
@@ -112,7 +112,10 @@ gdlint .
 # Verify typed Callable.call_deferred() usage
 python3 tools/scripts/check_typed_call_deferred.py
 
-# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, gitleaks, etc.)
+# Verify all external GitHub Actions in .github/workflows/ and .github/actions/ are pinned to 40-char commit SHAs
+python3 tools/scripts/check_pinned_actions.py
+
+# Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, check-pinned-github-actions, gitleaks, etc.)
 pre-commit run --all-files
 ```
 
