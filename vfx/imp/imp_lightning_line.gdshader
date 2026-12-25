@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
 
+global uniform bool visual_safety_photosensitivity;
+
 uniform vec4 core_color : source_color = vec4(0.85, 0.97, 1.0, 1.0);
 uniform vec4 edge_color : source_color = vec4(0.15, 0.55, 1.0, 1.0);
 uniform float hdr_core_intensity : hint_range(1.0, 30.0) = 12.0;
@@ -49,7 +51,9 @@ void fragment() {
 	float bolt_glow = smoothstep(0.32, 0.02, dist);
 
 	float tip_fade = smoothstep(0.0, 0.04, UV.y) * smoothstep(1.0, 0.96, UV.y);
-	float flicker = 0.8 + 0.2 * sin(TIME * 48.0 + seed_offset);
+	float flicker = visual_safety_photosensitivity
+		? 0.9
+		: (0.8 + 0.2 * sin(TIME * 48.0 + seed_offset));
 
 	vec3 rgb = edge_color.rgb * hdr_edge_intensity * bolt_glow
 		+ core_color.rgb * hdr_core_intensity * bolt_core;

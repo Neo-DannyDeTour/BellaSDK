@@ -42,6 +42,8 @@ const ACTION_ORDER: Array[StringName] = [
 	&"toggle_game_view",
 	&"toggle_wireframe_overlay",
 	&"drop_to_floor",
+	&"pick_work_plane",
+	&"reset_work_plane",
 ]
 
 ## Default configuration file path for persisted shortcut bindings.
@@ -310,14 +312,6 @@ func reset_defaults() -> void:
 			"shift": false,
 			"alt": false,
 		},
-		&"drop_to_floor":
-		{
-			"label": "Drop to Floor",
-			"keycode": int(KEY_KP_1),
-			"ctrl": true,
-			"shift": false,
-			"alt": false,
-		},
 		&"hide_selected":
 		{
 			"label": "Hide Selected",
@@ -421,6 +415,30 @@ func reset_defaults() -> void:
 			"ctrl": false,
 			"shift": false,
 			"alt": false,
+		},
+		&"drop_to_floor":
+		{
+			"label": "Drop to Floor",
+			"keycode": int(KEY_KP_1),
+			"ctrl": true,
+			"shift": false,
+			"alt": false,
+		},
+		&"pick_work_plane":
+		{
+			"label": "Pick Work Plane",
+			"keycode": int(KEY_Q),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"reset_work_plane":
+		{
+			"label": "Reset Work Plane",
+			"keycode": int(KEY_Q),
+			"ctrl": false,
+			"shift": true,
+			"alt": true,
 		},
 	}
 
