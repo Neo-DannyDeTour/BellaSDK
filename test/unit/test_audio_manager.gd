@@ -116,3 +116,53 @@ func test_active_count_decrements_on_finish() -> void:
 		&"play_sfx_2d_throttled", _dummy_stream, &"SFX", Vector2(1.0, 1.0), 1
 	)
 	assert_not_null(p2, "Subsequent playback should succeed after count was freed.")
+
+
+## Verifies pool wrap-around disconnects stale finished signals and releases prior active counts.
+func test_pool_wrap_around_recycles_players_without_signal_errors() -> void:
+	var pool_size_2d: int = int(AudioPool.get(&"POOL_SIZE_2D"))
+	var first_stream: AudioStreamGenerator = AudioStreamGenerator.new()
+	first_stream.resource_path = "res://tests/wrap_first_2d.wav"
+
+	var first_player: AudioStreamPlayer = _audio_manager.call(
+		&"play_sfx_2d_throttled", first_stream, &"SFX", Vector2.ONE, 1
+	)
+	assert_not_null(first_player, "Initial 2D stream should play.")
+
+	for i: int in range(pool_size_2d):
+		var filler: AudioStreamGenerator = AudioStreamGenerator.new()
+		filler.resource_path = "res://tests/wrap_filler_2d_%d.wav" % i
+		var filler_player: AudioStreamPlayer = _audio_manager.call(
+			&"play_sfx_2d_throttled", filler, &"SFX", Vector2.ONE, 1
+		)
+		assert_not_null(filler_player, "Filler 2D stream %d should play cleanly." % i)
+
+	var counts_dict: Dictionary = _audio_manager.get(&"_active_sfx_counts")
+	assert_eq(
+		int(counts_dict.get(StringName(first_stream.resource_path), -1)),
+		0,
+		"Recycling the first 2D player must release its previous stream active count."
+	)
+
+	var pool_size_3d: int = int(AudioPool.get(&"POOL_SIZE_3D"))
+	var first_3d: AudioStreamGenerator = AudioStreamGenerator.new()
+	first_3d.resource_path = "res://tests/wrap_first_3d.wav"
+	var first_player_3d: AudioStreamPlayer3D = _audio_manager.call(
+		&"play_sfx_3d_throttled", first_3d, Vector3.ZERO, &"SFX", Vector2.ONE, 1
+	)
+	assert_not_null(first_player_3d, "Initial 3D stream should play.")
+
+	for j: int in range(pool_size_3d):
+		var filler_3d: AudioStreamGenerator = AudioStreamGenerator.new()
+		filler_3d.resource_path = "res://tests/wrap_filler_3d_%d.wav" % j
+		var filler_player_3d: AudioStreamPlayer3D = _audio_manager.call(
+			&"play_sfx_3d_throttled", filler_3d, Vector3(float(j), 0.0, 0.0), &"SFX", Vector2.ONE, 1
+		)
+		assert_not_null(filler_player_3d, "Filler 3D stream %d should play cleanly." % j)
+
+	counts_dict = _audio_manager.get(&"_active_sfx_counts")
+	assert_eq(
+		int(counts_dict.get(StringName(first_3d.resource_path), -1)),
+		0,
+		"Recycling the first 3D player must release its previous stream active count."
+	)
