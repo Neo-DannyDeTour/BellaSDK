@@ -17,8 +17,8 @@
 
 [sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_50h1w"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_6bivr"]
-bg_color = Color(0.04, 0.04, 0.05, 1)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fallback_bg"]
+bg_color = Color(0.06, 0.06, 0.08, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_jiymt"]
 bg_color = Color(0, 0, 0, 1)
@@ -55,13 +55,14 @@ script = ExtResource("1_2o76q")
 main_theme_player = NodePath("MainThemePlayer")
 
 [node name="Background" type="Panel" parent="." unique_id=267339091]
+unique_name_in_owner = true
 material = SubResource("CanvasItemMaterial_50h1w")
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_6bivr")
+theme_override_styles/panel = SubResource("StyleBoxFlat_fallback_bg")
 
 [node name="GameNameLabel" type="Label" parent="." unique_id=1725804782]
 unique_name_in_owner = true
@@ -97,6 +98,7 @@ custom_minimum_size = Vector2(760, 760)
 layout_mode = 2
 
 [node name="MetalPlate" type="TextureRect" parent="PlateCenterContainer/MarginContainer/PlateContainer" unique_id=705311146]
+unique_name_in_owner = true
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5

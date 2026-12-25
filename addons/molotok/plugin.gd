@@ -9,6 +9,7 @@ const PANEL_TITLE: String = "Molotok"
 const CUSTOM_PREFAB_DIR: String = "res://prefabs/custom"
 
 var _dock: MolotokDock = null
+var _dock_container: EditorDock = null
 var _tool_rail: MolotokToolRail = null
 var _gizmo_plugin: MolotokBrushGizmoPlugin = null
 var _pipe_gizmo_plugin: MolotokPipeGizmoPlugin = null
@@ -22,6 +23,7 @@ var _pending_export_node: Node = null
 var _grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _sync_snap_enabled: bool = true
 var _thicken_delete_backfaces: bool = false
+var _show_tool_faces: bool = true
 
 
 ## Initializes dock, left icon rail, gizmo plugin, shortcuts, brush tool, and 3D input.
@@ -38,7 +40,14 @@ func _enter_tree() -> void:
 	add_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
 
 	_dock = MolotokDock.new()
-	add_control_to_bottom_panel(_dock, PANEL_TITLE)
+	_dock_container = EditorDock.new()
+	_dock_container.title = PANEL_TITLE
+	_dock_container.default_slot = EditorDock.DOCK_SLOT_BOTTOM
+	_dock_container.available_layouts = (
+		EditorDock.DOCK_LAYOUT_HORIZONTAL | EditorDock.DOCK_LAYOUT_FLOATING
+	)
+	_dock_container.add_child(_dock)
+	add_dock(_dock_container)
 
 	_tool_rail = MolotokToolRail.new()
 	add_control_to_container(EditorPlugin.CONTAINER_SPATIAL_EDITOR_SIDE_LEFT, _tool_rail)
@@ -73,7 +82,9 @@ func _enter_tree() -> void:
 	_dock.thicken_delete_backfaces_toggled.connect(_on_thicken_delete_backfaces_toggled)
 	_dock.active_material_changed.connect(_on_active_material_changed)
 	_dock.texture_lock_toggled.connect(_on_texture_lock_toggled)
+	_dock.show_tool_faces_toggled.connect(_on_show_tool_faces_toggled)
 	_dock.apply_material_requested.connect(_on_apply_material_requested)
+	_dock.tool_material_preset_requested.connect(_on_tool_material_preset_requested)
 	_dock.align_uv_requested.connect(_on_align_uv_requested)
 	_dock.save_prefab_requested.connect(_on_save_prefab_requested)
 	_dock.save_prefab_confirmed.connect(_on_save_prefab_confirmed)
@@ -91,6 +102,8 @@ func _enter_tree() -> void:
 
 	_dock.set_active_material_ui(_brush_tool.get_active_material())
 	_dock.set_texture_lock_ui(_brush_tool.is_texture_lock_enabled())
+	MolotokBrush.set_editor_tool_faces_visible(_show_tool_faces)
+	_dock.set_show_tool_faces_ui(_show_tool_faces)
 	_dock.update_shortcut_tooltips(_shortcuts)
 	_tool_rail.update_shortcut_tooltips(_shortcuts)
 
@@ -142,10 +155,13 @@ func _exit_tree() -> void:
 		_tool_rail.queue_free()
 		_tool_rail = null
 
-	if is_instance_valid(_dock):
-		remove_control_from_bottom_panel(_dock)
+	if is_instance_valid(_dock_container):
+		remove_dock(_dock_container)
+		_dock_container.queue_free()
+		_dock_container = null
+	elif is_instance_valid(_dock):
 		_dock.queue_free()
-		_dock = null
+	_dock = null
 
 	if is_instance_valid(_pipe_gizmo_plugin):
 		remove_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
@@ -654,8 +670,28 @@ func _on_texture_lock_toggled(enabled: bool) -> void:
 		_dock.set_status_message("Texture Lock: %s" % ("ON" if enabled else "OFF"))
 
 
+func _on_show_tool_faces_toggled(enabled: bool) -> void:
+	_show_tool_faces = enabled
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	MolotokBrush.apply_tool_faces_visibility_to_tree(edited_root, enabled)
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Show Tool Faces: %s" % ("ON" if enabled else "OFF"))
+
+
 func _on_apply_material_requested() -> void:
 	_execute_apply_material(true)
+
+
+func _on_tool_material_preset_requested(mat: Material) -> void:
+	if not is_instance_valid(_brush_tool) or not is_instance_valid(mat):
+		return
+	_brush_tool.set_active_material(mat)
+	var applied: bool = _execute_apply_material(false)
+	if not applied and is_instance_valid(_dock):
+		var mat_name: String = mat.resource_name if not mat.resource_name.is_empty() else "Tool"
+		_dock.set_status_message(
+			"Active material set to %s (select faces and press Shift+T)" % mat_name
+		)
 
 
 func _on_align_uv_requested() -> void:
@@ -846,7 +882,7 @@ func _on_shortcuts_changed() -> void:
 		_tool_rail.update_shortcut_tooltips(_shortcuts)
 
 
-func _on_scene_changed(_scene_root: Node) -> void:
+func _on_scene_changed(scene_root: Node) -> void:
 	_pending_export_node = null
 	_on_placement_cancelled()
 	if is_instance_valid(_pipe_tool):
@@ -859,3 +895,4 @@ func _on_scene_changed(_scene_root: Node) -> void:
 		_tool_rail.set_active_mode(int(MolotokBrushTool.ToolMode.NONE))
 	if is_instance_valid(_viewport_ctrl):
 		_viewport_ctrl.refresh_overlays()
+	MolotokBrush.apply_tool_faces_visibility_to_tree(scene_root, _show_tool_faces)

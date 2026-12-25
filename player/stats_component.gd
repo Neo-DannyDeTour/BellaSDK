@@ -24,19 +24,12 @@ func initialize(p_player: CharacterBody3D) -> void:
 
 	if is_instance_valid(health_component):
 		health_component.health_changed.connect(_on_health_changed)
-		health_component.died.connect(_on_player_died)
 
 
 ## Relays updated health points to the global [Events] bus.
 func _on_health_changed(new_health: int) -> void:
 	print("StatsComponent: _on_health_changed() called. New health: ", new_health)
 	Events.player_health_changed.emit(new_health)
-
-
-## Relays player death signal to the global [Events] bus.
-func _on_player_died() -> void:
-	print("StatsComponent: _on_player_died() called. Triggering game over.")
-	Events.player_died.emit()
 
 
 ## Serializes player health state into a save data dictionary.

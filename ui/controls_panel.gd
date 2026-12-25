@@ -9,6 +9,7 @@ const ACTION_CATEGORIES: Dictionary = {
 	[
 		"interact",
 		"shoot",
+		"secondary_fire",
 		"reload",
 		"weapon_inspect",
 		"flashlight",
@@ -22,7 +23,6 @@ const ACTION_CATEGORIES: Dictionary = {
 		"weapon_next",
 		"weapon_prev",
 		"sonar_ping",
-		"ttsandy",
 		"describe_surroundings",
 		"grenade_throw"
 	],
@@ -48,7 +48,13 @@ const ACTION_CATEGORIES: Dictionary = {
 const ICON_BASE_PATH: String = "res://assets/kenney_input-prompts_1.5/Keyboard & Mouse/Default/"
 
 ## Actions requiring continuous key holding.
-const HOLD_ACTIONS: Array[String] = ["ttsandy", "describe_surroundings", "weapon_inspect"]
+const HOLD_ACTIONS: Array[String] = ["describe_surroundings", "weapon_inspect"]
+
+## Actions that must always retain at least one bound input event.
+const REQUIRED_ACTIONS: Array[String] = ["exit"]
+
+## Inactivity duration in seconds before an active remap prompt auto-cancels.
+const REMAP_IDLE_TIMEOUT: float = 8.0
 
 ## Minimum hold threshold duration in seconds.
 const HOLD_TIME_THRESHOLD: float = 0.45
@@ -94,6 +100,12 @@ var _multi_tap_timer: float = 0.0
 
 ## Chord completion timer accumulator.
 var _chord_timer: float = 0.0
+
+## Remaining inactivity seconds before auto-canceling an idle remap prompt.
+var _idle_cancel_timer: float = 0.0
+
+## Last integer countdown second displayed in the idle remap prompt text.
+var _last_idle_countdown_sec: int = -1
 
 ## Count of recorded sequential presses.
 var _press_count: int = 0
@@ -162,10 +174,10 @@ var _pre_reset_focus_owner: Control = null
 @onready var aim_assist_input: LineEdit = %AimAssistLine
 
 ## Slider for controller vibration.
-@onready var vibration_slider: HSlider = %VibrationSlider
+@onready var vibration_slider: HSlider = get_node_or_null("%VibrationSlider")
 
 ## LineEdit input for vibration strength.
-@onready var vibration_input: LineEdit = %VibrationLine
+@onready var vibration_input: LineEdit = get_node_or_null("%VibrationLine")
 
 ## Container holding categorized action rows.
 @onready var action_list_container: VBoxContainer = %ActionListContainer
@@ -211,7 +223,7 @@ func _ready() -> void:
 	_setup_behavior_controls()
 	_setup_mouse_aim_controls()
 	_create_control_list()
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 	if is_instance_valid(InputHelper) and InputHelper.has_signal(&"controller_family_changed"):
@@ -221,7 +233,7 @@ func _ready() -> void:
 
 ## Disconnects live settings and controller listeners on tree exit.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(InputHelper) and InputHelper.has_signal(&"controller_family_changed"):
@@ -329,9 +341,20 @@ func cancel_remapping(restore_focus: bool = true) -> void:
 			active_btn.grab_focus()
 
 
-## Monitors input gesture timers each frame while remapping is active.
+## Monitors input gesture and inactivity auto-cancel timers each frame while remapping is active.
 func _process(delta: float) -> void:
-	if not is_remapping or _pending_event == null:
+	if not is_remapping:
+		return
+
+	if _pending_event == null and _chord_events.is_empty():
+		_idle_cancel_timer -= delta
+		if _idle_cancel_timer <= 0.0:
+			cancel_remapping(true)
+			return
+		_update_remap_idle_prompt()
+		return
+
+	if _pending_event == null:
 		return
 
 	if _chord_timer > 0.0:
@@ -366,14 +389,14 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if is_instance_valid(conflict_dialog) and conflict_dialog.visible:
-		if _is_cancel_remap_event(event):
+		if _is_cancel_dialog_event(event):
 			conflict_dialog.hide()
 			resolve_conflict_cancel(true)
 			_mark_input_handled()
 		return
 
 	if is_instance_valid(reset_confirm_dialog) and reset_confirm_dialog.visible:
-		if _is_cancel_remap_event(event):
+		if _is_cancel_dialog_event(event):
 			reset_confirm_dialog.hide()
 			_on_reset_dialog_canceled(true)
 			_mark_input_handled()
@@ -427,8 +450,18 @@ func _input(event: InputEvent) -> void:
 		_capture_joypad_motion_remap_event(event as InputEventJoypadMotion)
 
 
-## Returns true when the event should cancel an active remap (ui_cancel or Gamepad B).
+## Returns true when [param event] is a keyboard Escape press that cancels active remapping.
 func _is_cancel_remap_event(event: InputEvent) -> bool:
+	if not (event is InputEventKey):
+		return false
+	var key_event: InputEventKey = event
+	if not key_event.is_pressed() or key_event.is_echo():
+		return false
+	return key_event.keycode == KEY_ESCAPE or key_event.physical_keycode == KEY_ESCAPE
+
+
+## Returns true when [param event] cancels an open confirmation dialog (ui_cancel or Gamepad B).
+func _is_cancel_dialog_event(event: InputEvent) -> bool:
 	if event.is_action_pressed("ui_cancel"):
 		return true
 	if event is InputEventJoypadButton:
@@ -436,6 +469,17 @@ func _is_cancel_remap_event(event: InputEvent) -> bool:
 		if joy_btn.is_pressed() and joy_btn.button_index == JOY_BUTTON_B:
 			return true
 	return false
+
+
+## Updates the active remap button prompt with the remaining inactivity countdown in seconds.
+func _update_remap_idle_prompt() -> void:
+	if not is_instance_valid(remapping_button):
+		return
+	var remaining_sec: int = maxi(1, ceili(_idle_cancel_timer))
+	if remaining_sec == _last_idle_countdown_sec:
+		return
+	_last_idle_countdown_sec = remaining_sec
+	remapping_button.text = tr("Press, Hold, 2x, Mash, or Chord... (%ds)") % remaining_sec
 
 
 ## Marks the current viewport input event as handled when inside a viewport.
@@ -569,16 +613,25 @@ func _reload_shared_input_widgets() -> void:
 	)
 
 
-## Refreshes all action slot buttons in [member action_list_container] or for a single action.
+## Refreshes all action slot buttons and clear-button disabled states, or for a single action.
 func _refresh_all_slot_buttons(only_action: String = "") -> void:
 	if not is_instance_valid(action_list_container):
 		return
 	var grids: Array[Node] = action_list_container.find_children("", "GridContainer", true, false)
 	for grid: Node in grids:
 		for child: Node in grid.get_children():
-			if not (child is Button) or not child.has_meta("slot"):
+			if not (child is Button):
 				continue
 			var btn: Button = child as Button
+			if btn.has_meta("clear_action"):
+				var clear_action_meta: Variant = btn.get_meta("clear_action")
+				var clear_action: String = clear_action_meta if clear_action_meta is String else ""
+				if not only_action.is_empty() and clear_action != only_action:
+					continue
+				btn.disabled = _should_disable_clear_button(clear_action)
+				continue
+			if not btn.has_meta("slot"):
+				continue
 			if is_remapping and btn == remapping_button:
 				continue
 			var action_meta: Variant = btn.get_meta("action")
@@ -588,6 +641,33 @@ func _refresh_all_slot_buttons(only_action: String = "") -> void:
 				continue
 			var slot_id: int = slot_meta if slot_meta is int else 0
 			_update_slot_button_text(btn, action_name, slot_id)
+
+
+## Returns true when [param action] is required to retain at least one bound event.
+func _is_required_action(action: String) -> bool:
+	return action in REQUIRED_ACTIONS
+
+
+## Returns true when clear buttons for [param action] must be disabled to preserve a required bind.
+func _should_disable_clear_button(action: String) -> bool:
+	if not _is_required_action(action):
+		return false
+	if not InputMap.has_action(action):
+		return true
+	return InputMap.action_get_events(action).size() <= 1
+
+
+## Updates the disabled state of all clear buttons belonging to [param action].
+func _update_clear_buttons_for_action(action: String) -> void:
+	if not is_instance_valid(action_list_container):
+		return
+	var should_disable: bool = _should_disable_clear_button(action)
+	var grids: Array[Node] = action_list_container.find_children("", "GridContainer", true, false)
+	for grid: Node in grids:
+		for child: Node in grid.get_children():
+			if child is Button and child.has_meta("clear_action"):
+				if str(child.get_meta("clear_action")) == action:
+					(child as Button).disabled = should_disable
 
 
 ## Reloads any [AccessibilityControlsSection] nodes in the scene tree to stay synchronized.
@@ -706,7 +786,7 @@ func _format_header_grid() -> void:
 func _ensure_all_actions_registered() -> void:
 	print("ControlsPanel: Verifying action mappings in InputMap.")
 	if is_instance_valid(GlobalSettings) and GlobalSettings.has_method(&"ensure_default_actions"):
-		GlobalSettings.ensure_default_actions()
+		GlobalSettings.ensure_default_actions(true)
 	for category: String in ACTION_CATEGORIES.keys():
 		for action: String in ACTION_CATEGORIES[category]:
 			if not InputMap.has_action(action):
@@ -903,6 +983,8 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	clear_primary_btn.custom_minimum_size = Vector2(40.0, 0.0)
 	clear_primary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	clear_primary_btn.tooltip_text = tr("Clear primary binding")
+	clear_primary_btn.set_meta("clear_action", action)
+	clear_primary_btn.set_meta("clear_slot", 0)
 	parent_grid.add_child(clear_primary_btn)
 
 	var secondary_btn: Button = Button.new()
@@ -921,6 +1003,8 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	clear_secondary_btn.custom_minimum_size = Vector2(40.0, 0.0)
 	clear_secondary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	clear_secondary_btn.tooltip_text = tr("Clear secondary binding")
+	clear_secondary_btn.set_meta("clear_action", action)
+	clear_secondary_btn.set_meta("clear_slot", 1)
 	parent_grid.add_child(clear_secondary_btn)
 
 	clear_primary_btn.pressed.connect(
@@ -929,6 +1013,10 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	clear_secondary_btn.pressed.connect(
 		_on_clear_slot_pressed.bind(action, 1, primary_btn, secondary_btn)
 	)
+
+	var disable_clear: bool = _should_disable_clear_button(action)
+	clear_primary_btn.disabled = disable_clear
+	clear_secondary_btn.disabled = disable_clear
 
 	_update_slot_button_text(primary_btn, action, 0)
 	_update_slot_button_text(secondary_btn, action, 1)
@@ -945,6 +1033,9 @@ func _on_clear_slot_pressed(
 
 	if InputMap.has_action(action):
 		var events: Array[InputEvent] = InputMap.action_get_events(action)
+		if _is_required_action(action) and events.size() <= 1:
+			_update_clear_buttons_for_action(action)
+			return
 		if slot_index == 0 and events.size() > 0:
 			events.remove_at(0)
 		elif slot_index == 1 and events.size() > 1:
@@ -957,6 +1048,7 @@ func _on_clear_slot_pressed(
 	_save_action_mapping(action)
 	_update_slot_button_text(primary_btn, action, 0)
 	_update_slot_button_text(secondary_btn, action, 1)
+	_update_clear_buttons_for_action(action)
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
 
@@ -1087,8 +1179,10 @@ func _on_remap_button_toggled(
 		_reset_gesture_state()
 		_awaiting_initial_press = true
 		_consume_release_event_id = -1
+		_idle_cancel_timer = REMAP_IDLE_TIMEOUT
+		_last_idle_countdown_sec = -1
 		button.icon = null
-		button.text = tr("Press, Hold, 2x, Mash, or Chord...")
+		_update_remap_idle_prompt()
 	else:
 		print("UI: Remap canceled for: ", action)
 		if remapping_button == button:
@@ -1108,6 +1202,8 @@ func _reset_gesture_state() -> void:
 	_hold_timer = 0.0
 	_multi_tap_timer = 0.0
 	_chord_timer = 0.0
+	_idle_cancel_timer = 0.0
+	_last_idle_countdown_sec = -1
 	_press_count = 0
 	_awaiting_initial_press = false
 	_active_joypad_axes.clear()
@@ -1326,6 +1422,7 @@ func _finalize_gesture_remap(new_event: InputEvent) -> void:
 
 	_assign_event_to_action_slot(action_name, slot_idx, new_event)
 	_save_action_mapping(action_name)
+	_update_clear_buttons_for_action(action_name)
 	if is_instance_valid(active_btn):
 		active_btn.set_pressed_no_signal(false)
 		_update_slot_button_text(active_btn, action_name, slot_idx)
@@ -1514,4 +1611,9 @@ func _save_action_mapping(action: String) -> void:
 	print("System: Saving action mapping for: ", action)
 	if InputMap.has_action(action):
 		var events: Array[InputEvent] = InputMap.action_get_events(action)
-		GlobalSettings.save_setting("Controls", action, events)
+		if events.is_empty() and not _is_required_action(action):
+			GlobalSettings.save_setting(
+				SettingsSchema.SECTION_CONTROLS, action, SettingsSchema.KEYBIND_UNBOUND_SENTINEL
+			)
+			return
+		GlobalSettings.save_setting(SettingsSchema.SECTION_CONTROLS, action, events)

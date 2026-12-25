@@ -163,8 +163,8 @@ func test_loading_screen_contracts() -> void:
 func test_main_menu_contracts() -> void:
 	assert_not_null(MAIN_MENU_SCENE)
 	assert_almost_eq(MainMenu.DEFAULT_SENSITIVITY, 0.5, 0.001)
-	assert_not_null(MainMenu.CHAPTER_SCREEN)
-	assert_not_null(MainMenu.LOADING_SCREEN_SCENE)
+	assert_eq(MainMenu.CHAPTER_SCREEN_PATH, "res://ui/menu_chapter_screen.tscn")
+	assert_eq(MainMenu.LOADING_SCREEN_SCENE_PATH, "res://ui/loading_screen_anim.tscn")
 
 	var menu: MainMenu = MainMenu.new()
 	assert_true(menu.has_method(&"prepare_for_level_transition"))
@@ -173,7 +173,7 @@ func test_main_menu_contracts() -> void:
 
 ## Verifies [ChapterScreen] scene initialization and static active instance lifecycle.
 func test_chapter_screen_contracts() -> void:
-	assert_not_null(ChapterScreen.LOADING_SCREEN_SCENE)
+	assert_eq(ChapterScreen.LOADING_SCREEN_SCENE_PATH, "res://ui/loading_screen_anim.tscn")
 	var screen: ChapterScreen = CHAPTER_SCREEN_SCENE.instantiate() as ChapterScreen
 	assert_not_null(screen)
 	add_child(screen)
@@ -188,9 +188,9 @@ func test_chapter_screen_contracts() -> void:
 	assert_null(ChapterScreen.active_instance)
 
 
-## Verifies [OptionsRouter] signals, scene preload, and tab management API.
+## Verifies [OptionsRouter] signals, lazy scene path, and tab management API.
 func test_options_router_contracts() -> void:
-	assert_not_null(OptionsRouter.SETTINGS_LEVEL_SCENE)
+	assert_eq(OptionsRouter.SETTINGS_LEVEL_SCENE_PATH, "res://player/settings_level.tscn")
 	var router: OptionsRouter = OptionsRouter.new()
 	assert_true(router.has_signal(&"back_requested"))
 	assert_eq(router.get_all_panels().size(), 5)
