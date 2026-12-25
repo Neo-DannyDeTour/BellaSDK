@@ -104,13 +104,16 @@ def composite(orig_path: Path, edited_path: Path, out_path: Path, mask_path: Pat
     """Keep only clearly changed regions of `edited`; everything else is the original, bit-identical."""
     from PIL import Image, ImageFilter
 
-    orig = Image.open(orig_path).convert("RGB")
-    ed = Image.open(edited_path).convert("RGB")
-    resized = ed.size != orig.size
-    if resized:
-        ed = ed.resize(orig.size, Image.LANCZOS)
-    o = np.asarray(orig).astype(np.float32)
-    e = _align(np.asarray(orig), np.asarray(ed)).astype(np.float32)
+    with Image.open(orig_path) as orig_raw, Image.open(edited_path) as ed_raw:
+        orig = orig_raw.convert("RGB")
+        ed = ed_raw.convert("RGB")
+        resized = ed.size != orig.size
+        if resized:
+            ed = ed.resize(orig.size, Image.LANCZOS)
+        orig_u8 = np.asarray(orig)
+        ed_u8 = np.asarray(ed)
+    o = orig_u8.astype(np.float32)
+    e = _align(orig_u8, ed_u8).astype(np.float32)
 
     # global colour drift of the editor (estimated where it clearly did NOT edit)
     d0 = np.abs(o - e).mean(axis=2)

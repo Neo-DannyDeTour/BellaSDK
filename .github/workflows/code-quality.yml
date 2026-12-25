@@ -309,7 +309,7 @@ jobs:
         run: ruff check .
 
       - name: Run Pytest Suite
-        run: pytest
+        run: pytest -W error::ResourceWarning
 
   api-docs-check:
     name: API Docs Generator Tests & MkDocs Build

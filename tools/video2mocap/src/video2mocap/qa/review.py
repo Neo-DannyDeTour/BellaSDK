@@ -35,8 +35,8 @@ class Camera:
 
     @classmethod
     def load(cls, path: str | Path) -> Camera:
-        d = np.load(path)
-        return cls(d["K"], d["R"], d["t"])
+        with np.load(path) as d:
+            return cls(d["K"], d["R"], d["t"])
 
 
 def select_keyframes(motion: Motion, max_frames: int = 24, min_spacing: int | None = None,

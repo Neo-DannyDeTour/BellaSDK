@@ -79,10 +79,15 @@ def track_all(video: str, min_frames: int, max_people: int, cache: Path | None =
 
     frames = read_video_np(video)
     T, H, W, _ = frames.shape
-    fps = cv2.VideoCapture(video).get(cv2.CAP_PROP_FPS) or 30.0
+    cap = cv2.VideoCapture(video)
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    finally:
+        cap.release()
     dets: list = []
     if cache is not None and cache.exists():
-        dets = list(np.load(cache, allow_pickle=True)["dets"])
+        with np.load(cache, allow_pickle=True) as cached:
+            dets = list(cached["dets"])
         print(f"[v2m] resuming detection at frame {len(dets)}/{T}")
     det = YOLOXDetector() if len(dets) < T else None
     for i in tqdm(range(len(dets), T), desc="[v2m] detect all", initial=len(dets), total=T):
@@ -189,7 +194,8 @@ def soma_motion(body_params: dict) -> dict:
 
     names, parents = _bvh_hierarchy(SOMA_BVH)  # 78 joints, [0] = dummy "Root"
     root_dir = Path("inputs/soma_assets") if Path("inputs/soma_assets").exists() else Path(get_assets_dir())
-    orient = Rotation.from_matrix(np.load(root_dir / "SOMA_neutral.npz")["t_pose_world"][..., :3, :3])
+    with np.load(root_dir / "SOMA_neutral.npz") as neutral:
+        orient = Rotation.from_matrix(neutral["t_pose_world"][..., :3, :3])
 
     soma = SomaLayer(data_root="inputs/soma_assets", low_lod=True, device="cpu", identity_model_type="mhr",
                      mode="warp")
@@ -261,12 +267,16 @@ def main() -> None:
     video = str(Path(a.video).resolve())
     tracks_file = out / "tracks.npz"
     if tracks_file.exists():
-        d = np.load(tracks_file, allow_pickle=True)
-        tracks, (T, W, H, fps) = d["tracks"].item(), d["info"]
+        with np.load(tracks_file, allow_pickle=True) as d:
+            tracks, (T, W, H, fps) = d["tracks"].item(), d["info"]
     else:
         import cv2
 
-        fps0 = cv2.VideoCapture(video).get(cv2.CAP_PROP_FPS) or 30.0
+        cap = cv2.VideoCapture(video)
+        try:
+            fps0 = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        finally:
+            cap.release()
         tracks, T, W, H, fps = track_all(video, int(a.min_seconds * fps0), a.max_people, out / "detections.npz")
         np.savez(tracks_file, tracks=np.array(tracks, dtype=object), info=np.array([T, W, H, fps]))
     print(f"[v2m] {len(tracks)} people: " + ", ".join(f"id{k} f{v['start']}-{v['end']}" for k, v in tracks.items()))

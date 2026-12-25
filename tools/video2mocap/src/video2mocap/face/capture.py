@@ -6,6 +6,9 @@ Best input: a face-cam take (phone in front of the face, face filling the frame,
 """
 from __future__ import annotations
 
+import os
+import shutil
+import tempfile
 import urllib.request
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -17,6 +20,7 @@ from .. import quat
 from ..process.filters import lowpass
 
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
+MODEL_DOWNLOAD_TIMEOUT_S = 60.0
 
 
 def model_path() -> Path:
@@ -26,7 +30,24 @@ def model_path() -> Path:
     cache = Path.home() / ".cache" / "video2mocap" / "face_landmarker.task"
     if not cache.exists():
         cache.parent.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(MODEL_URL, cache)
+        tmp_path: Path | None = None
+        try:
+            with (
+                urllib.request.urlopen(MODEL_URL, timeout=MODEL_DOWNLOAD_TIMEOUT_S) as resp,
+                tempfile.NamedTemporaryFile(
+                    dir=cache.parent,
+                    prefix=f".{cache.name}.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as tmp_file,
+            ):
+                tmp_path = Path(tmp_file.name)
+                shutil.copyfileobj(resp, tmp_file)
+            os.replace(tmp_path, cache)
+            tmp_path = None
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
     return cache
 
 
@@ -53,9 +74,9 @@ class FaceTake:
     def load(cls, path: str | Path) -> FaceTake:
         import json
 
-        d = np.load(path, allow_pickle=False)
-        return cls(float(d["fps"]), [str(n) for n in d["names"]], d["curves"], d["head_rot"], d["valid"],
-                   json.loads(str(d["meta"])))
+        with np.load(path, allow_pickle=False) as d:
+            return cls(float(d["fps"]), [str(n) for n in d["names"]], d["curves"], d["head_rot"], d["valid"],
+                       json.loads(str(d["meta"])))
 
 
 def _apply_frame_rotation(rgb: np.ndarray, rotation_deg: int) -> np.ndarray:
@@ -164,24 +185,27 @@ def capture_face_from_track(run_dir: str | Path, person: int, crop_px: int = 384
     tmp = tdir / "face_crops.mp4"
     import av
 
-    with av.open(str(clip)) as src, av.open(str(tmp), "w") as dst:
-        s = src.streams.video[0]
-        out = dst.add_stream("libx264", rate=round(float(s.average_rate or 30)))
-        out.width = out.height = crop_px
-        out.pix_fmt = "yuv420p"
-        out.options = {"crf": "12"}
-        for i, fr in enumerate(src.decode(s)):
-            if i >= len(centre):
-                break
-            img = fr.to_image()
-            c, h = centre[i], size[i] / 2
-            box = (int(c[0] - h), int(c[1] - h), int(c[0] + h), int(c[1] + h))
-            crop = img.crop(box).resize((crop_px, crop_px), Image.BICUBIC) if z[i, 0] > 0 else \
-                Image.new("RGB", (crop_px, crop_px))
-            for p in out.encode(av.VideoFrame.from_image(crop)):
+    try:
+        with av.open(str(clip)) as src, av.open(str(tmp), "w") as dst:
+            s = src.streams.video[0]
+            out = dst.add_stream("libx264", rate=round(float(s.average_rate or 30)))
+            out.width = out.height = crop_px
+            out.pix_fmt = "yuv420p"
+            out.options = {"crf": "12"}
+            for i, fr in enumerate(src.decode(s)):
+                if i >= len(centre):
+                    break
+                img = fr.to_image()
+                c, h = centre[i], size[i] / 2
+                box = (int(c[0] - h), int(c[1] - h), int(c[0] + h), int(c[1] + h))
+                crop = img.crop(box).resize((crop_px, crop_px), Image.BICUBIC) if z[i, 0] > 0 else \
+                    Image.new("RGB", (crop_px, crop_px))
+                for p in out.encode(av.VideoFrame.from_image(crop)):
+                    dst.mux(p)
+            for p in out.encode():
                 dst.mux(p)
-        for p in out.encode():
-            dst.mux(p)
-    take = capture_face(tmp, **kw)
+        take = capture_face(tmp, **kw)
+    finally:
+        tmp.unlink(missing_ok=True)
     take.meta.update({"from_track": tr["dir"], "crop_px": crop_px})
     return take
