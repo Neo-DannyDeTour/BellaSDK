@@ -34,14 +34,6 @@
       "objects": 1,
       "reason": "Pre-existing: active runtime object retained after teardown."
     },
-    "res://interactables/burnable_obstacle.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active runtime object retained after teardown."
-    },
-    "res://interactables/poker_projectile.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active timer/tween object outlives settle frames."
-    },
     "res://interactables/portal.tscn": {
       "objects": 1,
       "reason": "Pre-existing: active runtime object occasionally outlives settle frames."

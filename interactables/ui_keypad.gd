@@ -22,6 +22,9 @@ var is_locked_out: bool = false
 ## Tracks whether the latest entry came from direct digit typing rather than focus navigation.
 var _direct_typing_active: bool = false
 
+## One-shot timer resetting display feedback and lockout after validation.
+var _reset_timer: Timer = null
+
 ## Reference to the UI LineEdit for displaying the code.
 @onready var line_edit: LineEdit = $VBoxContainer/LineEdit
 
@@ -50,6 +53,13 @@ func _ready() -> void:
 
 	print("UIKeypad: Button signals connected successfully.")
 	display_updated.emit()
+
+
+## Stops pending reset timers and clears lockout state when leaving the scene tree.
+func _exit_tree() -> void:
+	if is_instance_valid(_reset_timer):
+		_reset_timer.stop()
+	is_locked_out = false
 
 
 ## Focuses the default primary button on the keypad grid and requests a redraw.
@@ -203,7 +213,8 @@ func _on_button_pressed(button_name: String) -> void:
 	if button_name.is_valid_int():
 		if entered_code.length() < 4:
 			entered_code += button_name
-			line_edit.text = entered_code
+			if is_instance_valid(line_edit):
+				line_edit.text = entered_code
 			print("UIKeypad: Current code updated to -> ", entered_code)
 			display_updated.emit()
 
@@ -233,22 +244,47 @@ func display_result(is_correct: bool) -> void:
 	print("UIKeypad: Displaying validation result -> ", is_correct)
 	is_locked_out = true
 
-	if is_correct:
-		line_edit.add_theme_color_override("font_color", Color.GREEN)
-		line_edit.text = "CORRECT"
-	else:
-		line_edit.add_theme_color_override("font_color", Color.RED)
-		line_edit.text = "INCORRECT"
+	if is_instance_valid(line_edit):
+		if is_correct:
+			line_edit.add_theme_color_override("font_color", Color.GREEN)
+			line_edit.text = "CORRECT"
+		else:
+			line_edit.add_theme_color_override("font_color", Color.RED)
+			line_edit.text = "INCORRECT"
 
 	display_updated.emit()
-	get_tree().create_timer(1.5).timeout.connect(_reset_display)
+	if is_inside_tree() and not is_queued_for_deletion():
+		var timer: Timer = _ensure_reset_timer()
+		timer.start(1.5)
+
+
+## Lazily creates and attaches the one-shot child [Timer] used to reset validation display.
+func _ensure_reset_timer() -> Timer:
+	if not is_instance_valid(_reset_timer):
+		_reset_timer = Timer.new()
+		_reset_timer.name = "ResetTimer"
+		_reset_timer.one_shot = true
+		_reset_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_reset_timer)
+		Utilities.safe_connect(_reset_timer.timeout, _on_reset_timer_timeout)
+	return _reset_timer
+
+
+## Resets the keypad display when [member _reset_timer] expires while still in the scene tree.
+func _on_reset_timer_timeout() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	_reset_display()
 
 
 ## Clears active text and unlocks the keypad for subsequent entries.
 func _reset_display() -> void:
 	print("UIKeypad: Resetting display state.")
+	if is_instance_valid(_reset_timer):
+		_reset_timer.stop()
 	entered_code = ""
-	line_edit.text = ""
-	line_edit.remove_theme_color_override("font_color")
+	if is_instance_valid(line_edit):
+		line_edit.text = ""
+		line_edit.remove_theme_color_override("font_color")
 	is_locked_out = false
 	display_updated.emit()
