@@ -286,15 +286,12 @@ func test_imp_autonomous_stack_slam_without_coordinator() -> void:
 	_test_root.add_child(ally2)
 
 	var player: CharacterBody3D = _create_mock_player(Vector3(0.0, 0.0, -18.0))
-	imp.target = player
-	ally1.target = player
-	ally2.target = player
-	imp._set_state(EnemyImp.ImpState.CHASE)
-	ally1._set_state(EnemyImp.ImpState.CHASE)
-	ally2._set_state(EnemyImp.ImpState.CHASE)
-	imp.set_physics_process(true)
-	ally1.set_physics_process(true)
-	ally2.set_physics_process(true)
+	for actor: EnemyImp in [imp, ally1, ally2]:
+		actor.target = player
+		actor._can_attack = false
+		actor._leap_cooldown_timer = 10.0
+		actor._set_state(EnemyImp.ImpState.CHASE)
+		actor.set_physics_process(true)
 
 	await wait_physics_frames(3)
 	var triggered: bool = imp.try_autonomous_stack_slam(true)
