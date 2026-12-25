@@ -2,10 +2,12 @@
 class_name TestUIFocusManager
 extends GutTest
 
+const ACCESSIBILITY_PANEL_SCENE: PackedScene = preload("res://ui/accessibility_panel.tscn")
 const CONTROLS_PANEL_SCENE: PackedScene = preload("res://ui/controls_panel.tscn")
 const HORROR_BUTTON_SCENE: PackedScene = preload("res://ui/HorrorButton.tscn")
 const MACHINE_LOCK_SCENE: PackedScene = preload("res://ui/machine_lock_ui.tscn")
 const MAIN_THEME: Theme = preload("res://ui/main_theme.tres")
+const VIDEO_OPTIONS_SCENE: PackedScene = preload("res://ui/video_options_panel.tscn")
 
 
 ## Cleans focus history before each test to keep cases isolated.
@@ -261,3 +263,221 @@ func test_hidden_line_edit_does_not_block_gamepad_modality() -> void:
 		"Hidden LineEdit must not block gamepad modality transitions."
 	)
 	edit.release_focus()
+
+
+## Verifies reveal_and_focus activates multi-level ancestor TabContainers and focuses target.
+func test_reveal_and_focus_switches_nested_tab_containers() -> void:
+	var outer_tabs: TabContainer = TabContainer.new()
+	var outer_page_0: VBoxContainer = VBoxContainer.new()
+	outer_page_0.name = "Outer0"
+	var outer_page_0_btn: Button = Button.new()
+	outer_page_0.add_child(outer_page_0_btn)
+
+	var outer_page_1: VBoxContainer = VBoxContainer.new()
+	outer_page_1.name = "Outer1"
+	var inner_tabs: TabContainer = TabContainer.new()
+	var inner_page_0: VBoxContainer = VBoxContainer.new()
+	inner_page_0.name = "Inner0"
+	var inner_page_0_btn: Button = Button.new()
+	inner_page_0.add_child(inner_page_0_btn)
+
+	var inner_page_1: VBoxContainer = VBoxContainer.new()
+	inner_page_1.name = "Inner1"
+	var target_btn: Button = Button.new()
+	inner_page_1.add_child(target_btn)
+
+	inner_tabs.add_child(inner_page_0)
+	inner_tabs.add_child(inner_page_1)
+	outer_page_1.add_child(inner_tabs)
+
+	outer_tabs.add_child(outer_page_0)
+	outer_tabs.add_child(outer_page_1)
+	add_child_autofree(outer_tabs)
+
+	outer_tabs.current_tab = 0
+	inner_tabs.current_tab = 0
+	UIFocusManager.bind_tab_container_focus(outer_tabs)
+	UIFocusManager.bind_tab_container_focus(inner_tabs)
+
+	var revealed: bool = UIFocusManager.reveal_and_focus(target_btn)
+	assert_true(revealed, "reveal_and_focus must return true when target is focused.")
+	assert_eq(
+		outer_tabs.current_tab, 1, "Outer TabContainer must switch to target's ancestor page."
+	)
+	assert_eq(inner_tabs.current_tab, 1, "Inner TabContainer must switch to target's page.")
+	assert_true(target_btn.is_visible_in_tree(), "Target control must be visible in tree.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		target_btn,
+		"Viewport focus owner must equal the revealed target control."
+	)
+
+
+## Verifies reveal_and_focus falls back to focus_first_valid when target is disabled or FOCUS_NONE.
+func test_reveal_and_focus_falls_back_when_target_non_focusable() -> void:
+	var tabs: TabContainer = TabContainer.new()
+	var page_0: VBoxContainer = VBoxContainer.new()
+	page_0.name = "Page0"
+	var page_0_btn: Button = Button.new()
+	page_0.add_child(page_0_btn)
+
+	var page_1: VBoxContainer = VBoxContainer.new()
+	page_1.name = "Page1"
+	var valid_fallback_btn: Button = Button.new()
+	var disabled_target: Button = Button.new()
+	disabled_target.disabled = true
+	var non_focus_target: Button = Button.new()
+	non_focus_target.focus_mode = Control.FOCUS_NONE
+	page_1.add_child(valid_fallback_btn)
+	page_1.add_child(disabled_target)
+	page_1.add_child(non_focus_target)
+
+	tabs.add_child(page_0)
+	tabs.add_child(page_1)
+	add_child_autofree(tabs)
+	tabs.current_tab = 0
+
+	var focused_disabled: bool = UIFocusManager.reveal_and_focus(disabled_target)
+	assert_true(focused_disabled, "Fallback focus must succeed for disabled target.")
+	assert_eq(tabs.current_tab, 1, "TabContainer must still switch to the disabled target's page.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		valid_fallback_btn,
+		"Disabled target must fall back to the first valid control in the active tab page."
+	)
+
+	tabs.current_tab = 0
+	page_0_btn.grab_focus()
+	var focused_non_focus: bool = UIFocusManager.reveal_and_focus(non_focus_target)
+	assert_true(focused_non_focus, "Fallback focus must succeed for FOCUS_NONE target.")
+	assert_eq(tabs.current_tab, 1, "TabContainer must switch to the FOCUS_NONE target's page.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		valid_fallback_btn,
+		"FOCUS_NONE target must fall back to the first valid control in the active tab page."
+	)
+
+
+## Verifies bind_tab_container_focus keeps tab bar focus, handles Down/Accept, and recovers focus.
+func test_bind_tab_container_focus_routing_and_recovery() -> void:
+	var tabs: TabContainer = TabContainer.new()
+	var page_0: VBoxContainer = VBoxContainer.new()
+	page_0.name = "Page0"
+	var btn_0: Button = Button.new()
+	page_0.add_child(btn_0)
+
+	var page_1: VBoxContainer = VBoxContainer.new()
+	page_1.name = "Page1"
+	var btn_1: Button = Button.new()
+	page_1.add_child(btn_1)
+
+	tabs.add_child(page_0)
+	tabs.add_child(page_1)
+	add_child_autofree(tabs)
+	tabs.current_tab = 0
+
+	# Binding twice must be idempotent without duplicate connections.
+	UIFocusManager.bind_tab_container_focus(tabs)
+	UIFocusManager.bind_tab_container_focus(tabs)
+	assert_eq(
+		tabs.tab_changed.get_connections().size(),
+		1,
+		"bind_tab_container_focus must not create duplicate tab_changed connections."
+	)
+
+	var tab_bar: TabBar = tabs.get_tab_bar()
+	assert_not_null(tab_bar)
+	tab_bar.grab_focus()
+	assert_eq(get_viewport().gui_get_focus_owner(), tab_bar)
+
+	# Switching tabs while tab_bar owns focus must keep focus on tab_bar.
+	tabs.current_tab = 1
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		tab_bar,
+		"Switching sub-tabs while tab bar is focused must preserve tab bar focus."
+	)
+
+	# Pressing ui_down on tab_bar must enter the active page's first valid control.
+	var down_ev: InputEventAction = InputEventAction.new()
+	down_ev.action = &"ui_down"
+	down_ev.pressed = true
+	tab_bar.gui_input.emit(down_ev)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		btn_1,
+		"Pressing ui_down on TabBar must move focus into the active tab page."
+	)
+
+	# Pressing ui_accept on tab_bar must also enter the active page's first valid control.
+	tab_bar.grab_focus()
+	var accept_ev: InputEventAction = InputEventAction.new()
+	accept_ev.action = &"ui_accept"
+	accept_ev.pressed = true
+	tab_bar.gui_input.emit(accept_ev)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		btn_1,
+		"Pressing ui_accept on TabBar must move focus into the active tab page."
+	)
+
+	# Switching sub-tabs while focus is inside the old page must recover focus to the new page.
+	tabs.current_tab = 0
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		btn_0,
+		"Switching sub-tabs while focus is inside a hidden page must focus the new page."
+	)
+
+	# Switching sub-tabs programmatically while focus is null must focus the new page.
+	btn_0.release_focus()
+	assert_null(get_viewport().gui_get_focus_owner())
+	tabs.current_tab = 1
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		btn_1,
+		"Switching sub-tabs with null focus must focus the first valid control in the new page."
+	)
+
+
+## Verifies VideoOptions and AccessibilityPanel open on sub-tab index 0 with valid initial focus.
+func test_video_and_accessibility_panels_open_on_first_sub_tab() -> void:
+	var video_panel: VideoOptions = VIDEO_OPTIONS_SCENE.instantiate() as VideoOptions
+	add_child_autofree(video_panel)
+	var video_tabs: TabContainer = (
+		video_panel.find_child("SettingsTabs", true, false) as TabContainer
+	)
+	assert_not_null(video_tabs)
+	assert_eq(video_tabs.current_tab, 0, "VideoOptions must default to sub-tab index 0.")
+	assert_eq(
+		video_tabs.get_current_tab_control().name,
+		&"DisplaySection",
+		"VideoOptions tab 0 must be DisplaySection."
+	)
+	var video_focused: Control = UIFocusManager.focus_first_valid(video_panel)
+	assert_not_null(video_focused, "VideoOptions must focus a valid control on sub-tab 0.")
+	assert_true(
+		video_tabs.get_current_tab_control().is_ancestor_of(video_focused),
+		"Initial VideoOptions focus must reside inside DisplaySection."
+	)
+
+	var access_panel: AccessibilityPanel = (
+		ACCESSIBILITY_PANEL_SCENE.instantiate() as AccessibilityPanel
+	)
+	add_child_autofree(access_panel)
+	var access_tabs: TabContainer = (
+		access_panel.find_child("SettingsTabs", true, false) as TabContainer
+	)
+	assert_not_null(access_tabs)
+	assert_eq(access_tabs.current_tab, 0, "AccessibilityPanel must default to sub-tab index 0.")
+	assert_eq(
+		access_tabs.get_current_tab_control().name,
+		&"Vision & Contrast",
+		"AccessibilityPanel tab 0 must be Vision & Contrast."
+	)
+	var access_focused: Control = UIFocusManager.focus_first_valid(access_panel)
+	assert_not_null(access_focused, "AccessibilityPanel must focus a valid control on sub-tab 0.")
+	assert_true(
+		access_tabs.get_current_tab_control().is_ancestor_of(access_focused),
+		"Initial AccessibilityPanel focus must reside inside Vision & Contrast."
+	)

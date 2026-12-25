@@ -367,7 +367,7 @@ func _on_interact_component_interacted(player_body: CharacterBody3D = null) -> v
 			var added: bool = existing_throwable.add_grenade(current_ammo)
 			if added:
 				print(weapon_tag, ": Consuming world pickup into existing inventory stack.")
-				if is_instance_valid(Events) and Events.has_signal("weapon_tag_displayed"):
+				if is_instance_valid(Events):
 					Events.weapon_tag_displayed.emit(weapon_tag)
 				queue_free()
 		else:

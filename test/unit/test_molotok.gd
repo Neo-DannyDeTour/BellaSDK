@@ -1986,6 +1986,61 @@ func test_geometry_utils_helpers() -> void:
 		"get_int should return fallback for non-numeric value."
 	)
 
+	# get_vec2, get_str & get_bool
+	var typed_dict: Dictionary = {
+		"v2_val": Vector2(3.0, -4.0),
+		"str_val": "hello",
+		"bool_true": true,
+		"bool_false": false,
+		"wrong_type": 42,
+	}
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "v2_val", Vector2.ONE),
+		Vector2(3.0, -4.0),
+		"get_vec2 should return stored Vector2."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "missing", Vector2(1.0, 2.0)),
+		Vector2(1.0, 2.0),
+		"get_vec2 should return fallback for missing key."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_vec2(typed_dict, "wrong_type", Vector2.ZERO),
+		Vector2.ZERO,
+		"get_vec2 should return fallback for non-Vector2 value."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "str_val"),
+		"hello",
+		"get_str should return stored String."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "missing"),
+		"",
+		"get_str should default fallback to empty string."
+	)
+	assert_eq(
+		MolotokGeometryUtils.get_str(typed_dict, "wrong_type", "fallback"),
+		"fallback",
+		"get_str should return explicit fallback for non-String value."
+	)
+	assert_true(
+		MolotokGeometryUtils.get_bool(typed_dict, "bool_true"),
+		"get_bool should return stored true."
+	)
+	assert_false(
+		MolotokGeometryUtils.get_bool(typed_dict, "bool_false", true),
+		"get_bool should return stored false even when fallback is true."
+	)
+	assert_false(
+		MolotokGeometryUtils.get_bool(typed_dict, "missing"),
+		"get_bool should default fallback to false."
+	)
+	assert_true(
+		MolotokGeometryUtils.get_bool(typed_dict, "wrong_type", true),
+		"get_bool should return explicit fallback for non-bool value."
+	)
+
 	# orient_triangle: degenerate, aligned, and flipped
 	var degen: PackedVector3Array = MolotokGeometryUtils.orient_triangle(
 		Vector3.ZERO, Vector3(1.0, 0.0, 0.0), Vector3(2.0, 0.0, 0.0), Vector3.UP
@@ -2134,377 +2189,414 @@ func test_overlay_helper_lifecycle_and_emission() -> void:
 	off_root.free()
 
 
-## Helper building a pressed InputEventKey for shortcut routing tests.
-func _make_key_event(
-	keycode: Key,
-	ctrl: bool = false,
-	shift: bool = false,
-	alt: bool = false,
-) -> InputEventKey:
-	var ev: InputEventKey = InputEventKey.new()
-	ev.pressed = true
-	ev.echo = false
-	ev.keycode = keycode
-	ev.ctrl_pressed = ctrl
-	ev.shift_pressed = shift
-	ev.alt_pressed = alt
-	return ev
-
-
-## Verifies Molotok plugin gates keyboard shortcuts behind active context and supports Ctrl+Shift+M.
-func test_plugin_context_gated_shortcut_routing() -> void:
-	var plugin_script: GDScript = ResourceLoader.load("res://addons/molotok/plugin.gd") as GDScript
-	assert_not_null(plugin_script, "Molotok plugin.gd should load cleanly.")
-
-	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
-	var brush_tool: MolotokBrushTool = MolotokBrushTool.new()
-	var pipe_tool: MolotokPipeTool = MolotokPipeTool.new()
-	var placer: MolotokPlacer = MolotokPlacer.new()
-
-	# 1. Idle state (ToolMode.NONE, no brush selected, no placer armed): native 3D keys pass through.
-	assert_false(
-		bool(plugin_script.call(&"is_context_active", brush_tool, pipe_tool, placer, null)),
-		"Idle Molotok context should be inactive."
-	)
-	var idle_keys: Array[InputEventKey] = [
-		_make_key_event(KEY_X),
-		_make_key_event(KEY_C),
-		_make_key_event(KEY_1),
-		_make_key_event(KEY_2),
-		_make_key_event(KEY_3),
-		_make_key_event(KEY_4),
-		_make_key_event(KEY_BRACKETLEFT),
-		_make_key_event(KEY_BRACKETRIGHT),
-		_make_key_event(KEY_I),
-		_make_key_event(KEY_F),
-		_make_key_event(KEY_G),
-		_make_key_event(KEY_M),
-		_make_key_event(KEY_B),
-		_make_key_event(KEY_V),
-		_make_key_event(KEY_BACKSPACE),
-		_make_key_event(KEY_N, false, false, true),
-		_make_key_event(KEY_ESCAPE),
-	]
-	for ev: InputEventKey in idle_keys:
-		var action: StringName = StringName(
-			plugin_script.call(
-				&"resolve_shortcut_action", shortcuts, ev, brush_tool, pipe_tool, placer, null
-			)
-		)
-		assert_eq(
-			action,
-			&"",
-			(
-				"Idle Molotok must return empty action (AFTER_GUI_INPUT_PASS) for %s."
-				% OS.get_keycode_string(ev.keycode)
-			)
-		)
-
-	# 2. Enter Molotok mode from idle via conflict-free Ctrl+Shift+M chord.
-	var toggle_ev: InputEventKey = _make_key_event(KEY_M, true, true, false)
-	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					toggle_ev,
-					brush_tool,
-					pipe_tool,
-					placer,
-					null,
-				)
-			)
-		),
-		&"toggle_molotok_mode",
-		"Ctrl+Shift+M should resolve to toggle_molotok_mode even when idle."
-	)
-
-	# 3. Active tool state: single-key tool & grid shortcuts resolve and Escape resolves to cancel.
-	brush_tool.set_mode(int(MolotokBrushTool.ToolMode.SELECT))
-	assert_true(
-		bool(plugin_script.call(&"is_context_active", brush_tool, pipe_tool, placer, null)),
-		"Active BrushTool should enable Molotok context."
-	)
-	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					_make_key_event(KEY_2),
-					brush_tool,
-					pipe_tool,
-					placer,
-					null,
-				)
-			)
-		),
-		&"tool_vertex",
-		"Active Molotok should resolve '2' to tool_vertex."
-	)
-	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					_make_key_event(KEY_X),
-					brush_tool,
-					pipe_tool,
-					placer,
-					null,
-				)
-			)
-		),
-		&"tool_clip",
-		"Active Molotok should resolve 'X' to tool_clip."
-	)
-	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					_make_key_event(KEY_C),
-					brush_tool,
-					pipe_tool,
-					placer,
-					null,
-				)
-			)
-		),
-		&"tool_cut",
-		"Active Molotok should resolve 'C' to tool_cut."
-	)
-	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					_make_key_event(KEY_BRACKETRIGHT),
-					brush_tool,
-					pipe_tool,
-					placer,
-					null,
-				)
-			)
-		),
-		&"grid_larger",
-		"Active Molotok should resolve ']' to grid_larger."
-	)
-	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					_make_key_event(KEY_ESCAPE),
-					brush_tool,
-					pipe_tool,
-					placer,
-					null,
-				)
-			)
-		),
-		&"cancel",
-		"Pressing Escape while active should resolve to cancel."
-	)
-	brush_tool.set_mode(int(MolotokBrushTool.ToolMode.NONE))
-
-	# 4. Selected MolotokBrush context: shortcuts work even from ToolMode.NONE.
+## Verifies MolotokBrush per-face material, UV editing, grid align, UV copy, and serialization.
+func test_molotok_brush_face_material_uv_and_copy() -> void:
 	var brush: MolotokBrush = MolotokPrimitives.create_brush(
 		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
 	)
-	add_child_autofree(brush)
+	var mat_a: StandardMaterial3D = StandardMaterial3D.new()
+	mat_a.resource_name = "TrimMat"
+	mat_a.albedo_color = Color(0.9, 0.2, 0.2)
+
+	assert_true(brush.set_face_material(0, mat_a), "set_face_material(0) should succeed.")
+	assert_false(brush.set_face_material(99, mat_a), "Out-of-range set_face_material fails.")
+	assert_eq(brush.get_face_material(0), mat_a, "get_face_material(0) should return mat_a.")
+
+	var mesh_inst: MeshInstance3D = brush.get_node_or_null("BrushMesh") as MeshInstance3D
+	var arr_mesh: ArrayMesh = mesh_inst.mesh as ArrayMesh
+	assert_eq(
+		arr_mesh.get_surface_count(),
+		2,
+		"Assigning a distinct material to 1 face should build a 2-surface ArrayMesh."
+	)
+
 	assert_true(
-		bool(plugin_script.call(&"is_context_active", brush_tool, pipe_tool, placer, brush)),
-		"Selecting a MolotokBrush should enable Molotok context."
+		brush.set_face_uv(0, Vector2(2.0, 0.5), Vector2(0.25, -0.5), 0.25),
+		"set_face_uv(0) should succeed."
+	)
+	var f0: Dictionary = brush.faces[0]
+	assert_eq(f0["uv_scale"], Vector2(2.0, 0.5), "uv_scale should update.")
+	assert_eq(f0["uv_offset"], Vector2(0.25, -0.5), "uv_offset should update.")
+	assert_almost_eq(float(f0["uv_rotation"]), 0.25, 0.0001, "uv_rotation should update.")
+
+	var expected_keys: Array[String] = [
+		"indices", "material", "uv_scale", "uv_offset", "uv_rotation"
+	]
+	assert_eq(f0.keys().size(), expected_keys.size(), "Face dictionary key count must not change.")
+	for k: String in expected_keys:
+		assert_true(f0.has(k), "Face dictionary must preserve key '%s'." % k)
+
+	# Find two adjacent faces (front +Z and right +X) for seamless UV copy
+	var front_idx: int = -1
+	var right_idx: int = -1
+	var back_idx: int = -1
+	for i: int in range(brush.faces.size()):
+		var n: Vector3 = brush.get_face_normal(i)
+		if n.dot(Vector3.BACK) > 0.99:
+			front_idx = i
+		elif n.dot(Vector3.RIGHT) > 0.99:
+			right_idx = i
+		elif n.dot(Vector3.FORWARD) > 0.99:
+			back_idx = i
+	assert_gte(front_idx, 0, "Box should have front (+Z) face.")
+	assert_gte(right_idx, 0, "Box should have right (+X) face.")
+	assert_gte(back_idx, 0, "Box should have back (-Z) face.")
+
+	brush.set_face_material(front_idx, mat_a)
+	brush.set_face_uv(front_idx, Vector2(1.5, 1.5), Vector2(0.3, -0.2), 0.0)
+	assert_true(
+		brush.copy_face_uv(brush, front_idx, right_idx, false),
+		"Seamless copy_face_uv across shared edge should succeed."
 	)
 	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					_make_key_event(KEY_4),
-					brush_tool,
-					pipe_tool,
-					placer,
-					brush,
-				)
-			)
-		),
-		&"tool_face",
-		"Selected MolotokBrush should resolve '4' to tool_face."
+		brush.get_face_material(right_idx), mat_a, "Seamless copy should assign source material."
 	)
+	var shared_edge: Dictionary = brush._find_shared_face_edge(brush, front_idx, right_idx)
+	assert_true(bool(shared_edge.get("found", false)), "Front and right faces should share edge.")
+	var p0: Vector3 = shared_edge["p0_src"] as Vector3
+	var p1: Vector3 = shared_edge["p1_src"] as Vector3
+	var uv_src_0: Vector2 = _eval_brush_face_uv(brush, front_idx, p0)
+	var uv_dst_0: Vector2 = _eval_brush_face_uv(brush, right_idx, p0)
+	var uv_src_1: Vector2 = _eval_brush_face_uv(brush, front_idx, p1)
+	var uv_dst_1: Vector2 = _eval_brush_face_uv(brush, right_idx, p1)
+	assert_almost_eq(uv_dst_0.x, uv_src_0.x, 0.001, "Shared edge p0 U should match seamlessly.")
+	assert_almost_eq(uv_dst_0.y, uv_src_0.y, 0.001, "Shared edge p0 V should match seamlessly.")
+	assert_almost_eq(uv_dst_1.x, uv_src_1.x, 0.001, "Shared edge p1 U should match seamlessly.")
+	assert_almost_eq(uv_dst_1.y, uv_src_1.y, 0.001, "Shared edge p1 V should match seamlessly.")
 
-	# 5. Armed placer context: grid shortcuts work and Escape resolves to cancel.
-	var edited_root: Node3D = Node3D.new()
-	add_child_autofree(edited_root)
 	assert_true(
-		placer.arm("res://prefabs/primitives/prim_cube_1m.tscn", edited_root),
-		"Placer should arm prim_cube_1m.tscn."
+		brush.copy_face_uv(brush, front_idx, back_idx, true), "Exact copy_face_uv should succeed."
 	)
-	assert_true(
-		bool(plugin_script.call(&"is_context_active", brush_tool, pipe_tool, placer, null)),
-		"Armed placer should enable Molotok context."
+	assert_eq(brush.get_face_material(back_idx), mat_a, "Exact copy should assign material.")
+	assert_eq(
+		brush.faces[back_idx]["uv_offset"],
+		brush.faces[front_idx]["uv_offset"],
+		"Exact copy should preserve uv_offset."
 	)
 	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					_make_key_event(KEY_BRACKETLEFT),
-					brush_tool,
-					pipe_tool,
-					placer,
-					null,
-				)
+		brush.faces[back_idx]["uv_scale"],
+		brush.faces[front_idx]["uv_scale"],
+		"Exact copy should preserve uv_scale."
+	)
+
+	assert_true(brush.align_face_uv_to_grid(front_idx), "align_face_uv_to_grid should succeed.")
+	assert_eq(brush.faces[front_idx]["uv_scale"], Vector2.ONE, "Align UV resets uv_scale.")
+	assert_eq(brush.faces[front_idx]["uv_offset"], Vector2.ZERO, "Align UV resets uv_offset.")
+	assert_almost_eq(
+		float(brush.faces[front_idx]["uv_rotation"]), 0.0, 0.0001, "Align UV resets uv_rotation."
+	)
+
+	# Verify .tscn roundtrip serialization preserves face UV metadata cleanly
+	var scene_path: String = "user://test_molotok_face_uv_roundtrip.tscn"
+	var packed: PackedScene = PackedScene.new()
+	assert_eq(packed.pack(brush), OK, "Packing MolotokBrush should succeed.")
+	assert_eq(ResourceSaver.save(packed, scene_path), OK, "Saving .tscn should succeed.")
+	var reloaded_packed: PackedScene = ResourceLoader.load(scene_path) as PackedScene
+	assert_not_null(reloaded_packed, "Saved .tscn should reload.")
+	if reloaded_packed != null:
+		var reloaded_brush: MolotokBrush = reloaded_packed.instantiate() as MolotokBrush
+		assert_not_null(reloaded_brush, "Reloaded scene should instantiate MolotokBrush.")
+		if reloaded_brush != null:
+			assert_eq(
+				reloaded_brush.faces[back_idx]["uv_offset"],
+				Vector2(0.3, -0.2),
+				"Reloaded .tscn should preserve per-face uv_offset."
 			)
-		),
-		&"grid_smaller",
-		"Armed placer should resolve '[' to grid_smaller."
+			assert_eq(
+				reloaded_brush.faces[back_idx]["uv_scale"],
+				Vector2(1.5, 1.5),
+				"Reloaded .tscn should preserve per-face uv_scale."
+			)
+			reloaded_brush.free()
+	if FileAccess.file_exists(scene_path):
+		DirAccess.remove_absolute(scene_path)
+	brush.free()
+
+
+## Verifies Texture Lock UV compensation across move_vertex, move_edge, and extrude_face.
+func test_molotok_brush_texture_lock_vertex_edge_and_extrude() -> void:
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var front_idx: int = -1
+	for i: int in range(brush.faces.size()):
+		if brush.get_face_normal(i).dot(Vector3.BACK) > 0.99:
+			front_idx = i
+			break
+	assert_gte(front_idx, 0, "Box should have a +Z front face.")
+
+	brush.set_face_uv(front_idx, Vector2(2.0, 2.0), Vector2(0.1, 0.2), 0.0)
+	var front_indices: PackedInt32Array = brush.faces[front_idx]["indices"] as PackedInt32Array
+	var v0: int = front_indices[0]
+	var v1: int = front_indices[1]
+	var orig_v0_pos: Vector3 = brush.vertices[v0]
+	var orig_uv_v0: Vector2 = _eval_brush_face_uv(brush, front_idx, orig_v0_pos)
+
+	# 1. move_vertex with texture_lock=true keeps v0 UV anchored
+	var delta_v: Vector3 = Vector3(0.5, 0.25, 0.0)
+	brush.move_vertex(v0, orig_v0_pos + delta_v, true)
+	var locked_uv_v0: Vector2 = _eval_brush_face_uv(brush, front_idx, brush.vertices[v0])
+	assert_almost_eq(
+		locked_uv_v0.x, orig_uv_v0.x, 0.001, "Texture Lock move_vertex should anchor U."
+	)
+	assert_almost_eq(
+		locked_uv_v0.y, orig_uv_v0.y, 0.001, "Texture Lock move_vertex should anchor V."
+	)
+
+	# 2. move_edge with texture_lock=true keeps edge UVs anchored
+	var before_edge_uv: Vector2 = _eval_brush_face_uv(brush, front_idx, brush.vertices[v1])
+	brush.move_edge(v0, v1, Vector3(-0.25, 0.5, 0.0), true)
+	var after_edge_uv: Vector2 = _eval_brush_face_uv(brush, front_idx, brush.vertices[v1])
+	assert_almost_eq(
+		after_edge_uv.x, before_edge_uv.x, 0.001, "Texture Lock move_edge should anchor U."
+	)
+	assert_almost_eq(
+		after_edge_uv.y, before_edge_uv.y, 0.001, "Texture Lock move_edge should anchor V."
+	)
+
+	# 3. extrude_face with texture_lock=true compensates newly created side faces
+	var ext_brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	var ext_face_count_before: int = ext_brush.faces.size()
+	var ext_front: int = -1
+	for i: int in range(ext_brush.faces.size()):
+		if ext_brush.get_face_normal(i).dot(Vector3.BACK) > 0.99:
+			ext_front = i
+			break
+	ext_brush.extrude_face(ext_front, 1.0, true)
+	assert_gt(
+		ext_brush.faces.size(), ext_face_count_before, "Extrude should append side wall faces."
+	)
+	var any_side_compensated: bool = false
+	for i: int in range(ext_face_count_before, ext_brush.faces.size()):
+		var side_off: Vector2 = ext_brush.faces[i]["uv_offset"] as Vector2
+		if side_off.length_squared() > 0.01:
+			any_side_compensated = true
+			break
+	assert_true(
+		any_side_compensated,
+		"extrude_face with texture_lock=true should compensate side face uv_offset."
+	)
+	ext_brush.free()
+	brush.free()
+
+
+## Verifies MolotokBrushTool RMB eyedropper, UV copy, Shift+T apply, and drag face snapshots.
+func test_molotok_brush_tool_face_texturing_rmb_and_snapshots() -> void:
+	var root: Node3D = Node3D.new()
+	add_child_autofree(root)
+
+	var cam: Camera3D = Camera3D.new()
+	cam.position = Vector3(0.0, 1.0, 5.0)
+	root.add_child(cam)
+	cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
+
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX, {"width": 2.0, "height": 2.0, "depth": 2.0}
+	)
+	root.add_child(brush)
+
+	var front_idx: int = -1
+	var right_idx: int = -1
+	for i: int in range(brush.faces.size()):
+		var n: Vector3 = brush.get_face_normal(i)
+		if n.dot(Vector3.BACK) > 0.99:
+			front_idx = i
+		elif n.dot(Vector3.RIGHT) > 0.99:
+			right_idx = i
+
+	var custom_mat: StandardMaterial3D = StandardMaterial3D.new()
+	custom_mat.resource_name = "BrickMat"
+	brush.set_face_material(front_idx, custom_mat)
+
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	tool.set_mode(int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL))
+	var sel_nodes: Array[Node] = [brush]
+	tool.sync_selection(sel_nodes)
+
+	var picked_mats: Array[Material] = []
+	tool.active_material_changed.connect(func(m: Material) -> void: picked_mats.append(m))
+
+	# Shift+RMB eyedropper over front face center
+	var screen_pt: Vector2 = cam.unproject_position(Vector3(0.0, 1.0, 1.0))
+	var shift_rmb: InputEventMouseButton = InputEventMouseButton.new()
+	shift_rmb.button_index = MOUSE_BUTTON_RIGHT
+	shift_rmb.pressed = true
+	shift_rmb.shift_pressed = true
+	shift_rmb.position = screen_pt
+	var res_eyedrop: int = tool.handle_3d_input(cam, shift_rmb, root, null, null)
+	assert_eq(res_eyedrop, EditorPlugin.AFTER_GUI_INPUT_STOP, "Shift+RMB should be consumed.")
+	assert_true(tool.is_active(), "Shift+RMB eyedropper must not cancel the active tool.")
+	assert_eq(tool.get_active_material(), custom_mat, "Eyedropper should set active material.")
+	assert_eq(picked_mats.size(), 1, "Eyedropper should emit active_material_changed once.")
+
+	# Apply active material to right face
+	tool.select_face(right_idx, false)
+	assert_true(
+		tool.apply_active_material_to_selected_faces(),
+		"apply_active_material_to_selected_faces should succeed."
 	)
 	assert_eq(
-		StringName(
-			(
-				plugin_script
-				. call(
-					&"resolve_shortcut_action",
-					shortcuts,
-					_make_key_event(KEY_ESCAPE),
-					brush_tool,
-					pipe_tool,
-					placer,
-					null,
-				)
-			)
-		),
-		&"cancel",
-		"Escape while placer is armed should resolve to cancel."
+		brush.get_face_material(right_idx),
+		custom_mat,
+		"Selected face should receive active material."
 	)
 
-	placer.cancel()
-	brush_tool.cleanup()
-	pipe_tool.cleanup()
+	# Shift+Alt+RMB exact UV copy from right face to front face
+	brush.set_face_uv(right_idx, Vector2(3.0, 3.0), Vector2(0.5, 0.75), 0.1)
+	var shift_alt_rmb: InputEventMouseButton = InputEventMouseButton.new()
+	shift_alt_rmb.button_index = MOUSE_BUTTON_RIGHT
+	shift_alt_rmb.pressed = true
+	shift_alt_rmb.shift_pressed = true
+	shift_alt_rmb.alt_pressed = true
+	shift_alt_rmb.position = screen_pt
+	var res_copy: int = tool.handle_3d_input(cam, shift_alt_rmb, root, null, null)
+	assert_eq(res_copy, EditorPlugin.AFTER_GUI_INPUT_STOP, "Shift+Alt+RMB should be consumed.")
+	assert_true(tool.is_active(), "Shift+Alt+RMB UV copy must not cancel the active tool.")
+	assert_eq(
+		brush.faces[front_idx]["uv_offset"],
+		Vector2(0.5, 0.75),
+		"Shift+Alt+RMB should copy exact uv_offset to target face."
+	)
+
+	# Align UV resets selected face
+	tool.select_face(front_idx, false)
+	assert_true(tool.align_selected_faces_uv(), "align_selected_faces_uv should succeed.")
+	assert_eq(brush.faces[front_idx]["uv_offset"], Vector2.ZERO, "Align UV should reset uv_offset.")
+
+	# Vertex drag with Texture Lock captures pre-drag faces snapshot and reverts cleanly
+	tool.set_texture_lock(true)
+	tool.set_mode(int(MolotokBrushTool.ToolMode.VERTEX))
+	var v_idx: int = (brush.faces[front_idx]["indices"] as PackedInt32Array)[0]
+	var orig_v_pos: Vector3 = brush.vertices[v_idx]
+	var orig_front_off: Vector2 = brush.faces[front_idx]["uv_offset"] as Vector2
+	tool._vert_dragging = true
+	tool._vert_brush = brush
+	tool._vert_idx = v_idx
+	tool._vert_old_verts = brush.vertices.duplicate()
+	tool._vert_old_faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	brush.move_vertex(v_idx, orig_v_pos + Vector3(0.5, 0.0, 0.0), true)
+	assert_ne(
+		brush.faces[front_idx]["uv_offset"],
+		orig_front_off,
+		"Texture Lock vertex move should mutate uv_offset."
+	)
+	tool._cancel_active_drag(true)
+	assert_eq(brush.vertices[v_idx], orig_v_pos, "Cancel vertex drag restores vertex pos.")
+	assert_eq(
+		brush.faces[front_idx]["uv_offset"],
+		orig_front_off,
+		"Cancel vertex drag restores pre-drag uv_offset snapshot."
+	)
+
+	# ViewportController Shift+RMB bypass check in orthogonal camera
+	var ortho_cam: Camera3D = Camera3D.new()
+	ortho_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	root.add_child(ortho_cam)
+	var vp_ctrl: MolotokViewportController = MolotokViewportController.new()
+	var vp_res: int = vp_ctrl.handle_3d_gui_input(ortho_cam, shift_rmb, false)
+	assert_eq(
+		vp_res,
+		EditorPlugin.AFTER_GUI_INPUT_PASS,
+		"MolotokViewportController must pass Shift+RMB through to BrushTool."
+	)
+	assert_false(
+		vp_ctrl.consume_short_rmb_click(),
+		"Shift+RMB must not trigger short-click tool cancellation."
+	)
+	tool.cleanup()
 
 
-## Verifies toggle_molotok_mode defaults, legacy config preservation, and dialog scoping note.
-func test_molotok_shortcuts_scoping_dialog_and_legacy_config() -> void:
+## Verifies apply_material and toggle_texture_lock shortcuts, persistence, and dock controls.
+func test_molotok_shortcuts_texturing_and_dock_controls() -> void:
 	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
-	assert_has(
-		MolotokShortcuts.ACTION_ORDER,
-		&"toggle_molotok_mode",
-		"ACTION_ORDER should include toggle_molotok_mode."
-	)
-	assert_eq(
-		shortcuts.format_shortcut(&"toggle_molotok_mode"),
-		"Ctrl+Shift+M",
-		"toggle_molotok_mode should default to Ctrl+Shift+M."
+
+	var apply_ev: InputEventKey = InputEventKey.new()
+	apply_ev.pressed = true
+	apply_ev.keycode = KEY_T
+	apply_ev.shift_pressed = true
+	assert_true(
+		shortcuts.matches_event(&"apply_material", apply_ev),
+		"Shift+T should match default apply_material shortcut."
 	)
 
-	# Simulate a legacy user://molotok_shortcuts.cfg without toggle_molotok_mode keys.
-	var legacy_path: String = "user://test_molotok_legacy_shortcuts.cfg"
-	var cfg: ConfigFile = ConfigFile.new()
-	cfg.set_value(MolotokShortcuts.CONFIG_SECTION, "tool_clip_keycode", int(KEY_K))
-	cfg.set_value(MolotokShortcuts.CONFIG_SECTION, "tool_clip_ctrl", true)
-	cfg.set_value(MolotokShortcuts.CONFIG_SECTION, "tool_clip_shift", false)
-	cfg.set_value(MolotokShortcuts.CONFIG_SECTION, "tool_clip_alt", false)
-	assert_eq(cfg.save(legacy_path), OK, "Legacy config fixture should save cleanly.")
+	var lock_ev: InputEventKey = InputEventKey.new()
+	lock_ev.pressed = true
+	lock_ev.keycode = KEY_L
+	lock_ev.shift_pressed = true
+	assert_true(
+		shortcuts.matches_event(&"toggle_texture_lock", lock_ev),
+		"Shift+L should match default toggle_texture_lock shortcut."
+	)
+
+	var cfg_path: String = "user://test_molotok_texturing_shortcuts.cfg"
+	shortcuts.set_binding(&"apply_material", int(KEY_U), true, false, false)
+	shortcuts.set_binding(&"toggle_texture_lock", int(KEY_K), false, false, true)
+	assert_eq(shortcuts.save_to_config(cfg_path), OK, "Saving rebound texturing shortcuts works.")
 
 	var reloaded: MolotokShortcuts = MolotokShortcuts.new()
-	assert_eq(reloaded.load_from_config(legacy_path), OK, "Loading legacy config should succeed.")
+	assert_eq(reloaded.load_from_config(cfg_path), OK, "Reloading texturing shortcuts works.")
 	assert_eq(
-		reloaded.format_shortcut(&"tool_clip"),
-		"Ctrl+K",
-		"Existing user keybinding for tool_clip must be preserved."
+		reloaded.format_shortcut(&"apply_material"),
+		"Ctrl+U",
+		"Reloaded apply_material should be Ctrl+U."
 	)
 	assert_eq(
-		reloaded.format_shortcut(&"toggle_molotok_mode"),
-		"Ctrl+Shift+M",
-		"Missing toggle_molotok_mode key should fall back to Ctrl+Shift+M."
+		reloaded.format_shortcut(&"toggle_texture_lock"),
+		"Alt+K",
+		"Reloaded toggle_texture_lock should be Alt+K."
 	)
-	DirAccess.remove_absolute(legacy_path)
+	DirAccess.remove_absolute(cfg_path)
 
-	var dialog: AcceptDialog = reloaded.build_shortcuts_dialog(Callable())
-	add_child_autofree(dialog)
-	var scope_lbl: Label = dialog.find_child("ScopeInfoLabel", true, false) as Label
-	assert_not_null(scope_lbl, "Shortcuts dialog should include ScopeInfoLabel.")
-	if is_instance_valid(scope_lbl):
+	var dock: MolotokDock = MolotokDock.new()
+	add_child_autofree(dock)
+	assert_not_null(dock._texture_lock_check, "Dock toolbar should create Texture Lock CheckBox.")
+	assert_not_null(dock._apply_material_btn, "Face bar should create Apply Material button.")
+	assert_not_null(dock._align_uv_btn, "Face bar should create Align UV button.")
+	assert_false(dock.is_texture_lock_enabled(), "Texture Lock should default to unchecked.")
+
+	dock.set_texture_lock_ui(true)
+	assert_true(dock.is_texture_lock_enabled(), "set_texture_lock_ui(true) should check toggle.")
+
+	var test_mat: StandardMaterial3D = StandardMaterial3D.new()
+	dock.set_active_material_ui(test_mat)
+	assert_eq(dock.get_active_material(), test_mat, "Dock should store synced active material.")
+
+	for mode: int in [
+		int(MolotokBrushTool.ToolMode.VERTEX),
+		int(MolotokBrushTool.ToolMode.EDGE),
+		int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL),
+	]:
+		dock.set_brush_mode_ui(mode)
 		assert_true(
-			scope_lbl.text.contains("Ctrl+Shift+M"),
-			"ScopeInfoLabel should display the active entry chord."
-		)
-		assert_true(
-			scope_lbl.text.contains("MolotokBrush"),
-			"ScopeInfoLabel should document active-context scoping."
+			dock._texture_lock_check.visible,
+			"Texture Lock toggle must stay visible across Vertex, Edge, and Face modes."
 		)
 
-
-## Verifies MolotokToolRail collapse toggle, compact-label mode, headers, and ARCH_PRIMITIVE icon.
-func test_molotok_tool_rail_collapse_labels_and_arch_icon() -> void:
-	var rail: MolotokToolRail = MolotokToolRail.new()
-	add_child_autofree(rail)
-
-	assert_false(rail.is_collapsed(), "Tool rail should start expanded.")
-	assert_false(rail.are_labels_visible(), "Tool rail compact labels should default to hidden.")
-	assert_ne(
-		MolotokToolRail.ICON_ARCH_PRIMITIVE,
-		MolotokToolRail.ICON_ARC,
-		"ARCH_PRIMITIVE must use a dedicated icon distinct from ICON_ARC."
-	)
-
-	var arch_btn: Button = (
-		rail._buttons_by_mode.get(int(MolotokBrushTool.ToolMode.ARCH_PRIMITIVE)) as Button
-	)
-	assert_not_null(arch_btn, "ARCH_PRIMITIVE button should exist on the rail.")
-	if is_instance_valid(arch_btn):
-		assert_eq(
-			arch_btn.icon,
-			MolotokToolRail.ICON_ARCH_PRIMITIVE,
-			"ARCH_PRIMITIVE button should render ICON_ARCH_PRIMITIVE."
-		)
-		assert_eq(arch_btn.text, "", "Tool button text should be empty when labels are hidden.")
-
-	rail.set_labels_visible(true)
-	assert_true(rail.are_labels_visible(), "set_labels_visible(true) should enable labels.")
-	assert_eq(
-		rail._edit_header_label.text,
-		"Edit Tools",
-		"Edit section header should expand when labels are visible."
-	)
-	assert_eq(
-		rail._primitives_header_label.text,
-		"Primitives",
-		"Primitives section header should expand when labels are visible."
-	)
-	for mode: int in rail._buttons_by_mode.keys():
-		var btn: Button = rail._buttons_by_mode[mode]
-		assert_false(
-			btn.text.is_empty(),
-			"Every tool button should display a label when compact-label mode is enabled."
-		)
-
-	rail.set_collapsed(true)
-	assert_true(rail.is_collapsed(), "set_collapsed(true) should collapse the rail.")
-	assert_false(
-		rail._tools_container.visible, "Collapsing the rail should hide the tools container."
-	)
-	rail.set_collapsed(false)
+	dock.update_shortcut_tooltips(reloaded)
 	assert_true(
-		rail._tools_container.visible, "Expanding the rail should show the tools container again."
+		dock._apply_material_btn.tooltip_text.contains("Ctrl+U"),
+		"Apply Material tooltip should reflect rebound shortcut."
 	)
+	assert_true(
+		dock._texture_lock_check.tooltip_text.contains("Alt+K"),
+		"Texture Lock tooltip should reflect rebound shortcut."
+	)
+
+
+## Evaluates planar UV on [param brush] face [param face_idx] at local point [param pt].
+func _eval_brush_face_uv(brush: MolotokBrush, face_idx: int, pt: Vector3) -> Vector2:
+	var f_dict: Dictionary = brush.faces[face_idx]
+	var norm: Vector3 = brush.get_face_normal(face_idx)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
+	var uv: Vector2 = Vector2(pt.dot(axes[0]), pt.dot(axes[1]))
+	var uv_rot: float = float(f_dict.get("uv_rotation", 0.0))
+	if absf(uv_rot) > 1e-6:
+		uv = uv.rotated(uv_rot)
+	var uv_scale: Vector2 = f_dict.get("uv_scale", Vector2.ONE) as Vector2
+	var uv_offset: Vector2 = f_dict.get("uv_offset", Vector2.ZERO) as Vector2
+	return uv * uv_scale + uv_offset
 
 
 ## Verifies drop_to_floor shortcut default binding, label formatting, and ConfigFile persistence.

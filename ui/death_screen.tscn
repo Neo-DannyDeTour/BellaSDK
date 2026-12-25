@@ -216,6 +216,16 @@ text = "Main Menu"
 text_overrun_behavior = 3
 clip_text = true
 
+[node name="LoadErrorLabel" type="Label" parent="RecoveryMenu" unique_id=1428910416]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.35, 0.35, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
 [node name="SkipPromptLabel" type="Label" parent="." unique_id=1428910415]
 visible = false
 anchors_preset = 8

@@ -23,7 +23,7 @@ shader_parameter/noise_scale = 0.55
 shader_parameter/noise_threshold = 0.38
 shader_parameter/fire_height = 2.5500000000000003
 shader_parameter/fire_width = 1.2000000000000002
-shader_parameter/box_center = Vector3(0, 0, 0)
+shader_parameter/box_center = Vector3(-0.25, -1.465, 0)
 shader_parameter/sharpness_cutoff = 2.2
 shader_parameter/wind_direction = Vector3(1, 0, 0)
 shader_parameter/wind_strength = 0.5
@@ -34,7 +34,7 @@ shader_parameter/color_outer = Vector3(0.75, 0.08, 0.01)
 shader_parameter/color_smoke = Vector3(0.08, 0.06, 0.06)
 
 [sub_resource type="BoxMesh" id="BoxMesh_volume"]
-size = Vector3(3.965, 3.4425, 3.965)
+size = Vector3(2.308, 2.93, 1.808)
 
 [sub_resource type="Gradient" id="Gradient_ember"]
 offsets = PackedFloat32Array(0, 0.65, 1)
@@ -102,6 +102,7 @@ fire_speed = 0.75
 emission_strength = 11.5
 
 [node name="FireMesh" type="MeshInstance3D" parent="." unique_id=1828278241]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 1.465, 0)
 layers = 512
 material_override = SubResource("ShaderMaterial_fire")
 mesh = SubResource("BoxMesh_volume")

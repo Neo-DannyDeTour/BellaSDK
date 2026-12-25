@@ -199,20 +199,11 @@ func _ready() -> void:
 
 ## Cleanly disconnects global event bus subscriptions when exiting scene tree.
 func _exit_tree() -> void:
-	if (
-		Events.has_signal(&"console_toggle_requested")
-		and Events.console_toggle_requested.is_connected(_on_console_toggle_requested)
-	):
+	if Events.console_toggle_requested.is_connected(_on_console_toggle_requested):
 		Events.console_toggle_requested.disconnect(_on_console_toggle_requested)
-	if (
-		Events.has_signal(&"noclip_toggled")
-		and Events.noclip_toggled.is_connected(_on_external_noclip_toggled)
-	):
+	if Events.noclip_toggled.is_connected(_on_external_noclip_toggled):
 		Events.noclip_toggled.disconnect(_on_external_noclip_toggled)
-	if (
-		Events.has_signal(&"infinite_ammo_toggled")
-		and Events.infinite_ammo_toggled.is_connected(_on_external_infinite_ammo_toggled)
-	):
+	if Events.infinite_ammo_toggled.is_connected(_on_external_infinite_ammo_toggled):
 		Events.infinite_ammo_toggled.disconnect(_on_external_infinite_ammo_toggled)
 	if (
 		is_instance_valid(GestureInputManager)
@@ -466,12 +457,9 @@ func _register_all_commands() -> void:
 ## Connects console to relevant global event bus signals.
 func _connect_event_bus() -> void:
 	print("InGameConsole: Connecting event bus signals.")
-	if Events.has_signal(&"console_toggle_requested"):
-		Events.console_toggle_requested.connect(_on_console_toggle_requested)
-	if Events.has_signal(&"noclip_toggled"):
-		Events.noclip_toggled.connect(_on_external_noclip_toggled)
-	if Events.has_signal(&"infinite_ammo_toggled"):
-		Events.infinite_ammo_toggled.connect(_on_external_infinite_ammo_toggled)
+	Events.console_toggle_requested.connect(_on_console_toggle_requested)
+	Events.noclip_toggled.connect(_on_external_noclip_toggled)
+	Events.infinite_ammo_toggled.connect(_on_external_infinite_ammo_toggled)
 	if (
 		is_instance_valid(GestureInputManager)
 		and not GestureInputManager.action_triggered.is_connected(_on_gesture_action_triggered)

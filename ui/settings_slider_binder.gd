@@ -84,7 +84,7 @@ static func _bind_global_setting_sync(
 	is_int: bool,
 	step_val: float
 ) -> void:
-	if not is_instance_valid(GlobalSettings) or not GlobalSettings.has_signal(&"setting_changed"):
+	if not is_instance_valid(GlobalSettings):
 		return
 	var lifecycle_node: Control = slider if is_instance_valid(slider) else input_box
 	if not is_instance_valid(lifecycle_node):

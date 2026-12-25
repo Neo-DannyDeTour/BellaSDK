@@ -19,7 +19,7 @@ static func dissolve_edges(
 		return _fail("Brush has no geometry to dissolve.")
 
 	var work_verts: PackedVector3Array = vertices.duplicate()
-	var work_faces: Array[Dictionary] = _clone_faces(faces)
+	var work_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(faces)
 	var unique_edges: Array[Vector2i] = _dedup_edges(edges)
 	var dissolved_count: int = 0
 	var last_error: String = "No valid coplanar interior edges to dissolve."
@@ -40,10 +40,10 @@ static func dissolve_edges(
 		var f1_idx: int = incident[1]
 		var f0: Dictionary = work_faces[f0_idx]
 		var f1: Dictionary = work_faces[f1_idx]
-		var idx0: PackedInt32Array = _get_face_indices(f0)
-		var idx1: PackedInt32Array = _get_face_indices(f1)
-		var n0: Vector3 = _compute_face_normal(work_verts, idx0)
-		var n1: Vector3 = _compute_face_normal(work_verts, idx1)
+		var idx0: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f0)
+		var idx1: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f1)
+		var n0: Vector3 = MolotokGeometryUtils.compute_face_normal(work_verts, idx0)
+		var n1: Vector3 = MolotokGeometryUtils.compute_face_normal(work_verts, idx1)
 		if n0.length_squared() < 1e-10 or n1.length_squared() < 1e-10:
 			last_error = "Adjacent face is degenerate."
 			continue
@@ -52,15 +52,15 @@ static func dissolve_edges(
 			continue
 
 		var merged_loop: PackedInt32Array = _splice_face_loops(idx0, idx1, edge.x, edge.y)
-		if merged_loop.size() < 3 or _count_unique_indices(merged_loop) < 3:
+		if merged_loop.size() < 3 or MolotokGeometryUtils.count_unique_indices(merged_loop) < 3:
 			last_error = "Dissolving edge would produce a degenerate face."
 			continue
-		var merged_norm: Vector3 = _compute_face_normal(work_verts, merged_loop)
+		var merged_norm: Vector3 = MolotokGeometryUtils.compute_face_normal(work_verts, merged_loop)
 		if merged_norm.length_squared() < 1e-10:
 			last_error = "Dissolving edge would produce a zero-area face."
 			continue
 
-		var merged_face: Dictionary = _clone_face_with_indices(f0, merged_loop)
+		var merged_face: Dictionary = MolotokGeometryUtils.clone_face_with_indices(f0, merged_loop)
 		var hi_idx: int = maxi(f0_idx, f1_idx)
 		var lo_idx: int = mini(f0_idx, f1_idx)
 		work_faces[lo_idx] = merged_face
@@ -71,7 +71,7 @@ static func dissolve_edges(
 		return _fail(last_error)
 
 	work_faces = _remove_collinear_two_valence_verts(work_verts, work_faces)
-	var pruned: Dictionary = _prune_unused_vertices(work_verts, work_faces)
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(work_verts, work_faces)
 	return {
 		"ok": true,
 		"vertices": pruned["vertices"],
@@ -108,8 +108,8 @@ static func detach_faces(
 		else:
 			rem_faces.append(faces[f_idx].duplicate(true))
 
-	var rem_pruned: Dictionary = _prune_unused_vertices(vertices, rem_faces)
-	var det_pruned: Dictionary = _prune_unused_vertices(vertices, det_faces)
+	var rem_pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, rem_faces)
+	var det_pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, det_faces)
 	return {
 		"ok": true,
 		"remaining_vertices": rem_pruned["vertices"],
@@ -147,7 +147,7 @@ static func merge_brushes(
 			raw_v if raw_v is PackedVector3Array else PackedVector3Array()
 		)
 		var raw_f: Variant = payload.get("faces", [])
-		var src_faces: Array[Dictionary] = _to_typed_faces(raw_f)
+		var src_faces: Array[Dictionary] = MolotokGeometryUtils.to_typed_faces(raw_f)
 		var raw_def_mat: Variant = payload.get("default_material", null)
 		var def_mat: Material = raw_def_mat as Material if raw_def_mat is Material else null
 		if src_verts.is_empty() or src_faces.is_empty():
@@ -161,23 +161,25 @@ static func merge_brushes(
 		for i: int in range(src_verts.size()):
 			var local_pt: Vector3 = rel_xf * src_verts[i]
 			var prev_count: int = merged_verts.size()
-			var welded_idx: int = _weld_spatial_vertex(local_pt, merged_verts, spatial_grid, eps)
+			var welded_idx: int = MolotokGeometryUtils.weld_spatial_vertex(
+				local_pt, merged_verts, spatial_grid, eps
+			)
 			if merged_verts.size() == prev_count:
 				welded_count += 1
 			remap[i] = welded_idx
 
 		for f_dict: Dictionary in src_faces:
-			var old_idx: PackedInt32Array = _get_face_indices(f_dict)
+			var old_idx: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 			var new_idx: PackedInt32Array = PackedInt32Array()
 			for vi: int in old_idx:
 				if vi >= 0 and vi < remap.size():
 					new_idx.append(remap[vi])
 			if flip_winding:
 				new_idx = _reverse_indices(new_idx)
-			new_idx = _dedup_consecutive(new_idx)
-			if _count_unique_indices(new_idx) < 3:
+			new_idx = MolotokGeometryUtils.dedup_consecutive(new_idx)
+			if MolotokGeometryUtils.count_unique_indices(new_idx) < 3:
 				continue
-			var cloned: Dictionary = _clone_face_with_indices(f_dict, new_idx)
+			var cloned: Dictionary = MolotokGeometryUtils.clone_face_with_indices(f_dict, new_idx)
 			var raw_fm: Variant = cloned.get("material", null)
 			if not (raw_fm is Material and is_instance_valid(raw_fm as Material)):
 				if is_instance_valid(def_mat):
@@ -194,7 +196,7 @@ static func merge_brushes(
 	if merged_faces.is_empty():
 		return _fail("Merge removed all faces; brushes overlap identically.")
 
-	var pruned: Dictionary = _prune_unused_vertices(merged_verts, merged_faces)
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(merged_verts, merged_faces)
 	return {
 		"ok": true,
 		"vertices": pruned["vertices"],
@@ -277,12 +279,12 @@ static func bridge_edges(
 		var raw_rm: Variant = ref_face.get("material", null)
 		if raw_rm is Material and is_instance_valid(raw_rm as Material):
 			bridge_mat = raw_rm as Material
-	var uv_scale: Vector2 = _get_vec2(ref_face, "uv_scale", Vector2.ONE)
-	var uv_offset: Vector2 = _get_vec2(ref_face, "uv_offset", Vector2.ZERO)
-	var uv_rot: float = _get_float(ref_face, "uv_rotation", 0.0)
+	var uv_scale: Vector2 = MolotokGeometryUtils.get_vec2(ref_face, "uv_scale", Vector2.ONE)
+	var uv_offset: Vector2 = MolotokGeometryUtils.get_vec2(ref_face, "uv_offset", Vector2.ZERO)
+	var uv_rot: float = MolotokGeometryUtils.get_float(ref_face, "uv_rotation", 0.0)
 
 	var out_verts: PackedVector3Array = vertices.duplicate()
-	var out_faces: Array[Dictionary] = _clone_faces(faces)
+	var out_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(faces)
 	var seg_count: int = components[0].size()
 	var created: int = 0
 
@@ -291,10 +293,12 @@ static func bridge_edges(
 		var a1: int = pts_a[(i + 1) % pts_a.size()]
 		var b0: int = pts_b[i]
 		var b1: int = pts_b[(i + 1) % pts_b.size()]
-		var quad: PackedInt32Array = _dedup_consecutive(PackedInt32Array([a1, a0, b0, b1]))
-		if _count_unique_indices(quad) < 3:
+		var quad: PackedInt32Array = MolotokGeometryUtils.dedup_consecutive(
+			PackedInt32Array([a1, a0, b0, b1])
+		)
+		if MolotokGeometryUtils.count_unique_indices(quad) < 3:
 			continue
-		if _compute_face_normal(out_verts, quad).length_squared() < 1e-10:
+		if MolotokGeometryUtils.compute_face_normal(out_verts, quad).length_squared() < 1e-10:
 			continue
 		out_faces.append(MolotokBrush.make_face(quad, bridge_mat, uv_scale, uv_offset, uv_rot))
 		created += 1
@@ -326,7 +330,7 @@ static func _connect_selected_vertices(
 		return _fail("Select two vertices on a shared face to connect.")
 
 	var work_verts: PackedVector3Array = vertices.duplicate()
-	var work_faces: Array[Dictionary] = _clone_faces(faces)
+	var work_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(faces)
 	var new_edges: Array[Vector2i] = []
 	var last_error: String = "Selected vertices do not share a face."
 
@@ -337,7 +341,7 @@ static func _connect_selected_vertices(
 		var f_idx: int = 0
 		while f_idx < work_faces.size():
 			var f_dict: Dictionary = work_faces[f_idx]
-			var loop: PackedInt32Array = _get_face_indices(f_dict)
+			var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 			var pos_a: int = _find_index_in_loop(loop, va)
 			var pos_b: int = _find_index_in_loop(loop, vb)
 			if pos_a < 0 or pos_b < 0:
@@ -359,13 +363,21 @@ static func _connect_selected_vertices(
 			for k: int in range(0, lo + 1):
 				loop2.append(loop[k])
 			if (
-				_count_unique_indices(loop1) >= 3
-				and _count_unique_indices(loop2) >= 3
-				and _compute_face_normal(work_verts, loop1).length_squared() >= 1e-10
-				and _compute_face_normal(work_verts, loop2).length_squared() >= 1e-10
+				MolotokGeometryUtils.count_unique_indices(loop1) >= 3
+				and MolotokGeometryUtils.count_unique_indices(loop2) >= 3
+				and (
+					MolotokGeometryUtils.compute_face_normal(work_verts, loop1).length_squared()
+					>= 1e-10
+				)
+				and (
+					MolotokGeometryUtils.compute_face_normal(work_verts, loop2).length_squared()
+					>= 1e-10
+				)
 			):
-				work_faces[f_idx] = _clone_face_with_indices(f_dict, loop1)
-				work_faces.insert(f_idx + 1, _clone_face_with_indices(f_dict, loop2))
+				work_faces[f_idx] = MolotokGeometryUtils.clone_face_with_indices(f_dict, loop1)
+				work_faces.insert(
+					f_idx + 1, MolotokGeometryUtils.clone_face_with_indices(f_dict, loop2)
+				)
 				new_edges.append(_canon_edge(va, vb))
 				split_any = true
 				f_idx += 2
@@ -416,7 +428,7 @@ static func _loop_cut_from_edge(
 		var cur_f: int = start_f
 		var cur_e: Vector2i = canon_seed
 		while cur_f >= 0 and not ring_quads.has(cur_f):
-			var loop: PackedInt32Array = _get_face_indices(faces[cur_f])
+			var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[cur_f])
 			if loop.size() != 4:
 				break
 			var opp_e: Vector2i = _find_opposite_quad_edge(loop, cur_e)
@@ -450,14 +462,14 @@ static func _loop_cut_from_edge(
 
 	for f_idx: int in range(faces.size()):
 		var f_dict: Dictionary = faces[f_idx]
-		var loop: PackedInt32Array = _get_face_indices(f_dict)
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 		if ring_quads.has(f_idx):
 			var split_res: Dictionary = _split_ring_quad(loop, ring_quads[f_idx], edge_mids)
 			var q1: PackedInt32Array = split_res["q1"] as PackedInt32Array
 			var q2: PackedInt32Array = split_res["q2"] as PackedInt32Array
 			var cut_edge: Vector2i = split_res["cut_edge"] as Vector2i
-			out_faces.append(_clone_face_with_indices(f_dict, q1))
-			out_faces.append(_clone_face_with_indices(f_dict, q2))
+			out_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, q1))
+			out_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, q2))
 			new_edges.append(cut_edge)
 		else:
 			var updated: PackedInt32Array = PackedInt32Array()
@@ -469,7 +481,7 @@ static func _loop_cut_from_edge(
 				var ek: Vector2i = _canon_edge(a, b)
 				if edge_mids.has(ek):
 					updated.append(edge_mids[ek])
-			out_faces.append(_clone_face_with_indices(f_dict, updated))
+			out_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, updated))
 
 	return {
 		"ok": true,
@@ -592,13 +604,13 @@ static func _remove_collinear_two_valence_verts(
 	verts: PackedVector3Array,
 	faces: Array[Dictionary],
 ) -> Array[Dictionary]:
-	var out_faces: Array[Dictionary] = _clone_faces(faces)
+	var out_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(faces)
 	var changed: bool = true
 	while changed:
 		changed = false
 		var neighbors: Dictionary[int, Array] = {}
 		for f_dict: Dictionary in out_faces:
-			var loop: PackedInt32Array = _get_face_indices(f_dict)
+			var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 			var n: int = loop.size()
 			for i: int in range(n):
 				var a: int = loop[i]
@@ -636,7 +648,7 @@ static func _remove_collinear_two_valence_verts(
 
 		for f_idx: int in range(out_faces.size()):
 			var f_dict: Dictionary = out_faces[f_idx]
-			var loop: PackedInt32Array = _get_face_indices(f_dict)
+			var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
 			var filtered: PackedInt32Array = PackedInt32Array()
 			for vi: int in loop:
 				if not remove_set.has(vi):
@@ -667,8 +679,8 @@ static func _remove_coplanar_opposite_seam_faces(
 	areas.resize(count)
 
 	for i: int in range(count):
-		var loop: PackedInt32Array = _get_face_indices(faces[i])
-		var norm: Vector3 = _compute_face_normal(verts, loop)
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[i])
+		var norm: Vector3 = MolotokGeometryUtils.compute_face_normal(verts, loop)
 		normals[i] = norm
 		centers[i] = _compute_face_center(verts, loop)
 		vert_sets[i] = _sorted_unique_indices(loop)
@@ -844,79 +856,11 @@ static func _align_chain_vertices(
 	return best_seq
 
 
-## Welds [param pos] into [param verts] within [param eps] using a 3D spatial hash grid.
-static func _weld_spatial_vertex(
-	pos: Vector3,
-	verts: PackedVector3Array,
-	grid: Dictionary[Vector3i, Array],
-	eps: float,
-) -> int:
-	var cell: Vector3i = Vector3i(
-		roundi(pos.x / eps),
-		roundi(pos.y / eps),
-		roundi(pos.z / eps),
-	)
-	var eps_sq: float = eps * eps
-	for dx: int in range(-1, 2):
-		for dy: int in range(-1, 2):
-			for dz: int in range(-1, 2):
-				var key: Vector3i = cell + Vector3i(dx, dy, dz)
-				if not grid.has(key):
-					continue
-				var bucket: Array = grid[key]
-				for raw_idx: Variant in bucket:
-					if raw_idx is int:
-						var vi: int = raw_idx
-						if verts[vi].distance_squared_to(pos) <= eps_sq:
-							return vi
-	var new_idx: int = verts.size()
-	verts.append(pos)
-	if not grid.has(cell):
-		grid[cell] = []
-	(grid[cell] as Array).append(new_idx)
-	return new_idx
-
-
-## Removes unreferenced vertices and remaps all face indices into a compact vertex array.
-static func _prune_unused_vertices(
-	verts: PackedVector3Array,
-	faces: Array[Dictionary],
-) -> Dictionary:
-	var used: Array[bool] = []
-	used.resize(verts.size())
-	used.fill(false)
-	for f_dict: Dictionary in faces:
-		for vi: int in _get_face_indices(f_dict):
-			if vi >= 0 and vi < verts.size():
-				used[vi] = true
-
-	var remap: PackedInt32Array = PackedInt32Array()
-	remap.resize(verts.size())
-	remap.fill(-1)
-	var compacted: PackedVector3Array = PackedVector3Array()
-	for i: int in range(verts.size()):
-		if used[i]:
-			remap[i] = compacted.size()
-			compacted.append(verts[i])
-
-	var remapped_faces: Array[Dictionary] = []
-	for f_dict: Dictionary in faces:
-		var old_idx: PackedInt32Array = _get_face_indices(f_dict)
-		var new_idx: PackedInt32Array = PackedInt32Array()
-		for vi: int in old_idx:
-			if vi >= 0 and vi < remap.size() and remap[vi] >= 0:
-				new_idx.append(remap[vi])
-		if new_idx.size() >= 3:
-			remapped_faces.append(_clone_face_with_indices(f_dict, new_idx))
-
-	return {"vertices": compacted, "faces": remapped_faces}
-
-
 ## Returns all face indices containing undirected edge ([param u], [param v]).
 static func _find_incident_faces(faces: Array[Dictionary], u: int, v: int) -> Array[int]:
 	var out: Array[int] = []
 	for f_idx: int in range(faces.size()):
-		var loop: PackedInt32Array = _get_face_indices(faces[f_idx])
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
 		var n: int = loop.size()
 		for i: int in range(n):
 			var a: int = loop[i]
@@ -933,7 +877,7 @@ static func _find_directed_edge_occurrences(
 ) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for f_idx: int in range(faces.size()):
-		var loop: PackedInt32Array = _get_face_indices(faces[f_idx])
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
 		var n: int = loop.size()
 		for i: int in range(n):
 			var a: int = loop[i]
@@ -941,24 +885,6 @@ static func _find_directed_edge_occurrences(
 			if (a == u and b == v) or (a == v and b == u):
 				out.append({"face_idx": f_idx, "a": a, "b": b})
 	return out
-
-
-## Computes Godot CW-winding outward polygon normal via Newell's method.
-static func _compute_face_normal(verts: PackedVector3Array, loop: PackedInt32Array) -> Vector3:
-	var n: Vector3 = Vector3.ZERO
-	var count: int = loop.size()
-	if count < 3:
-		return Vector3.ZERO
-	for i: int in range(count):
-		var curr: Vector3 = verts[loop[i]]
-		var nxt: Vector3 = verts[loop[(i + 1) % count]]
-		n.x += (nxt.y - curr.y) * (curr.z + nxt.z)
-		n.y += (nxt.z - curr.z) * (curr.x + nxt.x)
-		n.z += (nxt.x - curr.x) * (curr.y + nxt.y)
-	var len_sq: float = n.length_squared()
-	if len_sq < 1e-12:
-		return Vector3.ZERO
-	return n / sqrt(len_sq)
 
 
 ## Returns the vertex centroid of a polygon loop.
@@ -1021,25 +947,6 @@ static func _reverse_indices(indices: PackedInt32Array) -> PackedInt32Array:
 	return rev
 
 
-## Removes consecutive duplicate vertex indices from a loop.
-static func _dedup_consecutive(loop: PackedInt32Array) -> PackedInt32Array:
-	var out: PackedInt32Array = PackedInt32Array()
-	for vi: int in loop:
-		if out.is_empty() or out[out.size() - 1] != vi:
-			out.append(vi)
-	if out.size() > 1 and out[0] == out[out.size() - 1]:
-		out.remove_at(out.size() - 1)
-	return out
-
-
-## Returns the count of distinct vertex indices in [param loop].
-static func _count_unique_indices(loop: PackedInt32Array) -> int:
-	var seen: Dictionary[int, bool] = {}
-	for vi: int in loop:
-		seen[vi] = true
-	return seen.size()
-
-
 ## Returns sorted unique vertex indices for fast set equality comparison.
 static func _sorted_unique_indices(loop: PackedInt32Array) -> PackedInt32Array:
 	var seen: Dictionary[int, bool] = {}
@@ -1050,67 +957,6 @@ static func _sorted_unique_indices(loop: PackedInt32Array) -> PackedInt32Array:
 			arr.append(vi)
 	arr.sort()
 	return PackedInt32Array(arr)
-
-
-## Deep-clones an Array[Dictionary] of faces.
-static func _clone_faces(src: Array[Dictionary]) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for f_dict: Dictionary in src:
-		out.append(f_dict.duplicate(true))
-	return out
-
-
-## Duplicates a face dictionary while replacing its vertex index array.
-static func _clone_face_with_indices(src: Dictionary, new_indices: PackedInt32Array) -> Dictionary:
-	var raw_mat: Variant = src.get("material", null)
-	var mat: Material = (
-		raw_mat as Material
-		if raw_mat is Material and is_instance_valid(raw_mat as Material)
-		else null
-	)
-	return {
-		"indices": new_indices,
-		"material": mat,
-		"uv_scale": _get_vec2(src, "uv_scale", Vector2.ONE),
-		"uv_offset": _get_vec2(src, "uv_offset", Vector2.ZERO),
-		"uv_rotation": _get_float(src, "uv_rotation", 0.0),
-	}
-
-
-## Converts an untyped Variant face list into Array[Dictionary].
-static func _to_typed_faces(raw_list: Variant) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if raw_list is Array:
-		for item: Variant in raw_list as Array:
-			if item is Dictionary:
-				out.append(item as Dictionary)
-	return out
-
-
-## Safely reads vertex indices from a face dictionary.
-static func _get_face_indices(f_dict: Dictionary) -> PackedInt32Array:
-	var raw: Variant = f_dict.get("indices", PackedInt32Array())
-	if raw is PackedInt32Array:
-		return raw
-	return PackedInt32Array()
-
-
-## Safely reads a Vector2 field from a dictionary.
-static func _get_vec2(dict: Dictionary, key: String, fallback: Vector2) -> Vector2:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is Vector2:
-		return raw
-	return fallback
-
-
-## Safely reads a float field from a dictionary.
-static func _get_float(dict: Dictionary, key: String, fallback: float) -> float:
-	var raw: Variant = dict.get(key, fallback)
-	if raw is float:
-		return raw
-	if raw is int:
-		return float(raw)
-	return fallback
 
 
 ## Builds a standardized failure dictionary with a user-readable error message.
