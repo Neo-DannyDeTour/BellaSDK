@@ -162,7 +162,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_method("get_setting"):
+	if is_instance_valid(GlobalSettings):
 		var raw_prompts: Variant = GlobalSettings.get_setting("Gameplay", "show_item_prompts", true)
 		_show_text_prompts = raw_prompts == true
 
@@ -655,7 +655,7 @@ func _update_valve_label() -> void:
 	if is_installed:
 		var key_name: String = "???"
 		var primary_ev: InputEvent = null
-		if is_instance_valid(InputHelper) and InputHelper.has_method(&"get_primary_action_event"):
+		if is_instance_valid(InputHelper):
 			primary_ev = InputHelper.get_primary_action_event(&"interact")
 		if primary_ev == null:
 			var events: Array[InputEvent] = InputMap.action_get_events(&"interact")

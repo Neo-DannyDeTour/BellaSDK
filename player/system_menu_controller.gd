@@ -229,7 +229,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Triggers a dedicated quicksave and emits a brief HUD hint.
 func _trigger_quicksave() -> void:
-	if is_instance_valid(SaveManager) and SaveManager.has_method(&"quicksave"):
+	if is_instance_valid(SaveManager):
 		SaveManager.quicksave()
 	if is_instance_valid(Events):
 		Events.hint_requested.emit(tr("Quicksaved"), 2.0)
@@ -237,7 +237,7 @@ func _trigger_quicksave() -> void:
 
 ## Triggers a quickload if a quicksave exists, otherwise shows a HUD hint.
 func _trigger_quickload() -> void:
-	if is_instance_valid(SaveManager) and SaveManager.has_method(&"quickload"):
+	if is_instance_valid(SaveManager):
 		var started: bool = SaveManager.quickload()
 		if is_instance_valid(Events):
 			if started:

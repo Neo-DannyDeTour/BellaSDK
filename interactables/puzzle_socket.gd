@@ -153,10 +153,8 @@ func _ready() -> void:
 	else:
 		print("PuzzleSocket: No PlugTriggerArea child node detected.")
 
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_method(&"get_setting"):
-		var raw_setting: Variant = GlobalSettings.call(
-			&"get_setting", "Gameplay", "show_item_prompts", true
-		)
+	if is_instance_valid(GlobalSettings):
+		var raw_setting: Variant = GlobalSettings.get_setting("Gameplay", "show_item_prompts", true)
 		_show_text_prompts = raw_setting if raw_setting is bool else true
 
 	if is_instance_valid(Events):

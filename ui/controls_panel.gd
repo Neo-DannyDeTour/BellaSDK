@@ -523,7 +523,7 @@ func reset_to_defaults() -> void:
 	if is_remapping:
 		cancel_remapping(false)
 	InputMap.load_from_project_settings()
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_method(&"ensure_default_actions"):
+	if is_instance_valid(GlobalSettings):
 		GlobalSettings.ensure_default_actions()
 	for category: String in ACTION_CATEGORIES.keys():
 		for action: String in ACTION_CATEGORIES[category]:
@@ -703,7 +703,7 @@ func _format_header_grid() -> void:
 ## Ensures all defined actions exist in [InputMap].
 func _ensure_all_actions_registered() -> void:
 	print("ControlsPanel: Verifying action mappings in InputMap.")
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_method(&"ensure_default_actions"):
+	if is_instance_valid(GlobalSettings):
 		GlobalSettings.ensure_default_actions()
 	for category: String in ACTION_CATEGORIES.keys():
 		for action: String in ACTION_CATEGORIES[category]:

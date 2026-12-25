@@ -233,7 +233,7 @@ func _refresh_save_list() -> void:
 
 	_slot_meta_cache.clear()
 
-	if not is_instance_valid(SaveManager) or not SaveManager.has_method(&"get_all_saves"):
+	if not is_instance_valid(SaveManager):
 		return
 
 	var saves: Array[Dictionary] = SaveManager.get_all_saves()
@@ -269,7 +269,7 @@ func _create_save_slot(save_data: Dictionary) -> void:
 ## Creates a new save slot when "+ CREATE NEW SAVE" is pressed.
 func _on_create_new_save_pressed() -> void:
 	print("UI: Player clicked Create New Save.")
-	if is_instance_valid(SaveManager) and SaveManager.has_method(&"create_save"):
+	if is_instance_valid(SaveManager):
 		SaveManager.create_save()
 
 
@@ -285,7 +285,7 @@ func _on_save_completed() -> void:
 func _on_slot_action_pressed(base_path: String, slot: SaveSlot, save_id: String) -> void:
 	if not _is_saving:
 		print("Player clicked Load for save: ", base_path)
-		if is_instance_valid(SaveManager) and SaveManager.has_method(&"load_save_game"):
+		if is_instance_valid(SaveManager):
 			SaveManager.load_save_game(base_path)
 		return
 
@@ -322,7 +322,7 @@ func _on_overwrite_confirmed() -> void:
 
 	if save_id.is_empty():
 		return
-	if is_instance_valid(SaveManager) and SaveManager.has_method(&"create_save"):
+	if is_instance_valid(SaveManager):
 		SaveManager.create_save(slot_name, is_fav, save_id)
 
 
@@ -345,7 +345,7 @@ func _on_slot_meta_updated(save_id: String, new_name: String, is_favorite: bool)
 	if prev_name == new_name and prev_fav == is_favorite:
 		return
 
-	if is_instance_valid(SaveManager) and SaveManager.has_method(&"update_save_meta"):
+	if is_instance_valid(SaveManager):
 		SaveManager.update_save_meta(save_id, new_name, is_favorite)
 
 	_slot_meta_cache[save_id] = {"name": new_name, "is_favorite": is_favorite}
@@ -384,7 +384,7 @@ func _on_delete_confirmed() -> void:
 
 	if save_id.is_empty():
 		return
-	if is_instance_valid(SaveManager) and SaveManager.has_method(&"delete_save"):
+	if is_instance_valid(SaveManager):
 		var removed: bool = SaveManager.delete_save(save_id)
 		if removed:
 			print("System: Successfully deleted save slot: ", save_id)
@@ -437,7 +437,7 @@ func _on_error_dialog_custom_action(action: StringName) -> void:
 		_pending_corrupt_save_id = ""
 		if is_instance_valid(_error_dialog):
 			_error_dialog.hide()
-		if is_instance_valid(SaveManager) and SaveManager.has_method(&"delete_save"):
+		if is_instance_valid(SaveManager):
 			SaveManager.delete_save(corrupt_id)
 		_refresh_save_list()
 		_focus_after_refresh(0)
