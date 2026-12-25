@@ -12,6 +12,45 @@ const CHAPTER_SCREEN_PATH: String = "res://ui/menu_chapter_screen.tscn"
 ## Scene path loaded on demand for background level streaming.
 const LOADING_SCREEN_SCENE_PATH: String = "res://ui/loading_screen_anim.tscn"
 
+## Scene path reloaded when returning to the standalone title screen from pause mode.
+const MAIN_MENU_SCENE_PATH: String = "res://ui/main_menu.tscn"
+
+## Reusable modal confirmation dialog scene used as a fallback if not instanced in-scene.
+const MENU_CONFIRM_DIALOG_SCENE: PackedScene = preload("res://ui/menu_confirm_dialog.tscn")
+
+## Localized title key for the Return to Main Menu confirmation prompt.
+const CONFIRM_RETURN_TITLE: String = "Return to Main Menu?"
+
+## Localized body key warning about unsaved progress before returning to the main menu.
+const CONFIRM_RETURN_BODY: String = (
+	"Any unsaved progress will be lost. " + "Are you sure you want to return to the main menu?"
+)
+
+## Localized confirm verb key for returning to the main menu.
+const CONFIRM_RETURN_ACTION: String = "Return to Main Menu"
+
+## Localized title key for the Restart Level confirmation prompt.
+const CONFIRM_RESTART_TITLE: String = "Restart Level?"
+
+## Localized body key warning about unsaved progress before restarting the level.
+const CONFIRM_RESTART_BODY: String = (
+	"Any unsaved progress will be lost. " + "Are you sure you want to restart this level?"
+)
+
+## Localized confirm verb key for restarting the active level.
+const CONFIRM_RESTART_ACTION: String = "Restart"
+
+## Localized title key for the Exit Game confirmation prompt.
+const CONFIRM_EXIT_TITLE: String = "Exit Game?"
+
+## Localized body key warning about unsaved progress before exiting the application.
+const CONFIRM_EXIT_BODY: String = (
+	"Any unsaved progress will be lost. " + "Are you sure you want to exit?"
+)
+
+## Localized confirm verb key for exiting the application.
+const CONFIRM_EXIT_ACTION: String = "Exit"
+
 ## Optional production key art texture path applied to the menu background.
 const BACKGROUND_ART_PATH: String = "res://assets/images/Concept/Key_art.PNG"
 
@@ -52,6 +91,10 @@ var settings_search: SettingsSearch = get_node_or_null("%SearchBarContainer") as
 ## Panel dedicated to managing game save slots.
 @onready var save_load_panel: Panel = $SaveLoadPanel
 
+## Reusable pause-safe confirmation dialog guarding destructive pause actions.
+@onready
+var confirm_dialog: MenuConfirmDialog = get_node_or_null("%MenuConfirmDialog") as MenuConfirmDialog
+
 ## Horror glow border and interior mouse spotlight coordinator.
 @onready var highlighter: UniversalSettingHighlighter = (
 	get_node_or_null("%SettingRowHighlighter") as UniversalSettingHighlighter
@@ -77,6 +120,9 @@ var settings_search: SettingsSearch = get_node_or_null("%SearchBarContainer") as
 ## Button opening settings options overlay.
 @onready var options_button: Button = %Options
 
+## Button returning from an active paused level to the standalone title screen.
+@onready var return_to_main_menu_button: Button = get_node_or_null("%ReturnToMainMenu") as Button
+
 ## Button terminating application process.
 @onready var exit_button: Button = %Exit
 
@@ -85,6 +131,12 @@ var has_calibrated: bool = false
 
 ## Records maximum recorded mouse speed during title view.
 var max_mouse_speed: float = 0.0
+
+## Active chapter selection screen child, tracked for dialog reset on pause teardown.
+var _active_chapter_screen: ChapterScreen = null
+
+## Guards against duplicate return-to-main-menu transitions while awaiting diorama teardown.
+var _is_returning_to_main_menu: bool = false
 
 
 ## Lifecycle method configuring layers, signals, and context states.
@@ -200,6 +252,8 @@ func _connect_primary_buttons() -> void:
 		save_button.pressed.connect(_on_save_pressed)
 	if is_instance_valid(load_button):
 		load_button.pressed.connect(_on_load_pressed)
+	if is_instance_valid(return_to_main_menu_button):
+		return_to_main_menu_button.pressed.connect(_on_return_to_main_menu_pressed)
 	if is_instance_valid(exit_button):
 		exit_button.pressed.connect(_on_exit_pressed)
 
@@ -245,6 +299,12 @@ func _disable_active_grading_volumes() -> void:
 	)
 
 
+## Returns true when this menu is hosted inside a pause controller during gameplay.
+func is_pause_mode() -> bool:
+	var parent: Node = get_parent()
+	return is_instance_valid(parent) and parent.has_method(&"toggle_pause")
+
+
 ## Checks save availability and pause availability.
 func _check_game_context() -> void:
 	print("UI: Evaluating game execution context.")
@@ -253,8 +313,7 @@ func _check_game_context() -> void:
 		if is_instance_valid(load_button):
 			load_button.visible = saves_exist
 
-	var parent: Node = get_parent()
-	if is_instance_valid(parent) and parent.has_method("toggle_pause"):
+	if is_pause_mode():
 		if is_instance_valid(continue_button):
 			continue_button.show()
 		if is_instance_valid(restart_button):
@@ -263,6 +322,8 @@ func _check_game_context() -> void:
 			save_button.show()
 		if is_instance_valid(new_game_button):
 			new_game_button.show()
+		if is_instance_valid(return_to_main_menu_button):
+			return_to_main_menu_button.show()
 	else:
 		if is_instance_valid(continue_button):
 			continue_button.hide()
@@ -270,6 +331,8 @@ func _check_game_context() -> void:
 			restart_button.hide()
 		if is_instance_valid(save_button):
 			save_button.hide()
+		if is_instance_valid(return_to_main_menu_button):
+			return_to_main_menu_button.hide()
 		_play_main_theme()
 
 
@@ -298,9 +361,18 @@ func _set_main_menu_visible(is_menu_visible: bool) -> void:
 		main_buttons.visible = is_menu_visible
 
 
+## Resets any open confirmation dialogs owned by this menu or an active chapter screen.
+func reset_confirm_dialogs() -> void:
+	if is_instance_valid(confirm_dialog):
+		confirm_dialog.reset_dialog()
+	if is_instance_valid(_active_chapter_screen):
+		_active_chapter_screen.reset_confirm_dialog()
+
+
 ## Restores the primary navigation view and closes overlays.
 func _return_to_main_buttons() -> void:
 	print("UI: Restoring root menu view.")
+	reset_confirm_dialogs()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_set_diorama_mode(false)
 	if is_instance_valid(highlighter):
@@ -352,6 +424,7 @@ func _on_new_game_pressed() -> void:
 
 	var chapter_window: Node = chapter_scene.instantiate()
 	if is_instance_valid(chapter_window):
+		_active_chapter_screen = chapter_window as ChapterScreen
 		chapter_window.tree_exited.connect(_on_chapter_screen_closed)
 		add_child(chapter_window)
 	else:
@@ -360,6 +433,7 @@ func _on_new_game_pressed() -> void:
 
 ## Restores main menu visibility when the chapter selection screen closes.
 func _on_chapter_screen_closed() -> void:
+	_active_chapter_screen = null
 	if is_inside_tree() and not is_queued_for_deletion():
 		_return_to_main_buttons()
 
@@ -383,15 +457,93 @@ func prepare_for_level_transition() -> void:
 		tree.current_scene.process_mode = Node.PROCESS_MODE_INHERIT
 
 
-## Reloads active level using [LoadingScreen] on start button trigger.
+## Ensures [member confirm_dialog] is instantiated and attached to this menu.
+func _ensure_confirm_dialog() -> MenuConfirmDialog:
+	if is_instance_valid(confirm_dialog):
+		return confirm_dialog
+	var raw_dialog: Node = MENU_CONFIRM_DIALOG_SCENE.instantiate()
+	var dlg: MenuConfirmDialog = raw_dialog as MenuConfirmDialog
+	if is_instance_valid(dlg):
+		add_child(dlg)
+		confirm_dialog = dlg
+		return confirm_dialog
+	if is_instance_valid(raw_dialog):
+		raw_dialog.queue_free()
+	return null
+
+
+## Prompts for confirmation before returning from a paused level to the standalone title screen.
+func _on_return_to_main_menu_pressed() -> void:
+	print("UI: Player clicked Return to Main Menu.")
+	if is_pause_mode():
+		var dlg: MenuConfirmDialog = _ensure_confirm_dialog()
+		if is_instance_valid(dlg):
+			(
+				dlg
+				. open_prompt(
+					CONFIRM_RETURN_TITLE,
+					CONFIRM_RETURN_BODY,
+					CONFIRM_RETURN_ACTION,
+					_execute_return_to_main_menu,
+					return_to_main_menu_button,
+					main_buttons,
+				)
+			)
+			return
+	_execute_return_to_main_menu()
+
+
+## Unpauses the scene tree, tears down menu state, and loads the standalone title screen.
+func _execute_return_to_main_menu() -> void:
+	if _is_returning_to_main_menu:
+		return
+	_is_returning_to_main_menu = true
+	print("UI: Confirmed return to main menu. Transitioning to title screen.")
+	await prepare_for_level_transition()
+	if not is_inside_tree():
+		_is_returning_to_main_menu = false
+		return
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		tree.paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_transition_to_main_menu()
+
+
+## Invokes [SceneTransition] to load the standalone title screen scene.
+func _transition_to_main_menu() -> void:
+	SceneTransition.change_scene_to_file(MAIN_MENU_SCENE_PATH, 0.3)
+
+
+## Prompts for confirmation in pause mode before reloading the active level.
 func _on_start_game_pressed() -> void:
-	print("UI: Player clicked Restart Game. Initiating safe reload.")
+	print("UI: Player clicked Restart Game.")
+	if is_pause_mode():
+		var dlg: MenuConfirmDialog = _ensure_confirm_dialog()
+		if is_instance_valid(dlg):
+			(
+				dlg
+				. open_prompt(
+					CONFIRM_RESTART_TITLE,
+					CONFIRM_RESTART_BODY,
+					CONFIRM_RESTART_ACTION,
+					_execute_restart_game,
+					restart_button,
+					main_buttons,
+				)
+			)
+			return
+	_execute_restart_game()
+
+
+## Reloads active level using [LoadingScreen] after restart is confirmed.
+func _execute_restart_game() -> void:
+	print("UI: Initiating safe level reload.")
 	if not has_calibrated:
 		_apply_bucket_calibration()
 
 	get_tree().paused = false
-	var parent: Node = get_parent()
-	if is_instance_valid(parent) and parent.has_method("toggle_pause"):
+	if is_pause_mode():
 		await prepare_for_level_transition()
 		var current_path: String = get_tree().current_scene.scene_file_path
 		if not current_path.is_empty():
@@ -458,9 +610,30 @@ func _open_save_load_panel(trigger_button: Control, is_saving: bool = false) -> 
 		save_load_panel.visible = true
 
 
-## Flushes pending preferences to disk and cleanly terminates the application.
+## Prompts for confirmation in pause mode or quits immediately on the standalone title screen.
 func _on_exit_pressed() -> void:
-	print("UI: Player clicked Exit. Flushing settings and terminating.")
+	print("UI: Player clicked Exit.")
+	if is_pause_mode():
+		var dlg: MenuConfirmDialog = _ensure_confirm_dialog()
+		if is_instance_valid(dlg):
+			(
+				dlg
+				. open_prompt(
+					CONFIRM_EXIT_TITLE,
+					CONFIRM_EXIT_BODY,
+					CONFIRM_EXIT_ACTION,
+					_execute_exit_game,
+					exit_button,
+					main_buttons,
+				)
+			)
+			return
+	_execute_exit_game()
+
+
+## Flushes pending preferences to disk and cleanly terminates the application.
+func _execute_exit_game() -> void:
+	print("UI: Flushing settings and terminating.")
 	GlobalSettings.flush_to_disk()
 	get_tree().quit()
 
@@ -560,6 +733,12 @@ func _input(event: InputEvent) -> void:
 		):
 			print("UI: Cancel input caught -> Closing active SaveLoadPanel dialog.")
 			get_viewport().set_input_as_handled()
+			return
+
+		if is_instance_valid(confirm_dialog) and confirm_dialog.close_active_dialog():
+			print("UI: Cancel input caught -> Closing active MainMenu confirmation dialog.")
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
 			return
 
 		if options_menu_container.visible or save_load_panel.visible:

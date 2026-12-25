@@ -14,6 +14,7 @@
 [ext_resource type="Script" uid="uid://7t34h1kqmrcr" path="res://ui/diorama_post_process.gd" id="12_0nobx"]
 [ext_resource type="Shader" path="res://ui/setting_row_hover.gdshader" id="16_iyrh0"]
 [ext_resource type="Script" uid="uid://c2qxdkxabijvi" path="res://ui/universal_setting_highlighter.gd" id="17_8jgmr"]
+[ext_resource type="PackedScene" path="res://ui/menu_confirm_dialog.tscn" id="18_mcd01"]
 
 [sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_50h1w"]
 
@@ -106,9 +107,9 @@ stretch_mode = 5
 [node name="MenuMargin" type="MarginContainer" parent="PlateCenterContainer/MarginContainer/PlateContainer" unique_id=2084975143]
 layout_mode = 2
 theme_override_constants/margin_left = 140
-theme_override_constants/margin_top = 110
+theme_override_constants/margin_top = 76
 theme_override_constants/margin_right = 140
-theme_override_constants/margin_bottom = 110
+theme_override_constants/margin_bottom = 76
 
 [node name="MainButtons" type="VBoxContainer" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin" unique_id=988684812]
 unique_name_in_owner = true
@@ -118,7 +119,7 @@ layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Continue" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=929896540 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
@@ -161,6 +162,13 @@ layout_mode = 2
 custom_text = "Options"
 max_button_width = 460.0
 glitch_text = "No Options"
+
+[node name="ReturnToMainMenu" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1842673510 instance=ExtResource("3_kaxbk")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_text = "Main Menu"
+max_button_width = 460.0
+glitch_text = "No Return"
 
 [node name="Exit" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=105712239 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
@@ -446,6 +454,9 @@ value = 15.0
 show_percentage = false
 
 [node name="SaveLoadPanel" parent="." unique_id=1719296314 instance=ExtResource("8_lsdqh")]
+
+[node name="MenuConfirmDialog" parent="." unique_id=1924871530 instance=ExtResource("18_mcd01")]
+unique_name_in_owner = true
 
 [node name="MainThemePlayer" type="AudioStreamPlayer" parent="." unique_id=122940660]
 bus = &"Music"
