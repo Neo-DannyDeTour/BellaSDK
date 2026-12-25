@@ -6,6 +6,23 @@ extends GutTest
 const HIGHLIGHT_COMPONENT_SCRIPT: GDScript = preload("res://environment/highlight_component.gd")
 
 
+## Lightweight [Player] stub for WakeUpTrigger lifecycle tests.
+class _MockWakeUpPlayer:
+	extends Player
+
+	## No-op override preventing full player subsystem initialization during unit tests.
+	func _ready() -> void:
+		pass
+
+	## No-op override avoiding per-frame locomotion work during unit tests.
+	func _physics_process(_delta: float) -> void:
+		pass
+
+	## No-op override avoiding per-frame visual updates during unit tests.
+	func _process(_delta: float) -> void:
+		pass
+
+
 ## Resets global timing state before each test case.
 func before_each() -> void:
 	get_tree().paused = false
@@ -406,3 +423,304 @@ func test_logic_button_removed_from_tree_resets_can_press() -> void:
 
 	add_child(button)
 	assert_true(button.can_press, "LogicButton must remain pressable after re-entering tree.")
+
+
+## Builds a minimal [DoorSlide] hierarchy with a timed Open animation and 1.5s CloseTimer.
+func _create_door_slide(anim_length: float = 0.05) -> DoorSlide:
+	var door: DoorSlide = DoorSlide.new()
+	var anim_player: AnimationPlayer = AnimationPlayer.new()
+	anim_player.name = "Anim"
+	var anim_lib: AnimationLibrary = AnimationLibrary.new()
+	var open_anim: Animation = Animation.new()
+	open_anim.length = anim_length
+	anim_lib.add_animation(&"Open", open_anim)
+	anim_player.add_animation_library(&"", anim_lib)
+	door.add_child(anim_player)
+
+	var close_timer: Timer = Timer.new()
+	close_timer.name = "CloseTimer"
+	close_timer.wait_time = 1.5
+	close_timer.one_shot = true
+	door.add_child(close_timer)
+	return door
+
+
+## Verifies WakeUpTrigger removed before player spawns emits zero errors and releases lock.
+func test_wake_up_trigger_removed_before_player_spawns_releases_lock() -> void:
+	watch_signals(Events)
+	var trigger: WakeUpTrigger = WakeUpTrigger.new()
+	trigger.trigger_on_start = true
+	add_child_autofree(trigger)
+	await get_tree().process_frame
+
+	assert_true(
+		Events.player_camera_registered.is_connected(trigger._on_player_camera_registered),
+		"WakeUpTrigger should listen for player_camera_registered when no player exists yet."
+	)
+	assert_signal_emitted_with_parameters(Events, "player_cinematic_lock_requested", [true], 0)
+
+	remove_child(trigger)
+	await get_tree().process_frame
+
+	assert_false(
+		Events.player_camera_registered.is_connected(trigger._on_player_camera_registered),
+		"WakeUpTrigger must disconnect player_camera_registered on _exit_tree."
+	)
+	assert_signal_emitted_with_parameters(Events, "player_cinematic_lock_requested", [false], 1)
+	assert_signal_emitted_with_parameters(
+		Events, "screen_blackout_instant_requested", [false, 0.0, trigger.fade_color], 1
+	)
+
+
+## Verifies WakeUpTrigger hands off to wake-up sequence when player_camera_registered fires.
+func test_wake_up_trigger_starts_sequence_on_camera_registration() -> void:
+	var trigger: WakeUpTrigger = WakeUpTrigger.new()
+	trigger.trigger_on_start = true
+	trigger.eye_open_duration = 0.05
+	trigger.blur_clear_duration = 0.05
+	trigger.look_up_duration = 0.05
+	trigger.gaze_hold_duration = 0.02
+	trigger.stand_up_duration = 0.05
+	add_child_autofree(trigger)
+	await get_tree().process_frame
+
+	var player: _MockWakeUpPlayer = _MockWakeUpPlayer.new()
+	player.add_to_group(&"player")
+	var cam: Camera3D = Camera3D.new()
+	cam.position = Vector3(0.0, 1.6, 0.0)
+	cam.rotation_degrees = Vector3(0.0, 15.0, 0.0)
+	player.add_child(cam)
+	add_child_autofree(player)
+
+	Events.player_camera_registered.emit(cam)
+	await get_tree().process_frame
+
+	assert_true(
+		trigger._has_triggered,
+		"WakeUpTrigger should trigger once Events.player_camera_registered fires."
+	)
+	assert_false(
+		Events.player_camera_registered.is_connected(trigger._on_player_camera_registered),
+		"WakeUpTrigger should disconnect player_camera_registered after handoff."
+	)
+	assert_not_null(trigger._seq_tween, "WakeUpTrigger should create sequence tween on handoff.")
+	assert_true(
+		trigger._seq_tween.is_valid(), "Sequence tween should be active after camera registration."
+	)
+
+
+## Verifies WakeUpTrigger releases lock and clears blackout when player wait timeout expires.
+func test_wake_up_trigger_player_wait_timeout_releases_lock() -> void:
+	watch_signals(Events)
+	var trigger: WakeUpTrigger = WakeUpTrigger.new()
+	trigger.trigger_on_start = true
+	trigger._player_wait_timeout = 0.05
+	add_child_autofree(trigger)
+	await get_tree().process_frame
+
+	await get_tree().create_timer(0.1).timeout
+	await get_tree().process_frame
+
+	assert_false(
+		Events.player_camera_registered.is_connected(trigger._on_player_camera_registered),
+		"WakeUpTrigger should disconnect player_camera_registered after wait timeout."
+	)
+	assert_signal_emitted_with_parameters(Events, "player_cinematic_lock_requested", [false], 1)
+	assert_signal_emitted_with_parameters(
+		Events, "screen_blackout_instant_requested", [false, 0.0, trigger.fade_color], 1
+	)
+
+
+## Verifies WakeUpTrigger handles a player with no Camera3D child and still releases the lock.
+func test_wake_up_trigger_missing_camera_fallback_releases_lock() -> void:
+	Engine.time_scale = 20.0
+	watch_signals(Events)
+	var trigger: WakeUpTrigger = WakeUpTrigger.new()
+	trigger.eye_open_duration = 0.05
+	trigger.blur_clear_duration = 0.05
+	trigger.look_up_duration = 0.05
+	trigger.gaze_hold_duration = 0.02
+	trigger.stand_up_duration = 0.05
+	add_child_autofree(trigger)
+
+	var player: _MockWakeUpPlayer = _MockWakeUpPlayer.new()
+	add_child_autofree(player)
+	await get_tree().process_frame
+
+	trigger._prepare_lying_pose(player)
+	trigger._start_sequence(player)
+	assert_null(trigger._active_camera, "Player without Camera3D should leave _active_camera null.")
+	assert_not_null(trigger._seq_tween, "Sequence tween should still run without a camera.")
+
+	await get_tree().create_timer(1.0).timeout
+	await get_tree().process_frame
+
+	assert_signal_emitted_with_parameters(Events, "player_cinematic_lock_requested", [false], 1)
+
+
+## Verifies mid-sequence teardown kills tween, restores camera transforms, and releases lock.
+func test_wake_up_trigger_mid_sequence_teardown_restores_camera_and_releases_lock() -> void:
+	watch_signals(Events)
+	var trigger: WakeUpTrigger = WakeUpTrigger.new()
+	add_child_autofree(trigger)
+
+	var player: _MockWakeUpPlayer = _MockWakeUpPlayer.new()
+	var cam: Camera3D = Camera3D.new()
+	var default_pos: Vector3 = Vector3(0.0, 1.65, 0.0)
+	var default_rot: Vector3 = Vector3(0.0, 22.0, 0.0)
+	cam.position = default_pos
+	cam.rotation_degrees = default_rot
+	player.add_child(cam)
+	add_child_autofree(player)
+	await get_tree().process_frame
+
+	trigger._prepare_lying_pose(player)
+	trigger._start_sequence(player)
+	var active_tween: Tween = trigger._seq_tween
+	assert_not_null(active_tween, "Active sequence tween should exist mid-sequence.")
+	assert_true(active_tween.is_valid(), "Sequence tween should be valid before teardown.")
+	assert_ne(cam.rotation_degrees, default_rot, "Camera should be tilted in lying pose.")
+
+	remove_child(trigger)
+	await get_tree().process_frame
+
+	assert_false(active_tween.is_valid(), "Teardown must kill _seq_tween.")
+	assert_almost_eq(cam.position.x, default_pos.x, 0.001)
+	assert_almost_eq(cam.position.y, default_pos.y, 0.001)
+	assert_almost_eq(cam.position.z, default_pos.z, 0.001)
+	assert_almost_eq(cam.rotation_degrees.x, default_rot.x, 0.001)
+	assert_almost_eq(cam.rotation_degrees.y, default_rot.y, 0.001)
+	assert_almost_eq(cam.rotation_degrees.z, default_rot.z, 0.001)
+	assert_signal_emitted_with_parameters(Events, "player_cinematic_lock_requested", [false], 1)
+	assert_signal_emitted_with_parameters(
+		Events, "screen_blackout_instant_requested", [false, 0.0, trigger.fade_color], 1
+	)
+
+
+## Verifies DoorSlide waits the full 1.5s CloseTimer delay before closing after player exit.
+func test_door_slide_waits_close_timer_delay_before_closing() -> void:
+	Engine.time_scale = 10.0
+	var door: DoorSlide = _create_door_slide(0.05)
+	add_child_autofree(door)
+	var player: CharacterBody3D = CharacterBody3D.new()
+	player.add_to_group(&"player")
+	add_child_autofree(player)
+	await get_tree().process_frame
+
+	door._on_detector_body_entered(player)
+	assert_true(door.is_moving, "DoorSlide should enter OPENING state on player entry.")
+	assert_true(door.player_detected, "DoorSlide should record player_detected on entry.")
+
+	await door.anim_player.animation_finished
+	await get_tree().process_frame
+	assert_true(door.is_open, "DoorSlide should reach OPEN after Open animation finishes.")
+	assert_false(door.is_moving, "DoorSlide should not be moving once OPEN.")
+
+	door._on_detector_body_exited(player)
+	assert_false(door.player_detected, "Exiting detector should clear player_detected.")
+	assert_true(door.is_open, "DoorSlide must stay open immediately after player exits.")
+	assert_false(door.is_moving, "DoorSlide must not slam shut immediately on exit.")
+	assert_false(door.close_timer.is_stopped(), "CloseTimer must be running after player exits.")
+	assert_almost_eq(door.close_timer.wait_time, 1.5, 0.001, "CloseTimer wait_time must be 1.5s.")
+
+	await get_tree().create_timer(0.5).timeout
+	assert_true(door.is_open, "DoorSlide must remain open before 1.5s CloseTimer finishes.")
+	assert_false(door.is_moving, "DoorSlide must not start closing before 1.5s elapses.")
+
+	await door.close_timer.timeout
+	assert_true(door.is_moving, "DoorSlide should start closing once CloseTimer finishes.")
+	assert_false(door.is_open, "DoorSlide should leave OPEN state once closing starts.")
+
+	await door.anim_player.animation_finished
+	await get_tree().process_frame
+	assert_false(door.is_open, "DoorSlide should be closed after close animation ends.")
+	assert_false(door.is_moving, "DoorSlide should settle in CLOSED after close animation ends.")
+
+
+## Verifies re-entering DoorSlide detector before CloseTimer expires cancels close and stays open.
+func test_door_slide_rapid_reentry_cancels_close_timer() -> void:
+	Engine.time_scale = 10.0
+	var door: DoorSlide = _create_door_slide(0.05)
+	add_child_autofree(door)
+	var player: CharacterBody3D = CharacterBody3D.new()
+	player.add_to_group(&"player")
+	add_child_autofree(player)
+	await get_tree().process_frame
+
+	door._on_detector_body_entered(player)
+	await door.anim_player.animation_finished
+	await get_tree().process_frame
+	assert_true(door.is_open, "DoorSlide should be OPEN before exit.")
+
+	door._on_detector_body_exited(player)
+	assert_false(door.close_timer.is_stopped(), "CloseTimer should start on exit.")
+
+	await get_tree().create_timer(0.5).timeout
+	door._on_detector_body_entered(player)
+	assert_true(door.close_timer.is_stopped(), "Re-entering detector must cancel CloseTimer.")
+	assert_true(door.player_detected, "Re-entering detector must restore player_detected.")
+
+	await get_tree().create_timer(1.6).timeout
+	await get_tree().process_frame
+	assert_true(door.is_open, "DoorSlide must remain open after CloseTimer cancellation.")
+	assert_false(door.is_moving, "DoorSlide must not close after re-entry canceled the timer.")
+
+
+## Verifies re-entering DoorSlide while closing queues pending_open and reopens after close.
+func test_door_slide_reentry_while_closing_reopens_door() -> void:
+	Engine.time_scale = 10.0
+	var door: DoorSlide = _create_door_slide(0.08)
+	add_child_autofree(door)
+	var player: CharacterBody3D = CharacterBody3D.new()
+	player.add_to_group(&"player")
+	add_child_autofree(player)
+	await get_tree().process_frame
+
+	door._on_detector_body_entered(player)
+	await door.anim_player.animation_finished
+	await get_tree().process_frame
+	door._on_detector_body_exited(player)
+	await door.close_timer.timeout
+	assert_true(door.is_moving, "DoorSlide should be CLOSING after CloseTimer expires.")
+
+	door._on_detector_body_entered(player)
+	assert_true(door.pending_open, "Re-entering while CLOSING should set pending_open.")
+
+	await door.anim_player.animation_finished
+	assert_true(door.is_moving, "DoorSlide should transition to OPENING when close finishes.")
+	await door.anim_player.animation_finished
+	await get_tree().process_frame
+	assert_true(door.is_open, "DoorSlide should finish reopened after pending_open.")
+	assert_false(door.is_moving, "DoorSlide should not be moving after reopening completes.")
+	assert_false(door.pending_open, "DoorSlide should clear pending_open once reopened.")
+
+
+## Verifies removing and freeing DoorSlide mid-animation resets motion flags with zero errors.
+func test_door_slide_mid_animation_teardown_resets_state() -> void:
+	Engine.time_scale = 10.0
+	var door_removed: DoorSlide = _create_door_slide(0.3)
+	add_child_autofree(door_removed)
+	var door_freed: DoorSlide = _create_door_slide(0.3)
+	add_child(door_freed)
+	var player: CharacterBody3D = CharacterBody3D.new()
+	player.add_to_group(&"player")
+	add_child_autofree(player)
+	await get_tree().process_frame
+
+	door_removed._on_detector_body_entered(player)
+	door_freed._on_detector_body_entered(player)
+	assert_true(door_removed.is_moving, "DoorSlide should be moving while opening.")
+	assert_true(door_freed.is_moving, "DoorSlide should be moving while opening.")
+
+	remove_child(door_removed)
+	door_freed.queue_free()
+
+	assert_false(door_removed.is_moving, "Removing DoorSlide must clear is_moving.")
+	assert_false(door_removed.is_open, "Removing DoorSlide while opening must reset is_open.")
+	assert_false(door_removed.player_detected, "Removing DoorSlide must clear player_detected.")
+	assert_false(door_removed.pending_open, "Removing DoorSlide must clear pending_open.")
+	assert_true(door_removed.close_timer.is_stopped(), "Removing DoorSlide must stop CloseTimer.")
+
+	await get_tree().create_timer(0.5).timeout
+	await get_tree().process_frame
+	assert_false(is_instance_valid(door_freed), "Freed DoorSlide should clean up with zero errors.")

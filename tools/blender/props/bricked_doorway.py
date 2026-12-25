@@ -1,6 +1,6 @@
 """Procedural Bricked Doorway with Stepped Concrete Jamb & Uneven Clay Bricks (2.25m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/bricked_entrance.png:
+Matches reference hl2_refs/bricked_entrance.png:
 - Grounded min_y = 0.0 (bottom of door jamb & brick courses touch floor)
 - 1.25m wide x 2.25m tall x ~0.26m deep
 - Stepped aged concrete/stone door jamb surround + recessed bricked-up wall
@@ -34,7 +34,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / f"{SLUG}_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / f"{SLUG}_normal.png"
 ORM_PATH: Path = ASSET_DIR / f"{SLUG}_orm.png"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/bricked_entrance.png"
+REF_IMAGE: str = "hl2_refs/bricked_entrance.png"
 
 MAT_STONE: Path = REPO_ROOT / "assets" / "materials" / "weathered_concrete" / "textures"
 MAT_AGG: Path = REPO_ROOT / "assets" / "materials" / "aggregate_concrete" / "textures"

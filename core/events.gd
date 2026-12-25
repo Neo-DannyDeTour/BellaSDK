@@ -8,6 +8,18 @@ extends Node
 ## Emitted to play a 3D spatial sound. Passes [param stream], [param global_pos], [param bus].
 signal sfx_3d_requested(stream: AudioStream, global_pos: Vector3, bus: StringName)
 
+@warning_ignore("unused_signal")
+## Emitted to display a closed caption for a 2D or 3D gameplay sound effect.
+signal closed_caption_requested(
+	caption_key: String,
+	category: StringName,
+	priority: int,
+	world_pos: Vector3,
+	is_positional: bool,
+	max_range: float,
+	duration: float
+)
+
 # --------------------------------------
 # ENEMY LIFECYCLE SIGNALS
 # --------------------------------------
@@ -66,6 +78,10 @@ signal player_crouch_changed(is_crouching: bool)
 @warning_ignore("unused_signal")
 ## Emitted when the player zooms their view in or out. Passes [param is_zooming].
 signal player_zoomed(is_zooming: bool)
+
+@warning_ignore("unused_signal")
+## Emitted when the player toggles their flashlight on or off. Passes [param is_on].
+signal flashlight_toggled(is_on: bool)
 
 @warning_ignore("unused_signal")
 ## Emitted when the player sustains shock or electric hazard damage.
@@ -200,6 +216,18 @@ signal reduce_motion_toggled(is_active: bool)
 @warning_ignore("unused_signal")
 ## Emitted when subtitle displays are toggled globally. Passes [param is_active].
 signal subtitles_toggled(is_active: bool)
+
+@warning_ignore("unused_signal")
+## Emitted when closed captions for sound effects are toggled. Passes [param is_active].
+signal closed_captions_toggled(is_active: bool)
+
+@warning_ignore("unused_signal")
+## Emitted when closed caption filter mode changes (0=All, 1=Threats Only).
+signal closed_caption_filter_changed(mode: int)
+
+@warning_ignore("unused_signal")
+## Emitted when closed caption directional arrows are toggled. Passes [param enabled].
+signal closed_caption_arrows_toggled(enabled: bool)
 
 @warning_ignore("unused_signal")
 ## Emitted when the active global UI font changes. Passes [param font_name].

@@ -1,6 +1,6 @@
 """Procedural Wall-Mounted Fire Hose Cabinet with Standpipe Valve (0.72m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-24_12-31.png:
+Matches reference hl2_refs/2026-11-24_12-31.png:
 - Chipped red enamel steel cabinet body (0.72m H, grounded min_y = 0 at origin)
 - Hinged front door with barrel hinges, left cam latch, top yellow hazard plaque,
   and lower white fire-hose pictogram decal
@@ -34,7 +34,7 @@ MANIFEST_PATH: Path = ASSET_DIR / "asset_manifest.json"
 ALBEDO_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_albedo.png"
 NORMAL_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_normal.png"
 ORM_PATH: Path = ASSET_DIR / f"{PROP_SLUG}_orm.png"
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-11-24_12-31.png"
+REF_IMAGE: str = "hl2_refs/2026-11-24_12-31.png"
 
 MAT_RED_ENAMEL: Path = REPO_ROOT / "assets" / "materials" / "chipped_red_enamel_metal" / "textures"
 MAT_RUSTED_STEEL: Path = REPO_ROOT / "assets" / "materials" / "rusted_steel" / "textures"

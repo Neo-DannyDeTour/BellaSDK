@@ -1,6 +1,6 @@
 """Procedural Soviet Street Pedestal Payphone (1.55m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-10-30_18-23_3.png:
+Matches reference hl2_refs/2026-10-30_18-23_3.png:
 - Bolted square light-gray steel floor flange (min_y = 0) + dark rectangular pedestal post
 - Rounded-top open-front light-gray steel acoustic hood with 'Phone' upper fascia & side emblems
 - Recessed armored dark steel coin-phone chassis with instruction header, 3x4 keypad, coin return
@@ -36,7 +36,7 @@ from tools.blender.common.street_prop import (  # noqa: E402
     rz,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-23_3.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-23_3.png"
 
 
 def _hood_sign_decal(img, rng) -> None:
