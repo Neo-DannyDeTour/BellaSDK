@@ -5,6 +5,10 @@
 [ext_resource type="Script" path="res://interactables/dynamic_metal_ladder.gd" id="3_ladder"]
 [ext_resource type="Script" path="res://levels/fallback_banner.gd" id="4_banner"]
 [ext_resource type="Script" path="res://interactables/interact_component.gd" id="5_interact"]
+[ext_resource type="Script" uid="uid://bimcwbwgela7r" path="res://addons/molotok/molotok_brush.gd" id="6_molotok_brush"]
+[ext_resource type="Script" uid="uid://c5t4572bmo3lm" path="res://addons/detour_event_sequencer/event_sequence_trigger.gd" id="7_event_trigger"]
+[ext_resource type="Script" uid="uid://cqxhxsogcj5qt" path="res://addons/detour_event_sequencer/event_step.gd" id="8_event_step"]
+[ext_resource type="Script" uid="uid://q4v42nidwdr2" path="res://triggers/editor_trigger_visualizer.gd" id="9_trigger_vis"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_starter"]
 sky_top_color = Color(0.16, 0.26, 0.42, 1)
@@ -44,6 +48,33 @@ roughness = 0.6
 [sub_resource type="BoxShape3D" id="BoxShape3D_starter_ladder"]
 resource_local_to_scene = true
 size = Vector3(0.85, 1.6, 0.28)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_door_trigger"]
+resource_local_to_scene = true
+size = Vector3(2.2, 2.2, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_trigger_vis"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.9, 0.5, 0.1, 0.25)
+
+[sub_resource type="BoxMesh" id="BoxMesh_door_trigger"]
+material = SubResource("StandardMaterial3D_trigger_vis")
+size = Vector3(2.2, 2.2, 1.6)
+
+[sub_resource type="Resource" id="EventStep_open_door"]
+script = ExtResource("8_event_step")
+target_path = NodePath("../IndustrialDoor")
+method_name = &"interact"
+
+[sub_resource type="Resource" id="EventStep_update_sign"]
+script = ExtResource("8_event_step")
+step_type = 1
+target_path = NodePath("../DoorSignage")
+method_name = &"text"
+parameter = "DOOR SEQUENCE TRIGGERED
+Explore Molotok Brushes & Event Triggers"
 
 [node name="SdkStarter" type="Node3D"]
 
@@ -105,16 +136,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.02, 0)
 operation = 2
 size = Vector3(0.96, 2.04, 0.5)
 
-[node name="CrateLeft" type="CSGBox3D" parent="ArenaGeometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.55, 3.2)
-size = Vector3(1.4, 1.1, 1.4)
-material = SubResource("Mat_Accent")
-
-[node name="CrateRight" type="CSGBox3D" parent="ArenaGeometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.4, 2.5)
-size = Vector3(1.6, 0.8, 1.2)
-material = SubResource("Mat_Accent")
-
 [node name="MezzaninePlatform" type="CSGBox3D" parent="ArenaGeometry"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 1.4, -5.5)
 size = Vector3(6.5, 0.3, 5.0)
@@ -140,11 +161,293 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.2, 1.75, -4.5)
 size = Vector3(4.0, 1.1, 0.5)
 material = SubResource("Mat_Accent")
 
+[node name="MolotokSection" type="Node3D" parent="."]
+
+[node name="BrushShowcasePlatform" type="StaticBody3D" parent="MolotokSection"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.2, 0, -7.2)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-2, 0, -1.5, 2, 0, -1.5, 2, 0.5, -1.5, -2, 0.5, -1.5, -2, 0, 1.5, 2, 0, 1.5, 2, 0.5, 1.5, -2, 0.5, 1.5)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Platform")
+
+[node name="BrushCoverWall" type="StaticBody3D" parent="MolotokSection"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.2, 0.5, -8.45)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-1.5, 0, -0.25, 1.5, 0, -0.25, 1.5, 1.25, -0.25, -1.5, 1.25, -0.25, -1.5, 0, 0.25, 1.5, 0, 0.25, 1.5, 1.25, 0.25, -1.5, 1.25, 0.25)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Accent")
+
+[node name="BrushCrateLeft" type="StaticBody3D" parent="MolotokSection"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0, 3.2)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 1, -0.5, -0.5, 1, -0.5, -0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 1, 0.5, -0.5, 1, 0.5)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Accent")
+
+[node name="BrushCrateRight" type="StaticBody3D" parent="MolotokSection"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.0, 0, 2.5)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-1, 0, -1, 1, 0, -1, 1, 2, -1, -1, 2, -1, -1, 0, 1, 1, 0, 1, 1, 2, 1, -1, 2, 1)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Wall")
+
+[node name="BrushColumnLeft" type="StaticBody3D" parent="MolotokSection"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.0, 0, 0.75)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-0.375, 0, -0.375, 0.375, 0, -0.375, 0.375, 4, -0.375, -0.375, 4, -0.375, -0.375, 0, 0.375, 0.375, 0, 0.375, 0.375, 4, 0.375, -0.375, 4, 0.375)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Wall")
+
+[node name="BrushColumnRight" type="StaticBody3D" parent="MolotokSection"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.0, 0, 0.75)
+collision_mask = 0
+script = ExtResource("6_molotok_brush")
+vertices = PackedVector3Array(-0.375, 0, -0.375, 0.375, 0, -0.375, 0.375, 4, -0.375, -0.375, 4, -0.375, -0.375, 0, 0.375, 0.375, 0, 0.375, 0.375, 4, 0.375, -0.375, 4, 0.375)
+faces = Array[Dictionary]([{
+"indices": PackedInt32Array(4, 7, 6, 5),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(1, 2, 3, 0),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 3, 7, 4),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(5, 6, 2, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(0, 4, 5, 1),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}, {
+"indices": PackedInt32Array(7, 3, 2, 6),
+"material": null,
+"uv_offset": Vector2(0, 0),
+"uv_rotation": 0.0,
+"uv_scale": Vector2(1, 1)
+}])
+brush_material = SubResource("Mat_Wall")
+
 [node name="IndustrialDoor" type="Node3D" parent="."]
 script = ExtResource("2_door")
 
 [node name="InteractComponent" type="Node" parent="IndustrialDoor"]
 script = ExtResource("5_interact")
+
+[node name="DoorApproachTrigger" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 2.0)
+script = ExtResource("7_event_trigger")
+steps = Array[ExtResource("8_event_step")]([SubResource("EventStep_open_door"), SubResource("EventStep_update_sign")])
+trigger_once = true
+show_orientation = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="DoorApproachTrigger"]
+shape = SubResource("BoxShape3D_door_trigger")
+
+[node name="EditorTriggerVisualizer" type="MeshInstance3D" parent="DoorApproachTrigger"]
+mesh = SubResource("BoxMesh_door_trigger")
+script = ExtResource("9_trigger_vis")
+show_orientation = false
+trigger_text = "DOOR APPROACH SEQUENCE"
 
 [node name="StarterLadder" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.8, -3.0)
