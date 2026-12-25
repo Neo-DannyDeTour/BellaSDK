@@ -21,6 +21,12 @@ const SAFE_REDUCE_MOTION_SHAKE_SCALE: float = 0.0
 ## Screen filter IDs blocked whenever photosensitivity mode is enabled.
 const BLOCKED_SCREEN_FILTERS: Array[String] = ["glitch", "psychedelic", "vhs"]
 
+## Global shader parameter mirroring [member photosensitivity_enabled].
+const SHADER_PARAM_PHOTOSENSITIVITY: StringName = &"visual_safety_photosensitivity"
+
+## Global shader parameter mirroring [member reduce_motion_enabled].
+const SHADER_PARAM_REDUCE_MOTION: StringName = &"visual_safety_reduce_motion"
+
 ## Whether photosensitivity protection mode is currently active.
 var photosensitivity_enabled: bool = false
 
@@ -33,6 +39,7 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	sync_from_settings()
+	_sync_shader_globals()
 	_connect_events()
 
 
@@ -54,16 +61,19 @@ func sync_from_settings() -> void:
 		"Accessibility", "photosensitivity", false
 	)
 	reduce_motion_enabled = GlobalSettings.get_setting_bool("Accessibility", "reduce_motion", false)
+	_sync_shader_globals()
 
 
 ## Updates the live photosensitivity state.
 func set_photosensitivity_enabled(enabled: bool) -> void:
 	photosensitivity_enabled = enabled
+	_sync_shader_globals()
 
 
 ## Updates the live reduce-motion state.
 func set_reduce_motion_enabled(enabled: bool) -> void:
 	reduce_motion_enabled = enabled
+	_sync_shader_globals()
 
 
 ## Returns true when photosensitivity protections are active.
@@ -133,6 +143,14 @@ func is_screen_filter_blocked(filter_name: String) -> bool:
 		return false
 	var clean_name: String = filter_name.strip_edges().to_lower()
 	return BLOCKED_SCREEN_FILTERS.has(clean_name)
+
+
+## Pushes live visual safety flags to global shader uniforms.
+func _sync_shader_globals() -> void:
+	RenderingServer.global_shader_parameter_set(
+		SHADER_PARAM_PHOTOSENSITIVITY, photosensitivity_enabled
+	)
+	RenderingServer.global_shader_parameter_set(SHADER_PARAM_REDUCE_MOTION, reduce_motion_enabled)
 
 
 ## Connects live accessibility toggle signals from [Events].

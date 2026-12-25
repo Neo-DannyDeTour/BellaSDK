@@ -28,6 +28,8 @@ const ACTION_ORDER: Array[StringName] = [
 	&"toggle_texture_lock",
 	&"save_prefab",
 	&"drop_to_floor",
+	&"pick_work_plane",
+	&"reset_work_plane",
 	&"play_from_camera",
 ]
 
@@ -296,6 +298,22 @@ func reset_defaults() -> void:
 			"ctrl": true,
 			"shift": false,
 			"alt": false,
+		},
+		&"pick_work_plane":
+		{
+			"label": "Pick Work Plane",
+			"keycode": int(KEY_Q),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"reset_work_plane":
+		{
+			"label": "Reset Work Plane",
+			"keycode": int(KEY_Q),
+			"ctrl": false,
+			"shift": true,
+			"alt": true,
 		},
 		&"play_from_camera":
 		{
