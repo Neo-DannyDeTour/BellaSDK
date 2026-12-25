@@ -116,58 +116,22 @@ func trigger_sonar(origin_node: Node3D) -> void:
 	if tree == null:
 		return
 
+	var scan_radius_sq: float = scan_radius * scan_radius
 	var candidate_nodes: Array[Node3D] = AudioTargetScanner.collect_targets(
-		tree, origin_node, target_viewport, query_groups, 0.0, Callable(), false
+		tree,
+		origin_node,
+		target_viewport,
+		query_groups,
+		SPATIAL_DEDUPLICATION_THRESHOLD_SQ,
+		Callable(),
+		false,
+		origin_pos,
+		scan_radius_sq
 	)
 
-	var scan_radius_sq: float = scan_radius * scan_radius
-	var use_spatial_dedup: bool = SPATIAL_DEDUPLICATION_THRESHOLD_SQ > 0.0
-	var cell_size: float = sqrt(SPATIAL_DEDUPLICATION_THRESHOLD_SQ) if use_spatial_dedup else 1.0
-	var spatial_hash: Dictionary[Vector3i, Array] = {}
 	var targets_to_ping: Array[Dictionary] = []
 	for target_3d: Node3D in candidate_nodes:
-		var target_pos: Vector3 = target_3d.global_position
-		var dist_sq: float = origin_pos.distance_squared_to(target_pos)
-		if dist_sq > scan_radius_sq:
-			continue
-		if use_spatial_dedup:
-			var base_cell: Vector3i = Vector3i(
-				int(floorf(target_pos.x / cell_size)),
-				int(floorf(target_pos.y / cell_size)),
-				int(floorf(target_pos.z / cell_size))
-			)
-			var is_dup: bool = false
-			for dx: int in range(-1, 2):
-				for dy: int in range(-1, 2):
-					for dz: int in range(-1, 2):
-						var ncell: Vector3i = Vector3i(
-							base_cell.x + dx, base_cell.y + dy, base_cell.z + dz
-						)
-						if not spatial_hash.has(ncell):
-							continue
-						var bucket: Array = spatial_hash[ncell]
-						for seen_item: Variant in bucket:
-							if (
-								seen_item is Vector3
-								and (
-									(seen_item as Vector3).distance_squared_to(target_pos)
-									< SPATIAL_DEDUPLICATION_THRESHOLD_SQ
-								)
-							):
-								is_dup = true
-								break
-						if is_dup:
-							break
-					if is_dup:
-						break
-				if is_dup:
-					break
-			if is_dup:
-				continue
-			if spatial_hash.has(base_cell):
-				(spatial_hash[base_cell] as Array).append(target_pos)
-			else:
-				spatial_hash[base_cell] = [target_pos]
+		var dist_sq: float = origin_pos.distance_squared_to(target_3d.global_position)
 		var priority: int = _get_target_priority(target_3d)
 		(
 			targets_to_ping
@@ -237,59 +201,6 @@ func trigger_sonar(origin_node: Node3D) -> void:
 	on_scan_completed.emit(targets_to_ping.size())
 
 
-## Checks whether any ancestor of [param node] exists in [param target_map].
-func _has_ancestor_in_targets(node: Node, target_map: Dictionary[int, Node3D]) -> bool:
-	var parent: Node = node.get_parent()
-	while is_instance_valid(parent):
-		if target_map.has(parent.get_instance_id()):
-			return true
-		parent = parent.get_parent()
-	return false
-
-
-## Maps a 3D world position to its integer spatial hash grid cell.
-func _get_spatial_cell(pos: Vector3, cell_size: float) -> Vector3i:
-	return Vector3i(
-		int(floorf(pos.x / cell_size)),
-		int(floorf(pos.y / cell_size)),
-		int(floorf(pos.z / cell_size))
-	)
-
-
-## Checks the 27 neighboring spatial hash cells for an exact squared-distance duplicate.
-func _is_spatial_duplicate(
-	pos: Vector3, spatial_hash: Dictionary[Vector3i, Array], cell_size: float, threshold_sq: float
-) -> bool:
-	var base_cell: Vector3i = _get_spatial_cell(pos, cell_size)
-	for dx: int in range(-1, 2):
-		for dy: int in range(-1, 2):
-			for dz: int in range(-1, 2):
-				var neighbor_cell: Vector3i = Vector3i(
-					base_cell.x + dx, base_cell.y + dy, base_cell.z + dz
-				)
-				if not spatial_hash.has(neighbor_cell):
-					continue
-				var bucket: Array = spatial_hash[neighbor_cell]
-				for seen_item: Variant in bucket:
-					if seen_item is Vector3:
-						var seen_pos: Vector3 = seen_item
-						if seen_pos.distance_squared_to(pos) < threshold_sq:
-							return true
-	return false
-
-
-## Inserts a 3D world position into its corresponding spatial hash bucket.
-func _insert_spatial_position(
-	pos: Vector3, spatial_hash: Dictionary[Vector3i, Array], cell_size: float
-) -> void:
-	var cell: Vector3i = _get_spatial_cell(pos, cell_size)
-	if spatial_hash.has(cell):
-		var bucket: Array = spatial_hash[cell]
-		bucket.append(pos)
-	else:
-		spatial_hash[cell] = [pos]
-
-
 ## Configures local ping player and resolves accessibility audio bus routing.
 func _setup_audio_nodes() -> void:
 	print("SonarManager: Configuring audio bus routing.")
@@ -299,11 +210,14 @@ func _setup_audio_nodes() -> void:
 		if AudioServer.get_bus_index(resolved_bus) == -1:
 			resolved_bus = &"Master"
 
-	_local_ping_player = AudioPool.get_pooled_player_2d()
-	if is_instance_valid(_local_ping_player):
-		_local_ping_player.bus = resolved_bus
-		if ping_emitter_sound != null:
-			_local_ping_player.stream = ping_emitter_sound
+	if not is_instance_valid(_local_ping_player):
+		_local_ping_player = AudioStreamPlayer.new()
+		_local_ping_player.name = "LocalPingPlayer"
+		add_child(_local_ping_player)
+
+	_local_ping_player.bus = resolved_bus
+	if ping_emitter_sound != null:
+		_local_ping_player.stream = ping_emitter_sound
 
 
 ## Calculates integer priority rank for audio filtering.
@@ -359,14 +273,15 @@ func _play_target_echo(
 		if AudioServer.get_bus_index(resolved_bus) == -1:
 			resolved_bus = &"Master"
 
-	var player_3d: AudioStreamPlayer3D = AudioPool.play_sfx_3d(
-		stream_to_play, target_node.global_position, resolved_bus
-	)
+	var player_3d: AudioStreamPlayer3D = AudioPool.get_pooled_player_3d()
 	if not is_instance_valid(player_3d):
 		return
 
+	player_3d.global_position = target_node.global_position
+	player_3d.stream = stream_to_play
+	player_3d.bus = resolved_bus
 	player_3d.max_distance = scan_radius
-	player_3d.attenuation_model = (AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE)
+	player_3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	player_3d.unit_size = 3.0
 
 	var height_diff: float = target_node.global_position.y - player_pos.y
@@ -386,6 +301,7 @@ func _play_target_echo(
 
 	player_3d.pitch_scale = clampf(final_pitch, 0.5, 2.0)
 	player_3d.volume_db = final_volume_db
+	player_3d.play()
 
 	print(
 		"SonarManager: Echoing ",

@@ -11,7 +11,11 @@ static func collect_targets(
 	query_groups: Array[StringName],
 	spatial_threshold_sq: float,
 	exclude_filter: Callable = Callable(),
-	prefer_existing_candidate_over_collider: bool = false
+	prefer_existing_candidate_over_collider: bool = false,
+	cull_origin: Vector3 = Vector3.ZERO,
+	max_radius_sq: float = -1.0,
+	min_radius_sq: float = 0.0,
+	frustum_camera: Camera3D = null
 ) -> Array[Node3D]:
 	var candidate_nodes: Array[Node3D] = []
 	if not is_instance_valid(tree):
@@ -50,40 +54,100 @@ static func collect_targets(
 				if not unique_targets.has(root_id):
 					unique_targets[root_id] = root_target
 
-	var seen_positions: Array[Vector3] = []
+	var use_max_radius: bool = max_radius_sq >= 0.0
+	var use_min_radius: bool = min_radius_sq > 0.0
+	var use_radius_cull: bool = use_max_radius or use_min_radius
+	var use_frustum_cull: bool = is_instance_valid(frustum_camera)
+	var use_spatial_dedup: bool = spatial_threshold_sq > 0.0
+	var cell_size: float = sqrt(spatial_threshold_sq) if use_spatial_dedup else 1.0
+	var spatial_hash: Dictionary[Vector3i, Array] = {}
 
 	for root_id: int in unique_targets:
 		var node: Node3D = unique_targets[root_id]
 
 		if not node.is_inside_tree() or not node.is_visible_in_tree():
 			continue
+
+		var target_pos: Vector3 = node.global_position
+		if use_radius_cull:
+			var dist_sq: float = cull_origin.distance_squared_to(target_pos)
+			if use_max_radius and dist_sq > max_radius_sq:
+				continue
+			if use_min_radius and dist_sq < min_radius_sq:
+				continue
+
+		if use_frustum_cull and not frustum_camera.is_position_in_frustum(target_pos):
+			continue
+
 		if "is_held" in node and node.get("is_held") == true:
 			continue
 		if "holder" in node and is_instance_valid(node.get("holder")):
 			continue
 
-		var is_child_of_another: bool = false
-		for other_id: int in unique_targets:
-			if root_id != other_id:
-				var other: Node3D = unique_targets[other_id]
-				if is_instance_valid(other) and other.is_ancestor_of(node):
-					is_child_of_another = true
-					break
-
-		if is_child_of_another:
+		if _has_ancestor_in_targets(node, unique_targets):
 			continue
 
-		var is_spatial_duplicate: bool = false
-		for seen_pos: Vector3 in seen_positions:
-			if seen_pos.distance_squared_to(node.global_position) < spatial_threshold_sq:
-				is_spatial_duplicate = true
-				break
+		if use_spatial_dedup:
+			if _is_spatial_duplicate(target_pos, spatial_hash, cell_size, spatial_threshold_sq):
+				continue
+			_insert_spatial_position(target_pos, spatial_hash, cell_size)
 
-		if not is_spatial_duplicate:
-			seen_positions.append(node.global_position)
-			candidate_nodes.append(node)
+		candidate_nodes.append(node)
 
 	return candidate_nodes
+
+
+## Checks whether any ancestor of [param node] exists in [param target_map].
+static func _has_ancestor_in_targets(node: Node, target_map: Dictionary[int, Node3D]) -> bool:
+	var parent: Node = node.get_parent()
+	while is_instance_valid(parent):
+		if target_map.has(parent.get_instance_id()):
+			return true
+		parent = parent.get_parent()
+	return false
+
+
+## Maps a 3D world position to its integer spatial hash grid cell.
+static func _get_spatial_cell(pos: Vector3, cell_size: float) -> Vector3i:
+	return Vector3i(
+		int(floorf(pos.x / cell_size)),
+		int(floorf(pos.y / cell_size)),
+		int(floorf(pos.z / cell_size))
+	)
+
+
+## Checks the 27 neighboring spatial hash cells for an exact squared-distance duplicate.
+static func _is_spatial_duplicate(
+	pos: Vector3, spatial_hash: Dictionary[Vector3i, Array], cell_size: float, threshold_sq: float
+) -> bool:
+	var base_cell: Vector3i = _get_spatial_cell(pos, cell_size)
+	for dx: int in range(-1, 2):
+		for dy: int in range(-1, 2):
+			for dz: int in range(-1, 2):
+				var neighbor_cell: Vector3i = Vector3i(
+					base_cell.x + dx, base_cell.y + dy, base_cell.z + dz
+				)
+				if not spatial_hash.has(neighbor_cell):
+					continue
+				var bucket: Array = spatial_hash[neighbor_cell]
+				for seen_item: Variant in bucket:
+					if seen_item is Vector3:
+						var seen_pos: Vector3 = seen_item
+						if seen_pos.distance_squared_to(pos) < threshold_sq:
+							return true
+	return false
+
+
+## Inserts a 3D world position into its corresponding spatial hash bucket.
+static func _insert_spatial_position(
+	pos: Vector3, spatial_hash: Dictionary[Vector3i, Array], cell_size: float
+) -> void:
+	var cell: Vector3i = _get_spatial_cell(pos, cell_size)
+	if spatial_hash.has(cell):
+		var bucket: Array = spatial_hash[cell]
+		bucket.append(pos)
+	else:
+		spatial_hash[cell] = [pos]
 
 
 ## Ascends node hierarchy to find canonical root [Node3D] using [NodeQuery] and audio fallbacks.

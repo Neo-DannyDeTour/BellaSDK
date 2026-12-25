@@ -9,6 +9,34 @@ signal settings_changed(active_config: Dictionary)
 @warning_ignore("unused_signal")
 signal diorama_mode_changed(is_active: bool)
 
+## Emitted when a display transaction starts and the revert countdown begins.
+signal display_revert_started(seconds_left: int)
+
+## Emitted once per second while a display transaction countdown is active.
+signal display_revert_tick(seconds_left: int)
+
+## Emitted when the player confirms pending display changes and they are persisted.
+signal display_transaction_confirmed
+
+## Emitted when pending display changes are rolled back by cancel, Escape, or timeout.
+signal display_transaction_reverted
+
+## Duration in seconds before an unconfirmed display transaction automatically reverts.
+const DISPLAY_REVERT_DURATION_SEC: int = 15
+
+## Ordered display setting keys captured in a transactional [DisplaySnapshot].
+const DISPLAY_SNAPSHOT_KEYS: Array[String] = [
+	"display_mode",
+	"display_mode_user_set",
+	"screen_index",
+	"resolution_x",
+	"resolution_y",
+	"resolution_user_set",
+	"vsync_mode",
+	"fps_limit",
+	"ui_scale",
+]
+
 ## Preloaded in-world shader prewarm script attached once per loaded gameplay scene.
 const SHADER_PREWARM_SCRIPT: GDScript = preload("res://world/shader_prewarm.gd")
 
@@ -32,6 +60,18 @@ var is_diorama_killed: bool = false
 
 ## Instance ID of the last gameplay scene that received an in-world [ShaderPrewarm] node.
 var _prewarmed_scene_id: int = 0
+
+## Previous working display snapshot captured when a display transaction begins.
+var _pending_display_snapshot: Dictionary = {}
+
+## Pending display setting overrides applied live awaiting confirmation.
+var _pending_display_changes: Dictionary = {}
+
+## Repeating 1-second timer driving the display auto-revert countdown.
+var _display_revert_timer: Timer = null
+
+## Remaining whole seconds before the active display transaction rolls back.
+var _display_revert_seconds_left: int = 0
 
 
 ## Returns the shared static empty [Compositor] instance used to isolate [SubViewport] cameras.
@@ -76,12 +116,14 @@ func _ready() -> void:
 	set_physics_process(false)
 
 	load_from_disk()
+	_ensure_display_revert_timer()
 	get_tree().node_added.connect(_on_node_added)
 	commit_full_pipeline.call_deferred()
 
 
 ## Cleanly disconnects SceneTree observer on exit.
 func _exit_tree() -> void:
+	_stop_display_revert_timer()
 	if is_instance_valid(get_tree()) and get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
 
@@ -113,16 +155,172 @@ func load_from_disk() -> void:
 	var display_user_set: bool = GlobalSettings.get_setting_bool(
 		"Settings", "display_mode_user_set", false
 	)
+	active_config["display_mode_user_set"] = display_user_set
 	if not display_user_set:
 		active_config["display_mode"] = VideoConfig.DEFAULT_DISPLAY
 
 	var resolution_user_set: bool = GlobalSettings.get_setting_bool(
 		"Settings", "resolution_user_set", false
 	)
+	active_config["resolution_user_set"] = resolution_user_set
 	if not resolution_user_set:
 		var native_res: Vector2i = VideoConfig.get_native_resolution(screen_idx)
 		active_config["resolution_x"] = native_res.x
 		active_config["resolution_y"] = native_res.y
+
+	apply_display_cli_overrides(OS.get_cmdline_args())
+
+
+## Layers CLI display overrides onto [member active_config] without writing to disk.
+func apply_display_cli_overrides(args: PackedStringArray) -> void:
+	var cli_overrides: Dictionary = GlobalSettings.parse_display_cli_overrides(args)
+	if cli_overrides.is_empty():
+		return
+	for key_var: Variant in cli_overrides.keys():
+		var key: String = str(key_var)
+		if key in DISPLAY_SNAPSHOT_KEYS:
+			active_config[key] = cli_overrides[key]
+
+
+## Captures the current display-related values into a rollback snapshot dictionary.
+func capture_display_snapshot() -> Dictionary:
+	return {
+		"display_mode": _get_config_int("display_mode", VideoConfig.DEFAULT_DISPLAY),
+		"display_mode_user_set": _get_config_bool("display_mode_user_set", false),
+		"screen_index": _get_config_int("screen_index", 0),
+		"resolution_x": _get_config_int("resolution_x", VideoConfig.DEFAULT_RES_X),
+		"resolution_y": _get_config_int("resolution_y", VideoConfig.DEFAULT_RES_Y),
+		"resolution_user_set": _get_config_bool("resolution_user_set", false),
+		"vsync_mode": _get_config_int("vsync_mode", VideoConfig.DEFAULT_VSYNC),
+		"fps_limit": _get_config_int("fps_limit", VideoConfig.DEFAULT_FPS),
+		"ui_scale": _get_config_float("ui_scale", VideoConfig.DEFAULT_UI_SCALE),
+	}
+
+
+## Returns true if an unconfirmed display transaction is currently active.
+func has_pending_display_transaction() -> bool:
+	return not _pending_display_snapshot.is_empty()
+
+
+## Returns the remaining countdown seconds for the active display transaction.
+func get_display_revert_seconds_left() -> int:
+	return _display_revert_seconds_left
+
+
+## Returns a copy of the pending display changes currently awaiting confirmation.
+func get_pending_display_changes() -> Dictionary:
+	return _pending_display_changes.duplicate(true)
+
+
+## Applies [param pending_changes] live without persisting to disk and starts a 15-second
+## auto-revert timer.
+func begin_display_transaction(pending_changes: Dictionary) -> void:
+	if pending_changes.is_empty():
+		return
+
+	var filtered: Dictionary = {}
+	for key_var: Variant in pending_changes.keys():
+		var key: String = str(key_var)
+		if key in DISPLAY_SNAPSHOT_KEYS:
+			filtered[key] = pending_changes[key]
+
+	if filtered.is_empty():
+		return
+
+	if filtered.has("display_mode") and not filtered.has("display_mode_user_set"):
+		filtered["display_mode_user_set"] = true
+	if (
+		(filtered.has("resolution_x") or filtered.has("resolution_y"))
+		and not filtered.has("resolution_user_set")
+	):
+		filtered["resolution_user_set"] = true
+
+	if not has_pending_display_transaction():
+		_pending_display_snapshot = capture_display_snapshot()
+
+	for key_var: Variant in filtered.keys():
+		var key: String = str(key_var)
+		_pending_display_changes[key] = filtered[key]
+		active_config[key] = filtered[key]
+
+	apply_display_settings()
+	_display_revert_seconds_left = DISPLAY_REVERT_DURATION_SEC
+	_ensure_display_revert_timer()
+	if is_instance_valid(_display_revert_timer):
+		_display_revert_timer.start(1.0)
+
+	display_revert_started.emit(_display_revert_seconds_left)
+	settings_changed.emit(active_config)
+
+
+## Confirms the active display transaction, stops the revert timer, and flushes changes to disk.
+func confirm_display_transaction() -> void:
+	if not has_pending_display_transaction():
+		return
+
+	_stop_display_revert_timer()
+	_display_revert_seconds_left = 0
+
+	var to_save: Dictionary = _pending_display_changes.duplicate(true)
+	_pending_display_snapshot.clear()
+	_pending_display_changes.clear()
+
+	if not to_save.is_empty():
+		GlobalSettings.save_settings_bulk("Settings", to_save, true)
+
+	display_transaction_confirmed.emit()
+	settings_changed.emit(active_config)
+
+
+## Rolls back the active display transaction to the captured working snapshot.
+func rollback_display_transaction() -> void:
+	if not has_pending_display_transaction():
+		return
+
+	_stop_display_revert_timer()
+	_display_revert_seconds_left = 0
+
+	for key_var: Variant in _pending_display_snapshot.keys():
+		var key: String = str(key_var)
+		active_config[key] = _pending_display_snapshot[key]
+
+	_pending_display_snapshot.clear()
+	_pending_display_changes.clear()
+
+	apply_display_settings()
+	display_transaction_reverted.emit()
+	settings_changed.emit(active_config)
+
+
+## Creates and attaches the repeating 1-second display revert [Timer] with PROCESS_MODE_ALWAYS.
+func _ensure_display_revert_timer() -> void:
+	if is_instance_valid(_display_revert_timer):
+		return
+	_display_revert_timer = Timer.new()
+	_display_revert_timer.name = "DisplayRevertTimer"
+	_display_revert_timer.one_shot = false
+	_display_revert_timer.wait_time = 1.0
+	_display_revert_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_display_revert_timer.timeout.connect(_on_display_revert_timer_tick)
+	add_child(_display_revert_timer)
+
+
+## Stops the active display revert timer if running.
+func _stop_display_revert_timer() -> void:
+	if is_instance_valid(_display_revert_timer) and not _display_revert_timer.is_stopped():
+		_display_revert_timer.stop()
+
+
+## Decrements the active display revert countdown and rolls back automatically on expiry.
+func _on_display_revert_timer_tick() -> void:
+	if not has_pending_display_transaction():
+		_stop_display_revert_timer()
+		return
+	_display_revert_seconds_left -= 1
+	if _display_revert_seconds_left <= 0:
+		rollback_display_transaction()
+	else:
+		display_revert_tick.emit(_display_revert_seconds_left)
 
 
 ## Returns a value from the cached active configuration or [param default_val].
@@ -201,11 +399,17 @@ func apply_preset(preset_name: String) -> void:
 ## Resets all video settings to the canonical "Ultra" preset and default display values.
 func reset_to_defaults() -> void:
 	print("GraphicsManager: Resetting all video settings to 'Ultra' defaults.")
+	_stop_display_revert_timer()
+	_display_revert_seconds_left = 0
+	_pending_display_snapshot.clear()
+	_pending_display_changes.clear()
 	var defaults: Dictionary = VideoConfig.get_default_settings_dict()
 	active_config = defaults.duplicate(true)
+	active_config["display_mode_user_set"] = false
+	active_config["resolution_user_set"] = false
 	GlobalSettings.save_setting("Settings", "display_mode_user_set", false, false)
 	GlobalSettings.save_setting("Settings", "resolution_user_set", false, false)
-	GlobalSettings.save_settings_bulk("Settings", active_config, true)
+	GlobalSettings.save_settings_bulk("Settings", defaults, true)
 	invalidate_shader_warmup()
 
 	apply_display_settings()
@@ -551,6 +755,14 @@ func _get_config_float(key: String, default_val: float) -> float:
 	return default_val
 
 
+## Reads a boolean setting from [member active_config] with type narrowing.
+func _get_config_bool(key: String, default_val: bool) -> bool:
+	var raw: Variant = active_config.get(key, default_val)
+	if raw is bool:
+		return raw
+	return default_val
+
+
 ## Reads a string setting from [member active_config] with type narrowing.
 func _get_config_str(key: String, default_val: String) -> String:
 	var raw: Variant = active_config.get(key, default_val)
@@ -566,6 +778,7 @@ func set_resolution(resolution: Vector2i) -> void:
 
 	active_config["resolution_x"] = resolution.x
 	active_config["resolution_y"] = resolution.y
+	active_config["resolution_user_set"] = true
 	GlobalSettings.save_setting("Settings", "resolution_user_set", true, false)
 	GlobalSettings.save_setting("Settings", "resolution_x", resolution.x, false)
 	GlobalSettings.save_setting("Settings", "resolution_y", resolution.y, true)
