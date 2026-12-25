@@ -213,6 +213,42 @@ func save_settings_bulk(category: String, data: Dictionary, immediate: bool = fa
 		setting_changed.emit(category, key_str, data[key])
 
 
+## Resets all canonical accessibility settings from [SettingsSchema] to their defaults,
+## removes orphaned mismatched legacy keys under Settings, and flushes to disk once.
+func reset_accessibility_defaults(flush: bool = true) -> void:
+	print("System: Resetting all canonical accessibility settings to defaults.")
+	for orphan_key: String in SettingsSchema.ORPHANED_SETTINGS_ACCESSIBILITY_KEYS:
+		if config.has_section_key(SettingsSchema.SECTION_SETTINGS, orphan_key):
+			config.erase_section_key(SettingsSchema.SECTION_SETTINGS, orphan_key)
+			_is_dirty = true
+
+	var section_order: Array[String] = [
+		SettingsSchema.SECTION_SETTINGS,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.SECTION_VISION_ASSIST,
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.SECTION_AUDIO,
+	]
+	var grouped: Dictionary[String, Dictionary] = {}
+	for def: SettingsSchema.SettingDef in SettingsSchema.get_accessibility_reset_definitions():
+		if not grouped.has(def.section):
+			grouped[def.section] = {}
+		var section_dict: Dictionary = grouped[def.section]
+		section_dict[def.key] = def.default_value
+
+	for section_name: String in section_order:
+		if grouped.has(section_name):
+			save_settings_bulk(section_name, grouped[section_name], false)
+			grouped.erase(section_name)
+
+	for extra_section: String in grouped.keys():
+		save_settings_bulk(extra_section, grouped[extra_section], false)
+
+	if flush:
+		flush_to_disk()
+
+
 ## Flushes all pending in-memory configuration modifications directly to disk.
 func flush_to_disk() -> void:
 	if not _is_dirty:

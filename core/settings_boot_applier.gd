@@ -167,6 +167,361 @@ static func apply_vision_assist(config: ConfigFile, events_bus: Node) -> void:
 		Signal(events_bus, &"vision_assist_toggled").emit(enabled)
 
 
+## Restores all eight subtitle settings from [param config] through [param events_bus].
+static func apply_subtitles(config: ConfigFile, events_bus: Node) -> void:
+	if not is_instance_valid(events_bus):
+		return
+
+	if events_bus.has_signal(&"subtitles_toggled"):
+		var enabled: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLES_ENABLED,
+			SettingsSchema.DEFAULT_SUBTITLES_ENABLED
+		)
+		Signal(events_bus, &"subtitles_toggled").emit(enabled)
+
+	if events_bus.has_signal(&"subtitle_size_changed"):
+		var sub_size: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLE_SIZE,
+			SettingsSchema.DEFAULT_SUBTITLE_SIZE
+		)
+		Signal(events_bus, &"subtitle_size_changed").emit(sub_size)
+
+	if events_bus.has_signal(&"subtitle_bg_opacity_changed"):
+		var bg_opacity_pct: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLE_BG_OPACITY,
+			SettingsSchema.DEFAULT_SUBTITLE_BG_OPACITY
+		)
+		var normalized_alpha: float = clampf(bg_opacity_pct / 100.0, 0.0, 1.0)
+		Signal(events_bus, &"subtitle_bg_opacity_changed").emit(normalized_alpha)
+
+	if events_bus.has_signal(&"subtitle_text_color_changed"):
+		var text_idx: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLE_TEXT_COLOR,
+			SettingsSchema.DEFAULT_SUBTITLE_TEXT_COLOR
+		)
+		var text_color: String = SettingsSchema.resolve_subtitle_color(
+			text_idx, SettingsSchema.DEFAULT_SUBTITLE_TEXT_COLOR
+		)
+		Signal(events_bus, &"subtitle_text_color_changed").emit(text_color)
+
+	if events_bus.has_signal(&"subtitle_bg_color_changed"):
+		var bg_idx: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLE_BG_COLOR,
+			SettingsSchema.DEFAULT_SUBTITLE_BG_COLOR
+		)
+		var bg_color: String = SettingsSchema.resolve_subtitle_color(
+			bg_idx, SettingsSchema.DEFAULT_SUBTITLE_BG_COLOR
+		)
+		Signal(events_bus, &"subtitle_bg_color_changed").emit(bg_color)
+
+	if events_bus.has_signal(&"subtitle_speaker_color_changed"):
+		var spk_idx: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLE_SPEAKER_COLOR,
+			SettingsSchema.DEFAULT_SUBTITLE_SPEAKER_COLOR
+		)
+		var spk_color: String = SettingsSchema.resolve_subtitle_color(
+			spk_idx, SettingsSchema.DEFAULT_SUBTITLE_SPEAKER_COLOR
+		)
+		Signal(events_bus, &"subtitle_speaker_color_changed").emit(spk_color)
+
+	if events_bus.has_signal(&"subtitle_show_names_toggled"):
+		var show_names: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLE_SHOW_NAMES,
+			SettingsSchema.DEFAULT_SUBTITLE_SHOW_NAMES
+		)
+		Signal(events_bus, &"subtitle_show_names_toggled").emit(show_names)
+
+	if events_bus.has_signal(&"subtitle_colors_toggled"):
+		var sub_colors: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_SUBTITLE_COLORS,
+			SettingsSchema.DEFAULT_SUBTITLE_COLORS
+		)
+		Signal(events_bus, &"subtitle_colors_toggled").emit(sub_colors)
+
+
+## Restores all three closed caption settings from [param config] through [param events_bus].
+static func apply_closed_captions(config: ConfigFile, events_bus: Node) -> void:
+	if not is_instance_valid(events_bus):
+		return
+
+	if events_bus.has_signal(&"closed_captions_toggled"):
+		var cc_enabled: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
+			SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
+		)
+		Signal(events_bus, &"closed_captions_toggled").emit(cc_enabled)
+
+	if events_bus.has_signal(&"closed_caption_filter_changed"):
+		var cc_filter: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
+			SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
+		)
+		Signal(events_bus, &"closed_caption_filter_changed").emit(clampi(cc_filter, 0, 1))
+
+	if events_bus.has_signal(&"closed_caption_arrows_toggled"):
+		var cc_arrows: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
+			SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
+		)
+		Signal(events_bus, &"closed_caption_arrows_toggled").emit(cc_arrows)
+
+
+## Restores the saved Text-to-Speech toggle from [param config] through [param events_bus].
+static func apply_tts(config: ConfigFile, events_bus: Node) -> bool:
+	var enabled: bool = _get_config_bool(
+		config,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TTS_ENABLED,
+		SettingsSchema.DEFAULT_TTS_ENABLED
+	)
+	if is_instance_valid(events_bus) and events_bus.has_signal(&"tts_state_changed"):
+		Signal(events_bus, &"tts_state_changed").emit(enabled)
+	return enabled
+
+
+## Restores all nine outline highlight settings from [param config] through [param events_bus].
+static func apply_outlines(config: ConfigFile, events_bus: Node) -> void:
+	if not is_instance_valid(events_bus):
+		return
+
+	if events_bus.has_signal(&"outline_mode_changed"):
+		var mode: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_MODE,
+			SettingsSchema.DEFAULT_OUTLINE_MODE
+		)
+		Signal(events_bus, &"outline_mode_changed").emit(mode)
+
+	if events_bus.has_signal(&"outline_first_sight_toggled"):
+		var first_sight: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_FIRST_SIGHT,
+			SettingsSchema.DEFAULT_OUTLINE_FIRST_SIGHT
+		)
+		Signal(events_bus, &"outline_first_sight_toggled").emit(first_sight)
+
+	if events_bus.has_signal(&"outline_periodic_toggled"):
+		var periodic: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_PERIODIC,
+			SettingsSchema.DEFAULT_OUTLINE_PERIODIC
+		)
+		Signal(events_bus, &"outline_periodic_toggled").emit(periodic)
+
+	if events_bus.has_signal(&"outline_color_changed"):
+		var color_idx: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_COLOR_INDEX,
+			SettingsSchema.DEFAULT_OUTLINE_COLOR_INDEX
+		)
+		var outline_color: Color = SettingsSchema.resolve_outline_color(color_idx)
+		Signal(events_bus, &"outline_color_changed").emit(outline_color)
+
+	if events_bus.has_signal(&"outline_blink_speed_changed"):
+		var blink_speed: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_BLINK_SPEED,
+			SettingsSchema.DEFAULT_OUTLINE_BLINK_SPEED
+		)
+		Signal(events_bus, &"outline_blink_speed_changed").emit(blink_speed)
+
+	if events_bus.has_signal(&"outline_min_intensity_changed"):
+		var min_intensity: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_MIN_INTENSITY,
+			SettingsSchema.DEFAULT_OUTLINE_MIN_INTENSITY
+		)
+		Signal(events_bus, &"outline_min_intensity_changed").emit(min_intensity)
+
+	if events_bus.has_signal(&"outline_max_intensity_changed"):
+		var max_intensity: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_MAX_INTENSITY,
+			SettingsSchema.DEFAULT_OUTLINE_MAX_INTENSITY
+		)
+		Signal(events_bus, &"outline_max_intensity_changed").emit(max_intensity)
+
+	if events_bus.has_signal(&"outline_interval_changed"):
+		var interval: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_INTERVAL,
+			SettingsSchema.DEFAULT_OUTLINE_INTERVAL
+		)
+		Signal(events_bus, &"outline_interval_changed").emit(interval)
+
+	if events_bus.has_signal(&"outline_duration_changed"):
+		var duration: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_OUTLINE_DURATION,
+			SettingsSchema.DEFAULT_OUTLINE_DURATION
+		)
+		Signal(events_bus, &"outline_duration_changed").emit(duration)
+
+
+## Applies all accessibility runtime settings from [param config] and broadcasts signals
+## through [param events_bus].
+static func apply_accessibility_settings(
+	config: ConfigFile,
+	events_bus: Node,
+	font_ids: Array[String] = [],
+	screen_filter_ids: Array[String] = []
+) -> void:
+	var is_mono: bool = _get_config_bool(
+		config,
+		SettingsSchema.SECTION_AUDIO,
+		SettingsSchema.KEY_MONO_AUDIO,
+		SettingsSchema.DEFAULT_MONO_AUDIO
+	)
+	apply_mono_audio(is_mono)
+
+	if not is_instance_valid(events_bus):
+		return
+
+	if events_bus.has_signal(&"font_changed"):
+		var font_idx: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FONT_MODE,
+			SettingsSchema.DEFAULT_FONT_MODE
+		)
+		if font_idx >= 0 and font_idx < font_ids.size():
+			Signal(events_bus, &"font_changed").emit(font_ids[font_idx])
+		elif font_ids.is_empty() and font_idx == SettingsSchema.DEFAULT_FONT_MODE:
+			Signal(events_bus, &"font_changed").emit("kramola")
+
+	if events_bus.has_signal(&"font_scale_changed"):
+		var font_scale: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FONT_SCALE,
+			SettingsSchema.DEFAULT_FONT_SCALE
+		)
+		Signal(events_bus, &"font_scale_changed").emit(font_scale)
+
+	if events_bus.has_signal(&"colorblind_mode_changed"):
+		var colorblind_mode: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_COLORBLIND_MODE,
+			SettingsSchema.DEFAULT_COLORBLIND_MODE
+		)
+		Signal(events_bus, &"colorblind_mode_changed").emit(colorblind_mode)
+
+	apply_high_contrast(config, events_bus)
+
+	if events_bus.has_signal(&"photosensitivity_mode_toggled"):
+		var photosensitivity: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_PHOTOSENSITIVITY,
+			SettingsSchema.DEFAULT_PHOTOSENSITIVITY
+		)
+		Signal(events_bus, &"photosensitivity_mode_toggled").emit(photosensitivity)
+
+	if events_bus.has_signal(&"reduce_motion_toggled"):
+		var reduce_motion: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_REDUCE_MOTION,
+			SettingsSchema.DEFAULT_REDUCE_MOTION
+		)
+		Signal(events_bus, &"reduce_motion_toggled").emit(reduce_motion)
+
+	if events_bus.has_signal(&"screen_filter_changed"):
+		var filter_idx: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_SCREEN_FILTER,
+			SettingsSchema.DEFAULT_SCREEN_FILTER
+		)
+		if filter_idx >= 0 and filter_idx < screen_filter_ids.size():
+			Signal(events_bus, &"screen_filter_changed").emit(screen_filter_ids[filter_idx])
+		elif screen_filter_ids.is_empty() and filter_idx == SettingsSchema.DEFAULT_SCREEN_FILTER:
+			Signal(events_bus, &"screen_filter_changed").emit("off")
+
+	if events_bus.has_signal(&"film_grain_changed"):
+		var film_grain: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FILM_GRAIN_INTENSITY,
+			SettingsSchema.DEFAULT_FILM_GRAIN_INTENSITY
+		)
+		Signal(events_bus, &"film_grain_changed").emit(film_grain)
+
+	apply_vision_assist(config, events_bus)
+	apply_outlines(config, events_bus)
+	apply_subtitles(config, events_bus)
+	apply_closed_captions(config, events_bus)
+	apply_tts(config, events_bus)
+
+	if events_bus.has_signal(&"infinite_swim_toggled"):
+		var inf_swim: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_INFINITE_SWIM,
+			SettingsSchema.DEFAULT_INFINITE_SWIM
+		)
+		Signal(events_bus, &"infinite_swim_toggled").emit(inf_swim)
+
+	if events_bus.has_signal(&"infinite_ammo_toggled"):
+		var inf_ammo: bool = _get_config_bool(
+			config,
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_INFINITE_AMMO,
+			SettingsSchema.DEFAULT_INFINITE_AMMO
+		)
+		Signal(events_bus, &"infinite_ammo_toggled").emit(inf_ammo)
+
+	if events_bus.has_signal(&"aim_assist_mode_changed"):
+		var assist_mode: int = _get_config_int(
+			config,
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_AIM_ASSIST_MODE,
+			SettingsSchema.DEFAULT_AIM_ASSIST_MODE
+		)
+		Signal(events_bus, &"aim_assist_mode_changed").emit(assist_mode)
+
+	if events_bus.has_signal(&"aim_assist_amount_changed"):
+		var assist_amount: float = _get_config_float(
+			config,
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_AIM_ASSIST_AMOUNT,
+			SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT
+		)
+		Signal(events_bus, &"aim_assist_amount_changed").emit(assist_amount)
+
+
 ## Reads a raw setting from [param config] with fallback when missing or null.
 static func _get_config_value(
 	config: ConfigFile, section: String, key: String, default_value: Variant
