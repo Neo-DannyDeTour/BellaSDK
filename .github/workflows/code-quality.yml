@@ -97,6 +97,9 @@ jobs:
       - name: Verify No Redundant Autoload Signal Guards
         run: python3 tools/scripts/check_autoload_signal_guards.py
 
+      - name: Verify Typed Godot 4 Signal API Usage
+        run: python3 tools/scripts/check_typed_signals.py
+
       - name: Verify UI Translation Key Coverage
         run: python3 tools/scripts/check_ui_translations.py
 
