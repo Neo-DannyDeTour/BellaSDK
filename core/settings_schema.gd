@@ -59,7 +59,7 @@ const KEY_INFINITE_AMMO: String = "infinite_ammo"
 ## Key for Text-to-Speech narration toggle (canonical section: Accessibility).
 const KEY_TTS_ENABLED: String = "tts_enabled"
 
-## Key for High Contrast UI and post-process overlay toggle (canonical section: Accessibility).
+## Key for High Contrast UI toggle (canonical section: Accessibility).
 const KEY_HIGH_CONTRAST_UI: String = "high_contrast_ui"
 
 # --------------------------------------
