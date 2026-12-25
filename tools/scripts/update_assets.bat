@@ -1,16 +1,35 @@
 @echo off
-echo Downloading and extracting assets from Google Drive... Please wait.
+setlocal
 
-:: Create the virtual environment to avoid the externally-managed-environment error
-python -m venv .venv
+set "SCRIPT_DIR=%~dp0"
+for %%I in ("%SCRIPT_DIR%..\..") do set "REPO_ROOT=%%~fI"
 
-:: Activate it and install the requirement quietly
-call .venv\Scripts\activate.bat
-pip install --upgrade gdown --quiet
+pushd "%REPO_ROOT%" || exit /b 1
 
-:: Run the python script we created earlier
-python setup_assets.py
+where python >nul 2>&1
+if %ERRORLEVEL% EQU 0 (
+    set "PYTHON_BIN=python"
+) else (
+    where py >nul 2>&1
+    if %ERRORLEVEL% EQU 0 (
+        set "PYTHON_BIN=py -3"
+    ) else (
+        echo ERROR: Python 3 is required to run BellaSDK asset setup. 1>&2
+        popd
+        exit /b 1
+    )
+)
+
+%PYTHON_BIN% "%REPO_ROOT%\tools\scripts\setup_assets.py" %*
+set "EXIT_CODE=%ERRORLEVEL%"
+
+popd
+
+if not "%EXIT_CODE%"=="0" (
+    echo ERROR: Asset setup failed with exit code %EXIT_CODE%. 1>&2
+    exit /b %EXIT_CODE%
+)
 
 echo.
-echo Asset setup complete! You can close this window.
-pause
+echo Asset setup complete!
+exit /b 0

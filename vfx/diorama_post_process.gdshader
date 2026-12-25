@@ -1,7 +1,7 @@
 shader_type canvas_item;
 
 // Required to read the rendered 3D viewport behind this 2D overlay
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 
 // Uniforms driven by DioramaPostProcess script (0: Off, 1: CRT, 2: VHS, 3: Pixelate, etc.)
 uniform int filter_mode : hint_range(0, 30) = 0;

@@ -11,36 +11,27 @@ void fragment() {
 
     float samples = float((RADIUS + 1) * (RADIUS + 1));
 
-    // Quadrant 1 (Top Right)
-    for (int i = 0; i <= RADIUS; i++) {
-        for (int j = 0; j <= RADIUS; j++) {
-            vec3 color = texture(screen_texture, SCREEN_UV + vec2(float(i), float(j)) * tex_size).rgb;
-            means[0] += color;
-            variances[0] += color * color;
-        }
-    }
-    // Quadrant 2 (Bottom Right)
-    for (int i = 0; i <= RADIUS; i++) {
-        for (int j = 0; j <= RADIUS; j++) {
-            vec3 color = texture(screen_texture, SCREEN_UV + vec2(float(i), float(-j)) * tex_size).rgb;
-            means[1] += color;
-            variances[1] += color * color;
-        }
-    }
-    // Quadrant 3 (Top Left)
-    for (int i = 0; i <= RADIUS; i++) {
-        for (int j = 0; j <= RADIUS; j++) {
-            vec3 color = texture(screen_texture, SCREEN_UV + vec2(float(-i), float(j)) * tex_size).rgb;
-            means[2] += color;
-            variances[2] += color * color;
-        }
-    }
-    // Quadrant 4 (Bottom Left)
-    for (int i = 0; i <= RADIUS; i++) {
-        for (int j = 0; j <= RADIUS; j++) {
-            vec3 color = texture(screen_texture, SCREEN_UV + vec2(float(-i), float(-j)) * tex_size).rgb;
-            means[3] += color;
-            variances[3] += color * color;
+    for (int x = -RADIUS; x <= RADIUS; x++) {
+        for (int y = -RADIUS; y <= RADIUS; y++) {
+            vec3 color = texture(screen_texture, SCREEN_UV + vec2(float(x), float(y)) * tex_size).rgb;
+            vec3 color_sq = color * color;
+
+            if (x >= 0 && y >= 0) {
+                means[0] += color;
+                variances[0] += color_sq;
+            }
+            if (x >= 0 && y <= 0) {
+                means[1] += color;
+                variances[1] += color_sq;
+            }
+            if (x <= 0 && y >= 0) {
+                means[2] += color;
+                variances[2] += color_sq;
+            }
+            if (x <= 0 && y <= 0) {
+                means[3] += color;
+                variances[3] += color_sq;
+            }
         }
     }
 

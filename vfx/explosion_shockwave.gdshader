@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, unshaded;
 
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 instance uniform float explosion_progress : hint_range(0.0, 1.0) = 0.0;
 instance uniform float distortion_strength : hint_range(0.0, 0.15) = 0.045;
 uniform float aberration_amount : hint_range(0.0, 0.03) = 0.008;

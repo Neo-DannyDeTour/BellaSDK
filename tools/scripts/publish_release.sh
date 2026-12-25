@@ -1,111 +1,96 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="${BELLASDK_ROOT:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
-BUILD_DIR="${BELLASDK_BUILD_DIR:-${REPO_ROOT}/builds}"
-VERSION=""
-
-usage() {
-  cat << 'EOF'
-Usage: ./tools/scripts/publish_release.sh <version-tag> [--build-dir <path>]
-
-Options:
-  --build-dir <path>   Directory containing BellaSDK_Linux/ and BellaSDK_Windows/
-                       (overrides BELLASDK_BUILD_DIR; defaults to <repo_root>/builds).
-  -h, --help           Show this help message and exit.
-
-Example:
-  ./tools/scripts/publish_release.sh v1.0.2 --build-dir ./builds
-EOF
+WORK_DIR=""
+cleanup() {
+  if [[ -n "${WORK_DIR}" && -d "${WORK_DIR}" ]]; then
+    rm -rf "${WORK_DIR}"
+  fi
 }
+trap cleanup EXIT
 
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --build-dir)
-      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
-        echo "Error: --build-dir requires a path argument." >&2
-        usage >&2
-        exit 1
-      fi
-      BUILD_DIR="$2"
-      shift 2
-      ;;
-    --build-dir=*)
-      BUILD_DIR="${1#*=}"
-      if [ -z "$BUILD_DIR" ]; then
-        echo "Error: --build-dir requires a non-empty path." >&2
-        usage >&2
-        exit 1
-      fi
-      shift
-      ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    -*)
-      echo "Error: Unknown option '$1'." >&2
-      usage >&2
-      exit 1
-      ;;
-    *)
-      if [ -n "$VERSION" ]; then
-        echo "Error: Unexpected extra argument '$1'." >&2
-        usage >&2
-        exit 1
-      fi
-      VERSION="$1"
-      shift
-      ;;
-  esac
-done
-
-# Ensure a version tag is provided when running the script
-if [ -z "$VERSION" ]; then
-  echo "Error: No version tag provided." >&2
-  usage >&2
-  exit 1
-fi
-
-REPO="Neo-DannyDeTour/BellaSDK"
+DEFAULT_REPO="UnrealDanny/BellaSDK"
 GDRIVE_FOLDER="https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link"
 
-if [ ! -d "$BUILD_DIR" ]; then
-  echo "Error: Build directory not found: '$BUILD_DIR'." >&2
-  echo "Pass --build-dir <path> or set BELLASDK_BUILD_DIR to the folder containing BellaSDK_Linux/ and BellaSDK_Windows/." >&2
+usage() {
+  echo "Usage: $0 <version-tag> [export-dir]" >&2
+  echo "  export-dir may also be supplied via the EXPORT_DIR environment variable." >&2
+  echo "  RELEASE_REPO may be set to override target repository (default: origin remote or ${DEFAULT_REPO})." >&2
+  echo "Example: $0 v1.0.2 ./build" >&2
+}
+
+resolve_repo() {
+  if [[ -n "${RELEASE_REPO:-}" ]]; then
+    printf '%s\n' "${RELEASE_REPO}"
+    return 0
+  fi
+
+  local remote_url=""
+  if remote_url="$(git remote get-url origin 2>/dev/null)"; then
+    remote_url="${remote_url%/}"
+    remote_url="${remote_url%.git}"
+    if [[ "${remote_url}" =~ github\.com[:/]([^/]+/[^/]+)$ ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]}"
+      return 0
+    fi
+  fi
+
+  printf '%s\n' "${DEFAULT_REPO}"
+}
+
+VERSION="${1:-}"
+if [[ -z "${VERSION}" ]]; then
+  echo "Error: No version tag provided." >&2
+  usage
   exit 1
 fi
 
-MISSING_FOLDERS=()
-if [ ! -d "${BUILD_DIR}/BellaSDK_Linux" ]; then
-  MISSING_FOLDERS+=("${BUILD_DIR}/BellaSDK_Linux")
-fi
-if [ ! -d "${BUILD_DIR}/BellaSDK_Windows" ]; then
-  MISSING_FOLDERS+=("${BUILD_DIR}/BellaSDK_Windows")
-fi
-
-if [ "${#MISSING_FOLDERS[@]}" -gt 0 ]; then
-  echo "Error: Missing required exported build folder(s):" >&2
-  for folder in "${MISSING_FOLDERS[@]}"; do
-    echo "  - ${folder}" >&2
-  done
-  echo "Export both Linux and Windows builds into '${BUILD_DIR}', or pass --build-dir <path> / set BELLASDK_BUILD_DIR." >&2
+EXPORT_DIR="${2:-${EXPORT_DIR:-}}"
+if [[ -z "${EXPORT_DIR}" ]]; then
+  echo "Error: No export directory provided (pass as second argument or set EXPORT_DIR)." >&2
+  usage
   exit 1
 fi
 
-cd "$BUILD_DIR"
+if [[ ! -d "${EXPORT_DIR}" ]]; then
+  echo "Error: Export directory does not exist: ${EXPORT_DIR}" >&2
+  exit 1
+fi
 
-echo "Packaging BellaSDK for Linux from '${BUILD_DIR}/BellaSDK_Linux'..."
-zip -r "BellaSDK_Linux_${VERSION}.zip" BellaSDK_Linux/ -q
+LINUX_EXPORT_DIR="${EXPORT_DIR}/BellaSDK_Linux"
+WINDOWS_EXPORT_DIR="${EXPORT_DIR}/BellaSDK_Windows"
 
-echo "Packaging BellaSDK for Windows from '${BUILD_DIR}/BellaSDK_Windows'..."
-zip -r "BellaSDK_Windows_${VERSION}.zip" BellaSDK_Windows/ -q
+if [[ ! -d "${LINUX_EXPORT_DIR}" ]]; then
+  echo "Error: Missing Linux export directory: ${LINUX_EXPORT_DIR}" >&2
+  exit 1
+fi
+
+if [[ ! -d "${WINDOWS_EXPORT_DIR}" ]]; then
+  echo "Error: Missing Windows export directory: ${WINDOWS_EXPORT_DIR}" >&2
+  exit 1
+fi
+
+REPO="$(resolve_repo)"
+WORK_DIR="$(mktemp -d)"
+
+LINUX_ZIP="BellaSDK_Linux_${VERSION}.zip"
+WINDOWS_ZIP="BellaSDK_Windows_${VERSION}.zip"
+CHECKSUMS_FILE="SHA256SUMS.txt"
+
+echo "Target repository: ${REPO}"
+echo "Packaging BellaSDK for Linux..."
+(cd "${LINUX_EXPORT_DIR}" && zip -r "${WORK_DIR}/${LINUX_ZIP}" . -q)
+
+echo "Packaging BellaSDK for Windows..."
+(cd "${WINDOWS_EXPORT_DIR}" && zip -r "${WORK_DIR}/${WINDOWS_ZIP}" . -q)
+
+echo "Generating SHA-256 checksums (${CHECKSUMS_FILE})..."
+(cd "${WORK_DIR}" && sha256sum "${LINUX_ZIP}" "${WINDOWS_ZIP}" > "${CHECKSUMS_FILE}")
 
 echo "Generating changelog and placing Google Drive download at the bottom..."
 
 # 1. Fetch GitHub's auto-generated release notes body
-AUTO_NOTES=$(gh api "repos/${REPO}/releases/generate-notes" -f tag_name="$VERSION" --jq .body 2>/dev/null || echo "")
+AUTO_NOTES="$(gh api "repos/${REPO}/releases/generate-notes" -f tag_name="${VERSION}" --jq .body 2>/dev/null || echo "")"
 
 # 2. Define the button / banner for the bottom
 BOTTOM_BANNER="
@@ -120,13 +105,14 @@ BOTTOM_BANNER="
 # 3. Combine them together
 FULL_RELEASE_NOTES="${AUTO_NOTES}${BOTTOM_BANNER}"
 
-echo "Uploading to GitHub Releases..."
-gh release create "$VERSION" "BellaSDK_Linux_${VERSION}.zip" "BellaSDK_Windows_${VERSION}.zip" \
-  --repo "$REPO" \
-  --title "Release $VERSION" \
-  --notes "$FULL_RELEASE_NOTES"
+echo "Uploading release assets and checksums to GitHub Releases (${REPO})..."
+echo "Note: Manual releases include ${CHECKSUMS_FILE} checksums without CI build provenance attestations."
+gh release create "${VERSION}" \
+  "${WORK_DIR}/${LINUX_ZIP}" \
+  "${WORK_DIR}/${WINDOWS_ZIP}" \
+  "${WORK_DIR}/${CHECKSUMS_FILE}" \
+  --repo "${REPO}" \
+  --title "Release ${VERSION}" \
+  --notes "${FULL_RELEASE_NOTES}"
 
-echo "Cleaning up local zip archives..."
-rm "BellaSDK_Linux_${VERSION}.zip" "BellaSDK_Windows_${VERSION}.zip"
-
-echo "Success! $VERSION is live with the download button at the bottom."
+echo "Success! ${VERSION} is live on ${REPO} with checksums and the download button at the bottom."

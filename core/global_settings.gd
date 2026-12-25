@@ -39,6 +39,9 @@ const FONT_REGISTRY: Array[Dictionary] = [
 	{"id": "super_funky", "name": "Super Funky", "path": "res://assets/fonts/Super Funky.ttf"}
 ]
 
+## Font ID providing complete Cyrillic, Spanish diacritic, and punctuation fallback coverage.
+const FALLBACK_FONT_ID: String = "dyslexic"
+
 ## Preloaded font resources mapped by internal font ID.
 const FONT_RESOURCES: Dictionary[String, Font] = {
 	"kramola": preload("res://assets/fonts/kramola/Kramola.otf"),
@@ -125,6 +128,9 @@ var _focus_muted: bool = false
 ## Stores the user's Master bus mute state prior to focus loss so it is preserved on focus return.
 var _pre_focus_master_muted: bool = false
 
+## Cached runtime font resources wrapped with the shared fallback chain.
+var _resolved_font_cache: Dictionary[String, Font] = {}
+
 
 ## Populates the internal [ConfigFile] before other autoloads read from it.
 func _init() -> void:
@@ -154,10 +160,12 @@ func _notification(what: int) -> void:
 		_handle_focus_in()
 
 
-## Ensures weapon slot and debug chord bindings exist in [InputMap].
+## Ensures weapon slot, save hotkey, debug chord, and default hold bindings exist in [InputMap].
 func ensure_default_actions() -> void:
 	_ensure_default_weapon_actions()
+	_ensure_default_save_actions()
 	_ensure_default_debug_chord_actions()
+	_ensure_default_hold_action_metadata()
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
 
@@ -294,15 +302,37 @@ func get_font_path(font_id: String) -> String:
 	return ""
 
 
-## Returns the preloaded [Font] resource for the given font identifier.
+## Returns the preloaded [Font] resource for the given font identifier with shared fallbacks.
 func get_font_resource(font_id: String) -> Font:
 	print("GlobalSettings: Loading font resource for -> ", font_id)
+	if _resolved_font_cache.has(font_id):
+		return _resolved_font_cache[font_id]
+
 	if FONT_RESOURCES.has(font_id):
-		return FONT_RESOURCES[font_id]
+		var base_font: Font = FONT_RESOURCES[font_id]
+		var resolved_font: Font = _wrap_with_fallback(font_id, base_font)
+		_resolved_font_cache[font_id] = resolved_font
+		return resolved_font
+
 	var path: String = get_font_path(font_id)
 	if not path.is_empty():
 		push_warning("GlobalSettings: Font resource not preloaded for: " + font_id)
 	return null
+
+
+## Wraps [param base_font] in a [FontVariation] backed by the shared fallback font chain.
+func _wrap_with_fallback(font_id: String, base_font: Font) -> Font:
+	if not is_instance_valid(base_font):
+		return base_font
+	if font_id == FALLBACK_FONT_ID or not FONT_RESOURCES.has(FALLBACK_FONT_ID):
+		return base_font
+	var fallback_font: Font = FONT_RESOURCES[FALLBACK_FONT_ID]
+	if not is_instance_valid(fallback_font) or fallback_font == base_font:
+		return base_font
+	var variation: FontVariation = FontVariation.new()
+	variation.base_font = base_font
+	variation.fallbacks = [fallback_font]
+	return variation
 
 
 ## Retrieves a boolean setting from the cached config file.
@@ -406,6 +436,15 @@ func migrate_legacy_settings() -> bool:
 		)
 		or migrated
 	)
+	migrated = (
+		_migrate_legacy_float_key(
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.LEGACY_KEY_AUDIO_ACCESSIBILITY_SFX,
+			SettingsSchema.SECTION_AUDIO,
+			SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX
+		)
+		or migrated
+	)
 
 	return migrated
 
@@ -433,19 +472,87 @@ func apply_saved_locale() -> void:
 	apply_locale_by_index(saved_lang_idx)
 
 
-## Broadcasts signals and sets global variables for visual boot configurations.
-func _apply_boot_settings() -> void:
-	print("System: Applying boot settings (Locale, Window, VSync, UI scale, fonts).")
-	apply_saved_locale()
-	var win: Window = get_window()
+## Parses display safe-mode and window override flags from [param args].
+## Supports --safe-display, -safe, --windowed, -windowed, --width/-w, --height/-h, and --ui-scale.
+static func parse_display_cli_overrides(args: PackedStringArray) -> Dictionary:
+	var overrides: Dictionary = {}
+	var idx: int = 0
+	var count: int = args.size()
+
+	while idx < count:
+		var raw_arg: String = args[idx].strip_edges()
+		var flag: String = raw_arg
+		var inline_val: String = ""
+		var has_inline: bool = false
+		var eq_pos: int = raw_arg.find("=")
+		if eq_pos > 0:
+			flag = raw_arg.substr(0, eq_pos)
+			inline_val = raw_arg.substr(eq_pos + 1).strip_edges()
+			has_inline = true
+
+		match flag:
+			"--safe-display", "-safe":
+				overrides["display_mode"] = DisplayServer.WINDOW_MODE_WINDOWED
+				overrides["display_mode_user_set"] = true
+				overrides["screen_index"] = 0
+				overrides["resolution_x"] = 1280
+				overrides["resolution_y"] = 720
+				overrides["resolution_user_set"] = true
+				overrides["ui_scale"] = 1.0
+			"--windowed", "-windowed":
+				overrides["display_mode"] = DisplayServer.WINDOW_MODE_WINDOWED
+				overrides["display_mode_user_set"] = true
+			"--width", "-w":
+				var w_str: String = inline_val
+				if not has_inline and idx + 1 < count:
+					idx += 1
+					w_str = args[idx].strip_edges()
+				if w_str.is_valid_int():
+					var w_val: int = w_str.to_int()
+					if w_val > 0:
+						overrides["resolution_x"] = w_val
+						overrides["resolution_user_set"] = true
+			"--height", "-h":
+				var h_str: String = inline_val
+				if not has_inline and idx + 1 < count:
+					idx += 1
+					h_str = args[idx].strip_edges()
+				if h_str.is_valid_int():
+					var h_val: int = h_str.to_int()
+					if h_val > 0:
+						overrides["resolution_y"] = h_val
+						overrides["resolution_user_set"] = true
+			"--ui-scale":
+				var sc_str: String = inline_val
+				if not has_inline and idx + 1 < count:
+					idx += 1
+					sc_str = args[idx].strip_edges()
+				if sc_str.is_valid_float():
+					overrides["ui_scale"] = clampf(sc_str.to_float(), 0.5, 2.5)
+
+		idx += 1
+
+	return overrides
+
+
+## Resolves effective boot display settings by layering [param cli_args] over saved preferences
+## without mutating [member config].
+func resolve_boot_display_settings(cli_args: PackedStringArray) -> Dictionary:
+	var cli_overrides: Dictionary = parse_display_cli_overrides(cli_args)
+
 	var screen_idx: int = get_setting_int("Settings", "screen_index", 0)
+	if cli_overrides.has("screen_index"):
+		screen_idx = int(cli_overrides["screen_index"])
+
 	var display_user_set: bool = get_setting_bool("Settings", "display_mode_user_set", false)
 	var mode_val: int = (
 		get_setting_int("Settings", "display_mode", VideoConfig.DEFAULT_DISPLAY)
 		if display_user_set
 		else VideoConfig.DEFAULT_DISPLAY
 	)
-	var mode: DisplayServer.WindowMode = mode_val as DisplayServer.WindowMode
+	if cli_overrides.has("display_mode"):
+		mode_val = int(cli_overrides["display_mode"])
+
 	var native_res: Vector2i = VideoConfig.get_native_resolution(screen_idx)
 	var resolution_user_set: bool = get_setting_bool("Settings", "resolution_user_set", false)
 	var res_x: int = (
@@ -458,6 +565,35 @@ func _apply_boot_settings() -> void:
 		if resolution_user_set
 		else native_res.y
 	)
+	if cli_overrides.has("resolution_x"):
+		res_x = int(cli_overrides["resolution_x"])
+	if cli_overrides.has("resolution_y"):
+		res_y = int(cli_overrides["resolution_y"])
+
+	var ui_scale: float = get_setting_float("Settings", "ui_scale", VideoConfig.DEFAULT_UI_SCALE)
+	if cli_overrides.has("ui_scale"):
+		ui_scale = float(cli_overrides["ui_scale"])
+
+	return {
+		"screen_index": screen_idx,
+		"display_mode": mode_val,
+		"resolution_x": res_x,
+		"resolution_y": res_y,
+		"ui_scale": ui_scale,
+	}
+
+
+## Broadcasts signals and sets global variables for visual boot configurations.
+func _apply_boot_settings() -> void:
+	print("System: Applying boot settings (Locale, Window, VSync, UI scale, fonts).")
+	apply_saved_locale()
+	var win: Window = get_window()
+	var boot_display: Dictionary = resolve_boot_display_settings(OS.get_cmdline_args())
+	var screen_idx: int = int(boot_display.get("screen_index", 0))
+	var mode_val: int = int(boot_display.get("display_mode", VideoConfig.DEFAULT_DISPLAY))
+	var mode: DisplayServer.WindowMode = mode_val as DisplayServer.WindowMode
+	var res_x: int = int(boot_display.get("resolution_x", VideoConfig.DEFAULT_RES_X))
+	var res_y: int = int(boot_display.get("resolution_y", VideoConfig.DEFAULT_RES_Y))
 	var res: Vector2i = Vector2i(res_x, res_y)
 	VideoApplier.apply_window_settings(win, mode, screen_idx, res)
 
@@ -466,17 +602,24 @@ func _apply_boot_settings() -> void:
 	var fps_cap: int = get_setting_int("Settings", "fps_limit", VideoConfig.DEFAULT_FPS)
 	VideoApplier.apply_engine_limits(vsync, fps_cap)
 
-	var ui_scale: float = get_setting_float("Settings", "ui_scale", VideoConfig.DEFAULT_UI_SCALE)
+	var ui_scale: float = float(boot_display.get("ui_scale", VideoConfig.DEFAULT_UI_SCALE))
 	var effective_scale: float = VideoConfig.compute_effective_ui_scale(ui_scale, res)
 	win.content_scale_factor = effective_scale
 
 	SettingsBootApplier.apply_audio_settings(config)
 
 	if is_instance_valid(Events):
-		var saved_font_idx: int = get_setting_int("Settings", "font_mode", 0)
+		var saved_font_idx: int = get_setting_int(
+			SettingsSchema.SECTION_SETTINGS,
+			SettingsSchema.KEY_FONT_MODE,
+			SettingsSchema.DEFAULT_FONT_MODE
+		)
 		if saved_font_idx >= 0 and saved_font_idx < FONT_REGISTRY.size():
 			var font_id: String = str(FONT_REGISTRY[saved_font_idx].get("id", ""))
 			Events.font_changed.emit(font_id)
+
+		var saved_font_scale: float = get_setting_float("Settings", "font_scale", 1.0)
+		Events.font_scale_changed.emit(saved_font_scale)
 
 		var saved_cb: int = get_setting_int("Settings", "colorblind_mode", 0)
 		Events.colorblind_mode_changed.emit(saved_cb)
@@ -520,6 +663,7 @@ func _apply_boot_settings() -> void:
 		)
 		Events.aim_assist_mode_changed.emit(assist_mode)
 
+		SettingsBootApplier.apply_high_contrast(config, Events)
 		SettingsBootApplier.apply_vision_assist(config, Events)
 
 
@@ -598,6 +742,26 @@ func _migrate_legacy_mode_string_key(
 	return true
 
 
+## Migrates a legacy numeric key to a canonical float key when the canonical key is absent.
+func _migrate_legacy_float_key(
+	old_section: String, old_key: String, new_section: String, new_key: String
+) -> bool:
+	if not config.has_section_key(old_section, old_key):
+		return false
+	if config.has_section_key(new_section, new_key):
+		return false
+	var raw_val: Variant = config.get_value(old_section, old_key)
+	if raw_val is float:
+		config.set_value(new_section, new_key, raw_val as float)
+	elif raw_val is int:
+		var int_val: int = raw_val
+		config.set_value(new_section, new_key, float(int_val))
+	else:
+		return false
+	config.erase_section_key(old_section, old_key)
+	return true
+
+
 ## Mutes the Master bus on application focus loss when [constant SettingsSchema.KEY_MUTE_ON_FOCUS]
 ## is enabled, preserving the user's pre-focus Master mute state.
 func _handle_focus_out() -> void:
@@ -654,6 +818,12 @@ func _ensure_default_weapon_actions() -> void:
 		"weapon_slot_5": JOY_BUTTON_PADDLE2,
 		"last_weapon": JOY_BUTTON_Y,
 		"weapon_inspect": JOY_BUTTON_X,
+		"weapon_next": JOY_BUTTON_PADDLE3,
+		"weapon_prev": JOY_BUTTON_PADDLE4,
+	}
+	var mouse_defaults: Dictionary[String, MouseButton] = {
+		"weapon_next": MOUSE_BUTTON_WHEEL_DOWN,
+		"weapon_prev": MOUSE_BUTTON_WHEEL_UP,
 	}
 
 	for action: String in defaults:
@@ -674,6 +844,38 @@ func _ensure_default_weapon_actions() -> void:
 				if action == "weapon_inspect":
 					joy_ev.set_meta("gesture", "hold")
 				InputMap.action_add_event(action, joy_ev)
+
+	for action: String in mouse_defaults:
+		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
+			if not InputMap.has_action(action):
+				InputMap.add_action(action)
+			var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
+			mouse_ev.button_index = mouse_defaults[action]
+			mouse_ev.pressed = true
+			InputMap.action_add_event(action, mouse_ev)
+
+			if joypad_defaults.has(action):
+				var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+				joy_ev.button_index = joypad_defaults[action]
+				InputMap.action_add_event(action, joy_ev)
+
+
+## Ensures default quicksave (F6) and quickload (F9) actions exist in [InputMap].
+func _ensure_default_save_actions() -> void:
+	print("System: Registering default quicksave/quickload actions.")
+	var save_defaults: Dictionary[String, Key] = {
+		"quicksave": KEY_F6,
+		"quickload": KEY_F9,
+	}
+	for action: String in save_defaults:
+		if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
+			if not InputMap.has_action(action):
+				InputMap.add_action(action)
+			var key_ev: InputEventKey = InputEventKey.new()
+			var key_val: Key = save_defaults[action]
+			key_ev.keycode = key_val
+			key_ev.physical_keycode = key_val
+			InputMap.action_add_event(action, key_ev)
 
 
 ## Ensures default Tilde + 1..9 ordered chord actions exist in [InputMap].
@@ -697,3 +899,14 @@ func _ensure_default_debug_chord_actions() -> void:
 			key_ev.set_meta("gesture", "ordered_chord")
 			key_ev.set_meta("chord_keys", chord_seq.duplicate())
 			InputMap.action_add_event(action, key_ev)
+
+
+## Ensures default hold-only actions carry explicit "hold" gesture metadata when untagged.
+func _ensure_default_hold_action_metadata() -> void:
+	var default_hold_actions: Array[StringName] = [&"describe_surroundings"]
+	for action: StringName in default_hold_actions:
+		if not InputMap.has_action(action):
+			continue
+		for bound_event: InputEvent in InputMap.action_get_events(action):
+			if not bound_event.has_meta("gesture"):
+				bound_event.set_meta("gesture", "hold")

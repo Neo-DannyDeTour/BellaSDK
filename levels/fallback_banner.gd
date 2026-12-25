@@ -10,7 +10,8 @@ const FULL_ASSETS_URL: String = (
 
 ## Builds the lightweight HUD banner with controls hint and optional archive link.
 func _ready() -> void:
-	layer = 10
+	layer = 110
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.name = "BannerMargin"
