@@ -19,6 +19,7 @@ var gizmo_plugin: EventSequencerGizmoPlugin = null
 func _enter_tree() -> void:
 	print("EventSequencerPlugin: Entering tree.")
 	dock_instance = EventSequencerDock.new()
+	dock_instance.set_undo_redo(get_undo_redo())
 	_dock_container = EditorDock.new()
 	_dock_container.title = PANEL_TITLE
 	_dock_container.default_slot = EditorDock.DOCK_SLOT_BOTTOM
@@ -31,6 +32,7 @@ func _enter_tree() -> void:
 	add_dock(_dock_container)
 
 	gizmo_plugin = EventSequencerGizmoPlugin.new()
+	dock_instance.set_gizmo_plugin(gizmo_plugin)
 	add_node_3d_gizmo_plugin(gizmo_plugin)
 
 
@@ -41,6 +43,9 @@ func _exit_tree() -> void:
 		remove_node_3d_gizmo_plugin(gizmo_plugin)
 		gizmo_plugin = null
 
+	if is_instance_valid(dock_instance):
+		dock_instance.set_gizmo_plugin(null)
+		dock_instance.set_undo_redo(null)
 	if is_instance_valid(_dock_container):
 		remove_dock(_dock_container)
 		_dock_container.queue_free()
@@ -50,25 +55,32 @@ func _exit_tree() -> void:
 	dock_instance = null
 
 
-## Returns true when [param object] is an [EventSequenceTrigger].
+## Returns true when [param object] is a [Node3D] (trigger or potential link target).
 func _handles(object: Object) -> bool:
-	return object is EventSequenceTrigger
+	return object is Node3D
 
 
-## Passes selected [EventSequenceTrigger] to [member dock_instance] and refreshes 3D gizmos.
+## Passes selected trigger or target [Node3D] to [member dock_instance] and refreshes gizmos.
 func _edit(object: Object) -> void:
-	var trigger: EventSequenceTrigger = object as EventSequenceTrigger
-	if is_instance_valid(dock_instance):
+	if not is_instance_valid(dock_instance):
+		return
+	if object is EventSequenceTrigger:
+		var trigger: EventSequenceTrigger = object as EventSequenceTrigger
 		dock_instance.inspect_trigger(trigger)
-	if is_instance_valid(trigger):
 		trigger.update_gizmos()
+	elif object is Node3D:
+		var node_3d: Node3D = object as Node3D
+		dock_instance.inspect_node(node_3d)
+	else:
+		dock_instance.inspect_node(null)
 
 
-## Shows the dock when selecting an [EventSequenceTrigger] and closes it on deselect.
+## Shows the dock when selecting an [EventSequenceTrigger] or node with incoming links.
 func _make_visible(visible: bool) -> void:
 	if not is_instance_valid(_dock_container):
 		return
 	if visible:
-		_dock_container.make_visible()
+		if not is_instance_valid(dock_instance) or dock_instance.should_auto_show():
+			_dock_container.make_visible()
 	elif _dock_container.is_visible_in_tree():
 		_dock_container.close()
