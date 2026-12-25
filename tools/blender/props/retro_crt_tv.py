@@ -1,6 +1,6 @@
 """Procedural retro boxy CRT TV / monitor (0.42m H): cathode cabinet, curved glass, dials, rear vent.
 
-Ref: /home/dkd/Downloads/hl2_refs/2026-10-29_18-27_1.png
+Ref: hl2_refs/2026-10-29_18-27_1.png
 Usage:
     python3 tools/blender/run.py tools/blender/props/retro_crt_tv.py
 Regions: 0 = beige/gray metal cabinet, 1 = dark bezel & rear housing, 2 = CRT glass, 3 = dials/trim.
@@ -26,7 +26,7 @@ CFG: dict = {
     "node_name": "RetroCrtTv",
     "mat_name": "M_RetroCrtTv",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-10-29_18-27_1.png",
+    "ref_image": "hl2_refs/2026-10-29_18-27_1.png",
     "tri_budget": 1400,
     "body": "rigid",
     "mass": 14.0,

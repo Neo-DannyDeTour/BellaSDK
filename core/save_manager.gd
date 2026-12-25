@@ -838,21 +838,21 @@ func _transition_and_apply_state(
 		state_box["ok"] = false
 		state_box["done"] = true
 
-	scene_transition.connect(&"scene_swapped", on_swapped)
+	var scene_swapped_sig: Signal = Signal(scene_transition, &"scene_swapped")
+	scene_swapped_sig.connect(on_swapped)
 	if scene_transition.has_signal(&"transition_failed"):
-		scene_transition.connect(&"transition_failed", on_failed)
+		Signal(scene_transition, &"transition_failed").connect(on_failed)
 
 	scene_transition.call(&"change_scene_to_file", level_path)
 
 	while not bool(state_box["done"]):
 		await get_tree().process_frame
 
-	if scene_transition.is_connected(&"scene_swapped", on_swapped):
-		scene_transition.disconnect(&"scene_swapped", on_swapped)
-	if (
-		scene_transition.has_signal(&"transition_failed")
-		and scene_transition.is_connected(&"transition_failed", on_failed)
-	):
-		scene_transition.disconnect(&"transition_failed", on_failed)
+	if scene_swapped_sig.is_connected(on_swapped):
+		scene_swapped_sig.disconnect(on_swapped)
+	if scene_transition.has_signal(&"transition_failed"):
+		var transition_failed_sig: Signal = Signal(scene_transition, &"transition_failed")
+		if transition_failed_sig.is_connected(on_failed):
+			transition_failed_sig.disconnect(on_failed)
 
 	return bool(state_box["ok"])

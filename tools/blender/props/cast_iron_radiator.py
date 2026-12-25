@@ -1,8 +1,8 @@
 """Procedural Cast Iron Sectional Radiator (0.68m H).
 
 Matches references:
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-24_1.png
-- /home/dkd/Downloads/hl2_refs/2026-10-30_18-33.png
+- hl2_refs/2026-10-30_18-24_1.png
+- hl2_refs/2026-10-30_18-33.png
 
 Features:
 - 12 cast-iron two-column radiator sections with chamfered tops/bottoms
@@ -38,7 +38,7 @@ ALBEDO_PATH: Path = TEX_DIR / f"{PROP_SLUG}_albedo.png"
 NORMAL_PATH: Path = TEX_DIR / f"{PROP_SLUG}_normal.png"
 ORM_PATH: Path = TEX_DIR / f"{PROP_SLUG}_orm.png"
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-24_1.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-24_1.png"
 TARGET_HEIGHT_M: float = 0.68
 TRI_BUDGET: int = 1800
 
