@@ -119,8 +119,13 @@ func detonate() -> void:
 		_shockwave_mesh.set_instance_shader_parameter(PARAM_DISTORTION, 0.05)
 
 	if is_instance_valid(_blast_light):
+		var peak_energy: float = (
+			VisualSafetyManager.clamp_flash_energy(14.0)
+			if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+			else 14.0
+		)
 		_blast_light.visible = true
-		_blast_light.light_energy = 14.0
+		_blast_light.light_energy = peak_energy
 		_blast_light.omni_range = blast_radius * 1.8
 
 	if is_instance_valid(_vapor_sub_particles):
@@ -181,12 +186,12 @@ func _update_shockwave_and_light(t: float) -> void:
 	if is_instance_valid(_blast_light):
 		var strobe_allowed: bool = (
 			VisualSafetyManager.is_strobe_allowed()
-			if is_instance_valid(VisualSafetyManager)
+			if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
 			else true
 		)
 		var base_energy: float = (
 			VisualSafetyManager.clamp_flash_energy(14.0)
-			if is_instance_valid(VisualSafetyManager)
+			if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
 			else 14.0
 		)
 		var elapsed: float = t * shockwave_duration

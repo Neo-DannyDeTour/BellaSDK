@@ -47,6 +47,10 @@ columns = 3
 [node name="MouseSensitivityLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001002]
 layout_mode = 2
 text = "Mouse Sensitivity"
+custom_minimum_size = Vector2(180, 0)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+autowrap_mode = 3
 
 [node name="MouseSensitivityLine" type="LineEdit" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001003]
 unique_name_in_owner = true
@@ -60,10 +64,15 @@ size_flags_horizontal = 3
 max_value = 2.0
 step = 0.05
 value = 1.0
+size_flags_stretch_ratio = 1.4
 
 [node name="InvertYLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001005]
 layout_mode = 2
 text = "Invert Y Axis"
+custom_minimum_size = Vector2(180, 0)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+autowrap_mode = 3
 
 [node name="Spacer_InvertY" type="Control" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001006]
 layout_mode = 2
@@ -75,6 +84,10 @@ layout_mode = 2
 [node name="AimAssistToggleLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001008]
 layout_mode = 2
 text = "Aim Assist"
+custom_minimum_size = Vector2(180, 0)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+autowrap_mode = 3
 
 [node name="Spacer_AimAssist" type="Control" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001009]
 layout_mode = 2
@@ -83,6 +96,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
+size_flags_stretch_ratio = 1.4
 
 [node name="AimAssistOffButton" type="Button" parent="MarginContainer/ContentVBox/MouseAimGrid/AimAssistButtonsContainer" unique_id=2001001011]
 unique_name_in_owner = true
@@ -90,6 +104,9 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 text = "Off"
+tooltip_text = "Off"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="AimAssistMidButton" type="Button" parent="MarginContainer/ContentVBox/MouseAimGrid/AimAssistButtonsContainer" unique_id=2001001012]
 unique_name_in_owner = true
@@ -97,6 +114,9 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 text = "Mid"
+tooltip_text = "Mid"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="AimAssistFullButton" type="Button" parent="MarginContainer/ContentVBox/MouseAimGrid/AimAssistButtonsContainer" unique_id=2001001013]
 unique_name_in_owner = true
@@ -104,10 +124,17 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 text = "Full"
+tooltip_text = "Full"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="AimAssistAmountLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001011]
 layout_mode = 2
 text = "Aim Assist Amount"
+custom_minimum_size = Vector2(180, 0)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+autowrap_mode = 3
 
 [node name="AimAssistLine" type="LineEdit" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001012]
 unique_name_in_owner = true
@@ -121,10 +148,15 @@ size_flags_horizontal = 3
 max_value = 1.0
 step = 0.05
 value = 0.5
+size_flags_stretch_ratio = 1.4
 
 [node name="VibrationLabel" type="Label" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001014]
 layout_mode = 2
 text = "Vibration Strength"
+custom_minimum_size = Vector2(180, 0)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+autowrap_mode = 3
 
 [node name="VibrationLine" type="LineEdit" parent="MarginContainer/ContentVBox/MouseAimGrid" unique_id=2001001015]
 unique_name_in_owner = true
@@ -138,6 +170,7 @@ size_flags_horizontal = 3
 max_value = 2.0
 step = 0.05
 value = 1.0
+size_flags_stretch_ratio = 1.4
 
 [node name="HSeparator2" type="HSeparator" parent="MarginContainer/ContentVBox" unique_id=1423602958]
 layout_mode = 2
@@ -151,26 +184,50 @@ columns = 2
 [node name="CrouchModeLabel" type="Label" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=701025219]
 unique_name_in_owner = true
 layout_mode = 2
+custom_minimum_size = Vector2(180, 0)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+autowrap_mode = 3
 
 [node name="CrouchModeOption" type="OptionButton" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=1530147621]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.4
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="SprintModeLabel" type="Label" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=101607101]
 unique_name_in_owner = true
 layout_mode = 2
+custom_minimum_size = Vector2(180, 0)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+autowrap_mode = 3
 
 [node name="SprintModeOption" type="OptionButton" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=2062903118]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.4
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="ValveModeLabel" type="Label" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=2125492728]
 unique_name_in_owner = true
 layout_mode = 2
+custom_minimum_size = Vector2(180, 0)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+autowrap_mode = 3
 
 [node name="ValveModeOption" type="OptionButton" parent="MarginContainer/ContentVBox/BehaviorSection" unique_id=1769821281]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.4
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="HSeparator3" type="HSeparator" parent="MarginContainer/ContentVBox" unique_id=93275491]
 layout_mode = 2
@@ -186,6 +243,7 @@ size_flags_horizontal = 3
 size_flags_stretch_ratio = 2.0
 text = "Action"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="ColPrimary" type="Label" parent="MarginContainer/ContentVBox/HeaderGrid" unique_id=1710433890]
 layout_mode = 2
@@ -193,6 +251,7 @@ size_flags_horizontal = 3
 size_flags_stretch_ratio = 3.0
 text = "Primary"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="ColSecondary" type="Label" parent="MarginContainer/ContentVBox/HeaderGrid" unique_id=474023453]
 layout_mode = 2
@@ -200,11 +259,14 @@ size_flags_horizontal = 3
 size_flags_stretch_ratio = 3.0
 text = "Secondary"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="ColClear" type="Label" parent="MarginContainer/ContentVBox/HeaderGrid" unique_id=1942470923]
 layout_mode = 2
 text = "Reset"
 horizontal_alignment = 1
+autowrap_mode = 3
+custom_minimum_size = Vector2(80, 0)
 
 [node name="ActionScrollContainer" type="ScrollContainer" parent="MarginContainer/ContentVBox" unique_id=1406048210]
 layout_mode = 2
@@ -216,3 +278,16 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="ConflictDialog" type="ConfirmationDialog" parent="." unique_id=2001002001]
+unique_name_in_owner = true
+title = "Input Conflict"
+ok_button_text = "Swap"
+cancel_button_text = "Cancel"
+
+[node name="ResetConfirmDialog" type="ConfirmationDialog" parent="." unique_id=2001002002]
+unique_name_in_owner = true
+title = "Reset Controls"
+ok_button_text = "Reset"
+cancel_button_text = "Cancel"
+dialog_text = "Reset all keybinds, sensitivity, aim assist, vibration, and control behavior modes to defaults?"
