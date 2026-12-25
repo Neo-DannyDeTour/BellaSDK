@@ -13,3 +13,5 @@ extends Resource
 @export var image: Texture2D
 ## The absolute file path to the scene (`.tscn` or `.scn`) that this chapter loads.
 @export_file("*.scn", "*.tscn") var scene_path: String
+## When true, hides this chapter from release builds so only curated player chapters appear.
+@export var dev_only: bool = false
