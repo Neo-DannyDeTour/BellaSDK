@@ -26,7 +26,11 @@ const VERTS_PER_SLICE: int = 4
 
 @export_group("Required Assignments")
 ## Origin node where the lightning bolt begins.
-@export var source_marker: Node3D
+@export var source_marker: Node3D:
+	set(value):
+		source_marker = value
+		if is_inside_tree():
+			_update_bounds()
 
 ## Receiver nodes terminating lightning arcs.
 @export var receiver_markers: Array[Node3D]:
@@ -62,10 +66,18 @@ const VERTS_PER_SLICE: int = 4
 
 @export_group("Shape Parameters")
 ## Primary displacement distance applied to midpoints.
-@export_range(0.1, 3.0, 0.1) var displacement: float = 0.9
+@export_range(0.1, 3.0, 0.1) var displacement: float = 0.9:
+	set(value):
+		displacement = value
+		if is_inside_tree():
+			_update_bounds()
 
 ## Parabolic vertical apex offset bowing the arc upward.
-@export var arc_height: float = 1.2
+@export var arc_height: float = 1.2:
+	set(value):
+		arc_height = value
+		if is_inside_tree():
+			_update_bounds()
 
 ## Core ribbon diameter at source marker origin.
 @export_range(0.02, 0.5, 0.01) var bolt_width: float = 0.09
@@ -74,13 +86,20 @@ const VERTS_PER_SLICE: int = 4
 @export_range(0.05, 1.0, 0.05) var taper_ratio: float = 0.3
 
 ## Enables secondary braided companion arc alongside main trunk.
-@export var enable_companion: bool = true
+@export var enable_companion: bool = true:
+	set(value):
+		if enable_companion == value:
+			return
+		enable_companion = value
+		if is_inside_tree():
+			_rebuild_static_buffers()
 
 ## Indicates whether lightning is currently active.
 var is_striking: bool = false
 
 var _array_mesh: ArrayMesh = null
 var _mesh_instance: MeshInstance3D = null
+var _vis_gate: VisibilityGateComponent = null
 var _flicker_timer: float = 0.0
 
 var _vertices: PackedVector3Array = PackedVector3Array()
@@ -89,6 +108,8 @@ var _indices: PackedInt32Array = PackedInt32Array()
 var _mesh_arrays: Array = []
 
 var _point_buffer: PackedVector3Array = PackedVector3Array()
+var _verts_per_receiver: int = 0
+var _surface_rebuild_count: int = 0
 
 
 ## Prepares mesh hierarchy, allocates static buffers, and sets initial state.
@@ -113,6 +134,17 @@ func _ready() -> void:
 	_rebuild_static_buffers()
 	set_process(false)
 
+	if not Engine.is_editor_hint():
+		_vis_gate = (
+			VisibilityGateComponent
+			. attach(
+				self,
+				_compute_bounds_aabb(),
+				&"LightningManagerVisibilityNotifier",
+			)
+		)
+		Utilities.safe_connect(_vis_gate.active_state_changed, _on_visibility_active_changed)
+
 	if strike_enabled:
 		strike()
 
@@ -135,7 +167,7 @@ func strike() -> void:
 	_flicker_timer = flicker_rate
 	if is_instance_valid(_mesh_instance):
 		_mesh_instance.visible = true
-	set_process(true)
+	_sync_process_state()
 	strike_started.emit()
 
 
@@ -144,20 +176,87 @@ func stop_strike() -> void:
 	print("LightningManager: stop_strike() called. Stopping discharge.")
 	is_striking = false
 	set_process(false)
-	if is_instance_valid(_array_mesh) and _array_mesh.get_surface_count() > 0:
-		_array_mesh.clear_surfaces()
 	if is_instance_valid(_mesh_instance):
 		_mesh_instance.visible = false
 	strike_finished.emit()
 
 
-## Pre-allocates vertex, UV, and index arrays based on receiver count.
+func _on_visibility_active_changed(active: bool) -> void:
+	if active and is_striking:
+		_flicker_timer = flicker_rate
+	_sync_process_state()
+
+
+func _sync_process_state() -> void:
+	var should_process: bool = (
+		is_striking
+		and (Engine.is_editor_hint() or (is_instance_valid(_vis_gate) and _vis_gate.is_active))
+	)
+	set_process(should_process)
+
+
+## Computes a local-space AABB spanning source and receiver markers with displacement margin.
+func _compute_bounds_aabb() -> AABB:
+	var has_point: bool = false
+	var bounds: AABB = AABB()
+
+	if is_instance_valid(source_marker):
+		var local_src: Vector3 = (
+			to_local(source_marker.global_position)
+			if is_inside_tree() and source_marker.is_inside_tree()
+			else source_marker.position
+		)
+		bounds = AABB(local_src, Vector3.ZERO)
+		has_point = true
+
+	for receiver: Node3D in receiver_markers:
+		if not is_instance_valid(receiver):
+			continue
+		var local_rec: Vector3 = (
+			to_local(receiver.global_position)
+			if is_inside_tree() and receiver.is_inside_tree()
+			else receiver.position
+		)
+		if not has_point:
+			bounds = AABB(local_rec, Vector3.ZERO)
+			has_point = true
+		else:
+			bounds = bounds.expand(local_rec)
+
+	if not has_point:
+		bounds = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
+
+	var margin: float = maxf(displacement, 0.5) + bolt_width + 0.5
+	bounds = bounds.grow(margin)
+	if arc_height > 0.0:
+		bounds.size.y += arc_height
+	elif arc_height < 0.0:
+		bounds.position.y += arc_height
+		bounds.size.y -= arc_height
+	return bounds
+
+
+func _update_bounds() -> void:
+	var bounds: AABB = _compute_bounds_aabb()
+	if is_instance_valid(_array_mesh):
+		_array_mesh.custom_aabb = bounds
+	if is_instance_valid(_vis_gate):
+		var notifier: VisibleOnScreenNotifier3D = _vis_gate.get_notifier()
+		if is_instance_valid(notifier):
+			notifier.aabb = bounds
+
+
+## Pre-allocates vertex, UV, and index arrays and creates one persistent dynamic surface.
 func _rebuild_static_buffers() -> void:
 	var receiver_count: int = receiver_markers.size()
 	if receiver_count == 0:
+		_verts_per_receiver = 0
 		_vertices.clear()
 		_uvs.clear()
 		_indices.clear()
+		if is_instance_valid(_array_mesh) and _array_mesh.get_surface_count() > 0:
+			_array_mesh.clear_surfaces()
+		_update_bounds()
 		return
 
 	var verts_per_receiver: int = (
@@ -172,10 +271,12 @@ func _rebuild_static_buffers() -> void:
 		verts_per_receiver += (COMPANION_SEGMENTS + 1) * VERTS_PER_SLICE
 		indices_per_receiver += COMPANION_SEGMENTS * 12
 
+	_verts_per_receiver = verts_per_receiver
 	var total_verts: int = receiver_count * verts_per_receiver
 	var total_indices: int = receiver_count * indices_per_receiver
 
 	_vertices.resize(total_verts)
+	_vertices.fill(Vector3.ZERO)
 	_uvs.resize(total_verts)
 	_indices.resize(total_indices)
 
@@ -200,8 +301,26 @@ func _rebuild_static_buffers() -> void:
 			v_offset += (COMPANION_SEGMENTS + 1) * VERTS_PER_SLICE
 			i_offset += COMPANION_SEGMENTS * 12
 
+	if _mesh_arrays.size() != Mesh.ARRAY_MAX:
+		_mesh_arrays.resize(Mesh.ARRAY_MAX)
+	_mesh_arrays[Mesh.ARRAY_VERTEX] = _vertices
 	_mesh_arrays[Mesh.ARRAY_TEX_UV] = _uvs
 	_mesh_arrays[Mesh.ARRAY_INDEX] = _indices
+
+	if is_instance_valid(_array_mesh):
+		_array_mesh.clear_surfaces()
+		(
+			_array_mesh
+			. add_surface_from_arrays(
+				Mesh.PRIMITIVE_TRIANGLES,
+				_mesh_arrays,
+				[],
+				{},
+				Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE,
+			)
+		)
+		_surface_rebuild_count += 1
+	_update_bounds()
 
 
 ## Populates UV coordinates and index triangles for a single ribbon strip.
@@ -237,14 +356,27 @@ func _build_static_topology(segments: int, base_v: int, base_i: int) -> void:
 			_indices[seg_i + 11] = prev_v + 3
 
 
-## Refreshes vertex positions without allocating new heap memory.
+## Refreshes vertex positions in place without tearing down or rebuilding surfaces.
 func _update_lightning_vertices() -> void:
 	if not is_instance_valid(_array_mesh):
 		return
 
-	if not is_instance_valid(source_marker) or receiver_markers.is_empty():
-		if _array_mesh.get_surface_count() > 0:
-			_array_mesh.clear_surfaces()
+	if receiver_markers.is_empty():
+		return
+
+	if (
+		_array_mesh.get_surface_count() == 0
+		or _vertices.size() != (receiver_markers.size() * _verts_per_receiver)
+	):
+		_rebuild_static_buffers()
+		if _array_mesh.get_surface_count() == 0 or _vertices.is_empty():
+			return
+
+	if not is_instance_valid(source_marker):
+		_vertices.fill(Vector3.ZERO)
+		RenderingServer.mesh_surface_update_vertex_region(
+			_array_mesh.get_rid(), 0, 0, _vertices.to_byte_array()
+		)
 		return
 
 	var start_pos: Vector3 = to_local(source_marker.global_position)
@@ -252,6 +384,8 @@ func _update_lightning_vertices() -> void:
 
 	for receiver: Node3D in receiver_markers:
 		if not is_instance_valid(receiver):
+			_collapse_vertex_range(write_v, _verts_per_receiver)
+			write_v += _verts_per_receiver
 			continue
 
 		var end_pos: Vector3 = to_local(receiver.global_position)
@@ -285,12 +419,14 @@ func _update_lightning_vertices() -> void:
 			_write_ribbon_vertices(COMPANION_SEGMENTS, bolt_width * 0.4, bolt_width * 0.1, write_v)
 			write_v += (COMPANION_SEGMENTS + 1) * VERTS_PER_SLICE
 
-	_mesh_arrays[Mesh.ARRAY_VERTEX] = _vertices
-	_mesh_arrays[Mesh.ARRAY_TEX_UV] = _uvs
-	_mesh_arrays[Mesh.ARRAY_INDEX] = _indices
+	RenderingServer.mesh_surface_update_vertex_region(
+		_array_mesh.get_rid(), 0, 0, _vertices.to_byte_array()
+	)
 
-	_array_mesh.clear_surfaces()
-	_array_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _mesh_arrays)
+
+func _collapse_vertex_range(start_idx: int, count: int) -> void:
+	for k: int in range(count):
+		_vertices[start_idx + k] = Vector3.ZERO
 
 
 ## Generates jittered points along a linear trajectory into target buffer.
@@ -304,18 +440,20 @@ func _generate_points_iterative(
 	if forward.is_zero_approx():
 		forward = Vector3.UP
 
+	var ref: Vector3 = Vector3.UP if absf(forward.y) < 0.9 else Vector3.RIGHT
+	var n: Vector3 = forward.cross(ref).normalized()
+	var b: Vector3 = forward.cross(n).normalized()
+	var inv_segments: float = 1.0 / float(segments)
+
 	for i: int in range(1, segments):
-		var t: float = float(i) / float(segments)
+		var t: float = float(i) * inv_segments
+		var sin_t: float = sin(t * PI)
 		var base_pos: Vector3 = p_start.lerp(p_end, t)
+		base_pos.y += sin_t * arc
 
-		# Parabolic vertical apex bow
-		var arc_offset: float = sin(t * PI) * arc
-		base_pos.y += arc_offset
-
-		# Lateral jitter
-		var perp: Vector3 = _get_perpendicular_vector(forward)
-		var jitter_amt: float = randf_range(-disp, disp) * sin(t * PI)
-		_point_buffer[i] = base_pos + perp * jitter_amt
+		var angle: float = randf() * TAU
+		var jitter_amt: float = randf_range(-disp, disp) * sin_t
+		_point_buffer[i] = base_pos + (n * cos(angle) + b * sin(angle)) * jitter_amt
 
 
 ## Emits cross-quad ribbon vertex positions into the flat vertex buffer.
