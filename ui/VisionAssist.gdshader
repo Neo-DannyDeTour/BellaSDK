@@ -20,7 +20,7 @@ uniform float outline_thickness : hint_range(0.5, 5.0) = 1.0;
 uniform float depth_threshold = 0.025;
 uniform float normal_threshold = 0.5;
 
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D normal_texture : hint_normal_roughness_texture, repeat_disable, filter_nearest;
 

@@ -94,6 +94,7 @@ theme_override_font_sizes/font_size = 42
 text = "text"
 horizontal_alignment = 1
 vertical_alignment = 1
+autowrap_mode = 3
 
 [node name="Border" type="ColorRect" parent="." unique_id=367113824]
 material = SubResource("ShaderMaterial_fec17")
