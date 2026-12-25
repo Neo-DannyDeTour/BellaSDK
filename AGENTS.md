@@ -130,6 +130,12 @@ python3 tools/scripts/run_gut_tests.py --select test_foo
 
 Add `--skip-import` on repeat runs once `.godot/` is already built, or `--unit-test-name <test_method>` to run one test method.
 
+CI then validates `gut_test_results.xml` for zero failures, pending tests, or unloaded scripts:
+
+```bash
+python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit
+```
+
 To bootstrap GUT without generating excluded asset stubs (matching the `fresh-clone-boot-check` CI job):
 
 ```bash
@@ -138,6 +144,22 @@ python3 tools/scripts/run_gut_tests.py --bootstrap-only
 
 # Or run targeted fallback tests without generating excluded asset stubs
 python3 tools/scripts/run_gut_tests.py --skip-stubs --select test_asset_resolver
+```
+
+#### Local Full-Asset Integration Suites (Maintainers with Full Assets)
+
+Asset-dependent suites (GLB/OGV hierarchies, mannequin rigs, gitignored `assets/weapons` scripts, and optional `addons/humanizer` integration) live in `test/asset_integration/`.
+
+Run only the asset-dependent integration suites locally:
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.asset_integration.json -gexit -gignore_pause
+```
+
+Run **both** portable unit suites (`res://test/unit`) and full-asset integration suites (`res://test/asset_integration`) together before release with one command:
+
+```bash
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.full.json -gexit -gignore_pause
 ```
 
 ## 5. Building API Documentation (CI: `ci-docs.yml`)
