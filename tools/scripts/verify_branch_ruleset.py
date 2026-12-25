@@ -21,6 +21,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,16 @@ DEFAULT_REPO = "Neo-DannyDeTour/BellaSDK"
 DEFAULT_RULESET_ID = 18296356
 DEFAULT_TARGET_REF = "refs/heads/main"
 DEFAULT_TARGET_BRANCH = "main"
+
+# Active pull_request jobs that are intentionally NOT required by branch
+# protection (e.g., internal utility workflows whose `if:` condition skips fork
+# pull requests, which would otherwise block external contributor PRs).
+EXCLUDED_NON_GATING_CHECKS: dict[str, str] = {
+    "label": (
+        "Non-gating PR title labeler (.github/workflows/pr-labeler.yml) skips "
+        "fork pull requests via its if: condition."
+    ),
+}
 
 BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
 MATRIX_EXPR_RE = re.compile(r"\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}")
@@ -512,13 +523,22 @@ def validate_ruleset_manifest(
     pr_checks: dict[str, list[WorkflowCheck]],
     *,
     target_ref: str = DEFAULT_TARGET_REF,
+    excluded_checks: Mapping[str, str] | Collection[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Validate the ruleset manifest schema and check contexts against PR workflows.
+
+    Enforces two-way completeness between ``required_status_checks`` in the
+    manifest and active ``pull_request`` jobs targeting ``main`` discovered in
+    ``.github/workflows/``, excluding documented non-gating utility jobs in
+    ``excluded_checks`` (defaults to ``EXCLUDED_NON_GATING_CHECKS``).
 
     Returns ``(resolved_contexts, errors)``.
     """
     errors: list[str] = []
     resolved_contexts: list[str] = []
+    effective_excluded: Mapping[str, str] | Collection[str] = (
+        EXCLUDED_NON_GATING_CHECKS if excluded_checks is None else excluded_checks
+    )
 
     if not isinstance(ruleset, dict):
         return [], ["Ruleset manifest must be a JSON object."]
@@ -606,13 +626,36 @@ def validate_ruleset_manifest(
                             f"got {integration_id!r}."
                         )
 
-                    if context not in pr_checks:
+                    if context in effective_excluded:
+                        reason = (
+                            effective_excluded[context]
+                            if isinstance(effective_excluded, Mapping)
+                            else "Excluded non-gating utility job."
+                        )
+                        errors.append(
+                            f"Required status check {context!r} is explicitly excluded "
+                            f"from branch protection and must not be required: {reason}"
+                        )
+                    elif context not in pr_checks:
                         errors.append(
                             f"Required status check {context!r} does not match any active "
                             f"pull_request job targeting '{DEFAULT_TARGET_BRANCH}' in .github/workflows/."
                         )
                     else:
                         resolved_contexts.append(context)
+
+                for context in sorted(pr_checks):
+                    if context in effective_excluded or context in seen:
+                        continue
+                    sources = ", ".join(
+                        f"{chk.workflow_file}:{chk.job_id}" for chk in pr_checks[context]
+                    )
+                    errors.append(
+                        f"Active pull_request check {context!r} ({sources}) is missing "
+                        f"from required_status_checks in the ruleset manifest "
+                        f"(add it to {DEFAULT_RULESET_RELPATH} or document it in "
+                        f"EXCLUDED_NON_GATING_CHECKS if it is a non-gating utility job)."
+                    )
 
     return resolved_contexts, errors
 
@@ -901,6 +944,19 @@ def main(argv: list[str] | None = None) -> int:
             f"{chk.workflow_file}:{chk.job_id}" for chk in pr_checks[context]
         )
         print(f"  - {context} ({sources})")
+
+    excluded_present = sorted(c for c in pr_checks if c in EXCLUDED_NON_GATING_CHECKS)
+    if excluded_present:
+        print(
+            f"Excluded non-gating pull_request check(s) ({len(excluded_present)}):"
+        )
+        for context in excluded_present:
+            sources = ", ".join(
+                f"{chk.workflow_file}:{chk.job_id}" for chk in pr_checks[context]
+            )
+            print(
+                f"  - {context} ({sources}): {EXCLUDED_NON_GATING_CHECKS[context]}"
+            )
 
     live_payload: dict[str, Any] | None = None
     if args.live_json is not None:

@@ -68,7 +68,7 @@ Notes:
 
 ## 2. Pre-commit Hooks & Workflow Validation
 
-`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, and `gitleaks`.
+`.pre-commit-config.yaml` runs `gdformat` and `gdlint` inside isolated Python environments pinned to the exact `gdtoolkit` version in `requirements-lint.txt` (excluding `addons/`), along with `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-typed-call-deferred`, `no-tracked-ignored-files`, `verify-branch-ruleset`, and `gitleaks`.
 
 Install and enable pre-commit hooks:
 
@@ -375,25 +375,28 @@ The canonical GitHub repository ruleset for `refs/heads/main` (`Main Branch Prot
 
 - `deletion` (blocks deleting `main`)
 - `non_fast_forward` (blocks force-pushes to `main`)
-- `required_status_checks` pinned to GitHub Actions (`integration_id: 15368`) for all 9 green pull request checks:
+- `required_status_checks` pinned to GitHub Actions (`integration_id: 15368`) for all 11 green pull request checks:
   1. `GDFormat & GDLint Checks` (`.github/workflows/code-quality.yml`)
   2. `Fresh-Clone Headless Boot Check` (`.github/workflows/code-quality.yml`)
-  3. `Godot Asset & Leak Validation` (`.github/workflows/code-quality.yml`)
-  4. `Python Video2Mocap Lint & Tests` (`.github/workflows/code-quality.yml`)
-  5. `check-lfs` (`.github/workflows/ci-lfs-check.yml`)
-  6. `Gitleaks Secret Scan` (`.github/workflows/secret-scanning.yml`)
-  7. `Headless CPU Simulation Gate` (`.github/workflows/performance_benchmark.yml`)
-  8. `Export (linux)` (`.github/workflows/ci-build.yml`)
-  9. `Export (windows)` (`.github/workflows/ci-build.yml`)
+  3. `GUT Headless Unit Tests` (`.github/workflows/code-quality.yml`)
+  4. `Godot Asset & Leak Validation` (`.github/workflows/code-quality.yml`)
+  5. `Python Video2Mocap Lint & Tests` (`.github/workflows/code-quality.yml`)
+  6. `API Docs Generator Tests & MkDocs Build` (`.github/workflows/code-quality.yml`)
+  7. `check-lfs` (`.github/workflows/ci-lfs-check.yml`)
+  8. `Gitleaks Secret Scan` (`.github/workflows/secret-scanning.yml`)
+  9. `Headless CPU Simulation Gate` (`.github/workflows/performance_benchmark.yml`)
+  10. `Export (linux)` (`.github/workflows/ci-build.yml`)
+  11. `Export (windows)` (`.github/workflows/ci-build.yml`)
 
-> **Guardrail:** Do **not** add checks from non-PR workflows such as `.github/workflows/ci-docs.yml` (`push` only) or `.github/workflows/gut_tests.yml` (`workflow_dispatch` only), because those checks never run on pull requests and would deadlock merges.
+> **Guardrail:** Do **not** add checks from non-PR workflows such as `.github/workflows/ci-docs.yml` (`push` only) or `.github/workflows/gut_tests.yml` (`workflow_dispatch` only), because those checks never run on pull requests and would deadlock merges. Likewise, do **not** require non-gating utility jobs that skip fork pull requests (such as `label` in `.github/workflows/pr-labeler.yml`); those are explicitly excluded via `EXCLUDED_NON_GATING_CHECKS` in `tools/scripts/verify_branch_ruleset.py`.
 
 ### Local Validation & Live Drift Audit (Read-Only)
 
-Verify that `.github/rulesets/main-branch-protection.json` is valid and that every required check resolves to an active `pull_request` job targeting `main` in `.github/workflows/`:
+Verify that `.github/rulesets/main-branch-protection.json` is valid and enforces two-way completeness against all non-excluded active `pull_request` jobs targeting `main` in `.github/workflows/` (also enforced automatically in CI by `GDFormat & GDLint Checks` and locally via the `verify-branch-ruleset` pre-commit hook):
 
 ```bash
 python3 tools/scripts/verify_branch_ruleset.py
+python3 -m unittest discover -s test -p "test_verify_branch_ruleset.py" -v
 ```
 
 Compare the version-controlled manifest against live ruleset `18296356` via `gh api`:
@@ -421,16 +424,6 @@ Confirm the effective branch rules on `main` and verify zero drift:
 gh api /repos/Neo-DannyDeTour/BellaSDK/rules/branches/main
 python3 tools/scripts/verify_branch_ruleset.py --check-live
 ```
-
-### Staged Follow-Up: Adding `GUT Headless Unit Tests`
-
-`GUT Headless Unit Tests` (`.github/workflows/code-quality.yml` -> `unit-tests`) is intentionally excluded from the initial required checks list until the headless GUT unit test failure is resolved on `main` (requiring a failing check would deadlock all merges).
-
-**Trigger condition:** Once `GUT Headless Unit Tests` passes reliably on `main`:
-
-1. Add `{"context": "GUT Headless Unit Tests", "integration_id": 15368}` to `required_status_checks` in `.github/rulesets/main-branch-protection.json`.
-2. Run `python3 tools/scripts/verify_branch_ruleset.py` to confirm it resolves cleanly.
-3. Re-apply ruleset `18296356` with the `gh api --method PUT` command above and verify zero drift with `--check-live`.
 
 ## Local UID Repair (Mutating — Local Maintenance Only)
 

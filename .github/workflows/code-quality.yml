@@ -180,6 +180,11 @@ jobs:
       - name: Verify Screen Texture Mipmap Usage
         run: python3 tools/scripts/check_screen_texture_mipmaps.py
 
+      - name: Audit Main Branch Protection Ruleset
+        run: |
+          python3 tools/scripts/verify_branch_ruleset.py
+          python3 -m unittest discover -s test -p "test_verify_branch_ruleset.py" -v
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
