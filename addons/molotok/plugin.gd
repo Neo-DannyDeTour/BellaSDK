@@ -519,7 +519,11 @@ func _on_align_normal_toggled(enabled: bool) -> void:
 		_placer.set_align_to_surface_normal(enabled)
 	if is_instance_valid(_dock):
 		_dock.set_status_message(
-			"Surface-normal alignment: ON" if enabled else "Surface-normal alignment: OFF"
+			(
+				"Drop-to-floor normal alignment: ON"
+				if enabled
+				else "Drop-to-floor normal alignment: OFF"
+			)
 		)
 
 
