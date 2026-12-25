@@ -112,34 +112,38 @@ Notes:
 
 ## 4. Headless GUT Unit Tests (CI: `code-quality.yml` -> `unit-tests`)
 
-CI runs Godot **4.8** (pinned in `.github/actions/setup-godot-env/action.yml`) with the GUT addon installed in `addons/gut/`.
+CI runs Godot **4.8** (pinned in `.godot-version`) with the GUT addon (pinned in `.gut-version`) installed into gitignored `addons/gut/`.
 
-If `addons/gut` is not yet present locally, install unmodified GUT `v9.7.1` into `addons/gut/` (gitignored, matching the `unit-tests` CI job):
+Use the cross-platform Python 3 standard-library runner `tools/scripts/run_gut_tests.py` (works on Windows and Linux without installing `requirements.txt`). On a clean clone, a single command installs the pinned GUT tag into `addons/gut/`, generates excluded asset stubs (see [Section 8: Preparing a Clean Checkout for Headless Godot](#8-preparing-a-clean-checkout-for-headless-godot)), imports the project headlessly, and runs the full `test/unit/` suite configured by `.gutconfig.json` (which enables error tracking and writes `gut_test_results.xml`):
 
 ```bash
-git clone --depth 1 --branch v9.7.1 https://github.com/bitwes/Gut.git /tmp/gut
-mkdir -p addons
-cp -r /tmp/gut/addons/gut addons/
-rm -rf /tmp/gut
+python3 tools/scripts/run_gut_tests.py
 ```
 
-Import Godot assets and build the script class cache headlessly:
+Subsequent runs detect the installed GUT version in `addons/gut/` and skip re-cloning automatically (pass `--force` to reinstall GUT).
+
+To run a single test file during iteration (e.g., `test/unit/test_foo.gd`):
 
 ```bash
-godot --headless --import
+python3 tools/scripts/run_gut_tests.py --select test_foo
 ```
 
-Run the portable headless GUT unit test suite (configured by `.gutconfig.json`, which runs `res://test/unit` with error tracking enabled and writes `gut_test_results.xml`), then verify zero failures, pending tests, or unloaded scripts:
+Add `--skip-import` on repeat runs once `.godot/` is already built, or `--unit-test-name <test_method>` to run one test method.
+
+CI then validates `gut_test_results.xml` for zero failures, pending tests, or unloaded scripts:
 
 ```bash
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause
 python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit
 ```
 
-To run a single test file (e.g., `test/unit/test_foo.gd`):
+To bootstrap GUT without generating excluded asset stubs (matching the `fresh-clone-boot-check` CI job):
 
 ```bash
-godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gselect=test_foo -gexit -gignore_pause
+# Install pinned GUT into addons/gut/ only (does not require Godot or create stubs)
+python3 tools/scripts/run_gut_tests.py --bootstrap-only
+
+# Or run targeted fallback tests without generating excluded asset stubs
+python3 tools/scripts/run_gut_tests.py --skip-stubs --select test_asset_resolver
 ```
 
 #### Local Full-Asset Integration Suites (Maintainers with Full Assets)

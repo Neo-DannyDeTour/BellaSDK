@@ -511,10 +511,7 @@ func _update_instruction_text() -> void:
 	var interact_k: String = _get_key_string_for_action(&"interact", "E")
 	var zoom_k: String = _get_key_string_for_action(&"zoom", "Z")
 
-	var shoot_events: Array[InputEvent] = InputMap.action_get_events(&"shoot")
-	var shoot_str: String = "Left Click"
-	if not shoot_events.is_empty() and shoot_events[0] is InputEventKey:
-		shoot_str = OS.get_keycode_string((shoot_events[0] as InputEventKey).physical_keycode)
+	var shoot_str: String = InputHelper.get_action_key_label(&"shoot", "Left Click")
 
 	var mode_str: String = "INVERTED" if _is_inverted else "DEFAULT"
 	var text_fmt: String = (
@@ -531,10 +528,4 @@ func _update_instruction_text() -> void:
 
 ## Resolves key display string from active [InputMap] action.
 func _get_key_string_for_action(action_name: StringName, fallback: String) -> String:
-	if InputMap.has_action(action_name):
-		var events: Array[InputEvent] = InputMap.action_get_events(action_name)
-		for ev: InputEvent in events:
-			if ev is InputEventKey:
-				var key_ev: InputEventKey = ev
-				return "[" + OS.get_keycode_string(key_ev.physical_keycode) + "]"
-	return "[" + fallback + "]"
+	return "[" + InputHelper.get_action_key_label(action_name, fallback) + "]"
