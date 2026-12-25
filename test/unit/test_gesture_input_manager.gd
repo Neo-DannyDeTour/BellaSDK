@@ -505,8 +505,8 @@ func test_joypad_axis_deadzone_and_hysteresis() -> void:
 func test_joypad_chord_matching() -> void:
 	assert_not_null(input_manager, "Input manager node must be valid.")
 
-	var lb_id: int = 200000 + int(JOY_BUTTON_LEFT_SHOULDER)
-	var rt_id: int = 300000 + int(JOY_AXIS_TRIGGER_RIGHT) * 2 + 1
+	var lb_id: int = InputEventCodec.JOYPAD_BUTTON_ID_OFFSET + int(JOY_BUTTON_LEFT_SHOULDER)
+	var rt_id: int = InputEventCodec.encode_joypad_axis_id(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 
 	InputMap.add_action(&"test_joy_ordered_chord")
 	var chord_ev: InputEventJoypadMotion = _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 1.0)
@@ -545,4 +545,192 @@ func test_joypad_chord_matching() -> void:
 	assert_false(
 		bool(input_manager.call("is_action_active", &"test_joy_ordered_chord")),
 		"Joypad ordered chord should be inactive after release."
+	)
+
+
+## Verifies project.godot default describe_surroundings bindings carry explicit hold metadata.
+func test_default_describe_surroundings_has_hold_metadata() -> void:
+	assert_true(InputMap.has_action(&"sonar_ping"), "sonar_ping action must exist.")
+	assert_true(
+		InputMap.has_action(&"describe_surroundings"), "describe_surroundings action must exist."
+	)
+
+	var describe_events: Array[InputEvent] = InputMap.action_get_events(&"describe_surroundings")
+	assert_gte(describe_events.size(), 2, "describe_surroundings should have keyboard and joypad.")
+	for ev: InputEvent in describe_events:
+		assert_true(
+			ev.has_meta("gesture"),
+			"Each describe_surroundings default event must have gesture meta."
+		)
+		assert_eq(
+			str(ev.get_meta("gesture")),
+			"hold",
+			"describe_surroundings default events must use hold gesture."
+		)
+
+	var sonar_events: Array[InputEvent] = InputMap.action_get_events(&"sonar_ping")
+	assert_gte(sonar_events.size(), 2, "sonar_ping should preserve keyboard and joypad bindings.")
+
+
+## Verifies short tap on shared tap+hold input fires only single_tap on release before threshold.
+func test_shared_tap_hold_short_tap_fires_only_tap_on_release() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_single_tap")
+	InputMap.action_add_event(&"test_single_tap", _make_key_event(KEY_T, true))
+	InputMap.action_add_event(
+		&"test_single_tap", _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, true)
+	)
+
+	InputMap.add_action(&"test_hold")
+	var hold_key: InputEventKey = _make_key_event(KEY_T, true)
+	hold_key.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_key)
+	var hold_joy: InputEventJoypadButton = _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, true)
+	hold_joy.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_joy)
+
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void:
+			if action == "test_single_tap" or action == "test_hold":
+				triggered.append("%s:%s" % [action, gesture])
+	)
+
+	# Keyboard T short tap: must not fire on press, fires only tap on release before HOLD_THRESHOLD.
+	input_manager.call("_input", _make_key_event(KEY_T, true))
+	assert_eq(triggered.size(), 0, "Shared single_tap must defer dispatch on press.")
+	input_manager.call("_process", 0.15)
+	assert_eq(triggered.size(), 0, "Neither tap nor hold should fire while held below threshold.")
+	input_manager.call("_input", _make_key_event(KEY_T, false))
+	assert_eq(
+		triggered, ["test_single_tap:single_tap"], "Short tap release must fire only single_tap."
+	)
+
+	# Joypad button 9 short tap: same disambiguation behavior.
+	triggered.clear()
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, true))
+	assert_eq(triggered.size(), 0, "Shared joypad single_tap must defer dispatch on press.")
+	input_manager.call("_process", 0.20)
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, false))
+	assert_eq(
+		triggered,
+		["test_single_tap:single_tap"],
+		"Short joypad tap release must fire only single_tap."
+	)
+
+
+## Verifies holding shared tap+hold input past HOLD_THRESHOLD fires only hold and cancels tap.
+func test_shared_tap_hold_long_hold_fires_only_hold_and_cancels_tap() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_single_tap")
+	InputMap.action_add_event(&"test_single_tap", _make_key_event(KEY_T, true))
+	InputMap.action_add_event(
+		&"test_single_tap", _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, true)
+	)
+
+	InputMap.add_action(&"test_hold")
+	var hold_key: InputEventKey = _make_key_event(KEY_T, true)
+	hold_key.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_key)
+	var hold_joy: InputEventJoypadButton = _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, true)
+	hold_joy.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_joy)
+
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void:
+			if action == "test_single_tap" or action == "test_hold":
+				triggered.append("%s:%s" % [action, gesture])
+	)
+
+	# Keyboard T hold past HOLD_THRESHOLD.
+	input_manager.call("_input", _make_key_event(KEY_T, true))
+	input_manager.call("_process", 0.50)
+	assert_eq(triggered, ["test_hold:hold"], "Holding past threshold must fire only hold.")
+	input_manager.call("_input", _make_key_event(KEY_T, false))
+	assert_eq(
+		triggered,
+		["test_hold:hold"],
+		"Releasing after hold triggered must NOT fire cancelled single_tap."
+	)
+
+	# Joypad button 9 hold past HOLD_THRESHOLD.
+	triggered.clear()
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, true))
+	input_manager.call("_process", 0.50)
+	assert_eq(triggered, ["test_hold:hold"], "Joypad hold past threshold must fire only hold.")
+	input_manager.call("_input", _make_joy_button_event(JOY_BUTTON_LEFT_SHOULDER, false))
+	assert_eq(
+		triggered,
+		["test_hold:hold"],
+		"Releasing joypad button after hold must NOT fire cancelled single_tap."
+	)
+
+
+## Verifies default sonar_ping and describe_surroundings on T and Joypad button 9 never double-fire.
+func test_default_sonar_and_describe_disambiguation_and_remap() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void:
+			if action == "sonar_ping" or action == "describe_surroundings":
+				triggered.append("%s:%s" % [action, gesture])
+	)
+
+	# Short tap on T -> only sonar_ping on release.
+	input_manager.call("_input", _make_key_event(KEY_T, true))
+	assert_eq(triggered.size(), 0, "sonar_ping must wait for release when sharing T with hold.")
+	input_manager.call("_input", _make_key_event(KEY_T, false))
+	assert_eq(triggered, ["sonar_ping:single_tap"])
+
+	# Hold on T -> only describe_surroundings.
+	triggered.clear()
+	input_manager.call("_input", _make_key_event(KEY_T, true))
+	input_manager.call("_process", 0.50)
+	input_manager.call("_input", _make_key_event(KEY_T, false))
+	assert_eq(triggered, ["describe_surroundings:hold"])
+
+	# Remap test_hold away from test_single_tap's key -> single_tap fires immediately on press again.
+	InputMap.add_action(&"test_single_tap")
+	InputMap.action_add_event(&"test_single_tap", _make_key_event(KEY_U, true))
+	InputMap.add_action(&"test_hold")
+	var hold_u: InputEventKey = _make_key_event(KEY_U, true)
+	hold_u.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_u)
+	input_manager.call("rebuild_binding_cache")
+
+	var remap_triggered: Array[String] = []
+	input_manager.connect(
+		"action_triggered",
+		func(action: String, gesture: String) -> void:
+			if action == "test_single_tap":
+				remap_triggered.append("%s:%s" % [action, gesture])
+	)
+
+	InputMap.action_erase_events(&"test_hold")
+	var hold_y: InputEventKey = _make_key_event(KEY_Y, true)
+	hold_y.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_y)
+	input_manager.call("rebuild_binding_cache")
+
+	input_manager.call("_input", _make_key_event(KEY_U, true))
+	assert_eq(
+		remap_triggered,
+		["test_single_tap:single_tap"],
+		"Unshared single_tap must fire immediately on press after hold is remapped away."
+	)
+	input_manager.call("_input", _make_key_event(KEY_U, false))
+	assert_eq(
+		remap_triggered.size(), 1, "Unshared single_tap must not fire a second time on release."
 	)

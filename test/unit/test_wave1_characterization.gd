@@ -65,7 +65,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://shaders/tube_transparent.gdshader",
 	"res://shaders/wind_wall.gdshader",
 	"res://ui/VisionAssist.gdshader",
-	"res://ui/gel.gdshader",
 ]
 
 ## Active Wave 1 canvas_item shaders.
@@ -100,9 +99,9 @@ const PARTICLES_SHADERS: Array[String] = [
 ]
 
 
-## Verifies all 62 active Wave 1 spatial shaders load, have code, and report MODE_SPATIAL.
+## Verifies all 61 active Wave 1 spatial shaders load, have code, and report MODE_SPATIAL.
 func test_spatial_shaders_load_and_mode() -> void:
-	assert_eq(SPATIAL_SHADERS.size(), 62)
+	assert_eq(SPATIAL_SHADERS.size(), 61)
 	for path: String in SPATIAL_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load spatial shader: %s" % path)
@@ -255,8 +254,69 @@ func test_environment_water_and_rain_uniform_contracts() -> void:
 			"Material_Rough",
 			"Material_Metal",
 			"Material_Height",
+			"scale_UV_material",
+			"normal_strength",
+			"wet_level",
+			"porosity_strength",
+			"wet_darkening",
+			"water_roughness",
+			"water_specular",
+			"water_metallnes",
+			"rain_amount",
+			"rain",
+			"scale_UV_rain",
+			"world_space_rain_uv",
+			"dry_angle",
+			"streaks_angle",
+			"puddle_angle",
+			"angle_blend_softness",
+			"triplanar_sharpness",
+			"drops_tex",
+			"drops_size",
+			"drops_speed",
+			"drops_intensity",
+			"static_drops_amount",
+			"streaks_tex",
+			"streaks_length",
+			"streaks_speed",
+			"streaks_intensity",
+			"puddle_coverage",
+			"puddle_cavity_depth",
+			"puddles_noise",
+			"noise_tex",
+			"puddles_tex",
+			"ripples_tex",
+			"ripple_density",
+			"ripple_speed",
+			"ripple_intensity",
+			"use_roof_occlusion",
+			"roofing_height",
+			"cam_heightmap_world_position",
+			"cam_heightmap_size",
+			"occlusion_bias",
+			"snow_amount",
+			"without_snow_angle",
+			"snow_brightness",
+			"snow_norm",
 		]
 	)
+	var rain_shader: Shader = _load_shader("res://environment/lex_partizan_rain/rain.gdshader")
+	assert_not_null(rain_shader)
+	if rain_shader != null:
+		assert_true(rain_shader.code.contains("textureLod(roofing_height"))
+		assert_true(rain_shader.code.contains("textureGrad(snow_norm"))
+		assert_true(rain_shader.code.contains("textureGrad(drops_tex"))
+		assert_true(rain_shader.code.contains("textureGrad(streaks_tex"))
+		assert_true(rain_shader.code.contains("textureGrad(noise_tex"))
+		assert_true(rain_shader.code.contains("textureGrad(puddles_tex"))
+		assert_true(rain_shader.code.contains("textureGrad(ripples_tex"))
+		assert_false(rain_shader.code.contains("texture(roofing_height"))
+		assert_false(rain_shader.code.contains("texture(snow_norm"))
+		assert_false(rain_shader.code.contains("texture(drops_tex"))
+		assert_false(rain_shader.code.contains("texture(streaks_tex"))
+		assert_false(rain_shader.code.contains("texture(noise_tex"))
+		assert_false(rain_shader.code.contains("texture(puddles_tex"))
+		assert_false(rain_shader.code.contains("texture(ripples_tex"))
 
 
 ## Verifies interactable and player shader uniform contracts including mirror and scanner.

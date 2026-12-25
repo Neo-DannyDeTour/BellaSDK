@@ -72,7 +72,7 @@ func _initialize() -> void:
 ## Bakes 9 blood decal PNGs (4 albedos, 4 normals, 1 wet ORM) using BloodManager formulas.
 func _bake_blood_textures(out_dir: String) -> int:
 	var count: int = 0
-	var orm_img: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var orm_img: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	orm_img.fill(Color(1.0, 0.14, 0.0, 1.0))
 	if not _save_png(orm_img, out_dir.path_join("blood_wet_orm.png")):
 		return -1
@@ -88,10 +88,10 @@ func _bake_blood_textures(out_dir: String) -> int:
 
 	for var_idx: int in range(BLOOD_VARIATIONS):
 		noise.seed = 104729 + var_idx * 7919
-		var albedo_img: Image = Image.create(
+		var albedo_img: Image = Image.create_empty(
 			BLOOD_TEX_SIZE, BLOOD_TEX_SIZE, false, Image.FORMAT_RGBA8
 		)
-		var bump_img: Image = Image.create(
+		var bump_img: Image = Image.create_empty(
 			BLOOD_TEX_SIZE, BLOOD_TEX_SIZE, false, Image.FORMAT_RGBA8
 		)
 
@@ -132,7 +132,7 @@ func _bake_blood_textures(out_dir: String) -> int:
 ## Bakes 45 impact decal PNGs (5 surfaces x 4 variants + 4 metal ORMs + 1 matte ORM).
 func _bake_impact_textures(out_dir: String) -> int:
 	var count: int = 0
-	var orm_img: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var orm_img: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	orm_img.fill(Color(1.0, 0.9, 0.0, 1.0))
 	if not _save_png(orm_img, out_dir.path_join("impact_matte_orm.png")):
 		return -1
@@ -172,10 +172,12 @@ func _bake_concrete_variant(noise: FastNoiseLite, var_idx: int, out_dir: String)
 	noise.seed = 7349 + var_idx * 104729
 	var center: Vector2 = Vector2(IMPACT_TEX_SIZE * 0.5, IMPACT_TEX_SIZE * 0.5)
 	var max_radius: float = float(IMPACT_TEX_SIZE) * 0.5
-	var albedo_img: Image = Image.create(
+	var albedo_img: Image = Image.create_empty(
 		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
 	)
-	var bump_img: Image = Image.create(IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8)
+	var bump_img: Image = Image.create_empty(
+		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
+	)
 
 	for y: int in range(IMPACT_TEX_SIZE):
 		for x: int in range(IMPACT_TEX_SIZE):
@@ -211,10 +213,12 @@ func _bake_wood_variant(noise: FastNoiseLite, var_idx: int, out_dir: String) -> 
 	noise.seed = 19283 + var_idx * 65537
 	var center: Vector2 = Vector2(IMPACT_TEX_SIZE * 0.5, IMPACT_TEX_SIZE * 0.5)
 	var max_radius: float = float(IMPACT_TEX_SIZE) * 0.5
-	var albedo_img: Image = Image.create(
+	var albedo_img: Image = Image.create_empty(
 		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
 	)
-	var bump_img: Image = Image.create(IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8)
+	var bump_img: Image = Image.create_empty(
+		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
+	)
 
 	for y: int in range(IMPACT_TEX_SIZE):
 		for x: int in range(IMPACT_TEX_SIZE):
@@ -255,11 +259,15 @@ func _bake_metal_variant(noise: FastNoiseLite, var_idx: int, out_dir: String) ->
 	noise.seed = 41893 + var_idx * 8191
 	var center: Vector2 = Vector2(IMPACT_TEX_SIZE * 0.5, IMPACT_TEX_SIZE * 0.5)
 	var max_radius: float = float(IMPACT_TEX_SIZE) * 0.5
-	var albedo_img: Image = Image.create(
+	var albedo_img: Image = Image.create_empty(
 		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
 	)
-	var bump_img: Image = Image.create(IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8)
-	var orm_img: Image = Image.create(IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8)
+	var bump_img: Image = Image.create_empty(
+		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
+	)
+	var orm_img: Image = Image.create_empty(
+		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
+	)
 
 	for y: int in range(IMPACT_TEX_SIZE):
 		for x: int in range(IMPACT_TEX_SIZE):
@@ -297,10 +305,12 @@ func _bake_dirt_variant(noise: FastNoiseLite, var_idx: int, out_dir: String) -> 
 	noise.seed = 52103 + var_idx * 4999
 	var center: Vector2 = Vector2(IMPACT_TEX_SIZE * 0.5, IMPACT_TEX_SIZE * 0.5)
 	var max_radius: float = float(IMPACT_TEX_SIZE) * 0.5
-	var albedo_img: Image = Image.create(
+	var albedo_img: Image = Image.create_empty(
 		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
 	)
-	var bump_img: Image = Image.create(IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8)
+	var bump_img: Image = Image.create_empty(
+		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
+	)
 
 	for y: int in range(IMPACT_TEX_SIZE):
 		for x: int in range(IMPACT_TEX_SIZE):
@@ -331,10 +341,12 @@ func _bake_glass_variant(noise: FastNoiseLite, var_idx: int, out_dir: String) ->
 	noise.seed = 67411 + var_idx * 3571
 	var center: Vector2 = Vector2(IMPACT_TEX_SIZE * 0.5, IMPACT_TEX_SIZE * 0.5)
 	var max_radius: float = float(IMPACT_TEX_SIZE) * 0.5
-	var albedo_img: Image = Image.create(
+	var albedo_img: Image = Image.create_empty(
 		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
 	)
-	var bump_img: Image = Image.create(IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8)
+	var bump_img: Image = Image.create_empty(
+		IMPACT_TEX_SIZE, IMPACT_TEX_SIZE, false, Image.FORMAT_RGBA8
+	)
 
 	for y: int in range(IMPACT_TEX_SIZE):
 		for x: int in range(IMPACT_TEX_SIZE):
