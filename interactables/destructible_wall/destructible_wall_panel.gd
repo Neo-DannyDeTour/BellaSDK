@@ -486,7 +486,7 @@ func _paint_surface_damage(local_pos: Vector3, is_front: bool, amount: int) -> v
 	_ensure_unique_wall_materials()
 	var is_first_paint: bool = _damage_image == null
 	if is_first_paint:
-		_damage_image = Image.create(MASK_WIDTH, MASK_HEIGHT, false, Image.FORMAT_RG8)
+		_damage_image = Image.create_empty(MASK_WIDTH, MASK_HEIGHT, false, Image.FORMAT_RG8)
 		_damage_image.fill(Color(0.0, 0.0, 0.0, 1.0))
 
 	var size_x: float = maxf(panel_data.panel_size.x, 0.001)
