@@ -1012,8 +1012,7 @@ func _cmd_aimassist(args: PackedStringArray) -> void:
 	if is_instance_valid(GlobalSettings):
 		GlobalSettings.save_setting("Gameplay", "aim_assist_mode", target_mode)
 		GlobalSettings.save_setting("Gameplay", "aim_assist", target_mode > 0)
-	if Events.has_signal(&"aim_assist_mode_changed"):
-		Events.aim_assist_mode_changed.emit(target_mode)
+	Events.aim_assist_mode_changed.emit(target_mode)
 
 	var mode_name: String = "disabled (off)."
 	if target_mode == 1:

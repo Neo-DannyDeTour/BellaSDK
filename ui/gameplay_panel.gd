@@ -58,7 +58,7 @@ func _ready() -> void:
 
 ## Disconnects live settings listeners on tree exit.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
@@ -184,7 +184,7 @@ func _connect_signals() -> void:
 		language_option.item_selected.connect(_on_language_selected)
 	if is_instance_valid(region_option):
 		region_option.item_selected.connect(_on_region_selected)
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
@@ -229,7 +229,7 @@ func _on_item_prompts_toggled(button_pressed: bool) -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_ITEM_PROMPTS, button_pressed
 	)
-	if is_instance_valid(Events) and Events.has_signal(&"item_prompts_toggled"):
+	if is_instance_valid(Events):
 		Events.item_prompts_toggled.emit(button_pressed)
 
 
@@ -263,7 +263,7 @@ func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_REDUCE_MOTION, button_pressed
 	)
-	if is_instance_valid(Events) and Events.has_signal(&"reduce_motion_toggled"):
+	if is_instance_valid(Events):
 		Events.reduce_motion_toggled.emit(button_pressed)
 
 

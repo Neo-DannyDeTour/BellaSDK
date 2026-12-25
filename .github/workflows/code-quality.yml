@@ -180,6 +180,9 @@ jobs:
       - name: Verify Screen Texture Mipmap Usage
         run: python3 tools/scripts/check_screen_texture_mipmaps.py
 
+      - name: Verify No Redundant Autoload Signal Guards
+        run: python3 tools/scripts/check_autoload_signal_guards.py
+
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
@@ -193,15 +196,14 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
+        with:
+          install-gut: "true"
 
       - name: Import Project Without Asset Stubs
         run: godot --headless --import
 
       - name: Validate Fresh-Clone Fallback Boot & Core Scripts
         run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
-
-      - name: Install GUT Addon
-        run: python3 tools/scripts/run_gut_tests.py --bootstrap-only
 
       - name: Run Core GUT Unit Tests Without Asset Stubs
         shell: bash
@@ -309,7 +311,7 @@ jobs:
         run: ruff check .
 
       - name: Run Pytest Suite
-        run: pytest
+        run: pytest --cov=video2mocap --cov-report=term-missing --cov-fail-under=75
 
   api-docs-check:
     name: API Docs Generator Tests & MkDocs Build
