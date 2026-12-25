@@ -117,6 +117,9 @@ python3 tools/scripts/check_typed_call_deferred.py
 # Lint Python repository and CI scripts
 ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
 
+# Run Python script guardrail unit tests (standard library only)
+python3 -m unittest discover -s test -p "test_*.py" -v
+
 # Run all pre-commit checks (check-yaml, trailing-whitespace, end-of-file-fixer, gdformat, gdlint, ruff, gitleaks, etc.)
 pre-commit run --all-files
 ```
