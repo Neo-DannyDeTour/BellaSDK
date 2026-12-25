@@ -1,6 +1,6 @@
 """Procedural Heavy Cast-Iron Bench Vise (0.24m H).
 
-Matches reference /home/dkd/Downloads/hl2_refs/2026-11-10_19-23.png:
+Matches reference hl2_refs/2026-11-10_19-23.png:
 - Bolted circular cast-iron base flange with 3 mounting lugs & hex bolts (min_y = 0)
 - Fixed rear jaw + rear anvil horn/pad + steel clamping jaw insert
 - Rectangular heavy slide beam + front sliding jaw tower + steel jaw insert
@@ -29,7 +29,7 @@ CFG: dict = {
     "node_name": "BenchVise",
     "mat_name": "M_BenchVise",
     "script": __file__,
-    "ref_image": "/home/dkd/Downloads/hl2_refs/2026-11-10_19-23.png",
+    "ref_image": "hl2_refs/2026-11-10_19-23.png",
     "tri_budget": 1400,
     "body": "static",
     "seed": 19230,

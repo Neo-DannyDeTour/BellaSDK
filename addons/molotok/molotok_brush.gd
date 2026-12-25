@@ -188,7 +188,9 @@ static func apply_tool_faces_visibility_to_tree(root: Node, enabled: bool) -> vo
 
 ## Sets visibility on this brush's editor-only [constant BRUSH_TOOL_MESH_NODE_NAME] child if present.
 func set_tool_faces_visible(enabled: bool) -> void:
-	var tool_inst: MeshInstance3D = get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME)) as MeshInstance3D
+	var tool_inst: MeshInstance3D = (
+		get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME)) as MeshInstance3D
+	)
 	if is_instance_valid(tool_inst):
 		tool_inst.visible = enabled
 
@@ -379,16 +381,12 @@ func copy_face_uv(
 					src_e2d.rotated(src_rot) if absf(src_rot) > 1e-6 else src_e2d
 				)
 				var dst_rot: float = wrapf(src_e2d_rot.angle() - dst_e2d.angle(), -PI, PI)
-				var src_p0_2d: Vector2 = Vector2(
-					p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1])
-				)
+				var src_p0_2d: Vector2 = Vector2(p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1]))
 				if absf(src_rot) > 1e-6:
 					src_p0_2d = src_p0_2d.rotated(src_rot)
 				var src_uv_0: Vector2 = src_p0_2d * src_scale + src_offset
 
-				var dst_p0_2d: Vector2 = Vector2(
-					p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1])
-				)
+				var dst_p0_2d: Vector2 = Vector2(p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1]))
 				if absf(dst_rot) > 1e-6:
 					dst_p0_2d = dst_p0_2d.rotated(dst_rot)
 				var dst_offset: Vector2 = src_uv_0 - dst_p0_2d * src_scale
@@ -1067,27 +1065,6 @@ func bridge_edges(edges: Array[Vector2i], mat: Material = null) -> Dictionary:
 	return res
 
 
-## Converts a legacy [MolotokWallBrush] into a B-Rep [MolotokBrush] preserving transform.
-static func from_wall_brush(wall: MolotokWallBrush) -> MolotokBrush:
-	if not is_instance_valid(wall):
-		return null
-	wall.rebuild_mesh()
-	var mesh_inst: MeshInstance3D = wall.get_node_or_null("BrushMesh") as MeshInstance3D
-	if not is_instance_valid(mesh_inst) or not is_instance_valid(mesh_inst.mesh):
-		return null
-	var mat: Material = (
-		wall.wall_material
-		if is_instance_valid(wall.wall_material)
-		else MolotokWallBrush.DEFAULT_WALL_MATERIAL
-	)
-	var brush: MolotokBrush = from_mesh(mesh_inst.mesh, mat)
-	if not is_instance_valid(brush):
-		return null
-	brush.name = wall.name if not String(wall.name).is_empty() else &"MolotokBrush"
-	brush.transform = wall.transform
-	return brush
-
-
 ## Imports any [Mesh] into a [MolotokBrush], welding at 0.001m and merging coplanar triangles.
 static func from_mesh(mesh: Mesh, mat: Material = null) -> MolotokBrush:
 	if not is_instance_valid(mesh) or mesh.get_surface_count() == 0:
@@ -1464,7 +1441,11 @@ func _rebuild_convex_collisions(
 ) -> void:
 	var shapes: Array[Shape3D] = []
 	var has_all_faces_solid: bool = solid_face_indices.size() == faces.size()
-	if not solid_face_indices.is_empty() and is_instance_valid(mesh) and mesh.get_surface_count() > 0:
+	if (
+		not solid_face_indices.is_empty()
+		and is_instance_valid(mesh)
+		and mesh.get_surface_count() > 0
+	):
 		if not has_all_faces_solid:
 			shapes = _build_per_face_slab_shapes(solid_face_indices)
 		elif _is_inward_hollow_shell() or _is_zero_thickness_sheet():
@@ -1933,6 +1914,8 @@ func _find_shared_face_edge(
 			"p1_dst": matched_dst[1],
 		}
 	return {"found": false}
+
+
 ## Returns true if a 2D polygon loop is strictly convex with consistent turn sign.
 func _is_polygon_convex_2d(pts: PackedVector2Array) -> bool:
 	var count: int = pts.size()

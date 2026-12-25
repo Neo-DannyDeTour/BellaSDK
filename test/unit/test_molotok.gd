@@ -2,7 +2,7 @@
 class_name TestMolotok
 extends GutTest
 
-## All twenty-one GDScript files comprising the Molotok editor plugin.
+## All twenty GDScript files comprising the Molotok editor plugin.
 const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_grid_math.gd",
 	"res://addons/molotok/molotok_geometry_utils.gd",
@@ -10,7 +10,6 @@ const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_catalog.gd",
 	"res://addons/molotok/molotok_thumbnail_renderer.gd",
 	"res://addons/molotok/molotok_shortcuts.gd",
-	"res://addons/molotok/molotok_wall_brush.gd",
 	"res://addons/molotok/molotok_topology_ops.gd",
 	"res://addons/molotok/molotok_selection_state.gd",
 	"res://addons/molotok/molotok_topology_query.gd",
@@ -298,115 +297,6 @@ func test_thumbnail_renderer_aabb_and_camera_framing() -> void:
 	assert_ne(cache_a, cache_d, "Cache path must change when material mtime changes.")
 
 
-## Verifies MolotokWallBrush solid mesh, flush cut, outward extrude, niche, cutout, and arch.
-func test_wall_brush_solid_cut_extrude_niche_and_arch() -> void:
-	var brush: MolotokWallBrush = MolotokWallBrush.new()
-	brush.rebuild_mesh()
-
-	var mesh_inst: MeshInstance3D = brush.get_node_or_null("BrushMesh") as MeshInstance3D
-	var col_shape: CollisionShape3D = brush.get_node_or_null("BrushCollision") as CollisionShape3D
-	assert_not_null(mesh_inst, "MolotokWallBrush should create BrushMesh child.")
-	assert_not_null(col_shape, "MolotokWallBrush should create BrushCollision child.")
-	assert_eq(mesh_inst.layers, 1, "BrushMesh should sit on render layer 1.")
-	assert_true(
-		col_shape.shape is ConvexPolygonShape3D,
-		"BrushCollision.shape should be a ConvexPolygonShape3D."
-	)
-	assert_false(
-		col_shape.shape is ConcavePolygonShape3D,
-		"BrushCollision.shape must never be ConcavePolygonShape3D."
-	)
-
-	var solid_mesh: ArrayMesh = mesh_inst.mesh as ArrayMesh
-	assert_not_null(solid_mesh, "Solid wall should generate an ArrayMesh.")
-	var solid_aabb: AABB = solid_mesh.get_aabb()
-	assert_almost_eq(solid_aabb.size.x, 4.0, 0.001, "Default wall width should be 4.0m.")
-	assert_almost_eq(solid_aabb.size.y, 3.0, 0.001, "Default wall height should be 3.0m.")
-	assert_almost_eq(solid_aabb.size.z, 0.25, 0.001, "Default wall depth should be 0.25m.")
-
-	var cut_idx: int = brush.add_cut(-0.5, 0.5, 1.0, 2.0)
-	assert_eq(cut_idx, 0, "First cut should return index 0.")
-
-	var hit_inside: Dictionary = brush.hit_test_front_face(
-		Vector3(0.0, 1.5, 3.0), Vector3(0.0, 0.0, -1.0)
-	)
-	var raw_hit: Variant = hit_inside.get("hit", false)
-	var raw_cut_i: Variant = hit_inside.get("cut_index", -1)
-	var raw_near_top: Variant = hit_inside.get("near_top_edge", true)
-	assert_true(raw_hit if raw_hit is bool else false, "Front ray should hit wall face.")
-	assert_eq(raw_cut_i if raw_cut_i is int else -1, 0, "Center ray should hit cut 0.")
-	assert_false(
-		raw_near_top if raw_near_top is bool else true,
-		"Center of cut should not report near_top_edge."
-	)
-
-	var hit_top: Dictionary = brush.hit_test_front_face(
-		Vector3(0.0, 1.95, 3.0), Vector3(0.0, 0.0, -1.0)
-	)
-	var raw_hit_top: Variant = hit_top.get("near_top_edge", false)
-	assert_true(
-		raw_hit_top if raw_hit_top is bool else false,
-		"Ray near y=1.95 should report near_top_edge."
-	)
-
-	brush.set_cut_extrude(0, 0.5)
-	var ext_aabb: AABB = (mesh_inst.mesh as ArrayMesh).get_aabb()
-	assert_almost_eq(
-		ext_aabb.position.z + ext_aabb.size.z,
-		0.625,
-		0.001,
-		"Outward extrude +0.5m should extend front face to z=+0.625m."
-	)
-
-	brush.set_cut_extrude(0, -0.125)
-	var niche_aabb: AABB = (mesh_inst.mesh as ArrayMesh).get_aabb()
-	assert_almost_eq(
-		niche_aabb.size.z, 0.25, 0.001, "Recessed niche -0.125m should keep wall depth at 0.25m."
-	)
-	var niche_arrays: Array = (mesh_inst.mesh as ArrayMesh).surface_get_arrays(0)
-	var niche_verts: PackedVector3Array = niche_arrays[Mesh.ARRAY_VERTEX]
-	var has_niche_back_vert: bool = false
-	for vert: Vector3 in niche_verts:
-		if (
-			absf(vert.x) <= 0.51
-			and vert.y >= 0.99
-			and vert.y <= 2.01
-			and is_equal_approx(vert.z, 0.0)
-		):
-			has_niche_back_vert = true
-			break
-	assert_true(has_niche_back_vert, "Recessed niche should place back cap vertices at z=0.0.")
-
-	brush.set_cut_extrude(0, -0.25)
-	var hole_arrays: Array = (mesh_inst.mesh as ArrayMesh).surface_get_arrays(0)
-	var hole_verts: PackedVector3Array = hole_arrays[Mesh.ARRAY_VERTEX]
-	var hole_norms: PackedVector3Array = hole_arrays[Mesh.ARRAY_NORMAL]
-	assert_eq(hole_verts.size(), hole_norms.size(), "Every vertex should have a normal.")
-	var has_sill_up_normal: bool = false
-	for idx: int in range(hole_verts.size()):
-		if is_equal_approx(hole_verts[idx].y, 1.0) and hole_norms[idx].y > 0.9:
-			has_sill_up_normal = true
-			break
-	assert_true(has_sill_up_normal, "Through-window cutout should emit upward-facing sill.")
-
-	brush.set_cut_arch(0, 0.5, 8)
-	var arch_arrays: Array = (mesh_inst.mesh as ArrayMesh).surface_get_arrays(0)
-	var arch_verts: PackedVector3Array = arch_arrays[Mesh.ARRAY_VERTEX]
-	var found_crown: bool = false
-	for vert: Vector3 in arch_verts:
-		if is_equal_approx(vert.x, 0.0) and is_equal_approx(vert.y, 2.5):
-			found_crown = true
-			break
-	assert_true(found_crown, "Arched cutout should place crown vertices at (0.0, 2.5).")
-	_assert_convex_only_collisions(brush, "Arched MolotokWallBrush")
-
-	var overlap_idx: int = brush.add_cut(-0.2, 1.2, 0.8, 2.2)
-	assert_eq(overlap_idx, 1, "Overlapping second cut should clamp safely without error.")
-	assert_gt((mesh_inst.mesh as ArrayMesh).get_surface_count(), 0, "Clamped mesh stays valid.")
-
-	brush.free()
-
-
 ## Verifies MolotokShortcuts event matching, modifier checks, and ConfigFile persistence.
 func test_molotok_shortcuts_match_and_persistence() -> void:
 	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
@@ -475,13 +365,9 @@ func test_molotok_shortcuts_match_and_persistence() -> void:
 
 ## Verifies MolotokPrefabExporter writes an editable MolotokBrush .tscn with convex colliders.
 func test_molotok_prefab_exporter_saves_valid_scene() -> void:
-	var brush: MolotokWallBrush = MolotokWallBrush.new()
-	brush.wall_width = 4.0
-	brush.wall_height = 3.0
-	brush.wall_depth = 0.25
-	brush.add_cut(-0.6, 0.6, 0.9, 2.0)
-	brush.set_cut_extrude(0, -0.25)
-	brush.set_cut_arch(0, 0.4, 8)
+	var brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.ARCH, {"width": 4.0, "height": 3.0, "depth": 0.25}
+	)
 
 	var test_dir: String = "user://test_molotok_export"
 	var res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
@@ -493,7 +379,7 @@ func test_molotok_prefab_exporter_saves_valid_scene() -> void:
 	var raw_path: Variant = res.get("path", "")
 	var ok: bool = raw_ok if raw_ok is bool else false
 	var saved_path: String = raw_path if raw_path is String else ""
-	assert_true(ok, "Exporter should succeed for valid MolotokWallBrush.")
+	assert_true(ok, "Exporter should succeed for valid MolotokBrush.")
 	assert_true(FileAccess.file_exists(saved_path), "Exported .tscn file should exist on disk.")
 
 	var packed: PackedScene = ResourceLoader.load(saved_path) as PackedScene
@@ -548,10 +434,9 @@ func test_molotok_prefab_exporter_resolve_prefab_path() -> void:
 ## Verifies save_brush_as_prefab blocks overwrites by default and allows explicit overwrite.
 func test_molotok_prefab_exporter_overwrite_guard() -> void:
 	var test_dir: String = "user://test_molotok_overwrite_guard"
-	var first_brush: MolotokWallBrush = MolotokWallBrush.new()
-	first_brush.wall_width = 4.0
-	first_brush.wall_height = 3.0
-	first_brush.wall_depth = 0.25
+	var first_box: BoxMesh = BoxMesh.new()
+	first_box.size = Vector3(4.0, 3.0, 0.25)
+	var first_brush: MolotokBrush = MolotokBrush.from_mesh(first_box)
 
 	var first_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
 		first_brush, "Custom Wall", test_dir
@@ -564,10 +449,9 @@ func test_molotok_prefab_exporter_overwrite_guard() -> void:
 	assert_true(FileAccess.file_exists(saved_path), "Initial prefab file should exist on disk.")
 	var original_text: String = FileAccess.get_file_as_string(saved_path)
 
-	var second_brush: MolotokWallBrush = MolotokWallBrush.new()
-	second_brush.wall_width = 8.0
-	second_brush.wall_height = 5.0
-	second_brush.wall_depth = 0.5
+	var second_box: BoxMesh = BoxMesh.new()
+	second_box.size = Vector3(8.0, 5.0, 0.5)
+	var second_brush: MolotokBrush = MolotokBrush.from_mesh(second_box)
 
 	var blocked_res: Dictionary = MolotokPrefabExporter.save_brush_as_prefab(
 		second_brush, "custom_wall.tscn", test_dir
@@ -866,32 +750,8 @@ func test_molotok_brush_clip_by_plane_modes() -> void:
 	b_both.free()
 
 
-## Verifies MolotokBrush.from_wall_brush and MolotokBrush.from_mesh welding and merging.
-func test_molotok_brush_from_wall_and_from_mesh() -> void:
-	var wall: MolotokWallBrush = MolotokWallBrush.new()
-	wall.wall_width = 4.0
-	wall.wall_height = 3.0
-	wall.wall_depth = 0.25
-	wall.add_cut(-0.5, 0.5, 0.0, 2.0)
-	wall.set_cut_extrude(0, -0.25)
-	wall.position = Vector3(3.0, 0.0, -2.0)
-
-	var converted: MolotokBrush = MolotokBrush.from_wall_brush(wall)
-	assert_not_null(converted, "from_wall_brush should return a valid MolotokBrush.")
-	if converted != null:
-		assert_eq(converted.position, wall.position, "from_wall_brush should preserve transform.")
-		var door_ray: Dictionary = converted.raycast_face(
-			Vector3(0.0, 1.0, 2.0), Vector3(0.0, 0.0, -1.0)
-		)
-		var raw_dhit: Variant = door_ray.get("hit", true)
-		assert_false(
-			raw_dhit if raw_dhit is bool else true,
-			"Converted doorway wall should stay open through door cutout."
-		)
-		_assert_convex_only_collisions(converted, "Converted MolotokWallBrush")
-		converted.free()
-	wall.free()
-
+## Verifies MolotokBrush.from_mesh welding and coplanar triangle merging.
+func test_molotok_brush_from_mesh() -> void:
 	var box_mesh: BoxMesh = BoxMesh.new()
 	box_mesh.size = Vector3(2.0, 1.0, 0.5)
 	var imported: MolotokBrush = MolotokBrush.from_mesh(box_mesh)
@@ -1013,8 +873,6 @@ func test_brush_tool_sync_selection_switches_target() -> void:
 	var tool: MolotokBrushTool = MolotokBrushTool.new()
 	var brush_1: MolotokBrush = MolotokPrimitives.create_brush(MolotokPrimitives.ShapeType.BOX, {})
 	var brush_2: MolotokBrush = MolotokPrimitives.create_brush(MolotokPrimitives.ShapeType.BOX, {})
-	var wall_1: MolotokWallBrush = MolotokWallBrush.new()
-	var wall_2: MolotokWallBrush = MolotokWallBrush.new()
 
 	var sel_1: Array[Node] = [brush_1]
 	tool.sync_selection(sel_1)
@@ -1024,24 +882,12 @@ func test_brush_tool_sync_selection_switches_target() -> void:
 	tool.sync_selection(sel_2)
 	assert_eq(tool.get_selected_poly_brush(), brush_2, "Selection should switch to brush_2.")
 
-	var sel_w1: Array[Node] = [wall_1]
-	tool.sync_selection(sel_w1)
-	assert_null(tool.get_selected_poly_brush(), "Selecting wall should clear poly brush target.")
-	assert_eq(tool.get_selected_brush(), wall_1, "Selection should target wall_1.")
-
-	var sel_w2: Array[Node] = [wall_2]
-	tool.sync_selection(sel_w2)
-	assert_eq(tool.get_selected_brush(), wall_2, "Selection should switch to wall_2.")
-
 	var empty_sel: Array[Node] = []
 	tool.sync_selection(empty_sel)
 	assert_null(tool.get_selected_poly_brush(), "Empty selection should clear poly brush.")
-	assert_null(tool.get_selected_brush(), "Empty selection should clear wall brush.")
 
 	brush_1.free()
 	brush_2.free()
-	wall_1.free()
-	wall_2.free()
 
 
 ## Verifies dissolve_edges merges coplanar faces, prunes collinear verts, and rejects bad edges.

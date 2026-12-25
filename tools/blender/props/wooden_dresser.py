@@ -1,7 +1,7 @@
 """Procedural Aged Soviet Wooden Dresser / Chest of Drawers (0.88m H).
 
-Matches references /home/dkd/Downloads/hl2_refs/2026-10-30_18-32.png and
-/home/dkd/Downloads/hl2_refs/2026-11-04_03-43_1.png:
+Matches references hl2_refs/2026-10-30_18-32.png and
+hl2_refs/2026-11-04_03-43_1.png:
 - Short tapered wooden legs (min_y = 0) + lower apron skirt
 - Framed carcass with recessed side panels and overhanging beveled top
 - 3 tiers / 4 framed drawer fronts (2 wide upper drawers + 2 split lower drawers)
@@ -28,7 +28,7 @@ from tools.blender.common.domestic_kit import (  # noqa: E402
     run_prop,
 )
 
-REF_IMAGE: str = "/home/dkd/Downloads/hl2_refs/2026-10-30_18-32.png"
+REF_IMAGE: str = "hl2_refs/2026-10-30_18-32.png"
 
 CFG: dict = {
     "slug": "wooden_dresser",
