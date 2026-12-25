@@ -4,11 +4,28 @@ extends RefCounted
 ## Exports a [MolotokBrush] or [MolotokWallBrush] into an editable [MolotokBrush] .tscn prefab.
 
 
+## Resolves the sanitized target `.tscn` path for [param prefab_name] under [param out_dir].
+static func resolve_prefab_path(
+	prefab_name: String,
+	out_dir: String = "res://prefabs/custom",
+) -> String:
+	var snake_name: String = _sanitize_snake_name(prefab_name)
+	if snake_name.is_empty():
+		return ""
+	var clean_dir: String = out_dir.strip_edges()
+	while clean_dir.ends_with("/") and clean_dir != "res://" and clean_dir != "user://":
+		clean_dir = clean_dir.substr(0, clean_dir.length() - 1)
+	if clean_dir.is_empty():
+		clean_dir = "res://prefabs/custom"
+	return clean_dir.path_join("%s.tscn" % snake_name)
+
+
 ## Saves [param brush] as an editable [MolotokBrush] prefab scene under [param out_dir].
 static func save_brush_as_prefab(
 	brush: Node,
 	prefab_name: String,
 	out_dir: String = "res://prefabs/custom",
+	allow_overwrite: bool = false,
 ) -> Dictionary:
 	if not is_instance_valid(brush):
 		return {"ok": false, "error": "Invalid MolotokBrush.", "path": ""}
@@ -16,6 +33,18 @@ static func save_brush_as_prefab(
 	var snake_name: String = _sanitize_snake_name(prefab_name)
 	if snake_name.is_empty():
 		return {"ok": false, "error": "Prefab name cannot be empty.", "path": ""}
+
+	if not (brush is MolotokBrush or brush is MolotokWallBrush):
+		return {"ok": false, "error": "Expected MolotokBrush or MolotokWallBrush.", "path": ""}
+
+	var saved_path: String = resolve_prefab_path(prefab_name, out_dir)
+	if not allow_overwrite and FileAccess.file_exists(saved_path):
+		return {
+			"ok": false,
+			"exists": true,
+			"error": "Prefab already exists: %s" % saved_path.get_file(),
+			"path": saved_path,
+		}
 
 	var export_brush: MolotokBrush = null
 	if brush is MolotokBrush:
@@ -29,8 +58,6 @@ static func save_brush_as_prefab(
 		export_brush.brush_material = src.brush_material
 	elif brush is MolotokWallBrush:
 		export_brush = MolotokBrush.from_wall_brush(brush as MolotokWallBrush)
-	else:
-		return {"ok": false, "error": "Expected MolotokBrush or MolotokWallBrush.", "path": ""}
 
 	if not is_instance_valid(export_brush):
 		return {"ok": false, "error": "Failed to convert brush for export.", "path": ""}
@@ -47,18 +74,12 @@ static func save_brush_as_prefab(
 		export_brush.free()
 		return {"ok": false, "error": "Brush has no generated mesh.", "path": ""}
 
-	var clean_dir: String = out_dir.strip_edges()
-	if clean_dir.ends_with("/"):
-		clean_dir = clean_dir.substr(0, clean_dir.length() - 1)
-	if clean_dir.is_empty():
-		clean_dir = "res://prefabs/custom"
-
+	var clean_dir: String = saved_path.get_base_dir()
 	var mk_err: Error = DirAccess.make_dir_recursive_absolute(clean_dir)
 	if mk_err != OK and mk_err != ERR_ALREADY_EXISTS:
 		export_brush.free()
 		return {"ok": false, "error": "Failed to create output directory.", "path": ""}
 
-	var saved_path: String = clean_dir.path_join("%s.tscn" % snake_name)
 	var packed: PackedScene = PackedScene.new()
 	var pack_err: Error = packed.pack(export_brush)
 	export_brush.free()
