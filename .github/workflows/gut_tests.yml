@@ -26,7 +26,6 @@ jobs:
         uses: ./.github/actions/setup-godot-env
         with:
           install-gut: "true"
-          gut-version: "v9.7.1"
 
       - name: "🧩 Create Stub Files for Excluded Assets"
         run: python3 tools/scripts/setup_assets.py --mode stubs
