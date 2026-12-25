@@ -56,15 +56,9 @@ func _ready() -> void:
 		glass_rect.hide()
 
 	if is_instance_valid(Events):
-		if (
-			Events.has_signal(&"note_opened")
-			and not Events.note_opened.is_connected(_on_note_opened)
-		):
+		if not Events.note_opened.is_connected(_on_note_opened):
 			Events.note_opened.connect(_on_note_opened)
-		if (
-			Events.has_signal(&"note_closed")
-			and not Events.note_closed.is_connected(_on_note_closed)
-		):
+		if not Events.note_closed.is_connected(_on_note_closed):
 			Events.note_closed.connect(_on_note_closed)
 
 	print("MagnifyingGlassUI: Initialized and connected to Events bus.")
@@ -74,9 +68,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if not is_instance_valid(Events):
 		return
-	if Events.has_signal(&"note_opened") and Events.note_opened.is_connected(_on_note_opened):
+	if Events.note_opened.is_connected(_on_note_opened):
 		Events.note_opened.disconnect(_on_note_opened)
-	if Events.has_signal(&"note_closed") and Events.note_closed.is_connected(_on_note_closed):
+	if Events.note_closed.is_connected(_on_note_closed):
 		Events.note_closed.disconnect(_on_note_closed)
 
 

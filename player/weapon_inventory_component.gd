@@ -78,7 +78,7 @@ func _ready() -> void:
 
 ## Disconnects global settings and event listeners on tree exit.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(Events):
@@ -556,7 +556,7 @@ func _clear_pending_preview_silent() -> void:
 
 ## Broadcasts the current 5-slot snapshot to [signal Events.weapon_slots_updated].
 func _emit_slots_updated(show_hud: bool) -> void:
-	if is_instance_valid(Events) and Events.has_signal(&"weapon_slots_updated"):
+	if is_instance_valid(Events):
 		Events.weapon_slots_updated.emit(
 			get_slots_snapshot(), current_slot_index, pending_slot_index, show_hud
 		)
@@ -574,7 +574,7 @@ func _load_fast_switch_setting() -> void:
 
 ## Connects global setting and modal state listeners.
 func _connect_global_listeners() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 	if is_instance_valid(Events):

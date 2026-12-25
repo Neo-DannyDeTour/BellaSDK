@@ -80,7 +80,7 @@ static func set_aim_assist_mode(
 		slider.editable = mode > 0
 	if is_instance_valid(input_box):
 		input_box.editable = mode > 0
-	if is_instance_valid(Events) and Events.has_signal(&"aim_assist_mode_changed"):
+	if is_instance_valid(Events):
 		Events.aim_assist_mode_changed.emit(mode)
 
 
@@ -100,11 +100,7 @@ static func bind_aim_assist_buttons(
 	var lifecycle_node: Control = _first_valid_control(
 		[off_btn, mid_btn, full_btn, slider, input_box]
 	)
-	if (
-		is_instance_valid(lifecycle_node)
-		and is_instance_valid(GlobalSettings)
-		and GlobalSettings.has_signal(&"setting_changed")
-	):
+	if is_instance_valid(lifecycle_node) and is_instance_valid(GlobalSettings):
 		var on_aim_mode_changed: Callable = func(
 			changed_section: String, changed_key: String, value: Variant
 		) -> void:
@@ -185,7 +181,7 @@ static func bind_shared_input_controls(
 		false,
 		0.0,
 		func(val: float) -> void:
-			if is_instance_valid(Events) and Events.has_signal(&"aim_assist_amount_changed"):
+			if is_instance_valid(Events):
 				Events.aim_assist_amount_changed.emit(val)
 	)
 	SettingsSliderBinder.bind_slider(
@@ -218,7 +214,7 @@ static func bind_shared_input_controls(
 				)
 				apply_invert_y(tree, toggled_on)
 		)
-		if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+		if is_instance_valid(GlobalSettings):
 			var on_invert_y_changed: Callable = func(
 				changed_section: String, changed_key: String, value: Variant
 			) -> void:
@@ -351,10 +347,8 @@ static func reset_shared_input_controls(
 	apply_vibration_strength(tree, default_vibration, false)
 
 	if is_instance_valid(Events):
-		if Events.has_signal(&"aim_assist_mode_changed"):
-			Events.aim_assist_mode_changed.emit(clamped_mode)
-		if Events.has_signal(&"aim_assist_amount_changed"):
-			Events.aim_assist_amount_changed.emit(default_aim_assist_amount)
+		Events.aim_assist_mode_changed.emit(clamped_mode)
+		Events.aim_assist_amount_changed.emit(default_aim_assist_amount)
 
 
 ## Assigns a unified exclusive [ButtonGroup] and pressed visual styles to a button dictionary.

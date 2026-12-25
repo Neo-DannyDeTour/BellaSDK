@@ -307,8 +307,7 @@ func _ready() -> void:
 		if is_instance_valid(ecg_mat):
 			ecg_mat.set_shader_parameter(PARAM_POINTS, HEALTHY_POINTS)
 
-	if Events.has_signal(&"player_died"):
-		Utilities.safe_connect(Events.player_died, play_death_sequence)
+	Utilities.safe_connect(Events.player_died, play_death_sequence)
 
 
 ## Refreshes localized recovery labels when the active translation locale changes.
@@ -322,7 +321,7 @@ func _exit_tree() -> void:
 	_cancel_pending_timers()
 	_kill_active_tweens()
 	_stop_all_audio()
-	if is_instance_valid(Events) and Events.has_signal(&"player_died"):
+	if is_instance_valid(Events):
 		if Events.player_died.is_connected(play_death_sequence):
 			Events.player_died.disconnect(play_death_sequence)
 
