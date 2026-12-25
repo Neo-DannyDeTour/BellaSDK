@@ -126,7 +126,7 @@ static func apply_high_contrast(config: ConfigFile, events_bus: Node) -> bool:
 		SettingsSchema.DEFAULT_HIGH_CONTRAST_UI
 	)
 	if is_instance_valid(events_bus) and events_bus.has_signal(&"high_contrast_toggled"):
-		events_bus.emit_signal(&"high_contrast_toggled", enabled)
+		Signal(events_bus, &"high_contrast_toggled").emit(enabled)
 	return enabled
 
 

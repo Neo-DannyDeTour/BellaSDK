@@ -229,8 +229,8 @@ func test_classify_controller_name_families() -> void:
 ## Verifies controller_family_changed emits only when the active family changes.
 func test_controller_family_changed_signal() -> void:
 	var received: Array[String] = []
-	_input_helper.connect(
-		&"controller_family_changed", func(fam: String) -> void: received.append(fam)
+	Signal(_input_helper, &"controller_family_changed").connect(
+		func(fam: String) -> void: received.append(fam)
 	)
 
 	_input_helper.call("set_controller_family", "xbox")

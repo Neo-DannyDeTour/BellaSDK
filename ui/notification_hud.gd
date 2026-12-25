@@ -102,8 +102,8 @@ func _exit_tree() -> void:
 		Events.claw_target_updated.disconnect(_on_claw_target_updated)
 	var helper: Node = _resolve_input_helper()
 	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
-		if helper.is_connected(&"controller_family_changed", _on_controller_family_changed):
-			helper.disconnect(&"controller_family_changed", _on_controller_family_changed)
+		if Signal(helper, &"controller_family_changed").is_connected(_on_controller_family_changed):
+			Signal(helper, &"controller_family_changed").disconnect(_on_controller_family_changed)
 
 
 ## Interpolates prompt position across 2D viewport coordinates.
@@ -161,8 +161,10 @@ func _connect_signals() -> void:
 		Events.claw_target_updated.connect(_on_claw_target_updated)
 	var helper: Node = _resolve_input_helper()
 	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
-		if not helper.is_connected(&"controller_family_changed", _on_controller_family_changed):
-			helper.connect(&"controller_family_changed", _on_controller_family_changed)
+		if not Signal(helper, &"controller_family_changed").is_connected(
+			_on_controller_family_changed
+		):
+			Signal(helper, &"controller_family_changed").connect(_on_controller_family_changed)
 
 
 ## Builds the wolf claw attack mark UI overlay with fire outline shader.

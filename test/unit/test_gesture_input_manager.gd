@@ -588,8 +588,7 @@ func test_shared_tap_hold_short_tap_fires_only_tap_on_release() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void:
 			if action == "test_single_tap" or action == "test_hold":
 				triggered.append("%s:%s" % [action, gesture])
@@ -639,8 +638,7 @@ func test_shared_tap_hold_long_hold_fires_only_hold_and_cancels_tap() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void:
 			if action == "test_single_tap" or action == "test_hold":
 				triggered.append("%s:%s" % [action, gesture])
@@ -676,8 +674,7 @@ func test_default_sonar_and_describe_disambiguation_and_remap() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void:
 			if action == "sonar_ping" or action == "describe_surroundings":
 				triggered.append("%s:%s" % [action, gesture])
@@ -706,8 +703,7 @@ func test_default_sonar_and_describe_disambiguation_and_remap() -> void:
 	input_manager.call("rebuild_binding_cache")
 
 	var remap_triggered: Array[String] = []
-	input_manager.connect(
-		"action_triggered",
+	Signal(input_manager, &"action_triggered").connect(
 		func(action: String, gesture: String) -> void:
 			if action == "test_single_tap":
 				remap_triggered.append("%s:%s" % [action, gesture])
