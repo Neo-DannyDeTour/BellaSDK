@@ -108,12 +108,145 @@ func test_get_action_key_label_joypad_chord() -> void:
 		. set_meta(
 			"chord_keys",
 			[
-				200000 + int(JOY_BUTTON_LEFT_SHOULDER),
-				300000 + int(JOY_AXIS_TRIGGER_RIGHT) * 2 + 1,
+				InputEventCodec.JOYPAD_BUTTON_ID_OFFSET + int(JOY_BUTTON_LEFT_SHOULDER),
+				InputEventCodec.encode_joypad_axis_id(JOY_AXIS_TRIGGER_RIGHT, 1.0),
 			]
 		)
 	)
 	InputMap.action_add_event(action, chord_ev)
 
 	assert_eq(str(_input_helper.call("get_action_key_label", action)), "LB → RT")
+	InputMap.erase_action(action)
+
+
+## Verifies default and custom fallback values for missing and empty actions.
+func test_get_action_key_label_missing_and_empty_action_fallbacks() -> void:
+	var missing_action: StringName = &"test_input_helper_missing_action"
+	if InputMap.has_action(missing_action):
+		InputMap.erase_action(missing_action)
+
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", missing_action)),
+		"???",
+		"Missing action with default fallback should return '???'."
+	)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", missing_action, "E")),
+		"E",
+		"Missing action with custom fallback should return custom fallback."
+	)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", missing_action, "")),
+		"",
+		"Missing action with empty fallback should return empty string."
+	)
+
+	var empty_action: StringName = &"test_input_helper_empty_action"
+	if InputMap.has_action(empty_action):
+		InputMap.erase_action(empty_action)
+	InputMap.add_action(empty_action)
+
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", empty_action)),
+		"???",
+		"Action with no events and default fallback should return '???'."
+	)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", empty_action, "Left Click")),
+		"Left Click",
+		"Action with no events and custom fallback should return custom fallback."
+	)
+	InputMap.erase_action(empty_action)
+
+
+## Verifies mouse button abbreviations returned by get_action_key_label().
+func test_get_action_key_label_mouse_abbreviations() -> void:
+	var action: StringName = &"test_input_helper_mouse_action"
+	var cases: Array[Dictionary] = [
+		{"button": MOUSE_BUTTON_LEFT, "expected": "LMB"},
+		{"button": MOUSE_BUTTON_RIGHT, "expected": "RMB"},
+		{"button": MOUSE_BUTTON_MIDDLE, "expected": "MMB"},
+	]
+	for entry: Dictionary in cases:
+		if InputMap.has_action(action):
+			InputMap.erase_action(action)
+		InputMap.add_action(action)
+		var mouse_ev: InputEventMouseButton = InputEventMouseButton.new()
+		mouse_ev.button_index = entry["button"] as MouseButton
+		InputMap.action_add_event(action, mouse_ev)
+		assert_eq(
+			str(_input_helper.call("get_action_key_label", action, "E")),
+			str(entry["expected"]),
+			"Mouse button should format to expected abbreviation."
+		)
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+
+
+## Verifies joypad button and trigger labels returned by get_action_key_label().
+func test_get_action_key_label_joypad_labels() -> void:
+	var action: StringName = &"test_input_helper_joy_label"
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action)
+
+	var joy_btn: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_btn.button_index = JOY_BUTTON_LEFT_SHOULDER
+	InputMap.action_add_event(action, joy_btn)
+	assert_eq(str(_input_helper.call("get_action_key_label", action, "E")), "LB")
+
+	InputMap.action_erase_events(action)
+	var joy_motion: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	joy_motion.axis = JOY_AXIS_TRIGGER_RIGHT
+	joy_motion.axis_value = 1.0
+	InputMap.action_add_event(action, joy_motion)
+	assert_eq(str(_input_helper.call("get_action_key_label", action, "E")), "RT")
+
+	InputMap.erase_action(action)
+
+
+## Verifies simultaneous chord metadata joins keyboard and mouse parts with ' + '.
+func test_get_action_key_label_simultaneous_chord() -> void:
+	var action: StringName = &"test_input_helper_sim_chord"
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action)
+
+	var chord_ev: InputEventMouseButton = InputEventMouseButton.new()
+	chord_ev.button_index = MOUSE_BUTTON_LEFT
+	chord_ev.set_meta("chord_keys", [int(KEY_SHIFT), 100000 + int(MOUSE_BUTTON_LEFT)])
+	InputMap.action_add_event(action, chord_ev)
+
+	assert_eq(str(_input_helper.call("get_action_key_label", action, "E")), "Shift + LMB")
+	InputMap.erase_action(action)
+
+
+## Verifies keycode-only and physical-keycode InputEventKey bindings format cleanly.
+func test_get_action_key_label_keycode_only_binding() -> void:
+	var action: StringName = &"test_input_helper_keycode_only"
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action)
+
+	var keycode_ev: InputEventKey = InputEventKey.new()
+	keycode_ev.physical_keycode = KEY_NONE
+	keycode_ev.keycode = KEY_F
+	InputMap.action_add_event(action, keycode_ev)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", action, "E")),
+		"F",
+		"Keycode-only binding without physical_keycode should format cleanly."
+	)
+
+	InputMap.action_erase_events(action)
+	var physical_ev: InputEventKey = InputEventKey.new()
+	physical_ev.physical_keycode = KEY_G
+	physical_ev.keycode = KEY_NONE
+	InputMap.action_add_event(action, physical_ev)
+	assert_eq(
+		str(_input_helper.call("get_action_key_label", action, "E")),
+		"G",
+		"Physical-keycode binding should strip '(Physical)' tag."
+	)
+
 	InputMap.erase_action(action)
