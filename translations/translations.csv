@@ -1590,3 +1590,7 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "CC_VENT_RATTLE","[Metal vent rattles]","[Conducto metálico traquetea]","[Грохот вентиляции]"
 "CC_WATER_DRIP","[Water dripping]","[Goteo de agua]","[Капает вода]"
 "CC_SONAR_PING","[Sonar ping]","[Pulso de sonar]","[Импульс сонара]"
+"PICKUP_HP","HP","PS","ОЗ"
+"PICKUP_MAX_HP","Max HP","PS máx.","Макс. ОЗ"
+"PICKUP_AMMO","Ammo","Munición","Патроны"
+"PICKUP_KEYCARD","Keycard","Tarjeta","Ключ-карта"
