@@ -39,7 +39,8 @@ func _ready() -> void:
 
 ## Subtracts damage from current health and handles death triggers.
 ## [param amount] Health points subtracted.
-func take_damage(amount: int) -> void:
+## [param source_position] Optional 3D attack origin; non-finite means non-directional.
+func take_damage(amount: int, source_position: Vector3 = Vector3.INF) -> void:
 	print("HealthComponent: take_damage() - Took ", amount, " damage.")
 
 	if is_player_health and Events.is_godmode:
@@ -56,6 +57,8 @@ func take_damage(amount: int) -> void:
 	if is_player_health:
 		print("HealthComponent: take_damage() - Relaying damage to Events bus.")
 		Events.player_damaged.emit(amount)
+		if source_position.is_finite():
+			Events.player_damaged_directional.emit(amount, source_position)
 		Events.player_health_changed.emit(current_health)
 
 	if current_health == 0:

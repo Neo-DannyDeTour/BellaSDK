@@ -35,6 +35,7 @@
 [ext_resource type="Shader" uid="uid://50aul67ruh4f" path="res://shaders/roar_distortion.gdshader" id="42_roar_sh"]
 [ext_resource type="Script" uid="uid://q6eupbc0dq3k" path="res://ui/roar_screen_effect.gd" id="43_roar_scr"]
 [ext_resource type="Script" path="res://ui/weapon_slot_hud.gd" id="44_wslot"]
+[ext_resource type="Script" path="res://ui/damage_indicator_hud.gd" id="45_dmgind"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_p7vwb"]
 shader = ExtResource("5_8dubc")
@@ -352,6 +353,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(0, 0, 0, 1)
+
+[node name="DamageIndicatorHUD" type="Control" parent="." unique_id=1944889801]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("45_dmgind")
 
 [node name="CrosshairHUD" type="CenterContainer" parent="." unique_id=1733915005]
 anchors_preset = 15
