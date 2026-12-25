@@ -20,6 +20,9 @@ ASSET_DEPENDENT_UNIT_TESTS: dict[str, str] = {
     "test/unit/test_boot_chapters_escape_guard.gd": (
         "Loads ghost_girl_face_preview.tscn which references gitignored assets."
     ),
+    "test/unit/test_event_sequencer_hardening.gd": (
+        "Preloads double_sliding_doors.tscn referencing gitignored assets."
+    ),
     "test/unit/test_fire_shader_optimization.gd": (
         "Loads burning_train scene referencing gitignored assets."
     ),
@@ -31,9 +34,6 @@ ASSET_DEPENDENT_UNIT_TESTS: dict[str, str] = {
     ),
     "test/unit/test_ladder.gd": (
         "Loads ladder_4m.tscn referencing gitignored assets."
-    ),
-    "test/unit/test_localization.gd": (
-        "Asserts full-asset chapter screen label ('Gameplay Sandbox') instead of fresh-clone fallback."
     ),
     "test/unit/test_molotok.gd": (
         "Loads wall_3m.tscn referencing gitignored assets."
