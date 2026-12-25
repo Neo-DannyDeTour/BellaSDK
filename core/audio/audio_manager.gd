@@ -63,7 +63,8 @@ func play_sfx_2d_throttled(
 	print("[AudioManager] Playing throttled 2D SFX: ", stream_key)
 
 	var callable: Callable = _on_player_2d_finished.bind(player, stream_key)
-	player.finished.connect(callable, CONNECT_ONE_SHOT)
+	if not player.finished.is_connected(callable):
+		player.finished.connect(callable, CONNECT_ONE_SHOT)
 	return player
 
 
@@ -101,7 +102,8 @@ func play_sfx_3d_throttled(
 	print("[AudioManager] Playing throttled 3D SFX at: ", global_pos)
 
 	var callable: Callable = _on_player_3d_finished.bind(player, stream_key)
-	player.finished.connect(callable, CONNECT_ONE_SHOT)
+	if not player.finished.is_connected(callable):
+		player.finished.connect(callable, CONNECT_ONE_SHOT)
 	return player
 
 

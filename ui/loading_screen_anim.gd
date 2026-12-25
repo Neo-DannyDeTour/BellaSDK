@@ -143,6 +143,12 @@ var _recovery_overlay: Control = null
 ## Label showing the player-facing error message inside the recovery overlay.
 var _recovery_message_label: Label = null
 
+## Retry button inside the inline recovery overlay.
+var _recovery_retry_button: Button = null
+
+## Return-to-menu button inside the inline recovery overlay.
+var _recovery_menu_button: Button = null
+
 ## The visual indicator container to fade smoothly without breaking root layout.
 @onready var visual_root: Control = $VisualRoot
 
@@ -869,22 +875,41 @@ func _show_recovery_overlay(message: String) -> void:
 		var retry_button: Button = Button.new()
 		retry_button.name = "RetryButton"
 		retry_button.text = tr("Retry")
+		retry_button.focus_mode = Control.FOCUS_ALL
 		retry_button.pressed.connect(_on_retry_pressed)
 		buttons_row.add_child(retry_button)
+		_recovery_retry_button = retry_button
 
 		var menu_button: Button = Button.new()
 		menu_button.name = "ReturnToMenuButton"
 		menu_button.text = tr("Return to Main Menu")
+		menu_button.focus_mode = Control.FOCUS_ALL
 		menu_button.pressed.connect(_on_return_to_menu_pressed)
 		buttons_row.add_child(menu_button)
+		_recovery_menu_button = menu_button
 
 		add_child(overlay)
 		_recovery_overlay = overlay
+
+		var to_menu: NodePath = retry_button.get_path_to(menu_button)
+		var to_retry: NodePath = menu_button.get_path_to(retry_button)
+		retry_button.focus_neighbor_left = to_menu
+		retry_button.focus_neighbor_right = to_menu
+		retry_button.focus_next = to_menu
+		retry_button.focus_previous = to_menu
+		menu_button.focus_neighbor_left = to_retry
+		menu_button.focus_neighbor_right = to_retry
+		menu_button.focus_next = to_retry
+		menu_button.focus_previous = to_retry
 
 	if is_instance_valid(_recovery_message_label):
 		_recovery_message_label.text = message
 	if is_instance_valid(_recovery_overlay):
 		_recovery_overlay.visible = true
+		if is_instance_valid(UIFocusManager):
+			UIFocusManager.push_menu_layer(_recovery_overlay, _recovery_retry_button)
+		elif is_instance_valid(_recovery_retry_button):
+			_recovery_retry_button.grab_focus()
 
 
 ## Retries loading [member level_scene_path] from the recovery overlay.
