@@ -285,3 +285,276 @@ func test_ocean_downsample_coordination_contracts() -> void:
 		"_update_water(time_step, _empty_downsample_indices, false)",
 		"bake_waves_to_res_routine() must skip downsampling during frame bake loop."
 	)
+
+
+## Subclass observing parent [Ocean] state when [WaveGenerator.release_gpu_resources] executes.
+class _ExitOrderWaveGenerator:
+	extends WaveGenerator
+
+	var observed_ocean: Ocean = null
+	var exit_generation: int = -1
+	var exit_is_reading_back: bool = true
+	var exit_pending_initial: int = -1
+	var exit_downsampled_rid_valid: bool = true
+	var exit_disp_rid_valid: bool = true
+	var exit_norm_rid_valid: bool = true
+	var release_called: bool = false
+
+	func release_gpu_resources() -> void:
+		release_called = true
+		if is_instance_valid(observed_ocean):
+			exit_generation = observed_ocean._readback_generation
+			exit_is_reading_back = observed_ocean._is_reading_back
+			exit_pending_initial = observed_ocean._pending_initial_readbacks
+			exit_downsampled_rid_valid = observed_ocean._downsampled_texture_rid.is_valid()
+			exit_disp_rid_valid = observed_ocean.displacement_maps.texture_rd_rid.is_valid()
+			exit_norm_rid_valid = observed_ocean.normal_maps.texture_rd_rid.is_valid()
+		super.release_gpu_resources()
+
+
+## Verifies bottom-up Ocean tree exit invalidates readbacks before WaveGenerator releases GPU state.
+func test_bottom_up_tree_exit_invalidates_ocean_before_wave_generator_exit() -> void:
+	var ocean: Ocean = Ocean.new()
+	add_child(ocean)
+
+	var gen: _ExitOrderWaveGenerator = _ExitOrderWaveGenerator.new()
+	gen.observed_ocean = ocean
+	ocean.add_child(gen)
+	ocean.wave_generator = gen
+	ocean._connect_wave_generator_signals()
+
+	var fake_ctx: RenderingContext = RenderingContext.create()
+	gen.context = fake_ctx
+	gen.is_initialized = true
+	gen.descriptors[WaveGenerator.KEY_DOWNSAMPLED] = RenderingContext.Descriptor.new(
+		RID(), RenderingDevice.UNIFORM_TYPE_IMAGE
+	)
+	ocean._is_reading_back = true
+	ocean._pending_initial_readbacks = 2
+	var gen_before_exit: int = ocean._readback_generation
+
+	remove_child(ocean)
+
+	assert_true(
+		gen.release_called, "WaveGenerator.release_gpu_resources() must execute on tree exit."
+	)
+	assert_gt(
+		gen.exit_generation,
+		gen_before_exit,
+		"Ocean must increment _readback_generation before WaveGenerator releases GPU resources."
+	)
+	assert_false(
+		gen.exit_is_reading_back,
+		"Ocean must clear _is_reading_back before WaveGenerator releases GPU resources."
+	)
+	assert_eq(
+		gen.exit_pending_initial,
+		0,
+		"Ocean must reset _pending_initial_readbacks before WaveGenerator releases GPU resources."
+	)
+	assert_false(
+		gen.exit_downsampled_rid_valid,
+		"Ocean must clear _downsampled_texture_rid before WaveGenerator releases GPU resources."
+	)
+	assert_false(
+		gen.exit_disp_rid_valid,
+		"Ocean must unbind displacement_maps before WaveGenerator releases GPU resources."
+	)
+	assert_false(
+		gen.exit_norm_rid_valid,
+		"Ocean must unbind normal_maps before WaveGenerator releases GPU resources."
+	)
+	assert_false(gen.is_initialized, "WaveGenerator must reset is_initialized on exit.")
+	assert_true(gen.pipelines.is_empty(), "WaveGenerator must clear pipelines on exit.")
+	assert_true(gen.descriptors.is_empty(), "WaveGenerator must clear descriptors on exit.")
+	assert_null(gen.context, "WaveGenerator must detach context on exit.")
+	assert_false(
+		is_instance_valid(fake_ctx),
+		"Headless release_gpu_resources() must free detached RenderingContext directly."
+	)
+
+	ocean.free()
+
+
+## Verifies map_size and parameters setters invalidate in-flight readbacks and reset CPU cache.
+func test_map_size_and_parameters_reconfiguration_invalidation() -> void:
+	var ocean: Ocean = Ocean.new()
+	add_child_autofree(ocean)
+
+	var gen: WaveGenerator = WaveGenerator.new()
+	gen.cpu_map_size = 4
+	ocean.add_child(gen)
+	ocean.wave_generator = gen
+
+	# Changing map_size with empty parameters should not queue readbacks.
+	ocean.map_size = Ocean.WaveMapResolution.RES_512
+	assert_eq(ocean._pending_initial_readbacks, 0)
+
+	# Configure parameters and deliver a valid displacement map.
+	ocean.parameters = [_make_cascade(1.0, 64.0)]
+	var gen_after_params: int = ocean._readback_generation
+	var bytes: PackedByteArray = _make_rgbah_bytes(4, Color(0.0, 1.25, 0.0, 1.0))
+	ocean._on_texture_data_received(bytes, 0, gen_after_params, true)
+	assert_true(ocean.cpu_displacement_textures.has(0))
+	assert_eq(ocean._pending_initial_readbacks, 0)
+
+	# Changing map_size while in tree with active parameters must invalidate and re-setup readbacks.
+	ocean._is_reading_back = true
+	ocean.map_size = Ocean.WaveMapResolution.RES_256
+	var gen_after_map_size: int = ocean._readback_generation
+	assert_gt(
+		gen_after_map_size,
+		gen_after_params,
+		"map_size setter must increment _readback_generation when parameters are active."
+	)
+	assert_false(ocean._is_reading_back, "map_size setter must clear _is_reading_back.")
+	assert_true(
+		ocean.cpu_displacement_textures.is_empty(),
+		"map_size setter must clear cached CPU displacement textures."
+	)
+	assert_true(
+		ocean._cpu_displacement_keys.is_empty(),
+		"map_size setter must clear cached CPU displacement keys."
+	)
+	assert_eq(
+		ocean._pending_initial_readbacks,
+		0,
+		"Headless map_size initial readback must cleanly decrement pending count to zero."
+	)
+	assert_eq(ocean._active_readback_indices, PackedInt32Array([0]))
+
+	# Stale callback from before map_size change must be dropped.
+	ocean._on_texture_data_received(bytes, 0, gen_after_params, true)
+	assert_false(
+		ocean.cpu_displacement_textures.has(0),
+		"Stale callback from before map_size change must be ignored."
+	)
+
+	# Reassigning parameters must invalidate map_size generation and reset active cascades.
+	ocean._is_reading_back = true
+	ocean.parameters = [_make_cascade(0.5, 32.0), _make_cascade(1.0, 128.0)]
+	var gen_after_reparams: int = ocean._readback_generation
+	assert_gt(
+		gen_after_reparams,
+		gen_after_map_size,
+		"Reassigning parameters must increment _readback_generation."
+	)
+	assert_false(ocean._is_reading_back)
+	assert_eq(ocean._pending_initial_readbacks, 0)
+	assert_eq(ocean._active_readback_indices, PackedInt32Array([0, 1]))
+
+
+## Verifies render-thread readbacks reject stale generations and clear flags on invalid RID.
+func test_render_thread_readbacks_reject_stale_generation_and_handle_invalid_rid() -> void:
+	var ocean: Ocean = Ocean.new()
+	add_child_autofree(ocean)
+
+	ocean.parameters = [_make_cascade(1.0, 64.0), _make_cascade(1.0, 32.0)]
+	var current_gen: int = ocean._readback_generation
+
+	# Stale steady-state readback must return without clearing current generation's flag.
+	ocean._is_reading_back = true
+	ocean._do_texture_readback(0, current_gen - 1)
+	assert_true(
+		ocean._is_reading_back,
+		"Stale _do_texture_readback() must not clear _is_reading_back for current generation."
+	)
+
+	# Current generation steady-state readback with invalid RID/headless device must clear flag.
+	ocean._do_texture_readback(0, current_gen)
+	assert_false(
+		ocean._is_reading_back,
+		"Current _do_texture_readback() must clear _is_reading_back when RID or device is invalid."
+	)
+
+	# Stale initial readback must return without decrementing current generation's pending count.
+	ocean._pending_initial_readbacks = 2
+	ocean._do_initial_texture_readback([0, 1], current_gen - 1)
+	assert_eq(
+		ocean._pending_initial_readbacks,
+		2,
+		"Stale _do_initial_texture_readback() must not decrement current pending count."
+	)
+
+	# Current generation initial readback with invalid RID/headless device must decrement count.
+	ocean._do_initial_texture_readback([0, 1], current_gen)
+	assert_eq(
+		ocean._pending_initial_readbacks,
+		0,
+		"Current _do_initial_texture_readback() must decrement pending count on invalid RID/device."
+	)
+
+
+## Verifies WaveGenerator.release_gpu_resources() and get_downsampled_texture_rid() contracts.
+func test_wave_generator_release_gpu_resources_and_rid_snapshot_contracts() -> void:
+	var gen: WaveGenerator = WaveGenerator.new()
+	add_child_autofree(gen)
+
+	assert_false(
+		gen.get_downsampled_texture_rid().is_valid(),
+		"get_downsampled_texture_rid() must return invalid RID when descriptors are empty."
+	)
+
+	var fake_ctx: RenderingContext = RenderingContext.create()
+	gen.context = fake_ctx
+	gen.is_initialized = true
+	gen.descriptors[WaveGenerator.KEY_DOWNSAMPLED] = RenderingContext.Descriptor.new(
+		RID(), RenderingDevice.UNIFORM_TYPE_IMAGE
+	)
+	gen.release_gpu_resources()
+
+	assert_false(gen.is_initialized)
+	assert_true(gen.pipelines.is_empty())
+	assert_true(gen.descriptors.is_empty())
+	assert_null(gen.context)
+	assert_false(is_instance_valid(fake_ctx))
+
+	var ocean_source: String = FileAccess.get_file_as_string(OCEAN_SCRIPT_PATH)
+	var steady_body: String = _extract_function_body(ocean_source, "_do_texture_readback")
+	var initial_body: String = _extract_function_body(ocean_source, "_do_initial_texture_readback")
+	assert_eq(
+		steady_body.find("wave_generator.descriptors"),
+		-1,
+		"_do_texture_readback() must not read wave_generator.descriptors directly."
+	)
+	assert_eq(
+		initial_body.find("wave_generator.descriptors"),
+		-1,
+		"_do_initial_texture_readback() must not read wave_generator.descriptors directly."
+	)
+	assert_string_contains(
+		steady_body,
+		"_downsampled_texture_rid",
+		"_do_texture_readback() must read the mutex-protected _downsampled_texture_rid snapshot."
+	)
+	assert_string_contains(
+		initial_body,
+		"_downsampled_texture_rid",
+		"_do_initial_texture_readback() must read the mutex-protected _downsampled_texture_rid."
+	)
+
+	var setup_body: String = _extract_function_body(ocean_source, "_setup_wave_generator")
+	var inv_pos: int = setup_body.find("_invalidate_readbacks()")
+	var clear_pos: int = setup_body.find("_clear_rd_texture_refs()")
+	var init_pos: int = setup_body.find("wave_generator.init_gpu(")
+	assert_gt(inv_pos, -1, "_setup_wave_generator() must call _invalidate_readbacks().")
+	assert_gt(
+		clear_pos,
+		inv_pos,
+		"_setup_wave_generator() must call _invalidate_readbacks() before _clear_rd_texture_refs()."
+	)
+	assert_gt(
+		init_pos,
+		clear_pos,
+		"_setup_wave_generator() must clear RD texture refs before calling init_gpu()."
+	)
+
+	var wg_source: String = FileAccess.get_file_as_string(
+		"res://environment/dynamic_ocean/wave_generator.gd"
+	)
+	var release_body: String = _extract_function_body(wg_source, "release_gpu_resources")
+	assert_string_contains(
+		release_body,
+		"RenderingServer.call_on_render_thread(",
+		"release_gpu_resources() must defer context.free onto the render thread when RD is active."
+	)
