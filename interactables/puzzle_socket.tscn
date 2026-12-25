@@ -33,13 +33,14 @@ shader_parameter/alpha_scissor_threshold = 0.5
 [sub_resource type="BoxShape3D" id="BoxShape3D_534t5"]
 size = Vector3(1, 1, 0.2)
 
-[node name="Socket" type="StaticBody3D" unique_id=1325480196 node_paths=PackedStringArray("snap_position", "indicator_light", "label", "socket_interact_comp", "highlight_comp", "plug_trigger_area", "transmitter") groups=["not_climbable"]]
+[node name="Socket" type="StaticBody3D" unique_id=1325480196 node_paths=PackedStringArray("snap_position", "indicator_light", "label", "state_indicator_label", "socket_interact_comp", "highlight_comp", "plug_trigger_area", "transmitter") groups=["not_climbable"]]
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("1_rlwot")
 snap_position = NodePath("Marker3D")
 indicator_light = NodePath("OmniLight3D")
 label = NodePath("Label3D")
+state_indicator_label = NodePath("StateIndicatorLabel")
 socket_interact_comp = NodePath("InteractComponent")
 highlight_comp = NodePath("HighlightComponent")
 plug_trigger_area = NodePath("PlugTriggerArea")
@@ -75,6 +76,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.25706017)
 visible = false
 billboard = 1
 no_depth_test = true
+
+[node name="StateIndicatorLabel" type="Label3D" parent="." unique_id=1648291042]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52, 0.12)
+pixel_size = 0.004
+billboard = 1
+double_sided = false
+no_depth_test = true
+text = "[ ] OFF"
+font_size = 36
+outline_size = 12
 
 [node name="PlugTriggerArea" type="Area3D" parent="." unique_id=2091037510]
 collision_layer = 0

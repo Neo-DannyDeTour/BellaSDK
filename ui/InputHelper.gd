@@ -48,6 +48,9 @@ var _active_controller_family: String = FAMILY_GENERIC
 ## Cached textures mapped by full resource path to avoid redundant lookups at 60 FPS.
 var _icon_cache: Dictionary[String, Texture2D] = {}
 
+## Cached missing icon resource paths to skip repeated disk lookups on misses.
+var _missing_icon_cache: Dictionary[String, bool] = {}
+
 
 ## Detects initially connected controllers and subscribes to joypad connection changes.
 func _ready() -> void:
@@ -365,15 +368,14 @@ func _load_first_cached_icon(paths: Array[String]) -> Texture2D:
 	for full_path: String in paths:
 		if _icon_cache.has(full_path):
 			return _icon_cache[full_path]
-		if not ResourceLoader.exists(full_path):
+		if _missing_icon_cache.has(full_path):
 			continue
-		if not AssetResolver.has_asset(full_path):
-			continue
-		var res: Resource = load(full_path)
+		var res: Resource = AssetResolver.try_load(full_path, &"ui_input_prompts")
 		if res is Texture2D:
 			var tex: Texture2D = res as Texture2D
 			_icon_cache[full_path] = tex
 			return tex
+		_missing_icon_cache[full_path] = true
 	return null
 
 
@@ -463,6 +465,12 @@ func get_event_icon(event: InputEvent) -> Texture2D:
 	for file_name: String in possible_filenames:
 		candidate_paths.append(ICON_BASE_PATH + file_name)
 	return _load_first_cached_icon(candidate_paths)
+
+
+## Clears cached icon textures and negative icon lookup entries.
+func clear_cache() -> void:
+	_icon_cache.clear()
+	_missing_icon_cache.clear()
 
 
 ## Formats any [InputEvent] into a concise human-readable prompt label.
@@ -595,3 +603,47 @@ func get_action_key_label(action: StringName, fallback: String = "???") -> Strin
 				var sep: String = " → " if str(gesture_meta) == "ordered_chord" else " + "
 				return sep.join(parts)
 	return format_event_label(primary_ev)
+
+
+## Resolves the best matching [InputEvent] for [param action] based on gamepad preference.
+func get_action_event_for_modality(action: StringName, prefer_gamepad: bool = false) -> InputEvent:
+	if not InputMap.has_action(action):
+		return null
+	var events: Array[InputEvent] = InputMap.action_get_events(action)
+	if events.is_empty():
+		return null
+
+	for ev: InputEvent in events:
+		var is_pad: bool = ev is InputEventJoypadButton or ev is InputEventJoypadMotion
+		if prefer_gamepad and is_pad:
+			return ev
+		if not prefer_gamepad and not is_pad:
+			return ev
+
+	return events[0]
+
+
+## Resolves the prompt icon texture for [param action] matching the active input modality.
+func get_action_icon_for_modality(action: StringName, prefer_gamepad: bool = false) -> Texture2D:
+	var ev: InputEvent = get_action_event_for_modality(action, prefer_gamepad)
+	if ev == null:
+		return null
+	return get_event_icon(ev)
+
+
+## Resolves the formatted prompt label for [param action] matching the active input modality.
+func get_action_label_for_modality(
+	action: StringName, prefer_gamepad: bool = false, fallback: String = "???"
+) -> String:
+	if not InputMap.has_action(action):
+		return fallback
+	var events: Array[InputEvent] = InputMap.action_get_events(action)
+	if events.is_empty():
+		return fallback
+
+	var ev: InputEvent = get_action_event_for_modality(action, prefer_gamepad)
+	if ev == null:
+		return fallback
+	if ev == events[0] and ev.has_meta("chord_keys"):
+		return get_action_key_label(action)
+	return format_event_label(ev)
