@@ -139,6 +139,10 @@ var _arc_old_faces: Array[Dictionary] = []
 var _arc_start_mouse_y: float = 0.0
 var _arc_steps: int = 8
 
+var _live_dim_active: bool = false
+var _live_dim_summary: String = ""
+var _live_dim_labels: Array[Dictionary] = []
+
 
 ## Switches active tool mode, cancelling any in-progress drag and clearing stale overlays.
 func set_mode(mode: int) -> void:
@@ -180,6 +184,18 @@ func is_any_drag_active() -> bool:
 ## Alias for [method is_any_drag_active] used by viewport controllers.
 func is_dragging() -> bool:
 	return is_any_drag_active()
+
+
+## Returns live drag dimension labels, 3D world anchors, and a concise summary string.
+func get_live_dimension_readout() -> Dictionary:
+	var labels_copy: Array[Dictionary] = []
+	for entry: Dictionary in _live_dim_labels:
+		labels_copy.append(entry.duplicate())
+	return {
+		"active": _live_dim_active,
+		"summary": _live_dim_summary,
+		"labels": labels_copy,
+	}
 
 
 ## Updates the active grid snapping step in meters.
@@ -993,6 +1009,7 @@ func apply_arch_to_selected(
 ## Cancels any active drag, clears 3D overlays, and resets mode to SELECT/NONE.
 func cancel() -> void:
 	_cancel_active_drag(true)
+	_clear_live_dimension_readout()
 	_clear_hover()
 	_overlay.clear()
 	if _mode != ToolMode.NONE:
@@ -1281,6 +1298,7 @@ func _finish_create_drag(
 ) -> void:
 	_create_dragging = false
 	var spec: Dictionary = _compute_create_spec()
+	_clear_live_dimension_readout()
 	_free_create_preview()
 
 	var raw_valid: Variant = spec.get("valid", false)
@@ -1371,10 +1389,26 @@ func _update_vertex_drag(camera: Camera3D, cursor_pos: Vector2) -> void:
 	if not (hit is Vector3):
 		return
 	var snapped_world: Vector3 = MolotokGridMath.snap_vector3(hit as Vector3, _grid_step, true)
+	var old_world: Vector3 = _vert_brush.global_transform * _vert_old_verts[_vert_idx]
+	var delta_world: Vector3 = snapped_world - old_world
+	var dist: float = delta_world.length()
 	var local_pos: Vector3 = _vert_brush.global_transform.affine_inverse() * snapped_world
 	_vert_brush.vertices = _vert_old_verts.duplicate()
 	_vert_brush.faces = MolotokGeometryUtils.clone_dict_array(_vert_old_faces)
 	_vert_brush.move_vertex(_vert_idx, local_pos, _texture_lock)
+	var vert_summary: String = (
+		"Vertex %s (%s, %s, %s)"
+		% [
+			_format_meters(dist),
+			_format_signed_meters(delta_world.x),
+			_format_signed_meters(delta_world.y),
+			_format_signed_meters(delta_world.z),
+		]
+	)
+	_set_live_dimension_readout(
+		vert_summary,
+		[{"text": _format_meters(dist), "world_pos": snapped_world}],
+	)
 
 
 ## Commits the vertex edit via UndoRedo.
@@ -1387,6 +1421,7 @@ func _finish_vertex_drag(undo_redo: EditorUndoRedoManager) -> void:
 	_vert_idx = -1
 	_vert_old_verts = PackedVector3Array()
 	_vert_old_faces = []
+	_clear_live_dimension_readout()
 	if not is_instance_valid(brush):
 		return
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
@@ -1465,6 +1500,18 @@ func _update_edge_drag(camera: Camera3D, cursor_pos: Vector2) -> void:
 	_edge_brush.vertices = _edge_old_verts.duplicate()
 	_edge_brush.faces = MolotokGeometryUtils.clone_dict_array(_edge_old_faces)
 	_edge_brush.move_edge(_edge_pair.x, _edge_pair.y, delta_local, _texture_lock)
+	if _edge_pair.x < _edge_brush.vertices.size() and _edge_pair.y < _edge_brush.vertices.size():
+		var wa: Vector3 = _edge_brush.global_transform * _edge_brush.vertices[_edge_pair.x]
+		var wb: Vector3 = _edge_brush.global_transform * _edge_brush.vertices[_edge_pair.y]
+		var edge_len: float = wa.distance_to(wb)
+		var drag_dist: float = delta_world.length()
+		var badge_text: String = (
+			"L %s | d %s" % [_format_meters(edge_len), _format_meters(drag_dist)]
+		)
+		_set_live_dimension_readout(
+			"Edge %s" % badge_text,
+			[{"text": badge_text, "world_pos": (wa + wb) * 0.5}],
+		)
 
 
 ## Commits the edge translation via UndoRedo.
@@ -1477,6 +1524,7 @@ func _finish_edge_drag(undo_redo: EditorUndoRedoManager) -> void:
 	_edge_pair = Vector2i(-1, -1)
 	_edge_old_verts = PackedVector3Array()
 	_edge_old_faces = []
+	_clear_live_dimension_readout()
 	if not is_instance_valid(brush):
 		return
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
@@ -1646,6 +1694,14 @@ func _update_push_pull_drag(camera: Camera3D, motion: InputEventMouseMotion) -> 
 		_pp_poly_brush.extrude_face(_pp_face_idx, snapped_d, _texture_lock)
 	else:
 		_pp_poly_brush.rebuild_mesh()
+	var pp_anchor: Vector3 = _pp_hit_world + _pp_face_normal_world * snapped_d
+	if _pp_face_idx >= 0 and _pp_face_idx < _pp_poly_brush.faces.size():
+		pp_anchor = _pp_poly_brush.global_transform * _pp_poly_brush.get_face_center(_pp_face_idx)
+	var delta_label: String = _format_signed_meters(snapped_d)
+	_set_live_dimension_readout(
+		"Extrude %s" % delta_label,
+		[{"text": delta_label, "world_pos": pp_anchor}],
+	)
 
 
 ## Commits the live Push/Pull face change via UndoRedo.
@@ -1658,6 +1714,7 @@ func _finish_push_pull_drag(undo_redo: EditorUndoRedoManager) -> void:
 	_pp_face_idx = -1
 	_pp_old_verts = PackedVector3Array()
 	_pp_old_faces = []
+	_clear_live_dimension_readout()
 	if not is_instance_valid(poly_brush):
 		return
 	var new_verts: PackedVector3Array = poly_brush.vertices.duplicate()
@@ -1894,6 +1951,7 @@ func _cancel_active_drag(revert: bool) -> void:
 		_arc_edge = Vector2i(-1, -1)
 		_arc_old_verts = PackedVector3Array()
 		_arc_old_faces = []
+	_clear_live_dimension_readout()
 
 
 ## Spawns the live primitive preview [MolotokBrush] with collision disabled.
@@ -1951,11 +2009,19 @@ func _compute_create_spec() -> Dictionary:
 			_create_start_pt, _create_end_pt, depth_val, _grid_step, _create_angle_step
 		)
 		var width_val: float = maxf(MolotokGeometryUtils.get_float(pose, "width", 0.0), _grid_step)
+		var wall_center: Vector3 = _get_vec3(pose, "center", _create_start_pt)
+		var wall_yaw: float = MolotokGeometryUtils.get_float(pose, "yaw", 0.0)
+		var wall_params: Dictionary = {
+			"width": width_val,
+			"height": _create_height,
+			"depth": depth_val,
+		}
+		_update_create_dimension_readout(wall_center, wall_yaw, wall_params)
 		return {
 			"valid": MolotokGeometryUtils.get_float(pose, "width", 0.0) >= 0.25,
-			"center": _get_vec3(pose, "center", _create_start_pt),
-			"yaw": MolotokGeometryUtils.get_float(pose, "yaw", 0.0),
-			"params": {"width": width_val, "height": _create_height, "depth": depth_val},
+			"center": wall_center,
+			"yaw": wall_yaw,
+			"params": wall_params,
 		}
 
 	var dx: float = _create_end_pt.x - _create_start_pt.x
@@ -1984,7 +2050,101 @@ func _compute_create_spec() -> Dictionary:
 	else:
 		var steps_cnt: int = clampi(roundi(d / 0.25), 2, 16)
 		params = {"width": w, "height": maxf(1.0, d * 0.5), "depth": d, "steps": steps_cnt}
+	_update_create_dimension_readout(center, 0.0, params)
 	return {"valid": valid_span, "center": center, "yaw": 0.0, "params": params}
+
+
+## Formats a non-negative metric length with two decimal places.
+static func _format_meters(value: float) -> String:
+	var clean: float = 0.0 if absf(value) < 0.0005 else value
+	return "%.2fm" % clean
+
+
+## Formats a signed metric delta with explicit sign and two decimal places.
+static func _format_signed_meters(value: float) -> String:
+	if absf(value) < 0.0005:
+		return "+0.00m"
+	if value > 0.0:
+		return "+%.2fm" % value
+	return "%.2fm" % value
+
+
+## Sets active live dimension readout summary and world-anchored badge labels.
+func _set_live_dimension_readout(summary: String, labels: Array[Dictionary]) -> void:
+	_live_dim_active = not summary.is_empty() or not labels.is_empty()
+	_live_dim_summary = summary
+	_live_dim_labels = labels
+
+
+## Clears live dimension readout state when a drag finishes or cancels.
+func _clear_live_dimension_readout() -> void:
+	_live_dim_active = false
+	_live_dim_summary = ""
+	_live_dim_labels.clear()
+
+
+## Updates live creation dimension readout from computed primitive parameters and pose.
+func _update_create_dimension_readout(
+	center: Vector3,
+	yaw: float,
+	params: Dictionary,
+) -> void:
+	var rot_basis: Basis = Basis(Vector3.UP, yaw)
+	if _mode == ToolMode.CYLINDER:
+		var cyl_r: float = MolotokGeometryUtils.get_float(params, "radius", 0.25)
+		var cyl_h: float = MolotokGeometryUtils.get_float(params, "height", 2.0)
+		var cyl_summary: String = "R %s x H %s" % [_format_meters(cyl_r), _format_meters(cyl_h)]
+		var cyl_labels: Array[Dictionary] = [
+			{
+				"text": "R %s" % _format_meters(cyl_r),
+				"world_pos": center + rot_basis * Vector3(cyl_r * 0.5, cyl_h, 0.0),
+			},
+			{
+				"text": "H %s" % _format_meters(cyl_h),
+				"world_pos": center + rot_basis * Vector3(cyl_r, cyl_h * 0.5, 0.0),
+			},
+		]
+		_set_live_dimension_readout(cyl_summary, cyl_labels)
+		return
+
+	if _mode == ToolMode.SPHERE:
+		var sph_r: float = MolotokGeometryUtils.get_float(params, "radius", 0.25)
+		var sph_summary: String = "R %s" % _format_meters(sph_r)
+		var sph_labels: Array[Dictionary] = [
+			{
+				"text": sph_summary,
+				"world_pos": center + rot_basis * Vector3(sph_r * 0.5, sph_r, 0.0),
+			},
+		]
+		_set_live_dimension_readout(sph_summary, sph_labels)
+		return
+
+	var w: float = MolotokGeometryUtils.get_float(params, "width", _grid_step)
+	var d: float = MolotokGeometryUtils.get_float(params, "depth", _grid_step)
+	var h: float = (
+		MolotokGeometryUtils.get_float(params, "thickness", _grid_step)
+		if _mode == ToolMode.FLOOR
+		else MolotokGeometryUtils.get_float(params, "height", _create_height)
+	)
+	var summary: String = "%s x %s x %s" % [_format_meters(w), _format_meters(h), _format_meters(d)]
+	if _mode == ToolMode.STAIRS:
+		var steps_cnt: int = MolotokGeometryUtils.get_int(params, "steps", 2)
+		summary = "%s (%d steps)" % [summary, steps_cnt]
+	var labels: Array[Dictionary] = [
+		{
+			"text": "W %s" % _format_meters(w),
+			"world_pos": center + rot_basis * Vector3(0.0, h, d * 0.5),
+		},
+		{
+			"text": "H %s" % _format_meters(h),
+			"world_pos": center + rot_basis * Vector3(w * 0.5, h * 0.5, d * 0.5),
+		},
+		{
+			"text": "D %s" % _format_meters(d),
+			"world_pos": center + rot_basis * Vector3(w * 0.5, h, 0.0),
+		},
+	]
+	_set_live_dimension_readout(summary, labels)
 
 
 ## Returns angle snap degrees for Wall/Arch drag (90 default, 45 Shift, 0 Alt free).
