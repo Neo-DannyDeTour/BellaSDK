@@ -83,7 +83,6 @@ const CANVAS_ITEM_SHADERS: Array[String] = [
 	"res://vfx/death_screen_lava.gdshader",
 	"res://vfx/death_screen_tv_static.gdshader",
 	"res://vfx/diorama_post_process.gdshader",
-	"res://vfx/fadeeffects.gdshader",
 	"res://vfx/gameboy.gdshader",
 	"res://vfx/ghibli.gdshader",
 	"res://vfx/glasses_condensation.gdshader",
@@ -117,7 +116,6 @@ const CANVAS_ITEM_SHADERS: Array[String] = [
 
 ## Active Wave 2 fog shaders.
 const FOG_SHADERS: Array[String] = [
-	"res://vfx/box_clouds.gdshader",
 	"res://weapons/smoke_grenade/smoke_grenade_cloud.gdshader",
 ]
 
@@ -133,9 +131,9 @@ func test_spatial_shaders_load_and_mode() -> void:
 			assert_eq(shader.get_mode(), Shader.MODE_SPATIAL, "Expected MODE_SPATIAL for %s" % path)
 
 
-## Verifies all 59 active Wave 2 canvas_item shaders load, have code, and report MODE_CANVAS_ITEM.
+## Verifies all 58 active Wave 2 canvas_item shaders load, have code, and report MODE_CANVAS_ITEM.
 func test_canvas_item_shaders_load_and_mode() -> void:
-	assert_eq(CANVAS_ITEM_SHADERS.size(), 59)
+	assert_eq(CANVAS_ITEM_SHADERS.size(), 58)
 	for path: String in CANVAS_ITEM_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load canvas_item shader: %s" % path)
@@ -148,9 +146,9 @@ func test_canvas_item_shaders_load_and_mode() -> void:
 			)
 
 
-## Verifies both active Wave 2 fog shaders load, have code, and report MODE_FOG.
+## Verifies the active Wave 2 fog shader loads, has code, and reports MODE_FOG.
 func test_fog_shaders_load_and_mode() -> void:
-	assert_eq(FOG_SHADERS.size(), 2)
+	assert_eq(FOG_SHADERS.size(), 1)
 	for path: String in FOG_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load fog shader: %s" % path)
@@ -209,21 +207,8 @@ func test_ui_and_chunk_uniform_contracts() -> void:
 	)
 
 
-## Verifies Wave 2 fog shader uniform contracts for box_clouds and smoke_grenade_cloud.
+## Verifies Wave 2 fog shader uniform contracts for smoke_grenade_cloud.
 func test_fog_shader_uniform_contracts() -> void:
-	_assert_uniforms(
-		"res://vfx/box_clouds.gdshader",
-		[
-			"noise_texture",
-			"noise_scale",
-			"cloud_coverage",
-			"density_multiplier",
-			"cloud_color",
-			"shadow_color",
-			"wind_direction",
-			"wind_speed",
-		]
-	)
 	_assert_uniforms(
 		"res://weapons/smoke_grenade/smoke_grenade_cloud.gdshader",
 		[

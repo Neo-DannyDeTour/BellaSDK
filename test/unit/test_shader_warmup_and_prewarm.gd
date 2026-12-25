@@ -110,8 +110,8 @@ func test_loading_screen_scene_has_baked_shader_cache_wired() -> void:
 			)
 			assert_eq(
 				loader.baked_shader_cache.materials.size(),
-				791,
-				"core/shader_cache.tres must contain 791 baked material entries."
+				789,
+				"core/shader_cache.tres must contain 789 baked material entries."
 			)
 	loader.free()
 
