@@ -100,25 +100,11 @@ func _ready() -> void:
 	load_settings()
 
 
-## Disconnects global [Events] signals when removed from the scene tree.
+## Disconnects global [GlobalSettings] signals when removed from the scene tree.
 func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
-	if not is_instance_valid(Events):
-		return
-	if Events.subtitles_toggled.is_connected(sync_external_subtitles_enabled):
-		Events.subtitles_toggled.disconnect(sync_external_subtitles_enabled)
-	if Events.subtitle_size_changed.is_connected(sync_external_subtitle_size):
-		Events.subtitle_size_changed.disconnect(sync_external_subtitle_size)
-	if Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity):
-		Events.subtitle_bg_opacity_changed.disconnect(sync_external_subtitle_opacity)
-	if Events.closed_captions_toggled.is_connected(sync_external_closed_captions_enabled):
-		Events.closed_captions_toggled.disconnect(sync_external_closed_captions_enabled)
-	if Events.closed_caption_filter_changed.is_connected(sync_external_caption_filter):
-		Events.closed_caption_filter_changed.disconnect(sync_external_caption_filter)
-	if Events.closed_caption_arrows_toggled.is_connected(sync_external_caption_arrows):
-		Events.closed_caption_arrows_toggled.disconnect(sync_external_caption_arrows)
 
 
 ## Refreshes localized subtitle color dropdowns while preserving active selections.
@@ -174,46 +160,28 @@ func _populate_dropdowns() -> void:
 			for col: String in COLOR_NAMES:
 				dropdown.add_item(tr(col))
 
-	if is_instance_valid(caption_filter_option):
-		caption_filter_option.clear()
-		caption_filter_option.add_item(tr("All Sounds"))
-		caption_filter_option.add_item(tr("Threats Only"))
+	SettingsControlHelpers.populate_caption_filter_dropdown(caption_filter_option)
 
 
 ## Connects UI input signals for audio and subtitle controls.
 func _connect_signals() -> void:
 	print("UI: Binding subtitle and audio signals.")
-	if is_instance_valid(enable_subs_toggle):
-		enable_subs_toggle.toggled.connect(_on_enable_subs_toggled)
+	SettingsControlHelpers.bind_shared_subtitle_caption_controls(
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		3.0,
+		true,
+		enable_subs_toggle,
+		sub_size_slider,
+		sub_size_input,
+		sub_bg_opacity_slider,
+		sub_bg_opacity_input,
+		closed_captions_toggle,
+		caption_filter_option,
+		caption_arrows_toggle
+	)
 
 	if is_instance_valid(font_option_2):
 		font_option_2.item_selected.connect(_on_font_option_selected)
-
-	SettingsSliderBinder.bind_slider(
-		sub_size_slider,
-		sub_size_input,
-		"subtitle_size",
-		12.0,
-		48.0,
-		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
-		"Accessibility",
-		true,
-		0.0,
-		_on_subtitle_size_committed
-	)
-	SettingsSliderBinder.bind_slider(
-		sub_bg_opacity_slider,
-		sub_bg_opacity_input,
-		"subtitle_bg_opacity",
-		0.0,
-		100.0,
-		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
-		"Accessibility",
-		true,
-		0.0,
-		_on_subtitle_bg_opacity_committed
-	)
-
 	if is_instance_valid(sub_text_color_option):
 		sub_text_color_option.item_selected.connect(_on_sub_text_color_selected)
 	if is_instance_valid(sub_bg_color_option):
@@ -228,26 +196,7 @@ func _connect_signals() -> void:
 		tts_toggle.toggled.connect(_on_tts_toggled)
 	if is_instance_valid(mono_audio_toggle):
 		mono_audio_toggle.toggled.connect(_on_mono_audio_toggled)
-	if is_instance_valid(closed_captions_toggle):
-		closed_captions_toggle.toggled.connect(_on_closed_captions_toggled)
-	if is_instance_valid(caption_filter_option):
-		caption_filter_option.item_selected.connect(_on_caption_filter_selected)
-	if is_instance_valid(caption_arrows_toggle):
-		caption_arrows_toggle.toggled.connect(_on_caption_arrows_toggled)
 
-	if is_instance_valid(Events):
-		if not Events.subtitles_toggled.is_connected(sync_external_subtitles_enabled):
-			Events.subtitles_toggled.connect(sync_external_subtitles_enabled)
-		if not Events.subtitle_size_changed.is_connected(sync_external_subtitle_size):
-			Events.subtitle_size_changed.connect(sync_external_subtitle_size)
-		if not Events.subtitle_bg_opacity_changed.is_connected(sync_external_subtitle_opacity):
-			Events.subtitle_bg_opacity_changed.connect(sync_external_subtitle_opacity)
-		if not Events.closed_captions_toggled.is_connected(sync_external_closed_captions_enabled):
-			Events.closed_captions_toggled.connect(sync_external_closed_captions_enabled)
-		if not Events.closed_caption_filter_changed.is_connected(sync_external_caption_filter):
-			Events.closed_caption_filter_changed.connect(sync_external_caption_filter)
-		if not Events.closed_caption_arrows_toggled.is_connected(sync_external_caption_arrows):
-			Events.closed_caption_arrows_toggled.connect(sync_external_caption_arrows)
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
@@ -256,11 +205,19 @@ func _connect_signals() -> void:
 ## Reads subtitle and audio preferences from [GlobalSettings] silently.
 func load_settings() -> void:
 	print("UI: Loading Subtitles and Audio settings.")
-	var subs_enabled: bool = GlobalSettings.get_setting_bool(
-		"Accessibility", "subtitles_enabled", DEFAULT_SUBTITLES_ENABLED
+	SettingsControlHelpers.load_shared_subtitle_caption_controls(
+		enable_subs_toggle,
+		sub_size_slider,
+		sub_size_input,
+		sub_bg_opacity_slider,
+		sub_bg_opacity_input,
+		closed_captions_toggle,
+		caption_filter_option,
+		caption_arrows_toggle,
+		DEFAULT_SUBTITLES_ENABLED,
+		DEFAULT_SUB_SIZE,
+		DEFAULT_SUB_BG_OPACITY
 	)
-	if is_instance_valid(enable_subs_toggle):
-		enable_subs_toggle.set_pressed_no_signal(subs_enabled)
 
 	if is_instance_valid(font_option_2):
 		var saved_font_idx: int = GlobalSettings.get_setting_int(
@@ -270,19 +227,6 @@ func load_settings() -> void:
 		)
 		if saved_font_idx >= 0 and saved_font_idx < font_option_2.get_item_count():
 			font_option_2.select(saved_font_idx)
-
-	SettingsSliderBinder.load_slider(
-		sub_size_slider, sub_size_input, "subtitle_size", DEFAULT_SUB_SIZE, "Accessibility", true
-	)
-
-	SettingsSliderBinder.load_slider(
-		sub_bg_opacity_slider,
-		sub_bg_opacity_input,
-		"subtitle_bg_opacity",
-		DEFAULT_SUB_BG_OPACITY,
-		"Accessibility",
-		true
-	)
 
 	if is_instance_valid(sub_text_color_option):
 		var color_idx: int = GlobalSettings.get_setting_int(
@@ -327,64 +271,11 @@ func load_settings() -> void:
 			SettingsSchema.DEFAULT_MONO_AUDIO
 		)
 		mono_audio_toggle.set_pressed_no_signal(mono_audio)
-	if is_instance_valid(closed_captions_toggle):
-		var cc_enabled: bool = GlobalSettings.get_setting_bool(
-			SettingsSchema.SECTION_ACCESSIBILITY,
-			SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
-			SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
-		)
-		closed_captions_toggle.set_pressed_no_signal(cc_enabled)
-	if is_instance_valid(caption_filter_option):
-		var cc_filter: int = GlobalSettings.get_setting_int(
-			SettingsSchema.SECTION_ACCESSIBILITY,
-			SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
-			SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
-		)
-		caption_filter_option.select(clampi(cc_filter, 0, 1))
-	if is_instance_valid(caption_arrows_toggle):
-		var cc_arrows: bool = GlobalSettings.get_setting_bool(
-			SettingsSchema.SECTION_ACCESSIBILITY,
-			SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
-			SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
-		)
-		caption_arrows_toggle.set_pressed_no_signal(cc_arrows)
 
 
 ## Emits a temporary preview subtitle on screen when dialogue options change.
 func _request_preview_subtitle() -> void:
-	if is_instance_valid(enable_subs_toggle) and not enable_subs_toggle.button_pressed:
-		return
-
-	print("UI: Emitting subtitle preview request.")
-	if is_instance_valid(Events):
-		Events.subtitle_preview_requested.emit(
-			"Narrator", "This is a preview of dialogue text with current settings.", 3.0
-		)
-	elif is_instance_valid(Events):
-		Events.subtitle_requested.emit(
-			"Narrator", "This is a preview of dialogue text with current settings.", 3.0
-		)
-
-
-## Handles master subtitle enabling and broadcasts changes.
-func _on_enable_subs_toggled(toggled_on: bool) -> void:
-	var current: bool = GlobalSettings.get_setting_bool(
-		"Accessibility", "subtitles_enabled", DEFAULT_SUBTITLES_ENABLED
-	)
-	if current == toggled_on:
-		return
-
-	print("Player toggled Enable Subtitles to: ", toggled_on)
-	GlobalSettings.save_setting("Accessibility", "subtitles_enabled", toggled_on)
-	_apply_subtitles_enabled(toggled_on)
-	if toggled_on:
-		_request_preview_subtitle()
-
-
-## Broadcasts master subtitle visibility across [Events] bus.
-func _apply_subtitles_enabled(enabled: bool) -> void:
-	print("Engine: Applying Enable Subtitles: ", enabled)
-	Events.subtitles_toggled.emit(enabled)
+	SettingsControlHelpers.request_preview_subtitle(enable_subs_toggle, 3.0)
 
 
 ## Handles font dropdown selection for subtitle typography.
@@ -405,31 +296,6 @@ func _on_font_option_selected(index: int) -> void:
 	if index >= 0 and index < font_ids.size():
 		Events.font_changed.emit(font_ids[index])
 	_request_preview_subtitle()
-
-
-## Committed callback for subtitle font size changes.
-func _on_subtitle_size_committed(val: float) -> void:
-	_apply_subtitle_size(val)
-	_request_preview_subtitle()
-
-
-## Broadcasts subtitle font size adjustments across the [Events] bus.
-func _apply_subtitle_size(size_val: float) -> void:
-	print("Engine: Applying Subtitle Size: ", size_val)
-	Events.subtitle_size_changed.emit(size_val)
-
-
-## Committed callback for subtitle background opacity changes.
-func _on_subtitle_bg_opacity_committed(val: float) -> void:
-	_apply_subtitle_bg_opacity(val)
-	_request_preview_subtitle()
-
-
-## Broadcasts subtitle background opacity percentage adjustments across [Events].
-func _apply_subtitle_bg_opacity(opacity_val: float) -> void:
-	var normalized_alpha: float = clampf(opacity_val / 100.0, 0.0, 1.0)
-	print("Engine: Applying Subtitle Background Opacity: ", opacity_val, "%")
-	Events.subtitle_bg_opacity_changed.emit(normalized_alpha)
 
 
 ## Handles subtitle text color dropdown changes.
@@ -576,81 +442,6 @@ func _on_mono_audio_toggled(toggled_on: bool) -> void:
 	SettingsBootApplier.apply_mono_audio(toggled_on)
 
 
-## Emits a live preview closed caption when closed-caption settings change.
-func _request_preview_closed_caption() -> void:
-	if is_instance_valid(closed_captions_toggle) and not closed_captions_toggle.button_pressed:
-		return
-	if is_instance_valid(Events):
-		Events.closed_caption_requested.emit(
-			"CC_PREVIEW_CAPTION",
-			AudioCaptionRegistry.CATEGORY_COMBAT,
-			AudioCaptionRegistry.PRIORITY_HIGH,
-			Vector3(5.0, 0.0, 0.0),
-			true,
-			0.0,
-			2.5
-		)
-
-
-## Handles toggling gameplay sound closed captions.
-func _on_closed_captions_toggled(toggled_on: bool) -> void:
-	var current: bool = GlobalSettings.get_setting_bool(
-		SettingsSchema.SECTION_ACCESSIBILITY,
-		SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
-		SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
-	)
-	if current == toggled_on:
-		return
-
-	print("Player toggled Closed Captions to: ", toggled_on)
-	GlobalSettings.save_setting(
-		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED, toggled_on
-	)
-	if is_instance_valid(Events):
-		Events.closed_captions_toggled.emit(toggled_on)
-	if toggled_on:
-		_request_preview_closed_caption()
-
-
-## Handles closed-caption filter mode dropdown changes (0 = All Sounds, 1 = Threats Only).
-func _on_caption_filter_selected(index: int) -> void:
-	var clamped: int = clampi(index, 0, 1)
-	var current: int = GlobalSettings.get_setting_int(
-		SettingsSchema.SECTION_ACCESSIBILITY,
-		SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
-		SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
-	)
-	if current == clamped:
-		return
-
-	print("Player selected Closed Caption Filter mode: ", clamped)
-	GlobalSettings.save_setting(
-		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTION_FILTER, clamped
-	)
-	if is_instance_valid(Events):
-		Events.closed_caption_filter_changed.emit(clamped)
-	_request_preview_closed_caption()
-
-
-## Handles toggling directional arrows on 3D closed captions.
-func _on_caption_arrows_toggled(toggled_on: bool) -> void:
-	var current: bool = GlobalSettings.get_setting_bool(
-		SettingsSchema.SECTION_ACCESSIBILITY,
-		SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
-		SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
-	)
-	if current == toggled_on:
-		return
-
-	print("Player toggled Closed Caption Direction Arrows to: ", toggled_on)
-	GlobalSettings.save_setting(
-		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTION_ARROWS, toggled_on
-	)
-	if is_instance_valid(Events):
-		Events.closed_caption_arrows_toggled.emit(toggled_on)
-	_request_preview_closed_caption()
-
-
 ## Synchronizes mirrored audio and typography controls when updated externally.
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 	if section == SettingsSchema.SECTION_AUDIO and key == SettingsSchema.KEY_MONO_AUDIO:
@@ -684,72 +475,35 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 				and font_option_2.selected != font_idx
 			):
 				font_option_2.select(font_idx)
-	elif (
-		section == SettingsSchema.SECTION_ACCESSIBILITY
-		and key == SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED
-	):
-		if value is bool:
-			sync_external_closed_captions_enabled(value as bool)
-	elif (
-		section == SettingsSchema.SECTION_ACCESSIBILITY
-		and key == SettingsSchema.KEY_CLOSED_CAPTION_FILTER
-	):
-		if value is int:
-			sync_external_caption_filter(value as int)
-	elif (
-		section == SettingsSchema.SECTION_ACCESSIBILITY
-		and key == SettingsSchema.KEY_CLOSED_CAPTION_ARROWS
-	):
-		if value is bool:
-			sync_external_caption_arrows(value as bool)
 
 
 ## Synchronizes closed-caption toggle state from external events.
 func sync_external_closed_captions_enabled(enabled: bool) -> void:
-	if (
-		is_instance_valid(closed_captions_toggle)
-		and closed_captions_toggle.button_pressed != enabled
-	):
-		closed_captions_toggle.set_pressed_no_signal(enabled)
+	SettingsControlHelpers.sync_closed_captions_enabled(closed_captions_toggle, enabled)
 
 
 ## Synchronizes closed-caption filter dropdown from external events.
 func sync_external_caption_filter(mode: int) -> void:
-	var clamped: int = clampi(mode, 0, 1)
-	if is_instance_valid(caption_filter_option) and caption_filter_option.selected != clamped:
-		caption_filter_option.select(clamped)
+	SettingsControlHelpers.sync_caption_filter(caption_filter_option, mode)
 
 
 ## Synchronizes closed-caption directional arrows toggle from external events.
 func sync_external_caption_arrows(enabled: bool) -> void:
-	if is_instance_valid(caption_arrows_toggle) and caption_arrows_toggle.button_pressed != enabled:
-		caption_arrows_toggle.set_pressed_no_signal(enabled)
+	SettingsControlHelpers.sync_caption_arrows(caption_arrows_toggle, enabled)
 
 
 ## Synchronizes toggle state from external events.
 func sync_external_subtitles_enabled(enabled: bool) -> void:
-	print("UI: Syncing external subtitles enabled toggle: ", enabled)
-	if is_instance_valid(enable_subs_toggle) and enable_subs_toggle.button_pressed != enabled:
-		enable_subs_toggle.set_pressed_no_signal(enabled)
+	SettingsControlHelpers.sync_subtitles_enabled(enable_subs_toggle, enabled)
 
 
 ## Synchronizes font size from external events.
 func sync_external_subtitle_size(size_val: float) -> void:
-	print("UI: Syncing external subtitle size: ", size_val)
-	if is_instance_valid(sub_size_slider) and not is_equal_approx(sub_size_slider.value, size_val):
-		sub_size_slider.set_value_no_signal(size_val)
-		if is_instance_valid(sub_size_input):
-			sub_size_input.text = str(int(size_val))
+	SettingsControlHelpers.sync_subtitle_size(sub_size_slider, sub_size_input, size_val)
 
 
 ## Synchronizes background opacity from external events.
 func sync_external_subtitle_opacity(norm_alpha: float) -> void:
-	print("UI: Syncing external subtitle opacity: ", norm_alpha)
-	var percent_val: float = norm_alpha * 100.0
-	if (
-		is_instance_valid(sub_bg_opacity_slider)
-		and not is_equal_approx(sub_bg_opacity_slider.value, percent_val)
-	):
-		sub_bg_opacity_slider.set_value_no_signal(percent_val)
-		if is_instance_valid(sub_bg_opacity_input):
-			sub_bg_opacity_input.text = str(int(percent_val))
+	SettingsControlHelpers.sync_subtitle_opacity(
+		sub_bg_opacity_slider, sub_bg_opacity_input, norm_alpha
+	)

@@ -989,3 +989,269 @@ func test_reset_shared_input_controls() -> void:
 	assert_eq(received_modes, [SettingsSchema.DEFAULT_AIM_ASSIST_MODE])
 	assert_eq(received_amounts.size(), 1)
 	assert_almost_eq(received_amounts[0], SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT, 0.001)
+
+
+## Verifies shared subtitle/caption dropdown, preview, load, and bidirectional sync helpers.
+func test_shared_subtitle_caption_helpers_populate_preview_and_sync() -> void:
+	var saved_subs: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_SUBTITLES_ENABLED,
+		SettingsSchema.DEFAULT_SUBTITLES_ENABLED
+	)
+	var saved_size: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_SUBTITLE_SIZE,
+		SettingsSchema.DEFAULT_SUBTITLE_SIZE
+	)
+	var saved_opacity: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_SUBTITLE_BG_OPACITY,
+		SettingsSchema.DEFAULT_SUBTITLE_BG_OPACITY
+	)
+	var saved_cc: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
+		SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
+	)
+	var saved_filter: int = GlobalSettings.get_setting_int(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
+		SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
+	)
+	var saved_arrows: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
+		SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
+	)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_SUBTITLES_ENABLED, true
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_SUBTITLE_SIZE, 28.0
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_SUBTITLE_BG_OPACITY, 60.0
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED, false
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTION_FILTER, 0
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTION_ARROWS, true
+	)
+
+	var subs_a: CheckButton = CheckButton.new()
+	var size_slider_a: HSlider = HSlider.new()
+	var size_input_a: LineEdit = LineEdit.new()
+	var opacity_slider_a: HSlider = HSlider.new()
+	var opacity_input_a: LineEdit = LineEdit.new()
+	var cc_a: CheckButton = CheckButton.new()
+	var filter_a: OptionButton = OptionButton.new()
+	var arrows_a: CheckButton = CheckButton.new()
+
+	var subs_b: CheckButton = CheckButton.new()
+	var size_slider_b: HSlider = HSlider.new()
+	var size_input_b: LineEdit = LineEdit.new()
+	var opacity_slider_b: HSlider = HSlider.new()
+	var opacity_input_b: LineEdit = LineEdit.new()
+	var cc_b: CheckButton = CheckButton.new()
+	var filter_b: OptionButton = OptionButton.new()
+	var arrows_b: CheckButton = CheckButton.new()
+
+	for ctrl: Control in [
+		subs_a,
+		size_slider_a,
+		size_input_a,
+		opacity_slider_a,
+		opacity_input_a,
+		cc_a,
+		filter_a,
+		arrows_a,
+		subs_b,
+		size_slider_b,
+		size_input_b,
+		opacity_slider_b,
+		opacity_input_b,
+		cc_b,
+		filter_b,
+		arrows_b,
+	]:
+		add_child_autofree(ctrl)
+
+	SettingsControlHelpers.populate_caption_filter_dropdown(filter_a)
+	SettingsControlHelpers.populate_caption_filter_dropdown(filter_b)
+	assert_eq(filter_a.get_item_count(), 2)
+	assert_eq(filter_b.get_item_count(), 2)
+
+	SettingsControlHelpers.bind_shared_subtitle_caption_controls(
+		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
+		2.5,
+		false,
+		subs_a,
+		size_slider_a,
+		size_input_a,
+		opacity_slider_a,
+		opacity_input_a,
+		cc_a,
+		filter_a,
+		arrows_a
+	)
+	SettingsControlHelpers.bind_shared_subtitle_caption_controls(
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		3.0,
+		true,
+		subs_b,
+		size_slider_b,
+		size_input_b,
+		opacity_slider_b,
+		opacity_input_b,
+		cc_b,
+		filter_b,
+		arrows_b
+	)
+	SettingsControlHelpers.load_shared_subtitle_caption_controls(
+		subs_a,
+		size_slider_a,
+		size_input_a,
+		opacity_slider_a,
+		opacity_input_a,
+		cc_a,
+		filter_a,
+		arrows_a
+	)
+	SettingsControlHelpers.load_shared_subtitle_caption_controls(
+		subs_b,
+		size_slider_b,
+		size_input_b,
+		opacity_slider_b,
+		opacity_input_b,
+		cc_b,
+		filter_b,
+		arrows_b
+	)
+
+	assert_true(subs_a.button_pressed)
+	assert_true(subs_b.button_pressed)
+	assert_almost_eq(size_slider_a.value, 28.0, 0.001)
+	assert_almost_eq(opacity_slider_b.value, 60.0, 0.001)
+	assert_false(cc_a.button_pressed)
+	assert_eq(filter_a.selected, 0)
+	assert_true(arrows_b.button_pressed)
+
+	# Verify preview durations and suppression when disabled.
+	var sub_preview_durations: Array[float] = []
+	var on_sub_preview: Callable = func(_s: String, _t: String, dur: float) -> void:
+		sub_preview_durations.append(dur)
+	Events.subtitle_preview_requested.connect(on_sub_preview)
+
+	SettingsControlHelpers.request_preview_subtitle(subs_a, 2.5)
+	SettingsControlHelpers.request_preview_subtitle(subs_b, 3.0)
+	assert_eq(sub_preview_durations, [2.5, 3.0])
+
+	subs_a.button_pressed = false
+	assert_false(subs_b.button_pressed)
+	sub_preview_durations.clear()
+	SettingsControlHelpers.request_preview_subtitle(subs_a, 2.5)
+	assert_eq(sub_preview_durations.size(), 0)
+	Events.subtitle_preview_requested.disconnect(on_sub_preview)
+
+	# Bidirectional sync for closed-caption controls.
+	cc_b.button_pressed = true
+	assert_true(cc_a.button_pressed)
+	filter_a.select(1)
+	filter_a.item_selected.emit(1)
+	assert_eq(filter_b.selected, 1)
+	arrows_a.button_pressed = false
+	assert_false(arrows_b.button_pressed)
+
+	# Restore original GlobalSettings values.
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_SUBTITLES_ENABLED, saved_subs
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_SUBTITLE_SIZE, saved_size
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_SUBTITLE_BG_OPACITY, saved_opacity
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED, saved_cc
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTION_FILTER, saved_filter
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_CLOSED_CAPTION_ARROWS, saved_arrows
+	)
+
+
+## Verifies freeing AudioPanel and AccessibilitySubsAudioSection leaves zero dangling listeners.
+func test_freeing_subtitle_caption_panels_leaves_no_dangling_connections() -> void:
+	var base_settings: int = GlobalSettings.setting_changed.get_connections().size()
+	var base_subs: int = Events.subtitles_toggled.get_connections().size()
+	var base_size: int = Events.subtitle_size_changed.get_connections().size()
+	var base_opacity: int = Events.subtitle_bg_opacity_changed.get_connections().size()
+	var base_cc: int = Events.closed_captions_toggled.get_connections().size()
+	var base_filter: int = Events.closed_caption_filter_changed.get_connections().size()
+	var base_arrows: int = Events.closed_caption_arrows_toggled.get_connections().size()
+
+	# 1. AudioPanel (full scene)
+	var audio_scene: PackedScene = load("res://ui/audio_panel.tscn") as PackedScene
+	assert_not_null(audio_scene)
+	var audio_panel: AudioPanel = audio_scene.instantiate() as AudioPanel
+	add_child(audio_panel)
+	assert_gt(GlobalSettings.setting_changed.get_connections().size(), base_settings)
+	assert_gt(Events.subtitles_toggled.get_connections().size(), base_subs)
+	assert_gt(Events.subtitle_size_changed.get_connections().size(), base_size)
+	assert_gt(Events.subtitle_bg_opacity_changed.get_connections().size(), base_opacity)
+	assert_gt(Events.closed_captions_toggled.get_connections().size(), base_cc)
+	assert_gt(Events.closed_caption_filter_changed.get_connections().size(), base_filter)
+	assert_gt(Events.closed_caption_arrows_toggled.get_connections().size(), base_arrows)
+	remove_child(audio_panel)
+	audio_panel.free()
+	assert_eq(GlobalSettings.setting_changed.get_connections().size(), base_settings)
+	assert_eq(Events.subtitles_toggled.get_connections().size(), base_subs)
+	assert_eq(Events.subtitle_size_changed.get_connections().size(), base_size)
+	assert_eq(Events.subtitle_bg_opacity_changed.get_connections().size(), base_opacity)
+	assert_eq(Events.closed_captions_toggled.get_connections().size(), base_cc)
+	assert_eq(Events.closed_caption_filter_changed.get_connections().size(), base_filter)
+	assert_eq(Events.closed_caption_arrows_toggled.get_connections().size(), base_arrows)
+
+	# 2. AccessibilitySubsAudioSection (with all mirrored subtitle/caption controls)
+	var subs_sec: AccessibilitySubsAudioSection = AccessibilitySubsAudioSection.new()
+	var subs_nodes: Dictionary[String, Control] = {
+		"EnableSubsToggle": CheckButton.new(),
+		"SubSizeSlider": HSlider.new(),
+		"SubSizeLine": LineEdit.new(),
+		"SubBgOpacitySlider": HSlider.new(),
+		"SubBgOpacityLine": LineEdit.new(),
+		"ClosedCaptionsToggle": CheckButton.new(),
+		"CaptionFilterOption": OptionButton.new(),
+		"CaptionArrowsToggle": CheckButton.new(),
+	}
+	for node_name: String in subs_nodes.keys():
+		var ctrl: Control = subs_nodes[node_name]
+		ctrl.name = node_name
+		subs_sec.add_child(ctrl)
+		ctrl.owner = subs_sec
+		ctrl.unique_name_in_owner = true
+	add_child(subs_sec)
+	assert_gt(GlobalSettings.setting_changed.get_connections().size(), base_settings)
+	assert_gt(Events.subtitles_toggled.get_connections().size(), base_subs)
+	assert_gt(Events.subtitle_size_changed.get_connections().size(), base_size)
+	assert_gt(Events.subtitle_bg_opacity_changed.get_connections().size(), base_opacity)
+	assert_gt(Events.closed_captions_toggled.get_connections().size(), base_cc)
+	assert_gt(Events.closed_caption_filter_changed.get_connections().size(), base_filter)
+	assert_gt(Events.closed_caption_arrows_toggled.get_connections().size(), base_arrows)
+	remove_child(subs_sec)
+	subs_sec.free()
+	assert_eq(GlobalSettings.setting_changed.get_connections().size(), base_settings)
+	assert_eq(Events.subtitles_toggled.get_connections().size(), base_subs)
+	assert_eq(Events.subtitle_size_changed.get_connections().size(), base_size)
+	assert_eq(Events.subtitle_bg_opacity_changed.get_connections().size(), base_opacity)
+	assert_eq(Events.closed_captions_toggled.get_connections().size(), base_cc)
+	assert_eq(Events.closed_caption_filter_changed.get_connections().size(), base_filter)
+	assert_eq(Events.closed_caption_arrows_toggled.get_connections().size(), base_arrows)
