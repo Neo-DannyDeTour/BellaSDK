@@ -87,3 +87,15 @@ theme_override_constants/margin_bottom = 20
 [node name="TutorialLabel" type="Label" parent="CCTVViewport/CanvasLayer/MarginContainer" unique_id=790318665]
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
+
+[node name="StatusMarginContainer" type="MarginContainer" parent="CCTVViewport/CanvasLayer" unique_id=1428571429]
+offset_right = 40.0
+offset_bottom = 40.0
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
+
+[node name="StatusLabel" type="Label" parent="CCTVViewport/CanvasLayer/StatusMarginContainer" unique_id=1428571430]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
