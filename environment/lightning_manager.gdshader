@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_add, cull_disabled, unshaded, shadows_disabled;
 
+global uniform bool visual_safety_photosensitivity;
+
 // --- COLOR UNIFORMS ---
 uniform vec4 core_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 glow_color : source_color = vec4(0.2, 0.6, 1.0, 1.0);
@@ -23,10 +25,14 @@ void fragment() {
     // Ribbon center distance (0.0 at center line, 1.0 at outer borders)
     float center_dist = abs(UV.x - 0.5) * 2.0;
 
-    // Traveling wave ripple
-    float travel = UV.y * 12.0 - TIME * noise_speed;
-    float wave_noise = sin(travel) * cos(travel * 2.3);
-    float flicker = mix(0.85, 1.15, fast_hash(floor(TIME * pulse_speed)));
+    // Traveling wave ripple and flicker (steady under photosensitivity mode)
+    float wave_noise = 0.0;
+    float flicker = 0.9;
+    if (!visual_safety_photosensitivity) {
+        float travel = UV.y * 12.0 - TIME * noise_speed;
+        wave_noise = sin(travel) * cos(travel * 2.3);
+        flicker = mix(0.85, 1.15, fast_hash(floor(TIME * pulse_speed)));
+    }
 
     // Core vs Corona masks
     float core_mask = pow(clamp(1.0 - center_dist, 0.0, 1.0), core_falloff);

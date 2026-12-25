@@ -33,17 +33,88 @@ const BURNING_METRO_TRAIN_SCRIPT: GDScript = preload(
 const ROTATING_LAMP_SCRIPT: GDScript = preload("res://environment/rotating_lamp.gd")
 const HIGHLIGHT_COMPONENT_SCRIPT: GDScript = preload("res://environment/highlight_component.gd")
 const SCREEN_EFFECTS_MANAGER_SCRIPT: GDScript = preload("res://ui/screen_effects_manager.gd")
+const PLAYER_STATUS_HUD_SCRIPT: GDScript = preload("res://ui/player_status_hud.gd")
+const ARGON_CITADEL_CORE_SCRIPT: GDScript = preload(
+	"res://environment/argon_citadel_core/argon_citadel_core.gd"
+)
+const PRESSURIZED_FIRE_JET_SCRIPT: GDScript = preload(
+	"res://vfx/pressurized_fire_jet/pressurized_fire_jet.gd"
+)
+const RIBBON_WALL_SCRIPT: GDScript = preload("res://environment/ribbon_wall.gd")
 
-const AUDITED_SAFETY_SHADER_PATHS: Array[String] = [
+## Required high-frequency shaders verified to load cleanly and declare the global safety uniform.
+const GUARDED_SAFETY_SHADER_PATHS: Array[String] = [
 	"res://vfx/unlit_outline_material.gdshader",
 	"res://environment/lightning_orb.gdshader",
 	"res://environment/lightning_orb_arc.gdshader",
 	"res://vfx/imp/imp_lightning_line.gdshader",
+	"res://vfx/imp/imp_lightning_circle.gdshader",
 	"res://vfx/chapter_text_neon.gdshader",
+	"res://vfx/chapter_text_glitch.gdshader",
+	"res://vfx/chapter_text_hologram.gdshader",
+	"res://vfx/chapter_text_vhs.gdshader",
 	"res://vfx/pressurized_fire_jet/pressurized_fire_jet.gdshader",
 	"res://environment/argon_citadel_core/argon_citadel_energy.gdshader",
+	"res://environment/lightning_manager.gdshader",
 	"res://interactables/indicator_led.gdshader",
+	"res://ui/electricityvignette.gdshader",
+	"res://ui/anime_speed_lines.gdshader",
 ]
+
+## Explicitly reviewed shaders matching TIME/oscillation patterns that are either benign
+## low-frequency ambient motion or already blocked/scaled by their runtime controller.
+const EXEMPT_SAFE_MOTION_SHADERS: Dictionary[String, String] = {
+	"res://environment/argon_citadel_core/argon_citadel_corona.gdshader":
+	"4s cycle driven by ArgonCitadelCore instance uniform",
+	"res://environment/argon_citadel_core/argon_citadel_corona_waves.gdshader":
+	"slow radial wave driven by ArgonCitadelCore",
+	"res://environment/argon_citadel_core/argon_citadel_heat_wave.gdshader":
+	"slow thermal shimmer driven by ArgonCitadelCore",
+	"res://environment/argon_citadel_core/argon_citadel_inner_core.gdshader":
+	"4s cycle driven by ArgonCitadelCore instance uniform",
+	"res://environment/argon_citadel_core/argon_citadel_outer_shell.gdshader":
+	"slow harmonic vertex wobble on reactor shell",
+	"res://environment/electrified_floor.gdshader": "localized world floor arc surface texture",
+	"res://environment/flag_waving.gdshader": "low-frequency ambient cloth wave",
+	"res://environment/grain.gdshader": "subtle film grain post-process overlay",
+	"res://interactables/energy_bar.gdshader": "small diegetic meter empty pulse",
+	"res://interactables/wind_cable.gdshader": "ambient wind cable sway",
+	"res://shaders/health_dispenser_screen.gdshader":
+	"small diegetic wall dispenser monitor scanline",
+	"res://shaders/roar_distortion.gdshader":
+	"intensity scaled by RoarScreenEffect via VisualSafetyManager",
+	"res://shaders/wanted_screen.gdshader": "diegetic monitor status indicator",
+	"res://ui/claw_fire_outline.gdshader": "subtle UI flame border contour",
+	"res://ui/menu_chapter_screen.gdshader": "low-frequency menu backdrop pan",
+	"res://ui/setting_row_hover.gdshader": "subtle UI row hover ripple",
+	"res://vfx/80sfantasy.gdshader": "optional stylized film grain screen filter",
+	"res://vfx/90anime.gdshader": "optional stylized film grain screen filter",
+	"res://vfx/OuterLiquidShell.gdshader": "slow liquid vertex deformation",
+	"res://vfx/advisor_psychic.gdshader":
+	"intensity scaled by AdvisorPsychicEffect via VisualSafetyManager",
+	"res://vfx/argon_lightning_strike.gdshader":
+	"controlled by ArgonLightningController with VisualSafetyManager",
+	"res://vfx/aurora_borealis.gdshader": "slow ambient sky aurora ribbons",
+	"res://vfx/censor_mosaic.gdshader": "localized mosaic privacy shader",
+	"res://vfx/chapter_text_liquid.gdshader": "slow liquid wave chapter title",
+	"res://vfx/circle_equalizer.gdshader": "slow decorative audio equalizer ring",
+	"res://vfx/fire.gdshader": "spatial raymarch sample jitter without strobe",
+	"res://vfx/fire_punchy.gdshader": "low-frequency stylized flame shader",
+	"res://vfx/glitch.gdshader":
+	"blocked by PostProcessLayer and ScreenEffectsManager in photosensitivity mode",
+	"res://vfx/handdrawn.gdshader": "optional stylized boil screen filter",
+	"res://vfx/harsh_contrast_transition.gdshader":
+	"intensity and flash_boost gated by HarshContrastEffect via VisualSafetyManager",
+	"res://vfx/hex_shield.gdshader": "low-frequency shield hex ripple",
+	"res://vfx/moebius.gdshader": "optional stylized ink screen filter",
+	"res://vfx/nightvision.gdshader": "subtle nightvision sensor grain",
+	"res://vfx/phys_magnet.gdshader": "low-frequency magnet field ripple",
+	"res://vfx/psychedelic.gdshader": "blocked by PostProcessLayer in photosensitivity mode",
+	"res://vfx/pulsing_border.gdshader": "subtle UI border glow",
+	"res://vfx/splat.gdshader": "slow organic splat motion",
+	"res://vfx/vhs.gdshader": "blocked by PostProcessLayer in photosensitivity mode",
+	"res://vfx/water_effects_overlay.gdshader": "ambient raindrop and underwater refraction wave",
+}
 
 var _saved_photosensitivity: bool = false
 var _saved_reduce_motion: bool = false
@@ -793,15 +864,189 @@ func test_screen_effects_manager_guards_pain_heal_wakeup_and_fisheye() -> void:
 	assert_almost_eq(float(fisheye_mat.get_shader_parameter(&"effect_strength")), 0.0, 0.001)
 
 
-## Verifies all audited shaders load cleanly and reference the global photosensitivity uniform.
-func test_audited_shaders_load_and_declare_global_safety_uniform() -> void:
-	for shader_path: String in AUDITED_SAFETY_SHADER_PATHS:
+## Verifies [ScreenEffectsManager] gates electricity, speed lines, smoke fog, and live toggles.
+func test_screen_effects_manager_guards_electricity_speed_lines_smoke_and_live_toggles() -> void:
+	var mgr: ScreenEffectsManager = _build_screen_effects_manager()
+	var electro_mat: ShaderMaterial = mgr.electricity_vignette.material as ShaderMaterial
+	var glitch_mat: ShaderMaterial = mgr.glitch_overlay.material as ShaderMaterial
+	var speed_mat: ShaderMaterial = mgr.speed_lines_overlay.material as ShaderMaterial
+	var cond_mat: ShaderMaterial = mgr.condensation_overlay.material as ShaderMaterial
+
+	Events.photosensitivity_mode_toggled.emit(true)
+
+	Events.player_electrocuted.emit()
+	assert_false(mgr.glitch_overlay.visible)
+	assert_true(mgr.electricity_vignette.visible)
+	assert_almost_eq(
+		float(electro_mat.get_shader_parameter(&"intensity")),
+		VisualSafetyManager.scale_screen_effect(1.0),
+		0.001
+	)
+
+	Utilities.safe_kill_tween(mgr.electro_tween)
+	mgr.electro_tween = null
+	Events.electricity_vignette_changed.emit(1.0)
+	mgr._process_proximity_electricity(0.1)
+	var expected_prox: float = VisualSafetyManager.scale_screen_effect(
+		float(mgr.get(&"_current_electricity_intensity"))
+	)
+	assert_almost_eq(float(electro_mat.get_shader_parameter(&"intensity")), expected_prox, 0.001)
+
+	Events.wolf_wall_run_vfx_toggled.emit(true)
+	assert_false(mgr.speed_lines_overlay.visible)
+	assert_almost_eq(
+		float(speed_mat.get_shader_parameter(ScreenEffectsManager.PARAM_SPEED_LINES_ALPHA)),
+		0.0,
+		0.001
+	)
+
+	Events.smoke_hazard_changed.emit(true, 0.8)
+	assert_almost_eq(
+		float(cond_mat.get_shader_parameter(ScreenEffectsManager.PARAM_FULL_LENS_FOG)),
+		VisualSafetyManager.scale_screen_effect(1.0),
+		0.001
+	)
+	Events.smoke_hazard_changed.emit(false, 0.0)
+
+	# Reset to default mode, activate all overlays, then verify live toggle clears/clamps on frame 0
+	Events.photosensitivity_mode_toggled.emit(false)
+	mgr.set(&"_active_smoke_count", 0)
+	mgr.set(&"_current_electricity_intensity", 0.0)
+	mgr.set(&"_target_electricity_intensity", 0.0)
+
+	Events.player_electrocuted.emit()
+	Events.wolf_wall_run_vfx_toggled.emit(true)
+	Events.smoke_hazard_changed.emit(true, 0.8)
+	Events.player_zoomed.emit(true)
+	assert_true(mgr.glitch_overlay.visible)
+	assert_true(mgr.electricity_vignette.visible)
+	assert_true(mgr.speed_lines_overlay.visible)
+	assert_true(mgr.condensation_overlay.visible)
+	assert_true(mgr.fisheye_zoom.visible)
+	assert_almost_eq(
+		float(cond_mat.get_shader_parameter(ScreenEffectsManager.PARAM_FULL_LENS_FOG)), 1.0, 0.001
+	)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_false(mgr.glitch_overlay.visible)
+	assert_almost_eq(float(glitch_mat.get_shader_parameter(&"intensity")), 0.0, 0.001)
+	assert_false(mgr.electricity_vignette.visible)
+	assert_almost_eq(float(electro_mat.get_shader_parameter(&"intensity")), 0.0, 0.001)
+	assert_false(mgr.speed_lines_overlay.visible)
+	assert_almost_eq(
+		float(speed_mat.get_shader_parameter(ScreenEffectsManager.PARAM_SPEED_LINES_ALPHA)),
+		0.0,
+		0.001
+	)
+	assert_false(mgr.fisheye_zoom.visible)
+	assert_almost_eq(
+		float(cond_mat.get_shader_parameter(ScreenEffectsManager.PARAM_FULL_LENS_FOG)), 0.0, 0.001
+	)
+
+
+## Verifies [PlayerStatusHUD] uses a steady low-health tint under photosensitivity and live toggles.
+func test_player_status_hud_low_health_respects_photosensitivity_and_live_toggle() -> void:
+	Events.photosensitivity_mode_toggled.emit(true)
+	var hud: PlayerStatusHUD = _build_player_status_hud()
+
+	hud.update_health(50)
+	assert_true(hud.is_low_health)
+	assert_null(hud.low_health_tween)
+	assert_eq(hud.hearts_container.modulate, PlayerStatusHUD.LOW_HEALTH_PULSE_COLOR)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	assert_not_null(hud.low_health_tween)
+	assert_true(hud.low_health_tween.is_valid())
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_null(hud.low_health_tween)
+	assert_eq(hud.hearts_container.modulate, PlayerStatusHUD.LOW_HEALTH_PULSE_COLOR)
+
+
+## Verifies [ArgonCitadelCore], [PressurizedFireJet], and [RibbonWall] clamp 3D light energy.
+func test_3d_hazard_and_room_lights_clamp_energy_under_photosensitivity() -> void:
+	var core: ArgonCitadelCore = _build_argon_citadel_core()
+	var core_light: OmniLight3D = core.get(&"_core_light") as OmniLight3D
+	core.call(&"_apply_pulse_phase", 0.35)
+	assert_almost_eq(core_light.light_energy, 8.2, 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	core.call(&"_apply_pulse_phase", 0.35)
+	assert_almost_eq(core_light.light_energy, VisualSafetyManager.clamp_flash_energy(8.2), 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	var jet: PressurizedFireJet = _build_pressurized_fire_jet()
+	jet.set_pressure(1.0, 0.0)
+	assert_almost_eq(jet.jet_light.light_energy, PressurizedFireJet.MAX_LIGHT_ENERGY, 0.001)
+
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_almost_eq(
+		jet.jet_light.light_energy,
+		VisualSafetyManager.clamp_flash_energy(PressurizedFireJet.MAX_LIGHT_ENERGY),
+		0.001
+	)
+
+	var wall: RibbonWall = _build_ribbon_wall()
+	var room_light: OmniLight3D = wall.get(&"_room_light") as OmniLight3D
+	var expected_raw: float = wall.emission_energy * wall.brightness * wall.wave_crop * 0.75 * 0.5
+	var expected_clamped: float = VisualSafetyManager.clamp_flash_energy(expected_raw)
+	wall.call(&"_update_dynamic_light", 0.4)
+	assert_almost_eq(room_light.light_energy, expected_clamped, 0.001)
+	wall.call(&"_update_dynamic_light", 0.9)
+	assert_almost_eq(room_light.light_energy, expected_clamped, 0.001)
+
+
+## Verifies all guarded shaders load cleanly and every high-frequency shader across res:// is safe.
+func test_repo_wide_shaders_enforce_photosensitivity_safety() -> void:
+	for shader_path: String in GUARDED_SAFETY_SHADER_PATHS:
 		var shader: Shader = load(shader_path) as Shader
 		assert_not_null(shader, "Failed to load shader: %s" % shader_path)
 		assert_true(
 			shader.code.contains("global uniform bool visual_safety_photosensitivity;"),
 			"Missing global safety uniform in shader: %s" % shader_path
 		)
+
+	var all_shaders: Array[String] = _collect_repo_shader_paths("res://")
+	assert_gt(all_shaders.size(), 50, "Expected repo-wide scan to discover .gdshader files")
+
+	var violations: Array[String] = []
+	for shader_path: String in all_shaders:
+		var code: String = FileAccess.get_file_as_string(shader_path)
+		if code.contains("global uniform bool visual_safety_photosensitivity;"):
+			continue
+		if EXEMPT_SAFE_MOTION_SHADERS.has(shader_path):
+			continue
+		if _shader_code_has_temporal_flicker_pattern(code):
+			violations.append(shader_path)
+
+	assert_eq(
+		violations.size(),
+		0,
+		(
+			"Unguarded TIME-driven flicker shaders missing visual_safety_photosensitivity: %s"
+			% ", ".join(violations)
+		)
+	)
+
+	for exempt_path: String in EXEMPT_SAFE_MOTION_SHADERS.keys():
+		assert_true(
+			FileAccess.file_exists(exempt_path),
+			"Stale exemption path does not exist: %s" % exempt_path
+		)
+
+
+## Verifies the repo-wide shader scanner catches synthetic unguarded high-frequency shaders.
+func test_shader_safety_scanner_flags_unguarded_high_frequency_shader() -> void:
+	var unsafe_strobe: String = (
+		"shader_type canvas_item;\n"
+		+ "void fragment() { float n = floor(TIME * 24.0); COLOR = vec4(n); }\n"
+	)
+	var calm_scroll: String = (
+		"shader_type canvas_item;\n"
+		+ "void fragment() { vec2 uv = UV + vec2(TIME * 0.05, 0.0); COLOR = vec4(uv, 0.0, 1.0); }\n"
+	)
+	assert_true(_shader_code_has_temporal_flicker_pattern(unsafe_strobe))
+	assert_false(_shader_code_has_temporal_flicker_pattern(calm_scroll))
 
 
 ## Builds a minimal [PoweredLight3D] hierarchy for unit testing.
@@ -999,16 +1244,207 @@ func _build_screen_effects_manager() -> ScreenEffectsManager:
 		"FisheyeZoom",
 		"WaterVFXOverlay",
 		"WolfVisionOverlay",
+		"SpeedLinesOverlay",
+		"CondensationOverlay",
 		"FadeOverlay",
+	]
+	var shader_overlay_names: Array[String] = [
+		"HealVignette",
+		"ElectricityVignette",
+		"GlitchOverlay",
+		"FisheyeZoom",
+		"SpeedLinesOverlay",
+		"CondensationOverlay",
 	]
 	for overlay_name: String in overlay_names:
 		var rect: ColorRect = ColorRect.new()
 		rect.name = overlay_name
-		if overlay_name == "HealVignette" or overlay_name == "FisheyeZoom":
+		if shader_overlay_names.has(overlay_name):
 			rect.material = ShaderMaterial.new()
 		mgr.add_child(rect)
 	add_child_autofree(mgr)
 	return mgr
+
+
+## Builds a minimal [PlayerStatusHUD] hierarchy for unit testing.
+func _build_player_status_hud() -> PlayerStatusHUD:
+	var hud: PlayerStatusHUD = PLAYER_STATUS_HUD_SCRIPT.new() as PlayerStatusHUD
+	var img: Image = Image.create(20, 4, false, Image.FORMAT_RGBA8)
+	var dummy_tex: ImageTexture = ImageTexture.create_from_image(img)
+	hud.hearts_atlas = dummy_tex
+	hud.card_textures = {
+		&"G": dummy_tex,
+		&"L": dummy_tex,
+		&"R": dummy_tex,
+	}
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.name = "VBoxContainer"
+	hud.add_child(vbox)
+
+	var hearts: HBoxContainer = HBoxContainer.new()
+	hearts.name = "HeartsContainer"
+	vbox.add_child(hearts)
+
+	var keycards: HBoxContainer = HBoxContainer.new()
+	keycards.name = "KeycardsContainer"
+	vbox.add_child(keycards)
+
+	var debuff_names: Array[String] = [
+		"SprintDebuff",
+		"ImmobilizeDebuff",
+		"IceDebuff",
+		"SwimDebuff",
+		"SteamDebuff",
+		"FireDebuff",
+	]
+	for debuff_name: String in debuff_names:
+		var slot: Control = Control.new()
+		slot.name = debuff_name
+		var bar: TextureProgressBar = TextureProgressBar.new()
+		bar.name = "DebuffBar"
+		bar.texture_progress = dummy_tex
+		slot.add_child(bar)
+		var border: NinePatchRect = NinePatchRect.new()
+		border.name = "BorderOverlay"
+		border.texture = dummy_tex
+		slot.add_child(border)
+		var label: Label = Label.new()
+		label.name = "TimerLabel"
+		slot.add_child(label)
+		vbox.add_child(slot)
+
+	add_child_autofree(hud)
+	return hud
+
+
+## Builds a minimal [ArgonCitadelCore] hierarchy for unit testing.
+func _build_argon_citadel_core() -> ArgonCitadelCore:
+	var core: ArgonCitadelCore = ARGON_CITADEL_CORE_SCRIPT.new() as ArgonCitadelCore
+	var mesh_names: Array[String] = [
+		"InnerCore",
+		"OuterShell",
+		"CoronaHalo",
+		"CoronaWaves",
+		"AxialBeam",
+		"ArcRibbonA",
+		"ArcRibbonB",
+	]
+	for mesh_name: String in mesh_names:
+		var mesh_inst: MeshInstance3D = MeshInstance3D.new()
+		mesh_inst.name = mesh_name
+		core.add_child(mesh_inst)
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = "CoreLight"
+	core.add_child(light)
+	var notifier: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
+	notifier.name = "VisibilityNotifier"
+	core.add_child(notifier)
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.name = "HeatWaveLayer"
+	var rect: ColorRect = ColorRect.new()
+	rect.name = "HeatWaveRect"
+	rect.material = ShaderMaterial.new()
+	layer.add_child(rect)
+	core.add_child(layer)
+	add_child_autofree(core)
+	return core
+
+
+## Builds a minimal [PressurizedFireJet] hierarchy for unit testing.
+func _build_pressurized_fire_jet() -> PressurizedFireJet:
+	var jet: PressurizedFireJet = PRESSURIZED_FIRE_JET_SCRIPT.new() as PressurizedFireJet
+	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
+	mesh_inst.name = "JetMesh"
+	jet.add_child(mesh_inst)
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = "JetLight"
+	jet.add_child(light)
+	var notifier: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
+	notifier.name = "ScreenNotifier"
+	jet.add_child(notifier)
+	var area: Area3D = Area3D.new()
+	area.name = "HazardArea"
+	var shape: CollisionShape3D = CollisionShape3D.new()
+	shape.name = "HazardShape"
+	area.add_child(shape)
+	jet.add_child(area)
+	jet.jet_mesh = mesh_inst
+	jet.jet_light = light
+	jet.screen_notifier = notifier
+	jet.hazard_area = area
+	jet.hazard_shape = shape
+	add_child_autofree(jet)
+	return jet
+
+
+## Builds a minimal [RibbonWall] hierarchy for unit testing.
+func _build_ribbon_wall() -> RibbonWall:
+	var wall: RibbonWall = RIBBON_WALL_SCRIPT.new() as RibbonWall
+	var wall_mesh: MeshInstance3D = MeshInstance3D.new()
+	wall_mesh.name = "WallMesh"
+	wall_mesh.mesh = QuadMesh.new()
+	wall.add_child(wall_mesh)
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = "StaticBody3D"
+	var col: CollisionShape3D = CollisionShape3D.new()
+	col.name = "CollisionShape3D"
+	col.shape = BoxShape3D.new()
+	body.add_child(col)
+	wall.add_child(body)
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = "RoomLight"
+	wall.add_child(light)
+	wall.emission_energy = 4.0
+	wall.brightness = 2.0
+	wall.wave_crop = 1.0
+	add_child_autofree(wall)
+	return wall
+
+
+## Recursively collects all `.gdshader` file paths under [param dir_path], skipping addons/.godot.
+func _collect_repo_shader_paths(dir_path: String) -> Array[String]:
+	var results: Array[String] = []
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return results
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while entry != "":
+		if entry != "." and entry != "..":
+			var child_path: String = (
+				dir_path + entry if dir_path.ends_with("/") else dir_path + "/" + entry
+			)
+			if dir.current_is_dir():
+				if entry != "addons" and entry != ".godot" and entry != ".git":
+					results.append_array(_collect_repo_shader_paths(child_path))
+			elif entry.ends_with(".gdshader"):
+				results.append(child_path)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	results.sort()
+	return results
+
+
+## Returns true if [param code] uses TIME-driven flicker, pulse, jitter, or random strobe patterns.
+func _shader_code_has_temporal_flicker_pattern(code: String) -> bool:
+	var time_rx: RegEx = RegEx.new()
+	time_rx.compile("\\bTIME\\b")
+	if time_rx.search(code) == null:
+		return false
+
+	var patterns: Array[String] = [
+		"floor\\s*\\([^;\\n]*\\bTIME\\b",
+		"sin\\s*\\([^;\\n]*\\bTIME\\b",
+		"\\brand\\s*\\(",
+		"(?i)\\buniform\\b[^;\\n]*(flicker|jitter|pulse)",
+	]
+	for pattern: String in patterns:
+		var rx: RegEx = RegEx.new()
+		rx.compile(pattern)
+		if rx.search(code) != null:
+			return true
+	return false
 
 
 ## Asserts a global shader bool value when a rendering backend stores parameter state.

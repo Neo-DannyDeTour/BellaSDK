@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+global uniform bool visual_safety_photosensitivity;
+
 // Color and baseline opacity of anime speed lines.
 uniform vec4 line_color : source_color = vec4(1.0, 1.0, 1.0, 0.85);
 
@@ -35,8 +37,8 @@ void fragment() {
 		float angle = atan(p.y, p.x);
 		float norm_angle = (angle + 3.14159265359) / 6.28318530718;
 
-		// Quantized anime flicker time step
-		float time_step = floor(TIME * jitter_speed);
+		// Quantized anime flicker time step (frozen when photosensitivity mode is active)
+		float time_step = visual_safety_photosensitivity ? 0.0 : floor(TIME * jitter_speed);
 
 		// Angular ray sector indexing (rounded density avoids seam at 0 / 2*PI)
 		float density = round(line_density);

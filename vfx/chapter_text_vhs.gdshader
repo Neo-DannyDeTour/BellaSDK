@@ -1,5 +1,7 @@
 shader_type canvas_item;
 
+global uniform bool visual_safety_photosensitivity;
+
 // Bound to the Tween in your _play_shader_effect function
 uniform float progress : hint_range(0.0, 1.0) = 1.0;
 
@@ -30,8 +32,11 @@ void fragment() {
     float wave_band = wave_up * wave_down;
 
     // --- 2. Dither & Static Generation ---
-    float time_step = floor(TIME * 24.0);
-    float noise_val = rand(FRAGCOORD.xy + vec2(time_step));
+    float noise_val = 0.5;
+    if (!visual_safety_photosensitivity) {
+        float time_step = floor(TIME * 24.0);
+        noise_val = rand(FRAGCOORD.xy + vec2(time_step));
+    }
 
     // --- 3. Refraction / UV Distortion ---
     vec2 refracted_uv = uv;
@@ -49,8 +54,10 @@ void fragment() {
     // --- 5. Applying Dither & Wave Highlights ---
     // We multiply the noise additions by 'a' so the static only appears
     // ON the text, rather than filling the empty space of the UI container.
-    tex_color.rgb += (noise_val - 0.5) * dither_intensity * a;
-    tex_color.rgb += wave_band * noise_val * 0.35 * a;
+    if (!visual_safety_photosensitivity) {
+        tex_color.rgb += (noise_val - 0.5) * dither_intensity * a;
+        tex_color.rgb += wave_band * noise_val * 0.35 * a;
+    }
 
     // --- 6. Sequence Fade ---
     // Uses the Tween progress to fade the sequence in and out gracefully

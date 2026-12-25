@@ -135,6 +135,10 @@ func _ready() -> void:
 	jet_mesh.layers = CollisionLayers.RENDER_MASK_VOLUMETRICS
 	Utilities.safe_connect(screen_notifier.screen_entered, _on_screen_entered)
 	Utilities.safe_connect(screen_notifier.screen_exited, _on_screen_exited)
+	if not Engine.is_editor_hint() and is_instance_valid(Events):
+		Utilities.safe_connect(
+			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+		)
 
 	_setup_hazard_volume()
 	_sync_bounds()
@@ -159,6 +163,12 @@ func _exit_tree() -> void:
 	if is_instance_valid(_damage_timer):
 		_damage_timer.stop()
 	_overlapping_targets.clear()
+	if (
+		not Engine.is_editor_hint()
+		and is_instance_valid(Events)
+		and Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled)
+	):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 
 
 ## Transitions fire jet pressure in range [0.0, 1.0] over [param transition_time] seconds.
@@ -288,11 +298,21 @@ func _apply_pressure_state(value: float) -> void:
 	# shortcut: mesh scale drives length, move to vertex shader if children attach to jet_mesh
 	jet_mesh.scale = Vector3(effective_radius, target_half_len, effective_radius)
 	jet_mesh.position = Vector3(0.0, -target_half_len, 0.0)
-	jet_light.light_energy = value * MAX_LIGHT_ENERGY
+	var raw_energy: float = value * MAX_LIGHT_ENERGY
+	jet_light.light_energy = (
+		VisualSafetyManager.clamp_flash_energy(raw_energy)
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else raw_energy
+	)
 	jet_light.omni_range = maxf(4.0, jet_length * 0.85)
 
 	_update_visibility()
 	_update_hazard_state()
+
+
+## Re-applies clamped light energy immediately when photosensitivity mode toggles live.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	_apply_pressure_state(_pressure)
 
 
 ## Toggles [member Node3D.visible] on mesh and light from screen state and cutoff threshold.
