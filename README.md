@@ -98,6 +98,7 @@ If you started in `stubs` mode and want to restore tracked Git LFS pointers befo
 
 BellaSDK is organized by gameplay and engine domain so scenes, scripts, prefabs, and tools stay decoupled and easy to navigate.
 
+- Start building levels with the **[Creator Level-Building Quickstart](docs/guides/level_building_quickstart.md)** and the **[Molotok Shortcut Reference](docs/guides/molotok_shortcuts.md)**.
 - Browse the published **[BellaSDK API Reference](https://neo-dannydetour.github.io/BellaSDK/)** for autoload singletons, core/gameplay classes, and first-party editor addons.
 - Read the full **[Directory Structure & Domain Architecture Guide](docs/DIRECTORY_STRUCTURE.md)** for the complete folder map and subsystem responsibilities.
 - Key top-level directories:
@@ -105,7 +106,7 @@ BellaSDK is organized by gameplay and engine domain so scenes, scripts, prefabs,
   - `player/`, `weapons/`, `interactables/`, `triggers/` — FPS controller, ballistics, doors, switches, and gameplay mechanics
   - `enemies/`, `npcs/` — Combat AI, drones, turrets, and animated character actors
   - `levels/`, `prefabs/`, `props/`, `environment/`, `world/` — Playable scenes, 1m-grid modular kit pieces, lighting, weather, and chunk streaming
-  - `addons/`, `tools/`, `test/` — In-editor plugins, asset/lint automation scripts, and GUT unit tests
+  - `addons/`, `tools/`, `test/` — In-editor plugins ([Molotok](addons/molotok/README.md), [DeTour Event Sequencer](addons/detour_event_sequencer/README.md)), asset/lint automation scripts, and GUT unit tests
 
 ---
 
