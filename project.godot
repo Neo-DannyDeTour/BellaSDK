@@ -124,7 +124,7 @@ project/assembly_name="FPS_Test"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/SunshineClouds2/plugin.cfg", "res://addons/detour_event_sequencer/plugin.cfg", "res://addons/godot_arkit/plugin.cfg", "res://addons/renderdoc_launcher/plugin.cfg", "res://addons/molotok/plugin.cfg")
+enabled=PackedStringArray("res://addons/SunshineClouds2/plugin.cfg", "res://addons/detour_event_sequencer/plugin.cfg", "res://addons/molotok/plugin.cfg")
 
 [filesystem]
 

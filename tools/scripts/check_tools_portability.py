@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Verify that source files under tools/ contain no hardcoded author/machine paths.
+"""Verify that source files under tools/, addons/, and levels/ contain no hardcoded author/machine paths.
 
-Scans text files under ``tools/`` (or explicitly supplied file paths) for
-machine-specific home-directory, macOS user-directory, and Desktop paths.
-Exits with code 0 when clean and code 1 when violations are found.
+Scans text files under ``tools/``, ``addons/``, and ``levels/`` (or explicitly
+supplied file paths) for machine-specific home-directory, macOS user-directory,
+and Desktop paths. Exits with code 0 when clean and code 1 when violations are
+found.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("macOS user path", re.compile("/" + "Users/")),
     ("Desktop path", re.compile("~" + "/Desktop")),
 )
+
+DEFAULT_SCAN_DIRS: tuple[str, ...] = ("tools", "addons", "levels")
 
 ALLOWLIST_COMMENT = "portability: ignore"
 
@@ -49,8 +52,11 @@ BINARY_EXTENSIONS = frozenset({
     ".obj",
     ".wav",
     ".ogg",
+    ".ogv",
     ".mp3",
     ".mp4",
+    ".tga",
+    ".exr",
     ".zip",
     ".tar",
     ".gz",
@@ -122,25 +128,32 @@ def scan_file(path: Path, repo_root: Path) -> list[Violation]:
 
 
 def iter_tool_files(repo_root: Path) -> list[Path]:
-    """Return all non-excluded files under tools/."""
-    tools_dir = repo_root / "tools"
-    if not tools_dir.is_dir():
-        return []
+    """Return all non-excluded files under DEFAULT_SCAN_DIRS (tools/, addons/, levels/)."""
     files: list[Path] = []
-    for path in sorted(tools_dir.rglob("*")):
-        if path.is_file() and not _is_excluded(path, repo_root):
-            files.append(path)
+    for rel_dir in DEFAULT_SCAN_DIRS:
+        scan_dir = repo_root / rel_dir
+        if not scan_dir.is_dir():
+            continue
+        for path in sorted(scan_dir.rglob("*")):
+            if path.is_file() and not _is_excluded(path, repo_root):
+                files.append(path)
     return files
 
 
 def main(argv: list[str] | None = None) -> int:
+    scan_dirs_display = ", ".join(f"{d}/" for d in DEFAULT_SCAN_DIRS)
     parser = argparse.ArgumentParser(
-        description="Check files under tools/ for hardcoded machine-specific paths."
+        description=(
+            f"Check files under {scan_dirs_display} for hardcoded machine-specific paths."
+        )
     )
     parser.add_argument(
         "paths",
         nargs="*",
-        help="Optional specific files to scan (defaults to scanning all of tools/).",
+        help=(
+            f"Optional specific files or directories to scan "
+            f"(defaults to scanning {scan_dirs_display})."
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -161,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if all_violations:
         print(
-            f"ERROR: Found {len(all_violations)} hardcoded author/machine path(s) under tools/:",
+            f"ERROR: Found {len(all_violations)} hardcoded author/machine path(s):",
             file=sys.stderr,
         )
         for v in all_violations:
@@ -171,13 +184,17 @@ def main(argv: list[str] | None = None) -> int:
                 rel = v.path
             print(f"  {rel}:{v.line}: [{v.label}] {v.snippet}", file=sys.stderr)
         print(
-            "\nUse tools/blender/common/paths.py (REPO_ROOT, resolve_output_dir, "
-            "resolve_ref_path, BELLASDK_ROOT, BELLASDK_REFS_DIR) or CLI flags instead.",
+            "\nUse res:// paths in Godot scenes/resources or "
+            "tools/blender/common/paths.py (REPO_ROOT, resolve_output_dir, "
+            "resolve_ref_path, BELLASDK_ROOT, BELLASDK_REFS_DIR) / CLI flags instead.",
             file=sys.stderr,
         )
         return 1
 
-    print(f"OK: Scanned {len(targets)} target(s) under tools/; no hardcoded author paths found.")
+    print(
+        f"OK: Scanned {len(targets)} target(s) across {scan_dirs_display}; "
+        "no hardcoded author paths found."
+    )
     return 0
 
 

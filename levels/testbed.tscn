@@ -1814,7 +1814,7 @@ size = Vector2(5, 3)
 size = Vector3(5, 3.1069336, 0.5)
 
 [sub_resource type="VideoStreamTheora" id="VideoStreamTheora_rq74f"]
-file = "/home/dkd/Documents/BellaSDK/assets/videos/imp_attack.ogv"
+file = "res://assets/videos/imp_attack.ogv"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_wb3wn"]
 render_priority = 0
