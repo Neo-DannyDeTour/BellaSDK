@@ -2,6 +2,7 @@
 extends GutTest
 
 const EventsScript: GDScript = preload("res://core/events.gd")
+const SUBTITLE_LAYER_SCENE: PackedScene = preload("res://ui/SubtitleLayer.tscn")
 
 ## Cached reference to the target event bus instance under test.
 var _events_instance: EventsScript
@@ -162,3 +163,133 @@ func test_font_changed_preserves_current_font_scale_on_root_theme() -> void:
 	assert_eq(root_theme.get_font_size(&"normal_font_size", &"RichTextLabel"), roundi(16.0 * 1.5))
 
 	_events_instance.font_scale_changed.emit(1.0)
+
+
+## Verifies SubtitleLayer keeps player-chosen subtitle size when global font_scale_changed fires.
+func test_subtitle_layer_opts_out_of_global_font_scale() -> void:
+	var sub_layer: CanvasLayer = SUBTITLE_LAYER_SCENE.instantiate() as CanvasLayer
+	add_child_autofree(sub_layer)
+	var sub_label: RichTextLabel = sub_layer.get(&"subtitle_label") as RichTextLabel
+	assert_not_null(sub_label)
+
+	# Simulate boot font scale emission before player changes subtitle size.
+	_events_instance.font_scale_changed.emit(1.0)
+	sub_layer.call(&"_on_subtitle_size_changed", 34.0)
+	assert_eq(sub_label.get_theme_font_size(&"normal_font_size"), 34)
+
+	# Changing global font scale must not overwrite SubtitleLayer's custom font size.
+	_events_instance.font_scale_changed.emit(1.75)
+	assert_eq(
+		sub_label.get_theme_font_size(&"normal_font_size"),
+		34,
+		"SubtitleLayer.subtitle_label must retain player's chosen normal_font_size."
+	)
+	assert_eq(
+		sub_label.get_theme_font_size(&"bold_font_size"),
+		34,
+		"SubtitleLayer.subtitle_label must retain player's chosen bold_font_size."
+	)
+	assert_false(
+		sub_label.has_meta(_events_instance.BASE_FONT_SIZE_OVERRIDES_META),
+		"Opted-out subtitle_label must not cache base font-size overrides."
+	)
+
+	# Newly added opted-out subtree while font scale is active must also be skipped.
+	var late_sub: CanvasLayer = SUBTITLE_LAYER_SCENE.instantiate() as CanvasLayer
+	add_child_autofree(late_sub)
+	var late_label: RichTextLabel = late_sub.get(&"subtitle_label") as RichTextLabel
+	late_sub.call(&"_on_subtitle_size_changed", 28.0)
+	_events_instance.font_scale_changed.emit(2.0)
+	assert_eq(
+		late_label.get_theme_font_size(&"normal_font_size"),
+		28,
+		"Late SubtitleLayer must also remain unaffected by global font scaling."
+	)
+
+	_events_instance.font_scale_changed.emit(1.0)
+
+
+## Verifies refresh_control_base_font_sizes updates cached base sizes after runtime changes.
+func test_refresh_control_base_font_sizes_updates_runtime_baseline() -> void:
+	var label: Label = Label.new()
+	label.add_theme_font_size_override(&"font_size", 20)
+	add_child_autofree(label)
+
+	_events_instance.font_scale_changed.emit(1.5)
+	assert_eq(label.get_theme_font_size(&"font_size"), 30)
+
+	# Simulate runtime font-size change to 28 and refresh cached baseline.
+	label.add_theme_font_size_override(&"font_size", 28)
+	_events_instance.refresh_control_base_font_sizes(label, true)
+	assert_eq(
+		label.get_theme_font_size(&"font_size"),
+		42,
+		"refresh_control_base_font_sizes should immediately scale from updated baseline."
+	)
+
+	_events_instance.font_scale_changed.emit(2.0)
+	assert_eq(
+		label.get_theme_font_size(&"font_size"),
+		56,
+		"Subsequent font_scale_changed must scale from refreshed baseline (28 -> 56)."
+	)
+
+	_events_instance.font_scale_changed.emit(1.0)
+	assert_eq(label.get_theme_font_size(&"font_size"), 28)
+
+
+## Verifies controls with a local Control.theme scale accurately without compounding.
+func test_local_control_theme_scales_without_compounding() -> void:
+	var local_theme: Theme = Theme.new()
+	local_theme.default_font_size = 20
+	local_theme.set_font_size(&"font_size", &"Label", 24)
+	local_theme.set_font_size(&"normal_font_size", &"RichTextLabel", 18)
+
+	var panel: VBoxContainer = VBoxContainer.new()
+	panel.theme = local_theme
+	var lbl: Label = Label.new()
+	panel.add_child(lbl)
+	add_child_autofree(panel)
+
+	_events_instance.font_scale_changed.emit(1.5)
+	assert_eq(local_theme.default_font_size, 30)
+	assert_eq(local_theme.get_font_size(&"font_size", &"Label"), 36)
+	assert_eq(local_theme.get_font_size(&"normal_font_size", &"RichTextLabel"), 27)
+
+	# Repeated emission at the same scale must not compound sizes.
+	_events_instance.font_scale_changed.emit(1.5)
+	assert_eq(local_theme.default_font_size, 30, "Repeated scaling must not compound default size.")
+	assert_eq(
+		local_theme.get_font_size(&"font_size", &"Label"),
+		36,
+		"Repeated scaling must not compound Label size."
+	)
+	assert_eq(
+		local_theme.get_font_size(&"normal_font_size", &"RichTextLabel"),
+		27,
+		"Repeated scaling must not compound RichTextLabel size."
+	)
+
+	# Changing scale factor must scale from cached original baseline.
+	_events_instance.font_scale_changed.emit(2.0)
+	assert_eq(local_theme.default_font_size, 40)
+	assert_eq(local_theme.get_font_size(&"font_size", &"Label"), 48)
+	assert_eq(local_theme.get_font_size(&"normal_font_size", &"RichTextLabel"), 36)
+
+	# Newly added control with its own local theme must scale immediately via node_added.
+	var late_theme: Theme = Theme.new()
+	late_theme.default_font_size = 16
+	late_theme.set_font_size(&"font_size", &"Button", 22)
+	var late_ctrl: Control = Control.new()
+	late_ctrl.theme = late_theme
+	add_child_autofree(late_ctrl)
+	assert_eq(late_theme.default_font_size, 32)
+	assert_eq(late_theme.get_font_size(&"font_size", &"Button"), 44)
+
+	# Restoring to 1.0 must return local themes to their exact original sizes.
+	_events_instance.font_scale_changed.emit(1.0)
+	assert_eq(local_theme.default_font_size, 20)
+	assert_eq(local_theme.get_font_size(&"font_size", &"Label"), 24)
+	assert_eq(local_theme.get_font_size(&"normal_font_size", &"RichTextLabel"), 18)
+	assert_eq(late_theme.default_font_size, 16)
+	assert_eq(late_theme.get_font_size(&"font_size", &"Button"), 22)
