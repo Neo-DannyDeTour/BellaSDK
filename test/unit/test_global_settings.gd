@@ -480,6 +480,93 @@ func test_runtime_consumers_react_to_setting_changed() -> void:
 	)
 
 
+## Verifies parse_display_cli_overrides handles --safe-display and -safe flags.
+func test_parse_display_cli_overrides_safe_mode() -> void:
+	for flag: String in ["--safe-display", "-safe"]:
+		var raw: Variant = GlobalSettings.parse_display_cli_overrides(PackedStringArray([flag]))
+		assert_true(raw is Dictionary, "Parsed overrides must be a Dictionary.")
+		var parsed: Dictionary = raw as Dictionary
+		assert_eq(
+			int(parsed.get("display_mode", -1)),
+			DisplayServer.WINDOW_MODE_WINDOWED,
+			flag + " must force windowed display mode."
+		)
+		assert_eq(int(parsed.get("screen_index", -1)), 0, flag + " must force Monitor 1.")
+		assert_eq(int(parsed.get("resolution_x", -1)), 1280, flag + " must force 1280 width.")
+		assert_eq(int(parsed.get("resolution_y", -1)), 720, flag + " must force 720 height.")
+		assert_almost_eq(
+			float(parsed.get("ui_scale", 0.0)), 1.0, 0.001, flag + " must force 1.0 ui_scale."
+		)
+
+
+## Verifies parse_display_cli_overrides handles --windowed, dimensions, --ui-scale, and clamping.
+func test_parse_display_cli_overrides_custom_flags() -> void:
+	var parsed: Dictionary = GlobalSettings.parse_display_cli_overrides(
+		PackedStringArray(["--windowed", "-w", "1600", "--height=900", "--ui-scale=3.2"])
+	)
+	assert_eq(
+		int(parsed.get("display_mode", -1)),
+		DisplayServer.WINDOW_MODE_WINDOWED,
+		"--windowed must set WINDOW_MODE_WINDOWED."
+	)
+	assert_eq(int(parsed.get("resolution_x", -1)), 1600, "-w must set resolution_x.")
+	assert_eq(int(parsed.get("resolution_y", -1)), 900, "--height= must set resolution_y.")
+	assert_almost_eq(
+		float(parsed.get("ui_scale", 0.0)), 2.5, 0.001, "--ui-scale must clamp values above 2.5."
+	)
+
+	var invalid: Dictionary = GlobalSettings.parse_display_cli_overrides(
+		PackedStringArray(["-windowed", "--width", "-10", "-h", "abc", "--ui-scale", "0.1"])
+	)
+	assert_eq(
+		int(invalid.get("display_mode", -1)),
+		DisplayServer.WINDOW_MODE_WINDOWED,
+		"-windowed must set WINDOW_MODE_WINDOWED."
+	)
+	assert_false(invalid.has("resolution_x"), "Negative width must be ignored.")
+	assert_false(invalid.has("resolution_y"), "Non-integer height must be ignored.")
+	assert_almost_eq(
+		float(invalid.get("ui_scale", 0.0)), 0.5, 0.001, "--ui-scale must clamp values below 0.5."
+	)
+
+
+## Verifies resolve_boot_display_settings honors CLI overrides without mutating saved ConfigFile.
+func test_resolve_boot_display_settings_preserves_saved_config() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value("Settings", "display_mode", DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+	cfg.set_value("Settings", "display_mode_user_set", true)
+	cfg.set_value("Settings", "screen_index", 2)
+	cfg.set_value("Settings", "resolution_x", 2560)
+	cfg.set_value("Settings", "resolution_y", 1440)
+	cfg.set_value("Settings", "resolution_user_set", true)
+	cfg.set_value("Settings", "ui_scale", 2.5)
+	cfg.set_value("Audio", "Master", 75.0)
+	settings.set("config", cfg)
+
+	var raw_boot: Variant = settings.call(
+		"resolve_boot_display_settings", PackedStringArray(["--safe-display"])
+	)
+	assert_true(raw_boot is Dictionary)
+	var boot_display: Dictionary = raw_boot as Dictionary
+	assert_eq(int(boot_display.get("display_mode", -1)), DisplayServer.WINDOW_MODE_WINDOWED)
+	assert_eq(int(boot_display.get("screen_index", -1)), 0)
+	assert_eq(int(boot_display.get("resolution_x", -1)), 1280)
+	assert_eq(int(boot_display.get("resolution_y", -1)), 720)
+	assert_almost_eq(float(boot_display.get("ui_scale", 0.0)), 1.0, 0.001)
+
+	assert_eq(
+		int(cfg.get_value("Settings", "display_mode")),
+		DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN,
+		"Persisted display_mode must remain untouched by CLI boot override."
+	)
+	assert_almost_eq(
+		float(cfg.get_value("Audio", "Master")),
+		75.0,
+		0.001,
+		"Unrelated persisted settings must remain untouched by CLI boot override."
+	)
+
+
 ## Verifies _apply_boot_settings emits Events.font_scale_changed with saved Settings/font_scale.
 func test_apply_boot_settings_restores_saved_font_scale() -> void:
 	var cfg: ConfigFile = ConfigFile.new()

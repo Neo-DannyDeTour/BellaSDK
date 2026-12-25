@@ -33,6 +33,13 @@ enum TransitionState {
 ## Fallback main menu scene path used by the inline error recovery prompt.
 const MAIN_MENU_SCENE_PATH: String = "res://ui/main_menu.tscn"
 
+## Entry and menu scene paths where the global escape fallback overlay must not trigger.
+const ESCAPE_GUARD_EXEMPT_SCENES: PackedStringArray = [
+	"res://ui/main_menu.tscn",
+	"res://ui/start_screen.tscn",
+	"res://ui/splash_screen.tscn",
+]
+
 ## Default player-facing message shown when a scene cannot be loaded.
 const DEFAULT_ERROR_MESSAGE: String = (
 	"We couldn't open that area right now. " + "Please try again or return to the main menu."
@@ -49,6 +56,18 @@ var _error_overlay: Control = null
 
 ## Label displaying the player-facing error message inside the recovery overlay.
 var _error_message_label: Label = null
+
+## Global escape fallback overlay displayed for non-player scenes without a pause menu.
+var _escape_overlay: Control = null
+
+## Resume button inside the global escape fallback overlay.
+var _escape_resume_button: Button = null
+
+## Tracks whether the scene tree was already paused before opening the escape overlay.
+var _escape_previous_paused: bool = false
+
+## Tracks the mouse mode active before opening the escape overlay so Resume restores it.
+var _escape_previous_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
 
 ## Active tween managing overlay alpha fades.
 var _fade_tween: Tween = null
@@ -85,6 +104,169 @@ func dismiss_error_overlay() -> void:
 		_rect.color.a = 0.0
 		_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_state = TransitionState.IDLE
+
+
+## Returns true when the global escape fallback overlay is currently visible.
+func is_escape_overlay_visible() -> bool:
+	return is_instance_valid(_escape_overlay) and _escape_overlay.visible
+
+
+## Catches unhandled ui_cancel events in non-player scenes to provide a safe exit to the main menu.
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"ui_cancel"):
+		return
+
+	if is_escape_overlay_visible():
+		dismiss_escape_overlay()
+		var viewport: Viewport = get_viewport()
+		if is_instance_valid(viewport):
+			viewport.set_input_as_handled()
+		return
+
+	if not can_trigger_escape_guard():
+		return
+
+	show_escape_overlay()
+	var viewport: Viewport = get_viewport()
+	if is_instance_valid(viewport):
+		viewport.set_input_as_handled()
+
+
+## Returns true when the active scene is eligible for the global escape fallback overlay.
+func can_trigger_escape_guard() -> bool:
+	if _state != TransitionState.IDLE:
+		return false
+	if LoadingScreen.is_transition_active:
+		return false
+	var console_layer: CanvasLayer = get_node_or_null("/root/InGameConsole") as CanvasLayer
+	if is_instance_valid(console_layer) and console_layer.visible:
+		return false
+	if is_instance_valid(ChapterScreen.active_instance):
+		return false
+
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree):
+		return false
+	var current_scene: Node = tree.current_scene
+	if not is_instance_valid(current_scene):
+		return false
+	if current_scene is MainMenu:
+		return false
+	var scene_path: String = current_scene.scene_file_path
+	if ESCAPE_GUARD_EXEMPT_SCENES.has(scene_path):
+		return false
+	if _scene_has_system_menu_controller(current_scene):
+		return false
+	return true
+
+
+## Displays the global escape fallback overlay, pausing the tree and restoring the cursor.
+func show_escape_overlay() -> void:
+	if is_escape_overlay_visible():
+		return
+	var tree: SceneTree = get_tree()
+	_escape_previous_paused = tree.paused if is_instance_valid(tree) else false
+	_escape_previous_mouse_mode = Input.mouse_mode
+	_ensure_escape_overlay()
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	if is_instance_valid(tree):
+		tree.paused = true
+	if is_instance_valid(_escape_overlay):
+		_escape_overlay.visible = true
+	if is_instance_valid(_escape_resume_button):
+		_escape_resume_button.grab_focus()
+
+
+## Hides the global escape fallback overlay and restores prior pause and cursor states.
+func dismiss_escape_overlay(restore_state: bool = true) -> void:
+	var was_visible: bool = is_escape_overlay_visible()
+	if is_instance_valid(_escape_overlay):
+		_escape_overlay.visible = false
+	if not was_visible or not restore_state:
+		return
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		tree.paused = _escape_previous_paused
+	Input.set_mouse_mode(_escape_previous_mouse_mode)
+
+
+## Recursively checks whether [param root_node] owns an active [SystemMenuController].
+func _scene_has_system_menu_controller(root_node: Node) -> bool:
+	if root_node is SystemMenuController:
+		return true
+	for child: Node in root_node.get_children():
+		if _scene_has_system_menu_controller(child):
+			return true
+	return false
+
+
+## Lazily builds the global escape fallback overlay with Resume and Return to Main Menu controls.
+func _ensure_escape_overlay() -> void:
+	if is_instance_valid(_escape_overlay):
+		return
+
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.name = "EscapeFallbackOverlay"
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.05, 0.05, 0.07, 0.78)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	backdrop.visible = false
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(360.0, 0.0)
+	center.add_child(panel)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	panel.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	var title_label: Label = Label.new()
+	title_label.name = "EscapeTitleLabel"
+	title_label.text = "Paused"
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title_label)
+
+	var resume_button: Button = Button.new()
+	resume_button.name = "ResumeButton"
+	resume_button.text = "Resume"
+	resume_button.pressed.connect(_on_escape_resume_pressed)
+	vbox.add_child(resume_button)
+	_escape_resume_button = resume_button
+
+	var menu_button: Button = Button.new()
+	menu_button.name = "ReturnToMenuButton"
+	menu_button.text = "Return to Main Menu"
+	menu_button.pressed.connect(_on_escape_return_to_menu_pressed)
+	vbox.add_child(menu_button)
+
+	add_child(backdrop)
+	_escape_overlay = backdrop
+
+
+## Resumes the current scene from the global escape fallback overlay.
+func _on_escape_resume_pressed() -> void:
+	dismiss_escape_overlay(true)
+
+
+## Exits the current scene back to the main menu from the global escape fallback overlay.
+func _on_escape_return_to_menu_pressed() -> void:
+	dismiss_escape_overlay(false)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		tree.paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	change_scene_to_file(MAIN_MENU_SCENE_PATH, 0.3)
 
 
 ## Frame polling checking background loading status at 60 FPS.
@@ -213,6 +395,11 @@ func change_scene_to_file(target_path: String, fade_duration: float = 0.4) -> vo
 
 	if is_instance_valid(_error_overlay):
 		_error_overlay.visible = false
+	if is_escape_overlay_visible():
+		dismiss_escape_overlay(false)
+		var tree: SceneTree = get_tree()
+		if is_instance_valid(tree):
+			tree.paused = false
 
 	print("[SceneTransition] Starting scene transition to: ", target_path)
 	_state = TransitionState.FADING_OUT

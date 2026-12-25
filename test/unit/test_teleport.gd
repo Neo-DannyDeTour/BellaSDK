@@ -106,3 +106,89 @@ func test_no_portal_sound_assigned() -> void:
 		Vector3(10.0, 20.0, 30.0),
 		"Player should still be teleported even if portal_sound is missing."
 	)
+
+
+## Verifies mutually linked Teleport portals suppress immediate ping-pong and re-enable on exit.
+func test_mutually_linked_portals_suppress_retrigger_until_exit() -> void:
+	var portal_a: Teleport = Teleport.new()
+	portal_a.name = "PortalA"
+	var sound_a: AudioStreamPlayer = AudioStreamPlayer.new()
+	sound_a.stream = AudioStreamWAV.new()
+	portal_a.add_child(sound_a)
+	portal_a.portal_sound = sound_a
+	add_child_autoqfree(portal_a)
+	portal_a.global_position = Vector3(0.0, 0.0, 0.0)
+
+	var portal_b: Teleport = Teleport.new()
+	portal_b.name = "PortalB"
+	var sound_b: AudioStreamPlayer = AudioStreamPlayer.new()
+	sound_b.stream = AudioStreamWAV.new()
+	portal_b.add_child(sound_b)
+	portal_b.portal_sound = sound_b
+	add_child_autoqfree(portal_b)
+	portal_b.global_position = Vector3(25.0, 0.0, 0.0)
+
+	portal_a.connect_portal = portal_b
+	portal_b.connect_portal = portal_a
+
+	# Enter portal A -> lands at portal B
+	portal_a._on_body_entered(_player)
+	assert_eq(
+		_player.global_position,
+		portal_b.global_position,
+		"Entering portal A must move player to portal B."
+	)
+
+	# Immediate overlap entry on portal B must be suppressed (no ping-pong back to portal A)
+	portal_b._on_body_entered(_player)
+	assert_eq(
+		_player.global_position,
+		portal_b.global_position,
+		"Portal B must suppress immediate re-trigger so player does not loop back to portal A."
+	)
+	assert_false(
+		portal_b.portal_sound.playing, "Suppressed destination portal must not play teleport sound."
+	)
+
+	# Exiting portal B clears suppression, allowing subsequent return travel to portal A
+	portal_b._on_body_exited(_player)
+	portal_b._on_body_entered(_player)
+	assert_eq(
+		_player.global_position,
+		portal_a.global_position,
+		"Re-entering portal B after exiting must teleport player back to portal A."
+	)
+
+
+## Verifies destination portal suppression also expires automatically after cooldown.
+func test_mutually_linked_portal_suppression_clears_after_cooldown() -> void:
+	var portal_a: Teleport = Teleport.new()
+	add_child_autoqfree(portal_a)
+	portal_a.global_position = Vector3(0.0, 0.0, 0.0)
+
+	var portal_b: Teleport = Teleport.new()
+	add_child_autoqfree(portal_b)
+	portal_b.global_position = Vector3(15.0, 0.0, 0.0)
+
+	portal_a.connect_portal = portal_b
+	portal_b.connect_portal = portal_a
+
+	portal_a._on_body_entered(_player)
+	assert_eq(_player.global_position, portal_b.global_position)
+
+	# Re-suppress with a short test cooldown to verify timer expiry without slow test waits
+	portal_b.suppress_body_arrival(_player, 0.05)
+	portal_b._on_body_entered(_player)
+	assert_eq(
+		_player.global_position,
+		portal_b.global_position,
+		"Portal B must remain suppressed before cooldown elapses."
+	)
+
+	await wait_seconds(0.08)
+	portal_b._on_body_entered(_player)
+	assert_eq(
+		_player.global_position,
+		portal_a.global_position,
+		"Portal B must allow teleporting again after cooldown expires."
+	)
