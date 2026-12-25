@@ -117,3 +117,63 @@ func test_autocomplete_matches_argument_provider() -> void:
 	assert_eq(matches.size(), 1, "Should match single argument suggestion 'god'.")
 	if matches.size() > 0:
 		assert_eq(matches[0], "toggle god", "Autocomplete match should combine command and arg.")
+
+
+## Tests that cheat-flagged commands are registered unconditionally and gated at runtime.
+func test_runtime_sv_cheats_gating() -> void:
+	print("TestConsoleCommandRegistry: Testing runtime sv_cheats gating.")
+	var safe_cmd: ConsoleCommand = ConsoleCommand.new(
+		"echo", "Prints text.", Callable(self, "_dummy_handler"), Callable(), false
+	)
+	var cheat_cmd: ConsoleCommand = ConsoleCommand.new(
+		"noclip", "Toggles noclip.", Callable(self, "_dummy_handler"), Callable(), true
+	)
+	_registry.register_command(safe_cmd)
+	_registry.register_command(cheat_cmd)
+
+	assert_true(_registry.has_command("echo"), "Safe command should be registered.")
+	assert_true(_registry.has_command("noclip"), "Cheat command should be registered.")
+
+	_registry.set_cheats_enabled(false)
+	assert_false(_registry.is_cheats_enabled(), "sv_cheats should be disabled.")
+	assert_true(
+		_registry.can_execute_command(safe_cmd), "Safe command should execute when sv_cheats is 0."
+	)
+	assert_false(
+		_registry.can_execute_command(cheat_cmd),
+		"Cheat command should be blocked when sv_cheats is 0."
+	)
+
+	_registry.set_cheats_enabled(true)
+	assert_true(_registry.is_cheats_enabled(), "sv_cheats should be enabled.")
+	assert_true(
+		_registry.can_execute_command(cheat_cmd),
+		"Cheat command should execute when sv_cheats is 1."
+	)
+
+
+## Tests case-insensitive substring search across command names and descriptions.
+func test_search_commands_by_name_and_description() -> void:
+	print("TestConsoleCommandRegistry: Testing search_commands.")
+	_registry.register_command(
+		ConsoleCommand.new("volume", "Adjusts audio bus levels.", Callable(self, "_dummy_handler"))
+	)
+	_registry.register_command(
+		ConsoleCommand.new("audio_mono", "Toggles mono output.", Callable(self, "_dummy_handler"))
+	)
+	_registry.register_command(
+		ConsoleCommand.new(
+			"noclip", "Toggles flight.", Callable(self, "_dummy_handler"), Callable(), true
+		)
+	)
+
+	var audio_matches: Array[ConsoleCommand] = _registry.search_commands("AUDIO")
+	assert_eq(audio_matches.size(), 2, "Should match both name and description containing 'audio'.")
+	var matched_names: Array[String] = []
+	for cmd: ConsoleCommand in audio_matches:
+		matched_names.append(cmd.name)
+	assert_true(matched_names.has("audio_mono"), "Should match command name.")
+	assert_true(matched_names.has("volume"), "Should match command description.")
+
+	var empty_matches: Array[ConsoleCommand] = _registry.search_commands("nonexistent_xyz")
+	assert_true(empty_matches.is_empty(), "Unmatched query should return empty array.")
