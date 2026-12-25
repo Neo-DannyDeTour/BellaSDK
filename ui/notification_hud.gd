@@ -98,9 +98,18 @@ func _exit_tree() -> void:
 	if Events.claw_target_updated.is_connected(_on_claw_target_updated):
 		Events.claw_target_updated.disconnect(_on_claw_target_updated)
 	var helper: Node = _resolve_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
-		if helper.is_connected(&"controller_family_changed", _on_controller_family_changed):
-			helper.disconnect(&"controller_family_changed", _on_controller_family_changed)
+	if (
+		is_instance_valid(helper)
+		and helper.has_signal(&"active_device_changed")
+		and helper.is_connected(&"active_device_changed", _on_active_device_changed)
+	):
+		helper.disconnect(&"active_device_changed", _on_active_device_changed)
+	if (
+		is_instance_valid(helper)
+		and helper.has_signal(&"controller_family_changed")
+		and helper.is_connected(&"controller_family_changed", _on_controller_family_changed)
+	):
+		helper.disconnect(&"controller_family_changed", _on_controller_family_changed)
 
 
 ## Interpolates prompt position across 2D viewport coordinates.
@@ -154,9 +163,18 @@ func _connect_signals() -> void:
 	if not Events.claw_target_updated.is_connected(_on_claw_target_updated):
 		Events.claw_target_updated.connect(_on_claw_target_updated)
 	var helper: Node = _resolve_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
-		if not helper.is_connected(&"controller_family_changed", _on_controller_family_changed):
-			helper.connect(&"controller_family_changed", _on_controller_family_changed)
+	if (
+		is_instance_valid(helper)
+		and helper.has_signal(&"active_device_changed")
+		and not helper.is_connected(&"active_device_changed", _on_active_device_changed)
+	):
+		helper.connect(&"active_device_changed", _on_active_device_changed)
+	if (
+		is_instance_valid(helper)
+		and helper.has_signal(&"controller_family_changed")
+		and not helper.is_connected(&"controller_family_changed", _on_controller_family_changed)
+	):
+		helper.connect(&"controller_family_changed", _on_controller_family_changed)
 
 
 ## Builds the wolf claw attack mark UI overlay with fire outline shader.
@@ -256,30 +274,41 @@ func _resolve_input_helper() -> Node:
 	return helper
 
 
+## Refreshes vault prompt icon when the active input device switches.
+func _on_active_device_changed(_device_type: int, _joypad_id: int) -> void:
+	_update_vault_key_icon()
+
+
 ## Refreshes the vault prompt icon when the connected controller family changes.
 func _on_controller_family_changed(_family: String) -> void:
 	_update_vault_key_icon()
 
 
-## Refreshes the vault icon texture matching the jump action.
+## Refreshes the vault icon texture matching the jump action for the active input device.
 func _update_vault_key_icon() -> void:
 	print("NotificationHUD: Updating vault keybind icon.")
 	if not is_instance_valid(vault_key_icon):
 		return
 
 	var helper: Node = _resolve_input_helper()
-
-	if not is_instance_valid(helper) or not InputMap.has_action("jump"):
+	if not is_instance_valid(helper) or not InputMap.has_action(&"jump"):
 		return
 
-	var events: Array[InputEvent] = InputMap.action_get_events("jump")
-	if events.is_empty():
-		return
+	var primary_ev: InputEvent = null
+	if helper.has_method(&"get_primary_action_event"):
+		var raw_ev: Variant = helper.call(&"get_primary_action_event", &"jump")
+		if raw_ev is InputEvent:
+			primary_ev = raw_ev as InputEvent
+	if primary_ev == null:
+		var events: Array[InputEvent] = InputMap.action_get_events(&"jump")
+		if events.is_empty():
+			return
+		primary_ev = events[0]
 
-	var raw_icon: Variant = helper.call("get_event_icon", events[0])
+	var raw_icon: Variant = helper.call(&"get_event_icon", primary_ev)
 	var icon_tex: Texture2D = raw_icon if raw_icon is Texture2D else null
+	vault_key_icon.texture = icon_tex
 	if is_instance_valid(icon_tex):
-		vault_key_icon.texture = icon_tex
 		vault_key_icon.custom_minimum_size = prompt_size
 
 

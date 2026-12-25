@@ -87,6 +87,7 @@ func describe_surroundings(origin_node: Node3D) -> void:
 
 	print("SpatialDescriber: Viewpoint Y: ", view_pos.y, ", Ground Y: ", ground_y)
 
+	var max_radius_sq: float = description_radius * description_radius
 	var query_groups: Array[StringName] = [&"interactables"]
 	var tree: SceneTree = get_tree() if is_inside_tree() else null
 	var filtered_targets: Array[Node3D] = AudioTargetScanner.collect_targets(
@@ -96,23 +97,23 @@ func describe_surroundings(origin_node: Node3D) -> void:
 		query_groups,
 		spatial_deduplication_threshold_sq,
 		_is_menu_or_diorama_node,
-		true
+		true,
+		view_pos,
+		max_radius_sq,
+		0.09,
+		camera
 	)
 
 	var valid_targets: Array[Dictionary] = []
-	var max_radius_sq: float = description_radius * description_radius
+	var origin_exclusions: Array[RID] = []
+	if not filtered_targets.is_empty():
+		_collect_collision_rids(origin_node, origin_exclusions)
 
 	for target_3d: Node3D in filtered_targets:
 		var target_pos: Vector3 = target_3d.global_position
 		var dist_sq: float = view_pos.distance_squared_to(target_pos)
 
-		if dist_sq > max_radius_sq or dist_sq < 0.09:
-			continue
-
-		if not camera.is_position_in_frustum(target_pos):
-			continue
-
-		if _is_occluded(space_state, view_pos, target_3d, origin_node):
+		if _is_occluded(space_state, view_pos, target_3d, origin_exclusions):
 			print("SpatialDescriber: Skipping '%s' (occluded)" % target_3d.name)
 			continue
 
@@ -408,7 +409,7 @@ func _is_occluded(
 	space_state: PhysicsDirectSpaceState3D,
 	view_pos: Vector3,
 	target_node: Node3D,
-	origin_node: Node3D
+	origin_exclusions: Array[RID]
 ) -> bool:
 	var target_base: Vector3 = target_node.global_position
 	var test_points: Array[Vector3] = [
@@ -418,8 +419,8 @@ func _is_occluded(
 	]
 
 	var exclusions: Array[RID] = []
+	exclusions.append_array(origin_exclusions)
 	_collect_collision_rids(target_node, exclusions)
-	_collect_collision_rids(origin_node, exclusions)
 
 	for point: Vector3 in test_points:
 		var result: Dictionary = Utilities.raycast_3d(

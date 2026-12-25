@@ -134,6 +134,9 @@ var _warmup_quad_mesh: QuadMesh = null
 ## Active tween fading out the visual root container at transition end.
 var _fade_tween: Tween = null
 
+## Newly instantiated target scene held until mounted under the root viewport.
+var _pending_scene: Node = null
+
 ## Inline recovery overlay displayed when a level fails to load or instantiate.
 var _recovery_overlay: Control = null
 
@@ -225,7 +228,7 @@ func _ready() -> void:
 		_on_single_animation_cycle_finished()
 
 
-## Cleans up allocated warmup resources and tweens when removed from the tree.
+## Cleans up allocated warmup resources, tweens, and unparented pending scenes on tree exit.
 func _exit_tree() -> void:
 	print("LoadingScreen: Cleaning up resources on tree exit.")
 	is_transition_active = false
@@ -233,6 +236,7 @@ func _exit_tree() -> void:
 		_fade_tween.kill()
 		_fade_tween = null
 	_cleanup_warmup_viewport()
+	_free_pending_scene()
 
 
 ## Monitors loading progress for SpriteFrames, levels, and coordinates pipeline.
@@ -498,6 +502,8 @@ func _compile_materials_budgeted() -> void:
 		_target_progress = 30.0 + (warmup_ratio * 15.0)
 
 		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 
 	print("LoadingScreen: Shader warmup completed. Freeing warmup viewport.")
 	_cleanup_warmup_viewport()
@@ -554,9 +560,32 @@ func _cleanup_warmup_viewport() -> void:
 		_warmup_viewport = null
 
 
+## Explicitly frees any unparented pending scene instance to prevent orphan leaks.
+func _free_pending_scene() -> void:
+	var pending: Node = _pending_scene
+	_pending_scene = null
+	if (
+		is_instance_valid(pending)
+		and not pending.is_inside_tree()
+		and pending.get_parent() == null
+		and not pending.is_queued_for_deletion()
+	):
+		pending.free()
+
+
 ## Retrieves the background-loaded [PackedScene] for [member level_scene_path].
 func _retrieve_loaded_scene() -> PackedScene:
 	return ResourceLoader.load_threaded_get(level_scene_path) as PackedScene
+
+
+## Collects non-autoload root children to evict during a scene transition.
+func _collect_scenes_to_evict(root: Window) -> Array[Node]:
+	var scenes_to_evict: Array[Node] = []
+	for child: Node in root.get_children():
+		if child == self or ProjectSettings.has_setting("autoload/" + child.name):
+			continue
+		scenes_to_evict.append(child)
+	return scenes_to_evict
 
 
 ## Finalizes scene switch with atomic instantiate-before-evict, PSO sweep, and SDFGI staging.
@@ -579,27 +608,30 @@ func _finalize_scene_transition() -> void:
 			"LoadingScreen: Failed to instantiate PackedScene: " + level_scene_path
 		)
 		return
+	_pending_scene = new_scene
 	_target_progress = 50.0
 
 	var root: Window = get_tree().root
-	var scenes_to_evict: Array[Node] = []
-	for child: Node in root.get_children():
-		if child == self or ProjectSettings.has_setting("autoload/" + child.name):
-			continue
-		scenes_to_evict.append(child)
+	var scenes_to_evict: Array[Node] = _collect_scenes_to_evict(root)
 
 	for old_node: Node in scenes_to_evict:
 		print("LoadingScreen: Evicting old scene from tree: ", old_node.name)
 		old_node.queue_free()
 
 	await get_tree().process_frame
+	if not is_inside_tree():
+		_free_pending_scene()
+		return
 	await get_tree().process_frame
 	if not is_inside_tree():
-		new_scene.queue_free()
+		_free_pending_scene()
 		return
 	_target_progress = 58.0
 
 	await get_tree().process_frame
+	if not is_inside_tree():
+		_free_pending_scene()
+		return
 
 	var world_env: WorldEnvironment = _find_world_environment(new_scene)
 	if is_instance_valid(world_env) and is_instance_valid(world_env.environment):
@@ -611,9 +643,15 @@ func _finalize_scene_transition() -> void:
 	_target_progress = 64.0
 
 	await get_tree().process_frame
+	if not is_inside_tree():
+		_free_pending_scene()
+		return
 
+	_pending_scene = null
 	root.add_child(new_scene)
-	get_tree().current_scene = new_scene
+	var tree: SceneTree = get_tree()
+	tree.current_scene = new_scene
+	tree.scene_changed.emit()
 	_target_progress = 70.0
 
 	var locomotion: Node = _get_player_locomotion(player_node)
@@ -623,10 +661,20 @@ func _finalize_scene_transition() -> void:
 		player_node.velocity = Vector3.ZERO
 
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	_target_progress = 78.0
 
 	if is_instance_valid(player_node):
@@ -636,12 +684,16 @@ func _finalize_scene_transition() -> void:
 	_target_progress = 82.0
 
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 
 	print("LoadingScreen: Synchronizing viewport pipeline with active user video settings.")
 	_reapply_active_video_settings()
 
 	for frame_idx: int in range(SETTLING_FRAMES):
 		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	_target_progress = 85.0
 
 	var cam_controller: Node = _get_camera_controller(player_node)
@@ -654,9 +706,13 @@ func _finalize_scene_transition() -> void:
 			var angle_deg: float = sweep_angles[sweep_idx]
 			player_node.rotation.y = original_rot + deg_to_rad(angle_deg)
 			await get_tree().process_frame
+			if not is_inside_tree():
+				return
 			_target_progress = 85.0 + (sweep_step * float(sweep_idx + 1))
 		player_node.rotation.y = original_rot
 		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	else:
 		_target_progress = 95.0
 
@@ -664,6 +720,8 @@ func _finalize_scene_transition() -> void:
 
 	while is_instance_valid(progress_bar) and progress_bar.value < 99.5:
 		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	if is_instance_valid(progress_bar):
 		progress_bar.value = 100.0
 
@@ -674,6 +732,8 @@ func _finalize_scene_transition() -> void:
 	_fade_tween = create_tween()
 	_fade_tween.tween_property(visual_root, "modulate:a", 0.0, 0.25)
 	await _fade_tween.finished
+	if not is_inside_tree():
+		return
 
 	if is_instance_valid(locomotion) and locomotion.has_method(&"set_physics_active"):
 		locomotion.call(&"set_physics_active", true)
@@ -752,6 +812,7 @@ func _abort_transition(user_reason: String, internal_detail: String = "") -> voi
 	if is_instance_valid(audio_player):
 		audio_player.stop()
 	_cleanup_warmup_viewport()
+	_free_pending_scene()
 	_is_transitioning_scene = false
 	is_transition_active = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)

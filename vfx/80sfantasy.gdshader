@@ -5,7 +5,7 @@ render_mode unshaded;
 
 // Screen texture sampler
 
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 
 
 // --- Aesthetic Controls ---

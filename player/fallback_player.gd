@@ -19,6 +19,9 @@ extends CharacterBody3D
 ## Mouse look sensitivity in radians per pixel.
 @export var mouse_sensitivity: float = 0.0025
 
+## Gamepad right-stick look sensitivity in radians per second at full deflection.
+@export var gamepad_look_sensitivity: float = 2.5
+
 ## Standing eye height offset for the head pivot in meters.
 @export var standing_head_height: float = 1.6
 
@@ -30,6 +33,9 @@ var _gravity: float = 9.8
 
 ## Current camera vertical pitch angle in radians.
 var _pitch: float = 0.0
+
+## Whether vertical camera look input is inverted.
+var invert_y: bool = false
 
 ## Head pivot node controlling vertical camera pitch.
 @onready var head: Node3D = get_node_or_null("Head") as Node3D
@@ -43,20 +49,75 @@ func _ready() -> void:
 	add_to_group(&"player")
 	var raw_gravity: Variant = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 	_gravity = float(raw_gravity) if (raw_gravity is float or raw_gravity is int) else 9.8
+	if is_instance_valid(GlobalSettings):
+		invert_y = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_CONTROLS,
+			SettingsSchema.KEY_INVERT_Y,
+			SettingsSchema.DEFAULT_INVERT_Y
+		)
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
 	if is_instance_valid(camera):
 		camera.current = true
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Disconnects settings listener when removed from the scene tree.
+func _exit_tree() -> void:
+	if (
+		is_instance_valid(GlobalSettings)
+		and GlobalSettings.setting_changed.is_connected(_on_setting_changed)
+	):
+		GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+
+
+## Syncs live vertical inversion preference changes from [GlobalSettings].
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if (
+		section == SettingsSchema.SECTION_CONTROLS
+		and key == SettingsSchema.KEY_INVERT_Y
+		and value is bool
+	):
+		invert_y = value as bool
+
+
+## Polls right-stick look axes each frame for controller camera rotation.
+func _process(delta: float) -> void:
+	var joypad_id: int = 0
+	var input_helper: Node = get_node_or_null("/root/InputHelper")
+	if is_instance_valid(input_helper) and input_helper.has_method(&"get_active_joypad_id"):
+		joypad_id = int(input_helper.call(&"get_active_joypad_id"))
+	apply_stick_look(CameraController.poll_right_stick(joypad_id), delta)
+
+
+## Applies right-stick look rotation using radial deadzone and nonlinear response curve.
+func apply_stick_look(raw_stick: Vector2, delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var curved: Vector2 = CameraController.evaluate_stick_vector(raw_stick)
+	if curved.is_zero_approx():
+		return
+	var step_rad: float = gamepad_look_sensitivity * delta
+	_apply_look_radians(curved.x * step_rad, curved.y * step_rad)
+
+
+## Applies yaw and clamped pitch deltas in radians honoring [member invert_y].
+func _apply_look_radians(yaw_rad: float, pitch_rad: float) -> void:
+	var y_multiplier: float = -1.0 if invert_y else 1.0
+	rotate_y(-yaw_rad)
+	_pitch = clampf(_pitch - (pitch_rad * y_multiplier), -1.45, 1.45)
+	if is_instance_valid(head):
+		head.rotation.x = _pitch
+
+
 ## Handles mouse look rotation and cursor capture toggling.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion: InputEventMouseMotion = event as InputEventMouseMotion
-		rotate_y(-motion.relative.x * mouse_sensitivity)
-		_pitch = clampf(_pitch - motion.relative.y * mouse_sensitivity, -1.45, 1.45)
-		if is_instance_valid(head):
-			head.rotation.x = _pitch
+		_apply_look_radians(
+			motion.relative.x * mouse_sensitivity, motion.relative.y * mouse_sensitivity
+		)
 	elif event is InputEventMouseButton:
 		var button: InputEventMouseButton = event as InputEventMouseButton
 		if (
