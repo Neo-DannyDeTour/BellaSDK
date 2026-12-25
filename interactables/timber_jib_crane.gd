@@ -1135,17 +1135,9 @@ func _configure_jib_prompt_text() -> void:
 	if not is_instance_valid(_jib_prompt_label):
 		return
 	var key_str: String = "E"
-	var events: Array[InputEvent] = InputMap.action_get_events(&"interact")
-	for ev: InputEvent in events:
-		if ev is InputEventKey:
-			var key_ev: InputEventKey = ev as InputEventKey
-			var code: Key = (
-				key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
-			)
-			var label: String = OS.get_keycode_string(code)
-			if not label.is_empty():
-				key_str = label.to_upper()
-				break
+	var input_helper: Node = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
+	if is_instance_valid(input_helper) and input_helper.has_method(&"get_action_key_label"):
+		key_str = str(input_helper.call(&"get_action_key_label", &"interact", "E")).to_upper()
 	_jib_prompt_label.text = tr("[%s] GRAB CRANE") % key_str
 
 

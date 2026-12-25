@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_verify_project_settings(errors)
 	_verify_core_scripts_parse(errors)
 	_verify_testbed_loader(errors)
+	_verify_main_menu_scene(errors)
 
 	var starter_packed: PackedScene = load("res://levels/sdk_starter.tscn") as PackedScene
 	if starter_packed == null:
@@ -120,11 +121,11 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	if linux_driver == "wayland":
 		errors.append("Hardcoded display_server/driver.linuxbsd='wayland' must be removed.")
 
-	for forbidden_autoload: String in ["HumanizerAPI"]:
+	for forbidden_autoload: String in ["HumanizerAPI", "ARKitSingleton"]:
 		if ProjectSettings.has_setting("autoload/" + forbidden_autoload):
 			errors.append(
 				(
-					"Gitignored autoload '%s' must not be required in project.godot."
+					"Autoload '%s' must not be globally registered in project.godot."
 					% forbidden_autoload
 				)
 			)
@@ -184,7 +185,45 @@ func _verify_testbed_loader(errors: PackedStringArray) -> void:
 	if resolved != "res://levels/sdk_starter.tscn":
 		errors.append("Expected sdk_starter launch path, got: " + resolved)
 
+	var release_path: String = String(loader_node.call(&"resolve_boot_scene_path", false))
+	if release_path != "res://ui/main_menu.tscn":
+		errors.append("Expected release boot path res://ui/main_menu.tscn, got: " + release_path)
+
 	loader_node.free()
+
+
+## Verifies ui/main_menu.tscn has no gitignored texture dependencies and instantiates cleanly.
+func _verify_main_menu_scene(errors: PackedStringArray) -> void:
+	var menu_path: String = "res://ui/main_menu.tscn"
+	var deps: PackedStringArray = ResourceLoader.get_dependencies(menu_path)
+	for dep: String in deps:
+		if dep.contains("Key_art.PNG") or dep.contains("MainMenuPlate.png"):
+			errors.append("ui/main_menu.tscn must not hard-reference gitignored texture: " + dep)
+
+	var menu_packed: PackedScene = load(menu_path) as PackedScene
+	if menu_packed == null:
+		errors.append("Failed to load res://ui/main_menu.tscn.")
+		return
+
+	var menu_node: Node = menu_packed.instantiate()
+	if menu_node == null:
+		errors.append("Failed to instantiate res://ui/main_menu.tscn.")
+		return
+
+	var bg_panel: Panel = menu_node.get_node_or_null("Background") as Panel
+	if bg_panel == null:
+		errors.append("ui/main_menu.tscn is missing Background Panel.")
+	elif bg_panel.get_theme_stylebox(&"panel") == null:
+		errors.append("ui/main_menu.tscn Background Panel is missing a fallback stylebox.")
+
+	var plate: TextureRect = (
+		menu_node.get_node_or_null("PlateCenterContainer/MarginContainer/PlateContainer/MetalPlate")
+		as TextureRect
+	)
+	if plate == null:
+		errors.append("ui/main_menu.tscn is missing MetalPlate TextureRect.")
+
+	menu_node.free()
 
 
 ## Verifies levels/sdk_starter.tscn mounted Player, UI, IndustrialDoor, and lighting.
@@ -211,9 +250,38 @@ func _verify_starter_scene(errors: PackedStringArray) -> void:
 	if door_script == null or door_script.resource_path != "res://interactables/industrial_door.gd":
 		errors.append("sdk_starter.tscn is missing IndustrialDoor.")
 	else:
-		door_node.call(&"interact", player_node as Node3D)
-		if not bool(door_node.get(&"is_open")):
-			errors.append("IndustrialDoor failed to toggle open on interact().")
+		var interact_comp: Node = door_node.get_node_or_null("InteractComponent")
+		if interact_comp == null or not interact_comp.has_method(&"interact_with"):
+			errors.append("IndustrialDoor is missing a valid InteractComponent child.")
+		else:
+			interact_comp.call(&"interact_with", player_node as CharacterBody3D)
+			if not bool(door_node.get(&"is_open")):
+				errors.append(
+					"IndustrialDoor failed to toggle open via InteractComponent.interact_with()."
+				)
+
+	var ladder_node: Area3D = _starter_node.get_node_or_null("StarterLadder") as Area3D
+	var ladder_script: Script = ladder_node.get_script() as Script if ladder_node != null else null
+	if (
+		ladder_script == null
+		or ladder_script.resource_path != "res://interactables/dynamic_metal_ladder.gd"
+	):
+		errors.append("sdk_starter.tscn is missing StarterLadder with dynamic_metal_ladder.gd.")
+	else:
+		if (ladder_node.collision_mask & 2) == 0:
+			errors.append("StarterLadder collision_mask must include player layer 2.")
+		var ladder_col: CollisionShape3D = (
+			ladder_node.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		)
+		if (
+			ladder_col == null
+			or not (ladder_col.shape is BoxShape3D)
+			or (ladder_col.shape as BoxShape3D).size.y <= 0.0
+		):
+			errors.append("StarterLadder is missing a valid root CollisionShape3D with BoxShape3D.")
+		var ladder_height: float = float(ladder_node.get(&"ladder_height"))
+		if ladder_node.global_position.y - ladder_height * 0.5 < -0.05:
+			errors.append("StarterLadder extends below Floor (y < -0.05).")
 
 	var world_env: WorldEnvironment = (
 		_starter_node.get_node_or_null("WorldEnvironment") as WorldEnvironment
@@ -226,7 +294,26 @@ func _verify_starter_scene(errors: PackedStringArray) -> void:
 	):
 		errors.append("sdk_starter.tscn WorldEnvironment must use ProceduralSkyMaterial.")
 
-	var banner: Node = _starter_node.get_node_or_null("FallbackBanner")
+	var banner: CanvasLayer = _starter_node.get_node_or_null("FallbackBanner") as CanvasLayer
 	var banner_script: Script = banner.get_script() as Script if banner != null else null
 	if banner_script == null or banner_script.resource_path != "res://levels/fallback_banner.gd":
 		errors.append("sdk_starter.tscn is missing FallbackStarterBanner.")
+	else:
+		if banner.process_mode != Node.PROCESS_MODE_ALWAYS:
+			errors.append("FallbackBanner must use Node.PROCESS_MODE_ALWAYS.")
+		if banner.layer <= 100:
+			errors.append("FallbackBanner layer must be > 100 to stay above MainMenu.")
+		paused = true
+		if not banner.can_process():
+			errors.append("FallbackBanner must remain active while SceneTree is paused.")
+		var hide_buttons: Array[Node] = banner.find_children("", "Button", true, false)
+		var dismissed: bool = false
+		for btn_node: Node in hide_buttons:
+			var btn: Button = btn_node as Button
+			if btn != null and btn.text == "Hide":
+				btn.pressed.emit()
+				dismissed = true
+				break
+		if not dismissed or banner.visible:
+			errors.append("FallbackBanner Hide button failed to hide banner while paused.")
+		paused = false
