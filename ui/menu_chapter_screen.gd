@@ -5,10 +5,13 @@ extends Control
 ## Preloaded loading screen scene to manage background streaming.
 const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.tscn")
 
+## Fallback thumbnail texture used when a [ChapterData] entry has no image assigned.
+const FALLBACK_CHAPTER_THUMBNAIL: Texture2D = preload("res://assets/Bella_SDK_Logo.svg")
+
 ## Optional gitignored chapter preview images keyed by chapter display name.
 const OPTIONAL_CHAPTER_IMAGE_PATHS: Dictionary[String, String] = {
-	"TESTBed": "res://assets/images/chapter_imgs/TestBED.png",
-	"TESTVis": "res://assets/images/chapter_imgs/VisTEST.png",
+	"Gameplay Sandbox": "res://assets/images/chapter_imgs/TestBED.png",
+	"Visual Showcase": "res://assets/images/chapter_imgs/VisTEST.png",
 	"Procedural Labyrinth": "res://assets/images/chapter_imgs/ProceduralTEST.png",
 }
 
@@ -78,9 +81,10 @@ func _ready() -> void:
 	play_button.pressed.connect(_on_play_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 
+	var visible_chapters: Array[ChapterData] = get_visible_chapters()
 	var first_chapter_btn: HorrorButton = null
-	for i: int in range(chapters.size()):
-		var chapter: ChapterData = chapters[i]
+	for i: int in range(visible_chapters.size()):
+		var chapter: ChapterData = visible_chapters[i]
 		var item: Control = chapter_button_template.duplicate() as Control
 		if not is_instance_valid(item):
 			continue
@@ -106,13 +110,32 @@ func _ready() -> void:
 
 		chapter_list.add_child(item)
 
-	if not chapters.is_empty():
-		_on_chapter_selected(chapters[0])
+	if not visible_chapters.is_empty():
+		_on_chapter_selected(visible_chapters[0])
 
 	if is_instance_valid(UIFocusManager):
 		UIFocusManager.push_menu_layer(self, first_chapter_btn)
 	elif is_instance_valid(first_chapter_btn):
 		first_chapter_btn.grab_focus()
+
+
+## Returns the chapters eligible for display, filtering out dev-only entries in release builds.
+func get_visible_chapters(include_dev_only: bool = OS.is_debug_build()) -> Array[ChapterData]:
+	var visible_chapters: Array[ChapterData] = []
+	for chapter: ChapterData in chapters:
+		if chapter == null:
+			continue
+		if chapter.dev_only and not include_dev_only:
+			continue
+		visible_chapters.append(chapter)
+	return visible_chapters
+
+
+## Returns [param chapter]'s thumbnail texture, or a guaranteed fallback when unset.
+func resolve_chapter_texture(chapter: ChapterData) -> Texture2D:
+	if chapter != null and chapter.image != null:
+		return chapter.image
+	return FALLBACK_CHAPTER_THUMBNAIL
 
 
 ## Hydrates optional gitignored chapter preview images and play icons when present on disk.
@@ -191,7 +214,7 @@ func _on_chapter_selected(chapter: ChapterData) -> void:
 	selected_chapter = chapter
 	desc_title.text = tr(chapter.chapter_name)
 	desc_text.text = tr(chapter.description)
-	background.texture = chapter.image
+	background.texture = resolve_chapter_texture(chapter)
 
 
 ## Selects the chapter card on click.
@@ -282,7 +305,7 @@ func _on_image_gui_input(event: InputEvent, chapter: ChapterData) -> void:
 func _on_chapter_hovered(chapter: ChapterData) -> void:
 	print("ChapterScreen: Hovered over chapter: ", chapter.chapter_name)
 	_hovered_chapter = chapter
-	background.texture = chapter.image
+	background.texture = resolve_chapter_texture(chapter)
 	desc_title.text = tr(chapter.chapter_name)
 	desc_text.text = tr(chapter.description)
 
@@ -292,6 +315,6 @@ func _on_chapter_unhovered() -> void:
 	print("ChapterScreen: Unhovered chapter card.")
 	_hovered_chapter = null
 	if is_instance_valid(selected_chapter):
-		background.texture = selected_chapter.image
+		background.texture = resolve_chapter_texture(selected_chapter)
 		desc_title.text = tr(selected_chapter.chapter_name)
 		desc_text.text = tr(selected_chapter.description)

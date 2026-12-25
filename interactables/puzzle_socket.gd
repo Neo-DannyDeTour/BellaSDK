@@ -9,8 +9,23 @@ signal socket_powered_on
 ## Emitted when socket loses power or connection is cut.
 signal socket_powered_off
 
+## Visual power states for socket indicator light and non-color badge.
+enum PowerVisualState {
+	UNPOWERED,
+	PLUGGED_UNLINKED,
+	ENERGIZED,
+}
+
 ## Node name used for the editor-only preview.
 const PREVIEW_PARTICLES_NAME: String = "EditorPowerSourcePreview"
+## Node name used when auto-creating the persistent state indicator label.
+const STATE_INDICATOR_NODE_NAME: String = "StateIndicatorLabel"
+## Persistent non-color symbol text displayed when the socket is unpowered.
+const STATE_TEXT_UNPOWERED: String = "[ ] OFF"
+## Persistent non-color symbol text displayed when a plug is inserted without a power link.
+const STATE_TEXT_PLUGGED_UNLINKED: String = "[~] NO LINK"
+## Persistent non-color symbol text displayed when the socket is energized.
+const STATE_TEXT_ENERGIZED: String = "[+] POWER"
 
 @export_group("Socket Settings")
 
@@ -35,6 +50,9 @@ const PREVIEW_PARTICLES_NAME: String = "EditorPowerSourcePreview"
 
 ## In-world 3D label displaying interaction prompts.
 @export var label: Label3D
+
+## Persistent high-contrast label displaying non-color three-state power symbols.
+@export var state_indicator_label: Label3D
 
 ## Component handling aim focus and interact triggers.
 @export var socket_interact_comp: InteractComponent
@@ -80,6 +98,9 @@ var is_cooling_down: bool = false
 ## Controls prompt text visibility from player settings.
 var _show_text_prompts: bool = true
 
+## Current visual power state driving both indicator light color and non-color symbol text.
+var _power_visual_state: PowerVisualState = PowerVisualState.UNPOWERED
+
 
 ## Initializes component listeners and prompt settings.
 func _ready() -> void:
@@ -91,6 +112,10 @@ func _ready() -> void:
 	if not is_instance_valid(label):
 		var n_label: Node = get_node_or_null("Label3D")
 		label = n_label if n_label is Label3D else null
+
+	if not is_instance_valid(state_indicator_label):
+		var n_state_label: Node = get_node_or_null(STATE_INDICATOR_NODE_NAME)
+		state_indicator_label = n_state_label if n_state_label is Label3D else null
 
 	if not is_instance_valid(highlight_comp):
 		highlight_comp = get_node_or_null("HighlightComponent")
@@ -119,10 +144,8 @@ func _ready() -> void:
 		return
 
 	_remove_editor_preview()
-
-	if is_instance_valid(indicator_light):
-		indicator_light.visible = true
-		indicator_light.light_color = Color.RED
+	_ensure_state_indicator_label()
+	_set_power_visual_state(PowerVisualState.UNPOWERED)
 
 	if is_instance_valid(plug_trigger_area):
 		plug_trigger_area.body_entered.connect(_on_body_entered)
@@ -315,22 +338,18 @@ func plug_in(plug: Node3D) -> void:
 			tethered_plug.power_state_changed.connect(_on_plug_power_changed)
 
 	if is_power_source:
-		if is_instance_valid(indicator_light):
-			indicator_light.light_color = Color.GREEN
+		_set_power_visual_state(PowerVisualState.ENERGIZED)
 		if plug.has_method("set_power_state"):
 			plug.call("set_power_state", true)
 	else:
 		if requires_power_link:
 			if plug.get("is_energized") == true:
-				if is_instance_valid(indicator_light):
-					indicator_light.light_color = Color.GREEN
+				_set_power_visual_state(PowerVisualState.ENERGIZED)
 				_energize_targets()
 			else:
-				if is_instance_valid(indicator_light):
-					indicator_light.light_color = Color.YELLOW
+				_set_power_visual_state(PowerVisualState.PLUGGED_UNLINKED)
 		else:
-			if is_instance_valid(indicator_light):
-				indicator_light.light_color = Color.GREEN
+			_set_power_visual_state(PowerVisualState.ENERGIZED)
 			_energize_targets()
 
 
@@ -376,10 +395,7 @@ func unplug() -> void:
 			rb_plug.set("is_locked", false)
 
 	current_plug = null
-
-	if is_instance_valid(indicator_light):
-		indicator_light.visible = true
-		indicator_light.light_color = Color.RED
+	_set_power_visual_state(PowerVisualState.UNPOWERED)
 
 
 ## Displays context prompts and enables highlight.
@@ -442,13 +458,65 @@ func _on_item_prompts_toggled(enabled: bool) -> void:
 func _on_plug_power_changed(has_power: bool) -> void:
 	if not is_power_source and is_powered and requires_power_link:
 		if has_power:
-			if is_instance_valid(indicator_light):
-				indicator_light.light_color = Color.GREEN
+			_set_power_visual_state(PowerVisualState.ENERGIZED)
 			_energize_targets()
 		else:
-			if is_instance_valid(indicator_light):
-				indicator_light.light_color = Color.YELLOW
+			_set_power_visual_state(PowerVisualState.PLUGGED_UNLINKED)
 			_deenergize_targets()
+
+
+## Returns the current visual power state of this socket.
+func get_power_visual_state() -> PowerVisualState:
+	return _power_visual_state
+
+
+## Resolves or creates the persistent non-color three-state indicator label.
+func _ensure_state_indicator_label() -> void:
+	if is_instance_valid(state_indicator_label):
+		return
+	var existing: Node = get_node_or_null(STATE_INDICATOR_NODE_NAME)
+	if existing is Label3D:
+		state_indicator_label = existing as Label3D
+		return
+	var indicator: Label3D = Label3D.new()
+	indicator.name = STATE_INDICATOR_NODE_NAME
+	indicator.position = Vector3(0.0, 0.52, 0.12)
+	indicator.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	indicator.double_sided = false
+	indicator.no_depth_test = true
+	indicator.pixel_size = 0.004
+	indicator.font_size = 36
+	indicator.outline_size = 12
+	indicator.outline_modulate = Color.BLACK
+	indicator.modulate = Color.WHITE
+	add_child(indicator)
+	state_indicator_label = indicator
+
+
+## Updates both the indicator light color and the persistent non-color state symbol.
+func _set_power_visual_state(state: PowerVisualState) -> void:
+	_power_visual_state = state
+	var light_color: Color = Color.RED
+	var symbol_text: String = STATE_TEXT_UNPOWERED
+	match state:
+		PowerVisualState.UNPOWERED:
+			light_color = Color.RED
+			symbol_text = STATE_TEXT_UNPOWERED
+		PowerVisualState.PLUGGED_UNLINKED:
+			light_color = Color.YELLOW
+			symbol_text = STATE_TEXT_PLUGGED_UNLINKED
+		PowerVisualState.ENERGIZED:
+			light_color = Color.GREEN
+			symbol_text = STATE_TEXT_ENERGIZED
+
+	if is_instance_valid(indicator_light):
+		indicator_light.visible = true
+		indicator_light.light_color = light_color
+
+	if is_instance_valid(state_indicator_label):
+		state_indicator_label.visible = true
+		state_indicator_label.modulate = Color.WHITE
+		state_indicator_label.text = symbol_text
 
 
 ## Broadcasts power-on signal and notifies transmitter.

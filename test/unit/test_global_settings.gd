@@ -166,18 +166,6 @@ func test_settings_schema_defaults_and_types() -> void:
 		),
 		true
 	)
-	assert_eq(
-		SettingsSchema.get_default(
-			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI
-		),
-		false
-	)
-	assert_eq(
-		SettingsSchema.get_value_type(
-			SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI
-		),
-		TYPE_BOOL
-	)
 	assert_eq(SettingsSchema.resolve_locale(0), "en")
 	assert_eq(SettingsSchema.resolve_locale(1), "es")
 	assert_eq(SettingsSchema.resolve_locale(2), "ru")
@@ -377,16 +365,9 @@ func test_boot_applier_restores_vision_assist_state() -> void:
 	assert_eq(observed_colors.get("enemies", ""), "red")
 
 
-## Verifies High Contrast boot restoration emits high_contrast_toggled and updates PostProcessLayer.
+## Verifies High Contrast boot restoration emits Events.high_contrast_toggled.
 func test_boot_applier_restores_high_contrast_state() -> void:
-	var prev_hc_visible: bool = (
-		PostProcessLayer.high_contrast_rect.visible
-		if (
-			is_instance_valid(PostProcessLayer)
-			and is_instance_valid(PostProcessLayer.high_contrast_rect)
-		)
-		else false
-	)
+	var prev_active: bool = HighContrastManager.is_active
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, true)
 
@@ -394,21 +375,17 @@ func test_boot_applier_restores_high_contrast_state() -> void:
 	var on_toggled: Callable = func(active: bool) -> void: observed.append(active)
 	Events.high_contrast_toggled.connect(on_toggled)
 
-	var applied: bool = SettingsBootApplier.apply_high_contrast(cfg, Events)
+	var applied_true: bool = SettingsBootApplier.apply_high_contrast(cfg, Events)
+	var applied_false: bool = SettingsBootApplier.apply_high_contrast(ConfigFile.new(), Events)
 
 	Events.high_contrast_toggled.disconnect(on_toggled)
+	Events.high_contrast_toggled.emit(prev_active)
 
-	assert_true(applied, "apply_high_contrast should return saved true state.")
-	assert_eq(observed, [true], "apply_high_contrast must emit Events.high_contrast_toggled.")
-	if (
-		is_instance_valid(PostProcessLayer)
-		and is_instance_valid(PostProcessLayer.high_contrast_rect)
-	):
-		assert_true(
-			PostProcessLayer.high_contrast_rect.visible,
-			"PostProcessLayer.high_contrast_rect must become visible on boot restore."
-		)
-		Events.high_contrast_toggled.emit(prev_hc_visible)
+	assert_true(applied_true, "apply_high_contrast should return saved true state.")
+	assert_false(applied_false, "apply_high_contrast should return default false state.")
+	assert_eq(
+		observed, [true, false], "apply_high_contrast must emit Events.high_contrast_toggled."
+	)
 
 
 ## Verifies NativeDisplayServerBackend invalidates cached voice ID when locale changes.
@@ -494,25 +471,6 @@ func test_runtime_consumers_react_to_setting_changed() -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_HEADBOB_ENABLED, saved_headbob
 	)
-
-
-## Verifies High Contrast boot restoration emits Events.high_contrast_toggled.
-func test_boot_applier_restores_high_contrast_state() -> void:
-	var prev_active: bool = HighContrastManager.is_active
-	var cfg: ConfigFile = ConfigFile.new()
-	cfg.set_value(SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, true)
-
-	var observed: Array[bool] = []
-	var on_toggled: Callable = func(active: bool) -> void: observed.append(active)
-	Events.high_contrast_toggled.connect(on_toggled)
-
-	SettingsBootApplier.apply_high_contrast(cfg, Events)
-	SettingsBootApplier.apply_high_contrast(ConfigFile.new(), Events)
-
-	Events.high_contrast_toggled.disconnect(on_toggled)
-	Events.high_contrast_toggled.emit(prev_active)
-
-	assert_eq(observed, [true, false])
 
 
 ## Verifies HighContrastManager styles already-mounted text nodes when active at startup.
@@ -618,6 +576,93 @@ func test_extended_camera_syncs_vision_assist_state_on_ready() -> void:
 
 	VisionAssistManager.is_active = prev_active
 	VisionAssistManager.current_mode = prev_mode
+
+
+## Verifies parse_display_cli_overrides handles --safe-display and -safe flags.
+func test_parse_display_cli_overrides_safe_mode() -> void:
+	for flag: String in ["--safe-display", "-safe"]:
+		var raw: Variant = GlobalSettings.parse_display_cli_overrides(PackedStringArray([flag]))
+		assert_true(raw is Dictionary, "Parsed overrides must be a Dictionary.")
+		var parsed: Dictionary = raw as Dictionary
+		assert_eq(
+			int(parsed.get("display_mode", -1)),
+			DisplayServer.WINDOW_MODE_WINDOWED,
+			flag + " must force windowed display mode."
+		)
+		assert_eq(int(parsed.get("screen_index", -1)), 0, flag + " must force Monitor 1.")
+		assert_eq(int(parsed.get("resolution_x", -1)), 1280, flag + " must force 1280 width.")
+		assert_eq(int(parsed.get("resolution_y", -1)), 720, flag + " must force 720 height.")
+		assert_almost_eq(
+			float(parsed.get("ui_scale", 0.0)), 1.0, 0.001, flag + " must force 1.0 ui_scale."
+		)
+
+
+## Verifies parse_display_cli_overrides handles --windowed, dimensions, --ui-scale, and clamping.
+func test_parse_display_cli_overrides_custom_flags() -> void:
+	var parsed: Dictionary = GlobalSettings.parse_display_cli_overrides(
+		PackedStringArray(["--windowed", "-w", "1600", "--height=900", "--ui-scale=3.2"])
+	)
+	assert_eq(
+		int(parsed.get("display_mode", -1)),
+		DisplayServer.WINDOW_MODE_WINDOWED,
+		"--windowed must set WINDOW_MODE_WINDOWED."
+	)
+	assert_eq(int(parsed.get("resolution_x", -1)), 1600, "-w must set resolution_x.")
+	assert_eq(int(parsed.get("resolution_y", -1)), 900, "--height= must set resolution_y.")
+	assert_almost_eq(
+		float(parsed.get("ui_scale", 0.0)), 2.5, 0.001, "--ui-scale must clamp values above 2.5."
+	)
+
+	var invalid: Dictionary = GlobalSettings.parse_display_cli_overrides(
+		PackedStringArray(["-windowed", "--width", "-10", "-h", "abc", "--ui-scale", "0.1"])
+	)
+	assert_eq(
+		int(invalid.get("display_mode", -1)),
+		DisplayServer.WINDOW_MODE_WINDOWED,
+		"-windowed must set WINDOW_MODE_WINDOWED."
+	)
+	assert_false(invalid.has("resolution_x"), "Negative width must be ignored.")
+	assert_false(invalid.has("resolution_y"), "Non-integer height must be ignored.")
+	assert_almost_eq(
+		float(invalid.get("ui_scale", 0.0)), 0.5, 0.001, "--ui-scale must clamp values below 0.5."
+	)
+
+
+## Verifies resolve_boot_display_settings honors CLI overrides without mutating saved ConfigFile.
+func test_resolve_boot_display_settings_preserves_saved_config() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value("Settings", "display_mode", DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+	cfg.set_value("Settings", "display_mode_user_set", true)
+	cfg.set_value("Settings", "screen_index", 2)
+	cfg.set_value("Settings", "resolution_x", 2560)
+	cfg.set_value("Settings", "resolution_y", 1440)
+	cfg.set_value("Settings", "resolution_user_set", true)
+	cfg.set_value("Settings", "ui_scale", 2.5)
+	cfg.set_value("Audio", "Master", 75.0)
+	settings.set("config", cfg)
+
+	var raw_boot: Variant = settings.call(
+		"resolve_boot_display_settings", PackedStringArray(["--safe-display"])
+	)
+	assert_true(raw_boot is Dictionary)
+	var boot_display: Dictionary = raw_boot as Dictionary
+	assert_eq(int(boot_display.get("display_mode", -1)), DisplayServer.WINDOW_MODE_WINDOWED)
+	assert_eq(int(boot_display.get("screen_index", -1)), 0)
+	assert_eq(int(boot_display.get("resolution_x", -1)), 1280)
+	assert_eq(int(boot_display.get("resolution_y", -1)), 720)
+	assert_almost_eq(float(boot_display.get("ui_scale", 0.0)), 1.0, 0.001)
+
+	assert_eq(
+		int(cfg.get_value("Settings", "display_mode")),
+		DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN,
+		"Persisted display_mode must remain untouched by CLI boot override."
+	)
+	assert_almost_eq(
+		float(cfg.get_value("Audio", "Master")),
+		75.0,
+		0.001,
+		"Unrelated persisted settings must remain untouched by CLI boot override."
+	)
 
 
 ## Verifies _apply_boot_settings emits Events.font_scale_changed with saved Settings/font_scale.

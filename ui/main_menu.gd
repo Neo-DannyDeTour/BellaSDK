@@ -96,6 +96,17 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	print("UI: MainMenu coordinator initialized.")
 
+	var tree: SceneTree = get_tree()
+	if (
+		OS.is_debug_build()
+		and is_instance_valid(tree)
+		and tree.current_scene == self
+		and DevTestbedLoader.has_debug_auto_launch_flag()
+	):
+		print("UI: Debug testbed CLI flag detected; routing to testbed_loader.tscn.")
+		tree.change_scene_to_file.call_deferred("res://levels/testbed_loader.tscn")
+		return
+
 	_apply_optional_menu_visuals()
 	_disable_active_grading_volumes()
 	_connect_primary_buttons()
@@ -465,6 +476,13 @@ func _input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("ui_cancel"):
 		if not visible:
+			return
+
+		if is_instance_valid(GraphicsManager) and GraphicsManager.has_pending_display_transaction():
+			print("UI: Cancel input caught -> Rolling back unconfirmed display changes.")
+			GraphicsManager.rollback_display_transaction()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
 			return
 
 		if (
