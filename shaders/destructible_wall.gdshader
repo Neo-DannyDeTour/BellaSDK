@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/noise3d_common.gdshaderinc"
+
 uniform uint removed_lo = 0u;
 uniform uint removed_hi = 0u;
 uniform bool is_inner = false;
@@ -15,42 +17,6 @@ uniform vec3 crater_color : source_color = vec3(0.26, 0.25, 0.23);
 varying vec3 v_obj_pos;
 varying vec3 v_local_normal;
 varying vec3 v_view_local;
-
-float hash31(vec3 p) {
-	p = fract(p * vec3(443.897, 441.423, 437.195));
-	p += dot(p, p.yzx + 19.19);
-	return fract((p.x + p.y) * p.z);
-}
-
-float value_noise(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(
-		mix(
-			mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), f.x),
-			mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), f.x),
-			f.y
-		),
-		mix(
-			mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), f.x),
-			mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), f.x),
-			f.y
-		),
-		f.z
-	);
-}
-
-float fbm(vec3 p) {
-	float v = 0.0;
-	float amp = 0.5;
-	for (int i = 0; i < 3; i++) {
-		v += value_noise(p) * amp;
-		p *= 2.15;
-		amp *= 0.5;
-	}
-	return v;
-}
 
 float sample_damage_mask(vec2 uv, float face_sign) {
 	vec4 mask_tex = textureLod(damage_mask, uv, 0.0);
@@ -151,14 +117,14 @@ void fragment() {
 	}
 
 	vec3 p = sample_pos * 24.0;
-	float pores = fbm(p);
-	float macro_grime = fbm(sample_pos * 4.2 + vec3(3.1, 7.4, 1.9));
-	float agg_speck = value_noise(sample_pos * 64.0 + vec3(5.3, 2.7, 9.1));
+	float pores = fbm3d(p, 2.15, vec3(0.0));
+	float macro_grime = fbm3d(sample_pos * 4.2 + vec3(3.1, 7.4, 1.9), 2.15, vec3(0.0));
+	float agg_speck = value_noise3d(sample_pos * 64.0 + vec3(5.3, 2.7, 9.1));
 
 	float bump_eps = 0.03;
-	float bx = fbm(p + vec3(bump_eps, 0.0, 0.0)) - pores;
-	float by = fbm(p + vec3(0.0, bump_eps, 0.0)) - pores;
-	float bz = fbm(p + vec3(0.0, 0.0, bump_eps)) - pores;
+	float bx = fbm3d(p + vec3(bump_eps, 0.0, 0.0), 2.15, vec3(0.0)) - pores;
+	float by = fbm3d(p + vec3(0.0, bump_eps, 0.0), 2.15, vec3(0.0)) - pores;
+	float bz = fbm3d(p + vec3(0.0, 0.0, bump_eps), 2.15, vec3(0.0)) - pores;
 	vec3 pore_grad = vec3(bx, by, bz) / bump_eps;
 	vec3 surf_grad = pore_grad - n_local * dot(pore_grad, n_local);
 

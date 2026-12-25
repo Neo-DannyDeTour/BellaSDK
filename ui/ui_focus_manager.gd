@@ -62,6 +62,9 @@ var _mouse_motion_accum: float = 0.0
 ## Guards against scheduling duplicate deferred focus recovery calls.
 var _recovery_queued: bool = false
 
+## Guards against bound TabContainer focus recovery overwriting an explicit reveal_and_focus target.
+var _is_revealing_focus: bool = false
+
 
 ## Configures pause-safe processing and binds viewport focus change notifications.
 func _ready() -> void:
@@ -216,6 +219,116 @@ func focus_first_valid(root: Control, push_current: bool = false) -> Control:
 		target.grab_focus()
 		return target
 	return null
+
+
+## Reveals all ancestor [TabContainer] pages containing [param target] and focuses [param target].
+## Falls back to [method focus_first_valid] on the active page if [param target] is non-focusable.
+func reveal_and_focus(target: Control) -> bool:
+	if not is_instance_valid(target) or not target.is_inside_tree():
+		return false
+
+	var ancestor_switches: Array[Dictionary] = []
+	var child_branch: Node = target
+	var parent_node: Node = target.get_parent()
+	while is_instance_valid(parent_node):
+		if parent_node is TabContainer and child_branch is Control:
+			var tabs: TabContainer = parent_node as TabContainer
+			var page_ctrl: Control = child_branch as Control
+			var tab_idx: int = tabs.get_tab_idx_from_control(page_ctrl)
+			if tab_idx >= 0:
+				ancestor_switches.append({"tabs": tabs, "tab_idx": tab_idx, "page": page_ctrl})
+		child_branch = parent_node
+		parent_node = parent_node.get_parent()
+
+	_is_revealing_focus = true
+	for i: int in range(ancestor_switches.size() - 1, -1, -1):
+		var entry: Dictionary = ancestor_switches[i]
+		var tabs: TabContainer = entry["tabs"] as TabContainer
+		var tab_idx: int = int(entry["tab_idx"])
+		if is_instance_valid(tabs) and tabs.current_tab != tab_idx:
+			tabs.current_tab = tab_idx
+	_is_revealing_focus = false
+
+	var fallback_root: Control = null
+	if not ancestor_switches.is_empty():
+		fallback_root = ancestor_switches[0]["page"] as Control
+	elif target.get_parent() is Control:
+		fallback_root = target.get_parent() as Control
+
+	if is_control_focusable(target):
+		if is_instance_valid(fallback_root):
+			_register_active_root(fallback_root)
+		target.grab_focus()
+		return true
+
+	if is_instance_valid(fallback_root):
+		var fallback: Control = focus_first_valid(fallback_root)
+		return is_instance_valid(fallback)
+	return false
+
+
+## Binds focus recovery on [signal TabContainer.tab_changed] and Down/Accept on its tab bar.
+func bind_tab_container_focus(tabs: TabContainer) -> void:
+	if not is_instance_valid(tabs):
+		return
+
+	var on_tab_changed: Callable = _on_bound_tab_changed.bind(tabs)
+	if not tabs.tab_changed.is_connected(on_tab_changed):
+		tabs.tab_changed.connect(on_tab_changed)
+
+	var tab_bar: TabBar = tabs.get_tab_bar()
+	if is_instance_valid(tab_bar):
+		var on_tab_bar_input: Callable = _on_bound_tab_bar_gui_input.bind(tabs)
+		if not tab_bar.gui_input.is_connected(on_tab_bar_input):
+			tab_bar.gui_input.connect(on_tab_bar_input)
+
+
+## Routes focus to the newly active page when focus is lost or hidden inside an inactive sub-tab.
+func _on_bound_tab_changed(_tab_index: int, tabs: TabContainer) -> void:
+	if _is_revealing_focus:
+		return
+	if not is_instance_valid(tabs) or not tabs.is_inside_tree() or not tabs.is_visible_in_tree():
+		return
+
+	var vp: Viewport = tabs.get_viewport()
+	var owner: Control = vp.gui_get_focus_owner() if is_instance_valid(vp) else null
+	var tab_bar: TabBar = tabs.get_tab_bar()
+	if is_instance_valid(owner) and (owner == tab_bar or owner == tabs):
+		return
+
+	var active_page: Control = tabs.get_current_tab_control()
+	if not is_instance_valid(active_page):
+		return
+
+	var focus_is_lost_or_hidden: bool = (
+		not is_instance_valid(owner)
+		or not owner.is_visible_in_tree()
+		or (
+			tabs.is_ancestor_of(owner)
+			and owner != active_page
+			and not active_page.is_ancestor_of(owner)
+		)
+	)
+	if focus_is_lost_or_hidden:
+		focus_first_valid(active_page)
+
+
+## Moves focus from a bound [TabBar] into the active sub-tab page on Down or Accept.
+func _on_bound_tab_bar_gui_input(event: InputEvent, tabs: TabContainer) -> void:
+	if not is_instance_valid(tabs) or not tabs.is_inside_tree() or not tabs.is_visible_in_tree():
+		return
+	if not (event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"ui_accept")):
+		return
+
+	var active_page: Control = tabs.get_current_tab_control()
+	if not is_instance_valid(active_page):
+		return
+
+	var focused: Control = focus_first_valid(active_page)
+	if is_instance_valid(focused):
+		var tab_bar: TabBar = tabs.get_tab_bar()
+		if is_instance_valid(tab_bar):
+			tab_bar.accept_event()
 
 
 ## Saves the current viewport focus owner onto the history stack if valid.

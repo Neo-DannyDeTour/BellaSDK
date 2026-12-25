@@ -140,7 +140,7 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if _is_glass_active:
-		var zoom_dir: float = _get_zoom_step_direction(event)
+		var zoom_dir: float = InspectionInput.get_zoom_step_direction(event)
 		if not is_zero_approx(zoom_dir):
 			_adjust_3d_glass(zoom_dir)
 			get_viewport().set_input_as_handled()
@@ -228,7 +228,7 @@ func _process(delta: float) -> void:
 
 	if is_non_mouse:
 		if _is_glass_active:
-			var lens_dir: Vector2 = _get_virtual_lens_input()
+			var lens_dir: Vector2 = InspectionInput.get_virtual_lens_input()
 			if lens_dir.length_squared() > 0.0001:
 				_virtual_lens_uv = (_virtual_lens_uv + lens_dir * virtual_lens_speed * delta).clamp(
 					Vector2.ZERO, Vector2.ONE
@@ -382,33 +382,6 @@ func _toggle_invert_axes() -> void:
 	_update_instruction_text()
 
 
-## Returns +1.0 for zoom-in, -1.0 for zoom-out, or 0.0 for unrelated keyboard/gamepad events.
-func _get_zoom_step_direction(event: InputEvent) -> float:
-	if event.is_echo():
-		return 0.0
-	if event.is_action_pressed(&"ui_page_up"):
-		return 1.0
-	if event.is_action_pressed(&"ui_page_down"):
-		return -1.0
-	if event is InputEventKey and event.is_pressed():
-		var key_ev: InputEventKey = event as InputEventKey
-		var code: Key = (
-			key_ev.physical_keycode if key_ev.physical_keycode != KEY_NONE else key_ev.keycode
-		)
-		if code == KEY_EQUAL or code == KEY_PLUS or code == KEY_KP_ADD or code == KEY_BRACKETRIGHT:
-			return 1.0
-		if code == KEY_MINUS or code == KEY_KP_SUBTRACT or code == KEY_BRACKETLEFT:
-			return -1.0
-	elif event is InputEventJoypadButton:
-		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
-		if joy_ev.pressed:
-			if joy_ev.button_index == JOY_BUTTON_RIGHT_SHOULDER:
-				return 1.0
-			if joy_ev.button_index == JOY_BUTTON_LEFT_SHOULDER:
-				return -1.0
-	return 0.0
-
-
 ## Returns true when [param event] is a non-mouse rotation reset binding.
 func _is_reset_rotation_event(event: InputEvent) -> bool:
 	if event.is_echo():
@@ -439,20 +412,6 @@ func _is_invert_axis_event(event: InputEvent) -> bool:
 		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
 		return joy_ev.pressed and joy_ev.button_index == JOY_BUTTON_B
 	return false
-
-
-## Samples directional arrows, D-pad, and gamepad right stick to steer the virtual lens cursor.
-func _get_virtual_lens_input() -> Vector2:
-	var dir: Vector2 = Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
-	var pad_vec: Vector2 = Vector2(
-		Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
-		Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y),
-	)
-	if pad_vec.length() >= 0.2:
-		dir += pad_vec
-	if dir.length() > 1.0:
-		dir = dir.normalized()
-	return dir
 
 
 ## Refreshes on-screen control prompts whenever the active input modality changes.

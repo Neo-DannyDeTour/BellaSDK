@@ -8,6 +8,12 @@ const DEATH_FX_OFFSET: Vector3 = Vector3(0.0, 0.4, 0.0)
 ## Half-height clamp margin ensuring hit height stays within torso bounds.
 const HIT_HEIGHT_CLAMP: float = 0.6
 
+## Squared camera distance threshold (100m) beyond which bobbing pauses so physics sleeps.
+const MAX_ACTIVE_DIST_SQ: float = 10000.0
+
+## Coarse interval in seconds for camera distance checks while on screen.
+const DIST_CHECK_INTERVAL: float = 0.25
+
 ## Injected [HealthComponent] managing entity life points and death handling.
 @export var health_component: HealthComponent
 
@@ -38,6 +44,12 @@ var _last_hit_dir: Vector3 = Vector3.DOWN
 
 ## Guard preventing duplicate death emissions within the same physics frame.
 var _is_dead: bool = false
+
+## Visibility and distance gate pausing bobbing forces when off screen or beyond 100m.
+var _vis_gate: VisibilityGateComponent = null
+
+## Whether bobbing forces are currently active in [method _integrate_forces].
+var _bob_active: bool = false
 
 
 ## Initializes dependencies, resolves [HealthComponent], and sets physics layers.
@@ -74,9 +86,25 @@ func _ready() -> void:
 		faction_component.hostile_mask = int(Types.Faction.PLAYER)
 		faction_component.is_passive = false
 
+	_vis_gate = (
+		VisibilityGateComponent
+		. attach(
+			self,
+			AABB(Vector3(-0.75, -1.25, -0.75), Vector3(1.5, 2.5, 1.5)),
+			&"EvilGoonVisibilityNotifier",
+			MAX_ACTIVE_DIST_SQ,
+			DIST_CHECK_INTERVAL,
+		)
+	)
+	if is_instance_valid(_vis_gate):
+		Utilities.safe_connect(_vis_gate.active_state_changed, _on_visibility_active_changed)
+		_bob_active = _vis_gate.is_active
 
-## Applies oscillatory vertical bobbing force on the physics body.
+
+## Applies oscillatory vertical bobbing force on the physics body while visible and in range.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if not _bob_active or _is_dead:
+		return
 	time_passed += state.step
 	var bob: float = sin(time_passed * 2.0) * 0.5
 	state.apply_force(Vector3(0.0, bob, 0.0))
@@ -128,6 +156,13 @@ func die() -> void:
 func _on_health_component_died() -> void:
 	print("EvilGoon: _on_health_component_died() received from HealthComponent.")
 	die()
+
+
+## Updates bobbing state and wakes unfrozen living bodies when re-entering active range.
+func _on_visibility_active_changed(active: bool) -> void:
+	_bob_active = active
+	if active and not _is_dead and not freeze:
+		sleeping = false
 
 
 ## Relays 3D positional audio requests to the global [Events] bus singleton.

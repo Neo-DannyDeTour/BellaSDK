@@ -59,6 +59,9 @@ var _is_note_open: bool = false
 ## Cached flag tracking whether the developer console overlay is currently open.
 var _is_console_open: bool = false
 
+## Cached flag tracking whether a 3D terminal or keypad interaction is currently active.
+var _is_terminal_active: bool = false
+
 ## Reference to the [member weapon_holder] 3D socket node.
 @export var weapon_holder: Node3D
 
@@ -78,7 +81,7 @@ func _ready() -> void:
 
 ## Disconnects global settings and event listeners on tree exit.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(Events):
@@ -94,6 +97,8 @@ func _exit_tree() -> void:
 			Events.note_closed.disconnect(_on_note_closed)
 		if Events.console_toggled.is_connected(_on_console_toggled):
 			Events.console_toggled.disconnect(_on_console_toggled)
+		if Events.terminal_mode_toggled.is_connected(_on_terminal_mode_toggled):
+			Events.terminal_mode_toggled.disconnect(_on_terminal_mode_toggled)
 
 
 ## Polls gesture manager for slot swaps, scroll cycling, and preview timeouts each frame.
@@ -104,8 +109,7 @@ func _process(delta: float) -> void:
 			cancel_pending_slot()
 
 	if is_weapon_cycling_blocked():
-		GestureInputManager.consume_buffered_action(WEAPON_NEXT_ACTION)
-		GestureInputManager.consume_buffered_action(WEAPON_PREV_ACTION)
+		_drain_weapon_cycling_actions()
 		return
 
 	for i: int in range(MAX_SLOT_COUNT):
@@ -336,9 +340,9 @@ func get_slots_snapshot() -> Array[Dictionary]:
 	return snapshot
 
 
-## Returns true when modal tools, menus, console, noclip, or freecam should block scroll cycling.
+## Returns true when modal tools, menus, console, noclip, freecam, or terminals block cycling.
 func is_weapon_cycling_blocked() -> bool:
-	if _is_noclip_active or _is_note_open or _is_console_open:
+	if _is_noclip_active or _is_note_open or _is_console_open or _is_terminal_active:
 		return true
 
 	var tree: SceneTree = get_tree()
@@ -355,6 +359,8 @@ func is_weapon_cycling_blocked() -> bool:
 
 	var player_node: Node = NodeQuery.find_ancestor_in_group(self, &"player")
 	if is_instance_valid(player_node):
+		if player_node.get(&"is_in_terminal_mode") == true:
+			return true
 		var sys_menu: Variant = player_node.get(&"system_menu")
 		if sys_menu is Node and is_instance_valid(sys_menu):
 			var menu_node: Node = sys_menu as Node
@@ -556,7 +562,7 @@ func _clear_pending_preview_silent() -> void:
 
 ## Broadcasts the current 5-slot snapshot to [signal Events.weapon_slots_updated].
 func _emit_slots_updated(show_hud: bool) -> void:
-	if is_instance_valid(Events) and Events.has_signal(&"weapon_slots_updated"):
+	if is_instance_valid(Events):
 		Events.weapon_slots_updated.emit(
 			get_slots_snapshot(), current_slot_index, pending_slot_index, show_hud
 		)
@@ -574,7 +580,7 @@ func _load_fast_switch_setting() -> void:
 
 ## Connects global setting and modal state listeners.
 func _connect_global_listeners() -> void:
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_signal(&"setting_changed"):
+	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 	if is_instance_valid(Events):
@@ -590,6 +596,8 @@ func _connect_global_listeners() -> void:
 			Events.note_closed.connect(_on_note_closed)
 		if not Events.console_toggled.is_connected(_on_console_toggled):
 			Events.console_toggled.connect(_on_console_toggled)
+		if not Events.terminal_mode_toggled.is_connected(_on_terminal_mode_toggled):
+			Events.terminal_mode_toggled.connect(_on_terminal_mode_toggled)
 
 
 ## Synchronizes [member fast_weapon_switch] when toggled in [GameplayPanel].
@@ -627,3 +635,22 @@ func _on_note_closed() -> void:
 ## Tracks developer console open state to block scroll cycling.
 func _on_console_toggled(is_open: bool) -> void:
 	_is_console_open = is_open
+
+
+## Tracks terminal mode toggles to block weapon cycling and cancel pending previews.
+func _on_terminal_mode_toggled(is_active: bool) -> void:
+	_is_terminal_active = is_active
+	if _is_terminal_active and pending_slot_index != -1:
+		cancel_pending_slot()
+	_drain_weapon_cycling_actions()
+
+
+## Drains buffered slot hotkey, scroll cycling, and last-weapon swap inputs.
+func _drain_weapon_cycling_actions() -> void:
+	if not is_instance_valid(GestureInputManager):
+		return
+	for i: int in range(MAX_SLOT_COUNT):
+		GestureInputManager.consume_buffered_action(SLOT_ACTIONS[i])
+	GestureInputManager.consume_buffered_action(WEAPON_NEXT_ACTION)
+	GestureInputManager.consume_buffered_action(WEAPON_PREV_ACTION)
+	GestureInputManager.consume_buffered_action(LAST_WEAPON_ACTION)

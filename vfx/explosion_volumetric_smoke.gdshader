@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, diffuse_lambert, specular_disabled;
 
+#include "res://shaders/noise3d_common.gdshaderinc"
+
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec4 flash_color : source_color = vec4(6.0, 4.2, 1.5, 1.0);
 uniform vec4 fire_color : source_color = vec4(3.2, 0.75, 0.08, 1.0);
@@ -13,41 +15,10 @@ varying float v_temperature;
 varying float v_erosion;
 varying vec3 v_noise_coord;
 
-float hash_3d(vec3 p) {
-	p = fract(p * vec3(443.897, 441.423, 437.195));
-	p += dot(p, p.yzx + 19.19);
-	return fract((p.x + p.y) * p.z);
-}
-
-float value_noise_3d(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-
-	float n000 = hash_3d(i + vec3(0.0, 0.0, 0.0));
-	float n100 = hash_3d(i + vec3(1.0, 0.0, 0.0));
-	float n010 = hash_3d(i + vec3(0.0, 1.0, 0.0));
-	float n110 = hash_3d(i + vec3(1.0, 1.0, 0.0));
-	float n001 = hash_3d(i + vec3(0.0, 0.0, 1.0));
-	float n101 = hash_3d(i + vec3(1.0, 0.0, 1.0));
-	float n011 = hash_3d(i + vec3(0.0, 1.0, 1.0));
-	float n111 = hash_3d(i + vec3(1.0, 1.0, 1.0));
-
-	float nx00 = mix(n000, n100, f.x);
-	float nx10 = mix(n010, n110, f.x);
-	float nx01 = mix(n001, n101, f.x);
-	float nx11 = mix(n011, n111, f.x);
-
-	float nxy0 = mix(nx00, nx10, f.y);
-	float nxy1 = mix(nx01, nx11, f.y);
-
-	return mix(nxy0, nxy1, f.z);
-}
-
 float fbm_3d(vec3 p) {
 	float total = 0.0;
-	total += value_noise_3d(p) * 0.65;
-	total += value_noise_3d(p * 2.15 + vec3(0.0, TIME * 1.4, 0.0)) * 0.35;
+	total += value_noise3d(p) * 0.65;
+	total += value_noise3d(p * 2.15 + vec3(0.0, TIME * 1.4, 0.0)) * 0.35;
 	return total;
 }
 
