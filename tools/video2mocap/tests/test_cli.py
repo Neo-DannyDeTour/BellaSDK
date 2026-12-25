@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from synth import stand
@@ -36,28 +37,42 @@ def test_cli_post_edit_metrics_and_export_bvh(tmp_path, capsys):
 
 
 def test_cli_export_fbx_and_glb_mocked(monkeypatch, tmp_path):
-    m = stand(seconds=0.5)
+    m = stand(seconds=0.5, fps=24.0)
     raw_p = tmp_path / "m.npz"
     m.save(raw_p)
 
     calls = []
     import video2mocap.blender as blender_mod
 
-    monkeypatch.setattr(
-        blender_mod, "bvh_to_fbx", lambda src, dst, blender=None: calls.append(("fbx", src, dst, blender))
-    )
-    monkeypatch.setattr(
-        blender_mod,
-        "bvh_to_glb",
-        lambda src, dst, blender=None, fps=None: calls.append(("glb", src, dst, blender, fps)),
-    )
+    def fake_fbx(src, dst, blender=None, fps=None):
+        assert Path(src).exists()
+        calls.append(("fbx", src, dst, blender, fps))
+
+    def fake_glb(src, dst, blender=None, fps=None):
+        assert Path(src).exists()
+        calls.append(("glb", src, dst, blender, fps))
+
+    monkeypatch.setattr(blender_mod, "bvh_to_fbx", fake_fbx)
+    monkeypatch.setattr(blender_mod, "bvh_to_glb", fake_glb)
 
     fbx_p = tmp_path / "out.fbx"
     glb_p = tmp_path / "out.glb"
     cli.main(["export", str(raw_p), "--fbx", str(fbx_p), "--glb", str(glb_p), "--blender", "/fake/blender"])
 
     assert calls[0][0] == "fbx" and calls[0][2] == str(fbx_p) and calls[0][3] == "/fake/blender"
-    assert calls[1][0] == "glb" and calls[1][2] == str(glb_p) and calls[1][4] == m.fps
+    assert calls[0][4] == pytest.approx(24.0)
+    assert calls[1][0] == "glb" and calls[1][2] == str(glb_p) and calls[1][4] == pytest.approx(24.0)
+    # No orphan .bvh files left in output directory or temp directory
+    assert list(tmp_path.glob("*.bvh")) == []
+    assert not Path(calls[0][1]).exists()
+
+    # When --bvh is explicitly requested, it is preserved and reused
+    calls.clear()
+    bvh_p = tmp_path / "explicit.bvh"
+    cli.main(["export", str(raw_p), "--bvh", str(bvh_p), "--fbx", str(fbx_p), "--glb", str(glb_p)])
+    assert bvh_p.exists()
+    assert calls[0][1] == str(bvh_p) and calls[1][1] == str(bvh_p)
+    assert calls[0][4] == pytest.approx(24.0) and calls[1][4] == pytest.approx(24.0)
 
 
 def test_cli_unknown_rig_exits():

@@ -42,9 +42,9 @@ def two_bone_ik(
     # blend from the current end position towards the target by weight
     t = pc + (target[frames] - pc) * w[:, None]
 
-    lab = np.linalg.norm(pb - pa, axis=-1)
-    lcb = np.linalg.norm(pb - pc, axis=-1)
-    lat = np.clip(np.linalg.norm(t - pa, axis=-1), 1e-4, (lab + lcb) * 0.9999)
+    lab = np.maximum(np.linalg.norm(pb - pa, axis=-1), _EPS)
+    lcb = np.maximum(np.linalg.norm(pb - pc, axis=-1), _EPS)
+    lat = np.maximum(np.clip(np.linalg.norm(t - pa, axis=-1), 1e-4, (lab + lcb) * 0.9999), _EPS)
 
     ac_ab_0 = np.arccos(np.clip(np.sum(_unit(pc - pa) * _unit(pb - pa), -1), -1, 1))
     ba_bc_0 = np.arccos(np.clip(np.sum(_unit(pa - pb) * _unit(pc - pb), -1), -1, 1))

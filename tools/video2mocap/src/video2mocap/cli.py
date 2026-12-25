@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 from .io.bvh import write_bvh
@@ -61,25 +62,32 @@ def cmd_edit(a) -> None:
 
 def cmd_export(a) -> None:
     m = Motion.load(a.motion)
+    glb = getattr(a, "glb", None)
     if a.bvh:
         write_bvh(m, a.bvh)
         print(f"wrote {a.bvh}")
-    if a.fbx:
+    if not (a.fbx or glb):
+        return
+    if a.bvh:
+        _export_blender_outputs(a.bvh, m.fps, a.fbx, glb, a.blender)
+    else:
+        with tempfile.TemporaryDirectory() as td:
+            src = str(Path(td) / "export.bvh")
+            write_bvh(m, src)
+            _export_blender_outputs(src, m.fps, a.fbx, glb, a.blender)
+
+
+def _export_blender_outputs(src: str, fps: float, fbx: str | None, glb: str | None, blender: str | None) -> None:
+    if fbx:
         from .blender import bvh_to_fbx
 
-        src = a.bvh or str(Path(a.fbx).with_suffix(".bvh"))
-        if not a.bvh:
-            write_bvh(m, src)
-        bvh_to_fbx(src, a.fbx, blender=a.blender)
-        print(f"wrote {a.fbx}")
-    if getattr(a, "glb", None):
+        bvh_to_fbx(src, fbx, blender=blender, fps=fps)
+        print(f"wrote {fbx}")
+    if glb:
         from .blender import bvh_to_glb
 
-        src = a.bvh or str(Path(a.glb).with_suffix(".bvh"))
-        if not a.bvh and not Path(src).exists():
-            write_bvh(m, src)
-        bvh_to_glb(src, a.glb, blender=a.blender, fps=m.fps)
-        print(f"wrote {a.glb}")
+        bvh_to_glb(src, glb, blender=blender, fps=fps)
+        print(f"wrote {glb}")
 
 
 def cmd_view(a) -> None:

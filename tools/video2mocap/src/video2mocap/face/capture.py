@@ -185,7 +185,8 @@ def capture_face_from_track(run_dir: str | Path, person: int, crop_px: int = 384
     names = raw.skeleton.names
     gpos, _ = raw.fk()
     uv, z = cam.project(gpos)
-    head, top = uv[:, names.index("Head")], uv[:, names.index("HeadEnd")]
+    head_idx = names.index("Head")
+    head, top = uv[:, head_idx], uv[:, names.index("HeadEnd")]
     size = np.maximum(np.linalg.norm(top - head, axis=-1) * 3.2, 24)
     centre = (head + top) / 2
     clip = tdir / "clip.mp4"
@@ -206,7 +207,7 @@ def capture_face_from_track(run_dir: str | Path, person: int, crop_px: int = 384
             box = (int(c[0] - h), int(c[1] - h), int(c[0] + h), int(c[1] + h))
             crop = (
                 img.crop(box).resize((crop_px, crop_px), Image.BICUBIC)
-                if z[i, 0] > 0
+                if z[i, head_idx] > 0
                 else Image.new("RGB", (crop_px, crop_px))
             )
             for p in out.encode(av.VideoFrame.from_image(crop)):

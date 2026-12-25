@@ -19,6 +19,10 @@ from .capture import FaceTake
 
 def resample_take(take: FaceTake, times_s: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Curves, head rotations and validity at arbitrary times (seconds into the face take)."""
+    if take.fps <= 0:
+        raise ValueError(f"take.fps must be positive, got {take.fps}")
+    if take.num_frames == 0:
+        raise ValueError("take must contain at least one frame")
     t_src = np.arange(take.num_frames) / take.fps
     inside = (times_s >= 0) & (times_s <= t_src[-1])
     x = np.clip(times_s, 0, t_src[-1])

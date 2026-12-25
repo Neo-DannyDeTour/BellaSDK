@@ -53,9 +53,8 @@ func _exit_tree() -> void:
 	_kill_active_tween()
 	if not is_instance_valid(Events):
 		return
-	if Events.has_signal(&"water_sheet_wipe_requested"):
-		if Events.water_sheet_wipe_requested.is_connected(start_surfacing_wipe):
-			Events.water_sheet_wipe_requested.disconnect(start_surfacing_wipe)
+	if Events.water_sheet_wipe_requested.is_connected(start_surfacing_wipe):
+		Events.water_sheet_wipe_requested.disconnect(start_surfacing_wipe)
 	if Events.waterfall_vfx_toggled.is_connected(_on_waterfall_vfx_toggled):
 		Events.waterfall_vfx_toggled.disconnect(_on_waterfall_vfx_toggled)
 	if Events.underwater_vfx_toggled.is_connected(_on_underwater_vfx_toggled):
@@ -159,9 +158,8 @@ func _reset_shader_uniforms() -> void:
 func _connect_signals() -> void:
 	if not is_instance_valid(Events):
 		return
-	if Events.has_signal(&"water_sheet_wipe_requested"):
-		if not Events.water_sheet_wipe_requested.is_connected(start_surfacing_wipe):
-			Events.water_sheet_wipe_requested.connect(start_surfacing_wipe)
+	if not Events.water_sheet_wipe_requested.is_connected(start_surfacing_wipe):
+		Events.water_sheet_wipe_requested.connect(start_surfacing_wipe)
 	if not Events.waterfall_vfx_toggled.is_connected(_on_waterfall_vfx_toggled):
 		Events.waterfall_vfx_toggled.connect(_on_waterfall_vfx_toggled)
 	if not Events.underwater_vfx_toggled.is_connected(_on_underwater_vfx_toggled):

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -38,6 +39,7 @@ DEFAULT_GITIGNORE = """\
 .venv/
 assets/models/
 assets/sounds/
+assets/.bellasdk_stub_state.json
 """
 
 
@@ -71,8 +73,10 @@ class SetupAssetsTests(unittest.TestCase):
         # Tracked scene referencing both an ignored missing asset and a non-ignored missing asset.
         scene = (
             '[gd_scene format=3]\n'
-            '[ext_resource type="Texture2D" path="res://assets/models/crate albedo.png" id="1"]\n'
-            '[ext_resource type="AudioStream" path="res://assets/sounds/boom.wav" id="2"]\n'
+            '[ext_resource type="Texture2D" uid="uid://bnxm4ierfoklq" '
+            'path="res://assets/models/crate albedo.png" id="1"]\n'
+            '[ext_resource type="AudioStream" uid="uid://cjl4xx0jeqi7q" '
+            'path="res://assets/sounds/boom.wav" id="2"]\n'
             '[ext_resource type="PackedScene" path="res://scenes/missing_tracked.tscn" id="3"]\n'
         )
         self._write("levels/test.tscn", scene.encode("utf-8"))
@@ -139,7 +143,26 @@ class SetupAssetsTests(unittest.TestCase):
             setup_assets.DUMMY_MP4,
         )
 
-        # Git status must be completely clean (skip-worktree protects tracked stubs).
+        # Stub ledger exists and records created stubs and generated .import sidecars with SHA-256.
+        ledger_path = self.repo / setup_assets.STUB_LEDGER_REL
+        self.assertTrue(ledger_path.is_file())
+        ledger_data = json.loads(ledger_path.read_text(encoding="utf-8"))
+        self.assertEqual(ledger_data["mode"], "stubs")
+        files = ledger_data["files"]
+        self.assertIn("assets/models/crate albedo.png", files)
+        self.assertIn("assets/models/crate albedo.png.import", files)
+        self.assertIn("assets/sounds/boom.wav", files)
+        self.assertIn("assets/sounds/boom.wav.import", files)
+        self.assertEqual(
+            files["assets/models/crate albedo.png"]["sha256"],
+            hashlib.sha256(setup_assets.DUMMY_PNG).hexdigest(),
+        )
+        self.assertEqual(
+            files["assets/sounds/boom.wav"]["sha256"],
+            hashlib.sha256(setup_assets.DUMMY_WAV).hexdigest(),
+        )
+
+        # Git status must be completely clean (skip-worktree protects tracked stubs, ledger ignored).
         status = self._git("status", "--porcelain").stdout.decode("utf-8").strip()
         self.assertEqual(status, "")
 
@@ -148,12 +171,14 @@ class SetupAssetsTests(unittest.TestCase):
         self.assertEqual(checked, 2)
         self.assertEqual(errors, [])
 
-        # Idempotent on a second run.
+        # Idempotent on a second run and preserves existing ledger entries.
         buf2 = io.StringIO()
         with contextlib.redirect_stdout(buf2):
             rc2 = setup_assets.main(["--mode", "stubs", "--root", str(self.repo)])
         self.assertEqual(rc2, 0)
         self.assertIn("Materialized 0 local placeholder(s)", buf2.getvalue())
+        ledger_after = json.loads(ledger_path.read_text(encoding="utf-8"))
+        self.assertEqual(set(ledger_after["files"].keys()), set(files.keys()))
 
     def test_reset_mode_clears_skip_worktree_and_restores_lfs_pointers(self) -> None:
         with contextlib.redirect_stdout(io.StringIO()):
@@ -181,8 +206,109 @@ class SetupAssetsTests(unittest.TestCase):
             (self.repo / "assets/video/intro.mp4").read_bytes(),
             self.mp4_pointer,
         )
+        # All unmodified gitignored stubs, sidecars, empty stub dirs, and ledger were removed.
+        self.assertFalse((self.repo / "assets/models/crate albedo.png").exists())
+        self.assertFalse((self.repo / "assets/models/crate albedo.png.import").exists())
+        self.assertFalse((self.repo / "assets/sounds/boom.wav").exists())
+        self.assertFalse((self.repo / "assets/sounds/boom.wav.import").exists())
+        self.assertFalse((self.repo / "assets/models").exists())
+        self.assertFalse((self.repo / "assets/sounds").exists())
+        self.assertFalse((self.repo / setup_assets.STUB_LEDGER_REL).exists())
         status = self._git("status", "--porcelain").stdout.decode("utf-8").strip()
         self.assertEqual(status, "")
+
+    def test_reset_mode_preserves_modified_real_files_while_removing_unmodified_stubs(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                setup_assets.main(["--mode", "stubs", "--root", str(self.repo)]),
+                0,
+            )
+
+        # Simulate a creator replacing one stubbed file with a real production asset.
+        real_wav = b"RIFF-REAL-COMMISSIONED-AUDIO-BYTES"
+        (self.repo / "assets/sounds/boom.wav").write_bytes(real_wav)
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = setup_assets.main(["--mode", "reset", "--root", str(self.repo)])
+        self.assertEqual(rc, 0)
+
+        # Modified file is preserved; unmodified stubs, sidecars, and ledger are removed.
+        self.assertEqual((self.repo / "assets/sounds/boom.wav").read_bytes(), real_wav)
+        self.assertFalse((self.repo / "assets/sounds/boom.wav.import").exists())
+        self.assertFalse((self.repo / "assets/models/crate albedo.png").exists())
+        self.assertFalse((self.repo / "assets/models/crate albedo.png.import").exists())
+        self.assertFalse((self.repo / "assets/models").exists())
+        self.assertFalse((self.repo / setup_assets.STUB_LEDGER_REL).exists())
+        self.assertIn("preserved 1 modified file(s)", buf.getvalue())
+
+    def test_full_mode_unconfigured_manifest_fails_even_when_git_lfs_succeeds(self) -> None:
+        # Copy default unconfigured asset_manifest.json into a temp path.
+        manifest_copy = self.repo / "asset_manifest.json"
+        shutil.copy2(SCRIPTS_DIR / "asset_manifest.json", manifest_copy)
+
+        real_run = subprocess.run
+
+        def fake_run(cmd, *args, **kwargs):
+            if isinstance(cmd, list) and "lfs" in cmd and "pull" in cmd:
+                return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=b"", stderr=b"")
+            return real_run(cmd, *args, **kwargs)
+
+        stderr = io.StringIO()
+        stdout = io.StringIO()
+        with (
+            mock.patch.object(setup_assets, "_is_git_lfs_installed", return_value=True),
+            mock.patch.object(setup_assets.subprocess, "run", side_effect=fake_run),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            rc = setup_assets.main(
+                [
+                    "--mode",
+                    "full",
+                    "--root",
+                    str(self.repo),
+                    "--manifest",
+                    str(manifest_copy),
+                ]
+            )
+        self.assertNotEqual(rc, 0)
+        self.assertIn("--archive-url", stderr.getvalue())
+        self.assertIn("--lfs-only", stderr.getvalue())
+        self.assertIn("drive.google.com", stderr.getvalue())
+
+    def test_full_mode_lfs_only_flag_behavior(self) -> None:
+        real_run = subprocess.run
+
+        def fake_run(cmd, *args, **kwargs):
+            if isinstance(cmd, list) and "lfs" in cmd and "pull" in cmd:
+                return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=b"", stderr=b"")
+            return real_run(cmd, *args, **kwargs)
+
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(setup_assets, "_is_git_lfs_installed", return_value=True),
+            mock.patch.object(setup_assets.subprocess, "run", side_effect=fake_run),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            rc = setup_assets.main(["--mode", "full", "--lfs-only", "--root", str(self.repo)])
+        self.assertEqual(rc, 0, stderr.getvalue())
+        self.assertIn("LFS-only mode", stdout.getvalue())
+
+        # Fails when git-lfs is not installed.
+        stderr_no_lfs = io.StringIO()
+        with (
+            mock.patch.object(setup_assets, "_is_git_lfs_installed", return_value=False),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr_no_lfs),
+        ):
+            rc_no_lfs = setup_assets.main(
+                ["--mode", "full", "--lfs-only", "--root", str(self.repo)]
+            )
+        self.assertNotEqual(rc_no_lfs, 0)
+        self.assertIn("--lfs-only", stderr_no_lfs.getvalue())
 
     def test_full_mode_manifest_download_verify_and_extract(self) -> None:
         serve_dir = Path(self._tmpdir.name) / "www"
@@ -214,7 +340,16 @@ class SetupAssetsTests(unittest.TestCase):
             }
             (serve_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-            # Valid manifest & checksum succeeds.
+            # Seed stubs first to verify full mode clears ledger-tracked stubs before extraction.
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    setup_assets.main(["--mode", "stubs", "--root", str(self.repo)]),
+                    0,
+                )
+            self.assertTrue((self.repo / "assets/sounds/boom.wav").is_file())
+            self.assertTrue((self.repo / setup_assets.STUB_LEDGER_REL).is_file())
+
+            # Valid manifest & checksum succeeds and cleans up prior stubs.
             with contextlib.redirect_stdout(io.StringIO()):
                 rc = setup_assets.main(
                     [
@@ -228,6 +363,8 @@ class SetupAssetsTests(unittest.TestCase):
                     ]
                 )
             self.assertEqual(rc, 0)
+            self.assertFalse((self.repo / "assets/sounds/boom.wav").exists())
+            self.assertFalse((self.repo / setup_assets.STUB_LEDGER_REL).exists())
             self.assertEqual(
                 (self.repo / "assets/models/hero.glb").read_bytes(),
                 b"real-glb-data",
@@ -306,7 +443,7 @@ class SetupAssetsTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc_root.returncode, 0, proc_root.stderr)
-        self.assertIn("Asset setup complete!", proc_root.stdout)
+        self.assertIn("Asset setup complete (stubs mode).", proc_root.stdout)
 
         # Run from tools/scripts/ subdirectory.
         proc_sub = subprocess.run(
@@ -317,7 +454,19 @@ class SetupAssetsTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc_sub.returncode, 0, proc_sub.stderr)
-        self.assertIn("Asset setup complete!", proc_sub.stdout)
+        self.assertIn("Asset reset complete.", proc_sub.stdout)
+
+        # Unconfigured full mode must exit non-zero and NEVER print completion messages.
+        proc_unconfigured = subprocess.run(
+            ["bash", "tools/scripts/update_assets.sh", "--mode", "full"],
+            cwd=str(self.repo),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc_unconfigured.returncode, 0)
+        self.assertNotIn("Asset setup complete!", proc_unconfigured.stdout)
+        self.assertNotIn("Full asset setup complete.", proc_unconfigured.stdout)
 
         # Invalid manifest URL must exit non-zero and NEVER print "Asset setup complete!".
         proc_fail = subprocess.run(
@@ -338,6 +487,7 @@ class SetupAssetsTests(unittest.TestCase):
         self.assertNotEqual(proc_fail.returncode, 0)
         self.assertNotIn("Asset setup complete!", proc_fail.stdout)
         self.assertNotIn("Asset setup complete!", proc_fail.stderr)
+        self.assertNotIn("Full asset setup complete.", proc_fail.stdout)
 
 
 if __name__ == "__main__":

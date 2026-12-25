@@ -70,9 +70,28 @@ static func save_brush_as_prefab(
 	export_brush.rebuild_mesh()
 
 	var src_mesh_inst: MeshInstance3D = export_brush.get_node_or_null("BrushMesh") as MeshInstance3D
-	if not is_instance_valid(src_mesh_inst) or not is_instance_valid(src_mesh_inst.mesh):
+	var src_shadow_inst: MeshInstance3D = (
+		export_brush.get_node_or_null("BrushShadowMesh") as MeshInstance3D
+	)
+	var has_visible_mesh: bool = (
+		is_instance_valid(src_mesh_inst)
+		and is_instance_valid(src_mesh_inst.mesh)
+		and src_mesh_inst.mesh.get_surface_count() > 0
+	)
+	var has_shadow_mesh: bool = (
+		is_instance_valid(src_shadow_inst)
+		and is_instance_valid(src_shadow_inst.mesh)
+		and src_shadow_inst.mesh.get_surface_count() > 0
+	)
+	var has_tri_mesh: bool = is_instance_valid(export_brush.get_mesh_triangle_mesh())
+	if not has_visible_mesh and not has_shadow_mesh and not has_tri_mesh:
 		export_brush.free()
 		return {"ok": false, "error": "Brush has no generated mesh.", "path": ""}
+
+	var tool_mesh_inst: Node = export_brush.get_node_or_null("BrushToolMesh")
+	if is_instance_valid(tool_mesh_inst):
+		export_brush.remove_child(tool_mesh_inst)
+		tool_mesh_inst.free()
 
 	var clean_dir: String = saved_path.get_base_dir()
 	var mk_err: Error = DirAccess.make_dir_recursive_absolute(clean_dir)

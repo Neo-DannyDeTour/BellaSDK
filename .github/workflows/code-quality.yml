@@ -23,93 +23,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify Godot Version Sync
-        run: |
-          python3 - << 'PY'
-          import pathlib
-          import re
-          import sys
-
-          manifest_path = pathlib.Path(".godot-version")
-          if not manifest_path.is_file():
-              sys.exit("Error: .godot-version manifest is missing at repository root.")
-
-          raw = manifest_path.read_text(encoding="utf-8").strip()
-          m = re.fullmatch(r"(\d+\.\d+)(?:\.\d+)?-(stable|rc\d+|beta\d+|dev\d+)", raw)
-          if not m:
-              sys.exit(
-                  f"Error: .godot-version value '{raw}' must match "
-                  "'<major>.<minor>[.<patch>]-<stable|rcN|betaN|devN>'."
-              )
-          manifest_major_minor = m.group(1)
-
-          project_text = pathlib.Path("project.godot").read_text(encoding="utf-8")
-          feat_match = re.search(
-              r'^config/features\s*=\s*PackedStringArray\(([^)]*)\)',
-              project_text,
-              re.MULTILINE,
-          )
-          if not feat_match:
-              sys.exit(
-                  "Error: Could not find config/features=PackedStringArray(...) in project.godot."
-              )
-
-          features = re.findall(r'"([^"]+)"', feat_match.group(1))
-          project_versions = [f for f in features if re.fullmatch(r"\d+\.\d+", f)]
-          if not project_versions:
-              sys.exit(
-                  f"Error: No major.minor Godot version found in project.godot config/features: {features}"
-              )
-
-          if project_versions != [manifest_major_minor]:
-              sys.exit(
-                  f"Error: Version mismatch! .godot-version declares '{raw}' "
-                  f"(major.minor '{manifest_major_minor}'), but project.godot "
-                  f"config/features declares {project_versions}."
-              )
-
-          print(
-              f"OK: .godot-version ('{raw}') matches project.godot config/features ('{manifest_major_minor}')."
-          )
-
-          checksums_path = pathlib.Path(".godot-checksums")
-          if not checksums_path.is_file():
-              sys.exit("Error: .godot-checksums manifest is missing at repository root.")
-
-          checksums = {}
-          for line_no, raw_line in enumerate(
-              checksums_path.read_text(encoding="utf-8").splitlines(), start=1
-          ):
-              line = raw_line.strip()
-              if not line or line.startswith("#"):
-                  continue
-              entry_match = re.fullmatch(r"([0-9a-fA-F]{128})\s+\*?(\S+)", line)
-              if not entry_match:
-                  sys.exit(
-                      f"Error: Invalid SHA-512 entry at .godot-checksums:{line_no}: '{raw_line}'. "
-                      "Expected '<128-hex-sha512>  <archive-filename>'."
-                  )
-              digest, filename = entry_match.group(1).lower(), entry_match.group(2)
-              if filename in checksums:
-                  sys.exit(
-                      f"Error: Duplicate entry for '{filename}' at .godot-checksums:{line_no}."
-                  )
-              checksums[filename] = digest
-
-          required_archives = [
-              f"Godot_v{raw}_linux.x86_64.zip",
-              f"Godot_v{raw}_export_templates.tpz",
-          ]
-          missing_archives = [name for name in required_archives if name not in checksums]
-          if missing_archives:
-              sys.exit(
-                  f"Error: .godot-checksums is missing SHA-512 entries for {missing_archives} "
-                  f"(required for .godot-version '{raw}')."
-              )
-
-          print(
-              f"OK: .godot-checksums contains valid SHA-512 digests for {', '.join(required_archives)}."
-          )
-          PY
+        run: python3 tools/scripts/check_godot_version_sync.py
 
       - name: Check for Tracked Ignored Files
         shell: bash
@@ -227,6 +141,9 @@ jobs:
       - name: Verify Screen Texture Mipmap Usage
         run: python3 tools/scripts/check_screen_texture_mipmaps.py
 
+      - name: Verify No Redundant Autoload Signal Guards
+        run: python3 tools/scripts/check_autoload_signal_guards.py
+
       - name: Lint Python Repository Scripts
         run: ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
 
@@ -243,15 +160,14 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
+        with:
+          install-gut: "true"
 
       - name: Import Project Without Asset Stubs
         run: godot --headless --import
 
       - name: Validate Fresh-Clone Fallback Boot & Core Scripts
         run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
-
-      - name: Install GUT Addon
-        run: python3 tools/scripts/run_gut_tests.py --bootstrap-only
 
       - name: Run Core GUT Unit Tests Without Asset Stubs
         shell: bash
@@ -364,7 +280,7 @@ jobs:
         run: ruff format --check .
 
       - name: Run Pytest Suite
-        run: pytest
+        run: pytest --cov=video2mocap --cov-report=term-missing --cov-fail-under=75
 
   api-docs-check:
     name: API Docs Generator Tests & MkDocs Build
@@ -372,10 +288,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"

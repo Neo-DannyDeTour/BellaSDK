@@ -55,10 +55,7 @@ func _ready() -> void:
 			SettingsSchema.KEY_INVERT_Y,
 			SettingsSchema.DEFAULT_INVERT_Y
 		)
-		if (
-			GlobalSettings.has_signal(&"setting_changed")
-			and not GlobalSettings.setting_changed.is_connected(_on_setting_changed)
-		):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 	if is_instance_valid(camera):
 		camera.current = true
@@ -70,7 +67,6 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if (
 		is_instance_valid(GlobalSettings)
-		and GlobalSettings.has_signal(&"setting_changed")
 		and GlobalSettings.setting_changed.is_connected(_on_setting_changed)
 	):
 		GlobalSettings.setting_changed.disconnect(_on_setting_changed)

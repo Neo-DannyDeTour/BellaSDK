@@ -175,3 +175,104 @@ def test_quat_between_zero_norm_returns_identity():
     assert np.allclose(qb[0], ident)
     assert np.allclose(quat.rotate(qb[1], u[1]), v[1], atol=1e-6)
     assert np.allclose(quat.rotate(qb[2], u[2]), v[2], atol=1e-6)
+
+
+def test_apply_edits_all_operations():
+    m = walk(seconds=1.0)
+    m.confidence = np.ones((m.num_frames, m.skeleton.num_joints))
+    j = m.skeleton.index("LeftForeArm")
+
+    # rotate in local space using explicit quaternion
+    dq = quat.from_axis_angle(np.array([0.0, 0.0, 1.0]), np.radians(20.0))
+    out_q = apply_edits(m, [{"op": "rotate", "joint": "LeftForeArm", "frames": [5, 10], "quat": dq.tolist()}])
+    expected_local = quat.normalize(quat.mul(m.local_rot[5:11, j], np.broadcast_to(dq, (6, 4))))
+    assert np.allclose(np.abs(np.sum(out_q.local_rot[5:11, j] * expected_local, -1)), 1.0, atol=1e-6)
+
+    # rotate in parent space (left-multiplication differs from local right-multiplication on non-commuting axes)
+    m_rot = m.copy()
+    m_rot.local_rot[:, j] = quat.from_axis_angle(np.array([1.0, 0.0, 0.0]), np.radians(45.0))
+    out_parent = apply_edits(
+        m_rot,
+        [{"op": "rotate", "joint": "LeftForeArm", "frames": [2, 6], "euler_deg": [0, 30, 0], "space": "parent"}],
+    )
+    dq_y = quat.from_euler(np.array([0.0, 30.0, 0.0]), "XYZ")
+    expected_parent = quat.normalize(quat.mul(np.broadcast_to(dq_y, (5, 4)), m_rot.local_rot[2:7, j]))
+    assert np.allclose(np.abs(np.sum(out_parent.local_rot[2:7, j] * expected_parent, -1)), 1.0, atol=1e-6)
+
+    # set_rotation
+    out_set = apply_edits(
+        m,
+        [{"op": "set_rotation", "joint": "LeftForeArm", "frames": [8, 12], "euler_deg": [10, 20, 30], "falloff": 2}],
+    )
+    target_q = quat.from_euler(np.array([10.0, 20.0, 30.0]), "XYZ")
+    assert np.allclose(np.abs(np.sum(out_set.local_rot[8:13, j] * target_q, -1)), 1.0, atol=1e-6)
+
+    # offset_root
+    out_off = apply_edits(m, [{"op": "offset_root", "frames": [0, 5], "delta_m": [0.1, -0.05, 0.2], "falloff": 2}])
+    assert np.allclose(out_off.root_pos[0:6] - m.root_pos[0:6], [0.1, -0.05, 0.2])
+    assert np.allclose(out_off.root_pos[10:], m.root_pos[10:])
+
+    # set_contact (single integer frame and range)
+    out_c = apply_edits(
+        m,
+        [
+            {"op": "set_contact", "joint": "LeftToeBase", "frames": 4, "value": True},
+            {"op": "set_contact", "joint": "LeftToeBase", "frames": [10, 15], "value": True},
+            {"op": "set_contact", "joint": "LeftToeBase", "frames": [12, 13], "value": False},
+        ],
+    )
+    assert out_c.contacts["LeftToeBase"][4]
+    assert out_c.contacts["LeftToeBase"][10:12].all()
+    assert not out_c.contacts["LeftToeBase"][12:14].any()
+    assert out_c.contacts["LeftToeBase"][14:16].all()
+
+    # trim preserves confidence and contacts slices
+    out_trim = apply_edits(out_c, [{"op": "trim", "frames": [5, 19]}])
+    assert out_trim.num_frames == 15
+    assert out_trim.confidence.shape[0] == 15
+    assert out_trim.contacts["LeftToeBase"].shape[0] == 15
+
+    # unknown op raises ValueError
+    with pytest.raises(ValueError, match="unknown edit op"):
+        apply_edits(m, [{"op": "explode"}])
+
+
+def test_two_bone_ik_edge_cases_no_nans():
+    m = stand(seconds=0.3)
+    sk = m.skeleton
+    a, b, c = sk.index("LeftUpLeg"), sk.index("LeftLeg"), sk.index("LeftFoot")
+
+    # Zero weight returns early without changing rotations
+    before = m.local_rot.copy()
+    two_bone_ik(m, (a, b, c), np.zeros((m.num_frames, 3)), np.zeros(m.num_frames))
+    assert np.allclose(m.local_rot, before)
+
+    # Straight chain with pole vector bends cleanly without NaNs
+    gpos, _ = m.fk()
+    target = gpos[:, c] + np.array([0.0, 0.15, 0.05])
+    pole = np.tile([0.0, 0.0, 1.0], (m.num_frames, 1))
+    two_bone_ik(m, (a, b, c), target, np.ones(m.num_frames), pole=pole)
+    assert np.all(np.isfinite(m.local_rot))
+
+    # Degenerate zero-length bones must not emit NaN quaternions
+    m_zero = stand(seconds=0.2)
+    m_zero.skeleton.offsets[b] = [0.0, 0.0, 0.0]
+    m_zero.skeleton.offsets[c] = [0.0, 0.0, 0.0]
+    two_bone_ik(m_zero, (a, b, c), np.ones((m_zero.num_frames, 3)), np.ones(m_zero.num_frames))
+    assert np.all(np.isfinite(m_zero.local_rot))
+    assert np.allclose(np.linalg.norm(m_zero.local_rot, axis=-1), 1.0, atol=1e-6)
+
+
+def test_bvh_rejects_non_positive_fps_and_frame_time(tmp_path):
+    m_bad = stand(seconds=0.2, fps=0.0)
+    with pytest.raises(ValueError, match="fps must be positive"):
+        write_bvh(m_bad, tmp_path / "bad.bvh")
+
+    m_ok = stand(seconds=0.2, fps=30.0)
+    bvh_p = tmp_path / "ok.bvh"
+    write_bvh(m_ok, bvh_p)
+    zero_ft = bvh_p.read_text(encoding="utf-8").replace("Frame Time: 0.03333333", "Frame Time: 0.0")
+    bad_bvh = tmp_path / "zero_ft.bvh"
+    bad_bvh.write_text(zero_ft, encoding="utf-8")
+    with pytest.raises(ValueError, match="Frame Time must be positive"):
+        read_bvh(bad_bvh)

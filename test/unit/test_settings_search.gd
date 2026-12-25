@@ -398,3 +398,182 @@ func test_ui_focus_manager_preserves_search_bar_text_input_protection() -> void:
 		search.search_bar,
 		"UIFocusManager._input must not steal focus from search_bar."
 	)
+
+
+## Builds a lightweight OptionsRouter with unique-named category panels and nested TabContainers.
+func _create_mock_options_router() -> Dictionary:
+	var router: OptionsRouter = OptionsRouter.new()
+
+	var video_panel: Panel = Panel.new()
+	video_panel.name = "VideoOptionsPanel"
+	video_panel.unique_name_in_owner = true
+	router.add_child(video_panel)
+	video_panel.owner = router
+
+	var video_tabs: TabContainer = TabContainer.new()
+	video_tabs.name = "SettingsTabs"
+	video_panel.add_child(video_tabs)
+
+	var video_tab_0: VBoxContainer = VBoxContainer.new()
+	video_tab_0.name = "DisplaySection"
+	var display_row: HBoxContainer = HBoxContainer.new()
+	var display_lbl: Label = Label.new()
+	display_lbl.text = "Display Mode"
+	var display_btn: Button = Button.new()
+	display_btn.text = "Fullscreen"
+	display_row.add_child(display_lbl)
+	display_row.add_child(display_btn)
+	video_tab_0.add_child(display_row)
+
+	var video_tab_1: VBoxContainer = VBoxContainer.new()
+	video_tab_1.name = "EffectsSection"
+	var bloom_row: HBoxContainer = HBoxContainer.new()
+	var bloom_lbl: Label = Label.new()
+	bloom_lbl.text = "Bloom Intensity"
+	var bloom_slider: HSlider = HSlider.new()
+	bloom_slider.min_value = 0.0
+	bloom_slider.max_value = 100.0
+	bloom_slider.value = 50.0
+	bloom_row.add_child(bloom_lbl)
+	bloom_row.add_child(bloom_slider)
+	video_tab_1.add_child(bloom_row)
+
+	video_tabs.add_child(video_tab_0)
+	video_tabs.add_child(video_tab_1)
+	video_tabs.current_tab = 0
+
+	var audio_panel: Panel = Panel.new()
+	audio_panel.name = "AudioPanel"
+	audio_panel.unique_name_in_owner = true
+	audio_panel.visible = false
+	router.add_child(audio_panel)
+	audio_panel.owner = router
+
+	var gameplay_panel: Panel = Panel.new()
+	gameplay_panel.name = "GameplayPanel"
+	gameplay_panel.unique_name_in_owner = true
+	gameplay_panel.visible = false
+	router.add_child(gameplay_panel)
+	gameplay_panel.owner = router
+
+	var controls_panel: Panel = Panel.new()
+	controls_panel.name = "ControlsPanel"
+	controls_panel.unique_name_in_owner = true
+	controls_panel.visible = false
+	router.add_child(controls_panel)
+	controls_panel.owner = router
+
+	var access_panel: Panel = Panel.new()
+	access_panel.name = "AccessibilityPanel"
+	access_panel.unique_name_in_owner = true
+	access_panel.visible = false
+	router.add_child(access_panel)
+	access_panel.owner = router
+
+	var access_tabs: TabContainer = TabContainer.new()
+	access_tabs.name = "SettingsTabs"
+	access_panel.add_child(access_tabs)
+
+	var access_tab_0: VBoxContainer = VBoxContainer.new()
+	access_tab_0.name = "Vision & Contrast"
+	var vision_btn: CheckButton = CheckButton.new()
+	access_tab_0.add_child(vision_btn)
+
+	var access_tab_1: VBoxContainer = VBoxContainer.new()
+	access_tab_1.name = "Audio & Subs"
+	var mono_row: HBoxContainer = HBoxContainer.new()
+	var mono_lbl: Label = Label.new()
+	mono_lbl.text = "Mono Audio Mix"
+	var mono_toggle: CheckButton = CheckButton.new()
+	mono_row.add_child(mono_lbl)
+	mono_row.add_child(mono_toggle)
+	access_tab_1.add_child(mono_row)
+
+	access_tabs.add_child(access_tab_0)
+	access_tabs.add_child(access_tab_1)
+	access_tabs.current_tab = 0
+
+	for btn_name: String in [
+		"VideoButton",
+		"AudioButton",
+		"GameplayButton",
+		"ControlsButton",
+		"AccessibilityButton",
+		"MasterBackButton",
+		"ResetDefaultsButton",
+	]:
+		var btn: Button = Button.new()
+		btn.name = btn_name
+		btn.text = btn_name.replace("Button", "")
+		btn.unique_name_in_owner = true
+		router.add_child(btn)
+		btn.owner = router
+
+	add_child_autofree(router)
+	return {
+		"router": router,
+		"video_panel": video_panel,
+		"video_tabs": video_tabs,
+		"bloom_slider": bloom_slider,
+		"access_panel": access_panel,
+		"access_tabs": access_tabs,
+		"mono_toggle": mono_toggle,
+	}
+
+
+## Verifies activating a search result in an inactive sub-tab switches both category and sub-tab.
+func test_activating_search_result_in_inactive_sub_tab_switches_tabs_and_focuses_target() -> void:
+	var search: SettingsSearch = _create_settings_search()
+	var ctx: Dictionary = _create_mock_options_router()
+	var router: OptionsRouter = ctx["router"] as OptionsRouter
+	var access_panel: Panel = ctx["access_panel"] as Panel
+	var access_tabs: TabContainer = ctx["access_tabs"] as TabContainer
+	var mono_toggle: CheckButton = ctx["mono_toggle"] as CheckButton
+
+	search.build_index(router.get_all_panels(), router.get_all_tab_buttons())
+	search.setting_navigated.connect(
+		func(tab_idx: int, target: Control) -> void: router.focus_setting_target(tab_idx, target)
+	)
+
+	assert_false(access_panel.visible, "Accessibility panel should start hidden.")
+	assert_eq(access_tabs.current_tab, 0, "Accessibility sub-tabs should start on tab 0.")
+
+	search.search_bar.text = "Mono Audio Mix"
+	search.search_bar.text_changed.emit("Mono Audio Mix")
+	assert_eq(search.search_results_list.get_child_count(), 1, "Expected 1 matching search row.")
+
+	var row: HBoxContainer = search.search_results_list.get_child(0) as HBoxContainer
+	var link_btn: Button = row.get_child(0) as Button
+	link_btn.grab_focus()
+	link_btn.pressed.emit()
+
+	await get_tree().process_frame
+
+	assert_true(access_panel.visible, "Top-level Accessibility panel must become visible.")
+	assert_eq(access_tabs.current_tab, 1, "Nested SettingsTabs must switch to the target sub-tab.")
+	assert_true(mono_toggle.is_visible_in_tree(), "Target control must be visible in tree.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		mono_toggle,
+		"Activating a hidden sub-tab search result must focus the target control."
+	)
+
+
+## Verifies OptionsRouter binds nested TabContainers during _ready() for sub-tab focus recovery.
+func test_options_router_binds_nested_tab_containers_on_ready() -> void:
+	var ctx: Dictionary = _create_mock_options_router()
+	var video_tabs: TabContainer = ctx["video_tabs"] as TabContainer
+	var bloom_slider: HSlider = ctx["bloom_slider"] as HSlider
+
+	assert_gt(
+		video_tabs.tab_changed.get_connections().size(),
+		0,
+		"OptionsRouter._ready must bind nested TabContainer tab_changed signals."
+	)
+
+	video_tabs.current_tab = 1
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		bloom_slider,
+		"Switching a bound nested sub-tab with no focus must focus the new page's first valid control."
+	)

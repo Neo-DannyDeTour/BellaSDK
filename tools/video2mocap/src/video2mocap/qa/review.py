@@ -96,6 +96,10 @@ def render_contact_sheet(
 ) -> Path:
     """One tile per frame: [video + projected skeleton (if available)] | front view | side view.
     Bones: left side blue, right side red, centre grey. Contact joints are drawn as green squares."""
+    if not frames:
+        raise ValueError("frames must be non-empty")
+    if cols <= 0:
+        raise ValueError(f"cols must be positive, got {cols}")
     import matplotlib
 
     matplotlib.use("Agg")
