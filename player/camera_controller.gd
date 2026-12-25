@@ -79,6 +79,10 @@ const GAMEPAD_LOOK_SPEED_DEG: float = 150.0
 
 ## Active mouse sensitivity scalar used for real-time input evaluation.
 var mouse_sensitivity: float = 0.05
+## Multiplier applied to [member gamepad_look_sensitivity] from [GlobalSettings].
+var gamepad_sensitivity_multiplier: float = SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
+## Configured radial inner deadzone threshold applied to right-stick look axes.
+var gamepad_deadzone: float = SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
 ## Target FOV degree goal for interpolation.
 var target_fov: float = 75.0
 ## Whether sprint FOV adjustments are disabled.
@@ -151,6 +155,20 @@ func _ready() -> void:
 	print("CameraController: Initializing settings.")
 
 	mouse_sensitivity_base = GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", 0.05)
+	set_gamepad_sensitivity(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_CONTROLS,
+			SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+			SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
+		)
+	)
+	set_gamepad_deadzone(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_CONTROLS,
+			SettingsSchema.KEY_GAMEPAD_DEADZONE,
+			SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
+		)
+	)
 	base_fov = GlobalSettings.get_setting_float("Settings", "base_fov", 75.0)
 	disable_sprint_fov = GlobalSettings.get_setting_bool("Settings", "disable_sprint_fov", false)
 	invert_y = GlobalSettings.get_setting_bool(
@@ -223,14 +241,20 @@ func _on_reduce_motion_toggled(enabled: bool) -> void:
 	reduce_motion = enabled
 
 
-## Reacts to live headbob, invert-Y, and reduce-motion setting changes.
+## Reacts to live headbob, invert-Y, reduce-motion, and gamepad look setting changes.
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if section == SettingsSchema.SECTION_CONTROLS:
+		if key == SettingsSchema.KEY_INVERT_Y and value is bool:
+			invert_y = value as bool
+		elif key == SettingsSchema.KEY_GAMEPAD_SENSITIVITY and (value is float or value is int):
+			set_gamepad_sensitivity(float(value))
+		elif key == SettingsSchema.KEY_GAMEPAD_DEADZONE and (value is float or value is int):
+			set_gamepad_deadzone(float(value))
+		return
 	if not (value is bool):
 		return
 	var bool_val: bool = value as bool
-	if section == SettingsSchema.SECTION_CONTROLS and key == SettingsSchema.KEY_INVERT_Y:
-		invert_y = bool_val
-	elif section == SettingsSchema.SECTION_GAMEPLAY and key == SettingsSchema.KEY_HEADBOB_ENABLED:
+	if section == SettingsSchema.SECTION_GAMEPLAY and key == SettingsSchema.KEY_HEADBOB_ENABLED:
 		headbob_enabled = bool_val
 	elif (
 		section == SettingsSchema.SECTION_ACCESSIBILITY and key == SettingsSchema.KEY_REDUCE_MOTION
@@ -244,6 +268,22 @@ func set_mouse_sensitivity(new_sens: float) -> void:
 	print("CameraController: Setting base sensitivity to: ", new_sens)
 	mouse_sensitivity_base = new_sens
 	mouse_sensitivity = new_sens
+
+
+## Sets gamepad look sensitivity multiplier clamped to canonical schema bounds.
+## [param multiplier] Target gamepad sensitivity multiplier.
+func set_gamepad_sensitivity(multiplier: float) -> void:
+	gamepad_sensitivity_multiplier = clampf(
+		multiplier, SettingsSchema.MIN_GAMEPAD_SENSITIVITY, SettingsSchema.MAX_GAMEPAD_SENSITIVITY
+	)
+
+
+## Sets gamepad right-stick radial deadzone clamped to canonical schema bounds.
+## [param deadzone] Target radial inner deadzone threshold.
+func set_gamepad_deadzone(deadzone: float) -> void:
+	gamepad_deadzone = clampf(
+		deadzone, SettingsSchema.MIN_GAMEPAD_DEADZONE, SettingsSchema.MAX_GAMEPAD_DEADZONE
+	)
 
 
 ## Evaluates a raw 2D analog stick vector using a radial deadzone and nonlinear response curve.
@@ -345,10 +385,12 @@ func handle_stick_input(
 ) -> void:
 	if delta <= 0.0:
 		return
-	var curved: Vector2 = evaluate_stick_vector(raw_stick)
+	var curved: Vector2 = evaluate_stick_vector(raw_stick, gamepad_deadzone)
 	if curved.is_zero_approx():
 		return
-	var step_deg: float = gamepad_look_sensitivity * sensitivity_scale * delta
+	var step_deg: float = (
+		gamepad_look_sensitivity * gamepad_sensitivity_multiplier * sensitivity_scale * delta
+	)
 	apply_look_delta(
 		curved.x * step_deg,
 		curved.y * step_deg,

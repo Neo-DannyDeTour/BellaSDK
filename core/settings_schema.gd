@@ -47,6 +47,12 @@ const KEY_INVERT_Y: String = "invert_y"
 ## Key for mouse look sensitivity (canonical section: Controls).
 const KEY_MOUSE_SENSITIVITY: String = "mouse_sensitivity"
 
+## Key for gamepad right-stick look sensitivity multiplier (canonical section: Controls).
+const KEY_GAMEPAD_SENSITIVITY: String = "gamepad_sensitivity"
+
+## Key for gamepad right-stick radial deadzone threshold (canonical section: Controls).
+const KEY_GAMEPAD_DEADZONE: String = "gamepad_deadzone"
+
 ## Sentinel string persisted under [constant SECTION_CONTROLS] for intentionally unbound actions.
 const KEYBIND_UNBOUND_SENTINEL: String = "__UNBOUND__"
 
@@ -265,6 +271,24 @@ const DEFAULT_INVERT_Y: bool = false
 ## Default value for [constant KEY_MOUSE_SENSITIVITY] in UI controls.
 const DEFAULT_MOUSE_SENSITIVITY: float = 1.0
 
+## Default value for [constant KEY_GAMEPAD_SENSITIVITY] multiplier.
+const DEFAULT_GAMEPAD_SENSITIVITY: float = 1.0
+
+## Minimum allowed value for [constant KEY_GAMEPAD_SENSITIVITY] multiplier.
+const MIN_GAMEPAD_SENSITIVITY: float = 0.25
+
+## Maximum allowed value for [constant KEY_GAMEPAD_SENSITIVITY] multiplier.
+const MAX_GAMEPAD_SENSITIVITY: float = 3.0
+
+## Default value for [constant KEY_GAMEPAD_DEADZONE] radial threshold.
+const DEFAULT_GAMEPAD_DEADZONE: float = 0.15
+
+## Minimum allowed value for [constant KEY_GAMEPAD_DEADZONE] radial threshold.
+const MIN_GAMEPAD_DEADZONE: float = 0.05
+
+## Maximum allowed value for [constant KEY_GAMEPAD_DEADZONE] radial threshold.
+const MAX_GAMEPAD_DEADZONE: float = 0.50
+
 ## Default value for [constant KEY_REDUCE_MOTION].
 const DEFAULT_REDUCE_MOTION: bool = false
 
@@ -477,6 +501,8 @@ static func _ensure_definitions_built() -> void:
 	_register(SECTION_ACCESSIBILITY, KEY_HIGH_CONTRAST_UI, DEFAULT_HIGH_CONTRAST_UI, TYPE_BOOL)
 	_register(SECTION_CONTROLS, KEY_INVERT_Y, DEFAULT_INVERT_Y, TYPE_BOOL)
 	_register(SECTION_CONTROLS, KEY_MOUSE_SENSITIVITY, DEFAULT_MOUSE_SENSITIVITY, TYPE_FLOAT)
+	_register(SECTION_CONTROLS, KEY_GAMEPAD_SENSITIVITY, DEFAULT_GAMEPAD_SENSITIVITY, TYPE_FLOAT)
+	_register(SECTION_CONTROLS, KEY_GAMEPAD_DEADZONE, DEFAULT_GAMEPAD_DEADZONE, TYPE_FLOAT)
 
 	# Audio
 	for bus_name: String in AUDIO_BUSES:

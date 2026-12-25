@@ -166,6 +166,36 @@ func test_settings_schema_defaults_and_types() -> void:
 		),
 		true
 	)
+	assert_almost_eq(
+		float(
+			SettingsSchema.get_default(
+				SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY
+			)
+		),
+		1.0,
+		0.001
+	)
+	assert_eq(
+		SettingsSchema.get_value_type(
+			SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY
+		),
+		TYPE_FLOAT
+	)
+	assert_almost_eq(
+		float(
+			SettingsSchema.get_default(
+				SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE
+			)
+		),
+		0.15,
+		0.001
+	)
+	assert_eq(
+		SettingsSchema.get_value_type(
+			SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE
+		),
+		TYPE_FLOAT
+	)
 	assert_eq(SettingsSchema.resolve_locale(0), "en")
 	assert_eq(SettingsSchema.resolve_locale(1), "es")
 	assert_eq(SettingsSchema.resolve_locale(2), "ru")

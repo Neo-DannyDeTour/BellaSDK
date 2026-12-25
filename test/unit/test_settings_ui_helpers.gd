@@ -3,6 +3,8 @@ class_name TestSettingsUiHelpers
 extends GutTest
 
 const TEST_SECTION: String = "TestSettingsUiHelpers"
+const CONTROLS_PANEL_SCENE: PackedScene = preload("res://ui/controls_panel.tscn")
+const ACCESSIBILITY_PANEL_SCENE: PackedScene = preload("res://ui/accessibility_panel.tscn")
 
 var _saved_aim_assist_mode: int = 1
 var _saved_aim_assist: bool = true
@@ -931,9 +933,8 @@ func test_freeing_panels_leaves_no_dangling_setting_changed_connections() -> voi
 	assert_eq(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
 
 	# 4. ControlsPanel (via scene)
-	var controls_panel_scene: PackedScene = load("res://ui/controls_panel.tscn") as PackedScene
-	if is_instance_valid(controls_panel_scene):
-		var panel: Node = controls_panel_scene.instantiate()
+	if is_instance_valid(CONTROLS_PANEL_SCENE):
+		var panel: Node = CONTROLS_PANEL_SCENE.instantiate()
 		add_child(panel)
 		assert_gt(GlobalSettings.setting_changed.get_connections().size(), baseline_count)
 		remove_child(panel)
@@ -989,3 +990,77 @@ func test_reset_shared_input_controls() -> void:
 	assert_eq(received_modes, [SettingsSchema.DEFAULT_AIM_ASSIST_MODE])
 	assert_eq(received_amounts.size(), 1)
 	assert_almost_eq(received_amounts[0], SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT, 0.001)
+
+
+## Verifies controller sensitivity and stick deadzone sliders sync across panels and reset cleanly.
+func test_controller_sensitivity_and_deadzone_cross_panel_sync_and_reset() -> void:
+	var saved_sens: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+		SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
+	)
+	var saved_dz: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_DEADZONE,
+		SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
+	)
+
+	assert_not_null(CONTROLS_PANEL_SCENE)
+	assert_not_null(ACCESSIBILITY_PANEL_SCENE)
+
+	var controls_panel: ControlsPanel = CONTROLS_PANEL_SCENE.instantiate() as ControlsPanel
+	var acc_panel: Control = ACCESSIBILITY_PANEL_SCENE.instantiate() as Control
+	add_child_autofree(controls_panel)
+	add_child_autofree(acc_panel)
+
+	var acc_section: AccessibilityControlsSection = (
+		acc_panel.find_child("ControlsSection", true, false) as AccessibilityControlsSection
+	)
+	assert_not_null(acc_section)
+	assert_not_null(controls_panel.controller_sens_slider)
+	assert_not_null(controls_panel.stick_deadzone_slider)
+	assert_not_null(acc_section.controller_sens_slider)
+	assert_not_null(acc_section.stick_deadzone_slider)
+
+	# ControlsPanel (LIVE_DRAG_SAVE_GLOBAL) -> AccessibilityControlsSection
+	controls_panel.controller_sens_slider.value = 2.15
+	controls_panel.controller_sens_slider.drag_ended.emit(true)
+	assert_almost_eq(acc_section.controller_sens_slider.value, 2.15, 0.001)
+	assert_eq(acc_section.controller_sens_input.text, "2.15")
+
+	# AccessibilityControlsSection (THROTTLED_GLOBAL) -> ControlsPanel
+	acc_section.stick_deadzone_slider.value = 0.32
+	assert_almost_eq(controls_panel.stick_deadzone_slider.value, 0.32, 0.001)
+	assert_eq(controls_panel.stick_deadzone_input.text, "0.32")
+
+	# Reset restores both settings and syncs both panels.
+	SettingsControlHelpers.reset_shared_input_controls(get_tree())
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY, -1.0
+		),
+		SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY,
+		0.001
+	)
+	assert_almost_eq(
+		GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE, -1.0
+		),
+		SettingsSchema.DEFAULT_GAMEPAD_DEADZONE,
+		0.001
+	)
+	assert_almost_eq(
+		controls_panel.controller_sens_slider.value,
+		SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY,
+		0.001
+	)
+	assert_almost_eq(
+		acc_section.stick_deadzone_slider.value, SettingsSchema.DEFAULT_GAMEPAD_DEADZONE, 0.001
+	)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY, saved_sens
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE, saved_dz
+	)
