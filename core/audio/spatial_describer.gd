@@ -87,86 +87,33 @@ func describe_surroundings(origin_node: Node3D) -> void:
 
 	print("SpatialDescriber: Viewpoint Y: ", view_pos.y, ", Ground Y: ", ground_y)
 
-	var unique_roots: Dictionary[int, Node3D] = {}
-	var candidate_nodes: Array[Node] = get_tree().get_nodes_in_group(&"interactables")
-
-	for item: Node in candidate_nodes:
-		if not is_instance_valid(item):
-			continue
-
-		if item.get_viewport() != target_viewport:
-			continue
-
-		if _is_menu_or_diorama_node(item):
-			continue
-
-		var node_3d: Node3D = null
-		if item is Node3D:
-			node_3d = item
-		elif item.get_parent() is Node3D:
-			var parent_node: Node = item.get_parent()
-			if parent_node is Node3D:
-				node_3d = parent_node
-
-		if not is_instance_valid(node_3d) or node_3d == origin_node:
-			continue
-
-		var root_node: Node3D = _resolve_interactable_root(node_3d)
-		if is_instance_valid(root_node) and root_node != origin_node:
-			var root_id: int = root_node.get_instance_id()
-			if not unique_roots.has(root_id):
-				unique_roots[root_id] = root_node
-
-	var filtered_targets: Array[Node3D] = []
-	var seen_positions: Array[Vector3] = []
-
-	for root_id: int in unique_roots:
-		var node: Node3D = unique_roots[root_id]
-		if not node.is_inside_tree() or not node.is_visible_in_tree():
-			continue
-		if "is_held" in node and node.get("is_held") == true:
-			continue
-		if "holder" in node and is_instance_valid(node.get("holder")):
-			continue
-
-		var is_child_of_another: bool = false
-		for other_id: int in unique_roots:
-			if root_id != other_id:
-				var other: Node3D = unique_roots[other_id]
-				if is_instance_valid(other) and other.is_ancestor_of(node):
-					is_child_of_another = true
-					break
-
-		if is_child_of_another:
-			continue
-
-		var is_spatial_dup: bool = false
-		for seen_pos: Vector3 in seen_positions:
-			if (
-				seen_pos.distance_squared_to(node.global_position)
-				< spatial_deduplication_threshold_sq
-			):
-				is_spatial_dup = true
-				break
-
-		if not is_spatial_dup:
-			seen_positions.append(node.global_position)
-			filtered_targets.append(node)
+	var max_radius_sq: float = description_radius * description_radius
+	var query_groups: Array[StringName] = [&"interactables"]
+	var tree: SceneTree = get_tree() if is_inside_tree() else null
+	var filtered_targets: Array[Node3D] = AudioTargetScanner.collect_targets(
+		tree,
+		origin_node,
+		target_viewport,
+		query_groups,
+		spatial_deduplication_threshold_sq,
+		_is_menu_or_diorama_node,
+		true,
+		view_pos,
+		max_radius_sq,
+		0.09,
+		camera
+	)
 
 	var valid_targets: Array[Dictionary] = []
-	var max_radius_sq: float = description_radius * description_radius
+	var origin_exclusions: Array[RID] = []
+	if not filtered_targets.is_empty():
+		_collect_collision_rids(origin_node, origin_exclusions)
 
 	for target_3d: Node3D in filtered_targets:
 		var target_pos: Vector3 = target_3d.global_position
 		var dist_sq: float = view_pos.distance_squared_to(target_pos)
 
-		if dist_sq > max_radius_sq or dist_sq < 0.09:
-			continue
-
-		if not camera.is_position_in_frustum(target_pos):
-			continue
-
-		if _is_occluded(space_state, view_pos, target_3d, origin_node):
+		if _is_occluded(space_state, view_pos, target_3d, origin_exclusions):
 			print("SpatialDescriber: Skipping '%s' (occluded)" % target_3d.name)
 			continue
 
@@ -226,41 +173,6 @@ func _resolve_active_camera(origin_node: Node3D) -> Camera3D:
 	return found_cam if found_cam is Camera3D else null
 
 
-## Ascends node hierarchy to find canonical root [Node3D].
-func _resolve_interactable_root(node: Node3D) -> Node3D:
-	if not is_instance_valid(node):
-		return null
-
-	var resolved: Node3D = NodeQuery.resolve_interactable_root(node)
-	if is_instance_valid(resolved) and resolved != node:
-		return resolved
-
-	var candidate: Node3D = node
-	var current: Node = node
-	var root_node: Node = get_tree().root
-
-	while is_instance_valid(current) and current != root_node:
-		if current == get_tree().current_scene:
-			break
-
-		if current is Node3D:
-			var curr_3d: Node3D = current
-			if (
-				curr_3d.has_method(&"_get_clean_mesh_name")
-				or curr_3d.has_method(&"pickup")
-				or curr_3d.is_in_group(&"pickable")
-			):
-				return curr_3d
-			if curr_3d.has_node("InteractComponent") or curr_3d.has_node("TTSInteractComponent"):
-				candidate = curr_3d
-			elif candidate == node and curr_3d is CollisionObject3D:
-				candidate = curr_3d
-
-		current = current.get_parent()
-
-	return candidate
-
-
 ## Ascertains if a node belongs to a menu, settings preview, or UI diorama branch.
 func _is_menu_or_diorama_node(node: Node) -> bool:
 	if not is_instance_valid(node):
@@ -270,7 +182,8 @@ func _is_menu_or_diorama_node(node: Node) -> bool:
 		return true
 
 	var current: Node = node
-	var root_node: Node = get_tree().root
+	var tree: SceneTree = get_tree() if is_inside_tree() else null
+	var root_node: Node = tree.root if tree != null else null
 
 	while is_instance_valid(current) and current != root_node:
 		var lower_name: String = current.name.to_lower()
@@ -496,7 +409,7 @@ func _is_occluded(
 	space_state: PhysicsDirectSpaceState3D,
 	view_pos: Vector3,
 	target_node: Node3D,
-	origin_node: Node3D
+	origin_exclusions: Array[RID]
 ) -> bool:
 	var target_base: Vector3 = target_node.global_position
 	var test_points: Array[Vector3] = [
@@ -506,8 +419,8 @@ func _is_occluded(
 	]
 
 	var exclusions: Array[RID] = []
+	exclusions.append_array(origin_exclusions)
 	_collect_collision_rids(target_node, exclusions)
-	_collect_collision_rids(origin_node, exclusions)
 
 	for point: Vector3 in test_points:
 		var result: Dictionary = Utilities.raycast_3d(

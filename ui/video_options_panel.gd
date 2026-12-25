@@ -2,6 +2,9 @@
 class_name VideoOptions
 extends Panel
 
+## Emitted when staged display changes in [DisplaySection] become dirty or clean.
+signal staged_display_changed(has_changes: bool)
+
 ## Cached pending rendering driver identifier chosen before application restart.
 var _pending_renderer: String = ""
 
@@ -43,6 +46,7 @@ func _ready() -> void:
 	_on_panel_resized()
 
 	display_section.display_settings_changed.connect(_on_display_settings_changed)
+	display_section.staged_display_changed.connect(_on_staged_display_changed)
 	quality_section.preset_changed.connect(_on_preset_changed)
 	quality_section.quality_settings_changed.connect(_on_pipeline_settings_changed)
 	effects_section.effects_settings_changed.connect(_on_pipeline_settings_changed)
@@ -64,6 +68,8 @@ func _exit_tree() -> void:
 func reset_to_defaults() -> void:
 	print("VideoOptions: Resetting video settings to 'Ultra' defaults.")
 	_is_applying_batch = true
+	if GraphicsManager.has_pending_display_transaction():
+		GraphicsManager.rollback_display_transaction()
 	GraphicsManager.reset_to_defaults()
 	display_section.load_settings()
 	quality_section.load_settings()
@@ -72,11 +78,39 @@ func reset_to_defaults() -> void:
 	_is_applying_batch = false
 
 
-## Handles display setting updates from [DisplaySection].
+## Returns true when [DisplaySection] holds unapplied display edits.
+func has_staged_display_changes() -> bool:
+	return is_instance_valid(display_section) and display_section.has_staged_changes()
+
+
+## Returns the staged display edits dictionary from [DisplaySection].
+func get_staged_display_changes() -> Dictionary:
+	if is_instance_valid(display_section):
+		return display_section.get_staged_display_changes()
+	return {}
+
+
+## Discards staged display edits and resyncs [DisplaySection] widgets.
+func discard_staged_display_changes() -> void:
+	if is_instance_valid(display_section):
+		display_section.discard_staged_changes()
+
+
+## Reloads [DisplaySection] widgets from active [GraphicsManager] state.
+func reload_display_section() -> void:
+	if is_instance_valid(display_section):
+		display_section.load_settings()
+
+
+## Forwards staged display state changes from [DisplaySection].
+func _on_staged_display_changed(has_changes: bool) -> void:
+	staged_display_changed.emit(has_changes)
+
+
+## Handles display setting edits from [DisplaySection] (staged until explicit Apply).
 func _on_display_settings_changed() -> void:
 	if _is_applying_batch:
 		return
-	GraphicsManager.apply_display_settings()
 
 
 ## Handles quality or effect setting updates from [QualitySection] or [EffectsSection].
@@ -144,10 +178,15 @@ func _on_restart_dialog_confirmed() -> void:
 	get_tree().quit()
 
 
-## Adapts diorama preview socket sizing for compact viewports such as 640x480.
+## Adapts diorama preview socket sizing for compact and 1280x780 viewports.
 func _on_panel_resized() -> void:
 	if not is_instance_valid(diorama_socket):
 		return
 	var compact: bool = size.x < 760.0 or size.y < 520.0
 	diorama_socket.visible = not compact
-	diorama_socket.custom_minimum_size = Vector2.ZERO if compact else Vector2(640.0, 480.0)
+	if compact:
+		diorama_socket.custom_minimum_size = Vector2.ZERO
+		return
+	var target_width: float = clampf(size.x * 0.36, 360.0, 560.0)
+	var target_height: float = clampf(size.y * 0.65, 320.0, 480.0)
+	diorama_socket.custom_minimum_size = Vector2(target_width, target_height)

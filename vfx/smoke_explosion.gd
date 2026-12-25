@@ -366,8 +366,13 @@ func _trigger_flash(has_scorch: bool) -> void:
 		return
 
 	var on_screen: bool = _screen_notifier.is_on_screen()
+	var peak_energy: float = (
+		VisualSafetyManager.clamp_flash_energy(FLASH_PEAK_ENERGY)
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else FLASH_PEAK_ENERGY
+	)
 	_flash_light.visible = on_screen
-	_flash_light.light_energy = FLASH_PEAK_ENERGY
+	_flash_light.light_energy = peak_energy
 	_shockwave_sphere.visible = on_screen
 
 	_flash_tween.set_parallel(true)

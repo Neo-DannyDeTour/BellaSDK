@@ -411,7 +411,12 @@ func _trigger_explosion_effects() -> void:
 	debris_particles.emitting = true
 
 	if is_instance_valid(explosion_light):
-		explosion_light.light_energy = 8.0
+		var peak_energy: float = (
+			VisualSafetyManager.clamp_flash_energy(8.0)
+			if is_instance_valid(VisualSafetyManager)
+			else 8.0
+		)
+		explosion_light.light_energy = peak_energy
 		explosion_light.visible = true
 		_explosion_tween = Utilities.reset_tween(self, _explosion_tween)
 		if is_instance_valid(_explosion_tween):
