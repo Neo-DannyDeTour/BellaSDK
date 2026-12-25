@@ -1,0 +1,4 @@
+# Pinned CI tool versions for deterministic linting and testing.
+# Keep ruff in sync with requirements-lint.txt and .pre-commit-config.yaml.
+pytest==9.2.0
+ruff==0.17.7
