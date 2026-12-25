@@ -24,6 +24,7 @@ const ACTION_ORDER: Array[StringName] = [
 	&"bridge_edges",
 	&"flip_normals",
 	&"quick_thicken",
+	&"repeat_last_action",
 	&"apply_material",
 	&"toggle_texture_lock",
 	&"save_prefab",
@@ -264,6 +265,14 @@ func reset_defaults() -> void:
 			"keycode": int(KEY_G),
 			"ctrl": false,
 			"shift": false,
+			"alt": false,
+		},
+		&"repeat_last_action":
+		{
+			"label": "Repeat Last Action",
+			"keycode": int(KEY_G),
+			"ctrl": false,
+			"shift": true,
 			"alt": false,
 		},
 		&"apply_material":

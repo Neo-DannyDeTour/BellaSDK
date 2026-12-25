@@ -2,11 +2,12 @@
 class_name TestMolotok
 extends GutTest
 
-## All eighteen GDScript files comprising the Molotok editor plugin.
+## All nineteen GDScript files comprising the Molotok editor plugin.
 const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/molotok_grid_math.gd",
 	"res://addons/molotok/molotok_geometry_utils.gd",
 	"res://addons/molotok/molotok_overlay_helper.gd",
+	"res://addons/molotok/molotok_action_recorder.gd",
 	"res://addons/molotok/molotok_catalog.gd",
 	"res://addons/molotok/molotok_thumbnail_renderer.gd",
 	"res://addons/molotok/molotok_shortcuts.gd",

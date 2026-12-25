@@ -359,6 +359,9 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		if _execute_quick_thicken(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	if _shortcuts.matches_event(&"repeat_last_action", key_event):
+		_execute_repeat_last_action()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _shortcuts.matches_event(&"apply_material", key_event):
 		if _execute_apply_material(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -827,6 +830,31 @@ func _execute_quick_thicken(show_missing_status: bool) -> bool:
 			_dock.set_status_message("Thickened by %sm" % String.num(_grid_step, 2))
 		elif show_missing_status:
 			_dock.set_status_message("Select a MolotokBrush or face to thicken")
+	return ok
+
+
+## Replays the last recorded brush action unless a drag is active, reporting status to the dock.
+func _execute_repeat_last_action() -> bool:
+	if not is_instance_valid(_brush_tool) or _brush_tool.is_any_drag_active():
+		return false
+	if not _brush_tool.has_last_action():
+		if is_instance_valid(_dock):
+			_dock.set_status_message("No previous Molotok action to repeat")
+		return false
+	var action_label: String = _brush_tool.get_last_action_label()
+	var ok: bool = (
+		_brush_tool
+		. repeat_last_action(
+			EditorInterface.get_edited_scene_root(),
+			EditorInterface.get_selection(),
+			get_undo_redo(),
+		)
+	)
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Repeated: %s" % action_label)
+		else:
+			_dock.set_status_message("Cannot repeat %s on current selection" % action_label)
 	return ok
 
 
