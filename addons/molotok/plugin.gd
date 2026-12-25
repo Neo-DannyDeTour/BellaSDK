@@ -71,6 +71,10 @@ func _enter_tree() -> void:
 	_dock.flip_normals_requested.connect(_on_flip_normals_requested)
 	_dock.quick_thicken_requested.connect(_on_quick_thicken_requested)
 	_dock.thicken_delete_backfaces_toggled.connect(_on_thicken_delete_backfaces_toggled)
+	_dock.active_material_changed.connect(_on_active_material_changed)
+	_dock.texture_lock_toggled.connect(_on_texture_lock_toggled)
+	_dock.apply_material_requested.connect(_on_apply_material_requested)
+	_dock.align_uv_requested.connect(_on_align_uv_requested)
 	_dock.save_prefab_requested.connect(_on_save_prefab_requested)
 	_dock.save_prefab_confirmed.connect(_on_save_prefab_confirmed)
 	_dock.save_prefab_overwrite_confirmed.connect(_on_save_prefab_overwrite_confirmed)
@@ -82,8 +86,11 @@ func _enter_tree() -> void:
 
 	_brush_tool.mode_changed.connect(_on_brush_tool_mode_changed)
 	_brush_tool.cut_selected.connect(_on_brush_cut_selected)
+	_brush_tool.active_material_changed.connect(_on_brush_tool_active_material_changed)
 	_pipe_tool.deactivated.connect(_on_pipe_tool_deactivated)
 
+	_dock.set_active_material_ui(_brush_tool.get_active_material())
+	_dock.set_texture_lock_ui(_brush_tool.is_texture_lock_enabled())
 	_dock.update_shortcut_tooltips(_shortcuts)
 	_tool_rail.update_shortcut_tooltips(_shortcuts)
 
@@ -327,6 +334,13 @@ func _handle_shortcut_key(key_event: InputEventKey) -> int:
 		if _execute_quick_thicken(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	if _shortcuts.matches_event(&"apply_material", key_event):
+		if _execute_apply_material(false):
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	if _shortcuts.matches_event(&"toggle_texture_lock", key_event):
+		_toggle_texture_lock()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _shortcuts.matches_event(&"save_prefab", key_event):
 		_on_save_prefab_requested()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -615,6 +629,68 @@ func _on_quick_thicken_requested(delete_backfaces: bool) -> void:
 
 func _on_thicken_delete_backfaces_toggled(enabled: bool) -> void:
 	_thicken_delete_backfaces = enabled
+
+
+func _on_active_material_changed(mat: Material) -> void:
+	if is_instance_valid(_brush_tool):
+		_brush_tool.set_active_material(mat)
+
+
+func _on_brush_tool_active_material_changed(mat: Material) -> void:
+	if is_instance_valid(_dock):
+		_dock.set_active_material_ui(mat)
+		var mat_name: String = mat.resource_name if is_instance_valid(mat) else "None"
+		if mat_name.is_empty() and is_instance_valid(mat):
+			mat_name = mat.resource_path.get_file()
+		if mat_name.is_empty():
+			mat_name = "Material"
+		_dock.set_status_message("Picked material: %s" % mat_name)
+
+
+func _on_texture_lock_toggled(enabled: bool) -> void:
+	if is_instance_valid(_brush_tool):
+		_brush_tool.set_texture_lock(enabled)
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Texture Lock: %s" % ("ON" if enabled else "OFF"))
+
+
+func _on_apply_material_requested() -> void:
+	_execute_apply_material(true)
+
+
+func _on_align_uv_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.align_selected_faces_uv(get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Aligned selected face UVs to grid")
+		else:
+			_dock.set_status_message("Select a MolotokBrush face to align UVs")
+
+
+## Applies the active material to selected faces and updates dock status feedback.
+func _execute_apply_material(show_missing_status: bool) -> bool:
+	if not is_instance_valid(_brush_tool):
+		return false
+	var ok: bool = _brush_tool.apply_active_material_to_selected_faces(get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Applied material to selected face(s)")
+		elif show_missing_status:
+			_dock.set_status_message("Select a MolotokBrush face to apply material")
+	return ok
+
+
+## Toggles Texture Lock across [_brush_tool] and [_dock].
+func _toggle_texture_lock() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var next_state: bool = not _brush_tool.is_texture_lock_enabled()
+	_brush_tool.set_texture_lock(next_state)
+	if is_instance_valid(_dock):
+		_dock.set_texture_lock_ui(next_state)
+		_dock.set_status_message("Texture Lock: %s" % ("ON" if next_state else "OFF"))
 
 
 ## Flips normals on the selected brush or face and updates the dock status message.

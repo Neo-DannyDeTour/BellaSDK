@@ -69,6 +69,18 @@ signal quick_thicken_requested(delete_backfaces: bool)
 ## Emitted when the user toggles the Delete Backfaces option for Quick Thicken.
 signal thicken_delete_backfaces_toggled(enabled: bool)
 
+## Emitted when the user selects a new active material in the toolbar picker.
+signal active_material_changed(material: Material)
+
+## Emitted when the user toggles Texture Lock in the toolbar.
+signal texture_lock_toggled(enabled: bool)
+
+## Emitted when the user clicks Apply Material in the contextual Face options bar.
+signal apply_material_requested
+
+## Emitted when the user clicks Align UV in the contextual Face options bar.
+signal align_uv_requested
+
 ## Emitted when the user clicks Save Prefab in the dock toolbar.
 signal save_prefab_requested
 
@@ -108,6 +120,8 @@ var _grid_dec_btn: Button = null
 var _grid_option: OptionButton = null
 var _grid_inc_btn: Button = null
 var _sync_snap_check: CheckBox = null
+var _active_material_picker: EditorResourcePicker = null
+var _texture_lock_check: CheckBox = null
 var _align_normal_check: CheckBox = null
 var _drop_to_floor_btn: Button = null
 var _thumb_slider: HSlider = null
@@ -137,6 +151,8 @@ var _loop_cut_btn: Button = null
 var _bridge_edges_btn: Button = null
 var _face_opts_box: HBoxContainer = null
 var _delete_face_btn: Button = null
+var _apply_material_btn: Button = null
+var _align_uv_btn: Button = null
 var _detach_faces_btn: Button = null
 var _flip_normals_btn: Button = null
 var _quick_thicken_btn: Button = null
@@ -156,6 +172,9 @@ var _thumb_renderer: MolotokThumbnailRenderer = null
 var _current_grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _four_view_checked: bool = false
 var _active_brush_mode: int = 0
+var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
+var _texture_lock_checked: bool = false
+var _updating_material_ui: bool = false
 
 
 ## Builds toolbar controls, contextual tool bar, asset list, and initial catalog listing.
@@ -172,6 +191,8 @@ func _ready() -> void:
 	_refresh_catalog(false)
 	set_grid_step_ui(_current_grid_step)
 	set_four_view_checked(_four_view_checked)
+	set_active_material_ui(_active_material)
+	set_texture_lock_ui(_texture_lock_checked)
 	set_brush_mode_ui(_active_brush_mode)
 
 
@@ -300,6 +321,16 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 			"Thicken selected face or brush by grid step (%s)"
 			% shortcuts.format_shortcut(&"quick_thicken")
 		)
+	if is_instance_valid(_apply_material_btn):
+		_apply_material_btn.tooltip_text = (
+			"Apply Active Material to Selected Faces (%s)"
+			% shortcuts.format_shortcut(&"apply_material")
+		)
+	if is_instance_valid(_texture_lock_check):
+		_texture_lock_check.tooltip_text = (
+			"Lock face UVs during geometry drags (%s)"
+			% shortcuts.format_shortcut(&"toggle_texture_lock")
+		)
 	if is_instance_valid(_save_prefab_btn):
 		_save_prefab_btn.tooltip_text = (
 			"Save Selected Brush as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
@@ -315,6 +346,35 @@ func is_thicken_delete_backfaces_enabled() -> bool:
 	if is_instance_valid(_delete_backfaces_check):
 		return _delete_backfaces_check.button_pressed
 	return false
+
+
+## Syncs the Active Material picker UI to [param mat] without re-emitting change signals.
+func set_active_material_ui(mat: Material) -> void:
+	_active_material = mat
+	if not is_instance_valid(_active_material_picker):
+		return
+	_updating_material_ui = true
+	_active_material_picker.edited_resource = mat
+	_updating_material_ui = false
+
+
+## Returns the currently selected active material in the dock.
+func get_active_material() -> Material:
+	return _active_material
+
+
+## Syncs the Texture Lock checkbox UI to [param enabled] without emitting toggled.
+func set_texture_lock_ui(enabled: bool) -> void:
+	_texture_lock_checked = enabled
+	if is_instance_valid(_texture_lock_check):
+		_texture_lock_check.set_pressed_no_signal(enabled)
+
+
+## Returns true when the Texture Lock checkbox is checked.
+func is_texture_lock_enabled() -> bool:
+	if is_instance_valid(_texture_lock_check):
+		return _texture_lock_check.button_pressed
+	return _texture_lock_checked
 
 
 ## Updates the dock status label with a transient message.
@@ -435,6 +495,26 @@ func _build_toolbar() -> void:
 	_sync_snap_check.tooltip_text = "Sync Godot 3D translate snap"
 	_sync_snap_check.toggled.connect(_on_sync_snap_toggled)
 	_toolbar.add_child(_sync_snap_check)
+
+	var mat_lbl: Label = Label.new()
+	mat_lbl.text = "Mat:"
+	_toolbar.add_child(mat_lbl)
+
+	if Engine.is_editor_hint():
+		_active_material_picker = EditorResourcePicker.new()
+		_active_material_picker.base_type = "Material"
+		_active_material_picker.edited_resource = _active_material
+		_active_material_picker.custom_minimum_size = Vector2(140.0, 0.0)
+		_active_material_picker.tooltip_text = "Active Material (Shift+T apply, Shift+RMB pick)"
+		_active_material_picker.resource_changed.connect(_on_active_material_picker_changed)
+		_toolbar.add_child(_active_material_picker)
+
+	_texture_lock_check = CheckBox.new()
+	_texture_lock_check.text = "Texture Lock"
+	_texture_lock_check.button_pressed = _texture_lock_checked
+	_texture_lock_check.tooltip_text = "Lock face UVs during geometry drags (Shift+L)"
+	_texture_lock_check.toggled.connect(_on_texture_lock_toggled)
+	_toolbar.add_child(_texture_lock_check)
 
 	_align_normal_check = CheckBox.new()
 	_align_normal_check.text = "Align Normal"
@@ -631,6 +711,18 @@ func _build_contextual_tool_bar() -> void:
 	_delete_face_btn.tooltip_text = "Delete selected face or cut (Delete)"
 	_delete_face_btn.pressed.connect(_on_delete_face_pressed)
 	_face_opts_box.add_child(_delete_face_btn)
+
+	_apply_material_btn = Button.new()
+	_apply_material_btn.text = "Apply Material"
+	_apply_material_btn.tooltip_text = "Apply Active Material to Selected Faces (Shift+T)"
+	_apply_material_btn.pressed.connect(_on_apply_material_pressed)
+	_face_opts_box.add_child(_apply_material_btn)
+
+	_align_uv_btn = Button.new()
+	_align_uv_btn.text = "Align UV"
+	_align_uv_btn.tooltip_text = "Reset Selected Face UVs to Grid Alignment"
+	_align_uv_btn.pressed.connect(_on_align_uv_pressed)
+	_face_opts_box.add_child(_align_uv_btn)
 
 	_detach_faces_btn = Button.new()
 	_detach_faces_btn.text = "Detach Faces"
@@ -988,6 +1080,27 @@ func _on_quick_thicken_pressed() -> void:
 
 func _on_delete_backfaces_toggled(toggled_on: bool) -> void:
 	thicken_delete_backfaces_toggled.emit(toggled_on)
+
+
+func _on_active_material_picker_changed(resource: Resource) -> void:
+	if _updating_material_ui:
+		return
+	var mat: Material = resource as Material
+	_active_material = mat
+	active_material_changed.emit(mat)
+
+
+func _on_texture_lock_toggled(toggled_on: bool) -> void:
+	_texture_lock_checked = toggled_on
+	texture_lock_toggled.emit(toggled_on)
+
+
+func _on_apply_material_pressed() -> void:
+	apply_material_requested.emit()
+
+
+func _on_align_uv_pressed() -> void:
+	align_uv_requested.emit()
 
 
 func _on_save_prefab_pressed() -> void:

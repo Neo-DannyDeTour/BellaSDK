@@ -133,6 +133,131 @@ func rebuild_mesh() -> void:
 	update_gizmos()
 
 
+## Returns the effective [Material] for face [param face_idx], or null if invalid.
+func get_face_material(face_idx: int) -> Material:
+	if face_idx < 0 or face_idx >= faces.size():
+		return null
+	var fallback_mat: Material = (
+		brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
+	)
+	return _get_face_material(faces[face_idx], fallback_mat)
+
+
+## Assigns [param mat] to face [param face_idx] and rebuilds the multi-surface [ArrayMesh].
+func set_face_material(face_idx: int, mat: Material) -> bool:
+	if face_idx < 0 or face_idx >= faces.size():
+		return false
+	var f_dict: Dictionary = faces[face_idx].duplicate(true)
+	f_dict["material"] = mat
+	faces[face_idx] = f_dict
+	rebuild_mesh()
+	return true
+
+
+## Updates planar UV scale, offset, and rotation on face [param face_idx] and rebuilds.
+func set_face_uv(
+	face_idx: int,
+	uv_scale: Vector2,
+	uv_offset: Vector2,
+	uv_rotation: float,
+) -> bool:
+	if face_idx < 0 or face_idx >= faces.size():
+		return false
+	var f_dict: Dictionary = faces[face_idx].duplicate(true)
+	f_dict["uv_scale"] = uv_scale
+	f_dict["uv_offset"] = uv_offset
+	f_dict["uv_rotation"] = uv_rotation
+	faces[face_idx] = f_dict
+	rebuild_mesh()
+	return true
+
+
+## Resets face [param face_idx] UV transform to grid-aligned planar projection and rebuilds.
+func align_face_uv_to_grid(face_idx: int) -> bool:
+	return set_face_uv(face_idx, Vector2.ONE, Vector2.ZERO, 0.0)
+
+
+## Copies material and UVs from [param src_brush] face [param src_face_idx] to [param dst_face_idx].
+## When [param exact_match] is false, aligns UVs seamlessly across a shared edge if present.
+func copy_face_uv(
+	src_brush: MolotokBrush,
+	src_face_idx: int,
+	dst_face_idx: int,
+	exact_match: bool = false,
+) -> bool:
+	if not is_instance_valid(src_brush):
+		return false
+	if src_face_idx < 0 or src_face_idx >= src_brush.faces.size():
+		return false
+	if dst_face_idx < 0 or dst_face_idx >= faces.size():
+		return false
+
+	var src_dict: Dictionary = src_brush.faces[src_face_idx]
+	var src_mat: Material = src_brush.get_face_material(src_face_idx)
+	var src_scale: Vector2 = _get_vec2(src_dict, "uv_scale", Vector2.ONE)
+	var src_offset: Vector2 = _get_vec2(src_dict, "uv_offset", Vector2.ZERO)
+	var src_rot: float = MolotokGeometryUtils.get_float(src_dict, "uv_rotation", 0.0)
+
+	var dst_dict: Dictionary = faces[dst_face_idx].duplicate(true)
+	dst_dict["material"] = src_mat
+	dst_dict["uv_scale"] = src_scale
+
+	if exact_match:
+		dst_dict["uv_offset"] = src_offset
+		dst_dict["uv_rotation"] = src_rot
+		faces[dst_face_idx] = dst_dict
+		rebuild_mesh()
+		return true
+
+	var shared_edge: Dictionary = _find_shared_face_edge(src_brush, src_face_idx, dst_face_idx)
+	var raw_found: Variant = shared_edge.get("found", false)
+	if raw_found is bool and raw_found:
+		var src_norm: Vector3 = src_brush.get_face_normal(src_face_idx)
+		var dst_norm: Vector3 = get_face_normal(dst_face_idx)
+		if src_norm.length_squared() >= 1e-10 and dst_norm.length_squared() >= 1e-10:
+			var src_axes: Array[Vector3] = src_brush._compute_face_axes(src_norm)
+			var dst_axes: Array[Vector3] = _compute_face_axes(dst_norm)
+			var p0_src: Vector3 = shared_edge.get("p0_src", Vector3.ZERO) as Vector3
+			var p1_src: Vector3 = shared_edge.get("p1_src", Vector3.ZERO) as Vector3
+			var p0_dst: Vector3 = shared_edge.get("p0_dst", Vector3.ZERO) as Vector3
+			var p1_dst: Vector3 = shared_edge.get("p1_dst", Vector3.ZERO) as Vector3
+
+			var src_e: Vector3 = p1_src - p0_src
+			var dst_e: Vector3 = p1_dst - p0_dst
+			var src_e2d: Vector2 = Vector2(src_e.dot(src_axes[0]), src_e.dot(src_axes[1]))
+			var dst_e2d: Vector2 = Vector2(dst_e.dot(dst_axes[0]), dst_e.dot(dst_axes[1]))
+			if src_e2d.length_squared() > 1e-8 and dst_e2d.length_squared() > 1e-8:
+				var src_e2d_rot: Vector2 = (
+					src_e2d.rotated(src_rot) if absf(src_rot) > 1e-6 else src_e2d
+				)
+				var dst_rot: float = wrapf(src_e2d_rot.angle() - dst_e2d.angle(), -PI, PI)
+				var src_p0_2d: Vector2 = Vector2(
+					p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1])
+				)
+				if absf(src_rot) > 1e-6:
+					src_p0_2d = src_p0_2d.rotated(src_rot)
+				var src_uv_0: Vector2 = src_p0_2d * src_scale + src_offset
+
+				var dst_p0_2d: Vector2 = Vector2(
+					p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1])
+				)
+				if absf(dst_rot) > 1e-6:
+					dst_p0_2d = dst_p0_2d.rotated(dst_rot)
+				var dst_offset: Vector2 = src_uv_0 - dst_p0_2d * src_scale
+
+				dst_dict["uv_offset"] = dst_offset
+				dst_dict["uv_rotation"] = dst_rot
+				faces[dst_face_idx] = dst_dict
+				rebuild_mesh()
+				return true
+
+	dst_dict["uv_offset"] = src_offset
+	dst_dict["uv_rotation"] = src_rot
+	faces[dst_face_idx] = dst_dict
+	rebuild_mesh()
+	return true
+
+
 ## Returns the outward unit normal of face [param face_idx], or Vector3.ZERO if invalid.
 func get_face_normal(face_idx: int) -> Vector3:
 	if face_idx < 0 or face_idx >= faces.size():
@@ -251,18 +376,29 @@ func raycast_face(local_origin: Vector3, local_dir: Vector3) -> Dictionary:
 
 
 ## Moves vertex [param vert_idx] to [param new_local_pos] and rebuilds mesh and collision.
-func move_vertex(vert_idx: int, new_local_pos: Vector3) -> void:
+func move_vertex(vert_idx: int, new_local_pos: Vector3, texture_lock: bool = false) -> void:
 	if vert_idx < 0 or vert_idx >= vertices.size():
 		return
+	var delta_local: Vector3 = new_local_pos - vertices[vert_idx]
+	if texture_lock and delta_local.length_squared() > 1e-12:
+		for f_idx: int in range(faces.size()):
+			var indices: PackedInt32Array = _get_face_indices(faces[f_idx])
+			if indices.has(vert_idx):
+				_compensate_face_uv_offset(f_idx, delta_local)
 	vertices[vert_idx] = new_local_pos
 	rebuild_mesh()
 
 
 ## Offsets both endpoints of edge ([param v0], [param v1]) by [param delta_local] and rebuilds.
-func move_edge(v0: int, v1: int, delta_local: Vector3) -> void:
+func move_edge(v0: int, v1: int, delta_local: Vector3, texture_lock: bool = false) -> void:
 	var v_count: int = vertices.size()
 	if v0 < 0 or v0 >= v_count or v1 < 0 or v1 >= v_count or v0 == v1:
 		return
+	if texture_lock and delta_local.length_squared() > 1e-12:
+		for f_idx: int in range(faces.size()):
+			var indices: PackedInt32Array = _get_face_indices(faces[f_idx])
+			if indices.has(v0) or indices.has(v1):
+				_compensate_face_uv_offset(f_idx, delta_local)
 	vertices[v0] = vertices[v0] + delta_local
 	vertices[v1] = vertices[v1] + delta_local
 	rebuild_mesh()
@@ -373,7 +509,7 @@ func inset_face(face_idx: int, uv_min: Vector2, uv_max: Vector2) -> int:
 
 
 ## Extrudes face [param face_idx] by [param distance]; dissolves on flush push to opposite face.
-func extrude_face(face_idx: int, distance: float) -> int:
+func extrude_face(face_idx: int, distance: float, texture_lock: bool = false) -> int:
 	if face_idx < 0 or face_idx >= faces.size():
 		return -1
 	if absf(distance) < GEOM_EPS:
@@ -387,6 +523,7 @@ func extrude_face(face_idx: int, distance: float) -> int:
 	if norm.length_squared() < 1e-10:
 		return -1
 	var center: Vector3 = get_face_center(face_idx)
+	var delta_local: Vector3 = norm * distance
 
 	if distance < 0.0:
 		var opp_info: Dictionary = _find_opposite_flush_target(face_idx, norm, center, distance)
@@ -402,11 +539,13 @@ func extrude_face(face_idx: int, distance: float) -> int:
 
 	var ext_idx: PackedInt32Array = PackedInt32Array()
 	for v_idx: int in orig_idx:
-		var new_pt: Vector3 = vertices[v_idx] + norm * distance
+		var new_pt: Vector3 = vertices[v_idx] + delta_local
 		ext_idx.append(_find_or_add_vertex(new_pt))
 
 	orig_dict["indices"] = ext_idx
 	faces[face_idx] = orig_dict
+	if texture_lock:
+		_compensate_face_uv_offset(face_idx, delta_local)
 
 	var count: int = orig_idx.size()
 	for i: int in range(count):
@@ -416,6 +555,8 @@ func extrude_face(face_idx: int, distance: float) -> int:
 		)
 		if _has_unique_indices(side_poly) >= 3:
 			faces.append(_clone_face_with_indices(orig_dict, side_poly))
+			if texture_lock:
+				_compensate_face_uv_offset(faces.size() - 1, delta_local)
 
 	rebuild_mesh()
 	return face_idx
@@ -1465,6 +1606,72 @@ func _compute_polygon_normal(poly: PackedVector3Array) -> Vector3:
 	if len_sq < 1e-12:
 		return Vector3.ZERO
 	return n / sqrt(len_sq)
+
+
+## Compensates [param face_idx] uv_offset for a local translation [param delta_local].
+func _compensate_face_uv_offset(face_idx: int, delta_local: Vector3) -> void:
+	if face_idx < 0 or face_idx >= faces.size():
+		return
+	var norm: Vector3 = get_face_normal(face_idx)
+	if norm.length_squared() < 1e-10:
+		return
+	var axes: Array[Vector3] = _compute_face_axes(norm)
+	var delta_uv: Vector2 = Vector2(delta_local.dot(axes[0]), delta_local.dot(axes[1]))
+	if delta_uv.length_squared() < 1e-12:
+		return
+	var f_dict: Dictionary = faces[face_idx].duplicate(true)
+	var uv_scale: Vector2 = _get_vec2(f_dict, "uv_scale", Vector2.ONE)
+	var uv_offset: Vector2 = _get_vec2(f_dict, "uv_offset", Vector2.ZERO)
+	var uv_rot: float = MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0)
+	if absf(uv_rot) > 1e-6:
+		delta_uv = delta_uv.rotated(uv_rot)
+	f_dict["uv_offset"] = uv_offset - delta_uv * uv_scale
+	faces[face_idx] = f_dict
+
+
+## Finds a shared geometric edge between [param src_brush] face and this brush's [param dst_face].
+func _find_shared_face_edge(
+	src_brush: MolotokBrush,
+	src_face_idx: int,
+	dst_face_idx: int,
+) -> Dictionary:
+	var src_poly: PackedVector3Array = src_brush.get_face_polygon(src_face_idx)
+	var dst_poly: PackedVector3Array = get_face_polygon(dst_face_idx)
+	if src_poly.size() < 3 or dst_poly.size() < 3:
+		return {"found": false}
+
+	var use_world: bool = is_inside_tree() and src_brush.is_inside_tree()
+	var src_xf: Transform3D = src_brush.global_transform if use_world else src_brush.transform
+	var dst_xf: Transform3D = global_transform if use_world else transform
+	var same_brush: bool = src_brush == self
+	var eps_sq: float = (WELD_EPS * 2.0) * (WELD_EPS * 2.0)
+
+	var matched_src: Array[Vector3] = []
+	var matched_dst: Array[Vector3] = []
+	for s_pt: Vector3 in src_poly:
+		var s_cmp: Vector3 = s_pt if same_brush else src_xf * s_pt
+		for d_pt: Vector3 in dst_poly:
+			var d_cmp: Vector3 = d_pt if same_brush else dst_xf * d_pt
+			if s_cmp.distance_squared_to(d_cmp) <= eps_sq:
+				var duplicate_pt: bool = false
+				for existing: Vector3 in matched_dst:
+					if existing.distance_squared_to(d_pt) <= eps_sq:
+						duplicate_pt = true
+						break
+				if not duplicate_pt:
+					matched_src.append(s_pt)
+					matched_dst.append(d_pt)
+				break
+
+	if matched_src.size() >= 2:
+		return {
+			"found": true,
+			"p0_src": matched_src[0],
+			"p1_src": matched_src[1],
+			"p0_dst": matched_dst[0],
+			"p1_dst": matched_dst[1],
+		}
+	return {"found": false}
 
 
 ## Returns orthonormal planar tangent axes [u_axis, v_axis] for a face with [param norm].
