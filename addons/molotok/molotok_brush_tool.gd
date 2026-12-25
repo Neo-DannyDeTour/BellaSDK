@@ -170,6 +170,8 @@ var _arc_old_faces: Array[Dictionary] = []
 var _arc_start_mouse_y: float = 0.0
 var _arc_steps: int = 8
 
+var _live_dim_readout: Dictionary = {}
+
 
 ## Switches active tool mode, cancelling any in-progress drag and clearing stale overlays.
 func set_mode(mode: int) -> void:
@@ -213,6 +215,11 @@ func is_any_drag_active() -> bool:
 ## Alias for [method is_any_drag_active] used by viewport controllers.
 func is_dragging() -> bool:
 	return is_any_drag_active()
+
+
+## Returns live drag dimension labels, 3D world anchors, and a concise summary string.
+func get_live_dimension_readout() -> Dictionary:
+	return MolotokOverlayHelper.copy_dimension_readout(_live_dim_readout)
 
 
 ## Updates the active grid snapping step in meters.
@@ -1111,6 +1118,7 @@ func cancel() -> void:
 		cancel_pick_work_plane()
 		return
 	_cancel_active_drag(true)
+	_live_dim_readout = {}
 	_clear_hover()
 	_overlay.clear()
 	if _mode != ToolMode.NONE:
@@ -1448,6 +1456,7 @@ func _finish_create_drag(
 ) -> void:
 	_create_dragging = false
 	var spec: Dictionary = _compute_create_spec()
+	_live_dim_readout = {}
 	_free_create_preview()
 
 	var raw_valid: Variant = spec.get("valid", false)
@@ -1539,10 +1548,14 @@ func _update_vertex_drag(camera: Camera3D, cursor_pos: Vector2) -> void:
 	var snapped_world: Vector3 = MolotokGridMath.snap_vector3_on_plane(
 		hit as Vector3, _grid_step, _work_plane, true
 	)
+	var old_world: Vector3 = _vert_brush.global_transform * _vert_old_verts[_vert_idx]
 	var local_pos: Vector3 = _vert_brush.global_transform.affine_inverse() * snapped_world
 	_vert_brush.vertices = _vert_old_verts.duplicate()
 	_vert_brush.faces = MolotokGeometryUtils.clone_dict_array(_vert_old_faces)
 	_vert_brush.move_vertex(_vert_idx, local_pos, _texture_lock)
+	_live_dim_readout = MolotokOverlayHelper.build_vertex_dimension_readout(
+		snapped_world - old_world, snapped_world
+	)
 
 
 ## Commits the vertex edit via UndoRedo.
@@ -1555,6 +1568,7 @@ func _finish_vertex_drag(undo_redo: EditorUndoRedoManager) -> void:
 	_vert_idx = -1
 	_vert_old_verts = PackedVector3Array()
 	_vert_old_faces = []
+	_live_dim_readout = {}
 	if not is_instance_valid(brush):
 		return
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
@@ -1633,6 +1647,10 @@ func _update_edge_drag(camera: Camera3D, cursor_pos: Vector2) -> void:
 	_edge_brush.vertices = _edge_old_verts.duplicate()
 	_edge_brush.faces = MolotokGeometryUtils.clone_dict_array(_edge_old_faces)
 	_edge_brush.move_edge(_edge_pair.x, _edge_pair.y, delta_local, _texture_lock)
+	if _edge_pair.x < _edge_brush.vertices.size() and _edge_pair.y < _edge_brush.vertices.size():
+		var wa: Vector3 = _edge_brush.global_transform * _edge_brush.vertices[_edge_pair.x]
+		var wb: Vector3 = _edge_brush.global_transform * _edge_brush.vertices[_edge_pair.y]
+		_live_dim_readout = MolotokOverlayHelper.build_edge_dimension_readout(wa, wb, delta_world)
 
 
 ## Commits the edge translation via UndoRedo.
@@ -1645,6 +1663,7 @@ func _finish_edge_drag(undo_redo: EditorUndoRedoManager) -> void:
 	_edge_pair = Vector2i(-1, -1)
 	_edge_old_verts = PackedVector3Array()
 	_edge_old_faces = []
+	_live_dim_readout = {}
 	if not is_instance_valid(brush):
 		return
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
@@ -1814,6 +1833,10 @@ func _update_push_pull_drag(camera: Camera3D, motion: InputEventMouseMotion) -> 
 		_pp_poly_brush.extrude_face(_pp_face_idx, snapped_d, _texture_lock)
 	else:
 		_pp_poly_brush.rebuild_mesh()
+	var pp_anchor: Vector3 = _pp_hit_world + _pp_face_normal_world * snapped_d
+	if _pp_face_idx >= 0 and _pp_face_idx < _pp_poly_brush.faces.size():
+		pp_anchor = _pp_poly_brush.global_transform * _pp_poly_brush.get_face_center(_pp_face_idx)
+	_live_dim_readout = MolotokOverlayHelper.build_push_pull_dimension_readout(snapped_d, pp_anchor)
 
 
 ## Commits the live Push/Pull face change via UndoRedo.
@@ -1826,6 +1849,7 @@ func _finish_push_pull_drag(undo_redo: EditorUndoRedoManager) -> void:
 	_pp_face_idx = -1
 	_pp_old_verts = PackedVector3Array()
 	_pp_old_faces = []
+	_live_dim_readout = {}
 	if not is_instance_valid(poly_brush):
 		return
 	var new_verts: PackedVector3Array = poly_brush.vertices.duplicate()
@@ -2067,6 +2091,7 @@ func _cancel_active_drag(revert: bool) -> void:
 		_arc_edge = Vector2i(-1, -1)
 		_arc_old_verts = PackedVector3Array()
 		_arc_old_faces = []
+	_live_dim_readout = {}
 
 
 ## Spawns the live primitive preview [MolotokBrush] with collision disabled.
@@ -2156,16 +2181,24 @@ func _compute_create_spec() -> Dictionary:
 			)
 		)
 		var width_val: float = maxf(MolotokGeometryUtils.get_float(pose, "width", 0.0), _grid_step)
+		var wall_center: Vector3 = _get_vec3(pose, "center", _create_start_pt)
+		var wall_yaw: float = MolotokGeometryUtils.get_float(pose, "yaw", 0.0)
 		var raw_pose_basis: Variant = pose.get("basis", Basis.IDENTITY)
 		var pose_basis: Basis = (
 			raw_pose_basis as Basis if raw_pose_basis is Basis else Basis.IDENTITY
 		)
+		var wall_params: Dictionary = {
+			"width": width_val,
+			"height": _create_height,
+			"depth": depth_val,
+		}
+		_update_create_dimension_readout(wall_center, pose_basis, wall_params)
 		return {
 			"valid": MolotokGeometryUtils.get_float(pose, "width", 0.0) >= 0.25,
-			"center": _get_vec3(pose, "center", _create_start_pt),
-			"yaw": MolotokGeometryUtils.get_float(pose, "yaw", 0.0),
+			"center": wall_center,
+			"yaw": wall_yaw,
 			"basis": pose_basis,
-			"params": {"width": width_val, "height": _create_height, "depth": depth_val},
+			"params": wall_params,
 		}
 
 	var local_start: Vector3 = MolotokGridMath.world_to_work_plane(_create_start_pt, _work_plane)
@@ -2202,9 +2235,28 @@ func _compute_create_spec() -> Dictionary:
 		if _work_plane == Transform3D.IDENTITY
 		else _work_plane.basis.orthonormalized()
 	)
+	_update_create_dimension_readout(center, spec_basis, params)
 	return {
 		"valid": valid_span, "center": center, "yaw": 0.0, "basis": spec_basis, "params": params
 	}
+
+
+## Updates live creation dimension readout from computed primitive parameters and pose.
+func _update_create_dimension_readout(
+	center: Vector3, rot_basis: Basis, params: Dictionary
+) -> void:
+	var mode_kind: StringName = &"box"
+	if _mode == ToolMode.CYLINDER:
+		mode_kind = &"cylinder"
+	elif _mode == ToolMode.SPHERE:
+		mode_kind = &"sphere"
+	elif _mode == ToolMode.FLOOR:
+		mode_kind = &"floor"
+	elif _mode == ToolMode.STAIRS:
+		mode_kind = &"stairs"
+	_live_dim_readout = MolotokOverlayHelper.build_create_dimension_readout(
+		mode_kind, center, rot_basis, params, _grid_step, _create_height
+	)
 
 
 ## Returns angle snap degrees for Wall/Arch drag (90 default, 45 Shift, 0 Alt free).

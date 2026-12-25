@@ -40,6 +40,8 @@ var _camera: Camera3D = null
 var _target_control: Control = null
 var _view_label: String = "Ortho"
 var _grid_step: float = 0.25
+var _brush_tool: MolotokBrushTool = null
+var _live_dimension_summary: String = ""
 
 var _cached_transform: Transform3D = Transform3D.IDENTITY
 var _cached_cam_size: float = -1.0
@@ -47,6 +49,7 @@ var _cached_size: Vector2 = Vector2(-1.0, -1.0)
 var _cached_grid_step: float = -1.0
 var _cached_h_offset: float = 0.0
 var _cached_v_offset: float = 0.0
+var _cached_live_summary: String = ""
 var _had_ortho_draw: bool = false
 
 
@@ -81,6 +84,7 @@ func _process(_delta: float) -> void:
 	var cam_size: float = _camera.size
 	var h_off: float = _camera.h_offset
 	var v_off: float = _camera.v_offset
+	var live_summary: String = _resolve_live_dimension_summary()
 	var changed: bool = (
 		not _had_ortho_draw
 		or cam_xform != _cached_transform
@@ -89,6 +93,7 @@ func _process(_delta: float) -> void:
 		or not is_equal_approx(v_off, _cached_v_offset)
 		or size != _cached_size
 		or not is_equal_approx(_grid_step, _cached_grid_step)
+		or live_summary != _cached_live_summary
 	)
 	if not changed:
 		return
@@ -99,6 +104,7 @@ func _process(_delta: float) -> void:
 	_cached_v_offset = v_off
 	_cached_size = size
 	_cached_grid_step = _grid_step
+	_cached_live_summary = live_summary
 	_had_ortho_draw = true
 	queue_redraw()
 
@@ -193,6 +199,52 @@ func set_grid_step(step: float) -> void:
 	_grid_step = maxf(step, 0.01)
 	_cached_grid_step = -1.0
 	queue_redraw()
+
+
+## Binds the active [MolotokBrushTool] so the HUD pill reflects live drag dimensions.
+func set_brush_tool(brush_tool: MolotokBrushTool) -> void:
+	_brush_tool = brush_tool
+	var next_summary: String = _resolve_live_dimension_summary()
+	if next_summary != _cached_live_summary:
+		_cached_live_summary = next_summary
+		queue_redraw()
+
+
+## Updates the transient live drag dimension summary appended to the HUD pill.
+func set_live_dimension_summary(summary: String) -> void:
+	if _live_dimension_summary == summary:
+		return
+	_live_dimension_summary = summary
+	_cached_live_summary = _resolve_live_dimension_summary()
+	queue_redraw()
+
+
+## Returns the currently active live dimension summary shown in the HUD pill.
+func get_live_dimension_summary() -> String:
+	return _resolve_live_dimension_summary()
+
+
+## Formats the ortho HUD pill text, appending [param live_summary] only when non-empty.
+static func format_hud_text(
+	view_label: String, minor_step: float, live_summary: String = ""
+) -> String:
+	var base_text: String = "%s | %sm" % [view_label, String.num(minor_step, 2)]
+	if live_summary.is_empty():
+		return base_text
+	return "%s | %s" % [base_text, live_summary]
+
+
+## Resolves the live drag dimension summary, returning empty when no drag is active.
+func _resolve_live_dimension_summary() -> String:
+	if is_instance_valid(_brush_tool):
+		if not _brush_tool.is_any_drag_active():
+			return ""
+		var readout: Dictionary = _brush_tool.get_live_dimension_readout()
+		var raw_active: Variant = readout.get("active", false)
+		if raw_active is bool and raw_active:
+			return str(readout.get("summary", ""))
+		return ""
+	return _live_dimension_summary
 
 
 ## Syncs overlay position and size to [_target_control] or parent Control so size never collapses.
@@ -483,7 +535,9 @@ func _draw_hud_pill(minor_step: float, view_label: String) -> void:
 		return
 
 	var font_size: int = maxi(get_theme_default_font_size() - 2, 11)
-	var hud_text: String = "%s | %sm" % [view_label, String.num(minor_step, 2)]
+	var hud_text: String = format_hud_text(
+		view_label, minor_step, _resolve_live_dimension_summary()
+	)
 	var text_size: Vector2 = font.get_string_size(
 		hud_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size
 	)

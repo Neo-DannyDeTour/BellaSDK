@@ -25,6 +25,8 @@ var _work_plane: Transform3D = Transform3D.IDENTITY
 var _sync_snap_enabled: bool = true
 var _thicken_delete_backfaces: bool = false
 var _show_tool_faces: bool = true
+var _had_live_dimension_readout: bool = false
+var _last_live_dimension_summary: String = ""
 
 
 ## Initializes dock, left icon rail, gizmo plugin, shortcuts, brush tool, and 3D input.
@@ -119,6 +121,7 @@ func _enter_tree() -> void:
 		scene_changed.connect(_on_scene_changed)
 
 	set_input_event_forwarding_always_enabled()
+	set_force_draw_over_forwarding_enabled()
 	_apply_grid_step(_grid_step)
 	_apply_work_plane(_work_plane, false)
 
@@ -207,12 +210,14 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
 			if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 				_brush_tool.cancel()
+				_sync_live_dimension_ui()
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 	if event is InputEventKey and is_instance_valid(_shortcuts):
 		var key_event: InputEventKey = event as InputEventKey
 		var shortcut_result: int = _handle_shortcut_key(key_event)
 		if shortcut_result != EditorPlugin.AFTER_GUI_INPUT_PASS:
+			_sync_live_dimension_ui()
 			return shortcut_result
 
 	var edited_root: Node = EditorInterface.get_edited_scene_root()
@@ -229,9 +234,11 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 		return _pipe_tool.handle_3d_input(viewport_camera, event, edited_root, selection, undo_redo)
 
 	if is_instance_valid(_brush_tool) and _brush_tool.is_active():
-		return _brush_tool.handle_3d_input(
+		var brush_res: int = _brush_tool.handle_3d_input(
 			viewport_camera, event, edited_root, selection, undo_redo
 		)
+		_sync_live_dimension_ui()
+		return brush_res
 
 	if is_instance_valid(_pipe_tool):
 		var pipe_ext_res: int = _pipe_tool.handle_3d_input(
@@ -241,6 +248,171 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 			return pipe_ext_res
 
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+
+## Draws live metric dimension badges over each 3D viewport during active brush drags.
+func _forward_3d_force_draw_over_viewport(viewport_control: Control) -> void:
+	if not is_instance_valid(viewport_control) or not is_instance_valid(_brush_tool):
+		return
+	if not _brush_tool.is_any_drag_active():
+		return
+	if viewport_control.size.x <= 1.0 or viewport_control.size.y <= 1.0:
+		return
+
+	var readout: Dictionary = _brush_tool.get_live_dimension_readout()
+	var raw_active: Variant = readout.get("active", false)
+	if not (raw_active is bool and raw_active):
+		return
+	var raw_labels: Variant = readout.get("labels", [])
+	if not (raw_labels is Array):
+		return
+	var labels_arr: Array = raw_labels as Array
+	if labels_arr.is_empty():
+		return
+
+	var camera: Camera3D = _resolve_camera_for_viewport_control(viewport_control)
+	if not is_instance_valid(camera):
+		return
+
+	var font: Font = viewport_control.get_theme_default_font()
+	if not is_instance_valid(font):
+		return
+	var font_size: int = maxi(viewport_control.get_theme_default_font_size() - 2, 11)
+	var vp_scale: Vector2 = _get_camera_unproject_scale(camera, viewport_control.size)
+	var pad_x: float = 8.0
+	var pad_y: float = 4.0
+
+	for item: Variant in labels_arr:
+		if not (item is Dictionary):
+			continue
+		var entry: Dictionary = item as Dictionary
+		var label_text: String = str(entry.get("text", ""))
+		var raw_world: Variant = entry.get("world_pos", null)
+		if label_text.is_empty() or not (raw_world is Vector3):
+			continue
+		var world_pos: Vector3 = raw_world as Vector3
+		if camera.is_position_behind(world_pos):
+			continue
+
+		var screen_pos: Vector2 = camera.unproject_position(world_pos) * vp_scale
+		var text_size: Vector2 = font.get_string_size(
+			label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size
+		)
+		var pill_rect: Rect2 = compute_clamped_pill_rect(
+			screen_pos, text_size, viewport_control.size, pad_x, pad_y, 4.0
+		)
+		viewport_control.draw_rect(pill_rect, MolotokOrthoGridOverlay.COLOR_HUD_BG, true)
+		viewport_control.draw_rect(pill_rect, MolotokOrthoGridOverlay.COLOR_HUD_BORDER, false, 1.0)
+		var baseline_y: float = pill_rect.position.y + pad_y + font.get_ascent(font_size)
+		var text_pos: Vector2 = Vector2(pill_rect.position.x + pad_x, baseline_y)
+		(
+			viewport_control
+			. draw_string(
+				font,
+				text_pos,
+				label_text,
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1.0,
+				font_size,
+				MolotokOrthoGridOverlay.COLOR_HUD_TEXT,
+			)
+		)
+
+
+## Computes a pill Rect2 centered on [param anchor] and clamped inside [param viewport_size].
+static func compute_clamped_pill_rect(
+	anchor: Vector2,
+	text_size: Vector2,
+	viewport_size: Vector2,
+	pad_x: float = 8.0,
+	pad_y: float = 4.0,
+	margin: float = 4.0,
+) -> Rect2:
+	var pill_w: float = text_size.x + pad_x * 2.0
+	var pill_h: float = text_size.y + pad_y * 2.0
+	var max_x: float = maxf(margin, viewport_size.x - pill_w - margin)
+	var max_y: float = maxf(margin, viewport_size.y - pill_h - margin)
+	var pill_x: float = clampf(anchor.x - pill_w * 0.5, margin, max_x)
+	var pill_y: float = clampf(anchor.y - pill_h * 0.5, margin, max_y)
+	return Rect2(pill_x, pill_y, pill_w, pill_h)
+
+
+## Resolves the [Camera3D] corresponding to [param viewport_control] across editor viewports 0..3.
+func _resolve_camera_for_viewport_control(viewport_control: Control) -> Camera3D:
+	var target_editor_vp: Node = _find_node_3d_editor_viewport_ancestor(viewport_control)
+	for vp_idx: int in range(4):
+		var vp: SubViewport = EditorInterface.get_editor_viewport_3d(vp_idx)
+		if not is_instance_valid(vp):
+			continue
+		if is_instance_valid(target_editor_vp):
+			if _find_node_3d_editor_viewport_ancestor(vp) == target_editor_vp:
+				return vp.get_camera_3d()
+		elif vp.get_parent() == viewport_control or viewport_control.is_ancestor_of(vp):
+			return vp.get_camera_3d()
+	return null
+
+
+## Walks ancestors of [param node] to find its owning Node3DEditorViewport.
+func _find_node_3d_editor_viewport_ancestor(node: Node) -> Node:
+	var curr: Node = node
+	while is_instance_valid(curr):
+		if curr.get_class() == "Node3DEditorViewport":
+			return curr
+		if curr.get_class() == "Node3DEditor":
+			return null
+		curr = curr.get_parent()
+	return null
+
+
+## Returns ratio converting [param camera]'s SubViewport coordinates to [param control_size].
+func _get_camera_unproject_scale(camera: Camera3D, control_size: Vector2) -> Vector2:
+	var vp: Viewport = camera.get_viewport()
+	if not is_instance_valid(vp):
+		return Vector2.ONE
+	var vp_size: Vector2 = vp.get_visible_rect().size
+	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
+		return Vector2.ONE
+	return Vector2(control_size.x / vp_size.x, control_size.y / vp_size.y)
+
+
+## Syncs dock status text, ortho HUD overlays, and 2D viewport badges with active drag state.
+func _sync_live_dimension_ui() -> void:
+	var active: bool = false
+	var summary: String = ""
+	if is_instance_valid(_brush_tool) and _brush_tool.is_any_drag_active():
+		var readout: Dictionary = _brush_tool.get_live_dimension_readout()
+		var raw_active: Variant = readout.get("active", false)
+		if raw_active is bool and raw_active:
+			summary = str(readout.get("summary", ""))
+			active = not summary.is_empty()
+
+	if active:
+		_had_live_dimension_readout = true
+		if summary != _last_live_dimension_summary:
+			_last_live_dimension_summary = summary
+			if is_instance_valid(_dock):
+				_dock.set_status_message(summary)
+			_sync_ortho_overlay_dimensions(summary)
+		update_overlays()
+		return
+
+	if _had_live_dimension_readout:
+		_had_live_dimension_readout = false
+		_last_live_dimension_summary = ""
+		if is_instance_valid(_dock):
+			_dock.set_status_message("")
+		_sync_ortho_overlay_dimensions("")
+		update_overlays()
+
+
+## Pushes active drag summary and brush tool reference to all mounted ortho grid overlays.
+func _sync_ortho_overlay_dimensions(summary: String) -> void:
+	if not is_instance_valid(_viewport_ctrl):
+		return
+	for overlay: MolotokOrthoGridOverlay in _viewport_ctrl._overlays:
+		if is_instance_valid(overlay):
+			overlay.set_brush_tool(_brush_tool)
+			overlay.set_live_dimension_summary(summary)
 
 
 ## Evaluates configurable Molotok keyboard shortcuts and executes matching actions.
@@ -404,6 +576,7 @@ func _set_brush_mode(mode: int) -> void:
 		_dock.set_brush_mode_ui(mode)
 	if is_instance_valid(_tool_rail):
 		_tool_rail.set_active_mode(mode)
+	_sync_live_dimension_ui()
 
 
 ## Synchronizes grid step across dock UI, placer, brush tool, viewport overlay, and Godot snap.
@@ -586,6 +759,7 @@ func _on_brush_tool_mode_changed(mode: int) -> void:
 		_dock.set_brush_mode_ui(mode)
 	if is_instance_valid(_tool_rail):
 		_tool_rail.set_active_mode(mode)
+	_sync_live_dimension_ui()
 
 
 func _on_pipe_tool_deactivated() -> void:
@@ -951,4 +1125,5 @@ func _on_scene_changed(scene_root: Node) -> void:
 		_tool_rail.set_active_mode(int(MolotokBrushTool.ToolMode.NONE))
 	if is_instance_valid(_viewport_ctrl):
 		_viewport_ctrl.refresh_overlays()
+	_sync_live_dimension_ui()
 	MolotokBrush.apply_tool_faces_visibility_to_tree(scene_root, _show_tool_faces)
