@@ -524,6 +524,15 @@ func test_chapter_screen_localizes_and_refreshes_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
 	var screen: ChapterScreen = CHAPTER_SCREEN_SCENE.instantiate() as ChapterScreen
 	assert_not_null(screen)
+	if screen == null:
+		return
+	var local_chapters: Array[ChapterData] = []
+	for chapter: ChapterData in screen.chapters:
+		if chapter != null:
+			var dup: ChapterData = chapter.duplicate() as ChapterData
+			dup.requires_full_production_assets = false
+			local_chapters.append(dup)
+	screen.chapters = local_chapters
 	add_child_autofree(screen)
 
 	assert_eq(screen.desc_title.text, "Gameplay Sandbox")
