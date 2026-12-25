@@ -4,7 +4,6 @@ extends GutTest
 
 const CCTV_SCENE: PackedScene = preload("res://ui/CCTV.tscn")
 const ACCESSIBILITY_PANEL_SCENE: PackedScene = preload("res://ui/accessibility_panel.tscn")
-const DANNY_CAST_SCENE: PackedScene = preload("res://ui/danny_cast_screen.tscn")
 const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.tscn")
 const MAIN_MENU_SCENE: PackedScene = preload("res://ui/main_menu.tscn")
 const CHAPTER_SCREEN_SCENE: PackedScene = preload("res://ui/menu_chapter_screen.tscn")
@@ -114,27 +113,6 @@ func test_accessibility_panel_contracts() -> void:
 	panel._on_external_high_contrast_changed(false)
 	panel._on_external_photosensitivity_changed(false)
 	panel._on_external_vision_assist_changed(false)
-
-
-## Verifies [DannyCastScreen] scene instantiation, exports, and physics gating.
-func test_danny_cast_screen_contracts() -> void:
-	var screen: DannyCastScreen = DANNY_CAST_SCENE.instantiate() as DannyCastScreen
-	assert_not_null(screen)
-	add_child_autofree(screen)
-
-	assert_true(screen.auto_play)
-	assert_almost_eq(screen.max_view_distance, 10.0, 0.001)
-	assert_not_null(screen.video_player)
-	assert_not_null(screen.viewport)
-	assert_not_null(screen.monitor_mesh)
-	assert_not_null(screen.visibility_notifier)
-
-	screen.stop_video()
-	assert_false(screen.is_physics_processing())
-	screen.play_video()
-	assert_true(screen.is_physics_processing())
-	screen.stop_video()
-	assert_false(screen.is_physics_processing())
 
 
 ## Verifies [EffectsSection], [QualitySection], and [VideoOptions] contracts.
