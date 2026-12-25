@@ -112,7 +112,6 @@ func _connect_signals() -> void:
 	print("PostProcessLayer: Connecting event bus signals.")
 	if is_instance_valid(Events):
 		Events.colorblind_mode_changed.connect(set_colorblind_mode)
-		Events.high_contrast_toggled.connect(set_high_contrast)
 		Events.screen_filter_changed.connect(set_screen_filter)
 		Events.film_grain_changed.connect(set_film_grain)
 		Events.photosensitivity_mode_toggled.connect(_on_photosensitivity_mode_toggled)

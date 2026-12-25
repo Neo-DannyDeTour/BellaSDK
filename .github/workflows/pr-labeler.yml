@@ -8,16 +8,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-permissions:
-  pull-requests: write
+permissions: {}
 
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pull-requests: write
     steps:
       - name: Apply Labels from Title Prefix
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const title = context.payload.pull_request.title;
@@ -25,9 +27,11 @@ jobs:
 
             if (title.startsWith("🛡️ Warden:")) labelsToAdd.push("warden");
             if (title.startsWith("📦 Quartermaster:")) labelsToAdd.push("quartermaster");
-            if (/^(feat|feature):/i.test(title)) labelsToAdd.push("feature");
-            if (/^(fix|bug):/i.test(title)) labelsToAdd.push("bug");
-            if (/^(refactor|chore|docs):/i.test(title)) labelsToAdd.push("chore");
+            if (/^(feat|feature)(\([^)]+\))?!?:/i.test(title)) labelsToAdd.push("feature");
+            if (/^perf(\([^)]+\))?!?:/i.test(title)) labelsToAdd.push("enhancement");
+            if (/^(fix|bug)(\([^)]+\))?!?:/i.test(title)) labelsToAdd.push("bug");
+            if (/^docs(\([^)]+\))?!?:/i.test(title)) labelsToAdd.push("documentation");
+            if (/^(refactor|chore|ci|build|test)(\([^)]+\))?!?:/i.test(title)) labelsToAdd.push("chore");
 
             if (labelsToAdd.length > 0) {
               await github.rest.issues.addLabels({

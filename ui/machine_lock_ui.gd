@@ -75,10 +75,25 @@ func setup(is_letters_mode: bool) -> void:
 
 ## Handles directional wheel navigation, dedicated submit, cancellation, and direct typing.
 func _input(event: InputEvent) -> void:
-	if (
-		event.is_action_pressed(&"ui_cancel")
-		or (event.is_action_pressed(&"interact") and not event.is_echo())
-	):
+	if event.is_action_pressed(&"ui_cancel"):
+		print("MachineLockUI: Player aborted lock interaction.")
+		aborted.emit()
+		get_viewport().set_input_as_handled()
+		return
+
+	if use_letters and event is InputEventKey and event.is_pressed() and not event.is_echo():
+		var letter_ev: InputEventKey = event as InputEventKey
+		var letter_str: String = _extract_key_string(letter_ev)
+		if (
+			letter_str.length() == 1
+			and letter_str.unicode_at(0) >= 65
+			and letter_str.unicode_at(0) <= 90
+		):
+			_type_character(letter_str)
+			get_viewport().set_input_as_handled()
+			return
+
+	if event.is_action_pressed(&"interact") and not event.is_echo():
 		print("MachineLockUI: Player aborted lock interaction.")
 		aborted.emit()
 		get_viewport().set_input_as_handled()
@@ -120,24 +135,25 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if event is InputEventKey and event.is_pressed() and not event.is_echo():
+	if not use_letters and event is InputEventKey and event.is_pressed() and not event.is_echo():
 		var key_event: InputEventKey = event as InputEventKey
-		var key_str: String = OS.get_keycode_string(key_event.physical_keycode).to_upper()
+		var key_str: String = _extract_key_string(key_event)
+		if key_str.length() == 1 and key_str.is_valid_int():
+			_type_character(key_str)
+			get_viewport().set_input_as_handled()
+		elif key_str.begins_with("KP "):
+			var num_str: String = key_str.substr(3, 1)
+			if num_str.is_valid_int():
+				_type_character(num_str)
+				get_viewport().set_input_as_handled()
 
-		if use_letters:
-			if (
-				key_str.length() == 1
-				and key_str.unicode_at(0) >= 65
-				and key_str.unicode_at(0) <= 90
-			):
-				_type_character(key_str)
-		else:
-			if key_str.length() == 1 and key_str.is_valid_int():
-				_type_character(key_str)
-			elif key_str.begins_with("KP "):
-				var num_str: String = key_str.substr(3, 1)
-				if num_str.is_valid_int():
-					_type_character(num_str)
+
+## Extracts an uppercase key label string from physical_keycode or keycode fallback.
+func _extract_key_string(key_event: InputEventKey) -> String:
+	var key_str: String = OS.get_keycode_string(key_event.physical_keycode).to_upper()
+	if key_str.is_empty():
+		key_str = OS.get_keycode_string(key_event.keycode).to_upper()
+	return key_str
 
 
 ## Returns true if [param event] is a dedicated submit shortcut (Enter or Gamepad Start).

@@ -76,17 +76,12 @@ var is_active: bool = false
 var diorama_preview_active: bool = false
 
 ## Current background shading mode applied behind overlays.
-var current_mode: String = "aaa_blue"
+var current_mode: String = SettingsSchema.resolve_vision_mode(
+	SettingsSchema.DEFAULT_VISION_ASSIST_MODE
+)
 
 ## Dictionary mapping scene group names to target outline and fill colors.
-var group_colors: Dictionary[String, Color] = {
-	"friends": Color(0.0, 0.5, 1.0, 1.0),
-	"enemies": Color(1.0, 0.1, 0.1, 1.0),
-	"interactables": Color(1.0, 0.9, 0.0, 1.0),
-	"traversal": Color(0.0, 1.0, 0.2, 1.0),
-	"clues": Color(1.0, 0.0, 1.0, 1.0),
-	"cover": Color(1.0, 1.0, 1.0, 1.0)
-}
+var group_colors: Dictionary[String, Color] = _build_default_group_colors()
 
 ## Caches instantiated unshaded [ShaderMaterial] instances per group.
 var _group_materials: Dictionary[StringName, ShaderMaterial] = {}
@@ -96,6 +91,19 @@ var _tracked_groups: Array[StringName] = []
 
 ## Base shader resource enforcing solid silhouettes with billboarding support.
 var _silhouette_shader: Shader = Shader.new()
+
+
+## Builds default per-group silhouette colors from [SettingsSchema] and [constant COLOR_PALETTE].
+static func _build_default_group_colors() -> Dictionary[String, Color]:
+	var defaults: Dictionary[String, Color] = {}
+	for group_name: String in SettingsSchema.VISION_GROUP_DEFAULT_COLORS.keys():
+		var color_idx: int = SettingsSchema.VISION_GROUP_DEFAULT_COLORS[group_name]
+		var color_name: String = SettingsSchema.resolve_vision_color(color_idx)
+		if COLOR_PALETTE.has(color_name):
+			defaults[group_name] = COLOR_PALETTE[color_name]
+		else:
+			defaults[group_name] = Color.WHITE
+	return defaults
 
 
 ## Lifecycle initialization method pre-building materials and connecting event listeners.

@@ -9,7 +9,7 @@ uniform float roughness_level : hint_range(0.0, 1.0) = 0.2;
 uniform float refraction_strength : hint_range(0.0, 0.1) = 0.02;
 
 // Grab the render pass of the screen behind the object
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 
 void fragment() {
     // 1. Calculate the distortion offset using the mesh normal

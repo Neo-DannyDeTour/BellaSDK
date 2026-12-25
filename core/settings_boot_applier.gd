@@ -117,6 +117,19 @@ static func apply_audio_settings(config: ConfigFile) -> void:
 	apply_output_profile(profile_idx)
 
 
+## Restores the saved high-contrast UI toggle from [param config] through [param events_bus].
+static func apply_high_contrast(config: ConfigFile, events_bus: Node) -> bool:
+	var enabled: bool = _get_config_bool(
+		config,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_HIGH_CONTRAST_UI,
+		SettingsSchema.DEFAULT_HIGH_CONTRAST_UI
+	)
+	if is_instance_valid(events_bus) and events_bus.has_signal(&"high_contrast_toggled"):
+		events_bus.emit_signal(&"high_contrast_toggled", enabled)
+	return enabled
+
+
 ## Restores Vision Assist colors, mode, and active state through [param events_bus].
 static func apply_vision_assist(config: ConfigFile, events_bus: Node) -> void:
 	if not is_instance_valid(events_bus):
