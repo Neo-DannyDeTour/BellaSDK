@@ -14,6 +14,18 @@ const DEFAULT_RELEASE_SCENE_PATH: String = "res://ui/main_menu.tscn"
 ## Local gitignored ledger written by [code]tools/scripts/setup_assets.py --mode stubs[/code].
 const STUB_LEDGER_PATH: String = "res://assets/.bellasdk_stub_state.json"
 
+## SHA-256 hex digest of the synthetic [code]DUMMY_WAV[/code] placeholder from setup_assets.py.
+const DUMMY_WAV_SHA256: String = "3cdd176f8914da7c3d9d298ea2c4793d4d43bf3ce3e7c6cdf1bbe749a0f2f5c9"
+
+## SHA-256 hex digest of the synthetic [code]DUMMY_GLB[/code] placeholder from setup_assets.py.
+const DUMMY_GLB_SHA256: String = "eda47e6f1c7979c42270d417d8c2504dda431eefe221b91862be6c63685660aa"
+
+## Root node declaration emitted by [code]setup_assets.py[/code] for synthetic scene stubs.
+const DUMMY_TSCN_MARKER: String = '[node name="DummySubScene" type="Node3D"]'
+
+## Maximum byte size inspected when checking whether a scene file is a synthetic stub.
+const DUMMY_TSCN_MAX_BYTES: int = 256
+
 ## Sentinel gitignored production assets required for [code]levels/game_test.tscn[/code].
 const FULL_ASSET_SENTINEL_PATHS: PackedStringArray = [
 	"res://assets/sounds/ConcreteFS_1.wav",
@@ -105,6 +117,30 @@ static func _is_active_stub_asset(asset_path: String, stubs: Dictionary) -> bool
 	return actual_sha256 == recorded_sha256
 
 
+## Returns true if [param asset_path] matches a synthetic dummy stub payload from setup_assets.py.
+static func _is_dummy_stub_payload(asset_path: String) -> bool:
+	var ext: String = asset_path.get_extension().to_lower()
+	if ext == "wav" or ext == "glb":
+		var actual_sha256: String = FileAccess.get_sha256(asset_path).to_lower()
+		if ext == "wav" and actual_sha256 == DUMMY_WAV_SHA256:
+			return true
+		if ext == "glb" and actual_sha256 == DUMMY_GLB_SHA256:
+			return true
+		return false
+
+	if ext == "tscn" or ext == "scn":
+		var scene_file: FileAccess = FileAccess.open(asset_path, FileAccess.READ)
+		if scene_file == null:
+			return false
+		var byte_len: int = scene_file.get_length()
+		if byte_len <= 0 or byte_len > DUMMY_TSCN_MAX_BYTES:
+			return false
+		var text: String = scene_file.get_as_text()
+		return text.contains(DUMMY_TSCN_MARKER)
+
+	return false
+
+
 ## Returns true when all sentinel production assets from the full archive are installed.
 static func has_full_production_assets(
 	sentinel_paths: PackedStringArray = FULL_ASSET_SENTINEL_PATHS,
@@ -115,6 +151,8 @@ static func has_full_production_assets(
 		if not FileAccess.file_exists(asset_path):
 			return false
 		if _is_active_stub_asset(asset_path, active_stubs):
+			return false
+		if _is_dummy_stub_payload(asset_path):
 			return false
 	return true
 
