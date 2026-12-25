@@ -310,12 +310,19 @@ func _ready() -> void:
 	assert(is_instance_valid(visibility_notifier), "EnemyImp: Missing VisibleOnScreenNotifier3D.")
 	assert(is_instance_valid(mood_component), "EnemyImp: Missing ImpMoodComponent.")
 
-	Events.enemy_spawned.emit(self)
+	if is_instance_valid(Events):
+		Utilities.safe_connect(
+			Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+		)
+		Events.enemy_spawned.emit(self)
 	print("EnemyImp: Initialized at ", global_position)
 
 
 ## Restores any flickered [PoweredLight3D] nodes and cleans up active shield/VFX/orbs.
 func _exit_tree() -> void:
+	if is_instance_valid(Events):
+		if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+			Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 	_restore_all_lights()
 	_clear_charge_vfx()
 	_clear_orbiting_orbs()
@@ -1088,6 +1095,9 @@ func _check_autonomous_stack_slam() -> void:
 
 ## Triggers random [enum PoweredLight3D.FlickerPreset] on lights within radius and restores others.
 func _update_nearby_lights() -> void:
+	if is_instance_valid(VisualSafetyManager) and not VisualSafetyManager.is_strobe_allowed():
+		_restore_all_lights()
+		return
 	var tree: SceneTree = get_tree()
 	if not is_instance_valid(tree):
 		return
@@ -1246,7 +1256,7 @@ func _build_aim_beam() -> void:
 	_aim_beam_mat.albedo_color = Color(0.25, 0.85, 1.0, 0.55)
 	_aim_beam_mat.emission_enabled = true
 	_aim_beam_mat.emission = Color(0.2, 0.8, 1.0, 1.0)
-	_aim_beam_mat.emission_energy_multiplier = 4.0
+	_aim_beam_mat.emission_energy_multiplier = _get_safe_beam_emission(false)
 	_aim_beam_mesh.material_override = _aim_beam_mat
 	_aim_beam_mesh.layers = DEFAULT_RENDER_LAYERS
 	_aim_beam_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1279,11 +1289,30 @@ func _update_aim_beam_visual(from_pos: Vector3, to_pos: Vector3, locked: bool) -
 		if locked:
 			_aim_beam_mat.albedo_color = Color(0.85, 0.98, 1.0, 0.95)
 			_aim_beam_mat.emission = Color(0.7, 0.95, 1.0, 1.0)
-			_aim_beam_mat.emission_energy_multiplier = 10.0
+			_aim_beam_mat.emission_energy_multiplier = _get_safe_beam_emission(true)
 		else:
 			_aim_beam_mat.albedo_color = Color(0.25, 0.85, 1.0, 0.55)
 			_aim_beam_mat.emission = Color(0.2, 0.8, 1.0, 1.0)
-			_aim_beam_mat.emission_energy_multiplier = 4.0
+			_aim_beam_mat.emission_energy_multiplier = _get_safe_beam_emission(false)
+
+
+## Returns clamped aim-beam emission energy under current visual safety policy.
+func _get_safe_beam_emission(locked: bool) -> float:
+	var raw_energy: float = 10.0 if locked else 4.0
+	if is_instance_valid(VisualSafetyManager):
+		return VisualSafetyManager.clamp_flash_energy(raw_energy)
+	return raw_energy
+
+
+## Restores flickered lights and updates aim-beam emission when photosensitivity toggles live.
+func _on_photosensitivity_mode_toggled(enabled: bool) -> void:
+	if (
+		enabled
+		or (is_instance_valid(VisualSafetyManager) and not VisualSafetyManager.is_strobe_allowed())
+	):
+		_restore_all_lights()
+	if is_instance_valid(_aim_beam_mat):
+		_aim_beam_mat.emission_energy_multiplier = _get_safe_beam_emission(_aim_locked)
 
 
 ## Hides the line lightning targeting beam.

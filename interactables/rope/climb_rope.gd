@@ -651,10 +651,9 @@ func _configure_prompt_text() -> void:
 	if not is_instance_valid(_prompt_label):
 		return
 	var key_label: String = "E"
-	if InputMap.has_action(ACTION_INTERACT):
-		var events: Array[InputEvent] = InputMap.action_get_events(ACTION_INTERACT)
-		if not events.is_empty():
-			key_label = events[0].as_text().split(" ")[0]
+	var input_helper: Node = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
+	if is_instance_valid(input_helper) and input_helper.has_method(&"get_action_key_label"):
+		key_label = str(input_helper.call(&"get_action_key_label", ACTION_INTERACT, "E"))
 	_prompt_label.text = tr("[%s] CLIMB") % key_label
 
 

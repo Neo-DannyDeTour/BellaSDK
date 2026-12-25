@@ -86,6 +86,8 @@ func _trigger_event() -> void:
 	if trigger_once:
 		_has_triggered = true
 		set_process(false)
+	else:
+		_current_look_time = 0.0
 
 	for target: Node in targets:
 		if not is_instance_valid(target):

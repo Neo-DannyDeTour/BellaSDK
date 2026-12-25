@@ -11,7 +11,7 @@ uniform float ripple_frequency : hint_range(0.0, 50.0) = 20.0;
 uniform float ripple_speed : hint_range(0.0, 10.0) = 5.0;
 uniform float ripple_amplitude : hint_range(0.0, 1.0) = 0.3;
 
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 
 // Pass local coordinates to the fragment shader for perfect spherical ripples
 varying vec3 local_pos;

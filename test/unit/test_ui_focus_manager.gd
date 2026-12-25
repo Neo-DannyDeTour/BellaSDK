@@ -241,3 +241,23 @@ func test_death_screen_keyboard_and_gamepad_skip() -> void:
 	joy_ev.pressed = true
 	death._input(joy_ev)
 	assert_false(death._skip_allowed, "Joypad button must consume _skip_allowed on DeathScreen.")
+
+
+## Verifies a hidden LineEdit inside an invisible CanvasLayer does not block modality switches.
+func test_hidden_line_edit_does_not_block_gamepad_modality() -> void:
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.visible = false
+	var edit: LineEdit = LineEdit.new()
+	layer.add_child(edit)
+	add_child_autofree(layer)
+	edit.grab_focus()
+
+	var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_ev.button_index = JOY_BUTTON_A
+	joy_ev.pressed = true
+	UIFocusManager._input(joy_ev)
+	assert_true(
+		UIFocusManager.is_using_gamepad(),
+		"Hidden LineEdit must not block gamepad modality transitions."
+	)
+	edit.release_focus()
