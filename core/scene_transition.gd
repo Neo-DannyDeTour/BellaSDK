@@ -45,6 +45,11 @@ const DEFAULT_ERROR_MESSAGE: String = (
 	"We couldn't open that area right now. " + "Please try again or return to the main menu."
 )
 
+## Player-facing message shown when the requested scene file cannot be found.
+const MISSING_SCENE_ERROR_MESSAGE: String = (
+	"The requested area could not be found. " + "Please try again or return to the main menu."
+)
+
 ## Current lifecycle state of the transition manager.
 var _state: TransitionState = TransitionState.IDLE
 
@@ -54,14 +59,32 @@ var _rect: ColorRect = null
 ## Inline recovery overlay displayed when a transition fails.
 var _error_overlay: Control = null
 
+## Title label inside the inline error recovery overlay.
+var _error_title_label: Label = null
+
 ## Label displaying the player-facing error message inside the recovery overlay.
 var _error_message_label: Label = null
+
+## Retry button inside the inline error recovery overlay.
+var _error_retry_button: Button = null
+
+## Return to Main Menu button inside the inline error recovery overlay.
+var _error_return_button: Button = null
+
+## Canonical translation key for the most recently displayed error overlay message.
+var _error_message_key: String = DEFAULT_ERROR_MESSAGE
 
 ## Global escape fallback overlay displayed for non-player scenes without a pause menu.
 var _escape_overlay: Control = null
 
+## Title label inside the global escape fallback overlay.
+var _escape_title_label: Label = null
+
 ## Resume button inside the global escape fallback overlay.
 var _escape_resume_button: Button = null
+
+## Return to Main Menu button inside the global escape fallback overlay.
+var _escape_return_button: Button = null
 
 ## Tracks whether the scene tree was already paused before opening the escape overlay.
 var _escape_previous_paused: bool = false
@@ -89,6 +112,49 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(false)
 	_setup_overlay_rect()
+
+
+## Re-translates persistent pause and error overlays when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_localized_overlays()
+
+
+## Updates all cached labels and buttons on the pause and error overlays for the active locale.
+func _refresh_localized_overlays() -> void:
+	if is_instance_valid(_escape_title_label):
+		_escape_title_label.text = tr("Paused")
+	if is_instance_valid(_escape_resume_button):
+		_escape_resume_button.text = tr("Resume")
+	if is_instance_valid(_escape_return_button):
+		_escape_return_button.text = tr("Return to Main Menu")
+	if is_instance_valid(_error_title_label):
+		_error_title_label.text = tr("Unable to Load Scene")
+	if is_instance_valid(_error_message_label):
+		_error_message_label.text = _translate_error_message(_error_message_key)
+	if is_instance_valid(_error_retry_button):
+		_error_retry_button.text = tr("Retry")
+	if is_instance_valid(_error_return_button):
+		_error_return_button.text = tr("Return to Main Menu")
+
+
+## Translates a canonical scene error message key into the active locale.
+func _translate_error_message(message_key: String) -> String:
+	if message_key == DEFAULT_ERROR_MESSAGE:
+		return tr(
+			(
+				"We couldn't open that area right now. "
+				+ "Please try again or return to the main menu."
+			)
+		)
+	if message_key == MISSING_SCENE_ERROR_MESSAGE:
+		return tr(
+			(
+				"The requested area could not be found. "
+				+ "Please try again or return to the main menu."
+			)
+		)
+	return tr(message_key)
 
 
 ## Returns the current transition lifecycle state.
@@ -233,22 +299,24 @@ func _ensure_escape_overlay() -> void:
 
 	var title_label: Label = Label.new()
 	title_label.name = "EscapeTitleLabel"
-	title_label.text = "Paused"
+	title_label.text = tr("Paused")
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title_label)
+	_escape_title_label = title_label
 
 	var resume_button: Button = Button.new()
 	resume_button.name = "ResumeButton"
-	resume_button.text = "Resume"
+	resume_button.text = tr("Resume")
 	resume_button.pressed.connect(_on_escape_resume_pressed)
 	vbox.add_child(resume_button)
 	_escape_resume_button = resume_button
 
 	var menu_button: Button = Button.new()
 	menu_button.name = "ReturnToMenuButton"
-	menu_button.text = "Return to Main Menu"
+	menu_button.text = tr("Return to Main Menu")
 	menu_button.pressed.connect(_on_escape_return_to_menu_pressed)
 	vbox.add_child(menu_button)
+	_escape_return_button = menu_button
 
 	add_child(backdrop)
 	_escape_overlay = backdrop
@@ -343,13 +411,14 @@ func _ensure_error_overlay() -> void:
 
 	var title_label: Label = Label.new()
 	title_label.name = "ErrorTitleLabel"
-	title_label.text = "Unable to Load Scene"
+	title_label.text = tr("Unable to Load Scene")
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title_label)
+	_error_title_label = title_label
 
 	var msg_label: Label = Label.new()
 	msg_label.name = "ErrorMessageLabel"
-	msg_label.text = DEFAULT_ERROR_MESSAGE
+	msg_label.text = _translate_error_message(_error_message_key)
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(msg_label)
@@ -362,15 +431,17 @@ func _ensure_error_overlay() -> void:
 
 	var retry_button: Button = Button.new()
 	retry_button.name = "RetryButton"
-	retry_button.text = "Retry"
+	retry_button.text = tr("Retry")
 	retry_button.pressed.connect(_on_retry_pressed)
 	buttons_row.add_child(retry_button)
+	_error_retry_button = retry_button
 
 	var menu_button: Button = Button.new()
 	menu_button.name = "ReturnToMenuButton"
-	menu_button.text = "Return to Main Menu"
+	menu_button.text = tr("Return to Main Menu")
 	menu_button.pressed.connect(_on_return_to_menu_pressed)
 	buttons_row.add_child(menu_button)
+	_error_return_button = menu_button
 
 	add_child(backdrop)
 	_error_overlay = backdrop
@@ -388,7 +459,7 @@ func change_scene_to_file(target_path: String, fade_duration: float = 0.4) -> vo
 	if target_path.is_empty() or not ResourceLoader.exists(target_path):
 		_enter_error_state(
 			target_path,
-			"The requested area could not be found. Please try again or return to the main menu.",
+			MISSING_SCENE_ERROR_MESSAGE,
 			"[SceneTransition] Target scene path does not exist: " + target_path
 		)
 		return
@@ -489,14 +560,17 @@ func _enter_error_state(target_path: String, user_message: String, internal_deta
 	_state = TransitionState.ERROR
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
+	_error_message_key = user_message
+	var localized_message: String = _translate_error_message(user_message)
 	_ensure_error_overlay()
+	_refresh_localized_overlays()
 	if is_instance_valid(_error_message_label):
-		_error_message_label.text = user_message
+		_error_message_label.text = localized_message
 	if is_instance_valid(_error_overlay):
 		_error_overlay.visible = true
 
 	_fade_out_blackout_for_error(0.3)
-	transition_failed.emit(target_path, user_message)
+	transition_failed.emit(target_path, localized_message)
 
 
 ## Fades the blackout ColorRect to transparent on error without emitting transition_completed.
