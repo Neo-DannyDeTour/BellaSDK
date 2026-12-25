@@ -203,11 +203,14 @@ func _setup_audio_nodes() -> void:
 		if AudioServer.get_bus_index(resolved_bus) == -1:
 			resolved_bus = &"Master"
 
-	_local_ping_player = AudioPool.get_pooled_player_2d()
-	if is_instance_valid(_local_ping_player):
-		_local_ping_player.bus = resolved_bus
-		if ping_emitter_sound != null:
-			_local_ping_player.stream = ping_emitter_sound
+	if not is_instance_valid(_local_ping_player):
+		_local_ping_player = AudioStreamPlayer.new()
+		_local_ping_player.name = "LocalPingPlayer"
+		add_child(_local_ping_player)
+
+	_local_ping_player.bus = resolved_bus
+	if ping_emitter_sound != null:
+		_local_ping_player.stream = ping_emitter_sound
 
 
 ## Calculates integer priority rank for audio filtering.
@@ -263,14 +266,15 @@ func _play_target_echo(
 		if AudioServer.get_bus_index(resolved_bus) == -1:
 			resolved_bus = &"Master"
 
-	var player_3d: AudioStreamPlayer3D = AudioPool.play_sfx_3d(
-		stream_to_play, target_node.global_position, resolved_bus
-	)
+	var player_3d: AudioStreamPlayer3D = AudioPool.get_pooled_player_3d()
 	if not is_instance_valid(player_3d):
 		return
 
+	player_3d.global_position = target_node.global_position
+	player_3d.stream = stream_to_play
+	player_3d.bus = resolved_bus
 	player_3d.max_distance = scan_radius
-	player_3d.attenuation_model = (AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE)
+	player_3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	player_3d.unit_size = 3.0
 
 	var height_diff: float = target_node.global_position.y - player_pos.y
@@ -290,6 +294,7 @@ func _play_target_echo(
 
 	player_3d.pitch_scale = clampf(final_pitch, 0.5, 2.0)
 	player_3d.volume_db = final_volume_db
+	player_3d.play()
 
 	print(
 		"SonarManager: Echoing ",

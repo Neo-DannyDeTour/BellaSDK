@@ -34,6 +34,7 @@
 [ext_resource type="Script" uid="uid://dk0vjeyaoeh50" path="res://ui/harsh_contrast_effect.gd" id="41_hcntfx"]
 [ext_resource type="Shader" uid="uid://50aul67ruh4f" path="res://shaders/roar_distortion.gdshader" id="42_roar_sh"]
 [ext_resource type="Script" uid="uid://q6eupbc0dq3k" path="res://ui/roar_screen_effect.gd" id="43_roar_scr"]
+[ext_resource type="Script" path="res://ui/weapon_slot_hud.gd" id="44_wslot"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_p7vwb"]
 shader = ExtResource("5_8dubc")
@@ -408,6 +409,18 @@ layout_mode = 0
 offset_right = 264.0
 offset_bottom = 420.0
 stretch_mode = 5
+
+[node name="WeaponSlotHUD" type="Control" parent="." unique_id=1944889799]
+layout_mode = 3
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_right = 280.0
+offset_bottom = 120.0
+grow_horizontal = 2
+mouse_filter = 2
+script = ExtResource("44_wslot")
 
 [node name="PlayerStatusHUD" type="MarginContainer" parent="." unique_id=2046781798]
 anchors_preset = 2
