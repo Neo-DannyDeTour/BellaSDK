@@ -197,20 +197,24 @@ for preset in "Linux" "Windows Desktop"; do
 done
 ```
 
-Export outputs are written under `build/`, which is ignored by `.gitignore`. Create the target directory first, then run `godot --headless --export-release`:
+Export outputs are written under `build/`, which is ignored by `.gitignore`. Create the target directory first, run `godot --headless --import` to populate `.godot/` import and class caches, run `godot --headless --export-release`, and verify that both the target binary and `BellaSDK.pck` exist and are non-empty:
 
 ### Linux
 
 ```bash
 mkdir -p build/BellaSDK_Linux
+godot --headless --import
 godot --headless --export-release "Linux" "build/BellaSDK_Linux/BellaSDK.x86_64"
+test -s build/BellaSDK_Linux/BellaSDK.x86_64 && test -s build/BellaSDK_Linux/BellaSDK.pck
 ```
 
 ### Windows
 
 ```bash
 mkdir -p build/BellaSDK_Windows
+godot --headless --import
 godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/BellaSDK.exe"
+test -s build/BellaSDK_Windows/BellaSDK.exe && test -s build/BellaSDK_Windows/BellaSDK.pck
 ```
 
 ### Release Script, Checksum & Provenance Verification

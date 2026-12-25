@@ -62,9 +62,26 @@ jobs:
             exit 1
           fi
 
+      - name: Import Godot Assets & Build Class Cache
+        run: godot --headless --import
+
       - name: Export Project
         run: |
           godot --headless --export-release "${{ matrix.target }}" "build/${{ matrix.artifact_name }}/${{ matrix.binary_name }}"
+
+      - name: Verify Exported Artifacts
+        env:
+          ARTIFACT_DIR: build/${{ matrix.artifact_name }}
+          BINARY_NAME: ${{ matrix.binary_name }}
+        run: |
+          set -euo pipefail
+          for artifact in "${ARTIFACT_DIR}/${BINARY_NAME}" "${ARTIFACT_DIR}/BellaSDK.pck"; do
+            if [ ! -f "${artifact}" ] || [ ! -s "${artifact}" ]; then
+              echo "::error::Expected exported artifact '${artifact}' is missing or empty."
+              exit 1
+            fi
+          done
+          ls -lh "${ARTIFACT_DIR}/${BINARY_NAME}" "${ARTIFACT_DIR}/BellaSDK.pck"
 
       - name: Audit Exported PCK Manifest
         run: |
@@ -76,6 +93,7 @@ jobs:
           name: ${{ matrix.artifact_name }}
           path: build/${{ matrix.artifact_name }}
           retention-days: 1
+          if-no-files-found: error
 
   create-release:
     name: Publish GitHub Release
@@ -95,6 +113,25 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
+
+      - name: Verify Downloaded Artifacts
+        run: |
+          set -euo pipefail
+          for artifact in \
+            "artifacts/BellaSDK_Linux/BellaSDK.x86_64" \
+            "artifacts/BellaSDK_Linux/BellaSDK.pck" \
+            "artifacts/BellaSDK_Windows/BellaSDK.exe" \
+            "artifacts/BellaSDK_Windows/BellaSDK.pck"; do
+            if [ ! -f "${artifact}" ] || [ ! -s "${artifact}" ]; then
+              echo "::error::Expected release artifact '${artifact}' is missing or empty."
+              exit 1
+            fi
+          done
+          ls -lh \
+            "artifacts/BellaSDK_Linux/BellaSDK.x86_64" \
+            "artifacts/BellaSDK_Linux/BellaSDK.pck" \
+            "artifacts/BellaSDK_Windows/BellaSDK.exe" \
+            "artifacts/BellaSDK_Windows/BellaSDK.pck"
 
       - name: Package Archives
         env:
