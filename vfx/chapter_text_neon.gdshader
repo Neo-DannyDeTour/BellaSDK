@@ -1,5 +1,7 @@
 shader_type canvas_item;
 
+global uniform bool visual_safety_photosensitivity;
+
 uniform float progress : hint_range(0.0, 1.0) = 0.5;
 uniform vec4 neon_color : source_color = vec4(0.0, 1.0, 1.0, 1.0);
 uniform float core_brightness : hint_range(0.0, 5.0) = 2.0;
@@ -10,8 +12,11 @@ void fragment() {
     vec4 tex = texture(TEXTURE, uv);
     float envelope = smoothstep(0.0, 0.2, progress) * (1.0 - smoothstep(0.8, 1.0, progress));
 
-    float time_flicker = TIME * flicker_speed;
-    float flicker = clamp(sin(time_flicker) + sin(time_flicker * 1.83) + 1.2, 0.7, 1.0);
+    float flicker = 1.0;
+    if (!visual_safety_photosensitivity) {
+        float time_flicker = TIME * flicker_speed;
+        flicker = clamp(sin(time_flicker) + sin(time_flicker * 1.83) + 1.2, 0.7, 1.0);
+    }
 
     vec2 ps = TEXTURE_PIXEL_SIZE * 2.0;
     float halo_alpha = texture(TEXTURE, uv + vec2(ps.x, 0.0)).a;
