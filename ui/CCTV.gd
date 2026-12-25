@@ -157,6 +157,7 @@ func _exit_tree() -> void:
 
 ## Connects interactable components and applies viewport limits.
 func _ready() -> void:
+	add_to_group(&"cctv_controller")
 	print("CCTV: Initializing security terminal instance: ", name)
 	_idle_update_dist_sq = idle_update_distance * idle_update_distance
 

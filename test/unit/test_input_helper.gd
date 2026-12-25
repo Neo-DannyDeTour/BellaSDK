@@ -11,6 +11,8 @@ var _input_helper: Node = null
 ## Prepares a clean InputHelper node instance before each test execution.
 func before_each() -> void:
 	print("TestInputHelper: before_each() setup started.")
+	AssetResolver.clear_cache()
+	AssetResolver.reset_logged_groups()
 	_input_helper = INPUT_HELPER_SCRIPT.new()
 	add_child_autofree(_input_helper)
 
@@ -19,6 +21,8 @@ func before_each() -> void:
 func after_each() -> void:
 	print("TestInputHelper: after_each() cleanup completed.")
 	_input_helper = null
+	AssetResolver.clear_cache()
+	AssetResolver.reset_logged_groups()
 
 
 ## Verifies key label sanitization and stripping of internal physical tags.
@@ -117,6 +121,89 @@ func test_get_action_key_label_joypad_chord() -> void:
 
 	assert_eq(str(_input_helper.call("get_action_key_label", action)), "LB → RT")
 	InputMap.erase_action(action)
+
+
+## Verifies repeated missing joypad and keyboard icon lookups populate _missing_icon_cache.
+func test_missing_icons_are_negatively_cached() -> void:
+	var btn_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	btn_a.button_index = JOY_BUTTON_A
+	var joy_candidates_var: Variant = _input_helper.call("get_gamepad_icon_candidates", btn_a)
+	var joy_candidates: Array = joy_candidates_var if joy_candidates_var is Array else []
+	assert_gt(joy_candidates.size(), 0, "Joypad button A should produce candidate icon paths.")
+
+	assert_null(_input_helper.call("get_event_icon", btn_a))
+	var missing_cache: Dictionary = _input_helper.get("_missing_icon_cache") as Dictionary
+	for candidate_path: Variant in joy_candidates:
+		assert_true(
+			missing_cache.has(str(candidate_path)),
+			"Missing joypad icon path should be recorded in _missing_icon_cache.",
+		)
+
+	# Reset logged groups; a repeat call must skip AssetResolver.try_load() entirely.
+	AssetResolver.reset_logged_groups()
+	assert_null(_input_helper.call("get_event_icon", btn_a))
+	assert_false(
+		AssetResolver.has_logged_missing_group(&"ui_input_prompts"),
+		"Repeated missing joypad icon lookup must not re-invoke AssetResolver.try_load().",
+	)
+
+	var key_space: InputEventKey = InputEventKey.new()
+	key_space.physical_keycode = KEY_SPACE
+	var key_result: Variant = _input_helper.call("get_event_icon", key_space)
+	if key_result == null:
+		var icon_base: String = str(_input_helper.get("ICON_BASE_PATH"))
+		assert_true(
+			(
+				missing_cache.has(icon_base + "keyboard_space.png")
+				and missing_cache.has(icon_base + "keyboard_space_icon.png")
+			),
+			"All missing keyboard candidate paths should be recorded in _missing_icon_cache.",
+		)
+		AssetResolver.reset_logged_groups()
+		assert_null(_input_helper.call("get_event_icon", key_space))
+		assert_false(
+			AssetResolver.has_logged_missing_group(&"ui_input_prompts"),
+			"Repeated missing keyboard icon lookup must not re-invoke AssetResolver.try_load().",
+		)
+
+
+## Verifies a missing earlier candidate still falls through to a later valid candidate.
+func test_missing_earlier_candidate_resolves_later_candidate() -> void:
+	var fallback_tex: ImageTexture = ImageTexture.new()
+	var icon_base: String = str(_input_helper.get("ICON_BASE_PATH"))
+	var icon_cache: Dictionary = _input_helper.get("_icon_cache") as Dictionary
+	var missing_cache: Dictionary = _input_helper.get("_missing_icon_cache") as Dictionary
+	missing_cache[icon_base + "keyboard_space.png"] = true
+	icon_cache[icon_base + "keyboard_space_icon.png"] = fallback_tex
+
+	var key_space: InputEventKey = InputEventKey.new()
+	key_space.physical_keycode = KEY_SPACE
+
+	AssetResolver.reset_logged_groups()
+	var resolved: Variant = _input_helper.call("get_event_icon", key_space)
+	assert_same(
+		resolved,
+		fallback_tex,
+		"get_event_icon() must skip cached-missing first candidate and return later valid icon.",
+	)
+	assert_false(
+		AssetResolver.has_logged_missing_group(&"ui_input_prompts"),
+		"Resolving via cached candidates must not call AssetResolver.try_load().",
+	)
+
+
+## Verifies clear_cache() resets both _icon_cache and _missing_icon_cache.
+func test_clear_cache_resets_icon_caches() -> void:
+	var icon_base: String = str(_input_helper.get("ICON_BASE_PATH"))
+	var icon_cache: Dictionary = _input_helper.get("_icon_cache") as Dictionary
+	var missing_cache: Dictionary = _input_helper.get("_missing_icon_cache") as Dictionary
+	icon_cache[icon_base + "keyboard_e.png"] = ImageTexture.new()
+	missing_cache[icon_base + "keyboard_space.png"] = true
+
+	_input_helper.call("clear_cache")
+
+	assert_true(icon_cache.is_empty(), "clear_cache() must empty _icon_cache.")
+	assert_true(missing_cache.is_empty(), "clear_cache() must empty _missing_icon_cache.")
 
 
 ## Verifies controller family classification for Xbox, PlayStation, Nintendo, and unknown devices.

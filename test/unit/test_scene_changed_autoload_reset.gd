@@ -347,6 +347,15 @@ func test_audio_pool_and_audio_manager_reset_on_scene_changed_and_disconnect() -
 
 	counts = mgr_node.get(&"_active_sfx_counts")
 	assert_true(counts.is_empty(), "AudioManager._active_sfx_counts must clear on scene change.")
+	var active_players: Dictionary = mgr_node.get(&"_active_players")
+	var active_callbacks: Dictionary = mgr_node.get(&"_active_player_callbacks")
+	assert_true(
+		active_players.is_empty(), "AudioManager._active_players must clear on scene change."
+	)
+	assert_true(
+		active_callbacks.is_empty(),
+		"AudioManager._active_player_callbacks must clear on scene change."
+	)
 
 	var pool_cb: Callable = Callable(pool_node, &"_on_scene_changed")
 	var mgr_cb: Callable = Callable(mgr_node, &"_on_scene_changed")
