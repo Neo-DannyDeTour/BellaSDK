@@ -1,4 +1,5 @@
 """End-to-end: video -> per-person clean motions, review sheets and exports."""
+
 from __future__ import annotations
 
 import json
@@ -39,6 +40,7 @@ def shared_world(cams: list[Camera]) -> list[tuple[np.ndarray, np.ndarray]]:
     """Static camera: express every track in track 0's world. X_cam = R_i X_i + t_i, so
     X_0 = R_0^T (R_i X_i + t_i - t_0). The rotation is projected onto a yaw (both worlds are
     gravity-aligned, Y-up), so people never get tilted by noise in the camera estimate."""
+
     def mean_rt(c: Camera):
         q = quat.make_continuous(quat.from_matrix(c.R))
         R = quat.to_matrix(quat.normalize(q.mean(axis=0)))
@@ -84,8 +86,16 @@ def reprojection_px(motion: Motion, cam: Camera, kp2d: np.ndarray, conf_thr: flo
     return float(np.linalg.norm(uv - kp2d[..., :2], axis=-1)[ok].mean()) if ok.any() else float("nan")
 
 
-def run_video(video: str, out: str, static_cam: bool = True, max_people: int = 8, backend: str = "gemx",
-              extra: list[str] | None = None, fbx: bool = False, glb: bool = False) -> dict:
+def run_video(
+    video: str,
+    out: str,
+    static_cam: bool = True,
+    max_people: int = 8,
+    backend: str = "gemx",
+    extra: list[str] | None = None,
+    fbx: bool = False,
+    glb: bool = False,
+) -> dict:
     if backend != "gemx":
         raise ValueError(f"unknown backend {backend}")
     from .backends.gemx import load_track
@@ -133,12 +143,22 @@ def run_video(video: str, out: str, static_cam: bool = True, max_people: int = 8
         except (ImportError, OSError, RuntimeError, ValueError) as e:  # video reading is optional
             print(f"[v2m] review without video frames: {e}")
             vf = None
-        render_contact_sheet(review_m, frames, tdir / "review.png", vf, review_cam, kp,
-                             title=f"{video_p.name} {tr['dir']} (src f{tr['start']}-{tr['end']})")
-        summary["tracks"].append({"dir": tr["dir"], "start": tr["start"], "end": tr["end"],
-                                  "final": metrics["final"], "raw": metrics["raw"]})
-        print(f"[v2m] {tr['dir']}: reproj {metrics['raw']['reproj_px']:.1f} -> {metrics['final']['reproj_px']:.1f} px, skate {metrics['raw']['foot_skate_cm_s_mean']:.1f} -> "
-              f"{metrics['final']['foot_skate_cm_s_mean']:.2f} cm/s, jitter {metrics['raw']['jitter_m_s3']:.1f} -> "
-              f"{metrics['final']['jitter_m_s3']:.1f}")
+        render_contact_sheet(
+            review_m,
+            frames,
+            tdir / "review.png",
+            vf,
+            review_cam,
+            kp,
+            title=f"{video_p.name} {tr['dir']} (src f{tr['start']}-{tr['end']})",
+        )
+        summary["tracks"].append(
+            {"dir": tr["dir"], "start": tr["start"], "end": tr["end"], "final": metrics["final"], "raw": metrics["raw"]}
+        )
+        print(
+            f"[v2m] {tr['dir']}: reproj {metrics['raw']['reproj_px']:.1f} -> {metrics['final']['reproj_px']:.1f} px, skate {metrics['raw']['foot_skate_cm_s_mean']:.1f} -> "
+            f"{metrics['final']['foot_skate_cm_s_mean']:.2f} cm/s, jitter {metrics['raw']['jitter_m_s3']:.1f} -> "
+            f"{metrics['final']['jitter_m_s3']:.1f}"
+        )
     (out_p / "summary.json").write_text(json.dumps(summary, indent=2))
     return summary

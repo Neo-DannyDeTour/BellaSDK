@@ -49,7 +49,7 @@ jobs:
           cache: "pip"
           cache-dependency-path: "requirements-lint.txt"
 
-      - name: Install GDToolkit
+      - name: Install Lint Tools
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-lint.txt
@@ -82,6 +82,53 @@ jobs:
           print(f"Verified gdtoolkit=={expected} parity across requirements-lint.txt and .pre-commit-config.yaml.")
           PY
 
+      - name: Verify Ruff Version Parity
+        shell: bash
+        run: |
+          python3 - << 'PY'
+          import pathlib
+          import re
+          import sys
+
+          req_text = pathlib.Path("requirements-lint.txt").read_text(encoding="utf-8")
+          req_match = re.search(r"^\s*ruff==([^\s#]+)", req_text, re.MULTILINE)
+          if not req_match:
+              sys.exit("ERROR: Missing exact 'ruff==<version>' pin in requirements-lint.txt")
+          expected = req_match.group(1)
+
+          pre_commit_text = pathlib.Path(".pre-commit-config.yaml").read_text(encoding="utf-8")
+          hook_match = re.search(
+              r"repo:\s*https://github\.com/astral-sh/ruff-pre-commit\s*\n\s*rev:\s*v?([^\s#]+)",
+              pre_commit_text,
+          )
+          if not hook_match:
+              sys.exit(
+                  f"ERROR: Missing pinned ruff-pre-commit rev 'v{expected}' in .pre-commit-config.yaml"
+              )
+          pre_commit_ver = hook_match.group(1)
+          if pre_commit_ver != expected:
+              sys.exit(
+                  f"ERROR: ruff version mismatch between requirements-lint.txt ({expected}) and .pre-commit-config.yaml ({pre_commit_ver})"
+              )
+
+          constraints_path = pathlib.Path("tools/video2mocap/constraints-ci.txt")
+          if not constraints_path.is_file():
+              sys.exit("ERROR: Missing tools/video2mocap/constraints-ci.txt")
+          constraints_text = constraints_path.read_text(encoding="utf-8")
+          constraints_match = re.search(r"^\s*ruff==([^\s#]+)", constraints_text, re.MULTILINE)
+          if not constraints_match:
+              sys.exit("ERROR: Missing exact 'ruff==<version>' pin in tools/video2mocap/constraints-ci.txt")
+          constraints_ver = constraints_match.group(1)
+          if constraints_ver != expected:
+              sys.exit(
+                  f"ERROR: ruff version mismatch between requirements-lint.txt ({expected}) and tools/video2mocap/constraints-ci.txt ({constraints_ver})"
+              )
+
+          print(
+              f"Verified ruff=={expected} parity across requirements-lint.txt, .pre-commit-config.yaml, and tools/video2mocap/constraints-ci.txt."
+          )
+          PY
+
       - name: Verify GDScript Formatting
         run: gdformat --check .
 
@@ -111,6 +158,9 @@ jobs:
 
       - name: Verify Tools Portability (No Hardcoded Author Paths)
         run: python3 tools/scripts/check_tools_portability.py
+
+      - name: Lint Python Repository Scripts
+        run: ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
 
       - name: Audit Main Branch Protection Ruleset
         run: |
@@ -234,15 +284,20 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-          cache-dependency-path: tools/video2mocap/pyproject.toml
+          cache-dependency-path: |
+            tools/video2mocap/pyproject.toml
+            tools/video2mocap/constraints-ci.txt
 
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,video]"
+          pip install -c constraints-ci.txt -e ".[dev,video]"
 
       - name: Run Ruff Lint
         run: ruff check .
+
+      - name: Verify Ruff Formatting
+        run: ruff format --check .
 
       - name: Run Pytest Suite
         run: pytest --cov=video2mocap --cov-report=term-missing --cov-fail-under=75

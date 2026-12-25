@@ -4,6 +4,7 @@
 
 Workbench, texture colour, flat studio light: shows geometry and texture as captured.
 """
+
 import math
 import sys
 

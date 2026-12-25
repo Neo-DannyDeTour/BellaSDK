@@ -1,11 +1,13 @@
 """Tracking utilities shared by backends (pure numpy)."""
+
 from __future__ import annotations
 
 import numpy as np
 
 
-def stitch_tracks(seen: dict[int, dict[int, np.ndarray]], max_gap: int, max_center_dist: float = 1.0,
-                  max_size_ratio: float = 1.6) -> dict[int, dict[int, np.ndarray]]:
+def stitch_tracks(
+    seen: dict[int, dict[int, np.ndarray]], max_gap: int, max_center_dist: float = 1.0, max_size_ratio: float = 1.6
+) -> dict[int, dict[int, np.ndarray]]:
     """Re-join fragments of the same person. ByteTrack starts a new id whenever a person is lost for a
     few frames (small, occluded, motion blur); a single walker can come out as 3+ tracks. A fragment B
     is appended to A when B starts after A ends (gap <= max_gap) and B's first box is close to A's

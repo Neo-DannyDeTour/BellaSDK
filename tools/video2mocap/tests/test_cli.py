@@ -95,7 +95,9 @@ def test_cli_dispatch_run_view_review_scan_catastro(monkeypatch, tmp_path, capsy
     view_calls = []
     import video2mocap.viewer.export as viewer_mod
 
-    monkeypatch.setattr(viewer_mod, "serve", lambda d, port=8765, open_browser=True: view_calls.append((d, port, open_browser)))
+    monkeypatch.setattr(
+        viewer_mod, "serve", lambda d, port=8765, open_browser=True: view_calls.append((d, port, open_browser))
+    )
     cli.main(["view", str(tmp_path), "--port", "9000", "--no-browser"])
     assert view_calls == [(str(tmp_path), 9000, False)]
 
@@ -115,7 +117,7 @@ def test_cli_dispatch_run_view_review_scan_catastro(monkeypatch, tmp_path, capsy
     scan_calls = []
     import video2mocap.scan.pipeline as scan_mod
 
-    monkeypatch.setattr(scan_mod, "scan", lambda src, out, cfg: (scan_calls.append((src, out, cfg)) or {"ok": True}))
+    monkeypatch.setattr(scan_mod, "scan", lambda src, out, cfg: scan_calls.append((src, out, cfg)) or {"ok": True})
     cli.main(["scan", str(tmp_path), "--out", str(tmp_path / "s"), "--clean", "--no-refine", "--matcher", "sequential"])
     assert scan_calls[0][2].clean is True
     assert scan_calls[0][2].refine is False
