@@ -26,11 +26,13 @@ import argparse
 from dataclasses import dataclass, field
 from pathlib import Path
 import re
+import shutil
 import sys
 from typing import Iterable
 
 
 GODOT_DOCS_BASE_URL = "https://docs.godotengine.org/en/stable/classes"
+GUIDES_SUBDIR_NAME = "guides"
 
 FIRST_PARTY_ADDON_ALLOWLIST: tuple[str, ...] = (
     "detour_event_sequencer",
@@ -1353,14 +1355,80 @@ def _group_classes(
     return autoloads, domains, addons
 
 
+@dataclass
+class GuideDoc:
+    """Curated creator guide copied from ``docs/guides/`` into ``docs_md/guides/``."""
+
+    title: str
+    source_path: Path
+    dest_rel_path: str
+    summary: str = ""
+
+
+def _extract_guide_metadata(md_path: Path) -> tuple[str, str]:
+    """Extract the H1 title and first summary paragraph from a Markdown guide."""
+    title = md_path.stem.replace("_", " ").replace("-", " ").title()
+    summary = ""
+    in_code_block = False
+    for raw_line in md_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if line.startswith("```"):
+            in_code_block = not in_code_block
+            continue
+        if in_code_block or not line or line == "---":
+            continue
+        if line.startswith("# ") and title == md_path.stem.replace("_", " ").replace("-", " ").title():
+            title = line[2:].strip()
+            continue
+        if not line.startswith("#") and not line.startswith("|") and not line.startswith(">"):
+            summary = line
+            break
+    return title, summary
+
+
+def discover_guides(project_root: Path) -> list[GuideDoc]:
+    """Discover curated creator guides under ``docs/guides/*.md`` (excluding internal docs)."""
+    guides_root = project_root / "docs" / GUIDES_SUBDIR_NAME
+    if not guides_root.is_dir():
+        return []
+
+    guides: list[GuideDoc] = []
+    for md_path in sorted(guides_root.glob("*.md"), key=lambda p: p.name.lower()):
+        if not md_path.is_file():
+            continue
+        title, summary = _extract_guide_metadata(md_path)
+        guides.append(
+            GuideDoc(
+                title=title,
+                source_path=md_path,
+                dest_rel_path=f"{GUIDES_SUBDIR_NAME}/{md_path.name}",
+                summary=summary,
+            )
+        )
+    return guides
+
+
 def render_index_markdown(
     class_docs: list[ClassDoc],
     symbol_table: dict[str, str],
+    guides: list[GuideDoc] | None = None,
 ) -> str:
     """Render a structured ``docs_md/index.md`` landing page."""
     autoloads, domains, addons = _group_classes(class_docs)
     total_sdk = sum(len(v) for v in domains.values())
     total_addons = sum(len(v) for v in addons.values())
+    guide_list = guides or []
+
+    intro_bullets: list[str] = []
+    if guide_list:
+        intro_bullets.append(f"- **{len(guide_list)}** Creator Guides")
+    intro_bullets.extend(
+        [
+            f"- **{len(autoloads)}** Autoload Singletons",
+            f"- **{total_sdk}** Core & Gameplay SDK Classes across **{len(domains)}** domains",
+            f"- **{total_addons}** First-Party Addon Classes across **{len(addons)}** editor modules",
+        ]
+    )
 
     lines: list[str] = [
         "# BellaSDK API Reference",
@@ -1370,13 +1438,25 @@ def render_index_markdown(
             "GDScript `##` documentation comments and `project.godot` autoload registrations."
         ),
         "",
-        (
-            f"- **{len(autoloads)}** Autoload Singletons\n"
-            f"- **{total_sdk}** Core & Gameplay SDK Classes across **{len(domains)}** domains\n"
-            f"- **{total_addons}** First-Party Addon Classes across **{len(addons)}** editor modules"
-        ),
+        "\n".join(intro_bullets),
         "",
     ]
+
+    if guide_list:
+        lines.extend(
+            [
+                "## Creator Guides",
+                "",
+                "Step-by-step level-building tutorials and editor shortcut references:",
+                "",
+                "| Guide | Overview |",
+                "|---|---|",
+            ]
+        )
+        for guide in guide_list:
+            overview = guide.summary.replace("|", "\\|") if guide.summary else ""
+            lines.append(f"| [{guide.title}]({guide.dest_rel_path}) | {overview} |")
+        lines.append("")
 
     if autoloads:
         lines.extend(
@@ -1445,9 +1525,11 @@ def render_mkdocs_yml(
     class_docs: list[ClassDoc],
     docs_dir_name: str = "docs_md",
     site_dir_name: str = "site",
+    guides: list[GuideDoc] | None = None,
 ) -> str:
     """Render a domain-grouped ``mkdocs.yml`` configuration."""
     autoloads, domains, addons = _group_classes(class_docs)
+    guide_list = guides or []
 
     lines: list[str] = [
         "site_name: BellaSDK API Documentation",
@@ -1463,6 +1545,12 @@ def render_mkdocs_yml(
         "nav:",
         "  - Home: index.md",
     ]
+
+    if guide_list:
+        lines.append("  - Guides:")
+        for guide in guide_list:
+            escaped_title = guide.title.replace("'", "''")
+            lines.append(f"      - '{escaped_title}': {guide.dest_rel_path}")
 
     if autoloads:
         lines.append("  - Autoload Singletons:")
@@ -1501,20 +1589,30 @@ def generate_docs(
 
     docs_dir.mkdir(parents=True, exist_ok=True)
 
-    # Remove stale top-level Markdown files while preserving docs_md/images/
+    # Remove stale top-level Markdown files and stale copied guides while preserving docs_md/images/
     for existing_md in docs_dir.glob("*.md"):
         existing_md.unlink()
+    guides_out_dir = docs_dir / GUIDES_SUBDIR_NAME
+    if guides_out_dir.is_dir():
+        for existing_guide_md in guides_out_dir.glob("*.md"):
+            existing_guide_md.unlink()
 
     class_docs, symbol_table, script_path_table = discover_and_parse(
         project_root,
         addon_allowlist=addon_allowlist,
     )
+    guides = discover_guides(project_root)
+
+    if guides:
+        guides_out_dir.mkdir(parents=True, exist_ok=True)
+        for guide in guides:
+            shutil.copy2(guide.source_path, docs_dir / guide.dest_rel_path)
 
     for cls in class_docs:
         md_content = render_class_markdown(cls, symbol_table, script_path_table, docs_dir)
         (docs_dir / cls.md_filename).write_text(md_content, encoding="utf-8")
 
-    index_md = render_index_markdown(class_docs, symbol_table)
+    index_md = render_index_markdown(class_docs, symbol_table, guides=guides)
     (docs_dir / "index.md").write_text(index_md, encoding="utf-8")
 
     try:
@@ -1522,7 +1620,7 @@ def generate_docs(
     except ValueError:
         docs_dir_rel = str(docs_dir)
 
-    mkdocs_yml = render_mkdocs_yml(class_docs, docs_dir_name=docs_dir_rel)
+    mkdocs_yml = render_mkdocs_yml(class_docs, docs_dir_name=docs_dir_rel, guides=guides)
     mkdocs_path.write_text(mkdocs_yml, encoding="utf-8")
 
     return class_docs, symbol_table
