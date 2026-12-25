@@ -15,7 +15,7 @@ static func create_radial_density_map(size: Vector2i = Vector2i(128, 128)) -> Im
 		return _cached_vrs_texture
 
 	print("VrsTextureGenerator: Generating radial VRS density map.")
-	var img: Image = Image.create(size.x, size.y, false, Image.FORMAT_L8)
+	var img: Image = Image.create_empty(size.x, size.y, false, Image.FORMAT_L8)
 	var center: Vector2 = Vector2(size) * 0.5
 	var max_dist_sq: float = center.length_squared()
 

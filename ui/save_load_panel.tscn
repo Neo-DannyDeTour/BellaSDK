@@ -117,10 +117,13 @@ layout_mode = 2
 
 [node name="SaveLoadTitle" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1653546332]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.890196, 0.886275, 0.901961, 1)
 theme_override_font_sizes/font_size = 34
 text = "SAVE GAME"
+autowrap_mode = 3
 
 [node name="Control" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1721800097]
 layout_mode = 2
@@ -128,13 +131,16 @@ size_flags_horizontal = 3
 
 [node name="CloseSaveMenuButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1490033104]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 36)
+custom_minimum_size = Vector2(110, 36)
 layout_mode = 2
 size_flags_vertical = 4
+tooltip_text = "Back"
 theme_override_colors/font_color = Color(0.890196, 0.886275, 0.901961, 1)
 theme_override_styles/normal = SubResource("StyleBoxFlat_button_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
 text = "Back"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="HeaderSeparator" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=1954208112]
 layout_mode = 2
@@ -144,12 +150,15 @@ theme_override_styles/separator = SubResource("StyleBoxLine_header_sep")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
+tooltip_text = "+ CREATE NEW SAVE"
 theme_override_colors/font_color = Color(0.890196, 0.886275, 0.901961, 1)
 theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_button_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_button_disabled")
 text = "+ CREATE NEW SAVE"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="StatusBanner" type="PanelContainer" parent="MarginContainer/VBoxContainer" unique_id=1448201933]
 unique_name_in_owner = true

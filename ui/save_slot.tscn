@@ -203,8 +203,9 @@ theme_override_constants/separation = 10
 
 [node name="FavButton" type="Button" parent="MarginContainer/HBoxContainer/VBoxContainer/ActionsHBox" unique_id=1192480349]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(92, 36)
+custom_minimum_size = Vector2(120, 36)
 layout_mode = 2
+tooltip_text = "FAV"
 theme_override_colors/font_color = Color(0.87451, 0.74902, 0.741176, 1)
 theme_override_colors/font_pressed_color = Color(0.913725, 0.764706, 0.286275, 1)
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
@@ -212,21 +213,29 @@ theme_override_styles/pressed = SubResource("StyleBoxFlat_fav_pressed")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 toggle_mode = true
 text = "FAV"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="ActionButton" type="Button" parent="MarginContainer/HBoxContainer/VBoxContainer/ActionsHBox" unique_id=449813754]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(110, 36)
+custom_minimum_size = Vector2(120, 36)
 layout_mode = 2
+tooltip_text = "Load"
 theme_override_colors/font_color = Color(0.890196, 0.886275, 0.901961, 1)
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 text = "Load"
+text_overrun_behavior = 3
+clip_text = true
 
 [node name="DeleteButton" type="Button" parent="MarginContainer/HBoxContainer/VBoxContainer/ActionsHBox" unique_id=190442480]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(90, 36)
+custom_minimum_size = Vector2(120, 36)
 layout_mode = 2
+tooltip_text = "Delete"
 theme_override_colors/font_color = Color(1, 0.705882, 0.670588, 1)
 theme_override_styles/normal = SubResource("StyleBoxFlat_delete_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_delete_hover")
 text = "Delete"
+text_overrun_behavior = 3
+clip_text = true
