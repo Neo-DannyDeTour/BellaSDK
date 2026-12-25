@@ -215,16 +215,20 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
                 "## Molotok brush.\nclass_name MolotokBrush\nextends Node3D\n",
                 encoding="utf-8",
             )
+            (root / "addons" / "molotok" / "molotok_tool.gd").write_text(
+                "## Base tool.\nclass_name MolotokTool\nextends RefCounted\n",
+                encoding="utf-8",
+            )
+            (root / "addons" / "molotok" / "sub_tool.gd").write_text(
+                '## Child tool.\nclass_name MolotokSubTool\nextends "molotok_tool.gd"\n',
+                encoding="utf-8",
+            )
             (root / "addons" / "detour_event_sequencer" / "step.gd").write_text(
                 "## Sequence step.\nclass_name EventStep\nextends Resource\n",
                 encoding="utf-8",
             )
             (root / "addons" / "hammerforge" / "hf_editor_tool.gd").write_text(
-                "## Base tool.\nclass_name HFEditorTool\nextends RefCounted\n",
-                encoding="utf-8",
-            )
-            (root / "addons" / "hammerforge" / "sub_tool.gd").write_text(
-                '## Child tool.\nclass_name HFSubTool\nextends "hf_editor_tool.gd"\n',
+                "## Retired tool.\nclass_name HFEditorTool\nextends RefCounted\n",
                 encoding="utf-8",
             )
             (root / "addons" / "gut" / "gut_test.gd").write_text(
@@ -240,12 +244,15 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             class_docs, symbol_table = gen.generate_docs(root)
             names = {c.name for c in class_docs}
 
-            # test/ and third-party addons/gut/ must be excluded
+            # test/, retired addons/hammerforge/, and third-party addons/gut/ must be excluded
             self.assertNotIn("TestHealthUnit", names)
             self.assertNotIn("GutTest", names)
+            self.assertNotIn("HFEditorTool", names)
             # Allowlisted first-party addons and autoloads must be included
             self.assertTrue(
-                {"Events", "MolotokBrush", "EventStep", "HFEditorTool", "HFSubTool"}.issubset(names)
+                {"Events", "MolotokBrush", "MolotokTool", "MolotokSubTool", "EventStep"}.issubset(
+                    names
+                )
             )
             self.assertIn("HealthModifier", symbol_table)
 
@@ -277,8 +284,8 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             self.assertNotIn("class_events.html", hm_md)
 
             # Quoted relative extends resolved to internal link
-            sub_tool_md = (root / "docs_md" / "HFSubTool.md").read_text(encoding="utf-8")
-            self.assertIn("**Inherits:** [HFEditorTool](HFEditorTool.md)", sub_tool_md)
+            sub_tool_md = (root / "docs_md" / "MolotokSubTool.md").read_text(encoding="utf-8")
+            self.assertIn("**Inherits:** [MolotokTool](MolotokTool.md)", sub_tool_md)
 
             # Structured index.md & grouped mkdocs.yml
             index_md = (root / "docs_md" / "index.md").read_text(encoding="utf-8")
@@ -290,10 +297,11 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             self.assertIn("  - Autoload Singletons:", mkdocs_yml)
             self.assertIn("  - Addons:", mkdocs_yml)
             self.assertIn("      - Molotok:", mkdocs_yml)
-            self.assertIn("      - HammerForge:", mkdocs_yml)
+            self.assertNotIn("      - HammerForge:", mkdocs_yml)
             self.assertIn("      - Detour Event Sequencer:", mkdocs_yml)
             self.assertNotIn("TestHealthUnit", mkdocs_yml)
             self.assertNotIn("GutTest", mkdocs_yml)
+            self.assertNotIn("HFEditorTool", mkdocs_yml)
 
 
 class TestGuideDiscoveryAndNavigation(unittest.TestCase):
@@ -401,7 +409,7 @@ class TestRepositoryIntegration(unittest.TestCase):
             # Zero test/ classes
             self.assertFalse(any(c.script_rel_path.startswith("test/") for c in class_docs))
 
-            # All three first-party addons included
+            # All allowlisted first-party addons included
             addon_groups = {
                 c.category.split(":", 1)[1]
                 for c in class_docs

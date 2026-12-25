@@ -8,7 +8,7 @@ Defines the project layout of BellaSDK (Godot 4.8 / Forward Plus / Jolt Physics)
 
 ```
 BellaSDK/
-├── addons/          # In-editor plugins (Molotok, DeTour Event Sequencer, HammerForge)
+├── addons/          # In-editor plugins (Molotok, DeTour Event Sequencer)
 ├── assets/          # Static art, audio, materials, 3D models, decals, fonts, HDRs
 ├── core/            # Engine architecture, autoloads, singletons, pools, utilities
 ├── docs/            # Creator guides (`docs/guides/`) and technical architecture specs
@@ -36,7 +36,7 @@ BellaSDK/
 
 ## Key Domain Notes
 
-- **`addons/`**: First-party editor plugins (`addons/molotok/` and `addons/detour_event_sequencer/` are enabled by default in `project.godot`; `addons/hammerforge/` is optional):
+- **`addons/`**: First-party editor plugins (`addons/molotok/` and `addons/detour_event_sequencer/` are enabled by default in `project.godot`):
   - **`addons/molotok/`** ([README](../addons/molotok/README.md)) — Source/Hammer-style B-Rep brush editor (`MolotokBrush`, `MolotokPipe`), 1 m grid snapper, Hammer 4-viewport helper, and visual prefab browser.
   - **`addons/detour_event_sequencer/`** ([README](../addons/detour_event_sequencer/README.md)) — Hammer-style I/O trigger & sequence editor (`EventSequenceTrigger`, `EventCondition`, `EventStep`) with 3D link gizmos.
 - **`docs/guides/`**: Creator-facing tutorials published to the web docs site:

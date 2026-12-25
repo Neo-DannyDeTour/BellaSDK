@@ -36,22 +36,17 @@ GUIDES_SUBDIR_NAME = "guides"
 
 FIRST_PARTY_ADDON_ALLOWLIST: tuple[str, ...] = (
     "detour_event_sequencer",
-    "hammerforge",
     "molotok",
 )
 
 ADDON_DISPLAY_NAMES: dict[str, str] = {
     "detour_event_sequencer": "Detour Event Sequencer",
-    "hammerforge": "HammerForge",
     "molotok": "Molotok",
 }
 
 ADDON_DESCRIPTIONS: dict[str, str] = {
     "detour_event_sequencer": (
         "Visual event sequencing, trigger conditions, and scripted cutscene/encounter orchestration."
-    ),
-    "hammerforge": (
-        "In-editor CSG/brush level geometry editor, face painting, entity placement, and baking tools."
     ),
     "molotok": (
         "Modular asset placement, brush kitbashing, and level-design workflow utilities."
