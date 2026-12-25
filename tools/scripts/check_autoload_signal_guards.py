@@ -15,7 +15,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-EXCLUDED_DIRS = frozenset({"addons", "test", ".godot", ".git"})
+EXCLUDED_DIRS = frozenset({"test", ".godot", ".git"})
+FIRST_PARTY_ADDONS = frozenset({"detour_event_sequencer", "molotok", "ci_tools", "KGB_Agent"})
 ALLOWLIST_COMMENT = "autoload-signal-guard: ignore"
 
 AUTOLOAD_SOURCES: dict[str, Path] = {
@@ -115,7 +116,15 @@ def _is_excluded(path: Path, repo_root: Path) -> bool:
         rel_parts = path.resolve().relative_to(repo_root.resolve()).parts
     except ValueError:
         rel_parts = path.parts
-    return any(part in EXCLUDED_DIRS for part in rel_parts)
+    if any(part in EXCLUDED_DIRS for part in rel_parts):
+        return True
+    if "addons" in rel_parts:
+        addons_idx = rel_parts.index("addons")
+        if addons_idx + 2 >= len(rel_parts):
+            return True
+        if rel_parts[addons_idx + 1] not in FIRST_PARTY_ADDONS:
+            return True
+    return False
 
 
 def check_file(path: Path, declared_signals: dict[str, frozenset[str]]) -> list[Violation]:
