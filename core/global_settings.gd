@@ -87,7 +87,6 @@ const SCREEN_FILTER_REGISTRY: Array[Dictionary] = [
 	},
 	{"id": "botw", "name": "BotW", "index": 18, "path": "res://vfx/botw.gdshader"},
 	{"id": "ghibli", "name": "Ghibli", "index": 19, "path": "res://vfx/ghibli.gdshader"},
-	{"id": "reaction", "name": "Reaction", "index": 20, "path": "res://vfx/reaction.gdshader"},
 	{"id": "software", "name": "Software", "index": 21, "path": "res://vfx/software.gdshader"},
 	{"id": "swirl", "name": "Swirl", "index": 22, "path": "res://vfx/swirl.gdshader"},
 	{
