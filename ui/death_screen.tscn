@@ -194,6 +194,7 @@ custom_minimum_size = Vector2(260, 44)
 layout_mode = 2
 focus_mode = 2
 text = "Retry"
+tooltip_text = "Retry"
 text_overrun_behavior = 3
 clip_text = true
 

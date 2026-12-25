@@ -48,6 +48,9 @@ var _active_controller_family: String = FAMILY_GENERIC
 ## Cached textures mapped by full resource path to avoid redundant lookups at 60 FPS.
 var _icon_cache: Dictionary[String, Texture2D] = {}
 
+## Cached missing icon resource paths to skip repeated disk lookups on misses.
+var _missing_icon_cache: Dictionary[String, bool] = {}
+
 
 ## Detects initially connected controllers and subscribes to joypad connection changes.
 func _ready() -> void:
@@ -365,15 +368,14 @@ func _load_first_cached_icon(paths: Array[String]) -> Texture2D:
 	for full_path: String in paths:
 		if _icon_cache.has(full_path):
 			return _icon_cache[full_path]
-		if not ResourceLoader.exists(full_path):
+		if _missing_icon_cache.has(full_path):
 			continue
-		if not AssetResolver.has_asset(full_path):
-			continue
-		var res: Resource = load(full_path)
+		var res: Resource = AssetResolver.try_load(full_path, &"ui_input_prompts")
 		if res is Texture2D:
 			var tex: Texture2D = res as Texture2D
 			_icon_cache[full_path] = tex
 			return tex
+		_missing_icon_cache[full_path] = true
 	return null
 
 
@@ -463,6 +465,12 @@ func get_event_icon(event: InputEvent) -> Texture2D:
 	for file_name: String in possible_filenames:
 		candidate_paths.append(ICON_BASE_PATH + file_name)
 	return _load_first_cached_icon(candidate_paths)
+
+
+## Clears cached icon textures and negative icon lookup entries.
+func clear_cache() -> void:
+	_icon_cache.clear()
+	_missing_icon_cache.clear()
 
 
 ## Formats any [InputEvent] into a concise human-readable prompt label.

@@ -218,8 +218,20 @@ var _base_font_size: int = 0
 ## Re-entrancy guard while applying fitted label font size overrides.
 var _is_refreshing_size: bool = false
 
+## Unique variant key used to register and release per-instance [MaterialCache] clones.
+var _material_variant_key: String = ""
 
-## Handles engine notifications for layout resizing, locale changes, and theme updates.
+## Original background material retained so its [MaterialCache] variant can be released on delete.
+var _bg_base_material: Material = null
+
+## Original border material retained so its [MaterialCache] variant can be released on delete.
+var _border_base_material: Material = null
+
+## Original label material retained so its [MaterialCache] variant can be released on delete.
+var _label_base_material: Material = null
+
+
+## Handles engine notifications for layout resizing, locale changes, theme updates, and cleanup.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_TRANSLATION_CHANGED:
 		if not _is_refreshing_size:
@@ -227,6 +239,21 @@ func _notification(what: int) -> void:
 			_sync_child_rects()
 	elif what == NOTIFICATION_RESIZED:
 		_sync_child_rects()
+	elif what == NOTIFICATION_PREDELETE:
+		_release_cached_materials()
+
+
+## Releases per-instance shader material variants from [MaterialCache] when the button is freed.
+func _release_cached_materials() -> void:
+	if _material_variant_key.is_empty():
+		return
+	MaterialCache.release_variant(_bg_base_material, _material_variant_key)
+	MaterialCache.release_variant(_border_base_material, _material_variant_key)
+	MaterialCache.release_variant(_label_base_material, _material_variant_key)
+	_bg_base_material = null
+	_border_base_material = null
+	_label_base_material = null
+	_material_variant_key = ""
 
 
 ## Calculates required minimum [Vector2] bounds including text padding.
@@ -401,9 +428,13 @@ func _ready() -> void:
 	)
 
 	glitch_timer = randf_range(min_glitch_time, max_glitch_time)
+	_material_variant_key = str(get_instance_id())
 
 	if is_instance_valid(bg_rect) and bg_rect.material is ShaderMaterial:
-		bg_material = bg_rect.material.duplicate() as ShaderMaterial
+		_bg_base_material = bg_rect.material
+		bg_material = (
+			MaterialCache.get_variant(_bg_base_material, _material_variant_key) as ShaderMaterial
+		)
 		bg_rect.material = bg_material
 		bg_material.set_shader_parameter("hover_intensity", 0.0)
 		bg_material.set_shader_parameter(
@@ -420,7 +451,11 @@ func _ready() -> void:
 		bg_material = null
 
 	if is_instance_valid(border_rect) and border_rect.material is ShaderMaterial:
-		border_material = border_rect.material.duplicate() as ShaderMaterial
+		_border_base_material = border_rect.material
+		border_material = (
+			MaterialCache.get_variant(_border_base_material, _material_variant_key)
+			as ShaderMaterial
+		)
 		border_rect.material = border_material
 		border_material.set_shader_parameter("hover_intensity", 0.0)
 	else:
@@ -436,7 +471,10 @@ func _ready() -> void:
 	can_glitch = not glitch_text.is_empty()
 
 	if is_instance_valid(text_label) and text_label.material is ShaderMaterial:
-		label_material = text_label.material.duplicate() as ShaderMaterial
+		_label_base_material = text_label.material
+		label_material = (
+			MaterialCache.get_variant(_label_base_material, _material_variant_key) as ShaderMaterial
+		)
 		text_label.material = label_material
 
 		for i: int in 2:
@@ -749,6 +787,10 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
+## Fallback card thumbnail texture used when a [ChapterData] entry has no image assigned.
+const FALLBACK_CARD_THUMBNAIL: Texture2D = preload("res://assets/Bella_SDK_Logo.svg")
+
+
 ## Configures button as a chapter card using [ChapterData] properties.
 func setup_chapter_card(chapter: ChapterData) -> void:
 	print("HorrorButton: [", name, "] setup chapter card executed.")
@@ -772,8 +814,10 @@ func setup_chapter_card(chapter: ChapterData) -> void:
 		bg_material.set_shader_parameter("is_card_mode", true)
 		bg_material.set_shader_parameter("corner_cut", 0.0)
 		bg_material.set_shader_parameter("hover_intensity", 0.0)
-		if chapter != null and chapter.image != null:
-			bg_material.set_shader_parameter("blood_texture", chapter.image)
+		var card_texture: Texture2D = (
+			chapter.image if chapter != null and chapter.image != null else FALLBACK_CARD_THUMBNAIL
+		)
+		bg_material.set_shader_parameter("blood_texture", card_texture)
 
 	if is_instance_valid(border_material):
 		border_material.set_shader_parameter("hover_intensity", 0.0)
