@@ -152,3 +152,114 @@ static func compute_surface_aligned_basis(surface_normal: Vector3, yaw_deg: floa
 	var yaw_rad: float = deg_to_rad(yaw_deg)
 	return (base_basis * Basis(Vector3.UP, yaw_rad)).orthonormalized()
 
+
+## Returns true if [param work_plane] is exact [constant Transform3D.IDENTITY].
+static func is_identity_work_plane(work_plane: Transform3D) -> bool:
+	return work_plane == Transform3D.IDENTITY
+
+
+## Converts a world-space point [param world_pos] into [param work_plane] local coordinates.
+static func world_to_work_plane(world_pos: Vector3, work_plane: Transform3D) -> Vector3:
+	if work_plane == Transform3D.IDENTITY:
+		return world_pos
+	return work_plane.affine_inverse() * world_pos
+
+
+## Converts a [param work_plane]-local point [param plane_pos] back into world coordinates.
+static func work_plane_to_world(plane_pos: Vector3, work_plane: Transform3D) -> Vector3:
+	if work_plane == Transform3D.IDENTITY:
+		return plane_pos
+	return work_plane * plane_pos
+
+
+## Snaps a world-space point [param world_pos] to [param step] in [param work_plane] coordinates.
+static func snap_vector3_on_plane(
+	world_pos: Vector3,
+	step: float,
+	work_plane: Transform3D,
+	snap_y: bool = true,
+) -> Vector3:
+	if step <= 0.0:
+		return world_pos
+	if work_plane == Transform3D.IDENTITY:
+		return snap_vector3(world_pos, step, snap_y)
+	var local_pos: Vector3 = world_to_work_plane(world_pos, work_plane)
+	var snapped_local: Vector3 = snap_vector3(local_pos, step, snap_y)
+	return work_plane_to_world(snapped_local, work_plane)
+
+
+## Snaps a world-space delta vector [param world_delta] to [param step] along [param work_plane].
+static func snap_delta_on_plane(
+	world_delta: Vector3,
+	step: float,
+	work_plane: Transform3D,
+	snap_y: bool = true,
+) -> Vector3:
+	if step <= 0.0:
+		return world_delta
+	if work_plane == Transform3D.IDENTITY:
+		return snap_vector3(world_delta, step, snap_y)
+	var local_delta: Vector3 = work_plane.basis.inverse() * world_delta
+	var snapped_local: Vector3 = snap_vector3(local_delta, step, snap_y)
+	return work_plane.basis * snapped_local
+
+
+## Builds an orthonormal work plane at [param hit_pos] with +Y along [param face_normal].
+static func build_work_plane_from_face(
+	hit_pos: Vector3,
+	face_normal: Vector3,
+	ref_axis: Vector3 = Vector3.ZERO,
+) -> Transform3D:
+	var up: Vector3 = face_normal.normalized()
+	if up.length_squared() < 1e-6:
+		up = Vector3.UP
+	var x_axis: Vector3 = Vector3.ZERO
+	if ref_axis.length_squared() >= 1e-6:
+		var proj: Vector3 = ref_axis - up * ref_axis.dot(up)
+		if proj.length_squared() >= 1e-6:
+			x_axis = proj.normalized()
+	if x_axis.length_squared() < 1e-6:
+		var ref: Vector3 = Vector3.FORWARD if absf(up.dot(Vector3.UP)) > 0.999 else Vector3.UP
+		x_axis = ref.cross(up).normalized()
+	var z_axis: Vector3 = x_axis.cross(up).normalized()
+	var plane_basis: Basis = Basis(x_axis, up, z_axis).orthonormalized()
+	return Transform3D(plane_basis, hit_pos)
+
+
+## Computes edge-aligned wall pose (width, center, yaw, basis, end_pt) on [param work_plane].
+static func compute_edge_aligned_wall_pose_on_plane(
+	start_pt: Vector3,
+	end_pt: Vector3,
+	wall_depth: float,
+	grid_step: float,
+	work_plane: Transform3D,
+	angle_step_deg: float = 90.0,
+) -> Dictionary:
+	if work_plane == Transform3D.IDENTITY:
+		var id_pose: Dictionary = compute_edge_aligned_wall_pose(
+			start_pt, end_pt, wall_depth, grid_step, angle_step_deg
+		)
+		var raw_id_yaw: Variant = id_pose.get("yaw", 0.0)
+		var id_yaw: float = raw_id_yaw if raw_id_yaw is float else 0.0
+		id_pose["basis"] = Basis(Vector3.UP, id_yaw)
+		return id_pose
+	var local_start: Vector3 = world_to_work_plane(start_pt, work_plane)
+	var local_end: Vector3 = world_to_work_plane(end_pt, work_plane)
+	var local_pose: Dictionary = compute_edge_aligned_wall_pose(
+		local_start, local_end, wall_depth, grid_step, angle_step_deg
+	)
+	var raw_center: Variant = local_pose.get("center", local_start)
+	var local_center: Vector3 = raw_center if raw_center is Vector3 else local_start
+	var raw_end: Variant = local_pose.get("end_pt", local_start)
+	var local_snapped_end: Vector3 = raw_end if raw_end is Vector3 else local_start
+	var raw_yaw: Variant = local_pose.get("yaw", 0.0)
+	var local_yaw: float = raw_yaw if raw_yaw is float else 0.0
+	var world_basis: Basis = (work_plane.basis * Basis(Vector3.UP, local_yaw)).orthonormalized()
+	return {
+		"width": local_pose.get("width", 0.0),
+		"center": work_plane_to_world(local_center, work_plane),
+		"yaw": local_yaw,
+		"basis": world_basis,
+		"dir_xz": local_pose.get("dir_xz", Vector2.RIGHT),
+		"end_pt": work_plane_to_world(local_snapped_end, work_plane),
+	}

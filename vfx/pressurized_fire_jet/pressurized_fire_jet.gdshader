@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_add, depth_draw_opaque, cull_disabled, unshaded;
 
+global uniform bool visual_safety_photosensitivity;
+
 instance uniform float jet_speed : hint_range(0.0, 30.0) = 18.0;
 instance uniform float core_heat : hint_range(0.0, 1.0) = 1.0;
 instance uniform float axial_tile : hint_range(0.25, 25.0) = 3.0;
@@ -21,7 +23,9 @@ void vertex() {
 	float wave = n1 * 0.65 + n2 * 0.35;
 
 	// High-frequency acoustic flutter and supersonic Mach pinch under high pressure
-	float flutter = sin(TIME * 48.0 - tiled_y * 12.0) * 0.06 * core_heat;
+	float flutter = visual_safety_photosensitivity
+		? 0.0
+		: (sin(TIME * 48.0 - tiled_y * 12.0) * 0.06 * core_heat);
 	float pressure_pinch = mix(1.35, 0.72, core_heat);
 	VERTEX += NORMAL * ((wave * displacement_strength * pressure_pinch + flutter) * axial_envelope);
 }
@@ -50,8 +54,12 @@ void fragment() {
 	float fine_detail = n2 * 0.6 + n3 * 0.4;
 
 	// Standing supersonic Mach shock diamonds near nozzle orifice
-	float acoustic_flicker = 0.94 + 0.06 * sin(TIME * 53.0) * cos(TIME * 31.0);
-	float mach_phase = tiled_y * 16.0 - sin(TIME * 38.0) * 0.25;
+	float acoustic_flicker = visual_safety_photosensitivity
+		? 0.94
+		: (0.94 + 0.06 * sin(TIME * 53.0) * cos(TIME * 31.0));
+	float mach_phase = visual_safety_photosensitivity
+		? (tiled_y * 16.0)
+		: (tiled_y * 16.0 - sin(TIME * 38.0) * 0.25);
 	float mach_ring = pow(clamp(0.5 + 0.5 * cos(mach_phase), 0.0, 1.0), 2.2);
 	float core_mask = smoothstep(0.65, 0.0, UV.y) * core_heat;
 	float shock_diamond = mix(1.0, 0.78 + 0.55 * mach_ring, core_mask);

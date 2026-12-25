@@ -10,6 +10,7 @@ non-empty blob in the Git index is a valid Git LFS v1 pointer.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import io
 import os
 import re
@@ -81,12 +82,16 @@ def parse_lfs_extensions(gitattributes_path: Path) -> set[str]:
     return extensions
 
 
-def parse_lfs_exempt_paths(gitattributes_path: Path) -> set[str]:
-    """Extract exact non-glob paths explicitly exempted with ``-filter`` in root ``.gitattributes``."""
+def parse_lfs_exempt_patterns(gitattributes_path: Path) -> set[str]:
+    """Extract exact paths and directory-scoped globs exempted with ``-filter`` in root ``.gitattributes``.
+
+    Bare root globs (e.g. ``*.png``) or patterns whose first path segment contains a wildcard
+    are ignored so strict LFS enforcement cannot be bypassed globally.
+    """
     if not gitattributes_path.is_file():
         return set()
 
-    exempt_paths: set[str] = set()
+    exempt_patterns: set[str] = set()
     for raw_line in gitattributes_path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
@@ -95,11 +100,46 @@ def parse_lfs_exempt_paths(gitattributes_path: Path) -> set[str]:
         if len(tokens) < 2:
             continue
         pattern, attrs = tokens[0], tokens[1:]
-        if any(ch in pattern for ch in "*?["):
+        if "-filter" not in attrs and "!filter" not in attrs:
             continue
-        if "-filter" in attrs or "!filter" in attrs:
-            exempt_paths.add(pattern.lstrip("/"))
-    return exempt_paths
+        normalized = pattern.lstrip("/")
+        has_glob = any(ch in normalized for ch in "*?[")
+        if has_glob:
+            if "/" not in normalized or "**" in normalized:
+                continue
+            first_segment = normalized.split("/", 1)[0]
+            if any(ch in first_segment for ch in "*?["):
+                continue
+        exempt_patterns.add(normalized)
+    return exempt_patterns
+
+
+def is_path_lfs_exempt(path: str, exempt_patterns: set[str]) -> bool:
+    """Return True if ``path`` matches an exact path or directory-scoped glob exemption."""
+    if path in exempt_patterns:
+        return True
+    path_parts = path.split("/")
+    for pattern in exempt_patterns:
+        if not any(ch in pattern for ch in "*?["):
+            continue
+        pattern_parts = pattern.split("/")
+        if len(path_parts) != len(pattern_parts):
+            continue
+        if all(
+            fnmatch.fnmatchcase(part, pat_part)
+            for part, pat_part in zip(path_parts, pattern_parts)
+        ):
+            return True
+    return False
+
+
+def parse_lfs_exempt_paths(gitattributes_path: Path) -> set[str]:
+    """Extract exact non-glob paths explicitly exempted with ``-filter`` in root ``.gitattributes``."""
+    return {
+        pattern
+        for pattern in parse_lfs_exempt_patterns(gitattributes_path)
+        if not any(ch in pattern for ch in "*?[")
+    }
 
 
 def list_tracked_binary_entries(
@@ -254,11 +294,11 @@ def validate_repository(repo_root: Path) -> tuple[int, list[ValidationError]]:
             )
         ]
 
-    exempt_paths = parse_lfs_exempt_paths(gitattributes_path)
+    exempt_patterns = parse_lfs_exempt_patterns(gitattributes_path)
     entries = [
         entry
         for entry in list_tracked_binary_entries(repo_root, lfs_extensions)
-        if entry.path not in exempt_paths
+        if not is_path_lfs_exempt(entry.path, exempt_patterns)
     ]
     if not entries:
         return 0, []

@@ -3,8 +3,21 @@ class_name MolotokBrush
 extends StaticBody3D
 ## Indexed Face-Vertex B-Rep brush supporting n-gons, convex collision, and CSG/editing ops.
 
+## Resource path for the default metric grid material.
+const DEFAULT_BRUSH_MATERIAL_PATH: String = "res://prefabs/materials/prefab_grid_grey.tres"
+
+## Backing dev texture required by [constant DEFAULT_BRUSH_MATERIAL_PATH].
+const DEFAULT_BRUSH_TEXTURE_PATH: String = (
+	"res://assets/images/dev_textures/dev_texture_metric_4m_1024.png"
+)
+
+## Cached default brush material resolved lazily so fresh clones without stubs compile cleanly.
+static var _default_brush_material_cache: Material = null
+
 ## Default grid material assigned when a face or brush has no material.
-const DEFAULT_BRUSH_MATERIAL: Material = preload("res://prefabs/materials/prefab_grid_grey.tres")
+static var DEFAULT_BRUSH_MATERIAL: Material:
+	get:
+		return get_default_brush_material()
 
 ## Built-in Nodraw tool material (hidden at runtime, solid collision, editor preview).
 const TOOL_NODRAW_MATERIAL: Material = preload("res://prefabs/materials/tools/tool_nodraw.tres")
@@ -82,7 +95,7 @@ const SHELL_COLLIDER_THICKNESS: float = 0.05
 			rebuild_mesh()
 
 ## Fallback material applied to faces that specify no custom material.
-@export var brush_material: Material = DEFAULT_BRUSH_MATERIAL:
+@export var brush_material: Material = null:
 	set(value):
 		brush_material = value
 		if is_inside_tree():
@@ -100,6 +113,23 @@ var _rebuilding_mesh: bool = false
 var _force_editor_tool_preview: bool = false
 
 static var _show_tool_faces_in_editor: bool = true
+
+
+## Returns the default grid material, falling back to a procedural grey material on bare clones.
+static func get_default_brush_material() -> Material:
+	if is_instance_valid(_default_brush_material_cache):
+		return _default_brush_material_cache
+	if AssetResolver.has_asset(DEFAULT_BRUSH_TEXTURE_PATH):
+		var loaded: Material = ResourceLoader.load(DEFAULT_BRUSH_MATERIAL_PATH) as Material
+		if is_instance_valid(loaded):
+			_default_brush_material_cache = loaded
+			return _default_brush_material_cache
+	var fallback: StandardMaterial3D = StandardMaterial3D.new()
+	fallback.resource_name = "prefab_grid_grey_fallback"
+	fallback.albedo_color = Color(0.55, 0.57, 0.6, 1.0)
+	fallback.roughness = 0.85
+	_default_brush_material_cache = fallback
+	return _default_brush_material_cache
 
 
 ## Initializes physics layer conventions for environment geometry.

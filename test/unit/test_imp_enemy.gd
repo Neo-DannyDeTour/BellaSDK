@@ -531,11 +531,14 @@ func test_imp_obstacle_raycast_throttled_and_preserves_leap() -> void:
 	var player: CharacterBody3D = _create_mock_player(Vector3(0.0, 0.0, -14.0))
 	probe_imp.target = player
 	probe_imp._set_state(EnemyImp.ImpState.CHASE)
+	# Prevent random playful/evasive hops into LEAP while settling onto the floor.
+	probe_imp._leap_cooldown_timer = 10.0
 	probe_imp.set_physics_process(true)
 	await wait_physics_frames(3)
 	probe_imp.set_physics_process(false)
 
 	assert_true(probe_imp.is_on_floor(), "CountingImp must be grounded before obstacle probe loop.")
+	probe_imp._leap_cooldown_timer = 0.0
 	probe_imp.obstacle_probe_count = 0
 	probe_imp._set_state(EnemyImp.ImpState.IDLE)
 	probe_imp._set_state(EnemyImp.ImpState.CHASE)
@@ -582,6 +585,8 @@ func test_imp_grounded_deaggro_sleeps_physics_and_restores_lights() -> void:
 	var light_rig: PoweredLight3D = _create_mock_powered_light(Vector3(2.0, 0.0, 0.0))
 	var player: CharacterBody3D = _create_mock_player(Vector3(6.0, 0.0, 0.0))
 	imp._can_attack = false
+	# Prevent random playful/evasive hops into LEAP while settling onto the floor.
+	imp._leap_cooldown_timer = 10.0
 	imp._on_detection_body_entered(player)
 	assert_true(imp.is_physics_processing(), "Aggro must enable physics processing.")
 	assert_true(imp.tactical_agent.is_aggroed, "Aggro must activate tactical_agent.")

@@ -296,6 +296,90 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             self.assertNotIn("GutTest", mkdocs_yml)
 
 
+class TestGuideDiscoveryAndNavigation(unittest.TestCase):
+    """Verify docs/guides/ discovery, copying, internal doc exclusion, and nav output."""
+
+    def test_copies_curated_guides_and_excludes_internal_docs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "core").mkdir(parents=True)
+            (root / "docs" / "guides").mkdir(parents=True)
+
+            (root / "project.godot").write_text(
+                '[autoload]\nEvents="*res://core/events.gd"\n',
+                encoding="utf-8",
+            )
+            (root / "core" / "events.gd").write_text(
+                "## Global event bus.\nextends Node\n",
+                encoding="utf-8",
+            )
+            # Curated guides under docs/guides/
+            (root / "docs" / "guides" / "level_building_quickstart.md").write_text(
+                "# Creator Level-Building Quickstart\n\n"
+                "Build your first interactive level in BellaSDK.\n",
+                encoding="utf-8",
+            )
+            (root / "docs" / "guides" / "molotok_shortcuts.md").write_text(
+                "# Molotok's Shortcut Reference\n\n"
+                "Complete list of all 23 default shortcuts.\n",
+                encoding="utf-8",
+            )
+            # Internal roadmap in docs/ root must NOT be published in Guides
+            (root / "docs" / "molotok_source2_roadmap.md").write_text(
+                "# Internal Roadmap\n\nInternal engineering planning doc.\n",
+                encoding="utf-8",
+            )
+
+            # Seed a preview image and a stale guide to ensure cleanup preserves images/
+            previews_dir = root / "docs_md" / "images" / "previews"
+            previews_dir.mkdir(parents=True)
+            preview_file = previews_dir / "Events.png"
+            preview_file.write_bytes(b"\x89PNG\r\n\x1a\n")
+            stale_guide = root / "docs_md" / "guides" / "obsolete_guide.md"
+            stale_guide.parent.mkdir(parents=True, exist_ok=True)
+            stale_guide.write_text("# Old Guide\n", encoding="utf-8")
+
+            guides = gen.discover_guides(root)
+            self.assertEqual(
+                [g.dest_rel_path for g in guides],
+                [
+                    "guides/level_building_quickstart.md",
+                    "guides/molotok_shortcuts.md",
+                ],
+            )
+            self.assertEqual(guides[0].title, "Creator Level-Building Quickstart")
+            self.assertEqual(guides[0].summary, "Build your first interactive level in BellaSDK.")
+
+            gen.generate_docs(root)
+
+            # Guides copied, stale guide removed, preview image preserved
+            self.assertTrue((root / "docs_md" / "guides" / "level_building_quickstart.md").is_file())
+            self.assertTrue((root / "docs_md" / "guides" / "molotok_shortcuts.md").is_file())
+            self.assertFalse(stale_guide.exists())
+            self.assertTrue(preview_file.is_file())
+            self.assertFalse((root / "docs_md" / "guides" / "molotok_source2_roadmap.md").exists())
+
+            index_md = (root / "docs_md" / "index.md").read_text(encoding="utf-8")
+            self.assertIn("## Creator Guides", index_md)
+            self.assertIn(
+                "[Creator Level-Building Quickstart](guides/level_building_quickstart.md)",
+                index_md,
+            )
+            self.assertNotIn("molotok_source2_roadmap", index_md)
+
+            mkdocs_yml = (root / "mkdocs.yml").read_text(encoding="utf-8")
+            self.assertIn("  - Guides:", mkdocs_yml)
+            self.assertIn(
+                "      - 'Creator Level-Building Quickstart': guides/level_building_quickstart.md",
+                mkdocs_yml,
+            )
+            self.assertIn(
+                "      - 'Molotok''s Shortcut Reference': guides/molotok_shortcuts.md",
+                mkdocs_yml,
+            )
+            self.assertNotIn("molotok_source2_roadmap", mkdocs_yml)
+
+
 class TestRepositoryIntegration(unittest.TestCase):
     """Integration checks against the live BellaSDK repository."""
 
@@ -324,6 +408,26 @@ class TestRepositoryIntegration(unittest.TestCase):
                 if c.category.startswith("addon:")
             }
             self.assertEqual(addon_groups, set(gen.FIRST_PARTY_ADDON_ALLOWLIST))
+
+            # Creator guides published in Guides nav while internal roadmaps stay excluded
+            self.assertTrue((out_dir / "guides" / "level_building_quickstart.md").is_file())
+            self.assertTrue((out_dir / "guides" / "molotok_shortcuts.md").is_file())
+            mkdocs_yml = mkdocs_file.read_text(encoding="utf-8")
+            self.assertIn("  - Guides:", mkdocs_yml)
+            self.assertIn(
+                "      - 'Creator Level-Building Quickstart': guides/level_building_quickstart.md",
+                mkdocs_yml,
+            )
+            self.assertIn(
+                "      - 'Molotok Shortcut Reference': guides/molotok_shortcuts.md",
+                mkdocs_yml,
+            )
+            self.assertNotIn("molotok_source2_roadmap", mkdocs_yml)
+
+            index_md = (out_dir / "index.md").read_text(encoding="utf-8")
+            self.assertIn("## Creator Guides", index_md)
+            self.assertIn("guides/level_building_quickstart.md", index_md)
+            self.assertIn("guides/molotok_shortcuts.md", index_md)
 
             # Zero BellaSDK/autoload/addon symbols linked to docs.godotengine.org
             for md_file in out_dir.glob("*.md"):
