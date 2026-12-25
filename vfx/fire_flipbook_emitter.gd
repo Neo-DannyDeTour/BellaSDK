@@ -173,6 +173,10 @@ func _ready() -> void:
 	if not Engine.is_editor_hint():
 		Utilities.safe_connect(_visibility_notifier.screen_entered, _on_screen_entered)
 		Utilities.safe_connect(_visibility_notifier.screen_exited, _on_screen_exited)
+		if is_instance_valid(Events):
+			Utilities.safe_connect(
+				Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+			)
 		_is_visible_on_screen = _visibility_notifier.is_on_screen()
 	else:
 		_is_visible_on_screen = true
@@ -185,6 +189,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(_flicker_tween):
 		_flicker_tween.kill()
+	if not Engine.is_editor_hint() and is_instance_valid(Events):
+		if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+			Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 	if is_instance_valid(_visibility_notifier):
 		if _visibility_notifier.screen_entered.is_connected(_on_screen_entered):
 			_visibility_notifier.screen_entered.disconnect(_on_screen_entered)
@@ -307,6 +314,9 @@ func _schedule_next_flicker() -> void:
 		return
 	if is_instance_valid(_flicker_tween):
 		_flicker_tween.kill()
+	if not _is_flicker_allowed():
+		_light.light_energy = base_energy
+		return
 
 	var target_energy: float = maxf(
 		0.1, base_energy + randf_range(-flicker_amplitude, flicker_amplitude)
@@ -318,6 +328,27 @@ func _schedule_next_flicker() -> void:
 	_flicker_tween.set_ease(Tween.EASE_IN_OUT)
 	_flicker_tween.tween_property(_light, ^"light_energy", target_energy, step_duration)
 	_flicker_tween.tween_callback(_schedule_next_flicker)
+
+
+## Returns whether light flicker tweens are allowed under current visual safety policy.
+func _is_flicker_allowed() -> bool:
+	if Engine.is_editor_hint():
+		return true
+	return (
+		VisualSafetyManager.is_strobe_allowed() if is_instance_valid(VisualSafetyManager) else true
+	)
+
+
+## Pauses or resumes light flicker tweens when photosensitivity mode toggles live.
+func _on_photosensitivity_mode_toggled(_enabled: bool) -> void:
+	if _is_flicker_allowed():
+		if is_active and _is_visible_on_screen:
+			_schedule_next_flicker()
+	else:
+		if is_instance_valid(_flicker_tween):
+			_flicker_tween.kill()
+		if is_active and is_instance_valid(_light):
+			_light.light_energy = base_energy
 
 
 ## Returns the configuration dictionary for the active [member fire_preset].

@@ -173,7 +173,17 @@ func _ready() -> void:
 	position = rest_position
 	rotation = rest_rotation
 	_resolve_player_references()
+	if is_instance_valid(Events):
+		Utilities.safe_connect(Events.reduce_motion_toggled, _on_reduce_motion_toggled)
 	_sync_process_state()
+
+
+## Disconnects global [Events] listeners when leaving the scene tree.
+func _exit_tree() -> void:
+	if not is_instance_valid(Events):
+		return
+	if Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
+		Events.reduce_motion_toggled.disconnect(_on_reduce_motion_toggled)
 
 
 ## Synchronizes process gating on visibility changes and invalidates refs on reparent.
@@ -187,7 +197,7 @@ func _notification(what: int) -> void:
 
 ## Intercepts mouse motion inputs to accumulate sway delta.
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_active or not visible:
+	if not is_active or not visible or not _is_sway_allowed():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion: InputEventMouseMotion = event as InputEventMouseMotion
@@ -204,31 +214,39 @@ func _process(delta: float) -> void:
 	if not _refs_resolved:
 		_resolve_player_references()
 
+	var sway_allowed: bool = _is_sway_allowed()
+
 	# 1. Evaluate mouse look sway
-	_target_sway_rot.y = clampf(
-		-_mouse_delta.x * sway_yaw_amount, -MAX_SWAY_ROTATION, MAX_SWAY_ROTATION
-	)
-	_target_sway_rot.x = clampf(
-		_mouse_delta.y * sway_pitch_amount, -MAX_SWAY_ROTATION, MAX_SWAY_ROTATION
-	)
-	_target_sway_rot.z = clampf(
-		-_mouse_delta.x * sway_roll_amount, -MAX_SWAY_ROTATION, MAX_SWAY_ROTATION
-	)
+	if sway_allowed:
+		_target_sway_rot.y = clampf(
+			-_mouse_delta.x * sway_yaw_amount, -MAX_SWAY_ROTATION, MAX_SWAY_ROTATION
+		)
+		_target_sway_rot.x = clampf(
+			_mouse_delta.y * sway_pitch_amount, -MAX_SWAY_ROTATION, MAX_SWAY_ROTATION
+		)
+		_target_sway_rot.z = clampf(
+			-_mouse_delta.x * sway_roll_amount, -MAX_SWAY_ROTATION, MAX_SWAY_ROTATION
+		)
 
-	_target_sway_pos.x = clampf(
-		-_mouse_delta.x * sway_pos_amount, -MAX_SWAY_POSITION, MAX_SWAY_POSITION
-	)
-	_target_sway_pos.y = clampf(
-		_mouse_delta.y * sway_pos_amount, -MAX_SWAY_POSITION, MAX_SWAY_POSITION
-	)
-	_target_sway_pos.z = 0.0
+		_target_sway_pos.x = clampf(
+			-_mouse_delta.x * sway_pos_amount, -MAX_SWAY_POSITION, MAX_SWAY_POSITION
+		)
+		_target_sway_pos.y = clampf(
+			_mouse_delta.y * sway_pos_amount, -MAX_SWAY_POSITION, MAX_SWAY_POSITION
+		)
+		_target_sway_pos.z = 0.0
 
-	_current_sway_rot = MathUtils.damp_v3(
-		_current_sway_rot, _target_sway_rot, SWAY_SMOOTH_SPEED, delta
-	)
-	_current_sway_pos = MathUtils.damp_v3(
-		_current_sway_pos, _target_sway_pos, SWAY_SMOOTH_SPEED, delta
-	)
+		_current_sway_rot = MathUtils.damp_v3(
+			_current_sway_rot, _target_sway_rot, SWAY_SMOOTH_SPEED, delta
+		)
+		_current_sway_pos = MathUtils.damp_v3(
+			_current_sway_pos, _target_sway_pos, SWAY_SMOOTH_SPEED, delta
+		)
+	else:
+		_target_sway_rot = Vector3.ZERO
+		_current_sway_rot = Vector3.ZERO
+		_target_sway_pos = Vector3.ZERO
+		_current_sway_pos = Vector3.ZERO
 
 	_mouse_delta = Vector2.ZERO
 
@@ -273,30 +291,40 @@ func _process(delta: float) -> void:
 			and state != AnimationState.RELOADING
 		):
 			state = AnimationState.WALKING
-		var freq: float = sprint_bob_frequency if is_sprinting else walk_bob_frequency
-		var amp_x: float = sprint_bob_amplitude_x if is_sprinting else walk_bob_amplitude_x
-		var amp_y: float = sprint_bob_amplitude_y if is_sprinting else walk_bob_amplitude_y
-		var roll_amp: float = sprint_bob_roll_amplitude if is_sprinting else walk_bob_roll_amplitude
+		if sway_allowed:
+			var freq: float = sprint_bob_frequency if is_sprinting else walk_bob_frequency
+			var amp_x: float = sprint_bob_amplitude_x if is_sprinting else walk_bob_amplitude_x
+			var amp_y: float = sprint_bob_amplitude_y if is_sprinting else walk_bob_amplitude_y
+			var roll_amp: float = (
+				sprint_bob_roll_amplitude if is_sprinting else walk_bob_roll_amplitude
+			)
 
-		_bob_timer += delta * freq
-		_target_bob_pos.x = sin(_bob_timer) * amp_x
-		_target_bob_pos.y = absf(cos(_bob_timer)) * amp_y
-		_target_bob_pos.z = 0.0
+			_bob_timer += delta * freq
+			_target_bob_pos.x = sin(_bob_timer) * amp_x
+			_target_bob_pos.y = absf(cos(_bob_timer)) * amp_y
+			_target_bob_pos.z = 0.0
 
-		_target_bob_rot.z = -sin(_bob_timer) * roll_amp
-		_target_bob_rot.x = absf(cos(_bob_timer)) * (roll_amp * 0.5)
-		_target_bob_rot.y = 0.0
+			_target_bob_rot.z = -sin(_bob_timer) * roll_amp
+			_target_bob_rot.x = absf(cos(_bob_timer)) * (roll_amp * 0.5)
+			_target_bob_rot.y = 0.0
 	else:
 		if state == AnimationState.WALKING:
 			state = AnimationState.IDLE
-		_idle_timer += delta * 2.0
-		_target_bob_pos.x = sin(_idle_timer * 0.5) * 0.0015
-		_target_bob_pos.y = sin(_idle_timer) * 0.0025
-		_target_bob_pos.z = 0.0
-		_target_bob_rot = Vector3.ZERO
+		if sway_allowed:
+			_idle_timer += delta * 2.0
+			_target_bob_pos.x = sin(_idle_timer * 0.5) * 0.0015
+			_target_bob_pos.y = sin(_idle_timer) * 0.0025
+			_target_bob_pos.z = 0.0
+			_target_bob_rot = Vector3.ZERO
 
-	_current_bob_pos = MathUtils.damp_v3(_current_bob_pos, _target_bob_pos, 10.0, delta)
-	_current_bob_rot = MathUtils.damp_v3(_current_bob_rot, _target_bob_rot, 10.0, delta)
+	if sway_allowed:
+		_current_bob_pos = MathUtils.damp_v3(_current_bob_pos, _target_bob_pos, 10.0, delta)
+		_current_bob_rot = MathUtils.damp_v3(_current_bob_rot, _target_bob_rot, 10.0, delta)
+	else:
+		_target_bob_pos = Vector3.ZERO
+		_current_bob_pos = Vector3.ZERO
+		_target_bob_rot = Vector3.ZERO
+		_current_bob_rot = Vector3.ZERO
 
 	# 3. Apply final synthesized transform
 	position = (
@@ -492,3 +520,29 @@ func _on_inspect_finished() -> void:
 	_inspect_pos = Vector3.ZERO
 	_inspect_rot = Vector3.ZERO
 	inspect_completed.emit()
+
+
+## Returns whether procedural weapon sway and bobbing are allowed under reduce-motion policy.
+func _is_sway_allowed() -> bool:
+	return (
+		VisualSafetyManager.is_procedural_sway_allowed()
+		if is_instance_valid(VisualSafetyManager)
+		else true
+	)
+
+
+## Immediately zeroes mouse sway and bobbing offsets when reduce-motion toggles on.
+func _on_reduce_motion_toggled(enabled: bool) -> void:
+	if not enabled and _is_sway_allowed():
+		return
+	_mouse_delta = Vector2.ZERO
+	_target_sway_rot = Vector3.ZERO
+	_current_sway_rot = Vector3.ZERO
+	_target_sway_pos = Vector3.ZERO
+	_current_sway_pos = Vector3.ZERO
+	_target_bob_pos = Vector3.ZERO
+	_current_bob_pos = Vector3.ZERO
+	_target_bob_rot = Vector3.ZERO
+	_current_bob_rot = Vector3.ZERO
+	position = rest_position + _current_sprint_pos + _inspect_pos + _reload_pos
+	rotation = rest_rotation + _current_sprint_rot + _inspect_rot + _reload_rot
