@@ -158,16 +158,16 @@ func _populate_dropdowns() -> void:
 ## Connects all volume, subtitle, and hardware signals.
 func _connect_signals() -> void:
 	print("UI: Connecting Audio Panel signals.")
-	_connect_audio_adjustment(master_slider, master_input, "Master")
-	_connect_audio_adjustment(sfx_slider, sfx_input, "SFX")
-	_connect_audio_adjustment(
+	_bind_audio_bus_slider(master_slider, master_input, SettingsSchema.KEY_AUDIO_MASTER)
+	_bind_audio_bus_slider(sfx_slider, sfx_input, SettingsSchema.KEY_AUDIO_SFX)
+	_bind_audio_bus_slider(
 		accessibility_sfx_slider,
 		accessibility_sfx_input,
 		SettingsSchema.KEY_AUDIO_ACCESSIBILITY_SFX
 	)
-	_connect_audio_adjustment(music_slider, music_input, "Music")
-	_connect_audio_adjustment(voice_slider, voice_input, "Voice")
-	_connect_audio_adjustment(ambient_slider, ambient_input, "Ambient")
+	_bind_audio_bus_slider(music_slider, music_input, SettingsSchema.KEY_AUDIO_MUSIC)
+	_bind_audio_bus_slider(voice_slider, voice_input, SettingsSchema.KEY_AUDIO_VOICE)
+	_bind_audio_bus_slider(ambient_slider, ambient_input, SettingsSchema.KEY_AUDIO_AMBIENT)
 
 	if is_instance_valid(mono_audio_toggle):
 		mono_audio_toggle.toggled.connect(_on_mono_audio_toggled)
@@ -426,15 +426,20 @@ func _load_subtitle_mirrors() -> void:
 		caption_arrows_toggle.set_pressed_no_signal(cc_arrows)
 
 
-## Binds slider and LineEdit pairs for volume adjustments.
-func _connect_audio_adjustment(slider: HSlider, input_box: LineEdit, bus_name: String) -> void:
-	if not is_instance_valid(slider) or not is_instance_valid(input_box):
-		return
-	slider.value_changed.connect(_on_volume_changed.bind(input_box, bus_name))
-	slider.drag_ended.connect(_on_volume_drag_ended.bind(bus_name, slider))
-	input_box.text_submitted.connect(_on_volume_input_submitted.bind(bus_name, slider))
-	input_box.focus_entered.connect(_on_volume_focus_entered.bind(input_box))
-	input_box.focus_exited.connect(_on_volume_focus_exited.bind(input_box, slider, bus_name))
+## Binds an audio bus slider and LineEdit pair via [SettingsSliderBinder].
+func _bind_audio_bus_slider(slider: HSlider, input_box: LineEdit, bus_name: String) -> void:
+	SettingsSliderBinder.bind_slider(
+		slider,
+		input_box,
+		bus_name,
+		0.0,
+		100.0,
+		SettingsSliderBinder.CommitMode.LIVE_DRAG_SAVE_GLOBAL,
+		section_name(bus_name),
+		true,
+		0.0,
+		func(val: float) -> void: _set_bus_volume(bus_name, val)
+	)
 
 
 ## Loads persisted audio volumes from storage.
@@ -481,30 +486,15 @@ func _load_audio_settings() -> void:
 
 ## Retrieves stored bus level and updates controls.
 func _apply_and_set(bus_name: String, slider: HSlider, input_box: LineEdit) -> void:
-	var vol: float = GlobalSettings.get_setting_float(
-		SettingsSchema.SECTION_AUDIO, bus_name, DEFAULT_VOLUME
+	SettingsSliderBinder.load_slider(
+		slider, input_box, bus_name, DEFAULT_VOLUME, section_name(bus_name), true
 	)
-	if is_instance_valid(slider):
-		slider.set_value_no_signal(vol)
-	if is_instance_valid(input_box):
-		input_box.text = str(int(vol))
+	var vol: float = (
+		slider.value
+		if is_instance_valid(slider)
+		else GlobalSettings.get_setting_float(section_name(bus_name), bus_name, DEFAULT_VOLUME)
+	)
 	_set_bus_volume(bus_name, vol)
-
-
-## Updates input text when slider value modifies.
-func _on_volume_changed(value: float, input_node: LineEdit, bus_name: String) -> void:
-	if is_instance_valid(input_node) and not input_node.has_focus():
-		var formatted: String = str(int(value))
-		if input_node.text != formatted:
-			input_node.text = formatted
-	_set_bus_volume(bus_name, value)
-
-
-## Flushes volume to config when slider drag ends.
-func _on_volume_drag_ended(value_changed: bool, bus_name: String, slider: HSlider) -> void:
-	if value_changed and is_instance_valid(slider):
-		print("Audio: Drag ended for ", bus_name, " -> ", slider.value)
-		GlobalSettings.save_setting(section_name(bus_name), bus_name, slider.value)
 
 
 ## Helper returning config section name for audio bus setting.
@@ -515,35 +505,6 @@ func section_name(_bus: String) -> String:
 ## Converts linear volume into decibels for the target bus.
 func _set_bus_volume(bus_name: String, slider_value: float) -> void:
 	SettingsBootApplier.apply_bus_volume(bus_name, slider_value, DB_CHANGE_EPSILON)
-
-
-## Handles manual numeric text submission for volume.
-func _on_volume_input_submitted(new_text: String, bus_name: String, slider_node: HSlider) -> void:
-	if not is_instance_valid(slider_node):
-		return
-	var new_val: float = clampf(new_text.to_float(), 0.0, 100.0)
-	print("Audio: Manual input for ", bus_name, " -> ", new_val)
-	if not is_equal_approx(slider_node.value, new_val):
-		GlobalSettings.save_setting(SettingsSchema.SECTION_AUDIO, bus_name, new_val)
-		slider_node.value = new_val
-	slider_node.release_focus()
-
-
-## Clears LineEdit text on focus.
-func _on_volume_focus_entered(input_node: LineEdit) -> void:
-	if is_instance_valid(input_node):
-		input_node.text = ""
-
-
-## Commits volume on input defocus.
-func _on_volume_focus_exited(input_node: LineEdit, slider_node: HSlider, bus_name: String) -> void:
-	if not is_instance_valid(input_node) or not is_instance_valid(slider_node):
-		return
-	var cur: String = input_node.text.strip_edges()
-	if cur.is_empty() or is_equal_approx(cur.to_float(), slider_node.value):
-		input_node.text = str(int(slider_node.value))
-	else:
-		_on_volume_input_submitted(cur, bus_name, slider_node)
 
 
 ## Handles mono audio toggle switches.
