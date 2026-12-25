@@ -2,6 +2,8 @@ shader_type spatial;
 // Blend mix combined with screen sampling gives us the high contrast inversion needed for sunlight.
 render_mode unshaded, blend_mix, depth_test_disabled, cull_back;
 
+global uniform bool visual_safety_photosensitivity;
+
 uniform vec4 highlight_color : source_color = vec4(0.0, 1.0, 0.5, 1.0);
 uniform float blink_speed : hint_range(0.0, 20.0) = 8.0;
 uniform float min_intensity : hint_range(0.0, 1.0) = 0.2;
@@ -48,7 +50,8 @@ void fragment() {
 		rim_alpha = clamp(fresnel + 0.3, 0.0, 1.0);
 	}
 
-	float pulse = (sin(TIME * blink_speed) + 1.0) / 2.0;
+	float effective_blink_speed = visual_safety_photosensitivity ? 0.0 : blink_speed;
+	float pulse = (sin(TIME * effective_blink_speed) + 1.0) / 2.0;
 	float current_intensity = mix(min_intensity, max_intensity, pulse);
 
 	// Sunlight check: Read the existing screen pixels behind the overlay and invert them
