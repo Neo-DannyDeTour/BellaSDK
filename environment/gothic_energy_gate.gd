@@ -311,7 +311,7 @@ func _setup_power_component() -> void:
 
 ## Connects to [signal Events.level_event_triggered] for cross-scene buttons.
 func _connect_global_events() -> void:
-	if is_instance_valid(Events) and Events.has_signal(&"level_event_triggered"):
+	if is_instance_valid(Events):
 		if not Events.level_event_triggered.is_connected(_on_level_event_triggered):
 			Events.level_event_triggered.connect(_on_level_event_triggered)
 
@@ -695,7 +695,7 @@ func _clear_proximity_shock() -> void:
 
 ## Broadcasts proximity electricity intensity to [Events] for the HUD overlay.
 func _emit_electricity_vignette(intensity: float) -> void:
-	if is_instance_valid(Events) and Events.has_signal(&"electricity_vignette_changed"):
+	if is_instance_valid(Events):
 		Events.electricity_vignette_changed.emit(intensity)
 
 
