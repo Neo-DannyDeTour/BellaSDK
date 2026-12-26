@@ -529,6 +529,19 @@ func _finalize_scene_swap() -> void:
 	print("[SceneTransition] Swapped active scene to: ", swapped_path)
 	scene_swapped.emit(swapped_path)
 	_fade_in_overlay(0.4)
+	_trigger_transition_autosave(swapped_path)
+
+
+## Writes a rolling autosave for playable level transitions when not loading an existing save.
+func _trigger_transition_autosave(swapped_path: String) -> void:
+	if not is_instance_valid(SaveManager):
+		return
+	if SaveManager.is_loading_save():
+		return
+	if not SaveManager.is_autosave_eligible_level(swapped_path):
+		return
+	var level_label: String = swapped_path.get_file().get_basename().replace("_", " ").capitalize()
+	SaveManager.autosave(level_label)
 
 
 ## Fades overlay back to transparent and restores input control on success.
