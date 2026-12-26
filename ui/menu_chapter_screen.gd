@@ -355,7 +355,7 @@ func _on_loading_transition_failed(_target_path: String, _reason: String) -> voi
 func _reset_transition_state() -> void:
 	_is_transitioning = false
 	if is_instance_valid(play_button):
-		play_button.disabled = (selected_chapter == null)
+		play_button.disabled = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
