@@ -530,6 +530,11 @@ signal fire_hazard_toggled(is_active: bool)
 signal player_damaged(amount: int)
 
 @warning_ignore("unused_signal")
+## Emitted when the player sustains directional damage.
+## Passes [param amount] and world [param source_position].
+signal player_damaged_directional(amount: int, source_position: Vector3)
+
+@warning_ignore("unused_signal")
 ## Emitted when the player restores health. Passes [param amount] restored.
 signal player_healed(amount: int)
 

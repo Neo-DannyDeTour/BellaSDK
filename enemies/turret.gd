@@ -463,7 +463,7 @@ func _recycle_tracer(tracer: Node) -> void:
 func _damage_target() -> void:
 	if is_instance_valid(target_health_comp):
 		print("Turret: Dealing hitscan damage: ", damage)
-		target_health_comp.take_damage(damage)
+		target_health_comp.take_damage(damage, global_position)
 
 
 ## Handles new bodies entering spherical detection boundary.

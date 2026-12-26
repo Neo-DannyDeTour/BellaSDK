@@ -397,9 +397,9 @@ func strike_player() -> void:
 				)
 				var health: HealthComponent = raw_hc if raw_hc is HealthComponent else null
 				if is_instance_valid(health):
-					health.take_damage(strike_damage)
+					health.take_damage(strike_damage, global_position)
 				elif target_player.has_method(&"take_damage"):
-					target_player.call(&"take_damage", strike_damage)
+					target_player.call(&"take_damage", strike_damage, global_position)
 	)
 
 	(

@@ -344,11 +344,11 @@ func _process_damage_receiver(actor: Node, processed_list: Array[Node]) -> void:
 
 	if is_instance_valid(health_comp):
 		print("TripMine: Dealing ", damage_val, " damage to HealthComponent on: ", actor.name)
-		health_comp.take_damage(damage_val)
+		health_comp.take_damage(damage_val, global_position)
 		processed_list.append(actor)
 	elif actor.has_method(&"take_damage"):
 		print("TripMine: Calling take_damage(", damage_val, ") directly on: ", actor.name)
-		actor.call(&"take_damage", damage_val)
+		actor.call(&"take_damage", damage_val, global_position)
 		processed_list.append(actor)
 
 

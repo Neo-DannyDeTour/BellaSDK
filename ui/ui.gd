@@ -29,6 +29,11 @@ var is_debug_allowed: bool = OS.has_feature("debug")
 ## Reference to the screen post-processing manager [ScreenEffectsManager].
 @onready var screen_effects: ScreenEffectsManager = $ScreenEffectsManager
 
+## Reference to the radial directional damage arc overlay [DamageIndicatorHUD].
+@onready var damage_indicator_hud: DamageIndicatorHUD = (
+	get_node_or_null("DamageIndicatorHUD") as DamageIndicatorHUD
+)
+
 ## Reference to the center reticle HUD [CrosshairHUD].
 @onready var crosshair_hud: CrosshairHUD = $CrosshairHUD
 
@@ -206,6 +211,8 @@ func _toggle_ui_elements() -> void:
 		weapon_slot_hud.visible = visibility
 	if is_instance_valid(screen_effects):
 		screen_effects.visible = visibility
+	if is_instance_valid(damage_indicator_hud):
+		damage_indicator_hud.visible = visibility
 
 	if is_instance_valid(debug_overlay) and is_instance_valid(debug_overlay.hide_ui_button):
 		var hide_text: String = tr("Show UI") if is_ui_hidden else tr("Hide UI")
