@@ -276,6 +276,7 @@ func test_pickup_prompt_helper_switches_on_device_change() -> void:
 	add_child_autofree(host)
 
 	var helper: PickupPromptHelper = PickupPromptHelper.new()
+	helper.use_legacy_3d_prompt = true
 	helper.setup(host, lbl, icon)
 
 	InputHelper.call(&"set_active_device", 0, 0)

@@ -38,6 +38,9 @@ var _prompt_icon: Sprite3D = null
 ## Toggle state governing item text prompt visibility.
 var _show_text_prompts: bool = true
 
+## Enables legacy floating 3D prompt nodes instead of relying solely on the unified HUD prompt.
+var use_legacy_3d_prompt: bool = false
+
 
 # --------------------------------------
 # STATIC METHODS
@@ -130,6 +133,13 @@ func show_focused(label_node: Label3D, icon_node: Sprite3D, override_text: Strin
 	_is_focused = true
 	_last_override_text = override_text
 	update_prompt(label_node, icon_node, override_text)
+
+	if not use_legacy_3d_prompt:
+		if is_instance_valid(_label):
+			_label.hide()
+		if is_instance_valid(_prompt_icon):
+			_prompt_icon.hide()
+		return
 
 	if is_instance_valid(_label) and _show_text_prompts:
 		_label.show()

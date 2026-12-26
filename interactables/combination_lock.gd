@@ -84,6 +84,11 @@ func _exit_tree() -> void:
 			interact_comp.interacted.disconnect(_on_interacted)
 
 
+## Returns the localized HUD interaction prompt for this combination lock.
+func get_interaction_prompt() -> String:
+	return tr("Use Combination Lock")
+
+
 ## Begins puzzle interaction sequence after validating UI setup and locks player movement.
 func _on_interacted(character: CharacterBody3D) -> void:
 	print("CombinationLock: Player interacted with lock.")

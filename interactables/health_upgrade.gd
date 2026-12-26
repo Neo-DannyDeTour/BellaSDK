@@ -17,6 +17,9 @@ extends StaticBody3D
 ## The 3D text label that displays the interaction prompt to the player.
 @export var prompt_label: Label3D
 
+## Enables the legacy floating 3D prompt label instead of relying solely on the unified HUD prompt.
+@export var use_legacy_3d_prompt: bool = false
+
 ## The active [Tween] responsible for managing the heartbeat scaling animation.
 var _beat_tween: Tween
 
@@ -39,6 +42,11 @@ func _ready() -> void:
 				typed_interact.interacted.connect(_on_interacted)
 	else:
 		print("HealthUpgrade: _ready() - Missing InteractComponent reference!")
+
+
+## Returns the localized HUD interaction prompt for this health upgrade.
+func get_interaction_prompt() -> String:
+	return tr("Health Upgrade")
 
 
 ## Redirects parent-level interaction calls directly to the assigned [member interact_component].
@@ -66,9 +74,11 @@ func _on_focused() -> void:
 		"Starting beat animation and showing label."
 	)
 
-	if is_instance_valid(prompt_label):
+	if use_legacy_3d_prompt and is_instance_valid(prompt_label):
 		_update_label_text()
 		prompt_label.show()
+	elif is_instance_valid(prompt_label):
+		prompt_label.hide()
 
 	if is_instance_valid(_beat_tween):
 		_beat_tween.kill()

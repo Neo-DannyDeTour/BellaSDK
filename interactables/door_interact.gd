@@ -87,6 +87,13 @@ func update_door() -> void:
 		animation_player.play_backwards("open")
 
 
+## Returns the localized HUD interaction prompt for this door.
+func get_interaction_prompt() -> String:
+	if is_powered_door:
+		return tr("Locked")
+	return tr("Close Door") if open else tr("Open Door")
+
+
 ## Primary interface for player-driven interaction. Bypassed if puzzle-powered.
 func interact() -> void:
 	if is_powered_door:

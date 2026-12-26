@@ -14,6 +14,9 @@ signal heavy_lift_state_changed(is_lifting: bool, yaw_base: float)
 ## Emitted when interactable enters crosshair reach. Passes target name and node.
 signal object_hover_focused(object_name: String, caller: Node)
 
+## Emitted when focused interactable leaves crosshair reach or becomes invalid.
+signal object_hover_unfocused(caller: Node)
+
 # --------------------------------------
 # ZERO-ALLOCATION IDENTIFIERS
 # --------------------------------------
@@ -22,6 +25,9 @@ const COMPONENT_NAME: StringName = &"InteractComponent"
 
 ## Property identifier for custom interactable display titles.
 const PROP_DISPLAY_NAME: StringName = &"display_name"
+
+## Method identifier for custom interactable HUD prompt hooks.
+const METHOD_GET_INTERACTION_PROMPT: StringName = &"get_interaction_prompt"
 
 ## Property identifier for checking if an interactable is active.
 const PROP_IS_ENABLED: StringName = &"is_enabled"
@@ -177,21 +183,68 @@ func process_interaction(delta: float) -> void:
 				current_interactable.call(&"interact_held", player_body)
 
 
-## Broadcasts focus change events when a new interactable enters view.
+## Clears active focus announcement if the scanner exits the scene tree while focused.
+func _exit_tree() -> void:
+	if _last_focused_interactable != null:
+		var prev_target: Node = (
+			_last_focused_interactable.get_parent()
+			if is_instance_valid(_last_focused_interactable)
+			else null
+		)
+		_last_focused_interactable = null
+		current_interactable = null
+		object_hover_unfocused.emit(prev_target)
+		if is_instance_valid(Events):
+			Events.object_unfocused.emit(prev_target)
+
+
+## Resolves localized prompt text from a target's prompt hook, display_name property, or metadata.
+static func resolve_target_prompt_text(target_node: Node) -> String:
+	if not is_instance_valid(target_node):
+		return TranslationServer.translate("Interact")
+
+	if target_node.has_method(METHOD_GET_INTERACTION_PROMPT):
+		var hook_result: Variant = target_node.call(METHOD_GET_INTERACTION_PROMPT)
+		if hook_result is String:
+			var hook_text: String = (hook_result as String).strip_edges()
+			if not hook_text.is_empty():
+				return hook_text
+
+	if PROP_DISPLAY_NAME in target_node:
+		var prop_val: Variant = target_node.get(PROP_DISPLAY_NAME)
+		var prop_text: String = str(prop_val).strip_edges()
+		if not prop_text.is_empty():
+			return TranslationServer.translate(prop_text)
+
+	if target_node.has_meta(PROP_DISPLAY_NAME):
+		var meta_val: Variant = target_node.get_meta(PROP_DISPLAY_NAME)
+		var meta_text: String = str(meta_val).strip_edges()
+		if not meta_text.is_empty():
+			return TranslationServer.translate(meta_text)
+
+	return TranslationServer.translate("Interact")
+
+
+## Broadcasts focus gain and focus loss events when interactable focus changes.
 func _update_focus_announcements() -> void:
 	if current_interactable == _last_focused_interactable:
 		return
 
+	var previous_interactable: Node = _last_focused_interactable
 	_last_focused_interactable = current_interactable
 	if is_instance_valid(current_interactable):
 		var target_node: Node = current_interactable.get_parent()
-		var speakable_name: String = target_node.name
-		if PROP_DISPLAY_NAME in target_node:
-			speakable_name = str(target_node.get(PROP_DISPLAY_NAME))
+		var prompt_text: String = resolve_target_prompt_text(target_node)
 
-		print("InteractionScanner: Focused interactable -> ", speakable_name)
-		object_hover_focused.emit(speakable_name, target_node)
-		Events.object_focused.emit(speakable_name, target_node)
+		print("InteractionScanner: Focused interactable -> ", prompt_text)
+		object_hover_focused.emit(prompt_text, target_node)
+		Events.object_focused.emit(prompt_text, target_node)
+	else:
+		var prev_target: Node = (
+			previous_interactable.get_parent() if is_instance_valid(previous_interactable) else null
+		)
+		object_hover_unfocused.emit(prev_target)
+		Events.object_unfocused.emit(prev_target)
 
 
 ## Triggers object interaction, item pickup, or empty sound cue.

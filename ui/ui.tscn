@@ -143,6 +143,7 @@ shader_parameter/ring_highlight = 0.08
 shader = ExtResource("2_x4jx1")
 shader_parameter/target_tint = Color(1, 0.2, 0.2, 1)
 shader_parameter/target_tint_weight = 0.0
+shader_parameter/focus_ring_weight = 0.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_gdt2y"]
 shader = ExtResource("2_x4jx1")
@@ -168,6 +169,38 @@ shader_parameter/fill_threshold = 0.5
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nt7q6"]
 bg_color = Color(0.040375, 0.041947637, 0.037145004, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_interact_prompt"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.06, 0.07, 0.09, 0.78)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.85, 0.88, 0.94, 0.28)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_prompt_keycap"]
+content_margin_left = 7.0
+content_margin_top = 2.0
+content_margin_right = 7.0
+content_margin_bottom = 2.0
+bg_color = Color(0.14, 0.16, 0.2, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.9, 0.92, 0.96, 0.85)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bi8hs"]
 bg_color = Color(0, 0, 0, 1)
@@ -389,6 +422,52 @@ layout_mode = 2
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
+
+[node name="InteractionPromptContainer" type="MarginContainer" parent="CrosshairHUD"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_top = 96
+
+[node name="InteractionPromptPanel" type="PanelContainer" parent="CrosshairHUD/InteractionPromptContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_interact_prompt")
+
+[node name="PromptRow" type="HBoxContainer" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="PromptKeyIcon" type="TextureRect" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
+visible = false
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PromptKeyBadge" type="PanelContainer" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_prompt_keycap")
+
+[node name="PromptKeyLabel" type="Label" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow/PromptKeyBadge"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PromptActionLabel" type="Label" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
 
 [node name="TagNotification" type="Control" parent="." unique_id=696949734]
 layout_mode = 3

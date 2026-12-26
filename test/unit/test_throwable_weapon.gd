@@ -127,7 +127,7 @@ func test_pickup_prompt_helper_formatting() -> void:
 	assert_eq(PickupPromptHelper.format_prompt_text("E", true, "Full (3/3)"), "Full (3/3)")
 
 
-## Verifies world throwable hover prompt formatting, full-stack override, and prompt toggle.
+## Verifies world throwable hover prompt formatting, full-stack override, and legacy opt-in.
 func test_hover_prompt_formatting_and_full_stack_override() -> void:
 	var pickup: SmokeGrenadeWeapon = SmokeGrenadeWeapon.new()
 	var pickup_label: Label3D = Label3D.new()
@@ -139,9 +139,25 @@ func test_hover_prompt_formatting_and_full_stack_override() -> void:
 	add_child_autofree(pickup)
 
 	assert_false(pickup_label.visible, "Prompt label should start hidden.")
+	assert_eq(
+		pickup.get_interaction_prompt(),
+		"Grab",
+		"Unified HUD prompt hook should return localized Grab action.",
+	)
 
 	pickup._on_interact_focused()
-	assert_true(pickup_label.visible, "Prompt label should show on focus.")
+	assert_false(
+		pickup_label.visible,
+		"Legacy floating Label3D should stay hidden by default when unified HUD prompt is active.",
+	)
+	assert_false(
+		pickup_icon.visible,
+		"Legacy floating Sprite3D should stay hidden by default when unified HUD prompt is active.",
+	)
+
+	pickup._prompt_helper.use_legacy_3d_prompt = true
+	pickup._on_interact_focused()
+	assert_true(pickup_label.visible, "Legacy prompt label should show when opted in.")
 	assert_true(
 		pickup_label.text.begins_with("Press ") and pickup_label.text.ends_with(" to grab"),
 		"Prompt label should format grab text.",
@@ -151,6 +167,11 @@ func test_hover_prompt_formatting_and_full_stack_override() -> void:
 	inventory.register_weapon(weapon)
 	weapon.current_ammo = weapon.max_ammo
 
+	assert_eq(
+		pickup.get_interaction_prompt(),
+		"Full (3/3)",
+		"Unified HUD prompt hook should report full stack count.",
+	)
 	pickup._on_interact_focused()
 	assert_eq(pickup_label.text, "Full (3/3)", "Full stack should override grab prompt text.")
 	assert_false(pickup_icon.visible, "Prompt icon should stay hidden when stack is full.")
