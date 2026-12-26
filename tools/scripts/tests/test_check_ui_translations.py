@@ -148,6 +148,42 @@ class TestCheckUITranslations(unittest.TestCase):
             self.assertTrue(any("Cyrillic" in r for r in reasons))
             self.assertTrue(any("duplicate" in r for r in reasons))
 
+    def test_detects_multiline_const_restart_emit_and_save_error_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_repo(
+                root,
+                csv_rows=[
+                    '"SAVE_ERR_OK","Save ok.","Guardado ok.","Сохранение ок."',
+                    '"LOAD_ERR_PATH","Failed at user://saves/a.dat","Error en user://saves/a.dat","Ошибка user://saves/a.dat"',
+                ],
+                gd_content=(
+                    "const MULTI_MSG: String = (\n"
+                    '\t"Line one. "\n'
+                    '\t+ "Line two."\n'
+                    ")\n"
+                    "func f() -> void:\n"
+                    "\tvar x: String = tr(MULTI_MSG)\n"
+                    '\trestart_required.emit("Missing restart body", "", 0, ["GPU"])\n'
+                ),
+            )
+            (root / "core").mkdir(parents=True, exist_ok=True)
+            (root / "core" / "save_manager.gd").write_text(
+                (
+                    'const ERR_SAVE_OK: String = "SAVE_ERR_OK"\n'
+                    'const ERR_LOAD_MISSING_KEY: String = "LOAD_ERR_MISSING_KEY"\n'
+                    'const ERR_LOAD_PATH: String = "LOAD_ERR_PATH"\n'
+                ),
+                encoding="utf-8",
+            )
+            violations, _, _ = checker.check_ui_translations(root)
+            reasons = [v.reason for v in violations]
+            self.assertTrue(any("Line one. Line two." in r for r in reasons))
+            self.assertTrue(any("Missing restart body" in r for r in reasons))
+            self.assertTrue(any("LOAD_ERR_MISSING_KEY" in r for r in reasons))
+            self.assertTrue(any("LOAD_ERR_PATH" in r and "user://" in r for r in reasons))
+            self.assertFalse(any("SAVE_ERR_OK" in r for r in reasons))
+
     def test_repository_passes_with_zero_violations(self) -> None:
         exit_code = checker.main(["--root", str(REPO_ROOT)])
         self.assertEqual(exit_code, 0)

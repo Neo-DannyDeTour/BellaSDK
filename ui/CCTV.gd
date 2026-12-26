@@ -369,6 +369,12 @@ func _force_clear_environment() -> void:
 	cctv_env.ssr_enabled = false
 
 
+## Refreshes localized CCTV control hints when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_update_tutorial_text()
+
+
 ## Refreshes onscreen control keybind hints and total camera numbers.
 func _update_tutorial_text() -> void:
 	print("CCTV: Refreshing onscreen terminal tutorial text.")
@@ -377,18 +383,18 @@ func _update_tutorial_text() -> void:
 
 	var total_cams: int = camera_locations.size()
 	var is_gamepad: bool = is_instance_valid(UIFocusManager) and UIFocusManager.is_using_gamepad()
-	var switch_hint: String = "Left Click"
+	var switch_hint: String = tr("Left Click")
 	if is_instance_valid(InputHelper):
 		switch_hint = InputHelper.get_action_label_for_modality(
 			&"shoot", is_gamepad, "RT" if is_gamepad else "LMB"
 		)
-	var move_hint: String = "L-Stick" if is_gamepad else "WASD"
-	var zoom_hint: String = "LB / RB" if is_gamepad else "Wheel or +/-"
-	var display_text: String = "CONTROLS:\n"
-	display_text += "%s - Move Camera\n" % move_hint
-	display_text += "%s - Zoom In / Out\n" % zoom_hint
-	display_text += "%s - Switch Camera\n" % switch_hint
-	display_text += "Cameras Connected: %d" % total_cams
+	var move_hint: String = tr("L-Stick") if is_gamepad else "WASD"
+	var zoom_hint: String = "LB / RB" if is_gamepad else tr("Wheel or +/-")
+	var display_text: String = tr("CONTROLS:") + "\n"
+	display_text += (tr("%s - Move Camera") % move_hint) + "\n"
+	display_text += (tr("%s - Zoom In / Out") % zoom_hint) + "\n"
+	display_text += (tr("%s - Switch Camera") % switch_hint) + "\n"
+	display_text += tr("Cameras Connected: %d") % total_cams
 
 	tutorial_label.text = display_text
 

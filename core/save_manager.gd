@@ -30,6 +30,60 @@ const THUMB_HEIGHT: int = 180
 ## Fixed streaming buffer size (64 KiB) for chunked SHA-256 file hashing.
 const HASH_CHUNK_SIZE: int = 65536
 
+## Structured translation key for generic save failures.
+const ERR_SAVE_FAILED: String = "SAVE_ERR_GENERIC"
+## Structured translation key when writing encrypted save data fails.
+const ERR_SAVE_WRITE_DATA: String = "SAVE_ERR_WRITE_DATA"
+## Structured translation key when writing save metadata JSON fails.
+const ERR_SAVE_WRITE_META: String = "SAVE_ERR_WRITE_META"
+
+## Structured translation key for generic load failures.
+const ERR_LOAD_FAILED: String = "LOAD_ERR_GENERIC"
+## Structured translation key when save data or metadata files are missing.
+const ERR_LOAD_MISSING_FILES: String = "LOAD_ERR_MISSING_FILES"
+## Structured translation key when a save file lacks the expected encrypted header.
+const ERR_LOAD_INVALID_HEADER: String = "LOAD_ERR_INVALID_HEADER"
+## Structured translation key when opening/decrypting a save file fails.
+const ERR_LOAD_DECRYPT_FAILED: String = "LOAD_ERR_DECRYPT_FAILED"
+## Structured translation key when deserialized save state fails validation.
+const ERR_LOAD_INVALID_STATE: String = "LOAD_ERR_INVALID_STATE"
+## Structured translation key when quickload is invoked without an existing quicksave slot.
+const ERR_LOAD_NO_QUICKSAVE: String = "LOAD_ERR_NO_QUICKSAVE"
+## Structured translation key when opening a save metadata file fails.
+const ERR_LOAD_META_READ_FAILED: String = "LOAD_ERR_META_READ_FAILED"
+## Structured translation key when save metadata JSON cannot be parsed or is malformed.
+const ERR_LOAD_META_INVALID: String = "LOAD_ERR_META_INVALID"
+## Structured translation key when save metadata is missing a SHA-256 checksum.
+const ERR_LOAD_CHECKSUM_MISSING: String = "LOAD_ERR_CHECKSUM_MISSING"
+## Structured translation key when save data fails SHA-256 checksum verification.
+const ERR_LOAD_CHECKSUM_MISMATCH: String = "LOAD_ERR_CHECKSUM_MISMATCH"
+## Structured translation key when save metadata references an invalid level scene path.
+const ERR_LOAD_INVALID_LEVEL: String = "LOAD_ERR_INVALID_LEVEL"
+## Structured translation key when transitioning to the saved level scene fails.
+const ERR_LOAD_SCENE_CHANGE_FAILED: String = "LOAD_ERR_SCENE_CHANGE_FAILED"
+## Structured translation key when SceneTransition is already busy during load.
+const ERR_LOAD_TRANSITION_BUSY: String = "LOAD_ERR_TRANSITION_BUSY"
+
+## Canonical list of all structured translation keys emitted via save_failed and load_failed.
+const KNOWN_ERROR_KEYS: Array[String] = [
+	ERR_SAVE_FAILED,
+	ERR_SAVE_WRITE_DATA,
+	ERR_SAVE_WRITE_META,
+	ERR_LOAD_FAILED,
+	ERR_LOAD_MISSING_FILES,
+	ERR_LOAD_INVALID_HEADER,
+	ERR_LOAD_DECRYPT_FAILED,
+	ERR_LOAD_INVALID_STATE,
+	ERR_LOAD_NO_QUICKSAVE,
+	ERR_LOAD_META_READ_FAILED,
+	ERR_LOAD_META_INVALID,
+	ERR_LOAD_CHECKSUM_MISSING,
+	ERR_LOAD_CHECKSUM_MISMATCH,
+	ERR_LOAD_INVALID_LEVEL,
+	ERR_LOAD_SCENE_CHANGE_FAILED,
+	ERR_LOAD_TRANSITION_BUSY,
+]
+
 ## Cached checkpoint position marker in 3D space.
 var last_checkpoint_pos: Vector3 = Vector3.ZERO
 ## Maps save slot base paths to active WorkerThreadPool write task IDs.
@@ -42,6 +96,11 @@ var _active_load_tasks: Dictionary = {}
 var _load_results: Dictionary = {}
 ## Monotonic counter generating unique background load request IDs.
 var _next_load_request_id: int = 1
+
+
+## Returns true when [param reason] is a canonical SaveManager error translation key.
+func is_known_error_key(reason: String) -> bool:
+	return KNOWN_ERROR_KEYS.has(reason)
 
 
 ## Verifies user save directory exists and sets always process mode.
@@ -233,33 +292,39 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 
 	_threaded_write_data(dat_path, state_data, saved_nodes_count)
 
-	var error_reason: String = ""
+	var error_key: String = ""
+	var error_detail: String = ""
 	var payload_checksum: String = compute_file_sha256(dat_path)
 	if payload_checksum.is_empty():
-		error_reason = "Failed to write save data file: " + dat_path
+		error_key = ERR_SAVE_WRITE_DATA
+		error_detail = "Failed to write save data file: " + dat_path
 	else:
 		var meta_ok: bool = _write_metadata_file_checked(
 			meta_path, display_name, timestamp, is_fav, level_path, payload_checksum
 		)
 		if not meta_ok:
-			error_reason = "Failed to write save metadata file: " + meta_path
+			error_key = ERR_SAVE_WRITE_META
+			error_detail = "Failed to write save metadata file: " + meta_path
 
-	_on_save_task_finished.call_deferred(base_path, error_reason)
+	_on_save_task_finished.call_deferred(base_path, error_key, error_detail)
 
 
 ## Reaps completed write task on main thread, emits completion/failure signal, and runs queued jobs.
-func _on_save_task_finished(base_path: String, error_reason: String = "") -> void:
+func _on_save_task_finished(
+	base_path: String, error_key: String = "", error_detail: String = ""
+) -> void:
 	if _active_write_tasks.has(base_path):
 		var task_id: int = int(_active_write_tasks[base_path])
 		WorkerThreadPool.wait_for_task_completion(task_id)
 		_active_write_tasks.erase(base_path)
 
-	if error_reason.is_empty():
+	if error_key.is_empty():
 		print("SaveManager: Save complete. Emitting signal.")
 		save_completed.emit()
 	else:
-		push_error("SaveManager: " + error_reason)
-		save_failed.emit(error_reason)
+		var log_detail: String = error_detail if not error_detail.is_empty() else error_key
+		push_error("SaveManager: " + log_detail)
+		save_failed.emit(error_key)
 
 	if _pending_write_jobs.has(base_path):
 		var queue_raw: Variant = _pending_write_jobs[base_path]
@@ -394,13 +459,19 @@ func _has_encrypted_magic(path: String) -> bool:
 ## Reads, decrypts, and validates binary state file without touching SceneTree (thread-safe).
 func _read_and_validate_state_file(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
-		return {"ok": false, "warning": "SaveManager: Target save missing: " + path, "state": {}}
+		return {
+			"ok": false,
+			"warning": "SaveManager: Target save missing: " + path,
+			"error_key": ERR_LOAD_MISSING_FILES,
+			"state": {},
+		}
 
 	if not _has_encrypted_magic(path):
 		return {
 			"ok": false,
 			"warning": "SaveManager: Unrecognized or unencrypted save header: " + path,
-			"state": {}
+			"error_key": ERR_LOAD_INVALID_HEADER,
+			"state": {},
 		}
 
 	var file: FileAccess = FileAccess.open_encrypted_with_pass(
@@ -410,7 +481,8 @@ func _read_and_validate_state_file(path: String) -> Dictionary:
 		return {
 			"ok": false,
 			"warning": "SaveManager: Failed opening encrypted save file: " + path,
-			"state": {}
+			"error_key": ERR_LOAD_DECRYPT_FAILED,
+			"state": {},
 		}
 
 	var loaded_data: Variant = file.get_var()
@@ -420,11 +492,12 @@ func _read_and_validate_state_file(path: String) -> Dictionary:
 		return {
 			"ok": false,
 			"warning": "SaveManager: Corrupted or invalid state data structure in: " + path,
-			"state": {}
+			"error_key": ERR_LOAD_INVALID_STATE,
+			"state": {},
 		}
 
 	var total_state: Dictionary = loaded_data if loaded_data is Dictionary else {}
-	return {"ok": true, "warning": "", "state": total_state}
+	return {"ok": true, "warning": "", "error_key": "", "state": total_state}
 
 
 ## Applies a validated state dictionary to matching nodes in the active scene tree.
@@ -454,13 +527,13 @@ func _load_game_state(path: String) -> void:
 		var warning_msg: String = str(result.get("warning", ""))
 		if not warning_msg.is_empty():
 			push_warning(warning_msg)
+		else:
+			push_warning("SaveManager: Failed to load save state: " + path)
 		var clean_base: String = _strip_save_extension(path)
-		var reason: String = (
-			warning_msg
-			if not warning_msg.is_empty()
-			else "SaveManager: Failed to load save state: " + path
-		)
-		load_failed.emit(reason, clean_base)
+		var error_key: String = str(result.get("error_key", ""))
+		if error_key.is_empty():
+			error_key = ERR_LOAD_FAILED
+		load_failed.emit(error_key, clean_base)
 		return
 
 	var raw_state: Variant = result.get("state", {})
@@ -529,9 +602,8 @@ func quicksave(capture_thumbnail: bool = false) -> void:
 func quickload() -> bool:
 	var base_path: String = SAVES_DIR + "save_" + QUICKSAVE_ID
 	if not has_quicksave():
-		var reason: String = "SaveManager: No quicksave slot found."
-		push_warning(reason)
-		load_failed.emit(reason, base_path)
+		push_warning("SaveManager: No quicksave slot found.")
+		load_failed.emit(ERR_LOAD_NO_QUICKSAVE, base_path)
 		return false
 	load_save_game(base_path)
 	return true
@@ -672,18 +744,28 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 	var dat_path: String = clean_base + ".dat"
 
 	if not FileAccess.file_exists(meta_path) or not FileAccess.file_exists(dat_path):
-		return {"ok": false, "warning": "SaveManager: Missing save file set for: " + clean_base}
+		return {
+			"ok": false,
+			"warning": "SaveManager: Missing save file set for: " + clean_base,
+			"error_key": ERR_LOAD_MISSING_FILES,
+		}
 
 	var file: FileAccess = FileAccess.open(meta_path, FileAccess.READ)
 	if not file:
-		return {"ok": false, "warning": "SaveManager: Failed opening metadata file: " + meta_path}
+		return {
+			"ok": false,
+			"warning": "SaveManager: Failed opening metadata file: " + meta_path,
+			"error_key": ERR_LOAD_META_READ_FAILED,
+		}
 	var raw_text: String = file.get_as_text()
 	file.close()
 
 	var json: JSON = JSON.new()
 	if json.parse(raw_text) != OK or not (json.data is Dictionary):
 		return {
-			"ok": false, "warning": "SaveManager: Invalid metadata JSON schema in: " + meta_path
+			"ok": false,
+			"warning": "SaveManager: Invalid metadata JSON schema in: " + meta_path,
+			"error_key": ERR_LOAD_META_INVALID,
 		}
 	var meta_data: Dictionary = json.data as Dictionary
 
@@ -691,7 +773,8 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 	if expected_checksum.is_empty():
 		return {
 			"ok": false,
-			"warning": "SaveManager: Missing or empty checksum in metadata: " + meta_path
+			"warning": "SaveManager: Missing or empty checksum in metadata: " + meta_path,
+			"error_key": ERR_LOAD_CHECKSUM_MISSING,
 		}
 
 	var actual_checksum: String = compute_file_sha256(dat_path)
@@ -699,14 +782,16 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 		return {
 			"ok": false,
 			"warning":
-			"SaveManager: Checksum mismatch. Save file tampered or corrupted: " + dat_path
+			"SaveManager: Checksum mismatch. Save file tampered or corrupted: " + dat_path,
+			"error_key": ERR_LOAD_CHECKSUM_MISMATCH,
 		}
 
 	var level_path: String = str(meta_data.get("level_path", ""))
 	if not is_valid_level_path(level_path):
 		return {
 			"ok": false,
-			"warning": "SaveManager: Rejected invalid or external level_path: " + level_path
+			"warning": "SaveManager: Rejected invalid or external level_path: " + level_path,
+			"error_key": ERR_LOAD_INVALID_LEVEL,
 		}
 
 	var state_result: Dictionary = _read_and_validate_state_file(dat_path)
@@ -714,7 +799,11 @@ func _threaded_load_and_validate(clean_base: String) -> Dictionary:
 		return state_result
 
 	return {
-		"ok": true, "warning": "", "level_path": level_path, "state": state_result.get("state", {})
+		"ok": true,
+		"warning": "",
+		"error_key": "",
+		"level_path": level_path,
+		"state": state_result.get("state", {}),
 	}
 
 
@@ -763,12 +852,12 @@ func load_save_game(base_path: String) -> bool:
 		var warning_msg: String = str(result.get("warning", ""))
 		if not warning_msg.is_empty():
 			push_warning(warning_msg)
-		var fail_reason: String = (
-			warning_msg
-			if not warning_msg.is_empty()
-			else "SaveManager: Failed to load save: " + clean_base
-		)
-		load_failed.emit(fail_reason, clean_base)
+		else:
+			push_warning("SaveManager: Failed to load save: " + clean_base)
+		var error_key: String = str(result.get("error_key", ""))
+		if error_key.is_empty():
+			error_key = ERR_LOAD_FAILED
+		load_failed.emit(error_key, clean_base)
 		return false
 
 	var level_path: String = str(result.get("level_path", ""))
@@ -793,7 +882,7 @@ func load_save_game(base_path: String) -> bool:
 		if err != OK:
 			var scene_err: String = "SaveManager: Failed changing scene to: " + level_path
 			push_error(scene_err)
-			load_failed.emit(scene_err, clean_base)
+			load_failed.emit(ERR_LOAD_SCENE_CHANGE_FAILED, clean_base)
 			return false
 
 		await get_tree().process_frame
@@ -814,7 +903,7 @@ func _transition_and_apply_state(
 			"SaveManager: SceneTransition busy, failed changing scene to: " + level_path
 		)
 		push_error(busy_err)
-		load_failed.emit(busy_err, clean_base)
+		load_failed.emit(ERR_LOAD_TRANSITION_BUSY, clean_base)
 		return false
 
 	var state_box: Dictionary = {"done": false, "ok": false}
@@ -834,7 +923,7 @@ func _transition_and_apply_state(
 		if not fail_detail.is_empty():
 			trans_err += " (" + fail_detail + ")"
 		push_error(trans_err)
-		load_failed.emit(trans_err, clean_base)
+		load_failed.emit(ERR_LOAD_SCENE_CHANGE_FAILED, clean_base)
 		state_box["ok"] = false
 		state_box["done"] = true
 
