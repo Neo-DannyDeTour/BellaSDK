@@ -562,7 +562,15 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
-		if options_menu_container.visible or save_load_panel.visible:
+		if options_menu_container.visible:
+			if is_instance_valid(options_router):
+				print("UI: Cancel input caught -> Requesting Options exit.")
+				options_router.request_exit()
+			else:
+				print("UI: Cancel input caught -> Returning to main view.")
+				_return_to_main_buttons()
+			get_viewport().set_input_as_handled()
+		elif save_load_panel.visible:
 			print("UI: Cancel input caught -> Returning to main view.")
 			_return_to_main_buttons()
 			get_viewport().set_input_as_handled()
