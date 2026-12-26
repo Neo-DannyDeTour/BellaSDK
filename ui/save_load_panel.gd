@@ -298,6 +298,12 @@ func _on_slot_action_pressed(base_path: String, slot: SaveSlot, save_id: String)
 			SaveManager.load_save_game(base_path)
 		return
 
+	var is_autosave_slot: bool = (
+		(is_instance_valid(slot) and slot.is_autosave_slot()) or SaveManager.is_autosave_id(save_id)
+	)
+	if is_autosave_slot:
+		return
+
 	var cached: Dictionary = _slot_meta_cache.get(save_id, {})
 	var slot_name: String = str(cached.get("name", save_id))
 	var is_fav: bool = bool(cached.get("is_favorite", false))
@@ -330,7 +336,7 @@ func _on_overwrite_confirmed() -> void:
 	var is_fav: bool = bool(_pending_overwrite.get("is_favorite", false))
 	_pending_overwrite.clear()
 
-	if save_id.is_empty():
+	if save_id.is_empty() or SaveManager.is_autosave_id(save_id):
 		return
 	if is_instance_valid(SaveManager) and SaveManager.has_method(&"create_save"):
 		SaveManager.create_save(slot_name, is_fav, save_id)

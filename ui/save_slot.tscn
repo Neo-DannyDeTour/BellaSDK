@@ -51,6 +51,13 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_vertical = 4
 
+[node name="AutosaveBadge" type="Label" parent="MarginContainer/HBoxContainer/VBoxContainer/VBoxContainer2"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.78, 0.25, 1)
+text = "Autosave"
+
 [node name="NameInput" type="LineEdit" parent="MarginContainer/HBoxContainer/VBoxContainer/VBoxContainer2" unique_id=582051496]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 0)

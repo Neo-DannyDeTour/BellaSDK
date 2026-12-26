@@ -1590,3 +1590,6 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "CC_VENT_RATTLE","[Metal vent rattles]","[Conducto metálico traquetea]","[Грохот вентиляции]"
 "CC_WATER_DRIP","[Water dripping]","[Goteo de agua]","[Капает вода]"
 "CC_SONAR_PING","[Sonar ping]","[Pulso de sonar]","[Импульс сонара]"
+"Autosave","Autosave","Autoguardado","Автосохранение"
+"Autosaved","Autosaved","Autoguardado realizado","Автосохранение выполнено"
+"Autosave slots cannot be overwritten manually.","Autosave slots cannot be overwritten manually.","Las ranuras de autoguardado no se pueden sobrescribir manualmente.","Слоты автосохранения нельзя перезаписать вручную."

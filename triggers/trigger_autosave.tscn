@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://triggers/trigger_autosave.gd" id="1_autosave"]
+[ext_resource type="Script" uid="uid://q4v42nidwdr2" path="res://triggers/editor_trigger_visualizer.gd" id="2_vis"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_autosave"]
+resource_local_to_scene = true
+size = Vector3(2, 2, 2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_autosave"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.2, 0.85, 0.4, 0.25)
+
+[sub_resource type="BoxMesh" id="BoxMesh_autosave"]
+material = SubResource("StandardMaterial3D_autosave")
+size = Vector3(2, 2, 2)
+
+[node name="TriggerAutosave" type="Area3D"]
+collision_mask = 2
+script = ExtResource("1_autosave")
+trigger_color = Color(0.2, 0.85, 0.4, 0.25)
+outline_color = Color(0.35, 1, 0.55, 0.9)
+trigger_text = "AUTOSAVE"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_autosave")
+
+[node name="EditorTriggerVisualizer" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_autosave")
+script = ExtResource("2_vis")
+trigger_color = Color(0.2, 0.85, 0.4, 0.25)
+outline_color = Color(0.35, 1, 0.55, 0.9)
+trigger_text = "AUTOSAVE"
+metadata/_custom_type_script = "uid://q4v42nidwdr2"
