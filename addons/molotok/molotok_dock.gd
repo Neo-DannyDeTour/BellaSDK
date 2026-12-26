@@ -123,11 +123,18 @@ const VISIBLE_OVERSCAN_ROWS: int = 2
 ## Estimated vertical chrome (text label + margins) added to icon height when estimating row height.
 const CELL_LABEL_HEIGHT_PAD: int = 28
 
+## Dimmed foreground text color applied to unavailable or stubbed items when shown.
+const UNAVAILABLE_TEXT_COLOR: Color = Color(0.62, 0.62, 0.66, 0.72)
+
+## Dimmed icon modulation applied to unavailable or stubbed items when shown.
+const UNAVAILABLE_ICON_MODULATE: Color = Color(0.62, 0.62, 0.66, 0.62)
+
 var _toolbar: HFlowContainer = null
 var _root_option: OptionButton = null
 var _type_option: OptionButton = null
 var _category_option: OptionButton = null
 var _search_edit: LineEdit = null
+var _show_unavailable_check: CheckBox = null
 var _grid_dec_btn: Button = null
 var _grid_option: OptionButton = null
 var _grid_inc_btn: Button = null
@@ -195,6 +202,7 @@ var _queued_paths: Dictionary[String, bool] = {}
 var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
 var _texture_lock_checked: bool = false
 var _show_tool_faces_checked: bool = true
+var _show_unavailable_checked: bool = false
 var _updating_material_ui: bool = false
 
 
@@ -399,6 +407,47 @@ func is_show_tool_faces_enabled() -> bool:
 	return _show_tool_faces_checked
 
 
+## Syncs the Show Unavailable checkbox state to [param enabled] without emitting toggled.
+func set_show_unavailable_ui(enabled: bool) -> void:
+	_show_unavailable_checked = enabled
+	if is_instance_valid(_show_unavailable_check):
+		_show_unavailable_check.set_pressed_no_signal(enabled)
+
+
+## Returns true when the Show Unavailable toolbar checkbox is enabled.
+func is_show_unavailable_enabled() -> bool:
+	if is_instance_valid(_show_unavailable_check):
+		return _show_unavailable_check.button_pressed
+	return _show_unavailable_checked
+
+
+## Maps an unavailable [param availability] classification to a concise display badge prefix.
+static func get_unavailable_badge(availability: String) -> String:
+	if availability == MolotokCatalog.AVAILABILITY_STUBBED:
+		return "[Stub]"
+	if availability == MolotokCatalog.AVAILABILITY_LFS_POINTER:
+		return "[LFS]"
+	if availability == MolotokCatalog.AVAILABILITY_MISSING_DEPENDENCY:
+		return "[Missing]"
+	return "[Unavailable]"
+
+
+## Formats an actionable tooltip explaining why [param entry] is unavailable and how to install.
+static func format_unavailable_tooltip(entry: Dictionary) -> String:
+	var entry_name: String = MolotokGeometryUtils.get_str(entry, "name")
+	var root_lbl: String = MolotokGeometryUtils.get_str(entry, "root_label")
+	var cat: String = MolotokGeometryUtils.get_str(entry, "category")
+	var path: String = MolotokGeometryUtils.get_str(entry, "path")
+	var availability: String = MolotokGeometryUtils.get_str(entry, "availability")
+	var reason_text: String = MolotokGeometryUtils.get_str(entry, "availability_reason")
+	if reason_text.is_empty():
+		reason_text = "Asset is unavailable (%s)" % availability
+	var setup_hint: String = (
+		"Unavailable — install full assets with %s" % MolotokCatalog.SETUP_ASSETS_COMMAND
+	)
+	return "%s (%s - %s)\n%s\n%s\n%s" % [entry_name, root_lbl, cat, reason_text, setup_hint, path]
+
+
 ## Returns the currently selected active material in the dock.
 func get_active_material() -> Material:
 	return _active_material
@@ -571,6 +620,15 @@ func _build_toolbar() -> void:
 	_search_edit.custom_minimum_size = Vector2(150.0, 0.0)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_toolbar.add_child(_search_edit)
+
+	_show_unavailable_check = CheckBox.new()
+	_show_unavailable_check.text = "Show Unavailable"
+	_show_unavailable_check.button_pressed = _show_unavailable_checked
+	_show_unavailable_check.tooltip_text = (
+		"Show assets with missing dependencies, " + "unpulled Git LFS pointers, or active stubs"
+	)
+	_show_unavailable_check.toggled.connect(_on_show_unavailable_toggled)
+	_toolbar.add_child(_show_unavailable_check)
 
 	_grid_dec_btn = Button.new()
 	_grid_dec_btn.text = "["
@@ -980,13 +1038,15 @@ func _populate_asset_list() -> void:
 	if not is_instance_valid(_asset_list):
 		return
 	_asset_list.clear()
+	_asset_list.clear_unavailable_paths()
 	var selected_cat: String = "All Categories"
 	if is_instance_valid(_category_option) and _category_option.selected >= 0:
 		selected_cat = _category_option.get_item_text(_category_option.selected)
 	var selected_type: String = _get_selected_asset_type()
 	var query: String = _search_edit.text if is_instance_valid(_search_edit) else ""
+	var show_unavailable: bool = is_show_unavailable_enabled()
 	var filtered: Array[Dictionary] = MolotokCatalog.filter_entries(
-		_current_entries, selected_cat, query, selected_type
+		_current_entries, selected_cat, query, selected_type, show_unavailable
 	)
 	if is_instance_valid(_thumb_renderer):
 		_thumb_renderer.clear_queue()
@@ -996,28 +1056,56 @@ func _populate_asset_list() -> void:
 	if is_instance_valid(v_scroll):
 		v_scroll.set_value_no_signal(0.0)
 
+	var available_count: int = 0
+	for scanned_entry: Dictionary in _current_entries:
+		if MolotokCatalog.is_entry_available(scanned_entry):
+			available_count += 1
+	var unavailable_count: int = _current_entries.size() - available_count
+	var hidden_count: int = 0 if show_unavailable else unavailable_count
+
 	for entry: Dictionary in filtered:
 		var path: String = MolotokGeometryUtils.get_str(entry, "path")
 		var entry_name: String = MolotokGeometryUtils.get_str(entry, "name")
 		var cat: String = MolotokGeometryUtils.get_str(entry, "category")
 		var root_lbl: String = MolotokGeometryUtils.get_str(entry, "root_label")
 		var resource_kind: String = MolotokGeometryUtils.get_str(entry, "resource_kind")
+		var is_available: bool = MolotokCatalog.is_entry_available(entry)
 		var icon_tex: Texture2D = _get_fallback_icon_for_entry(entry)
 		if _preview_cache.has(path):
 			icon_tex = _preview_cache[path]
-		var item_idx: int = _asset_list.add_item(entry_name, icon_tex)
-		_asset_list.set_item_metadata(item_idx, path)
-		var drag_hint: String = (
-			"Drag onto a 3D mesh surface"
-			if resource_kind == "material"
-			else "Drag into 3D viewport"
-		)
-		_asset_list.set_item_tooltip(
-			item_idx, "%s (%s - %s)\n%s\n%s" % [entry_name, root_lbl, cat, drag_hint, path]
-		)
+		if is_available:
+			var item_idx: int = _asset_list.add_item(entry_name, icon_tex)
+			_asset_list.set_item_metadata(item_idx, path)
+			_asset_list.set_path_unavailable(path, false)
+			var drag_hint: String = (
+				"Drag onto a 3D mesh surface"
+				if resource_kind == "material"
+				else "Drag into 3D viewport"
+			)
+			_asset_list.set_item_tooltip(
+				item_idx, "%s (%s - %s)\n%s\n%s" % [entry_name, root_lbl, cat, drag_hint, path]
+			)
+		else:
+			var availability: String = MolotokGeometryUtils.get_str(entry, "availability")
+			var display_name: String = "%s %s" % [get_unavailable_badge(availability), entry_name]
+			var item_idx: int = _asset_list.add_item(display_name, icon_tex)
+			_asset_list.set_item_metadata(item_idx, path)
+			_asset_list.set_path_unavailable(path, true)
+			_asset_list.set_item_custom_fg_color(item_idx, UNAVAILABLE_TEXT_COLOR)
+			_asset_list.set_item_icon_modulate(item_idx, UNAVAILABLE_ICON_MODULATE)
+			_asset_list.set_item_tooltip(item_idx, format_unavailable_tooltip(entry))
 
 	if is_instance_valid(_status_label):
-		_status_label.text = "%d / %d assets" % [filtered.size(), _current_entries.size()]
+		if show_unavailable:
+			_status_label.text = (
+				"%d shown (%d available, %d unavailable, 0 hidden)"
+				% [filtered.size(), available_count, unavailable_count]
+			)
+		else:
+			_status_label.text = (
+				"%d shown (%d available, %d hidden)"
+				% [filtered.size(), available_count, hidden_count]
+			)
 	_queue_visible_thumbnails()
 
 
@@ -1079,10 +1167,17 @@ func _get_selected_asset_type() -> String:
 	return _type_option.get_item_text(_type_option.selected)
 
 
-## Returns [member _current_entries] narrowed by the active asset type filter.
+## Returns [member _current_entries] narrowed by the active asset type and availability filters.
 func _get_type_filtered_entries() -> Array[Dictionary]:
-	return MolotokCatalog.filter_entries(
-		_current_entries, "All Categories", "", _get_selected_asset_type()
+	return (
+		MolotokCatalog
+		. filter_entries(
+			_current_entries,
+			"All Categories",
+			"",
+			_get_selected_asset_type(),
+			is_show_unavailable_enabled(),
+		)
 	)
 
 
@@ -1144,6 +1239,12 @@ func _on_category_selected(_index: int) -> void:
 
 
 func _on_search_changed(_new_text: String) -> void:
+	_populate_asset_list()
+
+
+func _on_show_unavailable_toggled(toggled_on: bool) -> void:
+	_show_unavailable_checked = toggled_on
+	_populate_categories(_get_type_filtered_entries())
 	_populate_asset_list()
 
 
@@ -1377,6 +1478,32 @@ class MolotokAssetList:
 	## Emitted before returning drag payload so any active ghost placer is cancelled cleanly.
 	signal drag_started(scene_path: String)
 
+	var _unavailable_by_path: Dictionary[String, bool] = {}
+
+	## Clears cached per-path unavailability flags before repopulating the list.
+	func clear_unavailable_paths() -> void:
+		_unavailable_by_path.clear()
+
+	## Records whether [param asset_path] should be blocked from drag-and-drop.
+	func set_path_unavailable(asset_path: String, unavailable: bool) -> void:
+		if not asset_path.is_empty():
+			_unavailable_by_path[asset_path] = unavailable
+
+	## Returns true if the item at [param idx] is unavailable and must not be dragged.
+	func is_item_unavailable(idx: int) -> bool:
+		if idx < 0 or idx >= item_count:
+			return true
+		var raw_meta: Variant = get_item_metadata(idx)
+		var asset_path: String = raw_meta if raw_meta is String else ""
+		if asset_path.is_empty():
+			return true
+		if _unavailable_by_path.has(asset_path):
+			return _unavailable_by_path[asset_path]
+		var avail: Dictionary = MolotokCatalog.evaluate_asset_availability(asset_path)
+		var unavailable: bool = not MolotokGeometryUtils.get_bool(avail, "ok", false)
+		_unavailable_by_path[asset_path] = unavailable
+		return unavailable
+
 	## Builds the native Godot files drag payload for [param asset_path] without temporary staging.
 	static func build_drag_payload(asset_path: String) -> Dictionary:
 		return {"type": "files", "files": PackedStringArray([asset_path])}
@@ -1385,6 +1512,8 @@ class MolotokAssetList:
 	func _get_drag_data(at_position: Vector2) -> Variant:
 		var idx: int = get_item_at_position(at_position, true)
 		if idx < 0:
+			return null
+		if is_item_unavailable(idx):
 			return null
 		var raw_meta: Variant = get_item_metadata(idx)
 		var asset_path: String = raw_meta if raw_meta is String else ""

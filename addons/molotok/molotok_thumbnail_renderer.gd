@@ -259,76 +259,30 @@ static func compute_camera_transform(bounds: AABB, fov_deg: float = CAMERA_FOV_D
 
 ## Returns true if [param file_path] starts with a Git LFS v1 pointer header.
 static func is_git_lfs_pointer(file_path: String) -> bool:
-	if file_path.is_empty() or not FileAccess.file_exists(file_path):
-		return false
-	var file: FileAccess = FileAccess.open(file_path, FileAccess.READ)
-	if file == null:
-		return false
-	var file_len: int = file.get_length()
-	if file_len <= 0 or file_len > GIT_LFS_MAX_POINTER_BYTES:
-		file.close()
-		return false
-	var prefix_bytes: PackedByteArray = GIT_LFS_POINTER_HEADER.to_ascii_buffer()
-	if file_len < prefix_bytes.size():
-		file.close()
-		return false
-	var header_bytes: PackedByteArray = file.get_buffer(prefix_bytes.size())
-	file.close()
-	return header_bytes == prefix_bytes
+	return MolotokCatalog.is_git_lfs_pointer(file_path)
 
 
 ## Extracts declared [ext_resource] target paths from a .tscn or .tres header without loading it.
 static func extract_ext_resource_paths(file_path: String) -> PackedStringArray:
-	var paths: PackedStringArray = PackedStringArray()
-	var ext: String = file_path.get_extension().to_lower()
-	if ext != "tscn" and ext != "tres":
-		return paths
-	if not FileAccess.file_exists(file_path):
-		return paths
-	var file: FileAccess = FileAccess.open(file_path, FileAccess.READ)
-	if file == null:
-		return paths
-	var marker: String = 'path="'
-	while not file.eof_reached():
-		var line: String = file.get_line().strip_edges()
-		if line.is_empty():
-			continue
-		if (
-			line.begins_with("[sub_resource")
-			or line.begins_with("[node")
-			or line.begins_with("[resource")
-			or line.begins_with("[connection")
-		):
-			break
-		if not line.begins_with("[ext_resource"):
-			continue
-		var start_idx: int = line.find(marker)
-		if start_idx < 0:
-			continue
-		start_idx += marker.length()
-		var end_idx: int = line.find('"', start_idx)
-		if end_idx <= start_idx:
-			continue
-		var dep_path: String = line.substr(start_idx, end_idx - start_idx).strip_edges()
-		if dep_path.is_empty():
-			continue
-		if not dep_path.begins_with("res://") and not dep_path.begins_with("user://"):
-			dep_path = file_path.get_base_dir().path_join(dep_path)
-		paths.append(dep_path)
-	file.close()
-	return paths
+	return MolotokCatalog.extract_ext_resource_paths(file_path)
 
 
-## Statically verifies [param asset_path] and its ext_resource dependencies exist and are not LFS.
+## Statically verifies [param asset_path] and its ext_resource dependencies are available.
 static func check_asset_dependencies(
 	asset_path: String, max_depth: int = MAX_DEPENDENCY_DEPTH
 ) -> Dictionary:
-	if asset_path.is_empty() or not FileAccess.file_exists(asset_path):
-		return {"ok": false, "reason": "missing_file", "missing_path": asset_path}
-	if is_git_lfs_pointer(asset_path):
-		return {"ok": false, "reason": "git_lfs_pointer", "missing_path": asset_path}
-	var visited: Dictionary[String, bool] = {}
-	return _check_dependencies_recursive(asset_path, visited, 0, maxi(max_depth, 0))
+	var avail: Dictionary = MolotokCatalog.evaluate_asset_availability(
+		asset_path, {}, MolotokCatalog.STUB_LEDGER_PATH, max_depth
+	)
+	var is_ok: bool = MolotokGeometryUtils.get_bool(avail, "ok", false)
+	var code: String = MolotokGeometryUtils.get_str(avail, "code")
+	var missing_path: String = MolotokGeometryUtils.get_str(avail, "missing_path")
+	return {
+		"ok": is_ok,
+		"reason": "" if is_ok else code,
+		"missing_path": missing_path,
+		"availability": MolotokGeometryUtils.get_str(avail, "availability"),
+	}
 
 
 ## Requests a 3D thumbnail for [param scene_path], loading from disk cache when available.
@@ -709,35 +663,6 @@ func _save_cached_image(scene_path: String, img: Image) -> void:
 	)
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
 	img.save_png(cache_path)
-
-
-## Recursively validates [ext_resource] dependencies for [param asset_path].
-static func _check_dependencies_recursive(
-	asset_path: String,
-	visited: Dictionary[String, bool],
-	depth: int,
-	max_depth: int,
-) -> Dictionary:
-	if visited.has(asset_path):
-		return {"ok": true, "reason": "", "missing_path": ""}
-	visited[asset_path] = true
-	var dep_paths: PackedStringArray = extract_ext_resource_paths(asset_path)
-	for dep_path: String in dep_paths:
-		if not FileAccess.file_exists(dep_path):
-			return {"ok": false, "reason": "missing_dependency", "missing_path": dep_path}
-		if is_git_lfs_pointer(dep_path):
-			return {"ok": false, "reason": "lfs_dependency", "missing_path": dep_path}
-		if depth < max_depth:
-			var dep_ext: String = dep_path.get_extension().to_lower()
-			if dep_ext == "tscn" or dep_ext == "tres":
-				var nested: Dictionary = _check_dependencies_recursive(
-					dep_path, visited, depth + 1, max_depth
-				)
-				var raw_nested_ok: Variant = nested.get("ok", false)
-				var nested_ok: bool = raw_nested_ok if raw_nested_ok is bool else false
-				if not nested_ok:
-					return nested
-	return {"ok": true, "reason": "", "missing_path": ""}
 
 
 ## Hides any editor-only BrushToolMesh descendants so prefab thumbnails exclude tool overlays.
