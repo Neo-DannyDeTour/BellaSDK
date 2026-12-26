@@ -2,12 +2,15 @@
 
 [ext_resource type="Script" uid="uid://p87ahcsd6l8x" path="res://ui/machine_lock_ui.gd" id="1_mxad0"]
 
-[node name="MachineLockUI" type="CanvasLayer" unique_id=1649692988 node_paths=PackedStringArray("labels", "up_buttons", "down_buttons", "submit_button")]
+[node name="MachineLockUI" type="CanvasLayer" unique_id=1649692988 node_paths=PackedStringArray("labels", "up_buttons", "down_buttons", "submit_button", "cancel_button", "status_label", "control_hint_label")]
 script = ExtResource("1_mxad0")
 labels = [NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel0/DigitLabel"), NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel1/DigitLabel"), NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel2/DigitLabel")]
 up_buttons = [NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel0/UpButton"), NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel1/UpButton"), NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel2/UpButton")]
 down_buttons = [NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel0/DownButton"), NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel1/DownButton"), NodePath("CenterContainer/PanelContainer/VBoxContainer/HBoxContainer/Wheel2/DownButton")]
 submit_button = NodePath("CenterContainer/PanelContainer/VBoxContainer/SubmitButton")
+cancel_button = NodePath("CenterContainer/PanelContainer/VBoxContainer/CancelButton")
+status_label = NodePath("CenterContainer/PanelContainer/VBoxContainer/StatusLabel")
+control_hint_label = NodePath("CenterContainer/PanelContainer/VBoxContainer/ControlHintLabel")
 
 [node name="CenterContainer" type="CenterContainer" parent="." unique_id=540205364]
 anchors_preset = 15
@@ -20,11 +23,13 @@ grow_vertical = 2
 layout_mode = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer/PanelContainer" unique_id=1982345671]
+custom_minimum_size = Vector2(460, 0)
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="HBoxContainer" type="HBoxContainer" parent="CenterContainer/PanelContainer/VBoxContainer" unique_id=1327247122]
 layout_mode = 2
+size_flags_horizontal = 4
 
 [node name="Wheel0" type="VBoxContainer" parent="CenterContainer/PanelContainer/VBoxContainer/HBoxContainer" unique_id=58757634]
 layout_mode = 2
@@ -83,8 +88,29 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 64
 text = "v"
 
+[node name="StatusLabel" type="Label" parent="CenterContainer/PanelContainer/VBoxContainer" unique_id=1456789013]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+autowrap_mode = 3
+
 [node name="SubmitButton" type="Button" parent="CenterContainer/PanelContainer/VBoxContainer" unique_id=1456789012]
 layout_mode = 2
 theme_override_font_sizes/font_size = 36
 text = "Unlock"
+autowrap_mode = 3
+
+[node name="CancelButton" type="Button" parent="CenterContainer/PanelContainer/VBoxContainer" unique_id=1456789014]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Cancel"
+autowrap_mode = 3
+
+[node name="ControlHintLabel" type="Label" parent="CenterContainer/PanelContainer/VBoxContainer" unique_id=1456789015]
+layout_mode = 2
+modulate = Color(0.78, 0.78, 0.82, 0.9)
+theme_override_font_sizes/font_size = 16
+text = "0-9: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel"
+horizontal_alignment = 1
 autowrap_mode = 3
