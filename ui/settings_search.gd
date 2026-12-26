@@ -29,6 +29,9 @@ const DROPDOWN_VIEWPORT_PADDING: float = 16.0
 ## Vertical stack where matching rows are populated.
 @onready var search_results_list: VBoxContainer = %SearchResultsList
 
+## Shared inline empty-state banner shown inside the dropdown when a query has no matches.
+var search_empty_banner: MenuStatusBanner = null
+
 ## Cached list of indexed settings metadata entries.
 var _search_index: Array[Dictionary] = []
 
@@ -104,6 +107,30 @@ func _configure_search_nodes() -> void:
 		search_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		search_scroll.horizontal_scroll_mode = (ScrollContainer.SCROLL_MODE_DISABLED)
 
+	_ensure_empty_banner()
+
+
+## Resolves or creates the shared empty-state banner inside [member search_results_panel].
+func _ensure_empty_banner() -> void:
+	if is_instance_valid(search_empty_banner):
+		return
+	var existing: Node = get_node_or_null("%SearchEmptyBanner")
+	if not is_instance_valid(existing) and is_instance_valid(search_results_panel):
+		existing = search_results_panel.get_node_or_null("SearchEmptyBanner")
+	if existing is MenuStatusBanner:
+		search_empty_banner = existing as MenuStatusBanner
+		return
+	if is_instance_valid(search_results_panel):
+		var banner: MenuStatusBanner = MenuStatusBanner.new()
+		banner.name = "SearchEmptyBanner"
+		banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		banner.offset_left = 12.0
+		banner.offset_top = 12.0
+		banner.offset_right = -12.0
+		banner.visible = false
+		search_results_panel.add_child(banner)
+		search_empty_banner = banner
+
 
 ## Closes floating search popup and clears any pending query text.
 func hide_search_results() -> void:
@@ -111,6 +138,10 @@ func hide_search_results() -> void:
 	var should_restore_focus: bool = _is_focus_inside_results_panel()
 	_clear_search_bar_focus_neighbor()
 	_clear_result_rows()
+	if is_instance_valid(search_empty_banner):
+		search_empty_banner.clear_status()
+	if is_instance_valid(search_scroll):
+		search_scroll.visible = true
 	if is_instance_valid(search_results_panel):
 		search_results_panel.visible = false
 	if is_instance_valid(search_bar):
@@ -364,6 +395,10 @@ func _on_search_text_changed(query: String) -> void:
 
 	if clean_query.is_empty():
 		_clear_search_bar_focus_neighbor()
+		if is_instance_valid(search_empty_banner):
+			search_empty_banner.clear_status()
+		if is_instance_valid(search_scroll):
+			search_scroll.visible = true
 		if is_instance_valid(search_results_panel):
 			search_results_panel.visible = false
 		return
@@ -384,11 +419,20 @@ func _on_search_text_changed(query: String) -> void:
 			search_results_list.add_child(row)
 
 	_align_dropdown_panel()
+	_ensure_empty_banner()
 	if is_instance_valid(search_results_panel):
-		search_results_panel.visible = (matched_count > 0)
+		search_results_panel.visible = true
 	if matched_count > 0:
+		if is_instance_valid(search_empty_banner):
+			search_empty_banner.clear_status()
+		if is_instance_valid(search_scroll):
+			search_scroll.visible = true
 		_link_result_focus_neighbors()
 	else:
+		if is_instance_valid(search_scroll):
+			search_scroll.visible = false
+		if is_instance_valid(search_empty_banner):
+			search_empty_banner.show_empty("No matching settings found.")
 		_clear_search_bar_focus_neighbor()
 
 

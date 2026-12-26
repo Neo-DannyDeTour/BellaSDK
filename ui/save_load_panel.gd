@@ -11,11 +11,17 @@ const SAVE_SLOT_SCENE: PackedScene = preload("res://ui/save_slot.tscn")
 ## Custom action identifier on the error dialog to remove a corrupt save slot.
 const ACTION_DELETE_CORRUPT: StringName = &"delete_corrupt"
 
+## Duration in seconds for the post-save confirmation banner before auto-hiding.
+const SAVE_CONFIRM_AUTO_HIDE_SEC: float = 3.0
+
 # --------------------------------------
 # VARIABLES
 # --------------------------------------
 ## Tracks whether the panel is currently in Save mode (true) or Load mode (false).
 var _is_saving: bool = false
+
+## Guards against duplicate save writes while an asynchronous save operation is active.
+var _save_in_progress: bool = false
 
 ## Cached metadata per save ID used to detect actual renames or favorite toggles.
 var _slot_meta_cache: Dictionary = {}
@@ -56,6 +62,9 @@ var _delete_corrupt_button: Button = null
 ## Button closing the save/load overlay and returning to the parent menu.
 @onready var close_save_menu_button: Button = get_node_or_null("%CloseSaveMenuButton") as Button
 
+## Shared inline status banner displaying empty-state guidance and async save feedback.
+@onready var status_banner: MenuStatusBanner = get_node_or_null("%StatusBanner") as MenuStatusBanner
+
 
 ## Initializes node references, modal dialogs, and SaveManager signal bindings.
 func _ready() -> void:
@@ -66,6 +75,8 @@ func _ready() -> void:
 		create_new_save_button = find_child("CreateNewSaveButton", true, false) as Button
 	if not is_instance_valid(close_save_menu_button):
 		close_save_menu_button = find_child("CloseSaveMenuButton", true, false) as Button
+	if not is_instance_valid(status_banner):
+		status_banner = find_child("StatusBanner", true, false) as MenuStatusBanner
 
 	if is_instance_valid(create_new_save_button):
 		create_new_save_button.pressed.connect(_on_create_new_save_pressed)
@@ -204,7 +215,35 @@ func _update_mode_ui() -> void:
 		save_load_title.text = tr("SAVE GAME") if _is_saving else tr("LOAD GAME")
 	if is_instance_valid(create_new_save_button):
 		create_new_save_button.visible = _is_saving
-		create_new_save_button.text = tr("+ CREATE NEW SAVE")
+		create_new_save_button.disabled = _save_in_progress
+		create_new_save_button.text = (
+			tr("Saving...") if _save_in_progress else tr("+ CREATE NEW SAVE")
+		)
+
+
+## Updates the save-in-progress guard and refreshes the create-save button state.
+func _set_save_in_progress(in_progress: bool) -> void:
+	_save_in_progress = in_progress
+	_update_mode_ui()
+
+
+## Updates the inline status banner for empty Save/Load states when no write is active.
+func _update_empty_state_banner() -> void:
+	if not is_instance_valid(status_banner):
+		return
+	if _save_in_progress:
+		return
+	if _get_dynamic_save_slots().is_empty():
+		if _is_saving:
+			status_banner.show_empty(
+				"No saves yet. Use '+ CREATE NEW SAVE' to create your first save."
+			)
+		else:
+			status_banner.show_empty(
+				"No saved games found. Save your progress during gameplay first."
+			)
+	else:
+		status_banner.clear_status()
 
 
 ## Refreshes displayed save slots when shown, and closes dialogs when hidden.
@@ -212,8 +251,11 @@ func _on_visibility_changed() -> void:
 	if visible:
 		_update_mode_ui()
 		_refresh_save_list()
-		_focus_after_refresh(-1)
+		_focus_after_refresh.call_deferred(-1)
 	else:
+		_set_save_in_progress(false)
+		if is_instance_valid(status_banner):
+			status_banner.clear_status()
 		_hide_all_dialogs()
 
 
@@ -243,11 +285,14 @@ func _refresh_save_list() -> void:
 	_slot_meta_cache.clear()
 
 	if not is_instance_valid(SaveManager) or not SaveManager.has_method(&"get_all_saves"):
+		_update_empty_state_banner()
 		return
 
 	var saves: Array[Dictionary] = SaveManager.get_all_saves()
 	for save_data: Dictionary in saves:
 		_create_save_slot(save_data)
+
+	_update_empty_state_banner()
 
 
 ## Instantiates a [SaveSlot] for [param save_data], configures it, and connects signals.
@@ -277,15 +322,24 @@ func _create_save_slot(save_data: Dictionary) -> void:
 
 ## Creates a new save slot when "+ CREATE NEW SAVE" is pressed.
 func _on_create_new_save_pressed() -> void:
+	if _save_in_progress:
+		return
 	print("UI: Player clicked Create New Save.")
 	if is_instance_valid(SaveManager) and SaveManager.has_method(&"create_save"):
+		_set_save_in_progress(true)
+		if is_instance_valid(status_banner):
+			status_banner.show_loading("Saving game...")
 		SaveManager.create_save()
 
 
 ## Refreshes the slot list and parent menu state after a save finishes writing.
 func _on_save_completed() -> void:
+	var was_saving: bool = _save_in_progress
+	_set_save_in_progress(false)
 	if visible:
 		_refresh_save_list()
+		if was_saving and is_instance_valid(status_banner):
+			status_banner.show_success("Game saved.", [], SAVE_CONFIRM_AUTO_HIDE_SEC)
 		_focus_after_refresh(0)
 	_notify_parent_context_changed()
 
@@ -296,6 +350,9 @@ func _on_slot_action_pressed(base_path: String, slot: SaveSlot, save_id: String)
 		print("Player clicked Load for save: ", base_path)
 		if is_instance_valid(SaveManager) and SaveManager.has_method(&"load_save_game"):
 			SaveManager.load_save_game(base_path)
+		return
+
+	if _save_in_progress:
 		return
 
 	var cached: Dictionary = _slot_meta_cache.get(save_id, {})
@@ -323,7 +380,7 @@ func _on_slot_action_pressed(base_path: String, slot: SaveSlot, save_id: String)
 
 ## Executes the confirmed slot overwrite while preserving slot name and favorite flag.
 func _on_overwrite_confirmed() -> void:
-	if _pending_overwrite.is_empty():
+	if _save_in_progress or _pending_overwrite.is_empty():
 		return
 	var save_id: String = str(_pending_overwrite.get("id", ""))
 	var slot_name: String = str(_pending_overwrite.get("name", ""))
@@ -333,6 +390,9 @@ func _on_overwrite_confirmed() -> void:
 	if save_id.is_empty():
 		return
 	if is_instance_valid(SaveManager) and SaveManager.has_method(&"create_save"):
+		_set_save_in_progress(true)
+		if is_instance_valid(status_banner):
+			status_banner.show_loading("Saving game...")
 		SaveManager.create_save(slot_name, is_fav, save_id)
 
 
@@ -429,6 +489,9 @@ func _on_load_failed(reason: String, base_path: String) -> void:
 
 ## Displays a modal error dialog when [signal SaveManager.save_failed] fires while visible.
 func _on_save_failed(reason: String) -> void:
+	_set_save_in_progress(false)
+	if visible:
+		_update_empty_state_banner()
 	if not visible or not is_instance_valid(_error_dialog):
 		return
 
@@ -504,6 +567,8 @@ func _get_dynamic_save_slots() -> Array[Control]:
 
 ## Focuses an adjacent remaining save slot or falls back to create/close buttons.
 func _focus_after_refresh(preferred_index: int) -> void:
+	if not visible or not is_inside_tree():
+		return
 	var slots: Array[Control] = _get_dynamic_save_slots()
 	if not slots.is_empty():
 		var target_idx: int = 0
@@ -522,6 +587,7 @@ func _focus_after_refresh(preferred_index: int) -> void:
 	if (
 		_is_saving
 		and is_instance_valid(create_new_save_button)
+		and not create_new_save_button.disabled
 		and create_new_save_button.is_visible_in_tree()
 	):
 		if is_instance_valid(UIFocusManager):
