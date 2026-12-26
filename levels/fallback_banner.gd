@@ -205,25 +205,21 @@ func _is_tree_paused() -> bool:
 
 
 func _get_input_helper() -> Node:
-	if not is_inside_tree():
+	if not is_inside_tree() or not is_instance_valid(InputHelper):
 		return null
-	return get_node_or_null("/root/InputHelper")
+	return InputHelper
 
 
 func _connect_input_helper() -> void:
-	var helper: Node = _get_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"active_device_changed"):
-		var device_signal: Signal = Signal(helper, &"active_device_changed")
-		if not device_signal.is_connected(_on_active_device_changed):
-			device_signal.connect(_on_active_device_changed)
+	if is_inside_tree() and is_instance_valid(InputHelper):
+		if not InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.connect(_on_active_device_changed)
 
 
 func _disconnect_input_helper() -> void:
-	var helper: Node = _get_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"active_device_changed"):
-		var device_signal: Signal = Signal(helper, &"active_device_changed")
-		if device_signal.is_connected(_on_active_device_changed):
-			device_signal.disconnect(_on_active_device_changed)
+	if is_inside_tree() and is_instance_valid(InputHelper):
+		if InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.disconnect(_on_active_device_changed)
 
 
 static func _resolve_action_label(helper: Object, action: StringName, fallback: String) -> String:

@@ -423,14 +423,9 @@ func _connect_signals() -> void:
 	Utilities.safe_connect(Events.fire_hazard_toggled, _on_fire_hazard_toggled)
 	Utilities.safe_connect(Events.infinite_swim_toggled, _on_infinite_swim_toggled)
 
-	var keycard_sys: Node = get_node_or_null("/root/KeycardSystem")
-	if is_instance_valid(keycard_sys):
-		if keycard_sys.has_signal(&"card_picked_up"):
-			var card_picked_sig: Signal = Signal(keycard_sys, &"card_picked_up")
-			Utilities.safe_connect(card_picked_sig, _on_card_picked_up)
-		if keycard_sys.has_signal(&"card_used"):
-			var card_used_sig: Signal = Signal(keycard_sys, &"card_used")
-			Utilities.safe_connect(card_used_sig, _on_card_used)
+	if is_instance_valid(KeycardSystem):
+		Utilities.safe_connect(KeycardSystem.card_picked_up, _on_card_picked_up)
+		Utilities.safe_connect(KeycardSystem.card_used, _on_card_used)
 
 
 ## Slices the heart atlas and builds initial health representations.

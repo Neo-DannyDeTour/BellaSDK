@@ -701,11 +701,10 @@ func _spawn_island_debris(
 	_register_debris_with_budget(debris)
 
 
-## Registers [param debris] with `/root/DebrisBudget` autoload if present.
+## Registers [param debris] with [DebrisBudget] autoload if present.
 func _register_debris_with_budget(debris: RigidBody3D) -> void:
-	var budget: Node = get_node_or_null("/root/DebrisBudget")
-	if is_instance_valid(budget) and budget.has_method(&"register_debris"):
-		budget.call(&"register_debris", debris)
+	if is_instance_valid(DebrisBudget):
+		DebrisBudget.register_debris(debris)
 
 
 ## Emits a burst of dust particles at [param local_pos] for sub-threshold fragments.

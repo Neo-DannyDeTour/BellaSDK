@@ -308,9 +308,8 @@ static func resolve_diorama_viewport(tree: SceneTree) -> SubViewport:
 static func set_diorama_active(tree: SceneTree, is_menu_active: bool) -> void:
 	if not is_instance_valid(tree):
 		return
-	var gm: Node = tree.root.get_node_or_null("GraphicsManager")
-	if is_instance_valid(gm) and gm.has_method(&"set_diorama_mode"):
-		gm.call(&"set_diorama_mode", is_menu_active)
+	if is_instance_valid(GraphicsManager):
+		GraphicsManager.set_diorama_mode(is_menu_active)
 		return
 
 	var diorama_vp: SubViewport = resolve_diorama_viewport(tree)

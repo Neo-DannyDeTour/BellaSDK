@@ -186,13 +186,13 @@ func _ready() -> void:
 	add_to_group(GROUP_PLAYER)
 	_resolve_optional_player_assets()
 
-	var global_singleton: Node = get_node_or_null("/root/Global")
-	if is_instance_valid(global_singleton) and &"main" in global_singleton:
-		global_singleton.set(&"main", self)
+	if is_instance_valid(Global):
+		Global.main = self
 
 	_capture_mouse()
 	activate_gameplay_camera()
 
+	# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 	var console_node: Node = get_node_or_null("/root/InGameConsole")
 	if not is_instance_valid(console_node):
 		console_node = get_node_or_null("/root/Console")
@@ -331,10 +331,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(camera_controller) or not is_instance_valid(interaction_component):
 		return
 
-	var joypad_id: int = 0
-	var input_helper: Node = get_node_or_null("/root/InputHelper")
-	if is_instance_valid(input_helper) and input_helper.has_method(&"get_active_joypad_id"):
-		joypad_id = int(input_helper.call(&"get_active_joypad_id"))
+	var joypad_id: int = InputHelper.get_active_joypad_id() if is_instance_valid(InputHelper) else 0
 
 	var raw_stick: Vector2 = CameraController.poll_right_stick(joypad_id)
 	camera_controller.handle_stick_input(

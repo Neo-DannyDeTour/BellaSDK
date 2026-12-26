@@ -356,11 +356,11 @@ func _has_line_of_sight() -> bool:
 	var start_pos: Vector3 = hitscan_ray.global_position
 	var end_pos: Vector3 = target.global_position + _get_actual_aim_offset()
 
-	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"is_line_of_sight_obscured"):
-		var obscured: Variant = smoke_mgr.call(&"is_line_of_sight_obscured", start_pos, end_pos)
-		if obscured is bool and obscured:
-			return false
+	if (
+		is_instance_valid(SmokeManager)
+		and SmokeManager.is_line_of_sight_obscured(start_pos, end_pos)
+	):
+		return false
 
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 

@@ -279,6 +279,7 @@ func _run_node_churn_step() -> void:
 
 ## Triggers a spatial sonar sweep via the global SonarManager autoload when available.
 func _exercise_sonar_manager() -> void:
+	# dynamic-autoload-lookup: ignore -- SonarManager is a .tscn autoload (loader-thread safe)
 	var sonar_manager: Node = get_node_or_null("/root/SonarManager")
 	if is_instance_valid(sonar_manager) and sonar_manager.has_method(&"trigger_sonar"):
 		sonar_manager.call(&"trigger_sonar", _sonar_origin)
@@ -286,25 +287,17 @@ func _exercise_sonar_manager() -> void:
 
 ## Toggles high-contrast overlays via the global VisionAssistManager autoload when available.
 func _exercise_vision_assist_manager() -> void:
-	var vision_manager: Node = get_node_or_null("/root/VisionAssistManager")
-	if (
-		is_instance_valid(vision_manager)
-		and vision_manager.has_method(&"_on_vision_assist_toggled")
-	):
+	if is_instance_valid(VisionAssistManager):
 		_vision_assist_enabled = not _vision_assist_enabled
-		vision_manager.call(&"_on_vision_assist_toggled", _vision_assist_enabled)
+		VisionAssistManager._on_vision_assist_toggled(_vision_assist_enabled)
 
 
 ## Restores VisionAssistManager to inactive state during teardown.
 func _reset_vision_assist_state() -> void:
 	if not _vision_assist_enabled:
 		return
-	var vision_manager: Node = get_node_or_null("/root/VisionAssistManager")
-	if (
-		is_instance_valid(vision_manager)
-		and vision_manager.has_method(&"_on_vision_assist_toggled")
-	):
-		vision_manager.call(&"_on_vision_assist_toggled", false)
+	if is_instance_valid(VisionAssistManager):
+		VisionAssistManager._on_vision_assist_toggled(false)
 	_vision_assist_enabled = false
 
 

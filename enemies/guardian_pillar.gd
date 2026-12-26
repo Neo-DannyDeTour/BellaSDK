@@ -89,7 +89,7 @@ func _ready() -> void:
 	_vision_query.collision_mask = CollisionLayers.MASK_PLAYER
 	_los_query.collision_mask = CollisionLayers.MASK_ENVIRONMENT | CollisionLayers.MASK_PLAYER
 	_los_query.exclude = [get_rid()]
-	_smoke_manager = get_node_or_null("/root/SmokeManager")
+	_smoke_manager = SmokeManager if is_instance_valid(SmokeManager) else null
 	Utilities.safe_connect(state_timer.timeout, _on_state_timer_timeout)
 	set_physics_process(false)
 	_setup_wake_timer()
@@ -153,7 +153,13 @@ func _has_line_of_sight(target: Node3D) -> bool:
 	var start_pos: Vector3 = head.global_position
 	var end_pos: Vector3 = target.global_position
 
-	if (
+	if _smoke_manager == SmokeManager:
+		if (
+			is_instance_valid(SmokeManager)
+			and SmokeManager.is_line_of_sight_obscured(start_pos, end_pos)
+		):
+			return false
+	elif (
 		is_instance_valid(_smoke_manager)
 		and _smoke_manager.has_method(&"is_line_of_sight_obscured")
 	):

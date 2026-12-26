@@ -14,14 +14,8 @@ const INTERACT_ACTION: StringName = &"interact"
 # --------------------------------------
 # PRIVATE VARIABLES
 # --------------------------------------
-## Owning scene node used to resolve autoload singletons in the scene tree.
+## Owning scene node used to verify tree membership for autoload interactions.
 var _owner: Node = null
-
-## Cached Events autoload node used to safely disconnect on teardown.
-var _events_node: Node = null
-
-## Cached InputHelper autoload node used to safely disconnect device listener on teardown.
-var _input_helper_node: Node = null
 
 ## Tracks whether the owning interactable prompt is currently focused and displayed.
 var _is_focused: bool = false
@@ -67,52 +61,32 @@ func setup(owner_node: Node, label_node: Label3D, icon_node: Sprite3D) -> void:
 	if not is_instance_valid(_owner) or not _owner.is_inside_tree():
 		return
 
-	var settings_node: Node = _owner.get_node_or_null("/root/GlobalSettings")
-	if is_instance_valid(settings_node) and settings_node.has_method(&"get_setting"):
-		var prompt_setting: Variant = settings_node.call(
-			&"get_setting", "Gameplay", "show_item_prompts", true
+	if is_instance_valid(GlobalSettings):
+		var prompt_setting: Variant = GlobalSettings.get_setting(
+			"Gameplay", "show_item_prompts", true
 		)
 		if prompt_setting is bool:
 			_show_text_prompts = prompt_setting
 
-	_events_node = _owner.get_node_or_null("/root/Events")
-	if is_instance_valid(_events_node) and _events_node.has_signal(&"item_prompts_toggled"):
-		var toggle_sig: Signal = Signal(_events_node, &"item_prompts_toggled")
-		if not toggle_sig.is_connected(_on_item_prompts_toggled):
-			toggle_sig.connect(_on_item_prompts_toggled)
+	if is_instance_valid(Events):
+		if not Events.item_prompts_toggled.is_connected(_on_item_prompts_toggled):
+			Events.item_prompts_toggled.connect(_on_item_prompts_toggled)
 
-	_input_helper_node = _owner.get_node_or_null("/root/InputHelper")
-	if (
-		is_instance_valid(_input_helper_node)
-		and _input_helper_node.has_signal(&"active_device_changed")
-	):
-		var dev_sig: Signal = Signal(_input_helper_node, &"active_device_changed")
-		if not dev_sig.is_connected(_on_active_device_changed):
-			dev_sig.connect(_on_active_device_changed)
+	if is_instance_valid(InputHelper):
+		if not InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.connect(_on_active_device_changed)
 
 
 ## Disconnects global prompt toggle listener and clears cached node references.
 func teardown() -> void:
-	var events_node: Node = _events_node
-	if not is_instance_valid(events_node) and is_instance_valid(_owner) and _owner.is_inside_tree():
-		events_node = _owner.get_node_or_null("/root/Events")
+	if is_instance_valid(Events):
+		if Events.item_prompts_toggled.is_connected(_on_item_prompts_toggled):
+			Events.item_prompts_toggled.disconnect(_on_item_prompts_toggled)
 
-	if is_instance_valid(events_node) and events_node.has_signal(&"item_prompts_toggled"):
-		var toggle_sig: Signal = Signal(events_node, &"item_prompts_toggled")
-		if toggle_sig.is_connected(_on_item_prompts_toggled):
-			toggle_sig.disconnect(_on_item_prompts_toggled)
+	if is_instance_valid(InputHelper):
+		if InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.disconnect(_on_active_device_changed)
 
-	var helper_node: Node = _input_helper_node
-	if not is_instance_valid(helper_node) and is_instance_valid(_owner) and _owner.is_inside_tree():
-		helper_node = _owner.get_node_or_null("/root/InputHelper")
-
-	if is_instance_valid(helper_node) and helper_node.has_signal(&"active_device_changed"):
-		var dev_sig: Signal = Signal(helper_node, &"active_device_changed")
-		if dev_sig.is_connected(_on_active_device_changed):
-			dev_sig.disconnect(_on_active_device_changed)
-
-	_events_node = null
-	_input_helper_node = null
 	_is_focused = false
 	_last_override_text = ""
 	_owner = null
@@ -161,33 +135,18 @@ func update_prompt(label_node: Label3D, icon_node: Sprite3D, override_text: Stri
 	var key_name: String = DEFAULT_INTERACT_KEY
 	var icon_tex: Texture2D = null
 
-	var input_helper_node: Node = null
-	if is_instance_valid(_owner) and _owner.is_inside_tree():
-		input_helper_node = _owner.get_node_or_null("/root/InputHelper")
+	if is_instance_valid(_owner) and _owner.is_inside_tree() and is_instance_valid(InputHelper):
+		var parsed_key: String = InputHelper.get_action_key_label(INTERACT_ACTION)
+		if not parsed_key.is_empty():
+			key_name = parsed_key
 
-	if is_instance_valid(input_helper_node):
-		if input_helper_node.has_method(&"get_action_key_label"):
-			var raw_key: Variant = input_helper_node.call(&"get_action_key_label", INTERACT_ACTION)
-			if raw_key is String:
-				var parsed_key: String = raw_key
-				if not parsed_key.is_empty():
-					key_name = parsed_key
-
-		var primary_ev: InputEvent = null
-		if input_helper_node.has_method(&"get_primary_action_event"):
-			var raw_ev: Variant = input_helper_node.call(
-				&"get_primary_action_event", INTERACT_ACTION
-			)
-			if raw_ev is InputEvent:
-				primary_ev = raw_ev as InputEvent
+		var primary_ev: InputEvent = InputHelper.get_primary_action_event(INTERACT_ACTION)
 		if primary_ev == null:
 			var events: Array[InputEvent] = InputMap.action_get_events(INTERACT_ACTION)
 			if not events.is_empty():
 				primary_ev = events[0]
-		if primary_ev != null and input_helper_node.has_method(&"get_event_icon"):
-			var icon_val: Variant = input_helper_node.call(&"get_event_icon", primary_ev)
-			if icon_val is Texture2D:
-				icon_tex = icon_val
+		if primary_ev != null:
+			icon_tex = InputHelper.get_event_icon(primary_ev)
 
 	if is_instance_valid(_prompt_icon):
 		_prompt_icon.texture = icon_tex

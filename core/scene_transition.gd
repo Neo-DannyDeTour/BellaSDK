@@ -204,6 +204,7 @@ func can_trigger_escape_guard() -> bool:
 		return false
 	if LoadingScreen.is_transition_active:
 		return false
+	# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 	var console_layer: CanvasLayer = get_node_or_null("/root/InGameConsole") as CanvasLayer
 	if is_instance_valid(console_layer) and console_layer.visible:
 		return false

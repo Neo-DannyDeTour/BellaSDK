@@ -280,14 +280,13 @@ func launch_testbed() -> void:
 
 ## Loads [param scene_path] directly via [SceneTree] while notifying [GraphicsManager] if available.
 func _launch_scene_directly(scene_path: String) -> void:
-	var graphics_mgr: Node = get_node_or_null("/root/GraphicsManager")
-	if is_instance_valid(graphics_mgr) and graphics_mgr.has_method(&"set_diorama_mode"):
-		graphics_mgr.call(&"set_diorama_mode", false)
+	if is_instance_valid(GraphicsManager):
+		GraphicsManager.set_diorama_mode(false)
 
 	var err: Error = get_tree().change_scene_to_file(scene_path)
 	if err != OK:
 		push_error("DevTestbedLoader: Failed to change scene to ", scene_path)
 		return
 
-	if is_instance_valid(graphics_mgr) and graphics_mgr.has_method(&"commit_gameplay_pipeline"):
-		Callable(graphics_mgr, &"commit_gameplay_pipeline").call_deferred()
+	if is_instance_valid(GraphicsManager):
+		GraphicsManager.commit_gameplay_pipeline.call_deferred()

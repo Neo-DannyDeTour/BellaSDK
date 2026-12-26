@@ -224,11 +224,8 @@ func handle_interact_input() -> void:
 func _play_empty_interact_audio() -> void:
 	if not is_instance_valid(empty_interact_audio) or empty_interact_audio.stream == null:
 		return
-	var audio_mgr: Node = get_node_or_null("/root/AudioManager")
-	if is_instance_valid(audio_mgr) and audio_mgr.has_method(&"play_sfx_2d_throttled"):
-		audio_mgr.call(
-			&"play_sfx_2d_throttled", empty_interact_audio.stream, empty_interact_audio.bus
-		)
+	if is_instance_valid(AudioManager):
+		AudioManager.play_sfx_2d_throttled(empty_interact_audio.stream, empty_interact_audio.bus)
 	else:
 		empty_interact_audio.play()
 

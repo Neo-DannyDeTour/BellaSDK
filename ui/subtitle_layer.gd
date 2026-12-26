@@ -236,16 +236,15 @@ func _exit_tree() -> void:
 ## Pulls active settings directly from [GlobalSettings] at launch.
 func _load_saved_settings() -> void:
 	print("SubtitleLayer: Loading settings from GlobalSettings.")
-	var gs: Node = get_node_or_null("/root/GlobalSettings")
-	if not is_instance_valid(gs) or not gs.has_method("get_setting"):
+	if not is_instance_valid(GlobalSettings):
 		return
 
-	var sub_enabled_raw: Variant = gs.call(
-		&"get_setting", "Accessibility", "subtitles_enabled", true
+	var sub_enabled_raw: Variant = GlobalSettings.get_setting(
+		"Accessibility", "subtitles_enabled", true
 	)
 	is_subtitles_enabled = sub_enabled_raw == true
 
-	var font_size_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_size", 24.0)
+	var font_size_raw: Variant = GlobalSettings.get_setting("Accessibility", "subtitle_size", 24.0)
 	if font_size_raw is float:
 		var size_f: float = font_size_raw
 		active_font_size = size_f
@@ -254,7 +253,9 @@ func _load_saved_settings() -> void:
 		active_font_size = float(size_i)
 	_on_subtitle_size_changed(active_font_size)
 
-	var bg_pct_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_bg_opacity", 50.0)
+	var bg_pct_raw: Variant = GlobalSettings.get_setting(
+		"Accessibility", "subtitle_bg_opacity", 50.0
+	)
 	var bg_pct: float = 50.0
 	if bg_pct_raw is float:
 		bg_pct = bg_pct_raw
@@ -267,39 +268,43 @@ func _load_saved_settings() -> void:
 		"Cyan", "Blue", "Yellow", "Green", "Red", "Magenta", "White", "Black"
 	]
 
-	var text_idx_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_text_color", 6)
+	var text_idx_raw: Variant = GlobalSettings.get_setting(
+		"Accessibility", "subtitle_text_color", 6
+	)
 	var text_idx: int = text_idx_raw if text_idx_raw is int else 6
 	if text_idx >= 0 and text_idx < color_names.size():
 		active_text_color = color_names[text_idx].to_lower()
 
-	var spk_idx_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_speaker_color", 0)
+	var spk_idx_raw: Variant = GlobalSettings.get_setting(
+		"Accessibility", "subtitle_speaker_color", 0
+	)
 	var spk_idx: int = spk_idx_raw if spk_idx_raw is int else 0
 	if spk_idx >= 0 and spk_idx < color_names.size():
 		active_speaker_color = color_names[spk_idx].to_lower()
 
-	var bg_idx_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_bg_color", 7)
+	var bg_idx_raw: Variant = GlobalSettings.get_setting("Accessibility", "subtitle_bg_color", 7)
 	var bg_idx: int = bg_idx_raw if bg_idx_raw is int else 7
 	if bg_idx >= 0 and bg_idx < color_names.size():
 		active_bg_color = color_names[bg_idx].to_lower()
 
 	_update_panel_stylebox()
-	var show_names_raw: Variant = gs.call(
-		&"get_setting", "Accessibility", "subtitle_show_names", true
+	var show_names_raw: Variant = GlobalSettings.get_setting(
+		"Accessibility", "subtitle_show_names", true
 	)
 	is_speaker_name_shown = show_names_raw == true
-	var sub_colors_raw: Variant = gs.call(&"get_setting", "Accessibility", "subtitle_colors", true)
+	var sub_colors_raw: Variant = GlobalSettings.get_setting(
+		"Accessibility", "subtitle_colors", true
+	)
 	is_speaker_colors_enabled = sub_colors_raw == true
 
-	var cc_enabled_raw: Variant = gs.call(
-		&"get_setting",
+	var cc_enabled_raw: Variant = GlobalSettings.get_setting(
 		SettingsSchema.SECTION_ACCESSIBILITY,
 		SettingsSchema.KEY_CLOSED_CAPTIONS_ENABLED,
 		SettingsSchema.DEFAULT_CLOSED_CAPTIONS_ENABLED
 	)
 	is_closed_captions_enabled = cc_enabled_raw == true
 
-	var cc_filter_raw: Variant = gs.call(
-		&"get_setting",
+	var cc_filter_raw: Variant = GlobalSettings.get_setting(
 		SettingsSchema.SECTION_ACCESSIBILITY,
 		SettingsSchema.KEY_CLOSED_CAPTION_FILTER,
 		SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
@@ -313,8 +318,7 @@ func _load_saved_settings() -> void:
 	else:
 		closed_caption_filter_mode = SettingsSchema.DEFAULT_CLOSED_CAPTION_FILTER
 
-	var cc_arrows_raw: Variant = gs.call(
-		&"get_setting",
+	var cc_arrows_raw: Variant = GlobalSettings.get_setting(
 		SettingsSchema.SECTION_ACCESSIBILITY,
 		SettingsSchema.KEY_CLOSED_CAPTION_ARROWS,
 		SettingsSchema.DEFAULT_CLOSED_CAPTION_ARROWS
@@ -594,12 +598,9 @@ func _on_font_changed(font_id: String) -> void:
 	if not is_instance_valid(subtitle_label):
 		return
 
-	var gs: Node = get_node_or_null("/root/GlobalSettings")
-	var font_res: Font = null
-	if is_instance_valid(gs) and gs.has_method("get_font_resource"):
-		var raw_font: Variant = gs.call(&"get_font_resource", font_id)
-		if raw_font is Font:
-			font_res = raw_font
+	var font_res: Font = (
+		GlobalSettings.get_font_resource(font_id) if is_instance_valid(GlobalSettings) else null
+	)
 
 	_active_font_override = font_res if is_instance_valid(font_res) else null
 	if is_instance_valid(font_res):
