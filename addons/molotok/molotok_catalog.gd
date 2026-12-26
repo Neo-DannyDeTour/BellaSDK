@@ -739,7 +739,7 @@ static func _evaluate_dependencies_recursive(
 				false,
 				AVAILABILITY_STUBBED,
 				"stubbed",
-				"Uses stubbed placeholder dependency: %s" % dep_path,
+				"Stubbed placeholder dependency: %s" % dep_path,
 				dep_path,
 			)
 			break
