@@ -84,10 +84,7 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 
 ## Polls right-stick look axes each frame for controller camera rotation.
 func _process(delta: float) -> void:
-	var joypad_id: int = 0
-	var input_helper: Node = get_node_or_null("/root/InputHelper")
-	if is_instance_valid(input_helper) and input_helper.has_method(&"get_active_joypad_id"):
-		joypad_id = int(input_helper.call(&"get_active_joypad_id"))
+	var joypad_id: int = InputHelper.get_active_joypad_id() if is_instance_valid(InputHelper) else 0
 	apply_stick_look(CameraController.poll_right_stick(joypad_id), delta)
 
 

@@ -916,6 +916,7 @@ func _load_registered_fonts() -> void:
 		return
 
 	engine_fallback_font = ThemeDB.fallback_font
+	# dynamic-autoload-lookup: ignore -- Events initializes before GlobalSettings (avoids cycle)
 	var gs: Node = get_node_or_null("/root/GlobalSettings")
 	if (
 		is_instance_valid(gs)

@@ -97,13 +97,11 @@ func _exit_tree() -> void:
 		Events.held_item_changed.disconnect(_on_held_item_changed)
 	if Events.claw_target_updated.is_connected(_on_claw_target_updated):
 		Events.claw_target_updated.disconnect(_on_claw_target_updated)
-	var helper: Node = _resolve_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"active_device_changed"):
-		if Signal(helper, &"active_device_changed").is_connected(_on_active_device_changed):
-			Signal(helper, &"active_device_changed").disconnect(_on_active_device_changed)
-	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
-		if Signal(helper, &"controller_family_changed").is_connected(_on_controller_family_changed):
-			Signal(helper, &"controller_family_changed").disconnect(_on_controller_family_changed)
+	if is_instance_valid(InputHelper):
+		if InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.disconnect(_on_active_device_changed)
+		if InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.disconnect(_on_controller_family_changed)
 
 
 ## Interpolates prompt position across 2D viewport coordinates.
@@ -156,15 +154,11 @@ func _connect_signals() -> void:
 		Events.held_item_changed.connect(_on_held_item_changed)
 	if not Events.claw_target_updated.is_connected(_on_claw_target_updated):
 		Events.claw_target_updated.connect(_on_claw_target_updated)
-	var helper: Node = _resolve_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"active_device_changed"):
-		if not Signal(helper, &"active_device_changed").is_connected(_on_active_device_changed):
-			Signal(helper, &"active_device_changed").connect(_on_active_device_changed)
-	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
-		if not Signal(helper, &"controller_family_changed").is_connected(
-			_on_controller_family_changed
-		):
-			Signal(helper, &"controller_family_changed").connect(_on_controller_family_changed)
+	if is_instance_valid(InputHelper):
+		if not InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.connect(_on_active_device_changed)
+		if not InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.connect(_on_controller_family_changed)
 
 
 ## Builds the wolf claw attack mark UI overlay with fire outline shader.
@@ -256,14 +250,6 @@ func _fade_claw_mark(target_alpha: float) -> void:
 		)
 
 
-## Resolves the global InputHelper autoload node safely.
-func _resolve_input_helper() -> Node:
-	var helper: Node = get_node_or_null("/root/InputHelper")
-	if not is_instance_valid(helper):
-		helper = get_node_or_null("/root/InputHelperClass")
-	return helper
-
-
 ## Refreshes vault prompt icon when the active input device switches.
 func _on_active_device_changed(_device_type: int, _joypad_id: int) -> void:
 	_update_vault_key_icon()
@@ -280,23 +266,17 @@ func _update_vault_key_icon() -> void:
 	if not is_instance_valid(vault_key_icon):
 		return
 
-	var helper: Node = _resolve_input_helper()
-	if not is_instance_valid(helper) or not InputMap.has_action(&"jump"):
+	if not is_instance_valid(InputHelper) or not InputMap.has_action(&"jump"):
 		return
 
-	var primary_ev: InputEvent = null
-	if helper.has_method(&"get_primary_action_event"):
-		var raw_ev: Variant = helper.call(&"get_primary_action_event", &"jump")
-		if raw_ev is InputEvent:
-			primary_ev = raw_ev as InputEvent
+	var primary_ev: InputEvent = InputHelper.get_primary_action_event(&"jump")
 	if primary_ev == null:
 		var events: Array[InputEvent] = InputMap.action_get_events(&"jump")
 		if events.is_empty():
 			return
 		primary_ev = events[0]
 
-	var raw_icon: Variant = helper.call(&"get_event_icon", primary_ev)
-	var icon_tex: Texture2D = raw_icon if raw_icon is Texture2D else null
+	var icon_tex: Texture2D = InputHelper.get_event_icon(primary_ev)
 	vault_key_icon.texture = icon_tex
 	if is_instance_valid(icon_tex):
 		vault_key_icon.custom_minimum_size = prompt_size

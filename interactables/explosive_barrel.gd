@@ -66,10 +66,9 @@ func explode() -> void:
 	_apply_screen_shake_and_audio()
 	_apply_aoe_physics()
 
-	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"carve_explosion"):
+	if is_instance_valid(SmokeManager):
 		var carve_rad: float = maxf(max_distance, shockwave_radius)
-		smoke_mgr.call(&"carve_explosion", global_position, carve_rad, 3.5)
+		SmokeManager.carve_explosion(global_position, carve_rad, 3.5)
 
 	queue_free()
 
@@ -99,6 +98,7 @@ func _spawn_explosion_vfx() -> void:
 ## Calls the global ShockwaveManager singleton to distort the screen space.
 func _trigger_shockwave() -> void:
 	print("ExplosiveBarrel: _trigger_shockwave() called. Radius set to: ", shockwave_radius)
+	# dynamic-autoload-lookup: ignore -- ShockwaveManager is a .tscn autoload (loader-thread safe)
 	var manager: Node = get_node_or_null("/root/ShockwaveManager")
 
 	if is_instance_valid(manager) and manager.has_method(&"trigger_shockwave"):

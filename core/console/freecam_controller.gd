@@ -18,6 +18,7 @@ const JOYPAD_SENSITIVITY: float = 2.5
 const JOYPAD_DEADZONE: float = 0.15
 
 ## Node path constant to developer console canvas layer.
+# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 const CONSOLE_NODE_PATH: NodePath = ^"/root/InGameConsole"
 
 ## Flight translation speed multiplier adjusted dynamically via mouse wheel.

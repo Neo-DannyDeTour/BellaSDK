@@ -467,8 +467,6 @@ func _format_plural(item_name: String, count: int) -> String:
 ## Dispatches the compiled description string to TTSManager.
 func _speak(speech_text: String) -> void:
 	print("SpatialDescriber: _speak() called with text: ", speech_text)
-	if has_node("/root/TTSManager"):
-		var tts: Node = get_node("/root/TTSManager")
-		if tts.has_method("speak"):
-			tts.call("speak", speech_text)
-			print("SpatialDescriber: Dispatched speech to TTSManager.")
+	if is_instance_valid(TTSManager):
+		TTSManager.speak(speech_text)
+		print("SpatialDescriber: Dispatched speech to TTSManager.")

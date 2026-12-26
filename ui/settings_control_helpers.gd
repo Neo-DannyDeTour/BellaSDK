@@ -43,13 +43,11 @@ static func apply_vibration_strength(
 ) -> void:
 	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
 		return
-	var haptics: Node = tree.root.get_node_or_null("HapticsManager")
-	if not is_instance_valid(haptics):
+	if not is_instance_valid(HapticsManager):
 		return
-	if haptics.has_method(&"set_vibration_strength"):
-		haptics.call(&"set_vibration_strength", strength)
-	if emit_confirmation and strength > 0.0 and haptics.has_method(&"play_confirmation_pulse"):
-		haptics.call(&"play_confirmation_pulse")
+	HapticsManager.set_vibration_strength(strength)
+	if emit_confirmation and strength > 0.0:
+		HapticsManager.play_confirmation_pulse()
 
 
 ## Updates toggle button active states for aim assist modes without firing signals.

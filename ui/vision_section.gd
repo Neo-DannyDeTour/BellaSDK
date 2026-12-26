@@ -487,12 +487,8 @@ func _apply_diorama_colors() -> void:
 	if not is_instance_valid(diorama_root):
 		return
 
-	var vision_mgr: Node = get_node_or_null("/root/VisionAssistManager")
-	if is_instance_valid(vision_mgr):
-		if vision_mgr.has_method("apply_diorama_colors"):
-			vision_mgr.call("apply_diorama_colors", diorama_root)
-		elif vision_mgr.has_method("set_diorama_overlays_active"):
-			vision_mgr.call("set_diorama_overlays_active", diorama_root, true)
+	if is_instance_valid(VisionAssistManager):
+		VisionAssistManager.set_diorama_overlays_active(diorama_root, true)
 
 
 ## Toggles vision assist post-process shader meshes and model overlay effects.
@@ -510,10 +506,8 @@ func set_preview_effects_active(active: bool) -> void:
 			for node: Node in meshes:
 				(node as MeshInstance3D).visible = false
 
-		var vision_mgr: Node = get_node_or_null("/root/VisionAssistManager")
-		if is_instance_valid(vision_mgr) and is_instance_valid(diorama_root):
-			if vision_mgr.has_method("set_diorama_overlays_active"):
-				vision_mgr.call("set_diorama_overlays_active", diorama_root, false)
+		if is_instance_valid(VisionAssistManager) and is_instance_valid(diorama_root):
+			VisionAssistManager.set_diorama_overlays_active(diorama_root, false)
 
 		var def_cam: Camera3D = _diorama_cameras.get("default")
 		if is_instance_valid(def_cam):

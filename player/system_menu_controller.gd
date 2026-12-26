@@ -124,7 +124,9 @@ func _exit_tree() -> void:
 ## Locates and caches the developer console reference in the root tree.
 func _find_console_reference() -> void:
 	print("SystemMenuController: Locating in-game console instance.")
+	# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 	if has_node("/root/InGameConsole"):
+		# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 		_in_game_console = get_node_or_null("/root/InGameConsole") as CanvasLayer
 	else:
 		_in_game_console = get_node_or_null("/root/Console") as CanvasLayer

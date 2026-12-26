@@ -779,15 +779,8 @@ func load_save_game(base_path: String) -> bool:
 	var current_path: String = current_scene.scene_file_path if current_scene else ""
 
 	if level_path != "" and current_path != level_path:
-		var scene_transition: Node = get_tree().root.get_node_or_null("SceneTransition")
-		if (
-			is_instance_valid(scene_transition)
-			and scene_transition.has_method(&"change_scene_to_file")
-			and scene_transition.has_signal(&"scene_swapped")
-		):
-			return await _transition_and_apply_state(
-				scene_transition, level_path, state_data, clean_base
-			)
+		if is_instance_valid(SceneTransition):
+			return await _transition_and_apply_state(level_path, state_data, clean_base)
 
 		var err: Error = get_tree().change_scene_to_file(level_path)
 		if err != OK:
@@ -807,9 +800,9 @@ func load_save_game(base_path: String) -> bool:
 
 ## Transitions to [param level_path] via [SceneTransition] and restores state before fade-in.
 func _transition_and_apply_state(
-	scene_transition: Node, level_path: String, state_data: Dictionary, clean_base: String = ""
+	level_path: String, state_data: Dictionary, clean_base: String = ""
 ) -> bool:
-	if scene_transition.has_method(&"get_state") and int(scene_transition.call(&"get_state")) != 0:
+	if int(SceneTransition.get_state()) != 0:
 		var busy_err: String = (
 			"SaveManager: SceneTransition busy, failed changing scene to: " + level_path
 		)
@@ -838,21 +831,17 @@ func _transition_and_apply_state(
 		state_box["ok"] = false
 		state_box["done"] = true
 
-	var scene_swapped_sig: Signal = Signal(scene_transition, &"scene_swapped")
-	scene_swapped_sig.connect(on_swapped)
-	if scene_transition.has_signal(&"transition_failed"):
-		Signal(scene_transition, &"transition_failed").connect(on_failed)
+	SceneTransition.scene_swapped.connect(on_swapped)
+	SceneTransition.transition_failed.connect(on_failed)
 
-	scene_transition.call(&"change_scene_to_file", level_path)
+	SceneTransition.change_scene_to_file(level_path)
 
 	while not bool(state_box["done"]):
 		await get_tree().process_frame
 
-	if scene_swapped_sig.is_connected(on_swapped):
-		scene_swapped_sig.disconnect(on_swapped)
-	if scene_transition.has_signal(&"transition_failed"):
-		var transition_failed_sig: Signal = Signal(scene_transition, &"transition_failed")
-		if transition_failed_sig.is_connected(on_failed):
-			transition_failed_sig.disconnect(on_failed)
+	if SceneTransition.scene_swapped.is_connected(on_swapped):
+		SceneTransition.scene_swapped.disconnect(on_swapped)
+	if SceneTransition.transition_failed.is_connected(on_failed):
+		SceneTransition.transition_failed.disconnect(on_failed)
 
 	return bool(state_box["ok"])

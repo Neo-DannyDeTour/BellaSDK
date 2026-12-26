@@ -147,6 +147,12 @@ jobs:
       - name: Verify No Redundant Autoload Signal Guards
         run: python3 tools/scripts/check_autoload_signal_guards.py
 
+      - name: Verify No Dynamic Autoload Root Lookups
+        run: python3 tools/scripts/check_dynamic_autoload_lookups.py
+
+      - name: Run Dynamic Autoload Checker Unit Tests
+        run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_dynamic_autoload_lookups.py" -v
+
       - name: Verify Typed Godot 4 Signal API Usage
         run: python3 tools/scripts/check_typed_signals.py
 
