@@ -87,6 +87,11 @@ func _enter_tree() -> void:
 	_dock.apply_material_requested.connect(_on_apply_material_requested)
 	_dock.tool_material_preset_requested.connect(_on_tool_material_preset_requested)
 	_dock.align_uv_requested.connect(_on_align_uv_requested)
+	_dock.face_uv_changed.connect(_on_face_uv_changed)
+	_dock.uv_shift_requested.connect(_on_uv_shift_requested)
+	_dock.uv_rotate_step_requested.connect(_on_uv_rotate_step_requested)
+	_dock.fit_uv_requested.connect(_on_fit_uv_requested)
+	_dock.peel_uv_requested.connect(_on_peel_uv_requested)
 	_dock.save_prefab_requested.connect(_on_save_prefab_requested)
 	_dock.save_prefab_confirmed.connect(_on_save_prefab_confirmed)
 	_dock.save_prefab_overwrite_confirmed.connect(_on_save_prefab_overwrite_confirmed)
@@ -98,6 +103,7 @@ func _enter_tree() -> void:
 
 	_brush_tool.mode_changed.connect(_on_brush_tool_mode_changed)
 	_brush_tool.active_material_changed.connect(_on_brush_tool_active_material_changed)
+	_brush_tool.active_face_uv_changed.connect(_on_brush_tool_active_face_uv_changed)
 	_brush_tool.work_plane_picked.connect(_on_work_plane_picked)
 	_brush_tool.work_plane_pick_cancelled.connect(_on_work_plane_pick_cancelled)
 	_pipe_tool.deactivated.connect(_on_pipe_tool_deactivated)
@@ -584,6 +590,16 @@ func _on_brush_tool_mode_changed(mode: int) -> void:
 		_pipe_tool.set_active(mode == int(MolotokBrushTool.ToolMode.PIPE))
 	if is_instance_valid(_dock):
 		_dock.set_brush_mode_ui(mode)
+		if is_instance_valid(_brush_tool) and mode == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL):
+			var uv_data: Dictionary = _brush_tool.get_active_face_uv()
+			(
+				_dock
+				. set_face_uv_ui(
+					uv_data.get("uv_scale", Vector2.ONE) as Vector2,
+					uv_data.get("uv_offset", Vector2.ZERO) as Vector2,
+					rad_to_deg(float(uv_data.get("uv_rotation", 0.0))),
+				)
+			)
 	if is_instance_valid(_tool_rail):
 		_tool_rail.set_active_mode(mode)
 
@@ -773,6 +789,69 @@ func _on_align_uv_requested() -> void:
 			_dock.set_status_message("Aligned selected face UVs to grid")
 		else:
 			_dock.set_status_message("Select a MolotokBrush face to align UVs")
+
+
+func _on_face_uv_changed(uv_scale: Vector2, uv_offset: Vector2, uv_rotation_deg: float) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.set_selected_faces_uv(
+		uv_scale, uv_offset, uv_rotation_deg, get_undo_redo()
+	)
+	if not ok and is_instance_valid(_dock):
+		_dock.set_status_message("Select a MolotokBrush face to edit UVs")
+
+
+func _on_uv_shift_requested(direction: Vector2) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.shift_selected_faces_uv(direction, get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Shifted face UVs by %sm" % String.num(_grid_step, 2))
+		else:
+			_dock.set_status_message("Select a MolotokBrush face to shift UVs")
+
+
+func _on_uv_rotate_step_requested(delta_deg: float) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.rotate_selected_faces_uv(delta_deg, get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Rotated face UVs by %s°" % String.num(delta_deg, 0))
+		else:
+			_dock.set_status_message("Select a MolotokBrush face to rotate UVs")
+
+
+func _on_fit_uv_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.fit_selected_faces_uv(get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Fitted UVs to selected face(s)")
+		else:
+			_dock.set_status_message("Select a MolotokBrush face to fit UVs")
+
+
+func _on_peel_uv_requested(along_u: bool) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.peel_selected_faces_uv(along_u, get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message(
+				"Peeled connected face UVs along %s" % ("U" if along_u else "V")
+			)
+		else:
+			_dock.set_status_message("Select 2+ connected faces to UV Peel")
+
+
+func _on_brush_tool_active_face_uv_changed(
+	uv_scale: Vector2, uv_offset: Vector2, uv_rotation_deg: float, _has_selection: bool
+) -> void:
+	if is_instance_valid(_dock):
+		_dock.set_face_uv_ui(uv_scale, uv_offset, uv_rotation_deg)
 
 
 ## Applies the active material to selected faces and updates dock status feedback.

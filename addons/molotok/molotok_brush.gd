@@ -7,9 +7,7 @@ extends StaticBody3D
 const DEFAULT_BRUSH_MATERIAL_PATH: String = "res://prefabs/materials/prefab_grid_grey.tres"
 
 ## Backing dev texture required by [constant DEFAULT_BRUSH_MATERIAL_PATH].
-const DEFAULT_BRUSH_TEXTURE_PATH: String = (
-	"res://assets/images/dev_textures/dev_texture_metric_4m_1024.png"
-)
+const DEFAULT_BRUSH_TEXTURE_PATH: String = "res://assets/images/dev_textures/dev_texture_metric_4m_1024.png"
 
 ## Cached default brush material resolved lazily so fresh clones without stubs compile cleanly.
 static var _default_brush_material_cache: Material = null
@@ -79,6 +77,9 @@ const GEOM_EPS: float = 0.0005
 
 ## Outward extrusion thickness in meters for per-face convex wall slabs on hollow shells.
 const SHELL_COLLIDER_THICKNESS: float = 0.05
+
+## Minimum non-zero magnitude for per-face UV scale components to avoid division by zero.
+const MIN_UV_SCALE: float = 0.001
 
 ## Local-space vertex positions referenced by [member faces].
 @export var vertices: PackedVector3Array = PackedVector3Array():
@@ -217,7 +218,9 @@ static func apply_tool_faces_visibility_to_tree(root: Node, enabled: bool) -> vo
 
 ## Sets visibility on this brush's editor-only [constant BRUSH_TOOL_MESH_NODE_NAME] child if present.
 func set_tool_faces_visible(enabled: bool) -> void:
-	var tool_inst: MeshInstance3D = get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME)) as MeshInstance3D
+	var tool_inst: MeshInstance3D = (
+		get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME)) as MeshInstance3D
+	)
 	if is_instance_valid(tool_inst):
 		tool_inst.visible = enabled
 
@@ -327,6 +330,29 @@ func set_face_material(face_idx: int, mat: Material) -> bool:
 	return true
 
 
+## Clamps UV scale components away from zero while preserving sign.
+static func sanitize_uv_scale(uv_scale: Vector2) -> Vector2:
+	var sx: float = uv_scale.x
+	var sy: float = uv_scale.y
+	if absf(sx) < MIN_UV_SCALE:
+		sx = -MIN_UV_SCALE if sx < 0.0 else MIN_UV_SCALE
+	if absf(sy) < MIN_UV_SCALE:
+		sy = -MIN_UV_SCALE if sy < 0.0 else MIN_UV_SCALE
+	return Vector2(sx, sy)
+
+
+## Returns stored planar UV transform keys for face [param face_idx], or empty if invalid.
+func get_face_uv(face_idx: int) -> Dictionary:
+	if face_idx < 0 or face_idx >= faces.size():
+		return {}
+	var f_dict: Dictionary = faces[face_idx]
+	return {
+		"uv_scale": MolotokGeometryUtils.get_vec2(f_dict, "uv_scale", Vector2.ONE),
+		"uv_offset": MolotokGeometryUtils.get_vec2(f_dict, "uv_offset", Vector2.ZERO),
+		"uv_rotation": MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0),
+	}
+
+
 ## Updates planar UV scale, offset, and rotation on face [param face_idx] and rebuilds.
 func set_face_uv(
 	face_idx: int,
@@ -336,8 +362,9 @@ func set_face_uv(
 ) -> bool:
 	if face_idx < 0 or face_idx >= faces.size():
 		return false
+	var safe_scale: Vector2 = sanitize_uv_scale(uv_scale)
 	var f_dict: Dictionary = faces[face_idx].duplicate(true)
-	f_dict["uv_scale"] = uv_scale
+	f_dict["uv_scale"] = safe_scale
 	f_dict["uv_offset"] = uv_offset
 	f_dict["uv_rotation"] = uv_rotation
 	faces[face_idx] = f_dict
@@ -348,6 +375,228 @@ func set_face_uv(
 ## Resets face [param face_idx] UV transform to grid-aligned planar projection and rebuilds.
 func align_face_uv_to_grid(face_idx: int) -> bool:
 	return set_face_uv(face_idx, Vector2.ONE, Vector2.ZERO, 0.0)
+
+
+## Fits face [param face_idx] planar UVs cleanly across [0, 1] on both U and V and rebuilds.
+func fit_face_uv(face_idx: int) -> bool:
+	if face_idx < 0 or face_idx >= faces.size():
+		return false
+	var poly: PackedVector3Array = get_face_polygon(face_idx)
+	if poly.size() < 3:
+		return false
+	var norm: Vector3 = MolotokGeometryUtils.compute_polygon_normal(poly)
+	if norm.length_squared() < 1e-10:
+		return false
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
+	var u_axis: Vector3 = axes[0]
+	var v_axis: Vector3 = axes[1]
+	var uv_rot: float = MolotokGeometryUtils.get_float(faces[face_idx], "uv_rotation", 0.0)
+
+	var min_u: float = INF
+	var max_u: float = -INF
+	var min_v: float = INF
+	var max_v: float = -INF
+	for pt: Vector3 in poly:
+		var p2d: Vector2 = Vector2(pt.dot(u_axis), pt.dot(v_axis))
+		if absf(uv_rot) > 1e-6:
+			p2d = p2d.rotated(uv_rot)
+		min_u = minf(min_u, p2d.x)
+		max_u = maxf(max_u, p2d.x)
+		min_v = minf(min_v, p2d.y)
+		max_v = maxf(max_v, p2d.y)
+
+	var span_u: float = max_u - min_u
+	var span_v: float = max_v - min_v
+	if span_u < 1e-6 or span_v < 1e-6:
+		return false
+	var fitted_scale: Vector2 = sanitize_uv_scale(Vector2(1.0 / span_u, 1.0 / span_v))
+	var fitted_offset: Vector2 = Vector2(-min_u * fitted_scale.x, -min_v * fitted_scale.y)
+	return set_face_uv(face_idx, fitted_scale, fitted_offset, uv_rot)
+
+
+## Peels UVs continuously across connected [param face_indices] starting from [param anchor_face].
+## When [param along_u] is true, U flows across shared edges; otherwise V flows across them.
+## Disconnected faces in [param face_indices] are skipped and retain their existing UVs.
+func peel_faces_uv(
+	face_indices: Array[int],
+	anchor_face: int = -1,
+	along_u: bool = true,
+) -> bool:
+	var valid_faces: Array[int] = []
+	for f_idx: int in face_indices:
+		if f_idx >= 0 and f_idx < faces.size() and not valid_faces.has(f_idx):
+			valid_faces.append(f_idx)
+	if valid_faces.size() < 2:
+		return false
+
+	var start_idx: int = anchor_face if valid_faces.has(anchor_face) else valid_faces[0]
+	var first_neighbor: int = -1
+	var first_shared: Dictionary = {}
+	for cand: int in valid_faces:
+		if cand == start_idx:
+			continue
+		var shared: Dictionary = _find_shared_face_edge(self, start_idx, cand)
+		var raw_found: Variant = shared.get("found", false)
+		if raw_found is bool and raw_found:
+			first_neighbor = cand
+			first_shared = shared
+			break
+	if first_neighbor < 0:
+		return false
+
+	if not _align_peel_anchor_face(start_idx, first_shared, along_u):
+		return false
+
+	var visited: Dictionary[int, bool] = {start_idx: true}
+	var queue: Array[int] = [start_idx]
+	var peeled_count: int = 0
+	while not queue.is_empty():
+		var curr: int = queue.pop_front()
+		for cand: int in valid_faces:
+			if visited.has(cand):
+				continue
+			var shared: Dictionary = _find_shared_face_edge(self, curr, cand)
+			var raw_found: Variant = shared.get("found", false)
+			if not (raw_found is bool and raw_found):
+				continue
+			if _propagate_peel_uv(curr, cand, shared, along_u):
+				visited[cand] = true
+				queue.append(cand)
+				peeled_count += 1
+
+	if peeled_count <= 0:
+		return false
+	rebuild_mesh()
+	return true
+
+
+## Aligns the peel anchor face rotation to the progression axis perpendicular to its shared edge.
+func _align_peel_anchor_face(
+	face_idx: int,
+	shared_edge: Dictionary,
+	along_u: bool,
+) -> bool:
+	var norm: Vector3 = get_face_normal(face_idx)
+	if norm.length_squared() < 1e-10:
+		return false
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(norm)
+	var u_axis: Vector3 = axes[0]
+	var v_axis: Vector3 = axes[1]
+	var p0: Vector3 = shared_edge.get("p0_src", Vector3.ZERO) as Vector3
+	var p1: Vector3 = shared_edge.get("p1_src", Vector3.ZERO) as Vector3
+	var edge_vec: Vector3 = p1 - p0
+	if edge_vec.length_squared() < 1e-10:
+		return false
+	var edge_dir: Vector3 = edge_vec.normalized()
+	var center: Vector3 = get_face_center(face_idx)
+	var edge_mid: Vector3 = (p0 + p1) * 0.5
+	var step_vec: Vector3 = edge_mid - center
+	step_vec -= norm * step_vec.dot(norm)
+	step_vec -= edge_dir * step_vec.dot(edge_dir)
+	if step_vec.length_squared() < 1e-10:
+		step_vec = norm.cross(edge_dir)
+	var step_2d: Vector2 = Vector2(step_vec.dot(u_axis), step_vec.dot(v_axis))
+	if step_2d.length_squared() < 1e-10:
+		return false
+
+	var target_angle: float = 0.0 if along_u else (PI * 0.5)
+	var new_rot: float = wrapf(target_angle - step_2d.angle(), -PI, PI)
+
+	var f_dict: Dictionary = faces[face_idx].duplicate(true)
+	var orig_scale: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_scale", Vector2.ONE)
+	var orig_offset: Vector2 = MolotokGeometryUtils.get_vec2(f_dict, "uv_offset", Vector2.ZERO)
+	var orig_rot: float = MolotokGeometryUtils.get_float(f_dict, "uv_rotation", 0.0)
+	var new_scale: Vector2 = sanitize_uv_scale(Vector2(absf(orig_scale.x), absf(orig_scale.y)))
+
+	var center_2d: Vector2 = Vector2(center.dot(u_axis), center.dot(v_axis))
+	var old_center_rot: Vector2 = (
+		center_2d.rotated(orig_rot) if absf(orig_rot) > 1e-6 else center_2d
+	)
+	var orig_center_uv: Vector2 = old_center_rot * orig_scale + orig_offset
+	var new_center_rot: Vector2 = center_2d.rotated(new_rot) if absf(new_rot) > 1e-6 else center_2d
+	var new_offset: Vector2 = orig_center_uv - new_center_rot * new_scale
+
+	f_dict["uv_scale"] = new_scale
+	f_dict["uv_offset"] = new_offset
+	f_dict["uv_rotation"] = new_rot
+	faces[face_idx] = f_dict
+	return true
+
+
+## Propagates continuous UV rotation, scale density, and offset across a shared edge.
+func _propagate_peel_uv(
+	src_face_idx: int,
+	dst_face_idx: int,
+	shared_edge: Dictionary,
+	along_u: bool,
+) -> bool:
+	var src_norm: Vector3 = get_face_normal(src_face_idx)
+	var dst_norm: Vector3 = get_face_normal(dst_face_idx)
+	if src_norm.length_squared() < 1e-10 or dst_norm.length_squared() < 1e-10:
+		return false
+
+	var src_axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(src_norm)
+	var dst_axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(dst_norm)
+	var p0_src: Vector3 = shared_edge.get("p0_src", Vector3.ZERO) as Vector3
+	var p1_src: Vector3 = shared_edge.get("p1_src", Vector3.ZERO) as Vector3
+	var p0_dst: Vector3 = shared_edge.get("p0_dst", Vector3.ZERO) as Vector3
+	var p1_dst: Vector3 = shared_edge.get("p1_dst", Vector3.ZERO) as Vector3
+
+	var src_e: Vector3 = p1_src - p0_src
+	var dst_e: Vector3 = p1_dst - p0_dst
+	var src_e2d: Vector2 = Vector2(src_e.dot(src_axes[0]), src_e.dot(src_axes[1]))
+	var dst_e2d: Vector2 = Vector2(dst_e.dot(dst_axes[0]), dst_e.dot(dst_axes[1]))
+	if src_e2d.length_squared() < 1e-8 or dst_e2d.length_squared() < 1e-8:
+		return false
+
+	var src_dict: Dictionary = faces[src_face_idx]
+	var src_scale: Vector2 = sanitize_uv_scale(
+		MolotokGeometryUtils.get_vec2(src_dict, "uv_scale", Vector2.ONE)
+	)
+	var src_offset: Vector2 = MolotokGeometryUtils.get_vec2(src_dict, "uv_offset", Vector2.ZERO)
+	var src_rot: float = MolotokGeometryUtils.get_float(src_dict, "uv_rotation", 0.0)
+
+	var src_e2d_rot: Vector2 = src_e2d.rotated(src_rot) if absf(src_rot) > 1e-6 else src_e2d
+	var dst_rot: float = wrapf(src_e2d_rot.angle() - dst_e2d.angle(), -PI, PI)
+	var dst_scale: Vector2 = src_scale
+
+	# Compensate compute_face_axes() handedness flips (e.g., crossing an arch crown)
+	# so UV progression continues forward instead of folding back over the shared edge.
+	var src_edge_mid: Vector3 = (p0_src + p1_src) * 0.5
+	var dst_edge_mid: Vector3 = (p0_dst + p1_dst) * 0.5
+	var src_out: Vector3 = src_edge_mid - get_face_center(src_face_idx)
+	var dst_in: Vector3 = get_face_center(dst_face_idx) - dst_edge_mid
+	var src_out_2d: Vector2 = Vector2(src_out.dot(src_axes[0]), src_out.dot(src_axes[1]))
+	var dst_in_2d: Vector2 = Vector2(dst_in.dot(dst_axes[0]), dst_in.dot(dst_axes[1]))
+	if absf(src_rot) > 1e-6:
+		src_out_2d = src_out_2d.rotated(src_rot)
+	if absf(dst_rot) > 1e-6:
+		dst_in_2d = dst_in_2d.rotated(dst_rot)
+	var src_prog: Vector2 = src_out_2d * src_scale
+	var dst_prog: Vector2 = dst_in_2d * dst_scale
+	if along_u and absf(src_e2d_rot.x) <= absf(src_e2d_rot.y) * 0.25:
+		if src_prog.x * dst_prog.x < 0.0:
+			dst_scale.x = -dst_scale.x
+	elif not along_u and absf(src_e2d_rot.y) <= absf(src_e2d_rot.x) * 0.25:
+		if src_prog.y * dst_prog.y < 0.0:
+			dst_scale.y = -dst_scale.y
+
+	var src_p0_2d: Vector2 = Vector2(p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1]))
+	if absf(src_rot) > 1e-6:
+		src_p0_2d = src_p0_2d.rotated(src_rot)
+	var src_uv_0: Vector2 = src_p0_2d * src_scale + src_offset
+
+	var dst_p0_2d: Vector2 = Vector2(p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1]))
+	if absf(dst_rot) > 1e-6:
+		dst_p0_2d = dst_p0_2d.rotated(dst_rot)
+	var dst_offset: Vector2 = src_uv_0 - dst_p0_2d * dst_scale
+
+	var dst_dict: Dictionary = faces[dst_face_idx].duplicate(true)
+	dst_dict["uv_scale"] = dst_scale
+	dst_dict["uv_offset"] = dst_offset
+	dst_dict["uv_rotation"] = dst_rot
+	faces[dst_face_idx] = dst_dict
+	return true
 
 
 ## Copies material and UVs from [param src_brush] face [param src_face_idx] to [param dst_face_idx].
@@ -404,16 +653,12 @@ func copy_face_uv(
 					src_e2d.rotated(src_rot) if absf(src_rot) > 1e-6 else src_e2d
 				)
 				var dst_rot: float = wrapf(src_e2d_rot.angle() - dst_e2d.angle(), -PI, PI)
-				var src_p0_2d: Vector2 = Vector2(
-					p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1])
-				)
+				var src_p0_2d: Vector2 = Vector2(p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1]))
 				if absf(src_rot) > 1e-6:
 					src_p0_2d = src_p0_2d.rotated(src_rot)
 				var src_uv_0: Vector2 = src_p0_2d * src_scale + src_offset
 
-				var dst_p0_2d: Vector2 = Vector2(
-					p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1])
-				)
+				var dst_p0_2d: Vector2 = Vector2(p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1]))
 				if absf(dst_rot) > 1e-6:
 					dst_p0_2d = dst_p0_2d.rotated(dst_rot)
 				var dst_offset: Vector2 = src_uv_0 - dst_p0_2d * src_scale
@@ -1468,7 +1713,11 @@ func _rebuild_convex_collisions(
 ) -> void:
 	var shapes: Array[Shape3D] = []
 	var has_all_faces_solid: bool = solid_face_indices.size() == faces.size()
-	if not solid_face_indices.is_empty() and is_instance_valid(mesh) and mesh.get_surface_count() > 0:
+	if (
+		not solid_face_indices.is_empty()
+		and is_instance_valid(mesh)
+		and mesh.get_surface_count() > 0
+	):
 		if not has_all_faces_solid:
 			shapes = _build_per_face_slab_shapes(solid_face_indices)
 		elif _is_inward_hollow_shell() or _is_zero_thickness_sheet():
@@ -1937,6 +2186,8 @@ func _find_shared_face_edge(
 			"p1_dst": matched_dst[1],
 		}
 	return {"found": false}
+
+
 ## Returns true if a 2D polygon loop is strictly convex with consistent turn sign.
 func _is_polygon_convex_2d(pts: PackedVector2Array) -> bool:
 	var count: int = pts.size()

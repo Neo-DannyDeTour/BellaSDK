@@ -9,6 +9,11 @@ signal mode_changed(mode: int)
 ## Emitted when the active brush face material changes via picker or Shift+RMB eyedropper.
 signal active_material_changed(material: Material)
 
+## Emitted when the active selected face or its UV transform changes for dock UI sync.
+signal active_face_uv_changed(
+	uv_scale: Vector2, uv_offset: Vector2, uv_rotation_deg: float, has_selection: bool
+)
+
 ## Emitted when the user picks a new work plane in PICK_WORK_PLANE mode.
 signal work_plane_picked(work_plane: Transform3D)
 
@@ -345,7 +350,139 @@ func apply_active_material_to_selected_faces(undo_redo: EditorUndoRedoManager = 
 ## Resets selected faces on [_selected_poly_brush] to grid-aligned planar UVs via UndoRedo.
 func align_selected_faces_uv(undo_redo: EditorUndoRedoManager = null) -> bool:
 	var fn: Callable = func(b: MolotokBrush, i: int) -> bool: return b.align_face_uv_to_grid(i)
-	return _apply_selected_faces_edit("Molotok Align Face UV", fn, undo_redo)
+	var ok: bool = _apply_selected_faces_edit("Molotok Align Face UV", fn, undo_redo)
+	if ok:
+		_emit_active_face_uv()
+	return ok
+
+
+## Returns active selected face UV transform dict with valid flag, or defaults if none selected.
+func get_active_face_uv() -> Dictionary:
+	if (
+		is_instance_valid(_selected_poly_brush)
+		and _selected_face_idx >= 0
+		and _selected_face_idx < _selected_poly_brush.faces.size()
+	):
+		var uv_data: Dictionary = _selected_poly_brush.get_face_uv(_selected_face_idx)
+		if not uv_data.is_empty():
+			uv_data["valid"] = true
+			return uv_data
+	return {
+		"valid": false,
+		"uv_scale": Vector2.ONE,
+		"uv_offset": Vector2.ZERO,
+		"uv_rotation": 0.0,
+	}
+
+
+## Sets UV scale, offset, and rotation (degrees) on all selected faces in one UndoRedo action.
+func set_selected_faces_uv(
+	uv_scale: Vector2,
+	uv_offset: Vector2,
+	uv_rotation_deg: float,
+	undo_redo: EditorUndoRedoManager = null,
+) -> bool:
+	var safe_scale: Vector2 = MolotokBrush.sanitize_uv_scale(uv_scale)
+	var rot_rad: float = deg_to_rad(uv_rotation_deg)
+	var fn: Callable = func(b: MolotokBrush, i: int) -> bool:
+		return b.set_face_uv(i, safe_scale, uv_offset, rot_rad)
+	var ok: bool = _apply_selected_faces_edit("Molotok Edit Face UV", fn, undo_redo)
+	if ok:
+		_emit_active_face_uv()
+	return ok
+
+
+## Shifts UV offset on selected faces by [param direction] * [_grid_step] in one UndoRedo action.
+func shift_selected_faces_uv(direction: Vector2, undo_redo: EditorUndoRedoManager = null) -> bool:
+	var delta: Vector2 = direction * _grid_step
+	if delta.length_squared() < 1e-12:
+		return false
+	var fn: Callable = func(b: MolotokBrush, i: int) -> bool:
+		var uv_data: Dictionary = b.get_face_uv(i)
+		if uv_data.is_empty():
+			return false
+		var cur_scale: Vector2 = uv_data["uv_scale"] as Vector2
+		var cur_offset: Vector2 = uv_data["uv_offset"] as Vector2
+		var cur_rot: float = float(uv_data["uv_rotation"])
+		return b.set_face_uv(i, cur_scale, cur_offset + delta, cur_rot)
+	var ok: bool = _apply_selected_faces_edit("Molotok Shift Face UV", fn, undo_redo)
+	if ok:
+		_emit_active_face_uv()
+	return ok
+
+
+## Rotates UV rotation on all selected faces by [param delta_deg] degrees in one UndoRedo action.
+func rotate_selected_faces_uv(delta_deg: float, undo_redo: EditorUndoRedoManager = null) -> bool:
+	if absf(delta_deg) < 1e-6:
+		return false
+	var delta_rad: float = deg_to_rad(delta_deg)
+	var fn: Callable = func(b: MolotokBrush, i: int) -> bool:
+		var uv_data: Dictionary = b.get_face_uv(i)
+		if uv_data.is_empty():
+			return false
+		var cur_scale: Vector2 = uv_data["uv_scale"] as Vector2
+		var cur_offset: Vector2 = uv_data["uv_offset"] as Vector2
+		var cur_rot: float = wrapf(float(uv_data["uv_rotation"]) + delta_rad, -PI, PI)
+		return b.set_face_uv(i, cur_scale, cur_offset, cur_rot)
+	var ok: bool = _apply_selected_faces_edit("Molotok Rotate Face UV", fn, undo_redo)
+	if ok:
+		_emit_active_face_uv()
+	return ok
+
+
+## Fits textures cleanly across [0, 1] on all selected faces in one UndoRedo action.
+func fit_selected_faces_uv(undo_redo: EditorUndoRedoManager = null) -> bool:
+	var fn: Callable = func(b: MolotokBrush, i: int) -> bool: return b.fit_face_uv(i)
+	var ok: bool = _apply_selected_faces_edit("Molotok Fit Face UV", fn, undo_redo)
+	if ok:
+		_emit_active_face_uv()
+	return ok
+
+
+## Runs World Space UV Peel across connected selected faces in one UndoRedo action.
+func peel_selected_faces_uv(along_u: bool = true, undo_redo: EditorUndoRedoManager = null) -> bool:
+	var b: MolotokBrush = _selected_poly_brush
+	if not is_instance_valid(b) or b.faces.is_empty():
+		return false
+	var target_faces: Array[int] = []
+	for f_idx: int in _selected_faces:
+		if f_idx >= 0 and f_idx < b.faces.size() and not target_faces.has(f_idx):
+			target_faces.append(f_idx)
+	if target_faces.is_empty() and _selected_face_idx >= 0 and _selected_face_idx < b.faces.size():
+		target_faces.append(_selected_face_idx)
+	if target_faces.size() < 2:
+		return false
+
+	var anchor_idx: int = (
+		_selected_face_idx if target_faces.has(_selected_face_idx) else target_faces[0]
+	)
+	var old_v: PackedVector3Array = b.vertices.duplicate()
+	var old_f: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(b.faces)
+	if not b.peel_faces_uv(target_faces, anchor_idx, along_u):
+		return false
+	var title: String = "Molotok UV Peel U" if along_u else "Molotok UV Peel V"
+	_commit_poly_undo_redo(
+		b,
+		old_v,
+		old_f,
+		b.vertices.duplicate(),
+		MolotokGeometryUtils.clone_dict_array(b.faces),
+		title,
+		undo_redo,
+	)
+	_refresh_overlay_if_active()
+	_emit_active_face_uv()
+	return true
+
+
+## Emits [signal active_face_uv_changed] with the active selected face's UV transform.
+func _emit_active_face_uv() -> void:
+	var uv_data: Dictionary = get_active_face_uv()
+	var has_sel: bool = bool(uv_data.get("valid", false))
+	var uv_scale: Vector2 = uv_data.get("uv_scale", Vector2.ONE) as Vector2
+	var uv_offset: Vector2 = uv_data.get("uv_offset", Vector2.ZERO) as Vector2
+	var uv_rot_deg: float = rad_to_deg(float(uv_data.get("uv_rotation", 0.0)))
+	active_face_uv_changed.emit(uv_scale, uv_offset, uv_rot_deg, has_sel)
 
 
 ## Samples face [param face_idx]'s material into [_active_material] and emits change signal.
@@ -504,6 +641,7 @@ func select_face(face_idx: int, additive: bool = false) -> void:
 	_selected_face_idx = (
 		_selected_faces[_selected_faces.size() - 1] if not _selected_faces.is_empty() else -1
 	)
+	_emit_active_face_uv()
 
 
 ## Clears all vertex, edge, and face sub-object selections.
@@ -514,6 +652,7 @@ func clear_subobject_selection() -> void:
 	_selected_edges.clear()
 	_selected_face_idx = -1
 	_selected_faces.clear()
+	_emit_active_face_uv()
 
 
 ## Synchronizes active brush target with Godot's [EditorSelection].
@@ -948,6 +1087,7 @@ func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> boo
 			)
 			_selected_face_idx = -1
 			_selected_faces.clear()
+			_emit_active_face_uv()
 			return true
 
 	return false
@@ -1019,6 +1159,8 @@ func thicken_selected_faces(
 	)
 	if delete_backfaces or _selected_face_idx >= _selected_poly_brush.faces.size():
 		_selected_face_idx = -1
+		_selected_faces.clear()
+	_emit_active_face_uv()
 	_refresh_overlay_if_active()
 	return true
 
@@ -1691,6 +1833,8 @@ func _begin_cut_drag(
 	_cut_end_uv = start_uv
 	_selected_poly_brush = brush
 	_selected_face_idx = f_idx
+	_selected_faces = [f_idx]
+	_emit_active_face_uv()
 	if is_instance_valid(selection):
 		selection.clear()
 		selection.add_node(brush)
@@ -1747,6 +1891,8 @@ func _finish_cut_drag(selection: EditorSelection, undo_redo: EditorUndoRedoManag
 	)
 	_selected_poly_brush = poly_brush
 	_selected_face_idx = inner_idx
+	_selected_faces = [inner_idx]
+	_emit_active_face_uv()
 	if is_instance_valid(selection):
 		selection.clear()
 		selection.add_node(poly_brush)
