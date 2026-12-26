@@ -87,6 +87,21 @@ signal tool_material_preset_requested(material: Material)
 ## Emitted when the user clicks Align UV in the contextual Face options bar.
 signal align_uv_requested
 
+## Emitted when the user edits UV Scale, UV Offset, or UV Rotation (degrees) in the Face bar.
+signal face_uv_changed(uv_scale: Vector2, uv_offset: Vector2, uv_rotation_deg: float)
+
+## Emitted when the user clicks a grid-stepped UV shift nudge button (-U, +U, -V, +V).
+signal uv_shift_requested(direction: Vector2)
+
+## Emitted when the user clicks a UV rotation step button (e.g., +90 degrees).
+signal uv_rotate_step_requested(delta_deg: float)
+
+## Emitted when the user clicks Fit UV in the contextual Face options bar.
+signal fit_uv_requested
+
+## Emitted when the user clicks Peel U or Peel V in the contextual Face options bar.
+signal peel_uv_requested(along_u: bool)
+
 ## Emitted when the user clicks Save Prefab in the dock toolbar.
 signal save_prefab_requested
 
@@ -162,13 +177,26 @@ var _subdivide_edge_btn: Button = null
 var _dissolve_edge_btn: Button = null
 var _loop_cut_btn: Button = null
 var _bridge_edges_btn: Button = null
-var _face_opts_box: HBoxContainer = null
+var _face_opts_box: HFlowContainer = null
 var _delete_face_btn: Button = null
 var _apply_material_btn: Button = null
 var _nodraw_preset_btn: Button = null
 var _shadow_blocker_preset_btn: Button = null
 var _player_clip_preset_btn: Button = null
 var _align_uv_btn: Button = null
+var _uv_scale_x_spin: SpinBox = null
+var _uv_scale_y_spin: SpinBox = null
+var _uv_offset_x_spin: SpinBox = null
+var _uv_offset_y_spin: SpinBox = null
+var _uv_shift_left_btn: Button = null
+var _uv_shift_right_btn: Button = null
+var _uv_shift_down_btn: Button = null
+var _uv_shift_up_btn: Button = null
+var _uv_rot_spin: SpinBox = null
+var _uv_rot_90_btn: Button = null
+var _fit_uv_btn: Button = null
+var _peel_uv_u_btn: Button = null
+var _peel_uv_v_btn: Button = null
 var _detach_faces_btn: Button = null
 var _flip_normals_btn: Button = null
 var _quick_thicken_btn: Button = null
@@ -196,6 +224,7 @@ var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
 var _texture_lock_checked: bool = false
 var _show_tool_faces_checked: bool = true
 var _updating_material_ui: bool = false
+var _updating_uv_ui: bool = false
 
 
 ## Builds toolbar controls, contextual tool bar, asset list, and defers catalog scan if hidden.
@@ -290,6 +319,22 @@ func set_arch_values_ui(arch_height: float, arch_steps: int) -> void:
 		_arch_height_spin.set_value_no_signal(clampf(arch_height, 0.0, 4.0))
 	if is_instance_valid(_arch_steps_spin):
 		_arch_steps_spin.set_value_no_signal(float(clampi(arch_steps, 2, 32)))
+
+
+## Syncs the Face options bar UV inputs without triggering change signals or mesh rebuilds.
+func set_face_uv_ui(uv_scale: Vector2, uv_offset: Vector2, uv_rotation_deg: float) -> void:
+	_updating_uv_ui = true
+	if is_instance_valid(_uv_scale_x_spin):
+		_uv_scale_x_spin.set_value_no_signal(uv_scale.x)
+	if is_instance_valid(_uv_scale_y_spin):
+		_uv_scale_y_spin.set_value_no_signal(uv_scale.y)
+	if is_instance_valid(_uv_offset_x_spin):
+		_uv_offset_x_spin.set_value_no_signal(uv_offset.x)
+	if is_instance_valid(_uv_offset_y_spin):
+		_uv_offset_y_spin.set_value_no_signal(uv_offset.y)
+	if is_instance_valid(_uv_rot_spin):
+		_uv_rot_spin.set_value_no_signal(uv_rotation_deg)
+	_updating_uv_ui = false
 
 
 ## Updates toolbar button tooltips using live shortcut labels from [param shortcuts].
@@ -816,7 +861,8 @@ func _build_contextual_tool_bar() -> void:
 	_bridge_edges_btn.pressed.connect(_on_bridge_edges_pressed)
 	_edge_opts_box.add_child(_bridge_edges_btn)
 
-	_face_opts_box = HBoxContainer.new()
+	_face_opts_box = HFlowContainer.new()
+	_face_opts_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_face_opts_box.visible = false
 	container.add_child(_face_opts_box)
 
@@ -861,6 +907,117 @@ func _build_contextual_tool_bar() -> void:
 	_align_uv_btn.tooltip_text = "Reset Selected Face UVs to Grid Alignment"
 	_align_uv_btn.pressed.connect(_on_align_uv_pressed)
 	_face_opts_box.add_child(_align_uv_btn)
+
+	_fit_uv_btn = Button.new()
+	_fit_uv_btn.text = "Fit UV"
+	_fit_uv_btn.tooltip_text = "Fit Texture Cleanly Across [0, 1] on Selected Face(s)"
+	_fit_uv_btn.pressed.connect(_on_fit_uv_pressed)
+	_face_opts_box.add_child(_fit_uv_btn)
+
+	_peel_uv_u_btn = Button.new()
+	_peel_uv_u_btn.text = "Peel U"
+	_peel_uv_u_btn.tooltip_text = "World Space UV Peel Connected Faces Along U Axis"
+	_peel_uv_u_btn.pressed.connect(_on_peel_uv_u_pressed)
+	_face_opts_box.add_child(_peel_uv_u_btn)
+
+	_peel_uv_v_btn = Button.new()
+	_peel_uv_v_btn.text = "Peel V"
+	_peel_uv_v_btn.tooltip_text = "World Space UV Peel Connected Faces Along V Axis"
+	_peel_uv_v_btn.pressed.connect(_on_peel_uv_v_pressed)
+	_face_opts_box.add_child(_peel_uv_v_btn)
+
+	var uv_scale_lbl: Label = Label.new()
+	uv_scale_lbl.text = "UV Scale:"
+	_face_opts_box.add_child(uv_scale_lbl)
+
+	_uv_scale_x_spin = SpinBox.new()
+	_uv_scale_x_spin.min_value = -100.0
+	_uv_scale_x_spin.max_value = 100.0
+	_uv_scale_x_spin.step = 0.05
+	_uv_scale_x_spin.value = 1.0
+	_uv_scale_x_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_uv_scale_x_spin.tooltip_text = "Face UV Scale X"
+	_uv_scale_x_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_scale_x_spin)
+
+	_uv_scale_y_spin = SpinBox.new()
+	_uv_scale_y_spin.min_value = -100.0
+	_uv_scale_y_spin.max_value = 100.0
+	_uv_scale_y_spin.step = 0.05
+	_uv_scale_y_spin.value = 1.0
+	_uv_scale_y_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_uv_scale_y_spin.tooltip_text = "Face UV Scale Y"
+	_uv_scale_y_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_scale_y_spin)
+
+	var uv_off_lbl: Label = Label.new()
+	uv_off_lbl.text = "Offset:"
+	_face_opts_box.add_child(uv_off_lbl)
+
+	_uv_offset_x_spin = SpinBox.new()
+	_uv_offset_x_spin.min_value = -1000.0
+	_uv_offset_x_spin.max_value = 1000.0
+	_uv_offset_x_spin.step = 0.05
+	_uv_offset_x_spin.value = 0.0
+	_uv_offset_x_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_uv_offset_x_spin.tooltip_text = "Face UV Offset U"
+	_uv_offset_x_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_offset_x_spin)
+
+	_uv_offset_y_spin = SpinBox.new()
+	_uv_offset_y_spin.min_value = -1000.0
+	_uv_offset_y_spin.max_value = 1000.0
+	_uv_offset_y_spin.step = 0.05
+	_uv_offset_y_spin.value = 0.0
+	_uv_offset_y_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_uv_offset_y_spin.tooltip_text = "Face UV Offset V"
+	_uv_offset_y_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_offset_y_spin)
+
+	_uv_shift_left_btn = Button.new()
+	_uv_shift_left_btn.text = "-U"
+	_uv_shift_left_btn.tooltip_text = "Shift UV Offset -U by Grid Step"
+	_uv_shift_left_btn.pressed.connect(_on_uv_shift_left_pressed)
+	_face_opts_box.add_child(_uv_shift_left_btn)
+
+	_uv_shift_right_btn = Button.new()
+	_uv_shift_right_btn.text = "+U"
+	_uv_shift_right_btn.tooltip_text = "Shift UV Offset +U by Grid Step"
+	_uv_shift_right_btn.pressed.connect(_on_uv_shift_right_pressed)
+	_face_opts_box.add_child(_uv_shift_right_btn)
+
+	_uv_shift_down_btn = Button.new()
+	_uv_shift_down_btn.text = "-V"
+	_uv_shift_down_btn.tooltip_text = "Shift UV Offset -V by Grid Step"
+	_uv_shift_down_btn.pressed.connect(_on_uv_shift_down_pressed)
+	_face_opts_box.add_child(_uv_shift_down_btn)
+
+	_uv_shift_up_btn = Button.new()
+	_uv_shift_up_btn.text = "+V"
+	_uv_shift_up_btn.tooltip_text = "Shift UV Offset +V by Grid Step"
+	_uv_shift_up_btn.pressed.connect(_on_uv_shift_up_pressed)
+	_face_opts_box.add_child(_uv_shift_up_btn)
+
+	var uv_rot_lbl: Label = Label.new()
+	uv_rot_lbl.text = "Rot:"
+	_face_opts_box.add_child(uv_rot_lbl)
+
+	_uv_rot_spin = SpinBox.new()
+	_uv_rot_spin.min_value = -360.0
+	_uv_rot_spin.max_value = 360.0
+	_uv_rot_spin.step = 15.0
+	_uv_rot_spin.value = 0.0
+	_uv_rot_spin.suffix = "°"
+	_uv_rot_spin.custom_minimum_size = Vector2(72.0, 0.0)
+	_uv_rot_spin.tooltip_text = "Face UV Rotation (Degrees)"
+	_uv_rot_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_rot_spin)
+
+	_uv_rot_90_btn = Button.new()
+	_uv_rot_90_btn.text = "+90°"
+	_uv_rot_90_btn.tooltip_text = "Rotate Selected Face UVs by +90 Degrees"
+	_uv_rot_90_btn.pressed.connect(_on_uv_rot_90_pressed)
+	_face_opts_box.add_child(_uv_rot_90_btn)
 
 	_detach_faces_btn = Button.new()
 	_detach_faces_btn.text = "Detach Faces"
@@ -1333,6 +1490,58 @@ func _emit_tool_material_preset(mat: Material) -> void:
 
 func _on_align_uv_pressed() -> void:
 	align_uv_requested.emit()
+
+
+func _on_uv_spin_changed(_value: float) -> void:
+	if _updating_uv_ui:
+		return
+	var sx: float = float(_uv_scale_x_spin.value) if is_instance_valid(_uv_scale_x_spin) else 1.0
+	var sy: float = float(_uv_scale_y_spin.value) if is_instance_valid(_uv_scale_y_spin) else 1.0
+	var safe_scale: Vector2 = MolotokBrush.sanitize_uv_scale(Vector2(sx, sy))
+	if safe_scale.x != sx and is_instance_valid(_uv_scale_x_spin):
+		_updating_uv_ui = true
+		_uv_scale_x_spin.set_value_no_signal(safe_scale.x)
+		_updating_uv_ui = false
+	if safe_scale.y != sy and is_instance_valid(_uv_scale_y_spin):
+		_updating_uv_ui = true
+		_uv_scale_y_spin.set_value_no_signal(safe_scale.y)
+		_updating_uv_ui = false
+	var ox: float = float(_uv_offset_x_spin.value) if is_instance_valid(_uv_offset_x_spin) else 0.0
+	var oy: float = float(_uv_offset_y_spin.value) if is_instance_valid(_uv_offset_y_spin) else 0.0
+	var rot_deg: float = float(_uv_rot_spin.value) if is_instance_valid(_uv_rot_spin) else 0.0
+	face_uv_changed.emit(safe_scale, Vector2(ox, oy), rot_deg)
+
+
+func _on_uv_shift_left_pressed() -> void:
+	uv_shift_requested.emit(Vector2(-1.0, 0.0))
+
+
+func _on_uv_shift_right_pressed() -> void:
+	uv_shift_requested.emit(Vector2(1.0, 0.0))
+
+
+func _on_uv_shift_down_pressed() -> void:
+	uv_shift_requested.emit(Vector2(0.0, -1.0))
+
+
+func _on_uv_shift_up_pressed() -> void:
+	uv_shift_requested.emit(Vector2(0.0, 1.0))
+
+
+func _on_uv_rot_90_pressed() -> void:
+	uv_rotate_step_requested.emit(90.0)
+
+
+func _on_fit_uv_pressed() -> void:
+	fit_uv_requested.emit()
+
+
+func _on_peel_uv_u_pressed() -> void:
+	peel_uv_requested.emit(true)
+
+
+func _on_peel_uv_v_pressed() -> void:
+	peel_uv_requested.emit(false)
 
 
 func _on_save_prefab_pressed() -> void:
