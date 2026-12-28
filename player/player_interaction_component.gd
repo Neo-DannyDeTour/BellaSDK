@@ -26,6 +26,21 @@ const CLAW_ATTACK_DAMAGE: int = 100
 ## Candidate groups queried when scanning for wolf claw targets.
 const CLAW_TARGET_GROUPS: Array[StringName] = [&"enemy", &"enemies"]
 
+## Interval in seconds between full wolf claw target scans (20 Hz).
+const CLAW_SCAN_INTERVAL: float = 0.05
+
+## Maximum number of line-of-sight raycasts executed per wolf claw scan.
+const MAX_CLAW_RAYCASTS: int = 4
+
+## Padding in meters added to claw attack range for coarse position pre-filtering.
+const CLAW_COARSE_RANGE_PADDING: float = 2.0
+
+## Squared coarse pre-filter radius in meters before faction and AABB lookups.
+const CLAW_COARSE_RANGE_SQ: float = (
+	(CLAW_ATTACK_RANGE + CLAW_COARSE_RANGE_PADDING)
+	* (CLAW_ATTACK_RANGE + CLAW_COARSE_RANGE_PADDING)
+)
+
 ## Optional capability hook queried on held items before allowing mid-air drops.
 const METHOD_CAN_DROP: StringName = &"can_drop"
 
@@ -101,6 +116,39 @@ var _claw_lunge_tween: Tween = null
 ## Reusable RID exclusion array for wolf claw line-of-sight raycasts.
 var _claw_exclude_rids: Array[RID] = []
 
+## Elapsed time accumulator throttling full wolf claw target scans.
+var _claw_scan_timer: float = CLAW_SCAN_INTERVAL
+
+## Tracks whether a locked wolf claw target was last emitted to the HUD.
+var _has_emitted_claw_target: bool = false
+
+## Last world center coordinate emitted via Events.claw_target_updated.
+var _last_claw_target_pos: Vector3 = Vector3.ZERO
+
+## Reusable per-scan instance-ID dictionary deduplicating enemies across groups.
+var _claw_seen_ids: Dictionary = {}
+
+## Preallocated candidate node buffer ranked before claw line-of-sight raycasts.
+var _claw_candidate_nodes: Array[Node3D] = []
+
+## Preallocated candidate center positions aligned with _claw_candidate_nodes.
+var _claw_candidate_centers: Array[Vector3] = []
+
+## Preallocated candidate scores aligned with _claw_candidate_nodes.
+var _claw_candidate_scores: PackedFloat32Array = PackedFloat32Array()
+
+## Number of line-of-sight raycasts executed during the most recent claw scan.
+var _last_claw_scan_raycast_count: int = 0
+
+## Number of unique candidate nodes evaluated during the most recent claw scan.
+var _last_claw_scan_evaluated_count: int = 0
+
+## Cumulative count of full wolf claw target scans executed.
+var _total_claw_scan_count: int = 0
+
+## Cumulative count of wolf claw line-of-sight raycasts executed.
+var _total_claw_raycast_count: int = 0
+
 ## Reusable transition payload dictionary for claw lunge air state transition.
 var _claw_transition_msg: Dictionary = {&"jump": true}
 
@@ -164,7 +212,7 @@ func process_interaction(delta: float) -> void:
 		_process_terminal_mode_interaction()
 		return
 
-	_process_wolf_claw_targeting()
+	_process_wolf_claw_targeting(delta)
 
 	if is_instance_valid(held_item):
 		var is_throw_triggered: bool = (
@@ -289,6 +337,7 @@ func process_interaction(delta: float) -> void:
 
 ## Routes interact and shoot inputs to the active terminal while suppressing combat actions.
 func _process_terminal_mode_interaction() -> void:
+	_claw_scan_timer = CLAW_SCAN_INTERVAL
 	_clear_claw_target()
 	_reload_hold_time = 0.0
 	_reload_hold_inspect_triggered = false
@@ -502,35 +551,78 @@ func _get_player_locomotion(target_player: CharacterBody3D) -> PlayerLocomotionC
 	return null
 
 
-## Scans nearby hostile entities in wolf mode and updates claw mark UI.
-func _process_wolf_claw_targeting() -> void:
+## Ensures preallocated wolf claw candidate buffers match MAX_CLAW_RAYCASTS.
+func _ensure_claw_candidate_buffers() -> void:
+	if _claw_candidate_nodes.size() != MAX_CLAW_RAYCASTS:
+		_claw_candidate_nodes.resize(MAX_CLAW_RAYCASTS)
+	if _claw_candidate_centers.size() != MAX_CLAW_RAYCASTS:
+		_claw_candidate_centers.resize(MAX_CLAW_RAYCASTS)
+	if _claw_candidate_scores.size() != MAX_CLAW_RAYCASTS:
+		_claw_candidate_scores.resize(MAX_CLAW_RAYCASTS)
+
+
+## Emits Events.claw_target_updated only when target availability or world position changes.
+func _emit_claw_target_update(is_available: bool, world_pos: Vector3) -> void:
+	var target_pos: Vector3 = world_pos if is_available else Vector3.ZERO
+	var state_changed: bool = is_available != _has_emitted_claw_target
+	var pos_changed: bool = is_available and not target_pos.is_equal_approx(_last_claw_target_pos)
+	if state_changed or pos_changed:
+		_has_emitted_claw_target = is_available
+		_last_claw_target_pos = target_pos
+		Events.claw_target_updated.emit(is_available, target_pos)
+
+
+## Checks whether an already-locked wolf claw target remains valid, visible, and alive.
+func _is_claw_target_still_valid(target: Node3D) -> bool:
+	if not is_instance_valid(target):
+		return false
+	if target.is_queued_for_deletion() or not target.is_inside_tree():
+		return false
+	if not target.visible or target.get(&"_is_dead") == true:
+		return false
+	return true
+
+
+## Scans nearby hostile entities in wolf mode at 20 Hz and updates claw mark UI.
+func _process_wolf_claw_targeting(delta: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(camera):
+		_claw_scan_timer = CLAW_SCAN_INTERVAL
 		_clear_claw_target()
 		return
 
 	var is_wolf: bool = player.get(&"is_wolf_mode") == true
 	if not is_wolf or _is_claw_lunging:
+		_claw_scan_timer = CLAW_SCAN_INTERVAL
 		_clear_claw_target()
 		return
 
-	var best_target: Node3D = _find_best_claw_target()
-	current_claw_target = best_target
+	_claw_scan_timer += delta
+	if _claw_scan_timer + 0.0001 >= CLAW_SCAN_INTERVAL:
+		_claw_scan_timer = 0.0
+		_total_claw_scan_count += 1
+		current_claw_target = _find_best_claw_target()
+	elif current_claw_target != null:
+		if not _is_claw_target_still_valid(current_claw_target):
+			_clear_claw_target()
+			return
+
 	if is_instance_valid(current_claw_target):
 		var center_pos: Vector3 = _get_target_center(current_claw_target)
-		Events.claw_target_updated.emit(true, center_pos)
+		_emit_claw_target_update(true, center_pos)
 	else:
-		Events.claw_target_updated.emit(false, Vector3.ZERO)
+		_emit_claw_target_update(false, Vector3.ZERO)
 
 
 ## Clears active wolf claw target and hides the HUD mark.
 func _clear_claw_target() -> void:
-	if current_claw_target != null:
-		current_claw_target = null
-		Events.claw_target_updated.emit(false, Vector3.ZERO)
+	current_claw_target = null
+	_emit_claw_target_update(false, Vector3.ZERO)
 
 
 ## Evaluates candidate enemies within proximity, view cone, and line of sight.
 func _find_best_claw_target() -> Node3D:
+	_last_claw_scan_raycast_count = 0
+	_last_claw_scan_evaluated_count = 0
 	if not is_inside_tree():
 		return null
 
@@ -538,21 +630,36 @@ func _find_best_claw_target() -> Node3D:
 	if not is_instance_valid(tree):
 		return null
 
+	_ensure_claw_candidate_buffers()
+	_claw_seen_ids.clear()
+
 	var player_pos: Vector3 = player.global_position
 	var cam_pos: Vector3 = camera.global_position
 	var cam_fwd: Vector3 = -camera.global_transform.basis.z.normalized()
 	var player_fc: FactionComponent = FactionComponent.get_faction_component(player)
-
-	var best_node: Node3D = null
-	var best_score: float = -1.0
+	var candidate_count: int = 0
 
 	for grp: StringName in CLAW_TARGET_GROUPS:
 		var nodes: Array[Node] = tree.get_nodes_in_group(grp)
 		for raw_node: Node in nodes:
 			var candidate: Node3D = raw_node as Node3D
-			if not is_instance_valid(candidate) or not candidate.visible:
+			if (
+				not is_instance_valid(candidate)
+				or candidate.is_queued_for_deletion()
+				or not candidate.visible
+			):
 				continue
+
+			var candidate_id: int = candidate.get_instance_id()
+			if _claw_seen_ids.has(candidate_id):
+				continue
+			_claw_seen_ids[candidate_id] = true
+			_last_claw_scan_evaluated_count += 1
+
 			if candidate.get(&"_is_dead") == true:
+				continue
+
+			if player_pos.distance_squared_to(candidate.global_position) > CLAW_COARSE_RANGE_SQ:
 				continue
 
 			var target_fc: FactionComponent = FactionComponent.get_faction_component(candidate)
@@ -569,13 +676,37 @@ func _find_best_claw_target() -> Node3D:
 			if aim_dot < CLAW_AIM_DOT_THRESHOLD:
 				continue
 
-			if not _has_claw_line_of_sight(cam_pos, target_center, candidate):
-				continue
-
 			var score: float = aim_dot - (dist_sq / CLAW_ATTACK_RANGE_SQ) * 0.25
-			if score > best_score:
-				best_score = score
-				best_node = candidate
+			if (
+				candidate_count < MAX_CLAW_RAYCASTS
+				or score > _claw_candidate_scores[candidate_count - 1]
+			):
+				var insert_idx: int = candidate_count
+				if insert_idx >= MAX_CLAW_RAYCASTS:
+					insert_idx = MAX_CLAW_RAYCASTS - 1
+				else:
+					candidate_count += 1
+				while insert_idx > 0 and score > _claw_candidate_scores[insert_idx - 1]:
+					_claw_candidate_scores[insert_idx] = _claw_candidate_scores[insert_idx - 1]
+					_claw_candidate_nodes[insert_idx] = _claw_candidate_nodes[insert_idx - 1]
+					_claw_candidate_centers[insert_idx] = _claw_candidate_centers[insert_idx - 1]
+					insert_idx -= 1
+				_claw_candidate_scores[insert_idx] = score
+				_claw_candidate_nodes[insert_idx] = candidate
+				_claw_candidate_centers[insert_idx] = target_center
+
+	var best_node: Node3D = null
+	for idx: int in candidate_count:
+		_last_claw_scan_raycast_count += 1
+		_total_claw_raycast_count += 1
+		if _has_claw_line_of_sight(
+			cam_pos, _claw_candidate_centers[idx], _claw_candidate_nodes[idx]
+		):
+			best_node = _claw_candidate_nodes[idx]
+			break
+
+	for idx: int in candidate_count:
+		_claw_candidate_nodes[idx] = null
 
 	return best_node
 
@@ -632,7 +763,9 @@ func _execute_claw_lunge(target: Node3D) -> void:
 
 	print("InteractionComponent: Executing wolf claw lunge on ", target.name)
 	_is_claw_lunging = true
-	Events.claw_target_updated.emit(false, Vector3.ZERO)
+	_claw_scan_timer = CLAW_SCAN_INTERVAL
+	current_claw_target = null
+	_emit_claw_target_update(false, Vector3.ZERO)
 
 	var start_pos: Vector3 = player.global_position
 	var target_center: Vector3 = _get_target_center(target)
