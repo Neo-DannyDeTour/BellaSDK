@@ -42,6 +42,9 @@ jobs:
           fi
           echo "No tracked ignored files found."
 
+      - name: Verify Documentation Drift
+        run: python3 tools/scripts/check_docs_drift.py
+
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
