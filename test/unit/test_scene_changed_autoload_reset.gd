@@ -132,14 +132,14 @@ func test_loading_screen_early_free_during_await_leaves_zero_orphans() -> void:
 
 	# Start transition coroutine; it instantiates _pending_scene then suspends at first await.
 	loader._finalize_scene_transition()
-	var pending: Node = loader.get(&"_pending_scene") as Node
-	assert_true(is_instance_valid(pending), "Pending scene must be tracked before parenting.")
-	assert_false(pending.is_inside_tree(), "Pending scene must not be parented yet.")
+	var pending_scene: Node = loader.get(&"_pending_scene") as Node
+	assert_true(is_instance_valid(pending_scene), "Pending scene must be tracked before parenting.")
+	assert_false(pending_scene.is_inside_tree(), "Pending scene must not be parented yet.")
 
 	# Free LoadingScreen synchronously while suspended at await.
 	loader.free()
 	assert_false(
-		is_instance_valid(pending),
+		is_instance_valid(pending_scene),
 		"Pending scene must be freed immediately when LoadingScreen exits tree early."
 	)
 
