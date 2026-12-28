@@ -291,9 +291,9 @@ func _on_bound_tab_changed(_tab_index: int, tabs: TabContainer) -> void:
 		return
 
 	var vp: Viewport = tabs.get_viewport()
-	var owner: Control = vp.gui_get_focus_owner() if is_instance_valid(vp) else null
+	var focus_owner: Control = vp.gui_get_focus_owner() if is_instance_valid(vp) else null
 	var tab_bar: TabBar = tabs.get_tab_bar()
-	if is_instance_valid(owner) and (owner == tab_bar or owner == tabs):
+	if is_instance_valid(focus_owner) and (focus_owner == tab_bar or focus_owner == tabs):
 		return
 
 	var active_page: Control = tabs.get_current_tab_control()
@@ -301,12 +301,12 @@ func _on_bound_tab_changed(_tab_index: int, tabs: TabContainer) -> void:
 		return
 
 	var focus_is_lost_or_hidden: bool = (
-		not is_instance_valid(owner)
-		or not owner.is_visible_in_tree()
+		not is_instance_valid(focus_owner)
+		or not focus_owner.is_visible_in_tree()
 		or (
-			tabs.is_ancestor_of(owner)
-			and owner != active_page
-			and not active_page.is_ancestor_of(owner)
+			tabs.is_ancestor_of(focus_owner)
+			and focus_owner != active_page
+			and not active_page.is_ancestor_of(focus_owner)
 		)
 	)
 	if focus_is_lost_or_hidden:
@@ -465,10 +465,10 @@ func _is_text_input_focused() -> bool:
 	var vp: Viewport = get_viewport()
 	if not is_instance_valid(vp):
 		return false
-	var owner: Control = vp.gui_get_focus_owner()
-	if not is_instance_valid(owner) or not owner.is_visible_in_tree():
+	var focus_owner: Control = vp.gui_get_focus_owner()
+	if not is_instance_valid(focus_owner) or not focus_owner.is_visible_in_tree():
 		return false
-	return owner is LineEdit or owner is TextEdit
+	return focus_owner is LineEdit or focus_owner is TextEdit
 
 
 ## Returns true when [param event] is an intentional joypad button or axis input.
