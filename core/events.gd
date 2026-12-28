@@ -338,6 +338,10 @@ signal note_closed
 signal object_focused(text: String, caller: Node)
 
 @warning_ignore("unused_signal")
+## Emitted when a player stops focusing on a 3D interactable object.
+signal object_unfocused(caller: Node)
+
+@warning_ignore("unused_signal")
 ## Emitted to request a timed subtitle with speaker, text, and duration.
 signal subtitle_requested(speaker: String, text: String, duration: float)
 

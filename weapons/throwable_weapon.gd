@@ -376,6 +376,17 @@ func _on_interact_component_interacted(player_body: CharacterBody3D = null) -> v
 		equip_to_player(target_player)
 
 
+## Returns the localized HUD interaction prompt for this throwable pickup.
+func get_interaction_prompt() -> String:
+	var inv: Node = _find_inventory(null)
+	var existing: ThrowableWeapon = (
+		_find_matching_throwable(inv) if is_instance_valid(inv) else null
+	)
+	if is_instance_valid(existing) and existing.current_ammo >= existing.max_ammo:
+		return tr("Full (%d/%d)") % [existing.current_ammo, existing.max_ammo]
+	return tr("Grab")
+
+
 ## Updates prompt labels and hardware icons when crosshair focuses pickup.
 func _on_interact_focused() -> void:
 	print(weapon_tag, ": Focus gained.")
