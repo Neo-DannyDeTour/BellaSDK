@@ -459,7 +459,10 @@ func _manage_audio(is_moving: bool) -> void:
 
 	if is_moving and not valve_audio.playing:
 		print("Valve: Started playing turning audio.")
-		valve_audio.play()
+		if is_instance_valid(AudioManager):
+			AudioManager.play_player_with_caption(valve_audio)
+		else:
+			valve_audio.play()
 	elif not is_moving and valve_audio.playing:
 		print("Valve: Stopped turning audio.")
 		valve_audio.stop()

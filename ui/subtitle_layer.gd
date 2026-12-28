@@ -38,6 +38,21 @@ const CAPTION_ARROW_BACK: String = "v"
 ## Localization key used for live settings preview captions.
 const PREVIEW_CAPTION_KEY: String = "CC_PREVIEW_CAPTION"
 
+## Horizontal content padding inside each closed-caption row panel (left and right).
+const CAPTION_PANEL_PADDING_X: float = 12.0
+
+## Horizontal separation between directional arrow and text inside each closed-caption row.
+const CAPTION_ROW_SEPARATION: int = 8
+
+## Minimum width reserved for the directional arrow chevron inside each closed-caption row.
+const CAPTION_ARROW_MIN_WIDTH: float = 20.0
+
+## Fallback reference viewport width when [member caption_margin_container] is not yet laid out.
+const CAPTION_FALLBACK_VIEWPORT_WIDTH: float = 1280.0
+
+## Minimum allowed wrap width for closed-caption text labels.
+const CAPTION_MIN_TEXT_WRAP_WIDTH: float = 120.0
+
 
 ## Pre-allocated UI and state record for a single pooled closed-caption row.
 class CaptionSlot:
@@ -195,6 +210,9 @@ func _ready() -> void:
 
 ## Disconnects global [Events] listeners when leaving the scene tree.
 func _exit_tree() -> void:
+	if is_instance_valid(caption_margin_container):
+		if caption_margin_container.resized.is_connected(_update_caption_max_widths):
+			caption_margin_container.resized.disconnect(_update_caption_max_widths)
 	if not is_instance_valid(Events):
 		return
 	if Events.subtitle_requested.is_connected(show_subtitle):
@@ -683,6 +701,7 @@ func _on_subtitle_speaker_color_changed(color_key: String) -> void:
 	print("SubtitleLayer: Speaker tag color updated -> ", color_key)
 	active_speaker_color = color_key
 	_refresh_current_dialogue()
+	_apply_caption_styles()
 
 
 ## Toggles whether speaker names precede dialogue text.
@@ -742,8 +761,8 @@ func _init_caption_slots() -> void:
 		return
 
 	_caption_panel_style = StyleBoxFlat.new()
-	_caption_panel_style.content_margin_left = 12.0
-	_caption_panel_style.content_margin_right = 12.0
+	_caption_panel_style.content_margin_left = CAPTION_PANEL_PADDING_X
+	_caption_panel_style.content_margin_right = CAPTION_PANEL_PADDING_X
 	_caption_panel_style.content_margin_top = 6.0
 	_caption_panel_style.content_margin_bottom = 6.0
 	_caption_panel_style.corner_radius_top_left = 4
@@ -763,20 +782,21 @@ func _init_caption_slots() -> void:
 
 		var row: HBoxContainer = HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", CAPTION_ROW_SEPARATION)
 		panel.add_child(row)
 
 		var arrow_lbl: Label = Label.new()
 		arrow_lbl.name = "DirectionArrow"
 		arrow_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		arrow_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		arrow_lbl.custom_minimum_size = Vector2(20.0, 0.0)
+		arrow_lbl.custom_minimum_size = Vector2(CAPTION_ARROW_MIN_WIDTH, 0.0)
 		arrow_lbl.visible = false
 		row.add_child(arrow_lbl)
 
 		var text_lbl: Label = Label.new()
 		text_lbl.name = "CaptionText"
 		text_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_child(text_lbl)
 
 		caption_feed_vbox.add_child(panel)
@@ -784,6 +804,10 @@ func _init_caption_slots() -> void:
 		slot.arrow_label = arrow_lbl
 		slot.text_label = text_lbl
 		_caption_slots.append(slot)
+
+	if is_instance_valid(caption_margin_container):
+		if not caption_margin_container.resized.is_connected(_update_caption_max_widths):
+			caption_margin_container.resized.connect(_update_caption_max_widths)
 
 
 ## Displays or coalesces a closed caption entry in the stacked HUD feed.
@@ -931,6 +955,7 @@ func _deactivate_caption_slot(slot: CaptionSlot) -> void:
 		slot.arrow_label.text = ""
 	if is_instance_valid(slot.text_label):
 		slot.text_label.text = ""
+		slot.text_label.custom_minimum_size.x = 0.0
 
 
 ## Updates localized text and directional chevron for [param slot].
@@ -941,6 +966,7 @@ func _update_slot_visuals(slot: CaptionSlot, cam: Camera3D) -> void:
 	else:
 		slot.text_label.text = localized
 	_update_slot_arrow(slot, cam)
+	_update_slot_text_width(slot)
 
 
 ## Updates the directional arrow label on [param slot] from [param cam] orientation.
@@ -1009,6 +1035,77 @@ func _apply_caption_styles() -> void:
 				slot.arrow_label.add_theme_font_override("font", _active_font_override)
 			else:
 				slot.arrow_label.remove_theme_font_override("font")
+	_update_caption_max_widths()
+
+
+## Returns the available horizontal inner width of [member caption_margin_container].
+func _compute_caption_inner_width() -> float:
+	var margin_left: float = 340.0
+	var margin_right: float = 340.0
+	var container_width: float = 0.0
+	if is_instance_valid(caption_margin_container):
+		margin_left = float(caption_margin_container.get_theme_constant("margin_left"))
+		margin_right = float(caption_margin_container.get_theme_constant("margin_right"))
+		container_width = caption_margin_container.size.x
+	if container_width <= 0.0 and is_inside_tree():
+		var vp: Viewport = get_viewport()
+		if is_instance_valid(vp):
+			container_width = vp.get_visible_rect().size.x
+	if container_width <= 0.0:
+		container_width = CAPTION_FALLBACK_VIEWPORT_WIDTH
+	return maxf(CAPTION_MIN_TEXT_WRAP_WIDTH, container_width - margin_left - margin_right)
+
+
+## Computes the maximum allowed width for a closed-caption [Label] inside its row panel.
+func _compute_max_caption_text_width() -> float:
+	var inner_width: float = _compute_caption_inner_width()
+	var panel_padding: float = CAPTION_PANEL_PADDING_X * 2.0
+	if _caption_panel_style != null:
+		panel_padding = (
+			_caption_panel_style.content_margin_left + _caption_panel_style.content_margin_right
+		)
+	var arrow_width: float = CAPTION_ARROW_MIN_WIDTH
+	var size_int: int = maxi(12, int(roundf(active_font_size * 0.85)))
+	var font: Font = _active_font_override
+	if not is_instance_valid(font) and not _caption_slots.is_empty():
+		var sample_lbl: Label = _caption_slots[0].arrow_label
+		if is_instance_valid(sample_lbl):
+			font = sample_lbl.get_theme_font("font")
+	if is_instance_valid(font):
+		var glyph_width: float = maxf(
+			font.get_string_size(CAPTION_ARROW_RIGHT, HORIZONTAL_ALIGNMENT_LEFT, -1, size_int).x,
+			font.get_string_size(CAPTION_ARROW_FRONT, HORIZONTAL_ALIGNMENT_LEFT, -1, size_int).x
+		)
+		arrow_width = maxf(arrow_width, ceilf(glyph_width))
+	var reserved: float = panel_padding + float(CAPTION_ROW_SEPARATION) + arrow_width
+	return maxf(CAPTION_MIN_TEXT_WRAP_WIDTH, inner_width - reserved)
+
+
+## Constrains [param slot]'s caption label width so short rows stay compact and long rows wrap.
+func _update_slot_text_width(slot: CaptionSlot) -> void:
+	if slot == null or not is_instance_valid(slot.text_label):
+		return
+	var text_lbl: Label = slot.text_label
+	var max_text_width: float = _compute_max_caption_text_width()
+	if text_lbl.text.is_empty():
+		text_lbl.custom_minimum_size.x = 0.0
+		return
+	var font: Font = text_lbl.get_theme_font("font")
+	var font_size: int = text_lbl.get_theme_font_size("font_size")
+	if is_instance_valid(font) and font_size > 0:
+		var natural_width: float = (
+			font.get_string_size(text_lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		)
+		text_lbl.custom_minimum_size.x = minf(ceilf(natural_width) + 2.0, max_text_width)
+	else:
+		text_lbl.custom_minimum_size.x = max_text_width
+
+
+## Recomputes caption text wrap widths for all active slots (e.g. on font or viewport resize).
+func _update_caption_max_widths() -> void:
+	for slot: CaptionSlot in _caption_slots:
+		if slot.active:
+			_update_slot_text_width(slot)
 
 
 ## Updates shared closed-caption backing panel color and alpha.
