@@ -176,7 +176,6 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
                 "test/unit",
                 "addons/molotok",
                 "addons/detour_event_sequencer",
-                "addons/hammerforge",
                 "addons/gut",
             ]:
                 (root / rel).mkdir(parents=True)
@@ -219,11 +218,11 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
                 "## Sequence step.\nclass_name EventStep\nextends Resource\n",
                 encoding="utf-8",
             )
-            (root / "addons" / "hammerforge" / "hf_editor_tool.gd").write_text(
+            (root / "addons" / "molotok" / "hf_editor_tool.gd").write_text(
                 "## Base tool.\nclass_name HFEditorTool\nextends RefCounted\n",
                 encoding="utf-8",
             )
-            (root / "addons" / "hammerforge" / "sub_tool.gd").write_text(
+            (root / "addons" / "molotok" / "sub_tool.gd").write_text(
                 '## Child tool.\nclass_name HFSubTool\nextends "hf_editor_tool.gd"\n',
                 encoding="utf-8",
             )
@@ -290,7 +289,6 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             self.assertIn("  - Autoload Singletons:", mkdocs_yml)
             self.assertIn("  - Addons:", mkdocs_yml)
             self.assertIn("      - Molotok:", mkdocs_yml)
-            self.assertIn("      - HammerForge:", mkdocs_yml)
             self.assertIn("      - Detour Event Sequencer:", mkdocs_yml)
             self.assertNotIn("TestHealthUnit", mkdocs_yml)
             self.assertNotIn("GutTest", mkdocs_yml)
@@ -401,7 +399,7 @@ class TestRepositoryIntegration(unittest.TestCase):
             # Zero test/ classes
             self.assertFalse(any(c.script_rel_path.startswith("test/") for c in class_docs))
 
-            # All three first-party addons included
+            # All allowlisted first-party addons included
             addon_groups = {
                 c.category.split(":", 1)[1]
                 for c in class_docs
