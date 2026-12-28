@@ -1413,9 +1413,7 @@ func apply_arch_to_selected(
 		var old_verts: PackedVector3Array = poly_brush.vertices.duplicate()
 		var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(poly_brush.faces)
 		var clamped_poly_steps: int = clampi(arch_steps, 2, 64)
-		var ok: bool = poly_brush.arch_edge(
-			sel_edge.x, sel_edge.y, arch_height, clamped_poly_steps
-		)
+		var ok: bool = poly_brush.arch_edge(sel_edge.x, sel_edge.y, arch_height, clamped_poly_steps)
 		if ok:
 			var new_verts: PackedVector3Array = poly_brush.vertices.duplicate()
 			var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(

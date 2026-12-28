@@ -7,9 +7,7 @@ extends StaticBody3D
 const DEFAULT_BRUSH_MATERIAL_PATH: String = "res://prefabs/materials/prefab_grid_grey.tres"
 
 ## Backing dev texture required by [constant DEFAULT_BRUSH_MATERIAL_PATH].
-const DEFAULT_BRUSH_TEXTURE_PATH: String = (
-	"res://prefabs/materials/textures/dev_texture_metric_4m_1024.png"
-)
+const DEFAULT_BRUSH_TEXTURE_PATH: String = "res://prefabs/materials/textures/dev_texture_metric_4m_1024.png"
 
 ## Cached default brush material resolved lazily so fresh clones without stubs compile cleanly.
 static var _default_brush_material_cache: Material = null

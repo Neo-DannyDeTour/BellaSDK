@@ -549,9 +549,7 @@ func _build_top_toolbar(parent: VBoxContainer) -> void:
 
 	_check_io_btn = Button.new()
 	_check_io_btn.text = "Check Scene I/O"
-	_check_io_btn.tooltip_text = (
-		"Scan all EventSequenceTrigger and OutputTransmitter3D links in the edited scene"
-	)
+	_check_io_btn.tooltip_text = ("Scan all EventSequenceTrigger and OutputTransmitter3D links in the edited scene")
 	_check_io_btn.pressed.connect(_on_check_scene_io_pressed)
 	bar.add_child(_check_io_btn)
 
@@ -1217,8 +1215,9 @@ func _populate_cond_properties(cond: EventCondition) -> void:
 	if matched_idx >= 0:
 		_cond_prop_opt.selected = matched_idx
 		_set_control_error_state(_cond_prop_opt, false, "", "")
-	elif not cond.property_name.is_empty() and not EventStep._target_has_property(
-		target, cond.property_name
+	elif (
+		not cond.property_name.is_empty()
+		and not EventStep._target_has_property(target, cond.property_name)
 	):
 		_cond_prop_opt.add_item("[Missing: %s]" % cond.property_name, id)
 		_cond_prop_opt.set_item_metadata(id, String(cond.property_name))
@@ -1231,10 +1230,7 @@ func _populate_cond_properties(cond: EventCondition) -> void:
 		)
 	else:
 		_set_control_error_state(
-			_cond_prop_opt,
-			cond.property_name.is_empty(),
-			"No property selected.",
-			""
+			_cond_prop_opt, cond.property_name.is_empty(), "No property selected.", ""
 		)
 
 
@@ -2180,9 +2176,7 @@ func _on_layer_mask_toggled(pressed: bool, bit: int) -> void:
 		if pressed
 		else (current_trigger.activator_mask & ~bit)
 	)
-	_commit_property_change(
-		"Toggle Activator Layer", current_trigger, &"activator_mask", new_mask
-	)
+	_commit_property_change("Toggle Activator Layer", current_trigger, &"activator_mask", new_mask)
 
 
 ## Toggles all standard activator layers on or off.
@@ -2802,9 +2796,7 @@ func _commit_steps_change(
 
 
 ## Restores selection indices and refreshes UI and 3D gizmos after do/undo.
-func _on_undo_redo_applied(
-	trigger: EventSequenceTrigger, cond_idx: int, step_idx: int
-) -> void:
+func _on_undo_redo_applied(trigger: EventSequenceTrigger, cond_idx: int, step_idx: int) -> void:
 	if is_instance_valid(trigger):
 		trigger.update_gizmos()
 	if not (_undo_redo is EditorUndoRedoManager):
@@ -2839,9 +2831,7 @@ func _create_undo_action(action_name: String, merge_mode: int) -> void:
 
 
 ## Registers the post-do UI/gizmo refresh callback on [EditorUndoRedoManager] or [UndoRedo].
-func _add_do_applied_callback(
-	trigger: EventSequenceTrigger, cond_idx: int, step_idx: int
-) -> void:
+func _add_do_applied_callback(trigger: EventSequenceTrigger, cond_idx: int, step_idx: int) -> void:
 	if _undo_redo is EditorUndoRedoManager:
 		(_undo_redo as EditorUndoRedoManager).add_do_method(
 			self, &"_on_undo_redo_applied", trigger, cond_idx, step_idx
@@ -3011,9 +3001,12 @@ static func validate_step(trigger: EventSequenceTrigger, step: EventStep) -> Str
 					return "Signal '%s' not found on '%s'." % [step.signal_name, resolved[0].name]
 	else:
 		if (
-			step.step_type == EventStep.StepType.CALL_METHOD
-			or step.step_type == EventStep.StepType.SET_PROPERTY
-		) and step.method_name.is_empty():
+			(
+				step.step_type == EventStep.StepType.CALL_METHOD
+				or step.step_type == EventStep.StepType.SET_PROPERTY
+			)
+			and step.method_name.is_empty()
+		):
 			return "Step targeting activator has no method or property selected."
 		if step.exec_mode == EventStep.ExecMode.WAIT_SIGNAL and step.signal_name.is_empty():
 			return "WAIT_SIGNAL step has no signal selected."
@@ -3060,41 +3053,50 @@ static func _collect_scene_io_issues(node: Node, out: Array[Dictionary]) -> void
 		var trigger: EventSequenceTrigger = node as EventSequenceTrigger
 		var sig_err: String = validate_signal_source(trigger)
 		if not sig_err.is_empty():
-			out.append(
-				{
-					"source": trigger,
-					"source_name": str(trigger.name),
-					"kind": "Trigger Signal",
-					"issue": sig_err,
-					"cond_idx": -1,
-					"step_idx": -1,
-				}
+			(
+				out
+				. append(
+					{
+						"source": trigger,
+						"source_name": str(trigger.name),
+						"kind": "Trigger Signal",
+						"issue": sig_err,
+						"cond_idx": -1,
+						"step_idx": -1,
+					}
+				)
 			)
 		for i: int in range(trigger.conditions.size()):
 			var cond_err: String = validate_condition(trigger, trigger.conditions[i])
 			if not cond_err.is_empty():
-				out.append(
-					{
-						"source": trigger,
-						"source_name": str(trigger.name),
-						"kind": "Condition #%d" % (i + 1),
-						"issue": cond_err,
-						"cond_idx": i,
-						"step_idx": -1,
-					}
+				(
+					out
+					. append(
+						{
+							"source": trigger,
+							"source_name": str(trigger.name),
+							"kind": "Condition #%d" % (i + 1),
+							"issue": cond_err,
+							"cond_idx": i,
+							"step_idx": -1,
+						}
+					)
 				)
 		for i: int in range(trigger.steps.size()):
 			var step_err: String = validate_step(trigger, trigger.steps[i])
 			if not step_err.is_empty():
-				out.append(
-					{
-						"source": trigger,
-						"source_name": str(trigger.name),
-						"kind": "Step #%d" % (i + 1),
-						"issue": step_err,
-						"cond_idx": -1,
-						"step_idx": i,
-					}
+				(
+					out
+					. append(
+						{
+							"source": trigger,
+							"source_name": str(trigger.name),
+							"kind": "Step #%d" % (i + 1),
+							"issue": step_err,
+							"cond_idx": -1,
+							"step_idx": i,
+						}
+					)
 				)
 	elif node is OutputTransmitter3D:
 		var tx: OutputTransmitter3D = node as OutputTransmitter3D
@@ -3102,30 +3104,39 @@ static func _collect_scene_io_issues(node: Node, out: Array[Dictionary]) -> void
 		for i: int in range(tx.targets.size()):
 			var target: Node3D = tx.targets[i]
 			if not is_instance_valid(target):
-				out.append(
-					{
-						"source": tx,
-						"source_name": tx_label,
-						"kind": "Transmitter",
-						"issue": "Target slot #%d is null or freed." % (i + 1),
-						"cond_idx": -1,
-						"step_idx": -1,
-					}
+				(
+					out
+					. append(
+						{
+							"source": tx,
+							"source_name": tx_label,
+							"kind": "Transmitter",
+							"issue": "Target slot #%d is null or freed." % (i + 1),
+							"cond_idx": -1,
+							"step_idx": -1,
+						}
+					)
 				)
 			elif not OutputTransmitter3D.is_target_compatible(target):
-				out.append(
-					{
-						"source": tx,
-						"source_name": tx_label,
-						"kind": "Transmitter",
-						"issue": (
-							"Incompatible target '%s': missing PowerComponent, "
-							+ "power_on()/power_off(), or set_progress()."
-						)
-						% target.name,
-						"cond_idx": -1,
-						"step_idx": -1,
-					}
+				(
+					out
+					. append(
+						{
+							"source": tx,
+							"source_name": tx_label,
+							"kind": "Transmitter",
+							"issue":
+							(
+								(
+									"Incompatible target '%s': missing PowerComponent, "
+									+ "power_on()/power_off(), or set_progress()."
+								)
+								% target.name
+							),
+							"cond_idx": -1,
+							"step_idx": -1,
+						}
+					)
 				)
 
 	for child: Node in node.get_children():
@@ -3142,9 +3153,7 @@ static func find_incoming_links(target_node: Node, scene_root: Node) -> Array[Di
 
 
 ## Recursively collects incoming trigger and transmitter links pointing to [param target_node].
-static func _collect_incoming_links(
-	node: Node, target_node: Node, out: Array[Dictionary]
-) -> void:
+static func _collect_incoming_links(node: Node, target_node: Node, out: Array[Dictionary]) -> void:
 	if node is EventSequenceTrigger:
 		var trigger: EventSequenceTrigger = node as EventSequenceTrigger
 		for i: int in range(trigger.conditions.size()):
@@ -3157,13 +3166,16 @@ static func _collect_incoming_links(
 					if cond.cond_type == EventCondition.CondType.PROPERTY_COMPARE
 					else "Condition #%d: Node Inside" % (i + 1)
 				)
-				out.append(
-					{
-						"source": trigger,
-						"source_name": str(trigger.name),
-						"kind": "EventSequenceTrigger",
-						"detail": cond_desc,
-					}
+				(
+					out
+					. append(
+						{
+							"source": trigger,
+							"source_name": str(trigger.name),
+							"kind": "EventSequenceTrigger",
+							"detail": cond_desc,
+						}
+					)
 				)
 		for i: int in range(trigger.steps.size()):
 			var step: EventStep = trigger.steps[i]
@@ -3176,35 +3188,44 @@ static func _collect_incoming_links(
 					var member_str: String = (
 						": " + String(step.method_name) if not step.method_name.is_empty() else ""
 					)
-					out.append(
-						{
-							"source": trigger,
-							"source_name": str(trigger.name),
-							"kind": "EventSequenceTrigger",
-							"detail": "Step #%d (%s%s)" % [i + 1, step_label, member_str],
-						}
+					(
+						out
+						. append(
+							{
+								"source": trigger,
+								"source_name": str(trigger.name),
+								"kind": "EventSequenceTrigger",
+								"detail": "Step #%d (%s%s)" % [i + 1, step_label, member_str],
+							}
+						)
 					)
 			var clean_param: String = step.parameter.strip_edges()
 			if not clean_param.is_empty() and clean_param.contains("/"):
 				if trigger.get_node_or_null(NodePath(clean_param)) == target_node:
-					out.append(
-						{
-							"source": trigger,
-							"source_name": str(trigger.name),
-							"kind": "EventSequenceTrigger",
-							"detail": "Step #%d Param (%s)" % [i + 1, String(step.method_name)],
-						}
+					(
+						out
+						. append(
+							{
+								"source": trigger,
+								"source_name": str(trigger.name),
+								"kind": "EventSequenceTrigger",
+								"detail": "Step #%d Param (%s)" % [i + 1, String(step.method_name)],
+							}
+						)
 					)
 	elif node is OutputTransmitter3D:
 		var tx: OutputTransmitter3D = node as OutputTransmitter3D
 		if tx.targets.has(target_node):
-			out.append(
-				{
-					"source": tx,
-					"source_name": _format_transmitter_label(tx),
-					"kind": "OutputTransmitter3D",
-					"detail": "power_on / power_off",
-				}
+			(
+				out
+				. append(
+					{
+						"source": tx,
+						"source_name": _format_transmitter_label(tx),
+						"kind": "OutputTransmitter3D",
+						"detail": "power_on / power_off",
+					}
+				)
 			)
 
 	for child: Node in node.get_children():
@@ -3285,11 +3306,7 @@ func _refresh_incoming_links(scene_root_override: Node = null) -> void:
 	if is_instance_valid(_tabs):
 		_tabs.set_tab_title(
 			TAB_INPUTS,
-			(
-				"Inputs (%d)" % _incoming_links.size()
-				if not _incoming_links.is_empty()
-				else "Inputs"
-			)
+			"Inputs (%d)" % _incoming_links.size() if not _incoming_links.is_empty() else "Inputs"
 		)
 
 	var source_nodes: Array[Node3D] = []

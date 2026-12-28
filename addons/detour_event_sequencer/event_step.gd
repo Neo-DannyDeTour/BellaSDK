@@ -171,8 +171,10 @@ func execute(caller: Node, activator: Node3D) -> void:
 		var source_name: String = str(caller.name) if is_instance_valid(caller) else "<unknown>"
 		var target_desc: String = "[Activator]" if target_is_activator else str(target_path)
 		push_warning(
-			"EventStep: Source '%s' could not resolve target '%s' for member '%s'."
-			% [source_name, target_desc, method_name]
+			(
+				"EventStep: Source '%s' could not resolve target '%s' for member '%s'."
+				% [source_name, target_desc, method_name]
+			)
 		)
 		return
 
@@ -209,8 +211,10 @@ func _execute_method(caller: Node, target: Node, clean_param: String) -> void:
 		var source_name: String = str(caller.name) if is_instance_valid(caller) else "<unknown>"
 		var target_desc: String = "[Activator]" if target_is_activator else str(target_path)
 		push_warning(
-			"EventStep: Source '%s' target '%s' (path '%s') is missing method '%s'."
-			% [source_name, target.name, target_desc, method_name]
+			(
+				"EventStep: Source '%s' target '%s' (path '%s') is missing method '%s'."
+				% [source_name, target.name, target_desc, method_name]
+			)
 		)
 		return
 
@@ -238,8 +242,10 @@ func _execute_property(caller: Node, target: Node, clean_param: String) -> void:
 		var source_name: String = str(caller.name) if is_instance_valid(caller) else "<unknown>"
 		var target_desc: String = "[Activator]" if target_is_activator else str(target_path)
 		push_warning(
-			"EventStep: Source '%s' target '%s' (path '%s') is missing property '%s'."
-			% [source_name, target.name, target_desc, method_name]
+			(
+				"EventStep: Source '%s' target '%s' (path '%s') is missing property '%s'."
+				% [source_name, target.name, target_desc, method_name]
+			)
 		)
 		return
 

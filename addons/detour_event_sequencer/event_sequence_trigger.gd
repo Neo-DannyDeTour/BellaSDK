@@ -258,14 +258,18 @@ func _connect_source_signal() -> void:
 	var source: Node = get_node_or_null(signal_source_path)
 	if not is_instance_valid(source):
 		push_warning(
-			"EventSequenceTrigger '%s': Signal source path '%s' could not be resolved (signal '%s')."
-			% [name, signal_source_path, trigger_signal_name]
+			(
+				"EventSequenceTrigger '%s': Signal source path '%s' could not be resolved (signal '%s')."
+				% [name, signal_source_path, trigger_signal_name]
+			)
 		)
 		return
 	if not source.has_signal(trigger_signal_name):
 		push_warning(
-			"EventSequenceTrigger '%s': Signal source '%s' (path '%s') is missing signal '%s'."
-			% [name, source.name, signal_source_path, trigger_signal_name]
+			(
+				"EventSequenceTrigger '%s': Signal source '%s' (path '%s') is missing signal '%s'."
+				% [name, source.name, signal_source_path, trigger_signal_name]
+			)
 		)
 		return
 
@@ -977,8 +981,10 @@ func _await_step_signal(step: EventStep, activator: Node3D) -> void:
 		return
 	if step.signal_name.is_empty() or not target.has_signal(step.signal_name):
 		push_warning(
-			"EventSequenceTrigger '%s': Target '%s' (path '%s') is missing awaited signal '%s'."
-			% [name, target.name, step.target_path, step.signal_name]
+			(
+				"EventSequenceTrigger '%s': Target '%s' (path '%s') is missing awaited signal '%s'."
+				% [name, target.name, step.target_path, step.signal_name]
+			)
 		)
 		return
 

@@ -12,17 +12,13 @@ signal grid_step_changed(step: float)
 ## Emitted when the user toggles Godot translate snap synchronization.
 signal sync_snap_toggled(enabled: bool)
 
-<<<<<<< HEAD
-## Emitted when the user toggles surface-normal alignment for floor drops.
-=======
 ## Emitted when the user clicks Reset Plane in the dock toolbar.
 signal reset_work_plane_requested
 
 ## Emitted when the user clicks Cancel in the contextual Pick Work Plane bar.
 signal cancel_work_plane_pick_requested
 
-## Emitted when the user toggles surface-normal alignment during prefab placement.
->>>>>>> pr-490
+## Emitted when the user toggles surface-normal alignment for floor drops.
 signal align_normal_toggled(enabled: bool)
 
 ## Emitted when the user clicks Drop to Floor in the dock toolbar.
@@ -154,7 +150,6 @@ const VISIBLE_OVERSCAN_ROWS: int = 2
 ## Estimated vertical chrome (text label + margins) added to icon height when estimating row height.
 const CELL_LABEL_HEIGHT_PAD: int = 28
 
-<<<<<<< HEAD
 ## Dimmed foreground text color applied to unavailable or stubbed items when shown.
 const UNAVAILABLE_TEXT_COLOR: Color = Color(0.62, 0.62, 0.66, 0.72)
 
@@ -172,13 +167,12 @@ const REPLACEABLE_SCENE_EXTENSIONS: PackedStringArray = [
 
 ## Context menu item ID for replacing selected 3D nodes with the clicked catalog scene asset.
 const _CONTEXT_MENU_REPLACE_SELECTED_ID: int = 0
-=======
+
 ## Subtle tint for the Work Plane badge when aligned to the default World Grid.
 const WORK_PLANE_WORLD_MODULATE: Color = Color(0.72, 0.72, 0.72, 1.0)
 
 ## Highlight tint for the Work Plane badge when aligned to a shifted/angled face.
 const WORK_PLANE_SHIFTED_MODULATE: Color = Color(0.45, 0.85, 1.0, 1.0)
->>>>>>> pr-490
 
 var _toolbar: HFlowContainer = null
 var _root_option: OptionButton = null
@@ -526,16 +520,14 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 		_drop_to_floor_btn.tooltip_text = (
 			"Drop selected nodes to floor below (%s)" % shortcuts.format_shortcut(&"drop_to_floor")
 		)
-<<<<<<< HEAD
 	if is_instance_valid(_play_from_camera_btn):
 		_play_from_camera_btn.tooltip_text = (
 			"Playtest current scene from 3D camera (%s)"
 			% shortcuts.format_shortcut(&"play_from_camera")
-=======
+		)
 	if is_instance_valid(_reset_work_plane_btn):
 		_reset_work_plane_btn.tooltip_text = (
 			"Reset Work Plane to World Grid (%s)" % shortcuts.format_shortcut(&"reset_work_plane")
->>>>>>> pr-490
 		)
 
 
