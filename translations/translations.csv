@@ -1593,3 +1593,6 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "CC_SONAR_PING","[Sonar ping]","[Pulso de sonar]","[Импульс сонара]"
 "Controller Sensitivity","Controller Sensitivity","Sensibilidad del mando","Чувствительность геймпада"
 "Stick Deadzone","Stick Deadzone","Zona muerta del stick","Мёртвая зона стика"
+"Incorrect code","Incorrect code","Código incorrecto","Неверный код"
+"0-9: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel","0-9: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel","0-9: Escribir | Flechas: Ajustar | Enter: Desbloquear | Esc: Cancelar","0-9: Ввод | Стрелки: Выбор | Enter: Открыть | Esc: Отмена"
+"A-Z: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel","A-Z: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel","A-Z: Escribir | Flechas: Ajustar | Enter: Desbloquear | Esc: Cancelar","A-Z: Ввод | Стрелки: Выбор | Enter: Открыть | Esc: Отмена"
