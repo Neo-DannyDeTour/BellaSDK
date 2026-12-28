@@ -522,7 +522,7 @@ func peel_selected_faces_uv(along_u: bool = true, undo_redo: EditorUndoRedoManag
 	if not is_instance_valid(b) or b.faces.is_empty():
 		return false
 	var target_faces: Array[int] = []
-	for f_idx: int in _selected_faces:
+	for f_idx: int in _selection_state.get_faces(b):
 		if f_idx >= 0 and f_idx < b.faces.size() and not target_faces.has(f_idx):
 			target_faces.append(f_idx)
 	if target_faces.is_empty() and _selected_face_idx >= 0 and _selected_face_idx < b.faces.size():
@@ -3725,7 +3725,6 @@ func _repeat_create_brush(
 
 	brush.rebuild_mesh()
 	_selected_poly_brush = brush
-	_selected_poly_brushes = [brush]
 	clear_subobject_selection()
 	if is_instance_valid(selection):
 		selection.clear()
@@ -3740,7 +3739,8 @@ func _repeat_create_brush(
 func _repeat_move_vertex(params: Dictionary, undo_redo: EditorUndoRedoManager) -> bool:
 	if not is_instance_valid(_selected_poly_brush):
 		return false
-	if _selected_vert_idx < 0 or _selected_vert_idx >= _selected_poly_brush.vertices.size():
+	var vert_idx: int = _selection_state.get_last_vertex(_selected_poly_brush)
+	if vert_idx < 0 or vert_idx >= _selected_poly_brush.vertices.size():
 		return false
 	var delta: Vector3 = _get_vec3(params, "delta", Vector3.ZERO)
 	if delta.length_squared() <= 1e-8:
@@ -3749,9 +3749,7 @@ func _repeat_move_vertex(params: Dictionary, undo_redo: EditorUndoRedoManager) -
 	var same_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(
 		_selected_poly_brush.faces
 	)
-	_selected_poly_brush.move_vertex(
-		_selected_vert_idx, _selected_poly_brush.vertices[_selected_vert_idx] + delta
-	)
+	_selected_poly_brush.move_vertex(vert_idx, _selected_poly_brush.vertices[vert_idx] + delta)
 	var new_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
 	_commit_poly_undo_redo(
 		_selected_poly_brush,
@@ -3769,13 +3767,8 @@ func _repeat_move_edge(params: Dictionary, undo_redo: EditorUndoRedoManager) -> 
 	if not is_instance_valid(_selected_poly_brush):
 		return false
 	var v_count: int = _selected_poly_brush.vertices.size()
-	if (
-		_selected_edge.x < 0
-		or _selected_edge.y < 0
-		or _selected_edge.x >= v_count
-		or _selected_edge.y >= v_count
-		or _selected_edge.x == _selected_edge.y
-	):
+	var edge: Vector2i = _selection_state.get_last_edge(_selected_poly_brush)
+	if edge.x < 0 or edge.y < 0 or edge.x >= v_count or edge.y >= v_count or edge.x == edge.y:
 		return false
 	var delta: Vector3 = _get_vec3(params, "delta", Vector3.ZERO)
 	if delta.length_squared() <= 1e-8:
@@ -3784,7 +3777,7 @@ func _repeat_move_edge(params: Dictionary, undo_redo: EditorUndoRedoManager) -> 
 	var same_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(
 		_selected_poly_brush.faces
 	)
-	_selected_poly_brush.move_edge(_selected_edge.x, _selected_edge.y, delta)
+	_selected_poly_brush.move_edge(edge.x, edge.y, delta)
 	var new_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
 	_commit_poly_undo_redo(
 		_selected_poly_brush,
@@ -3827,8 +3820,7 @@ func _repeat_extrude_face(params: Dictionary, undo_redo: EditorUndoRedoManager) 
 	if next_face >= 0:
 		select_face(next_face, false)
 	else:
-		_selected_face_idx = -1
-		_selected_faces.clear()
+		_selection_state.clear_faces()
 	return true
 
 
@@ -3871,20 +3863,15 @@ func _repeat_subdivide_edge(params: Dictionary, undo_redo: EditorUndoRedoManager
 	if not is_instance_valid(_selected_poly_brush):
 		return false
 	var v_count: int = _selected_poly_brush.vertices.size()
-	if (
-		_selected_edge.x < 0
-		or _selected_edge.y < 0
-		or _selected_edge.x >= v_count
-		or _selected_edge.y >= v_count
-		or _selected_edge.x == _selected_edge.y
-	):
+	var edge: Vector2i = _selection_state.get_last_edge(_selected_poly_brush)
+	if edge.x < 0 or edge.y < 0 or edge.x >= v_count or edge.y >= v_count or edge.x == edge.y:
 		return false
 	var t_val: float = clampf(MolotokGeometryUtils.get_float(params, "t", 0.5), 0.05, 0.95)
 	var old_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
 	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(
 		_selected_poly_brush.faces
 	)
-	var new_vi: int = _selected_poly_brush.subdivide_edge(_selected_edge.x, _selected_edge.y, t_val)
+	var new_vi: int = _selected_poly_brush.subdivide_edge(edge.x, edge.y, t_val)
 	if new_vi < 0:
 		return false
 	var new_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
@@ -3900,8 +3887,7 @@ func _repeat_subdivide_edge(params: Dictionary, undo_redo: EditorUndoRedoManager
 		"Molotok Repeat Subdivide Edge",
 		undo_redo,
 	)
-	_selected_edge = Vector2i(-1, -1)
-	_selected_edges.clear()
+	_selection_state.clear_edges()
 	select_vertex(new_vi, false)
 	return true
 
@@ -3910,13 +3896,8 @@ func _repeat_arch_edge(params: Dictionary, undo_redo: EditorUndoRedoManager) -> 
 	if not is_instance_valid(_selected_poly_brush):
 		return false
 	var v_count: int = _selected_poly_brush.vertices.size()
-	if (
-		_selected_edge.x < 0
-		or _selected_edge.y < 0
-		or _selected_edge.x >= v_count
-		or _selected_edge.y >= v_count
-		or _selected_edge.x == _selected_edge.y
-	):
+	var edge: Vector2i = _selection_state.get_last_edge(_selected_poly_brush)
+	if edge.x < 0 or edge.y < 0 or edge.x >= v_count or edge.y >= v_count or edge.x == edge.y:
 		return false
 	var arch_h: float = MolotokGeometryUtils.get_float(params, "height", 0.0)
 	var arch_steps: int = clampi(MolotokGeometryUtils.get_int(params, "steps", 8), 2, 64)
@@ -3926,9 +3907,7 @@ func _repeat_arch_edge(params: Dictionary, undo_redo: EditorUndoRedoManager) -> 
 	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(
 		_selected_poly_brush.faces
 	)
-	var ok: bool = _selected_poly_brush.arch_edge(
-		_selected_edge.x, _selected_edge.y, arch_h, arch_steps
-	)
+	var ok: bool = _selected_poly_brush.arch_edge(edge.x, edge.y, arch_h, arch_steps)
 	if not ok:
 		return false
 	var new_verts: PackedVector3Array = _selected_poly_brush.vertices.duplicate()
@@ -3954,8 +3933,16 @@ func _repeat_clip_brush(params: Dictionary, undo_redo: EditorUndoRedoManager) ->
 	if not (raw_plane is Plane):
 		return false
 	var keep_mode: int = MolotokGeometryUtils.get_int(params, "keep_mode", _clip_keep_mode)
-	return _apply_clip_to_brush(
-		_selected_poly_brush, raw_plane as Plane, undo_redo, keep_mode, false
+	var target_brushes: Array[MolotokBrush] = [_selected_poly_brush]
+	var target_planes: Array[Plane] = [raw_plane as Plane]
+	return _apply_clip_to_brushes(
+		target_brushes,
+		target_planes,
+		"Molotok Repeat Clip Brush",
+		undo_redo,
+		null,
+		keep_mode,
+		false,
 	)
 
 

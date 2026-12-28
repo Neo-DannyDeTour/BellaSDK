@@ -1042,7 +1042,11 @@ func test_loading_screen_recovery_overlay_localizes_and_refreshes_on_locale_chan
 	add_child_autofree(loading)
 	assert_push_error("No level_scene_path assigned", "Empty level_scene_path logs error.")
 
-	var title_lbl: Label = loading.get(&"_recovery_title_label") as Label
+	var overlay: SceneLoadRecoveryOverlay = (
+		loading.get(&"_recovery_overlay") as SceneLoadRecoveryOverlay
+	)
+	assert_not_null(overlay)
+	var title_lbl: Label = overlay.title_label
 	var msg_lbl: Label = loading.get(&"_recovery_message_label") as Label
 	var retry_btn: Button = loading.get(&"_recovery_retry_button") as Button
 	var menu_btn: Button = loading.get(&"_recovery_menu_button") as Button
@@ -1060,21 +1064,6 @@ func test_loading_screen_recovery_overlay_localizes_and_refreshes_on_locale_chan
 	assert_eq(menu_btn.text, "Return to Main Menu")
 
 	TranslationServer.set_locale("es")
-	overlay.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(title_label.text, "No se pudo cargar el nivel")
-	assert_true(msg_label.text.begins_with("No pudimos abrir"))
-	assert_eq(retry_btn.text, "Reintentar")
-	assert_eq(menu_btn.text, "Volver al menú principal")
-
-	TranslationServer.set_locale("ru")
-	overlay.notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
-	assert_eq(title_label.text, "Не удалось загрузить уровень")
-	assert_true(msg_label.text.begins_with("Сейчас не удалось открыть"))
-	assert_eq(retry_btn.text, "Повторить")
-	assert_eq(menu_btn.text, "Вернуться в главное меню")
-
-	LoadingScreen.is_transition_active = false
-
 	loading.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
 	assert_eq(title_lbl.text, "No se pudo cargar el nivel")
 	assert_eq(
@@ -1084,7 +1073,13 @@ func test_loading_screen_recovery_overlay_localizes_and_refreshes_on_locale_chan
 	assert_eq(retry_btn.text, "Reintentar")
 	assert_eq(menu_btn.text, "Volver al menú principal")
 
-	loading.call(&"_show_recovery_overlay", LoadingScreen.LEVEL_NOT_FOUND_MESSAGE)
+	(
+		loading
+		. call(
+			&"_show_recovery_overlay",
+			"The selected level could not be found. Please return to the main menu.",
+		)
+	)
 	TranslationServer.set_locale("ru")
 	loading.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
 	assert_eq(title_lbl.text, "Не удалось загрузить уровень")
@@ -1100,6 +1095,7 @@ func test_loading_screen_recovery_overlay_localizes_and_refreshes_on_locale_chan
 		msg_lbl.text,
 		"Сейчас не удалось загрузить этот уровень. Попробуйте ещё раз или вернитесь в главное меню.",
 	)
+	LoadingScreen.is_transition_active = false
 
 
 ## Verifies VideoOptions RestartDialog localizes title, body, and Restart/Cancel buttons

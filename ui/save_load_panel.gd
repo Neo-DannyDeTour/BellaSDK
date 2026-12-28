@@ -117,6 +117,7 @@ func set_mode(is_saving: bool) -> void:
 				var slot: SaveSlot = child as SaveSlot
 				if is_instance_valid(slot):
 					slot.set_saving_mode(_is_saving)
+			_update_empty_state_banner()
 		else:
 			_refresh_save_list()
 		_focus_after_refresh(-1)
@@ -342,6 +343,7 @@ func _refresh_save_list() -> void:
 
 	_slot_meta_cache = next_meta_cache
 	_has_populated_slots = true
+	_update_empty_state_banner()
 
 
 ## Removes and frees all instantiated save slot children and clears tracking maps.
@@ -507,7 +509,7 @@ func _on_slot_meta_updated(save_id: String, new_name: String, is_favorite: bool)
 
 	_slot_meta_cache[save_id] = {"name": new_name, "is_favorite": is_favorite}
 
-	if prev_fav != is_favorite:
+	if prev_fav != is_favorite and visible:
 		_reorder_existing_slots()
 
 

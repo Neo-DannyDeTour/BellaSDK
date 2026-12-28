@@ -980,7 +980,7 @@ func get_all_saves() -> Array[Dictionary]:
 					meta_file.close()
 					var parsed: Variant = JSON.parse_string(raw_text)
 					if parsed is Dictionary:
-						var save_id: String = file_name.replace("save_", "").replace(".meta", "")
+						var save_id: String = file_name.trim_prefix("save_").trim_suffix(".meta")
 						var entry: Dictionary = _build_save_entry(
 							parsed as Dictionary, base_path, save_id, mtime
 						)

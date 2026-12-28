@@ -836,7 +836,7 @@ func _input(event: InputEvent) -> void:
 			return
 
 		if is_instance_valid(options_router) and options_router.is_controls_remapping():
-			if is_joy_b_cancel:
+			if not _is_escape_key_pressed(event):
 				return
 			print("UI: Cancel input caught -> Canceling active control remapping.")
 			options_router.cancel_controls_remapping()

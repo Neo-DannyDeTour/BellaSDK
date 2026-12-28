@@ -158,19 +158,19 @@ custom_text = "Options"
 max_button_width = 460.0
 glitch_text = "No Options"
 
-[node name="ReturnToMainMenu" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1842673510 instance=ExtResource("3_kaxbk")]
-unique_name_in_owner = true
-layout_mode = 2
-custom_text = "Main Menu"
-max_button_width = 460.0
-glitch_text = "No Return"
-
 [node name="DownloadAssetPack" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1890577699 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 custom_text = "Download Full Assets"
 max_button_width = 460.0
+
+[node name="ReturnToMainMenu" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1842673510 instance=ExtResource("3_kaxbk")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_text = "Main Menu"
+max_button_width = 460.0
+glitch_text = "No Return"
 
 [node name="Exit" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=105712239 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true

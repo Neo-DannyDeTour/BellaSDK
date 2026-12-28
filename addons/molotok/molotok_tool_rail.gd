@@ -341,6 +341,7 @@ func _populate_buttons() -> void:
 	_add_tool_btn(
 		int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE),
 		ICON_WORK_PLANE,
+		"Plane",
 		"Pick Work Plane",
 		&"pick_work_plane",
 	)

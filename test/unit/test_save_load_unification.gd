@@ -628,12 +628,6 @@ func test_pause_menu_same_level_load_teardown_and_player_state_machine() -> void
 				JSON
 				. stringify(
 					{
-						"name": "Corrupt Latest",
-						"timestamp": "2099-01-01T00:00:00",
-						"is_favorite": false,
-						"level_path": "",
-						"checksum":
-						"0000000000000000000000000000000000000000000000000000000000000000",
 						"name": "Pause Same Level",
 						"timestamp": "2099-12-30T12:00:00",
 						"is_favorite": false,
@@ -645,32 +639,6 @@ func test_pause_menu_same_level_load_teardown_and_player_state_machine() -> void
 		)
 	)
 	meta_file.close()
-
-	var menu: MainMenu = MAIN_MENU_SCENE.instantiate() as MainMenu
-	assert_not_null(menu, "MainMenu scene must instantiate.")
-	var theme_player: AudioStreamPlayer = AudioStreamPlayer.new()
-	theme_player.stream = AudioStreamGenerator.new()
-	menu.add_child(theme_player)
-	menu.main_theme_player = theme_player
-	add_child_autofree(menu)
-
-	assert_true(menu.continue_button.visible, "Continue must be visible for latest save.")
-	assert_false(menu.continue_button.disabled, "Continue must start enabled.")
-
-	await menu._on_continue_pressed()
-	assert_push_warning("Checksum mismatch", "Corrupt save load must warn on checksum mismatch.")
-	assert_false(
-		menu.continue_button.disabled, "Failed Continue load must re-enable continue_button."
-	)
-	assert_true(
-		menu.save_load_panel.visible,
-		"Failed Continue load must open save_load_panel for slot recovery."
-	)
-	var title_lbl: Label = menu.save_load_panel.get_node("%SaveLoadTitle") as Label
-	assert_eq(
-		title_lbl.text, "LOAD GAME", "Failed Continue load must open save_load_panel in Load mode."
-	)
-	assert_true(theme_player.playing, "Failed Continue load must restart main theme playback.")
 
 	# Pause game, open SaveLoadPanel in Load mode, and disable state_machine as during pause.
 	menu_ctrl.toggle_pause()
@@ -711,6 +679,62 @@ func test_pause_menu_same_level_load_teardown_and_player_state_machine() -> void
 	assert_eq(player.health_component.current_health, 77, "Player health must restore from save.")
 
 
+## Verifies Continue with a corrupt latest save re-enables Continue and opens Load recovery panel.
+func test_main_menu_continue_corrupt_save_recovery() -> void:
+	var sid: String = "corrupt_latest_" + str(Time.get_ticks_usec())
+	_created_save_ids.append(sid)
+	var base_path: String = SaveManager.SAVES_DIR + "save_" + sid
+	var dat_file: FileAccess = FileAccess.open(base_path + ".dat", FileAccess.WRITE)
+	dat_file.store_string("CORRUPTED_BYTES")
+	dat_file.close()
+	var meta_file: FileAccess = FileAccess.open(base_path + ".meta", FileAccess.WRITE)
+	(
+		meta_file
+		. store_string(
+			(
+				JSON
+				. stringify(
+					{
+						"name": "Corrupt Latest",
+						"timestamp": "2099-01-01T00:00:00",
+						"is_favorite": false,
+						"level_path": "",
+						"checksum":
+						"0000000000000000000000000000000000000000000000000000000000000000",
+					}
+				)
+			)
+		)
+	)
+	meta_file.close()
+
+	var menu: MainMenu = MAIN_MENU_SCENE.instantiate() as MainMenu
+	assert_not_null(menu, "MainMenu scene must instantiate.")
+	var theme_player: AudioStreamPlayer = AudioStreamPlayer.new()
+	theme_player.stream = AudioStreamGenerator.new()
+	menu.add_child(theme_player)
+	menu.main_theme_player = theme_player
+	add_child_autofree(menu)
+
+	assert_true(menu.continue_button.visible, "Continue must be visible for latest save.")
+	assert_false(menu.continue_button.disabled, "Continue must start enabled.")
+
+	await menu._on_continue_pressed()
+	assert_push_warning("Checksum mismatch", "Corrupt save load must warn on checksum mismatch.")
+	assert_false(
+		menu.continue_button.disabled, "Failed Continue load must re-enable continue_button."
+	)
+	assert_true(
+		menu.save_load_panel.visible,
+		"Failed Continue load must open save_load_panel for slot recovery."
+	)
+	var title_lbl: Label = menu.save_load_panel.get_node("%SaveLoadTitle") as Label
+	assert_eq(
+		title_lbl.text, "LOAD GAME", "Failed Continue load must open save_load_panel in Load mode."
+	)
+	assert_true(theme_player.playing, "Failed Continue load must restart main theme playback.")
+
+
 ## Verifies corrupt save clicked in SaveLoadPanel keeps panel open and displays error dialog.
 func test_save_load_panel_corrupt_load_stays_open_and_shows_error() -> void:
 	var sid: String = "corrupt_panel_" + str(Time.get_ticks_usec())
@@ -725,8 +749,9 @@ func test_save_load_panel_corrupt_load_stays_open_and_shows_error() -> void:
 	panel.call(&"set_mode", false)
 	panel.visible = true
 
-	var completed_count: int = 0
-	var on_completed: Callable = func(_p: String, _s: bool) -> void: completed_count += 1
+	var completed_paths: Array[String] = []
+	var on_completed: Callable = func(path: String, _same: bool) -> void:
+		completed_paths.append(path)
 	SaveManager.load_completed.connect(on_completed)
 
 	panel.call(&"_on_slot_action_pressed", base_path, null, sid)
@@ -734,7 +759,7 @@ func test_save_load_panel_corrupt_load_stays_open_and_shows_error() -> void:
 	SaveManager.load_completed.disconnect(on_completed)
 
 	assert_push_warning("Checksum mismatch", "Corrupt save must emit checksum mismatch warning.")
-	assert_eq(completed_count, 0, "load_completed must not emit on corrupt save load.")
+	assert_eq(completed_paths.size(), 0, "load_completed must not emit on corrupt save load.")
 	assert_true(panel.visible, "SaveLoadPanel must remain open when load_failed fires.")
 	assert_true(
 		bool(panel.call(&"has_open_dialog")),

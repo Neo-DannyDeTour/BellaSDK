@@ -153,11 +153,16 @@ func test_brush_tool_repeat_extrude_vertex_edge_and_create() -> void:
 	var ext_old_v: PackedVector3Array = box.vertices.duplicate()
 	var ext_old_f: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(box.faces)
 	box.extrude_face(front_idx, 0.5)
+	var pp_faces: Array[int] = [front_idx]
 	tool._pp_dragging = true
-	tool._pp_poly_brush = box
-	tool._pp_face_idx = front_idx
-	tool._pp_old_verts = ext_old_v
-	tool._pp_old_faces = ext_old_f
+	tool._pp_drag_snapshots = [
+		{
+			"brush": box,
+			"faces": pp_faces,
+			"old_verts": ext_old_v,
+			"old_faces": ext_old_f,
+		}
+	]
 	tool._pp_last_distance = 0.5
 	tool._finish_push_pull_drag(null)
 	assert_eq(tool.get_last_action_label(), "Extrude Face", "Extrude drag should be recorded.")
@@ -194,10 +199,16 @@ func test_brush_tool_repeat_extrude_vertex_edge_and_create() -> void:
 	tool.select_vertex(0, false)
 	var v0_start: Vector3 = vert_box.vertices[0]
 	vert_box.move_vertex(0, v0_start + Vector3(0.0, 0.5, 0.0))
+	var vert_indices: Array[int] = [0]
 	tool._vert_dragging = true
-	tool._vert_brush = vert_box
-	tool._vert_idx = 0
-	tool._vert_old_verts = vert_old
+	tool._vert_drag_snapshots = [
+		{
+			"brush": vert_box,
+			"verts": vert_indices,
+			"old_verts": vert_old,
+			"old_faces": MolotokGeometryUtils.clone_dict_array(vert_box.faces),
+		}
+	]
 	tool._finish_vertex_drag(null)
 	assert_eq(tool.get_last_action_label(), "Move Vertex", "Vertex move should be recorded.")
 
@@ -220,10 +231,16 @@ func test_brush_tool_repeat_extrude_vertex_edge_and_create() -> void:
 	var eb_start: Vector3 = edge_box.vertices[edge.y]
 	tool.select_edge(edge, false)
 	edge_box.move_edge(edge.x, edge.y, Vector3(0.25, 0.0, 0.0))
+	var edge_verts: Array[int] = [edge.x, edge.y]
 	tool._edge_dragging = true
-	tool._edge_brush = edge_box
-	tool._edge_pair = edge
-	tool._edge_old_verts = edge_old
+	tool._edge_drag_snapshots = [
+		{
+			"brush": edge_box,
+			"verts": edge_verts,
+			"old_verts": edge_old,
+			"old_faces": MolotokGeometryUtils.clone_dict_array(edge_box.faces),
+		}
+	]
 	tool._finish_edge_drag(null)
 	assert_eq(tool.get_last_action_label(), "Move Edge", "Edge move should be recorded.")
 
@@ -329,7 +346,7 @@ func test_brush_tool_repeat_noop_guards() -> void:
 	tool.get_action_recorder().record(
 		MolotokActionRecorder.ActionType.MOVE_VERTEX, "Move Vertex", {"delta": Vector3.UP}
 	)
-	tool._selected_vert_idx = 999
+	tool._selection_state.set_vertices(temp_brush, [999], true)
 	assert_false(
 		tool.repeat_last_action(root, null, null),
 		"repeat_last_action with out-of-bounds vertex index must return false."
@@ -339,7 +356,7 @@ func test_brush_tool_repeat_noop_guards() -> void:
 	tool.get_action_recorder().record(
 		MolotokActionRecorder.ActionType.MOVE_EDGE, "Move Edge", {"delta": Vector3.RIGHT}
 	)
-	tool._selected_edge = Vector2i(0, 999)
+	tool._selection_state.set_edges(temp_brush, [Vector2i(0, 999)], true)
 	assert_false(
 		tool.repeat_last_action(root, null, null),
 		"repeat_last_action with out-of-bounds edge index must return false."
