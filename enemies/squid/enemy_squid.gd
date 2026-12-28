@@ -905,7 +905,7 @@ func _on_attack_hitbox_body_entered(body: Node3D) -> void:
 		_leap_hit_registered = true
 		_attack_hitbox.set_deferred(PROP_MONITORING, false)
 		print("EnemySquid: Headcrab leap hit ", body.name, " for ", leap_damage, " damage.")
-		target_health.take_damage(leap_damage)
+		target_health.take_damage(leap_damage, global_position)
 		velocity = -velocity.normalized() * 4.5 + Vector3(0.0, 3.2, 0.0)
 
 

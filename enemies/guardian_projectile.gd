@@ -131,4 +131,4 @@ func _apply_damage(target: Node3D) -> void:
 
 	if is_instance_valid(comp):
 		print("EnergyBlast: Damaged health component on ", root_node.name)
-		comp.take_damage(damage)
+		comp.take_damage(damage, global_position)

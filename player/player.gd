@@ -729,10 +729,10 @@ func launch_from_path(throw_vel: Vector3) -> void:
 
 
 ## Routes damage reduction to [member health_component].
-func take_damage(amount: int) -> void:
+func take_damage(amount: int, source_position: Vector3 = Vector3.INF) -> void:
 	print("Player: Routing damage to HealthComponent: ", amount)
 	if is_instance_valid(health_component):
-		health_component.take_damage(amount)
+		health_component.take_damage(amount, source_position)
 
 
 ## Routes health point recovery to [member health_component].

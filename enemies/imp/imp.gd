@@ -824,7 +824,7 @@ func _apply_electric_damage_to_node(node: Node, amount: int) -> void:
 			return
 	var hc: HealthComponent = _find_health_component(node)
 	if is_instance_valid(hc):
-		hc.take_damage(amount)
+		hc.take_damage(amount, global_position)
 		if is_instance_valid(tactical_agent):
 			tactical_agent.report_target_damaged(float(amount))
 

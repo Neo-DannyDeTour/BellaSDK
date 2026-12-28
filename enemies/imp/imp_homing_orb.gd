@@ -224,7 +224,7 @@ func _apply_electric_damage(body: Node3D) -> void:
 
 	var hc: HealthComponent = _resolve_health_component(body)
 	if is_instance_valid(hc):
-		hc.take_damage(damage)
+		hc.take_damage(damage, global_position)
 
 
 ## Resolves [HealthComponent] on [param node] via property or child query.
