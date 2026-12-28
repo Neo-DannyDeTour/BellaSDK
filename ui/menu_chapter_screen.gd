@@ -60,6 +60,12 @@ var _card_labels: Array[Label] = []
 ## Ordered list of [ChapterData] matching [_card_labels].
 var _card_chapters: Array[ChapterData] = []
 
+## Number of eligible chapters currently hidden because full production assets are not installed.
+var _hidden_production_count: int = 0
+
+## Number of chapters currently rendered in the chapter list.
+var _visible_chapter_count: int = 0
+
 ## The [HBoxContainer] that organizes chapter buttons horizontally.
 @onready var chapter_list: HBoxContainer = %ChapterList
 
@@ -85,17 +91,23 @@ var _card_chapters: Array[ChapterData] = []
 @onready
 var confirm_dialog: MenuConfirmDialog = get_node_or_null("%MenuConfirmDialog") as MenuConfirmDialog
 
+## Shared inline status banner for asset-pack notices, empty chapter lists, and pre-loader errors.
+@onready var status_banner: MenuStatusBanner = get_node_or_null("%StatusBanner") as MenuStatusBanner
+
 
 ## Initializes signals and populates chapter selection list.
 func _ready() -> void:
 	print("ChapterScreen: _ready() initializing chapter menu screen.")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	active_instance = self
+	if not is_instance_valid(status_banner):
+		status_banner = find_child("StatusBanner", true, false) as MenuStatusBanner
 	chapter_button_template.hide()
 	play_button.pressed.connect(_on_play_pressed)
 	back_button.pressed.connect(_on_back_pressed)
 
 	var has_full_assets: bool = _has_full_production_assets()
+	var include_dev_only: bool = OS.is_debug_build()
 	var optional_play_icon: Texture2D = null
 	var optional_overlay_icon: Texture2D = null
 	if has_full_assets:
@@ -105,8 +117,12 @@ func _ready() -> void:
 		)
 
 	var visible_chapters: Array[ChapterData] = get_visible_chapters(
-		OS.is_debug_build(), has_full_assets
+		include_dev_only, has_full_assets
 	)
+	_hidden_production_count = get_hidden_production_chapter_count(
+		include_dev_only, has_full_assets
+	)
+	_visible_chapter_count = visible_chapters.size()
 	var first_chapter_btn: HorrorButton = null
 	for i: int in range(visible_chapters.size()):
 		var chapter: ChapterData = visible_chapters[i]
@@ -142,17 +158,71 @@ func _ready() -> void:
 		chapter_list.add_child(item)
 
 	if not visible_chapters.is_empty():
+		play_button.disabled = false
 		_on_chapter_selected(visible_chapters[0])
+	else:
+		selected_chapter = null
+		play_button.disabled = true
+		if is_instance_valid(desc_title):
+			desc_title.text = ""
+		if is_instance_valid(desc_text):
+			desc_text.text = ""
 
+	_refresh_default_status_banner()
+
+	var initial_focus: Control = (
+		first_chapter_btn if is_instance_valid(first_chapter_btn) else back_button
+	)
 	if is_instance_valid(UIFocusManager):
-		UIFocusManager.push_menu_layer(self, first_chapter_btn)
-	elif is_instance_valid(first_chapter_btn):
-		first_chapter_btn.grab_focus()
+		UIFocusManager.push_menu_layer(self, initial_focus)
+	elif is_instance_valid(initial_focus):
+		initial_focus.grab_focus()
 
 
 ## Returns true when the optional full production asset archive is installed.
 func _has_full_production_assets() -> bool:
 	return AssetAvailability.has_full_production_assets()
+
+
+## Returns how many eligible chapters are hidden due to missing full production assets.
+func get_hidden_production_chapter_count(
+	include_dev_only: bool = OS.is_debug_build(),
+	include_production_only: bool = _has_full_production_assets(),
+) -> int:
+	if include_production_only:
+		return 0
+	var hidden_count: int = 0
+	for chapter: ChapterData in chapters:
+		if chapter == null:
+			continue
+		if chapter.dev_only and not include_dev_only:
+			continue
+		if chapter.requires_full_production_assets:
+			hidden_count += 1
+	return hidden_count
+
+
+## Updates [member status_banner] to reflect empty-list or clean-clone asset-pack state.
+func _refresh_default_status_banner() -> void:
+	if not is_instance_valid(status_banner):
+		return
+	if _visible_chapter_count <= 0:
+		if _hidden_production_count > 0:
+			status_banner.show_empty(
+				(
+					"No playable chapters available. Install the optional full production "
+					+ "asset pack to unlock hidden chapters."
+				)
+			)
+		else:
+			status_banner.show_empty("No chapters are currently available.")
+	elif _hidden_production_count > 0:
+		status_banner.show_info(
+			"Some chapters require the optional full production asset pack (%d hidden).",
+			[_hidden_production_count]
+		)
+	else:
+		status_banner.clear_status()
 
 
 ## Returns chapters eligible for display, composing dev_only and production-asset gates.
@@ -284,6 +354,12 @@ func _on_chapter_selected(chapter: ChapterData) -> void:
 	desc_title.text = tr(chapter.chapter_name)
 	desc_text.text = tr(chapter.description)
 	background.texture = resolve_chapter_texture(chapter, _has_full_production_assets())
+	if (
+		is_instance_valid(status_banner)
+		and status_banner.visible
+		and status_banner.get_tone() == MenuStatusBanner.Tone.ERROR
+	):
+		_refresh_default_status_banner()
 
 
 ## Selects the chapter card on click.
@@ -301,6 +377,8 @@ func _on_play_pressed(trigger_control: Control = null) -> void:
 
 	if selected_chapter == null or selected_chapter.scene_path.is_empty():
 		push_warning("ChapterScreen: No valid scene path assigned!")
+		if is_instance_valid(status_banner):
+			status_banner.show_error("Unable to launch chapter: scene path is not configured.")
 		return
 
 	if is_in_pause_context():
@@ -342,7 +420,7 @@ func _launch_selected_chapter() -> void:
 	if is_instance_valid(parent) and parent.has_method(&"prepare_for_level_transition"):
 		await parent.call(&"prepare_for_level_transition")
 
-	if is_instance_valid(FastLevelLoader):
+	if _is_fast_level_loader_available():
 		if not FastLevelLoader.load_failed.is_connected(_on_loading_transition_failed):
 			FastLevelLoader.load_failed.connect(_on_loading_transition_failed, CONNECT_ONE_SHOT)
 		FastLevelLoader.load_scene_fast(
@@ -351,6 +429,15 @@ func _launch_selected_chapter() -> void:
 	else:
 		print("ChapterScreen: FastLevelLoader unavailable; restoring menu controls.")
 		_reset_transition_state()
+		if is_instance_valid(status_banner):
+			status_banner.show_error(
+				"Unable to launch chapter: loading screen could not be initialized."
+			)
+
+
+## Returns true when [FastLevelLoader] autoload is available to launch chapters.
+func _is_fast_level_loader_available() -> bool:
+	return is_instance_valid(FastLevelLoader)
 
 
 ## Resets interactive state when [LoadingScreen] reports a transition failure.
