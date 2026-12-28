@@ -42,6 +42,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	if is_instance_valid(UIFocusManager):
+		UIFocusManager.clear_history()
 	LoadingScreen.is_transition_active = false
 	LoadingScreen.reset_session_warmup()
 	get_tree().paused = _initial_paused
@@ -97,6 +99,126 @@ func test_system_menu_controller_lazily_instantiates_menu_on_first_pause() -> vo
 	assert_true(ctrl.menu_instance.visible)
 
 	# Clean up pause state before exiting test.
+	ctrl.toggle_pause()
+
+
+## Verifies first pause leaves hidden Options and SaveLoad panels uninstantiated until opened,
+## and that opening Options, switching tabs, searching, and Save/Load create them on demand.
+func test_first_pause_preloads_and_lazily_instantiates_hidden_panels() -> void:
+	var ctrl: SystemMenuController = SystemMenuController.new()
+	add_child_autofree(ctrl)
+
+	assert_eq(
+		ctrl._threaded_menu_load_path,
+		SystemMenuController.DEFAULT_MENU_SCENE_PATH,
+		"SystemMenuController._ready() must start a background threaded load for MainMenu.",
+	)
+	assert_null(ctrl.menu_scene, "menu_scene must stay null until first pause.")
+	assert_null(ctrl.menu_instance, "menu_instance must stay null until first pause.")
+
+	# First pause instantiates MainMenu with zero hidden Options panels and no SaveLoadPanel.
+	ctrl.toggle_pause()
+	var menu: MainMenu = ctrl.menu_instance as MainMenu
+	assert_not_null(menu, "First toggle_pause() must instantiate MainMenu.")
+	if menu == null:
+		return
+
+	var router: OptionsRouter = menu.options_router
+	assert_not_null(router, "MainMenu must expose OptionsRouter.")
+	var settings_area: Node = router.find_child("SettingsArea", true, false)
+	assert_not_null(settings_area, "OptionsRouter must retain SettingsArea container.")
+	assert_eq(
+		settings_area.get_child_count(),
+		0,
+		"First pause must not instantiate any Options panels under SettingsArea.",
+	)
+	assert_eq(
+		router.get_instantiated_panels().size(),
+		0,
+		"OptionsRouter must report zero instantiated panels on first pause.",
+	)
+	assert_null(
+		menu.get_node_or_null("SaveLoadPanel"),
+		"First pause must not instantiate SaveLoadPanel.",
+	)
+	assert_null(menu.save_load_panel, "MainMenu.save_load_panel must stay null until opened.")
+	assert_false(
+		menu._is_search_index_built,
+		"SettingsSearch index must not be eagerly built during first pause.",
+	)
+	assert_eq(
+		menu.highlighter._registered_panels.size(),
+		0,
+		"UniversalSettingHighlighter must not scan hidden panels during first pause.",
+	)
+	assert_false(
+		router.is_controls_remapping(),
+		"is_controls_remapping() must return false without instantiating ControlsPanel.",
+	)
+	assert_eq(
+		settings_area.get_child_count(),
+		0,
+		"Checking is_controls_remapping() must not instantiate ControlsPanel.",
+	)
+
+	# Opening Options lazily builds only the active Video tab and registers it with highlighter.
+	menu._on_options_pressed()
+	assert_eq(
+		settings_area.get_child_count(),
+		1,
+		"Opening Options must lazily instantiate only the active Video panel.",
+	)
+	assert_true(
+		menu.highlighter._registered_panels.has(router._video_panel),
+		"Instantiating Video panel must register it with UniversalSettingHighlighter.",
+	)
+
+	# Switching to Controls tab lazily instantiates and registers ControlsPanel.
+	router.select_tab_by_index(3)
+	assert_eq(
+		settings_area.get_child_count(),
+		2,
+		"Switching to Controls tab must lazily instantiate ControlsPanel.",
+	)
+	assert_not_null(router._controls_panel, "ControlsPanel backing reference must be populated.")
+	assert_true(
+		menu.highlighter._registered_panels.has(router._controls_panel),
+		"Instantiating Controls panel must register it with UniversalSettingHighlighter.",
+	)
+
+	# Focusing SettingsSearchEdit ensures remaining panels exist and builds the search index once.
+	menu.settings_search.search_bar.focus_entered.emit()
+	assert_true(
+		menu._is_search_index_built,
+		"Focusing SettingsSearchEdit must build the SettingsSearch index lazily.",
+	)
+	assert_eq(
+		settings_area.get_child_count(),
+		5,
+		"Building SettingsSearch index must lazily ensure all 5 Options panels exist.",
+	)
+	assert_gt(
+		menu.settings_search._search_index.size(),
+		0,
+		"SettingsSearch index must be populated after focusing SettingsSearchEdit.",
+	)
+
+	# Opening Save/Load lazily instantiates SaveLoadPanel and wires CloseSaveMenuButton.
+	menu._on_save_pressed()
+	assert_not_null(
+		menu.save_load_panel,
+		"Clicking Save Game must lazily instantiate SaveLoadPanel.",
+	)
+	assert_not_null(
+		menu.get_node_or_null("SaveLoadPanel"),
+		"SaveLoadPanel must be attached as a child of MainMenu.",
+	)
+	assert_true(menu.save_load_panel.visible, "SaveLoadPanel must become visible when opened.")
+	assert_true(
+		menu._is_save_load_close_connected,
+		"CloseSaveMenuButton must be connected once when SaveLoadPanel is opened.",
+	)
+
 	ctrl.toggle_pause()
 
 

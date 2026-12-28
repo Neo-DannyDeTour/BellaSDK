@@ -46,6 +46,7 @@ const THREADED_LOAD_PATH_PROPERTIES: Array[StringName] = [
 	&"_in_flight_loads",
 	&"_pending_drain_paths",
 	&"_in_flight_threaded_paths",
+	&"_threaded_menu_load_path",
 ]
 
 ## Metric keys evaluated on every scene lifecycle.
