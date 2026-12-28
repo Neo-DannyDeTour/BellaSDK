@@ -239,6 +239,24 @@ var target: Node3D = null
 
 var _gravity: float = 9.8
 var _state_token: int = 0
+var _shield_token: int = 0
+var _line_aim_lock_timer: Timer = null
+var _line_charge_timer: Timer = null
+var _aoe_charge_timer: Timer = null
+var _orb_charge_timer: Timer = null
+var _stack_slam_timer: Timer = null
+var _attack_cooldown_timer: Timer = null
+var _hex_shield_duration_timer: Timer = null
+var _hex_shield_cooldown_timer: Timer = null
+var _pending_line_aim_token: int = 0
+var _pending_line_charge_token: int = 0
+var _pending_aoe_charge_token: int = 0
+var _pending_orb_charge_token: int = 0
+var _pending_stack_slam_token: int = 0
+var _pending_stack_slam_pos: Vector3 = Vector3.ZERO
+var _pending_attack_cooldown_token: int = 0
+var _pending_hex_shield_duration_token: int = 0
+var _pending_hex_shield_cooldown_token: int = 0
 var _is_on_screen: bool = true
 var _can_attack: bool = true
 var _can_spawn_shield: bool = true
@@ -320,6 +338,9 @@ func _ready() -> void:
 
 ## Restores any flickered [PoweredLight3D] nodes and cleans up active shield/VFX/orbs.
 func _exit_tree() -> void:
+	_state_token += 1
+	_shield_token += 1
+	_stop_all_timers()
 	if is_instance_valid(Events):
 		if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
 			Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
@@ -478,11 +499,14 @@ func start_line_lightning_attack() -> void:
 	var freeze_window: float = minf(aim_freeze_duration, line_charge_duration * 0.4)
 	var track_duration: float = maxf(0.01, line_charge_duration - freeze_window)
 
-	var lock_timer: SceneTreeTimer = get_tree().create_timer(track_duration)
-	lock_timer.timeout.connect(_on_line_aim_locked.bind(token))
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_line_aim_token = token
+		var lock_timer: Timer = _ensure_line_aim_lock_timer()
+		lock_timer.start(maxf(track_duration, 0.001))
 
-	var fire_timer: SceneTreeTimer = get_tree().create_timer(line_charge_duration)
-	fire_timer.timeout.connect(_on_line_charge_finished.bind(token))
+		_pending_line_charge_token = token
+		var fire_timer: Timer = _ensure_line_charge_timer()
+		fire_timer.start(maxf(line_charge_duration, 0.001))
 
 
 ## Starts telegraph charging for the 10m diameter (5m radius) expanding circle AoE.
@@ -498,8 +522,10 @@ func start_aoe_circle_attack() -> void:
 	telegraph_started.emit(&"aoe_circle")
 	print("EnemyImp: Charging 10m expanding lightning circle.")
 
-	var timer: SceneTreeTimer = get_tree().create_timer(aoe_charge_duration)
-	timer.timeout.connect(_on_aoe_charge_finished.bind(token))
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_aoe_charge_token = token
+		var timer: Timer = _ensure_aoe_charge_timer()
+		timer.start(maxf(aoe_charge_duration, 0.001))
 
 
 ## Starts telegraph charging and spawns orbiting [ImpHomingOrb] projectiles.
@@ -516,8 +542,10 @@ func start_homing_orbs_attack() -> void:
 	telegraph_started.emit(&"homing_orbs")
 	print("EnemyImp: Charging homing electric orbs.")
 
-	var timer: SceneTreeTimer = get_tree().create_timer(orb_charge_duration)
-	timer.timeout.connect(_on_orb_charge_finished.bind(token))
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_orb_charge_token = token
+		var timer: Timer = _ensure_orb_charge_timer()
+		timer.start(maxf(orb_charge_duration, 0.001))
 
 
 ## Mounts this imp onto [param leader] at [param slot_index] for a 3-imp totem slam.
@@ -533,10 +561,11 @@ func begin_stack_slam(slot_index: int, leader: EnemyImp, slam_target_pos: Vector
 	set_physics_process(true)
 	print("EnemyImp: Joined 3-imp stack at slot ", _stack_slot)
 
-	if _stack_slot == 0:
-		var token: int = _state_token
-		var timer: SceneTreeTimer = get_tree().create_timer(0.85)
-		timer.timeout.connect(_on_stack_ready_to_slam.bind(token, slam_target_pos))
+	if _stack_slot == 0 and is_inside_tree() and not is_queued_for_deletion():
+		_pending_stack_slam_token = _state_token
+		_pending_stack_slam_pos = slam_target_pos
+		var timer: Timer = _ensure_stack_slam_timer()
+		timer.start(0.85)
 
 
 ## Launches this imp into the slam phase toward [param slam_target_pos].
@@ -695,12 +724,16 @@ func _deploy_hex_shield() -> bool:
 		if is_instance_valid(mood_component)
 		else 1.0
 	)
-	var token: int = _state_token
-	var dur_timer: SceneTreeTimer = get_tree().create_timer(hex_shield_duration)
-	dur_timer.timeout.connect(_on_hex_shield_expired.bind(token))
+	_shield_token += 1
+	var shield_token: int = _shield_token
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_hex_shield_duration_token = shield_token
+		var dur_timer: Timer = _ensure_hex_shield_duration_timer()
+		dur_timer.start(maxf(hex_shield_duration, 0.001))
 
-	var cd_timer: SceneTreeTimer = get_tree().create_timer(maxf(0.5, hex_shield_cooldown * cd_mult))
-	cd_timer.timeout.connect(_on_hex_shield_cooldown_ready.bind(token))
+		_pending_hex_shield_cooldown_token = shield_token
+		var cd_timer: Timer = _ensure_hex_shield_cooldown_timer()
+		cd_timer.start(maxf(0.5, hex_shield_cooldown * cd_mult))
 	return true
 
 
@@ -1400,14 +1433,176 @@ func _free_cached_shield(immediate_if_detached: bool = false) -> void:
 
 ## Schedules electricity attack cooldown readiness scaled by [member mood_component].
 func _schedule_attack_cooldown() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	var mult: float = (
 		mood_component.get_attack_cooldown_multiplier()
 		if is_instance_valid(mood_component)
 		else 1.0
 	)
-	var token: int = _state_token
-	var timer: SceneTreeTimer = get_tree().create_timer(maxf(0.2, attack_cooldown * mult))
-	timer.timeout.connect(_on_attack_cooldown_ready.bind(token))
+	_pending_attack_cooldown_token = _state_token
+	var timer: Timer = _ensure_attack_cooldown_timer()
+	timer.start(maxf(0.2, attack_cooldown * mult))
+
+
+## Stops all owned child combat and shield [Timer] nodes.
+func _stop_all_timers() -> void:
+	if is_instance_valid(_line_aim_lock_timer):
+		_line_aim_lock_timer.stop()
+	if is_instance_valid(_line_charge_timer):
+		_line_charge_timer.stop()
+	if is_instance_valid(_aoe_charge_timer):
+		_aoe_charge_timer.stop()
+	if is_instance_valid(_orb_charge_timer):
+		_orb_charge_timer.stop()
+	if is_instance_valid(_stack_slam_timer):
+		_stack_slam_timer.stop()
+	if is_instance_valid(_attack_cooldown_timer):
+		_attack_cooldown_timer.stop()
+	if is_instance_valid(_hex_shield_duration_timer):
+		_hex_shield_duration_timer.stop()
+	if is_instance_valid(_hex_shield_cooldown_timer):
+		_hex_shield_cooldown_timer.stop()
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for line lightning aim lock.
+func _ensure_line_aim_lock_timer() -> Timer:
+	if not is_instance_valid(_line_aim_lock_timer):
+		_line_aim_lock_timer = Timer.new()
+		_line_aim_lock_timer.name = "LineAimLockTimer"
+		_line_aim_lock_timer.one_shot = true
+		_line_aim_lock_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_line_aim_lock_timer)
+		Utilities.safe_connect(_line_aim_lock_timer.timeout, _on_line_aim_lock_timer_timeout)
+	return _line_aim_lock_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for line lightning discharge.
+func _ensure_line_charge_timer() -> Timer:
+	if not is_instance_valid(_line_charge_timer):
+		_line_charge_timer = Timer.new()
+		_line_charge_timer.name = "LineChargeTimer"
+		_line_charge_timer.one_shot = true
+		_line_charge_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_line_charge_timer)
+		Utilities.safe_connect(_line_charge_timer.timeout, _on_line_charge_timer_timeout)
+	return _line_charge_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for AoE circle charge completion.
+func _ensure_aoe_charge_timer() -> Timer:
+	if not is_instance_valid(_aoe_charge_timer):
+		_aoe_charge_timer = Timer.new()
+		_aoe_charge_timer.name = "AoeChargeTimer"
+		_aoe_charge_timer.one_shot = true
+		_aoe_charge_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_aoe_charge_timer)
+		Utilities.safe_connect(_aoe_charge_timer.timeout, _on_aoe_charge_timer_timeout)
+	return _aoe_charge_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for homing orb charge completion.
+func _ensure_orb_charge_timer() -> Timer:
+	if not is_instance_valid(_orb_charge_timer):
+		_orb_charge_timer = Timer.new()
+		_orb_charge_timer.name = "OrbChargeTimer"
+		_orb_charge_timer.one_shot = true
+		_orb_charge_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_orb_charge_timer)
+		Utilities.safe_connect(_orb_charge_timer.timeout, _on_orb_charge_timer_timeout)
+	return _orb_charge_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for 3-imp stack slam delay.
+func _ensure_stack_slam_timer() -> Timer:
+	if not is_instance_valid(_stack_slam_timer):
+		_stack_slam_timer = Timer.new()
+		_stack_slam_timer.name = "StackSlamTimer"
+		_stack_slam_timer.one_shot = true
+		_stack_slam_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_stack_slam_timer)
+		Utilities.safe_connect(_stack_slam_timer.timeout, _on_stack_slam_timer_timeout)
+	return _stack_slam_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for electricity attack cooldown.
+func _ensure_attack_cooldown_timer() -> Timer:
+	if not is_instance_valid(_attack_cooldown_timer):
+		_attack_cooldown_timer = Timer.new()
+		_attack_cooldown_timer.name = "AttackCooldownTimer"
+		_attack_cooldown_timer.one_shot = true
+		_attack_cooldown_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_attack_cooldown_timer)
+		Utilities.safe_connect(_attack_cooldown_timer.timeout, _on_attack_cooldown_timer_timeout)
+	return _attack_cooldown_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for hex shield active duration.
+func _ensure_hex_shield_duration_timer() -> Timer:
+	if not is_instance_valid(_hex_shield_duration_timer):
+		_hex_shield_duration_timer = Timer.new()
+		_hex_shield_duration_timer.name = "HexShieldDurationTimer"
+		_hex_shield_duration_timer.one_shot = true
+		_hex_shield_duration_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_hex_shield_duration_timer)
+		Utilities.safe_connect(
+			_hex_shield_duration_timer.timeout, _on_hex_shield_duration_timer_timeout
+		)
+	return _hex_shield_duration_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for hex shield cooldown recovery.
+func _ensure_hex_shield_cooldown_timer() -> Timer:
+	if not is_instance_valid(_hex_shield_cooldown_timer):
+		_hex_shield_cooldown_timer = Timer.new()
+		_hex_shield_cooldown_timer.name = "HexShieldCooldownTimer"
+		_hex_shield_cooldown_timer.one_shot = true
+		_hex_shield_cooldown_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_hex_shield_cooldown_timer)
+		Utilities.safe_connect(
+			_hex_shield_cooldown_timer.timeout, _on_hex_shield_cooldown_timer_timeout
+		)
+	return _hex_shield_cooldown_timer
+
+
+## Forwards line aim lock timer completion to [method _on_line_aim_locked].
+func _on_line_aim_lock_timer_timeout() -> void:
+	_on_line_aim_locked(_pending_line_aim_token)
+
+
+## Forwards line charge timer completion to [method _on_line_charge_finished].
+func _on_line_charge_timer_timeout() -> void:
+	_on_line_charge_finished(_pending_line_charge_token)
+
+
+## Forwards AoE charge timer completion to [method _on_aoe_charge_finished].
+func _on_aoe_charge_timer_timeout() -> void:
+	_on_aoe_charge_finished(_pending_aoe_charge_token)
+
+
+## Forwards orb charge timer completion to [method _on_orb_charge_finished].
+func _on_orb_charge_timer_timeout() -> void:
+	_on_orb_charge_finished(_pending_orb_charge_token)
+
+
+## Forwards stack slam timer completion to [method _on_stack_ready_to_slam].
+func _on_stack_slam_timer_timeout() -> void:
+	_on_stack_ready_to_slam(_pending_stack_slam_token, _pending_stack_slam_pos)
+
+
+## Forwards attack cooldown timer completion to [method _on_attack_cooldown_ready].
+func _on_attack_cooldown_timer_timeout() -> void:
+	_on_attack_cooldown_ready(_pending_attack_cooldown_token)
+
+
+## Forwards hex shield duration timer completion to [method _on_hex_shield_expired].
+func _on_hex_shield_duration_timer_timeout() -> void:
+	_on_hex_shield_expired(_pending_hex_shield_duration_token)
+
+
+## Forwards hex shield cooldown timer completion to [method _on_hex_shield_cooldown_ready].
+func _on_hex_shield_cooldown_timer_timeout() -> void:
+	_on_hex_shield_cooldown_ready(_pending_hex_shield_cooldown_token)
 
 
 ## Locates a [HealthComponent] on [param node] or its children.
@@ -1608,6 +1803,8 @@ func _on_tactical_role_changed(_agent: TacticalAgent, new_role: TacticalTypes.Ro
 
 ## Locks line lightning aim point and flashes beam + audio cue for the dodge window.
 func _on_line_aim_locked(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.CHARGE_LINE:
 		return
 	_aim_locked = true
@@ -1623,6 +1820,8 @@ func _on_line_aim_locked(token: int) -> void:
 
 ## Fires direct line lightning when telegraph charge timer completes.
 func _on_line_charge_finished(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.CHARGE_LINE:
 		return
 	_fire_line_lightning()
@@ -1630,6 +1829,8 @@ func _on_line_charge_finished(token: int) -> void:
 
 ## Fires 10m expanding circle AoE when telegraph charge timer completes.
 func _on_aoe_charge_finished(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.CHARGE_AOE:
 		return
 	_fire_aoe_circle()
@@ -1637,6 +1838,8 @@ func _on_aoe_charge_finished(token: int) -> void:
 
 ## Launches orbiting [ImpHomingOrb] projectiles when orb charge timer completes.
 func _on_orb_charge_finished(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.CHARGE_ORBS:
 		return
 	_clear_charge_vfx()
@@ -1659,6 +1862,8 @@ func _on_orb_charge_finished(token: int) -> void:
 
 ## Triggers leader slam launch after 3-imp stack formation delay.
 func _on_stack_ready_to_slam(token: int, slam_pos: Vector3) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.STACK_MOUNT:
 		return
 	execute_stack_slam(slam_pos)
@@ -1666,6 +1871,8 @@ func _on_stack_ready_to_slam(token: int, slam_pos: Vector3) -> void:
 
 ## Re-enables electricity attack readiness after cooldown.
 func _on_attack_cooldown_ready(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state == ImpState.DEAD:
 		return
 	_can_attack = true
@@ -1678,14 +1885,18 @@ func _on_hex_shield_destroyed() -> void:
 
 ## Despawns reactive [HexShieldSphere] when duration expires.
 func _on_hex_shield_expired(token: int) -> void:
-	if token != _state_token:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	if token != _shield_token:
 		return
 	_despawn_hex_shield()
 
 
 ## Re-enables [HexShieldSphere] deployment after cooldown.
 func _on_hex_shield_cooldown_ready(token: int) -> void:
-	if token != _state_token:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	if token != _shield_token or current_state == ImpState.DEAD:
 		return
 	_can_spawn_shield = true
 
@@ -1693,6 +1904,8 @@ func _on_hex_shield_cooldown_ready(token: int) -> void:
 ## Halts AI, restores flickered lights, plays death anim, and emits [signal Events.enemy_killed].
 func _on_died() -> void:
 	_state_token += 1
+	_shield_token += 1
+	_stop_all_timers()
 	_set_state(ImpState.DEAD)
 	set_physics_process(false)
 	_restore_all_lights()

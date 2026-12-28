@@ -18,10 +18,18 @@ var _test_root: Node3D = null
 
 ## Creates a fresh [EnemyImp] before each test.
 func before_each() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
 	_test_root = Node3D.new()
 	add_child_autofree(_test_root)
 	imp = EnemyImp.new()
 	_test_root.add_child(imp)
+
+
+## Restores global timing state after each test.
+func after_each() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
 
 
 ## Verifies mandatory components, groups, and collision layers on initialization.
@@ -730,6 +738,118 @@ func test_imp_chase_and_idle_sleep_microbenchmark() -> void:
 	print("Benchmark 3 deaggroed sleeping imps (60 idle frames): %d usec" % idle_elapsed_usec)
 	assert_eq(active_idle_ticks, 0, "Sleeping deaggroed imps must execute 0 physics ticks.")
 	assert_lt(idle_elapsed_usec, 5000, "60 idle frames for 3 sleeping imps must stay under 5 ms.")
+
+
+## Verifies pausing SceneTree mid-telegraph freezes line, AoE, and orb attack callbacks.
+func test_imp_pause_freezes_telegraph_timers_until_unpaused() -> void:
+	Engine.time_scale = 5.0
+	var player: CharacterBody3D = _create_mock_player(Vector3(0.0, 0.0, -8.0))
+	imp.target = player
+
+	# 1. Line lightning aim-lock and charge-finish timers must freeze while paused.
+	watch_signals(imp)
+	imp.line_charge_duration = 0.08
+	imp.aim_freeze_duration = 0.03
+	imp.start_line_lightning_attack()
+	get_tree().paused = true
+	await get_tree().create_timer(0.15, true).timeout
+	assert_false(imp.is_aim_locked(), "Line aim-lock must not fire while SceneTree is paused.")
+	assert_eq(
+		imp.current_state,
+		EnemyImp.ImpState.CHARGE_LINE,
+		"Line charge must not finish while SceneTree is paused."
+	)
+	assert_signal_not_emitted(imp, "line_aim_locked")
+	assert_signal_not_emitted(imp, "electricity_attack_fired")
+
+	get_tree().paused = false
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_signal_emit_count(imp, "line_aim_locked", 1)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 1)
+
+	# 2. AoE circle charge timer must freeze while paused.
+	imp._can_attack = true
+	imp.aoe_charge_duration = 0.06
+	imp.start_aoe_circle_attack()
+	get_tree().paused = true
+	await get_tree().create_timer(0.12, true).timeout
+	assert_eq(
+		imp.current_state,
+		EnemyImp.ImpState.CHARGE_AOE,
+		"AoE charge must not finish while SceneTree is paused."
+	)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 1)
+
+	get_tree().paused = false
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 2)
+
+	# 3. Homing orbs charge timer must freeze while paused.
+	imp._can_attack = true
+	imp.orb_charge_duration = 0.06
+	imp.orb_count = 2
+	imp.start_homing_orbs_attack()
+	get_tree().paused = true
+	await get_tree().create_timer(0.12, true).timeout
+	assert_eq(
+		imp.current_state,
+		EnemyImp.ImpState.CHARGE_ORBS,
+		"Orb charge must not finish while SceneTree is paused."
+	)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 2)
+
+	get_tree().paused = false
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 3)
+
+
+## Verifies starting attacks while HexShield is active never cancels shield expiry or cooldown.
+func test_imp_hex_shield_token_isolated_from_attacks() -> void:
+	Engine.time_scale = 10.0
+	var player: CharacterBody3D = _create_mock_player(Vector3(0.0, 0.0, -8.0))
+	imp.target = player
+	imp.hex_shield_duration = 0.25
+	imp.hex_shield_cooldown = 0.5
+	imp.line_charge_duration = 0.05
+	imp.aoe_charge_duration = 0.05
+	imp.orb_charge_duration = 0.05
+
+	assert_true(imp._deploy_hex_shield(), "Initial HexShieldSphere deployment should succeed.")
+	assert_not_null(imp._active_shield, "HexShieldSphere should be active after deployment.")
+	assert_false(imp._can_spawn_shield, "Shield cooldown must lock immediate redeployment.")
+	var shield_token_before: int = imp._shield_token
+
+	# Start all three electricity attacks while the hex shield is active.
+	imp._can_attack = true
+	imp.start_line_lightning_attack()
+	imp._can_attack = true
+	imp.start_aoe_circle_attack()
+	imp._can_attack = true
+	imp.start_homing_orbs_attack()
+
+	assert_eq(
+		imp._shield_token, shield_token_before, "Starting attacks must not increment _shield_token."
+	)
+
+	# Wait for shield duration to expire.
+	await get_tree().create_timer(0.35).timeout
+	await get_tree().process_frame
+	assert_null(
+		imp._active_shield,
+		"HexShieldSphere must still expire after duration even when attacks started."
+	)
+
+	# Wait for shield cooldown to finish and verify shield can deploy again.
+	await get_tree().create_timer(0.35).timeout
+	await get_tree().process_frame
+	assert_true(
+		imp._can_spawn_shield,
+		"HexShieldSphere cooldown must still recover even when attacks started."
+	)
+	assert_true(
+		imp._deploy_hex_shield(),
+		"Imp must be able to deploy a new HexShieldSphere after cooldown recovery."
+	)
 
 
 ## Builds a static ground plane for grounded locomotion, leap, and settling tests.

@@ -54,6 +54,10 @@ var _token: int = 0
 var _impacted: bool = false
 var _orb_mesh: MeshInstance3D = null
 var _trail_particles: GPUParticles3D = null
+var _orbit_timer: Timer = null
+var _lifetime_timer: Timer = null
+var _pending_orbit_token: int = 0
+var _pending_lifetime_token: int = 0
 
 
 ## Initializes collision masks, fallback geometry, and disables idle processing.
@@ -68,6 +72,12 @@ func _ready() -> void:
 
 	_ensure_visual_and_collider()
 	Utilities.safe_connect(body_entered, _on_body_entered)
+
+
+## Stops owned child timers and invalidates pending callbacks when leaving the scene tree.
+func _exit_tree() -> void:
+	_token += 1
+	_stop_timers()
 
 
 ## Places the orb in shoulder orbit around [param owner_imp] before auto-launching.
@@ -87,10 +97,10 @@ func setup_orbit(
 	if is_instance_valid(owner_imp):
 		global_position = _compute_orbit_position(owner_imp.global_position)
 
-	if orbit_duration > 0.0 and is_inside_tree():
-		var local_token: int = _token
-		var timer: SceneTreeTimer = get_tree().create_timer(orbit_duration)
-		timer.timeout.connect(_on_orbit_finished.bind(local_token))
+	if orbit_duration > 0.0 and is_inside_tree() and not is_queued_for_deletion():
+		_pending_orbit_token = _token
+		var timer: Timer = _ensure_orbit_timer()
+		timer.start(maxf(orbit_duration, 0.001))
 
 
 ## Launches the orb toward [param target_node] with optional [param initial_dir].
@@ -101,6 +111,8 @@ func launch(target_node: Node3D, initial_dir: Vector3 = Vector3.ZERO) -> void:
 	is_orbiting = false
 	has_launched = true
 	_token += 1
+	if is_instance_valid(_orbit_timer):
+		_orbit_timer.stop()
 
 	if initial_dir.length_squared() > 0.001:
 		velocity_dir = initial_dir.normalized()
@@ -120,10 +132,10 @@ func launch(target_node: Node3D, initial_dir: Vector3 = Vector3.ZERO) -> void:
 	if is_instance_valid(_trail_particles):
 		_trail_particles.emitting = true
 
-	if is_inside_tree() and lifetime > 0.0:
-		var local_token: int = _token
-		var timer: SceneTreeTimer = get_tree().create_timer(lifetime)
-		timer.timeout.connect(_on_lifetime_expired.bind(local_token))
+	if is_inside_tree() and not is_queued_for_deletion() and lifetime > 0.0:
+		_pending_lifetime_token = _token
+		var timer: Timer = _ensure_lifetime_timer()
+		timer.start(maxf(lifetime, 0.001))
 
 	print("ImpHomingOrb: Launched from ", global_position)
 
@@ -161,6 +173,7 @@ func step_steering(delta: float) -> void:
 ## Cancels and frees the orb cleanly (e.g. if owner Imp dies during telegraph).
 func cancel_orb() -> void:
 	_token += 1
+	_stop_timers()
 	_impacted = true
 	is_orbiting = false
 	set_physics_process(false)
@@ -189,8 +202,52 @@ func _compute_orbit_position(center: Vector3) -> Vector3:
 	)
 
 
+## Stops all owned child [Timer] nodes.
+func _stop_timers() -> void:
+	if is_instance_valid(_orbit_timer):
+		_orbit_timer.stop()
+	if is_instance_valid(_lifetime_timer):
+		_lifetime_timer.stop()
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for telegraph orbit duration.
+func _ensure_orbit_timer() -> Timer:
+	if not is_instance_valid(_orbit_timer):
+		_orbit_timer = Timer.new()
+		_orbit_timer.name = "OrbitTimer"
+		_orbit_timer.one_shot = true
+		_orbit_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_orbit_timer)
+		Utilities.safe_connect(_orbit_timer.timeout, _on_orbit_timer_timeout)
+	return _orbit_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for orb flight lifetime.
+func _ensure_lifetime_timer() -> Timer:
+	if not is_instance_valid(_lifetime_timer):
+		_lifetime_timer = Timer.new()
+		_lifetime_timer.name = "LifetimeTimer"
+		_lifetime_timer.one_shot = true
+		_lifetime_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_lifetime_timer)
+		Utilities.safe_connect(_lifetime_timer.timeout, _on_lifetime_timer_timeout)
+	return _lifetime_timer
+
+
+## Forwards orbit timer completion to [method _on_orbit_finished].
+func _on_orbit_timer_timeout() -> void:
+	_on_orbit_finished(_pending_orbit_token)
+
+
+## Forwards lifetime timer completion to [method _on_lifetime_expired].
+func _on_lifetime_timer_timeout() -> void:
+	_on_lifetime_expired(_pending_lifetime_token)
+
+
 ## Auto-launches the orb when its telegraph orbit duration finishes.
 func _on_orbit_finished(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _token or _impacted or has_launched:
 		return
 	launch(_target)
@@ -198,6 +255,8 @@ func _on_orbit_finished(token: int) -> void:
 
 ## Self-detonates when flight [member lifetime] expires without impact.
 func _on_lifetime_expired(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _token or _impacted:
 		return
 	_detonate(null)
@@ -243,6 +302,8 @@ func _resolve_health_component(node: Node) -> HealthComponent:
 func _detonate(hit_body: Node) -> void:
 	if _impacted:
 		return
+	_token += 1
+	_stop_timers()
 	_impacted = true
 	set_physics_process(false)
 	set_deferred(PROP_MONITORING, false)
