@@ -354,7 +354,8 @@ func test_force_resume_from_load_and_load_completed_signal_teardown() -> void:
 	pause_sig.disconnect(on_pause_toggled)
 
 	# Removing controller from tree must disconnect SaveManager.load_completed cleanly.
-	var load_cb: Callable = Callable(controller, &"_on_save_load_completed")
+	var menu_ctrl: SystemMenuController = controller as SystemMenuController
+	var load_cb: Callable = menu_ctrl._on_save_load_completed
 	assert_true(
 		SaveManager.load_completed.is_connected(load_cb),
 		"Controller must be connected to SaveManager.load_completed while in tree."

@@ -115,11 +115,16 @@ func test_live_brush_dimension_readouts_and_hud_pill() -> void:
 	side_cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
 
 	tool.set_mode(int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL))
+	var pp_faces: Array[int] = [front_idx]
 	tool._pp_dragging = true
-	tool._pp_poly_brush = brush
-	tool._pp_face_idx = front_idx
-	tool._pp_old_verts = brush.vertices.duplicate()
-	tool._pp_old_faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	tool._pp_drag_snapshots = [
+		{
+			"brush": brush,
+			"faces": pp_faces,
+			"old_verts": brush.vertices.duplicate(),
+			"old_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+		}
+	]
 	tool._pp_hit_world = Vector3(0.0, 1.0, 1.0)
 	tool._pp_face_normal_world = Vector3.BACK
 	var p0: Vector2 = side_cam.unproject_position(tool._pp_hit_world)
@@ -153,12 +158,18 @@ func test_live_brush_dimension_readouts_and_hud_pill() -> void:
 	var vert_idx: int = 0
 	var orig_vert_world: Vector3 = vert_brush.global_transform * vert_brush.vertices[vert_idx]
 	tool.set_mode(int(MolotokBrushTool.ToolMode.VERTEX))
+	var vert_indices: Array[int] = [vert_idx]
 	tool._vert_dragging = true
-	tool._vert_brush = vert_brush
-	tool._vert_idx = vert_idx
-	tool._vert_old_verts = vert_brush.vertices.duplicate()
-	tool._vert_old_faces = MolotokGeometryUtils.clone_dict_array(vert_brush.faces)
+	tool._vert_drag_snapshots = [
+		{
+			"brush": vert_brush,
+			"verts": vert_indices,
+			"old_verts": vert_brush.vertices.duplicate(),
+			"old_faces": MolotokGeometryUtils.clone_dict_array(vert_brush.faces),
+		}
+	]
 	tool._vert_drag_plane = Plane(Vector3.UP, orig_vert_world.y)
+	tool._vert_start_hit = orig_vert_world
 	var target_vert_world: Vector3 = orig_vert_world + Vector3(-1.0, 0.0, 0.0)
 	tool._update_vertex_drag(cam, cam.unproject_position(target_vert_world))
 	var vert_ro: Dictionary = tool.get_live_dimension_readout()
@@ -187,11 +198,16 @@ func test_live_brush_dimension_readouts_and_hud_pill() -> void:
 	var edge_mid: Vector3 = (ea + eb) * 0.5
 	var expected_edge_len: float = ea.distance_to(eb)
 	tool.set_mode(int(MolotokBrushTool.ToolMode.EDGE))
+	var edge_verts: Array[int] = [edge_pair.x, edge_pair.y]
 	tool._edge_dragging = true
-	tool._edge_brush = edge_brush
-	tool._edge_pair = edge_pair
-	tool._edge_old_verts = edge_brush.vertices.duplicate()
-	tool._edge_old_faces = MolotokGeometryUtils.clone_dict_array(edge_brush.faces)
+	tool._edge_drag_snapshots = [
+		{
+			"brush": edge_brush,
+			"verts": edge_verts,
+			"old_verts": edge_brush.vertices.duplicate(),
+			"old_faces": MolotokGeometryUtils.clone_dict_array(edge_brush.faces),
+		}
+	]
 	tool._edge_drag_plane = Plane(Vector3.UP, edge_mid.y)
 	tool._edge_start_hit = edge_mid
 	tool._update_edge_drag(cam, cam.unproject_position(edge_mid + Vector3(0.0, 0.0, 0.5)))
