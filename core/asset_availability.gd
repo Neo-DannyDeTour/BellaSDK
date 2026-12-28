@@ -31,6 +31,14 @@ const DEBUG_AUTO_LAUNCH_FLAGS: PackedStringArray = [
 	"--auto-launch-testbed",
 ]
 
+## Cached default result for [method has_full_production_assets] (-1 = unset, 0 = false, 1 = true).
+static var _cached_full_assets_result: int = -1
+
+
+## Clears the process-lifetime cache for default [method has_full_production_assets] checks.
+static func reset_asset_detection_cache() -> void:
+	_cached_full_assets_result = -1
+
 
 ## Returns true when any opt-in debug auto-launch flag is present in CLI arguments.
 static func has_debug_auto_launch_flag(
@@ -48,15 +56,28 @@ static func has_full_production_assets(
 	sentinel_paths: PackedStringArray = FULL_ASSET_SENTINEL_PATHS,
 	ledger_path: String = STUB_LEDGER_PATH,
 ) -> bool:
+	var use_cache: bool = (
+		sentinel_paths == FULL_ASSET_SENTINEL_PATHS and ledger_path == STUB_LEDGER_PATH
+	)
+	if use_cache and _cached_full_assets_result != -1:
+		return _cached_full_assets_result == 1
+
+	var result: bool = true
 	var active_stubs: Dictionary = _load_active_stub_entries(ledger_path)
 	for asset_path: String in sentinel_paths:
 		if not FileAccess.file_exists(asset_path):
-			return false
+			result = false
+			break
 		if _is_active_stub_asset(asset_path, active_stubs):
-			return false
+			result = false
+			break
 		if _is_dummy_stub_payload(asset_path):
-			return false
-	return true
+			result = false
+			break
+
+	if use_cache:
+		_cached_full_assets_result = 1 if result else 0
+	return result
 
 
 ## Loads the active stub entries dictionary from [param ledger_path], or returns empty if absent.

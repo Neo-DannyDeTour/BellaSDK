@@ -129,6 +129,9 @@ var _is_animation_finished: bool = false
 ## Flag preventing duplicate transition execution.
 var _is_transitioning_scene: bool = false
 
+## Cached full-production-asset state for this transition (-1 = unset, 0 = false, 1 = true).
+var _transition_full_assets_state: int = -1
+
 ## Tracks the current material index being processed during warmup.
 var _compile_index: int = 0
 
@@ -231,7 +234,9 @@ func _ready() -> void:
 		)
 		return
 
-	if not _has_full_production_assets():
+	var has_full_assets: bool = _has_full_production_assets()
+	_transition_full_assets_state = 1 if has_full_assets else 0
+	if not has_full_assets:
 		print("LoadingScreen: Clean-clone mode active; skipping production animation and warmup.")
 		animation.visible = false
 		animation.sprite_frames = null
@@ -334,8 +339,11 @@ func _process(delta: float) -> void:
 	if not _is_resource_loaded:
 		_status = ResourceLoader.load_threaded_get_status(level_scene_path, _progress_array)
 
+		if _transition_full_assets_state == -1:
+			_transition_full_assets_state = 1 if _has_full_production_assets() else 0
+		var has_full_assets: bool = _transition_full_assets_state == 1
 		var needs_shader_warmup: bool = (
-			_has_full_production_assets()
+			has_full_assets
 			and is_instance_valid(baked_shader_cache)
 			and not baked_shader_cache.materials.is_empty()
 			and not is_session_warmup_completed()
