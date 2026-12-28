@@ -35,6 +35,7 @@
 [ext_resource type="Shader" uid="uid://50aul67ruh4f" path="res://shaders/roar_distortion.gdshader" id="42_roar_sh"]
 [ext_resource type="Script" uid="uid://q6eupbc0dq3k" path="res://ui/roar_screen_effect.gd" id="43_roar_scr"]
 [ext_resource type="Script" path="res://ui/weapon_slot_hud.gd" id="44_wslot"]
+[ext_resource type="Script" path="res://ui/pickup_history_hud.gd" id="45_pkhist"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_p7vwb"]
 shader = ExtResource("5_8dubc")
@@ -1162,6 +1163,22 @@ scroll_active = false
 
 [node name="DeathScreen" parent="." unique_id=1910211973 instance=ExtResource("16_mf2ns")]
 visible = false
+
+[node name="PickupHistoryHUD" type="Control" parent="." unique_id=1749283615]
+layout_mode = 3
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -120.0
+offset_right = -24.0
+offset_bottom = 140.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("45_pkhist")
 
 [node name="AmmoHUD" type="Control" parent="." unique_id=392918481]
 layout_mode = 3

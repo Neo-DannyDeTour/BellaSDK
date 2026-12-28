@@ -916,7 +916,6 @@ func _apply_give_ammo(ammo_type_str: String, amount: int) -> void:
 
 	var resolved_key: StringName = AMMO_TYPE_MAP.get(ammo_type_str, StringName(ammo_type_str))
 	var applied: bool = inv.add_ammo(resolved_key, amount)
-	Events.ammo_collected.emit(resolved_key, amount)
 
 	if applied:
 		context.write(

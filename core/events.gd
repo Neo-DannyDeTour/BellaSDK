@@ -534,6 +534,10 @@ signal player_damaged(amount: int)
 signal player_healed(amount: int)
 
 @warning_ignore("unused_signal")
+## Emitted when the player's maximum health capacity increases. Passes [param amount] added.
+signal player_max_health_increased(amount: int)
+
+@warning_ignore("unused_signal")
 ## Emitted when outline highlight mode changes (0=Off, 1=Always, 2=Focus).
 signal outline_mode_changed(mode: int)
 

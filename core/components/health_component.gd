@@ -93,6 +93,8 @@ func increase_max_health(amount: int) -> void:
 
 	if is_player_health:
 		print("HealthComponent: Relaying new health to global Events bus.")
+		if amount > 0:
+			Events.player_max_health_increased.emit(amount)
 		Events.player_health_changed.emit(current_health)
 
 

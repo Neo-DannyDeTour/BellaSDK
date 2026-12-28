@@ -38,6 +38,10 @@ var is_debug_allowed: bool = OS.has_feature("debug")
 ## Reference to the top-center Source-style weapon slot strip [WeaponSlotHUD].
 @onready var weapon_slot_hud: WeaponSlotHUD = get_node_or_null("WeaponSlotHUD") as WeaponSlotHUD
 
+## Reference to the right-side stacked pickup history feed [PickupHistoryHUD].
+@onready
+var pickup_history_hud: PickupHistoryHUD = get_node_or_null("PickupHistoryHUD") as PickupHistoryHUD
+
 ## Reference to the notification and note reading overlay manager.
 @onready var notification_hud: NotificationHUD = $NotificationHUD
 
@@ -204,6 +208,8 @@ func _toggle_ui_elements() -> void:
 		player_status_hud.visible = visibility
 	if is_instance_valid(weapon_slot_hud):
 		weapon_slot_hud.visible = visibility
+	if is_instance_valid(pickup_history_hud):
+		pickup_history_hud.visible = visibility
 	if is_instance_valid(screen_effects):
 		screen_effects.visible = visibility
 
