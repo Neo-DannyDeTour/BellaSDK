@@ -1162,22 +1162,6 @@ func _update_sucker_geometry(
 				_sucker_normal_bytes.encode_float(cavity_n_byte + 8, cavity_norm.z)
 
 
-## Computes point along cubic bezier curve for normalized time t in [0..1].
-func _get_cubic_bezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
-	var u: float = 1.0 - t
-	var tt: float = t * t
-	var uu: float = u * u
-	return (p0 * (uu * u)) + (p1 * (3.0 * uu * t)) + (p2 * (3.0 * u * tt)) + (p3 * (tt * t))
-
-
-## Computes analytical tangent vector along cubic bezier curve for normalized time t.
-func _get_cubic_bezier_tangent(
-	p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float
-) -> Vector3:
-	var u: float = 1.0 - t
-	return ((p1 - p0) * (3.0 * u * u)) + ((p2 - p1) * (6.0 * u * t)) + ((p3 - p2) * (3.0 * t * t))
-
-
 ## Initializes Lex Pertizan glowing emerald-green liquid reservoir parameters.
 func _setup_health_cylinder() -> void:
 	if not is_instance_valid(health_cylinder):

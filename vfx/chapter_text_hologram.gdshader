@@ -1,5 +1,7 @@
 shader_type canvas_item;
 
+global uniform bool visual_safety_photosensitivity;
+
 uniform float progress : hint_range(0.0, 1.0) = 1.0;
 
 // Base colors
@@ -26,17 +28,20 @@ float rand(float n) {
 void fragment() {
     // 1. Calculate when to trigger the color glitch
     // Floor the time to create distinct "ticks" rather than a smooth gradient
-    float tick = floor(TIME * color_glitch_speed);
-
-    // Returns 1.0 if the random roll hits the chance threshold, otherwise 0.0
-    float is_glitching = step(1.0 - color_glitch_chance, rand(tick));
+    float is_glitching = 0.0;
+    float wobble = 0.0;
+    if (!visual_safety_photosensitivity) {
+        float tick = floor(TIME * color_glitch_speed);
+        // Returns 1.0 if the random roll hits the chance threshold, otherwise 0.0
+        is_glitching = step(1.0 - color_glitch_chance, rand(tick));
+        // 2. Add extra wobble if a color glitch is currently happening
+        float current_wobble = spatial_glitch_intensity + (is_glitching * 0.015);
+        wobble = sin(UV.y * 50.0 + (TIME * 15.0)) * current_wobble;
+    }
 
     // Pick the active color for this exact frame
     vec4 active_base_color = mix(base_color, glitch_color, is_glitching);
 
-    // 2. Add extra wobble if a color glitch is currently happening
-    float current_wobble = spatial_glitch_intensity + (is_glitching * 0.015);
-    float wobble = sin(UV.y * 50.0 + (TIME * 15.0)) * current_wobble;
     vec2 distorted_uv = vec2(UV.x + wobble, UV.y);
 
     vec4 text_texture = texture(TEXTURE, distorted_uv);

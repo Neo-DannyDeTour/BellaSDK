@@ -307,6 +307,8 @@ func _exit_tree() -> void:
 		Events.player_died.disconnect(_on_player_died)
 	if Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
 		Events.reduce_motion_toggled.disconnect(_on_reduce_motion_toggled)
+	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
 	if Events.flashlight_toggled.is_connected(_on_flashlight_toggled):
 		Events.flashlight_toggled.disconnect(_on_flashlight_toggled)
 	if Events.sprint_debuff_applied.is_connected(_on_sprint_debuff_applied):
@@ -410,6 +412,7 @@ func _connect_signals() -> void:
 	Utilities.safe_connect(Events.player_health_changed, update_health)
 	Utilities.safe_connect(Events.player_died, _on_player_died)
 	Utilities.safe_connect(Events.reduce_motion_toggled, _on_reduce_motion_toggled)
+	Utilities.safe_connect(Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled)
 	Utilities.safe_connect(Events.flashlight_toggled, _on_flashlight_toggled)
 	Utilities.safe_connect(Events.sprint_debuff_applied, _on_sprint_debuff_applied)
 	Utilities.safe_connect(Events.immobilize_debuff_applied, _on_immobilize_debuff_applied)
@@ -893,7 +896,7 @@ func _update_low_health_warning() -> void:
 		hearts_container.modulate = Color.WHITE
 		return
 
-	if reduce_motion:
+	if _should_use_steady_low_health():
 		Utilities.safe_kill_tween(low_health_tween)
 		low_health_tween = null
 		hearts_container.modulate = LOW_HEALTH_PULSE_COLOR
@@ -922,9 +925,23 @@ func _update_low_health_warning() -> void:
 	)
 
 
+## Returns true when low-health warning must render as a steady tint instead of pulsing.
+func _should_use_steady_low_health() -> bool:
+	if reduce_motion:
+		return true
+	return (
+		is_instance_valid(VisualSafetyManager) and VisualSafetyManager.is_photosensitivity_active()
+	)
+
+
 ## Updates [member reduce_motion] and refreshes the low-health warning style.
 func _on_reduce_motion_toggled(is_active: bool) -> void:
 	reduce_motion = is_active
+	_update_low_health_warning()
+
+
+## Refreshes the low-health warning style immediately when photosensitivity mode toggles.
+func _on_photosensitivity_mode_toggled(_is_active: bool) -> void:
 	_update_low_health_warning()
 
 

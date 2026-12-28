@@ -92,6 +92,18 @@ const CHASE_REPATH_MIN_MOVE_SQ: float = 0.25
 ## Interval in seconds between grounded obstacle-leap raycast checks (10 Hz).
 const OBSTACLE_CHECK_INTERVAL_SEC: float = 0.1
 
+## Number of pre-allocated [ImpHomingOrb] projectiles per imp (supports overlapping 5-orb volleys).
+const ORB_POOL_SIZE: int = 10
+
+## Number of pre-allocated [ImpExplosionVFX] nodes per imp for slam, dive, and orb detonations.
+const EXPLOSION_VFX_POOL_SIZE: int = 10
+
+## Number of pre-allocated [ImpLightningLine] beams per imp.
+const LINE_VFX_POOL_SIZE: int = 2
+
+## Number of pre-allocated [ImpLightningCircle] AoE discs per imp.
+const CIRCLE_VFX_POOL_SIZE: int = 2
+
 ## Flicker presets triggered on nearby [PoweredLight3D] nodes.
 const FLICKER_CHOICES: Array[int] = [
 	PoweredLight3D.FlickerPreset.FLICKER_A,
@@ -239,12 +251,40 @@ var target: Node3D = null
 
 var _gravity: float = 9.8
 var _state_token: int = 0
+var _shield_token: int = 0
+var _line_aim_lock_timer: Timer = null
+var _line_charge_timer: Timer = null
+var _aoe_charge_timer: Timer = null
+var _orb_charge_timer: Timer = null
+var _stack_slam_timer: Timer = null
+var _attack_cooldown_timer: Timer = null
+var _hex_shield_duration_timer: Timer = null
+var _hex_shield_cooldown_timer: Timer = null
+var _pending_line_aim_token: int = 0
+var _pending_line_charge_token: int = 0
+var _pending_aoe_charge_token: int = 0
+var _pending_orb_charge_token: int = 0
+var _pending_stack_slam_token: int = 0
+var _pending_stack_slam_pos: Vector3 = Vector3.ZERO
+var _pending_attack_cooldown_token: int = 0
+var _pending_hex_shield_duration_token: int = 0
+var _pending_hex_shield_cooldown_token: int = 0
 var _is_on_screen: bool = true
 var _can_attack: bool = true
 var _can_spawn_shield: bool = true
 var _active_shield: HexShieldSphere = null
 var _cached_shield: HexShieldSphere = null
+var _cached_charge_vfx: Node3D = null
 var _active_charge_vfx: Node3D = null
+var _orb_pool: Array[ImpHomingOrb] = []
+var _orb_pool_index: int = 0
+var _explosion_vfx_pool: Array[ImpExplosionVFX] = []
+var _explosion_vfx_pool_index: int = 0
+var _line_vfx_pool: Array[ImpLightningLine] = []
+var _line_vfx_pool_index: int = 0
+var _circle_vfx_pool: Array[ImpLightningCircle] = []
+var _circle_vfx_pool_index: int = 0
+var _pools_initialized: bool = false
 var _flickered_lights: Dictionary[PoweredLight3D, int] = {}
 var _waddle_phase: float = 0.0
 var _think_accum: float = 0.0
@@ -301,6 +341,8 @@ func _ready() -> void:
 	_ensure_visual_root()
 	_build_sensors()
 	_build_aim_beam()
+	_ensure_cached_charge_vfx()
+	_init_attack_pools.call_deferred()
 	_reset_proactive_shield_timer()
 	_reset_laugh_timer()
 
@@ -320,6 +362,9 @@ func _ready() -> void:
 
 ## Restores any flickered [PoweredLight3D] nodes and cleans up active shield/VFX/orbs.
 func _exit_tree() -> void:
+	_state_token += 1
+	_shield_token += 1
+	_stop_all_timers()
 	if is_instance_valid(Events):
 		if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
 			Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
@@ -327,6 +372,7 @@ func _exit_tree() -> void:
 	_clear_charge_vfx()
 	_clear_orbiting_orbs()
 	_hide_aim_beam()
+	_free_attack_pools(true)
 	_free_cached_shield(true)
 
 
@@ -478,11 +524,14 @@ func start_line_lightning_attack() -> void:
 	var freeze_window: float = minf(aim_freeze_duration, line_charge_duration * 0.4)
 	var track_duration: float = maxf(0.01, line_charge_duration - freeze_window)
 
-	var lock_timer: SceneTreeTimer = get_tree().create_timer(track_duration)
-	lock_timer.timeout.connect(_on_line_aim_locked.bind(token))
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_line_aim_token = token
+		var lock_timer: Timer = _ensure_line_aim_lock_timer()
+		lock_timer.start(maxf(track_duration, 0.001))
 
-	var fire_timer: SceneTreeTimer = get_tree().create_timer(line_charge_duration)
-	fire_timer.timeout.connect(_on_line_charge_finished.bind(token))
+		_pending_line_charge_token = token
+		var fire_timer: Timer = _ensure_line_charge_timer()
+		fire_timer.start(maxf(line_charge_duration, 0.001))
 
 
 ## Starts telegraph charging for the 10m diameter (5m radius) expanding circle AoE.
@@ -498,8 +547,10 @@ func start_aoe_circle_attack() -> void:
 	telegraph_started.emit(&"aoe_circle")
 	print("EnemyImp: Charging 10m expanding lightning circle.")
 
-	var timer: SceneTreeTimer = get_tree().create_timer(aoe_charge_duration)
-	timer.timeout.connect(_on_aoe_charge_finished.bind(token))
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_aoe_charge_token = token
+		var timer: Timer = _ensure_aoe_charge_timer()
+		timer.start(maxf(aoe_charge_duration, 0.001))
 
 
 ## Starts telegraph charging and spawns orbiting [ImpHomingOrb] projectiles.
@@ -516,8 +567,10 @@ func start_homing_orbs_attack() -> void:
 	telegraph_started.emit(&"homing_orbs")
 	print("EnemyImp: Charging homing electric orbs.")
 
-	var timer: SceneTreeTimer = get_tree().create_timer(orb_charge_duration)
-	timer.timeout.connect(_on_orb_charge_finished.bind(token))
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_orb_charge_token = token
+		var timer: Timer = _ensure_orb_charge_timer()
+		timer.start(maxf(orb_charge_duration, 0.001))
 
 
 ## Mounts this imp onto [param leader] at [param slot_index] for a 3-imp totem slam.
@@ -533,10 +586,11 @@ func begin_stack_slam(slot_index: int, leader: EnemyImp, slam_target_pos: Vector
 	set_physics_process(true)
 	print("EnemyImp: Joined 3-imp stack at slot ", _stack_slot)
 
-	if _stack_slot == 0:
-		var token: int = _state_token
-		var timer: SceneTreeTimer = get_tree().create_timer(0.85)
-		timer.timeout.connect(_on_stack_ready_to_slam.bind(token, slam_target_pos))
+	if _stack_slot == 0 and is_inside_tree() and not is_queued_for_deletion():
+		_pending_stack_slam_token = _state_token
+		_pending_stack_slam_pos = slam_target_pos
+		var timer: Timer = _ensure_stack_slam_timer()
+		timer.start(0.85)
 
 
 ## Launches this imp into the slam phase toward [param slam_target_pos].
@@ -695,12 +749,16 @@ func _deploy_hex_shield() -> bool:
 		if is_instance_valid(mood_component)
 		else 1.0
 	)
-	var token: int = _state_token
-	var dur_timer: SceneTreeTimer = get_tree().create_timer(hex_shield_duration)
-	dur_timer.timeout.connect(_on_hex_shield_expired.bind(token))
+	_shield_token += 1
+	var shield_token: int = _shield_token
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_hex_shield_duration_token = shield_token
+		var dur_timer: Timer = _ensure_hex_shield_duration_timer()
+		dur_timer.start(maxf(hex_shield_duration, 0.001))
 
-	var cd_timer: SceneTreeTimer = get_tree().create_timer(maxf(0.5, hex_shield_cooldown * cd_mult))
-	cd_timer.timeout.connect(_on_hex_shield_cooldown_ready.bind(token))
+		_pending_hex_shield_cooldown_token = shield_token
+		var cd_timer: Timer = _ensure_hex_shield_cooldown_timer()
+		cd_timer.start(maxf(0.5, hex_shield_cooldown * cd_mult))
 	return true
 
 
@@ -824,7 +882,7 @@ func _apply_electric_damage_to_node(node: Node, amount: int) -> void:
 			return
 	var hc: HealthComponent = _find_health_component(node)
 	if is_instance_valid(hc):
-		hc.take_damage(amount)
+		hc.take_damage(amount, global_position)
 		if is_instance_valid(tactical_agent):
 			tactical_agent.report_target_damaged(float(amount))
 
@@ -1184,45 +1242,209 @@ func _play_anim(anim_name: StringName) -> void:
 			animation_player.play(anim_name)
 
 
-## Spawns telegraph charge VFX attached to the imp.
-func _spawn_charge_vfx() -> void:
-	_clear_charge_vfx()
+## Ensures a single cached [ImpChargeVFX] child exists on this imp for telegraph reuse.
+func _ensure_cached_charge_vfx() -> void:
+	if is_instance_valid(_cached_charge_vfx):
+		if _cached_charge_vfx.get_parent() != self:
+			if is_instance_valid(_cached_charge_vfx.get_parent()):
+				_cached_charge_vfx.get_parent().remove_child(_cached_charge_vfx)
+			add_child(_cached_charge_vfx)
+		_cached_charge_vfx.position = Vector3(0.0, 0.65, 0.0)
+		return
 	if charge_vfx_scene == null:
 		return
 	var inst: Node = charge_vfx_scene.instantiate()
-	if inst is Node3D:
-		var vfx_3d: Node3D = inst as Node3D
-		vfx_3d.position = Vector3(0.0, 0.65, 0.0)
-		add_child(vfx_3d)
-		_active_charge_vfx = vfx_3d
-		if vfx_3d is ImpChargeVFX:
-			(vfx_3d as ImpChargeVFX).start_charge(0.0)
+	if not inst is Node3D:
+		if is_instance_valid(inst):
+			inst.queue_free()
+		return
+	var vfx_3d: Node3D = inst as Node3D
+	vfx_3d.position = Vector3(0.0, 0.65, 0.0)
+	add_child(vfx_3d)
+	if vfx_3d is ImpChargeVFX:
+		(vfx_3d as ImpChargeVFX).stop_charge()
+	else:
+		vfx_3d.visible = false
+	_cached_charge_vfx = vfx_3d
 
 
-## Frees active telegraph charge VFX if present.
+## Starts the cached telegraph charge VFX attached to the imp without runtime instantiation.
+func _spawn_charge_vfx() -> void:
+	_clear_charge_vfx()
+	_ensure_cached_charge_vfx()
+	if not is_instance_valid(_cached_charge_vfx):
+		return
+	_active_charge_vfx = _cached_charge_vfx
+	if _cached_charge_vfx is ImpChargeVFX:
+		(_cached_charge_vfx as ImpChargeVFX).start_charge(0.0)
+	else:
+		_cached_charge_vfx.visible = true
+
+
+## Stops the cached telegraph charge VFX without freeing it.
 func _clear_charge_vfx() -> void:
 	if is_instance_valid(_active_charge_vfx):
 		if _active_charge_vfx is ImpChargeVFX:
 			(_active_charge_vfx as ImpChargeVFX).stop_charge()
-		_active_charge_vfx.queue_free()
+		else:
+			_active_charge_vfx.visible = false
 	_active_charge_vfx = null
 
 
-## Spawns [member orb_count] orbiting [ImpHomingOrb] projectiles above the imp.
+## Pre-allocates bounded per-enemy world pools for orbs and electric attack VFX.
+func _init_attack_pools() -> void:
+	if _pools_initialized or not is_inside_tree() or is_queued_for_deletion():
+		return
+	var world_parent: Node = _get_world_container()
+	if not is_instance_valid(world_parent):
+		return
+	_pools_initialized = true
+
+	if homing_orb_scene != null:
+		for _i: int in range(ORB_POOL_SIZE):
+			var orb_node: Node = homing_orb_scene.instantiate()
+			if not orb_node is ImpHomingOrb:
+				if is_instance_valid(orb_node):
+					orb_node.queue_free()
+				break
+			var orb: ImpHomingOrb = orb_node as ImpHomingOrb
+			orb.is_pooled = true
+			world_parent.add_child(orb)
+			orb.deactivate_for_pool()
+			_orb_pool.append(orb)
+
+	if explosion_vfx_scene != null:
+		for _i: int in range(EXPLOSION_VFX_POOL_SIZE):
+			var exp_node: Node = explosion_vfx_scene.instantiate()
+			if not exp_node is ImpExplosionVFX:
+				if is_instance_valid(exp_node):
+					exp_node.queue_free()
+				break
+			var exp_vfx: ImpExplosionVFX = exp_node as ImpExplosionVFX
+			exp_vfx.is_pooled = true
+			world_parent.add_child(exp_vfx)
+			exp_vfx.deactivate_for_pool()
+			_explosion_vfx_pool.append(exp_vfx)
+
+	if lightning_line_vfx_scene != null:
+		for _i: int in range(LINE_VFX_POOL_SIZE):
+			var line_node: Node = lightning_line_vfx_scene.instantiate()
+			if not line_node is ImpLightningLine:
+				if is_instance_valid(line_node):
+					line_node.queue_free()
+				break
+			var line_vfx: ImpLightningLine = line_node as ImpLightningLine
+			world_parent.add_child(line_vfx)
+			line_vfx.deactivate_for_pool()
+			_line_vfx_pool.append(line_vfx)
+
+	if lightning_circle_vfx_scene != null:
+		for _i: int in range(CIRCLE_VFX_POOL_SIZE):
+			var circle_node: Node = lightning_circle_vfx_scene.instantiate()
+			if not circle_node is ImpLightningCircle:
+				if is_instance_valid(circle_node):
+					circle_node.queue_free()
+				break
+			var circle_vfx: ImpLightningCircle = circle_node as ImpLightningCircle
+			world_parent.add_child(circle_vfx)
+			circle_vfx.deactivate_for_pool()
+			_circle_vfx_pool.append(circle_vfx)
+
+
+## Acquires an idle (or next ring-buffer) pooled [ImpHomingOrb].
+func _acquire_pooled_orb() -> ImpHomingOrb:
+	if not _pools_initialized:
+		_init_attack_pools()
+	if _orb_pool.is_empty():
+		return null
+	var pool_size: int = _orb_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_orb_pool_index + offset) % pool_size
+		var candidate: ImpHomingOrb = _orb_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_orb_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: ImpHomingOrb = _orb_pool[_orb_pool_index]
+	_orb_pool_index = (_orb_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Acquires an idle (or next ring-buffer) pooled [ImpExplosionVFX].
+func _acquire_pooled_explosion_vfx() -> ImpExplosionVFX:
+	if not _pools_initialized:
+		_init_attack_pools()
+	if _explosion_vfx_pool.is_empty():
+		return null
+	var pool_size: int = _explosion_vfx_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_explosion_vfx_pool_index + offset) % pool_size
+		var candidate: ImpExplosionVFX = _explosion_vfx_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_explosion_vfx_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: ImpExplosionVFX = _explosion_vfx_pool[_explosion_vfx_pool_index]
+	_explosion_vfx_pool_index = (_explosion_vfx_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Acquires an idle (or next ring-buffer) pooled [ImpLightningLine].
+func _acquire_pooled_line_vfx() -> ImpLightningLine:
+	if not _pools_initialized:
+		_init_attack_pools()
+	if _line_vfx_pool.is_empty():
+		return null
+	var pool_size: int = _line_vfx_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_line_vfx_pool_index + offset) % pool_size
+		var candidate: ImpLightningLine = _line_vfx_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_line_vfx_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: ImpLightningLine = _line_vfx_pool[_line_vfx_pool_index]
+	_line_vfx_pool_index = (_line_vfx_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Acquires an idle (or next ring-buffer) pooled [ImpLightningCircle].
+func _acquire_pooled_circle_vfx() -> ImpLightningCircle:
+	if not _pools_initialized:
+		_init_attack_pools()
+	if _circle_vfx_pool.is_empty():
+		return null
+	var pool_size: int = _circle_vfx_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_circle_vfx_pool_index + offset) % pool_size
+		var candidate: ImpLightningCircle = _circle_vfx_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_circle_vfx_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: ImpLightningCircle = _circle_vfx_pool[_circle_vfx_pool_index]
+	_circle_vfx_pool_index = (_circle_vfx_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Spawns [member orb_count] orbiting pooled [ImpHomingOrb] projectiles above the imp.
 func _spawn_orbiting_orbs() -> void:
 	_clear_orbiting_orbs()
 	if homing_orb_scene == null or not is_inside_tree():
 		return
-	var world_parent: Node = _get_world_container()
 	var count: int = clampi(orb_count, 1, 5)
 	for idx: int in range(count):
-		var inst: Node = homing_orb_scene.instantiate()
-		if not inst is ImpHomingOrb:
-			if is_instance_valid(inst):
-				inst.queue_free()
+		var orb: ImpHomingOrb = _acquire_pooled_orb()
+		if not is_instance_valid(orb):
 			continue
-		var orb: ImpHomingOrb = inst as ImpHomingOrb
-		world_parent.add_child(orb)
 		var angle_offset: float = (TAU / float(count)) * float(idx)
 		orb.setup_orbit(self, angle_offset, target, orb_charge_duration + 0.1)
 		_orbiting_orbs.append(orb)
@@ -1321,47 +1543,74 @@ func _hide_aim_beam() -> void:
 		_aim_beam_mesh.visible = false
 
 
-## Spawns and fires [ImpLightningLine] from [param from_pos] to [param to_pos].
+## Fires a pooled [ImpLightningLine] from [param from_pos] to [param to_pos].
 func _spawn_line_vfx(from_pos: Vector3, to_pos: Vector3) -> void:
-	var vfx_3d: Node3D = _instantiate_world_vfx(lightning_line_vfx_scene, from_pos)
-	if vfx_3d is ImpLightningLine:
-		var line_vfx: ImpLightningLine = vfx_3d as ImpLightningLine
-		line_vfx.beam_finished.connect(line_vfx.queue_free)
+	var line_vfx: ImpLightningLine = _acquire_pooled_line_vfx()
+	if is_instance_valid(line_vfx):
 		line_vfx.fire_beam(from_pos, to_pos, 0.22)
 
 
-## Spawns and triggers [ImpLightningCircle] at [param center_pos] with [param radius].
+## Triggers a pooled [ImpLightningCircle] at [param center_pos] with [param radius].
 func _spawn_circle_vfx(center_pos: Vector3, radius: float) -> void:
-	var vfx_3d: Node3D = _instantiate_world_vfx(lightning_circle_vfx_scene, center_pos)
-	if vfx_3d is ImpLightningCircle:
-		var circle_vfx: ImpLightningCircle = vfx_3d as ImpLightningCircle
-		circle_vfx.circle_finished.connect(circle_vfx.queue_free)
+	var circle_vfx: ImpLightningCircle = _acquire_pooled_circle_vfx()
+	if is_instance_valid(circle_vfx):
 		circle_vfx.trigger_circle(center_pos, 0.12, 0.45, radius)
 
 
-## Spawns and triggers [ImpExplosionVFX] at [param world_pos].
+## Triggers a pooled [ImpExplosionVFX] at [param world_pos] with [param scale_factor].
+func spawn_pooled_explosion_vfx(world_pos: Vector3, scale_factor: float = 1.0) -> void:
+	var exp_vfx: ImpExplosionVFX = _acquire_pooled_explosion_vfx()
+	if is_instance_valid(exp_vfx):
+		exp_vfx.trigger_explosion(world_pos, scale_factor)
+
+
+## Triggers a pooled [ImpExplosionVFX] at [param world_pos].
 func _spawn_explosion_vfx(world_pos: Vector3) -> void:
-	var vfx_3d: Node3D = _instantiate_world_vfx(explosion_vfx_scene, world_pos)
-	if vfx_3d is ImpExplosionVFX:
-		var exp_vfx: ImpExplosionVFX = vfx_3d as ImpExplosionVFX
-		exp_vfx.explosion_finished.connect(exp_vfx.queue_free)
-		exp_vfx.trigger_explosion(world_pos, 1.0)
+	spawn_pooled_explosion_vfx(world_pos, 1.0)
 
 
-## Instantiates a transient VFX scene in the world parent at [param spawn_pos].
-func _instantiate_world_vfx(scene: PackedScene, spawn_pos: Vector3) -> Node3D:
-	if scene == null or not is_inside_tree():
-		return null
-	var inst: Node = scene.instantiate()
-	if not inst is Node3D:
-		if is_instance_valid(inst):
-			inst.queue_free()
-		return null
-	var vfx_3d: Node3D = inst as Node3D
-	var parent_node: Node = _get_world_container()
-	parent_node.add_child(vfx_3d)
-	vfx_3d.global_position = spawn_pos
-	return vfx_3d
+## Deactivates and frees all enemy-owned pooled world nodes to prevent orphan leaks.
+func _free_attack_pools(immediate_if_detached: bool = false) -> void:
+	for orb: ImpHomingOrb in _orb_pool:
+		if is_instance_valid(orb):
+			orb.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(orb.get_parent()):
+				orb.free()
+			elif not orb.is_queued_for_deletion():
+				orb.queue_free()
+	_orb_pool.clear()
+	_orb_pool_index = 0
+
+	for exp_vfx: ImpExplosionVFX in _explosion_vfx_pool:
+		if is_instance_valid(exp_vfx):
+			exp_vfx.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(exp_vfx.get_parent()):
+				exp_vfx.free()
+			elif not exp_vfx.is_queued_for_deletion():
+				exp_vfx.queue_free()
+	_explosion_vfx_pool.clear()
+	_explosion_vfx_pool_index = 0
+
+	for line_vfx: ImpLightningLine in _line_vfx_pool:
+		if is_instance_valid(line_vfx):
+			line_vfx.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(line_vfx.get_parent()):
+				line_vfx.free()
+			elif not line_vfx.is_queued_for_deletion():
+				line_vfx.queue_free()
+	_line_vfx_pool.clear()
+	_line_vfx_pool_index = 0
+
+	for circle_vfx: ImpLightningCircle in _circle_vfx_pool:
+		if is_instance_valid(circle_vfx):
+			circle_vfx.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(circle_vfx.get_parent()):
+				circle_vfx.free()
+			elif not circle_vfx.is_queued_for_deletion():
+				circle_vfx.queue_free()
+	_circle_vfx_pool.clear()
+	_circle_vfx_pool_index = 0
+	_pools_initialized = false
 
 
 ## Returns the parent node used for world-space VFX and projectiles.
@@ -1400,14 +1649,176 @@ func _free_cached_shield(immediate_if_detached: bool = false) -> void:
 
 ## Schedules electricity attack cooldown readiness scaled by [member mood_component].
 func _schedule_attack_cooldown() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	var mult: float = (
 		mood_component.get_attack_cooldown_multiplier()
 		if is_instance_valid(mood_component)
 		else 1.0
 	)
-	var token: int = _state_token
-	var timer: SceneTreeTimer = get_tree().create_timer(maxf(0.2, attack_cooldown * mult))
-	timer.timeout.connect(_on_attack_cooldown_ready.bind(token))
+	_pending_attack_cooldown_token = _state_token
+	var timer: Timer = _ensure_attack_cooldown_timer()
+	timer.start(maxf(0.2, attack_cooldown * mult))
+
+
+## Stops all owned child combat and shield [Timer] nodes.
+func _stop_all_timers() -> void:
+	if is_instance_valid(_line_aim_lock_timer):
+		_line_aim_lock_timer.stop()
+	if is_instance_valid(_line_charge_timer):
+		_line_charge_timer.stop()
+	if is_instance_valid(_aoe_charge_timer):
+		_aoe_charge_timer.stop()
+	if is_instance_valid(_orb_charge_timer):
+		_orb_charge_timer.stop()
+	if is_instance_valid(_stack_slam_timer):
+		_stack_slam_timer.stop()
+	if is_instance_valid(_attack_cooldown_timer):
+		_attack_cooldown_timer.stop()
+	if is_instance_valid(_hex_shield_duration_timer):
+		_hex_shield_duration_timer.stop()
+	if is_instance_valid(_hex_shield_cooldown_timer):
+		_hex_shield_cooldown_timer.stop()
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for line lightning aim lock.
+func _ensure_line_aim_lock_timer() -> Timer:
+	if not is_instance_valid(_line_aim_lock_timer):
+		_line_aim_lock_timer = Timer.new()
+		_line_aim_lock_timer.name = "LineAimLockTimer"
+		_line_aim_lock_timer.one_shot = true
+		_line_aim_lock_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_line_aim_lock_timer)
+		Utilities.safe_connect(_line_aim_lock_timer.timeout, _on_line_aim_lock_timer_timeout)
+	return _line_aim_lock_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for line lightning discharge.
+func _ensure_line_charge_timer() -> Timer:
+	if not is_instance_valid(_line_charge_timer):
+		_line_charge_timer = Timer.new()
+		_line_charge_timer.name = "LineChargeTimer"
+		_line_charge_timer.one_shot = true
+		_line_charge_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_line_charge_timer)
+		Utilities.safe_connect(_line_charge_timer.timeout, _on_line_charge_timer_timeout)
+	return _line_charge_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for AoE circle charge completion.
+func _ensure_aoe_charge_timer() -> Timer:
+	if not is_instance_valid(_aoe_charge_timer):
+		_aoe_charge_timer = Timer.new()
+		_aoe_charge_timer.name = "AoeChargeTimer"
+		_aoe_charge_timer.one_shot = true
+		_aoe_charge_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_aoe_charge_timer)
+		Utilities.safe_connect(_aoe_charge_timer.timeout, _on_aoe_charge_timer_timeout)
+	return _aoe_charge_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for homing orb charge completion.
+func _ensure_orb_charge_timer() -> Timer:
+	if not is_instance_valid(_orb_charge_timer):
+		_orb_charge_timer = Timer.new()
+		_orb_charge_timer.name = "OrbChargeTimer"
+		_orb_charge_timer.one_shot = true
+		_orb_charge_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_orb_charge_timer)
+		Utilities.safe_connect(_orb_charge_timer.timeout, _on_orb_charge_timer_timeout)
+	return _orb_charge_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for 3-imp stack slam delay.
+func _ensure_stack_slam_timer() -> Timer:
+	if not is_instance_valid(_stack_slam_timer):
+		_stack_slam_timer = Timer.new()
+		_stack_slam_timer.name = "StackSlamTimer"
+		_stack_slam_timer.one_shot = true
+		_stack_slam_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_stack_slam_timer)
+		Utilities.safe_connect(_stack_slam_timer.timeout, _on_stack_slam_timer_timeout)
+	return _stack_slam_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for electricity attack cooldown.
+func _ensure_attack_cooldown_timer() -> Timer:
+	if not is_instance_valid(_attack_cooldown_timer):
+		_attack_cooldown_timer = Timer.new()
+		_attack_cooldown_timer.name = "AttackCooldownTimer"
+		_attack_cooldown_timer.one_shot = true
+		_attack_cooldown_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_attack_cooldown_timer)
+		Utilities.safe_connect(_attack_cooldown_timer.timeout, _on_attack_cooldown_timer_timeout)
+	return _attack_cooldown_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for hex shield active duration.
+func _ensure_hex_shield_duration_timer() -> Timer:
+	if not is_instance_valid(_hex_shield_duration_timer):
+		_hex_shield_duration_timer = Timer.new()
+		_hex_shield_duration_timer.name = "HexShieldDurationTimer"
+		_hex_shield_duration_timer.one_shot = true
+		_hex_shield_duration_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_hex_shield_duration_timer)
+		Utilities.safe_connect(
+			_hex_shield_duration_timer.timeout, _on_hex_shield_duration_timer_timeout
+		)
+	return _hex_shield_duration_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for hex shield cooldown recovery.
+func _ensure_hex_shield_cooldown_timer() -> Timer:
+	if not is_instance_valid(_hex_shield_cooldown_timer):
+		_hex_shield_cooldown_timer = Timer.new()
+		_hex_shield_cooldown_timer.name = "HexShieldCooldownTimer"
+		_hex_shield_cooldown_timer.one_shot = true
+		_hex_shield_cooldown_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_hex_shield_cooldown_timer)
+		Utilities.safe_connect(
+			_hex_shield_cooldown_timer.timeout, _on_hex_shield_cooldown_timer_timeout
+		)
+	return _hex_shield_cooldown_timer
+
+
+## Forwards line aim lock timer completion to [method _on_line_aim_locked].
+func _on_line_aim_lock_timer_timeout() -> void:
+	_on_line_aim_locked(_pending_line_aim_token)
+
+
+## Forwards line charge timer completion to [method _on_line_charge_finished].
+func _on_line_charge_timer_timeout() -> void:
+	_on_line_charge_finished(_pending_line_charge_token)
+
+
+## Forwards AoE charge timer completion to [method _on_aoe_charge_finished].
+func _on_aoe_charge_timer_timeout() -> void:
+	_on_aoe_charge_finished(_pending_aoe_charge_token)
+
+
+## Forwards orb charge timer completion to [method _on_orb_charge_finished].
+func _on_orb_charge_timer_timeout() -> void:
+	_on_orb_charge_finished(_pending_orb_charge_token)
+
+
+## Forwards stack slam timer completion to [method _on_stack_ready_to_slam].
+func _on_stack_slam_timer_timeout() -> void:
+	_on_stack_ready_to_slam(_pending_stack_slam_token, _pending_stack_slam_pos)
+
+
+## Forwards attack cooldown timer completion to [method _on_attack_cooldown_ready].
+func _on_attack_cooldown_timer_timeout() -> void:
+	_on_attack_cooldown_ready(_pending_attack_cooldown_token)
+
+
+## Forwards hex shield duration timer completion to [method _on_hex_shield_expired].
+func _on_hex_shield_duration_timer_timeout() -> void:
+	_on_hex_shield_expired(_pending_hex_shield_duration_token)
+
+
+## Forwards hex shield cooldown timer completion to [method _on_hex_shield_cooldown_ready].
+func _on_hex_shield_cooldown_timer_timeout() -> void:
+	_on_hex_shield_cooldown_ready(_pending_hex_shield_cooldown_token)
 
 
 ## Locates a [HealthComponent] on [param node] or its children.
@@ -1608,6 +2019,8 @@ func _on_tactical_role_changed(_agent: TacticalAgent, new_role: TacticalTypes.Ro
 
 ## Locks line lightning aim point and flashes beam + audio cue for the dodge window.
 func _on_line_aim_locked(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.CHARGE_LINE:
 		return
 	_aim_locked = true
@@ -1623,6 +2036,8 @@ func _on_line_aim_locked(token: int) -> void:
 
 ## Fires direct line lightning when telegraph charge timer completes.
 func _on_line_charge_finished(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.CHARGE_LINE:
 		return
 	_fire_line_lightning()
@@ -1630,6 +2045,8 @@ func _on_line_charge_finished(token: int) -> void:
 
 ## Fires 10m expanding circle AoE when telegraph charge timer completes.
 func _on_aoe_charge_finished(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.CHARGE_AOE:
 		return
 	_fire_aoe_circle()
@@ -1637,6 +2054,8 @@ func _on_aoe_charge_finished(token: int) -> void:
 
 ## Launches orbiting [ImpHomingOrb] projectiles when orb charge timer completes.
 func _on_orb_charge_finished(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.CHARGE_ORBS:
 		return
 	_clear_charge_vfx()
@@ -1659,6 +2078,8 @@ func _on_orb_charge_finished(token: int) -> void:
 
 ## Triggers leader slam launch after 3-imp stack formation delay.
 func _on_stack_ready_to_slam(token: int, slam_pos: Vector3) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state != ImpState.STACK_MOUNT:
 		return
 	execute_stack_slam(slam_pos)
@@ -1666,6 +2087,8 @@ func _on_stack_ready_to_slam(token: int, slam_pos: Vector3) -> void:
 
 ## Re-enables electricity attack readiness after cooldown.
 func _on_attack_cooldown_ready(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _state_token or current_state == ImpState.DEAD:
 		return
 	_can_attack = true
@@ -1678,14 +2101,18 @@ func _on_hex_shield_destroyed() -> void:
 
 ## Despawns reactive [HexShieldSphere] when duration expires.
 func _on_hex_shield_expired(token: int) -> void:
-	if token != _state_token:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	if token != _shield_token:
 		return
 	_despawn_hex_shield()
 
 
 ## Re-enables [HexShieldSphere] deployment after cooldown.
 func _on_hex_shield_cooldown_ready(token: int) -> void:
-	if token != _state_token:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	if token != _shield_token or current_state == ImpState.DEAD:
 		return
 	_can_spawn_shield = true
 
@@ -1693,6 +2120,8 @@ func _on_hex_shield_cooldown_ready(token: int) -> void:
 ## Halts AI, restores flickered lights, plays death anim, and emits [signal Events.enemy_killed].
 func _on_died() -> void:
 	_state_token += 1
+	_shield_token += 1
+	_stop_all_timers()
 	_set_state(ImpState.DEAD)
 	set_physics_process(false)
 	_restore_all_lights()

@@ -461,8 +461,7 @@ shape = SubResource("BoxShape3D_starter_ladder")
 
 [node name="DoorSignage" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.55, 0.18)
-text = "BELLASDK STARTER ARENA
-[E] Open Door   |   [F] Flashlight"
+text = "BELLASDK STARTER ARENA"
 font_size = 36
 outline_size = 8
 

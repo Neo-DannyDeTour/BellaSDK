@@ -94,11 +94,19 @@ func test_set_heavy_lifting() -> void:
 	print("TestPlayerInteractionComponent: test_set_heavy_lifting().")
 	component.initialize(player)
 
-	component._set_heavy_lifting(true)
+	component.is_heavy_lifting = true
 	assert_true(component.is_heavy_lifting, "State should be updated to true.")
+	assert_true(
+		component.is_heavy_carrying,
+		"Heavy carrying should update to true through update_heavy_carry_state()."
+	)
 
-	component._set_heavy_lifting(false)
+	component.is_heavy_lifting = false
 	assert_false(component.is_heavy_lifting, "State should be updated to false.")
+	assert_false(
+		component.is_heavy_carrying,
+		"Heavy carrying should update to false through update_heavy_carry_state()."
+	)
 
 
 ## Mock weapon tracking primary and secondary fire invocations.

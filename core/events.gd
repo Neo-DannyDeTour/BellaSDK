@@ -338,6 +338,10 @@ signal note_closed
 signal object_focused(text: String, caller: Node)
 
 @warning_ignore("unused_signal")
+## Emitted when a player stops focusing on a 3D interactable object.
+signal object_unfocused(caller: Node)
+
+@warning_ignore("unused_signal")
 ## Emitted to request a timed subtitle with speaker, text, and duration.
 signal subtitle_requested(speaker: String, text: String, duration: float)
 
@@ -530,8 +534,17 @@ signal fire_hazard_toggled(is_active: bool)
 signal player_damaged(amount: int)
 
 @warning_ignore("unused_signal")
+## Emitted when the player sustains directional damage.
+## Passes [param amount] and world [param source_position].
+signal player_damaged_directional(amount: int, source_position: Vector3)
+
+@warning_ignore("unused_signal")
 ## Emitted when the player restores health. Passes [param amount] restored.
 signal player_healed(amount: int)
+
+@warning_ignore("unused_signal")
+## Emitted when the player's maximum health capacity increases. Passes [param amount] added.
+signal player_max_health_increased(amount: int)
 
 @warning_ignore("unused_signal")
 ## Emitted when outline highlight mode changes (0=Off, 1=Always, 2=Focus).

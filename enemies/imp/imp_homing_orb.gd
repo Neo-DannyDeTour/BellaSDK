@@ -47,13 +47,21 @@ var is_orbiting: bool = false
 ## True once the orb has been launched toward its target.
 var has_launched: bool = false
 
+## True when owned by an [EnemyImp] pool and should deactivate instead of freeing.
+var is_pooled: bool = false
+
 var _owner_imp: Node3D = null
 var _target: Node3D = null
 var _orbit_angle: float = 0.0
 var _token: int = 0
 var _impacted: bool = false
+var _is_active: bool = false
 var _orb_mesh: MeshInstance3D = null
 var _trail_particles: GPUParticles3D = null
+var _orbit_timer: Timer = null
+var _lifetime_timer: Timer = null
+var _pending_orbit_token: int = 0
+var _pending_lifetime_token: int = 0
 
 
 ## Initializes collision masks, fallback geometry, and disables idle processing.
@@ -68,6 +76,36 @@ func _ready() -> void:
 
 	_ensure_visual_and_collider()
 	Utilities.safe_connect(body_entered, _on_body_entered)
+	if is_pooled and not is_orbiting and not has_launched:
+		deactivate_for_pool()
+
+
+## Returns true while this orb is orbiting or in flight.
+func is_active() -> bool:
+	return _is_active
+
+
+## Deactivates visuals, particles, physics, and monitoring for pool reuse.
+func deactivate_for_pool() -> void:
+	_token += 1
+	_stop_timers()
+	_is_active = false
+	_impacted = true
+	is_orbiting = false
+	has_launched = false
+	_target = null
+	velocity_dir = Vector3.FORWARD
+	set_physics_process(false)
+	set_deferred(PROP_MONITORING, false)
+	if is_instance_valid(_trail_particles):
+		_trail_particles.emitting = false
+	visible = false
+
+
+## Stops owned child timers and invalidates pending callbacks when leaving the scene tree.
+func _exit_tree() -> void:
+	_token += 1
+	_stop_timers()
 
 
 ## Places the orb in shoulder orbit around [param owner_imp] before auto-launching.
@@ -77,20 +115,24 @@ func setup_orbit(
 	_owner_imp = owner_imp
 	_target = target_node
 	_orbit_angle = orbit_angle
+	_is_active = true
 	is_orbiting = true
 	has_launched = false
 	_impacted = false
 	_token += 1
+	visible = true
+	if is_instance_valid(_trail_particles):
+		_trail_particles.emitting = false
 	set_deferred(PROP_MONITORING, false)
 	set_physics_process(true)
 
 	if is_instance_valid(owner_imp):
 		global_position = _compute_orbit_position(owner_imp.global_position)
 
-	if orbit_duration > 0.0 and is_inside_tree():
-		var local_token: int = _token
-		var timer: SceneTreeTimer = get_tree().create_timer(orbit_duration)
-		timer.timeout.connect(_on_orbit_finished.bind(local_token))
+	if orbit_duration > 0.0 and is_inside_tree() and not is_queued_for_deletion():
+		_pending_orbit_token = _token
+		var timer: Timer = _ensure_orbit_timer()
+		timer.start(maxf(orbit_duration, 0.001))
 
 
 ## Launches the orb toward [param target_node] with optional [param initial_dir].
@@ -98,9 +140,13 @@ func launch(target_node: Node3D, initial_dir: Vector3 = Vector3.ZERO) -> void:
 	if _impacted or has_launched:
 		return
 	_target = target_node
+	_is_active = true
 	is_orbiting = false
 	has_launched = true
 	_token += 1
+	if is_instance_valid(_orbit_timer):
+		_orbit_timer.stop()
+	visible = true
 
 	if initial_dir.length_squared() > 0.001:
 		velocity_dir = initial_dir.normalized()
@@ -118,12 +164,13 @@ func launch(target_node: Node3D, initial_dir: Vector3 = Vector3.ZERO) -> void:
 	set_deferred(PROP_MONITORING, true)
 	set_physics_process(true)
 	if is_instance_valid(_trail_particles):
+		_trail_particles.restart()
 		_trail_particles.emitting = true
 
-	if is_inside_tree() and lifetime > 0.0:
-		var local_token: int = _token
-		var timer: SceneTreeTimer = get_tree().create_timer(lifetime)
-		timer.timeout.connect(_on_lifetime_expired.bind(local_token))
+	if is_inside_tree() and not is_queued_for_deletion() and lifetime > 0.0:
+		_pending_lifetime_token = _token
+		var timer: Timer = _ensure_lifetime_timer()
+		timer.start(maxf(lifetime, 0.001))
 
 	print("ImpHomingOrb: Launched from ", global_position)
 
@@ -158,12 +205,19 @@ func step_steering(delta: float) -> void:
 	global_position += velocity_dir * speed * delta
 
 
-## Cancels and frees the orb cleanly (e.g. if owner Imp dies during telegraph).
+## Cancels and deactivates (or frees if standalone) the orb cleanly.
 func cancel_orb() -> void:
+	if is_pooled:
+		deactivate_for_pool()
+		return
 	_token += 1
+	_stop_timers()
+	_is_active = false
 	_impacted = true
 	is_orbiting = false
+	has_launched = false
 	set_physics_process(false)
+	set_deferred(PROP_MONITORING, false)
 	queue_free()
 
 
@@ -189,8 +243,52 @@ func _compute_orbit_position(center: Vector3) -> Vector3:
 	)
 
 
+## Stops all owned child [Timer] nodes.
+func _stop_timers() -> void:
+	if is_instance_valid(_orbit_timer):
+		_orbit_timer.stop()
+	if is_instance_valid(_lifetime_timer):
+		_lifetime_timer.stop()
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for telegraph orbit duration.
+func _ensure_orbit_timer() -> Timer:
+	if not is_instance_valid(_orbit_timer):
+		_orbit_timer = Timer.new()
+		_orbit_timer.name = "OrbitTimer"
+		_orbit_timer.one_shot = true
+		_orbit_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_orbit_timer)
+		Utilities.safe_connect(_orbit_timer.timeout, _on_orbit_timer_timeout)
+	return _orbit_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for orb flight lifetime.
+func _ensure_lifetime_timer() -> Timer:
+	if not is_instance_valid(_lifetime_timer):
+		_lifetime_timer = Timer.new()
+		_lifetime_timer.name = "LifetimeTimer"
+		_lifetime_timer.one_shot = true
+		_lifetime_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_lifetime_timer)
+		Utilities.safe_connect(_lifetime_timer.timeout, _on_lifetime_timer_timeout)
+	return _lifetime_timer
+
+
+## Forwards orbit timer completion to [method _on_orbit_finished].
+func _on_orbit_timer_timeout() -> void:
+	_on_orbit_finished(_pending_orbit_token)
+
+
+## Forwards lifetime timer completion to [method _on_lifetime_expired].
+func _on_lifetime_timer_timeout() -> void:
+	_on_lifetime_expired(_pending_lifetime_token)
+
+
 ## Auto-launches the orb when its telegraph orbit duration finishes.
 func _on_orbit_finished(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _token or _impacted or has_launched:
 		return
 	launch(_target)
@@ -198,6 +296,8 @@ func _on_orbit_finished(token: int) -> void:
 
 ## Self-detonates when flight [member lifetime] expires without impact.
 func _on_lifetime_expired(token: int) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if token != _token or _impacted:
 		return
 	_detonate(null)
@@ -224,7 +324,7 @@ func _apply_electric_damage(body: Node3D) -> void:
 
 	var hc: HealthComponent = _resolve_health_component(body)
 	if is_instance_valid(hc):
-		hc.take_damage(damage)
+		hc.take_damage(damage, global_position)
 
 
 ## Resolves [HealthComponent] on [param node] via property or child query.
@@ -239,11 +339,16 @@ func _resolve_health_component(node: Node) -> HealthComponent:
 	return null
 
 
-## Spawns electric explosion VFX, plays impact audio, emits [signal impacted], and frees orb.
+## Spawns electric explosion VFX, plays impact audio, emits [signal impacted], and returns to pool.
 func _detonate(hit_body: Node) -> void:
 	if _impacted:
 		return
+	_token += 1
+	_stop_timers()
 	_impacted = true
+	_is_active = false
+	is_orbiting = false
+	has_launched = false
 	set_physics_process(false)
 	set_deferred(PROP_MONITORING, false)
 
@@ -251,11 +356,17 @@ func _detonate(hit_body: Node) -> void:
 	_spawn_explosion_vfx(impact_pos)
 	AudioPool.play_sfx_3d(AssetResolver.get_audio(SFX_ELECTRIC_PATH, &"enemy_audio"), impact_pos)
 	impacted.emit(impact_pos, hit_body)
-	queue_free()
+	if is_pooled:
+		deactivate_for_pool()
+	else:
+		queue_free()
 
 
-## Instantiates [member explosion_vfx_scene] in the world container at [param world_pos].
+## Acquires a pooled [ImpExplosionVFX] from [member _owner_imp], or instantiates standalone.
 func _spawn_explosion_vfx(world_pos: Vector3) -> void:
+	if is_pooled and is_instance_valid(_owner_imp) and _owner_imp is EnemyImp:
+		(_owner_imp as EnemyImp).spawn_pooled_explosion_vfx(world_pos, 0.45)
+		return
 	if explosion_vfx_scene == null or not is_inside_tree():
 		return
 	var inst: Node = explosion_vfx_scene.instantiate()

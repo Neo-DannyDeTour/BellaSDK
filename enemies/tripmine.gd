@@ -105,6 +105,15 @@ var _distance_check_timer: float = 0.0
 ## Cached flag indicating whether player is currently within active LOD range.
 var _is_within_lod_range: bool = true
 
+## Monotonic token incremented on detonation and tree exit to invalidate stale cleanup callbacks.
+var _state_token: int = 0
+
+## Pausable one-shot child timer governing post-detonation cleanup delay.
+var _cleanup_timer: Timer = null
+
+## Pending state token captured when [member _cleanup_timer] was started.
+var _pending_cleanup_token: int = 0
+
 
 ## Caches node references, initializes unique meshes, and arms the trip mine.
 func _ready() -> void:
@@ -112,6 +121,15 @@ func _ready() -> void:
 	_setup_laser_geometry()
 	_setup_blast_area()
 	laser_state_changed.emit(true)
+
+
+## Stops cleanup timer and explosion tween when leaving the scene tree.
+func _exit_tree() -> void:
+	_state_token += 1
+	if is_instance_valid(_cleanup_timer):
+		_cleanup_timer.stop()
+	Utilities.safe_kill_tween(_explosion_tween)
+	_explosion_tween = null
 
 
 ## Advances laser sweep trajectory and performs collision detection checks.
@@ -344,11 +362,11 @@ func _process_damage_receiver(actor: Node, processed_list: Array[Node]) -> void:
 
 	if is_instance_valid(health_comp):
 		print("TripMine: Dealing ", damage_val, " damage to HealthComponent on: ", actor.name)
-		health_comp.take_damage(damage_val)
+		health_comp.take_damage(damage_val, global_position)
 		processed_list.append(actor)
 	elif actor.has_method(&"take_damage"):
 		print("TripMine: Calling take_damage(", damage_val, ") directly on: ", actor.name)
-		actor.call(&"take_damage", damage_val)
+		actor.call(&"take_damage", damage_val, global_position)
 		processed_list.append(actor)
 
 
@@ -439,7 +457,32 @@ func _trigger_explosion_effects() -> void:
 		)
 
 	# Free after debris and smoke conclude
-	get_tree().create_timer(1.8).timeout.connect(queue_free)
+	if is_inside_tree() and not is_queued_for_deletion():
+		_state_token += 1
+		_pending_cleanup_token = _state_token
+		var timer: Timer = _ensure_cleanup_timer()
+		timer.start(1.8)
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for post-detonation cleanup.
+func _ensure_cleanup_timer() -> Timer:
+	if not is_instance_valid(_cleanup_timer):
+		_cleanup_timer = Timer.new()
+		_cleanup_timer.name = "CleanupTimer"
+		_cleanup_timer.one_shot = true
+		_cleanup_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_cleanup_timer)
+		Utilities.safe_connect(_cleanup_timer.timeout, _on_cleanup_timeout)
+	return _cleanup_timer
+
+
+## Frees the detonated mine once debris and smoke conclude if still valid in the tree.
+func _on_cleanup_timeout() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	if _pending_cleanup_token != _state_token:
+		return
+	queue_free()
 
 
 ## Updates active laser sweep pattern and resets internal motion timer.
