@@ -800,6 +800,30 @@ def write_stub_ledger(root: pathlib.Path, entries: dict[str, dict[str, str]]) ->
     return ledger_path
 
 
+def _invalidate_cached_import_md5(root: pathlib.Path, rel_posix: str) -> bool:
+    """Remove a stale ``.godot/imported/<name>-<md5>.md5`` marker for a stubbed asset.
+
+    When ``.godot/imported/`` is restored from CI cache before ``setup_assets.py --mode stubs``
+    writes a fresh minimal ``<asset>.import`` sidecar (which only declares ``importer`` and
+    ``uid`` without ``[deps]``/``path=``), Godot's ``--headless --import`` sees the matching
+    ``source_md5`` with zero ``dest_files`` and skips reimporting the stub, leaving the
+    ``.import`` file without a ``path=`` remap entry. Removing the ``.md5`` marker forces
+    Godot to reimport only that stub and populate its ``.import`` sidecar while preserving
+    cached real assets.
+    """
+    imported_dir = root / ".godot" / "imported"
+    if not imported_dir.is_dir():
+        return False
+    res_path = f"res://{rel_posix}"
+    path_md5 = hashlib.md5(res_path.encode("utf-8")).hexdigest()
+    filename = pathlib.PurePosixPath(rel_posix).name
+    md5_marker = imported_dir / f"{filename}-{path_md5}.md5"
+    if md5_marker.is_file():
+        md5_marker.unlink()
+        return True
+    return False
+
+
 def create_gitignored_stubs(
     root: pathlib.Path,
     dry_run: bool = False,
@@ -832,6 +856,14 @@ def create_gitignored_stubs(
             payload = _build_stub_payload(ext, uid, glb_overrides.get(rel))
             target.write_bytes(payload)
             sidecar_path = _write_uid_sidecar(target, ext, uid)
+            if sidecar_path is not None and sidecar_path.suffix == ".import":
+                _invalidate_cached_import_md5(resolved_root, rel)
+            else:
+                import_sidecar = pathlib.Path(f"{target}.import")
+                if import_sidecar.is_file():
+                    sidecar_text = import_sidecar.read_text(encoding="utf-8", errors="replace")
+                    if "dest_files=" not in sidecar_text and "valid=false" not in sidecar_text:
+                        _invalidate_cached_import_md5(resolved_root, rel)
             if recorded_entries is not None:
                 recorded_entries[rel] = {
                     "sha256": _sha256_bytes(payload),

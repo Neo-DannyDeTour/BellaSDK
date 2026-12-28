@@ -45,6 +45,8 @@ jobs:
         uses: ./.github/actions/setup-godot-env
         with:
           include-templates: "true"
+          cache-imported-assets: "true"
+          import-cache-namespace: "clean"
 
       - name: Verify Export Directory Exists
         run: |

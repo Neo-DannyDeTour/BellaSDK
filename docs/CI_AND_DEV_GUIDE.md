@@ -6,6 +6,7 @@ Full local development, linting, testing, asset/leak validation, export, documen
 
 - **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
 - **CI Single Source of Truth**: `.godot-version` (`4.8-stable`) and `.godot-checksums` (SHA-512 digests for `Godot_v<version>_linux.x86_64.zip` and `Godot_v<version>_export_templates.tpz`). Both are verified by `.github/actions/setup-godot-env/action.yml` and `Verify Godot Version Sync` in `.github/workflows/code-quality.yml`.
+- **CI Imported Asset Caching**: `.github/actions/setup-godot-env/action.yml` supports opt-in `.godot/imported` caching via `cache-imported-assets` (default `"false"`) and `import-cache-namespace` (`"clean"` or `"stubbed"`, default `"clean"`). Cacheable jobs opt in with `"stubbed"` when they run `setup_assets.py --mode stubs` / `create_excluded_asset_stubs.py` (`unit-tests`, `validate-assets-and-leaks`, `performance-gate`, `run-gut-tests`) or `"clean"` for clean checkouts (`export-game`, `build-docs`), while `fresh-clone-boot-check` remains uncached. Local `godot --headless --import` commands remain unchanged.
 - **Updating `.godot-version` and `.godot-checksums` together**:
 
 ```bash

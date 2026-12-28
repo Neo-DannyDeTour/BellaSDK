@@ -244,7 +244,13 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             self.assertNotIn("GutTest", names)
             # Allowlisted first-party addons and autoloads must be included
             self.assertTrue(
-                {"Events", "MolotokBrush", "EventStep", "MolotokEditorTool", "MolotokSubTool"}.issubset(names)
+                {
+                    "Events",
+                    "MolotokBrush",
+                    "EventStep",
+                    "MolotokEditorTool",
+                    "MolotokSubTool",
+                }.issubset(names)
             )
             self.assertIn("HealthModifier", symbol_table)
 

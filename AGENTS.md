@@ -1,6 +1,6 @@
 # BellaSDK Agent & Developer Quick Reference
 
-Engine pin: **Godot 4.8** (`.godot-version` + `.godot-checksums` -> `.github/actions/setup-godot-env/action.yml`).
+Engine pin: **Godot 4.8** (`.godot-version` + `.godot-checksums` -> `.github/actions/setup-godot-env/action.yml`; opt-in `.godot/imported` cache via `cache-imported-assets` / `import-cache-namespace`: `"clean"` or `"stubbed"`).
 Full CI, release, ruleset, benchmark, and export runbook: [docs/CI_AND_DEV_GUIDE.md](docs/CI_AND_DEV_GUIDE.md).
 
 ## Core Local Commands (Match CI)
