@@ -108,6 +108,21 @@ var _is_on_screen: bool = false
 ## Timer used for low-frequency proximity polling when turret is asleep offscreen.
 var _sleep_proximity_timer: Timer = null
 
+## Monotonic token incremented on tree exit to invalidate pending tracer recycle callbacks.
+var _state_token: int = 0
+
+## Pausable one-shot child timer recycling active pooled hitscan tracers.
+var _tracer_recycle_timer: Timer = null
+
+## Pending state token captured when [member _tracer_recycle_timer] was started.
+var _pending_tracer_token: int = 0
+
+## Wait duration in seconds currently armed on [member _tracer_recycle_timer].
+var _tracer_timer_wait: float = 0.0
+
+## Queue of active pooled tracers with remaining display lifetimes in seconds.
+var _pending_tracers: Array[Dictionary] = []
+
 
 ## Initializes collision shapes, caches references, and binds screen visibility.
 func _ready() -> void:
@@ -115,6 +130,7 @@ func _ready() -> void:
 	_sleep_proximity_timer = Timer.new()
 	_sleep_proximity_timer.name = "SleepProximityTimer"
 	_sleep_proximity_timer.one_shot = false
+	_sleep_proximity_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_sleep_proximity_timer.wait_time = proximity_interval
 	_sleep_proximity_timer.timeout.connect(_evaluate_sleep_state)
 	add_child(_sleep_proximity_timer)
@@ -143,6 +159,22 @@ func _ready() -> void:
 	hitscan_ray.collide_with_areas = true
 	_build_exclude_rids(self)
 	_evaluate_sleep_state()
+
+
+## Stops child timers and recycles any pending pooled tracers when leaving the scene tree.
+func _exit_tree() -> void:
+	_state_token += 1
+	if is_instance_valid(_sleep_proximity_timer):
+		_sleep_proximity_timer.stop()
+	if is_instance_valid(_tracer_recycle_timer):
+		_tracer_recycle_timer.stop()
+	_tracer_timer_wait = 0.0
+	var pending_copy: Array[Dictionary] = _pending_tracers.duplicate()
+	_pending_tracers.clear()
+	for entry: Dictionary in pending_copy:
+		var tracer_var: Variant = entry.get("tracer", null)
+		if tracer_var is Node:
+			_recycle_tracer(tracer_var as Node)
 
 
 ## Signal callback when turret enters camera view frustum.
@@ -433,7 +465,7 @@ func shoot() -> void:
 ## Spawns hitscan tracer visual from [ObjectPool] between muzzle and hit point.
 func _spawn_tracer_effect(start_pos: Vector3, end_pos: Vector3) -> void:
 	print("Turret: Spawning pooled tracer from ", start_pos, " to ", end_pos)
-	if not is_instance_valid(tracer_pool):
+	if not is_instance_valid(tracer_pool) or not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	var tracer: Node = tracer_pool.spawn(start_pos)
@@ -448,7 +480,72 @@ func _spawn_tracer_effect(start_pos: Vector3, end_pos: Vector3) -> void:
 	if tracer.has_method(&"setup_tracer"):
 		tracer.call(&"setup_tracer", start_pos, end_pos)
 
-	get_tree().create_timer(tracer_duration).timeout.connect(_recycle_tracer.bind(tracer))
+	_advance_pending_tracers_elapsed()
+	_pending_tracers.append({"tracer": tracer, "remaining": maxf(tracer_duration, 0.001)})
+	_schedule_next_tracer_recycle()
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for pooled tracer recycling.
+func _ensure_tracer_recycle_timer() -> Timer:
+	if not is_instance_valid(_tracer_recycle_timer):
+		_tracer_recycle_timer = Timer.new()
+		_tracer_recycle_timer.name = "TracerRecycleTimer"
+		_tracer_recycle_timer.one_shot = true
+		_tracer_recycle_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_tracer_recycle_timer)
+		Utilities.safe_connect(_tracer_recycle_timer.timeout, _on_tracer_recycle_timeout)
+	return _tracer_recycle_timer
+
+
+## Subtracts elapsed timer progress from queued tracers before appending a new overlapping shot.
+func _advance_pending_tracers_elapsed() -> void:
+	if _pending_tracers.is_empty():
+		return
+	var elapsed: float = 0.0
+	if is_instance_valid(_tracer_recycle_timer) and not _tracer_recycle_timer.is_stopped():
+		elapsed = maxf(0.0, _tracer_timer_wait - _tracer_recycle_timer.time_left)
+	if elapsed <= 0.0:
+		return
+	for entry: Dictionary in _pending_tracers:
+		var remaining: float = float(entry.get("remaining", 0.0))
+		entry["remaining"] = maxf(0.0, remaining - elapsed)
+
+
+## Arms [member _tracer_recycle_timer] for the earliest expiring pending pooled tracer.
+func _schedule_next_tracer_recycle() -> void:
+	if _pending_tracers.is_empty() or not is_inside_tree() or is_queued_for_deletion():
+		return
+	var min_remaining: float = INF
+	for entry: Dictionary in _pending_tracers:
+		var remaining: float = float(entry.get("remaining", 0.0))
+		if remaining < min_remaining:
+			min_remaining = remaining
+	_tracer_timer_wait = maxf(min_remaining, 0.001)
+	_pending_tracer_token = _state_token
+	var timer: Timer = _ensure_tracer_recycle_timer()
+	timer.start(_tracer_timer_wait)
+
+
+## Recycles all due pooled tracers and reschedules remaining overlapping tracers.
+func _on_tracer_recycle_timeout() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	if _pending_tracer_token != _state_token:
+		return
+	var still_pending: Array[Dictionary] = []
+	for entry: Dictionary in _pending_tracers:
+		var remaining: float = float(entry.get("remaining", 0.0)) - _tracer_timer_wait
+		if remaining <= 0.0005:
+			var tracer_var: Variant = entry.get("tracer", null)
+			if tracer_var is Node:
+				_recycle_tracer(tracer_var as Node)
+		else:
+			entry["remaining"] = remaining
+			still_pending.append(entry)
+	_pending_tracers = still_pending
+	_tracer_timer_wait = 0.0
+	if not _pending_tracers.is_empty():
+		_schedule_next_tracer_recycle()
 
 
 ## Recycles pooled hitscan tracer instance back to [member tracer_pool].
