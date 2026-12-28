@@ -42,10 +42,10 @@ var active_tweens: Dictionary[Node3D, Tween] = {}
 @onready var right_label: Label3D = $DoorRight/Label3D2
 
 ## Interaction trigger receiver attached to left door panel.
-@onready var left_interact: InteractComponent = $DoorLeft/InteractComponent as InteractComponent
+@onready var left_interact: InteractComponent = $DoorLeft/InteractComponent
 
 ## Interaction trigger receiver attached to right door panel.
-@onready var right_interact: InteractComponent = $DoorRight/InteractComponent as InteractComponent
+@onready var right_interact: InteractComponent = $DoorRight/InteractComponent
 
 
 ## Caches initial door positions and connects interaction signals.
@@ -126,6 +126,18 @@ func _on_interact(_character: CharacterBody3D, side: String) -> void:
 			transition_to(DoubleSlidingDoors.State.LEFT_OPEN)
 		DoubleSlidingDoors.State.LEFT_OPEN:
 			transition_to(DoubleSlidingDoors.State.RIGHT_OPEN)
+
+
+## Opens the sliding doors when energized by an [OutputTransmitter3D] or power source.
+func power_on() -> void:
+	if current_state == DoubleSlidingDoors.State.CLOSED:
+		transition_to(DoubleSlidingDoors.State.RIGHT_OPEN)
+
+
+## Closes both sliding doors when de-energized by an [OutputTransmitter3D] or power source.
+func power_off() -> void:
+	if current_state != DoubleSlidingDoors.State.CLOSED:
+		reset_doors()
 
 
 ## Transitions doors to a new operational [enum State].

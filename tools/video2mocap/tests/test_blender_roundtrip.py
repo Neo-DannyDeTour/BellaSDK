@@ -1,5 +1,6 @@
 """Integration: motion -> BVH -> Blender -> FBX -> Blender re-import must reproduce every joint position.
 Skipped when Blender is not installed."""
+
 import json
 import subprocess
 from pathlib import Path
@@ -24,9 +25,20 @@ def test_fbx_reproduces_joint_positions(tmp_path):
     m = add_noise(walk(seconds=2), rot_deg=15, pos_m=0.0)  # large rotations exercise Euler conversion
     write_bvh(m, tmp_path / "m.bvh")
     bvh_to_fbx(str(tmp_path / "m.bvh"), str(tmp_path / "m.fbx"), blender=BLENDER)
-    subprocess.run([BLENDER, "--background", "--factory-startup", "--python",
-                    str(ROOT / "scripts" / "blender" / "dump_fbx_joints.py"), "--",
-                    str(tmp_path / "m.fbx"), str(tmp_path / "m.json")], check=True, capture_output=True)
+    subprocess.run(
+        [
+            BLENDER,
+            "--background",
+            "--factory-startup",
+            "--python",
+            str(ROOT / "scripts" / "blender" / "dump_fbx_joints.py"),
+            "--",
+            str(tmp_path / "m.fbx"),
+            str(tmp_path / "m.json"),
+        ],
+        check=True,
+        capture_output=True,
+    )
     d = json.loads((tmp_path / "m.json").read_text())
     got = np.array(d["frames"])  # Blender units (cm), Z-up
     g, _ = m.fk()

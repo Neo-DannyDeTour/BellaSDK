@@ -1,5 +1,6 @@
 """Verification helper (run in Blender): import an FBX and dump world joint positions per frame as JSON.
 blender --background --factory-startup --python dump_fbx_joints.py -- in.fbx out.json"""
+
 import json
 import sys
 

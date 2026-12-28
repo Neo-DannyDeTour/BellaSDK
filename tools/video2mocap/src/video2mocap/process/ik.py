@@ -1,4 +1,5 @@
 """Analytic two-bone IK, vectorised over frames."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -13,8 +14,14 @@ def _unit(v: np.ndarray) -> np.ndarray:
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), _EPS)
 
 
-def two_bone_ik(motion: Motion, chain: tuple[int, int, int], target: np.ndarray, weight: np.ndarray,
-                keep_end_orientation: bool = True, pole: np.ndarray | None = None) -> None:
+def two_bone_ik(
+    motion: Motion,
+    chain: tuple[int, int, int],
+    target: np.ndarray,
+    weight: np.ndarray,
+    keep_end_orientation: bool = True,
+    pole: np.ndarray | None = None,
+) -> None:
     """In-place. chain = (a, b, c) e.g. (thigh, shin, ankle). target (T,3), weight (T,) in [0,1].
 
     The knee keeps bending in the plane the estimator gave it (pole = current knee), so we never flip

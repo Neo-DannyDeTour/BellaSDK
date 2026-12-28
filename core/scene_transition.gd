@@ -184,9 +184,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if is_escape_overlay_visible():
 		dismiss_escape_overlay()
-		var viewport: Viewport = get_viewport()
-		if is_instance_valid(viewport):
-			viewport.set_input_as_handled()
+		var escape_viewport: Viewport = get_viewport()
+		if is_instance_valid(escape_viewport):
+			escape_viewport.set_input_as_handled()
 		return
 
 	if not can_trigger_escape_guard():
@@ -202,7 +202,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func can_trigger_escape_guard() -> bool:
 	if _state != TransitionState.IDLE:
 		return false
-	if LoadingScreen.is_transition_active:
+	if FastLevelLoader.is_loading() or LoadingScreen.is_transition_active:
 		return false
 	var console_layer: CanvasLayer = get_node_or_null("/root/InGameConsole") as CanvasLayer
 	if is_instance_valid(console_layer) and console_layer.visible:
@@ -524,7 +524,6 @@ func _finalize_scene_swap() -> void:
 		)
 		return
 
-	MaterialCache.clear_cache()
 	await get_tree().process_frame
 	print("[SceneTransition] Swapped active scene to: ", swapped_path)
 	scene_swapped.emit(swapped_path)

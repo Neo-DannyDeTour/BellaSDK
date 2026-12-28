@@ -131,7 +131,9 @@ def test_serve_http_post_api_edits_and_error_responses(monkeypatch, tmp_path):
 
     monkeypatch.setattr(http.server, "ThreadingHTTPServer", CapturingServer)
 
-    thread = threading.Thread(target=export.serve, args=(run_dir,), kwargs={"port": 0, "open_browser": False}, daemon=True)
+    thread = threading.Thread(
+        target=export.serve, args=(run_dir,), kwargs={"port": 0, "open_browser": False}, daemon=True
+    )
     thread.start()
     assert started.wait(timeout=5.0)
     httpd = holder["httpd"]
@@ -144,10 +146,12 @@ def test_serve_http_post_api_edits_and_error_responses(monkeypatch, tmp_path):
             assert resp.status == 200
 
         # Valid POST /api/edits persists edits and returns 200 JSON
-        payload = json.dumps({
-            "track": "track_00",
-            "edits": [{"op": "offset_root", "frames": [0, 3], "delta_m": [0.0, 0.02, 0.0]}],
-        }).encode("utf-8")
+        payload = json.dumps(
+            {
+                "track": "track_00",
+                "edits": [{"op": "offset_root", "frames": [0, 3], "delta_m": [0.0, 0.02, 0.0]}],
+            }
+        ).encode("utf-8")
         req = urllib.request.Request(
             f"{base_url}/api/edits",
             data=payload,

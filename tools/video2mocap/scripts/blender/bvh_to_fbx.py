@@ -5,6 +5,7 @@ Imports a v2m BVH (centimetres, Y-up) and exports an FBX armature animation for 
 - Y-up BVH converted to Blender Z-up on import; FBX exported -Y forward / Z up (Unreal's import default)
 - one action, every frame baked, no keyframe reduction (fidelity first: simplify in Unreal if wanted)
 """
+
 import sys
 
 import bpy

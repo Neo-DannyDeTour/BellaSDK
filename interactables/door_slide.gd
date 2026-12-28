@@ -21,6 +21,8 @@ var is_open: bool = false
 var player_detected: bool = false
 ## Flags whether an open command was issued while the door was still closing.
 var pending_open: bool = false
+## Tracks whether an external [OutputTransmitter3D] is currently holding the door open.
+var _is_powered: bool = false
 
 ## Current door state machine state.
 var _state: DoorState = DoorState.CLOSED
@@ -57,6 +59,35 @@ func _exit_tree() -> void:
 		_set_state(DoorState.CLOSED)
 
 
+## Opens the door when energized by an [OutputTransmitter3D] or power source.
+func power_on() -> void:
+	_is_powered = true
+	if is_instance_valid(close_timer):
+		close_timer.stop()
+	match _state:
+		DoorState.CLOSED:
+			pending_open = false
+			open()
+		DoorState.CLOSING:
+			pending_open = true
+		DoorState.OPENING, DoorState.OPEN:
+			pending_open = false
+
+
+## Closes the door when de-energized by an [OutputTransmitter3D] unless a player is inside.
+func power_off() -> void:
+	_is_powered = false
+	match _state:
+		DoorState.OPEN:
+			if not player_detected:
+				close()
+		DoorState.CLOSING:
+			if not player_detected:
+				pending_open = false
+		DoorState.OPENING, DoorState.CLOSED:
+			pending_open = false
+
+
 ## Opens the door if a player steps into the interaction bounds.
 ## [param body]: The 3D physics node that entered the area.
 func _on_detector_body_entered(body: Node3D) -> void:
@@ -88,9 +119,10 @@ func _on_detector_body_exited(body: Node3D) -> void:
 		return
 
 	player_detected = false
-	pending_open = false
-	if _state == DoorState.OPEN and is_instance_valid(close_timer):
-		close_timer.start()
+	if not _is_powered:
+		pending_open = false
+		if _state == DoorState.OPEN and is_instance_valid(close_timer):
+			close_timer.start()
 
 
 ## Triggers the animation to open the door.
@@ -126,7 +158,7 @@ func close() -> void:
 func _on_close_timer_timeout() -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
-	if _state == DoorState.OPEN and not player_detected:
+	if _state == DoorState.OPEN and not player_detected and not _is_powered:
 		close()
 
 
@@ -141,12 +173,17 @@ func _on_animation_finished(anim_name: StringName) -> void:
 		DoorState.OPENING:
 			_set_state(DoorState.OPEN)
 			print("OPEN")
-			if not player_detected and is_instance_valid(close_timer) and close_timer.is_stopped():
+			if (
+				not player_detected
+				and not _is_powered
+				and is_instance_valid(close_timer)
+				and close_timer.is_stopped()
+			):
 				close_timer.start()
 		DoorState.CLOSING:
 			_set_state(DoorState.CLOSED)
 			print("CLOSE")
-			var should_reopen: bool = pending_open or player_detected
+			var should_reopen: bool = pending_open or player_detected or _is_powered
 			pending_open = false
 			if should_reopen:
 				open()

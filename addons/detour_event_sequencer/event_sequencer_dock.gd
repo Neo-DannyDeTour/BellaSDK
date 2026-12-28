@@ -41,8 +41,24 @@ const STEP_TYPE_LABELS: Dictionary[int, String] = {
 	EventStep.StepType.PUSH_PLAYER: "PUSH PLAYER",
 }
 
+## Text color used to highlight broken links, missing members, and I/O errors.
+const COLOR_ERROR: Color = Color(1.0, 0.35, 0.35, 1.0)
+## Subtle background tint applied to broken rows in conditions and steps trees.
+const COLOR_ERROR_BG: Color = Color(0.45, 0.1, 0.1, 0.32)
+## Text color used to indicate clean I/O check results.
+const COLOR_OK: Color = Color(0.35, 0.9, 0.45, 1.0)
+## Tab index for the trigger Sequence (Conditions + Steps) editor.
+const TAB_SEQUENCE: int = 0
+## Tab index for the incoming connections Inputs view.
+const TAB_INPUTS: int = 1
+## Tab index for the scene-wide I/O Check results list.
+const TAB_IO_CHECK: int = 2
+
 ## Currently inspected trigger instance.
 var current_trigger: EventSequenceTrigger = null
+
+## Currently inspected 3D node (trigger or target entity for Inputs view).
+var current_node: Node3D = null
 
 ## Currently selected condition index.
 var active_cond_idx: int = -1
@@ -50,14 +66,44 @@ var active_cond_idx: int = -1
 ## Currently selected step index.
 var active_editing_idx: int = -1
 
+## Undo/Redo manager injected by [EditorPlugin] (or [UndoRedo] in unit tests).
+var _undo_redo: Object = null
+
+## Active 3D gizmo plugin updated when incoming links change.
+var _gizmo_plugin: EventSequencerGizmoPlugin = null
+
+## Cached incoming connection descriptors for [member current_node].
+var _incoming_links: Array[Dictionary] = []
+
+## Cached scene-wide I/O check issue descriptors.
+var _io_check_issues: Array[Dictionary] = []
+
 ## Active target mode for the scene node picker dialog.
 var _picker_mode: PickerMode = PickerMode.STEP_TARGET
 
 ## Guard preventing feedback loops during UI population.
 var _updating_ui: bool = false
 
-## Top bar label showing active trigger name.
+## Top bar label showing active trigger or node name.
 var _header_label: Label = null
+## Container holding trigger-only toolbar controls (hidden for non-trigger nodes).
+var _trigger_controls_box: HBoxContainer = null
+## Button running the scene-wide I/O validation scan.
+var _check_io_btn: Button = null
+## Main tabbed workspace holding Sequence, Inputs, and I/O Check views.
+var _tabs: TabContainer = null
+## Label summarizing the target node shown in the Inputs tab.
+var _inputs_header_label: Label = null
+## Button selecting the source node of the highlighted incoming connection.
+var _inputs_select_btn: Button = null
+## Tree displaying incoming [EventSequenceTrigger] and [OutputTransmitter3D] links.
+var _inputs_tree: Tree = null
+## Label displaying summary status of the last Check Scene I/O scan.
+var _io_check_status_label: Label = null
+## Button jumping to the source node of the highlighted I/O Check issue.
+var _io_check_select_btn: Button = null
+## Tree displaying broken links and incompatible transmitter targets from Check Scene I/O.
+var _io_check_tree: Tree = null
 ## Dropdown selecting [enum EventSequenceTrigger.TriggerMode].
 var _trigger_mode_opt: OptionButton = null
 ## Container holding volume activator layer checkboxes.
@@ -227,12 +273,51 @@ func _ready() -> void:
 	_signal_filter_box.visible = false
 
 
-## Binds dock to [param trigger] and refreshes tables.
-func inspect_trigger(trigger: EventSequenceTrigger) -> void:
+## Assigns the [EditorUndoRedoManager] (or [UndoRedo] in tests) used for all dock edits.
+func set_undo_redo(undo_redo: Object) -> void:
+	_undo_redo = undo_redo
+
+
+## Assigns the [EventSequencerGizmoPlugin] synchronized with incoming link queries.
+func set_gizmo_plugin(gizmo_plugin: EventSequencerGizmoPlugin) -> void:
+	_gizmo_plugin = gizmo_plugin
+
+
+## Returns true when the dock should auto-open for the current selection.
+func should_auto_show() -> bool:
+	return is_instance_valid(current_trigger) or not _incoming_links.is_empty()
+
+
+## Returns the number of cached incoming links targeting [member current_node].
+func get_incoming_link_count() -> int:
+	return _incoming_links.size()
+
+
+## Binds dock to [param trigger] and refreshes tables and incoming links.
+func inspect_trigger(trigger: EventSequenceTrigger, scene_root_override: Node = null) -> void:
 	current_trigger = trigger
+	current_node = trigger
 	active_cond_idx = 0 if (is_instance_valid(trigger) and trigger.conditions.size() > 0) else -1
 	active_editing_idx = 0 if (is_instance_valid(trigger) and trigger.steps.size() > 0) else -1
 	refresh_view()
+	_refresh_incoming_links(scene_root_override)
+	if is_instance_valid(_tabs) and is_instance_valid(trigger):
+		_tabs.current_tab = TAB_SEQUENCE
+
+
+## Binds dock to any selected [Node3D] (trigger or target entity) and refreshes incoming links.
+func inspect_node(node: Node3D, scene_root_override: Node = null) -> void:
+	if node is EventSequenceTrigger:
+		inspect_trigger(node as EventSequenceTrigger, scene_root_override)
+		return
+	current_trigger = null
+	current_node = node
+	active_cond_idx = -1
+	active_editing_idx = -1
+	refresh_view()
+	_refresh_incoming_links(scene_root_override)
+	if is_instance_valid(_tabs) and is_instance_valid(node):
+		_tabs.current_tab = TAB_INPUTS
 
 
 ## Rebuilds toolbar, conditions table, steps table, detail drawers, and 3D gizmos.
@@ -245,7 +330,12 @@ func refresh_view() -> void:
 	_tree_view.clear()
 
 	if not is_instance_valid(current_trigger) or not current_trigger.is_inside_tree():
-		_header_label.text = "Trigger: (None Selected)"
+		if is_instance_valid(current_node) and current_node.is_inside_tree():
+			_header_label.text = "Node: " + current_node.name
+		else:
+			_header_label.text = "Trigger: (None Selected)"
+		if is_instance_valid(_trigger_controls_box):
+			_trigger_controls_box.visible = false
 		_detail_scroll.visible = false
 		_cond_editor_scroll.visible = false
 		_volume_filter_box.visible = true
@@ -254,6 +344,8 @@ func refresh_view() -> void:
 		return
 
 	_header_label.text = "Trigger: " + current_trigger.name
+	if is_instance_valid(_trigger_controls_box):
+		_trigger_controls_box.visible = true
 	var is_signal_mode: bool = (
 		current_trigger.trigger_mode == EventSequenceTrigger.TriggerMode.NODE_SIGNAL
 	)
@@ -278,7 +370,7 @@ func refresh_view() -> void:
 	_updating_ui = false
 
 
-## Constructs root vertical layout, top toolbar, and split pane.
+## Constructs root vertical layout, top toolbar, and tabbed Sequence / Inputs / I/O Check workspace.
 func _build_ui() -> void:
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -290,17 +382,25 @@ func _build_ui() -> void:
 	var sep: HSeparator = HSeparator.new()
 	root_vbox.add_child(sep)
 
+	_tabs = TabContainer.new()
+	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_child(_tabs)
+
 	var split: HSplitContainer = HSplitContainer.new()
+	split.name = "Sequence"
 	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.split_offset = 300
-	root_vbox.add_child(split)
+	_tabs.add_child(split)
 
 	_build_conditions_pane(split)
 	_build_steps_pane(split)
+	_build_inputs_tab(_tabs)
+	_build_io_check_tab(_tabs)
 
 
-## Builds mode selector, activator filter bar, signal source bar, and trigger-once toggle.
+## Builds mode selector, activator filter bar, signal source bar, trigger-once toggle, and Check I/O.
 func _build_top_toolbar(parent: VBoxContainer) -> void:
 	var bar_scroll: ScrollContainer = _create_horizontal_scroll(34)
 	parent.add_child(bar_scroll)
@@ -313,21 +413,25 @@ func _build_top_toolbar(parent: VBoxContainer) -> void:
 	_header_label.text = "Trigger: (None Selected)"
 	bar.add_child(_header_label)
 
-	var sep1: VSeparator = VSeparator.new()
-	bar.add_child(sep1)
+	_trigger_controls_box = HBoxContainer.new()
+	_trigger_controls_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(_trigger_controls_box)
 
-	_add_label(bar, "Mode:")
+	var sep1: VSeparator = VSeparator.new()
+	_trigger_controls_box.add_child(sep1)
+
+	_add_label(_trigger_controls_box, "Mode:")
 	_trigger_mode_opt = OptionButton.new()
 	_trigger_mode_opt.add_item("Volume Entry", int(EventSequenceTrigger.TriggerMode.VOLUME_ENTRY))
 	_trigger_mode_opt.add_item("Node Signal", int(EventSequenceTrigger.TriggerMode.NODE_SIGNAL))
 	_trigger_mode_opt.item_selected.connect(_on_trigger_mode_selected)
-	bar.add_child(_trigger_mode_opt)
+	_trigger_controls_box.add_child(_trigger_mode_opt)
 
 	var sep2: VSeparator = VSeparator.new()
-	bar.add_child(sep2)
+	_trigger_controls_box.add_child(sep2)
 
 	_volume_filter_box = HBoxContainer.new()
-	bar.add_child(_volume_filter_box)
+	_trigger_controls_box.add_child(_volume_filter_box)
 
 	var who_lbl: Label = Label.new()
 	who_lbl.text = "Who Triggers:"
@@ -346,7 +450,7 @@ func _build_top_toolbar(parent: VBoxContainer) -> void:
 	_volume_filter_box.add_child(_chk_any)
 
 	_signal_filter_box = HBoxContainer.new()
-	bar.add_child(_signal_filter_box)
+	_trigger_controls_box.add_child(_signal_filter_box)
 
 	_add_label(_signal_filter_box, "Source:")
 	_signal_source_btn = Button.new()
@@ -370,12 +474,107 @@ func _build_top_toolbar(parent: VBoxContainer) -> void:
 
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(spacer)
+	_trigger_controls_box.add_child(spacer)
 
 	_chk_trigger_once = CheckBox.new()
 	_chk_trigger_once.text = "Trigger Once"
 	_chk_trigger_once.toggled.connect(_on_trigger_once_toggled)
-	bar.add_child(_chk_trigger_once)
+	_trigger_controls_box.add_child(_chk_trigger_once)
+
+	var sep3: VSeparator = VSeparator.new()
+	bar.add_child(sep3)
+
+	_check_io_btn = Button.new()
+	_check_io_btn.text = "Check Scene I/O"
+	_check_io_btn.tooltip_text = (
+		"Scan all EventSequenceTrigger and OutputTransmitter3D links in the edited scene"
+	)
+	_check_io_btn.pressed.connect(_on_check_scene_io_pressed)
+	bar.add_child(_check_io_btn)
+
+
+## Builds the Inputs tab showing incoming triggers and transmitters targeting the selected node.
+func _build_inputs_tab(parent: TabContainer) -> void:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.name = "Inputs"
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(box)
+
+	var bar: HBoxContainer = HBoxContainer.new()
+	box.add_child(bar)
+
+	_inputs_header_label = Label.new()
+	_inputs_header_label.text = "Incoming Connections: (No Node Selected)"
+	_inputs_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(_inputs_header_label)
+
+	_inputs_select_btn = Button.new()
+	_inputs_select_btn.text = "Select Source"
+	_inputs_select_btn.disabled = true
+	_inputs_select_btn.tooltip_text = "Focus the source trigger or transmitter in the Scene Tree"
+	_inputs_select_btn.pressed.connect(_on_inputs_select_source_pressed)
+	bar.add_child(_inputs_select_btn)
+
+	var refresh_btn: Button = Button.new()
+	refresh_btn.text = "Refresh"
+	refresh_btn.pressed.connect(_on_inputs_refresh_pressed)
+	bar.add_child(refresh_btn)
+
+	_inputs_tree = Tree.new()
+	_inputs_tree.columns = 3
+	_inputs_tree.set_column_title(0, "Source")
+	_inputs_tree.set_column_title(1, "Type")
+	_inputs_tree.set_column_title(2, "Action / Link")
+	_inputs_tree.column_titles_visible = true
+	_inputs_tree.hide_root = true
+	_inputs_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inputs_tree.custom_minimum_size = Vector2(0, 120)
+	_inputs_tree.item_selected.connect(_on_inputs_row_selected)
+	_inputs_tree.item_activated.connect(_on_inputs_select_source_pressed)
+	box.add_child(_inputs_tree)
+
+
+## Builds the I/O Check tab displaying broken links and incompatible targets across the scene.
+func _build_io_check_tab(parent: TabContainer) -> void:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.name = "I/O Check"
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(box)
+
+	var bar: HBoxContainer = HBoxContainer.new()
+	box.add_child(bar)
+
+	_io_check_status_label = Label.new()
+	_io_check_status_label.text = "Click 'Check Scene I/O' to validate all links in the scene."
+	_io_check_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(_io_check_status_label)
+
+	_io_check_select_btn = Button.new()
+	_io_check_select_btn.text = "Select Source"
+	_io_check_select_btn.disabled = true
+	_io_check_select_btn.tooltip_text = "Select the node containing the broken link"
+	_io_check_select_btn.pressed.connect(_on_io_check_select_source_pressed)
+	bar.add_child(_io_check_select_btn)
+
+	var rescan_btn: Button = Button.new()
+	rescan_btn.text = "Rescan"
+	rescan_btn.pressed.connect(_on_check_scene_io_pressed)
+	bar.add_child(rescan_btn)
+
+	_io_check_tree = Tree.new()
+	_io_check_tree.columns = 3
+	_io_check_tree.set_column_title(0, "Source")
+	_io_check_tree.set_column_title(1, "Kind")
+	_io_check_tree.set_column_title(2, "Issue")
+	_io_check_tree.column_titles_visible = true
+	_io_check_tree.hide_root = true
+	_io_check_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_io_check_tree.custom_minimum_size = Vector2(0, 120)
+	_io_check_tree.item_selected.connect(_on_io_check_row_selected)
+	_io_check_tree.item_activated.connect(_on_io_check_select_source_pressed)
+	box.add_child(_io_check_tree)
 
 
 ## Creates a horizontal-only [ScrollContainer] so wide controls never stretch the editor window.
@@ -822,7 +1021,7 @@ func _build_audio_file_dialog() -> void:
 	add_child(_audio_file_dialog)
 
 
-## Populates conditions tree and loads active condition into inline editor.
+## Populates conditions tree with live link validation and loads active condition into inline editor.
 func _refresh_conditions_tree() -> void:
 	var root: TreeItem = _cond_tree.create_item()
 	for i: int in range(current_trigger.conditions.size()):
@@ -848,6 +1047,10 @@ func _refresh_conditions_tree() -> void:
 				item.set_text(
 					2, tgt + "." + String(cond.property_name) + " ? " + cond.compare_value
 				)
+
+		var err_msg: String = validate_condition(current_trigger, cond)
+		if not err_msg.is_empty():
+			_mark_tree_item_error(item, 3, err_msg)
 
 	if active_cond_idx >= 0 and active_cond_idx < current_trigger.conditions.size():
 		_load_condition_into_editor(active_cond_idx)
@@ -882,21 +1085,52 @@ func _load_condition_into_editor(idx: int) -> void:
 		_cond_target_btn.text = (
 			str(cond.target_path) if not cond.target_path.is_empty() else "[Pick Node]"
 		)
+		var cond_target_missing: bool = (
+			target_vis
+			and (
+				cond.target_path.is_empty()
+				or not is_instance_valid(current_trigger.get_node_or_null(cond.target_path))
+			)
+		)
+		_set_control_error_state(
+			_cond_target_btn,
+			cond_target_missing,
+			(
+				"Missing condition target node path."
+				if cond.target_path.is_empty()
+				else "Condition target node '%s' not found." % cond.target_path
+			),
+			"Pick scene node for condition target"
+		)
 		_cond_op_opt.selected = int(cond.compare_op)
-		_cond_val_edit.text = cond.compare_value
+		if _cond_val_edit.text != cond.compare_value:
+			_cond_val_edit.text = cond.compare_value
 		if is_prop:
 			_populate_cond_properties(cond)
 
 
-## Populates property dropdown for condition target node.
+## Populates property dropdown for condition target node with missing-property indicator.
 func _populate_cond_properties(cond: EventCondition) -> void:
 	_cond_prop_opt.clear()
+	if cond.target_is_activator:
+		_cond_prop_opt.add_item(
+			String(cond.property_name) if not cond.property_name.is_empty() else "(Activator Prop)"
+		)
+		_set_control_error_state(
+			_cond_prop_opt,
+			cond.property_name.is_empty(),
+			"No property selected for activator comparison.",
+			""
+		)
+		return
 	var target: Node = current_trigger.get_node_or_null(cond.target_path)
 	if not is_instance_valid(target):
 		_cond_prop_opt.add_item("(Pick Target)")
+		_set_control_error_state(_cond_prop_opt, true, "Condition target node not found.", "")
 		return
 
 	var id: int = 0
+	var matched_idx: int = -1
 	for p: Dictionary in target.get_property_list():
 		var usage: int = p.get("usage", 0)
 		var p_name: String = p.get("name", "")
@@ -904,11 +1138,34 @@ func _populate_cond_properties(cond: EventCondition) -> void:
 			_cond_prop_opt.add_item(p_name, id)
 			_cond_prop_opt.set_item_metadata(id, p_name)
 			if p_name == String(cond.property_name):
-				_cond_prop_opt.selected = id
+				matched_idx = id
 			id += 1
 
+	if matched_idx >= 0:
+		_cond_prop_opt.selected = matched_idx
+		_set_control_error_state(_cond_prop_opt, false, "", "")
+	elif not cond.property_name.is_empty() and not EventStep._target_has_property(
+		target, cond.property_name
+	):
+		_cond_prop_opt.add_item("[Missing: %s]" % cond.property_name, id)
+		_cond_prop_opt.set_item_metadata(id, String(cond.property_name))
+		_cond_prop_opt.selected = id
+		_set_control_error_state(
+			_cond_prop_opt,
+			true,
+			"Property '%s' not found on '%s'." % [cond.property_name, target.name],
+			""
+		)
+	else:
+		_set_control_error_state(
+			_cond_prop_opt,
+			cond.property_name.is_empty(),
+			"No property selected.",
+			""
+		)
 
-## Populates steps tree and loads active step into bottom detail drawer.
+
+## Populates steps tree with live link validation and loads active step into bottom detail drawer.
 func _refresh_steps_tree() -> void:
 	var root: TreeItem = _tree_view.create_item()
 	for i: int in range(current_trigger.steps.size()):
@@ -932,6 +1189,10 @@ func _refresh_steps_tree() -> void:
 		item.set_text(3, _format_step_target_cell(step))
 		item.set_text(4, _format_step_action_cell(step))
 		item.set_text(5, str(step.delay))
+
+		var err_msg: String = validate_step(current_trigger, step)
+		if not err_msg.is_empty():
+			_mark_tree_item_error(item, 6, err_msg)
 
 	if active_editing_idx >= 0 and active_editing_idx < current_trigger.steps.size():
 		_load_step_into_editor(active_editing_idx)
@@ -1043,6 +1304,27 @@ func _load_step_into_editor(idx: int) -> void:
 	_use_selected_target_btn.visible = show_target_pick
 	_target_btn.text = (
 		str(step.target_path) if not step.target_path.is_empty() else "[Pick Target...]"
+	)
+	var step_needs_target: bool = EventSequencerGizmoPlugin._step_requires_target(step)
+	var step_target_invalid: bool = (
+		show_target_pick
+		and (
+			(step_needs_target and step.target_path.is_empty())
+			or (
+				not step.target_path.is_empty()
+				and step.resolve_targets(current_trigger, null).is_empty()
+			)
+		)
+	)
+	_set_control_error_state(
+		_target_btn,
+		step_target_invalid,
+		(
+			"Missing step target node path."
+			if step.target_path.is_empty()
+			else "Target node '%s' not found." % step.target_path
+		),
+		"Pick target scene node for this step"
 	)
 	_engine_chk.visible = is_call_or_set
 	_fire_once_chk.button_pressed = step.fire_once
@@ -1292,17 +1574,59 @@ func _populate_step_actions_and_signals(step: EventStep) -> void:
 		step.method_name = StringName(first_meta.get("name", ""))
 		selected_meta = first_meta.get("arg", {})
 
+	var member_missing: bool = false
+	var member_err: String = ""
+	if step.step_type == EventStep.StepType.CALL_METHOD:
+		if not step.method_name.is_empty() and not target.has_method(step.method_name):
+			member_missing = true
+			member_err = "Method '%s' not found on '%s'." % [step.method_name, target.name]
+	elif step.step_type == EventStep.StepType.SET_PROPERTY:
+		if (
+			not step.method_name.is_empty()
+			and not EventStep._target_has_property(target, step.method_name)
+		):
+			member_missing = true
+			member_err = "Property '%s' not found on '%s'." % [step.method_name, target.name]
+
+	if member_missing:
+		_action_opt.add_item("[Missing: %s]" % step.method_name, id)
+		_action_opt.set_item_metadata(id, {"name": String(step.method_name), "arg": {}})
+		_action_opt.selected = id
+	_set_control_error_state(_action_opt, member_missing, member_err, "")
+
 	_configure_param_widget(selected_meta, target)
 
 	var sig_id: int = 0
+	var matched_sig_idx: int = -1
 	for s: Dictionary in target.get_signal_list():
 		var s_name: String = s.get("name", "")
 		if not s_name.begins_with("@"):
 			_wait_sig_opt.add_item(s_name, sig_id)
 			_wait_sig_opt.set_item_metadata(sig_id, s_name)
 			if s_name == String(step.signal_name):
-				_wait_sig_opt.selected = sig_id
+				matched_sig_idx = sig_id
 			sig_id += 1
+
+	var wait_sig_missing: bool = (
+		step.exec_mode == EventStep.ExecMode.WAIT_SIGNAL
+		and (step.signal_name.is_empty() or matched_sig_idx < 0)
+	)
+	if matched_sig_idx >= 0:
+		_wait_sig_opt.selected = matched_sig_idx
+	elif wait_sig_missing and not step.signal_name.is_empty():
+		_wait_sig_opt.add_item("[Missing: %s]" % step.signal_name, sig_id)
+		_wait_sig_opt.set_item_metadata(sig_id, String(step.signal_name))
+		_wait_sig_opt.selected = sig_id
+	_set_control_error_state(
+		_wait_sig_opt,
+		wait_sig_missing,
+		(
+			"No signal selected for WAIT_SIGNAL step."
+			if step.signal_name.is_empty()
+			else "Signal '%s' not found on '%s'." % [step.signal_name, target.name]
+		),
+		""
+	)
 
 
 ## Swaps parameter input widget to match the selected method argument or property type.
@@ -1373,7 +1697,8 @@ func _configure_param_widget(arg_meta: Dictionary, target: Node = null) -> void:
 			)
 		_:
 			_param_edit.visible = true
-			_param_edit.text = step.parameter
+			if _param_edit.text != step.parameter:
+				_param_edit.text = step.parameter
 
 
 ## Resolves method parameter or property metadata dictionary for the given step action.
@@ -1517,9 +1842,12 @@ func _on_audio_file_selected(path: String) -> void:
 		return
 	var res: Resource = ResourceLoader.load(path)
 	if res is AudioStream:
-		current_trigger.steps[active_editing_idx].audio_stream = res as AudioStream
-		EditorInterface.mark_scene_as_unsaved()
-		refresh_view()
+		_commit_property_change(
+			"Set Step Audio Stream",
+			current_trigger.steps[active_editing_idx],
+			&"audio_stream",
+			res as AudioStream
+		)
 
 
 ## Filters node picker tree based on user search input.
@@ -1562,51 +1890,45 @@ func _on_node_picker_item_activated() -> void:
 func _on_use_selected_target_pressed() -> void:
 	if not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	var selection: EditorSelection = EditorInterface.get_selection()
-	var nodes: Array[Node] = selection.get_selected_nodes()
-	if nodes.is_empty():
-		return
-	var picked: Node = nodes[0]
+	var picked: Node = _get_first_editor_selected_node()
 	if not is_instance_valid(picked) or picked == current_trigger:
 		return
 	var rel_path: NodePath = current_trigger.get_path_to(picked)
-	current_trigger.steps[active_editing_idx].target_path = rel_path
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Step Target", current_trigger.steps[active_editing_idx], &"target_path", rel_path
+	)
 
 
 ## Assigns currently selected editor node to active condition target.
 func _on_use_selected_cond_pressed() -> void:
 	if not is_instance_valid(current_trigger) or active_cond_idx < 0:
 		return
-	var selection: EditorSelection = EditorInterface.get_selection()
-	var nodes: Array[Node] = selection.get_selected_nodes()
-	if nodes.is_empty():
-		return
-	var picked: Node = nodes[0]
+	var picked: Node = _get_first_editor_selected_node()
 	if not is_instance_valid(picked) or picked == current_trigger:
 		return
 	var rel_path: NodePath = current_trigger.get_path_to(picked)
-	current_trigger.conditions[active_cond_idx].target_path = rel_path
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Condition Target",
+		current_trigger.conditions[active_cond_idx],
+		&"target_path",
+		rel_path
+	)
 
 
 ## Assigns currently selected editor node to active step parameter.
 func _on_use_selected_param_pressed() -> void:
 	if not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	var selection: EditorSelection = EditorInterface.get_selection()
-	var nodes: Array[Node] = selection.get_selected_nodes()
-	if nodes.is_empty():
-		return
-	var picked: Node = nodes[0]
+	var picked: Node = _get_first_editor_selected_node()
 	if not is_instance_valid(picked):
 		return
 	var rel_path: NodePath = current_trigger.get_path_to(picked)
-	current_trigger.steps[active_editing_idx].parameter = str(rel_path)
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Step Node Parameter",
+		current_trigger.steps[active_editing_idx],
+		&"parameter",
+		str(rel_path)
+	)
 
 
 ## Recursively populates scene tree nodes into picker dialog.
@@ -1631,30 +1953,57 @@ func _on_node_picker_confirmed() -> void:
 	match _picker_mode:
 		PickerMode.STEP_TARGET:
 			if active_editing_idx >= 0:
-				current_trigger.steps[active_editing_idx].target_path = rel_path
+				_commit_property_change(
+					"Pick Step Target",
+					current_trigger.steps[active_editing_idx],
+					&"target_path",
+					rel_path
+				)
 		PickerMode.STEP_PARAM_NODE:
 			if active_editing_idx >= 0:
-				current_trigger.steps[active_editing_idx].parameter = str(rel_path)
+				_commit_property_change(
+					"Pick Step Node Parameter",
+					current_trigger.steps[active_editing_idx],
+					&"parameter",
+					str(rel_path)
+				)
 		PickerMode.COND_TARGET:
 			if active_cond_idx >= 0:
-				current_trigger.conditions[active_cond_idx].target_path = rel_path
+				_commit_property_change(
+					"Pick Condition Target",
+					current_trigger.conditions[active_cond_idx],
+					&"target_path",
+					rel_path
+				)
 		PickerMode.SIGNAL_SOURCE:
-			current_trigger.signal_source_path = rel_path
-			current_trigger.trigger_signal_name = &""
+			_commit_multi_property_change(
+				"Pick Signal Source",
+				current_trigger,
+				{
+					&"signal_source_path": rel_path,
+					&"trigger_signal_name": &"",
+				}
+			)
 
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
 
-
-## Populates source button label and signal dropdown for NODE_SIGNAL trigger mode.
+## Populates source button label and signal dropdown for NODE_SIGNAL trigger mode with validation.
 func _refresh_signal_source_controls() -> void:
 	_trigger_sig_opt.clear()
 	var src_path: NodePath = current_trigger.signal_source_path
 	_signal_source_btn.text = str(src_path) if not src_path.is_empty() else "[Pick Source...]"
 	var source: Node = current_trigger.get_node_or_null(src_path)
 	if not is_instance_valid(source):
+		var src_err: String = (
+			"Missing signal source node path."
+			if src_path.is_empty()
+			else "Signal source node '%s' not found." % src_path
+		)
+		_set_control_error_state(_signal_source_btn, true, src_err, "Pick signal source node")
 		_trigger_sig_opt.add_item("(Pick Source Node)")
+		_set_control_error_state(_trigger_sig_opt, true, src_err, "")
 		return
+
+	_set_control_error_state(_signal_source_btn, false, "", "Pick signal source node")
 
 	var scr: Script = source.get_script() as Script
 	var seen: Dictionary = {}
@@ -1686,37 +2035,56 @@ func _refresh_signal_source_controls() -> void:
 
 	if selected_idx >= 0:
 		_trigger_sig_opt.selected = selected_idx
+		_set_control_error_state(_trigger_sig_opt, false, "", "")
+	elif not current_trigger.trigger_signal_name.is_empty():
+		var missing_sig: String = String(current_trigger.trigger_signal_name)
+		_trigger_sig_opt.add_item("[Missing: %s]" % missing_sig, sig_id)
+		_trigger_sig_opt.set_item_metadata(sig_id, missing_sig)
+		_trigger_sig_opt.selected = sig_id
+		_set_control_error_state(
+			_trigger_sig_opt,
+			true,
+			"Signal '%s' not found on '%s'." % [missing_sig, source.name],
+			""
+		)
 	elif _trigger_sig_opt.item_count > 0:
 		_trigger_sig_opt.selected = 0
-		if current_trigger.trigger_signal_name.is_empty():
-			var first_sig: String = str(_trigger_sig_opt.get_item_metadata(0))
-			current_trigger.trigger_signal_name = StringName(first_sig)
+		var first_sig: String = str(_trigger_sig_opt.get_item_metadata(0))
+		current_trigger.trigger_signal_name = StringName(first_sig)
+		_set_control_error_state(_trigger_sig_opt, false, "", "")
+	else:
+		_set_control_error_state(
+			_trigger_sig_opt, true, "No signals available on '%s'." % source.name, ""
+		)
 
 
 ## Updates [member EventSequenceTrigger.trigger_mode] from top toolbar dropdown.
 func _on_trigger_mode_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger):
 		return
-	current_trigger.trigger_mode = idx as EventSequenceTrigger.TriggerMode
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Trigger Mode",
+		current_trigger,
+		&"trigger_mode",
+		idx as EventSequenceTrigger.TriggerMode
+	)
 
 
 ## Assigns currently selected editor node as external signal trigger source.
 func _on_use_selected_source_pressed() -> void:
 	if not is_instance_valid(current_trigger):
 		return
-	var selection: EditorSelection = EditorInterface.get_selection()
-	var nodes: Array[Node] = selection.get_selected_nodes()
-	if nodes.is_empty():
-		return
-	var picked: Node = nodes[0]
+	var picked: Node = _get_first_editor_selected_node()
 	if not is_instance_valid(picked) or picked == current_trigger:
 		return
-	current_trigger.signal_source_path = current_trigger.get_path_to(picked)
-	current_trigger.trigger_signal_name = &""
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_multi_property_change(
+		"Set Signal Source",
+		current_trigger,
+		{
+			&"signal_source_path": current_trigger.get_path_to(picked),
+			&"trigger_signal_name": &"",
+		}
+	)
 
 
 ## Updates [member EventSequenceTrigger.trigger_signal_name] from signal dropdown.
@@ -1725,58 +2093,63 @@ func _on_trigger_sig_selected(idx: int) -> void:
 		return
 	var sig_meta: Variant = _trigger_sig_opt.get_item_metadata(idx)
 	var sig_name: String = sig_meta if sig_meta is String else ""
-	current_trigger.trigger_signal_name = StringName(sig_name)
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change(
+		"Set Trigger Signal", current_trigger, &"trigger_signal_name", StringName(sig_name)
+	)
 
 
 ## Updates activator collision mask bit when a layer checkbox is toggled.
 func _on_layer_mask_toggled(pressed: bool, bit: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger):
 		return
-	if pressed:
-		current_trigger.activator_mask |= bit
-	else:
-		current_trigger.activator_mask &= ~bit
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	var new_mask: int = (
+		(current_trigger.activator_mask | bit)
+		if pressed
+		else (current_trigger.activator_mask & ~bit)
+	)
+	_commit_property_change(
+		"Toggle Activator Layer", current_trigger, &"activator_mask", new_mask
+	)
 
 
 ## Toggles all standard activator layers on or off.
 func _on_any_mask_toggled(pressed: bool) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger):
 		return
-	current_trigger.activator_mask = MASK_ALL if pressed else MASK_PLAYER
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Toggle Any Activator Layer",
+		current_trigger,
+		&"activator_mask",
+		MASK_ALL if pressed else MASK_PLAYER
+	)
 
 
 ## Updates trigger_once property on inspected trigger.
 func _on_trigger_once_toggled(pressed: bool) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger):
 		return
-	current_trigger.trigger_once = pressed
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change("Toggle Trigger Once", current_trigger, &"trigger_once", pressed)
 
 
 ## Appends a new [EventCondition] to the current trigger.
 func _on_add_condition_pressed() -> void:
 	if not is_instance_valid(current_trigger):
 		return
-	var cond: EventCondition = EventCondition.new()
-	current_trigger.conditions.append(cond)
-	active_cond_idx = current_trigger.conditions.size() - 1
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	var new_conditions: Array[EventCondition] = current_trigger.conditions.duplicate()
+	new_conditions.append(EventCondition.new())
+	_commit_conditions_change("Add Condition", new_conditions, new_conditions.size() - 1)
 
 
 ## Removes the selected [EventCondition] from the current trigger.
 func _on_del_condition_pressed() -> void:
 	if not is_instance_valid(current_trigger) or active_cond_idx < 0:
 		return
-	current_trigger.conditions.remove_at(active_cond_idx)
-	active_cond_idx = maxi(-1, active_cond_idx - 1)
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	if active_cond_idx >= current_trigger.conditions.size():
+		return
+	var new_conditions: Array[EventCondition] = current_trigger.conditions.duplicate()
+	new_conditions.remove_at(active_cond_idx)
+	var next_idx: int = mini(active_cond_idx, new_conditions.size() - 1)
+	_commit_conditions_change("Delete Condition", new_conditions, next_idx)
 
 
 ## Selects a condition row for editing.
@@ -1792,9 +2165,12 @@ func _on_cond_row_selected() -> void:
 func _on_cond_type_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_cond_idx < 0:
 		return
-	current_trigger.conditions[active_cond_idx].cond_type = idx as EventCondition.CondType
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Condition Type",
+		current_trigger.conditions[active_cond_idx],
+		&"cond_type",
+		idx as EventCondition.CondType
+	)
 
 
 ## Updates required physics layer mask on active condition.
@@ -1802,18 +2178,24 @@ func _on_cond_layer_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_cond_idx < 0:
 		return
 	var mask: int = _cond_layer_opt.get_item_id(idx)
-	current_trigger.conditions[active_cond_idx].required_layer_mask = mask
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Condition Layer Mask",
+		current_trigger.conditions[active_cond_idx],
+		&"required_layer_mask",
+		mask
+	)
 
 
 ## Updates target_is_activator flag on active condition.
 func _on_cond_activator_toggled(pressed: bool) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_cond_idx < 0:
 		return
-	current_trigger.conditions[active_cond_idx].target_is_activator = pressed
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Toggle Condition Activator Target",
+		current_trigger.conditions[active_cond_idx],
+		&"target_is_activator",
+		pressed
+	)
 
 
 ## Updates property_name on active condition.
@@ -1821,26 +2203,37 @@ func _on_cond_prop_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_cond_idx < 0:
 		return
 	var prop: String = str(_cond_prop_opt.get_item_metadata(idx))
-	current_trigger.conditions[active_cond_idx].property_name = StringName(prop)
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Condition Property",
+		current_trigger.conditions[active_cond_idx],
+		&"property_name",
+		StringName(prop)
+	)
 
 
 ## Updates comparison operator on active condition.
 func _on_cond_op_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_cond_idx < 0:
 		return
-	current_trigger.conditions[active_cond_idx].compare_op = idx as EventCondition.CompareOp
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Condition Operator",
+		current_trigger.conditions[active_cond_idx],
+		&"compare_op",
+		idx as EventCondition.CompareOp
+	)
 
 
 ## Updates comparison value string on active condition.
 func _on_cond_val_changed(new_text: String) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_cond_idx < 0:
 		return
-	current_trigger.conditions[active_cond_idx].compare_value = new_text
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change(
+		"Set Condition Value",
+		current_trigger.conditions[active_cond_idx],
+		&"compare_value",
+		new_text,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Moves selected step up or down in execution order.
@@ -1850,33 +2243,32 @@ func _on_move_step_pressed(dir: int) -> void:
 	var new_idx: int = active_editing_idx + dir
 	if new_idx < 0 or new_idx >= current_trigger.steps.size():
 		return
-	var tmp: EventStep = current_trigger.steps[active_editing_idx]
-	current_trigger.steps[active_editing_idx] = current_trigger.steps[new_idx]
-	current_trigger.steps[new_idx] = tmp
-	active_editing_idx = new_idx
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	var new_steps: Array[EventStep] = current_trigger.steps.duplicate()
+	var tmp: EventStep = new_steps[active_editing_idx]
+	new_steps[active_editing_idx] = new_steps[new_idx]
+	new_steps[new_idx] = tmp
+	_commit_steps_change("Reorder Step", new_steps, new_idx)
 
 
 ## Appends a new blank [EventStep] to the current trigger.
 func _on_add_sequence_pressed() -> void:
 	if not is_instance_valid(current_trigger):
 		return
-	var step: EventStep = EventStep.new()
-	current_trigger.steps.append(step)
-	active_editing_idx = current_trigger.steps.size() - 1
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	var new_steps: Array[EventStep] = current_trigger.steps.duplicate()
+	new_steps.append(EventStep.new())
+	_commit_steps_change("Add Step", new_steps, new_steps.size() - 1)
 
 
 ## Deletes the currently selected [EventStep].
 func _on_delete_step_pressed() -> void:
 	if not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps.remove_at(active_editing_idx)
-	active_editing_idx = maxi(-1, active_editing_idx - 1)
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	if active_editing_idx >= current_trigger.steps.size():
+		return
+	var new_steps: Array[EventStep] = current_trigger.steps.duplicate()
+	new_steps.remove_at(active_editing_idx)
+	var next_idx: int = mini(active_editing_idx, new_steps.size() - 1)
+	_commit_steps_change("Delete Step", new_steps, next_idx)
 
 
 ## Selects a step row in the table for editing.
@@ -1892,9 +2284,12 @@ func _on_step_row_selected() -> void:
 func _on_mode_opt_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].exec_mode = idx as EventStep.ExecMode
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Step Exec Mode",
+		current_trigger.steps[active_editing_idx],
+		&"exec_mode",
+		idx as EventStep.ExecMode
+	)
 
 
 ## Updates step action type and resets default parameters when switching modes.
@@ -1902,33 +2297,37 @@ func _on_type_opt_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
 	var step: EventStep = current_trigger.steps[active_editing_idx]
-	step.step_type = idx as EventStep.StepType
-	step.method_name = &""
+	var new_type: EventStep.StepType = idx as EventStep.StepType
 	var has_bool_default: bool = (
-		step.step_type == EventStep.StepType.PLAYER_LOCK
-		or step.step_type == EventStep.StepType.NPC_FOLLOW
+		new_type == EventStep.StepType.PLAYER_LOCK or new_type == EventStep.StepType.NPC_FOLLOW
 	)
-	step.parameter = "true" if has_bool_default else ""
-	if step.step_type == EventStep.StepType.CAMERA_FOV:
-		step.angle_deg = 110.0
-	elif step.step_type == EventStep.StepType.CAMERA_TILT:
-		step.angle_deg = 20.0
-	elif step.step_type == EventStep.StepType.PUSH_PLAYER:
-		step.angle_deg = 22.0
-		step.distance = 1.2
-		step.duration = 0.65
-		step.fade_hold_duration = 2.0
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	var changes: Dictionary = {
+		&"step_type": new_type,
+		&"method_name": &"",
+		&"parameter": "true" if has_bool_default else "",
+	}
+	if new_type == EventStep.StepType.CAMERA_FOV:
+		changes[&"angle_deg"] = 110.0
+	elif new_type == EventStep.StepType.CAMERA_TILT:
+		changes[&"angle_deg"] = 20.0
+	elif new_type == EventStep.StepType.PUSH_PLAYER:
+		changes[&"angle_deg"] = 22.0
+		changes[&"distance"] = 1.2
+		changes[&"duration"] = 0.65
+		changes[&"fade_hold_duration"] = 2.0
+	_commit_multi_property_change("Set Step Type", step, changes)
 
 
 ## Updates target_is_activator flag on active step.
 func _on_step_activator_toggled(pressed: bool) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].target_is_activator = pressed
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Toggle Step Activator Target",
+		current_trigger.steps[active_editing_idx],
+		&"target_is_activator",
+		pressed
+	)
 
 
 ## Refreshes action dropdown when built-in engine methods toggle changes.
@@ -1942,8 +2341,9 @@ func _on_engine_methods_toggled(_pressed: bool) -> void:
 func _on_fire_once_toggled(pressed: bool) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].fire_once = pressed
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change(
+		"Toggle Step Fire Once", current_trigger.steps[active_editing_idx], &"fire_once", pressed
+	)
 
 
 ## Updates selected method or property name and reconfigures typed parameter widget.
@@ -1952,28 +2352,39 @@ func _on_action_opt_selected(idx: int) -> void:
 		return
 	var meta: Dictionary = _action_opt.get_item_metadata(idx)
 	var step: EventStep = current_trigger.steps[active_editing_idx]
-	step.method_name = StringName(meta.get("name", ""))
-	step.parameter = ""
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_multi_property_change(
+		"Set Step Action",
+		step,
+		{
+			&"method_name": StringName(meta.get("name", "")),
+			&"parameter": "",
+		}
+	)
 
 
 ## Updates string parameter on active step.
 func _on_param_string_changed(new_text: String) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].parameter = new_text
-	current_trigger.update_gizmos()
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change(
+		"Set Step Parameter",
+		current_trigger.steps[active_editing_idx],
+		&"parameter",
+		new_text,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates boolean parameter on active step.
 func _on_param_bool_toggled(pressed: bool) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].parameter = "true" if pressed else "false"
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Toggle Step Boolean Parameter",
+		current_trigger.steps[active_editing_idx],
+		&"parameter",
+		"true" if pressed else "false"
+	)
 
 
 ## Updates enum integer parameter on active step.
@@ -1981,26 +2392,38 @@ func _on_param_enum_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
 	var enum_val: int = _param_enum_opt.get_item_id(idx)
-	current_trigger.steps[active_editing_idx].parameter = str(enum_val)
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Step Enum Parameter",
+		current_trigger.steps[active_editing_idx],
+		&"parameter",
+		str(enum_val)
+	)
 
 
 ## Updates numeric parameter on active step.
 func _on_param_num_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].parameter = str(value)
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change(
+		"Set Step Numeric Parameter",
+		current_trigger.steps[active_editing_idx],
+		&"parameter",
+		str(value),
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates distance value on active step.
 func _on_dist_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].distance = value
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Distance",
+		current_trigger.steps[active_editing_idx],
+		&"distance",
+		value,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates single axis of offset_vector on active step.
@@ -2014,71 +2437,104 @@ func _on_offset_axis_changed(value: float, axis: int) -> void:
 		vec.y = value
 	else:
 		vec.z = value
-	current_trigger.steps[active_editing_idx].offset_vector = vec
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Offset",
+		current_trigger.steps[active_editing_idx],
+		&"offset_vector",
+		vec,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates angle_deg value on active step.
 func _on_angle_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].angle_deg = value
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Angle",
+		current_trigger.steps[active_editing_idx],
+		&"angle_deg",
+		value,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates effect_intensity value on active step.
 func _on_intensity_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].effect_intensity = value
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Intensity",
+		current_trigger.steps[active_editing_idx],
+		&"effect_intensity",
+		value,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates audio_start_offset value on active step.
 func _on_audio_offset_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].audio_start_offset = value
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Audio Offset",
+		current_trigger.steps[active_editing_idx],
+		&"audio_start_offset",
+		value,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates duration value on active step.
 func _on_duration_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].duration = value
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Duration",
+		current_trigger.steps[active_editing_idx],
+		&"duration",
+		value,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates fade_hold_duration value on active step.
 func _on_fade_hold_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].fade_hold_duration = value
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Fade Hold",
+		current_trigger.steps[active_editing_idx],
+		&"fade_hold_duration",
+		value,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates fade_out_duration value on active step.
 func _on_fade_out_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].fade_out_duration = value
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Fade Out",
+		current_trigger.steps[active_editing_idx],
+		&"fade_out_duration",
+		value,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates fade_color value on active step.
 func _on_fade_color_changed(color: Color) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].fade_color = color
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change(
+		"Set Step Fade Color",
+		current_trigger.steps[active_editing_idx],
+		&"fade_color",
+		color,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates awaited signal name on active step.
@@ -2086,31 +2542,720 @@ func _on_wait_sig_selected(idx: int) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
 	var sig_name: String = str(_wait_sig_opt.get_item_metadata(idx))
-	current_trigger.steps[active_editing_idx].signal_name = StringName(sig_name)
-	EditorInterface.mark_scene_as_unsaved()
-	refresh_view()
+	_commit_property_change(
+		"Set Step Wait Signal",
+		current_trigger.steps[active_editing_idx],
+		&"signal_name",
+		StringName(sig_name)
+	)
 
 
 ## Updates required continuous gaze duration on active step.
 func _on_look_time_changed(val: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].look_time = val
-	EditorInterface.mark_scene_as_unsaved()
-	_refresh_steps_tree()
+	_commit_property_change(
+		"Set Step Look Time",
+		current_trigger.steps[active_editing_idx],
+		&"look_time",
+		val,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates look tolerance threshold on active step.
 func _on_look_tol_changed(val: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].look_tolerance = val
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change(
+		"Set Step Look Tolerance",
+		current_trigger.steps[active_editing_idx],
+		&"look_tolerance",
+		val,
+		UndoRedo.MERGE_ENDS
+	)
 
 
 ## Updates delay duration on active step.
 func _on_delay_changed(value: float) -> void:
 	if _updating_ui or not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
-	current_trigger.steps[active_editing_idx].delay = value
-	EditorInterface.mark_scene_as_unsaved()
+	_commit_property_change(
+		"Set Step Delay",
+		current_trigger.steps[active_editing_idx],
+		&"delay",
+		value,
+		UndoRedo.MERGE_ENDS
+	)
+
+
+## Creates an undoable action for a single property change on [param target_obj].
+func _commit_property_change(
+	action_name: String,
+	target_obj: Object,
+	prop: StringName,
+	new_value: Variant,
+	merge_mode: int = UndoRedo.MERGE_DISABLE
+) -> void:
+	if not is_instance_valid(target_obj):
+		return
+	var old_value: Variant = target_obj.get(prop)
+	if old_value == new_value:
+		return
+
+	if _has_undo_redo():
+		_create_undo_action(action_name, merge_mode)
+		_undo_redo.call(&"add_do_property", target_obj, prop, new_value)
+		_undo_redo.call(&"add_undo_property", target_obj, prop, old_value)
+		_add_do_applied_callback(current_trigger, active_cond_idx, active_editing_idx)
+		_add_undo_applied_callback(current_trigger, active_cond_idx, active_editing_idx)
+		_undo_redo.call(&"commit_action")
+	else:
+		target_obj.set(prop, new_value)
+		_on_undo_redo_applied(current_trigger, active_cond_idx, active_editing_idx)
+
+
+## Creates an undoable action mutating multiple properties atomically on [param target_obj].
+func _commit_multi_property_change(
+	action_name: String, target_obj: Object, changes: Dictionary
+) -> void:
+	if not is_instance_valid(target_obj) or changes.is_empty():
+		return
+	var old_values: Dictionary = {}
+	var has_diff: bool = false
+	for prop_key: Variant in changes.keys():
+		var prop_name: StringName = StringName(prop_key)
+		var old_val: Variant = target_obj.get(prop_name)
+		old_values[prop_name] = old_val
+		if old_val != changes[prop_key]:
+			has_diff = true
+	if not has_diff:
+		return
+
+	if _has_undo_redo():
+		_create_undo_action(action_name, UndoRedo.MERGE_DISABLE)
+		for prop_key: Variant in changes.keys():
+			var prop_name: StringName = StringName(prop_key)
+			_undo_redo.call(&"add_do_property", target_obj, prop_name, changes[prop_key])
+			_undo_redo.call(&"add_undo_property", target_obj, prop_name, old_values[prop_name])
+		_add_do_applied_callback(current_trigger, active_cond_idx, active_editing_idx)
+		_add_undo_applied_callback(current_trigger, active_cond_idx, active_editing_idx)
+		_undo_redo.call(&"commit_action")
+	else:
+		for prop_key: Variant in changes.keys():
+			target_obj.set(StringName(prop_key), changes[prop_key])
+		_on_undo_redo_applied(current_trigger, active_cond_idx, active_editing_idx)
+
+
+## Creates an undoable action replacing [member EventSequenceTrigger.conditions].
+func _commit_conditions_change(
+	action_name: String, new_conditions: Array[EventCondition], new_cond_idx: int
+) -> void:
+	if not is_instance_valid(current_trigger):
+		return
+	var old_conditions: Array[EventCondition] = current_trigger.conditions.duplicate()
+	var old_cond_idx: int = active_cond_idx
+
+	if _has_undo_redo():
+		_create_undo_action(action_name, UndoRedo.MERGE_DISABLE)
+		_undo_redo.call(&"add_do_property", current_trigger, &"conditions", new_conditions)
+		_undo_redo.call(&"add_undo_property", current_trigger, &"conditions", old_conditions)
+		_add_do_applied_callback(current_trigger, new_cond_idx, active_editing_idx)
+		_add_undo_applied_callback(current_trigger, old_cond_idx, active_editing_idx)
+		_undo_redo.call(&"commit_action")
+	else:
+		current_trigger.conditions = new_conditions
+		_on_undo_redo_applied(current_trigger, new_cond_idx, active_editing_idx)
+
+
+## Creates an undoable action replacing [member EventSequenceTrigger.steps].
+func _commit_steps_change(
+	action_name: String, new_steps: Array[EventStep], new_step_idx: int
+) -> void:
+	if not is_instance_valid(current_trigger):
+		return
+	var old_steps: Array[EventStep] = current_trigger.steps.duplicate()
+	var old_step_idx: int = active_editing_idx
+
+	if _has_undo_redo():
+		_create_undo_action(action_name, UndoRedo.MERGE_DISABLE)
+		_undo_redo.call(&"add_do_property", current_trigger, &"steps", new_steps)
+		_undo_redo.call(&"add_undo_property", current_trigger, &"steps", old_steps)
+		_add_do_applied_callback(current_trigger, active_cond_idx, new_step_idx)
+		_add_undo_applied_callback(current_trigger, active_cond_idx, old_step_idx)
+		_undo_redo.call(&"commit_action")
+	else:
+		current_trigger.steps = new_steps
+		_on_undo_redo_applied(current_trigger, active_cond_idx, new_step_idx)
+
+
+## Restores selection indices, refreshes UI and 3D gizmos, and marks scene unsaved after do/undo.
+func _on_undo_redo_applied(
+	trigger: EventSequenceTrigger, cond_idx: int, step_idx: int
+) -> void:
+	if is_instance_valid(trigger):
+		trigger.update_gizmos()
+	_mark_scene_unsaved()
+	if current_trigger == trigger and is_instance_valid(trigger):
+		active_cond_idx = (
+			clampi(cond_idx, 0, trigger.conditions.size() - 1)
+			if not trigger.conditions.is_empty()
+			else -1
+		)
+		active_editing_idx = (
+			clampi(step_idx, 0, trigger.steps.size() - 1)
+			if not trigger.steps.is_empty()
+			else -1
+		)
+		refresh_view()
+
+
+## Returns true if a valid [EditorUndoRedoManager] or [UndoRedo] instance is attached.
+func _has_undo_redo() -> bool:
+	return is_instance_valid(_undo_redo) and _undo_redo.has_method(&"create_action")
+
+
+## Begins an undoable action on [EditorUndoRedoManager] (scoped to trigger) or [UndoRedo].
+func _create_undo_action(action_name: String, merge_mode: int) -> void:
+	if _undo_redo is EditorUndoRedoManager:
+		(_undo_redo as EditorUndoRedoManager).create_action(
+			action_name, merge_mode as UndoRedo.MergeMode, current_trigger
+		)
+	else:
+		_undo_redo.call(&"create_action", action_name, merge_mode)
+
+
+## Registers the post-do UI/gizmo refresh callback on [EditorUndoRedoManager] or [UndoRedo].
+func _add_do_applied_callback(
+	trigger: EventSequenceTrigger, cond_idx: int, step_idx: int
+) -> void:
+	if _undo_redo is EditorUndoRedoManager:
+		(_undo_redo as EditorUndoRedoManager).add_do_method(
+			self, &"_on_undo_redo_applied", trigger, cond_idx, step_idx
+		)
+	elif _undo_redo is UndoRedo:
+		(_undo_redo as UndoRedo).add_do_method(
+			_on_undo_redo_applied.bind(trigger, cond_idx, step_idx)
+		)
+
+
+## Registers the post-undo UI/gizmo refresh callback on [EditorUndoRedoManager] or [UndoRedo].
+func _add_undo_applied_callback(
+	trigger: EventSequenceTrigger, cond_idx: int, step_idx: int
+) -> void:
+	if _undo_redo is EditorUndoRedoManager:
+		(_undo_redo as EditorUndoRedoManager).add_undo_method(
+			self, &"_on_undo_redo_applied", trigger, cond_idx, step_idx
+		)
+	elif _undo_redo is UndoRedo:
+		(_undo_redo as UndoRedo).add_undo_method(
+			_on_undo_redo_applied.bind(trigger, cond_idx, step_idx)
+		)
+
+
+## Marks the edited scene unsaved when running inside the Godot editor.
+func _mark_scene_unsaved() -> void:
+	if Engine.is_editor_hint():
+		EditorInterface.mark_scene_as_unsaved()
+
+
+## Returns the first node selected in the Godot editor Scene Tree, or null outside editor.
+func _get_first_editor_selected_node() -> Node:
+	if not Engine.is_editor_hint():
+		return null
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return null
+	var nodes: Array[Node] = selection.get_selected_nodes()
+	return nodes[0] if not nodes.is_empty() else null
+
+
+## Selects [param target_node] in the Godot editor Scene Tree when running inside the editor.
+func _select_node_in_editor(target_node: Node) -> void:
+	if not is_instance_valid(target_node):
+		return
+	if Engine.is_editor_hint():
+		var selection: EditorSelection = EditorInterface.get_selection()
+		if is_instance_valid(selection):
+			selection.clear()
+			selection.add_node(target_node)
+	if target_node is EventSequenceTrigger:
+		inspect_trigger(target_node as EventSequenceTrigger)
+	elif target_node is Node3D:
+		inspect_node(target_node as Node3D)
+
+
+## Resolves the active scene root from [param override_root], [EditorInterface], or node tree.
+func _get_scene_root(reference_node: Node = null, override_root: Node = null) -> Node:
+	if is_instance_valid(override_root):
+		return override_root
+	if Engine.is_editor_hint():
+		var edited_root: Node = EditorInterface.get_edited_scene_root()
+		if is_instance_valid(edited_root):
+			return edited_root
+	if is_instance_valid(reference_node):
+		if is_instance_valid(reference_node.owner):
+			return reference_node.owner
+		if reference_node.is_inside_tree():
+			var cur: Node = reference_node.get_tree().current_scene
+			if is_instance_valid(cur):
+				return cur
+		var top: Node = reference_node
+		while is_instance_valid(top.get_parent()):
+			top = top.get_parent()
+		return top
+	return null
+
+
+## Applies red error color, tinted background, and tooltip across [param col_count] columns.
+func _mark_tree_item_error(item: TreeItem, col_count: int, err_msg: String) -> void:
+	for col: int in range(col_count):
+		item.set_custom_color(col, COLOR_ERROR)
+		item.set_custom_bg_color(col, COLOR_ERROR_BG)
+		item.set_tooltip_text(col, err_msg)
+
+
+## Toggles red error font color and descriptive tooltip on a toolbar or drawer control.
+func _set_control_error_state(
+	ctrl: Control, is_error: bool, error_tooltip: String, normal_tooltip: String
+) -> void:
+	if not is_instance_valid(ctrl):
+		return
+	if is_error:
+		ctrl.add_theme_color_override(&"font_color", COLOR_ERROR)
+		ctrl.tooltip_text = error_tooltip
+	else:
+		ctrl.remove_theme_color_override(&"font_color")
+		ctrl.tooltip_text = normal_tooltip
+
+
+## Validates [param cond] against [param trigger], returning an error message or empty string.
+static func validate_condition(trigger: EventSequenceTrigger, cond: EventCondition) -> String:
+	if not is_instance_valid(trigger) or cond == null:
+		return ""
+	match cond.cond_type:
+		EventCondition.CondType.VOLUME_HAS_LAYER:
+			return ""
+		EventCondition.CondType.VOLUME_HAS_NODE:
+			if cond.target_path.is_empty():
+				return "Condition has no target node path assigned."
+			var target: Node = trigger.get_node_or_null(cond.target_path)
+			if not is_instance_valid(target):
+				return "Condition target node '%s' not found." % cond.target_path
+			return ""
+		EventCondition.CondType.PROPERTY_COMPARE:
+			if cond.target_is_activator:
+				if cond.property_name.is_empty():
+					return "Activator property condition has no property selected."
+				return ""
+			if cond.target_path.is_empty():
+				return "Property condition has no target node path assigned."
+			var target: Node = trigger.get_node_or_null(cond.target_path)
+			if not is_instance_valid(target):
+				return "Condition target node '%s' not found." % cond.target_path
+			if cond.property_name.is_empty():
+				return "Property condition has no property selected."
+			if not EventStep._target_has_property(target, cond.property_name):
+				return "Property '%s' not found on '%s'." % [cond.property_name, target.name]
+			return ""
+	return ""
+
+
+## Validates [param step] against [param trigger], returning an error message or empty string.
+static func validate_step(trigger: EventSequenceTrigger, step: EventStep) -> String:
+	if not is_instance_valid(trigger) or step == null:
+		return ""
+
+	var requires_target: bool = EventSequencerGizmoPlugin._step_requires_target(step)
+	var resolved: Array[Node] = []
+
+	if not step.target_is_activator:
+		if requires_target and step.target_path.is_empty():
+			return "Step has no target node path assigned."
+		if not step.target_path.is_empty():
+			resolved = step.resolve_targets(trigger, null)
+			if resolved.is_empty():
+				return "Target node '%s' not found." % step.target_path
+			if step.step_type == EventStep.StepType.CALL_METHOD:
+				if step.method_name.is_empty():
+					return "CALL_METHOD step has no method selected."
+				for t: Node in resolved:
+					if is_instance_valid(t) and not t.has_method(step.method_name):
+						return "Method '%s' not found on '%s'." % [step.method_name, t.name]
+			elif step.step_type == EventStep.StepType.SET_PROPERTY:
+				if step.method_name.is_empty():
+					return "SET_PROPERTY step has no property selected."
+				for t: Node in resolved:
+					if (
+						is_instance_valid(t)
+						and not EventStep._target_has_property(t, step.method_name)
+					):
+						return "Property '%s' not found on '%s'." % [step.method_name, t.name]
+			if step.exec_mode == EventStep.ExecMode.WAIT_SIGNAL:
+				if step.signal_name.is_empty():
+					return "WAIT_SIGNAL step has no signal selected."
+				if not resolved[0].has_signal(step.signal_name):
+					return "Signal '%s' not found on '%s'." % [step.signal_name, resolved[0].name]
+	else:
+		if (
+			step.step_type == EventStep.StepType.CALL_METHOD
+			or step.step_type == EventStep.StepType.SET_PROPERTY
+		) and step.method_name.is_empty():
+			return "Step targeting activator has no method or property selected."
+		if step.exec_mode == EventStep.ExecMode.WAIT_SIGNAL and step.signal_name.is_empty():
+			return "WAIT_SIGNAL step has no signal selected."
+
+	var clean_param: String = step.parameter.strip_edges()
+	if not clean_param.is_empty() and clean_param.contains("/"):
+		var param_node: Node = trigger.get_node_or_null(NodePath(clean_param))
+		if not is_instance_valid(param_node):
+			return "Parameter node '%s' not found." % clean_param
+
+	return ""
+
+
+## Validates NODE_SIGNAL configuration on [param trigger], returning error text or empty string.
+static func validate_signal_source(trigger: EventSequenceTrigger) -> String:
+	if not is_instance_valid(trigger):
+		return ""
+	if trigger.trigger_mode != EventSequenceTrigger.TriggerMode.NODE_SIGNAL:
+		return ""
+	if trigger.signal_source_path.is_empty():
+		return "NODE_SIGNAL trigger has no signal source node assigned."
+	var source: Node = trigger.get_node_or_null(trigger.signal_source_path)
+	if not is_instance_valid(source):
+		return "Signal source node '%s' not found." % trigger.signal_source_path
+	if trigger.trigger_signal_name.is_empty():
+		return "NODE_SIGNAL trigger has no signal selected on '%s'." % source.name
+	if not source.has_signal(trigger.trigger_signal_name):
+		return "Signal '%s' not found on '%s'." % [trigger.trigger_signal_name, source.name]
+	return ""
+
+
+## Scans all [EventSequenceTrigger] and [OutputTransmitter3D] nodes under [param scene_root].
+static func scan_scene_io(scene_root: Node) -> Array[Dictionary]:
+	var issues: Array[Dictionary] = []
+	if not is_instance_valid(scene_root):
+		return issues
+	_collect_scene_io_issues(scene_root, issues)
+	return issues
+
+
+## Recursively inspects [param node] and its descendants for broken links or incompatible targets.
+static func _collect_scene_io_issues(node: Node, out: Array[Dictionary]) -> void:
+	if node is EventSequenceTrigger:
+		var trigger: EventSequenceTrigger = node as EventSequenceTrigger
+		var sig_err: String = validate_signal_source(trigger)
+		if not sig_err.is_empty():
+			out.append(
+				{
+					"source": trigger,
+					"source_name": str(trigger.name),
+					"kind": "Trigger Signal",
+					"issue": sig_err,
+					"cond_idx": -1,
+					"step_idx": -1,
+				}
+			)
+		for i: int in range(trigger.conditions.size()):
+			var cond_err: String = validate_condition(trigger, trigger.conditions[i])
+			if not cond_err.is_empty():
+				out.append(
+					{
+						"source": trigger,
+						"source_name": str(trigger.name),
+						"kind": "Condition #%d" % (i + 1),
+						"issue": cond_err,
+						"cond_idx": i,
+						"step_idx": -1,
+					}
+				)
+		for i: int in range(trigger.steps.size()):
+			var step_err: String = validate_step(trigger, trigger.steps[i])
+			if not step_err.is_empty():
+				out.append(
+					{
+						"source": trigger,
+						"source_name": str(trigger.name),
+						"kind": "Step #%d" % (i + 1),
+						"issue": step_err,
+						"cond_idx": -1,
+						"step_idx": i,
+					}
+				)
+	elif node is OutputTransmitter3D:
+		var tx: OutputTransmitter3D = node as OutputTransmitter3D
+		var tx_label: String = _format_transmitter_label(tx)
+		for i: int in range(tx.targets.size()):
+			var target: Node3D = tx.targets[i]
+			if not is_instance_valid(target):
+				out.append(
+					{
+						"source": tx,
+						"source_name": tx_label,
+						"kind": "Transmitter",
+						"issue": "Target slot #%d is null or freed." % (i + 1),
+						"cond_idx": -1,
+						"step_idx": -1,
+					}
+				)
+			elif not OutputTransmitter3D.is_target_compatible(target):
+				out.append(
+					{
+						"source": tx,
+						"source_name": tx_label,
+						"kind": "Transmitter",
+						"issue": (
+							"Incompatible target '%s': missing PowerComponent, "
+							+ "power_on()/power_off(), or set_progress()."
+						)
+						% target.name,
+						"cond_idx": -1,
+						"step_idx": -1,
+					}
+				)
+
+	for child: Node in node.get_children():
+		_collect_scene_io_issues(child, out)
+
+
+## Finds all [EventSequenceTrigger] and [OutputTransmitter3D] nodes targeting [param target_node].
+static func find_incoming_links(target_node: Node, scene_root: Node) -> Array[Dictionary]:
+	var links: Array[Dictionary] = []
+	if not is_instance_valid(target_node) or not is_instance_valid(scene_root):
+		return links
+	_collect_incoming_links(scene_root, target_node, links)
+	return links
+
+
+## Recursively collects incoming trigger and transmitter links pointing to [param target_node].
+static func _collect_incoming_links(
+	node: Node, target_node: Node, out: Array[Dictionary]
+) -> void:
+	if node is EventSequenceTrigger:
+		var trigger: EventSequenceTrigger = node as EventSequenceTrigger
+		for i: int in range(trigger.conditions.size()):
+			var cond: EventCondition = trigger.conditions[i]
+			if cond == null or cond.target_is_activator or cond.target_path.is_empty():
+				continue
+			if trigger.get_node_or_null(cond.target_path) == target_node:
+				var cond_desc: String = (
+					"Condition #%d: %s" % [i + 1, String(cond.property_name)]
+					if cond.cond_type == EventCondition.CondType.PROPERTY_COMPARE
+					else "Condition #%d: Node Inside" % (i + 1)
+				)
+				out.append(
+					{
+						"source": trigger,
+						"source_name": str(trigger.name),
+						"kind": "EventSequenceTrigger",
+						"detail": cond_desc,
+					}
+				)
+		for i: int in range(trigger.steps.size()):
+			var step: EventStep = trigger.steps[i]
+			if step == null:
+				continue
+			if not step.target_is_activator and not step.target_path.is_empty():
+				var resolved: Array[Node] = step.resolve_targets(trigger, null)
+				if resolved.has(target_node):
+					var step_label: String = STEP_TYPE_LABELS.get(step.step_type, "STEP")
+					var member_str: String = (
+						": " + String(step.method_name) if not step.method_name.is_empty() else ""
+					)
+					out.append(
+						{
+							"source": trigger,
+							"source_name": str(trigger.name),
+							"kind": "EventSequenceTrigger",
+							"detail": "Step #%d (%s%s)" % [i + 1, step_label, member_str],
+						}
+					)
+			var clean_param: String = step.parameter.strip_edges()
+			if not clean_param.is_empty() and clean_param.contains("/"):
+				if trigger.get_node_or_null(NodePath(clean_param)) == target_node:
+					out.append(
+						{
+							"source": trigger,
+							"source_name": str(trigger.name),
+							"kind": "EventSequenceTrigger",
+							"detail": "Step #%d Param (%s)" % [i + 1, String(step.method_name)],
+						}
+					)
+	elif node is OutputTransmitter3D:
+		var tx: OutputTransmitter3D = node as OutputTransmitter3D
+		if tx.targets.has(target_node):
+			out.append(
+				{
+					"source": tx,
+					"source_name": _format_transmitter_label(tx),
+					"kind": "OutputTransmitter3D",
+					"detail": "power_on / power_off",
+				}
+			)
+
+	for child: Node in node.get_children():
+		_collect_incoming_links(child, target_node, out)
+
+
+## Formats a readable label for an [OutputTransmitter3D] combining parent and node name.
+static func _format_transmitter_label(tx: OutputTransmitter3D) -> String:
+	var parent_node: Node = tx.get_parent()
+	if is_instance_valid(parent_node):
+		return "%s/%s" % [parent_node.name, tx.name]
+	return str(tx.name)
+
+
+## Runs the scene-wide I/O validation scan and populates the I/O Check tab.
+func run_scene_io_check(scene_root_override: Node = null) -> Array[Dictionary]:
+	var scene_root: Node = _get_scene_root(current_node, scene_root_override)
+	_io_check_issues = scan_scene_io(scene_root)
+	if is_instance_valid(_io_check_tree):
+		_io_check_tree.clear()
+		var root: TreeItem = _io_check_tree.create_item()
+		for i: int in range(_io_check_issues.size()):
+			var entry: Dictionary = _io_check_issues[i]
+			var item: TreeItem = _io_check_tree.create_item(root)
+			item.set_metadata(0, i)
+			item.set_text(0, str(entry.get("source_name", "")))
+			item.set_text(1, str(entry.get("kind", "")))
+			item.set_text(2, str(entry.get("issue", "")))
+			_mark_tree_item_error(item, 3, str(entry.get("issue", "")))
+	if is_instance_valid(_io_check_select_btn):
+		_io_check_select_btn.disabled = true
+	if is_instance_valid(_io_check_status_label):
+		if _io_check_issues.is_empty():
+			_io_check_status_label.text = "Scene I/O Check: No broken links found."
+			_io_check_status_label.add_theme_color_override(&"font_color", COLOR_OK)
+		else:
+			_io_check_status_label.text = (
+				"Scene I/O Check: Found %d issue(s)." % _io_check_issues.size()
+			)
+			_io_check_status_label.add_theme_color_override(&"font_color", COLOR_ERROR)
+	if is_instance_valid(_tabs):
+		_tabs.set_tab_title(
+			TAB_IO_CHECK,
+			(
+				"I/O Check (%d)" % _io_check_issues.size()
+				if not _io_check_issues.is_empty()
+				else "I/O Check"
+			)
+		)
+		_tabs.current_tab = TAB_IO_CHECK
+	return _io_check_issues
+
+
+## Refreshes the Inputs tab and 3D gizmo incoming arrows for [member current_node].
+func _refresh_incoming_links(scene_root_override: Node = null) -> void:
+	_incoming_links.clear()
+	if is_instance_valid(_inputs_tree):
+		_inputs_tree.clear()
+	if is_instance_valid(_inputs_select_btn):
+		_inputs_select_btn.disabled = true
+
+	if not is_instance_valid(current_node) or not current_node.is_inside_tree():
+		if is_instance_valid(_inputs_header_label):
+			_inputs_header_label.text = "Incoming Connections: (No Node Selected)"
+		if is_instance_valid(_tabs):
+			_tabs.set_tab_title(TAB_INPUTS, "Inputs")
+		if is_instance_valid(_gizmo_plugin):
+			_gizmo_plugin.set_selected_target_links(null, [])
+		return
+
+	var scene_root: Node = _get_scene_root(current_node, scene_root_override)
+	_incoming_links = find_incoming_links(current_node, scene_root)
+
+	if is_instance_valid(_inputs_header_label):
+		_inputs_header_label.text = (
+			"Incoming Connections to '%s': %d" % [current_node.name, _incoming_links.size()]
+		)
+	if is_instance_valid(_tabs):
+		_tabs.set_tab_title(
+			TAB_INPUTS,
+			(
+				"Inputs (%d)" % _incoming_links.size()
+				if not _incoming_links.is_empty()
+				else "Inputs"
+			)
+		)
+
+	var source_nodes: Array[Node3D] = []
+	if is_instance_valid(_inputs_tree):
+		var root: TreeItem = _inputs_tree.create_item()
+		for i: int in range(_incoming_links.size()):
+			var entry: Dictionary = _incoming_links[i]
+			var item: TreeItem = _inputs_tree.create_item(root)
+			item.set_metadata(0, i)
+			item.set_text(0, str(entry.get("source_name", "")))
+			item.set_text(1, str(entry.get("kind", "")))
+			item.set_text(2, str(entry.get("detail", "")))
+			var src_obj: Variant = entry.get("source")
+			if src_obj is Node3D and not source_nodes.has(src_obj):
+				source_nodes.append(src_obj as Node3D)
+	else:
+		for entry: Dictionary in _incoming_links:
+			var src_obj: Variant = entry.get("source")
+			if src_obj is Node3D and not source_nodes.has(src_obj):
+				source_nodes.append(src_obj as Node3D)
+
+	if is_instance_valid(_gizmo_plugin):
+		_gizmo_plugin.set_selected_target_links(current_node, source_nodes)
+
+
+## Toolbar callback running the scene-wide I/O validation scan.
+func _on_check_scene_io_pressed() -> void:
+	run_scene_io_check()
+
+
+## Enables the Select Source button when an incoming link row is highlighted.
+func _on_inputs_row_selected() -> void:
+	if is_instance_valid(_inputs_select_btn):
+		_inputs_select_btn.disabled = _inputs_tree.get_selected() == null
+
+
+## Selects the source trigger or transmitter of the active Inputs row.
+func _on_inputs_select_source_pressed() -> void:
+	if not is_instance_valid(_inputs_tree):
+		return
+	var item: TreeItem = _inputs_tree.get_selected()
+	if item == null:
+		return
+	var idx: int = int(item.get_metadata(0))
+	if idx < 0 or idx >= _incoming_links.size():
+		return
+	var src_node: Node = _incoming_links[idx].get("source") as Node
+	_select_node_in_editor(src_node)
+
+
+## Manually refreshes incoming links for [member current_node].
+func _on_inputs_refresh_pressed() -> void:
+	_refresh_incoming_links()
+
+
+## Enables the Select Source button when an I/O Check issue row is highlighted.
+func _on_io_check_row_selected() -> void:
+	if is_instance_valid(_io_check_select_btn):
+		_io_check_select_btn.disabled = _io_check_tree.get_selected() == null
+
+
+## Jumps to the source node (and broken condition/step row) of the highlighted I/O Check issue.
+func _on_io_check_select_source_pressed() -> void:
+	if not is_instance_valid(_io_check_tree):
+		return
+	var item: TreeItem = _io_check_tree.get_selected()
+	if item == null:
+		return
+	var idx: int = int(item.get_metadata(0))
+	if idx < 0 or idx >= _io_check_issues.size():
+		return
+	var entry: Dictionary = _io_check_issues[idx]
+	var src_node: Node = entry.get("source") as Node
+	_select_node_in_editor(src_node)
+	if src_node is EventSequenceTrigger:
+		var cond_idx: int = int(entry.get("cond_idx", -1))
+		var step_idx: int = int(entry.get("step_idx", -1))
+		if cond_idx >= 0:
+			active_cond_idx = cond_idx
+		if step_idx >= 0:
+			active_editing_idx = step_idx
+		refresh_view()
