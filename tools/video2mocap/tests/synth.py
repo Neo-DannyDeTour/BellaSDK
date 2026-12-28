@@ -1,4 +1,5 @@
 """Synthetic motions with known ground truth for tests."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -8,8 +9,9 @@ from video2mocap.motion import Motion
 from video2mocap.rigs import test_humanoid
 
 
-def walk(seconds: float = 4.0, fps: float = 30.0, speed: float = 1.0, cadence_hz: float = 1.0,
-         stance: float = 0.6) -> Motion:
+def walk(
+    seconds: float = 4.0, fps: float = 30.0, speed: float = 1.0, cadence_hz: float = 1.0, stance: float = 0.6
+) -> Motion:
     """Physically consistent walk: each foot is planted at a fixed world spot during stance (zero
     skate ground truth) and swings in an arc; legs are solved with IK from a slightly bent pose."""
     sk = test_humanoid()
@@ -29,8 +31,9 @@ def walk(seconds: float = 4.0, fps: float = 30.0, speed: float = 1.0, cadence_hz
         rot[:, sk.index(f"{side}Foot")] = quat.from_axis_angle(x, np.full(T, -0.25))
         arm = sk.index(f"{side}Arm")
         swing = 0.3 * np.sin(2 * np.pi * cadence_hz * t + (0 if sgn > 0 else np.pi))
-        rot[:, arm] = quat.mul(quat.from_axis_angle(np.array([0, 0, 1.0]), np.full(T, sgn * -1.2)),
-                               quat.from_axis_angle(x, swing))
+        rot[:, arm] = quat.mul(
+            quat.from_axis_angle(np.array([0, 0, 1.0]), np.full(T, sgn * -1.2)), quat.from_axis_angle(x, swing)
+        )
     m = Motion(sk, fps, root, rot)
     from video2mocap.process.ik import two_bone_ik
 

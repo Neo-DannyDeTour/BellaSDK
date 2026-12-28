@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://levels/map_loader.gd" id="1_mapldr"]
+
+[node name="MapLoader" type="Node"]
+script = ExtResource("1_mapldr")
+dev_map_path = "res://levels/testbed_partitioned.tscn"
+fallback_scene_path = "res://levels/sdk_starter.tscn"
+release_scene_path = "res://ui/main_menu.tscn"
+auto_launch_in_debug = true

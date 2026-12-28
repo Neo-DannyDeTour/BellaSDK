@@ -323,8 +323,8 @@ func _is_image_blank(img: Image) -> bool:
 
 	var min_luma: float = 1.0
 	var max_luma: float = 0.0
-	var step_x: int = maxi(1, width / 16)
-	var step_y: int = maxi(1, height / 16)
+	var step_x: int = maxi(1, width >> 4)
+	var step_y: int = maxi(1, height >> 4)
 	for py: int in range(0, height, step_y):
 		for px: int in range(0, width, step_x):
 			var col: Color = img.get_pixel(px, py)

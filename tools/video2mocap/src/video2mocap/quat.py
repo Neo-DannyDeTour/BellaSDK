@@ -1,4 +1,5 @@
 """Minimal, vectorised quaternion math. Convention: (w, x, y, z), unit quaternions, active rotations."""
+
 from __future__ import annotations
 
 import numpy as np

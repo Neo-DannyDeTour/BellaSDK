@@ -7,6 +7,7 @@ numbers and regressions are caught in CI.
 - penetration_ratio: frames where a contact joint is more than 1 cm below the ground
 - reproj_px (optional): mean 2D reprojection error against detected keypoints
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -48,8 +49,9 @@ def hf_energy_ratio(motion: Motion, gpos: np.ndarray | None = None, hf_cutoff_hz
     return float(spec[freqs > hf_cutoff_hz].sum() / total) if total > 0 else 0.0
 
 
-def penetration(motion: Motion, gpos: np.ndarray | None = None, ground: float = 0.0, up_axis: int = 1,
-                tol_m: float = 0.01) -> float:
+def penetration(
+    motion: Motion, gpos: np.ndarray | None = None, ground: float = 0.0, up_axis: int = 1, tol_m: float = 0.01
+) -> float:
     if gpos is None:
         gpos, _ = motion.fk()
     if not motion.contacts:

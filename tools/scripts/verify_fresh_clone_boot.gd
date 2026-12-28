@@ -163,22 +163,22 @@ func _verify_core_scripts_parse(errors: PackedStringArray) -> void:
 			errors.append("GDScript failed to compile cleanly without stubs: " + script_path)
 
 
-## Verifies testbed_loader.tscn loads cleanly and routes to sdk_starter.tscn on fresh clones.
+## Verifies map_loader.tscn loads cleanly and routes to sdk_starter.tscn on fresh clones.
 func _verify_testbed_loader(errors: PackedStringArray) -> void:
-	var loader_packed: PackedScene = load("res://levels/testbed_loader.tscn") as PackedScene
+	var loader_packed: PackedScene = load("res://levels/map_loader.tscn") as PackedScene
 	if loader_packed == null:
-		errors.append("Failed to load res://levels/testbed_loader.tscn.")
+		errors.append("Failed to load res://levels/map_loader.tscn.")
 		return
 
 	var loader_node: Node = loader_packed.instantiate()
 	var loader_script: Script = loader_node.get_script() as Script
-	if loader_script == null or loader_script.resource_path != "res://levels/testbed_loader.gd":
-		errors.append("testbed_loader.tscn root does not instantiate DevTestbedLoader.")
+	if loader_script == null or loader_script.resource_path != "res://levels/map_loader.gd":
+		errors.append("map_loader.tscn root does not instantiate MapLoader.")
 		if is_instance_valid(loader_node):
 			loader_node.free()
 		return
 
-	if loader_node.call(&"has_full_production_assets"):
+	if AssetAvailability.has_full_production_assets():
 		errors.append("Fresh clone unexpectedly reported full production assets present.")
 
 	var resolved: String = String(loader_node.call(&"resolve_launch_scene_path"))
@@ -301,19 +301,41 @@ func _verify_starter_scene(errors: PackedStringArray) -> void:
 	else:
 		if banner.process_mode != Node.PROCESS_MODE_ALWAYS:
 			errors.append("FallbackBanner must use Node.PROCESS_MODE_ALWAYS.")
-		if banner.layer <= 100:
-			errors.append("FallbackBanner layer must be > 100 to stay above MainMenu.")
-		paused = true
-		if not banner.can_process():
-			errors.append("FallbackBanner must remain active while SceneTree is paused.")
-		var hide_buttons: Array[Node] = banner.find_children("", "Button", true, false)
-		var dismissed: bool = false
-		for btn_node: Node in hide_buttons:
-			var btn: Button = btn_node as Button
-			if btn != null and btn.text == "Hide":
-				btn.pressed.emit()
-				dismissed = true
-				break
-		if not dismissed or banner.visible:
-			errors.append("FallbackBanner Hide button failed to hide banner while paused.")
-		paused = false
+		if banner.layer >= 100:
+			errors.append("FallbackBanner layer must be < 100 to stay below MainMenu.")
+		var banner_margin: Control = banner.get_node_or_null("BannerMargin") as Control
+		if banner_margin == null:
+			errors.append("FallbackBanner is missing BannerMargin child.")
+		else:
+			paused = true
+			if not banner.can_process():
+				errors.append("FallbackBanner must remain active while SceneTree is paused.")
+			banner.call(&"_process", 0.0)
+			if banner_margin.visible:
+				errors.append("FallbackBanner BannerMargin must hide while SceneTree is paused.")
+			paused = false
+			banner.call(&"_process", 0.0)
+			if not banner_margin.visible:
+				errors.append("FallbackBanner BannerMargin must reappear after unpausing.")
+
+			var dismiss_key_val: Key = int(banner.get(&"dismiss_key")) as Key
+			var dismiss_event: InputEventKey = InputEventKey.new()
+			dismiss_event.pressed = true
+			dismiss_event.keycode = dismiss_key_val
+			banner.call(&"_unhandled_input", dismiss_event)
+			if banner_margin.visible:
+				errors.append("FallbackBanner dismiss_key failed to hide BannerMargin.")
+			banner.call(&"_unhandled_input", dismiss_event)
+			if not banner_margin.visible:
+				errors.append("FallbackBanner dismiss_key failed to restore BannerMargin.")
+
+			var hide_buttons: Array[Node] = banner.find_children("", "Button", true, false)
+			var dismissed: bool = false
+			for btn_node: Node in hide_buttons:
+				var btn: Button = btn_node as Button
+				if btn != null and btn.text == "Hide":
+					btn.pressed.emit()
+					dismissed = true
+					break
+			if not dismissed or banner_margin.visible:
+				errors.append("FallbackBanner Hide button failed to hide BannerMargin.")

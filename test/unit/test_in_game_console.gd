@@ -238,9 +238,7 @@ func test_map_command_autocomplete() -> void:
 
 	var matches: Array[String] = reg.get_autocomplete_matches("map ")
 	assert_true(matches.has("map testbed"), "Suggestions should include 'map testbed'.")
-	assert_true(
-		matches.has("map testbed_loader"), "Suggestions should include 'map testbed_loader'."
-	)
+	assert_true(matches.has("map map_loader"), "Suggestions should include 'map map_loader'.")
 
 
 ## Tests that checkpoint command validates unset vs set checkpoint positions.

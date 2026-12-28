@@ -61,7 +61,7 @@ func test_empty_checksum_rejection() -> void:
 		"name": "Forged Slot",
 		"timestamp": "2026-10-31",
 		"is_favorite": false,
-		"level_path": "res://levels/testbed_loader.tscn",
+		"level_path": "res://levels/map_loader.tscn",
 		"checksum": ""
 	}
 	meta_file.store_string(JSON.stringify(forged_meta))
@@ -89,7 +89,7 @@ func test_tampered_checksum_mismatch() -> void:
 		"name": "Tampered Slot",
 		"timestamp": "2026-10-31",
 		"is_favorite": false,
-		"level_path": "res://levels/testbed_loader.tscn",
+		"level_path": "res://levels/map_loader.tscn",
 		"checksum": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	}
 	meta_file.store_string(JSON.stringify(forged_meta))

@@ -1,6 +1,6 @@
 ---
 name: audio-generation
-description: Generates dry, spatialization-ready sound effects (SFX), weapon blasts, loops, and soundscapes using ElevenLabs SFX API or local AudioLDM2 with FFmpeg silence trimming, normalization, and seamless loop crossfading.
+description: Generates dry, spatialization-ready sound effects (SFX), weapon blasts, loops, and soundscapes using ElevenLabs SFX API or local TangoFlux (44.1 kHz) with FFmpeg silence trimming, normalization, and seamless loop crossfading.
 metadata:
   icon: volume-2
 ---
@@ -17,9 +17,9 @@ Generates Godot 3D-ready sound effects and seamless loops directly into `res://a
 1. **ElevenLabs Sound Effects (Cloud — Best for Weapons, Mechanical Foley, Impacts)**:
    - 44.1 kHz PCM, crisp ballistic transients, zero VRAM overhead.
    - Auto-selected when `ELEVENLABS_API_KEY` is set in `.env`.
-2. **AudioLDM2 (Local GPU — Best for Offline Ambience & Drones)**:
-   - 16 kHz PCM, runs on-demand with automatic VRAM flush.
-   - Used when no key is set or with `--backend local`.
+2. **TangoFlux (Local GPU — Free Offline 44.1 kHz SFX & Loops)**:
+   - 44.1 kHz PCM, fits `RTX 4070 8 GB`, automatic VRAM flush.
+   - Used when no key is set or with `--backend local` (install: `pip install git+https://github.com/declare-lab/TangoFlux`).
 
 ---
 
@@ -58,9 +58,6 @@ Steady continuous uniform loop of [SOURCE: e.g. old Soviet electric diesel gener
 Dark post-Soviet industrial interior ambience, distant low ventilation rumble, subtle cold air draft through concrete corridor, sparse metallic pipe creak, steady uniform texture, no speech, no music.
 ```
 
-Default AudioLDM2 `--negative-prompt`:
-`music, speech, singing, heavy reverb, cathedral echo, muffled, clipping, distorted, hiss`
-
 ---
 
 ## Execution Command
@@ -88,4 +85,4 @@ Default AudioLDM2 `--negative-prompt`:
 - `--mono`: Downmix to 1 channel for `AudioStreamPlayer3D`.
 - `--loop-crossfade <sec>`: Wrap-crossfades tail into head for click-free Godot loop import.
 - `--no-trim-silence` / `--no-normalize`: Disable default FFmpeg cleanup passes.
-- `--steps 25` / `--seed <int>`: Local AudioLDM2 controls.
+- `--steps 50` / `--seed <int>`: Local TangoFlux controls.

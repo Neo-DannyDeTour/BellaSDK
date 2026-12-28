@@ -62,6 +62,12 @@ var _prev_draw_calls: int = 0
 ## Previous frame total rendered primitive count.
 var _prev_primitives: int = 0
 
+## Previous frame cumulative mesh pipeline compilations.
+var _prev_pipe_mesh: int = 0
+
+## Previous frame cumulative canvas pipeline compilations.
+var _prev_pipe_canvas: int = 0
+
 ## Ring buffer of recent attributed spike records for live UI inspection.
 var _recent_spikes: Array[Dictionary] = []
 
@@ -182,8 +188,18 @@ func evaluate_frame_sample(frame_ms: float) -> Dictionary:
 	var vram_mb: float = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / BYTES_PER_MB
 	var draw_calls: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	var primitives: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var pipe_mesh: int = RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH
+	)
+	var pipe_canvas: int = RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS
+	)
+	var pipe_mesh_delta: int = pipe_mesh - _prev_pipe_mesh
+	var pipe_canvas_delta: int = pipe_canvas - _prev_pipe_canvas
 
 	var culprit: String = _resolve_culprit(cpu_ms, physics_ms, gpu_ms)
+	if pipe_mesh_delta > 0 or pipe_canvas_delta > 0:
+		culprit = "%s + Shader/PSO Compile" % culprit
 	var scene_path: String = _get_active_scene_path()
 	var scopes_dict: Dictionary = {}
 	for key: StringName in _scope_durations_ms:
@@ -204,6 +220,8 @@ func evaluate_frame_sample(frame_ms: float) -> Dictionary:
 		"draw_calls": draw_calls,
 		"draw_calls_delta": draw_calls - _prev_draw_calls,
 		"primitives_delta": primitives - _prev_primitives,
+		"pipe_mesh_delta": pipe_mesh_delta,
+		"pipe_canvas_delta": pipe_canvas_delta,
 		"scene": scene_path,
 		"nodes_added": Array(_frame_nodes_added),
 		"nodes_freed": Array(_frame_nodes_freed),
@@ -258,6 +276,12 @@ func _snapshot_baselines() -> void:
 	_prev_vram_mb = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / BYTES_PER_MB
 	_prev_draw_calls = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	_prev_primitives = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	_prev_pipe_mesh = RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH
+	)
+	_prev_pipe_canvas = RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS
+	)
 
 
 ## Clears per-frame node and scope attribution buffers.
