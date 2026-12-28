@@ -8,6 +8,9 @@ signal impacted(hit_pos: Vector3, hit_body: Node)
 ## Optional electric impact sound effect path resolved at runtime.
 const SFX_ELECTRIC_PATH: String = "res://assets/sounds/imp/imp_lightning_zap.wav"
 
+## Optional impact explosion VFX scene path resolved at runtime.
+const EXPLOSION_VFX_SCENE_PATH: String = "res://vfx/imp/imp_explosion_vfx.tscn"
+
 ## Property identifier for deferred monitoring toggles.
 const PROP_MONITORING: StringName = &"monitoring"
 
@@ -35,8 +38,8 @@ const DEFAULT_RENDER_LAYERS: int = (1 << 0) | (1 << 9)
 ## Angular orbit speed in radians per second during charge telegraph.
 @export var orbit_angular_speed: float = 3.2
 
-## Impact explosion VFX scene spawned on detonation.
-@export var explosion_vfx_scene: PackedScene = preload("res://vfx/imp/imp_explosion_vfx.tscn")
+## Impact explosion VFX scene spawned on detonation (optional override).
+@export var explosion_vfx_scene: PackedScene = null
 
 ## Current normalized flight direction vector.
 var velocity_dir: Vector3 = Vector3.FORWARD
@@ -256,9 +259,16 @@ func _detonate(hit_body: Node) -> void:
 
 ## Instantiates [member explosion_vfx_scene] in the world container at [param world_pos].
 func _spawn_explosion_vfx(world_pos: Vector3) -> void:
-	if explosion_vfx_scene == null or not is_inside_tree():
+	if not is_inside_tree():
 		return
-	var inst: Node = explosion_vfx_scene.instantiate()
+	var scene: PackedScene = (
+		explosion_vfx_scene
+		if explosion_vfx_scene != null
+		else AssetResolver.get_scene(EXPLOSION_VFX_SCENE_PATH, &"enemy_vfx")
+	)
+	if scene == null:
+		return
+	var inst: Node = scene.instantiate()
 	if not inst is Node3D:
 		if is_instance_valid(inst):
 			inst.queue_free()

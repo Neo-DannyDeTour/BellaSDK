@@ -10,8 +10,8 @@ signal gate_opened
 
 ## Optional heavy hydraulic door close sound effect path resolved at runtime.
 const CLOSE_SFX_PATH: String = "res://assets/sounds/16_HydraulicDoor.wav"
-## Preloaded mechanical impact clunk sound effect.
-const IMPACT_SFX: AudioStream = preload("res://props/garage_gate/sfx/gate_stop_clunk.wav")
+## Optional mechanical impact clunk sound effect path resolved at runtime.
+const IMPACT_SFX_PATH: String = "res://props/garage_gate/sfx/gate_stop_clunk.wav"
 
 @export_group("Gate Geometry & Timing")
 ## Raised open Y offset (meters) for [member gate_leaf].
@@ -154,7 +154,7 @@ func _set_tunnel_blocker_enabled(enabled: bool) -> void:
 ## Plays final slam SFX and emits [signal gate_closed].
 func _on_close_finished() -> void:
 	if is_instance_valid(gate_audio):
-		gate_audio.stream = IMPACT_SFX
+		gate_audio.stream = AssetResolver.get_audio(IMPACT_SFX_PATH, &"interactables_audio")
 		gate_audio.play()
 	print("MetroHermeticGate: Gate closed -> ", name)
 	gate_closed.emit()
