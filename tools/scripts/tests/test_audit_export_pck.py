@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import pathlib
 import struct
 import sys
@@ -56,7 +58,12 @@ def _build_pck_v2(files: dict[str, bytes]) -> bytes:
     return header + b"".join(dir_parts) + b"".join(payload_parts)
 
 
-def _base_runtime_files(*, compiled: bool = False, include_uids: bool = False) -> dict[str, bytes]:
+def _base_runtime_files(
+    *,
+    compiled: bool = False,
+    include_uids: bool = False,
+    include_remaps: bool = False,
+) -> dict[str, bytes]:
     """Return a valid dictionary of the 7 required addon runtime scripts."""
     files: dict[str, bytes] = {}
     for script_path in auditor.REQUIRED_ADDON_RUNTIME_SCRIPTS:
@@ -64,11 +71,19 @@ def _base_runtime_files(*, compiled: bool = False, include_uids: bool = False) -
         files[packed_path] = b"# runtime script\n"
         if include_uids:
             files[f"{script_path}.uid"] = b"uid://dummy\n"
+        if include_remaps:
+            files[f"{script_path}.remap"] = (
+                f'[remap]\n\npath="res://{packed_path}"\n'.encode("utf-8")
+            )
     return files
 
 
 class TestAuditExportPck(unittest.TestCase):
     """Verify forbidden paths, required runtime scripts, strict addon checks, and dependencies."""
+
+    def _run_main(self, argv: list[str]) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return auditor.main(argv)
 
     def test_valid_pck_with_source_runtime_scripts_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -81,12 +96,12 @@ class TestAuditExportPck(unittest.TestCase):
             ).encode("utf-8")
             pck_path.write_bytes(_build_pck_v2(files))
 
-            self.assertEqual(auditor.main([str(pck_path)]), 0)
+            self.assertEqual(self._run_main([str(pck_path)]), 0)
 
     def test_valid_pck_with_compiled_gdc_runtime_scripts_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             pck_path = pathlib.Path(tmp) / "BellaSDK.pck"
-            files = _base_runtime_files(compiled=True, include_uids=False)
+            files = _base_runtime_files(compiled=True, include_uids=False, include_remaps=True)
             files["levels/sdk_starter.tscn"] = (
                 '[gd_scene format=3]\n'
                 '[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1"]\n'
@@ -94,7 +109,7 @@ class TestAuditExportPck(unittest.TestCase):
             ).encode("utf-8")
             pck_path.write_bytes(_build_pck_v2(files))
 
-            self.assertEqual(auditor.main([str(pck_path)]), 0)
+            self.assertEqual(self._run_main([str(pck_path)]), 0)
 
     def test_editor_folder_scripts_and_icons_are_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -106,12 +121,12 @@ class TestAuditExportPck(unittest.TestCase):
                 "addons/detour_event_sequencer/editor/event_sequencer_dock.gdc",
             ):
                 pck_path = pathlib.Path(tmp) / "BellaSDK.pck"
-                files = _base_runtime_files(compiled=True)
+                files = _base_runtime_files(compiled=True, include_remaps=True)
                 files[leaked] = b"leaked"
                 pck_path.write_bytes(_build_pck_v2(files))
 
                 self.assertEqual(
-                    auditor.main([str(pck_path)]),
+                    self._run_main([str(pck_path)]),
                     1,
                     f"Expected failure when '{leaked}' leaks into PCK.",
                 )
@@ -125,12 +140,12 @@ class TestAuditExportPck(unittest.TestCase):
                 "addons/detour_event_sequencer/README.md",
             ):
                 pck_path = pathlib.Path(tmp) / "BellaSDK.pck"
-                files = _base_runtime_files(compiled=True)
+                files = _base_runtime_files(compiled=True, include_remaps=True)
                 files[metadata] = b"metadata"
                 pck_path.write_bytes(_build_pck_v2(files))
 
                 self.assertEqual(
-                    auditor.main([str(pck_path)]),
+                    self._run_main([str(pck_path)]),
                     1,
                     f"Expected failure when metadata file '{metadata}' leaks into PCK.",
                 )
@@ -138,15 +153,21 @@ class TestAuditExportPck(unittest.TestCase):
     def test_unexpected_file_under_runtime_addon_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             pck_path = pathlib.Path(tmp) / "BellaSDK.pck"
-            files = _base_runtime_files(compiled=True)
+            files = _base_runtime_files(compiled=True, include_remaps=True)
             files["addons/molotok/unlisted_helper.gd"] = b"extends RefCounted\n"
+            files["addons/molotok/unlisted_helper.gd.remap"] = (
+                b'[remap]\n\npath="res://addons/molotok/unlisted_helper.gdc"\n'
+            )
             pck_path.write_bytes(_build_pck_v2(files))
 
-            self.assertEqual(auditor.main([str(pck_path)]), 1)
+            self.assertEqual(self._run_main([str(pck_path)]), 1)
             entries = auditor.read_pck_entries(pck_path)
             self.assertEqual(
                 auditor.find_unexpected_addon_entries(entries),
-                ["addons/molotok/unlisted_helper.gd"],
+                [
+                    "addons/molotok/unlisted_helper.gd",
+                    "addons/molotok/unlisted_helper.gd.remap",
+                ],
             )
 
     def test_missing_required_runtime_script_fails(self) -> None:
@@ -158,7 +179,7 @@ class TestAuditExportPck(unittest.TestCase):
                 pck_path.write_bytes(_build_pck_v2(files))
 
                 self.assertEqual(
-                    auditor.main([str(pck_path)]),
+                    self._run_main([str(pck_path)]),
                     1,
                     f"Expected failure when '{missing_script}' is missing.",
                 )
@@ -171,7 +192,7 @@ class TestAuditExportPck(unittest.TestCase):
     def test_standalone_pck_fails_on_missing_scene_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             pck_path = pathlib.Path(tmp) / "BellaSDK.pck"
-            files = _base_runtime_files(compiled=True)
+            files = _base_runtime_files(compiled=True, include_remaps=True)
             files["levels/custom_map.tscn"] = (
                 '[gd_scene format=3]\n'
                 '[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1"]\n'
@@ -179,7 +200,7 @@ class TestAuditExportPck(unittest.TestCase):
             ).encode("utf-8")
             pck_path.write_bytes(_build_pck_v2(files))
 
-            self.assertEqual(auditor.main([str(pck_path)]), 1)
+            self.assertEqual(self._run_main([str(pck_path)]), 1)
             data, records = auditor.read_pck_entry_records(pck_path)
             missing = auditor.find_missing_pck_dependencies(records, data)
             self.assertEqual(
@@ -222,14 +243,14 @@ class TestAuditExportPck(unittest.TestCase):
             )
 
             pck_path = pathlib.Path(tmp) / "BellaSDK.pck"
-            files = _base_runtime_files(compiled=True)
+            files = _base_runtime_files(compiled=True, include_remaps=True)
             # Simulate Godot 4 binary conversion (.remap) for scenes/resources.
             files["levels/sdk_starter.tscn.remap"] = b'path="res://.godot/exported/sdk_starter.scn"\n'
             files["prefabs/materials/packed.tres.remap"] = b'path="res://.godot/exported/packed.res"\n'
             files["ui/dev_arrow.tscn.remap"] = b'path="res://.godot/exported/dev_arrow.scn"\n'
             pck_path.write_bytes(_build_pck_v2(files))
 
-            self.assertEqual(auditor.main([str(pck_path), "--project-root", str(root)]), 1)
+            self.assertEqual(self._run_main([str(pck_path), "--project-root", str(root)]), 1)
             data, records = auditor.read_pck_entry_records(pck_path)
             missing = auditor.find_missing_pck_dependencies(records, data, project_root=root)
             self.assertEqual(
@@ -247,7 +268,7 @@ class TestAuditExportPck(unittest.TestCase):
                 b'path="res://.godot/exported/stripped.res"\n'
             )
             pck_path.write_bytes(_build_pck_v2(files))
-            self.assertEqual(auditor.main([str(pck_path), "--project-root", str(root)]), 0)
+            self.assertEqual(self._run_main([str(pck_path), "--project-root", str(root)]), 0)
 
 
 if __name__ == "__main__":

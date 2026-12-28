@@ -209,6 +209,7 @@ def _allowed_strict_addon_paths(
         lowered = _normalize_res_path(script_path).lower()
         allowed.add(lowered)
         allowed.add(f"{lowered}.uid")
+        allowed.add(f"{lowered}.remap")
         if lowered.endswith(".gd"):
             allowed.add(f"{lowered[:-3]}.gdc")
     return allowed
