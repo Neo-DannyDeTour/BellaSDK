@@ -44,6 +44,18 @@ var _vision_meshes: Array[MeshInstance3D] = []
 ## Cached array of all cameras residing inside the diorama scene.
 var _all_diorama_cameras: Array[Camera3D] = []
 
+## Cached array of all [WorldEnvironment] nodes residing inside the diorama scene.
+var _diorama_world_environments: Array[WorldEnvironment] = []
+
+## Cached array of all [Light3D] nodes residing inside the diorama scene.
+var _diorama_lights: Array[Light3D] = []
+
+## Cached duplicated [Environment] resource bound to the diorama [World3D].
+var _diorama_environment: Environment = null
+
+## Tracks whether the instantiated diorama is currently kept alive in dormant sleep state.
+var _is_diorama_sleeping: bool = false
+
 ## Cached runtime instance of the diorama 3D level.
 var _instantiated_diorama: Node3D = null
 
@@ -283,10 +295,27 @@ func teardown_diorama() -> void:
 	_purge_diorama()
 
 
+## Returns true if the diorama is instantiated and currently held in dormant sleep mode.
+func is_diorama_sleeping() -> bool:
+	return _is_diorama_sleeping and is_instance_valid(_instantiated_diorama)
+
+
+## Returns read-only cached references to indexed diorama preview nodes.
+func get_diorama_node_cache() -> Dictionary:
+	return {
+		"world_environments": _diorama_world_environments.duplicate(),
+		"lights": _diorama_lights.duplicate(),
+		"cameras": _all_diorama_cameras.duplicate(),
+		"vision_meshes": _vision_meshes.duplicate(),
+	}
+
+
 ## Configures the diorama [SubViewport] to completely dormant state.
 func _isolate_viewport_scenario() -> void:
 	if not is_instance_valid(diorama_viewport):
 		return
+	if not diorama_viewport.is_in_group(&"diorama_viewport"):
+		diorama_viewport.add_to_group(&"diorama_viewport")
 	if not is_instance_valid(diorama_viewport.world_3d):
 		diorama_viewport.world_3d = World3D.new()
 	diorama_viewport.own_world_3d = true
@@ -296,6 +325,7 @@ func _isolate_viewport_scenario() -> void:
 	diorama_viewport.disable_3d = true
 	diorama_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	diorama_viewport.process_mode = Node.PROCESS_MODE_DISABLED
+	_publish_diorama_node_cache()
 
 
 ## Returns true when the optional full production asset archive is installed.
@@ -323,7 +353,7 @@ func _apply_clean_clone_diorama_fallback() -> void:
 		access_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 
 
-## Instantiates the 3D diorama scene from scratch and neutralizes physics collisions.
+## Instantiates the 3D diorama scene from scratch and indexes its nodes in a single pass.
 func _rebuild_diorama() -> void:
 	if not is_instance_valid(diorama_viewport):
 		return
@@ -331,9 +361,12 @@ func _rebuild_diorama() -> void:
 		_apply_clean_clone_diorama_fallback()
 		return
 	if is_instance_valid(_instantiated_diorama):
+		_wake_diorama()
 		return
 
 	print("OptionsRouter: Building fresh diorama sandbox from scratch.")
+	if not diorama_viewport.is_in_group(&"diorama_viewport"):
+		diorama_viewport.add_to_group(&"diorama_viewport")
 	if not is_instance_valid(diorama_viewport.world_3d):
 		diorama_viewport.world_3d = World3D.new()
 	diorama_viewport.own_world_3d = true
@@ -355,6 +388,46 @@ func _rebuild_diorama() -> void:
 
 	_neutralize_diorama_hotspots()
 	_bind_diorama_textures()
+	_is_diorama_sleeping = false
+	diorama_viewport.disable_3d = false
+	diorama_viewport.process_mode = Node.PROCESS_MODE_ALWAYS
+	diorama_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+
+
+## Puts the instantiated diorama into dormant sleep without freeing its scene tree.
+func _sleep_diorama() -> void:
+	print("OptionsRouter: Putting diorama sandbox to sleep.")
+	_deactivate_all_diorama_cameras()
+	_set_preview_shader_active(false)
+	_is_diorama_sleeping = is_instance_valid(_instantiated_diorama)
+
+	if is_instance_valid(diorama_viewport):
+		diorama_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		diorama_viewport.process_mode = Node.PROCESS_MODE_DISABLED
+		diorama_viewport.disable_3d = true
+
+	if is_instance_valid(GraphicsManager):
+		GraphicsManager.set_diorama_mode(false)
+
+
+## Wakes a sleeping diorama instance and restores its isolated [World3D] environment.
+func _wake_diorama() -> void:
+	if not is_instance_valid(diorama_viewport) or not is_instance_valid(_instantiated_diorama):
+		return
+	print("OptionsRouter: Waking sleeping diorama sandbox.")
+	if not is_instance_valid(diorama_viewport.world_3d):
+		diorama_viewport.world_3d = World3D.new()
+	diorama_viewport.own_world_3d = true
+
+	var dio_w: World3D = diorama_viewport.find_world_3d()
+	if is_instance_valid(dio_w) and is_instance_valid(_diorama_environment):
+		_diorama_environment.sdfgi_enabled = false
+		_diorama_environment.volumetric_fog_enabled = false
+		dio_w.environment = _diorama_environment
+
+	_publish_diorama_node_cache()
+	_bind_diorama_textures()
+	_is_diorama_sleeping = false
 	diorama_viewport.disable_3d = false
 	diorama_viewport.process_mode = Node.PROCESS_MODE_ALWAYS
 	diorama_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -365,12 +438,19 @@ func _purge_diorama() -> void:
 	print("OptionsRouter: Purging diorama sandbox from memory and GPU.")
 	_deactivate_all_diorama_cameras()
 	_set_preview_shader_active(false)
+	_is_diorama_sleeping = false
+
+	if is_instance_valid(GraphicsManager):
+		GraphicsManager.set_diorama_mode(false)
 
 	if is_instance_valid(_instantiated_diorama):
 		_instantiated_diorama.queue_free()
 		_instantiated_diorama = null
 
 	_graphics_camera = null
+	_diorama_environment = null
+	_diorama_world_environments.clear()
+	_diorama_lights.clear()
 	_all_diorama_cameras.clear()
 	_vision_meshes.clear()
 
@@ -381,8 +461,7 @@ func _purge_diorama() -> void:
 		var dio_w: World3D = diorama_viewport.find_world_3d()
 		if is_instance_valid(dio_w):
 			dio_w.environment = null
-
-	GraphicsManager.set_diorama_mode(false)
+		_publish_diorama_node_cache()
 
 
 ## Binds the shared diorama [ViewportTexture] to the video and accessibility display rects.
@@ -406,15 +485,6 @@ func _bind_diorama_textures() -> void:
 	if not is_instance_valid(_preview_layer):
 		_preview_layer = get_node_or_null("PreviewShaderLayer") as CanvasLayer
 
-	_vision_meshes.clear()
-	var meshes: Array[Node] = diorama_viewport.find_children(
-		"VisionAssistMesh", "MeshInstance3D", true, false
-	)
-	for node: Node in meshes:
-		var mesh_inst: MeshInstance3D = node as MeshInstance3D
-		if is_instance_valid(mesh_inst):
-			_vision_meshes.append(mesh_inst)
-
 
 ## Connects category tab buttons using typed Callables.
 func _connect_tab_buttons() -> void:
@@ -430,44 +500,45 @@ func _connect_tab_buttons() -> void:
 		accessibility_button.pressed.connect(_on_tab_pressed.bind(accessibility_panel))
 
 
-## Disables physics processing on diorama props, assigns Layer 11, and caches cameras.
+## Indexes and configures diorama environments, physics, render layers, lights, cameras, and meshes
+## in a single recursive traversal.
 func _neutralize_diorama_hotspots() -> void:
 	if not is_instance_valid(diorama_viewport):
 		return
 
-	var env_nodes: Array[Node] = diorama_viewport.find_children(
-		"*", "WorldEnvironment", true, false
-	)
-	for env_node: Node in env_nodes:
-		var we: WorldEnvironment = env_node as WorldEnvironment
-		if is_instance_valid(we) and is_instance_valid(we.environment):
-			we.environment = we.environment.duplicate()
-			var dio_world: World3D = diorama_viewport.find_world_3d()
-			if is_instance_valid(dio_world):
-				dio_world.environment = we.environment
-
-	var bodies: Array[Node] = diorama_viewport.find_children("*", "CollisionObject3D", true, false)
-	for b_node: Node in bodies:
-		var c_obj: CollisionObject3D = b_node as CollisionObject3D
-		if is_instance_valid(c_obj):
-			c_obj.collision_layer = CollisionLayers.MASK_NONE
-			c_obj.collision_mask = CollisionLayers.MASK_NONE
-			c_obj.process_mode = Node.PROCESS_MODE_DISABLED
-
-	_assign_visual_layer_recursive(diorama_viewport, 11)
-
+	_diorama_world_environments.clear()
+	_diorama_lights.clear()
 	_all_diorama_cameras.clear()
+	_vision_meshes.clear()
 	_graphics_camera = null
-	var cams: Array[Node] = diorama_viewport.find_children("*", "Camera3D", true, false)
-	for c_node: Node in cams:
-		var cam: Camera3D = c_node as Camera3D
-		if is_instance_valid(cam):
-			cam.current = false
-			if cam is ExtendedCamera3D:
-				(cam as ExtendedCamera3D).is_player_camera = false
-			_all_diorama_cameras.append(cam)
-			if cam.name == &"Camera_graphics" or cam.name == &"Camera_Graphics":
-				_graphics_camera = cam
+	_diorama_environment = null
+
+	var dio_world: World3D = diorama_viewport.find_world_3d()
+	var walk_root: Node = (
+		_instantiated_diorama if is_instance_valid(_instantiated_diorama) else diorama_viewport
+	)
+	_index_and_configure_diorama_node(
+		walk_root, dio_world, PREVIEW_LAYER_MASK, PREVIEW_LAYER_MASK | VOLUMETRIC_LAYER_MASK
+	)
+	_publish_diorama_node_cache()
+
+
+## Publishes the cached diorama node arrays onto [member diorama_viewport] metadata.
+func _publish_diorama_node_cache() -> void:
+	if not is_instance_valid(diorama_viewport):
+		return
+	(
+		diorama_viewport
+		. set_meta(
+			VideoApplier.DIORAMA_CACHE_META,
+			{
+				"world_environments": _diorama_world_environments,
+				"lights": _diorama_lights,
+				"cameras": _all_diorama_cameras,
+				"vision_meshes": _vision_meshes,
+			}
+		)
+	)
 
 
 ## Evaluates whether the diorama should be active when options visibility changes.
@@ -562,15 +633,21 @@ func _evaluate_diorama_state() -> void:
 		_current_panel == video_panel or _current_panel == accessibility_panel
 	)
 	var diorama_ready: bool = is_diorama_available()
-	var should_render: bool = is_visible_in_tree() and is_preview_tab and diorama_ready
+	var is_visible_now: bool = is_visible_in_tree()
+	var should_render: bool = is_visible_now and is_preview_tab and diorama_ready
 
 	if should_render:
-		_rebuild_diorama()
+		if is_instance_valid(_instantiated_diorama):
+			_wake_diorama()
+		else:
+			_rebuild_diorama()
 		GraphicsManager.set_diorama_mode(true)
 		_route_diorama_view(_current_panel)
+	elif is_visible_now and not is_preview_tab:
+		_sleep_diorama()
 	else:
 		_purge_diorama()
-		if is_visible_in_tree() and is_preview_tab and not diorama_ready:
+		if is_visible_now and is_preview_tab and not diorama_ready:
 			_apply_clean_clone_diorama_fallback()
 
 	_set_preview_shader_active(should_render)
@@ -593,10 +670,10 @@ func _activate_graphics_camera() -> void:
 func _deactivate_all_diorama_cameras() -> void:
 	for cam: Camera3D in _all_diorama_cameras:
 		if is_instance_valid(cam):
-			cam.current = false
+			cam.clear_current(false)
 			cam.process_mode = Node.PROCESS_MODE_DISABLED
 	if is_instance_valid(_graphics_camera):
-		_graphics_camera.current = false
+		_graphics_camera.clear_current(false)
 		_graphics_camera.process_mode = Node.PROCESS_MODE_DISABLED
 
 
@@ -967,17 +1044,49 @@ func _fit_header_tab_typography() -> void:
 	_is_fitting_header = false
 
 
-## Recursively assigns 3D render layer bitmasks to all visual instances in the diorama.
-func _assign_visual_layer_recursive(root: Node, layer_idx: int) -> void:
-	var mask: int = 1 << (layer_idx - 1)
-	var light_cull: int = mask | VOLUMETRIC_LAYER_MASK
-	for child: Node in root.get_children():
-		if child is Light3D:
-			var light_node: Light3D = child as Light3D
-			light_node.layers = mask
-			light_node.light_cull_mask = light_cull
-		elif child is FogVolume:
-			(child as FogVolume).layers = VOLUMETRIC_LAYER_MASK
-		elif child is VisualInstance3D:
-			(child as VisualInstance3D).layers = mask
-		_assign_visual_layer_recursive(child, layer_idx)
+## Single-pass recursive indexer configuring diorama environments, physics, layers, lights,
+## cameras, and vision assist meshes without repeated subtree scans.
+func _index_and_configure_diorama_node(
+	node: Node, dio_world: World3D, mask: int, light_cull: int
+) -> void:
+	if not is_instance_valid(node):
+		return
+
+	if node is WorldEnvironment:
+		var we: WorldEnvironment = node as WorldEnvironment
+		_diorama_world_environments.append(we)
+		if is_instance_valid(we.environment):
+			we.environment = we.environment.duplicate()
+			_diorama_environment = we.environment
+			if is_instance_valid(dio_world):
+				dio_world.environment = we.environment
+
+	if node is CollisionObject3D:
+		var c_obj: CollisionObject3D = node as CollisionObject3D
+		c_obj.collision_layer = CollisionLayers.MASK_NONE
+		c_obj.collision_mask = CollisionLayers.MASK_NONE
+		c_obj.process_mode = Node.PROCESS_MODE_DISABLED
+
+	if node is Light3D:
+		var light_node: Light3D = node as Light3D
+		light_node.layers = mask
+		light_node.light_cull_mask = light_cull
+		_diorama_lights.append(light_node)
+	elif node is FogVolume:
+		(node as FogVolume).layers = VOLUMETRIC_LAYER_MASK
+	elif node is VisualInstance3D:
+		(node as VisualInstance3D).layers = mask
+		if node is MeshInstance3D and node.name == &"VisionAssistMesh":
+			_vision_meshes.append(node as MeshInstance3D)
+
+	if node is Camera3D:
+		var cam: Camera3D = node as Camera3D
+		cam.current = false
+		if cam is ExtendedCamera3D:
+			(cam as ExtendedCamera3D).is_player_camera = false
+		_all_diorama_cameras.append(cam)
+		if cam.name == &"Camera_graphics" or cam.name == &"Camera_Graphics":
+			_graphics_camera = cam
+
+	for child: Node in node.get_children():
+		_index_and_configure_diorama_node(child, dio_world, mask, light_cull)
