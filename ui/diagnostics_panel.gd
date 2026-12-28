@@ -147,6 +147,12 @@ var _refresh_timer: float = 0.0
 ## Ring buffer storing recent hitch events exceeding threshold.
 var _recent_hitches: Array[Dictionary] = []
 
+## Previous cumulative mesh pipeline compilation count for per-refresh deltas.
+var _prev_pipe_mesh: int = 0
+
+## Previous cumulative canvas pipeline compilation count for per-refresh deltas.
+var _prev_pipe_canvas: int = 0
+
 ## Static snapshot text for scene geometry to eliminate tree recursion.
 var _cached_branch_survey: String = "Press [Scan Scene Geometry] to inspect hierarchy.\n"
 
@@ -738,6 +744,10 @@ func _build_performance_report() -> String:
 	var pipe_canvas: int = RenderingServer.get_rendering_info(
 		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS
 	)
+	var pipe_mesh_delta: int = pipe_mesh - _prev_pipe_mesh
+	var pipe_canvas_delta: int = pipe_canvas - _prev_pipe_canvas
+	_prev_pipe_mesh = pipe_mesh
+	_prev_pipe_canvas = pipe_canvas
 
 	var phys_pairs: int = int(Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS))
 	var phys_islands: int = int(Performance.get_monitor(Performance.PHYSICS_3D_ISLAND_COUNT))
@@ -778,6 +788,8 @@ func _build_performance_report() -> String:
 	var spike_audit: String = _audit_spike_root_causes(
 		gpu_ms, cpu_script_ms, cpu_prep_ms, primitives, draw_calls, clouds_records, sub_viewports
 	)
+	var recent_hitches_block: String = _format_recent_hitches_block()
+	var wp_block: String = _format_world_partition_block(tree)
 
 	return (
 		sdfgi_banner
@@ -802,8 +814,8 @@ Status: [%s] (%.2f ms | %.1f%% budget)
 * Primitives          : %d
 
 === PIPELINES & SHADER SPIKES ===
-* Mesh Pipeline Comp  : %d
-* Canvas Pipeline Comp: %d
+* Mesh Pipeline Comp  : %d (+%d)
+* Canvas Pipeline Comp: %d (+%d)
 
 === 3D PHYSICS BROADPHASE ===
 * Active Pairs        : %d
@@ -825,14 +837,114 @@ Status: [%s] (%.2f ms | %.1f%% budget)
 				objects_drawn,
 				primitives,
 				pipe_mesh,
+				pipe_mesh_delta,
 				pipe_canvas,
+				pipe_canvas_delta,
 				phys_pairs,
 				phys_islands,
 				total_nodes,
 				orphan_nodes,
 			]
 		)
+		+ recent_hitches_block
+		+ wp_block
 	)
+
+
+## Formats recent hitch records with frame time, culprit, PSO delta, and top scopes.
+func _format_recent_hitches_block() -> String:
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append("\n=== RECENT HITCHES ===")
+	if _recent_hitches.is_empty():
+		lines.append("* None recorded")
+		return "\n".join(lines) + "\n"
+
+	for record: Dictionary in _recent_hitches:
+		var frame_ms_raw: Variant = record.get("frame_ms", 0.0)
+		var frame_ms: float = (
+			float(frame_ms_raw) if (frame_ms_raw is float or frame_ms_raw is int) else 0.0
+		)
+		var culprit: String = str(record.get("culprit", "unknown"))
+		var pso_raw: Variant = record.get("pipe_mesh_delta", 0)
+		var pso_delta: int = int(pso_raw) if (pso_raw is int or pso_raw is float) else 0
+		var scope_text: String = _format_top_scopes(record.get("scopes", {}))
+		var suffix: String = " | scopes: %s" % scope_text if not scope_text.is_empty() else ""
+		lines.append("* %.2f ms | %s | pso:+%d%s" % [frame_ms, culprit, pso_delta, suffix])
+	return "\n".join(lines) + "\n"
+
+
+## Formats up to 3 scope timings from a spike record scope dictionary.
+func _format_top_scopes(raw_scopes: Variant) -> String:
+	if not (raw_scopes is Dictionary):
+		return ""
+	var scopes: Dictionary = raw_scopes as Dictionary
+	var parts: PackedStringArray = PackedStringArray()
+	for key: Variant in scopes:
+		if parts.size() >= 3:
+			break
+		var val: Variant = scopes[key]
+		var ms: float = float(val) if (val is float or val is int) else 0.0
+		parts.append("%s=%.2fms" % [str(key), ms])
+	return ", ".join(parts)
+
+
+## Formats [WorldPartitionManager] streaming telemetry when active in the current scene.
+func _format_world_partition_block(tree: SceneTree) -> String:
+	if not is_instance_valid(tree) or not is_instance_valid(tree.current_scene):
+		return ""
+	var wp_node: Node = tree.current_scene.find_child("WorldPartitionManager", true, false)
+	if not is_instance_valid(wp_node) or not wp_node.has_method(&"get_debug_stats"):
+		return ""
+	var raw_stats: Variant = wp_node.call(&"get_debug_stats")
+	if not (raw_stats is Dictionary):
+		return ""
+	var stats: Dictionary = raw_stats as Dictionary
+	var active_cells: int = _dict_int(stats, "active_cells")
+	var active_hlods: int = _dict_int(stats, "active_hlods")
+	var in_flight_io: int = _dict_int(stats, "in_flight_io")
+	var queued_io: int = _dict_int(stats, "queued_io")
+	var pending_unloads: int = _dict_int(stats, "pending_unloads")
+	var last_attach_ms: float = _dict_float(stats, "last_attach_ms")
+	var last_detach_ms: float = _dict_float(stats, "last_detach_ms")
+	return (
+		"""
+=== WORLD PARTITION ===
+* Active Cells        : %d | HLODs: %d
+* IO In-Flight/Queued : %d / %d | Unloads: %d
+* Attach / Detach ms  : %.2f / %.2f
+"""
+		% [
+			active_cells,
+			active_hlods,
+			in_flight_io,
+			queued_io,
+			pending_unloads,
+			last_attach_ms,
+			last_detach_ms,
+		]
+	)
+
+
+## Reads an integer value safely from a dynamic dictionary.
+func _dict_int(dict: Dictionary, key: String) -> int:
+	var raw: Variant = dict.get(key, 0)
+	if raw is int:
+		return raw
+	if raw is float:
+		var f_val: float = raw
+		return int(f_val)
+	return 0
+
+
+## Reads a float value safely from a dynamic dictionary.
+func _dict_float(dict: Dictionary, key: String) -> float:
+	var raw: Variant = dict.get(key, 0.0)
+	if raw is float:
+		return raw
+	if raw is int:
+		var i_val: int = raw
+		return float(i_val)
+	return 0.0
 
 
 ## Extracts active post-processing features on an [Environment] resource.

@@ -3,6 +3,7 @@ class_name State
 extends Node
 
 ## Emitted when requesting a state change. Passes target state name and payload.
+@warning_ignore("unused_signal")
 signal transition_requested(target_state_name: StringName, message: Dictionary)
 
 ## The state machine governing this state instance.
