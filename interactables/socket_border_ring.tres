@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" uid="uid://beg47aka8x268" path="res://interactables/socket_border_ring.gdshader" id="1_ring"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_ring")
+shader_parameter/power_source_base_color = Color(0.06, 0.42, 0.16, 1)
+shader_parameter/power_source_dot_color = Color(0.35, 1, 0.55, 1)
+shader_parameter/unpowered_color = Color(1, 0.72, 0.1, 1)
+shader_parameter/activated_color = Color(0.12, 0.96, 0.34, 1)
+shader_parameter/chase_speed = 0.65
+shader_parameter/pulse_speed = 2.2
+shader_parameter/ring_base_energy = 0.9
+shader_parameter/dot_peak_energy = 4.2
+shader_parameter/static_green_energy = 2.8
+shader_parameter/pulse_min_energy = 0.35
+shader_parameter/pulse_max_energy = 2.4
