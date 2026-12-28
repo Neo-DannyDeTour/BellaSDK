@@ -57,7 +57,7 @@ var _state: TransitionState = TransitionState.IDLE
 var _rect: ColorRect = null
 
 ## Inline recovery overlay displayed when a transition fails.
-var _error_overlay: Control = null
+var _error_overlay: SceneLoadRecoveryOverlay = null
 
 ## Title label inside the inline error recovery overlay.
 var _error_title_label: Label = null
@@ -82,6 +82,9 @@ var _escape_title_label: Label = null
 
 ## Resume button inside the global escape fallback overlay.
 var _escape_resume_button: Button = null
+
+## Optional download button inside the global escape fallback overlay on clean clones.
+var _escape_download_assets_button: Button = null
 
 ## Return to Main Menu button inside the global escape fallback overlay.
 var _escape_return_button: Button = null
@@ -126,16 +129,12 @@ func _refresh_localized_overlays() -> void:
 		_escape_title_label.text = tr("Paused")
 	if is_instance_valid(_escape_resume_button):
 		_escape_resume_button.text = tr("Resume")
+	if is_instance_valid(_escape_download_assets_button):
+		_escape_download_assets_button.text = tr("Download Full Assets")
 	if is_instance_valid(_escape_return_button):
 		_escape_return_button.text = tr("Return to Main Menu")
-	if is_instance_valid(_error_title_label):
-		_error_title_label.text = tr("Unable to Load Scene")
-	if is_instance_valid(_error_message_label):
-		_error_message_label.text = _translate_error_message(_error_message_key)
-	if is_instance_valid(_error_retry_button):
-		_error_retry_button.text = tr("Retry")
-	if is_instance_valid(_error_return_button):
-		_error_return_button.text = tr("Return to Main Menu")
+	if is_instance_valid(_error_overlay):
+		_error_overlay.set_message_key(_error_message_key, _translate_error_message)
 
 
 ## Translates a canonical scene error message key into the active locale.
@@ -165,7 +164,7 @@ func get_state() -> TransitionState:
 ## Dismisses the inline error overlay and returns the transition manager to IDLE.
 func dismiss_error_overlay() -> void:
 	if is_instance_valid(_error_overlay):
-		_error_overlay.visible = false
+		_error_overlay.dismiss()
 	if is_instance_valid(_rect):
 		_rect.color.a = 0.0
 		_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,6 +233,7 @@ func show_escape_overlay() -> void:
 	_escape_previous_paused = tree.paused if is_instance_valid(tree) else false
 	_escape_previous_mouse_mode = Input.mouse_mode
 	_ensure_escape_overlay()
+	_update_escape_download_button_visibility()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	if is_instance_valid(tree):
 		tree.paused = true
@@ -311,6 +311,14 @@ func _ensure_escape_overlay() -> void:
 	vbox.add_child(resume_button)
 	_escape_resume_button = resume_button
 
+	var download_button: Button = Button.new()
+	download_button.name = "DownloadAssetsButton"
+	download_button.text = tr("Download Full Assets")
+	download_button.visible = not _has_full_production_assets()
+	download_button.pressed.connect(_on_escape_download_assets_pressed)
+	vbox.add_child(download_button)
+	_escape_download_assets_button = download_button
+
 	var menu_button: Button = Button.new()
 	menu_button.name = "ReturnToMenuButton"
 	menu_button.text = tr("Return to Main Menu")
@@ -325,6 +333,27 @@ func _ensure_escape_overlay() -> void:
 ## Resumes the current scene from the global escape fallback overlay.
 func _on_escape_resume_pressed() -> void:
 	dismiss_escape_overlay(true)
+
+
+## Returns true when the optional full production asset archive is installed.
+func _has_full_production_assets() -> bool:
+	return AssetAvailability.has_full_production_assets()
+
+
+## Updates optional full asset pack button visibility inside the escape fallback overlay.
+func _update_escape_download_button_visibility() -> void:
+	if is_instance_valid(_escape_download_assets_button):
+		_escape_download_assets_button.visible = not _has_full_production_assets()
+
+
+## Opens the optional full asset pack download URL from the escape fallback overlay.
+func _on_escape_download_assets_pressed() -> void:
+	_open_external_url(AssetAvailability.FULL_ASSETS_URL)
+
+
+## Opens [param url] in the system web browser.
+func _open_external_url(url: String) -> Error:
+	return OS.shell_open(url)
 
 
 ## Exits the current scene back to the main menu from the global escape fallback overlay.
@@ -383,68 +412,19 @@ func _ensure_error_overlay() -> void:
 	if is_instance_valid(_error_overlay):
 		return
 
-	var backdrop: ColorRect = ColorRect.new()
-	backdrop.name = "ErrorRecoveryOverlay"
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.05, 0.05, 0.07, 0.85)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	backdrop.visible = false
+	var overlay: SceneLoadRecoveryOverlay = SceneLoadRecoveryOverlay.new(
+		"Unable to Load Scene", true, "ErrorRecoveryOverlay", "ErrorTitleLabel", "ErrorMessageLabel"
+	)
+	overlay.retry_requested.connect(_on_retry_pressed)
+	overlay.return_to_menu_requested.connect(_on_return_to_menu_pressed)
+	add_child(overlay)
 
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.add_child(center)
-
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(460.0, 0.0)
-	center.add_child(panel)
-
-	var margin: MarginContainer = MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_top", 24)
-	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_bottom", 24)
-	panel.add_child(margin)
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
-	margin.add_child(vbox)
-
-	var title_label: Label = Label.new()
-	title_label.name = "ErrorTitleLabel"
-	title_label.text = tr("Unable to Load Scene")
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title_label)
-	_error_title_label = title_label
-
-	var msg_label: Label = Label.new()
-	msg_label.name = "ErrorMessageLabel"
-	msg_label.text = _translate_error_message(_error_message_key)
-	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(msg_label)
-	_error_message_label = msg_label
-
-	var buttons_row: HBoxContainer = HBoxContainer.new()
-	buttons_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(buttons_row)
-
-	var retry_button: Button = Button.new()
-	retry_button.name = "RetryButton"
-	retry_button.text = tr("Retry")
-	retry_button.pressed.connect(_on_retry_pressed)
-	buttons_row.add_child(retry_button)
-	_error_retry_button = retry_button
-
-	var menu_button: Button = Button.new()
-	menu_button.name = "ReturnToMenuButton"
-	menu_button.text = tr("Return to Main Menu")
-	menu_button.pressed.connect(_on_return_to_menu_pressed)
-	buttons_row.add_child(menu_button)
-	_error_return_button = menu_button
-
-	add_child(backdrop)
-	_error_overlay = backdrop
+	_error_overlay = overlay
+	_error_title_label = overlay.title_label
+	_error_message_label = overlay.message_label
+	_error_retry_button = overlay.retry_button
+	_error_return_button = overlay.return_to_menu_button
+	_error_overlay.set_message_key(_error_message_key, _translate_error_message)
 
 
 ## Starts fade-out and queues asynchronous scene loading for [param target_path].
@@ -465,7 +445,7 @@ func change_scene_to_file(target_path: String, fade_duration: float = 0.4) -> vo
 		return
 
 	if is_instance_valid(_error_overlay):
-		_error_overlay.visible = false
+		_error_overlay.dismiss()
 	if is_escape_overlay_visible():
 		dismiss_escape_overlay(false)
 		var tree: SceneTree = get_tree()
@@ -528,6 +508,19 @@ func _finalize_scene_swap() -> void:
 	print("[SceneTransition] Swapped active scene to: ", swapped_path)
 	scene_swapped.emit(swapped_path)
 	_fade_in_overlay(0.4)
+	_trigger_transition_autosave(swapped_path)
+
+
+## Writes a rolling autosave for playable level transitions when not loading an existing save.
+func _trigger_transition_autosave(swapped_path: String) -> void:
+	if not is_instance_valid(SaveManager):
+		return
+	if SaveManager.is_loading_save():
+		return
+	if not SaveManager.is_autosave_eligible_level(swapped_path):
+		return
+	var level_label: String = swapped_path.get_file().get_basename().replace("_", " ").capitalize()
+	SaveManager.autosave(level_label)
 
 
 ## Fades overlay back to transparent and restores input control on success.
@@ -562,11 +555,8 @@ func _enter_error_state(target_path: String, user_message: String, internal_deta
 	_error_message_key = user_message
 	var localized_message: String = _translate_error_message(user_message)
 	_ensure_error_overlay()
-	_refresh_localized_overlays()
-	if is_instance_valid(_error_message_label):
-		_error_message_label.text = localized_message
 	if is_instance_valid(_error_overlay):
-		_error_overlay.visible = true
+		_error_overlay.present(user_message, _translate_error_message)
 
 	_fade_out_blackout_for_error(0.3)
 	transition_failed.emit(target_path, localized_message)

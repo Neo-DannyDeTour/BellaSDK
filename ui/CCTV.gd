@@ -319,8 +319,11 @@ func _input(event: InputEvent) -> void:
 	if not is_controlling:
 		return
 
-	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
-		print("CCTV: Player pressed ui_cancel to disconnect.")
+	if (
+		(event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"exit"))
+		and not event.is_echo()
+	):
+		print("CCTV: Player pressed cancel/exit to disconnect.")
 		_stop_controlling()
 		get_viewport().set_input_as_handled()
 		return
@@ -426,6 +429,13 @@ func _update_status_text() -> void:
 	status_label.text = "CAM %d / %d | %s - Exit" % [active_num, valid_indices.size(), exit_hint]
 
 
+## Refreshes localized CCTV control hints when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_update_status_text()
+		_update_tutorial_text()
+
+
 ## Refreshes onscreen control keybind hints and total camera numbers.
 func _update_tutorial_text() -> void:
 	print("CCTV: Refreshing onscreen terminal tutorial text.")
@@ -440,14 +450,14 @@ func _update_tutorial_text() -> void:
 			&"shoot", is_gamepad, "RT" if is_gamepad else "LMB"
 		)
 	var exit_hint: String = _get_exit_action_label(is_gamepad)
-	var move_hint: String = "L-Stick" if is_gamepad else "WASD"
-	var zoom_hint: String = "LB / RB" if is_gamepad else "Wheel or +/-"
-	var display_text: String = "CONTROLS:\n"
-	display_text += "%s - Move Camera\n" % move_hint
-	display_text += "%s - Zoom In / Out\n" % zoom_hint
-	display_text += "%s - Switch Camera\n" % switch_hint
+	var move_hint: String = tr("L-Stick") if is_gamepad else "WASD"
+	var zoom_hint: String = "LB / RB" if is_gamepad else tr("Wheel or +/-")
+	var display_text: String = tr("CONTROLS:") + "\n"
+	display_text += (tr("%s - Move Camera") % move_hint) + "\n"
+	display_text += (tr("%s - Zoom In / Out") % zoom_hint) + "\n"
+	display_text += (tr("%s - Switch Camera") % switch_hint) + "\n"
 	display_text += "%s - Exit Terminal\n" % exit_hint
-	display_text += "Cameras Connected: %d" % total_cams
+	display_text += tr("Cameras Connected: %d") % total_cams
 
 	tutorial_label.text = display_text
 

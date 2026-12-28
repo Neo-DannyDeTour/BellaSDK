@@ -1269,7 +1269,7 @@ func _build_screen_effects_manager() -> ScreenEffectsManager:
 ## Builds a minimal [PlayerStatusHUD] hierarchy for unit testing.
 func _build_player_status_hud() -> PlayerStatusHUD:
 	var hud: PlayerStatusHUD = PLAYER_STATUS_HUD_SCRIPT.new() as PlayerStatusHUD
-	var img: Image = Image.create(20, 4, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create_empty(20, 4, false, Image.FORMAT_RGBA8)
 	var dummy_tex: ImageTexture = ImageTexture.create_from_image(img)
 	hud.hearts_atlas = dummy_tex
 	hud.card_textures = {

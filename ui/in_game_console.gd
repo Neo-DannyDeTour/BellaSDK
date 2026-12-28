@@ -227,8 +227,12 @@ func _input(event: InputEvent) -> void:
 	if _handle_console_toggle_hotkeys(event):
 		return
 
-	if event.is_action_pressed(&"ui_cancel") and visible:
-		print("InGameConsole: ui_cancel pressed. Closing console.")
+	if (
+		visible
+		and (event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"exit"))
+		and not event.is_echo()
+	):
+		print("InGameConsole: cancel/exit pressed. Closing console.")
 		_on_console_toggle_requested()
 		get_viewport().set_input_as_handled()
 		return

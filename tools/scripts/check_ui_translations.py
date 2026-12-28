@@ -76,8 +76,11 @@ TR_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])tr\s*\(")
 MODAL_HELPER_CALL_RE = re.compile(
     r"\b(?P<func>register_localized_modal|set_localized_modal_title_key|set_localized_modal_body)\s*\("
 )
-CONST_STRING_RE = re.compile(
-    r"""^\s*const\s+(?P<name>[A-Z][A-Z0-9_]*)\s*(?::\s*String\s*)?=\s*(?P<expr>.+?)\s*$""",
+RESTART_REQUIRED_EMIT_RE = re.compile(r"\brestart_required\s*\.\s*emit\s*\(")
+SAVE_ERROR_CONST_RE = re.compile(r"^ERR_(?:SAVE|LOAD)_[A-Z0-9_]+$")
+INTERNAL_PATH_RE = re.compile(r"(?:user|res)://")
+CONST_STRING_HEADER_RE = re.compile(
+    r"""^\s*const\s+(?P<name>[A-Z][A-Z0-9_]*)\s*(?::\s*String\s*)?=\s*""",
     re.MULTILINE,
 )
 CONST_DICT_HEADER_RE = re.compile(
@@ -389,13 +392,53 @@ def _eval_string_expr(expr: str) -> str | None:
     return "".join(parts) if parts else None
 
 
-def _extract_gd_constants(masked_source: str) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """Extract top-level string constants and string-valued dictionary constants from GDScript."""
+def _extract_gd_constants(
+    masked_source: str,
+) -> tuple[dict[str, str], dict[str, int], dict[str, list[str]]]:
+    """Extract top-level string constants (with line numbers) and dict constants from GDScript."""
     string_consts: dict[str, str] = {}
-    for match in CONST_STRING_RE.finditer(masked_source):
-        val = _eval_string_expr(match.group("expr"))
+    string_const_lines: dict[str, int] = {}
+    n = len(masked_source)
+    for match in CONST_STRING_HEADER_RE.finditer(masked_source):
+        name = match.group("name")
+        expr_start = match.end()
+        line_no = masked_source.count("\n", 0, match.start()) + 1
+        if expr_start < n and masked_source[expr_start] == "(":
+            # Scan to matching closing paren for multiline parenthesized string expressions.
+            depth = 0
+            i = expr_start
+            end = -1
+            while i < n:
+                ch = masked_source[i]
+                if ch in ('"', "'"):
+                    quote = ch
+                    i += 1
+                    while i < n:
+                        if masked_source[i] == "\\" and i + 1 < n:
+                            i += 2
+                            continue
+                        if masked_source[i] == quote:
+                            i += 1
+                            break
+                        i += 1
+                    continue
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = i + 1
+                        break
+                i += 1
+            raw_expr = masked_source[expr_start:end] if end != -1 else ""
+        else:
+            line_end = masked_source.find("\n", expr_start)
+            raw_expr = masked_source[expr_start : (line_end if line_end != -1 else n)]
+
+        val = _eval_string_expr(raw_expr)
         if val is not None:
-            string_consts[match.group("name")] = val
+            string_consts[name] = val
+            string_const_lines[name] = line_no
 
     dict_consts: dict[str, list[str]] = {}
     for match in CONST_DICT_HEADER_RE.finditer(masked_source):
@@ -403,7 +446,6 @@ def _extract_gd_constants(masked_source: str) -> tuple[dict[str, str], dict[str,
         start = match.end() - 1
         depth = 0
         i = start
-        n = len(masked_source)
         end = -1
         while i < n:
             ch = masked_source[i]
@@ -439,7 +481,7 @@ def _extract_gd_constants(masked_source: str) -> tuple[dict[str, str], dict[str,
         if values:
             dict_consts[name] = values
 
-    return string_consts, dict_consts
+    return string_consts, string_const_lines, dict_consts
 
 
 def extract_tscn_keys(path: Path) -> list[KeyReference]:
@@ -463,12 +505,28 @@ def extract_tscn_keys(path: Path) -> list[KeyReference]:
 
 
 def extract_gd_keys(path: Path) -> list[KeyReference]:
-    """Extract translatable keys from tr() and modal helper calls in a .gd file."""
+    """Extract translatable keys from tr(), modal helpers, and SaveManager error constants."""
     source = path.read_text(encoding="utf-8", errors="replace")
     lines = source.splitlines()
     masked = _mask_gd_comments(source)
-    string_consts, dict_consts = _extract_gd_constants(masked)
+    string_consts, string_const_lines, dict_consts = _extract_gd_constants(masked)
     refs: list[KeyReference] = []
+
+    for const_name, const_val in string_consts.items():
+        if SAVE_ERROR_CONST_RE.fullmatch(const_name):
+            line_no = string_const_lines.get(const_name, 1)
+            line_text = lines[line_no - 1] if 0 < line_no <= len(lines) else ""
+            if ALLOWLIST_COMMENT in line_text:
+                continue
+            if not is_ignored_symbol(const_val):
+                refs.append(
+                    KeyReference(
+                        path=path,
+                        line=line_no,
+                        key=const_val,
+                        source_kind=f"save_error_key:{const_name}",
+                    )
+                )
 
     for match in TR_CALL_RE.finditer(masked):
         start = match.start()
@@ -542,11 +600,34 @@ def extract_gd_keys(path: Path) -> list[KeyReference]:
                         )
         elif func_name in ("set_localized_modal_title_key", "set_localized_modal_body"):
             if len(args) > 1:
-                val = _eval_string_expr(args[1])
+                arg_expr = args[1].strip()
+                val = _eval_string_expr(arg_expr)
+                if val is None and IDENT_RE.fullmatch(arg_expr) and arg_expr in string_consts:
+                    val = string_consts[arg_expr]
                 if val is not None and not is_ignored_symbol(val):
                     refs.append(
                         KeyReference(path=path, line=line_no, key=val, source_kind=func_name)
                     )
+
+    for match in RESTART_REQUIRED_EMIT_RE.finditer(masked):
+        start = match.start()
+        line_no = source.count("\n", 0, start) + 1
+        line_text = lines[line_no - 1] if 0 < line_no <= len(lines) else ""
+        if ALLOWLIST_COMMENT in line_text:
+            continue
+        parsed = _split_call_args(masked, match.end() - 1)
+        if not parsed or not parsed[0]:
+            continue
+        first_arg = parsed[0][0].strip()
+        val = _eval_string_expr(first_arg)
+        if val is None and IDENT_RE.fullmatch(first_arg) and first_arg in string_consts:
+            val = string_consts[first_arg]
+        if val is not None and not is_ignored_symbol(val):
+            refs.append(
+                KeyReference(
+                    path=path, line=line_no, key=val, source_kind="restart_required.emit"
+                )
+            )
 
     return refs
 
@@ -564,6 +645,9 @@ def collect_target_files(paths: list[Path], repo_root: Path) -> tuple[list[Path]
         sys_menu = repo_root / "player" / "system_menu_controller.gd"
         if sys_menu.is_file():
             gd_files.add(sys_menu)
+        save_mgr = repo_root / "core" / "save_manager.gd"
+        if save_mgr.is_file():
+            gd_files.add(save_mgr)
         return sorted(tscn_files), sorted(gd_files)
 
     for target in paths:
@@ -629,6 +713,25 @@ def check_ui_translations(
                     snippet=ref.key,
                 )
             )
+            continue
+
+        if ref.source_kind.startswith("save_error_key:"):
+            leaked_locales = [
+                loc for loc in ("en", "es", "ru") if INTERNAL_PATH_RE.search(entry[loc])
+            ]
+            if leaked_locales:
+                seen_missing.add(dedupe_id)
+                violations.append(
+                    Violation(
+                        path=ref.path,
+                        line=ref.line,
+                        reason=(
+                            f"save error key '{ref.key}' exposes internal user:// or res:// "
+                            f"path in locale(s): {', '.join(leaked_locales)}"
+                        ),
+                        snippet=ref.key,
+                    )
+                )
 
     return violations, len(tscn_files) + len(gd_files), len(refs)
 

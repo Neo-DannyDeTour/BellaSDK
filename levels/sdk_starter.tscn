@@ -470,3 +470,4 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 5.5)
 
 [node name="FallbackBanner" type="CanvasLayer" parent="."]
 script = ExtResource("4_banner")
+pause_download_hint = "Full Asset Pack download link is available in the Pause menu."

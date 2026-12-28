@@ -242,7 +242,11 @@ func close_commentary() -> void:
 ## Intercepts UI cancel events to allow the player to exit commentary mode early.
 ## [param event]: The unhandled [InputEvent] to parse.
 func _unhandled_input(event: InputEvent) -> void:
-	if is_open and event.is_action_pressed("ui_cancel"):
+	if (
+		is_open
+		and (event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"exit"))
+		and not event.is_echo()
+	):
 		print("DeveloperCommentary: Player pressed cancel/menu. Closing.")
 		close_commentary()
 		get_viewport().set_input_as_handled()

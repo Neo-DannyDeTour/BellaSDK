@@ -4,16 +4,12 @@
 [ext_resource type="PackedScene" uid="uid://8m8l0uplgvm" path="res://ui/HorrorButton.tscn" id="3_kaxbk"]
 [ext_resource type="Script" uid="uid://b53ak0y1rcvq4" path="res://ui/settings_search.gd" id="5_kaxbk"]
 [ext_resource type="Script" uid="uid://dbuos71yhftq2" path="res://ui/options_router.gd" id="5_lsdqh"]
-[ext_resource type="PackedScene" uid="uid://c15j43t1ffjw7" path="res://ui/video_options_panel.tscn" id="5_ubpvv"]
-[ext_resource type="PackedScene" uid="uid://b60lfsypp4cwo" path="res://ui/controls_panel.tscn" id="6_arv2f"]
-[ext_resource type="PackedScene" uid="uid://b5o5hk3behhk" path="res://ui/accessibility_panel.tscn" id="7_5klac"]
-[ext_resource type="PackedScene" uid="uid://yy0ptjchxmtl" path="res://ui/save_load_panel.tscn" id="8_lsdqh"]
-[ext_resource type="PackedScene" uid="uid://c2lwvhw1w368r" path="res://ui/audio_panel.tscn" id="9_jiymt"]
-[ext_resource type="PackedScene" uid="uid://da3q2bu5xkp72" path="res://ui/GameplayPanel.tscn" id="10_bgtsx"]
 [ext_resource type="Shader" uid="uid://w674ybxmnkoi" path="res://vfx/diorama_post_process.gdshader" id="11_kaxbk"]
 [ext_resource type="Script" uid="uid://7t34h1kqmrcr" path="res://ui/diorama_post_process.gd" id="12_0nobx"]
 [ext_resource type="Shader" path="res://ui/setting_row_hover.gdshader" id="16_iyrh0"]
 [ext_resource type="Script" uid="uid://c2qxdkxabijvi" path="res://ui/universal_setting_highlighter.gd" id="17_8jgmr"]
+[ext_resource type="PackedScene" path="res://ui/menu_confirm_dialog.tscn" id="18_mcd01"]
+[ext_resource type="Script" path="res://ui/menu_status_banner.gd" id="18_status_banner"]
 
 [sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_50h1w"]
 
@@ -106,9 +102,9 @@ stretch_mode = 5
 [node name="MenuMargin" type="MarginContainer" parent="PlateCenterContainer/MarginContainer/PlateContainer" unique_id=2084975143]
 layout_mode = 2
 theme_override_constants/margin_left = 140
-theme_override_constants/margin_top = 110
+theme_override_constants/margin_top = 76
 theme_override_constants/margin_right = 140
-theme_override_constants/margin_bottom = 110
+theme_override_constants/margin_bottom = 76
 
 [node name="MainButtons" type="VBoxContainer" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin" unique_id=988684812]
 unique_name_in_owner = true
@@ -118,7 +114,7 @@ layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Continue" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=929896540 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
@@ -161,6 +157,20 @@ layout_mode = 2
 custom_text = "Options"
 max_button_width = 460.0
 glitch_text = "No Options"
+
+[node name="ReturnToMainMenu" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1842673510 instance=ExtResource("3_kaxbk")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_text = "Main Menu"
+max_button_width = 460.0
+glitch_text = "No Return"
+
+[node name="DownloadAssetPack" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=1890577699 instance=ExtResource("3_kaxbk")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_text = "Download Full Assets"
+max_button_width = 460.0
 
 [node name="Exit" parent="PlateCenterContainer/MarginContainer/PlateContainer/MenuMargin/MainButtons" unique_id=105712239 instance=ExtResource("3_kaxbk")]
 unique_name_in_owner = true
@@ -298,40 +308,22 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="SearchEmptyBanner" type="PanelContainer" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar/SearchBarContainer/SearchDropdownAnchor/SearchResultsPanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = -12.0
+grow_horizontal = 2
+script = ExtResource("18_status_banner")
+
 [node name="SettingsArea" type="MarginContainer" parent="CenterContainer/OptionsMenu/ContentVBox" unique_id=170907656]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-
-[node name="VideoOptionsPanel" parent="CenterContainer/OptionsMenu/ContentVBox/SettingsArea" unique_id=1944788422 instance=ExtResource("5_ubpvv")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="VideoDioramaSocket" type="Control" parent="CenterContainer/OptionsMenu/ContentVBox/SettingsArea/VideoOptionsPanel" unique_id=2136846040]
-anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="AudioPanel" parent="CenterContainer/OptionsMenu/ContentVBox/SettingsArea" unique_id=755109423 instance=ExtResource("9_jiymt")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="GameplayPanel" parent="CenterContainer/OptionsMenu/ContentVBox/SettingsArea" unique_id=1532565924 instance=ExtResource("10_bgtsx")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="ControlsPanel" parent="CenterContainer/OptionsMenu/ContentVBox/SettingsArea" unique_id=1661150765 instance=ExtResource("6_arv2f")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="AccessibilityPanel" parent="CenterContainer/OptionsMenu/ContentVBox/SettingsArea" unique_id=1445857146 instance=ExtResource("7_5klac")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="AccessibilityDioramaSocket" type="Control" parent="CenterContainer/OptionsMenu/ContentVBox/SettingsArea/AccessibilityPanel" unique_id=1153557684]
-anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
 
 [node name="SharedDioramaHolder" type="Node" parent="CenterContainer/OptionsMenu/ContentVBox" unique_id=1104920387]
 
@@ -445,8 +437,8 @@ max_value = 15.0
 value = 15.0
 show_percentage = false
 
-[node name="SaveLoadPanel" parent="." unique_id=1719296314 instance=ExtResource("8_lsdqh")]
-
+[node name="MenuConfirmDialog" parent="." unique_id=1924871530 instance=ExtResource("18_mcd01")]
+unique_name_in_owner = true
 [node name="MainThemePlayer" type="AudioStreamPlayer" parent="." unique_id=122940660]
 bus = &"Music"
 

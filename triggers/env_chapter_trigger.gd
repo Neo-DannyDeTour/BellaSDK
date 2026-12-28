@@ -17,6 +17,9 @@ extends BaseTriggerArea3D
 ## How long in seconds the chapter title remains visible on screen.
 @export var display_duration: float = 5.0
 
+## If true, updates the checkpoint position and writes a labeled rolling autosave on entry.
+@export var autosave_on_enter: bool = true
+
 @export_category("Randomization")
 ## If true, overrides the inspector settings with random effects on entry.
 @export var play_random_effects: bool = false
@@ -30,7 +33,7 @@ func _ready() -> void:
 
 
 ## Validates player presence and fires the global chapter event signal.
-func _on_player_entered(_player_node: Node3D) -> void:
+func _on_player_entered(player_node: Node3D) -> void:
 	_apply_random_effects_if_enabled()
 	print(
 		"EnvChapterTrigger: Player entered. Emitting chapter '",
@@ -42,6 +45,12 @@ func _on_player_entered(_player_node: Node3D) -> void:
 	Events.chapter_triggered.emit(
 		localized_chapter, int(animation_style), display_duration, text_color
 	)
+	if autosave_on_enter and is_instance_valid(SaveManager) and not SaveManager.is_loading_save():
+		var checkpoint_pos: Vector3 = global_position
+		if checkpoint_pos == Vector3.ZERO and is_instance_valid(player_node):
+			checkpoint_pos = player_node.global_position
+		SaveManager.last_checkpoint_pos = checkpoint_pos
+		SaveManager.autosave(localized_chapter)
 
 
 ## Applies randomized styling parameters for demonstration scenarios.
