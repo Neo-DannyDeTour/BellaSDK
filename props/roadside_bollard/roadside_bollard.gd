@@ -21,9 +21,9 @@ const HALF_HEIGHT: float = 0.475
 @export_range(0.0, 1.0, 0.05) var grime_amount: float = 0.25:
 	set = _set_grime_amount
 
-@onready var model_root: Node3D = $BollardModel as Node3D
-@onready var mesh_instance: MeshInstance3D = $BollardModel/RoadsideBollard as MeshInstance3D
-@onready var collision_shape: CollisionShape3D = $CollisionShape3D as CollisionShape3D
+@onready var model_root: Node3D = $BollardModel
+@onready var mesh_instance: MeshInstance3D = $BollardModel/RoadsideBollard
+@onready var collision_shape: CollisionShape3D = $CollisionShape3D
 
 
 ## Disables per-frame processing, locks environment layers, and applies tilt and grime.

@@ -6,20 +6,12 @@
 [ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="3_ngqtq"]
 [ext_resource type="Script" uid="uid://cnmn3hgnt0afn" path="res://interactables/output_transmitter_3d.gd" id="4_88djp"]
 [ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="4_khcvt"]
+[ext_resource type="PackedScene" uid="uid://d0ahomqx874hh" path="res://assets/models/puzzle_socket/puzzle_socket.glb" id="5_socket_glb"]
+[ext_resource type="Material" path="res://assets/models/puzzle_socket/puzzle_socket_body.tres" id="6_socket_mat"]
+[ext_resource type="Material" path="res://interactables/socket_border_ring.tres" id="7_ring_mat"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_bme3t"]
-size = Vector3(1, 1, 0.20678711)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rlwot"]
-albedo_color = Color(0.029999971, 1, 0.11083323, 1)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_bme3t"]
-material = SubResource("StandardMaterial3D_rlwot")
-top_radius = 0.4
-bottom_radius = 0.4
-height = 0.1
-radial_segments = 32
-rings = 0
+size = Vector3(0.28, 0.28, 0.11)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_84u8d"]
 render_priority = 0
@@ -31,9 +23,9 @@ shader_parameter/max_intensity = 1.0
 shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_534t5"]
-size = Vector3(1, 1, 0.2)
+size = Vector3(0.38, 0.38, 0.24)
 
-[node name="Socket" type="StaticBody3D" unique_id=1325480196 node_paths=PackedStringArray("snap_position", "indicator_light", "label", "state_indicator_label", "socket_interact_comp", "highlight_comp", "plug_trigger_area", "transmitter") groups=["not_climbable"]]
+[node name="Socket" type="StaticBody3D" unique_id=1325480196 node_paths=PackedStringArray("snap_position", "indicator_light", "label", "state_indicator_label", "socket_interact_comp", "highlight_comp", "plug_trigger_area", "border_ring_mesh", "transmitter") groups=["not_climbable"]]
 collision_layer = 4
 collision_mask = 0
 script = ExtResource("1_rlwot")
@@ -44,26 +36,37 @@ state_indicator_label = NodePath("StateIndicatorLabel")
 socket_interact_comp = NodePath("InteractComponent")
 highlight_comp = NodePath("HighlightComponent")
 plug_trigger_area = NodePath("PlugTriggerArea")
+border_ring_mesh = NodePath("Model/BorderRingMesh")
+border_ring_material = ExtResource("7_ring_mat")
 power_source_texture = ExtResource("2_pn8k3")
 transmitter = NodePath("OutputTransmitter3D")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1266546364]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.055)
 shape = SubResource("BoxShape3D_bme3t")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1416615503]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0)
-mesh = SubResource("CylinderMesh_bme3t")
+[node name="Model" parent="." unique_id=1416615503 instance=ExtResource("5_socket_glb")]
+
+[node name="BorderRingMesh" parent="Model" index="0"]
+material_override = ExtResource("7_ring_mat")
+
+[node name="SocketBody" parent="Model" index="1"]
+material_override = ExtResource("6_socket_mat")
 
 [node name="OmniLight3D" type="OmniLight3D" parent="." unique_id=1137449554]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.18)
 light_color = Color(0.029999971, 1, 0.11083323, 1)
+light_energy = 0.25
+omni_range = 1.6
 
 [node name="InteractComponent" type="Node" parent="." unique_id=100716333]
 script = ExtResource("2_bme3t")
 metadata/_custom_type_script = "uid://cqawbvidns1th"
 
-[node name="HighlightComponent" type="Node" parent="." unique_id=417254049 node_paths=PackedStringArray("interact_component")]
+[node name="HighlightComponent" type="Node" parent="." unique_id=417254049 node_paths=PackedStringArray("target_meshes", "interact_component")]
 script = ExtResource("3_ngqtq")
 outline_material = SubResource("ShaderMaterial_84u8d")
+target_meshes = [NodePath("../Model/SocketBody")]
 interact_component = NodePath("../InteractComponent")
 metadata/_custom_type_script = "uid://dgig0tamvkdxx"
 
@@ -72,13 +75,13 @@ script = ExtResource("4_88djp")
 metadata/_custom_type_script = "uid://cnmn3hgnt0afn"
 
 [node name="Label3D" type="Label3D" parent="." unique_id=94711629]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.25706017)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.18)
 visible = false
 billboard = 1
 no_depth_test = true
 
 [node name="StateIndicatorLabel" type="Label3D" parent="." unique_id=1648291042]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52, 0.12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0.1)
 pixel_size = 0.004
 billboard = 1
 double_sided = false
@@ -92,7 +95,10 @@ collision_layer = 0
 collision_mask = 4
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PlugTriggerArea" unique_id=1876325317]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.0043945313)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.1)
 shape = SubResource("BoxShape3D_534t5")
 
 [node name="Marker3D" type="Marker3D" parent="." unique_id=1039557250]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.055)
+
+[editable path="Model"]

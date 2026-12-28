@@ -3,7 +3,7 @@
 
 Supports both:
 1. ElevenLabs Sound Effects API (44.1 kHz studio-grade weapon transients and foley).
-2. Local AudioLDM2 (offline on-demand ambient soundscapes and textured SFX).
+2. Local TangoFlux (44.1 kHz offline SFX, foley, and ambient soundscapes).
 
 Includes FFmpeg post-processing for zero-latency silence trimming, EBU R128
 loudness normalization (-14 LUFS / -3 dBTP), and seamless loop crossfading.
@@ -231,13 +231,11 @@ def generate_tts_with_elevenlabs(
     return 0
 
 
-def generate_with_audioldm(
+def generate_with_tangoflux(
     prompt: str,
     output_path: Path,
     duration: float,
     steps: int,
-    guidance_scale: float,
-    negative_prompt: str,
     seed: int | None,
     force_cpu: bool,
     mono: bool,
@@ -245,49 +243,37 @@ def generate_with_audioldm(
     normalize: bool,
     loop_crossfade: float,
 ) -> int:
-    """Generate audio via local AudioLDM2 with VRAM cleanup and FFmpeg post-processing."""
-    import numpy as np
-    import scipy.io.wavfile
+    """Generate 44.1 kHz audio via local TangoFlux with VRAM cleanup and FFmpeg post-processing."""
     import torch
-    from diffusers import AudioLDM2Pipeline
+    import torchaudio
+    from tangoflux import TangoFluxInference
 
     device = "cpu"
-    dtype = torch.float32
-
     if not force_cpu and torch.cuda.is_available():
         device = "cuda"
-        dtype = torch.float16
-        print(f"[AudioLDM2] Using GPU: {torch.cuda.get_device_name(0)} (float16)")
+        print(f"[TangoFlux] Using GPU: {torch.cuda.get_device_name(0)}")
     else:
-        print("[AudioLDM2] Using CPU (float32)")
+        print("[TangoFlux] Using CPU")
 
-    generator = torch.Generator(device=device).manual_seed(seed) if seed is not None else None
+    if seed is not None:
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
 
-    pipe = AudioLDM2Pipeline.from_pretrained("cvssp/audioldm2", torch_dtype=dtype)
-    pipe = pipe.to(device)
-    if device == "cuda":
-        pipe.enable_attention_slicing()
+    model = TangoFluxInference(name="declare-lab/TangoFlux", device=device)
+    dur_s = max(1, min(30, int(round(duration))))
 
-    print(f"[AudioLDM2] Generating waveform: '{prompt}'...")
-    output = pipe(
-        prompt=prompt,
-        negative_prompt=negative_prompt,
-        num_inference_steps=steps,
-        audio_length_in_s=duration,
-        guidance_scale=guidance_scale,
-        generator=generator,
-    )
+    print(f"[TangoFlux] Generating waveform ({dur_s}s, {steps} steps): '{prompt}'...")
+    audio = model.generate(prompt=prompt, steps=steps, duration=dur_s)
+    audio_cpu = audio.detach().cpu()
+    if audio_cpu.ndim == 1:
+        audio_cpu = audio_cpu.unsqueeze(0)
 
-    audio_data = output.audios[0]
-    max_val = float(np.max(np.abs(audio_data)))
-    normalized = audio_data / max_val if max_val > 0.0 else audio_data
-    pcm16_data = (normalized * 32767.0).astype(np.int16)
-
-    sample_rate: int = int(getattr(pipe.vocoder.config, "sampling_rate", 16000))
+    sample_rate = 44100
     raw_wav = output_path.with_suffix(".raw.wav")
-    scipy.io.wavfile.write(str(raw_wav), rate=sample_rate, data=pcm16_data)
+    torchaudio.save(str(raw_wav), audio_cpu, sample_rate)
 
-    del pipe, output, audio_data
+    del model, audio, audio_cpu
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
@@ -306,15 +292,15 @@ def generate_with_audioldm(
     if rc != 0:
         return rc
 
-    final_dur = _probe_duration(output_path) or duration
+    final_dur = _probe_duration(output_path) or float(dur_s)
     file_size_kb = output_path.stat().st_size / 1024.0
     print(f"SAVED: {output_path}")
-    print(f"SPEC: {sample_rate} Hz, PCM_16, {final_dur:.2f}s, {file_size_kb:.1f} KB")
+    print(f"SPEC: {sample_rate} Hz, {'mono' if mono else 'stereo'} PCM_16, {final_dur:.2f}s, {file_size_kb:.1f} KB")
     return 0
 
 
 def main() -> int:
-    """Main CLI entrypoint routing to ElevenLabs or local AudioLDM2."""
+    """Main CLI entrypoint routing to ElevenLabs or local TangoFlux."""
     from dotenv import load_dotenv
 
     env_path = Path(__file__).resolve().parent.parent / ".env"
@@ -322,7 +308,7 @@ def main() -> int:
         load_dotenv(dotenv_path=env_path)
 
     parser = argparse.ArgumentParser(
-        description="Generate SFX and soundscapes via ElevenLabs or local AudioLDM2"
+        description="Generate SFX and soundscapes via ElevenLabs or local TangoFlux"
     )
     parser.add_argument("--prompt", "-p", default="", type=str, help="Acoustic description prompt")
     parser.add_argument("--output", "-o", required=True, type=str, help="Destination .wav path (supports res://)")
@@ -336,17 +322,9 @@ def main() -> int:
     )
     parser.add_argument("--api-key", type=str, default=None, help="Override ELEVENLABS_API_KEY")
     parser.add_argument("--prompt-influence", type=float, default=0.45, help="ElevenLabs prompt strictness (0-1)")
-    parser.add_argument("--steps", "-s", type=int, default=25, help="Local AudioLDM2 diffusion steps")
-    parser.add_argument("--guidance-scale", "-g", type=float, default=3.5, help="Local AudioLDM2 guidance")
-    parser.add_argument(
-        "--negative-prompt",
-        "-n",
-        type=str,
-        default="music, speech, singing, heavy reverb, cathedral echo, muffled, clipping, distorted, hiss",
-        help="Negative prompt for local AudioLDM2",
-    )
-    parser.add_argument("--seed", type=int, default=None, help="Random seed for local AudioLDM2")
-    parser.add_argument("--cpu", action="store_true", help="Force CPU execution for local AudioLDM2")
+    parser.add_argument("--steps", "-s", type=int, default=50, help="Local TangoFlux sampling steps")
+    parser.add_argument("--seed", type=int, default=None, help="Random seed for local TangoFlux")
+    parser.add_argument("--cpu", action="store_true", help="Force CPU execution for local TangoFlux")
     parser.add_argument("--mono", action="store_true", help="Downmix to mono (recommended for Godot 3D SFX)")
     parser.add_argument("--no-trim-silence", action="store_true", help="Keep leading silence")
     parser.add_argument("--no-normalize", action="store_true", help="Skip -14 LUFS loudness normalization")
@@ -403,13 +381,11 @@ def main() -> int:
             loop_crossfade=float(args.loop_crossfade),
         )
 
-    return generate_with_audioldm(
+    return generate_with_tangoflux(
         prompt=args.prompt,
         output_path=output_path,
         duration=duration,
         steps=int(args.steps),
-        guidance_scale=float(args.guidance_scale),
-        negative_prompt=args.negative_prompt,
         seed=args.seed,
         force_cpu=args.cpu,
         mono=args.mono,

@@ -1,0 +1,81 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools/lookdev/lookdev_stage.gd" id="1_lookdev_script"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_studio"]
+sky_top_color = Color(0.56, 0.58, 0.61, 1)
+sky_horizon_color = Color(0.72, 0.73, 0.75, 1)
+ground_bottom_color = Color(0.24, 0.25, 0.27, 1)
+ground_horizon_color = Color(0.55, 0.56, 0.58, 1)
+sun_angle_max = 15.0
+sun_curve = 0.25
+
+[sub_resource type="Sky" id="Sky_studio"]
+sky_material = SubResource("ProceduralSkyMaterial_studio")
+
+[sub_resource type="Environment" id="Environment_lookdev"]
+background_mode = 2
+sky = SubResource("Sky_studio")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.7
+tonemap_mode = 4
+ssao_enabled = true
+ssil_enabled = true
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(12, 12)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.32, 0.32, 0.33, 1)
+roughness = 0.88
+
+[sub_resource type="SphereMesh" id="SphereMesh_shader_ball"]
+radius = 0.45
+height = 0.9
+radial_segments = 64
+rings = 32
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_neutral"]
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+roughness = 0.5
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_tile_wall"]
+size = Vector2(4, 4)
+
+[node name="LookDevStage" type="Node3D"]
+script = ExtResource("1_lookdev_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_lookdev")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.368688, 0.44097, 0, 0.766044, 0.642788, -0.573576, -0.526541, 0.627507, 0, 6, 0)
+light_color = Color(1, 0.99, 0.97, 1)
+light_energy = 1.6
+shadow_enabled = true
+
+[node name="FillRimLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, 0.211309, -0.453154, 0, 0.906308, 0.422618, 0.5, 0.365998, -0.784886, 0, 5, 0)
+light_color = Color(0.92, 0.95, 1, 1)
+light_energy = 0.55
+
+[node name="GroundPlane" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_ground")
+surface_material_override/0 = SubResource("StandardMaterial3D_ground")
+
+[node name="AssetMount" type="Node3D" parent="."]
+
+[node name="ShaderBall" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6, 0.45, 0)
+mesh = SubResource("SphereMesh_shader_ball")
+surface_material_override/0 = SubResource("StandardMaterial3D_neutral")
+
+[node name="TileWall" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 2, -3)
+mesh = SubResource("PlaneMesh_tile_wall")
+surface_material_override/0 = SubResource("StandardMaterial3D_neutral")
+
+[node name="LookDevCamera" type="Camera3D" parent="."]
+transform = Transform3D(0.763386, -0.145683, 0.629299, 0, 0.974252, 0.225461, -0.645943, -0.172114, 0.74373, 2.2, 1.7, 2.6)
+current = true
+fov = 40.0
