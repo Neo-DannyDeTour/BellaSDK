@@ -2,6 +2,11 @@
 class_name AssetAvailability
 extends RefCounted
 
+## URL to the optional full project asset archive on Google Drive.
+const FULL_ASSETS_URL: String = (
+	"https://drive.google.com/drive/folders/" + "1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link"
+)
+
 ## Local gitignored ledger written by [code]tools/scripts/setup_assets.py --mode stubs[/code].
 const STUB_LEDGER_PATH: String = "res://assets/.bellasdk_stub_state.json"
 

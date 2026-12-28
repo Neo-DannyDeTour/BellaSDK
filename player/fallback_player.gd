@@ -128,8 +128,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed(&"ui_cancel") or _is_action_just_pressed(&"exit"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if _get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			_set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			var viewport: Viewport = get_viewport()
+			if is_instance_valid(viewport):
+				viewport.set_input_as_handled()
 
 
 ## Applies gravity, jumping, crouching, and horizontal locomotion each physics tick.
@@ -163,6 +166,16 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, target_speed)
 
 	move_and_slide()
+
+
+## Returns the current mouse mode (overridable in headless unit tests).
+func _get_mouse_mode() -> Input.MouseMode:
+	return Input.mouse_mode
+
+
+## Updates the active mouse mode (overridable in headless unit tests).
+func _set_mouse_mode(mode: Input.MouseMode) -> void:
+	Input.mouse_mode = mode
 
 
 ## Reads horizontal movement input using project actions with safe guards.
