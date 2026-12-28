@@ -12,6 +12,9 @@ const CHAPTER_SCREEN_PATH: String = "res://ui/menu_chapter_screen.tscn"
 ## Scene path loaded on demand for background level streaming.
 const LOADING_SCREEN_SCENE_PATH: String = "res://ui/loading_screen_anim.tscn"
 
+## Scene path loaded on demand for the save/load overlay panel.
+const SAVE_LOAD_PANEL_SCENE_PATH: String = "res://ui/save_load_panel.tscn"
+
 ## Optional production key art texture path applied to the menu background.
 const BACKGROUND_ART_PATH: String = "res://assets/images/Concept/Key_art.PNG"
 
@@ -49,8 +52,8 @@ var settings_search: SettingsSearch = get_node_or_null("%SearchBarContainer") as
 ## Center container wrapping the options menu overlay.
 @onready var options_menu_container: Control = %CenterContainer
 
-## Panel dedicated to managing game save slots.
-@onready var save_load_panel: Panel = $SaveLoadPanel
+## Panel dedicated to managing game save slots, instantiated lazily on first open.
+@onready var save_load_panel: Panel = get_node_or_null("SaveLoadPanel") as Panel
 
 ## Horror glow border and interior mouse spotlight coordinator.
 @onready var highlighter: UniversalSettingHighlighter = (
@@ -86,6 +89,12 @@ var has_calibrated: bool = false
 ## Records maximum recorded mouse speed during title view.
 var max_mouse_speed: float = 0.0
 
+## Tracks whether the settings search index has been built on demand.
+var _is_search_index_built: bool = false
+
+## Tracks whether the save/load panel close button has been connected.
+var _is_save_load_close_connected: bool = false
+
 
 ## Lifecycle method configuring layers, signals, and context states.
 func _ready() -> void:
@@ -110,7 +119,6 @@ func _ready() -> void:
 	_connect_primary_buttons()
 	_connect_subcomponents()
 	_check_game_context()
-	_register_all_setting_panels()
 	visibility_changed.connect(_on_visibility_changed)
 	_return_to_main_buttons()
 
@@ -175,14 +183,80 @@ func _set_diorama_mode(active: bool) -> void:
 	GraphicsManager.set_diorama_mode(active)
 
 
-## Scans and registers all options panels into the highlight controller.
-func _register_all_setting_panels() -> void:
-	print("UI: Registering panels with horror glow highlighter.")
-	if not is_instance_valid(highlighter) or not is_instance_valid(options_router):
+## Registers a newly instantiated options panel with the highlight controller.
+func _on_options_panel_instantiated(panel: Panel) -> void:
+	if is_instance_valid(highlighter) and is_instance_valid(panel):
+		highlighter.register_panel(panel)
+
+
+## Builds the settings search index once on first search interaction.
+func _ensure_search_index() -> void:
+	if _is_search_index_built:
 		return
-	for panel: Control in options_router.get_all_panels():
-		if is_instance_valid(panel):
-			highlighter.register_panel(panel)
+	if not is_instance_valid(settings_search) or not is_instance_valid(options_router):
+		return
+	_is_search_index_built = true
+	settings_search.build_index(
+		options_router.get_all_panels(), options_router.get_all_tab_buttons()
+	)
+
+
+## Lazily builds the settings search index when the search field receives focus.
+func _on_search_bar_focused() -> void:
+	if _is_search_index_built:
+		return
+	_ensure_search_index()
+	if (
+		is_instance_valid(settings_search)
+		and is_instance_valid(settings_search.search_bar)
+		and not settings_search.search_bar.text.strip_edges().is_empty()
+	):
+		settings_search._on_search_text_changed(settings_search.search_bar.text)
+
+
+## Lazily builds the settings search index on direct text input before focus.
+func _on_search_bar_text_changed(new_text: String) -> void:
+	if _is_search_index_built:
+		return
+	_ensure_search_index()
+	if is_instance_valid(settings_search) and not new_text.strip_edges().is_empty():
+		settings_search._on_search_text_changed(new_text)
+
+
+## Connects the save/load panel close button once when the panel exists.
+func _connect_save_load_close_button() -> void:
+	if _is_save_load_close_connected or not is_instance_valid(save_load_panel):
+		return
+	var close_save_btn: Button = (
+		save_load_panel.find_child("CloseSaveMenuButton", true, false) as Button
+	)
+	if is_instance_valid(close_save_btn):
+		if not close_save_btn.pressed.is_connected(_return_to_main_buttons):
+			close_save_btn.pressed.connect(_return_to_main_buttons)
+		_is_save_load_close_connected = true
+
+
+## Lazily instantiates [member save_load_panel] on first Save or Load click.
+func _ensure_save_load_panel() -> Panel:
+	if not is_instance_valid(save_load_panel):
+		var panel_scene: PackedScene = (
+			ResourceLoader.load(SAVE_LOAD_PANEL_SCENE_PATH) as PackedScene
+		)
+		if not is_instance_valid(panel_scene):
+			push_error("UI: Failed to load save/load panel scene at " + SAVE_LOAD_PANEL_SCENE_PATH)
+			return null
+		var panel_node: Node = panel_scene.instantiate()
+		save_load_panel = panel_node as Panel
+		if not is_instance_valid(save_load_panel):
+			push_error("UI: SaveLoadPanel scene root is not a Panel.")
+			if is_instance_valid(panel_node):
+				panel_node.queue_free()
+			return null
+		save_load_panel.name = &"SaveLoadPanel"
+		save_load_panel.visible = false
+		add_child(save_load_panel)
+	_connect_save_load_close_button()
+	return save_load_panel
 
 
 ## Connects all root navigation buttons to their respective callbacks.
@@ -208,19 +282,20 @@ func _connect_primary_buttons() -> void:
 func _connect_subcomponents() -> void:
 	if is_instance_valid(options_router):
 		options_router.back_requested.connect(_return_to_main_buttons)
+		options_router.panel_instantiated.connect(_on_options_panel_instantiated)
+		if is_instance_valid(highlighter):
+			for panel: Control in options_router.get_instantiated_panels():
+				if is_instance_valid(panel):
+					highlighter.register_panel(panel)
 
 	if is_instance_valid(save_load_panel):
-		var close_save_btn: Button = (
-			save_load_panel.find_child("CloseSaveMenuButton", true, false) as Button
-		)
-		if is_instance_valid(close_save_btn):
-			close_save_btn.pressed.connect(_return_to_main_buttons)
+		_connect_save_load_close_button()
 
 	if is_instance_valid(settings_search) and is_instance_valid(options_router):
 		settings_search.setting_navigated.connect(_on_setting_navigated)
-		settings_search.build_index(
-			options_router.get_all_panels(), options_router.get_all_tab_buttons()
-		)
+		if is_instance_valid(settings_search.search_bar):
+			settings_search.search_bar.focus_entered.connect(_on_search_bar_focused)
+			settings_search.search_bar.text_changed.connect(_on_search_bar_text_changed)
 
 
 ## Routes search result navigation events to the options controller.
@@ -438,10 +513,11 @@ func _open_save_load_panel(trigger_button: Control, is_saving: bool = false) -> 
 	_set_main_menu_visible(false)
 	if is_instance_valid(options_menu_container):
 		options_menu_container.visible = false
-	if is_instance_valid(save_load_panel):
-		if save_load_panel.has_method(&"set_mode"):
-			save_load_panel.call(&"set_mode", is_saving)
-		save_load_panel.visible = true
+	var panel: Panel = _ensure_save_load_panel()
+	if is_instance_valid(panel):
+		if panel.has_method(&"set_mode"):
+			panel.call(&"set_mode", is_saving)
+		panel.visible = true
 
 
 ## Flushes pending preferences to disk and cleanly terminates the application.
@@ -502,20 +578,14 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			return
 
-		if (
-			is_instance_valid(options_router)
-			and is_instance_valid(options_router.controls_panel)
-			and options_router.controls_panel is ControlsPanel
-		):
-			var ctrl_panel: ControlsPanel = options_router.controls_panel as ControlsPanel
-			if ctrl_panel.is_remapping:
-				if is_joy_b_cancel:
-					return
-				print("UI: Cancel input caught -> Canceling active control remapping.")
-				ctrl_panel.cancel_remapping()
-				if get_viewport() != null:
-					get_viewport().set_input_as_handled()
+		if is_instance_valid(options_router) and options_router.is_controls_remapping():
+			if is_joy_b_cancel:
 				return
+			print("UI: Cancel input caught -> Canceling active control remapping.")
+			options_router.cancel_controls_remapping()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
 
 		if is_instance_valid(settings_search):
 			if (
@@ -548,7 +618,13 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
-		if options_menu_container.visible or save_load_panel.visible:
+		var is_options_visible: bool = (
+			is_instance_valid(options_menu_container) and options_menu_container.visible
+		)
+		var is_save_load_visible: bool = (
+			is_instance_valid(save_load_panel) and save_load_panel.visible
+		)
+		if is_options_visible or is_save_load_visible:
 			print("UI: Cancel input caught -> Returning to main view.")
 			_return_to_main_buttons()
 			get_viewport().set_input_as_handled()

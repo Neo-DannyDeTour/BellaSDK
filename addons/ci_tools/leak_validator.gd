@@ -43,6 +43,7 @@ const MAX_THREADED_DRAIN_FRAMES: int = 600
 const THREADED_LOAD_PATH_PROPERTIES: Array[StringName] = [
 	&"level_scene_path",
 	&"_selected_frames_path",
+	&"_threaded_menu_load_path",
 ]
 
 ## Metric keys evaluated on every scene lifecycle.

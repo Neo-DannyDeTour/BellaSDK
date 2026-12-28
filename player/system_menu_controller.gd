@@ -92,6 +92,9 @@ var _in_game_console: CanvasLayer = null
 ## Tracks whether sprint is actively held in noclip mode.
 var _is_noclip_sprinting: bool = false
 
+## Scene path currently being preloaded on a background worker thread.
+var _threaded_menu_load_path: String = ""
+
 
 ## Lifecycle initialization connecting debug events and fullbright resources.
 func _ready() -> void:
@@ -106,9 +109,20 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.noclip_ui_button_pressed, toggle_noclip)
 	Utilities.safe_connect(Events.fullbright_toggled, _on_fullbright_toggled)
 
+	if not is_instance_valid(menu_scene):
+		_start_threaded_menu_preload()
+
 
 ## Disconnects global [Events] listeners when leaving the scene tree.
 func _exit_tree() -> void:
+	if not _threaded_menu_load_path.is_empty():
+		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
+			_threaded_menu_load_path
+		)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var drained: Resource = ResourceLoader.load_threaded_get(_threaded_menu_load_path)
+			drained = null
+			_threaded_menu_load_path = ""
 	if not is_instance_valid(Events):
 		return
 	if Events.debug_menu_toggled.is_connected(_on_debug_menu_toggled):
@@ -119,6 +133,15 @@ func _exit_tree() -> void:
 		Events.noclip_ui_button_pressed.disconnect(toggle_noclip)
 	if Events.fullbright_toggled.is_connected(_on_fullbright_toggled):
 		Events.fullbright_toggled.disconnect(_on_fullbright_toggled)
+
+
+## Starts a background worker-thread load of the default pause menu scene.
+func _start_threaded_menu_preload() -> void:
+	if not _threaded_menu_load_path.is_empty():
+		return
+	var err: Error = ResourceLoader.load_threaded_request(DEFAULT_MENU_SCENE_PATH, "PackedScene")
+	if err == OK:
+		_threaded_menu_load_path = DEFAULT_MENU_SCENE_PATH
 
 
 ## Locates and caches the developer console reference in the root tree.
@@ -137,7 +160,20 @@ func _setup_menu() -> void:
 
 	print("SystemMenuController: Lazily setting up system menu scene.")
 	if not is_instance_valid(menu_scene):
-		menu_scene = ResourceLoader.load(DEFAULT_MENU_SCENE_PATH) as PackedScene
+		if not _threaded_menu_load_path.is_empty():
+			var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
+				_threaded_menu_load_path
+			)
+			if (
+				status == ResourceLoader.THREAD_LOAD_LOADED
+				or status == ResourceLoader.THREAD_LOAD_IN_PROGRESS
+			):
+				menu_scene = (
+					ResourceLoader.load_threaded_get(_threaded_menu_load_path) as PackedScene
+				)
+			_threaded_menu_load_path = ""
+		if not is_instance_valid(menu_scene):
+			menu_scene = ResourceLoader.load(DEFAULT_MENU_SCENE_PATH) as PackedScene
 		if not is_instance_valid(menu_scene):
 			push_error(
 				"SystemMenuController: Failed to load menu_scene from " + DEFAULT_MENU_SCENE_PATH

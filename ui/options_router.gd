@@ -5,6 +5,42 @@ extends Control
 ## Emitted when the player clicks the master back button to exit the options menu.
 signal back_requested
 
+## Emitted when a category settings panel is lazily instantiated or adopted.
+signal panel_instantiated(panel: Panel)
+
+## Scene path for the video settings panel loaded on demand.
+const VIDEO_PANEL_SCENE_PATH: String = "res://ui/video_options_panel.tscn"
+
+## Scene path for the audio settings panel loaded on demand.
+const AUDIO_PANEL_SCENE_PATH: String = "res://ui/audio_panel.tscn"
+
+## Scene path for the gameplay settings panel loaded on demand.
+const GAMEPLAY_PANEL_SCENE_PATH: String = "res://ui/GameplayPanel.tscn"
+
+## Scene path for the controls settings panel loaded on demand.
+const CONTROLS_PANEL_SCENE_PATH: String = "res://ui/controls_panel.tscn"
+
+## Scene path for the accessibility settings panel loaded on demand.
+const ACCESSIBILITY_PANEL_SCENE_PATH: String = "res://ui/accessibility_panel.tscn"
+
+## Ordered scene paths for the five category settings panels.
+const PANEL_SCENE_PATHS: Array[String] = [
+	VIDEO_PANEL_SCENE_PATH,
+	AUDIO_PANEL_SCENE_PATH,
+	GAMEPLAY_PANEL_SCENE_PATH,
+	CONTROLS_PANEL_SCENE_PATH,
+	ACCESSIBILITY_PANEL_SCENE_PATH,
+]
+
+## Ordered unique node names used when adopting pre-existing mock panels.
+const PANEL_UNIQUE_NAMES: Array[String] = [
+	"%VideoOptionsPanel",
+	"%AudioPanel",
+	"%GameplayPanel",
+	"%ControlsPanel",
+	"%AccessibilityPanel",
+]
+
 ## Visual layer bitmask assigned to diorama preview geometry (3D Render Layer 11).
 const PREVIEW_LAYER_MASK: int = 1 << 10
 
@@ -47,20 +83,58 @@ var _all_diorama_cameras: Array[Camera3D] = []
 ## Cached runtime instance of the diorama 3D level.
 var _instantiated_diorama: Node3D = null
 
-## Reference to the video settings panel.
-@onready var video_panel: Panel = %VideoOptionsPanel
+## Backing reference to the video settings panel.
+var _video_panel: Panel = null
 
-## Reference to the audio settings panel.
-@onready var audio_panel: Panel = %AudioPanel
+## Backing reference to the audio settings panel.
+var _audio_panel: Panel = null
 
-## Reference to the gameplay settings panel.
-@onready var gameplay_panel: Panel = %GameplayPanel
+## Backing reference to the gameplay settings panel.
+var _gameplay_panel: Panel = null
 
-## Reference to the controls settings panel.
-@onready var controls_panel: Panel = %ControlsPanel
+## Backing reference to the controls settings panel.
+var _controls_panel: Panel = null
 
-## Reference to the accessibility settings panel.
-@onready var accessibility_panel: Panel = %AccessibilityPanel
+## Backing reference to the accessibility settings panel.
+var _accessibility_panel: Panel = null
+
+## Reference to the video settings panel, lazily instantiated on first access.
+var video_panel: Panel:
+	get:
+		return _ensure_panel(0)
+	set(value):
+		_video_panel = value
+
+## Reference to the audio settings panel, lazily instantiated on first access.
+var audio_panel: Panel:
+	get:
+		return _ensure_panel(1)
+	set(value):
+		_audio_panel = value
+
+## Reference to the gameplay settings panel, lazily instantiated on first access.
+var gameplay_panel: Panel:
+	get:
+		return _ensure_panel(2)
+	set(value):
+		_gameplay_panel = value
+
+## Reference to the controls settings panel, lazily instantiated on first access.
+var controls_panel: Panel:
+	get:
+		return _ensure_panel(3)
+	set(value):
+		_controls_panel = value
+
+## Reference to the accessibility settings panel, lazily instantiated on first access.
+var accessibility_panel: Panel:
+	get:
+		return _ensure_panel(4)
+	set(value):
+		_accessibility_panel = value
+
+## Container hosting lazily instantiated category settings panels.
+@onready var settings_area: Control = get_node_or_null("%SettingsArea") as Control
 
 ## Category tab button for video settings.
 @onready var video_button: Button = %VideoButton
@@ -123,14 +197,10 @@ var _active_display_batch_changes: Dictionary = {}
 var _active_display_revert_seconds: int = 0
 
 ## TextureRect displaying the live diorama inside the video settings panel.
-@onready var video_display: TextureRect = (
-	video_panel.find_child("VideoDioramaDisplay", true, false) as TextureRect
-)
+var video_display: TextureRect = null
 
 ## TextureRect displaying the live diorama inside the accessibility settings panel.
-@onready var access_display: TextureRect = (
-	accessibility_panel.find_child("AccessDioramaDisplay", true, false) as TextureRect
-)
+var access_display: TextureRect = null
 
 ## Isolated SubViewport hosting the 3D settings diorama.
 @onready
@@ -144,6 +214,7 @@ func _ready() -> void:
 	set_physics_process(false)
 
 	_isolate_viewport_scenario()
+	_adopt_existing_panels()
 	_connect_tab_buttons()
 	_bind_nested_tab_containers()
 
@@ -164,10 +235,10 @@ func _ready() -> void:
 
 	visibility_changed.connect(_on_visibility_changed)
 	resized.connect(_fit_header_tab_typography)
-	_current_panel = video_panel
+	_current_panel = _video_panel
 	_update_reset_button_visibility()
 	_update_display_action_buttons()
-	_route_diorama_view(video_panel)
+	_route_diorama_view(_current_panel)
 	_evaluate_diorama_state()
 	_fit_header_tab_typography.call_deferred()
 
@@ -199,7 +270,138 @@ func _exit_tree() -> void:
 		GraphicsManager.display_transaction_reverted.disconnect(_on_display_transaction_reverted)
 
 
-## Returns all options category panels as a typed array.
+## Adopts any pre-existing mock category panels attached directly before _ready().
+func _adopt_existing_panels() -> void:
+	for tab_idx: int in range(PANEL_UNIQUE_NAMES.size()):
+		if is_instance_valid(_get_backing_panel(tab_idx)):
+			continue
+		var existing: Panel = get_node_or_null(PANEL_UNIQUE_NAMES[tab_idx]) as Panel
+		if is_instance_valid(existing):
+			_set_backing_panel(tab_idx, existing)
+			_configure_panel(tab_idx, existing, false)
+
+
+## Returns the backing panel reference for [param tab_index] without instantiating it.
+func _get_backing_panel(tab_index: int) -> Panel:
+	match tab_index:
+		0:
+			return _video_panel
+		1:
+			return _audio_panel
+		2:
+			return _gameplay_panel
+		3:
+			return _controls_panel
+		4:
+			return _accessibility_panel
+		_:
+			return null
+
+
+## Stores [param panel] into the backing field for [param tab_index].
+func _set_backing_panel(tab_index: int, panel: Panel) -> void:
+	match tab_index:
+		0:
+			_video_panel = panel
+		1:
+			_audio_panel = panel
+		2:
+			_gameplay_panel = panel
+		3:
+			_controls_panel = panel
+		4:
+			_accessibility_panel = panel
+
+
+## Returns only the category panels that have already been instantiated.
+func _get_instantiated_panels() -> Array[Panel]:
+	var result: Array[Panel] = []
+	for tab_idx: int in range(PANEL_SCENE_PATHS.size()):
+		var panel: Panel = _get_backing_panel(tab_idx)
+		if is_instance_valid(panel):
+			result.append(panel)
+	return result
+
+
+## Returns already-instantiated category panels as a typed [Control] array without loading new ones.
+func get_instantiated_panels() -> Array[Control]:
+	var result: Array[Control] = []
+	for panel: Panel in _get_instantiated_panels():
+		result.append(panel)
+	return result
+
+
+## Ensures the category panel for [param tab_index] exists, reusing injected mocks or loading
+## its scene on demand under [member settings_area].
+func _ensure_panel(tab_index: int) -> Panel:
+	if tab_index < 0 or tab_index >= PANEL_SCENE_PATHS.size():
+		return null
+
+	var cached: Panel = _get_backing_panel(tab_index)
+	if is_instance_valid(cached):
+		return cached
+
+	var existing: Panel = get_node_or_null(PANEL_UNIQUE_NAMES[tab_index]) as Panel
+	if is_instance_valid(existing):
+		_set_backing_panel(tab_index, existing)
+		_configure_panel(tab_index, existing, true)
+		return existing
+
+	if not is_inside_tree():
+		return null
+
+	var scene_path: String = PANEL_SCENE_PATHS[tab_index]
+	var packed: PackedScene = ResourceLoader.load(scene_path) as PackedScene
+	if not is_instance_valid(packed):
+		push_error("OptionsRouter: Failed to load options panel scene at " + scene_path)
+		return null
+
+	var raw_node: Node = packed.instantiate()
+	var panel: Panel = raw_node as Panel
+	if not is_instance_valid(panel):
+		push_error("OptionsRouter: Options panel scene root is not a Panel at " + scene_path)
+		if is_instance_valid(raw_node):
+			raw_node.queue_free()
+		return null
+
+	panel.visible = false
+	var host: Node = settings_area if is_instance_valid(settings_area) else self
+	host.add_child(panel)
+	_set_backing_panel(tab_index, panel)
+	_configure_panel(tab_index, panel, true)
+	return panel
+
+
+## Binds nested tabs, staged display signals, and diorama displays for a panel.
+func _configure_panel(tab_index: int, panel: Panel, emit_signal: bool) -> void:
+	_bind_panel_nested_tab_containers(panel)
+	_connect_panel_staged_display_signal(panel)
+	if tab_index == 0:
+		video_display = panel.find_child("VideoDioramaDisplay", true, false) as TextureRect
+		if is_instance_valid(_instantiated_diorama):
+			_bind_diorama_textures()
+	elif tab_index == 4:
+		access_display = panel.find_child("AccessDioramaDisplay", true, false) as TextureRect
+		if is_instance_valid(_instantiated_diorama):
+			_bind_diorama_textures()
+	if emit_signal:
+		panel_instantiated.emit(panel)
+
+
+## Returns true if the controls panel is instantiated and actively awaiting a remap binding.
+func is_controls_remapping() -> bool:
+	if is_instance_valid(_controls_panel) and _controls_panel is ControlsPanel:
+		return (_controls_panel as ControlsPanel).is_remapping
+	return false
+
+
+## Cancels active control remapping when the controls panel has been instantiated.
+func cancel_controls_remapping() -> void:
+	if is_instance_valid(_controls_panel) and _controls_panel is ControlsPanel:
+		(_controls_panel as ControlsPanel).cancel_remapping()
+
+
+## Returns all options category panels as a typed array, lazily instantiating when in-tree.
 func get_all_panels() -> Array[Control]:
 	return [
 		video_panel,
@@ -218,12 +420,8 @@ func close_active_dialog() -> bool:
 		if display_revert_dialog.visible:
 			display_revert_dialog.hide()
 		return true
-	for panel: Control in get_all_panels():
-		if (
-			is_instance_valid(panel)
-			and panel.has_method(&"close_active_dialog")
-			and bool(panel.call(&"close_active_dialog"))
-		):
+	for panel: Panel in _get_instantiated_panels():
+		if panel.has_method(&"close_active_dialog") and bool(panel.call(&"close_active_dialog")):
 			return true
 	return false
 
@@ -241,17 +439,15 @@ func get_all_tab_buttons() -> Array[Button]:
 
 ## Selects a category tab by its zero-based index.
 func select_tab_by_index(index: int) -> void:
-	var panels: Array[Control] = get_all_panels()
-	if index >= 0 and index < panels.size():
-		_on_tab_pressed(panels[index] as Panel)
+	var panel: Panel = _ensure_panel(index)
+	if is_instance_valid(panel):
+		_on_tab_pressed(panel)
 
 
 ## Switches to [param tab_idx] without overwriting focus, then reveals and focuses [param target].
 func focus_setting_target(tab_idx: int, target: Control) -> void:
-	var panels: Array[Control] = get_all_panels()
-	var active_panel: Panel = null
-	if tab_idx >= 0 and tab_idx < panels.size():
-		active_panel = panels[tab_idx] as Panel
+	var active_panel: Panel = _ensure_panel(tab_idx)
+	if is_instance_valid(active_panel):
 		_switch_to_panel(active_panel, false)
 
 	if is_instance_valid(UIFocusManager):
@@ -263,19 +459,22 @@ func focus_setting_target(tab_idx: int, target: Control) -> void:
 		target.grab_focus()
 
 
-## Registers all nested [TabContainer] nodes across options panels for sub-tab focus routing.
+## Registers all nested [TabContainer] nodes across already-instantiated options panels.
 func _bind_nested_tab_containers() -> void:
-	if not is_instance_valid(UIFocusManager):
+	for panel: Panel in _get_instantiated_panels():
+		_bind_panel_nested_tab_containers(panel)
+
+
+## Registers all nested [TabContainer] nodes inside [param panel] for sub-tab focus routing.
+func _bind_panel_nested_tab_containers(panel: Control) -> void:
+	if not is_instance_valid(UIFocusManager) or not is_instance_valid(panel):
 		return
-	for panel: Control in get_all_panels():
-		if not is_instance_valid(panel):
-			continue
-		if panel is TabContainer:
-			UIFocusManager.bind_tab_container_focus(panel as TabContainer)
-		var nested_tabs: Array[Node] = panel.find_children("*", "TabContainer", true, false)
-		for tab_node: Node in nested_tabs:
-			if tab_node is TabContainer:
-				UIFocusManager.bind_tab_container_focus(tab_node as TabContainer)
+	if panel is TabContainer:
+		UIFocusManager.bind_tab_container_focus(panel as TabContainer)
+	var nested_tabs: Array[Node] = panel.find_children("*", "TabContainer", true, false)
+	for tab_node: Node in nested_tabs:
+		if tab_node is TabContainer:
+			UIFocusManager.bind_tab_container_focus(tab_node as TabContainer)
 
 
 ## Puts the diorama sandbox into dormant sleep and purges it from memory.
@@ -419,15 +618,15 @@ func _bind_diorama_textures() -> void:
 ## Connects category tab buttons using typed Callables.
 func _connect_tab_buttons() -> void:
 	if is_instance_valid(video_button):
-		video_button.pressed.connect(_on_tab_pressed.bind(video_panel))
+		video_button.pressed.connect(select_tab_by_index.bind(0))
 	if is_instance_valid(audio_button):
-		audio_button.pressed.connect(_on_tab_pressed.bind(audio_panel))
+		audio_button.pressed.connect(select_tab_by_index.bind(1))
 	if is_instance_valid(gameplay_button):
-		gameplay_button.pressed.connect(_on_tab_pressed.bind(gameplay_panel))
+		gameplay_button.pressed.connect(select_tab_by_index.bind(2))
 	if is_instance_valid(controls_button):
-		controls_button.pressed.connect(_on_tab_pressed.bind(controls_panel))
+		controls_button.pressed.connect(select_tab_by_index.bind(3))
 	if is_instance_valid(accessibility_button):
-		accessibility_button.pressed.connect(_on_tab_pressed.bind(accessibility_panel))
+		accessibility_button.pressed.connect(select_tab_by_index.bind(4))
 
 
 ## Disables physics processing on diorama props, assigns Layer 11, and caches cameras.
@@ -476,8 +675,8 @@ func _on_visibility_changed() -> void:
 		return
 	if not is_visible_in_tree():
 		_cleanup_pending_display_edits()
-		if is_instance_valid(controls_panel) and controls_panel.has_method(&"cancel_remapping"):
-			controls_panel.call(&"cancel_remapping", false)
+		if is_instance_valid(_controls_panel) and _controls_panel.has_method(&"cancel_remapping"):
+			_controls_panel.call(&"cancel_remapping", false)
 	_evaluate_diorama_state()
 	if is_visible_in_tree() and is_instance_valid(_current_panel):
 		_update_display_action_buttons()
@@ -500,19 +699,17 @@ func _switch_to_panel(active_panel: Panel, focus_first: bool = true) -> void:
 	if active_panel != _current_panel:
 		_cleanup_pending_display_edits()
 	if (
-		active_panel != controls_panel
-		and is_instance_valid(controls_panel)
-		and controls_panel.has_method(&"cancel_remapping")
+		active_panel != _controls_panel
+		and is_instance_valid(_controls_panel)
+		and _controls_panel.has_method(&"cancel_remapping")
 	):
-		controls_panel.call(&"cancel_remapping", false)
+		_controls_panel.call(&"cancel_remapping", false)
 	print("OptionsRouter: Switching to category tab -> ", active_panel.name)
 	_current_panel = active_panel
 
-	video_panel.visible = (active_panel == video_panel)
-	audio_panel.visible = (active_panel == audio_panel)
-	gameplay_panel.visible = (active_panel == gameplay_panel)
-	controls_panel.visible = (active_panel == controls_panel)
-	accessibility_panel.visible = (active_panel == accessibility_panel)
+	for panel: Panel in _get_instantiated_panels():
+		panel.visible = (panel == active_panel)
+	active_panel.visible = true
 
 	_update_reset_button_visibility()
 	_update_display_action_buttons()
@@ -526,16 +723,19 @@ func _switch_to_panel(active_panel: Panel, focus_first: bool = true) -> void:
 func _update_reset_button_visibility() -> void:
 	if is_instance_valid(reset_defaults_button):
 		reset_defaults_button.visible = (
-			_current_panel == video_panel
-			or _current_panel == controls_panel
-			or _current_panel == accessibility_panel
+			is_instance_valid(_current_panel)
+			and (
+				_current_panel == _video_panel
+				or _current_panel == _controls_panel
+				or _current_panel == _accessibility_panel
+			)
 		)
 
 
 ## Routes the active diorama camera and vision assist meshes for the current tab.
 func _route_diorama_view(active_panel: Panel) -> void:
-	var is_video: bool = active_panel == video_panel
-	var is_access: bool = active_panel == accessibility_panel
+	var is_video: bool = is_instance_valid(active_panel) and active_panel == _video_panel
+	var is_access: bool = is_instance_valid(active_panel) and active_panel == _accessibility_panel
 
 	for mesh: MeshInstance3D in _vision_meshes:
 		if is_instance_valid(mesh):
@@ -545,10 +745,10 @@ func _route_diorama_view(active_panel: Panel) -> void:
 		_activate_graphics_camera()
 	elif is_access:
 		if (
-			is_instance_valid(accessibility_panel)
-			and accessibility_panel.has_method(&"_setup_diorama_cameras")
+			is_instance_valid(_accessibility_panel)
+			and _accessibility_panel.has_method(&"_setup_diorama_cameras")
 		):
-			accessibility_panel.call(&"_setup_diorama_cameras")
+			_accessibility_panel.call(&"_setup_diorama_cameras")
 	else:
 		_deactivate_all_diorama_cameras()
 
@@ -559,7 +759,8 @@ func _evaluate_diorama_state() -> void:
 		return
 
 	var is_preview_tab: bool = (
-		_current_panel == video_panel or _current_panel == accessibility_panel
+		is_instance_valid(_current_panel)
+		and (_current_panel == _video_panel or _current_panel == _accessibility_panel)
 	)
 	var diorama_ready: bool = is_diorama_available()
 	var should_render: bool = is_visible_in_tree() and is_preview_tab and diorama_ready
@@ -654,15 +855,18 @@ func _configure_display_revert_dialog() -> void:
 		display_revert_progress_bar.add_theme_stylebox_override("background", bg_style)
 
 
-## Connects staged display signals from Video and Accessibility panels and [GraphicsManager].
+## Connects staged_display_changed on [param panel] once if the signal exists.
+func _connect_panel_staged_display_signal(panel: Control) -> void:
+	if is_instance_valid(panel) and panel.has_signal(&"staged_display_changed"):
+		var sig: Signal = Signal(panel, &"staged_display_changed")
+		if not sig.is_connected(_on_staged_display_changed):
+			sig.connect(_on_staged_display_changed)
+
+
+## Connects staged display signals from instantiated display panels and [GraphicsManager].
 func _connect_staged_display_signals() -> void:
-	if is_instance_valid(video_panel) and video_panel.has_signal(&"staged_display_changed"):
-		Signal(video_panel, &"staged_display_changed").connect(_on_staged_display_changed)
-	if (
-		is_instance_valid(accessibility_panel)
-		and accessibility_panel.has_signal(&"staged_display_changed")
-	):
-		Signal(accessibility_panel, &"staged_display_changed").connect(_on_staged_display_changed)
+	_connect_panel_staged_display_signal(_video_panel)
+	_connect_panel_staged_display_signal(_accessibility_panel)
 
 	if is_instance_valid(GraphicsManager):
 		if not GraphicsManager.display_revert_started.is_connected(_on_display_revert_started):
@@ -682,14 +886,14 @@ func _connect_staged_display_signals() -> void:
 ## Returns true if either Video or Accessibility panels currently hold staged display edits.
 func has_staged_display_changes() -> bool:
 	var video_dirty: bool = (
-		is_instance_valid(video_panel)
-		and video_panel.has_method(&"has_staged_display_changes")
-		and bool(video_panel.call(&"has_staged_display_changes"))
+		is_instance_valid(_video_panel)
+		and _video_panel.has_method(&"has_staged_display_changes")
+		and bool(_video_panel.call(&"has_staged_display_changes"))
 	)
 	var access_dirty: bool = (
-		is_instance_valid(accessibility_panel)
-		and accessibility_panel.has_method(&"has_staged_display_changes")
-		and bool(accessibility_panel.call(&"has_staged_display_changes"))
+		is_instance_valid(_accessibility_panel)
+		and _accessibility_panel.has_method(&"has_staged_display_changes")
+		and bool(_accessibility_panel.call(&"has_staged_display_changes"))
 	)
 	return video_dirty or access_dirty
 
@@ -697,15 +901,15 @@ func has_staged_display_changes() -> bool:
 ## Collects merged staged display changes from Video and Accessibility panels.
 func collect_staged_display_changes() -> Dictionary:
 	var merged: Dictionary = {}
-	if is_instance_valid(video_panel) and video_panel.has_method(&"get_staged_display_changes"):
-		var video_changes: Variant = video_panel.call(&"get_staged_display_changes")
+	if is_instance_valid(_video_panel) and _video_panel.has_method(&"get_staged_display_changes"):
+		var video_changes: Variant = _video_panel.call(&"get_staged_display_changes")
 		if video_changes is Dictionary:
 			merged.merge(video_changes as Dictionary, true)
 	if (
-		is_instance_valid(accessibility_panel)
-		and accessibility_panel.has_method(&"get_staged_display_changes")
+		is_instance_valid(_accessibility_panel)
+		and _accessibility_panel.has_method(&"get_staged_display_changes")
 	):
-		var access_changes: Variant = accessibility_panel.call(&"get_staged_display_changes")
+		var access_changes: Variant = _accessibility_panel.call(&"get_staged_display_changes")
 		if access_changes is Dictionary:
 			merged.merge(access_changes as Dictionary, true)
 	return merged
@@ -715,7 +919,8 @@ func collect_staged_display_changes() -> Dictionary:
 func _update_display_action_buttons() -> void:
 	var has_staged: bool = has_staged_display_changes()
 	var on_display_tab: bool = (
-		_current_panel == video_panel or _current_panel == accessibility_panel
+		is_instance_valid(_current_panel)
+		and (_current_panel == _video_panel or _current_panel == _accessibility_panel)
 	)
 	var show_actions: bool = on_display_tab or has_staged
 
@@ -758,13 +963,16 @@ func _cleanup_pending_display_edits() -> void:
 
 ## Discards staged changes across both Video and Accessibility panels.
 func _discard_all_staged_changes() -> void:
-	if is_instance_valid(video_panel) and video_panel.has_method(&"discard_staged_display_changes"):
-		video_panel.call(&"discard_staged_display_changes")
 	if (
-		is_instance_valid(accessibility_panel)
-		and accessibility_panel.has_method(&"discard_staged_display_changes")
+		is_instance_valid(_video_panel)
+		and _video_panel.has_method(&"discard_staged_display_changes")
 	):
-		accessibility_panel.call(&"discard_staged_display_changes")
+		_video_panel.call(&"discard_staged_display_changes")
+	if (
+		is_instance_valid(_accessibility_panel)
+		and _accessibility_panel.has_method(&"discard_staged_display_changes")
+	):
+		_accessibility_panel.call(&"discard_staged_display_changes")
 	_update_display_action_buttons()
 
 
@@ -815,13 +1023,13 @@ func _on_display_transaction_reverted() -> void:
 
 ## Reloads display and UI-scale widgets from active [GraphicsManager] state.
 func _reload_display_sections() -> void:
-	if is_instance_valid(video_panel) and video_panel.has_method(&"reload_display_section"):
-		video_panel.call(&"reload_display_section")
+	if is_instance_valid(_video_panel) and _video_panel.has_method(&"reload_display_section"):
+		_video_panel.call(&"reload_display_section")
 	if (
-		is_instance_valid(accessibility_panel)
-		and accessibility_panel.has_method(&"reload_display_ui_section")
+		is_instance_valid(_accessibility_panel)
+		and _accessibility_panel.has_method(&"reload_display_ui_section")
 	):
-		accessibility_panel.call(&"reload_display_ui_section")
+		_accessibility_panel.call(&"reload_display_ui_section")
 
 
 ## Refreshes [member display_revert_dialog] title, buttons, summary, and countdown on locale change.
