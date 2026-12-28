@@ -56,9 +56,12 @@ Build and play your first interactive level in **BellaSDK** using **Molotok** br
      - **Nodraw** (`prefabs/materials/tools/tool_nodraw.tres`) — solid collision, hidden at runtime.
      - **Shadow Blocker** (`prefabs/materials/tools/tool_shadow_blocker.tres`) — casts shadows at runtime, non-solid.
      - **Player Clip** (`prefabs/materials/tools/tool_player_clip.tres`) — blocks player movement on physics layer 1, hidden at runtime.
-5. **Switch to Hammer 4-Viewport mode** from the Molotok dock toolbar whenever you want synchronized Perspective + Top/Front/Side orthographic views (`RMB Drag` pans 1:1 in orthographic viewports; `Esc` or a short `RMB` click cancels the active tool).
+5. **Build on angled surfaces with the shifted work plane**:
+   - Click **Pick Work Plane** at the bottom of the left tool rail (or press `Shift+Q`), then click any sloped roof, ramp, or angled brush face (or press `Enter` while hovering it) to align the snapping grid to that face. Press `Esc`, short-click `RMB`, or click **Cancel** in the contextual dock bar to abort and restore your previous tool.
+   - While active, the persistent **Plane: Shifted** badge stays highlighted next to the grid controls in the Molotok dock. Click **Reset Plane** (or press `Alt+Shift+Q`) to return to the default World Grid.
+6. **Switch to Hammer 4-Viewport mode** from the Molotok dock toolbar whenever you want synchronized Perspective + Top/Front/Side orthographic views (`RMB Drag` pans 1:1 in orthographic viewports; `Esc` or a short `RMB` click cancels the active tool).
 
-See the [Molotok Shortcut Reference](molotok_shortcuts.md) for all 23 default keybindings and instructions for rebinding keys.
+See the [Molotok Shortcut Reference](molotok_shortcuts.md) for all 25 default keybindings and instructions for rebinding keys.
 
 ---
 

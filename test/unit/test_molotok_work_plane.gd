@@ -428,6 +428,183 @@ func test_placer_and_pipe_tool_work_plane_snapping() -> void:
 	root.free()
 
 
+## Verifies Pick Work Plane rail button highlight, live tooltip rebind, and toggle signal.
+func test_tool_rail_pick_work_plane_button_highlight_and_tooltip() -> void:
+	var rail: MolotokToolRail = MolotokToolRail.new()
+	add_child(rail)
+
+	var pick_mode: int = int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
+	assert_has(
+		rail._buttons_by_mode,
+		pick_mode,
+		"MolotokToolRail must include a Pick Work Plane button.",
+	)
+	var pick_btn: Button = rail._buttons_by_mode[pick_mode]
+	assert_not_null(pick_btn, "Pick Work Plane button should be instantiated.")
+	assert_true(pick_btn.toggle_mode, "Pick Work Plane button must be a toggle button.")
+	assert_eq(
+		pick_btn.icon,
+		MolotokToolRail.ICON_WORK_PLANE,
+		"Pick Work Plane button must use work_plane.svg icon.",
+	)
+
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+	rail.update_shortcut_tooltips(shortcuts)
+	assert_eq(
+		pick_btn.tooltip_text,
+		"Pick Work Plane (Shift+Q)",
+		"Initial tooltip should include default Shift+Q binding.",
+	)
+
+	shortcuts.set_binding(&"pick_work_plane", int(KEY_E), false, true, false)
+	rail.update_shortcut_tooltips(shortcuts)
+	assert_eq(
+		pick_btn.tooltip_text,
+		"Pick Work Plane (Shift+E)",
+		"Rebinding pick_work_plane must immediately update the rail button tooltip.",
+	)
+
+	rail.set_active_mode(pick_mode)
+	assert_true(pick_btn.button_pressed, "PICK_WORK_PLANE mode must press the rail button.")
+	assert_eq(
+		pick_btn.modulate,
+		MolotokToolRail.ACTIVE_MODULATE,
+		"PICK_WORK_PLANE mode must highlight the rail button.",
+	)
+
+	rail.set_active_mode(int(MolotokBrushTool.ToolMode.WALL))
+	assert_false(pick_btn.button_pressed, "Switching mode must unpress Pick Work Plane button.")
+	assert_eq(
+		pick_btn.modulate,
+		MolotokToolRail.IDLE_MODULATE,
+		"Switching mode must restore idle tint on Pick Work Plane button.",
+	)
+
+	var pick_requests: Array[int] = [0]
+	var tool_modes: Array[int] = []
+	rail.pick_work_plane_requested.connect(func() -> void: pick_requests[0] += 1)
+	rail.tool_selected.connect(func(mode: int) -> void: tool_modes.append(mode))
+	pick_btn.button_pressed = true
+	assert_eq(
+		pick_requests[0],
+		1,
+		"Clicking Pick Work Plane rail button must emit pick_work_plane_requested.",
+	)
+	assert_true(
+		tool_modes.is_empty(),
+		"Clicking Pick Work Plane rail button should not emit generic tool_selected.",
+	)
+
+	remove_child(rail)
+	rail.free()
+
+
+## Verifies dock persistent Work Plane badge survives list refreshes, Reset/Cancel UI, and tooltips.
+func test_dock_work_plane_badge_reset_hint_and_tooltip() -> void:
+	var dock: MolotokDock = MolotokDock.new()
+	dock.visible = false
+	add_child(dock)
+
+	assert_not_null(dock._work_plane_badge, "Dock must create persistent Work Plane badge.")
+	assert_not_null(dock._reset_work_plane_btn, "Dock must create Reset Plane button.")
+	assert_eq(dock._work_plane_badge.text, "Plane: World", "Default badge must show Plane: World.")
+	assert_eq(
+		dock._work_plane_badge.modulate,
+		MolotokDock.WORK_PLANE_WORLD_MODULATE,
+		"Default badge must use dimmed World tint.",
+	)
+	assert_true(
+		dock._reset_work_plane_btn.disabled,
+		"Reset Plane button must be disabled when on World Grid.",
+	)
+
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+	dock.update_shortcut_tooltips(shortcuts)
+	assert_eq(
+		dock._reset_work_plane_btn.tooltip_text,
+		"Reset Work Plane to World Grid (Shift+Alt+Q)",
+		"Reset Plane tooltip must include default reset_work_plane binding.",
+	)
+	shortcuts.set_binding(&"reset_work_plane", int(KEY_R), false, true, true)
+	dock.update_shortcut_tooltips(shortcuts)
+	assert_eq(
+		dock._reset_work_plane_btn.tooltip_text,
+		"Reset Work Plane to World Grid (Shift+Alt+R)",
+		"Rebinding reset_work_plane must immediately update Reset Plane tooltip.",
+	)
+
+	dock.set_brush_mode_ui(int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE))
+	assert_true(
+		dock._tool_options_bar.visible,
+		"Contextual tool options bar must be visible during PICK_WORK_PLANE.",
+	)
+	assert_true(
+		dock._work_plane_opts_box.visible,
+		"Contextual Pick Work Plane hint row must be visible during PICK_WORK_PLANE.",
+	)
+
+	var cancel_clicks: Array[int] = [0]
+	dock.cancel_work_plane_pick_requested.connect(func() -> void: cancel_clicks[0] += 1)
+	dock._cancel_work_plane_btn.pressed.emit()
+	assert_eq(cancel_clicks[0], 1, "Cancel button must emit cancel_work_plane_pick_requested.")
+
+	dock.set_brush_mode_ui(int(MolotokBrushTool.ToolMode.NONE))
+	assert_false(
+		dock._work_plane_opts_box.visible,
+		"Pick Work Plane hint row must hide when leaving PICK_WORK_PLANE mode.",
+	)
+
+	var shifted_wp: Transform3D = Transform3D(
+		Basis(Vector3.UP, deg_to_rad(30.0)) * Basis(Vector3.RIGHT, deg_to_rad(20.0)),
+		Vector3(1.0, 2.0, -3.0),
+	)
+	dock.set_work_plane_ui(shifted_wp)
+	assert_eq(
+		dock._work_plane_badge.text,
+		"Plane: Shifted",
+		"Shifted work plane must update badge to Plane: Shifted.",
+	)
+	assert_eq(
+		dock._work_plane_badge.modulate,
+		MolotokDock.WORK_PLANE_SHIFTED_MODULATE,
+		"Shifted work plane must highlight the dock badge.",
+	)
+	assert_false(
+		dock._reset_work_plane_btn.disabled,
+		"Shifted work plane must enable Reset Plane button.",
+	)
+
+	dock._populate_asset_list()
+	assert_eq(
+		dock._work_plane_badge.text,
+		"Plane: Shifted",
+		"Filtering/populating asset list must not overwrite the persistent Work Plane badge.",
+	)
+	assert_false(
+		dock._reset_work_plane_btn.disabled,
+		"Filtering/populating asset list must keep Reset Plane button enabled.",
+	)
+
+	var reset_clicks: Array[int] = [0]
+	dock.reset_work_plane_requested.connect(func() -> void: reset_clicks[0] += 1)
+	dock._reset_work_plane_btn.pressed.emit()
+	assert_eq(reset_clicks[0], 1, "Reset Plane button must emit reset_work_plane_requested.")
+
+	dock.set_work_plane_ui(Transform3D.IDENTITY)
+	assert_eq(
+		dock._work_plane_badge.text,
+		"Plane: World",
+		"Resetting to identity must restore Plane: World badge.",
+	)
+	assert_true(
+		dock._reset_work_plane_btn.disabled,
+		"Resetting to identity must disable Reset Plane button.",
+	)
+
+	remove_child(dock)
+	dock.free()
+
+
 ## Recursively collects text from all Label descendants of [param node].
 func _collect_label_texts(node: Node, out_texts: Array[String]) -> void:
 	if node is Label:
