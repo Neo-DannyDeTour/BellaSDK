@@ -93,6 +93,9 @@ var linked_player: CharacterBody3D = null
 ## Key candidates for challenge pool.
 var key_candidates: Array[String] = ["W", "A", "S", "D"]
 
+## One-shot timer restarting the puzzle after an overload lockout.
+var _overload_timer: Timer = null
+
 ## Canvas control drawing timing circles.
 @onready var circle_canvas: Control = $CircleCanvas
 
@@ -118,8 +121,11 @@ func _ready() -> void:
 	_hide_challenge_elements()
 
 
-## Disconnects global modality signal on tree exit.
+## Stops overload timers, clears lockout state, and disconnects modality signal on tree exit.
 func _exit_tree() -> void:
+	if is_instance_valid(_overload_timer):
+		_overload_timer.stop()
+	is_locked = false
 	if is_instance_valid(UIFocusManager):
 		if UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
 			UIFocusManager.input_modality_changed.disconnect(_on_input_modality_changed)
@@ -157,6 +163,10 @@ func _on_canvas_draw() -> void:
 
 ## Starts puzzle loop and resets attempt values.
 func start_puzzle() -> void:
+	if is_queued_for_deletion():
+		return
+	if is_instance_valid(_overload_timer):
+		_overload_timer.stop()
 	print("UICircleTimingKeypad: Activating minigame loop.")
 	is_active = true
 	is_flawless = true
@@ -172,6 +182,8 @@ func start_puzzle() -> void:
 ## Stops puzzle loop and clears visual prompts.
 func stop_puzzle() -> void:
 	print("UICircleTimingKeypad: Deactivating minigame loop.")
+	if is_instance_valid(_overload_timer):
+		_overload_timer.stop()
 	is_active = false
 	set_process(false)
 	_hide_challenge_elements()
@@ -286,11 +298,13 @@ func _complete_puzzle() -> void:
 				health_comp.heal(perfect_heal_amount)
 			elif linked_player.has_method(&"heal"):
 				linked_player.call(&"heal", perfect_heal_amount)
-		status_label.text = "PERFECT OVERRIDE! (+%d HP)" % perfect_heal_amount
-		status_label.add_theme_color_override("font_color", Color.CYAN)
+		if is_instance_valid(status_label):
+			status_label.text = "PERFECT OVERRIDE! (+%d HP)" % perfect_heal_amount
+			status_label.add_theme_color_override("font_color", Color.CYAN)
 	else:
-		status_label.text = "SYSTEM OVERRIDE ACCEPTED"
-		status_label.add_theme_color_override("font_color", Color.SPRING_GREEN)
+		if is_instance_valid(status_label):
+			status_label.text = "SYSTEM OVERRIDE ACCEPTED"
+			status_label.add_theme_color_override("font_color", Color.SPRING_GREEN)
 
 	_hide_challenge_elements()
 	if is_instance_valid(circle_canvas):
@@ -325,31 +339,57 @@ func _handle_failure() -> void:
 				linked_player.call(&"take_damage", fail_damage)
 
 		puzzle_failed.emit(fail_damage)
-		get_tree().create_timer(1.6).timeout.connect(start_puzzle)
+		if is_inside_tree() and not is_queued_for_deletion():
+			var timer: Timer = _ensure_overload_timer()
+			timer.start(1.6)
 	else:
 		cycle_timer = 0.0
 		_update_status_ui()
 		_pick_random_challenge()
 
 
+## Lazily creates and attaches the one-shot child [Timer] governing overload recovery.
+func _ensure_overload_timer() -> Timer:
+	if not is_instance_valid(_overload_timer):
+		_overload_timer = Timer.new()
+		_overload_timer.name = "OverloadTimer"
+		_overload_timer.one_shot = true
+		_overload_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_overload_timer)
+		Utilities.safe_connect(_overload_timer.timeout, _on_overload_timer_timeout)
+	return _overload_timer
+
+
+## Restarts the puzzle when [member _overload_timer] expires while still in the scene tree.
+func _on_overload_timer_timeout() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	start_puzzle()
+
+
 ## Hides key icon and label prompts.
 func _hide_challenge_elements() -> void:
-	prompt_icon.visible = false
-	prompt_label.visible = false
+	if is_instance_valid(prompt_icon):
+		prompt_icon.visible = false
+	if is_instance_valid(prompt_label):
+		prompt_label.visible = false
 
 
 ## Updates stage and remaining attempt labels.
 func _update_status_ui() -> void:
 	var tries_text: String = "INF" if max_tries <= 0 else str(tries_remaining)
-	status_label.text = "STAGE: %d/%d  |  TRIES: %s" % [current_stage, required_stages, tries_text]
-	status_label.remove_theme_color_override("font_color")
+	if is_instance_valid(status_label):
+		status_label.text = (
+			"STAGE: %d/%d  |  TRIES: %s" % [current_stage, required_stages, tries_text]
+		)
+		status_label.remove_theme_color_override("font_color")
 	display_updated.emit()
 
 
 ## Updates status label on validation failure.
 func display_result(is_correct: bool) -> void:
 	print("UICircleTimingKeypad: Displaying validation result -> ", is_correct)
-	if not is_correct:
+	if not is_correct and is_instance_valid(status_label):
 		status_label.text = "OVERLOAD DETECTED"
 		status_label.add_theme_color_override("font_color", Color.ORANGE_RED)
 	display_updated.emit()
