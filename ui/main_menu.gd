@@ -102,10 +102,10 @@ func _ready() -> void:
 		OS.is_debug_build()
 		and is_instance_valid(tree)
 		and tree.current_scene == self
-		and DevTestbedLoader.has_debug_auto_launch_flag()
+		and AssetAvailability.has_debug_auto_launch_flag()
 	):
-		print("UI: Debug testbed CLI flag detected; routing to testbed_loader.tscn.")
-		tree.change_scene_to_file.call_deferred("res://levels/testbed_loader.tscn")
+		print("UI: Debug testbed CLI flag detected; routing to map_loader.tscn.")
+		tree.change_scene_to_file.call_deferred("res://levels/map_loader.tscn")
 		return
 
 	_disable_active_grading_volumes()
@@ -123,7 +123,7 @@ func _ready() -> void:
 
 ## Returns true when the optional full production asset archive is installed.
 func _has_full_production_assets() -> bool:
-	return DevTestbedLoader.has_full_production_assets()
+	return AssetAvailability.has_full_production_assets()
 
 
 ## Applies optional production background and metal plate textures when full assets exist,
@@ -400,22 +400,8 @@ func _on_start_game_pressed() -> void:
 	var parent: Node = get_parent()
 	if is_instance_valid(parent) and parent.has_method("toggle_pause"):
 		await prepare_for_level_transition()
-		var current_path: String = get_tree().current_scene.scene_file_path
-		if not current_path.is_empty():
-			var loading_scene: PackedScene = (
-				ResourceLoader.load(LOADING_SCREEN_SCENE_PATH) as PackedScene
-			)
-			var raw_instance: Node = (
-				loading_scene.instantiate() if is_instance_valid(loading_scene) else null
-			)
-			var loader: LoadingScreen = raw_instance as LoadingScreen
-			if is_instance_valid(loader):
-				loader.level_scene_path = current_path
-				get_tree().root.add_child(loader)
-			else:
-				if is_instance_valid(raw_instance):
-					raw_instance.queue_free()
-				get_tree().reload_current_scene()
+		if is_instance_valid(FastLevelLoader):
+			FastLevelLoader.restart_current_level()
 		else:
 			get_tree().reload_current_scene()
 
@@ -481,7 +467,7 @@ func _update_download_assets_button_visibility() -> void:
 ## Opens the optional full asset pack download page in the system web browser.
 func _on_download_assets_pressed() -> void:
 	print("UI: Player clicked Download Full Assets.")
-	_open_external_url(DevTestbedLoader.FULL_ASSETS_URL)
+	_open_external_url(AssetAvailability.FULL_ASSETS_URL)
 
 
 ## Opens [param url] in the system web browser.

@@ -189,9 +189,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if is_escape_overlay_visible():
 		dismiss_escape_overlay()
-		var viewport: Viewport = get_viewport()
-		if is_instance_valid(viewport):
-			viewport.set_input_as_handled()
+		var escape_viewport: Viewport = get_viewport()
+		if is_instance_valid(escape_viewport):
+			escape_viewport.set_input_as_handled()
 		return
 
 	if not can_trigger_escape_guard():
@@ -207,7 +207,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func can_trigger_escape_guard() -> bool:
 	if _state != TransitionState.IDLE:
 		return false
-	if LoadingScreen.is_transition_active:
+	if FastLevelLoader.is_loading() or LoadingScreen.is_transition_active:
 		return false
 	var console_layer: CanvasLayer = get_node_or_null("/root/InGameConsole") as CanvasLayer
 	if is_instance_valid(console_layer) and console_layer.visible:
@@ -343,7 +343,7 @@ func _on_escape_resume_pressed() -> void:
 
 ## Returns true when the optional full production asset archive is installed.
 func _has_full_production_assets() -> bool:
-	return DevTestbedLoader.has_full_production_assets()
+	return AssetAvailability.has_full_production_assets()
 
 
 ## Updates optional full asset pack button visibility inside the escape fallback overlay.
@@ -354,7 +354,7 @@ func _update_escape_download_button_visibility() -> void:
 
 ## Opens the optional full asset pack download URL from the escape fallback overlay.
 func _on_escape_download_assets_pressed() -> void:
-	_open_external_url(DevTestbedLoader.FULL_ASSETS_URL)
+	_open_external_url(AssetAvailability.FULL_ASSETS_URL)
 
 
 ## Opens [param url] in the system web browser.
@@ -559,7 +559,6 @@ func _finalize_scene_swap() -> void:
 		)
 		return
 
-	MaterialCache.clear_cache()
 	await get_tree().process_frame
 	print("[SceneTransition] Swapped active scene to: ", swapped_path)
 	scene_swapped.emit(swapped_path)

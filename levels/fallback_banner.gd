@@ -3,7 +3,7 @@ class_name FallbackStarterBanner
 extends CanvasLayer
 
 ## URL to the optional full project asset archive on Google Drive.
-const FULL_ASSETS_URL: String = DevTestbedLoader.FULL_ASSETS_URL
+const FULL_ASSETS_URL: String = AssetAvailability.FULL_ASSETS_URL
 
 ## CanvasLayer order placed above gameplay HUD and below MainMenu (layer 100).
 const BANNER_LAYER: int = 10

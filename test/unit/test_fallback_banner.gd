@@ -333,16 +333,16 @@ func _get_scene_banner_cancel_label(scene_path: String) -> String:
 	return ""
 
 
-## Verifies FallbackStarterBanner reuses DevTestbedLoader.FULL_ASSETS_URL as single source of truth.
+## Verifies FallbackStarterBanner reuses AssetAvailability.FULL_ASSETS_URL as single source.
 func test_shared_full_assets_url_single_source_of_truth() -> void:
 	assert_false(
-		DevTestbedLoader.FULL_ASSETS_URL.is_empty(),
-		"DevTestbedLoader.FULL_ASSETS_URL must be defined.",
+		AssetAvailability.FULL_ASSETS_URL.is_empty(),
+		"AssetAvailability.FULL_ASSETS_URL must be defined.",
 	)
 	assert_eq(
 		FallbackStarterBanner.FULL_ASSETS_URL,
-		DevTestbedLoader.FULL_ASSETS_URL,
-		"FallbackStarterBanner.FULL_ASSETS_URL must alias DevTestbedLoader.FULL_ASSETS_URL.",
+		AssetAvailability.FULL_ASSETS_URL,
+		"FallbackStarterBanner.FULL_ASSETS_URL must alias AssetAvailability.FULL_ASSETS_URL.",
 	)
 	var banner: FallbackStarterBanner = _create_banner()
 	var link_buttons: Array[Node] = banner.find_children("", "LinkButton", true, false)
@@ -351,8 +351,8 @@ func test_shared_full_assets_url_single_source_of_truth() -> void:
 		var link_btn: LinkButton = link_buttons[0] as LinkButton
 		assert_eq(
 			link_btn.uri,
-			DevTestbedLoader.FULL_ASSETS_URL,
-			"FallbackStarterBanner LinkButton must point to DevTestbedLoader.FULL_ASSETS_URL.",
+			AssetAvailability.FULL_ASSETS_URL,
+			"FallbackStarterBanner LinkButton must point to AssetAvailability.FULL_ASSETS_URL.",
 		)
 
 
@@ -367,8 +367,8 @@ func test_main_menu_download_assets_button_gating_and_action() -> void:
 	clean_menu.download_assets_button.pressed.emit()
 	assert_eq(
 		clean_menu.opened_urls,
-		[DevTestbedLoader.FULL_ASSETS_URL],
-		"Clicking DownloadAssetPack in MainMenu must open DevTestbedLoader.FULL_ASSETS_URL.",
+		[AssetAvailability.FULL_ASSETS_URL],
+		"Clicking DownloadAssetPack in MainMenu must open AssetAvailability.FULL_ASSETS_URL.",
 	)
 
 	var full_menu: MockAssetMainMenu = _create_mock_main_menu(true)
@@ -441,7 +441,7 @@ func test_sdk_starter_pause_flow_exposes_download_button_in_main_menu() -> void:
 	)
 	assert_eq(
 		pause_menu.download_assets_button.visible,
-		not DevTestbedLoader.has_full_production_assets(),
+		not AssetAvailability.has_full_production_assets(),
 		"Pause menu DownloadAssetPack visibility must match clean-clone asset status.",
 	)
 	assert_eq(
@@ -546,7 +546,7 @@ func test_fallback_blockout_two_step_escape_flow_and_overlay_download_button() -
 	)
 	assert_eq(
 		download_btn.visible,
-		not DevTestbedLoader.has_full_production_assets(),
+		not AssetAvailability.has_full_production_assets(),
 		"EscapeFallbackOverlay DownloadAssetsButton visibility must match clean-clone asset status.",
 	)
 	assert_eq(
@@ -576,8 +576,8 @@ func test_escape_overlay_download_button_gating_and_action() -> void:
 	clean_btn.pressed.emit()
 	assert_eq(
 		clean_transition.opened_urls,
-		[DevTestbedLoader.FULL_ASSETS_URL],
-		"Clicking DownloadAssetsButton must open DevTestbedLoader.FULL_ASSETS_URL.",
+		[AssetAvailability.FULL_ASSETS_URL],
+		"Clicking DownloadAssetsButton must open AssetAvailability.FULL_ASSETS_URL.",
 	)
 	clean_transition.dismiss_escape_overlay(true)
 

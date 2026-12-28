@@ -1539,6 +1539,7 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "Unlock","Unlock","Desbloquear","Разблокировать"
 "Quicksaved","Quicksaved","Guardado rápido realizado","Быстрое сохранение выполнено"
 "Loading Quicksave...","Loading Quicksave...","Cargando guardado rápido...","Загрузка быстрого сохранения..."
+"Loading...","Loading...","Cargando...","Загрузка..."
 "No quicksave found.","No quicksave found.","No se encontró ningún guardado rápido.","Быстрое сохранение не найдено."
 "EQUIP","EQUIP","EQUIPAR","ВЗЯТЬ"
 "WRENCH","WRENCH","LLAVE","КЛЮЧ"

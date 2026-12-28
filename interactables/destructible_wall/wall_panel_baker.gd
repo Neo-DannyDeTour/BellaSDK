@@ -294,7 +294,8 @@ static func _analyze_chunk_geometry(chunk: ChunkBuildData) -> void:
 				has_ref = true
 			_append_unique_vertex(unique_verts, local_v)
 
-		var tri_count: int = verts.size() / 3 if indices.is_empty() else indices.size() / 3
+		var index_count: int = verts.size() if indices.is_empty() else indices.size()
+		var tri_count: int = floori(float(index_count) / 3.0)
 		for t_idx: int in range(tri_count):
 			var base: int = t_idx * 3
 			var i0: int = base if indices.is_empty() else indices[base]
@@ -476,7 +477,8 @@ static func _append_mesh_surface(
 	var normal_basis: Basis = xform.basis.inverse().transposed()
 	var flip_winding: bool = xform.basis.determinant() < 0.0
 	var custom_color: Color = Color(float(chunk_idx), 0.0, 0.0, 0.0)
-	var tri_count: int = verts.size() / 3 if indices.is_empty() else indices.size() / 3
+	var index_count: int = verts.size() if indices.is_empty() else indices.size()
+	var tri_count: int = floori(float(index_count) / 3.0)
 
 	for t_idx: int in range(tri_count):
 		var base: int = t_idx * 3

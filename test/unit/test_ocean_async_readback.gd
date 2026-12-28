@@ -1,3 +1,4 @@
+@tool
 ## Regression and unit tests for asynchronous initial [Ocean] CPU displacement readbacks.
 class_name TestOceanAsyncReadback
 extends GutTest
