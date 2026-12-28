@@ -14,6 +14,9 @@ const WAKE_CHECK_INTERVAL: float = 0.25
 ## Interval in seconds between throttled vision cone and line-of-sight queries.
 const PERCEPTION_POLL_INTERVAL: float = 0.2
 
+## Number of pre-allocated [EnergyBlast] projectiles in this turret's ring buffer.
+const PROJECTILE_POOL_SIZE: int = 4
+
 ## When true, ignores hostiles and stays in an idle scanning state.
 @export var is_friendly: bool = false
 
@@ -77,6 +80,15 @@ var _los_poll_timer: float = 0.0
 ## Cached reference to the global SmokeManager autoload.
 var _smoke_manager: Node = null
 
+## Bounded ring buffer of pre-allocated [EnergyBlast] projectiles owned by this turret.
+var _projectile_pool: Array[EnergyBlast] = []
+
+## Next ring-buffer slot index for [member _projectile_pool].
+var _projectile_pool_index: int = 0
+
+## True once [member _projectile_pool] has been initialized.
+var _projectile_pool_initialized: bool = false
+
 
 ## Orients targeting laser and binds state timer completion.
 func _ready() -> void:
@@ -93,6 +105,12 @@ func _ready() -> void:
 	Utilities.safe_connect(state_timer.timeout, _on_state_timer_timeout)
 	set_physics_process(false)
 	_setup_wake_timer()
+	_init_projectile_pool.call_deferred()
+
+
+## Cleans up turret-owned pooled [EnergyBlast] projectiles when exiting the scene tree.
+func _exit_tree() -> void:
+	_free_projectile_pool(true)
 
 
 ## Updates state logic per physics frame tick.
@@ -226,26 +244,89 @@ func _on_state_timer_timeout() -> void:
 			_change_state(GuardianPillar.State.SCANNING)
 
 
-## Safely instantiates and launches an [EnergyBlast] projectile.
+## Fires a pooled [EnergyBlast] projectile from [member _projectile_pool].
 func _shoot_projectile() -> void:
 	print("GuardianPillar: Firing projectile.")
 	if projectile_scene == null:
 		printerr("GuardianPillar: Missing projectile scene reference!")
 		return
 
-	var raw_proj: Node = projectile_scene.instantiate()
-	if not (raw_proj is EnergyBlast):
-		printerr("GuardianPillar: Spawned scene is not EnergyBlast. Freeing.")
-		raw_proj.queue_free()
+	var proj: EnergyBlast = _acquire_pooled_projectile()
+	if not is_instance_valid(proj):
 		return
 
-	var proj: EnergyBlast = raw_proj if raw_proj is EnergyBlast else null
-	get_tree().current_scene.add_child(proj)
-
-	proj.global_transform = spawn_point.global_transform
 	var aim_direction: Vector3 = -spawn_point.global_transform.basis.z
+	proj.activate_for_shot(spawn_point.global_transform, aim_direction)
 
-	proj.set_trajectory(aim_direction)
+
+## Pre-allocates the bounded ring buffer of [EnergyBlast] projectiles for this turret.
+func _init_projectile_pool() -> void:
+	if _projectile_pool_initialized or not is_inside_tree() or is_queued_for_deletion():
+		return
+	if projectile_scene == null:
+		return
+	var container: Node = _get_projectile_container()
+	if not is_instance_valid(container):
+		return
+	_projectile_pool_initialized = true
+
+	for _i: int in range(PROJECTILE_POOL_SIZE):
+		var raw_proj: Node = projectile_scene.instantiate()
+		if not (raw_proj is EnergyBlast):
+			printerr("GuardianPillar: Spawned scene is not EnergyBlast. Freeing.")
+			if is_instance_valid(raw_proj):
+				raw_proj.queue_free()
+			break
+		var proj: EnergyBlast = raw_proj as EnergyBlast
+		proj.is_pooled = true
+		container.add_child(proj)
+		proj.deactivate_for_pool()
+		_projectile_pool.append(proj)
+
+
+## Acquires an idle (or next ring-buffer) pooled [EnergyBlast] projectile.
+func _acquire_pooled_projectile() -> EnergyBlast:
+	if not _projectile_pool_initialized:
+		_init_projectile_pool()
+	if _projectile_pool.is_empty():
+		return null
+	var pool_size: int = _projectile_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_projectile_pool_index + offset) % pool_size
+		var candidate: EnergyBlast = _projectile_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_projectile_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: EnergyBlast = _projectile_pool[_projectile_pool_index]
+	_projectile_pool_index = (_projectile_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Returns the parent container used for pooled world-space [EnergyBlast] projectiles.
+func _get_projectile_container() -> Node:
+	var parent_node: Node = (
+		get_parent() if is_instance_valid(get_parent()) else get_tree().current_scene
+	)
+	if not is_instance_valid(parent_node):
+		parent_node = get_tree().root
+	return parent_node
+
+
+## Deactivates and frees all turret-owned pooled [EnergyBlast] nodes.
+func _free_projectile_pool(immediate_if_detached: bool = false) -> void:
+	for proj: EnergyBlast in _projectile_pool:
+		if is_instance_valid(proj):
+			proj.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(proj.get_parent()):
+				proj.free()
+			elif not proj.is_queued_for_deletion():
+				proj.queue_free()
+	_projectile_pool.clear()
+	_projectile_pool_index = 0
+	_projectile_pool_initialized = false
 
 
 ## Creates coarse proximity timer gating 60Hz [method _physics_process] scanning.

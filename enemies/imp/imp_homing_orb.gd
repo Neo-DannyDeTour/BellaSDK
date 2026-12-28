@@ -47,11 +47,15 @@ var is_orbiting: bool = false
 ## True once the orb has been launched toward its target.
 var has_launched: bool = false
 
+## True when owned by an [EnemyImp] pool and should deactivate instead of freeing.
+var is_pooled: bool = false
+
 var _owner_imp: Node3D = null
 var _target: Node3D = null
 var _orbit_angle: float = 0.0
 var _token: int = 0
 var _impacted: bool = false
+var _is_active: bool = false
 var _orb_mesh: MeshInstance3D = null
 var _trail_particles: GPUParticles3D = null
 var _orbit_timer: Timer = null
@@ -72,6 +76,30 @@ func _ready() -> void:
 
 	_ensure_visual_and_collider()
 	Utilities.safe_connect(body_entered, _on_body_entered)
+	if is_pooled and not is_orbiting and not has_launched:
+		deactivate_for_pool()
+
+
+## Returns true while this orb is orbiting or in flight.
+func is_active() -> bool:
+	return _is_active
+
+
+## Deactivates visuals, particles, physics, and monitoring for pool reuse.
+func deactivate_for_pool() -> void:
+	_token += 1
+	_stop_timers()
+	_is_active = false
+	_impacted = true
+	is_orbiting = false
+	has_launched = false
+	_target = null
+	velocity_dir = Vector3.FORWARD
+	set_physics_process(false)
+	set_deferred(PROP_MONITORING, false)
+	if is_instance_valid(_trail_particles):
+		_trail_particles.emitting = false
+	visible = false
 
 
 ## Stops owned child timers and invalidates pending callbacks when leaving the scene tree.
@@ -87,10 +115,14 @@ func setup_orbit(
 	_owner_imp = owner_imp
 	_target = target_node
 	_orbit_angle = orbit_angle
+	_is_active = true
 	is_orbiting = true
 	has_launched = false
 	_impacted = false
 	_token += 1
+	visible = true
+	if is_instance_valid(_trail_particles):
+		_trail_particles.emitting = false
 	set_deferred(PROP_MONITORING, false)
 	set_physics_process(true)
 
@@ -108,11 +140,13 @@ func launch(target_node: Node3D, initial_dir: Vector3 = Vector3.ZERO) -> void:
 	if _impacted or has_launched:
 		return
 	_target = target_node
+	_is_active = true
 	is_orbiting = false
 	has_launched = true
 	_token += 1
 	if is_instance_valid(_orbit_timer):
 		_orbit_timer.stop()
+	visible = true
 
 	if initial_dir.length_squared() > 0.001:
 		velocity_dir = initial_dir.normalized()
@@ -130,6 +164,7 @@ func launch(target_node: Node3D, initial_dir: Vector3 = Vector3.ZERO) -> void:
 	set_deferred(PROP_MONITORING, true)
 	set_physics_process(true)
 	if is_instance_valid(_trail_particles):
+		_trail_particles.restart()
 		_trail_particles.emitting = true
 
 	if is_inside_tree() and not is_queued_for_deletion() and lifetime > 0.0:
@@ -170,13 +205,19 @@ func step_steering(delta: float) -> void:
 	global_position += velocity_dir * speed * delta
 
 
-## Cancels and frees the orb cleanly (e.g. if owner Imp dies during telegraph).
+## Cancels and deactivates (or frees if standalone) the orb cleanly.
 func cancel_orb() -> void:
+	if is_pooled:
+		deactivate_for_pool()
+		return
 	_token += 1
 	_stop_timers()
+	_is_active = false
 	_impacted = true
 	is_orbiting = false
+	has_launched = false
 	set_physics_process(false)
+	set_deferred(PROP_MONITORING, false)
 	queue_free()
 
 
@@ -298,13 +339,16 @@ func _resolve_health_component(node: Node) -> HealthComponent:
 	return null
 
 
-## Spawns electric explosion VFX, plays impact audio, emits [signal impacted], and frees orb.
+## Spawns electric explosion VFX, plays impact audio, emits [signal impacted], and returns to pool.
 func _detonate(hit_body: Node) -> void:
 	if _impacted:
 		return
 	_token += 1
 	_stop_timers()
 	_impacted = true
+	_is_active = false
+	is_orbiting = false
+	has_launched = false
 	set_physics_process(false)
 	set_deferred(PROP_MONITORING, false)
 
@@ -312,11 +356,17 @@ func _detonate(hit_body: Node) -> void:
 	_spawn_explosion_vfx(impact_pos)
 	AudioPool.play_sfx_3d(AssetResolver.get_audio(SFX_ELECTRIC_PATH, &"enemy_audio"), impact_pos)
 	impacted.emit(impact_pos, hit_body)
-	queue_free()
+	if is_pooled:
+		deactivate_for_pool()
+	else:
+		queue_free()
 
 
-## Instantiates [member explosion_vfx_scene] in the world container at [param world_pos].
+## Acquires a pooled [ImpExplosionVFX] from [member _owner_imp], or instantiates standalone.
 func _spawn_explosion_vfx(world_pos: Vector3) -> void:
+	if is_pooled and is_instance_valid(_owner_imp) and _owner_imp is EnemyImp:
+		(_owner_imp as EnemyImp).spawn_pooled_explosion_vfx(world_pos, 0.45)
+		return
 	if explosion_vfx_scene == null or not is_inside_tree():
 		return
 	var inst: Node = explosion_vfx_scene.instantiate()
