@@ -606,17 +606,35 @@ func test_retry_pass_cleans_up_allowlisted_root_children() -> void:
 	)
 
 
-## Verifies _collect_threaded_load_paths traverses nested ChunkManager and LoadingScreen nodes.
-func test_collect_threaded_load_paths_discovers_nested_chunk_manager_and_loading_screen() -> void:
+## Verifies _collect_threaded_load_paths traverses nested threaded loaders and LoadingScreen nodes.
+func test_collect_threaded_load_paths_discovers_nested_loaders() -> void:
 	var root_holder: Node3D = Node3D.new()
 
-	var manager: ChunkManager = ChunkManager.new()
-	manager._in_flight_loads[Vector2i(0, 0)] = "res://world/chunks/chunk_0_0.tscn"
-	manager._pending_drain_paths.append("res://world/chunks/chunk_0_1.tscn")
-	root_holder.add_child(manager)
+	var nested_script_path: String = FIXTURE_DIR.path_join("NestedThreadedLoader.gd")
+	_write_text_file(
+		nested_script_path,
+		(
+			"extends Node\n\n"
+			+ "var _in_flight_loads: Dictionary = {}\n"
+			+ "var _pending_drain_paths: Array[String] = []\n"
+		),
+	)
+	var nested_script: Script = ResourceLoader.load(nested_script_path) as Script
+	assert_not_null(nested_script, "Synthetic nested loader script should load.")
+	if nested_script == null:
+		root_holder.free()
+		return
+
+	var nested_loader: Node = Node.new()
+	nested_loader.set_script(nested_script)
+	var in_flight: Dictionary = nested_loader.get(&"_in_flight_loads") as Dictionary
+	in_flight[Vector2i(0, 0)] = "res://levels/fallback_blockout.tscn"
+	var pending: Array[String] = nested_loader.get(&"_pending_drain_paths") as Array[String]
+	pending.append("res://levels/sdk_starter.tscn")
+	root_holder.add_child(nested_loader)
 
 	var fake_loader: LoadingScreen = LoadingScreen.new()
-	fake_loader.level_scene_path = "res://levels/sdk_starter.tscn"
+	fake_loader.level_scene_path = "res://ui/main_menu.tscn"
 	fake_loader._selected_frames_path = "res://ui/bella_wrench_frames.tres"
 	root_holder.add_child(fake_loader)
 
@@ -624,15 +642,15 @@ func test_collect_threaded_load_paths_discovers_nested_chunk_manager_and_loading
 	root_holder.free()
 
 	assert_true(
-		collected.has("res://world/chunks/chunk_0_0.tscn"),
-		"Must collect ChunkManager._in_flight_loads dictionary values recursively.",
-	)
-	assert_true(
-		collected.has("res://world/chunks/chunk_0_1.tscn"),
-		"Must collect ChunkManager._pending_drain_paths recursively.",
+		collected.has("res://levels/fallback_blockout.tscn"),
+		"Must collect nested _in_flight_loads dictionary values recursively.",
 	)
 	assert_true(
 		collected.has("res://levels/sdk_starter.tscn"),
+		"Must collect nested _pending_drain_paths recursively.",
+	)
+	assert_true(
+		collected.has("res://ui/main_menu.tscn"),
 		"Must collect LoadingScreen.level_scene_path recursively.",
 	)
 	assert_true(
@@ -643,7 +661,7 @@ func test_collect_threaded_load_paths_discovers_nested_chunk_manager_and_loading
 
 ## Verifies validate_scene drains mounted scene threaded loads before taking the post snapshot.
 func test_validate_scene_drains_threaded_loads_before_snapshot() -> void:
-	var target_scene: String = "res://world/chunks/chunk_0_0.tscn"
+	var target_scene: String = _create_scene_fixture("ThreadedDrainTarget", "extends Node\n")
 	var script_src: String = (
 		"extends Node\n\n"
 		+ "var _in_flight_loads: Dictionary = {}\n\n"

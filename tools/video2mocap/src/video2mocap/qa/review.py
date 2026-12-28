@@ -5,6 +5,7 @@ faithful). Key frames are only used for review: we pick the frames where mistake
 most visible - extreme poses (local minima of pose speed), low estimator confidence, high
 reprojection error - and render them side by side with the video so the reviewer can write edits.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,8 +40,9 @@ class Camera:
         return cls(d["K"], d["R"], d["t"])
 
 
-def select_keyframes(motion: Motion, max_frames: int = 24, min_spacing: int | None = None,
-                     extra_scores: np.ndarray | None = None) -> list[int]:
+def select_keyframes(
+    motion: Motion, max_frames: int = 24, min_spacing: int | None = None, extra_scores: np.ndarray | None = None
+) -> list[int]:
     """Frames worth reviewing. extra_scores (T,) higher = more suspicious (e.g. reprojection error)."""
     T = motion.num_frames
     if T <= max_frames:
@@ -82,9 +84,16 @@ def _bones(motion: Motion) -> list[tuple[int, int]]:
     return [(int(p), j) for j, p in enumerate(motion.skeleton.parents) if p >= 0]
 
 
-def render_contact_sheet(motion: Motion, frames: list[int], out_path: str | Path,
-                         video_frames: dict[int, np.ndarray] | None = None, camera: Camera | None = None,
-                         kp2d: np.ndarray | None = None, cols: int = 4, title: str = "") -> Path:
+def render_contact_sheet(
+    motion: Motion,
+    frames: list[int],
+    out_path: str | Path,
+    video_frames: dict[int, np.ndarray] | None = None,
+    camera: Camera | None = None,
+    kp2d: np.ndarray | None = None,
+    cols: int = 4,
+    title: str = "",
+) -> Path:
     """One tile per frame: [video + projected skeleton (if available)] | front view | side view.
     Bones: left side blue, right side red, centre grey. Contact joints are drawn as green squares."""
     if not frames:
@@ -98,8 +107,14 @@ def render_contact_sheet(motion: Motion, frames: list[int], out_path: str | Path
 
     gpos, _ = motion.fk()
     names = [n.lower() for n in motion.skeleton.names]
-    side = ["l" if ("left" in n or n.startswith("l_") or n.endswith("_l")) else
-            "r" if ("right" in n or n.startswith("r_") or n.endswith("_r")) else "c" for n in names]
+    side = [
+        "l"
+        if ("left" in n or n.startswith("l_") or n.endswith("_l"))
+        else "r"
+        if ("right" in n or n.startswith("r_") or n.endswith("_r"))
+        else "c"
+        for n in names
+    ]
     color = {"l": "#2f6fd6", "r": "#d63a2f", "c": "#777777"}
     bones = _bones(motion)
     has_video = video_frames is not None and camera is not None
@@ -138,7 +153,7 @@ def render_contact_sheet(motion: Motion, frames: list[int], out_path: str | Path
             ax.set_aspect("equal")
             ax.set_title(f"f{f} {label}", fontsize=7)
             ax.tick_params(labelsize=5)
-    for ax in axes.flat[len(frames) * panels:]:
+    for ax in axes.flat[len(frames) * panels :]:
         ax.axis("off")
     if title:
         fig.suptitle(title, fontsize=9)

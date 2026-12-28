@@ -8,6 +8,9 @@ signal transition_failed(target_path: String, reason: String)
 ## Fallback main menu scene path used by the inline recovery prompt.
 const MAIN_MENU_SCENE_PATH: String = "res://ui/main_menu.tscn"
 
+## Preloaded graphics manager script used for static shader warmup tracking calls.
+const GRAPHICS_MANAGER_SCRIPT = preload("res://core/graphics_manager.gd")
+
 ## Path to the optional baked shader cache loaded only when full production assets exist.
 const SHADER_CACHE_PATH: String = "res://core/shader_cache.tres"
 
@@ -188,7 +191,7 @@ var _recovery_menu_button: Button = null
 static func is_session_warmup_completed() -> bool:
 	return (
 		_session_warmup_completed
-		and _session_warmup_epoch == GraphicsManager.get_shader_warmup_epoch()
+		and _session_warmup_epoch == GRAPHICS_MANAGER_SCRIPT.get_shader_warmup_epoch()
 	)
 
 
@@ -196,7 +199,7 @@ static func is_session_warmup_completed() -> bool:
 static func reset_session_warmup() -> void:
 	_session_warmup_completed = false
 	_session_warmup_epoch = -1
-	GraphicsManager.invalidate_shader_warmup()
+	GRAPHICS_MANAGER_SCRIPT.invalidate_shader_warmup()
 
 
 ## Initializes background animation asset loading and transition guards.
@@ -262,7 +265,7 @@ func _ready() -> void:
 
 ## Returns true when the optional full production asset archive is installed.
 func _has_full_production_assets() -> bool:
-	return DevTestbedLoader.has_full_production_assets()
+	return AssetAvailability.has_full_production_assets()
 
 
 ## Dynamically resolves optional production audio, splash, and shader cache via [AssetResolver].
@@ -581,7 +584,7 @@ func _compile_materials_budgeted() -> void:
 			if res is Material:
 				var mat: Material = res as Material
 				if _assign_warmup_slot(used_slots, mat):
-					GraphicsManager.register_warmed_material_rid(mat.get_rid())
+					GRAPHICS_MANAGER_SCRIPT.register_warmed_material_rid(mat.get_rid())
 					used_slots += 1
 			_compile_index += 1
 
@@ -598,7 +601,7 @@ func _compile_materials_budgeted() -> void:
 	print("LoadingScreen: Shader warmup completed. Freeing warmup viewport.")
 	_cleanup_warmup_viewport()
 	_session_warmup_completed = true
-	_session_warmup_epoch = GraphicsManager.get_shader_warmup_epoch()
+	_session_warmup_epoch = GRAPHICS_MANAGER_SCRIPT.get_shader_warmup_epoch()
 	_target_progress = 45.0
 	_is_warmup_complete = true
 

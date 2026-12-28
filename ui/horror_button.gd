@@ -421,7 +421,7 @@ func _update_button_image() -> void:
 
 ## Dynamically loads optional production button textures when the full asset pack is installed.
 func _resolve_optional_production_textures() -> void:
-	if not DevTestbedLoader.has_full_production_assets():
+	if not AssetAvailability.has_full_production_assets():
 		return
 	if flashlight_texture == null:
 		flashlight_texture = (

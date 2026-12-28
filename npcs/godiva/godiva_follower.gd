@@ -2204,7 +2204,7 @@ func _finish_mannequin_task() -> void:
 	if is_instance_valid(ik_controller):
 		ik_controller.clear_hand_targets()
 
-	var target_label: String = released.name if is_instance_valid(released) else "null"
+	var target_label: String = String(released.name) if is_instance_valid(released) else "null"
 	print("GodivaFollower: ", name, " mannequin task -> release ", target_label)
 	mannequin_task_finished.emit(released)
 

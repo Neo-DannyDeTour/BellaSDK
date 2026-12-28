@@ -4,6 +4,7 @@ A foot is in contact when it is close to the ground AND (almost) still. We use h
 enter/exit thresholds) and minimum durations so contacts don't flicker - flicker is what produces
 the "skating then popping" look of most video mocap.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -45,7 +46,7 @@ def rolling_ground(heights: np.ndarray, window: int, percentile: float = 10.0) -
     if window >= T:
         return np.full(T, estimate_ground_height(heights, percentile))
     half = window // 2
-    g = np.array([np.percentile(heights[max(0, t - half): t + half + 1], percentile) for t in range(T)])
+    g = np.array([np.percentile(heights[max(0, t - half) : t + half + 1], percentile) for t in range(T)])
     k = np.ones(half | 1) / (half | 1)
     return np.convolve(np.pad(g, (len(k) // 2,), mode="edge"), k, mode="valid")[:T]
 
@@ -70,8 +71,9 @@ def clean_mask(mask: np.ndarray, min_len: int, max_gap: int) -> np.ndarray:
     return mask
 
 
-def detect_contacts(motion: Motion, foot_joints: list[str], cfg: ContactConfig | None = None,
-                    up_axis: int = 1) -> dict[str, np.ndarray]:
+def detect_contacts(
+    motion: Motion, foot_joints: list[str], cfg: ContactConfig | None = None, up_axis: int = 1
+) -> dict[str, np.ndarray]:
     cfg = cfg or ContactConfig()
     gpos, _ = motion.fk()
     horiz = [a for a in range(3) if a != up_axis]

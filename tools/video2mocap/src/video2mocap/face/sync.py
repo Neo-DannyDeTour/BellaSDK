@@ -1,5 +1,6 @@
 """Synchronise two takes (body video A, face video B) from their audio: a clap at the start of each
 take, or the same line spoken in both. Result: offset in seconds such that  t_B = t_A + offset."""
+
 from __future__ import annotations
 
 from pathlib import Path
