@@ -119,6 +119,25 @@ func _ready() -> void:
 				register_agent(agent)
 
 
+## Disconnects tracked agent signals and clears coordinator state on scene exit.
+func _exit_tree() -> void:
+	for agent: TacticalAgent in _agents:
+		_disconnect_agent_signals(agent)
+		if is_instance_valid(agent):
+			agent.squad_id = -1
+	for squad: SquadData in _squads.values():
+		if squad == null:
+			continue
+		for member: TacticalAgent in squad.members:
+			_disconnect_agent_signals(member)
+			if is_instance_valid(member):
+				member.squad_id = -1
+	_agents.clear()
+	_squads.clear()
+	_nav_links.clear()
+	set_process(false)
+
+
 ## Advances squad clustering, morale recovery, dissolution, and staggered auctions.
 func _process(delta: float) -> void:
 	if _agents.is_empty() and _squads.is_empty():
@@ -144,11 +163,17 @@ func register_agent(agent: TacticalAgent) -> void:
 ## Unregisters a [TacticalAgent] and removes it from any active squad.
 func unregister_agent(agent: TacticalAgent) -> void:
 	_agents.erase(agent)
+	_disconnect_agent_signals(agent)
 	if is_instance_valid(agent) and agent.squad_id != -1:
-		var squad: SquadData = _squads.get(agent.squad_id, null)
+		var sid: int = agent.squad_id
+		var squad: SquadData = _squads.get(sid, null)
+		agent.squad_id = -1
 		if squad != null:
 			squad.members.erase(agent)
-		agent.squad_id = -1
+			if _count_living_members(squad) < SQUAD_MIN_MEMBERS:
+				_dissolve_squad(sid)
+	if _squads.is_empty() and not _has_active_agents():
+		set_process(false)
 
 
 ## Registers a [NavigationLink3D] for elevation climb queries.
@@ -218,7 +243,11 @@ func cluster_unassigned_agents() -> void:
 
 ## Runs greedy utility role auction with +0.25 hysteresis and 3-imp StackSlam check.
 func run_role_auction(squad: SquadData) -> void:
-	if squad == null or squad.members.is_empty():
+	if squad == null:
+		return
+	if _count_living_members(squad) < SQUAD_MIN_MEMBERS:
+		if _squads.get(squad.id, null) == squad:
+			_dissolve_squad(squad.id)
 		return
 	_refresh_squad_kinematics(squad)
 	_update_squad_morale_and_mood(squad, 0.0)
@@ -403,13 +432,51 @@ func _check_dissolutions() -> void:
 			to_dissolve.append(sid)
 
 	for sid: int in to_dissolve:
-		var squad: SquadData = _squads[sid]
-		for member: TacticalAgent in squad.members:
-			if is_instance_valid(member):
-				member.squad_id = -1
-		_squads.erase(sid)
-		print("SquadCoordinator: Dissolved squad ", sid)
-		squad_dissolved.emit(sid)
+		_dissolve_squad(sid)
+
+
+func _dissolve_squad(sid: int) -> void:
+	var squad: SquadData = _squads.get(sid, null)
+	if squad == null:
+		return
+	for member: TacticalAgent in squad.members:
+		if is_instance_valid(member):
+			member.squad_id = -1
+	_squads.erase(sid)
+	print("SquadCoordinator: Dissolved squad ", sid)
+	squad_dissolved.emit(sid)
+
+
+func _count_living_members(squad: SquadData) -> int:
+	var count: int = 0
+	for member: TacticalAgent in squad.members:
+		if is_instance_valid(member) and member.is_alive:
+			count += 1
+	return count
+
+
+func _has_active_agents() -> bool:
+	for agent: TacticalAgent in _agents:
+		if is_instance_valid(agent) and agent.is_alive and agent.is_aggroed:
+			return true
+	return false
+
+
+func _disconnect_agent_signals(agent: TacticalAgent) -> void:
+	if not is_instance_valid(agent):
+		return
+	_safe_disconnect(agent.aggro_changed, _on_agent_aggro_changed)
+	_safe_disconnect(agent.agent_died, _on_agent_died)
+	_safe_disconnect(agent.agent_downed, _on_agent_downed)
+	_safe_disconnect(agent.link_blocked, _on_agent_link_blocked)
+	_safe_disconnect(agent.target_damaged, _on_agent_target_damaged)
+
+
+func _safe_disconnect(sig: Signal, callable: Callable) -> void:
+	if sig.is_null() or not callable.is_valid():
+		return
+	if sig.is_connected(callable):
+		sig.disconnect(callable)
 
 
 func _compute_max_spread_sq(members: Array[TacticalAgent]) -> float:
@@ -487,7 +554,9 @@ func _sort_bids_desc(a: Dictionary, b: Dictionary) -> bool:
 	return score_a > score_b
 
 
-func _on_agent_aggro_changed(_agent: TacticalAgent, active: bool) -> void:
+func _on_agent_aggro_changed(agent: TacticalAgent, active: bool) -> void:
+	if not _agents.has(agent):
+		return
 	if active and is_inside_tree():
 		set_process(true)
 
@@ -501,6 +570,9 @@ func _on_agent_died(agent: TacticalAgent) -> void:
 	if squad == null:
 		return
 	squad.members.erase(agent)
+	if _count_living_members(squad) < SQUAD_MIN_MEMBERS:
+		_dissolve_squad(sid)
+		return
 	apply_morale_event(sid, MORALE_ALLY_KILLED, true)
 
 

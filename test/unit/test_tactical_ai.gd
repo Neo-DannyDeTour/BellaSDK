@@ -214,3 +214,132 @@ func test_eight_point_cover_probe() -> void:
 	assert_true(res.found, "Cover probe should find a valid point.")
 	assert_true(res.breaks_los, "Selected cover point should break LoS to threat.")
 	assert_lt(res.position.x, pillar_center.x, "Cover point should be on shielded side of pillar.")
+
+
+## Verifies unregister_agent() disconnects all five signals and prevents _process() wake-up.
+func test_unregister_agent_disconnects_signals_and_stops_process() -> void:
+	add_child(_coordinator)
+	var a1: TacticalAgent = _make_agent(Vector3.ZERO, 100.0, true)
+
+	assert_true(_coordinator.is_processing(), "Aggroed agent in tree should enable _process().")
+	assert_true(a1.aggro_changed.is_connected(_coordinator._on_agent_aggro_changed))
+	assert_true(a1.agent_died.is_connected(_coordinator._on_agent_died))
+	assert_true(a1.agent_downed.is_connected(_coordinator._on_agent_downed))
+	assert_true(a1.link_blocked.is_connected(_coordinator._on_agent_link_blocked))
+	assert_true(a1.target_damaged.is_connected(_coordinator._on_agent_target_damaged))
+
+	_coordinator.unregister_agent(a1)
+
+	assert_false(a1.aggro_changed.is_connected(_coordinator._on_agent_aggro_changed))
+	assert_false(a1.agent_died.is_connected(_coordinator._on_agent_died))
+	assert_false(a1.agent_downed.is_connected(_coordinator._on_agent_downed))
+	assert_false(a1.link_blocked.is_connected(_coordinator._on_agent_link_blocked))
+	assert_false(a1.target_damaged.is_connected(_coordinator._on_agent_target_damaged))
+	assert_false(
+		_coordinator.is_processing(), "Unregistering last active agent should disable _process()."
+	)
+
+	# Repeated unregistration remains idempotent and aggro toggling cannot reactivate _process().
+	_coordinator.unregister_agent(a1)
+	a1.set_aggro(false)
+	a1.set_aggro(true, Vector3(15.0, 0.0, 0.0))
+	assert_false(
+		_coordinator.is_processing(),
+		"Unregistered agent set_aggro(true) must not re-enable _process()."
+	)
+	remove_child(_coordinator)
+
+
+## Verifies _exit_tree() disconnects all agents, resets squad IDs, and clears internal lists.
+func test_exit_tree_disconnects_signals_resets_squad_ids_and_clears_state() -> void:
+	add_child(_coordinator)
+	var a1: TacticalAgent = _make_agent(Vector3(0.0, 0.0, 0.0), 100.0, true)
+	var a2: TacticalAgent = _make_agent(Vector3(3.0, 0.0, 0.0), 100.0, true)
+	var link: NavigationLink3D = NavigationLink3D.new()
+	link.start_position = Vector3(1.0, 0.0, 0.0)
+	_created_nodes.append(link)
+	_coordinator.register_nav_link(link)
+
+	_coordinator.update_squads(0.1)
+	assert_eq(_coordinator.get_squad_count(), 1, "Two nearby aggroed agents should form a squad.")
+	assert_ne(a1.squad_id, -1)
+	assert_ne(a2.squad_id, -1)
+	assert_true(_coordinator.is_processing())
+
+	remove_child(_coordinator)
+
+	for agent: TacticalAgent in [a1, a2]:
+		assert_false(agent.aggro_changed.is_connected(_coordinator._on_agent_aggro_changed))
+		assert_false(agent.agent_died.is_connected(_coordinator._on_agent_died))
+		assert_false(agent.agent_downed.is_connected(_coordinator._on_agent_downed))
+		assert_false(agent.link_blocked.is_connected(_coordinator._on_agent_link_blocked))
+		assert_false(agent.target_damaged.is_connected(_coordinator._on_agent_target_damaged))
+		assert_eq(agent.squad_id, -1, "_exit_tree() must reset tracked agent squad_id to -1.")
+
+	assert_eq(_coordinator.get_squad_count(), 0, "_exit_tree() must clear _squads.")
+	assert_true(_coordinator._agents.is_empty(), "_exit_tree() must clear _agents.")
+	assert_true(_coordinator._squads.is_empty(), "_exit_tree() must empty _squads.")
+	assert_true(_coordinator._nav_links.is_empty(), "_exit_tree() must clear _nav_links.")
+	assert_false(_coordinator.is_processing(), "_exit_tree() must disable _process().")
+
+
+## Verifies killing one member of a two-agent squad dissolves without lone-survivor auction.
+func test_two_member_death_skips_lone_survivor_role_auction() -> void:
+	var a1: TacticalAgent = _make_agent(Vector3(0.0, 0.0, 0.0), 100.0, true)
+	var a2: TacticalAgent = _make_agent(Vector3(3.0, 0.0, 0.0), 100.0, true)
+	_coordinator.update_squads(0.1)
+
+	assert_eq(_coordinator.get_squad_count(), 1)
+	assert_ne(a1.squad_id, -1)
+	assert_ne(a2.squad_id, -1)
+
+	# Drop survivor HP so a re-auction would flip mood to FLEE and emit role_changed.
+	a1.current_hp = 20.0
+	watch_signals(_coordinator)
+	watch_signals(a1)
+
+	a2.apply_damage(100.0)
+
+	assert_signal_not_emitted(
+		_coordinator,
+		"roles_assigned",
+		"Two-member death must not emit roles_assigned for lone survivor."
+	)
+	assert_signal_not_emitted(
+		a1, "role_changed", "Two-member death must not emit role_changed for lone survivor."
+	)
+	assert_signal_emitted(
+		_coordinator,
+		"squad_dissolved",
+		"Two-member death should dissolve the undersized squad immediately."
+	)
+	assert_eq(a1.squad_id, -1, "Lone survivor should have squad_id reset to -1.")
+	assert_eq(_coordinator.get_squad_count(), 0, "Undersized squad should be removed.")
+
+
+## Verifies run_role_auction() dissolves squads below SQUAD_MIN_MEMBERS without emitting roles.
+func test_run_role_auction_dissolves_undersized_squad() -> void:
+	var a1: TacticalAgent = _make_agent(Vector3(0.0, 0.0, 0.0), 100.0, true)
+	var a2: TacticalAgent = _make_agent(Vector3(3.0, 0.0, 0.0), 100.0, true)
+	_coordinator.update_squads(0.1)
+
+	var sq: SquadCoordinator.SquadData = _coordinator.get_agent_squad(a1)
+	assert_not_null(sq)
+	sq.members.erase(a2)
+	a1.current_hp = 20.0
+
+	watch_signals(_coordinator)
+	watch_signals(a1)
+	_coordinator.run_role_auction(sq)
+
+	assert_signal_not_emitted(
+		_coordinator,
+		"roles_assigned",
+		"run_role_auction() must not emit roles_assigned below SQUAD_MIN_MEMBERS."
+	)
+	assert_signal_not_emitted(
+		a1, "role_changed", "run_role_auction() must not emit role_changed below SQUAD_MIN_MEMBERS."
+	)
+	assert_signal_emitted(_coordinator, "squad_dissolved")
+	assert_eq(a1.squad_id, -1)
+	assert_eq(_coordinator.get_squad_count(), 0)
