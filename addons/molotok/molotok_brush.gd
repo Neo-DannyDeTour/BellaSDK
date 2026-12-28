@@ -109,6 +109,7 @@ const SHELL_COLLIDER_THICKNESS: float = 0.05
 			_sync_child_owners()
 
 var _cached_tri_mesh: TriangleMesh = null
+var _rebuilding_mesh: bool = false
 var _force_editor_tool_preview: bool = false
 
 static var _show_tool_faces_in_editor: bool = true
@@ -217,13 +218,18 @@ static func apply_tool_faces_visibility_to_tree(root: Node, enabled: bool) -> vo
 
 ## Sets visibility on this brush's editor-only [constant BRUSH_TOOL_MESH_NODE_NAME] child if present.
 func set_tool_faces_visible(enabled: bool) -> void:
-	var tool_inst: MeshInstance3D = get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME)) as MeshInstance3D
+	var tool_inst: MeshInstance3D = (
+		get_node_or_null(NodePath(BRUSH_TOOL_MESH_NODE_NAME)) as MeshInstance3D
+	)
 	if is_instance_valid(tool_inst):
 		tool_inst.visible = enabled
 
 
 ## Rebuilds split render/shadow/tool [ArrayMesh]es, convex colliders, and TriangleMesh cache.
 func rebuild_mesh() -> void:
+	if _rebuilding_mesh:
+		return
+	_rebuilding_mesh = true
 	var mesh_inst: MeshInstance3D = _ensure_mesh_instance()
 	var fallback_mat: Material = (
 		brush_material if is_instance_valid(brush_material) else DEFAULT_BRUSH_MATERIAL
@@ -303,6 +309,7 @@ func rebuild_mesh() -> void:
 			_cached_tri_mesh = null
 	else:
 		_cached_tri_mesh = _build_all_faces_triangle_mesh()
+	_rebuilding_mesh = false
 	update_gizmos()
 
 
@@ -404,16 +411,12 @@ func copy_face_uv(
 					src_e2d.rotated(src_rot) if absf(src_rot) > 1e-6 else src_e2d
 				)
 				var dst_rot: float = wrapf(src_e2d_rot.angle() - dst_e2d.angle(), -PI, PI)
-				var src_p0_2d: Vector2 = Vector2(
-					p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1])
-				)
+				var src_p0_2d: Vector2 = Vector2(p0_src.dot(src_axes[0]), p0_src.dot(src_axes[1]))
 				if absf(src_rot) > 1e-6:
 					src_p0_2d = src_p0_2d.rotated(src_rot)
 				var src_uv_0: Vector2 = src_p0_2d * src_scale + src_offset
 
-				var dst_p0_2d: Vector2 = Vector2(
-					p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1])
-				)
+				var dst_p0_2d: Vector2 = Vector2(p0_dst.dot(dst_axes[0]), p0_dst.dot(dst_axes[1]))
 				if absf(dst_rot) > 1e-6:
 					dst_p0_2d = dst_p0_2d.rotated(dst_rot)
 				var dst_offset: Vector2 = src_uv_0 - dst_p0_2d * src_scale
@@ -1468,7 +1471,11 @@ func _rebuild_convex_collisions(
 ) -> void:
 	var shapes: Array[Shape3D] = []
 	var has_all_faces_solid: bool = solid_face_indices.size() == faces.size()
-	if not solid_face_indices.is_empty() and is_instance_valid(mesh) and mesh.get_surface_count() > 0:
+	if (
+		not solid_face_indices.is_empty()
+		and is_instance_valid(mesh)
+		and mesh.get_surface_count() > 0
+	):
 		if not has_all_faces_solid:
 			shapes = _build_per_face_slab_shapes(solid_face_indices)
 		elif _is_inward_hollow_shell() or _is_zero_thickness_sheet():
@@ -1937,6 +1944,8 @@ func _find_shared_face_edge(
 			"p1_dst": matched_dst[1],
 		}
 	return {"found": false}
+
+
 ## Returns true if a 2D polygon loop is strictly convex with consistent turn sign.
 func _is_polygon_convex_2d(pts: PackedVector2Array) -> bool:
 	var count: int = pts.size()

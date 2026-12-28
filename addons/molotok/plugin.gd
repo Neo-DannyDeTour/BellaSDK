@@ -434,6 +434,31 @@ func _handle_shortcut_key(key_event: InputEventKey, viewport_camera: Camera3D = 
 		):
 			_on_bridge_edges_requested()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"select_edge_ring":
+		if (
+			is_instance_valid(_brush_tool)
+			and (
+				_brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.EDGE)
+				or _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.ARC)
+			)
+			and _brush_tool.select_edge_ring()
+		):
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"invert_selection":
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			if _brush_tool.invert_selection():
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"object_to_faces":
+		if is_instance_valid(_brush_tool) and _brush_tool.select_object_to_faces():
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"grow_selection":
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			if _brush_tool.grow_selection():
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"shrink_selection":
+		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
+			if _brush_tool.shrink_selection():
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if action == &"flip_normals":
 		if _execute_flip_normals(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -919,7 +944,9 @@ func _on_clip_keep_mode_changed(keep_mode: int) -> void:
 func _on_halve_vertical_requested() -> void:
 	if not is_instance_valid(_brush_tool):
 		return
-	var ok: bool = _brush_tool.halve_selected_vertical(get_undo_redo())
+	var ok: bool = _brush_tool.halve_selected_vertical(
+		get_undo_redo(), EditorInterface.get_selection()
+	)
 	if not ok and is_instance_valid(_dock):
 		_dock.set_status_message("Select a brush to halve vertically")
 
@@ -927,7 +954,9 @@ func _on_halve_vertical_requested() -> void:
 func _on_halve_horizontal_requested() -> void:
 	if not is_instance_valid(_brush_tool):
 		return
-	var ok: bool = _brush_tool.halve_selected_horizontal(get_undo_redo())
+	var ok: bool = _brush_tool.halve_selected_horizontal(
+		get_undo_redo(), EditorInterface.get_selection()
+	)
 	if not ok and is_instance_valid(_dock):
 		_dock.set_status_message("Select a brush to halve horizontally")
 
