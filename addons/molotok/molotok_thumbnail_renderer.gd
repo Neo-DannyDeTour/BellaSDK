@@ -137,7 +137,7 @@ static func classify_non_visual_scene(root: Node, scene_path: String = "") -> St
 ## Procedurally generates a crisp, headless-safe fallback icon [Image] for [param kind].
 static func create_fallback_icon_image(kind: String, size_px: int = THUMB_RENDER_PX) -> Image:
 	var sz: int = maxi(size_px, 32)
-	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create_empty(sz, sz, false, Image.FORMAT_RGBA8)
 	img.fill(BG_COLOR)
 
 	var accent: Color = _get_fallback_accent_color(kind)

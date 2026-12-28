@@ -78,6 +78,13 @@ repos:
         files: ^tools/
         pass_filenames: true
 
+      - id: check-deprecated-image-create
+        name: Check deprecated Image.create()
+        entry: python3 tools/scripts/check_deprecated_image_create.py
+        language: system
+        files: \.gd$
+        pass_filenames: true
+
       - id: no-tracked-ignored-files
         name: Check for tracked ignored files
         entry: >-

@@ -159,6 +159,9 @@ jobs:
       - name: Verify Tools Portability (No Hardcoded Author Paths)
         run: python3 tools/scripts/check_tools_portability.py
 
+      - name: Verify No Deprecated Image.create() Usage
+        run: python3 tools/scripts/check_deprecated_image_create.py
+
       - name: Lint Python Repository Scripts
         run: ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
 
