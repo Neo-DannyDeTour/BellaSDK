@@ -26,6 +26,12 @@ var _save_in_progress: bool = false
 ## Cached metadata per save ID used to detect actual renames or favorite toggles.
 var _slot_meta_cache: Dictionary = {}
 
+## Maps save ID to its currently instantiated [SaveSlot] node for in-place reuse.
+var _slots_by_id: Dictionary = {}
+
+## Tracks whether the slot list has been populated at least once.
+var _has_populated_slots: bool = false
+
 ## Pending overwrite payload awaiting user confirmation.
 var _pending_overwrite: Dictionary = {}
 
@@ -106,7 +112,13 @@ func set_mode(is_saving: bool) -> void:
 	_is_saving = is_saving
 	_update_mode_ui()
 	if visible:
-		_refresh_save_list()
+		if _has_populated_slots and is_instance_valid(save_list_container):
+			for child: Node in save_list_container.get_children():
+				var slot: SaveSlot = child as SaveSlot
+				if is_instance_valid(slot):
+					slot.set_saving_mode(_is_saving)
+		else:
+			_refresh_save_list()
 		_focus_after_refresh(-1)
 
 
@@ -282,40 +294,97 @@ func _hide_all_dialogs() -> void:
 	_pending_corrupt_save_id = ""
 
 
-## Rebuilds the slot list from [method SaveManager.get_all_saves].
+## Reconciles the slot list from [method SaveManager.get_all_saves] by reusing existing nodes.
 func _refresh_save_list() -> void:
 	print("System: Refreshing save slots from SaveManager.")
 	if not is_instance_valid(save_list_container):
 		return
 
-	for child: Node in save_list_container.get_children():
-		save_list_container.remove_child(child)
-		child.queue_free()
-
-	_slot_meta_cache.clear()
-
 	if not is_instance_valid(SaveManager):
-		_update_empty_state_banner()
+		_clear_all_save_slots()
+		_has_populated_slots = true
 		return
 
 	var saves: Array[Dictionary] = SaveManager.get_all_saves()
+	var active_ids: Dictionary = {}
 	for save_data: Dictionary in saves:
-		_create_save_slot(save_data)
+		var save_id: String = str(save_data.get("id", ""))
+		active_ids[save_id] = true
+
+	for child: Node in save_list_container.get_children():
+		var existing_slot: SaveSlot = child as SaveSlot
+		if not is_instance_valid(existing_slot) or not active_ids.has(existing_slot.get_save_id()):
+			if is_instance_valid(existing_slot):
+				_slots_by_id.erase(existing_slot.get_save_id())
+			save_list_container.remove_child(child)
+			child.queue_free()
+
+	for cached_id: Variant in _slots_by_id.keys():
+		if not active_ids.has(cached_id) or not is_instance_valid(_slots_by_id[cached_id]):
+			_slots_by_id.erase(cached_id)
+
+	var next_meta_cache: Dictionary = {}
+	for idx: int in range(saves.size()):
+		var save_data: Dictionary = saves[idx]
+		var save_id: String = str(save_data.get("id", ""))
+		var slot: SaveSlot = _slots_by_id.get(save_id, null) as SaveSlot
+		if is_instance_valid(slot) and slot.get_parent() == save_list_container:
+			slot.setup(save_data, _is_saving)
+		else:
+			slot = _create_save_slot(save_data)
+		if is_instance_valid(slot):
+			_slots_by_id[save_id] = slot
+			if slot.get_index() != idx:
+				save_list_container.move_child(slot, idx)
+			var slot_name: String = str(save_data.get("name", ""))
+			var is_fav: bool = save_data.get("is_favorite", false) == true
+			next_meta_cache[save_id] = {"name": slot_name, "is_favorite": is_fav}
+
+	_slot_meta_cache = next_meta_cache
+	_has_populated_slots = true
+
+
+## Removes and frees all instantiated save slot children and clears tracking maps.
+func _clear_all_save_slots() -> void:
+	if is_instance_valid(save_list_container):
+		for child: Node in save_list_container.get_children():
+			save_list_container.remove_child(child)
+			child.queue_free()
+	_slots_by_id.clear()
+	_slot_meta_cache.clear()
+
+
+## Reorders existing [SaveSlot] children in place to match [method SaveManager.get_all_saves].
+func _reorder_existing_slots() -> void:
+	if not is_instance_valid(save_list_container):
+		return
+	if not is_instance_valid(SaveManager):
+		return
+
+	var saves: Array[Dictionary] = SaveManager.get_all_saves()
+	var target_idx: int = 0
+	for save_data: Dictionary in saves:
+		var save_id: String = str(save_data.get("id", ""))
+		var slot: SaveSlot = _slots_by_id.get(save_id, null) as SaveSlot
+		if is_instance_valid(slot) and slot.get_parent() == save_list_container:
+			if slot.get_index() != target_idx:
+				save_list_container.move_child(slot, target_idx)
+			target_idx += 1
 
 	_update_empty_state_banner()
 
 
 ## Instantiates a [SaveSlot] for [param save_data], configures it, and connects signals.
-func _create_save_slot(save_data: Dictionary) -> void:
+func _create_save_slot(save_data: Dictionary) -> SaveSlot:
 	if not is_instance_valid(save_list_container):
-		return
+		return null
 
 	var raw_instance: Node = SAVE_SLOT_SCENE.instantiate()
 	var slot: SaveSlot = raw_instance as SaveSlot
 	if not is_instance_valid(slot):
 		if is_instance_valid(raw_instance):
 			raw_instance.queue_free()
-		return
+		return null
 
 	save_list_container.add_child(slot)
 	slot.setup(save_data, _is_saving)
@@ -328,6 +397,7 @@ func _create_save_slot(save_data: Dictionary) -> void:
 	slot.action_pressed.connect(_on_slot_action_pressed.bind(slot, save_id))
 	slot.meta_updated.connect(_on_slot_meta_updated)
 	slot.delete_pressed.connect(_on_slot_delete_pressed.bind(slot))
+	return slot
 
 
 ## Creates a new save slot when "+ CREATE NEW SAVE" is pressed.
@@ -438,7 +508,7 @@ func _on_slot_meta_updated(save_id: String, new_name: String, is_favorite: bool)
 	_slot_meta_cache[save_id] = {"name": new_name, "is_favorite": is_favorite}
 
 	if prev_fav != is_favorite:
-		_refresh_save_list()
+		_reorder_existing_slots()
 
 
 ## Prompts the player to confirm deleting the selected save slot.

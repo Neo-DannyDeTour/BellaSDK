@@ -109,6 +109,18 @@ var _next_load_request_id: int = 1
 var _load_in_progress_count: int = 0
 ## Strictly monotonic microsecond counter ensuring unique rolling autosave slot IDs.
 var _last_autosave_tick: int = 0
+## Cached parsed .meta entries keyed by meta path -> {mtime, size, data}.
+var _meta_cache: Dictionary = {}
+## Cached uploaded thumbnail textures keyed by webp path -> {mtime, size, texture}.
+var _thumbnail_cache: Dictionary = {}
+## Maps thumbnail decode request IDs to active WorkerThreadPool task IDs.
+var _active_thumbnail_tasks: Dictionary = {}
+## Maps thumbnail cache keys to in-flight request records {request_id, callbacks}.
+var _in_flight_thumbnail_requests: Dictionary = {}
+## Monotonic counter generating unique background thumbnail decode request IDs.
+var _next_thumbnail_request_id: int = 1
+## Per-path invalidation generation counters preventing stale worker commits after overwrites.
+var _thumbnail_invalidation_gen: Dictionary = {}
 
 
 ## Returns true when [param reason] is a canonical SaveManager error translation key.
@@ -144,6 +156,15 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(task_id)
 	_active_load_tasks.clear()
 	_load_results.clear()
+
+	for req_id: Variant in _active_thumbnail_tasks.keys():
+		var task_id: int = int(_active_thumbnail_tasks[req_id])
+		WorkerThreadPool.wait_for_task_completion(task_id)
+	_active_thumbnail_tasks.clear()
+	_in_flight_thumbnail_requests.clear()
+	_thumbnail_cache.clear()
+	_meta_cache.clear()
+	_thumbnail_invalidation_gen.clear()
 
 
 ## Returns true if at least one valid dat save file exists on disk.
@@ -389,6 +410,8 @@ func _on_save_task_finished(
 		var completed_id: String = base_path.trim_prefix(SAVES_DIR + "save_")
 		if is_autosave_id(completed_id):
 			_prune_autosaves()
+		_meta_cache.erase(base_path + ".meta")
+		invalidate_thumbnail_cache(base_path + ".webp")
 		print("SaveManager: Save complete. Emitting signal.")
 		save_completed.emit()
 	else:
@@ -638,6 +661,9 @@ func delete_save(save_id: String) -> bool:
 				push_error("SaveManager: Failed removing save file: " + file_path)
 				had_error = true
 
+	_meta_cache.erase(base_path + ".meta")
+	invalidate_thumbnail_cache(base_path + ".webp")
+
 	return removed_any and not had_error
 
 
@@ -720,6 +746,201 @@ func _prune_autosaves() -> void:
 		delete_save(old_id)
 
 
+## Returns file size in bytes, or -1 if unavailable.
+static func _get_file_size(path: String) -> int:
+	if not FileAccess.file_exists(path):
+		return -1
+	return FileAccess.get_size(path)
+
+
+## Builds a normalized save metadata dictionary with pre-parsed numeric sort keys.
+static func _build_save_entry(
+	parsed: Dictionary, base_path: String, save_id: String, modified_time: int
+) -> Dictionary:
+	var data: Dictionary = parsed.duplicate()
+	data["base_path"] = base_path
+	data["id"] = save_id
+	data["modified_time"] = modified_time
+	var ts_unix: int = parse_iso_timestamp(str(data.get("timestamp", "")))
+	data["_sort_recency_time"] = ts_unix if ts_unix > 0 else modified_time
+	data["_sort_modified_time"] = modified_time
+	data["_sort_id_int"] = save_id.to_int()
+	return data
+
+
+## Clears all cached save metadata entries.
+func clear_meta_cache() -> void:
+	_meta_cache.clear()
+
+
+## Evicts a single cached thumbnail and advances its invalidation generation.
+func invalidate_thumbnail_cache(webp_path: String) -> void:
+	if webp_path.is_empty():
+		return
+	_thumbnail_cache.erase(webp_path)
+	var prev_gen: int = int(_thumbnail_invalidation_gen.get(webp_path, 0))
+	_thumbnail_invalidation_gen[webp_path] = prev_gen + 1
+
+
+## Clears all cached thumbnail textures and advances invalidation generations.
+func clear_thumbnail_cache() -> void:
+	for path_key: Variant in _thumbnail_cache.keys():
+		var path_str: String = str(path_key)
+		var prev_gen: int = int(_thumbnail_invalidation_gen.get(path_str, 0))
+		_thumbnail_invalidation_gen[path_str] = prev_gen + 1
+	_thumbnail_cache.clear()
+
+
+## Returns the cached [ImageTexture] for [param webp_path] when disk mtime and size match.
+func get_cached_thumbnail(webp_path: String) -> ImageTexture:
+	if webp_path.is_empty() or not FileAccess.file_exists(webp_path):
+		_thumbnail_cache.erase(webp_path)
+		return null
+
+	var raw_entry: Variant = _thumbnail_cache.get(webp_path, null)
+	if not (raw_entry is Dictionary):
+		return null
+	var entry: Dictionary = raw_entry as Dictionary
+	var mtime: int = int(FileAccess.get_modified_time(webp_path))
+	var file_size: int = _get_file_size(webp_path)
+	if int(entry.get("mtime", -1)) == mtime and int(entry.get("size", -1)) == file_size:
+		var cached_tex: Variant = entry.get("texture", null)
+		if cached_tex is ImageTexture:
+			return cached_tex as ImageTexture
+	_thumbnail_cache.erase(webp_path)
+	return null
+
+
+## Requests an off-thread WebP decode for [param webp_path], invoking [param callback] on main.
+## Returns the background request ID, or 0 if resolved synchronously or missing.
+func request_thumbnail_async(webp_path: String, callback: Callable) -> int:
+	if webp_path.is_empty() or not FileAccess.file_exists(webp_path):
+		_thumbnail_cache.erase(webp_path)
+		if callback.is_valid():
+			callback.call(null)
+		return 0
+
+	var cached: ImageTexture = get_cached_thumbnail(webp_path)
+	if cached != null:
+		if callback.is_valid():
+			callback.call(cached)
+		return 0
+
+	var mtime: int = int(FileAccess.get_modified_time(webp_path))
+	var file_size: int = _get_file_size(webp_path)
+	var gen: int = int(_thumbnail_invalidation_gen.get(webp_path, 0))
+	var cache_key: String = "%s|%d|%d|%d" % [webp_path, mtime, file_size, gen]
+
+	if _in_flight_thumbnail_requests.has(cache_key):
+		var existing_raw: Variant = _in_flight_thumbnail_requests[cache_key]
+		if existing_raw is Dictionary:
+			var existing: Dictionary = existing_raw as Dictionary
+			var cb_list_raw: Variant = existing.get("callbacks", [])
+			var cb_list: Array = cb_list_raw if cb_list_raw is Array else []
+			cb_list.append(callback)
+			existing["callbacks"] = cb_list
+			return int(existing.get("request_id", 0))
+
+	var request_id: int = _next_thumbnail_request_id
+	_next_thumbnail_request_id += 1
+	_in_flight_thumbnail_requests[cache_key] = {
+		"request_id": request_id,
+		"callbacks": [callback],
+	}
+	var task_id: int = WorkerThreadPool.add_task(
+		_run_thumbnail_decode_task.bind(request_id, webp_path, mtime, file_size, gen, cache_key)
+	)
+	_active_thumbnail_tasks[request_id] = task_id
+	return request_id
+
+
+## Returns true if [param path] begins with a valid 12-byte RIFF/WEBP container header.
+static func _has_webp_header(path: String) -> bool:
+	var probe: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if not probe:
+		return false
+	if probe.get_length() < 12:
+		probe.close()
+		return false
+	var header: PackedByteArray = probe.get_buffer(12)
+	probe.close()
+	if header.size() < 12:
+		return false
+	return (
+		header[0] == 0x52
+		and header[1] == 0x49
+		and header[2] == 0x46
+		and header[3] == 0x46
+		and header[8] == 0x57
+		and header[9] == 0x45
+		and header[10] == 0x42
+		and header[11] == 0x50
+	)
+
+
+## Worker entry point decoding a WebP thumbnail off-thread and deferring upload to main thread.
+func _run_thumbnail_decode_task(
+	request_id: int, webp_path: String, mtime: int, file_size: int, gen: int, cache_key: String
+) -> void:
+	var decoded: Image = null
+	if FileAccess.file_exists(webp_path) and _has_webp_header(webp_path):
+		var candidate: Image = Image.load_from_file(webp_path)
+		if candidate != null and not candidate.is_empty():
+			decoded = candidate
+	_on_thumbnail_decode_completed.call_deferred(
+		request_id, webp_path, mtime, file_size, gen, cache_key, decoded
+	)
+
+
+## Reaps completed thumbnail decode task on main thread, caches ImageTexture, and notifies callers.
+func _on_thumbnail_decode_completed(
+	request_id: int,
+	webp_path: String,
+	mtime: int,
+	file_size: int,
+	gen: int,
+	cache_key: String,
+	image: Image
+) -> void:
+	if _active_thumbnail_tasks.has(request_id):
+		var task_id: int = int(_active_thumbnail_tasks[request_id])
+		WorkerThreadPool.wait_for_task_completion(task_id)
+		_active_thumbnail_tasks.erase(request_id)
+
+	var callbacks: Array = []
+	if _in_flight_thumbnail_requests.has(cache_key):
+		var record_raw: Variant = _in_flight_thumbnail_requests[cache_key]
+		_in_flight_thumbnail_requests.erase(cache_key)
+		if record_raw is Dictionary:
+			var record: Dictionary = record_raw as Dictionary
+			var cb_raw: Variant = record.get("callbacks", [])
+			if cb_raw is Array:
+				callbacks = cb_raw as Array
+
+	var texture: ImageTexture = null
+	var current_gen: int = int(_thumbnail_invalidation_gen.get(webp_path, 0))
+	if (
+		image != null
+		and not image.is_empty()
+		and current_gen == gen
+		and FileAccess.file_exists(webp_path)
+		and int(FileAccess.get_modified_time(webp_path)) == mtime
+		and _get_file_size(webp_path) == file_size
+	):
+		texture = ImageTexture.create_from_image(image)
+		_thumbnail_cache[webp_path] = {
+			"mtime": mtime,
+			"size": file_size,
+			"texture": texture,
+		}
+
+	for cb_variant: Variant in callbacks:
+		if cb_variant is Callable:
+			var cb: Callable = cb_variant as Callable
+			if cb.is_valid():
+				cb.call(texture)
+
+
 ## Returns parsed and sorted metadata list for all discovered save files.
 func get_all_saves() -> Array[Dictionary]:
 	var saves: Array[Dictionary] = []
@@ -727,24 +948,53 @@ func get_all_saves() -> Array[Dictionary]:
 	if not dir:
 		return saves
 
+	var seen_meta_paths: Dictionary = {}
 	dir.list_dir_begin()
 	var file_name: String = dir.get_next()
 
 	while file_name != "":
 		if not dir.current_is_dir() and file_name.ends_with(".meta"):
-			var base_path: String = SAVES_DIR + file_name.trim_suffix(".meta")
-			var meta_file: FileAccess = FileAccess.open(SAVES_DIR + file_name, FileAccess.READ)
-			if meta_file:
-				var raw_text: String = meta_file.get_as_text()
-				meta_file.close()
-				var parsed: Variant = JSON.parse_string(raw_text)
-				if parsed is Dictionary:
-					var data: Dictionary = parsed if parsed is Dictionary else {}
-					data["base_path"] = base_path
-					data["id"] = file_name.trim_prefix("save_").trim_suffix(".meta")
-					data["modified_time"] = FileAccess.get_modified_time(SAVES_DIR + file_name)
-					saves.append(data)
+			var meta_path: String = SAVES_DIR + file_name
+			seen_meta_paths[meta_path] = true
+			var mtime: int = int(FileAccess.get_modified_time(meta_path))
+			var file_size: int = _get_file_size(meta_path)
+			var cached_raw: Variant = _meta_cache.get(meta_path, null)
+			var reused_entry: Dictionary = {}
+			if cached_raw is Dictionary:
+				var cached: Dictionary = cached_raw as Dictionary
+				if (
+					int(cached.get("mtime", -1)) == mtime
+					and int(cached.get("size", -1)) == file_size
+				):
+					var cached_data_raw: Variant = cached.get("data", null)
+					if cached_data_raw is Dictionary:
+						reused_entry = (cached_data_raw as Dictionary).duplicate()
+
+			if not reused_entry.is_empty():
+				saves.append(reused_entry)
+			else:
+				var base_path: String = SAVES_DIR + file_name.replace(".meta", "")
+				var meta_file: FileAccess = FileAccess.open(meta_path, FileAccess.READ)
+				if meta_file:
+					var raw_text: String = meta_file.get_as_text()
+					meta_file.close()
+					var parsed: Variant = JSON.parse_string(raw_text)
+					if parsed is Dictionary:
+						var save_id: String = file_name.replace("save_", "").replace(".meta", "")
+						var entry: Dictionary = _build_save_entry(
+							parsed as Dictionary, base_path, save_id, mtime
+						)
+						_meta_cache[meta_path] = {
+							"mtime": mtime,
+							"size": file_size,
+							"data": entry,
+						}
+						saves.append(entry.duplicate())
 		file_name = dir.get_next()
+
+	for cached_path: Variant in _meta_cache.keys():
+		if not seen_meta_paths.has(cached_path):
+			_meta_cache.erase(cached_path)
 
 	saves.sort_custom(_sort_saves)
 	return saves
@@ -770,6 +1020,8 @@ static func parse_iso_timestamp(ts: String) -> int:
 
 ## Returns file modification time in Unix seconds for a save entry, or 0 if unavailable.
 static func get_save_modified_time(entry: Dictionary) -> int:
+	if entry.has("_sort_modified_time"):
+		return int(entry["_sort_modified_time"])
 	var raw_mtime: Variant = entry.get("modified_time", 0)
 	if raw_mtime is int and int(raw_mtime) > 0:
 		return int(raw_mtime)
@@ -786,6 +1038,8 @@ static func get_save_modified_time(entry: Dictionary) -> int:
 
 ## Returns the best available Unix timestamp for sorting a save record by recency.
 static func get_save_recency_time(entry: Dictionary) -> int:
+	if entry.has("_sort_recency_time"):
+		return int(entry["_sort_recency_time"])
 	var ts_unix: int = parse_iso_timestamp(str(entry.get("timestamp", "")))
 	if ts_unix > 0:
 		return ts_unix
@@ -804,9 +1058,13 @@ static func is_save_more_recent(a: Dictionary, b: Dictionary) -> bool:
 	if a_mtime != b_mtime:
 		return a_mtime > b_mtime
 
-	var a_id_str: String = str(a.get("id", "0"))
-	var b_id_str: String = str(b.get("id", "0"))
-	return a_id_str.to_int() > b_id_str.to_int()
+	var a_id_int: int = (
+		int(a["_sort_id_int"]) if a.has("_sort_id_int") else str(a.get("id", "0")).to_int()
+	)
+	var b_id_int: int = (
+		int(b["_sort_id_int"]) if b.has("_sort_id_int") else str(b.get("id", "0")).to_int()
+	)
+	return a_id_int > b_id_int
 
 
 ## Returns the most recent save metadata dictionary from [param saves], ignoring favorite priority.
@@ -851,8 +1109,10 @@ func _sort_saves(a: Dictionary, b: Dictionary) -> bool:
 
 ## Reads existing metadata, updates display fields, and rewrites file reusing stored checksum.
 func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> void:
-	var path: String = SAVES_DIR + "save_" + save_id + ".meta"
+	var base_path: String = SAVES_DIR + "save_" + save_id
+	var path: String = base_path + ".meta"
 	if not FileAccess.file_exists(path):
+		_meta_cache.erase(path)
 		return
 
 	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
@@ -863,18 +1123,35 @@ func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> v
 
 	var parsed: Variant = JSON.parse_string(raw_text)
 	if parsed is Dictionary:
-		var data: Dictionary = parsed if parsed is Dictionary else {}
+		var data: Dictionary = parsed as Dictionary
 		var timestamp_str: String = str(data.get("timestamp", ""))
 		var level_path: String = str(data.get("level_path", ""))
 		var stored_checksum: String = str(data.get("checksum", ""))
 		var is_autosave: bool = bool(data.get("is_autosave", false)) or is_autosave_id(save_id)
 		if stored_checksum.is_empty():
-			var dat_path: String = SAVES_DIR + "save_" + save_id + ".dat"
+			var dat_path: String = base_path + ".dat"
 			if FileAccess.file_exists(dat_path):
 				stored_checksum = compute_file_sha256(dat_path)
-		_write_metadata_file(
+		var wrote_ok: bool = _write_metadata_file_checked(
 			path, new_name, timestamp_str, is_favorite, level_path, stored_checksum, is_autosave
 		)
+		if wrote_ok:
+			var updated_meta: Dictionary = {
+				"name": new_name,
+				"timestamp": timestamp_str,
+				"is_favorite": is_favorite,
+				"level_path": level_path,
+				"checksum": stored_checksum,
+			}
+			var mtime: int = int(FileAccess.get_modified_time(path))
+			var file_size: int = _get_file_size(path)
+			_meta_cache[path] = {
+				"mtime": mtime,
+				"size": file_size,
+				"data": _build_save_entry(updated_meta, base_path, save_id, mtime),
+			}
+		else:
+			_meta_cache.erase(path)
 
 
 ## Performs off-thread metadata parsing, SHA-256 check, header probe, and dat decryption.
