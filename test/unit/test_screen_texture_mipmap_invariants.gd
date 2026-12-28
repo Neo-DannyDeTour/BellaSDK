@@ -35,17 +35,22 @@ const CANVAS_ITEM_MIP0_SHADERS: Array[String] = [
 ]
 
 
-## Extracts all uniform declarations containing hint_screen_texture from shader source.
-func _get_screen_texture_declarations(code: String) -> Array[String]:
+## Extracts all uniform declarations containing the given hint from shader source.
+func _get_hint_texture_declarations(code: String, hint_name: String) -> Array[String]:
 	var regex: RegEx = RegEx.new()
 	regex.compile("uniform\\s+sampler2D\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:[^;]+;")
 	var matches: Array[RegExMatch] = regex.search_all(code)
 	var decls: Array[String] = []
 	for match_item: RegExMatch in matches:
 		var decl: String = match_item.get_string()
-		if decl.contains("hint_screen_texture"):
+		if decl.contains(hint_name):
 			decls.append(decl)
 	return decls
+
+
+## Extracts all uniform declarations containing hint_screen_texture from shader source.
+func _get_screen_texture_declarations(code: String) -> Array[String]:
+	return _get_hint_texture_declarations(code, "hint_screen_texture")
 
 
 ## Verifies a single shader loads cleanly, matches expected mode, and avoids mipmap hints.
@@ -109,3 +114,35 @@ func test_non_screen_textures_preserve_filter_linear_mipmap() -> void:
 				found.get_string().contains("filter_linear_mipmap"),
 				"%s:%s must preserve filter_linear_mipmap." % [path_str, uniform_name]
 			)
+
+
+## Verifies ocean_water.gdshader depth_texture avoids mipmaps and matches depth conventions.
+func test_ocean_water_depth_texture_avoids_mipmaps() -> void:
+	var shader_path: String = "res://environment/dynamic_ocean/shaders/ocean_water.gdshader"
+	var shader: Shader = load(shader_path) as Shader
+	assert_not_null(shader, "%s must load cleanly." % shader_path)
+	if shader == null:
+		return
+
+	assert_eq(
+		shader.get_mode(),
+		Shader.MODE_SPATIAL,
+		"%s must compile with Shader.MODE_SPATIAL." % shader_path
+	)
+
+	var decls: Array[String] = _get_hint_texture_declarations(shader.code, "hint_depth_texture")
+	assert_gt(decls.size(), 0, "%s must declare a hint_depth_texture uniform." % shader_path)
+
+	for decl: String in decls:
+		assert_false(
+			decl.contains("filter_linear_mipmap"),
+			"%s must not declare filter_linear_mipmap on hint_depth_texture." % shader_path
+		)
+		assert_true(
+			decl.contains("filter_nearest"),
+			"%s must declare filter_nearest on hint_depth_texture." % shader_path
+		)
+		assert_true(
+			decl.contains("repeat_disable"),
+			"%s must declare repeat_disable on hint_depth_texture." % shader_path
+		)
