@@ -80,8 +80,8 @@ Shared world-triplanar materials live in `prefabs/materials/` (`prefab_grid_grey
 
 1. Open the **Molotok** bottom dock and set the filter to **Prefabs and Props** (or search by name, such as `arch_column` or `prim_cube`).
 2. Drag a thumbnail from the browser into the 3D viewport. Molotok snaps the instance to the active grid step.
-3. Toggle **Align Normal** in the dock toolbar if you want prefabs to orient to sloped surfaces.
-4. Select any placed node and press `Ctrl+Numpad 1` (**Drop to Floor**) to snap it cleanly onto the surface below.
+3. Toggle **Align Normal** in the dock toolbar if you want dropped nodes to tilt to match sloped surfaces.
+4. Select any placed node and press `Ctrl+Shift+D` (**Drop to Floor**) to snap it cleanly onto the surface below.
 5. **Save your own prefabs:** Select one or more brushes/nodes and press `Ctrl+Shift+P` (**Save Selection as Prefab**) to export a reusable `.tscn` into `res://prefabs/custom/`.
 
 ---

@@ -2650,30 +2650,31 @@ func test_drop_to_floor_shortcut_default_and_persistence() -> void:
 	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
 	assert_eq(
 		shortcuts.format_shortcut(&"drop_to_floor"),
-		"Ctrl+Numpad 1",
-		"drop_to_floor should format as Ctrl+Numpad 1 by default."
+		"Ctrl+Shift+D",
+		"drop_to_floor should format as Ctrl+Shift+D by default."
 	)
 
 	var binding: Dictionary = shortcuts.get_binding(&"drop_to_floor")
-	assert_eq(binding.get("keycode", 0), int(KEY_KP_1), "Default keycode should be KEY_KP_1.")
+	assert_eq(binding.get("keycode", 0), int(KEY_D), "Default keycode should be KEY_D.")
 	assert_true(binding.get("ctrl", false), "Default drop_to_floor should require Ctrl.")
-	assert_false(binding.get("shift", true), "Default drop_to_floor should not require Shift.")
+	assert_true(binding.get("shift", false), "Default drop_to_floor should require Shift.")
 	assert_false(binding.get("alt", true), "Default drop_to_floor should not require Alt.")
 
 	var match_ev: InputEventKey = InputEventKey.new()
 	match_ev.pressed = true
 	match_ev.echo = false
-	match_ev.keycode = KEY_KP_1
+	match_ev.keycode = KEY_D
 	match_ev.ctrl_pressed = true
+	match_ev.shift_pressed = true
 	assert_true(
 		shortcuts.matches_event(&"drop_to_floor", match_ev),
-		"Ctrl+Numpad 1 should match drop_to_floor."
+		"Ctrl+Shift+D should match drop_to_floor."
 	)
 
-	match_ev.ctrl_pressed = false
+	match_ev.shift_pressed = false
 	assert_false(
 		shortcuts.matches_event(&"drop_to_floor", match_ev),
-		"Plain Numpad 1 without Ctrl must not match drop_to_floor."
+		"Ctrl+D without Shift must not match drop_to_floor."
 	)
 
 	var cfg_path: String = "user://test_molotok_drop_shortcut.cfg"
@@ -2701,6 +2702,10 @@ func test_drop_to_floor_shortcut_default_and_persistence() -> void:
 	assert_not_null(dock._drop_to_floor_btn, "Dock should create Drop to Floor button.")
 	assert_false(
 		dock._align_normal_check.button_pressed, "Align Normal checkbox should default unchecked."
+	)
+	assert_true(
+		dock._drop_to_floor_btn.tooltip_text.contains("Ctrl+Shift+D"),
+		"Default Drop to Floor tooltip should advertise Ctrl+Shift+D."
 	)
 	dock.update_shortcut_tooltips(reloaded)
 	assert_true(
