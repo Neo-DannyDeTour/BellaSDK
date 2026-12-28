@@ -48,7 +48,7 @@ Ideal for reading GDScript, fixing bugs, or running headless GUT tests without d
 2. **Open and Run in Godot 4.8:**
    - Launch **Godot 4.8** and import `project.godot` from the repository root.
    - Wait for the initial asset import to finish, then press **Play (`F5`)**.
-   - `levels/testbed_loader.tscn` detects stubbed or absent production assets and automatically launches the self-contained procedural starter scene (`levels/sdk_starter.tscn`) on Linux (X11 & Wayland) and Windows with zero external downloads. Exported release builds still route to `ui/main_menu.tscn`, and `levels/sdk_starter.tscn` is also available in the chapter menu.
+   - `levels/map_loader.tscn` detects stubbed or absent production assets and automatically launches the self-contained procedural starter scene (`levels/sdk_starter.tscn`) on Linux (X11 & Wayland) and Windows with zero external downloads. Exported release builds still route to `ui/main_menu.tscn`, and `levels/sdk_starter.tscn` is also available in the chapter menu.
    - **Default controls:** `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
 
 ### Option B — Full Asset Setup (`full` mode — Commissioned 3D Models, Textures & Audio)
@@ -68,7 +68,7 @@ For level designers and creators who want the complete production assets:
      ```
      *(Windows: `tools\scripts\update_assets.bat --mode full ...`)*
    - Automatically resets any active stubbed pointers and manifest-tracked gitignored stubs, pulls Git LFS objects when `git-lfs` is installed, and downloads + SHA-256 verifies any external archives declared in `tools/scripts/asset_manifest.json` (or overridden via `--manifest-url` / `--archive-url` / `BELLASDK_ASSET_ARCHIVE_URL`).
-   - On the next launch, `levels/testbed_loader.tscn` automatically detects the installed production assets and boots into the full `levels/game_test.tscn` level.
+   - On the next launch, `levels/map_loader.tscn` automatically detects the installed production assets and boots into the full `levels/game_test.tscn` level.
    - Optional runtime addons (`addons/piper_tts_extension/` for `TTSManager` and `addons/humanizer/` for `HumanizerAPI`) are registered automatically when present.
 
 ### Switching Modes / Resetting Stubs and Tracked Pointers (`reset` mode)

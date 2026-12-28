@@ -111,14 +111,15 @@ class TestLoadRequiredChecks(unittest.TestCase):
 
         self.assertNotIn("Export (linux)", checks)
         self.assertNotIn("Export (windows)", checks)
-        self.assertNotIn("GUT Headless Unit Tests", checks)
         self.assertEqual(
             checks,
             [
                 "GDFormat & GDLint Checks",
                 "Fresh-Clone Headless Boot Check",
+                "GUT Headless Unit Tests",
                 "Godot Asset & Leak Validation",
                 "Python Video2Mocap Lint & Tests",
+                "API Docs Generator Tests & MkDocs Build",
                 "check-lfs",
                 "Gitleaks Secret Scan",
                 "Headless CPU Simulation Gate",
