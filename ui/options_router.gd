@@ -26,6 +26,15 @@ const HEADER_TAB_MIN_FONT_SIZE: int = 14
 ## Minimum horizontal width reserved for the settings search input in TopHeaderBar.
 const HEADER_SEARCH_MIN_WIDTH: float = 200.0
 
+## Custom dialog action identifier for discarding staged display edits on Options exit.
+const ACTION_DISCARD_CHANGES: StringName = &"discard_changes"
+
+## Fill color for the pending-edit indicator dot displayed on tabs with staged display changes.
+const PENDING_INDICATOR_COLOR: Color = Color(0.95, 0.72, 0.2, 1.0)
+
+## Border color for the pending-edit indicator dot displayed on tabs with staged display changes.
+const PENDING_INDICATOR_BORDER_COLOR: Color = Color(0.12, 0.1, 0.08, 0.95)
+
 ## Cached reference to the primary graphics preview camera in the diorama.
 var _graphics_camera: Camera3D = null
 
@@ -122,6 +131,27 @@ var _active_display_batch_changes: Dictionary = {}
 ## Cached remaining countdown seconds for refreshing the display revert dialog on locale switch.
 var _active_display_revert_seconds: int = 0
 
+## Confirmation dialog prompting the player when exiting Options with staged display edits.
+var unsaved_display_dialog: ConfirmationDialog = null
+
+## Summary message label embedded in [member unsaved_display_dialog].
+var unsaved_display_label: Label = null
+
+## Custom Discard Changes button embedded in [member unsaved_display_dialog].
+var _unsaved_discard_button: Button = null
+
+## Tracks whether Options should close once the active display transaction is confirmed.
+var _pending_exit_after_apply: bool = false
+
+## Previously focused control restored when the player stays in Options from the exit dialog.
+var _unsaved_dialog_return_focus: Control = null
+
+## Pending-edit badge indicator attached to [member video_button].
+var _video_pending_indicator: Panel = null
+
+## Pending-edit badge indicator attached to [member accessibility_button].
+var _accessibility_pending_indicator: Panel = null
+
 ## TextureRect displaying the live diorama inside the video settings panel.
 @onready var video_display: TextureRect = (
 	video_panel.find_child("VideoDioramaDisplay", true, false) as TextureRect
@@ -160,6 +190,8 @@ func _ready() -> void:
 		cancel_changes_button.pressed.connect(_on_cancel_changes_pressed)
 
 	_configure_display_revert_dialog()
+	_configure_unsaved_display_dialog()
+	_setup_tab_pending_indicators()
 	_connect_staged_display_signals()
 
 	visibility_changed.connect(_on_visibility_changed)
@@ -217,6 +249,9 @@ func close_active_dialog() -> bool:
 			GraphicsManager.rollback_display_transaction()
 		if display_revert_dialog.visible:
 			display_revert_dialog.hide()
+		return true
+	if is_instance_valid(unsaved_display_dialog) and unsaved_display_dialog.visible:
+		_dismiss_unsaved_display_dialog()
 		return true
 	for panel: Control in get_all_panels():
 		if (
@@ -475,6 +510,10 @@ func _on_visibility_changed() -> void:
 	if not is_inside_tree():
 		return
 	if not is_visible_in_tree():
+		_pending_exit_after_apply = false
+		if is_instance_valid(unsaved_display_dialog) and unsaved_display_dialog.visible:
+			unsaved_display_dialog.hide()
+		_unsaved_dialog_return_focus = null
 		_cleanup_pending_display_edits()
 		if is_instance_valid(controls_panel) and controls_panel.has_method(&"cancel_remapping"):
 			controls_panel.call(&"cancel_remapping", false)
@@ -497,8 +536,6 @@ func _on_tab_pressed(active_panel: Panel) -> void:
 func _switch_to_panel(active_panel: Panel, focus_first: bool = true) -> void:
 	if not is_instance_valid(active_panel):
 		return
-	if active_panel != _current_panel:
-		_cleanup_pending_display_edits()
 	if (
 		active_panel != controls_panel
 		and is_instance_valid(controls_panel)
@@ -612,6 +649,23 @@ func _set_preview_shader_active(is_active: bool) -> void:
 ## Handles clicks on the master back button.
 func _on_master_back_pressed() -> void:
 	print("OptionsRouter: Master back button pressed.")
+	request_exit()
+
+
+## Requests exiting Options, prompting first when unapplied display edits are staged.
+func request_exit() -> void:
+	if has_staged_display_changes():
+		_open_unsaved_display_dialog()
+		return
+	_complete_exit()
+
+
+## Tears down the diorama, clears any pending display state, and emits [signal back_requested].
+func _complete_exit() -> void:
+	_pending_exit_after_apply = false
+	_unsaved_dialog_return_focus = null
+	if is_instance_valid(unsaved_display_dialog) and unsaved_display_dialog.visible:
+		unsaved_display_dialog.hide()
 	_cleanup_pending_display_edits()
 	teardown_diorama()
 	back_requested.emit()
@@ -654,6 +708,134 @@ func _configure_display_revert_dialog() -> void:
 		display_revert_progress_bar.add_theme_stylebox_override("background", bg_style)
 
 
+## Configures styling, buttons, and signal hooks for [member unsaved_display_dialog].
+func _configure_unsaved_display_dialog() -> void:
+	if not is_instance_valid(unsaved_display_dialog):
+		unsaved_display_dialog = (get_node_or_null("%UnsavedDisplayDialog") as ConfirmationDialog)
+	if not is_instance_valid(unsaved_display_dialog):
+		unsaved_display_dialog = ConfirmationDialog.new()
+		unsaved_display_dialog.name = "UnsavedDisplayDialog"
+		unsaved_display_dialog.initial_position = (
+			Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
+		)
+		var content: VBoxContainer = VBoxContainer.new()
+		content.name = "UnsavedDisplayContent"
+		content.add_theme_constant_override(&"separation", 12)
+		unsaved_display_label = Label.new()
+		unsaved_display_label.name = "UnsavedDisplayLabel"
+		unsaved_display_label.custom_minimum_size = Vector2(440.0, 0.0)
+		unsaved_display_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		unsaved_display_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		content.add_child(unsaved_display_label)
+		unsaved_display_dialog.add_child(content)
+		add_child(unsaved_display_dialog)
+	elif not is_instance_valid(unsaved_display_label):
+		unsaved_display_label = (
+			unsaved_display_dialog.find_child("UnsavedDisplayLabel", true, false) as Label
+		)
+
+	unsaved_display_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	unsaved_display_dialog.hide()
+	if not is_instance_valid(_unsaved_discard_button):
+		_unsaved_discard_button = unsaved_display_dialog.add_button(
+			tr("Discard Changes"), false, String(ACTION_DISCARD_CHANGES)
+		)
+	SettingsControlHelpers.register_localized_modal(
+		unsaved_display_dialog,
+		"Unsaved Display Changes",
+		"Apply Changes",
+		"Stay",
+		"",
+		[{"button": _unsaved_discard_button, "key": "Discard Changes"}]
+	)
+	if not unsaved_display_dialog.confirmed.is_connected(_on_unsaved_display_apply):
+		unsaved_display_dialog.confirmed.connect(_on_unsaved_display_apply)
+	if not unsaved_display_dialog.canceled.is_connected(_on_unsaved_display_stay):
+		unsaved_display_dialog.canceled.connect(_on_unsaved_display_stay)
+	if not unsaved_display_dialog.custom_action.is_connected(_on_unsaved_display_custom_action):
+		unsaved_display_dialog.custom_action.connect(_on_unsaved_display_custom_action)
+
+
+## Creates visual pending-edit indicator dots on the Video and Accessibility category tabs.
+func _setup_tab_pending_indicators() -> void:
+	if is_instance_valid(video_button) and not is_instance_valid(_video_pending_indicator):
+		_video_pending_indicator = _create_tab_pending_indicator(video_button)
+	if (
+		is_instance_valid(accessibility_button)
+		and not is_instance_valid(_accessibility_pending_indicator)
+	):
+		_accessibility_pending_indicator = _create_tab_pending_indicator(accessibility_button)
+
+
+## Instantiates a non-interactive pending-edit badge anchored to the top-right of [param tab_btn].
+func _create_tab_pending_indicator(tab_btn: Button) -> Panel:
+	var badge: Panel = Panel.new()
+	badge.name = "PendingIndicator"
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.visible = false
+	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	badge.offset_left = -16.0
+	badge.offset_top = 6.0
+	badge.offset_right = -6.0
+	badge.offset_bottom = 16.0
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = PENDING_INDICATOR_COLOR
+	style.border_color = PENDING_INDICATOR_BORDER_COLOR
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(5)
+	badge.add_theme_stylebox_override(&"panel", style)
+	tab_btn.add_child(badge)
+	return badge
+
+
+## Returns true when [member video_panel] currently holds staged display edits.
+func _has_video_staged_display_changes() -> bool:
+	return (
+		is_instance_valid(video_panel)
+		and video_panel.has_method(&"has_staged_display_changes")
+		and bool(video_panel.call(&"has_staged_display_changes"))
+	)
+
+
+## Returns true when [member accessibility_panel] currently holds staged display edits.
+func _has_accessibility_staged_display_changes() -> bool:
+	return (
+		is_instance_valid(accessibility_panel)
+		and accessibility_panel.has_method(&"has_staged_display_changes")
+		and bool(accessibility_panel.call(&"has_staged_display_changes"))
+	)
+
+
+## Returns true if the pending-edit indicator for [param panel]'s category tab is currently visible.
+func is_tab_pending_indicator_visible(panel: Control) -> bool:
+	if panel == video_panel:
+		return is_instance_valid(_video_pending_indicator) and _video_pending_indicator.visible
+	if panel == accessibility_panel:
+		return (
+			is_instance_valid(_accessibility_pending_indicator)
+			and _accessibility_pending_indicator.visible
+		)
+	return false
+
+
+## Updates tab pending-edit badges and localized tooltips for Video and Accessibility tabs.
+func _update_tab_pending_indicators() -> void:
+	var video_dirty: bool = _has_video_staged_display_changes()
+	var access_dirty: bool = _has_accessibility_staged_display_changes()
+	if is_instance_valid(_video_pending_indicator):
+		_video_pending_indicator.visible = video_dirty
+	if is_instance_valid(_accessibility_pending_indicator):
+		_accessibility_pending_indicator.visible = access_dirty
+	if is_instance_valid(video_button):
+		video_button.tooltip_text = (
+			tr("Graphics (Unsaved Changes)") if video_dirty else tr("Graphics")
+		)
+	if is_instance_valid(accessibility_button):
+		accessibility_button.tooltip_text = (
+			tr("Accessibility (Unsaved Changes)") if access_dirty else tr("Accessibility")
+		)
+
+
 ## Connects staged display signals from Video and Accessibility panels and [GraphicsManager].
 func _connect_staged_display_signals() -> void:
 	if is_instance_valid(video_panel) and video_panel.has_signal(&"staged_display_changed"):
@@ -681,17 +863,7 @@ func _connect_staged_display_signals() -> void:
 
 ## Returns true if either Video or Accessibility panels currently hold staged display edits.
 func has_staged_display_changes() -> bool:
-	var video_dirty: bool = (
-		is_instance_valid(video_panel)
-		and video_panel.has_method(&"has_staged_display_changes")
-		and bool(video_panel.call(&"has_staged_display_changes"))
-	)
-	var access_dirty: bool = (
-		is_instance_valid(accessibility_panel)
-		and accessibility_panel.has_method(&"has_staged_display_changes")
-		and bool(accessibility_panel.call(&"has_staged_display_changes"))
-	)
-	return video_dirty or access_dirty
+	return _has_video_staged_display_changes() or _has_accessibility_staged_display_changes()
 
 
 ## Collects merged staged display changes from Video and Accessibility panels.
@@ -725,6 +897,7 @@ func _update_display_action_buttons() -> void:
 	if is_instance_valid(cancel_changes_button):
 		cancel_changes_button.visible = show_actions
 		cancel_changes_button.disabled = not has_staged
+	_update_tab_pending_indicators()
 
 
 ## Refreshes Apply/Cancel button state whenever staged display settings change.
@@ -791,6 +964,126 @@ func _on_display_revert_canceled() -> void:
 	GraphicsManager.rollback_display_transaction()
 
 
+## Opens [member unsaved_display_dialog] with a summary of staged display changes.
+func _open_unsaved_display_dialog() -> void:
+	if not is_instance_valid(unsaved_display_dialog):
+		_configure_unsaved_display_dialog()
+	if not is_instance_valid(unsaved_display_dialog):
+		_complete_exit()
+		return
+	if not unsaved_display_dialog.visible:
+		var vp: Viewport = get_viewport()
+		var focus_owner: Control = vp.gui_get_focus_owner() if is_instance_valid(vp) else null
+		if (
+			is_instance_valid(focus_owner)
+			and is_ancestor_of(focus_owner)
+			and not unsaved_display_dialog.is_ancestor_of(focus_owner)
+		):
+			_unsaved_dialog_return_focus = focus_owner
+		else:
+			_unsaved_dialog_return_focus = null
+	_update_unsaved_display_dialog_text()
+	_popup_unsaved_display_dialog_clamped()
+
+
+## Refreshes [member unsaved_display_dialog] body copy with the localized staged summary.
+func _update_unsaved_display_dialog_text() -> void:
+	if not is_instance_valid(unsaved_display_dialog):
+		return
+	var summary: String = _format_staged_summary(collect_staged_display_changes())
+	var message: String = (
+		tr("You have unapplied display changes (%s). Apply them before leaving Options?") % summary
+	)
+	if is_instance_valid(unsaved_display_label):
+		unsaved_display_label.text = message
+	else:
+		unsaved_display_dialog.dialog_text = message
+
+
+## Opens [member unsaved_display_dialog] clamped inside the viewport and focuses Stay.
+func _popup_unsaved_display_dialog_clamped() -> void:
+	if not is_instance_valid(unsaved_display_dialog):
+		return
+	var vp: Viewport = get_viewport()
+	var vp_size: Vector2 = (
+		vp.get_visible_rect().size if is_instance_valid(vp) else Vector2(1280, 720)
+	)
+	var max_w: int = maxi(300, int(vp_size.x * 0.9))
+	var max_h: int = maxi(180, int(vp_size.y * 0.9))
+	var target_size: Vector2i = Vector2i(mini(520, max_w), mini(210, max_h))
+	if is_instance_valid(unsaved_display_label):
+		unsaved_display_label.custom_minimum_size = Vector2(
+			float(maxi(240, target_size.x - 40)), 0.0
+		)
+	unsaved_display_dialog.min_size = Vector2i(mini(300, max_w), mini(180, max_h))
+	unsaved_display_dialog.max_size = Vector2i(max_w, max_h)
+	unsaved_display_dialog.size = target_size
+	unsaved_display_dialog.popup_centered(target_size)
+	_focus_unsaved_stay_button.call_deferred()
+
+
+## Moves default keyboard focus to Stay inside [member unsaved_display_dialog].
+func _focus_unsaved_stay_button() -> void:
+	if not is_instance_valid(unsaved_display_dialog) or not unsaved_display_dialog.visible:
+		return
+	var stay_btn: Button = unsaved_display_dialog.get_cancel_button()
+	if is_instance_valid(stay_btn):
+		stay_btn.grab_focus()
+
+
+## Hides [member unsaved_display_dialog], preserves staged edits, and restores Options focus.
+func _dismiss_unsaved_display_dialog() -> void:
+	if is_instance_valid(unsaved_display_dialog) and unsaved_display_dialog.visible:
+		unsaved_display_dialog.hide()
+	_restore_unsaved_dialog_focus()
+
+
+## Restores keyboard/gamepad focus after closing [member unsaved_display_dialog] or reverting exit.
+func _restore_unsaved_dialog_focus() -> void:
+	var target: Control = _unsaved_dialog_return_focus
+	_unsaved_dialog_return_focus = null
+	if (
+		is_instance_valid(target)
+		and target.is_visible_in_tree()
+		and target.focus_mode != Control.FOCUS_NONE
+	):
+		target.grab_focus()
+		return
+	if (
+		is_visible_in_tree()
+		and is_instance_valid(_current_panel)
+		and is_instance_valid(UIFocusManager)
+	):
+		UIFocusManager.focus_first_valid(_current_panel)
+
+
+## Applies staged display edits from [member unsaved_display_dialog] and exits after confirmation.
+func _on_unsaved_display_apply() -> void:
+	if is_instance_valid(unsaved_display_dialog) and unsaved_display_dialog.visible:
+		unsaved_display_dialog.hide()
+	var pending: Dictionary = collect_staged_display_changes()
+	if pending.is_empty():
+		_complete_exit()
+		return
+	_pending_exit_after_apply = true
+	_on_apply_changes_pressed()
+
+
+## Keeps the player inside Options when choosing Stay or canceling [member unsaved_display_dialog].
+func _on_unsaved_display_stay() -> void:
+	_dismiss_unsaved_display_dialog()
+
+
+## Handles custom Discard Changes action in [member unsaved_display_dialog].
+func _on_unsaved_display_custom_action(action: StringName) -> void:
+	if action != ACTION_DISCARD_CHANGES:
+		return
+	if is_instance_valid(unsaved_display_dialog) and unsaved_display_dialog.visible:
+		unsaved_display_dialog.hide()
+	_discard_all_staged_changes()
+	_complete_exit()
+
+
 ## Hides the revert dialog and resyncs staged state after confirmation.
 func _on_display_transaction_confirmed() -> void:
 	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
@@ -800,6 +1093,9 @@ func _on_display_transaction_confirmed() -> void:
 	_active_display_revert_seconds = 0
 	_reload_display_sections()
 	_update_display_action_buttons()
+	if _pending_exit_after_apply:
+		_pending_exit_after_apply = false
+		_complete_exit()
 
 
 ## Hides the revert dialog and resyncs UI controls after rollback or timeout.
@@ -809,8 +1105,12 @@ func _on_display_transaction_reverted() -> void:
 	_active_display_batch_summary = ""
 	_active_display_batch_changes.clear()
 	_active_display_revert_seconds = 0
+	var was_pending_exit: bool = _pending_exit_after_apply
+	_pending_exit_after_apply = false
 	_reload_display_sections()
 	_update_display_action_buttons()
+	if was_pending_exit:
+		_restore_unsaved_dialog_focus()
 
 
 ## Reloads display and UI-scale widgets from active [GraphicsManager] state.
@@ -824,9 +1124,13 @@ func _reload_display_sections() -> void:
 		accessibility_panel.call(&"reload_display_ui_section")
 
 
-## Refreshes [member display_revert_dialog] title, buttons, summary, and countdown on locale change.
+## Refreshes localized modal dialogs, summaries, countdowns, and tab tooltips on locale change.
 func _refresh_localized_dialogs() -> void:
 	SettingsControlHelpers.refresh_localized_modal(display_revert_dialog)
+	SettingsControlHelpers.refresh_localized_modal(unsaved_display_dialog)
+	if is_instance_valid(unsaved_display_dialog) and unsaved_display_dialog.visible:
+		_update_unsaved_display_dialog_text()
+	_update_tab_pending_indicators()
 	if not _active_display_batch_changes.is_empty():
 		_active_display_batch_summary = _format_staged_summary(_active_display_batch_changes)
 	if (
