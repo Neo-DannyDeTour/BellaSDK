@@ -6,6 +6,7 @@ The armature is turned into a renderable "tube" figure (one vertex per joint, sk
 deform), left side blue / right side red, on a checker floor, with a camera that follows the hips.
 Workbench engine: fast, deterministic, no GPU needed.
 """
+
 import sys
 
 import bpy
@@ -59,10 +60,12 @@ mesh.skin_vertices[0].data[0].use_root = True
 fig.modifiers.new("subd", "SUBSURF").levels = 1
 fig.modifiers.new("arm", "ARMATURE").object = arm
 
+
 def mat(name, rgb):
     m = bpy.data.materials.new(name)
     m.diffuse_color = (*rgb, 1.0)
     return m
+
 
 m_l, m_r, m_c = mat("left", (0.18, 0.44, 0.84)), mat("right", (0.84, 0.23, 0.18)), mat("centre", (0.75, 0.75, 0.72))
 for m in (m_l, m_r, m_c):
@@ -70,10 +73,12 @@ for m in (m_l, m_r, m_c):
 # material per face is assigned after the skin is applied; workbench uses OBJECT colour instead:
 fig.color = (0.8, 0.8, 0.78, 1.0)
 
+
 # split colours: duplicate figure into three objects masked by vertex group side (simple and robust)
 def side(name):
     n = name.lower()
     return "l" if n.startswith("left") else "r" if n.startswith("right") else "c"
+
 
 for tag, rgb in (("l", (0.18, 0.44, 0.84)), ("r", (0.84, 0.23, 0.18)), ("c", (0.78, 0.78, 0.75))):
     o = fig.copy()
@@ -81,8 +86,9 @@ for tag, rgb in (("l", (0.18, 0.44, 0.84)), ("r", (0.84, 0.23, 0.18)), ("c", (0.
     o.name = f"figure_{tag}"
     scene.collection.objects.link(o)
     grp = o.vertex_groups.new(name=f"mask_{tag}")
-    ids = [index[b.name] for b in bones if side(b.name) == tag or
-           (b.parent is not None and side(b.name) == "c" and False)]
+    ids = [
+        index[b.name] for b in bones if side(b.name) == tag or (b.parent is not None and side(b.name) == "c" and False)
+    ]
     grp.add(ids, 1.0, "REPLACE")
     mask = o.modifiers.new("mask", "MASK")
     mask.vertex_group = grp.name

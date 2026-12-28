@@ -75,12 +75,7 @@ def test_ingest_directory_drops_blurry_subsamples_and_rejects_bad_input(tmp_path
 
 
 def test_sfm_stats_and_mesh_stats(monkeypatch, tmp_path):
-    stdout = (
-        "Registered images: 12\n"
-        "Points: 3456\n"
-        "Mean reprojection error: 0.42px\n"
-        "Mean track length: 4.5\n"
-    )
+    stdout = "Registered images: 12\nPoints: 3456\nMean reprojection error: 0.42px\nMean track length: 4.5\n"
     monkeypatch.setattr(
         pipeline.subprocess,
         "run",

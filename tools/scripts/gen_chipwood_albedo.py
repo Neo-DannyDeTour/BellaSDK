@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
@@ -22,7 +21,6 @@ def _make_flake_sprite(
     """Build single wood-grain flake RGBA sprite with beveled dark rim."""
     pad = 4
     w, h = length + pad * 2, width + pad * 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     mask = Image.new("L", (w, h), 0)
     draw = ImageDraw.Draw(mask)
 

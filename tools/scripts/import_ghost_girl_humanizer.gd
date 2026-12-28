@@ -404,7 +404,9 @@ func _import_single_equipment(equip_id: String, src_dir: String, slots: Array[St
 		(uv_var as PackedVector2Array).size() if uv_var is PackedVector2Array else 0
 	)
 	var tri_count: int = (
-		(idx_var as PackedInt32Array).size() / 3 if idx_var is PackedInt32Array else 0
+		floori(float((idx_var as PackedInt32Array).size()) / 3.0)
+		if idx_var is PackedInt32Array
+		else 0
 	)
 	print(
 		"GhostGirlHumanizerImporter: Imported ",
@@ -641,8 +643,8 @@ func _ensure_cape_translucency(img: Image) -> void:
 	var min_alpha: float = 1.0
 	var width: int = img.get_width()
 	var height: int = img.get_height()
-	for y_pos: int in range(0, height, maxi(1, height / 32)):
-		for x_pos: int in range(0, width, maxi(1, width / 32)):
+	for y_pos: int in range(0, height, maxi(1, height >> 5)):
+		for x_pos: int in range(0, width, maxi(1, width >> 5)):
 			min_alpha = minf(min_alpha, img.get_pixel(x_pos, y_pos).a)
 	if min_alpha > 0.98:
 		for y_pos: int in range(height):

@@ -537,26 +537,26 @@ static func probe_best_cover(
 	for center: Vector3 in collider_centers:
 		var ring: Array[Vector3] = generate_cover_ring_points(center, COVER_RING_RADIUS)
 		for candidate: Vector3 in ring:
-			var snapped: Vector3 = candidate
+			var snapped_pos: Vector3 = candidate
 			if nav_map.is_valid():
-				snapped = NavigationServer3D.map_get_closest_point(nav_map, candidate)
+				snapped_pos = NavigationServer3D.map_get_closest_point(nav_map, candidate)
 			var breaks_los: bool = false
 			if space_state != null:
-				var eye_pos: Vector3 = snapped + Vector3(0.0, 1.0, 0.0)
+				var eye_pos: Vector3 = snapped_pos + Vector3(0.0, 1.0, 0.0)
 				breaks_los = not raycast_has_los(
 					space_state, eye_pos, threat_pos, TacticalTypes.MASK_ENV, exclude_rids
 				)
 			else:
 				# Geometric fallback when no physics space is provided (e.g. unit tests)
 				var to_threat: Vector3 = threat_pos - center
-				var to_cand: Vector3 = snapped - center
+				var to_cand: Vector3 = snapped_pos - center
 				breaks_los = to_threat.dot(to_cand) < 0.0
-			var dist_sq: float = agent_pos.distance_squared_to(snapped)
+			var dist_sq: float = agent_pos.distance_squared_to(snapped_pos)
 			var los_bonus: float = 1000.0 if breaks_los else 0.0
 			var score: float = los_bonus - dist_sq
 			if score > best.score:
 				best.found = true
-				best.position = snapped
+				best.position = snapped_pos
 				best.score = score
 				best.breaks_los = breaks_los
 				best.dist_sq = dist_sq
