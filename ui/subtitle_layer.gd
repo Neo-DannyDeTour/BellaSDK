@@ -167,9 +167,17 @@ var _is_subtitle_active: bool = false
 var _is_active_preview: bool = false
 
 
+## Marks SubtitleLayer to opt out of global font-size and high-contrast overrides before tree entry.
+func _init() -> void:
+	set_meta(Events.FONT_SCALE_OPT_OUT_META, true)
+	set_meta(HighContrastManager.HIGH_CONTRAST_OPT_OUT_META, true)
+
+
 ## Initializes layer priority, node properties, saved settings, and signals.
 func _ready() -> void:
 	print("SubtitleLayer: _ready() called. Initializing subtitle display.")
+	set_meta(Events.FONT_SCALE_OPT_OUT_META, true)
+	set_meta(HighContrastManager.HIGH_CONTRAST_OPT_OUT_META, true)
 	layer = SUBTITLE_LAYER_INDEX
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = true
@@ -180,6 +188,8 @@ func _ready() -> void:
 		background_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	if is_instance_valid(subtitle_label):
+		subtitle_label.set_meta(Events.FONT_SCALE_OPT_OUT_META, true)
+		subtitle_label.set_meta(HighContrastManager.HIGH_CONTRAST_OPT_OUT_META, true)
 		subtitle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		subtitle_label.visible_characters_behavior = (TextServer.VC_CHARS_BEFORE_SHAPING)
