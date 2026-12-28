@@ -53,7 +53,7 @@ repos:
         entry: python3 tools/scripts/check_autoload_signal_guards.py
         language: system
         files: \.gd$
-        exclude: ^(addons|test)/
+        exclude: ^(test/|addons/(?!(detour_event_sequencer|molotok|ci_tools|KGB_Agent)/))
         pass_filenames: true
 
       - id: check-typed-signals

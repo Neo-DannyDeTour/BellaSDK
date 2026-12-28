@@ -371,7 +371,7 @@ func _exec_player_lock(step: EventStep, activator: Node3D) -> void:
 	else:
 		_has_active_player_lock = false
 		_locked_player = null
-	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
+	if is_instance_valid(Events):
 		Events.player_cinematic_lock_requested.emit(is_locked)
 	if is_instance_valid(player_node) and &"is_cinematic_locked" in player_node:
 		player_node.set(&"is_cinematic_locked", is_locked)
@@ -387,7 +387,7 @@ func _unlock_cinematic_player() -> void:
 		return
 	if is_instance_valid(locked_player) and &"is_cinematic_locked" in locked_player:
 		locked_player.set(&"is_cinematic_locked", false)
-	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
+	if is_instance_valid(Events):
 		Events.player_cinematic_lock_requested.emit(false)
 
 
@@ -557,7 +557,7 @@ func _exec_screen_drunk(step: EventStep, activator: Node3D, await_completion: bo
 	)
 	if is_instance_valid(player_node) and player_node.has_method(&"set_drunk_intensity"):
 		player_node.call(&"set_drunk_intensity", step.effect_intensity, step.duration)
-	elif is_instance_valid(Events) and Events.has_signal(&"drunk_intensity_changed"):
+	elif is_instance_valid(Events):
 		Events.drunk_intensity_changed.emit(step.effect_intensity, step.duration)
 	if await_completion and step.duration > 0.0 and is_inside_tree():
 		await get_tree().create_timer(step.duration).timeout
@@ -566,7 +566,7 @@ func _exec_screen_drunk(step: EventStep, activator: Node3D, await_completion: bo
 ## Emits [signal Events.monster_roared] to trigger radial shockwave blur.
 func _exec_screen_roar(step: EventStep, await_completion: bool) -> void:
 	print("EventSequenceTrigger: SCREEN_ROAR -> sustain=", step.duration, "s")
-	if is_instance_valid(Events) and Events.has_signal(&"monster_roared"):
+	if is_instance_valid(Events):
 		Events.monster_roared.emit(step.duration)
 	var total_roar_time: float = ROAR_ATTACK_TIME + maxf(0.0, step.duration) + ROAR_DECAY_TIME
 	if await_completion and total_roar_time > 0.0 and is_inside_tree():
@@ -583,7 +583,7 @@ func _exec_screen_fade(step: EventStep, await_completion: bool) -> void:
 		" out=",
 		step.fade_out_duration
 	)
-	if is_instance_valid(Events) and Events.has_signal(&"screen_fade_requested"):
+	if is_instance_valid(Events):
 		Events.screen_fade_requested.emit(
 			step.fade_color,
 			step.duration,
@@ -718,7 +718,7 @@ func _exec_push_player(step: EventStep, activator: Node3D, _await_completion: bo
 	_locked_player_during_push = player_node
 	if &"is_cinematic_locked" in player_node:
 		player_node.set(&"is_cinematic_locked", true)
-	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
+	if is_instance_valid(Events):
 		Events.player_cinematic_lock_requested.emit(true)
 	if player_node is CharacterBody3D:
 		(player_node as CharacterBody3D).velocity = Vector3.ZERO
@@ -729,7 +729,7 @@ func _exec_push_player(step: EventStep, activator: Node3D, _await_completion: bo
 	elif player_node.has_method(&"trigger_psychic_pulse"):
 		player_node.call(&"trigger_psychic_pulse", 1.6)
 
-	if is_instance_valid(Events) and Events.has_signal(&"monster_roared"):
+	if is_instance_valid(Events):
 		Events.monster_roared.emit(0.35)
 
 	if player_node.has_method(&"set_psychic_brace_active"):
@@ -825,7 +825,7 @@ func _unlock_pushed_player() -> void:
 		var cam: Camera3D = _resolve_camera(locked_player)
 		if is_instance_valid(cam):
 			cam.rotation.z = 0.0
-	if is_instance_valid(Events) and Events.has_signal(&"player_cinematic_lock_requested"):
+	if is_instance_valid(Events):
 		Events.player_cinematic_lock_requested.emit(false)
 
 
