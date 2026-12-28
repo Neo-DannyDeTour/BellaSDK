@@ -68,6 +68,8 @@ var _is_animating: bool = false
 var _is_reinsert_locked: bool = false
 var _red_led: MeshInstance3D = null
 var _green_led: MeshInstance3D = null
+var _reinsertion_timer: Timer = null
+var _pending_released_cell: EnergyCell = null
 
 
 # --------------------------------------
@@ -97,8 +99,13 @@ func _ready() -> void:
 	_update_indicator_lights()
 
 
-## Disconnects global event listeners when leaving the scene tree.
+## Stops active timers, resets lockout state, and disconnects global listeners on tree exit.
 func _exit_tree() -> void:
+	super._exit_tree()
+	if is_instance_valid(_reinsertion_timer):
+		_reinsertion_timer.stop()
+	_is_reinsert_locked = false
+	_pending_released_cell = null
 	if not Engine.is_editor_hint() and is_instance_valid(Events):
 		if Events.item_picked_up.is_connected(_on_cell_picked_up):
 			Events.item_picked_up.disconnect(_on_cell_picked_up)
@@ -282,16 +289,42 @@ func _on_cell_picked_up(item: PickableObject, _holder: Node3D) -> void:
 		if Events.item_picked_up.is_connected(_on_cell_picked_up):
 			Events.item_picked_up.disconnect(_on_cell_picked_up)
 
-		get_tree().create_timer(reinsertion_cooldown).timeout.connect(
-			_check_reinsertion_unlock.bind(released_cell)
-		)
+		_pending_released_cell = released_cell
+		if is_inside_tree() and not is_queued_for_deletion():
+			var timer: Timer = _ensure_reinsertion_timer()
+			timer.start(maxf(reinsertion_cooldown, 0.001))
+		else:
+			_is_reinsert_locked = false
+			_pending_released_cell = null
+
+
+## Lazily creates and attaches the one-shot child [Timer] governing reinsertion cooldown.
+func _ensure_reinsertion_timer() -> Timer:
+	if not is_instance_valid(_reinsertion_timer):
+		_reinsertion_timer = Timer.new()
+		_reinsertion_timer.name = "ReinsertionTimer"
+		_reinsertion_timer.one_shot = true
+		_reinsertion_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_reinsertion_timer)
+		Utilities.safe_connect(_reinsertion_timer.timeout, _on_reinsertion_timer_timeout)
+	return _reinsertion_timer
+
+
+## Dispatches cooldown expiration to reinsertion unlock evaluation.
+func _on_reinsertion_timer_timeout() -> void:
+	_check_reinsertion_unlock(_pending_released_cell)
 
 
 ## Evaluates whether the cell is fully clear of socket bounds.
 func _check_reinsertion_unlock(released_cell: EnergyCell) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		_is_reinsert_locked = false
+		_pending_released_cell = null
+		return
 	print("WallGenerator: Evaluating reinsertion unlock conditions.")
 	if not is_instance_valid(socket_area):
 		_is_reinsert_locked = false
+		_pending_released_cell = null
 		return
 
 	if not socket_area.monitoring:
@@ -299,11 +332,15 @@ func _check_reinsertion_unlock(released_cell: EnergyCell) -> void:
 
 	if is_instance_valid(released_cell) and socket_area.overlaps_body(released_cell):
 		print("WallGenerator: Cell still inside socket. Extending cooldown.")
-		get_tree().create_timer(0.2).timeout.connect(_check_reinsertion_unlock.bind(released_cell))
+		_pending_released_cell = released_cell
+		if is_inside_tree() and not is_queued_for_deletion():
+			var timer: Timer = _ensure_reinsertion_timer()
+			timer.start(0.2)
 		return
 
 	print("WallGenerator: Reinsertion unlocked. Socket receptive.")
 	_is_reinsert_locked = false
+	_pending_released_cell = null
 
 
 ## Updates the floating [Label3D] text based on current state.

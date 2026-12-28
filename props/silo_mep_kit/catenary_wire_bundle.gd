@@ -231,30 +231,30 @@ func _sweep_polyline(
 		if i > 0:
 			dist_accum += pt.distance_to(points[i - 1])
 
-		var tan: Vector3 = prev_tan
+		var tangent: Vector3 = prev_tan
 		if i == 0:
 			var d0: Vector3 = points[1] - points[0]
 			if d0.length_squared() > 1e-8:
-				tan = d0.normalized()
+				tangent = d0.normalized()
 		elif i == count - 1:
 			var d1: Vector3 = points[count - 1] - points[count - 2]
 			if d1.length_squared() > 1e-8:
-				tan = d1.normalized()
+				tangent = d1.normalized()
 		else:
 			var d_in: Vector3 = (points[i] - points[i - 1]).normalized()
 			var d_out: Vector3 = (points[i + 1] - points[i]).normalized()
 			var sum_t: Vector3 = d_in + d_out
 			if sum_t.length_squared() > 1e-8:
-				tan = sum_t.normalized()
+				tangent = sum_t.normalized()
 
-		var rot_axis: Vector3 = prev_tan.cross(tan)
+		var rot_axis: Vector3 = prev_tan.cross(tangent)
 		if rot_axis.length_squared() > 1e-10:
-			var rot_angle: float = prev_tan.angle_to(tan)
+			var rot_angle: float = prev_tan.angle_to(tangent)
 			var rot_basis: Basis = Basis(rot_axis.normalized(), rot_angle)
 			frame_n = (rot_basis * frame_n).normalized()
-		frame_b = tan.cross(frame_n).normalized()
-		frame_n = frame_b.cross(tan).normalized()
-		prev_tan = tan
+		frame_b = tangent.cross(frame_n).normalized()
+		frame_n = frame_b.cross(tangent).normalized()
+		prev_tan = tangent
 
 		for side: int in range(ring_stride):
 			var u_frac: float = float(side) / float(RADIAL_SIDES)

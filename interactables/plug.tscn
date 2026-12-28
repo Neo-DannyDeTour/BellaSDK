@@ -1,21 +1,15 @@
 [gd_scene format=3 uid="uid://dyf7vm72a0cch"]
 
 [ext_resource type="Script" uid="uid://qlsciv0xkovb" path="res://interactables/tethered_plug.gd" id="1_fjqrt"]
-[ext_resource type="Texture2D" uid="uid://civnfn7yss1n" path="res://assets/images/dev_textures/dev_texture_green_1024.png" id="2_a0kgb"]
 [ext_resource type="Script" uid="uid://cqawbvidns1th" path="res://interactables/interact_component.gd" id="2_h4h36"]
 [ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="3_4jngg"]
 [ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="4_4jngg"]
+[ext_resource type="PackedScene" uid="uid://cg3vk4phsrbs4" path="res://assets/models/industrial_plug/industrial_plug.glb" id="5_plug_glb"]
+[ext_resource type="Material" path="res://assets/models/industrial_plug/industrial_plug_body.tres" id="6_plug_mat"]
+[ext_resource type="Material" path="res://interactables/plug_lume_strip.tres" id="7_lume_mat"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_5w8tk"]
-size = Vector3(0.5, 0.5, 0.5)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h4h36"]
-albedo_texture = ExtResource("2_a0kgb")
-uv1_triplanar = true
-
-[sub_resource type="BoxMesh" id="BoxMesh_h4h36"]
-material = SubResource("StandardMaterial3D_h4h36")
-size = Vector3(0.5, 0.5, 0.5)
+size = Vector3(0.14, 0.14, 0.24)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_a0kgb"]
 render_priority = 0
@@ -26,34 +20,48 @@ shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
 shader_parameter/alpha_scissor_threshold = 0.5
 
-[node name="Plug" type="RigidBody3D" unique_id=212565744 node_paths=PackedStringArray("snap_marker", "interact_comp", "mesh", "label") groups=["interactables"]]
+[node name="Plug" type="RigidBody3D" unique_id=212565744 node_paths=PackedStringArray("snap_marker", "cable_attach_marker", "lume_mesh", "interact_comp", "mesh", "label") groups=["interactables"]]
 collision_layer = 4
 mass = 3.0
 script = ExtResource("1_fjqrt")
 snap_marker = NodePath("SnapMarker")
+cable_attach_marker = NodePath("CableAttachMarker")
+lume_mesh = NodePath("Model/PlugLume")
 interact_comp = NodePath("InteractComponent")
-mesh = NodePath("MeshInstance3D")
+mesh = NodePath("Model")
 label = NodePath("Label3D")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=8279332]
 shape = SubResource("BoxShape3D_5w8tk")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=173437309]
-mesh = SubResource("BoxMesh_h4h36")
+[node name="Model" parent="." unique_id=173437309 instance=ExtResource("5_plug_glb")]
+
+[node name="PlugBody" parent="Model" index="0"]
+material_override = ExtResource("6_plug_mat")
+
+[node name="PlugLume" parent="Model" index="1"]
+material_override = ExtResource("7_lume_mat")
 
 [node name="InteractComponent" type="Node" parent="." unique_id=1221003005]
 script = ExtResource("2_h4h36")
 metadata/_custom_type_script = "uid://cqawbvidns1th"
 
-[node name="HighlightComponent" type="Node" parent="." unique_id=388521927]
+[node name="HighlightComponent" type="Node" parent="." unique_id=388521927 node_paths=PackedStringArray("target_meshes")]
 script = ExtResource("3_4jngg")
 outline_material = SubResource("ShaderMaterial_a0kgb")
+target_meshes = [NodePath("../Model/PlugBody")]
 metadata/_custom_type_script = "uid://dgig0tamvkdxx"
 
 [node name="Label3D" type="Label3D" parent="." unique_id=435385800]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
 billboard = 1
 double_sided = false
 no_depth_test = true
 
 [node name="SnapMarker" type="Marker3D" parent="." unique_id=2042180164]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.1)
+
+[node name="CableAttachMarker" type="Marker3D" parent="." unique_id=2042180165]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.12)
+
+[editable path="Model"]

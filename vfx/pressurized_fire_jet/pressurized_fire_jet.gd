@@ -111,6 +111,12 @@ var _tween: Tween
 ## Event-driven timer ticking periodic hazard damage on overlapping targets.
 var _damage_timer: Timer
 
+## One-shot timer driving active/inactive duty cycle transitions.
+var _cycle_timer: Timer
+
+## Tracks whether the current duty cycle phase is active.
+var _cycle_phase_active: bool = false
+
 ## Cached mapping of overlapping physics bodies to their [HealthComponent].
 var _overlapping_targets: Dictionary[Node3D, HealthComponent] = {}
 
@@ -142,9 +148,12 @@ func _ready() -> void:
 		_apply_pressure_state(_pressure)
 
 
-## Cancels active cycle loops and stops damage timer when removing from scene tree.
+## Cancels active cycle timers and stops damage timer when removing from scene tree.
 func _exit_tree() -> void:
 	_cycle_generation += 1
+	_cycle_phase_active = false
+	if is_instance_valid(_cycle_timer):
+		_cycle_timer.stop()
 	Utilities.safe_kill_tween(_tween)
 	_tween = null
 	if is_instance_valid(_damage_timer):
@@ -172,13 +181,18 @@ func set_pressure(target_pressure: float, transition_time: float = 0.2) -> void:
 func start_cycle() -> void:
 	cycle_enabled = true
 	_cycle_generation += 1
-	_run_cycle(_cycle_generation)
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	_begin_cycle_phase(true)
 
 
 ## Stops automatic duty cycle loop and ramps pressure down to cutoff.
 func stop_cycle() -> void:
 	cycle_enabled = false
 	_cycle_generation += 1
+	_cycle_phase_active = false
+	if is_instance_valid(_cycle_timer):
+		_cycle_timer.stop()
 	set_pressure(0.0, ramp_time)
 
 
@@ -223,18 +237,37 @@ func _sync_bounds() -> void:
 		hazard_shape.position = Vector3(0.0, 0.0, -jet_length * 0.5)
 
 
-## Executes asynchronous active/inactive duty cycle loop for [param generation].
-func _run_cycle(generation: int) -> void:
-	while cycle_enabled and is_inside_tree() and generation == _cycle_generation:
-		set_pressure(active_pressure, ramp_time)
-		var active_timer: SceneTreeTimer = get_tree().create_timer(active_time + ramp_time)
-		await active_timer.timeout
-		if not cycle_enabled or not is_inside_tree() or generation != _cycle_generation:
-			return
+## Lazily creates and attaches the one-shot child [Timer] driving duty cycle phases.
+func _ensure_cycle_timer() -> Timer:
+	if not is_instance_valid(_cycle_timer):
+		_cycle_timer = Timer.new()
+		_cycle_timer.name = "CycleTimer"
+		_cycle_timer.one_shot = true
+		_cycle_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_cycle_timer)
+		Utilities.safe_connect(_cycle_timer.timeout, _on_cycle_timer_timeout)
+	return _cycle_timer
 
+
+## Transitions pressure and schedules the next duty cycle phase via [member _cycle_timer].
+func _begin_cycle_phase(is_active_phase: bool) -> void:
+	if not cycle_enabled or not is_inside_tree() or is_queued_for_deletion():
+		return
+	_cycle_phase_active = is_active_phase
+	var timer: Timer = _ensure_cycle_timer()
+	if is_active_phase:
+		set_pressure(active_pressure, ramp_time)
+		timer.start(maxf(active_time + ramp_time, 0.001))
+	else:
 		set_pressure(0.0, ramp_time)
-		var inactive_timer: SceneTreeTimer = get_tree().create_timer(inactive_time + ramp_time)
-		await inactive_timer.timeout
+		timer.start(maxf(inactive_time + ramp_time, 0.001))
+
+
+## Alternates between active and inactive duty cycle phases when [member _cycle_timer] expires.
+func _on_cycle_timer_timeout() -> void:
+	if not cycle_enabled or not is_inside_tree() or is_queued_for_deletion():
+		return
+	_begin_cycle_phase(not _cycle_phase_active)
 
 
 ## Updates instance shader uniforms, mesh transform, light energy, and hazard state.

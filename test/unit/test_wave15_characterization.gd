@@ -57,19 +57,16 @@ func test_procedural_blockout_contracts() -> void:
 	assert_eq(blockout.grid_to_world(Vector3i(2, 1, 3)), Vector3(4.0, 2.0, 6.0))
 
 
-## Verifies [DevTestbedLoader] constants, export defaults, and launch method contract.
-func test_dev_testbed_loader_contracts() -> void:
-	assert_true(DevTestbedLoader.DEFAULT_LOADING_SCREEN_PATH is String)
-	assert_false(DevTestbedLoader.DEFAULT_LOADING_SCREEN_PATH.is_empty())
-
-	var loader: DevTestbedLoader = DevTestbedLoader.new()
+## Verifies [MapLoader] export defaults, fallback routing, and launch method contract.
+func test_map_loader_contracts() -> void:
+	var loader: MapLoader = MapLoader.new()
 	loader.auto_launch_in_debug = false
 	add_child_autofree(loader)
 
-	assert_eq(loader.testbed_path, "res://levels/testbed.tscn")
-	assert_true(loader.bypass_loading_screen)
-	assert_eq(loader.quick_load_key, KEY_F1)
-	assert_true(loader.has_method(&"launch_testbed"))
+	assert_eq(loader.dev_map_path, "res://levels/testbed.tscn")
+	assert_eq(loader.fallback_scene_path, "res://levels/sdk_starter.tscn")
+	assert_eq(loader.release_scene_path, "res://ui/main_menu.tscn")
+	assert_true(loader.has_method(&"resolve_launch_scene_path"))
 
 
 ## Verifies [CCTV] export defaults and scene resource availability.

@@ -34,14 +34,6 @@
       "objects": 1,
       "reason": "Pre-existing: active runtime object retained after teardown."
     },
-    "res://interactables/burnable_obstacle.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active runtime object retained after teardown."
-    },
-    "res://interactables/poker_projectile.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active timer/tween object outlives settle frames."
-    },
     "res://interactables/portal.tscn": {
       "objects": 1,
       "reason": "Pre-existing: active runtime object occasionally outlives settle frames."
@@ -73,17 +65,6 @@
     "res://levels/testbed.tscn": {
       "objects": 50,
       "reason": "Pre-existing: embeds player.tscn and level runtime objects retained after teardown."
-    },
-    "res://levels/testbed_chunk.tscn": {
-      "objects": 450,
-      "resources": 350,
-      "reason": "Pre-existing: chunk retains streamed objects and resources across teardown."
-    },
-    "res://levels/testbed_loader.tscn": {
-      "root_children": 1,
-      "objects": 4000,
-      "resources": 2000,
-      "reason": "Pre-existing: auto-launches LoadingScreen under root whose non-deterministic threaded load of game_test.tscn is still in flight at snapshot time (observed +931..+1721 objects, +559..+1001 resources)."
     },
     "res://levels/testbed_mannequin_attractor.tscn": {
       "objects": 40,

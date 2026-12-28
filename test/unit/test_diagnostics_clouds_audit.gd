@@ -1,3 +1,4 @@
+@tool
 ## Unit tests for [RenderDiagnosticsPanel] clouds audit and summary banners.
 class_name TestDiagnosticsCloudsAudit
 extends GutTest
