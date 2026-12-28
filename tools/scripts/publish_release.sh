@@ -9,15 +9,68 @@ cleanup() {
 }
 trap cleanup EXIT
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_REPO="UnrealDanny/BellaSDK"
 GDRIVE_FOLDER="https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link"
 
+PUBLISH_IMMEDIATELY=false
+SKIP_GATE=false
+COMMIT_REF=""
+POSITIONAL_ARGS=()
+
 usage() {
-  echo "Usage: $0 <version-tag> [export-dir]" >&2
+  echo "Usage: $0 [options] <version-tag> [export-dir]" >&2
+  echo "  Options:" >&2
+  echo "    --publish         Publish immediately instead of creating a draft release." >&2
+  echo "    --commit <ref>    Git commit/tag ref to verify (default: <version-tag> if present locally, else HEAD)." >&2
+  echo "    --skip-gate       Skip origin/main ancestry and required CI check verification." >&2
+  echo "    -h, --help        Show this help message." >&2
   echo "  export-dir may also be supplied via the EXPORT_DIR environment variable." >&2
   echo "  RELEASE_REPO may be set to override target repository (default: origin remote or ${DEFAULT_REPO})." >&2
   echo "Example: $0 v1.0.2 ./build" >&2
 }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --publish)
+      PUBLISH_IMMEDIATELY=true
+      shift
+      ;;
+    --skip-gate)
+      SKIP_GATE=true
+      shift
+      ;;
+    --commit)
+      if [[ $# -lt 2 || -z "${2}" ]]; then
+        echo "Error: --commit requires a git ref or commit SHA argument." >&2
+        usage
+        exit 1
+      fi
+      COMMIT_REF="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      while [[ $# -gt 0 ]]; do
+        POSITIONAL_ARGS+=("$1")
+        shift
+      done
+      ;;
+    -*)
+      echo "Error: Unknown option: $1" >&2
+      usage
+      exit 1
+      ;;
+    *)
+      POSITIONAL_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
 
 resolve_repo() {
   if [[ -n "${RELEASE_REPO:-}" ]]; then
@@ -38,14 +91,14 @@ resolve_repo() {
   printf '%s\n' "${DEFAULT_REPO}"
 }
 
-VERSION="${1:-}"
+VERSION="${POSITIONAL_ARGS[0]:-}"
 if [[ -z "${VERSION}" ]]; then
   echo "Error: No version tag provided." >&2
   usage
   exit 1
 fi
 
-EXPORT_DIR="${2:-${EXPORT_DIR:-}}"
+EXPORT_DIR="${POSITIONAL_ARGS[1]:-${EXPORT_DIR:-}}"
 if [[ -z "${EXPORT_DIR}" ]]; then
   echo "Error: No export directory provided (pass as second argument or set EXPORT_DIR)." >&2
   usage
@@ -72,6 +125,35 @@ fi
 
 REPO="$(resolve_repo)"
 WORK_DIR="$(mktemp -d)"
+GATE_OUTPUT_FILE="${WORK_DIR}/release_gate.out"
+
+if [[ -z "${COMMIT_REF}" ]]; then
+  if git rev-parse --verify "${VERSION}^{commit}" >/dev/null 2>&1; then
+    COMMIT_REF="${VERSION}"
+  else
+    COMMIT_REF="HEAD"
+  fi
+fi
+
+if [[ "${SKIP_GATE}" == "true" ]]; then
+  echo "Warning: Skipping release gate verification (--skip-gate)."
+  python3 "${SCRIPT_DIR}/verify_release_gate.py" \
+    --tag "${VERSION}" \
+    --detect-prerelease-only \
+    --github-output "${GATE_OUTPUT_FILE}"
+else
+  echo "Running release gate verification for ${VERSION} (${COMMIT_REF}) on ${REPO}..."
+  python3 "${SCRIPT_DIR}/verify_release_gate.py" \
+    --tag "${VERSION}" \
+    --commit "${COMMIT_REF}" \
+    --repo "${REPO}" \
+    --github-output "${GATE_OUTPUT_FILE}"
+fi
+
+IS_PRERELEASE="false"
+if [[ -f "${GATE_OUTPUT_FILE}" ]]; then
+  IS_PRERELEASE="$(grep -E '^is_prerelease=' "${GATE_OUTPUT_FILE}" | tail -n 1 | cut -d= -f2- || echo "false")"
+fi
 
 LINUX_ZIP="BellaSDK_Linux_${VERSION}.zip"
 WINDOWS_ZIP="BellaSDK_Windows_${VERSION}.zip"
@@ -105,14 +187,30 @@ BOTTOM_BANNER="
 # 3. Combine them together
 FULL_RELEASE_NOTES="${AUTO_NOTES}${BOTTOM_BANNER}"
 
+GH_RELEASE_ARGS=(
+  --repo "${REPO}"
+  --title "Release ${VERSION}"
+  --notes "${FULL_RELEASE_NOTES}"
+)
+
+if [[ "${PUBLISH_IMMEDIATELY}" != "true" ]]; then
+  GH_RELEASE_ARGS+=(--draft)
+fi
+
+if [[ "${IS_PRERELEASE}" == "true" ]]; then
+  GH_RELEASE_ARGS+=(--prerelease)
+fi
+
 echo "Uploading release assets and checksums to GitHub Releases (${REPO})..."
 echo "Note: Manual releases include ${CHECKSUMS_FILE} checksums without CI build provenance attestations."
 gh release create "${VERSION}" \
   "${WORK_DIR}/${LINUX_ZIP}" \
   "${WORK_DIR}/${WINDOWS_ZIP}" \
   "${WORK_DIR}/${CHECKSUMS_FILE}" \
-  --repo "${REPO}" \
-  --title "Release ${VERSION}" \
-  --notes "${FULL_RELEASE_NOTES}"
+  "${GH_RELEASE_ARGS[@]}"
 
-echo "Success! ${VERSION} is live on ${REPO} with checksums and the download button at the bottom."
+if [[ "${PUBLISH_IMMEDIATELY}" == "true" ]]; then
+  echo "Success! ${VERSION} is live on ${REPO} (prerelease=${IS_PRERELEASE}) with checksums and the download button at the bottom."
+else
+  echo "Success! Draft release ${VERSION} created on ${REPO} (prerelease=${IS_PRERELEASE}). Review and publish it in GitHub Releases."
+fi
