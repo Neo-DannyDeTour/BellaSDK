@@ -48,6 +48,8 @@ var _is_favorite: bool = false
 var _uses_default_name: bool = false
 ## Tracks whether the slot displays the default localized unknown date.
 var _uses_default_date: bool = false
+## Monotonic per-slot token invalidating stale async thumbnail callbacks after reuse or teardown.
+var _thumbnail_request_token: int = 0
 
 
 ## Refreshes localized slot labels when the active language changes.
@@ -85,12 +87,62 @@ func setup(data: Dictionary, is_saving: bool) -> void:
 
 	_update_visuals(is_fav)
 	_refresh_action_button_text()
+	_load_thumbnail_async()
+
+
+## Updates the save/load mode of this slot without reloading its thumbnail.
+func set_saving_mode(is_saving: bool) -> void:
+	_is_saving = is_saving
+	_refresh_action_button_text()
+
+
+## Returns the unique save identifier bound to this slot.
+func get_save_id() -> String:
+	return _save_id
+
+
+## Invalidates any pending thumbnail callback when leaving the scene tree.
+func _exit_tree() -> void:
+	_thumbnail_request_token += 1
+
+
+## Resolves the save thumbnail from cache or schedules an off-thread WebP decode.
+func _load_thumbnail_async() -> void:
+	_thumbnail_request_token += 1
+	var token: int = _thumbnail_request_token
+
+	if not is_instance_valid(thumbnail):
+		return
 
 	var img_path: String = _base_path + ".webp"
-	if FileAccess.file_exists(img_path):
-		var image: Image = Image.load_from_file(img_path)
-		if image:
-			thumbnail.texture = ImageTexture.create_from_image(image)
+	if _base_path.is_empty() or not FileAccess.file_exists(img_path):
+		thumbnail.texture = null
+		return
+
+	if is_instance_valid(SaveManager) and SaveManager.has_method(&"get_cached_thumbnail"):
+		var cached_tex: ImageTexture = SaveManager.get_cached_thumbnail(img_path)
+		if cached_tex != null:
+			thumbnail.texture = cached_tex
+			return
+		thumbnail.texture = null
+		if SaveManager.has_method(&"request_thumbnail_async"):
+			SaveManager.request_thumbnail_async(
+				img_path, _on_thumbnail_loaded.bind(token, img_path)
+			)
+		return
+
+	thumbnail.texture = null
+
+
+## Applies an asynchronously decoded thumbnail texture when this slot and token are still current.
+func _on_thumbnail_loaded(texture: ImageTexture, token: int, img_path: String) -> void:
+	if not is_instance_valid(self) or not is_instance_valid(thumbnail):
+		return
+	if token != _thumbnail_request_token:
+		return
+	if img_path != _base_path + ".webp":
+		return
+	thumbnail.texture = texture
 
 
 ## Updates localized action, favorite, and fallback texts for the current locale.

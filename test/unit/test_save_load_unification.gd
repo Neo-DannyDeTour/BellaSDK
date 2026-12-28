@@ -325,3 +325,160 @@ func test_system_menu_controller_quicksave_quickload_hotkeys() -> void:
 	assert_true(SaveManager.has_quicksave(), "F6 during gameplay must create quicksave slot.")
 
 	Events.hint_requested.disconnect(on_hint)
+
+
+## Verifies SaveLoadPanel reuses SaveSlot nodes on tab switch, favorite toggle, and diff refresh.
+func test_panel_reuses_slots_on_tab_switch_favorite_toggle_and_diff_refresh() -> void:
+	var sid_1: String = "reuse_101"
+	var sid_2: String = "reuse_102"
+	var sid_3: String = "reuse_103"
+	_create_dummy_triplet(sid_1, "Save One", false, "2026-12-22T08:01:00")
+	_create_dummy_triplet(sid_2, "Save Two", false, "2026-12-22T08:02:00")
+	_create_dummy_triplet(sid_3, "Save Three", false, "2026-12-22T08:03:00")
+
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	panel.visible = false
+	add_child_autofree(panel)
+
+	panel.call(&"set_mode", false)
+	panel.visible = true
+
+	var list_container: VBoxContainer = panel.get_node("%SaveListContainer") as VBoxContainer
+	var initial_nodes: Dictionary = {}
+	for child: Node in list_container.get_children():
+		var slot: SaveSlot = child as SaveSlot
+		if is_instance_valid(slot):
+			initial_nodes[slot.get_save_id()] = slot.get_instance_id()
+
+	assert_true(initial_nodes.has(sid_1), "Slot 1 must be instantiated.")
+	assert_true(initial_nodes.has(sid_2), "Slot 2 must be instantiated.")
+	assert_true(initial_nodes.has(sid_3), "Slot 3 must be instantiated.")
+
+	# Tab switch from Load to Save must reuse all SaveSlot instances in place.
+	panel.call(&"set_mode", true)
+	for child: Node in list_container.get_children():
+		var slot: SaveSlot = child as SaveSlot
+		if is_instance_valid(slot) and initial_nodes.has(slot.get_save_id()):
+			assert_eq(
+				slot.get_instance_id(),
+				int(initial_nodes[slot.get_save_id()]),
+				"Tab switch must reuse SaveSlot node for %s." % slot.get_save_id()
+			)
+			assert_eq(
+				slot.action_button.text, "Overwrite", "Tab switch must update action button text."
+			)
+
+	# Favorite toggle on sid_1 must reorder existing nodes via move_child without recreating them.
+	panel.call(&"_on_slot_meta_updated", sid_1, "Save One", true)
+	var first_after_fav: SaveSlot = list_container.get_child(0) as SaveSlot
+	assert_not_null(first_after_fav, "First slot must remain valid after favorite toggle.")
+	assert_eq(first_after_fav.get_save_id(), sid_1, "Favorited slot must be moved to index 0.")
+	for child: Node in list_container.get_children():
+		var slot: SaveSlot = child as SaveSlot
+		if is_instance_valid(slot) and initial_nodes.has(slot.get_save_id()):
+			assert_eq(
+				slot.get_instance_id(),
+				int(initial_nodes[slot.get_save_id()]),
+				"Favorite toggle must reuse SaveSlot node for %s." % slot.get_save_id()
+			)
+
+	# Diff refresh after deleting sid_2 and adding sid_4 must keep sid_1 and sid_3 instances.
+	SaveManager.delete_save(sid_2)
+	var sid_4: String = "reuse_104"
+	_create_dummy_triplet(sid_4, "Save Four", false, "2026-12-22T08:04:00")
+	panel.call(&"_refresh_save_list")
+
+	var after_diff: Dictionary = {}
+	for child: Node in list_container.get_children():
+		var slot: SaveSlot = child as SaveSlot
+		if is_instance_valid(slot):
+			after_diff[slot.get_save_id()] = slot.get_instance_id()
+
+	assert_false(after_diff.has(sid_2), "Deleted slot must be removed on diff refresh.")
+	assert_true(after_diff.has(sid_4), "Added slot must be created on diff refresh.")
+	assert_eq(
+		int(after_diff[sid_1]),
+		int(initial_nodes[sid_1]),
+		"Surviving slot 1 must be reused on diff refresh."
+	)
+	assert_eq(
+		int(after_diff[sid_3]),
+		int(initial_nodes[sid_3]),
+		"Surviving slot 3 must be reused on diff refresh."
+	)
+
+
+## Benchmarks 30 synthetic 320x180 WebP slots for panel open, tab switch, and favorite toggle.
+func test_benchmark_thirty_slots_open_tab_switch_and_favorite_toggle() -> void:
+	var slot_count: int = 30
+	var bench_ids: Array[String] = []
+	for i: int in range(slot_count):
+		var sid: String = "bench_slot_%03d" % i
+		bench_ids.append(sid)
+		var base_path: String = _create_dummy_triplet(
+			sid, "Bench Save %02d" % i, false, "2026-12-22T08:%02d:00" % (i % 60), false
+		)
+		var img: Image = Image.create(320, 180, false, Image.FORMAT_RGBA8)
+		for y: int in range(0, 180, 6):
+			img.fill_rect(
+				Rect2i(0, y, 320, 6), Color(float((i * 7 + y) % 255) / 255.0, float(y) / 180.0, 0.5)
+			)
+		img.save_webp(base_path + ".webp")
+
+	SaveManager.clear_meta_cache()
+	SaveManager.clear_thumbnail_cache()
+
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	panel.visible = false
+	add_child_autofree(panel)
+
+	var t0: int = Time.get_ticks_usec()
+	panel.call(&"set_mode", false)
+	panel.visible = true
+	var open_usec: int = Time.get_ticks_usec() - t0
+
+	var t1: int = Time.get_ticks_usec()
+	panel.call(&"set_mode", true)
+	var tab_switch_usec: int = Time.get_ticks_usec() - t1
+
+	var t2: int = Time.get_ticks_usec()
+	panel.call(&"_on_slot_meta_updated", bench_ids[0], "Bench Save 00", true)
+	var fav_toggle_usec: int = Time.get_ticks_usec() - t2
+
+	var list_container: VBoxContainer = panel.get_node("%SaveListContainer") as VBoxContainer
+	var wait_frames: int = 0
+	var all_loaded: bool = false
+	while not all_loaded and wait_frames < 240:
+		await get_tree().process_frame
+		wait_frames += 1
+		all_loaded = true
+		for child: Node in list_container.get_children():
+			var slot: SaveSlot = child as SaveSlot
+			if is_instance_valid(slot) and bench_ids.has(slot.get_save_id()):
+				if slot.thumbnail.texture == null:
+					all_loaded = false
+					break
+
+	var t3: int = Time.get_ticks_usec()
+	panel.visible = false
+	panel.visible = true
+	var warm_reopen_usec: int = Time.get_ticks_usec() - t3
+
+	print(
+		(
+			"AFTER_BENCH slots=%d open_usec=%d tab_switch_usec=%d fav_toggle_usec=%d warm_reopen_usec=%d"
+			% [slot_count, open_usec, tab_switch_usec, fav_toggle_usec, warm_reopen_usec]
+		)
+	)
+
+	assert_true(all_loaded, "All 30 async 320x180 WebP thumbnails must finish loading.")
+	assert_lt(
+		tab_switch_usec,
+		50000,
+		"Tab switch across 30 slots must avoid main-thread stalls (< 50 ms)."
+	)
+	assert_lt(
+		fav_toggle_usec,
+		50000,
+		"Favorite toggle across 30 slots must avoid main-thread stalls (< 50 ms)."
+	)
