@@ -99,13 +99,6 @@ class SpyNotificationHUD:
 		warn_container.add_child(warn_label)
 		add_child(warn_container)
 
-		var note_overlay: CanvasLayer = CanvasLayer.new()
-		note_overlay.name = "NoteOverlayUI"
-		var note_text: RichTextLabel = RichTextLabel.new()
-		note_text.name = "NoteText"
-		note_overlay.add_child(note_text)
-		add_child(note_overlay)
-
 		var prompt_container: Control = Control.new()
 		prompt_container.name = "VaultPromptContainer"
 		prompt_container.size = prompt_size

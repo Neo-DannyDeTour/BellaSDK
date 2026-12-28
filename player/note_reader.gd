@@ -101,7 +101,7 @@ var _dimmer_quad: QuadMesh = null
 ## Cached [StandardMaterial3D] applying translucent black shading.
 var _dimmer_material: StandardMaterial3D = null
 
-## Fallback [CanvasLayer] displaying inspection keybindings.
+## Owned [CanvasLayer] displaying inspection keybindings.
 var _instruction_ui: CanvasLayer = null
 
 ## Cached [Label] displaying control instructions on HUD.
@@ -120,10 +120,16 @@ func _ready() -> void:
 	if is_instance_valid(UIFocusManager):
 		if not UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
 			UIFocusManager.input_modality_changed.connect(_on_input_modality_changed)
+	if is_instance_valid(GlobalSettings):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
 
-## Disconnects global modality signal on tree exit.
+## Disconnects global modality and settings signals on tree exit.
 func _exit_tree() -> void:
+	if is_instance_valid(GlobalSettings):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(UIFocusManager):
 		if UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
 			UIFocusManager.input_modality_changed.disconnect(_on_input_modality_changed)
@@ -304,8 +310,7 @@ func open_note(note_node: Node3D, note_text: String, player_character: Character
 	_proxy_mesh_instance.visible = true
 	_zoomed_mesh_instance.visible = false
 
-	if is_instance_valid(_instruction_ui):
-		_instruction_ui.visible = true
+	_sync_instruction_ui_visibility()
 	_update_instruction_text()
 	set_process(true)
 
@@ -321,12 +326,6 @@ func close_note() -> void:
 
 	if is_instance_valid(_instruction_ui):
 		_instruction_ui.visible = false
-
-	var global_label_node: Node = get_tree().get_first_node_in_group(&"note_instruction_label")
-	if global_label_node is Label:
-		var global_label: Label = global_label_node
-		if is_instance_valid(global_label):
-			global_label.hide()
 
 	if is_instance_valid(_current_player) and _current_player.has_method(&"stop_operating_machine"):
 		_current_player.call(&"stop_operating_machine")
@@ -423,6 +422,34 @@ func _is_invert_axis_event(event: InputEvent) -> bool:
 func _on_input_modality_changed(_modality: int) -> void:
 	if _is_reading:
 		_update_instruction_text()
+
+
+## Returns whether onscreen tutorial hints are enabled in [GlobalSettings].
+func _should_show_tutorials() -> bool:
+	if is_instance_valid(GlobalSettings):
+		return GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_SHOW_TUTORIALS,
+			SettingsSchema.DEFAULT_SHOW_TUTORIALS
+		)
+	return SettingsSchema.DEFAULT_SHOW_TUTORIALS
+
+
+## Synchronizes [member _instruction_ui] visibility with active reading and tutorial setting.
+func _sync_instruction_ui_visibility() -> void:
+	if is_instance_valid(_instruction_ui):
+		_instruction_ui.visible = _is_reading and _should_show_tutorials()
+
+
+## Updates [member _instruction_ui] visibility live when Gameplay/show_tutorials changes.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if (
+		section == SettingsSchema.SECTION_GAMEPLAY
+		and key == SettingsSchema.KEY_SHOW_TUTORIALS
+		and value is bool
+	):
+		if is_instance_valid(_instruction_ui):
+			_instruction_ui.visible = _is_reading and (value as bool)
 
 
 ## Updates shader parameters and computes raycast UV coordinates on quad.
@@ -542,7 +569,7 @@ func _setup_dimmer() -> void:
 	add_child(_bg_dimmer)
 
 
-## Pre-allocates fallback UI CanvasLayer and Label.
+## Pre-allocates instruction UI CanvasLayer and Label.
 func _setup_instruction_ui() -> void:
 	print("NoteReader: Pre-allocating instruction CanvasLayer.")
 	_instruction_ui = CanvasLayer.new()
@@ -569,13 +596,6 @@ func _setup_instruction_ui() -> void:
 ## Updates instruction text on UI label according to active input modality and bindings.
 func _update_instruction_text() -> void:
 	var ui_label: Label = _instruction_label
-	var global_label_node: Node = get_tree().get_first_node_in_group(&"note_instruction_label")
-	if global_label_node is Label:
-		var global_label: Label = global_label_node
-		if is_instance_valid(global_label):
-			ui_label = global_label
-			ui_label.show()
-
 	if not is_instance_valid(ui_label):
 		return
 

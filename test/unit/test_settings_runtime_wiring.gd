@@ -1,4 +1,4 @@
-## Unit tests for wired subtitle colors, CCTV tutorial visibility, and hidden unbacked controls.
+## Unit tests for wired subtitle colors, tutorial visibility, and hidden unbacked controls.
 class_name TestSettingsRuntimeWiring
 extends GutTest
 
@@ -198,6 +198,58 @@ func test_cctv_tutorial_label_respects_show_tutorials_setting() -> void:
 		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, true
 	)
 	assert_false(cctv.tutorial_label.visible)
+
+
+## Verifies NoteReader banner respects Gameplay/show_tutorials on open, live toggle, and close.
+func test_note_reader_instruction_ui_respects_show_tutorials_setting() -> void:
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, false
+	)
+	var reader: NoteReader = NoteReader.new()
+	add_child_autofree(reader)
+	var dummy_note: Node3D = Node3D.new()
+	add_child_autofree(dummy_note)
+	var dummy_player: CharacterBody3D = CharacterBody3D.new()
+	add_child_autofree(dummy_player)
+
+	assert_not_null(reader._instruction_ui)
+	assert_false(reader._instruction_ui.visible)
+
+	# Opening a note while tutorials are disabled keeps _instruction_ui hidden.
+	reader.open_note(dummy_note, "Test note text", dummy_player)
+	assert_true(reader._is_reading)
+	assert_false(reader._instruction_ui.visible)
+
+	# Enabling tutorials live shows _instruction_ui immediately.
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, true
+	)
+	assert_true(reader._instruction_ui.visible)
+
+	# Disabling tutorials live hides _instruction_ui immediately.
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, false
+	)
+	assert_false(reader._instruction_ui.visible)
+
+	# Re-enabling tutorials live shows _instruction_ui again, then closing hides it.
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, true
+	)
+	assert_true(reader._instruction_ui.visible)
+	reader.close_note()
+	assert_false(reader._is_reading)
+	assert_false(reader._instruction_ui.visible)
+
+	# Toggling tutorials while no note is open keeps _instruction_ui hidden.
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, false
+	)
+	assert_false(reader._instruction_ui.visible)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, true
+	)
+	assert_false(reader._instruction_ui.visible)
 
 
 ## Verifies unbacked Difficulty, Region, and Vibration controls are hidden across all menus.

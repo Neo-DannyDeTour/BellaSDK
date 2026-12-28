@@ -1,4 +1,4 @@
-## Manages on-screen warning messages, contextual prompts, and note reading overlays.
+## Manages on-screen warning messages and contextual prompts.
 class_name NotificationHUD
 extends Control
 
@@ -19,10 +19,6 @@ const CLAW_FIRE_SHADER: Shader = preload("res://ui/claw_fire_outline.gdshader")
 @onready var warning_container: Control = $WarningContainer
 ## Label displaying temporary hint or warning text to the player.
 @onready var warning_label: Label = $WarningContainer/WarningLabel
-## Container for the note reading screen dimming and text presentation.
-@onready var note_overlay_ui: CanvasLayer = $NoteOverlayUI
-## Rich text label displaying the formatted note content.
-@onready var note_text_label: RichTextLabel = $NoteOverlayUI/NoteText
 ## Dynamic parent container holding the vault prompt icon.
 @onready var vault_prompt_container: Control = $VaultPromptContainer
 ## Texture display node holding the Kenney jump keybind icon.
@@ -60,8 +56,6 @@ var _is_claw_mark_showing: bool = false
 func _ready() -> void:
 	print("NotificationHUD: _ready() called. Initializing UI.")
 	set_process(false)
-	if is_instance_valid(note_overlay_ui):
-		note_overlay_ui.hide()
 
 	if is_instance_valid(warning_label):
 		warning_label.modulate.a = 0.0
@@ -87,10 +81,6 @@ func _exit_tree() -> void:
 		return
 	if Events.hint_requested.is_connected(show_warning_message):
 		Events.hint_requested.disconnect(show_warning_message)
-	if Events.note_opened.is_connected(_on_note_opened):
-		Events.note_opened.disconnect(_on_note_opened)
-	if Events.note_closed.is_connected(_on_note_closed):
-		Events.note_closed.disconnect(_on_note_closed)
 	if Events.vault_prompt_updated.is_connected(_on_vault_prompt_updated):
 		Events.vault_prompt_updated.disconnect(_on_vault_prompt_updated)
 	if Events.held_item_changed.is_connected(_on_held_item_changed):
@@ -146,10 +136,6 @@ func _connect_signals() -> void:
 	print("NotificationHUD: Connecting global event bus signals.")
 	if not Events.hint_requested.is_connected(show_warning_message):
 		Events.hint_requested.connect(show_warning_message)
-	if not Events.note_opened.is_connected(_on_note_opened):
-		Events.note_opened.connect(_on_note_opened)
-	if not Events.note_closed.is_connected(_on_note_closed):
-		Events.note_closed.connect(_on_note_closed)
 	if not Events.vault_prompt_updated.is_connected(_on_vault_prompt_updated):
 		Events.vault_prompt_updated.connect(_on_vault_prompt_updated)
 	if not Events.held_item_changed.is_connected(_on_held_item_changed):
@@ -389,20 +375,3 @@ func show_warning_message(message: String, duration: float = 2.0) -> void:
 	warning_tween.tween_property(warning_label, "modulate:a", 1.0, 0.1)
 	warning_tween.tween_interval(duration)
 	warning_tween.tween_property(warning_label, "modulate:a", 0.0, 0.5)
-
-
-## Shows the note reading interface populated with formatted note text.
-## [param note_text] Raw text string loaded from the note entity.
-func _on_note_opened(note_text: String) -> void:
-	print("NotificationHUD: _on_note_opened() received.")
-	if is_instance_valid(note_overlay_ui) and is_instance_valid(note_text_label):
-		var formatted_text: String = tr(note_text.replace("\\n", "\n"))
-		note_text_label.text = formatted_text
-		note_overlay_ui.show()
-
-
-## Hides the note reading canvas layer.
-func _on_note_closed() -> void:
-	print("NotificationHUD: _on_note_closed() received.")
-	if is_instance_valid(note_overlay_ui):
-		note_overlay_ui.hide()
