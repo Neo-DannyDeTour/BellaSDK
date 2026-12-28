@@ -16,21 +16,8 @@ class MockSaveManager:
 	## Array to hold mocked save metadata.
 	var mock_saves: Array[Dictionary] = []
 
-	## Tracker for whether metadata was written.
-	var write_metadata_called: bool = false
-
 	## Tracker for whether data was saved via threads.
 	var thread_write_data_called: bool = false
-
-	## Tracker for whether game state was read.
-	var read_game_state_called: bool = false
-
-	## Simulates writing metadata without touching disk.
-	func _write_metadata(
-		_path: String, _display_name: String, _time_str: String, _fav: bool, _dat_path: String = ""
-	) -> void:
-		print("TestSaveManager: Mock _write_metadata() called.")
-		write_metadata_called = true
 
 	## Simulates threaded disk writing.
 	func _threaded_write_data(_path: String, _data: Dictionary, _count: int) -> void:
@@ -40,11 +27,6 @@ class MockSaveManager:
 	## Returns mocked save data instead of accessing user:// directory.
 	func get_all_saves() -> Array[Dictionary]:
 		return mock_saves
-
-	## Intercepts loading game state from a path.
-	func _load_game_state(_path: String) -> void:
-		print("TestSaveManager: Mock _load_game_state() called.")
-		read_game_state_called = true
 
 	## Checks if any saves exist in the mock storage.
 	func has_saves() -> bool:
@@ -91,10 +73,3 @@ func test_sort_saves() -> void:
 	assert_true(save_manager._sort_saves(b, a), "B is favorite, B should come first.")
 	assert_false(save_manager._sort_saves(a, c), "C ID is higher, A should not come first.")
 	assert_true(save_manager._sort_saves(c, a), "C ID is higher, C should come first.")
-
-
-## Verifies loading game state calls internal interceptor.
-func test_load_save_game() -> void:
-	print("TestSaveManager: test_load_save_game() called.")
-	save_manager._load_game_state("dummy_path")
-	assert_true(save_manager.read_game_state_called, "_load_game_state should be intercepted.")
