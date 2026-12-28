@@ -262,12 +262,12 @@ func set_controller_family(family: String) -> void:
 
 
 ## Scans connected joypads and updates the active controller family.
-func _refresh_active_controller_family(emit_signal: bool) -> void:
+func _refresh_active_controller_family(should_emit: bool) -> void:
 	var connected_pads: Array[int] = Input.get_connected_joypads()
 	var next_family: String = FAMILY_GENERIC
 	if not connected_pads.is_empty():
 		next_family = classify_controller_name(Input.get_joy_name(connected_pads[0]))
-	if emit_signal:
+	if should_emit:
 		set_controller_family(next_family)
 	else:
 		_active_controller_family = next_family

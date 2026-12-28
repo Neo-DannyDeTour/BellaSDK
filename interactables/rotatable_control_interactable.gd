@@ -79,7 +79,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Dispatches direct interaction call initiated by player character.
 func interact_with(character: CharacterBody3D) -> void:
-	var char_name: String = character.name if is_instance_valid(character) else "null"
+	var char_name: String = String(character.name) if is_instance_valid(character) else "null"
 	print("%s: interact_with() called by: " % name, char_name)
 	_on_interacted(character)
 

@@ -725,6 +725,11 @@ func _physics_process(delta: float) -> void:
 	_last_velocity = linear_velocity
 
 
+## Hook allowing subclasses (e.g. [TetheredPlug]) to constrain the held target world position.
+func _constrain_hold_target(desired_pos: Vector3) -> Vector3:
+	return desired_pos
+
+
 ## Solves linear and angular spring velocities toward hold target.
 func _process_standard_hold(_delta: float) -> void:
 	var target_pos: Vector3 = hold_target.global_position
@@ -793,6 +798,8 @@ func _process_standard_hold(_delta: float) -> void:
 		if forward_projection < required_dist:
 			target_pos += cam_forward * (required_dist - forward_projection)
 		target_pos.y += hold_vertical_offset
+
+	target_pos = _constrain_hold_target(target_pos)
 
 	var dist_sq: float = global_position.distance_squared_to(target_pos)
 	var has_grab_settled: bool = (Time.get_ticks_msec() - _grab_time) > 250

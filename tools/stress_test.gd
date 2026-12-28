@@ -227,7 +227,9 @@ func _spawn_physics_bodies() -> void:
 		)
 
 		var col: CollisionShape3D = CollisionShape3D.new()
-		col.shape = _shared_box_shape if (i % 2 == 0) else _shared_sphere_shape
+		col.shape = (
+			(_shared_box_shape as Shape3D) if (i % 2 == 0) else (_shared_sphere_shape as Shape3D)
+		)
 		body.add_child(col)
 
 		_physics_container.add_child(body)

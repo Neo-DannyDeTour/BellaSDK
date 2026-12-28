@@ -300,7 +300,7 @@ func _isolate_viewport_scenario() -> void:
 
 ## Returns true when the optional full production asset archive is installed.
 func _has_full_production_assets() -> bool:
-	return DevTestbedLoader.has_full_production_assets()
+	return AssetAvailability.has_full_production_assets()
 
 
 ## Returns true when the 3D settings diorama can be loaded and rendered.
@@ -483,8 +483,8 @@ func _on_visibility_changed() -> void:
 		_update_display_action_buttons()
 		if is_instance_valid(UIFocusManager):
 			var vp: Viewport = get_viewport()
-			var owner: Control = vp.gui_get_focus_owner() if is_instance_valid(vp) else null
-			if not is_instance_valid(owner) or not is_ancestor_of(owner):
+			var focus_owner: Control = vp.gui_get_focus_owner() if is_instance_valid(vp) else null
+			if not is_instance_valid(focus_owner) or not is_ancestor_of(focus_owner):
 				UIFocusManager.focus_first_valid(_current_panel)
 
 
