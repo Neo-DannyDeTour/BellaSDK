@@ -88,13 +88,12 @@ func describe_surroundings(origin_node: Node3D) -> void:
 	print("SpatialDescriber: Viewpoint Y: ", view_pos.y, ", Ground Y: ", ground_y)
 
 	var max_radius_sq: float = description_radius * description_radius
-	var query_groups: Array[StringName] = [&"interactables"]
 	var tree: SceneTree = get_tree() if is_inside_tree() else null
 	var filtered_targets: Array[Node3D] = AudioTargetScanner.collect_targets(
 		tree,
 		origin_node,
 		target_viewport,
-		query_groups,
+		AudioTargetScanner.INTERACTABLE_GROUPS,
 		spatial_deduplication_threshold_sq,
 		_is_menu_or_diorama_node,
 		true,

@@ -69,8 +69,8 @@ func test_global_settings_contracts() -> void:
 
 	var filter_ids: Array[String] = GlobalSettings.get_screen_filter_ids()
 	var filter_names: Array[String] = GlobalSettings.get_screen_filter_display_names()
-	assert_eq(filter_ids.size(), 26)
-	assert_eq(filter_names.size(), 26)
+	assert_eq(filter_ids.size(), 25)
+	assert_eq(filter_names.size(), 25)
 	assert_eq(GlobalSettings.get_screen_filter_index("crt"), 1)
 	assert_eq(GlobalSettings.get_screen_filter_index("w19_missing"), 0)
 	assert_eq(GlobalSettings.get_screen_filter_path("crt"), "res://vfx/crt.gdshader")

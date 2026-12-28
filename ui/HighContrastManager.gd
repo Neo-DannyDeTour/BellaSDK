@@ -11,6 +11,9 @@ const HIGH_CONTRAST_ACCENT_COLOR: Color = Color(1.0, 1.0, 0.0, 1.0)
 ## High-contrast muted foreground color for disabled and placeholder text.
 const HIGH_CONTRAST_MUTED_COLOR: Color = Color(0.82, 0.82, 0.82, 1.0)
 
+## Metadata key opting a Node and its entire subtree out of High Contrast overrides.
+const HIGH_CONTRAST_OPT_OUT_META: StringName = &"_bella_high_contrast_opt_out"
+
 ## A reusable flat stylebox that creates a solid black background for text controls.
 var high_contrast_style: StyleBoxFlat = StyleBoxFlat.new()
 
@@ -19,6 +22,15 @@ var high_contrast_control_style: StyleBoxFlat = StyleBoxFlat.new()
 
 ## A reusable flat stylebox for interactive controls in hover/focus/pressed states.
 var high_contrast_focus_style: StyleBoxFlat = StyleBoxFlat.new()
+
+## A reusable flat stylebox for HSlider and VSlider track backgrounds.
+var high_contrast_slider_style: StyleBoxFlat = StyleBoxFlat.new()
+
+## A reusable flat stylebox for filled slider grabber areas.
+var high_contrast_slider_fill_style: StyleBoxFlat = StyleBoxFlat.new()
+
+## A reusable flat stylebox for hovered/focused slider grabber areas.
+var high_contrast_slider_highlight_style: StyleBoxFlat = StyleBoxFlat.new()
 
 ## Tracks the current state of the high contrast accessibility feature.
 var is_active: bool = false
@@ -82,6 +94,26 @@ func _setup_stylebox() -> void:
 	high_contrast_focus_style.content_margin_top = 4.0
 	high_contrast_focus_style.content_margin_bottom = 4.0
 
+	high_contrast_slider_style.bg_color = Color(0.0, 0.0, 0.0, 1.0)
+	high_contrast_slider_style.border_color = HIGH_CONTRAST_TEXT_COLOR
+	high_contrast_slider_style.set_border_width_all(2)
+	high_contrast_slider_style.content_margin_left = 4.0
+	high_contrast_slider_style.content_margin_right = 4.0
+	high_contrast_slider_style.content_margin_top = 4.0
+	high_contrast_slider_style.content_margin_bottom = 4.0
+
+	high_contrast_slider_fill_style.bg_color = HIGH_CONTRAST_TEXT_COLOR
+	high_contrast_slider_fill_style.content_margin_left = 2.0
+	high_contrast_slider_fill_style.content_margin_right = 2.0
+	high_contrast_slider_fill_style.content_margin_top = 2.0
+	high_contrast_slider_fill_style.content_margin_bottom = 2.0
+
+	high_contrast_slider_highlight_style.bg_color = HIGH_CONTRAST_ACCENT_COLOR
+	high_contrast_slider_highlight_style.content_margin_left = 2.0
+	high_contrast_slider_highlight_style.content_margin_right = 2.0
+	high_contrast_slider_highlight_style.content_margin_top = 2.0
+	high_contrast_slider_highlight_style.content_margin_bottom = 2.0
+
 
 ## Hooks into the global Events autoload to listen for setting toggles.
 func _connect_to_events() -> void:
@@ -101,14 +133,35 @@ func _on_high_contrast_toggled(toggled_on: bool) -> void:
 		_restore_remaining_and_prune_overrides()
 
 
+## Returns true if [param node] directly carries the High Contrast opt-out metadata.
+func _is_node_opted_out(node: Node) -> bool:
+	if not is_instance_valid(node) or not node.has_meta(HIGH_CONTRAST_OPT_OUT_META):
+		return false
+	var raw_val: Variant = node.get_meta(HIGH_CONTRAST_OPT_OUT_META)
+	return raw_val is bool and (raw_val as bool)
+
+
+## Returns true if [param node] or any ancestor opts out of High Contrast overrides.
+func is_high_contrast_opted_out(node: Node) -> bool:
+	var curr: Node = node
+	while is_instance_valid(curr):
+		if _is_node_opted_out(curr):
+			return true
+		curr = curr.get_parent()
+	return false
+
+
 ## Signal callback when any new node enters the scene tree.
 func _on_scene_node_added(node: Node) -> void:
-	if is_active:
-		_apply_contrast_to_node(node)
+	if not is_active or is_high_contrast_opted_out(node):
+		return
+	_apply_contrast_to_node(node)
 
 
 ## Recursively iterates through the entire scene tree to apply or restore styles.
 func _process_all_nodes(parent: Node) -> void:
+	if not is_instance_valid(parent) or _is_node_opted_out(parent):
+		return
 	_apply_contrast_to_node(parent)
 	for child: Node in parent.get_children():
 		_process_all_nodes(child)
@@ -116,20 +169,30 @@ func _process_all_nodes(parent: Node) -> void:
 
 ## Applies high-contrast background and foreground overrides or restores saved originals.
 func _apply_contrast_to_node(node: Node) -> void:
-	if not (node is Control):
+	if not is_instance_valid(node) or is_high_contrast_opted_out(node):
+		return
+	if not (node is Control or node is PopupMenu):
 		return
 
-	var ctrl: Control = node as Control
 	var stylebox_map: Dictionary[StringName, StyleBox] = {}
 	var color_map: Dictionary[StringName, Color] = {}
+	var child_popup: PopupMenu = null
 
-	if ctrl is Label:
+	if node is PopupMenu:
+		stylebox_map[&"panel"] = high_contrast_control_style
+		stylebox_map[&"hover"] = high_contrast_focus_style
+		color_map[&"font_color"] = HIGH_CONTRAST_TEXT_COLOR
+		color_map[&"font_hover_color"] = HIGH_CONTRAST_ACCENT_COLOR
+		color_map[&"font_disabled_color"] = HIGH_CONTRAST_MUTED_COLOR
+		color_map[&"font_accelerator_color"] = HIGH_CONTRAST_MUTED_COLOR
+		color_map[&"font_separator_color"] = HIGH_CONTRAST_TEXT_COLOR
+	elif node is Label:
 		stylebox_map[&"normal"] = high_contrast_style
 		color_map[&"font_color"] = HIGH_CONTRAST_TEXT_COLOR
-	elif ctrl is RichTextLabel:
+	elif node is RichTextLabel:
 		stylebox_map[&"normal"] = high_contrast_style
 		color_map[&"default_color"] = HIGH_CONTRAST_TEXT_COLOR
-	elif ctrl is Button:
+	elif node is Button:
 		stylebox_map[&"normal"] = high_contrast_control_style
 		stylebox_map[&"hover"] = high_contrast_focus_style
 		stylebox_map[&"pressed"] = high_contrast_focus_style
@@ -141,21 +204,25 @@ func _apply_contrast_to_node(node: Node) -> void:
 		color_map[&"font_focus_color"] = HIGH_CONTRAST_ACCENT_COLOR
 		color_map[&"font_hover_pressed_color"] = HIGH_CONTRAST_ACCENT_COLOR
 		color_map[&"font_disabled_color"] = HIGH_CONTRAST_MUTED_COLOR
-	elif ctrl is LineEdit:
+		if node is OptionButton:
+			child_popup = (node as OptionButton).get_popup()
+		elif node is MenuButton:
+			child_popup = (node as MenuButton).get_popup()
+	elif node is LineEdit:
 		stylebox_map[&"normal"] = high_contrast_control_style
 		stylebox_map[&"focus"] = high_contrast_focus_style
 		stylebox_map[&"read_only"] = high_contrast_control_style
 		color_map[&"font_color"] = HIGH_CONTRAST_TEXT_COLOR
 		color_map[&"font_placeholder_color"] = HIGH_CONTRAST_MUTED_COLOR
 		color_map[&"font_uneditable_color"] = HIGH_CONTRAST_MUTED_COLOR
-	elif ctrl is TextEdit:
+	elif node is TextEdit:
 		stylebox_map[&"normal"] = high_contrast_control_style
 		stylebox_map[&"focus"] = high_contrast_focus_style
 		stylebox_map[&"read_only"] = high_contrast_control_style
 		color_map[&"font_color"] = HIGH_CONTRAST_TEXT_COLOR
 		color_map[&"font_placeholder_color"] = HIGH_CONTRAST_MUTED_COLOR
 		color_map[&"font_readonly_color"] = HIGH_CONTRAST_MUTED_COLOR
-	elif ctrl is TabBar:
+	elif node is TabBar:
 		stylebox_map[&"tab_unselected"] = high_contrast_control_style
 		stylebox_map[&"tab_hovered"] = high_contrast_focus_style
 		stylebox_map[&"tab_selected"] = high_contrast_focus_style
@@ -163,39 +230,131 @@ func _apply_contrast_to_node(node: Node) -> void:
 		color_map[&"font_unselected_color"] = HIGH_CONTRAST_TEXT_COLOR
 		color_map[&"font_hovered_color"] = HIGH_CONTRAST_ACCENT_COLOR
 		color_map[&"font_selected_color"] = HIGH_CONTRAST_ACCENT_COLOR
+	elif node is HSlider or node is VSlider:
+		stylebox_map[&"slider"] = high_contrast_slider_style
+		stylebox_map[&"grabber_area"] = high_contrast_slider_fill_style
+		stylebox_map[&"grabber_area_highlight"] = high_contrast_slider_highlight_style
+	elif node is PanelContainer:
+		stylebox_map[&"panel"] = high_contrast_control_style
+	elif node is ItemList:
+		stylebox_map[&"panel"] = high_contrast_control_style
+		stylebox_map[&"focus"] = high_contrast_focus_style
+		stylebox_map[&"selected"] = high_contrast_focus_style
+		stylebox_map[&"selected_focus"] = high_contrast_focus_style
+		stylebox_map[&"hovered"] = high_contrast_focus_style
+		stylebox_map[&"cursor"] = high_contrast_focus_style
+		stylebox_map[&"cursor_unfocused"] = high_contrast_control_style
+		color_map[&"font_color"] = HIGH_CONTRAST_TEXT_COLOR
+		color_map[&"font_hovered_color"] = HIGH_CONTRAST_ACCENT_COLOR
+		color_map[&"font_selected_color"] = HIGH_CONTRAST_ACCENT_COLOR
+		color_map[&"font_hovered_selected_color"] = HIGH_CONTRAST_ACCENT_COLOR
+		color_map[&"guide_color"] = HIGH_CONTRAST_MUTED_COLOR
 	else:
 		return
 
-	var node_id: int = ctrl.get_instance_id()
+	var node_id: int = node.get_instance_id()
 	if is_active:
 		if not _saved_overrides.has(node_id):
-			_snapshot_control_overrides(ctrl, node_id, stylebox_map, color_map)
+			_snapshot_control_overrides(node, node_id, stylebox_map, color_map)
 		for sb_name: StringName in stylebox_map.keys():
-			ctrl.add_theme_stylebox_override(sb_name, stylebox_map[sb_name])
+			_set_stylebox_override(node, sb_name, stylebox_map[sb_name])
 		for col_name: StringName in color_map.keys():
-			ctrl.add_theme_color_override(col_name, color_map[col_name])
+			_set_color_override(node, col_name, color_map[col_name])
 	else:
-		_restore_control_overrides(ctrl, node_id)
+		_restore_control_overrides(node, node_id)
+
+	if is_instance_valid(child_popup):
+		_apply_contrast_to_node(child_popup)
+
+
+## Checks whether [param node] ([Control] or [Window]) has a stylebox override for [param sb_name].
+func _has_stylebox_override(node: Node, sb_name: StringName) -> bool:
+	if node is Control:
+		return (node as Control).has_theme_stylebox_override(sb_name)
+	if node is Window:
+		return (node as Window).has_theme_stylebox_override(sb_name)
+	return false
+
+
+## Returns the stylebox override for [param sb_name] on [param node] ([Control] or [Window]).
+func _get_stylebox_override(node: Node, sb_name: StringName) -> StyleBox:
+	if node is Control:
+		return (node as Control).get_theme_stylebox(sb_name)
+	if node is Window:
+		return (node as Window).get_theme_stylebox(sb_name)
+	return null
+
+
+## Applies [param stylebox] override for [param sb_name] on [param node] ([Control] or [Window]).
+func _set_stylebox_override(node: Node, sb_name: StringName, stylebox: StyleBox) -> void:
+	if node is Control:
+		(node as Control).add_theme_stylebox_override(sb_name, stylebox)
+	elif node is Window:
+		(node as Window).add_theme_stylebox_override(sb_name, stylebox)
+
+
+## Removes the stylebox override for [param sb_name] on [param node] ([Control] or [Window]).
+func _remove_stylebox_override(node: Node, sb_name: StringName) -> void:
+	if node is Control:
+		(node as Control).remove_theme_stylebox_override(sb_name)
+	elif node is Window:
+		(node as Window).remove_theme_stylebox_override(sb_name)
+
+
+## Checks whether [param node] ([Control] or [Window]) has a color override for [param col_name].
+func _has_color_override(node: Node, col_name: StringName) -> bool:
+	if node is Control:
+		return (node as Control).has_theme_color_override(col_name)
+	if node is Window:
+		return (node as Window).has_theme_color_override(col_name)
+	return false
+
+
+## Returns the color override for [param col_name] on [param node] ([Control] or [Window]).
+func _get_color_override(node: Node, col_name: StringName) -> Color:
+	if node is Control:
+		return (node as Control).get_theme_color(col_name)
+	if node is Window:
+		return (node as Window).get_theme_color(col_name)
+	return Color()
+
+
+## Applies [param color] override for [param col_name] on [param node] ([Control] or [Window]).
+func _set_color_override(node: Node, col_name: StringName, color: Color) -> void:
+	if node is Control:
+		(node as Control).add_theme_color_override(col_name, color)
+	elif node is Window:
+		(node as Window).add_theme_color_override(col_name, color)
+
+
+## Removes the color override for [param col_name] on [param node] ([Control] or [Window]).
+func _remove_color_override(node: Node, col_name: StringName) -> void:
+	if node is Control:
+		(node as Control).remove_theme_color_override(col_name)
+	elif node is Window:
+		(node as Window).remove_theme_color_override(col_name)
 
 
 ## Captures existing per-node stylebox and color overrides before applying High Contrast.
 func _snapshot_control_overrides(
-	ctrl: Control,
+	node: Node,
 	node_id: int,
 	stylebox_map: Dictionary[StringName, StyleBox],
 	color_map: Dictionary[StringName, Color]
 ) -> void:
 	var saved_styleboxes: Dictionary = {}
 	for sb_name: StringName in stylebox_map.keys():
-		if ctrl.has_theme_stylebox_override(sb_name):
-			saved_styleboxes[sb_name] = {"had": true, "value": ctrl.get_theme_stylebox(sb_name)}
+		if _has_stylebox_override(node, sb_name):
+			saved_styleboxes[sb_name] = {
+				"had": true, "value": _get_stylebox_override(node, sb_name)
+			}
 		else:
 			saved_styleboxes[sb_name] = {"had": false, "value": null}
 
 	var saved_colors: Dictionary = {}
 	for col_name: StringName in color_map.keys():
-		if ctrl.has_theme_color_override(col_name):
-			saved_colors[col_name] = {"had": true, "value": ctrl.get_theme_color(col_name)}
+		if _has_color_override(node, col_name):
+			saved_colors[col_name] = {"had": true, "value": _get_color_override(node, col_name)}
 		else:
 			saved_colors[col_name] = {"had": false, "value": Color()}
 
@@ -205,8 +364,8 @@ func _snapshot_control_overrides(
 	}
 
 
-## Restores a control's saved theme overrides and removes its snapshot entry.
-func _restore_control_overrides(ctrl: Control, node_id: int) -> void:
+## Restores a Control or Window node's saved theme overrides and removes its snapshot entry.
+func _restore_control_overrides(node: Node, node_id: int) -> void:
 	if not _saved_overrides.has(node_id):
 		return
 
@@ -226,9 +385,9 @@ func _restore_control_overrides(ctrl: Control, node_id: int) -> void:
 			var had_override: bool = had_raw if had_raw is bool else false
 			var val_raw: Variant = entry.get("value", null)
 			if had_override and val_raw is StyleBox:
-				ctrl.add_theme_stylebox_override(sb_name, val_raw as StyleBox)
+				_set_stylebox_override(node, sb_name, val_raw as StyleBox)
 			else:
-				ctrl.remove_theme_stylebox_override(sb_name)
+				_remove_stylebox_override(node, sb_name)
 
 	var saved_colors_raw: Variant = snapshot.get("colors", {})
 	if saved_colors_raw is Dictionary:
@@ -245,14 +404,14 @@ func _restore_control_overrides(ctrl: Control, node_id: int) -> void:
 			var had_override: bool = had_raw if had_raw is bool else false
 			var val_raw: Variant = entry.get("value", Color())
 			if had_override and val_raw is Color:
-				ctrl.add_theme_color_override(col_name, val_raw as Color)
+				_set_color_override(node, col_name, val_raw as Color)
 			else:
-				ctrl.remove_theme_color_override(col_name)
+				_remove_color_override(node, col_name)
 
 	_saved_overrides.erase(node_id)
 
 
-## Restores any valid detached controls still tracked and clears stale snapshot entries.
+## Restores any valid detached controls or windows still tracked and clears stale snapshots.
 func _restore_remaining_and_prune_overrides() -> void:
 	var remaining_ids: Array[int] = []
 	for node_id: int in _saved_overrides.keys():
@@ -260,7 +419,7 @@ func _restore_remaining_and_prune_overrides() -> void:
 	for node_id: int in remaining_ids:
 		if is_instance_id_valid(node_id):
 			var obj: Object = instance_from_id(node_id)
-			if obj is Control:
-				_restore_control_overrides(obj as Control, node_id)
+			if obj is Control or obj is Window:
+				_restore_control_overrides(obj as Node, node_id)
 				continue
 		_saved_overrides.erase(node_id)

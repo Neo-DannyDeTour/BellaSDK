@@ -5,6 +5,9 @@ extends GutTest
 
 ## Script under test for HighContrastManager.
 const HIGH_CONTRAST_SCRIPT: GDScript = preload("res://ui/HighContrastManager.gd")
+const SUBTITLE_LAYER_SCENE: PackedScene = preload("res://ui/SubtitleLayer.tscn")
+const ACCESSIBILITY_PANEL_SCENE: PackedScene = preload("res://ui/accessibility_panel.tscn")
+const VIDEO_OPTIONS_PANEL_SCENE: PackedScene = preload("res://ui/video_options_panel.tscn")
 
 ## Saved Vision Assist state restored in after_each.
 var _saved_va_active: bool = false
@@ -295,4 +298,258 @@ func test_post_boot_camera_syncs_vision_assist_state_and_mode() -> void:
 	assert_false(
 		va_mesh_off.visible,
 		"Post-boot ExtendedCamera3D must keep vision_assist_mesh hidden when Vision Assist is off."
+	)
+
+
+## Verifies HighContrastManager skips SubtitleLayer and preserves custom subtitle styling.
+func test_high_contrast_skips_subtitle_layer_and_preserves_custom_background() -> void:
+	var sub_layer: CanvasLayer = SUBTITLE_LAYER_SCENE.instantiate() as CanvasLayer
+	add_child_autofree(sub_layer)
+
+	var sub_label: RichTextLabel = sub_layer.get(&"subtitle_label") as RichTextLabel
+	var bg_panel: PanelContainer = sub_layer.get(&"background_panel") as PanelContainer
+	assert_not_null(sub_label)
+	assert_not_null(bg_panel)
+
+	# Configure custom semi-transparent blue subtitle background.
+	sub_layer.call(&"_on_subtitle_bg_color_changed", "blue")
+	sub_layer.call(&"_on_subtitle_bg_opacity_changed", 0.45)
+	var custom_bg_sb: StyleBoxFlat = bg_panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	assert_not_null(custom_bg_sb)
+	assert_almost_eq(custom_bg_sb.bg_color.a, 0.45, 0.01)
+
+	GlobalSettings.config.set_value(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, false
+	)
+	var hc_mgr: Node = HIGH_CONTRAST_SCRIPT.new() as Node
+	add_child_autofree(hc_mgr)
+
+	hc_mgr.call(&"_on_high_contrast_toggled", true)
+
+	assert_false(
+		sub_label.has_theme_stylebox_override(&"normal"),
+		"SubtitleLayer.subtitle_label must not receive an opaque High Contrast stylebox."
+	)
+	assert_false(
+		sub_label.has_theme_color_override(&"default_color"),
+		"SubtitleLayer.subtitle_label must not receive a High Contrast default_color override."
+	)
+	assert_eq(
+		bg_panel.get_theme_stylebox(&"panel"),
+		custom_bg_sb,
+		"SubtitleLayer.background_panel must preserve its custom StyleBox."
+	)
+	assert_almost_eq(
+		(bg_panel.get_theme_stylebox(&"panel") as StyleBoxFlat).bg_color.a,
+		0.45,
+		0.01,
+		"SubtitleLayer.background_panel must preserve custom opacity."
+	)
+
+	# A SubtitleLayer added while High Contrast is already active must also be skipped.
+	var late_sub: CanvasLayer = SUBTITLE_LAYER_SCENE.instantiate() as CanvasLayer
+	add_child_autofree(late_sub)
+	var late_label: RichTextLabel = late_sub.get(&"subtitle_label") as RichTextLabel
+	assert_false(
+		late_label.has_theme_stylebox_override(&"normal"),
+		"Newly added SubtitleLayer must be skipped during node_added when High Contrast is active."
+	)
+
+	hc_mgr.call(&"_on_high_contrast_toggled", false)
+
+
+## Verifies PopupMenu, OptionButton popup, HSlider, VSlider, PanelContainer, and ItemList styling
+## and full override restoration on disable.
+func test_high_contrast_styles_and_restores_popups_sliders_panels_and_item_lists() -> void:
+	var container: VBoxContainer = VBoxContainer.new()
+
+	var opt_btn: OptionButton = OptionButton.new()
+	opt_btn.add_item("Option A")
+	opt_btn.add_item("Option B")
+	var opt_popup: PopupMenu = opt_btn.get_popup()
+	var orig_popup_sb: StyleBoxFlat = StyleBoxFlat.new()
+	orig_popup_sb.bg_color = Color(0.15, 0.25, 0.35, 1.0)
+	var orig_popup_col: Color = Color(0.8, 0.7, 0.6, 1.0)
+	opt_popup.add_theme_stylebox_override(&"panel", orig_popup_sb)
+	opt_popup.add_theme_color_override(&"font_color", orig_popup_col)
+
+	var standalone_popup: PopupMenu = PopupMenu.new()
+	standalone_popup.add_item("Standalone")
+
+	var h_slider: HSlider = HSlider.new()
+	var orig_slider_sb: StyleBoxFlat = StyleBoxFlat.new()
+	orig_slider_sb.bg_color = Color(0.3, 0.3, 0.3, 1.0)
+	h_slider.add_theme_stylebox_override(&"slider", orig_slider_sb)
+
+	var v_slider: VSlider = VSlider.new()
+
+	var panel_container: PanelContainer = PanelContainer.new()
+	var orig_panel_sb: StyleBoxFlat = StyleBoxFlat.new()
+	orig_panel_sb.bg_color = Color(0.1, 0.2, 0.3, 0.8)
+	panel_container.add_theme_stylebox_override(&"panel", orig_panel_sb)
+
+	var plain_panel: PanelContainer = PanelContainer.new()
+
+	var item_list: ItemList = ItemList.new()
+	item_list.add_item("Entry 1")
+	var orig_list_col: Color = Color(0.4, 0.9, 0.5, 1.0)
+	item_list.add_theme_color_override(&"font_color", orig_list_col)
+
+	container.add_child(opt_btn)
+	container.add_child(standalone_popup)
+	container.add_child(h_slider)
+	container.add_child(v_slider)
+	container.add_child(panel_container)
+	container.add_child(plain_panel)
+	container.add_child(item_list)
+	add_child_autofree(container)
+
+	GlobalSettings.config.set_value(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, false
+	)
+	var hc_mgr: Node = HIGH_CONTRAST_SCRIPT.new() as Node
+	add_child_autofree(hc_mgr)
+
+	# Enable twice to verify idempotency does not overwrite saved snapshots.
+	hc_mgr.call(&"_on_high_contrast_toggled", true)
+	hc_mgr.call(&"_on_high_contrast_toggled", true)
+
+	# Verify OptionButton popup and standalone PopupMenu received high-contrast styles.
+	assert_ne(
+		opt_popup.get_theme_stylebox(&"panel"),
+		orig_popup_sb,
+		"OptionButton.get_popup() must receive High Contrast panel stylebox."
+	)
+	assert_true(
+		opt_popup.has_theme_stylebox_override(&"hover"),
+		"OptionButton.get_popup() must receive High Contrast hover stylebox."
+	)
+	assert_eq(
+		opt_popup.get_theme_color(&"font_color"),
+		Color(1.0, 1.0, 1.0, 1.0),
+		"OptionButton.get_popup() must receive white font_color."
+	)
+	assert_true(
+		standalone_popup.has_theme_stylebox_override(&"panel"),
+		"Standalone PopupMenu must receive High Contrast panel stylebox."
+	)
+	assert_eq(
+		standalone_popup.get_theme_color(&"font_hover_color"),
+		Color(1.0, 1.0, 0.0, 1.0),
+		"Standalone PopupMenu must receive yellow font_hover_color."
+	)
+
+	# Verify HSlider and VSlider received high-contrast styles.
+	assert_ne(
+		h_slider.get_theme_stylebox(&"slider"),
+		orig_slider_sb,
+		"HSlider must receive High Contrast slider stylebox."
+	)
+	assert_true(h_slider.has_theme_stylebox_override(&"grabber_area"))
+	assert_true(h_slider.has_theme_stylebox_override(&"grabber_area_highlight"))
+	assert_true(v_slider.has_theme_stylebox_override(&"slider"))
+	assert_true(v_slider.has_theme_stylebox_override(&"grabber_area"))
+	assert_true(v_slider.has_theme_stylebox_override(&"grabber_area_highlight"))
+
+	# Verify PanelContainer and ItemList received high-contrast styles.
+	assert_ne(panel_container.get_theme_stylebox(&"panel"), orig_panel_sb)
+	assert_true(plain_panel.has_theme_stylebox_override(&"panel"))
+	assert_true(item_list.has_theme_stylebox_override(&"panel"))
+	assert_true(item_list.has_theme_stylebox_override(&"selected"))
+	assert_eq(item_list.get_theme_color(&"font_color"), Color(1.0, 1.0, 1.0, 1.0))
+	assert_eq(item_list.get_theme_color(&"font_selected_color"), Color(1.0, 1.0, 0.0, 1.0))
+
+	# Disable High Contrast and verify every Control and PopupMenu restores its prior state.
+	hc_mgr.call(&"_on_high_contrast_toggled", false)
+
+	assert_eq(
+		opt_popup.get_theme_stylebox(&"panel"),
+		orig_popup_sb,
+		"OptionButton.get_popup() must restore its original panel stylebox."
+	)
+	assert_eq(
+		opt_popup.get_theme_color(&"font_color"),
+		orig_popup_col,
+		"OptionButton.get_popup() must restore its original font_color."
+	)
+	assert_false(
+		opt_popup.has_theme_stylebox_override(&"hover"),
+		"OptionButton.get_popup() without prior hover override must have override removed."
+	)
+	assert_false(
+		standalone_popup.has_theme_stylebox_override(&"panel"),
+		"Standalone PopupMenu without prior panel override must have override removed."
+	)
+	assert_false(standalone_popup.has_theme_color_override(&"font_color"))
+
+	assert_eq(
+		h_slider.get_theme_stylebox(&"slider"),
+		orig_slider_sb,
+		"HSlider must restore its original slider stylebox."
+	)
+	assert_false(h_slider.has_theme_stylebox_override(&"grabber_area"))
+	assert_false(v_slider.has_theme_stylebox_override(&"slider"))
+	assert_false(v_slider.has_theme_stylebox_override(&"grabber_area"))
+
+	assert_eq(
+		panel_container.get_theme_stylebox(&"panel"),
+		orig_panel_sb,
+		"PanelContainer must restore its original panel stylebox."
+	)
+	assert_false(
+		plain_panel.has_theme_stylebox_override(&"panel"),
+		"Plain PanelContainer must have its panel override removed."
+	)
+
+	assert_eq(
+		item_list.get_theme_color(&"font_color"),
+		orig_list_col,
+		"ItemList must restore its original font_color."
+	)
+	assert_false(item_list.has_theme_stylebox_override(&"panel"))
+	assert_false(item_list.has_theme_stylebox_override(&"selected"))
+
+
+## Verifies accessibility_panel and video_options_panel dropdowns and sliders receive High Contrast
+## overrides and restore cleanly when disabled.
+func test_settings_panels_high_contrast_dropdowns_and_sliders() -> void:
+	var acc_panel: Control = ACCESSIBILITY_PANEL_SCENE.instantiate() as Control
+	var vid_panel: Control = VIDEO_OPTIONS_PANEL_SCENE.instantiate() as Control
+	add_child_autofree(acc_panel)
+	add_child_autofree(vid_panel)
+
+	GlobalSettings.config.set_value(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_HIGH_CONTRAST_UI, false
+	)
+	var hc_mgr: Node = HIGH_CONTRAST_SCRIPT.new() as Node
+	add_child_autofree(hc_mgr)
+
+	hc_mgr.call(&"_on_high_contrast_toggled", true)
+
+	for panel: Control in [acc_panel, vid_panel]:
+		var options: Array[Node] = panel.find_children("*", "OptionButton", true, false)
+		var sliders: Array[Node] = panel.find_children("*", "HSlider", true, false)
+		assert_gt(options.size(), 0, "%s should have OptionButton controls." % panel.name)
+		assert_gt(sliders.size(), 0, "%s should have HSlider controls." % panel.name)
+		for opt_node: Node in options:
+			var popup: PopupMenu = (opt_node as OptionButton).get_popup()
+			assert_true(
+				popup.has_theme_stylebox_override(&"panel"),
+				"%s OptionButton popup must have High Contrast panel override." % panel.name
+			)
+		for slider_node: Node in sliders:
+			var slider: HSlider = slider_node as HSlider
+			assert_true(
+				slider.has_theme_stylebox_override(&"slider"),
+				"%s HSlider must have High Contrast slider override." % panel.name
+			)
+
+	hc_mgr.call(&"_on_high_contrast_toggled", false)
+
+	var saved_raw: Variant = hc_mgr.get(&"_saved_overrides")
+	assert_true(saved_raw is Dictionary)
+	assert_eq(
+		(saved_raw as Dictionary).size(),
+		0,
+		"Disabling High Contrast must restore and prune all snapshot entries."
 	)

@@ -20,6 +20,15 @@ signal aborted
 ## Dedicated button submitting the current combination code.
 @export var submit_button: Button = null
 
+## Dedicated button cancelling and closing the combination lock UI.
+@export var cancel_button: Button = null
+
+## Label displaying wrong-code status feedback.
+@export var status_label: Label = null
+
+## Label displaying tutorial-gated keyboard and gamepad control hints.
+@export var control_hint_label: Label = null
+
 ## Toggles between alphanumeric letter mode and numeric mode.
 var use_letters: bool = false
 
@@ -32,6 +41,15 @@ var active_wheel: int = 0
 ## Tracks whether focus is currently positioned on the dedicated submit button.
 var _submit_focused: bool = false
 
+## Tracks whether focus is currently positioned on the dedicated cancel button.
+var _cancel_focused: bool = false
+
+## One-shot child timer clearing wrong-code status feedback after [constant FEEDBACK_DURATION].
+var _feedback_timer: Timer = null
+
+## Tracks whether wrong-code status feedback is currently displayed.
+var _showing_incorrect_feedback: bool = false
+
 ## Numerical character set used for digit lock mode.
 const NUMBERS: String = "0123456789"
 
@@ -43,6 +61,21 @@ const ACTIVE_WHEEL_COLOR: Color = Color(1.0, 0.9, 0.72, 1.0)
 
 ## Default tint applied to inactive wheel digit labels.
 const INACTIVE_WHEEL_COLOR: Color = Color(0.82, 0.82, 0.85, 1.0)
+
+## Font color override applied to [member status_label] on incorrect code submission.
+const WRONG_CODE_COLOR: Color = Color.RED
+
+## Duration in seconds that wrong-code feedback remains visible before clearing.
+const FEEDBACK_DURATION: float = 1.5
+
+## Translation key for wrong-code status feedback.
+const INCORRECT_CODE_KEY: String = "Incorrect code"
+
+## Translation key for control hints in numeric lock mode.
+const HINT_DIGITS_KEY: String = "0-9: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel"
+
+## Translation key for control hints in letter lock mode.
+const HINT_LETTERS_KEY: String = "A-Z: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel"
 
 
 ## Connects up, down, and submit button press signals and establishes initial wheel focus.
@@ -60,7 +93,38 @@ func _ready() -> void:
 		submit_button.pressed.connect(_submit_code)
 		submit_button.focus_entered.connect(_on_submit_focused)
 
+	if is_instance_valid(cancel_button):
+		cancel_button.pressed.connect(_on_cancel_pressed)
+		cancel_button.focus_entered.connect(_on_cancel_focused)
+
+	_clear_feedback()
+	_update_control_hint_text()
+
+	if is_instance_valid(GlobalSettings):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+
+	_sync_control_hint_visibility()
 	_focus_active_wheel()
+
+
+## Cleans up feedback timer and global setting signal connections on tree exit.
+func _exit_tree() -> void:
+	if is_instance_valid(_feedback_timer):
+		_feedback_timer.stop()
+		if _feedback_timer.timeout.is_connected(_on_feedback_timer_timeout):
+			_feedback_timer.timeout.disconnect(_on_feedback_timer_timeout)
+	if is_instance_valid(GlobalSettings):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+
+
+## Refreshes localized dynamic text when the active translation locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_update_control_hint_text()
+		if _showing_incorrect_feedback and is_instance_valid(status_label):
+			status_label.text = tr(INCORRECT_CODE_KEY)
 
 
 ## Configures lock mode, resets active wheel focus, and refreshes initial display labels.
@@ -69,8 +133,25 @@ func setup(is_letters_mode: bool) -> void:
 	use_letters = is_letters_mode
 	active_wheel = 0
 	_submit_focused = false
+	_cancel_focused = false
+	_clear_feedback()
+	_update_control_hint_text()
+	_sync_control_hint_visibility()
 	_update_all_labels()
 	_focus_active_wheel()
+
+
+## Displays localized red wrong-code feedback without resetting entered wheel values.
+func show_incorrect_feedback() -> void:
+	_showing_incorrect_feedback = true
+	if is_instance_valid(status_label):
+		status_label.add_theme_color_override("font_color", WRONG_CODE_COLOR)
+		status_label.text = tr(INCORRECT_CODE_KEY)
+		status_label.visible = true
+
+	if is_inside_tree() and not is_queued_for_deletion():
+		var timer: Timer = _ensure_feedback_timer()
+		timer.start(FEEDBACK_DURATION)
 
 
 ## Handles directional wheel navigation, dedicated submit, cancellation, and direct typing.
@@ -116,8 +197,9 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed(&"ui_up") and not event.is_echo():
-		if _submit_focused:
+		if _submit_focused or _cancel_focused:
 			_submit_focused = false
+			_cancel_focused = false
 			_focus_active_wheel()
 		else:
 			_on_button_pressed(active_wheel, 1)
@@ -126,8 +208,9 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed(&"ui_down") and not event.is_echo():
-		if _submit_focused:
+		if _submit_focused or _cancel_focused:
 			_submit_focused = false
+			_cancel_focused = false
 			_focus_active_wheel()
 		else:
 			_on_button_pressed(active_wheel, -1)
@@ -168,20 +251,36 @@ func _is_dedicated_submit_event(event: InputEvent) -> bool:
 	return false
 
 
-## Moves focus horizontally across wheels and the optional dedicated submit button.
+## Moves focus horizontally across wheels and optional submit and cancel buttons.
 func _move_wheel_focus(delta: int) -> void:
 	var wheel_count: int = maxi(up_buttons.size(), 1)
 	var has_submit: bool = is_instance_valid(submit_button)
-	var total_stops: int = wheel_count + (1 if has_submit else 0)
-	var current_stop: int = wheel_count if (_submit_focused and has_submit) else active_wheel
+	var has_cancel: bool = is_instance_valid(cancel_button)
+	var submit_stop: int = wheel_count if has_submit else -1
+	var cancel_stop: int = (wheel_count + (1 if has_submit else 0)) if has_cancel else -1
+	var total_stops: int = wheel_count + (1 if has_submit else 0) + (1 if has_cancel else 0)
+
+	var current_stop: int = active_wheel
+	if _submit_focused and has_submit:
+		current_stop = submit_stop
+	elif _cancel_focused and has_cancel:
+		current_stop = cancel_stop
+
 	var next_stop: int = (current_stop + delta + total_stops) % total_stops
 
-	if has_submit and next_stop == wheel_count:
+	if has_submit and next_stop == submit_stop:
 		_submit_focused = true
+		_cancel_focused = false
 		submit_button.grab_focus()
+		_update_active_wheel_visuals()
+	elif has_cancel and next_stop == cancel_stop:
+		_submit_focused = false
+		_cancel_focused = true
+		cancel_button.grab_focus()
 		_update_active_wheel_visuals()
 	else:
 		_submit_focused = false
+		_cancel_focused = false
 		active_wheel = clampi(next_stop, 0, wheel_count - 1)
 		_focus_active_wheel()
 
@@ -200,6 +299,7 @@ func _focus_active_wheel() -> void:
 ## Syncs active wheel index when a wheel button receives focus.
 func _on_wheel_focused(wheel_index: int) -> void:
 	_submit_focused = false
+	_cancel_focused = false
 	active_wheel = wheel_index
 	_update_active_wheel_visuals()
 
@@ -207,14 +307,30 @@ func _on_wheel_focused(wheel_index: int) -> void:
 ## Syncs submit focus state when the dedicated submit button receives focus.
 func _on_submit_focused() -> void:
 	_submit_focused = true
+	_cancel_focused = false
 	_update_active_wheel_visuals()
+
+
+## Syncs cancel focus state when the dedicated cancel button receives focus.
+func _on_cancel_focused() -> void:
+	_submit_focused = false
+	_cancel_focused = true
+	_update_active_wheel_visuals()
+
+
+## Emits [signal aborted] when the dedicated cancel button is pressed.
+func _on_cancel_pressed() -> void:
+	print("MachineLockUI: Player pressed cancel button.")
+	aborted.emit()
 
 
 ## Updates label tinting so the currently focused wheel is clearly highlighted.
 func _update_active_wheel_visuals() -> void:
 	for i: int in range(labels.size()):
 		if is_instance_valid(labels[i]):
-			var is_active: bool = (not _submit_focused) and (i == active_wheel)
+			var is_active: bool = (
+				(not _submit_focused) and (not _cancel_focused) and (i == active_wheel)
+			)
 			labels[i].modulate = ACTIVE_WHEEL_COLOR if is_active else INACTIVE_WHEEL_COLOR
 
 
@@ -229,6 +345,8 @@ func _type_character(char_str: String) -> void:
 		wheel_indices[active_wheel] = char_index
 		active_wheel = (active_wheel + 1) % wheel_count
 		_submit_focused = false
+		_cancel_focused = false
+		_clear_feedback()
 		_update_all_labels()
 		_focus_active_wheel()
 
@@ -240,7 +358,73 @@ func _on_button_pressed(wheel_index: int, direction: int) -> void:
 	wheel_indices[wheel_index] = (wheel_indices[wheel_index] + direction + set_length) % set_length
 	active_wheel = wheel_index
 	_submit_focused = false
+	_cancel_focused = false
+	_clear_feedback()
 	_update_all_labels()
+
+
+## Lazily creates and attaches the one-shot child [Timer] used to clear wrong-code feedback.
+func _ensure_feedback_timer() -> Timer:
+	if not is_instance_valid(_feedback_timer):
+		_feedback_timer = Timer.new()
+		_feedback_timer.name = "FeedbackTimer"
+		_feedback_timer.one_shot = true
+		_feedback_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_feedback_timer)
+		Utilities.safe_connect(_feedback_timer.timeout, _on_feedback_timer_timeout)
+	return _feedback_timer
+
+
+## Clears wrong-code feedback when [member _feedback_timer] expires while still in the scene tree.
+func _on_feedback_timer_timeout() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	_clear_feedback()
+
+
+## Clears any displayed wrong-code status feedback without altering wheel values.
+func _clear_feedback() -> void:
+	_showing_incorrect_feedback = false
+	if is_instance_valid(_feedback_timer):
+		_feedback_timer.stop()
+	if is_instance_valid(status_label):
+		status_label.text = ""
+		status_label.visible = false
+		status_label.remove_theme_color_override("font_color")
+
+
+## Returns whether onscreen tutorial hints are enabled in [GlobalSettings].
+func _should_show_tutorials() -> bool:
+	if is_instance_valid(GlobalSettings):
+		return GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_SHOW_TUTORIALS,
+			SettingsSchema.DEFAULT_SHOW_TUTORIALS
+		)
+	return SettingsSchema.DEFAULT_SHOW_TUTORIALS
+
+
+## Updates [member control_hint_label] text for numeric or letter lock mode.
+func _update_control_hint_text() -> void:
+	if is_instance_valid(control_hint_label):
+		control_hint_label.text = tr(HINT_LETTERS_KEY if use_letters else HINT_DIGITS_KEY)
+
+
+## Synchronizes [member control_hint_label] visibility with the Gameplay/show_tutorials setting.
+func _sync_control_hint_visibility() -> void:
+	if is_instance_valid(control_hint_label):
+		control_hint_label.visible = _should_show_tutorials()
+
+
+## Updates [member control_hint_label] visibility live when Gameplay/show_tutorials changes.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if (
+		section == SettingsSchema.SECTION_GAMEPLAY
+		and key == SettingsSchema.KEY_SHOW_TUTORIALS
+		and value is bool
+	):
+		if is_instance_valid(control_hint_label):
+			control_hint_label.visible = value as bool
 
 
 ## Updates visual text of all wheel labels to match stored indices.

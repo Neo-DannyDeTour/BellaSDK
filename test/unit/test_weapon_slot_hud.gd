@@ -8,6 +8,12 @@ var slot_hud: WeaponSlotHUD = null
 ## Inventory component used to drive structured slot snapshots.
 var inventory: WeaponInventoryComponent = null
 
+## Saved active input device restored after each test.
+var _saved_device: InputHelper.InputDeviceType = InputHelper.InputDeviceType.KEYBOARD_MOUSE
+
+## Saved active controller family restored after each test.
+var _saved_family: String = InputHelper.FAMILY_GENERIC
+
 
 ## Mock weapon supporting ammo and melee configurations for HUD tests.
 class MockHudWeapon:
@@ -50,8 +56,19 @@ class MockMeleeWeapon:
 
 ## Prepares a fresh inventory before each test.
 func before_each() -> void:
+	if is_instance_valid(InputHelper):
+		_saved_device = InputHelper.get_active_device()
+		_saved_family = InputHelper.get_controller_family()
+		InputHelper.set_active_device(InputHelper.InputDeviceType.KEYBOARD_MOUSE, 0)
 	inventory = WeaponInventoryComponent.new()
 	add_child_autofree(inventory)
+
+
+## Restores global input device and controller family state after each test.
+func after_each() -> void:
+	if is_instance_valid(InputHelper):
+		InputHelper.set_active_device(_saved_device, 0)
+		InputHelper.set_controller_family(_saved_family)
 
 
 ## Verifies HUD renders all 5 slots in ascending order including pre-equipped weapons and fallbacks.
@@ -224,3 +241,109 @@ func test_reduce_motion_skips_tweens() -> void:
 		0.01,
 		"Strip alpha should snap directly to 1.0 when reduce_motion is enabled."
 	)
+
+
+## Verifies flanking gamepad cycle prompts update across controller families and hide on keyboard.
+func test_gamepad_cycle_prompts_switch_families_and_restore_keyboard() -> void:
+	slot_hud = WeaponSlotHUD.new()
+	add_child_autofree(slot_hud)
+
+	var prev_panel: PanelContainer = (
+		slot_hud._slots_container.get_node("PrevCyclePrompt") as PanelContainer
+	)
+	var next_panel: PanelContainer = (
+		slot_hud._slots_container.get_node("NextCyclePrompt") as PanelContainer
+	)
+	var prev_icon: TextureRect = prev_panel.get_node("PromptVBox/PromptIcon") as TextureRect
+	var next_icon: TextureRect = next_panel.get_node("PromptVBox/PromptIcon") as TextureRect
+
+	assert_false(prev_panel.visible, "Prev cycle prompt must stay hidden in keyboard mode.")
+	assert_false(next_panel.visible, "Next cycle prompt must stay hidden in keyboard mode.")
+	assert_eq(slot_hud.get_slot_order(), [1, 2, 3, 4, 5], "Slot order must be 1..5 on keyboard.")
+
+	InputHelper.set_active_device(InputHelper.InputDeviceType.GAMEPAD, 0)
+	assert_true(prev_panel.visible, "Prev cycle prompt must appear in gamepad mode.")
+	assert_true(next_panel.visible, "Next cycle prompt must appear in gamepad mode.")
+	assert_true(prev_icon.visible, "Prev cycle prompt icon must be visible in gamepad mode.")
+	assert_true(next_icon.visible, "Next cycle prompt icon must be visible in gamepad mode.")
+	assert_not_null(prev_icon.texture, "Prev cycle prompt must resolve a gamepad texture.")
+	assert_not_null(next_icon.texture, "Next cycle prompt must resolve a gamepad texture.")
+
+	for family: String in InputHelper.VALID_FAMILIES:
+		InputHelper.set_controller_family(family)
+		assert_eq(
+			prev_icon.texture,
+			InputHelper.get_action_icon(&"weapon_prev"),
+			"Prev prompt texture must match InputHelper for family=%s." % family
+		)
+		assert_eq(
+			next_icon.texture,
+			InputHelper.get_action_icon(&"weapon_next"),
+			"Next prompt texture must match InputHelper for family=%s." % family
+		)
+		assert_eq(
+			slot_hud.get_slot_order(),
+			[1, 2, 3, 4, 5],
+			"get_slot_order() must stay [1..5] for family=%s." % family
+		)
+
+	InputHelper.set_active_device(InputHelper.InputDeviceType.KEYBOARD_MOUSE, 0)
+	assert_false(prev_panel.visible, "Prev cycle prompt must hide when keyboard resumes.")
+	assert_false(next_panel.visible, "Next cycle prompt must hide when keyboard resumes.")
+	for idx: int in range(WeaponSlotHUD.SLOT_COUNT):
+		var num_lbl: Label = (
+			slot_hud.get_slot_tile(idx).get_node("TileVBox/HeaderRow/SlotNumberLabel") as Label
+		)
+		assert_true(num_lbl.visible, "Slot %d label must be visible in keyboard mode." % (idx + 1))
+		assert_eq(
+			num_lbl.text,
+			str(idx + 1),
+			"Slot %d label must restore digit %d on keyboard." % [idx + 1, idx + 1]
+		)
+
+
+## Verifies per-tile headers show custom gamepad glyphs when bound and index fallback otherwise.
+func test_per_tile_custom_gamepad_glyph_and_slot_index_fallback() -> void:
+	var saved_slot_4: Array[InputEvent] = InputMap.action_get_events(&"weapon_slot_4").duplicate()
+	var custom_gp_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+	custom_gp_ev.button_index = JOY_BUTTON_PADDLE1
+	InputMap.action_add_event(&"weapon_slot_4", custom_gp_ev)
+
+	slot_hud = WeaponSlotHUD.new()
+	add_child_autofree(slot_hud)
+
+	InputHelper.set_active_device(InputHelper.InputDeviceType.GAMEPAD, 0)
+
+	var tile_1_icon: TextureRect = (
+		slot_hud.get_slot_tile(0).get_node("TileVBox/HeaderRow/SlotPromptIcon") as TextureRect
+	)
+	var tile_1_lbl: Label = (
+		slot_hud.get_slot_tile(0).get_node("TileVBox/HeaderRow/SlotNumberLabel") as Label
+	)
+	assert_false(tile_1_icon.visible, "Unbound gamepad slot 1 should not display a gamepad icon.")
+	assert_true(tile_1_lbl.visible, "Unbound gamepad slot 1 should display slot index fallback.")
+	assert_eq(tile_1_lbl.text, "1", "Unbound gamepad slot 1 fallback text must be '1'.")
+
+	var tile_4_icon: TextureRect = (
+		slot_hud.get_slot_tile(3).get_node("TileVBox/HeaderRow/SlotPromptIcon") as TextureRect
+	)
+	var tile_4_lbl: Label = (
+		slot_hud.get_slot_tile(3).get_node("TileVBox/HeaderRow/SlotNumberLabel") as Label
+	)
+	assert_true(tile_4_icon.visible, "Custom gamepad-bound slot 4 must show live glyph.")
+	assert_not_null(tile_4_icon.texture, "Custom gamepad-bound slot 4 must resolve glyph texture.")
+	assert_false(tile_4_lbl.visible, "Numeric fallback hides while custom gamepad glyph is shown.")
+	assert_eq(
+		slot_hud.get_slot_order(),
+		[1, 2, 3, 4, 5],
+		"get_slot_order() must stay [1..5] when a tile displays a custom gamepad glyph."
+	)
+
+	InputHelper.set_active_device(InputHelper.InputDeviceType.KEYBOARD_MOUSE, 0)
+	assert_false(tile_4_icon.visible, "Keyboard resume must hide custom gamepad glyph.")
+	assert_true(tile_4_lbl.visible, "Keyboard resume must restore numeric label.")
+	assert_eq(tile_4_lbl.text, "4", "Keyboard resume must restore '4' on slot 4.")
+
+	InputMap.action_erase_events(&"weapon_slot_4")
+	for ev: InputEvent in saved_slot_4:
+		InputMap.action_add_event(&"weapon_slot_4", ev)
