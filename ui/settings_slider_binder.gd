@@ -86,7 +86,9 @@ static func _bind_global_setting_sync(
 ) -> void:
 	if not is_instance_valid(GlobalSettings):
 		return
-	var lifecycle_node: Control = slider if is_instance_valid(slider) else input_box
+	var lifecycle_node: Control = (
+		(slider as Control) if is_instance_valid(slider) else (input_box as Control)
+	)
 	if not is_instance_valid(lifecycle_node):
 		return
 

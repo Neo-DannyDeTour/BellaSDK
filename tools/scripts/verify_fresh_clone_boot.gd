@@ -163,22 +163,22 @@ func _verify_core_scripts_parse(errors: PackedStringArray) -> void:
 			errors.append("GDScript failed to compile cleanly without stubs: " + script_path)
 
 
-## Verifies testbed_loader.tscn loads cleanly and routes to sdk_starter.tscn on fresh clones.
+## Verifies map_loader.tscn loads cleanly and routes to sdk_starter.tscn on fresh clones.
 func _verify_testbed_loader(errors: PackedStringArray) -> void:
-	var loader_packed: PackedScene = load("res://levels/testbed_loader.tscn") as PackedScene
+	var loader_packed: PackedScene = load("res://levels/map_loader.tscn") as PackedScene
 	if loader_packed == null:
-		errors.append("Failed to load res://levels/testbed_loader.tscn.")
+		errors.append("Failed to load res://levels/map_loader.tscn.")
 		return
 
 	var loader_node: Node = loader_packed.instantiate()
 	var loader_script: Script = loader_node.get_script() as Script
-	if loader_script == null or loader_script.resource_path != "res://levels/testbed_loader.gd":
-		errors.append("testbed_loader.tscn root does not instantiate DevTestbedLoader.")
+	if loader_script == null or loader_script.resource_path != "res://levels/map_loader.gd":
+		errors.append("map_loader.tscn root does not instantiate MapLoader.")
 		if is_instance_valid(loader_node):
 			loader_node.free()
 		return
 
-	if loader_node.call(&"has_full_production_assets"):
+	if AssetAvailability.has_full_production_assets():
 		errors.append("Fresh clone unexpectedly reported full production assets present.")
 
 	var resolved: String = String(loader_node.call(&"resolve_launch_scene_path"))
