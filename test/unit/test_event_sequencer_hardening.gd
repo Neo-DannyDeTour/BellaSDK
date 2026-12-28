@@ -8,12 +8,9 @@ const DOUBLE_SLIDING_DOORS_SCENE: PackedScene = preload(
 )
 
 
-## Mock target node exposing a single method, property, and signal for validation tests.
+## Mock target node exposing a single method and property for validation tests.
 class MockIoTarget:
 	extends Node3D
-
-	## Emitted when target activates.
-	signal triggered
 
 	## Sample script property for PROPERTY_COMPARE and SET_PROPERTY tests.
 	var is_ready: bool = false

@@ -615,16 +615,28 @@ signal wake_up_text_requested(text: String, fade_in: float, hold: float, fade_ou
 ## Emitted when notarget cheat is toggled to ignore or detect player entity.
 signal player_notarget_toggled(active: bool)
 
+@warning_ignore("unused_signal")
+## Emitted when a CCTV camera detects the player and captures a mugshot texture.
+signal player_spotted_by_camera(mugshot: Texture2D, camera_pos: Vector3)
+
 # --------------------------------------
-# CHUNK STREAMING SIGNALS
+# WORLD PARTITION STREAMING SIGNALS
 # --------------------------------------
 @warning_ignore("unused_signal")
-## Emitted by [PlayerChunkTracker] when player crosses a 250m chunk boundary.
-signal player_chunk_changed(coord: Vector2i)
+## Emitted when the player enters a new 3D world partition cell or zone.
+signal world_cell_entered(cell_id: StringName, grid_coord: Vector3i)
 
 @warning_ignore("unused_signal")
-## Emitted when persistent chunk entity is modified or destroyed at runtime.
-signal chunk_entity_mutated(coord: Vector2i, entity_id: StringName, data: Variant)
+## Emitted when a world partition cell transitions between streaming states.
+signal world_cell_state_changed(cell_id: StringName, state: int)
+
+@warning_ignore("unused_signal")
+## Emitted when a persistent entity inside a world cell mutates state.
+signal world_entity_mutated(cell_id: StringName, entity_uid: StringName, delta: Dictionary)
+
+@warning_ignore("unused_signal")
+## Emitted when all queued world partition loads and unloads have settled.
+signal world_streaming_idle
 
 # --------------------------------------
 # ENUMS

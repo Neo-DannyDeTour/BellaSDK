@@ -1,3 +1,4 @@
+@tool
 ## Unit tests for [WaveGenerator] stage-batched compute dispatches, push-constant caching,
 ## and gated downsampling.
 class_name TestWaveGeneratorDispatch

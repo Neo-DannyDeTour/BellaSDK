@@ -109,9 +109,6 @@ var is_equipped: bool = false
 # --------------------------------------
 # PRIVATE VARIABLES
 # --------------------------------------
-## Cached reference to owning [WeaponInventoryComponent].
-var _cached_inventory: Node = null
-
 ## Active camera used for melee raycast during an in-flight swing.
 var _active_camera: Camera3D = null
 

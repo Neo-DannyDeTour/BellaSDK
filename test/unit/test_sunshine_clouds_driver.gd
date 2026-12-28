@@ -1,3 +1,4 @@
+@tool
 ## Unit tests for [SunshineCloudsDriverGD] verifying the single-source-of-truth enabled
 ## formula, quality tier parameters (including shadow gating), and weather preset transitions.
 class_name TestSunshineCloudsDriver

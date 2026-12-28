@@ -313,7 +313,7 @@ func _count_ray_hits_on_faces(
 	faces: PackedVector3Array, ray_origin: Vector3, ray_dir: Vector3
 ) -> int:
 	var hits: int = 0
-	var tri_count: int = faces.size() / 3
+	var tri_count: int = floori(float(faces.size()) / 3.0)
 	for i: int in range(tri_count):
 		var base: int = i * 3
 		var hit: Variant = Geometry3D.ray_intersects_triangle(
