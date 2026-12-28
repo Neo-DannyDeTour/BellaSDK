@@ -62,6 +62,7 @@ gdformat --check .
 gdformat .
 gdlint .
 python3 tools/scripts/check_typed_call_deferred.py
+python3 tools/scripts/check_pinned_actions.py
 ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
 python3 -m unittest discover -s test -p "test_*.py" -v
 ```
