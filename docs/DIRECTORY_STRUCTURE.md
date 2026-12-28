@@ -40,7 +40,7 @@ BellaSDK/
 
 ## Key Domain Notes
 
-- **`addons/`**: Tracked editor plugins and CI helpers (`addons/molotok/` and `addons/detour_event_sequencer/` are enabled by default in `project.godot`; also includes `addons/ci_tools/` for headless asset/leak/UID validators, `addons/SunshineClouds2/`, `addons/godot_arkit/`, `addons/hammerforge/`, `addons/renderdoc_launcher/`, `addons/assets_manager/`, and `addons/KGB_Agent/`):
+- **`addons/`**: Tracked editor plugins and CI helpers (`addons/molotok/` and `addons/detour_event_sequencer/` are enabled by default in `project.godot`; also includes `addons/ci_tools/` for headless asset/leak/UID validators, `addons/SunshineClouds2/`, `addons/godot_arkit/`, `addons/renderdoc_launcher/`, and `addons/KGB_Agent/`):
   - **`addons/molotok/`** ([README](../addons/molotok/README.md)) — Source/Hammer-style B-Rep brush editor (`MolotokBrush`, `MolotokPipe`), 1 m grid snapper, Hammer 4-viewport helper, and visual prefab browser.
   - **`addons/detour_event_sequencer/`** ([README](../addons/detour_event_sequencer/README.md)) — Hammer-style I/O trigger & sequence editor (`EventSequenceTrigger`, `EventCondition`, `EventStep`) with 3D link gizmos.
 - **`assets/`**: Tracked repository subdirectories are `assets/animations/`, `assets/audio/`, `assets/fonts/`, `assets/materials/`, `assets/mocap/`, `assets/vfx/`, and `assets/weapons_ui_icons/`. Large binary asset packs excluded from Git live in the external bundle (see [External / Gitignored Paths](#external--gitignored-paths)).

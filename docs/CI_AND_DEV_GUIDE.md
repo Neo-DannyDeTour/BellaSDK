@@ -193,10 +193,25 @@ gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts
 
 ## 11. Main Branch Protection Ruleset (`18296356`)
 
-Manifest: `.github/rulesets/main-branch-protection.json`. Never add non-PR workflows (`ci-docs.yml`, `gut_tests.yml`).
+Manifest: `.github/rulesets/main-branch-protection.json` (enforces `deletion`, `non_fast_forward`, and all 11 `required_status_checks` pinned to GitHub Actions `integration_id: 15368`, audited in CI by `GDFormat & GDLint Checks` and locally via the `verify-branch-ruleset` pre-commit hook):
+
+1. `GDFormat & GDLint Checks` (`.github/workflows/code-quality.yml`)
+2. `Fresh-Clone Headless Boot Check` (`.github/workflows/code-quality.yml`)
+3. `GUT Headless Unit Tests` (`.github/workflows/code-quality.yml`)
+4. `Godot Asset & Leak Validation` (`.github/workflows/code-quality.yml`)
+5. `Python Video2Mocap Lint & Tests` (`.github/workflows/code-quality.yml`)
+6. `API Docs Generator Tests & MkDocs Build` (`.github/workflows/code-quality.yml`)
+7. `check-lfs` (`.github/workflows/ci-lfs-check.yml`)
+8. `Gitleaks Secret Scan` (`.github/workflows/secret-scanning.yml`)
+9. `Headless CPU Simulation Gate` (`.github/workflows/performance_benchmark.yml`)
+10. `Export (linux)` (`.github/workflows/ci-build.yml`)
+11. `Export (windows)` (`.github/workflows/ci-build.yml`)
+
+> **Guardrail:** Never add checks from non-PR workflows (`ci-docs.yml`, `gut_tests.yml`) or fork-skipped utility jobs (`label` in `.github/workflows/pr-labeler.yml`, excluded via `EXCLUDED_NON_GATING_CHECKS` in `tools/scripts/verify_branch_ruleset.py`).
 
 ```bash
 python3 tools/scripts/verify_branch_ruleset.py
+python3 -m unittest discover -s test -p "test_verify_branch_ruleset.py" -v
 python3 tools/scripts/verify_branch_ruleset.py --check-live
 
 # Apply (admin only):
@@ -205,6 +220,10 @@ gh api --method PUT \
   -H "X-GitHub-Api-Version: 2022-11-28" \
   /repos/Neo-DannyDeTour/BellaSDK/rulesets/18296356 \
   --input .github/rulesets/main-branch-protection.json
+
+# Verify live rules after apply:
+gh api /repos/Neo-DannyDeTour/BellaSDK/rules/branches/main
+python3 tools/scripts/verify_branch_ruleset.py --check-live
 ```
 
 ## 12. Local UID Repair (Mutating — Local Only)
