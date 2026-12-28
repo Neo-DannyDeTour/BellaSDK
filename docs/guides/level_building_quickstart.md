@@ -13,16 +13,22 @@ Build and play your first interactive level in **BellaSDK** using **Molotok** br
      ./tools/scripts/update_assets.sh --mode stubs
      ```
    - **Full mode** (complete commissioned 3D models, textures, and audio):
-     ```bash
-     ./tools/scripts/update_assets.sh --mode full
-     ```
+     - **Manual archive download (default):** `tools/scripts/asset_manifest.json` leaves the external archive `url` empty by default. Download the full project archive (>4 GB) from the [Google Drive Full Project Folder](https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link), run `./tools/scripts/update_assets.sh --mode reset` if you previously ran `stubs` mode, and extract its `assets/`, `npcs/`, and optional `addons/` folders into the repository root.
+     - **Automated LFS-only sync or archive mirror URL:**
+       ```bash
+       # Pull tracked Git LFS assets only (exits 0 without external archive URL):
+       ./tools/scripts/update_assets.sh --mode full --lfs-only
+
+       # Or point full mode at an external archive URL:
+       ./tools/scripts/update_assets.sh --mode full --archive-url <https-archive-url>
+       ```
 3. **Open `project.godot` in Godot 4.8.**
    Both first-party creator plugins are enabled by default in `project.godot`:
    - **Molotok** (`addons/molotok/`) — B-Rep brush modeling, 3D tool rail, grid snapping, Hammer 4-viewport helper, and visual prefab browser.
    - **DeTour Event Sequencer** (`addons/detour_event_sequencer/`) — Hammer-style I/O trigger volumes, gate conditions, and event sequences.
 4. **Open `levels/sdk_starter.tscn`** to inspect a self-contained worked example that runs cleanly in both `stubs` and `full` mode.
 
-> **Tip:** Press **Play (`F5`)** at any time. In `stubs` mode, `levels/testbed_loader.tscn` automatically launches `levels/sdk_starter.tscn`. Default player controls are `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, `E` interact, `F` flashlight, and `Esc` release cursor.
+> **Tip:** Press **Play (`F5`)** at any time. In `stubs` mode, `levels/testbed_loader.tscn` automatically launches `levels/sdk_starter.tscn`. Default player controls are `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, `E` interact, `F` flashlight, and `Esc` pause game / open pause menu.
 
 ---
 
@@ -74,7 +80,7 @@ BellaSDK ships with a **1 m-grid modular prefab library** (`prefabs/`) organized
 
 Shared world-triplanar materials live in `prefabs/materials/` (`prefab_grid_grey.tres`, `prefab_accent_orange.tres`, `prefab_gothic_stone.tres`, `prefab_mep_dark.tres`, plus `tools/`).
 
-> **Stubs Mode Note:** Shared `prefabs/materials/` resources reference dev textures under gitignored `assets/images/dev_textures/`, so run `./tools/scripts/update_assets.sh --mode stubs` (or `--mode full`) before placing `prefabs/` instances. Once bootstrapped, pure `MolotokBrush`-based prefabs (including `prefabs/primitives/`, `prefabs/openings/`, and `prefabs/architecture/arch_column_*.tscn`) embed their meshes directly inside the `.tscn` and work in `stubs` mode with zero external downloads. GLB-backed prefabs (such as `stairs/`, `mep/`, `gothic/`, and `medieval/`) require `full` mode assets under `assets/models/prefabs/`.
+> **Clean Clone & Asset Mode Note:** Shared `prefabs/materials/` resources reference tracked metric grid textures under `prefabs/materials/textures/`, so pure `MolotokBrush`-based prefabs (including `prefabs/primitives/`, `prefabs/openings/`, and `prefabs/architecture/arch_column_*.tscn`) embed their meshes directly inside the `.tscn` and work out of the box on clean clones (and in `stubs` mode) with zero external downloads. GLB-backed prefabs (such as `stairs/`, `mep/`, `gothic/`, and `medieval/`) require `full` mode assets under `assets/models/prefabs/`.
 
 ### Dragging and Snapping Prefabs in Molotok
 
@@ -118,7 +124,7 @@ Use **DeTour Event Sequencer** to connect triggers, doors, lights, signage, audi
 Open `levels/sdk_starter.tscn` in Godot to see Molotok brushes and event triggers working together cleanly even on a bare fresh clone without stubs:
 - **`MolotokSection`** — Worked `MolotokBrush` platform, cover wall, crates, and columns using self-contained `StandardMaterial3D` sub-resources.
 - **`DoorApproachTrigger`** — An `EventSequenceTrigger` in front of `IndustrialDoor` that automatically calls `IndustrialDoor.interact()` and updates `DoorSignage.text` when the player walks into the trigger volume.
-- **Try adding modular prefabs:** After running `./tools/scripts/update_assets.sh --mode stubs` (or `--mode full`), drag pieces from `prefabs/primitives/` or `prefabs/architecture/` (such as `prim_cube_1m`, `prim_arch_semicircle_4m`, or `arch_column_cut_4m`) into the arena from the Molotok dock.
+- **Try adding modular prefabs:** Drag `MolotokBrush`-based pieces from `prefabs/primitives/` or `prefabs/architecture/` (such as `prim_cube_1m`, `prim_arch_semicircle_4m`, or `arch_column_cut_4m`) directly into the arena from the Molotok dock—no extra asset bootstrap is required on clean clones (GLB-backed categories such as `stairs/`, `mep/`, `gothic/`, and `medieval/` require `full` mode assets).
 
 ---
 
