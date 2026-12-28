@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://s3w2o4bvcbbs"
-path="res://.godot/imported/wedge.svg-c1b5dfa7de441a0aa9564a98cabcd6d2.ctex"
+uid="uid://ykh4ayl2x8v2"
+path="res://.godot/imported/box.svg-8e1cd09561f0b73fa2d63a00ff8c13b6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://addons/molotok/icons/wedge.svg"
-dest_files=["res://.godot/imported/wedge.svg-c1b5dfa7de441a0aa9564a98cabcd6d2.ctex"]
+source_file="res://addons/molotok/editor/icons/box.svg"
+dest_files=["res://.godot/imported/box.svg-8e1cd09561f0b73fa2d63a00ff8c13b6.ctex"]
 
 [params]
 

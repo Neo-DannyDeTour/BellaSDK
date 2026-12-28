@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dn7y2vcss2um8"
-path="res://.godot/imported/sphere.svg-a78949b0596d0dceba0c8341495277e0.ctex"
+uid="uid://dxl3i848a32xp"
+path="res://.godot/imported/convert_brush.svg-d800e92118be2d1d3b2408e55afee654.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://addons/molotok/icons/sphere.svg"
-dest_files=["res://.godot/imported/sphere.svg-a78949b0596d0dceba0c8341495277e0.ctex"]
+source_file="res://addons/molotok/editor/icons/convert_brush.svg"
+dest_files=["res://.godot/imported/convert_brush.svg-d800e92118be2d1d3b2408e55afee654.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://gash6gstkshe"
-path="res://.godot/imported/wall.svg-953fc931177a2beefca070b21ab8ef18.ctex"
+uid="uid://chct2rngtsg57"
+path="res://.godot/imported/stairs.svg-2c77341db76c19a4cec95473dbf4a8ef.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://addons/molotok/icons/wall.svg"
-dest_files=["res://.godot/imported/wall.svg-953fc931177a2beefca070b21ab8ef18.ctex"]
+source_file="res://addons/molotok/editor/icons/stairs.svg"
+dest_files=["res://.godot/imported/stairs.svg-2c77341db76c19a4cec95473dbf4a8ef.ctex"]
 
 [params]
 
