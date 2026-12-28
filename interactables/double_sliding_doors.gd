@@ -42,10 +42,10 @@ var active_tweens: Dictionary[Node3D, Tween] = {}
 @onready var right_label: Label3D = $DoorRight/Label3D2
 
 ## Interaction trigger receiver attached to left door panel.
-@onready var left_interact: InteractComponent = $DoorLeft/InteractComponent as InteractComponent
+@onready var left_interact: InteractComponent = $DoorLeft/InteractComponent
 
 ## Interaction trigger receiver attached to right door panel.
-@onready var right_interact: InteractComponent = $DoorRight/InteractComponent as InteractComponent
+@onready var right_interact: InteractComponent = $DoorRight/InteractComponent
 
 
 ## Caches initial door positions and connects interaction signals.

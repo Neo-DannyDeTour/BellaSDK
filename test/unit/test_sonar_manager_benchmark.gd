@@ -72,7 +72,7 @@ class _InstrumentedSonarManager:
 func _median_int(values: Array[int]) -> int:
 	var sorted: Array[int] = values.duplicate()
 	sorted.sort()
-	return sorted[sorted.size() / 2]
+	return sorted[sorted.size() >> 1]
 
 
 ## Benchmarks a dense 300-target scene and asserts raycasts never exceed max_audible_targets.
