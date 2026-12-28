@@ -38,6 +38,9 @@ ASSET_DEPENDENT_UNIT_TESTS: dict[str, str] = {
     "test/unit/test_molotok.gd": (
         "Loads wall_3m.tscn referencing gitignored assets."
     ),
+    "test/unit/test_physics_cable.gd": (
+        "Instantiates plug.tscn referencing gitignored industrial_plug.glb and material."
+    ),
     "test/unit/test_pickable_paint_can.gd": (
         "Preloads paint_can scene referencing gitignored assets."
     ),
