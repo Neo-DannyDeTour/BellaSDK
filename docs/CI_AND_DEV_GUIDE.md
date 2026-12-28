@@ -63,6 +63,7 @@ gdformat .
 gdlint .
 python3 tools/scripts/check_typed_call_deferred.py
 ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
+python3 -m unittest discover -s test -p "test_*.py" -v
 ```
 
 Do not weaken `.gdformatrc` / `.gdlintrc` or remove `exclude: ^addons/`.
