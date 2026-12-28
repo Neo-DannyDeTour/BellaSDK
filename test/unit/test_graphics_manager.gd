@@ -310,7 +310,7 @@ func test_display_transaction_confirm_persists_only_on_confirm() -> void:
 		func() -> void: confirmed_count[0] += 1
 	)
 
-	var pending: Dictionary = {
+	var pending_tx: Dictionary = {
 		"display_mode": DisplayServer.WINDOW_MODE_WINDOWED,
 		"screen_index": 1,
 		"resolution_x": 1280,
@@ -319,7 +319,7 @@ func test_display_transaction_confirm_persists_only_on_confirm() -> void:
 		"fps_limit": 120,
 		"ui_scale": 1.5,
 	}
-	graphics.call("begin_display_transaction", pending)
+	graphics.call("begin_display_transaction", pending_tx)
 
 	assert_true(
 		bool(graphics.call("has_pending_display_transaction")),

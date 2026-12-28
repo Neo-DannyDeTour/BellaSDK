@@ -43,6 +43,9 @@ const HEALTHY_POINTS: Array[Vector2] = [
 	Vector2(0.8, 0.0)
 ]
 
+## Preloaded save manager script used for static save recency comparisons.
+const SAVE_MANAGER_SCRIPT = preload("res://core/save_manager.gd")
+
 ## Pre-allocated [StringName] shader uniform for ECG waveform points.
 const PARAM_POINTS: StringName = &"points"
 
@@ -1146,7 +1149,7 @@ func _select_most_recent_save(saves: Array[Dictionary]) -> Dictionary:
 		var base_path: String = str(entry.get("base_path", ""))
 		if base_path.is_empty():
 			continue
-		if not has_best or SaveManager.is_save_more_recent(entry, best_save):
+		if not has_best or SAVE_MANAGER_SCRIPT.is_save_more_recent(entry, best_save):
 			best_save = entry
 			has_best = true
 
