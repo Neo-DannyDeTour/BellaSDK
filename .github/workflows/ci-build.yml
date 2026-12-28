@@ -95,10 +95,39 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  verify-release-gate:
+    name: Verify Release Gate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    timeout-minutes: 5
+    outputs:
+      is_prerelease: ${{ steps.release-gate.outputs.is_prerelease }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify Main Ancestry & Required CI Checks
+        id: release-gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          python3 tools/scripts/verify_release_gate.py \
+            --tag "${RELEASE_TAG}" \
+            --commit "${RELEASE_COMMIT}"
+
   create-release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: export-game
+    needs:
+      - verify-release-gate
+      - export-game
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,5 +192,5 @@ jobs:
             SHA256SUMS.txt
           name: Release ${{ github.ref_name }}
           generate_release_notes: true
-          draft: false
-          prerelease: false
+          draft: true
+          prerelease: ${{ needs.verify-release-gate.outputs.is_prerelease == 'true' }}

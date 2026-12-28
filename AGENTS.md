@@ -232,12 +232,41 @@ godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/Bell
 test -s build/BellaSDK_Windows/BellaSDK.exe && test -s build/BellaSDK_Windows/BellaSDK.pck
 ```
 
-### Release Script, Checksum & Provenance Verification
+### Release Gate, Draft/Prerelease Publishing, Checksum & Provenance Verification
 
-Validate the manual release script syntax before committing changes:
+All automated tag releases in `.github/workflows/ci-build.yml` (`verify-release-gate` -> `create-release`) and manual releases via `tools/scripts/publish_release.sh` are gated by `tools/scripts/verify_release_gate.py`:
+
+- Verifies via `git merge-base --is-ancestor` that the target commit is an ancestor of `origin/main` (after fetching `origin/main`).
+- Reads required status check contexts from `.github/rulesets/main-branch-protection.json`, excludes `Export (linux)` and `Export (windows)` (which run inside `.github/workflows/ci-build.yml`), and confirms every remaining required check completed with `success` on the tagged commit SHA.
+- Automatically marks hyphenated SemVer pre-release tags (for example `v0.6.0-rc1` or `v1.0.0-beta.1`) as prereleases (`prerelease: true` / `--prerelease`), while stable tags (such as `v0.6.0`) remain production releases.
+- Opens GitHub Releases as **drafts** by default (`draft: true` in `ci-build.yml`; `--draft` in `publish_release.sh`) so a maintainer can review notes, checksums, and artifacts before publishing to players.
+
+Run the release gate check locally before tagging or publishing:
 
 ```bash
+python3 tools/scripts/verify_release_gate.py --tag v0.6.0 --commit HEAD
+```
+
+Manual release publishing with `tools/scripts/publish_release.sh` runs the release gate by default, passes `--draft`, and adds `--prerelease` automatically for hyphenated version tags:
+
+```bash
+# Default: verifies origin/main ancestry + required CI checks and creates a draft release
+./tools/scripts/publish_release.sh v0.6.0 ./build
+
+# Override flags (optional):
+#   --publish         Publish immediately instead of creating a draft release
+#   --commit <ref>    Verify a specific commit SHA or tag ref (defaults to <version-tag> if present locally, else HEAD)
+#   --skip-gate       Skip origin/main ancestry and required CI check verification
+./tools/scripts/publish_release.sh --publish v0.6.0 ./build
+```
+
+Validate `.github/workflows/ci-build.yml`, `tools/scripts/publish_release.sh`, and the release gate unit tests before committing changes:
+
+```bash
+pre-commit run check-yaml --all-files
+python3 tools/scripts/verify_branch_ruleset.py
 bash -n tools/scripts/publish_release.sh
+python3 -m unittest discover -s tools/scripts/tests -p "test_verify_release_gate.py" -v
 ```
 
 Verify downloaded Linux and Windows release archives against `SHA256SUMS.txt`:
@@ -254,7 +283,7 @@ gh attestation verify BellaSDK_Windows_<tag>.zip --repo UnrealDanny/BellaSDK
 gh attestation verify SHA256SUMS.txt --repo UnrealDanny/BellaSDK
 ```
 
-> **Note:** Automated releases from `.github/workflows/ci-build.yml` publish both `SHA256SUMS.txt` and SLSA build provenance attestations. Manual releases published via `tools/scripts/publish_release.sh` include `SHA256SUMS.txt` checksums without CI provenance attestations.
+> **Note:** Automated releases from `.github/workflows/ci-build.yml` publish both `SHA256SUMS.txt` and SLSA build provenance attestations (opened as drafts for maintainer review). Manual releases created via `tools/scripts/publish_release.sh` include `SHA256SUMS.txt` checksums without CI provenance attestations.
 
 ## 8. Preparing a Clean Checkout for Headless Godot
 
