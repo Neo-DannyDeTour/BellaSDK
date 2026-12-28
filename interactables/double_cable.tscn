@@ -2,8 +2,10 @@
 
 [ext_resource type="PackedScene" uid="uid://dyf7vm72a0cch" path="res://interactables/plug.tscn" id="1_uj281"]
 [ext_resource type="Script" uid="uid://wmd8opr5ggk6" path="res://interactables/physics_cable3_d.gd" id="2_82r2a"]
+[ext_resource type="Script" path="res://interactables/double_cable.gd" id="3_dblcb"]
 
 [node name="DoubleCable" type="Node3D" unique_id=1939299263]
+script = ExtResource("3_dblcb")
 
 [node name="Plug_A" parent="." unique_id=212565744 instance=ExtResource("1_uj281")]
 

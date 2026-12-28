@@ -49,19 +49,27 @@ material = SubResource("ShaderMaterial_inner_core")
 radius = 1.2
 height = 2.4
 
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_outer_shell"]
+noise_type = 3
+frequency = 0.045
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture3D" id="NoiseTexture3D_outer_shell"]
+noise = SubResource("FastNoiseLite_outer_shell")
+seamless = true
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_outer_shell"]
 render_priority = 1
 shader = ExtResource("3_outer_shader")
 shader_parameter/wobble_amplitude = 0.22
 shader_parameter/wobble_frequency = 0.5
 shader_parameter/pulse_inflation = 0.499999988824
+shader_parameter/fluid_noise = SubResource("NoiseTexture3D_outer_shell")
 shader_parameter/flow_speed_primary = Vector3(0.35, 0.72, -0.28)
 shader_parameter/flow_speed_secondary = Vector3(-0.52, 0.34, 0.46)
 shader_parameter/fluid_scale = 6.0
 shader_parameter/distortion_strength = 0.014000000665
 shader_parameter/lens_refraction = 0.055
-shader_parameter/chromatic_aberration = 0.028
-shader_parameter/liquid_blur_lod = 1.4
 shader_parameter/orange_fluid_color = Color(0.95, 0.38, 0.06, 0.55)
 shader_parameter/cyan_fluid_color = Color(0.12, 0.78, 0.96, 0.55)
 shader_parameter/haze_intensity = 0.85
@@ -191,6 +199,9 @@ mesh = SubResource("SphereMesh_inner_core")
 
 [node name="OuterShell" type="MeshInstance3D" parent="." unique_id=2045021998]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/pulse_phase = 0.6039548963308334
 mesh = SubResource("SphereMesh_outer_shell")
 

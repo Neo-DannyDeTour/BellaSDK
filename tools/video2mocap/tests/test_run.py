@@ -190,7 +190,9 @@ def test_run_video_end_to_end_with_stubbed_backend_and_exports(monkeypatch, tmp_
     monkeypatch.setattr(blender_mod, "bvh_to_fbx", lambda s, d, fps=None: export_calls.append(("fbx", s, d, fps)))
     monkeypatch.setattr(blender_mod, "bvh_to_glb", lambda s, d, fps=None: export_calls.append(("glb", s, d, fps)))
 
-    summary = run.run_video(str(video), str(out_dir), static_cam=True, max_people=4, extra=["--fast"], fbx=True, glb=True)
+    summary = run.run_video(
+        str(video), str(out_dir), static_cam=True, max_people=4, extra=["--fast"], fbx=True, glb=True
+    )
 
     assert len(backend_calls) == 1
     assert len(summary["tracks"]) == 2

@@ -58,6 +58,16 @@ var _claw_tween: Tween = null
 var _claw_arm: Node3D = null
 var _claw_finger_l: Node3D = null
 var _claw_finger_r: Node3D = null
+var _feedback_timer: Timer = null
+
+
+# --------------------------------------
+# LIFECYCLE METHODS
+# --------------------------------------
+## Stops pending feedback timers when leaving the scene tree.
+func _exit_tree() -> void:
+	if is_instance_valid(_feedback_timer):
+		_feedback_timer.stop()
 
 
 # --------------------------------------
@@ -284,23 +294,40 @@ func _on_focus_lost() -> void:
 
 ## Displays temporary feedback on the floating label before restoring default text.
 func _show_feedback(msg: String) -> void:
-	if Engine.is_editor_hint():
+	if Engine.is_editor_hint() or not is_inside_tree() or is_queued_for_deletion():
 		return
 
 	if not is_instance_valid(status_label):
 		return
 	status_label.text = msg
 	status_label.show()
-	get_tree().create_timer(2.0).timeout.connect(
-		func() -> void:
-			_update_label()
-			if (
-				is_instance_valid(interact_comp)
-				and not interact_comp.is_currently_focused
-				and is_instance_valid(status_label)
-			):
-				status_label.hide()
-	)
+	var timer: Timer = _ensure_feedback_timer()
+	timer.start(2.0)
+
+
+## Lazily creates and attaches the one-shot child [Timer] used for temporary feedback.
+func _ensure_feedback_timer() -> Timer:
+	if not is_instance_valid(_feedback_timer):
+		_feedback_timer = Timer.new()
+		_feedback_timer.name = "FeedbackTimer"
+		_feedback_timer.one_shot = true
+		_feedback_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_feedback_timer)
+		Utilities.safe_connect(_feedback_timer.timeout, _on_feedback_timeout)
+	return _feedback_timer
+
+
+## Restores default label text and hides the label if unfocused after feedback expires.
+func _on_feedback_timeout() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	_update_label()
+	if (
+		is_instance_valid(interact_comp)
+		and not interact_comp.is_currently_focused
+		and is_instance_valid(status_label)
+	):
+		status_label.hide()
 
 
 ## Finds an [EnergyCell] held by the specified player character.

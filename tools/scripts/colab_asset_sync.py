@@ -8,7 +8,6 @@ generated in Google Colab into the BellaSDK assets tree.
 import argparse
 import base64
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Dict, Any, Optional

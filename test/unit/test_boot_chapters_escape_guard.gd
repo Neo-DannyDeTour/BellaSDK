@@ -1,9 +1,9 @@
-## Unit tests verifying main menu boot, DevTestbedLoader gating, ChapterScreen filtering,
+## Unit tests verifying main menu boot, MapLoader gating, ChapterScreen filtering,
 ## fallback thumbnails, PreviewHUD exit controls, and SceneTransition global escape guard.
 class_name TestBootChaptersEscapeGuard
 extends GutTest
 
-const TESTBED_LOADER_UID: String = "uid://ctplsgipirsn1"
+const MAP_LOADER_PATH: String = "res://levels/map_loader.tscn"
 const CHAPTER_SCREEN_SCENE: PackedScene = preload("res://ui/menu_chapter_screen.tscn")
 const HORROR_BUTTON_SCENE: PackedScene = preload("res://ui/HorrorButton.tscn")
 const FACE_PREVIEW_SCENE: PackedScene = preload("res://scenes/ghost_girl_face_preview.tscn")
@@ -44,19 +44,23 @@ func _mount_as_current_scene(node: Node) -> void:
 	get_tree().current_scene = node
 
 
-## Verifies project.godot boots through levels/testbed_loader.tscn for debug/release routing.
-func test_project_main_scene_is_testbed_loader() -> void:
+## Verifies project.godot boots through levels/map_loader.tscn for debug/release routing.
+func test_project_main_scene_is_map_loader() -> void:
 	var main_scene: String = String(ProjectSettings.get_setting("application/run/main_scene", ""))
-	assert_eq(
-		main_scene,
-		TESTBED_LOADER_UID,
-		"application/run/main_scene should point to levels/testbed_loader.tscn.",
+	var is_valid_boot: bool = main_scene == MAP_LOADER_PATH
+	if not is_valid_boot and main_scene.begins_with("uid://"):
+		var uid_id: int = ResourceUID.text_to_id(main_scene)
+		if uid_id != ResourceUID.INVALID_ID and ResourceUID.has_id(uid_id):
+			is_valid_boot = ResourceUID.get_id_path(uid_id) == MAP_LOADER_PATH
+	assert_true(
+		is_valid_boot,
+		"application/run/main_scene should point to levels/map_loader.tscn.",
 	)
 
 
-## Verifies DevTestbedLoader never auto-launches in release and gates debug on direct/flag opt-in.
-func test_testbed_loader_auto_launch_gating() -> void:
-	var loader: DevTestbedLoader = DevTestbedLoader.new()
+## Verifies MapLoader never auto-launches in release and gates debug on direct/flag opt-in.
+func test_map_loader_auto_launch_gating() -> void:
+	var loader: MapLoader = MapLoader.new()
 	loader.auto_launch_in_debug = true
 
 	# Release builds must NEVER auto-launch regardless of direct launch or CLI flags.
@@ -80,7 +84,7 @@ func test_testbed_loader_auto_launch_gating() -> void:
 	)
 	assert_true(
 		loader.should_auto_launch(true, true, false),
-		"Debug build should auto-launch when testbed_loader.tscn is launched directly.",
+		"Debug build should auto-launch when map_loader.tscn is launched directly.",
 	)
 	assert_true(
 		loader.should_auto_launch(true, false, true),
@@ -95,19 +99,19 @@ func test_testbed_loader_auto_launch_gating() -> void:
 
 	# Verify CLI flag parser helper.
 	assert_false(
-		DevTestbedLoader.has_debug_auto_launch_flag(
+		AssetAvailability.has_debug_auto_launch_flag(
 			PackedStringArray(["--headless"]), PackedStringArray([])
 		),
 		"Unrelated CLI args should not trigger testbed auto-launch.",
 	)
 	assert_true(
-		DevTestbedLoader.has_debug_auto_launch_flag(
+		AssetAvailability.has_debug_auto_launch_flag(
 			PackedStringArray(["--testbed"]), PackedStringArray([])
 		),
 		"--testbed in cmdline args should trigger auto-launch.",
 	)
 	assert_true(
-		DevTestbedLoader.has_debug_auto_launch_flag(
+		AssetAvailability.has_debug_auto_launch_flag(
 			PackedStringArray([]), PackedStringArray(["--auto-launch-testbed"])
 		),
 		"--auto-launch-testbed in user args should trigger auto-launch.",

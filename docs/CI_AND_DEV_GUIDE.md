@@ -1,0 +1,214 @@
+# BellaSDK CI & Developer Runbook
+
+Full local development, linting, testing, asset/leak validation, export, documentation, benchmark, secret scanning, branch ruleset, and Git LFS commands matching GitHub Actions CI workflows.
+
+## Engine & CI Version Pin
+
+- **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
+- **CI Single Source of Truth**: `.godot-version` (`4.8-stable`) and `.godot-checksums` (SHA-512 digests for `Godot_v<version>_linux.x86_64.zip` and `Godot_v<version>_export_templates.tpz`). Both are verified by `.github/actions/setup-godot-env/action.yml` and `Verify Godot Version Sync` in `.github/workflows/code-quality.yml`.
+- **Updating `.godot-version` and `.godot-checksums` together**:
+
+```bash
+VERSION="$(tr -d '\r\n' < .godot-version)"
+curl -fsSL "https://github.com/godotengine/godot/releases/download/${VERSION}/SHA512-SUMS.txt" \
+  | grep -E "  Godot_v${VERSION}_(linux\.x86_64\.zip|export_templates\.tpz)$" \
+  > .godot-checksums
+```
+
+## 1. Python Environment Setup
+
+Split requirements files match CI pins:
+- `requirements-lint.txt` — pinned `gdtoolkit` (`gdformat`, `gdlint`) and `ruff`
+- `requirements-docs.txt` — pinned `mkdocs` and `mkdocs-material`
+- `requirements.txt` — installs both via `-r`
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### Python Checks (`tools/video2mocap`)
+
+```bash
+cd tools/video2mocap
+pip install -c constraints-ci.txt -e ".[dev,video]"
+ruff check .
+ruff format --check .
+pytest
+```
+
+Keep `ruff` in parity across `requirements-lint.txt`, `.pre-commit-config.yaml`, and `tools/video2mocap/constraints-ci.txt`.
+
+## 2. Pre-commit Hooks & Formatting / Linting (`code-quality.yml`)
+
+```bash
+pip install pre-commit && pre-commit install
+pre-commit run --all-files
+pre-commit run check-yaml --all-files
+```
+
+Full lint & format script:
+
+```bash
+./tools/scripts/format_and_lint.sh
+```
+
+Individual commands:
+
+```bash
+gdformat --check .
+gdformat .
+gdlint .
+python3 tools/scripts/check_typed_call_deferred.py
+ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
+```
+
+Do not weaken `.gdformatrc` / `.gdlintrc` or remove `exclude: ^addons/`.
+
+## 3. Headless GUT Unit Tests (`code-quality.yml` -> `unit-tests`)
+
+```bash
+# Full portable unit suite (bootstraps GUT, creates stubs, imports, runs test/unit/)
+python3 tools/scripts/run_gut_tests.py
+
+# Single test file / method
+python3 tools/scripts/run_gut_tests.py --select test_foo --skip-import
+python3 tools/scripts/run_gut_tests.py --select test_foo --unit-test-name <test_method>
+
+# Verify XML results (zero failures, pending, or unloaded scripts)
+python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit
+
+# Bootstrap GUT only (fresh-clone-boot-check)
+python3 tools/scripts/run_gut_tests.py --bootstrap-only
+python3 tools/scripts/run_gut_tests.py --skip-stubs --select test_asset_resolver
+```
+
+### Local Full-Asset Integration Suites
+
+```bash
+# Asset-dependent suites only (test/asset_integration/)
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.asset_integration.json -gexit -gignore_pause
+
+# Both unit + asset integration suites
+godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.full.json -gexit -gignore_pause
+```
+
+## 4. API Documentation (`ci-docs.yml`)
+
+```bash
+python -m mkdocs build
+```
+
+## 5. Git LFS Validation (`ci-lfs-check.yml`)
+
+```bash
+python3 tools/scripts/check_git_lfs.py
+```
+
+## 6. Headless Godot Exports & Releases (`ci-build.yml`)
+
+Verify presets (`"Linux"`, `"Windows Desktop"`):
+
+```bash
+for preset in "Linux" "Windows Desktop"; do
+  tr -d '\r' < export_presets.cfg | grep -Fqx "name=\"${preset}\"" || {
+    echo "Missing export preset: ${preset}" >&2; exit 1;
+  }
+done
+```
+
+Export builds:
+
+```bash
+# Linux
+mkdir -p build/BellaSDK_Linux
+godot --headless --import
+godot --headless --export-release "Linux" "build/BellaSDK_Linux/BellaSDK.x86_64"
+test -s build/BellaSDK_Linux/BellaSDK.x86_64 && test -s build/BellaSDK_Linux/BellaSDK.pck
+
+# Windows
+mkdir -p build/BellaSDK_Windows
+godot --headless --import
+godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/BellaSDK.exe"
+test -s build/BellaSDK_Windows/BellaSDK.exe && test -s build/BellaSDK_Windows/BellaSDK.pck
+```
+
+Release verification:
+
+```bash
+bash -n tools/scripts/publish_release.sh
+sha256sum -c SHA256SUMS.txt
+gh attestation verify BellaSDK_Linux_<tag>.zip --repo UnrealDanny/BellaSDK
+gh attestation verify BellaSDK_Windows_<tag>.zip --repo UnrealDanny/BellaSDK
+gh attestation verify SHA256SUMS.txt --repo UnrealDanny/BellaSDK
+```
+
+## 7. Clean Checkout Stubs
+
+```bash
+python3 tools/scripts/setup_assets.py --mode stubs
+godot --headless --import
+```
+
+Reversible via `python3 tools/scripts/setup_assets.py --mode reset`.
+
+## 8. Asset Integrity & Orphan Node Leak Validation (`code-quality.yml`)
+
+```bash
+godot --headless -s res://addons/ci_tools/validate_assets.gd
+godot --headless -s res://addons/ci_tools/validate_leaks.gd
+
+# Targeted leak debugging (allowlist: addons/ci_tools/validate_leaks_allowlist.json)
+godot --headless -s res://addons/ci_tools/validate_leaks.gd -- --scene=res://triggers/killfield.tscn
+godot --headless -s res://addons/ci_tools/validate_leaks.gd -- --dir=res://triggers
+godot --headless -s res://addons/ci_tools/validate_leaks.gd -- \
+  --scene=res://player/player.tscn --process-frames=3 --physics-frames=2 --settle-frames=5 --no-allowlist
+```
+
+## 9. Headless CPU Simulation Benchmark (`performance_benchmark.yml`)
+
+```bash
+python3 .github/scripts/create_excluded_asset_stubs.py
+godot --headless --import
+godot --headless res://tools/benchmark_main.tscn
+# Optional alternate scene:
+godot --headless res://tools/benchmark_main.tscn -- --scene=res://tools/stress_test.tscn
+```
+
+- Report: `user://benchmark_report.json` (`~/.local/share/godot/app_userdata/BellaSDK/benchmark_report.json`).
+- Zero tolerance for startup/scene errors or `orphan_nodes > 0`.
+
+## 10. Secret Scanning (`secret-scanning.yml`)
+
+Always pass `--redact`:
+
+```bash
+pre-commit run gitleaks --all-files
+gitleaks git --pre-commit --redact --staged --verbose --config .gitleaks.toml
+gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="origin/main..HEAD" .
+gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="-1 HEAD" .
+```
+
+## 11. Main Branch Protection Ruleset (`18296356`)
+
+Manifest: `.github/rulesets/main-branch-protection.json`. Never add non-PR workflows (`ci-docs.yml`, `gut_tests.yml`).
+
+```bash
+python3 tools/scripts/verify_branch_ruleset.py
+python3 tools/scripts/verify_branch_ruleset.py --check-live
+
+# Apply (admin only):
+gh api --method PUT \
+  -H "Accept: application/vnd.github+json" \
+  -H "X-GitHub-Api-Version: 2022-11-28" \
+  /repos/Neo-DannyDeTour/BellaSDK/rulesets/18296356 \
+  --input .github/rulesets/main-branch-protection.json
+```
+
+## 12. Local UID Repair (Mutating — Local Only)
+
+```bash
+godot --headless -s res://addons/ci_tools/fix_uids.gd
+```

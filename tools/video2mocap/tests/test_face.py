@@ -11,7 +11,7 @@ def _env_with_clap(seconds, clap_s, seed):
     rng = np.random.default_rng(seed)
     e = 0.01 + 0.002 * rng.random(int(seconds * ENV_HZ))
     k = int(clap_s * ENV_HZ)
-    e[k:k + 6] = [0.9, 0.6, 0.3, 0.15, 0.08, 0.04]
+    e[k : k + 6] = [0.9, 0.6, 0.3, 0.15, 0.08, 0.04]
     return e
 
 
@@ -23,8 +23,8 @@ def test_clap_detection_and_offset():
 def test_audio_cross_correlation_offset():
     rng = np.random.default_rng(3)
     speech = np.abs(np.convolve(rng.standard_normal(20 * ENV_HZ), np.ones(20) / 20, "same")) + 0.01
-    a = speech[200:200 + 10 * ENV_HZ]
-    b = speech[200 + int(1.3 * ENV_HZ):200 + int(1.3 * ENV_HZ) + 10 * ENV_HZ]  # B starts 1.3 s later
+    a = speech[200 : 200 + 10 * ENV_HZ]
+    b = speech[200 + int(1.3 * ENV_HZ) : 200 + int(1.3 * ENV_HZ) + 10 * ENV_HZ]  # B starts 1.3 s later
     off, conf = offset_by_audio(a, b)
     assert abs(off - (-1.3)) < 0.01 and conf > 0.5  # t_B = t_A - 1.3
 
@@ -345,7 +345,9 @@ def test_capture_face_from_track_uses_head_depth_not_hips(monkeypatch, tmp_path)
         def fake_capture_face(crop_video, **_kw):
             for _fps, rgb in _iter_frames(crop_video):
                 crop_means.append(float(rgb.mean()))
-            return FaceTake(30.0, ["jawOpen"], np.zeros((T, 1), dtype=np.float32), quat.identity((T,)), np.ones(T, bool))
+            return FaceTake(
+                30.0, ["jawOpen"], np.zeros((T, 1), dtype=np.float32), quat.identity((T,)), np.ones(T, bool)
+            )
 
         monkeypatch.setattr(capture, "capture_face", fake_capture_face)
         take = capture.capture_face_from_track(case_dir, person=0, crop_px=64)
@@ -389,7 +391,9 @@ def test_resample_take_edge_errors_and_attach_face(tmp_path):
 
     T = 15
     curves = np.stack([np.linspace(0.0, 1.0, T), np.linspace(1.0, 0.0, T)], axis=1).astype(np.float32)
-    take = FaceTake(30.0, ["jawOpen", "eyeBlinkLeft"], curves, quat.identity((T,)), np.ones(T, bool), {"source": "f.mp4"})
+    take = FaceTake(
+        30.0, ["jawOpen", "eyeBlinkLeft"], curves, quat.identity((T,)), np.ones(T, bool), {"source": "f.mp4"}
+    )
     take_p = tmp_path / "take.npz"
     take.save(take_p)
 

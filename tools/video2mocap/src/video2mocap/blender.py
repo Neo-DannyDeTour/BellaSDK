@@ -1,4 +1,5 @@
 """Headless Blender bridge: BVH -> FBX/GLB ready for Unreal/Godot (Blender imports BVH natively)."""
+
 from __future__ import annotations
 
 import glob
@@ -34,8 +35,16 @@ def find_blender(explicit: str | None = None) -> str:
 
 def bvh_to_fbx(bvh: str, fbx: str, blender: str | None = None, fps: float | None = None) -> None:
     exe = find_blender(blender)
-    cmd = [exe, "--background", "--factory-startup", "--python", str(SCRIPT), "--", str(Path(bvh).resolve()),
-           str(Path(fbx).resolve())]
+    cmd = [
+        exe,
+        "--background",
+        "--factory-startup",
+        "--python",
+        str(SCRIPT),
+        "--",
+        str(Path(bvh).resolve()),
+        str(Path(fbx).resolve()),
+    ]
     if fps:
         cmd += ["--fps", str(fps)]
     res = subprocess.run(cmd, check=False, capture_output=True, text=True)
@@ -45,8 +54,17 @@ def bvh_to_fbx(bvh: str, fbx: str, blender: str | None = None, fps: float | None
 
 def bvh_to_glb(bvh: str, glb: str, blender: str | None = None, fps: float | None = None) -> None:
     exe = find_blender(blender)
-    cmd = [exe, "--background", "--factory-startup", "--python", str(SCRIPT_GLB), "--", str(Path(bvh).resolve()),
-           str(Path(glb).resolve()), "--remap-godot"]
+    cmd = [
+        exe,
+        "--background",
+        "--factory-startup",
+        "--python",
+        str(SCRIPT_GLB),
+        "--",
+        str(Path(bvh).resolve()),
+        str(Path(glb).resolve()),
+        "--remap-godot",
+    ]
     if fps:
         cmd += ["--fps", str(fps)]
     res = subprocess.run(cmd, check=False, capture_output=True, text=True)
