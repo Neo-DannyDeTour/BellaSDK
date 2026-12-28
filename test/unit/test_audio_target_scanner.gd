@@ -3,7 +3,8 @@ class_name TestAudioTargetScanner
 extends GutTest
 
 const SONAR_SCRIPT: GDScript = preload("res://core/audio/sonar_manager.gd")
-const SPATIAL_DESCRIBER_SCRIPT: GDScript = preload("res://core/audio/spatial_describer.gd")
+@warning_ignore("inferred_declaration")
+const SPATIAL_DESCRIBER_SCRIPT := preload("res://core/audio/spatial_describer.gd")
 
 
 ## Helper node exposing held state properties for filtering tests.
@@ -105,7 +106,7 @@ func test_collect_targets_filters_other_viewport() -> void:
 func test_collect_targets_exclude_filter_menu_and_diorama() -> void:
 	var group_name: StringName = &"test_ats_menu_filter"
 
-	var describer: Node = SPATIAL_DESCRIBER_SCRIPT.new()
+	var describer: SPATIAL_DESCRIBER_SCRIPT = SPATIAL_DESCRIBER_SCRIPT.new()
 	add_child_autofree(describer)
 
 	var world_target: Node3D = Node3D.new()
@@ -123,7 +124,7 @@ func test_collect_targets_exclude_filter_menu_and_diorama() -> void:
 	add_child_autofree(menu_root)
 	diorama_target.global_position = Vector3(8.0, 0.0, 0.0)
 
-	var exclude_fn: Callable = Callable(describer, &"_is_menu_or_diorama_node")
+	var exclude_fn: Callable = describer._is_menu_or_diorama_node
 	var groups: Array[StringName] = [group_name]
 	var results: Array[Node3D] = AudioTargetScanner.collect_targets(
 		get_tree(), _origin, _origin.get_viewport(), groups, 0.25, exclude_fn, true

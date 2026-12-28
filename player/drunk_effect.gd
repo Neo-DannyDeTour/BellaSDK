@@ -57,6 +57,9 @@ var _base_roll: float = 0.0
 ## Tracks whether camera baseline FOV and roll parameters are captured.
 var _camera_captured: bool = false
 
+## Reference count of active external camera overrides pausing procedural sway.
+var _sway_pause_count: int = 0
+
 
 ## Validates required nodes, caches [ShaderMaterial], and disables frame loops.
 func _ready() -> void:
@@ -83,6 +86,9 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(target_camera):
 		set_process(false)
 		return
+	if _sway_pause_count > 0:
+		set_process(false)
+		return
 	if not _is_camera_sway_allowed():
 		_restore_camera_baseline()
 		set_process(false)
@@ -100,6 +106,7 @@ func _process(delta: float) -> void:
 
 ## Cleans up active tweens, disconnects global signals, and restores camera values.
 func _exit_tree() -> void:
+	_sway_pause_count = 0
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	if is_instance_valid(Events):
@@ -112,6 +119,29 @@ func _exit_tree() -> void:
 	if _camera_captured and is_instance_valid(target_camera):
 		target_camera.fov = _base_fov
 		target_camera.rotation.z = _base_roll
+
+
+## Suspends procedural camera roll and FOV sway using a reference-counted pause guard.
+func pause_camera_sway() -> void:
+	_sway_pause_count += 1
+	set_process(false)
+
+
+## Resumes procedural camera sway once all active pause guards have been released.
+func resume_camera_sway() -> void:
+	_sway_pause_count = maxi(0, _sway_pause_count - 1)
+	if _sway_pause_count > 0:
+		return
+	var is_active: bool = _current_intensity > 0.0001
+	var sway_allowed: bool = _is_camera_sway_allowed()
+	if is_active and sway_allowed and is_instance_valid(target_camera):
+		if not _camera_captured:
+			_base_fov = target_camera.fov
+			_base_roll = target_camera.rotation.z
+			_camera_captured = true
+		set_process(true)
+	else:
+		set_process(false)
 
 
 ## Transitions drunk intensity to [param target] over [param duration] seconds.
@@ -134,7 +164,7 @@ func transition_intensity(target: float, duration: float = 0.6) -> void:
 
 	visible = true
 	post_rect.visible = true
-	set_process(_is_camera_sway_allowed())
+	set_process(_sway_pause_count == 0 and _is_camera_sway_allowed())
 
 	_tween = Utilities.reset_tween_ext(self, _tween, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
 	if is_instance_valid(_tween):
@@ -164,12 +194,13 @@ func _apply_intensity(value: float) -> void:
 		_base_roll = target_camera.rotation.z
 		_camera_captured = true
 
-	set_process(is_active and sway_allowed)
+	set_process(is_active and sway_allowed and _sway_pause_count == 0)
 
 	if not is_active:
-		_restore_camera_baseline()
+		if _sway_pause_count == 0:
+			_restore_camera_baseline()
 		_camera_captured = false
-	elif not sway_allowed:
+	elif not sway_allowed and _sway_pause_count == 0:
 		_restore_camera_baseline()
 
 

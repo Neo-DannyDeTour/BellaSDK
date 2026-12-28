@@ -5,6 +5,7 @@ extends RefCounted
 
 ## Ordered list of registered Molotok shortcut action identifiers.
 const ACTION_ORDER: Array[StringName] = [
+	&"toggle_molotok_mode",
 	&"grid_smaller",
 	&"grid_larger",
 	&"tool_select",
@@ -24,12 +25,33 @@ const ACTION_ORDER: Array[StringName] = [
 	&"bridge_edges",
 	&"flip_normals",
 	&"quick_thicken",
+	&"repeat_last_action",
+	&"select_edge_ring",
+	&"invert_selection",
+	&"object_to_faces",
+	&"grow_selection",
+	&"shrink_selection",
 	&"apply_material",
 	&"toggle_texture_lock",
 	&"save_prefab",
+	&"isolate_selected",
+	&"hide_selected",
+	&"unhide_all",
+	&"nudge_left",
+	&"nudge_right",
+	&"nudge_up",
+	&"nudge_down",
+	&"viewport_maximize",
+	&"view_top",
+	&"view_front",
+	&"view_right",
+	&"view_perspective",
+	&"toggle_game_view",
+	&"toggle_wireframe_overlay",
 	&"drop_to_floor",
 	&"pick_work_plane",
 	&"reset_work_plane",
+	&"play_from_camera",
 ]
 
 ## Default configuration file path for persisted shortcut bindings.
@@ -59,14 +81,24 @@ func matches_event(action: StringName, event: InputEventKey) -> bool:
 	var need_ctrl: bool = MolotokGeometryUtils.get_bool(binding, "ctrl", false)
 	var need_shift: bool = MolotokGeometryUtils.get_bool(binding, "shift", false)
 	var need_alt: bool = MolotokGeometryUtils.get_bool(binding, "alt", false)
-	if int(event.keycode) != keycode:
+	if event.ctrl_pressed != need_ctrl or event.alt_pressed != need_alt or event.meta_pressed:
 		return false
-	return (
-		event.ctrl_pressed == need_ctrl
-		and event.shift_pressed == need_shift
-		and event.alt_pressed == need_alt
-		and not event.meta_pressed
-	)
+	var ev_kc: int = int(event.keycode)
+	if keycode == int(KEY_PLUS) and not need_ctrl and not need_alt:
+		if ev_kc == int(KEY_PLUS):
+			return true
+		if ev_kc == int(KEY_KP_ADD) and not event.shift_pressed:
+			return true
+		if ev_kc == int(KEY_EQUAL) and event.shift_pressed:
+			return true
+		return false
+	if keycode == int(KEY_MINUS) and not need_ctrl and not need_shift and not need_alt:
+		return (
+			(ev_kc == int(KEY_MINUS) or ev_kc == int(KEY_KP_SUBTRACT)) and not event.shift_pressed
+		)
+	if ev_kc != keycode:
+		return false
+	return event.shift_pressed == need_shift
 
 
 ## Formats the shortcut binding for [param action] as a human-readable string.
@@ -112,8 +144,18 @@ func set_binding(action: StringName, keycode: int, ctrl: bool, shift: bool, alt:
 
 
 ## Restores all shortcut bindings to their built-in Molotok defaults.
+## Single-key tool/grid shortcuts apply only while a Molotok tool is active, a placer is armed,
+## or a MolotokBrush is selected; use toggle_molotok_mode (Ctrl+Shift+M) to enter from idle.
 func reset_defaults() -> void:
 	_bindings = {
+		&"toggle_molotok_mode":
+		{
+			"label": "Enter / Exit Molotok Mode",
+			"keycode": int(KEY_M),
+			"ctrl": true,
+			"shift": true,
+			"alt": false,
+		},
 		&"grid_smaller":
 		{
 			"label": "Smaller Grid",
@@ -266,6 +308,54 @@ func reset_defaults() -> void:
 			"shift": false,
 			"alt": false,
 		},
+		&"repeat_last_action":
+		{
+			"label": "Repeat Last Action",
+			"keycode": int(KEY_G),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"select_edge_ring":
+		{
+			"label": "Select Edge Ring",
+			"keycode": int(KEY_G),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"invert_selection":
+		{
+			"label": "Invert Selection",
+			"keycode": int(KEY_I),
+			"ctrl": true,
+			"shift": false,
+			"alt": false,
+		},
+		&"object_to_faces":
+		{
+			"label": "Object to Faces",
+			"keycode": int(KEY_3),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"grow_selection":
+		{
+			"label": "Grow Selection",
+			"keycode": int(KEY_PLUS),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"shrink_selection":
+		{
+			"label": "Shrink Selection",
+			"keycode": int(KEY_MINUS),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
 		&"apply_material":
 		{
 			"label": "Apply Material",
@@ -290,12 +380,124 @@ func reset_defaults() -> void:
 			"shift": true,
 			"alt": false,
 		},
+		&"isolate_selected":
+		{
+			"label": "Isolate Selected",
+			"keycode": int(KEY_H),
+			"ctrl": true,
+			"shift": false,
+			"alt": false,
+		},
+		&"hide_selected":
+		{
+			"label": "Hide Selected",
+			"keycode": int(KEY_H),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"unhide_all":
+		{
+			"label": "Unhide All",
+			"keycode": int(KEY_U),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"nudge_left":
+		{
+			"label": "Nudge Left (Grid)",
+			"keycode": int(KEY_LEFT),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"nudge_right":
+		{
+			"label": "Nudge Right (Grid)",
+			"keycode": int(KEY_RIGHT),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"nudge_up":
+		{
+			"label": "Nudge Up (Grid)",
+			"keycode": int(KEY_UP),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"nudge_down":
+		{
+			"label": "Nudge Down (Grid)",
+			"keycode": int(KEY_DOWN),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"viewport_maximize":
+		{
+			"label": "Maximize / 4-View Toggle",
+			"keycode": int(KEY_Z),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"view_top":
+		{
+			"label": "Top View",
+			"keycode": int(KEY_F2),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"view_front":
+		{
+			"label": "Front View",
+			"keycode": int(KEY_F3),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"view_right":
+		{
+			"label": "Right View",
+			"keycode": int(KEY_F4),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"view_perspective":
+		{
+			"label": "Perspective View",
+			"keycode": int(KEY_F5),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"toggle_game_view":
+		{
+			"label": "Toggle Game View",
+			"keycode": int(KEY_O),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"toggle_wireframe_overlay":
+		{
+			"label": "Toggle Wireframe Overlay",
+			"keycode": int(KEY_F8),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
 		&"drop_to_floor":
 		{
 			"label": "Drop to Floor",
-			"keycode": int(KEY_KP_1),
+			"keycode": int(KEY_D),
 			"ctrl": true,
-			"shift": false,
+			"shift": true,
 			"alt": false,
 		},
 		&"pick_work_plane":
@@ -313,6 +515,14 @@ func reset_defaults() -> void:
 			"ctrl": false,
 			"shift": true,
 			"alt": true,
+		},
+		&"play_from_camera":
+		{
+			"label": "Play from Camera",
+			"keycode": int(KEY_F9),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
 		},
 	}
 
@@ -380,7 +590,7 @@ func load_from_config(path: String = DEFAULT_CONFIG_PATH) -> Error:
 func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	var dialog: AcceptDialog = AcceptDialog.new()
 	dialog.title = "Molotok Shortcuts"
-	dialog.min_size = Vector2i(460, 340)
+	dialog.min_size = Vector2i(500, 380)
 	dialog.add_button("Reset Defaults", false, &"reset_defaults")
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
@@ -391,6 +601,12 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	var hint_label: Label = Label.new()
 	hint_label.text = "Click Rebind, then press a new key combination."
 	root_vbox.add_child(hint_label)
+
+	var scope_label: Label = Label.new()
+	scope_label.name = &"ScopeInfoLabel"
+	scope_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scope_label.text = _format_scope_hint()
+	root_vbox.add_child(scope_label)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -403,7 +619,7 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	scroll.add_child(grid)
 
 	var controller: ShortcutDialogController = ShortcutDialogController.new()
-	controller.setup(self, dialog, hint_label, on_changed)
+	controller.setup(self, dialog, hint_label, scope_label, on_changed)
 	dialog.add_child(controller)
 
 	for action: StringName in ACTION_ORDER:
@@ -433,6 +649,19 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	return dialog
 
 
+## Returns plain-language active-context scoping guidance for the shortcuts dialog.
+func _format_scope_hint() -> String:
+	var toggle_key: String = format_shortcut(&"toggle_molotok_mode")
+	return (
+		"Active-context scoping: Single-key Molotok shortcuts only run when a Molotok tool is "
+		+ "active, a prefab placer is armed, or a MolotokBrush is selected. Native Godot 3D "
+		+ (
+			"shortcuts work normally when idle. Press %s to enter or exit Molotok mode from idle."
+			% toggle_key
+		)
+	)
+
+
 ## Converts a keycode into a concise display label, preserving [ and ] literals.
 func _keycode_to_label(keycode: int) -> String:
 	if keycode == int(KEY_BRACKETLEFT):
@@ -443,6 +672,10 @@ func _keycode_to_label(keycode: int) -> String:
 		return "Delete"
 	if keycode == int(KEY_BACKSPACE):
 		return "Backspace"
+	if keycode == int(KEY_PLUS):
+		return "+"
+	if keycode == int(KEY_MINUS):
+		return "-"
 	if keycode >= int(KEY_KP_0) and keycode <= int(KEY_KP_9):
 		return "Numpad %d" % (keycode - int(KEY_KP_0))
 	var key_enum: Key = keycode as Key
@@ -456,6 +689,7 @@ class ShortcutDialogController:
 	var _shortcuts: MolotokShortcuts = null
 	var _dialog: AcceptDialog = null
 	var _hint_label: Label = null
+	var _scope_label: Label = null
 	var _on_changed: Callable = Callable()
 	var _capturing_action: StringName = &""
 	var _key_labels: Dictionary[StringName, Label] = {}
@@ -466,11 +700,13 @@ class ShortcutDialogController:
 		shortcuts: MolotokShortcuts,
 		dialog: AcceptDialog,
 		hint_label: Label,
+		scope_label: Label,
 		on_changed: Callable,
 	) -> void:
 		_shortcuts = shortcuts
 		_dialog = dialog
 		_hint_label = hint_label
+		_scope_label = scope_label
 		_on_changed = on_changed
 		_dialog.window_input.connect(_on_window_input)
 		_dialog.custom_action.connect(_on_custom_action)
@@ -507,6 +743,8 @@ class ShortcutDialogController:
 				var btn: Button = _rebind_buttons[action]
 				if is_instance_valid(btn):
 					btn.text = "Listening..." if action == _capturing_action else "Rebind"
+		if is_instance_valid(_scope_label):
+			_scope_label.text = _shortcuts._format_scope_hint()
 
 	## Captures the next non-modifier key press when rebinding an action.
 	func _on_window_input(event: InputEvent) -> void:

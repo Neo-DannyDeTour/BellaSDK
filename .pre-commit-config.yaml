@@ -33,11 +33,11 @@ repos:
         pass_filenames: true
 
       - id: check-typed-call-deferred
-        name: Check typed Callable.call_deferred()
+        name: Check typed Callable & call_deferred()
         entry: python3 tools/scripts/check_typed_call_deferred.py
         language: system
         files: \.gd$
-        exclude: ^(addons|test)/
+        exclude: ^addons/(?!molotok/)
         pass_filenames: true
 
       - id: check-translation-keys
@@ -53,7 +53,7 @@ repos:
         entry: python3 tools/scripts/check_autoload_signal_guards.py
         language: system
         files: \.gd$
-        exclude: ^(addons|test)/
+        exclude: ^(test/|addons/(?!(detour_event_sequencer|molotok|ci_tools|KGB_Agent)/))
         pass_filenames: true
 
       - id: check-pinned-github-actions
@@ -83,6 +83,13 @@ repos:
         entry: python3 tools/scripts/check_tools_portability.py
         language: system
         files: ^(tools|addons|levels)/
+        pass_filenames: true
+
+      - id: check-deprecated-image-create
+        name: Check deprecated Image.create()
+        entry: python3 tools/scripts/check_deprecated_image_create.py
+        language: system
+        files: \.gd$
         pass_filenames: true
 
       - id: no-tracked-ignored-files

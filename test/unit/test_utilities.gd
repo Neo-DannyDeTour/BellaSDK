@@ -131,7 +131,7 @@ func test_reset_tween_orphan_node_guard() -> void:
 ## Verifies [method Utilities.safe_connect] binds signal to [Callable] and returns true.
 func test_safe_connect_success() -> void:
 	print("[TestUtilities] Testing safe_connect initial binding.")
-	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var target_callable: Callable = _on_test_ping_received
 	var connected: bool = Utilities.safe_connect(test_ping, target_callable)
 	assert_true(connected, "Initial safe_connect call should return true.")
 	assert_true(test_ping.is_connected(target_callable), "Signal should be connected.")
@@ -143,7 +143,7 @@ func test_safe_connect_success() -> void:
 ## Verifies [method Utilities.safe_connect] prevents redundant connection and returns false.
 func test_safe_connect_prevents_duplicate() -> void:
 	print("[TestUtilities] Testing safe_connect duplicate connection guard.")
-	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var target_callable: Callable = _on_test_ping_received
 	test_ping.connect(target_callable)
 	var connected_again: bool = Utilities.safe_connect(test_ping, target_callable)
 	assert_false(connected_again, "Subsequent safe_connect call should return false.")
@@ -235,7 +235,7 @@ func test_delay_call_execution() -> void:
 	print("[TestUtilities] Testing delay_call async callback execution.")
 	var node: Node = Node.new()
 	add_child_autofree(node)
-	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var target_callable: Callable = _on_test_ping_received
 	var timer: SceneTreeTimer = Utilities.delay_call(node, 0.05, target_callable, true)
 	assert_not_null(timer, "Timer instance should not be null.")
 	assert_false(_callback_executed, "Callback should not fire immediately.")
@@ -251,7 +251,7 @@ func test_delay_call_orphan_node_guard() -> void:
 	print("[TestUtilities] Testing delay_call orphan node guard.")
 	var orphan_node: Node = Node.new()
 	autofree(orphan_node)
-	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var target_callable: Callable = _on_test_ping_received
 	var timer: SceneTreeTimer = Utilities.delay_call(orphan_node, 0.1, target_callable)
 	assert_null(timer, "Orphan node should return null timer.")
 	assert_false(_callback_executed, "Callback should not be triggered on orphan.")
@@ -262,7 +262,7 @@ func test_delay_call_skips_when_node_freed_before_timeout() -> void:
 	print("[TestUtilities] Testing delay_call skips callback when node is freed.")
 	var node: Node = Node.new()
 	add_child(node)
-	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var target_callable: Callable = _on_test_ping_received
 	var timer: SceneTreeTimer = Utilities.delay_call(node, 0.05, target_callable, true)
 	assert_not_null(timer, "Timer instance should not be null.")
 
@@ -278,7 +278,7 @@ func test_delay_call_skips_when_node_queued_for_deletion_same_frame() -> void:
 	print("[TestUtilities] Testing delay_call skips callback when queued for deletion same frame.")
 	var node: Node = Node.new()
 	add_child(node)
-	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var target_callable: Callable = _on_test_ping_received
 	var timer: SceneTreeTimer = Utilities.delay_call(node, 0.0, target_callable, true)
 	assert_not_null(timer, "Timer instance should not be null.")
 
@@ -297,7 +297,7 @@ func test_delay_call_skips_when_node_removed_from_tree_before_timeout() -> void:
 	print("[TestUtilities] Testing delay_call skips callback when node leaves scene tree.")
 	var node: Node = Node.new()
 	add_child_autofree(node)
-	var target_callable: Callable = Callable(self, "_on_test_ping_received")
+	var target_callable: Callable = _on_test_ping_received
 	var timer: SceneTreeTimer = Utilities.delay_call(node, 0.05, target_callable, true)
 	assert_not_null(timer, "Timer instance should not be null.")
 
