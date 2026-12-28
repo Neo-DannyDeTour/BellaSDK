@@ -88,7 +88,7 @@ layout_mode = 2
 
 [node name="MaskStatusOutput" type="Label" parent="ScrollContainer/VBoxContainer"]
 layout_mode = 2
-text = "Mask Detected: res://CloudsMask.png"
+text = "Mask Not Found."
 
 [node name="HBoxContainer" type="HBoxContainer" parent="ScrollContainer/VBoxContainer"]
 layout_mode = 2
@@ -100,7 +100,7 @@ text = "Mask Path:"
 [node name="LineEdit" type="LineEdit" parent="ScrollContainer/VBoxContainer/HBoxContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "res://CloudsMask.exr"
+placeholder_text = "res://CloudsMask.exr"
 
 [node name="MaskBuildButton" type="Button" parent="ScrollContainer/VBoxContainer"]
 layout_mode = 2
