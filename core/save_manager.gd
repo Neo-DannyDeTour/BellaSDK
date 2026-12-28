@@ -26,6 +26,10 @@ const GODOT_ENCRYPTED_MAGIC: int = 0x43454447
 const SAVES_DIR: String = "user://saves/"
 ## Fixed slot identifier used for quicksave and quickload operations.
 const QUICKSAVE_ID: String = "quicksave"
+## Slot identifier prefix used for rolling autosave slots.
+const AUTOSAVE_PREFIX: String = "autosave_"
+## Default maximum number of rolling autosave slots retained on disk.
+const AUTOSAVE_MAX_SLOTS: int = 3
 ## Thumbnail pixel width for save slots.
 const THUMB_WIDTH: int = 320
 ## Thumbnail pixel height for save slots.
@@ -89,6 +93,8 @@ const KNOWN_ERROR_KEYS: Array[String] = [
 
 ## Cached checkpoint position marker in 3D space.
 var last_checkpoint_pos: Vector3 = Vector3.ZERO
+## Maximum number of rolling autosaves retained on disk after rotation.
+var max_autosave_slots: int = AUTOSAVE_MAX_SLOTS
 ## Maps save slot base paths to active WorkerThreadPool write task IDs.
 var _active_write_tasks: Dictionary = {}
 ## Maps save slot base paths to FIFO queues of pending serialized write jobs.
@@ -99,6 +105,10 @@ var _active_load_tasks: Dictionary = {}
 var _load_results: Dictionary = {}
 ## Monotonic counter generating unique background load request IDs.
 var _next_load_request_id: int = 1
+## Active nested count of in-flight load_save_game() calls suppressing redundant autosaves.
+var _load_in_progress_count: int = 0
+## Strictly monotonic microsecond counter ensuring unique rolling autosave slot IDs.
+var _last_autosave_tick: int = 0
 
 
 ## Returns true when [param reason] is a canonical SaveManager error translation key.
@@ -193,6 +203,32 @@ func is_valid_level_path(level_path: String) -> bool:
 	)
 
 
+## Returns true if [param level_path] is a playable level eligible for automatic saves.
+func is_autosave_eligible_level(level_path: String) -> bool:
+	if level_path.is_empty():
+		return false
+	if level_path == "res://player/settings_level.tscn":
+		return false
+	return is_valid_level_path(level_path)
+
+
+## Returns true while [method load_save_game] is actively restoring a save file.
+func is_loading_save() -> bool:
+	return _load_in_progress_count > 0
+
+
+## Returns true if [param save_id] identifies a rolling autosave slot.
+static func is_autosave_id(save_id: String) -> bool:
+	return save_id.begins_with(AUTOSAVE_PREFIX)
+
+
+## Returns true if save metadata [param entry] represents an autosave slot.
+static func is_autosave_entry(entry: Dictionary) -> bool:
+	if bool(entry.get("is_autosave", false)):
+		return true
+	return is_autosave_id(str(entry.get("id", "")))
+
+
 ## Validates game state dictionary structure ensuring only node path mappings.
 func validate_state_dictionary(state: Variant) -> bool:
 	if not (state is Dictionary):
@@ -279,6 +315,7 @@ func create_save(
 		"display_name": display_name,
 		"timestamp": timestamp,
 		"is_fav": is_fav,
+		"is_autosave": is_autosave_id(save_id),
 		"level_path": current_scene_path,
 		"state": thread_safe_state,
 		"count": saved_nodes_count,
@@ -308,6 +345,7 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 	var display_name: String = str(job.get("display_name", ""))
 	var timestamp: String = str(job.get("timestamp", ""))
 	var is_fav: bool = bool(job.get("is_fav", false))
+	var is_autosave: bool = bool(job.get("is_autosave", false))
 	var level_path: String = str(job.get("level_path", ""))
 	var raw_state: Variant = job.get("state", {})
 	var state_data: Dictionary = raw_state if raw_state is Dictionary else {}
@@ -329,7 +367,7 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 		error_detail = "Failed to write save data file: " + dat_path
 	else:
 		var meta_ok: bool = _write_metadata_file_checked(
-			meta_path, display_name, timestamp, is_fav, level_path, payload_checksum
+			meta_path, display_name, timestamp, is_fav, level_path, payload_checksum, is_autosave
 		)
 		if not meta_ok:
 			error_key = ERR_SAVE_WRITE_META
@@ -348,6 +386,9 @@ func _on_save_task_finished(
 		_active_write_tasks.erase(base_path)
 
 	if error_key.is_empty():
+		var completed_id: String = base_path.trim_prefix(SAVES_DIR + "save_")
+		if is_autosave_id(completed_id):
+			_prune_autosaves()
 		print("SaveManager: Save complete. Emitting signal.")
 		save_completed.emit()
 	else:
@@ -385,9 +426,12 @@ func _write_metadata_file(
 	time_str: String,
 	fav: bool,
 	level_path: String,
-	payload_checksum: String
+	payload_checksum: String,
+	is_autosave: bool = false
 ) -> void:
-	_write_metadata_file_checked(path, display_name, time_str, fav, level_path, payload_checksum)
+	_write_metadata_file_checked(
+		path, display_name, time_str, fav, level_path, payload_checksum, is_autosave
+	)
 
 
 ## Writes precomputed metadata fields to JSON file on disk and returns whether the write succeeded.
@@ -397,7 +441,8 @@ func _write_metadata_file_checked(
 	time_str: String,
 	fav: bool,
 	level_path: String,
-	payload_checksum: String
+	payload_checksum: String,
+	is_autosave: bool = false
 ) -> bool:
 	var meta_dict: Dictionary = {
 		"name": display_name,
@@ -406,6 +451,8 @@ func _write_metadata_file_checked(
 		"level_path": level_path,
 		"checksum": payload_checksum
 	}
+	if is_autosave:
+		meta_dict["is_autosave"] = true
 
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file:
@@ -618,6 +665,61 @@ func quickload() -> bool:
 	return true
 
 
+## Writes a rolling autosave using the off-thread write queue and emits a brief HUD notice.
+## Returns [code]true[/code] when an autosave write job is queued, or [code]false[/code] if skipped.
+func autosave(label: String = "", capture_thumbnail: bool = false, notify_hud: bool = true) -> bool:
+	if is_loading_save():
+		print("SaveManager: Skipping autosave while a save load is in progress.")
+		return false
+
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and is_instance_valid(tree.current_scene):
+		var current_path: String = tree.current_scene.scene_file_path
+		if not current_path.is_empty() and not is_autosave_eligible_level(current_path):
+			print("SaveManager: Skipping autosave on non-playable scene: ", current_path)
+			return false
+
+	var tick: int = maxi(Time.get_ticks_usec(), _last_autosave_tick + 1)
+	_last_autosave_tick = tick
+	var save_id: String = AUTOSAVE_PREFIX + str(tick)
+	var trimmed_label: String = label.strip_edges()
+	var display_name: String = trimmed_label if not trimmed_label.is_empty() else tr("Autosave")
+
+	create_save(display_name, false, save_id, capture_thumbnail)
+
+	if notify_hud and is_instance_valid(Events):
+		Events.hint_requested.emit(tr("Autosaved"), 2.0)
+
+	return true
+
+
+## Returns all rolling autosave metadata entries sorted newest-first by recency.
+func get_autosaves() -> Array[Dictionary]:
+	var autosaves: Array[Dictionary] = []
+	for entry: Dictionary in get_all_saves():
+		if is_autosave_entry(entry):
+			autosaves.append(entry)
+	autosaves.sort_custom(is_save_more_recent)
+	return autosaves
+
+
+## Removes oldest autosave slots exceeding [member max_autosave_slots] on disk.
+func _prune_autosaves() -> void:
+	var keep_limit: int = maxi(1, max_autosave_slots)
+	var autosaves: Array[Dictionary] = get_autosaves()
+	if autosaves.size() <= keep_limit:
+		return
+
+	for i: int in range(keep_limit, autosaves.size()):
+		var old_id: String = str(autosaves[i].get("id", ""))
+		if old_id.is_empty():
+			continue
+		var old_base: String = SAVES_DIR + "save_" + old_id
+		if _active_write_tasks.has(old_base) or _pending_write_jobs.has(old_base):
+			continue
+		delete_save(old_id)
+
+
 ## Returns parsed and sorted metadata list for all discovered save files.
 func get_all_saves() -> Array[Dictionary]:
 	var saves: Array[Dictionary] = []
@@ -630,7 +732,7 @@ func get_all_saves() -> Array[Dictionary]:
 
 	while file_name != "":
 		if not dir.current_is_dir() and file_name.ends_with(".meta"):
-			var base_path: String = SAVES_DIR + file_name.replace(".meta", "")
+			var base_path: String = SAVES_DIR + file_name.trim_suffix(".meta")
 			var meta_file: FileAccess = FileAccess.open(SAVES_DIR + file_name, FileAccess.READ)
 			if meta_file:
 				var raw_text: String = meta_file.get_as_text()
@@ -639,7 +741,7 @@ func get_all_saves() -> Array[Dictionary]:
 				if parsed is Dictionary:
 					var data: Dictionary = parsed if parsed is Dictionary else {}
 					data["base_path"] = base_path
-					data["id"] = file_name.replace("save_", "").replace(".meta", "")
+					data["id"] = file_name.trim_prefix("save_").trim_suffix(".meta")
 					data["modified_time"] = FileAccess.get_modified_time(SAVES_DIR + file_name)
 					saves.append(data)
 		file_name = dir.get_next()
@@ -765,12 +867,13 @@ func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> v
 		var timestamp_str: String = str(data.get("timestamp", ""))
 		var level_path: String = str(data.get("level_path", ""))
 		var stored_checksum: String = str(data.get("checksum", ""))
+		var is_autosave: bool = bool(data.get("is_autosave", false)) or is_autosave_id(save_id)
 		if stored_checksum.is_empty():
 			var dat_path: String = SAVES_DIR + "save_" + save_id + ".dat"
 			if FileAccess.file_exists(dat_path):
 				stored_checksum = compute_file_sha256(dat_path)
 		_write_metadata_file(
-			path, new_name, timestamp_str, is_favorite, level_path, stored_checksum
+			path, new_name, timestamp_str, is_favorite, level_path, stored_checksum, is_autosave
 		)
 
 
@@ -863,6 +966,14 @@ func _on_load_task_completed(request_id: int, result: Dictionary) -> void:
 ## Validates and decrypts save off-thread, switches scene via SceneTransition, and restores state.
 ## Returns [code]true[/code] when the save is loaded and applied, or [code]false[/code] on failure.
 func load_save_game(base_path: String) -> bool:
+	_load_in_progress_count += 1
+	var loaded: bool = await _load_save_game_internal(base_path)
+	_load_in_progress_count = maxi(0, _load_in_progress_count - 1)
+	return loaded
+
+
+## Internal implementation of [method load_save_game] guarded by [_load_in_progress_count].
+func _load_save_game_internal(base_path: String) -> bool:
 	print("SaveManager: Loading game from base path: ", base_path)
 	var clean_base: String = _strip_save_extension(base_path)
 

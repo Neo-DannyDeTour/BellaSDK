@@ -1644,3 +1644,6 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "LOAD_ERR_INVALID_LEVEL","This save file references an invalid or unavailable level.","Este archivo de guardado hace referencia a un nivel no válido o no disponible.","Этот файл сохранения ссылается на недопустимый или недоступный уровень."
 "LOAD_ERR_SCENE_CHANGE_FAILED","Unable to load the level associated with this save file.","No se pudo cargar el nivel asociado a este archivo de guardado.","Не удалось загрузить уровень, связанный с этим файлом сохранения."
 "LOAD_ERR_TRANSITION_BUSY","Another level transition is already in progress. Please try again.","Ya hay otra transición de nivel en curso. Inténtalo de nuevo.","Уже выполняется другой переход между уровнями. Попробуйте ещё раз."
+"Autosave","Autosave","Autoguardado","Автосохранение"
+"Autosaved","Autosaved","Autoguardado realizado","Автосохранение выполнено"
+"Autosave slots cannot be overwritten manually.","Autosave slots cannot be overwritten manually.","Las ranuras de autoguardado no se pueden sobrescribir manualmente.","Слоты автосохранения нельзя перезаписать вручную."

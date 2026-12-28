@@ -22,6 +22,8 @@ signal delete_pressed(save_id: String, base_path: String)
 
 ## Displays the captured `.webp` screenshot of the save.
 @onready var thumbnail: TextureRect = %Thumbnail
+## Badge label displayed when this slot represents a rolling autosave.
+@onready var autosave_label: Label = get_node_or_null("%AutosaveBadge") as Label
 ## Allows the user to rename the save file inline.
 @onready var name_input: LineEdit = %NameInput
 ## Displays the system time when the save was created.
@@ -44,6 +46,8 @@ var _save_id: String = ""
 var _is_saving: bool = false
 ## Tracks whether this slot is currently marked as favorite.
 var _is_favorite: bool = false
+## Tracks whether this slot represents a rolling autosave entry.
+var _is_autosave: bool = false
 ## Tracks whether the slot displays the default localized unknown save name.
 var _uses_default_name: bool = false
 ## Tracks whether the slot displays the default localized unknown date.
@@ -72,6 +76,11 @@ func setup(data: Dictionary, is_saving: bool) -> void:
 	_base_path = str(data.get("base_path", ""))
 	_save_id = str(data.get("id", ""))
 	_is_saving = is_saving
+	_is_autosave = SaveManager.is_autosave_entry(data)
+
+	if is_instance_valid(autosave_label):
+		autosave_label.visible = _is_autosave
+		autosave_label.text = tr("Autosave")
 
 	_uses_default_name = not data.has("name") or str(data.get("name", "")).is_empty()
 	_uses_default_date = not data.has("timestamp") or str(data.get("timestamp", "")).is_empty()
@@ -93,8 +102,15 @@ func setup(data: Dictionary, is_saving: bool) -> void:
 			thumbnail.texture = ImageTexture.create_from_image(image)
 
 
+## Returns true if this slot represents a rolling autosave entry.
+func is_autosave_slot() -> bool:
+	return _is_autosave
+
+
 ## Updates localized action, favorite, and fallback texts for the current locale.
 func _refresh_localized_texts() -> void:
+	if is_instance_valid(autosave_label):
+		autosave_label.text = tr("Autosave")
 	if _uses_default_name and is_instance_valid(name_input):
 		name_input.text = tr("Unknown Save")
 	if _uses_default_date and is_instance_valid(date_label):
@@ -103,18 +119,28 @@ func _refresh_localized_texts() -> void:
 	_refresh_action_button_text()
 
 
-## Updates the primary action button text for the current save/load mode.
+## Updates the primary action button text and enabled state for the current save/load mode.
 func _refresh_action_button_text() -> void:
 	if not is_instance_valid(action_button):
 		return
 	if _is_saving:
 		action_button.text = tr("Overwrite")
+		action_button.disabled = _is_autosave
+		action_button.tooltip_text = (
+			tr("Autosave slots cannot be overwritten manually.")
+			if _is_autosave
+			else tr("Overwrite")
+		)
 	else:
+		action_button.disabled = false
 		action_button.text = tr("Load")
+		action_button.tooltip_text = tr("Load")
 
 
-## Emits the primary action signal.
+## Emits the primary action signal unless manual overwrite is blocked on an autosave slot.
 func _on_action_button_pressed() -> void:
+	if _is_saving and _is_autosave:
+		return
 	action_pressed.emit(_base_path)
 
 
@@ -155,6 +181,8 @@ func _gui_input(event: InputEvent) -> void:
 	var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 	if mouse_event and mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.double_click:
 		accept_event()
+		if _is_saving and _is_autosave:
+			return
 		action_pressed.emit(_base_path)
 
 
