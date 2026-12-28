@@ -243,3 +243,119 @@ func test_cached_smoke_manager_occlusion_and_null_safety() -> void:
 		bool(pillar.call(&"_has_line_of_sight", player)),
 		"Missing _smoke_manager must safely skip smoke check and return true for clear LOS."
 	)
+
+
+## Verifies GuardianPillar reuses pooled EnergyBlast instances and EnergyBlast caches query objects.
+func test_projectile_pool_reuses_instances_and_cached_explosion_query() -> void:
+	var pillar: GuardianPillar = GUARDIAN_PILLAR_SCENE.instantiate() as GuardianPillar
+	add_child_autofree(pillar)
+	pillar.global_position = Vector3.ZERO
+	pillar.set_physics_process(false)
+	await get_tree().process_frame
+
+	var pool: Array = pillar.get(&"_projectile_pool") as Array
+	assert_eq(
+		pool.size(),
+		GuardianPillar.PROJECTILE_POOL_SIZE,
+		"GuardianPillar must pre-allocate its bounded EnergyBlast ring buffer."
+	)
+
+	var pool_ids: Dictionary[int, bool] = {}
+	for entry: Variant in pool:
+		var blast: EnergyBlast = entry as EnergyBlast
+		assert_not_null(blast)
+		assert_true(blast.is_pooled)
+		assert_false(blast.is_active(), "Pooled EnergyBlast must start inactive.")
+		assert_false(blast.visible, "Pooled EnergyBlast must start hidden.")
+		assert_false(blast.is_physics_processing())
+		pool_ids[blast.get_instance_id()] = true
+
+	var container: Node = pillar.get_parent()
+	var baseline_children: int = container.get_child_count()
+
+	# Fire a full ring buffer + wrap-around shots without creating any new nodes.
+	var first_blast: EnergyBlast = pool[0] as EnergyBlast
+	var shape_before: SphereShape3D = first_blast.get(&"_explosion_shape") as SphereShape3D
+	var query_before: PhysicsShapeQueryParameters3D = (
+		first_blast.get(&"_explosion_query") as PhysicsShapeQueryParameters3D
+	)
+	assert_not_null(shape_before, "EnergyBlast must pre-allocate _explosion_shape.")
+	assert_not_null(query_before, "EnergyBlast must pre-allocate _explosion_query.")
+	var shape_id: int = shape_before.get_instance_id()
+	var query_id: int = query_before.get_instance_id()
+
+	for _shot: int in range(GuardianPillar.PROJECTILE_POOL_SIZE + 2):
+		pillar.call(&"_shoot_projectile")
+
+	assert_eq(
+		container.get_child_count(),
+		baseline_children,
+		"Repeated GuardianPillar shots must create zero new nodes after pool warm-up."
+	)
+	for entry: Variant in pool:
+		var blast: EnergyBlast = entry as EnergyBlast
+		assert_true(pool_ids.has(blast.get_instance_id()))
+		assert_false(blast.is_queued_for_deletion())
+
+	# Trigger _explode() twice on the same pooled EnergyBlast and verify query object reuse.
+	first_blast._explode()
+	assert_true(first_blast.is_exploding)
+	assert_eq(
+		(first_blast.get(&"_explosion_shape") as SphereShape3D).get_instance_id(),
+		shape_id,
+		"EnergyBlast._explode() must reuse cached SphereShape3D."
+	)
+	assert_eq(
+		(first_blast.get(&"_explosion_query") as PhysicsShapeQueryParameters3D).get_instance_id(),
+		query_id,
+		"EnergyBlast._explode() must reuse cached PhysicsShapeQueryParameters3D."
+	)
+
+	await wait_for_signal(first_blast.explosion_timer.timeout, 1.0)
+	assert_false(
+		first_blast.is_queued_for_deletion(),
+		"Pooled EnergyBlast must deactivate instead of calling queue_free()."
+	)
+	assert_false(first_blast.is_active(), "Exploded pooled EnergyBlast must deactivate.")
+	assert_false(first_blast.is_exploding, "Exploded pooled EnergyBlast must reset is_exploding.")
+	assert_false(first_blast.visible, "Exploded pooled EnergyBlast must hide.")
+	assert_eq(first_blast.mesh.scale, Vector3.ONE, "Deactivated EnergyBlast must reset mesh scale.")
+
+	# Next shot must acquire and reactivate the newly idle first_blast instance.
+	pillar.call(&"_shoot_projectile")
+	assert_true(first_blast.is_active(), "Idle pooled EnergyBlast must be reused on next shot.")
+	assert_true(first_blast.visible)
+	assert_eq(container.get_child_count(), baseline_children)
+
+	first_blast._explode()
+	assert_eq((first_blast.get(&"_explosion_shape") as SphereShape3D).get_instance_id(), shape_id)
+	assert_eq(
+		(first_blast.get(&"_explosion_query") as PhysicsShapeQueryParameters3D).get_instance_id(),
+		query_id
+	)
+
+
+## Verifies freeing GuardianPillar cleans up all turret-owned pooled EnergyBlast nodes.
+func test_pillar_free_cleans_up_pooled_projectiles_without_orphans() -> void:
+	var pillar: GuardianPillar = GUARDIAN_PILLAR_SCENE.instantiate() as GuardianPillar
+	add_child(pillar)
+	pillar.set_physics_process(false)
+	await get_tree().process_frame
+
+	var owned_blasts: Array[EnergyBlast] = []
+	var pool: Array = pillar.get(&"_projectile_pool") as Array
+	for entry: Variant in pool:
+		if entry is EnergyBlast:
+			owned_blasts.append(entry as EnergyBlast)
+	assert_eq(owned_blasts.size(), GuardianPillar.PROJECTILE_POOL_SIZE)
+
+	pillar.call(&"_shoot_projectile")
+	pillar.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	for blast: EnergyBlast in owned_blasts:
+		assert_false(
+			is_instance_valid(blast),
+			"All GuardianPillar-owned pooled EnergyBlast nodes must be freed on _exit_tree()."
+		)

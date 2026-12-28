@@ -92,6 +92,18 @@ const CHASE_REPATH_MIN_MOVE_SQ: float = 0.25
 ## Interval in seconds between grounded obstacle-leap raycast checks (10 Hz).
 const OBSTACLE_CHECK_INTERVAL_SEC: float = 0.1
 
+## Number of pre-allocated [ImpHomingOrb] projectiles per imp (supports overlapping 5-orb volleys).
+const ORB_POOL_SIZE: int = 10
+
+## Number of pre-allocated [ImpExplosionVFX] nodes per imp for slam, dive, and orb detonations.
+const EXPLOSION_VFX_POOL_SIZE: int = 10
+
+## Number of pre-allocated [ImpLightningLine] beams per imp.
+const LINE_VFX_POOL_SIZE: int = 2
+
+## Number of pre-allocated [ImpLightningCircle] AoE discs per imp.
+const CIRCLE_VFX_POOL_SIZE: int = 2
+
 ## Flicker presets triggered on nearby [PoweredLight3D] nodes.
 const FLICKER_CHOICES: Array[int] = [
 	PoweredLight3D.FlickerPreset.FLICKER_A,
@@ -244,7 +256,17 @@ var _can_attack: bool = true
 var _can_spawn_shield: bool = true
 var _active_shield: HexShieldSphere = null
 var _cached_shield: HexShieldSphere = null
+var _cached_charge_vfx: Node3D = null
 var _active_charge_vfx: Node3D = null
+var _orb_pool: Array[ImpHomingOrb] = []
+var _orb_pool_index: int = 0
+var _explosion_vfx_pool: Array[ImpExplosionVFX] = []
+var _explosion_vfx_pool_index: int = 0
+var _line_vfx_pool: Array[ImpLightningLine] = []
+var _line_vfx_pool_index: int = 0
+var _circle_vfx_pool: Array[ImpLightningCircle] = []
+var _circle_vfx_pool_index: int = 0
+var _pools_initialized: bool = false
 var _flickered_lights: Dictionary[PoweredLight3D, int] = {}
 var _waddle_phase: float = 0.0
 var _think_accum: float = 0.0
@@ -301,6 +323,8 @@ func _ready() -> void:
 	_ensure_visual_root()
 	_build_sensors()
 	_build_aim_beam()
+	_ensure_cached_charge_vfx()
+	_init_attack_pools.call_deferred()
 	_reset_proactive_shield_timer()
 	_reset_laugh_timer()
 
@@ -327,6 +351,7 @@ func _exit_tree() -> void:
 	_clear_charge_vfx()
 	_clear_orbiting_orbs()
 	_hide_aim_beam()
+	_free_attack_pools(true)
 	_free_cached_shield(true)
 
 
@@ -1184,45 +1209,209 @@ func _play_anim(anim_name: StringName) -> void:
 			animation_player.play(anim_name)
 
 
-## Spawns telegraph charge VFX attached to the imp.
-func _spawn_charge_vfx() -> void:
-	_clear_charge_vfx()
+## Ensures a single cached [ImpChargeVFX] child exists on this imp for telegraph reuse.
+func _ensure_cached_charge_vfx() -> void:
+	if is_instance_valid(_cached_charge_vfx):
+		if _cached_charge_vfx.get_parent() != self:
+			if is_instance_valid(_cached_charge_vfx.get_parent()):
+				_cached_charge_vfx.get_parent().remove_child(_cached_charge_vfx)
+			add_child(_cached_charge_vfx)
+		_cached_charge_vfx.position = Vector3(0.0, 0.65, 0.0)
+		return
 	if charge_vfx_scene == null:
 		return
 	var inst: Node = charge_vfx_scene.instantiate()
-	if inst is Node3D:
-		var vfx_3d: Node3D = inst as Node3D
-		vfx_3d.position = Vector3(0.0, 0.65, 0.0)
-		add_child(vfx_3d)
-		_active_charge_vfx = vfx_3d
-		if vfx_3d is ImpChargeVFX:
-			(vfx_3d as ImpChargeVFX).start_charge(0.0)
+	if not inst is Node3D:
+		if is_instance_valid(inst):
+			inst.queue_free()
+		return
+	var vfx_3d: Node3D = inst as Node3D
+	vfx_3d.position = Vector3(0.0, 0.65, 0.0)
+	add_child(vfx_3d)
+	if vfx_3d is ImpChargeVFX:
+		(vfx_3d as ImpChargeVFX).stop_charge()
+	else:
+		vfx_3d.visible = false
+	_cached_charge_vfx = vfx_3d
 
 
-## Frees active telegraph charge VFX if present.
+## Starts the cached telegraph charge VFX attached to the imp without runtime instantiation.
+func _spawn_charge_vfx() -> void:
+	_clear_charge_vfx()
+	_ensure_cached_charge_vfx()
+	if not is_instance_valid(_cached_charge_vfx):
+		return
+	_active_charge_vfx = _cached_charge_vfx
+	if _cached_charge_vfx is ImpChargeVFX:
+		(_cached_charge_vfx as ImpChargeVFX).start_charge(0.0)
+	else:
+		_cached_charge_vfx.visible = true
+
+
+## Stops the cached telegraph charge VFX without freeing it.
 func _clear_charge_vfx() -> void:
 	if is_instance_valid(_active_charge_vfx):
 		if _active_charge_vfx is ImpChargeVFX:
 			(_active_charge_vfx as ImpChargeVFX).stop_charge()
-		_active_charge_vfx.queue_free()
+		else:
+			_active_charge_vfx.visible = false
 	_active_charge_vfx = null
 
 
-## Spawns [member orb_count] orbiting [ImpHomingOrb] projectiles above the imp.
+## Pre-allocates bounded per-enemy world pools for orbs and electric attack VFX.
+func _init_attack_pools() -> void:
+	if _pools_initialized or not is_inside_tree() or is_queued_for_deletion():
+		return
+	var world_parent: Node = _get_world_container()
+	if not is_instance_valid(world_parent):
+		return
+	_pools_initialized = true
+
+	if homing_orb_scene != null:
+		for _i: int in range(ORB_POOL_SIZE):
+			var orb_node: Node = homing_orb_scene.instantiate()
+			if not orb_node is ImpHomingOrb:
+				if is_instance_valid(orb_node):
+					orb_node.queue_free()
+				break
+			var orb: ImpHomingOrb = orb_node as ImpHomingOrb
+			orb.is_pooled = true
+			world_parent.add_child(orb)
+			orb.deactivate_for_pool()
+			_orb_pool.append(orb)
+
+	if explosion_vfx_scene != null:
+		for _i: int in range(EXPLOSION_VFX_POOL_SIZE):
+			var exp_node: Node = explosion_vfx_scene.instantiate()
+			if not exp_node is ImpExplosionVFX:
+				if is_instance_valid(exp_node):
+					exp_node.queue_free()
+				break
+			var exp_vfx: ImpExplosionVFX = exp_node as ImpExplosionVFX
+			exp_vfx.is_pooled = true
+			world_parent.add_child(exp_vfx)
+			exp_vfx.deactivate_for_pool()
+			_explosion_vfx_pool.append(exp_vfx)
+
+	if lightning_line_vfx_scene != null:
+		for _i: int in range(LINE_VFX_POOL_SIZE):
+			var line_node: Node = lightning_line_vfx_scene.instantiate()
+			if not line_node is ImpLightningLine:
+				if is_instance_valid(line_node):
+					line_node.queue_free()
+				break
+			var line_vfx: ImpLightningLine = line_node as ImpLightningLine
+			world_parent.add_child(line_vfx)
+			line_vfx.deactivate_for_pool()
+			_line_vfx_pool.append(line_vfx)
+
+	if lightning_circle_vfx_scene != null:
+		for _i: int in range(CIRCLE_VFX_POOL_SIZE):
+			var circle_node: Node = lightning_circle_vfx_scene.instantiate()
+			if not circle_node is ImpLightningCircle:
+				if is_instance_valid(circle_node):
+					circle_node.queue_free()
+				break
+			var circle_vfx: ImpLightningCircle = circle_node as ImpLightningCircle
+			world_parent.add_child(circle_vfx)
+			circle_vfx.deactivate_for_pool()
+			_circle_vfx_pool.append(circle_vfx)
+
+
+## Acquires an idle (or next ring-buffer) pooled [ImpHomingOrb].
+func _acquire_pooled_orb() -> ImpHomingOrb:
+	if not _pools_initialized:
+		_init_attack_pools()
+	if _orb_pool.is_empty():
+		return null
+	var pool_size: int = _orb_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_orb_pool_index + offset) % pool_size
+		var candidate: ImpHomingOrb = _orb_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_orb_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: ImpHomingOrb = _orb_pool[_orb_pool_index]
+	_orb_pool_index = (_orb_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Acquires an idle (or next ring-buffer) pooled [ImpExplosionVFX].
+func _acquire_pooled_explosion_vfx() -> ImpExplosionVFX:
+	if not _pools_initialized:
+		_init_attack_pools()
+	if _explosion_vfx_pool.is_empty():
+		return null
+	var pool_size: int = _explosion_vfx_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_explosion_vfx_pool_index + offset) % pool_size
+		var candidate: ImpExplosionVFX = _explosion_vfx_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_explosion_vfx_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: ImpExplosionVFX = _explosion_vfx_pool[_explosion_vfx_pool_index]
+	_explosion_vfx_pool_index = (_explosion_vfx_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Acquires an idle (or next ring-buffer) pooled [ImpLightningLine].
+func _acquire_pooled_line_vfx() -> ImpLightningLine:
+	if not _pools_initialized:
+		_init_attack_pools()
+	if _line_vfx_pool.is_empty():
+		return null
+	var pool_size: int = _line_vfx_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_line_vfx_pool_index + offset) % pool_size
+		var candidate: ImpLightningLine = _line_vfx_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_line_vfx_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: ImpLightningLine = _line_vfx_pool[_line_vfx_pool_index]
+	_line_vfx_pool_index = (_line_vfx_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Acquires an idle (or next ring-buffer) pooled [ImpLightningCircle].
+func _acquire_pooled_circle_vfx() -> ImpLightningCircle:
+	if not _pools_initialized:
+		_init_attack_pools()
+	if _circle_vfx_pool.is_empty():
+		return null
+	var pool_size: int = _circle_vfx_pool.size()
+	for offset: int in range(pool_size):
+		var idx: int = (_circle_vfx_pool_index + offset) % pool_size
+		var candidate: ImpLightningCircle = _circle_vfx_pool[idx]
+		if is_instance_valid(candidate) and not candidate.is_active():
+			_circle_vfx_pool_index = (idx + 1) % pool_size
+			return candidate
+	var fallback: ImpLightningCircle = _circle_vfx_pool[_circle_vfx_pool_index]
+	_circle_vfx_pool_index = (_circle_vfx_pool_index + 1) % pool_size
+	if is_instance_valid(fallback):
+		fallback.deactivate_for_pool()
+		return fallback
+	return null
+
+
+## Spawns [member orb_count] orbiting pooled [ImpHomingOrb] projectiles above the imp.
 func _spawn_orbiting_orbs() -> void:
 	_clear_orbiting_orbs()
 	if homing_orb_scene == null or not is_inside_tree():
 		return
-	var world_parent: Node = _get_world_container()
 	var count: int = clampi(orb_count, 1, 5)
 	for idx: int in range(count):
-		var inst: Node = homing_orb_scene.instantiate()
-		if not inst is ImpHomingOrb:
-			if is_instance_valid(inst):
-				inst.queue_free()
+		var orb: ImpHomingOrb = _acquire_pooled_orb()
+		if not is_instance_valid(orb):
 			continue
-		var orb: ImpHomingOrb = inst as ImpHomingOrb
-		world_parent.add_child(orb)
 		var angle_offset: float = (TAU / float(count)) * float(idx)
 		orb.setup_orbit(self, angle_offset, target, orb_charge_duration + 0.1)
 		_orbiting_orbs.append(orb)
@@ -1321,47 +1510,74 @@ func _hide_aim_beam() -> void:
 		_aim_beam_mesh.visible = false
 
 
-## Spawns and fires [ImpLightningLine] from [param from_pos] to [param to_pos].
+## Fires a pooled [ImpLightningLine] from [param from_pos] to [param to_pos].
 func _spawn_line_vfx(from_pos: Vector3, to_pos: Vector3) -> void:
-	var vfx_3d: Node3D = _instantiate_world_vfx(lightning_line_vfx_scene, from_pos)
-	if vfx_3d is ImpLightningLine:
-		var line_vfx: ImpLightningLine = vfx_3d as ImpLightningLine
-		line_vfx.beam_finished.connect(line_vfx.queue_free)
+	var line_vfx: ImpLightningLine = _acquire_pooled_line_vfx()
+	if is_instance_valid(line_vfx):
 		line_vfx.fire_beam(from_pos, to_pos, 0.22)
 
 
-## Spawns and triggers [ImpLightningCircle] at [param center_pos] with [param radius].
+## Triggers a pooled [ImpLightningCircle] at [param center_pos] with [param radius].
 func _spawn_circle_vfx(center_pos: Vector3, radius: float) -> void:
-	var vfx_3d: Node3D = _instantiate_world_vfx(lightning_circle_vfx_scene, center_pos)
-	if vfx_3d is ImpLightningCircle:
-		var circle_vfx: ImpLightningCircle = vfx_3d as ImpLightningCircle
-		circle_vfx.circle_finished.connect(circle_vfx.queue_free)
+	var circle_vfx: ImpLightningCircle = _acquire_pooled_circle_vfx()
+	if is_instance_valid(circle_vfx):
 		circle_vfx.trigger_circle(center_pos, 0.12, 0.45, radius)
 
 
-## Spawns and triggers [ImpExplosionVFX] at [param world_pos].
+## Triggers a pooled [ImpExplosionVFX] at [param world_pos] with [param scale_factor].
+func spawn_pooled_explosion_vfx(world_pos: Vector3, scale_factor: float = 1.0) -> void:
+	var exp_vfx: ImpExplosionVFX = _acquire_pooled_explosion_vfx()
+	if is_instance_valid(exp_vfx):
+		exp_vfx.trigger_explosion(world_pos, scale_factor)
+
+
+## Triggers a pooled [ImpExplosionVFX] at [param world_pos].
 func _spawn_explosion_vfx(world_pos: Vector3) -> void:
-	var vfx_3d: Node3D = _instantiate_world_vfx(explosion_vfx_scene, world_pos)
-	if vfx_3d is ImpExplosionVFX:
-		var exp_vfx: ImpExplosionVFX = vfx_3d as ImpExplosionVFX
-		exp_vfx.explosion_finished.connect(exp_vfx.queue_free)
-		exp_vfx.trigger_explosion(world_pos, 1.0)
+	spawn_pooled_explosion_vfx(world_pos, 1.0)
 
 
-## Instantiates a transient VFX scene in the world parent at [param spawn_pos].
-func _instantiate_world_vfx(scene: PackedScene, spawn_pos: Vector3) -> Node3D:
-	if scene == null or not is_inside_tree():
-		return null
-	var inst: Node = scene.instantiate()
-	if not inst is Node3D:
-		if is_instance_valid(inst):
-			inst.queue_free()
-		return null
-	var vfx_3d: Node3D = inst as Node3D
-	var parent_node: Node = _get_world_container()
-	parent_node.add_child(vfx_3d)
-	vfx_3d.global_position = spawn_pos
-	return vfx_3d
+## Deactivates and frees all enemy-owned pooled world nodes to prevent orphan leaks.
+func _free_attack_pools(immediate_if_detached: bool = false) -> void:
+	for orb: ImpHomingOrb in _orb_pool:
+		if is_instance_valid(orb):
+			orb.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(orb.get_parent()):
+				orb.free()
+			elif not orb.is_queued_for_deletion():
+				orb.queue_free()
+	_orb_pool.clear()
+	_orb_pool_index = 0
+
+	for exp_vfx: ImpExplosionVFX in _explosion_vfx_pool:
+		if is_instance_valid(exp_vfx):
+			exp_vfx.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(exp_vfx.get_parent()):
+				exp_vfx.free()
+			elif not exp_vfx.is_queued_for_deletion():
+				exp_vfx.queue_free()
+	_explosion_vfx_pool.clear()
+	_explosion_vfx_pool_index = 0
+
+	for line_vfx: ImpLightningLine in _line_vfx_pool:
+		if is_instance_valid(line_vfx):
+			line_vfx.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(line_vfx.get_parent()):
+				line_vfx.free()
+			elif not line_vfx.is_queued_for_deletion():
+				line_vfx.queue_free()
+	_line_vfx_pool.clear()
+	_line_vfx_pool_index = 0
+
+	for circle_vfx: ImpLightningCircle in _circle_vfx_pool:
+		if is_instance_valid(circle_vfx):
+			circle_vfx.deactivate_for_pool()
+			if immediate_if_detached and not is_instance_valid(circle_vfx.get_parent()):
+				circle_vfx.free()
+			elif not circle_vfx.is_queued_for_deletion():
+				circle_vfx.queue_free()
+	_circle_vfx_pool.clear()
+	_circle_vfx_pool_index = 0
+	_pools_initialized = false
 
 
 ## Returns the parent node used for world-space VFX and projectiles.
