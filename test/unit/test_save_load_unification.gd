@@ -41,11 +41,13 @@ func before_each() -> void:
 	_created_save_ids.clear()
 
 
-## Removes any save slots created during the test.
+## Removes any save slots created during the test and clears shared UI focus history.
 func after_each() -> void:
 	for sid: String in _created_save_ids:
 		SaveManager.delete_save(sid)
 	_created_save_ids.clear()
+	if is_instance_valid(UIFocusManager):
+		UIFocusManager.clear_history()
 
 
 ## Writes a synthetic .dat, .meta, and .webp triplet for testing.
