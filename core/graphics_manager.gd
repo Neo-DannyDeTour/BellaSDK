@@ -37,6 +37,9 @@ const DISPLAY_SNAPSHOT_KEYS: Array[String] = [
 	"ui_scale",
 ]
 
+## Preloaded global settings script used for static CLI override parsing.
+const GLOBAL_SETTINGS_SCRIPT = preload("res://core/global_settings.gd")
+
 ## Preloaded in-world shader prewarm script attached once per loaded gameplay scene.
 const SHADER_PREWARM_SCRIPT: GDScript = preload("res://world/shader_prewarm.gd")
 
@@ -173,7 +176,7 @@ func load_from_disk() -> void:
 
 ## Layers CLI display overrides onto [member active_config] without writing to disk.
 func apply_display_cli_overrides(args: PackedStringArray) -> void:
-	var cli_overrides: Dictionary = GlobalSettings.parse_display_cli_overrides(args)
+	var cli_overrides: Dictionary = GLOBAL_SETTINGS_SCRIPT.parse_display_cli_overrides(args)
 	if cli_overrides.is_empty():
 		return
 	for key_var: Variant in cli_overrides.keys():
@@ -706,7 +709,26 @@ func _ensure_scene_shader_prewarm() -> void:
 	var prewarm_node: Node3D = Node3D.new()
 	prewarm_node.name = "ShaderPrewarm"
 	prewarm_node.set_script(SHADER_PREWARM_SCRIPT)
+	if current_scene.find_child("WorldPartitionManager", true, false) != null:
+		prewarm_node.set(&"keep_alive_for_streaming", true)
 	current_scene.add_child(prewarm_node)
+
+
+## Enqueues a newly streamed [param subtree_root] on the active scene's [ShaderPrewarm] node.
+func enqueue_shader_prewarm_subtree(subtree_root: Node) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(subtree_root):
+		return
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree):
+		return
+	var current_scene: Node = tree.current_scene
+	if not is_instance_valid(current_scene):
+		return
+	var prewarmer: Node = current_scene.get_node_or_null("ShaderPrewarm")
+	if is_instance_valid(prewarmer) and prewarmer.has_method(&"enqueue_subtree"):
+		prewarmer.call(&"enqueue_subtree", subtree_root)
 
 
 ## Returns true if [param node] resides inside the preview diorama [SubViewport].
