@@ -85,15 +85,28 @@ def test_build_viewer_data_writes_viewer_json_and_index_html(tmp_path):
     assert out == run_dir / "viewer.json"
     assert (run_dir / "index.html").exists()
     assert (run_dir / "source.mp4").exists()
+    assert (run_dir / "vendor" / "three.module.js").is_file()
+    assert (run_dir / "vendor" / "controls" / "OrbitControls.js").is_file()
+    assert (run_dir / "vendor" / "controls" / "TransformControls.js").is_file()
+    assert (run_dir / "vendor" / "LICENSE").is_file()
 
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["video"] == "source.mp4"
     assert len(data["people"]) == 1
     person = data["people"][0]
     assert person["track"] == "track_00"
+    assert person["name"] == "Person 1"
     assert person["cam"]["shift"] == [0.0, -0.05, 0.0]
     assert person["face"]["names"] == ["jawOpen", "eyeBlinkLeft"]
     assert person["metrics"] == {"foot_skate_cm_s_mean": 0.4}
+
+    html = (run_dir / "index.html").read_text(encoding="utf-8")
+    assert '<html lang="en">' in html
+    assert "./vendor/three.module.js" in html
+    assert "./vendor/" in html
+    assert "cdn.jsdelivr.net" not in html
+    for spanish in ("Persona", "Transición", "Guardar", "Deshacer", "Selección", "monigotes", "fotograma"):
+        assert spanish not in html
 
 
 def test_save_edits_persists_files_and_rejects_invalid_tracks(tmp_path):
@@ -141,9 +154,21 @@ def test_serve_http_post_api_edits_and_error_responses(monkeypatch, tmp_path):
     base_url = f"http://127.0.0.1:{port}"
 
     try:
-        # GET /index.html succeeds
+        # GET /index.html and vendored Three.js modules succeed
         with urllib.request.urlopen(f"{base_url}/index.html", timeout=5) as resp:
             assert resp.status == 200
+            html_body = resp.read().decode("utf-8")
+            assert "cdn.jsdelivr.net" not in html_body
+
+        for rel_path in (
+            "vendor/three.module.js",
+            "vendor/controls/OrbitControls.js",
+            "vendor/controls/TransformControls.js",
+            "vendor/LICENSE",
+        ):
+            with urllib.request.urlopen(f"{base_url}/{rel_path}", timeout=5) as resp:
+                assert resp.status == 200
+                assert len(resp.read()) > 0
 
         # Valid POST /api/edits persists edits and returns 200 JSON
         payload = json.dumps(

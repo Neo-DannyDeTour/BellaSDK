@@ -110,8 +110,8 @@ contact with the ground light up green.
 
 **Keyframe editor** (same page): go to a frame, click a joint in the 3D view and rotate it with the
 gizmo (`R`); the hips can also be moved (`T`). Each change becomes a keyframe that eases in/out over
-"Transición" frames, previewed live in 3D *and* over the video. Keyframes are listed (click to jump,
-✕ to delete) and marked on the timeline; `Ctrl+Z` undoes. **Guardar** writes, per person,
+"Falloff" frames, previewed live in 3D *and* over the video. Keyframes are listed (click to jump,
+✕ to delete) and marked on the timeline; `Ctrl+Z` undoes and `Ctrl+Y` / `Cmd+Shift+Z` redoes. **Save** writes, per person,
 `edits.json` (the same edit format as `v2m edit`) plus `edited.npz` and `edited.bvh`.
 
 ### 4. Face (expressions)
