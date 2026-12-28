@@ -3,9 +3,7 @@ class_name FallbackStarterBanner
 extends CanvasLayer
 
 ## URL to the optional full project asset archive on Google Drive.
-const FULL_ASSETS_URL: String = (
-	"https://drive.google.com/drive/folders/" + "1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link"
-)
+const FULL_ASSETS_URL: String = DevTestbedLoader.FULL_ASSETS_URL
 
 ## CanvasLayer order placed above gameplay HUD and below MainMenu (layer 100).
 const BANNER_LAYER: int = 10
@@ -24,10 +22,19 @@ const BANNER_LAYER: int = 10
 		if _controls_label != null:
 			refresh_controls_hint()
 
+## Optional hint shown while action buttons are hidden (e.g. directing creators to the pause menu).
+@export var pause_download_hint: String = "":
+	set(value):
+		pause_download_hint = value
+		if _hint_label != null:
+			_hint_label.text = pause_download_hint
+			update_actions_visibility(Input.mouse_mode)
+
 var _dismissed: bool = false
 var _was_paused: bool = false
 var _banner_margin: MarginContainer = null
 var _controls_label: Label = null
+var _hint_label: Label = null
 var _actions_row: HBoxContainer = null
 
 
@@ -72,6 +79,13 @@ func _ready() -> void:
 	controls_label.name = "ControlsLabel"
 	vbox.add_child(controls_label)
 	_controls_label = controls_label
+
+	var hint_label: Label = Label.new()
+	hint_label.name = "PauseDownloadHintLabel"
+	hint_label.text = pause_download_hint
+	hint_label.visible = false
+	vbox.add_child(hint_label)
+	_hint_label = hint_label
 
 	var actions_row: HBoxContainer = HBoxContainer.new()
 	actions_row.name = "ActionsRow"
@@ -171,9 +185,13 @@ func build_controls_hint(helper: Object = null) -> String:
 
 ## Shows interactive banner buttons only when the mouse cursor is visible.
 func update_actions_visibility(mouse_mode: Input.MouseMode = Input.mouse_mode) -> void:
-	if _actions_row == null:
-		return
-	_actions_row.visible = mouse_mode == Input.MOUSE_MODE_VISIBLE
+	var cursor_visible: bool = mouse_mode == Input.MOUSE_MODE_VISIBLE
+	if _actions_row != null:
+		_actions_row.visible = cursor_visible
+	if _hint_label != null:
+		_hint_label.visible = (
+			(not cursor_visible) and (not pause_download_hint.strip_edges().is_empty())
+		)
 
 
 ## Returns whether the user has dismissed the banner.

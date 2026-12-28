@@ -77,6 +77,9 @@ var settings_search: SettingsSearch = get_node_or_null("%SearchBarContainer") as
 ## Button opening settings options overlay.
 @onready var options_button: Button = %Options
 
+## Button opening the optional full asset pack download URL on clean clones.
+@onready var download_assets_button: Button = get_node_or_null("%DownloadAssetPack") as Button
+
 ## Button terminating application process.
 @onready var exit_button: Button = %Exit
 
@@ -196,6 +199,8 @@ func _connect_primary_buttons() -> void:
 		restart_button.pressed.connect(_on_start_game_pressed)
 	if is_instance_valid(options_button):
 		options_button.pressed.connect(_on_options_pressed)
+	if is_instance_valid(download_assets_button):
+		download_assets_button.pressed.connect(_on_download_assets_pressed)
 	if is_instance_valid(save_button):
 		save_button.pressed.connect(_on_save_pressed)
 	if is_instance_valid(load_button):
@@ -252,6 +257,8 @@ func _check_game_context() -> void:
 		var saves_exist: bool = SaveManager.has_saves()
 		if is_instance_valid(load_button):
 			load_button.visible = saves_exist
+
+	_update_download_assets_button_visibility()
 
 	var parent: Node = get_parent()
 	if is_instance_valid(parent) and parent.has_method("toggle_pause"):
@@ -463,6 +470,23 @@ func _on_exit_pressed() -> void:
 	print("UI: Player clicked Exit. Flushing settings and terminating.")
 	GlobalSettings.flush_to_disk()
 	get_tree().quit()
+
+
+## Updates optional full asset pack download button visibility for clean-clone builds.
+func _update_download_assets_button_visibility() -> void:
+	if is_instance_valid(download_assets_button):
+		download_assets_button.visible = not _has_full_production_assets()
+
+
+## Opens the optional full asset pack download page in the system web browser.
+func _on_download_assets_pressed() -> void:
+	print("UI: Player clicked Download Full Assets.")
+	_open_external_url(DevTestbedLoader.FULL_ASSETS_URL)
+
+
+## Opens [param url] in the system web browser.
+func _open_external_url(url: String) -> Error:
+	return OS.shell_open(url)
 
 
 ## Applies heuristic sensitivity calibration preset based on peak velocity.

@@ -83,6 +83,9 @@ var _escape_title_label: Label = null
 ## Resume button inside the global escape fallback overlay.
 var _escape_resume_button: Button = null
 
+## Optional download button inside the global escape fallback overlay on clean clones.
+var _escape_download_assets_button: Button = null
+
 ## Return to Main Menu button inside the global escape fallback overlay.
 var _escape_return_button: Button = null
 
@@ -126,6 +129,8 @@ func _refresh_localized_overlays() -> void:
 		_escape_title_label.text = tr("Paused")
 	if is_instance_valid(_escape_resume_button):
 		_escape_resume_button.text = tr("Resume")
+	if is_instance_valid(_escape_download_assets_button):
+		_escape_download_assets_button.text = tr("Download Full Assets")
 	if is_instance_valid(_escape_return_button):
 		_escape_return_button.text = tr("Return to Main Menu")
 	if is_instance_valid(_error_title_label):
@@ -234,6 +239,7 @@ func show_escape_overlay() -> void:
 	_escape_previous_paused = tree.paused if is_instance_valid(tree) else false
 	_escape_previous_mouse_mode = Input.mouse_mode
 	_ensure_escape_overlay()
+	_update_escape_download_button_visibility()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	if is_instance_valid(tree):
 		tree.paused = true
@@ -311,6 +317,14 @@ func _ensure_escape_overlay() -> void:
 	vbox.add_child(resume_button)
 	_escape_resume_button = resume_button
 
+	var download_button: Button = Button.new()
+	download_button.name = "DownloadAssetsButton"
+	download_button.text = tr("Download Full Assets")
+	download_button.visible = not _has_full_production_assets()
+	download_button.pressed.connect(_on_escape_download_assets_pressed)
+	vbox.add_child(download_button)
+	_escape_download_assets_button = download_button
+
 	var menu_button: Button = Button.new()
 	menu_button.name = "ReturnToMenuButton"
 	menu_button.text = tr("Return to Main Menu")
@@ -325,6 +339,27 @@ func _ensure_escape_overlay() -> void:
 ## Resumes the current scene from the global escape fallback overlay.
 func _on_escape_resume_pressed() -> void:
 	dismiss_escape_overlay(true)
+
+
+## Returns true when the optional full production asset archive is installed.
+func _has_full_production_assets() -> bool:
+	return DevTestbedLoader.has_full_production_assets()
+
+
+## Updates optional full asset pack button visibility inside the escape fallback overlay.
+func _update_escape_download_button_visibility() -> void:
+	if is_instance_valid(_escape_download_assets_button):
+		_escape_download_assets_button.visible = not _has_full_production_assets()
+
+
+## Opens the optional full asset pack download URL from the escape fallback overlay.
+func _on_escape_download_assets_pressed() -> void:
+	_open_external_url(DevTestbedLoader.FULL_ASSETS_URL)
+
+
+## Opens [param url] in the system web browser.
+func _open_external_url(url: String) -> Error:
+	return OS.shell_open(url)
 
 
 ## Exits the current scene back to the main menu from the global escape fallback overlay.
