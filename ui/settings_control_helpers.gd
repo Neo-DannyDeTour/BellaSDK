@@ -29,6 +29,34 @@ static func apply_mouse_sensitivity(tree: SceneTree, sens: float) -> void:
 		controller.set_mouse_sensitivity(sens)
 
 
+## Applies gamepad look sensitivity multiplier to active camera controllers.
+static func apply_gamepad_sensitivity(tree: SceneTree, sens: float) -> void:
+	var clamped: float = clampf(
+		sens, SettingsSchema.MIN_GAMEPAD_SENSITIVITY, SettingsSchema.MAX_GAMEPAD_SENSITIVITY
+	)
+	var controller: CameraController = get_camera_controller(tree)
+	if is_instance_valid(controller):
+		controller.set_gamepad_sensitivity(clamped)
+	if is_instance_valid(tree):
+		var player: Node = tree.get_first_node_in_group(&"player")
+		if is_instance_valid(player) and player.has_method(&"set_gamepad_sensitivity"):
+			player.call(&"set_gamepad_sensitivity", clamped)
+
+
+## Applies gamepad right-stick deadzone threshold to active camera controllers.
+static func apply_gamepad_deadzone(tree: SceneTree, deadzone: float) -> void:
+	var clamped: float = clampf(
+		deadzone, SettingsSchema.MIN_GAMEPAD_DEADZONE, SettingsSchema.MAX_GAMEPAD_DEADZONE
+	)
+	var controller: CameraController = get_camera_controller(tree)
+	if is_instance_valid(controller):
+		controller.set_gamepad_deadzone(clamped)
+	if is_instance_valid(tree):
+		var player: Node = tree.get_first_node_in_group(&"player")
+		if is_instance_valid(player) and player.has_method(&"set_gamepad_deadzone"):
+			player.call(&"set_gamepad_deadzone", clamped)
+
+
 ## Applies vertical camera look inversion to the active player [CameraController].
 static func apply_invert_y(tree: SceneTree, inverted: bool) -> void:
 	print("Engine: Applying Invert Y: ", inverted)
@@ -141,7 +169,7 @@ static func _first_valid_control(candidates: Array[Control]) -> Control:
 	return null
 
 
-## Connects the 5 shared input controls using the given [enum SettingsSliderBinder.CommitMode].
+## Connects the shared input controls using the given [enum SettingsSliderBinder.CommitMode].
 static func bind_shared_input_controls(
 	commit_mode: SettingsSliderBinder.CommitMode,
 	tree: SceneTree,
@@ -154,9 +182,13 @@ static func bind_shared_input_controls(
 	var mouse_slider: HSlider = sliders[0] if sliders.size() > 0 else null
 	var aim_slider: HSlider = sliders[1] if sliders.size() > 1 else null
 	var vib_slider: HSlider = sliders[2] if sliders.size() > 2 else null
+	var gamepad_sens_slider: HSlider = sliders[3] if sliders.size() > 3 else null
+	var deadzone_slider: HSlider = sliders[4] if sliders.size() > 4 else null
 	var mouse_input: LineEdit = inputs[0] if inputs.size() > 0 else null
 	var aim_input: LineEdit = inputs[1] if inputs.size() > 1 else null
 	var vib_input: LineEdit = inputs[2] if inputs.size() > 2 else null
+	var gamepad_sens_input: LineEdit = inputs[3] if inputs.size() > 3 else null
+	var deadzone_input: LineEdit = inputs[4] if inputs.size() > 4 else null
 	var off_btn: Button = aim_assist_buttons[0] if aim_assist_buttons.size() > 0 else null
 	var mid_btn: Button = aim_assist_buttons[1] if aim_assist_buttons.size() > 1 else null
 	var full_btn: Button = aim_assist_buttons[2] if aim_assist_buttons.size() > 2 else null
@@ -173,6 +205,32 @@ static func bind_shared_input_controls(
 		0.0,
 		func(val: float) -> void: apply_mouse_sensitivity(tree, val)
 	)
+	if is_instance_valid(gamepad_sens_slider) or is_instance_valid(gamepad_sens_input):
+		SettingsSliderBinder.bind_slider(
+			gamepad_sens_slider,
+			gamepad_sens_input,
+			SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+			SettingsSchema.MIN_GAMEPAD_SENSITIVITY,
+			SettingsSchema.MAX_GAMEPAD_SENSITIVITY,
+			commit_mode,
+			SettingsSchema.SECTION_CONTROLS,
+			false,
+			0.05,
+			func(val: float) -> void: apply_gamepad_sensitivity(tree, val)
+		)
+	if is_instance_valid(deadzone_slider) or is_instance_valid(deadzone_input):
+		SettingsSliderBinder.bind_slider(
+			deadzone_slider,
+			deadzone_input,
+			SettingsSchema.KEY_GAMEPAD_DEADZONE,
+			SettingsSchema.MIN_GAMEPAD_DEADZONE,
+			SettingsSchema.MAX_GAMEPAD_DEADZONE,
+			commit_mode,
+			SettingsSchema.SECTION_CONTROLS,
+			false,
+			0.01,
+			func(val: float) -> void: apply_gamepad_deadzone(tree, val)
+		)
 	SettingsSliderBinder.bind_slider(
 		aim_slider,
 		aim_input,
@@ -249,7 +307,7 @@ static func bind_shared_input_controls(
 	bind_aim_assist_buttons(off_btn, mid_btn, full_btn, aim_slider, aim_input)
 
 
-## Loads the 5 shared input settings from [GlobalSettings] and syncs widget states silently.
+## Loads the shared input settings from [GlobalSettings] and syncs widget states silently.
 static func load_shared_input_controls(
 	tree: SceneTree,
 	sliders: Array[HSlider],
@@ -260,14 +318,20 @@ static func load_shared_input_controls(
 	default_aim_assist_amount: float = 0.5,
 	default_vibration: float = 1.0,
 	default_invert_y: bool = false,
-	default_aim_assist_mode: int = 1
+	default_aim_assist_mode: int = 1,
+	default_gamepad_sens: float = SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY,
+	default_gamepad_deadzone: float = SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
 ) -> void:
 	var mouse_slider: HSlider = sliders[0] if sliders.size() > 0 else null
 	var aim_slider: HSlider = sliders[1] if sliders.size() > 1 else null
 	var vib_slider: HSlider = sliders[2] if sliders.size() > 2 else null
+	var gamepad_sens_slider: HSlider = sliders[3] if sliders.size() > 3 else null
+	var deadzone_slider: HSlider = sliders[4] if sliders.size() > 4 else null
 	var mouse_input: LineEdit = inputs[0] if inputs.size() > 0 else null
 	var aim_input: LineEdit = inputs[1] if inputs.size() > 1 else null
 	var vib_input: LineEdit = inputs[2] if inputs.size() > 2 else null
+	var gamepad_sens_input: LineEdit = inputs[3] if inputs.size() > 3 else null
+	var deadzone_input: LineEdit = inputs[4] if inputs.size() > 4 else null
 	var off_btn: Button = aim_assist_buttons[0] if aim_assist_buttons.size() > 0 else null
 	var mid_btn: Button = aim_assist_buttons[1] if aim_assist_buttons.size() > 1 else null
 	var full_btn: Button = aim_assist_buttons[2] if aim_assist_buttons.size() > 2 else null
@@ -294,6 +358,29 @@ static func load_shared_input_controls(
 		default_mouse_sens,
 		SettingsSchema.SECTION_CONTROLS
 	)
+	if is_instance_valid(gamepad_sens_slider):
+		SettingsSliderBinder.load_slider(
+			gamepad_sens_slider,
+			gamepad_sens_input,
+			SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+			default_gamepad_sens,
+			SettingsSchema.SECTION_CONTROLS,
+			false,
+			0.05
+		)
+	if is_instance_valid(deadzone_slider):
+		var clamped_dz: float = clampf(
+			GlobalSettings.get_setting_float(
+				SettingsSchema.SECTION_CONTROLS,
+				SettingsSchema.KEY_GAMEPAD_DEADZONE,
+				default_gamepad_deadzone
+			),
+			SettingsSchema.MIN_GAMEPAD_DEADZONE,
+			SettingsSchema.MAX_GAMEPAD_DEADZONE
+		)
+		deadzone_slider.set_value_no_signal(clamped_dz)
+		if is_instance_valid(deadzone_input):
+			deadzone_input.text = SettingsSliderBinder.format_value(clamped_dz, false, 0.01)
 	SettingsSliderBinder.load_slider(
 		aim_slider,
 		aim_input,
@@ -323,9 +410,29 @@ static func load_shared_input_controls(
 	apply_mouse_sensitivity(
 		tree, mouse_slider.value if is_instance_valid(mouse_slider) else default_mouse_sens
 	)
+	var active_gamepad_sens: float = (
+		gamepad_sens_slider.value
+		if is_instance_valid(gamepad_sens_slider)
+		else GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_CONTROLS,
+			SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+			default_gamepad_sens
+		)
+	)
+	var active_deadzone: float = (
+		deadzone_slider.value
+		if is_instance_valid(deadzone_slider)
+		else GlobalSettings.get_setting_float(
+			SettingsSchema.SECTION_CONTROLS,
+			SettingsSchema.KEY_GAMEPAD_DEADZONE,
+			default_gamepad_deadzone
+		)
+	)
+	apply_gamepad_sensitivity(tree, active_gamepad_sens)
+	apply_gamepad_deadzone(tree, active_deadzone)
 
 
-## Resets the shared mouse, aim assist, and vibration settings to defaults,
+## Resets the shared mouse, controller look, aim assist, and vibration settings to defaults,
 ## applies live [CameraController] updates, and emits [Events] aim assist signals.
 static func reset_shared_input_controls(
 	tree: SceneTree,
@@ -333,11 +440,23 @@ static func reset_shared_input_controls(
 	default_aim_assist_amount: float = SettingsSchema.DEFAULT_AIM_ASSIST_AMOUNT,
 	default_vibration: float = SettingsSchema.DEFAULT_VIBRATION_STRENGTH,
 	default_invert_y: bool = SettingsSchema.DEFAULT_INVERT_Y,
-	default_aim_assist_mode: int = SettingsSchema.DEFAULT_AIM_ASSIST_MODE
+	default_aim_assist_mode: int = SettingsSchema.DEFAULT_AIM_ASSIST_MODE,
+	default_gamepad_sens: float = SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY,
+	default_gamepad_deadzone: float = SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
 ) -> void:
 	var clamped_mode: int = clampi(default_aim_assist_mode, 0, 2)
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_MOUSE_SENSITIVITY, default_mouse_sens
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+		default_gamepad_sens
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_DEADZONE,
+		default_gamepad_deadzone
 	)
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_INVERT_Y, default_invert_y
@@ -356,6 +475,8 @@ static func reset_shared_input_controls(
 	)
 
 	apply_mouse_sensitivity(tree, default_mouse_sens)
+	apply_gamepad_sensitivity(tree, default_gamepad_sens)
+	apply_gamepad_deadzone(tree, default_gamepad_deadzone)
 	apply_invert_y(tree, default_invert_y)
 	apply_vibration_strength(tree, default_vibration, false)
 

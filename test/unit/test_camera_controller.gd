@@ -469,3 +469,154 @@ func test_fallback_player_and_drone_stick_look() -> void:
 	drone.invert_y = true
 	drone.apply_stick_look(Vector2(0.0, 1.0), 0.1)
 	assert_gt(drone.camera_pitch, 0.1, "PlayerDrone must honor invert_y on right-stick Y.")
+
+
+## Verifies deadzone clamping and live GlobalSettings updates across all three camera controllers.
+func test_gamepad_sensitivity_and_deadzone_live_updates_and_clamping() -> void:
+	var saved_sens: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+		SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
+	)
+	var saved_dz: float = GlobalSettings.get_setting_float(
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.KEY_GAMEPAD_DEADZONE,
+		SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
+	)
+
+	# Out-of-bounds deadzones must clamp to [0.05, 0.50] on load and live updates.
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY, 2.0
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE, 0.95
+	)
+
+	var fallback: FallbackPlayer = FallbackPlayer.new()
+	var fb_head: Node3D = Node3D.new()
+	fb_head.name = "Head"
+	var fb_cam: Camera3D = Camera3D.new()
+	fb_cam.name = "Camera3D"
+	fb_head.add_child(fb_cam)
+	fallback.add_child(fb_head)
+	add_child_autoqfree(fallback)
+
+	var drone: PlayerDrone = PlayerDrone.new()
+	var pivot: Node3D = Node3D.new()
+	pivot.name = "TiltPivot"
+	var drone_cam: Camera3D = Camera3D.new()
+	drone_cam.name = "DroneCamera"
+	pivot.add_child(drone_cam)
+	drone.add_child(pivot)
+	var drone_hud: CanvasLayer = CanvasLayer.new()
+	drone_hud.name = "DroneHUD"
+	drone.add_child(drone_hud)
+	var interact_comp: InteractComponent = InteractComponent.new()
+	interact_comp.name = "InteractComponent"
+	drone.add_child(interact_comp)
+	add_child_autoqfree(drone)
+
+	assert_almost_eq(
+		_controller.gamepad_sensitivity_multiplier, 2.0, 0.001, "CameraController live sens update."
+	)
+	assert_almost_eq(
+		_controller.gamepad_deadzone,
+		SettingsSchema.MAX_GAMEPAD_DEADZONE,
+		0.001,
+		"CameraController must clamp deadzone upper bound to 0.50."
+	)
+	assert_almost_eq(
+		fallback.gamepad_sensitivity_multiplier, 2.0, 0.001, "FallbackPlayer loads sensitivity."
+	)
+	assert_almost_eq(
+		fallback.gamepad_deadzone,
+		SettingsSchema.MAX_GAMEPAD_DEADZONE,
+		0.001,
+		"FallbackPlayer clamps loaded deadzone to 0.50."
+	)
+	assert_almost_eq(
+		drone.gamepad_sensitivity_multiplier, 2.0, 0.001, "PlayerDrone loads sensitivity."
+	)
+	assert_almost_eq(
+		drone.gamepad_deadzone,
+		SettingsSchema.MAX_GAMEPAD_DEADZONE,
+		0.001,
+		"PlayerDrone clamps loaded deadzone to 0.50."
+	)
+
+	# Stick deflection of 0.40 is ignored under 0.50 deadzone on all three controllers.
+	_controller.aim_assist_mode = 0
+	_body.rotation = Vector3.ZERO
+	_controller.handle_stick_input(Vector2(0.40, 0.0), 0.1, false, false, 0.0)
+	assert_almost_eq(_body.rotation.y, 0.0, 0.0001)
+
+	fallback.rotation = Vector3.ZERO
+	fallback.apply_stick_look(Vector2(0.40, 0.0), 0.1)
+	assert_almost_eq(fallback.rotation.y, 0.0, 0.0001)
+
+	drone.rotation = Vector3.ZERO
+	drone.apply_stick_look(Vector2(0.40, 0.0), 0.1)
+	assert_almost_eq(drone.rotation.y, 0.0, 0.0001)
+
+	# Lower-bound clamp to 0.05 and sensitivity scaling to 1.5x via live GlobalSettings update.
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE, 0.01
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY, 1.5
+	)
+
+	assert_almost_eq(
+		_controller.gamepad_deadzone,
+		SettingsSchema.MIN_GAMEPAD_DEADZONE,
+		0.001,
+		"CameraController clamps deadzone lower bound to 0.05."
+	)
+	assert_almost_eq(
+		fallback.gamepad_deadzone,
+		SettingsSchema.MIN_GAMEPAD_DEADZONE,
+		0.001,
+		"FallbackPlayer clamps deadzone lower bound to 0.05."
+	)
+	assert_almost_eq(
+		drone.gamepad_deadzone,
+		SettingsSchema.MIN_GAMEPAD_DEADZONE,
+		0.001,
+		"PlayerDrone clamps deadzone lower bound to 0.05."
+	)
+
+	# Verify sensitivity scaling at full deflection on all three controllers.
+	_controller.gamepad_look_sensitivity = CameraController.GAMEPAD_LOOK_SPEED_DEG
+	_body.rotation = Vector3.ZERO
+	_controller.handle_stick_input(Vector2(1.0, 0.0), 0.1, false, false, 0.0)
+	assert_almost_eq(
+		_body.rotation.y,
+		-deg_to_rad(CameraController.GAMEPAD_LOOK_SPEED_DEG * 1.5 * 0.1),
+		0.005,
+		"CameraController must scale 150 deg/s by sensitivity multiplier."
+	)
+
+	fallback.rotation = Vector3.ZERO
+	fallback.apply_stick_look(Vector2(1.0, 0.0), 0.1)
+	assert_almost_eq(
+		fallback.rotation.y,
+		-(2.5 * 1.5 * 0.1),
+		0.005,
+		"FallbackPlayer must scale 2.5 rad/s by sensitivity multiplier."
+	)
+
+	drone.rotation = Vector3.ZERO
+	drone.apply_stick_look(Vector2(1.0, 0.0), 0.1)
+	assert_almost_eq(
+		drone.rotation.y,
+		-(2.5 * 1.5 * 0.1),
+		0.005,
+		"PlayerDrone must scale 2.5 rad/s by sensitivity multiplier."
+	)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_SENSITIVITY, saved_sens
+	)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, SettingsSchema.KEY_GAMEPAD_DEADZONE, saved_dz
+	)
