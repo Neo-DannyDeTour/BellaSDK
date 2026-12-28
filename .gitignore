@@ -115,3 +115,8 @@ assets/.bellasdk_stub_state.json
 # Legacy local tool state
 .asset_manager/
 .hammerforge/
+
+# Local World Partition bake outputs (regenerate via tools/world_partition_baker.gd)
+levels/partitioned/
+levels/testbed_partitioned.tscn
+levels/testbed_partitioned.tscn.uid

@@ -134,7 +134,7 @@ func _ready() -> void:
 
 ## Returns true when the optional full production asset archive is installed.
 func _has_full_production_assets() -> bool:
-	return DevTestbedLoader.has_full_production_assets()
+	return AssetAvailability.has_full_production_assets()
 
 
 ## Returns chapters eligible for display, composing dev_only and production-asset gates.
@@ -244,17 +244,14 @@ func _on_play_pressed() -> void:
 	if is_instance_valid(parent) and parent.has_method(&"prepare_for_level_transition"):
 		await parent.call(&"prepare_for_level_transition")
 
-	var loading_scene: PackedScene = ResourceLoader.load(LOADING_SCREEN_SCENE_PATH) as PackedScene
-	var raw_loader: Node = loading_scene.instantiate() if is_instance_valid(loading_scene) else null
-	if raw_loader is LoadingScreen:
-		var loader: LoadingScreen = raw_loader as LoadingScreen
-		loader.level_scene_path = selected_chapter.scene_path
-		loader.transition_failed.connect(_on_loading_transition_failed)
-		get_tree().root.add_child(loader)
+	if is_instance_valid(FastLevelLoader):
+		if not FastLevelLoader.load_failed.is_connected(_on_loading_transition_failed):
+			FastLevelLoader.load_failed.connect(_on_loading_transition_failed, CONNECT_ONE_SHOT)
+		FastLevelLoader.load_scene_fast(
+			selected_chapter.scene_path, selected_chapter.spawn_anchor_id
+		)
 	else:
-		print("ChapterScreen: Failed to cast scene to LoadingScreen; freeing instance.")
-		if is_instance_valid(raw_loader):
-			raw_loader.queue_free()
+		print("ChapterScreen: FastLevelLoader unavailable; restoring menu controls.")
 		_reset_transition_state()
 
 

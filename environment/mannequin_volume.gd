@@ -141,6 +141,11 @@ var _capsule_height: float = 1.64
 var _standing_reach: float = 2.1
 
 
+## Returns the cached standing eye level height in meters.
+func get_standing_height() -> float:
+	return _standing_height
+
+
 ## Initializes reference tool and queues regeneration if in editor or enabled in-game.
 func _ready() -> void:
 	print("Initializing Reference Volume Tool...")
