@@ -144,7 +144,7 @@ func _wire_grid_focus_neighbors(buttons: Array[Button], columns: int) -> void:
 	var rows: int = int(ceil(float(count) / float(columns)))
 	for idx: int in range(count):
 		var btn: Button = buttons[idx]
-		var row: int = idx / columns
+		var row: int = floori(float(idx) / float(columns))
 		var col: int = idx % columns
 
 		var left_col: int = (col - 1 + columns) % columns

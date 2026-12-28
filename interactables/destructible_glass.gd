@@ -119,22 +119,22 @@ var _mesh_rebuild_count: int = 0
 var _convex_hull_cook_count: int = 0
 
 ## Quad mesh instance rendering the intact transparent/armored glass shader.
-@onready var _glass_quad: MeshInstance3D = $Quad as MeshInstance3D
+@onready var _glass_quad: MeshInstance3D = $Quad
 
 ## Static physics body owning intact and per-shard collision shapes.
-@onready var _glass_body: StaticBody3D = $GlassBody as StaticBody3D
+@onready var _glass_body: StaticBody3D = $GlassBody
 
 ## Box collider shape on the intact static glass body.
-@onready var _collision_shape: CollisionShape3D = $GlassBody/CollisionShape3D as CollisionShape3D
+@onready var _collision_shape: CollisionShape3D = $GlassBody/CollisionShape3D
 
 ## Area3D detecting fast-moving physics bodies or dashing players.
-@onready var _impact_area: Area3D = $ImpactArea as Area3D
+@onready var _impact_area: Area3D = $ImpactArea
 
 ## Box collider shape on [member _impact_area].
-@onready var _impact_shape: CollisionShape3D = $ImpactArea/CollisionShape3D as CollisionShape3D
+@onready var _impact_shape: CollisionShape3D = $ImpactArea/CollisionShape3D
 
 ## One-shot GPU particle emitter for glass shatter debris.
-@onready var _shard_particles: GPUParticles3D = $ShardParticles as GPUParticles3D
+@onready var _shard_particles: GPUParticles3D = $ShardParticles
 
 
 ## Validates child nodes, initializes health/uniforms, and disables per-frame processing.
