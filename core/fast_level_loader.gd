@@ -425,11 +425,10 @@ func _perform_atomic_swap(packed: PackedScene) -> void:
 			old_node.queue_free()
 
 	var graphics_mgr: Node = get_node_or_null("/root/GraphicsManager")
-	if is_instance_valid(graphics_mgr):
-		if graphics_mgr.has_method(&"set_diorama_mode"):
-			graphics_mgr.call(&"set_diorama_mode", false)
-		if graphics_mgr.has_method(&"commit_gameplay_pipeline"):
-			Callable(graphics_mgr, &"commit_gameplay_pipeline").call_deferred()
+	if is_instance_valid(graphics_mgr) and graphics_mgr.has_method(&"set_diorama_mode"):
+		graphics_mgr.call(&"set_diorama_mode", false)
+	if is_instance_valid(GraphicsManager):
+		GraphicsManager.commit_gameplay_pipeline.call_deferred()
 
 	var partition_mgr: WorldPartitionManager = _find_partition_manager(new_scene)
 	if is_instance_valid(partition_mgr):
