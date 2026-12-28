@@ -131,8 +131,8 @@ func _input(event: InputEvent) -> void:
 	if not is_possessed:
 		return
 
-	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
-		print("PlayerDrone: Player pressed ui_cancel. Triggering exit.")
+	if event.is_action_pressed(&"exit") and not event.is_echo():
+		print("PlayerDrone: Player pressed exit. Triggering exit.")
 		exit_drone()
 		get_viewport().set_input_as_handled()
 		return

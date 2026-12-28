@@ -149,34 +149,113 @@ func test_noclip_sprint_velocity_scaling() -> void:
 	Input.action_release(&"forward")
 
 
-func test_ui_cancel_blocked_when_player_is_dead() -> void:
-	print("TestSystemMenuController: test_ui_cancel_blocked_when_player_is_dead() running.")
+func test_exit_blocked_when_player_is_dead() -> void:
+	print("TestSystemMenuController: test_exit_blocked_when_player_is_dead() running.")
 	var player: Player = Player.new()
 	player.is_dead = true
 	autofree(player)
 	controller.set("player_body", player)
 
-	var cancel_event: InputEventAction = InputEventAction.new()
-	cancel_event.action = &"ui_cancel"
-	cancel_event.pressed = true
+	var exit_event: InputEventAction = InputEventAction.new()
+	exit_event.action = &"exit"
+	exit_event.pressed = true
 
-	controller.call("_unhandled_input", cancel_event)
+	controller.call("_unhandled_input", exit_event)
 	assert_false(
-		bool(controller.get("is_paused")),
-		"ui_cancel must not open pause menu while player is dead."
+		bool(controller.get("is_paused")), "exit must not open pause menu while player is dead."
 	)
 	assert_false(get_tree().paused, "Scene tree must remain unpaused while player is dead.")
 
 	player.is_dead = false
-	controller.call("_unhandled_input", cancel_event)
+	controller.call("_unhandled_input", exit_event)
 	assert_true(
-		bool(controller.get("is_paused")), "ui_cancel must open pause menu when player is alive."
+		bool(controller.get("is_paused")), "exit must open pause menu when player is alive."
 	)
 	assert_true(get_tree().paused, "Scene tree must pause when player is alive.")
 
+	controller.call("_unhandled_input", exit_event)
+	assert_false(
+		bool(controller.get("is_paused")), "Second exit must resume gameplay when player is alive."
+	)
+	assert_false(get_tree().paused, "Scene tree must unpause on second exit.")
+
+
+func test_gamepad_b_crouch_does_not_open_pause_and_start_toggles_pause() -> void:
+	var joy_b: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_b.button_index = JOY_BUTTON_B
+	joy_b.pressed = true
+
+	controller.call("_unhandled_input", joy_b)
+	assert_false(
+		bool(controller.get("is_paused")),
+		"Gamepad B crouch press must not open pause menu during ground movement."
+	)
+	assert_false(get_tree().paused, "Scene tree must stay unpaused on Gamepad B.")
+
+	var cancel_event: InputEventAction = InputEventAction.new()
+	cancel_event.action = &"ui_cancel"
+	cancel_event.pressed = true
 	controller.call("_unhandled_input", cancel_event)
 	assert_false(
 		bool(controller.get("is_paused")),
-		"Second ui_cancel must resume gameplay when player is alive."
+		"ui_cancel action must not open pause menu during gameplay."
 	)
-	assert_false(get_tree().paused, "Scene tree must unpause on second ui_cancel.")
+
+	controller.set("is_debug_allowed", true)
+	controller.call("toggle_noclip")
+	controller.call("_unhandled_input", joy_b)
+	assert_false(
+		bool(controller.get("is_paused")),
+		"Gamepad B descent press must not open pause menu during noclip flight."
+	)
+
+	var joy_start: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_start.button_index = JOY_BUTTON_START
+	joy_start.pressed = true
+	controller.call("_unhandled_input", joy_start)
+	assert_true(
+		bool(controller.get("is_paused")),
+		"Gamepad Start (exit) must open pause menu during gameplay."
+	)
+	assert_true(get_tree().paused, "Scene tree must pause on Gamepad Start.")
+
+	controller.call("_unhandled_input", joy_start)
+	assert_false(bool(controller.get("is_paused")), "Second Gamepad Start must resume gameplay.")
+	assert_false(get_tree().paused, "Scene tree must unpause on second Gamepad Start.")
+
+
+func test_remapped_exit_action_controls_pause() -> void:
+	var saved_exit_events: Array[InputEvent] = InputMap.action_get_events(&"exit").duplicate()
+	InputMap.action_erase_events(&"exit")
+	var custom_key: InputEventKey = InputEventKey.new()
+	custom_key.physical_keycode = KEY_P
+	custom_key.keycode = KEY_P
+	InputMap.action_add_event(&"exit", custom_key)
+
+	var esc_event: InputEventKey = InputEventKey.new()
+	esc_event.physical_keycode = KEY_ESCAPE
+	esc_event.keycode = KEY_ESCAPE
+	esc_event.pressed = true
+	controller.call("_unhandled_input", esc_event)
+	assert_false(
+		bool(controller.get("is_paused")),
+		"Unbound Escape must not pause after exit is remapped to another key."
+	)
+
+	var custom_press: InputEventKey = InputEventKey.new()
+	custom_press.physical_keycode = KEY_P
+	custom_press.keycode = KEY_P
+	custom_press.pressed = true
+	controller.call("_unhandled_input", custom_press)
+	assert_true(bool(controller.get("is_paused")), "Custom remapped exit key must open pause menu.")
+	assert_true(get_tree().paused, "Scene tree must pause on custom remapped exit key.")
+
+	controller.call("_unhandled_input", custom_press)
+	assert_false(
+		bool(controller.get("is_paused")), "Second custom remapped exit key must resume gameplay."
+	)
+	assert_false(get_tree().paused, "Scene tree must unpause on second custom exit key.")
+
+	InputMap.action_erase_events(&"exit")
+	for ev: InputEvent in saved_exit_events:
+		InputMap.action_add_event(&"exit", ev)

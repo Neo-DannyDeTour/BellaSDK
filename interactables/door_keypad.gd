@@ -147,7 +147,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if active_player == null or not is_instance_valid(current_ui):
 		return
 
-	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+	if (
+		(event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"exit"))
+		and not event.is_echo()
+	):
 		_exit_terminal()
 		get_viewport().set_input_as_handled()
 		return

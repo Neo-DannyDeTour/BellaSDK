@@ -304,8 +304,11 @@ func _input(event: InputEvent) -> void:
 	if not is_controlling:
 		return
 
-	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
-		print("CCTV: Player pressed ui_cancel to disconnect.")
+	if (
+		(event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"exit"))
+		and not event.is_echo()
+	):
+		print("CCTV: Player pressed cancel/exit to disconnect.")
 		_stop_controlling()
 		get_viewport().set_input_as_handled()
 		return
