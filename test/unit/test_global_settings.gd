@@ -12,6 +12,7 @@ const TEST_POLLUTANT_FLOAT_KEY: String = "test_pollutant_float"
 const TEST_POLLUTANT_ARRAY_KEY: String = "test_pollutant_array"
 
 ## Preloaded scripts under test.
+const GLOBAL_SETTINGS_SCRIPT = preload("res://core/global_settings.gd")
 const HIGH_CONTRAST_SCRIPT: GDScript = preload("res://ui/HighContrastManager.gd")
 const VISION_ASSIST_SCRIPT: GDScript = preload("res://ui/VisionAssistManager.gd")
 
@@ -54,8 +55,7 @@ func before_each() -> void:
 				_saved_mono_enabled = AudioServer.is_bus_effect_enabled(master_idx, i)
 				break
 
-	var script: GDScript = load("res://core/global_settings.gd") as GDScript
-	var raw_instance: Object = script.new()
+	var raw_instance: Object = GLOBAL_SETTINGS_SCRIPT.new()
 	if raw_instance is Node:
 		settings = raw_instance
 		settings.set("config", ConfigFile.new())
@@ -640,7 +640,9 @@ func test_extended_camera_syncs_vision_assist_state_on_ready() -> void:
 ## Verifies parse_display_cli_overrides handles --safe-display and -safe flags.
 func test_parse_display_cli_overrides_safe_mode() -> void:
 	for flag: String in ["--safe-display", "-safe"]:
-		var raw: Variant = GlobalSettings.parse_display_cli_overrides(PackedStringArray([flag]))
+		var raw: Variant = GLOBAL_SETTINGS_SCRIPT.parse_display_cli_overrides(
+			PackedStringArray([flag])
+		)
 		assert_true(raw is Dictionary, "Parsed overrides must be a Dictionary.")
 		var parsed: Dictionary = raw as Dictionary
 		assert_eq(
@@ -658,7 +660,7 @@ func test_parse_display_cli_overrides_safe_mode() -> void:
 
 ## Verifies parse_display_cli_overrides handles --windowed, dimensions, --ui-scale, and clamping.
 func test_parse_display_cli_overrides_custom_flags() -> void:
-	var parsed: Dictionary = GlobalSettings.parse_display_cli_overrides(
+	var parsed: Dictionary = GLOBAL_SETTINGS_SCRIPT.parse_display_cli_overrides(
 		PackedStringArray(["--windowed", "-w", "1600", "--height=900", "--ui-scale=3.2"])
 	)
 	assert_eq(
@@ -672,7 +674,7 @@ func test_parse_display_cli_overrides_custom_flags() -> void:
 		float(parsed.get("ui_scale", 0.0)), 2.5, 0.001, "--ui-scale must clamp values above 2.5."
 	)
 
-	var invalid: Dictionary = GlobalSettings.parse_display_cli_overrides(
+	var invalid: Dictionary = GLOBAL_SETTINGS_SCRIPT.parse_display_cli_overrides(
 		PackedStringArray(["-windowed", "--width", "-10", "-h", "abc", "--ui-scale", "0.1"])
 	)
 	assert_eq(

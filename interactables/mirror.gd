@@ -63,20 +63,19 @@ var _max_dist_sq: float = 225.0
 var _viewport: Viewport = null
 
 ## Quad mesh instance displaying the planar reflection shader.
-@onready var _mirror_quad: MeshInstance3D = $Quad as MeshInstance3D
+@onready var _mirror_quad: MeshInstance3D = $Quad
 
 ## Reflection [SubViewport] rendering the off-axis camera view.
-@onready var _sub_viewport: SubViewport = $MirrorSubViewport as SubViewport
+@onready var _sub_viewport: SubViewport = $MirrorSubViewport
 
 ## Off-axis frustum [Camera3D] inside the reflection [SubViewport].
-@onready var _mirror_camera: Camera3D = $MirrorSubViewport/Camera3D as Camera3D
+@onready var _mirror_camera: Camera3D = $MirrorSubViewport/Camera3D
 
 ## Screen visibility notifier gating [_process] and [SubViewport] updates.
-@onready
-var _notifier: VisibleOnScreenNotifier3D = $MirrorVisibilityNotifier as VisibleOnScreenNotifier3D
+@onready var _notifier: VisibleOnScreenNotifier3D = $MirrorVisibilityNotifier
 
 ## Box collider shape on the static mirror body.
-@onready var _collision_shape: CollisionShape3D = $MirrorBody/CollisionShape3D as CollisionShape3D
+@onready var _collision_shape: CollisionShape3D = $MirrorBody/CollisionShape3D
 
 
 ## Validates child nodes, caches root [Viewport], configures [SubViewport], and gates [_process].

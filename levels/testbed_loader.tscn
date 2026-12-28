@@ -1,9 +1,0 @@
-[gd_scene format=3 uid="uid://ctplsgipirsn1"]
-
-[ext_resource type="Script" uid="uid://b6gft5yo25iku" path="res://levels/testbed_loader.gd" id="1_vjvmr"]
-
-[node name="TestbedLoader" type="Node" unique_id=666233700]
-script = ExtResource("1_vjvmr")
-testbed_path = "uid://b11gn1s05ro08"
-fallback_scene_path = "res://levels/sdk_starter.tscn"
-bypass_loading_screen = false
