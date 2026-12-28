@@ -1069,26 +1069,26 @@ func _create_tab_pending_indicator(tab_btn: Button) -> Panel:
 ## Returns true when [member video_panel] currently holds staged display edits.
 func _has_video_staged_display_changes() -> bool:
 	return (
-		is_instance_valid(video_panel)
-		and video_panel.has_method(&"has_staged_display_changes")
-		and bool(video_panel.call(&"has_staged_display_changes"))
+		is_instance_valid(_video_panel)
+		and _video_panel.has_method(&"has_staged_display_changes")
+		and bool(_video_panel.call(&"has_staged_display_changes"))
 	)
 
 
 ## Returns true when [member accessibility_panel] currently holds staged display edits.
 func _has_accessibility_staged_display_changes() -> bool:
 	return (
-		is_instance_valid(accessibility_panel)
-		and accessibility_panel.has_method(&"has_staged_display_changes")
-		and bool(accessibility_panel.call(&"has_staged_display_changes"))
+		is_instance_valid(_accessibility_panel)
+		and _accessibility_panel.has_method(&"has_staged_display_changes")
+		and bool(_accessibility_panel.call(&"has_staged_display_changes"))
 	)
 
 
 ## Returns true if the pending-edit indicator for [param panel]'s category tab is currently visible.
 func is_tab_pending_indicator_visible(panel: Control) -> bool:
-	if panel == video_panel:
+	if panel == _video_panel:
 		return is_instance_valid(_video_pending_indicator) and _video_pending_indicator.visible
-	if panel == accessibility_panel:
+	if panel == _accessibility_panel:
 		return (
 			is_instance_valid(_accessibility_pending_indicator)
 			and _accessibility_pending_indicator.visible

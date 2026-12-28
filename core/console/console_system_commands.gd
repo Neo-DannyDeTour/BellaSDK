@@ -554,7 +554,7 @@ func _cmd_pause(_args: PackedStringArray) -> void:
 ## Saves gameplay state directly to quicksave slot without blocking viewport capture.
 func _cmd_quicksave(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quicksave.")
-	if SaveManager.has_method(&"has_dead_player") and bool(SaveManager.call(&"has_dead_player")):
+	if SaveManager.has_dead_player():
 		SaveManager.quicksave(false)
 		context.write("Cannot quicksave while the player is dead.", "red")
 		return
