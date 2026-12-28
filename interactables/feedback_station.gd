@@ -50,6 +50,7 @@ func _on_interacted(_character: CharacterBody3D) -> void:
 		)
 		print(error_msg)
 		# Node path, not autoload identifier: identifier resolves on loader threads -> errors.
+		# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 		var console: Node = get_node_or_null(^"/root/InGameConsole")
 		if is_instance_valid(console):
 			console.call(&"log_error", error_msg)

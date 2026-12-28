@@ -301,9 +301,8 @@ func _play_throw_audio() -> void:
 	var spawn_pos: Vector3 = (
 		muzzle_point.global_position if is_instance_valid(muzzle_point) else global_position
 	)
-	var audio_mgr: Node = get_node_or_null("/root/AudioManager")
-	if is_instance_valid(audio_mgr) and audio_mgr.has_method("play_sfx_3d_throttled"):
-		audio_mgr.call("play_sfx_3d_throttled", throw_audio.stream, spawn_pos, throw_audio.bus)
+	if is_instance_valid(AudioManager):
+		AudioManager.play_sfx_3d_throttled(throw_audio.stream, spawn_pos, throw_audio.bus)
 	else:
 		throw_audio.play()
 

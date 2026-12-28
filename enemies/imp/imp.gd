@@ -38,6 +38,12 @@ const HEX_SHIELD_SCENE: PackedScene = preload("res://enemies/hex_shield_sphere.t
 ## Preloaded [ImpHomingOrb] scene spawned by the Demon's Souls orb attack.
 const HOMING_ORB_SCENE: PackedScene = preload("res://enemies/imp/imp_homing_orb.tscn")
 
+## Optional telegraph charge VFX scene path resolved at runtime.
+const CHARGE_VFX_SCENE_PATH: String = "res://vfx/imp/imp_charge_vfx.tscn"
+
+## Optional explosion VFX scene path resolved at runtime.
+const EXPLOSION_VFX_SCENE_PATH: String = "res://vfx/imp/imp_explosion_vfx.tscn"
+
 ## Optional impact hurt grunt SFX path.
 const SFX_GRUNT_PATH: String = "res://assets/sounds/imp/imp_grunt_hurt.wav"
 
@@ -205,8 +211,8 @@ const FLICKER_CHOICES: Array[int] = [
 ## Base interval in seconds between periodic maniacal imp laughs.
 @export var laugh_base_interval: float = 7.5
 
-## VFX scene spawned during telegraph charging.
-@export var charge_vfx_scene: PackedScene = preload("res://vfx/imp/imp_charge_vfx.tscn")
+## VFX scene spawned during telegraph charging (falls back to [constant CHARGE_VFX_SCENE_PATH]).
+@export var charge_vfx_scene: PackedScene = null
 
 ## VFX scene spawned for direct line lightning.
 @export var lightning_line_vfx_scene: PackedScene = preload("res://vfx/imp/imp_lightning_line.tscn")
@@ -215,8 +221,8 @@ const FLICKER_CHOICES: Array[int] = [
 @export
 var lightning_circle_vfx_scene: PackedScene = preload("res://vfx/imp/imp_lightning_circle.tscn")
 
-## VFX scene spawned on explosion / slam / water dive-bomb.
-@export var explosion_vfx_scene: PackedScene = preload("res://vfx/imp/imp_explosion_vfx.tscn")
+## VFX scene spawned on explosion / slam / water dive-bomb (optional override).
+@export var explosion_vfx_scene: PackedScene = null
 
 ## Homing orb projectile scene spawned by [method start_homing_orbs_attack].
 @export var homing_orb_scene: PackedScene = HOMING_ORB_SCENE
@@ -1251,9 +1257,14 @@ func _ensure_cached_charge_vfx() -> void:
 			add_child(_cached_charge_vfx)
 		_cached_charge_vfx.position = Vector3(0.0, 0.65, 0.0)
 		return
-	if charge_vfx_scene == null:
+	var scene: PackedScene = (
+		charge_vfx_scene
+		if charge_vfx_scene != null
+		else AssetResolver.get_scene(CHARGE_VFX_SCENE_PATH, &"enemy_vfx")
+	)
+	if scene == null:
 		return
-	var inst: Node = charge_vfx_scene.instantiate()
+	var inst: Node = scene.instantiate()
 	if not inst is Node3D:
 		if is_instance_valid(inst):
 			inst.queue_free()
@@ -1313,9 +1324,14 @@ func _init_attack_pools() -> void:
 			orb.deactivate_for_pool()
 			_orb_pool.append(orb)
 
-	if explosion_vfx_scene != null:
+	var exp_scene: PackedScene = (
+		explosion_vfx_scene
+		if explosion_vfx_scene != null
+		else AssetResolver.get_scene(EXPLOSION_VFX_SCENE_PATH, &"enemy_vfx")
+	)
+	if exp_scene != null:
 		for _i: int in range(EXPLOSION_VFX_POOL_SIZE):
-			var exp_node: Node = explosion_vfx_scene.instantiate()
+			var exp_node: Node = exp_scene.instantiate()
 			if not exp_node is ImpExplosionVFX:
 				if is_instance_valid(exp_node):
 					exp_node.queue_free()

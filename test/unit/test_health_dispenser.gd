@@ -138,8 +138,8 @@ func test_tentacle_mesh_reuses_two_surfaces_in_place() -> void:
 	assert_eq(conduit_mesh.get_surface_count(), 2, "Tentacle mesh must start with 2 surfaces.")
 	assert_eq(
 		conduit_mesh.surface_get_material(0),
-		HealthDispenser.OCTOPUS_MAT,
-		"Surface 0 must use OCTOPUS_MAT."
+		HealthDispenser.get_octopus_material(),
+		"Surface 0 must use resolved octopus material."
 	)
 	assert_eq(
 		conduit_mesh.surface_get_material(1),
@@ -198,7 +198,7 @@ func test_tentacle_mesh_reuses_two_surfaces_in_place() -> void:
 	)
 	assert_eq(
 		conduit_mesh.surface_get_material(0),
-		HealthDispenser.OCTOPUS_MAT,
+		HealthDispenser.get_octopus_material(),
 		"Surface 0 material must remain assigned across in-place updates."
 	)
 	assert_eq(

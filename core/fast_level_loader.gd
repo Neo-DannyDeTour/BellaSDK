@@ -424,10 +424,8 @@ func _perform_atomic_swap(packed: PackedScene) -> void:
 		if is_instance_valid(old_node) and old_node != new_scene:
 			old_node.queue_free()
 
-	var graphics_mgr: Node = get_node_or_null("/root/GraphicsManager")
-	if is_instance_valid(graphics_mgr) and graphics_mgr.has_method(&"set_diorama_mode"):
-		graphics_mgr.call(&"set_diorama_mode", false)
 	if is_instance_valid(GraphicsManager):
+		GraphicsManager.set_diorama_mode(false)
 		GraphicsManager.commit_gameplay_pipeline.call_deferred()
 
 	var partition_mgr: WorldPartitionManager = _find_partition_manager(new_scene)
@@ -504,17 +502,10 @@ func _find_partition_manager(scene_root: Node) -> WorldPartitionManager:
 	return null
 
 
-## Clears transient VFX pools during fast in-place soft reset when those autoloads exist.
+## Clears transient VFX pools during fast in-place soft reset.
 func _clear_transient_vfx_pools() -> void:
-	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"clear_all"):
-		smoke_mgr.call(&"clear_all")
-	var blood_mgr: Node = get_node_or_null("/root/BloodManager")
-	if is_instance_valid(blood_mgr) and blood_mgr.has_method(&"clear_all"):
-		blood_mgr.call(&"clear_all")
-	var debris_mgr: Node = get_node_or_null("/root/DebrisBudget")
-	if is_instance_valid(debris_mgr) and debris_mgr.has_method(&"clear_all"):
-		debris_mgr.call(&"clear_all")
+	SmokeManager.clear_all()
+	DebrisBudget.clear_all()
 
 
 ## Resets player transform, velocity, and health during in-place soft reset.

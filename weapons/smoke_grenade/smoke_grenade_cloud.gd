@@ -185,9 +185,8 @@ func _ready() -> void:
 	_shader_mat.set_shader_parameter(PARAM_ACTIVE_RAYS, 0)
 	_shader_mat.set_shader_parameter(PARAM_NOISE_LUT, get_shared_noise_lut())
 
-	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"register_cloud"):
-		smoke_mgr.call(&"register_cloud", self)
+	if is_instance_valid(SmokeManager):
+		SmokeManager.register_cloud(self)
 
 	_start_lifecycle()
 	print("[SmokeGrenadeCloud] Volumetric plume spawned at: ", _detonation_origin)
@@ -201,9 +200,8 @@ func _exit_tree() -> void:
 		if _notifier.screen_exited.is_connected(_on_screen_exited):
 			_notifier.screen_exited.disconnect(_on_screen_exited)
 
-	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"unregister_cloud"):
-		smoke_mgr.call(&"unregister_cloud", self)
+	if is_instance_valid(SmokeManager):
+		SmokeManager.unregister_cloud(self)
 
 	Utilities.safe_kill_tween(_lifecycle_tween)
 

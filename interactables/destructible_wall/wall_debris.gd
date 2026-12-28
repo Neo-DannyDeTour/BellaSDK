@@ -17,9 +17,6 @@ const SAFETY_LIFETIME_SEC: float = 25.0
 ## Duration in seconds for the scale-to-zero shrink despawn animation.
 const DESPAWN_SHRINK_DURATION: float = 0.45
 
-## Pre-allocated method name for registering split debris with [DebrisBudget].
-const METHOD_REGISTER_DEBRIS: StringName = &"register_debris"
-
 ## Pre-allocated property path used by [Tween] when shrinking child meshes.
 const PROP_SCALE: NodePath = ^"scale"
 
@@ -231,7 +228,6 @@ func _split_into_chunks() -> void:
 	var clean_basis: Basis = origin_xform.basis.orthonormalized()
 	var base_vel: Vector3 = linear_velocity
 	var base_ang_vel: Vector3 = angular_velocity
-	var budget: Node = get_node_or_null("/root/DebrisBudget")
 	var parent_3d: Node3D = parent_node as Node3D
 
 	# Free the parent island slot first so child registrations do not count it against budget.
@@ -278,8 +274,8 @@ func _split_into_chunks() -> void:
 			+ Vector3(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
 		)
 
-		if is_instance_valid(budget) and budget.has_method(METHOD_REGISTER_DEBRIS):
-			budget.call(METHOD_REGISTER_DEBRIS, piece)
+		if is_instance_valid(DebrisBudget):
+			DebrisBudget.register_debris(piece)
 		spawned_count += 1
 
 	print("WallDebris: Split island into ", spawned_count, " single chunks.")
