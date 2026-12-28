@@ -12,6 +12,12 @@ signal grid_step_changed(step: float)
 ## Emitted when the user toggles Godot translate snap synchronization.
 signal sync_snap_toggled(enabled: bool)
 
+## Emitted when the user clicks Reset Plane in the dock toolbar.
+signal reset_work_plane_requested
+
+## Emitted when the user clicks Cancel in the contextual Pick Work Plane bar.
+signal cancel_work_plane_pick_requested
+
 ## Emitted when the user toggles surface-normal alignment during prefab placement.
 signal align_normal_toggled(enabled: bool)
 
@@ -123,6 +129,12 @@ const VISIBLE_OVERSCAN_ROWS: int = 2
 ## Estimated vertical chrome (text label + margins) added to icon height when estimating row height.
 const CELL_LABEL_HEIGHT_PAD: int = 28
 
+## Subtle tint for the Work Plane badge when aligned to the default World Grid.
+const WORK_PLANE_WORLD_MODULATE: Color = Color(0.72, 0.72, 0.72, 1.0)
+
+## Highlight tint for the Work Plane badge when aligned to a shifted/angled face.
+const WORK_PLANE_SHIFTED_MODULATE: Color = Color(0.45, 0.85, 1.0, 1.0)
+
 var _toolbar: HFlowContainer = null
 var _root_option: OptionButton = null
 var _type_option: OptionButton = null
@@ -132,6 +144,8 @@ var _grid_dec_btn: Button = null
 var _grid_option: OptionButton = null
 var _grid_inc_btn: Button = null
 var _sync_snap_check: CheckBox = null
+var _work_plane_badge: Label = null
+var _reset_work_plane_btn: Button = null
 var _active_material_picker: EditorResourcePicker = null
 var _texture_lock_check: CheckBox = null
 var _show_tool_faces_check: CheckBox = null
@@ -175,6 +189,9 @@ var _quick_thicken_btn: Button = null
 var _delete_backfaces_check: CheckBox = null
 var _merge_opts_box: HBoxContainer = null
 var _merge_brushes_btn: Button = null
+var _work_plane_opts_box: HBoxContainer = null
+var _work_plane_hint_lbl: Label = null
+var _cancel_work_plane_btn: Button = null
 
 var _save_dialog: ConfirmationDialog = null
 var _save_name_edit: LineEdit = null
@@ -186,6 +203,7 @@ var _current_entries: Array[Dictionary] = []
 var _preview_cache: Dictionary[String, Texture2D] = {}
 var _thumb_renderer: MolotokThumbnailRenderer = null
 var _current_grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
+var _active_work_plane: Transform3D = Transform3D.IDENTITY
 var _four_view_checked: bool = false
 var _active_brush_mode: int = 0
 var _catalog_loaded: bool = false
@@ -210,6 +228,7 @@ func _ready() -> void:
 	_build_contextual_tool_bar()
 	_build_asset_list()
 	set_grid_step_ui(_current_grid_step)
+	set_work_plane_ui(_active_work_plane)
 	set_four_view_checked(_four_view_checked)
 	set_active_material_ui(_active_material)
 	set_texture_lock_ui(_texture_lock_checked)
@@ -248,6 +267,26 @@ func set_grid_step_ui(step: float) -> void:
 	_grid_option.select(best_idx)
 
 
+## Syncs the persistent Work Plane badge and Reset Plane button to [param work_plane].
+func set_work_plane_ui(work_plane: Transform3D) -> void:
+	_active_work_plane = work_plane
+	var is_world: bool = MolotokGridMath.is_identity_work_plane(work_plane)
+	if is_instance_valid(_work_plane_badge):
+		if is_world:
+			_work_plane_badge.text = "Plane: World"
+			_work_plane_badge.modulate = WORK_PLANE_WORLD_MODULATE
+			_work_plane_badge.tooltip_text = "Active Work Plane: World Grid"
+		else:
+			var n: Vector3 = work_plane.basis.y.normalized()
+			_work_plane_badge.text = "Plane: Shifted"
+			_work_plane_badge.modulate = WORK_PLANE_SHIFTED_MODULATE
+			_work_plane_badge.tooltip_text = (
+				"Active Work Plane: Shifted (normal %.2f, %.2f, %.2f)" % [n.x, n.y, n.z]
+			)
+	if is_instance_valid(_reset_work_plane_btn):
+		_reset_work_plane_btn.disabled = is_world
+
+
 ## Syncs the 4-viewport checkbox state to [param checked] without emitting toggled.
 func set_four_view_checked(checked: bool) -> void:
 	_four_view_checked = checked
@@ -265,6 +304,7 @@ func set_brush_mode_ui(mode: int) -> void:
 	var show_edge: bool = mode == int(MolotokBrushTool.ToolMode.EDGE)
 	var show_face: bool = mode == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL)
 	var show_merge: bool = show_select or show_vertex or show_edge or show_face
+	var show_pick_plane: bool = mode == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
 
 	if is_instance_valid(_clip_opts_box):
 		_clip_opts_box.visible = show_clip
@@ -278,9 +318,17 @@ func set_brush_mode_ui(mode: int) -> void:
 		_face_opts_box.visible = show_face
 	if is_instance_valid(_merge_opts_box):
 		_merge_opts_box.visible = show_merge
+	if is_instance_valid(_work_plane_opts_box):
+		_work_plane_opts_box.visible = show_pick_plane
 	if is_instance_valid(_tool_options_bar):
 		_tool_options_bar.visible = (
-			show_clip or show_arc or show_vertex or show_edge or show_face or show_merge
+			show_clip
+			or show_arc
+			or show_vertex
+			or show_edge
+			or show_face
+			or show_merge
+			or show_pick_plane
 		)
 
 
@@ -365,6 +413,10 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 	if is_instance_valid(_drop_to_floor_btn):
 		_drop_to_floor_btn.tooltip_text = (
 			"Drop selected nodes to floor below (%s)" % shortcuts.format_shortcut(&"drop_to_floor")
+		)
+	if is_instance_valid(_reset_work_plane_btn):
+		_reset_work_plane_btn.tooltip_text = (
+			"Reset Work Plane to World Grid (%s)" % shortcuts.format_shortcut(&"reset_work_plane")
 		)
 
 
@@ -600,6 +652,19 @@ func _build_toolbar() -> void:
 	_sync_snap_check.tooltip_text = "Sync Godot 3D translate snap"
 	_sync_snap_check.toggled.connect(_on_sync_snap_toggled)
 	_toolbar.add_child(_sync_snap_check)
+
+	_work_plane_badge = Label.new()
+	_work_plane_badge.text = "Plane: World"
+	_work_plane_badge.modulate = WORK_PLANE_WORLD_MODULATE
+	_work_plane_badge.tooltip_text = "Active Work Plane: World Grid"
+	_toolbar.add_child(_work_plane_badge)
+
+	_reset_work_plane_btn = Button.new()
+	_reset_work_plane_btn.text = "Reset Plane"
+	_reset_work_plane_btn.disabled = true
+	_reset_work_plane_btn.tooltip_text = "Reset Work Plane to World Grid (Shift+Alt+Q)"
+	_reset_work_plane_btn.pressed.connect(_on_reset_work_plane_pressed)
+	_toolbar.add_child(_reset_work_plane_btn)
 
 	var mat_lbl: Label = Label.new()
 	mat_lbl.text = "Mat:"
@@ -897,6 +962,20 @@ func _build_contextual_tool_bar() -> void:
 	_merge_brushes_btn.pressed.connect(_on_merge_brushes_pressed)
 	_merge_opts_box.add_child(_merge_brushes_btn)
 
+	_work_plane_opts_box = HBoxContainer.new()
+	_work_plane_opts_box.visible = false
+	container.add_child(_work_plane_opts_box)
+
+	_work_plane_hint_lbl = Label.new()
+	_work_plane_hint_lbl.text = ("Pick Work Plane: Click a face or press Enter (Esc/RMB to cancel)")
+	_work_plane_opts_box.add_child(_work_plane_hint_lbl)
+
+	_cancel_work_plane_btn = Button.new()
+	_cancel_work_plane_btn.text = "Cancel"
+	_cancel_work_plane_btn.tooltip_text = "Cancel Work Plane face picking (Esc)"
+	_cancel_work_plane_btn.pressed.connect(_on_cancel_work_plane_pressed)
+	_work_plane_opts_box.add_child(_cancel_work_plane_btn)
+
 
 ## Constructs the scrollable visual prefab grid with native drag-and-drop only (no click-to-arm).
 func _build_asset_list() -> void:
@@ -1169,6 +1248,14 @@ func _on_grid_option_selected(index: int) -> void:
 
 func _on_sync_snap_toggled(toggled_on: bool) -> void:
 	sync_snap_toggled.emit(toggled_on)
+
+
+func _on_reset_work_plane_pressed() -> void:
+	reset_work_plane_requested.emit()
+
+
+func _on_cancel_work_plane_pressed() -> void:
+	cancel_work_plane_pick_requested.emit()
 
 
 func _on_align_normal_toggled(toggled_on: bool) -> void:

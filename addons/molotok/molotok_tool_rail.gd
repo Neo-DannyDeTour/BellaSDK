@@ -9,6 +9,9 @@ signal tool_selected(mode: int)
 ## Emitted when the user clicks the Convert to Editable Brush button.
 signal convert_to_brush_requested
 
+## Emitted when the user clicks the Pick Work Plane button on the tool rail.
+signal pick_work_plane_requested
+
 ## Preloaded 20x20 monochrome icons for all rail tools.
 const ICON_SELECT: Texture2D = preload("res://addons/molotok/icons/select.svg")
 const ICON_VERTEX: Texture2D = preload("res://addons/molotok/icons/vertex.svg")
@@ -26,6 +29,7 @@ const ICON_SPHERE: Texture2D = preload("res://addons/molotok/icons/sphere.svg")
 const ICON_STAIRS: Texture2D = preload("res://addons/molotok/icons/stairs.svg")
 const ICON_PIPE: Texture2D = preload("res://addons/molotok/icons/pipe.svg")
 const ICON_CONVERT: Texture2D = preload("res://addons/molotok/icons/convert_brush.svg")
+const ICON_WORK_PLANE: Texture2D = preload("res://addons/molotok/icons/work_plane.svg")
 
 ## Width in pixels of each square icon button in the rail.
 const BUTTON_SIZE_PX: float = 34.0
@@ -235,6 +239,13 @@ func _populate_buttons() -> void:
 
 	_tool_vbox.add_child(HSeparator.new())
 
+	_add_tool_btn(
+		int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE),
+		ICON_WORK_PLANE,
+		"Pick Work Plane",
+		&"pick_work_plane",
+	)
+
 	_convert_btn = Button.new()
 	_convert_btn.icon = ICON_CONVERT
 	_convert_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -285,6 +296,10 @@ func _has_mesh_descendant(node: Node) -> bool:
 
 
 func _on_tool_btn_toggled(toggled_on: bool, mode: int) -> void:
+	if mode == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE):
+		set_active_mode(mode if toggled_on else int(MolotokBrushTool.ToolMode.NONE))
+		pick_work_plane_requested.emit()
+		return
 	var next_mode: int = mode if toggled_on else int(MolotokBrushTool.ToolMode.NONE)
 	set_active_mode(next_mode)
 	tool_selected.emit(next_mode)

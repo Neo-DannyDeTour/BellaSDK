@@ -62,6 +62,8 @@ func _enter_tree() -> void:
 	_dock.prefab_drag_started.connect(_on_prefab_drag_started)
 	_dock.grid_step_changed.connect(_on_grid_step_changed)
 	_dock.sync_snap_toggled.connect(_on_sync_snap_toggled)
+	_dock.reset_work_plane_requested.connect(_on_reset_work_plane_requested)
+	_dock.cancel_work_plane_pick_requested.connect(_on_cancel_work_plane_pick_requested)
 	_dock.align_normal_toggled.connect(_on_align_normal_toggled)
 	_dock.drop_to_floor_requested.connect(_on_drop_to_floor_requested)
 	_dock.hammer_four_view_toggled.connect(_on_hammer_four_view_toggled)
@@ -94,6 +96,7 @@ func _enter_tree() -> void:
 	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
 
 	_tool_rail.tool_selected.connect(_on_tool_rail_selected)
+	_tool_rail.pick_work_plane_requested.connect(_on_pick_work_plane_requested)
 	_tool_rail.convert_to_brush_requested.connect(_on_convert_to_brush_requested)
 
 	_brush_tool.mode_changed.connect(_on_brush_tool_mode_changed)
@@ -437,14 +440,16 @@ func _apply_work_plane(work_plane: Transform3D, announce: bool = true) -> void:
 		_placer.set_work_plane(work_plane)
 	if is_instance_valid(_pipe_tool):
 		_pipe_tool.set_work_plane(work_plane)
-	if announce and is_instance_valid(_dock):
-		if MolotokGridMath.is_identity_work_plane(work_plane):
-			_dock.set_status_message("Work Plane: World Grid")
-		else:
-			var n: Vector3 = work_plane.basis.y.normalized()
-			_dock.set_status_message(
-				"Work Plane aligned (normal %.2f, %.2f, %.2f)" % [n.x, n.y, n.z]
-			)
+	if is_instance_valid(_dock):
+		_dock.set_work_plane_ui(work_plane)
+		if announce:
+			if MolotokGridMath.is_identity_work_plane(work_plane):
+				_dock.set_status_message("Work Plane: World Grid")
+			else:
+				var n: Vector3 = work_plane.basis.y.normalized()
+				_dock.set_status_message(
+					"Work Plane aligned (normal %.2f, %.2f, %.2f)" % [n.x, n.y, n.z]
+				)
 
 
 ## Starts or toggles interactive face picking for the shifted work plane.
@@ -576,7 +581,23 @@ func _on_ortho_shading_changed(mode: int) -> void:
 
 
 func _on_tool_rail_selected(mode: int) -> void:
+	if mode == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE):
+		_begin_work_plane_pick()
+		return
 	_set_brush_mode(mode)
+
+
+func _on_pick_work_plane_requested() -> void:
+	_begin_work_plane_pick()
+
+
+func _on_reset_work_plane_requested() -> void:
+	_reset_work_plane()
+
+
+func _on_cancel_work_plane_pick_requested() -> void:
+	if is_instance_valid(_brush_tool):
+		_brush_tool.cancel_pick_work_plane()
 
 
 func _on_brush_tool_mode_changed(mode: int) -> void:
