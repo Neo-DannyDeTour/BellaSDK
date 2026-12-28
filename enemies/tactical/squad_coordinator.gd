@@ -32,6 +32,9 @@ const SQUAD_HARD_CAP: int = 3
 ## Minimum living, aggroed members required to maintain a squad.
 const SQUAD_MIN_MEMBERS: int = 2
 
+## Fixed interval in seconds between throttled updates (matches TacticalAgent.THINK_INTERVAL).
+const UPDATE_INTERVAL: float = 0.25
+
 ## Staggered interval in seconds between periodic role auctions.
 const AUCTION_INTERVAL: float = 1.5
 
@@ -78,6 +81,13 @@ var _agents: Array[TacticalAgent] = []
 var _nav_links: Array[NavigationLink3D] = []
 var _squads: Dictionary[int, SquadData] = {}
 var _next_squad_id: int = 1
+var _tick_accumulator: float = 0.0
+var _active_aggro_count: int = 0
+var _scratch_squad_ids: Array[int] = []
+var _scratch_to_dissolve: Array[int] = []
+var _scratch_pool: Array[TacticalAgent] = []
+var _scratch_used: Dictionary[int, bool] = {}
+var _scratch_cluster: Array[TacticalAgent] = []
 
 
 ## Internal state container for an active tactical squad.
@@ -109,6 +119,7 @@ class SquadData:
 ## Discovers existing tactical agents and disables processing until active.
 func _ready() -> void:
 	set_process(false)
+	_tick_accumulator = 0.0
 	if is_inside_tree():
 		var existing: Array[Node] = get_tree().get_nodes_in_group(
 			TacticalTypes.GROUP_TACTICAL_AGENT
@@ -117,6 +128,9 @@ func _ready() -> void:
 			var agent: TacticalAgent = node as TacticalAgent
 			if is_instance_valid(agent):
 				register_agent(agent)
+	_refresh_active_aggro_count()
+	if _active_aggro_count > 0 or not _squads.is_empty():
+		_wake_processing()
 
 
 ## Disconnects tracked agent signals and clears coordinator state on scene exit.
@@ -135,15 +149,23 @@ func _exit_tree() -> void:
 	_agents.clear()
 	_squads.clear()
 	_nav_links.clear()
-	set_process(false)
+	_active_aggro_count = 0
+	_sleep_processing()
 
 
-## Advances squad clustering, morale recovery, dissolution, and staggered auctions.
+## Advances squad clustering, morale recovery, dissolution, and staggered auctions at 4 Hz.
 func _process(delta: float) -> void:
-	if _agents.is_empty() and _squads.is_empty():
-		set_process(false)
+	if _active_aggro_count <= 0 and _squads.is_empty():
+		_sleep_processing()
 		return
-	update_squads(delta)
+	_tick_accumulator += delta
+	if _tick_accumulator + 1e-6 < UPDATE_INTERVAL:
+		return
+	var accumulated_delta: float = _tick_accumulator
+	_tick_accumulator = 0.0
+	update_squads(accumulated_delta)
+	if _active_aggro_count <= 0 and _squads.is_empty():
+		_sleep_processing()
 
 
 ## Registers a [TacticalAgent] and connects its lifecycle signals.
@@ -156,8 +178,9 @@ func register_agent(agent: TacticalAgent) -> void:
 	Utilities.safe_connect(agent.agent_downed, _on_agent_downed)
 	Utilities.safe_connect(agent.link_blocked, _on_agent_link_blocked)
 	Utilities.safe_connect(agent.target_damaged, _on_agent_target_damaged)
-	if is_inside_tree() and agent.is_aggroed:
-		set_process(true)
+	_refresh_active_aggro_count()
+	if agent.is_alive and agent.is_aggroed:
+		_wake_processing()
 
 
 ## Unregisters a [TacticalAgent] and removes it from any active squad.
@@ -172,8 +195,9 @@ func unregister_agent(agent: TacticalAgent) -> void:
 			squad.members.erase(agent)
 			if _count_living_members(squad) < SQUAD_MIN_MEMBERS:
 				_dissolve_squad(sid)
-	if _squads.is_empty() and not _has_active_agents():
-		set_process(false)
+	_refresh_active_aggro_count()
+	if _active_aggro_count <= 0 and _squads.is_empty():
+		_sleep_processing()
 
 
 ## Registers a [NavigationLink3D] for elevation climb queries.
@@ -193,8 +217,10 @@ func update_squads(delta: float) -> void:
 	_check_dissolutions()
 	cluster_unassigned_agents()
 
-	var squad_ids: Array[int] = _squads.keys()
-	for sid: int in squad_ids:
+	_scratch_squad_ids.clear()
+	for sid: int in _squads:
+		_scratch_squad_ids.append(sid)
+	for sid: int in _scratch_squad_ids:
 		var squad: SquadData = _squads.get(sid, null)
 		if squad == null:
 			continue
@@ -204,41 +230,56 @@ func update_squads(delta: float) -> void:
 		if squad.auction_timer <= 0.0:
 			squad.auction_timer = AUCTION_INTERVAL
 			run_role_auction(squad)
+	_scratch_squad_ids.clear()
+
+	if _squads.is_empty():
+		_refresh_active_aggro_count()
+		if _active_aggro_count <= 0:
+			_sleep_processing()
 
 
 ## Clusters unassigned aggroed agents within R_form (12m) up to hard cap 3 per squad.
 func cluster_unassigned_agents() -> void:
-	var pool: Array[TacticalAgent] = []
+	_scratch_pool.clear()
 	for agent: TacticalAgent in _agents:
 		if not is_instance_valid(agent) or not agent.is_alive or not agent.is_aggroed:
 			continue
 		if agent.squad_id != -1:
 			continue
-		pool.append(agent)
+		_scratch_pool.append(agent)
 
-	var used: Dictionary[int, bool] = {}
-	for i: int in range(pool.size()):
-		var seed_agent: TacticalAgent = pool[i]
+	if _scratch_pool.size() < SQUAD_MIN_MEMBERS:
+		_scratch_pool.clear()
+		return
+
+	_scratch_used.clear()
+	for i: int in range(_scratch_pool.size()):
+		var seed_agent: TacticalAgent = _scratch_pool[i]
 		var seed_id: int = seed_agent.get_instance_id()
-		if used.has(seed_id):
+		if _scratch_used.has(seed_id):
 			continue
 
-		var cluster: Array[TacticalAgent] = [seed_agent]
+		_scratch_cluster.clear()
+		_scratch_cluster.append(seed_agent)
 		var seed_pos: Vector3 = seed_agent.get_agent_position()
-		for j: int in range(i + 1, pool.size()):
-			if cluster.size() >= SQUAD_HARD_CAP:
+		for j: int in range(i + 1, _scratch_pool.size()):
+			if _scratch_cluster.size() >= SQUAD_HARD_CAP:
 				break
-			var candidate: TacticalAgent = pool[j]
+			var candidate: TacticalAgent = _scratch_pool[j]
 			var cand_id: int = candidate.get_instance_id()
-			if used.has(cand_id):
+			if _scratch_used.has(cand_id):
 				continue
 			if seed_pos.distance_squared_to(candidate.get_agent_position()) <= R_FORM_SQ:
-				cluster.append(candidate)
+				_scratch_cluster.append(candidate)
 
-		if cluster.size() >= SQUAD_MIN_MEMBERS:
-			for member: TacticalAgent in cluster:
-				used[member.get_instance_id()] = true
-			_create_squad(cluster)
+		if _scratch_cluster.size() >= SQUAD_MIN_MEMBERS:
+			for member: TacticalAgent in _scratch_cluster:
+				_scratch_used[member.get_instance_id()] = true
+			_create_squad(_scratch_cluster)
+
+	_scratch_cluster.clear()
+	_scratch_used.clear()
+	_scratch_pool.clear()
 
 
 ## Runs greedy utility role auction with +0.25 hysteresis and 3-imp StackSlam check.
@@ -414,25 +455,30 @@ func _create_squad(members: Array[TacticalAgent]) -> void:
 
 
 func _check_dissolutions() -> void:
-	var to_dissolve: Array[int] = []
-	for sid: int in _squads.keys():
+	_scratch_to_dissolve.clear()
+	for sid: int in _squads:
 		var squad: SquadData = _squads[sid]
-		var living: Array[TacticalAgent] = []
-		for member: TacticalAgent in squad.members:
+		var write_idx: int = 0
+		for read_idx: int in range(squad.members.size()):
+			var member: TacticalAgent = squad.members[read_idx]
 			if is_instance_valid(member) and member.is_alive and member.is_aggroed:
-				living.append(member)
+				if write_idx != read_idx:
+					squad.members[write_idx] = member
+				write_idx += 1
 			elif is_instance_valid(member):
 				member.squad_id = -1
-		squad.members = living
+		if write_idx < squad.members.size():
+			squad.members.resize(write_idx)
 
-		if living.size() < SQUAD_MIN_MEMBERS:
-			to_dissolve.append(sid)
+		if squad.members.size() < SQUAD_MIN_MEMBERS:
+			_scratch_to_dissolve.append(sid)
 			continue
-		if _compute_max_spread_sq(living) > R_DISSOLVE_SQ:
-			to_dissolve.append(sid)
+		if _compute_max_spread_sq(squad.members) > R_DISSOLVE_SQ:
+			_scratch_to_dissolve.append(sid)
 
-	for sid: int in to_dissolve:
+	for sid: int in _scratch_to_dissolve:
 		_dissolve_squad(sid)
+	_scratch_to_dissolve.clear()
 
 
 func _dissolve_squad(sid: int) -> void:
@@ -453,13 +499,6 @@ func _count_living_members(squad: SquadData) -> int:
 		if is_instance_valid(member) and member.is_alive:
 			count += 1
 	return count
-
-
-func _has_active_agents() -> bool:
-	for agent: TacticalAgent in _agents:
-		if is_instance_valid(agent) and agent.is_alive and agent.is_aggroed:
-			return true
-	return false
 
 
 func _disconnect_agent_signals(agent: TacticalAgent) -> void:
@@ -541,9 +580,33 @@ func _can_trigger_stack_slam(squad: SquadData) -> bool:
 
 
 func _prune_invalid_agents() -> void:
+	var active_count: int = 0
 	for i: int in range(_agents.size() - 1, -1, -1):
-		if not is_instance_valid(_agents[i]):
+		var agent: TacticalAgent = _agents[i]
+		if not is_instance_valid(agent):
 			_agents.remove_at(i)
+		elif agent.is_alive and agent.is_aggroed:
+			active_count += 1
+	_active_aggro_count = active_count
+
+
+func _refresh_active_aggro_count() -> void:
+	var active_count: int = 0
+	for agent: TacticalAgent in _agents:
+		if is_instance_valid(agent) and agent.is_alive and agent.is_aggroed:
+			active_count += 1
+	_active_aggro_count = active_count
+
+
+func _wake_processing() -> void:
+	if not is_processing():
+		_tick_accumulator = 0.0
+		set_process(true)
+
+
+func _sleep_processing() -> void:
+	_tick_accumulator = 0.0
+	set_process(false)
 
 
 func _sort_bids_desc(a: Dictionary, b: Dictionary) -> bool:
@@ -557,17 +620,25 @@ func _sort_bids_desc(a: Dictionary, b: Dictionary) -> bool:
 func _on_agent_aggro_changed(agent: TacticalAgent, active: bool) -> void:
 	if not _agents.has(agent):
 		return
-	if active and is_inside_tree():
-		set_process(true)
+	_refresh_active_aggro_count()
+	if active and is_instance_valid(agent) and agent.is_alive and is_inside_tree():
+		_wake_processing()
+	elif _active_aggro_count <= 0 and _squads.is_empty():
+		_sleep_processing()
 
 
 func _on_agent_died(agent: TacticalAgent) -> void:
+	_refresh_active_aggro_count()
 	if not is_instance_valid(agent) or agent.squad_id == -1:
+		if _active_aggro_count <= 0 and _squads.is_empty():
+			_sleep_processing()
 		return
 	var sid: int = agent.squad_id
 	agent.squad_id = -1
 	var squad: SquadData = _squads.get(sid, null)
 	if squad == null:
+		if _active_aggro_count <= 0 and _squads.is_empty():
+			_sleep_processing()
 		return
 	squad.members.erase(agent)
 	if _count_living_members(squad) < SQUAD_MIN_MEMBERS:

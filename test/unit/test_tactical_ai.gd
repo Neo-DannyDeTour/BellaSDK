@@ -343,3 +343,192 @@ func test_run_role_auction_dissolves_undersized_squad() -> void:
 	assert_signal_emitted(_coordinator, "squad_dissolved")
 	assert_eq(a1.squad_id, -1)
 	assert_eq(_coordinator.get_squad_count(), 0)
+
+
+class _CountingCoordinator:
+	extends SquadCoordinator
+
+	var update_calls: int = 0
+	var total_delta: float = 0.0
+
+	func update_squads(delta: float) -> void:
+		update_calls += 1
+		total_delta += delta
+		super.update_squads(delta)
+
+
+## Verifies coordinator sleeps after de-aggro + dissolution and wakes with reset accumulator.
+func test_sleep_on_deaggro_and_wake_on_reaggro() -> void:
+	add_child(_coordinator)
+	assert_false(_coordinator.is_processing(), "Coordinator should start asleep when idle.")
+
+	var a1: TacticalAgent = _make_agent(Vector3(0.0, 0.0, 0.0), 100.0, false)
+	var a2: TacticalAgent = _make_agent(Vector3(3.0, 0.0, 0.0), 100.0, false)
+	assert_false(
+		_coordinator.is_processing(), "Unaggroed registered agents should not wake coordinator."
+	)
+
+	a1.set_aggro(true, Vector3(20.0, 0.0, 0.0))
+	a2.set_aggro(true, Vector3(20.0, 0.0, 0.0))
+	assert_true(_coordinator.is_processing(), "Aggroed agents should wake coordinator.")
+
+	_coordinator._process(0.1)
+	assert_eq(
+		_coordinator.get_squad_count(), 0, "Squad should not form before UPDATE_INTERVAL elapses."
+	)
+	_coordinator._process(0.15)
+	assert_eq(_coordinator.get_squad_count(), 1, "Squad should form on throttled tick.")
+
+	a1.set_aggro(false)
+	a2.set_aggro(false)
+	_coordinator._process(SquadCoordinator.UPDATE_INTERVAL)
+	assert_eq(_coordinator.get_squad_count(), 0, "De-aggroed squad should dissolve.")
+	assert_false(
+		_coordinator.is_processing(),
+		"Coordinator should sleep after all agents de-aggro and squads dissolve."
+	)
+
+	# Re-aggro should wake coordinator and reset tick accumulator
+	a1.set_aggro(true, Vector3(20.0, 0.0, 0.0))
+	a2.set_aggro(true, Vector3(20.0, 0.0, 0.0))
+	assert_true(_coordinator.is_processing(), "Re-aggroing agents should wake coordinator.")
+	_coordinator._process(0.05)
+	assert_eq(
+		_coordinator.get_squad_count(),
+		0,
+		"Fresh wake should reset accumulator and wait for full UPDATE_INTERVAL."
+	)
+	_coordinator._process(0.20)
+	assert_eq(
+		_coordinator.get_squad_count(),
+		1,
+		"Re-aggroed agents should form squad on next throttled tick."
+	)
+
+
+## Verifies coordinator sleeps when all alerted agents die and squads dissolve.
+func test_sleep_when_all_alerted_agents_killed() -> void:
+	add_child(_coordinator)
+	var a1: TacticalAgent = _make_agent(Vector3(0.0, 0.0, 0.0))
+	var a2: TacticalAgent = _make_agent(Vector3(3.0, 0.0, 0.0))
+	assert_true(_coordinator.is_processing(), "Aggroed agents should wake coordinator.")
+
+	_coordinator._process(SquadCoordinator.UPDATE_INTERVAL)
+	assert_eq(_coordinator.get_squad_count(), 1, "Squad should form on first throttled tick.")
+
+	a1.apply_damage(100.0)
+	a2.apply_damage(100.0)
+	_coordinator._process(SquadCoordinator.UPDATE_INTERVAL)
+	assert_eq(_coordinator.get_squad_count(), 0, "Squad with dead agents must dissolve.")
+	assert_false(
+		_coordinator.is_processing(),
+		"Coordinator should sleep after all alerted agents die and squads dissolve."
+	)
+
+	# Solo aggroed agent dying without a squad should sleep immediately
+	var solo: TacticalAgent = _make_agent(Vector3(30.0, 0.0, 0.0))
+	assert_true(_coordinator.is_processing(), "Solo aggroed agent should wake coordinator.")
+	solo.apply_damage(100.0)
+	assert_false(
+		_coordinator.is_processing(),
+		"Coordinator should sleep immediately when solo aggroed agent dies."
+	)
+
+
+## Verifies 4 Hz _process throttling, accumulated morale recovery, and auction cadence.
+func test_throttled_process_accumulation_morale_and_auctions() -> void:
+	var coord: _CountingCoordinator = _CountingCoordinator.new()
+	_created_nodes.append(coord)
+	add_child(coord)
+
+	var a1: TacticalAgent = TacticalAgent.new()
+	a1.use_position_override = true
+	a1.position_override = Vector3(0.0, 0.0, 0.0)
+	a1.has_los_to_target = false
+	a1.set_aggro(true, Vector3(20.0, 0.0, 0.0))
+	_created_nodes.append(a1)
+	coord.register_agent(a1)
+
+	var a2: TacticalAgent = TacticalAgent.new()
+	a2.use_position_override = true
+	a2.position_override = Vector3(3.0, 0.0, 0.0)
+	a2.has_los_to_target = false
+	a2.set_aggro(true, Vector3(20.0, 0.0, 0.0))
+	_created_nodes.append(a2)
+	coord.register_agent(a2)
+
+	# 60 frames at 60 FPS (1.0s) should execute 4 throttled ticks
+	var dt_60fps: float = 1.0 / 60.0
+	for _i: int in range(60):
+		coord._process(dt_60fps)
+	assert_eq(coord.update_calls, 4, "60 frames at 60 FPS should execute 4 throttled ticks.")
+
+	var sq: SquadCoordinator.SquadData = coord.get_agent_squad(a1)
+	assert_not_null(sq, "Squad should be active after throttled ticks.")
+	var expected_morale: float = (
+		SquadCoordinator.DEFAULT_MORALE
+		+ SquadCoordinator.MORALE_LOS_RECOVERY_PER_SEC * coord.total_delta
+	)
+	assert_almost_eq(
+		sq.morale,
+		expected_morale,
+		0.001,
+		"Out-of-LoS morale recovery must match MORALE_LOS_RECOVERY_PER_SEC * elapsed_time."
+	)
+
+	# 60 frames at 0.016s (0.96s) should execute 3 throttled ticks instead of 60
+	var calls_before: int = coord.update_calls
+	var delta_before: float = coord.total_delta
+	var morale_before: float = sq.morale
+	for _i: int in range(60):
+		coord._process(0.016)
+	var calls_delta: int = coord.update_calls - calls_before
+	var elapsed_016: float = coord.total_delta - delta_before
+	assert_eq(calls_delta, 3, "60 frames of 0.016s (0.96s) should execute 3 throttled ticks.")
+	assert_almost_eq(
+		sq.morale,
+		morale_before + SquadCoordinator.MORALE_LOS_RECOVERY_PER_SEC * elapsed_016,
+		0.001,
+		"Morale recovery should remain accurate across accumulated 0.016s frames."
+	)
+
+	# Periodic role auction should fire on schedule with AUCTION_INTERVAL (1.5s)
+	watch_signals(coord)
+	for _i: int in range(95):
+		coord._process(dt_60fps)
+	assert_signal_emitted(
+		coord, "roles_assigned", "Throttled updates should still trigger periodic role auctions."
+	)
+
+
+## Verifies squad.members is filtered in place without reallocating on steady-state ticks.
+func test_scratch_buffers_reused_in_place() -> void:
+	var a1: TacticalAgent = _make_agent(Vector3(0.0, 0.0, 0.0))
+	var a2: TacticalAgent = _make_agent(Vector3(2.0, 0.0, 0.0))
+	var a3: TacticalAgent = _make_agent(Vector3(4.0, 0.0, 0.0))
+	var solo: TacticalAgent = _make_agent(Vector3(40.0, 0.0, 0.0))
+
+	_coordinator.update_squads(SquadCoordinator.UPDATE_INTERVAL)
+	var sq: SquadCoordinator.SquadData = _coordinator.get_agent_squad(a1)
+	assert_not_null(sq)
+	assert_eq(solo.squad_id, -1)
+	var members_ref: Array[TacticalAgent] = sq.members
+
+	for _i: int in range(10):
+		_coordinator.update_squads(SquadCoordinator.UPDATE_INTERVAL)
+	assert_true(
+		is_same(sq.members, members_ref),
+		"Steady-state ticks should filter squad.members in place without reallocating."
+	)
+	assert_eq(sq.members.size(), 3)
+
+	a3.set_aggro(false)
+	_coordinator.update_squads(SquadCoordinator.UPDATE_INTERVAL)
+	assert_true(
+		is_same(sq.members, members_ref),
+		"Removing a de-aggroed member should still filter squad.members in place."
+	)
+	assert_eq(sq.members.size(), 2)
+	assert_eq(a3.squad_id, -1)
+	assert_eq(sq.members[0], a1)
+	assert_eq(sq.members[1], a2)
