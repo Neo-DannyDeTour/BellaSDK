@@ -166,6 +166,26 @@ func _ready() -> void:
 			play_section(section_index, get_start_timestamp(), get_end_timestamp(), is_looping)
 
 
+## Kills active crossfade tweens, stops audio players, and clears references on tree exit.
+func _exit_tree() -> void:
+	set_process(false)
+	if is_instance_valid(_crossfade_tween) and _crossfade_tween.is_valid():
+		_crossfade_tween.kill()
+	_crossfade_tween = null
+	if is_instance_valid(_player_a):
+		_player_a.stop()
+	if is_instance_valid(_player_b):
+		_player_b.stop()
+	if is_instance_valid(_preview_player):
+		_preview_player.stop()
+	_player_a = null
+	_player_b = null
+	_preview_player = null
+	_active_player = null
+	_standby_player = null
+	_queued_section = -1
+
+
 ## Updates editor visualizer syncing and manages active playback loop timers.
 func _process(_delta: float) -> void:
 	if Engine.is_editor_hint():
@@ -289,14 +309,16 @@ func _on_player_entered(_player: Node3D) -> void:
 func _resolve_master_trigger() -> MusicTrigger3D:
 	if audio_stream != null:
 		return self
-	if connected_music_trigger != null and connected_music_trigger != self:
-		return connected_music_trigger
+	if connected_music_trigger != null:
+		if is_instance_valid(connected_music_trigger) and connected_music_trigger != self:
+			return connected_music_trigger
+		connected_music_trigger = null
 	if not is_inside_tree():
 		return null
 	var triggers: Array[Node] = get_tree().get_nodes_in_group(TRIGGER_GROUP)
 	for node: Node in triggers:
 		var trigger: MusicTrigger3D = node if node is MusicTrigger3D else null
-		if trigger != null and trigger != self and trigger.audio_stream != null:
+		if is_instance_valid(trigger) and trigger != self and trigger.audio_stream != null:
 			return trigger
 	return null
 
@@ -340,6 +362,11 @@ func play_section(
 ) -> void:
 	print("MusicTrigger3D: Playing section ", sec_idx, " from ", start_t, " to ", end_t)
 	_ensure_players_initialized()
+	if is_instance_valid(_crossfade_tween) and _crossfade_tween.is_valid():
+		_crossfade_tween.kill()
+	_crossfade_tween = null
+	if is_instance_valid(_standby_player):
+		_standby_player.stop()
 	_current_section = sec_idx
 	_queued_section = -1
 	_active_start_time = start_t if start_t >= 0.0 else get_start_timestamp()
@@ -365,8 +392,13 @@ func _execute_transition() -> void:
 	_standby_player.volume_db = -80.0
 	_standby_player.play(_active_start_time)
 	set_process(true)
-	_crossfade_tween = Utilities.reset_tween(self, _crossfade_tween)
 	if _queued_crossfade > 0.0:
+		_crossfade_tween = Utilities.reset_tween(self, _crossfade_tween)
+	else:
+		if is_instance_valid(_crossfade_tween) and _crossfade_tween.is_valid():
+			_crossfade_tween.kill()
+		_crossfade_tween = null
+	if _queued_crossfade > 0.0 and is_instance_valid(_crossfade_tween):
 		_crossfade_tween.set_parallel(true)
 		_crossfade_tween.tween_property(_standby_player, "volume_db", 0.0, _queued_crossfade)
 		_crossfade_tween.tween_property(_active_player, "volume_db", -80.0, _queued_crossfade)
