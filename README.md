@@ -49,7 +49,7 @@ Ideal for reading GDScript, fixing bugs, or running headless GUT tests without d
    - Launch **Godot 4.8** and import `project.godot` from the repository root.
    - Wait for the initial asset import to finish, then press **Play (`F5`)**.
    - `levels/testbed_loader.tscn` detects stubbed or absent production assets and automatically launches the self-contained procedural starter scene (`levels/sdk_starter.tscn`) on Linux (X11 & Wayland) and Windows with zero external downloads. Exported release builds still route to `ui/main_menu.tscn`, and `levels/sdk_starter.tscn` is also available in the chapter menu.
-   - **Default controls:** `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` release cursor.
+   - **Default controls:** `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, mouse look, `Esc` pause game / open pause menu.
 
 ### Option B — Full Asset Setup (`full` mode — Commissioned 3D Models, Textures & Audio)
 

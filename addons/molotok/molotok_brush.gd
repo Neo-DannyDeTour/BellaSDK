@@ -8,7 +8,7 @@ const DEFAULT_BRUSH_MATERIAL_PATH: String = "res://prefabs/materials/prefab_grid
 
 ## Backing dev texture required by [constant DEFAULT_BRUSH_MATERIAL_PATH].
 const DEFAULT_BRUSH_TEXTURE_PATH: String = (
-	"res://assets/images/dev_textures/dev_texture_metric_4m_1024.png"
+	"res://prefabs/materials/textures/dev_texture_metric_4m_1024.png"
 )
 
 ## Cached default brush material resolved lazily so fresh clones without stubs compile cleanly.
