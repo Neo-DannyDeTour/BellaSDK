@@ -163,7 +163,7 @@ func _ready() -> void:
 
 ## Returns true when the optional full production asset archive is installed.
 func _has_full_production_assets() -> bool:
-	return DevTestbedLoader.has_full_production_assets()
+	return AssetAvailability.has_full_production_assets()
 
 
 ## Returns how many eligible chapters are hidden due to missing full production assets.
@@ -322,16 +322,14 @@ func _on_play_pressed() -> void:
 	if is_instance_valid(parent) and parent.has_method(&"prepare_for_level_transition"):
 		await parent.call(&"prepare_for_level_transition")
 
-	var raw_loader: Node = _instantiate_loading_screen()
-	if raw_loader is LoadingScreen:
-		var loader: LoadingScreen = raw_loader as LoadingScreen
-		loader.level_scene_path = selected_chapter.scene_path
-		loader.transition_failed.connect(_on_loading_transition_failed)
-		get_tree().root.add_child(loader)
+	if _is_fast_level_loader_available():
+		if not FastLevelLoader.load_failed.is_connected(_on_loading_transition_failed):
+			FastLevelLoader.load_failed.connect(_on_loading_transition_failed, CONNECT_ONE_SHOT)
+		FastLevelLoader.load_scene_fast(
+			selected_chapter.scene_path, selected_chapter.spawn_anchor_id
+		)
 	else:
-		print("ChapterScreen: Failed to cast scene to LoadingScreen; freeing instance.")
-		if is_instance_valid(raw_loader):
-			raw_loader.queue_free()
+		print("ChapterScreen: FastLevelLoader unavailable; restoring menu controls.")
 		_reset_transition_state()
 		if is_instance_valid(status_banner):
 			status_banner.show_error(
@@ -339,10 +337,9 @@ func _on_play_pressed() -> void:
 			)
 
 
-## Loads and instantiates the [LoadingScreen] scene on demand.
-func _instantiate_loading_screen() -> Node:
-	var loading_scene: PackedScene = ResourceLoader.load(LOADING_SCREEN_SCENE_PATH) as PackedScene
-	return loading_scene.instantiate() if is_instance_valid(loading_scene) else null
+## Returns true when [FastLevelLoader] autoload is available to launch chapters.
+func _is_fast_level_loader_available() -> bool:
+	return is_instance_valid(FastLevelLoader)
 
 
 ## Resets interactive state when [LoadingScreen] reports a transition failure.

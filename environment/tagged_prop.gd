@@ -65,7 +65,7 @@ var _body: StaticBody3D
 var _collision_shape: CollisionShape3D
 
 ## Billboard label displaying current tactical tag above the prop.
-@onready var _label: Label3D = $Label3D as Label3D
+@onready var _label: Label3D = $Label3D
 
 
 ## Initializes shared shader material, static collider, metadata, and label state.

@@ -56,19 +56,17 @@ var _heat_material: ShaderMaterial = null
 var _is_heat_active: bool = false
 var _is_on_screen: bool = true
 
-@onready var _inner_core: MeshInstance3D = $InnerCore as MeshInstance3D
-@onready var _outer_shell: MeshInstance3D = $OuterShell as MeshInstance3D
-@onready var _corona_halo: MeshInstance3D = $CoronaHalo as MeshInstance3D
-@onready var _corona_waves: MeshInstance3D = $CoronaWaves as MeshInstance3D
-@onready var _axial_beam: MeshInstance3D = $AxialBeam as MeshInstance3D
-@onready var _arc_ribbon_a: MeshInstance3D = $ArcRibbonA as MeshInstance3D
-@onready var _arc_ribbon_b: MeshInstance3D = $ArcRibbonB as MeshInstance3D
-@onready var _core_light: OmniLight3D = $CoreLight as OmniLight3D
-@onready var _visibility_notifier: VisibleOnScreenNotifier3D = (
-	$VisibilityNotifier as VisibleOnScreenNotifier3D
-)
-@onready var _heat_wave_layer: CanvasLayer = $HeatWaveLayer as CanvasLayer
-@onready var _heat_wave_rect: ColorRect = $HeatWaveLayer/HeatWaveRect as ColorRect
+@onready var _inner_core: MeshInstance3D = $InnerCore
+@onready var _outer_shell: MeshInstance3D = $OuterShell
+@onready var _corona_halo: MeshInstance3D = $CoronaHalo
+@onready var _corona_waves: MeshInstance3D = $CoronaWaves
+@onready var _axial_beam: MeshInstance3D = $AxialBeam
+@onready var _arc_ribbon_a: MeshInstance3D = $ArcRibbonA
+@onready var _arc_ribbon_b: MeshInstance3D = $ArcRibbonB
+@onready var _core_light: OmniLight3D = $CoreLight
+@onready var _visibility_notifier: VisibleOnScreenNotifier3D = $VisibilityNotifier
+@onready var _heat_wave_layer: CanvasLayer = $HeatWaveLayer
+@onready var _heat_wave_rect: ColorRect = $HeatWaveLayer/HeatWaveRect
 
 
 ## Validates child nodes, disables per-frame polling, and starts the reactor cycle.

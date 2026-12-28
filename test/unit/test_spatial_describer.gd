@@ -31,7 +31,7 @@ class _InstrumentedSpatialDescriber:
 func _median_int(values: Array[int]) -> int:
 	var sorted: Array[int] = values.duplicate()
 	sorted.sort()
-	return sorted[sorted.size() / 2]
+	return sorted[sorted.size() >> 1]
 
 
 ## Creates an origin node with an active Camera3D facing -Z at eye height.
@@ -65,7 +65,7 @@ func test_dense_300_targets_benchmark_and_hoisted_origin_rids() -> void:
 		if i < 60:
 			target.global_position = (
 				origin.global_position
-				+ Vector3(float((i % 10) - 5) * 1.1, 1.5, -2.0 - float(i / 10) * 1.5)
+				+ Vector3(float((i % 10) - 5) * 1.1, 1.5, -2.0 - floorf(float(i) / 10.0) * 1.5)
 			)
 		else:
 			var angle: float = float(i) * 0.61803398875 * TAU

@@ -1,3 +1,4 @@
+@tool
 ## Behavioral unit tests for [StateRope] payload fallback, chain/swing physics, and dismount.
 class_name TestStateRope
 extends GutTest

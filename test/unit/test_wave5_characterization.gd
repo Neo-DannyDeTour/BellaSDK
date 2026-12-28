@@ -1,3 +1,4 @@
+@tool
 ## Characterization tests locking Wave 5 public APIs, constants, signals, and behavior.
 class_name TestWave5Characterization
 extends GutTest

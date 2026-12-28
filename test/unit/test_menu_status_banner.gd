@@ -23,10 +23,10 @@ class MockChapterScreen:
 	func _has_full_production_assets() -> bool:
 		return simulate_full_assets
 
-	func _instantiate_loading_screen() -> Node:
+	func _is_fast_level_loader_available() -> bool:
 		if simulate_loader_failure:
-			return Node.new()
-		return super._instantiate_loading_screen()
+			return false
+		return super._is_fast_level_loader_available()
 
 
 func before_each() -> void:
@@ -336,7 +336,7 @@ func test_chapter_screen_clean_clone_notice_empty_state_and_preloader_errors() -
 
 	var banner: MenuStatusBanner = screen.get_node("%StatusBanner") as MenuStatusBanner
 	assert_not_null(banner, "ChapterScreen must mount %StatusBanner.")
-	if not DevTestbedLoader.has_full_production_assets():
+	if not AssetAvailability.has_full_production_assets():
 		assert_true(banner.visible, "Clean-clone ChapterScreen must show asset-pack info banner.")
 		assert_eq(banner.get_tone(), MenuStatusBanner.Tone.INFO)
 		assert_eq(

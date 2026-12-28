@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" uid="uid://do48msea4350d" path="res://interactables/plug_lume_strip.gdshader" id="1_lume"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_lume")
+shader_parameter/albedo_color = Color(0.68, 0.84, 0.72, 1)
+shader_parameter/surface_roughness = 0.42
+shader_parameter/base_emission_energy = 0.85
+shader_parameter/energized_emission_energy = 1.75
+shader_parameter/lume_color = Color(0.42, 0.95, 0.58, 1)
