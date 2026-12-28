@@ -296,6 +296,8 @@ func toggle_pause() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		if is_instance_valid(menu_instance):
+			if menu_instance.has_method(&"reset_confirm_dialogs"):
+				menu_instance.call(&"reset_confirm_dialogs")
 			if menu_instance.has_method("_return_to_main_buttons"):
 				menu_instance.call("_return_to_main_buttons")
 			menu_instance.hide()

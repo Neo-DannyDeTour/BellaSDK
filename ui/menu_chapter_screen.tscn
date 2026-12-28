@@ -5,6 +5,7 @@
 [ext_resource type="Shader" uid="uid://d3hb763n705g4" path="res://ui/menu_chapter_screen.gdshader" id="5_ef8iv"]
 [ext_resource type="FontFile" uid="uid://dg3xyu4f8ta7g" path="res://assets/fonts/kramola/Kramola.otf" id="5_sl2hs"]
 [ext_resource type="PackedScene" uid="uid://8m8l0uplgvm" path="res://ui/HorrorButton.tscn" id="7_8qdoq"]
+[ext_resource type="PackedScene" path="res://ui/menu_confirm_dialog.tscn" id="8_mcd01"]
 
 [sub_resource type="Resource" id="Resource_53ons"]
 script = ExtResource("2_sl2hs")
@@ -219,3 +220,6 @@ custom_minimum_size = Vector2(421, 74)
 layout_mode = 2
 custom_text = "Back to Main Menu"
 glitch_text = "Back to Hell"
+
+[node name="MenuConfirmDialog" parent="." unique_id=1924871531 instance=ExtResource("8_mcd01")]
+unique_name_in_owner = true
