@@ -1,3 +1,4 @@
+@tool
 ## Behavioral unit tests for [StateWolfWallRun] tangent movement, roll, timeout, and wall jump.
 class_name TestStateWolfWallRun
 extends GutTest

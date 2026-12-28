@@ -58,13 +58,13 @@ var _last_state_key: String = ""
 var _player_head: Node3D
 
 ## Turret rotating head tracking the target.
-@onready var _head: Node3D = $Head as Node3D
+@onready var _head: Node3D = $Head
 ## Raycast node used for on-demand obstacle sampling.
-@onready var _ray: RayCast3D = $RayCast3D as RayCast3D
+@onready var _ray: RayCast3D = $RayCast3D
 ## 3D text label displaying sensory readouts.
-@onready var _label: Label3D = $Label3D as Label3D
+@onready var _label: Label3D = $Label3D
 ## Throttled timer triggering 4 Hz sensory sweeps.
-@onready var _scan_timer: Timer = $ScanTimer as Timer
+@onready var _scan_timer: Timer = $ScanTimer
 
 
 ## Validates child nodes, configures physics raycast and 4 Hz scan timer.
