@@ -1,3 +1,4 @@
+@tool
 ## Behavioral unit tests for [StateWolfClimb] wall clinging, grace timeout, and dismount jump.
 class_name TestStateWolfClimb
 extends GutTest

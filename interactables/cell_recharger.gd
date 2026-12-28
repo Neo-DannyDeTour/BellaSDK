@@ -1,3 +1,4 @@
+@tool
 ## Station with articulated claw and top reserve bar that recharges an [EnergyCell].
 class_name CellRecharger
 extends EnergyCellClawStation
@@ -65,20 +66,22 @@ var _energy_bar: MeshInstance3D = null
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
-	print("CellRecharger: Initializing station: ", name)
 	_cache_nodes()
 	_apply_horror_materials()
-	_bind_signals()
-
-	if is_instance_valid(status_label):
-		status_label.hide()
-
 	_update_energy_bar()
 	_update_label()
+	if Engine.is_editor_hint():
+		return
+	print("CellRecharger: Initializing station: ", name)
+	_bind_signals()
+	if is_instance_valid(status_label):
+		status_label.hide()
 
 
 ## Disconnects global event listeners when leaving the scene tree.
 func _exit_tree() -> void:
+	if Engine.is_editor_hint():
+		return
 	if Events.item_picked_up.is_connected(_on_cell_picked_up):
 		Events.item_picked_up.disconnect(_on_cell_picked_up)
 

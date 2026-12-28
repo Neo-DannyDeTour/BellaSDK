@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Software factory pipeline for BellaSDK. Auto-detects required asset/audit skills (3d, pbr, animate, audio-generation, automation) from feature prompts, locks specs, dispatches sequential asset + parallel code workers, and runs Godot 4.7.1 verification.
+description: Software factory pipeline for BellaSDK. Auto-detects required asset/audit skills (asset, audio-generation, automation) from feature prompts, locks specs, dispatches sequential asset + parallel code workers, and runs Godot 4.8 verification.
 ---
 
 # BellaSDK Software Factory
@@ -8,12 +8,12 @@ description: Software factory pipeline for BellaSDK. Auto-detects required asset
 Repeatable multi-stage pipeline: **Intake & Route -> Dispatch (Assets -> Code) -> Verify -> Ship**.
 
 ## Stage 1: Intake, Auto-Detection & Locked Spec
-1. **Auto-Detect Activities**: Scan the prompt for implicit asset, art, audio, or audit needs (never require explicit `/3d`, `/animate`, etc.):
+1. **Auto-Detect Activities**: Scan the prompt for implicit asset, art, audio, or audit needs (never require explicit `/asset`, `/audio-generation`, etc.):
    | Prompt Signal | Skill / Agent | Skill Path / Target |
    | :--- | :--- | :--- |
-   | 3D meshes, props, characters, weapons, vehicles | `3d` (+ `image-generator` if no concept plate) | `.agents/skills/3d/SKILL.md` |
-   | Rigging, skinning, animations, mocap, retargeting | `animate` (after `3d` if mesh is new) | `.agents/skills/animate/SKILL.md` |
-   | Seamless textures, surfaces, ORM materials | `pbr` | `.agents/skills/pbr/SKILL.md` |
+   | 3D meshes, props, characters, weapons, vehicles | `asset` (`references/models.md` + `image-generator` if no concept plate) | `.agents/skills/asset/SKILL.md` |
+   | Seamless textures, surfaces, ORM materials | `asset` (`references/textures.md`) | `.agents/skills/asset/SKILL.md` |
+   | Rigging, skinning, animations, mocap, retargeting | `asset` (`references/animate.md`, after `models.md` if mesh is new) | `.agents/skills/asset/SKILL.md` |
    | SFX, loops, footsteps, weapon blasts, ambience | `audio-generation` | `.agents/skills/audio-generation/SKILL.md` |
    | 2D UI icons, HUD art, concept plates | `image-generator` subagent | `invoke_subagent` |
    | FPS/perf optimization, architecture/scene audit | `automation`, `godot-performance-audit`, `godot-arch-check` | `.agents/skills/automation/SKILL.md` |
@@ -25,7 +25,7 @@ Repeatable multi-stage pipeline: **Intake & Route -> Dispatch (Assets -> Code) -
 ## Stage 2: Dispatch (Assets First -> Code & Scenes)
 ### Phase 2A: Asset Pipelines (if any detected)
 Run asset skills before scene/GDScript wiring so real `.import`/`.uid` files exist on disk:
-- Run `image-generator` -> `3d` -> `animate` sequentially when chained; run `pbr` and `audio-generation` in parallel.
+- Run `image-generator` -> `/asset` (`models.md` -> `animate.md`) sequentially when chained; run `/asset` (`textures.md`) and `audio-generation` in parallel.
 - Trigger Godot headless import if needed so `.uid` files exist before Phase 2B.
 
 ### Phase 2B: Code & Scene Implementation

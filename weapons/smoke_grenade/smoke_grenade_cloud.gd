@@ -539,9 +539,9 @@ static func _build_noise_lut_slices() -> Array[Image]:
 
 
 ## Samples a periodic trilinear smoothstep 3D value-noise lattice of [param period] onto an
-## [param size]^3 grid with zero boundary seams.
+## [param grid_size]^3 grid with zero boundary seams.
 static func _sample_periodic_field(
-	size: int, period: int, seed_offset: Vector3
+	grid_size: int, period: int, seed_offset: Vector3
 ) -> PackedFloat32Array:
 	var p2: int = period * period
 	var lattice: PackedFloat32Array = PackedFloat32Array()
@@ -555,13 +555,13 @@ static func _sample_periodic_field(
 	var idx0: PackedInt32Array = PackedInt32Array()
 	var idx1: PackedInt32Array = PackedInt32Array()
 	var frac: PackedFloat32Array = PackedFloat32Array()
-	idx0.resize(size)
-	idx1.resize(size)
-	frac.resize(size)
+	idx0.resize(grid_size)
+	idx1.resize(grid_size)
+	frac.resize(grid_size)
 
-	var scale: float = float(period) / float(size)
-	for i: int in range(size):
-		var pos: float = float(i) * scale
+	var step_scale: float = float(period) / float(grid_size)
+	for i: int in range(grid_size):
+		var pos: float = float(i) * step_scale
 		var i0: int = int(floorf(pos)) % period
 		var f: float = pos - floorf(pos)
 		idx0[i] = i0
@@ -569,13 +569,13 @@ static func _sample_periodic_field(
 		frac[i] = f * f * (3.0 - 2.0 * f)
 
 	var out: PackedFloat32Array = PackedFloat32Array()
-	out.resize(size * size * size)
+	out.resize(grid_size * grid_size * grid_size)
 	var out_idx: int = 0
-	for z: int in range(size):
+	for z: int in range(grid_size):
 		var z0_off: int = idx0[z] * p2
 		var z1_off: int = idx1[z] * p2
 		var fz: float = frac[z]
-		for y: int in range(size):
+		for y: int in range(grid_size):
 			var y0_off: int = idx0[y] * period
 			var y1_off: int = idx1[y] * period
 			var fy: float = frac[y]
@@ -583,7 +583,7 @@ static func _sample_periodic_field(
 			var zy10: int = z0_off + y1_off
 			var zy01: int = z1_off + y0_off
 			var zy11: int = z1_off + y1_off
-			for x: int in range(size):
+			for x: int in range(grid_size):
 				var x0: int = idx0[x]
 				var x1: int = idx1[x]
 				var fx: float = frac[x]

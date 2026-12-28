@@ -3,10 +3,6 @@
 [ext_resource type="FontFile" uid="uid://dg3xyu4f8ta7g" path="res://assets/fonts/kramola/Kramola.otf" id="1_470mv"]
 [ext_resource type="FontFile" uid="uid://c3n5hqtguc0u" path="res://assets/fonts/opendyslexic-0.92/OpenDyslexic-Regular.otf" id="2_fallback"]
 
-[sub_resource type="FontVariation" id="FontVariation_default"]
-base_font = ExtResource("1_470mv")
-fallbacks = [ExtResource("2_fallback")]
-
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_focus"]
 bg_color = Color(0.18, 0.07, 0.07, 0.35)
 draw_center = false
@@ -26,24 +22,6 @@ expand_margin_bottom = 3.0
 shadow_color = Color(0.95, 0.2, 0.18, 0.65)
 shadow_size = 4
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_line_edit_focus"]
-bg_color = Color(0.1, 0.06, 0.07, 0.96)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 0.88, 0.72, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-content_margin_left = 10.0
-content_margin_top = 5.0
-content_margin_right = 10.0
-content_margin_bottom = 5.0
-shadow_color = Color(0.95, 0.2, 0.18, 0.55)
-shadow_size = 3
-
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slider_highlight"]
 bg_color = Color(0.95, 0.32, 0.24, 1)
 border_width_left = 1
@@ -56,7 +34,29 @@ corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_line_edit_focus"]
+content_margin_left = 10.0
+content_margin_top = 5.0
+content_margin_right = 10.0
+content_margin_bottom = 5.0
+bg_color = Color(0.1, 0.06, 0.07, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.88, 0.72, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+shadow_color = Color(0.95, 0.2, 0.18, 0.55)
+shadow_size = 3
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tab_focus"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
 bg_color = Color(0.22, 0.08, 0.08, 0.96)
 border_width_left = 2
 border_width_top = 2
@@ -65,12 +65,12 @@ border_width_bottom = 3
 border_color = Color(1, 0.88, 0.72, 1)
 corner_radius_top_left = 3
 corner_radius_top_right = 3
-content_margin_left = 18.0
-content_margin_top = 8.0
-content_margin_right = 18.0
-content_margin_bottom = 8.0
 shadow_color = Color(0.95, 0.2, 0.18, 0.6)
 shadow_size = 4
+
+[sub_resource type="FontVariation" id="FontVariation_default"]
+fallbacks = Array[Font]([ExtResource("2_fallback")])
+base_font = ExtResource("1_470mv")
 
 [resource]
 default_font = SubResource("FontVariation_default")
