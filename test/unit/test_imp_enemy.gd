@@ -764,12 +764,11 @@ func test_imp_pause_freezes_telegraph_timers_until_unpaused() -> void:
 
 	get_tree().paused = false
 	await wait_for_signal(imp.electricity_attack_fired, 0.5)
-	assert_signal_emitted(imp, "line_aim_locked")
-	assert_signal_emitted(imp, "electricity_attack_fired")
+	assert_signal_emit_count(imp, "line_aim_locked", 1)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 1)
 
 	# 2. AoE circle charge timer must freeze while paused.
 	imp._can_attack = true
-	watch_signals(imp)
 	imp.aoe_charge_duration = 0.06
 	imp.start_aoe_circle_attack()
 	get_tree().paused = true
@@ -779,15 +778,14 @@ func test_imp_pause_freezes_telegraph_timers_until_unpaused() -> void:
 		EnemyImp.ImpState.CHARGE_AOE,
 		"AoE charge must not finish while SceneTree is paused."
 	)
-	assert_signal_not_emitted(imp, "electricity_attack_fired")
+	assert_signal_emit_count(imp, "electricity_attack_fired", 1)
 
 	get_tree().paused = false
 	await wait_for_signal(imp.electricity_attack_fired, 0.5)
-	assert_signal_emitted(imp, "electricity_attack_fired")
+	assert_signal_emit_count(imp, "electricity_attack_fired", 2)
 
 	# 3. Homing orbs charge timer must freeze while paused.
 	imp._can_attack = true
-	watch_signals(imp)
 	imp.orb_charge_duration = 0.06
 	imp.orb_count = 2
 	imp.start_homing_orbs_attack()
@@ -798,11 +796,11 @@ func test_imp_pause_freezes_telegraph_timers_until_unpaused() -> void:
 		EnemyImp.ImpState.CHARGE_ORBS,
 		"Orb charge must not finish while SceneTree is paused."
 	)
-	assert_signal_not_emitted(imp, "electricity_attack_fired")
+	assert_signal_emit_count(imp, "electricity_attack_fired", 2)
 
 	get_tree().paused = false
 	await wait_for_signal(imp.electricity_attack_fired, 0.5)
-	assert_signal_emitted(imp, "electricity_attack_fired")
+	assert_signal_emit_count(imp, "electricity_attack_fired", 3)
 
 
 ## Verifies starting attacks while HexShield is active never cancels shield expiry or cooldown.
