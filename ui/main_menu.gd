@@ -248,7 +248,7 @@ func _disable_active_grading_volumes() -> void:
 ## Checks save availability and pause availability.
 func _check_game_context() -> void:
 	print("UI: Evaluating game execution context.")
-	if SaveManager.has_method("has_saves"):
+	if is_instance_valid(SaveManager):
 		var saves_exist: bool = SaveManager.has_saves()
 		if is_instance_valid(load_button):
 			load_button.visible = saves_exist
