@@ -477,21 +477,6 @@ func attach_item_to_weapon_holder(
 		locomotion.can_sprint = false
 
 
-## Sets heavy lifting state, restricts player sprint, and emits global event.
-func _set_heavy_lifting(active: bool) -> void:
-	if is_heavy_lifting == active:
-		return
-
-	print("InteractionComponent: Setting heavy lifting state to: ", active)
-	is_heavy_lifting = active
-
-	var locomotion: PlayerLocomotionComponent = _get_player_locomotion(player)
-	if is_instance_valid(locomotion):
-		locomotion.can_sprint = not active
-
-	Events.heavy_carry_toggled.emit(active)
-
-
 ## Resolves the [PlayerLocomotionComponent] from [param target_player] if present.
 func _get_player_locomotion(target_player: CharacterBody3D) -> PlayerLocomotionComponent:
 	if not is_instance_valid(target_player) or not (&"locomotion_component" in target_player):
