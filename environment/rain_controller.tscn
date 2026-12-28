@@ -27,7 +27,17 @@ initial_velocity_min = 1.0
 initial_velocity_max = 3.0
 color = Color(0.75, 0.82, 0.9, 0.35)
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_splash"]
+transparency = 1
+depth_draw_mode = 2
+cull_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.75, 0.82, 0.9, 0.35)
+billboard_mode = 1
+
 [sub_resource type="QuadMesh" id="QuadMesh_splash"]
+material = SubResource("StandardMaterial3D_splash")
 size = Vector2(0.04, 0.04)
 
 [node name="RainController" type="Node3D" unique_id=1321792013]
@@ -38,6 +48,10 @@ process_shader = ExtResource("2_process")
 drop_shader = ExtResource("3_drop")
 
 [node name="RainParticles" type="GPUParticles3D" parent="." unique_id=111712293]
+cast_shadow = 0
+visibility_range_end = 60.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 3072
 sub_emitter = NodePath("../SplashParticles")
@@ -51,6 +65,10 @@ cull_mask = 1
 size = Vector3(30, 20, 30)
 
 [node name="SplashParticles" type="GPUParticles3D" parent="." unique_id=533954332]
+cast_shadow = 0
+visibility_range_end = 35.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 1000
 lifetime = 0.3

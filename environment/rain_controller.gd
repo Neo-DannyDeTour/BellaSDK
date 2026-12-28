@@ -183,6 +183,10 @@ func _ensure_nodes() -> void:
 	if not is_instance_valid(_particles):
 		_particles = GPUParticles3D.new()
 		_particles.name = "RainParticles"
+		_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_particles.visibility_range_end = 60.0
+		_particles.visibility_range_end_margin = 10.0
+		_particles.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		add_child(_particles)
 
 	_heightfield = get_node_or_null("RoofHeightField") as GPUParticlesCollisionHeightField3D
