@@ -138,6 +138,9 @@ var _active_chapter_screen: ChapterScreen = null
 ## Guards against duplicate return-to-main-menu transitions while awaiting diorama teardown.
 var _is_returning_to_main_menu: bool = false
 
+## Guards against re-entrant title-screen Continue loads.
+var _is_continuing_save: bool = false
+
 
 ## Lifecycle method configuring layers, signals, and context states.
 func _ready() -> void:
@@ -241,7 +244,7 @@ func _register_all_setting_panels() -> void:
 func _connect_primary_buttons() -> void:
 	print("UI: Connecting main menu buttons.")
 	if is_instance_valid(continue_button):
-		continue_button.pressed.connect(_on_resume_pressed)
+		continue_button.pressed.connect(_on_continue_pressed)
 	if is_instance_valid(new_game_button):
 		new_game_button.pressed.connect(_on_new_game_pressed)
 	if is_instance_valid(restart_button):
@@ -316,6 +319,7 @@ func _check_game_context() -> void:
 	if is_pause_mode():
 		if is_instance_valid(continue_button):
 			continue_button.show()
+			continue_button.tooltip_text = ""
 		if is_instance_valid(restart_button):
 			restart_button.show()
 		if is_instance_valid(save_button):
@@ -325,8 +329,13 @@ func _check_game_context() -> void:
 		if is_instance_valid(return_to_main_menu_button):
 			return_to_main_menu_button.show()
 	else:
+		var latest_save: Dictionary = SaveManager.get_most_recent_save()
+		var has_latest_save: bool = not str(latest_save.get("base_path", "")).is_empty()
 		if is_instance_valid(continue_button):
-			continue_button.hide()
+			continue_button.visible = has_latest_save
+			continue_button.tooltip_text = (
+				_format_continue_tooltip(latest_save) if has_latest_save else ""
+			)
 		if is_instance_valid(restart_button):
 			restart_button.hide()
 		if is_instance_valid(save_button):
@@ -334,6 +343,17 @@ func _check_game_context() -> void:
 		if is_instance_valid(return_to_main_menu_button):
 			return_to_main_menu_button.hide()
 		_play_main_theme()
+
+
+## Formats tooltip metadata for the title-screen Continue button from [param save_entry].
+func _format_continue_tooltip(save_entry: Dictionary) -> String:
+	var save_name: String = str(save_entry.get("name", "")).strip_edges()
+	var timestamp: String = str(save_entry.get("timestamp", "")).strip_edges()
+	if not save_name.is_empty() and not timestamp.is_empty():
+		return "%s (%s)" % [save_name, timestamp]
+	if not save_name.is_empty():
+		return save_name
+	return timestamp
 
 
 ## Begins main theme audio playback.
@@ -386,6 +406,47 @@ func _return_to_main_buttons() -> void:
 		settings_search.hide_search_results()
 	if visible and is_instance_valid(main_buttons) and is_instance_valid(UIFocusManager):
 		UIFocusManager.restore_previous_focus(main_buttons)
+
+
+## Routes Continue presses to pause-menu resume in-level or latest-save load on the title screen.
+func _on_continue_pressed() -> void:
+	var parent: Node = get_parent()
+	if is_instance_valid(parent) and parent.has_method("toggle_pause"):
+		await _on_resume_pressed()
+		return
+
+	if _is_continuing_save:
+		return
+
+	var latest_base_path: String = SaveManager.get_most_recent_save_base_path()
+	if latest_base_path.is_empty():
+		_check_game_context()
+		return
+
+	print("UI: Player clicked Continue on title screen. Loading latest save: ", latest_base_path)
+	_is_continuing_save = true
+	if is_instance_valid(continue_button):
+		continue_button.disabled = true
+	if not has_calibrated:
+		_apply_bucket_calibration()
+
+	await prepare_for_level_transition()
+	if not is_inside_tree():
+		_is_continuing_save = false
+		return
+
+	var load_ok: bool = await SaveManager.load_save_game(latest_base_path)
+	if not is_inside_tree():
+		_is_continuing_save = false
+		return
+
+	_is_continuing_save = false
+	if is_instance_valid(continue_button):
+		continue_button.disabled = false
+	if not load_ok:
+		_check_game_context()
+		_play_main_theme()
+		_open_save_load_panel(continue_button, false)
 
 
 ## Unpauses game session and closes title interface.
