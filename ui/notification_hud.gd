@@ -224,6 +224,8 @@ func _process_claw_mark() -> void:
 func _on_claw_target_updated(is_available: bool, world_pos: Vector3) -> void:
 	if not is_instance_valid(claw_mark_container):
 		return
+	if not is_available and not _is_claw_target_available and not _is_claw_mark_showing:
+		return
 
 	_is_claw_target_available = is_available
 	_claw_target_world_pos = world_pos
