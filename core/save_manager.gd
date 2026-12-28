@@ -500,13 +500,27 @@ func _read_and_validate_state_file(path: String) -> Dictionary:
 	return {"ok": true, "warning": "", "error_key": "", "state": total_state}
 
 
-## Applies a validated state dictionary to matching nodes in the active scene tree.
+## Applies a validated state dictionary, restoring [WorldStateLedger] entries first.
 func _apply_game_state(total_state: Dictionary) -> void:
 	var loaded_nodes_count: int = 0
+	var restored_ledger: bool = false
 
+	# Pass 1: Restore WorldStateLedger before other nodes or streamed cells apply state.
+	for node_path_str: String in total_state.keys():
+		var candidate: Node = get_node_or_null(node_path_str)
+		if candidate is WorldStateLedger:
+			var raw_ledger_data: Variant = total_state[node_path_str]
+			var ledger_data: Dictionary = raw_ledger_data if raw_ledger_data is Dictionary else {}
+			candidate.call("load_save_data", ledger_data)
+			loaded_nodes_count += 1
+			restored_ledger = true
+
+	# Pass 2: Restore all remaining saveable nodes.
 	for node_path_str: String in total_state.keys():
 		var node: Node = get_node_or_null(node_path_str)
 		if node:
+			if node is WorldStateLedger:
+				continue
 			if node.has_method("load_save_data"):
 				var raw_node_data: Variant = total_state[node_path_str]
 				var node_data: Dictionary = raw_node_data if raw_node_data is Dictionary else {}
@@ -516,6 +530,17 @@ func _apply_game_state(total_state: Dictionary) -> void:
 				push_warning("SaveManager: Missing load_save_data: " + node.name)
 		else:
 			push_warning("SaveManager: Node missing from tree: " + node_path_str)
+
+	if restored_ledger:
+		var active_scene: Node = get_tree().current_scene if is_instance_valid(get_tree()) else null
+		if is_instance_valid(active_scene):
+			var part_mgr: WorldPartitionManager = (
+				active_scene.find_child("WorldPartitionManager", true, false)
+				as WorldPartitionManager
+			)
+			var player: Node3D = active_scene.find_child("Player", true, false) as Node3D
+			if is_instance_valid(part_mgr) and is_instance_valid(player):
+				part_mgr.update_streaming_focus(player.global_position, player.global_position)
 
 	print("SaveManager: Restored nodes count: ", loaded_nodes_count)
 

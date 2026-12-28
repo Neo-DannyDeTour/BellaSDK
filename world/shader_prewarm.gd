@@ -2,6 +2,9 @@
 class_name ShaderPrewarm
 extends Node3D
 
+## Preloaded graphics manager script used for static warmed material RID queries.
+const GRAPHICS_MANAGER_SCRIPT = preload("res://core/graphics_manager.gd")
+
 ## Number of frames to wait after ready so camera and GraphicsManager pipeline settle.
 const SETTLE_FRAMES: int = 2
 
@@ -32,6 +35,9 @@ const PROXY_CULL_MARGIN: float = 16384.0
 ## Property name queried on CSG primitive nodes for their assigned surface material.
 const PROP_CSG_MATERIAL: StringName = &"material"
 
+## When true, keeps this node alive and idle between streamed cell prewarm batches.
+@export var keep_alive_for_streaming: bool = false
+
 ## Frames remaining before scene scanning and proxy allocation begins.
 var _settle_remaining: int = SETTLE_FRAMES
 
@@ -52,6 +58,12 @@ var _seen_mesh_rids: Dictionary[RID, bool] = {}
 
 ## Deduplication table of MultiMesh material RIDs encountered during scanning.
 var _seen_mm_rids: Dictionary[RID, bool] = {}
+
+## Persistent set of standard mesh/CSG material RIDs already compiled across batches.
+var _compiled_mesh_rids: Dictionary[RID, bool] = {}
+
+## Persistent set of MultiMesh material RIDs already compiled across batches.
+var _compiled_mm_rids: Dictionary[RID, bool] = {}
 
 ## Per-frame node visit budget used during incremental scene scanning.
 var _scan_node_budget: int = SCAN_NODES_PER_FRAME
@@ -103,6 +115,16 @@ func _get_scan_root() -> Node:
 	return tree.current_scene
 
 
+## Enqueues a newly streamed [param root] subtree for incremental material prewarming.
+func enqueue_subtree(root: Node) -> void:
+	if _is_headless_display() or not is_instance_valid(root):
+		return
+	_scan_stack.append(root)
+	_scan_started = true
+	_scan_complete = false
+	set_process(true)
+
+
 ## Starts prewarm lifecycle or exits immediately in headless environments.
 func _ready() -> void:
 	if _is_headless_display():
@@ -147,15 +169,18 @@ func _process(delta: float) -> void:
 		return
 
 	if _has_pending_materials():
+		_allocate_proxy_pools()
 		_assign_next_batch(_compute_batch_limit(delta))
 		return
 
 	_finish_prewarm()
 
 
-## Computes the per-batch material limit based on frame [param delta].
+## Computes the per-batch material limit based on streaming mode and frame [param delta].
 func _compute_batch_limit(delta: float) -> int:
-	return THROTTLED_BATCH_SIZE if delta > FRAME_BUDGET_SEC else BATCH_SIZE
+	if keep_alive_for_streaming or delta > FRAME_BUDGET_SEC:
+		return THROTTLED_BATCH_SIZE
+	return BATCH_SIZE
 
 
 ## Advances the incremental DFS walk over the active scene within the per-frame node budget.
@@ -195,16 +220,14 @@ func _step_scene_material_scan() -> void:
 
 	if _scan_stack.is_empty():
 		_scan_complete = true
-		_seen_mesh_rids.clear()
-		_seen_mm_rids.clear()
 
 
 ## Extracts override, surface-override, and mesh materials from [param mesh_inst].
 func _gather_mesh_instance_materials(
 	mesh_inst: MeshInstance3D, seen_rids: Dictionary[RID, bool]
 ) -> void:
-	_register_material(mesh_inst.material_override, _mesh_materials, seen_rids)
-	_register_material(mesh_inst.material_overlay, _mesh_materials, seen_rids)
+	_register_material(mesh_inst.material_override, _mesh_materials, seen_rids, _compiled_mesh_rids)
+	_register_material(mesh_inst.material_overlay, _mesh_materials, seen_rids, _compiled_mesh_rids)
 
 	var mesh: Mesh = mesh_inst.mesh
 	if not is_instance_valid(mesh):
@@ -213,18 +236,22 @@ func _gather_mesh_instance_materials(
 	for surf_idx: int in range(surface_count):
 		var override_mat: Material = mesh_inst.get_surface_override_material(surf_idx)
 		if is_instance_valid(override_mat):
-			_register_material(override_mat, _mesh_materials, seen_rids)
+			_register_material(override_mat, _mesh_materials, seen_rids, _compiled_mesh_rids)
 		var surf_mat: Material = mesh.surface_get_material(surf_idx)
 		if is_instance_valid(surf_mat):
-			_register_material(surf_mat, _mesh_materials, seen_rids)
+			_register_material(surf_mat, _mesh_materials, seen_rids, _compiled_mesh_rids)
 
 
 ## Extracts instanced materials from [param mm_inst] for MultiMesh PSO compilation.
 func _gather_multimesh_materials(
 	mm_inst: MultiMeshInstance3D, seen_rids: Dictionary[RID, bool]
 ) -> void:
-	_register_material(mm_inst.material_override, _multimesh_materials, seen_rids, false)
-	_register_material(mm_inst.material_overlay, _multimesh_materials, seen_rids, false)
+	_register_material(
+		mm_inst.material_override, _multimesh_materials, seen_rids, _compiled_mm_rids, false
+	)
+	_register_material(
+		mm_inst.material_overlay, _multimesh_materials, seen_rids, _compiled_mm_rids, false
+	)
 
 	var mm: MultiMesh = mm_inst.multimesh
 	if not is_instance_valid(mm) or not is_instance_valid(mm.mesh):
@@ -234,23 +261,24 @@ func _gather_multimesh_materials(
 	for surf_idx: int in range(surface_count):
 		var surf_mat: Material = mesh.surface_get_material(surf_idx)
 		if is_instance_valid(surf_mat):
-			_register_material(surf_mat, _multimesh_materials, seen_rids, false)
+			_register_material(surf_mat, _multimesh_materials, seen_rids, _compiled_mm_rids, false)
 
 
 ## Extracts surface materials from [param csg] nodes.
 func _gather_csg_materials(csg: CSGShape3D, seen_rids: Dictionary[RID, bool]) -> void:
-	_register_material(csg.material_override, _mesh_materials, seen_rids)
+	_register_material(csg.material_override, _mesh_materials, seen_rids, _compiled_mesh_rids)
 	var raw_mat: Variant = csg.get(PROP_CSG_MATERIAL)
 	if raw_mat is Material:
-		_register_material(raw_mat as Material, _mesh_materials, seen_rids)
+		_register_material(raw_mat as Material, _mesh_materials, seen_rids, _compiled_mesh_rids)
 
 
 ## Appends [param mat] to [param target] if it is a unique, valid 3D spatial material.
-## When [param skip_warmed] is true, materials already compiled by [LoadingScreen] are skipped.
+## Skips RIDs in [param compiled_rids] and, when [param skip_warmed] is true, warmed RIDs.
 func _register_material(
 	mat: Material,
 	target: Array[Material],
 	seen_rids: Dictionary[RID, bool],
+	compiled_rids: Dictionary[RID, bool],
 	skip_warmed: bool = true
 ) -> void:
 	if not is_instance_valid(mat):
@@ -264,22 +292,24 @@ func _register_material(
 		if s_mat.shader.get_mode() != Shader.MODE_SPATIAL:
 			return
 	var mat_rid: RID = mat.get_rid()
-	if not mat_rid.is_valid() or seen_rids.has(mat_rid):
+	if not mat_rid.is_valid() or seen_rids.has(mat_rid) or compiled_rids.has(mat_rid):
 		return
-	if skip_warmed and GraphicsManager.is_material_rid_warmed(mat_rid):
+	if skip_warmed and GRAPHICS_MANAGER_SCRIPT.is_material_rid_warmed(mat_rid):
 		seen_rids[mat_rid] = true
 		return
 	seen_rids[mat_rid] = true
 	target.append(mat)
 
 
-## Allocates reusable tiny proxy pools with occlusion culling bypassed.
+## Allocates reusable tiny proxy pools lazily with occlusion culling bypassed.
 func _allocate_proxy_pools() -> void:
-	_proxy_mesh = BoxMesh.new()
-	_proxy_mesh.size = Vector3.ONE
+	if not is_instance_valid(_proxy_mesh):
+		_proxy_mesh = BoxMesh.new()
+		_proxy_mesh.size = Vector3.ONE
 
-	var mesh_pool_count: int = mini(BATCH_SIZE, _mesh_materials.size())
-	for idx: int in range(mesh_pool_count):
+	var target_mesh_count: int = mini(BATCH_SIZE, _mesh_materials.size())
+	while _mesh_proxies.size() < target_mesh_count:
+		var idx: int = _mesh_proxies.size()
 		var proxy: MeshInstance3D = MeshInstance3D.new()
 		proxy.name = "PrewarmMeshProxy_%d" % idx
 		proxy.mesh = _proxy_mesh
@@ -292,8 +322,9 @@ func _allocate_proxy_pools() -> void:
 		add_child(proxy)
 		_mesh_proxies.append(proxy)
 
-	var mm_pool_count: int = mini(BATCH_SIZE, _multimesh_materials.size())
-	for idx: int in range(mm_pool_count):
+	var target_mm_count: int = mini(BATCH_SIZE, _multimesh_materials.size())
+	while _multimesh_proxies.size() < target_mm_count:
+		var idx: int = _multimesh_proxies.size()
 		var mm: MultiMesh = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.instance_count = 1
@@ -320,8 +351,12 @@ func _assign_next_batch(batch_limit: int = BATCH_SIZE) -> void:
 
 	for proxy: MeshInstance3D in _mesh_proxies:
 		if _mesh_cursor < _mesh_materials.size() and assigned < effective_limit:
-			proxy.material_override = _mesh_materials[_mesh_cursor]
+			var mesh_mat: Material = _mesh_materials[_mesh_cursor]
+			proxy.material_override = mesh_mat
 			proxy.visible = true
+			var mesh_rid: RID = mesh_mat.get_rid()
+			if mesh_rid.is_valid():
+				_compiled_mesh_rids[mesh_rid] = true
 			_mesh_cursor += 1
 			assigned += 1
 		else:
@@ -330,8 +365,12 @@ func _assign_next_batch(batch_limit: int = BATCH_SIZE) -> void:
 
 	for mm_proxy: MultiMeshInstance3D in _multimesh_proxies:
 		if _multimesh_cursor < _multimesh_materials.size() and assigned < effective_limit:
-			mm_proxy.material_override = _multimesh_materials[_multimesh_cursor]
+			var mm_mat: Material = _multimesh_materials[_multimesh_cursor]
+			mm_proxy.material_override = mm_mat
 			mm_proxy.visible = true
+			var mm_rid: RID = mm_mat.get_rid()
+			if mm_rid.is_valid():
+				_compiled_mm_rids[mm_rid] = true
 			_multimesh_cursor += 1
 			assigned += 1
 		else:
@@ -376,7 +415,7 @@ func _clear_proxies() -> void:
 	_proxy_mesh = null
 
 
-## Logs completion stats, frees proxies, and schedules self-destruction.
+## Logs completion stats, frees or idles proxies, and exits when non-streaming.
 func _finish_prewarm() -> void:
 	var mesh_count: int = _mesh_materials.size()
 	var mm_count: int = _multimesh_materials.size()
@@ -386,6 +425,26 @@ func _finish_prewarm() -> void:
 			% [mesh_count, mm_count, _total_frames]
 		)
 	)
+	if keep_alive_for_streaming:
+		for proxy: MeshInstance3D in _mesh_proxies:
+			if is_instance_valid(proxy):
+				proxy.material_override = null
+				proxy.visible = false
+		for mm_proxy: MultiMeshInstance3D in _multimesh_proxies:
+			if is_instance_valid(mm_proxy):
+				mm_proxy.material_override = null
+				mm_proxy.visible = false
+		_mesh_materials.clear()
+		_multimesh_materials.clear()
+		_mesh_cursor = 0
+		_multimesh_cursor = 0
+		_batch_frames_left = 0
+		_last_batch_size = 0
+		_initialized = false
+		_seen_mesh_rids.clear()
+		_seen_mm_rids.clear()
+		set_process(false)
+		return
 	_clear_proxies()
 	set_process(false)
 	queue_free()

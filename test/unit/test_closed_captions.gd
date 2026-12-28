@@ -4,6 +4,7 @@ class_name TestClosedCaptions
 extends GutTest
 
 const SUBTITLE_LAYER_SCENE: PackedScene = preload("res://ui/SubtitleLayer.tscn")
+const SUBTITLE_LAYER_SCRIPT = preload("res://ui/subtitle_layer.gd")
 const ACCESSIBILITY_PANEL_SCENE: PackedScene = preload("res://ui/accessibility_panel.tscn")
 const AUDIO_PANEL_SCENE: PackedScene = preload("res://ui/audio_panel.tscn")
 const AUDIO_POOL_SCRIPT: GDScript = preload("res://core/audio/audio_pool.gd")
@@ -155,26 +156,30 @@ func test_direction_arrow_azimuth_sectors() -> void:
 	var cam_right: Vector3 = Vector3(1.0, 0.0, 0.0)
 
 	assert_eq(
-		SubtitleLayer.compute_direction_arrow(
+		SUBTITLE_LAYER_SCRIPT.compute_direction_arrow(
 			cam_pos, cam_fwd, cam_right, Vector3(0.0, 0.0, -10.0)
 		),
 		"^",
 		"Sound directly ahead should show ^."
 	)
 	assert_eq(
-		SubtitleLayer.compute_direction_arrow(cam_pos, cam_fwd, cam_right, Vector3(10.0, 0.0, 0.0)),
+		SUBTITLE_LAYER_SCRIPT.compute_direction_arrow(
+			cam_pos, cam_fwd, cam_right, Vector3(10.0, 0.0, 0.0)
+		),
 		">",
 		"Sound to the right should show >."
 	)
 	assert_eq(
-		SubtitleLayer.compute_direction_arrow(
+		SUBTITLE_LAYER_SCRIPT.compute_direction_arrow(
 			cam_pos, cam_fwd, cam_right, Vector3(-10.0, 0.0, 0.0)
 		),
 		"<",
 		"Sound to the left should show <."
 	)
 	assert_eq(
-		SubtitleLayer.compute_direction_arrow(cam_pos, cam_fwd, cam_right, Vector3(0.0, 0.0, 10.0)),
+		SUBTITLE_LAYER_SCRIPT.compute_direction_arrow(
+			cam_pos, cam_fwd, cam_right, Vector3(0.0, 0.0, 10.0)
+		),
 		"v",
 		"Sound behind should show v."
 	)
