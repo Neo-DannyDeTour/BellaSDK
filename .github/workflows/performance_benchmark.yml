@@ -27,6 +27,9 @@ jobs:
 
       - name: Setup Godot Engine
         uses: ./.github/actions/setup-godot-env
+        with:
+          cache-imported-assets: "true"
+          import-cache-namespace: "stubbed"
 
       - name: Create Stub Files for Excluded Assets
         run: python3 .github/scripts/create_excluded_asset_stubs.py

@@ -211,6 +211,8 @@ jobs:
         uses: ./.github/actions/setup-godot-env
         with:
           install-gut: "true"
+          cache-imported-assets: "true"
+          import-cache-namespace: "stubbed"
 
       - name: Create Stub Files for Excluded Assets
         run: python3 tools/scripts/setup_assets.py --mode stubs
@@ -250,6 +252,9 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
+        with:
+          cache-imported-assets: "true"
+          import-cache-namespace: "stubbed"
 
       - name: Create Stub Files for Excluded Assets
         run: python3 tools/scripts/setup_assets.py --mode stubs
