@@ -1,3 +1,4 @@
+@tool
 ## Unit tests verifying ArgonWaterBody active_ripple_count GPU sync, compaction, and shader gating.
 class_name TestArgonWaterBodyRipples
 extends GutTest

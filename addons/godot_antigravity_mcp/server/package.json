@@ -1,0 +1,16 @@
+{
+  "name": "godot-antigravity-mcp",
+  "version": "3.2.1",
+  "description": "Zero-dependency WebSocket MCP server, smart project brain, and Android ADB debugger for Godot 4 + Antigravity.",
+  "type": "module",
+  "main": "godot-antigravity-mcp.mjs",
+  "bin": {
+    "godot-antigravity-mcp": "./godot-antigravity-mcp.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT",
+  "author": "kmaksuut",
+  "homepage": "https://github.com/kmaksuut/godot-antigravity-mcp"
+}
