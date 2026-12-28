@@ -1,3 +1,4 @@
+@tool
 ## Unit tests verifying WaterBody shader optimization uniforms, ripple lifecycle, and invariants.
 class_name TestWaterBodyShaderOptimization
 extends GutTest

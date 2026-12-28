@@ -190,7 +190,7 @@ jobs:
       - name: Run Core GUT Unit Tests Without Asset Stubs
         shell: bash
         run: |
-          for test_stem in test_asset_resolver test_testbed_loader_fallback test_optional_addon_bootstrap; do
+          for test_stem in test_asset_resolver test_map_loader_fallback test_optional_addon_bootstrap; do
             echo "=== Running clean-clone GUT suite: ${test_stem} ==="
             godot --headless -s res://addons/gut/gut_cmdln.gd \
               -gconfig=res://.gutconfig.json \

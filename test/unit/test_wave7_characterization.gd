@@ -278,7 +278,7 @@ func test_electrified_floor_contracts() -> void:
 	var victim: CharacterBody3D = CharacterBody3D.new()
 	victim.name = "TestVictim"
 	var hp: HealthComponent = HealthComponent.new()
-	hp.max_health = 100.0
+	hp.max_health = 100
 	victim.add_child(hp)
 	add_child_autofree(victim)
 

@@ -147,7 +147,7 @@ const DEFAULT_SUN_DIR: Vector3 = Vector3(0.45, 0.65, -0.60)
 ## Cached shader material bound to [member _cloud_mesh].
 var _material: ShaderMaterial = null
 ## Cached mesh child rendering the cloud canopy.
-@onready var _cloud_mesh: MeshInstance3D = $CloudMesh as MeshInstance3D
+@onready var _cloud_mesh: MeshInstance3D = $CloudMesh
 
 
 ## Initializes canopy mesh, shader uniforms, sun sync, and camera-follow gating.
