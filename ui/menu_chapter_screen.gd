@@ -420,6 +420,10 @@ func _launch_selected_chapter() -> void:
 	if is_instance_valid(parent) and parent.has_method(&"prepare_for_level_transition"):
 		await parent.call(&"prepare_for_level_transition")
 
+	if not is_inside_tree() or is_queued_for_deletion():
+		_is_transitioning = false
+		return
+
 	if _is_fast_level_loader_available():
 		if not FastLevelLoader.load_failed.is_connected(_on_loading_transition_failed):
 			FastLevelLoader.load_failed.connect(_on_loading_transition_failed, CONNECT_ONE_SHOT)

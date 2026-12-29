@@ -143,6 +143,12 @@ var _active_chapter_screen: ChapterScreen = null
 ## Guards against duplicate return-to-main-menu transitions while awaiting diorama teardown.
 var _is_returning_to_main_menu: bool = false
 
+## Guards against duplicate resume transitions while awaiting diorama teardown.
+var _is_resuming: bool = false
+
+## Guards against duplicate restart transitions while awaiting diorama teardown.
+var _is_restarting_game: bool = false
+
 ## Guards against re-entrant title-screen Continue loads.
 var _is_continuing_save: bool = false
 ## Tracks whether the settings search index has been built on demand.
@@ -531,8 +537,14 @@ func _on_continue_pressed() -> void:
 
 ## Unpauses game session and closes title interface.
 func _on_resume_pressed() -> void:
+	if _is_resuming or _is_restarting_game or _is_returning_to_main_menu:
+		return
+	_is_resuming = true
 	print("UI: Player clicked Resume.")
 	await prepare_for_level_transition()
+	if not is_inside_tree():
+		_is_resuming = false
+		return
 	var parent: Node = get_parent()
 	if is_instance_valid(parent):
 		var player: Node = parent.find_child("Player", true, false)
@@ -540,6 +552,7 @@ func _on_resume_pressed() -> void:
 			player.call("activate_gameplay_camera")
 		if parent.has_method("toggle_pause"):
 			parent.call("toggle_pause")
+	_is_resuming = false
 
 
 ## Opens chapter selection screen for starting a new session.
@@ -588,13 +601,23 @@ func prepare_for_level_transition() -> void:
 	if is_instance_valid(options_router):
 		options_router.teardown_diorama()
 
-	# Allow one full frame for Vulkan pipelines to drain and stop referencing diorama buffers
-	await get_tree().process_frame
-
+	if not is_inside_tree():
+		return
 	var tree: SceneTree = get_tree()
-	if is_instance_valid(tree) and is_instance_valid(tree.root):
+	if not is_instance_valid(tree):
+		return
+
+	# Allow one full frame for Vulkan pipelines to drain and stop referencing diorama buffers
+	await tree.process_frame
+
+	if not is_inside_tree():
+		return
+	tree = get_tree()
+	if not is_instance_valid(tree):
+		return
+	if is_instance_valid(tree.root):
 		tree.root.disable_3d = false
-	if is_instance_valid(tree) and is_instance_valid(tree.current_scene):
+	if is_instance_valid(tree.current_scene):
 		tree.current_scene.process_mode = Node.PROCESS_MODE_INHERIT
 
 
@@ -679,17 +702,38 @@ func _on_start_game_pressed() -> void:
 
 ## Reloads active level using [LoadingScreen] after restart is confirmed.
 func _execute_restart_game() -> void:
+	if _is_restarting_game or _is_resuming or _is_returning_to_main_menu:
+		return
+	_is_restarting_game = true
 	print("UI: Initiating safe level reload.")
 	if not has_calibrated:
 		_apply_bucket_calibration()
 
-	get_tree().paused = false
-	if is_pause_mode():
-		await prepare_for_level_transition()
-		if is_instance_valid(FastLevelLoader):
-			FastLevelLoader.restart_current_level()
-		else:
-			get_tree().reload_current_scene()
+	if not is_pause_mode():
+		if is_inside_tree():
+			var non_pause_tree: SceneTree = get_tree()
+			if is_instance_valid(non_pause_tree):
+				non_pause_tree.paused = false
+		_is_restarting_game = false
+		return
+
+	await prepare_for_level_transition()
+	if not is_inside_tree():
+		_is_restarting_game = false
+		return
+
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		tree.paused = false
+	_restart_active_level(tree)
+
+
+## Invokes [FastLevelLoader] or [SceneTree] to reload the active level.
+func _restart_active_level(tree: SceneTree) -> void:
+	if is_instance_valid(FastLevelLoader):
+		FastLevelLoader.restart_current_level()
+	elif is_instance_valid(tree):
+		tree.reload_current_scene()
 
 
 ## Opens the options menu overlay and awakens diorama rendering.
