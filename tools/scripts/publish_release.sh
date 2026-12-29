@@ -10,7 +10,7 @@ cleanup() {
 trap cleanup EXIT
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEFAULT_REPO="UnrealDanny/BellaSDK"
+DEFAULT_REPO="Neo-DannyDeTour/BellaSDK"
 GDRIVE_FOLDER="https://drive.google.com/drive/folders/1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link"
 
 PUBLISH_IMMEDIATELY=false
@@ -122,6 +122,9 @@ if [[ ! -d "${WINDOWS_EXPORT_DIR}" ]]; then
   echo "Error: Missing Windows export directory: ${WINDOWS_EXPORT_DIR}" >&2
   exit 1
 fi
+
+echo "Verifying exported binaries and auditing PCK manifests in ${EXPORT_DIR}..."
+python3 "${SCRIPT_DIR}/verify_export_artifacts.py" --release-dir "${EXPORT_DIR}"
 
 REPO="$(resolve_repo)"
 WORK_DIR="$(mktemp -d)"

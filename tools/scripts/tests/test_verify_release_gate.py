@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,93 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import verify_export_artifacts as artifact_verifier  # noqa: E402
 import verify_release_gate as gate  # noqa: E402
+
+
+DEFAULT_VALID_PCK_ENTRIES: list[str] = [
+    "res://project.binary",
+    "res://ui/main_menu.tscn",
+    "res://addons/sunshineclouds2/clouds.gd",
+]
+
+
+def _write_synthetic_pck(pck_path: Path, entries: list[str]) -> None:
+    """Write a minimal valid Godot 4 (format version 2) PCK archive with ``entries``."""
+    parts: list[bytes] = [
+        b"GDPC",
+        struct.pack("<4I", 2, 4, 8, 0),
+        struct.pack("<I", 0),  # pack_flags (unencrypted)
+        struct.pack("<Q", 0),  # file_base
+        b"\x00" * 64,  # 16 reserved uint32s
+        struct.pack("<I", len(entries)),
+    ]
+    for entry in entries:
+        encoded = entry.encode("utf-8")
+        parts.append(struct.pack("<I", len(encoded)))
+        parts.append(encoded)
+        parts.append(struct.pack("<QQ16sI", 0, 0, b"\x00" * 16, 0))
+    pck_path.write_bytes(b"".join(parts))
+
+
+def _populate_valid_export_dir(
+    export_dir: Path,
+    pck_entries: list[str] | None = None,
+) -> None:
+    """Create valid Linux and Windows export directories with binaries and synthetic PCKs."""
+    entries = DEFAULT_VALID_PCK_ENTRIES if pck_entries is None else pck_entries
+    linux_dir = export_dir / "BellaSDK_Linux"
+    windows_dir = export_dir / "BellaSDK_Windows"
+    linux_dir.mkdir(parents=True, exist_ok=True)
+    windows_dir.mkdir(parents=True, exist_ok=True)
+    (linux_dir / "BellaSDK.x86_64").write_bytes(b"linux-bin")
+    (windows_dir / "BellaSDK.exe").write_bytes(b"win-bin")
+    _write_synthetic_pck(linux_dir / "BellaSDK.pck", entries)
+    _write_synthetic_pck(windows_dir / "BellaSDK.pck", entries)
+
+
+def _copy_release_scripts(local_repo: Path) -> Path:
+    """Copy release scripts and ruleset manifest into ``local_repo``."""
+    ruleset_dst = local_repo / ".github" / "rulesets" / "main-branch-protection.json"
+    ruleset_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json",
+        ruleset_dst,
+    )
+    scripts_dst = local_repo / "tools" / "scripts"
+    scripts_dst.mkdir(parents=True, exist_ok=True)
+    for script_name in (
+        "publish_release.sh",
+        "verify_release_gate.py",
+        "verify_export_artifacts.py",
+        "audit_export_pck.py",
+    ):
+        shutil.copy2(REPO_ROOT / "tools" / "scripts" / script_name, scripts_dst / script_name)
+    return scripts_dst
+
+
+def _create_mock_gh(tmp_path: Path) -> tuple[Path, Path]:
+    """Create a mock ``gh`` CLI script that logs arguments to a file."""
+    mock_bin = tmp_path / "bin"
+    mock_bin.mkdir(exist_ok=True)
+    gh_log = tmp_path / "gh_args.log"
+    mock_gh = mock_bin / "gh"
+    mock_gh.write_text(
+        "#!/bin/bash\n"
+        'if [[ "$1" == "api" ]]; then\n'
+        "  echo 'Auto release notes'\n"
+        "  exit 0\n"
+        "fi\n"
+        'if [[ "$1" == "auth" && "$2" == "token" ]]; then\n'
+        "  echo 'mock-token'\n"
+        "  exit 0\n"
+        "fi\n"
+        f'printf \'%s\\n\' "$@" > "{gh_log}"\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    mock_gh.chmod(mock_gh.stat().st_mode | stat.S_IXUSR)
+    return mock_bin, gh_log
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -346,44 +433,15 @@ class TestCliAndPublishScript(unittest.TestCase):
             local_repo, _origin, main_sha, feature_sha = _init_git_repo_with_origin(tmp_path)
 
             # Copy ruleset and scripts into the temporary repo
+            scripts_dst = _copy_release_scripts(local_repo)
             ruleset_dst = local_repo / ".github" / "rulesets" / "main-branch-protection.json"
-            ruleset_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(
-                REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json",
-                ruleset_dst,
-            )
-            scripts_dst = local_repo / "tools" / "scripts"
-            scripts_dst.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(REPO_ROOT / "tools" / "scripts" / "publish_release.sh", scripts_dst / "publish_release.sh")
-            shutil.copy2(REPO_ROOT / "tools" / "scripts" / "verify_release_gate.py", scripts_dst / "verify_release_gate.py")
 
-            # Prepare dummy export directories
+            # Prepare valid export directories with synthetic BellaSDK.pck fixtures
             export_dir = tmp_path / "build"
-            (export_dir / "BellaSDK_Linux").mkdir(parents=True)
-            (export_dir / "BellaSDK_Windows").mkdir(parents=True)
-            (export_dir / "BellaSDK_Linux" / "BellaSDK.x86_64").write_bytes(b"linux-bin")
-            (export_dir / "BellaSDK_Windows" / "BellaSDK.exe").write_bytes(b"win-bin")
+            _populate_valid_export_dir(export_dir)
 
             # Mock gh CLI that records arguments
-            mock_bin = tmp_path / "bin"
-            mock_bin.mkdir()
-            gh_log = tmp_path / "gh_args.log"
-            mock_gh = mock_bin / "gh"
-            mock_gh.write_text(
-                "#!/bin/bash\n"
-                "if [[ \"$1\" == \"api\" ]]; then\n"
-                "  echo 'Auto release notes'\n"
-                "  exit 0\n"
-                "fi\n"
-                "if [[ \"$1\" == \"auth\" && \"$2\" == \"token\" ]]; then\n"
-                "  echo 'mock-token'\n"
-                "  exit 0\n"
-                "fi\n"
-                f"printf '%s\\n' \"$@\" > \"{gh_log}\"\n"
-                "exit 0\n",
-                encoding="utf-8",
-            )
-            mock_gh.chmod(mock_gh.stat().st_mode | stat.S_IXUSR)
+            mock_bin, gh_log = _create_mock_gh(tmp_path)
 
             required_checks = gate.load_required_checks(ruleset_dst)
             green_payload = {
@@ -509,6 +567,156 @@ class TestCliAndPublishScript(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+    def test_publish_release_script_blocks_bad_artifacts_even_with_skip_gate(self) -> None:
+        cases = [
+            ("zero_byte_linux_binary", lambda d: (d / "BellaSDK_Linux" / "BellaSDK.x86_64").write_bytes(b"")),
+            ("zero_byte_windows_binary", lambda d: (d / "BellaSDK_Windows" / "BellaSDK.exe").write_bytes(b"")),
+            ("missing_linux_pck", lambda d: (d / "BellaSDK_Linux" / "BellaSDK.pck").unlink()),
+            ("missing_windows_pck", lambda d: (d / "BellaSDK_Windows" / "BellaSDK.pck").unlink()),
+            (
+                "tainted_pck_entry",
+                lambda d: _write_synthetic_pck(
+                    d / "BellaSDK_Linux" / "BellaSDK.pck",
+                    [*DEFAULT_VALID_PCK_ENTRIES, "res://test/unit/example.gd"],
+                ),
+            ),
+        ]
+
+        for case_name, mutate_export_dir in cases:
+            with self.subTest(case=case_name), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                local_repo, _origin, _main_sha, _feature_sha = _init_git_repo_with_origin(tmp_path)
+                scripts_dst = _copy_release_scripts(local_repo)
+                export_dir = tmp_path / "build"
+                _populate_valid_export_dir(export_dir)
+                mutate_export_dir(export_dir)
+
+                mock_bin, gh_log = _create_mock_gh(tmp_path)
+                env = os.environ.copy()
+                env["PATH"] = f"{mock_bin}:{env.get('PATH', '')}"
+                env.pop("RELEASE_REPO", None)
+
+                res = subprocess.run(
+                    [
+                        "bash",
+                        str(scripts_dst / "publish_release.sh"),
+                        "--skip-gate",
+                        "v0.6.0",
+                        str(export_dir),
+                    ],
+                    cwd=local_repo,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 1, msg=res.stderr + res.stdout)
+                self.assertFalse(gh_log.exists(), msg="gh release create should not be called on invalid artifacts")
+
+    def test_publish_release_script_default_repo_fallback(self) -> None:
+        for scenario in ("non_github_origin", "no_origin"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                local_repo, _origin, _main_sha, _feature_sha = _init_git_repo_with_origin(tmp_path)
+                if scenario == "no_origin":
+                    _git(local_repo, "remote", "remove", "origin")
+
+                scripts_dst = _copy_release_scripts(local_repo)
+                export_dir = tmp_path / "build"
+                _populate_valid_export_dir(export_dir)
+
+                mock_bin, gh_log = _create_mock_gh(tmp_path)
+                env = os.environ.copy()
+                env["PATH"] = f"{mock_bin}:{env.get('PATH', '')}"
+                env.pop("RELEASE_REPO", None)
+
+                res = subprocess.run(
+                    [
+                        "bash",
+                        str(scripts_dst / "publish_release.sh"),
+                        "--skip-gate",
+                        "v0.6.0",
+                        str(export_dir),
+                    ],
+                    cwd=local_repo,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 0, msg=res.stderr + res.stdout)
+                gh_args = gh_log.read_text(encoding="utf-8").splitlines()
+                repo_idx = gh_args.index("--repo")
+                self.assertEqual(gh_args[repo_idx + 1], "Neo-DannyDeTour/BellaSDK")
+
+
+class TestVerifyExportArtifacts(unittest.TestCase):
+    """Unit tests for tools/scripts/verify_export_artifacts.py."""
+
+    def test_single_platform_dir_valid_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            export_dir = Path(tmp) / "build"
+            _populate_valid_export_dir(export_dir)
+            exit_code = artifact_verifier.main(
+                [
+                    "--platform-dir",
+                    str(export_dir / "BellaSDK_Linux"),
+                    "--binary-name",
+                    "BellaSDK.x86_64",
+                ]
+            )
+            self.assertEqual(exit_code, 0)
+
+    def test_release_dir_valid_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            export_dir = Path(tmp) / "build"
+            _populate_valid_export_dir(export_dir)
+            exit_code = artifact_verifier.main(["--release-dir", str(export_dir)])
+            self.assertEqual(exit_code, 0)
+
+    def test_release_dir_rejects_empty_missing_and_tainted_files(self) -> None:
+        mutations = [
+            ("empty_linux_binary", lambda d: (d / "BellaSDK_Linux" / "BellaSDK.x86_64").write_bytes(b"")),
+            ("empty_windows_pck", lambda d: (d / "BellaSDK_Windows" / "BellaSDK.pck").write_bytes(b"")),
+            ("missing_windows_binary", lambda d: (d / "BellaSDK_Windows" / "BellaSDK.exe").unlink()),
+            ("missing_linux_pck", lambda d: (d / "BellaSDK_Linux" / "BellaSDK.pck").unlink()),
+            (
+                "forbidden_tools_entry",
+                lambda d: _write_synthetic_pck(
+                    d / "BellaSDK_Windows" / "BellaSDK.pck",
+                    [*DEFAULT_VALID_PCK_ENTRIES, "res://tools/scripts/audit_export_pck.py"],
+                ),
+            ),
+            (
+                "forbidden_addon_entry",
+                lambda d: _write_synthetic_pck(
+                    d / "BellaSDK_Linux" / "BellaSDK.pck",
+                    [*DEFAULT_VALID_PCK_ENTRIES, "res://addons/molotok/plugin.gd"],
+                ),
+            ),
+        ]
+        for label, mutate in mutations:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp:
+                export_dir = Path(tmp) / "build"
+                _populate_valid_export_dir(export_dir)
+                mutate(export_dir)
+                exit_code = artifact_verifier.main(["--release-dir", str(export_dir)])
+                self.assertEqual(exit_code, 1)
+
+    def test_unreadable_file_fails(self) -> None:
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("Unreadable permission test is bypassed when running as root")
+        with tempfile.TemporaryDirectory() as tmp:
+            export_dir = Path(tmp) / "build"
+            _populate_valid_export_dir(export_dir)
+            linux_bin = export_dir / "BellaSDK_Linux" / "BellaSDK.x86_64"
+            linux_bin.chmod(0)
+            try:
+                exit_code = artifact_verifier.main(["--release-dir", str(export_dir)])
+                self.assertEqual(exit_code, 1)
+            finally:
+                linux_bin.chmod(0o644)
 
 
 if __name__ == "__main__":
