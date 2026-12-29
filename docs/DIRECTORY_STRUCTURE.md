@@ -11,7 +11,7 @@ Defines the project layout of BellaSDK (**Godot 4.8** via `.godot-version` / For
 
 ```
 BellaSDK/
-├── addons/          # Tracked Godot editor plugins (Molotok, DeTour Event Sequencer, HammerForge) and headless CI validators
+├── addons/          # Tracked Godot editor plugins (Molotok, DeTour Event Sequencer) and headless CI validators
 ├── assets/          # Tracked static art, animations, audio, fonts, materials, mocap, VFX, UI icons
 ├── build/           # Tracked export target directories (`.gitkeep` placeholders; export binaries gitignored)
 ├── core/            # Engine architecture, autoloads, singletons, asset resolver, pools, utilities
@@ -50,14 +50,13 @@ Plugin activation is configured in `project.godot` under `[editor_plugins]`.
 | `addons/godot_antigravity_mcp/` | **Enabled** | Editor MCP bridge for automated scene inspection and tooling. | — |
 | `addons/godot_arkit/` | **Disabled (opt-in)** | Real-time ARKit facial blendshape UDP streaming (`ARKitSingleton` autoload). | — |
 | `addons/renderdoc_launcher/` | **Disabled (opt-in)** | Editor toolbar integration to launch and capture frames in RenderDoc. | — |
-| `addons/KGB_Agent/` | **Disabled** | Kinematic Gameplay Base generator utility. | — |
 | `addons/ci_tools/` | **CLI / Headless** | Headless validation scripts (`validate_assets.gd`, `validate_leaks.gd`, `fix_uids.gd`) invoked by CI and local checks (no `plugin.cfg`). | — |
 
 ---
 
 ## Key Domain Notes
 
-- **`addons/`**: Tracked editor plugins and CI helpers (`addons/molotok/` and `addons/detour_event_sequencer/` are enabled by default in `project.godot`; also includes `addons/ci_tools/` for headless asset/leak/UID validators, `addons/SunshineClouds2/`, `addons/godot_arkit/`, `addons/renderdoc_launcher/`, and `addons/KGB_Agent/`):
+- **`addons/`**: Tracked editor plugins and CI helpers (`addons/molotok/` and `addons/detour_event_sequencer/` are enabled by default in `project.godot`; also includes `addons/ci_tools/` for headless asset/leak/UID validators, `addons/SunshineClouds2/`, `addons/godot_antigravity_mcp/`, `addons/godot_arkit/`, and `addons/renderdoc_launcher/`):
   - **`addons/molotok/`** ([README](../addons/molotok/README.md)) — Source/Hammer-style B-Rep brush editor (`MolotokBrush`, `MolotokPipe`), 1 m grid snapper, Hammer 4-viewport helper, and visual prefab browser.
   - **`addons/detour_event_sequencer/`** ([README](../addons/detour_event_sequencer/README.md)) — Hammer-style I/O trigger & sequence editor (`EventSequenceTrigger`, `EventCondition`, `EventStep`) with 3D link gizmos.
 - **`assets/`**: Tracked repository subdirectories are `assets/animations/`, `assets/audio/`, `assets/fonts/`, `assets/materials/`, `assets/mocap/`, `assets/vfx/`, and `assets/weapons_ui_icons/`. Large binary asset packs excluded from Git live in the external bundle (see [External / Gitignored Paths](#external--gitignored-paths)).

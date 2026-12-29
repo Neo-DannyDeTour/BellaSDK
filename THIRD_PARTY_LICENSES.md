@@ -13,7 +13,6 @@ This document clarifies the licensing scope of **BellaSDK**, enumerates licenses
 - **License:** MIT License ([`LICENSE`](LICENSE), lines 1–22)
 - **Copyright:** Copyright (c) 2026 DannyDeTour
 - **Scope:** Applies to original first-party BellaSDK GDScript code, scenes, shaders, documentation, and first-party editor plugins authored by DannyDeTour / BellaSDK, including:
-  - `addons/KGB_Agent/` (KGB Agent — DannyDeTour)
   - `addons/ci_tools/` (BellaSDK CI validation scripts)
   - `addons/detour_event_sequencer/` (DeTour Event Sequencer — DannyDeTour)
   - `addons/molotok/` (Molotok — BellaSDK)

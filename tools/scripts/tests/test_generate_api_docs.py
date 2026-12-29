@@ -176,6 +176,7 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
                 "test/unit",
                 "addons/molotok",
                 "addons/detour_event_sequencer",
+                "addons/hammerforge",
                 "addons/gut",
             ]:
                 (root / rel).mkdir(parents=True)
@@ -238,6 +239,10 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
                 '## Child tool.\nclass_name MolotokSubTool\nextends "editor_tool.gd"\n',
                 encoding="utf-8",
             )
+            (root / "addons" / "hammerforge" / "hf_editor_tool.gd").write_text(
+                "## Retired tool.\nclass_name HFEditorTool\nextends RefCounted\n",
+                encoding="utf-8",
+            )
             (root / "addons" / "gut" / "gut_test.gd").write_text(
                 "class_name GutTest\nextends Node\n",
                 encoding="utf-8",
@@ -251,9 +256,10 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             class_docs, symbol_table = gen.generate_docs(root)
             names = {c.name for c in class_docs}
 
-            # test/ and third-party addons/gut/ must be excluded
+            # test/, retired addons/hammerforge/, and third-party addons/gut/ must be excluded
             self.assertNotIn("TestHealthUnit", names)
             self.assertNotIn("GutTest", names)
+            self.assertNotIn("HFEditorTool", names)
             # Allowlisted first-party addons and autoloads must be included
             self.assertTrue(
                 {
@@ -310,9 +316,11 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             self.assertIn("  - Autoload Singletons:", mkdocs_yml)
             self.assertIn("  - Addons:", mkdocs_yml)
             self.assertIn("      - Molotok:", mkdocs_yml)
+            self.assertNotIn("      - HammerForge:", mkdocs_yml)
             self.assertIn("      - DeTour Event Sequencer:", mkdocs_yml)
             self.assertNotIn("TestHealthUnit", mkdocs_yml)
             self.assertNotIn("GutTest", mkdocs_yml)
+            self.assertNotIn("HFEditorTool", mkdocs_yml)
 
 
 class TestGuideDiscoveryAndNavigation(unittest.TestCase):
