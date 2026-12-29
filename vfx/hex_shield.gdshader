@@ -54,54 +54,6 @@ vec4 eval_static_hex(vec2 p_grid) {
 	return vec4(d, hex.zw, 1.0);
 }
 
-// Evaluates pure hexagonal tiles flying outward, spinning, and shrinking.
-vec4 eval_shattered_hex(vec2 p_grid, float progress, vec2 half_extents) {
-	const vec2 s = vec2(1.7320508, 1.0);
-	vec2 base_cell = floor(p_grid / s);
-	float min_d = 10.0;
-	vec2 best_id = vec2(0.0);
-	float best_life = 0.0;
-
-	for (int y = -2; y <= 2; y++) {
-		for (int x = -2; x <= 2; x++) {
-			for (int sub = 0; sub < 2; sub++) {
-				vec2 cell_id = base_cell + vec2(float(x), float(y)) + (sub == 1 ? vec2(0.5) : vec2(0.0));
-				vec2 orig_center = (cell_id + 0.5) * s;
-				vec2 orig_meter = orig_center / hex_density;
-
-				if (sd_rounded_box(orig_meter, half_extents, corner_radius) <= 0.02) {
-					vec2 rnd = hash22(cell_id);
-					vec2 radial = normalize(orig_meter + (rnd - 0.5) * 0.35 + vec2(0.0001));
-					vec2 rand_dir = normalize(rnd * 2.0 - 1.0 + vec2(0.001));
-					vec2 fly_dir = normalize(mix(radial, rand_dir, 0.55));
-					float speed = mix(0.8, 2.4, fract(rnd.x * 17.3));
-					float life = clamp(1.0 - progress * mix(0.95, 1.45, rnd.y), 0.0, 1.0);
-
-					if (life > 0.01) {
-						float ease_p = 1.0 - pow(1.0 - progress, 2.2);
-						vec2 moved = orig_center + fly_dir * ease_p * speed * scatter_distance * hex_density;
-						vec2 rel = p_grid - moved;
-
-						float angle = (rnd.x - 0.5) * ease_p * 10.0;
-						float ca = cos(angle);
-						float sa = sin(angle);
-						rel = mat2(vec2(ca, -sa), vec2(sa, ca)) * rel;
-						rel.x /= max(0.28, abs(cos(ease_p * 5.5 + rnd.y * 6.28318)));
-
-						float d = sd_hex(rel, 0.44 * life);
-						if (d < min_d) {
-							min_d = d;
-							best_id = cell_id;
-							best_life = life;
-						}
-					}
-				}
-			}
-		}
-	}
-	return vec4(min_d, best_id, best_life);
-}
-
 void fragment() {
 	vec2 pos_m = (UV - 0.5) * canvas_size;
 	vec2 half_extents = shield_size * 0.5 - vec2(0.02);
@@ -112,13 +64,12 @@ void fragment() {
 	float inward_dist = max(0.0, -box_d);
 
 	vec2 p_grid = pos_m * hex_density;
-	vec4 hex_data = (shatter_progress > 0.001)
-		? eval_shattered_hex(p_grid, shatter_progress, half_extents)
-		: eval_static_hex(p_grid);
+	vec4 hex_data = eval_static_hex(p_grid);
 
 	float hex_d = hex_data.x;
 	vec2 cell_id = hex_data.yz;
-	float tile_life = hex_data.w;
+	float shatter_clamped = clamp(shatter_progress, 0.0, 1.0);
+	float tile_life = 1.0 - shatter_clamped;
 
 	float hex_fill = 1.0 - smoothstep(-0.07, 0.015, hex_d);
 	float hex_rim = smoothstep(-0.22, -0.02, hex_d) * hex_fill;
@@ -147,7 +98,7 @@ void fragment() {
 	float crisp_rim = exp(-inward_dist * 45.0);
 	float flowing_inner = exp(-inward_dist / max(dynamic_width, 0.005)) * (0.45 + 0.75 * flow);
 	// Modulate with hex pattern so the flowing white border illuminates edge hexes organically.
-	float border_glow = (crisp_rim + flowing_inner * mix(0.45, 1.15, hex_fill)) * (1.0 - shatter_progress);
+	float border_glow = (crisp_rim + flowing_inner * mix(0.45, 1.15, hex_fill)) * tile_life;
 
 	// Hit effects: 1) Expanding red ring from hit_local_pos, 2) Blinking red border.
 	float hit_active = 1.0 - clamp(hit_progress, 0.0, 1.0);
@@ -161,7 +112,7 @@ void fragment() {
 	float red_edge = border_glow * edge_blink_osc;
 
 	float red_factor = clamp(red_wave * 1.4 + red_edge * 1.5, 0.0, 1.0);
-	red_factor = max(red_factor, shatter_progress * (1.0 - tile_life) * 0.9);
+	red_factor = max(red_factor, shatter_clamped * (1.0 - tile_life) * 0.9);
 
 	// Hot white-cyan core at the flowing border, deep blue-cyan inside.
 	vec3 cyan_col = mix(base_color.rgb, rim_color.rgb, clamp(border_glow * 0.85 + hex_rim * 0.5, 0.0, 1.0));
@@ -171,7 +122,7 @@ void fragment() {
 	float base_alpha = hex_fill * (0.12 + 0.55 * cell_energy + 0.38 * hex_rim) + border_glow * 0.9;
 	float hit_alpha = (red_wave * hex_fill + red_edge) * 0.98;
 	float alpha = max(base_alpha, hit_alpha);
-	alpha *= tile_life * mix(clip_mask, 1.0, step(0.001, shatter_progress));
+	alpha *= tile_life * clip_mask;
 
 	ALBEDO = col * emission_energy;
 	ALPHA = clamp(alpha, 0.0, 1.0);

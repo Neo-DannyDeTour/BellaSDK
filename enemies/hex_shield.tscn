@@ -22,8 +22,8 @@ shader_parameter/scatter_distance = 2.8
 [sub_resource type="QuadMesh" id="QuadMesh_m538p"]
 material = SubResource("ShaderMaterial_tdfix")
 size = Vector2(3, 2)
-subdivide_width = 16
-subdivide_depth = 16
+subdivide_width = 0
+subdivide_depth = 0
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_142wb"]
 size = Vector3(3, 2, 0.15)
@@ -34,6 +34,7 @@ collision_mask = 0
 script = ExtResource("1_sh6lr")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=477564866]
+cast_shadow = 0
 instance_shader_parameters/canvas_size = Vector2(3, 2)
 instance_shader_parameters/hit_local_pos = Vector3(0, 0, 0)
 instance_shader_parameters/hit_progress = 1.0
