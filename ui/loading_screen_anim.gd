@@ -728,6 +728,7 @@ func _finalize_scene_transition() -> void:
 	if not is_inside_tree():
 		_free_pending_scene()
 		return
+	MaterialCache.clear_cache()
 	_target_progress = 58.0
 
 	await get_tree().process_frame

@@ -66,20 +66,31 @@ var _recovery_queued: bool = false
 var _is_revealing_focus: bool = false
 
 
-## Configures pause-safe processing and binds viewport focus change notifications.
+## Configures pause-safe processing and binds viewport and scene-tree notifications.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var vp: Viewport = get_viewport()
 	if is_instance_valid(vp) and not vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
 		vp.gui_focus_changed.connect(_on_gui_focus_changed)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and not tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.connect(_on_scene_changed)
 
 
-## Cleans up viewport signal bindings on tree exit.
+## Cleans up viewport and scene-tree signal bindings on tree exit.
 func _exit_tree() -> void:
 	_disconnect_tracked_focus()
 	var vp: Viewport = get_viewport()
 	if is_instance_valid(vp) and vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
 		vp.gui_focus_changed.disconnect(_on_gui_focus_changed)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.scene_changed.is_connected(_on_scene_changed):
+		tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Clears stale focus history and active menu roots when the active scene changes.
+func _on_scene_changed() -> void:
+	clear_history()
 
 
 ## Tracks intentional mouse versus keyboard/gamepad input to update modality and recover focus.

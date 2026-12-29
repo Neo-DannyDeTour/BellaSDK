@@ -117,11 +117,30 @@ func _ready() -> void:
 		_rebuild_material_for_group(group_name)
 
 	if is_instance_valid(Events):
-		Events.vision_assist_toggled.connect(_on_vision_assist_toggled)
-		Events.vision_assist_mode_changed.connect(_on_vision_assist_mode_changed)
-		Events.vision_assist_color_changed.connect(_on_vision_assist_color_changed)
+		if not Events.vision_assist_toggled.is_connected(_on_vision_assist_toggled):
+			Events.vision_assist_toggled.connect(_on_vision_assist_toggled)
+		if not Events.vision_assist_mode_changed.is_connected(_on_vision_assist_mode_changed):
+			Events.vision_assist_mode_changed.connect(_on_vision_assist_mode_changed)
+		if not Events.vision_assist_color_changed.is_connected(_on_vision_assist_color_changed):
+			Events.vision_assist_color_changed.connect(_on_vision_assist_color_changed)
 
-	Utilities.safe_connect(get_tree().node_added, _on_scene_node_added)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		Utilities.safe_connect(tree.node_added, _on_scene_node_added)
+
+
+## Disconnects global and scene-tree signals when leaving the scene tree.
+func _exit_tree() -> void:
+	if is_instance_valid(Events):
+		if Events.vision_assist_toggled.is_connected(_on_vision_assist_toggled):
+			Events.vision_assist_toggled.disconnect(_on_vision_assist_toggled)
+		if Events.vision_assist_mode_changed.is_connected(_on_vision_assist_mode_changed):
+			Events.vision_assist_mode_changed.disconnect(_on_vision_assist_mode_changed)
+		if Events.vision_assist_color_changed.is_connected(_on_vision_assist_color_changed):
+			Events.vision_assist_color_changed.disconnect(_on_vision_assist_color_changed)
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree) and tree.node_added.is_connected(_on_scene_node_added):
+		tree.node_added.disconnect(_on_scene_node_added)
 
 
 ## Reconstructs and caches the [ShaderMaterial] associated with a group key.
@@ -229,6 +248,8 @@ func _get_matching_group(node: Node) -> StringName:
 func _on_scene_node_added(node: Node) -> void:
 	if not is_active and not diorama_preview_active:
 		return
+	if not is_instance_valid(node):
+		return
 
 	var matched_group: StringName = _get_matching_group(node)
 	if matched_group.is_empty():
@@ -245,7 +266,7 @@ func _on_scene_node_added(node: Node) -> void:
 
 ## One-shot callback applying silhouette overlays once a tracked node finishes readiness.
 func _on_tracked_node_ready(node: Node, matched_group: StringName) -> void:
-	if not is_instance_valid(node):
+	if not is_instance_valid(node) or not node.is_inside_tree():
 		return
 	if not is_active and not diorama_preview_active:
 		return
@@ -254,7 +275,7 @@ func _on_tracked_node_ready(node: Node, matched_group: StringName) -> void:
 
 ## Evaluates diorama isolation and applies the tracked group's overlay material to [param node].
 func _apply_tracked_node_overlay(node: Node, matched_group: StringName) -> void:
-	if not is_instance_valid(node):
+	if not is_instance_valid(node) or not node.is_inside_tree():
 		return
 	var in_diorama: bool = _is_node_in_diorama(node)
 	var active_state: bool = diorama_preview_active if in_diorama else is_active

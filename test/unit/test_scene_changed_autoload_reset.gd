@@ -16,6 +16,12 @@ const AUDIO_POOL_SCRIPT := preload("res://core/audio/audio_pool.gd")
 @warning_ignore("inferred_declaration")
 const AUDIO_MANAGER_SCRIPT := preload("res://core/audio/audio_manager.gd")
 @warning_ignore("inferred_declaration") const GLOBAL_SCRIPT := preload("res://core/global.gd")
+@warning_ignore("inferred_declaration")
+const HIGH_CONTRAST_MANAGER_SCRIPT := preload("res://ui/HighContrastManager.gd")
+@warning_ignore("inferred_declaration")
+const UI_FOCUS_MANAGER_SCRIPT := preload("res://ui/ui_focus_manager.gd")
+@warning_ignore("inferred_declaration")
+const VISION_ASSIST_MANAGER_SCRIPT := preload("res://ui/VisionAssistManager.gd")
 
 
 ## Subclass isolating LoadingScreen transitions from threaded disk loads and GUT runner eviction.
@@ -443,6 +449,245 @@ func test_system_locator_prunes_stale_services_preserves_autoloads_and_disconnec
 		get_tree().scene_changed.is_connected(cb),
 		"SystemLocator must disconnect from scene_changed in _exit_tree()."
 	)
+
+
+## Verifies HighContrastManager prunes stale override IDs on scene transitions and disconnects.
+func test_high_contrast_manager_prunes_stale_overrides_and_disconnects() -> void:
+	var tree: SceneTree = get_tree()
+	var prev_current_scene: Node = tree.current_scene
+
+	var hc: HIGH_CONTRAST_MANAGER_SCRIPT = HIGH_CONTRAST_MANAGER_SCRIPT.new()
+	add_child(hc)
+	hc.set(&"is_active", true)
+
+	var persistent_label: Label = Label.new()
+	persistent_label.text = "Persistent Overlay"
+	add_child_autofree(persistent_label)
+	var persistent_id: int = persistent_label.get_instance_id()
+
+	var old_sentinel: Node = Node.new()
+	old_sentinel.name = "OldContrastLevel"
+	var old_label: Label = Label.new()
+	old_label.text = "Old Level Label"
+	old_sentinel.add_child(old_label)
+	tree.root.add_child(old_sentinel)
+	var old_id: int = old_label.get_instance_id()
+
+	var saved_overrides: Dictionary = hc.get(&"_saved_overrides")
+	assert_true(
+		saved_overrides.has(persistent_id),
+		"Persistent control should have a saved override snapshot while active."
+	)
+	assert_true(
+		saved_overrides.has(old_id),
+		"Old level control should have a saved override snapshot before transition."
+	)
+
+	var loader: MockLoadingScreen = _build_testable_loading_screen(_make_mock_scene("ContrastNew"))
+	loader.evict_targets = [old_sentinel]
+	loader.progress_bar.value = 100.0
+	tree.root.add_child(loader)
+
+	await loader._finalize_scene_transition()
+
+	assert_false(is_instance_id_valid(old_id), "Old level label should be freed after transition.")
+	assert_false(
+		saved_overrides.has(old_id),
+		"Freed control ID must be pruned from _saved_overrides on scene change."
+	)
+	assert_true(
+		saved_overrides.has(persistent_id),
+		"Live persistent control snapshot must be preserved across scene transitions."
+	)
+	assert_eq(
+		persistent_label.get_theme_stylebox(&"normal"),
+		hc.get(&"high_contrast_style"),
+		"Active High Contrast styling must remain applied to persistent controls."
+	)
+	for entry_id: Variant in saved_overrides.keys():
+		assert_true(
+			is_instance_id_valid(int(entry_id)),
+			"_saved_overrides must contain zero invalid instance IDs after transition."
+		)
+
+	var events_cb: Callable = hc._on_high_contrast_toggled
+	var node_added_cb: Callable = hc._on_scene_node_added
+	var scene_changed_cb: Callable = hc._on_scene_changed
+	assert_true(Events.high_contrast_toggled.is_connected(events_cb))
+	assert_true(tree.node_added.is_connected(node_added_cb))
+	assert_true(tree.scene_changed.is_connected(scene_changed_cb))
+
+	hc.free()
+	assert_false(
+		Events.high_contrast_toggled.is_connected(events_cb),
+		"HighContrastManager must disconnect high_contrast_toggled in _exit_tree()."
+	)
+	assert_false(
+		tree.node_added.is_connected(node_added_cb),
+		"HighContrastManager must disconnect tree.node_added in _exit_tree()."
+	)
+	assert_false(
+		tree.scene_changed.is_connected(scene_changed_cb),
+		"HighContrastManager must disconnect tree.scene_changed in _exit_tree()."
+	)
+
+	var mounted_scene: Node = tree.current_scene
+	tree.current_scene = prev_current_scene
+	if is_instance_valid(mounted_scene) and mounted_scene != prev_current_scene:
+		mounted_scene.queue_free()
+	if is_instance_valid(loader):
+		loader.queue_free()
+	await tree.process_frame
+
+
+## Verifies UIFocusManager clears focus history on scene_changed, preserves modality, disconnects.
+func test_ui_focus_manager_clears_history_preserves_modality_and_disconnects() -> void:
+	var tree: SceneTree = get_tree()
+	var vp: Viewport = get_viewport()
+
+	var fm: UI_FOCUS_MANAGER_SCRIPT = UI_FOCUS_MANAGER_SCRIPT.new()
+	add_child(fm)
+
+	fm.call(&"set_input_modality", UIFocusManager.InputModality.KEYBOARD_OR_GAMEPAD)
+	fm.set(&"_last_input_was_gamepad", true)
+
+	var root_box: VBoxContainer = VBoxContainer.new()
+	var btn_a: Button = Button.new()
+	var btn_b: Button = Button.new()
+	root_box.add_child(btn_a)
+	root_box.add_child(btn_b)
+	add_child_autofree(root_box)
+
+	fm.call(&"focus_first_valid", root_box)
+	fm.call(&"push_current_focus", btn_a)
+	fm.call(&"_on_gui_focus_changed", btn_b)
+
+	var focus_stack: Array = fm.get(&"_focus_stack")
+	var active_roots: Array = fm.get(&"_active_roots")
+	assert_false(focus_stack.is_empty(), "_focus_stack should be populated before scene change.")
+	assert_false(active_roots.is_empty(), "_active_roots should be populated before scene change.")
+	assert_eq(fm.get(&"_tracked_focus"), btn_b, "_tracked_focus should track focused control.")
+
+	tree.scene_changed.emit()
+
+	assert_true(focus_stack.is_empty(), "_focus_stack must be empty after scene_changed.")
+	assert_true(active_roots.is_empty(), "_active_roots must be empty after scene_changed.")
+	assert_null(fm.get(&"_tracked_focus"), "_tracked_focus must be null after scene_changed.")
+	assert_true(
+		bool(fm.call(&"is_using_keyboard_or_gamepad")),
+		"Input modality must be preserved across scene_changed."
+	)
+	assert_true(
+		bool(fm.call(&"is_using_gamepad")),
+		"Gamepad modality state must be preserved across scene_changed."
+	)
+
+	var scene_cb: Callable = fm._on_scene_changed
+	var vp_cb: Callable = fm._on_gui_focus_changed
+	assert_true(tree.scene_changed.is_connected(scene_cb))
+	assert_true(vp.gui_focus_changed.is_connected(vp_cb))
+
+	fm.free()
+	assert_false(
+		tree.scene_changed.is_connected(scene_cb),
+		"UIFocusManager must disconnect tree.scene_changed in _exit_tree()."
+	)
+	assert_false(
+		vp.gui_focus_changed.is_connected(vp_cb),
+		"UIFocusManager must disconnect vp.gui_focus_changed in _exit_tree()."
+	)
+
+
+## Verifies VisionAssistManager disconnects all four signals on free and guards detached nodes.
+func test_vision_assist_manager_disconnects_signals_and_guards_detached_nodes() -> void:
+	var tree: SceneTree = get_tree()
+	var va: VISION_ASSIST_MANAGER_SCRIPT = VISION_ASSIST_MANAGER_SCRIPT.new()
+	add_child(va)
+	va.set(&"is_active", true)
+
+	var detached_mesh: MeshInstance3D = MeshInstance3D.new()
+	detached_mesh.add_to_group(&"enemies")
+	va.call(&"_on_scene_node_added", detached_mesh)
+	va.call(&"_on_tracked_node_ready", detached_mesh, &"enemies")
+	assert_null(
+		detached_mesh.material_overlay,
+		"Detached node outside the scene tree must not receive a Vision Assist overlay."
+	)
+	detached_mesh.free()
+	va.call(&"_on_tracked_node_ready", null, &"enemies")
+
+	var toggled_cb: Callable = va._on_vision_assist_toggled
+	var mode_cb: Callable = va._on_vision_assist_mode_changed
+	var color_cb: Callable = va._on_vision_assist_color_changed
+	var node_added_cb: Callable = va._on_scene_node_added
+
+	assert_true(Events.vision_assist_toggled.is_connected(toggled_cb))
+	assert_true(Events.vision_assist_mode_changed.is_connected(mode_cb))
+	assert_true(Events.vision_assist_color_changed.is_connected(color_cb))
+	assert_true(tree.node_added.is_connected(node_added_cb))
+
+	va.free()
+	assert_false(
+		Events.vision_assist_toggled.is_connected(toggled_cb),
+		"VisionAssistManager must disconnect vision_assist_toggled in _exit_tree()."
+	)
+	assert_false(
+		Events.vision_assist_mode_changed.is_connected(mode_cb),
+		"VisionAssistManager must disconnect vision_assist_mode_changed in _exit_tree()."
+	)
+	assert_false(
+		Events.vision_assist_color_changed.is_connected(color_cb),
+		"VisionAssistManager must disconnect vision_assist_color_changed in _exit_tree()."
+	)
+	assert_false(
+		tree.node_added.is_connected(node_added_cb),
+		"VisionAssistManager must disconnect tree.node_added in _exit_tree()."
+	)
+
+
+## Verifies LoadingScreen clears stale MaterialCache entries during _finalize_scene_transition().
+func test_loading_screen_clears_material_cache_on_transition() -> void:
+	var tree: SceneTree = get_tree()
+	var prev_current_scene: Node = tree.current_scene
+	tree.scene_changed.connect(_record_scene_changed)
+
+	MaterialCache.clear_cache()
+	var base_mat: StandardMaterial3D = StandardMaterial3D.new()
+	var cached_variant: Material = MaterialCache.get_variant(base_mat, "old_scene_variant")
+	assert_not_null(cached_variant, "MaterialCache should cache variant before transition.")
+	assert_eq(
+		MaterialCache._material_cache.size(),
+		1,
+		"MaterialCache should contain the seeded entry before LoadingScreen transition."
+	)
+
+	var old_sentinel: Node = Node.new()
+	old_sentinel.name = "OldMaterialLevel"
+	tree.root.add_child(old_sentinel)
+
+	var loader: MockLoadingScreen = _build_testable_loading_screen(
+		_make_mock_scene("MaterialCleanLevel")
+	)
+	loader.evict_targets = [old_sentinel]
+	loader.progress_bar.value = 100.0
+	tree.root.add_child(loader)
+
+	await loader._finalize_scene_transition()
+
+	assert_true(
+		MaterialCache._material_cache.is_empty(),
+		"MaterialCache must contain zero stale entries after LoadingScreen transition."
+	)
+	assert_eq(_scene_changed_count, 1, "scene_changed must still emit once after new scene mounts.")
+	assert_eq(_scene_at_emit.name, &"MaterialCleanLevel")
+
+	var mounted_scene: Node = _scene_at_emit
+	tree.current_scene = prev_current_scene
+	if is_instance_valid(mounted_scene):
+		mounted_scene.queue_free()
+	if is_instance_valid(loader):
+		loader.queue_free()
+	await tree.process_frame
 
 
 func _make_mock_scene(scene_name: String) -> PackedScene:
