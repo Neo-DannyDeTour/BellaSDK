@@ -17,11 +17,13 @@ if str(SCRIPTS_DIR) not in sys.path:
 import verify_branch_ruleset as vbr  # noqa: E402
 
 
-EXPECTED_NINE_CHECKS = [
+EXPECTED_ELEVEN_CHECKS = [
     "GDFormat & GDLint Checks",
     "Fresh-Clone Headless Boot Check",
+    "GUT Headless Unit Tests",
     "Godot Asset & Leak Validation",
     "Python Video2Mocap Lint & Tests",
+    "API Docs Generator Tests & MkDocs Build",
     "check-lfs",
     "Gitleaks Secret Scan",
     "Headless CPU Simulation Gate",
@@ -40,16 +42,106 @@ class VerifyBranchRulesetTests(unittest.TestCase):
         resolved, errors = vbr.validate_ruleset_manifest(manifest, pr_checks)
 
         self.assertEqual(errors, [])
-        self.assertEqual(resolved, EXPECTED_NINE_CHECKS)
+        self.assertEqual(resolved, EXPECTED_ELEVEN_CHECKS)
+        self.assertEqual(len(resolved), 11)
 
         # Ensure non-PR workflows and tag-only jobs are NOT treated as PR checks.
         self.assertNotIn("build-and-deploy-docs", pr_checks)
         self.assertNotIn("Publish GitHub Release", pr_checks)
         self.assertNotIn("🧪 Run Headless GUT Test Suite", pr_checks)
 
-        # GUT Headless Unit Tests is an active PR job but intentionally excluded for now.
-        self.assertIn("GUT Headless Unit Tests", pr_checks)
-        self.assertNotIn("GUT Headless Unit Tests", resolved)
+        # Fork-skipped non-gating utility jobs are discovered but explicitly excluded.
+        self.assertIn("label", pr_checks)
+        self.assertIn("label", vbr.EXCLUDED_NON_GATING_CHECKS)
+        self.assertNotIn("label", resolved)
+
+    def test_rejects_omitted_active_pr_check(self) -> None:
+        manifest_path = REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        status_rule = next(
+            r for r in manifest["rules"] if r["type"] == "required_status_checks"
+        )
+        status_rule["parameters"]["required_status_checks"] = [
+            c
+            for c in status_rule["parameters"]["required_status_checks"]
+            if c["context"] != "GUT Headless Unit Tests"
+        ]
+
+        pr_checks = vbr.discover_pr_workflow_checks(REPO_ROOT / ".github" / "workflows")
+        _resolved, errors = vbr.validate_ruleset_manifest(manifest, pr_checks)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("GUT Headless Unit Tests", errors[0])
+        self.assertIn("missing from required_status_checks", errors[0])
+
+    def test_cli_fails_when_active_pr_check_is_omitted(self) -> None:
+        manifest_path = REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        status_rule = next(
+            r for r in manifest["rules"] if r["type"] == "required_status_checks"
+        )
+        status_rule["parameters"]["required_status_checks"] = [
+            c
+            for c in status_rule["parameters"]["required_status_checks"]
+            if c["context"] != "API Docs Generator Tests & MkDocs Build"
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            omitted_path = Path(tmpdir) / "omitted.json"
+            omitted_path.write_text(json.dumps(manifest), encoding="utf-8")
+            exit_code = vbr.main(
+                ["--repo-root", str(REPO_ROOT), "--ruleset-file", str(omitted_path)]
+            )
+            self.assertEqual(exit_code, 1)
+
+    def test_rejects_unmanifested_new_workflow_pr_check(self) -> None:
+        manifest_path = REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        pr_checks = vbr.discover_pr_workflow_checks(REPO_ROOT / ".github" / "workflows")
+        pr_checks["New Quality Gate"] = [
+            vbr.WorkflowCheck(
+                context="New Quality Gate",
+                workflow_file="new-gate.yml",
+                job_id="quality-gate",
+            )
+        ]
+
+        _resolved, errors = vbr.validate_ruleset_manifest(manifest, pr_checks)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("New Quality Gate", errors[0])
+        self.assertIn("new-gate.yml:quality-gate", errors[0])
+
+    def test_excluded_utility_job_passes_omission_and_rejected_if_required(self) -> None:
+        manifest_path = REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        pr_checks = vbr.discover_pr_workflow_checks(REPO_ROOT / ".github" / "workflows")
+
+        # Excluded utility job passes when omitted from required_status_checks.
+        pr_checks["custom-helper"] = [
+            vbr.WorkflowCheck(
+                context="custom-helper",
+                workflow_file="helper.yml",
+                job_id="custom-helper",
+            )
+        ]
+        custom_exclusions = {
+            **vbr.EXCLUDED_NON_GATING_CHECKS,
+            "custom-helper": "Non-gating helper workflow.",
+        }
+        resolved, errors = vbr.validate_ruleset_manifest(
+            manifest, pr_checks, excluded_checks=custom_exclusions
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(resolved, EXPECTED_ELEVEN_CHECKS)
+
+        # Adding an excluded utility job (e.g., fork-skipped `label`) to required checks fails.
+        status_rule = next(
+            r for r in manifest["rules"] if r["type"] == "required_status_checks"
+        )
+        status_rule["parameters"]["required_status_checks"].append(
+            {"context": "label", "integration_id": 15368}
+        )
+        _resolved, errors = vbr.validate_ruleset_manifest(manifest, pr_checks)
+        self.assertTrue(any("label" in e and "excluded" in e for e in errors))
 
     def test_cli_succeeds_against_repository(self) -> None:
         exit_code = vbr.main(["--repo-root", str(REPO_ROOT)])

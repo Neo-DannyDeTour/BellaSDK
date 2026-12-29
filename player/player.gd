@@ -186,13 +186,13 @@ func _ready() -> void:
 	add_to_group(GROUP_PLAYER)
 	_resolve_optional_player_assets()
 
-	var global_singleton: Node = get_node_or_null("/root/Global")
-	if is_instance_valid(global_singleton) and &"main" in global_singleton:
-		global_singleton.set(&"main", self)
+	if is_instance_valid(Global):
+		Global.main = self
 
 	_capture_mouse()
 	activate_gameplay_camera()
 
+	# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 	var console_node: Node = get_node_or_null("/root/InGameConsole")
 	if not is_instance_valid(console_node):
 		console_node = get_node_or_null("/root/Console")
@@ -203,6 +203,7 @@ func _ready() -> void:
 
 	if is_instance_valid(system_menu):
 		system_menu.process_mode = Node.PROCESS_MODE_ALWAYS
+		Utilities.safe_connect(system_menu.pause_toggled, _on_system_menu_pause_toggled)
 	if is_instance_valid(ui_controller):
 		ui_controller.process_mode = Node.PROCESS_MODE_ALWAYS
 	if is_instance_valid(in_game_console):
@@ -229,10 +230,46 @@ func _ready() -> void:
 	Utilities.safe_connect(
 		Events.advisor_psychic_pulse_finished, _on_advisor_psychic_pulse_finished
 	)
+	_apply_molotok_playtest_spawn_override()
+
+
+## Consumes any transient Molotok play-from-camera spawn override when launched from the editor.
+func _apply_molotok_playtest_spawn_override() -> void:
+	if not OS.has_feature("editor"):
+		return
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree) or not is_instance_valid(tree.current_scene):
+		return
+	var active_scene_path: String = tree.current_scene.scene_file_path
+	if active_scene_path.is_empty():
+		return
+	var request: Dictionary = MolotokPlaytestRequest.consume(active_scene_path)
+	if request.is_empty():
+		return
+	var raw_pos: Variant = request.get("spawn_position")
+	if raw_pos is Vector3:
+		global_position = raw_pos as Vector3
+	if is_instance_valid(locomotion_component):
+		locomotion_component.reset_momentum()
+	var raw_yaw: Variant = request.get("spawn_yaw", 0.0)
+	var raw_pitch: Variant = request.get("spawn_pitch", 0.0)
+	var spawn_yaw: float = float(raw_yaw) if (raw_yaw is float or raw_yaw is int) else 0.0
+	var spawn_pitch: float = float(raw_pitch) if (raw_pitch is float or raw_pitch is int) else 0.0
+	var clamped_pitch: float = clampf(spawn_pitch, deg_to_rad(-89.0), deg_to_rad(89.0))
+	if is_instance_valid(camera_controller):
+		camera_controller.apply_saved_rotation(clamped_pitch, spawn_yaw)
+		camera_controller.reset_head_yaw()
 
 
 ## Disconnects global event bus signals when removed from the scene tree.
 func _exit_tree() -> void:
+	if (
+		is_instance_valid(system_menu)
+		and system_menu.pause_toggled.is_connected(_on_system_menu_pause_toggled)
+	):
+		system_menu.pause_toggled.disconnect(_on_system_menu_pause_toggled)
 	if Events.player_health_set_requested.is_connected(_on_health_set_requested):
 		Events.player_health_set_requested.disconnect(_on_health_set_requested)
 	if Events.player_kill_requested.is_connected(_on_player_died):
@@ -331,10 +368,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(camera_controller) or not is_instance_valid(interaction_component):
 		return
 
-	var joypad_id: int = 0
-	var input_helper: Node = get_node_or_null("/root/InputHelper")
-	if is_instance_valid(input_helper) and input_helper.has_method(&"get_active_joypad_id"):
-		joypad_id = int(input_helper.call(&"get_active_joypad_id"))
+	var joypad_id: int = InputHelper.get_active_joypad_id() if is_instance_valid(InputHelper) else 0
 
 	var raw_stick: Vector2 = CameraController.poll_right_stick(joypad_id)
 	camera_controller.handle_stick_input(
@@ -670,13 +704,24 @@ func load_save_data(data: Dictionary) -> void:
 		is_dead = false
 		if is_instance_valid(locomotion_component):
 			locomotion_component.set_physics_active(true)
-		if is_instance_valid(state_machine):
-			var disable_states: bool = (
-				_is_input_blocked() or (is_instance_valid(system_menu) and system_menu.flying)
-			)
-			state_machine.process_mode = (
-				Node.PROCESS_MODE_DISABLED if disable_states else Node.PROCESS_MODE_INHERIT
-			)
+		_sync_state_machine_process_mode()
+
+
+## Synchronizes [member state_machine] process mode with current input-block and flight state.
+func _sync_state_machine_process_mode() -> void:
+	if not is_instance_valid(state_machine):
+		return
+	var disable_states: bool = (
+		_is_input_blocked() or (is_instance_valid(system_menu) and system_menu.flying)
+	)
+	state_machine.process_mode = (
+		Node.PROCESS_MODE_DISABLED if disable_states else Node.PROCESS_MODE_INHERIT
+	)
+
+
+## Restores or disables [member state_machine] immediately when pause state changes.
+func _on_system_menu_pause_toggled(_paused: bool) -> void:
+	_sync_state_machine_process_mode()
 
 
 ## Forwards rain entrance notification to [member environment_component].
@@ -729,10 +774,10 @@ func launch_from_path(throw_vel: Vector3) -> void:
 
 
 ## Routes damage reduction to [member health_component].
-func take_damage(amount: int) -> void:
+func take_damage(amount: int, source_position: Vector3 = Vector3.INF) -> void:
 	print("Player: Routing damage to HealthComponent: ", amount)
 	if is_instance_valid(health_component):
-		health_component.take_damage(amount)
+		health_component.take_damage(amount, source_position)
 
 
 ## Routes health point recovery to [member health_component].

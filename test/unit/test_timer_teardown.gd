@@ -5,6 +5,35 @@ extends GutTest
 ## HighlightComponent script loaded for LogicButton teardown tests.
 const HIGHLIGHT_COMPONENT_SCRIPT: GDScript = preload("res://environment/highlight_component.gd")
 
+## Turret scene loaded for pooled tracer pause-safety and teardown tests.
+const TURRET_SCENE: PackedScene = preload("res://enemies/turret.tscn")
+
+## TripMine scene loaded for detonation cleanup pause-safety and teardown tests.
+const TRIPMINE_SCENE: PackedScene = preload("res://enemies/tripmine.tscn")
+
+
+## Lightweight [ObjectPool] stub tracking spawned and recycled tracer instances.
+class _MockTracerPool:
+	extends ObjectPool
+
+	var spawned_tracers: Array[Node] = []
+	var recycled_tracers: Array[Node] = []
+
+	func _ready() -> void:
+		pool_container = self
+
+	func spawn(global_pos: Vector3 = Vector3.ZERO, _rot_euler: Vector3 = Vector3.ZERO) -> Node:
+		var tracer: Node3D = Node3D.new()
+		tracer.name = "MockTracer_%d" % spawned_tracers.size()
+		add_child(tracer)
+		tracer.global_position = global_pos
+		spawned_tracers.append(tracer)
+		return tracer
+
+	func recycle(instance: Node) -> void:
+		if is_instance_valid(instance):
+			recycled_tracers.append(instance)
+
 
 ## Lightweight [Player] stub for WakeUpTrigger lifecycle tests.
 class _MockWakeUpPlayer:
@@ -1169,3 +1198,258 @@ func test_door_slide_mid_animation_teardown_resets_state() -> void:
 	await get_tree().create_timer(0.5).timeout
 	await get_tree().process_frame
 	assert_false(is_instance_valid(door_freed), "Freed DoorSlide should clean up with zero errors.")
+
+
+## Verifies EnemyImp stops all owned child timers and increments tokens on tree exit and free.
+func test_enemy_imp_timers_stop_on_exit_and_free() -> void:
+	Engine.time_scale = 10.0
+	var imp_removed: EnemyImp = EnemyImp.new()
+	imp_removed.line_charge_duration = 0.2
+	imp_removed.hex_shield_duration = 0.3
+	imp_removed.hex_shield_cooldown = 0.6
+	add_child_autofree(imp_removed)
+
+	var imp_freed: EnemyImp = EnemyImp.new()
+	imp_freed.aoe_charge_duration = 0.2
+	add_child(imp_freed)
+	await get_tree().process_frame
+
+	imp_removed.start_line_lightning_attack()
+	imp_removed._deploy_hex_shield()
+	imp_removed._schedule_attack_cooldown()
+	var state_token_before: int = imp_removed._state_token
+	var shield_token_before: int = imp_removed._shield_token
+
+	assert_eq(imp_removed._line_aim_lock_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+	assert_eq(imp_removed._line_charge_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+	assert_eq(imp_removed._hex_shield_duration_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+	assert_eq(imp_removed._hex_shield_cooldown_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+	assert_eq(imp_removed._attack_cooldown_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+
+	remove_child(imp_removed)
+	assert_gt(imp_removed._state_token, state_token_before, "_exit_tree must bump _state_token.")
+	assert_gt(imp_removed._shield_token, shield_token_before, "_exit_tree must bump _shield_token.")
+	assert_true(imp_removed._line_aim_lock_timer.is_stopped())
+	assert_true(imp_removed._line_charge_timer.is_stopped())
+	assert_true(imp_removed._hex_shield_duration_timer.is_stopped())
+	assert_true(imp_removed._hex_shield_cooldown_timer.is_stopped())
+	assert_true(imp_removed._attack_cooldown_timer.is_stopped())
+
+	imp_freed.start_aoe_circle_attack()
+	imp_freed.queue_free()
+
+	await get_tree().create_timer(0.4).timeout
+	await get_tree().process_frame
+	assert_false(is_instance_valid(imp_freed), "Freed EnemyImp should clean up without errors.")
+
+
+## Verifies ImpHomingOrb freezes orbit/lifetime timers while paused and stops them on teardown.
+func test_imp_homing_orb_pause_safety_and_teardown() -> void:
+	Engine.time_scale = 5.0
+	var owner_imp: Node3D = Node3D.new()
+	add_child_autofree(owner_imp)
+	var target_node: Node3D = Node3D.new()
+	target_node.position = Vector3(0.0, 0.0, -10.0)
+	add_child_autofree(target_node)
+
+	var orb: ImpHomingOrb = ImpHomingOrb.new()
+	orb.lifetime = 0.08
+	add_child_autofree(orb)
+	await get_tree().process_frame
+
+	orb.setup_orbit(owner_imp, 0.0, target_node, 0.06)
+	assert_eq(orb._orbit_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+
+	get_tree().paused = true
+	await get_tree().create_timer(0.12, true).timeout
+	assert_false(orb.has_launched, "ImpHomingOrb must not auto-launch while paused.")
+
+	get_tree().paused = false
+	await get_tree().create_timer(0.08).timeout
+	assert_true(orb.has_launched, "ImpHomingOrb should auto-launch once unpaused.")
+	assert_eq(orb._lifetime_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+
+	var detached_orb: ImpHomingOrb = ImpHomingOrb.new()
+	detached_orb.lifetime = 0.1
+	add_child_autofree(detached_orb)
+	await get_tree().process_frame
+	detached_orb.launch(target_node, Vector3.FORWARD)
+	var token_before: int = detached_orb._token
+	remove_child(detached_orb)
+	assert_gt(detached_orb._token, token_before, "ImpHomingOrb _exit_tree must increment _token.")
+	assert_true(
+		detached_orb._lifetime_timer.is_stopped(),
+		"ImpHomingOrb _exit_tree must stop LifetimeTimer."
+	)
+
+
+## Verifies EnemySquid freezes recovery/leap cooldown timers while paused and stops on teardown.
+func test_enemy_squid_pause_safety_and_teardown() -> void:
+	Engine.time_scale = 5.0
+	var squid: EnemySquid = EnemySquid.new()
+	squid.leap_cooldown = 0.12
+	add_child_autofree(squid)
+	await get_tree().process_frame
+
+	squid._can_leap = false
+	squid._enter_recover_state()
+	assert_eq(squid._recover_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+	assert_eq(squid._leap_cooldown_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+
+	get_tree().paused = true
+	await get_tree().create_timer(0.2, true).timeout
+	assert_eq(
+		squid._state,
+		EnemySquid.SquidState.RECOVER,
+		"EnemySquid recovery timer must freeze while paused."
+	)
+	assert_false(squid._can_leap, "EnemySquid leap cooldown timer must freeze while paused.")
+
+	get_tree().paused = false
+	await get_tree().create_timer(0.7).timeout
+	await get_tree().process_frame
+	assert_eq(
+		squid._state, EnemySquid.SquidState.CHASE, "EnemySquid should exit recovery once unpaused."
+	)
+	assert_true(squid._can_leap, "EnemySquid leap cooldown should complete once unpaused.")
+
+	squid._can_leap = false
+	squid._enter_recover_state()
+	var token_before: int = squid._state_token
+	remove_child(squid)
+	assert_gt(squid._state_token, token_before, "EnemySquid _exit_tree must bump _state_token.")
+	assert_true(squid._recover_timer.is_stopped(), "RecoverTimer must stop on _exit_tree.")
+	assert_true(
+		squid._leap_cooldown_timer.is_stopped(), "LeapCooldownTimer must stop on _exit_tree."
+	)
+
+
+## Verifies SquidPuddle freezes duration timer while paused and stops it cleanly on teardown.
+func test_squid_puddle_pause_safety_and_teardown() -> void:
+	Engine.time_scale = 5.0
+	var puddle: SquidPuddle = SquidPuddle.new()
+	puddle.duration = 0.08
+	add_child_autofree(puddle)
+	await get_tree().process_frame
+
+	puddle.activate(Vector3.ZERO, SquidPuddle.PuddleType.SLIPPERY)
+	assert_true(puddle._is_active)
+	assert_eq(puddle._duration_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+
+	get_tree().paused = true
+	await get_tree().create_timer(0.15, true).timeout
+	assert_true(puddle._is_active, "SquidPuddle must not expire while SceneTree is paused.")
+
+	get_tree().paused = false
+	await get_tree().create_timer(0.12).timeout
+	await get_tree().process_frame
+	assert_false(puddle._is_active, "SquidPuddle should deactivate after unpausing.")
+
+	puddle.activate(Vector3.ZERO, SquidPuddle.PuddleType.NO_SPRINT)
+	var token_before: int = puddle._activation_token
+	remove_child(puddle)
+	assert_gt(
+		puddle._activation_token,
+		token_before,
+		"SquidPuddle _exit_tree must bump _activation_token."
+	)
+	assert_true(puddle._duration_timer.is_stopped(), "DurationTimer must stop on _exit_tree.")
+
+
+## Verifies Turret recycles overlapping rapid tracers, respects pause, and recycles on tree exit.
+func test_turret_overlapping_tracers_pause_safety_and_teardown() -> void:
+	Engine.time_scale = 5.0
+	var pool: _MockTracerPool = _MockTracerPool.new()
+	add_child_autofree(pool)
+	var turret: Turret = TURRET_SCENE.instantiate() as Turret
+	turret.tracer_pool = pool
+	turret.tracer_duration = 0.12
+	add_child_autofree(turret)
+	await get_tree().process_frame
+
+	# Rapid overlapping shots: second shot fires while first tracer is still active.
+	turret._spawn_tracer_effect(Vector3.ZERO, Vector3(0.0, 0.0, -5.0))
+	await get_tree().create_timer(0.04).timeout
+	turret._spawn_tracer_effect(Vector3.ZERO, Vector3(1.0, 0.0, -5.0))
+	assert_eq(pool.spawned_tracers.size(), 2, "Both overlapping tracers should be spawned.")
+	assert_eq(turret._tracer_recycle_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+
+	# Pause must freeze tracer recycling.
+	get_tree().paused = true
+	await get_tree().create_timer(0.2, true).timeout
+	assert_eq(
+		pool.recycled_tracers.size(),
+		0,
+		"Turret must not recycle pooled tracers while SceneTree is paused."
+	)
+
+	# Unpausing must recycle both overlapping tracers without stranding either one.
+	get_tree().paused = false
+	await get_tree().create_timer(0.25).timeout
+	await get_tree().process_frame
+	assert_eq(
+		pool.recycled_tracers.size(),
+		2,
+		"Both overlapping pooled tracers must be recycled once unpaused."
+	)
+
+	# Removing turret while a tracer is active must stop timers and recycle pending tracers.
+	turret._spawn_tracer_effect(Vector3.ZERO, Vector3(-1.0, 0.0, -5.0))
+	assert_eq(pool.spawned_tracers.size(), 3)
+	var token_before: int = turret._state_token
+	remove_child(turret)
+	assert_gt(turret._state_token, token_before, "Turret _exit_tree must bump _state_token.")
+	assert_true(
+		turret._tracer_recycle_timer.is_stopped(), "TracerRecycleTimer must stop on _exit_tree."
+	)
+	assert_true(
+		turret._sleep_proximity_timer.is_stopped(), "SleepProximityTimer must stop on _exit_tree."
+	)
+	assert_eq(
+		pool.recycled_tracers.size(),
+		3,
+		"Turret _exit_tree must recycle any pending pooled tracers cleanly."
+	)
+
+
+## Verifies TripMine cleanup timer freezes while paused and stops without freeing on teardown.
+func test_tripmine_pause_safety_and_teardown() -> void:
+	Engine.time_scale = 10.0
+	var mine_pause: TripMine = TRIPMINE_SCENE.instantiate() as TripMine
+	add_child_autofree(mine_pause)
+	await get_tree().process_frame
+
+	mine_pause._trigger_explosion_effects()
+	assert_eq(mine_pause._cleanup_timer.process_mode, Node.PROCESS_MODE_PAUSABLE)
+
+	get_tree().paused = true
+	await get_tree().create_timer(0.3, true).timeout
+	assert_false(
+		mine_pause.is_queued_for_deletion(),
+		"TripMine cleanup timer must not queue_free while SceneTree is paused."
+	)
+
+	var token_before: int = mine_pause._state_token
+	remove_child(mine_pause)
+	assert_gt(mine_pause._state_token, token_before, "TripMine _exit_tree must bump _state_token.")
+	assert_true(mine_pause._cleanup_timer.is_stopped(), "CleanupTimer must stop on _exit_tree.")
+
+	get_tree().paused = false
+	await get_tree().create_timer(0.3).timeout
+	await get_tree().process_frame
+	assert_true(
+		is_instance_valid(mine_pause) and not mine_pause.is_queued_for_deletion(),
+		"Detached TripMine must not queue_free after leaving the tree."
+	)
+
+	# Verify an active TripMine frees cleanly once unpaused cleanup timer completes.
+	var mine_active: TripMine = TRIPMINE_SCENE.instantiate() as TripMine
+	add_child(mine_active)
+	await get_tree().process_frame
+	mine_active._trigger_explosion_effects()
+	await get_tree().create_timer(2.1).timeout
+	await get_tree().process_frame
+	assert_false(
+		is_instance_valid(mine_active),
+		"Active TripMine should queue_free cleanly once unpaused cleanup timer expires."
+	)

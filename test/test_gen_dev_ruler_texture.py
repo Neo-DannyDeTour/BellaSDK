@@ -10,14 +10,21 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from PIL import Image, ImageDraw
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
-import gen_dev_ruler_texture  # noqa: E402
+try:
+    import gen_dev_ruler_texture
+    from PIL import Image, ImageDraw
+
+    HAS_PIL = True
+except ImportError:
+    Image = None  # type: ignore[assignment]
+    ImageDraw = None  # type: ignore[assignment]
+    gen_dev_ruler_texture = None  # type: ignore[assignment]
+    HAS_PIL = False
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -26,12 +33,15 @@ EXT_RESOURCE_PATH_RE = re.compile(
 )
 
 
+@unittest.skipUnless(HAS_PIL, "Pillow not installed")
 class GenDevRulerTextureTests(unittest.TestCase):
     def test_build_metric_ruler_texture_without_src_bella(self) -> None:
         """Generator produces a 1024x1024 RGB image even when SRC_BELLA is absent."""
         with tempfile.TemporaryDirectory() as tmpdir:
             missing_silhouette = Path(tmpdir) / "nonexistent_silhouette.png"
-            with mock.patch.object(gen_dev_ruler_texture, "SRC_BELLA", missing_silhouette):
+            with mock.patch.object(
+                gen_dev_ruler_texture, "SRC_BELLA", missing_silhouette
+            ):
                 img = gen_dev_ruler_texture.build_metric_ruler_texture(
                     (122, 170, 194), (158, 198, 216)
                 )

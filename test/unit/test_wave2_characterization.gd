@@ -49,7 +49,6 @@ const SPATIAL_SHADERS: Array[String] = [
 	"res://vfx/water_particle.gdshader",
 	"res://vfx/waterfall_3d.gdshader",
 	"res://vfx/zoom_mask.gdshader",
-	"res://world/chunks/test_chunk_tint.gdshader",
 ]
 
 ## Active Wave 2 canvas_item shaders (excluding orphan candidates scheduled for removal).
@@ -83,7 +82,6 @@ const CANVAS_ITEM_SHADERS: Array[String] = [
 	"res://vfx/death_screen_lava.gdshader",
 	"res://vfx/death_screen_tv_static.gdshader",
 	"res://vfx/diorama_post_process.gdshader",
-	"res://vfx/fadeeffects.gdshader",
 	"res://vfx/gameboy.gdshader",
 	"res://vfx/ghibli.gdshader",
 	"res://vfx/glasses_condensation.gdshader",
@@ -117,14 +115,13 @@ const CANVAS_ITEM_SHADERS: Array[String] = [
 
 ## Active Wave 2 fog shaders.
 const FOG_SHADERS: Array[String] = [
-	"res://vfx/box_clouds.gdshader",
 	"res://weapons/smoke_grenade/smoke_grenade_cloud.gdshader",
 ]
 
 
-## Verifies all 46 active Wave 2 spatial shaders load, have code, and report MODE_SPATIAL.
+## Verifies all 45 active Wave 2 spatial shaders load, have code, and report MODE_SPATIAL.
 func test_spatial_shaders_load_and_mode() -> void:
-	assert_eq(SPATIAL_SHADERS.size(), 46)
+	assert_eq(SPATIAL_SHADERS.size(), 45)
 	for path: String in SPATIAL_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load spatial shader: %s" % path)
@@ -133,9 +130,9 @@ func test_spatial_shaders_load_and_mode() -> void:
 			assert_eq(shader.get_mode(), Shader.MODE_SPATIAL, "Expected MODE_SPATIAL for %s" % path)
 
 
-## Verifies all 59 active Wave 2 canvas_item shaders load, have code, and report MODE_CANVAS_ITEM.
+## Verifies all 58 active Wave 2 canvas_item shaders load, have code, and report MODE_CANVAS_ITEM.
 func test_canvas_item_shaders_load_and_mode() -> void:
-	assert_eq(CANVAS_ITEM_SHADERS.size(), 59)
+	assert_eq(CANVAS_ITEM_SHADERS.size(), 58)
 	for path: String in CANVAS_ITEM_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load canvas_item shader: %s" % path)
@@ -148,9 +145,9 @@ func test_canvas_item_shaders_load_and_mode() -> void:
 			)
 
 
-## Verifies both active Wave 2 fog shaders load, have code, and report MODE_FOG.
+## Verifies the active Wave 2 fog shader loads, has code, and reports MODE_FOG.
 func test_fog_shaders_load_and_mode() -> void:
-	assert_eq(FOG_SHADERS.size(), 2)
+	assert_eq(FOG_SHADERS.size(), 1)
 	for path: String in FOG_SHADERS:
 		var shader: Shader = _load_shader(path)
 		assert_not_null(shader, "Failed to load fog shader: %s" % path)
@@ -159,7 +156,7 @@ func test_fog_shaders_load_and_mode() -> void:
 			assert_eq(shader.get_mode(), Shader.MODE_FOG, "Expected MODE_FOG for %s" % path)
 
 
-## Verifies Wave 2 UI shader uniforms and chunk tint instance uniform contract.
+## Verifies Wave 2 UI shader uniform contracts.
 func test_ui_and_chunk_uniform_contracts() -> void:
 	_assert_uniforms(
 		"res://ui/setting_row_hover.gdshader",
@@ -201,29 +198,10 @@ func test_ui_and_chunk_uniform_contracts() -> void:
 			"blur_amount",
 		]
 	)
-	_assert_instance_uniforms(
-		"res://world/chunks/test_chunk_tint.gdshader",
-		[
-			"instance uniform vec3 tint_color",
-		]
-	)
 
 
-## Verifies Wave 2 fog shader uniform contracts for box_clouds and smoke_grenade_cloud.
+## Verifies Wave 2 fog shader uniform contracts for smoke_grenade_cloud.
 func test_fog_shader_uniform_contracts() -> void:
-	_assert_uniforms(
-		"res://vfx/box_clouds.gdshader",
-		[
-			"noise_texture",
-			"noise_scale",
-			"cloud_coverage",
-			"density_multiplier",
-			"cloud_color",
-			"shadow_color",
-			"wind_direction",
-			"wind_speed",
-		]
-	)
 	_assert_uniforms(
 		"res://weapons/smoke_grenade/smoke_grenade_cloud.gdshader",
 		[

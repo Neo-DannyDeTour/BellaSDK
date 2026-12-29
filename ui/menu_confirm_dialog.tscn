@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/menu_confirm_dialog.gd" id="1_mcd01"]
+
+[node name="MenuConfirmDialog" type="ConfirmationDialog"]
+process_mode = 3
+initial_position = 2
+size = Vector2i(460, 170)
+min_size = Vector2i(460, 170)
+cancel_button_text = "Cancel"
+script = ExtResource("1_mcd01")

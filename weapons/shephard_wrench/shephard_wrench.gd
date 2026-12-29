@@ -109,9 +109,6 @@ var is_equipped: bool = false
 # --------------------------------------
 # PRIVATE VARIABLES
 # --------------------------------------
-## Cached reference to owning [WeaponInventoryComponent].
-var _cached_inventory: Node = null
-
 ## Active camera used for melee raycast during an in-flight swing.
 var _active_camera: Camera3D = null
 
@@ -264,6 +261,8 @@ func equip_to_player(player_body: CharacterBody3D) -> void:
 	var inv: WeaponInventoryComponent = _find_weapon_inventory(player_body)
 	if is_instance_valid(inv):
 		inv.register_weapon(self)
+	if is_instance_valid(Events):
+		Events.weapon_tag_displayed.emit(weapon_tag)
 	print(weapon_tag, ": Equipped to player in Slot ", default_slot, ".")
 
 

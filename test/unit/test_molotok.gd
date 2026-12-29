@@ -2,15 +2,19 @@
 class_name TestMolotok
 extends GutTest
 
-## All eighteen GDScript files comprising the Molotok editor plugin.
+## All twenty-two GDScript files comprising the Molotok editor plugin.
 const MOLOTOK_SCRIPTS: Array[String] = [
 	"res://addons/molotok/editor/molotok_grid_math.gd",
 	"res://addons/molotok/molotok_geometry_utils.gd",
 	"res://addons/molotok/editor/molotok_overlay_helper.gd",
+	"res://addons/molotok/editor/molotok_action_recorder.gd",
 	"res://addons/molotok/editor/molotok_catalog.gd",
 	"res://addons/molotok/editor/molotok_thumbnail_renderer.gd",
 	"res://addons/molotok/editor/molotok_shortcuts.gd",
+	"res://addons/molotok/molotok_playtest_request.gd",
 	"res://addons/molotok/molotok_topology_ops.gd",
+	"res://addons/molotok/editor/molotok_selection_state.gd",
+	"res://addons/molotok/editor/molotok_topology_query.gd",
 	"res://addons/molotok/molotok_brush.gd",
 	"res://addons/molotok/editor/molotok_primitives.gd",
 	"res://addons/molotok/editor/molotok_brush_gizmo_plugin.gd",
@@ -329,8 +333,43 @@ func test_molotok_shortcuts_match_and_persistence() -> void:
 		"[ should match default grid_smaller shortcut."
 	)
 
+	var new_shortcut_specs: Array[Dictionary] = [
+		{"action": &"isolate_selected", "key": KEY_H, "ctrl": true, "shift": false},
+		{"action": &"hide_selected", "key": KEY_H, "ctrl": false, "shift": false},
+		{"action": &"unhide_all", "key": KEY_U, "ctrl": false, "shift": false},
+		{"action": &"nudge_left", "key": KEY_LEFT, "ctrl": false, "shift": true},
+		{"action": &"nudge_right", "key": KEY_RIGHT, "ctrl": false, "shift": true},
+		{"action": &"nudge_up", "key": KEY_UP, "ctrl": false, "shift": true},
+		{"action": &"nudge_down", "key": KEY_DOWN, "ctrl": false, "shift": true},
+		{"action": &"viewport_maximize", "key": KEY_Z, "ctrl": false, "shift": true},
+		{"action": &"view_top", "key": KEY_F2, "ctrl": false, "shift": false},
+		{"action": &"view_front", "key": KEY_F3, "ctrl": false, "shift": false},
+		{"action": &"view_right", "key": KEY_F4, "ctrl": false, "shift": false},
+		{"action": &"view_perspective", "key": KEY_F5, "ctrl": false, "shift": false},
+		{"action": &"toggle_game_view", "key": KEY_O, "ctrl": false, "shift": true},
+		{"action": &"toggle_wireframe_overlay", "key": KEY_F8, "ctrl": false, "shift": false},
+	]
+	for spec: Dictionary in new_shortcut_specs:
+		var action_name: StringName = spec["action"] as StringName
+		var ev: InputEventKey = InputEventKey.new()
+		ev.pressed = true
+		ev.echo = false
+		ev.keycode = spec["key"] as Key
+		ev.ctrl_pressed = spec["ctrl"] as bool
+		ev.shift_pressed = spec["shift"] as bool
+		assert_true(
+			shortcuts.matches_event(action_name, ev),
+			"Default binding should match %s." % String(action_name)
+		)
+		assert_true(
+			MolotokShortcuts.ACTION_ORDER.has(action_name),
+			"ACTION_ORDER should include %s." % String(action_name)
+		)
+
 	var test_cfg_path: String = "user://test_molotok_shortcuts.cfg"
 	shortcuts.set_binding(&"tool_wall", int(KEY_W), true, false, true)
+	shortcuts.set_binding(&"isolate_selected", int(KEY_I), true, true, false)
+	shortcuts.set_binding(&"viewport_maximize", int(KEY_SPACE), false, true, false)
 	assert_eq(
 		shortcuts.format_shortcut(&"tool_wall"),
 		"Ctrl+Alt+W",
@@ -356,6 +395,33 @@ func test_molotok_shortcuts_match_and_persistence() -> void:
 	assert_true(
 		reloaded.matches_event(&"tool_wall", rebound_ev),
 		"Reloaded binding should match Ctrl+Alt+W."
+	)
+
+	var rebound_iso: InputEventKey = InputEventKey.new()
+	rebound_iso.pressed = true
+	rebound_iso.keycode = KEY_I
+	rebound_iso.ctrl_pressed = true
+	rebound_iso.shift_pressed = true
+	assert_true(
+		reloaded.matches_event(&"isolate_selected", rebound_iso),
+		"Reloaded binding should preserve rebound isolate_selected."
+	)
+
+	var rebound_max: InputEventKey = InputEventKey.new()
+	rebound_max.pressed = true
+	rebound_max.keycode = KEY_SPACE
+	rebound_max.shift_pressed = true
+	assert_true(
+		reloaded.matches_event(&"viewport_maximize", rebound_max),
+		"Reloaded binding should preserve rebound viewport_maximize."
+	)
+
+	var persisted_f8: InputEventKey = InputEventKey.new()
+	persisted_f8.pressed = true
+	persisted_f8.keycode = KEY_F8
+	assert_true(
+		reloaded.matches_event(&"toggle_wireframe_overlay", persisted_f8),
+		"Reloaded config should preserve default F8 wireframe overlay shortcut."
 	)
 
 	DirAccess.remove_absolute(test_cfg_path)
@@ -1289,13 +1355,13 @@ func test_catalog_unified_roots_gameplay_entities_and_materials() -> void:
 		unique_paths[p] = true
 
 	var prefab_prop_items: Array[Dictionary] = MolotokCatalog.filter_entries(
-		all_entries, "All Categories", "", MolotokCatalog.TYPE_PREFABS_PROPS
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_PREFABS_PROPS, true
 	)
 	var gameplay_items: Array[Dictionary] = MolotokCatalog.filter_entries(
-		all_entries, "All Categories", "", MolotokCatalog.TYPE_GAMEPLAY_ENTITIES
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_GAMEPLAY_ENTITIES, true
 	)
 	var material_items: Array[Dictionary] = MolotokCatalog.filter_entries(
-		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS
+		all_entries, "All Categories", "", MolotokCatalog.TYPE_MATERIALS, true
 	)
 	assert_gte(prefab_prop_items.size(), 526, "All scan should include >= 526 prefab/prop scenes.")
 	assert_gte(gameplay_items.size(), 144, "All scan should include >= 144 gameplay entities.")
@@ -2035,6 +2101,130 @@ func test_overlay_helper_lifecycle_and_emission() -> void:
 	off_root.free()
 
 
+## Verifies F9 play_from_camera shortcut matching and MolotokPlaytestRequest lifecycle.
+func test_play_from_camera_shortcut_and_request_lifecycle() -> void:
+	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
+	assert_has(
+		MolotokShortcuts.ACTION_ORDER,
+		&"play_from_camera",
+		"ACTION_ORDER should include play_from_camera."
+	)
+	assert_eq(
+		shortcuts.format_shortcut(&"play_from_camera"),
+		"F9",
+		"Default play_from_camera shortcut should format as F9."
+	)
+
+	var f9_ev: InputEventKey = InputEventKey.new()
+	f9_ev.pressed = true
+	f9_ev.echo = false
+	f9_ev.keycode = KEY_F9
+	assert_true(
+		shortcuts.matches_event(&"play_from_camera", f9_ev),
+		"F9 should match default play_from_camera shortcut."
+	)
+	f9_ev.ctrl_pressed = true
+	assert_false(
+		shortcuts.matches_event(&"play_from_camera", f9_ev),
+		"Ctrl+F9 must not match default play_from_camera shortcut."
+	)
+
+	var test_path: String = "user://test_molotok_playtest_request.json"
+	if FileAccess.file_exists(test_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+
+	var scene_a: String = "res://levels/test_room.tscn"
+	var scene_b: String = "res://levels/other_room.tscn"
+	var expected_pos: Vector3 = Vector3(12.5, 3.25, -7.75)
+	var expected_yaw: float = 1.25
+	var expected_pitch: float = -0.35
+
+	assert_false(
+		MolotokPlaytestRequest.write("", expected_pos, expected_yaw, expected_pitch, test_path),
+		"Empty scene_path should be rejected by write()."
+	)
+	assert_false(
+		FileAccess.file_exists(test_path), "Rejected write() must not create a request file."
+	)
+
+	# Round-trip write and consume-once deletion
+	var base_time: float = 1700000000.0
+	assert_true(
+		MolotokPlaytestRequest.write(
+			scene_a, expected_pos, expected_yaw, expected_pitch, test_path, base_time
+		),
+		"write() should succeed for valid scene_path."
+	)
+	assert_true(FileAccess.file_exists(test_path), "Request file should exist after write().")
+
+	var consumed: Dictionary = MolotokPlaytestRequest.consume(scene_a, test_path, base_time + 10.0)
+	assert_false(
+		consumed.is_empty(), "consume() should return payload for matching active request."
+	)
+	assert_false(
+		FileAccess.file_exists(test_path), "consume() must delete the request file after reading."
+	)
+	var raw_pos: Variant = consumed.get("spawn_position", Vector3.ZERO)
+	var raw_yaw: Variant = consumed.get("spawn_yaw", 0.0)
+	var raw_pitch: Variant = consumed.get("spawn_pitch", 0.0)
+	var raw_scene: Variant = consumed.get("scene_path", "")
+	assert_eq(
+		raw_pos if raw_pos is Vector3 else Vector3.ZERO,
+		expected_pos,
+		"Round-trip spawn_position should match."
+	)
+	assert_almost_eq(
+		float(raw_yaw) if (raw_yaw is float or raw_yaw is int) else 0.0,
+		expected_yaw,
+		0.0001,
+		"Round-trip spawn_yaw should match."
+	)
+	assert_almost_eq(
+		float(raw_pitch) if (raw_pitch is float or raw_pitch is int) else 0.0,
+		expected_pitch,
+		0.0001,
+		"Round-trip spawn_pitch should match."
+	)
+	assert_eq(
+		raw_scene if raw_scene is String else "", scene_a, "Round-trip scene_path should match."
+	)
+
+	var second_consume: Dictionary = MolotokPlaytestRequest.consume(
+		scene_a, test_path, base_time + 12.0
+	)
+	assert_true(second_consume.is_empty(), "Second consume() must return empty dictionary.")
+
+	# TTL expiry (> 120s) should return empty and delete the file
+	assert_true(
+		MolotokPlaytestRequest.write(
+			scene_a, expected_pos, expected_yaw, expected_pitch, test_path, base_time
+		),
+		"write() should succeed before TTL expiry check."
+	)
+	var expired: Dictionary = MolotokPlaytestRequest.consume(
+		scene_a, test_path, base_time + MolotokPlaytestRequest.TTL_SECONDS + 1.0
+	)
+	assert_true(expired.is_empty(), "Expired request (>120s) must return empty dictionary.")
+	assert_false(
+		FileAccess.file_exists(test_path),
+		"Expired request file must still be deleted on consume()."
+	)
+
+	# Scene path mismatch should return empty and delete the file
+	assert_true(
+		MolotokPlaytestRequest.write(
+			scene_a, expected_pos, expected_yaw, expected_pitch, test_path, base_time
+		),
+		"write() should succeed before scene mismatch check."
+	)
+	var mismatched: Dictionary = MolotokPlaytestRequest.consume(scene_b, test_path, base_time + 5.0)
+	assert_true(mismatched.is_empty(), "Mismatched scene_path must return empty dictionary.")
+	assert_false(
+		FileAccess.file_exists(test_path),
+		"Mismatched request file must still be deleted on consume()."
+	)
+
+
 ## Verifies MolotokBrush per-face material, UV editing, grid align, UV copy, and serialization.
 func test_molotok_brush_face_material_uv_and_copy() -> void:
 	var brush: MolotokBrush = MolotokPrimitives.create_brush(
@@ -2318,10 +2508,14 @@ func test_molotok_brush_tool_face_texturing_rmb_and_snapshots() -> void:
 	var orig_v_pos: Vector3 = brush.vertices[v_idx]
 	var orig_front_off: Vector2 = brush.faces[front_idx]["uv_offset"] as Vector2
 	tool._vert_dragging = true
-	tool._vert_brush = brush
-	tool._vert_idx = v_idx
-	tool._vert_old_verts = brush.vertices.duplicate()
-	tool._vert_old_faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	tool._vert_drag_snapshots = [
+		{
+			"brush": brush,
+			"verts": [v_idx],
+			"old_verts": brush.vertices.duplicate(),
+			"old_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+		}
+	]
 	brush.move_vertex(v_idx, orig_v_pos + Vector3(0.5, 0.0, 0.0), true)
 	assert_ne(
 		brush.faces[front_idx]["uv_offset"],
@@ -2456,30 +2650,31 @@ func test_drop_to_floor_shortcut_default_and_persistence() -> void:
 	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
 	assert_eq(
 		shortcuts.format_shortcut(&"drop_to_floor"),
-		"Ctrl+Numpad 1",
-		"drop_to_floor should format as Ctrl+Numpad 1 by default."
+		"Ctrl+Shift+D",
+		"drop_to_floor should format as Ctrl+Shift+D by default."
 	)
 
 	var binding: Dictionary = shortcuts.get_binding(&"drop_to_floor")
-	assert_eq(binding.get("keycode", 0), int(KEY_KP_1), "Default keycode should be KEY_KP_1.")
+	assert_eq(binding.get("keycode", 0), int(KEY_D), "Default keycode should be KEY_D.")
 	assert_true(binding.get("ctrl", false), "Default drop_to_floor should require Ctrl.")
-	assert_false(binding.get("shift", true), "Default drop_to_floor should not require Shift.")
+	assert_true(binding.get("shift", false), "Default drop_to_floor should require Shift.")
 	assert_false(binding.get("alt", true), "Default drop_to_floor should not require Alt.")
 
 	var match_ev: InputEventKey = InputEventKey.new()
 	match_ev.pressed = true
 	match_ev.echo = false
-	match_ev.keycode = KEY_KP_1
+	match_ev.keycode = KEY_D
 	match_ev.ctrl_pressed = true
+	match_ev.shift_pressed = true
 	assert_true(
 		shortcuts.matches_event(&"drop_to_floor", match_ev),
-		"Ctrl+Numpad 1 should match drop_to_floor."
+		"Ctrl+Shift+D should match drop_to_floor."
 	)
 
-	match_ev.ctrl_pressed = false
+	match_ev.shift_pressed = false
 	assert_false(
 		shortcuts.matches_event(&"drop_to_floor", match_ev),
-		"Plain Numpad 1 without Ctrl must not match drop_to_floor."
+		"Ctrl+D without Shift must not match drop_to_floor."
 	)
 
 	var cfg_path: String = "user://test_molotok_drop_shortcut.cfg"
@@ -2507,6 +2702,10 @@ func test_drop_to_floor_shortcut_default_and_persistence() -> void:
 	assert_not_null(dock._drop_to_floor_btn, "Dock should create Drop to Floor button.")
 	assert_false(
 		dock._align_normal_check.button_pressed, "Align Normal checkbox should default unchecked."
+	)
+	assert_true(
+		dock._drop_to_floor_btn.tooltip_text.contains("Ctrl+Shift+D"),
+		"Default Drop to Floor tooltip should advertise Ctrl+Shift+D."
 	)
 	dock.update_shortcut_tooltips(reloaded)
 	assert_true(

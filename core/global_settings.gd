@@ -87,7 +87,6 @@ const SCREEN_FILTER_REGISTRY: Array[Dictionary] = [
 	},
 	{"id": "botw", "name": "BotW", "index": 18, "path": "res://vfx/botw.gdshader"},
 	{"id": "ghibli", "name": "Ghibli", "index": 19, "path": "res://vfx/ghibli.gdshader"},
-	{"id": "reaction", "name": "Reaction", "index": 20, "path": "res://vfx/reaction.gdshader"},
 	{"id": "software", "name": "Software", "index": 21, "path": "res://vfx/software.gdshader"},
 	{"id": "swirl", "name": "Swirl", "index": 22, "path": "res://vfx/swirl.gdshader"},
 	{
@@ -211,6 +210,42 @@ func save_settings_bulk(category: String, data: Dictionary, immediate: bool = fa
 	for key: Variant in data.keys():
 		var key_str: String = str(key)
 		setting_changed.emit(category, key_str, data[key])
+
+
+## Resets all canonical accessibility settings from [SettingsSchema] to their defaults,
+## removes orphaned mismatched legacy keys under Settings, and flushes to disk once.
+func reset_accessibility_defaults(flush: bool = true) -> void:
+	print("System: Resetting all canonical accessibility settings to defaults.")
+	for orphan_key: String in SettingsSchema.ORPHANED_SETTINGS_ACCESSIBILITY_KEYS:
+		if config.has_section_key(SettingsSchema.SECTION_SETTINGS, orphan_key):
+			config.erase_section_key(SettingsSchema.SECTION_SETTINGS, orphan_key)
+			_is_dirty = true
+
+	var section_order: Array[String] = [
+		SettingsSchema.SECTION_SETTINGS,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.SECTION_VISION_ASSIST,
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.SECTION_CONTROLS,
+		SettingsSchema.SECTION_AUDIO,
+	]
+	var grouped: Dictionary[String, Dictionary] = {}
+	for def: SettingsSchema.SettingDef in SettingsSchema.get_accessibility_reset_definitions():
+		if not grouped.has(def.section):
+			grouped[def.section] = {}
+		var section_dict: Dictionary = grouped[def.section]
+		section_dict[def.key] = def.default_value
+
+	for section_name: String in section_order:
+		if grouped.has(section_name):
+			save_settings_bulk(section_name, grouped[section_name], false)
+			grouped.erase(section_name)
+
+	for extra_section: String in grouped.keys():
+		save_settings_bulk(extra_section, grouped[extra_section], false)
+
+	if flush:
+		flush_to_disk()
 
 
 ## Flushes all pending in-memory configuration modifications directly to disk.
@@ -448,6 +483,7 @@ func migrate_legacy_settings() -> bool:
 		)
 		or migrated
 	)
+	migrated = _migrate_legacy_weapon_paddle_bindings() or migrated
 
 	return migrated
 
@@ -789,6 +825,109 @@ func _migrate_legacy_float_key(
 	return true
 
 
+## Migrates untouched legacy paddle weapon defaults in [constant SettingsSchema.SECTION_CONTROLS]
+## to standard D-pad cycling without overwriting custom non-paddle user bindings.
+func _migrate_legacy_weapon_paddle_bindings() -> bool:
+	if not config.has_section(SettingsSchema.SECTION_CONTROLS):
+		return false
+
+	var migrated: bool = false
+	var cycle_migrated: bool = false
+
+	if _replace_legacy_joypad_button("weapon_next", JOY_BUTTON_PADDLE3, JOY_BUTTON_DPAD_RIGHT):
+		migrated = true
+		cycle_migrated = true
+	if _replace_legacy_joypad_button("weapon_prev", JOY_BUTTON_PADDLE4, JOY_BUTTON_DPAD_LEFT):
+		migrated = true
+		cycle_migrated = true
+	if _strip_legacy_joypad_button("weapon_slot_4", JOY_BUTTON_PADDLE1):
+		migrated = true
+	if _strip_legacy_joypad_button("weapon_slot_5", JOY_BUTTON_PADDLE2):
+		migrated = true
+
+	if cycle_migrated:
+		migrated = _strip_legacy_joypad_button("weapon_slot_1", JOY_BUTTON_DPAD_LEFT) or migrated
+		migrated = _strip_legacy_joypad_button("weapon_slot_2", JOY_BUTTON_DPAD_RIGHT) or migrated
+		migrated = _strip_legacy_joypad_button("weapon_slot_3", JOY_BUTTON_DPAD_DOWN) or migrated
+
+	return migrated
+
+
+## Replaces [param legacy_button] with [param new_button] for a saved control action if present.
+func _replace_legacy_joypad_button(
+	action: String, legacy_button: JoyButton, new_button: JoyButton
+) -> bool:
+	if not config.has_section_key(SettingsSchema.SECTION_CONTROLS, action):
+		return false
+	var saved_data: Variant = config.get_value(SettingsSchema.SECTION_CONTROLS, action)
+	if _is_explicit_unbound_mapping(saved_data):
+		return false
+	var events: Array[InputEvent] = _extract_valid_input_events(saved_data)
+	if events.is_empty():
+		return false
+
+	var has_legacy: bool = false
+	var already_has_new: bool = false
+	for ev: InputEvent in events:
+		if ev is InputEventJoypadButton:
+			var joy_btn: InputEventJoypadButton = ev as InputEventJoypadButton
+			if joy_btn.button_index == legacy_button:
+				has_legacy = true
+			elif joy_btn.button_index == new_button:
+				already_has_new = true
+	if not has_legacy:
+		return false
+
+	var updated: Array[InputEvent] = []
+	for ev: InputEvent in events:
+		if (
+			ev is InputEventJoypadButton
+			and (ev as InputEventJoypadButton).button_index == legacy_button
+		):
+			if not already_has_new:
+				var replacement: InputEventJoypadButton = InputEventJoypadButton.new()
+				replacement.button_index = new_button
+				updated.append(replacement)
+				already_has_new = true
+			continue
+		updated.append(ev)
+
+	config.set_value(SettingsSchema.SECTION_CONTROLS, action, updated)
+	return true
+
+
+## Removes [param legacy_button] from a saved control action, erasing the key if no events remain.
+func _strip_legacy_joypad_button(action: String, legacy_button: JoyButton) -> bool:
+	if not config.has_section_key(SettingsSchema.SECTION_CONTROLS, action):
+		return false
+	var saved_data: Variant = config.get_value(SettingsSchema.SECTION_CONTROLS, action)
+	if _is_explicit_unbound_mapping(saved_data):
+		return false
+	var events: Array[InputEvent] = _extract_valid_input_events(saved_data)
+	if events.is_empty():
+		return false
+
+	var updated: Array[InputEvent] = []
+	var stripped: bool = false
+	for ev: InputEvent in events:
+		if (
+			ev is InputEventJoypadButton
+			and (ev as InputEventJoypadButton).button_index == legacy_button
+		):
+			stripped = true
+			continue
+		updated.append(ev)
+
+	if not stripped:
+		return false
+
+	if updated.is_empty():
+		config.erase_section_key(SettingsSchema.SECTION_CONTROLS, action)
+	else:
+		config.set_value(SettingsSchema.SECTION_CONTROLS, action, updated)
+	return true
+
+
 ## Mutes the Master bus on application focus loss when [constant SettingsSchema.KEY_MUTE_ON_FOCUS]
 ## is enabled, preserving the user's pre-focus Master mute state.
 func _handle_focus_out() -> void:
@@ -840,15 +979,10 @@ func _ensure_default_weapon_actions(respect_saved_unbound: bool = false) -> void
 	}
 	var joypad_defaults: Dictionary[String, JoyButton] = {
 		"reload": JOY_BUTTON_X,
-		"weapon_slot_1": JOY_BUTTON_DPAD_LEFT,
-		"weapon_slot_2": JOY_BUTTON_DPAD_RIGHT,
-		"weapon_slot_3": JOY_BUTTON_DPAD_DOWN,
-		"weapon_slot_4": JOY_BUTTON_PADDLE1,
-		"weapon_slot_5": JOY_BUTTON_PADDLE2,
 		"last_weapon": JOY_BUTTON_Y,
 		"weapon_inspect": JOY_BUTTON_X,
-		"weapon_next": JOY_BUTTON_PADDLE3,
-		"weapon_prev": JOY_BUTTON_PADDLE4,
+		"weapon_next": JOY_BUTTON_DPAD_RIGHT,
+		"weapon_prev": JOY_BUTTON_DPAD_LEFT,
 	}
 	var mouse_defaults: Dictionary[String, MouseButton] = {
 		"weapon_next": MOUSE_BUTTON_WHEEL_DOWN,

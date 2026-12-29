@@ -217,10 +217,23 @@ func test_projectile_prompts_and_burnout() -> void:
 	assert_not_null(proj.prompt_icon, "Projectile should have PromptIcon.")
 	assert_not_null(proj.highlight_comp, "Projectile should have HighlightComponent.")
 	assert_false(proj.label.visible, "Label3D should start hidden.")
+	assert_eq(
+		proj.get_interaction_prompt(),
+		"Grab Signal Rocket",
+		"Unified HUD prompt hook should return localized Grab Signal Rocket action.",
+	)
 
-	# Simulate hover focus
+	# Simulate hover focus (legacy floating 3D prompt stays hidden by default)
 	proj.interact_comp.focused.emit()
-	assert_true(proj.label.visible, "Label3D should be visible on focus.")
+	assert_false(
+		proj.label.visible,
+		"Legacy Label3D should stay hidden by default when unified HUD prompt is active.",
+	)
+
+	# Opt in to legacy 3D prompt and verify focus + burnout suppression
+	proj._prompt_helper.use_legacy_3d_prompt = true
+	proj.interact_comp.focused.emit()
+	assert_true(proj.label.visible, "Legacy Label3D should be visible on focus when opted in.")
 
 	# Fast forward burnout
 	proj.arm(0.02)
@@ -273,15 +286,16 @@ func test_switch_drop_spawns_projectile_with_drop_velocity() -> void:
 	assert_gt(proj.burn_time, 0.0)
 
 
-## Verifies SignalRocketProjectile formats grab prompt and honors Events.item_prompts_toggled.
+## Verifies projectile formats legacy grab prompt and honors Events.item_prompts_toggled.
 func test_projectile_prompt_formatting_and_toggle() -> void:
 	var proj_inst: Node = PROJECTILE_SCENE.instantiate()
 	var proj: SignalRocketProjectile = proj_inst as SignalRocketProjectile
 	get_tree().root.add_child(proj)
 	autofree(proj)
 
+	proj._prompt_helper.use_legacy_3d_prompt = true
 	proj.interact_comp.focused.emit()
-	assert_true(proj.label.visible, "Label3D should be visible on focus.")
+	assert_true(proj.label.visible, "Legacy Label3D should be visible on focus when opted in.")
 	assert_true(
 		proj.label.text.begins_with("Press ") and proj.label.text.ends_with(" to grab"),
 		"Prompt text should use shared grab format.",

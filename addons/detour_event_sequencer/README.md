@@ -14,7 +14,8 @@ To toggle it manually, open **Project > Project Settings > Plugins**, locate **D
 
 When you select any `EventSequenceTrigger` node in the Scene tree:
 
-- The **Event Sequence** bottom dock (`EventSequencerDock`) opens automatically for configuring trigger modes, activator layers, pre-trigger conditions, and ordered action steps.
+- The **Event Sequence** bottom dock (`EventSequencerDock`) opens automatically for configuring trigger modes, activator layers, pre-trigger conditions, and ordered action steps. When no trigger is selected, the dock displays a guided onboarding panel explaining how to select or create one.
+- **Quick Target Assignment:** Select any target node in the Scene tree or 3D viewport and click **`Use Selected`** in the dock to bind it without opening the modal picker.
 - The **3D Link Gizmo** (`EventSequencerGizmoPlugin`, listed as `EventSequenceTriggerLinks` in the 3D View menu) draws color-coded directional arrows in the viewport:
   - **Amber** — Action step targets (`EventStep`)
   - **Cyan** — Gate condition targets (`EventCondition`)
@@ -39,6 +40,13 @@ When you select any `EventSequenceTrigger` node in the Scene tree:
 3. **Trigger from a signal instead of a volume:** Switch **Trigger Mode** to `NODE_SIGNAL`, pick the source node (such as an `IndustrialDoor` or switch), and choose a signal (such as `state_changed`) from the dropdown.
 4. **Gate execution with conditions:** Add an `EventCondition` row to require an item on Layer 3 inside the volume or check a boolean state property before firing.
 5. **Target multiple nodes at once:** Use `*` or `?` wildcards in `target_path` (for example, `RoomLight_*`) to invoke the same method or property change across matching nodes.
+
+## Troubleshooting
+
+- **The Event Sequence panel shows "No EventSequenceTrigger Selected":** Select an existing `EventSequenceTrigger` node in the Scene tree, or add one via `+` in the Scene dock.
+- **A Volume Entry trigger never fires:** Confirm the `EventSequenceTrigger` has a `CollisionShape3D` child with a valid shape and that the matching activator layer checkbox (for example, `Player (L2)`) is enabled in the toolbar.
+- **A Node Signal trigger never fires:** Verify **Mode** is set to `Node Signal`, a valid **Source** node is assigned, and a **Signal** is selected in the dropdown.
+- **Expected method or property is missing from the Action dropdown:** Check **Engine Methods** to include built-in Godot node methods, or make sure the target script declares the method/property cleanly without parse errors.
 
 ## Further Reading
 

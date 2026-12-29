@@ -4,6 +4,7 @@ extends GutTest
 
 const DRUNK_EFFECT_SCRIPT: GDScript = preload("res://player/drunk_effect.gd")
 const FAST_ROPE_SCENE: PackedScene = preload("res://player/fast_rope.tscn")
+const LENS_DIRT_SHADER: Shader = preload("res://shaders/lens_dirt_billboard.gdshader")
 const ZIPLINE_SCENE: PackedScene = preload("res://player/zipline.tscn")
 
 
@@ -52,6 +53,55 @@ func test_extended_camera_3d_contracts() -> void:
 	cam.set_motion_blur_strength(0.0)
 	cam.set_lens_dirt(false, 0.0)
 	cam.set_vision_assist_mode("Off")
+
+
+## Verifies lens dirt shader omits depth texture copy and [ExtendedCamera3D] hides LensDirtMesh.
+func test_lens_dirt_shader_and_visibility_contracts() -> void:
+	assert_not_null(LENS_DIRT_SHADER, "Lens dirt shader must load.")
+	assert_eq(
+		LENS_DIRT_SHADER.get_mode(),
+		Shader.MODE_SPATIAL,
+		"Lens dirt shader must remain a spatial shader."
+	)
+	assert_false(
+		LENS_DIRT_SHADER.code.contains("hint_depth_texture"),
+		"Lens dirt shader must not declare hint_depth_texture."
+	)
+	assert_false(
+		LENS_DIRT_SHADER.code.contains("proximity_fade_distance"),
+		"Lens dirt shader must not declare proximity_fade_distance."
+	)
+
+	var cam: ExtendedCamera3D = ExtendedCamera3D.new()
+	var lens_dirt_mesh: MeshInstance3D = MeshInstance3D.new()
+	lens_dirt_mesh.name = "LensDirtMesh"
+	lens_dirt_mesh.visible = false
+	cam.add_child(lens_dirt_mesh)
+	add_child_autofree(cam)
+
+	cam.set_lens_dirt(true, 0.01)
+	assert_true(
+		lens_dirt_mesh.visible,
+		"LensDirtMesh should be visible when enabled with positive intensity."
+	)
+
+	cam.set_lens_dirt(false, 0.01)
+	assert_false(lens_dirt_mesh.visible, "LensDirtMesh should be hidden when disabled.")
+
+	cam.set_lens_dirt(true, 0.0)
+	assert_false(lens_dirt_mesh.visible, "LensDirtMesh should be hidden when intensity is 0.0.")
+
+	var non_player_cam: ExtendedCamera3D = ExtendedCamera3D.new()
+	non_player_cam.is_player_camera = false
+	var non_player_dirt: MeshInstance3D = MeshInstance3D.new()
+	non_player_dirt.name = "LensDirtMesh"
+	non_player_dirt.visible = true
+	non_player_cam.add_child(non_player_dirt)
+	add_child_autofree(non_player_cam)
+
+	assert_false(
+		non_player_dirt.visible, "Non-player ExtendedCamera3D must hide LensDirtMesh in _ready()."
+	)
 
 
 ## Verifies [CameraController] constants, defaults, sensitivity, and orientation helpers.

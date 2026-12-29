@@ -12,7 +12,7 @@ func _ready() -> void:
 
 func _on_body_entered(body: Node3D) -> void:
 	# Ensure it's the player triggering this
-	if body is CharacterBody3D:
+	if body.is_in_group(&"player") or body.name == &"Player":
 		if target_building:
 			target_building.hide()
 			# PRO TIP: hide() only stops rendering.
@@ -23,7 +23,7 @@ func _on_body_entered(body: Node3D) -> void:
 
 
 func _on_body_exited(body: Node3D) -> void:
-	if body is CharacterBody3D:
+	if body.is_in_group(&"player") or body.name == &"Player":
 		if target_building:
 			target_building.show()
 			# If you disabled the process mode above, re-enable it here:

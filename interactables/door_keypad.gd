@@ -97,6 +97,11 @@ func _ready() -> void:
 		sub_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
+## Returns the localized HUD interaction prompt for this keypad terminal.
+func get_interaction_prompt() -> String:
+	return tr("Use Keypad")
+
+
 ## Synchronizes [member targets] into internal [OutputTransmitter3D].
 func _sync_targets_to_transmitter() -> void:
 	if not is_inside_tree():
@@ -147,7 +152,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if active_player == null or not is_instance_valid(current_ui):
 		return
 
-	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+	if (
+		(event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"exit"))
+		and not event.is_echo()
+	):
 		_exit_terminal()
 		get_viewport().set_input_as_handled()
 		return

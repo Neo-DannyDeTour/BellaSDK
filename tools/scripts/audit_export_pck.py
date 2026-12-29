@@ -7,7 +7,7 @@ and fails with exit code 1 if:
      ``addons/`` directory, ``addons/molotok/editor/``,
      ``addons/detour_event_sequencer/editor/``, or addon metadata files
      (``plugin.cfg``, ``README.md``).
-  2. Any of the 7 required Molotok / Event Sequencer runtime scripts (in ``.gd``
+  2. Any of the 8 required Molotok / Event Sequencer runtime scripts (in ``.gd``
      or compiled ``.gdc`` form) is missing from the archive.
   3. Any unexpected file under ``addons/molotok/`` or
      ``addons/detour_event_sequencer/`` is packed into the archive.
@@ -59,6 +59,7 @@ REQUIRED_ADDON_RUNTIME_SCRIPTS: tuple[str, ...] = (
     "addons/molotok/molotok_pipe.gd",
     "addons/molotok/molotok_geometry_utils.gd",
     "addons/molotok/molotok_topology_ops.gd",
+    "addons/molotok/molotok_playtest_request.gd",
     "addons/detour_event_sequencer/event_sequence_trigger.gd",
     "addons/detour_event_sequencer/event_step.gd",
     "addons/detour_event_sequencer/event_condition.gd",

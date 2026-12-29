@@ -33,8 +33,16 @@ repos:
         pass_filenames: true
 
       - id: check-typed-call-deferred
-        name: Check typed Callable.call_deferred()
+        name: Check typed Callable & call_deferred()
         entry: python3 tools/scripts/check_typed_call_deferred.py
+        language: system
+        files: \.gd$
+        exclude: ^addons/(?!molotok/)
+        pass_filenames: true
+
+      - id: check-autoload-method-guards
+        name: Check redundant autoload method guards
+        entry: python3 tools/scripts/check_autoload_method_guards.py
         language: system
         files: \.gd$
         exclude: ^(addons|test)/
@@ -53,7 +61,14 @@ repos:
         entry: python3 tools/scripts/check_autoload_signal_guards.py
         language: system
         files: \.gd$
-        exclude: ^(addons|test)/
+        exclude: ^(test/|addons/(?!(detour_event_sequencer|molotok|ci_tools|KGB_Agent)/))
+        pass_filenames: true
+
+      - id: check-pinned-github-actions
+        name: Check pinned GitHub Actions commit SHAs
+        entry: python3 tools/scripts/check_pinned_actions.py
+        language: system
+        files: ^\.github/(workflows|actions)/.*\.ya?ml$
         pass_filenames: true
 
       - id: check-typed-signals
@@ -72,10 +87,17 @@ repos:
         pass_filenames: false
 
       - id: check-tools-portability
-        name: Check tools/ for hardcoded author paths
+        name: Check tools/, addons/, and levels/ for hardcoded author paths
         entry: python3 tools/scripts/check_tools_portability.py
         language: system
-        files: ^tools/
+        files: ^(tools|addons|levels)/
+        pass_filenames: true
+
+      - id: check-deprecated-image-create
+        name: Check deprecated Image.create()
+        entry: python3 tools/scripts/check_deprecated_image_create.py
+        language: system
+        files: \.gd$
         pass_filenames: true
 
       - id: no-tracked-ignored-files
@@ -91,6 +113,20 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+
+      - id: check-docs-drift
+        name: Check architecture & CI documentation drift
+        entry: python3 tools/scripts/check_docs_drift.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: verify-branch-ruleset
+        name: Verify main branch protection ruleset
+        entry: python3 tools/scripts/verify_branch_ruleset.py
+        language: system
+        files: ^(\.github/workflows/.*\.ya?ml|\.github/rulesets/main-branch-protection\.json)$
+        pass_filenames: false
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7

@@ -99,16 +99,19 @@ func trigger_sonar(origin_node: Node3D) -> void:
 
 	print("SonarManager: Ping triggered at: ", origin_node.global_position)
 	if is_instance_valid(_local_ping_player) and _local_ping_player.stream != null:
-		_local_ping_player.play()
+		if is_instance_valid(AudioManager):
+			AudioManager.play_player_with_caption(_local_ping_player, "CC_SONAR_PING")
+		else:
+			_local_ping_player.play()
 
 	var target_viewport: Viewport = origin_node.get_viewport()
 	var origin_pos: Vector3 = origin_node.global_position
 	var forward_dir: Vector3 = -origin_node.global_transform.basis.z.normalized()
 	var space_state: PhysicsDirectSpaceState3D = origin_node.get_world_3d().direct_space_state
 
-	var query_groups: Array[StringName] = [
-		&"hazard", &"waypoint", &"interactables", &"interactable", &"props"
-	]
+	var query_groups: Array[StringName] = [&"hazard", &"waypoint"]
+	query_groups.append_array(AudioTargetScanner.INTERACTABLE_GROUPS)
+	query_groups.append(&"props")
 
 	if not is_inside_tree():
 		return
@@ -300,7 +303,10 @@ func _play_target_echo(
 
 	player_3d.pitch_scale = clampf(final_pitch, 0.5, 2.0)
 	player_3d.volume_db = final_volume_db
-	player_3d.play()
+	if is_instance_valid(AudioManager):
+		AudioManager.play_player_with_caption(player_3d)
+	else:
+		player_3d.play()
 
 	print(
 		"SonarManager: Echoing ",

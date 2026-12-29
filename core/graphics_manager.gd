@@ -37,6 +37,9 @@ const DISPLAY_SNAPSHOT_KEYS: Array[String] = [
 	"ui_scale",
 ]
 
+## Preloaded global settings script used for static CLI override parsing.
+const GLOBAL_SETTINGS_SCRIPT = preload("res://core/global_settings.gd")
+
 ## Preloaded in-world shader prewarm script attached once per loaded gameplay scene.
 const SHADER_PREWARM_SCRIPT: GDScript = preload("res://world/shader_prewarm.gd")
 
@@ -72,6 +75,15 @@ var _display_revert_timer: Timer = null
 
 ## Remaining whole seconds before the active display transaction rolls back.
 var _display_revert_seconds_left: int = 0
+
+## Cached non-diorama gameplay [WorldEnvironment] nodes tracked incrementally via [SceneTree].
+var _gameplay_world_environments: Array[WorldEnvironment] = []
+
+## Cached non-diorama gameplay [Light3D] nodes tracked incrementally via [SceneTree].
+var _gameplay_lights: Array[Light3D] = []
+
+## Cached non-diorama gameplay [Camera3D] nodes tracked incrementally via [SceneTree].
+var _gameplay_cameras: Array[Camera3D] = []
 
 
 ## Returns the shared static empty [Compositor] instance used to isolate [SubViewport] cameras.
@@ -126,6 +138,9 @@ func _exit_tree() -> void:
 	_stop_display_revert_timer()
 	if is_instance_valid(get_tree()) and get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
+	_gameplay_world_environments.clear()
+	_gameplay_lights.clear()
+	_gameplay_cameras.clear()
 
 
 ## Loads all video settings from [GlobalSettings], defaulting missing keys to "Ultra" preset.
@@ -173,7 +188,7 @@ func load_from_disk() -> void:
 
 ## Layers CLI display overrides onto [member active_config] without writing to disk.
 func apply_display_cli_overrides(args: PackedStringArray) -> void:
-	var cli_overrides: Dictionary = GlobalSettings.parse_display_cli_overrides(args)
+	var cli_overrides: Dictionary = GLOBAL_SETTINGS_SCRIPT.parse_display_cli_overrides(args)
 	if cli_overrides.is_empty():
 		return
 	for key_var: Variant in cli_overrides.keys():
@@ -200,16 +215,6 @@ func capture_display_snapshot() -> Dictionary:
 ## Returns true if an unconfirmed display transaction is currently active.
 func has_pending_display_transaction() -> bool:
 	return not _pending_display_snapshot.is_empty()
-
-
-## Returns the remaining countdown seconds for the active display transaction.
-func get_display_revert_seconds_left() -> int:
-	return _display_revert_seconds_left
-
-
-## Returns a copy of the pending display changes currently awaiting confirmation.
-func get_pending_display_changes() -> Dictionary:
-	return _pending_display_changes.duplicate(true)
 
 
 ## Applies [param pending_changes] live without persisting to disk and starts a 15-second
@@ -457,6 +462,16 @@ func update_diorama_preview() -> void:
 		VideoApplier.apply_diorama_preview(diorama_vp, active_config)
 
 
+## Returns pruned read-only references to incrementally tracked gameplay graphics nodes.
+func get_gameplay_node_cache() -> Dictionary:
+	_prune_gameplay_caches()
+	return {
+		"world_environments": _gameplay_world_environments,
+		"lights": _gameplay_lights,
+		"cameras": _gameplay_cameras,
+	}
+
+
 ## Atomically commits the full 3D rendering pipeline to the gameplay viewport and world.
 func commit_gameplay_pipeline() -> void:
 	if not is_inside_tree():
@@ -464,7 +479,7 @@ func commit_gameplay_pipeline() -> void:
 	var tree: SceneTree = get_tree()
 	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
 		return
-	VideoApplier.apply_gameplay_pipeline(tree, tree.root, active_config)
+	VideoApplier.apply_gameplay_pipeline(tree, tree.root, active_config, get_gameplay_node_cache())
 
 
 ## Applies both display/window settings and the active 3D rendering pipeline.
@@ -538,12 +553,7 @@ func set_diorama_mode(active: bool) -> void:
 			diorama_vp.disable_3d = true
 			diorama_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			diorama_vp.process_mode = Node.PROCESS_MODE_DISABLED
-			var dio_cams: Array[Node] = diorama_vp.find_children("*", "Camera3D", true, false)
-			for c_node: Node in dio_cams:
-				var c: Camera3D = c_node as Camera3D
-				if is_instance_valid(c):
-					c.current = false
-					c.process_mode = Node.PROCESS_MODE_DISABLED
+			_deactivate_diorama_cameras(diorama_vp)
 
 		var menu_open: bool = _is_menu_visible()
 		if menu_open:
@@ -578,22 +588,24 @@ func set_diorama_killed(killed: bool) -> void:
 		set_diorama_mode(false)
 
 
-## Configures Variable Rate Shading state on the root gameplay [Viewport].
-func apply_vrs_state(enabled: bool) -> void:
-	set_setting("vrs_mode", "Texture" if enabled else "Disabled")
-
-
 ## Suspends SDFGI and volumetric fog on gameplay environments while the diorama is open.
 func _suspend_gameplay_gi(tree: SceneTree, diorama_vp: SubViewport) -> void:
-	var we_nodes: Array[Node] = tree.root.find_children("*", "WorldEnvironment", true, false)
-	for node: Node in we_nodes:
-		var we: WorldEnvironment = node as WorldEnvironment
+	_prune_gameplay_world_environments()
+	for we: WorldEnvironment in _gameplay_world_environments:
 		if not is_instance_valid(we) or not is_instance_valid(we.environment):
 			continue
 		if is_instance_valid(diorama_vp) and diorama_vp.is_ancestor_of(we):
 			continue
 		we.environment.sdfgi_enabled = false
 		we.environment.volumetric_fog_enabled = false
+
+	var level_we: WorldEnvironment = (
+		tree.get_first_node_in_group(&"level_environment") as WorldEnvironment
+	)
+	if is_instance_valid(level_we) and is_instance_valid(level_we.environment):
+		if not is_instance_valid(diorama_vp) or not diorama_vp.is_ancestor_of(level_we):
+			level_we.environment.sdfgi_enabled = false
+			level_we.environment.volumetric_fog_enabled = false
 
 
 ## Disables SDFGI and volumetric fog on the diorama environment when sleeping.
@@ -604,12 +616,44 @@ func _disable_diorama_gi(diorama_vp: SubViewport) -> void:
 		dio_w.environment.sdfgi_enabled = false
 		dio_w.environment.volumetric_fog_enabled = false
 
+	var dio_cache: Dictionary = VideoApplier.get_diorama_node_cache(diorama_vp)
+	if dio_cache.has("world_environments"):
+		var cached_envs: Variant = dio_cache["world_environments"]
+		if cached_envs is Array:
+			for node_var: Variant in cached_envs as Array:
+				var we: WorldEnvironment = node_var as WorldEnvironment
+				if is_instance_valid(we) and is_instance_valid(we.environment):
+					we.environment.sdfgi_enabled = false
+					we.environment.volumetric_fog_enabled = false
+		return
+
 	var we_nodes: Array[Node] = diorama_vp.find_children("*", "WorldEnvironment", true, false)
 	for node: Node in we_nodes:
 		var we: WorldEnvironment = node as WorldEnvironment
 		if is_instance_valid(we) and is_instance_valid(we.environment):
 			we.environment.sdfgi_enabled = false
 			we.environment.volumetric_fog_enabled = false
+
+
+## Deactivates diorama cameras using the viewport node cache, falling back to a scan if uncached.
+func _deactivate_diorama_cameras(diorama_vp: SubViewport) -> void:
+	var dio_cache: Dictionary = VideoApplier.get_diorama_node_cache(diorama_vp)
+	if dio_cache.has("cameras"):
+		var cached_cams: Variant = dio_cache["cameras"]
+		if cached_cams is Array:
+			for cam_var: Variant in cached_cams as Array:
+				var cam: Camera3D = cam_var as Camera3D
+				if is_instance_valid(cam):
+					cam.clear_current(false)
+					cam.process_mode = Node.PROCESS_MODE_DISABLED
+		return
+
+	var dio_cams: Array[Node] = diorama_vp.find_children("*", "Camera3D", true, false)
+	for c_node: Node in dio_cams:
+		var c: Camera3D = c_node as Camera3D
+		if is_instance_valid(c):
+			c.clear_current(false)
+			c.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## Asserts that gameplay SDFGI and diorama SDFGI are never active concurrently.
@@ -653,7 +697,10 @@ func _on_node_added(node: Node) -> void:
 
 	if node is WorldEnvironment:
 		var we: WorldEnvironment = node as WorldEnvironment
-		if we.is_in_group(&"ignore_global_video_settings") or _is_inside_diorama(we):
+		if _is_inside_diorama(we):
+			return
+		_register_gameplay_world_environment(we)
+		if we.is_in_group(&"ignore_global_video_settings"):
 			return
 		var is_level_env: bool = we.is_in_group(&"level_environment")
 		if not is_level_env:
@@ -669,6 +716,8 @@ func _on_node_added(node: Node) -> void:
 	elif node is Light3D:
 		var light: Light3D = node as Light3D
 		var is_dio: bool = _is_inside_diorama(light)
+		if not is_dio:
+			_register_gameplay_light(light)
 		VideoApplier.apply_to_light(light, active_config, is_dio)
 	elif node is Camera3D:
 		var cam: Camera3D = node as Camera3D
@@ -676,6 +725,8 @@ func _on_node_added(node: Node) -> void:
 		if vp is SubViewport and cam.compositor == null:
 			cam.compositor = get_empty_subviewport_compositor()
 		var is_dio: bool = _is_inside_diorama(cam)
+		if not is_dio and (not (vp is SubViewport) or VideoApplier.is_player_camera(cam)):
+			_register_gameplay_camera(cam)
 		if is_dio or VideoApplier.is_player_camera(cam):
 			VideoApplier.apply_to_camera(cam, active_config, is_dio)
 		if (
@@ -684,6 +735,83 @@ func _on_node_added(node: Node) -> void:
 			and DisplayServer.get_name() != "headless"
 		):
 			_ensure_scene_shader_prewarm.call_deferred()
+
+
+## Registers a non-diorama [WorldEnvironment] and binds automatic exit pruning.
+func _register_gameplay_world_environment(we: WorldEnvironment) -> void:
+	if not is_instance_valid(we):
+		return
+	if not _gameplay_world_environments.has(we):
+		_gameplay_world_environments.append(we)
+	var exit_cb: Callable = _on_gameplay_world_environment_exiting.bind(we)
+	if not we.tree_exiting.is_connected(exit_cb):
+		we.tree_exiting.connect(exit_cb, CONNECT_ONE_SHOT)
+
+
+## Registers a non-diorama [Light3D] and binds automatic exit pruning.
+func _register_gameplay_light(light: Light3D) -> void:
+	if not is_instance_valid(light):
+		return
+	if not _gameplay_lights.has(light):
+		_gameplay_lights.append(light)
+	var exit_cb: Callable = _on_gameplay_light_exiting.bind(light)
+	if not light.tree_exiting.is_connected(exit_cb):
+		light.tree_exiting.connect(exit_cb, CONNECT_ONE_SHOT)
+
+
+## Registers a non-diorama gameplay [Camera3D] and binds automatic exit pruning.
+func _register_gameplay_camera(cam: Camera3D) -> void:
+	if not is_instance_valid(cam):
+		return
+	if not _gameplay_cameras.has(cam):
+		_gameplay_cameras.append(cam)
+	var exit_cb: Callable = _on_gameplay_camera_exiting.bind(cam)
+	if not cam.tree_exiting.is_connected(exit_cb):
+		cam.tree_exiting.connect(exit_cb, CONNECT_ONE_SHOT)
+
+
+## Removes a departing gameplay [WorldEnvironment] from the incremental cache.
+func _on_gameplay_world_environment_exiting(we: WorldEnvironment) -> void:
+	_gameplay_world_environments.erase(we)
+
+
+## Removes a departing gameplay [Light3D] from the incremental cache.
+func _on_gameplay_light_exiting(light: Light3D) -> void:
+	_gameplay_lights.erase(light)
+
+
+## Removes a departing gameplay [Camera3D] from the incremental cache.
+func _on_gameplay_camera_exiting(cam: Camera3D) -> void:
+	_gameplay_cameras.erase(cam)
+
+
+## Prunes freed or detached nodes from all incremental gameplay caches.
+func _prune_gameplay_caches() -> void:
+	_prune_gameplay_world_environments()
+	var valid_lights: Array[Light3D] = []
+	for light: Light3D in _gameplay_lights:
+		if (
+			is_instance_valid(light)
+			and light.is_inside_tree()
+			and not light.is_queued_for_deletion()
+		):
+			valid_lights.append(light)
+	_gameplay_lights = valid_lights
+
+	var valid_cams: Array[Camera3D] = []
+	for cam: Camera3D in _gameplay_cameras:
+		if is_instance_valid(cam) and cam.is_inside_tree() and not cam.is_queued_for_deletion():
+			valid_cams.append(cam)
+	_gameplay_cameras = valid_cams
+
+
+## Prunes freed or detached [WorldEnvironment] nodes from the gameplay environment cache.
+func _prune_gameplay_world_environments() -> void:
+	var valid_envs: Array[WorldEnvironment] = []
+	for we: WorldEnvironment in _gameplay_world_environments:
+		if is_instance_valid(we) and we.is_inside_tree() and not we.is_queued_for_deletion():
+			valid_envs.append(we)
+	_gameplay_world_environments = valid_envs
 
 
 ## Attaches a single in-world [ShaderPrewarm] node per loaded gameplay scene.
@@ -706,7 +834,26 @@ func _ensure_scene_shader_prewarm() -> void:
 	var prewarm_node: Node3D = Node3D.new()
 	prewarm_node.name = "ShaderPrewarm"
 	prewarm_node.set_script(SHADER_PREWARM_SCRIPT)
+	if current_scene.find_child("WorldPartitionManager", true, false) != null:
+		prewarm_node.set(&"keep_alive_for_streaming", true)
 	current_scene.add_child(prewarm_node)
+
+
+## Enqueues a newly streamed [param subtree_root] on the active scene's [ShaderPrewarm] node.
+func enqueue_shader_prewarm_subtree(subtree_root: Node) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(subtree_root):
+		return
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if not is_instance_valid(tree):
+		return
+	var current_scene: Node = tree.current_scene
+	if not is_instance_valid(current_scene):
+		return
+	var prewarmer: Node = current_scene.get_node_or_null("ShaderPrewarm")
+	if is_instance_valid(prewarmer) and prewarmer.has_method(&"enqueue_subtree"):
+		prewarmer.call(&"enqueue_subtree", subtree_root)
 
 
 ## Returns true if [param node] resides inside the preview diorama [SubViewport].
@@ -761,29 +908,3 @@ func _get_config_bool(key: String, default_val: bool) -> bool:
 	if raw is bool:
 		return raw
 	return default_val
-
-
-## Reads a string setting from [member active_config] with type narrowing.
-func _get_config_str(key: String, default_val: String) -> String:
-	var raw: Variant = active_config.get(key, default_val)
-	return str(raw) if raw != null else default_val
-
-
-## Updates window resolution width and height atomically and applies display settings.
-func set_resolution(resolution: Vector2i) -> void:
-	var cur_x: int = _get_config_int("resolution_x", VideoConfig.DEFAULT_RES_X)
-	var cur_y: int = _get_config_int("resolution_y", VideoConfig.DEFAULT_RES_Y)
-	if cur_x == resolution.x and cur_y == resolution.y:
-		return
-
-	active_config["resolution_x"] = resolution.x
-	active_config["resolution_y"] = resolution.y
-	active_config["resolution_user_set"] = true
-	GlobalSettings.save_setting("Settings", "resolution_user_set", true, false)
-	GlobalSettings.save_setting("Settings", "resolution_x", resolution.x, false)
-	GlobalSettings.save_setting("Settings", "resolution_y", resolution.y, true)
-
-	apply_display_settings()
-	if not is_diorama_active:
-		commit_gameplay_pipeline()
-	settings_changed.emit(active_config)

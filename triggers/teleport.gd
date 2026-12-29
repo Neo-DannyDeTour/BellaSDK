@@ -91,4 +91,7 @@ func _play_portal_sounds() -> void:
 		return
 
 	print("Portal executing: Playing random portal stream.")
-	portal_sound.play()
+	if is_instance_valid(AudioManager):
+		AudioManager.play_player_with_caption(portal_sound)
+	else:
+		portal_sound.play()

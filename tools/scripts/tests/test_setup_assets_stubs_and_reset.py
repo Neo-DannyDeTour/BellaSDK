@@ -174,6 +174,34 @@ class TestSetupAssetsStubsAndReset(unittest.TestCase):
         status = self._git("status", "--porcelain").stdout.decode("utf-8").strip()
         self.assertEqual(status, "")
 
+    def test_stubs_invalidate_stale_imported_md5_for_minimal_import_sidecar(self) -> None:
+        imported_dir = self.repo / ".godot" / "imported"
+        imported_dir.mkdir(parents=True, exist_ok=True)
+
+        wav_rel = "assets/sounds/ConcreteFS_1.wav"
+        wav_md5 = hashlib.md5(f"res://{wav_rel}".encode("utf-8")).hexdigest()
+        stale_wav_marker = imported_dir / f"ConcreteFS_1.wav-{wav_md5}.md5"
+        stale_wav_artifact = imported_dir / f"ConcreteFS_1.wav-{wav_md5}.sample"
+        stale_wav_marker.write_text('source_md5="deadbeef"\n', encoding="utf-8")
+        stale_wav_artifact.write_bytes(b"cached-sample")
+
+        tracked_rel = "assets/tracked_icon.png"
+        tracked_md5 = hashlib.md5(f"res://{tracked_rel}".encode("utf-8")).hexdigest()
+        tracked_marker = imported_dir / f"tracked_icon.png-{tracked_md5}.md5"
+        tracked_marker.write_text('source_md5="cafebabe"\n', encoding="utf-8")
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = setup_assets.main(["--mode", "stubs", "--root", str(self.repo)])
+        self.assertEqual(rc, 0)
+
+        # Minimal stub .import sidecar was written and its stale .md5 marker was removed,
+        # forcing Godot to reimport the stub and populate [deps]/path=.
+        self.assertTrue((self.repo / f"{wav_rel}.import").is_file())
+        self.assertFalse(stale_wav_marker.exists())
+        # Unrelated cached tracked asset markers remain untouched.
+        self.assertTrue(tracked_marker.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

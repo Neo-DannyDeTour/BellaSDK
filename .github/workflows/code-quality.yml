@@ -42,6 +42,9 @@ jobs:
           fi
           echo "No tracked ignored files found."
 
+      - name: Verify Documentation Drift
+        run: python3 tools/scripts/check_docs_drift.py
+
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -141,11 +144,26 @@ jobs:
       - name: Verify Screen Texture Mipmap Usage
         run: python3 tools/scripts/check_screen_texture_mipmaps.py
 
+      - name: Verify No Redundant Autoload Method Guards
+        run: python3 tools/scripts/check_autoload_method_guards.py
+
       - name: Verify Translation Keys
         run: python3 tools/scripts/check_translation_keys.py
 
       - name: Verify No Redundant Autoload Signal Guards
         run: python3 tools/scripts/check_autoload_signal_guards.py
+
+      - name: Verify Onboarding Documentation
+        run: python3 tools/scripts/check_onboarding_docs.py
+
+      - name: Verify Pinned GitHub Actions
+        run: python3 tools/scripts/check_pinned_actions.py
+
+      - name: Verify No Dynamic Autoload Root Lookups
+        run: python3 tools/scripts/check_dynamic_autoload_lookups.py
+
+      - name: Run Dynamic Autoload Checker Unit Tests
+        run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_dynamic_autoload_lookups.py" -v
 
       - name: Verify Typed Godot 4 Signal API Usage
         run: python3 tools/scripts/check_typed_signals.py
@@ -156,17 +174,29 @@ jobs:
       - name: Run UI Translation Checker Unit Tests
         run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_ui_translations.py" -v
 
-      - name: Verify Tools Portability (No Hardcoded Author Paths)
+      - name: Run Typed Callable Checker Unit Tests
+        run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_typed_call_deferred.py" -v
+
+      - name: Verify Portability in tools/, addons/, and levels/ (No Hardcoded Author Paths)
         run: python3 tools/scripts/check_tools_portability.py
+
+      - name: Verify No Deprecated Image.create() Usage
+        run: python3 tools/scripts/check_deprecated_image_create.py
 
       - name: Lint Python Repository Scripts
         run: ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
+
+      - name: Audit Main Branch Protection Ruleset
+        run: python3 tools/scripts/verify_branch_ruleset.py
+
+      - name: Run Python Script Guardrail Unit Tests
+        run: python3 -m unittest discover -s test -p "test_*.py" -v
 
   fresh-clone-boot-check:
     name: Fresh-Clone Headless Boot Check
     runs-on: ubuntu-latest
     needs: lint-and-format
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,22 +209,18 @@ jobs:
           install-gut: "true"
 
       - name: Import Project Without Asset Stubs
-        run: godot --headless --import
-
-      - name: Validate Fresh-Clone Fallback Boot & Core Scripts
-        run: godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
-
-      - name: Run Core GUT Unit Tests Without Asset Stubs
         shell: bash
         run: |
-          for test_stem in test_asset_resolver test_testbed_loader_fallback test_optional_addon_bootstrap; do
-            echo "=== Running clean-clone GUT suite: ${test_stem} ==="
-            godot --headless -s res://addons/gut/gut_cmdln.gd \
-              -gconfig=res://.gutconfig.json \
-              -gselect="${test_stem}" \
-              -gjunit_xml_file= \
-              -gexit -gignore_pause
-          done
+          # First pass populates .godot/ (uid_cache.bin, imported resources, class cache).
+          godot --headless --import
+          # Second pass verifies clean project import with strict stderr error gating.
+          python3 .github/scripts/run_godot_with_stderr_gate.py -- godot --headless --import
+
+      - name: Validate Fresh-Clone Fallback Boot & Core Scripts
+        run: python3 .github/scripts/run_godot_with_stderr_gate.py -- godot --headless -s res://tools/scripts/verify_fresh_clone_boot.gd
+
+      - name: Run Clean-Clone GUT Unit Tests Without Asset Stubs
+        run: python3 .github/scripts/run_fresh_clone_gut.py
 
   unit-tests:
     name: GUT Headless Unit Tests
@@ -211,6 +237,8 @@ jobs:
         uses: ./.github/actions/setup-godot-env
         with:
           install-gut: "true"
+          cache-imported-assets: "true"
+          import-cache-namespace: "stubbed"
 
       - name: Create Stub Files for Excluded Assets
         run: python3 tools/scripts/setup_assets.py --mode stubs
@@ -250,6 +278,9 @@ jobs:
 
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
+        with:
+          cache-imported-assets: "true"
+          import-cache-namespace: "stubbed"
 
       - name: Create Stub Files for Excluded Assets
         run: python3 tools/scripts/setup_assets.py --mode stubs
@@ -295,7 +326,7 @@ jobs:
         run: ruff format --check .
 
       - name: Run Pytest Suite
-        run: pytest --cov=video2mocap --cov-report=term-missing --cov-fail-under=75
+        run: pytest -W error::ResourceWarning --cov=video2mocap --cov-report=term-missing --cov-fail-under=75
 
   api-docs-check:
     name: API Docs Generator Tests & MkDocs Build
@@ -303,10 +334,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: "pip"

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
 
+global uniform bool visual_safety_photosensitivity;
+
 uniform vec4 telegraph_color : source_color = vec4(0.2, 0.65, 1.0, 1.0);
 uniform vec4 active_color : source_color = vec4(0.75, 0.95, 1.0, 1.0);
 uniform float hdr_intensity : hint_range(1.0, 25.0) = 6.5;
@@ -39,8 +41,9 @@ void fragment() {
 	float spoke_noise = value_noise(vec2(angle * 18.0 - TIME * 12.0, r * 6.0));
 	float spokes = smoothstep(0.68, 0.92, spoke_noise) * step(r, cur_radius) * active_phase;
 
-	// Telegraph warning pulse
-	float pulse = mix(0.55 + 0.45 * sin(TIME * 14.0), 1.0, active_phase);
+	// Telegraph warning pulse (steady glow under photosensitivity mode)
+	float raw_pulse = visual_safety_photosensitivity ? 0.85 : (0.55 + 0.45 * sin(TIME * 14.0));
+	float pulse = mix(raw_pulse, 1.0, active_phase);
 	vec3 base_col = mix(telegraph_color.rgb, active_color.rgb, active_phase);
 	float energy = (outer_ring * 1.4 + inner_fill + spokes * 1.2) * pulse;
 

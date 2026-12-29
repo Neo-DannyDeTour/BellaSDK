@@ -56,19 +56,17 @@ var _heat_material: ShaderMaterial = null
 var _is_heat_active: bool = false
 var _is_on_screen: bool = true
 
-@onready var _inner_core: MeshInstance3D = $InnerCore as MeshInstance3D
-@onready var _outer_shell: MeshInstance3D = $OuterShell as MeshInstance3D
-@onready var _corona_halo: MeshInstance3D = $CoronaHalo as MeshInstance3D
-@onready var _corona_waves: MeshInstance3D = $CoronaWaves as MeshInstance3D
-@onready var _axial_beam: MeshInstance3D = $AxialBeam as MeshInstance3D
-@onready var _arc_ribbon_a: MeshInstance3D = $ArcRibbonA as MeshInstance3D
-@onready var _arc_ribbon_b: MeshInstance3D = $ArcRibbonB as MeshInstance3D
-@onready var _core_light: OmniLight3D = $CoreLight as OmniLight3D
-@onready var _visibility_notifier: VisibleOnScreenNotifier3D = (
-	$VisibilityNotifier as VisibleOnScreenNotifier3D
-)
-@onready var _heat_wave_layer: CanvasLayer = $HeatWaveLayer as CanvasLayer
-@onready var _heat_wave_rect: ColorRect = $HeatWaveLayer/HeatWaveRect as ColorRect
+@onready var _inner_core: MeshInstance3D = $InnerCore
+@onready var _outer_shell: MeshInstance3D = $OuterShell
+@onready var _corona_halo: MeshInstance3D = $CoronaHalo
+@onready var _corona_waves: MeshInstance3D = $CoronaWaves
+@onready var _axial_beam: MeshInstance3D = $AxialBeam
+@onready var _arc_ribbon_a: MeshInstance3D = $ArcRibbonA
+@onready var _arc_ribbon_b: MeshInstance3D = $ArcRibbonB
+@onready var _core_light: OmniLight3D = $CoreLight
+@onready var _visibility_notifier: VisibleOnScreenNotifier3D = $VisibilityNotifier
+@onready var _heat_wave_layer: CanvasLayer = $HeatWaveLayer
+@onready var _heat_wave_rect: ColorRect = $HeatWaveLayer/HeatWaveRect
 
 
 ## Validates child nodes, disables per-frame polling, and starts the reactor cycle.
@@ -187,21 +185,28 @@ func _apply_pulse_phase(phase: float) -> void:
 		_corona_waves.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
 		_axial_beam.set_instance_shader_parameter(PARAM_PULSE_PHASE, phase)
 
+	var raw_energy: float = 2.0
 	if phase < 0.25:
 		var weight_ramp: float = phase * 4.0
 		_core_light.light_color = COLOR_DARK.lerp(COLOR_ORANGE, weight_ramp)
-		_core_light.light_energy = lerpf(2.0, 8.2, weight_ramp)
+		raw_energy = lerpf(2.0, 8.2, weight_ramp)
 	elif phase < 0.50:
 		_core_light.light_color = COLOR_ORANGE
-		_core_light.light_energy = 8.2
+		raw_energy = 8.2
 	elif phase < 0.75:
 		var weight_cool: float = (phase - 0.50) * 4.0
 		_core_light.light_color = COLOR_ORANGE.lerp(COLOR_CYAN, weight_cool)
-		_core_light.light_energy = lerpf(8.2, 4.8, weight_cool)
+		raw_energy = lerpf(8.2, 4.8, weight_cool)
 	else:
 		var weight_quench: float = (phase - 0.75) * 4.0
 		_core_light.light_color = COLOR_CYAN.lerp(COLOR_DARK, weight_quench)
-		_core_light.light_energy = lerpf(4.8, 2.0, weight_quench)
+		raw_energy = lerpf(4.8, 2.0, weight_quench)
+
+	_core_light.light_energy = (
+		VisualSafetyManager.clamp_flash_energy(raw_energy)
+		if not Engine.is_editor_hint() and is_instance_valid(VisualSafetyManager)
+		else raw_energy
+	)
 
 	_update_heat_wave(phase)
 

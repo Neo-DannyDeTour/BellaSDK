@@ -104,6 +104,13 @@ func _ready() -> void:
 	assert(_leaf_body != null, "DoorLeaf AnimatableBody3D failed to initialize.")
 
 
+## Returns the localized HUD interaction prompt for this door.
+func get_interaction_prompt() -> String:
+	if is_locked:
+		return tr("Locked")
+	return tr("Close Door") if is_open else tr("Open Door")
+
+
 ## Toggles the door open/closed state or triggers locked feedback.
 func interact(caller: Node3D = null) -> void:
 	if not is_instance_valid(_leaf_body) or not is_inside_tree():

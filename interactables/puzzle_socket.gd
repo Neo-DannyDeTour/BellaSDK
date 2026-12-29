@@ -16,6 +16,14 @@ enum PowerVisualState {
 	ENERGIZED,
 }
 
+## Shader instance parameter name controlling the socket border ring mode.
+const _PARAM_BORDER_MODE: StringName = &"border_mode"
+## Border ring mode for idle power source sockets (clockwise green dot).
+const BORDER_MODE_POWER_SOURCE: int = 0
+## Border ring mode for unpowered sockets (pulsing amber-yellow bezel).
+const BORDER_MODE_UNPOWERED: int = 1
+## Border ring mode for energized sockets (static bright green bezel).
+const BORDER_MODE_ACTIVATED: int = 2
 ## Node name used for the editor-only preview.
 const PREVIEW_PARTICLES_NAME: String = "EditorPowerSourcePreview"
 ## Node name used when auto-creating the persistent state indicator label.
@@ -35,6 +43,7 @@ const STATE_TEXT_ENERGIZED: String = "[+] POWER"
 		is_power_source = value
 		if is_inside_tree():
 			_update_editor_preview()
+			_update_border_ring_visual()
 
 ## Requires active power loop to distribute energy.
 @export var requires_power_link: bool = false
@@ -62,6 +71,12 @@ const STATE_TEXT_ENERGIZED: String = "[+] POWER"
 
 ## Trigger area detecting when plug enters or exits.
 @export var plug_trigger_area: Area3D
+
+## Emissive bezel ring mesh displaying socket power status.
+@export var border_ring_mesh: MeshInstance3D
+
+## Optional override material applied to [member border_ring_mesh].
+@export var border_ring_material: Material
 
 ## Particle texture displayed in editor for power source.
 @export var power_source_texture: Texture2D:
@@ -136,11 +151,19 @@ func _ready() -> void:
 		var n_interact: Node = get_node_or_null("InteractComponent")
 		socket_interact_comp = (n_interact if n_interact is InteractComponent else null)
 
+	if not is_instance_valid(border_ring_mesh):
+		var n_ring: Node = get_node_or_null("Model/BorderRingMesh")
+		border_ring_mesh = n_ring if n_ring is MeshInstance3D else null
+
+	if is_instance_valid(border_ring_mesh) and is_instance_valid(border_ring_material):
+		border_ring_mesh.material_override = border_ring_material
+
 	if is_instance_valid(label):
 		label.hide()
 
 	if Engine.is_editor_hint():
 		_update_editor_preview()
+		_update_border_ring_visual()
 		return
 
 	_remove_editor_preview()
@@ -153,10 +176,8 @@ func _ready() -> void:
 	else:
 		print("PuzzleSocket: No PlugTriggerArea child node detected.")
 
-	if is_instance_valid(GlobalSettings) and GlobalSettings.has_method(&"get_setting"):
-		var raw_setting: Variant = GlobalSettings.call(
-			&"get_setting", "Gameplay", "show_item_prompts", true
-		)
+	if is_instance_valid(GlobalSettings):
+		var raw_setting: Variant = GlobalSettings.get_setting("Gameplay", "show_item_prompts", true)
 		_show_text_prompts = raw_setting if raw_setting is bool else true
 
 	if is_instance_valid(Events):
@@ -255,8 +276,9 @@ func _build_lightning_particles() -> GPUParticles3D:
 
 	quad_mesh.material = draw_mat
 
-	particles.amount = 9
+	particles.amount = 4
 	particles.lifetime = 0.35
+	particles.speed_scale = 0.5
 	particles.explosiveness = 0.1
 	particles.process_material = particle_mat
 	particles.draw_pass_1 = quad_mesh
@@ -343,7 +365,7 @@ func plug_in(plug: Node3D) -> void:
 		if plug.has_method("set_power_state"):
 			plug.call("set_power_state", true)
 	else:
-		if requires_power_link:
+		if _requires_energized_plug(plug):
 			if plug.get("is_energized") == true:
 				_set_power_visual_state(PowerVisualState.ENERGIZED)
 				_energize_targets()
@@ -378,7 +400,7 @@ func unplug() -> void:
 			if current_plug.has_method("set_power_state"):
 				current_plug.call("set_power_state", false)
 		else:
-			if requires_power_link:
+			if _requires_energized_plug(current_plug):
 				if current_plug.get("is_energized") == true:
 					_deenergize_targets()
 			else:
@@ -468,9 +490,18 @@ func _on_item_prompts_toggled(enabled: bool) -> void:
 		label.hide()
 
 
+## Returns true when [param plug] must already carry power to energize this socket.
+func _requires_energized_plug(plug: Node3D) -> bool:
+	if requires_power_link:
+		return true
+	if plug is TetheredPlug and is_instance_valid((plug as TetheredPlug).partner_plug):
+		return true
+	return false
+
+
 ## Reacts to power state modifications emitted by plug.
 func _on_plug_power_changed(has_power: bool) -> void:
-	if not is_power_source and is_powered and requires_power_link:
+	if not is_power_source and is_powered and _requires_energized_plug(current_plug):
 		if has_power:
 			_set_power_visual_state(PowerVisualState.ENERGIZED)
 			_energize_targets()
@@ -531,6 +562,20 @@ func _set_power_visual_state(state: PowerVisualState) -> void:
 		state_indicator_label.visible = true
 		state_indicator_label.modulate = Color.WHITE
 		state_indicator_label.text = symbol_text
+
+	_update_border_ring_visual()
+
+
+## Updates the shader instance parameter on [member border_ring_mesh].
+func _update_border_ring_visual() -> void:
+	if not is_instance_valid(border_ring_mesh):
+		return
+	var mode: int = BORDER_MODE_UNPOWERED
+	if _power_visual_state == PowerVisualState.ENERGIZED:
+		mode = BORDER_MODE_ACTIVATED
+	elif is_power_source:
+		mode = BORDER_MODE_POWER_SOURCE
+	border_ring_mesh.set_instance_shader_parameter(_PARAM_BORDER_MODE, mode)
 
 
 ## Broadcasts power-on signal and notifies transmitter.

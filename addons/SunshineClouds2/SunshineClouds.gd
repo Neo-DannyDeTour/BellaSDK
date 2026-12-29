@@ -2,9 +2,10 @@
 class_name SunshineCloudsGD
 extends CompositorEffect
 
-const DEFAULT_DITHER_NOISE: Texture3D = preload(
+const DEFAULT_DITHER_NOISE_PATH: String = (
 	"res://addons/SunshineClouds2/NoiseTextures/bluenoise_Dither.png"
 )
+static var _fallback_dither_noise: Texture3D = null
 const DEFAULT_HEIGHT_GRADIENT: Texture2D = preload(
 	"res://addons/SunshineClouds2/NoiseTextures/HeightGradient.tres"
 )
@@ -225,9 +226,38 @@ func _init():
 	_ensure_default_resources()
 
 
+static func _is_lfs_pointer_file(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() > 512:
+		return false
+	return file.get_line().begins_with("version https://git-lfs.github.com/")
+
+
+static func _get_default_dither_noise() -> Texture3D:
+	if (
+		ResourceLoader.exists(DEFAULT_DITHER_NOISE_PATH)
+		and not _is_lfs_pointer_file(DEFAULT_DITHER_NOISE_PATH)
+	):
+		var loaded: Resource = ResourceLoader.load(DEFAULT_DITHER_NOISE_PATH)
+		if loaded is Texture3D:
+			return loaded as Texture3D
+	if _fallback_dither_noise == null:
+		var img: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.5, 0.5, 0.5, 1.0))
+		var layers: Array[Image] = []
+		for _i: int in range(4):
+			layers.append(img)
+		var tex: ImageTexture3D = ImageTexture3D.new()
+		tex.create(Image.FORMAT_RGBA8, 4, 4, 4, false, layers)
+		_fallback_dither_noise = tex
+	return _fallback_dither_noise
+
+
 func _ensure_default_resources() -> void:
 	if not dither_noise:
-		dither_noise = DEFAULT_DITHER_NOISE
+		dither_noise = _get_default_dither_noise()
 	if not height_gradient:
 		height_gradient = DEFAULT_HEIGHT_GRADIENT
 	if not extra_large_noise_patterns:

@@ -259,7 +259,7 @@ func _handle_dash_impact(collider: Object) -> void:
 
 	var target_health: HealthComponent = _get_health_component(collider_node)
 	if target_health != null:
-		target_health.take_damage(dash_damage)
+		target_health.take_damage(dash_damage, global_position)
 
 
 func _find_visible_hostile() -> Node3D:

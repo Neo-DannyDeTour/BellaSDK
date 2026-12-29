@@ -209,14 +209,3 @@ func drop_bridge() -> void:
 		bridge.set_deferred(&"freeze", false)
 		bridge.set_deferred(&"sleeping", false)
 		bridge.apply_central_impulse(Vector3.DOWN * 0.1)
-
-
-## Locks bridge in place once trigger zone confirms ground impact.
-func _on_ground_lock_trigger_body_entered(body: Node3D) -> void:
-	if Engine.is_editor_hint():
-		return
-
-	if body == bridge and bridge_fallen:
-		print("Drawbridge: Ground impact detected. Freezing bridge.")
-		if is_instance_valid(bridge):
-			bridge.set_deferred(&"freeze", true)

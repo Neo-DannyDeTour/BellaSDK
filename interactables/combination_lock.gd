@@ -4,6 +4,8 @@ extends Node3D
 
 ## Emitted when the player submits the matching [member secret_code].
 signal unlocked
+## Emitted when the player submits a code that does not match [member secret_code].
+signal code_rejected
 
 ## Duration in seconds for camera focus and return tweens.
 const CAMERA_TWEEN_DURATION: float = 0.4
@@ -29,6 +31,10 @@ const SHACKLE_SWING_DURATION: float = 0.27
 @export var lock_ui_scene: PackedScene
 ## Automatically turns on spotlight during interaction.
 @export var enable_auto_light: bool = false
+
+@export_category("Audio")
+## Optional sound effect played when the player submits an incorrect code.
+@export var wrong_code_sfx: AudioStream = null
 
 ## Active instance of the spawned [MachineLockUI] overlay.
 var active_ui: MachineLockUI = null
@@ -82,6 +88,11 @@ func _exit_tree() -> void:
 	if is_instance_valid(interact_comp):
 		if interact_comp.interacted.is_connected(_on_interacted):
 			interact_comp.interacted.disconnect(_on_interacted)
+
+
+## Returns the localized HUD interaction prompt for this combination lock.
+func get_interaction_prompt() -> String:
+	return tr("Use Combination Lock")
 
 
 ## Begins puzzle interaction sequence after validating UI setup and locks player movement.
@@ -201,6 +212,12 @@ func _on_code_submitted(code: String) -> void:
 		queue_free()
 	else:
 		print("CombinationLock: Incorrect Code.")
+		code_rejected.emit()
+		if is_instance_valid(active_ui):
+			active_ui.show_incorrect_feedback()
+		if wrong_code_sfx != null and is_instance_valid(AudioManager):
+			var sfx_pos: Vector3 = global_position if is_inside_tree() else position
+			AudioManager.play_sfx_3d_throttled(wrong_code_sfx, sfx_pos)
 
 
 ## Animates [member _shackle_mesh] popping upward and swinging open while camera is focused.

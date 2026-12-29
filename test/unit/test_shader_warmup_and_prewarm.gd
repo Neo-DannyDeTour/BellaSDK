@@ -2,6 +2,7 @@
 class_name TestShaderWarmupAndPrewarm
 extends GutTest
 
+const GRAPHICS_MANAGER_SCRIPT = preload("res://core/graphics_manager.gd")
 const LOADING_SCREEN_SCENE: PackedScene = preload("res://ui/loading_screen_anim.tscn")
 const SHADER_CACHE_PATH: String = "res://core/shader_cache.tres"
 
@@ -60,7 +61,7 @@ var _preloaded_shader_cache: ShaderCache = null
 
 
 func before_all() -> void:
-	if DevTestbedLoader.has_full_production_assets():
+	if AssetAvailability.has_full_production_assets():
 		_preloaded_shader_cache = (
 			AssetResolver.try_load(SHADER_CACHE_PATH, &"loading_screen") as ShaderCache
 		)
@@ -96,7 +97,7 @@ func test_loading_screen_scene_has_baked_shader_cache_wired() -> void:
 		loader.baked_shader_cache,
 		"loading_screen_anim.tscn must not eagerly wire core/shader_cache.tres for clean clones."
 	)
-	if DevTestbedLoader.has_full_production_assets():
+	if AssetAvailability.has_full_production_assets():
 		loader._resolve_optional_production_assets()
 		assert_not_null(
 			loader.baked_shader_cache,
@@ -110,8 +111,8 @@ func test_loading_screen_scene_has_baked_shader_cache_wired() -> void:
 			)
 			assert_eq(
 				loader.baked_shader_cache.materials.size(),
-				791,
-				"core/shader_cache.tres must contain 791 baked material entries."
+				789,
+				"core/shader_cache.tres must contain 789 baked material entries."
 			)
 	loader.free()
 
@@ -170,9 +171,9 @@ func test_loading_screen_session_warmup_runs_once_records_rids_and_invalidates()
 		LoadingScreen.is_session_warmup_completed(),
 		"Session warmup should be marked completed after first load."
 	)
-	assert_true(GraphicsManager.is_material_rid_warmed(mat_a.get_rid()))
-	assert_true(GraphicsManager.is_material_rid_warmed(mat_b.get_rid()))
-	assert_true(GraphicsManager.is_material_rid_warmed(mat_c.get_rid()))
+	assert_true(GRAPHICS_MANAGER_SCRIPT.is_material_rid_warmed(mat_a.get_rid()))
+	assert_true(GRAPHICS_MANAGER_SCRIPT.is_material_rid_warmed(mat_b.get_rid()))
+	assert_true(GRAPHICS_MANAGER_SCRIPT.is_material_rid_warmed(mat_c.get_rid()))
 
 	# Second load in the same session must skip duplicate baked warmup.
 	var second_loader: TestableWarmupLoadingScreen = TestableWarmupLoadingScreen.new()
@@ -194,13 +195,13 @@ func test_loading_screen_session_warmup_runs_once_records_rids_and_invalidates()
 	)
 
 	# Invalidating graphics pipeline state clears warmed RIDs and allows warmup to run again.
-	GraphicsManager.invalidate_shader_warmup()
+	GRAPHICS_MANAGER_SCRIPT.invalidate_shader_warmup()
 	assert_false(
 		LoadingScreen.is_session_warmup_completed(),
 		"Invalidating shader warmup must clear session warmup state."
 	)
 	assert_eq(
-		GraphicsManager.get_warmed_material_count(),
+		GRAPHICS_MANAGER_SCRIPT.get_warmed_material_count(),
 		0,
 		"Invalidating shader warmup must clear recorded RIDs."
 	)
@@ -250,7 +251,7 @@ func test_shader_prewarm_skips_warmed_mesh_rids_and_keeps_multimesh_and_uncached
 	)
 
 	# After LoadingScreen warms mat_warmed: ShaderPrewarm skips it for regular meshes/CSG.
-	GraphicsManager.register_warmed_material_rid(mat_warmed.get_rid())
+	GRAPHICS_MANAGER_SCRIPT.register_warmed_material_rid(mat_warmed.get_rid())
 	var dedup_prewarm: TestableShaderPrewarm = TestableShaderPrewarm.new()
 	dedup_prewarm.scan_root_override = scene_root
 	dedup_prewarm._settle_remaining = 0

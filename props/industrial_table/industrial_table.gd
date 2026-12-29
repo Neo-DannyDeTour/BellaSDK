@@ -2,7 +2,7 @@
 ## Static environment industrial workbench table prop with compound collisions.
 extends StaticBody3D
 
-@onready var _mesh_instance: MeshInstance3D = $Model/IndustrialTableMesh as MeshInstance3D
+@onready var _mesh_instance: MeshInstance3D = $Model/IndustrialTableMesh
 
 
 ## Disables per-frame processing and locks environment render and physics layers.

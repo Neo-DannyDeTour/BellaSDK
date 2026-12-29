@@ -1,6 +1,6 @@
 # Molotok Shortcut Reference
 
-Complete reference for all **23 default keyboard shortcuts** defined in `addons/molotok/molotok_shortcuts.gd` (`MolotokShortcuts.ACTION_ORDER`), plus viewport navigation controls and key rebinding instructions.
+Complete reference for all **25 default keyboard shortcuts** defined in `addons/molotok/editor/molotok_shortcuts.gd` (`MolotokShortcuts.ACTION_ORDER`), plus viewport navigation controls and key rebinding instructions.
 
 ---
 
@@ -47,27 +47,36 @@ Complete reference for all **23 default keyboard shortcuts** defined in `addons/
 | `apply_material` | Apply Material | `Shift+T` | Apply the active Molotok material to selected faces |
 | `toggle_texture_lock` | Toggle Texture Lock | `Shift+L` | Lock or unlock UV coordinates when moving brush geometry |
 | `save_prefab` | Save Selection as Prefab | `Ctrl+Shift+P` | Export the current selection to `res://prefabs/custom/` |
-| `drop_to_floor` | Drop to Floor | `Ctrl+Numpad 1` | Drop selected nodes down onto the nearest floor surface below |
+| `drop_to_floor` | Drop to Floor | `Ctrl+Shift+D` | Drop selected nodes down onto the nearest floor surface below |
+
+### Work Plane
+
+| Action ID | Label | Default Shortcut | Purpose |
+|---|---|---|---|
+| `pick_work_plane` | Pick Work Plane | `Shift+Q` | Enter face-pick mode to align the active grid and brush creation plane to any sloped or angled face |
+| `reset_work_plane` | Reset Work Plane | `Alt+Shift+Q` | Reset the active work plane back to the default world grid (`Transform3D.IDENTITY`) |
+
+> **Work Plane Workflow:** You can also start face picking from the **Pick Work Plane** button at the bottom of the left 3D tool rail (press `Esc`, short-click `RMB`, or click **Cancel** in the dock bar to restore your previous tool). While shifted, the persistent **Plane: Shifted** badge stays highlighted next to the grid controls in the Molotok dock; click **Reset Plane** or press `Alt+Shift+Q` to return to **Plane: World**.
 
 ---
 
 ## Viewport Controls
 
-In addition to the 23 rebindable actions above, Molotok provides built-in viewport mouse controls:
+In addition to the 25 rebindable actions above, Molotok provides built-in viewport mouse controls:
 
 - **`RMB Drag` (Orthographic Viewports):** 1:1 orthographic pan in Hammer 4-viewport mode.
-- **`Esc` or Short `RMB` Click:** Cancel the active drawing or slicing tool.
+- **`Esc` or Short `RMB` Click:** Cancel the active drawing, slicing, or work-plane picking tool.
 
 ---
 
 ## Rebinding Shortcuts
 
-You can customize any of the 23 Molotok shortcuts directly inside the Godot editor:
+You can customize any of the 25 Molotok shortcuts directly inside the Godot editor:
 
 1. Open the **Molotok** bottom dock and click the **Shortcuts** button in the toolbar.
 2. In the **Molotok Shortcuts** dialog, locate the action you want to change and click **Rebind**.
 3. While the row shows `Listening...` / `Press key...`, press your desired key combination. Modifier keys (`Ctrl`, `Shift`, and `Alt`) are captured automatically with the non-modifier key.
-4. To restore all 23 actions to their factory defaults at any time, click **Reset Defaults** at the bottom of the dialog.
+4. To restore all 25 actions to their factory defaults at any time, click **Reset Defaults** at the bottom of the dialog.
 
 ### Where Custom Bindings Are Saved
 

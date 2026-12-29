@@ -838,11 +838,8 @@ func _cmd_give(args: PackedStringArray) -> void:
 
 	if KEYCARD_CLEARANCE_MAP.has(item_name):
 		var clearance_id: StringName = KEYCARD_CLEARANCE_MAP[item_name]
-		var tree: SceneTree = context.get_tree()
-		if is_instance_valid(tree) and is_instance_valid(tree.root):
-			var keycard_sys: Node = tree.root.get_node_or_null("KeycardSystem")
-			if is_instance_valid(keycard_sys) and keycard_sys.has_method(&"add_card"):
-				keycard_sys.call(&"add_card", clearance_id)
+		if is_instance_valid(KeycardSystem):
+			KeycardSystem.add_card(clearance_id)
 		Events.keycard_collected.emit(clearance_id)
 		context.write(
 			"Added keycard clearance '%s' to KeycardSystem." % String(clearance_id), "green"
@@ -916,7 +913,6 @@ func _apply_give_ammo(ammo_type_str: String, amount: int) -> void:
 
 	var resolved_key: StringName = AMMO_TYPE_MAP.get(ammo_type_str, StringName(ammo_type_str))
 	var applied: bool = inv.add_ammo(resolved_key, amount)
-	Events.ammo_collected.emit(resolved_key, amount)
 
 	if applied:
 		context.write(

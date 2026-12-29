@@ -417,13 +417,8 @@ func _cmd_map(args: PackedStringArray) -> void:
 	if is_instance_valid(tree):
 		tree.paused = false
 
-	var transition_node: Node = (
-		tree.root.get_node_or_null("SceneTransition")
-		if is_instance_valid(tree) and is_instance_valid(tree.root)
-		else null
-	)
-	if is_instance_valid(transition_node) and transition_node.has_method(&"change_scene_to_file"):
-		transition_node.call(&"change_scene_to_file", target_path)
+	if is_instance_valid(SceneTransition):
+		SceneTransition.change_scene_to_file(target_path)
 	elif is_instance_valid(tree):
 		tree.change_scene_to_file(target_path)
 
@@ -554,6 +549,10 @@ func _cmd_pause(_args: PackedStringArray) -> void:
 ## Saves gameplay state directly to quicksave slot without blocking viewport capture.
 func _cmd_quicksave(_args: PackedStringArray) -> void:
 	print("ConsoleSystemCommands: Executing quicksave.")
+	if SaveManager.has_dead_player():
+		SaveManager.quicksave(false)
+		context.write("Cannot quicksave while the player is dead.", "red")
+		return
 	SaveManager.quicksave(false)
 	context.write("Game saved successfully (quicksave).", "green")
 

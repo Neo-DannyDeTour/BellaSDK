@@ -343,7 +343,11 @@ func invalidate_camera_cache() -> void:
 ## Discovers and caches all [Camera3D] instances present in the docked diorama.
 func cache_diorama_cameras() -> void:
 	if _cameras_cached:
-		return
+		if is_instance_valid(_active_diorama_camera) and _active_diorama_camera.is_inside_tree():
+			_active_diorama_camera.process_mode = Node.PROCESS_MODE_ALWAYS
+			_active_diorama_camera.make_current()
+			return
+		invalidate_camera_cache()
 	print("UI: Caching diorama camera nodes.")
 	_diorama_cameras.clear()
 	var diorama_root: Node = _get_diorama_instance()
@@ -359,9 +363,23 @@ func cache_diorama_cameras() -> void:
 	)
 	var mode_key: String = SettingsSchema.resolve_vision_mode(mode_idx)
 
-	var camera_nodes: Array[Node] = diorama_root.find_children("Camera_*", "Camera3D", true, false)
+	var camera_nodes: Array[Node] = []
+	var vp: SubViewport = diorama_root.get_parent() as SubViewport
+	var dio_cache: Dictionary = (
+		VideoApplier.get_diorama_node_cache(vp) if is_instance_valid(vp) else {}
+	)
+	if dio_cache.has("cameras") and dio_cache["cameras"] is Array:
+		for cam_var: Variant in dio_cache["cameras"] as Array:
+			var cached_cam: Camera3D = cam_var as Camera3D
+			if is_instance_valid(cached_cam) and cached_cam.name.begins_with("Camera_"):
+				camera_nodes.append(cached_cam)
+	else:
+		camera_nodes = diorama_root.find_children("Camera_*", "Camera3D", true, false)
+
 	for node: Node in camera_nodes:
 		var cam: Camera3D = node if node is Camera3D else null
+		if not is_instance_valid(cam):
+			continue
 		var key: String = cam.name.trim_prefix("Camera_").to_lower()
 		_diorama_cameras[key] = cam
 
@@ -403,7 +421,12 @@ func _switch_diorama_camera(group_name: String) -> void:
 		_focus_diorama_on_group(group_name, diorama_root)
 		return
 
-	if not is_instance_valid(target_cam) or target_cam == _active_diorama_camera:
+	if not is_instance_valid(target_cam):
+		return
+	if target_cam == _active_diorama_camera:
+		target_cam.process_mode = Node.PROCESS_MODE_ALWAYS
+		if not target_cam.current:
+			target_cam.make_current()
 		return
 
 	print("UI: Switching active diorama camera to: ", target_cam.name)
@@ -417,6 +440,7 @@ func _switch_diorama_camera(group_name: String) -> void:
 			if is_instance_valid(mesh):
 				mesh.visible = (cam == target_cam)
 
+	target_cam.process_mode = Node.PROCESS_MODE_ALWAYS
 	target_cam.make_current()
 	_active_diorama_camera = target_cam
 
@@ -487,12 +511,8 @@ func _apply_diorama_colors() -> void:
 	if not is_instance_valid(diorama_root):
 		return
 
-	var vision_mgr: Node = get_node_or_null("/root/VisionAssistManager")
-	if is_instance_valid(vision_mgr):
-		if vision_mgr.has_method("apply_diorama_colors"):
-			vision_mgr.call("apply_diorama_colors", diorama_root)
-		elif vision_mgr.has_method("set_diorama_overlays_active"):
-			vision_mgr.call("set_diorama_overlays_active", diorama_root, true)
+	if is_instance_valid(VisionAssistManager):
+		VisionAssistManager.set_diorama_overlays_active(diorama_root, true)
 
 
 ## Toggles vision assist post-process shader meshes and model overlay effects.
@@ -510,10 +530,8 @@ func set_preview_effects_active(active: bool) -> void:
 			for node: Node in meshes:
 				(node as MeshInstance3D).visible = false
 
-		var vision_mgr: Node = get_node_or_null("/root/VisionAssistManager")
-		if is_instance_valid(vision_mgr) and is_instance_valid(diorama_root):
-			if vision_mgr.has_method("set_diorama_overlays_active"):
-				vision_mgr.call("set_diorama_overlays_active", diorama_root, false)
+		if is_instance_valid(VisionAssistManager) and is_instance_valid(diorama_root):
+			VisionAssistManager.set_diorama_overlays_active(diorama_root, false)
 
 		var def_cam: Camera3D = _diorama_cameras.get("default")
 		if is_instance_valid(def_cam):
