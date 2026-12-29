@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,9 @@
   body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; height:100vh; display:flex; flex-direction:column; }
   header { padding:8px 14px; display:flex; gap:14px; align-items:center; border-bottom:1px solid var(--line); flex-wrap:wrap; }
   header h1 { font-size:14px; margin:0; font-weight:600; }
+  #errorBanner { display:none; padding:10px 14px; background:#3a1919; border-bottom:1px solid #a84242; color:#ffd7d7; font-size:13px; line-height:1.45; }
+  #errorBanner.show { display:block; }
+  #errorBanner strong { color:#fff; margin-right:6px; }
   #people { display:flex; gap:6px; flex-wrap:wrap; }
   .chip { display:flex; align-items:center; gap:6px; padding:3px 10px; border-radius:99px; background:var(--panel); cursor:pointer; user-select:none; }
   .chip i { width:10px; height:10px; border-radius:50%; }
@@ -33,6 +36,7 @@
   .edit span.x:hover { color:#ff6b6b; }
   .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
   button { background:#24272c; color:var(--fg); border:1px solid #34383f; border-radius:6px; padding:5px 10px; cursor:pointer; font:inherit; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
   button.on { border-color:var(--accent); color:var(--accent); }
   button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
   input[type=number] { width:56px; background:#24272c; color:var(--fg); border:1px solid #34383f; border-radius:6px; padding:4px; }
@@ -48,30 +52,32 @@
 </head>
 <body>
 <header><h1>video2mocap · editor</h1><div id="people"></div></header>
+<div id="errorBanner" role="alert"></div>
 <main>
-  <div class="pane" id="videoPane"><span class="label">vídeo + monigotes</span>
+  <div class="pane" id="videoPane"><span class="label">video + skeletons</span>
     <div id="videoBox"><video id="video" muted playsinline></video><canvas id="overlay"></canvas></div>
   </div>
-  <div class="pane"><span class="label">3D · clic en una articulación para editarla · arrastra para girar la vista</span><canvas id="three"></canvas></div>
+  <div class="pane"><span class="label">3D · click a joint to edit · drag to orbit</span><canvas id="three"></canvas></div>
   <div id="side">
-    <h2>Selección</h2>
-    <div id="sel">Ninguna articulación seleccionada.</div>
+    <h2>Selection</h2>
+    <div id="sel">No joint selected.</div>
     <div class="row">
-      <button id="modeRot" class="on" title="R">Girar</button>
-      <button id="modeMove" title="T">Mover (cadera)</button>
-      <label>Transición <input id="falloff" type="number" min="0" max="60" value="6"> f</label>
+      <button id="modeRot" class="on" title="R">Rotate</button>
+      <button id="modeMove" title="T">Move (hips)</button>
+      <label>Falloff <input id="falloff" type="number" min="0" max="60" value="6"> f</label>
     </div>
-    <h2>Cara <span id="faceWho" style="text-transform:none;letter-spacing:0"></span></h2>
+    <h2>Face <span id="faceWho" style="text-transform:none;letter-spacing:0"></span></h2>
     <div class="row" style="align-items:flex-start"><canvas id="faceCv" width="110" height="120"></canvas><div id="faceBars" style="flex:1;font-size:11px"></div></div>
-    <h2>Keyframes editados</h2>
+    <h2>Edited keyframes</h2>
     <div id="edits"></div>
     <div class="row">
-      <button id="undo" title="Ctrl+Z">Deshacer</button>
-      <button id="save" class="primary">Guardar</button>
+      <button id="undo" title="Ctrl+Z" disabled>Undo</button>
+      <button id="redo" title="Ctrl+Y / Ctrl+Shift+Z" disabled>Redo</button>
+      <button id="save" class="primary">Save</button>
     </div>
     <div id="status"></div>
     <div style="color:var(--dim);font-size:11px">
-      <kbd>espacio</kbd> play · <kbd>←</kbd><kbd>→</kbd> fotograma · <kbd>R</kbd>/<kbd>T</kbd> girar/mover · <kbd>Esc</kbd> deseleccionar
+      <kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> frame · <kbd>R</kbd>/<kbd>T</kbd> rotate/move · <kbd>Ctrl+Z</kbd>/<kbd>Y</kbd> undo/redo · <kbd>Esc</kbd> deselect
     </div>
   </div>
 </main>
@@ -82,19 +88,75 @@
   <span id="info"></span>
 </footer>
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+{ "imports": { "three": "./vendor/three.module.js",
+               "three/addons/": "./vendor/" } }
+</script>
+<script>
+window.__v2mShowError = function(title, detail) {
+  const el = document.getElementById("errorBanner");
+  if (!el) return;
+  window.__v2mErrorShown = true;
+  el.textContent = "";
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  el.appendChild(strong);
+  if (detail) {
+    const span = document.createElement("span");
+    span.textContent = detail;
+    el.appendChild(span);
+  }
+  el.classList.add("show");
+};
+window.addEventListener("error", e => {
+  if (!window.__v2mReady && !window.__v2mErrorShown) {
+    window.__v2mShowError(
+      "Viewer failed to start.",
+      e.message || "A required script failed to load. Re-run `v2m view` to refresh viewer assets."
+    );
+  }
+});
+window.addEventListener("unhandledrejection", e => {
+  if (!window.__v2mReady && !window.__v2mErrorShown) {
+    const msg = e.reason && e.reason.message ? e.reason.message : String(e.reason || "Unknown startup error");
+    window.__v2mShowError("Viewer failed to start.", msg);
+  }
+});
 </script>
 <script type="module">
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { TransformControls } from "three/addons/controls/TransformControls.js";
+const showError = (title, detail) => window.__v2mShowError(title, detail);
 
-const data = await (await fetch("viewer.json", { cache: "no-store" })).json();
+let THREE, OrbitControls, TransformControls;
+try {
+  [THREE, { OrbitControls }, { TransformControls }] = await Promise.all([
+    import("three"),
+    import("three/addons/controls/OrbitControls.js"),
+    import("three/addons/controls/TransformControls.js"),
+  ]);
+} catch (err) {
+  showError(
+    "Failed to load local 3D viewer libraries.",
+    `Ensure ./vendor/three.module.js and controls exist by re-running \`v2m view\`. (${err?.message || err})`
+  );
+  throw err;
+}
+
+let data;
+try {
+  const resp = await fetch("viewer.json", { cache: "no-store" });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+  data = await resp.json();
+} catch (err) {
+  showError(
+    "Failed to load viewer.json.",
+    `Open this page via \`v2m view <run_dir>\` and verify viewer.json is present. (${err?.message || err})`
+  );
+  throw err;
+}
+
 const $ = id => document.getElementById(id);
 const video = $("video"); video.src = data.video;
 const ctx = $("overlay").getContext("2d");
-$("seek").max = data.frames - 1;
+$("seek").max = Math.max(0, data.frames - 1);
 const SMALL = /thumb|index|middle|ring|pinky|eye|jaw|end/i;
 const visible = data.people.map(() => true);
 let selected = null;   // {pi, j}
@@ -147,7 +209,16 @@ function project(p, f, x) {
 
 // ------------------------------------------------------------------ 3D scene
 const canvas = $("three");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+} catch (err) {
+  showError(
+    "WebGL failed to initialize.",
+    `Enable hardware acceleration or try a WebGL-capable browser. (${err?.message || err})`
+  );
+  throw err;
+}
 renderer.setPixelRatio(devicePixelRatio);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x15171a);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 500);
@@ -179,7 +250,12 @@ const figures = data.people.map((p, pi) => {
 const gizmoTarget = new THREE.Object3D(); scene.add(gizmoTarget);
 const gizmo = new TransformControls(camera, canvas);
 gizmo.setSpace("local"); gizmo.setSize(0.8); scene.add(gizmo);
-gizmo.addEventListener("dragging-changed", e => { orbit.enabled = !e.value; dragging = e.value; if (e.value) beginDrag(); });
+gizmo.addEventListener("dragging-changed", e => {
+  orbit.enabled = !e.value;
+  dragging = e.value;
+  if (e.value) beginDrag();
+  else endDrag();
+});
 gizmo.addEventListener("objectChange", () => { if (dragging) applyDrag(); });
 
 const up = new THREE.Vector3(0, 1, 0);
@@ -224,6 +300,7 @@ function draw3d(frame, res) {
 // ------------------------------------------------------------------ 2D overlay
 function draw2d(res) {
   const box = video.getBoundingClientRect(), cv = $("overlay");
+  if (!box.width || !box.height) return;
   cv.width = box.width * devicePixelRatio; cv.height = box.height * devicePixelRatio;
   ctx.setTransform(cv.width / data.width, 0, 0, cv.height / data.height, 0, 0);
   ctx.clearRect(0, 0, data.width, data.height); ctx.lineCap = "round";
@@ -249,9 +326,9 @@ function drawFace(res) {
   const cv = $("faceCv"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
   const p = data.people[pi], r = res[pi];
-  if (!p || !p.face) { $("faceWho").textContent = ""; $("faceBars").innerHTML = '<span style="color:var(--dim)">Sin captura de cara (v2m face …)</span>'; return; }
+  if (!p || !p.face) { $("faceWho").textContent = ""; $("faceBars").innerHTML = '<span style="color:var(--dim)">No face capture (v2m face …)</span>'; return; }
   $("faceWho").innerHTML = `· <span style="color:${p.color}">${p.name}</span>`;
-  if (!r) { $("faceBars").textContent = "fuera de su tramo"; return; }
+  if (!r) { $("faceBars").textContent = "outside track range"; return; }
   const c = p.face.curves[r.f], ok = p.face.valid[r.f], v = n => c[p.face.names.indexOf(n)] || 0;
   g.globalAlpha = ok ? 1 : .35;
   g.strokeStyle = "#e8e8e6"; g.lineWidth = 2; g.lineCap = "round";
@@ -267,8 +344,52 @@ function drawFace(res) {
   g.beginPath(); g.moveTo(W / 2 - mw, 84 - lift); g.quadraticCurveTo(W / 2, 84 + mo, W / 2 + mw, 84 - lift); g.quadraticCurveTo(W / 2, 84 - mo * 0.3, W / 2 - mw, 84 - lift); g.stroke();
   g.globalAlpha = 1;
   const top = p.face.names.map((n, i) => [n, c[i]]).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  $("faceBars").innerHTML = (ok ? "" : '<div style="color:#ff9b6b">sin cara detectada en este fotograma</div>') +
+  $("faceBars").innerHTML = (ok ? "" : '<div style="color:#ff9b6b">no face detected on this frame</div>') +
     top.map(([n, x]) => `<div>${n}<div style="height:4px;background:#2a2e34;border-radius:2px"><div style="width:${(x * 100).toFixed(0)}%;height:4px;background:${p.color};border-radius:2px"></div></div></div>`).join("");
+}
+
+// ------------------------------------------------------------------ undo / redo history
+const MAX_HISTORY = 100;
+const undoStack = [];
+const redoStack = [];
+const cloneEdits = () => data.people.map(p => JSON.parse(JSON.stringify(p.edits)));
+const serializeEdits = () => JSON.stringify(data.people.map(p => p.edits));
+let savedSnapshot = serializeEdits();
+
+function updateDirty() {
+  dirty = serializeEdits() !== savedSnapshot;
+}
+function pushUndo(snapshot) {
+  undoStack.push(snapshot);
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack.length = 0;
+}
+function applySnapshot(snapshot) {
+  data.people.forEach((p, i) => {
+    p.edits = JSON.parse(JSON.stringify(snapshot[i] || []));
+  });
+}
+function updateHistoryButtons() {
+  $("undo").disabled = undoStack.length === 0;
+  $("redo").disabled = redoStack.length === 0;
+}
+function undo() {
+  if (!undoStack.length || dragging) return;
+  redoStack.push(cloneEdits());
+  if (redoStack.length > MAX_HISTORY) redoStack.shift();
+  applySnapshot(undoStack.pop());
+  updateDirty();
+  refreshEdits();
+  cache.f = -1;
+}
+function redo() {
+  if (!redoStack.length || dragging) return;
+  undoStack.push(cloneEdits());
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  applySnapshot(redoStack.pop());
+  updateDirty();
+  refreshEdits();
+  cache.f = -1;
 }
 
 // ------------------------------------------------------------------ editing
@@ -278,15 +399,20 @@ function findEdit(p, op, joint, f) {
   return p.edits.findIndex(e => e.op === op && (op !== "rotate" || e.joint === joint) && e.frames[0] === f && e.frames[1] === f);
 }
 function beginDrag() {
-  const p = data.people[selected.pi], f = frameNow() - p.frame_start, r = fk(p, f);
+  if (!selected) { dragBase = null; return; }
+  const p = data.people[selected.pi], f = frameNow() - p.frame_start;
+  if (f < 0 || f >= p.T) { dragBase = null; return; }
+  const r = fk(p, f);
   const joint = p.names[selected.j], isMove = gizmo.mode === "translate";
   const idx = findEdit(p, isMove ? "offset_root" : "rotate", joint, f);
   dragBase = { p, f, joint, isMove, idx,
+    beforeSnapshot: cloneEdits(), beforeSerialized: serializeEdits(), changed: false,
     G0: r.rot[selected.j].clone(), P0: r.pos[selected.j].clone(),
     dq0: idx >= 0 && !isMove ? Q(p.edits[idx].quat) : new THREE.Quaternion(),
     d0: idx >= 0 && isMove ? new THREE.Vector3(...p.edits[idx].delta_m) : new THREE.Vector3() };
 }
 function applyDrag() {
+  if (!dragBase) return;
   const b = dragBase, falloff = +$("falloff").value || 0;
   let e;
   if (b.isMove) {
@@ -297,15 +423,23 @@ function applyDrag() {
     e = { op: "rotate", joint: b.joint, frames: [b.f, b.f], quat: W(b.dq0.clone().multiply(d)).map(v => +v.toFixed(6)), falloff, space: "local" };
   }
   if (b.idx >= 0) b.p.edits[b.idx] = e; else { b.p.edits.push(e); b.idx = b.p.edits.length - 1; }
-  dirty = true; refreshEdits(); cache.f = -1;
+  b.changed = true;
+  updateDirty(); refreshEdits(); cache.f = -1;
+}
+function endDrag() {
+  if (dragBase && dragBase.changed && serializeEdits() !== dragBase.beforeSerialized) {
+    pushUndo(dragBase.beforeSnapshot);
+  }
+  dragBase = null;
+  updateDirty(); refreshEdits();
 }
 function select(pi, j) {
   selected = pi === null ? null : { pi, j };
-  if (!selected) { gizmo.detach(); $("sel").textContent = "Ninguna articulación seleccionada."; cache.f = -1; return; }
+  if (!selected) { gizmo.detach(); $("sel").textContent = "No joint selected."; cache.f = -1; return; }
   video.pause(); gizmo.attach(gizmoTarget);
   const p = data.people[pi], isRoot = p.parents[j] < 0;
   if (!isRoot && gizmo.mode === "translate") setMode("rotate");
-  $("sel").innerHTML = `<b style="color:${p.color}">${p.name}</b> · ${p.names[j]}<br><span style="color:var(--dim)">fotograma ${frameNow()}${isRoot ? " · raíz: se puede mover" : ""}</span>`;
+  $("sel").innerHTML = `<b style="color:${p.color}">${p.name}</b> · ${p.names[j]}<br><span style="color:var(--dim)">frame ${frameNow()}${isRoot ? " · root: movable" : ""}</span>`;
   cache.f = -1;
 }
 function setMode(m) {
@@ -331,18 +465,25 @@ function refreshEdits() {
   const list = $("edits"); list.innerHTML = "";
   data.people.forEach((p, pi) => p.edits.forEach((e, k) => {
     const d = document.createElement("div"); d.className = "edit";
-    const what = e.op === "rotate" ? e.joint : e.op === "offset_root" ? "cadera (mover)" : e.op;
-    d.innerHTML = `<span><b style="color:${p.color}">f${e.frames[0] + p.frame_start}</b> · ${what} <span style="color:var(--dim)">±${e.falloff ?? 0}</span></span><span class="x" title="borrar">✕</span>`;
+    const what = e.op === "rotate" ? e.joint : e.op === "offset_root" ? "hips (move)" : e.op;
+    d.innerHTML = `<span><b style="color:${p.color}">f${e.frames[0] + p.frame_start}</b> · ${what} <span style="color:var(--dim)">±${e.falloff ?? 0}</span></span><span class="x" title="Delete">✕</span>`;
     d.onclick = ev => {
-      if (ev.target.classList.contains("x")) { p.edits.splice(k, 1); dirty = true; refreshEdits(); cache.f = -1; return; }
+      if (ev.target.classList.contains("x")) {
+        const before = cloneEdits();
+        p.edits.splice(k, 1);
+        pushUndo(before);
+        updateDirty(); refreshEdits(); cache.f = -1;
+        return;
+      }
       video.pause(); video.currentTime = (e.frames[0] + p.frame_start + .5) / data.fps;
       if (e.joint) select(pi, p.names.indexOf(e.joint)); else select(pi, 0);
     };
     list.appendChild(d);
   }));
-  if (!list.children.length) list.innerHTML = '<span style="color:var(--dim)">Aún no hay ediciones. Selecciona una articulación y gírala con el gizmo.</span>';
+  if (!list.children.length) list.innerHTML = '<span style="color:var(--dim)">No edits yet. Select a joint and drag the gizmo to edit.</span>';
   drawTicks();
-  $("status").textContent = dirty ? "Cambios sin guardar" : "";
+  updateHistoryButtons();
+  $("status").textContent = dirty ? "Unsaved changes" : "";
 }
 function drawTicks() {
   const c = $("ticks"), w = c.clientWidth; c.width = w * devicePixelRatio; c.height = 8 * devicePixelRatio;
@@ -351,20 +492,19 @@ function drawTicks() {
     g.fillStyle = p.color; const x = (e.frames[0] + p.frame_start) / Math.max(1, data.frames - 1) * w; g.fillRect(x - 1, 0, 3, 8);
   }));
 }
-const history = [];
-$("undo").onclick = () => {
-  for (let pi = data.people.length - 1; pi >= 0; pi--) if (data.people[pi].edits.length) { data.people[pi].edits.pop(); break; }
-  dirty = true; refreshEdits(); cache.f = -1;
-};
+$("undo").onclick = undo;
+$("redo").onclick = redo;
 $("save").onclick = async () => {
-  $("status").textContent = "Guardando…";
+  $("status").textContent = "Saving…";
   try {
     for (const p of data.people) {
       const r = await fetch("/api/edits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ track: p.track, edits: p.edits }) });
       const j = await r.json(); if (!j.ok) throw new Error(j.error);
     }
-    dirty = false; $("status").textContent = "Guardado: edits.json + edited.bvh en cada persona";
-  } catch (err) { $("status").textContent = "Error al guardar: " + err.message; }
+    savedSnapshot = serializeEdits();
+    updateDirty();
+    $("status").textContent = "Saved: edits.json + edited.bvh for each person";
+  } catch (err) { $("status").textContent = "Save failed: " + err.message; }
 };
 addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
 
@@ -391,20 +531,31 @@ addEventListener("keydown", e => {
   else if (e.code === "KeyR") setMode("rotate");
   else if (e.code === "KeyT") setMode("translate");
   else if (e.code === "Escape") select(null);
-  else if (e.code === "KeyZ" && (e.ctrlKey || e.metaKey)) $("undo").click();
+  else if (e.code === "KeyZ" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    if (e.shiftKey) redo(); else undo();
+  }
+  else if (e.code === "KeyY" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    redo();
+  }
 });
 
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); drawTicks();
 }
 addEventListener("resize", resize);
 video.onloadedmetadata = () => { resize(); refreshEdits(); };
+resize();
+refreshEdits();
+window.__v2mReady = true;
 (function loop() {
   const f = frameNow();
   if (f !== cache.f || dragging) { cache = { f, res: solveAll(f) }; }
   $("seek").value = f;
-  $("info").textContent = `fotograma ${f} / ${data.frames - 1} · ${video.currentTime.toFixed(2)} s`;
+  $("info").textContent = `frame ${f} / ${data.frames - 1} · ${video.currentTime.toFixed(2)} s`;
   draw3d(f, cache.res); draw2d(cache.res); drawFace(cache.res);
   orbit.update(); renderer.render(scene, camera);
   requestAnimationFrame(loop);

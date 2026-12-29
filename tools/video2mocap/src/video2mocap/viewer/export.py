@@ -64,7 +64,7 @@ def build_viewer_data(run_dir: str | Path) -> Path:
             {
                 "id": i,
                 "track": tr["dir"],
-                "name": f"Persona {i + 1}",
+                "name": f"Person {i + 1}",
                 "color": COLORS[i % len(COLORS)],
                 "frame_start": tr["start"],
                 "frame_end": tr["end"],
@@ -101,7 +101,11 @@ def build_viewer_data(run_dir: str | Path) -> Path:
     }
     out = run_dir / "viewer.json"
     out.write_text(json.dumps(data, separators=(",", ":")))
-    shutil.copy2(Path(__file__).with_name("index.html"), run_dir / "index.html")
+    viewer_dir = Path(__file__).parent
+    shutil.copy2(viewer_dir / "index.html", run_dir / "index.html")
+    vendor_src = viewer_dir / "vendor"
+    if vendor_src.is_dir():
+        shutil.copytree(vendor_src, run_dir / "vendor", dirs_exist_ok=True)
     return out
 
 
