@@ -28,6 +28,8 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
+
 PROP_SLUG: str = "soviet_wooden_chair"
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / PROP_SLUG
 TEX_DIR: Path = ASSET_DIR / "textures"
@@ -63,7 +65,7 @@ def generate_textures() -> None:
     import numpy as np
     from PIL import Image, ImageFilter
 
-    pbr_dir = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts"
+    pbr_dir = get_process_pbr_path().parent
     if str(pbr_dir) not in sys.path:
         sys.path.insert(0, str(pbr_dir))
     import process_pbr  # noqa: E402

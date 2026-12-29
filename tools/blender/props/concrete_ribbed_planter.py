@@ -20,13 +20,17 @@ _REPO_HINT: Path = Path(__file__).resolve().parents[3]
 if str(_REPO_HINT) not in sys.path:
     sys.path.insert(0, str(_REPO_HINT))
 
-from tools.blender.common.paths import REPO_ROOT, resolve_ref_path  # noqa: E402
+from tools.blender.common.paths import (  # noqa: E402
+    REPO_ROOT,
+    get_process_pbr_path,
+    resolve_ref_path,
+)
 
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / "concrete_ribbed_planter"
 SLUG: str = "concrete_ribbed_planter"
 REF_IMAGE: str = "refs/IMG_20261125_160414.jpg"
 SOIL_REF_LABEL: str = "refs/IMG_20261125_161224.jpg"
-PROCESS_PBR: Path = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
+PROCESS_PBR: Path = get_process_pbr_path()
 
 MAT_WEATHERED: Path = REPO_ROOT / "assets" / "materials" / "weathered_concrete" / "textures"
 MAT_PEELING: Path = REPO_ROOT / "assets" / "materials" / "peeling_plaster_wall" / "textures"

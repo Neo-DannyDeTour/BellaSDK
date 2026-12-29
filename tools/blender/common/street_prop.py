@@ -24,7 +24,7 @@ try:  # mathutils only exists inside Blender
 except ImportError:  # pragma: no cover
     Matrix = Vector = None  # type: ignore
 
-from .paths import REPO_ROOT, normalize_ref_label
+from .paths import REPO_ROOT, get_process_pbr_path, normalize_ref_label
 
 TEX_SIZE: int = 2048
 TILE: int = 1024
@@ -326,7 +326,7 @@ def generate_textures(spec: PropSpec) -> None:
     import numpy as np
     from PIL import Image
 
-    pbr_dir = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts"
+    pbr_dir = get_process_pbr_path().parent
     if str(pbr_dir) not in sys.path:
         sys.path.insert(0, str(pbr_dir))
     import process_pbr  # noqa: E402

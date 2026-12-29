@@ -20,9 +20,13 @@ import sys
 from pathlib import Path
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[3]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / "roadblock"
 TEXTURE_DIR: Path = ASSET_DIR / "textures"
-PROCESS_PBR: Path = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
+PROCESS_PBR: Path = get_process_pbr_path()
 
 TARGET_LENGTH_M: float = 1.80
 TARGET_WIDTH_M: float = 0.60

@@ -24,6 +24,8 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
+
 from tools.blender.common.street_prop import (  # noqa: E402
     TEX_SIZE,
     TILE,
@@ -86,7 +88,7 @@ def _generate_textures() -> None:
     import numpy as np
     from PIL import Image
 
-    pbr_dir = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts"
+    pbr_dir = get_process_pbr_path().parent
     if str(pbr_dir) not in sys.path:
         sys.path.insert(0, str(pbr_dir))
     import process_pbr  # noqa: E402
