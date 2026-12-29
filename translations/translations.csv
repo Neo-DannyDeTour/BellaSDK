@@ -1596,6 +1596,7 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "Incorrect code","Incorrect code","Código incorrecto","Неверный код"
 "0-9: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel","0-9: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel","0-9: Escribir | Flechas: Ajustar | Enter: Desbloquear | Esc: Cancelar","0-9: Ввод | Стрелки: Выбор | Enter: Открыть | Esc: Отмена"
 "A-Z: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel","A-Z: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel","A-Z: Escribir | Flechas: Ajustar | Enter: Desbloquear | Esc: Cancelar","A-Z: Ввод | Стрелки: Выбор | Enter: Открыть | Esc: Отмена"
+"D-Pad / Stick: Adjust | Start: Unlock | B: Cancel","D-Pad / Stick: Adjust | Start: Unlock | B: Cancel","Cruceta / Stick: Ajustar | Inicio: Desbloquear | B: Cancelar","Крестовина / Стик: Выбор | Старт: Открыть | B: Отмена"
 "PICKUP_HP","HP","PS","ОЗ"
 "PICKUP_MAX_HP","Max HP","PS máx.","Макс. ОЗ"
 "PICKUP_AMMO","Ammo","Munición","Патроны"

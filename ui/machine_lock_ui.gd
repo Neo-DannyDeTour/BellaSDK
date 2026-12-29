@@ -77,6 +77,9 @@ const HINT_DIGITS_KEY: String = "0-9: Type | Arrows: Adjust | Enter: Unlock | Es
 ## Translation key for control hints in letter lock mode.
 const HINT_LETTERS_KEY: String = "A-Z: Type | Arrows: Adjust | Enter: Unlock | Esc: Cancel"
 
+## Translation key for control hints when using a gamepad.
+const HINT_GAMEPAD_KEY: String = "D-Pad / Stick: Adjust | Start: Unlock | B: Cancel"
+
 
 ## Connects up, down, and submit button press signals and establishes initial wheel focus.
 func _ready() -> void:
@@ -104,6 +107,10 @@ func _ready() -> void:
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 
+	if is_instance_valid(UIFocusManager):
+		if not UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.connect(_on_input_modality_changed)
+
 	_sync_control_hint_visibility()
 	_focus_active_wheel()
 
@@ -117,6 +124,9 @@ func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(UIFocusManager):
+		if UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.disconnect(_on_input_modality_changed)
 
 
 ## Refreshes localized dynamic text when the active translation locale changes.
@@ -156,6 +166,17 @@ func show_incorrect_feedback() -> void:
 
 ## Handles directional wheel navigation, dedicated submit, cancellation, and direct typing.
 func _input(event: InputEvent) -> void:
+	if _cancel_focused and _is_enter_key_event(event):
+		_on_cancel_pressed()
+		get_viewport().set_input_as_handled()
+		return
+
+	if _is_dedicated_submit_event(event):
+		print("MachineLockUI: Player triggered dedicated submit input.")
+		_submit_code()
+		get_viewport().set_input_as_handled()
+		return
+
 	if (
 		(event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"exit"))
 		and not event.is_echo()
@@ -180,12 +201,6 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"interact") and not event.is_echo():
 		print("MachineLockUI: Player aborted lock interaction.")
 		aborted.emit()
-		get_viewport().set_input_as_handled()
-		return
-
-	if _is_dedicated_submit_event(event):
-		print("MachineLockUI: Player triggered dedicated submit input.")
-		_submit_code()
 		get_viewport().set_input_as_handled()
 		return
 
@@ -242,12 +257,24 @@ func _extract_key_string(key_event: InputEventKey) -> String:
 	return key_str
 
 
-## Returns true if [param event] is a dedicated submit shortcut (Enter or Gamepad Start).
-func _is_dedicated_submit_event(event: InputEvent) -> bool:
+## Returns true if [param event] is a non-echo Enter or Numpad Enter key press.
+func _is_enter_key_event(event: InputEvent) -> bool:
 	if event is InputEventKey:
 		var key_ev: InputEventKey = event as InputEventKey
 		if key_ev.pressed and not key_ev.echo:
-			return key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER
+			return (
+				key_ev.keycode == KEY_ENTER
+				or key_ev.keycode == KEY_KP_ENTER
+				or key_ev.physical_keycode == KEY_ENTER
+				or key_ev.physical_keycode == KEY_KP_ENTER
+			)
+	return false
+
+
+## Returns true if [param event] is a dedicated submit shortcut (Enter or Gamepad Start).
+func _is_dedicated_submit_event(event: InputEvent) -> bool:
+	if _is_enter_key_event(event):
+		return not _cancel_focused
 	if event is InputEventJoypadButton:
 		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
 		return joy_ev.pressed and joy_ev.button_index == JOY_BUTTON_START
@@ -407,10 +434,18 @@ func _should_show_tutorials() -> bool:
 	return SettingsSchema.DEFAULT_SHOW_TUTORIALS
 
 
-## Updates [member control_hint_label] text for numeric or letter lock mode.
+## Updates [member control_hint_label] text for numeric, letter, or gamepad lock mode.
 func _update_control_hint_text() -> void:
 	if is_instance_valid(control_hint_label):
-		control_hint_label.text = tr(HINT_LETTERS_KEY if use_letters else HINT_DIGITS_KEY)
+		if is_instance_valid(UIFocusManager) and UIFocusManager.is_using_gamepad():
+			control_hint_label.text = tr(HINT_GAMEPAD_KEY)
+		else:
+			control_hint_label.text = tr(HINT_LETTERS_KEY if use_letters else HINT_DIGITS_KEY)
+
+
+## Refreshes [member control_hint_label] when input modality switches between keyboard and gamepad.
+func _on_input_modality_changed(_modality: int) -> void:
+	_update_control_hint_text()
 
 
 ## Synchronizes [member control_hint_label] visibility with the Gameplay/show_tutorials setting.
