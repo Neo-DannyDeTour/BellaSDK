@@ -67,6 +67,7 @@ func _ready() -> void:
 	action_button.pressed.connect(_on_action_button_pressed)
 	name_input.text_submitted.connect(_on_name_submitted)
 	name_input.focus_exited.connect(_on_name_focus_exited)
+	name_input.gui_input.connect(_on_name_gui_input)
 	fav_button.toggled.connect(_on_fav_toggled)
 	delete_button.pressed.connect(_on_delete_button_pressed)
 
@@ -186,6 +187,33 @@ func _refresh_action_button_text() -> void:
 		action_button.tooltip_text = tr("Load")
 
 
+## Returns the preferred non-text control to focus on this slot.
+## Prefers [member action_button] when enabled, falling back to [member fav_button]
+## or [member delete_button] when Overwrite is disabled on autosave slots.
+func get_primary_focus_control() -> Control:
+	var candidates: Array[Control] = [action_button, fav_button, delete_button]
+	for ctrl: Control in candidates:
+		if not is_instance_valid(ctrl) or not ctrl.is_inside_tree():
+			continue
+		if is_instance_valid(UIFocusManager):
+			if UIFocusManager.is_control_focusable(ctrl):
+				return ctrl
+		elif ctrl.is_visible_in_tree() and ctrl.focus_mode != Control.FOCUS_NONE:
+			if ctrl is BaseButton and (ctrl as BaseButton).disabled:
+				continue
+			return ctrl
+	return null
+
+
+## Transfers focus to this slot's primary non-text control and returns true if focus was granted.
+func focus_primary_control() -> bool:
+	var target: Control = get_primary_focus_control()
+	if is_instance_valid(target):
+		target.grab_focus()
+		return true
+	return false
+
+
 ## Emits the primary action signal unless manual overwrite is blocked on an autosave slot.
 func _on_action_button_pressed() -> void:
 	if _is_saving and _is_autosave:
@@ -193,11 +221,32 @@ func _on_action_button_pressed() -> void:
 	action_pressed.emit(_base_path)
 
 
-## Triggers a metadata update when the user hits 'Enter' in the line edit.
+## Triggers a metadata update and moves focus to the slot's primary button on 'Enter'.
 ## [param _new_text] Unused text payload from LineEdit submission.
 func _on_name_submitted(_new_text: String) -> void:
-	name_input.release_focus()
 	_emit_meta_update(fav_button.button_pressed)
+	focus_primary_control()
+
+
+## Moves focus out of [member name_input] to the slot's primary button on Cancel or Gamepad B.
+func _on_name_gui_input(event: InputEvent) -> void:
+	if not is_instance_valid(name_input):
+		return
+	var is_escape: bool = false
+	if event is InputEventKey:
+		var key_event: InputEventKey = event as InputEventKey
+		is_escape = (
+			key_event.is_pressed()
+			and not key_event.is_echo()
+			and (key_event.keycode == KEY_ESCAPE or key_event.physical_keycode == KEY_ESCAPE)
+		)
+	var is_joy_b: bool = false
+	if event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event as InputEventJoypadButton
+		is_joy_b = joy_btn.is_pressed() and joy_btn.button_index == JOY_BUTTON_B
+	if event.is_action_pressed(&"ui_cancel") or is_escape or is_joy_b:
+		if focus_primary_control():
+			name_input.accept_event()
 
 
 ## Triggers a metadata update when the user clicks away from the line edit.

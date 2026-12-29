@@ -961,3 +961,268 @@ func test_benchmark_thirty_slots_open_tab_switch_and_favorite_toggle() -> void:
 		50000,
 		"Favorite toggle across 30 slots must avoid main-thread stalls (< 50 ms)."
 	)
+
+
+## Verifies SaveLoadPanel focuses a non-text slot button and skips disabled autosave Overwrite.
+func test_panel_initial_focus_targets_primary_button_and_skips_autosave() -> void:
+	var manual_id: String = "focus_manual_" + str(Time.get_ticks_usec())
+	_create_dummy_triplet(manual_id, "Manual Slot", false, "2098-01-01T10:00:00", false)
+
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	panel.visible = false
+	add_child_autofree(panel)
+
+	# Load mode: focus lands on slot 0 ActionButton (Load), never NameInput.
+	panel.call(&"set_mode", false)
+	panel.visible = true
+	await get_tree().process_frame
+
+	var list_container: VBoxContainer = panel.get_node("%SaveListContainer") as VBoxContainer
+	var first_slot: SaveSlot = list_container.get_child(0) as SaveSlot
+	assert_not_null(first_slot, "Slot 0 must exist.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		first_slot.action_button,
+		"Opening SaveLoadPanel in Load mode must focus slot 0 ActionButton."
+	)
+	assert_ne(
+		get_viewport().gui_get_focus_owner(),
+		first_slot.name_input,
+		"Opening SaveLoadPanel in Load mode must never focus NameInput."
+	)
+
+	# Save mode with manual slot at row 0: focus lands on slot 0 ActionButton (Overwrite).
+	panel.call(&"set_mode", true)
+	await get_tree().process_frame
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		first_slot.action_button,
+		"Switching to Save mode on a manual slot must focus ActionButton."
+	)
+
+	# Autosave slot at row 0 in Save mode: disabled Overwrite must be skipped for FavButton.
+	var auto_id: String = SaveManager.AUTOSAVE_PREFIX + str(Time.get_ticks_usec() + 1)
+	_create_dummy_triplet(auto_id, "Autosave Top", true, "2099-12-31T23:59:59", false)
+	panel.visible = false
+	panel.visible = true
+	await get_tree().process_frame
+
+	var row0_slot: SaveSlot = list_container.get_child(0) as SaveSlot
+	assert_not_null(row0_slot, "Row 0 autosave slot must exist.")
+	assert_true(row0_slot.is_autosave_slot(), "Row 0 must be the autosave slot.")
+	assert_true(
+		row0_slot.action_button.disabled,
+		"Autosave Overwrite button must remain disabled in Save mode."
+	)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		row0_slot.fav_button,
+		"Autosave row 0 in Save mode must skip disabled Overwrite and focus FavButton."
+	)
+	assert_ne(
+		get_viewport().gui_get_focus_owner(),
+		row0_slot.name_input,
+		"Autosave row 0 in Save mode must never focus NameInput."
+	)
+
+
+## Verifies submitting or canceling NameInput moves focus to the slot primary button.
+func test_save_slot_name_submit_and_cancel_move_focus_to_primary_button() -> void:
+	var manual_id: String = "rename_manual_" + str(Time.get_ticks_usec())
+	var auto_id: String = SaveManager.AUTOSAVE_PREFIX + str(Time.get_ticks_usec() + 1)
+	_create_dummy_triplet(manual_id, "Rename Me", false, "2098-05-01T10:00:00", false)
+	_create_dummy_triplet(auto_id, "Auto Rename", true, "2099-12-31T23:59:59", false)
+
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	panel.visible = false
+	add_child_autofree(panel)
+	panel.call(&"set_mode", true)
+	panel.visible = true
+	await get_tree().process_frame
+
+	var list_container: VBoxContainer = panel.get_node("%SaveListContainer") as VBoxContainer
+	var manual_slot: SaveSlot = null
+	var auto_slot: SaveSlot = null
+	for child: Node in list_container.get_children():
+		var slot: SaveSlot = child as SaveSlot
+		if is_instance_valid(slot):
+			if slot.get_save_id() == manual_id:
+				manual_slot = slot
+			elif slot.get_save_id() == auto_id:
+				auto_slot = slot
+	assert_not_null(manual_slot, "Manual slot must be instantiated.")
+	assert_not_null(auto_slot, "Autosave slot must be instantiated.")
+
+	# Submit on manual slot moves focus to ActionButton (never null).
+	manual_slot.name_input.grab_focus()
+	manual_slot.name_input.text = "Renamed Slot"
+	manual_slot.name_input.text_submitted.emit("Renamed Slot")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		manual_slot.action_button,
+		"Submitting NameInput must move focus to the slot ActionButton."
+	)
+
+	# Escape on manual slot NameInput moves focus to ActionButton (never null).
+	manual_slot.name_input.grab_focus()
+	var esc_event: InputEventKey = InputEventKey.new()
+	esc_event.keycode = KEY_ESCAPE
+	esc_event.physical_keycode = KEY_ESCAPE
+	esc_event.pressed = true
+	manual_slot.name_input.gui_input.emit(esc_event)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		manual_slot.action_button,
+		"Pressing Escape in NameInput must move focus to the slot ActionButton."
+	)
+
+	# Gamepad B on manual slot NameInput moves focus to ActionButton (never null).
+	manual_slot.name_input.grab_focus()
+	var joy_b: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_b.button_index = JOY_BUTTON_B
+	joy_b.pressed = true
+	manual_slot.name_input.gui_input.emit(joy_b)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		manual_slot.action_button,
+		"Pressing Gamepad B in NameInput must move focus to the slot ActionButton."
+	)
+
+	# Submit on autosave slot in Save mode skips disabled Overwrite and focuses FavButton.
+	auto_slot.name_input.grab_focus()
+	auto_slot.name_input.text_submitted.emit("Auto Rename")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		auto_slot.fav_button,
+		"Submitting NameInput on an autosave slot in Save mode must focus FavButton."
+	)
+
+	# MainMenu cancel routing exits NameInput without closing SaveLoadPanel.
+	var menu: MainMenu = MAIN_MENU_SCENE.instantiate() as MainMenu
+	add_child_autofree(menu)
+	menu._open_save_load_panel(menu.load_button, false)
+	await get_tree().process_frame
+	var menu_list: VBoxContainer = (
+		menu.save_load_panel.get_node("%SaveListContainer") as VBoxContainer
+	)
+	var menu_slot: SaveSlot = menu_list.get_child(0) as SaveSlot
+	assert_not_null(menu_slot, "MainMenu SaveLoadPanel must instantiate slot 0.")
+	menu_slot.name_input.grab_focus()
+	menu._input(esc_event)
+	assert_true(
+		menu.save_load_panel.visible,
+		"Pressing Escape while editing NameInput must keep SaveLoadPanel open."
+	)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		menu_slot.action_button,
+		"MainMenu Escape while editing NameInput must move focus to slot ActionButton."
+	)
+
+
+## Verifies Overwrite and Delete dialogs use MenuConfirmDialog and restore trigger focus.
+func test_save_load_panel_confirm_dialogs_focus_cancel_and_restore_trigger_focus() -> void:
+	var sid_0: String = "dlg_slot_0_" + str(Time.get_ticks_usec())
+	var sid_1: String = "dlg_slot_1_" + str(Time.get_ticks_usec() + 1)
+	_create_dummy_triplet(sid_0, "Slot Zero", false, "2099-02-02T12:00:00", false)
+	var base_1: String = _create_dummy_triplet(
+		sid_1, "Slot One", false, "2099-02-01T12:00:00", false
+	)
+
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	panel.visible = false
+	add_child_autofree(panel)
+	panel.call(&"set_mode", true)
+	panel.visible = true
+	await get_tree().process_frame
+
+	var list_container: VBoxContainer = panel.get_node("%SaveListContainer") as VBoxContainer
+	var slot_0: SaveSlot = list_container.get_child(0) as SaveSlot
+	var slot_1: SaveSlot = list_container.get_child(1) as SaveSlot
+	assert_not_null(slot_0, "Slot 0 must exist.")
+	assert_not_null(slot_1, "Slot 1 must exist.")
+
+	var overwrite_dlg: MenuConfirmDialog = panel.get(&"_overwrite_dialog") as MenuConfirmDialog
+	var delete_dlg: MenuConfirmDialog = panel.get(&"_delete_dialog") as MenuConfirmDialog
+	assert_not_null(overwrite_dlg, "Overwrite dialog must be a MenuConfirmDialog.")
+	assert_not_null(delete_dlg, "Delete dialog must be a MenuConfirmDialog.")
+
+	# 1. Overwrite dialog on slot 1: Cancel focused immediately and after deferred ticks.
+	slot_1.action_button.grab_focus()
+	slot_1.action_button.pressed.emit()
+	assert_true(bool(panel.call(&"has_open_dialog")), "Overwrite dialog must open.")
+	assert_true(
+		overwrite_dlg.get_cancel_button().has_focus(),
+		"Overwrite dialog must focus Cancel immediately."
+	)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(
+		overwrite_dlg.get_cancel_button().has_focus(),
+		"Overwrite dialog must keep focus on Cancel after deferred frame ticks."
+	)
+
+	# Dismiss via Escape/close_active_dialog -> focus returns to slot 1 ActionButton (not slot 0).
+	assert_true(bool(panel.call(&"close_active_dialog")), "close_active_dialog must dismiss popup.")
+	assert_false(bool(panel.call(&"has_open_dialog")), "Overwrite dialog must be closed.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		slot_1.action_button,
+		"Canceling Overwrite dialog must restore focus to slot 1 ActionButton."
+	)
+
+	# Re-open Overwrite on slot 1 and dismiss via Gamepad B on window_input.
+	slot_1.action_button.pressed.emit()
+	assert_true(overwrite_dlg.visible, "Overwrite dialog must re-open.")
+	var joy_b: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_b.button_index = JOY_BUTTON_B
+	joy_b.pressed = true
+	overwrite_dlg.window_input.emit(joy_b)
+	assert_false(overwrite_dlg.visible, "Gamepad B must dismiss Overwrite dialog.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		slot_1.action_button,
+		"Gamepad B cancel on Overwrite dialog must restore focus to slot 1 ActionButton."
+	)
+
+	# 2. Delete dialog on slot 1: Cancel focused immediately and after deferred ticks.
+	slot_1.delete_button.grab_focus()
+	slot_1.delete_button.pressed.emit()
+	assert_true(bool(panel.call(&"has_open_dialog")), "Delete dialog must open.")
+	assert_true(
+		delete_dlg.get_cancel_button().has_focus(), "Delete dialog must focus Cancel immediately."
+	)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(
+		delete_dlg.get_cancel_button().has_focus(),
+		"Delete dialog must keep focus on Cancel after deferred frame ticks."
+	)
+
+	# Dismiss via Cancel signal -> save remains intact and focus returns to slot 1 DeleteButton.
+	delete_dlg.canceled.emit()
+	assert_false(delete_dlg.visible, "Cancel signal must dismiss Delete dialog.")
+	assert_true(
+		FileAccess.file_exists(base_1 + ".dat"),
+		"Canceling Delete dialog must not delete the save file."
+	)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		slot_1.delete_button,
+		"Canceling Delete dialog must restore focus to slot 1 DeleteButton."
+	)
+
+	# Re-open Delete on slot 1 and dismiss via Gamepad B on window_input.
+	slot_1.delete_button.pressed.emit()
+	assert_true(delete_dlg.visible, "Delete dialog must re-open.")
+	delete_dlg.window_input.emit(joy_b)
+	assert_false(delete_dlg.visible, "Gamepad B must dismiss Delete dialog.")
+	assert_true(
+		FileAccess.file_exists(base_1 + ".dat"),
+		"Gamepad B cancel on Delete dialog must not delete the save file."
+	)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		slot_1.delete_button,
+		"Gamepad B cancel on Delete dialog must restore focus to slot 1 DeleteButton."
+	)
