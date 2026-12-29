@@ -54,6 +54,9 @@ const FINE_DRAG_STEP: float = 0.05
 ## Screen-space pixel radius for picking vertices and edges.
 const SUBOBJECT_PICK_PX: float = 16.0
 
+## Minimum drag distance in pixels before a left-click in empty space becomes a marquee box.
+const MARQUEE_MIN_DRAG_PX: float = 4.0
+
 ## Highlight color for inactive outlines and vertices.
 const COLOR_CUT_IDLE: Color = Color(0.25, 0.85, 1.0, 0.95)
 
@@ -186,6 +189,13 @@ var _arc_start_mouse_y: float = 0.0
 var _arc_last_height: float = 0.0
 var _arc_steps: int = 8
 
+var _marquee_dragging: bool = false
+var _marquee_start_pos: Vector2 = Vector2.ZERO
+var _marquee_current_pos: Vector2 = Vector2.ZERO
+var _marquee_camera: Camera3D = null
+var _marquee_shift: bool = false
+var _marquee_ctrl: bool = false
+
 var _live_dim_readout: Dictionary = {}
 
 
@@ -225,7 +235,32 @@ func is_any_drag_active() -> bool:
 		or _pp_dragging
 		or _clip_dragging
 		or _arc_dragging
+		or _marquee_dragging
 	)
+
+
+## Returns true while a 2D marquee box selection drag is in progress.
+func is_marquee_dragging() -> bool:
+	return _marquee_dragging
+
+
+## Returns the normalized 2D marquee selection rectangle in viewport pixels, or an empty Rect2.
+func get_marquee_rect() -> Rect2:
+	if not _marquee_dragging:
+		return Rect2()
+	return Rect2(_marquee_start_pos, _marquee_current_pos - _marquee_start_pos).abs()
+
+
+## Returns the originating [Camera3D] for the active marquee drag, or null if inactive.
+func get_marquee_camera() -> Camera3D:
+	if _marquee_dragging and is_instance_valid(_marquee_camera):
+		return _marquee_camera
+	return null
+
+
+## Returns true when the active marquee drag is right-to-left (crossing/touching mode).
+func is_marquee_touching() -> bool:
+	return _marquee_dragging and _marquee_current_pos.x < _marquee_start_pos.x
 
 
 ## Alias for [method is_any_drag_active] used by viewport controllers.
@@ -1547,6 +1582,9 @@ func _handle_mouse_motion(
 		_update_arc_drag(motion.position)
 		_redraw_overlay(edited_root)
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _marquee_dragging:
+		_marquee_current_pos = motion.position
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 	_update_hover(camera, motion.position, edited_root, selection)
 	_redraw_overlay(edited_root)
@@ -1638,6 +1676,10 @@ func _handle_mouse_button(
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _arc_dragging:
 		_finish_arc_drag(undo_redo)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _marquee_dragging:
+		_finish_marquee_drag(camera, mb, edited_root, selection)
 		_redraw_overlay(edited_root)
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 
@@ -1853,6 +1895,8 @@ func _begin_vertex_drag(
 	var raw_brush: Variant = pick.get("brush", null)
 	var raw_v_idx: Variant = pick.get("vert_idx", -1)
 	if not (raw_brush is MolotokBrush) or not (raw_v_idx is int) or (raw_v_idx as int) < 0:
+		if not mb.alt_pressed:
+			return _begin_marquee_drag(camera, mb)
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 	var brush: MolotokBrush = raw_brush as MolotokBrush
@@ -2036,9 +2080,13 @@ func _begin_edge_drag(
 	var raw_brush: Variant = pick.get("brush", null)
 	var raw_edge: Variant = pick.get("edge", Vector2i(-1, -1))
 	if not (raw_brush is MolotokBrush) or not (raw_edge is Vector2i):
+		if not mb.alt_pressed:
+			return _begin_marquee_drag(camera, mb)
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 	var edge: Vector2i = MolotokSelectionState.canonical_edge(raw_edge as Vector2i)
 	if edge.x < 0 or edge.y < 0:
+		if not mb.alt_pressed:
+			return _begin_marquee_drag(camera, mb)
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 	var brush: MolotokBrush = raw_brush as MolotokBrush
@@ -2346,12 +2394,16 @@ func _begin_push_pull_drag(
 	var hit_info: Dictionary = _pick_target_brush(camera, cursor_pos, edited_root, selection)
 	var raw_ok: Variant = hit_info.get("hit", false)
 	if not (raw_ok is bool and raw_ok):
+		if not mb.alt_pressed:
+			return _begin_marquee_drag(camera, mb)
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 	var brush: MolotokBrush = hit_info.get("brush", null) as MolotokBrush
 	var raw_f: Variant = hit_info.get("face_idx", -1)
 	var f_idx: int = raw_f if raw_f is int else -1
 	if not is_instance_valid(brush) or f_idx < 0:
+		if not mb.alt_pressed:
+			return _begin_marquee_drag(camera, mb)
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 	if mb.double_click:
@@ -2759,7 +2811,369 @@ func _cancel_active_drag(revert: bool) -> void:
 		_arc_old_verts = PackedVector3Array()
 		_arc_old_faces = []
 		_arc_last_height = 0.0
+	if _marquee_dragging:
+		_marquee_dragging = false
+		_marquee_start_pos = Vector2.ZERO
+		_marquee_current_pos = Vector2.ZERO
+		_marquee_camera = null
+		_marquee_shift = false
+		_marquee_ctrl = false
 	_live_dim_readout = {}
+
+
+## Starts a 2D marquee box selection drag in empty viewport space.
+func _begin_marquee_drag(camera: Camera3D, mb: InputEventMouseButton) -> int:
+	_marquee_dragging = true
+	_marquee_start_pos = mb.position
+	_marquee_current_pos = mb.position
+	_marquee_camera = camera
+	_marquee_shift = mb.shift_pressed
+	_marquee_ctrl = mb.ctrl_pressed
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+
+## Completes a 2D marquee box selection drag or clears sub-objects on short empty clicks.
+func _finish_marquee_drag(
+	camera: Camera3D,
+	mb: InputEventMouseButton,
+	edited_root: Node,
+	selection: EditorSelection,
+) -> void:
+	var start_pos: Vector2 = _marquee_start_pos
+	var end_pos: Vector2 = mb.position
+	var marquee_cam: Camera3D = _marquee_camera if is_instance_valid(_marquee_camera) else camera
+	var add_mode: bool = _marquee_shift or mb.shift_pressed
+	var remove_mode: bool = _marquee_ctrl or mb.ctrl_pressed
+
+	_marquee_dragging = false
+	_marquee_start_pos = Vector2.ZERO
+	_marquee_current_pos = Vector2.ZERO
+	_marquee_camera = null
+	_marquee_shift = false
+	_marquee_ctrl = false
+
+	if start_pos.distance_to(end_pos) < MARQUEE_MIN_DRAG_PX:
+		if not add_mode and not remove_mode:
+			if _mode == ToolMode.VERTEX:
+				_selection_state.clear_vertices()
+			elif _mode == ToolMode.EDGE:
+				_selection_state.clear_edges()
+			elif _mode == ToolMode.FACE_PUSH_PULL:
+				_selection_state.clear_faces()
+				_emit_active_face_uv()
+		return
+
+	if not is_instance_valid(marquee_cam):
+		return
+
+	var marquee_rect: Rect2 = Rect2(start_pos, end_pos - start_pos).abs()
+	var touching: bool = end_pos.x < start_pos.x
+	var pri: Array[MolotokBrush] = _get_candidate_poly_brushes(edited_root, selection)
+	var matched: Array[Dictionary] = _collect_marquee_matches(
+		marquee_cam, marquee_rect, touching, pri
+	)
+	if matched.is_empty():
+		var all_poly: Array[MolotokBrush] = []
+		_collect_brushes(edited_root, all_poly)
+		var rem: Array[MolotokBrush] = []
+		for pb: MolotokBrush in all_poly:
+			if pb != _create_preview and not pri.has(pb):
+				rem.append(pb)
+		if not rem.is_empty():
+			matched = _collect_marquee_matches(marquee_cam, marquee_rect, touching, rem)
+
+	_apply_marquee_matches(matched, add_mode, remove_mode, selection)
+
+
+## Collects matched vertices, edges, or faces per candidate brush inside [param marquee_rect].
+func _collect_marquee_matches(
+	camera: Camera3D,
+	marquee_rect: Rect2,
+	touching: bool,
+	candidates: Array[MolotokBrush],
+) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	for brush: MolotokBrush in candidates:
+		if not is_instance_valid(brush) or brush == _create_preview:
+			continue
+		if _mode == ToolMode.VERTEX:
+			var verts: Array[int] = _collect_brush_marquee_vertices(camera, brush, marquee_rect)
+			if not verts.is_empty():
+				results.append({"brush": brush, "verts": verts})
+		elif _mode == ToolMode.EDGE:
+			var edges: Array[Vector2i] = _collect_brush_marquee_edges(
+				camera, brush, marquee_rect, touching
+			)
+			if not edges.is_empty():
+				results.append({"brush": brush, "edges": edges})
+		elif _mode == ToolMode.FACE_PUSH_PULL:
+			var face_indices: Array[int] = _collect_brush_marquee_faces(
+				camera, brush, marquee_rect, touching
+			)
+			if not face_indices.is_empty():
+				results.append({"brush": brush, "faces": face_indices})
+	return results
+
+
+## Applies collected marquee matches to [member _selection_state] and syncs editor selection.
+func _apply_marquee_matches(
+	matched: Array[Dictionary],
+	add_mode: bool,
+	remove_mode: bool,
+	selection: EditorSelection,
+) -> void:
+	if not add_mode and not remove_mode:
+		if _mode == ToolMode.VERTEX:
+			_selection_state.clear_vertices()
+		elif _mode == ToolMode.EDGE:
+			_selection_state.clear_edges()
+		elif _mode == ToolMode.FACE_PUSH_PULL:
+			_selection_state.clear_faces()
+
+	var first_affected: MolotokBrush = null
+	for entry: Dictionary in matched:
+		var brush: MolotokBrush = entry.get("brush", null) as MolotokBrush
+		if not is_instance_valid(brush):
+			continue
+		if _mode == ToolMode.VERTEX:
+			var verts: Array[int] = entry["verts"]
+			if remove_mode:
+				for vi: int in verts:
+					_selection_state.remove_vertex(brush, vi)
+			elif add_mode:
+				for vi: int in verts:
+					_selection_state.add_vertex(brush, vi)
+			else:
+				_selection_state.set_vertices(brush, verts, false)
+		elif _mode == ToolMode.EDGE:
+			var edges: Array[Vector2i] = entry["edges"]
+			if remove_mode:
+				for edge: Vector2i in edges:
+					_selection_state.remove_edge(brush, edge)
+			elif add_mode:
+				for edge: Vector2i in edges:
+					_selection_state.add_edge(brush, edge)
+			else:
+				_selection_state.set_edges(brush, edges, false)
+		elif _mode == ToolMode.FACE_PUSH_PULL:
+			var face_indices: Array[int] = entry["faces"]
+			if remove_mode:
+				for fi: int in face_indices:
+					_selection_state.remove_face(brush, fi)
+			elif add_mode:
+				for fi: int in face_indices:
+					_selection_state.add_face(brush, fi)
+			else:
+				_selection_state.set_faces(brush, face_indices, false)
+
+		if not remove_mode:
+			if not is_instance_valid(first_affected):
+				first_affected = brush
+			_ensure_node_in_selection(selection, brush)
+
+	if is_instance_valid(first_affected):
+		_selection_state.set_primary_brush(first_affected)
+	if _mode == ToolMode.FACE_PUSH_PULL:
+		_emit_active_face_uv()
+
+
+## Returns vertex indices on [param brush] projected in front of [param camera] inside [param rect].
+func _collect_brush_marquee_vertices(
+	camera: Camera3D,
+	brush: MolotokBrush,
+	rect: Rect2,
+) -> Array[int]:
+	var matched: Array[int] = []
+	var xf: Transform3D = brush.global_transform
+	for vi: int in range(brush.vertices.size()):
+		var world_pt: Vector3 = xf * brush.vertices[vi]
+		if camera.is_position_behind(world_pt):
+			continue
+		var screen_pt: Vector2 = camera.unproject_position(world_pt)
+		if rect.has_point(screen_pt):
+			matched.append(vi)
+	return matched
+
+
+## Returns canonical edges on [param brush] matching [param rect] in enclosed or touching mode.
+func _collect_brush_marquee_edges(
+	camera: Camera3D,
+	brush: MolotokBrush,
+	rect: Rect2,
+	touching: bool,
+) -> Array[Vector2i]:
+	var matched: Array[Vector2i] = []
+	var xf: Transform3D = brush.global_transform
+	for edge: Vector2i in brush.get_unique_edges():
+		var wa: Vector3 = xf * brush.vertices[edge.x]
+		var wb: Vector3 = xf * brush.vertices[edge.y]
+		var a_behind: bool = camera.is_position_behind(wa)
+		var b_behind: bool = camera.is_position_behind(wb)
+		if a_behind and b_behind:
+			continue
+		if not touching:
+			if a_behind or b_behind:
+				continue
+			var sa: Vector2 = camera.unproject_position(wa)
+			var sb: Vector2 = camera.unproject_position(wb)
+			if rect.has_point(sa) and rect.has_point(sb):
+				matched.append(edge)
+		else:
+			var clipped: PackedVector3Array = _clip_segment_to_camera_front(camera, wa, wb)
+			if clipped.size() < 2:
+				continue
+			var sa: Vector2 = camera.unproject_position(clipped[0])
+			var sb: Vector2 = camera.unproject_position(clipped[1])
+			if _segment_intersects_rect(sa, sb, rect):
+				matched.append(edge)
+	return matched
+
+
+## Returns face indices on [param brush] matching [param rect] in enclosed or touching mode.
+func _collect_brush_marquee_faces(
+	camera: Camera3D,
+	brush: MolotokBrush,
+	rect: Rect2,
+	touching: bool,
+) -> Array[int]:
+	var matched: Array[int] = []
+	var xf: Transform3D = brush.global_transform
+	for fi: int in range(brush.faces.size()):
+		var local_poly: PackedVector3Array = brush.get_face_polygon(fi)
+		if local_poly.size() < 3:
+			continue
+		var world_poly: PackedVector3Array = PackedVector3Array()
+		world_poly.resize(local_poly.size())
+		for i: int in range(local_poly.size()):
+			world_poly[i] = xf * local_poly[i]
+
+		if not touching:
+			var all_inside: bool = true
+			for wp: Vector3 in world_poly:
+				if camera.is_position_behind(wp):
+					all_inside = false
+					break
+				if not rect.has_point(camera.unproject_position(wp)):
+					all_inside = false
+					break
+			if all_inside:
+				matched.append(fi)
+		else:
+			var clipped: PackedVector3Array = _clip_polygon_to_camera_front(camera, world_poly)
+			if clipped.size() < 3:
+				continue
+			var poly_2d: PackedVector2Array = PackedVector2Array()
+			poly_2d.resize(clipped.size())
+			for i: int in range(clipped.size()):
+				poly_2d[i] = camera.unproject_position(clipped[i])
+			if _polygon_intersects_rect(poly_2d, rect):
+				matched.append(fi)
+	return matched
+
+
+## Clips a 3D segment to the half-space strictly in front of [param camera]'s near plane.
+static func _clip_segment_to_camera_front(
+	camera: Camera3D,
+	wa: Vector3,
+	wb: Vector3,
+) -> PackedVector3Array:
+	var cam_pos: Vector3 = camera.global_transform.origin
+	var cam_fwd: Vector3 = -camera.global_transform.basis.z.normalized()
+	var near_d: float = maxf(camera.near, 0.05)
+	var da: float = cam_fwd.dot(wa - cam_pos) - near_d
+	var db: float = cam_fwd.dot(wb - cam_pos) - near_d
+	if da < 0.0 and db < 0.0:
+		return PackedVector3Array()
+	var out_a: Vector3 = wa
+	var out_b: Vector3 = wb
+	if da < 0.0:
+		var t: float = clampf(da / (da - db), 0.0, 1.0)
+		out_a = wa.lerp(wb, t)
+	elif db < 0.0:
+		var t: float = clampf(da / (da - db), 0.0, 1.0)
+		out_b = wa.lerp(wb, t)
+	var res: PackedVector3Array = PackedVector3Array()
+	res.append(out_a)
+	res.append(out_b)
+	return res
+
+
+## Clips a 3D polygon to the half-space strictly in front of [param camera]'s near plane.
+static func _clip_polygon_to_camera_front(
+	camera: Camera3D,
+	poly: PackedVector3Array,
+) -> PackedVector3Array:
+	var count: int = poly.size()
+	if count < 3:
+		return PackedVector3Array()
+	var cam_pos: Vector3 = camera.global_transform.origin
+	var cam_fwd: Vector3 = -camera.global_transform.basis.z.normalized()
+	var near_d: float = maxf(camera.near, 0.05)
+	var out: PackedVector3Array = PackedVector3Array()
+	for i: int in range(count):
+		var curr: Vector3 = poly[i]
+		var prev: Vector3 = poly[(i + count - 1) % count]
+		var d_curr: float = cam_fwd.dot(curr - cam_pos) - near_d
+		var d_prev: float = cam_fwd.dot(prev - cam_pos) - near_d
+		var curr_in: bool = d_curr >= 0.0
+		var prev_in: bool = d_prev >= 0.0
+		if curr_in:
+			if not prev_in:
+				var t: float = clampf(d_prev / (d_prev - d_curr), 0.0, 1.0)
+				out.append(prev.lerp(curr, t))
+			out.append(curr)
+		elif prev_in:
+			var t: float = clampf(d_prev / (d_prev - d_curr), 0.0, 1.0)
+			out.append(prev.lerp(curr, t))
+	return out
+
+
+## Returns true if 2D segment ([param a], [param b]) lies inside or intersects [param rect].
+static func _segment_intersects_rect(a: Vector2, b: Vector2, rect: Rect2) -> bool:
+	if rect.has_point(a) or rect.has_point(b):
+		return true
+	if (
+		maxf(a.x, b.x) < rect.position.x
+		or minf(a.x, b.x) > rect.end.x
+		or maxf(a.y, b.y) < rect.position.y
+		or minf(a.y, b.y) > rect.end.y
+	):
+		return false
+	var tl: Vector2 = rect.position
+	var tr: Vector2 = Vector2(rect.end.x, rect.position.y)
+	var br: Vector2 = rect.end
+	var bl: Vector2 = Vector2(rect.position.x, rect.end.y)
+	if Geometry2D.segment_intersects_segment(a, b, tl, tr) != null:
+		return true
+	if Geometry2D.segment_intersects_segment(a, b, tr, br) != null:
+		return true
+	if Geometry2D.segment_intersects_segment(a, b, br, bl) != null:
+		return true
+	if Geometry2D.segment_intersects_segment(a, b, bl, tl) != null:
+		return true
+	return false
+
+
+## Returns true if 2D polygon [param poly_2d] overlaps or touches [param rect].
+static func _polygon_intersects_rect(poly_2d: PackedVector2Array, rect: Rect2) -> bool:
+	var count: int = poly_2d.size()
+	if count < 3:
+		return false
+	for i: int in range(count):
+		var a: Vector2 = poly_2d[i]
+		var b: Vector2 = poly_2d[(i + 1) % count]
+		if _segment_intersects_rect(a, b, rect):
+			return true
+	var corners: Array[Vector2] = [
+		rect.position,
+		Vector2(rect.end.x, rect.position.y),
+		rect.end,
+		Vector2(rect.position.x, rect.end.y),
+	]
+	for corner: Vector2 in corners:
+		if Geometry2D.is_point_in_polygon(corner, poly_2d):
+			return true
+	return false
 
 
 ## Spawns the live primitive preview [MolotokBrush] with collision disabled.

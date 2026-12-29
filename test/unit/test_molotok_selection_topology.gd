@@ -690,3 +690,406 @@ func _collect_label_texts(node: Node) -> String:
 	for child: Node in node.get_children():
 		out += _collect_label_texts(child)
 	return out
+
+
+## Creates a deterministic 800x600 SubViewport with a Camera3D and scene root for marquee tests.
+func _create_marquee_test_rig() -> Dictionary:
+	var vp: SubViewport = SubViewport.new()
+	vp.size = Vector2i(800, 600)
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child_autofree(vp)
+
+	var scene_root: Node3D = Node3D.new()
+	vp.add_child(scene_root)
+
+	var camera: Camera3D = Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 200.0
+	camera.position = Vector3(0.0, 0.0, 10.0)
+	scene_root.add_child(camera)
+	camera.look_at(Vector3.ZERO, Vector3.UP)
+
+	return {"viewport": vp, "root": scene_root, "camera": camera}
+
+
+## Dispatches a synthetic marquee LMB press, motion, and release sequence into [param tool].
+func _dispatch_marquee_drag(
+	tool: MolotokBrushTool,
+	camera: Camera3D,
+	scene_root: Node,
+	start_pos: Vector2,
+	end_pos: Vector2,
+	shift_pressed: bool = false,
+	ctrl_pressed: bool = false,
+) -> int:
+	var press: InputEventMouseButton = InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = start_pos
+	press.shift_pressed = shift_pressed
+	press.ctrl_pressed = ctrl_pressed
+	var press_res: int = tool.handle_3d_input(camera, press, scene_root, null, null)
+	if press_res != EditorPlugin.AFTER_GUI_INPUT_STOP:
+		return press_res
+
+	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+	motion.position = end_pos
+	motion.shift_pressed = shift_pressed
+	motion.ctrl_pressed = ctrl_pressed
+	tool.handle_3d_input(camera, motion, scene_root, null, null)
+
+	var release: InputEventMouseButton = InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = end_pos
+	release.shift_pressed = shift_pressed
+	release.ctrl_pressed = ctrl_pressed
+	return tool.handle_3d_input(camera, release, scene_root, null, null)
+
+
+## Returns the 2D screen-space bounding Rect2 of [param brush] projected through [param camera].
+func _brush_screen_rect(camera: Camera3D, brush: MolotokBrush, pad: float = 12.0) -> Rect2:
+	var min_pt: Vector2 = Vector2(INF, INF)
+	var max_pt: Vector2 = Vector2(-INF, -INF)
+	var xf: Transform3D = brush.global_transform
+	for v: Vector3 in brush.vertices:
+		var sp: Vector2 = camera.unproject_position(xf * v)
+		min_pt.x = minf(min_pt.x, sp.x)
+		min_pt.y = minf(min_pt.y, sp.y)
+		max_pt.x = maxf(max_pt.x, sp.x)
+		max_pt.y = maxf(max_pt.y, sp.y)
+	return Rect2(min_pt - Vector2(pad, pad), (max_pt - min_pt) + Vector2(pad * 2.0, pad * 2.0))
+
+
+## Verifies Vertex marquee selection across multiple brushes, Shift-add, Ctrl-remove, and short
+## empty-click clear vs Shift/Ctrl preserve.
+func test_marquee_vertex_selection_modifiers_and_short_click() -> void:
+	var rig: Dictionary = _create_marquee_test_rig()
+	var scene_root: Node3D = rig["root"] as Node3D
+	var camera: Camera3D = rig["camera"] as Camera3D
+
+	var brush_a: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	var brush_b: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	brush_a.position = Vector3(-2.5, 0.0, 0.0)
+	brush_b.position = Vector3(2.5, 0.0, 0.0)
+	scene_root.add_child(brush_a)
+	scene_root.add_child(brush_b)
+
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	tool.set_mode(int(MolotokBrushTool.ToolMode.VERTEX))
+	var state: MolotokSelectionState = tool.get_selection_state()
+
+	# Drag across both brushes -> selects all 16 vertices (8 per box)
+	var rect_a: Rect2 = _brush_screen_rect(camera, brush_a)
+	var rect_b: Rect2 = _brush_screen_rect(camera, brush_b)
+	var both_rect: Rect2 = rect_a.merge(rect_b)
+	var res: int = _dispatch_marquee_drag(
+		tool, camera, scene_root, both_rect.position, both_rect.end
+	)
+	assert_eq(res, EditorPlugin.AFTER_GUI_INPUT_STOP, "Vertex marquee should consume input.")
+	assert_eq(state.get_vertices(brush_a).size(), 8, "Should select all 8 vertices on brush_a.")
+	assert_eq(state.get_vertices(brush_b).size(), 8, "Should select all 8 vertices on brush_b.")
+
+	# Ctrl-drag over brush_b -> removes brush_b vertices while preserving brush_a
+	_dispatch_marquee_drag(tool, camera, scene_root, rect_b.position, rect_b.end, false, true)
+	assert_eq(
+		state.get_vertices(brush_a).size(), 8, "Ctrl-remove should preserve brush_a vertices."
+	)
+	assert_eq(state.get_vertices(brush_b).size(), 0, "Ctrl-remove should clear brush_b vertices.")
+
+	# Shift-drag over brush_b -> adds brush_b vertices back alongside brush_a
+	_dispatch_marquee_drag(tool, camera, scene_root, rect_b.position, rect_b.end, true, false)
+	assert_eq(
+		state.total_vertex_count(),
+		16,
+		"Shift-add marquee should restore all 16 vertices across both brushes."
+	)
+
+	# Short click (< 4px) in empty space with Shift held should NOT clear selection
+	_dispatch_marquee_drag(
+		tool, camera, scene_root, Vector2(10.0, 10.0), Vector2(11.0, 11.0), true, false
+	)
+	assert_eq(
+		state.total_vertex_count(),
+		16,
+		"Short click with Shift held should preserve vertex selection."
+	)
+
+	# Short click (< 4px) in empty space without modifiers should clear vertex selection
+	_dispatch_marquee_drag(
+		tool, camera, scene_root, Vector2(10.0, 10.0), Vector2(12.0, 11.0), false, false
+	)
+	assert_eq(
+		state.total_vertex_count(),
+		0,
+		"Short empty click without modifiers should clear vertex selection."
+	)
+	tool.cleanup()
+	await get_tree().process_frame
+
+
+## Verifies Edge marquee selection in enclosed (left-to-right) and touching (right-to-left) modes
+## across multiple brushes with Shift-add and Ctrl-remove.
+func test_marquee_edge_selection_enclosed_and_touching() -> void:
+	var rig: Dictionary = _create_marquee_test_rig()
+	var scene_root: Node3D = rig["root"] as Node3D
+	var camera: Camera3D = rig["camera"] as Camera3D
+
+	var brush_a: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	var brush_b: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	brush_a.position = Vector3(-2.5, 0.0, 0.0)
+	brush_b.position = Vector3(2.5, 0.0, 0.0)
+	scene_root.add_child(brush_a)
+	scene_root.add_child(brush_b)
+
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	tool.set_mode(int(MolotokBrushTool.ToolMode.EDGE))
+	var state: MolotokSelectionState = tool.get_selection_state()
+
+	var rect_a: Rect2 = _brush_screen_rect(camera, brush_a)
+	var rect_b: Rect2 = _brush_screen_rect(camera, brush_b)
+	var both_rect: Rect2 = rect_a.merge(rect_b)
+
+	# Left-to-right enclosed drag covering both brushes selects all 24 edges (12 per box)
+	_dispatch_marquee_drag(tool, camera, scene_root, both_rect.position, both_rect.end)
+	assert_eq(state.get_edges(brush_a).size(), 12, "Enclosed drag should select 12 brush_a edges.")
+	assert_eq(state.get_edges(brush_b).size(), 12, "Enclosed drag should select 12 brush_b edges.")
+
+	# Narrow band across the vertical middle of brush_a (no vertices inside, only vertical edges
+	# crossing): left-to-right (enclosed) selects 0, right-to-left (touching) selects crossed edges
+	var mid_y: float = rect_a.get_center().y
+	var slice_left: Vector2 = Vector2(rect_a.position.x - 10.0, mid_y - 12.0)
+	var slice_right: Vector2 = Vector2(rect_a.end.x + 10.0, mid_y + 12.0)
+
+	_dispatch_marquee_drag(tool, camera, scene_root, slice_left, slice_right)
+	assert_eq(
+		state.total_edge_count(),
+		0,
+		"Left-to-right enclosed slice without endpoints should select 0 edges."
+	)
+
+	# Right-to-left touching drag across the same band selects the vertical edges crossing it
+	_dispatch_marquee_drag(tool, camera, scene_root, slice_right, slice_left)
+	assert_gt(
+		state.get_edges(brush_a).size(),
+		0,
+		"Right-to-left touching slice should select edges crossing the marquee box."
+	)
+
+	# Shift-add brush_b edges and Ctrl-remove brush_a edges
+	_dispatch_marquee_drag(tool, camera, scene_root, rect_b.position, rect_b.end, true, false)
+	assert_eq(state.get_edges(brush_b).size(), 12, "Shift-add should include brush_b edges.")
+	_dispatch_marquee_drag(tool, camera, scene_root, rect_a.position, rect_a.end, false, true)
+	assert_eq(state.get_edges(brush_a).size(), 0, "Ctrl-remove should clear brush_a edges.")
+	assert_eq(state.get_edges(brush_b).size(), 12, "Ctrl-remove should keep brush_b edges.")
+	tool.cleanup()
+	await get_tree().process_frame
+
+
+## Verifies Face marquee selection (enclosed & touching), Shift/Ctrl modifiers, and
+## active_face_uv_changed signal emission.
+func test_marquee_face_selection_and_uv_signal() -> void:
+	var rig: Dictionary = _create_marquee_test_rig()
+	var scene_root: Node3D = rig["root"] as Node3D
+	var camera: Camera3D = rig["camera"] as Camera3D
+
+	var brush_a: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	var brush_b: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	brush_a.position = Vector3(-2.5, 0.0, 0.0)
+	brush_b.position = Vector3(2.5, 0.0, 0.0)
+	scene_root.add_child(brush_a)
+	scene_root.add_child(brush_b)
+
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	tool.set_mode(int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL))
+	var state: MolotokSelectionState = tool.get_selection_state()
+
+	var uv_signal_count: Array[int] = [0]
+	var last_has_sel: Array[bool] = [false]
+	tool.active_face_uv_changed.connect(
+		func(_s: Vector2, _o: Vector2, _r: float, has_sel: bool) -> void:
+			uv_signal_count[0] += 1
+			last_has_sel[0] = has_sel
+	)
+
+	var rect_a: Rect2 = _brush_screen_rect(camera, brush_a)
+	var rect_b: Rect2 = _brush_screen_rect(camera, brush_b)
+	var both_rect: Rect2 = rect_a.merge(rect_b)
+
+	# Enclosed drag across both brushes selects all 12 faces (6 per box)
+	_dispatch_marquee_drag(tool, camera, scene_root, both_rect.position, both_rect.end)
+	assert_eq(state.get_faces(brush_a).size(), 6, "Should select all 6 faces on brush_a.")
+	assert_eq(state.get_faces(brush_b).size(), 6, "Should select all 6 faces on brush_b.")
+	assert_gt(uv_signal_count[0], 0, "Face marquee should emit active_face_uv_changed.")
+	assert_true(last_has_sel[0], "active_face_uv_changed should report has_selection = true.")
+
+	# Right-to-left touching box across center of brush_a (start in empty space to the right)
+	var mid_y: float = rect_a.get_center().y
+	var touch_start: Vector2 = Vector2(rect_a.end.x + 15.0, mid_y - 10.0)
+	var touch_end: Vector2 = Vector2(rect_a.position.x + rect_a.size.x * 0.5, mid_y + 10.0)
+	_dispatch_marquee_drag(tool, camera, scene_root, touch_start, touch_end)
+	assert_gt(
+		state.get_faces(brush_a).size(),
+		0,
+		"Right-to-left touching marquee should select faces overlapping the box."
+	)
+	assert_eq(
+		state.get_faces(brush_b).size(), 0, "Replace drag on brush_a should clear brush_b faces."
+	)
+
+	# Short empty click clears faces and emits active_face_uv_changed(has_selection=false)
+	_dispatch_marquee_drag(tool, camera, scene_root, Vector2(10.0, 10.0), Vector2(11.0, 11.0))
+	assert_eq(state.total_face_count(), 0, "Short empty click should clear face selection.")
+	assert_false(last_has_sel[0], "Clearing faces should emit has_selection = false.")
+	tool.cleanup()
+	await get_tree().process_frame
+
+
+## Verifies behind-camera culling for vertices, edges, and faces, plus Escape/RMB cancel and
+## Alt-drag pass-through.
+func test_marquee_behind_camera_culling_and_cancel() -> void:
+	var rig: Dictionary = _create_marquee_test_rig()
+	var scene_root: Node3D = rig["root"] as Node3D
+	var camera: Camera3D = rig["camera"] as Camera3D
+
+	var front_brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	var behind_brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 2.0, "height": 2.0, "depth": 2.0, "centered_y": true}
+	)
+	var straddle_brush: MolotokBrush = MolotokPrimitives.create_brush(
+		MolotokPrimitives.ShapeType.BOX,
+		{"width": 1.0, "height": 1.0, "depth": 6.0, "centered_y": true}
+	)
+	front_brush.position = Vector3(0.0, 0.0, 0.0)
+	behind_brush.position = Vector3(0.0, 0.0, 15.0)
+	straddle_brush.position = Vector3(2.0, 0.0, 10.0)
+	scene_root.add_child(front_brush)
+	scene_root.add_child(behind_brush)
+	scene_root.add_child(straddle_brush)
+
+	var tool: MolotokBrushTool = MolotokBrushTool.new()
+	var state: MolotokSelectionState = tool.get_selection_state()
+
+	# Full-viewport marquee in VERTEX, EDGE, and FACE modes must skip behind_brush
+	# and enclosed edge mode must not select edges with an endpoint behind the camera
+	for mode_val: int in [
+		int(MolotokBrushTool.ToolMode.VERTEX),
+		int(MolotokBrushTool.ToolMode.EDGE),
+		int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL),
+	]:
+		tool.set_mode(mode_val)
+		_dispatch_marquee_drag(tool, camera, scene_root, Vector2(5.0, 5.0), Vector2(795.0, 595.0))
+		assert_eq(
+			state.get_vertices(behind_brush).size(),
+			0,
+			"Behind-camera brush vertices must never be selected."
+		)
+		assert_eq(
+			state.get_edges(behind_brush).size(),
+			0,
+			"Behind-camera brush edges must never be selected."
+		)
+		assert_eq(
+			state.get_faces(behind_brush).size(),
+			0,
+			"Behind-camera brush faces must never be selected."
+		)
+		if mode_val == int(MolotokBrushTool.ToolMode.EDGE):
+			assert_lt(
+				state.get_edges(straddle_brush).size(),
+				12,
+				"Enclosed edge marquee must skip straddling edges with behind-camera endpoints."
+			)
+		elif mode_val == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL):
+			assert_lt(
+				state.get_faces(straddle_brush).size(),
+				6,
+				"Enclosed face marquee must skip straddling faces with behind-camera vertices."
+			)
+
+	# Alt+LMB in empty space must pass through for camera orbit
+	tool.set_mode(int(MolotokBrushTool.ToolMode.VERTEX))
+	var alt_press: InputEventMouseButton = InputEventMouseButton.new()
+	alt_press.button_index = MOUSE_BUTTON_LEFT
+	alt_press.pressed = true
+	alt_press.alt_pressed = true
+	alt_press.position = Vector2(10.0, 10.0)
+	var alt_res: int = tool.handle_3d_input(camera, alt_press, scene_root, null, null)
+	assert_eq(
+		alt_res,
+		EditorPlugin.AFTER_GUI_INPUT_PASS,
+		"Alt+LMB in empty space must pass through to camera orbit."
+	)
+	assert_false(tool.is_marquee_dragging(), "Alt+LMB must not start a marquee drag.")
+
+	# Pre-select vertex 0 on front_brush, then start marquee and cancel with RMB
+	state.set_vertices(front_brush, [0], true)
+	var start_mb: InputEventMouseButton = InputEventMouseButton.new()
+	start_mb.button_index = MOUSE_BUTTON_LEFT
+	start_mb.pressed = true
+	start_mb.position = Vector2(700.0, 10.0)
+	tool.handle_3d_input(camera, start_mb, scene_root, null, null)
+
+	var drag_motion: InputEventMouseMotion = InputEventMouseMotion.new()
+	drag_motion.position = Vector2(100.0, 500.0)
+	tool.handle_3d_input(camera, drag_motion, scene_root, null, null)
+	assert_true(tool.is_marquee_dragging(), "Marquee drag should be active after empty LMB press.")
+	assert_true(tool.is_any_drag_active(), "is_any_drag_active should include marquee drag.")
+	assert_true(tool.is_marquee_touching(), "Right-to-left drag should report touching mode.")
+	assert_eq(tool.get_marquee_camera(), camera, "Marquee camera should match originating camera.")
+	assert_eq(
+		tool.get_marquee_rect(),
+		Rect2(100.0, 10.0, 600.0, 490.0),
+		"Marquee rect should be normalized."
+	)
+
+	var rmb_cancel: InputEventMouseButton = InputEventMouseButton.new()
+	rmb_cancel.button_index = MOUSE_BUTTON_RIGHT
+	rmb_cancel.pressed = true
+	rmb_cancel.position = Vector2(100.0, 500.0)
+	tool.handle_3d_input(camera, rmb_cancel, scene_root, null, null)
+	assert_false(tool.is_marquee_dragging(), "RMB should cancel active marquee drag.")
+	assert_eq(
+		state.get_vertices(front_brush), [0], "RMB cancel should preserve prior vertex selection."
+	)
+
+	# Start marquee again and cancel with Escape
+	tool.handle_3d_input(camera, start_mb, scene_root, null, null)
+	tool.handle_3d_input(camera, drag_motion, scene_root, null, null)
+	assert_true(tool.is_marquee_dragging(), "Marquee drag should restart cleanly.")
+
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.pressed = true
+	esc_ev.keycode = KEY_ESCAPE
+	tool.handle_3d_input(camera, esc_ev, scene_root, null, null)
+	assert_false(tool.is_marquee_dragging(), "Escape should cancel active marquee drag.")
+	assert_eq(
+		state.get_vertices(front_brush),
+		[0],
+		"Escape cancel should preserve prior vertex selection."
+	)
+	tool.cleanup()
+	await get_tree().process_frame

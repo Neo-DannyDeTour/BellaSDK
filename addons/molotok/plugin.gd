@@ -8,6 +8,14 @@ const PANEL_TITLE: String = "Molotok"
 ## Directory where custom exported Molotok brush prefabs are saved.
 const CUSTOM_PREFAB_DIR: String = "res://prefabs/custom"
 
+## Marquee overlay fill and border colors for left-to-right (enclosed) selection.
+const COLOR_MARQUEE_ENCLOSED_FILL: Color = Color(0.2, 0.75, 1.0, 0.16)
+const COLOR_MARQUEE_ENCLOSED_BORDER: Color = Color(0.25, 0.85, 1.0, 0.95)
+
+## Marquee overlay fill and border colors for right-to-left (touching) selection.
+const COLOR_MARQUEE_TOUCHING_FILL: Color = Color(0.2, 0.95, 0.45, 0.16)
+const COLOR_MARQUEE_TOUCHING_BORDER: Color = Color(0.2, 1.0, 0.45, 0.95)
+
 var _dock: MolotokDock = null
 var _dock_container: EditorDock = null
 var _tool_rail: MolotokToolRail = null
@@ -30,6 +38,7 @@ var _isolation_stack: IsolationStack = IsolationStack.new()
 var _show_tool_faces: bool = true
 var _had_live_dimension_readout: bool = false
 var _last_live_dimension_summary: String = ""
+var _had_marquee_overlay: bool = false
 
 
 ## Initializes dock, left icon rail, gizmo plugin, shortcuts, brush tool, and 3D input.
@@ -273,13 +282,22 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 	return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 
-## Draws live metric dimension badges over each 3D viewport during active brush drags.
+## Draws live metric dimension badges and marquee selection boxes over 3D viewports.
 func _forward_3d_force_draw_over_viewport(viewport_control: Control) -> void:
 	if not is_instance_valid(viewport_control) or not is_instance_valid(_brush_tool):
 		return
 	if not _brush_tool.is_any_drag_active():
 		return
 	if viewport_control.size.x <= 1.0 or viewport_control.size.y <= 1.0:
+		return
+
+	var camera: Camera3D = _resolve_camera_for_viewport_control(viewport_control)
+	if not is_instance_valid(camera):
+		return
+	var vp_scale: Vector2 = _get_camera_unproject_scale(camera, viewport_control.size)
+
+	if _brush_tool.is_marquee_dragging():
+		_draw_marquee_overlay(viewport_control, camera, vp_scale)
 		return
 
 	var readout: Dictionary = _brush_tool.get_live_dimension_readout()
@@ -293,15 +311,10 @@ func _forward_3d_force_draw_over_viewport(viewport_control: Control) -> void:
 	if labels_arr.is_empty():
 		return
 
-	var camera: Camera3D = _resolve_camera_for_viewport_control(viewport_control)
-	if not is_instance_valid(camera):
-		return
-
 	var font: Font = viewport_control.get_theme_default_font()
 	if not is_instance_valid(font):
 		return
 	var font_size: int = maxi(viewport_control.get_theme_default_font_size() - 2, 11)
-	var vp_scale: Vector2 = _get_camera_unproject_scale(camera, viewport_control.size)
 	var pad_x: float = 8.0
 	var pad_y: float = 4.0
 
@@ -398,8 +411,38 @@ func _get_camera_unproject_scale(camera: Camera3D, control_size: Vector2) -> Vec
 	return Vector2(control_size.x / vp_size.x, control_size.y / vp_size.y)
 
 
+## Draws the 2D marquee selection box exclusively in the originating viewport pane.
+func _draw_marquee_overlay(
+	viewport_control: Control,
+	camera: Camera3D,
+	vp_scale: Vector2,
+) -> void:
+	var marquee_cam: Camera3D = _brush_tool.get_marquee_camera()
+	if not is_instance_valid(marquee_cam) or marquee_cam != camera:
+		return
+	var raw_rect: Rect2 = _brush_tool.get_marquee_rect()
+	if raw_rect.size.length() < MolotokBrushTool.MARQUEE_MIN_DRAG_PX:
+		return
+	var draw_rect: Rect2 = Rect2(raw_rect.position * vp_scale, raw_rect.size * vp_scale)
+	var touching: bool = _brush_tool.is_marquee_touching()
+	var fill_color: Color = COLOR_MARQUEE_TOUCHING_FILL if touching else COLOR_MARQUEE_ENCLOSED_FILL
+	var border_color: Color = (
+		COLOR_MARQUEE_TOUCHING_BORDER if touching else COLOR_MARQUEE_ENCLOSED_BORDER
+	)
+	viewport_control.draw_rect(draw_rect, fill_color, true)
+	viewport_control.draw_rect(draw_rect, border_color, false, 1.5)
+
+
 ## Syncs dock status text, ortho HUD overlays, and 2D viewport badges with active drag state.
 func _sync_live_dimension_ui() -> void:
+	var marquee_active: bool = is_instance_valid(_brush_tool) and _brush_tool.is_marquee_dragging()
+	if marquee_active:
+		_had_marquee_overlay = true
+		update_overlays()
+	elif _had_marquee_overlay:
+		_had_marquee_overlay = false
+		update_overlays()
+
 	var active: bool = false
 	var summary: String = ""
 	if is_instance_valid(_brush_tool) and _brush_tool.is_any_drag_active():
