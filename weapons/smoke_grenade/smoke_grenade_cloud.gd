@@ -469,9 +469,8 @@ func _notify_sunshine_sync_if_dirty() -> void:
 	_last_synced_density_factor = factor
 	if not is_inside_tree():
 		return
-	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"sync_clouds_with_sunshine"):
-		smoke_mgr.call(&"sync_clouds_with_sunshine")
+	if is_instance_valid(SmokeManager):
+		SmokeManager.sync_clouds_with_sunshine()
 
 
 ## Enables or disables [_physics_process] based on visibility and active holes.
