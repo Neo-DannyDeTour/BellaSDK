@@ -30,7 +30,6 @@ const _PARAM_HIGHLIGHT_COLOR: StringName = &"highlight_color"
 const _PARAM_BLINK_SPEED: StringName = &"blink_speed"
 const _PARAM_MIN_INTENSITY: StringName = &"min_intensity"
 const _PARAM_MAX_INTENSITY: StringName = &"max_intensity"
-const _PARAM_IS_BILLBOARD: StringName = &"is_billboard"
 
 # --------------------------------------
 # EXPORTS
@@ -519,13 +518,15 @@ func _cache_target_meshes() -> void:
 
 	var mesh_nodes: Array[Node] = parent.find_children("*", "MeshInstance3D")
 	for m: Node in mesh_nodes:
-		if is_instance_valid(m) and m is GeometryInstance3D:
-			_cached_meshes.append(m as GeometryInstance3D)
+		if is_instance_valid(m) and m is MeshInstance3D and m.name != &"HighlightOverlayChild":
+			var mi: MeshInstance3D = m as MeshInstance3D
+			if mi.mesh != null:
+				_cached_meshes.append(mi)
 
 	var csg_nodes: Array[Node] = parent.find_children("*", "CSGShape3D")
 	for c: Node in csg_nodes:
-		if is_instance_valid(c) and c is GeometryInstance3D:
-			_cached_meshes.append(c as GeometryInstance3D)
+		if is_instance_valid(c) and c is CSGShape3D:
+			_cached_meshes.append(c as CSGShape3D)
 
 
 ## Callback triggered when the interactable gains player focus.
@@ -593,6 +594,12 @@ func _on_periodic_timeout() -> void:
 			_duration_timer.start(_outline_duration)
 
 
+## Forces focus highlight state on or off externally.
+func set_highlighted(enabled: bool) -> void:
+	_is_focused = enabled
+	_refresh_highlight()
+
+
 ## Temporarily suppresses or restores the highlight state.
 func suppress(state: bool) -> void:
 	print("HighlightComponent: Suppress state set to: ", state)
@@ -622,8 +629,6 @@ func _apply_to_mesh(base_mesh: GeometryInstance3D, mat: Material) -> void:
 			hl_mesh.material_override = mat
 			hl_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-			var is_flat: bool = false
-
 			if base_mesh is MeshInstance3D:
 				var mi: MeshInstance3D = base_mesh
 				hl_mesh.mesh = mi.mesh
@@ -631,9 +636,6 @@ func _apply_to_mesh(base_mesh: GeometryInstance3D, mat: Material) -> void:
 					hl_mesh.skeleton = mi.skeleton
 				if mi.skin:
 					hl_mesh.skin = mi.skin
-
-				if hl_mesh.mesh is QuadMesh or hl_mesh.mesh is PlaneMesh:
-					is_flat = true
 
 			elif base_mesh is CSGShape3D:
 				var csg_shape: CSGShape3D = base_mesh
@@ -646,8 +648,6 @@ func _apply_to_mesh(base_mesh: GeometryInstance3D, mat: Material) -> void:
 						hl_mesh.mesh = csg_mesh
 
 			base_mesh.add_child.call_deferred(hl_mesh)
-
-			hl_mesh.set_instance_shader_parameter(_PARAM_IS_BILLBOARD, is_flat)
 
 		base_mesh.custom_aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
 	else:

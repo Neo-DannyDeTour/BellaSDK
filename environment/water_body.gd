@@ -376,7 +376,7 @@ const SWIM_COLLISION_MASK: int = 6
 	set(value):
 		enable_ssr = value
 		if is_inside_tree():
-			_set_shader_param(PARAM_ENABLE_SSR, enable_ssr)
+			_set_shader_param(PARAM_ENABLE_SSR, _get_effective_ssr_enabled())
 
 ## Maximum view-space raymarch distance for screen-space reflections.
 @export_range(0.5, 50.0, 0.1) var ssr_max_distance: float = 4.5:
@@ -603,6 +603,12 @@ var _has_last_camera_y: bool = false
 ## Cached reference to active viewport [Camera3D].
 var _cached_camera: Camera3D = null
 
+## Visibility gate pausing per-frame water uniform updates when off-screen.
+var _vis_gate: VisibilityGateComponent = null
+
+## Tracks whether the water surface AABB is currently inside a camera frustum.
+var _is_on_screen: bool = true
+
 ## Tracks whether HL2 non-volumetric environment depth fog is currently active.
 var _fallback_fog_active: bool = false
 
@@ -705,8 +711,31 @@ func _ready() -> void:
 	):
 		Events.player_camera_registered.connect(_on_camera_registered)
 
+	if (
+		is_instance_valid(GraphicsManager)
+		and not GraphicsManager.settings_changed.is_connected(_on_graphics_settings_changed)
+	):
+		GraphicsManager.settings_changed.connect(_on_graphics_settings_changed)
+
+	_vis_gate = (
+		VisibilityGateComponent
+		. attach(
+			self,
+			custom_aabb,
+			&"WaterBodyVisibilityNotifier",
+			0.0,
+			0.25,
+			null,
+			true,
+			true,
+		)
+	)
+	if is_instance_valid(_vis_gate):
+		Utilities.safe_connect(_vis_gate.visibility_changed, _on_visibility_changed)
+		_is_on_screen = _vis_gate.is_on_screen
+
 	set_physics_process(false)
-	set_process(true)
+	_sync_water_process_state()
 
 
 ## Disconnects signals and restores environment fog on tree exit.
@@ -722,6 +751,14 @@ func _exit_tree() -> void:
 			and Events.player_camera_registered.is_connected(_on_camera_registered)
 		):
 			Events.player_camera_registered.disconnect(_on_camera_registered)
+		if (
+			is_instance_valid(GraphicsManager)
+			and GraphicsManager.settings_changed.is_connected(_on_graphics_settings_changed)
+		):
+			GraphicsManager.settings_changed.disconnect(_on_graphics_settings_changed)
+		if is_instance_valid(_vis_gate):
+			if _vis_gate.visibility_changed.is_connected(_on_visibility_changed):
+				_vis_gate.visibility_changed.disconnect(_on_visibility_changed)
 		if is_instance_valid(_swimmable_area):
 			if _swimmable_area.body_entered.is_connected(_on_swimmable_area_body_entered):
 				_swimmable_area.body_entered.disconnect(_on_swimmable_area_body_entered)
@@ -1091,7 +1128,7 @@ func _sync_all_shader_parameters() -> void:
 	_set_shader_param(PARAM_NORMAL_BUMP_STRENGTH, normal_bump_strength)
 	_set_shader_param(PARAM_PAN_SPEED_1, pan_speed_1)
 	_set_shader_param(PARAM_PAN_SPEED_2, pan_speed_2)
-	_set_shader_param(PARAM_ENABLE_SSR, enable_ssr)
+	_set_shader_param(PARAM_ENABLE_SSR, _get_effective_ssr_enabled())
 	_set_shader_param(PARAM_SSR_MAX_DISTANCE, ssr_max_distance)
 	_set_shader_param(PARAM_REFRACTION_STRENGTH, refraction_strength)
 	_set_shader_param(PARAM_CHROMATIC_ABERRATION, chromatic_aberration)
@@ -1166,18 +1203,60 @@ func _update_culling_bounds() -> void:
 	var vertical_pad: float = (wave_amplitude * 2.0) + (ripple_mesh_height * 2.0) + 0.5
 	var aabb_size: Vector3 = water_size + Vector3(0.5, vertical_pad * 2.0, 0.5)
 	custom_aabb = AABB(-aabb_size * 0.5, aabb_size)
+	if is_instance_valid(_vis_gate) and is_instance_valid(_vis_gate.visibility_notifier):
+		_vis_gate.visibility_notifier.aabb = custom_aabb
 
 
 ## Applies [member probe_update_mode] to any child [ReflectionProbe] attached to the water body.
 func _sync_reflection_probe() -> void:
+	var allow_always: bool = probe_update_mode == 1 and _is_water_ssr_allowed()
 	for child: Node in get_children():
 		if child is ReflectionProbe:
 			var probe: ReflectionProbe = child as ReflectionProbe
 			probe.update_mode = (
-				ReflectionProbe.UPDATE_ALWAYS
-				if probe_update_mode == 1
-				else ReflectionProbe.UPDATE_ONCE
+				ReflectionProbe.UPDATE_ALWAYS if allow_always else ReflectionProbe.UPDATE_ONCE
 			)
+
+
+## Returns true when active video settings permit custom water SSR (High/Ultra presets).
+func _is_water_ssr_allowed() -> bool:
+	if Engine.is_editor_hint() or not is_instance_valid(GraphicsManager):
+		return true
+	var preset_raw: Variant = GraphicsManager.get_setting("preset", VideoConfig.DEFAULT_PRESET)
+	var preset_name: String = str(preset_raw) if preset_raw != null else VideoConfig.DEFAULT_PRESET
+	if preset_name == "Low" or preset_name == "Medium":
+		return false
+	var ssr_raw: Variant = GraphicsManager.get_setting("ssr", VideoConfig.DEFAULT_SSR)
+	var ssr_key: String = str(ssr_raw) if ssr_raw != null else VideoConfig.DEFAULT_SSR
+	return ssr_key != "Off"
+
+
+## Computes effective water SSR uniform state combining authored flag and active graphics preset.
+func _get_effective_ssr_enabled() -> bool:
+	return enable_ssr and _is_water_ssr_allowed()
+
+
+## Reacts to global video setting updates to toggle water SSR and reflection probe cadence.
+func _on_graphics_settings_changed(_active_config: Dictionary) -> void:
+	_set_shader_param(PARAM_ENABLE_SSR, _get_effective_ssr_enabled())
+	_sync_reflection_probe()
+
+
+## Updates [_process] state when the water volume enters or exits the camera frustum.
+func _on_visibility_changed(on_screen: bool) -> void:
+	_is_on_screen = on_screen
+	_sync_water_process_state()
+
+
+## Enables [_process] only while visible, submerged, or containing submerged actors.
+func _sync_water_process_state() -> void:
+	if Engine.is_editor_hint():
+		set_process(true)
+		return
+	var should_tick: bool = (
+		_is_on_screen or _is_camera_submerged or not _submerged_characters.is_empty()
+	)
+	set_process(should_tick)
 
 
 ## Handles bodies entering `%SwimmableArea3D`, routing swim hooks and registering buoyancy.
@@ -1213,6 +1292,7 @@ func _on_swimmable_area_body_entered(body: Node3D) -> void:
 
 	if not _floating_bodies.is_empty() or not _submerged_characters.is_empty():
 		set_physics_process(true)
+	_sync_water_process_state()
 
 
 ## Handles bodies exiting `%SwimmableArea3D`, cleaning up state and emitting splash events.

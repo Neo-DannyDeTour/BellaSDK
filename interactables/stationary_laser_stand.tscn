@@ -3,57 +3,60 @@
 [ext_resource type="Script" uid="uid://bgfrkky6ktf6s" path="res://interactables/stationary_laser_stand.gd" id="1_3nf4h"]
 [ext_resource type="Shader" uid="uid://jn5ny2fhowtg" path="res://vfx/beam.gdshader" id="2_1cv0y"]
 [ext_resource type="Script" uid="uid://cqawbvidns1th" path="res://interactables/interact_component.gd" id="2_2bfhh"]
-[ext_resource type="Texture2D" uid="uid://civnfn7yss1n" path="res://assets/images/dev_textures/dev_texture_green_1024.png" id="2_bd0g5"]
 [ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="3_bowf1"]
-[ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="4_xidcn"]
+[ext_resource type="Material" path="res://vfx/unlit_outline_material.tres" id="4_outline"]
+[ext_resource type="Shader" path="res://vfx/beam_smoke_halo.gdshader" id="5_smoke"]
+[ext_resource type="PackedScene" path="res://assets/models/props/stationary_laser_stand/stationary_laser_stand.glb" id="6_stand_glb"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_yubuw"]
-size = Vector3(0.5, 1.8, 0.5)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tctc8"]
-albedo_texture = ExtResource("2_bd0g5")
-uv1_triplanar = true
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_pillar"]
-top_radius = 0.1
-bottom_radius = 0.1
-height = 1.5
-radial_segments = 16
-rings = 1
-
-[sub_resource type="BoxMesh" id="BoxMesh_turret"]
-material = SubResource("StandardMaterial3D_tctc8")
-size = Vector3(0.4, 0.4, 0.4)
-
-[sub_resource type="FastNoiseLite" id="FastNoiseLite_1cv0y"]
-
-[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_ogymw"]
-noise = SubResource("FastNoiseLite_1cv0y")
+size = Vector3(0.56, 1.4, 0.56)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_78d5i"]
 render_priority = 0
 shader = ExtResource("2_1cv0y")
 shader_parameter/core_color = Color(1, 1, 1, 1)
-shader_parameter/inner_color = Color(1, 0.12, 0.36, 1)
-shader_parameter/outer_color = Color(0.85, 0.03, 0.08, 1)
-shader_parameter/smoke_color = Color(0.45, 0.08, 0.04, 1)
-shader_parameter/core_power = 26.0
-shader_parameter/inner_power = 6.0
+shader_parameter/inner_color = Color(1, 0.06, 0.12, 1)
+shader_parameter/outer_color = Color(0.9, 0.02, 0.04, 1)
+shader_parameter/core_power = 18.0
+shader_parameter/inner_power = 4.2
 shader_parameter/outer_power = 1.6
-shader_parameter/core_intensity = 8.0
-shader_parameter/inner_intensity = 4.0
-shader_parameter/outer_intensity = 1.5
-shader_parameter/noise_texture = SubResource("NoiseTexture2D_ogymw")
-shader_parameter/heat_distortion = 0.03
-shader_parameter/heat_blur = 1.2
-shader_parameter/smoke_scale = 2.5
-shader_parameter/smoke_speed = 1.6
-shader_parameter/smoke_intensity = 0.75
+shader_parameter/core_intensity = 10.0
+shader_parameter/inner_intensity = 4.8
+shader_parameter/outer_intensity = 1.8
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_hymf2"]
 material = SubResource("ShaderMaterial_78d5i")
-top_radius = 0.04
-bottom_radius = 0.04
+top_radius = 0.032
+bottom_radius = 0.032
+height = 1.0
+radial_segments = 16
+rings = 0
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_smoke"]
+noise_type = 0
+frequency = 0.018
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_smoke"]
+width = 256
+height = 256
+seamless = true
+noise = SubResource("FastNoiseLite_smoke")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_smoke"]
+render_priority = 1
+shader = ExtResource("5_smoke")
+shader_parameter/smoke_color = Color(1, 0.08, 0.12, 1)
+shader_parameter/noise_texture = SubResource("NoiseTexture2D_smoke")
+shader_parameter/smoke_scale = 0.85
+shader_parameter/smoke_speed = 0.9
+shader_parameter/smoke_intensity = 1.25
+shader_parameter/radial_softness = 2.2
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_smoke"]
+material = SubResource("ShaderMaterial_smoke")
+top_radius = 0.16
+bottom_radius = 0.16
 height = 1.0
 radial_segments = 16
 rings = 0
@@ -63,8 +66,8 @@ code = "shader_type spatial;
 render_mode blend_add, cull_disabled, unshaded, shadows_disabled;
 
 uniform vec4 core_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform vec4 inner_color : source_color = vec4(1.0, 0.15, 0.35, 1.0);
-uniform vec4 outer_color : source_color = vec4(0.85, 0.02, 0.05, 1.0);
+uniform vec4 inner_color : source_color = vec4(1.0, 0.06, 0.12, 1.0);
+uniform vec4 outer_color : source_color = vec4(0.9, 0.02, 0.04, 1.0);
 
 void vertex() {
 	float taper = mix(1.0, 0.12, pow(clamp(UV.y, 0.0, 1.0), 0.7));
@@ -86,8 +89,8 @@ void fragment() {
 render_priority = 1
 shader = SubResource("Shader_drop")
 shader_parameter/core_color = Color(1, 1, 1, 1)
-shader_parameter/inner_color = Color(1, 0.15, 0.35, 1)
-shader_parameter/outer_color = Color(0.85, 0.02, 0.05, 1)
+shader_parameter/inner_color = Color(1, 0.06, 0.12, 1)
+shader_parameter/outer_color = Color(0.9, 0.02, 0.04, 1)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_drop"]
 material = SubResource("ShaderMaterial_drop")
@@ -126,15 +129,6 @@ albedo_color = Color(2.5, 0.8, 0.3, 1)
 material = SubResource("StandardMaterial3D_sparks")
 size = Vector2(0.02, 0.12)
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_2c5bn"]
-render_priority = 0
-shader = ExtResource("4_xidcn")
-shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
-shader_parameter/blink_speed = 8.0
-shader_parameter/min_intensity = 0.01
-shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
-
 [node name="StationaryLaserStand" type="StaticBody3D" unique_id=537276294 groups=["interactables"]]
 collision_layer = 5
 collision_mask = 0
@@ -143,25 +137,35 @@ max_distance = 25.0
 rotation_speed = 1.5
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=902953235]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8453735, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 shape = SubResource("BoxShape3D_yubuw")
 
-[node name="PillarMesh" type="MeshInstance3D" parent="." unique_id=2052673219 groups=["interactables"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
-mesh = SubResource("CylinderMesh_pillar")
+[node name="LaserStandModel" parent="." unique_id=2052673219 instance=ExtResource("6_stand_glb") groups=["interactables"]]
 
 [node name="Turret" type="Node3D" parent="." unique_id=1066301723 groups=["interactables"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -0.0906955)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, 0)
 
-[node name="TurretMesh" type="MeshInstance3D" parent="Turret" unique_id=2053084450 groups=["interactables"]]
-mesh = SubResource("BoxMesh_turret")
+[node name="TurretBodySync" type="RemoteTransform3D" parent="Turret" unique_id=2053084450]
+remote_path = NodePath("../../LaserStandModel/TurretBody")
+
+[node name="RotatingRing" type="Node3D" parent="Turret" unique_id=2053084451]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.345)
+
+[node name="RotatingRingSync" type="RemoteTransform3D" parent="Turret/RotatingRing" unique_id=2053084452]
+remote_path = NodePath("../../../LaserStandModel/RotatingRing")
 
 [node name="BeamMesh" type="MeshInstance3D" parent="Turret" unique_id=1083674601 groups=["interactables"]]
 transform = Transform3D(1, 0, 0, 0, 1.31134e-07, -1, 0, 1, 1.31134e-07, 0, 0, -0.5)
+visible = false
 mesh = SubResource("CylinderMesh_hymf2")
 
+[node name="BeamSmokeHaloMesh" type="MeshInstance3D" parent="Turret" unique_id=1083674602 groups=["interactables"]]
+transform = Transform3D(1, 0, 0, 0, 1.31134e-07, -1, 0, 1, 1.31134e-07, 0, 0, -0.5)
+visible = false
+mesh = SubResource("CylinderMesh_smoke")
+
 [node name="LaserOrigin" type="Marker3D" parent="Turret" unique_id=1316763259]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.44)
 
 [node name="EmitterDrop" type="MeshInstance3D" parent="Turret/LaserOrigin" unique_id=1316763260]
 transform = Transform3D(1, 0, 0, 0, 1.31134e-07, -1, 0, 1, 1.31134e-07, 0, 0, -0.225)
@@ -176,13 +180,16 @@ process_material = SubResource("ParticleProcessMaterial_sparks")
 draw_pass_1 = SubResource("QuadMesh_sparks")
 
 [node name="StanceMarker" type="Marker3D" parent="Turret" unique_id=1259799610]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.5, 0.75)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.12, 0.72)
 
 [node name="InteractComponent" type="Node" parent="." unique_id=1654017051]
 script = ExtResource("2_2bfhh")
 metadata/_custom_type_script = "uid://cqawbvidns1th"
 
-[node name="HighlightComponent" type="Node" parent="." unique_id=1732499041]
+[node name="HighlightComponent" type="Node" parent="." unique_id=1732499041 node_paths=PackedStringArray("target_meshes")]
 script = ExtResource("3_bowf1")
-outline_material = SubResource("ShaderMaterial_2c5bn")
+outline_material = ExtResource("4_outline")
+target_meshes = [NodePath("../LaserStandModel/PedestalBase"), NodePath("../LaserStandModel/TurretBody"), NodePath("../LaserStandModel/RotatingRing")]
 metadata/_custom_type_script = "uid://dgig0tamvkdxx"
+
+[editable path="LaserStandModel"]

@@ -66,13 +66,13 @@ const DEFAULT_MASK: int = (
 			tube_mesh.material_override = tube_material
 
 ## Procedural mesh instance displaying the swept hollow tube [ArrayMesh].
-@onready var tube_mesh: MeshInstance3D = get_node_or_null("TubeMesh") as MeshInstance3D
+@onready var tube_mesh: MeshInstance3D = get_node_or_null("TubeMesh")
 
 ## Suction trigger area positioned at the start of the curve.
-@onready var intake_area: Area3D = get_node_or_null("IntakeArea") as Area3D
+@onready var intake_area: Area3D = get_node_or_null("IntakeArea")
 
 ## Orientation marker placed at the path endpoint.
-@onready var exit_marker: Marker3D = get_node_or_null("ExitMarker") as Marker3D
+@onready var exit_marker: Marker3D = get_node_or_null("ExitMarker")
 
 ## Active list of all bodies currently traveling through the tube.
 var _active_riders: Array[PneumaticTubeRider] = []

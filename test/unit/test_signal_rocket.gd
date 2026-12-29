@@ -63,6 +63,7 @@ func after_each() -> void:
 	for child: Node in root.find_children("*", "SignalRocketProjectile", true, false):
 		if is_instance_valid(child) and not child.is_queued_for_deletion():
 			child.queue_free()
+	await get_tree().process_frame
 
 
 ## Finds the first active [SignalRocketProjectile] anywhere under the scene root.

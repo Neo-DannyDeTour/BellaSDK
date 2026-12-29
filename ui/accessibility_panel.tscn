@@ -1207,6 +1207,155 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="TTSBackendLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221501]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "TTS Engine"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="Spacer_TTSBackend" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221502]
+layout_mode = 2
+
+[node name="TTSBackendOption" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221503]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="TTSVoiceLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221504]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "TTS Voice"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="Spacer_TTSVoice" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221505]
+layout_mode = 2
+
+[node name="TTSVoiceOption" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221506]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="TTSRateLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221507]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Speech Rate"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="TTSRateLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221508]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+
+[node name="TTSRateSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221509]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
+min_value = 0.5
+max_value = 2.0
+step = 0.05
+value = 1.0
+
+[node name="TTSVolumeLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221510]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Speech Volume"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="TTSVolumeLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221511]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+
+[node name="TTSVolumeSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221512]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
+value = 100.0
+
+[node name="TTSUINarrationLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221513]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Narrate UI Focus"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="Spacer_TTSUINarration" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221514]
+layout_mode = 2
+
+[node name="TTSUINarrationToggle" type="CheckButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221515]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TTSActionsLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221516]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Voice Tools"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="Spacer_TTSActions" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221517]
+layout_mode = 2
+
+[node name="TTSActionsBox" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221518]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
+theme_override_constants/separation = 8
+
+[node name="TTSTestButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection/TTSActionsBox" unique_id=2146221519]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Test Voice"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="TTSInstallButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection/TTSActionsBox" unique_id=2146221520]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Download Neural Voices"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="TTSStatusHeaderLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221521]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "TTS Status"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="Spacer_TTSStatus" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221522]
+layout_mode = 2
+
+[node name="TTSStatusLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221523]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
+text = "System Voice"
+autowrap_mode = 3
+
 [node name="MonoAudioLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2142900488]
 layout_mode = 2
 size_flags_horizontal = 3

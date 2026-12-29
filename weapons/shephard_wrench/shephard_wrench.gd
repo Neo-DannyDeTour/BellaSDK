@@ -142,7 +142,7 @@ var _show_text_prompts: bool = true
 )
 
 ## Physical collider body representing the world pickup.
-@onready var static_body: StaticBody3D = get_node_or_null("StaticBody3D") as StaticBody3D
+@onready var static_body: StaticBody3D = get_node_or_null("StaticBody3D")
 
 ## Interaction component trigger node for world pickup.
 @onready var interact_comp: InteractComponent = (

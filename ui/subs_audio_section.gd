@@ -76,8 +76,47 @@ const DEFAULT_MONO_AUDIO: bool = false
 ## Toggle switch for colored character names in subtitles.
 @onready var sub_colors_toggle: CheckButton = get_node_or_null("%SubColorsToggle")
 
+## Ordered TTS backend mode identifiers matching [member tts_backend_option].
+const TTS_BACKEND_MODES: Array[String] = ["auto", "neural", "native"]
+
 ## Toggle switch for text-to-speech audio narration.
 @onready var tts_toggle: CheckButton = get_node_or_null("%TTSToggle")
+
+## Dropdown menu selecting TTS synthesis backend mode (Auto, Neural, System).
+@onready var tts_backend_option: OptionButton = get_node_or_null("%TTSBackendOption")
+
+## Dropdown menu selecting the preferred TTS voice model or OS speaker.
+@onready var tts_voice_option: OptionButton = get_node_or_null("%TTSVoiceOption")
+
+## Slider controlling TTS speech rate multiplier (0.5 to 2.0).
+@onready var tts_rate_slider: HSlider = get_node_or_null("%TTSRateSlider")
+
+## Text input for manual TTS speech rate entry.
+@onready var tts_rate_input: LineEdit = get_node_or_null("%TTSRateLine")
+
+## Slider controlling TTS output volume percentage (0 to 100).
+@onready var tts_volume_slider: HSlider = get_node_or_null("%TTSVolumeSlider")
+
+## Text input for manual TTS volume entry.
+@onready var tts_volume_input: LineEdit = get_node_or_null("%TTSVolumeLine")
+
+## Toggle switch enabling automatic narration of focused UI controls.
+@onready var tts_ui_narration_toggle: CheckButton = get_node_or_null("%TTSUINarrationToggle")
+
+## Button triggering an immediate spoken voice preview sample.
+@onready var tts_test_button: Button = get_node_or_null("%TTSTestButton")
+
+## Button downloading prebuilt sherpa-onnx runtime and female neural voices.
+@onready var tts_install_button: Button = get_node_or_null("%TTSInstallButton")
+
+## Label displaying live active TTS backend and download progress status.
+@onready var tts_status_label: Label = get_node_or_null("%TTSStatusLabel")
+
+## Parallel list of voice IDs corresponding to items in [member tts_voice_option].
+var _tts_voice_ids: Array[String] = [""]
+
+## Lazily instantiated in-game neural TTS archive downloader.
+var _tts_installer: NeuralTTSInstaller = null
 
 ## Toggle switch for mono audio mixing.
 @onready var mono_audio_toggle: CheckButton = get_node_or_null("%MonoAudioToggle")
@@ -102,6 +141,9 @@ func _ready() -> void:
 
 ## Disconnects global [GlobalSettings] signals when removed from the scene tree.
 func _exit_tree() -> void:
+	if is_instance_valid(TTSManager):
+		if TTSManager.backend_changed.is_connected(_on_tts_backend_changed):
+			TTSManager.backend_changed.disconnect(_on_tts_backend_changed)
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
@@ -113,6 +155,9 @@ func _notification(what: int) -> void:
 		var prev_font: int = font_option_2.selected if is_instance_valid(font_option_2) else 0
 		var prev_filter: int = (
 			caption_filter_option.selected if is_instance_valid(caption_filter_option) else 0
+		)
+		var prev_tts_backend: int = (
+			tts_backend_option.selected if is_instance_valid(tts_backend_option) else 0
 		)
 		var sub_color_dropdowns: Array[OptionButton] = [
 			sub_text_color_option, sub_bg_color_option, sub_speaker_color_option
@@ -133,6 +178,13 @@ func _notification(what: int) -> void:
 			and prev_filter < caption_filter_option.get_item_count()
 		):
 			caption_filter_option.select(prev_filter)
+		if (
+			is_instance_valid(tts_backend_option)
+			and prev_tts_backend >= 0
+			and prev_tts_backend < tts_backend_option.get_item_count()
+		):
+			tts_backend_option.select(prev_tts_backend)
+		_refresh_tts_voices_and_status()
 		for i: int in range(sub_color_dropdowns.size()):
 			var dropdown: OptionButton = sub_color_dropdowns[i]
 			if (
@@ -161,6 +213,14 @@ func _populate_dropdowns() -> void:
 				dropdown.add_item(tr(col))
 
 	SettingsControlHelpers.populate_caption_filter_dropdown(caption_filter_option)
+
+	if is_instance_valid(tts_backend_option):
+		tts_backend_option.clear()
+		tts_backend_option.add_item(tr("Auto (Neural / System)"))
+		tts_backend_option.add_item(tr("Neural (Kokoro / Piper)"))
+		tts_backend_option.add_item(tr("System Voice"))
+
+	_populate_tts_voices()
 
 
 ## Connects UI input signals for audio and subtitle controls.
@@ -194,6 +254,41 @@ func _connect_signals() -> void:
 		sub_colors_toggle.toggled.connect(_on_sub_colors_toggled)
 	if is_instance_valid(tts_toggle):
 		tts_toggle.toggled.connect(_on_tts_toggled)
+	if is_instance_valid(tts_backend_option):
+		tts_backend_option.item_selected.connect(_on_tts_backend_selected)
+	if is_instance_valid(tts_voice_option):
+		tts_voice_option.item_selected.connect(_on_tts_voice_selected)
+	SettingsSliderBinder.bind_slider(
+		tts_rate_slider,
+		tts_rate_input,
+		SettingsSchema.KEY_TTS_RATE,
+		0.5,
+		2.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		false,
+		0.0
+	)
+	SettingsSliderBinder.bind_slider(
+		tts_volume_slider,
+		tts_volume_input,
+		SettingsSchema.KEY_TTS_VOLUME,
+		0.0,
+		100.0,
+		SettingsSliderBinder.CommitMode.THROTTLED_GLOBAL,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		true,
+		0.0
+	)
+	if is_instance_valid(tts_ui_narration_toggle):
+		tts_ui_narration_toggle.toggled.connect(_on_tts_ui_narration_toggled)
+	if is_instance_valid(tts_test_button):
+		tts_test_button.pressed.connect(_on_tts_test_pressed)
+	if is_instance_valid(tts_install_button):
+		tts_install_button.pressed.connect(_on_tts_install_pressed)
+	if is_instance_valid(TTSManager):
+		if not TTSManager.backend_changed.is_connected(_on_tts_backend_changed):
+			TTSManager.backend_changed.connect(_on_tts_backend_changed)
 	if is_instance_valid(mono_audio_toggle):
 		mono_audio_toggle.toggled.connect(_on_mono_audio_toggled)
 
@@ -264,6 +359,41 @@ func load_settings() -> void:
 			SettingsSchema.DEFAULT_TTS_ENABLED
 		)
 		tts_toggle.set_pressed_no_signal(tts_enabled)
+	if is_instance_valid(tts_backend_option):
+		var raw_backend: Variant = GlobalSettings.get_setting(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TTS_BACKEND,
+			SettingsSchema.DEFAULT_TTS_BACKEND
+		)
+		var backend_mode: String = (
+			raw_backend as String if raw_backend is String else SettingsSchema.DEFAULT_TTS_BACKEND
+		)
+		var backend_idx: int = TTS_BACKEND_MODES.find(backend_mode)
+		tts_backend_option.select(backend_idx if backend_idx >= 0 else 0)
+	SettingsSliderBinder.load_slider(
+		tts_rate_slider,
+		tts_rate_input,
+		SettingsSchema.KEY_TTS_RATE,
+		SettingsSchema.DEFAULT_TTS_RATE,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		false
+	)
+	SettingsSliderBinder.load_slider(
+		tts_volume_slider,
+		tts_volume_input,
+		SettingsSchema.KEY_TTS_VOLUME,
+		SettingsSchema.DEFAULT_TTS_VOLUME,
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		true
+	)
+	if is_instance_valid(tts_ui_narration_toggle):
+		var ui_narration: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TTS_UI_NARRATION,
+			SettingsSchema.DEFAULT_TTS_UI_NARRATION
+		)
+		tts_ui_narration_toggle.set_pressed_no_signal(ui_narration)
+	_refresh_tts_voices_and_status()
 	if is_instance_valid(mono_audio_toggle):
 		var mono_audio: bool = GlobalSettings.get_setting_bool(
 			SettingsSchema.SECTION_AUDIO,
@@ -425,6 +555,144 @@ func _on_tts_toggled(toggled_on: bool) -> void:
 	Events.tts_state_changed.emit(toggled_on)
 
 
+## Populates [member tts_voice_option] from active [TTSManager] voices.
+func _populate_tts_voices() -> void:
+	if not is_instance_valid(tts_voice_option):
+		return
+	tts_voice_option.clear()
+	_tts_voice_ids.clear()
+	tts_voice_option.add_item(tr("Auto (Match Language)"))
+	_tts_voice_ids.append("")
+
+	if not is_instance_valid(TTSManager):
+		return
+	var voices: Array[Dictionary] = TTSManager.get_available_voices()
+	for entry: Dictionary in voices:
+		var voice_id: String = str(entry.get("id", ""))
+		var label: String = str(entry.get("label", voice_id))
+		if voice_id.is_empty():
+			continue
+		tts_voice_option.add_item(label)
+		_tts_voice_ids.append(voice_id)
+
+
+## Refreshes the voice dropdown selection and live backend status text.
+func _refresh_tts_voices_and_status() -> void:
+	_populate_tts_voices()
+	if is_instance_valid(tts_voice_option):
+		var raw_voice: Variant = GlobalSettings.get_setting(
+			SettingsSchema.SECTION_ACCESSIBILITY,
+			SettingsSchema.KEY_TTS_VOICE,
+			SettingsSchema.DEFAULT_TTS_VOICE
+		)
+		var saved_voice: String = (
+			raw_voice as String if raw_voice is String else SettingsSchema.DEFAULT_TTS_VOICE
+		)
+		var voice_idx: int = _tts_voice_ids.find(saved_voice)
+		tts_voice_option.select(voice_idx if voice_idx >= 0 else 0)
+	if is_instance_valid(tts_status_label) and is_instance_valid(TTSManager):
+		if not is_instance_valid(_tts_installer) or not _tts_installer.is_installing():
+			tts_status_label.text = TTSManager.get_backend_status_summary()
+
+
+## Handles TTS backend selector changes.
+func _on_tts_backend_selected(index: int) -> void:
+	if index < 0 or index >= TTS_BACKEND_MODES.size():
+		return
+	var mode: String = TTS_BACKEND_MODES[index]
+	var raw_current: Variant = GlobalSettings.get_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TTS_BACKEND,
+		SettingsSchema.DEFAULT_TTS_BACKEND
+	)
+	var current: String = (
+		raw_current as String if raw_current is String else SettingsSchema.DEFAULT_TTS_BACKEND
+	)
+	if current == mode:
+		return
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TTS_BACKEND, mode
+	)
+	_refresh_tts_voices_and_status()
+
+
+## Handles preferred TTS voice dropdown changes.
+func _on_tts_voice_selected(index: int) -> void:
+	if index < 0 or index >= _tts_voice_ids.size():
+		return
+	var voice_id: String = _tts_voice_ids[index]
+	var raw_current: Variant = GlobalSettings.get_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TTS_VOICE,
+		SettingsSchema.DEFAULT_TTS_VOICE
+	)
+	var current: String = (
+		raw_current as String if raw_current is String else SettingsSchema.DEFAULT_TTS_VOICE
+	)
+	if current == voice_id:
+		return
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TTS_VOICE, voice_id
+	)
+
+
+## Handles UI focus narration toggle changes.
+func _on_tts_ui_narration_toggled(toggled_on: bool) -> void:
+	var current: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_ACCESSIBILITY,
+		SettingsSchema.KEY_TTS_UI_NARRATION,
+		SettingsSchema.DEFAULT_TTS_UI_NARRATION
+	)
+	if current == toggled_on:
+		return
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_ACCESSIBILITY, SettingsSchema.KEY_TTS_UI_NARRATION, toggled_on
+	)
+
+
+## Speaks a sample line through [TTSManager] using the active configuration.
+func _on_tts_test_pressed() -> void:
+	if is_instance_valid(TTSManager):
+		TTSManager.test_voice()
+
+
+## Triggers non-blocking download of prebuilt sherpa-onnx runtime and female voices.
+func _on_tts_install_pressed() -> void:
+	if not is_instance_valid(_tts_installer):
+		_tts_installer = NeuralTTSInstaller.new()
+		_tts_installer.name = "NeuralTTSInstaller"
+		_tts_installer.progress_changed.connect(_on_tts_install_progress)
+		_tts_installer.install_finished.connect(_on_tts_install_finished)
+		add_child(_tts_installer)
+	if _tts_installer.is_installing():
+		return
+	if is_instance_valid(tts_install_button):
+		tts_install_button.disabled = true
+	_tts_installer.start_install()
+
+
+## Updates [member tts_status_label] as neural TTS archives download and extract.
+func _on_tts_install_progress(status_text: String, _ratio: float) -> void:
+	if is_instance_valid(tts_status_label):
+		tts_status_label.text = status_text
+
+
+## Finalizes neural TTS installation and triggers backend re-discovery.
+func _on_tts_install_finished(success: bool, message: String) -> void:
+	if is_instance_valid(tts_install_button):
+		tts_install_button.disabled = false
+	if is_instance_valid(tts_status_label):
+		tts_status_label.text = message
+	if success and is_instance_valid(TTSManager):
+		TTSManager.reinitialize_backend()
+		_refresh_tts_voices_and_status()
+
+
+## Refreshes voice list and backend status whenever [TTSManager] switches backends.
+func _on_tts_backend_changed(_backend_name: String) -> void:
+	_refresh_tts_voices_and_status()
+
+
 ## Handles mono audio mix toggling.
 func _on_mono_audio_toggled(toggled_on: bool) -> void:
 	var current: bool = GlobalSettings.get_setting_bool(
@@ -454,6 +722,39 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 			var tts_on: bool = value as bool
 			if is_instance_valid(tts_toggle) and tts_toggle.button_pressed != tts_on:
 				tts_toggle.set_pressed_no_signal(tts_on)
+	elif section == SettingsSchema.SECTION_ACCESSIBILITY and key == SettingsSchema.KEY_TTS_BACKEND:
+		if value is String and is_instance_valid(tts_backend_option):
+			var mode_idx: int = TTS_BACKEND_MODES.find(value as String)
+			if mode_idx >= 0 and tts_backend_option.selected != mode_idx:
+				tts_backend_option.select(mode_idx)
+			_refresh_tts_voices_and_status()
+	elif section == SettingsSchema.SECTION_ACCESSIBILITY and key == SettingsSchema.KEY_TTS_VOICE:
+		if value is String and is_instance_valid(tts_voice_option):
+			var voice_idx: int = _tts_voice_ids.find(value as String)
+			if voice_idx >= 0 and tts_voice_option.selected != voice_idx:
+				tts_voice_option.select(voice_idx)
+	elif section == SettingsSchema.SECTION_ACCESSIBILITY and key == SettingsSchema.KEY_TTS_RATE:
+		if (value is float or value is int) and is_instance_valid(tts_rate_slider):
+			var rate_val: float = float(value)
+			if not is_equal_approx(tts_rate_slider.value, rate_val):
+				tts_rate_slider.set_value_no_signal(rate_val)
+				if is_instance_valid(tts_rate_input):
+					tts_rate_input.text = String.num(rate_val, 2)
+	elif section == SettingsSchema.SECTION_ACCESSIBILITY and key == SettingsSchema.KEY_TTS_VOLUME:
+		if (value is float or value is int) and is_instance_valid(tts_volume_slider):
+			var vol_val: float = float(value)
+			if not is_equal_approx(tts_volume_slider.value, vol_val):
+				tts_volume_slider.set_value_no_signal(vol_val)
+				if is_instance_valid(tts_volume_input):
+					tts_volume_input.text = str(int(vol_val))
+	elif (
+		section == SettingsSchema.SECTION_ACCESSIBILITY
+		and key == SettingsSchema.KEY_TTS_UI_NARRATION
+	):
+		if value is bool and is_instance_valid(tts_ui_narration_toggle):
+			var narrate_on: bool = value as bool
+			if tts_ui_narration_toggle.button_pressed != narrate_on:
+				tts_ui_narration_toggle.set_pressed_no_signal(narrate_on)
 	elif (
 		section == SettingsSchema.SECTION_ACCESSIBILITY
 		and key == SettingsSchema.KEY_SUBTITLE_COLORS

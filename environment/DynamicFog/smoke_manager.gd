@@ -15,6 +15,12 @@ const LOS_OPTICAL_DEPTH_THRESHOLD: float = 1.15
 ## Default maximum number of concurrently active smoke grenade clouds.
 const DEFAULT_MAX_ACTIVE_CLOUDS: int = 4
 
+## Maximum total smoke occluder spheres synced to [SunshineCloudsDriverGD] (4 clouds x 10 lobes).
+const MAX_SUNSHINE_SMOKE_SPHERES: int = 40
+
+## Base negative effector power mapped to full-opacity smoke clouds in SunshineCloudsPostCompute.
+const BASE_SMOKE_OCCLUDER_POWER: float = -4.5
+
 ## Maximum number of concurrently active smoke grenade clouds before the oldest fast-dissipates.
 @export var max_active_clouds: int = DEFAULT_MAX_ACTIVE_CLOUDS
 
@@ -59,6 +65,7 @@ func register_zone(zone: FogVolume) -> void:
 		return
 	_zones.append(zone)
 	_ensure_sky_affect_for_local_fog(zone)
+	_sync_clouds_with_sunshine()
 	print("[SmokeManager] Registered volumetric zone: ", zone.name)
 
 
@@ -67,6 +74,7 @@ func unregister_zone(zone: FogVolume) -> void:
 	var idx: int = _zones.find(zone)
 	if idx != -1:
 		_zones.remove_at(idx)
+		_sync_clouds_with_sunshine()
 		print("[SmokeManager] Unregistered volumetric zone: ", zone.name)
 
 
@@ -79,6 +87,17 @@ func register_cloud(cloud: FogVolume) -> void:
 	_ensure_sky_affect_for_local_fog(cloud)
 	_sync_clouds_with_sunshine()
 	print("[SmokeManager] Registered SmokeGrenadeCloud: ", cloud.name)
+
+
+## Returns true when any active volumetric smoke cloud or fog zone is registered.
+func has_active_volumetric_smoke() -> bool:
+	for cloud: FogVolume in _grenade_clouds:
+		if is_instance_valid(cloud) and not cloud.is_queued_for_deletion() and cloud.visible:
+			return true
+	for zone: FogVolume in _zones:
+		if is_instance_valid(zone) and not zone.is_queued_for_deletion() and zone.visible:
+			return true
+	return false
 
 
 ## Returns the number of currently active (non-evicted) smoke grenade clouds.
@@ -257,8 +276,7 @@ func is_line_of_sight_obscured(from: Vector3, to: Vector3) -> bool:
 	return false
 
 
-## Enforces volumetric fog and sky affect on zero-density environments so local
-## [FogVolume] nodes occlude background and sky.
+## Enforces volumetric fog and sky affect so local [FogVolume] nodes occlude background and sky.
 func _ensure_sky_affect_for_local_fog(volume: FogVolume) -> void:
 	if not is_instance_valid(volume) or not volume.is_inside_tree():
 		return
@@ -269,15 +287,19 @@ func _ensure_sky_affect_for_local_fog(volume: FogVolume) -> void:
 	if not env.volumetric_fog_enabled:
 		env.volumetric_fog_enabled = true
 		print("[SmokeManager] Enabled volumetric_fog_enabled for local FogVolume.")
-	if is_zero_approx(env.volumetric_fog_density):
-		if env.volumetric_fog_sky_affect < 1.0:
-			env.volumetric_fog_sky_affect = 1.0
-			print("[SmokeManager] Enforced volumetric_fog_sky_affect = 1.0 for zero-density env.")
-		if env.volumetric_fog_ambient_inject < 1.0:
-			env.volumetric_fog_ambient_inject = 1.0
+	if env.volumetric_fog_sky_affect < 1.0:
+		env.volumetric_fog_sky_affect = 1.0
+		print("[SmokeManager] Enforced volumetric_fog_sky_affect = 1.0 for local FogVolume.")
+	if is_zero_approx(env.volumetric_fog_density) and env.volumetric_fog_ambient_inject < 1.0:
+		env.volumetric_fog_ambient_inject = 1.0
 
 
-## Synchronizes active smoke clouds with [SunshineCloudsDriverGD] effectors.
+## Pushes active volumetric smoke occluder spheres to all [SunshineCloudsDriverGD] drivers.
+func sync_clouds_with_sunshine() -> void:
+	_sync_clouds_with_sunshine()
+
+
+## Synchronizes active smoke clouds and dense fog zones with [SunshineCloudsDriverGD] occluders.
 func _sync_clouds_with_sunshine() -> void:
 	if not is_inside_tree():
 		return
@@ -289,8 +311,45 @@ func _sync_clouds_with_sunshine() -> void:
 		return
 
 	var effector_data: Array[Vector4] = []
+	var sphere_count: int = 0
+
 	for cloud: FogVolume in _grenade_clouds:
-		if is_instance_valid(cloud) and cloud.is_inside_tree() and cloud.visible:
+		if sphere_count >= MAX_SUNSHINE_SMOKE_SPHERES:
+			break
+		if (
+			not is_instance_valid(cloud)
+			or cloud.is_queued_for_deletion()
+			or not cloud.is_inside_tree()
+			or not cloud.visible
+		):
+			continue
+
+		var density_factor: float = 1.0
+		if cloud.has_method(&"get_effective_density_factor"):
+			var raw_factor: Variant = cloud.call(&"get_effective_density_factor")
+			if raw_factor is float:
+				density_factor = clampf(raw_factor, 0.0, 1.0)
+		if density_factor <= 0.001:
+			continue
+
+		var power_vec: Vector4 = Vector4(BASE_SMOKE_OCCLUDER_POWER * density_factor, 0.0, 0.0, 0.0)
+		var pushed_lobes: bool = false
+		if cloud.has_method(&"get_active_lobe_spheres"):
+			var raw_lobes: Variant = cloud.call(&"get_active_lobe_spheres")
+			if raw_lobes is Array:
+				var lobes_arr: Array = raw_lobes
+				for lobe_var: Variant in lobes_arr:
+					if sphere_count >= MAX_SUNSHINE_SMOKE_SPHERES:
+						break
+					if lobe_var is Vector4:
+						var lobe: Vector4 = lobe_var
+						if lobe.w > 0.01:
+							effector_data.append(lobe)
+							effector_data.append(power_vec)
+							sphere_count += 1
+							pushed_lobes = true
+
+		if not pushed_lobes and sphere_count < MAX_SUNSHINE_SMOKE_SPHERES:
 			var pos: Vector3 = cloud.global_position
 			if cloud.has_method(&"get_detonation_origin"):
 				var raw_origin: Variant = cloud.call(&"get_detonation_origin")
@@ -298,12 +357,39 @@ func _sync_clouds_with_sunshine() -> void:
 					pos = raw_origin
 			var raw_radius: Variant = cloud.get(&"max_radius")
 			var max_rad: float = raw_radius if raw_radius is float else 4.0
-			var r: float = max_rad * 1.15
-			effector_data.append(Vector4(pos.x, pos.y, pos.z, r))
-			effector_data.append(Vector4(-4.5, 0.0, 0.0, 0.0))
+			var fallback_r: float = max_rad * 1.15 * maxf(density_factor, 0.05)
+			if fallback_r > 0.01:
+				effector_data.append(Vector4(pos.x, pos.y, pos.z, fallback_r))
+				effector_data.append(power_vec)
+				sphere_count += 1
+
+	for zone: FogVolume in _zones:
+		if sphere_count >= MAX_SUNSHINE_SMOKE_SPHERES:
+			break
+		if (
+			not is_instance_valid(zone)
+			or zone.is_queued_for_deletion()
+			or not zone.is_inside_tree()
+			or not zone.visible
+		):
+			continue
+		var raw_mode: Variant = zone.get(&"fog_mode")
+		var fog_mode_val: int = raw_mode if raw_mode is int else 0
+		var raw_dens: Variant = zone.get(&"base_density")
+		var zone_dens: float = raw_dens if raw_dens is float else 0.0
+		if fog_mode_val == 0 or zone_dens < 1.5:
+			continue
+		var zone_r: float = zone.size.length() * 0.5
+		if zone_r <= 0.01:
+			continue
+		var zone_pos: Vector3 = zone.global_position
+		var zone_power: float = -clampf(zone_dens * 0.6, 0.5, 4.5)
+		effector_data.append(Vector4(zone_pos.x, zone_pos.y, zone_pos.z, zone_r))
+		effector_data.append(Vector4(zone_power, 0.0, 0.0, 0.0))
+		sphere_count += 1
 
 	for driver_node: Node in drivers:
-		var driver: SunshineCloudsDriverGD = driver_node as SunshineCloudsDriverGD
-		if is_instance_valid(driver) and is_instance_valid(driver.clouds_resource):
-			driver.clouds_resource.point_effector_data = effector_data
-			driver.clouds_resource.lights_updated = true
+		if not is_instance_valid(driver_node):
+			continue
+		if driver_node.has_method(&"set_smoke_occluders"):
+			driver_node.call(&"set_smoke_occluders", effector_data)

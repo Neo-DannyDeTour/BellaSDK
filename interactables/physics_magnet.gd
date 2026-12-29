@@ -41,7 +41,7 @@ enum MagnetMode {
 @export var visual_mesh: MeshInstance3D
 
 ## Sprite displayed exclusively within the editor.
-@onready var _editor_icon: Sprite3D = get_node_or_null("%EditorIcon") as Sprite3D
+@onready var _editor_icon: Sprite3D = get_node_or_null("%EditorIcon")
 
 ## Cached active bodies currently inside the magnetic area.
 var _active_bodies: Dictionary[RigidBody3D, bool] = {}

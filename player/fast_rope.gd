@@ -45,6 +45,9 @@ var attach_timer: float = 0.0
 ## Cached active viewport camera instance to avoid frequent queries.
 var _cached_camera: Camera3D = null
 
+## Cached [InputHelper] autoload reference resolved once on ready.
+var _input_helper: Node = null
+
 ## Cached world-space X coordinate locked to during rope climb motion.
 var locked_x: float = 0.0
 
@@ -108,9 +111,9 @@ func _ready() -> void:
 
 	if is_instance_valid(interact_label):
 		interact_label.hide()
-		var input_helper: Node = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
-		if is_instance_valid(input_helper) and input_helper.has_method(&"get_action_key_label"):
-			interact_key_name = str(input_helper.call(&"get_action_key_label", &"interact", "E"))
+		_input_helper = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
+		if is_instance_valid(_input_helper) and _input_helper.has_method(&"get_action_key_label"):
+			interact_key_name = str(_input_helper.call(&"get_action_key_label", &"interact", "E"))
 		else:
 			interact_key_name = "E"
 

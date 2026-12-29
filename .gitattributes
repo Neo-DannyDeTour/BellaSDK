@@ -12,6 +12,8 @@ prefabs/materials/textures/*.png -filter -diff -merge -text
 *.jpg filter=lfs diff=lfs merge=lfs -text
 *.jpeg filter=lfs diff=lfs merge=lfs -text
 *.webp filter=lfs diff=lfs merge=lfs -text
+# Documentation screenshots must be readable as raw WebP without Git LFS (PR CI & Pages).
+docs/images/*.webp -filter -diff -merge -text
 
 # Audio
 *.wav filter=lfs diff=lfs merge=lfs -text

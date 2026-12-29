@@ -15,7 +15,7 @@ BellaSDK/
 ├── assets/          # Tracked static art, animations, audio, fonts, materials, mocap, VFX, UI icons
 ├── build/           # Tracked export target directories (`.gitkeep` placeholders; export binaries gitignored)
 ├── core/            # Engine architecture, autoloads, singletons, asset resolver, pools, utilities
-├── docs/            # Creator guides (`docs/guides/`), architecture guides, CI reference, roadmaps, and specs
+├── docs/            # Creator guides (`docs/guides/`), screenshots (`docs/images/`), architecture guides, CI reference, roadmaps, and specs
 ├── enemies/         # AI characters, drones, turrets, and combatants
 ├── environment/     # World geometry, weather, soundscapes, signs, lighting, dynamic_ocean/
 ├── interactables/   # Doors, buttons, cables, sockets, valves, ragdolls, pickups

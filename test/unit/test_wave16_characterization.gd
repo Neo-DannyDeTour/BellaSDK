@@ -8,6 +8,14 @@ const LENS_DIRT_SHADER: Shader = preload("res://shaders/lens_dirt_billboard.gdsh
 const ZIPLINE_SCENE: PackedScene = preload("res://player/zipline.tscn")
 
 
+## Frees test children before waiting a frame so deferred HighlightComponent cleanup completes.
+func after_each() -> void:
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
+
+
 ## Verifies [BreakableRope3D] constants, exports, signal, and damage cutting behavior.
 func test_breakable_rope_contracts() -> void:
 	assert_eq(BreakableRope3D.INTERACTIVE_LAYER_MASK, 1 << 2)
