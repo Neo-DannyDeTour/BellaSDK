@@ -151,10 +151,13 @@ static func weld_spatial_vertex(
 
 ## Removes unreferenced vertices and remaps all face indices into a compact vertex array.
 ## When [param drop_degenerate] is true, remapped faces with fewer than 3 indices are omitted.
+## Optional [param soft_edges] are remapped, canonicalized, deduplicated, and filtered to valid
+## edges present in the remapped faces.
 static func prune_unused_vertices(
 	verts: PackedVector3Array,
 	faces: Array[Dictionary],
 	drop_degenerate: bool = true,
+	soft_edges: Array[Vector2i] = [],
 ) -> Dictionary:
 	var used: Array[bool] = []
 	used.resize(verts.size())
@@ -183,11 +186,39 @@ static func prune_unused_vertices(
 		if not drop_degenerate or new_idx.size() >= 3:
 			remapped_faces.append(clone_face_with_indices(f_dict, new_idx))
 
-	return {"vertices": compacted, "faces": remapped_faces}
+	var remapped_soft_edges: Array[Vector2i] = []
+	if not soft_edges.is_empty():
+		var valid_edges: Dictionary[Vector2i, bool] = collect_face_edge_set(
+			remapped_faces, compacted.size()
+		)
+		var seen_soft: Dictionary[Vector2i, bool] = {}
+		for raw_edge: Vector2i in soft_edges:
+			if (
+				raw_edge.x < 0
+				or raw_edge.x >= remap.size()
+				or raw_edge.y < 0
+				or raw_edge.y >= remap.size()
+			):
+				continue
+			var na: int = remap[raw_edge.x]
+			var nb: int = remap[raw_edge.y]
+			if na < 0 or nb < 0 or na == nb:
+				continue
+			var canon: Vector2i = Vector2i(mini(na, nb), maxi(na, nb))
+			if valid_edges.has(canon) and not seen_soft.has(canon):
+				seen_soft[canon] = true
+				remapped_soft_edges.append(canon)
+
+	return {
+		"vertices": compacted,
+		"faces": remapped_faces,
+		"remap": remap,
+		"soft_edges": remapped_soft_edges,
+	}
 
 
-## Computes Godot CW-winding outward polygon normal via Newell's method.
-static func compute_polygon_normal(poly: PackedVector3Array) -> Vector3:
+## Computes unnormalized area-weighted CW outward polygon normal (magnitude = 2 * area).
+static func compute_polygon_area_weighted_normal(poly: PackedVector3Array) -> Vector3:
 	var n: Vector3 = Vector3.ZERO
 	var count: int = poly.size()
 	if count < 3:
@@ -198,6 +229,12 @@ static func compute_polygon_normal(poly: PackedVector3Array) -> Vector3:
 		n.x += (nxt.y - curr.y) * (curr.z + nxt.z)
 		n.y += (nxt.z - curr.z) * (curr.x + nxt.x)
 		n.z += (nxt.x - curr.x) * (curr.y + nxt.y)
+	return n
+
+
+## Computes Godot CW-winding outward polygon normal via Newell's method.
+static func compute_polygon_normal(poly: PackedVector3Array) -> Vector3:
+	var n: Vector3 = compute_polygon_area_weighted_normal(poly)
 	var len_sq: float = n.length_squared()
 	if len_sq < 1e-12:
 		return Vector3.ZERO
@@ -292,3 +329,63 @@ static func get_face_indices(f_dict: Dictionary) -> PackedInt32Array:
 	if raw is PackedInt32Array:
 		return raw
 	return PackedInt32Array()
+
+
+## Returns canonical sorted undirected edge (mini(a, b), maxi(a, b)), or (-1, -1) if invalid.
+static func canonical_edge(edge: Vector2i) -> Vector2i:
+	if edge.x < 0 or edge.y < 0 or edge.x == edge.y:
+		return Vector2i(-1, -1)
+	return Vector2i(mini(edge.x, edge.y), maxi(edge.x, edge.y))
+
+
+## Converts an untyped Variant edge list into canonicalized, deduplicated Array[Vector2i].
+static func to_typed_edges(raw_list: Variant) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var seen: Dictionary[Vector2i, bool] = {}
+	if raw_list is Array:
+		for item: Variant in raw_list as Array:
+			if item is Vector2i:
+				var canon: Vector2i = canonical_edge(item as Vector2i)
+				if canon.x >= 0 and not seen.has(canon):
+					seen[canon] = true
+					out.append(canon)
+	return out
+
+
+## Collects the set of all canonical undirected edges referenced by [param faces].
+static func collect_face_edge_set(
+	faces: Array[Dictionary],
+	vert_count: int,
+) -> Dictionary[Vector2i, bool]:
+	var edge_set: Dictionary[Vector2i, bool] = {}
+	for f_dict: Dictionary in faces:
+		var loop: PackedInt32Array = get_face_indices(f_dict)
+		var count: int = loop.size()
+		if count < 2:
+			continue
+		for i: int in range(count):
+			var a: int = loop[i]
+			var b: int = loop[(i + 1) % count]
+			if a < 0 or a >= vert_count or b < 0 or b >= vert_count or a == b:
+				continue
+			edge_set[Vector2i(mini(a, b), maxi(a, b))] = true
+	return edge_set
+
+
+## Filters [param raw_edges] to canonical, deduplicated edges that exist in [param faces].
+static func sanitize_edges_for_faces(
+	raw_edges: Array[Vector2i],
+	faces: Array[Dictionary],
+	vert_count: int,
+) -> Array[Vector2i]:
+	if raw_edges.is_empty() or vert_count <= 0 or faces.is_empty():
+		return []
+	var valid_edges: Dictionary[Vector2i, bool] = collect_face_edge_set(faces, vert_count)
+	var out: Array[Vector2i] = []
+	var seen: Dictionary[Vector2i, bool] = {}
+	for raw_e: Vector2i in raw_edges:
+		var canon: Vector2i = canonical_edge(raw_e)
+		if canon.x >= 0 and valid_edges.has(canon) and not seen.has(canon):
+			seen[canon] = true
+			out.append(canon)
+	return out

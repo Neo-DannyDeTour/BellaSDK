@@ -24,6 +24,7 @@ const ACTION_ORDER: Array[StringName] = [
 	&"connect_or_loop_cut",
 	&"bridge_edges",
 	&"flip_normals",
+	&"toggle_edge_normals",
 	&"quick_thicken",
 	&"repeat_last_action",
 	&"select_edge_ring",
@@ -296,6 +297,14 @@ func reset_defaults() -> void:
 		{
 			"label": "Flip Normals",
 			"keycode": int(KEY_F),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"toggle_edge_normals":
+		{
+			"label": "Soft / Hard Edge Normals",
+			"keycode": int(KEY_J),
 			"ctrl": false,
 			"shift": false,
 			"alt": false,

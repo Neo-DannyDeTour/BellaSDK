@@ -63,6 +63,7 @@ static func save_brush_as_prefab(
 		for f_dict: Dictionary in src.faces:
 			cloned_faces.append(f_dict.duplicate(true))
 		export_brush.faces = cloned_faces
+		export_brush.soft_edges = src.soft_edges.duplicate()
 		export_brush.brush_material = src.brush_material
 	else:
 		return {"ok": false, "error": "Expected MolotokBrush.", "path": ""}
