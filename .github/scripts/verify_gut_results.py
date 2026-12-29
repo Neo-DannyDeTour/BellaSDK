@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import pathlib
 import re
 import sys
 import xml.etree.ElementTree as ET
+from typing import Sequence
 
 
 def _failure_summary(case: ET.Element) -> str:
@@ -50,15 +52,33 @@ def count_log_orphans(log_path: pathlib.Path) -> tuple[int, list[str]]:
     return total, offenders
 
 
+def load_gutconfig_dirs(gutconfig_path: pathlib.Path) -> list[pathlib.Path]:
+    """Read configured test directories from a GUT JSON config file."""
+    if not gutconfig_path.is_file():
+        return []
+    data = json.loads(gutconfig_path.read_text(encoding="utf-8"))
+    raw_dirs = data.get("dirs") or data.get("configured_dirs") or []
+    result: list[pathlib.Path] = []
+    seen: set[str] = set()
+    for raw in raw_dirs:
+        if not isinstance(raw, str):
+            continue
+        rel = raw.strip().removeprefix("res://").strip("/")
+        if rel and rel not in seen:
+            seen.add(rel)
+            result.append(pathlib.Path(rel))
+    return result
+
+
 def verify_results(
     xml_path: pathlib.Path,
-    test_dir: pathlib.Path,
+    test_dirs: pathlib.Path | Sequence[pathlib.Path],
     root: pathlib.Path,
     *,
     log_path: pathlib.Path | None = None,
     max_orphans: int | None = None,
 ) -> list[str]:
-    """Validate JUnit XML output against expected test scripts under ``test_dir``."""
+    """Validate JUnit XML output against expected test scripts under ``test_dirs``."""
     errors: list[str] = []
 
     if not xml_path.is_file():
@@ -109,18 +129,25 @@ def verify_results(
             + ", ".join(skipped_cases[:20])
         )
 
-    resolved_root = root.resolve()
-    resolved_test_dir = (resolved_root / test_dir).resolve()
-    expected_scripts = sorted(
-        str(p.relative_to(resolved_root).as_posix())
-        for p in resolved_test_dir.rglob("test_*.gd")
+    dir_list: list[pathlib.Path] = (
+        [test_dirs] if isinstance(test_dirs, pathlib.Path) else list(test_dirs)
     )
-    unloaded = [s for s in expected_scripts if s not in loaded_suites]
-    if unloaded:
-        errors.append(
-            f"{len(unloaded)} test script(s) under {test_dir.as_posix()} failed to load: "
-            + ", ".join(unloaded)
+    resolved_root = root.resolve()
+    for test_dir in dir_list:
+        resolved_test_dir = (resolved_root / test_dir).resolve()
+        if not resolved_test_dir.is_dir():
+            errors.append(f"Configured test directory not found: {test_dir.as_posix()}")
+            continue
+        expected_scripts = sorted(
+            str(p.relative_to(resolved_root).as_posix())
+            for p in resolved_test_dir.rglob("test_*.gd")
         )
+        unloaded = [s for s in expected_scripts if s not in loaded_suites]
+        if unloaded:
+            errors.append(
+                f"{len(unloaded)} test script(s) under {test_dir.as_posix()} failed to load: "
+                + ", ".join(unloaded)
+            )
 
     if max_orphans is not None:
         if log_path is None or not log_path.is_file():
@@ -152,9 +179,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--test-dir",
+        action="append",
         type=pathlib.Path,
-        default=pathlib.Path("test/unit"),
-        help="Relative directory of expected test_*.gd scripts.",
+        default=None,
+        help="Relative directory of expected test_*.gd scripts (repeatable; defaults to .gutconfig.json dirs).",
+    )
+    parser.add_argument(
+        "--gutconfig",
+        type=pathlib.Path,
+        default=pathlib.Path(".gutconfig.json"),
+        help="Path to GUT config JSON used when --test-dir is omitted.",
     )
     parser.add_argument(
         "--root",
@@ -176,9 +210,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    test_dirs: list[pathlib.Path]
+    if args.test_dir:
+        test_dirs = list(args.test_dir)
+    else:
+        gutconfig_path = (
+            args.gutconfig if args.gutconfig.is_absolute() else (args.root / args.gutconfig)
+        )
+        test_dirs = load_gutconfig_dirs(gutconfig_path) or [pathlib.Path("test/unit")]
+
     errors = verify_results(
         args.xml,
-        args.test_dir,
+        test_dirs,
         args.root,
         log_path=args.log,
         max_orphans=args.max_orphans,

@@ -3,10 +3,12 @@
   "compact_mode": false,
   "configured_dirs": [
     "res://test/unit",
+    "res://test/integration",
     "res://test/asset_integration"
   ],
   "dirs": [
     "res://test/unit",
+    "res://test/integration",
     "res://test/asset_integration"
   ],
   "disable_colors": false,
