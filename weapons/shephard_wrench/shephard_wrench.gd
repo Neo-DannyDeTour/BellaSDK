@@ -512,24 +512,23 @@ func _trace_melee_sphere_fallback(
 func _apply_melee_damage(
 	collider: Object, damage: int, hit_pos: Vector3, direction: Vector3
 ) -> bool:
-	var target: Object = collider
-	if (
-		not target.has_method(&"take_damage")
-		and not target.has_method(&"apply_damage")
-		and target is Node
-	):
-		var parent_node: Node = (target as Node).get_parent()
-		if is_instance_valid(parent_node):
-			target = parent_node
+	if not is_instance_valid(collider):
+		return false
+	CombatUtils.apply_damage(collider, damage, hit_pos, direction)
+	return _is_enemy_collider(collider)
 
-	if target.has_method(&"take_damage"):
-		target.call(&"take_damage", damage, hit_pos, direction)
-	elif target.has_method(&"apply_damage"):
-		target.call(&"apply_damage", float(damage))
 
-	if target is CollisionObject3D:
-		var col_obj: CollisionObject3D = target as CollisionObject3D
-		return (col_obj.collision_layer & CollisionLayers.MASK_ENEMIES) != 0
+## Returns true if [param collider] or its parent belongs to the enemy collision layer.
+func _is_enemy_collider(collider: Object) -> bool:
+	if collider is CollisionObject3D:
+		var col_obj: CollisionObject3D = collider as CollisionObject3D
+		if (col_obj.collision_layer & CollisionLayers.MASK_ENEMIES) != 0:
+			return true
+	if collider is Node:
+		var parent_node: Node = (collider as Node).get_parent()
+		if parent_node is CollisionObject3D:
+			var parent_col: CollisionObject3D = parent_node as CollisionObject3D
+			return (parent_col.collision_layer & CollisionLayers.MASK_ENEMIES) != 0
 	return false
 
 

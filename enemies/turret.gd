@@ -313,31 +313,9 @@ func _set_target(new_target: Node3D) -> void:
 	target_health_comp = _resolve_health_component(target)
 
 
-## Resolves [HealthComponent] on target via property, metadata, or [NodeQuery].
+## Resolves [HealthComponent] on target via [method HealthComponent.resolve_from].
 static func _resolve_health_component(node: Node) -> HealthComponent:
-	if not is_instance_valid(node):
-		return null
-
-	if "health_component" in node:
-		var comp_prop: Variant = node.get(&"health_component")
-		if comp_prop is HealthComponent:
-			return comp_prop as HealthComponent
-
-	if node.has_meta(&"health_component"):
-		var meta_prop: Variant = node.get_meta(&"health_component")
-		if meta_prop is HealthComponent:
-			return meta_prop as HealthComponent
-
-	var found: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
-	if found is HealthComponent:
-		return found as HealthComponent
-
-	for child: Node in node.get_children():
-		var nested: HealthComponent = _resolve_health_component(child)
-		if nested != null:
-			return nested
-
-	return null
+	return HealthComponent.resolve_from(node)
 
 
 ## Validates that target is alive, visible, and processing.
@@ -368,16 +346,15 @@ func _get_actual_aim_offset() -> Vector3:
 	return aim_offset
 
 
-## Interpolates head rotation toward target using quaternion slerp.
+## Interpolates head rotation toward target using guarded quaternion slerp.
 func _aim_at_target(delta: float) -> void:
+	if not is_instance_valid(target) or not is_instance_valid(head):
+		return
 	var target_pos: Vector3 = target.global_position + _get_actual_aim_offset()
 	var cur_tr: Transform3D = head.global_transform
-	var target_tr: Transform3D = cur_tr.looking_at(target_pos, Vector3.UP, true)
-
-	var cur_q: Quaternion = cur_tr.basis.get_rotation_quaternion()
-	var tgt_q: Quaternion = target_tr.basis.get_rotation_quaternion()
-
-	head.global_transform.basis = Basis(cur_q.slerp(tgt_q, turn_speed * delta))
+	head.global_transform.basis = MathUtils.rotate_basis_toward(
+		cur_tr.basis, cur_tr.origin, target_pos, turn_speed * delta, Vector3.UP, true
+	)
 
 
 ## Performs space state raycast and volumetric smoke check to confirm clear line of sight.
