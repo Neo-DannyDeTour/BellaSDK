@@ -842,15 +842,8 @@ static func _populate_environment(env: Environment, config: Dictionary, is_previ
 
 ## Returns true when the global [SmokeManager] autoload reports active volumetric smoke.
 static func _has_active_volumetric_smoke() -> bool:
-	var main_loop: MainLoop = Engine.get_main_loop()
-	if not (main_loop is SceneTree):
-		return false
-	var tree: SceneTree = main_loop as SceneTree
-	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
-		return false
-	var smoke_mgr: Node = tree.root.get_node_or_null("SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"has_active_volumetric_smoke"):
-		return bool(smoke_mgr.call(&"has_active_volumetric_smoke"))
+	if is_instance_valid(SmokeManager):
+		return SmokeManager.has_active_volumetric_smoke()
 	return false
 
 
