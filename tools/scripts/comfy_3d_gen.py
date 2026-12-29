@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMFY_DIR = Path(os.environ.get("COMFYUI_DIR", str(Path.home() / "Documents" / "ComfyUI")))
@@ -29,15 +29,15 @@ WORKFLOW_DIR = REPO_ROOT / "tools" / "comfyui" / "workflows"
 BLENDER_POST_SCRIPT = REPO_ROOT / "tools" / "blender" / "postprocess_trellis.py"
 
 
-def _find_blender() -> Optional[str]:
+def _find_blender() -> str | None:
     for cand in ("/snap/bin/blender", "/usr/bin/blender", "/usr/local/bin/blender"):
         if Path(cand).is_file() and os.access(cand, os.X_OK):
             return cand
     return shutil.which("blender")
 
 
-def _http_json(url: str, data: Optional[bytes] = None, content_type: Optional[str] = None) -> Any:
-    headers: Dict[str, str] = {"User-Agent": "BellaSDK-Comfy3D/1.0"}
+def _http_json(url: str, data: bytes | None = None, content_type: str | None = None) -> Any:
+    headers: dict[str, str] = {"User-Agent": "BellaSDK-Comfy3D/1.0"}
     if content_type:
         headers["Content-Type"] = content_type
     req = urllib.request.Request(url, data=data, headers=headers)
@@ -53,7 +53,7 @@ def _server_ready(base_url: str) -> bool:
         return False
 
 
-def _ensure_comfy_server(host: str, port: int, vram_mode: str) -> Optional[subprocess.Popen[bytes]]:
+def _ensure_comfy_server(host: str, port: int, vram_mode: str) -> subprocess.Popen[bytes] | None:
     base_url = f"http://{host}:{port}"
     if _server_ready(base_url):
         print(f"[Comfy3D] Connected to running ComfyUI at {base_url}")
@@ -122,7 +122,7 @@ def _upload_image(base_url: str, image_path: Path) -> str:
     return str(resp["name"])
 
 
-def _queue_and_wait(base_url: str, prompt: Dict[str, Any], timeout_s: float = 900.0) -> Dict[str, Any]:
+def _queue_and_wait(base_url: str, prompt: dict[str, Any], timeout_s: float = 900.0) -> dict[str, Any]:
     client_id = uuid.uuid4().hex
     payload = json.dumps({"prompt": prompt, "client_id": client_id}).encode("utf-8")
     resp = _http_json(f"{base_url}/prompt", data=payload, content_type="application/json")
@@ -143,7 +143,7 @@ def _queue_and_wait(base_url: str, prompt: Dict[str, Any], timeout_s: float = 90
     raise RuntimeError(f"Timed out after {timeout_s}s waiting for ComfyUI prompt {prompt_id}")
 
 
-def _extract_glb_path(history_entry: Dict[str, Any]) -> Path:
+def _extract_glb_path(history_entry: dict[str, Any]) -> Path:
     outputs = history_entry.get("outputs", {})
     for node_out in outputs.values():
         for key in ("glb_path", "text", "string"):
@@ -163,7 +163,7 @@ def _extract_glb_path(history_entry: Dict[str, Any]) -> Path:
     raise RuntimeError("Could not locate exported GLB in ComfyUI output directory.")
 
 
-def _extract_remote_glb_spec(history_entry: Dict[str, Any]) -> Tuple[str, str, str]:
+def _extract_remote_glb_spec(history_entry: dict[str, Any]) -> tuple[str, str, str]:
     """Return (filename, subfolder, file_type) for a remote ComfyUI /view download."""
     outputs = history_entry.get("outputs", {})
     for node_out in outputs.values():
@@ -198,12 +198,12 @@ def _extract_remote_glb_spec(history_entry: Dict[str, Any]) -> Tuple[str, str, s
     )
 
 
-def _probe_remote_glb_spec(base_url: str, slug: str, max_index: int = 200) -> Tuple[str, str, str]:
+def _probe_remote_glb_spec(base_url: str, slug: str, max_index: int = 200) -> tuple[str, str, str]:
     """Fallback when Hy3DExportMesh reports no UI outputs: probe `3D/<slug>_NNNNN_.glb` via /view.
 
     Returns the highest existing counter (newest export for this slug).
     """
-    last_hit: Optional[str] = None
+    last_hit: str | None = None
     for idx in range(1, max_index + 1):
         fname = f"{slug}_{idx:05d}_.glb"
         qs = urllib.parse.urlencode({"filename": fname, "subfolder": "3D", "type": "output"})
@@ -271,7 +271,7 @@ def main() -> int:
     wf_path = WORKFLOW_DIR / (
         "hunyuan3d_multiview_api.json" if multiview else "hunyuan3d_singleview_api.json"
     )
-    workflow: Dict[str, Any] = json.loads(wf_path.read_text(encoding="utf-8"))
+    workflow: dict[str, Any] = json.loads(wf_path.read_text(encoding="utf-8"))
 
     target_dir = args.output_dir or (REPO_ROOT / "assets" / "models" / args.slug)
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -279,7 +279,7 @@ def main() -> int:
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
     is_remote = bool(args.url)
-    proc: Optional[subprocess.Popen[bytes]] = None
+    proc: subprocess.Popen[bytes] | None = None
     try:
         if is_remote:
             base_url = str(args.url).rstrip("/")

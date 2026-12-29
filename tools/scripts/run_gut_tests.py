@@ -16,7 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
 
 DEFAULT_GUT_REPO_URL = "https://github.com/bitwes/Gut.git"
 GUT_VERSION_FILENAME = ".gut-version"

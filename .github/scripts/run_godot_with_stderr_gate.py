@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 import sys
-from typing import Sequence
+from collections.abc import Sequence
 
 # Matches Godot engine and GDScript error prefixes on stderr.
 ERROR_LINE_PATTERN = re.compile(r"^\s*(?:ERROR:|SCRIPT ERROR:)")

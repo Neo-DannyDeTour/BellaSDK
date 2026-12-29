@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import sys
-from typing import Sequence
+from collections.abc import Sequence
 
 ONBOARDING_DOCS = (
     "README.md",

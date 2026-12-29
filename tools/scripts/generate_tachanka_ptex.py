@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 
-def _grad(stops: List[Tuple[float, float, float, float]]) -> Dict[str, Any]:
+def _grad(stops: list[tuple[float, float, float, float]]) -> dict[str, Any]:
     return {
         "interpolation": 1,
         "points": [
@@ -19,17 +19,17 @@ def _grad(stops: List[Tuple[float, float, float, float]]) -> Dict[str, Any]:
     }
 
 
-def _grey_grad(v0: float, v1: float) -> Dict[str, Any]:
+def _grey_grad(v0: float, v1: float) -> dict[str, Any]:
     return _grad([(0.0, v0, v0, v0), (1.0, v1, v1, v1)])
 
 
 def _node(
     name: str,
     ntype: str,
-    pos: Tuple[float, float],
-    params: Dict[str, Any],
+    pos: tuple[float, float],
+    params: dict[str, Any],
     seed: int = 1,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return {
         "name": name,
         "node_position": {"x": pos[0], "y": pos[1]},
@@ -45,7 +45,7 @@ def _material_node(
     normal: float = 1.0,
     ao: float = 1.0,
     depth_scale: float = 0.04,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return {
         "name": "Material",
         "node_position": {"x": 960, "y": 0},
@@ -66,11 +66,11 @@ def _material_node(
     }
 
 
-def _conn(src: str, sport: int, dst: str, dport: int) -> Dict[str, Any]:
+def _conn(src: str, sport: int, dst: str, dport: int) -> dict[str, Any]:
     return {"from": src, "from_port": sport, "to": dst, "to_port": dport}
 
 
-def _wrap_graph(name: str, nodes: List[Dict[str, Any]], conns: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _wrap_graph(name: str, nodes: list[dict[str, Any]], conns: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "connections": conns,
         "label": "Graph",
@@ -84,7 +84,7 @@ def _wrap_graph(name: str, nodes: List[Dict[str, Any]], conns: List[Dict[str, An
     }
 
 
-def build_tachanka_wood() -> Dict[str, Any]:
+def build_tachanka_wood() -> dict[str, Any]:
     """Weathered oak wood: straight fine fibers + gentle knots + matte roughness breakup."""
     nodes = [
         _material_node(metallic=1.0, roughness=1.0, normal=1.0, ao=1.0, depth_scale=0.03),
@@ -162,7 +162,7 @@ def build_tachanka_wood() -> Dict[str, Any]:
     return _wrap_graph("tachanka_wood", nodes, conns)
 
 
-def build_tachanka_gunmetal() -> Dict[str, Any]:
+def build_tachanka_gunmetal() -> dict[str, Any]:
     """Soviet dark olive-charcoal painted cast steel with subtle micro wear."""
     nodes = [
         _material_node(metallic=1.0, roughness=1.0, normal=1.0, ao=1.0, depth_scale=0.025),
@@ -249,7 +249,7 @@ def build_tachanka_gunmetal() -> Dict[str, Any]:
     return _wrap_graph("tachanka_gunmetal", nodes, conns)
 
 
-def build_tachanka_steel() -> Dict[str, Any]:
+def build_tachanka_steel() -> dict[str, Any]:
     """Forged dark iron / scuffed bare steel for wheel bands, axle, springs, brackets."""
     nodes = [
         _material_node(metallic=1.0, roughness=1.0, normal=1.0, ao=1.0, depth_scale=0.025),
@@ -307,7 +307,7 @@ def build_tachanka_steel() -> Dict[str, Any]:
     return _wrap_graph("tachanka_steel", nodes, conns)
 
 
-def build_tachanka_brass() -> Dict[str, Any]:
+def build_tachanka_brass() -> dict[str, Any]:
     """Tarnished military brass for cartridge cases, water cap, and crank."""
     nodes = [
         _material_node(metallic=1.0, roughness=1.0, normal=1.0, ao=1.0, depth_scale=0.02),

@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMFY_DIR = Path(os.environ.get("COMFYUI_DIR", str(Path.home() / "Documents" / "ComfyUI")))
@@ -31,8 +31,8 @@ WORKFLOW_PATH = REPO_ROOT / "tools" / "comfyui" / "workflows" / "pbr_soft_metal_
 PROCESS_PBR = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
 
 
-def _http_json(url: str, data: Optional[bytes] = None, content_type: Optional[str] = None) -> Any:
-    headers: Dict[str, str] = {}
+def _http_json(url: str, data: bytes | None = None, content_type: str | None = None) -> Any:
+    headers: dict[str, str] = {}
     if content_type:
         headers["Content-Type"] = content_type
     req = urllib.request.Request(url, data=data, headers=headers)
@@ -48,7 +48,7 @@ def _server_ready(base_url: str) -> bool:
         return False
 
 
-def _ensure_comfy_server(host: str, port: int, vram_mode: str) -> Optional[subprocess.Popen[bytes]]:
+def _ensure_comfy_server(host: str, port: int, vram_mode: str) -> subprocess.Popen[bytes] | None:
     base_url = f"http://{host}:{port}"
     if _server_ready(base_url):
         print(f"[ComfyPBR] Connected to running ComfyUI at {base_url}")
@@ -80,7 +80,7 @@ def _ensure_comfy_server(host: str, port: int, vram_mode: str) -> Optional[subpr
     raise RuntimeError("Timed out waiting for ComfyUI server to boot.")
 
 
-def _find_checkpoint(requested: Optional[str]) -> str:
+def _find_checkpoint(requested: str | None) -> str:
     ckpt_dir = COMFY_DIR / "models" / "checkpoints"
     available = sorted(
         p.name for p in ckpt_dir.glob("*") if p.suffix in {".safetensors", ".ckpt"} and p.stat().st_size > 1_000_000
@@ -100,7 +100,7 @@ def _find_checkpoint(requested: Optional[str]) -> str:
     return available[0]
 
 
-def _queue_and_download(base_url: str, workflow: Dict[str, Any], out_png: Path, timeout_s: float) -> Path:
+def _queue_and_download(base_url: str, workflow: dict[str, Any], out_png: Path, timeout_s: float) -> Path:
     client_id = uuid.uuid4().hex
     payload = json.dumps({"prompt": workflow, "client_id": client_id}).encode("utf-8")
     res = _http_json(f"{base_url}/prompt", data=payload, content_type="application/json")

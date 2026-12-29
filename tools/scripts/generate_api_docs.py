@@ -28,7 +28,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
-from typing import Iterable
+from collections.abc import Iterable
 
 
 GODOT_DOCS_BASE_URL = "https://docs.godotengine.org/en/stable/classes"
