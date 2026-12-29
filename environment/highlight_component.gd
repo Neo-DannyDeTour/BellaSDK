@@ -162,7 +162,7 @@ func _exit_tree() -> void:
 			visibility_notifier = null
 			_owns_screen_notifier = false
 			if owned_notifier.get_parent() == null:
-				owned_notifier.free.call_deferred()
+				owned_notifier.free()
 			else:
 				owned_notifier.queue_free()
 
