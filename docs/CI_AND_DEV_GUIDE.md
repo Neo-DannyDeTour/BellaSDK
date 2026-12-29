@@ -73,15 +73,15 @@ Do not weaken `.gdformatrc` / `.gdlintrc` or remove `exclude: ^addons/`.
 ## 3. Headless GUT Unit Tests (`code-quality.yml` -> `unit-tests`)
 
 ```bash
-# Full portable unit suite (bootstraps GUT, creates stubs, imports, runs test/unit/)
+# Full portable unit & integration suite (bootstraps GUT, creates stubs, imports, runs test/unit/ and test/integration/ via .gutconfig.json)
 python3 tools/scripts/run_gut_tests.py
 
 # Single test file / method
 python3 tools/scripts/run_gut_tests.py --select test_foo --skip-import
 python3 tools/scripts/run_gut_tests.py --select test_foo --unit-test-name <test_method>
 
-# Verify XML results (zero failures, pending, or unloaded scripts)
-python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit
+# Verify XML results (zero failures, pending, or unloaded scripts across all .gutconfig.json dirs)
+python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --gutconfig .gutconfig.json
 
 # Bootstrap GUT only (fresh-clone-boot-check)
 python3 tools/scripts/run_gut_tests.py --bootstrap-only
