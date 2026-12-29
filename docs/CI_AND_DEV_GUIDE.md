@@ -37,7 +37,7 @@ cd tools/video2mocap
 pip install -c constraints-ci.txt -e ".[dev,video]"
 ruff check .
 ruff format --check .
-pytest
+pytest -W error::ResourceWarning --cov=video2mocap --cov-report=term-missing --cov-fail-under=75
 ```
 
 Keep `ruff` in parity across `requirements-lint.txt`, `.pre-commit-config.yaml`, and `tools/video2mocap/constraints-ci.txt`.
@@ -50,22 +50,40 @@ pre-commit run --all-files
 pre-commit run check-yaml --all-files
 ```
 
-Full lint & format script:
+`.pre-commit-config.yaml` registers all 15 static guardrail scripts alongside `gdformat`, `gdlint`, `no-tracked-ignored-files`, `ruff`, and `gitleaks`.
+
+Unified lint, guardrail & script test runner (single source of truth shared with `code-quality.yml` -> `lint-and-format`):
 
 ```bash
+# Full CI parity (23 checks + gdtoolkit/ruff version & pin parity)
+python3 tools/scripts/format_and_lint.py
+# Equivalent Unix wrapper:
 ./tools/scripts/format_and_lint.sh
+
+# Fast local lint-only iteration (skips the 4 Python unit test suites)
+python3 tools/scripts/format_and_lint.py --skip-tests
 ```
 
-Individual commands:
+What the unified runner executes:
+- **Tool & pin parity**: installed `gdformat`/`gdlint`/`ruff` versions vs `requirements-lint.txt`, plus pin parity across `.pre-commit-config.yaml` and `tools/video2mocap/constraints-ci.txt`.
+- **Repository hygiene**: `git ls-files -ci --exclude-standard` (no tracked ignored files).
+- **Core linters**: `gdformat --check .`, `gdlint .`, `ruff check --select E4,E7,E9,F .github/scripts tools/scripts test`.
+- **15 Python static guardrails**:
+  - Version & docs: `check_godot_version_sync.py`, `check_docs_drift.py`, `check_onboarding_docs.py`
+  - GDScript & shader safety: `check_typed_call_deferred.py`, `check_screen_texture_mipmaps.py`, `check_typed_signals.py`, `check_deprecated_image_create.py`
+  - Autoload guards: `check_autoload_method_guards.py`, `check_autoload_signal_guards.py`, `check_dynamic_autoload_lookups.py`
+  - Translations: `check_translation_keys.py`, `check_ui_translations.py`
+  - CI, portability & ruleset: `check_pinned_actions.py`, `check_tools_portability.py`, `verify_branch_ruleset.py`
+- **4 Python unit test suites** (skipped with `--skip-tests`):
+  - `python3 -m unittest discover -s tools/scripts/tests -p "test_check_dynamic_autoload_lookups.py" -v`
+  - `python3 -m unittest discover -s tools/scripts/tests -p "test_check_ui_translations.py" -v`
+  - `python3 -m unittest discover -s tools/scripts/tests -p "test_check_typed_call_deferred.py" -v`
+  - `python3 -m unittest discover -s test -p "test_*.py" -v`
+
+Auto-format GDScript locally (mutating):
 
 ```bash
-gdformat --check .
 gdformat .
-gdlint .
-python3 tools/scripts/check_typed_call_deferred.py
-python3 tools/scripts/check_pinned_actions.py
-ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
-python3 -m unittest discover -s test -p "test_*.py" -v
 ```
 
 Do not weaken `.gdformatrc` / `.gdlintrc` or remove `exclude: ^addons/`.

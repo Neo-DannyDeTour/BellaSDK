@@ -1,8 +1,8 @@
 ## [ValidateAllScripts] loads every non-addon GDScript to catch parse and strict-typing errors.
 ##
 ## Headless CI validator executing [method ResourceLoader.load] on every `.gd` file outside
-## `addons/`, `.godot/`, `.venv/`, and hidden directories. Exits with code 1 if any script fails
-## to load or cannot be instantiated (compile error under project.godot strict typing rules).
+## `addons/`, `test/`, `.godot/`, `.venv/`, and hidden directories. Exits with code 1 if any script
+## fails to load or cannot be instantiated (compile error under project.godot strict typing rules).
 class_name ValidateAllScripts
 extends SceneTree
 
@@ -13,6 +13,8 @@ const MAX_SEARCH_DEPTH: int = 32
 const SCAN_ROOT_PATH: String = "res://"
 
 ## Directory names excluded from the project script scan.
+## `test` is excluded because GUT test suites require `addons/gut` (validated by the GUT CI job)
+## and `test/asset_integration` references gitignored external asset scripts.
 const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
@@ -20,6 +22,7 @@ const EXCLUDED_DIRS: Array[String] = [
 	"build",
 	"demo",
 	"humanizer",
+	"test",
 	"venv",
 ]
 

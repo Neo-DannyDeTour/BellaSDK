@@ -4,10 +4,10 @@ Engine pin: **Godot 4.8** (`.godot-version` + `.godot-checksums` -> `.github/act
 Full CI, release, ruleset, benchmark, and export runbook: [docs/CI_AND_DEV_GUIDE.md](docs/CI_AND_DEV_GUIDE.md).
 
 ## Core Local Commands (Match CI)
-- **Lint & Format**: `./tools/scripts/format_and_lint.sh` (`gdformat --check .`, `gdlint .`, `check_typed_call_deferred.py`, `ruff`) and `python3 tools/scripts/check_pinned_actions.py`. Do not weaken `.gdformatrc` / `.gdlintrc` or remove `exclude: ^addons/`.
-- **Script Guardrail Unit Tests**: `python3 -m unittest discover -s test -p "test_*.py" -v`.
-- **Pre-commit**: `pre-commit run --all-files` (includes `check-yaml`, `check-pinned-github-actions`, `verify-branch-ruleset`, `gitleaks`).
-- **Python (`tools/video2mocap`)**: `ruff check . && ruff format --check . && pytest` (keep `ruff` pinned in parity across `requirements-lint.txt`, `.pre-commit-config.yaml`, `tools/video2mocap/constraints-ci.txt`).
+- **Unified Lint, Guardrails & Script Tests (`lint-and-format`)**: `python3 tools/scripts/format_and_lint.py` (or `./tools/scripts/format_and_lint.sh`; pass `--skip-tests` for fast lint-only iteration). Runs the exact `GDFormat & GDLint Checks` CI suite: `gdtoolkit`/`ruff` version & pin parity, `git ls-files -ci --exclude-standard` (tracked ignored files), `gdformat --check .`, `gdlint .`, `ruff check --select E4,E7,E9,F`, all 15 static guardrails (Godot version sync, docs drift, onboarding docs, typed `call_deferred`, screen-texture mipmaps, autoload method/signal/lookup guards, translation keys & UI coverage, pinned GitHub Actions, typed signals, portability, deprecated `Image.create`, branch ruleset), and all 4 Python unit test suites (`tools/scripts/tests/test_check_{dynamic_autoload_lookups,ui_translations,typed_call_deferred}.py` + `test/test_*.py`). Do not weaken `.gdformatrc` / `.gdlintrc` or remove `exclude: ^addons/`.
+- **Script Guardrail Unit Tests (standalone)**: `python3 -m unittest discover -s test -p "test_*.py" -v` and `python3 -m unittest discover -s tools/scripts/tests -p "test_*.py" -v`.
+- **Pre-commit**: `pre-commit run --all-files` (includes `check-yaml`, all 15 static guardrails, `no-tracked-ignored-files`, `ruff`, `gitleaks`).
+- **Python (`tools/video2mocap`)**: `ruff check . && ruff format --check . && pytest -W error::ResourceWarning --cov=video2mocap --cov-report=term-missing --cov-fail-under=75` (keep `ruff` pinned in parity across `requirements-lint.txt`, `.pre-commit-config.yaml`, `tools/video2mocap/constraints-ci.txt`).
 - **GUT Unit Tests**: `python3 tools/scripts/run_gut_tests.py` (`--select <file> --skip-import` for iteration). Validate XML: `python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit`.
 - **Asset & Leak Checks**:
   - `godot --headless -s res://addons/ci_tools/validate_assets.gd`

@@ -1,8 +1,8 @@
 ## [ValidateToolScripts] validates non-addon `@tool` scripts for safe instantiation and cleanup.
 ##
-## Scans project `.gd` files outside `addons/` for `@tool` within the first 5 lines, instantiates
-## each script safely, mounts `Node` instances for one process frame, frees them cleanly, and
-## checks that the orphan-node delta returns to zero.
+## Scans project `.gd` files outside `addons/` and `test/` for `@tool` within the first 5 lines,
+## instantiates each script safely, mounts `Node` instances for one process frame, frees them
+## cleanly, and checks that the orphan-node delta returns to zero.
 class_name ValidateToolScripts
 extends SceneTree
 
@@ -19,6 +19,7 @@ const SETTLE_FRAMES: int = 2
 const SCAN_ROOT_PATH: String = "res://"
 
 ## Directory names excluded from the `@tool` script scan.
+## `test` is excluded because GUT test suites require `addons/gut` (validated by the GUT CI job).
 const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
@@ -26,6 +27,7 @@ const EXCLUDED_DIRS: Array[String] = [
 	"build",
 	"demo",
 	"humanizer",
+	"test",
 	"venv",
 ]
 
