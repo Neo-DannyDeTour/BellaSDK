@@ -891,6 +891,7 @@ func test_panel_reuses_slots_on_tab_switch_favorite_toggle_and_diff_refresh() ->
 		int(initial_nodes[sid_3]),
 		"Surviving slot 3 must be reused on diff refresh."
 	)
+	await get_tree().process_frame
 
 
 ## Benchmarks 30 synthetic 320x180 WebP slots for panel open, tab switch, and favorite toggle.
@@ -1249,3 +1250,4 @@ func test_save_load_panel_category_filters_and_empty_banner() -> void:
 	assert_false(
 		status_banner.visible, "Switching back to a populated filter must clear status_banner."
 	)
+	await get_tree().process_frame
