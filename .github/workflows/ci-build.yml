@@ -72,22 +72,10 @@ jobs:
           godot --headless --export-release "${{ matrix.target }}" "build/${{ matrix.artifact_name }}/${{ matrix.binary_name }}"
 
       - name: Verify Exported Artifacts
-        env:
-          ARTIFACT_DIR: build/${{ matrix.artifact_name }}
-          BINARY_NAME: ${{ matrix.binary_name }}
         run: |
-          set -euo pipefail
-          for artifact in "${ARTIFACT_DIR}/${BINARY_NAME}" "${ARTIFACT_DIR}/BellaSDK.pck"; do
-            if [ ! -f "${artifact}" ] || [ ! -s "${artifact}" ]; then
-              echo "::error::Expected exported artifact '${artifact}' is missing or empty."
-              exit 1
-            fi
-          done
-          ls -lh "${ARTIFACT_DIR}/${BINARY_NAME}" "${ARTIFACT_DIR}/BellaSDK.pck"
-
-      - name: Audit Exported PCK Manifest
-        run: |
-          python3 tools/scripts/audit_export_pck.py "build/${{ matrix.artifact_name }}/BellaSDK.pck"
+          python3 tools/scripts/verify_export_artifacts.py \
+            --platform-dir "build/${{ matrix.artifact_name }}" \
+            --binary-name "${{ matrix.binary_name }}"
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -147,22 +135,7 @@ jobs:
 
       - name: Verify Downloaded Artifacts
         run: |
-          set -euo pipefail
-          for artifact in \
-            "artifacts/BellaSDK_Linux/BellaSDK.x86_64" \
-            "artifacts/BellaSDK_Linux/BellaSDK.pck" \
-            "artifacts/BellaSDK_Windows/BellaSDK.exe" \
-            "artifacts/BellaSDK_Windows/BellaSDK.pck"; do
-            if [ ! -f "${artifact}" ] || [ ! -s "${artifact}" ]; then
-              echo "::error::Expected release artifact '${artifact}' is missing or empty."
-              exit 1
-            fi
-          done
-          ls -lh \
-            "artifacts/BellaSDK_Linux/BellaSDK.x86_64" \
-            "artifacts/BellaSDK_Linux/BellaSDK.pck" \
-            "artifacts/BellaSDK_Windows/BellaSDK.exe" \
-            "artifacts/BellaSDK_Windows/BellaSDK.pck"
+          python3 tools/scripts/verify_export_artifacts.py --release-dir artifacts
 
       - name: Package Archives
         env:
