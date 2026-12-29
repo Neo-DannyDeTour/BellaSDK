@@ -62,6 +62,16 @@ const METAL_PLATE_PATH: String = "res://assets/images/MainMenuPlate.png"
 ## Fallback color for the metal plate backdrop when optional textures are absent.
 const FALLBACK_PLATE_COLOR: Color = Color(0.08, 0.08, 0.1, 0.88)
 
+## Localized error message shown when launching the browser fails after copying the URL.
+const DOWNLOAD_LINK_ERROR_COPIED_KEY: String = (
+	"Could not open your web browser. " + "Link copied to clipboard: %s"
+)
+
+## Localized error message shown when launching the browser fails without clipboard access.
+const DOWNLOAD_LINK_ERROR_MANUAL_KEY: String = (
+	"Could not open your web browser. " + "Open this link manually: %s"
+)
+
 ## Audio stream player configured for main theme playback.
 @export var main_theme_player: AudioStreamPlayer
 
@@ -151,6 +161,9 @@ var _is_search_index_built: bool = false
 ## Tracks whether the save/load panel close button has been connected.
 var _is_save_load_close_connected: bool = false
 
+## Inline status banner displaying browser launch errors for the Download Full Assets button.
+var _download_status_banner: MenuStatusBanner = null
+
 
 ## Lifecycle method configuring layers, signals, and context states.
 func _ready() -> void:
@@ -224,7 +237,11 @@ func _apply_optional_production_art() -> void:
 
 ## Establishes focus when the menu layer becomes visible (e.g. pause toggle).
 func _on_visibility_changed() -> void:
-	if not visible or not is_inside_tree():
+	if not visible:
+		if is_instance_valid(_download_status_banner):
+			_download_status_banner.clear_status()
+		return
+	if not is_inside_tree():
 		return
 	if (
 		is_instance_valid(main_buttons)
@@ -775,12 +792,53 @@ func _update_download_assets_button_visibility() -> void:
 ## Opens the optional full asset pack download page in the system web browser.
 func _on_download_assets_pressed() -> void:
 	print("UI: Player clicked Download Full Assets.")
-	_open_external_url(AssetAvailability.FULL_ASSETS_URL)
+	var url: String = AssetAvailability.FULL_ASSETS_URL
+	var err: Error = _open_external_url(url)
+	if err == OK:
+		if is_instance_valid(_download_status_banner):
+			_download_status_banner.clear_status()
+		return
+
+	print("UI: ERROR opening Download Full Assets URL. Code: ", err)
+	var copied: bool = _copy_url_to_clipboard(url)
+	var banner: MenuStatusBanner = _ensure_download_status_banner()
+	if is_instance_valid(banner):
+		var msg_key: String = (
+			DOWNLOAD_LINK_ERROR_COPIED_KEY if copied else DOWNLOAD_LINK_ERROR_MANUAL_KEY
+		)
+		banner.show_error(msg_key, [url])
 
 
 ## Opens [param url] in the system web browser.
 func _open_external_url(url: String) -> Error:
 	return OS.shell_open(url)
+
+
+## Copies [param url] to the system clipboard unless running headless.
+func _copy_url_to_clipboard(url: String) -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	DisplayServer.clipboard_set(url)
+	return true
+
+
+## Lazily creates and attaches the inline [MenuStatusBanner] for external link failures.
+func _ensure_download_status_banner() -> MenuStatusBanner:
+	if is_instance_valid(_download_status_banner):
+		return _download_status_banner
+	var banner: MenuStatusBanner = MenuStatusBanner.new()
+	banner.name = "DownloadStatusBanner"
+	if is_instance_valid(main_buttons):
+		main_buttons.add_child(banner)
+	else:
+		add_child(banner)
+	_download_status_banner = banner
+	return _download_status_banner
+
+
+## Returns the download status banner instance, if created.
+func get_download_status_banner() -> MenuStatusBanner:
+	return _download_status_banner
 
 
 ## Applies heuristic sensitivity calibration preset based on peak velocity.

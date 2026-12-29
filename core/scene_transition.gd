@@ -50,6 +50,16 @@ const MISSING_SCENE_ERROR_MESSAGE: String = (
 	"The requested area could not be found. " + "Please try again or return to the main menu."
 )
 
+## Localized error message shown when launching the browser fails after copying the URL.
+const DOWNLOAD_LINK_ERROR_COPIED_KEY: String = (
+	"Could not open your web browser. " + "Link copied to clipboard: %s"
+)
+
+## Localized error message shown when launching the browser fails without clipboard access.
+const DOWNLOAD_LINK_ERROR_MANUAL_KEY: String = (
+	"Could not open your web browser. " + "Open this link manually: %s"
+)
+
 ## Current lifecycle state of the transition manager.
 var _state: TransitionState = TransitionState.IDLE
 
@@ -88,6 +98,9 @@ var _escape_download_assets_button: Button = null
 
 ## Return to Main Menu button inside the global escape fallback overlay.
 var _escape_return_button: Button = null
+
+## Inline error banner inside the global escape fallback overlay for browser launch failures.
+var _escape_status_banner: MenuStatusBanner = null
 
 ## Tracks whether the scene tree was already paused before opening the escape overlay.
 var _escape_previous_paused: bool = false
@@ -235,6 +248,8 @@ func show_escape_overlay() -> void:
 	_escape_previous_mouse_mode = Input.mouse_mode
 	_ensure_escape_overlay()
 	_update_escape_download_button_visibility()
+	if is_instance_valid(_escape_status_banner):
+		_escape_status_banner.clear_status()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	if is_instance_valid(tree):
 		tree.paused = true
@@ -247,6 +262,8 @@ func show_escape_overlay() -> void:
 ## Hides the global escape fallback overlay and restores prior pause and cursor states.
 func dismiss_escape_overlay(restore_state: bool = true) -> void:
 	var was_visible: bool = is_escape_overlay_visible()
+	if is_instance_valid(_escape_status_banner):
+		_escape_status_banner.clear_status()
 	if is_instance_valid(_escape_overlay):
 		_escape_overlay.visible = false
 	if not was_visible or not restore_state:
@@ -327,6 +344,11 @@ func _ensure_escape_overlay() -> void:
 	vbox.add_child(menu_button)
 	_escape_return_button = menu_button
 
+	var status_banner: MenuStatusBanner = MenuStatusBanner.new()
+	status_banner.name = "EscapeStatusBanner"
+	vbox.add_child(status_banner)
+	_escape_status_banner = status_banner
+
 	add_child(backdrop)
 	_escape_overlay = backdrop
 
@@ -349,12 +371,33 @@ func _update_escape_download_button_visibility() -> void:
 
 ## Opens the optional full asset pack download URL from the escape fallback overlay.
 func _on_escape_download_assets_pressed() -> void:
-	_open_external_url(AssetAvailability.FULL_ASSETS_URL)
+	var url: String = AssetAvailability.FULL_ASSETS_URL
+	var err: Error = _open_external_url(url)
+	if err == OK:
+		if is_instance_valid(_escape_status_banner):
+			_escape_status_banner.clear_status()
+		return
+
+	print("[SceneTransition] ERROR opening Download Full Assets URL. Code: ", err)
+	var copied: bool = _copy_url_to_clipboard(url)
+	if is_instance_valid(_escape_status_banner):
+		var msg_key: String = (
+			DOWNLOAD_LINK_ERROR_COPIED_KEY if copied else DOWNLOAD_LINK_ERROR_MANUAL_KEY
+		)
+		_escape_status_banner.show_error(msg_key, [url])
 
 
 ## Opens [param url] in the system web browser.
 func _open_external_url(url: String) -> Error:
 	return OS.shell_open(url)
+
+
+## Copies [param url] to the system clipboard unless running headless.
+func _copy_url_to_clipboard(url: String) -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	DisplayServer.clipboard_set(url)
+	return true
 
 
 ## Exits the current scene back to the main menu from the global escape fallback overlay.
