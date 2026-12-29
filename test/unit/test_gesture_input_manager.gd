@@ -725,3 +725,219 @@ func test_default_sonar_and_describe_disambiguation_and_remap() -> void:
 	assert_eq(
 		remap_triggered.size(), 1, "Unshared single_tap must not fire a second time on release."
 	)
+
+
+## Asserts that all live input tracking dictionaries are empty and processing is stopped.
+func _assert_input_state_cleared(context: String) -> void:
+	var active_inputs_var: Variant = input_manager.get("_active_inputs")
+	var active_inputs: Dictionary = active_inputs_var if active_inputs_var is Dictionary else {}
+	assert_true(active_inputs.is_empty(), "%s: _active_inputs must be empty." % context)
+
+	var held_keys_var: Variant = input_manager.get("_held_keys")
+	var held_keys: Dictionary = held_keys_var if held_keys_var is Dictionary else {}
+	assert_true(held_keys.is_empty(), "%s: _held_keys must be empty." % context)
+
+	var active_axes_var: Variant = input_manager.get("_active_joypad_axes")
+	var active_axes: Dictionary = active_axes_var if active_axes_var is Dictionary else {}
+	assert_true(active_axes.is_empty(), "%s: _active_joypad_axes must be empty." % context)
+
+	var input_buffer_var: Variant = input_manager.get("_input_buffer")
+	var input_buffer: Dictionary = input_buffer_var if input_buffer_var is Dictionary else {}
+	assert_true(input_buffer.is_empty(), "%s: _input_buffer must be empty." % context)
+
+	var triggered_var: Variant = input_manager.get("_triggered_actions_frame")
+	var triggered_dict: Dictionary = triggered_var if triggered_var is Dictionary else {}
+	assert_true(triggered_dict.is_empty(), "%s: _triggered_actions_frame must be empty." % context)
+
+	var released_var: Variant = input_manager.get("_released_actions_frame")
+	var released_dict: Dictionary = released_var if released_var is Dictionary else {}
+	assert_true(released_dict.is_empty(), "%s: _released_actions_frame must be empty." % context)
+
+	assert_false(
+		input_manager.is_processing(), "%s: _process() must be disabled after reset." % context
+	)
+
+
+## Verifies pause and focus-out notifications clear held inputs, holds, buffers, and joypad axes
+## without emitting synthetic signals, and allow clean post-reset recovery.
+func test_pause_and_focus_out_notifications_clear_active_state() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_single_tap")
+	InputMap.action_add_event(&"test_single_tap", _make_key_event(KEY_J, true))
+	InputMap.action_add_event(&"test_single_tap", _make_key_event(KEY_T, true))
+
+	InputMap.add_action(&"test_hold")
+	var hold_ev: InputEventKey = _make_key_event(KEY_T, true)
+	hold_ev.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_ev)
+
+	InputMap.add_action(&"test_joy_axis")
+	InputMap.action_add_event(&"test_joy_axis", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 1.0))
+
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	Signal(input_manager, &"action_triggered").connect(
+		func(action: String, gesture: String) -> void: triggered.append("%s:%s" % [action, gesture])
+	)
+
+	var notifications: Array[int] = [
+		Node.NOTIFICATION_PAUSED,
+		Node.NOTIFICATION_APPLICATION_FOCUS_OUT,
+		Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT,
+	]
+
+	for notif: int in notifications:
+		triggered.clear()
+
+		# Activate a standard key (populates _held_keys, _input_buffer, _triggered_actions_frame).
+		input_manager.call("_input", _make_key_event(KEY_J, true))
+		# Activate a shared tap+hold key mid-hold (populates deferred single-tap and hold timer).
+		input_manager.call("_input", _make_key_event(KEY_T, true))
+		input_manager.call("_process", 0.20)
+		# Activate a joypad axis (populates _active_joypad_axes).
+		input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.85))
+		# Record a release frame entry to verify _released_actions_frame is also cleared.
+		var released_var: Variant = input_manager.get("_released_actions_frame")
+		if released_var is Dictionary:
+			released_var[&"test_action"] = Engine.get_physics_frames()
+
+		assert_true(
+			bool(input_manager.call("is_action_pressed", &"test_single_tap")),
+			"Precondition: key action should be pressed before notification %d." % notif
+		)
+		assert_true(
+			bool(input_manager.call("is_action_active", &"test_joy_axis")),
+			"Precondition: joypad axis should be active before notification %d." % notif
+		)
+		assert_true(
+			input_manager.is_processing(),
+			"Precondition: _process() should be active before notification %d." % notif
+		)
+
+		var count_before_reset: int = triggered.size()
+		input_manager.notification(notif)
+
+		_assert_input_state_cleared("notification %d" % notif)
+		assert_eq(
+			triggered.size(),
+			count_before_reset,
+			"Notification %d must not emit synthetic action_triggered signals." % notif
+		)
+		assert_false(
+			bool(input_manager.call("is_action_pressed", &"test_single_tap")),
+			"Held key must report unpressed after notification %d." % notif
+		)
+		assert_false(
+			bool(input_manager.call("is_action_active", &"test_joy_axis")),
+			"Active joypad axis must report inactive after notification %d." % notif
+		)
+		assert_false(
+			bool(input_manager.call("consume_buffered_action", &"test_single_tap")),
+			"Buffered action must be cleared after notification %d." % notif
+		)
+
+		# Advancing _process() after reset must not fire ghost holds or deferred single-taps.
+		input_manager.call("_process", 0.60)
+		assert_eq(
+			triggered.size(),
+			count_before_reset,
+			"Advancing _process() after notification %d must not fire ghost actions." % notif
+		)
+
+		# Post-reset recovery: fresh key, hold, and joypad axis presses work normally.
+		triggered.clear()
+		input_manager.call("_input", _make_key_event(KEY_J, true))
+		assert_true(
+			triggered.has("test_single_tap:single_tap"),
+			"Fresh key press must dispatch after notification %d." % notif
+		)
+		assert_true(
+			bool(input_manager.call("is_action_pressed", &"test_single_tap")),
+			"Fresh key press must report pressed after notification %d." % notif
+		)
+		input_manager.call("_input", _make_key_event(KEY_J, false))
+
+		input_manager.call("_input", _make_key_event(KEY_T, true))
+		input_manager.call("_process", 0.50)
+		assert_true(
+			triggered.has("test_hold:hold"),
+			"Fresh hold must fire cleanly after notification %d." % notif
+		)
+		input_manager.call("_input", _make_key_event(KEY_T, false))
+
+		input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.85))
+		assert_true(
+			triggered.has("test_joy_axis:single_tap"),
+			"Fresh joypad axis pull must dispatch after notification %d." % notif
+		)
+		input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.0))
+
+
+## Verifies rebuild_binding_cache() clears mid-hold inputs so remapping never leaves ghost holds.
+func test_rebuild_binding_cache_mid_hold_clears_state_and_recovers() -> void:
+	assert_not_null(input_manager, "Input manager node must be valid.")
+
+	InputMap.add_action(&"test_hold")
+	var hold_old: InputEventKey = _make_key_event(KEY_K, true)
+	hold_old.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_old)
+
+	InputMap.add_action(&"test_remap_action")
+	InputMap.action_add_event(&"test_remap_action", _make_key_event(KEY_J, true))
+
+	InputMap.add_action(&"test_joy_axis")
+	InputMap.action_add_event(&"test_joy_axis", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 1.0))
+
+	input_manager.call("rebuild_binding_cache")
+
+	var triggered: Array[String] = []
+	Signal(input_manager, &"action_triggered").connect(
+		func(action: String, gesture: String) -> void: triggered.append("%s:%s" % [action, gesture])
+	)
+
+	# Hold KEY_K below HOLD_THRESHOLD, hold KEY_J, and pull right trigger.
+	input_manager.call("_input", _make_key_event(KEY_K, true))
+	input_manager.call("_input", _make_key_event(KEY_J, true))
+	input_manager.call("_input", _make_joy_motion_event(JOY_AXIS_TRIGGER_RIGHT, 0.85))
+	input_manager.call("_process", 0.25)
+
+	assert_false(triggered.has("test_hold:hold"), "Hold must not have fired yet.")
+	assert_true(bool(input_manager.call("is_action_pressed", &"test_remap_action")))
+
+	# Remap test_hold from KEY_K to KEY_L mid-hold and rebuild the binding cache.
+	InputMap.action_erase_events(&"test_hold")
+	var hold_new: InputEventKey = _make_key_event(KEY_L, true)
+	hold_new.set_meta("gesture", "hold")
+	InputMap.action_add_event(&"test_hold", hold_new)
+
+	var count_before_remap: int = triggered.size()
+	input_manager.call("rebuild_binding_cache")
+
+	_assert_input_state_cleared("mid-hold rebuild_binding_cache")
+	assert_eq(
+		triggered.size(),
+		count_before_remap,
+		"rebuild_binding_cache() must not emit synthetic signals."
+	)
+	assert_false(
+		bool(input_manager.call("is_action_pressed", &"test_remap_action")),
+		"Previously held action must be cleared after rebuild_binding_cache()."
+	)
+
+	# Releasing the old key and advancing _process() must not fire a ghost hold.
+	input_manager.call("_input", _make_key_event(KEY_K, false))
+	input_manager.call("_process", 0.60)
+	assert_false(
+		triggered.has("test_hold:hold"), "Old held key must not fire a ghost hold after remapping."
+	)
+
+	# Pressing and holding the newly remapped key works cleanly.
+	triggered.clear()
+	input_manager.call("_input", _make_key_event(KEY_L, true))
+	input_manager.call("_process", 0.50)
+	assert_true(
+		triggered.has("test_hold:hold"), "Newly remapped hold key must fire cleanly after reset."
+	)
+	input_manager.call("_input", _make_key_event(KEY_L, false))
