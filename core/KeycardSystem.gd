@@ -41,9 +41,29 @@ func clear_inventory() -> void:
 	_inventory.clear()
 
 
-## Clears collected keycards when the [SceneTree] transitions to a new scene.
+## Clears collected keycards when the [SceneTree] transitions to a new scene,
+## unless an active [LevelTransitionCarryover] preserves keycards.
 func _on_scene_changed() -> void:
+	if (
+		is_instance_valid(Global)
+		and is_instance_valid(Global.transition_carryover)
+		and Global.transition_carryover.should_preserve_keycards()
+	):
+		return
 	clear_inventory()
+
+
+## Returns a copy of all currently held keycard IDs.
+func get_cards() -> Array[StringName]:
+	return _inventory.duplicate()
+
+
+## Replaces the current keycard inventory with unique IDs from [param cards].
+func restore_cards(cards: Array[StringName]) -> void:
+	_inventory.clear()
+	for card_id: StringName in cards:
+		if card_id != &"" and not _inventory.has(card_id):
+			_inventory.append(card_id)
 
 
 ## Adds a keycard to the inventory if it doesn't already exist.

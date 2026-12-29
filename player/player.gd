@@ -173,9 +173,6 @@ var _is_psychic_bracing: bool = false
 ## Remembers weapon holder visibility prior to psychic brace suppression.
 var _weapon_holder_was_visible: bool = true
 
-## Cached [InputHelper] autoload reference to avoid per-frame root lookups.
-var _input_helper: Node = null
-
 
 ## Initializes groups, subcomponents, and global singleton bindings.
 func _ready() -> void:
@@ -200,7 +197,6 @@ func _ready() -> void:
 	if not is_instance_valid(console_node):
 		console_node = get_node_or_null("/root/Console")
 	in_game_console = console_node as CanvasLayer
-	_input_helper = get_node_or_null("/root/InputHelper")
 
 	if not is_instance_valid(ui_controller):
 		ui_controller = get_node_or_null("UI") as UIController
@@ -641,7 +637,7 @@ func stop_operating_machine() -> void:
 		state_machine.transition_to(STATE_GROUND)
 
 
-## Returns serialized player position, rotation, and component stats.
+## Returns serialized player position, rotation, weapon inventory, and component stats.
 func get_save_data() -> Dictionary:
 	print("Player: Serializing state data.")
 	var data: Dictionary = {}
@@ -657,36 +653,41 @@ func get_save_data() -> Dictionary:
 		data["head_rot_x"] = camera_controller.global_rotation.x
 		data["head_rot_y"] = camera_controller.global_rotation.y
 
+	var inv: WeaponInventoryComponent = _resolve_weapon_inventory_component()
+	if is_instance_valid(inv):
+		data["weapon_inventory"] = inv.get_save_data()
+
 	return data
 
 
-## Restores serialized player coordinates, rotation, and component state.
-func load_save_data(data: Dictionary) -> void:
+## Restores serialized player state, optionally preserving spawn transform during level transitions.
+func load_save_data(data: Dictionary, apply_transform: bool = true) -> void:
 	print("Player: Restoring serialized state data.")
-
-	var loaded_pos: Vector3 = global_position
-	if data.has("pos_x"):
-		loaded_pos.x = _extract_float_from_dict(data, "pos_x", loaded_pos.x)
-	if data.has("pos_y"):
-		loaded_pos.y = _extract_float_from_dict(data, "pos_y", loaded_pos.y)
-	if data.has("pos_z"):
-		loaded_pos.z = _extract_float_from_dict(data, "pos_z", loaded_pos.z)
 
 	if is_instance_valid(locomotion_component):
 		locomotion_component.reset_momentum()
 
-	global_position = loaded_pos
-	if data.has("rot_y"):
-		global_rotation.y = _extract_float_from_dict(data, "rot_y", global_rotation.y)
+	if apply_transform:
+		var loaded_pos: Vector3 = global_position
+		if data.has("pos_x"):
+			loaded_pos.x = _extract_float_from_dict(data, "pos_x", loaded_pos.x)
+		if data.has("pos_y"):
+			loaded_pos.y = _extract_float_from_dict(data, "pos_y", loaded_pos.y)
+		if data.has("pos_z"):
+			loaded_pos.z = _extract_float_from_dict(data, "pos_z", loaded_pos.z)
 
-	if is_instance_valid(camera_controller):
-		var pitch: float = camera_controller.global_rotation.x
-		var yaw: float = camera_controller.global_rotation.y
-		if data.has("head_rot_x"):
-			pitch = _extract_float_from_dict(data, "head_rot_x", pitch)
-		if data.has("head_rot_y"):
-			yaw = _extract_float_from_dict(data, "head_rot_y", yaw)
-		camera_controller.global_rotation = Vector3(pitch, yaw, 0.0)
+		global_position = loaded_pos
+		if data.has("rot_y"):
+			global_rotation.y = _extract_float_from_dict(data, "rot_y", global_rotation.y)
+
+		if is_instance_valid(camera_controller):
+			var pitch: float = camera_controller.global_rotation.x
+			var yaw: float = camera_controller.global_rotation.y
+			if data.has("head_rot_x"):
+				pitch = _extract_float_from_dict(data, "head_rot_x", pitch)
+			if data.has("head_rot_y"):
+				yaw = _extract_float_from_dict(data, "head_rot_y", yaw)
+			camera_controller.global_rotation = Vector3(pitch, yaw, 0.0)
 
 	var has_explicit_zero_health: bool = false
 	if data.has("health"):
@@ -700,6 +701,13 @@ func load_save_data(data: Dictionary) -> void:
 	if is_instance_valid(stats_component):
 		stats_component.load_save_data(data)
 
+	if data.has("weapon_inventory"):
+		var raw_inv: Variant = data.get("weapon_inventory")
+		if raw_inv is Dictionary:
+			var inv: WeaponInventoryComponent = _resolve_weapon_inventory_component()
+			if is_instance_valid(inv):
+				inv.load_save_data(raw_inv as Dictionary)
+
 	var is_living_player: bool = (
 		not has_explicit_zero_health
 		and (not is_instance_valid(health_component) or health_component.current_health > 0)
@@ -709,6 +717,22 @@ func load_save_data(data: Dictionary) -> void:
 		if is_instance_valid(locomotion_component):
 			locomotion_component.set_physics_active(true)
 		_sync_state_machine_process_mode()
+
+
+## Resolves the player's [WeaponInventoryComponent] via cached reference or child lookup.
+func _resolve_weapon_inventory_component() -> WeaponInventoryComponent:
+	if is_instance_valid(weapon_inventory_component):
+		return weapon_inventory_component
+	if (
+		is_instance_valid(interaction_component)
+		and is_instance_valid(interaction_component.weapon_inventory)
+	):
+		return interaction_component.weapon_inventory
+	var found: Node = NodeQuery.find_first_child_of_type(self, WeaponInventoryComponent)
+	if found is WeaponInventoryComponent:
+		weapon_inventory_component = found as WeaponInventoryComponent
+		return weapon_inventory_component
+	return null
 
 
 ## Synchronizes [member state_machine] process mode with current input-block and flight state.

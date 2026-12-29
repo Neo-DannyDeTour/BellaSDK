@@ -29,6 +29,9 @@ const PENDING_PREVIEW_TIMEOUT: float = 2.5
 ## Scene group identifier enabling O(1) weapon inventory discovery.
 const GROUP_WEAPON_INVENTORY: StringName = &"weapon_inventory"
 
+## Scene group identifier for [SaveManager] serialization.
+const GROUP_SAVEABLE: StringName = &"saveable"
+
 ## References mapped to inventory slots 0 through 4.
 var slots: Array[Node3D] = [null, null, null, null, null]
 
@@ -82,6 +85,7 @@ var _cached_console: CanvasLayer = null
 func _ready() -> void:
 	print("WeaponInventoryComponent: _ready() called. Initializing inventory.")
 	add_to_group(GROUP_WEAPON_INVENTORY)
+	add_to_group(GROUP_SAVEABLE)
 	_load_fast_switch_setting()
 	_cache_scene_references()
 	_connect_global_listeners()
@@ -337,6 +341,203 @@ func get_slots_snapshot() -> Array[Dictionary]:
 				entry["capacity"] = int(max_val)
 		snapshot.append(entry)
 	return snapshot
+
+
+## Serializes occupied weapon slots, scene paths, tags, ammo counts, and selection indices.
+func get_save_data() -> Dictionary:
+	var serialized_slots: Array[Dictionary] = []
+	for i: int in range(MAX_SLOT_COUNT):
+		var weapon: Node3D = slots[i]
+		if not is_instance_valid(weapon):
+			continue
+		var cur_ammo: int = _extract_int_property(weapon, &"current_ammo", 0)
+		var res_ammo: int = _extract_int_property(weapon, &"reserve_ammo", 0)
+		(
+			serialized_slots
+			. append(
+				{
+					"slot_index": i,
+					"scene_file_path": weapon.scene_file_path,
+					"weapon_tag": _get_weapon_tag(weapon),
+					"current_ammo": cur_ammo,
+					"reserve_ammo": res_ammo,
+				}
+			)
+		)
+	return {
+		"slots": serialized_slots,
+		"current_slot_index": current_slot_index,
+		"previous_slot_index": previous_slot_index,
+	}
+
+
+## Restores occupied weapon slots, ammo counts, and active/previous selection from [param data].
+func load_save_data(data: Dictionary) -> void:
+	if data.is_empty() or not data.has("slots"):
+		return
+
+	var raw_slots: Variant = data.get("slots", [])
+	if not (raw_slots is Array):
+		push_warning("WeaponInventoryComponent: Invalid 'slots' field in save data.")
+		return
+
+	_clear_weapons_for_load()
+
+	var slot_entries: Array = raw_slots as Array
+	for raw_entry: Variant in slot_entries:
+		if not (raw_entry is Dictionary):
+			continue
+		var entry: Dictionary = raw_entry as Dictionary
+		var slot_idx: int = _extract_int_from_dict(entry, "slot_index", -1)
+		if slot_idx < 0 or slot_idx >= MAX_SLOT_COUNT:
+			continue
+
+		var scene_path: String = str(entry.get("scene_file_path", "")).strip_edges()
+		if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
+			push_warning(
+				(
+					"WeaponInventoryComponent: Skipping weapon with missing scene_file_path: "
+					+ scene_path
+				)
+			)
+			continue
+
+		var packed_res: Resource = ResourceLoader.load(scene_path)
+		var packed: PackedScene = packed_res as PackedScene
+		if not is_instance_valid(packed):
+			push_warning(
+				"WeaponInventoryComponent: Failed to load weapon PackedScene: " + scene_path
+			)
+			continue
+
+		var inst: Node = packed.instantiate()
+		if not (inst is Node3D):
+			if is_instance_valid(inst):
+				inst.free()
+			push_warning("WeaponInventoryComponent: Weapon scene root is not Node3D: " + scene_path)
+			continue
+
+		var weapon: Node3D = inst as Node3D
+		if is_instance_valid(weapon_holder):
+			weapon_holder.add_child(weapon)
+			weapon.position = Vector3.ZERO
+			weapon.rotation = Vector3.ZERO
+
+		_prepare_restored_weapon(weapon)
+
+		var saved_tag: String = str(entry.get("weapon_tag", "")).strip_edges()
+		if not saved_tag.is_empty() and &"weapon_tag" in weapon:
+			weapon.set(&"weapon_tag", saved_tag)
+
+		if &"current_ammo" in weapon and entry.has("current_ammo"):
+			weapon.set(&"current_ammo", _extract_int_from_dict(entry, "current_ammo", 0))
+		if &"reserve_ammo" in weapon and entry.has("reserve_ammo"):
+			weapon.set(&"reserve_ammo", _extract_int_from_dict(entry, "reserve_ammo", 0))
+
+		if &"_cached_inventory" in weapon:
+			weapon.set(&"_cached_inventory", self)
+
+		weapon.visible = false
+		weapon.set_process(false)
+		weapon.set_physics_process(false)
+		slots[slot_idx] = weapon
+
+	var saved_current: int = _extract_int_from_dict(data, "current_slot_index", -1)
+	var saved_previous: int = _extract_int_from_dict(data, "previous_slot_index", -1)
+
+	if (
+		saved_current >= 0
+		and saved_current < MAX_SLOT_COUNT
+		and is_instance_valid(slots[saved_current])
+	):
+		select_slot(saved_current)
+	else:
+		var fallback_slot: int = -1
+		for i: int in range(MAX_SLOT_COUNT):
+			if is_instance_valid(slots[i]):
+				fallback_slot = i
+				break
+		if fallback_slot != -1:
+			select_slot(fallback_slot)
+		else:
+			current_slot_index = -1
+
+	if (
+		saved_previous >= 0
+		and saved_previous < MAX_SLOT_COUNT
+		and is_instance_valid(slots[saved_previous])
+		and saved_previous != current_slot_index
+	):
+		previous_slot_index = saved_previous
+	else:
+		previous_slot_index = -1
+
+	_emit_slots_updated(false)
+
+
+## Removes and queues freeing all currently registered weapons before restoring a saved loadout.
+func _clear_weapons_for_load() -> void:
+	_clear_pending_preview_silent()
+	current_slot_index = -1
+	previous_slot_index = -1
+	for i: int in range(MAX_SLOT_COUNT):
+		var existing: Node3D = slots[i]
+		slots[i] = null
+		if is_instance_valid(existing):
+			if is_instance_valid(existing.get_parent()):
+				existing.get_parent().remove_child(existing)
+			existing.queue_free()
+
+
+## Configures a freshly instantiated weapon node as equipped in viewmodel mode.
+func _prepare_restored_weapon(weapon: Node3D) -> void:
+	if &"is_equipped" in weapon:
+		weapon.set(&"is_equipped", true)
+	if &"static_body" in weapon:
+		var raw_body: Variant = weapon.get(&"static_body")
+		if raw_body is Node3D and is_instance_valid(raw_body):
+			var body_node: Node3D = raw_body as Node3D
+			body_node.process_mode = Node.PROCESS_MODE_DISABLED
+			body_node.visible = false
+	if &"highlight_comp" in weapon:
+		var raw_hl: Variant = weapon.get(&"highlight_comp")
+		if raw_hl is Node and is_instance_valid(raw_hl):
+			var hl_node: Node = raw_hl as Node
+			if hl_node.has_method(&"suppress"):
+				hl_node.call(&"suppress", true)
+	if &"label" in weapon:
+		var raw_label: Variant = weapon.get(&"label")
+		if raw_label is Node3D and is_instance_valid(raw_label):
+			(raw_label as Node3D).visible = false
+	if &"prompt_icon" in weapon:
+		var raw_icon: Variant = weapon.get(&"prompt_icon")
+		if raw_icon is Node3D and is_instance_valid(raw_icon):
+			(raw_icon as Node3D).visible = false
+	if &"_excluded_rids" in weapon and _cached_player is CollisionObject3D:
+		var rids: Array[RID] = [(_cached_player as CollisionObject3D).get_rid()]
+		weapon.set(&"_excluded_rids", rids)
+
+
+## Reads an integer property from [param obj], returning [param default_val] if absent.
+static func _extract_int_property(obj: Object, prop: StringName, default_val: int) -> int:
+	var val: Variant = obj.get(prop)
+	if val is int:
+		return val as int
+	if val is float:
+		return int(val as float)
+	return default_val
+
+
+## Safely extracts an integer value from [param dict] with [param default_val] fallback.
+static func _extract_int_from_dict(dict: Dictionary, key: String, default_val: int) -> int:
+	if not dict.has(key):
+		return default_val
+	var val: Variant = dict.get(key)
+	if val is int:
+		return val as int
+	if val is float:
+		return int(val as float)
+	return default_val
 
 
 ## Returns true when modal tools, menus, console, noclip, freecam, or terminals block cycling.

@@ -24,6 +24,9 @@ var current_seed: int = 0:
 ## In-memory runtime data cache for arbitrary cross-scene parameters.
 var cached_data: Dictionary[StringName, Variant] = {}
 
+## Transient player state carryover buffer preserved across active changelevel transitions.
+var transition_carryover: LevelTransitionCarryover = LevelTransitionCarryover.new()
+
 ## Start timestamp in milliseconds for computing elapsed session time.
 var _start_ticks_msec: int = 0
 
