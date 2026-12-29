@@ -67,11 +67,21 @@ var _auto_hide_timer: Timer = null
 ## Initializes non-focusable banner defaults and internal UI nodes.
 func _ready() -> void:
 	_ensure_ui()
+	if is_instance_valid(Events):
+		if not Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
+			Events.high_contrast_toggled.connect(_on_high_contrast_toggled)
 	if _message_key.is_empty():
 		visible = false
 	else:
 		_apply_tone_style()
 		refresh_localization()
+
+
+## Disconnects global high-contrast signal listener when leaving the scene tree.
+func _exit_tree() -> void:
+	if is_instance_valid(Events):
+		if Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
+			Events.high_contrast_toggled.disconnect(_on_high_contrast_toggled)
 
 
 ## Re-translates the visible message automatically when the active locale changes.
@@ -208,6 +218,13 @@ func _apply_tone_style() -> void:
 	var border_color: Color = palette.get("border", Color(0.35, 0.58, 0.85, 0.88))
 	var text_color: Color = palette.get("text", Color(0.90, 0.94, 0.98, 1.0))
 
+	if is_instance_valid(HighContrastManager):
+		bg_color = HighContrastManager.resolve_color(
+			bg_color, HighContrastManager.SemanticRole.BACKGROUND
+		)
+		border_color = HighContrastManager.resolve_color(border_color, _resolve_border_role(_tone))
+		text_color = HighContrastManager.resolve_color(text_color, _resolve_text_role(_tone))
+
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = bg_color
 	style.border_color = border_color
@@ -220,3 +237,39 @@ func _apply_tone_style() -> void:
 
 	if is_instance_valid(_message_label):
 		_message_label.add_theme_color_override("font_color", text_color)
+
+
+## Maps banner [param tone] to its high-contrast semantic border role.
+func _resolve_border_role(tone: Tone) -> int:
+	match tone:
+		Tone.EMPTY:
+			return HighContrastManager.SemanticRole.MUTED
+		Tone.LOADING:
+			return HighContrastManager.SemanticRole.WARNING
+		Tone.SUCCESS:
+			return HighContrastManager.SemanticRole.SUCCESS
+		Tone.ERROR:
+			return HighContrastManager.SemanticRole.ALERT
+		_:
+			return HighContrastManager.SemanticRole.INFO
+
+
+## Maps banner [param tone] to its high-contrast semantic text role.
+func _resolve_text_role(tone: Tone) -> int:
+	match tone:
+		Tone.EMPTY:
+			return HighContrastManager.SemanticRole.TEXT
+		Tone.LOADING:
+			return HighContrastManager.SemanticRole.WARNING
+		Tone.SUCCESS:
+			return HighContrastManager.SemanticRole.SUCCESS
+		Tone.ERROR:
+			return HighContrastManager.SemanticRole.ALERT
+		_:
+			return HighContrastManager.SemanticRole.INFO
+
+
+## Reapplies banner colors immediately when high contrast mode toggles.
+func _on_high_contrast_toggled(_toggled_on: bool) -> void:
+	if is_instance_valid(_message_label) or not _message_key.is_empty():
+		_apply_tone_style()

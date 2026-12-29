@@ -122,6 +122,9 @@ func _ready() -> void:
 	var vp: Viewport = get_viewport()
 	if is_instance_valid(vp) and not vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
 		vp.gui_focus_changed.connect(_on_gui_focus_changed)
+	if is_instance_valid(Events):
+		if not Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
+			Events.high_contrast_toggled.connect(_on_high_contrast_toggled)
 
 
 ## Disconnects viewport focus signals on exit.
@@ -129,6 +132,9 @@ func _exit_tree() -> void:
 	var vp: Viewport = get_viewport()
 	if is_instance_valid(vp) and vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
 		vp.gui_focus_changed.disconnect(_on_gui_focus_changed)
+	if is_instance_valid(Events):
+		if Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
+			Events.high_contrast_toggled.disconnect(_on_high_contrast_toggled)
 
 
 ## Evaluates row hover state on mouse motion events without relying on fragile child signals.
@@ -440,7 +446,14 @@ func _style_row_control(ctrl: Control) -> void:
 		return
 	if ctrl is Label:
 		var lbl: Label = ctrl as Label
-		lbl.add_theme_color_override("font_color", IDLE_LABEL_COLOR)
+		var idle_color: Color = (
+			HighContrastManager.resolve_color(
+				IDLE_LABEL_COLOR, HighContrastManager.SemanticRole.TEXT
+			)
+			if is_instance_valid(HighContrastManager)
+			else IDLE_LABEL_COLOR
+		)
+		lbl.add_theme_color_override("font_color", idle_color)
 	elif ctrl is LineEdit:
 		var edit: LineEdit = ctrl as LineEdit
 		edit.add_theme_stylebox_override("normal", _line_edit_style)
@@ -560,6 +573,13 @@ func _center_shader_spotlight() -> void:
 
 ## Elevates z_index on [param controls] so text and buttons stay crisp on top without shifting.
 func _elevate_row_controls(controls: Array[Control]) -> void:
+	var hover_color: Color = (
+		HighContrastManager.resolve_color(
+			HOVER_LABEL_COLOR, HighContrastManager.SemanticRole.ACCENT
+		)
+		if is_instance_valid(HighContrastManager)
+		else HOVER_LABEL_COLOR
+	)
 	for ctrl: Control in controls:
 		if not is_instance_valid(ctrl):
 			continue
@@ -567,11 +587,16 @@ func _elevate_row_controls(controls: Array[Control]) -> void:
 			_original_z_indices[ctrl] = ctrl.z_index
 		ctrl.z_index = ELEVATED_ROW_Z_INDEX
 		if ctrl is Label:
-			(ctrl as Label).add_theme_color_override("font_color", HOVER_LABEL_COLOR)
+			(ctrl as Label).add_theme_color_override("font_color", hover_color)
 
 
 ## Restores original z_index and label color for [param controls].
 func _restore_row_controls(controls: Array[Control]) -> void:
+	var idle_color: Color = (
+		HighContrastManager.resolve_color(IDLE_LABEL_COLOR, HighContrastManager.SemanticRole.TEXT)
+		if is_instance_valid(HighContrastManager)
+		else IDLE_LABEL_COLOR
+	)
 	for ctrl: Control in controls:
 		if not is_instance_valid(ctrl):
 			continue
@@ -579,7 +604,13 @@ func _restore_row_controls(controls: Array[Control]) -> void:
 			ctrl.z_index = _original_z_indices[ctrl]
 			_original_z_indices.erase(ctrl)
 		if ctrl is Label:
-			(ctrl as Label).add_theme_color_override("font_color", IDLE_LABEL_COLOR)
+			(ctrl as Label).add_theme_color_override("font_color", idle_color)
+
+
+## Refreshes active row hover label colors immediately when high contrast mode toggles.
+func _on_high_contrast_toggled(_toggled_on: bool) -> void:
+	if not _active_row_controls.is_empty():
+		_elevate_row_controls(_active_row_controls)
 
 
 ## Tweens highlighter shader intensity and subtle vertical scale simultaneously.
