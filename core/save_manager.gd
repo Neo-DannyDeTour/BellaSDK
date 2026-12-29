@@ -442,21 +442,6 @@ func _process_and_save_thumbnail(img: Image, base_path: String) -> void:
 		push_warning("SaveManager: Thumbnail save failed: " + str(img_err))
 
 
-## Writes precomputed metadata fields directly to JSON file on disk (thread-safe).
-func _write_metadata_file(
-	path: String,
-	display_name: String,
-	time_str: String,
-	fav: bool,
-	level_path: String,
-	payload_checksum: String,
-	is_autosave: bool = false
-) -> void:
-	_write_metadata_file_checked(
-		path, display_name, time_str, fav, level_path, payload_checksum, is_autosave
-	)
-
-
 ## Writes precomputed metadata fields to JSON file on disk and returns whether the write succeeded.
 func _write_metadata_file_checked(
 	path: String,

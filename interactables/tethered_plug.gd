@@ -143,18 +143,6 @@ func _constrain_hold_target(desired_pos: Vector3) -> Vector3:
 	return origin + (dir * max_cable_length)
 
 
-## Synchronizes highlight component and prompt label with lock state.
-func _update_lock_state() -> void:
-	if is_locked:
-		if is_instance_valid(label):
-			label.hide()
-		if is_instance_valid(highlight_comp):
-			highlight_comp.call(&"suppress", true)
-	else:
-		if is_instance_valid(highlight_comp):
-			highlight_comp.call(&"suppress", false)
-
-
 ## Builds key prompt string and displays interact label on focus.
 func _on_focus() -> void:
 	if is_locked:
