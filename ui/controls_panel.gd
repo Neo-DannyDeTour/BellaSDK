@@ -1019,6 +1019,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	primary_btn.toggle_mode = true
 	primary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	primary_btn.size_flags_stretch_ratio = 2.0
+	primary_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	primary_btn.set_meta("action", action)
 	primary_btn.set_meta("slot", 0)
 	primary_btn.toggled.connect(_on_remap_button_toggled.bind(primary_btn, action, 0))
@@ -1039,6 +1040,7 @@ func _create_action_row(parent_grid: GridContainer, action: String) -> void:
 	secondary_btn.toggle_mode = true
 	secondary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	secondary_btn.size_flags_stretch_ratio = 2.0
+	secondary_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	secondary_btn.set_meta("action", action)
 	secondary_btn.set_meta("slot", 1)
 	secondary_btn.toggled.connect(_on_remap_button_toggled.bind(secondary_btn, action, 1))

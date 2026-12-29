@@ -3,6 +3,15 @@
 class_name DebugOverlay
 extends CanvasLayer
 
+## Baseline minimum width of the debug drawer panel in pixels.
+const DEBUG_PANEL_MIN_WIDTH: float = 220.0
+
+## Horizontal safety margin kept between the debug drawer and viewport edge.
+const DEBUG_PANEL_VIEWPORT_MARGIN: float = 32.0
+
+## Extra horizontal padding inside debug buttons to prevent clipping across font metrics.
+const DEBUG_BUTTON_EXTRA_PADDING: float = 12.0
+
 ## Container managing the layout of the noclip warning alert.
 @onready var noclip_alert_container: MarginContainer = $NoclipAlertContainer
 
@@ -94,6 +103,8 @@ func _exit_tree() -> void:
 		Events.debug_menu_toggled.disconnect(_on_debug_menu_toggled)
 	if Events.console_toggled.is_connected(_on_console_toggled):
 		Events.console_toggled.disconnect(_on_console_toggled)
+	if Events.font_scale_changed.is_connected(_on_font_scale_changed):
+		Events.font_scale_changed.disconnect(_on_font_scale_changed)
 
 	if is_wireframe_overlay:
 		var tree: SceneTree = get_tree()
@@ -136,6 +147,7 @@ func _initialize_button_states() -> void:
 		var hide_text: String = tr("Hide UI")
 		hide_ui_button.text = hide_text
 		hide_ui_button.tooltip_text = hide_text
+	refresh_panel_layout()
 
 
 ## Updates DebugOverlay-owned toggle button texts and tooltips for the active locale.
@@ -164,6 +176,62 @@ func _refresh_button_labels() -> void:
 		collision_button.tooltip_text = col_text
 	if is_noclip and is_instance_valid(noclip_label_message):
 		noclip_label_message.text = tr("Noclip ON: %.1fx speed") % _noclip_speed
+	refresh_panel_layout()
+
+
+## Expands [member debug_panel] horizontally to fit the longest localized toggle button
+## without clipping while staying within a viewport-safe maximum width.
+func refresh_panel_layout() -> void:
+	if not is_instance_valid(debug_panel):
+		return
+	var viewport_width: float = 1280.0
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp):
+		var visible_w: float = vp.get_visible_rect().size.x
+		if visible_w > 0.0:
+			viewport_width = visible_w
+	var max_panel_width: float = maxf(
+		DEBUG_PANEL_MIN_WIDTH, viewport_width - DEBUG_PANEL_VIEWPORT_MARGIN
+	)
+
+	var panel_style: StyleBox = debug_panel.get_theme_stylebox(&"panel")
+	var panel_pad_x: float = panel_style.get_minimum_size().x if panel_style != null else 20.0
+
+	var buttons: Array[Button] = [
+		fullbright_button,
+		wireframe_button,
+		wireframe_overlay_button,
+		noclip_button,
+		metrics_button,
+		collision_button,
+		hide_ui_button,
+		render_diagnostic_button,
+	]
+	var max_button_width: float = 0.0
+	for btn: Button in buttons:
+		if not is_instance_valid(btn):
+			continue
+		var font: Font = btn.get_theme_font(&"font")
+		var font_size: int = btn.get_theme_font_size(&"font_size")
+		var btn_style: StyleBox = btn.get_theme_stylebox(&"normal")
+		var btn_pad_x: float = btn_style.get_minimum_size().x if btn_style != null else 16.0
+		var text_width: float = 0.0
+		if font != null:
+			text_width = font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var needed_w: float = ceilf(text_width + btn_pad_x + DEBUG_BUTTON_EXTRA_PADDING)
+		max_button_width = maxf(max_button_width, needed_w)
+
+	var target_width: float = clampf(
+		max_button_width + panel_pad_x, DEBUG_PANEL_MIN_WIDTH, max_panel_width
+	)
+	debug_panel.custom_minimum_size.x = target_width
+	debug_panel.offset_right = debug_panel.offset_left + target_width
+	debug_panel.reset_size()
+
+
+## Refreshes debug panel layout after global font scaling updates.
+func _on_font_scale_changed(_scale_factor: float) -> void:
+	refresh_panel_layout()
 
 
 ## Connects debug button callbacks and listens for event bus state changes.
@@ -198,6 +266,13 @@ func _connect_signals() -> void:
 		Events.debug_menu_toggled.connect(_on_debug_menu_toggled)
 	if not Events.console_toggled.is_connected(_on_console_toggled):
 		Events.console_toggled.connect(_on_console_toggled)
+	if not Events.font_scale_changed.is_connected(_on_font_scale_changed):
+		Events.font_scale_changed.connect(_on_font_scale_changed)
+	if (
+		is_instance_valid(debug_panel)
+		and not debug_panel.theme_changed.is_connected(refresh_panel_layout)
+	):
+		debug_panel.theme_changed.connect(refresh_panel_layout)
 
 
 ## Emits global noclip button toggle event.
@@ -221,6 +296,7 @@ func _on_noclip_toggled(is_flying: bool) -> void:
 		var noclip_off: String = tr("Noclip OFF")
 		noclip_button.text = noclip_off
 		noclip_button.tooltip_text = noclip_off
+	refresh_panel_layout()
 
 
 ## Updates the noclip indicator badge label to display current speed scalar.
@@ -237,6 +313,7 @@ func _on_fullbright_button_pressed() -> void:
 	var fb_text: String = tr("Fullbright ON") if is_fullbright else tr("Fullbright OFF")
 	fullbright_button.text = fb_text
 	fullbright_button.tooltip_text = fb_text
+	refresh_panel_layout()
 	Events.fullbright_toggled.emit(is_fullbright)
 
 
@@ -247,6 +324,7 @@ func _on_wireframe_button_pressed() -> void:
 	var wf_text: String = tr("Wireframe ON") if is_wireframe else tr("Wireframe OFF")
 	wireframe_button.text = wf_text
 	wireframe_button.tooltip_text = wf_text
+	refresh_panel_layout()
 	Events.wireframe_toggled.emit(is_wireframe)
 
 
@@ -259,6 +337,7 @@ func _on_wireframe_overlay_button_pressed() -> void:
 	)
 	wireframe_overlay_button.text = wfo_text
 	wireframe_overlay_button.tooltip_text = wfo_text
+	refresh_panel_layout()
 	Events.wireframe_overlay_toggled.emit(is_wireframe_overlay)
 
 	var root_node: Node = get_tree().current_scene
@@ -297,6 +376,7 @@ func _on_collision_button_pressed() -> void:
 	var col_text: String = tr("Collisions ON") if is_collision_visible else tr("Collisions OFF")
 	collision_button.text = col_text
 	collision_button.tooltip_text = col_text
+	refresh_panel_layout()
 
 	var root_node: Node = get_tree().current_scene
 	if root_node:
@@ -359,6 +439,8 @@ func _on_debug_menu_toggled(is_open: bool) -> void:
 	if is_instance_valid(debug_panel) and debug_panel.visible != is_open:
 		print("DebugOverlay: Syncing debug panel visibility -> ", is_open)
 		debug_panel.visible = is_open
+		if is_open:
+			refresh_panel_layout()
 
 
 ## Synchronizes debug drawer panel visibility when console visibility changes.
@@ -369,3 +451,5 @@ func _on_console_toggled(is_open: bool) -> void:
 	if is_instance_valid(debug_panel):
 		print("DebugOverlay: Syncing debug panel with console state -> ", is_open)
 		debug_panel.visible = is_open
+		if is_open:
+			refresh_panel_layout()

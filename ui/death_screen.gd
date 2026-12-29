@@ -127,6 +127,15 @@ const TEXT_SKIP_PROMPT: String = "Press any button or click to continue"
 ## Localized source text shown when loading the most recent save fails.
 const TEXT_LOAD_FAILED: String = "Failed to load last save."
 
+## Minimum width in pixels for the centered recovery menu container.
+const RECOVERY_MENU_MIN_WIDTH: float = 280.0
+
+## Horizontal safety margin kept between the recovery menu and viewport edges.
+const RECOVERY_MENU_VIEWPORT_MARGIN: float = 64.0
+
+## Extra horizontal padding inside recovery buttons for font metric safety.
+const RECOVERY_BUTTON_EXTRA_PADDING: float = 20.0
+
 ## Points defining stopped flatline ECG waveform trajectory.
 const FLATLINE_POINTS: Array[Vector2] = [
 	Vector2(-0.8, 0.0),
@@ -320,6 +329,9 @@ func _ready() -> void:
 			ecg_mat.set_shader_parameter(PARAM_POINTS, HEALTHY_POINTS)
 
 	Utilities.safe_connect(Events.player_died, play_death_sequence)
+	Utilities.safe_connect(Events.font_scale_changed, _on_font_scale_changed)
+	if is_instance_valid(recovery_menu):
+		Utilities.safe_connect(recovery_menu.theme_changed, refresh_recovery_menu_layout)
 	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
 		Utilities.safe_connect(SaveManager.load_completed, _on_save_load_completed)
 
@@ -338,6 +350,8 @@ func _exit_tree() -> void:
 	if is_instance_valid(Events):
 		if Events.player_died.is_connected(play_death_sequence):
 			Events.player_died.disconnect(play_death_sequence)
+		if Events.font_scale_changed.is_connected(_on_font_scale_changed):
+			Events.font_scale_changed.disconnect(_on_font_scale_changed)
 	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
 		if SaveManager.load_completed.is_connected(_on_save_load_completed):
 			SaveManager.load_completed.disconnect(_on_save_load_completed)
@@ -1138,6 +1152,52 @@ func _refresh_localized_ui() -> void:
 		skip_prompt_label.text = tr(TEXT_SKIP_PROMPT)
 	if is_instance_valid(load_error_label) and load_error_label.visible:
 		load_error_label.text = tr(TEXT_LOAD_FAILED)
+	refresh_recovery_menu_layout()
+
+
+## Expands [member recovery_menu] symmetrically around its horizontal center anchor to fit
+## localized recovery buttons across font scales and OpenDyslexic metrics.
+func refresh_recovery_menu_layout() -> void:
+	if not is_instance_valid(recovery_menu):
+		return
+	var viewport_width: float = 1280.0
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp):
+		var visible_w: float = vp.get_visible_rect().size.x
+		if visible_w > 0.0:
+			viewport_width = visible_w
+	var max_menu_width: float = maxf(
+		RECOVERY_MENU_MIN_WIDTH, viewport_width - RECOVERY_MENU_VIEWPORT_MARGIN
+	)
+
+	var buttons: Array[Button] = [retry_button, load_last_save_button, main_menu_button]
+	var max_button_width: float = 0.0
+	for btn: Button in buttons:
+		if not is_instance_valid(btn):
+			continue
+		var font: Font = btn.get_theme_font(&"font")
+		var font_size: int = btn.get_theme_font_size(&"font_size")
+		var btn_style: StyleBox = btn.get_theme_stylebox(&"normal")
+		var btn_pad_x: float = btn_style.get_minimum_size().x if btn_style != null else 16.0
+		var text_width: float = 0.0
+		if font != null:
+			text_width = (
+				font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size).x
+			)
+		var needed_w: float = ceilf(text_width + btn_pad_x + RECOVERY_BUTTON_EXTRA_PADDING)
+		max_button_width = maxf(max_button_width, needed_w)
+
+	var target_width: float = clampf(max_button_width, RECOVERY_MENU_MIN_WIDTH, max_menu_width)
+	var half_width: float = target_width * 0.5
+	recovery_menu.custom_minimum_size.x = target_width
+	recovery_menu.offset_left = -half_width
+	recovery_menu.offset_right = half_width
+	recovery_menu.reset_size()
+
+
+## Refreshes recovery menu sizing after global font scaling updates.
+func _on_font_scale_changed(_scale_factor: float) -> void:
+	refresh_recovery_menu_layout()
 
 
 ## Shows the Load Last Save button only when a valid save file exists.
