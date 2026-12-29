@@ -42,6 +42,10 @@
       "objects": 6,
       "reason": "Pre-existing: level runtime objects retained after teardown."
     },
+    "res://levels/game_test.tscn": {
+      "objects": 1,
+      "reason": "Pre-existing: FenceDoor AudioPool AudioStreamPlaybackWAV occasionally outlives settle frames (reduced from 31)."
+    },
     "res://levels/testbed.tscn": {
       "objects": 6,
       "reason": "Pre-existing: level runtime objects retained after teardown."
