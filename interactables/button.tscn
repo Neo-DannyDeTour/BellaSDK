@@ -2,52 +2,78 @@
 
 [ext_resource type="Script" uid="uid://cqawbvidns1th" path="res://interactables/interact_component.gd" id="1_mi6dp"]
 [ext_resource type="Script" uid="uid://buvexotjbssoa" path="res://interactables/button.gd" id="1_rhj8v"]
-[ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="3_1bdt2"]
 [ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="3_i7y4x"]
-[ext_resource type="PackedScene" uid="uid://c5h1le8vd6lj5" path="res://assets/props/valve/button.fbx" id="5_1bdt2"]
+[ext_resource type="Material" path="res://vfx/unlit_outline_material.tres" id="4_outline"]
+[ext_resource type="PackedScene" path="res://assets/models/props/industrial_button/industrial_button.glb" id="5_indbtn"]
 [ext_resource type="AudioStream" uid="uid://0d4rc3osf2n" path="res://assets/sounds/Button.mp3" id="6_8m7bo"]
 [ext_resource type="Script" uid="uid://cnmn3hgnt0afn" path="res://interactables/output_transmitter_3d.gd" id="7_dqcby"]
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_1bdt2"]
-render_priority = 0
-shader = ExtResource("3_1bdt2")
-shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
-shader_parameter/blink_speed = 8.00000038
-shader_parameter/min_intensity = 0.0
-shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
+[ext_resource type="Shader" path="res://vfx/button_dome_glow.gdshader" id="8_dome"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_n4pas"]
-size = Vector3(0.5, 0.3, 0.5)
+size = Vector3(0.28, 0.16, 0.3)
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_8m7bo"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dome"]
 render_priority = 0
-shader = ExtResource("3_1bdt2")
-shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
-shader_parameter/blink_speed = 8.00000038
-shader_parameter/min_intensity = 0.01
-shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
+shader = ExtResource("8_dome")
 
-[node name="Button" type="StaticBody3D" unique_id=1567218577 node_paths=PackedStringArray("pressable_part", "mesh_to_highlight", "transmitter", "click_sound") groups=["not_climbable"]]
+[sub_resource type="Curve" id="Curve_sparks"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), -2.5, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_sparks"]
+curve = SubResource("Curve_sparks")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_sparks"]
+direction = Vector3(0, 1, 0)
+spread = 48.0
+initial_velocity_min = 1.6
+initial_velocity_max = 3.2
+gravity = Vector3(0, -6, 0)
+scale_curve = SubResource("CurveTexture_sparks")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sparks"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(2.5, 1.35, 0.35, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_sparks"]
+material = SubResource("StandardMaterial3D_sparks")
+size = Vector2(0.014, 0.065)
+
+[node name="Button" type="StaticBody3D" unique_id=1567218577 node_paths=PackedStringArray("pressable_part", "spark_particles", "base_mesh", "transmitter", "click_sound") groups=["not_climbable"]]
 transform = Transform3D(-1, 8.742278e-08, -3.821371e-15, 0, -4.371139e-08, -1, -8.742278e-08, -1, 4.371139e-08, 0, 0, 0)
 collision_layer = 4
 script = ExtResource("1_rhj8v")
-pressable_part = NodePath("Button/button")
-mesh_to_highlight = NodePath("Button/button")
-outline_material = SubResource("ShaderMaterial_1bdt2")
+pressable_part = NodePath("IndustrialButton/ButtonCap")
+spark_particles = NodePath("SparkParticles")
+base_mesh = NodePath("IndustrialButton/ButtonBase")
 transmitter = NodePath("OutputTransmitter3D")
 click_sound = NodePath("AudioStreamPlayer3D")
 
-[node name="Button" parent="." unique_id=2020801330 instance=ExtResource("5_1bdt2")]
-transform = Transform3D(-2, 1.7484555e-07, -7.6427436e-15, -1.7484555e-07, -2, 1.7484555e-07, 7.642742e-15, 1.7484555e-07, 2, 0, 0, 0)
+[node name="IndustrialButton" parent="." unique_id=2020801330 instance=ExtResource("5_indbtn")]
+transform = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, 0, 0, 0)
+
+[node name="ButtonCap" parent="IndustrialButton" index="1"]
+material_override = SubResource("ShaderMaterial_dome")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=417024670]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, -0.058471676)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("BoxShape3D_n4pas")
 
+[node name="SparkParticles" type="GPUParticles3D" parent="." unique_id=1987654321]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0)
+emitting = false
+amount = 14
+lifetime = 0.28
+explosiveness = 0.65
+transform_align = 2
+process_material = SubResource("ParticleProcessMaterial_sparks")
+draw_pass_1 = SubResource("QuadMesh_sparks")
+
 [node name="LabelInteract" type="Label3D" parent="." unique_id=1169131663]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.020477e-08, -0.116728954, 0.23551145)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
 visible = false
 billboard = 1
 text = "[E]"
@@ -59,8 +85,8 @@ metadata/_custom_type_script = "uid://cqawbvidns1th"
 
 [node name="HighlightComponent" type="Node" parent="." unique_id=2008628475 node_paths=PackedStringArray("target_meshes")]
 script = ExtResource("3_i7y4x")
-outline_material = SubResource("ShaderMaterial_8m7bo")
-target_meshes = [NodePath("../Button/button")]
+outline_material = ExtResource("4_outline")
+target_meshes = [NodePath("../IndustrialButton/ButtonBase")]
 metadata/_custom_type_script = "uid://dgig0tamvkdxx"
 
 [node name="AudioStreamPlayer3D" type="AudioStreamPlayer3D" parent="." unique_id=1964384606]
@@ -70,4 +96,4 @@ stream = ExtResource("6_8m7bo")
 script = ExtResource("7_dqcby")
 metadata/_custom_type_script = "uid://cnmn3hgnt0afn"
 
-[editable path="Button"]
+[editable path="IndustrialButton"]

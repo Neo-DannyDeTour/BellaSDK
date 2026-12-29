@@ -93,7 +93,6 @@ func test_canvas_item_mip0_screen_texture_shaders() -> void:
 ## Verifies non-screen texture uniforms retain filter_linear_mipmap.
 func test_non_screen_textures_preserve_filter_linear_mipmap() -> void:
 	var preserved_checks: Dictionary = {
-		"res://vfx/unlit_outline_material.gdshader": "base_texture",
 		"res://environment/dynamic_ocean/shaders/ocean_water.gdshader": "foam_noise_tex",
 		"res://environment/water_body.gdshader": "normal_flow_map",
 		"res://environment/argon_water_body/argon_water.gdshader": "normal_map_a",

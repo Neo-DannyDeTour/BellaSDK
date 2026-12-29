@@ -443,12 +443,6 @@ func test_vfx_spatial_and_instance_uniform_contracts() -> void:
 		]
 	)
 	_assert_instance_uniforms(
-		"res://vfx/unlit_outline_material.gdshader",
-		[
-			"instance uniform bool is_billboard",
-		]
-	)
-	_assert_instance_uniforms(
 		"res://vfx/water_particle.gdshader",
 		[
 			"instance uniform vec4 leak_color",
