@@ -94,6 +94,9 @@ var _next_prompt_panel: PanelContainer = null
 ## Cached styleboxes per tile for state highlighting without runtime allocations.
 var _tile_styles: Array[StyleBoxFlat] = []
 
+## Cached high-contrast styleboxes per tile so default snapshots stay unmodified.
+var _hc_tile_styles: Array[StyleBoxFlat] = []
+
 ## Cached ammo bar fill styleboxes per tile.
 var _ammo_fill_styles: Array[StyleBoxFlat] = []
 
@@ -118,6 +121,8 @@ func _ready() -> void:
 	_refresh_input_prompts()
 	_connect_signals()
 	_sync_from_existing_inventory()
+	if _slots_snapshot.is_empty():
+		_refresh_tiles_from_snapshot()
 
 
 ## Disconnects signals and cleans up tweens and timers on tree exit.
@@ -129,6 +134,8 @@ func _exit_tree() -> void:
 			Events.weapon_slot_preview_changed.disconnect(_on_weapon_slot_preview_changed)
 		if Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
 			Events.reduce_motion_toggled.disconnect(_on_reduce_motion_toggled)
+		if Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
+			Events.high_contrast_toggled.disconnect(_on_high_contrast_toggled)
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
@@ -223,6 +230,7 @@ func _build_ui_hierarchy() -> void:
 
 	_slot_tiles.clear()
 	_tile_styles.clear()
+	_hc_tile_styles.clear()
 	_ammo_fill_styles.clear()
 
 	_prev_prompt_panel = _create_cycle_prompt("PrevCyclePrompt")
@@ -312,6 +320,17 @@ func _create_slot_tile(slot_index: int) -> PanelContainer:
 	style.content_margin_bottom = 5.0
 	tile.add_theme_stylebox_override("panel", style)
 	_tile_styles.append(style)
+
+	var hc_style: StyleBoxFlat = StyleBoxFlat.new()
+	hc_style.bg_color = HighContrastManager.HIGH_CONTRAST_BG_COLOR
+	hc_style.border_color = HighContrastManager.HIGH_CONTRAST_MUTED_COLOR
+	hc_style.set_border_width_all(1)
+	hc_style.set_corner_radius_all(4)
+	hc_style.content_margin_left = 6.0
+	hc_style.content_margin_right = 6.0
+	hc_style.content_margin_top = 4.0
+	hc_style.content_margin_bottom = 5.0
+	_hc_tile_styles.append(hc_style)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.name = "TileVBox"
@@ -424,10 +443,12 @@ func _update_tile(index: int, entry: Dictionary) -> void:
 		return
 	var tile: PanelContainer = _slot_tiles[index]
 	var style: StyleBoxFlat = _tile_styles[index]
+	var hc_style: StyleBoxFlat = _hc_tile_styles[index]
 	var fill_style: StyleBoxFlat = _ammo_fill_styles[index]
 	if not is_instance_valid(tile):
 		return
 
+	var hc_active: bool = is_instance_valid(HighContrastManager) and HighContrastManager.is_active
 	var occupied: bool = entry.get("occupied", false) == true
 	var weapon_id: String = str(entry.get("weapon_id", ""))
 	var is_active: bool = occupied and index == active_slot_index
@@ -443,36 +464,84 @@ func _update_tile(index: int, entry: Dictionary) -> void:
 	var name_label: Label = tile.get_node_or_null("TileVBox/WeaponNameLabel") as Label
 	var ammo_bar: ProgressBar = tile.get_node_or_null("TileVBox/AmmoBar") as ProgressBar
 
+	var default_modulate: Color = Color(0.75, 0.75, 0.80, 0.42)
 	if is_pending:
 		style.bg_color = COLOR_BG_PENDING
 		style.border_color = COLOR_BORDER_PENDING
 		style.set_border_width_all(3)
-		tile.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		default_modulate = Color(1.0, 1.0, 1.0, 1.0)
 	elif is_active:
 		style.bg_color = COLOR_BG_ACTIVE
 		style.border_color = COLOR_BORDER_ACTIVE
 		style.set_border_width_all(3)
-		tile.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		default_modulate = Color(1.0, 1.0, 1.0, 1.0)
 	elif occupied:
 		style.bg_color = COLOR_BG_OCCUPIED
 		style.border_color = COLOR_BORDER_OCCUPIED
 		style.set_border_width_all(1)
-		tile.modulate = Color(0.92, 0.92, 0.95, 0.90)
+		default_modulate = Color(0.92, 0.92, 0.95, 0.90)
 	else:
 		style.bg_color = COLOR_BG_EMPTY
 		style.border_color = COLOR_BORDER_EMPTY
 		style.set_border_width_all(1)
-		tile.modulate = Color(0.75, 0.75, 0.80, 0.42)
+
+	if hc_active:
+		hc_style.bg_color = HighContrastManager.get_semantic_color(
+			HighContrastManager.SemanticRole.BACKGROUND
+		)
+		if is_pending:
+			hc_style.border_color = HighContrastManager.get_semantic_color(
+				HighContrastManager.SemanticRole.INFO
+			)
+			hc_style.set_border_width_all(3)
+		elif is_active:
+			hc_style.border_color = HighContrastManager.get_semantic_color(
+				HighContrastManager.SemanticRole.ACCENT
+			)
+			hc_style.set_border_width_all(3)
+		elif occupied:
+			hc_style.border_color = HighContrastManager.get_semantic_color(
+				HighContrastManager.SemanticRole.BORDER
+			)
+			hc_style.set_border_width_all(2)
+		else:
+			hc_style.border_color = HighContrastManager.get_semantic_color(
+				HighContrastManager.SemanticRole.MUTED
+			)
+			hc_style.set_border_width_all(1)
+		tile.add_theme_stylebox_override(&"panel", hc_style)
+	elif tile.get_theme_stylebox(&"panel") != style:
+		tile.add_theme_stylebox_override(&"panel", style)
+
+	tile.modulate = (
+		HighContrastManager.resolve_modulate(default_modulate)
+		if is_instance_valid(HighContrastManager)
+		else default_modulate
+	)
 
 	if is_instance_valid(status_label):
 		if is_pending:
 			status_label.text = tr("EQUIP")
-			status_label.add_theme_color_override("font_color", COLOR_BORDER_PENDING)
+			if is_instance_valid(HighContrastManager):
+				HighContrastManager.apply_text_color_override(
+					status_label, COLOR_BORDER_PENDING, HighContrastManager.SemanticRole.INFO
+				)
+			else:
+				status_label.add_theme_color_override("font_color", COLOR_BORDER_PENDING)
 		elif is_active:
 			status_label.text = "●"
-			status_label.add_theme_color_override("font_color", COLOR_BORDER_ACTIVE)
+			if is_instance_valid(HighContrastManager):
+				HighContrastManager.apply_text_color_override(
+					status_label, COLOR_BORDER_ACTIVE, HighContrastManager.SemanticRole.ACCENT
+				)
+			else:
+				status_label.add_theme_color_override("font_color", COLOR_BORDER_ACTIVE)
 		else:
 			status_label.text = ""
+			if is_instance_valid(HighContrastManager):
+				HighContrastManager.clear_or_preserve_text_color(status_label, &"font_color")
+			else:
+				status_label.remove_theme_color_override("font_color")
 
 	var display_name: String = "—"
 	if occupied:
@@ -625,6 +694,8 @@ func _connect_signals() -> void:
 			Events.weapon_slot_preview_changed.connect(_on_weapon_slot_preview_changed)
 		if not Events.reduce_motion_toggled.is_connected(_on_reduce_motion_toggled):
 			Events.reduce_motion_toggled.connect(_on_reduce_motion_toggled)
+		if not Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
+			Events.high_contrast_toggled.connect(_on_high_contrast_toggled)
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
@@ -817,6 +888,11 @@ func _on_dismiss_timeout() -> void:
 ## Updates [member reduce_motion] when toggled via [Events].
 func _on_reduce_motion_toggled(is_active: bool) -> void:
 	reduce_motion = is_active
+
+
+## Refreshes all slot tile borders, opacity, and status colors when high contrast toggles.
+func _on_high_contrast_toggled(_is_active: bool) -> void:
+	_refresh_tiles_from_snapshot()
 
 
 ## Mirrors [member reduce_motion] and control binding updates from [GlobalSettings].

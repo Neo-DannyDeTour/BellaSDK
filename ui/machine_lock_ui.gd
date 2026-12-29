@@ -103,6 +103,9 @@ func _ready() -> void:
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	if is_instance_valid(Events):
+		if not Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
+			Events.high_contrast_toggled.connect(_on_high_contrast_toggled)
 
 	_sync_control_hint_visibility()
 	_focus_active_wheel()
@@ -117,6 +120,9 @@ func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(Events):
+		if Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
+			Events.high_contrast_toggled.disconnect(_on_high_contrast_toggled)
 
 
 ## Refreshes localized dynamic text when the active translation locale changes.
@@ -141,11 +147,16 @@ func setup(is_letters_mode: bool) -> void:
 	_focus_active_wheel()
 
 
-## Displays localized red wrong-code feedback without resetting entered wheel values.
+## Displays localized wrong-code feedback without resetting entered wheel values.
 func show_incorrect_feedback() -> void:
 	_showing_incorrect_feedback = true
 	if is_instance_valid(status_label):
-		status_label.add_theme_color_override("font_color", WRONG_CODE_COLOR)
+		if is_instance_valid(HighContrastManager):
+			HighContrastManager.apply_text_color_override(
+				status_label, WRONG_CODE_COLOR, HighContrastManager.SemanticRole.ALERT
+			)
+		else:
+			status_label.add_theme_color_override("font_color", WRONG_CODE_COLOR)
 		status_label.text = tr(INCORRECT_CODE_KEY)
 		status_label.visible = true
 
@@ -329,12 +340,26 @@ func _on_cancel_pressed() -> void:
 
 ## Updates label tinting so the currently focused wheel is clearly highlighted.
 func _update_active_wheel_visuals() -> void:
+	var active_color: Color = (
+		HighContrastManager.resolve_color(
+			ACTIVE_WHEEL_COLOR, HighContrastManager.SemanticRole.ACCENT
+		)
+		if is_instance_valid(HighContrastManager)
+		else ACTIVE_WHEEL_COLOR
+	)
+	var inactive_color: Color = (
+		HighContrastManager.resolve_color(
+			INACTIVE_WHEEL_COLOR, HighContrastManager.SemanticRole.TEXT
+		)
+		if is_instance_valid(HighContrastManager)
+		else INACTIVE_WHEEL_COLOR
+	)
 	for i: int in range(labels.size()):
 		if is_instance_valid(labels[i]):
 			var is_active: bool = (
 				(not _submit_focused) and (not _cancel_focused) and (i == active_wheel)
 			)
-			labels[i].modulate = ACTIVE_WHEEL_COLOR if is_active else INACTIVE_WHEEL_COLOR
+			labels[i].modulate = active_color if is_active else inactive_color
 
 
 ## Writes typed character to active wheel and advances to next wheel.
@@ -393,7 +418,27 @@ func _clear_feedback() -> void:
 	if is_instance_valid(status_label):
 		status_label.text = ""
 		status_label.visible = false
-		status_label.remove_theme_color_override("font_color")
+		if is_instance_valid(HighContrastManager):
+			HighContrastManager.clear_or_preserve_text_color(status_label, &"font_color")
+		else:
+			status_label.remove_theme_color_override("font_color")
+
+
+## Refreshes feedback and wheel colors immediately when high contrast mode toggles.
+func _on_high_contrast_toggled(_toggled_on: bool) -> void:
+	if is_instance_valid(status_label):
+		if _showing_incorrect_feedback:
+			if is_instance_valid(HighContrastManager):
+				HighContrastManager.apply_text_color_override(
+					status_label, WRONG_CODE_COLOR, HighContrastManager.SemanticRole.ALERT
+				)
+			else:
+				status_label.add_theme_color_override("font_color", WRONG_CODE_COLOR)
+		elif is_instance_valid(HighContrastManager):
+			HighContrastManager.clear_or_preserve_text_color(status_label, &"font_color")
+		else:
+			status_label.remove_theme_color_override("font_color")
+	_update_active_wheel_visuals()
 
 
 ## Returns whether onscreen tutorial hints are enabled in [GlobalSettings].
