@@ -494,10 +494,6 @@ signal weapon_slot_preview_changed(pending_slot_index: int, weapon_id: String)
 signal weapon_ammo_changed(current: int, reserve: int, capacity: int)
 
 @warning_ignore("unused_signal")
-## Emitted when a weapon finishes reloading. Passes [param weapon_id].
-signal weapon_reloaded(weapon_id: String)
-
-@warning_ignore("unused_signal")
 ## Emitted when an ammo box is gathered. Passes [param ammo_type] and [param amount].
 signal ammo_collected(ammo_type: StringName, amount: int)
 
@@ -583,18 +579,6 @@ signal outline_interval_changed(interval: float)
 signal outline_duration_changed(duration: float)
 
 @warning_ignore("unused_signal")
-## Emitted when reticle acquires an interactable target with its HUD prompt.
-signal interaction_focused(target: CollisionObject3D, prompt: String)
-
-@warning_ignore("unused_signal")
-## Emitted when reticle loses focus from an active interactable target.
-signal interaction_unfocused(previous_target: CollisionObject3D)
-
-@warning_ignore("unused_signal")
-## Emitted when an interaction action completes between target and interactor.
-signal interacted(target: CollisionObject3D, interactor: Node3D)
-
-@warning_ignore("unused_signal")
 ## Emitted to toggle player movement and camera controls during cutscenes.
 signal player_cinematic_lock_requested(is_locked: bool)
 
@@ -623,10 +607,6 @@ signal wake_up_text_requested(text: String, fade_in: float, hold: float, fade_ou
 @warning_ignore("unused_signal")
 ## Emitted when notarget cheat is toggled to ignore or detect player entity.
 signal player_notarget_toggled(active: bool)
-
-@warning_ignore("unused_signal")
-## Emitted when a CCTV camera detects the player and captures a mugshot texture.
-signal player_spotted_by_camera(mugshot: Texture2D, camera_pos: Vector3)
 
 # --------------------------------------
 # WORLD PARTITION STREAMING SIGNALS
