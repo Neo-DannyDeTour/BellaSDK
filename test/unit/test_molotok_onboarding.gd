@@ -267,6 +267,7 @@ func test_plugin_context_gated_shortcut_routing() -> void:
 	placer.cancel()
 	brush_tool.cleanup()
 	pipe_tool.cleanup()
+	await get_tree().process_frame
 
 
 ## Verifies toggle_molotok_mode defaults, legacy config preservation, and dialog scoping note.
