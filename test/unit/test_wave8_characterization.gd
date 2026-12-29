@@ -23,6 +23,14 @@ const DEV_COMMENTARY_SCENE: PackedScene = preload(
 )
 
 
+## Frees test children before waiting a frame so deferred HighlightComponent cleanup completes.
+func after_each() -> void:
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
+
+
 ## Verifies [OilSpillPath] constants, signals, ignition, damage, and extinguish contracts.
 func test_oil_spill_path_contracts() -> void:
 	assert_eq(OilSpillPath.INTERACTIVE_PHYSICS_LAYER, CollisionLayers.MASK_INTERACTIVE)

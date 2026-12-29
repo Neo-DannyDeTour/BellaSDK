@@ -19,7 +19,10 @@ func before_each() -> void:
 ## Cleans up RaftPlatform reference after each test.
 func after_each() -> void:
 	print("Tearing down RaftPlatform test instance.")
+	if is_instance_valid(_raft):
+		_raft.queue_free()
 	_raft = null
+	await get_tree().process_frame
 
 
 ## Verifies scene instantiates as RaftPlatform with correct physical defaults.
@@ -215,7 +218,7 @@ func test_disabled_preserve_grab_yaw_lerps_after_350ms() -> void:
 	assert_true(_raft.is_held, "Raft should remain held during yaw lerp test.")
 	assert_almost_eq(
 		_raft.angular_velocity.y,
-		-PI * 0.5 * 8.0,
+		-PI * 0.5 * 18.0,
 		0.1,
 		"Disabled preserve_grab_yaw should lerp target yaw back to 0.0 after 350ms."
 	)

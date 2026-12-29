@@ -37,6 +37,14 @@ class _MockCharacter:
 		lock_history.append(locked)
 
 
+## Frees test children before waiting a frame so deferred HighlightComponent cleanup completes.
+func after_each() -> void:
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
+
+
 ## Verifies both subclasses inherit [RotatableControlInteractable] and preserve scene exports.
 func test_inheritance_and_scene_contracts() -> void:
 	var mirror: ReflectorMirror = REFLECTOR_MIRROR_SCENE.instantiate() as ReflectorMirror

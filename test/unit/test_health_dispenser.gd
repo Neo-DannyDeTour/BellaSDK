@@ -20,7 +20,10 @@ func before_each() -> void:
 ## Cleans up HealthDispenser reference after each test execution.
 func after_each() -> void:
 	print("TestHealthDispenser: after_each() cleanup completed.")
+	if is_instance_valid(_dispenser):
+		_dispenser.queue_free()
 	_dispenser = null
+	await get_tree().process_frame
 
 
 ## Verifies default dispenser health initialization and reservoir configuration.

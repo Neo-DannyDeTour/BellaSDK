@@ -64,6 +64,14 @@ func _try_instantiate_real_revolver() -> Node3D:
 	return inst as Node3D
 
 
+## Frees test children before waiting a frame so deferred HighlightComponent cleanup completes.
+func after_each() -> void:
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
+
+
 ## Verifies Revolver ORM shader resource and programmatic equip/fire layer transitions in CI.
 func test_revolver_shader_and_programmatic_equip_flow() -> void:
 	assert_true(
