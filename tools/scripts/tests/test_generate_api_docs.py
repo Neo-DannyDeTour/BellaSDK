@@ -210,6 +210,14 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
                 "class_name TestHealthUnit\nextends Node\n",
                 encoding="utf-8",
             )
+            (root / "addons" / "molotok" / "molotok_base.gd").write_text(
+                "## Base tool.\nclass_name MolotokBaseTool\nextends RefCounted\n",
+                encoding="utf-8",
+            )
+            (root / "addons" / "molotok" / "molotok_sub.gd").write_text(
+                '## Child tool.\nclass_name MolotokSubTool\nextends "molotok_base.gd"\n',
+                encoding="utf-8",
+            )
             (root / "addons" / "molotok" / "brush.gd").write_text(
                 "## Molotok brush.\nclass_name MolotokBrush\nextends Node3D\n",
                 encoding="utf-8",
@@ -302,7 +310,7 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             self.assertIn("  - Autoload Singletons:", mkdocs_yml)
             self.assertIn("  - Addons:", mkdocs_yml)
             self.assertIn("      - Molotok:", mkdocs_yml)
-            self.assertIn("      - Detour Event Sequencer:", mkdocs_yml)
+            self.assertIn("      - DeTour Event Sequencer:", mkdocs_yml)
             self.assertNotIn("TestHealthUnit", mkdocs_yml)
             self.assertNotIn("GutTest", mkdocs_yml)
 
@@ -391,6 +399,122 @@ class TestGuideDiscoveryAndNavigation(unittest.TestCase):
             self.assertNotIn("molotok_source2_roadmap", mkdocs_yml)
 
 
+class TestStaticAssetsPluginsAndTheme(unittest.TestCase):
+    """Verify static image copying, plugin overviews, curated root docs, and Material config."""
+
+    def test_copies_doc_images_plugins_root_guides_and_material_theme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "core").mkdir(parents=True)
+            (root / "docs" / "images").mkdir(parents=True)
+            (root / "docs" / "guides").mkdir(parents=True)
+            (root / "addons" / "molotok").mkdir(parents=True)
+            (root / "assets").mkdir(parents=True)
+
+            (root / "project.godot").write_text(
+                '[autoload]\nEvents="*res://core/events.gd"\n',
+                encoding="utf-8",
+            )
+            (root / "core" / "events.gd").write_text(
+                "## Global event bus.\nextends Node\n",
+                encoding="utf-8",
+            )
+            (root / "addons" / "molotok" / "brush.gd").write_text(
+                "## Editable B-Rep brush.\nclass_name MolotokBrush\nextends Node3D\n",
+                encoding="utf-8",
+            )
+            (root / "addons" / "molotok" / "README.md").write_text(
+                "# Molotok\n\n"
+                "B-Rep brush editor for BellaSDK.\n\n"
+                "![Overview](../../docs/images/molotok_editor_overview.webp)\n\n"
+                "See [Quickstart](../../docs/guides/level_building_quickstart.md).\n",
+                encoding="utf-8",
+            )
+            (root / "docs" / "guides" / "level_building_quickstart.md").write_text(
+                "# Creator Level-Building Quickstart\n\nBuild your first level.\n",
+                encoding="utf-8",
+            )
+            (root / "docs" / "DIRECTORY_STRUCTURE.md").write_text(
+                "# BellaSDK Directory Structure\n\nLayout overview.\n\n"
+                "See [Quickstart](guides/level_building_quickstart.md), "
+                "[Tools](CREATOR_TOOLS_SETUP.md), and "
+                "[Molotok](../addons/molotok/README.md).\n",
+                encoding="utf-8",
+            )
+            (root / "docs" / "CREATOR_TOOLS_SETUP.md").write_text(
+                "# BellaSDK Creator Tools Setup Guide\n\nSetup guide.\n",
+                encoding="utf-8",
+            )
+            (root / "docs" / "molotok_source2_roadmap.md").write_text(
+                "# Internal Roadmap\n\nDo not publish.\n",
+                encoding="utf-8",
+            )
+            (root / "docs" / "images" / "molotok_editor_overview.webp").write_bytes(
+                b"RIFF\x00\x00\x00\x00WEBPVP8 "
+            )
+            (root / "assets" / "Bella_SDK_Logo.svg").write_text("<svg></svg>\n", encoding="utf-8")
+            (root / "assets" / "Bella_SDK_Logo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+            # Seed CI preview PNG and stale plugin page
+            previews_dir = root / "docs_md" / "images" / "previews"
+            previews_dir.mkdir(parents=True)
+            preview_file = previews_dir / "MolotokBrush.png"
+            preview_file.write_bytes(b"\x89PNG\r\n\x1a\n")
+            stale_plugin = root / "docs_md" / "plugins" / "stale.md"
+            stale_plugin.parent.mkdir(parents=True, exist_ok=True)
+            stale_plugin.write_text("# Old Plugin\n", encoding="utf-8")
+
+            gen.generate_docs(root)
+
+            # Static assets copied & CI previews preserved
+            self.assertTrue((root / "docs_md" / "images" / "molotok_editor_overview.webp").is_file())
+            self.assertTrue(preview_file.is_file())
+            self.assertTrue((root / "docs_md" / "images" / "brand" / "Bella_SDK_Logo.svg").is_file())
+            self.assertTrue((root / "docs_md" / "images" / "brand" / "Bella_SDK_Logo.png").is_file())
+            self.assertTrue((root / "docs_md" / "stylesheets" / "extra.css").is_file())
+            self.assertFalse(stale_plugin.exists())
+
+            # Plugin overview links rewritten + API table appended
+            molotok_md = (root / "docs_md" / "plugins" / "molotok.md").read_text(encoding="utf-8")
+            self.assertIn("![Overview](../images/molotok_editor_overview.webp)", molotok_md)
+            self.assertIn("[Quickstart](../guides/level_building_quickstart.md)", molotok_md)
+            self.assertIn("## API Reference", molotok_md)
+            self.assertIn("[MolotokBrush](../MolotokBrush.md)", molotok_md)
+
+            # Curated root docs rewritten cleanly & internal roadmap excluded
+            dir_md = (root / "docs_md" / "guides" / "DIRECTORY_STRUCTURE.md").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("[Quickstart](level_building_quickstart.md)", dir_md)
+            self.assertIn("[Tools](CREATOR_TOOLS_SETUP.md)", dir_md)
+            self.assertIn("[Molotok](../plugins/molotok.md)", dir_md)
+            self.assertTrue((root / "docs_md" / "guides" / "CREATOR_TOOLS_SETUP.md").is_file())
+            self.assertFalse((root / "docs_md" / "guides" / "molotok_source2_roadmap.md").exists())
+
+            # Index hero, cards, and plugin screenshot
+            index_md = (root / "docs_md" / "index.md").read_text(encoding="utf-8")
+            self.assertIn("images/brand/Bella_SDK_Logo.svg", index_md)
+            self.assertIn('<div class="grid cards" markdown>', index_md)
+            self.assertIn("images/molotok_editor_overview.webp", index_md)
+            self.assertIn("[**Molotok**](plugins/molotok.md)", index_md)
+
+            # Material theme config
+            mkdocs_yml = (root / "mkdocs.yml").read_text(encoding="utf-8")
+            for snippet in [
+                "site_url: https://neo-dannydetour.github.io/BellaSDK/",
+                "repo_url: https://github.com/Neo-DannyDeTour/BellaSDK",
+                "logo: images/brand/Bella_SDK_Logo.svg",
+                "favicon: images/brand/Bella_SDK_Logo.png",
+                "palette:",
+                "navigation.tabs",
+                "content.code.copy",
+                "markdown_extensions:",
+                "stylesheets/extra.css",
+                "- 'Overview': plugins/molotok.md",
+            ]:
+                self.assertIn(snippet, mkdocs_yml)
+
+
 class TestRepositoryIntegration(unittest.TestCase):
     """Integration checks against the live BellaSDK repository."""
 
@@ -420,9 +544,13 @@ class TestRepositoryIntegration(unittest.TestCase):
             }
             self.assertEqual(addon_groups, set(gen.FIRST_PARTY_ADDON_ALLOWLIST))
 
-            # Creator guides published in Guides nav while internal roadmaps stay excluded
+            # Creator guides and plugin overviews published while internal roadmaps stay excluded
             self.assertTrue((out_dir / "guides" / "level_building_quickstart.md").is_file())
             self.assertTrue((out_dir / "guides" / "molotok_shortcuts.md").is_file())
+            self.assertTrue((out_dir / "guides" / "DIRECTORY_STRUCTURE.md").is_file())
+            self.assertTrue((out_dir / "guides" / "CREATOR_TOOLS_SETUP.md").is_file())
+            self.assertTrue((out_dir / "plugins" / "molotok.md").is_file())
+            self.assertTrue((out_dir / "plugins" / "detour_event_sequencer.md").is_file())
             mkdocs_yml = mkdocs_file.read_text(encoding="utf-8")
             self.assertIn("  - Guides:", mkdocs_yml)
             self.assertIn(
@@ -433,6 +561,8 @@ class TestRepositoryIntegration(unittest.TestCase):
                 "      - 'Molotok Shortcut Reference': guides/molotok_shortcuts.md",
                 mkdocs_yml,
             )
+            self.assertIn("          - 'Overview': plugins/molotok.md", mkdocs_yml)
+            self.assertIn("          - 'Overview': plugins/detour_event_sequencer.md", mkdocs_yml)
             self.assertNotIn("molotok_source2_roadmap", mkdocs_yml)
 
             index_md = (out_dir / "index.md").read_text(encoding="utf-8")

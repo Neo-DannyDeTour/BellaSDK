@@ -12,6 +12,8 @@ To toggle it manually, open **Project > Project Settings > Plugins**, locate **M
 
 ## Editor UI & Dock
 
+![Molotok Editor & 3D Tool Rail](../../docs/images/molotok_editor_overview.webp)
+
 When enabled, Molotok adds two editor surfaces:
 
 - **Molotok bottom dock** (`MolotokDock`) — Grid step presets (`0.25 m`, `0.5 m`, `1.0 m`, `2.0 m`, `4.0 m`), Sync Snap, persistent Work Plane status badge (**Plane: World** / **Plane: Shifted**) with **Reset Plane**, Align Normal, Drop to Floor, Hammer 4-viewport toggle, Reset Ortho, orthographic shading mode, active material picker, Texture Lock, contextual Vertex/Edge/Face/Clip/Work Plane toolbars, **Save Prefab**, **Shortcuts**, and the searchable visual asset browser.
