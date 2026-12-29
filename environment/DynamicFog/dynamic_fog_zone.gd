@@ -48,6 +48,7 @@ const PARAM_RAY_ENDS: StringName = VolumetricRayCarveBuffer.PARAM_RAY_ENDS
 const PARAM_ACTIVE_ACTORS: StringName = &"active_actor_count"
 const PARAM_ACTOR_POS: StringName = &"actor_positions"
 const PARAM_ACTOR_VEL: StringName = &"actor_velocities"
+const PARAM_NOISE_LUT: StringName = VolumetricNoiseLut.PARAM_NOISE_LUT
 
 @export_category("Fog Behavior")
 ## Controls whether the fog hugs the floor, fills the entire box, or uses custom falloff.
@@ -199,6 +200,7 @@ func _ready() -> void:
 	if material is ShaderMaterial:
 		_shader_mat = material.duplicate() as ShaderMaterial
 		material = _shader_mat
+		_shader_mat.set_shader_parameter(PARAM_NOISE_LUT, VolumetricNoiseLut.get_shared_noise_lut())
 
 	_sync_bounds()
 	_apply_mode_parameters()
@@ -394,6 +396,7 @@ func _sync_static_uniforms() -> void:
 	_shader_mat.set_shader_parameter(PARAM_CLUMP_SCALE, clump_scale)
 	_shader_mat.set_shader_parameter(PARAM_CLUMP_CONTRAST, clump_contrast)
 	_shader_mat.set_shader_parameter(PARAM_CURL_STRENGTH, curl_advection_strength)
+	_shader_mat.set_shader_parameter(PARAM_NOISE_LUT, VolumetricNoiseLut.get_shared_noise_lut())
 
 
 ## Computes smoothed actor velocities (gated at > 0.5 m/s) and skips idle uniform uploads.

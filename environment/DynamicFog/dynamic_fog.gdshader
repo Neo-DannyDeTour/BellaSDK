@@ -22,12 +22,15 @@ uniform int active_actor_count = 0;
 uniform vec4 actor_positions[8];
 uniform vec4 actor_velocities[8];
 
+uniform sampler3D noise_lut : filter_linear, repeat_enable;
+
 float fbm3(vec3 p) {
-	return volumetric_fbm3(p, 2.07);
+	return texture(noise_lut, p * 0.25).a;
 }
 
 vec3 sample_curl(vec3 p, float t) {
-	return volumetric_sample_curl(p, t, vec3(0.22, -0.15, 0.19));
+	vec3 q = (p + vec3(0.22, -0.15, 0.19) * t) * 0.25;
+	return (texture(noise_lut, q).rgb * 2.0 - 1.0) * 1.5;
 }
 
 void fog() {
@@ -43,11 +46,8 @@ void fog() {
 			float vertical_profile = exp(-excess_h * height_falloff);
 			float base_envelope = base_density * vertical_profile * bounds_mask;
 			if (base_envelope > 0.001) {
-				// Fused single-pass 8-ray check: early-out inside carve core before sampling curl.
-				bool in_carve_core = false;
-				bool curl_sampled = false;
-				vec3 curl_vec = vec3(0.0);
-				vec3 advected_pos = WORLD_POSITION;
+				vec3 curl_vec = sample_curl(WORLD_POSITION * clump_scale * 0.85, TIME * wave_speed);
+				vec3 advected_pos = WORLD_POSITION + curl_vec * (0.35 * curl_advection_strength);
 				float carve_transmittance = 1.0;
 				float rim_compression = 0.0;
 
@@ -76,14 +76,8 @@ void fog() {
 							float hold_curve = smoothstep(0.0, 0.38, life_strength);
 							float active_r = radius * hold_curve;
 							if (dist <= active_r * 0.25) {
-								in_carve_core = true;
+								carve_transmittance = 0.0;
 								break;
-							}
-
-							if (!curl_sampled) {
-								curl_vec = sample_curl(WORLD_POSITION * clump_scale * 0.85, TIME * wave_speed);
-								advected_pos = WORLD_POSITION + curl_vec * (0.35 * curl_advection_strength);
-								curl_sampled = true;
 							}
 
 							vec3 radial_dir = radial_vec / dist;
@@ -105,48 +99,45 @@ void fog() {
 					}
 				}
 
-				if (!in_carve_core) {
-					if (!curl_sampled) {
-						curl_vec = sample_curl(WORLD_POSITION * clump_scale * 0.85, TIME * wave_speed);
-						advected_pos = WORLD_POSITION + curl_vec * (0.35 * curl_advection_strength);
-					}
-
+				if (carve_transmittance > 0.001) {
 					// 2. APEX/Arkham-style body displacement and trailing velocity wakes.
-					for (int i = 0; i < 8; i++) {
-						if (i >= active_actor_count) {
-							break;
-						}
-						vec3 act_pos = actor_positions[i].xyz;
-						float act_radius = max(actor_positions[i].w, 0.1);
-						vec3 act_vel = actor_velocities[i].xyz;
-						float wake_mult = actor_velocities[i].w;
+					if (active_actor_count > 0) {
+						for (int i = 0; i < 8; i++) {
+							if (i >= active_actor_count) {
+								break;
+							}
+							vec3 act_pos = actor_positions[i].xyz;
+							float act_radius = max(actor_positions[i].w, 0.1);
+							vec3 act_vel = actor_velocities[i].xyz;
+							float wake_mult = actor_velocities[i].w;
 
-						vec3 tail_end = act_pos - act_vel * wake_mult;
-						vec3 wake_pt = closest_point_on_segment(WORLD_POSITION, act_pos, tail_end);
+							vec3 tail_end = act_pos - act_vel * wake_mult;
+							vec3 wake_pt = closest_point_on_segment(WORLD_POSITION, act_pos, tail_end);
 
-						vec3 delta_vec = WORLD_POSITION - wake_pt;
-						delta_vec.y *= 0.62;
-						float dist_sq = dot(delta_vec, delta_vec);
-						float max_wake_r = act_radius * 2.5;
+							vec3 delta_vec = WORLD_POSITION - wake_pt;
+							delta_vec.y *= 0.62;
+							float dist_sq = dot(delta_vec, delta_vec);
+							float max_wake_r = act_radius * 2.5;
 
-						if (dist_sq < max_wake_r * max_wake_r) {
-							float dist = sqrt(max(dist_sq, 0.0001));
-							vec3 push_dir = delta_vec / dist;
-							float speed_factor = clamp(length(act_vel) * 0.25, 0.15, 1.0);
+							if (dist_sq < max_wake_r * max_wake_r) {
+								float dist = sqrt(max(dist_sq, 0.0001));
+								vec3 push_dir = delta_vec / dist;
+								float speed_factor = clamp(length(act_vel) * 0.25, 0.15, 1.0);
 
-							float warp_dist = max(0.0, dist + dot(curl_vec, push_dir) * act_radius * 0.4);
-							float displace_weight = 1.0 - smoothstep(0.0, act_radius * 2.2, warp_dist);
+								float warp_dist = max(0.0, dist + dot(curl_vec, push_dir) * act_radius * 0.4);
+								float displace_weight = 1.0 - smoothstep(0.0, act_radius * 2.2, warp_dist);
 
-							vec3 vortex_dir = cross(push_dir, normalize(act_vel + vec3(0.0, 0.01, 0.0)));
-							advected_pos -= push_dir * (displace_weight * act_radius * curl_advection_strength);
-							advected_pos += vortex_dir * (displace_weight * speed_factor * curl_advection_strength);
+								vec3 vortex_dir = cross(push_dir, normalize(act_vel + vec3(0.0, 0.01, 0.0)));
+								advected_pos -= push_dir * (displace_weight * act_radius * curl_advection_strength);
+								advected_pos += vortex_dir * (displace_weight * speed_factor * curl_advection_strength);
 
-							float body_carve = smoothstep(act_radius * 0.35, act_radius * 1.2, warp_dist);
-							carve_transmittance *= mix(1.0, body_carve, 0.88);
+								float body_carve = smoothstep(act_radius * 0.35, act_radius * 1.2, warp_dist);
+								carve_transmittance *= mix(1.0, body_carve, 0.88);
 
-							float wake_rim_in = smoothstep(act_radius * 0.7, act_radius * 1.25, warp_dist);
-							float wake_rim_out = 1.0 - smoothstep(act_radius * 1.25, act_radius * 2.2, warp_dist);
-							rim_compression += wake_rim_in * wake_rim_out * (0.65 + speed_factor * 0.9);
+								float wake_rim_in = smoothstep(act_radius * 0.7, act_radius * 1.25, warp_dist);
+								float wake_rim_out = 1.0 - smoothstep(act_radius * 1.25, act_radius * 2.2, warp_dist);
+								rim_compression += wake_rim_in * wake_rim_out * (0.65 + speed_factor * 0.9);
+							}
 						}
 					}
 
