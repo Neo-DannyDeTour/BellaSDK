@@ -174,3 +174,41 @@ func test_physics_update_water_exit_transitions() -> void:
 	state_swim.physics_update(0.05)
 	assert_true(ground_state.entered, "Grounded player above water surface must exit to Ground.")
 	assert_eq(sm.get_current_state(), ground_state)
+
+
+## Verifies freeing current_water_node transitions to Air, clears ref, and emits toggle once.
+func test_freed_water_node_transitions_to_air_and_resets_surface_event_once() -> void:
+	var temp_water: StubWaterBody = StubWaterBody.new()
+	temp_water.surface_y = 5.0
+	add_child(temp_water)
+
+	var surface_events: Array[bool] = []
+	var on_surface_toggled: Callable = func(enabled: bool) -> void: surface_events.append(enabled)
+	Events.swim_surface_toggled.connect(on_surface_toggled)
+
+	mock_player.environment_component.current_water_node = temp_water
+	state_swim.enter()
+	temp_water.free()
+
+	state_swim.physics_update(0.016)
+	mock_player.environment_component.process_environment_physics(0.016)
+	state_swim._check_transitions()
+
+	Events.swim_surface_toggled.disconnect(on_surface_toggled)
+
+	assert_true(air_state.entered, "Freeing current_water_node must transition to Air.")
+	assert_eq(sm.get_current_state(), air_state)
+	assert_null(
+		mock_player.environment_component.current_water_node,
+		"Freeing current_water_node must reset reference to null."
+	)
+	assert_eq(
+		typeof(mock_player.environment_component.current_water_node),
+		TYPE_NIL,
+		"Cleared current_water_node must be TYPE_NIL rather than a freed object."
+	)
+	assert_eq(
+		surface_events,
+		[false],
+		"Freeing current_water_node must emit swim_surface_toggled(false) exactly once."
+	)

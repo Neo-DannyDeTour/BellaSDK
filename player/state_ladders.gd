@@ -245,8 +245,14 @@ func _eject_to_air(
 	state_machine.transition_to(STATE_AIR, _transition_msg)
 
 
-## Checks ground contact conditions to dismount into [StateGround].
+## Checks ladder validity and ground contact conditions to dismount.
 func _check_transitions(p: Player, env: PlayerEnvironmentComponent) -> void:
+	if not is_instance_valid(current_ladder):
+		current_ladder = null
+		if is_instance_valid(state_machine):
+			state_machine.transition_to(STATE_AIR)
+		return
+
 	if p.is_on_floor() and p.velocity.y <= 0.0:
 		print("StateLadder: Ground contact detected. Dismounting to Ground.")
 		if is_instance_valid(env):
