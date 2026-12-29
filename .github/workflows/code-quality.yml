@@ -254,7 +254,7 @@ jobs:
           set -o pipefail
           godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause 2>&1 | tee gut_test_output.log || GUT_EXIT=$?
           VERIFY_EXIT=0
-          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit --log gut_test_output.log --max-orphans 0 || VERIFY_EXIT=$?
+          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --gutconfig .gutconfig.json --log gut_test_output.log --max-orphans 0 || VERIFY_EXIT=$?
           if [ "$GUT_EXIT" -ne 0 ] || [ "$VERIFY_EXIT" -ne 0 ]; then
             exit 1
           fi

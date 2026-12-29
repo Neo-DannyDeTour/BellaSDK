@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
 import pathlib
 import subprocess
 import tempfile
@@ -150,6 +153,237 @@ class TestVerifyGutResults(unittest.TestCase):
             self.assertEqual(len(errs), 2)
             self.assertTrue(any("pending" in e for e in errs))
             self.assertTrue(any("test/unit/test_b.gd" in e for e in errs))
+
+    def test_gutconfig_checks_unit_and_integration_dirs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            unit_dir = root / "test/unit"
+            integration_dir = root / "test/integration"
+            unit_dir.mkdir(parents=True)
+            integration_dir.mkdir(parents=True)
+            (unit_dir / "test_unit_a.gd").write_text("extends GutTest\n", encoding="utf-8")
+            (integration_dir / "test_combat_integration.gd").write_text(
+                "extends GutTest\n", encoding="utf-8"
+            )
+            (integration_dir / "combat_arena_helper.gd").write_text(
+                "extends Node\n", encoding="utf-8"
+            )
+
+            gutconfig = root / ".gutconfig.json"
+            gutconfig.write_text(
+                json.dumps(
+                    {
+                        "configured_dirs": ["res://test/unit", "res://test/integration"],
+                        "dirs": ["res://test/unit", "res://test/integration", "res://test/unit"],
+                        "include_subdirs": True,
+                        "prefix": "test_",
+                        "suffix": ".gd",
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            xml_ok = root / "ok.xml"
+            xml_ok.write_text(
+                '<testsuites>'
+                '<testsuite name="res://test/unit/test_unit_a.gd"><testcase name="t1" status="pass"/></testsuite>'
+                '<testsuite name="res://test/integration/test_combat_integration.gd"><testcase name="t2" status="pass"/></testsuite>'
+                '</testsuites>',
+                encoding="utf-8",
+            )
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = verifier.main(
+                    [
+                        "--xml",
+                        str(xml_ok),
+                        "--gutconfig",
+                        ".gutconfig.json",
+                        "--root",
+                        str(root),
+                    ]
+                )
+            self.assertEqual(rc, 0, stderr_buf.getvalue())
+
+            xml_missing_integration = root / "missing_integration.xml"
+            xml_missing_integration.write_text(
+                '<testsuites>'
+                '<testsuite name="res://test/unit/test_unit_a.gd"><testcase name="t1" status="pass"/></testsuite>'
+                '</testsuites>',
+                encoding="utf-8",
+            )
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = verifier.main(
+                    [
+                        "--xml",
+                        str(xml_missing_integration),
+                        "--gutconfig",
+                        ".gutconfig.json",
+                        "--root",
+                        str(root),
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("test/integration/test_combat_integration.gd", stderr_buf.getvalue())
+
+    def test_repeatable_test_dir_flags_and_default_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            unit_dir = root / "test/unit"
+            integration_dir = root / "test/integration"
+            unit_dir.mkdir(parents=True)
+            integration_dir.mkdir(parents=True)
+            (unit_dir / "test_a.gd").write_text("extends GutTest\n", encoding="utf-8")
+            (integration_dir / "test_combat.gd").write_text("extends GutTest\n", encoding="utf-8")
+
+            xml_unit_only = root / "unit_only.xml"
+            xml_unit_only.write_text(
+                '<testsuites>'
+                '<testsuite name="test/unit/test_a.gd"><testcase name="t1" status="pass"/></testsuite>'
+                '</testsuites>',
+                encoding="utf-8",
+            )
+
+            # Without --gutconfig or --test-dir, defaults to test/unit only.
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_default = verifier.main(["--xml", str(xml_unit_only), "--root", str(root)])
+            self.assertEqual(rc_default, 0)
+
+            # With repeatable --test-dir flags, catches missing integration script.
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr_buf):
+                rc_multi = verifier.main(
+                    [
+                        "--xml",
+                        str(xml_unit_only),
+                        "--test-dir",
+                        "test/unit",
+                        "--test-dir",
+                        "test/integration",
+                        "--root",
+                        str(root),
+                    ]
+                )
+            self.assertEqual(rc_multi, 1)
+            self.assertIn("test/integration/test_combat.gd", stderr_buf.getvalue())
+
+    def test_gutconfig_configured_dirs_fallback_and_include_subdirs_false(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            top_dir = root / "test/unit"
+            nested_dir = top_dir / "nested"
+            nested_dir.mkdir(parents=True)
+            (top_dir / "spec_top.gd").write_text("extends GutTest\n", encoding="utf-8")
+            (nested_dir / "spec_nested.gd").write_text("extends GutTest\n", encoding="utf-8")
+
+            gutconfig = root / ".gutconfig.custom.json"
+            gutconfig.write_text(
+                json.dumps(
+                    {
+                        "configured_dirs": ["res://test/unit"],
+                        "include_subdirs": False,
+                        "prefix": "spec_",
+                        "suffix": ".gd",
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            xml_top_only = root / "top.xml"
+            xml_top_only.write_text(
+                '<testsuites>'
+                '<testsuite name="test/unit/spec_top.gd"><testcase name="t1" status="pass"/></testsuite>'
+                '</testsuites>',
+                encoding="utf-8",
+            )
+
+            # include_subdirs=False ignores nested/spec_nested.gd.
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = verifier.main(
+                    [
+                        "--xml",
+                        str(xml_top_only),
+                        "--gutconfig",
+                        ".gutconfig.custom.json",
+                        "--root",
+                        str(root),
+                    ]
+                )
+            self.assertEqual(rc, 0)
+
+    def test_gutconfig_missing_malformed_empty_or_missing_test_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            xml_ok = root / "ok.xml"
+            xml_ok.write_text(
+                '<testsuites>'
+                '<testsuite name="test/unit/test_a.gd"><testcase name="t1" status="pass"/></testsuite>'
+                '</testsuites>',
+                encoding="utf-8",
+            )
+
+            # 1. Missing config file
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr_buf):
+                rc = verifier.main(
+                    ["--xml", str(xml_ok), "--gutconfig", "does_not_exist.json", "--root", str(root)]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("Missing GUT config file", stderr_buf.getvalue())
+
+            # 2. Malformed JSON
+            bad_json = root / "bad.json"
+            bad_json.write_text("{not valid json", encoding="utf-8")
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr_buf):
+                rc = verifier.main(
+                    ["--xml", str(xml_ok), "--gutconfig", "bad.json", "--root", str(root)]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("Failed to parse GUT config", stderr_buf.getvalue())
+
+            # 3. Empty dirs / configured_dirs
+            empty_dirs = root / "empty.json"
+            empty_dirs.write_text(json.dumps({"dirs": [], "configured_dirs": []}), encoding="utf-8")
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr_buf):
+                rc = verifier.main(
+                    ["--xml", str(xml_ok), "--gutconfig", "empty.json", "--root", str(root)]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("does not specify any test directories", stderr_buf.getvalue())
+
+            # 4. Configured directory does not exist on disk
+            missing_dir_cfg = root / "missing_dir.json"
+            missing_dir_cfg.write_text(
+                json.dumps({"dirs": ["res://test/nonexistent"]}), encoding="utf-8"
+            )
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr_buf):
+                rc = verifier.main(
+                    ["--xml", str(xml_ok), "--gutconfig", "missing_dir.json", "--root", str(root)]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("Configured test directory does not exist: test/nonexistent", stderr_buf.getvalue())
+
+    def test_loads_repository_gutconfigs(self) -> None:
+        main_cfg = verifier.load_gutconfig(pathlib.Path(".gutconfig.json"), REPO_ROOT)
+        self.assertEqual(
+            main_cfg.dirs,
+            [pathlib.Path("test/unit"), pathlib.Path("test/integration")],
+        )
+        self.assertTrue(main_cfg.include_subdirs)
+        self.assertEqual(main_cfg.prefix, "test_")
+        self.assertEqual(main_cfg.suffix, ".gd")
+
+        asset_cfg = verifier.load_gutconfig(
+            pathlib.Path(".gutconfig.asset_integration.json"), REPO_ROOT
+        )
+        self.assertEqual(asset_cfg.dirs, [pathlib.Path("test/asset_integration")])
+        self.assertTrue(asset_cfg.include_subdirs)
 
 
 if __name__ == "__main__":
