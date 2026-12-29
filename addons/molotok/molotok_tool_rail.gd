@@ -20,6 +20,8 @@ const ICON_FACE: Texture2D = preload("res://addons/molotok/icons/face_push.svg")
 const ICON_CUT: Texture2D = preload("res://addons/molotok/icons/cut.svg")
 const ICON_CLIP: Texture2D = preload("res://addons/molotok/icons/clip.svg")
 const ICON_ARC: Texture2D = preload("res://addons/molotok/icons/arc.svg")
+const ICON_MIRROR_PLANE: Texture2D = preload("res://addons/molotok/icons/mirror_plane.svg")
+const ICON_PIVOT_SHIFT: Texture2D = preload("res://addons/molotok/icons/pivot_shift.svg")
 const ICON_WALL: Texture2D = preload("res://addons/molotok/icons/wall.svg")
 const ICON_FLOOR: Texture2D = preload("res://addons/molotok/icons/floor.svg")
 const ICON_BOX: Texture2D = preload("res://addons/molotok/icons/box.svg")
@@ -267,6 +269,20 @@ func _populate_buttons() -> void:
 		"Arc",
 		"Arc Edge / Cut Top",
 		&"tool_arc",
+	)
+	_add_tool_btn(
+		int(MolotokBrushTool.ToolMode.MIRROR_PLANE),
+		ICON_MIRROR_PLANE,
+		"Mirror",
+		"Mirror Plane",
+		&"tool_mirror",
+	)
+	_add_tool_btn(
+		int(MolotokBrushTool.ToolMode.PIVOT_SHIFT),
+		ICON_PIVOT_SHIFT,
+		"Pivot",
+		"Pivot Shift / Sweep",
+		&"tool_pivot",
 	)
 
 	_tools_container.add_child(HSeparator.new())

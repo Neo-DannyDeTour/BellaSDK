@@ -42,6 +42,24 @@ signal halve_vertical_requested
 ## Emitted when the user clicks Halve H in the contextual Clip options bar.
 signal halve_horizontal_requested
 
+## Emitted when the user toggles Duplicate vs Flip-in-Place in the Mirror Plane bar.
+signal mirror_duplicate_toggled(duplicate: bool)
+
+## Emitted when the user clicks quick Mirror X (0), Y (1), or Z (2) in the Mirror Plane bar.
+signal mirror_axis_requested(axis: int)
+
+## Emitted when clicking a quick-snap pivot action (&"origin", &"center", &"floor", &"reset").
+signal pivot_snap_requested(snap_mode: StringName)
+
+## Emitted when the user clicks Rotate in the Pivot Shift bar.
+signal pivot_rotate_requested(axis: int, angle_deg: float, duplicate: bool)
+
+## Emitted when the user clicks Scale in the Pivot Shift bar.
+signal pivot_scale_requested(axis: int, factor: float, duplicate: bool)
+
+## Emitted when the user clicks Bake Origin in the Pivot Shift bar.
+signal pivot_bake_requested
+
 ## Emitted when the user presses Apply Arc with current arch height and step count.
 signal apply_arch_requested(arch_height: float, arch_steps: int)
 
@@ -249,6 +267,24 @@ var _merge_brushes_btn: Button = null
 var _work_plane_opts_box: HBoxContainer = null
 var _work_plane_hint_lbl: Label = null
 var _cancel_work_plane_btn: Button = null
+var _mirror_opts_box: HBoxContainer = null
+var _mirror_duplicate_check: CheckBox = null
+var _mirror_x_btn: Button = null
+var _mirror_y_btn: Button = null
+var _mirror_z_btn: Button = null
+var _pivot_opts_box: HFlowContainer = null
+var _pivot_origin_btn: Button = null
+var _pivot_center_btn: Button = null
+var _pivot_floor_btn: Button = null
+var _pivot_reset_btn: Button = null
+var _pivot_rot_axis_option: OptionButton = null
+var _pivot_rot_angle_spin: SpinBox = null
+var _pivot_dup_check: CheckBox = null
+var _pivot_rotate_btn: Button = null
+var _pivot_scale_axis_option: OptionButton = null
+var _pivot_scale_factor_spin: SpinBox = null
+var _pivot_scale_btn: Button = null
+var _pivot_bake_btn: Button = null
 
 var _save_dialog: ConfirmationDialog = null
 var _save_name_edit: LineEdit = null
@@ -373,6 +409,8 @@ func set_brush_mode_ui(mode: int) -> void:
 	var show_face: bool = mode == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL)
 	var show_merge: bool = show_select or show_vertex or show_edge or show_face
 	var show_pick_plane: bool = mode == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
+	var show_mirror: bool = mode == int(MolotokBrushTool.ToolMode.MIRROR_PLANE)
+	var show_pivot: bool = mode == int(MolotokBrushTool.ToolMode.PIVOT_SHIFT)
 
 	if is_instance_valid(_clip_opts_box):
 		_clip_opts_box.visible = show_clip
@@ -388,6 +426,10 @@ func set_brush_mode_ui(mode: int) -> void:
 		_merge_opts_box.visible = show_merge
 	if is_instance_valid(_work_plane_opts_box):
 		_work_plane_opts_box.visible = show_pick_plane
+	if is_instance_valid(_mirror_opts_box):
+		_mirror_opts_box.visible = show_mirror
+	if is_instance_valid(_pivot_opts_box):
+		_pivot_opts_box.visible = show_pivot
 	if is_instance_valid(_tool_options_bar):
 		_tool_options_bar.visible = (
 			show_clip
@@ -397,7 +439,15 @@ func set_brush_mode_ui(mode: int) -> void:
 			or show_face
 			or show_merge
 			or show_pick_plane
+			or show_mirror
+			or show_pivot
 		)
+
+
+## Syncs the Mirror Plane Duplicate checkbox state without emitting a toggled signal.
+func set_mirror_duplicate_ui(duplicate: bool) -> void:
+	if is_instance_valid(_mirror_duplicate_check):
+		_mirror_duplicate_check.set_pressed_no_signal(duplicate)
 
 
 ## Updates the inline arch height and steps SpinBoxes without emitting value signals.
@@ -1356,6 +1406,132 @@ func _build_contextual_tool_bar() -> void:
 	_cancel_work_plane_btn.pressed.connect(_on_cancel_work_plane_pressed)
 	_work_plane_opts_box.add_child(_cancel_work_plane_btn)
 
+	_mirror_opts_box = HBoxContainer.new()
+	_mirror_opts_box.visible = false
+	container.add_child(_mirror_opts_box)
+
+	var mirror_lbl: Label = Label.new()
+	mirror_lbl.text = "Mirror:"
+	_mirror_opts_box.add_child(mirror_lbl)
+
+	_mirror_duplicate_check = CheckBox.new()
+	_mirror_duplicate_check.text = "Duplicate"
+	_mirror_duplicate_check.button_pressed = true
+	_mirror_duplicate_check.tooltip_text = ("Checked: Create mirrored copy | Unchecked: Flip selected brush/faces in place")
+	_mirror_duplicate_check.toggled.connect(_on_mirror_duplicate_toggled)
+	_mirror_opts_box.add_child(_mirror_duplicate_check)
+
+	_mirror_x_btn = Button.new()
+	_mirror_x_btn.text = "Mirror X"
+	_mirror_x_btn.tooltip_text = "Mirror selection across World/Work-Plane X plane"
+	_mirror_x_btn.pressed.connect(_on_mirror_axis_pressed.bind(0))
+	_mirror_opts_box.add_child(_mirror_x_btn)
+
+	_mirror_y_btn = Button.new()
+	_mirror_y_btn.text = "Mirror Y"
+	_mirror_y_btn.tooltip_text = "Mirror selection across World/Work-Plane Y plane"
+	_mirror_y_btn.pressed.connect(_on_mirror_axis_pressed.bind(1))
+	_mirror_opts_box.add_child(_mirror_y_btn)
+
+	_mirror_z_btn = Button.new()
+	_mirror_z_btn.text = "Mirror Z"
+	_mirror_z_btn.tooltip_text = "Mirror selection across World/Work-Plane Z plane"
+	_mirror_z_btn.pressed.connect(_on_mirror_axis_pressed.bind(2))
+	_mirror_opts_box.add_child(_mirror_z_btn)
+
+	_pivot_opts_box = HFlowContainer.new()
+	_pivot_opts_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pivot_opts_box.visible = false
+	container.add_child(_pivot_opts_box)
+
+	var pivot_lbl: Label = Label.new()
+	pivot_lbl.text = "Pivot:"
+	_pivot_opts_box.add_child(pivot_lbl)
+
+	_pivot_origin_btn = Button.new()
+	_pivot_origin_btn.text = "Origin"
+	_pivot_origin_btn.tooltip_text = "Snap temporary pivot to World / Work-Plane Origin"
+	_pivot_origin_btn.pressed.connect(_on_pivot_snap_pressed.bind(&"origin"))
+	_pivot_opts_box.add_child(_pivot_origin_btn)
+
+	_pivot_center_btn = Button.new()
+	_pivot_center_btn.text = "Center"
+	_pivot_center_btn.tooltip_text = "Snap temporary pivot to Selection Center"
+	_pivot_center_btn.pressed.connect(_on_pivot_snap_pressed.bind(&"center"))
+	_pivot_opts_box.add_child(_pivot_center_btn)
+
+	_pivot_floor_btn = Button.new()
+	_pivot_floor_btn.text = "Floor"
+	_pivot_floor_btn.tooltip_text = "Snap temporary pivot to Selection Floor Center"
+	_pivot_floor_btn.pressed.connect(_on_pivot_snap_pressed.bind(&"floor"))
+	_pivot_opts_box.add_child(_pivot_floor_btn)
+
+	_pivot_reset_btn = Button.new()
+	_pivot_reset_btn.text = "Reset"
+	_pivot_reset_btn.tooltip_text = "Reset temporary pivot"
+	_pivot_reset_btn.pressed.connect(_on_pivot_snap_pressed.bind(&"reset"))
+	_pivot_opts_box.add_child(_pivot_reset_btn)
+
+	_pivot_dup_check = CheckBox.new()
+	_pivot_dup_check.text = "Dup"
+	_pivot_dup_check.button_pressed = true
+	_pivot_dup_check.tooltip_text = "Duplicate selection when applying Pivot Rotate or Scale"
+	_pivot_opts_box.add_child(_pivot_dup_check)
+
+	_pivot_rot_axis_option = OptionButton.new()
+	_pivot_rot_axis_option.add_item("Y", 1)
+	_pivot_rot_axis_option.add_item("X", 0)
+	_pivot_rot_axis_option.add_item("Z", 2)
+	_pivot_rot_axis_option.select(0)
+	_pivot_rot_axis_option.tooltip_text = "Pivot rotation axis"
+	_pivot_opts_box.add_child(_pivot_rot_axis_option)
+
+	_pivot_rot_angle_spin = SpinBox.new()
+	_pivot_rot_angle_spin.min_value = -360.0
+	_pivot_rot_angle_spin.max_value = 360.0
+	_pivot_rot_angle_spin.step = 5.0
+	_pivot_rot_angle_spin.value = 15.0
+	_pivot_rot_angle_spin.suffix = "°"
+	_pivot_rot_angle_spin.custom_minimum_size = Vector2(72.0, 0.0)
+	_pivot_rot_angle_spin.tooltip_text = "Pivot rotation angle (degrees)"
+	_pivot_opts_box.add_child(_pivot_rot_angle_spin)
+
+	_pivot_rotate_btn = Button.new()
+	_pivot_rotate_btn.text = "Rotate"
+	_pivot_rotate_btn.tooltip_text = "Rotate selection around temporary pivot (Shift+G repeats)"
+	_pivot_rotate_btn.pressed.connect(_on_pivot_rotate_pressed)
+	_pivot_opts_box.add_child(_pivot_rotate_btn)
+
+	_pivot_scale_axis_option = OptionButton.new()
+	_pivot_scale_axis_option.add_item("All", 3)
+	_pivot_scale_axis_option.add_item("Y", 1)
+	_pivot_scale_axis_option.add_item("X", 0)
+	_pivot_scale_axis_option.add_item("Z", 2)
+	_pivot_scale_axis_option.select(1)
+	_pivot_scale_axis_option.tooltip_text = "Pivot scale axis"
+	_pivot_opts_box.add_child(_pivot_scale_axis_option)
+
+	_pivot_scale_factor_spin = SpinBox.new()
+	_pivot_scale_factor_spin.min_value = 0.05
+	_pivot_scale_factor_spin.max_value = 10.0
+	_pivot_scale_factor_spin.step = 0.05
+	_pivot_scale_factor_spin.value = 1.25
+	_pivot_scale_factor_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_pivot_scale_factor_spin.tooltip_text = "Pivot scale factor"
+	_pivot_opts_box.add_child(_pivot_scale_factor_spin)
+
+	_pivot_scale_btn = Button.new()
+	_pivot_scale_btn.text = "Scale"
+	_pivot_scale_btn.tooltip_text = "Scale selection around temporary pivot (Shift+G repeats)"
+	_pivot_scale_btn.pressed.connect(_on_pivot_scale_pressed)
+	_pivot_opts_box.add_child(_pivot_scale_btn)
+
+	_pivot_bake_btn = Button.new()
+	_pivot_bake_btn.text = "Bake Origin"
+	_pivot_bake_btn.tooltip_text = "Bake temporary pivot into selected brush node origin(s)"
+	_pivot_bake_btn.pressed.connect(_on_pivot_bake_pressed)
+	_pivot_opts_box.add_child(_pivot_bake_btn)
+
 
 ## Constructs the scrollable visual prefab grid with native drag-and-drop only (no click-to-arm).
 func _build_asset_list() -> void:
@@ -2009,6 +2185,46 @@ func _on_overwrite_dialog_confirmed() -> void:
 func _on_overwrite_dialog_canceled() -> void:
 	_pending_overwrite_name = ""
 	save_prefab_overwrite_canceled.emit()
+
+
+func _on_mirror_duplicate_toggled(toggled_on: bool) -> void:
+	mirror_duplicate_toggled.emit(toggled_on)
+
+
+func _on_mirror_axis_pressed(axis: int) -> void:
+	mirror_axis_requested.emit(axis)
+
+
+func _on_pivot_snap_pressed(snap_mode: StringName) -> void:
+	pivot_snap_requested.emit(snap_mode)
+
+
+func _on_pivot_rotate_pressed() -> void:
+	var axis_id: int = 1
+	if is_instance_valid(_pivot_rot_axis_option) and _pivot_rot_axis_option.selected >= 0:
+		axis_id = _pivot_rot_axis_option.get_item_id(_pivot_rot_axis_option.selected)
+	var angle_deg: float = (
+		_pivot_rot_angle_spin.value if is_instance_valid(_pivot_rot_angle_spin) else 15.0
+	)
+	var dup: bool = _pivot_dup_check.button_pressed if is_instance_valid(_pivot_dup_check) else true
+	pivot_rotate_requested.emit(axis_id, angle_deg, dup)
+
+
+func _on_pivot_scale_pressed() -> void:
+	var axis_id: int = 3
+	if is_instance_valid(_pivot_scale_axis_option) and _pivot_scale_axis_option.selected >= 0:
+		axis_id = _pivot_scale_axis_option.get_item_id(_pivot_scale_axis_option.selected)
+	var factor: float = (
+		_pivot_scale_factor_spin.value if is_instance_valid(_pivot_scale_factor_spin) else 1.25
+	)
+	var dup: bool = (
+		_pivot_dup_check.button_pressed if is_instance_valid(_pivot_dup_check) else false
+	)
+	pivot_scale_requested.emit(axis_id, factor, dup)
+
+
+func _on_pivot_bake_pressed() -> void:
+	pivot_bake_requested.emit()
 
 
 class MolotokAssetList:
