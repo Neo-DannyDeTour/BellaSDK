@@ -43,7 +43,7 @@ func arm(scene_path: String, edited_root: Node) -> bool:
 	if not is_instance_valid(inst):
 		return false
 	if not (inst is Node3D):
-		inst.queue_free()
+		inst.free()
 		return false
 
 	var ghost_node: Node3D = inst as Node3D
@@ -66,12 +66,13 @@ func arm(scene_path: String, edited_root: Node) -> bool:
 
 ## Frees any active ghost preview and clears armed placement state.
 func cancel() -> void:
-	if is_instance_valid(_ghost_root):
-		var parent_node: Node = _ghost_root.get_parent()
-		if is_instance_valid(parent_node):
-			parent_node.remove_child(_ghost_root)
-		_ghost_root.queue_free()
+	var ghost_to_free: Node3D = _ghost_root
 	_ghost_root = null
+	if is_instance_valid(ghost_to_free):
+		var parent_node: Node = ghost_to_free.get_parent()
+		if is_instance_valid(parent_node):
+			parent_node.remove_child(ghost_to_free)
+		ghost_to_free.free()
 	_armed_scene_path = ""
 	_armed_packed_scene = null
 	_has_snapped_pos = false
