@@ -935,13 +935,6 @@ func _build_toolbar() -> void:
 	_play_from_camera_btn.pressed.connect(_on_play_from_camera_pressed)
 	viewport_group.add_child(_play_from_camera_btn)
 
-	_shortcuts_btn = Button.new()
-	_shortcuts_btn.text = "Shortcuts"
-	_shortcuts_btn.icon = _get_editor_icon(&"Shortcut")
-	_shortcuts_btn.tooltip_text = "Configure Molotok Keyboard Shortcuts"
-	_shortcuts_btn.pressed.connect(_on_shortcuts_pressed)
-	viewport_group.add_child(_shortcuts_btn)
-
 	_build_more_popup()
 
 	_add_toolbar_separator()

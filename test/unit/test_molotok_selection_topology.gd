@@ -556,7 +556,7 @@ func test_brush_tool_smart_selection_actions_and_multi_overlay() -> void:
 	tool.cleanup()
 
 
-## Verifies all five new rebindable selection shortcuts (G, Ctrl+I, Shift+3, +, -),
+## Verifies all five new rebindable selection shortcuts (Alt+G, Ctrl+I, Shift+3, +, -),
 ## persistence, and presence in the Molotok shortcuts dialog.
 func test_smart_selection_shortcuts_and_dialog() -> void:
 	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()
@@ -573,13 +573,14 @@ func test_smart_selection_shortcuts_and_dialog() -> void:
 			"ACTION_ORDER should include %s." % String(action)
 		)
 
-	# G -> select_edge_ring
+	# Alt+G -> select_edge_ring
 	var g_ev: InputEventKey = InputEventKey.new()
 	g_ev.pressed = true
 	g_ev.keycode = KEY_G
+	g_ev.alt_pressed = true
 	assert_true(
 		shortcuts.matches_event(&"select_edge_ring", g_ev),
-		"G should match default select_edge_ring shortcut."
+		"Alt+G should match default select_edge_ring shortcut."
 	)
 
 	# Ctrl+I -> invert_selection
@@ -636,7 +637,7 @@ func test_smart_selection_shortcuts_and_dialog() -> void:
 	)
 
 	# Formatting and config persistence
-	assert_eq(shortcuts.format_shortcut(&"select_edge_ring"), "G", "Format G.")
+	assert_eq(shortcuts.format_shortcut(&"select_edge_ring"), "Alt+G", "Format Alt+G.")
 	assert_eq(shortcuts.format_shortcut(&"invert_selection"), "Ctrl+I", "Format Ctrl+I.")
 	assert_eq(shortcuts.format_shortcut(&"object_to_faces"), "Shift+3", "Format Shift+3.")
 	assert_eq(shortcuts.format_shortcut(&"grow_selection"), "+", "Format +.")
