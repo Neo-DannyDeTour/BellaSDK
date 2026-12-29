@@ -15,6 +15,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from gdscript_check_utils import is_excluded  # noqa: E402
+
 # Constructed via concatenation so this validator itself does not trigger raw
 # substring scans for forbidden path prefixes.
 FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -81,19 +87,14 @@ class Violation:
     snippet: str
 
 
-def _is_excluded(path: Path, repo_root: Path) -> bool:
-    if path.suffix.lower() in BINARY_EXTENSIONS:
-        return True
-    try:
-        rel_parts = path.resolve().relative_to(repo_root.resolve()).parts
-    except ValueError:
-        rel_parts = path.parts
-    return any(part in EXCLUDED_DIRS for part in rel_parts)
-
-
 def scan_file(path: Path, repo_root: Path) -> list[Violation]:
     """Scan a single text file for forbidden hardcoded machine paths."""
-    if not path.is_file() or _is_excluded(path, repo_root):
+    if not path.is_file() or is_excluded(
+        path,
+        repo_root,
+        excluded_dirs=EXCLUDED_DIRS,
+        excluded_suffixes=BINARY_EXTENSIONS,
+    ):
         return []
 
     try:
@@ -135,7 +136,12 @@ def iter_tool_files(repo_root: Path) -> list[Path]:
         if not scan_dir.is_dir():
             continue
         for path in sorted(scan_dir.rglob("*")):
-            if path.is_file() and not _is_excluded(path, repo_root):
+            if path.is_file() and not is_excluded(
+                path,
+                repo_root,
+                excluded_dirs=EXCLUDED_DIRS,
+                excluded_suffixes=BINARY_EXTENSIONS,
+            ):
                 files.append(path)
     return files
 

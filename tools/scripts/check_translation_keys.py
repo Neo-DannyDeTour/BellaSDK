@@ -14,6 +14,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from gdscript_check_utils import (  # noqa: E402
+    collect_gd_files as _collect_gd_files,
+    mask_strings_and_comments,
+)
+
 EXCLUDED_DIRS = frozenset({"addons", "test", ".godot", ".git"})
 ALLOWLIST_COMMENT = "translation-key: ignore"
 
@@ -80,53 +89,6 @@ def load_translation_keys(csv_path: Path) -> set[str]:
             if len(row) >= 4 and row[0]:
                 keys.add(row[0])
     return keys
-
-
-def _mask_strings_and_comments(source: str) -> str:
-    """Replace comment text and string literal contents with spaces, preserving offsets/newlines."""
-    out: list[str] = []
-    i = 0
-    n = len(source)
-    while i < n:
-        ch = source[i]
-        if ch == "#":
-            while i < n and source[i] != "\n":
-                out.append(" ")
-                i += 1
-            continue
-        if source[i : i + 3] in ('"""', "'''"):
-            quote = source[i : i + 3]
-            out.append("   ")
-            i += 3
-            while i < n:
-                if source[i : i + 3] == quote:
-                    out.append("   ")
-                    i += 3
-                    break
-                out.append("\n" if source[i] == "\n" else " ")
-                i += 1
-            continue
-        if ch in ('"', "'"):
-            quote = ch
-            out.append(" ")
-            i += 1
-            while i < n:
-                c = source[i]
-                if c == "\\" and i + 1 < n:
-                    out.append(" ")
-                    out.append("\n" if source[i + 1] == "\n" else " ")
-                    i += 2
-                    continue
-                if c == quote:
-                    out.append(" ")
-                    i += 1
-                    break
-                out.append("\n" if c == "\n" else " ")
-                i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
 
 
 def _unescape_gdscript_string(raw: str) -> str:
@@ -293,14 +255,6 @@ def _parse_literal_string_expr(expr: str) -> str | None:
     return "".join(parts)
 
 
-def _is_excluded(path: Path, repo_root: Path) -> bool:
-    try:
-        rel_parts = path.resolve().relative_to(repo_root.resolve()).parts
-    except ValueError:
-        rel_parts = path.parts
-    return any(part in EXCLUDED_DIRS for part in rel_parts)
-
-
 def check_file(
     path: Path,
     catalog_keys: set[str],
@@ -308,7 +262,7 @@ def check_file(
 ) -> list[Violation]:
     """Scan a single GDScript file for literal tr() calls missing from catalog_keys."""
     source = path.read_text(encoding="utf-8", errors="replace")
-    masked = _mask_strings_and_comments(source)
+    masked = mask_strings_and_comments(source)
     lines = source.splitlines()
     violations: list[Violation] = []
 
@@ -353,19 +307,7 @@ def check_file(
 
 def collect_gd_files(paths: list[Path], repo_root: Path) -> list[Path]:
     """Resolve input files/directories into sorted first-party .gd files."""
-    targets = paths if paths else [repo_root]
-    found: set[Path] = set()
-
-    for target in targets:
-        if target.is_dir():
-            for gd_file in target.rglob("*.gd"):
-                if not _is_excluded(gd_file, repo_root):
-                    found.add(gd_file)
-        elif target.is_file() and target.suffix == ".gd":
-            if not _is_excluded(target, repo_root):
-                found.add(target)
-
-    return sorted(found)
+    return _collect_gd_files(paths, repo_root, excluded_dirs=EXCLUDED_DIRS)
 
 
 def main(argv: list[str] | None = None) -> int:
