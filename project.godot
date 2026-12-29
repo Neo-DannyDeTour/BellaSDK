@@ -123,10 +123,6 @@ window/size/viewport_height=780
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
-[dotnet]
-
-project/assembly_name="FPS_Test"
-
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/SunshineClouds2/plugin.cfg", "res://addons/detour_event_sequencer/plugin.cfg", "res://addons/godot_antigravity_mcp/plugin.cfg", "res://addons/molotok/plugin.cfg")
@@ -916,10 +912,13 @@ locale/translations=PackedStringArray("res://translations/translations.en.transl
 
 rendering_device/pipeline_cache/save_chunk_size_mb=1.0
 textures/streaming/enabled=true
+textures/streaming/memory_budget_enabled=true
+textures/streaming/memory_budget_mb=1536
 rendering_device/driver.windows="d3d12"
 textures/vram_compression/import_s3tc_bptc=true
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/contact_shadow/enabled=true
+lights_and_shadows/multi_bounce_occlusion/enabled=true
 global_illumination/gi/use_half_resolution=true
 environment/volumetric_fog/volume_size=128
 environment/volumetric_fog/volume_depth=128

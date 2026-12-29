@@ -15,6 +15,15 @@ const DEFAULT_BACKGROUND_IMAGE_PATHS: PackedStringArray = [
 ## Optional production flashlight mask texture resolved dynamically when full assets exist.
 const DEFAULT_FLASHLIGHT_TEXTURE_PATH: String = "res://assets/images/UI/flashlight_pattern_ui.png"
 
+## Pre-allocated shader uniform key for hover intensity.
+const PARAM_HOVER_INTENSITY: StringName = &"hover_intensity"
+
+## Pre-allocated shader uniform key for 3D UI parallax tilt vector.
+const PARAM_UI_TILT: StringName = &"ui_tilt"
+
+## Pre-allocated shader uniform key for normalized cursor UV position.
+const PARAM_MOUSE_POS_UV: StringName = &"mouse_pos_uv"
+
 ## Total active [HorrorButton] instances currently tracked in scene.
 static var active_horror_buttons: int = 0
 
@@ -833,24 +842,24 @@ func _process(delta: float) -> void:
 		_process_text_heartbeat()
 
 	if is_instance_valid(bg_material):
-		bg_material.set_shader_parameter("hover_intensity", current_hover_intensity)
-		bg_material.set_shader_parameter("ui_tilt", current_tilt * current_hover_intensity)
+		bg_material.set_shader_parameter(PARAM_HOVER_INTENSITY, current_hover_intensity)
+		bg_material.set_shader_parameter(PARAM_UI_TILT, current_tilt * current_hover_intensity)
 		if is_mouse_over and is_instance_valid(bg_rect):
 			var local_mouse_pos: Vector2 = bg_rect.get_local_mouse_position()
 			var mouse_uv: Vector2 = Vector2(
 				local_mouse_pos.x / bg_rect.size.x, local_mouse_pos.y / bg_rect.size.y
 			)
-			bg_material.set_shader_parameter("mouse_pos_uv", mouse_uv)
+			bg_material.set_shader_parameter(PARAM_MOUSE_POS_UV, mouse_uv)
 		elif is_focused:
-			bg_material.set_shader_parameter("mouse_pos_uv", Vector2(0.5, 0.5))
+			bg_material.set_shader_parameter(PARAM_MOUSE_POS_UV, Vector2(0.5, 0.5))
 
 	if is_instance_valid(border_material):
-		border_material.set_shader_parameter("hover_intensity", current_hover_intensity)
-		border_material.set_shader_parameter("ui_tilt", current_tilt * current_hover_intensity)
+		border_material.set_shader_parameter(PARAM_HOVER_INTENSITY, current_hover_intensity)
+		border_material.set_shader_parameter(PARAM_UI_TILT, current_tilt * current_hover_intensity)
 
 	if is_instance_valid(label_material):
-		label_material.set_shader_parameter("hover_intensity", current_hover_intensity)
-		label_material.set_shader_parameter("ui_tilt", current_tilt * current_hover_intensity)
+		label_material.set_shader_parameter(PARAM_HOVER_INTENSITY, current_hover_intensity)
+		label_material.set_shader_parameter(PARAM_UI_TILT, current_tilt * current_hover_intensity)
 
 	if is_settled:
 		set_process(false)

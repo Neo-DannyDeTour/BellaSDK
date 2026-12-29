@@ -12,7 +12,7 @@ const DEFAULT_FPS: int = 60
 const DEFAULT_FSR_MODE: String = "Disabled (Native)"
 
 ## Default anti-aliasing mode label.
-const DEFAULT_AA_MODE: String = "TAA (Smooth)"
+const DEFAULT_AA_MODE: String = "SMAA (Balanced)"
 
 ## Default vertical synchronization mode.
 const DEFAULT_VSYNC: int = DisplayServer.VSYNC_DISABLED
@@ -21,13 +21,19 @@ const DEFAULT_VSYNC: int = DisplayServer.VSYNC_DISABLED
 const DEFAULT_PRESET: String = "High"
 
 ## Default tonemapping algorithm label.
-const DEFAULT_TONEMAP: String = "Filmic"
+const DEFAULT_TONEMAP: String = "AgX"
+
+## Default AgX tonemapper contrast scalar.
+const DEFAULT_AGX_CONTRAST: float = 1.25
+
+## Default FSR sharpening strength in [0.0, 2.0].
+const DEFAULT_FSR_SHARPNESS: float = 0.2
 
 ## Default anisotropic filtering level label.
 const DEFAULT_ANISOTROPY: String = "4x"
 
 ## Default screen-space ambient occlusion tier ("High" preset default).
-const DEFAULT_SSAO: String = "High"
+const DEFAULT_SSAO: String = "Medium"
 
 ## Default screen-space indirect lighting tier ("High" preset default).
 const DEFAULT_SSI: String = "Off"
@@ -36,16 +42,16 @@ const DEFAULT_SSI: String = "Off"
 const DEFAULT_SSR: String = "Low"
 
 ## Default signed distance field global illumination tier ("High" preset default).
-const DEFAULT_SDFGI: String = "High"
+const DEFAULT_SDFGI: String = "Medium"
 
 ## Default volumetric fog quality tier ("High" preset default).
-const DEFAULT_FOG: String = "High"
+const DEFAULT_FOG: String = "Medium"
 
 ## Default glow/bloom quality tier ("High" preset default).
 const DEFAULT_GLOW: String = "High"
 
 ## Default volumetric clouds quality tier ("High" preset default).
-const DEFAULT_CLOUDS: String = "High"
+const DEFAULT_CLOUDS: String = "Medium"
 
 ## Default shadow quality tier ("High" preset default).
 const DEFAULT_SHADOW_QUALITY: String = "High (Smooth)"
@@ -55,6 +61,12 @@ const DEFAULT_DYNAMIC_LIGHT_SHADOWS: bool = true
 
 ## Default screen-space contact shadows state ("High" preset default).
 const DEFAULT_CONTACT_SHADOWS: bool = true
+
+## Default contact shadow ray length tier (0=Short, 1=Medium, 2=Long).
+const DEFAULT_CONTACT_SHADOW_LENGTH: int = 0
+
+## Default contact shadow blur radius scalar.
+const DEFAULT_CONTACT_SHADOW_BLUR: float = 1.0
 
 ## Default positional shadow filtering tier ("High" preset default).
 const DEFAULT_SHADOW_FILTER: String = "Soft Medium"
@@ -175,15 +187,18 @@ const VSYNC_MODES: Dictionary[String, int] = {
 	"Adaptive": DisplayServer.VSYNC_ADAPTIVE,
 }
 
-## Map of FSR 2 scaling labels to 3D render scale multipliers.
+## Map of FSR 1.0 and FSR 2.2 scaling labels to 3D render scale multipliers.
 const FSR_MODES: Dictionary[String, float] = {
 	"Disabled (Native)": 1.0,
 	"Quality": 0.77,
 	"Balanced": 0.59,
 	"Performance": 0.50,
+	"FSR 1.0 Quality": 0.77,
+	"FSR 1.0 Balanced": 0.67,
+	"FSR 1.0 Performance": 0.50,
 }
 
-## Map of anti-aliasing labels to MSAA, TAA, and FXAA configuration dictionaries.
+## Map of anti-aliasing labels to MSAA, TAA, and screen-space AA configuration dictionaries.
 const AA_MODES: Dictionary = {
 	"Disabled":
 	{
@@ -196,6 +211,12 @@ const AA_MODES: Dictionary = {
 		"msaa": Viewport.MSAA_DISABLED,
 		"taa": false,
 		"fxaa": Viewport.SCREEN_SPACE_AA_FXAA,
+	},
+	"SMAA (Balanced)":
+	{
+		"msaa": Viewport.MSAA_DISABLED,
+		"taa": false,
+		"fxaa": Viewport.SCREEN_SPACE_AA_SMAA,
 	},
 	"TAA (Smooth)":
 	{
@@ -289,12 +310,12 @@ const SDFGI_MODES: Dictionary = {
 	"High": {"enabled": true, "cascades": 4},
 }
 
-## Map of volumetric fog quality tiers to volume slice depth.
+## Map of volumetric fog quality tiers to volume width and slice depth.
 const FOG_MODES: Dictionary = {
-	"Off": {"enabled": false, "depth": 64},
-	"Low": {"enabled": true, "depth": 64},
-	"Medium": {"enabled": true, "depth": 96},
-	"High": {"enabled": true, "depth": 128},
+	"Off": {"enabled": false, "width": 64, "depth": 64},
+	"Low": {"enabled": true, "width": 64, "depth": 64},
+	"Medium": {"enabled": true, "width": 96, "depth": 96},
+	"High": {"enabled": true, "width": 128, "depth": 128},
 }
 
 ## Map of glow/bloom quality tiers to upscale filtering flags.
@@ -342,6 +363,7 @@ const PRESETS: Dictionary = {
 		"shadow_quality": "Low (Fast)",
 		"dynamic_light_shadows": false,
 		"contact_shadows": false,
+		"contact_shadow_length": 0,
 		"shadow_filter": "Hard (Fast)",
 		"positional_shadow_distance": 16.0,
 		"directional_shadow_distance": 32.0,
@@ -369,6 +391,7 @@ const PRESETS: Dictionary = {
 		"shadow_quality": "Medium",
 		"dynamic_light_shadows": true,
 		"contact_shadows": false,
+		"contact_shadow_length": 0,
 		"shadow_filter": "Soft Low",
 		"positional_shadow_distance": 24.0,
 		"directional_shadow_distance": 48.0,
@@ -379,7 +402,7 @@ const PRESETS: Dictionary = {
 		"resolution_scale": 1.0,
 		"dof_enabled": false,
 		"dof_amount": 0.0,
-		"motion_blur": 0.25,
+		"motion_blur": 0.0,
 		"lens_dirt_enabled": true,
 		"lens_dirt_intensity": 0.01,
 		"ssao": "Low",
@@ -396,6 +419,7 @@ const PRESETS: Dictionary = {
 		"shadow_quality": "High (Smooth)",
 		"dynamic_light_shadows": true,
 		"contact_shadows": true,
+		"contact_shadow_length": 0,
 		"shadow_filter": "Soft Medium",
 		"positional_shadow_distance": 32.0,
 		"directional_shadow_distance": 64.0,
@@ -409,13 +433,13 @@ const PRESETS: Dictionary = {
 		"motion_blur": 0.0,
 		"lens_dirt_enabled": true,
 		"lens_dirt_intensity": 0.01,
-		"ssao": "High",
+		"ssao": "Medium",
 		"ssi": "Off",
 		"ssr": "Low",
-		"sdfgi": "High",
-		"volumetric_fog": "High",
+		"sdfgi": "Medium",
+		"volumetric_fog": "Medium",
 		"glow": "High",
-		"clouds": "High",
+		"clouds": "Medium",
 		"mesh_lod_threshold": 4.0,
 	},
 	"Ultra":
@@ -423,6 +447,7 @@ const PRESETS: Dictionary = {
 		"shadow_quality": "High (Smooth)",
 		"dynamic_light_shadows": true,
 		"contact_shadows": true,
+		"contact_shadow_length": 1,
 		"shadow_filter": "Soft High",
 		"positional_shadow_distance": 40.0,
 		"directional_shadow_distance": 80.0,
@@ -437,7 +462,7 @@ const PRESETS: Dictionary = {
 		"lens_dirt_enabled": true,
 		"lens_dirt_intensity": 0.01,
 		"ssao": "Ultra",
-		"ssi": "Ultra",
+		"ssi": "Off",
 		"ssr": "High",
 		"sdfgi": "High",
 		"volumetric_fog": "High",
@@ -447,10 +472,56 @@ const PRESETS: Dictionary = {
 	},
 }
 
+## Lowercase GPU adapter tokens identifying integrated or software renderers.
+const IGPU_ADAPTER_TOKENS: PackedStringArray = [
+	"amd radeon(tm) graphics",
+	"phoenix",
+	"radeon 780m",
+	"radeon 680m",
+	"vega",
+	"intel(r) uhd",
+	"intel(r) iris",
+	"intel(r) hd",
+	"llvmpipe",
+	"swiftshader",
+	"microsoft basic",
+	"adreno",
+	"mali",
+]
 
-## Returns a complete default settings dictionary built from [constant DEFAULT_PRESET].
+
+## Resolves the [enum Viewport.Scaling3DMode] corresponding to [param fsr_key].
+static func resolve_scaling_3d_mode(fsr_key: String) -> Viewport.Scaling3DMode:
+	if fsr_key == "Disabled (Native)" or fsr_key.is_empty():
+		return Viewport.SCALING_3D_MODE_BILINEAR
+	if fsr_key.begins_with("FSR 1.0"):
+		return Viewport.SCALING_3D_MODE_FSR
+	return Viewport.SCALING_3D_MODE_FSR2
+
+
+## Recommends an initial quality preset based on GPU adapter name ("Medium" for iGPUs).
+static func detect_recommended_preset(adapter_name: String = "") -> String:
+	var resolved_name: String = adapter_name
+	if resolved_name.is_empty():
+		if DisplayServer.get_name() == "headless":
+			return DEFAULT_PRESET
+		resolved_name = RenderingServer.get_video_adapter_name()
+	var lower_name: String = resolved_name.to_lower()
+	if lower_name.is_empty():
+		return DEFAULT_PRESET
+	for token: String in IGPU_ADAPTER_TOKENS:
+		if lower_name.contains(token):
+			return "Medium"
+	return DEFAULT_PRESET
+
+
+## Returns a complete default settings dictionary built from the recommended preset.
 static func get_default_settings_dict() -> Dictionary:
 	var native_res: Vector2i = get_native_resolution(0)
+	var recommended_preset: String = detect_recommended_preset()
+	var preset_key: String = (
+		recommended_preset if PRESETS.has(recommended_preset) else DEFAULT_PRESET
+	)
 	var base: Dictionary = {
 		"display_mode": DEFAULT_DISPLAY,
 		"screen_index": 0,
@@ -459,19 +530,23 @@ static func get_default_settings_dict() -> Dictionary:
 		"vsync_mode": DEFAULT_VSYNC,
 		"fps_limit": DEFAULT_FPS,
 		"ui_scale": DEFAULT_UI_SCALE,
-		"preset": DEFAULT_PRESET,
+		"preset": preset_key,
 		"aa_mode": DEFAULT_AA_MODE,
 		"anisotropy": DEFAULT_ANISOTROPY,
 		"tonemap_mode": DEFAULT_TONEMAP,
+		"agx_contrast": DEFAULT_AGX_CONTRAST,
+		"fsr_sharpness": DEFAULT_FSR_SHARPNESS,
 		"exposure": DEFAULT_EXPOSURE,
 		"debanding": DEFAULT_DEBANDING,
 		"lens_dirt_enabled": DEFAULT_LENS_DIRT,
 		"lens_dirt_intensity": DEFAULT_LENS_DIRT_INTENSITY,
 		"contact_shadows": DEFAULT_CONTACT_SHADOWS,
+		"contact_shadow_length": DEFAULT_CONTACT_SHADOW_LENGTH,
+		"contact_shadow_blur": DEFAULT_CONTACT_SHADOW_BLUR,
 		"renderer": "forward_plus",
 		"gpu_adapter_index": 0,
 	}
-	var default_preset: Dictionary = Dictionary(PRESETS[DEFAULT_PRESET])
+	var default_preset: Dictionary = Dictionary(PRESETS[preset_key])
 	for key: Variant in default_preset.keys():
 		base[key] = default_preset[key]
 	return base
