@@ -149,6 +149,171 @@ func test_dock_visible_window_calculation_and_scroll_resize_queuing() -> void:
 	)
 
 
+## Verifies retain_only() keeps _generation for visible renders and cancels off-screen ones.
+func test_thumbnail_renderer_retain_only_scopes_generation_to_active_path() -> void:
+	var active_path: String = "res://prefabs/primitives/prim_cube_1m.tscn"
+	var visible_queued_path: String = "res://prefabs/primitives/prim_cylinder_1m.tscn"
+	var offscreen_queued_path: String = "res://prefabs/primitives/prim_sphere_1m.tscn"
+	var active_cache: String = MolotokThumbnailRenderer.get_cache_file_path(
+		active_path, FileAccess.get_modified_time(active_path)
+	)
+	if FileAccess.file_exists(active_cache):
+		DirAccess.remove_absolute(active_cache)
+
+	var renderer: MolotokThumbnailRenderer = MolotokThumbnailRenderer.new()
+	add_child_autofree(renderer)
+
+	renderer._pending[active_path] = true
+	renderer._pending[visible_queued_path] = true
+	renderer._pending[offscreen_queued_path] = true
+	renderer._queue.append(active_path)
+	renderer._queue.append(visible_queued_path)
+	renderer._queue.append(offscreen_queued_path)
+	renderer._drain_queue()
+
+	assert_true(renderer._busy, "Renderer should be busy while awaiting frame_post_draw.")
+	assert_eq(
+		renderer._active_path,
+		active_path,
+		"Renderer should track the currently rendering asset path."
+	)
+	var gen_before: int = renderer._generation
+
+	var kept_with_active: Dictionary[String, bool] = {
+		active_path: true,
+		visible_queued_path: true,
+	}
+	renderer.retain_only(kept_with_active)
+	assert_eq(
+		renderer._generation,
+		gen_before,
+		"Dropping off-screen queued paths must not increment _generation while _active_path is visible."
+	)
+	assert_eq(
+		renderer._queue.size(), 1, "Only the still-visible queued path should remain in _queue."
+	)
+	assert_eq(
+		renderer._queue[0],
+		visible_queued_path,
+		"Visible queued path should remain queued after pruning off-screen items."
+	)
+	assert_false(
+		renderer._pending.has(offscreen_queued_path),
+		"Off-screen queued path should be removed from _pending."
+	)
+
+	var only_active: Dictionary[String, bool] = {active_path: true}
+	renderer.retain_only(only_active)
+	assert_true(
+		renderer._queue.is_empty(), "Queue should be empty after pruning remaining queued item."
+	)
+	assert_eq(
+		renderer._generation,
+		gen_before,
+		"Emptying _queue must not increment _generation while _active_path stays visible."
+	)
+
+	var without_active: Dictionary[String, bool] = {visible_queued_path: true}
+	renderer.retain_only(without_active)
+	assert_eq(
+		renderer._generation,
+		gen_before + 1,
+		"Removing _active_path from allowed_paths must increment _generation even when _queue is empty."
+	)
+
+	renderer.cleanup()
+	RenderingServer.frame_post_draw.emit()
+	await get_tree().process_frame
+	assert_eq(renderer._active_path, "", "cleanup() should clear _active_path.")
+	assert_false(renderer._busy, "Renderer should not remain busy after cleanup().")
+
+
+## Verifies mid-await teardown (free and cleanup) exits _drain_queue() cleanly without errors.
+func test_thumbnail_renderer_mid_await_teardown_guards_freed_self() -> void:
+	var scene_path: String = "res://prefabs/primitives/prim_cube_1m.tscn"
+	var scene_cache: String = MolotokThumbnailRenderer.get_cache_file_path(
+		scene_path, FileAccess.get_modified_time(scene_path)
+	)
+	if FileAccess.file_exists(scene_cache):
+		DirAccess.remove_absolute(scene_cache)
+
+	# 1. Free renderer during the first await RenderingServer.frame_post_draw (cold stage).
+	var renderer_cold: MolotokThumbnailRenderer = MolotokThumbnailRenderer.new()
+	add_child(renderer_cold)
+	renderer_cold._queue.append(scene_path)
+	renderer_cold._drain_queue()
+	assert_true(renderer_cold._busy, "Cold renderer should suspend at first frame_post_draw.")
+	assert_eq(renderer_cold._holder.get_child_count(), 1, "Holder should contain active instance.")
+	var cold_instance: Node = renderer_cold._holder.get_child(0)
+	renderer_cold.free()
+	RenderingServer.frame_post_draw.emit()
+	assert_false(is_instance_valid(renderer_cold), "Cold renderer should be freed.")
+	assert_false(is_instance_valid(cold_instance), "Cold render instance should be freed.")
+
+	# 2. Free renderer during the second await RenderingServer.frame_post_draw (stage warm-up).
+	var renderer_warm: MolotokThumbnailRenderer = MolotokThumbnailRenderer.new()
+	add_child(renderer_warm)
+	renderer_warm._queue.append(scene_path)
+	renderer_warm._drain_queue()
+	RenderingServer.frame_post_draw.emit()
+	assert_true(renderer_warm._stage_warmed, "First post-draw should mark stage as warmed.")
+	assert_true(renderer_warm._busy, "Warm-up render should suspend at second frame_post_draw.")
+	var warm_instance: Node = renderer_warm._holder.get_child(0)
+	renderer_warm.free()
+	RenderingServer.frame_post_draw.emit()
+	assert_false(is_instance_valid(renderer_warm), "Warm renderer should be freed.")
+	assert_false(is_instance_valid(warm_instance), "Warm render instance should be freed.")
+
+	# 3. Call cleanup() while renderer remains valid during await RenderingServer.frame_post_draw.
+	var renderer_cleanup: MolotokThumbnailRenderer = MolotokThumbnailRenderer.new()
+	add_child_autofree(renderer_cleanup)
+	renderer_cleanup._queue.append(scene_path)
+	renderer_cleanup._drain_queue()
+	var cleanup_instance: Node = renderer_cleanup._holder.get_child(0)
+	renderer_cleanup.cleanup()
+	RenderingServer.frame_post_draw.emit()
+	await get_tree().process_frame
+	assert_true(is_instance_valid(renderer_cleanup), "cleanup() should keep renderer node valid.")
+	assert_false(
+		is_instance_valid(cleanup_instance),
+		"Active render instance should be detached and freed after cleanup()."
+	)
+	assert_eq(renderer_cleanup._active_path, "", "_active_path should reset after cleanup().")
+	assert_false(renderer_cleanup._busy, "_busy should reset after cleanup().")
+
+	# 4. Free renderer during await tree.process_frame frame-budget yield.
+	var tmp_dir: String = "user://test_molotok_yield_teardown"
+	DirAccess.make_dir_recursive_absolute(tmp_dir)
+	var cached_scene_path: String = tmp_dir.path_join("cached_yield.tscn")
+	var tmp_file: FileAccess = FileAccess.open(cached_scene_path, FileAccess.WRITE)
+	tmp_file.store_string('[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n')
+	tmp_file.close()
+	var cache_png_path: String = MolotokThumbnailRenderer.get_cache_file_path(
+		cached_scene_path, FileAccess.get_modified_time(cached_scene_path)
+	)
+	DirAccess.make_dir_recursive_absolute(MolotokThumbnailRenderer.CACHE_DIR)
+	MolotokThumbnailRenderer.create_fallback_icon_image("generic", 32).save_png(cache_png_path)
+
+	var renderer_yield: MolotokThumbnailRenderer = MolotokThumbnailRenderer.new()
+	add_child(renderer_yield)
+	for _i: int in range(MolotokThumbnailRenderer.MAX_NON_RENDER_OPS_PER_FRAME + 1):
+		renderer_yield._queue.append(cached_scene_path)
+	renderer_yield._drain_queue()
+	assert_true(renderer_yield._busy, "Renderer should suspend at tree.process_frame yield.")
+	assert_false(
+		renderer_yield._queue.is_empty(), "Remaining item should stay queued across yield."
+	)
+	renderer_yield.free()
+	await get_tree().process_frame
+	assert_false(is_instance_valid(renderer_yield), "Yielding renderer should be freed cleanly.")
+
+	if FileAccess.file_exists(cache_png_path):
+		DirAccess.remove_absolute(cache_png_path)
+	if FileAccess.file_exists(cached_scene_path):
+		DirAccess.remove_absolute(cached_scene_path)
+	DirAccess.remove_absolute(tmp_dir)
+
+
 ## Verifies Git LFS pointer detection and static ext_resource dependency pre-checks.
 func test_thumbnail_renderer_lfs_and_dependency_precheck() -> void:
 	var tmp_dir: String = "user://test_molotok_precheck"
