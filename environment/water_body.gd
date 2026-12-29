@@ -21,6 +21,9 @@ enum WaterLevelMode {
 ## Group identifier required by [StateSwim] for point-intersection submersion queries.
 const GROUP_WATER_AREA: StringName = &"water_area"
 
+## Group identifier allowing [VideoApplier] and [GraphicsManager] to scale water shader quality.
+const GROUP_WATER_BODIES: StringName = &"water_bodies"
+
 ## Audio bus identifier used for 3D splash sound effects.
 const BUS_SFX: StringName = &"SFX"
 
@@ -375,6 +378,8 @@ const SWIM_COLLISION_MASK: int = 6
 @export var enable_ssr: bool = true:
 	set(value):
 		enable_ssr = value
+		if _authored_defaults_cached:
+			_authored_enable_ssr = value
 		if is_inside_tree():
 			_set_shader_param(PARAM_ENABLE_SSR, _get_effective_ssr_enabled())
 
@@ -396,8 +401,10 @@ const SWIM_COLLISION_MASK: int = 6
 @export_range(0.0, 0.1, 0.001) var chromatic_aberration: float = 0.02:
 	set(value):
 		chromatic_aberration = clampf(value, 0.0, 0.1)
+		if _authored_defaults_cached:
+			_authored_chromatic_aberration = chromatic_aberration
 		if is_inside_tree():
-			_set_shader_param(PARAM_CHROMATIC_ABERRATION, chromatic_aberration)
+			_set_shader_param(PARAM_CHROMATIC_ABERRATION, _get_effective_chromatic_aberration())
 
 ## Sky reflection tint blended via Fresnel reflectivity.
 @export var sky_reflection_tint: Color = Color(0.65, 0.82, 1.0, 1.0):
@@ -564,6 +571,18 @@ var _water_time: float = 0.0
 ## Cached [RID] of the active [ShaderMaterial] for low-overhead uniform updates.
 var _material_rid: RID = RID()
 
+## Authored SSR toggle captured before runtime graphics tier scaling.
+var _authored_enable_ssr: bool = true
+
+## Authored chromatic aberration strength captured before runtime graphics tier scaling.
+var _authored_chromatic_aberration: float = 0.02
+
+## True once authored SSR and chromatic aberration defaults have been captured.
+var _authored_defaults_cached: bool = false
+
+## Active SSR quality tier ("Off", "Low", "Medium", "High") applied by [VideoApplier].
+var _ssr_quality_tier: String = VideoConfig.DEFAULT_SSR
+
 ## Pre-allocated 16-element ring buffer of active ripples `(x, z, spawn_time, amplitude)`.
 var _ripples: Array[Vector4] = []
 
@@ -669,8 +688,21 @@ var _surface_audio: AudioStreamPlayer3D = get_node_or_null("%SurfaceAudio") as A
 )
 
 
+## Joins the `water_bodies` group on tree entry so [GraphicsManager] detects the node immediately.
+func _enter_tree() -> void:
+	if not is_in_group(GROUP_WATER_BODIES):
+		add_to_group(GROUP_WATER_BODIES)
+
+
 ## Initializes ripple buffers, node invariants, signals, and initial shader state.
 func _ready() -> void:
+	if not is_in_group(GROUP_WATER_BODIES):
+		add_to_group(GROUP_WATER_BODIES)
+	_ensure_authored_effect_defaults()
+	if not Engine.is_editor_hint() and is_instance_valid(GraphicsManager):
+		var ssr_raw: Variant = GraphicsManager.get_setting("ssr", VideoConfig.DEFAULT_SSR)
+		_ssr_quality_tier = str(ssr_raw) if ssr_raw != null else VideoConfig.DEFAULT_SSR
+
 	if is_instance_valid(_collision_shape) and _collision_shape.shape is BoxShape3D:
 		_collision_shape.shape = (_collision_shape.shape as BoxShape3D).duplicate() as BoxShape3D
 
@@ -1131,7 +1163,7 @@ func _sync_all_shader_parameters() -> void:
 	_set_shader_param(PARAM_ENABLE_SSR, _get_effective_ssr_enabled())
 	_set_shader_param(PARAM_SSR_MAX_DISTANCE, ssr_max_distance)
 	_set_shader_param(PARAM_REFRACTION_STRENGTH, refraction_strength)
-	_set_shader_param(PARAM_CHROMATIC_ABERRATION, chromatic_aberration)
+	_set_shader_param(PARAM_CHROMATIC_ABERRATION, _get_effective_chromatic_aberration())
 	_set_shader_param(PARAM_SKY_REFLECTION_TINT, sky_reflection_tint)
 	_set_shader_param(PARAM_FRESNEL_BASE, fresnel_base)
 	_set_shader_param(PARAM_FRESNEL_POWER, fresnel_power)
@@ -1218,28 +1250,54 @@ func _sync_reflection_probe() -> void:
 			)
 
 
-## Returns true when active video settings permit custom water SSR (High/Ultra presets).
-func _is_water_ssr_allowed() -> bool:
-	if Engine.is_editor_hint() or not is_instance_valid(GraphicsManager):
-		return true
-	var preset_raw: Variant = GraphicsManager.get_setting("preset", VideoConfig.DEFAULT_PRESET)
-	var preset_name: String = str(preset_raw) if preset_raw != null else VideoConfig.DEFAULT_PRESET
-	if preset_name == "Low" or preset_name == "Medium":
-		return false
-	var ssr_raw: Variant = GraphicsManager.get_setting("ssr", VideoConfig.DEFAULT_SSR)
-	var ssr_key: String = str(ssr_raw) if ssr_raw != null else VideoConfig.DEFAULT_SSR
-	return ssr_key != "Off"
+## Captures authored SSR and chromatic aberration defaults once prior to graphics tier scaling.
+func _ensure_authored_effect_defaults() -> void:
+	if _authored_defaults_cached:
+		return
+	_authored_enable_ssr = enable_ssr
+	_authored_chromatic_aberration = chromatic_aberration
+	_authored_defaults_cached = true
 
 
-## Computes effective water SSR uniform state combining authored flag and active graphics preset.
-func _get_effective_ssr_enabled() -> bool:
-	return enable_ssr and _is_water_ssr_allowed()
-
-
-## Reacts to global video setting updates to toggle water SSR and reflection probe cadence.
-func _on_graphics_settings_changed(_active_config: Dictionary) -> void:
+## Applies the active SSR quality tier to water SSR and chromatic aberration shader uniforms.
+func apply_ssr_quality_tier(ssr_tier: String) -> void:
+	_ensure_authored_effect_defaults()
+	_ssr_quality_tier = ssr_tier if not ssr_tier.is_empty() else VideoConfig.DEFAULT_SSR
 	_set_shader_param(PARAM_ENABLE_SSR, _get_effective_ssr_enabled())
+	_set_shader_param(PARAM_CHROMATIC_ABERRATION, _get_effective_chromatic_aberration())
 	_sync_reflection_probe()
+
+
+## Returns true when active video settings permit custom water SSR (Low/Medium/High SSR tiers).
+func _is_water_ssr_allowed() -> bool:
+	if Engine.is_editor_hint():
+		return true
+	return _ssr_quality_tier != "Off"
+
+
+## Computes effective water SSR uniform state combining authored flag and active SSR tier.
+func _get_effective_ssr_enabled() -> bool:
+	var authored_ssr: bool = _authored_enable_ssr if _authored_defaults_cached else enable_ssr
+	return authored_ssr and _is_water_ssr_allowed()
+
+
+## Computes effective chromatic aberration uniform scaled by the active SSR quality tier.
+func _get_effective_chromatic_aberration() -> float:
+	var authored_ca: float = (
+		_authored_chromatic_aberration if _authored_defaults_cached else chromatic_aberration
+	)
+	if Engine.is_editor_hint():
+		return authored_ca
+	if _ssr_quality_tier == "Off" or _ssr_quality_tier == "Low":
+		return 0.0
+	return authored_ca
+
+
+## Reacts to global video setting updates to scale water SSR, chromatic aberration, and probes.
+func _on_graphics_settings_changed(active_config: Dictionary) -> void:
+	var ssr_raw: Variant = active_config.get("ssr", VideoConfig.DEFAULT_SSR)
+	var ssr_key: String = str(ssr_raw) if ssr_raw != null else VideoConfig.DEFAULT_SSR
+	apply_ssr_quality_tier(ssr_key)
 
 
 ## Updates [_process] state when the water volume enters or exits the camera frustum.

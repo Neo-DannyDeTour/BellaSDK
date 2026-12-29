@@ -6,6 +6,11 @@ extends GutTest
 ## Preloaded WaterBody packed scene.
 const WATER_BODY_SCENE: PackedScene = preload("res://environment/water_body.tscn")
 
+## Preloaded ArgonWaterBody packed scene.
+const ARGON_WATER_BODY_SCENE: PackedScene = preload(
+	"res://environment/argon_water_body/argon_water_body.tscn"
+)
+
 ## Path to the WaterBody spatial shader.
 const WATER_SHADER_PATH: String = "res://environment/water_body.gdshader"
 
@@ -219,4 +224,171 @@ func test_water_body_shader_compilation_and_invariants() -> void:
 	)
 	assert_true(
 		code.contains("const int SSR_STEPS = 8;"), "SSR raymarch must be capped at 8 steps."
+	)
+	assert_true(
+		code.contains("smoothstep(10.0, 45.0, dist_to_cam)"),
+		"Micro-normal fade must use a finite smoothstep cutoff ending around 45m."
+	)
+	assert_true(
+		code.contains("v_fresnel > 0.15"),
+		"SSR Fresnel gate must be raised above the 0.09 floor from fresnel_base = 0.12."
+	)
+
+
+## Verifies both base water scenes disable shadow casting and configure bounded visibility ranges.
+func test_base_water_scenes_disable_shadows_and_set_visibility_ranges() -> void:
+	assert_eq(
+		_water.cast_shadow,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"water_body.tscn must disable shadow casting."
+	)
+	assert_gt(
+		_water.visibility_range_end,
+		0.0,
+		"water_body.tscn must set a positive visibility_range_end."
+	)
+	assert_almost_eq(
+		_water.visibility_range_end,
+		55.0,
+		0.001,
+		"water_body.tscn visibility_range_end should match 55.0m."
+	)
+	assert_almost_eq(
+		_water.visibility_range_end_margin,
+		8.0,
+		0.001,
+		"water_body.tscn visibility_range_end_margin should be 8.0m."
+	)
+	assert_eq(
+		_water.visibility_range_fade_mode,
+		GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF,
+		"water_body.tscn must set visibility_range_fade_mode to SELF (1)."
+	)
+	assert_true(
+		_water.is_in_group(WaterBody.GROUP_WATER_BODIES),
+		"WaterBody must join the 'water_bodies' group when entering the tree."
+	)
+
+	var argon: ArgonWaterBody = ARGON_WATER_BODY_SCENE.instantiate() as ArgonWaterBody
+	add_child_autofree(argon)
+	assert_eq(
+		argon.cast_shadow,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"argon_water_body.tscn must disable shadow casting."
+	)
+	assert_gt(
+		argon.visibility_range_end,
+		0.0,
+		"argon_water_body.tscn must set a positive visibility_range_end."
+	)
+	assert_almost_eq(
+		argon.visibility_range_end,
+		80.0,
+		0.001,
+		"argon_water_body.tscn visibility_range_end should match 80.0m pause radius."
+	)
+	assert_almost_eq(
+		argon.visibility_range_end_margin,
+		10.0,
+		0.001,
+		"argon_water_body.tscn visibility_range_end_margin should be 10.0m."
+	)
+	assert_eq(
+		argon.visibility_range_fade_mode,
+		GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF,
+		"argon_water_body.tscn must set visibility_range_fade_mode to SELF (1)."
+	)
+
+
+## Verifies VideoApplier scales and restores enable_ssr and chromatic_aberration across SSR tiers.
+func test_video_applier_scales_water_ssr_and_chromatic_aberration() -> void:
+	var spy: RecordingWaterBody = _create_recording_water_body()
+	spy.enable_ssr = true
+	spy.chromatic_aberration = 0.035
+
+	var disabled_spy: RecordingWaterBody = _create_recording_water_body()
+	disabled_spy.enable_ssr = false
+	disabled_spy.chromatic_aberration = 0.025
+
+	var tree: SceneTree = get_tree()
+	assert_true(
+		spy.is_in_group(WaterBody.GROUP_WATER_BODIES),
+		"RecordingWaterBody must belong to 'water_bodies' group."
+	)
+
+	VideoApplier._apply_gameplay_water(tree, {"ssr": "Off"})
+	assert_false(
+		bool(spy.recorded_params[WaterBody.PARAM_ENABLE_SSR]),
+		"SSR 'Off' tier must disable enable_ssr."
+	)
+	assert_almost_eq(
+		float(spy.recorded_params[WaterBody.PARAM_CHROMATIC_ABERRATION]),
+		0.0,
+		0.0001,
+		"SSR 'Off' tier must zero chromatic_aberration."
+	)
+	assert_false(
+		bool(disabled_spy.recorded_params[WaterBody.PARAM_ENABLE_SSR]),
+		"SSR 'Off' tier must keep authored-off enable_ssr disabled."
+	)
+
+	VideoApplier._apply_gameplay_water(tree, {"ssr": "Low"})
+	assert_true(
+		bool(spy.recorded_params[WaterBody.PARAM_ENABLE_SSR]),
+		"SSR 'Low' tier must preserve authored enable_ssr = true."
+	)
+	assert_almost_eq(
+		float(spy.recorded_params[WaterBody.PARAM_CHROMATIC_ABERRATION]),
+		0.0,
+		0.0001,
+		"SSR 'Low' tier must zero chromatic_aberration."
+	)
+	assert_false(
+		bool(disabled_spy.recorded_params[WaterBody.PARAM_ENABLE_SSR]),
+		"SSR 'Low' tier must preserve authored enable_ssr = false."
+	)
+
+	VideoApplier._apply_gameplay_water(tree, {"ssr": "Medium"})
+	assert_true(
+		bool(spy.recorded_params[WaterBody.PARAM_ENABLE_SSR]),
+		"SSR 'Medium' tier must restore authored enable_ssr = true."
+	)
+	assert_almost_eq(
+		float(spy.recorded_params[WaterBody.PARAM_CHROMATIC_ABERRATION]),
+		0.035,
+		0.0001,
+		"SSR 'Medium' tier must restore authored chromatic_aberration."
+	)
+	assert_false(
+		bool(disabled_spy.recorded_params[WaterBody.PARAM_ENABLE_SSR]),
+		"SSR 'Medium' tier must preserve authored enable_ssr = false."
+	)
+
+	VideoApplier._apply_gameplay_water(tree, {"ssr": "High"})
+	assert_true(
+		bool(spy.recorded_params[WaterBody.PARAM_ENABLE_SSR]),
+		"SSR 'High' tier must restore authored enable_ssr = true."
+	)
+	assert_almost_eq(
+		float(spy.recorded_params[WaterBody.PARAM_CHROMATIC_ABERRATION]),
+		0.035,
+		0.0001,
+		"SSR 'High' tier must restore authored chromatic_aberration."
+	)
+	assert_almost_eq(
+		float(disabled_spy.recorded_params[WaterBody.PARAM_CHROMATIC_ABERRATION]),
+		0.025,
+		0.0001,
+		"SSR 'High' tier must restore authored chromatic_aberration independently per instance."
+	)
+
+
+## Verifies instantiating water_body.tscn gives each instance a distinct ShaderMaterial.
+func test_water_body_scene_instances_do_not_share_shader_material() -> void:
+	var second: WaterBody = WATER_BODY_SCENE.instantiate() as WaterBody
+	add_child_autofree(second)
+	assert_ne(
+		_water.material_override,
+		second.material_override,
+		"WaterBody instances must not mutate a shared ShaderMaterial resource."
 	)

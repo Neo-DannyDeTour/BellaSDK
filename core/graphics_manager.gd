@@ -695,6 +695,11 @@ func _on_node_added(node: Node) -> void:
 		if node.has_method(&"set_suspended"):
 			node.call(&"set_suspended", is_diorama_active)
 
+	if node.is_in_group(&"water_bodies"):
+		var tree: SceneTree = get_tree()
+		if is_instance_valid(tree):
+			VideoApplier._apply_gameplay_water(tree, active_config)
+
 	if node is WorldEnvironment:
 		var we: WorldEnvironment = node as WorldEnvironment
 		if _is_inside_diorama(we):

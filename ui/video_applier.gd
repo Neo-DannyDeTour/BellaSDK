@@ -239,6 +239,7 @@ static func apply_gameplay_pipeline(
 	_apply_gameplay_lights(tree, diorama_vp, config, gameplay_cache)
 	_apply_gameplay_cameras(tree, diorama_vp, config, gameplay_cache)
 	_apply_gameplay_clouds(tree, config)
+	_apply_gameplay_water(tree, config)
 
 
 ## Synchronously applies active settings to a single newly added gameplay [WorldEnvironment].
@@ -730,6 +731,17 @@ static func _apply_gameplay_clouds(tree: SceneTree, config: Dictionary) -> void:
 				)
 
 
+## Applies the active SSR quality tier to all gameplay [WaterBody] nodes.
+static func _apply_gameplay_water(tree: SceneTree, config: Dictionary) -> void:
+	var ssr_key: String = _get_str(config, "ssr", VideoConfig.DEFAULT_SSR)
+	var water_nodes: Array[Node] = tree.get_nodes_in_group(&"water_bodies")
+	for node: Node in water_nodes:
+		if not is_instance_valid(node):
+			continue
+		if node.has_method(&"apply_ssr_quality_tier"):
+			node.call(&"apply_ssr_quality_tier", ssr_key)
+
+
 ## Updates all [Light3D] nodes inside a specific subtree.
 static func _apply_lights_in_subtree(root_node: Node, config: Dictionary, is_diorama: bool) -> void:
 	var lights: Array[Node] = root_node.find_children("*", "Light3D", true, false)
@@ -836,15 +848,8 @@ static func _populate_environment(env: Environment, config: Dictionary, is_previ
 
 ## Returns true when the global [SmokeManager] autoload reports active volumetric smoke.
 static func _has_active_volumetric_smoke() -> bool:
-	var main_loop: MainLoop = Engine.get_main_loop()
-	if not (main_loop is SceneTree):
-		return false
-	var tree: SceneTree = main_loop as SceneTree
-	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
-		return false
-	var smoke_mgr: Node = tree.root.get_node_or_null("SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"has_active_volumetric_smoke"):
-		return bool(smoke_mgr.call(&"has_active_volumetric_smoke"))
+	if is_instance_valid(SmokeManager):
+		return SmokeManager.has_active_volumetric_smoke()
 	return false
 
 
