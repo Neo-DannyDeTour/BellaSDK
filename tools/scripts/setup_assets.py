@@ -36,7 +36,8 @@ import urllib.parse
 import urllib.request
 import zipfile
 import zlib
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 DEFAULT_REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_MANIFEST_PATH = DEFAULT_REPO_ROOT / "tools" / "scripts" / "asset_manifest.json"

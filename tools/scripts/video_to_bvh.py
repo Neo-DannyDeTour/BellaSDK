@@ -19,7 +19,6 @@ import argparse
 import math
 import urllib.request
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 import cv2
 import mediapipe as mp
@@ -29,7 +28,7 @@ from mediapipe.tasks.python import vision
 from scipy.signal import savgol_filter
 from scipy.spatial.transform import Rotation
 
-MODEL_URLS: Dict[str, str] = {
+MODEL_URLS: dict[str, str] = {
     "lite": (
         "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
         "pose_landmarker_lite/float16/latest/pose_landmarker_lite.task"
@@ -69,7 +68,7 @@ LM_RIGHT_FOOT_INDEX = 32
 
 # Standard BVH T-pose hierarchy (Y-up, +Z forward, +X subject left, meters)
 # Tuple: (joint_name, parent_name, offset_xyz, end_site_offset_or_None)
-BVH_JOINTS: List[Tuple[str, Optional[str], Tuple[float, float, float], Optional[Tuple[float, float, float]]]] = [
+BVH_JOINTS: list[tuple[str, str | None, tuple[float, float, float], tuple[float, float, float] | None]] = [
     ("Hips", None, (0.0, 0.90, 0.0), None),
     ("Spine", "Hips", (0.0, 0.12, 0.0), None),
     ("Spine1", "Spine", (0.0, 0.22, 0.0), None),
@@ -94,7 +93,7 @@ BVH_JOINTS: List[Tuple[str, Optional[str], Tuple[float, float, float], Optional[
 ]
 
 # Rest bone direction vector for each joint in BVH world space
-REST_DIRS: Dict[str, np.ndarray] = {
+REST_DIRS: dict[str, np.ndarray] = {
     "Hips": np.array([0.0, 1.0, 0.0]),
     "Spine": np.array([0.0, 1.0, 0.0]),
     "Spine1": np.array([0.0, 1.0, 0.0]),
@@ -173,7 +172,7 @@ def _rot_from_vec_and_hint(
     return Rotation.from_matrix(mat_tgt @ mat_rest.T)
 
 
-def _ensure_model_file(variant: str, explicit_path: Optional[Path]) -> Path:
+def _ensure_model_file(variant: str, explicit_path: Path | None) -> Path:
     """Returns local path to MediaPipe PoseLandmarker .task file, downloading if absent."""
     if explicit_path is not None:
         if not explicit_path.is_file():
@@ -191,7 +190,7 @@ def _ensure_model_file(variant: str, explicit_path: Optional[Path]) -> Path:
     return model_path
 
 
-def _extract_world_landmarks(video_path: Path, model_path: Path) -> Tuple[np.ndarray, float]:
+def _extract_world_landmarks(video_path: Path, model_path: Path) -> tuple[np.ndarray, float]:
     """Runs MediaPipe PoseLandmarker over video_path; returns (landmarks[N,33,3], src_fps)."""
     if not video_path.is_file():
         raise FileNotFoundError(f"Input video not found: {video_path}")
@@ -213,7 +212,7 @@ def _extract_world_landmarks(video_path: Path, model_path: Path) -> Tuple[np.nda
         min_tracking_confidence=0.4,
     )
 
-    raw_frames: List[Optional[np.ndarray]] = []
+    raw_frames: list[np.ndarray | None] = []
     frame_idx = 0
     with vision.PoseLandmarker.create_from_options(options) as landmarker:
         while True:
@@ -289,7 +288,7 @@ def _resample_and_smooth(landmarks: np.ndarray, src_fps: float, dst_fps: float, 
     return resampled
 
 
-def _solve_frame_rotations(pts: np.ndarray) -> Tuple[np.ndarray, Dict[str, Rotation]]:
+def _solve_frame_rotations(pts: np.ndarray) -> tuple[np.ndarray, dict[str, Rotation]]:
     """Solves world-space Rotation for every BVH joint and grounded Hips position."""
     l_hip = pts[LM_LEFT_HIP]
     r_hip = pts[LM_RIGHT_HIP]
@@ -334,7 +333,7 @@ def _solve_frame_rotations(pts: np.ndarray) -> Tuple[np.ndarray, Dict[str, Rotat
     r_neck = Rotation.from_matrix(_basis_from_x_y(0.5 * (sh_left + head_left), neck_dir))
     r_head = Rotation.from_matrix(_basis_from_x_y(head_left, head_up))
 
-    world_rots: Dict[str, Rotation] = {
+    world_rots: dict[str, Rotation] = {
         "Hips": r_hips,
         "Spine": r_spine,
         "Spine1": r_chest,
@@ -391,18 +390,18 @@ def _solve_frame_rotations(pts: np.ndarray) -> Tuple[np.ndarray, Dict[str, Rotat
     return hips_pos, world_rots
 
 
-def _build_hierarchy_lines() -> List[str]:
+def _build_hierarchy_lines() -> list[str]:
     """Formats the BVH HIERARCHY block."""
-    children_map: Dict[Optional[str], List[Tuple[str, Tuple[float, float, float], Optional[Tuple[float, float, float]]]]] = {}
+    children_map: dict[str | None, list[tuple[str, tuple[float, float, float], tuple[float, float, float] | None]]] = {}
     for name, parent, offset, end_site in BVH_JOINTS:
         children_map.setdefault(parent, []).append((name, offset, end_site))
 
-    lines: List[str] = ["HIERARCHY"]
+    lines: list[str] = ["HIERARCHY"]
 
     def _emit(
         name: str,
-        offset: Tuple[float, float, float],
-        end_site: Optional[Tuple[float, float, float]],
+        offset: tuple[float, float, float],
+        end_site: tuple[float, float, float] | None,
         depth: int,
         is_root: bool,
     ) -> None:
@@ -434,15 +433,15 @@ def _build_hierarchy_lines() -> List[str]:
     return lines
 
 
-def _joint_dfs_order() -> List[Tuple[str, Optional[str]]]:
+def _joint_dfs_order() -> list[tuple[str, str | None]]:
     """Returns joints in exact BVH DFS emission order matching the HIERARCHY block."""
-    children_map: Dict[Optional[str], List[str]] = {}
+    children_map: dict[str | None, list[str]] = {}
     for name, parent, _, _ in BVH_JOINTS:
         children_map.setdefault(parent, []).append(name)
 
-    order: List[Tuple[str, Optional[str]]] = []
+    order: list[tuple[str, str | None]] = []
 
-    def _walk(name: str, parent: Optional[str]) -> None:
+    def _walk(name: str, parent: str | None) -> None:
         order.append((name, parent))
         for child in children_map.get(name, []):
             _walk(child, name)
@@ -482,7 +481,7 @@ def write_bvh(landmarks: np.ndarray, fps: float, out_path: Path) -> None:
     lines.append(f"Frame Time: {1.0 / fps:.6f}")
 
     for f_idx in range(n_frames):
-        vals: List[str] = [
+        vals: list[str] = [
             f"{hips_positions[f_idx, 0]:.6f}",
             f"{hips_positions[f_idx, 1]:.6f}",
             f"{hips_positions[f_idx, 2]:.6f}",

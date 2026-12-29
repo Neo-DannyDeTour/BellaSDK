@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Tuple
 
 import numpy as np
 from PIL import Image
@@ -55,7 +54,7 @@ def tileable_value_noise(
 def tileable_fbm(
     h: int,
     w: int,
-    octaves: list[Tuple[int, int, float]],
+    octaves: list[tuple[int, int, float]],
     rng: np.random.Generator,
 ) -> np.ndarray:
     """Multi-octave periodic fractal noise normalized to [0, 1]."""
@@ -72,7 +71,7 @@ def dilate_rgba_and_height(
     alpha: np.ndarray,
     height: np.ndarray,
     iterations: int = 14,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Pad RGB and height outward from opaque mask to avoid mipmap dark/cliff edges."""
     out_rgb = rgb.copy()
     out_h = height.copy()
@@ -168,11 +167,11 @@ def write_foliage_tres(
 def _bezier_segment_distance(
     xx: np.ndarray,
     yy: np.ndarray,
-    p0: Tuple[float, float],
-    p1: Tuple[float, float],
-    p2: Tuple[float, float],
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
     n_segs: int = 36,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Exact distance, parameter t in [0,1], and signed lateral offset to quadratic Bezier."""
     ts = np.linspace(0.0, 1.0, n_segs + 1, dtype=np.float32)
     bx = (1.0 - ts) ** 2 * p0[0] + 2.0 * (1.0 - ts) * ts * p1[0] + ts ** 2 * p2[0]
@@ -341,9 +340,9 @@ def _draw_bezier_stem(
     canvas_rgb: np.ndarray,
     canvas_a: np.ndarray,
     canvas_h: np.ndarray,
-    p0: Tuple[float, float],
-    p1: Tuple[float, float],
-    p2: Tuple[float, float],
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
     r0: float,
     r1: float,
     col0: np.ndarray,
@@ -474,7 +473,7 @@ def _draw_ivy_leaf(
     _blend_layer(canvas_rgb, canvas_a, canvas_h, x0, y0, x1, y1, rgb, alpha, h_val)
 
 
-def generate_foliage_ivy_atlas(size: int = 1024) -> Tuple[Path, Path]:
+def generate_foliage_ivy_atlas(size: int = 1024) -> tuple[Path, Path]:
     rng = np.random.default_rng(7103)
     rgb = np.zeros((size, size, 3), dtype=np.float32)
     alpha = np.zeros((size, size), dtype=np.float32)
@@ -587,9 +586,9 @@ def _draw_grass_blade(
     canvas_rgb: np.ndarray,
     canvas_a: np.ndarray,
     canvas_h: np.ndarray,
-    p0: Tuple[float, float],
-    p1: Tuple[float, float],
-    p2: Tuple[float, float],
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
     max_width: float,
     col_base: np.ndarray,
     col_mid: np.ndarray,
@@ -636,7 +635,7 @@ def _draw_grass_blade(
     _blend_layer(canvas_rgb, canvas_a, canvas_h, x0, y0, x1, y1, rgb, alpha, h_val)
 
 
-def generate_foliage_weeds_atlas(size: int = 1024) -> Tuple[Path, Path]:
+def generate_foliage_weeds_atlas(size: int = 1024) -> tuple[Path, Path]:
     rng = np.random.default_rng(8209)
     rgb = np.zeros((size, size, 3), dtype=np.float32)
     alpha = np.zeros((size, size), dtype=np.float32)
@@ -814,7 +813,7 @@ def _draw_oak_leaf(
     _blend_layer(canvas_rgb, canvas_a, canvas_h, x0, y0, x1, y1, rgb, alpha, h_val)
 
 
-def generate_foliage_tree_canopy(size: int = 1024) -> Tuple[Path, Path]:
+def generate_foliage_tree_canopy(size: int = 1024) -> tuple[Path, Path]:
     rng = np.random.default_rng(9307)
     rgb = np.zeros((size, size, 3), dtype=np.float32)
     alpha = np.zeros((size, size), dtype=np.float32)

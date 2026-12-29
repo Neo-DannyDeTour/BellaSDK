@@ -184,7 +184,7 @@ jobs:
         run: python3 tools/scripts/check_deprecated_image_create.py
 
       - name: Lint Python Repository Scripts
-        run: ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
+        run: ruff check .github/scripts tools/scripts test
 
       - name: Audit Main Branch Protection Ruleset
         run: python3 tools/scripts/verify_branch_ruleset.py

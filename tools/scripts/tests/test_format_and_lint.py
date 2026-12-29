@@ -86,7 +86,7 @@ class TestFormatAndLintRunner(unittest.TestCase):
                 (["/bin/gdlint", "."], str(root)),
                 ([sys.executable, "tools/scripts/check_typed_call_deferred.py"], str(root)),
                 (
-                    ["/bin/ruff", "check", "--select", "E4,E7,E9,F", ".github/scripts", "tools/scripts", "test"],
+                    ["/bin/ruff", "check", ".github/scripts", "tools/scripts", "test"],
                     str(root),
                 ),
             ],

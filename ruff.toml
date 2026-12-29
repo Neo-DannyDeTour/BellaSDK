@@ -1,0 +1,9 @@
+target-version = "py311"
+extend-exclude = [
+  "tools/blender",
+  "tools/colab",
+  ".agents",
+]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "UP006", "UP035", "UP045"]

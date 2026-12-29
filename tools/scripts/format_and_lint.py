@@ -15,7 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
 
 REQUIREMENTS_FILENAME = "requirements-lint.txt"
 GDTOOLKIT_PIN_RE = re.compile(r"^\s*gdtoolkit==([^\s#]+)\s*$")
@@ -136,7 +136,7 @@ def run_format_and_lint(
         [executables["gdformat"], "--check", "."],
         [executables["gdlint"], "."],
         [sys.executable, "tools/scripts/check_typed_call_deferred.py"],
-        [executables["ruff"], "check", "--select", "E4,E7,E9,F", *RUFF_CHECK_PATHS],
+        [executables["ruff"], "check", *RUFF_CHECK_PATHS],
     )
     for command in commands:
         result = run_fn(command, cwd=str(repo_root), check=False)

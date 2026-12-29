@@ -5,19 +5,21 @@ Receives, validates, and unpacks 3D asset bundles (GLB + ORM textures)
 generated in Google Colab into the BellaSDK assets tree.
 """
 
+from __future__ import annotations
+
 import argparse
 import base64
 import json
 import sys
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Any
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODELS_DIR = REPO_ROOT / "assets" / "models"
 
 
-def unpack_bundle_data(bundle_dict: Dict[str, Any], output_root: Optional[Path] = None) -> Path:
+def unpack_bundle_data(bundle_dict: dict[str, Any], output_root: Path | None = None) -> Path:
     """Unpacks a JSON bundle dictionary containing base64 files into target asset folder."""
     prop_slug = bundle_dict.get("prop_slug", "unnamed_prop")
     target_dir = (output_root or DEFAULT_MODELS_DIR) / prop_slug
@@ -70,7 +72,7 @@ def validate_orm_texture(orm_path: Path) -> bool:
         return False
 
 
-def unpack_from_base64_file(input_path: Path, output_root: Optional[Path] = None) -> Path:
+def unpack_from_base64_file(input_path: Path, output_root: Path | None = None) -> Path:
     """Reads a base64 bundle file (JSON or raw text) and unpacks it."""
     with open(input_path, "r", encoding="utf-8") as f:
         content = f.read().strip()

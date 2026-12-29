@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 # Explicit, documented exclusion list for unit tests that require gitignored production assets
 # or synthetic asset stubs. Keep this list minimal; every entry must exist on disk.

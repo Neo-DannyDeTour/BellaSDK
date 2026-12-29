@@ -137,8 +137,7 @@ repos:
         files: ^tools/video2mocap/.*\.py$
       - id: ruff-check
         alias: ruff-check-scripts
-        name: Lint Python scripts (ruff E4,E7,E9,F)
-        args: ["--select", "E4,E7,E9,F"]
+        name: Lint Python scripts (ruff)
         files: ^(\.github/scripts|tools/scripts|test)/.*\.py$
 
   - repo: https://github.com/gitleaks/gitleaks
