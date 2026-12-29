@@ -2,7 +2,7 @@
 
 [ext_resource type="Shader" uid="uid://g5aps1jw4kxy" path="res://player/holographic_scanner.gdshader" id="1_agbcc"]
 [ext_resource type="ArrayMesh" uid="uid://bpuvpvb5ebdda" path="res://assets/dev_meshes/dev_cyllinder.obj" id="2_p8bl0"]
-[ext_resource type="Script" uid="uid://b0ao6lyknk62u" path="res://tools/dev_cylinder.gd" id="3_p8bl0"]
+[ext_resource type="Script" uid="uid://br53r4mu0jo7r" path="res://tools/dev_hologram_tool.gd" id="3_p8bl0"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_p8bl0"]
 render_priority = 0
@@ -15,8 +15,10 @@ height = 0.1
 radial_segments = 24
 rings = 0
 
-[node name="dev_cylinder" type="Node3D" unique_id=823712635]
+[node name="dev_cylinder" type="Node3D" unique_id=823712635 node_paths=PackedStringArray("target_mesh", "target_label")]
 script = ExtResource("3_p8bl0")
+target_mesh = NodePath("Hologram")
+target_label = NodePath("Label3D")
 speed = -1.0
 
 [node name="Hologram" type="MeshInstance3D" parent="." unique_id=1416637240]
