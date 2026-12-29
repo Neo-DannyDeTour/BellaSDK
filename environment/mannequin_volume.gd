@@ -149,7 +149,9 @@ func get_standing_height() -> float:
 ## Initializes reference tool and queues regeneration if in editor or enabled in-game.
 func _ready() -> void:
 	print("Initializing Reference Volume Tool...")
-	if not Engine.is_editor_hint() and not show_in_game:
+	if not Engine.is_editor_hint() and (not show_in_game or not OS.is_debug_build()):
+		_update_queued = false
+		set_process(false)
 		queue_free()
 		return
 	_request_update()
