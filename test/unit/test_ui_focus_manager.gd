@@ -565,3 +565,96 @@ func test_video_and_accessibility_panels_open_on_first_sub_tab() -> void:
 		access_tabs.get_current_tab_control().is_ancestor_of(access_focused),
 		"Initial AccessibilityPanel focus must reside inside Vision & Contrast."
 	)
+
+
+## Verifies pop_focus_entry removes matching entries without altering viewport focus.
+func test_pop_focus_entry_removes_matching_without_moving_focus() -> void:
+	var root: VBoxContainer = VBoxContainer.new()
+	var btn_a: Button = Button.new()
+	var btn_b: Button = Button.new()
+	var btn_c: Button = Button.new()
+	var btn_other: Button = Button.new()
+	root.add_child(btn_a)
+	root.add_child(btn_b)
+	root.add_child(btn_c)
+	root.add_child(btn_other)
+	add_child_autofree(root)
+
+	assert_true(UIFocusManager.push_current_focus(btn_a))
+	assert_true(UIFocusManager.push_current_focus(btn_b))
+	assert_false(
+		UIFocusManager.push_current_focus(btn_b),
+		"Pushing the same control twice in a row must return false.",
+	)
+	btn_c.grab_focus()
+	assert_eq(get_viewport().gui_get_focus_owner(), btn_c)
+
+	assert_null(
+		UIFocusManager.pop_focus_entry(btn_other),
+		"Popping an unmatched control must return null and leave _focus_stack unchanged.",
+	)
+	assert_eq(UIFocusManager._focus_stack, [btn_a, btn_b])
+
+	assert_eq(UIFocusManager.pop_focus_entry(btn_b), btn_b)
+	assert_eq(UIFocusManager._focus_stack, [btn_a])
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		btn_c,
+		"pop_focus_entry must not alter the active viewport focus owner.",
+	)
+
+	assert_eq(UIFocusManager.pop_focus_entry(), btn_a)
+	assert_eq(UIFocusManager._focus_stack.size(), 0)
+	assert_null(UIFocusManager.pop_focus_entry())
+
+
+## Verifies pop_menu_layer removes the layer root and either restores or discards focus cleanly.
+func test_pop_menu_layer_restores_or_discards_without_leaking() -> void:
+	var layer_a: VBoxContainer = VBoxContainer.new()
+	var btn_a1: Button = Button.new()
+	var btn_a2: Button = Button.new()
+	layer_a.add_child(btn_a1)
+	layer_a.add_child(btn_a2)
+	add_child_autofree(layer_a)
+
+	var layer_b: VBoxContainer = VBoxContainer.new()
+	var btn_b1: Button = Button.new()
+	layer_b.add_child(btn_b1)
+	add_child_autofree(layer_b)
+
+	# 1. Restore focus path: pop_menu_layer(layer_b, true) removes root and restores btn_a2.
+	UIFocusManager.push_current_focus(btn_a1)
+	btn_a2.grab_focus()
+	UIFocusManager.push_menu_layer(layer_b, btn_b1)
+	assert_eq(UIFocusManager._focus_stack, [btn_a1, btn_a2])
+	assert_true(UIFocusManager._active_roots.has(layer_b))
+
+	layer_b.hide()
+	var restored: Control = UIFocusManager.pop_menu_layer(layer_b, true, layer_a)
+	assert_eq(restored, btn_a2)
+	assert_eq(get_viewport().gui_get_focus_owner(), btn_a2)
+	assert_false(UIFocusManager._active_roots.has(layer_b))
+	assert_eq(UIFocusManager._focus_stack, [btn_a1])
+
+	# 2. Non-restoring path: pop_menu_layer(layer_b, false) discards entry without moving focus,
+	#    and calling it a second time does not pop outer history (btn_a1).
+	layer_b.show()
+	btn_a2.grab_focus()
+	UIFocusManager.push_menu_layer(layer_b, btn_b1)
+	assert_eq(UIFocusManager._focus_stack, [btn_a1, btn_a2])
+
+	assert_null(UIFocusManager.pop_menu_layer(layer_b, false))
+	assert_false(UIFocusManager._active_roots.has(layer_b))
+	assert_eq(UIFocusManager._focus_stack, [btn_a1])
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		btn_b1,
+		"pop_menu_layer(..., false) must not move viewport focus.",
+	)
+
+	assert_null(UIFocusManager.pop_menu_layer(layer_b, false))
+	assert_eq(
+		UIFocusManager._focus_stack,
+		[btn_a1],
+		"Duplicate pop_menu_layer(..., false) must not pop an outer menu's focus entry.",
+	)

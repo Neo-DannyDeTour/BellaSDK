@@ -53,6 +53,9 @@ var _focus_stack: Array[Control] = []
 ## Stack of active menu root controls for automatic focus recovery.
 var _active_roots: Array[Control] = []
 
+## Maps active menu layer root instance IDs to the focus control pushed by push_menu_layer().
+var _layer_pushed_focus: Dictionary = {}
+
 ## Currently focused control tracked for tree-exit recovery.
 var _tracked_focus: Control = null
 
@@ -332,7 +335,8 @@ func _on_bound_tab_bar_gui_input(event: InputEvent, tabs: TabContainer) -> void:
 
 
 ## Saves the current viewport focus owner onto the history stack if valid.
-func push_current_focus(explicit_control: Control = null) -> void:
+## Returns true when a new entry was appended to the stack.
+func push_current_focus(explicit_control: Control = null) -> bool:
 	var to_push: Control = explicit_control
 	if not is_instance_valid(to_push):
 		var vp: Viewport = get_viewport()
@@ -341,20 +345,90 @@ func push_current_focus(explicit_control: Control = null) -> void:
 	if is_instance_valid(to_push):
 		if _focus_stack.is_empty() or _focus_stack[_focus_stack.size() - 1] != to_push:
 			_focus_stack.append(to_push)
+			return true
+	return false
+
+
+## Removes a matching focus history entry without changing the current viewport focus owner.
+func pop_focus_entry(expected_control: Control = null) -> Control:
+	if _focus_stack.is_empty():
+		return null
+
+	if expected_control == null:
+		while not _focus_stack.is_empty():
+			var popped: Control = _focus_stack.pop_back()
+			if is_instance_valid(popped):
+				return popped
+		return null
+
+	if not is_instance_valid(expected_control):
+		for i: int in range(_focus_stack.size() - 1, -1, -1):
+			if not is_instance_valid(_focus_stack[i]):
+				_focus_stack.remove_at(i)
+		return null
+
+	for i: int in range(_focus_stack.size() - 1, -1, -1):
+		var entry: Control = _focus_stack[i]
+		if entry == expected_control:
+			_focus_stack.remove_at(i)
+			return entry
+	return null
 
 
 ## Pushes a new menu layer, records prior focus, and focuses [param fallback_focus] or first valid.
 func push_menu_layer(
 	root: Control, fallback_focus: Control = null, previous_focus: Control = null
 ) -> Control:
-	push_current_focus(previous_focus)
+	var pushed: bool = push_current_focus(previous_focus)
+	var pushed_entry: Control = (
+		_focus_stack[_focus_stack.size() - 1] if pushed and not _focus_stack.is_empty() else null
+	)
 	if not is_instance_valid(root):
 		return null
+	var root_id: int = root.get_instance_id()
+	if not _layer_pushed_focus.has(root_id) or pushed_entry != null:
+		_layer_pushed_focus[root_id] = pushed_entry
 	_register_active_root(root)
 	if is_instance_valid(fallback_focus) and is_control_focusable(fallback_focus):
 		fallback_focus.grab_focus()
 		return fallback_focus
 	return focus_first_valid(root)
+
+
+## Pops a menu layer root and either restores previous focus or discards its pushed focus entry.
+func pop_menu_layer(
+	root: Control, restore_focus: bool = true, fallback_root: Control = null
+) -> Control:
+	var had_root: bool = false
+	if is_instance_valid(root):
+		var root_idx: int = _active_roots.rfind(root)
+		while root_idx != -1:
+			_active_roots.remove_at(root_idx)
+			had_root = true
+			root_idx = _active_roots.rfind(root)
+
+	var has_tracked_push: bool = false
+	var tracked_focus: Control = null
+	if is_instance_valid(root):
+		var root_id: int = root.get_instance_id()
+		if _layer_pushed_focus.has(root_id):
+			has_tracked_push = true
+			var stored: Variant = _layer_pushed_focus[root_id]
+			if stored is Control:
+				tracked_focus = stored as Control
+			_layer_pushed_focus.erase(root_id)
+
+	_prune_hidden_roots()
+
+	if restore_focus:
+		return restore_previous_focus(fallback_root)
+
+	if has_tracked_push:
+		if tracked_focus != null:
+			pop_focus_entry(tracked_focus)
+	elif had_root:
+		pop_focus_entry()
+	return null
 
 
 ## Restores the most recent valid focus target from history, or falls back to [param fallback_root].
@@ -389,6 +463,7 @@ func clear_history() -> void:
 	_disconnect_tracked_focus()
 	_focus_stack.clear()
 	_active_roots.clear()
+	_layer_pushed_focus.clear()
 
 
 ## Tracks focus ownership changes to bind tree-exit recovery hooks.
@@ -447,7 +522,12 @@ func _prune_hidden_roots() -> void:
 	for i: int in range(_active_roots.size() - 1, -1, -1):
 		var root: Control = _active_roots[i]
 		if not is_instance_valid(root) or not root.is_inside_tree():
+			if is_instance_valid(root):
+				_layer_pushed_focus.erase(root.get_instance_id())
 			_active_roots.remove_at(i)
+	for raw_id: Variant in _layer_pushed_focus.keys():
+		if raw_id is int and not is_instance_id_valid(raw_id as int):
+			_layer_pushed_focus.erase(raw_id)
 
 
 ## Returns the topmost currently visible registered menu root, or null.
