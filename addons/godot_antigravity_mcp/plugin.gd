@@ -195,21 +195,16 @@ func _get_addon_dir() -> String:
 
 
 func _sync_runtime_autoload() -> void:
-	# Clean up legacy v3.0/v3.1 autoload entry cleanly if migrating
+	# Clean up legacy v3.0/v3.1 and global autoload entries; BellaSDK mounts
+	# GodotAntigravityRuntime dynamically in debug/editor builds via OptionalAddonBootstrap
+	# so release exports can exclude addons/godot_antigravity_mcp/* cleanly.
 	var legacy_key := "autoload/" + LEGACY_RUNTIME_AUTOLOAD_NAME
 	if ProjectSettings.has_setting(legacy_key):
 		remove_autoload_singleton(LEGACY_RUNTIME_AUTOLOAD_NAME)
 
-	var runtime_script_path := _get_addon_dir().path_join("runtime/runtime_bridge.gd")
 	var setting_key := "autoload/" + RUNTIME_AUTOLOAD_NAME
-	if bool(_settings.runtime_bridge_enabled):
-		if FileAccess.file_exists(runtime_script_path):
-			var expected := "*" + runtime_script_path
-			if not ProjectSettings.has_setting(setting_key) or String(ProjectSettings.get_setting(setting_key)) != expected:
-				add_autoload_singleton(RUNTIME_AUTOLOAD_NAME, runtime_script_path)
-	else:
-		if ProjectSettings.has_setting(setting_key):
-			remove_autoload_singleton(RUNTIME_AUTOLOAD_NAME)
+	if ProjectSettings.has_setting(setting_key):
+		remove_autoload_singleton(RUNTIME_AUTOLOAD_NAME)
 
 
 func _start_servers() -> void:

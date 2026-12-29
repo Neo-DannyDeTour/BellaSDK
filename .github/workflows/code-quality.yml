@@ -177,6 +177,9 @@ jobs:
       - name: Run Typed Callable Checker Unit Tests
         run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_typed_call_deferred.py" -v
 
+      - name: Run Export PCK Audit & Addon Parity Unit Tests
+        run: python3 -m unittest discover -s tools/scripts/tests -p "test_audit_export_pck.py" -v
+
       - name: Verify Portability in tools/, addons/, and levels/ (No Hardcoded Author Paths)
         run: python3 tools/scripts/check_tools_portability.py
 

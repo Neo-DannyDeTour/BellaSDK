@@ -116,7 +116,11 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	if linux_driver == "wayland":
 		errors.append("Hardcoded display_server/driver.linuxbsd='wayland' must be removed.")
 
-	for forbidden_autoload: String in ["HumanizerAPI", "ARKitSingleton"]:
+	for forbidden_autoload: String in [
+		"HumanizerAPI",
+		"ARKitSingleton",
+		"GodotAntigravityRuntime",
+	]:
 		if ProjectSettings.has_setting("autoload/" + forbidden_autoload):
 			errors.append(
 				(

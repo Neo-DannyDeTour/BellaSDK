@@ -101,7 +101,6 @@ ImpactManager="*res://vfx/impact_manager.gd"
 DebrisBudget="*res://core/debris_budget.gd"
 SpikeForensics="*res://core/spike_forensics.gd"
 UIFocusManager="*res://ui/ui_focus_manager.gd"
-GodotAntigravityRuntime="*res://addons/godot_antigravity_mcp/runtime/runtime_bridge.gd"
 
 [debug]
 

@@ -16,15 +16,16 @@ import sys
 PCK_MAGIC = b"GDPC"
 PACK_DIR_ENCRYPTED = 1 << 0
 
+ALLOWED_RUNTIME_ADDONS: tuple[str, ...] = ("addons/SunshineClouds2/",)
+
 FORBIDDEN_PREFIXES: tuple[str, ...] = (
     "test/",
     "tools/",
     "addons/KGB_Agent/",
-    "addons/assets_manager/",
     "addons/ci_tools/",
     "addons/detour_event_sequencer/",
+    "addons/godot_antigravity_mcp/",
     "addons/godot_arkit/",
-    "addons/hammerforge/",
     "addons/molotok/",
     "addons/renderdoc_launcher/",
 )
