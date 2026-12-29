@@ -18,15 +18,25 @@ const SETTLE_FRAMES: int = 2
 ## Root directory scanned for `@tool` GDScript files.
 const SCAN_ROOT_PATH: String = "res://"
 
+## Path to the optional GUT testing addon required by unit and integration test suites.
+const GUT_ADDON_PATH: String = "res://addons/gut"
+
 ## Directory names excluded from the `@tool` script scan.
 const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
 	"addons",
+	"asset_integration",
 	"build",
 	"demo",
 	"humanizer",
 	"venv",
+]
+
+## Project directories containing GutTest suites that require [constant GUT_ADDON_PATH].
+const GUT_TEST_DIRS: Array[String] = [
+	"res://test/integration",
+	"res://test/unit",
 ]
 
 ## Total number of `@tool` scripts validated.
@@ -42,8 +52,11 @@ var _error_count: int = 0
 ## Discovers, instantiates, mounts for one frame, and verifies orphan cleanup for `@tool` scripts.
 func _initialize() -> void:
 	var start_msec: int = Time.get_ticks_msec()
+	var has_gut: bool = DirAccess.dir_exists_absolute(GUT_ADDON_PATH)
+	if not has_gut:
+		print("[ValidateToolScripts] GUT addon not installed; skipping GUT test directories.")
 	print("[ValidateToolScripts] Scanning %s for non-addon @tool scripts..." % SCAN_ROOT_PATH)
-	var tool_scripts: Array[String] = _gather_tool_scripts(SCAN_ROOT_PATH, 0)
+	var tool_scripts: Array[String] = _gather_tool_scripts(SCAN_ROOT_PATH, 0, has_gut)
 	tool_scripts.sort()
 	print("[ValidateToolScripts] Found %d @tool script(s)." % tool_scripts.size())
 
@@ -131,7 +144,7 @@ func _validate_single_tool_script(script_path: String) -> void:
 
 
 ## Recursively collects non-addon `.gd` paths declaring `@tool` in their first 5 lines.
-func _gather_tool_scripts(dir_path: String, depth: int) -> Array[String]:
+func _gather_tool_scripts(dir_path: String, depth: int, has_gut: bool) -> Array[String]:
 	var results: Array[String] = []
 	if depth > MAX_SEARCH_DEPTH:
 		return results
@@ -148,7 +161,8 @@ func _gather_tool_scripts(dir_path: String, depth: int) -> Array[String]:
 		var full_path: String = dir_path.path_join(entry_name)
 		if dir.current_is_dir():
 			if not entry_name.begins_with(".") and not EXCLUDED_DIRS.has(entry_name):
-				results.append_array(_gather_tool_scripts(full_path, depth + 1))
+				if has_gut or not GUT_TEST_DIRS.has(full_path):
+					results.append_array(_gather_tool_scripts(full_path, depth + 1, has_gut))
 		elif entry_name.ends_with(".gd") and _has_tool_annotation(full_path):
 			results.append(full_path)
 		entry_name = dir.get_next()
