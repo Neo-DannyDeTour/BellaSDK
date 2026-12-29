@@ -38,6 +38,7 @@ func test_shader_early_exit_order_and_uniform_contract() -> void:
 		"uniform int active_actor_count",
 		"uniform vec4 actor_positions[8]",
 		"uniform vec4 actor_velocities[8]",
+		"uniform sampler3D noise_lut : filter_linear, repeat_enable;",
 	]
 	for uniform_decl: String in expected_uniforms:
 		assert_true(
@@ -45,8 +46,30 @@ func test_shader_early_exit_order_and_uniform_contract() -> void:
 			"Expected shader uniform declaration missing: %s" % uniform_decl
 		)
 
+	assert_true(
+		code.find("texture(noise_lut,") != -1, "Shader must sample noise_lut via texture()."
+	)
+	assert_eq(
+		code.find("volumetric_fbm3("), -1, "Shader must not call procedural volumetric_fbm3()."
+	)
+	assert_eq(
+		code.find("volumetric_sample_curl("),
+		-1,
+		"Shader must not call procedural volumetric_sample_curl()."
+	)
+	assert_eq(code.find("value_noise3d("), -1, "Shader must not call procedural value_noise3d().")
+	assert_eq(code.find("hash31("), -1, "Shader must not call procedural hash31().")
+
 	var uniform_list: Array = shader.get_shader_uniform_list()
 	assert_gt(uniform_list.size(), 0, "Dynamic fog shader must compile and expose uniforms.")
+	var found_lut_uniform: bool = false
+	for entry_raw: Variant in uniform_list:
+		if entry_raw is Dictionary:
+			var entry: Dictionary = entry_raw
+			if str(entry.get("name", "")) == "noise_lut":
+				found_lut_uniform = true
+				break
+	assert_true(found_lut_uniform, "Compiled shader uniform list must expose noise_lut.")
 
 	var fog_idx: int = code.find("void fog()")
 	assert_gt(fog_idx, -1, "Shader must define void fog().")
@@ -55,28 +78,96 @@ func test_shader_early_exit_order_and_uniform_contract() -> void:
 	var idx_base_density: int = fog_body.find("base_density > 0.001")
 	var idx_bounds: int = fog_body.find("bounds_mask > 0.001")
 	var idx_envelope: int = fog_body.find("base_envelope > 0.001")
-	var idx_ray_core_gate: int = fog_body.find("if (active_ray_count > 0)")
-	var idx_ray_core_dist: int = fog_body.find("dist <= active_r * 0.25")
 	var idx_curl: int = fog_body.find("sample_curl(")
+	var idx_ray_gate: int = fog_body.find("if (active_ray_count > 0)")
+	var idx_ray_core_dist: int = fog_body.find("dist <= active_r * 0.25")
 	var idx_carve_exit: int = fog_body.find("carve_transmittance > 0.001")
+	var idx_actor_loop: int = fog_body.find("active_actor_count")
 	var idx_fbm: int = fog_body.find("fbm3(")
 
 	assert_gt(idx_base_density, -1, "Missing base_density early-exit guard.")
 	assert_gt(idx_bounds, -1, "Missing bounds_mask early-exit guard.")
 	assert_gt(idx_envelope, -1, "Missing base_envelope early-exit guard.")
-	assert_gt(idx_ray_core_gate, -1, "Missing active_ray_count pre-curl core check.")
-	assert_gt(idx_ray_core_dist, -1, "Missing dist <= active_r * 0.25 core early-exit guard.")
 	assert_gt(idx_curl, -1, "Missing sample_curl call.")
+	assert_eq(
+		fog_body.count("sample_curl("), 1, "sample_curl() must be evaluated once per active froxel."
+	)
+	assert_gt(idx_ray_gate, -1, "Missing active_ray_count gate.")
+	assert_gt(idx_ray_core_dist, -1, "Missing dist <= active_r * 0.25 core early-exit guard.")
 	assert_gt(idx_carve_exit, -1, "Missing carve_transmittance early-exit guard.")
+	assert_gt(idx_actor_loop, -1, "Missing actor wake loop.")
 	assert_gt(idx_fbm, -1, "Missing fbm3 call.")
+
+	# Verify a single ray closest_point_on_segment() loop (1 ray loop + 1 actor wake loop = 2 total).
+	var actor_section_start: int = fog_body.find("active_actor_count")
+	var ray_section: String = fog_body.substr(idx_ray_gate, actor_section_start - idx_ray_gate)
+	assert_eq(
+		ray_section.count("closest_point_on_segment("),
+		1,
+		"Ray carve pass must run a single closest_point_on_segment() loop."
+	)
+	assert_eq(
+		fog_body.count("closest_point_on_segment("),
+		2,
+		"Shader must have only one ray loop and one actor wake loop calling closest_point_on_segment()."
+	)
 
 	assert_lt(idx_base_density, idx_curl, "base_density guard must precede sample_curl.")
 	assert_lt(idx_bounds, idx_curl, "bounds_mask guard must precede sample_curl.")
 	assert_lt(idx_envelope, idx_curl, "base_envelope guard must precede sample_curl.")
-	assert_lt(idx_ray_core_gate, idx_ray_core_dist, "active_ray_count gate must guard core check.")
-	assert_lt(idx_ray_core_dist, idx_curl, "Ray core early exit must precede sample_curl.")
-	assert_lt(idx_curl, idx_carve_exit, "carve_transmittance exit must follow ray/actor loops.")
-	assert_lt(idx_carve_exit, idx_fbm, "carve_transmittance exit must precede fbm3.")
+	assert_lt(idx_curl, idx_ray_gate, "sample_curl must precede ray carve loop.")
+	assert_lt(idx_ray_gate, idx_ray_core_dist, "active_ray_count gate must guard core check.")
+	assert_lt(
+		idx_ray_core_dist, idx_carve_exit, "Ray carve loop must precede carve_transmittance guard."
+	)
+	assert_lt(
+		idx_carve_exit, idx_actor_loop, "carve_transmittance guard must gate actor wake loop."
+	)
+	assert_lt(idx_carve_exit, idx_fbm, "carve_transmittance guard must precede fbm3.")
+
+
+## Verifies DynamicFogZone binds the exact same cached 32x32x32 RGBA8 LUT as SmokeGrenadeCloud.
+func test_shared_noise_lut_binding_matches_smoke_grenade_cloud() -> void:
+	var shared_lut: ImageTexture3D = SmokeGrenadeCloud.get_shared_noise_lut()
+	assert_not_null(shared_lut, "Shared 3D noise LUT must be created.")
+	if shared_lut == null:
+		return
+
+	assert_same(
+		VolumetricNoiseLut.get_shared_noise_lut(),
+		shared_lut,
+		"VolumetricNoiseLut and SmokeGrenadeCloud must return the exact same cached LUT."
+	)
+	assert_eq(shared_lut.get_width(), 32, "Shared LUT width must be 32.")
+	assert_eq(shared_lut.get_height(), 32, "Shared LUT height must be 32.")
+	assert_eq(shared_lut.get_depth(), 32, "Shared LUT depth must be 32.")
+	assert_eq(shared_lut.get_format(), Image.FORMAT_RGBA8, "Shared LUT format must be RGBA8.")
+	assert_false(shared_lut.has_mipmaps(), "Shared LUT must not allocate mipmaps.")
+
+	var fog: DynamicFogZone = DYNAMIC_FOG_SCENE.instantiate() as DynamicFogZone
+	assert_not_null(fog)
+	add_child_autofree(fog)
+
+	var mat: ShaderMaterial = fog._shader_mat
+	assert_not_null(mat, "DynamicFogZone must initialize a ShaderMaterial.")
+	if mat == null:
+		return
+
+	var bound_lut: Variant = mat.get_shader_parameter(DynamicFogZone.PARAM_NOISE_LUT)
+	assert_same(
+		bound_lut,
+		shared_lut,
+		"DynamicFogZone must bind the exact same ImageTexture3D instance as SmokeGrenadeCloud."
+	)
+
+	# Updating static uniforms (as triggered by @tool property edits) must keep noise_lut bound.
+	fog.base_density = 2.0
+	var bound_after_sync: Variant = mat.get_shader_parameter(DynamicFogZone.PARAM_NOISE_LUT)
+	assert_same(
+		bound_after_sync,
+		shared_lut,
+		"_sync_static_uniforms() must keep the shared noise_lut bound."
+	)
 
 
 ## Verifies DynamicFogZone uploads exact _live_ray_count and compacts decaying slots contiguously.
