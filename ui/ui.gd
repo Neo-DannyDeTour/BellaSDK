@@ -47,6 +47,9 @@ var is_debug_allowed: bool = OS.has_feature("debug")
 @onready
 var pickup_history_hud: PickupHistoryHUD = get_node_or_null("PickupHistoryHUD") as PickupHistoryHUD
 
+## Reference to the bottom-right ammunition counter overlay [AmmoHUD].
+@onready var ammo_hud: AmmoHUD = get_node_or_null("AmmoHUD") as AmmoHUD
+
 ## Reference to the notification and note reading overlay manager.
 @onready var notification_hud: NotificationHUD = $NotificationHUD
 
@@ -219,6 +222,8 @@ func _toggle_ui_elements() -> void:
 		screen_effects.visible = visibility
 	if is_instance_valid(damage_indicator_hud):
 		damage_indicator_hud.visible = visibility
+	if is_instance_valid(ammo_hud):
+		ammo_hud.set_ui_hidden(is_ui_hidden)
 
 	if is_instance_valid(debug_overlay) and is_instance_valid(debug_overlay.hide_ui_button):
 		var hide_text: String = tr("Show UI") if is_ui_hidden else tr("Hide UI")
