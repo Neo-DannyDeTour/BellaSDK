@@ -16,7 +16,7 @@ func before_each() -> void:
 	add_child_autofree(mock_root)
 
 	bootstrapper = OptionalAddonBootstrapper.new()
-	add_child_autofree(bootstrapper)
+	autofree(bootstrapper)
 
 
 ## Verifies missing optional addon paths return null without errors.
