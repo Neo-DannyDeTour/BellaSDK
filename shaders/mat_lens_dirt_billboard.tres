@@ -11,6 +11,5 @@ shader_parameter/falloff_power = 2.0
 shader_parameter/vignette_inner = 1.0
 shader_parameter/vignette_outer = 1.7000000774901203
 shader_parameter/dirt_strength = 2.0
-shader_parameter/proximity_fade_distance = 0.5
 shader_parameter/distance_fade_min = 0.0
 shader_parameter/distance_fade_max = 0.0

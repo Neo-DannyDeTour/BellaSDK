@@ -79,9 +79,7 @@ func _evaluate_node(trigger: Area3D) -> bool:
 
 ## Evaluates [member property_name] on target or [param activator] against [member compare_value].
 func _evaluate_property(trigger: Area3D, activator: Node3D) -> bool:
-	var target: Node = (
-		activator if target_is_activator else trigger.get_node_or_null(target_path)
-	)
+	var target: Node = activator if target_is_activator else trigger.get_node_or_null(target_path)
 	if not is_instance_valid(target) or property_name.is_empty():
 		return false
 

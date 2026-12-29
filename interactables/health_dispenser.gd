@@ -3,25 +3,25 @@
 class_name HealthDispenser
 extends StaticBody3D
 
-## Preloaded PBR material for rusted riveted iron chassis backplate.
-const RUSTED_STEEL_MAT: Material = preload("res://assets/materials/rusted_steel/rusted_steel.tres")
+## Optional PBR material path for rusted riveted iron chassis backplate.
+const RUSTED_STEEL_MAT_PATH: String = "res://assets/materials/rusted_steel/rusted_steel.tres"
 
-## Preloaded PBR material for dark gothic wrought-iron trim and hardware.
-const GOTHIC_METAL_MAT: Material = preload(
-	"res://assets/materials/gothic_wrought_metal/gothic_wrought_metal.tres"
+## Optional PBR material path for dark gothic wrought-iron trim and hardware.
+const GOTHIC_METAL_MAT_PATH: String = (
+	"res://assets/materials/gothic_wrought_metal/" + "gothic_wrought_metal.tres"
 )
 
-## Preloaded PBR material for antique tarnished brass edges, gothic arch, and cages.
-const TARNISHED_BRASS_MAT: Material = preload(
-	"res://assets/materials/tarnished_brass/tarnished_brass.tres"
+## Optional PBR material path for antique tarnished brass edges, gothic arch, and cages.
+const TARNISHED_BRASS_MAT_PATH: String = (
+	"res://assets/materials/tarnished_brass/" + "tarnished_brass.tres"
 )
 
-## Preloaded PBR material for slimy biomechanical octopus tentacle skin.
-const OCTOPUS_MAT: Material = preload("res://assets/materials/octopus_flesh/octopus_flesh.tres")
+## Optional PBR material path for slimy biomechanical octopus tentacle skin.
+const OCTOPUS_MAT_PATH: String = "res://assets/materials/octopus_flesh/octopus_flesh.tres"
 
-## Preloaded Lex Pertizan glass + liquid shader material for the health reservoir.
-const LIQUID_BOTTLE_MAT: Material = preload(
-	"res://interactables/liquid_bottle/liquid_bottle_material.tres"
+## Optional Lex Pertizan glass + liquid shader material path for the health reservoir.
+const LIQUID_BOTTLE_MAT_PATH: String = (
+	"res://interactables/liquid_bottle/" + "liquid_bottle_material.tres"
 )
 
 ## Preloaded VHS/static TV screen spatial shader.
@@ -472,15 +472,40 @@ func _setup_chassis() -> void:
 		_chassis_anim.pause()
 
 
+## Returns the resolved octopus flesh material with a cached procedural fallback.
+static func get_octopus_material() -> Material:
+	return AssetResolver.get_material(
+		OCTOPUS_MAT_PATH, &"interactables_materials", Color(0.28, 0.2, 0.24, 1.0), 0.1, 0.35
+	)
+
+
 ## Recursively assigns tarnished brass, rusted steel, glass, or wrought iron to chassis.
 func _apply_chassis_materials(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mesh_inst: MeshInstance3D = node as MeshInstance3D
 		var m_name: String = mesh_inst.name
 		if m_name.contains("Backplate") or m_name.contains("LowerPipeUpMouth"):
-			mesh_inst.material_override = RUSTED_STEEL_MAT
+			mesh_inst.material_override = (
+				AssetResolver
+				. get_material(
+					RUSTED_STEEL_MAT_PATH,
+					&"interactables_materials",
+					Color(0.32, 0.22, 0.18, 1.0),
+					0.7,
+					0.65,
+				)
+			)
 		elif m_name.contains("Brass"):
-			mesh_inst.material_override = TARNISHED_BRASS_MAT
+			mesh_inst.material_override = (
+				AssetResolver
+				. get_material(
+					TARNISHED_BRASS_MAT_PATH,
+					&"interactables_materials",
+					Color(0.55, 0.45, 0.25, 1.0),
+					0.8,
+					0.4,
+				)
+			)
 		elif m_name.contains("GlassVesselOuter"):
 			mesh_inst.material_override = _vessel_glass_material
 		elif not (
@@ -488,7 +513,16 @@ func _apply_chassis_materials(node: Node) -> void:
 			or m_name.contains("ScreenBacking")
 			or m_name.contains("UpperSocketHole")
 		):
-			mesh_inst.material_override = GOTHIC_METAL_MAT
+			mesh_inst.material_override = (
+				AssetResolver
+				. get_material(
+					GOTHIC_METAL_MAT_PATH,
+					&"interactables_materials",
+					Color(0.18, 0.18, 0.2, 1.0),
+					0.8,
+					0.5,
+				)
+			)
 
 	for child: Node in node.get_children():
 		_apply_chassis_materials(child)
@@ -692,7 +726,7 @@ func _setup_continuous_conduit() -> void:
 	_conduit_mesh.add_surface_from_arrays(
 		Mesh.PRIMITIVE_TRIANGLES, _conduit_arrays, [], {}, dynamic_flags
 	)
-	_conduit_mesh.surface_set_material(0, OCTOPUS_MAT)
+	_conduit_mesh.surface_set_material(0, get_octopus_material())
 	_conduit_mesh.add_surface_from_arrays(
 		Mesh.PRIMITIVE_TRIANGLES, _sucker_arrays, [], {}, dynamic_flags
 	)
@@ -846,7 +880,7 @@ func _apply_nozzle_materials(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mesh_inst: MeshInstance3D = node as MeshInstance3D
 		if mesh_inst.name.contains("NozzleBody"):
-			mesh_inst.material_override = OCTOPUS_MAT
+			mesh_inst.material_override = get_octopus_material()
 		elif mesh_inst.name.contains("Suckers"):
 			mesh_inst.material_override = _sucker_material
 	for child: Node in node.get_children():
@@ -1162,29 +1196,15 @@ func _update_sucker_geometry(
 				_sucker_normal_bytes.encode_float(cavity_n_byte + 8, cavity_norm.z)
 
 
-## Computes point along cubic bezier curve for normalized time t in [0..1].
-func _get_cubic_bezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
-	var u: float = 1.0 - t
-	var tt: float = t * t
-	var uu: float = u * u
-	return (p0 * (uu * u)) + (p1 * (3.0 * uu * t)) + (p2 * (3.0 * u * tt)) + (p3 * (tt * t))
-
-
-## Computes analytical tangent vector along cubic bezier curve for normalized time t.
-func _get_cubic_bezier_tangent(
-	p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float
-) -> Vector3:
-	var u: float = 1.0 - t
-	return ((p1 - p0) * (3.0 * u * u)) + ((p2 - p1) * (6.0 * u * t)) + ((p3 - p2) * (3.0 * t * t))
-
-
 ## Initializes Lex Pertizan glowing emerald-green liquid reservoir parameters.
 func _setup_health_cylinder() -> void:
 	if not is_instance_valid(health_cylinder):
 		return
 
 	print("HealthDispenser: Setting up glowing glass liquid health reservoir.")
-	health_cylinder.material_override = LIQUID_BOTTLE_MAT
+	health_cylinder.material_override = AssetResolver.get_material(
+		LIQUID_BOTTLE_MAT_PATH, &"interactables_materials", COLOR_LIQUID_HIGH, 0.0, 0.2
+	)
 
 	var radius: float = 0.095
 	var half_height: float = 0.34

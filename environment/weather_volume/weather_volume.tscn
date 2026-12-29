@@ -72,6 +72,10 @@ script = ExtResource("1_script")
 
 [node name="SnowParticles" type="GPUParticles3D" parent="."]
 layers = 512
+cast_shadow = 0
+visibility_range_end = 60.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 4000
 lifetime = 6.0
 preprocess = 2.0
@@ -83,6 +87,10 @@ draw_pass_1 = SubResource("QuadMesh_snow")
 
 [node name="DustParticles" type="GPUParticles3D" parent="."]
 layers = 512
+cast_shadow = 0
+visibility_range_end = 60.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 2500
 lifetime = 8.0
 preprocess = 2.0

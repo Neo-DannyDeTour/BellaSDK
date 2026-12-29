@@ -177,8 +177,8 @@ func test_priority_ordering_and_max_audible_targets_cap() -> void:
 	assert_signal_emitted_with_parameters(sonar, &"on_scan_completed", [4])
 
 
-## Verifies ancestor suppression works for both in-radius and out-of-radius parent targets.
-func test_ancestor_suppression_including_out_of_radius_parent() -> void:
+## Verifies out-of-radius parent children survive while in-radius parent children are pruned.
+func test_ancestor_pruning_post_culling_behavior() -> void:
 	var sonar: _InstrumentedSonarManager = _InstrumentedSonarManager.new()
 	add_child_autofree(sonar)
 
@@ -208,7 +208,34 @@ func test_ancestor_suppression_including_out_of_radius_parent() -> void:
 
 	sonar.trigger_sonar(origin)
 
-	assert_eq(sonar.raycast_targets, [near_parent], "Only the in-radius root should survive.")
+	assert_eq(
+		sonar.raycast_targets,
+		[child_of_far_parent, near_parent],
+		"Child of out-of-radius parent must survive while child of in-radius parent is pruned."
+	)
+
+
+## Verifies sonar sweeps detect targets tagged only with singular "interactable".
+func test_singular_interactable_group_detected() -> void:
+	var sonar: _InstrumentedSonarManager = _InstrumentedSonarManager.new()
+	add_child_autofree(sonar)
+
+	var origin: Node3D = Node3D.new()
+	add_child_autofree(origin)
+	origin.global_position = Vector3(3500.0, 0.0, 0.0)
+
+	var singular_target: Node3D = Node3D.new()
+	singular_target.add_to_group(&"interactable")
+	add_child_autofree(singular_target)
+	singular_target.global_position = origin.global_position + Vector3(6.0, 0.0, 0.0)
+
+	sonar.trigger_sonar(origin)
+
+	assert_eq(
+		sonar.raycast_targets,
+		[singular_target],
+		"Sonar sweep must detect nodes tagged only with singular 'interactable'."
+	)
 
 
 ## Verifies 3D spatial hash boundary deduplication and early radius culling before hashing.

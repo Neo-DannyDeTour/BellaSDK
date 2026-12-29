@@ -2,13 +2,11 @@ shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
 
 uniform sampler2D dirt_texture : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 
 uniform float falloff_power : hint_range(0.5, 8.0) = 2.0;
 uniform float vignette_inner : hint_range(0.0, 1.0) = 0.4;
 uniform float vignette_outer : hint_range(0.1, 2.0) = 1.1;
 uniform float dirt_strength : hint_range(0.0, 5.0) = 2.0;
-uniform float proximity_fade_distance : hint_range(0.01, 5.0) = 0.5;
 uniform float distance_fade_min : hint_range(0.0, 10.0) = 0.0;
 uniform float distance_fade_max : hint_range(0.0, 20.0) = 0.0;
 
@@ -47,18 +45,8 @@ void fragment() {
 	vec2 dirt_uv = center_uv + 0.5;
 	vec3 dirt_sample = texture(dirt_texture, dirt_uv).rgb;
 
-	// 4. Linear depth proximity fade (softens clipping against geometry).
-	float raw_depth = texture(depth_texture, SCREEN_UV).r;
-	vec4 upos = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
-	float scene_depth = -upos.z / upos.w;
+	// 4. View-space near-camera fade.
 	float fragment_depth = -VERTEX.z;
-	float proximity_fade = clamp(
-			(scene_depth - fragment_depth) / proximity_fade_distance,
-			0.0,
-			1.0
-	);
-
-	// 5. View-space near-camera fade.
 	float dist_fade = 1.0;
 	if (distance_fade_max > distance_fade_min) {
 		dist_fade = smoothstep(
@@ -69,5 +57,5 @@ void fragment() {
 	}
 
 	vec3 combined_mask = dirt_sample * dirt_strength * vignette;
-	ALBEDO = light_color.rgb * combined_mask * intensity * proximity_fade * dist_fade;
+	ALBEDO = light_color.rgb * combined_mask * intensity * dist_fade;
 }

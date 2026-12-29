@@ -54,8 +54,14 @@ var _player_inside: bool = false
 ## Stores the hazard type committed when [method activate] was last called.
 var _committed_type: PuddleType = PuddleType.NO_SPRINT
 
-## Monotonic token incrementing per activation to ignore stale [SceneTreeTimer] callbacks.
+## Monotonic token incrementing per activation to ignore stale [Timer] callbacks.
 var _activation_token: int = 0
+
+## Pausable one-shot child timer governing active puddle duration.
+var _duration_timer: Timer = null
+
+## Pending activation token captured when [member _duration_timer] was started.
+var _pending_duration_token: int = 0
 
 ## Active [Tween] controlling puddle spawn and despawn scaling.
 var _scale_tween: Tween = null
@@ -89,8 +95,11 @@ func _ready() -> void:
 	body_exited.connect(_on_body_exited)
 
 
-## Releases any active surface hazard lock if this puddle is freed while occupied.
+## Releases any active surface hazard lock and stops timers if freed while occupied.
 func _exit_tree() -> void:
+	_activation_token += 1
+	if is_instance_valid(_duration_timer):
+		_duration_timer.stop()
 	if _player_inside:
 		_remove_surface_effect(_committed_type)
 		_player_inside = false
@@ -134,8 +143,10 @@ func activate(world_pos: Vector3, hazard_type: PuddleType) -> void:
 
 	print("SquidPuddle: Activated puddle type ", _committed_type, " at ", world_pos)
 
-	var timer: SceneTreeTimer = get_tree().create_timer(duration)
-	timer.timeout.connect(_on_duration_expired.bind(current_token))
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_duration_token = current_token
+		var timer: Timer = _ensure_duration_timer()
+		timer.start(maxf(duration, 0.001))
 
 
 ## Shrinks and parks the puddle back into the inactive pool state.
@@ -144,6 +155,8 @@ func deactivate() -> void:
 		return
 
 	_is_active = false
+	if is_instance_valid(_duration_timer):
+		_duration_timer.stop()
 	set_deferred(PROP_MONITORING, false)
 
 	if _player_inside:
@@ -218,9 +231,26 @@ func _on_body_exited(body: Node3D) -> void:
 	_remove_surface_effect(_committed_type)
 
 
-## Callback triggered by [SceneTreeTimer] to expire the puddle if token matches.
+## Lazily creates and attaches the pausable one-shot [Timer] for puddle active duration.
+func _ensure_duration_timer() -> Timer:
+	if not is_instance_valid(_duration_timer):
+		_duration_timer = Timer.new()
+		_duration_timer.name = "DurationTimer"
+		_duration_timer.one_shot = true
+		_duration_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_duration_timer)
+		Utilities.safe_connect(_duration_timer.timeout, _on_duration_timer_timeout)
+	return _duration_timer
+
+
+## Forwards duration timer completion to [method _on_duration_expired].
+func _on_duration_timer_timeout() -> void:
+	_on_duration_expired(_pending_duration_token)
+
+
+## Callback triggered by [member _duration_timer] to expire the puddle if token matches.
 func _on_duration_expired(token: int) -> void:
-	if token != _activation_token or not is_inside_tree():
+	if token != _activation_token or not is_inside_tree() or is_queued_for_deletion():
 		return
 	deactivate()
 

@@ -33,9 +33,7 @@ func _dummy_arg_provider() -> Array[String]:
 ## Tests registration and retrieval of non-debug commands.
 func test_register_and_get_command() -> void:
 	print("TestConsoleCommandRegistry: Testing command registration and retrieval.")
-	var cmd: ConsoleCommand = ConsoleCommand.new(
-		"help", "Shows help message.", Callable(self, "_dummy_handler")
-	)
+	var cmd: ConsoleCommand = ConsoleCommand.new("help", "Shows help message.", _dummy_handler)
 	_registry.register_command(cmd)
 
 	assert_true(_registry.has_command("help"), "Registry should contain 'help' command.")
@@ -50,9 +48,7 @@ func test_register_and_get_command() -> void:
 ## Tests unregistering commands from the registry.
 func test_unregister_command() -> void:
 	print("TestConsoleCommandRegistry: Testing command unregistration.")
-	var cmd: ConsoleCommand = ConsoleCommand.new(
-		"clear", "Clears terminal log.", Callable(self, "_dummy_handler")
-	)
+	var cmd: ConsoleCommand = ConsoleCommand.new("clear", "Clears terminal log.", _dummy_handler)
 	_registry.register_command(cmd)
 	assert_true(_registry.has_command("clear"), "Command 'clear' should be registered.")
 
@@ -64,12 +60,8 @@ func test_unregister_command() -> void:
 ## Tests getting valid sorted command list.
 func test_get_valid_commands() -> void:
 	print("TestConsoleCommandRegistry: Testing get_valid_commands sorting.")
-	var cmd1: ConsoleCommand = ConsoleCommand.new(
-		"quit", "Exits game.", Callable(self, "_dummy_handler")
-	)
-	var cmd2: ConsoleCommand = ConsoleCommand.new(
-		"alpha", "First command.", Callable(self, "_dummy_handler")
-	)
+	var cmd1: ConsoleCommand = ConsoleCommand.new("quit", "Exits game.", _dummy_handler)
+	var cmd2: ConsoleCommand = ConsoleCommand.new("alpha", "First command.", _dummy_handler)
 	_registry.register_command(cmd1)
 	_registry.register_command(cmd2)
 
@@ -83,15 +75,9 @@ func test_get_valid_commands() -> void:
 ## Tests autocomplete matching for command names.
 func test_autocomplete_matches_command_names() -> void:
 	print("TestConsoleCommandRegistry: Testing autocomplete matching for command names.")
-	var cmd1: ConsoleCommand = ConsoleCommand.new(
-		"cheats_god", "Toggle godmode.", Callable(self, "_dummy_handler")
-	)
-	var cmd2: ConsoleCommand = ConsoleCommand.new(
-		"cheats_noclip", "Toggle noclip.", Callable(self, "_dummy_handler")
-	)
-	var cmd3: ConsoleCommand = ConsoleCommand.new(
-		"spawn_item", "Spawn item.", Callable(self, "_dummy_handler")
-	)
+	var cmd1: ConsoleCommand = ConsoleCommand.new("cheats_god", "Toggle godmode.", _dummy_handler)
+	var cmd2: ConsoleCommand = ConsoleCommand.new("cheats_noclip", "Toggle noclip.", _dummy_handler)
+	var cmd3: ConsoleCommand = ConsoleCommand.new("spawn_item", "Spawn item.", _dummy_handler)
 	_registry.register_command(cmd1)
 	_registry.register_command(cmd2)
 	_registry.register_command(cmd3)
@@ -106,10 +92,7 @@ func test_autocomplete_matches_command_names() -> void:
 func test_autocomplete_matches_argument_provider() -> void:
 	print("TestConsoleCommandRegistry: Testing autocomplete matching for command arguments.")
 	var cmd: ConsoleCommand = ConsoleCommand.new(
-		"toggle",
-		"Toggle setting.",
-		Callable(self, "_dummy_handler"),
-		Callable(self, "_dummy_arg_provider")
+		"toggle", "Toggle setting.", _dummy_handler, _dummy_arg_provider
 	)
 	_registry.register_command(cmd)
 
@@ -123,10 +106,10 @@ func test_autocomplete_matches_argument_provider() -> void:
 func test_runtime_sv_cheats_gating() -> void:
 	print("TestConsoleCommandRegistry: Testing runtime sv_cheats gating.")
 	var safe_cmd: ConsoleCommand = ConsoleCommand.new(
-		"echo", "Prints text.", Callable(self, "_dummy_handler"), Callable(), false
+		"echo", "Prints text.", _dummy_handler, Callable(), false
 	)
 	var cheat_cmd: ConsoleCommand = ConsoleCommand.new(
-		"noclip", "Toggles noclip.", Callable(self, "_dummy_handler"), Callable(), true
+		"noclip", "Toggles noclip.", _dummy_handler, Callable(), true
 	)
 	_registry.register_command(safe_cmd)
 	_registry.register_command(cheat_cmd)
@@ -156,15 +139,13 @@ func test_runtime_sv_cheats_gating() -> void:
 func test_search_commands_by_name_and_description() -> void:
 	print("TestConsoleCommandRegistry: Testing search_commands.")
 	_registry.register_command(
-		ConsoleCommand.new("volume", "Adjusts audio bus levels.", Callable(self, "_dummy_handler"))
+		ConsoleCommand.new("volume", "Adjusts audio bus levels.", _dummy_handler)
 	)
 	_registry.register_command(
-		ConsoleCommand.new("audio_mono", "Toggles mono output.", Callable(self, "_dummy_handler"))
+		ConsoleCommand.new("audio_mono", "Toggles mono output.", _dummy_handler)
 	)
 	_registry.register_command(
-		ConsoleCommand.new(
-			"noclip", "Toggles flight.", Callable(self, "_dummy_handler"), Callable(), true
-		)
+		ConsoleCommand.new("noclip", "Toggles flight.", _dummy_handler, Callable(), true)
 	)
 
 	var audio_matches: Array[ConsoleCommand] = _registry.search_commands("AUDIO")

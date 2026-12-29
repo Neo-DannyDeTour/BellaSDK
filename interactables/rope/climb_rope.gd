@@ -283,6 +283,9 @@ var _mount_msg: Dictionary[StringName, Variant] = {}
 ## Floating 3D prompt label displayed when focused from the ground.
 @onready var _prompt_label: Label3D = get_node_or_null("PromptLabel") as Label3D
 
+## Enables the legacy floating 3D prompt label instead of relying solely on the unified HUD prompt.
+@export var use_legacy_3d_prompt: bool = false
+
 ## Looping 3D audio player for standard climbing.
 @onready
 var _climb_audio: AudioStreamPlayer3D = get_node_or_null("ClimbAudio") as AudioStreamPlayer3D
@@ -609,9 +612,17 @@ func _set_highlight_overlay(active: bool) -> void:
 		_multimesh_instance.material_overlay = null
 
 
+## Returns the localized HUD interaction prompt for this climbable rope or chain.
+func get_interaction_prompt() -> String:
+	return tr("Climb")
+
+
 ## Updates the floating prompt position and hides it when the player is airborne.
 func _update_prompt_label() -> void:
 	if not is_instance_valid(_prompt_label) or not is_instance_valid(_interact_component):
+		return
+	if not use_legacy_3d_prompt:
+		_prompt_label.hide()
 		return
 
 	var grounded_hover: bool = false

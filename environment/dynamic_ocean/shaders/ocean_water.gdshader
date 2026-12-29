@@ -16,7 +16,7 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.4;
 uniform float normal_strength : hint_range(0.0, 1.0) = 1.0;
 uniform sampler2D foam_noise_tex : hint_default_white, repeat_enable, filter_linear_mipmap;
 
-uniform sampler2D depth_texture : hint_depth_texture, filter_linear_mipmap;
+uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 
 group_uniforms cascade_data;
@@ -25,18 +25,29 @@ global uniform int num_cascades;
 global uniform sampler2DArray displacements;
 global uniform sampler2DArray normals : hint_normal;
 
+const vec2 CASCADE_ROTATIONS[MAX_CASCADES] = vec2[MAX_CASCADES](
+	vec2(1.00000000, 0.00000000),
+	vec2(-0.73736886, 0.67549032),
+	vec2(0.08742567, -0.99617105),
+	vec2(0.60843893, 0.79360070),
+	vec2(-0.98471351, -0.17418183),
+	vec2(0.84375522, -0.53672818),
+	vec2(-0.25960413, 0.96571512),
+	vec2(-0.46090721, -0.88744833)
+);
+
 varying float wave_height;
 varying float foam_factor;
 varying float fresnel;
-
-vec2 rotate_uv(vec2 uv, float angle) {
-	float s = sin(angle);
-	float c = cos(angle);
-	return mat2(vec2(c, -s), vec2(s, c)) * uv;
-}
+varying flat float fresnel_exp;
+varying flat float fresnel_inv_denom;
 
 void vertex() {
 	UV = VERTEX.xz;
+
+	float safe_rough = max(roughness, 0.001);
+	fresnel_exp = 5.0 * exp(-2.69 * safe_rough);
+	fresnel_inv_denom = 1.0 / (1.0 + 22.7 * pow(safe_rough, 1.5));
 
 	float distance_cam = length(VERTEX.xz - CAMERA_POSITION_WORLD.xz);
 	if (distance_cam < 1024.0) {
@@ -59,16 +70,13 @@ void fragment() {
 	float dist = length(world_pos.xz - CAMERA_POSITION_WORLD.xz);
 
 	vec3 gradient = vec3(0.0);
-	float foam_alpha = 0.0;
+	int cascade_count = clamp(num_cascades, 0, MAX_CASCADES);
 
-	for (int i = 0; i < num_cascades; ++i) {
+	for (int i = 0; i < cascade_count; ++i) {
 		vec4 scales = map_scales[i];
 		vec3 coords = vec3(UV * scales.xy, float(i));
 		gradient += texture(normals, coords).xyw * vec3(scales.ww, 1.0);
-		vec2 rotated_foam_uv = rotate_uv(UV * scales.xy, float(i) * 2.3999632);
-		foam_alpha += texture(foam_noise_tex, rotated_foam_uv).r;
 	}
-	foam_alpha /= max(float(num_cascades), 1.0);
 	foam_factor = smoothstep(0.0, 1.0, gradient.z * 0.75) * exp(-dist * 0.0075);
 
 	float depth_tex = texture(depth_texture, SCREEN_UV).r;
@@ -81,6 +89,21 @@ void fragment() {
 	ALPHA *= clamp(smooth_alpha, 0.0, 1.0);
 
 	float shoreline_mask = 1.0 - smoothstep(0.0, 1.5, physical_depth);
+
+	float foam_alpha = 0.0;
+	if (foam_factor > 0.001 || shoreline_mask > 0.001 || ALPHA < 0.9) {
+		for (int i = 0; i < cascade_count; ++i) {
+			vec4 scales = map_scales[i];
+			vec2 foam_uv = UV * scales.xy;
+			vec2 rot = CASCADE_ROTATIONS[i];
+			vec2 rotated_foam_uv = vec2(
+				rot.x * foam_uv.x + rot.y * foam_uv.y,
+				-rot.y * foam_uv.x + rot.x * foam_uv.y
+			);
+			foam_alpha += texture(foam_noise_tex, rotated_foam_uv).r;
+		}
+		foam_alpha /= max(float(cascade_count), 1.0);
+	}
 	foam_factor = clamp(foam_factor + (shoreline_mask * foam_alpha), 0.0, 1.0);
 
 	if (ALPHA < 0.9) {
@@ -119,10 +142,9 @@ void fragment() {
 	vec3 world_normal = normalize(vec3(-gradient.x, 1.0, -gradient.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_normal, 0.0)).xyz);
 
-	float safe_rough = max(roughness, 0.001);
 	float nv_clamped = clamp(1.0 - dot(VIEW, NORMAL), 0.0001, 1.0);
 	fresnel = mix(
-		pow(nv_clamped, 5.0 * exp(-2.69 * safe_rough)) / (1.0 + 22.7 * pow(safe_rough, 1.5)),
+		pow(nv_clamped, fresnel_exp) * fresnel_inv_denom,
 		1.0,
 		REFLECTANCE
 	);
@@ -160,7 +182,13 @@ void light() {
 	// --- DIFFUSE ---
 	vec3 sss_modifier = crest_color * 1.5;
 
-	float sss_height = max(0.0, wave_height + 2.5) * pow(max(dot(LIGHT, -VIEW), 0.0), 4.0) * pow(clamp(0.5 - 0.5 * dot(LIGHT, NORMAL), 0.0, 1.0), 3.0);
+	float sss_height = 0.0;
+	float back_dot = dot(LIGHT, -VIEW);
+	if (wave_height > -2.5 && back_dot > 0.0) {
+		float back_dot_sq = back_dot * back_dot;
+		float normal_wrap = clamp(0.5 - 0.5 * dot(LIGHT, NORMAL), 0.0, 1.0);
+		sss_height = (wave_height + 2.5) * (back_dot_sq * back_dot_sq) * (normal_wrap * normal_wrap * normal_wrap);
+	}
 	float sss_near = 0.5 * (dot_nv * dot_nv);
 	float lambertian = 0.5 * dot_nl;
 	DIFFUSE_LIGHT += mix((sss_height + sss_near) * sss_modifier / max(1.0 + light_mask, 0.0001) + lambertian, foam_color.rgb, foam_factor) * (1.0 - fresnel) * ATTENUATION * LIGHT_COLOR;

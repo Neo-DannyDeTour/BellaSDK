@@ -130,7 +130,11 @@ func test_metadata_checksum_encoding() -> void:
 	dat_file.store_string("TestDataPayload")
 	dat_file.close()
 
-	save_manager._write_metadata(meta_path, "Slot 1", "2026-10-30", false, dat_path)
+	var expected_hash: String = save_manager.compute_file_sha256(dat_path)
+	var wrote_meta: bool = save_manager._write_metadata_file_checked(
+		meta_path, "Slot 1", "2026-10-30", false, "", expected_hash
+	)
+	assert_true(wrote_meta, "Metadata write should succeed.")
 
 	var meta_file: FileAccess = FileAccess.open(meta_path, FileAccess.READ)
 	assert_not_null(meta_file, "Metadata file should exist.")
@@ -142,7 +146,6 @@ func test_metadata_checksum_encoding() -> void:
 	var meta_dict: Dictionary = parsed if parsed is Dictionary else {}
 	assert_true(meta_dict.has("checksum"), "Metadata must contain checksum field.")
 
-	var expected_hash: String = save_manager.compute_file_sha256(dat_path)
 	assert_eq(
 		str(meta_dict.get("checksum", "")),
 		expected_hash,

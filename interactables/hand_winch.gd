@@ -181,10 +181,9 @@ func _play_crank_sfx() -> void:
 	_stop_crank_sfx()
 	if crank_sfx == null:
 		return
-	var audio_pool: Node = get_node_or_null("/root/AudioPool")
-	if is_instance_valid(audio_pool) and audio_pool.has_method(&"play_sfx_3d"):
-		var player: Variant = audio_pool.call(&"play_sfx_3d", crank_sfx, global_position)
-		if player is AudioStreamPlayer3D:
+	if is_instance_valid(AudioPool):
+		var player: AudioStreamPlayer3D = AudioPool.play_sfx_3d(crank_sfx, global_position)
+		if is_instance_valid(player):
 			_active_sfx_player = player
 
 

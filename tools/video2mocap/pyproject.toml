@@ -24,6 +24,9 @@ packages = ["src/video2mocap"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+filterwarnings = [
+    "error::ResourceWarning",
+]
 
 [tool.ruff]
 line-length = 120

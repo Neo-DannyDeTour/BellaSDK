@@ -148,8 +148,9 @@ func SceneChanged(scene_root : Node):
 		MaskWidth.value = driver.clouds_resource.mask_width_km
 		UseMaskToggle.button_pressed = driver.clouds_resource.extra_large_used_as_mask
 	
-	if ResourceLoader.exists(MaskFilePath.text):
-		var image = ResourceLoader.load(MaskFilePath.text) as Image
+	var mask_path: String = MaskFilePath.text.strip_edges()
+	if not mask_path.is_empty() and ResourceLoader.exists(mask_path):
+		var image: Image = ResourceLoader.load(mask_path) as Image
 		if image:
 			print("retrieved mask scale")
 			MaskResolution.value = image.get_width()
@@ -176,8 +177,9 @@ func UpdateStatusDisplay():
 		CloudsDriverRefresh.visible = false
 		CloudsStatusLabel.text = "Clouds present"
 		
-		if ResourceLoader.exists(MaskFilePath.text):
-			MaskStatusLabel.text = "Mask Detected: " + MaskFilePath.text
+		var mask_path: String = MaskFilePath.text.strip_edges()
+		if not mask_path.is_empty() and ResourceLoader.exists(mask_path):
+			MaskStatusLabel.text = "Mask Detected: " + mask_path
 			DrawTools.visible = true
 		else:
 			MaskStatusLabel.text = "Mask Not Found."
@@ -203,19 +205,24 @@ func UpdateMaskSettings():
 	if (pause_updates):
 		return
 	print("Update mask settings")
+	var mask_path: String = MaskFilePath.text.strip_edges()
 	if (driver != null && driver.clouds_resource != null):
 		driver.clouds_resource.mask_width_km = MaskWidth.value
 		driver.clouds_resource.extra_large_used_as_mask = UseMaskToggle.button_pressed
 		if (!UseMaskToggle.button_pressed):
 			driver.clouds_resource.extra_large_noise_patterns = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/ExtraLargeScaleNoise.tres")
-		elif ResourceLoader.exists(MaskFilePath.text):
-			driver.clouds_resource.extra_large_noise_patterns = ResourceLoader.load(MaskFilePath.text)
+		elif not mask_path.is_empty() and ResourceLoader.exists(mask_path):
+			driver.clouds_resource.extra_large_noise_patterns = ResourceLoader.load(mask_path)
 	
 	InitializeMaskTexture()
 
 func InitializeMaskTexture():
 	#if (driver == null):
 		#return
+	var mask_path: String = MaskFilePath.text.strip_edges()
+	if mask_path.is_empty():
+		call_deferred(&"UpdateStatusDisplay")
+		return
 	
 	if not rd:
 		rd = RenderingServer.get_rendering_device()
@@ -225,22 +232,23 @@ func InitializeMaskTexture():
 	#var useDriverData : bool = driver != null && driver.clouds_resource != null
 	#
 	print("initializing mask")
-	if ResourceLoader.exists(MaskFilePath.text):
+	if ResourceLoader.exists(mask_path):
 		print("loading mask")
-		var image = ResourceLoader.load(MaskFilePath.text) as CompressedTexture2D
-		if (!image || image.get_width() != MaskResolution.value):
-			print(MaskFilePath.text)
-			print("mask incorrect size found size:",  image.get_width(), " desired:", MaskResolution.value)
-			image = Image.create(MaskResolution.value, MaskResolution.value, false, Image.FORMAT_RGBAF)
-			image.clear_mipmaps()
-			image.save_exr(MaskFilePath.text)
+		var mask_tex: CompressedTexture2D = ResourceLoader.load(mask_path) as CompressedTexture2D
+		if mask_tex == null or mask_tex.get_width() != int(MaskResolution.value):
+			print(mask_path)
+			var found_width: int = mask_tex.get_width() if mask_tex != null else 0
+			print("mask incorrect size found size:", found_width, " desired:", MaskResolution.value)
+			var new_image: Image = Image.create(int(MaskResolution.value), int(MaskResolution.value), false, Image.FORMAT_RGBAF)
+			new_image.clear_mipmaps()
+			new_image.save_exr(mask_path)
 			
 			var editorFileSystem := EditorInterface.get_resource_filesystem()
 			editorFileSystem.scan()
 	else:
-		var image = Image.create(MaskResolution.value, MaskResolution.value, false, Image.FORMAT_RGBAF)
-		image.clear_mipmaps()
-		image.save_exr(MaskFilePath.text)
+		var new_image: Image = Image.create(int(MaskResolution.value), int(MaskResolution.value), false, Image.FORMAT_RGBAF)
+		new_image.clear_mipmaps()
+		new_image.save_exr(mask_path)
 		
 		var editorFileSystem := EditorInterface.get_resource_filesystem()
 		editorFileSystem.scan()
@@ -301,9 +309,12 @@ func InitializeCompute():
 	newFormat.width = MaskResolution.value
 	newFormat.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
 	
-	var image : Image
-	if ResourceLoader.exists(MaskFilePath.text):
-		image = (ResourceLoader.load(MaskFilePath.text) as CompressedTexture2D).get_image()
+	var image: Image = null
+	var mask_path: String = MaskFilePath.text.strip_edges()
+	if not mask_path.is_empty() and ResourceLoader.exists(mask_path):
+		var mask_tex: CompressedTexture2D = ResourceLoader.load(mask_path) as CompressedTexture2D
+		if mask_tex != null:
+			image = mask_tex.get_image()
 	
 	if image == null:
 		image = Image.create(MaskResolution.value, MaskResolution.value, false, Image.FORMAT_RGBAF)
@@ -504,17 +515,18 @@ func DisableDrawMode():
 		drawBrushTool = null
 	
 	if (last_image_data.size() > 0):
-		print("Saved image to disc")
-		var image = Image.create_from_data(MaskResolution.value, MaskResolution.value, false, Image.FORMAT_RGBAF, last_image_data)
-		
-		image.save_exr(MaskFilePath.text)
-		var editorFileSystem := EditorInterface.get_resource_filesystem()
-		editorFileSystem.scan()
-		
+		var mask_path: String = MaskFilePath.text.strip_edges()
+		var image_data: PackedByteArray = last_image_data
 		last_image_data = []
-		
-		if (driver != null && driver.clouds_resource != null):
-			driver.clouds_resource.extra_large_noise_patterns = ResourceLoader.load(MaskFilePath.text)
+		if not mask_path.is_empty():
+			print("Saved image to disc")
+			var image: Image = Image.create_from_data(int(MaskResolution.value), int(MaskResolution.value), false, Image.FORMAT_RGBAF, image_data)
+			image.save_exr(mask_path)
+			var editorFileSystem := EditorInterface.get_resource_filesystem()
+			editorFileSystem.scan()
+
+			if (driver != null && driver.clouds_resource != null and ResourceLoader.exists(mask_path)):
+				driver.clouds_resource.extra_large_noise_patterns = ResourceLoader.load(mask_path)
 
 #endregion
 

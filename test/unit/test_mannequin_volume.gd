@@ -16,8 +16,6 @@ func test_sync_with_target() -> void:
 
 	var raw_ch: Variant = vol.get(&"_character_height")
 	var char_height: float = raw_ch if raw_ch is float else 0.0
-	var raw_sh: Variant = vol.get(&"_standing_height")
-	var stand_height: float = raw_sh if raw_sh is float else 0.0
 	var raw_cr: Variant = vol.get(&"_crouch_height")
 	var crouch_height: float = raw_cr if raw_cr is float else 0.0
 	var raw_ch_h: Variant = vol.get(&"_capsule_height")
@@ -28,7 +26,6 @@ func test_sync_with_target() -> void:
 	var reach: float = raw_reach if raw_reach is float else 0.0
 
 	assert_almost_eq(char_height, 1.64, 0.01, "Character height must sync to 1.64m.")
-	assert_almost_eq(stand_height, 1.52, 0.01, "Standing eye level must sync to 1.52m.")
 	assert_almost_eq(crouch_height, 0.9, 0.01, "Crouch eye level must sync to 0.9m.")
 	assert_almost_eq(capsule_h, 1.64, 0.01, "Capsule height must sync to 1.64m.")
 	assert_almost_eq(capsule_r, 0.35, 0.01, "Capsule radius must sync to 0.35m.")

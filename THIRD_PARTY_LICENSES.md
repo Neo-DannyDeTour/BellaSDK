@@ -33,9 +33,7 @@ The following third-party plugins are vendored under `addons/`:
 
 | Addon Path | Name & Version | Author | License Status | Reference |
 | --- | --- | --- | --- | --- |
-| `addons/assets_manager/` | Asset Manager `v1.5` | Game Developers | **MIT License** | [`addons/assets_manager/LICENSE`](addons/assets_manager/LICENSE) |
 | `addons/godot_arkit/` | GodotARKit `v1.0` | Jules Neghnagh--Chenavas | **MIT License** | [`addons/godot_arkit/LICENSE.md`](addons/godot_arkit/LICENSE.md) |
-| `addons/hammerforge/` | HammerForge `v0.4.1-dev` | Shane Wall | **MIT License** *(declared in README; standalone `LICENSE` file not yet copied into directory)* | [`addons/hammerforge/README.md`](addons/hammerforge/README.md) ([upstream](https://github.com/saworbit/hammerforge)) |
 | `addons/SunshineClouds2/` | SunshineClouds2 `v2.7` | Bonkahe | **Pending maintainer verification** *(no `LICENSE` file bundled on disk)* | [`addons/SunshineClouds2/plugin.cfg`](addons/SunshineClouds2/plugin.cfg) |
 | `addons/renderdoc_launcher/` | RenderDocLauncher `v1.0` | José Lico | **Pending maintainer verification** *(no `LICENSE` file bundled on disk)* | [`addons/renderdoc_launcher/plugin.cfg`](addons/renderdoc_launcher/plugin.cfg) |
 
@@ -44,7 +42,7 @@ The following third-party plugins are vendored under `addons/`:
 | Addon Path | Name | Usage | Notes |
 | --- | --- | --- | --- |
 | `addons/gut/` | GUT (`v9.7.1`) | Headless unit testing (gitignored; fetched in CI / local dev) | Upstream: `https://github.com/bitwes/Gut` |
-| `addons/piper_tts_extension/` | Piper TTS Extension + `godot-cpp` submodule (`.gitmodules`) | Optional runtime TTS addon (distributed in full asset archive) | `godot-cpp` is MIT-licensed upstream (`https://github.com/godotengine/godot-cpp`) |
+| `addons/piper_tts_extension/` | Piper TTS Extension (with `godot-cpp`) | Optional runtime TTS addon (distributed in the full asset archive) | `godot-cpp` is MIT-licensed upstream (`https://github.com/godotengine/godot-cpp`) |
 | `addons/humanizer/` | Humanizer | Optional runtime character addon (distributed in full asset archive) | Installed separately from the full asset archive |
 
 ---

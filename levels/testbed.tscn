@@ -1426,8 +1426,8 @@ shader_parameter/drop_strength = 20.0
 shader_parameter/trail_strength = 0.3
 shader_parameter/refraction = 0.05
 shader_parameter/blur = 4.0
-shader_parameter/fade_distance = 0.0
-shader_parameter/layers = 16
+shader_parameter/fade_distance = 10.0
+shader_parameter/layers = 3
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_llsfp"]
 material = SubResource("ShaderMaterial_nqxml")
@@ -1815,7 +1815,7 @@ size = Vector2(5, 3)
 size = Vector3(5, 3.1069336, 0.5)
 
 [sub_resource type="VideoStreamTheora" id="VideoStreamTheora_rq74f"]
-file = "/home/dkd/Documents/BellaSDK/assets/videos/imp_attack.ogv"
+file = "res://assets/videos/imp_attack.ogv"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_wb3wn"]
 render_priority = 0
@@ -3782,7 +3782,11 @@ script = ExtResource("90_8ghk5")
 
 [node name="RainyWindow" type="MeshInstance3D" parent="Environment" unique_id=1930892563]
 transform = Transform3D(-1, -4.3711385e-08, -4.371139e-08, 4.3711385e-08, 4.3711392e-08, -1, 4.371139e-08, -1, -4.371139e-08, 12.648825, 4.0356, 0)
+cast_shadow = 0
 gi_mode = 0
+visibility_range_end = 45.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 mesh = SubResource("PlaneMesh_llsfp")
 
 [node name="Lights" type="Node3D" parent="Environment" unique_id=386225060]

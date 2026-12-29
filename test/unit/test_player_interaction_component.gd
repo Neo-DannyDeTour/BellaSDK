@@ -94,11 +94,19 @@ func test_set_heavy_lifting() -> void:
 	print("TestPlayerInteractionComponent: test_set_heavy_lifting().")
 	component.initialize(player)
 
-	component._set_heavy_lifting(true)
+	component.is_heavy_lifting = true
 	assert_true(component.is_heavy_lifting, "State should be updated to true.")
+	assert_true(
+		component.is_heavy_carrying,
+		"Heavy carrying should update to true through update_heavy_carry_state()."
+	)
 
-	component._set_heavy_lifting(false)
+	component.is_heavy_lifting = false
 	assert_false(component.is_heavy_lifting, "State should be updated to false.")
+	assert_false(
+		component.is_heavy_carrying,
+		"Heavy carrying should update to false through update_heavy_carry_state()."
+	)
 
 
 ## Mock weapon tracking primary and secondary fire invocations.
@@ -367,3 +375,304 @@ func test_terminal_mode_blocks_and_drains_combat_actions() -> void:
 	assert_false(w1.secondary_fire_called, "Blocked secondary fire must not fire on exit.")
 	assert_false(w1.inspect_called, "Drained weapon inspect must not fire on exit.")
 	assert_false(w1.reload_called, "Drained reload must not fire on exit.")
+
+
+## Mock player exposing wolf mode toggle for claw targeting unit tests.
+class MockWolfPlayer:
+	extends CharacterBody3D
+
+	## Toggles wolf mode targeting scans.
+	var is_wolf_mode: bool = true
+
+
+## Mock enemy exposing _is_dead flag for wolf claw targeting unit tests.
+class MockClawEnemy:
+	extends Node3D
+
+	## Indicates whether the enemy is dead.
+	var _is_dead: bool = false
+
+
+## Spy NotificationHUD counting _update_process_state() calls for idle guard tests.
+class SpyNotificationHUD:
+	extends NotificationHUD
+
+	## Number of times _update_process_state() was invoked.
+	var update_process_state_count: int = 0
+
+	## Records process state update invocations.
+	func _update_process_state() -> void:
+		update_process_state_count += 1
+		super._update_process_state()
+
+
+## Creates a hostile mock enemy with FactionComponent added to the requested groups.
+func _create_hostile_claw_enemy(pos: Vector3, groups: Array[StringName]) -> MockClawEnemy:
+	var enemy: MockClawEnemy = MockClawEnemy.new()
+	var fc: FactionComponent = FactionComponent.new()
+	fc.name = "FactionComponent"
+	fc.faction = Types.Faction.ENEMY
+	fc.hostile_mask = int(Types.Faction.PLAYER)
+	enemy.add_child(fc)
+	for grp: StringName in groups:
+		enemy.add_to_group(grp)
+	enemy.position = pos
+	add_child_autoqfree(enemy)
+	return enemy
+
+
+## Verifies wolf claw scans are throttled to 20 Hz and reset immediately on wolf-mode re-entry.
+func test_wolf_claw_scan_throttled_to_20hz_and_resets_on_reentry() -> void:
+	var wolf_player: MockWolfPlayer = MockWolfPlayer.new()
+	add_child_autoqfree(wolf_player)
+	component.initialize(wolf_player)
+
+	var enemy: MockClawEnemy = _create_hostile_claw_enemy(Vector3(0.0, 0.0, -5.0), [&"enemy"])
+
+	var dt: float = 1.0 / 60.0
+	for _tick: int in 60:
+		component.process_interaction(dt)
+
+	assert_eq(
+		int(component.get(&"_total_claw_scan_count")),
+		20,
+		"Wolf claw targeting should scan at 20 Hz over 60 physics ticks."
+	)
+	assert_eq(component.current_claw_target, enemy, "Hostile enemy should remain locked.")
+
+	wolf_player.is_wolf_mode = false
+	component.process_interaction(dt)
+	assert_null(component.current_claw_target, "Leaving wolf mode should clear claw target.")
+	assert_almost_eq(
+		float(component.get(&"_claw_scan_timer")),
+		PlayerInteractionComponent.CLAW_SCAN_INTERVAL,
+		0.0001,
+		"Leaving wolf mode should reset scan timer for immediate scan on re-entry."
+	)
+
+	var scans_before_reentry: int = int(component.get(&"_total_claw_scan_count"))
+	wolf_player.is_wolf_mode = true
+	component.process_interaction(dt)
+	assert_eq(
+		int(component.get(&"_total_claw_scan_count")),
+		scans_before_reentry + 1,
+		"Re-entering wolf mode should trigger an immediate scan on the next tick."
+	)
+	assert_eq(
+		component.current_claw_target,
+		enemy,
+		"Target should be acquired immediately after re-entering wolf mode."
+	)
+
+
+## Verifies enemies belonging to both enemy and enemies groups are evaluated only once per scan.
+func test_wolf_claw_deduplicates_dual_grouped_enemies() -> void:
+	var wolf_player: MockWolfPlayer = MockWolfPlayer.new()
+	add_child_autoqfree(wolf_player)
+	component.initialize(wolf_player)
+
+	var enemy: MockClawEnemy = _create_hostile_claw_enemy(
+		Vector3(0.0, 0.0, -5.0), [&"enemy", &"enemies"]
+	)
+
+	var best: Node3D = component._find_best_claw_target()
+	assert_eq(best, enemy, "Dual-grouped hostile enemy should still be acquired.")
+	assert_eq(
+		int(component.get(&"_last_claw_scan_evaluated_count")),
+		1,
+		"Dual-grouped enemy must be evaluated once per scan, not twice."
+	)
+	assert_eq(
+		int(component.get(&"_last_claw_scan_raycast_count")),
+		1,
+		"Dual-grouped enemy must trigger only one line-of-sight raycast."
+	)
+
+
+## Verifies coarse distance pre-filter drops distant enemies while keeping 2m-padded AABB targets.
+func test_wolf_claw_coarse_distance_filter_keeps_padded_aabb_edge_target() -> void:
+	var wolf_player: MockWolfPlayer = MockWolfPlayer.new()
+	add_child_autoqfree(wolf_player)
+	component.initialize(wolf_player)
+
+	_create_hostile_claw_enemy(Vector3(0.0, 0.0, -25.0), [&"enemy"])
+
+	var large_enemy: MockClawEnemy = _create_hostile_claw_enemy(
+		Vector3(0.0, 0.0, -11.0), [&"enemy"]
+	)
+	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
+	mesh_inst.name = "MeshInstance3D"
+	var box_mesh: BoxMesh = BoxMesh.new()
+	box_mesh.size = Vector3(1.0, 1.0, 1.0)
+	mesh_inst.mesh = box_mesh
+	mesh_inst.position = Vector3(0.0, 0.0, 1.5)
+	large_enemy.add_child(mesh_inst)
+
+	var best: Node3D = component._find_best_claw_target()
+	assert_eq(
+		best,
+		large_enemy,
+		"Edge-of-range enemy with AABB center inside 10 m must pass 2 m padded coarse filter."
+	)
+	assert_eq(
+		int(component.get(&"_last_claw_scan_raycast_count")),
+		1,
+		"Only the in-range padded target should be raycasted."
+	)
+
+
+## Verifies claw LOS raycasts are capped at MAX_CLAW_RAYCASTS and short-circuit on first clear hit.
+func test_wolf_claw_raycasts_capped_and_short_circuited() -> void:
+	var wolf_player: MockWolfPlayer = MockWolfPlayer.new()
+	add_child_autoqfree(wolf_player)
+	component.initialize(wolf_player)
+
+	var best_expected: MockClawEnemy = null
+	for index: int in 10:
+		var offset_x: float = 0.0 if index == 0 else ((index % 5) - 2.0) * 0.15
+		var pos: Vector3 = Vector3(offset_x, 0.0, -4.0 - float(index) * 0.4)
+		var enemy: MockClawEnemy = _create_hostile_claw_enemy(pos, [&"enemy"])
+		if index == 0:
+			best_expected = enemy
+
+	var wall: StaticBody3D = StaticBody3D.new()
+	wall.collision_layer = CollisionLayers.MASK_ENVIRONMENT
+	var shape_node: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = Vector3(20.0, 20.0, 1.0)
+	shape_node.shape = box
+	wall.add_child(shape_node)
+	wall.position = Vector3(0.0, 0.0, -2.0)
+	add_child_autoqfree(wall)
+
+	await wait_physics_frames(2)
+
+	var occluded_result: Node3D = component._find_best_claw_target()
+	assert_null(occluded_result, "Occluded enemies should not be acquired.")
+	assert_eq(
+		int(component.get(&"_last_claw_scan_raycast_count")),
+		PlayerInteractionComponent.MAX_CLAW_RAYCASTS,
+		"Claw raycasts per scan must be capped at MAX_CLAW_RAYCASTS (4)."
+	)
+
+	wall.position = Vector3(0.0, 0.0, 50.0)
+	await wait_physics_frames(2)
+
+	var clear_result: Node3D = component._find_best_claw_target()
+	assert_eq(clear_result, best_expected, "Unoccluded highest-scoring enemy should be acquired.")
+	assert_eq(
+		int(component.get(&"_last_claw_scan_raycast_count")),
+		1,
+		"Claw raycast loop should stop at the first unoccluded top-ranked candidate."
+	)
+
+
+## Verifies dead, hidden, or queued-for-deletion claw targets clear immediately between scans.
+func test_wolf_claw_clears_invalid_target_between_scans() -> void:
+	var wolf_player: MockWolfPlayer = MockWolfPlayer.new()
+	add_child_autoqfree(wolf_player)
+	component.initialize(wolf_player)
+
+	var enemy: MockClawEnemy = _create_hostile_claw_enemy(Vector3(0.0, 0.0, -5.0), [&"enemy"])
+	component.process_interaction(1.0 / 60.0)
+	assert_eq(component.current_claw_target, enemy, "Initial scan should lock onto valid enemy.")
+	var scans_after_lock: int = int(component.get(&"_total_claw_scan_count"))
+
+	var emitted_events: Array[Array] = []
+	var listener: Callable = func(is_available: bool, world_pos: Vector3) -> void:
+		emitted_events.append([is_available, world_pos])
+	Events.claw_target_updated.connect(listener)
+
+	enemy._is_dead = true
+	component.process_interaction(0.016)
+
+	assert_eq(
+		int(component.get(&"_total_claw_scan_count")),
+		scans_after_lock,
+		"Non-scan tick should not run a full claw scan."
+	)
+	assert_null(
+		component.current_claw_target,
+		"Dead target should be cleared immediately between 20 Hz scans."
+	)
+	assert_eq(emitted_events.size(), 1, "Clearing invalid target should emit unlock signal once.")
+	assert_false(bool(emitted_events[0][0]), "Unlock signal should report is_available=false.")
+	assert_eq(
+		emitted_events[0][1], Vector3.ZERO, "Unlock signal should report Vector3.ZERO world_pos."
+	)
+
+	enemy._is_dead = false
+	component.process_interaction(0.05)
+	assert_eq(component.current_claw_target, enemy, "Alive enemy should re-acquire on next scan.")
+	scans_after_lock = int(component.get(&"_total_claw_scan_count"))
+	emitted_events.clear()
+
+	enemy.queue_free()
+	component.process_interaction(0.016)
+	Events.claw_target_updated.disconnect(listener)
+
+	assert_eq(
+		int(component.get(&"_total_claw_scan_count")),
+		scans_after_lock,
+		"Non-scan tick after queue_free should not run a full claw scan."
+	)
+	assert_null(
+		component.current_claw_target,
+		"Queued-for-deletion target should be cleared immediately between scans."
+	)
+	assert_eq(emitted_events.size(), 1, "Freeing locked target should emit unlock signal once.")
+
+
+## Verifies idle/stationary claw signals are deduplicated and NotificationHUD guards idle updates.
+func test_wolf_claw_signal_deduplication_and_hud_idle_guard() -> void:
+	var wolf_player: MockWolfPlayer = MockWolfPlayer.new()
+	add_child_autoqfree(wolf_player)
+	component.initialize(wolf_player)
+
+	var signal_events: Array[Array] = []
+	var listener: Callable = func(is_available: bool, world_pos: Vector3) -> void:
+		signal_events.append([is_available, world_pos])
+	Events.claw_target_updated.connect(listener)
+
+	var dt: float = 1.0 / 60.0
+	for _tick: int in 60:
+		component.process_interaction(dt)
+
+	assert_eq(
+		signal_events.size(),
+		0,
+		"Idle wolf mode with no target must not emit redundant claw_target_updated signals."
+	)
+
+	var enemy: MockClawEnemy = _create_hostile_claw_enemy(Vector3(0.0, 0.0, -5.0), [&"enemy"])
+	for _tick: int in 60:
+		component.process_interaction(dt)
+
+	assert_eq(
+		signal_events.size(),
+		1,
+		"Stationary locked target should emit claw_target_updated only once over 60 ticks."
+	)
+
+	enemy.position = Vector3(0.25, 0.0, -5.0)
+	component.process_interaction(dt)
+	assert_eq(
+		signal_events.size(),
+		2,
+		"Moving locked target should re-emit claw_target_updated with updated world position."
+	)
+	Events.claw_target_updated.disconnect(listener)
+
+	var hud: SpyNotificationHUD = SpyNotificationHUD.new()
+	var claw_container: Control = Control.new()
+	claw_container.name = "ClawMarkContainer"
+	hud.claw_mark_container = claw_container
+	add_child_autoqfree(claw_container)
+	autofree(hud)
+
+	hud._on_claw_target_updated(false, Vector3.ZERO)
+	assert_eq(
+		hud.update_process_state_count,
+		0,
+		"NotificationHUD must return early without calling _update_process_state() when idle."
+	)

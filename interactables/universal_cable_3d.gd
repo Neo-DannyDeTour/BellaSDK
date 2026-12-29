@@ -72,8 +72,3 @@ func _update_collision_shapes(distance: float, span_xform: Transform3D) -> void:
 ## Traverses descendants recursively to locate the first [MeshInstance3D].
 func _find_mesh_instance(parent: Node) -> MeshInstance3D:
 	return NodeQuery.find_first_child_of_type(parent, MeshInstance3D) as MeshInstance3D
-
-
-## Traverses descendants recursively to locate the first [CollisionShape3D].
-func _find_collision_shape(parent: Node) -> CollisionShape3D:
-	return NodeQuery.find_first_child_of_type(parent, CollisionShape3D) as CollisionShape3D

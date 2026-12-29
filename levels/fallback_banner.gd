@@ -3,9 +3,7 @@ class_name FallbackStarterBanner
 extends CanvasLayer
 
 ## URL to the optional full project asset archive on Google Drive.
-const FULL_ASSETS_URL: String = (
-	"https://drive.google.com/drive/folders/" + "1EIplMuRXGZBpfP5XdidS_mtlFUrvjh8J?usp=drive_link"
-)
+const FULL_ASSETS_URL: String = AssetAvailability.FULL_ASSETS_URL
 
 ## CanvasLayer order placed above gameplay HUD and below MainMenu (layer 100).
 const BANNER_LAYER: int = 10
@@ -24,10 +22,19 @@ const BANNER_LAYER: int = 10
 		if _controls_label != null:
 			refresh_controls_hint()
 
+## Optional hint shown while action buttons are hidden (e.g. directing creators to the pause menu).
+@export var pause_download_hint: String = "":
+	set(value):
+		pause_download_hint = value
+		if _hint_label != null:
+			_hint_label.text = pause_download_hint
+			update_actions_visibility(Input.mouse_mode)
+
 var _dismissed: bool = false
 var _was_paused: bool = false
 var _banner_margin: MarginContainer = null
 var _controls_label: Label = null
+var _hint_label: Label = null
 var _actions_row: HBoxContainer = null
 
 
@@ -72,6 +79,13 @@ func _ready() -> void:
 	controls_label.name = "ControlsLabel"
 	vbox.add_child(controls_label)
 	_controls_label = controls_label
+
+	var hint_label: Label = Label.new()
+	hint_label.name = "PauseDownloadHintLabel"
+	hint_label.text = pause_download_hint
+	hint_label.visible = false
+	vbox.add_child(hint_label)
+	_hint_label = hint_label
 
 	var actions_row: HBoxContainer = HBoxContainer.new()
 	actions_row.name = "ActionsRow"
@@ -171,9 +185,13 @@ func build_controls_hint(helper: Object = null) -> String:
 
 ## Shows interactive banner buttons only when the mouse cursor is visible.
 func update_actions_visibility(mouse_mode: Input.MouseMode = Input.mouse_mode) -> void:
-	if _actions_row == null:
-		return
-	_actions_row.visible = mouse_mode == Input.MOUSE_MODE_VISIBLE
+	var cursor_visible: bool = mouse_mode == Input.MOUSE_MODE_VISIBLE
+	if _actions_row != null:
+		_actions_row.visible = cursor_visible
+	if _hint_label != null:
+		_hint_label.visible = (
+			(not cursor_visible) and (not pause_download_hint.strip_edges().is_empty())
+		)
 
 
 ## Returns whether the user has dismissed the banner.
@@ -205,25 +223,21 @@ func _is_tree_paused() -> bool:
 
 
 func _get_input_helper() -> Node:
-	if not is_inside_tree():
+	if not is_inside_tree() or not is_instance_valid(InputHelper):
 		return null
-	return get_node_or_null("/root/InputHelper")
+	return InputHelper
 
 
 func _connect_input_helper() -> void:
-	var helper: Node = _get_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"active_device_changed"):
-		var device_signal: Signal = Signal(helper, &"active_device_changed")
-		if not device_signal.is_connected(_on_active_device_changed):
-			device_signal.connect(_on_active_device_changed)
+	if is_inside_tree() and is_instance_valid(InputHelper):
+		if not InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.connect(_on_active_device_changed)
 
 
 func _disconnect_input_helper() -> void:
-	var helper: Node = _get_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"active_device_changed"):
-		var device_signal: Signal = Signal(helper, &"active_device_changed")
-		if device_signal.is_connected(_on_active_device_changed):
-			device_signal.disconnect(_on_active_device_changed)
+	if is_inside_tree() and is_instance_valid(InputHelper):
+		if InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.disconnect(_on_active_device_changed)
 
 
 static func _resolve_action_label(helper: Object, action: StringName, fallback: String) -> String:

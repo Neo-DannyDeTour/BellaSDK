@@ -18,10 +18,18 @@ var _test_root: Node3D = null
 
 ## Creates a fresh [EnemyImp] before each test.
 func before_each() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
 	_test_root = Node3D.new()
 	add_child_autofree(_test_root)
 	imp = EnemyImp.new()
 	_test_root.add_child(imp)
+
+
+## Restores global timing state after each test.
+func after_each() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
 
 
 ## Verifies mandatory components, groups, and collision layers on initialization.
@@ -730,6 +738,339 @@ func test_imp_chase_and_idle_sleep_microbenchmark() -> void:
 	print("Benchmark 3 deaggroed sleeping imps (60 idle frames): %d usec" % idle_elapsed_usec)
 	assert_eq(active_idle_ticks, 0, "Sleeping deaggroed imps must execute 0 physics ticks.")
 	assert_lt(idle_elapsed_usec, 5000, "60 idle frames for 3 sleeping imps must stay under 5 ms.")
+
+
+## Verifies pausing SceneTree mid-telegraph freezes line, AoE, and orb attack callbacks.
+func test_imp_pause_freezes_telegraph_timers_until_unpaused() -> void:
+	Engine.time_scale = 5.0
+	var player: CharacterBody3D = _create_mock_player(Vector3(0.0, 0.0, -8.0))
+	imp.target = player
+
+	# 1. Line lightning aim-lock and charge-finish timers must freeze while paused.
+	watch_signals(imp)
+	imp.line_charge_duration = 0.08
+	imp.aim_freeze_duration = 0.03
+	imp.start_line_lightning_attack()
+	get_tree().paused = true
+	await get_tree().create_timer(0.15, true).timeout
+	assert_false(imp.is_aim_locked(), "Line aim-lock must not fire while SceneTree is paused.")
+	assert_eq(
+		imp.current_state,
+		EnemyImp.ImpState.CHARGE_LINE,
+		"Line charge must not finish while SceneTree is paused."
+	)
+	assert_signal_not_emitted(imp, "line_aim_locked")
+	assert_signal_not_emitted(imp, "electricity_attack_fired")
+
+	get_tree().paused = false
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_signal_emit_count(imp, "line_aim_locked", 1)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 1)
+
+	# 2. AoE circle charge timer must freeze while paused.
+	imp._can_attack = true
+	imp.aoe_charge_duration = 0.06
+	imp.start_aoe_circle_attack()
+	get_tree().paused = true
+	await get_tree().create_timer(0.12, true).timeout
+	assert_eq(
+		imp.current_state,
+		EnemyImp.ImpState.CHARGE_AOE,
+		"AoE charge must not finish while SceneTree is paused."
+	)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 1)
+
+	get_tree().paused = false
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 2)
+
+	# 3. Homing orbs charge timer must freeze while paused.
+	imp._can_attack = true
+	imp.orb_charge_duration = 0.06
+	imp.orb_count = 2
+	imp.start_homing_orbs_attack()
+	get_tree().paused = true
+	await get_tree().create_timer(0.12, true).timeout
+	assert_eq(
+		imp.current_state,
+		EnemyImp.ImpState.CHARGE_ORBS,
+		"Orb charge must not finish while SceneTree is paused."
+	)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 2)
+
+	get_tree().paused = false
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_signal_emit_count(imp, "electricity_attack_fired", 3)
+
+
+## Verifies starting attacks while HexShield is active never cancels shield expiry or cooldown.
+func test_imp_hex_shield_token_isolated_from_attacks() -> void:
+	Engine.time_scale = 10.0
+	var player: CharacterBody3D = _create_mock_player(Vector3(0.0, 0.0, -8.0))
+	imp.target = player
+	imp.hex_shield_duration = 0.25
+	imp.hex_shield_cooldown = 0.5
+	imp.line_charge_duration = 0.05
+	imp.aoe_charge_duration = 0.05
+	imp.orb_charge_duration = 0.05
+
+	assert_true(imp._deploy_hex_shield(), "Initial HexShieldSphere deployment should succeed.")
+	assert_not_null(imp._active_shield, "HexShieldSphere should be active after deployment.")
+	assert_false(imp._can_spawn_shield, "Shield cooldown must lock immediate redeployment.")
+	var shield_token_before: int = imp._shield_token
+
+	# Start all three electricity attacks while the hex shield is active.
+	imp._can_attack = true
+	imp.start_line_lightning_attack()
+	imp._can_attack = true
+	imp.start_aoe_circle_attack()
+	imp._can_attack = true
+	imp.start_homing_orbs_attack()
+
+	assert_eq(
+		imp._shield_token, shield_token_before, "Starting attacks must not increment _shield_token."
+	)
+
+	# Wait for shield duration to expire.
+	await get_tree().create_timer(0.35).timeout
+	await get_tree().process_frame
+	assert_null(
+		imp._active_shield,
+		"HexShieldSphere must still expire after duration even when attacks started."
+	)
+
+	# Wait for shield cooldown to finish and verify shield can deploy again.
+	await get_tree().create_timer(0.35).timeout
+	await get_tree().process_frame
+	assert_true(
+		imp._can_spawn_shield,
+		"HexShieldSphere cooldown must still recover even when attacks started."
+	)
+	assert_true(
+		imp._deploy_hex_shield(),
+		"Imp must be able to deploy a new HexShieldSphere after cooldown recovery."
+	)
+
+
+## Verifies EnemyImp caches and reuses a single ImpChargeVFX child across all attack types.
+func test_imp_charge_vfx_cached_and_reused_across_attacks() -> void:
+	await get_tree().process_frame
+	var cached_vfx: ImpChargeVFX = imp.get(&"_cached_charge_vfx") as ImpChargeVFX
+	assert_not_null(cached_vfx, "EnemyImp must pre-allocate a cached ImpChargeVFX child.")
+	assert_false(cached_vfx.visible, "Cached ImpChargeVFX must start hidden.")
+	var cached_id: int = cached_vfx.get_instance_id()
+
+	# Line lightning attack reuses cached charge VFX without freeing it.
+	imp.line_charge_duration = 0.05
+	imp.start_line_lightning_attack()
+	assert_true(cached_vfx.visible, "Line telegraph must activate cached ImpChargeVFX.")
+	assert_false(cached_vfx.is_queued_for_deletion())
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_false(cached_vfx.visible, "Completed line attack must stop cached ImpChargeVFX.")
+	assert_false(cached_vfx.is_queued_for_deletion())
+
+	# AoE circle attack reuses the exact same ImpChargeVFX instance.
+	imp._can_attack = true
+	imp.aoe_charge_duration = 0.05
+	imp.start_aoe_circle_attack()
+	var aoe_vfx: ImpChargeVFX = imp.get(&"_cached_charge_vfx") as ImpChargeVFX
+	assert_eq(aoe_vfx.get_instance_id(), cached_id)
+	assert_true(cached_vfx.visible, "AoE telegraph must reuse cached ImpChargeVFX.")
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_false(cached_vfx.visible)
+	assert_false(cached_vfx.is_queued_for_deletion())
+
+	# Homing orb attack also reuses the exact same ImpChargeVFX without instantiating a new one.
+	imp.charge_vfx_scene = null
+	imp._can_attack = true
+	imp.orb_charge_duration = 0.05
+	imp.start_homing_orbs_attack()
+	var orb_vfx: ImpChargeVFX = imp.get(&"_cached_charge_vfx") as ImpChargeVFX
+	assert_eq(orb_vfx.get_instance_id(), cached_id)
+	assert_true(cached_vfx.visible, "Orb telegraph must reuse cached ImpChargeVFX without scene.")
+	await wait_for_signal(imp.electricity_attack_fired, 0.5)
+	assert_false(cached_vfx.visible)
+	assert_false(cached_vfx.is_queued_for_deletion())
+
+	var charge_vfx_children: int = 0
+	for child: Node in imp.get_children():
+		if child is ImpChargeVFX:
+			charge_vfx_children += 1
+	assert_eq(charge_vfx_children, 1, "EnemyImp must keep exactly one cached ImpChargeVFX child.")
+
+
+## Verifies repeated orb volleys (3 and 5 orbs) and VFX reuse pooled nodes with zero instantiation.
+func test_imp_pooled_orbs_and_vfx_reuse_without_runtime_instantiation() -> void:
+	await get_tree().process_frame
+	var orb_pool: Array = imp.get(&"_orb_pool") as Array
+	var exp_pool: Array = imp.get(&"_explosion_vfx_pool") as Array
+	var line_pool: Array = imp.get(&"_line_vfx_pool") as Array
+	var circle_pool: Array = imp.get(&"_circle_vfx_pool") as Array
+
+	assert_eq(orb_pool.size(), EnemyImp.ORB_POOL_SIZE)
+	assert_eq(exp_pool.size(), EnemyImp.EXPLOSION_VFX_POOL_SIZE)
+	assert_eq(line_pool.size(), EnemyImp.LINE_VFX_POOL_SIZE)
+	assert_eq(circle_pool.size(), EnemyImp.CIRCLE_VFX_POOL_SIZE)
+
+	var orb_ids: Dictionary[int, bool] = {}
+	for node: Variant in orb_pool:
+		var orb: ImpHomingOrb = node as ImpHomingOrb
+		assert_not_null(orb)
+		assert_false(orb.is_active(), "Pooled orbs must start inactive.")
+		assert_false(orb.visible, "Pooled orbs must start hidden.")
+		orb_ids[orb.get_instance_id()] = true
+
+	var exp_ids: Dictionary[int, bool] = {}
+	for node: Variant in exp_pool:
+		var exp_vfx: ImpExplosionVFX = node as ImpExplosionVFX
+		assert_not_null(exp_vfx)
+		assert_false(exp_vfx.is_active())
+		assert_false(exp_vfx.visible)
+		exp_ids[exp_vfx.get_instance_id()] = true
+
+	var line_ids: Dictionary[int, bool] = {}
+	for node: Variant in line_pool:
+		var line_vfx: ImpLightningLine = node as ImpLightningLine
+		assert_not_null(line_vfx)
+		assert_false(line_vfx.is_active())
+		line_ids[line_vfx.get_instance_id()] = true
+
+	var circle_ids: Dictionary[int, bool] = {}
+	for node: Variant in circle_pool:
+		var circle_vfx: ImpLightningCircle = node as ImpLightningCircle
+		assert_not_null(circle_vfx)
+		assert_false(circle_vfx.is_active())
+		circle_ids[circle_vfx.get_instance_id()] = true
+
+	var baseline_children: int = _test_root.get_child_count()
+
+	# Clear VFX scenes after warm-up to prove no runtime instantiate() calls occur.
+	imp.explosion_vfx_scene = null
+	imp.lightning_line_vfx_scene = null
+	imp.lightning_circle_vfx_scene = null
+
+	# Volley 1: default orb_count = 3.
+	imp.orb_count = 3
+	imp.orb_charge_duration = 0.05
+	imp._spawn_orbiting_orbs()
+	var volley1_orbs: Array[ImpHomingOrb] = (
+		(imp.get(&"_orbiting_orbs") as Array[ImpHomingOrb]).duplicate()
+	)
+	assert_eq(volley1_orbs.size(), 3)
+	var volley1_ids: Dictionary[int, bool] = {}
+	for orb: ImpHomingOrb in volley1_orbs:
+		assert_true(orb_ids.has(orb.get_instance_id()), "Orb must come from pre-allocated pool.")
+		volley1_ids[orb.get_instance_id()] = true
+		orb.launch(null, Vector3.FORWARD)
+		orb._detonate(null)
+		assert_false(orb.is_queued_for_deletion(), "Pooled orb must not call queue_free on impact.")
+		assert_false(orb.is_active(), "Detonated pooled orb must deactivate.")
+		assert_false(orb.visible, "Detonated pooled orb must hide.")
+	assert_eq(
+		_test_root.get_child_count(),
+		baseline_children,
+		"Detonating pooled orbs must not add new explosion or orb nodes."
+	)
+
+	# Volley 2 & 3: max orb_count = 5 across repeated volleys must reuse pooled orbs.
+	imp.orb_count = 5
+	imp._spawn_orbiting_orbs()
+	var volley2_orbs: Array[ImpHomingOrb] = (
+		(imp.get(&"_orbiting_orbs") as Array[ImpHomingOrb]).duplicate()
+	)
+	assert_eq(volley2_orbs.size(), 5)
+	for orb: ImpHomingOrb in volley2_orbs:
+		assert_true(orb_ids.has(orb.get_instance_id()))
+		orb.launch(null, Vector3.FORWARD)
+		orb._detonate(null)
+		assert_false(orb.is_queued_for_deletion())
+
+	imp._spawn_orbiting_orbs()
+	var volley3_orbs: Array[ImpHomingOrb] = (
+		(imp.get(&"_orbiting_orbs") as Array[ImpHomingOrb]).duplicate()
+	)
+	assert_eq(volley3_orbs.size(), 5)
+	var reused_from_volley1: bool = false
+	for orb: ImpHomingOrb in volley3_orbs:
+		assert_true(orb_ids.has(orb.get_instance_id()))
+		if volley1_ids.has(orb.get_instance_id()):
+			reused_from_volley1 = true
+		orb.cancel_orb()
+		assert_false(orb.is_queued_for_deletion())
+	assert_true(reused_from_volley1, "Repeated volleys must reuse earlier pooled orb instances.")
+
+	# Line, circle, and explosion VFX reuse pooled instances with zero new world nodes.
+	for _i: int in range(4):
+		imp._spawn_line_vfx(Vector3.ZERO, Vector3(0.0, 0.0, -5.0))
+		imp._spawn_circle_vfx(Vector3.ZERO, 5.0)
+		imp._spawn_explosion_vfx(Vector3.ZERO)
+
+	assert_eq(
+		_test_root.get_child_count(),
+		baseline_children,
+		"Repeated line, circle, and explosion attacks must create zero new nodes after warm-up."
+	)
+	for node: Variant in exp_pool:
+		var exp_vfx: ImpExplosionVFX = node as ImpExplosionVFX
+		assert_true(exp_ids.has(exp_vfx.get_instance_id()))
+		assert_false(exp_vfx.is_queued_for_deletion())
+	for node: Variant in line_pool:
+		var line_vfx: ImpLightningLine = node as ImpLightningLine
+		assert_true(line_ids.has(line_vfx.get_instance_id()))
+		assert_false(line_vfx.is_queued_for_deletion())
+	for node: Variant in circle_pool:
+		var circle_vfx: ImpLightningCircle = node as ImpLightningCircle
+		assert_true(circle_ids.has(circle_vfx.get_instance_id()))
+		assert_false(circle_vfx.is_queued_for_deletion())
+
+
+## Verifies mid-telegraph death cancels charge/orbs cleanly and freeing imp leaves zero orphans.
+func test_imp_mid_telegraph_death_and_free_leave_zero_orphans() -> void:
+	var doomed_imp: EnemyImp = EnemyImp.new()
+	_test_root.add_child(doomed_imp)
+	await get_tree().process_frame
+
+	var cached_charge: ImpChargeVFX = doomed_imp.get(&"_cached_charge_vfx") as ImpChargeVFX
+	var owned_nodes: Array[Node] = []
+	for pool_name: StringName in [
+		&"_orb_pool",
+		&"_explosion_vfx_pool",
+		&"_line_vfx_pool",
+		&"_circle_vfx_pool",
+	]:
+		var pool_arr: Array = doomed_imp.get(pool_name) as Array
+		for entry: Variant in pool_arr:
+			if entry is Node:
+				owned_nodes.append(entry as Node)
+	assert_gt(owned_nodes.size(), 0, "Doomed imp must pre-allocate pooled world nodes.")
+
+	doomed_imp.orb_count = 5
+	doomed_imp.orb_charge_duration = 1.0
+	doomed_imp.start_homing_orbs_attack()
+	assert_true(cached_charge.visible, "Charge VFX must be active during telegraph.")
+	var active_orbs: Array[ImpHomingOrb] = (
+		(doomed_imp.get(&"_orbiting_orbs") as Array[ImpHomingOrb]).duplicate()
+	)
+	assert_eq(active_orbs.size(), 5)
+
+	# Kill imp mid-telegraph.
+	doomed_imp.health_component.take_damage(doomed_imp.health_component.current_health)
+	assert_false(cached_charge.visible, "Charge VFX must stop immediately on death.")
+	for orb: ImpHomingOrb in active_orbs:
+		assert_false(orb.is_orbiting, "Orbiting orb must cancel immediately on death.")
+		assert_false(orb.is_active(), "Cancelled pooled orb must deactivate.")
+		assert_false(orb.visible, "Cancelled pooled orb must hide.")
+		assert_false(orb.is_queued_for_deletion(), "Cancelled pooled orb stays in pool until exit.")
+
+	# Freeing the imp must clean up all owned world nodes without orphans.
+	doomed_imp.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for node: Node in owned_nodes:
+		assert_false(
+			is_instance_valid(node),
+			"All imp-owned pooled world nodes must be freed when EnemyImp exits the tree."
+		)
 
 
 ## Builds a static ground plane for grounded locomotion, leap, and settling tests.

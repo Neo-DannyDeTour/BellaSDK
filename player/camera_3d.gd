@@ -87,6 +87,8 @@ func _ready() -> void:
 		set_process(false)
 		if is_instance_valid(vision_assist_mesh):
 			vision_assist_mesh.visible = current
+		if is_instance_valid(lens_dirt_mesh):
+			lens_dirt_mesh.visible = false
 		if is_instance_valid(motion_blur_mesh):
 			motion_blur_mesh.visible = current
 		return

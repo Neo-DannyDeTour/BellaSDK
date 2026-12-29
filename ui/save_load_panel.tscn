@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://yy0ptjchxmtl"]
 
 [ext_resource type="Script" uid="uid://bv7v1wblts54y" path="res://ui/save_load_panel.gd" id="1_ifwmm"]
+[ext_resource type="Script" path="res://ui/menu_status_banner.gd" id="2_status_banner"]
 
 [node name="SaveLoadPanel" type="Panel" unique_id=1719296314]
 visible = false
@@ -60,6 +61,12 @@ tooltip_text = "+ CREATE NEW SAVE"
 text = "+ CREATE NEW SAVE"
 text_overrun_behavior = 3
 clip_text = true
+
+[node name="StatusBanner" type="PanelContainer" parent="MarginContainer/VBoxContainer"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+script = ExtResource("2_status_banner")
 
 [node name="ScrollContainer" type="ScrollContainer" parent="MarginContainer/VBoxContainer" unique_id=1986193705]
 layout_mode = 2

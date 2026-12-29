@@ -36,9 +36,9 @@ const SFX_SLIDE_PATH: String = "res://assets/sounds/10_LadderMetal1.wav"
 ## Optional heavy metal clank SFX path played when the ladder hits its bottom stop.
 const SFX_CLANK_PATH: String = "res://assets/sounds/10_LadderMetal4.wav"
 
-## Preloaded weathered galvanized steel [ORMMaterial3D] applied to ladder meshes.
-const LADDER_MATERIAL: Material = preload(
-	"res://assets/materials/weathered_galvanized_steel/weathered_galvanized_steel.tres"
+## Optional weathered galvanized steel [ORMMaterial3D] path applied to ladder meshes.
+const LADDER_MATERIAL_PATH: String = (
+	"res://assets/materials/weathered_galvanized_steel/" + "weathered_galvanized_steel.tres"
 )
 
 ## Whether the ladder starts already extended and climbable at scene load.
@@ -284,12 +284,15 @@ func _resolve_submeshes() -> void:
 		_lower_rest_y = _lower_section.position.y
 
 
-## Applies shared [constant LADDER_MATERIAL] and Render Layer 3 to mesh children.
+## Applies shared ladder material and Render Layer 3 to mesh children.
 func _apply_visual_setup() -> void:
+	var ladder_material: Material = AssetResolver.get_material(
+		LADDER_MATERIAL_PATH, &"interactables_materials", Color(0.45, 0.48, 0.5, 1.0), 0.7, 0.45
+	)
 	for section: Node3D in [_upper_section, _lower_section]:
 		if section is MeshInstance3D:
 			var mi: MeshInstance3D = section as MeshInstance3D
-			mi.material_override = LADDER_MATERIAL
+			mi.material_override = ladder_material
 			mi.layers = CollisionLayers.RENDER_MASK_INTERACTIVE
 
 

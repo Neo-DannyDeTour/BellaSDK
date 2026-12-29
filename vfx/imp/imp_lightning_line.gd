@@ -19,6 +19,7 @@ const PARAM_SEED_OFFSET: StringName = &"seed_offset"
 @onready var _beam_b: MeshInstance3D = $BeamB
 
 var _tween: Tween = null
+var _is_active: bool = false
 
 
 ## Initializes render layers and disables per-frame processing.
@@ -30,7 +31,22 @@ func _ready() -> void:
 	_beam_a.layers = DEFAULT_RENDER_LAYERS
 	_beam_b.layers = DEFAULT_RENDER_LAYERS
 	if not Engine.is_editor_hint():
-		visible = false
+		deactivate_for_pool()
+
+
+## Returns true while this lightning beam is actively animating.
+func is_active() -> bool:
+	return _is_active
+
+
+## Stops active tweens, hides the beam, and marks it ready for pool reuse.
+func deactivate_for_pool() -> void:
+	_is_active = false
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	_tween = null
+	_set_beam_alpha(0.0)
+	visible = false
 
 
 ## Fires the lightning beam from [param from_pos] to [param to_pos] over [param duration] seconds.
@@ -42,6 +58,7 @@ func fire_beam(from_pos: Vector3, to_pos: Vector3, duration: float = 0.22) -> vo
 	if dist < 0.01:
 		return
 	print("ImpLightningLine: Firing beam from ", from_pos, " to ", to_pos)
+	_is_active = true
 
 	var mid: Vector3 = (from_pos + to_pos) * 0.5
 	global_position = mid
@@ -84,8 +101,12 @@ func fire_beam(from_pos: Vector3, to_pos: Vector3, duration: float = 0.22) -> vo
 
 ## Updates [member PARAM_BEAM_ALPHA] on both crossed beam materials.
 func _set_beam_alpha(alpha_val: float) -> void:
-	var mat_a: ShaderMaterial = _beam_a.material_override as ShaderMaterial
-	var mat_b: ShaderMaterial = _beam_b.material_override as ShaderMaterial
+	var mat_a: ShaderMaterial = (
+		_beam_a.material_override as ShaderMaterial if is_instance_valid(_beam_a) else null
+	)
+	var mat_b: ShaderMaterial = (
+		_beam_b.material_override as ShaderMaterial if is_instance_valid(_beam_b) else null
+	)
 	if mat_a != null:
 		mat_a.set_shader_parameter(PARAM_BEAM_ALPHA, alpha_val)
 	if mat_b != null:
@@ -94,5 +115,6 @@ func _set_beam_alpha(alpha_val: float) -> void:
 
 ## Hides the beam and emits [signal beam_finished].
 func _on_beam_complete() -> void:
+	_is_active = false
 	visible = false
 	beam_finished.emit()

@@ -1,4 +1,4 @@
-## Manages on-screen warning messages, contextual prompts, and note reading overlays.
+## Manages on-screen warning messages and contextual prompts.
 class_name NotificationHUD
 extends Control
 
@@ -19,10 +19,6 @@ const CLAW_FIRE_SHADER: Shader = preload("res://ui/claw_fire_outline.gdshader")
 @onready var warning_container: Control = $WarningContainer
 ## Label displaying temporary hint or warning text to the player.
 @onready var warning_label: Label = $WarningContainer/WarningLabel
-## Container for the note reading screen dimming and text presentation.
-@onready var note_overlay_ui: CanvasLayer = $NoteOverlayUI
-## Rich text label displaying the formatted note content.
-@onready var note_text_label: RichTextLabel = $NoteOverlayUI/NoteText
 ## Dynamic parent container holding the vault prompt icon.
 @onready var vault_prompt_container: Control = $VaultPromptContainer
 ## Texture display node holding the Kenney jump keybind icon.
@@ -60,8 +56,6 @@ var _is_claw_mark_showing: bool = false
 func _ready() -> void:
 	print("NotificationHUD: _ready() called. Initializing UI.")
 	set_process(false)
-	if is_instance_valid(note_overlay_ui):
-		note_overlay_ui.hide()
 
 	if is_instance_valid(warning_label):
 		warning_label.modulate.a = 0.0
@@ -87,23 +81,17 @@ func _exit_tree() -> void:
 		return
 	if Events.hint_requested.is_connected(show_warning_message):
 		Events.hint_requested.disconnect(show_warning_message)
-	if Events.note_opened.is_connected(_on_note_opened):
-		Events.note_opened.disconnect(_on_note_opened)
-	if Events.note_closed.is_connected(_on_note_closed):
-		Events.note_closed.disconnect(_on_note_closed)
 	if Events.vault_prompt_updated.is_connected(_on_vault_prompt_updated):
 		Events.vault_prompt_updated.disconnect(_on_vault_prompt_updated)
 	if Events.held_item_changed.is_connected(_on_held_item_changed):
 		Events.held_item_changed.disconnect(_on_held_item_changed)
 	if Events.claw_target_updated.is_connected(_on_claw_target_updated):
 		Events.claw_target_updated.disconnect(_on_claw_target_updated)
-	var helper: Node = _resolve_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"active_device_changed"):
-		if Signal(helper, &"active_device_changed").is_connected(_on_active_device_changed):
-			Signal(helper, &"active_device_changed").disconnect(_on_active_device_changed)
-	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
-		if Signal(helper, &"controller_family_changed").is_connected(_on_controller_family_changed):
-			Signal(helper, &"controller_family_changed").disconnect(_on_controller_family_changed)
+	if is_instance_valid(InputHelper):
+		if InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.disconnect(_on_active_device_changed)
+		if InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.disconnect(_on_controller_family_changed)
 
 
 ## Interpolates prompt position across 2D viewport coordinates.
@@ -146,25 +134,17 @@ func _connect_signals() -> void:
 	print("NotificationHUD: Connecting global event bus signals.")
 	if not Events.hint_requested.is_connected(show_warning_message):
 		Events.hint_requested.connect(show_warning_message)
-	if not Events.note_opened.is_connected(_on_note_opened):
-		Events.note_opened.connect(_on_note_opened)
-	if not Events.note_closed.is_connected(_on_note_closed):
-		Events.note_closed.connect(_on_note_closed)
 	if not Events.vault_prompt_updated.is_connected(_on_vault_prompt_updated):
 		Events.vault_prompt_updated.connect(_on_vault_prompt_updated)
 	if not Events.held_item_changed.is_connected(_on_held_item_changed):
 		Events.held_item_changed.connect(_on_held_item_changed)
 	if not Events.claw_target_updated.is_connected(_on_claw_target_updated):
 		Events.claw_target_updated.connect(_on_claw_target_updated)
-	var helper: Node = _resolve_input_helper()
-	if is_instance_valid(helper) and helper.has_signal(&"active_device_changed"):
-		if not Signal(helper, &"active_device_changed").is_connected(_on_active_device_changed):
-			Signal(helper, &"active_device_changed").connect(_on_active_device_changed)
-	if is_instance_valid(helper) and helper.has_signal(&"controller_family_changed"):
-		if not Signal(helper, &"controller_family_changed").is_connected(
-			_on_controller_family_changed
-		):
-			Signal(helper, &"controller_family_changed").connect(_on_controller_family_changed)
+	if is_instance_valid(InputHelper):
+		if not InputHelper.active_device_changed.is_connected(_on_active_device_changed):
+			InputHelper.active_device_changed.connect(_on_active_device_changed)
+		if not InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.connect(_on_controller_family_changed)
 
 
 ## Builds the wolf claw attack mark UI overlay with fire outline shader.
@@ -224,6 +204,8 @@ func _process_claw_mark() -> void:
 func _on_claw_target_updated(is_available: bool, world_pos: Vector3) -> void:
 	if not is_instance_valid(claw_mark_container):
 		return
+	if not is_available and not _is_claw_target_available and not _is_claw_mark_showing:
+		return
 
 	_is_claw_target_available = is_available
 	_claw_target_world_pos = world_pos
@@ -256,14 +238,6 @@ func _fade_claw_mark(target_alpha: float) -> void:
 		)
 
 
-## Resolves the global InputHelper autoload node safely.
-func _resolve_input_helper() -> Node:
-	var helper: Node = get_node_or_null("/root/InputHelper")
-	if not is_instance_valid(helper):
-		helper = get_node_or_null("/root/InputHelperClass")
-	return helper
-
-
 ## Refreshes vault prompt icon when the active input device switches.
 func _on_active_device_changed(_device_type: int, _joypad_id: int) -> void:
 	_update_vault_key_icon()
@@ -280,23 +254,17 @@ func _update_vault_key_icon() -> void:
 	if not is_instance_valid(vault_key_icon):
 		return
 
-	var helper: Node = _resolve_input_helper()
-	if not is_instance_valid(helper) or not InputMap.has_action(&"jump"):
+	if not is_instance_valid(InputHelper) or not InputMap.has_action(&"jump"):
 		return
 
-	var primary_ev: InputEvent = null
-	if helper.has_method(&"get_primary_action_event"):
-		var raw_ev: Variant = helper.call(&"get_primary_action_event", &"jump")
-		if raw_ev is InputEvent:
-			primary_ev = raw_ev as InputEvent
+	var primary_ev: InputEvent = InputHelper.get_primary_action_event(&"jump")
 	if primary_ev == null:
 		var events: Array[InputEvent] = InputMap.action_get_events(&"jump")
 		if events.is_empty():
 			return
 		primary_ev = events[0]
 
-	var raw_icon: Variant = helper.call(&"get_event_icon", primary_ev)
-	var icon_tex: Texture2D = raw_icon if raw_icon is Texture2D else null
+	var icon_tex: Texture2D = InputHelper.get_event_icon(primary_ev)
 	vault_key_icon.texture = icon_tex
 	if is_instance_valid(icon_tex):
 		vault_key_icon.custom_minimum_size = prompt_size
@@ -389,20 +357,3 @@ func show_warning_message(message: String, duration: float = 2.0) -> void:
 	warning_tween.tween_property(warning_label, "modulate:a", 1.0, 0.1)
 	warning_tween.tween_interval(duration)
 	warning_tween.tween_property(warning_label, "modulate:a", 0.0, 0.5)
-
-
-## Shows the note reading interface populated with formatted note text.
-## [param note_text] Raw text string loaded from the note entity.
-func _on_note_opened(note_text: String) -> void:
-	print("NotificationHUD: _on_note_opened() received.")
-	if is_instance_valid(note_overlay_ui) and is_instance_valid(note_text_label):
-		var formatted_text: String = tr(note_text.replace("\\n", "\n"))
-		note_text_label.text = formatted_text
-		note_overlay_ui.show()
-
-
-## Hides the note reading canvas layer.
-func _on_note_closed() -> void:
-	print("NotificationHUD: _on_note_closed() received.")
-	if is_instance_valid(note_overlay_ui):
-		note_overlay_ui.hide()

@@ -179,6 +179,11 @@ func _on_interact_component_interacted(character: CharacterBody3D) -> void:
 	_pickup_rocket(character)
 
 
+## Returns the localized HUD interaction prompt for this signal rocket pickup.
+func get_interaction_prompt() -> String:
+	return tr("Grab Signal Rocket")
+
+
 ## Updates prompt labels and hardware icons when crosshair focuses pickup.
 func _on_interact_focused() -> void:
 	if _is_extinguished or _is_being_picked_up:
