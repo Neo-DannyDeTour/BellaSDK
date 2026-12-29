@@ -84,26 +84,51 @@ func _process(delta: float) -> void:
 			
 			RenderingServer.call_on_render_thread(ExecuteCompute.bindv([delta, false, Color.WHITE]))
 
+const CLOUDS_INC_PATH: String = "res://addons/SunshineClouds2/CloudsInc.comp"
+
+
+static func sync_clouds_inc_version(clouds_inc_path: String, major: int, minor: int) -> bool:
+	var read_file: FileAccess = FileAccess.open(clouds_inc_path, FileAccess.READ)
+	if read_file == null:
+		printerr("SunshineClouds2: Failed to open ", clouds_inc_path, " for reading.")
+		return false
+
+	var content: String = read_file.get_as_text()
+	read_file.close()
+
+	var major_regex: RegEx = RegEx.new()
+	major_regex.compile("(?m)^(#define\\s+GODOT_VERSION_MAJOR\\s+)\\d+")
+	var minor_regex: RegEx = RegEx.new()
+	minor_regex.compile("(?m)^(#define\\s+GODOT_VERSION_MINOR\\s+)\\d+")
+
+	var updated_content: String = major_regex.sub(content, "${1}%d" % major)
+	updated_content = minor_regex.sub(updated_content, "${1}%d" % minor)
+
+	if updated_content == content:
+		return false
+
+	var write_file: FileAccess = FileAccess.open(clouds_inc_path, FileAccess.WRITE)
+	if write_file == null:
+		printerr("SunshineClouds2: Failed to open ", clouds_inc_path, " for writing.")
+		return false
+
+	write_file.store_string(updated_content)
+	write_file.close()
+	return true
+
+
 func InitialSceneLoad() -> void:
 	var sceneRoot = await FindSceneNode()
 	SceneChanged(sceneRoot)
 	print("initial scene load")
 	
 	await get_tree().create_timer(0.5).timeout
-	var version_info = Engine.get_version_info()
+	var version_info: Dictionary = Engine.get_version_info()
+	var major: int = int(version_info.get("major", 4))
+	var minor: int = int(version_info.get("minor", 0))
 	
-	var file = FileAccess.open("res://addons/SunshineClouds2/CloudsInc.comp", FileAccess.READ_WRITE)
-	var content = file.get_as_text()
-	var major_index = content.find("GODOT_VERSION_MAJOR") + 20
-	var minor_index = content.find("GODOT_VERSION_MINOR") + 20
-	
-	if content[major_index] != str(version_info.major) || content[minor_index] != str(version_info.minor):
+	if sync_clouds_inc_version(CLOUDS_INC_PATH, major, minor):
 		print("Version conflict, updating and reimporting...")
-		content[major_index] = str(version_info.major)
-		content[minor_index] = str(version_info.minor)
-		file.store_string(content)
-		file.close()
-		
 		EditorInterface.get_resource_filesystem().reimport_files(["res://addons/SunshineClouds2/SunshineCloudsCompute.glsl", "res://addons/SunshineClouds2/SunshineCloudsPostCompute.glsl", "res://addons/SunshineClouds2/SunshineCloudsPostCompute.msaa.glsl", "res://addons/SunshineClouds2/SunshineCloudsPreCompute.glsl", "res://addons/SunshineClouds2/SunshineCloudsDisplay.glsl", "res://addons/SunshineClouds2/SunshineCloudsDisplay.msaa.glsl"])
 		await get_tree().create_timer(0.1).timeout
 		if driver != null && driver.clouds_resource != null:
@@ -113,7 +138,6 @@ func InitialSceneLoad() -> void:
 		print("Version updated, launching normally.")
 	else:
 		print("Version correct, launching normally.")
-		file.close()
 	
 
 func RefreshSceneNode() -> void:
@@ -122,13 +146,14 @@ func RefreshSceneNode() -> void:
 	SceneChanged(sceneRoot)
 
 func FindSceneNode() -> Node:
-	var editorInterface = EditorPlugin.new().get_editor_interface()
-	var sceneRoot = editorInterface.get_edited_scene_root()
+	var sceneRoot: Node = EditorInterface.get_edited_scene_root()
 	var iterationcount: int = 300 #30 seconds of checking.
 	while sceneRoot == null && iterationcount > 0:
+		if not is_inside_tree():
+			return null
 		await get_tree().create_timer(0.1).timeout
 		iterationcount -= 1
-		sceneRoot = editorInterface.get_edited_scene_root()
+		sceneRoot = EditorInterface.get_edited_scene_root()
 	
 	return sceneRoot
 
