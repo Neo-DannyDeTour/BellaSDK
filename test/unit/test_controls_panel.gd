@@ -628,3 +628,172 @@ func test_action_categories_and_reload_defaults() -> void:
 				has_joy_x = true
 	assert_true(has_key_r, "reload must have default KEY_R binding after reset.")
 	assert_true(has_joy_x, "reload must have default JOY_BUTTON_X binding after reset.")
+
+
+## Verifies single-bound exit conflicts block Replace on occupied slots while allowing Swap.
+func test_single_bound_exit_conflict_occupied_slot_blocks_replace_allows_swap() -> void:
+	InputMap.action_erase_events("exit")
+	InputMap.action_add_event("exit", _make_key(KEY_P))
+	InputMap.action_erase_events("interact")
+	InputMap.action_add_event("interact", _make_key(KEY_E))
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, "exit", InputMap.action_get_events("exit")
+	)
+
+	var interact_btn: Button = _find_slot_button("interact", 0)
+	assert_not_null(interact_btn)
+
+	# Trigger conflict with single-bound exit on occupied interact slot 0.
+	_panel._on_remap_button_toggled(true, interact_btn, "interact", 0)
+	_panel._finalize_gesture_remap(_make_key(KEY_P, "single_tap"))
+	assert_true(_panel.conflict_dialog.visible)
+	assert_false(
+		_panel.conflict_dialog.get_ok_button().disabled,
+		"Swap must stay enabled when the target slot is occupied."
+	)
+	assert_true(
+		_panel._conflict_replace_button.disabled,
+		"Replace must be disabled when it would leave exit with zero bindings."
+	)
+	assert_true(
+		_panel.conflict_dialog.dialog_text.contains("Replace is unavailable"),
+		"Conflict dialog body should explain why Replace is unavailable."
+	)
+
+	# Direct resolve_conflict_replace call must still cancel without unbinding exit.
+	_panel.conflict_dialog.hide()
+	_panel.resolve_conflict_replace(true)
+	assert_eq(InputMap.action_get_events("exit").size(), 1)
+	assert_eq((InputMap.action_get_events("exit")[0] as InputEventKey).physical_keycode, KEY_P)
+	assert_eq((InputMap.action_get_events("interact")[0] as InputEventKey).physical_keycode, KEY_E)
+	var saved_exit: Variant = GlobalSettings.get_setting(
+		SettingsSchema.SECTION_CONTROLS, "exit", null
+	)
+	assert_true(
+		saved_exit is Array and (saved_exit as Array).size() == 1,
+		"Blocked Replace must not persist an empty exit mapping."
+	)
+
+	# Swap on occupied slot succeeds and keeps exit bound with the previous target event.
+	_panel._on_remap_button_toggled(true, interact_btn, "interact", 0)
+	_panel._finalize_gesture_remap(_make_key(KEY_P, "single_tap"))
+	assert_true(_panel.conflict_dialog.visible)
+	_panel.conflict_dialog.hide()
+	_panel.conflict_dialog.confirmed.emit()
+	assert_eq((InputMap.action_get_events("interact")[0] as InputEventKey).physical_keycode, KEY_P)
+	assert_eq(InputMap.action_get_events("exit").size(), 1)
+	assert_eq((InputMap.action_get_events("exit")[0] as InputEventKey).physical_keycode, KEY_E)
+
+
+## Verifies single-bound exit conflicts on empty slots disable Swap and Replace, focus Cancel,
+## and block direct resolution calls without saving an empty exit mapping.
+func test_single_bound_exit_empty_slot_blocks_swap_replace_and_focuses_cancel() -> void:
+	InputMap.action_erase_events("exit")
+	InputMap.action_add_event("exit", _make_key(KEY_P))
+	InputMap.action_erase_events("interact")
+	InputMap.action_add_event("interact", _make_key(KEY_E))
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_CONTROLS, "exit", InputMap.action_get_events("exit")
+	)
+
+	var interact_slot_1: Button = _find_slot_button("interact", 1)
+	assert_not_null(interact_slot_1)
+
+	# Trigger conflict with single-bound exit on empty secondary slot 1.
+	_panel._on_remap_button_toggled(true, interact_slot_1, "interact", 1)
+	_panel._finalize_gesture_remap(_make_key(KEY_P, "single_tap"))
+	assert_true(_panel.conflict_dialog.visible)
+	assert_true(
+		_panel.conflict_dialog.get_ok_button().disabled,
+		"Swap must be disabled when swapping with an empty slot would unbind exit."
+	)
+	assert_true(
+		_panel._conflict_replace_button.disabled,
+		"Replace must be disabled when it would unbind exit."
+	)
+	assert_true(
+		_panel.conflict_dialog.get_cancel_button().has_focus(),
+		"Cancel button must receive focus when Swap is disabled."
+	)
+	assert_true(
+		_panel.conflict_dialog.dialog_text.contains("Swap and Replace are unavailable"),
+		"Conflict dialog body should explain why Swap and Replace are unavailable."
+	)
+
+	# Direct resolve_conflict_swap call must cancel without stripping exit.
+	_panel.conflict_dialog.hide()
+	_panel.resolve_conflict_swap(true)
+	assert_eq(InputMap.action_get_events("exit").size(), 1)
+	assert_eq((InputMap.action_get_events("exit")[0] as InputEventKey).physical_keycode, KEY_P)
+	assert_eq(InputMap.action_get_events("interact").size(), 1)
+	var saved_exit: Variant = GlobalSettings.get_setting(
+		SettingsSchema.SECTION_CONTROLS, "exit", null
+	)
+	assert_true(
+		saved_exit is Array and (saved_exit as Array).size() == 1,
+		"Blocked empty-slot Swap must not persist an empty exit mapping."
+	)
+
+	# Direct resolve_conflict_replace on empty slot must also cancel without stripping exit.
+	_panel._on_remap_button_toggled(true, interact_slot_1, "interact", 1)
+	_panel._finalize_gesture_remap(_make_key(KEY_P, "single_tap"))
+	_panel.conflict_dialog.hide()
+	_panel.resolve_conflict_replace(true)
+	assert_eq(InputMap.action_get_events("exit").size(), 1)
+	assert_eq((InputMap.action_get_events("exit")[0] as InputEventKey).physical_keycode, KEY_P)
+	assert_eq(InputMap.action_get_events("interact").size(), 1)
+
+
+## Verifies two-bound exit conflicts allow both Swap and Replace, and dialog buttons re-enable
+## when ConflictDialog is reused for normal conflicts after a blocked conflict.
+func test_two_bound_exit_conflict_and_conflict_dialog_button_reenabling() -> void:
+	# First trigger a blocked conflict to disable both Swap and Replace on ConflictDialog.
+	InputMap.action_erase_events("exit")
+	InputMap.action_add_event("exit", _make_key(KEY_P))
+	InputMap.action_erase_events("interact")
+	InputMap.action_add_event("interact", _make_key(KEY_E))
+	var interact_slot_1: Button = _find_slot_button("interact", 1)
+	_panel._on_remap_button_toggled(true, interact_slot_1, "interact", 1)
+	_panel._finalize_gesture_remap(_make_key(KEY_P, "single_tap"))
+	assert_true(_panel.conflict_dialog.get_ok_button().disabled)
+	assert_true(_panel._conflict_replace_button.disabled)
+	_panel.conflict_dialog.hide()
+	_panel.conflict_dialog.canceled.emit()
+
+	# Now give exit 2 bindings -> both Swap and Replace must be re-enabled and allowed.
+	InputMap.action_add_event("exit", _make_joy_button(JOY_BUTTON_START, false))
+	_panel._on_remap_button_toggled(true, interact_slot_1, "interact", 1)
+	_panel._finalize_gesture_remap(_make_key(KEY_P, "single_tap"))
+	assert_true(_panel.conflict_dialog.visible)
+	assert_false(
+		_panel.conflict_dialog.get_ok_button().disabled,
+		"Swap must be re-enabled when exit has 2 bindings."
+	)
+	assert_false(
+		_panel._conflict_replace_button.disabled,
+		"Replace must be re-enabled when exit has 2 bindings."
+	)
+
+	# Replace succeeds and leaves exit with its remaining binding (JOY_BUTTON_START).
+	_panel.conflict_dialog.custom_action.emit(&"replace")
+	assert_false(_panel.conflict_dialog.visible)
+	assert_eq(InputMap.action_get_events("exit").size(), 1)
+	assert_true(InputMap.action_get_events("exit")[0] is InputEventJoypadButton)
+	assert_eq(InputMap.action_get_events("interact").size(), 2)
+	assert_eq((InputMap.action_get_events("interact")[1] as InputEventKey).physical_keycode, KEY_P)
+
+
+## Verifies ResetConfirmDialog focuses Cancel rather than Reset when opened.
+func test_reset_dialog_focuses_cancel_button() -> void:
+	_panel.request_reset_to_defaults()
+	assert_true(_panel.reset_confirm_dialog.visible)
+	assert_true(
+		_panel.reset_confirm_dialog.get_cancel_button().has_focus(),
+		"ResetConfirmDialog must focus Cancel by default to prevent accidental resets."
+	)
+	assert_false(
+		_panel.reset_confirm_dialog.get_ok_button().has_focus(),
+		"ResetConfirmDialog must not focus Reset (OK) by default."
+	)
+	_panel.reset_confirm_dialog.hide()
+	_panel.reset_confirm_dialog.canceled.emit()

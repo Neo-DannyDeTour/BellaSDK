@@ -559,6 +559,10 @@ func request_reset_to_defaults() -> void:
 	_pre_reset_focus_owner = vp.gui_get_focus_owner() if vp != null else null
 	var dlg: ConfirmationDialog = _ensure_reset_confirm_dialog()
 	dlg.popup_centered()
+	var cancel_btn: Button = dlg.get_cancel_button()
+	if is_instance_valid(cancel_btn) and cancel_btn.is_visible_in_tree():
+		cancel_btn.grab_focus()
+		return
 	var ok_btn: Button = dlg.get_ok_button()
 	if is_instance_valid(ok_btn) and ok_btn.is_visible_in_tree():
 		ok_btn.grab_focus()
@@ -1479,6 +1483,22 @@ func _finalize_gesture_remap(new_event: InputEvent) -> void:
 		GestureInputManager.rebuild_binding_cache()
 
 
+## Returns true when replacing [param source_action] would leave a required action unbound.
+func _would_conflict_replace_unbind_required(source_action: String) -> bool:
+	return _should_disable_clear_button(source_action)
+
+
+## Returns true when swapping [param target_action] slot [param target_slot] with
+## [param source_action] would leave a required action unbound.
+func _would_conflict_swap_unbind_required(
+	target_action: String, target_slot: int, source_action: String
+) -> bool:
+	return (
+		_get_slot_event(target_action, target_slot) == null
+		and _should_disable_clear_button(source_action)
+	)
+
+
 ## Opens [member conflict_dialog] with Swap, Replace, and Cancel options for a detected conflict.
 func _open_conflict_dialog(
 	target_action: String,
@@ -1496,10 +1516,28 @@ func _open_conflict_dialog(
 	_pending_conflict_button = active_btn
 
 	var dlg: ConfirmationDialog = _ensure_conflict_dialog()
+	var ok_btn: Button = dlg.get_ok_button()
+	var cancel_btn: Button = dlg.get_cancel_button()
+	if is_instance_valid(ok_btn):
+		ok_btn.disabled = false
+	if is_instance_valid(_conflict_replace_button):
+		_conflict_replace_button.disabled = false
+
+	var replace_blocked: bool = _would_conflict_replace_unbind_required(source_action)
+	var swap_blocked: bool = _would_conflict_swap_unbind_required(
+		target_action, target_slot, source_action
+	)
+	if is_instance_valid(_conflict_replace_button) and replace_blocked:
+		_conflict_replace_button.disabled = true
+	if is_instance_valid(ok_btn) and swap_blocked:
+		ok_btn.disabled = true
+
 	_refresh_conflict_dialog_body(dlg)
 	dlg.popup_centered()
-	var ok_btn: Button = dlg.get_ok_button()
-	if is_instance_valid(ok_btn) and ok_btn.is_visible_in_tree():
+	if swap_blocked:
+		if is_instance_valid(cancel_btn) and cancel_btn.is_visible_in_tree():
+			cancel_btn.grab_focus()
+	elif is_instance_valid(ok_btn) and ok_btn.is_visible_in_tree():
 		ok_btn.grab_focus()
 
 
@@ -1509,11 +1547,26 @@ func _refresh_conflict_dialog_body(dlg: ConfirmationDialog) -> void:
 		return
 	var input_label: String = _format_event_display_name(_pending_conflict_event)
 	var conflict_label: String = _format_action_display_name(_pending_conflict_source_action)
-	SettingsControlHelpers.set_localized_modal_body(
-		dlg,
-		"%s is already bound to %s. Swap bindings, replace it, or cancel?",
-		[input_label, conflict_label]
+	var replace_blocked: bool = _would_conflict_replace_unbind_required(
+		_pending_conflict_source_action
 	)
+	var swap_blocked: bool = _would_conflict_swap_unbind_required(
+		_pending_conflict_target_action,
+		_pending_conflict_target_slot,
+		_pending_conflict_source_action
+	)
+	var body_key: String = "%s is already bound to %s. Swap bindings, replace it, or cancel?"
+	if swap_blocked:
+		body_key = (
+			"%s is already bound to %s, which must keep at least one binding. "
+			+ "Swap and Replace are unavailable for an empty slot."
+		)
+	elif replace_blocked:
+		body_key = (
+			"%s is already bound to %s, which must keep at least one binding. "
+			+ "Replace is unavailable; swap bindings or cancel?"
+		)
+	SettingsControlHelpers.set_localized_modal_body(dlg, body_key, [input_label, conflict_label])
 
 
 ## Handles [signal ConfirmationDialog.confirmed] on [member conflict_dialog] (Swap).
@@ -1569,6 +1622,9 @@ func resolve_conflict_swap(restore_focus: bool = true) -> void:
 	var source_slot: int = _pending_conflict_source_slot
 
 	var previous_target_event: InputEvent = _get_slot_event(target_action, target_slot)
+	if previous_target_event == null and _should_disable_clear_button(source_action):
+		resolve_conflict_cancel(restore_focus)
+		return
 	_assign_event_to_action_slot(target_action, target_slot, new_event)
 	if previous_target_event != null:
 		_assign_event_to_action_slot(source_action, source_slot, previous_target_event)
@@ -1594,6 +1650,9 @@ func resolve_conflict_replace(restore_focus: bool = true) -> void:
 	var new_event: InputEvent = _pending_conflict_event
 	var source_action: String = _pending_conflict_source_action
 	var source_slot: int = _pending_conflict_source_slot
+	if _should_disable_clear_button(source_action):
+		resolve_conflict_cancel(restore_focus)
+		return
 
 	_remove_event_from_action_slot(source_action, source_slot)
 	_assign_event_to_action_slot(target_action, target_slot, new_event)
