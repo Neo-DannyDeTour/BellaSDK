@@ -6,11 +6,16 @@ static var button_res: PackedScene = preload(
 	"res://addons/renderdoc_launcher/res/renderdoc_button.tscn"
 )
 
+## Read-only template file bundled with the plugin.
+const DEFAULT_SETTINGS_TEMPLATE_PATH: String = (
+	"res://addons/renderdoc_launcher/res/default_settings.cap"
+)
+
 ## The file path where the RenderDoc executable location is saved as a custom resource.
-static var path_tres: String = "res://addons/renderdoc_launcher/res/renderdoc_path.tres"
+static var path_tres: String = "user://renderdoc_launcher/renderdoc_path.tres"
 
 ## The file path where the dynamic capture settings for RenderDoc are stored.
-static var renderdoc_settings_path: String = "res://addons/renderdoc_launcher/res/settings.cap"
+static var renderdoc_settings_path: String = "user://renderdoc_launcher/settings.cap"
 
 ## An unused thread variable, potentially intended for asynchronous background launching.
 var thread: Thread
@@ -145,6 +150,10 @@ func save_path(path: String) -> void:
 			printerr("RenderDoc can only be launched from a desktop platform!")
 			return
 
+	var dir_err: Error = ensure_user_data_dir()
+	if dir_err != OK:
+		return
+
 	var error: Error = ResourceSaver.save(renderdoc_path, path_tres)
 	if error != OK:
 		printerr("Error saving RenderDoc path in renderdoc_path.tres!")
@@ -167,34 +176,51 @@ func get_renderdoc_path() -> String:
 			return ""
 
 
-func create_renderdoc_path_tres() -> Error:
+static func ensure_dir_for_file(file_path: String) -> Error:
+	var target_dir: String = file_path.get_base_dir()
+	var err: Error = DirAccess.make_dir_recursive_absolute(target_dir)
+	if err != OK:
+		printerr("Failed to create RenderDoc launcher data directory: ", target_dir)
+	return err
+
+
+static func load_or_create_renderdoc_path(target_path: String) -> RenderDocPath:
+	if ensure_dir_for_file(target_path) != OK:
+		return null
+
 	# Safely check if the file exists without locking the file handle
-	if not FileAccess.file_exists(path_tres):
-		renderdoc_path = RenderDocPath.new()
-		var error: Error = ResourceSaver.save(renderdoc_path, path_tres)
-		if error == OK:
-			print("Created renderdoc_path.tres.")
-		return error
-	else:
-		renderdoc_path = ResourceLoader.load(path_tres) as RenderDocPath
-		return OK if renderdoc_path != null else ERR_FILE_CANT_OPEN
+	if not FileAccess.file_exists(target_path):
+		var new_path: RenderDocPath = RenderDocPath.new()
+		var error: Error = ResourceSaver.save(new_path, target_path)
+		if error != OK:
+			return null
+		print("Created renderdoc_path.tres.")
+		return new_path
+
+	return ResourceLoader.load(target_path) as RenderDocPath
 
 
-func create_renderdoc_settings() -> Error:
-	if not FileAccess.file_exists(renderdoc_settings_path):
-		var default_path: String = "res://addons/renderdoc_launcher/res/default_settings.cap"
+static func ensure_renderdoc_settings_file(
+	target_path: String, template_path: String = DEFAULT_SETTINGS_TEMPLATE_PATH
+) -> Error:
+	var dir_err: Error = ensure_dir_for_file(target_path)
+	if dir_err != OK:
+		return dir_err
 
-		if not FileAccess.file_exists(default_path):
+	if not FileAccess.file_exists(target_path):
+		if not FileAccess.file_exists(template_path):
 			printerr("Default Renderdoc settings not found!")
 			return ERR_FILE_NOT_FOUND
 
-		var default_settings_file: FileAccess = FileAccess.open(default_path, FileAccess.READ)
+		var default_settings_file: FileAccess = FileAccess.open(template_path, FileAccess.READ)
+		if not default_settings_file:
+			printerr("Failed to open default RenderDoc settings template!")
+			return ERR_FILE_CANT_OPEN
+
 		var content: String = default_settings_file.get_as_text()
 		default_settings_file.close()
 
-		var renderdoc_settings_file: FileAccess = FileAccess.open(
-			renderdoc_settings_path, FileAccess.WRITE
-		)
+		var renderdoc_settings_file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
 		if not renderdoc_settings_file:
 			return ERR_FILE_CANT_WRITE
 
@@ -202,3 +228,19 @@ func create_renderdoc_settings() -> Error:
 		renderdoc_settings_file.close()
 
 	return OK
+
+
+func ensure_user_data_dir() -> Error:
+	var err: Error = ensure_dir_for_file(path_tres)
+	if err != OK:
+		return err
+	return ensure_dir_for_file(renderdoc_settings_path)
+
+
+func create_renderdoc_path_tres() -> Error:
+	renderdoc_path = load_or_create_renderdoc_path(path_tres)
+	return OK if renderdoc_path != null else ERR_FILE_CANT_OPEN
+
+
+func create_renderdoc_settings() -> Error:
+	return ensure_renderdoc_settings_file(renderdoc_settings_path)

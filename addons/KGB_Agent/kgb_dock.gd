@@ -27,8 +27,23 @@ var ai_output: RichTextLabel
 ## The node responsible for handling the asynchronous HTTP POST requests to the API.
 var http_request: HTTPRequest
 
-## The cached API key loaded from the local configuration file.
+## Environment variable checked first for the Gemini API key.
+const ENV_API_KEY_NAME: String = "GEMINI_API_KEY"
+
+## Local user-scoped config path checked second for the Gemini API key.
+const USER_KEY_CFG_PATH: String = "user://kgb_agent/gemini_key.cfg"
+
+## Legacy project-local fallback config path checked last.
+const LEGACY_KEY_CFG_PATH: String = "res://addons/gemini_copilot/gemini_key.cfg"
+
+## The cached API key loaded from the environment or local configuration file.
 var api_key: String = ""
+
+## Configurable user config path (defaults to USER_KEY_CFG_PATH; overridable in tests).
+var user_key_cfg_path: String = USER_KEY_CFG_PATH
+
+## Configurable legacy config path (defaults to LEGACY_KEY_CFG_PATH; overridable in tests).
+var legacy_key_cfg_path: String = LEGACY_KEY_CFG_PATH
 
 # --- The 55 Gameplay Atoms ---
 
@@ -136,32 +151,75 @@ func _ready() -> void:
 	_build_ui()
 
 
+func _parse_api_key_content(content: String) -> String:
+	# SMART LOADER: Finds the key whether it's raw text, key="value", or key: value
+	if '="' in content:
+		return content.split('="')[1].split('"')[0].strip_edges()
+	if ":" in content:
+		return content.split(":")[1].split("\n")[0].strip_edges()
+	return content.strip_edges()
+
+
+func _load_key_from_file(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return ""
+
+	var content: String = file.get_as_text()
+	file.close()
+	return _parse_api_key_content(content)
+
+
+func _get_missing_key_instructions() -> String:
+	var user_cfg_global: String = ProjectSettings.globalize_path(user_key_cfg_path)
+	return (
+		"[color=yellow]Gemini API key not configured.[/color]\n"
+		+ "To use Ask Gemini, configure your key using either option:\n"
+		+ "1. Set the [b]%s[/b] environment variable before launching Godot.\n"
+		% ENV_API_KEY_NAME
+		+ "2. Save your key in [b]%s[/b] (%s).\n" % [user_key_cfg_path, user_cfg_global]
+		+ '   Example: [code]api_key="YOUR_GEMINI_API_KEY"[/code]'
+	)
+
+
 func _load_api_key() -> void:
-	var path: String = "res://addons/gemini_copilot/gemini_key.cfg"
-	print_rich("[color=yellow]KGB Agent: Attempting to load key from [/color]", path)
+	api_key = ""
 
-	if FileAccess.file_exists(path):
-		var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-		var content: String = file.get_as_text()
-
-		# SMART LOADER: Finds the key whether it's raw text or key="value"
-		if '="' in content:
-			api_key = content.split('="')[1].replace('"', "").strip_edges()
-		elif ":" in content:
-			api_key = content.split(":")[1].strip_edges()
-		else:
-			api_key = content.strip_edges()
-
-		if api_key.length() > 5:
+	var env_key: String = OS.get_environment(ENV_API_KEY_NAME).strip_edges()
+	if not env_key.is_empty():
+		if env_key.length() > 5:
+			api_key = env_key
 			print_rich(
-				"[color=green]KGB Agent: Key Loaded Successfully! (Starts with: [/color]",
+				"[color=green]KGB Agent: Key loaded from %s! (Starts with: [/color]"
+				% ENV_API_KEY_NAME,
 				api_key.left(5),
 				")"
 			)
-		else:
-			print_rich("[color=red]KGB Agent: Key found but seems too short![/color]")
-	else:
-		print_rich("[color=red]KGB Agent: CANNOT FIND CFG FILE![/color]")
+			return
+		print_rich("[color=red]KGB Agent: %s seems too short![/color]" % ENV_API_KEY_NAME)
+
+	var candidate_paths: Array[String] = [user_key_cfg_path, legacy_key_cfg_path]
+	for path: String in candidate_paths:
+		var loaded_key: String = _load_key_from_file(path)
+		if loaded_key.is_empty():
+			continue
+		if loaded_key.length() > 5:
+			api_key = loaded_key
+			print_rich(
+				"[color=green]KGB Agent: Key loaded from %s! (Starts with: [/color]" % path,
+				api_key.left(5),
+				")"
+			)
+			return
+		print_rich("[color=red]KGB Agent: Key in %s seems too short![/color]" % path)
+
+	print_rich(
+		"[color=yellow]KGB Agent: No Gemini API key configured. Set %s or create %s.[/color]"
+		% [ENV_API_KEY_NAME, user_key_cfg_path]
+	)
 
 
 func _on_generate_pressed() -> void:
@@ -195,7 +253,9 @@ func _on_generate_pressed() -> void:
 
 func _on_ask_ai_pressed() -> void:
 	if api_key.is_empty():
-		ai_output.text = "Error: Key empty. Check Output console."
+		_load_api_key()
+	if api_key.is_empty():
+		ai_output.text = _get_missing_key_instructions()
 		return
 
 	ai_output.text = "Thinking with Gemini 3.1 Pro..."
@@ -343,5 +403,7 @@ func _build_ui() -> void:
 	ai_output.selection_enabled = true
 	ai_output.context_menu_enabled = true
 	ai_output.bbcode_enabled = true
+	if api_key.is_empty():
+		ai_output.text = _get_missing_key_instructions()
 
 	vbox.add_child(ai_output)
