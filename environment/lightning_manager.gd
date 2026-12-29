@@ -110,6 +110,7 @@ var _mesh_arrays: Array = []
 var _point_buffer: PackedVector3Array = PackedVector3Array()
 var _verts_per_receiver: int = 0
 var _surface_rebuild_count: int = 0
+var _has_steady_geometry: bool = false
 
 
 ## Prepares mesh hierarchy, allocates static buffers, and sets initial state.
@@ -144,14 +145,26 @@ func _ready() -> void:
 			)
 		)
 		Utilities.safe_connect(_vis_gate.active_state_changed, _on_visibility_active_changed)
+		if is_instance_valid(Events):
+			Utilities.safe_connect(
+				Events.photosensitivity_mode_toggled, _on_photosensitivity_mode_toggled
+			)
 
 	if strike_enabled:
 		strike()
 
 
+## Disconnects global visual safety event listeners when leaving the scene tree.
+func _exit_tree() -> void:
+	if Engine.is_editor_hint() or not is_instance_valid(Events):
+		return
+	if Events.photosensitivity_mode_toggled.is_connected(_on_photosensitivity_mode_toggled):
+		Events.photosensitivity_mode_toggled.disconnect(_on_photosensitivity_mode_toggled)
+
+
 ## Ticks flicker timer and refreshes geometry at [member flicker_rate] intervals.
 func _process(delta: float) -> void:
-	if not is_striking:
+	if not is_striking or not _is_strobe_allowed():
 		return
 
 	_flicker_timer += delta * speed
@@ -167,6 +180,8 @@ func strike() -> void:
 	_flicker_timer = flicker_rate
 	if is_instance_valid(_mesh_instance):
 		_mesh_instance.visible = true
+	if not _is_strobe_allowed():
+		_update_lightning_vertices()
 	_sync_process_state()
 	strike_started.emit()
 
@@ -175,6 +190,7 @@ func strike() -> void:
 func stop_strike() -> void:
 	print("LightningManager: stop_strike() called. Stopping discharge.")
 	is_striking = false
+	_has_steady_geometry = false
 	set_process(false)
 	if is_instance_valid(_mesh_instance):
 		_mesh_instance.visible = false
@@ -187,9 +203,27 @@ func _on_visibility_active_changed(active: bool) -> void:
 	_sync_process_state()
 
 
+func _on_photosensitivity_mode_toggled(enabled: bool) -> void:
+	if enabled:
+		if is_striking and not _has_steady_geometry:
+			_update_lightning_vertices()
+	elif is_striking:
+		_flicker_timer = flicker_rate
+	_sync_process_state()
+
+
+func _is_strobe_allowed() -> bool:
+	if Engine.is_editor_hint():
+		return true
+	if is_instance_valid(VisualSafetyManager):
+		return VisualSafetyManager.is_strobe_allowed()
+	return true
+
+
 func _sync_process_state() -> void:
 	var should_process: bool = (
 		is_striking
+		and _is_strobe_allowed()
 		and (Engine.is_editor_hint() or (is_instance_valid(_vis_gate) and _vis_gate.is_active))
 	)
 	set_process(should_process)
@@ -248,6 +282,7 @@ func _update_bounds() -> void:
 
 ## Pre-allocates vertex, UV, and index arrays and creates one persistent dynamic surface.
 func _rebuild_static_buffers() -> void:
+	_has_steady_geometry = false
 	var receiver_count: int = receiver_markers.size()
 	if receiver_count == 0:
 		_verts_per_receiver = 0
@@ -422,6 +457,7 @@ func _update_lightning_vertices() -> void:
 	RenderingServer.mesh_surface_update_vertex_region(
 		_array_mesh.get_rid(), 0, 0, _vertices.to_byte_array()
 	)
+	_has_steady_geometry = true
 
 
 func _collapse_vertex_range(start_idx: int, count: int) -> void:

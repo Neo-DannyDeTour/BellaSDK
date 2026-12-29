@@ -21,13 +21,22 @@ const PARAM_JITTER: StringName = &"jitter_strength"
 ## Shader uniform identifier for white boost flash during peak pulse.
 const PARAM_FLASH_BOOST: StringName = &"flash_boost"
 
+## Default UV jitter strength restored when both visual safety modes are off.
+const DEFAULT_JITTER_STRENGTH: float = 0.005
+
+var _default_jitter_strength: float = DEFAULT_JITTER_STRENGTH
+
 
 ## Validates shader material assignment, connects [Events], and disables idle processing.
 func _ready() -> void:
 	_init_overlay(CONTRAST_SHADER, true, "HarshContrastEffect")
+	var raw_jitter: Variant = _shader_mat.get_shader_parameter(PARAM_JITTER)
+	if raw_jitter is float or raw_jitter is int:
+		_default_jitter_strength = float(raw_jitter)
 	_shader_mat.set_shader_parameter(PARAM_THRESHOLD, 0.45)
 	_shader_mat.set_shader_parameter(PARAM_SOFTNESS, 0.04)
 	_shader_mat.set_shader_parameter(PARAM_FLASH_BOOST, 0.0)
+	_sync_jitter_parameter()
 	_connect_signals()
 
 
@@ -57,6 +66,7 @@ func trigger_contrast_pulse(
 		return
 
 	_shader_mat.set_shader_parameter(PARAM_THRESHOLD, safe_threshold)
+	_sync_jitter_parameter()
 	if safe_flash <= 0.001:
 		_set_flash_boost(0.0)
 	visible = true
@@ -100,6 +110,7 @@ func set_sustained_intensity(
 	_shader_mat.set_shader_parameter(PARAM_THRESHOLD, clampf(custom_threshold, 0.0, 1.0))
 	_shader_mat.set_shader_parameter(PARAM_SOFTNESS, clampf(custom_softness, 0.001, 0.5))
 	_shader_mat.set_shader_parameter(PARAM_FLASH_BOOST, 0.0)
+	_sync_jitter_parameter()
 	_set_intensity(clamped)
 	visible = clamped > 0.001
 
@@ -108,6 +119,8 @@ func set_sustained_intensity(
 func _connect_signals() -> void:
 	_connect_event(&"harsh_contrast_pulse_requested", _on_pulse_requested)
 	_connect_event(&"harsh_contrast_intensity_requested", _on_intensity_requested)
+	_connect_event(&"photosensitivity_mode_toggled", _on_visual_safety_toggled)
+	_connect_event(&"reduce_motion_toggled", _on_visual_safety_toggled)
 
 
 ## Handles [signal Events.harsh_contrast_pulse_requested].
@@ -131,6 +144,19 @@ func _on_intensity_requested(
 func _set_flash_boost(value: float) -> void:
 	if is_instance_valid(_shader_mat):
 		_shader_mat.set_shader_parameter(PARAM_FLASH_BOOST, value)
+
+
+## Syncs [constant PARAM_JITTER] to 0.0 when photosensitivity or reduce-motion is active.
+func _sync_jitter_parameter() -> void:
+	if not is_instance_valid(_shader_mat):
+		return
+	var safe_jitter: float = _default_jitter_strength if _is_jitter_allowed() else 0.0
+	_shader_mat.set_shader_parameter(PARAM_JITTER, safe_jitter)
+
+
+## Updates shader jitter immediately when visual safety settings toggle live.
+func _on_visual_safety_toggled(_enabled: bool) -> void:
+	_sync_jitter_parameter()
 
 
 ## Disables node visibility when pulse finishes to eliminate screen-copy overhead.

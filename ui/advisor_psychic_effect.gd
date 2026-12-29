@@ -12,14 +12,26 @@ const ADVISOR_SHADER: Shader = preload("res://vfx/advisor_psychic.gdshader")
 ## Shader uniform identifier for radial zoom blur focal UV coordinates.
 const PARAM_CENTER_UV: StringName = &"center_uv"
 
+## Shader uniform identifier for high-frequency psychic tremor UV jitter.
+const PARAM_JITTER_AMOUNT: StringName = &"jitter_amount"
+
 ## Default screen-center UV coordinate for radial blur origin.
 const DEFAULT_CENTER: Vector2 = Vector2(0.5, 0.5)
+
+## Default UV jitter amount restored when both visual safety modes are off.
+const DEFAULT_JITTER_AMOUNT: float = 0.008
+
+var _default_jitter_amount: float = DEFAULT_JITTER_AMOUNT
 
 
 ## Validates shader material assignment, connects [Events], and disables idle processing.
 func _ready() -> void:
 	_init_overlay(ADVISOR_SHADER, true, "AdvisorPsychicEffect")
+	var raw_jitter: Variant = _shader_mat.get_shader_parameter(PARAM_JITTER_AMOUNT)
+	if raw_jitter is float or raw_jitter is int:
+		_default_jitter_amount = float(raw_jitter)
 	_shader_mat.set_shader_parameter(PARAM_CENTER_UV, DEFAULT_CENTER)
+	_sync_jitter_parameter()
 	_connect_signals()
 
 
@@ -34,6 +46,7 @@ func trigger_psychic_pulse(duration: float = 1.2, peak: float = 1.0) -> void:
 	_ensure_shader_material(ADVISOR_SHADER)
 	if not is_instance_valid(_shader_mat):
 		return
+	_sync_jitter_parameter()
 
 	visible = true
 	if not is_instance_valid(_reset_tween()):
@@ -71,6 +84,7 @@ func set_sustained_intensity(intensity: float) -> void:
 	if not is_instance_valid(_shader_mat):
 		return
 	_kill_tween()
+	_sync_jitter_parameter()
 	var clamped: float = _scale_intensity(intensity)
 	print("AdvisorPsychicEffect: sustained intensity set -> ", clamped)
 	if clamped <= 0.001:
@@ -94,6 +108,7 @@ func set_intensity_from_distance(
 		return
 
 	_kill_tween()
+	_sync_jitter_parameter()
 
 	var weight: float = 1.0 - (dist_sq / max_radius_sq)
 	visible = true
@@ -127,6 +142,8 @@ func _connect_signals() -> void:
 	_connect_event(&"advisor_psychic_pulse_requested", _on_pulse_requested)
 	_connect_event(&"advisor_psychic_pulse_from_requested", _on_pulse_from_requested)
 	_connect_event(&"advisor_psychic_intensity_requested", set_sustained_intensity)
+	_connect_event(&"photosensitivity_mode_toggled", _on_visual_safety_toggled)
+	_connect_event(&"reduce_motion_toggled", _on_visual_safety_toggled)
 
 
 ## Handles [signal Events.advisor_psychic_pulse_requested] with UV center, duration, and peak.
@@ -156,3 +173,16 @@ func _on_effect_finished() -> void:
 	pulse_finished.emit()
 	if is_instance_valid(Events):
 		Events.advisor_psychic_pulse_finished.emit()
+
+
+## Syncs [constant PARAM_JITTER_AMOUNT] to 0.0 when photosensitivity or reduce-motion is active.
+func _sync_jitter_parameter() -> void:
+	if not is_instance_valid(_shader_mat):
+		return
+	var safe_jitter: float = _default_jitter_amount if _is_jitter_allowed() else 0.0
+	_shader_mat.set_shader_parameter(PARAM_JITTER_AMOUNT, safe_jitter)
+
+
+## Updates shader jitter immediately when visual safety settings toggle live.
+func _on_visual_safety_toggled(_enabled: bool) -> void:
+	_sync_jitter_parameter()

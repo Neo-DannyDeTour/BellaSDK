@@ -41,12 +41,14 @@ const PRESSURIZED_FIRE_JET_SCRIPT: GDScript = preload(
 	"res://vfx/pressurized_fire_jet/pressurized_fire_jet.gd"
 )
 const RIBBON_WALL_SCRIPT: GDScript = preload("res://environment/ribbon_wall.gd")
+const LIGHTNING_MANAGER_SCRIPT: GDScript = preload("res://environment/lightning_manager.gd")
 
 ## Required high-frequency shaders verified to load cleanly and declare the global safety uniform.
 const GUARDED_SAFETY_SHADER_PATHS: Array[String] = [
 	"res://vfx/unlit_outline_material.gdshader",
 	"res://environment/lightning_orb.gdshader",
 	"res://environment/lightning_orb_arc.gdshader",
+	"res://environment/electrified_floor.gdshader",
 	"res://vfx/imp/imp_lightning_line.gdshader",
 	"res://vfx/imp/imp_lightning_circle.gdshader",
 	"res://vfx/chapter_text_neon.gdshader",
@@ -59,6 +61,18 @@ const GUARDED_SAFETY_SHADER_PATHS: Array[String] = [
 	"res://interactables/indicator_led.gdshader",
 	"res://ui/electricityvignette.gdshader",
 	"res://ui/anime_speed_lines.gdshader",
+	"res://vfx/pulsing_border.gdshader",
+	"res://vfx/harsh_contrast_transition.gdshader",
+	"res://vfx/advisor_psychic.gdshader",
+	"res://vfx/mandelbrot.gdshader",
+]
+
+## Shaders required to guard against both photosensitivity and reduce-motion global uniforms.
+const DUAL_FLAG_SAFETY_SHADER_PATHS: Array[String] = [
+	"res://vfx/pulsing_border.gdshader",
+	"res://vfx/harsh_contrast_transition.gdshader",
+	"res://vfx/advisor_psychic.gdshader",
+	"res://vfx/mandelbrot.gdshader",
 ]
 
 ## Explicitly reviewed shaders matching TIME/oscillation patterns that are either benign
@@ -74,7 +88,6 @@ const EXEMPT_SAFE_MOTION_SHADERS: Dictionary[String, String] = {
 	"4s cycle driven by ArgonCitadelCore instance uniform",
 	"res://environment/argon_citadel_core/argon_citadel_outer_shell.gdshader":
 	"slow harmonic vertex wobble on reactor shell",
-	"res://environment/electrified_floor.gdshader": "localized world floor arc surface texture",
 	"res://environment/flag_waving.gdshader": "low-frequency ambient cloth wave",
 	"res://environment/grain.gdshader": "subtle film grain post-process overlay",
 	"res://interactables/energy_bar.gdshader": "small diegetic meter empty pulse",
@@ -90,8 +103,6 @@ const EXEMPT_SAFE_MOTION_SHADERS: Dictionary[String, String] = {
 	"res://vfx/80sfantasy.gdshader": "optional stylized film grain screen filter",
 	"res://vfx/90anime.gdshader": "optional stylized film grain screen filter",
 	"res://vfx/OuterLiquidShell.gdshader": "slow liquid vertex deformation",
-	"res://vfx/advisor_psychic.gdshader":
-	"intensity scaled by AdvisorPsychicEffect via VisualSafetyManager",
 	"res://vfx/argon_lightning_strike.gdshader":
 	"controlled by ArgonLightningController with VisualSafetyManager",
 	"res://vfx/aurora_borealis.gdshader": "slow ambient sky aurora ribbons",
@@ -103,14 +114,11 @@ const EXEMPT_SAFE_MOTION_SHADERS: Dictionary[String, String] = {
 	"res://vfx/glitch.gdshader":
 	"blocked by PostProcessLayer and ScreenEffectsManager in photosensitivity mode",
 	"res://vfx/handdrawn.gdshader": "optional stylized boil screen filter",
-	"res://vfx/harsh_contrast_transition.gdshader":
-	"intensity and flash_boost gated by HarshContrastEffect via VisualSafetyManager",
 	"res://vfx/hex_shield.gdshader": "low-frequency shield hex ripple",
 	"res://vfx/moebius.gdshader": "optional stylized ink screen filter",
 	"res://vfx/nightvision.gdshader": "subtle nightvision sensor grain",
 	"res://vfx/phys_magnet.gdshader": "low-frequency magnet field ripple",
 	"res://vfx/psychedelic.gdshader": "blocked by PostProcessLayer in photosensitivity mode",
-	"res://vfx/pulsing_border.gdshader": "subtle UI border glow",
 	"res://vfx/splat.gdshader": "slow organic splat motion",
 	"res://vfx/vhs.gdshader": "blocked by PostProcessLayer in photosensitivity mode",
 	"res://vfx/water_effects_overlay.gdshader": "ambient raindrop and underwater refraction wave",
@@ -157,6 +165,7 @@ func test_visual_safety_manager_defaults() -> void:
 	assert_almost_eq(VisualSafetyManager.scale_screen_effect(0.8), 0.8, 0.001)
 	assert_almost_eq(VisualSafetyManager.get_camera_shake_scale(), 1.0, 0.001)
 	assert_false(VisualSafetyManager.is_screen_filter_blocked("glitch"))
+	assert_false(VisualSafetyManager.is_screen_filter_blocked("mandelbrot"))
 	assert_false(VisualSafetyManager.is_screen_filter_blocked("psychedelic"))
 	assert_false(VisualSafetyManager.is_screen_filter_blocked("vhs"))
 
@@ -189,6 +198,7 @@ func test_live_toggle_updates_policy_helpers() -> void:
 		0.001
 	)
 	assert_true(VisualSafetyManager.is_screen_filter_blocked("glitch"))
+	assert_true(VisualSafetyManager.is_screen_filter_blocked("mandelbrot"))
 	assert_true(VisualSafetyManager.is_screen_filter_blocked("PSYCHEDELIC"))
 	assert_true(VisualSafetyManager.is_screen_filter_blocked("vhs"))
 	assert_false(VisualSafetyManager.is_screen_filter_blocked("toon"))
@@ -227,11 +237,24 @@ func test_post_process_layer_blocks_and_clears_unsafe_filters() -> void:
 	assert_false(PostProcessLayer.screen_filter_rect.visible)
 	assert_eq(PostProcessLayer.active_screen_filter, "off")
 
+	PostProcessLayer.set_screen_filter("mandelbrot")
+	assert_false(PostProcessLayer.screen_filter_rect.visible)
+	assert_eq(PostProcessLayer.active_screen_filter, "off")
+
 	PostProcessLayer.set_screen_filter("psychedelic")
 	assert_false(PostProcessLayer.screen_filter_rect.visible)
 	assert_eq(PostProcessLayer.active_screen_filter, "off")
 
 	PostProcessLayer.set_screen_filter("vhs")
+	assert_false(PostProcessLayer.screen_filter_rect.visible)
+	assert_eq(PostProcessLayer.active_screen_filter, "off")
+
+	Events.photosensitivity_mode_toggled.emit(false)
+	PostProcessLayer.set_screen_filter("mandelbrot")
+	assert_true(PostProcessLayer.screen_filter_rect.visible)
+	assert_eq(PostProcessLayer.active_screen_filter, "mandelbrot")
+
+	Events.photosensitivity_mode_toggled.emit(true)
 	assert_false(PostProcessLayer.screen_filter_rect.visible)
 	assert_eq(PostProcessLayer.active_screen_filter, "off")
 
@@ -332,6 +355,7 @@ func test_screen_effect_intensity_clamping_under_photosensitivity() -> void:
 		0.001
 	)
 	assert_almost_eq(float(harsh_mat.get_shader_parameter(&"flash_boost")), 0.0, 0.001)
+	assert_almost_eq(float(harsh_mat.get_shader_parameter(&"jitter_strength")), 0.0, 0.001)
 
 	psychic.call(&"set_sustained_intensity", 1.0)
 	var psychic_mat: ShaderMaterial = psychic.material as ShaderMaterial
@@ -340,6 +364,7 @@ func test_screen_effect_intensity_clamping_under_photosensitivity() -> void:
 		VisualSafetyManager.SAFE_SCREEN_EFFECT_SCALE,
 		0.001
 	)
+	assert_almost_eq(float(psychic_mat.get_shader_parameter(&"jitter_amount")), 0.0, 0.001)
 
 	psychic.call(&"set_intensity_from_distance", Vector3.ZERO, Vector3(10.0, 0.0, 0.0), 20.0)
 	assert_true(psychic.visible)
@@ -348,6 +373,24 @@ func test_screen_effect_intensity_clamping_under_photosensitivity() -> void:
 		0.75 * VisualSafetyManager.SAFE_SCREEN_EFFECT_SCALE,
 		0.001
 	)
+	assert_almost_eq(float(psychic_mat.get_shader_parameter(&"jitter_amount")), 0.0, 0.001)
+
+	# Turning photosensitivity off restores jitter; enabling reduce-motion zeroes it again.
+	Events.photosensitivity_mode_toggled.emit(false)
+	assert_gt(float(harsh_mat.get_shader_parameter(&"jitter_strength")), 0.0)
+	assert_gt(float(psychic_mat.get_shader_parameter(&"jitter_amount")), 0.0)
+
+	Events.reduce_motion_toggled.emit(true)
+	assert_almost_eq(float(harsh_mat.get_shader_parameter(&"jitter_strength")), 0.0, 0.001)
+	assert_almost_eq(float(psychic_mat.get_shader_parameter(&"jitter_amount")), 0.0, 0.001)
+
+	harsh.call(&"trigger_contrast_pulse", 0.5, 1.0, 0.45, 0.3)
+	assert_almost_eq(float(harsh_mat.get_shader_parameter(&"jitter_strength")), 0.0, 0.001)
+	psychic.call(&"trigger_psychic_pulse", 0.5, 1.0)
+	assert_almost_eq(float(psychic_mat.get_shader_parameter(&"jitter_amount")), 0.0, 0.001)
+
+	Events.reduce_motion_toggled.emit(false)
+	Events.photosensitivity_mode_toggled.emit(true)
 
 	var roar: ColorRect = ROAR_SCREEN_EFFECT_SCRIPT.new() as ColorRect
 	var roar_mat: ShaderMaterial = ShaderMaterial.new()
@@ -1005,6 +1048,11 @@ func test_repo_wide_shaders_enforce_photosensitivity_safety() -> void:
 			shader.code.contains("global uniform bool visual_safety_photosensitivity;"),
 			"Missing global safety uniform in shader: %s" % shader_path
 		)
+		if DUAL_FLAG_SAFETY_SHADER_PATHS.has(shader_path):
+			assert_true(
+				shader.code.contains("global uniform bool visual_safety_reduce_motion;"),
+				"Missing reduce-motion safety uniform in shader: %s" % shader_path
+			)
 
 	var all_shaders: Array[String] = _collect_repo_shader_paths("res://")
 	assert_gt(all_shaders.size(), 50, "Expected repo-wide scan to discover .gdshader files")
@@ -1035,17 +1083,74 @@ func test_repo_wide_shaders_enforce_photosensitivity_safety() -> void:
 		)
 
 
+## Verifies [LightningManager] freezes 12.5 Hz redraws while keeping active strikes visible.
+func test_lightning_manager_freezes_redraws_under_photosensitivity() -> void:
+	var mgr: LightningManager = LIGHTNING_MANAGER_SCRIPT.new() as LightningManager
+	var src: Marker3D = Marker3D.new()
+	src.position = Vector3(0.0, 2.0, 0.0)
+	mgr.add_child(src)
+	mgr.source_marker = src
+
+	var rec: Marker3D = Marker3D.new()
+	rec.position = Vector3(0.0, 2.0, -8.0)
+	mgr.add_child(rec)
+	mgr.receiver_markers = [rec]
+	add_child_autofree(mgr)
+
+	var vis_gate: VisibilityGateComponent = mgr.get(&"_vis_gate") as VisibilityGateComponent
+	vis_gate.set_on_screen(true)
+
+	# Starting a strike while photosensitivity is active draws one steady arc and freezes redraws.
+	Events.photosensitivity_mode_toggled.emit(true)
+	mgr.strike()
+	var mesh_instance: MeshInstance3D = mgr.get(&"_mesh_instance") as MeshInstance3D
+	assert_true(mgr.is_striking)
+	assert_true(mesh_instance.visible)
+	assert_false(mgr.is_processing())
+
+	var steady_verts: PackedVector3Array = (mgr.get(&"_vertices") as PackedVector3Array).duplicate()
+	assert_gt(steady_verts.size(), 0)
+	var has_non_zero: bool = false
+	for v: Vector3 in steady_verts:
+		if not v.is_zero_approx():
+			has_non_zero = true
+			break
+	assert_true(has_non_zero, "Steady lightning arc must remain visible under photosensitivity.")
+
+	# Advancing _process while photosensitivity is active must not redraw vertices.
+	mgr._process(0.5)
+	assert_eq(mgr.get(&"_vertices") as PackedVector3Array, steady_verts)
+
+	# Disabling photosensitivity resumes redraw processing; re-enabling freezes it again.
+	Events.photosensitivity_mode_toggled.emit(false)
+	assert_true(mgr.is_processing())
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_false(mgr.is_processing())
+	assert_true(mesh_instance.visible)
+
+
 ## Verifies the repo-wide shader scanner catches synthetic unguarded high-frequency shaders.
 func test_shader_safety_scanner_flags_unguarded_high_frequency_shader() -> void:
 	var unsafe_strobe: String = (
 		"shader_type canvas_item;\n"
 		+ "void fragment() { float n = floor(TIME * 24.0); COLOR = vec4(n); }\n"
 	)
+	var unsafe_rainbow: String = (
+		"shader_type canvas_item;\n"
+		+ "vec3 calculate_palette(float t) { return vec3(0.5) + vec3(0.5) * cos(6.28318 * t); }\n"
+		+ "void fragment() { COLOR = vec4(calculate_palette(UV.x + TIME * 0.5), 1.0); }\n"
+	)
+	var unsafe_cos_cycle: String = (
+		"shader_type canvas_item;\n"
+		+ "void fragment() { COLOR = vec4(cos(TIME * 4.0 + vec3(0.0, 2.0, 4.0)), 1.0); }\n"
+	)
 	var calm_scroll: String = (
 		"shader_type canvas_item;\n"
 		+ "void fragment() { vec2 uv = UV + vec2(TIME * 0.05, 0.0); COLOR = vec4(uv, 0.0, 1.0); }\n"
 	)
 	assert_true(_shader_code_has_temporal_flicker_pattern(unsafe_strobe))
+	assert_true(_shader_code_has_temporal_flicker_pattern(unsafe_rainbow))
+	assert_true(_shader_code_has_temporal_flicker_pattern(unsafe_cos_cycle))
 	assert_false(_shader_code_has_temporal_flicker_pattern(calm_scroll))
 
 
@@ -1426,7 +1531,7 @@ func _collect_repo_shader_paths(dir_path: String) -> Array[String]:
 	return results
 
 
-## Returns true if [param code] uses TIME-driven flicker, pulse, jitter, or random strobe patterns.
+## Returns true if [param code] uses TIME-driven flicker, pulse, jitter, or color cycling patterns.
 func _shader_code_has_temporal_flicker_pattern(code: String) -> bool:
 	var time_rx: RegEx = RegEx.new()
 	time_rx.compile("\\bTIME\\b")
@@ -1436,8 +1541,10 @@ func _shader_code_has_temporal_flicker_pattern(code: String) -> bool:
 	var patterns: Array[String] = [
 		"floor\\s*\\([^;\\n]*\\bTIME\\b",
 		"sin\\s*\\([^;\\n]*\\bTIME\\b",
+		"cos\\s*\\([^;\\n]*\\bTIME\\b",
 		"\\brand\\s*\\(",
-		"(?i)\\buniform\\b[^;\\n]*(flicker|jitter|pulse)",
+		"(?i)\\b(calculate_palette|hsv2rgb|rgb2hsv|hue_shift|rainbow)\\s*\\(",
+		"(?i)\\buniform\\b[^;\\n]*(flicker|jitter|pulse|hue_shift|color_cycle|rainbow)",
 	]
 	for pattern: String in patterns:
 		var rx: RegEx = RegEx.new()
