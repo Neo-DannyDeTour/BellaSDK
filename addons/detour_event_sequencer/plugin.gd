@@ -34,11 +34,19 @@ func _enter_tree() -> void:
 	gizmo_plugin = EventSequencerGizmoPlugin.new()
 	dock_instance.set_gizmo_plugin(gizmo_plugin)
 	add_node_3d_gizmo_plugin(gizmo_plugin)
+	if not scene_changed.is_connected(_on_scene_changed):
+		scene_changed.connect(_on_scene_changed)
+	if not scene_closed.is_connected(_on_scene_closed):
+		scene_closed.connect(_on_scene_closed)
 
 
 ## Removes and frees the dock container and 3D gizmo when plugin exits tree.
 func _exit_tree() -> void:
 	print("EventSequencerPlugin: Exiting tree.")
+	if scene_changed.is_connected(_on_scene_changed):
+		scene_changed.disconnect(_on_scene_changed)
+	if scene_closed.is_connected(_on_scene_closed):
+		scene_closed.disconnect(_on_scene_closed)
 	if is_instance_valid(gizmo_plugin):
 		remove_node_3d_gizmo_plugin(gizmo_plugin)
 		gizmo_plugin = null
@@ -64,6 +72,8 @@ func _handles(object: Object) -> bool:
 func _edit(object: Object) -> void:
 	if not is_instance_valid(dock_instance):
 		return
+	if dock_instance.is_pinned():
+		return
 	if object is EventSequenceTrigger:
 		var trigger: EventSequenceTrigger = object as EventSequenceTrigger
 		dock_instance.inspect_trigger(trigger)
@@ -82,5 +92,22 @@ func _make_visible(visible: bool) -> void:
 	if visible:
 		if not is_instance_valid(dock_instance) or dock_instance.should_auto_show():
 			_dock_container.make_visible()
+	elif is_instance_valid(dock_instance) and dock_instance.is_pinned():
+		return
 	elif _dock_container.is_visible_in_tree():
 		_dock_container.close()
+
+
+## Clears pin state when the user switches to a different edited scene.
+func _on_scene_changed(scene_root: Node) -> void:
+	if is_instance_valid(dock_instance):
+		dock_instance.on_edited_scene_changed(scene_root)
+
+
+## Clears pin state when an edited scene is closed.
+func _on_scene_closed(_filepath: String) -> void:
+	if is_instance_valid(dock_instance):
+		var edited_root: Node = (
+			EditorInterface.get_edited_scene_root() if Engine.is_editor_hint() else null
+		)
+		dock_instance.on_edited_scene_changed(edited_root)

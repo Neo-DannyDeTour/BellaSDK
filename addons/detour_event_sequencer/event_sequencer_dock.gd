@@ -47,6 +47,8 @@ const COLOR_ERROR: Color = Color(1.0, 0.35, 0.35, 1.0)
 const COLOR_ERROR_BG: Color = Color(0.45, 0.1, 0.1, 0.32)
 ## Text color used to indicate clean I/O check results.
 const COLOR_OK: Color = Color(0.35, 0.9, 0.45, 1.0)
+## Text color used for inline Use Selected guidance hints.
+const COLOR_HINT: Color = Color(1.0, 0.8, 0.35, 1.0)
 ## Tab index for the trigger Sequence (Conditions + Steps) editor.
 const TAB_SEQUENCE: int = 0
 ## Tab index for the incoming connections Inputs view.
@@ -84,8 +86,21 @@ var _picker_mode: PickerMode = PickerMode.STEP_TARGET
 ## Guard preventing feedback loops during UI population.
 var _updating_ui: bool = false
 
+## Whether the dock is currently pinned to [member _pinned_trigger].
+var _is_pinned: bool = false
+
+## Trigger locked into the dock while Pin is active.
+var _pinned_trigger: EventSequenceTrigger = null
+
+## Optional callback returning selected nodes for headless unit tests.
+var _selected_nodes_provider: Callable = Callable()
+
 ## Top bar label showing active trigger or node name.
 var _header_label: Label = null
+## Toggle button keeping the inspected trigger locked while selecting target nodes.
+var _pin_trigger_btn: Button = null
+## Inline status label showing guidance when Use Selected has no valid non-trigger target.
+var _status_hint_label: Label = null
 ## Container holding trigger-only toolbar controls (hidden for non-trigger nodes).
 var _trigger_controls_box: HBoxContainer = null
 ## Button running the scene-wide I/O validation scan.
@@ -283,6 +298,11 @@ func _ready() -> void:
 	refresh_view()
 
 
+## Disconnects any pinned trigger signal listeners when dock exits the tree.
+func _exit_tree() -> void:
+	_disconnect_pinned_trigger()
+
+
 ## Assigns the [EditorUndoRedoManager] (or [UndoRedo] in tests) used for all dock edits.
 func set_undo_redo(undo_redo: Object) -> void:
 	_undo_redo = undo_redo
@@ -293,9 +313,64 @@ func set_gizmo_plugin(gizmo_plugin: EventSequencerGizmoPlugin) -> void:
 	_gizmo_plugin = gizmo_plugin
 
 
+## Overrides editor selection lookup for headless unit tests (pass empty Callable to clear).
+func set_selected_nodes_provider(provider: Callable) -> void:
+	_selected_nodes_provider = provider
+
+
+## Returns true when Pin is active on a valid in-tree trigger.
+func is_pinned() -> bool:
+	_validate_pin_state()
+	return _is_pinned
+
+
+## Pins or unpins [member current_trigger] so selecting other nodes preserves Sequence editing.
+func set_pinned(pinned: bool) -> void:
+	if pinned:
+		if not is_instance_valid(current_trigger) or not current_trigger.is_inside_tree():
+			_clear_pin_state()
+			_sync_pin_button_ui()
+			return
+		if _pinned_trigger != current_trigger:
+			_disconnect_pinned_trigger()
+			_pinned_trigger = current_trigger
+			if not _pinned_trigger.tree_exiting.is_connected(_on_pinned_trigger_tree_exiting):
+				_pinned_trigger.tree_exiting.connect(_on_pinned_trigger_tree_exiting)
+		_is_pinned = true
+		_clear_status_hint()
+		_sync_pin_button_ui()
+	else:
+		_clear_pin_state()
+		_clear_status_hint()
+		_sync_pin_button_ui()
+
+
+## Clears pin state when the edited scene changes or closes and the pinned trigger is outside it.
+func on_edited_scene_changed(scene_root: Node) -> void:
+	var trigger_in_scene: bool = (
+		is_instance_valid(current_trigger)
+		and current_trigger.is_inside_tree()
+		and is_instance_valid(scene_root)
+		and (current_trigger == scene_root or scene_root.is_ancestor_of(current_trigger))
+	)
+	if _is_pinned:
+		var pinned_in_scene: bool = (
+			is_instance_valid(_pinned_trigger)
+			and _pinned_trigger.is_inside_tree()
+			and is_instance_valid(scene_root)
+			and (_pinned_trigger == scene_root or scene_root.is_ancestor_of(_pinned_trigger))
+		)
+		if not pinned_in_scene:
+			_clear_pin_state()
+	if not trigger_in_scene and is_instance_valid(current_trigger):
+		inspect_node(null)
+	else:
+		_sync_pin_button_ui()
+
+
 ## Returns true when the dock should auto-open for the current selection.
 func should_auto_show() -> bool:
-	return is_instance_valid(current_trigger) or not _incoming_links.is_empty()
+	return is_pinned() or is_instance_valid(current_trigger) or not _incoming_links.is_empty()
 
 
 ## Returns the number of cached incoming links targeting [member current_node].
@@ -305,6 +380,9 @@ func get_incoming_link_count() -> int:
 
 ## Binds dock to [param trigger] and refreshes tables and incoming links.
 func inspect_trigger(trigger: EventSequenceTrigger, scene_root_override: Node = null) -> void:
+	if is_pinned():
+		return
+	_clear_status_hint()
 	current_trigger = trigger
 	current_node = trigger
 	active_cond_idx = 0 if (is_instance_valid(trigger) and trigger.conditions.size() > 0) else -1
@@ -317,9 +395,12 @@ func inspect_trigger(trigger: EventSequenceTrigger, scene_root_override: Node = 
 
 ## Binds dock to any selected [Node3D] (trigger or target entity) and refreshes incoming links.
 func inspect_node(node: Node3D, scene_root_override: Node = null) -> void:
+	if is_pinned():
+		return
 	if node is EventSequenceTrigger:
 		inspect_trigger(node as EventSequenceTrigger, scene_root_override)
 		return
+	_clear_status_hint()
 	current_trigger = null
 	current_node = node
 	active_cond_idx = -1
@@ -335,6 +416,7 @@ func refresh_view() -> void:
 	if not is_instance_valid(_tree_view):
 		return
 
+	_validate_pin_state()
 	_updating_ui = true
 	_cond_tree.clear()
 	_tree_view.clear()
@@ -344,6 +426,10 @@ func refresh_view() -> void:
 			_header_label.text = "Node: " + current_node.name
 		else:
 			_header_label.text = "Trigger: (None Selected)"
+		if is_instance_valid(_pin_trigger_btn):
+			_pin_trigger_btn.visible = false
+			_pin_trigger_btn.button_pressed = false
+			_pin_trigger_btn.text = "Pin"
 		if is_instance_valid(_trigger_controls_box):
 			_trigger_controls_box.visible = false
 		if is_instance_valid(_content_split):
@@ -363,7 +449,11 @@ func refresh_view() -> void:
 	if is_instance_valid(_empty_state_panel):
 		_empty_state_panel.visible = false
 
-	_header_label.text = "Trigger: " + current_trigger.name
+	_header_label.text = "Trigger: " + current_trigger.name + (" [Pinned]" if _is_pinned else "")
+	if is_instance_valid(_pin_trigger_btn):
+		_pin_trigger_btn.visible = true
+		_pin_trigger_btn.button_pressed = _is_pinned
+		_pin_trigger_btn.text = "Pinned" if _is_pinned else "Pin"
 	if is_instance_valid(_trigger_controls_box):
 		_trigger_controls_box.visible = true
 	var is_signal_mode: bool = (
@@ -402,6 +492,13 @@ func _build_ui() -> void:
 
 	var sep: HSeparator = HSeparator.new()
 	root_vbox.add_child(sep)
+
+	_status_hint_label = Label.new()
+	_status_hint_label.name = &"StatusHintLabel"
+	_status_hint_label.visible = false
+	_status_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_hint_label.add_theme_color_override(&"font_color", COLOR_HINT)
+	root_vbox.add_child(_status_hint_label)
 
 	_tabs = TabContainer.new()
 	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -475,6 +572,15 @@ func _build_top_toolbar(parent: VBoxContainer) -> void:
 	_header_label = Label.new()
 	_header_label.text = "Trigger: (None Selected)"
 	bar.add_child(_header_label)
+
+	_pin_trigger_btn = Button.new()
+	_pin_trigger_btn.name = &"PinTriggerButton"
+	_pin_trigger_btn.toggle_mode = true
+	_pin_trigger_btn.text = "Pin"
+	_pin_trigger_btn.tooltip_text = ("Pin this trigger so Sequence stays open while selecting target nodes")
+	_pin_trigger_btn.visible = false
+	_pin_trigger_btn.toggled.connect(_on_pin_trigger_toggled)
+	bar.add_child(_pin_trigger_btn)
 
 	_trigger_controls_box = HBoxContainer.new()
 	_trigger_controls_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1961,7 +2067,9 @@ func _on_use_selected_target_pressed() -> void:
 		return
 	var picked: Node = _get_first_editor_selected_node()
 	if not is_instance_valid(picked) or picked == current_trigger:
+		_show_use_selected_hint()
 		return
+	_clear_status_hint()
 	var rel_path: NodePath = current_trigger.get_path_to(picked)
 	_commit_property_change(
 		"Set Step Target", current_trigger.steps[active_editing_idx], &"target_path", rel_path
@@ -1974,7 +2082,9 @@ func _on_use_selected_cond_pressed() -> void:
 		return
 	var picked: Node = _get_first_editor_selected_node()
 	if not is_instance_valid(picked) or picked == current_trigger:
+		_show_use_selected_hint()
 		return
+	_clear_status_hint()
 	var rel_path: NodePath = current_trigger.get_path_to(picked)
 	_commit_property_change(
 		"Set Condition Target",
@@ -1989,8 +2099,10 @@ func _on_use_selected_param_pressed() -> void:
 	if not is_instance_valid(current_trigger) or active_editing_idx < 0:
 		return
 	var picked: Node = _get_first_editor_selected_node()
-	if not is_instance_valid(picked):
+	if not is_instance_valid(picked) or picked == current_trigger:
+		_show_use_selected_hint()
 		return
+	_clear_status_hint()
 	var rel_path: NodePath = current_trigger.get_path_to(picked)
 	_commit_property_change(
 		"Set Step Node Parameter",
@@ -2145,7 +2257,9 @@ func _on_use_selected_source_pressed() -> void:
 		return
 	var picked: Node = _get_first_editor_selected_node()
 	if not is_instance_valid(picked) or picked == current_trigger:
+		_show_use_selected_hint()
 		return
+	_clear_status_hint()
 	_commit_multi_property_change(
 		"Set Signal Source",
 		current_trigger,
@@ -2862,21 +2976,126 @@ func _mark_scene_unsaved() -> void:
 		EditorInterface.mark_scene_as_unsaved()
 
 
-## Returns the first node selected in the Godot editor Scene Tree, or null outside editor.
+## Returns the first valid selected node that is not [member current_trigger], or null.
 func _get_first_editor_selected_node() -> Node:
+	var nodes: Array[Node] = _get_editor_selected_nodes()
+	return resolve_selected_target_node(nodes, current_trigger)
+
+
+## Returns currently selected editor nodes, or test-injected nodes when configured.
+func _get_editor_selected_nodes() -> Array[Node]:
+	if _selected_nodes_provider.is_valid():
+		var provided: Variant = _selected_nodes_provider.call()
+		var out: Array[Node] = []
+		if provided is Array:
+			for entry: Variant in provided:
+				if entry is Node:
+					out.append(entry as Node)
+		return out
 	if not Engine.is_editor_hint():
-		return null
+		return []
 	var selection: EditorSelection = EditorInterface.get_selection()
 	if not is_instance_valid(selection):
-		return null
-	var nodes: Array[Node] = selection.get_selected_nodes()
-	return nodes[0] if not nodes.is_empty() else null
+		return []
+	return selection.get_selected_nodes()
+
+
+## Scans [param nodes] and returns the first valid in-tree node that is not [param excluded_node].
+static func resolve_selected_target_node(nodes: Array[Node], excluded_node: Node) -> Node:
+	for node: Node in nodes:
+		if not is_instance_valid(node) or not node.is_inside_tree():
+			continue
+		if node == excluded_node:
+			continue
+		return node
+	return null
+
+
+## Toggles pinned trigger state from the top toolbar Pin button.
+func _on_pin_trigger_toggled(pressed: bool) -> void:
+	if _updating_ui:
+		return
+	set_pinned(pressed)
+
+
+## Clears pin state and resets inspection if the pinned trigger leaves the scene tree.
+func _on_pinned_trigger_tree_exiting() -> void:
+	var exited_trigger: EventSequenceTrigger = _pinned_trigger
+	_clear_pin_state()
+	_clear_status_hint()
+	if current_trigger == exited_trigger:
+		current_trigger = null
+		current_node = null
+		active_cond_idx = -1
+		active_editing_idx = -1
+	refresh_view()
+
+
+## Validates that a pinned trigger is still valid and inside the scene tree.
+func _validate_pin_state() -> void:
+	if not _is_pinned:
+		return
+	if not is_instance_valid(_pinned_trigger) or not _pinned_trigger.is_inside_tree():
+		_clear_pin_state()
+
+
+## Disconnects [member _pinned_trigger] tree_exiting listener and clears pin flags.
+func _clear_pin_state() -> void:
+	_disconnect_pinned_trigger()
+	_is_pinned = false
+	_pinned_trigger = null
+
+
+## Safely disconnects [signal Node.tree_exiting] on [member _pinned_trigger].
+func _disconnect_pinned_trigger() -> void:
+	if is_instance_valid(_pinned_trigger):
+		if _pinned_trigger.tree_exiting.is_connected(_on_pinned_trigger_tree_exiting):
+			_pinned_trigger.tree_exiting.disconnect(_on_pinned_trigger_tree_exiting)
+
+
+## Synchronizes header label and Pin button state without re-triggering signal handlers.
+func _sync_pin_button_ui() -> void:
+	var prev_updating: bool = _updating_ui
+	_updating_ui = true
+	var has_trigger: bool = is_instance_valid(current_trigger) and current_trigger.is_inside_tree()
+	if is_instance_valid(_pin_trigger_btn):
+		_pin_trigger_btn.visible = has_trigger
+		_pin_trigger_btn.button_pressed = _is_pinned and has_trigger
+		_pin_trigger_btn.text = "Pinned" if (_is_pinned and has_trigger) else "Pin"
+	if is_instance_valid(_header_label) and has_trigger:
+		_header_label.text = (
+			"Trigger: " + current_trigger.name + (" [Pinned]" if _is_pinned else "")
+		)
+	_updating_ui = prev_updating
+
+
+## Shows an inline guidance hint when Use Selected has no valid non-trigger node selected.
+func _show_use_selected_hint() -> void:
+	if not is_instance_valid(_status_hint_label):
+		return
+	if is_pinned():
+		_status_hint_label.text = (
+			"Select a target node in the Scene tree or 3D viewport (other than this trigger), "
+			+ "then click Use Selected."
+		)
+	else:
+		_status_hint_label.text = ("Pin the trigger or Ctrl-select another target node, then click Use Selected.")
+	_status_hint_label.visible = true
+
+
+## Clears and hides the inline Use Selected guidance hint.
+func _clear_status_hint() -> void:
+	if is_instance_valid(_status_hint_label):
+		_status_hint_label.text = ""
+		_status_hint_label.visible = false
 
 
 ## Selects [param target_node] in the Godot editor Scene Tree when running inside the editor.
 func _select_node_in_editor(target_node: Node) -> void:
 	if not is_instance_valid(target_node):
 		return
+	if is_pinned() and target_node != current_trigger:
+		set_pinned(false)
 	if Engine.is_editor_hint():
 		var selection: EditorSelection = EditorInterface.get_selection()
 		if is_instance_valid(selection):
