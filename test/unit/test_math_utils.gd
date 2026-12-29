@@ -115,3 +115,50 @@ func test_smooth_damp_angle() -> void:
 	print("Testing MathUtils.smooth_damp_angle()...")
 	var res: Vector2 = MathUtils.smooth_damp_angle(0.0, PI, 0.0, 0.5, 0.1)
 	assert_not_null(res, "Result should return position and velocity")
+
+
+func test_safe_looking_at_basis_guards_zero_and_collinear() -> void:
+	var fallback: Basis = Basis(Vector3.UP, PI * 0.25)
+	var same_pos: Basis = MathUtils.safe_looking_at_basis(
+		Vector3.ZERO, Vector3.ZERO, fallback, Vector3.UP, true
+	)
+	assert_true(
+		same_pos.is_equal_approx(fallback.orthonormalized()),
+		"Zero-distance safe_looking_at_basis should return fallback basis."
+	)
+
+	var overhead: Basis = MathUtils.safe_looking_at_basis(
+		Vector3.ZERO, Vector3(0.0, 4.0, 0.0), Basis.IDENTITY, Vector3.UP, true
+	)
+	assert_almost_eq(
+		overhead.determinant(), 1.0, 0.01, "Overhead safe_looking_at_basis should be orthonormal."
+	)
+	assert_almost_eq(
+		overhead.z.normalized().dot(Vector3.UP),
+		1.0,
+		0.01,
+		"Overhead model front (+Z) should align with Vector3.UP."
+	)
+
+
+func test_rotate_basis_toward_clamps_weight() -> void:
+	var rotated: Basis = MathUtils.rotate_basis_toward(
+		Basis.IDENTITY, Vector3.ZERO, Vector3(5.0, 0.0, 0.0), 40.0, Vector3.UP, true
+	)
+	assert_almost_eq(
+		rotated.determinant(), 1.0, 0.01, "Clamped rotate_basis_toward should stay orthonormal."
+	)
+	assert_almost_eq(
+		rotated.z.normalized().dot(Vector3.RIGHT),
+		1.0,
+		0.001,
+		"Weight > 1.0 should clamp to target orientation without overshoot."
+	)
+
+	var zero_weight: Basis = MathUtils.rotate_basis_toward(
+		Basis.IDENTITY, Vector3.ZERO, Vector3(5.0, 0.0, 0.0), -2.0, Vector3.UP, true
+	)
+	assert_true(
+		zero_weight.is_equal_approx(Basis.IDENTITY),
+		"Negative weight should clamp to 0.0 and preserve current basis."
+	)

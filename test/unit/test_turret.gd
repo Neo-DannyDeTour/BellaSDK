@@ -108,3 +108,69 @@ func test_is_hostile() -> void:
 
 	mock_enemy.free()
 	mock_player.free()
+
+
+## Validates _aim_at_target() keeps a valid orthonormal basis when target is at head position.
+func test_aim_at_target_same_position() -> void:
+	print("TestTurret: test_aim_at_target_same_position() called.")
+	turret.aim_offset = Vector3.ZERO
+	turret.call("_set_target", dummy_target)
+	dummy_target.global_position = turret.head.global_position
+	var initial_basis: Basis = turret.head.global_transform.basis
+
+	turret.call("_aim_at_target", 0.1)
+
+	var result_basis: Basis = turret.head.global_transform.basis
+	assert_true(result_basis.is_finite(), "Zero-distance aim must keep a finite basis.")
+	assert_almost_eq(
+		result_basis.determinant(), 1.0, 0.01, "Zero-distance aim must keep an orthonormal basis."
+	)
+	assert_true(
+		result_basis.is_equal_approx(initial_basis.orthonormalized()),
+		"Zero-distance aim should preserve existing head orientation."
+	)
+
+
+## Validates _aim_at_target() safely aims directly overhead without collinearity errors.
+func test_aim_at_target_directly_overhead() -> void:
+	print("TestTurret: test_aim_at_target_directly_overhead() called.")
+	turret.aim_offset = Vector3.ZERO
+	turret.call("_set_target", dummy_target)
+	dummy_target.global_position = turret.head.global_position + Vector3(0.0, 5.0, 0.0)
+
+	turret.call("_aim_at_target", 1.0)
+
+	var result_basis: Basis = turret.head.global_transform.basis
+	assert_true(result_basis.is_finite(), "Overhead aim must produce a finite basis.")
+	assert_almost_eq(
+		result_basis.determinant(), 1.0, 0.01, "Overhead aim must produce an orthonormal basis."
+	)
+	assert_almost_eq(
+		result_basis.z.normalized().dot(Vector3.UP),
+		1.0,
+		0.01,
+		"Overhead aim should point model front (+Z) straight up."
+	)
+
+
+## Validates _aim_at_target() clamps slerp weight on large delta spikes without overshooting.
+func test_aim_at_target_large_delta_no_overshoot() -> void:
+	print("TestTurret: test_aim_at_target_large_delta_no_overshoot() called.")
+	turret.aim_offset = Vector3.ZERO
+	turret.turn_speed = 8.0
+	turret.call("_set_target", dummy_target)
+	dummy_target.global_position = turret.head.global_position + Vector3(5.0, 0.0, 0.0)
+
+	turret.call("_aim_at_target", 5.0)
+
+	var result_basis: Basis = turret.head.global_transform.basis
+	assert_true(result_basis.is_finite(), "Large-delta aim must produce a finite basis.")
+	assert_almost_eq(
+		result_basis.determinant(), 1.0, 0.01, "Large-delta aim must produce an orthonormal basis."
+	)
+	assert_almost_eq(
+		result_basis.z.normalized().dot(Vector3.RIGHT),
+		1.0,
+		0.001,
+		"Large-delta aim should clamp weight to 1.0 and align with target without overshoot."
+	)

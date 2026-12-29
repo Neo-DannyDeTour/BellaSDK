@@ -104,3 +104,92 @@ func test_random_health_reset_rerolls() -> void:
 	comp.reset()
 	var reset_curr: int = comp.current_health
 	assert_true(reset_curr >= 45 and reset_curr <= 90, "Reset health should be within bounds.")
+
+
+## Verifies die() and reset() properly hide, disable, and reactivate a Node3D with Components/.
+func test_nested_components_die_and_reset_pooling() -> void:
+	print("TestHealthComponent: test_nested_components_die_and_reset_pooling() called.")
+	var drone: Node3D = Node3D.new()
+	add_child_autofree(drone)
+	drone.global_position = Vector3(5.0, 2.0, -3.0)
+
+	var components_node: Node = Node.new()
+	components_node.name = "Components"
+	drone.add_child(components_node)
+
+	var comp: HealthComponent = HealthComponent.new()
+	comp.name = "HealthComponent"
+	comp.max_health = 100
+	comp.use_pooling = true
+	components_node.add_child(comp)
+	comp.current_health = 100
+
+	comp.take_damage(100)
+
+	assert_eq(comp.current_health, 0, "Fatal damage should drop nested health to zero.")
+	assert_false(drone.visible, "die() should hide owning Node3D past Components wrapper.")
+	assert_eq(
+		drone.process_mode,
+		Node.PROCESS_MODE_DISABLED,
+		"die() should disable owning Node3D past Components wrapper."
+	)
+
+	comp.reset()
+
+	assert_eq(comp.current_health, 100, "reset() should restore full health.")
+	assert_true(drone.visible, "reset() should make owning Node3D visible again.")
+	assert_eq(
+		drone.process_mode,
+		Node.PROCESS_MODE_INHERIT,
+		"reset() should restore PROCESS_MODE_INHERIT on owning Node3D."
+	)
+
+
+## Verifies HealthComponent.resolve_from() resolves direct, nested, metadata, and descendant nodes.
+func test_resolve_from_lookup_paths() -> void:
+	print("TestHealthComponent: test_resolve_from_lookup_paths() called.")
+	assert_null(HealthComponent.resolve_from(null), "Null node should resolve to null.")
+	assert_eq(
+		HealthComponent.resolve_from(health_comp),
+		health_comp,
+		"HealthComponent itself should resolve directly."
+	)
+	assert_eq(
+		HealthComponent.resolve_from(dummy_actor),
+		health_comp,
+		"Direct child HealthComponent should resolve."
+	)
+
+	var nested_actor: Node3D = Node3D.new()
+	add_child_autofree(nested_actor)
+	var components_node: Node = Node.new()
+	components_node.name = "Components"
+	nested_actor.add_child(components_node)
+	var nested_comp: HealthComponent = HealthComponent.new()
+	nested_comp.name = "HealthComponent"
+	components_node.add_child(nested_comp)
+
+	assert_eq(
+		HealthComponent.resolve_from(nested_actor),
+		nested_comp,
+		"Components/HealthComponent should resolve."
+	)
+
+	var deep_actor: Node3D = Node3D.new()
+	add_child_autofree(deep_actor)
+	var sub_folder: Node = Node.new()
+	sub_folder.name = "SubFolder"
+	deep_actor.add_child(sub_folder)
+	var deep_comp: HealthComponent = HealthComponent.new()
+	deep_comp.name = "CustomHealth"
+	sub_folder.add_child(deep_comp)
+
+	assert_eq(
+		HealthComponent.resolve_from(deep_actor),
+		deep_comp,
+		"Deep descendant HealthComponent should resolve via NodeQuery."
+	)
+	assert_null(
+		HealthComponent.resolve_from(deep_actor, false),
+		"Non-descendant lookup should skip deep nested subtrees."
+	)

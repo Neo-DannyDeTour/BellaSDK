@@ -101,22 +101,56 @@ func increase_max_health(amount: int) -> void:
 		Events.player_health_changed.emit(current_health)
 
 
+## Locates [HealthComponent] on [param node] via property, metadata, or child hierarchy.
+static func resolve_from(node: Node, search_descendants: bool = true) -> HealthComponent:
+	if not is_instance_valid(node):
+		return null
+	if node is HealthComponent:
+		return node as HealthComponent
+
+	if "health_component" in node:
+		var comp_prop: Variant = node.get(&"health_component")
+		if comp_prop is HealthComponent:
+			return comp_prop as HealthComponent
+
+	if node.has_meta(&"health_component"):
+		var meta_prop: Variant = node.get_meta(&"health_component")
+		if meta_prop is HealthComponent:
+			return meta_prop as HealthComponent
+
+	var direct: Node = node.get_node_or_null("Components/HealthComponent")
+	if direct is HealthComponent:
+		return direct as HealthComponent
+
+	var root_child: Node = node.get_node_or_null("HealthComponent")
+	if root_child is HealthComponent:
+		return root_child as HealthComponent
+
+	var immediate: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
+	if immediate is HealthComponent:
+		return immediate as HealthComponent
+
+	if search_descendants:
+		var descendant: Node = NodeQuery.find_descendant_of_type(node, HealthComponent)
+		if descendant is HealthComponent:
+			return descendant as HealthComponent
+
+	return null
+
+
 ## Broadcasts death signals and hides, teleports, or frees the parent actor.
 func die() -> void:
 	print("HealthComponent: die() - Entity died.")
 	died.emit()
 
-	var target_node: Node = get_parent()
-	if target_node != null and target_node.get_class() == "Node":
-		target_node = target_node.get_parent()
-
+	var target_node: Node = _resolve_owner_node()
 	if target_node == null:
 		return
 
 	if use_pooling:
 		print("HealthComponent: die() - Hiding and teleporting actor for pooling.")
 		if target_node is Node3D:
-			var node_3d: Node3D = target_node if target_node is Node3D else null
+			var node_3d: Node3D = target_node as Node3D
 			node_3d.global_position = Vector3(0.0, -10000.0, 0.0)
 			node_3d.visible = false
 
@@ -127,18 +161,33 @@ func die() -> void:
 			target_node.queue_free()
 
 
-## Resets health to maximum and reactivates parent [Node3D] for pool reuse.
+## Resets health to maximum and reactivates owning actor for pool reuse.
 func reset() -> void:
 	print("HealthComponent: reset() - Restoring health for next spawn.")
 	_roll_initial_health()
 
-	var target_node: Node = get_parent()
-	if target_node is Node3D:
-		var node_3d: Node3D = target_node if target_node is Node3D else null
-		node_3d.visible = true
-		node_3d.process_mode = Node.PROCESS_MODE_INHERIT
+	var target_node: Node = _resolve_owner_node()
+	if target_node != null:
+		if target_node is Node3D:
+			var node_3d: Node3D = target_node as Node3D
+			node_3d.visible = true
+		target_node.process_mode = Node.PROCESS_MODE_INHERIT
 
 	health_changed.emit(current_health)
+
+
+## Resolves the owning entity node, stepping past a plain [Node] component container.
+func _resolve_owner_node() -> Node:
+	var target_node: Node = get_parent()
+	if (
+		target_node != null
+		and target_node.get_class() == "Node"
+		and target_node.get_script() == null
+	):
+		var parent_owner: Node = target_node.get_parent()
+		if parent_owner != null:
+			target_node = parent_owner
+	return target_node
 
 
 ## Rolls randomized health capacity if [member random_health_range] is configured.

@@ -161,3 +161,47 @@ static func calculate_cylinder_span_transform(start_pos: Vector3, end_pos: Vecto
 	var up_vec: Vector3 = Vector3.UP if absf(dir.y) < 0.999 else Vector3.RIGHT
 	var span_xform: Transform3D = Transform3D(Basis.looking_at(dir, up_vec), center_pos)
 	return span_xform.rotated_local(Vector3.RIGHT, PI * 0.5)
+
+
+## Computes a valid orthonormal [Basis] looking from [param origin] toward [param target].
+## Returns orthonormalized [param fallback_basis] if distance is near zero, and picks a safe
+## fallback up axis when the look direction is nearly collinear with [param up].
+static func safe_looking_at_basis(
+	origin: Vector3,
+	target: Vector3,
+	fallback_basis: Basis = Basis.IDENTITY,
+	up: Vector3 = Vector3.UP,
+	use_model_front: bool = false
+) -> Basis:
+	var to_target: Vector3 = target - origin
+	var dist_sq: float = to_target.length_squared()
+	if dist_sq <= 0.000001:
+		return fallback_basis.orthonormalized()
+	var dir: Vector3 = to_target / sqrt(dist_sq)
+	var safe_up: Vector3 = up.normalized() if up.length_squared() > 0.000001 else Vector3.UP
+	if absf(dir.dot(safe_up)) > 0.99:
+		safe_up = Vector3.FORWARD if absf(dir.dot(Vector3.FORWARD)) <= 0.99 else Vector3.RIGHT
+	return Basis.looking_at(dir, safe_up, use_model_front)
+
+
+## Smoothly rotates [param current_basis] from [param origin] toward [param target] using
+## clamped quaternion slerp (`0.0..1.0`) with zero-distance and collinearity guards.
+static func rotate_basis_toward(
+	current_basis: Basis,
+	origin: Vector3,
+	target: Vector3,
+	weight: float,
+	up: Vector3 = Vector3.UP,
+	use_model_front: bool = false
+) -> Basis:
+	var safe_current: Basis = current_basis.orthonormalized()
+	var to_target: Vector3 = target - origin
+	if to_target.length_squared() <= 0.000001:
+		return safe_current
+	var target_basis: Basis = safe_looking_at_basis(
+		origin, target, safe_current, up, use_model_front
+	)
+	var clamped_weight: float = clampf(weight, 0.0, 1.0)
+	var cur_q: Quaternion = safe_current.get_rotation_quaternion()
+	var tgt_q: Quaternion = target_basis.get_rotation_quaternion()
+	return Basis(cur_q.slerp(tgt_q, clamped_weight))
