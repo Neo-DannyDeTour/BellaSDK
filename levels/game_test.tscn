@@ -54,7 +54,7 @@
 [ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_28.res" id="35_fudj8"]
 [ext_resource type="PackedScene" uid="uid://bt2yp0m8wpona" path="res://triggers/event_sequence_trigger.tscn" id="36_1y7qr"]
 [ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__tall_shelf.res" id="36_rjphf"]
-[ext_resource type="Script" uid="uid://cqxhxsogcj5qt" path="res://addons/detour_event_sequencer/event_step.gd" id="37_dhx0k"]
+[ext_resource type="Script" uid="uid://cqxhxsogcj5qt" path="res://triggers/event_step.gd" id="37_dhx0k"]
 [ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/office_entrance_seq__csg_box_3d_29.res" id="37_g4i8b"]
 [ext_resource type="PackedScene" uid="uid://dxjw4d5665amb" path="res://assets/models/silo_tower_kit/silo_x_bracing.glb" id="38_e5m0u"]
 [ext_resource type="PackedScene" uid="uid://drls2sv6fr0vo" path="res://interactables/drop_ladder.tscn" id="40_8tyvo"]

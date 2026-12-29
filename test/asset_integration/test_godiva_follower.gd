@@ -14,11 +14,9 @@ const DOORWAY_SCENE: PackedScene = preload(
 	"res://environment/factory_shells/factory_doorway_4m.tscn"
 )
 ## Preloaded [EventSequenceTrigger] script for NPC_FOLLOW integration testing.
-const EVENT_TRIGGER_SCRIPT: GDScript = preload(
-	"res://addons/detour_event_sequencer/event_sequence_trigger.gd"
-)
+const EVENT_TRIGGER_SCRIPT: GDScript = preload("res://triggers/event_sequence_trigger.gd")
 ## Preloaded [EventStep] resource script for sequence step construction.
-const EVENT_STEP_SCRIPT: GDScript = preload("res://addons/detour_event_sequencer/event_step.gd")
+const EVENT_STEP_SCRIPT: GDScript = preload("res://triggers/event_step.gd")
 
 ## Active follower instance under test.
 var _godiva: GodivaFollower = null

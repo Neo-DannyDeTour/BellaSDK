@@ -4,11 +4,9 @@ extends GutTest
 ## Preloaded playable Godiva NPC scene at 1.64m player scale.
 const GODIVA_SCENE: PackedScene = preload("res://npcs/godiva/godiva.tscn")
 ## Preloaded [EventSequenceTrigger] script for event dispatcher integration tests.
-const EVENT_TRIGGER_SCRIPT: GDScript = preload(
-	"res://addons/detour_event_sequencer/event_sequence_trigger.gd"
-)
+const EVENT_TRIGGER_SCRIPT: GDScript = preload("res://triggers/event_sequence_trigger.gd")
 ## Preloaded [EventStep] resource script for sequence step construction.
-const EVENT_STEP_SCRIPT: GDScript = preload("res://addons/detour_event_sequencer/event_step.gd")
+const EVENT_STEP_SCRIPT: GDScript = preload("res://triggers/event_step.gd")
 
 ## Active Godiva actor instance created per test.
 var _godiva: NpcActor = null

@@ -59,6 +59,9 @@ const SIG_HEALTH_SET: StringName = &"player_health_set_requested"
 ## Signal identifier for instant kill requests.
 const SIG_KILL_REQ: StringName = &"player_kill_requested"
 
+## Editor-only Molotok play-from-camera request helper script loaded dynamically.
+const MOLOTOK_PLAYTEST_REQUEST_PATH: String = "res://addons/molotok/molotok_playtest_request.gd"
+
 ## Signal identifier for teleportation requests.
 const SIG_TELEPORT_REQ: StringName = &"teleport_requested"
 
@@ -249,7 +252,15 @@ func _apply_molotok_playtest_spawn_override() -> void:
 	var active_scene_path: String = tree.current_scene.scene_file_path
 	if active_scene_path.is_empty():
 		return
-	var request: Dictionary = MolotokPlaytestRequest.consume(active_scene_path)
+	if not FileAccess.file_exists(MOLOTOK_PLAYTEST_REQUEST_PATH):
+		return
+	var request_script: Script = load(MOLOTOK_PLAYTEST_REQUEST_PATH) as Script
+	if request_script == null or not request_script.has_method(&"consume"):
+		return
+	var raw_request: Variant = request_script.call(&"consume", active_scene_path)
+	if not (raw_request is Dictionary):
+		return
+	var request: Dictionary = raw_request as Dictionary
 	if request.is_empty():
 		return
 	var raw_pos: Variant = request.get("spawn_position")

@@ -1,6 +1,5 @@
 [gd_scene format=4]
 
-[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_w6lm2"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="2_mat"]
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_225au"]
@@ -29,107 +28,6 @@ points = PackedVector3Array(-1, 0, -0.84776, 1, 0, -0.84776, -1, 0, -1, 1, 0, -1
 
 [node name="PrimQuarterPipe2m" type="StaticBody3D" unique_id=2068566313]
 collision_mask = 0
-script = ExtResource("1_w6lm2")
-vertices = PackedVector3Array(-1, 0, 1, 1, 0.58576334, -0.41423666, 1, 0, 1, -1, 0.58576334, -0.41423666, -1, 2, -1, 1, 2, -1, 1, 0, -1, -1, 0, -1, -1, 0.017090105, 0.7389182, 1, 0.26794842, -1.5258789e-05, -1, 0.26794842, -1.5258789e-05, -1, 0.99998474, -0.7320516, 1, 0.99998474, -0.7320516, -1, 1.482353, -0.9318532, 1, 1.7389182, -0.9829099, 1, 0.017090105, 0.7389182, 1, 0.068146795, 0.48235297, -1, 0.068146795, 0.48235297, 1, 0.152224, 0.23460746, -1, 0.152224, 0.23460746, 1, 0.41327536, -0.2175479, -1, 0.41327536, -0.2175479, 1, 0.7824521, -0.58672464, -1, 0.7824521, -0.58672464, 1, 1.2346075, -0.847776, -1, 1.2346075, -0.847776, 1, 1.482353, -0.9318532, -1, 1.7389182, -0.9829099)
-faces = Array[Dictionary]([{
-"indices": PackedInt32Array(0, 8, 15, 2),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(8, 17, 16, 15),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(17, 19, 18, 16),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(19, 10, 9, 18),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(10, 21, 20, 9),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(21, 3, 1, 20),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(3, 23, 22, 1),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(23, 11, 12, 22),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(11, 25, 24, 12),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(25, 13, 26, 24),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(13, 27, 14, 26),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(27, 4, 5, 14),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(4, 7, 6, 5),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(7, 0, 2, 6),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(3, 21, 10, 19, 17, 8, 0, 7, 4, 27, 13, 25, 11, 23),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(6, 2, 15, 16, 18, 9, 20, 1, 22, 12, 24, 26, 14, 5),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}])
-brush_material = ExtResource("2_mat")
-serialize_children = true
 
 [node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=2102033130]
 mesh = SubResource("ArrayMesh_225au")

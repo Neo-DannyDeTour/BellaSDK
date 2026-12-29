@@ -89,6 +89,16 @@ jobs:
         run: |
           python3 tools/scripts/audit_export_pck.py "build/${{ matrix.artifact_name }}/BellaSDK.pck"
 
+      - name: Smoke Test Exported Linux Binary
+        if: matrix.platform == 'linux'
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          BIN="build/${{ matrix.artifact_name }}/${{ matrix.binary_name }}"
+          chmod +x "${BIN}"
+          timeout 60s python3 .github/scripts/run_godot_with_stderr_gate.py -- "${BIN}" --headless --quit-after 15
+          timeout 60s python3 .github/scripts/run_godot_with_stderr_gate.py -- "${BIN}" --headless -s "$(pwd)/tools/scripts/verify_exported_build.gd"
+
       - name: Upload Build Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

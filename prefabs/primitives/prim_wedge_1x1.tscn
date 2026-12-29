@@ -1,6 +1,5 @@
 [gd_scene format=4]
 
-[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_xjgwd"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_accent_orange.tres" id="2_mat"]
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_n14hf"]
@@ -20,41 +19,6 @@ points = PackedVector3Array(-0.5, 0, 0.5, 0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, -0
 
 [node name="PrimWedge1x1" type="StaticBody3D" unique_id=638240751]
 collision_mask = 0
-script = ExtResource("1_xjgwd")
-vertices = PackedVector3Array(-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 1, -0.5, -0.5, 1, -0.5, -0.5, 0, 0.5, 0.5, 0, 0.5)
-faces = Array[Dictionary]([{
-"indices": PackedInt32Array(1, 2, 3, 0),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(0, 4, 5, 1),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(4, 3, 2, 5),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(0, 3, 4),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(5, 2, 1),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}])
-brush_material = ExtResource("2_mat")
-serialize_children = true
 
 [node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=1001082570]
 mesh = SubResource("ArrayMesh_n14hf")
