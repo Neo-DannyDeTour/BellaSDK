@@ -19,6 +19,7 @@ const SETTLE_FRAMES: int = 2
 const SCAN_ROOT_PATH: String = "res://"
 
 ## Directory names excluded from the `@tool` script scan.
+## `test/` is excluded because GUT (`addons/gut/`) is not installed in the asset-validation CI job.
 const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
@@ -26,6 +27,7 @@ const EXCLUDED_DIRS: Array[String] = [
 	"build",
 	"demo",
 	"humanizer",
+	"test",
 	"venv",
 ]
 
