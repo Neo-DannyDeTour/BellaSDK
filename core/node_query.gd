@@ -109,6 +109,52 @@ static func get_single_node_in_group(tree: SceneTree, group_name: StringName) ->
 	return nodes[0]
 
 
+## Resolves a [HealthComponent] on [param target] using canonical lookup order.
+## Checks self, [code]health_component[/code] property, [code]Components/HealthComponent[/code],
+## immediate children, and children inside a [code]Components[/code] folder, with optional
+## recursive descendant and ancestor fallbacks.
+static func find_health_component(
+	target: Variant, include_descendants: bool = false, include_ancestors: bool = false
+) -> HealthComponent:
+	if not is_instance_valid(target) or not (target is Node):
+		return null
+
+	var target_node: Node = target as Node
+	if target_node is HealthComponent:
+		return target_node as HealthComponent
+
+	if &"health_component" in target_node:
+		var prop_val: Variant = target_node.get(&"health_component")
+		if is_instance_valid(prop_val) and prop_val is HealthComponent:
+			return prop_val as HealthComponent
+
+	var direct_path: Node = target_node.get_node_or_null("Components/HealthComponent")
+	if direct_path is HealthComponent:
+		return direct_path as HealthComponent
+
+	var direct_child: Node = find_first_child_of_type(target_node, HealthComponent)
+	if direct_child is HealthComponent:
+		return direct_child as HealthComponent
+
+	var comp_folder: Node = target_node.get_node_or_null("Components")
+	if is_instance_valid(comp_folder):
+		var folder_child: Node = find_first_child_of_type(comp_folder, HealthComponent)
+		if folder_child is HealthComponent:
+			return folder_child as HealthComponent
+
+	if include_descendants:
+		var descendant: Node = find_descendant_of_type(target_node, HealthComponent)
+		if descendant is HealthComponent:
+			return descendant as HealthComponent
+
+	if include_ancestors:
+		var ancestor: Node = find_ancestor_of_type(target_node, HealthComponent)
+		if ancestor is HealthComponent:
+			return ancestor as HealthComponent
+
+	return null
+
+
 ## Resolves an interactable root entity by inspecting parent chain groups and methods.
 static func resolve_interactable_root(collider: Node3D) -> Node3D:
 	if not is_instance_valid(collider):

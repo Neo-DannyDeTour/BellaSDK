@@ -352,7 +352,7 @@ func _ensure_components() -> void:
 		add_child(faction_component)
 
 	if not is_instance_valid(health_component):
-		health_component = _find_health_component(self)
+		health_component = NodeQuery.find_health_component(self)
 	if not is_instance_valid(health_component):
 		health_component = HealthComponent.new()
 		health_component.name = "HealthComponent"
@@ -914,23 +914,6 @@ func _set_state(new_state: SquidState) -> void:
 	print("EnemySquid: State changed to ", _state)
 
 
-## Locates a [HealthComponent] on [param node] via property or [NodeQuery].
-func _find_health_component(node: Node) -> HealthComponent:
-	if not is_instance_valid(node):
-		return null
-	if "health_component" in node:
-		var prop_val: Variant = node.get(&"health_component")
-		if prop_val is HealthComponent:
-			return prop_val as HealthComponent
-
-	var direct: Node = node.get_node_or_null("Components/HealthComponent")
-	if direct is HealthComponent:
-		return direct as HealthComponent
-
-	var child_hc: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
-	return child_hc as HealthComponent if child_hc is HealthComponent else null
-
-
 ## Wakes physics processing when a hostile actor enters [member _detection_area].
 func _on_detection_body_entered(body: Node3D) -> void:
 	if not is_instance_valid(body) or body == self:
@@ -961,7 +944,7 @@ func _on_attack_hitbox_body_entered(body: Node3D) -> void:
 	if body == self:
 		return
 
-	var target_health: HealthComponent = _find_health_component(body)
+	var target_health: HealthComponent = NodeQuery.find_health_component(body)
 	if is_instance_valid(target_health):
 		_leap_hit_registered = true
 		_attack_hitbox.set_deferred(PROP_MONITORING, false)

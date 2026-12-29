@@ -257,7 +257,7 @@ func _handle_dash_impact(collider: Object) -> void:
 	if not _faction_component.is_hostile_to(other_faction):
 		return
 
-	var target_health: HealthComponent = _get_health_component(collider_node)
+	var target_health: HealthComponent = NodeQuery.find_health_component(collider_node)
 	if target_health != null:
 		target_health.take_damage(dash_damage, global_position)
 
@@ -304,19 +304,6 @@ func _has_line_of_sight(candidate: Node3D) -> bool:
 
 func _get_target_aim_pos(node: Node3D) -> Vector3:
 	return node.global_position + Vector3(0.0, TARGET_AIM_HEIGHT, 0.0)
-
-
-func _get_health_component(node: Node) -> HealthComponent:
-	var direct: Node = node.get_node_or_null("Components/HealthComponent")
-	if direct is HealthComponent:
-		return direct as HealthComponent
-	var root_child: Node = node.get_node_or_null("HealthComponent")
-	if root_child is HealthComponent:
-		return root_child as HealthComponent
-	var found: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
-	if found is HealthComponent:
-		return found as HealthComponent
-	return null
 
 
 func _update_processing_gate() -> void:

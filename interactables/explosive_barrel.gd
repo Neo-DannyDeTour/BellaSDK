@@ -218,7 +218,7 @@ func _try_apply_damage(body: Node3D, distance: float) -> void:
 	if damage <= 0:
 		return
 
-	var health_comp: HealthComponent = _find_health_component(body)
+	var health_comp: HealthComponent = NodeQuery.find_health_component(body)
 	if is_instance_valid(health_comp):
 		print("ExplosiveBarrel: Dealing ", damage, " damage to ", body.name)
 		health_comp.take_damage(damage)
@@ -226,31 +226,3 @@ func _try_apply_damage(body: Node3D, distance: float) -> void:
 		print("ExplosiveBarrel: Direct damage call to body ", body.name)
 		var hit_dir: Vector3 = (body.global_position - global_position).normalized()
 		body.call(&"take_damage", damage, body.global_position, hit_dir)
-
-
-## Resolves target's [HealthComponent] via direct paths and child checks without recursion.
-func _find_health_component(node: Node) -> HealthComponent:
-	print("ExplosiveBarrel: _find_health_component() resolving for ", node.name)
-
-	if node is HealthComponent:
-		return node as HealthComponent
-
-	var direct_comp: HealthComponent = (
-		node.get_node_or_null("HealthComponent")
-		if node.get_node_or_null("HealthComponent") is HealthComponent
-		else null
-	)
-	if is_instance_valid(direct_comp):
-		return direct_comp
-
-	var nested_comp: HealthComponent = (
-		node.get_node_or_null("Components/HealthComponent") as HealthComponent
-	)
-	if is_instance_valid(nested_comp):
-		return nested_comp
-
-	for child: Node in node.get_children():
-		if child is HealthComponent:
-			return child as HealthComponent
-
-	return null

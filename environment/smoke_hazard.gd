@@ -202,7 +202,7 @@ func _on_body_entered(body: Node3D) -> void:
 		_targets_in_smoke.append(body)
 		print("SmokeHazard: Target entered smoke -> ", body.name)
 
-		var health: HealthComponent = _find_health_component(body)
+		var health: HealthComponent = NodeQuery.find_health_component(body, false, true)
 		if is_instance_valid(health):
 			_health_cache[body] = health
 
@@ -248,7 +248,7 @@ func _apply_single_target_damage(target: Node3D) -> void:
 		_health_cache.get(target) if _health_cache.get(target) is HealthComponent else null
 	)
 	if not is_instance_valid(health):
-		health = _find_health_component(target)
+		health = NodeQuery.find_health_component(target, false, true)
 		if is_instance_valid(health):
 			_health_cache[target] = health
 
@@ -267,32 +267,6 @@ func _has_line_of_sight(target: Node3D) -> bool:
 		space_state, start_pos, end_pos, CollisionLayers.MASK_ENVIRONMENT
 	)
 	return result.is_empty()
-
-
-## Resolves [HealthComponent] on target via properties or [NodeQuery].
-func _find_health_component(target: Node) -> HealthComponent:
-	print("SmokeHazard: Resolving HealthComponent on -> ", target.name)
-	if not is_instance_valid(target):
-		return null
-
-	if target is HealthComponent:
-		return target
-
-	if "health_component" in target:
-		var comp: Variant = target.get("health_component")
-		if comp is HealthComponent:
-			var typed_comp: HealthComponent = comp
-			return typed_comp
-
-	var found_child: Node = NodeQuery.find_first_child_of_type(target, HealthComponent)
-	if found_child is HealthComponent:
-		return found_child
-
-	var ancestor: Node = NodeQuery.find_ancestor_of_type(target, HealthComponent)
-	if ancestor is HealthComponent:
-		return ancestor
-
-	return null
 
 
 ## Changes emission state while preserving body tracking and collision.

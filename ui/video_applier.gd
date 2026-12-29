@@ -842,6 +842,7 @@ static func _has_active_volumetric_smoke() -> bool:
 	var tree: SceneTree = main_loop as SceneTree
 	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
 		return false
+	# dynamic-autoload-lookup: ignore -- static func on RefCounted cannot access autoload directly
 	var smoke_mgr: Node = tree.root.get_node_or_null("SmokeManager")
 	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"has_active_volumetric_smoke"):
 		return bool(smoke_mgr.call(&"has_active_volumetric_smoke"))

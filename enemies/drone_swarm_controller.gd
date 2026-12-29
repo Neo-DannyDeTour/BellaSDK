@@ -305,7 +305,7 @@ func _is_player(node: Node3D) -> bool:
 		return false
 	if node == player_target or node.is_in_group(&"player"):
 		return true
-	var health_comp: HealthComponent = _get_health_component(node)
+	var health_comp: HealthComponent = NodeQuery.find_health_component(node)
 	if health_comp != null and health_comp.is_player_health:
 		return true
 	return false
@@ -324,21 +324,6 @@ func _find_player_target() -> Node3D:
 	return null
 
 
-## Finds [HealthComponent] on target entity using [NodeQuery].
-func _get_health_component(node: Node) -> HealthComponent:
-	if not is_instance_valid(node):
-		return null
-	if "health_component" in node:
-		var comp: Variant = node.get(&"health_component")
-		if comp is HealthComponent:
-			return comp as HealthComponent
-	var found: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
-	if found is HealthComponent:
-		return found as HealthComponent
-	var comp_dir: Node = node.get_node_or_null("Components/HealthComponent")
-	return comp_dir as HealthComponent if comp_dir is HealthComponent else null
-
-
 ## Checks player health and dispenses healing.
 func _check_player_health_and_state(delta: float) -> void:
 	var target: Node3D = _find_player_target()
@@ -350,7 +335,7 @@ func _check_player_health_and_state(delta: float) -> void:
 		return
 
 	if not is_instance_valid(_cached_health_comp):
-		_cached_health_comp = _get_health_component(target)
+		_cached_health_comp = NodeQuery.find_health_component(target)
 		if _cached_health_comp == null:
 			var dmg_nodes: Array[Node] = get_tree().get_nodes_in_group(&"damageable")
 			for d: Node in dmg_nodes:

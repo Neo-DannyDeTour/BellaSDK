@@ -310,34 +310,7 @@ func _set_target(new_target: Node3D) -> void:
 	if target == null:
 		return
 
-	target_health_comp = _resolve_health_component(target)
-
-
-## Resolves [HealthComponent] on target via property, metadata, or [NodeQuery].
-static func _resolve_health_component(node: Node) -> HealthComponent:
-	if not is_instance_valid(node):
-		return null
-
-	if "health_component" in node:
-		var comp_prop: Variant = node.get(&"health_component")
-		if comp_prop is HealthComponent:
-			return comp_prop as HealthComponent
-
-	if node.has_meta(&"health_component"):
-		var meta_prop: Variant = node.get_meta(&"health_component")
-		if meta_prop is HealthComponent:
-			return meta_prop as HealthComponent
-
-	var found: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
-	if found is HealthComponent:
-		return found as HealthComponent
-
-	for child: Node in node.get_children():
-		var nested: HealthComponent = _resolve_health_component(child)
-		if nested != null:
-			return nested
-
-	return null
+	target_health_comp = NodeQuery.find_health_component(target, true)
 
 
 ## Validates that target is alive, visible, and processing.

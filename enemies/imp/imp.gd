@@ -886,7 +886,7 @@ func _apply_electric_damage_to_node(node: Node, amount: int) -> void:
 	if is_instance_valid(other_faction) and is_instance_valid(faction_component):
 		if not faction_component.is_hostile_to(other_faction):
 			return
-	var hc: HealthComponent = _find_health_component(node)
+	var hc: HealthComponent = NodeQuery.find_health_component(node)
 	if is_instance_valid(hc):
 		hc.take_damage(amount, global_position)
 		if is_instance_valid(tactical_agent):
@@ -1835,20 +1835,6 @@ func _on_hex_shield_duration_timer_timeout() -> void:
 ## Forwards hex shield cooldown timer completion to [method _on_hex_shield_cooldown_ready].
 func _on_hex_shield_cooldown_timer_timeout() -> void:
 	_on_hex_shield_cooldown_ready(_pending_hex_shield_cooldown_token)
-
-
-## Locates a [HealthComponent] on [param node] or its children.
-func _find_health_component(node: Node) -> HealthComponent:
-	if not is_instance_valid(node):
-		return null
-	if "health_component" in node:
-		var prop_val: Variant = node.get("health_component")
-		if prop_val is HealthComponent:
-			return prop_val as HealthComponent
-	var child_hc: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
-	if child_hc is HealthComponent:
-		return child_hc as HealthComponent
-	return null
 
 
 ## Ensures mandatory components exist if instantiated programmatically without a scene.

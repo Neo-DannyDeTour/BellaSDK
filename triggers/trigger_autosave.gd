@@ -59,7 +59,7 @@ func _is_player_eligible_for_autosave(player_node: Node3D) -> bool:
 	if "is_dead" in player_node and bool(player_node.get(&"is_dead")):
 		return false
 
-	var health_comp: HealthComponent = _resolve_health_component(player_node)
+	var health_comp: HealthComponent = NodeQuery.find_health_component(player_node)
 	if is_instance_valid(health_comp):
 		return health_comp.current_health > 0 and health_comp.current_health >= minimum_health
 
@@ -72,15 +72,3 @@ func _is_player_eligible_for_autosave(player_node: Node3D) -> bool:
 		return hp_alt > 0 and hp_alt >= minimum_health
 
 	return true
-
-
-## Resolves a [HealthComponent] from [param player_node] via property or child lookup.
-func _resolve_health_component(player_node: Node3D) -> HealthComponent:
-	if "health_component" in player_node:
-		var raw_hc: Variant = player_node.get(&"health_component")
-		if raw_hc is HealthComponent and is_instance_valid(raw_hc):
-			return raw_hc as HealthComponent
-	var found: Node = NodeQuery.find_first_child_of_type(player_node, HealthComponent)
-	if found is HealthComponent and is_instance_valid(found):
-		return found as HealthComponent
-	return null

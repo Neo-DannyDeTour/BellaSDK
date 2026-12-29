@@ -285,7 +285,7 @@ func _cast_and_apply_ray(
 		target_node.call(&"take_damage", damage, hit_pos, dir)
 		hit["damaged"] = true
 	else:
-		var hc: HealthComponent = _resolve_health_component(target_node)
+		var hc: HealthComponent = NodeQuery.find_health_component(target_node)
 		if is_instance_valid(hc):
 			hc.take_damage(damage)
 			hit["damaged"] = true
@@ -293,15 +293,3 @@ func _cast_and_apply_ray(
 			hit["damaged"] = false
 
 	return hit
-
-
-## Finds a [HealthComponent] attached to [param target_node].
-func _resolve_health_component(target_node: Node) -> HealthComponent:
-	var direct: Node = target_node.get_node_or_null("Components/HealthComponent")
-	if direct is HealthComponent:
-		return direct as HealthComponent
-	var child: Node = target_node.get_node_or_null("HealthComponent")
-	if child is HealthComponent:
-		return child as HealthComponent
-	var found: Node = NodeQuery.find_first_child_of_type(target_node, HealthComponent)
-	return found as HealthComponent if found is HealthComponent else null
