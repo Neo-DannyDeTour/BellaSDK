@@ -79,8 +79,30 @@ func _ready() -> void:
 	set_process(false)
 
 
+## Clears held and buffered input state on pause or window focus loss.
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_PAUSED:
+			reset_input_state()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			reset_input_state()
+
+
+## Clears all live input tracking, held keys, active joypad axes, buffered actions,
+## and frame transition flags, stopping per-frame gesture processing.
+func reset_input_state() -> void:
+	_active_inputs.clear()
+	_held_keys.clear()
+	_active_joypad_axes.clear()
+	_input_buffer.clear()
+	_triggered_actions_frame.clear()
+	_released_actions_frame.clear()
+	set_process(false)
+
+
 ## Rebuilds the indexed binding lookup tables from the current [InputMap].
 func rebuild_binding_cache() -> void:
+	reset_input_state()
 	_bindings_by_event_id.clear()
 	_bindings_by_action.clear()
 	_event_ids_with_hold.clear()
