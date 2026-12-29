@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://bt2yp0m8wpona"]
 
-[ext_resource type="Script" uid="uid://c5t4572bmo3lm" path="res://addons/detour_event_sequencer/event_sequence_trigger.gd" id="1_o68vc"]
+[ext_resource type="Script" uid="uid://c5t4572bmo3lm" path="res://triggers/event_sequence_trigger.gd" id="1_o68vc"]
 [ext_resource type="Script" uid="uid://q4v42nidwdr2" path="res://triggers/editor_trigger_visualizer.gd" id="2_as5r7"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_534t5"]

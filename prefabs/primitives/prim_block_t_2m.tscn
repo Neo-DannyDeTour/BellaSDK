@@ -1,6 +1,5 @@
 [gd_scene format=4]
 
-[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_uh706"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="2_mat"]
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_ymnaq"]
@@ -23,70 +22,6 @@ size = Vector3(1, 2, 1)
 
 [node name="PrimBlockT2m" type="StaticBody3D" unique_id=789791939]
 collision_mask = 0
-script = ExtResource("1_uh706")
-vertices = PackedVector3Array(-1, 0, 1, 1, 2, 1, 1, 0, 1, -1, 2, 1, 1, 2, -1.5258789e-05, 1, 0, -1.5258789e-05, 0.49999237, 2, -1.5258789e-05, 0.49999237, 0, -1.5258789e-05, 0.49999237, 2, -1, 0.49999237, 0, -1, -0.5000229, 2, -1, -0.5000229, 0, -1, -0.5000229, 2, -1.5258789e-05, -0.5000229, 0, -1.5258789e-05, -1, 2, -1.5258789e-05, -1, 0, -1.5258789e-05)
-faces = Array[Dictionary]([{
-"indices": PackedInt32Array(0, 3, 1, 2),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(2, 1, 4, 5),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(5, 4, 6, 7),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(7, 6, 8, 9),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(9, 8, 10, 11),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(11, 10, 12, 13),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(13, 12, 14, 15),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(15, 14, 3, 0),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(13, 15, 0, 2, 5, 7, 9, 11),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(3, 14, 12, 10, 8, 6, 4, 1),
-"material": ExtResource("2_mat"),
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}])
-serialize_children = true
 
 [node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=1436349357]
 mesh = SubResource("ArrayMesh_ymnaq")

@@ -1,6 +1,5 @@
 [gd_scene format=4]
 
-[ext_resource type="Script" path="res://addons/molotok/molotok_brush.gd" id="1_beyai"]
 [ext_resource type="Material" path="res://prefabs/materials/prefab_grid_grey.tres" id="2_mat"]
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_2km6y"]
@@ -20,58 +19,6 @@ points = PackedVector3Array(0.5, 0, 0, 0.25, 0, -0.43301, -0.25, 0, -0.43301, -0
 
 [node name="PrimHexPrism4m" type="StaticBody3D" unique_id=2108406308]
 collision_mask = 0
-script = ExtResource("1_beyai")
-vertices = PackedVector3Array(0.5, 0, 0, 0.25, 0, 0.4330127, -0.25, 0, 0.4330127, -0.5, 0, 6.123234e-17, -0.25, 0, -0.4330127, 0.25, 0, -0.4330127, 0.5, 4, 0, 0.25, 4, 0.4330127, -0.25, 4, 0.4330127, -0.5, 4, 6.123234e-17, -0.25, 4, -0.4330127, 0.25, 4, -0.4330127)
-faces = Array[Dictionary]([{
-"indices": PackedInt32Array(1, 7, 6, 0),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(2, 8, 7, 1),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(3, 9, 8, 2),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(4, 10, 9, 3),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(5, 11, 10, 4),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(0, 6, 11, 5),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(6, 7, 8, 9, 10, 11),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}, {
-"indices": PackedInt32Array(5, 4, 3, 2, 1, 0),
-"material": null,
-"uv_offset": Vector2(0, 0),
-"uv_rotation": 0.0,
-"uv_scale": Vector2(1, 1)
-}])
-serialize_children = true
 
 [node name="BrushMesh" type="MeshInstance3D" parent="." unique_id=124650008]
 mesh = SubResource("ArrayMesh_2km6y")
