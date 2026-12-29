@@ -1822,7 +1822,7 @@ render_priority = 0
 shader = ExtResource("138_oy5tw")
 shader_parameter/resolution = Vector2(1920, 1080)
 shader_parameter/speed = 0.98999997787152
-shader_parameter/octaves = 5.0
+shader_parameter/octaves = 3.0
 shader_parameter/density = 10.32999979145584
 shader_parameter/cut = 9.99999978020532
 shader_parameter/color = Color(0.45999998, 0.49599993, 1, 1)
@@ -6576,8 +6576,10 @@ metadata/_custom_type_script = "uid://i367yjemtpbu"
 
 [node name="MeshInstance3D5" type="MeshInstance3D" parent="Geometry" unique_id=1102240286]
 transform = Transform3D(-1, 0, -8.940697e-08, 0, 1, 0, 8.940697e-08, 0, -1, 3.1993876, 1.4791765, 1.1164904)
-visibility_range_end = 100.0
-visibility_range_end_margin = 12.0
+cast_shadow = 0
+gi_mode = 0
+visibility_range_end = 45.0
+visibility_range_end_margin = 5.0
 visibility_range_fade_mode = 1
 mesh = SubResource("QuadMesh_jrl4t")
 
