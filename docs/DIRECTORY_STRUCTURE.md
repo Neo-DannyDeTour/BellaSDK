@@ -11,7 +11,7 @@ Defines the project layout of BellaSDK (**Godot 4.8** via `.godot-version` / For
 
 ```
 BellaSDK/
-├── addons/          # Tracked Godot editor plugins (Molotok, DeTour Event Sequencer, HammerForge) and headless CI validators
+├── addons/          # Tracked Godot editor plugins (Molotok, DeTour Event Sequencer) and headless CI validators
 ├── assets/          # Tracked static art, animations, audio, fonts, materials, mocap, VFX, UI icons
 ├── build/           # Tracked export target directories (`.gitkeep` placeholders; export binaries gitignored)
 ├── core/            # Engine architecture, autoloads, singletons, asset resolver, pools, utilities
@@ -77,7 +77,7 @@ Plugin activation is configured in `project.godot` under `[editor_plugins]`.
   - `tools/blender/`: Headless Blender generators (`tools/blender/run.py`, `tools/blender/postprocess_trellis.py`, `tools/blender/common/paths.py`, `tools/blender/common/`, `tools/blender/props/`).
   - `tools/scripts/`: Asset, portability, release, lint, LFS, and documentation drift scripts (`tools/scripts/check_tools_portability.py`, `tools/scripts/publish_release.sh`, `tools/scripts/colab_asset_sync.py`, `tools/scripts/format_and_lint.sh`, `tools/scripts/check_docs_drift.py`, `tools/scripts/check_git_lfs.py`, `tools/scripts/check_typed_call_deferred.py`, `tools/scripts/check_typed_signals.py`, `tools/scripts/check_ui_translations.py`).
   - `tools/video2mocap/`: Python video-to-mocap package linted with Ruff and tested with pytest in CI.
-  - `tools/generate_sfx.py`: ElevenLabs / AudioLDM2 SFX generator.
+  - `tools/generate_sfx.py`: ElevenLabs / local TangoFlux SFX generator.
 - **`test/unit/`**: GUT 9.7.1 unit tests (`test/unit/test_*.gd`) configured via `.gutconfig.json`.
 
 ---

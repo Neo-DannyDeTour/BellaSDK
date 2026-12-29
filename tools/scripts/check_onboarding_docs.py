@@ -25,6 +25,11 @@ ONBOARDING_DOCS = (
     "THIRD_PARTY_LICENSES.md",
 )
 
+EXTENDED_GUIDE_DOCS = (
+    "docs/CREATOR_TOOLS_SETUP.md",
+    "docs/CI_AND_DEV_GUIDE.md",
+)
+
 CANONICAL_CONTRIBUTING_RUNNERS = (
     "tools/scripts/format_and_lint.py",
     "tools/scripts/run_gut_tests.py",
@@ -39,8 +44,13 @@ OPTIONAL_OR_GENERATED_PATHS = frozenset(
         "addons/piper_tts_extension",
         "addons/humanizer",
         "assets/.bellasdk_stub_state.json",
+        "assets/decals",
         "assets/models",
         "build",
+        "gut_test_results.xml",
+        "KNOWLEDGE_BASE.md",
+        "prefabs/custom",
+        "SHA256SUMS.txt",
     }
 )
 
@@ -88,6 +98,20 @@ F5_DIRECT_TESTBED_RE = re.compile(
     r"press(?:ing)?[^.\n]*\bF5\b[^.\n]*(?:runs?|launches?|boots?|opens?)[^.\n]*levels/testbed_loader\.tscn",
     re.IGNORECASE,
 )
+F5_MENTION_RE = re.compile(r"\bF5\b")
+SCENE_PATH_RE = re.compile(r"(?:res://)?([A-Za-z0-9_./-]+\.tscn)")
+STALE_REPO_SLUG_RE = re.compile(r"UnrealDanny/BellaSDK", re.IGNORECASE)
+DROP_TO_FLOOR_RE = re.compile(r"drop(?:\s+\w+){0,3}\s+to\s+(?:the\s+)?floor", re.IGNORECASE)
+SHORTCUT_TOKEN_RE = re.compile(
+    r"`((?:(?:Ctrl|Alt|Shift|Meta|Cmd)\+)+[^`\n]+)`",
+    re.IGNORECASE,
+)
+DROP_TO_FLOOR_BLOCK_RE = re.compile(
+    r'&"drop_to_floor"\s*:\s*\{(.*?)\}',
+    re.DOTALL,
+)
+KEYCODE_RE = re.compile(r'"keycode"\s*:\s*int\(\s*KEY_([A-Za-z0-9_]+)\s*\)')
+MODIFIER_BOOL_RE = re.compile(r'"(ctrl|shift|alt)"\s*:\s*(true|false)')
 
 
 @dataclass(frozen=True)
@@ -114,12 +138,47 @@ def _is_external_or_anchor(target: str) -> bool:
     return (
         not target
         or target.startswith("#")
+        or target.startswith("~/")
         or lowered.startswith("http://")
         or lowered.startswith("https://")
         or lowered.startswith("mailto:")
         or lowered.startswith("uid://")
         or lowered.startswith("user://")
     )
+
+
+def _resolve_link_path(repo_root: Path, doc_name: str, raw: str) -> str | None:
+    """Resolve a Markdown/HTML link target relative to ``doc_name`` inside ``repo_root``."""
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+
+    if " " in cleaned:
+        parts = cleaned.split(None, 1)
+        if len(parts) == 2 and (parts[1].startswith('"') or parts[1].startswith("'")):
+            cleaned = parts[0]
+
+    cleaned = cleaned.split("#", 1)[0].strip()
+    if _is_external_or_anchor(cleaned):
+        return None
+
+    if cleaned.startswith("res://"):
+        return _normalize_repo_path(cleaned)
+
+    cleaned = cleaned.replace("\\", "/")
+    if cleaned.startswith("/"):
+        return None
+
+    repo_resolved = repo_root.resolve()
+    doc_dir = (repo_resolved / doc_name).parent
+    try:
+        candidate = (doc_dir / cleaned).resolve()
+        rel = candidate.relative_to(repo_resolved)
+    except ValueError:
+        return None
+
+    rel_posix = rel.as_posix().rstrip("/")
+    return rel_posix if rel_posix and rel_posix != "." else None
 
 
 def _normalize_repo_path(raw: str) -> str | None:
@@ -256,12 +315,17 @@ def check_doc_file_references(repo_root: Path, doc_name: str) -> list[DocIssue]:
     issues: list[DocIssue] = []
     seen: set[tuple[int, str]] = set()
     verified_paths: set[str] = set()
+    doc_full_paths = {
+        candidate
+        for candidate in re.findall(r"(?:res://)?([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)", text)
+        if (repo_root / candidate).exists()
+    }
 
     for line_no, line, heading in _iter_non_fenced_lines(text):
         # 1. Markdown links: [label](target)
         for match in MARKDOWN_LINK_RE.finditer(line):
             raw_target = match.group(1).strip()
-            rel_path = _normalize_repo_path(raw_target)
+            rel_path = _resolve_link_path(repo_root, doc_name, raw_target)
             if not rel_path or _is_optional_or_generated(rel_path):
                 continue
             if (repo_root / rel_path).exists():
@@ -281,7 +345,7 @@ def check_doc_file_references(repo_root: Path, doc_name: str) -> list[DocIssue]:
         # 2. HTML src="..." / href="..." attributes
         for match in HTML_ATTR_PATH_RE.finditer(line):
             raw_target = match.group(1).strip()
-            rel_path = _normalize_repo_path(raw_target)
+            rel_path = _resolve_link_path(repo_root, doc_name, raw_target)
             if not rel_path or _is_optional_or_generated(rel_path):
                 continue
             if (repo_root / rel_path).exists():
@@ -312,10 +376,25 @@ def check_doc_file_references(repo_root: Path, doc_name: str) -> list[DocIssue]:
             if (repo_root / rel_path).exists():
                 verified_paths.add(rel_path)
                 continue
-            # Allow bare filename shorthand (e.g. `colab_asset_sync.py`) when its full
-            # repo path (`tools/scripts/colab_asset_sync.py`) was already verified in this doc.
-            if "/" not in rel_path and any(p.endswith("/" + rel_path) for p in verified_paths):
+            if (doc_path.parent / rel_path).exists():
+                verified_paths.add((doc_path.parent / rel_path).relative_to(repo_root).as_posix())
                 continue
+            # Allow bare filename shorthand (e.g. `colab_asset_sync.py`) when its full
+            # repo path (`tools/scripts/colab_asset_sync.py`) or parent directory was
+            # already verified in this doc, or when referencing a workflow file.
+            if "/" not in rel_path:
+                if any(p.endswith("/" + rel_path) for p in verified_paths | doc_full_paths):
+                    continue
+                if any(
+                    (repo_root / p).is_dir() and (repo_root / p / rel_path).exists()
+                    for p in verified_paths
+                ):
+                    continue
+                if (
+                    Path(rel_path).suffix.lower() in {".yml", ".yaml"}
+                    and (repo_root / ".github" / "workflows" / rel_path).is_file()
+                ):
+                    continue
             key = (line_no, rel_path)
             if key not in seen:
                 seen.add(key)
@@ -481,13 +560,185 @@ def check_contributing_runners(repo_root: Path) -> list[DocIssue]:
     return issues
 
 
+def discover_scanned_docs(repo_root: Path) -> list[str]:
+    """Return root onboarding docs plus extended creator/CI guides and addon READMEs."""
+    docs: list[str] = list(ONBOARDING_DOCS)
+    for rel in EXTENDED_GUIDE_DOCS:
+        if (repo_root / rel).is_file() and rel not in docs:
+            docs.append(rel)
+
+    guides_dir = repo_root / "docs" / "guides"
+    if guides_dir.is_dir():
+        for path in sorted(guides_dir.glob("*.md")):
+            if path.is_file():
+                rel = path.relative_to(repo_root).as_posix()
+                if rel not in docs:
+                    docs.append(rel)
+
+    addons_dir = repo_root / "addons"
+    if addons_dir.is_dir():
+        for path in sorted(addons_dir.glob("*/README.md")):
+            if path.is_file():
+                rel = path.relative_to(repo_root).as_posix()
+                if rel not in docs:
+                    docs.append(rel)
+
+    return docs
+
+
+def check_f5_boot_scene_claims(repo_root: Path, doc_names: Sequence[str]) -> list[DocIssue]:
+    """Check that F5 boot-scene claims in extended guides match project.godot run/main_scene."""
+    main_scene = resolve_main_scene(repo_root)
+    if not main_scene:
+        return []
+
+    issues: list[DocIssue] = []
+    for doc_name in doc_names:
+        if doc_name == "README.md":
+            continue
+        doc_path = repo_root / doc_name
+        if not doc_path.is_file():
+            continue
+        text = doc_path.read_text(encoding="utf-8")
+        for line_no, line, _heading in _iter_non_fenced_lines(text):
+            f5_match = F5_MENTION_RE.search(line)
+            if not f5_match:
+                continue
+            tail = line[f5_match.start() :]
+            scenes = SCENE_PATH_RE.findall(tail)
+            if scenes and main_scene not in scenes:
+                issues.append(
+                    DocIssue(
+                        doc_name,
+                        line_no,
+                        f"F5 boot-scene claim references {scenes} instead of configured "
+                        f"project.godot main scene '{main_scene}'.",
+                    )
+                )
+    return issues
+
+
+def check_stale_release_and_repo_refs(
+    repo_root: Path, doc_names: Sequence[str]
+) -> list[DocIssue]:
+    """Check scanned docs for stale publish_release.sh flags and UnrealDanny/BellaSDK slugs."""
+    issues: list[DocIssue] = []
+    for doc_name in doc_names:
+        doc_path = repo_root / doc_name
+        if not doc_path.is_file():
+            continue
+        text = doc_path.read_text(encoding="utf-8")
+        mentions_publish_release = "publish_release.sh" in text
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            if "BELLASDK_BUILD_DIR" in line:
+                issues.append(
+                    DocIssue(
+                        doc_name,
+                        line_no,
+                        "Stale environment variable 'BELLASDK_BUILD_DIR' is ignored by "
+                        "'tools/scripts/publish_release.sh'; use 'EXPORT_DIR' or pass a "
+                        "positional <export-dir> argument.",
+                    )
+                )
+            if "--build-dir" in line and (mentions_publish_release or "publish_release.sh" in line):
+                issues.append(
+                    DocIssue(
+                        doc_name,
+                        line_no,
+                        "Stale flag '--build-dir' is rejected by 'tools/scripts/publish_release.sh'; "
+                        "pass a positional <export-dir> argument or set 'EXPORT_DIR'.",
+                    )
+                )
+            if STALE_REPO_SLUG_RE.search(line):
+                issues.append(
+                    DocIssue(
+                        doc_name,
+                        line_no,
+                        "Stale repository slug 'UnrealDanny/BellaSDK'; update to "
+                        "'Neo-DannyDeTour/BellaSDK'.",
+                    )
+                )
+    return issues
+
+
+def _format_godot_key_name(key_token: str) -> str:
+    """Convert a Godot KEY_* suffix (e.g. D, KP_1) into human-readable shortcut label."""
+    if key_token.startswith("KP_"):
+        return f"Numpad {key_token[3:]}"
+    return key_token
+
+
+def read_molotok_drop_to_floor_shortcut(repo_root: Path) -> str | None:
+    """Read the default Drop to Floor shortcut from addons/molotok/molotok_shortcuts.gd."""
+    shortcuts_path = repo_root / "addons" / "molotok" / "molotok_shortcuts.gd"
+    if not shortcuts_path.is_file():
+        return None
+    text = shortcuts_path.read_text(encoding="utf-8")
+    block_match = DROP_TO_FLOOR_BLOCK_RE.search(text)
+    if not block_match:
+        return None
+    block = block_match.group(1)
+    key_match = KEYCODE_RE.search(block)
+    if not key_match:
+        return None
+
+    modifiers = {"ctrl": False, "alt": False, "shift": False}
+    for mod_name, mod_val in MODIFIER_BOOL_RE.findall(block):
+        modifiers[mod_name] = mod_val == "true"
+
+    parts: list[str] = []
+    if modifiers["ctrl"]:
+        parts.append("Ctrl")
+    if modifiers["alt"]:
+        parts.append("Alt")
+    if modifiers["shift"]:
+        parts.append("Shift")
+    parts.append(_format_godot_key_name(key_match.group(1)))
+    return "+".join(parts)
+
+
+def check_molotok_drop_to_floor_shortcut(
+    repo_root: Path, doc_names: Sequence[str]
+) -> list[DocIssue]:
+    """Verify Drop to Floor shortcut mentions match addons/molotok/molotok_shortcuts.gd."""
+    expected = read_molotok_drop_to_floor_shortcut(repo_root)
+    if not expected:
+        return []
+
+    issues: list[DocIssue] = []
+    for doc_name in doc_names:
+        doc_path = repo_root / doc_name
+        if not doc_path.is_file():
+            continue
+        text = doc_path.read_text(encoding="utf-8")
+        for line_no, line, _heading in _iter_non_fenced_lines(text):
+            if not DROP_TO_FLOOR_RE.search(line):
+                continue
+            for match in SHORTCUT_TOKEN_RE.finditer(line):
+                found = match.group(1).strip()
+                if found.lower() != expected.lower():
+                    issues.append(
+                        DocIssue(
+                            doc_name,
+                            line_no,
+                            f"Drop to Floor shortcut '{found}' does not match '{expected}' "
+                            "defined in 'addons/molotok/molotok_shortcuts.gd'.",
+                        )
+                    )
+    return issues
+
+
 def validate_onboarding_docs(repo_root: Path) -> list[DocIssue]:
     """Run all onboarding documentation checks against ``repo_root``."""
+    doc_names = discover_scanned_docs(repo_root)
     issues: list[DocIssue] = []
-    for doc_name in ONBOARDING_DOCS:
+    for doc_name in doc_names:
         issues.extend(check_doc_file_references(repo_root, doc_name))
     issues.extend(check_readme_boot_flow(repo_root))
+    issues.extend(check_f5_boot_scene_claims(repo_root, doc_names))
     issues.extend(check_contributing_runners(repo_root))
+    issues.extend(check_stale_release_and_repo_refs(repo_root, doc_names))
+    issues.extend(check_molotok_drop_to_floor_shortcut(repo_root, doc_names))
     return issues
 
 
