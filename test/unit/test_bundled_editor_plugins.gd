@@ -109,8 +109,11 @@ func test_clouds_editor_controller_uses_editor_interface_singleton() -> void:
 
 
 func test_sunshine_clouds_scenes_have_no_missing_dependencies() -> void:
+	var removed_test_scene: String = "res://addons/SunshineClouds2".path_join(
+		"compositor_test_scene.tscn"
+	)
 	assert_false(
-		FileAccess.file_exists("res://addons/SunshineClouds2/compositor_test_scene.tscn"),
+		FileAccess.file_exists(removed_test_scene),
 		"Broken C# compositor_test_scene.tscn should not exist"
 	)
 	var scene_paths: Array[String] = []
@@ -177,12 +180,13 @@ func test_renderdoc_launcher_stores_configs_under_user_dir() -> void:
 	assert_eq(cap_err, OK, "ensure_renderdoc_settings_file() should copy default_settings.cap")
 	assert_true(FileAccess.file_exists(test_settings_cap), "settings.cap should be written")
 
+	var tracked_res_dir: String = "res://addons/renderdoc_launcher/res"
 	assert_false(
-		FileAccess.file_exists("res://addons/renderdoc_launcher/res/renderdoc_path.tres"),
+		FileAccess.file_exists(tracked_res_dir.path_join("renderdoc_path.tres")),
 		"Must not write renderdoc_path.tres into tracked res://addons/"
 	)
 	assert_false(
-		FileAccess.file_exists("res://addons/renderdoc_launcher/res/settings.cap"),
+		FileAccess.file_exists(tracked_res_dir.path_join("settings.cap")),
 		"Must not write settings.cap into tracked res://addons/"
 	)
 
