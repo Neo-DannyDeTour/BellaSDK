@@ -447,7 +447,12 @@ func test_death_screen_fits_within_1280x720_across_locales() -> void:
 			"DeathScreen RecoveryMenu overflowed 1280px in locale=%s" % locale
 		)
 		for btn: Button in [retry_btn, load_btn, menu_btn]:
-			assert_true(btn.clip_text, "DeathScreen %s must clip overflowing text" % btn.name)
+			assert_false(btn.clip_text, "DeathScreen %s must not clip localized text" % btn.name)
+			assert_eq(
+				btn.autowrap_mode,
+				TextServer.AUTOWRAP_WORD_SMART,
+				"DeathScreen %s must enable smart word wrap fallback" % btn.name
+			)
 			assert_lte(
 				btn.get_combined_minimum_size().x,
 				REFERENCE_VIEWPORT_SIZE.x,

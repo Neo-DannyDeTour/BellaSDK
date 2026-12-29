@@ -199,6 +199,7 @@ func _refresh_debug_toggle_labels() -> void:
 		)
 		debug_overlay.render_diagnostic_button.text = diag_text
 		debug_overlay.render_diagnostic_button.tooltip_text = diag_text
+	debug_overlay.refresh_panel_layout()
 
 
 ## Toggles gameplay HUD visibility for clean screenshots or immersion.
@@ -224,6 +225,7 @@ func _toggle_ui_elements() -> void:
 		var hide_text: String = tr("Show UI") if is_ui_hidden else tr("Hide UI")
 		debug_overlay.hide_ui_button.text = hide_text
 		debug_overlay.hide_ui_button.tooltip_text = hide_text
+		debug_overlay.refresh_panel_layout()
 
 
 ## Toggles metrics panel and frame graph visibility.
@@ -241,6 +243,7 @@ func _toggle_metrics_panel() -> void:
 			)
 			debug_overlay.metrics_button.text = metrics_text
 			debug_overlay.metrics_button.tooltip_text = metrics_text
+			debug_overlay.refresh_panel_layout()
 
 
 ## Toggles the render diagnostics panel visibility.
@@ -258,6 +261,7 @@ func _toggle_diagnostics_panel() -> void:
 			)
 			debug_overlay.render_diagnostic_button.text = diag_text
 			debug_overlay.render_diagnostic_button.tooltip_text = diag_text
+			debug_overlay.refresh_panel_layout()
 
 
 ## Checks if current scene is a testbed or visual test level to show metrics.

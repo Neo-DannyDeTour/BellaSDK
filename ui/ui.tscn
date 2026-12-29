@@ -945,8 +945,7 @@ tooltip_text = "Fullbright Off"
 theme_override_font_sizes/font_size = 16
 text = "Fullbright Off"
 alignment = 0
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="WireframeButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=821633458]
 layout_mode = 2
@@ -954,8 +953,7 @@ size_flags_vertical = 3
 tooltip_text = "Wireframe Off"
 text = "Wireframe Off"
 alignment = 0
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="WireframeOverlayButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=496048571]
 unique_name_in_owner = true
@@ -964,8 +962,7 @@ size_flags_vertical = 3
 tooltip_text = "Wireframe Overlay Off"
 text = "Wireframe Overlay Off"
 alignment = 0
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="NoclipButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=720158026]
 layout_mode = 2
@@ -973,8 +970,7 @@ size_flags_vertical = 3
 tooltip_text = "Noclip Off"
 text = "Noclip Off"
 alignment = 0
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="MetricsButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=2062671107]
 layout_mode = 2
@@ -982,24 +978,21 @@ size_flags_vertical = 3
 tooltip_text = "Metrics Off"
 text = "Metrics Off"
 alignment = 0
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="CollisionButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=1630206710]
 layout_mode = 2
 tooltip_text = "Collisions Off"
 text = "Collisions Off"
 alignment = 0
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="HideUIButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=1558548453]
 layout_mode = 2
 tooltip_text = "Hide UI"
 text = "Hide UI"
 alignment = 0
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="RenderDiagnosticButton" type="Button" parent="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer" unique_id=1977478197]
 unique_name_in_owner = true
@@ -1007,8 +1000,7 @@ layout_mode = 2
 tooltip_text = "Render Diagnostics Off"
 text = "Render Diagnostics Off"
 alignment = 0
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="MetricsPanel" type="PanelContainer" parent="." unique_id=1400618986]
 anchors_preset = 11

@@ -7,6 +7,13 @@ const VIDEO_OPTIONS_SCENE: PackedScene = preload("res://ui/video_options_panel.t
 const SAVE_SLOT_SCENE: PackedScene = preload("res://ui/save_slot.tscn")
 const SAVE_LOAD_PANEL_SCENE: PackedScene = preload("res://ui/save_load_panel.tscn")
 const CHAPTER_SCREEN_SCENE: PackedScene = preload("res://ui/menu_chapter_screen.tscn")
+const UI_SCENE: PackedScene = preload("res://ui/ui.tscn")
+const DEATH_SCREEN_SCENE: PackedScene = preload("res://ui/death_screen.tscn")
+const CONTROLS_PANEL_SCENE: PackedScene = preload("res://ui/controls_panel.tscn")
+const KRAMOLA_FONT_PATH: String = "res://assets/fonts/kramola/Kramola.otf"
+const OPENDYSLEXIC_FONT_PATH: String = (
+	"res://assets/fonts/opendyslexic-0.92/" + "OpenDyslexic-Regular.otf"
+)
 const REFERENCE_VIEWPORT_SIZE: Vector2 = Vector2(1280.0, 720.0)
 const SETTINGS_PANEL_PATHS: Array[String] = [
 	"res://ui/video_options_panel.tscn",
@@ -18,15 +25,19 @@ const SETTINGS_PANEL_PATHS: Array[String] = [
 
 var _orig_locale: String = "en"
 var _orig_lang_setting: Variant = 0
+var _orig_font_scale: float = 1.0
 
 
 func before_each() -> void:
 	_orig_locale = TranslationServer.get_locale()
 	_orig_lang_setting = GlobalSettings.get_setting("Gameplay", "language", 0)
+	_orig_font_scale = Events.current_font_scale
 	TranslationServer.set_locale("en")
 
 
 func after_each() -> void:
+	if not is_equal_approx(Events.current_font_scale, _orig_font_scale):
+		Events.font_scale_changed.emit(_orig_font_scale)
 	GlobalSettings.config.set_value("Gameplay", "language", _orig_lang_setting)
 	TranslationServer.set_locale(_orig_locale)
 
@@ -786,9 +797,8 @@ func test_save_load_panel_modals_refresh_on_locale_change() -> void:
 ## Verifies ControlsPanel ConflictDialog and ResetConfirmDialog refresh on locale change.
 func test_controls_panel_modals_refresh_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
-	var packed: PackedScene = load("res://ui/controls_panel.tscn") as PackedScene
-	assert_not_null(packed)
-	var panel: ControlsPanel = packed.instantiate() as ControlsPanel
+	assert_not_null(CONTROLS_PANEL_SCENE)
+	var panel: ControlsPanel = CONTROLS_PANEL_SCENE.instantiate() as ControlsPanel
 	add_child_autofree(panel)
 
 	var conflict_dlg: ConfirmationDialog = panel._ensure_conflict_dialog()
@@ -1182,3 +1192,323 @@ func test_cctv_tutorial_text_localizes_and_refreshes_on_locale_change() -> void:
 	assert_true(label.text.contains("Приблизить / Отдалить"))
 	assert_true(label.text.contains("Переключить камеру"))
 	assert_true(label.text.contains("Подключено камер: 0"))
+
+
+## Computes the single-line rendered width of a button's text plus its normal stylebox margins.
+func _measure_button_required_width(btn: Button) -> float:
+	var font: Font = btn.get_theme_font(&"font")
+	var font_size: int = btn.get_theme_font_size(&"font_size")
+	var style: StyleBox = btn.get_theme_stylebox(&"normal")
+	var pad_x: float = style.get_minimum_size().x if style != null else 0.0
+	var text_w: float = 0.0
+	if font != null:
+		text_w = font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	return text_w + pad_x
+
+
+## Recursively collects all Label descendants under a root node.
+func _collect_labels(root: Node, out: Array[Label]) -> void:
+	if root is Label:
+		out.append(root as Label)
+	for child: Node in root.get_children():
+		_collect_labels(child, out)
+
+
+## Recursively collects all HSlider descendants under a root node.
+func _collect_hsliders(root: Node, out: Array[HSlider]) -> void:
+	if root is HSlider:
+		out.append(root as HSlider)
+	for child: Node in root.get_children():
+		_collect_hsliders(child, out)
+
+
+## Verifies DebugPanel expands to display all 8 localized toggle labels without clipping
+## across en, es, and ru at 1.0x, 1.5x, and 2.0x font scale within 1280x720.
+func test_debug_panel_expands_without_clipping_across_locales_and_font_scales() -> void:
+	var ui_ctrl: UIController = UI_SCENE.instantiate() as UIController
+	assert_not_null(ui_ctrl, "Should instantiate ui/ui.tscn")
+	if ui_ctrl == null:
+		return
+	add_child_autofree(ui_ctrl)
+
+	var overlay: DebugOverlay = ui_ctrl.debug_overlay
+	assert_not_null(overlay, "UIController must expose DebugOverlay")
+	var panel: PanelContainer = overlay.debug_panel
+	assert_not_null(panel, "DebugOverlay must expose DebugPanel/PanelContainer")
+	panel.show()
+
+	var buttons: Array[Button] = [
+		overlay.fullbright_button,
+		overlay.wireframe_button,
+		overlay.wireframe_overlay_button,
+		overlay.noclip_button,
+		overlay.metrics_button,
+		overlay.collision_button,
+		overlay.hide_ui_button,
+		overlay.render_diagnostic_button,
+	]
+	assert_eq(buttons.size(), 8, "DebugPanel should contain 8 toggle buttons")
+
+	for font_scale: float in [1.0, 1.5, 2.0]:
+		Events.font_scale_changed.emit(font_scale)
+		for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+			TranslationServer.set_locale(locale)
+			ui_ctrl.propagate_notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+			await get_tree().process_frame
+
+			assert_lte(
+				panel.size.x,
+				REFERENCE_VIEWPORT_SIZE.x,
+				(
+					"DebugPanel overflowed 1280px in locale=%s scale=%.1fx (w=%.1f)"
+					% [locale, font_scale, panel.size.x]
+				)
+			)
+			for btn: Button in buttons:
+				assert_false(
+					btn.clip_text,
+					"DebugPanel %s must not clip text in locale=%s" % [btn.name, locale]
+				)
+				assert_eq(
+					btn.autowrap_mode,
+					TextServer.AUTOWRAP_WORD_SMART,
+					"DebugPanel %s must enable smart word wrap fallback" % btn.name
+				)
+				var required_w: float = _measure_button_required_width(btn)
+				assert_gte(
+					btn.size.x + 1.0,
+					required_w,
+					(
+						"DebugPanel %s width %.1f < text+pad %.1f in locale=%s scale=%.1fx ('%s')"
+						% [btn.name, btn.size.x, required_w, locale, font_scale, btn.text]
+					)
+				)
+
+	Events.font_scale_changed.emit(1.0)
+
+
+## Verifies DeathScreen RecoveryMenu expands symmetrically around horizontal center without
+## clipping Load Last Save across en, es, ru, 1.0x-2.0x scales, and Kramola/OpenDyslexic fonts.
+func test_death_screen_recovery_menu_fits_without_clipping_across_scales_and_fonts() -> void:
+	var screen: DeathScreen = DEATH_SCREEN_SCENE.instantiate() as DeathScreen
+	assert_not_null(screen, "Should instantiate ui/death_screen.tscn")
+	if screen == null:
+		return
+	add_child_autofree(screen)
+	screen.show()
+
+	var recovery: VBoxContainer = screen.recovery_menu
+	var retry_btn: Button = screen.retry_button
+	var load_btn: Button = screen.load_last_save_button
+	var menu_btn: Button = screen.main_menu_button
+	assert_not_null(recovery)
+	assert_not_null(retry_btn)
+	assert_not_null(load_btn)
+	assert_not_null(menu_btn)
+	recovery.show()
+	load_btn.show()
+
+	var kramola: Font = load(KRAMOLA_FONT_PATH) as Font
+	var opendyslexic: Font = load(OPENDYSLEXIC_FONT_PATH) as Font
+	assert_not_null(kramola, "Should load Kramola.otf")
+	assert_not_null(opendyslexic, "Should load OpenDyslexic-Regular.otf")
+
+	var font_cases: Array[Dictionary] = [
+		{"name": "Kramola", "font": kramola},
+		{"name": "OpenDyslexic", "font": opendyslexic},
+	]
+	for font_case: Dictionary in font_cases:
+		var font_name: String = str(font_case["name"])
+		var test_theme: Theme = Theme.new()
+		test_theme.default_font = font_case["font"] as Font
+		recovery.theme = test_theme
+		for font_scale: float in [1.0, 1.5, 2.0]:
+			Events.font_scale_changed.emit(font_scale)
+			for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+				TranslationServer.set_locale(locale)
+				screen.propagate_notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+				await get_tree().process_frame
+
+				assert_lte(
+					recovery.size.x,
+					REFERENCE_VIEWPORT_SIZE.x,
+					(
+						"RecoveryMenu overflowed 1280px (%s, %s, %.1fx): w=%.1f"
+						% [font_name, locale, font_scale, recovery.size.x]
+					)
+				)
+				assert_almost_eq(
+					recovery.offset_left,
+					-recovery.offset_right,
+					1.0,
+					(
+						"RecoveryMenu must stay symmetrically centered (%s, %s, %.1fx)"
+						% [font_name, locale, font_scale]
+					)
+				)
+				for btn: Button in [retry_btn, load_btn, menu_btn]:
+					assert_false(btn.clip_text, "%s must not clip text" % btn.name)
+					assert_eq(
+						btn.autowrap_mode,
+						TextServer.AUTOWRAP_WORD_SMART,
+						"%s must enable smart word wrap" % btn.name
+					)
+					var required_w: float = _measure_button_required_width(btn)
+					assert_gte(
+						btn.size.x + 1.0,
+						required_w,
+						(
+							"%s width %.1f < text+pad %.1f (%s, %s, %.1fx, '%s')"
+							% [
+								btn.name,
+								btn.size.x,
+								required_w,
+								font_name,
+								locale,
+								font_scale,
+								btn.text,
+							]
+						)
+					)
+
+	Events.font_scale_changed.emit(1.0)
+
+
+## Verifies starting a key remap in ControlsPanel keeps all 5 grid column x-positions unchanged
+## across en, es, and ru locales while the localized countdown prompt runs.
+func test_controls_panel_remap_keeps_grid_columns_stable_across_locales() -> void:
+	assert_not_null(CONTROLS_PANEL_SCENE, "Should load ui/controls_panel.tscn")
+	if CONTROLS_PANEL_SCENE == null:
+		return
+
+	var host: Control = Control.new()
+	host.custom_minimum_size = REFERENCE_VIEWPORT_SIZE
+	host.size = REFERENCE_VIEWPORT_SIZE
+	add_child_autofree(host)
+
+	var panel: ControlsPanel = CONTROLS_PANEL_SCENE.instantiate() as ControlsPanel
+	assert_not_null(panel)
+	host.add_child(panel)
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	await get_tree().process_frame
+
+	for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+		TranslationServer.set_locale(locale)
+		panel.propagate_notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+		await get_tree().process_frame
+
+		var first_grid: GridContainer = null
+		for child: Node in panel.action_list_container.get_children():
+			if child is GridContainer and (child as GridContainer).columns == 5:
+				first_grid = child as GridContainer
+				break
+		assert_not_null(
+			first_grid, "ControlsPanel should contain a 5-column action grid in locale=%s" % locale
+		)
+		if first_grid == null:
+			continue
+		assert_gte(first_grid.get_child_count(), 5, "First action grid must have at least one row")
+
+		var row_cells: Array[Control] = []
+		for col_idx: int in range(5):
+			row_cells.append(first_grid.get_child(col_idx) as Control)
+		var primary_btn: Button = row_cells[1] as Button
+		var secondary_btn: Button = row_cells[3] as Button
+		assert_eq(primary_btn.autowrap_mode, TextServer.AUTOWRAP_WORD_SMART)
+		assert_eq(secondary_btn.autowrap_mode, TextServer.AUTOWRAP_WORD_SMART)
+
+		var baseline_x: Array[float] = []
+		for cell: Control in row_cells:
+			baseline_x.append(cell.global_position.x)
+
+		for target_btn: Button in [primary_btn, secondary_btn]:
+			target_btn.button_pressed = true
+			await get_tree().process_frame
+			assert_true(
+				panel.is_remapping,
+				"ControlsPanel should enter remapping state in locale=%s" % locale
+			)
+			for col_idx: int in range(5):
+				assert_almost_eq(
+					row_cells[col_idx].global_position.x,
+					baseline_x[col_idx],
+					0.5,
+					"Controls grid col %d shifted during remap in locale=%s" % [col_idx, locale]
+				)
+			target_btn.button_pressed = false
+			await get_tree().process_frame
+			assert_false(
+				panel.is_remapping,
+				"ControlsPanel should exit remapping state in locale=%s" % locale
+			)
+
+
+## Verifies settings labels in AccessibilityPanel and VideoOptionsPanel wrap to at most 2 lines
+## at 1.0x scale in Kramola.otf at 1280x720 without shrinking slider usability.
+func test_settings_panels_labels_wrap_to_at_most_two_lines_at_1280x720() -> void:
+	Events.font_scale_changed.emit(1.0)
+	var target_panels: Array[String] = [
+		"res://ui/accessibility_panel.tscn",
+		"res://ui/video_options_panel.tscn",
+	]
+	for panel_path: String in target_panels:
+		var packed: PackedScene = load(panel_path) as PackedScene
+		assert_not_null(packed, "Should load " + panel_path)
+		if packed == null:
+			continue
+
+		var host: Control = Control.new()
+		host.custom_minimum_size = REFERENCE_VIEWPORT_SIZE
+		host.size = REFERENCE_VIEWPORT_SIZE
+		add_child_autofree(host)
+
+		var panel: Control = packed.instantiate() as Control
+		host.add_child(panel)
+		panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+
+		var tabs: TabContainer = panel.find_child("SettingsTabs", true, false) as TabContainer
+		assert_not_null(tabs, panel_path + " should have SettingsTabs")
+
+		for locale: String in GlobalSettings.SUPPORTED_LOCALES:
+			TranslationServer.set_locale(locale)
+			panel.propagate_notification(Control.NOTIFICATION_TRANSLATION_CHANGED)
+			for tab_idx: int in range(tabs.get_tab_count()):
+				tabs.current_tab = tab_idx
+				await get_tree().process_frame
+				var tab_ctrl: Control = tabs.get_tab_control(tab_idx)
+				var labels: Array[Label] = []
+				_collect_labels(tab_ctrl, labels)
+				for lbl: Label in labels:
+					if not lbl.is_visible_in_tree() or lbl.autowrap_mode == TextServer.AUTOWRAP_OFF:
+						continue
+					assert_lte(
+						lbl.get_line_count(),
+						2,
+						(
+							"%s [%s] %s wrapped to %d lines (w=%.1f, text='%s')"
+							% [
+								panel_path,
+								locale,
+								lbl.name,
+								lbl.get_line_count(),
+								lbl.size.x,
+								lbl.text
+							]
+						)
+					)
+				var sliders: Array[HSlider] = []
+				_collect_hsliders(tab_ctrl, sliders)
+				for slider: HSlider in sliders:
+					if not slider.is_visible_in_tree():
+						continue
+					assert_gte(
+						slider.size.x,
+						200.0,
+						(
+							"%s [%s] slider %s shrank below 200px (w=%.1f)"
+							% [panel_path, locale, slider.name, slider.size.x]
+						)
+					)
+
+		host.queue_free()
+		await get_tree().process_frame
