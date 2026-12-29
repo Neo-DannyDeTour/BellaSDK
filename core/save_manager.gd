@@ -16,6 +16,9 @@ signal load_completed(base_path: String, same_level: bool)
 ## Emitted on the main thread when a background load validation task finishes.
 signal load_task_finished(request_id: int)
 
+## Emitted on the main thread when a background write task for a slot finishes.
+signal save_write_finished(base_path: String, succeeded: bool)
+
 ## Encryption password string for binary save payloads.
 const ENCRYPTION_KEY: String = "bella_sec_v1_99238"
 ## Magic 32-bit header ("GTEC" little-endian) identifying Godot encrypted files.
@@ -250,6 +253,17 @@ static func is_autosave_entry(entry: Dictionary) -> bool:
 	return is_autosave_id(str(entry.get("id", "")))
 
 
+## Returns true when [param save_id] is non-empty and free of path traversal tokens.
+static func is_valid_save_id(save_id: String) -> bool:
+	var clean_id: String = save_id.strip_edges()
+	return not (
+		clean_id.is_empty()
+		or clean_id.contains("..")
+		or clean_id.contains("/")
+		or clean_id.contains("\\")
+	)
+
+
 ## Validates game state dictionary structure ensuring only node path mappings.
 func validate_state_dictionary(state: Variant) -> bool:
 	if not (state is Dictionary):
@@ -300,6 +314,10 @@ func create_save(
 		push_warning(reason)
 		save_failed.emit(reason)
 		return
+	if not existing_id.is_empty() and not is_valid_save_id(existing_id):
+		push_warning("SaveManager: Rejected invalid save_id: " + existing_id)
+		save_failed.emit(ERR_SAVE_FAILED)
+		return
 	print("SaveManager: Initiating save sequence.")
 	var viewport_img: Image = null
 	if capture_thumbnail:
@@ -316,7 +334,9 @@ func create_save(
 			push_warning("SaveManager: Viewport capture failed.")
 
 	var timestamp: String = Time.get_datetime_string_from_system()
-	var save_id: String = existing_id if existing_id != "" else str(Time.get_ticks_usec())
+	var save_id: String = (
+		existing_id.strip_edges() if not existing_id.is_empty() else str(Time.get_ticks_usec())
+	)
 	var display_name: String = custom_name if custom_name != "" else timestamp
 	var base_path: String = SAVES_DIR + "save_" + save_id
 
@@ -358,11 +378,24 @@ func _start_write_job(base_path: String, job: Dictionary) -> void:
 	_active_write_tasks[base_path] = task_id
 
 
-## Executes thumbnail save, encrypted dat write, chunked SHA-256, and meta JSON off-thread.
+## Removes [param path] from disk if it exists, ignoring missing files.
+static func _remove_file_if_exists(path: String) -> void:
+	if not path.is_empty() and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+
+
+## Atomically replaces [param final_path] with [param tmp_path] on disk.
+func _replace_file_atomic(tmp_path: String, final_path: String) -> Error:
+	return DirAccess.rename_absolute(tmp_path, final_path)
+
+
+## Executes encrypted dat temp write, SHA-256 hash, meta temp write, atomic rename, and thumbnail.
 func _threaded_save_pipeline(job: Dictionary) -> void:
 	var base_path: String = str(job.get("base_path", ""))
 	var dat_path: String = str(job.get("dat_path", ""))
 	var meta_path: String = str(job.get("meta_path", ""))
+	var tmp_dat_path: String = dat_path + ".tmp"
+	var tmp_meta_path: String = meta_path + ".tmp"
 	var display_name: String = str(job.get("display_name", ""))
 	var timestamp: String = str(job.get("timestamp", ""))
 	var is_fav: bool = bool(job.get("is_fav", false))
@@ -373,28 +406,79 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 	var saved_nodes_count: int = int(job.get("count", 0))
 	var raw_thumb: Variant = job.get("thumbnail", null)
 
-	if raw_thumb is Image:
+	var error_key: String = ""
+	var error_detail: String = ""
+
+	var dat_ok: bool = _threaded_write_data_checked(tmp_dat_path, state_data, saved_nodes_count)
+	if not dat_ok:
+		error_key = ERR_SAVE_WRITE_DATA
+		error_detail = "Failed to write save data file: " + dat_path
+	else:
+		var payload_checksum: String = compute_file_sha256(tmp_dat_path)
+		if payload_checksum.is_empty():
+			error_key = ERR_SAVE_WRITE_DATA
+			error_detail = "Failed to hash temporary save data file: " + tmp_dat_path
+		else:
+			var meta_ok: bool = _write_metadata_file_checked(
+				tmp_meta_path,
+				display_name,
+				timestamp,
+				is_fav,
+				level_path,
+				payload_checksum,
+				is_autosave
+			)
+			if not meta_ok:
+				error_key = ERR_SAVE_WRITE_META
+				error_detail = "Failed to write save metadata file: " + meta_path
+			else:
+				var dat_rename_err: Error = _replace_file_atomic(tmp_dat_path, dat_path)
+				if dat_rename_err != OK:
+					error_key = ERR_SAVE_WRITE_DATA
+					error_detail = "Failed to commit save data file: " + dat_path
+				else:
+					var meta_rename_err: Error = _replace_file_atomic(tmp_meta_path, meta_path)
+					if meta_rename_err != OK:
+						error_key = ERR_SAVE_WRITE_META
+						error_detail = "Failed to commit save metadata file: " + meta_path
+
+	_remove_file_if_exists(tmp_dat_path)
+	_remove_file_if_exists(tmp_meta_path)
+
+	if error_key.is_empty() and raw_thumb is Image:
 		var thumb_img: Image = raw_thumb as Image
 		if not thumb_img.is_empty():
 			_process_and_save_thumbnail(thumb_img, base_path)
 
-	_threaded_write_data(dat_path, state_data, saved_nodes_count)
-
-	var error_key: String = ""
-	var error_detail: String = ""
-	var payload_checksum: String = compute_file_sha256(dat_path)
-	if payload_checksum.is_empty():
-		error_key = ERR_SAVE_WRITE_DATA
-		error_detail = "Failed to write save data file: " + dat_path
-	else:
-		var meta_ok: bool = _write_metadata_file_checked(
-			meta_path, display_name, timestamp, is_fav, level_path, payload_checksum, is_autosave
-		)
-		if not meta_ok:
-			error_key = ERR_SAVE_WRITE_META
-			error_detail = "Failed to write save metadata file: " + meta_path
-
 	_on_save_task_finished.call_deferred(base_path, error_key, error_detail)
+
+
+## Applies queued metadata updates in FIFO order and dispatches the next queued save job, if any.
+func _drain_pending_write_jobs(base_path: String) -> void:
+	while _pending_write_jobs.has(base_path):
+		var queue_raw: Variant = _pending_write_jobs[base_path]
+		var queue: Array = queue_raw if queue_raw is Array else []
+		if queue.is_empty():
+			_pending_write_jobs.erase(base_path)
+			return
+		var next_raw: Variant = queue.pop_front()
+		if queue.is_empty():
+			_pending_write_jobs.erase(base_path)
+		else:
+			_pending_write_jobs[base_path] = queue
+		if not (next_raw is Dictionary):
+			continue
+		var next_job: Dictionary = next_raw as Dictionary
+		if str(next_job.get("job_type", "save")) == "meta_update":
+			_apply_meta_update_sync(
+				str(next_job.get("save_id", "")),
+				base_path,
+				str(next_job.get("new_name", "")),
+				bool(next_job.get("is_favorite", false))
+			)
+		else:
+			_start_write_job(base_path, next_job)
+			return
 
 
 ## Reaps completed write task on main thread, emits completion/failure signal, and runs queued jobs.
@@ -406,12 +490,17 @@ func _on_save_task_finished(
 		WorkerThreadPool.wait_for_task_completion(task_id)
 		_active_write_tasks.erase(base_path)
 
-	if error_key.is_empty():
+	var succeeded: bool = error_key.is_empty()
+	if succeeded:
 		var completed_id: String = base_path.trim_prefix(SAVES_DIR + "save_")
 		if is_autosave_id(completed_id):
 			_prune_autosaves()
 		_meta_cache.erase(base_path + ".meta")
 		invalidate_thumbnail_cache(base_path + ".webp")
+
+	_drain_pending_write_jobs(base_path)
+
+	if succeeded:
 		print("SaveManager: Save complete. Emitting signal.")
 		save_completed.emit()
 	else:
@@ -419,19 +508,7 @@ func _on_save_task_finished(
 		push_error("SaveManager: " + log_detail)
 		save_failed.emit(error_key)
 
-	if _pending_write_jobs.has(base_path):
-		var queue_raw: Variant = _pending_write_jobs[base_path]
-		var queue: Array = queue_raw if queue_raw is Array else []
-		if not queue.is_empty():
-			var next_raw: Variant = queue.pop_front()
-			if queue.is_empty():
-				_pending_write_jobs.erase(base_path)
-			else:
-				_pending_write_jobs[base_path] = queue
-			if next_raw is Dictionary:
-				_start_write_job(base_path, next_raw as Dictionary)
-		else:
-			_pending_write_jobs.erase(base_path)
+	save_write_finished.emit(base_path, succeeded)
 
 
 ## Resizes captured image and writes webp thumbnail on background thread.
@@ -478,12 +555,16 @@ func _write_metadata_file_checked(
 		meta_dict["is_autosave"] = true
 
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(meta_dict))
-		file.close()
-		return true
-	push_error("SaveManager: Failed metadata write: " + path)
-	return false
+	if not file:
+		push_error("SaveManager: Failed metadata write: " + path)
+		return false
+	file.store_string(JSON.stringify(meta_dict))
+	var write_err: Error = file.get_error()
+	file.close()
+	if write_err != OK:
+		push_error("SaveManager: Metadata write error (%s): %s" % [str(write_err), path])
+		return false
+	return true
 
 
 ## Collects and deep-copies data from all nodes in the saveable group on the main thread.
@@ -507,15 +588,25 @@ func _collect_game_state() -> Dictionary:
 
 ## Writes encrypted binary game state dictionary to disk.
 func _threaded_write_data(path: String, data: Dictionary, count: int) -> void:
+	_threaded_write_data_checked(path, data, count)
+
+
+## Writes encrypted binary game state dictionary to disk and returns whether the write succeeded.
+func _threaded_write_data_checked(path: String, data: Dictionary, count: int) -> bool:
 	var file: FileAccess = FileAccess.open_encrypted_with_pass(
 		path, FileAccess.WRITE, ENCRYPTION_KEY
 	)
-	if file:
-		file.store_var(data)
-		file.close()
-		print("SaveManager: Game state saved. Count: ", count)
-	else:
+	if not file:
 		push_error("SaveManager: Encrypted write failed: " + path)
+		return false
+	file.store_var(data)
+	var write_err: Error = file.get_error()
+	file.close()
+	if write_err != OK:
+		push_error("SaveManager: Encrypted write error (%s): %s" % [str(write_err), path])
+		return false
+	print("SaveManager: Game state saved. Count: ", count)
+	return true
 
 
 ## Verifies the 4-byte Godot encrypted file magic header before decryption.
@@ -633,14 +724,9 @@ func _strip_save_extension(path: String) -> String:
 ## Deletes the .dat, .meta, and .webp file triplet for [param save_id].
 ## Returns [code]true[/code] if at least one file existed and all deletions succeeded.
 func delete_save(save_id: String) -> bool:
-	var clean_id: String = save_id.strip_edges()
-	if (
-		clean_id.is_empty()
-		or clean_id.contains("..")
-		or clean_id.contains("/")
-		or clean_id.contains("\\")
-	):
+	if not is_valid_save_id(save_id):
 		return false
+	var clean_id: String = save_id.strip_edges()
 
 	var base_path: String = SAVES_DIR + "save_" + clean_id
 	_pending_write_jobs.erase(base_path)
@@ -1108,8 +1194,36 @@ func _sort_saves(a: Dictionary, b: Dictionary) -> bool:
 
 
 ## Reads existing metadata, updates display fields, and rewrites file reusing stored checksum.
+## Serializes behind active or pending write jobs for the same slot to prevent races.
 func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> void:
-	var base_path: String = SAVES_DIR + "save_" + save_id
+	if not is_valid_save_id(save_id):
+		push_warning("SaveManager: Rejected invalid save_id: " + save_id)
+		return
+	var clean_id: String = save_id.strip_edges()
+	var base_path: String = SAVES_DIR + "save_" + clean_id
+	if _active_write_tasks.has(base_path) or _pending_write_jobs.has(base_path):
+		var queue_raw: Variant = _pending_write_jobs.get(base_path, [])
+		var queue: Array = queue_raw if queue_raw is Array else []
+		(
+			queue
+			. append(
+				{
+					"job_type": "meta_update",
+					"save_id": clean_id,
+					"new_name": new_name,
+					"is_favorite": is_favorite,
+				}
+			)
+		)
+		_pending_write_jobs[base_path] = queue
+		return
+	_apply_meta_update_sync(clean_id, base_path, new_name, is_favorite)
+
+
+## Synchronously applies a metadata rename/favorite update via temp-file atomic replace.
+func _apply_meta_update_sync(
+	clean_id: String, base_path: String, new_name: String, is_favorite: bool
+) -> void:
 	var path: String = base_path + ".meta"
 	if not FileAccess.file_exists(path):
 		_meta_cache.erase(path)
@@ -1127,14 +1241,27 @@ func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> v
 		var timestamp_str: String = str(data.get("timestamp", ""))
 		var level_path: String = str(data.get("level_path", ""))
 		var stored_checksum: String = str(data.get("checksum", ""))
-		var is_autosave: bool = bool(data.get("is_autosave", false)) or is_autosave_id(save_id)
+		var is_autosave: bool = bool(data.get("is_autosave", false)) or is_autosave_id(clean_id)
 		if stored_checksum.is_empty():
 			var dat_path: String = base_path + ".dat"
 			if FileAccess.file_exists(dat_path):
 				stored_checksum = compute_file_sha256(dat_path)
+		var tmp_meta_path: String = path + ".tmp"
 		var wrote_ok: bool = _write_metadata_file_checked(
-			path, new_name, timestamp_str, is_favorite, level_path, stored_checksum, is_autosave
+			tmp_meta_path,
+			new_name,
+			timestamp_str,
+			is_favorite,
+			level_path,
+			stored_checksum,
+			is_autosave
 		)
+		if wrote_ok:
+			var rename_err: Error = _replace_file_atomic(tmp_meta_path, path)
+			if rename_err != OK:
+				push_error("SaveManager: Failed to commit save metadata file: " + path)
+				wrote_ok = false
+		_remove_file_if_exists(tmp_meta_path)
 		if wrote_ok:
 			var updated_meta: Dictionary = {
 				"name": new_name,
@@ -1143,12 +1270,14 @@ func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> v
 				"level_path": level_path,
 				"checksum": stored_checksum,
 			}
+			if is_autosave:
+				updated_meta["is_autosave"] = true
 			var mtime: int = int(FileAccess.get_modified_time(path))
 			var file_size: int = _get_file_size(path)
 			_meta_cache[path] = {
 				"mtime": mtime,
 				"size": file_size,
-				"data": _build_save_entry(updated_meta, base_path, save_id, mtime),
+				"data": _build_save_entry(updated_meta, base_path, clean_id, mtime),
 			}
 		else:
 			_meta_cache.erase(path)
@@ -1255,7 +1384,7 @@ func _load_save_game_internal(base_path: String) -> bool:
 	var clean_base: String = _strip_save_extension(base_path)
 
 	while _active_write_tasks.has(clean_base) or _pending_write_jobs.has(clean_base):
-		await save_completed
+		await save_write_finished
 
 	var request_id: int = _next_load_request_id
 	_next_load_request_id += 1
