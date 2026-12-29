@@ -77,6 +77,12 @@ MODAL_HELPER_CALL_RE = re.compile(
     r"\b(?P<func>register_localized_modal|set_localized_modal_title_key|set_localized_modal_body)\s*\("
 )
 RESTART_REQUIRED_EMIT_RE = re.compile(r"\brestart_required\s*\.\s*emit\s*\(")
+SUBTITLE_PREVIEW_EMIT_RE = re.compile(r"\bsubtitle_preview_requested\s*\.\s*emit\s*\(")
+SHOW_WARNING_CALL_RE = re.compile(r"\bshow_warning_message\s*\(")
+ACTION_CATEGORIES_HEADER_RE = re.compile(
+    r"""^\s*const\s+ACTION_CATEGORIES\s*(?::\s*Dictionary(?:\[[^\]]+\])?\s*)?=\s*\{""",
+    re.MULTILINE,
+)
 SAVE_ERROR_CONST_RE = re.compile(r"^ERR_(?:SAVE|LOAD)_[A-Z0-9_]+$")
 INTERNAL_PATH_RE = re.compile(r"(?:user|res)://")
 CONST_STRING_HEADER_RE = re.compile(
@@ -504,13 +510,140 @@ def extract_tscn_keys(path: Path) -> list[KeyReference]:
     return refs
 
 
+def _gd_capitalize_action(action: str) -> str:
+    """Mirror GDScript `action.replace('_', ' ').capitalize()` display-key formatting."""
+    words = action.replace("_", " ").split()
+    return " ".join(word[:1].upper() + word[1:].lower() for word in words)
+
+
+def _resolve_string_arg(arg_expr: str, string_consts: dict[str, str]) -> str | None:
+    """Resolve a GDScript string literal expression or string constant identifier."""
+    cleaned = arg_expr.strip()
+    val = _eval_string_expr(cleaned)
+    if val is None and IDENT_RE.fullmatch(cleaned) and cleaned in string_consts:
+        val = string_consts[cleaned]
+    return val
+
+
+def _extract_action_category_refs(
+    source: str,
+    masked: str,
+    lines: list[str],
+    path: Path,
+) -> list[KeyReference]:
+    """Extract dynamic display-name keys from `const ACTION_CATEGORIES` action arrays."""
+    refs: list[KeyReference] = []
+    n = len(masked)
+    for match in ACTION_CATEGORIES_HEADER_RE.finditer(masked):
+        decl_line = source.count("\n", 0, match.start()) + 1
+        decl_text = lines[decl_line - 1] if 0 < decl_line <= len(lines) else ""
+        if ALLOWLIST_COMMENT in decl_text:
+            continue
+
+        start = match.end() - 1
+        depth = 0
+        i = start
+        end = -1
+        while i < n:
+            ch = masked[i]
+            if ch in ('"', "'"):
+                quote = ch
+                i += 1
+                while i < n:
+                    if masked[i] == "\\" and i + 1 < n:
+                        i += 2
+                        continue
+                    if masked[i] == quote:
+                        i += 1
+                        break
+                    i += 1
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+            i += 1
+        if end == -1:
+            continue
+
+        # Scan top-level [...] value lists inside the dictionary body.
+        pos = start + 1
+        while pos < end:
+            ch = masked[pos]
+            if ch in ('"', "'"):
+                quote = ch
+                pos += 1
+                while pos < end:
+                    if masked[pos] == "\\" and pos + 1 < end:
+                        pos += 2
+                        continue
+                    if masked[pos] == quote:
+                        pos += 1
+                        break
+                    pos += 1
+                continue
+            if ch == "[":
+                arr_start = pos
+                bracket_depth = 0
+                arr_end = -1
+                while pos < end:
+                    c = masked[pos]
+                    if c in ('"', "'"):
+                        quote = c
+                        pos += 1
+                        while pos < end:
+                            if masked[pos] == "\\" and pos + 1 < end:
+                                pos += 2
+                                continue
+                            if masked[pos] == quote:
+                                pos += 1
+                                break
+                            pos += 1
+                        continue
+                    if c == "[":
+                        bracket_depth += 1
+                    elif c == "]":
+                        bracket_depth -= 1
+                        if bracket_depth == 0:
+                            arr_end = pos
+                            pos += 1
+                            break
+                    pos += 1
+                if arr_end == -1:
+                    break
+                for lit_match in STRING_LITERAL_RE.finditer(masked, arr_start + 1, arr_end):
+                    line_no = source.count("\n", 0, lit_match.start()) + 1
+                    line_text = lines[line_no - 1] if 0 < line_no <= len(lines) else ""
+                    if ALLOWLIST_COMMENT in line_text:
+                        continue
+                    raw_action = _unescape_gd_string(lit_match.group("raw"))
+                    action_key = _gd_capitalize_action(raw_action)
+                    if not is_ignored_symbol(action_key):
+                        refs.append(
+                            KeyReference(
+                                path=path,
+                                line=line_no,
+                                key=action_key,
+                                source_kind="ACTION_CATEGORIES",
+                            )
+                        )
+                continue
+            pos += 1
+
+    return refs
+
+
 def extract_gd_keys(path: Path) -> list[KeyReference]:
-    """Extract translatable keys from tr(), modal helpers, and SaveManager error constants."""
+    """Extract translatable keys from tr(), modal helpers, dynamic action tables, and HUD calls."""
     source = path.read_text(encoding="utf-8", errors="replace")
     lines = source.splitlines()
     masked = _mask_gd_comments(source)
     string_consts, string_const_lines, dict_consts = _extract_gd_constants(masked)
     refs: list[KeyReference] = []
+    refs.extend(_extract_action_category_refs(source, masked, lines, path))
 
     for const_name, const_val in string_consts.items():
         if SAVE_ERROR_CONST_RE.fullmatch(const_name):
@@ -626,6 +759,75 @@ def extract_gd_keys(path: Path) -> list[KeyReference]:
             refs.append(
                 KeyReference(
                     path=path, line=line_no, key=val, source_kind="restart_required.emit"
+                )
+            )
+
+    for match in SUBTITLE_PREVIEW_EMIT_RE.finditer(masked):
+        start = match.start()
+        call_line_no = source.count("\n", 0, start) + 1
+        call_line_text = lines[call_line_no - 1] if 0 < call_line_no <= len(lines) else ""
+        if ALLOWLIST_COMMENT in call_line_text:
+            continue
+        parsed = _split_call_args(masked, match.end() - 1)
+        if not parsed or not parsed[0]:
+            continue
+        args, close_paren_idx = parsed
+        search_from = match.end()
+        for idx in (0, 1):
+            if idx >= len(args):
+                break
+            arg_expr = args[idx].strip()
+            if not arg_expr:
+                continue
+            arg_offset = masked.find(arg_expr, search_from, close_paren_idx)
+            if arg_offset != -1:
+                arg_line_no = source.count("\n", 0, arg_offset) + 1
+                search_from = arg_offset + len(arg_expr)
+            else:
+                arg_line_no = call_line_no
+            arg_line_text = lines[arg_line_no - 1] if 0 < arg_line_no <= len(lines) else ""
+            if ALLOWLIST_COMMENT in arg_line_text:
+                continue
+            val = _resolve_string_arg(arg_expr, string_consts)
+            if val is not None and not is_ignored_symbol(val):
+                refs.append(
+                    KeyReference(
+                        path=path,
+                        line=arg_line_no,
+                        key=val,
+                        source_kind="subtitle_preview_requested.emit",
+                    )
+                )
+
+    for match in SHOW_WARNING_CALL_RE.finditer(masked):
+        start = match.start()
+        call_line_no = source.count("\n", 0, start) + 1
+        call_line_text = lines[call_line_no - 1] if 0 < call_line_no <= len(lines) else ""
+        if ALLOWLIST_COMMENT in call_line_text:
+            continue
+        line_start = source.rfind("\n", 0, start) + 1
+        if re.search(r"\bfunc\s+$", masked[line_start:start]):
+            continue
+        parsed = _split_call_args(masked, match.end() - 1)
+        if not parsed or not parsed[0]:
+            continue
+        args, close_paren_idx = parsed
+        first_arg = args[0].strip()
+        if not first_arg:
+            continue
+        arg_offset = masked.find(first_arg, match.end(), close_paren_idx)
+        arg_line_no = source.count("\n", 0, arg_offset) + 1 if arg_offset != -1 else call_line_no
+        arg_line_text = lines[arg_line_no - 1] if 0 < arg_line_no <= len(lines) else ""
+        if ALLOWLIST_COMMENT in arg_line_text:
+            continue
+        val = _resolve_string_arg(first_arg, string_consts)
+        if val is not None and not is_ignored_symbol(val):
+            refs.append(
+                KeyReference(
+                    path=path,
+                    line=arg_line_no,
+                    key=val,
+                    source_kind="show_warning_message",
                 )
             )
 

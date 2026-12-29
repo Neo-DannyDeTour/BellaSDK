@@ -1144,7 +1144,7 @@ func test_video_options_restart_dialog_localizes_and_refreshes_on_locale_change(
 	video_panel.close_active_dialog()
 
 
-## Verifies CCTV terminal tutorial text localizes in EN, ES, and RU and refreshes live
+## Verifies CCTV terminal tutorial and status text localize in EN, ES, and RU and refresh live
 ## on NOTIFICATION_TRANSLATION_CHANGED.
 func test_cctv_tutorial_text_localizes_and_refreshes_on_locale_change() -> void:
 	TranslationServer.set_locale("en")
@@ -1160,12 +1160,23 @@ func test_cctv_tutorial_text_localizes_and_refreshes_on_locale_change() -> void:
 		cctv.set(&"tutorial_label", label)
 		add_child_autofree(label)
 
+	var status_lbl: Label = cctv.get(&"status_label") as Label
+	if not is_instance_valid(status_lbl):
+		status_lbl = Label.new()
+		cctv.set(&"status_label", status_lbl)
+		add_child_autofree(status_lbl)
+
+	# No connected cameras: verify tutorial_label (including exit line) and no-signal status_label.
+	cctv.call(&"_update_status_text")
 	cctv.call(&"_update_tutorial_text")
 	assert_true(label.text.contains("CONTROLS:"))
 	assert_true(label.text.contains("Move Camera"))
 	assert_true(label.text.contains("Zoom In / Out"))
 	assert_true(label.text.contains("Switch Camera"))
+	assert_true(label.text.contains("Exit Terminal"))
 	assert_true(label.text.contains("Cameras Connected: 0"))
+	assert_true(status_lbl.text.contains("NO SIGNAL\nPress "))
+	assert_true(status_lbl.text.contains(" to Exit"))
 
 	TranslationServer.set_locale("es")
 	cctv.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
@@ -1173,7 +1184,10 @@ func test_cctv_tutorial_text_localizes_and_refreshes_on_locale_change() -> void:
 	assert_true(label.text.contains("Mover cámara"))
 	assert_true(label.text.contains("Acercar / Alejar"))
 	assert_true(label.text.contains("Cambiar cámara"))
+	assert_true(label.text.contains("Salir del terminal"))
 	assert_true(label.text.contains("Cámaras conectadas: 0"))
+	assert_true(status_lbl.text.contains("SIN SEÑAL\nPulsa "))
+	assert_true(status_lbl.text.contains(" para salir"))
 
 	TranslationServer.set_locale("ru")
 	cctv.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
@@ -1181,4 +1195,128 @@ func test_cctv_tutorial_text_localizes_and_refreshes_on_locale_change() -> void:
 	assert_true(label.text.contains("Двигать камеру"))
 	assert_true(label.text.contains("Приблизить / Отдалить"))
 	assert_true(label.text.contains("Переключить камеру"))
+	assert_true(label.text.contains("Выйти из терминала"))
 	assert_true(label.text.contains("Подключено камер: 0"))
+	assert_true(status_lbl.text.contains("НЕТ СИГНАЛА\nНажмите "))
+	assert_true(status_lbl.text.contains(" для выхода"))
+
+	# Connected camera: verify active camera status_label updates across EN, ES, and RU.
+	var cam_marker: Node3D = Node3D.new()
+	add_child_autofree(cam_marker)
+	var cam_list: Array[Node3D] = [cam_marker]
+	cctv.set(&"camera_locations", cam_list)
+
+	TranslationServer.set_locale("en")
+	cctv.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_true(status_lbl.text.contains("CAM 1 / 1 | "))
+	assert_true(status_lbl.text.ends_with(" - Exit"))
+
+	TranslationServer.set_locale("es")
+	cctv.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_true(status_lbl.text.contains("CÁM 1 / 1 | "))
+	assert_true(status_lbl.text.ends_with(" - Salir"))
+
+	TranslationServer.set_locale("ru")
+	cctv.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_true(status_lbl.text.contains("КАМ 1 / 1 | "))
+	assert_true(status_lbl.text.ends_with(" - Выход"))
+
+
+## Verifies ControlsPanel dynamic action labels for weapon cycling and quick save/load
+## localize in EN, ES, and RU.
+func test_controls_panel_weapon_and_quicksave_actions_localize() -> void:
+	var panel: ControlsPanel = autofree(ControlsPanel.new())
+
+	TranslationServer.set_locale("en")
+	assert_eq(panel._format_action_display_name("weapon_next"), "Weapon Next")
+	assert_eq(panel._format_action_display_name("weapon_prev"), "Weapon Prev")
+	assert_eq(panel._format_action_display_name("quicksave"), "Quicksave")
+	assert_eq(panel._format_action_display_name("quickload"), "Quickload")
+
+	TranslationServer.set_locale("es")
+	assert_eq(panel._format_action_display_name("weapon_next"), "Siguiente arma")
+	assert_eq(panel._format_action_display_name("weapon_prev"), "Arma anterior")
+	assert_eq(panel._format_action_display_name("quicksave"), "Guardado rápido")
+	assert_eq(panel._format_action_display_name("quickload"), "Carga rápida")
+
+	TranslationServer.set_locale("ru")
+	assert_eq(panel._format_action_display_name("weapon_next"), "Следующее оружие")
+	assert_eq(panel._format_action_display_name("weapon_prev"), "Пред. оружие")
+	assert_eq(panel._format_action_display_name("quicksave"), "Быстрое сохранение")
+	assert_eq(panel._format_action_display_name("quickload"), "Быстрая загрузка")
+
+
+## Verifies SubtitleLayer preview speaker and dialogue text localize in EN, ES, and RU
+## and refresh live on NOTIFICATION_TRANSLATION_CHANGED.
+func test_subtitle_preview_strings_localize_and_refresh_on_locale_change() -> void:
+	TranslationServer.set_locale("en")
+	var packed: PackedScene = load("res://ui/SubtitleLayer.tscn") as PackedScene
+	assert_not_null(packed)
+	var sub_layer: CanvasLayer = packed.instantiate() as CanvasLayer
+	add_child_autofree(sub_layer)
+
+	var sub_label: RichTextLabel = sub_layer.get(&"subtitle_label") as RichTextLabel
+	assert_not_null(sub_label)
+	sub_layer.set(&"is_subtitles_enabled", true)
+	sub_layer.set(&"is_speaker_name_shown", true)
+
+	sub_layer.call(
+		&"show_preview_subtitle",
+		"Narrator",
+		"This is a preview of dialogue text with current settings.",
+		2.5
+	)
+	assert_true(sub_label.text.contains("Narrator:"))
+	assert_true(
+		sub_label.text.contains("This is a preview of dialogue text with current settings.")
+	)
+
+	TranslationServer.set_locale("es")
+	sub_layer.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_true(sub_label.text.contains("Narrador:"))
+	assert_true(
+		sub_label.text.contains(
+			"Esta es una vista previa del texto de diálogo con la configuración actual."
+		)
+	)
+
+	TranslationServer.set_locale("ru")
+	sub_layer.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_true(sub_label.text.contains("Рассказчик:"))
+	assert_true(sub_label.text.contains("Это предпросмотр текста диалога с текущими настройками."))
+
+
+## Verifies NotificationHUD movement warnings localize in EN, ES, and RU.
+func test_movement_warning_messages_localize_in_en_es_ru() -> void:
+	var hud: NotificationHUD = NotificationHUD.new()
+	var warn_container: Control = Control.new()
+	warn_container.name = "WarningContainer"
+	var warn_label: Label = Label.new()
+	warn_label.name = "WarningLabel"
+	warn_container.add_child(warn_label)
+	hud.add_child(warn_container)
+	var vault_container: Control = Control.new()
+	vault_container.name = "VaultPromptContainer"
+	var vault_icon: TextureRect = TextureRect.new()
+	vault_icon.name = "VaultKeyIcon"
+	vault_container.add_child(vault_icon)
+	hud.add_child(vault_container)
+	add_child_autofree(hud)
+
+	TranslationServer.set_locale("en")
+	hud.show_warning_message("Can't move!", 1.0)
+	assert_eq(warn_label.text, "Can't move!")
+	hud.show_warning_message("Can't sprint", 1.0)
+	assert_eq(warn_label.text, "Can't sprint")
+
+	TranslationServer.set_locale("es")
+	hud.show_warning_message("Can't move!", 1.0)
+	assert_eq(warn_label.text, "¡No puedes moverte!")
+	hud.show_warning_message("Can't sprint", 1.0)
+	assert_eq(warn_label.text, "No puedes correr")
+
+	TranslationServer.set_locale("ru")
+	hud.show_warning_message("Can't move!", 1.0)
+	assert_eq(warn_label.text, "Нельзя двигаться!")
+	hud.show_warning_message("Can't sprint", 1.0)
+	assert_eq(warn_label.text, "Нельзя бежать")

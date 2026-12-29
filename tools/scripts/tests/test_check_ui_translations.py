@@ -184,6 +184,86 @@ class TestCheckUITranslations(unittest.TestCase):
             self.assertTrue(any("LOAD_ERR_PATH" in r and "user://" in r for r in reasons))
             self.assertFalse(any("SAVE_ERR_OK" in r for r in reasons))
 
+    def test_detects_action_categories_dynamic_keys_and_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_repo(
+                root,
+                csv_rows=[
+                    '"Weapon Next","Weapon Next","Siguiente arma","Следующее оружие"',
+                    '"Quicksave","Quicksave","Guardado rápido","Быстрое сохранение"',
+                ],
+                gd_content=(
+                    "const ACTION_CATEGORIES: Dictionary = {\n"
+                    '\t"Combat": [\n'
+                    '\t\t"weapon_next",\n'
+                    '\t\t"weapon_prev",\n'
+                    '\t\t"internal_only_action",  # ui-translation: ignore\n'
+                    "\t],\n"
+                    '\t"UI": ["quicksave", "quickload"],\n'
+                    "}\n"
+                ),
+            )
+            violations, _, _ = checker.check_ui_translations(root)
+            by_key = {v.snippet: v for v in violations}
+            self.assertEqual(set(by_key.keys()), {"Weapon Prev", "Quickload"})
+            self.assertEqual(by_key["Weapon Prev"].line, 4)
+            self.assertEqual(by_key["Quickload"].line, 7)
+
+    def test_detects_subtitle_preview_emit_keys_and_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_repo(
+                root,
+                csv_rows=[
+                    '"Narrator","Narrator","Narrador","Рассказчик"',
+                ],
+                gd_content=(
+                    'const PREVIEW_LINE: String = "Missing preview const"\n'
+                    "func f() -> void:\n"
+                    "\tEvents.subtitle_preview_requested.emit(\n"
+                    '\t\t"Narrator", "Missing preview body", 2.5\n'
+                    "\t)\n"
+                    '\tEvents.subtitle_preview_requested.emit("Missing Speaker", PREVIEW_LINE, 2.0)\n'
+                    '\tEvents.subtitle_preview_requested.emit("Ignored Speaker", "Ignored Body", 1.0)  # ui-translation: ignore\n'
+                ),
+            )
+            violations, _, _ = checker.check_ui_translations(root)
+            by_key = {v.snippet: v for v in violations}
+            self.assertEqual(
+                set(by_key.keys()),
+                {"Missing preview body", "Missing Speaker", "Missing preview const"},
+            )
+            self.assertEqual(by_key["Missing preview body"].line, 4)
+            self.assertEqual(by_key["Missing Speaker"].line, 6)
+            self.assertEqual(by_key["Missing preview const"].line, 6)
+
+    def test_detects_show_warning_message_keys_and_skips_declaration_and_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_repo(
+                root,
+                csv_rows=[
+                    '"Can\'t move!","Can\'t move!","¡No puedes moverte!","Нельзя двигаться!"',
+                ],
+                gd_content=(
+                    'const WARN_CONST: String = "Missing const warning"\n'
+                    "func show_warning_message(message: String, duration: float = 2.0) -> void:\n"
+                    "\tpass\n"
+                    "func trigger() -> void:\n"
+                    '\tnotification_hud.show_warning_message("Can\'t move!", 2.0)\n'
+                    '\tnotification_hud.show_warning_message("Can\'t sprint", 2.0)\n'
+                    "\tnotification_hud.show_warning_message(WARN_CONST, 2.0)\n"
+                    '\tnotification_hud.show_warning_message("Debug Only", 1.0)  # ui-translation: ignore\n'
+                    '\tnotification_hud.show_warning_message("RT", 1.0)\n'
+                ),
+            )
+            violations, _, _ = checker.check_ui_translations(root)
+            by_key = {v.snippet: v for v in violations}
+            self.assertEqual(set(by_key.keys()), {"Can't sprint", "Missing const warning"})
+            self.assertEqual(by_key["Can't sprint"].line, 6)
+            self.assertEqual(by_key["Missing const warning"].line, 7)
+
     def test_repository_passes_with_zero_violations(self) -> None:
         exit_code = checker.main(["--root", str(REPO_ROOT)])
         self.assertEqual(exit_code, 0)

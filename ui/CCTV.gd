@@ -419,14 +419,16 @@ func _update_status_text() -> void:
 	var exit_hint: String = _get_exit_action_label(is_gamepad)
 
 	if valid_indices.is_empty():
-		status_label.text = "NO SIGNAL\nPress %s to Exit" % exit_hint
+		status_label.text = tr("NO SIGNAL\nPress %s to Exit") % exit_hint
 		return
 
 	var valid_pos: int = valid_indices.find(active_cam_idx)
 	if valid_pos < 0:
 		valid_pos = clampi(active_cam_idx, 0, valid_indices.size() - 1)
 	var active_num: int = valid_pos + 1
-	status_label.text = "CAM %d / %d | %s - Exit" % [active_num, valid_indices.size(), exit_hint]
+	status_label.text = (
+		tr("CAM %d / %d | %s - Exit") % [active_num, valid_indices.size(), exit_hint]
+	)
 
 
 ## Refreshes localized CCTV control hints when the active locale changes.
@@ -456,7 +458,7 @@ func _update_tutorial_text() -> void:
 	display_text += (tr("%s - Move Camera") % move_hint) + "\n"
 	display_text += (tr("%s - Zoom In / Out") % zoom_hint) + "\n"
 	display_text += (tr("%s - Switch Camera") % switch_hint) + "\n"
-	display_text += "%s - Exit Terminal\n" % exit_hint
+	display_text += (tr("%s - Exit Terminal") % exit_hint) + "\n"
 	display_text += tr("Cameras Connected: %d") % total_cams
 
 	tutorial_label.text = display_text
