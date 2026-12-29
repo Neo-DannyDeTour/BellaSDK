@@ -158,7 +158,9 @@ func test_ammo_hud_hides_on_melee_weapon_equip() -> void:
 func test_player_status_hud_low_health_warning_and_reduce_motion() -> void:
 	var ui_root: Node = UI_SCENE.instantiate()
 	add_child_autofree(ui_root)
-	var status_hud: PlayerStatusHUD = ui_root.get_node("PlayerStatusHUD") as PlayerStatusHUD
+	var status_hud: PlayerStatusHUD = (
+		ui_root.get_node("GameplayHUDRoot/PlayerStatusHUD") as PlayerStatusHUD
+	)
 	assert_not_null(status_hud)
 
 	Events.reduce_motion_toggled.emit(false)
@@ -208,7 +210,9 @@ func test_player_status_hud_low_health_warning_and_reduce_motion() -> void:
 func test_flashlight_signal_and_hud_indicator_toggle() -> void:
 	var ui_root: Node = UI_SCENE.instantiate()
 	add_child_autofree(ui_root)
-	var status_hud: PlayerStatusHUD = ui_root.get_node("PlayerStatusHUD") as PlayerStatusHUD
+	var status_hud: PlayerStatusHUD = (
+		ui_root.get_node("GameplayHUDRoot/PlayerStatusHUD") as PlayerStatusHUD
+	)
 	assert_not_null(status_hud)
 	assert_not_null(status_hud.flashlight_indicator, "Flashlight indicator should be constructed.")
 	assert_false(status_hud.flashlight_indicator.visible, "Flashlight badge should start hidden.")

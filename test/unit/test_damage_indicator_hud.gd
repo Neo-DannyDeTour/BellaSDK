@@ -166,15 +166,15 @@ func test_ui_controller_toggles_damage_indicator_and_disconnects_on_free() -> vo
 		"DamageIndicatorHUD should connect player_damaged_directional in _ready().",
 	)
 
-	assert_true(dmg_hud.visible)
+	assert_true(dmg_hud.is_visible_in_tree())
 	ui._toggle_ui_elements()
 	assert_false(
-		dmg_hud.visible,
+		dmg_hud.is_visible_in_tree(),
 		"Hiding HUD via UIController._toggle_ui_elements() must hide DamageIndicatorHUD.",
 	)
 	ui._toggle_ui_elements()
 	assert_true(
-		dmg_hud.visible,
+		dmg_hud.is_visible_in_tree(),
 		"Showing HUD via UIController._toggle_ui_elements() must restore DamageIndicatorHUD.",
 	)
 

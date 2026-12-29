@@ -19,7 +19,10 @@ func after_each() -> void:
 func _instantiate_effects_manager() -> ScreenEffectsManager:
 	_ui_instance = UI_SCENE.instantiate()
 	add_child_autofree(_ui_instance)
-	return _ui_instance.get_node_or_null("ScreenEffectsManager") as ScreenEffectsManager
+	return (
+		_ui_instance.get_node_or_null("GameplayHUDRoot/ScreenEffectsManager")
+		as ScreenEffectsManager
+	)
 
 
 ## Verifies PsychicBackBufferCopy starts hidden and disabled after initialization.

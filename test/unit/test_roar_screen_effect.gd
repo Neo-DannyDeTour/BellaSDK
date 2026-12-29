@@ -30,7 +30,7 @@ func test_roar_overlay_configured_in_ui() -> void:
 	_ui_instance = UI_SCENE.instantiate()
 	add_child_autofree(_ui_instance)
 
-	var effects_mgr: Node = _ui_instance.get_node_or_null("ScreenEffectsManager")
+	var effects_mgr: Node = _ui_instance.get_node_or_null("GameplayHUDRoot/ScreenEffectsManager")
 	assert_not_null(effects_mgr, "ScreenEffectsManager must exist in ui.tscn.")
 
 	var roar_overlay: ColorRect = effects_mgr.get_node_or_null("RoarOverlay") as ColorRect
@@ -48,7 +48,7 @@ func test_monster_roared_activates_overlay() -> void:
 	_ui_instance = UI_SCENE.instantiate()
 	add_child_autofree(_ui_instance)
 
-	var effects_mgr: Node = _ui_instance.get_node_or_null("ScreenEffectsManager")
+	var effects_mgr: Node = _ui_instance.get_node_or_null("GameplayHUDRoot/ScreenEffectsManager")
 	var roar_overlay: ColorRect = effects_mgr.get_node_or_null("RoarOverlay") as ColorRect
 	assert_not_null(roar_overlay, "RoarOverlay must be present.")
 
