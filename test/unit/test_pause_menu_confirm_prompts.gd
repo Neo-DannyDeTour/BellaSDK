@@ -20,19 +20,29 @@ class MockPauseHost:
 		toggle_count += 1
 
 
-## Subclass recording ReturnToMainMenu transition without replacing the GUT runner scene.
+## Subclass recording ReturnToMainMenu and Restart transitions without replacing the GUT scene.
 class ProbePauseMainMenu:
 	extends MainMenu
 
 	var prepared_count: int = 0
 	var transition_requested: bool = false
+	var restart_requested_count: int = 0
+	var paused_when_prepare_started: bool = false
+	var paused_after_prepare: bool = false
 
 	func prepare_for_level_transition() -> void:
 		prepared_count += 1
+		var tree: SceneTree = get_tree() if is_inside_tree() else null
+		paused_when_prepare_started = is_instance_valid(tree) and tree.paused
 		await super.prepare_for_level_transition()
+		var after_tree: SceneTree = get_tree() if is_inside_tree() else null
+		paused_after_prepare = is_instance_valid(after_tree) and after_tree.paused
 
 	func _transition_to_main_menu() -> void:
 		transition_requested = true
+
+	func _restart_active_level(_tree: SceneTree) -> void:
+		restart_requested_count += 1
 
 
 var _saved_locale: String = "en"
@@ -390,12 +400,8 @@ func test_open_confirm_dialogs_reset_on_return_and_pause_hide() -> void:
 	assert_false(get_tree().paused)
 
 
-## Verifies confirming ReturnToMainMenu runs prepare_for_level_transition, unpauses,
-## restores visible mouse mode, and triggers the title-screen transition.
-func test_confirming_return_to_main_menu_unpauses_and_transitions() -> void:
-	var host: MockPauseHost = MockPauseHost.new()
-	add_child_autofree(host)
-
+## Builds a ProbePauseMainMenu with minimal @onready nodes required by MainMenu.
+func _build_probe_main_menu() -> ProbePauseMainMenu:
 	var menu: ProbePauseMainMenu = ProbePauseMainMenu.new()
 	var main_btns: VBoxContainer = VBoxContainer.new()
 	main_btns.name = "MainButtons"
@@ -435,8 +441,23 @@ func test_confirming_return_to_main_menu_unpauses_and_transitions() -> void:
 			node.unique_name_in_owner = true
 		menu.add_child(node)
 		node.owner = menu
+	return menu
 
+
+## Instantiates a ProbePauseMainMenu inside a MockPauseHost so pause mode is active.
+func _create_probe_paused_main_menu() -> Array:
+	var host: MockPauseHost = MockPauseHost.new()
+	add_child_autofree(host)
+	var menu: ProbePauseMainMenu = _build_probe_main_menu()
 	host.add_child(menu)
+	return [host, menu]
+
+
+## Verifies confirming ReturnToMainMenu runs prepare_for_level_transition, unpauses,
+## restores visible mouse mode, and triggers the title-screen transition.
+func test_confirming_return_to_main_menu_unpauses_and_transitions() -> void:
+	var paused_pair: Array = _create_probe_paused_main_menu()
+	var menu: ProbePauseMainMenu = paused_pair[1] as ProbePauseMainMenu
 	get_tree().paused = true
 
 	menu.return_to_main_menu_button.pressed.emit()
@@ -449,3 +470,169 @@ func test_confirming_return_to_main_menu_unpauses_and_transitions() -> void:
 	assert_false(get_tree().paused, "Scene tree must be unpaused after confirming Return.")
 	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE, "Mouse mode must be VISIBLE.")
 	assert_true(menu.transition_requested, "SceneTransition to main_menu.tscn must be triggered.")
+
+
+## Verifies rapid double-resume (button click + Escape) toggles pause only once,
+## resets _is_resuming for future pause sessions, and aborts if detached mid-await.
+func test_rapid_double_resume_toggles_pause_once_and_guards_detachment() -> void:
+	var paused_pair: Array = _create_probe_paused_main_menu()
+	var host: MockPauseHost = paused_pair[0] as MockPauseHost
+	var menu: ProbePauseMainMenu = paused_pair[1] as ProbePauseMainMenu
+	get_tree().paused = true
+
+	menu.continue_button.pressed.emit()
+	assert_true(menu._is_resuming, "_is_resuming must be true while awaiting resume transition.")
+	menu._input(_make_key(KEY_ESCAPE, true))
+	menu._on_resume_pressed()
+
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_eq(menu.prepared_count, 1, "Rapid double-resume must prepare transition only once.")
+	assert_eq(host.toggle_count, 1, "Rapid double-resume must call toggle_pause() only once.")
+	assert_false(menu._is_resuming, "_is_resuming must reset to false after toggle_pause().")
+
+	# Subsequent pause session must still be able to resume cleanly.
+	menu._on_resume_pressed()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_eq(host.toggle_count, 2, "Subsequent pause session must resume again.")
+	assert_false(menu._is_resuming)
+
+	# Detaching mid-await must abort toggle_pause() and clear _is_resuming.
+	menu._on_resume_pressed()
+	host.remove_child(menu)
+	autofree(menu)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_eq(host.toggle_count, 2, "Detached resume must not invoke toggle_pause().")
+	assert_false(menu._is_resuming, "Detached resume must reset _is_resuming to false.")
+
+
+## Verifies prepare_for_level_transition() handles calls when detached before or during await.
+func test_prepare_for_level_transition_handles_detached_tree() -> void:
+	var detached_menu: MainMenu = MAIN_MENU_SCENE.instantiate() as MainMenu
+	autofree(detached_menu)
+	await detached_menu.prepare_for_level_transition()
+	assert_false(
+		detached_menu.is_inside_tree(),
+		"Detached MainMenu must return safely from prepare_for_level_transition().",
+	)
+
+	var paused_pair: Array = _create_paused_main_menu()
+	var host: MockPauseHost = paused_pair[0] as MockPauseHost
+	var menu: MainMenu = paused_pair[1] as MainMenu
+	menu.prepare_for_level_transition()
+	host.remove_child(menu)
+	autofree(menu)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_false(
+		menu.is_inside_tree(),
+		"MainMenu detached during prepare_for_level_transition() must complete safely.",
+	)
+
+
+## Verifies _execute_restart_game() stays paused during await, blocks re-entrancy,
+## handles detachment mid-await, and safely unpauses in non-pause mode.
+func test_execute_restart_game_defers_unpause_and_guards_transitions() -> void:
+	var paused_pair: Array = _create_probe_paused_main_menu()
+	var host: MockPauseHost = paused_pair[0] as MockPauseHost
+	var menu: ProbePauseMainMenu = paused_pair[1] as ProbePauseMainMenu
+	get_tree().paused = true
+
+	menu.restart_button.pressed.emit()
+	assert_true(menu.confirm_dialog.visible, "RestartGame must open confirmation dialog.")
+	menu.confirm_dialog.confirmed.emit()
+
+	assert_true(
+		get_tree().paused,
+		"Scene tree must remain paused while _execute_restart_game() awaits transition.",
+	)
+	assert_true(menu._is_restarting_game, "_is_restarting_game must be true during await.")
+	menu._execute_restart_game()
+	menu._on_resume_pressed()
+
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_true(
+		menu.paused_when_prepare_started,
+		"Gameplay must still be paused when prepare_for_level_transition() starts.",
+	)
+	assert_true(
+		menu.paused_after_prepare,
+		"Gameplay must remain paused until prepare_for_level_transition() finishes.",
+	)
+	assert_false(get_tree().paused, "Scene tree must unpause after prepare_for_level_transition().")
+	assert_eq(menu.prepared_count, 1, "Duplicate restart calls must not re-run prepare.")
+	assert_eq(menu.restart_requested_count, 1, "Restart must trigger exactly once.")
+	assert_eq(host.toggle_count, 0, "Resume must be ignored while restart is in progress.")
+
+	# Detaching mid-await must abort restart, keep paused state, and reset flag.
+	var detach_pair: Array = _create_probe_paused_main_menu()
+	var detach_host: MockPauseHost = detach_pair[0] as MockPauseHost
+	var detach_menu: ProbePauseMainMenu = detach_pair[1] as ProbePauseMainMenu
+	get_tree().paused = true
+	detach_menu._execute_restart_game()
+	detach_host.remove_child(detach_menu)
+	autofree(detach_menu)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_eq(detach_menu.restart_requested_count, 0, "Detached restart must not reload level.")
+	assert_true(get_tree().paused, "Detached restart must not unpause the scene tree.")
+	assert_false(detach_menu._is_restarting_game, "Detached restart must reset flag.")
+
+	# Non-pause mode must unpause safely and clear _is_restarting_game.
+	var standalone_menu: ProbePauseMainMenu = _build_probe_main_menu()
+	add_child_autofree(standalone_menu)
+	get_tree().paused = true
+	await standalone_menu._execute_restart_game()
+	assert_false(get_tree().paused, "Non-pause _execute_restart_game() must unpause safely.")
+	assert_false(
+		standalone_menu._is_restarting_game,
+		"Non-pause _execute_restart_game() must reset _is_restarting_game.",
+	)
+	assert_eq(standalone_menu.prepared_count, 0)
+	assert_eq(standalone_menu.restart_requested_count, 0)
+
+
+## Verifies removing ChapterScreen during _launch_selected_chapter() await aborts loading
+## and avoids connecting FastLevelLoader.load_failed.
+func test_chapter_screen_removal_during_launch_await_aborts_load() -> void:
+	var paused_pair: Array = _create_paused_main_menu()
+	var pause_menu: MainMenu = paused_pair[1] as MainMenu
+	get_tree().paused = true
+
+	var chapters: ChapterScreen = CHAPTER_SCREEN_SCENE.instantiate() as ChapterScreen
+	pause_menu.add_child(chapters)
+	await get_tree().process_frame
+	assert_not_null(chapters.selected_chapter, "A chapter should be selected by default.")
+
+	chapters._launch_selected_chapter()
+	assert_true(chapters._is_transitioning, "_is_transitioning must be true during launch await.")
+	pause_menu.remove_child(chapters)
+	autofree(chapters)
+
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_false(
+		chapters._is_transitioning,
+		"Detached ChapterScreen must reset _is_transitioning to false.",
+	)
+	assert_false(
+		FastLevelLoader.load_failed.is_connected(chapters._on_loading_transition_failed),
+		"Detached ChapterScreen must not connect FastLevelLoader.load_failed.",
+	)
+	var has_loading_screen: bool = false
+	for child: Node in get_tree().root.get_children():
+		if child is LoadingScreen:
+			has_loading_screen = true
+			break
+	assert_false(
+		has_loading_screen,
+		"Detached ChapterScreen must not start FastLevelLoader.load_scene_fast().",
+	)
