@@ -27,6 +27,23 @@ def get_repo_root() -> Path:
 REPO_ROOT: Path = get_repo_root()
 
 
+def get_process_pbr_path() -> Path:
+    """Return the path to BellaSDK's ``process_pbr.py`` script.
+
+    Resolves ``<repo_root>/.agents/skills/asset/scripts/process_pbr.py`` via
+    :func:`get_repo_root` so host Python, Blender Python, and custom
+    ``BELLASDK_ROOT`` overrides share a single lookup.
+    """
+    script_path = (
+        get_repo_root() / ".agents" / "skills" / "asset" / "scripts" / "process_pbr.py"
+    )
+    if not script_path.is_file():
+        raise FileNotFoundError(
+            f"Could not locate process_pbr.py at expected path: {script_path}"
+        )
+    return script_path
+
+
 def get_refs_dir() -> Path | None:
     """Return the optional local reference-photo directory from ``BELLASDK_REFS_DIR``."""
     env_refs = os.environ.get("BELLASDK_REFS_DIR", "").strip()

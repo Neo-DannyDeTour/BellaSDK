@@ -22,13 +22,15 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
+
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / "octagonal_stone_planter"
 SLUG: str = "octagonal_stone_planter"
 REF_IMAGES: list[str] = [
     "refs/IMG_20261125_161224.jpg",
     "refs/IMG_20261125_163802.jpg",
 ]
-PROCESS_PBR: Path = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
+PROCESS_PBR: Path = get_process_pbr_path()
 
 TEX_SIZE: int = 1024
 TARGET_HEIGHT: float = 0.52

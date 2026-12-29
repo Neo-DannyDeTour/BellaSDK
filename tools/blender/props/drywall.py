@@ -21,6 +21,8 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
+
 PROP_SLUG: str = "drywall"
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / PROP_SLUG
 TEX_DIR: Path = ASSET_DIR / "textures"
@@ -154,7 +156,7 @@ def generate_textures() -> None:
     Image.fromarray(np.clip(roughness * 255.0, 0.0, 255.0).astype(np.uint8), mode="L").save(rough_tmp_path, format="PNG")
     Image.fromarray(np.clip(metallic * 255.0, 0.0, 255.0).astype(np.uint8), mode="L").save(metal_tmp_path, format="PNG")
 
-    process_pbr = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
+    process_pbr = get_process_pbr_path()
     subprocess.run(
         [
             sys.executable,

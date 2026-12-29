@@ -43,14 +43,17 @@ import numpy as np
 from mathutils import Euler, Matrix, Vector
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "tools" / "blender"))
 
 from common.exporter import clean_scene, export_godot_glb  # noqa: E402
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
 
 PLUG_DIR = REPO_ROOT / "assets" / "models" / "industrial_plug"
 PLUG_TEX_DIR = PLUG_DIR / "textures"
 CABLE_DIR = REPO_ROOT / "assets" / "materials" / "industrial_cable"
-PROCESS_PBR = REPO_ROOT / ".agents" / "skills" / "asset" / "scripts" / "process_pbr.py"
+PROCESS_PBR = get_process_pbr_path()
 
 # Material slot indices on PlugBody
 MAT_IDX_RUBBER = 0

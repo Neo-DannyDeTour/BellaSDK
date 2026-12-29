@@ -25,10 +25,15 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
+
 COMFY_DIR = Path(os.environ.get("COMFYUI_DIR", str(Path.home() / "Documents" / "ComfyUI")))
 COMFY_PYTHON = COMFY_DIR / "venv" / "bin" / "python"
 WORKFLOW_PATH = REPO_ROOT / "tools" / "comfyui" / "workflows" / "pbr_soft_metal_api.json"
-PROCESS_PBR = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py"
+PROCESS_PBR = get_process_pbr_path()
 
 
 def _http_json(url: str, data: Optional[bytes] = None, content_type: Optional[str] = None) -> Any:

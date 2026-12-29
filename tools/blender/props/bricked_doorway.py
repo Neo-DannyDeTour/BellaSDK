@@ -25,6 +25,8 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
+
 SLUG: str = "bricked_doorway"
 MESH_NAME: str = "BrickedDoorway"
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / SLUG
@@ -52,7 +54,7 @@ def _generate_pbr_textures() -> None:
     import numpy as np
     from PIL import Image
 
-    pbr_dir = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts"
+    pbr_dir = get_process_pbr_path().parent
     if str(pbr_dir) not in sys.path:
         sys.path.insert(0, str(pbr_dir))
     import process_pbr

@@ -26,6 +26,12 @@ from typing import Dict, Optional, Tuple
 import bpy
 import numpy as np
 
+_REPO_ROOT: Path = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
+
 PRESET_NORMAL_SCALES: Dict[str, float] = {
     "stone": 0.55,
     "plaster": 0.40,
@@ -461,21 +467,8 @@ def save_orm_png(
 
 
 def find_process_pbr_script() -> Path:
-    """Locate process_pbr.py under .agents/skills/asset/scripts/, asset/scripts/, or pbr/scripts/."""
-    script_dir = Path(__file__).resolve().parent
-    repo_root = script_dir.parent.parent
-    candidates = [
-        repo_root / ".agents" / "skills" / "asset" / "scripts" / "process_pbr.py",
-        repo_root / "asset" / "scripts" / "process_pbr.py",
-        repo_root / ".agents" / "skills" / "pbr" / "scripts" / "process_pbr.py",
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
-    raise FileNotFoundError(
-        "Could not locate process_pbr.py in .agents/skills/asset/scripts/, "
-        "asset/scripts/, or .agents/skills/pbr/scripts/."
-    )
+    """Locate process_pbr.py via the shared Blender path helper."""
+    return get_process_pbr_path()
 
 
 def invoke_build_tres(

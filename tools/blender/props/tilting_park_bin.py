@@ -24,6 +24,8 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tools.blender.common.paths import get_process_pbr_path  # noqa: E402
+
 ASSET_DIR: Path = REPO_ROOT / "assets" / "models" / "tilting_park_bin"
 GLB_PATH: Path = ASSET_DIR / "tilting_park_bin.glb"
 TRES_PATH: Path = ASSET_DIR / "tilting_park_bin.tres"
@@ -62,7 +64,7 @@ def _generate_pbr_textures() -> None:
     import numpy as np
     from PIL import Image
 
-    pbr_dir = REPO_ROOT / ".agents" / "skills" / "pbr" / "scripts"
+    pbr_dir = get_process_pbr_path().parent
     if str(pbr_dir) not in sys.path:
         sys.path.insert(0, str(pbr_dir))
     import process_pbr  # noqa: E402
