@@ -1225,8 +1225,7 @@ func test_cctv_tutorial_text_localizes_and_refreshes_on_locale_change() -> void:
 ## Verifies ControlsPanel dynamic action labels for weapon cycling and quick save/load
 ## localize in EN, ES, and RU.
 func test_controls_panel_weapon_and_quicksave_actions_localize() -> void:
-	var panel: ControlsPanel = ControlsPanel.new()
-	add_child_autofree(panel)
+	var panel: ControlsPanel = autofree(ControlsPanel.new())
 
 	TranslationServer.set_locale("en")
 	assert_eq(panel._format_action_display_name("weapon_next"), "Weapon Next")
