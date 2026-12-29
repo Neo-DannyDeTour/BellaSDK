@@ -24,6 +24,15 @@ const EXCLUDED_DIRS: Array[String] = [
 	"venv",
 ]
 
+## Project directories that require the optional GUT addon (`res://addons/gut/test.gd`).
+const GUT_DEPENDENT_DIRS: Array[String] = [
+	"res://test/unit",
+	"res://test/integration",
+]
+
+## Whether the optional GUT addon is installed in the current checkout.
+var _has_gut_addon: bool = false
+
 ## Total number of scripts validated during the run.
 var _scanned_count: int = 0
 
@@ -34,7 +43,12 @@ var _error_count: int = 0
 ## Runs the full project script compilation check and quits with status 0 or 1.
 func _initialize() -> void:
 	var start_msec: int = Time.get_ticks_msec()
+	_has_gut_addon = FileAccess.file_exists("res://addons/gut/test.gd")
 	print("[ValidateAllScripts] Scanning %s for non-addon GDScript files..." % SCAN_ROOT_PATH)
+	if not _has_gut_addon:
+		print(
+			"[ValidateAllScripts] Optional GUT addon not installed; skipping GUT test directories."
+		)
 	var scripts: Array[String] = _gather_gd_files(SCAN_ROOT_PATH, 0)
 	scripts.sort()
 	print("[ValidateAllScripts] Found %d GDScript file(s)." % scripts.size())
@@ -90,7 +104,11 @@ func _gather_gd_files(dir_path: String, depth: int) -> Array[String]:
 	while entry_name != "":
 		var full_path: String = dir_path.path_join(entry_name)
 		if dir.current_is_dir():
-			if not entry_name.begins_with(".") and not EXCLUDED_DIRS.has(entry_name):
+			if (
+				not entry_name.begins_with(".")
+				and not EXCLUDED_DIRS.has(entry_name)
+				and (_has_gut_addon or not GUT_DEPENDENT_DIRS.has(full_path))
+			):
 				results.append_array(_gather_gd_files(full_path, depth + 1))
 		elif entry_name.ends_with(".gd"):
 			results.append(full_path)
