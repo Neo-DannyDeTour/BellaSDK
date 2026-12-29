@@ -211,8 +211,9 @@ jobs:
       - name: Import Project Without Asset Stubs
         shell: bash
         run: |
-          # First pass populates .godot/ (uid_cache.bin, imported resources, class cache).
-          godot --headless --import
+          # First pass populates .godot/ (uid_cache.bin, imported resources, class cache)
+          # with strict stderr gating so fresh-clone autoload/parse errors fail immediately.
+          python3 .github/scripts/run_godot_with_stderr_gate.py -- godot --headless --import
           # Second pass verifies clean project import with strict stderr error gating.
           python3 .github/scripts/run_godot_with_stderr_gate.py -- godot --headless --import
 

@@ -53,7 +53,6 @@ var gamepad_deadzone: float = SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
 ## Initializes gravity from project settings and captures the mouse on interactive runs.
 func _ready() -> void:
 	add_to_group(&"player")
-	_input_helper = get_node_or_null("/root/InputHelper")
 	var raw_gravity: Variant = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 	_gravity = float(raw_gravity) if (raw_gravity is float or raw_gravity is int) else 9.8
 	if is_instance_valid(GlobalSettings):

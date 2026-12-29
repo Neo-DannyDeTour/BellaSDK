@@ -63,3 +63,67 @@ func test_existing_optional_addon_mounts_under_target_root() -> void:
 		mock_root.has_node("MockOptionalSingleton"),
 		"Mounted singleton should be attached to target root with its configured name.",
 	)
+
+
+## Verifies should_register_debug_addons only enables debug addons in editor or debug builds.
+func test_should_register_debug_addons_respects_editor_and_debug_flags() -> void:
+	assert_false(
+		OptionalAddonBootstrapper.should_register_debug_addons(false, false),
+		"Release builds outside the editor must not register debug-only addons.",
+	)
+	assert_true(
+		OptionalAddonBootstrapper.should_register_debug_addons(true, false),
+		"Editor sessions should register debug-only addons.",
+	)
+	assert_true(
+		OptionalAddonBootstrapper.should_register_debug_addons(false, true),
+		"Debug builds should register debug-only addons.",
+	)
+	assert_true(
+		OptionalAddonBootstrapper.should_register_debug_addons(true, true),
+		"Editor debug sessions should register debug-only addons.",
+	)
+
+
+## Verifies release-mode bootstrap skips debug-only addons including GodotAntigravityRuntime.
+func test_bootstrap_skips_debug_addons_when_disabled() -> void:
+	var release_bootstrapper: OptionalAddonBootstrapper = OptionalAddonBootstrapper.new()
+	autofree(release_bootstrapper)
+
+	release_bootstrapper.bootstrap_optional_addons(mock_root, false)
+	await get_tree().process_frame
+
+	assert_false(
+		release_bootstrapper.is_addon_registered(&"GodotAntigravityRuntime"),
+		"Release bootstrap must not register GodotAntigravityRuntime.",
+	)
+	assert_false(
+		release_bootstrapper.is_addon_registered(&"ARKitSingleton"),
+		"Release bootstrap must not register ARKitSingleton.",
+	)
+	assert_false(
+		mock_root.has_node("GodotAntigravityRuntime"),
+		"Release bootstrap must not mount GodotAntigravityRuntime under root.",
+	)
+
+
+## Verifies debug-mode bootstrap mounts GodotAntigravityRuntime when its script exists on disk.
+func test_bootstrap_mounts_antigravity_runtime_when_debug_enabled() -> void:
+	assert_true(
+		OptionalAddonBootstrapper.GODOT_ANTIGRAVITY_RUNTIME_PATHS.has(
+			"res://addons/godot_antigravity_mcp/runtime/runtime_bridge.gd"
+		),
+		"OptionalAddonBootstrapper must target runtime_bridge.gd for GodotAntigravityRuntime.",
+	)
+
+	var debug_bootstrapper: OptionalAddonBootstrapper = OptionalAddonBootstrapper.new()
+	autofree(debug_bootstrapper)
+
+	debug_bootstrapper.bootstrap_optional_addons(mock_root, true)
+	assert_true(
+		debug_bootstrapper.is_addon_registered(&"GodotAntigravityRuntime"),
+		"Debug bootstrap should register GodotAntigravityRuntime when the addon script exists.",
+	)
+	# Wait two frames so deferred add_child and runtime_bridge self-cleanup finish with 0 orphans.
+	await get_tree().process_frame
+	await get_tree().process_frame

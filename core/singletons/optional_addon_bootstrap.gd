@@ -12,6 +12,11 @@ const ARKIT_SINGLETON_PATHS: PackedStringArray = [
 	"res://addons/godot_arkit/arkit_autoload.gd",
 ]
 
+## Candidate resource paths checked when mounting the debug/editor-only GodotAntigravityRuntime.
+const GODOT_ANTIGRAVITY_RUNTIME_PATHS: PackedStringArray = [
+	"res://addons/godot_antigravity_mcp/runtime/runtime_bridge.gd",
+]
+
 ## Tracks optional singletons successfully mounted during this session.
 var _registered_addons: Dictionary[StringName, Node] = {}
 
@@ -30,10 +35,18 @@ static func should_register_debug_addons(
 
 
 ## Attempts to register all supported optional addons if their files exist on disk.
-func bootstrap_optional_addons() -> void:
-	register_optional_addon(&"HumanizerAPI", HUMANIZER_API_PATHS)
-	if should_register_debug_addons():
-		register_optional_addon(&"ARKitSingleton", ARKIT_SINGLETON_PATHS)
+func bootstrap_optional_addons(
+	target_root: Node = null,
+	register_debug_addons: bool = should_register_debug_addons(),
+) -> void:
+	register_optional_addon(&"HumanizerAPI", HUMANIZER_API_PATHS, target_root)
+	if register_debug_addons:
+		register_optional_addon(&"ARKitSingleton", ARKIT_SINGLETON_PATHS, target_root)
+		register_optional_addon(
+			&"GodotAntigravityRuntime",
+			GODOT_ANTIGRAVITY_RUNTIME_PATHS,
+			target_root,
+		)
 
 
 ## Registers [param singleton_name] under [param target_root] from the first existing path.
