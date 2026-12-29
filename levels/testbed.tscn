@@ -6761,7 +6761,6 @@ visibility_range_fade_mode = 1
 [node name="MannequinVolume4" parent="Geometry" unique_id=1254605603 instance=ExtResource("180_531d8")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 75.307884, 41.38778, -219.58289)
 volume_size = Vector3(10, 40, 10)
-show_in_game = true
 box_heights = Array[float]([0.9, 1.64, 2.9155102040816328])
 box_colors = Array[Color]([Color(1, 0, 0, 0.39215687), Color(0, 1, 0, 0.39215687), Color(0, 0, 1, 0.39215687)])
 
@@ -6918,7 +6917,6 @@ box_heights = Array[float]([0.9, 1.64, 2.9155102040816328])
 [node name="MannequinVolume3" parent="Geometry" unique_id=535508956 instance=ExtResource("180_531d8")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.7223215, -1.50203705e-05, 8.899085)
 volume_size = Vector3(5, 4, 5)
-show_in_game = true
 box_heights = Array[float]([0.9, 1.64, 2.9155102040816328])
 
 [node name="CrabShell" parent="Geometry" unique_id=1946165321 node_paths=PackedStringArray("smoke_trail") instance=ExtResource("199_siudj")]
