@@ -16,6 +16,14 @@ const CAP_DEPRESS_OFFSET: float = 0.025
 const READY_LIGHT_ENERGY: float = 2.0
 ## Indicator light emission energy after trigger.
 const PRESSED_LIGHT_ENERGY: float = 1.4
+## Node name used when auto-creating the persistent state indicator badge.
+const STATE_INDICATOR_NODE_NAME: String = StateIndicatorBadge.DEFAULT_NODE_NAME
+## Persistent non-color symbol text displayed while the button is armed and ready.
+const STATE_TEXT_READY: String = "[O] READY"
+## Persistent non-color symbol text displayed after the button has been pressed.
+const STATE_TEXT_PRESSED: String = "[X] PRESSED"
+## Default local offset placing the persistent badge cleanly above [member label_interact].
+const STATE_BADGE_OFFSET: Vector3 = Vector3(0.0, 0.42, 0.12)
 
 @export_category("Button Behavior")
 ## When true, the button latches permanently red after the first press.
@@ -48,6 +56,9 @@ const PRESSED_LIGHT_ENERGY: float = 1.4
 
 ## Glow color applied permanently after button has been pressed.
 @export var pressed_color: Color = Color(1.0, 0.12, 0.12, 1.0)
+
+## Persistent high-contrast label displaying non-color ready/pressed state symbols.
+@export var state_indicator_label: Label3D = null
 
 ## True once the button has been activated.
 var has_been_pressed: bool = false
@@ -96,6 +107,9 @@ func _ready() -> void:
 
 	if Engine.is_editor_hint():
 		return
+
+	_ensure_state_indicator_label()
+	_update_state_indicator(has_been_pressed)
 
 	if is_instance_valid(interact_component):
 		Utilities.safe_connect(interact_component.focused, _on_focus)
@@ -164,6 +178,20 @@ func _apply_indicator_state(is_pressed_state: bool) -> void:
 		_cap_material.albedo_color = target_color
 		_cap_material.emission = target_color
 		_cap_material.emission_energy_multiplier = target_energy
+	_update_state_indicator(is_pressed_state)
+
+
+## Resolves or creates the persistent non-color state indicator badge.
+func _ensure_state_indicator_label() -> void:
+	state_indicator_label = StateIndicatorBadge.ensure_on(
+		self, state_indicator_label, STATE_BADGE_OFFSET, STATE_INDICATOR_NODE_NAME
+	)
+
+
+## Updates the persistent non-color state indicator badge for ready or pressed state.
+func _update_state_indicator(is_pressed_state: bool) -> void:
+	var symbol_text: String = STATE_TEXT_PRESSED if is_pressed_state else STATE_TEXT_READY
+	StateIndicatorBadge.update_label(state_indicator_label, symbol_text, true)
 
 
 ## Displays prompt label when player crosshair focuses the button.
