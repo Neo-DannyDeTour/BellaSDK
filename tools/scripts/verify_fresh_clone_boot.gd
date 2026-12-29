@@ -116,7 +116,11 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	if linux_driver == "wayland":
 		errors.append("Hardcoded display_server/driver.linuxbsd='wayland' must be removed.")
 
-	for forbidden_autoload: String in ["HumanizerAPI", "ARKitSingleton"]:
+	for forbidden_autoload: String in [
+		"HumanizerAPI",
+		"ARKitSingleton",
+		"GodotAntigravityRuntime",
+	]:
 		if ProjectSettings.has_setting("autoload/" + forbidden_autoload):
 			errors.append(
 				(
@@ -139,11 +143,12 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	)
 	for forbidden_plugin: String in [
 		"res://addons/gdLinter/plugin.cfg",
+		"res://addons/godot_antigravity_mcp/plugin.cfg",
 		"res://addons/gut/plugin.cfg",
 		"res://addons/humanizer/plugin.cfg",
 	]:
 		if plugins.has(forbidden_plugin):
-			errors.append("Gitignored editor plugin must not be enabled: " + forbidden_plugin)
+			errors.append("Editor plugin must not be enabled by default: " + forbidden_plugin)
 
 
 ## Dynamically reads all [autoload] entries from project.godot, resolves uid:// targets,

@@ -972,7 +972,7 @@ func _build_settings_view() -> Control:
 	_token_display.editable = false
 	_token_display.secret = true
 	_token_display.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_token_display.placeholder_text = "(localhost)"
+	_token_display.placeholder_text = "(required)"
 	_token_display.add_theme_font_size_override("font_size", 11)
 	_style_line_edit(_token_display)
 	tok_row.add_child(_token_display)
@@ -995,6 +995,7 @@ func _build_settings_view() -> Control:
 	tok_row.add_child(_regen_tok_btn)
 
 	_clear_tok_btn = Button.new()
+	_clear_tok_btn.visible = false
 	_clear_tok_btn.add_theme_font_size_override("font_size", 11)
 	_style_button(_clear_tok_btn, "danger", 7, 8, 4)
 	_clear_tok_btn.pressed.connect(func() -> void: clear_token_requested.emit())
@@ -1392,10 +1393,10 @@ func _refresh_popup_contents() -> void:
 	_launch_agy_cfg_btn.disabled = not agy_can_launch
 
 	_syncing_ui = true
-	_chk_eval.button_pressed = bool(cfg.get("allow_eval", true))
+	_chk_eval.button_pressed = bool(cfg.get("allow_eval", false))
 	_chk_readonly.button_pressed = bool(cfg.get("read_only", false))
 	_chk_http.button_pressed = bool(cfg.get("http_enabled", true))
-	_chk_runtime.button_pressed = bool(cfg.get("runtime_bridge_enabled", true))
+	_chk_runtime.button_pressed = bool(cfg.get("runtime_bridge_enabled", false))
 	_ws_port_spin.value = int(cfg.get("ws_port", 6572))
 	_http_port_spin.value = int(cfg.get("http_port", 6571))
 	var lang_str := String(cfg.get("language", "auto"))

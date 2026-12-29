@@ -136,18 +136,17 @@ func poll() -> void:
 					_write_json_and_close(peer, 403, {"ok": false, "error": "Invalid Host header"})
 					to_remove.append(cid)
 					continue
-			# Security 3: Validate optional auth token
-			if not _required_token.is_empty():
-				var tok := String(headers.get("x-bridge-token", "")).strip_edges()
-				if tok.is_empty():
-					var auth_hdr := String(headers.get("authorization", "")).strip_edges()
-					if auth_hdr.begins_with("Bearer "):
-						tok = auth_hdr.substr(7).strip_edges()
-				if tok != _required_token:
-					security_rejected.emit("Blocked unauthorized HTTP request")
-					_write_json_and_close(peer, 401, {"ok": false, "error": "Unauthorized: missing or invalid X-Bridge-Token"})
-					to_remove.append(cid)
-					continue
+			# Security 3: Validate mandatory auth token
+			var tok := String(headers.get("x-bridge-token", "")).strip_edges()
+			if tok.is_empty():
+				var auth_hdr := String(headers.get("authorization", "")).strip_edges()
+				if auth_hdr.begins_with("Bearer "):
+					tok = auth_hdr.substr(7).strip_edges()
+			if _required_token.is_empty() or tok != _required_token:
+				security_rejected.emit("Blocked unauthorized HTTP request")
+				_write_json_and_close(peer, 401, {"ok": false, "error": "Unauthorized: missing or invalid X-Bridge-Token"})
+				to_remove.append(cid)
+				continue
 
 			client["dispatched"] = true
 			http_request_received.emit(cid, String(parsed["method"]), String(parsed["path"]), headers, String(parsed["body"]))

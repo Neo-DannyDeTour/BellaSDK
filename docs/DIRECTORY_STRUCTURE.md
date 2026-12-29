@@ -47,7 +47,7 @@ Plugin activation is configured in `project.godot` under `[editor_plugins]`.
 | `addons/molotok/` | **Enabled** | Active level-design toolkit: prefab browser bottom dock, collapsible 3D tool rail, grid snapper, B-Rep brush/pipe modeling, and Hammer 4-viewport helper. | [Molotok README](../addons/molotok/README.md) |
 | `addons/detour_event_sequencer/` | **Enabled** | Hammer-style I/O event sequence dock and 3D gizmo editor for `EventSequenceTrigger` nodes. | [Event Sequencer README](../addons/detour_event_sequencer/README.md) |
 | `addons/SunshineClouds2/` | **Enabled** | Compositor-based 3D volumetric clouds system. | — |
-| `addons/godot_antigravity_mcp/` | **Enabled** | Editor MCP bridge for automated scene inspection and tooling. | — |
+| `addons/godot_antigravity_mcp/` | **Disabled (opt-in)** | Editor MCP bridge for automated scene inspection and tooling. | — |
 | `addons/godot_arkit/` | **Disabled (opt-in)** | Real-time ARKit facial blendshape UDP streaming (`ARKitSingleton` autoload). | — |
 | `addons/renderdoc_launcher/` | **Disabled (opt-in)** | Editor toolbar integration to launch and capture frames in RenderDoc. | — |
 | `addons/KGB_Agent/` | **Disabled** | Kinematic Gameplay Base generator utility. | — |
