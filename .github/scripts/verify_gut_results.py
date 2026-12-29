@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -24,7 +25,39 @@ def _failure_summary(case: ET.Element) -> str:
     return ""
 
 
-def verify_results(xml_path: pathlib.Path, test_dir: pathlib.Path, root: pathlib.Path) -> list[str]:
+_ANSI_ESCAPE_RE: re.Pattern[str] = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def count_log_orphans(log_path: pathlib.Path) -> tuple[int, list[str]]:
+    """Sum per-script '<N> orphans' lines from a captured GUT console log."""
+    total: int = 0
+    offenders: list[str] = []
+    if not log_path.is_file():
+        return total, offenders
+    current_script: str = "<unknown>"
+    text: str = log_path.read_text(encoding="utf-8", errors="replace")
+    for raw_line in text.splitlines():
+        line: str = _ANSI_ESCAPE_RE.sub("", raw_line).strip()
+        if line.startswith("res://test/"):
+            current_script = line
+            continue
+        match = re.match(r"^(\d+)\s+orphans$", line)
+        if match:
+            count: int = int(match.group(1))
+            total += count
+            if count > 0:
+                offenders.append(f"{current_script}={count}")
+    return total, offenders
+
+
+def verify_results(
+    xml_path: pathlib.Path,
+    test_dir: pathlib.Path,
+    root: pathlib.Path,
+    *,
+    log_path: pathlib.Path | None = None,
+    max_orphans: int | None = None,
+) -> list[str]:
     """Validate JUnit XML output against expected test scripts under ``test_dir``."""
     errors: list[str] = []
 
@@ -89,6 +122,21 @@ def verify_results(xml_path: pathlib.Path, test_dir: pathlib.Path, root: pathlib
             + ", ".join(unloaded)
         )
 
+    if max_orphans is not None:
+        if log_path is None or not log_path.is_file():
+            errors.append(
+                f"Orphan enforcement enabled (--max-orphans={max_orphans}) "
+                f"but GUT log file is missing: {log_path}"
+            )
+        else:
+            orphan_total, orphan_offenders = count_log_orphans(log_path)
+            if orphan_total > max_orphans:
+                summary = ", ".join(orphan_offenders[:20])
+                errors.append(
+                    f"GUT reported {orphan_total} orphan node(s) "
+                    f"(max allowed {max_orphans}): {summary}"
+                )
+
     return errors
 
 
@@ -114,9 +162,27 @@ def main(argv: list[str] | None = None) -> int:
         default=pathlib.Path("."),
         help="Repository root directory.",
     )
+    parser.add_argument(
+        "--log",
+        type=pathlib.Path,
+        default=None,
+        help="Optional captured GUT stdout/stderr log path for orphan node enforcement.",
+    )
+    parser.add_argument(
+        "--max-orphans",
+        type=int,
+        default=None,
+        help="Optional maximum allowed total orphan nodes counted from --log.",
+    )
     args = parser.parse_args(argv)
 
-    errors = verify_results(args.xml, args.test_dir, args.root)
+    errors = verify_results(
+        args.xml,
+        args.test_dir,
+        args.root,
+        log_path=args.log,
+        max_orphans=args.max_orphans,
+    )
     if errors:
         in_gha = os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
         for err in errors:

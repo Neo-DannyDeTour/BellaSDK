@@ -3,38 +3,33 @@
 [ext_resource type="Script" uid="uid://cqawbvidns1th" path="res://interactables/interact_component.gd" id="1_8pdjq"]
 [ext_resource type="Script" uid="uid://c0cyknk7ktoqe" path="res://interactables/reflector_mirror.gd" id="1_oena0"]
 [ext_resource type="Script" uid="uid://dgig0tamvkdxx" path="res://environment/highlight_component.gd" id="2_oena0"]
-[ext_resource type="Texture2D" uid="uid://civnfn7yss1n" path="res://assets/images/dev_textures/dev_texture_green_1024.png" id="2_wii7h"]
-[ext_resource type="Shader" uid="uid://f54os6ddxea8" path="res://vfx/unlit_outline_material.gdshader" id="4_xwuss"]
+[ext_resource type="Material" path="res://vfx/unlit_outline_material.tres" id="4_outline"]
+[ext_resource type="PackedScene" path="res://assets/models/props/reflector_mirror/reflector_mirror.glb" id="5_mirror_glb"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bwf1k"]
-albedo_texture = ExtResource("2_wii7h")
-uv1_triplanar = true
-
-[sub_resource type="BoxMesh" id="BoxMesh_8pdjq"]
-material = SubResource("StandardMaterial3D_bwf1k")
-size = Vector3(0.4, 0.4, 0.4)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_oena0"]
-size = Vector3(0.4, 0.4, 0.4)
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_0jhp4"]
-render_priority = 0
-shader = ExtResource("4_xwuss")
-shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
-shader_parameter/blink_speed = 8.0
-shader_parameter/min_intensity = 0.01
-shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
+[sub_resource type="SphereShape3D" id="SphereShape3D_head"]
+radius = 0.28
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_0jhp4"]
-size = Vector3(0.3, 1.3, 0.3)
+size = Vector3(0.42, 1.0, 0.42)
 
-[sub_resource type="CylinderMesh" id="CylinderMesh_pillar"]
-top_radius = 0.1
-bottom_radius = 0.1
-height = 1.5
-radial_segments = 16
-rings = 1
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_glass_globe"]
+render_priority = 1
+transparency = 1
+albedo_color = Color(0.82, 0.95, 1, 0.22)
+metallic = 0.05
+roughness = 0.06
+clearcoat_enabled = true
+clearcoat_roughness = 0.04
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_prism_core"]
+render_priority = 0
+transparency = 1
+albedo_color = Color(0.2, 0.9, 1, 0.92)
+metallic = 0.25
+roughness = 0.1
+emission_enabled = true
+emission = Color(0.14, 0.85, 1, 1)
+emission_energy_multiplier = 2.6
 
 [node name="ReflectorMirror" type="AnimatableBody3D" unique_id=715562454 node_paths=PackedStringArray("reflect_marker") groups=["interactables", "mirror"]]
 collision_layer = 5
@@ -43,36 +38,49 @@ script = ExtResource("1_oena0")
 rotation_speed = 1.5
 reflect_marker = NodePath("MirrorHead/ReflectMarker")
 
-[node name="PillarMesh" type="MeshInstance3D" parent="." unique_id=1193011253 groups=["interactables"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
-mesh = SubResource("CylinderMesh_pillar")
+[node name="MirrorModel" parent="." unique_id=1193011253 instance=ExtResource("5_mirror_glb") groups=["interactables"]]
+
+[node name="OpticalGlassGlobe" parent="MirrorModel" index="1"]
+material_override = SubResource("StandardMaterial3D_glass_globe")
+
+[node name="PrismCrystalCore" parent="MirrorModel" index="3"]
+material_override = SubResource("StandardMaterial3D_prism_core")
 
 [node name="MirrorHead" type="AnimatableBody3D" parent="." unique_id=40326137 groups=["interactables", "mirror"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, 0)
 collision_layer = 5
 collision_mask = 0
 
-[node name="HeadMesh" type="MeshInstance3D" parent="MirrorHead" unique_id=2000393190 groups=["interactables"]]
-mesh = SubResource("BoxMesh_8pdjq")
+[node name="HeadFrameSync" type="RemoteTransform3D" parent="MirrorHead" unique_id=2000393190]
+remote_path = NodePath("../../MirrorModel/MirrorHeadFrame")
+
+[node name="GlassGlobeSync" type="RemoteTransform3D" parent="MirrorHead" unique_id=2000393191]
+remote_path = NodePath("../../MirrorModel/OpticalGlassGlobe")
+
+[node name="PrismCoreSync" type="RemoteTransform3D" parent="MirrorHead" unique_id=2000393192]
+remote_path = NodePath("../../MirrorModel/PrismCrystalCore")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="MirrorHead" unique_id=123787464]
-shape = SubResource("BoxShape3D_oena0")
+shape = SubResource("SphereShape3D_head")
 
 [node name="ReflectMarker" type="Marker3D" parent="MirrorHead" unique_id=1916103676]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.24)
 
 [node name="StanceMarker" type="Marker3D" parent="MirrorHead" unique_id=999649063]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.5, 0.8)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.12, 0.72)
 
 [node name="InteractComponent" type="Node" parent="." unique_id=1041927048]
 script = ExtResource("1_8pdjq")
 metadata/_custom_type_script = "uid://cqawbvidns1th"
 
-[node name="HighlightComponent" type="Node" parent="." unique_id=327255255]
+[node name="HighlightComponent" type="Node" parent="." unique_id=327255255 node_paths=PackedStringArray("target_meshes")]
 script = ExtResource("2_oena0")
-outline_material = SubResource("ShaderMaterial_0jhp4")
+outline_material = ExtResource("4_outline")
+target_meshes = [NodePath("../MirrorModel/PedestalBase"), NodePath("../MirrorModel/MirrorHeadFrame")]
 metadata/_custom_type_script = "uid://dgig0tamvkdxx"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=294701083]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 shape = SubResource("BoxShape3D_0jhp4")
+
+[editable path="MirrorModel"]

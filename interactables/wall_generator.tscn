@@ -50,7 +50,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [node name="WallGenerator" type="StaticBody3D" unique_id=1081908824 node_paths=PackedStringArray("socket_marker", "socket_area", "status_label", "transmitter", "interact_comp", "highlight_comp")]
 collision_mask = 0

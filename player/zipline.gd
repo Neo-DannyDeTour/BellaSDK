@@ -36,6 +36,9 @@ var current_travel_velocity: Vector3 = Vector3.ZERO
 ## Cached active camera reference from the main viewport.
 var _cached_camera: Camera3D = null
 
+## Cached [InputHelper] autoload reference resolved once on ready.
+var _input_helper: Node = null
+
 # --------------------------------------
 # ONREADY REFERENCES
 # --------------------------------------
@@ -89,9 +92,9 @@ func _ready() -> void:
 
 	if is_instance_valid(interact_label):
 		interact_label.hide()
-		var input_helper: Node = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
-		if is_instance_valid(input_helper) and input_helper.has_method(&"get_action_key_label"):
-			var key_name: String = str(input_helper.call(&"get_action_key_label", &"interact", ""))
+		_input_helper = get_node_or_null("/root/InputHelper") if is_inside_tree() else null
+		if is_instance_valid(_input_helper) and _input_helper.has_method(&"get_action_key_label"):
+			var key_name: String = str(_input_helper.call(&"get_action_key_label", &"interact", ""))
 			if not key_name.is_empty():
 				interact_label.text = "[" + key_name + "] to use ZIPLINE"
 

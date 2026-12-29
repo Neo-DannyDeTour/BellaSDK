@@ -101,6 +101,21 @@ const KEY_INFINITE_AMMO: String = "infinite_ammo"
 ## Key for Text-to-Speech narration toggle (canonical section: Accessibility).
 const KEY_TTS_ENABLED: String = "tts_enabled"
 
+## Key for Text-to-Speech backend mode ("auto", "neural", or "native").
+const KEY_TTS_BACKEND: String = "tts_backend"
+
+## Key for preferred Text-to-Speech voice identifier (empty = match active language).
+const KEY_TTS_VOICE: String = "tts_voice"
+
+## Key for Text-to-Speech speaking rate multiplier (0.5 to 2.0).
+const KEY_TTS_RATE: String = "tts_rate"
+
+## Key for Text-to-Speech output volume percentage (0.0 to 100.0).
+const KEY_TTS_VOLUME: String = "tts_volume"
+
+## Key for automatic UI focus and hover Text-to-Speech narration toggle.
+const KEY_TTS_UI_NARRATION: String = "tts_ui_narration"
+
 ## Key for High Contrast UI toggle (canonical section: Accessibility).
 const KEY_HIGH_CONTRAST_UI: String = "high_contrast_ui"
 
@@ -470,6 +485,21 @@ const DEFAULT_INFINITE_AMMO: bool = false
 ## Default value for [constant KEY_TTS_ENABLED].
 const DEFAULT_TTS_ENABLED: bool = false
 
+## Default value for [constant KEY_TTS_BACKEND] ("auto" prefers Neural TTS over OS voice).
+const DEFAULT_TTS_BACKEND: String = "auto"
+
+## Default value for [constant KEY_TTS_VOICE] (empty auto-selects locale female voice).
+const DEFAULT_TTS_VOICE: String = ""
+
+## Default value for [constant KEY_TTS_RATE].
+const DEFAULT_TTS_RATE: float = 1.0
+
+## Default value for [constant KEY_TTS_VOLUME] (percentage 0-100).
+const DEFAULT_TTS_VOLUME: float = 100.0
+
+## Default value for [constant KEY_TTS_UI_NARRATION].
+const DEFAULT_TTS_UI_NARRATION: bool = true
+
 ## Default value for [constant KEY_HIGH_CONTRAST_UI].
 const DEFAULT_HIGH_CONTRAST_UI: bool = false
 
@@ -742,6 +772,11 @@ static func _ensure_definitions_built() -> void:
 	_register(SECTION_ACCESSIBILITY, KEY_INFINITE_SWIM, DEFAULT_INFINITE_SWIM, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_INFINITE_AMMO, DEFAULT_INFINITE_AMMO, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_TTS_ENABLED, DEFAULT_TTS_ENABLED, TYPE_BOOL)
+	_register(SECTION_ACCESSIBILITY, KEY_TTS_BACKEND, DEFAULT_TTS_BACKEND, TYPE_STRING)
+	_register(SECTION_ACCESSIBILITY, KEY_TTS_VOICE, DEFAULT_TTS_VOICE, TYPE_STRING)
+	_register(SECTION_ACCESSIBILITY, KEY_TTS_RATE, DEFAULT_TTS_RATE, TYPE_FLOAT)
+	_register(SECTION_ACCESSIBILITY, KEY_TTS_VOLUME, DEFAULT_TTS_VOLUME, TYPE_FLOAT)
+	_register(SECTION_ACCESSIBILITY, KEY_TTS_UI_NARRATION, DEFAULT_TTS_UI_NARRATION, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_HIGH_CONTRAST_UI, DEFAULT_HIGH_CONTRAST_UI, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_PHOTOSENSITIVITY, DEFAULT_PHOTOSENSITIVITY, TYPE_BOOL)
 	_register(SECTION_ACCESSIBILITY, KEY_OUTLINE_MODE, DEFAULT_OUTLINE_MODE, TYPE_INT)

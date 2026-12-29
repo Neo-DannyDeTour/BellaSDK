@@ -33,6 +33,14 @@ from typing import Iterable
 
 GODOT_DOCS_BASE_URL = "https://docs.godotengine.org/en/stable/classes"
 GUIDES_SUBDIR_NAME = "guides"
+PLUGINS_SUBDIR_NAME = "plugins"
+CURATED_ROOT_GUIDES: tuple[str, ...] = (
+    "DIRECTORY_STRUCTURE.md",
+    "CREATOR_TOOLS_SETUP.md",
+)
+STATIC_IMAGE_EXTENSIONS: frozenset[str] = frozenset(
+    {".webp", ".png", ".jpg", ".jpeg", ".svg"}
+)
 
 FIRST_PARTY_ADDON_ALLOWLIST: tuple[str, ...] = (
     "detour_event_sequencer",
@@ -40,7 +48,7 @@ FIRST_PARTY_ADDON_ALLOWLIST: tuple[str, ...] = (
 )
 
 ADDON_DISPLAY_NAMES: dict[str, str] = {
-    "detour_event_sequencer": "Detour Event Sequencer",
+    "detour_event_sequencer": "DeTour Event Sequencer",
     "molotok": "Molotok",
 }
 
@@ -1352,8 +1360,19 @@ def _group_classes(
 
 @dataclass
 class GuideDoc:
-    """Curated creator guide copied from ``docs/guides/`` into ``docs_md/guides/``."""
+    """Curated creator guide copied from ``docs/`` into ``docs_md/guides/``."""
 
+    title: str
+    source_path: Path
+    dest_rel_path: str
+    summary: str = ""
+
+
+@dataclass
+class PluginOverviewDoc:
+    """Overview README published from ``addons/<name>/README.md`` into ``docs_md/plugins/``."""
+
+    addon_key: str
     title: str
     source_path: Path
     dest_rel_path: str
@@ -1382,13 +1401,26 @@ def _extract_guide_metadata(md_path: Path) -> tuple[str, str]:
 
 
 def discover_guides(project_root: Path) -> list[GuideDoc]:
-    """Discover curated creator guides under ``docs/guides/*.md`` (excluding internal docs)."""
-    guides_root = project_root / "docs" / GUIDES_SUBDIR_NAME
-    if not guides_root.is_dir():
-        return []
-
+    """Discover curated creator guides under ``docs/guides/*.md`` and allowlisted root docs."""
     guides: list[GuideDoc] = []
-    for md_path in sorted(guides_root.glob("*.md"), key=lambda p: p.name.lower()):
+    guides_root = project_root / "docs" / GUIDES_SUBDIR_NAME
+    if guides_root.is_dir():
+        for md_path in sorted(guides_root.glob("*.md"), key=lambda p: p.name.lower()):
+            if not md_path.is_file():
+                continue
+            title, summary = _extract_guide_metadata(md_path)
+            guides.append(
+                GuideDoc(
+                    title=title,
+                    source_path=md_path,
+                    dest_rel_path=f"{GUIDES_SUBDIR_NAME}/{md_path.name}",
+                    summary=summary,
+                )
+            )
+
+    docs_root = project_root / "docs"
+    for filename in CURATED_ROOT_GUIDES:
+        md_path = docs_root / filename
         if not md_path.is_file():
             continue
         title, summary = _extract_guide_metadata(md_path)
@@ -1403,16 +1435,155 @@ def discover_guides(project_root: Path) -> list[GuideDoc]:
     return guides
 
 
+def render_guide_markdown(guide: GuideDoc, project_root: Path) -> str:
+    """Render a curated guide Markdown file with links rewritten for ``docs_md/guides/``."""
+    content = guide.source_path.read_text(encoding="utf-8")
+    if guide.source_path.parent.resolve() == (project_root / "docs").resolve():
+        content = content.replace("(guides/", "(")
+        for addon_key in FIRST_PARTY_ADDON_ALLOWLIST:
+            content = content.replace(
+                f"(../addons/{addon_key}/README.md)",
+                f"(../{PLUGINS_SUBDIR_NAME}/{addon_key}.md)",
+            )
+    return content
+
+
+def discover_plugin_overviews(
+    project_root: Path,
+    addon_allowlist: Iterable[str] = FIRST_PARTY_ADDON_ALLOWLIST,
+) -> list[PluginOverviewDoc]:
+    """Discover overview READMEs for allowlisted first-party addons."""
+    overviews: list[PluginOverviewDoc] = []
+    for addon_key in sorted(set(addon_allowlist)):
+        readme_path = project_root / "addons" / addon_key / "README.md"
+        if not readme_path.is_file():
+            continue
+        title, summary = _extract_guide_metadata(readme_path)
+        if not title:
+            title = ADDON_DISPLAY_NAMES.get(addon_key, addon_key.replace("_", " ").title())
+        overviews.append(
+            PluginOverviewDoc(
+                addon_key=addon_key,
+                title=title,
+                source_path=readme_path,
+                dest_rel_path=f"{PLUGINS_SUBDIR_NAME}/{addon_key}.md",
+                summary=summary or ADDON_DESCRIPTIONS.get(addon_key, ""),
+            )
+        )
+    return overviews
+
+
+def render_plugin_overview_markdown(
+    overview: PluginOverviewDoc,
+    addon_classes: list[ClassDoc],
+    symbol_table: dict[str, str],
+) -> str:
+    """Render a plugin overview README with rewritten links and appended API class table."""
+    content = overview.source_path.read_text(encoding="utf-8")
+    content = content.replace("(../../docs/guides/", "(../guides/")
+    content = content.replace("(../../docs/images/", "(../images/")
+    lines: list[str] = [content.rstrip()]
+
+    if addon_classes:
+        plugin_symbol_table = {name: f"../{target}" for name, target in symbol_table.items()}
+        lines.extend(
+            [
+                "",
+                "## API Reference",
+                "",
+                "| Class | Script | Summary |",
+                "|---|---|---|",
+            ]
+        )
+        for cls in sorted(addon_classes, key=lambda c: c.name.lower()):
+            summary = (
+                sanitize_table_cell(cls.class_doc[0], plugin_symbol_table)
+                if cls.class_doc
+                else ""
+            )
+            lines.append(
+                f"| [{cls.name}](../{cls.md_filename}) | `{cls.script_rel_path}` | {summary} |"
+            )
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def copy_static_doc_assets(project_root: Path, docs_dir: Path) -> dict[str, bool]:
+    """Copy doc screenshots, brand logos, and extra CSS into ``docs_dir``.
+
+    Preserves ``docs_dir/images/previews/`` generated by Godot CI previews.
+    """
+    images_out = docs_dir / "images"
+    images_out.mkdir(parents=True, exist_ok=True)
+    for existing in images_out.iterdir():
+        if existing.is_file():
+            existing.unlink()
+
+    docs_images_src = project_root / "docs" / "images"
+    if docs_images_src.is_dir():
+        for src in sorted(docs_images_src.iterdir()):
+            if src.is_file() and src.suffix.lower() in STATIC_IMAGE_EXTENSIONS:
+                shutil.copy2(src, images_out / src.name)
+
+    brand_dir = images_out / "brand"
+    if brand_dir.is_dir():
+        for existing in brand_dir.iterdir():
+            if existing.is_file():
+                existing.unlink()
+
+    has_logo_svg = False
+    logo_svg = project_root / "assets" / "Bella_SDK_Logo.svg"
+    if logo_svg.is_file():
+        brand_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(logo_svg, brand_dir / "Bella_SDK_Logo.svg")
+        has_logo_svg = True
+
+    has_favicon_png = False
+    logo_png = project_root / "assets" / "Bella_SDK_Logo.png"
+    if logo_png.is_file():
+        brand_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(logo_png, brand_dir / "Bella_SDK_Logo.png")
+        has_favicon_png = True
+
+    css_dir = docs_dir / "stylesheets"
+    css_dir.mkdir(parents=True, exist_ok=True)
+    css_content = (
+        ".bella-hero-logo {\n"
+        "  display: block;\n"
+        "  max-width: 420px;\n"
+        "  width: 100%;\n"
+        "  margin: 0 auto 1rem;\n"
+        "}\n\n"
+        ".md-typeset img:not(.twemoji):not(.bella-hero-logo) {\n"
+        "  border-radius: 8px;\n"
+        "  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);\n"
+        "}\n\n"
+        ".md-typeset .grid.cards > ul > li img {\n"
+        "  margin-top: 0.5rem;\n"
+        "  width: 100%;\n"
+        "  height: auto;\n"
+        "}\n"
+    )
+    (css_dir / "extra.css").write_text(css_content, encoding="utf-8")
+
+    return {"has_logo_svg": has_logo_svg, "has_favicon_png": has_favicon_png}
+
+
 def render_index_markdown(
     class_docs: list[ClassDoc],
     symbol_table: dict[str, str],
     guides: list[GuideDoc] | None = None,
+    plugins: list[PluginOverviewDoc] | None = None,
+    docs_dir: Path | None = None,
+    has_logo_svg: bool = False,
 ) -> str:
     """Render a structured ``docs_md/index.md`` landing page."""
     autoloads, domains, addons = _group_classes(class_docs)
     total_sdk = sum(len(v) for v in domains.values())
     total_addons = sum(len(v) for v in addons.values())
     guide_list = guides or []
+    plugin_by_key = {p.addon_key: p for p in (plugins or [])}
+    guide_paths = {g.dest_rel_path for g in guide_list}
 
     intro_bullets: list[str] = []
     if guide_list:
@@ -1425,17 +1596,85 @@ def render_index_markdown(
         ]
     )
 
-    lines: list[str] = [
-        "# BellaSDK API Reference",
-        "",
-        (
-            "Welcome to the **BellaSDK** API Reference — automatically generated from "
-            "GDScript `##` documentation comments and `project.godot` autoload registrations."
-        ),
-        "",
-        "\n".join(intro_bullets),
-        "",
-    ]
+    lines: list[str] = []
+    if has_logo_svg:
+        lines.extend(
+            [
+                (
+                    '<p align="center"><img src="images/brand/Bella_SDK_Logo.svg" '
+                    'alt="BellaSDK Logo" class="bella-hero-logo"></p>'
+                ),
+                "",
+            ]
+        )
+
+    lines.extend(
+        [
+            "# BellaSDK API Reference",
+            "",
+            (
+                "Welcome to the **BellaSDK** API Reference — automatically generated from "
+                "GDScript `##` documentation comments and `project.godot` autoload registrations."
+            ),
+            "",
+            "\n".join(intro_bullets),
+            "",
+        ]
+    )
+
+    card_items: list[str] = []
+    if "guides/level_building_quickstart.md" in guide_paths:
+        card_items.append(
+            "-   **Creator Quickstart**\n\n"
+            "    ---\n\n"
+            "    Build your first interactive level with Molotok brushes, 1 m prefabs, and triggers.\n\n"
+            "    [:octicons-arrow-right-24: Open Quickstart](guides/level_building_quickstart.md)"
+        )
+    if "molotok" in plugin_by_key:
+        molotok_img = ""
+        if docs_dir is not None and (docs_dir / "images" / "molotok_editor_overview.webp").is_file():
+            molotok_img = "\n\n    ![Molotok Editor](images/molotok_editor_overview.webp)"
+        card_items.append(
+            "-   **Molotok Level Editor**\n\n"
+            "    ---\n\n"
+            "    Source/Hammer-style B-Rep brush modeling, 1 m grid snapping, and visual prefab browser."
+            f"{molotok_img}\n\n"
+            f"    [:octicons-arrow-right-24: Explore Molotok]({plugin_by_key['molotok'].dest_rel_path})"
+        )
+    if "detour_event_sequencer" in plugin_by_key:
+        detour_img = ""
+        if docs_dir is not None and (docs_dir / "images" / "detour_sequencer_dock.webp").is_file():
+            detour_img = "\n\n    ![DeTour Event Sequencer](images/detour_sequencer_dock.webp)"
+        card_items.append(
+            "-   **DeTour Event Sequencer**\n\n"
+            "    ---\n\n"
+            "    Hammer-style I/O trigger volumes, gate conditions, and 3D link gizmos."
+            f"{detour_img}\n\n"
+            f"    [:octicons-arrow-right-24: Explore DeTour]({plugin_by_key['detour_event_sequencer'].dest_rel_path})"
+        )
+    dir_link = (
+        " · [Architecture](guides/DIRECTORY_STRUCTURE.md)"
+        if "guides/DIRECTORY_STRUCTURE.md" in guide_paths
+        else ""
+    )
+    card_items.append(
+        "-   **GitHub & Full Assets**\n\n"
+        "    ---\n\n"
+        "    Source code, Godot 4.8 setup, and creator tools documentation.\n\n"
+        f"    [:octicons-mark-github-16: GitHub](https://github.com/Neo-DannyDeTour/BellaSDK){dir_link}"
+    )
+
+    if card_items:
+        lines.extend(
+            [
+                '<div class="grid cards" markdown>',
+                "",
+                "\n\n".join(card_items),
+                "",
+                "</div>",
+                "",
+            ]
+        )
 
     if guide_list:
         lines.extend(
@@ -1504,12 +1743,17 @@ def render_index_markdown(
         for addon_key in sorted(addons):
             items = addons[addon_key]
             title = ADDON_DISPLAY_NAMES.get(addon_key, addon_key.replace("_", " ").title())
+            title_md = (
+                f"[**{title}**]({plugin_by_key[addon_key].dest_rel_path})"
+                if addon_key in plugin_by_key
+                else f"**{title}**"
+            )
             desc = ADDON_DESCRIPTIONS.get(addon_key, f"Classes under `addons/{addon_key}/`.")
             sample_links = ", ".join(f"[{c.name}]({c.md_filename})" for c in items[:3])
             if len(items) > 3:
                 sample_links += ", …"
             lines.append(
-                f"| **{title}** (`addons/{addon_key}/`) | {len(items)} | {desc} ({sample_links}) |"
+                f"| {title_md} (`addons/{addon_key}/`) | {len(items)} | {desc} ({sample_links}) |"
             )
         lines.append("")
 
@@ -1521,31 +1765,93 @@ def render_mkdocs_yml(
     docs_dir_name: str = "docs_md",
     site_dir_name: str = "site",
     guides: list[GuideDoc] | None = None,
+    plugins: list[PluginOverviewDoc] | None = None,
+    has_logo_svg: bool = False,
+    has_favicon_png: bool = False,
 ) -> str:
     """Render a domain-grouped ``mkdocs.yml`` configuration."""
     autoloads, domains, addons = _group_classes(class_docs)
     guide_list = guides or []
+    plugin_by_key = {p.addon_key: p for p in (plugins or [])}
 
     lines: list[str] = [
-        "site_name: BellaSDK API Documentation",
+        "site_name: BellaSDK Documentation",
+        "site_url: https://neo-dannydetour.github.io/BellaSDK/",
+        "site_description: Modular open-source FPS prototyping and level-building SDK for Godot 4.8.",
+        "repo_url: https://github.com/Neo-DannyDeTour/BellaSDK",
+        "repo_name: Neo-DannyDeTour/BellaSDK",
         "theme:",
         "  name: material",
-        "  features:",
-        "    - navigation.sections",
-        "    - navigation.top",
-        "    - search.suggest",
-        "    - search.highlight",
-        f"docs_dir: {docs_dir_name}",
-        f"site_dir: {site_dir_name}",
-        "nav:",
-        "  - Home: index.md",
     ]
+    if has_logo_svg:
+        lines.append("  logo: images/brand/Bella_SDK_Logo.svg")
+    if has_favicon_png:
+        lines.append("  favicon: images/brand/Bella_SDK_Logo.png")
+
+    lines.extend(
+        [
+            "  palette:",
+            "    - media: '(prefers-color-scheme: dark)'",
+            "      scheme: slate",
+            "      primary: indigo",
+            "      accent: amber",
+            "      toggle:",
+            "        icon: material/brightness-7",
+            "        name: Switch to light mode",
+            "    - media: '(prefers-color-scheme: light)'",
+            "      scheme: default",
+            "      primary: indigo",
+            "      accent: amber",
+            "      toggle:",
+            "        icon: material/brightness-4",
+            "        name: Switch to dark mode",
+            "  features:",
+            "    - navigation.tabs",
+            "    - navigation.sections",
+            "    - navigation.top",
+            "    - search.suggest",
+            "    - search.highlight",
+            "    - content.code.copy",
+            "markdown_extensions:",
+            "  - admonition",
+            "  - attr_list",
+            "  - md_in_html",
+            "  - pymdownx.details",
+            "  - pymdownx.superfences",
+            "  - pymdownx.tabbed:",
+            "      alternate_style: true",
+            "  - toc:",
+            "      permalink: true",
+            "extra_css:",
+            "  - stylesheets/extra.css",
+            "extra:",
+            "  social:",
+            "    - icon: fontawesome/brands/github",
+            "      link: https://github.com/Neo-DannyDeTour/BellaSDK",
+            "    - icon: fontawesome/brands/youtube",
+            "      link: https://www.youtube.com/@DannyDeTour",
+            f"docs_dir: {docs_dir_name}",
+            f"site_dir: {site_dir_name}",
+            "nav:",
+            "  - Home: index.md",
+        ]
+    )
 
     if guide_list:
         lines.append("  - Guides:")
         for guide in guide_list:
             escaped_title = guide.title.replace("'", "''")
             lines.append(f"      - '{escaped_title}': {guide.dest_rel_path}")
+
+    if addons:
+        lines.append("  - Addons:")
+        for addon_key in sorted(addons):
+            title = ADDON_DISPLAY_NAMES.get(addon_key, addon_key.replace("_", " ").title())
+            lines.append(f"      - {title}:")
+            if addon_key in plugin_by_key:
+                lines.append(f"          - 'Overview': {plugin_by_key[addon_key].dest_rel_path}")
+            for cls in addons[addon_key]:
+                lines.append(f"          - '{cls.name}': {cls.md_filename}")
 
     if autoloads:
         lines.append("  - Autoload Singletons:")
@@ -1559,14 +1865,6 @@ def render_mkdocs_yml(
         lines.append(f"  - {title}:")
         for cls in domains[domain_dir]:
             lines.append(f"      - '{cls.name}': {cls.md_filename}")
-
-    if addons:
-        lines.append("  - Addons:")
-        for addon_key in sorted(addons):
-            title = ADDON_DISPLAY_NAMES.get(addon_key, addon_key.replace("_", " ").title())
-            lines.append(f"      - {title}:")
-            for cls in addons[addon_key]:
-                lines.append(f"          - '{cls.name}': {cls.md_filename}")
 
     return "\n".join(lines) + "\n"
 
@@ -1584,30 +1882,56 @@ def generate_docs(
 
     docs_dir.mkdir(parents=True, exist_ok=True)
 
-    # Remove stale top-level Markdown files and stale copied guides while preserving docs_md/images/
+    # Remove stale generated Markdown files while preserving docs_md/images/previews/
     for existing_md in docs_dir.glob("*.md"):
         existing_md.unlink()
     guides_out_dir = docs_dir / GUIDES_SUBDIR_NAME
     if guides_out_dir.is_dir():
         for existing_guide_md in guides_out_dir.glob("*.md"):
             existing_guide_md.unlink()
+    plugins_out_dir = docs_dir / PLUGINS_SUBDIR_NAME
+    if plugins_out_dir.is_dir():
+        for existing_plugin_md in plugins_out_dir.glob("*.md"):
+            existing_plugin_md.unlink()
+
+    asset_flags = copy_static_doc_assets(project_root, docs_dir)
 
     class_docs, symbol_table, script_path_table = discover_and_parse(
         project_root,
         addon_allowlist=addon_allowlist,
     )
     guides = discover_guides(project_root)
+    plugins = discover_plugin_overviews(project_root, addon_allowlist=addon_allowlist)
 
     if guides:
         guides_out_dir.mkdir(parents=True, exist_ok=True)
         for guide in guides:
-            shutil.copy2(guide.source_path, docs_dir / guide.dest_rel_path)
+            guide_md = render_guide_markdown(guide, project_root)
+            (docs_dir / guide.dest_rel_path).write_text(guide_md, encoding="utf-8")
+
+    _, _, addons = _group_classes(class_docs)
+    if plugins:
+        plugins_out_dir.mkdir(parents=True, exist_ok=True)
+        for plugin in plugins:
+            plugin_md = render_plugin_overview_markdown(
+                plugin,
+                addons.get(plugin.addon_key, []),
+                symbol_table,
+            )
+            (docs_dir / plugin.dest_rel_path).write_text(plugin_md, encoding="utf-8")
 
     for cls in class_docs:
         md_content = render_class_markdown(cls, symbol_table, script_path_table, docs_dir)
         (docs_dir / cls.md_filename).write_text(md_content, encoding="utf-8")
 
-    index_md = render_index_markdown(class_docs, symbol_table, guides=guides)
+    index_md = render_index_markdown(
+        class_docs,
+        symbol_table,
+        guides=guides,
+        plugins=plugins,
+        docs_dir=docs_dir,
+        has_logo_svg=asset_flags["has_logo_svg"],
+    )
     (docs_dir / "index.md").write_text(index_md, encoding="utf-8")
 
     try:
@@ -1615,7 +1939,14 @@ def generate_docs(
     except ValueError:
         docs_dir_rel = str(docs_dir)
 
-    mkdocs_yml = render_mkdocs_yml(class_docs, docs_dir_name=docs_dir_rel, guides=guides)
+    mkdocs_yml = render_mkdocs_yml(
+        class_docs,
+        docs_dir_name=docs_dir_rel,
+        guides=guides,
+        plugins=plugins,
+        has_logo_svg=asset_flags["has_logo_svg"],
+        has_favicon_png=asset_flags["has_favicon_png"],
+    )
     mkdocs_path.write_text(mkdocs_yml, encoding="utf-8")
 
     return class_docs, symbol_table

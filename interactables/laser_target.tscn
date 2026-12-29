@@ -2,30 +2,55 @@
 
 [ext_resource type="Script" uid="uid://bo4y60g2334pl" path="res://interactables/laser_target.gd" id="1_5gv6w"]
 [ext_resource type="Script" uid="uid://cnmn3hgnt0afn" path="res://interactables/output_transmitter_3d.gd" id="2_swtb5"]
+[ext_resource type="PackedScene" path="res://assets/models/props/laser_target/laser_target.glb" id="3_target_glb"]
+[ext_resource type="Shader" path="res://environment/argon_citadel_core/argon_citadel_inner_core.gdshader" id="4_core_shader"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_swtb5"]
+size = Vector3(1, 1, 0.52)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hnol6"]
-albedo_color = Color(0.23529412, 1, 0, 1)
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_core"]
+render_priority = 0
+shader = ExtResource("4_core_shader")
 
-[sub_resource type="BoxMesh" id="BoxMesh_qpjad"]
-material = SubResource("StandardMaterial3D_hnol6")
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_inner_glass"]
+render_priority = 0
+transparency = 1
+albedo_color = Color(0.65, 0.88, 1, 0.24)
+metallic = 0.05
+roughness = 0.09
+clearcoat_enabled = true
+clearcoat_roughness = 0.06
 
-[node name="LaserTarget" type="StaticBody3D" unique_id=1230606927]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_outer_dome"]
+render_priority = 1
+transparency = 1
+albedo_color = Color(0.84, 0.94, 1, 0.18)
+metallic = 0.08
+roughness = 0.06
+clearcoat_enabled = true
+clearcoat_roughness = 0.04
+
+[node name="LaserTarget" type="StaticBody3D" unique_id=1230606927 node_paths=PackedStringArray("core_mesh")]
 script = ExtResource("1_5gv6w")
+core_mesh = NodePath("LaserTargetModel/CitadelCoreMesh")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1075473098]
 shape = SubResource("BoxShape3D_swtb5")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=574446764]
-mesh = SubResource("BoxMesh_qpjad")
+[node name="LaserTargetModel" parent="." unique_id=574446764 instance=ExtResource("3_target_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
-[node name="Label3D" type="Label3D" parent="." unique_id=1029662236]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86548615, 0)
-billboard = 1
-double_sided = false
-text = "Laser Target"
+[node name="CitadelCoreMesh" parent="LaserTargetModel" index="0"]
+material_override = SubResource("ShaderMaterial_core")
+
+[node name="InnerGlassChamber" parent="LaserTargetModel" index="2"]
+material_override = SubResource("StandardMaterial3D_inner_glass")
+
+[node name="OuterGlassDome" parent="LaserTargetModel" index="3"]
+material_override = SubResource("StandardMaterial3D_outer_dome")
 
 [node name="OutputTransmitter3D" type="Node3D" parent="." unique_id=42813313]
 script = ExtResource("2_swtb5")
 metadata/_custom_type_script = "uid://cnmn3hgnt0afn"
+
+[editable path="LaserTargetModel"]

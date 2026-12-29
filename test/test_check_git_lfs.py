@@ -162,6 +162,28 @@ class CheckGitLfsTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertEqual(errors[0].path, "prefabs/materials/textures/nested/grid.png")
 
+    def test_docs_images_webp_exemption_passes(self) -> None:
+        self._write_file(
+            ".gitattributes",
+            (
+                DEFAULT_GITATTRIBUTES
+                + "docs/images/*.webp -filter -diff -merge -text\n"
+            ).encode("utf-8"),
+        )
+        self._git("add", ".gitattributes")
+        raw_webp = b"RIFF\x00\x00\x00\x00WEBPVP8 "
+        self._stage_blob("docs/images/molotok_editor_overview.webp", raw_webp)
+        # Nested subdirectories and non-exempt paths must still be rejected.
+        self._stage_blob("docs/images/nested/shot.webp", raw_webp)
+        self._stage_blob("assets/raw.webp", raw_webp)
+
+        checked, errors = check_git_lfs.validate_repository(self.repo)
+        self.assertEqual(checked, 2)
+        self.assertEqual(
+            {err.path for err in errors},
+            {"docs/images/nested/shot.webp", "assets/raw.webp"},
+        )
+
     def test_bare_root_glob_exemption_is_rejected(self) -> None:
         self._write_file(
             ".gitattributes",

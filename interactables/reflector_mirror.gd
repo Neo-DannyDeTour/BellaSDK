@@ -54,6 +54,17 @@ func get_reflect_marker() -> Marker3D:
 	return reflect_marker
 
 
+## Returns false when [param hit_point] strikes the ~64 deg rear handle shield arc on +Z.
+func can_reflect_from(hit_point: Vector3) -> bool:
+	if not is_instance_valid(mirror_head):
+		return true
+	var local_hit: Vector3 = mirror_head.to_local(hit_point)
+	var horiz: Vector2 = Vector2(local_hit.x, local_hit.z)
+	if horiz.length_squared() < 0.0001:
+		return true
+	return horiz.normalized().y <= cos(deg_to_rad(32.0))
+
+
 ## Returns all physics body [RID]s belonging to this reflector stand.
 func get_all_rids() -> Array[RID]:
 	var rids: Array[RID] = [get_rid()]

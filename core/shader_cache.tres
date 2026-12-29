@@ -272,7 +272,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 4.0
 shader_parameter/min_intensity = 0.0
 shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6sdu6"]
 albedo_texture = ExtResource("6_i6yrf")
@@ -311,7 +310,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_6k1gw"]
 render_priority = 0
@@ -320,7 +318,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 4.0
 shader_parameter/min_intensity = 0.0
 shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_faaaq"]
 albedo_texture = ExtResource("6_i6yrf")
@@ -451,7 +448,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_j7lam"]
 albedo_color = Color(0.8394554, 0.7224841, 0.3072155, 1)
@@ -1193,7 +1189,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mfqgi"]
 albedo_texture = ExtResource("180_i7bvm")
@@ -1216,7 +1211,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jyx7n"]
 resource_local_to_scene = true
@@ -1233,7 +1227,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_u0s6k"]
 render_priority = 0
@@ -1242,7 +1235,6 @@ shader_parameter/highlight_color = Color(0.6666667, 0.76862746, 0.9882353, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_g8x0s"]
 render_priority = 0
@@ -1251,7 +1243,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_g8x0s"]
 albedo_texture = ExtResource("180_i7bvm")
@@ -1282,7 +1273,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_uedhb"]
 render_priority = 1
@@ -1297,7 +1287,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_g6j5g"]
 resource_local_to_scene = true
@@ -1311,7 +1300,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fj5oh"]
 albedo_texture = ExtResource("180_i7bvm")
@@ -1335,7 +1323,6 @@ shader_parameter/highlight_color = Color(0.6666667, 0.76862746, 0.9882353, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ayun4"]
 albedo_texture = ExtResource("180_i7bvm")
@@ -1348,7 +1335,6 @@ shader_parameter/highlight_color = Color(0.6666667, 0.76862746, 0.9882353, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yqsag"]
 albedo_color = Color(0.66999996, 1, 0.64, 1)
@@ -1372,7 +1358,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_hf1jj"]
 render_priority = 0
@@ -1381,7 +1366,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="Gradient" id="Gradient_3sa1l"]
 colors = PackedColorArray(0.9529412, 0.8235294, 0, 1, 0.869829, 0, 0.12842989, 1)
@@ -1426,7 +1410,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jcjwr"]
 albedo_color = Color(0.23529412, 1, 0, 1)
@@ -1473,7 +1456,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7lgc2"]
 transparency = 2
@@ -1490,8 +1472,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.2000000095
-shader_parameter/base_texture = ExtResource("209_dj8e3")
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hnol6"]
 albedo_color = Color(0.23529412, 1, 0, 1)
@@ -1503,7 +1483,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_4w73e"]
 render_priority = 0
@@ -1512,7 +1491,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_nha6m"]
 resource_local_to_scene = true
@@ -1541,7 +1519,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_8ajrr"]
 render_priority = 0
@@ -1556,7 +1533,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h4h36"]
 albedo_texture = ExtResource("180_i7bvm")
@@ -1569,7 +1545,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_wxffa"]
 render_priority = 0
@@ -1578,7 +1553,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.2
 shader_parameter/max_intensity = 1.0
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4km3a"]
 albedo_texture = ExtResource("180_i7bvm")
@@ -1619,7 +1593,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_8wjit"]
 resource_local_to_scene = true
@@ -2469,7 +2442,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.0
 shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0wf3h"]
 transparency = 1
@@ -3345,7 +3317,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.0
 shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_55hoj"]
 render_priority = 0
@@ -3354,7 +3325,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 4.0
 shader_parameter/min_intensity = 0.0
 shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_i31qk"]
 albedo_color = Color(0.23529412, 1, 0, 1)
@@ -3756,7 +3726,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.0
 shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_8m7bo"]
 render_priority = 0
@@ -3765,7 +3734,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.5
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_prdxl"]
 transparency = 2
@@ -4120,7 +4088,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.0
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.05
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_7qoa7"]
 noise_type = 3
@@ -4386,7 +4353,6 @@ shader_parameter/highlight_color = Color(0, 1, 0.5, 1)
 shader_parameter/blink_speed = 8.00000038
 shader_parameter/min_intensity = 0.01
 shader_parameter/max_intensity = 0.050000002375
-shader_parameter/alpha_scissor_threshold = 0.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_1symm"]
 shader = ExtResource("332_f6wx3")

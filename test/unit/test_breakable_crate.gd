@@ -19,7 +19,10 @@ func before_each() -> void:
 ## Cleans up crate instance after each test.
 func after_each() -> void:
 	print("TestBreakableCrate: Tearing down test environment.")
+	if is_instance_valid(crate):
+		crate.queue_free()
 	crate = null
+	await get_tree().process_frame
 
 
 ## Validates instantiation and node hierarchy requirements.

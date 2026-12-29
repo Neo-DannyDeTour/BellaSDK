@@ -597,15 +597,17 @@ func _render_callback(effect_callback_type, render_data):
 			var is_msaa_on := msaa_mode != RenderingServer.ViewportMSAA.VIEWPORT_MSAA_DISABLED
 
 			var size = buffers.get_internal_size()
-			if size.x == 0 and size.y == 0:
+			if size.x <= 0 or size.y <= 0:
 				return
 
 			var resscale = int(pow(2.0, float(resolution_scale)))
-			var new_size = size / resscale
+			var new_size: Vector2i = Vector2i(maxi(1, size.x / resscale), maxi(1, size.y / resscale))
 			var view_count = buffers.get_view_count()
 			var rendersceneData: RenderSceneData = render_data.get_render_scene_data()
 
+			var rebuilt_buffers: bool = false
 			if size != last_size or uniform_sets == null or uniform_sets.size() != view_count * 4 or color_images.size() == 0 or color_images[0] != buffers.get_color_layer(0) or blit_screen_images.size() == 0 or msaa_mode != last_msaa_mode:
+				rebuilt_buffers = true
 				if msaa_mode != last_msaa_mode or not pipeline.is_valid():
 					initialize_compute()
 				initialize_raster_pipelines(buffers.get_color_layer(0, is_msaa_on), buffers.get_depth_layer(0, is_msaa_on))
@@ -957,7 +959,7 @@ func _render_callback(effect_callback_type, render_data):
 			var viewProj: Projection = rendersceneData.get_cam_projection()
 
 			var rendertarget: RID = buffers.get_render_target()
-			if rendertarget != last_render_target:
+			if rendertarget != last_render_target or rebuilt_buffers:
 				last_render_target = rendertarget
 				ignore_accumilation = true
 			else:

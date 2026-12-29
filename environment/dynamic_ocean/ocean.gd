@@ -146,7 +146,7 @@ const SLEEP_SIM_DISTANCE_SQ: float = SLEEP_SIM_DISTANCE * SLEEP_SIM_DISTANCE
 @export_group("Performance Parameters")
 
 ## Resolution of the generated wave maps. Higher values cost more performance.
-@export var map_size: WaveMapResolution = WaveMapResolution.RES_1024:
+@export var map_size: WaveMapResolution = WaveMapResolution.RES_256:
 	set(value):
 		map_size = value
 		print("Ocean: Updating map_size to: ", map_size)

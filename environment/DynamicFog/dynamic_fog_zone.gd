@@ -177,7 +177,7 @@ var _is_on_screen: bool = true
 var _cached_size: Vector3 = Vector3.ZERO
 
 ## Area sensor tracking players, enemies, debris, and interactive props.
-@onready var interaction_area: Area3D = get_node_or_null("InteractionArea") as Area3D
+@onready var interaction_area: Area3D = get_node_or_null("InteractionArea")
 
 ## Collision shape child inside [member interaction_area].
 @onready var area_collision: CollisionShape3D = (

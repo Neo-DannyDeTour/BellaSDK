@@ -155,6 +155,26 @@ if [[ -f "${GATE_OUTPUT_FILE}" ]]; then
   IS_PRERELEASE="$(grep -E '^is_prerelease=' "${GATE_OUTPUT_FILE}" | tail -n 1 | cut -d= -f2- || echo "false")"
 fi
 
+# Stage prebuilt neural TTS runtime and models into exports when present locally.
+if [[ -d "models" ]]; then
+  echo "Staging local neural TTS models into export directories..."
+  mkdir -p "${LINUX_EXPORT_DIR}/models" "${WINDOWS_EXPORT_DIR}/models"
+  cp -rn models/. "${LINUX_EXPORT_DIR}/models/" || true
+  cp -rn models/. "${WINDOWS_EXPORT_DIR}/models/" || true
+fi
+if [[ -d "tools/tts/runtime" ]]; then
+  if [[ -f "tools/tts/runtime/bin/sherpa-onnx-offline-tts" ]]; then
+    echo "Staging Linux sherpa-onnx-offline-tts runtime..."
+    mkdir -p "${LINUX_EXPORT_DIR}/tts/runtime"
+    cp -rn tools/tts/runtime/. "${LINUX_EXPORT_DIR}/tts/runtime/" || true
+  fi
+  if [[ -f "tools/tts/runtime/bin/sherpa-onnx-offline-tts.exe" ]]; then
+    echo "Staging Windows sherpa-onnx-offline-tts runtime..."
+    mkdir -p "${WINDOWS_EXPORT_DIR}/tts/runtime"
+    cp -rn tools/tts/runtime/. "${WINDOWS_EXPORT_DIR}/tts/runtime/" || true
+  fi
+fi
+
 LINUX_ZIP="BellaSDK_Linux_${VERSION}.zip"
 WINDOWS_ZIP="BellaSDK_Windows_${VERSION}.zip"
 CHECKSUMS_FILE="SHA256SUMS.txt"

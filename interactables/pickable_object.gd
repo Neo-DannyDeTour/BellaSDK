@@ -323,6 +323,37 @@ func pick_up(target: Marker3D, player_node: Node3D) -> void:
 	var obj_yaw: float = global_transform.basis.get_euler().y
 	_held_relative_yaw = MathUtils.clamp_angle_rad(obj_yaw - cam_yaw, -PI, PI)
 
+	if global_transform.basis.y.dot(Vector3.UP) < 0.95:
+		var target_yaw: float = cam_yaw + (_held_relative_yaw if preserve_grab_yaw else 0.0)
+		var upright_basis: Basis = Basis.from_euler(Vector3(0.0, target_yaw, 0.0))
+		if not hold_rotation_offset_deg.is_zero_approx():
+			var rot_rad: Vector3 = Vector3(
+				deg_to_rad(hold_rotation_offset_deg.x),
+				deg_to_rad(hold_rotation_offset_deg.y),
+				deg_to_rad(hold_rotation_offset_deg.z)
+			)
+			upright_basis = upright_basis * Basis.from_euler(rot_rad)
+		global_basis = upright_basis
+		if is_inside_tree():
+			var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+			if is_instance_valid(space_state):
+				var floor_hit: Dictionary = NodeQuery.cast_ray(
+					space_state,
+					global_position + Vector3(0.0, 0.5, 0.0),
+					global_position + Vector3(0.0, -1.5, 0.0),
+					CollisionLayers.MASK_ENVIRONMENT,
+					_cached_exclude_rids
+				)
+				if not floor_hit.is_empty():
+					var raw_floor_pos: Variant = floor_hit.get("position")
+					if raw_floor_pos is Vector3:
+						var hit_pos: Vector3 = raw_floor_pos
+						global_position.y = maxf(
+							global_position.y, hit_pos.y + _get_upright_bottom_extent() + 0.04
+						)
+		if not preserve_grab_yaw:
+			_held_relative_yaw = 0.0
+
 	if is_instance_valid(label):
 		label.hide()
 	if is_instance_valid(prompt_icon):
@@ -850,7 +881,7 @@ func _process_standard_hold(_delta: float) -> void:
 	var angle: float = 2.0 * acos(clampf(q_diff.w, -1.0, 1.0))
 	var axis_len_sq: float = q_diff.x * q_diff.x + q_diff.y * q_diff.y + q_diff.z * q_diff.z
 
-	var rot_stiffness: float = 20.0 if hold_at_chest else (8.0 if is_heavy else 18.0)
+	var rot_stiffness: float = 20.0 if hold_at_chest else 18.0
 	if axis_len_sq > 0.0001:
 		var axis: Vector3 = Vector3(q_diff.x, q_diff.y, q_diff.z) / sqrt(axis_len_sq)
 		angular_velocity = axis * (angle * rot_stiffness)

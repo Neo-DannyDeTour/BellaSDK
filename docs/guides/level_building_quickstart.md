@@ -34,6 +34,8 @@ Build and play your first interactive level in **BellaSDK** using **Molotok** br
 
 ## Step 1: Block Out Geometry with Molotok Brushes
 
+![Molotok Editor & 3D Tool Rail](../images/molotok_editor_overview.webp)
+
 **Molotok** adds two panels to the Godot 3D editor:
 - A **Molotok** bottom dock with grid snap presets, material controls, Hammer 4-viewport toggle, and the visual asset browser.
 - A **left 3D viewport icon rail** for switching between selection, topology editing, and primitive creation tools.

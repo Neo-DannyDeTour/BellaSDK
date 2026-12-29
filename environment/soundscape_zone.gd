@@ -43,7 +43,7 @@ var current_tween: Tween
 var ambient_player: AudioStreamPlayer = get_node_or_null("AmbientPlayer") as AudioStreamPlayer
 
 ## Internal timer used for scheduling random environmental one-shot sounds.
-@onready var timer: Timer = get_node_or_null("RandomSoundTimer") as Timer
+@onready var timer: Timer = get_node_or_null("RandomSoundTimer")
 
 ## Attached collision shape node defining trigger boundaries.
 @onready

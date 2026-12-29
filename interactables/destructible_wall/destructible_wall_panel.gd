@@ -165,13 +165,13 @@ var _blast_points: Array[Vector4] = []
 var _blast_dirs: Array[Vector4] = []
 
 ## Merged two-surface concrete mesh instance.
-@onready var _wall_mesh: MeshInstance3D = get_node_or_null("WallMesh") as MeshInstance3D
+@onready var _wall_mesh: MeshInstance3D = get_node_or_null("WallMesh")
 
 ## Static rebar collider body absorbing hits on exposed reinforcement.
-@onready var _rebar_body: StaticBody3D = get_node_or_null("RebarBody") as StaticBody3D
+@onready var _rebar_body: StaticBody3D = get_node_or_null("RebarBody")
 
 ## Visual mesh rendering embedded steel reinforcement bars.
-@onready var _rebar_mesh: MeshInstance3D = get_node_or_null("RebarBody/RebarMesh") as MeshInstance3D
+@onready var _rebar_mesh: MeshInstance3D = get_node_or_null("RebarBody/RebarMesh")
 
 ## Trimesh collider matching exposed steel reinforcement geometry.
 @onready var _rebar_collider: CollisionShape3D = (
@@ -179,10 +179,10 @@ var _blast_dirs: Array[Vector4] = []
 )
 
 ## Area sensor detecting high-momentum physics body collisions.
-@onready var _impact_sensor: Area3D = get_node_or_null("ImpactSensor") as Area3D
+@onready var _impact_sensor: Area3D = get_node_or_null("ImpactSensor")
 
 ## Particle emitter bursting concrete dust when small chunks break.
-@onready var _dust_particles: GPUParticles3D = get_node_or_null("DustParticles") as GPUParticles3D
+@onready var _dust_particles: GPUParticles3D = get_node_or_null("DustParticles")
 
 
 ## Initializes colliders, shared materials, rebar mesh, and disables tick loops.

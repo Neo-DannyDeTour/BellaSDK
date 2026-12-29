@@ -20,6 +20,7 @@ func after_each() -> void:
 	if is_instance_valid(_cinder_block):
 		_cinder_block.queue_free()
 	_cinder_block = null
+	await get_tree().process_frame
 
 
 ## Verifies mandatory child components, mesh, and collision shape.

@@ -845,9 +845,14 @@ func _route_diorama_view(active_panel: Panel) -> void:
 	var is_video: bool = is_instance_valid(active_panel) and active_panel == _video_panel
 	var is_access: bool = is_instance_valid(active_panel) and active_panel == _accessibility_panel
 
+	var show_vision_meshes: bool = (
+		is_access
+		and is_instance_valid(VisionAssistManager)
+		and (VisionAssistManager.is_active or VisionAssistManager.diorama_preview_active)
+	)
 	for mesh: MeshInstance3D in _vision_meshes:
 		if is_instance_valid(mesh):
-			mesh.visible = is_access
+			mesh.visible = show_vision_meshes
 
 	if is_video:
 		_activate_graphics_camera()
