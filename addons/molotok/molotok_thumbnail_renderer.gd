@@ -53,6 +53,7 @@ var _camera: Camera3D = null
 var _holder: Node3D = null
 var _queue: Array[String] = []
 var _pending: Dictionary[String, bool] = {}
+var _active_path: String = ""
 var _busy: bool = false
 var _paused: bool = false
 var _generation: int = 0
@@ -335,22 +336,23 @@ func clear_queue() -> void:
 	_generation += 1
 	_queue.clear()
 	_pending.clear()
+	_active_path = ""
 
 
 ## Removes queued paths not present in [param allowed_paths] while preserving visible requests.
 func retain_only(allowed_paths: Dictionary[String, bool]) -> void:
-	if _queue.is_empty():
-		return
-	var kept: Array[String] = []
-	var dropped_any: bool = false
-	for path: String in _queue:
-		if allowed_paths.has(path):
-			kept.append(path)
-		else:
-			_pending.erase(path)
-			dropped_any = true
-	if dropped_any:
-		_queue = kept
+	if not _queue.is_empty():
+		var kept: Array[String] = []
+		var dropped_any: bool = false
+		for path: String in _queue:
+			if allowed_paths.has(path):
+				kept.append(path)
+			else:
+				_pending.erase(path)
+				dropped_any = true
+		if dropped_any:
+			_queue = kept
+	if not _active_path.is_empty() and not allowed_paths.has(_active_path):
 		_generation += 1
 
 
@@ -372,6 +374,7 @@ func clear_disk_cache() -> void:
 ## Stops queue processing and frees the offscreen SubViewport stage.
 func cleanup() -> void:
 	clear_queue()
+	_active_path = ""
 	_busy = false
 	_stage_warmed = false
 	_cached_materials_mtime = -1
@@ -540,12 +543,13 @@ func _drain_queue() -> void:
 			var tree: SceneTree = get_tree()
 			if tree != null:
 				await tree.process_frame
+			if not is_instance_valid(self):
+				return
 			frame_start_usec = Time.get_ticks_usec()
 			renders_this_frame = 0
 			ops_this_frame = 0
 			if (
-				not is_instance_valid(self)
-				or not is_inside_tree()
+				not is_inside_tree()
 				or not is_instance_valid(_holder)
 				or _paused
 				or _queue.is_empty()
@@ -560,8 +564,10 @@ func _drain_queue() -> void:
 
 		ops_this_frame += 1
 		var run_gen: int = _generation
+		_active_path = asset_path
 		var instance: Node = prepare_render_instance_or_fallback(asset_path)
 		if instance == null:
+			_active_path = ""
 			continue
 
 		_holder.add_child(instance)
@@ -572,8 +578,8 @@ func _drain_queue() -> void:
 		var has_aabb: bool = raw_valid if raw_valid is bool else false
 		if not has_aabb:
 			var fallback_kind: String = classify_non_visual_scene(instance, asset_path)
-			_holder.remove_child(instance)
-			instance.free()
+			_detach_and_free_instance(instance)
+			_active_path = ""
 			_emit_and_cache_fallback(asset_path, fallback_kind)
 			continue
 
@@ -593,25 +599,31 @@ func _drain_queue() -> void:
 
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
+		if not is_instance_valid(self):
+			_detach_and_free_instance(instance)
+			return
+		if not is_inside_tree() or not is_instance_valid(_viewport):
+			_detach_and_free_instance(instance)
+			_active_path = ""
+			break
+
 		if not _stage_warmed:
 			_stage_warmed = true
-			if is_instance_valid(_viewport):
-				_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-				await RenderingServer.frame_post_draw
-
-		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(_viewport):
-			if is_instance_valid(instance):
-				if is_instance_valid(_holder) and instance.get_parent() == _holder:
-					_holder.remove_child(instance)
-				instance.free()
-			break
+			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+			await RenderingServer.frame_post_draw
+			if not is_instance_valid(self):
+				_detach_and_free_instance(instance)
+				return
+			if not is_inside_tree() or not is_instance_valid(_viewport):
+				_detach_and_free_instance(instance)
+				_active_path = ""
+				break
 
 		var vp_tex: ViewportTexture = _viewport.get_texture()
 		var img: Image = vp_tex.get_image() if is_instance_valid(vp_tex) else null
-		if is_instance_valid(_holder) and instance.get_parent() == _holder:
-			_holder.remove_child(instance)
-		instance.free()
+		_detach_and_free_instance(instance)
 		renders_this_frame += 1
+		_active_path = ""
 
 		if img != null and not img.is_empty():
 			_save_cached_image(asset_path, img)
@@ -620,7 +632,19 @@ func _drain_queue() -> void:
 				if is_instance_valid(tex):
 					thumbnail_ready.emit(asset_path, tex)
 
-	_busy = false
+	if is_instance_valid(self):
+		_active_path = ""
+		_busy = false
+
+
+## Detaches [param instance] from its current parent (if any) and frees it immediately.
+static func _detach_and_free_instance(instance: Node) -> void:
+	if not is_instance_valid(instance):
+		return
+	var parent: Node = instance.get_parent()
+	if is_instance_valid(parent):
+		parent.remove_child(instance)
+	instance.free()
 
 
 ## Generates, caches, and emits a procedural fallback thumbnail for [param asset_path].
