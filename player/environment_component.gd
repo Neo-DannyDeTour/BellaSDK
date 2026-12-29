@@ -97,8 +97,8 @@ var last_ladder: Node3D = null
 ## Cached head [Node3D] reference for zero-lookup pitch queries.
 var _head: Node3D = null
 
-## Cached list of bound waterfall [Area3D] nodes for clean exit disconnection.
-var _bound_waterfalls: Array[Area3D] = []
+## Maps waterfall instance IDs to their bound enter/exit signal callables for cleanup.
+var _bound_waterfalls: Dictionary = {}
 
 ## Currently overlapping ladder trigger volumes awaiting or holding attachment.
 var _overlapping_ladders: Array[Node3D] = []
@@ -112,12 +112,17 @@ func _ready() -> void:
 
 ## Disconnects waterfall area signals when removed from the scene tree.
 func _exit_tree() -> void:
-	for area: Area3D in _bound_waterfalls:
-		if is_instance_valid(area):
-			if area.body_entered.is_connected(_on_waterfall_entered):
-				area.body_entered.disconnect(_on_waterfall_entered)
-			if area.body_exited.is_connected(_on_waterfall_exited):
-				area.body_exited.disconnect(_on_waterfall_exited)
+	for area_id: Variant in _bound_waterfalls.keys():
+		var entry: Dictionary = _bound_waterfalls[area_id]
+		var area_obj: Variant = entry.get(&"area")
+		if is_instance_valid(area_obj) and area_obj is Area3D:
+			var area: Area3D = area_obj
+			var enter_cb: Callable = entry[&"entered"]
+			var exit_cb: Callable = entry[&"exited"]
+			if area.body_entered.is_connected(enter_cb):
+				area.body_entered.disconnect(enter_cb)
+			if area.body_exited.is_connected(exit_cb):
+				area.body_exited.disconnect(exit_cb)
 	_bound_waterfalls.clear()
 
 
@@ -145,6 +150,8 @@ func process_environment_physics(delta: float) -> void:
 	if is_instance_valid(vfx_manager) and is_instance_valid(_head):
 		vfx_manager.call(METHOD_PROCESS_VFX, delta, _head.rotation.x)
 
+	_clear_invalid_water_node()
+	_prune_overlapping_waterfalls()
 	_process_overlapping_ladders()
 
 
@@ -259,19 +266,34 @@ func _connect_waterfall_group() -> void:
 	var connected_count: int = 0
 	for node: Node in get_tree().get_nodes_in_group(GROUP_WATERFALL):
 		var area: Area3D = node as Area3D
-		if is_instance_valid(area):
-			if not area.body_entered.is_connected(_on_waterfall_entered):
-				area.body_entered.connect(_on_waterfall_entered.bind(area))
-			if not area.body_exited.is_connected(_on_waterfall_exited):
-				area.body_exited.connect(_on_waterfall_exited.bind(area))
-			_bound_waterfalls.append(area)
-			connected_count += 1
+		if not is_instance_valid(area):
+			continue
+		var area_id: int = area.get_instance_id()
+		var enter_cb: Callable
+		var exit_cb: Callable
+		if _bound_waterfalls.has(area_id):
+			var existing: Dictionary = _bound_waterfalls[area_id]
+			enter_cb = existing[&"entered"]
+			exit_cb = existing[&"exited"]
+		else:
+			enter_cb = _on_waterfall_entered.bind(area)
+			exit_cb = _on_waterfall_exited.bind(area)
+			_bound_waterfalls[area_id] = {
+				&"area": area,
+				&"entered": enter_cb,
+				&"exited": exit_cb,
+			}
+		if not area.body_entered.is_connected(enter_cb):
+			area.body_entered.connect(enter_cb)
+		if not area.body_exited.is_connected(exit_cb):
+			area.body_exited.connect(exit_cb)
+		connected_count += 1
 	print("EnvironmentComponent: Bound signals to ", connected_count, " waterfalls.")
 
 
 ## Tracks entry into waterfall areas and triggers VFX screenshader logic.
 func _on_waterfall_entered(body: Node3D, area: Area3D) -> void:
-	if body != player:
+	if body != player or not is_instance_valid(area):
 		return
 	print("EnvironmentComponent: Entered waterfall: ", area.name)
 	if not overlapping_waterfall_areas.has(area):
@@ -284,22 +306,64 @@ func _on_waterfall_entered(body: Node3D, area: Area3D) -> void:
 func _on_waterfall_exited(body: Node3D, area: Area3D) -> void:
 	if body != player:
 		return
-	print("EnvironmentComponent: Exited waterfall: ", area.name)
+	if is_instance_valid(area):
+		print("EnvironmentComponent: Exited waterfall: ", area.name)
+	var had_entries: bool = not overlapping_waterfall_areas.is_empty()
 	overlapping_waterfall_areas.erase(area)
+	var idx: int = overlapping_waterfall_areas.size() - 1
+	while idx >= 0:
+		if not is_instance_valid(overlapping_waterfall_areas[idx]):
+			overlapping_waterfall_areas.remove_at(idx)
+		idx -= 1
+	if had_entries and overlapping_waterfall_areas.is_empty() and is_instance_valid(vfx_manager):
+		vfx_manager.call(METHOD_EXIT_WATERFALL)
+
+
+## Clears a freed water reference and resets the swim surface overlay state once.
+func _clear_invalid_water_node() -> void:
+	if typeof(current_water_node) != TYPE_NIL and not is_instance_valid(current_water_node):
+		current_water_node = null
+		Events.swim_surface_toggled.emit(false)
+
+
+## Removes freed waterfall areas and disables waterfall VFX when none remain.
+func _prune_overlapping_waterfalls() -> void:
+	if overlapping_waterfall_areas.is_empty():
+		return
+
+	var idx: int = overlapping_waterfall_areas.size() - 1
+	while idx >= 0:
+		if not is_instance_valid(overlapping_waterfall_areas[idx]):
+			overlapping_waterfall_areas.remove_at(idx)
+		idx -= 1
+
 	if overlapping_waterfall_areas.is_empty() and is_instance_valid(vfx_manager):
 		vfx_manager.call(METHOD_EXIT_WATERFALL)
 
 
-## Polls overlapping ladders to attach when airborne or looking up with forward input.
+## Polls overlapping ladders to prune freed entries and attach when conditions permit.
 func _process_overlapping_ladders() -> void:
-	if _overlapping_ladders.is_empty():
-		return
-
 	var valid_idx: int = _overlapping_ladders.size() - 1
 	while valid_idx >= 0:
 		if not is_instance_valid(_overlapping_ladders[valid_idx]):
 			_overlapping_ladders.remove_at(valid_idx)
 		valid_idx -= 1
+
+	if is_instance_valid(state_machine) and state_machine.is_in_state(STATE_LADDER):
+		var current_state: State = state_machine.get_current_state()
+		var has_ladder_prop: bool = (
+			is_instance_valid(current_state) and (&"current_ladder" in current_state)
+		)
+		if _overlapping_ladders.is_empty():
+			if has_ladder_prop:
+				current_state.set(&"current_ladder", null)
+			state_machine.transition_to(STATE_AIR)
+			return
+		if has_ladder_prop:
+			var active_ladder: Variant = current_state.get(&"current_ladder")
+			if not is_instance_valid(active_ladder):
+				current_state.set(&"current_ladder", _overlapping_ladders.back())
+		return
 
 	if _overlapping_ladders.is_empty():
 		return

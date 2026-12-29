@@ -359,3 +359,94 @@ func test_ground_vs_air_attach_rules() -> void:
 		&"",
 		"Exiting ladder trigger while already in Ground should not force Air."
 	)
+
+
+## Verifies freeing current_ladder during StateLadder.physics_update transitions to Air.
+func test_freed_ladder_during_physics_update_transitions_to_air() -> void:
+	print("TestStateLadder: test_freed_ladder_during_physics_update_transitions_to_air().")
+	var temp_ladder: Node3D = Node3D.new()
+	add_child(temp_ladder)
+	state_ladder.enter({&"ladder_node": temp_ladder})
+	mock_state_machine.mock_state_name = &"Ladder"
+	mock_state_machine.last_transition = &""
+
+	temp_ladder.free()
+	state_ladder.physics_update(0.016)
+
+	assert_eq(
+		mock_state_machine.last_transition,
+		&"Air",
+		"Freeing current_ladder during physics_update must transition to Air."
+	)
+	assert_null(
+		state_ladder.current_ladder,
+		"Freeing current_ladder during physics_update must clear current_ladder."
+	)
+	assert_eq(
+		typeof(state_ladder.current_ladder),
+		TYPE_NIL,
+		"Cleared current_ladder must be TYPE_NIL rather than a freed object."
+	)
+
+
+## Verifies freeing the only overlapping ladder exits StateLadder via environment physics.
+func test_freed_only_overlapping_ladder_transitions_to_air() -> void:
+	print("TestStateLadder: test_freed_only_overlapping_ladder_transitions_to_air().")
+	var temp_ladder: Node3D = Node3D.new()
+	add_child(temp_ladder)
+
+	mock_state_machine.mock_state_name = &"Air"
+	env_comp.enter_ladder(temp_ladder)
+	mock_state_machine.current_state = state_ladder
+	state_ladder.enter({&"ladder_node": temp_ladder})
+	mock_state_machine.mock_state_name = &"Ladder"
+	mock_state_machine.last_transition = &""
+
+	temp_ladder.free()
+	env_comp.process_environment_physics(0.016)
+
+	assert_eq(
+		mock_state_machine.last_transition,
+		&"Air",
+		"Pruning the last freed ladder while in Ladder state must transition to Air."
+	)
+	assert_null(
+		state_ladder.current_ladder,
+		"Pruning the last freed ladder must clear StateLadder.current_ladder."
+	)
+	assert_eq(
+		typeof(state_ladder.current_ladder),
+		TYPE_NIL,
+		"Cleared current_ladder must be TYPE_NIL rather than a freed object."
+	)
+
+
+## Verifies freeing the active ladder switches to another valid overlapping ladder.
+func test_freed_active_ladder_switches_to_remaining_overlapping_ladder() -> void:
+	print("TestStateLadder: test_freed_active_ladder_switches_to_remaining_overlapping_ladder().")
+	var first_ladder: Node3D = Node3D.new()
+	add_child(first_ladder)
+	var second_ladder: Node3D = Node3D.new()
+	add_child_autofree(second_ladder)
+
+	mock_state_machine.mock_state_name = &"Air"
+	env_comp.enter_ladder(first_ladder)
+	env_comp.enter_ladder(second_ladder)
+	mock_state_machine.current_state = state_ladder
+	state_ladder.enter({&"ladder_node": first_ladder})
+	mock_state_machine.mock_state_name = &"Ladder"
+	mock_state_machine.last_transition = &""
+
+	first_ladder.free()
+	env_comp.process_environment_physics(0.016)
+
+	assert_eq(
+		mock_state_machine.last_transition,
+		&"",
+		"Remaining valid overlapping ladder should keep player in Ladder state."
+	)
+	assert_eq(
+		state_ladder.current_ladder,
+		second_ladder,
+		"Freeing active ladder should switch current_ladder to remaining valid ladder."
+	)

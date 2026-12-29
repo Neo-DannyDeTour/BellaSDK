@@ -175,7 +175,11 @@ func _calculate_water_depth() -> void:
 	was_head_in_water = head_in_water
 
 	var env: PlayerEnvironmentComponent = _get_environment()
-	var water_node: Node3D = env.current_water_node if is_instance_valid(env) else null
+	var water_node: Node3D = (
+		env.current_water_node
+		if is_instance_valid(env) and is_instance_valid(env.current_water_node)
+		else null
+	)
 	var cam: Camera3D = _get_camera()
 	var cam_pos: Vector3 = (
 		cam.global_position
@@ -276,7 +280,11 @@ func _apply_swim_velocity(delta: float, input_dir: Vector2) -> void:
 			target_velocity.y = SINK_SPEED
 		elif chest_in_water:
 			var env: PlayerEnvironmentComponent = _get_environment()
-			var water_node: Node3D = env.current_water_node if is_instance_valid(env) else null
+			var water_node: Node3D = (
+				env.current_water_node
+				if is_instance_valid(env) and is_instance_valid(env.current_water_node)
+				else null
+			)
 			if is_instance_valid(water_node) and water_node.has_method(METHOD_GET_WAVE_HEIGHT):
 				var raw_surf: Variant = water_node.call(
 					METHOD_GET_WAVE_HEIGHT, player.global_position
@@ -338,7 +346,11 @@ func _handle_camera_and_vfx(delta: float, input_dir: Vector2) -> void:
 
 	if was_head_in_water and not head_in_water:
 		var env: PlayerEnvironmentComponent = _get_environment()
-		var water_node: Node3D = env.current_water_node if is_instance_valid(env) else null
+		var water_node: Node3D = (
+			env.current_water_node
+			if is_instance_valid(env) and is_instance_valid(env.current_water_node)
+			else null
+		)
 		var exit_spd: float = absf(player.velocity.y)
 		if is_instance_valid(water_node) and water_node.has_method(METHOD_PLAY_SPLASH):
 			if exit_spd >= MIN_SPLASH_EXIT_SPEED:
@@ -373,7 +385,10 @@ func _update_flashlight_underwater(is_submerged: bool, delta: float) -> void:
 ## Evaluates state transitions to [StateAir] or [StateGround].
 func _check_transitions() -> void:
 	var env: PlayerEnvironmentComponent = _get_environment()
-	if not is_instance_valid(env) or env.current_water_node == null:
+	if not is_instance_valid(env) or not is_instance_valid(env.current_water_node):
+		if is_instance_valid(env) and typeof(env.current_water_node) != TYPE_NIL:
+			env.current_water_node = null
+			Events.swim_surface_toggled.emit(false)
 		state_machine.transition_to(&"Air")
 		return
 
