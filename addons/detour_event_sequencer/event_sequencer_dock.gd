@@ -41,6 +41,22 @@ const STEP_TYPE_LABELS: Dictionary[int, String] = {
 	EventStep.StepType.PUSH_PLAYER: "PUSH PLAYER",
 }
 
+## Display labels for [enum EventCondition.CompareOp] operators.
+const COMPARE_OP_LABELS: Dictionary[int, String] = {
+	EventCondition.CompareOp.EQUAL: "==",
+	EventCondition.CompareOp.NOT_EQUAL: "!=",
+	EventCondition.CompareOp.GREATER: ">",
+	EventCondition.CompareOp.LESS: "<",
+}
+
+## Display labels for standard physics layer masks in the condition editor and table.
+const LAYER_MASK_LABELS: Dictionary[int, String] = {
+	MASK_INTERACTIVE: "L3: Box/Interactive",
+	MASK_PLAYER: "L2: Player",
+	MASK_DEBRIS: "L4: Debris",
+	MASK_ENEMIES: "L5: NPC/Enemy",
+}
+
 ## Text color used to highlight broken links, missing members, and I/O errors.
 const COLOR_ERROR: Color = Color(1.0, 0.35, 0.35, 1.0)
 ## Subtle background tint applied to broken rows in conditions and steps trees.
@@ -713,10 +729,8 @@ func _build_conditions_pane(parent: HSplitContainer) -> void:
 	_cond_editor_box.add_child(_cond_type_opt)
 
 	_cond_layer_opt = OptionButton.new()
-	_cond_layer_opt.add_item("L3: Box/Interactive", MASK_INTERACTIVE)
-	_cond_layer_opt.add_item("L2: Player", MASK_PLAYER)
-	_cond_layer_opt.add_item("L4: Debris", MASK_DEBRIS)
-	_cond_layer_opt.add_item("L5: NPC/Enemy", MASK_ENEMIES)
+	for mask: int in LAYER_MASK_LABELS:
+		_cond_layer_opt.add_item(LAYER_MASK_LABELS[mask], mask)
 	_cond_layer_opt.item_selected.connect(_on_cond_layer_selected)
 	_cond_editor_box.add_child(_cond_layer_opt)
 
@@ -743,10 +757,8 @@ func _build_conditions_pane(parent: HSplitContainer) -> void:
 	_cond_editor_box.add_child(_cond_prop_opt)
 
 	_cond_op_opt = OptionButton.new()
-	_cond_op_opt.add_item("==", int(EventCondition.CompareOp.EQUAL))
-	_cond_op_opt.add_item("!=", int(EventCondition.CompareOp.NOT_EQUAL))
-	_cond_op_opt.add_item(">", int(EventCondition.CompareOp.GREATER))
-	_cond_op_opt.add_item("<", int(EventCondition.CompareOp.LESS))
+	for op: int in COMPARE_OP_LABELS:
+		_cond_op_opt.add_item(COMPARE_OP_LABELS[op], op)
 	_cond_op_opt.item_selected.connect(_on_cond_op_selected)
 	_cond_editor_box.add_child(_cond_op_opt)
 
@@ -1106,7 +1118,7 @@ func _refresh_conditions_tree() -> void:
 		match cond.cond_type:
 			EventCondition.CondType.VOLUME_HAS_LAYER:
 				item.set_text(1, "Layer Inside")
-				item.set_text(2, "Mask " + str(cond.required_layer_mask))
+				item.set_text(2, format_layer_mask(cond.required_layer_mask))
 			EventCondition.CondType.VOLUME_HAS_NODE:
 				item.set_text(1, "Node Inside")
 				item.set_text(2, str(cond.target_path))
@@ -1116,7 +1128,16 @@ func _refresh_conditions_tree() -> void:
 					"[Activator]" if cond.target_is_activator else str(cond.target_path)
 				)
 				item.set_text(
-					2, tgt + "." + String(cond.property_name) + " ? " + cond.compare_value
+					2,
+					(
+						tgt
+						+ "."
+						+ String(cond.property_name)
+						+ " "
+						+ format_compare_op(cond.compare_op)
+						+ " "
+						+ cond.compare_value
+					)
 				)
 
 		var err_msg: String = validate_condition(current_trigger, cond)
@@ -2930,6 +2951,36 @@ func _set_control_error_state(
 	else:
 		ctrl.remove_theme_color_override(&"font_color")
 		ctrl.tooltip_text = normal_tooltip
+
+
+## Formats [param op] ([enum EventCondition.CompareOp]) as its comparison symbol.
+static func format_compare_op(op: int) -> String:
+	if COMPARE_OP_LABELS.has(op):
+		return COMPARE_OP_LABELS[op]
+	return "?"
+
+
+## Formats 3D physics layer bitmask [param mask] using preset labels or ProjectSettings names.
+static func format_layer_mask(mask: int) -> String:
+	if mask <= 0:
+		return "None"
+	if LAYER_MASK_LABELS.has(mask):
+		return LAYER_MASK_LABELS[mask]
+	var parts: PackedStringArray = PackedStringArray()
+	for layer_num: int in range(1, 33):
+		var bit: int = 1 << (layer_num - 1)
+		if (mask & bit) != 0:
+			var raw_name: Variant = ProjectSettings.get_setting(
+				"layer_names/3d_physics/layer_%d" % layer_num, ""
+			)
+			var layer_name: String = raw_name.strip_edges() if raw_name is String else ""
+			if layer_name.is_empty():
+				parts.append("L%d" % layer_num)
+			else:
+				parts.append("L%d: %s" % [layer_num, layer_name])
+	if parts.is_empty():
+		return "None"
+	return ", ".join(parts)
 
 
 ## Validates [param cond] against [param trigger], returning an error message or empty string.

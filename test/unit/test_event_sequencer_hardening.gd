@@ -679,3 +679,134 @@ func test_dock_reorder_and_delete_preserve_instances_and_null_undo_fallback() ->
 	)
 	dock._on_add_sequence_pressed()
 	assert_eq(trigger.steps.size(), 3, "Null undo manager fallback must still append steps.")
+
+
+## Verifies Conditions table displays real comparison operators for PROPERTY_COMPARE rows.
+func test_dock_conditions_tree_displays_real_compare_operators() -> void:
+	var trigger: EventSequenceTrigger = EventSequenceTrigger.new()
+	trigger.name = "CompareOpTrigger"
+	_scene_root.add_child(trigger)
+
+	var target: MockIoTarget = MockIoTarget.new()
+	target.name = "DoorTarget"
+	_scene_root.add_child(target)
+
+	var ops: Array[EventCondition.CompareOp] = [
+		EventCondition.CompareOp.EQUAL,
+		EventCondition.CompareOp.NOT_EQUAL,
+		EventCondition.CompareOp.GREATER,
+		EventCondition.CompareOp.LESS,
+	]
+	var expected_symbols: Array[String] = ["==", "!=", ">", "<"]
+	var conds: Array[EventCondition] = []
+	for i: int in range(ops.size()):
+		var cond: EventCondition = EventCondition.new()
+		cond.cond_type = EventCondition.CondType.PROPERTY_COMPARE
+		cond.target_path = NodePath("../DoorTarget")
+		cond.property_name = &"is_powered"
+		cond.compare_op = ops[i]
+		cond.compare_value = str(i)
+		conds.append(cond)
+	trigger.conditions = conds
+
+	var dock: EventSequencerDock = EventSequencerDock.new()
+	add_child_autofree(dock)
+	dock.inspect_trigger(trigger, _scene_root)
+
+	var cond_root: TreeItem = dock._cond_tree.get_root()
+	assert_not_null(cond_root, "Conditions tree root must exist.")
+	var item: TreeItem = cond_root.get_first_child()
+	for i: int in range(expected_symbols.size()):
+		assert_not_null(item, "Condition row %d must exist." % i)
+		assert_eq(
+			item.get_text(2),
+			"../DoorTarget.is_powered %s %d" % [expected_symbols[i], i],
+			"Condition row %d must display real comparison operator." % i
+		)
+		item = item.get_next()
+
+	assert_eq(
+		EventSequencerDock.format_compare_op(999),
+		"?",
+		"Unknown CompareOp value must fall back to '?'."
+	)
+
+
+## Verifies Conditions table displays readable layer names for preset, custom, and empty masks.
+func test_dock_conditions_tree_displays_readable_layer_names() -> void:
+	var trigger: EventSequenceTrigger = EventSequenceTrigger.new()
+	trigger.name = "LayerMaskTrigger"
+	_scene_root.add_child(trigger)
+
+	var test_cases: Array[Dictionary] = [
+		{
+			"mask": EventSequencerDock.MASK_INTERACTIVE,
+			"expected": "L3: Box/Interactive",
+			"label": "preset interactive mask",
+		},
+		{
+			"mask": EventSequencerDock.MASK_PLAYER,
+			"expected": "L2: Player",
+			"label": "preset player mask",
+		},
+		{
+			"mask": EventSequencerDock.MASK_DEBRIS,
+			"expected": "L4: Debris",
+			"label": "preset debris mask",
+		},
+		{
+			"mask": EventSequencerDock.MASK_ENEMIES,
+			"expected": "L5: NPC/Enemy",
+			"label": "preset enemies mask",
+		},
+		{
+			"mask": 1,
+			"expected": "L1: Environment",
+			"label": "named non-preset layer",
+		},
+		{
+			"mask": EventSequencerDock.MASK_PLAYER | EventSequencerDock.MASK_INTERACTIVE,
+			"expected": "L2: Player, L3: Interactive",
+			"label": "multi-bit mask",
+		},
+		{
+			"mask": 1 << 9,
+			"expected": "L10",
+			"label": "unnamed layer",
+		},
+		{
+			"mask": 0,
+			"expected": "None",
+			"label": "zero mask",
+		},
+	]
+
+	var conds: Array[EventCondition] = []
+	for tc: Dictionary in test_cases:
+		var cond: EventCondition = EventCondition.new()
+		cond.cond_type = EventCondition.CondType.VOLUME_HAS_LAYER
+		cond.required_layer_mask = int(tc["mask"])
+		conds.append(cond)
+	trigger.conditions = conds
+
+	var dock: EventSequencerDock = EventSequencerDock.new()
+	add_child_autofree(dock)
+	dock.inspect_trigger(trigger, _scene_root)
+
+	var cond_root: TreeItem = dock._cond_tree.get_root()
+	assert_not_null(cond_root, "Conditions tree root must exist.")
+	var item: TreeItem = cond_root.get_first_child()
+	for tc: Dictionary in test_cases:
+		assert_not_null(item, "Condition row for %s must exist." % tc["label"])
+		assert_eq(
+			item.get_text(2),
+			String(tc["expected"]),
+			"Condition row for %s must show readable layer name." % tc["label"]
+		)
+		item = item.get_next()
+
+	assert_eq(
+		EventSequencerDock.format_layer_mask(-1),
+		"None",
+		"Negative layer mask must format as 'None'."
+	)
