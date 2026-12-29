@@ -1,0 +1,2 @@
+# False positive: synthetic test fixture string in commit 229ac3d1 (replaced with low-entropy dummy value in follow-up commit)
+229ac3d123779d6eafbfdfc26cfde6c1c0ebca3d:test/unit/test_bundled_editor_plugins.gd:generic-api-key:213

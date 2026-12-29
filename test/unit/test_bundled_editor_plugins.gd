@@ -210,28 +210,28 @@ func test_kgb_agent_key_precedence_and_missing_key_guidance() -> void:
 	)
 
 	# 2. Legacy fallback works when env and user config are absent
-	_write_text_file(legacy_cfg, 'api_key="LEGACY_TEST_KEY_12345"\n')
+	_write_text_file(legacy_cfg, 'api_key="dummy-legacy"\n')
 	dock_missing.call("_load_api_key")
 	assert_eq(
 		str(dock_missing.get("api_key")),
-		"LEGACY_TEST_KEY_12345",
+		"dummy-legacy",
 		"Should fall back to legacy cfg when env and user cfg are absent"
 	)
 
 	# 3. user:// config takes precedence over legacy fallback
-	_write_text_file(user_cfg, 'api_key="USER_TEST_KEY_67890"\n')
+	_write_text_file(user_cfg, 'api_key="dummy-user"\n')
 	dock_missing.call("_load_api_key")
 	assert_eq(
 		str(dock_missing.get("api_key")),
-		"USER_TEST_KEY_67890",
+		"dummy-user",
 		"user:// config should override legacy fallback"
 	)
 
 	# 4. GEMINI_API_KEY environment variable takes highest precedence
-	OS.set_environment("GEMINI_API_KEY", "ENV_TEST_KEY_ABCDE")
+	OS.set_environment("GEMINI_API_KEY", "dummy-env")
 	dock_missing.call("_load_api_key")
 	assert_eq(
 		str(dock_missing.get("api_key")),
-		"ENV_TEST_KEY_ABCDE",
+		"dummy-env",
 		"GEMINI_API_KEY environment variable should take highest precedence"
 	)
