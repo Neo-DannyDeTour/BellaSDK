@@ -204,9 +204,7 @@ var scan_orphans_button: Button = %ScanOrphansButton if has_node("%ScanOrphansBu
 
 ## Button toggling live layer isolation.
 @onready var live_isolator_button: Button = (
-	%LiveIsolatorButton
-	if has_node("%LiveIsolatorButton")
-	else (%LiveIsolatorTabButton if has_node("%LiveIsolatorTabButton") else null)
+	%LiveIsolatorTabButton if has_node("%LiveIsolatorTabButton") else null
 )
 
 ## Button dumping current geometry and render profile to disk.
@@ -227,10 +225,6 @@ var sdfgi_toggle_button: Button = %ToggleSdfgiButton if has_node("%ToggleSdfgiBu
 ## Button toggling a minimal diorama inspection mode.
 @onready
 var diorama_button: Button = %ToggleDioramaButton if has_node("%ToggleDioramaButton") else null
-
-## Legacy cycling triage button (hidden and replaced by explicit controls).
-@onready
-var triage_glitch_button: Button = %TriageGlitchButton if has_node("%TriageGlitchButton") else null
 
 
 ## Connects UI signals, reorganizes header rows, and initializes measuring.
@@ -301,9 +295,6 @@ func _build_organized_header_layout() -> void:
 		if is_instance_valid(shadows_toggle_button)
 		else null
 	)
-
-	if is_instance_valid(triage_glitch_button):
-		triage_glitch_button.visible = false
 
 	# Row 1: View Tabs | Separator | 1-Shot Scene Audits
 	if is_instance_valid(row_tabs_audits):
