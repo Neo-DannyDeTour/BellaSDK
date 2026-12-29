@@ -1697,3 +1697,5 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "Download failed. Check internet connection.","Download failed. Check internet connection.","Error de descarga. Comprueba tu conexión a internet.","Ошибка загрузки. Проверьте подключение к интернету."
 "Extracting voice files...","Extracting voice files...","Extrayendo archivos de voz...","Распаковка файлов голосов..."
 "Failed to extract neural TTS archive.","Failed to extract neural TTS archive.","Error al extraer el archivo de TTS neuronal.","Не удалось распаковать архив нейронного TTS."
+" [Locked]"," [Locked]"," [Bloqueado]"," [Заблокировано]"
+"Locked. Reach this chapter in gameplay to unlock it.","Locked. Reach this chapter in gameplay to unlock it.","Bloqueado. Llega a este capítulo jugando para desbloquearlo.","Заблокировано. Дойдите до этой главы в игре, чтобы разблокировать её."
