@@ -82,6 +82,11 @@ func _enter_tree() -> void:
 	_dock.dissolve_edge_requested.connect(_on_dissolve_edge_requested)
 	_dock.connect_or_loop_cut_requested.connect(_on_connect_or_loop_cut_requested)
 	_dock.bridge_edges_requested.connect(_on_bridge_edges_requested)
+	_dock.bevel_edges_requested.connect(_on_bevel_edges_requested)
+	_dock.bevel_params_changed.connect(_on_bevel_params_changed)
+	_dock.fill_hole_requested.connect(_on_fill_hole_requested)
+	_dock.uniform_inset_requested.connect(_on_uniform_inset_requested)
+	_dock.inset_width_changed.connect(_on_inset_width_changed)
 	_dock.delete_face_requested.connect(_on_delete_face_requested)
 	_dock.detach_faces_requested.connect(_on_detach_faces_requested)
 	_dock.merge_brushes_requested.connect(_on_merge_brushes_requested)
@@ -116,6 +121,7 @@ func _enter_tree() -> void:
 	_brush_tool.active_face_uv_changed.connect(_on_brush_tool_active_face_uv_changed)
 	_brush_tool.work_plane_picked.connect(_on_work_plane_picked)
 	_brush_tool.work_plane_pick_cancelled.connect(_on_work_plane_pick_cancelled)
+	_brush_tool.bevel_segments_changed.connect(_on_brush_tool_bevel_segments_changed)
 	_pipe_tool.deactivated.connect(_on_pipe_tool_deactivated)
 
 	_dock.set_active_material_ui(_brush_tool.get_active_material())
@@ -487,8 +493,29 @@ static func resolve_shortcut_action(
 		return &"toggle_molotok_mode"
 	if not is_context_active(brush_tool, pipe_tool, placer, selected_brush):
 		return &""
+	var brush_mode: int = (
+		brush_tool.get_mode()
+		if is_instance_valid(brush_tool)
+		else int(MolotokBrushTool.ToolMode.NONE)
+	)
+	var is_edge_mode: bool = brush_mode == int(MolotokBrushTool.ToolMode.EDGE)
+	var is_face_mode: bool = brush_mode == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL)
+	if is_edge_mode:
+		if shortcuts.matches_event(&"edge_bevel", key_event):
+			return &"edge_bevel"
+		if shortcuts.matches_event(&"fill_hole", key_event):
+			return &"fill_hole"
+		if shortcuts.matches_event(&"uniform_inset", key_event):
+			return &"uniform_inset"
+	elif is_face_mode:
+		if shortcuts.matches_event(&"uniform_inset", key_event):
+			return &"uniform_inset"
 	for action: StringName in MolotokShortcuts.ACTION_ORDER:
 		if action == &"toggle_molotok_mode":
+			continue
+		if (action == &"edge_bevel" or action == &"fill_hole") and not is_edge_mode:
+			continue
+		if action == &"uniform_inset" and not (is_face_mode or is_edge_mode):
 			continue
 		if shortcuts.matches_event(action, key_event):
 			return action
@@ -509,6 +536,11 @@ func _handle_shortcut_key(key_event: InputEventKey, viewport_camera: Camera3D = 
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
 
 	if action == &"cancel":
+		if is_instance_valid(_brush_tool) and _brush_tool.is_interactive_op_active():
+			_brush_tool.cancel_interactive_op(EditorInterface.get_edited_scene_root())
+			if is_instance_valid(_dock):
+				_dock.set_status_message("Cancelled interactive preview")
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		if (
 			is_instance_valid(_brush_tool)
 			and _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
@@ -626,6 +658,33 @@ func _handle_shortcut_key(key_event: InputEventKey, viewport_camera: Camera3D = 
 			)
 		):
 			_on_bridge_edges_requested()
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"edge_bevel":
+		if (
+			is_instance_valid(_brush_tool)
+			and _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.EDGE)
+		):
+			var bw: float = _dock.get_bevel_width() if is_instance_valid(_dock) else 0.15
+			var bs: int = _dock.get_bevel_segments() if is_instance_valid(_dock) else 1
+			_on_bevel_edges_requested(bw, bs)
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"uniform_inset":
+		if (
+			is_instance_valid(_brush_tool)
+			and (
+				_brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL)
+				or _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.EDGE)
+			)
+		):
+			var iw: float = _dock.get_inset_width() if is_instance_valid(_dock) else 0.15
+			_on_uniform_inset_requested(iw)
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"fill_hole":
+		if (
+			is_instance_valid(_brush_tool)
+			and _brush_tool.get_mode() == int(MolotokBrushTool.ToolMode.EDGE)
+		):
+			_on_fill_hole_requested()
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if action == &"select_edge_ring":
 		if (
@@ -1304,6 +1363,54 @@ func _on_bridge_edges_requested() -> void:
 		return
 	var res: Dictionary = _brush_tool.bridge_selected_edges(get_undo_redo())
 	_report_topology_result(res)
+
+
+func _on_bevel_edges_requested(width: float, segments: int) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	var res: Dictionary = _brush_tool.begin_bevel_preview(width, segments, edited_root)
+	var msg: String = str(res.get("message", ""))
+	if not msg.is_empty() and is_instance_valid(_dock):
+		_dock.set_status_message(msg)
+	_sync_live_dimension_ui()
+
+
+func _on_bevel_params_changed(width: float, segments: int) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	_brush_tool.set_bevel_params(width, segments, EditorInterface.get_edited_scene_root())
+	_sync_live_dimension_ui()
+
+
+func _on_brush_tool_bevel_segments_changed(segments: int) -> void:
+	if is_instance_valid(_dock):
+		_dock.set_bevel_segments_ui(segments)
+
+
+func _on_fill_hole_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var res: Dictionary = _brush_tool.fill_hole_selected_edges(get_undo_redo())
+	_report_topology_result(res)
+
+
+func _on_uniform_inset_requested(width: float) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	var res: Dictionary = _brush_tool.begin_uniform_inset_preview(width, edited_root)
+	var msg: String = str(res.get("message", ""))
+	if not msg.is_empty() and is_instance_valid(_dock):
+		_dock.set_status_message(msg)
+	_sync_live_dimension_ui()
+
+
+func _on_inset_width_changed(width: float) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	_brush_tool.set_inset_width(width, EditorInterface.get_edited_scene_root())
+	_sync_live_dimension_ui()
 
 
 func _report_topology_result(res: Dictionary) -> void:
