@@ -318,3 +318,72 @@ func test_set_saving_mode_does_not_reload_thumbnail() -> void:
 	)
 
 	SaveManager.delete_save(sid)
+
+
+## Verifies SaveSlot renders localized Quicksave, Quicksave Backup, and Autosave badges properly.
+func test_quicksave_and_backup_badges() -> void:
+	(
+		_save_slot
+		. setup(
+			{
+				"base_path": "user://saves/save_" + SaveManager.QUICKSAVE_ID,
+				"id": SaveManager.QUICKSAVE_ID,
+				"name": "Quicksave",
+				"timestamp": "2026-12-22 10:00",
+				"is_favorite": false,
+				"is_quicksave": true,
+			},
+			false
+		)
+	)
+	assert_true(_save_slot.is_quicksave_slot(), "Primary quicksave must set is_quicksave_slot().")
+	assert_false(_save_slot.is_autosave_slot(), "Quicksave must not be marked as autosave.")
+	assert_true(
+		_save_slot.autosave_label.visible, "Badge label must be visible for primary quicksave slot."
+	)
+	assert_eq(
+		_save_slot.autosave_label.text,
+		"Quicksave",
+		"Primary quicksave badge must read 'Quicksave'."
+	)
+
+	(
+		_save_slot
+		. setup(
+			{
+				"base_path": "user://saves/save_" + SaveManager.QUICKSAVE_BACKUP_ID,
+				"id": SaveManager.QUICKSAVE_BACKUP_ID,
+				"name": "Quicksave (Backup)",
+				"timestamp": "2026-12-22 09:55",
+				"is_favorite": false,
+				"is_quicksave": true,
+			},
+			false
+		)
+	)
+	assert_true(_save_slot.is_quicksave_slot(), "Backup quicksave must set is_quicksave_slot().")
+	assert_true(
+		_save_slot.autosave_label.visible, "Badge label must be visible for backup quicksave slot."
+	)
+	assert_eq(
+		_save_slot.autosave_label.text,
+		"Quicksave Backup",
+		"Backup quicksave badge must read 'Quicksave Backup'."
+	)
+
+	(
+		_save_slot
+		. setup(
+			{
+				"base_path": "user://saves/save_manual_01",
+				"id": "manual_01",
+				"name": "Manual Save",
+				"timestamp": "2026-12-22 09:50",
+				"is_favorite": false,
+			},
+			false
+		)
+	)
+	assert_false(_save_slot.is_quicksave_slot(), "Manual save must not set is_quicksave_slot().")
+	assert_false(_save_slot.is_autosave_slot(), "Manual save must not set is_autosave_slot().")
+	assert_false(_save_slot.autosave_label.visible, "Manual save must hide category badge.")

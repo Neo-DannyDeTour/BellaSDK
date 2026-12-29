@@ -48,6 +48,10 @@ var _is_saving: bool = false
 var _is_favorite: bool = false
 ## Tracks whether this slot represents a rolling autosave entry.
 var _is_autosave: bool = false
+## Tracks whether this slot represents a quicksave entry (primary or backup).
+var _is_quicksave: bool = false
+## Tracks whether this slot represents the rotated quicksave backup entry.
+var _is_quicksave_backup: bool = false
 ## Tracks whether the slot displays the default localized unknown save name.
 var _uses_default_name: bool = false
 ## Tracks whether the slot displays the default localized unknown date.
@@ -79,10 +83,9 @@ func setup(data: Dictionary, is_saving: bool) -> void:
 	_save_id = str(data.get("id", ""))
 	_is_saving = is_saving
 	_is_autosave = SaveManager.is_autosave_entry(data)
-
-	if is_instance_valid(autosave_label):
-		autosave_label.visible = _is_autosave
-		autosave_label.text = tr("Autosave")
+	_is_quicksave = SaveManager.is_quicksave_entry(data)
+	_is_quicksave_backup = _save_id == SaveManager.QUICKSAVE_BACKUP_ID
+	_refresh_badge_label()
 
 	_uses_default_name = not data.has("name") or str(data.get("name", "")).is_empty()
 	_uses_default_date = not data.has("timestamp") or str(data.get("timestamp", "")).is_empty()
@@ -156,10 +159,29 @@ func is_autosave_slot() -> bool:
 	return _is_autosave
 
 
+## Returns true if this slot represents a quicksave entry.
+func is_quicksave_slot() -> bool:
+	return _is_quicksave
+
+
+## Updates the slot category badge visibility and localized label.
+func _refresh_badge_label() -> void:
+	if not is_instance_valid(autosave_label):
+		return
+	if _is_autosave:
+		autosave_label.visible = true
+		autosave_label.text = tr("Autosave")
+	elif _is_quicksave:
+		autosave_label.visible = true
+		autosave_label.text = tr("Quicksave Backup") if _is_quicksave_backup else tr("Quicksave")
+	else:
+		autosave_label.visible = false
+		autosave_label.text = ""
+
+
 ## Updates localized action, favorite, and fallback texts for the current locale.
 func _refresh_localized_texts() -> void:
-	if is_instance_valid(autosave_label):
-		autosave_label.text = tr("Autosave")
+	_refresh_badge_label()
 	if _uses_default_name and is_instance_valid(name_input):
 		name_input.text = tr("Unknown Save")
 	if _uses_default_date and is_instance_valid(date_label):

@@ -26,6 +26,8 @@ const GODOT_ENCRYPTED_MAGIC: int = 0x43454447
 const SAVES_DIR: String = "user://saves/"
 ## Fixed slot identifier used for quicksave and quickload operations.
 const QUICKSAVE_ID: String = "quicksave"
+## Fixed backup slot identifier retaining the previous quicksave on rotation.
+const QUICKSAVE_BACKUP_ID: String = "quicksave_01"
 ## Slot identifier prefix used for rolling autosave slots.
 const AUTOSAVE_PREFIX: String = "autosave_"
 ## Default maximum number of rolling autosave slots retained on disk.
@@ -250,6 +252,18 @@ static func is_autosave_entry(entry: Dictionary) -> bool:
 	return is_autosave_id(str(entry.get("id", "")))
 
 
+## Returns true if [param save_id] identifies the primary or backup quicksave slot.
+static func is_quicksave_id(save_id: String) -> bool:
+	return save_id == QUICKSAVE_ID or save_id == QUICKSAVE_BACKUP_ID
+
+
+## Returns true if save metadata [param entry] represents a quicksave slot.
+static func is_quicksave_entry(entry: Dictionary) -> bool:
+	if bool(entry.get("is_quicksave", false)):
+		return true
+	return is_quicksave_id(str(entry.get("id", "")))
+
+
 ## Validates game state dictionary structure ensuring only node path mappings.
 func validate_state_dictionary(state: Variant) -> bool:
 	if not (state is Dictionary):
@@ -302,18 +316,21 @@ func create_save(
 		return
 	print("SaveManager: Initiating save sequence.")
 	var viewport_img: Image = null
-	if capture_thumbnail:
-		get_tree().call_group("hide_on_save", "hide")
+	if capture_thumbnail and DisplayServer.get_name() != "headless":
+		var tree: SceneTree = get_tree()
+		var viewport: Viewport = get_viewport()
+		if is_instance_valid(tree) and is_instance_valid(viewport):
+			tree.call_group("hide_on_save", "hide")
 
-		await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
 
-		var viewport_texture: Texture2D = get_viewport().get_texture()
-		if viewport_texture != null:
-			viewport_img = viewport_texture.get_image()
+			var viewport_texture: Texture2D = viewport.get_texture()
+			if viewport_texture != null:
+				viewport_img = viewport_texture.get_image()
 
-		get_tree().call_group("hide_on_save", "show")
-		if viewport_img == null or viewport_img.is_empty():
-			push_warning("SaveManager: Viewport capture failed.")
+			tree.call_group("hide_on_save", "show")
+			if viewport_img == null or viewport_img.is_empty():
+				push_warning("SaveManager: Viewport capture failed.")
 
 	var timestamp: String = Time.get_datetime_string_from_system()
 	var save_id: String = existing_id if existing_id != "" else str(Time.get_ticks_usec())
@@ -337,6 +354,7 @@ func create_save(
 		"timestamp": timestamp,
 		"is_fav": is_fav,
 		"is_autosave": is_autosave_id(save_id),
+		"is_quicksave": is_quicksave_id(save_id),
 		"level_path": current_scene_path,
 		"state": thread_safe_state,
 		"count": saved_nodes_count,
@@ -367,6 +385,7 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 	var timestamp: String = str(job.get("timestamp", ""))
 	var is_fav: bool = bool(job.get("is_fav", false))
 	var is_autosave: bool = bool(job.get("is_autosave", false))
+	var is_quicksave: bool = bool(job.get("is_quicksave", false))
 	var level_path: String = str(job.get("level_path", ""))
 	var raw_state: Variant = job.get("state", {})
 	var state_data: Dictionary = raw_state if raw_state is Dictionary else {}
@@ -388,7 +407,14 @@ func _threaded_save_pipeline(job: Dictionary) -> void:
 		error_detail = "Failed to write save data file: " + dat_path
 	else:
 		var meta_ok: bool = _write_metadata_file_checked(
-			meta_path, display_name, timestamp, is_fav, level_path, payload_checksum, is_autosave
+			meta_path,
+			display_name,
+			timestamp,
+			is_fav,
+			level_path,
+			payload_checksum,
+			is_autosave,
+			is_quicksave
 		)
 		if not meta_ok:
 			error_key = ERR_SAVE_WRITE_META
@@ -450,10 +476,11 @@ func _write_metadata_file(
 	fav: bool,
 	level_path: String,
 	payload_checksum: String,
-	is_autosave: bool = false
+	is_autosave: bool = false,
+	is_quicksave: bool = false
 ) -> void:
 	_write_metadata_file_checked(
-		path, display_name, time_str, fav, level_path, payload_checksum, is_autosave
+		path, display_name, time_str, fav, level_path, payload_checksum, is_autosave, is_quicksave
 	)
 
 
@@ -465,7 +492,8 @@ func _write_metadata_file_checked(
 	fav: bool,
 	level_path: String,
 	payload_checksum: String,
-	is_autosave: bool = false
+	is_autosave: bool = false,
+	is_quicksave: bool = false
 ) -> bool:
 	var meta_dict: Dictionary = {
 		"name": display_name,
@@ -476,6 +504,8 @@ func _write_metadata_file_checked(
 	}
 	if is_autosave:
 		meta_dict["is_autosave"] = true
+	if is_quicksave:
+		meta_dict["is_quicksave"] = true
 
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file:
@@ -675,8 +705,90 @@ func has_quicksave() -> bool:
 	)
 
 
-## Overwrites the single dedicated quicksave slot without creating duplicate files.
-func quicksave(capture_thumbnail: bool = false) -> void:
+## Waits for any active write task and flushes queued jobs for [param base_path].
+func _drain_write_tasks_for_base(base_path: String) -> void:
+	if _active_write_tasks.has(base_path):
+		var task_id: int = int(_active_write_tasks[base_path])
+		WorkerThreadPool.wait_for_task_completion(task_id)
+		_active_write_tasks.erase(base_path)
+	if _pending_write_jobs.has(base_path):
+		var queue_raw: Variant = _pending_write_jobs[base_path]
+		_pending_write_jobs.erase(base_path)
+		if queue_raw is Array:
+			for pending_raw: Variant in queue_raw as Array:
+				if pending_raw is Dictionary:
+					_threaded_save_pipeline(pending_raw as Dictionary)
+
+
+## Rotates the existing primary quicksave triplet to [constant QUICKSAVE_BACKUP_ID].
+func _rotate_quicksave_to_backup() -> void:
+	var primary_base: String = SAVES_DIR + "save_" + QUICKSAVE_ID
+	var backup_base: String = SAVES_DIR + "save_" + QUICKSAVE_BACKUP_ID
+
+	_drain_write_tasks_for_base(primary_base)
+	_drain_write_tasks_for_base(backup_base)
+
+	var has_primary: bool = (
+		FileAccess.file_exists(primary_base + ".dat")
+		or FileAccess.file_exists(primary_base + ".meta")
+	)
+	if not has_primary:
+		return
+
+	for ext: String in [".dat", ".meta", ".webp"]:
+		var src_path: String = primary_base + ext
+		var dst_path: String = backup_base + ext
+		if FileAccess.file_exists(dst_path):
+			var rm_err: Error = DirAccess.remove_absolute(dst_path)
+			if rm_err != OK:
+				push_warning("SaveManager: Failed removing old quicksave backup file: " + dst_path)
+		if FileAccess.file_exists(src_path):
+			var mv_err: Error = DirAccess.rename_absolute(src_path, dst_path)
+			if mv_err != OK:
+				push_warning(
+					"SaveManager: Failed rotating quicksave file %s -> %s" % [src_path, dst_path]
+				)
+
+	var backup_meta_path: String = backup_base + ".meta"
+	if FileAccess.file_exists(backup_meta_path):
+		var meta_file: FileAccess = FileAccess.open(backup_meta_path, FileAccess.READ)
+		if meta_file:
+			var raw_text: String = meta_file.get_as_text()
+			meta_file.close()
+			var parsed: Variant = JSON.parse_string(raw_text)
+			if parsed is Dictionary:
+				var data: Dictionary = parsed as Dictionary
+				var timestamp_str: String = str(data.get("timestamp", ""))
+				var is_fav: bool = data.get("is_favorite", false) == true
+				var level_path: String = str(data.get("level_path", ""))
+				var stored_checksum: String = str(data.get("checksum", ""))
+				if stored_checksum.is_empty():
+					var backup_dat_path: String = backup_base + ".dat"
+					if FileAccess.file_exists(backup_dat_path):
+						stored_checksum = compute_file_sha256(backup_dat_path)
+				_write_metadata_file_checked(
+					backup_meta_path,
+					"Quicksave (Backup)",
+					timestamp_str,
+					is_fav,
+					level_path,
+					stored_checksum,
+					false,
+					true
+				)
+
+	_meta_cache.erase(primary_base + ".meta")
+	_meta_cache.erase(backup_base + ".meta")
+	invalidate_thumbnail_cache(primary_base + ".webp")
+	invalidate_thumbnail_cache(backup_base + ".webp")
+
+
+## Rotates any existing quicksave to backup and writes a new quicksave with optional thumbnail.
+func quicksave(capture_thumbnail: bool = true) -> void:
+	if has_dead_player():
+		create_save("Quicksave", false, QUICKSAVE_ID, capture_thumbnail)
+		return
+	_rotate_quicksave_to_backup()
 	create_save("Quicksave", false, QUICKSAVE_ID, capture_thumbnail)
 
 
@@ -1128,12 +1240,20 @@ func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> v
 		var level_path: String = str(data.get("level_path", ""))
 		var stored_checksum: String = str(data.get("checksum", ""))
 		var is_autosave: bool = bool(data.get("is_autosave", false)) or is_autosave_id(save_id)
+		var is_quicksave: bool = bool(data.get("is_quicksave", false)) or is_quicksave_id(save_id)
 		if stored_checksum.is_empty():
 			var dat_path: String = base_path + ".dat"
 			if FileAccess.file_exists(dat_path):
 				stored_checksum = compute_file_sha256(dat_path)
 		var wrote_ok: bool = _write_metadata_file_checked(
-			path, new_name, timestamp_str, is_favorite, level_path, stored_checksum, is_autosave
+			path,
+			new_name,
+			timestamp_str,
+			is_favorite,
+			level_path,
+			stored_checksum,
+			is_autosave,
+			is_quicksave
 		)
 		if wrote_ok:
 			var updated_meta: Dictionary = {
@@ -1143,6 +1263,10 @@ func update_save_meta(save_id: String, new_name: String, is_favorite: bool) -> v
 				"level_path": level_path,
 				"checksum": stored_checksum,
 			}
+			if is_autosave:
+				updated_meta["is_autosave"] = true
+			if is_quicksave:
+				updated_meta["is_quicksave"] = true
 			var mtime: int = int(FileAccess.get_modified_time(path))
 			var file_size: int = _get_file_size(path)
 			_meta_cache[path] = {
