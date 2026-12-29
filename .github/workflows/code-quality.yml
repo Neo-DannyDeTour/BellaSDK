@@ -211,7 +211,8 @@ jobs:
       - name: Import Project Without Asset Stubs
         shell: bash
         run: |
-          # First pass populates .godot/ (uid_cache.bin, imported resources, class cache).
+          # First pass populates .godot/ (uid_cache.bin, imported resources, class cache);
+          # gui/theme/custom loads res://ui/main_theme.tres before fonts are imported on pass 1.
           godot --headless --import
           # Second pass verifies clean project import with strict stderr error gating.
           python3 .github/scripts/run_godot_with_stderr_gate.py -- godot --headless --import
@@ -281,6 +282,7 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup-godot-env
         with:
+          install-gut: "true"
           cache-imported-assets: "true"
           import-cache-namespace: "stubbed"
 

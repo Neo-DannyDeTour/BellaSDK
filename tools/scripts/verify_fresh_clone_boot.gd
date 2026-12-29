@@ -116,7 +116,11 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 	if linux_driver == "wayland":
 		errors.append("Hardcoded display_server/driver.linuxbsd='wayland' must be removed.")
 
-	for forbidden_autoload: String in ["HumanizerAPI", "ARKitSingleton"]:
+	for forbidden_autoload: String in [
+		"HumanizerAPI",
+		"ARKitSingleton",
+		"GodotAntigravityRuntime",
+	]:
 		if ProjectSettings.has_setting("autoload/" + forbidden_autoload):
 			errors.append(
 				(
@@ -146,7 +150,7 @@ func _verify_project_settings(errors: PackedStringArray) -> void:
 			errors.append("Gitignored editor plugin must not be enabled: " + forbidden_plugin)
 
 
-## Dynamically reads all [autoload] entries from project.godot, resolves uid:// targets,
+## Dynamically reads all [autoload] entries from project.godot, rejects uid:// targets,
 ## and verifies each autoload script or scene loads and instantiates cleanly without stubs.
 func _verify_autoloads(errors: PackedStringArray) -> void:
 	var config: ConfigFile = ConfigFile.new()
@@ -172,14 +176,13 @@ func _verify_autoloads(errors: PackedStringArray) -> void:
 			errors.append("Autoload '%s' has an empty target path." % key)
 			continue
 
-		var resolved_path: String = target
 		if target.begins_with("uid://"):
-			var uid_id: int = ResourceUID.text_to_id(target)
-			if uid_id == ResourceUID.INVALID_ID or not ResourceUID.has_id(uid_id):
-				errors.append("Autoload '%s' has an unresolved UID: %s" % [key, target])
-				continue
-			resolved_path = ResourceUID.get_id_path(uid_id)
+			errors.append(
+				"Autoload '%s' must use an explicit res:// path instead of '%s'." % [key, target]
+			)
+			continue
 
+		var resolved_path: String = target
 		if not FileAccess.file_exists(resolved_path):
 			errors.append("Autoload '%s' target does not exist on disk: %s" % [key, resolved_path])
 			continue

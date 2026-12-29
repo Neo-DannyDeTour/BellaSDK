@@ -13,10 +13,14 @@ const MAX_SEARCH_DEPTH: int = 32
 const SCAN_ROOT_PATH: String = "res://"
 
 ## Directory names excluded from the project script scan.
+## `asset_integration` is excluded because those suites depend on gitignored local asset packs
+## (e.g. `assets/weapons/` defining `AmmoBox`, `HitscanWeapon`, `Shotgun`), matching
+## `.gutconfig.json`.
 const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
 	"addons",
+	"asset_integration",
 	"build",
 	"demo",
 	"humanizer",
