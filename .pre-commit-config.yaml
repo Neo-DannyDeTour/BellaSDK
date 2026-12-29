@@ -40,6 +40,13 @@ repos:
         exclude: ^addons/(?!molotok/)
         pass_filenames: true
 
+      - id: check-screen-texture-mipmaps
+        name: Check screen-texture mipmap hints
+        entry: python3 tools/scripts/check_screen_texture_mipmaps.py
+        language: system
+        files: \.gdshader$
+        pass_filenames: true
+
       - id: check-autoload-method-guards
         name: Check redundant autoload method guards
         entry: python3 tools/scripts/check_autoload_method_guards.py
@@ -64,11 +71,26 @@ repos:
         exclude: ^(test/|addons/(?!(detour_event_sequencer|molotok|ci_tools|KGB_Agent)/))
         pass_filenames: true
 
+      - id: check-onboarding-docs
+        name: Check onboarding documentation
+        entry: python3 tools/scripts/check_onboarding_docs.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
       - id: check-pinned-github-actions
         name: Check pinned GitHub Actions commit SHAs
         entry: python3 tools/scripts/check_pinned_actions.py
         language: system
         files: ^\.github/(workflows|actions)/.*\.ya?ml$
+        pass_filenames: true
+
+      - id: check-dynamic-autoload-lookups
+        name: Check dynamic autoload root lookups
+        entry: python3 tools/scripts/check_dynamic_autoload_lookups.py
+        language: system
+        files: \.gd$
+        exclude: ^(addons|test)/
         pass_filenames: true
 
       - id: check-typed-signals
@@ -99,6 +121,13 @@ repos:
         language: system
         files: \.gd$
         pass_filenames: true
+
+      - id: check-godot-version-sync
+        name: Check Godot version sync
+        entry: python3 tools/scripts/check_godot_version_sync.py
+        language: system
+        pass_filenames: false
+        always_run: true
 
       - id: no-tracked-ignored-files
         name: Check for tracked ignored files
