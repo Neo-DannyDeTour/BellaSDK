@@ -108,7 +108,7 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.console_toggled, _on_console_toggled)
 	Utilities.safe_connect(Events.noclip_ui_button_pressed, toggle_noclip)
 	Utilities.safe_connect(Events.fullbright_toggled, _on_fullbright_toggled)
-	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
+	if is_instance_valid(SaveManager):
 		Utilities.safe_connect(SaveManager.load_completed, _on_save_load_completed)
 
 	if not is_instance_valid(menu_scene):
@@ -134,7 +134,7 @@ func _exit_tree() -> void:
 			Events.noclip_ui_button_pressed.disconnect(toggle_noclip)
 		if Events.fullbright_toggled.is_connected(_on_fullbright_toggled):
 			Events.fullbright_toggled.disconnect(_on_fullbright_toggled)
-	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
+	if is_instance_valid(SaveManager):
 		if SaveManager.load_completed.is_connected(_on_save_load_completed):
 			SaveManager.load_completed.disconnect(_on_save_load_completed)
 
