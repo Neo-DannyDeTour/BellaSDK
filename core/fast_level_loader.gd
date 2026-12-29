@@ -490,16 +490,7 @@ func _collect_scenes_to_evict(root: Window) -> Array[Node]:
 
 ## Returns the first [WorldPartitionManager] inside [param scene_root], or null if absent.
 func _find_partition_manager(scene_root: Node) -> WorldPartitionManager:
-	if scene_root is WorldPartitionManager:
-		return scene_root as WorldPartitionManager
-	var found: Node = scene_root.find_child("WorldPartitionManager", true, false)
-	if found is WorldPartitionManager:
-		return found as WorldPartitionManager
-	var candidates: Array[Node] = scene_root.find_children("*", "Node3D", true, false)
-	for node: Node in candidates:
-		if node is WorldPartitionManager:
-			return node as WorldPartitionManager
-	return null
+	return WorldPartitionManager.find_in_scene(scene_root)
 
 
 ## Clears transient VFX pools during fast in-place soft reset.

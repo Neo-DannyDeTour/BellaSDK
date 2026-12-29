@@ -74,7 +74,7 @@ func _resolve_manager() -> WorldPartitionManager:
 	var scene_root: Node = get_tree().current_scene if is_instance_valid(get_tree()) else null
 	if not is_instance_valid(scene_root):
 		return null
-	var found: Node = scene_root.find_child("WorldPartitionManager", true, false)
-	if found is WorldPartitionManager:
-		partition_manager = found as WorldPartitionManager
+	var found: WorldPartitionManager = WorldPartitionManager.find_in_scene(scene_root)
+	if is_instance_valid(found):
+		partition_manager = found
 	return partition_manager
