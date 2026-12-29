@@ -1667,3 +1667,18 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "Autosaved","Autosaved","Autoguardado realizado","Автосохранение выполнено"
 "Autosave slots cannot be overwritten manually.","Autosave slots cannot be overwritten manually.","Las ranuras de autoguardado no se pueden sobrescribir manualmente.","Слоты автосохранения нельзя перезаписать вручную."
 "Download Full Assets","Download Full Assets","Descargar recursos completos","Скачать полный пакет ресурсов"
+"NO SIGNAL
+Press %s to Exit","NO SIGNAL
+Press %s to Exit","SIN SEÑAL
+Pulsa %s para salir","НЕТ СИГНАЛА
+Нажмите %s для выхода"
+"CAM %d / %d | %s - Exit","CAM %d / %d | %s - Exit","CÁM %d / %d | %s - Salir","КАМ %d / %d | %s - Выход"
+"%s - Exit Terminal","%s - Exit Terminal","%s - Salir del terminal","%s - Выйти из терминала"
+"Weapon Next","Weapon Next","Siguiente arma","Следующее оружие"
+"Weapon Prev","Weapon Prev","Arma anterior","Пред. оружие"
+"Quicksave","Quicksave","Guardado rápido","Быстрое сохранение"
+"Quickload","Quickload","Carga rápida","Быстрая загрузка"
+"Narrator","Narrator","Narrador","Рассказчик"
+"This is a preview of dialogue text with current settings.","This is a preview of dialogue text with current settings.","Esta es una vista previa del texto de diálogo con la configuración actual.","Это предпросмотр текста диалога с текущими настройками."
+"Can't move!","Can't move!","¡No puedes moverte!","Нельзя двигаться!"
+"Can't sprint","Can't sprint","No puedes correr","Нельзя бежать"
