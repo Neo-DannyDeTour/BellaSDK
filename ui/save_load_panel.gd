@@ -14,11 +14,22 @@ const ACTION_DELETE_CORRUPT: StringName = &"delete_corrupt"
 ## Duration in seconds for the post-save confirmation banner before auto-hiding.
 const SAVE_CONFIRM_AUTO_HIDE_SEC: float = 3.0
 
+## Category filter modes for the Save/Load slot list.
+enum SaveFilter {
+	ALL,
+	MANUAL,
+	QUICK,
+	AUTO,
+}
+
 # --------------------------------------
 # VARIABLES
 # --------------------------------------
 ## Tracks whether the panel is currently in Save mode (true) or Load mode (false).
 var _is_saving: bool = false
+
+## Active category filter applied to the displayed save slot list.
+var _active_filter: SaveFilter = SaveFilter.ALL
 
 ## Guards against duplicate save writes while an asynchronous save operation is active.
 var _save_in_progress: bool = false
@@ -71,6 +82,18 @@ var _delete_corrupt_button: Button = null
 ## Shared inline status banner displaying empty-state guidance and async save feedback.
 @onready var status_banner: MenuStatusBanner = get_node_or_null("%StatusBanner") as MenuStatusBanner
 
+## Category filter toggle button displaying all save slots.
+@onready var filter_all_button: Button = get_node_or_null("%FilterAllButton") as Button
+
+## Category filter toggle button displaying only manual save slots.
+@onready var filter_manual_button: Button = get_node_or_null("%FilterManualButton") as Button
+
+## Category filter toggle button displaying only quicksave slots.
+@onready var filter_quick_button: Button = get_node_or_null("%FilterQuickButton") as Button
+
+## Category filter toggle button displaying only autosave slots.
+@onready var filter_auto_button: Button = get_node_or_null("%FilterAutoButton") as Button
+
 
 ## Initializes node references, modal dialogs, and SaveManager signal bindings.
 func _ready() -> void:
@@ -83,14 +106,31 @@ func _ready() -> void:
 		close_save_menu_button = find_child("CloseSaveMenuButton", true, false) as Button
 	if not is_instance_valid(status_banner):
 		status_banner = find_child("StatusBanner", true, false) as MenuStatusBanner
+	if not is_instance_valid(filter_all_button):
+		filter_all_button = find_child("FilterAllButton", true, false) as Button
+	if not is_instance_valid(filter_manual_button):
+		filter_manual_button = find_child("FilterManualButton", true, false) as Button
+	if not is_instance_valid(filter_quick_button):
+		filter_quick_button = find_child("FilterQuickButton", true, false) as Button
+	if not is_instance_valid(filter_auto_button):
+		filter_auto_button = find_child("FilterAutoButton", true, false) as Button
 
 	if is_instance_valid(create_new_save_button):
 		create_new_save_button.pressed.connect(_on_create_new_save_pressed)
+	if is_instance_valid(filter_all_button):
+		filter_all_button.pressed.connect(set_filter.bind(SaveFilter.ALL))
+	if is_instance_valid(filter_manual_button):
+		filter_manual_button.pressed.connect(set_filter.bind(SaveFilter.MANUAL))
+	if is_instance_valid(filter_quick_button):
+		filter_quick_button.pressed.connect(set_filter.bind(SaveFilter.QUICK))
+	if is_instance_valid(filter_auto_button):
+		filter_auto_button.pressed.connect(set_filter.bind(SaveFilter.AUTO))
 
 	_setup_dialogs()
 	_connect_save_manager_signals()
 	visibility_changed.connect(_on_visibility_changed)
 	_update_mode_ui()
+	_update_filter_buttons()
 
 
 ## Disconnects SaveManager signals when leaving the scene tree to prevent leaks.
@@ -102,6 +142,7 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_update_mode_ui()
+		_update_filter_buttons()
 		SettingsControlHelpers.refresh_localized_modals(
 			[_overwrite_dialog, _delete_dialog, _error_dialog]
 		)
@@ -126,6 +167,66 @@ func set_mode(is_saving: bool) -> void:
 ## Returns whether the panel is currently in Save mode.
 func is_saving_mode() -> bool:
 	return _is_saving
+
+
+## Sets the active save category filter and refreshes the displayed slot list.
+func set_filter(filter: SaveFilter) -> void:
+	_active_filter = filter
+	_update_filter_buttons()
+	if is_node_ready():
+		_refresh_save_list()
+
+
+## Returns the currently active [enum SaveFilter].
+func get_active_filter() -> SaveFilter:
+	return _active_filter
+
+
+## Updates filter toggle button pressed states and localized labels.
+func _update_filter_buttons() -> void:
+	if is_instance_valid(filter_all_button):
+		filter_all_button.set_pressed_no_signal(_active_filter == SaveFilter.ALL)
+		filter_all_button.text = tr("All")
+		filter_all_button.tooltip_text = tr("All")
+	if is_instance_valid(filter_manual_button):
+		filter_manual_button.set_pressed_no_signal(_active_filter == SaveFilter.MANUAL)
+		filter_manual_button.text = tr("Manual")
+		filter_manual_button.tooltip_text = tr("Manual")
+	if is_instance_valid(filter_quick_button):
+		filter_quick_button.set_pressed_no_signal(_active_filter == SaveFilter.QUICK)
+		filter_quick_button.text = tr("Quick")
+		filter_quick_button.tooltip_text = tr("Quick")
+	if is_instance_valid(filter_auto_button):
+		filter_auto_button.set_pressed_no_signal(_active_filter == SaveFilter.AUTO)
+		filter_auto_button.text = tr("Auto")
+		filter_auto_button.tooltip_text = tr("Auto")
+
+
+## Returns true when [param save_data] matches the active category filter.
+func _matches_active_filter(save_data: Dictionary) -> bool:
+	match _active_filter:
+		SaveFilter.MANUAL:
+			return (
+				not SaveManager.is_autosave_entry(save_data)
+				and not SaveManager.is_quicksave_entry(save_data)
+			)
+		SaveFilter.QUICK:
+			return SaveManager.is_quicksave_entry(save_data)
+		SaveFilter.AUTO:
+			return SaveManager.is_autosave_entry(save_data)
+		_:
+			return true
+
+
+## Returns saves from [SaveManager] filtered by [_active_filter].
+func _get_filtered_saves() -> Array[Dictionary]:
+	var filtered: Array[Dictionary] = []
+	if not is_instance_valid(SaveManager):
+		return filtered
+	for save_data: Dictionary in SaveManager.get_all_saves():
+		if _matches_active_filter(save_data):
+			filtered.append(save_data)
+	return filtered
 
 
 ## Closes the topmost active confirmation or error dialog, returning true if one was open.
@@ -257,14 +358,22 @@ func _update_empty_state_banner() -> void:
 	if _save_in_progress:
 		return
 	if _get_dynamic_save_slots().is_empty():
-		if _is_saving:
-			status_banner.show_empty(
-				"No saves yet. Use '+ CREATE NEW SAVE' to create your first save."
-			)
-		else:
-			status_banner.show_empty(
-				"No saved games found. Save your progress during gameplay first."
-			)
+		match _active_filter:
+			SaveFilter.MANUAL:
+				status_banner.show_empty("No manual saves found.")
+			SaveFilter.QUICK:
+				status_banner.show_empty("No quicksaves found.")
+			SaveFilter.AUTO:
+				status_banner.show_empty("No autosaves found.")
+			_:
+				if _is_saving:
+					status_banner.show_empty(
+						"No saves yet. Use '+ CREATE NEW SAVE' to create your first save."
+					)
+				else:
+					status_banner.show_empty(
+						"No saved games found. Save your progress during gameplay first."
+					)
 	else:
 		status_banner.clear_status()
 
@@ -306,7 +415,7 @@ func _refresh_save_list() -> void:
 		_has_populated_slots = true
 		return
 
-	var saves: Array[Dictionary] = SaveManager.get_all_saves()
+	var saves: Array[Dictionary] = _get_filtered_saves()
 	var active_ids: Dictionary = {}
 	for save_data: Dictionary in saves:
 		var save_id: String = str(save_data.get("id", ""))
@@ -363,7 +472,7 @@ func _reorder_existing_slots() -> void:
 	if not is_instance_valid(SaveManager):
 		return
 
-	var saves: Array[Dictionary] = SaveManager.get_all_saves()
+	var saves: Array[Dictionary] = _get_filtered_saves()
 	var target_idx: int = 0
 	for save_data: Dictionary in saves:
 		var save_id: String = str(save_data.get("id", ""))

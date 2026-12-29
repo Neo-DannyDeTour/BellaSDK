@@ -123,7 +123,9 @@ func test_save_manager_delete_save_removes_triplet() -> void:
 ## Verifies SaveManager.quicksave reuses one dedicated slot without creating duplicates.
 func test_save_manager_quicksave_and_quickload_single_slot() -> void:
 	_created_save_ids.append(SaveManager.QUICKSAVE_ID)
+	_created_save_ids.append(SaveManager.QUICKSAVE_BACKUP_ID)
 	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_BACKUP_ID)
 	assert_false(SaveManager.has_quicksave(), "Quicksave should not exist after cleanup.")
 
 	var failed_events: Array[Array] = []
@@ -329,7 +331,9 @@ func test_quicksave_quickload_default_actions_and_controls_panel() -> void:
 ## Verifies SystemMenuController handles F6/F9 during gameplay and ignores them when paused/menu.
 func test_system_menu_controller_quicksave_quickload_hotkeys() -> void:
 	_created_save_ids.append(SaveManager.QUICKSAVE_ID)
+	_created_save_ids.append(SaveManager.QUICKSAVE_BACKUP_ID)
 	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_BACKUP_ID)
 	GlobalSettings.ensure_default_actions()
 
 	var stub_menu_root: CanvasLayer = CanvasLayer.new()
@@ -770,7 +774,9 @@ func test_save_load_panel_corrupt_load_stays_open_and_shows_error() -> void:
 ## Verifies SaveManager.create_save and quicksave abort while player is dead without overwriting.
 func test_dead_player_blocks_create_save_and_console_quicksave() -> void:
 	_created_save_ids.append(SaveManager.QUICKSAVE_ID)
+	_created_save_ids.append(SaveManager.QUICKSAVE_BACKUP_ID)
 	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_BACKUP_ID)
 
 	var rig: Dictionary = _create_player_with_pause_menu()
 	var player: Player = rig["player"] as Player
@@ -960,4 +966,286 @@ func test_benchmark_thirty_slots_open_tab_switch_and_favorite_toggle() -> void:
 		fav_toggle_usec,
 		50000,
 		"Favorite toggle across 30 slots must avoid main-thread stalls (< 50 ms)."
+	)
+
+
+## Mock saveable node storing an integer value to verify quicksave rotation and quickload.
+class MockSaveableValue:
+	extends Node
+
+	## Arbitrary value serialized in get_save_data / restored in load_save_data.
+	var stored_value: int = 0
+
+	## Returns serialized state dictionary.
+	func get_save_data() -> Dictionary:
+		return {"stored_value": stored_value}
+
+	## Restores state dictionary.
+	func load_save_data(data: Dictionary) -> void:
+		stored_value = int(data.get("stored_value", 0))
+
+
+## Verifies consecutive quicksaves rotate to quicksave_01 and quickload loads the latest slot.
+func test_quicksave_rotates_triplet_to_backup_and_quickload_loads_latest() -> void:
+	_created_save_ids.append(SaveManager.QUICKSAVE_ID)
+	_created_save_ids.append(SaveManager.QUICKSAVE_BACKUP_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_BACKUP_ID)
+
+	assert_true(
+		SaveManager.is_quicksave_id(SaveManager.QUICKSAVE_ID),
+		"Primary quicksave ID must be recognized."
+	)
+	assert_true(
+		SaveManager.is_quicksave_id(SaveManager.QUICKSAVE_BACKUP_ID),
+		"Backup quicksave ID must be recognized."
+	)
+	assert_false(SaveManager.is_quicksave_id("manual_99"), "Manual ID must not match quicksave.")
+
+	var saveable: MockSaveableValue = MockSaveableValue.new()
+	saveable.name = "MockQuicksaveNode"
+	saveable.add_to_group("saveable")
+	add_child_autofree(saveable)
+
+	var primary_base: String = SaveManager.SAVES_DIR + "save_" + SaveManager.QUICKSAVE_ID
+	var backup_base: String = SaveManager.SAVES_DIR + "save_" + SaveManager.QUICKSAVE_BACKUP_ID
+
+	# First quicksave with synthetic thumbnail.
+	saveable.stored_value = 100
+	SaveManager.quicksave(false)
+	await SaveManager.save_completed
+
+	var thumb_img: Image = Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	thumb_img.fill(Color.CRIMSON)
+	thumb_img.save_webp(primary_base + ".webp")
+
+	var first_dat_hash: String = SaveManager.compute_file_sha256(primary_base + ".dat")
+	var first_webp_hash: String = SaveManager.compute_file_sha256(primary_base + ".webp")
+	assert_false(
+		FileAccess.file_exists(backup_base + ".dat"),
+		"First quicksave must not create a backup slot yet."
+	)
+
+	# Second quicksave (using default capture_thumbnail = true to verify headless guard).
+	saveable.stored_value = 250
+	SaveManager.quicksave()
+	await SaveManager.save_completed
+
+	assert_true(FileAccess.file_exists(primary_base + ".dat"), "Primary quicksave .dat must exist.")
+	assert_true(
+		FileAccess.file_exists(primary_base + ".meta"), "Primary quicksave .meta must exist."
+	)
+	assert_true(FileAccess.file_exists(backup_base + ".dat"), "Backup quicksave .dat must exist.")
+	assert_true(FileAccess.file_exists(backup_base + ".meta"), "Backup quicksave .meta must exist.")
+	assert_true(FileAccess.file_exists(backup_base + ".webp"), "Backup quicksave .webp must exist.")
+	assert_eq(
+		SaveManager.compute_file_sha256(backup_base + ".dat"),
+		first_dat_hash,
+		"Backup .dat must match the first quicksave payload."
+	)
+	assert_eq(
+		SaveManager.compute_file_sha256(backup_base + ".webp"),
+		first_webp_hash,
+		"Backup .webp must match the first quicksave thumbnail."
+	)
+
+	var primary_entry: Dictionary = {}
+	var backup_entry: Dictionary = {}
+	for entry: Dictionary in SaveManager.get_all_saves():
+		var eid: String = str(entry.get("id", ""))
+		if eid == SaveManager.QUICKSAVE_ID:
+			primary_entry = entry
+		elif eid == SaveManager.QUICKSAVE_BACKUP_ID:
+			backup_entry = entry
+
+	assert_false(primary_entry.is_empty(), "Primary quicksave metadata must be discoverable.")
+	assert_false(backup_entry.is_empty(), "Backup quicksave metadata must be discoverable.")
+	assert_true(
+		bool(primary_entry.get("is_quicksave", false)),
+		"Primary quicksave metadata must record is_quicksave = true."
+	)
+	assert_true(
+		bool(backup_entry.get("is_quicksave", false)),
+		"Backup quicksave metadata must record is_quicksave = true."
+	)
+	assert_eq(
+		str(backup_entry.get("name", "")),
+		"Quicksave (Backup)",
+		"Backup quicksave display name must be updated to 'Quicksave (Backup)'."
+	)
+	assert_eq(
+		str(backup_entry.get("checksum", "")),
+		first_dat_hash,
+		"Backup metadata checksum must remain valid for rotated .dat."
+	)
+
+	# Quickload (F9) must load the latest primary quicksave (250), not backup (100).
+	saveable.stored_value = 999
+	assert_true(SaveManager.quickload(), "quickload() must start when primary quicksave exists.")
+	await SaveManager.load_completed
+	assert_eq(
+		saveable.stored_value, 250, "quickload() must restore the latest primary quicksave state."
+	)
+
+	# Third quicksave where primary has no .webp must rotate cleanly and drop stale backup .webp.
+	saveable.stored_value = 400
+	SaveManager.quicksave(false)
+	await SaveManager.save_completed
+	assert_true(
+		FileAccess.file_exists(backup_base + ".dat"),
+		"Rotation without primary .webp must still rotate .dat."
+	)
+	assert_false(
+		FileAccess.file_exists(backup_base + ".webp"),
+		"Rotation without primary .webp must remove stale backup .webp."
+	)
+
+
+## Verifies dead-player quicksave never rotates an existing living quicksave into quicksave_01.
+func test_dead_player_quicksave_does_not_rotate_backup() -> void:
+	_created_save_ids.append(SaveManager.QUICKSAVE_ID)
+	_created_save_ids.append(SaveManager.QUICKSAVE_BACKUP_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_BACKUP_ID)
+
+	var rig: Dictionary = _create_player_with_pause_menu()
+	var player: Player = rig["player"] as Player
+
+	SaveManager.quicksave(false)
+	await SaveManager.save_completed
+
+	var primary_base: String = SaveManager.SAVES_DIR + "save_" + SaveManager.QUICKSAVE_ID
+	var backup_base: String = SaveManager.SAVES_DIR + "save_" + SaveManager.QUICKSAVE_BACKUP_ID
+	var original_hash: String = SaveManager.compute_file_sha256(primary_base + ".dat")
+	assert_false(FileAccess.file_exists(backup_base + ".dat"), "Backup must not exist yet.")
+
+	player.health_component.take_damage(100)
+	assert_true(player.is_dead, "Player must be dead.")
+
+	var fail_reasons: Array[String] = []
+	var on_fail: Callable = func(reason: String) -> void: fail_reasons.append(reason)
+	SaveManager.save_failed.connect(on_fail)
+
+	SaveManager.quicksave()
+	assert_push_warning("Cannot save while the player is dead", "Dead quicksave must warn.")
+	assert_eq(fail_reasons.size(), 1, "Dead quicksave must emit save_failed.")
+	assert_eq(
+		SaveManager.compute_file_sha256(primary_base + ".dat"),
+		original_hash,
+		"Primary quicksave must remain untouched when dead."
+	)
+	assert_false(
+		FileAccess.file_exists(backup_base + ".dat"),
+		"Dead quicksave must not rotate existing quicksave to backup."
+	)
+	assert_false(
+		FileAccess.file_exists(backup_base + ".meta"),
+		"Dead quicksave must not create backup metadata."
+	)
+
+	SaveManager.save_failed.disconnect(on_fail)
+
+
+## Verifies SaveLoadPanel category filter buttons filter slots and show empty-category banners.
+func test_save_load_panel_category_filters_and_empty_banner() -> void:
+	var manual_id: String = "filter_manual_" + str(Time.get_ticks_usec())
+	var auto_id: String = SaveManager.AUTOSAVE_PREFIX + str(Time.get_ticks_usec() + 1)
+	_created_save_ids.append(SaveManager.QUICKSAVE_ID)
+	_created_save_ids.append(SaveManager.QUICKSAVE_BACKUP_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_BACKUP_ID)
+
+	_create_dummy_triplet(manual_id, "Manual Slot", false, "2026-12-22T09:00:00", false)
+	_create_dummy_triplet(
+		SaveManager.QUICKSAVE_ID, "Quicksave", false, "2026-12-22T09:02:00", false
+	)
+	_create_dummy_triplet(
+		SaveManager.QUICKSAVE_BACKUP_ID, "Quicksave (Backup)", false, "2026-12-22T09:01:00", false
+	)
+	_create_dummy_triplet(auto_id, "Autosave", false, "2026-12-22T09:03:00", false)
+
+	var panel: Panel = SAVE_LOAD_PANEL_SCENE.instantiate() as Panel
+	panel.visible = false
+	add_child_autofree(panel)
+	panel.call(&"set_mode", false)
+	panel.visible = true
+
+	var list_container: VBoxContainer = panel.get_node("%SaveListContainer") as VBoxContainer
+	var status_banner: MenuStatusBanner = panel.get_node("%StatusBanner") as MenuStatusBanner
+	var filter_all_btn: Button = panel.get_node("%FilterAllButton") as Button
+	var filter_manual_btn: Button = panel.get_node("%FilterManualButton") as Button
+	var filter_quick_btn: Button = panel.get_node("%FilterQuickButton") as Button
+	var filter_auto_btn: Button = panel.get_node("%FilterAutoButton") as Button
+
+	assert_true(filter_all_btn.button_pressed, "All filter must be active by default.")
+	assert_false(status_banner.visible, "Status banner must stay hidden when saves are visible.")
+
+	var collect_ids: Callable = func() -> Array[String]:
+		var ids: Array[String] = []
+		for child: Node in list_container.get_children():
+			var slot: SaveSlot = child as SaveSlot
+			if is_instance_valid(slot):
+				ids.append(slot.get_save_id())
+		return ids
+
+	var all_ids: Array[String] = collect_ids.call()
+	assert_true(all_ids.has(manual_id), "All filter must include manual saves.")
+	assert_true(all_ids.has(SaveManager.QUICKSAVE_ID), "All filter must include primary quicksave.")
+	assert_true(
+		all_ids.has(SaveManager.QUICKSAVE_BACKUP_ID), "All filter must include backup quicksave."
+	)
+	assert_true(all_ids.has(auto_id), "All filter must include autosaves.")
+
+	# Manual filter
+	filter_manual_btn.pressed.emit()
+	assert_true(filter_manual_btn.button_pressed, "Manual filter button must be pressed.")
+	assert_false(filter_all_btn.button_pressed, "All filter button must unpress.")
+	var manual_ids: Array[String] = collect_ids.call()
+	assert_true(manual_ids.has(manual_id), "Manual filter must include manual save.")
+	assert_false(
+		manual_ids.has(SaveManager.QUICKSAVE_ID), "Manual filter must exclude primary quicksave."
+	)
+	assert_false(
+		manual_ids.has(SaveManager.QUICKSAVE_BACKUP_ID),
+		"Manual filter must exclude backup quicksave."
+	)
+	assert_false(manual_ids.has(auto_id), "Manual filter must exclude autosave.")
+
+	# Quick filter
+	filter_quick_btn.pressed.emit()
+	var quick_ids: Array[String] = collect_ids.call()
+	assert_eq(quick_ids.size(), 2, "Quick filter must show only primary and backup quicksaves.")
+	assert_true(quick_ids.has(SaveManager.QUICKSAVE_ID), "Quick filter must include quicksave.")
+	assert_true(
+		quick_ids.has(SaveManager.QUICKSAVE_BACKUP_ID),
+		"Quick filter must include quicksave_01 backup."
+	)
+
+	# Auto filter
+	filter_auto_btn.pressed.emit()
+	var auto_ids: Array[String] = collect_ids.call()
+	assert_true(auto_ids.has(auto_id), "Auto filter must include autosave.")
+	assert_false(auto_ids.has(manual_id), "Auto filter must exclude manual saves.")
+	assert_false(auto_ids.has(SaveManager.QUICKSAVE_ID), "Auto filter must exclude quicksaves.")
+
+	# Empty category state when all quicksaves are removed
+	SaveManager.delete_save(SaveManager.QUICKSAVE_ID)
+	SaveManager.delete_save(SaveManager.QUICKSAVE_BACKUP_ID)
+	filter_quick_btn.pressed.emit()
+	assert_eq(
+		list_container.get_child_count(),
+		0,
+		"Quick filter must show zero slots when no quicksaves exist."
+	)
+	assert_true(status_banner.visible, "Empty category filter must display status_banner.")
+	assert_eq(
+		status_banner.get_message_key(),
+		"No quicksaves found.",
+		"Empty Quick filter must show the quicksave empty-state message."
+	)
+
+	# Switching back to All clears the empty banner
+	filter_all_btn.pressed.emit()
+	assert_false(
+		status_banner.visible, "Switching back to a populated filter must clear status_banner."
 	)

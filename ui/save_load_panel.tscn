@@ -62,6 +62,51 @@ text = "+ CREATE NEW SAVE"
 text_overrun_behavior = 3
 clip_text = true
 
+[node name="FilterBar" type="HBoxContainer" parent="MarginContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FilterAllButton" type="Button" parent="MarginContainer/VBoxContainer/FilterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "All"
+toggle_mode = true
+button_pressed = true
+text = "All"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="FilterManualButton" type="Button" parent="MarginContainer/VBoxContainer/FilterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Manual"
+toggle_mode = true
+text = "Manual"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="FilterQuickButton" type="Button" parent="MarginContainer/VBoxContainer/FilterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Quick"
+toggle_mode = true
+text = "Quick"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="FilterAutoButton" type="Button" parent="MarginContainer/VBoxContainer/FilterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Auto"
+toggle_mode = true
+text = "Auto"
+text_overrun_behavior = 3
+clip_text = true
+
 [node name="StatusBanner" type="PanelContainer" parent="MarginContainer/VBoxContainer"]
 unique_name_in_owner = true
 visible = false
