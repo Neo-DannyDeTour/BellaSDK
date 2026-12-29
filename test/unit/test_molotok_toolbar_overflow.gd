@@ -55,6 +55,12 @@ func test_dock_toolbar_grouped_and_more_overflow() -> void:
 			"Secondary utility control should live inside the More overflow popup."
 		)
 
+	var toolbar_buttons: Array[Button] = _collect_buttons(dock._toolbar)
+	for btn: Button in toolbar_buttons:
+		assert_ne(
+			btn.text, "Shortcuts", "Primary toolbar must not contain a duplicate Shortcuts button."
+		)
+
 	dock._more_btn.pressed.emit()
 	assert_true(dock._more_popup.visible, "Clicking More should open the overflow popup.")
 	dock._reset_ortho_btn.pressed.emit()
@@ -163,3 +169,13 @@ func test_floor_drop_align_normal_and_undo() -> void:
 		aligned_node.global_transform.is_equal_approx(dropped_xform),
 		"Redo must reapply both dropped height and surface-normal tilt."
 	)
+
+
+## Recursively collects all Button descendants under [param root].
+func _collect_buttons(root: Node) -> Array[Button]:
+	var buttons: Array[Button] = []
+	for child: Node in root.get_children():
+		if child is Button:
+			buttons.append(child as Button)
+		buttons.append_array(_collect_buttons(child))
+	return buttons

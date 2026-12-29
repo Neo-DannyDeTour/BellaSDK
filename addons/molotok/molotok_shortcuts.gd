@@ -132,6 +132,8 @@ func get_binding(action: StringName) -> Dictionary:
 func set_binding(action: StringName, keycode: int, ctrl: bool, shift: bool, alt: bool) -> void:
 	if not _bindings.has(action):
 		return
+	if keycode == int(KEY_ESCAPE):
+		return
 	var existing: Dictionary = _bindings[action]
 	var label: String = MolotokGeometryUtils.get_str(existing, "label", String(action))
 	_bindings[action] = {
@@ -141,6 +143,37 @@ func set_binding(action: StringName, keycode: int, ctrl: bool, shift: bool, alt:
 		"shift": shift,
 		"alt": alt,
 	}
+
+
+## Returns the human-readable label for [param action], falling back to its identifier.
+func get_action_label(action: StringName) -> String:
+	if not _bindings.has(action):
+		return String(action)
+	return MolotokGeometryUtils.get_str(_bindings[action], "label", String(action))
+
+
+## Returns the first other action bound to [param keycode] and modifiers, or &"" if none.
+func find_conflict(
+	action: StringName,
+	keycode: int,
+	ctrl: bool,
+	shift: bool,
+	alt: bool,
+) -> StringName:
+	if keycode == int(KEY_NONE):
+		return &""
+	for other: StringName in ACTION_ORDER:
+		if other == action or not _bindings.has(other):
+			continue
+		var binding: Dictionary = _bindings[other]
+		if (
+			MolotokGeometryUtils.get_int(binding, "keycode", int(KEY_NONE)) == keycode
+			and MolotokGeometryUtils.get_bool(binding, "ctrl", false) == ctrl
+			and MolotokGeometryUtils.get_bool(binding, "shift", false) == shift
+			and MolotokGeometryUtils.get_bool(binding, "alt", false) == alt
+		):
+			return other
+	return &""
 
 
 ## Restores all shortcut bindings to their built-in Molotok defaults.
@@ -322,7 +355,7 @@ func reset_defaults() -> void:
 			"keycode": int(KEY_G),
 			"ctrl": false,
 			"shift": false,
-			"alt": false,
+			"alt": true,
 		},
 		&"invert_selection":
 		{
@@ -590,7 +623,7 @@ func load_from_config(path: String = DEFAULT_CONFIG_PATH) -> Error:
 func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	var dialog: AcceptDialog = AcceptDialog.new()
 	dialog.title = "Molotok Shortcuts"
-	dialog.min_size = Vector2i(500, 380)
+	dialog.min_size = Vector2i(560, 380)
 	dialog.add_button("Reset Defaults", false, &"reset_defaults")
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
@@ -599,7 +632,7 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	dialog.add_child(root_vbox)
 
 	var hint_label: Label = Label.new()
-	hint_label.text = "Click Rebind, then press a new key combination."
+	hint_label.text = ShortcutDialogController.DEFAULT_HINT_TEXT
 	root_vbox.add_child(hint_label)
 
 	var scope_label: Label = Label.new()
@@ -614,7 +647,7 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 	root_vbox.add_child(scroll)
 
 	var grid: GridContainer = GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid)
 
@@ -639,7 +672,13 @@ func build_shortcuts_dialog(on_changed: Callable) -> AcceptDialog:
 		rebind_btn.pressed.connect(controller.begin_rebind.bind(action))
 		grid.add_child(rebind_btn)
 
-		controller.register_row(action, key_lbl, rebind_btn)
+		var clear_btn: Button = Button.new()
+		clear_btn.text = "Clear"
+		clear_btn.tooltip_text = "Unbind shortcut"
+		clear_btn.pressed.connect(controller.clear_binding.bind(action))
+		grid.add_child(clear_btn)
+
+		controller.register_row(action, key_lbl, rebind_btn, clear_btn)
 
 	var nav_hint: Label = Label.new()
 	nav_hint.text = ("Viewport Controls: RMB Drag (Ortho) = 1:1 Pan | Esc / Short RMB = Cancel Tool")
@@ -686,6 +725,10 @@ class ShortcutDialogController:
 	extends Node
 	## Child controller handling key capture, UI refresh, and Reset Defaults inside the dialog.
 
+	const DEFAULT_HINT_TEXT: String = (
+		"Click Rebind, then press a new key combination. " + "Press Esc to cancel."
+	)
+
 	var _shortcuts: MolotokShortcuts = null
 	var _dialog: AcceptDialog = null
 	var _hint_label: Label = null
@@ -694,6 +737,8 @@ class ShortcutDialogController:
 	var _capturing_action: StringName = &""
 	var _key_labels: Dictionary[StringName, Label] = {}
 	var _rebind_buttons: Dictionary[StringName, Button] = {}
+	var _clear_buttons: Dictionary[StringName, Button] = {}
+	var _reset_confirm_dialog: ConfirmationDialog = null
 
 	## Initializes references and connects AcceptDialog signals.
 	func setup(
@@ -711,20 +756,37 @@ class ShortcutDialogController:
 		_dialog.window_input.connect(_on_window_input)
 		_dialog.custom_action.connect(_on_custom_action)
 
-	## Registers the key display label and Rebind button for [param action].
-	func register_row(action: StringName, key_lbl: Label, rebind_btn: Button) -> void:
+	## Registers the key display label, Rebind button, and optional Clear button for [param action].
+	func register_row(
+		action: StringName,
+		key_lbl: Label,
+		rebind_btn: Button,
+		clear_btn: Button = null,
+	) -> void:
 		_key_labels[action] = key_lbl
 		_rebind_buttons[action] = rebind_btn
+		if is_instance_valid(clear_btn):
+			_clear_buttons[action] = clear_btn
 
 	## Enters key-capture mode for [param action].
 	func begin_rebind(action: StringName) -> void:
 		_capturing_action = action
 		_refresh_rows()
 		if is_instance_valid(_hint_label) and is_instance_valid(_shortcuts):
-			var binding: Dictionary = _shortcuts.get_binding(action)
-			var raw_lbl: Variant = binding.get("label", String(action))
-			var action_name: String = raw_lbl if raw_lbl is String else String(action)
-			_hint_label.text = "Press new key combination for: %s" % action_name
+			var action_name: String = _shortcuts.get_action_label(action)
+			_hint_label.text = ("Press new key combination for: %s (Esc to cancel)" % action_name)
+
+	## Unbinds [param action] by setting its keycode to KEY_NONE.
+	func clear_binding(action: StringName) -> void:
+		if not is_instance_valid(_shortcuts):
+			return
+		_capturing_action = &""
+		_shortcuts.set_binding(action, int(KEY_NONE), false, false, false)
+		if is_instance_valid(_hint_label):
+			_hint_label.text = DEFAULT_HINT_TEXT
+		_refresh_rows()
+		if _on_changed.is_valid():
+			_on_changed.call()
 
 	## Refreshes all shortcut labels and Rebind button captions.
 	func _refresh_rows() -> void:
@@ -756,6 +818,14 @@ class ShortcutDialogController:
 		if not key_event.pressed or key_event.echo:
 			return
 		var kc: int = int(key_event.keycode)
+		if kc == int(KEY_ESCAPE):
+			_capturing_action = &""
+			if is_instance_valid(_hint_label):
+				_hint_label.text = DEFAULT_HINT_TEXT
+			_refresh_rows()
+			if is_instance_valid(_dialog):
+				_dialog.set_input_as_handled()
+			return
 		if (
 			kc == int(KEY_SHIFT)
 			or kc == int(KEY_CTRL)
@@ -763,6 +833,27 @@ class ShortcutDialogController:
 			or kc == int(KEY_META)
 			or kc == int(KEY_NONE)
 		):
+			return
+
+		var conflict_action: StringName = (
+			_shortcuts
+			. find_conflict(
+				_capturing_action,
+				kc,
+				key_event.ctrl_pressed,
+				key_event.shift_pressed,
+				key_event.alt_pressed,
+			)
+		)
+		if conflict_action != &"":
+			if is_instance_valid(_hint_label):
+				var conflict_label: String = _shortcuts.get_action_label(conflict_action)
+				_hint_label.text = (
+					"Shortcut already used by '%s'. Press another key or Esc to cancel."
+					% conflict_label
+				)
+			if is_instance_valid(_dialog):
+				_dialog.set_input_as_handled()
 			return
 
 		(
@@ -777,21 +868,42 @@ class ShortcutDialogController:
 		)
 		_capturing_action = &""
 		if is_instance_valid(_hint_label):
-			_hint_label.text = "Click Rebind, then press a new key combination."
+			_hint_label.text = DEFAULT_HINT_TEXT
 		_refresh_rows()
 		if _on_changed.is_valid():
 			_on_changed.call()
 		if is_instance_valid(_dialog):
 			_dialog.set_input_as_handled()
 
-	## Handles custom AcceptDialog actions such as resetting all bindings to defaults.
+	## Handles custom AcceptDialog actions such as confirming Reset Defaults.
 	func _on_custom_action(action_name: StringName) -> void:
 		if action_name != &"reset_defaults" or not is_instance_valid(_shortcuts):
+			return
+		if _capturing_action != &"":
+			_capturing_action = &""
+			if is_instance_valid(_hint_label):
+				_hint_label.text = DEFAULT_HINT_TEXT
+			_refresh_rows()
+		if not is_instance_valid(_reset_confirm_dialog):
+			_reset_confirm_dialog = ConfirmationDialog.new()
+			_reset_confirm_dialog.name = &"ResetConfirmDialog"
+			_reset_confirm_dialog.title = "Reset Shortcuts"
+			_reset_confirm_dialog.dialog_text = ("Reset all Molotok shortcuts to their default bindings?")
+			_reset_confirm_dialog.ok_button_text = "Reset"
+			_reset_confirm_dialog.confirmed.connect(_on_reset_confirmed)
+			if is_instance_valid(_dialog):
+				_dialog.add_child(_reset_confirm_dialog)
+		if _reset_confirm_dialog.is_inside_tree():
+			_reset_confirm_dialog.popup_centered()
+
+	## Resets all shortcut bindings to defaults after confirmation.
+	func _on_reset_confirmed() -> void:
+		if not is_instance_valid(_shortcuts):
 			return
 		_capturing_action = &""
 		_shortcuts.reset_defaults()
 		if is_instance_valid(_hint_label):
-			_hint_label.text = "Click Rebind, then press a new key combination."
+			_hint_label.text = DEFAULT_HINT_TEXT
 		_refresh_rows()
 		if _on_changed.is_valid():
 			_on_changed.call()
