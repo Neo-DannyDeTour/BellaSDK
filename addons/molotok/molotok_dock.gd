@@ -256,6 +256,11 @@ var _save_replace_check: CheckBox = null
 var _overwrite_dialog: ConfirmationDialog = null
 var _pending_overwrite_name: String = ""
 var _asset_list: MolotokAssetList = null
+var _empty_state_container: CenterContainer = null
+var _empty_state_label: Label = null
+var _empty_state_hint_label: Label = null
+var _empty_state_clear_btn: Button = null
+var _empty_state_show_unavailable_btn: Button = null
 var _asset_context_menu: PopupMenu = null
 var _context_menu_asset_path: String = ""
 
@@ -1377,6 +1382,48 @@ func _build_asset_list() -> void:
 		v_scroll.value_changed.connect(_on_asset_list_scrolled)
 	add_child(_asset_list)
 
+	_empty_state_container = CenterContainer.new()
+	_empty_state_container.visible = false
+	_empty_state_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_empty_state_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_empty_state_container.custom_minimum_size = Vector2(0.0, 140.0)
+
+	var empty_box: VBoxContainer = VBoxContainer.new()
+	empty_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	empty_box.add_theme_constant_override(&"separation", 8)
+	_empty_state_container.add_child(empty_box)
+
+	_empty_state_label = Label.new()
+	_empty_state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty_box.add_child(_empty_state_label)
+
+	_empty_state_hint_label = Label.new()
+	_empty_state_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_state_hint_label.modulate = WORK_PLANE_WORLD_MODULATE
+	_empty_state_hint_label.visible = false
+	empty_box.add_child(_empty_state_hint_label)
+
+	var empty_actions: HBoxContainer = HBoxContainer.new()
+	empty_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	empty_actions.add_theme_constant_override(&"separation", 8)
+	empty_box.add_child(empty_actions)
+
+	_empty_state_clear_btn = Button.new()
+	_empty_state_clear_btn.text = "Clear Filters"
+	_empty_state_clear_btn.tooltip_text = "Reset root, type, category, and search filters"
+	_empty_state_clear_btn.pressed.connect(_on_clear_filters_pressed)
+	empty_actions.add_child(_empty_state_clear_btn)
+
+	_empty_state_show_unavailable_btn = Button.new()
+	_empty_state_show_unavailable_btn.text = "Show Unavailable"
+	_empty_state_show_unavailable_btn.tooltip_text = (
+		"Show assets with missing dependencies, " + "unpulled Git LFS pointers, or active stubs"
+	)
+	_empty_state_show_unavailable_btn.pressed.connect(_on_empty_state_show_unavailable_pressed)
+	empty_actions.add_child(_empty_state_show_unavailable_btn)
+
+	add_child(_empty_state_container)
+
 	_asset_context_menu = PopupMenu.new()
 	_asset_context_menu.add_item("Replace Selected", _CONTEXT_MENU_REPLACE_SELECTED_ID)
 	_asset_context_menu.id_pressed.connect(_on_asset_context_menu_id_pressed)
@@ -1514,7 +1561,81 @@ func _populate_asset_list() -> void:
 				"%d shown (%d available, %d hidden)"
 				% [filtered.size(), available_count, hidden_count]
 			)
+	_update_empty_state(
+		filtered.size(),
+		selected_cat,
+		selected_type,
+		query,
+		show_unavailable,
+		unavailable_count,
+	)
 	_queue_visible_thumbnails()
+
+
+## Updates inline empty-state visibility, explanatory copy, setup hint, and recovery buttons.
+func _update_empty_state(
+	filtered_count: int,
+	selected_cat: String,
+	selected_type: String,
+	query: String,
+	show_unavailable: bool,
+	unavailable_count: int,
+) -> void:
+	if not is_instance_valid(_empty_state_container):
+		return
+	if filtered_count > 0:
+		_empty_state_container.visible = false
+		if is_instance_valid(_asset_list):
+			_asset_list.visible = true
+		return
+
+	if is_instance_valid(_asset_list):
+		_asset_list.visible = false
+	_empty_state_container.visible = true
+
+	var has_active_filters: bool = (
+		not query.strip_edges().is_empty()
+		or selected_cat != "All Categories"
+		or selected_type != MolotokCatalog.TYPE_ALL
+		or _get_selected_root_id() != MolotokCatalog.ROOT_ALL
+	)
+	var has_hidden_unavailable: bool = not show_unavailable and unavailable_count > 0
+	var root_has_no_entries: bool = _current_entries.is_empty()
+	var show_setup_hint: bool = has_hidden_unavailable or root_has_no_entries
+	var show_unavailable_action: bool = (
+		has_hidden_unavailable or (not show_unavailable and root_has_no_entries)
+	)
+
+	if is_instance_valid(_empty_state_label):
+		if root_has_no_entries:
+			_empty_state_label.text = "No assets found in the selected root."
+		elif has_hidden_unavailable and has_active_filters:
+			_empty_state_label.text = (
+				"No available assets match the current filters (%d unavailable hidden)."
+				% unavailable_count
+			)
+		elif has_hidden_unavailable:
+			_empty_state_label.text = (
+				"No available assets (%d unavailable hidden)." % unavailable_count
+			)
+		elif has_active_filters:
+			_empty_state_label.text = "No assets match the current filters."
+		else:
+			_empty_state_label.text = "No assets to display."
+
+	if is_instance_valid(_empty_state_hint_label):
+		_empty_state_hint_label.visible = show_setup_hint
+		if show_setup_hint:
+			_empty_state_hint_label.text = (
+				"Install full assets with %s" % MolotokCatalog.SETUP_ASSETS_COMMAND
+			)
+		else:
+			_empty_state_hint_label.text = ""
+
+	if is_instance_valid(_empty_state_clear_btn):
+		_empty_state_clear_btn.visible = has_active_filters
+	if is_instance_valid(_empty_state_show_unavailable_btn):
+		_empty_state_show_unavailable_btn.visible = show_unavailable_action
 
 
 ## Queues thumbnails only for uncached items inside the current visible scroll window plus overscan.
@@ -1654,6 +1775,37 @@ func _on_show_unavailable_toggled(toggled_on: bool) -> void:
 	_show_unavailable_checked = toggled_on
 	_populate_categories(_get_type_filtered_entries())
 	_populate_asset_list()
+
+
+func _on_clear_filters_pressed() -> void:
+	var root_changed: bool = _get_selected_root_id() != MolotokCatalog.ROOT_ALL
+	if is_instance_valid(_root_option) and _root_option.item_count > 0:
+		var all_root_idx: int = 0
+		for idx: int in range(_root_option.item_count):
+			var raw_meta: Variant = _root_option.get_item_metadata(idx)
+			if raw_meta is String and (raw_meta as String) == MolotokCatalog.ROOT_ALL:
+				all_root_idx = idx
+				break
+		_root_option.select(all_root_idx)
+	if is_instance_valid(_type_option) and _type_option.item_count > 0:
+		_type_option.select(0)
+	if is_instance_valid(_category_option) and _category_option.item_count > 0:
+		_category_option.select(0)
+	if is_instance_valid(_search_edit):
+		_search_edit.text = ""
+	if root_changed:
+		_refresh_catalog(false)
+	else:
+		_populate_categories(_get_type_filtered_entries())
+		_populate_asset_list()
+
+
+func _on_empty_state_show_unavailable_pressed() -> void:
+	if is_instance_valid(_show_unavailable_check):
+		if not _show_unavailable_check.button_pressed:
+			_show_unavailable_check.button_pressed = true
+		else:
+			_on_show_unavailable_toggled(true)
 
 
 func _on_grid_dec_pressed() -> void:

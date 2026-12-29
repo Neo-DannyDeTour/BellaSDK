@@ -759,3 +759,222 @@ func test_placer_arm_rejects_unavailable_scenes_before_load() -> void:
 	]:
 		DirAccess.remove_absolute(cleanup_path)
 	DirAccess.remove_absolute(tmp_dir)
+
+
+## Verifies unmatched search queries show the inline empty state and Clear Filters recovers.
+func test_dock_empty_state_unmatched_search_and_clear_filters_recovery() -> void:
+	var dock: MolotokDock = MolotokDock.new()
+	dock.visible = false
+	add_child_autofree(dock)
+
+	assert_false(
+		dock._empty_state_container.visible,
+		"Empty state must stay hidden before the initial catalog scan runs."
+	)
+	assert_true(
+		dock._asset_list.visible,
+		"Asset list should stay visible by default on hidden docks before scan."
+	)
+
+	dock.size = Vector2(640.0, 320.0)
+	dock._asset_list.size = Vector2(640.0, 220.0)
+	dock.visible = true
+
+	var initial_items: int = dock._asset_list.item_count
+	assert_gt(initial_items, 0, "Visible dock should populate available assets.")
+	assert_true(dock._asset_list.visible, "Asset list should be visible when items match.")
+	assert_false(
+		dock._empty_state_container.visible, "Empty state should stay hidden when items match."
+	)
+
+	# Narrow with an unmatched search while unavailable items remain hidden.
+	dock._search_edit.text = "zzz_no_asset_matches_this_query"
+	dock._on_search_changed(dock._search_edit.text)
+
+	assert_eq(dock._asset_list.item_count, 0, "Unmatched query should produce zero items.")
+	assert_false(dock._asset_list.visible, "Asset list should hide when zero items match.")
+	assert_true(
+		dock._empty_state_container.visible, "Empty state should appear when zero items match."
+	)
+	assert_true(
+		dock._empty_state_clear_btn.visible,
+		"Clear Filters button should be visible when a search filter is active."
+	)
+	assert_true(
+		dock._empty_state_show_unavailable_btn.visible,
+		"Show Unavailable button should also appear when hidden unavailable assets exist."
+	)
+	assert_true(
+		(
+			dock._empty_state_hint_label.visible
+			and dock._empty_state_hint_label.text.contains(MolotokCatalog.SETUP_ASSETS_COMMAND)
+		),
+		"Setup command hint should be shown while unavailable assets are hidden."
+	)
+
+	# Clicking Clear Filters without a root change resets search and restores items.
+	var scans_before_clear: int = dock.get_catalog_scan_count()
+	dock._empty_state_clear_btn.pressed.emit()
+	assert_eq(dock._search_edit.text, "", "Clear Filters should clear the search box.")
+	assert_eq(
+		dock.get_catalog_scan_count(),
+		scans_before_clear,
+		"Clear Filters should not rescan when root stayed on All."
+	)
+	assert_true(dock._asset_list.visible, "Asset list should reappear after Clear Filters.")
+	assert_false(
+		dock._empty_state_container.visible,
+		"Empty state should hide after Clear Filters restores results."
+	)
+	assert_eq(
+		dock._asset_list.item_count,
+		initial_items,
+		"Clear Filters should restore the full available item count."
+	)
+
+	# With Show Unavailable enabled and a non-All root + type + search active, Clear Filters
+	# hides the unavailable hint/button before clearing and rescans back to All on click.
+	dock._show_unavailable_check.button_pressed = true
+	if dock._root_option.item_count > 1:
+		dock._root_option.select(1)
+		dock._on_root_selected(1)
+	if dock._type_option.item_count > 1:
+		dock._type_option.select(1)
+		dock._on_type_selected(1)
+	dock._search_edit.text = "zzz_still_unmatched"
+	dock._on_search_changed(dock._search_edit.text)
+
+	assert_true(dock._empty_state_container.visible, "Empty state should show for unmatched query.")
+	assert_true(
+		dock._empty_state_clear_btn.visible,
+		"Clear Filters button should remain visible when filters are active."
+	)
+	assert_false(
+		dock._empty_state_show_unavailable_btn.visible,
+		"Show Unavailable button should hide when Show Unavailable is already enabled."
+	)
+	assert_false(
+		dock._empty_state_hint_label.visible,
+		"Setup command hint should hide when Show Unavailable is enabled and root has entries."
+	)
+
+	var scans_before_root_reset: int = dock.get_catalog_scan_count()
+	dock._empty_state_clear_btn.pressed.emit()
+	assert_eq(
+		dock._get_selected_root_id(),
+		MolotokCatalog.ROOT_ALL,
+		"Clear Filters should reset root dropdown to All."
+	)
+	assert_eq(
+		dock._get_selected_asset_type(),
+		MolotokCatalog.TYPE_ALL,
+		"Clear Filters should reset type dropdown to All Types."
+	)
+	assert_eq(dock._category_option.selected, 0, "Clear Filters should reset category to All.")
+	assert_eq(dock._search_edit.text, "", "Clear Filters should clear search text.")
+	assert_gt(
+		dock.get_catalog_scan_count(),
+		scans_before_root_reset,
+		"Clear Filters should rescan catalog when root filter changed."
+	)
+	assert_true(dock._asset_list.visible, "Asset list should be visible after root reset.")
+	assert_false(dock._empty_state_container.visible, "Empty state should hide after root reset.")
+
+
+## Verifies hidden-unavailable-only and empty-root views surface setup command and recovery.
+func test_dock_empty_state_hidden_unavailable_setup_hint_and_recovery() -> void:
+	var dock: MolotokDock = MolotokDock.new()
+	dock.visible = false
+	add_child_autofree(dock)
+	dock.size = Vector2(640.0, 320.0)
+	dock._asset_list.size = Vector2(640.0, 220.0)
+	dock.visible = true
+
+	var unavailable_entries: Array[Dictionary] = [
+		{
+			"path": "res://props/fake_lfs_prop.tscn",
+			"name": "fake_lfs_prop",
+			"category": "props",
+			"root_label": "Props",
+			"resource_kind": "scene",
+			"asset_type": MolotokCatalog.TYPE_PREFABS_PROPS,
+			"availability": MolotokCatalog.AVAILABILITY_LFS_POINTER,
+			"availability_reason": "Unpulled Git LFS pointer",
+		},
+		{
+			"path": "res://props/fake_stub_prop.tscn",
+			"name": "fake_stub_prop",
+			"category": "props",
+			"root_label": "Props",
+			"resource_kind": "scene",
+			"asset_type": MolotokCatalog.TYPE_PREFABS_PROPS,
+			"availability": MolotokCatalog.AVAILABILITY_STUBBED,
+			"availability_reason": "Stubbed placeholder asset",
+		},
+	]
+	dock._current_entries = unavailable_entries
+	dock._populate_categories(dock._get_type_filtered_entries())
+	dock._populate_asset_list()
+
+	assert_eq(
+		dock._asset_list.item_count, 0, "Unavailable-only entries should be hidden by default."
+	)
+	assert_false(dock._asset_list.visible, "Asset list should hide when only unavailable exist.")
+	assert_true(
+		dock._empty_state_container.visible,
+		"Empty state should show when all entries are hidden unavailable assets."
+	)
+	assert_false(
+		dock._empty_state_clear_btn.visible, "Clear Filters should hide when no filter is active."
+	)
+	assert_true(
+		dock._empty_state_show_unavailable_btn.visible,
+		"Show Unavailable button should appear when unavailable items are hidden."
+	)
+	assert_true(
+		dock._empty_state_hint_label.visible,
+		"Setup command hint should be visible when unavailable items are hidden."
+	)
+	assert_true(
+		dock._empty_state_hint_label.text.contains(MolotokCatalog.SETUP_ASSETS_COMMAND),
+		"Setup command hint should reference MolotokCatalog.SETUP_ASSETS_COMMAND."
+	)
+
+	# Clicking Show Unavailable enables the toolbar toggle and repopulates the list.
+	dock._empty_state_show_unavailable_btn.pressed.emit()
+	assert_true(
+		dock.is_show_unavailable_enabled(),
+		"Show Unavailable recovery button should check the toolbar toggle."
+	)
+	assert_true(dock._asset_list.visible, "Asset list should reappear after Show Unavailable.")
+	assert_false(
+		dock._empty_state_container.visible,
+		"Empty state should hide after Show Unavailable reveals items."
+	)
+	assert_eq(
+		dock._asset_list.item_count,
+		unavailable_entries.size(),
+		"Show Unavailable recovery should display the previously hidden entries."
+	)
+
+	# Scanned root with zero entries also surfaces the setup command hint.
+	dock._show_unavailable_check.button_pressed = false
+	dock._current_entries = []
+	dock._populate_categories(dock._get_type_filtered_entries())
+	dock._populate_asset_list()
+
+	assert_true(
+		dock._empty_state_container.visible,
+		"Empty state should appear when a scanned root has zero entries."
+	)
+	assert_true(
+		(
+			dock._empty_state_hint_label.visible
+			and dock._empty_state_hint_label.text.contains(MolotokCatalog.SETUP_ASSETS_COMMAND)
+		),
+		"Zero-entry root should still surface MolotokCatalog.SETUP_ASSETS_COMMAND."
+	)
+	assert_true(
+		dock._empty_state_show_unavailable_btn.visible,
+		"Zero-entry root with Show Unavailable unchecked should expose Show Unavailable."
+	)
