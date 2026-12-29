@@ -1,5 +1,8 @@
 shader_type canvas_item;
 
+global uniform bool visual_safety_photosensitivity;
+global uniform bool visual_safety_reduce_motion;
+
 // Center of the Mandelbrot set
 uniform vec2 center = vec2(0.0, 0.0);
 uniform float zoom = 1.0;
@@ -51,8 +54,10 @@ void fragment() {
         // Map the iteration count to a 0.0 - 1.0 range
         float t = float(iterations) / float(max_iterations);
 
-        // Add TIME to make the colors flow dynamically
-        t += TIME * time_scale;
+        // Add TIME to make the colors flow dynamically (frozen under safety modes)
+        if (!visual_safety_photosensitivity && !visual_safety_reduce_motion) {
+            t += TIME * time_scale;
+        }
 
         final_color = calculate_palette(t);
     }

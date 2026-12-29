@@ -1,5 +1,8 @@
 shader_type canvas_item;
 
+global uniform bool visual_safety_photosensitivity;
+global uniform bool visual_safety_reduce_motion;
+
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform float intensity : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 center_uv = vec2(0.5, 0.5);
@@ -11,11 +14,14 @@ uniform float vignette_power : hint_range(0.0, 4.0) = 2.2;
 const int SAMPLES = 8;
 
 void fragment() {
-	// High-frequency psychic tremor UV offset.
-	vec2 shake = vec2(
-		sin(TIME * 73.0 + SCREEN_UV.y * 25.0),
-		cos(TIME * 61.0 + SCREEN_UV.x * 25.0)
-	) * jitter_amount * intensity * intensity;
+	// High-frequency psychic tremor UV offset (disabled under safety modes).
+	vec2 shake = vec2(0.0);
+	if (!visual_safety_photosensitivity && !visual_safety_reduce_motion) {
+		shake = vec2(
+			sin(TIME * 73.0 + SCREEN_UV.y * 25.0),
+			cos(TIME * 61.0 + SCREEN_UV.x * 25.0)
+		) * jitter_amount * intensity * intensity;
+	}
 
 	vec2 uv = SCREEN_UV + shake;
 	vec2 dir = uv - center_uv;

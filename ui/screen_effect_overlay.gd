@@ -69,6 +69,18 @@ func _is_strobe_allowed() -> bool:
 	return true
 
 
+## Returns whether reduce-motion protections are currently active in [VisualSafetyManager].
+func _is_reduce_motion_active() -> bool:
+	if is_instance_valid(VisualSafetyManager):
+		return VisualSafetyManager.is_reduce_motion_active()
+	return false
+
+
+## Returns whether high-frequency screen jitter is allowed under [VisualSafetyManager].
+func _is_jitter_allowed() -> bool:
+	return _is_strobe_allowed() and not _is_reduce_motion_active()
+
+
 ## Returns the active screen-effect intensity multiplier from [VisualSafetyManager].
 func _get_screen_effect_scale() -> float:
 	if is_instance_valid(VisualSafetyManager):

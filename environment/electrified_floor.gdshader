@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_add, shadows_disabled, cull_disabled;
 
+global uniform bool visual_safety_photosensitivity;
+
 uniform vec4 lightning_color : source_color = vec4(0.4, 0.8, 1.0, 1.0);
 uniform vec4 emission_color : source_color = vec4(0.4, 0.8, 1.0, 1.0);
 uniform float emission_energy = 3.0;
@@ -43,8 +45,9 @@ void fragment() {
 	// Apply scaling to dictate how many arcs populate the surface
 	vec2 uv = UV * lightning_scale;
 
-	// Distort the UV coordinates to create a jagged path
-	float distortion = fbm(uv + TIME * speed) * jaggedness;
+	// Distort the UV coordinates to create a jagged path (frozen under photosensitivity mode)
+	float time_offset = visual_safety_photosensitivity ? 0.0 : TIME * speed;
+	float distortion = fbm(uv + time_offset) * jaggedness;
 	uv.y += distortion - (jaggedness * 0.5);
 
 	// Create a line passing through the center of the modified UVs
@@ -54,13 +57,18 @@ void fragment() {
 	float intensity = lightning_thickness / (dist + 0.001);
 	intensity = clamp(intensity, 0.0, 1.0);
 
-	// Tile-based random blinking
-	float tile_id = floor(uv.y);
-	float time_step = floor(TIME * speed * 2.0);
+	// Tile-based random blinking (replaced by steady softer glow under photosensitivity mode)
+	float is_striking = 0.65;
+	float energy_scale = 0.5;
+	if (!visual_safety_photosensitivity) {
+		float tile_id = floor(uv.y);
+		float time_step = floor(TIME * speed * 2.0);
 
-	// Determine if this specific arc is actively striking
-	float strike = hash21(vec2(tile_id, time_step));
-	float is_striking = step(1.0 - strike_frequency, strike);
+		// Determine if this specific arc is actively striking
+		float strike = hash21(vec2(tile_id, time_step));
+		is_striking = step(1.0 - strike_frequency, strike);
+		energy_scale = 1.0;
+	}
 
 	intensity *= is_striking;
 
@@ -69,6 +77,6 @@ void fragment() {
 	intensity *= edge_fade;
 
 	ALBEDO = lightning_color.rgb * intensity;
-	EMISSION = emission_color.rgb * intensity * emission_energy;
+	EMISSION = emission_color.rgb * intensity * emission_energy * energy_scale;
 	ALPHA = intensity * lightning_color.a;
 }

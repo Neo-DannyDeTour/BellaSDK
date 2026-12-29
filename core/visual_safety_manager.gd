@@ -19,7 +19,7 @@ const SAFE_PHOTOSENSITIVITY_SHAKE_SCALE: float = 0.2
 const SAFE_REDUCE_MOTION_SHAKE_SCALE: float = 0.0
 
 ## Screen filter IDs blocked whenever photosensitivity mode is enabled.
-const BLOCKED_SCREEN_FILTERS: Array[String] = ["glitch", "psychedelic", "vhs"]
+const BLOCKED_SCREEN_FILTERS: Array[String] = ["glitch", "mandelbrot", "psychedelic", "vhs"]
 
 ## Global shader parameter mirroring [member photosensitivity_enabled].
 const SHADER_PARAM_PHOTOSENSITIVITY: StringName = &"visual_safety_photosensitivity"

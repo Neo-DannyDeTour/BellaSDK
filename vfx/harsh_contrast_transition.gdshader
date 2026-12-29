@@ -1,5 +1,8 @@
 shader_type canvas_item;
 
+global uniform bool visual_safety_photosensitivity;
+global uniform bool visual_safety_reduce_motion;
+
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform float intensity : hint_range(0.0, 1.0) = 0.0;
 uniform float threshold : hint_range(0.0, 1.0) = 0.45;
@@ -10,11 +13,14 @@ uniform vec4 light_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 dark_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 
 void fragment() {
-	// Slight high-frequency jitter for cinematic intro tension.
-	vec2 shake = vec2(
-		sin(TIME * 67.0 + SCREEN_UV.y * 30.0),
-		cos(TIME * 53.0 + SCREEN_UV.x * 30.0)
-	) * jitter_strength * intensity;
+	// Slight high-frequency jitter for cinematic intro tension (disabled under safety modes).
+	vec2 shake = vec2(0.0);
+	if (!visual_safety_photosensitivity && !visual_safety_reduce_motion) {
+		shake = vec2(
+			sin(TIME * 67.0 + SCREEN_UV.y * 30.0),
+			cos(TIME * 53.0 + SCREEN_UV.x * 30.0)
+		) * jitter_strength * intensity;
+	}
 
 	vec4 screen_col = texture(screen_texture, clamp(SCREEN_UV + shake, 0.0, 1.0));
 
