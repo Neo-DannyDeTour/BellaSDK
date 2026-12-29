@@ -234,7 +234,12 @@ gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts
 
 ## 11. Main Branch Protection Ruleset (`18296356`)
 
-Manifest: `.github/rulesets/main-branch-protection.json` (enforces `deletion`, `non_fast_forward`, and all 11 `required_status_checks` pinned to GitHub Actions `integration_id: 15368`, audited in CI by `GDFormat & GDLint Checks` and locally via the `verify-branch-ruleset` pre-commit hook):
+Manifest: `.github/rulesets/main-branch-protection.json` (enforces `deletion`, `non_fast_forward`, and all 11 `required_status_checks` pinned to GitHub Actions `integration_id: 15368`):
+
+- **Offline PR & Pre-Commit Manifest Audit**: `GDFormat & GDLint Checks` in `.github/workflows/code-quality.yml` (`Audit Main Branch Protection Ruleset Manifest (Offline)`) and the local `verify-branch-ruleset` pre-commit hook run `python3 tools/scripts/verify_branch_ruleset.py` under `contents: read` so fork pull requests pass without repository secrets.
+- **Automated Live Drift Audit**: `.github/workflows/branch-ruleset-drift.yml` (non-PR workflow triggered on `push` to `main` touching `.github/rulesets/main-branch-protection.json` or `.github/workflows/*.yml`, daily `schedule`, and `workflow_dispatch`) runs `python3 tools/scripts/verify_branch_ruleset.py --check-live` under `permissions: contents: read` using the read-only `RULESET_AUDIT_TOKEN` repository secret (`Administration: Read` fine-grained PAT or GitHub App token — never `Administration: Write`). `--check-live` verifies both live ruleset `18296356` (`/repos/Neo-DannyDeTour/BellaSDK/rulesets/18296356`) and effective branch rules (`/repos/Neo-DannyDeTour/BellaSDK/rules/branches/main`).
+
+Required pull request status checks:
 
 1. `GDFormat & GDLint Checks` (`.github/workflows/code-quality.yml`)
 2. `Fresh-Clone Headless Boot Check` (`.github/workflows/code-quality.yml`)
@@ -248,14 +253,17 @@ Manifest: `.github/rulesets/main-branch-protection.json` (enforces `deletion`, `
 10. `Export (linux)` (`.github/workflows/ci-build.yml`)
 11. `Export (windows)` (`.github/workflows/ci-build.yml`)
 
-> **Guardrail:** Never add checks from non-PR workflows (`ci-docs.yml`, `gut_tests.yml`) or fork-skipped utility jobs (`label` in `.github/workflows/pr-labeler.yml`, excluded via `EXCLUDED_NON_GATING_CHECKS` in `tools/scripts/verify_branch_ruleset.py`).
+> **Guardrail:** Never add checks from non-PR workflows (`ci-docs.yml`, `gut_tests.yml`, `branch-ruleset-drift.yml`) or fork-skipped utility jobs (`label` in `.github/workflows/pr-labeler.yml`, excluded via `EXCLUDED_NON_GATING_CHECKS` in `tools/scripts/verify_branch_ruleset.py`).
 
 ```bash
+# Offline manifest validation & unit tests (no GitHub API token required):
 python3 tools/scripts/verify_branch_ruleset.py
 python3 -m unittest discover -s test -p "test_verify_branch_ruleset.py" -v
+
+# Live drift audit (verifies ruleset 18296356 and effective rules on main; requires gh auth or GH_TOKEN with Administration: Read):
 python3 tools/scripts/verify_branch_ruleset.py --check-live
 
-# Apply (admin only):
+# Apply (admin only — never automated from CI):
 gh api --method PUT \
   -H "Accept: application/vnd.github+json" \
   -H "X-GitHub-Api-Version: 2022-11-28" \

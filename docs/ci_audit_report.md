@@ -4,12 +4,13 @@
 
 ---
 
-## 1. Active GitHub Actions Workflows (8 Total)
+## 1. Active GitHub Actions Workflows (9 Total)
 
 All Godot-based workflows install the pinned engine version from `.godot-version` (`4.8-stable`) via the shared composite action `.github/actions/setup-godot-env/action.yml`.
 
 | Workflow | Triggers | Purpose & Key Checks |
 |---|---|---|
+| `.github/workflows/branch-ruleset-drift.yml` | `push` (`main` ruleset/workflow paths), `schedule` (daily), `workflow_dispatch` | Runs read-only `tools/scripts/verify_branch_ruleset.py --check-live` using `RULESET_AUDIT_TOKEN` (`administration: read`) to verify live ruleset `18296356` and effective `main` branch rules against `.github/rulesets/main-branch-protection.json`. |
 | `.github/workflows/code-quality.yml` | `push` (`main`), `pull_request` (`main`) | Runs 5 jobs: `lint-and-format` (`.godot-version` ↔ `project.godot` sync, tracked ignored files check, `tools/scripts/check_docs_drift.py`, `gdtoolkit` version parity, `gdformat --check .`, `gdlint .`, `tools/scripts/check_typed_call_deferred.py`), `fresh-clone-boot-check` (`tools/scripts/verify_fresh_clone_boot.gd` + core GUT tests without stubs), `unit-tests` (full headless GUT suite via `.gutconfig.json`), `validate-assets-and-leaks` (`addons/ci_tools/validate_assets.gd`, `addons/ci_tools/validate_leaks.gd`), and `python-video2mocap` (`ruff check .` and `pytest` in `tools/video2mocap/`). |
 | `.github/workflows/ci-build.yml` | `push` (`main`, tags `v*.*.*`), `pull_request` (`main`) | Verifies `export_presets.cfg` presets (`Linux`, `Windows Desktop`), runs headless Godot release exports for both platforms, uploads build artifacts, and publishes zipped GitHub Releases on `v*.*.*` tags. |
 | `.github/workflows/ci-docs.yml` | `push` (`main`) | Generates 3D class previews (`tools/doc_screenshot_generator.gd`) under `xvfb-run`, parses GDScript `##` doc comments into MkDocs Material markdown using `requirements-docs.txt`, and deploys the static API site to GitHub Pages. |

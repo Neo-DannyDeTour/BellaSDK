@@ -18,6 +18,7 @@ import argparse
 import fnmatch
 import itertools
 import json
+import os
 import re
 import subprocess
 import sys
@@ -811,9 +812,78 @@ def compare_rulesets(
     return diffs
 
 
-def fetch_live_ruleset(repo: str, ruleset_id: int) -> dict[str, Any]:
-    """Fetch the live GitHub repository ruleset via read-only ``gh api``."""
-    endpoint = f"repos/{repo}/rulesets/{ruleset_id}"
+def compare_effective_branch_rules(
+    expected_manifest: dict[str, Any],
+    effective_rules: list[dict[str, Any]],
+    *,
+    branch: str = DEFAULT_TARGET_BRANCH,
+) -> list[str]:
+    """Compare expected manifest rules against effective branch rules from GitHub.
+
+    Validates that every rule required by ``expected_manifest`` (``deletion``,
+    ``non_fast_forward``, and all ``required_status_checks`` contexts with their
+    pinned ``integration_id``) is actively enforced in ``effective_rules`` (from
+    ``GET /repos/{owner}/{repo}/rules/branches/{branch}``).
+
+    Returns a list of human-readable drift descriptions (empty when enforced).
+    """
+    expected = _normalize_ruleset_for_diff(expected_manifest)
+    diffs: list[str] = []
+
+    valid_effective = [r for r in effective_rules if isinstance(r, dict)]
+    effective_by_type: dict[str, list[dict[str, Any]]] = {}
+    for rule in valid_effective:
+        rule_type = rule.get("type")
+        if isinstance(rule_type, str):
+            effective_by_type.setdefault(rule_type, []).append(rule)
+
+    for exp_rule in expected["rules"]:
+        rule_type = exp_rule["type"]
+        matching_rules = effective_by_type.get(rule_type, [])
+        if not matching_rules:
+            diffs.append(
+                f"Effective branch rules for {branch!r} are missing rule {rule_type!r}."
+            )
+            continue
+
+        if rule_type == "required_status_checks":
+            exp_params = exp_rule["parameters"]
+            exp_checks = {
+                (c["context"], c["integration_id"])
+                for c in exp_params["required_status_checks"]
+            }
+            live_checks: set[tuple[Any, Any]] = set()
+            for eff_rule in matching_rules:
+                params = eff_rule.get("parameters") or {}
+                if not isinstance(params, dict):
+                    continue
+                for check in params.get("required_status_checks") or []:
+                    if isinstance(check, dict):
+                        live_checks.add((check.get("context"), check.get("integration_id")))
+
+            for context, integration_id in sorted(exp_checks - live_checks):
+                diffs.append(
+                    f"Effective branch rules for {branch!r} are missing required status check "
+                    f"{context!r} (integration_id={integration_id})."
+                )
+
+    return diffs
+
+
+def _gh_api_get(endpoint: str) -> Any:
+    """Perform a read-only ``gh api`` GET request with clear auth/permission errors."""
+    in_gha = os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+    has_env_token = bool(
+        os.environ.get("GH_TOKEN", "").strip()
+        or os.environ.get("GITHUB_TOKEN", "").strip()
+    )
+    if in_gha and not has_env_token:
+        raise RuntimeError(
+            f"Missing GitHub read token for gh api {endpoint} in CI. "
+            "Configure a read-only repository secret (e.g. RULESET_AUDIT_TOKEN with "
+            "'Administration: Read' permission) and expose it as GH_TOKEN."
+        )
+
     try:
         result = subprocess.run(
             [
@@ -836,15 +906,67 @@ def fetch_live_ruleset(repo: str, ruleset_id: int) -> dict[str, Any]:
 
     if result.returncode != 0:
         stderr = result.stderr.strip() or result.stdout.strip()
+        lowered = stderr.lower()
+        if any(
+            marker in lowered
+            for marker in (
+                "gh auth login",
+                "not logged into",
+                "requires authentication",
+                "bad credentials",
+                "http 401",
+                "401 unauthorized",
+            )
+        ):
+            raise RuntimeError(
+                f"GitHub authentication missing or invalid for gh api {endpoint}: {stderr}. "
+                "Authenticate via 'gh auth login' or set GH_TOKEN to a read-only token "
+                "with 'Administration: Read' permission."
+            )
+        if any(
+            marker in lowered
+            for marker in (
+                "http 403",
+                "403 forbidden",
+                "http 404",
+                "404 not found",
+                "resource not accessible",
+                "must have admin rights",
+                "forbidden",
+            )
+        ):
+            raise RuntimeError(
+                f"GitHub token lacks permission to read {endpoint} (exit {result.returncode}): "
+                f"{stderr}. Ensure GH_TOKEN is a fine-grained PAT or GitHub App token with "
+                "read-only 'Administration: Read' permission on the repository."
+            )
         raise RuntimeError(f"gh api {endpoint} failed (exit {result.returncode}): {stderr}")
 
     try:
-        payload = json.loads(result.stdout)
+        return json.loads(result.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Invalid JSON returned by gh api {endpoint}: {exc}") from exc
 
+
+def fetch_live_ruleset(repo: str, ruleset_id: int) -> dict[str, Any]:
+    """Fetch the live GitHub repository ruleset via read-only ``gh api``."""
+    endpoint = f"repos/{repo}/rulesets/{ruleset_id}"
+    payload = _gh_api_get(endpoint)
     if not isinstance(payload, dict):
         raise RuntimeError(f"Unexpected non-object JSON returned by gh api {endpoint}.")
+    return payload
+
+
+def fetch_effective_branch_rules(
+    repo: str, branch: str = DEFAULT_TARGET_BRANCH
+) -> list[dict[str, Any]]:
+    """Fetch effective branch rules from GitHub via read-only ``gh api``."""
+    endpoint = f"repos/{repo}/rules/branches/{branch}"
+    payload = _gh_api_get(endpoint)
+    if not isinstance(payload, list) or not all(isinstance(item, dict) for item in payload):
+        raise RuntimeError(
+            f"Unexpected non-array JSON returned by gh api {endpoint}."
+        )
     return payload
 
 
@@ -885,6 +1007,15 @@ def main(argv: list[str] | None = None) -> int:
         help="Compare the local ruleset manifest against a saved GitHub API JSON file.",
     )
     parser.add_argument(
+        "--effective-rules-json",
+        type=Path,
+        default=None,
+        help=(
+            "Compare the local ruleset manifest against a saved effective branch rules "
+            "JSON array (from GET /repos/{owner}/{repo}/rules/branches/{branch})."
+        ),
+    )
+    parser.add_argument(
         "--repo",
         default=DEFAULT_REPO,
         help=f"GitHub repository in owner/repo format for --check-live (default: {DEFAULT_REPO}).",
@@ -894,6 +1025,14 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=DEFAULT_RULESET_ID,
         help=f"GitHub ruleset ID for --check-live (default: {DEFAULT_RULESET_ID}).",
+    )
+    parser.add_argument(
+        "--branch",
+        default=DEFAULT_TARGET_BRANCH,
+        help=(
+            "Target branch name for effective branch rules verification "
+            f"(default: {DEFAULT_TARGET_BRANCH})."
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -959,6 +1098,8 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     live_payload: dict[str, Any] | None = None
+    effective_rules_payload: list[dict[str, Any]] | None = None
+
     if args.live_json is not None:
         live_path = args.live_json.resolve()
         if not live_path.is_file():
@@ -975,27 +1116,71 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-    elif args.check_live:
+
+    if args.effective_rules_json is not None:
+        eff_path = args.effective_rules_json.resolve()
+        if not eff_path.is_file():
+            print(
+                f"ERROR: Effective branch rules JSON file not found: {eff_path}",
+                file=sys.stderr,
+            )
+            return 1
         try:
-            live_payload = fetch_live_ruleset(args.repo, args.ruleset_id)
+            raw_eff = json.loads(eff_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            print(f"ERROR: Invalid JSON in {eff_path}: {exc}", file=sys.stderr)
+            return 1
+        if not isinstance(raw_eff, list) or not all(
+            isinstance(item, dict) for item in raw_eff
+        ):
+            print(
+                f"ERROR: Effective branch rules JSON in {eff_path} must be a JSON array of objects.",
+                file=sys.stderr,
+            )
+            return 1
+        effective_rules_payload = raw_eff
+
+    if args.check_live:
+        try:
+            if live_payload is None:
+                live_payload = fetch_live_ruleset(args.repo, args.ruleset_id)
+            if effective_rules_payload is None:
+                effective_rules_payload = fetch_effective_branch_rules(
+                    args.repo, args.branch
+                )
         except RuntimeError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
 
+    all_diffs: list[str] = []
     if live_payload is not None:
-        diffs = compare_rulesets(manifest, live_payload)
-        if diffs:
-            for diff in diffs:
+        all_diffs.extend(compare_rulesets(manifest, live_payload))
+    if effective_rules_payload is not None:
+        all_diffs.extend(
+            compare_effective_branch_rules(
+                manifest, effective_rules_payload, branch=args.branch
+            )
+        )
+
+    if live_payload is not None or effective_rules_payload is not None:
+        if all_diffs:
+            for diff in all_diffs:
                 print(f"DRIFT: {diff}", file=sys.stderr)
             print(
-                f"Live ruleset drift check failed with {len(diffs)} difference(s).",
+                f"Live ruleset drift check failed with {len(all_diffs)} difference(s).",
                 file=sys.stderr,
             )
             return 1
-        print(
-            f"Live ruleset drift check passed: ruleset {args.ruleset_id} matches "
-            f"{ruleset_path.name} with zero differences."
-        )
+        if live_payload is not None:
+            print(
+                f"Live ruleset drift check passed: ruleset {args.ruleset_id} matches "
+                f"{ruleset_path.name} with zero differences."
+            )
+        if effective_rules_payload is not None:
+            print(
+                f"Effective branch rules check passed: branch '{args.branch}' enforces "
+                f"all rules from {ruleset_path.name}."
+            )
 
     return 0
 

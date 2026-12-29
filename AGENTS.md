@@ -18,5 +18,5 @@ Full CI, release, ruleset, benchmark, and export runbook: [docs/CI_AND_DEV_GUIDE
 - **Clean Checkout Stubs**: `python3 tools/scripts/setup_assets.py --mode stubs && godot --headless --import`.
 - **Exports**: Presets `"Linux"` and `"Windows Desktop"` in `export_presets.cfg` -> `build/`.
 - **Release Gate & Publishing**: `python3 tools/scripts/verify_release_gate.py --tag <tag> --commit HEAD` (enforces `origin/main` ancestry + required CI checks); `./tools/scripts/publish_release.sh <tag> ./build` creates draft releases by default (`--publish` to publish immediately, auto-`--prerelease` for hyphenated tags).
-- **Branch Ruleset (`18296356`)**: `python3 tools/scripts/verify_branch_ruleset.py` (enforces all 11 PR checks; never add non-PR or fork-skipped utility workflows).
+- **Branch Ruleset (`18296356`)**: `python3 tools/scripts/verify_branch_ruleset.py` (offline manifest audit in `code-quality.yml`, enforces all 11 PR checks; never add non-PR or fork-skipped utility workflows) and `python3 tools/scripts/verify_branch_ruleset.py --check-live` (checks live ruleset + effective `main` rules; automated daily & on `main` pushes in `.github/workflows/branch-ruleset-drift.yml` via read-only `RULESET_AUDIT_TOKEN`).
 - **Local UID Repair (mutating, never in CI)**: `godot --headless -s res://addons/ci_tools/fix_uids.gd`.
