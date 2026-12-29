@@ -43,42 +43,16 @@ void fog() {
 			float vertical_profile = exp(-excess_h * height_falloff);
 			float base_envelope = base_density * vertical_profile * bounds_mask;
 			if (base_envelope > 0.001) {
-				// Early-out inside any active carve ray core where core_guard and hole_core are guaranteed 0.
+				// Fused single-pass 8-ray check: early-out inside carve core before sampling curl.
 				bool in_carve_core = false;
+				bool curl_sampled = false;
+				vec3 curl_vec = vec3(0.0);
+				vec3 advected_pos = WORLD_POSITION;
+				float carve_transmittance = 1.0;
+				float rim_compression = 0.0;
+
+				// 1. CS2 radial-closing bullet trajectory tunnels and explosion shockwaves.
 				if (active_ray_count > 0) {
-					for (int i = 0; i < 8; i++) {
-						if (i >= active_ray_count) {
-							break;
-						}
-						float life_strength = ray_starts[i].w;
-						if (life_strength <= 0.001) {
-							continue;
-						}
-						float radius = max(ray_ends[i].w, 0.05);
-						vec3 seg_pt = closest_point_on_segment(
-								WORLD_POSITION,
-								ray_starts[i].xyz,
-								ray_ends[i].xyz
-						);
-						vec3 radial_vec = WORLD_POSITION - seg_pt;
-						float hold_curve = smoothstep(0.0, 0.38, life_strength);
-						float active_r = radius * hold_curve;
-						float dist = sqrt(max(dot(radial_vec, radial_vec), 0.0001));
-						if (dist <= active_r * 0.25) {
-							in_carve_core = true;
-							break;
-						}
-					}
-				}
-
-				if (!in_carve_core) {
-					vec3 curl_vec = sample_curl(WORLD_POSITION * clump_scale * 0.85, TIME * wave_speed);
-					vec3 advected_pos = WORLD_POSITION + curl_vec * (0.35 * curl_advection_strength);
-
-					float carve_transmittance = 1.0;
-					float rim_compression = 0.0;
-
-					// 1. CS2 radial-closing bullet trajectory tunnels and explosion shockwaves.
 					for (int i = 0; i < 8; i++) {
 						if (i >= active_ray_count) {
 							break;
@@ -99,11 +73,20 @@ void fog() {
 
 						if (dist_sq < max_reach * max_reach) {
 							float dist = sqrt(max(dist_sq, 0.0001));
-							vec3 radial_dir = radial_vec / dist;
-
 							float hold_curve = smoothstep(0.0, 0.38, life_strength);
 							float active_r = radius * hold_curve;
+							if (dist <= active_r * 0.25) {
+								in_carve_core = true;
+								break;
+							}
 
+							if (!curl_sampled) {
+								curl_vec = sample_curl(WORLD_POSITION * clump_scale * 0.85, TIME * wave_speed);
+								advected_pos = WORLD_POSITION + curl_vec * (0.35 * curl_advection_strength);
+								curl_sampled = true;
+							}
+
+							vec3 radial_dir = radial_vec / dist;
 							float core_guard = smoothstep(active_r * 0.25, active_r * 0.85, dist);
 							float wall_warp = dot(curl_vec, radial_dir) * active_r * 0.42 * core_guard * (1.35 - 0.85 * hold_curve);
 							float warped_dist = max(0.0, dist + wall_warp);
@@ -119,6 +102,13 @@ void fog() {
 							float outer_rim = 1.0 - smoothstep(active_r * 1.1, active_r * 2.0, warped_dist);
 							rim_compression += inner_rim * outer_rim * hold_curve * 1.4;
 						}
+					}
+				}
+
+				if (!in_carve_core) {
+					if (!curl_sampled) {
+						curl_vec = sample_curl(WORLD_POSITION * clump_scale * 0.85, TIME * wave_speed);
+						advected_pos = WORLD_POSITION + curl_vec * (0.35 * curl_advection_strength);
 					}
 
 					// 2. APEX/Arkham-style body displacement and trailing velocity wakes.

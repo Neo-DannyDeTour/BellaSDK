@@ -58,6 +58,14 @@ func before_each() -> void:
 	add_child_autofree(mock_player)
 
 
+## Frees test children before waiting a frame so deferred HighlightComponent cleanup completes.
+func after_each() -> void:
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
+
+
 ## Verifies scene node hierarchy, interactable groups, and collision layers.
 func test_zipline_scene_nodes_and_layers() -> void:
 	print("TestZipline: test_zipline_scene_nodes_and_layers() called.")

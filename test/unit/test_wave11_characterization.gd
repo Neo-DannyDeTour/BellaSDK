@@ -16,6 +16,10 @@ const TIMBER_JIB_CRANE_SCENE: PackedScene = preload("res://interactables/timber_
 ## Restores default input mouse mode after each test.
 func after_each() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
 
 
 ## Verifies [ElfDrone] enums, signals, exports, and command methods.

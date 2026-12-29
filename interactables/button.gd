@@ -6,15 +6,41 @@
 class_name LogicButton
 extends StaticBody3D
 
+## Operational and visual state of the industrial wall button.
+enum ButtonState { READY, BLOCKED, DISABLED_NO_CAP, DISABLED_SPARKING }
+
+const _PARAM_GLOW_COLOR: StringName = &"glow_color"
+const _PARAM_GLOW_ENERGY: StringName = &"glow_energy"
+const _PARAM_PULSE_SPEED: StringName = &"pulse_speed"
+
+const _READY_GLOW_COLOR: Color = Color(0.1, 1.0, 0.35, 1.0)
+const _BLOCKED_GLOW_COLOR: Color = Color(1.0, 0.12, 0.1, 1.0)
+const _DISABLED_GLOW_COLOR: Color = Color(0.18, 0.2, 0.22, 1.0)
+const _READY_GLOW_ENERGY: float = 2.0
+const _BLOCKED_GLOW_ENERGY: float = 2.8
+const _BLOCKED_PULSE_SPEED: float = 4.5
+
+@export_category("Button State")
+
+## Current functional and visual state of this button.
+@export var button_state: ButtonState = ButtonState.READY:
+	set = set_button_state
+
 @export_category("Button References")
 
 ## The visual part of the button that moves down when pressed.
 @export var pressable_part: Node3D
 
-## The specific mesh instance that receives the highlight effect.
+## Optional spark particles emitted in [enum ButtonState.DISABLED_SPARKING].
+@export var spark_particles: GPUParticles3D
+
+## Static base housing mesh targeted by [HighlightComponent].
+@export var base_mesh: MeshInstance3D
+
+## Legacy optional mesh reference retained for external callers and unit tests.
 @export var mesh_to_highlight: MeshInstance3D
 
-## The shader material applied to outline the button.
+## Legacy optional overlay material retained for external callers and unit tests.
 @export var outline_material: ShaderMaterial
 
 ## If populated, this button will broadcast this string to the Event Bus across all scenes.
@@ -57,17 +83,15 @@ var can_press: bool = true
 
 
 ## Initializes the button, synchronizes local targets, and connects interaction signals.
-##
-## Lifecycle triggers: Called on `_ready` by engine.
-## No parameters.
-## Returns: void.
 func _ready() -> void:
 	_sync_transmitter()
+	_apply_button_state()
 
 	if is_instance_valid(interact_component) and not Engine.is_editor_hint():
-		interact_component.focused.connect(_on_focus)
-		interact_component.unfocused.connect(_on_unfocus)
-
+		if not interact_component.focused.is_connected(_on_focus):
+			interact_component.focused.connect(_on_focus)
+		if not interact_component.unfocused.is_connected(_on_unfocus):
+			interact_component.unfocused.connect(_on_unfocus)
 		if not interact_component.interacted.is_connected(_on_interact):
 			interact_component.interacted.connect(_on_interact)
 
@@ -82,22 +106,64 @@ func _exit_tree() -> void:
 		highlight_component.suppress(false)
 
 
+## Updates [member button_state] and refreshes visuals, sparks, and interactability.
+func set_button_state(value: ButtonState) -> void:
+	button_state = value
+	if is_inside_tree():
+		_apply_button_state()
+
+
 ## Pushes the assigned targets list to the connected transmitter.
-##
-## Lifecycle triggers: Called privately when exported properties change.
-## No parameters.
-## Returns: void.
 func _sync_transmitter() -> void:
 	if is_instance_valid(transmitter):
 		transmitter.targets = targets
 
 
-## Displays interact label and highlighting material when focused.
-##
-## Lifecycle triggers: Connected to [InteractComponent] focused signal.
-## No parameters.
-## Returns: void.
+## Applies cap visibility, glow instance parameters, sparks, and highlight suppression.
+func _apply_button_state() -> void:
+	var cap_visible: bool = button_state != ButtonState.DISABLED_NO_CAP
+	var sparks_on: bool = button_state == ButtonState.DISABLED_SPARKING
+	var is_disabled: bool = (
+		button_state == ButtonState.DISABLED_NO_CAP or button_state == ButtonState.DISABLED_SPARKING
+	)
+
+	if is_instance_valid(pressable_part):
+		pressable_part.visible = cap_visible
+		var cap_mesh: MeshInstance3D = _resolve_cap_mesh()
+		if is_instance_valid(cap_mesh):
+			match button_state:
+				ButtonState.READY:
+					cap_mesh.set_instance_shader_parameter(_PARAM_GLOW_COLOR, _READY_GLOW_COLOR)
+					cap_mesh.set_instance_shader_parameter(_PARAM_GLOW_ENERGY, _READY_GLOW_ENERGY)
+					cap_mesh.set_instance_shader_parameter(_PARAM_PULSE_SPEED, 0.0)
+				ButtonState.BLOCKED:
+					cap_mesh.set_instance_shader_parameter(_PARAM_GLOW_COLOR, _BLOCKED_GLOW_COLOR)
+					cap_mesh.set_instance_shader_parameter(_PARAM_GLOW_ENERGY, _BLOCKED_GLOW_ENERGY)
+					cap_mesh.set_instance_shader_parameter(_PARAM_PULSE_SPEED, _BLOCKED_PULSE_SPEED)
+				ButtonState.DISABLED_NO_CAP, ButtonState.DISABLED_SPARKING:
+					cap_mesh.set_instance_shader_parameter(_PARAM_GLOW_COLOR, _DISABLED_GLOW_COLOR)
+					cap_mesh.set_instance_shader_parameter(_PARAM_GLOW_ENERGY, 0.0)
+					cap_mesh.set_instance_shader_parameter(_PARAM_PULSE_SPEED, 0.0)
+
+	if is_instance_valid(spark_particles):
+		spark_particles.emitting = sparks_on
+
+	if is_instance_valid(highlight_component):
+		highlight_component.suppress(is_disabled)
+
+
+## Finds the [MeshInstance3D] under [member pressable_part] receiving dome glow parameters.
+func _resolve_cap_mesh() -> MeshInstance3D:
+	if pressable_part is MeshInstance3D:
+		return pressable_part as MeshInstance3D
+	return NodeQuery.find_first_child_of_type(pressable_part, MeshInstance3D) as MeshInstance3D
+
+
+## Displays interact label when focused (ignores disabled states).
 func _on_focus() -> void:
+	if button_state == ButtonState.DISABLED_NO_CAP or button_state == ButtonState.DISABLED_SPARKING:
+		return
+
 	var label: Label3D = (
 		label_interact if is_instance_valid(label_interact) else get_node_or_null("LabelInteract")
 		as Label3D
@@ -108,11 +174,7 @@ func _on_focus() -> void:
 		mesh_to_highlight.material_overlay = outline_material
 
 
-## Hides interact label and removes highlighting material when unfocused.
-##
-## Lifecycle triggers: Connected to [InteractComponent] unfocused signal.
-## No parameters.
-## Returns: void.
+## Hides interact label when unfocused.
 func _on_unfocus() -> void:
 	var label: Label3D = (
 		label_interact if is_instance_valid(label_interact) else get_node_or_null("LabelInteract")
@@ -124,13 +186,15 @@ func _on_unfocus() -> void:
 		mesh_to_highlight.material_overlay = null
 
 
-## Receives the interaction signal from the player and toggles the button state.
-##
-## Lifecycle triggers: Connected to [InteractComponent] interacted signal.
-## [param _player] The player character that interacted with the button.
-## Returns: void.
+## Receives interaction from the player and toggles the button state when ready.
 func _on_interact(_player: CharacterBody3D) -> void:
 	if not is_instance_valid(pressable_part) or not can_press:
+		return
+	if button_state == ButtonState.DISABLED_NO_CAP or button_state == ButtonState.DISABLED_SPARKING:
+		return
+
+	if button_state == ButtonState.BLOCKED:
+		_play_blocked_feedback()
 		return
 
 	print("Button pressed: Initiating sequence.")
@@ -147,20 +211,20 @@ func _on_interact(_player: CharacterBody3D) -> void:
 
 	press_tween = Utilities.reset_tween(self, press_tween)
 
-	var base_y: float = pressable_part.position.y
-
-	(
-		press_tween
-		. tween_property(pressable_part, "position:y", base_y - 0.02, 0.1)
-		. set_trans(Tween.TRANS_CUBIC)
-		. set_ease(Tween.EASE_OUT)
-	)
-	(
-		press_tween
-		. tween_property(pressable_part, "position:y", base_y, 0.15)
-		. set_trans(Tween.TRANS_CUBIC)
-		. set_ease(Tween.EASE_IN_OUT)
-	)
+	var base_z: float = pressable_part.position.z
+	if press_tween != null:
+		(
+			press_tween
+			. tween_property(pressable_part, "position:z", base_z + 0.018, 0.1)
+			. set_trans(Tween.TRANS_CUBIC)
+			. set_ease(Tween.EASE_OUT)
+		)
+		(
+			press_tween
+			. tween_property(pressable_part, "position:z", base_z, 0.15)
+			. set_trans(Tween.TRANS_CUBIC)
+			. set_ease(Tween.EASE_IN_OUT)
+		)
 
 	var is_turning_on: bool = true
 
@@ -194,4 +258,49 @@ func _on_interact(_player: CharacterBody3D) -> void:
 	can_press = true
 
 	if is_instance_valid(highlight_component):
-		highlight_component.suppress(false)
+		var is_disabled: bool = (
+			button_state == ButtonState.DISABLED_NO_CAP
+			or button_state == ButtonState.DISABLED_SPARKING
+		)
+		highlight_component.suppress(is_disabled)
+
+
+## Plays short tactile click feedback when a [enum ButtonState.BLOCKED] button is pressed.
+func _play_blocked_feedback() -> void:
+	can_press = false
+	var orig_pitch: float = 1.0
+	var restored_sound: bool = false
+	if is_instance_valid(click_sound):
+		orig_pitch = click_sound.pitch_scale
+		click_sound.pitch_scale = 0.65
+		click_sound.play()
+		restored_sound = true
+
+	press_tween = Utilities.reset_tween(self, press_tween)
+	var base_z: float = pressable_part.position.z
+	if press_tween != null:
+		(
+			press_tween
+			. tween_property(pressable_part, "position:z", base_z + 0.006, 0.06)
+			. set_trans(Tween.TRANS_CUBIC)
+			. set_ease(Tween.EASE_OUT)
+		)
+		(
+			press_tween
+			. tween_property(pressable_part, "position:z", base_z, 0.09)
+			. set_trans(Tween.TRANS_CUBIC)
+			. set_ease(Tween.EASE_IN_OUT)
+		)
+
+	if not is_inside_tree() or is_queued_for_deletion():
+		if restored_sound and is_instance_valid(click_sound):
+			click_sound.pitch_scale = orig_pitch
+		can_press = true
+		return
+
+	await get_tree().create_timer(0.35).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
+	if restored_sound and is_instance_valid(click_sound):
+		click_sound.pitch_scale = orig_pitch
+	can_press = true

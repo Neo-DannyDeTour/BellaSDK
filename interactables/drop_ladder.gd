@@ -89,7 +89,7 @@ var _lower_body_rest_y: float = -1.25
 @onready var _mesh_root: Node3D = get_node_or_null("LadderMesh") as Node3D
 
 ## Static physics collider moving with [member _lower_section].
-@onready var _lower_body: StaticBody3D = get_node_or_null("LowerBody") as StaticBody3D
+@onready var _lower_body: StaticBody3D = get_node_or_null("LowerBody")
 
 ## Child [Ladder] trigger volume enabled only when extended.
 @onready var _ladder_trigger: Ladder = get_node_or_null("LadderTrigger") as Ladder

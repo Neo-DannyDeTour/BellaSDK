@@ -3,6 +3,14 @@ class_name TestMolotokToolMaterials
 extends GutTest
 
 
+## Frees test children before waiting a frame so deferred frees settle before orphan checks.
+func after_each() -> void:
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
+
+
 ## Verifies all three built-in tool materials load with unshaded translucent visuals and role tags.
 func test_builtin_tool_materials_metadata_and_visuals() -> void:
 	var cases: Array[Dictionary] = [

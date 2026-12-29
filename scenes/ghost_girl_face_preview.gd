@@ -135,7 +135,7 @@ var _facial_player: AnimationPlayer = null
 ## Status line [Label] inside the preview HUD.
 @onready var _status_label: Label = $PreviewHUD/HudPanel/HudMargin/HudStack/StatusLabel
 ## Explicit button inside the preview HUD that returns to the main menu.
-@onready var _exit_button: Button = get_node_or_null("PreviewHUD/ExitButton") as Button
+@onready var _exit_button: Button = get_node_or_null("PreviewHUD/ExitButton")
 
 
 ## Builds the Humanizer counterpart, initializes buffers, and sleeps [method _process] at idle.

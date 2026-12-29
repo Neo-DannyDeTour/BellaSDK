@@ -101,6 +101,7 @@ func after_each() -> void:
 	if is_instance_valid(GestureInputManager):
 		GestureInputManager.rebuild_binding_cache()
 	_panel = null
+	await get_tree().process_frame
 
 
 ## Builds a clean key InputEvent with optional gesture metadata.

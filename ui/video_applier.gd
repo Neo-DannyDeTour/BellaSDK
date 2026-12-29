@@ -23,11 +23,17 @@ const DIORAMA_FOG_DEPTH: int = 64
 ## Metadata key storing cached diorama preview node arrays on the diorama [SubViewport].
 const DIORAMA_CACHE_META: StringName = &"diorama_node_cache"
 
+## Metadata key preserving each positional [Light3D]'s authored shadow casting flag.
+const META_ORIG_SHADOW_ENABLED: StringName = &"orig_shadow_enabled"
+
+## Maximum temporal reprojection weight for volumetric fog to prevent smoke ghosting.
+const MAX_VOLUMETRIC_FOG_REPROJECTION: float = 0.55
+
 ## Cached radial Variable Rate Shading density texture shared across viewports.
 static var _cached_vrs_texture: ImageTexture = null
 
-## Cached volumetric fog depth slice count to avoid redundant server calls.
-static var _cached_fog_depth: int = -1
+## Cached volumetric fog volume dimensions (width, depth) to avoid redundant server calls.
+static var _cached_fog_size: Vector2i = Vector2i(-1, -1)
 
 
 ## Applies window display mode, active monitor index, and resolution synchronously.
@@ -152,16 +158,18 @@ static func apply_diorama_preview(
 	var res_scale: float = _get_float(
 		config, "resolution_scale", VideoConfig.DEFAULT_RESOLUTION_SCALE
 	)
-	var use_fsr2: bool = fsr_key != "Disabled (Native)"
-	diorama_vp.scaling_3d_mode = (
-		Viewport.SCALING_3D_MODE_FSR2 if use_fsr2 else Viewport.SCALING_3D_MODE_BILINEAR
-	)
+	var scaling_mode: Viewport.Scaling3DMode = VideoConfig.resolve_scaling_3d_mode(fsr_key)
+	var use_fsr2: bool = scaling_mode == Viewport.SCALING_3D_MODE_FSR2
+	diorama_vp.scaling_3d_mode = scaling_mode
 	diorama_vp.scaling_3d_scale = res_scale
+	diorama_vp.fsr_sharpness = _get_float(
+		config, "fsr_sharpness", VideoConfig.DEFAULT_FSR_SHARPNESS
+	)
 
 	var aa_key: String = _get_str(config, "aa_mode", VideoConfig.DEFAULT_AA_MODE)
 	var aa_dict: Dictionary = _get_dict(VideoConfig.AA_MODES, aa_key)
-	var taa_on: bool = _get_bool(aa_dict, "taa", true)
-	var fxaa_val: int = _get_int(aa_dict, "fxaa", Viewport.SCREEN_SPACE_AA_DISABLED)
+	var taa_on: bool = _get_bool(aa_dict, "taa", false)
+	var fxaa_val: int = _get_int(aa_dict, "fxaa", Viewport.SCREEN_SPACE_AA_SMAA)
 	diorama_vp.use_taa = (not use_fsr2) and taa_on
 	diorama_vp.screen_space_aa = fxaa_val as Viewport.ScreenSpaceAA
 	diorama_vp.msaa_3d = Viewport.MSAA_DISABLED
@@ -259,34 +267,60 @@ static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool)
 	var contact_shadows: bool = _get_bool(
 		config, "contact_shadows", VideoConfig.DEFAULT_CONTACT_SHADOWS
 	)
+	var contact_blur: float = _get_float(
+		config, "contact_shadow_blur", VideoConfig.DEFAULT_CONTACT_SHADOW_BLUR
+	)
 	var p_dist: float = _get_float(
 		config, "positional_shadow_distance", VideoConfig.DEFAULT_POSITIONAL_SHADOW_DISTANCE
 	)
 	var d_dist: float = _get_float(
 		config, "directional_shadow_distance", VideoConfig.DEFAULT_DIRECTIONAL_SHADOW_DISTANCE
 	)
+	var preset_name: String = _get_str(config, "preset", VideoConfig.DEFAULT_PRESET)
+	var use_high_pssm: bool = (
+		(preset_name == "High" or preset_name == "Ultra") and shadow_key == "High (Smooth)"
+	)
 
 	var preview_mask: int = PREVIEW_LAYER_MASK | VOLUMETRIC_LAYER_MASK
 	var main_mask: int = ENVIRONMENT_LAYER_MASK | (1 << 1) | (1 << 2) | VOLUMETRIC_LAYER_MASK
+	var allow_contact: bool = dyn_shadows and contact_shadows
 
 	if light is DirectionalLight3D:
 		var d_light: DirectionalLight3D = light as DirectionalLight3D
 		d_light.shadow_enabled = dyn_shadows
-		d_light.set(&"shadow_contact_shadows_allow", dyn_shadows and contact_shadows)
+		d_light.set(&"shadow_contact_shadows_allow", allow_contact)
+		d_light.set(&"shadow_contact_shadows_blur", contact_blur)
 		d_light.directional_shadow_max_distance = d_dist
+		d_light.directional_shadow_mode = (
+			DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			if use_high_pssm
+			else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		)
+		d_light.directional_shadow_blend_splits = use_high_pssm
 		if is_diorama:
 			d_light.light_cull_mask = preview_mask
 		else:
 			d_light.light_cull_mask = main_mask
 			d_light.shadow_bias = 0.03
 			d_light.shadow_normal_bias = 1.5
-	elif is_diorama or light.is_in_group(&"dynamic_shadow_casters") or light.shadow_enabled:
+		return
+
+	if not light.has_meta(META_ORIG_SHADOW_ENABLED):
+		light.set_meta(META_ORIG_SHADOW_ENABLED, light.shadow_enabled)
+	var orig_shadow: bool = bool(light.get_meta(META_ORIG_SHADOW_ENABLED, false))
+
+	if is_diorama or light.is_in_group(&"dynamic_shadow_casters") or orig_shadow:
 		light.shadow_enabled = dyn_shadows
+		light.set(&"shadow_contact_shadows_allow", allow_contact)
+		light.set(&"shadow_contact_shadows_blur", contact_blur)
 		light.distance_fade_enabled = true
 		light.distance_fade_shadow = p_dist
 		light.distance_fade_length = 4.0
 		light.distance_fade_begin = maxf(p_dist - 4.0, 0.0)
 		light.light_cull_mask = preview_mask if is_diorama else main_mask
+	else:
+		light.set(&"shadow_contact_shadows_allow", false)
+		light.set(&"shadow_contact_shadows_blur", contact_blur)
 
 
 ## Returns true if [param cam] represents the primary player gameplay camera.
@@ -367,7 +401,7 @@ static func set_diorama_active(tree: SceneTree, is_menu_active: bool) -> void:
 		diorama_vp.process_mode = Node.PROCESS_MODE_DISABLED
 
 
-## Configures global SSAO, SSIL, shadow filter, and volumetric fog on [RenderingServer].
+## Configures global SSAO, SSIL, SSR, shadow filter, contact shadow length, and fog.
 static func _apply_server_filter_qualities(config: Dictionary, is_diorama: bool) -> void:
 	var filter_key: String = _get_str(config, "shadow_filter", VideoConfig.DEFAULT_SHADOW_FILTER)
 	var filter_q_raw: int = _get_int(
@@ -377,6 +411,16 @@ static func _apply_server_filter_qualities(config: Dictionary, is_diorama: bool)
 	RenderingServer.positional_soft_shadow_filter_set_quality(filter_q)
 	RenderingServer.directional_soft_shadow_filter_set_quality(filter_q)
 
+	var is_ultra: bool = _get_str(config, "preset", VideoConfig.DEFAULT_PRESET) == "Ultra"
+	var contact_len: int = _get_int(
+		config,
+		"contact_shadow_length",
+		1 if is_ultra else VideoConfig.DEFAULT_CONTACT_SHADOW_LENGTH
+	)
+	var cs_key: String = "rendering/lights_and_shadows/contact_shadow/shadow_length"
+	if ProjectSettings.get_setting(cs_key) != contact_len:
+		ProjectSettings.set_setting(cs_key, clampi(contact_len, 0, 2))
+
 	var ssao_key: String = _get_str(config, "ssao", VideoConfig.DEFAULT_SSAO)
 	var ssao_dict: Dictionary = _get_dict(VideoConfig.SSAO_MODES, ssao_key)
 	var ssao_q: int = _get_int(ssao_dict, "quality", 1)
@@ -385,32 +429,55 @@ static func _apply_server_filter_qualities(config: Dictionary, is_diorama: bool)
 		ssao_q as RenderingServer.EnvironmentSSAOQuality, ssao_half, 0.5, 2, 1.0, 45.0
 	)
 
+	var sdfgi_key: String = _get_str(config, "sdfgi", VideoConfig.DEFAULT_SDFGI)
+	var sdfgi_dict: Dictionary = _get_dict(VideoConfig.SDFGI_MODES, sdfgi_key)
+	var sdfgi_on: bool = _get_bool(sdfgi_dict, "enabled", false)
+
 	var ssi_key: String = _get_str(config, "ssi", VideoConfig.DEFAULT_SSI)
 	var ssi_dict: Dictionary = _get_dict(VideoConfig.SSI_MODES, ssi_key)
-	var ssi_q: int = _get_int(ssi_dict, "quality", 0)
-	var ssi_half: bool = _get_bool(ssi_dict, "half_size", true)
+	var ssi_q: int = 0 if sdfgi_on else _get_int(ssi_dict, "quality", 0)
+	var ssi_half: bool = true if sdfgi_on else _get_bool(ssi_dict, "half_size", true)
 	RenderingServer.environment_set_ssil_quality(
 		ssi_q as RenderingServer.EnvironmentSSILQuality, ssi_half, 0.5, 2, 1.0, 50.0
 	)
 
-	var is_ultra: bool = _get_str(config, "preset", VideoConfig.DEFAULT_PRESET) == "Ultra"
+	var ssr_key: String = _get_str(config, "ssr", VideoConfig.DEFAULT_SSR)
+	var ssr_dict: Dictionary = _get_dict(VideoConfig.SSR_MODES, ssr_key)
+	var ssr_on: bool = _get_bool(ssr_dict, "enabled", false)
+	var ssr_half: bool = is_diorama or (not is_ultra)
+	RenderingServer.environment_set_ssr_half_size(ssr_half)
+	var ssr_rough_q: RenderingServer.EnvironmentSSRRoughnessQuality = (
+		RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_DISABLED
+	)
+	if ssr_on:
+		ssr_rough_q = (
+			RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_MEDIUM
+			if (is_ultra and not is_diorama)
+			else RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_LOW
+		)
+	RenderingServer.environment_set_ssr_roughness_quality(ssr_rough_q)
+
 	RenderingServer.gi_set_use_half_resolution(not is_ultra)
 
-	var target_depth: int = DIORAMA_FOG_DEPTH
 	var target_width: int = 64
+	var target_depth: int = DIORAMA_FOG_DEPTH
 	if not is_diorama:
 		var fog_key: String = _get_str(config, "volumetric_fog", VideoConfig.DEFAULT_FOG)
 		var fog_dict: Dictionary = _get_dict(VideoConfig.FOG_MODES, fog_key)
+		target_width = _get_int(fog_dict, "width", 64)
 		target_depth = _get_int(fog_dict, "depth", 64)
-		if is_ultra:
-			var proj_fog_size: Variant = ProjectSettings.get_setting(
-				"rendering/environment/volumetric_fog/volume_size"
-			)
-			target_width = proj_fog_size if proj_fog_size is int else 128
+		var preset_name: String = _get_str(config, "preset", VideoConfig.DEFAULT_PRESET)
+		if preset_name == "High" or preset_name == "Ultra":
+			target_width = maxi(target_width, 128)
+		elif preset_name == "Medium":
+			target_width = maxi(target_width, 96)
 
-	if _cached_fog_depth != target_depth:
-		_cached_fog_depth = target_depth
-		RenderingServer.environment_set_volumetric_fog_volume_size(target_width, target_depth)
+	var target_fog_size: Vector2i = Vector2i(target_width, target_depth)
+	if _cached_fog_size != target_fog_size:
+		_cached_fog_size = target_fog_size
+		RenderingServer.environment_set_volumetric_fog_volume_size(
+			target_fog_size.x, target_fog_size.y
+		)
 
 
 ## Applies shadow atlas, scaling, AA, VRS, and LOD settings to the primary gameplay [Viewport].
@@ -438,7 +505,13 @@ static func _apply_gameplay_viewport_properties(
 				3, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_64
 			)
 
-	var dir_atlas: int = maxi(requested_atlas, 1024)
+	var preset_name: String = _get_str(config, "preset", VideoConfig.DEFAULT_PRESET)
+	var use_high_dir_atlas: bool = (
+		(preset_name == "High" or preset_name == "Ultra") and shadow_key == "High (Smooth)"
+	)
+	var dir_atlas: int = 4096 if use_high_dir_atlas else maxi(requested_atlas, 2048)
+	if requested_atlas == 0:
+		dir_atlas = 1024
 	RenderingServer.directional_shadow_atlas_set_size(dir_atlas, true)
 
 	var tex_filter_key: String = _get_str(
@@ -453,17 +526,19 @@ static func _apply_gameplay_viewport_properties(
 	var res_scale: float = _get_float(
 		config, "resolution_scale", VideoConfig.DEFAULT_RESOLUTION_SCALE
 	)
-	var use_fsr2: bool = fsr_key != "Disabled (Native)"
-	main_viewport.scaling_3d_mode = (
-		Viewport.SCALING_3D_MODE_FSR2 if use_fsr2 else Viewport.SCALING_3D_MODE_BILINEAR
-	)
+	var scaling_mode: Viewport.Scaling3DMode = VideoConfig.resolve_scaling_3d_mode(fsr_key)
+	var use_fsr2: bool = scaling_mode == Viewport.SCALING_3D_MODE_FSR2
+	main_viewport.scaling_3d_mode = scaling_mode
 	main_viewport.scaling_3d_scale = res_scale
+	main_viewport.fsr_sharpness = _get_float(
+		config, "fsr_sharpness", VideoConfig.DEFAULT_FSR_SHARPNESS
+	)
 
 	var aa_key: String = _get_str(config, "aa_mode", VideoConfig.DEFAULT_AA_MODE)
 	var aa_dict: Dictionary = _get_dict(VideoConfig.AA_MODES, aa_key)
 	var msaa_val: int = _get_int(aa_dict, "msaa", Viewport.MSAA_DISABLED)
-	var taa_enabled: bool = _get_bool(aa_dict, "taa", true)
-	var fxaa_val: int = _get_int(aa_dict, "fxaa", Viewport.SCREEN_SPACE_AA_DISABLED)
+	var taa_enabled: bool = _get_bool(aa_dict, "taa", false)
+	var fxaa_val: int = _get_int(aa_dict, "fxaa", Viewport.SCREEN_SPACE_AA_SMAA)
 
 	main_viewport.msaa_3d = msaa_val as Viewport.MSAA
 	main_viewport.use_taa = (not use_fsr2) and taa_enabled
@@ -685,6 +760,10 @@ static func _populate_environment(env: Environment, config: Dictionary, is_previ
 	var tonemap_key: String = _get_str(config, "tonemap_mode", VideoConfig.DEFAULT_TONEMAP)
 	if VideoConfig.TONEMAP_MODES.has(tonemap_key):
 		env.tonemap_mode = VideoConfig.TONEMAP_MODES[tonemap_key]
+	if env.tonemap_mode == Environment.TONE_MAPPER_AGX:
+		env.tonemap_agx_contrast = _get_float(
+			config, "agx_contrast", VideoConfig.DEFAULT_AGX_CONTRAST
+		)
 
 	var ssao_key: String = _get_str(config, "ssao", VideoConfig.DEFAULT_SSAO)
 	var ssao_dict: Dictionary = _get_dict(VideoConfig.SSAO_MODES, ssao_key)
@@ -732,9 +811,15 @@ static func _populate_environment(env: Environment, config: Dictionary, is_previ
 			env.volumetric_fog_density = 0.02
 			env.volumetric_fog_albedo = Color(0.85, 0.9, 0.95)
 	else:
-		env.volumetric_fog_enabled = fog_on and (env.volumetric_fog_density > 0.0001)
+		var has_active_smoke: bool = _has_active_volumetric_smoke()
+		env.volumetric_fog_enabled = (
+			(fog_on and (env.volumetric_fog_density > 0.0001)) or has_active_smoke
+		)
 	if env.volumetric_fog_enabled:
 		env.volumetric_fog_temporal_reprojection_enabled = true
+		env.volumetric_fog_temporal_reprojection_amount = minf(
+			env.volumetric_fog_temporal_reprojection_amount, MAX_VOLUMETRIC_FOG_REPROJECTION
+		)
 
 	var glow_key: String = _get_str(config, "glow", VideoConfig.DEFAULT_GLOW)
 	var glow_dict: Dictionary = _get_dict(VideoConfig.GLOW_MODES, glow_key)
@@ -747,6 +832,20 @@ static func _populate_environment(env: Environment, config: Dictionary, is_previ
 			if (is_bicubic and not is_preview)
 			else Environment.GLOW_BLEND_MODE_ADDITIVE
 		)
+
+
+## Returns true when the global [SmokeManager] autoload reports active volumetric smoke.
+static func _has_active_volumetric_smoke() -> bool:
+	var main_loop: MainLoop = Engine.get_main_loop()
+	if not (main_loop is SceneTree):
+		return false
+	var tree: SceneTree = main_loop as SceneTree
+	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
+		return false
+	var smoke_mgr: Node = tree.root.get_node_or_null("SmokeManager")
+	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"has_active_volumetric_smoke"):
+		return bool(smoke_mgr.call(&"has_active_volumetric_smoke"))
+	return false
 
 
 ## Safely extracts a string value from [param dict] with [param default_val].

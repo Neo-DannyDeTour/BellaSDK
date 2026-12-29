@@ -250,25 +250,6 @@ func _on_vision_assist_toggled(toggled_on: bool) -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_VISION_ASSIST, SettingsSchema.KEY_VISION_ASSIST_ENABLED, toggled_on
 	)
-	var player: Node = get_tree().get_first_node_in_group(&"player")
-	if is_instance_valid(player) and "camera_controller" in player:
-		var cam_ctrl: Node = (
-			player.get(&"camera_controller") if player.get(&"camera_controller") is Node else null
-		)
-		if is_instance_valid(cam_ctrl):
-			var p_cam: Camera3D = (
-				cam_ctrl.get_node_or_null("Camera3D")
-				if cam_ctrl.get_node_or_null("Camera3D") is Camera3D
-				else null
-			)
-			if is_instance_valid(p_cam) and p_cam.has_method("_on_vision_assist_toggled"):
-				p_cam.call("_on_vision_assist_toggled", toggled_on)
-			var p_mesh: MeshInstance3D = (
-				cam_ctrl.get_node_or_null("Camera3D/VisionAssistMesh") as MeshInstance3D
-			)
-			if is_instance_valid(p_mesh):
-				p_mesh.visible = toggled_on
-
 	Events.vision_assist_toggled.emit(toggled_on)
 
 

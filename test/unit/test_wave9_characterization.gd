@@ -36,6 +36,7 @@ const VALVE_BASE_SCENE: PackedScene = preload("res://interactables/valve_base.ts
 ## Restores default input mouse mode after each test.
 func after_each() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await get_tree().process_frame
 
 
 ## Verifies [BurnableObstacle] defaults, mesh_size setter, and node resolution.

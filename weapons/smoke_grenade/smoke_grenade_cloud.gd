@@ -35,6 +35,9 @@ const INV_BOX_FADE_SPAN: float = 1.0 / (1.0 - 2.0 * BOX_FADE_MARGIN)
 ## Fast fade-out duration in seconds when evicted by [SmokeManager] active cloud cap.
 const FAST_DISSIPATION_DURATION: float = 0.45
 
+## Minimum effective density delta before re-syncing smoke occluders during transitions.
+const SUNSHINE_SYNC_EPSILON: float = 0.06
+
 ## Fallback fog shader resource applied when no material is assigned in the scene.
 const SMOKE_SHADER: Shader = preload("res://weapons/smoke_grenade/smoke_grenade_cloud.gdshader")
 
@@ -138,6 +141,9 @@ var _current_expansion: float = 0.05
 ## Current dissipation alpha cached for AI line-of-sight checks.
 var _current_dissipation: float = 1.0
 
+## Last expansion * dissipation density factor synced to [SmokeManager].
+var _last_synced_density_factor: float = -1.0
+
 ## True when [member _notifier] reports this cloud is inside the camera frustum.
 var _is_on_screen: bool = true
 
@@ -165,10 +171,7 @@ func _ready() -> void:
 
 	# shortcut: FogVolume is not a GeometryInstance3D, so instance uniforms are unavailable.
 	if material is ShaderMaterial:
-		var variant_key: String = "smoke_cloud_%d" % (get_instance_id() % 8)
-		_shader_mat = (
-			MaterialCache.get_variant(material as ShaderMaterial, variant_key) as ShaderMaterial
-		)
+		_shader_mat = material.duplicate() as ShaderMaterial
 	else:
 		_shader_mat = ShaderMaterial.new()
 		_shader_mat.shader = SMOKE_SHADER
@@ -187,6 +190,7 @@ func _ready() -> void:
 
 	if is_instance_valid(SmokeManager):
 		SmokeManager.register_cloud(self)
+	_last_synced_density_factor = get_effective_density_factor()
 
 	_start_lifecycle()
 	print("[SmokeGrenadeCloud] Volumetric plume spawned at: ", _detonation_origin)
@@ -218,6 +222,23 @@ func _physics_process(delta: float) -> void:
 ## Returns the world-space detonation origin independent of centered [FogVolume] bounds.
 func get_detonation_origin() -> Vector3:
 	return _detonation_origin
+
+
+## Returns effective smoke density factor (expansion * dissipation) in [0.0, 1.0].
+func get_effective_density_factor() -> float:
+	return clampf(_current_expansion * _current_dissipation, 0.0, 1.0)
+
+
+## Returns active world-space smoke lobe spheres (XYZ center, W scaled radius).
+func get_active_lobe_spheres() -> Array[Vector4]:
+	var active_lobes: Array[Vector4] = []
+	var expand: float = maxf(_current_expansion, 0.05)
+	for i: int in range(LOBE_COUNT):
+		var lobe: Vector4 = _lobe_spheres[i]
+		var scaled_r: float = lobe.w * expand
+		if scaled_r > 0.01:
+			active_lobes.append(Vector4(lobe.x, lobe.y, lobe.z, scaled_r))
+	return active_lobes
 
 
 ## Returns true if this cloud is currently fast-dissipating due to cap eviction.
@@ -422,6 +443,7 @@ func _set_expansion_progress(val: float) -> void:
 	_update_fog_bounds(val)
 	if is_instance_valid(_shader_mat):
 		_shader_mat.set_shader_parameter(PARAM_EXPANSION, val)
+	_notify_sunshine_sync_if_dirty()
 
 
 ## Updates dissipation alpha uniform and cached visibility state.
@@ -429,6 +451,27 @@ func _set_dissipation_alpha(val: float) -> void:
 	_current_dissipation = val
 	if is_instance_valid(_shader_mat):
 		_shader_mat.set_shader_parameter(PARAM_DISSIPATION, val)
+	_notify_sunshine_sync_if_dirty()
+
+
+## Notifies [SmokeManager] when transition density shifts enough to update cloud occlusion.
+func _notify_sunshine_sync_if_dirty() -> void:
+	var factor: float = get_effective_density_factor()
+	var at_endpoint: bool = factor <= 0.001 or factor >= 0.999
+	if (
+		not at_endpoint
+		and _last_synced_density_factor >= 0.0
+		and absf(factor - _last_synced_density_factor) < SUNSHINE_SYNC_EPSILON
+	):
+		return
+	if is_equal_approx(factor, _last_synced_density_factor):
+		return
+	_last_synced_density_factor = factor
+	if not is_inside_tree():
+		return
+	var smoke_mgr: Node = get_node_or_null("/root/SmokeManager")
+	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"sync_clouds_with_sunshine"):
+		smoke_mgr.call(&"sync_clouds_with_sunshine")
 
 
 ## Enables or disables [_physics_process] based on visibility and active holes.

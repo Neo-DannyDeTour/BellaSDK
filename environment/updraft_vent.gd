@@ -113,16 +113,16 @@ var wind_particles: GPUParticles3D
 var collision_shape: CollisionShape3D = get_node_or_null("CollisionShape3D") as CollisionShape3D
 
 ## Editor-only visual cylinder aid representing the volume bounds.
-@onready var debug_mesh: MeshInstance3D = get_node_or_null("DebugCylinderMesh") as MeshInstance3D
+@onready var debug_mesh: MeshInstance3D = get_node_or_null("DebugCylinderMesh")
 
 ## Particle system emitting dust motes rising with the draft.
-@onready var dust_particles: GPUParticles3D = get_node_or_null("DustParticles") as GPUParticles3D
+@onready var dust_particles: GPUParticles3D = get_node_or_null("DustParticles")
 
 ## Particle system emitting soft billowing smoke puffs at vent base.
-@onready var smoke_particles: GPUParticles3D = get_node_or_null("SmokeParticles") as GPUParticles3D
+@onready var smoke_particles: GPUParticles3D = get_node_or_null("SmokeParticles")
 
 ## Container node holding dynamically oriented paper strips.
-@onready var paper_strips_root: Node3D = get_node_or_null("PaperStrips") as Node3D
+@onready var paper_strips_root: Node3D = get_node_or_null("PaperStrips")
 
 ## Spatial audio player for updraft vent sound loop.
 @onready var audio_player: AudioStreamPlayer3D = (

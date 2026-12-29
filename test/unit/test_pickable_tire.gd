@@ -19,7 +19,10 @@ func before_each() -> void:
 ## Cleans up tire instance after each test.
 func after_each() -> void:
 	print("TestPickableTire: Tearing down test environment.")
+	if is_instance_valid(tire):
+		tire.queue_free()
 	tire = null
+	await get_tree().process_frame
 
 
 ## Validates instantiation and node hierarchy requirements.

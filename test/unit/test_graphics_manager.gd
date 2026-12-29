@@ -27,6 +27,7 @@ func test_reset_to_defaults_loads_high_preset() -> void:
 	var fog: Variant = graphics.call("get_setting", "volumetric_fog", "")
 	var clouds: Variant = graphics.call("get_setting", "clouds", "")
 	var aa_mode: Variant = graphics.call("get_setting", "aa_mode", "")
+	var tonemap_mode: Variant = graphics.call("get_setting", "tonemap_mode", "")
 	var motion_blur: Variant = graphics.call("get_setting", "motion_blur", -1.0)
 	var dof_enabled: Variant = graphics.call("get_setting", "dof_enabled", true)
 	var lens_dirt_enabled: Variant = graphics.call("get_setting", "lens_dirt_enabled", false)
@@ -34,12 +35,13 @@ func test_reset_to_defaults_loads_high_preset() -> void:
 	var contact_shadows: Variant = graphics.call("get_setting", "contact_shadows", false)
 
 	assert_eq(preset, "High", "Default preset should be High.")
-	assert_eq(sdfgi, "High", "High preset SDFGI should default to High.")
-	assert_eq(ssao, "High", "High preset SSAO should default to High.")
+	assert_eq(sdfgi, "Medium", "High preset SDFGI should default to Medium for 60 FPS.")
+	assert_eq(ssao, "Medium", "High preset SSAO should default to Medium for 60 FPS.")
 	assert_eq(ssi, "Off", "High preset SSIL should default to Off when SDFGI is active.")
-	assert_eq(fog, "High", "High preset Volumetric Fog should default to High.")
-	assert_eq(clouds, "High", "High preset Clouds should default to High.")
-	assert_eq(aa_mode, "TAA (Smooth)", "Default AA mode should be TAA (Smooth).")
+	assert_eq(fog, "Medium", "High preset Volumetric Fog should default to Medium for 60 FPS.")
+	assert_eq(clouds, "Medium", "High preset Clouds should default to Medium for 60 FPS.")
+	assert_eq(aa_mode, "SMAA (Balanced)", "Default AA mode should be SMAA (Balanced).")
+	assert_eq(tonemap_mode, "AgX", "Default tonemap mode should be AgX.")
 	assert_eq(motion_blur, 0.0, "Default motion blur should be 0.0.")
 	assert_eq(dof_enabled, false, "Default DoF should be disabled.")
 	assert_eq(lens_dirt_enabled, true, "Default lens dirt should be enabled.")
@@ -105,7 +107,7 @@ func test_all_presets_contain_clouds_key() -> void:
 	var expected_map: Dictionary[String, String] = {
 		"Low": "Off",
 		"Medium": "Off",
-		"High": "High",
+		"High": "Medium",
 		"Ultra": "High",
 	}
 	for preset_name: String in expected_map.keys():
@@ -300,6 +302,176 @@ func test_apply_to_light_toggles_contact_shadows() -> void:
 	assert_true(
 		sun.shadow_contact_shadows_allow,
 		"Diorama directional light should also enable contact shadows when enabled."
+	)
+
+
+## Verifies contact shadows toggle on OmniLight3D and SpotLight3D and survive Low->High.
+func test_positional_light_contact_shadows_and_low_high_restore() -> void:
+	var omni: OmniLight3D = OmniLight3D.new()
+	omni.shadow_enabled = true
+	add_child_autofree(omni)
+
+	var spot: SpotLight3D = SpotLight3D.new()
+	spot.shadow_enabled = true
+	add_child_autofree(spot)
+
+	var non_shadow_omni: OmniLight3D = OmniLight3D.new()
+	non_shadow_omni.shadow_enabled = false
+	add_child_autofree(non_shadow_omni)
+
+	var cfg_med: Dictionary = VideoConfig.PRESETS["Medium"] as Dictionary
+	VideoApplier.apply_to_light(omni, cfg_med, false)
+	VideoApplier.apply_to_light(spot, cfg_med, false)
+	VideoApplier.apply_to_light(non_shadow_omni, cfg_med, false)
+	assert_false(
+		omni.shadow_contact_shadows_allow,
+		"Medium preset must disable contact shadows on OmniLight3D."
+	)
+	assert_false(
+		spot.shadow_contact_shadows_allow,
+		"Medium preset must disable contact shadows on SpotLight3D."
+	)
+	assert_false(
+		non_shadow_omni.shadow_contact_shadows_allow,
+		"Non-shadow OmniLight3D must disable contact shadows."
+	)
+
+	var cfg_low: Dictionary = VideoConfig.PRESETS["Low"] as Dictionary
+	VideoApplier.apply_to_light(omni, cfg_low, false)
+	VideoApplier.apply_to_light(spot, cfg_low, false)
+	assert_false(omni.shadow_enabled, "Low preset disables positional shadows.")
+	assert_false(spot.shadow_enabled, "Low preset disables spot shadows.")
+
+	var cfg_high: Dictionary = VideoConfig.PRESETS["High"] as Dictionary
+	VideoApplier.apply_to_light(omni, cfg_high, false)
+	VideoApplier.apply_to_light(spot, cfg_high, false)
+	assert_true(
+		omni.shadow_enabled,
+		"Switching Low->High must restore authored shadow_enabled on OmniLight3D."
+	)
+	assert_true(
+		spot.shadow_enabled,
+		"Switching Low->High must restore authored shadow_enabled on SpotLight3D."
+	)
+	assert_true(
+		omni.shadow_contact_shadows_allow,
+		"High preset must enable contact shadows on shadow-casting OmniLight3D."
+	)
+	assert_true(
+		spot.shadow_contact_shadows_allow,
+		"High preset must enable contact shadows on shadow-casting SpotLight3D."
+	)
+
+
+## Verifies Godot 4.8 upgrades: SMAA, FSR 1.0, AgX contrast, PSSM splits, and iGPU detection.
+func test_godot_48_upgrades_and_preset_consistency() -> void:
+	assert_true(VideoConfig.AA_MODES.has("SMAA (Balanced)"), "AA_MODES must expose SMAA.")
+	assert_eq(
+		VideoConfig.resolve_scaling_3d_mode("FSR 1.0 Quality"),
+		Viewport.SCALING_3D_MODE_FSR,
+		"FSR 1.0 label must map to SCALING_3D_MODE_FSR."
+	)
+	assert_eq(
+		VideoConfig.resolve_scaling_3d_mode("Quality"),
+		Viewport.SCALING_3D_MODE_FSR2,
+		"FSR 2.2 label must map to SCALING_3D_MODE_FSR2."
+	)
+	assert_eq(
+		VideoConfig.detect_recommended_preset("AMD Radeon 780M Phoenix"),
+		"Medium",
+		"Phoenix iGPU should recommend Medium preset."
+	)
+	assert_eq(
+		VideoConfig.detect_recommended_preset("Intel(R) UHD Graphics 770"),
+		"Medium",
+		"Intel UHD iGPU should recommend Medium preset."
+	)
+	assert_eq(
+		VideoConfig.detect_recommended_preset("NVIDIA GeForce RTX 4070 Laptop GPU"),
+		"High",
+		"Discrete RTX 4070 Laptop GPU should recommend High preset."
+	)
+
+	var med_preset: Dictionary = VideoConfig.PRESETS["Medium"] as Dictionary
+	assert_eq(
+		float(med_preset["motion_blur"]), 0.0, "Medium preset must not enable stray motion blur."
+	)
+	var ultra_preset: Dictionary = VideoConfig.PRESETS["Ultra"] as Dictionary
+	assert_eq(
+		str(ultra_preset["ssi"]), "Off", "Ultra preset must keep SSIL Off while SDFGI is active."
+	)
+
+	var sun: DirectionalLight3D = DirectionalLight3D.new()
+	add_child_autofree(sun)
+	var cfg_med_sun: Dictionary = med_preset.duplicate()
+	cfg_med_sun["preset"] = "Medium"
+	VideoApplier.apply_to_light(sun, cfg_med_sun, false)
+	assert_eq(
+		sun.directional_shadow_mode,
+		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+		"Medium preset should use 2-split PSSM."
+	)
+	assert_false(sun.directional_shadow_blend_splits, "Medium preset disables split blending.")
+
+	var cfg_high_sun: Dictionary = (VideoConfig.PRESETS["High"] as Dictionary).duplicate()
+	cfg_high_sun["preset"] = "High"
+	VideoApplier.apply_to_light(sun, cfg_high_sun, false)
+	assert_eq(
+		sun.directional_shadow_mode,
+		DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
+		"High preset should use 4-split PSSM."
+	)
+	assert_true(sun.directional_shadow_blend_splits, "High preset enables split blending.")
+
+	var we: WorldEnvironment = WorldEnvironment.new()
+	var env: Environment = Environment.new()
+	env.volumetric_fog_density = 0.02
+	env.volumetric_fog_temporal_reprojection_amount = 0.9
+	we.environment = env
+	add_child_autofree(we)
+	VideoApplier.apply_to_world_environment(we, {"tonemap_mode": "AgX", "volumetric_fog": "High"})
+	assert_eq(we.environment.tonemap_mode, Environment.TONE_MAPPER_AGX)
+	assert_almost_eq(we.environment.tonemap_agx_contrast, 1.25, 0.001)
+	assert_almost_eq(
+		we.environment.volumetric_fog_temporal_reprojection_amount,
+		0.55,
+		0.001,
+		"Volumetric fog temporal reprojection must be capped at 0.55."
+	)
+
+
+## Verifies VideoApplier keeps volumetric fog enabled on zero-density envs during active smoke.
+func test_volumetric_fog_stays_enabled_during_active_smoke() -> void:
+	var smoke_mgr: Node = get_tree().root.get_node_or_null("SmokeManager")
+	if not is_instance_valid(smoke_mgr) or not smoke_mgr.has_method(&"has_active_volumetric_smoke"):
+		return
+	smoke_mgr.call(&"clear_all")
+
+	var we: WorldEnvironment = WorldEnvironment.new()
+	var env: Environment = Environment.new()
+	env.volumetric_fog_density = 0.0
+	we.environment = env
+	add_child_autofree(we)
+
+	var fog_zone: FogVolume = FogVolume.new()
+	add_child_autofree(fog_zone)
+	smoke_mgr.call(&"register_zone", fog_zone)
+	assert_true(
+		bool(smoke_mgr.call(&"has_active_volumetric_smoke")),
+		"SmokeManager must report active volumetric smoke after register_zone."
+	)
+
+	VideoApplier.apply_to_world_environment(we, {"volumetric_fog": "Off"})
+	assert_true(
+		we.environment.volumetric_fog_enabled,
+		"Active smoke must keep volumetric_fog_enabled=true even on zero-density env / fog Off."
+	)
+
+	smoke_mgr.call(&"unregister_zone", fog_zone)
+	smoke_mgr.call(&"clear_all")
+	VideoApplier.apply_to_world_environment(we, {"volumetric_fog": "Off"})
+	assert_false(
+		we.environment.volumetric_fog_enabled, "Volumetric fog should turn off once smoke clears."
 	)
 
 

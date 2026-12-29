@@ -60,6 +60,9 @@ func test_dock_hidden_boot_defers_scan_and_visibility_lifecycle() -> void:
 		dock._queued_paths.is_empty(), "Hiding MolotokDock should clear tracked queued paths."
 	)
 
+	# Clear in-memory preview cache so re-open always re-requests visible items even if
+	# the local disk thumbnail cache synchronously populated _preview_cache on first reveal.
+	dock._preview_cache.clear()
 	dock.visible = true
 	assert_eq(
 		dock.get_catalog_scan_count(), 1, "Re-opening MolotokDock should not rescan the catalog."

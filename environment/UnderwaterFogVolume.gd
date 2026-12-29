@@ -53,6 +53,24 @@ var _cached_camera: Camera3D = null
 ## Throttling accumulator for player node lookup retries.
 var _player_search_timer: float = 0.0
 
+## Visibility gate pausing off-screen uniform updates when not submerged.
+var _vis_gate: VisibilityGateComponent = null
+
+## Tracks whether the fog volume bounds are inside a camera frustum.
+var _is_on_screen: bool = true
+
+## Tracks whether the player camera is currently submerged in the parent water volume.
+var _is_submerged: bool = false
+
+## Last density value uploaded to the shader or fog material.
+var _last_uploaded_density: float = -1.0
+
+## Last camera-aligned fade plane uploaded to the shader material.
+var _last_uploaded_fade_plane: Vector4 = Vector4.ZERO
+
+## True once [member _last_uploaded_fade_plane] holds a valid uploaded value.
+var _has_uploaded_fade_plane: bool = false
+
 
 ## Initializes baseline fog parameters, resolves flashlight, and configures process loops.
 func _ready() -> void:
@@ -64,7 +82,32 @@ func _ready() -> void:
 	_current_fade_dist = base_fade_dist
 	_resolve_player_flashlight()
 	set_physics_process(false)
-	set_process(true)
+
+	var bounds_aabb: AABB = AABB(-size * 0.5, size)
+	_vis_gate = (
+		VisibilityGateComponent
+		. attach(
+			self,
+			bounds_aabb,
+			&"UnderwaterFogVisibilityNotifier",
+			0.0,
+			0.25,
+			null,
+			true,
+			true,
+		)
+	)
+	if is_instance_valid(_vis_gate):
+		Utilities.safe_connect(_vis_gate.visibility_changed, _on_visibility_changed)
+		_is_on_screen = _vis_gate.is_on_screen
+	_sync_process_state()
+
+
+## Disconnects visibility gating signals when leaving the scene tree.
+func _exit_tree() -> void:
+	if is_instance_valid(_vis_gate):
+		if _vis_gate.visibility_changed.is_connected(_on_visibility_changed):
+			_vis_gate.visibility_changed.disconnect(_on_visibility_changed)
 
 
 ## Updates volumetric fog density and camera-aligned fade plane when within range.
@@ -73,7 +116,10 @@ func _process(delta: float) -> void:
 	if is_instance_valid(cam):
 		var half_diag: float = size.length() * 0.5
 		var max_dist: float = max_update_distance + half_diag
-		if global_position.distance_squared_to(cam.global_position) > max_dist * max_dist:
+		if (
+			not _is_submerged
+			and global_position.distance_squared_to(cam.global_position) > max_dist * max_dist
+		):
 			return
 
 	if not is_instance_valid(_flashlight_controller):
@@ -89,12 +135,25 @@ func _process(delta: float) -> void:
 		target_density = flashlight_density
 		target_dist = flashlight_fade_dist
 
-	_current_density = lerpf(_current_density, target_density, minf(delta * transition_speed, 1.0))
-	_current_fade_dist = lerpf(_current_fade_dist, target_dist, minf(delta * transition_speed, 1.0))
+	var lerp_weight: float = minf(delta * transition_speed, 1.0)
+	if not is_equal_approx(_current_density, target_density):
+		_current_density = lerpf(_current_density, target_density, lerp_weight)
+		if absf(_current_density - target_density) < 0.0005:
+			_current_density = target_density
+	if not is_equal_approx(_current_fade_dist, target_dist):
+		_current_fade_dist = lerpf(_current_fade_dist, target_dist, lerp_weight)
+		if absf(_current_fade_dist - target_dist) < 0.001:
+			_current_fade_dist = target_dist
 
+	var density_dirty: bool = (
+		_last_uploaded_density < 0.0
+		or not is_equal_approx(_last_uploaded_density, _current_density)
+	)
 	if material is ShaderMaterial:
 		var mat: ShaderMaterial = material as ShaderMaterial
-		mat.set_shader_parameter(PARAM_DENSITY, _current_density)
+		if density_dirty:
+			mat.set_shader_parameter(PARAM_DENSITY, _current_density)
+			_last_uploaded_density = _current_density
 
 		if is_instance_valid(cam):
 			var fade_normal: Vector3 = -cam.global_transform.basis.z
@@ -103,21 +162,41 @@ func _process(delta: float) -> void:
 			var fade_plane: Vector4 = Vector4(
 				fade_normal.x, fade_normal.y, fade_normal.z, fade_distance
 			)
-			mat.set_shader_parameter(PARAM_FADE_PLANE, fade_plane)
-	elif material is FogMaterial:
+			if (
+				not _has_uploaded_fade_plane
+				or not _last_uploaded_fade_plane.is_equal_approx(fade_plane)
+			):
+				mat.set_shader_parameter(PARAM_FADE_PLANE, fade_plane)
+				_last_uploaded_fade_plane = fade_plane
+				_has_uploaded_fade_plane = true
+	elif material is FogMaterial and density_dirty:
 		var fmat: FogMaterial = material as FogMaterial
 		fmat.density = _current_density
 		fmat.edge_fade = 0.2
+		_last_uploaded_density = _current_density
 
 
 ## Adjusts edge fade sharpness when camera enters or exits the parent water volume.
 func set_submerged(is_submerged: bool) -> void:
+	_is_submerged = is_submerged
+	_sync_process_state()
 	if material is ShaderMaterial:
 		var mat: ShaderMaterial = material as ShaderMaterial
 		mat.set_shader_parameter(&"edge_fade", 0.05 if is_submerged else 0.15)
 	elif material is FogMaterial:
 		var fmat: FogMaterial = material as FogMaterial
 		fmat.edge_fade = 0.05 if is_submerged else 0.2
+
+
+## Updates [_process] gating when the fog volume enters or exits the camera frustum.
+func _on_visibility_changed(on_screen: bool) -> void:
+	_is_on_screen = on_screen
+	_sync_process_state()
+
+
+## Keeps [_process] active only while the fog volume is visible on screen or submerged.
+func _sync_process_state() -> void:
+	set_process(_is_on_screen or _is_submerged)
 
 
 ## Resolves and caches player and flashlight controller references via [NodeQuery].

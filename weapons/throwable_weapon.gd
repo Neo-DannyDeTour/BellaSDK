@@ -84,7 +84,7 @@ var _cached_inventory: Node = null
 # ONREADY VARIABLES
 # --------------------------------------
 ## Reference to muzzle marker node.
-@onready var muzzle_point: Marker3D = get_node_or_null("MuzzlePoint") as Marker3D
+@onready var muzzle_point: Marker3D = get_node_or_null("MuzzlePoint")
 
 ## Interaction component trigger node.
 @onready var interact_comp: InteractComponent = (
@@ -92,7 +92,7 @@ var _cached_inventory: Node = null
 )
 
 ## Physical collider body representing the pickup in the world.
-@onready var static_body: StaticBody3D = get_node_or_null("StaticBody3D") as StaticBody3D
+@onready var static_body: StaticBody3D = get_node_or_null("StaticBody3D")
 
 ## Visual outline highlight component.
 @onready var highlight_comp: HighlightComponent = (

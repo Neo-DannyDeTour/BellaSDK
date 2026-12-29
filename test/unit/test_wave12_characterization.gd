@@ -37,6 +37,10 @@ func after_each() -> void:
 	var smoke_mgr: Node = get_tree().root.get_node_or_null("SmokeManager")
 	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"clear_all"):
 		smoke_mgr.call(&"clear_all")
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
 
 
 ## Verifies [BearTrap] enums, collision layers, initial state, and jaw snap contracts.

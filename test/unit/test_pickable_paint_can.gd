@@ -19,7 +19,10 @@ func before_each() -> void:
 ## Clears test reference after each test case.
 func after_each() -> void:
 	print("TestPickablePaintCan: Tearing down test instance.")
+	if is_instance_valid(can):
+		can.queue_free()
 	can = null
+	await get_tree().process_frame
 
 
 ## Validates scene hierarchy, dimensions, layers, mass, material, and pickable configuration.

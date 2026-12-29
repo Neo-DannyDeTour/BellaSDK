@@ -57,16 +57,16 @@ var _delete_corrupt_button: Button = null
 # NODE REFERENCES
 # --------------------------------------
 ## Header title label switching between "SAVE GAME" and "LOAD GAME".
-@onready var save_load_title: Label = get_node_or_null("%SaveLoadTitle") as Label
+@onready var save_load_title: Label = get_node_or_null("%SaveLoadTitle")
 
 ## Button creating a new save slot when in Save mode.
-@onready var create_new_save_button: Button = get_node_or_null("%CreateNewSaveButton") as Button
+@onready var create_new_save_button: Button = get_node_or_null("%CreateNewSaveButton")
 
 ## Container holding dynamically instantiated [SaveSlot] controls.
 @onready var save_list_container: VBoxContainer = %SaveListContainer
 
 ## Button closing the save/load overlay and returning to the parent menu.
-@onready var close_save_menu_button: Button = get_node_or_null("%CloseSaveMenuButton") as Button
+@onready var close_save_menu_button: Button = get_node_or_null("%CloseSaveMenuButton")
 
 ## Shared inline status banner displaying empty-state guidance and async save feedback.
 @onready var status_banner: MenuStatusBanner = get_node_or_null("%StatusBanner") as MenuStatusBanner

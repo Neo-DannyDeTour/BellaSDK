@@ -19,7 +19,10 @@ func before_each() -> void:
 ## Cleans up wheel instance after each test.
 func after_each() -> void:
 	print("TestPickableWheel: Tearing down test environment.")
+	if is_instance_valid(wheel):
+		wheel.queue_free()
 	wheel = null
+	await get_tree().process_frame
 
 
 ## Validates instantiation and node hierarchy requirements.
