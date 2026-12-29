@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "tools" / "scripts"
@@ -49,6 +53,7 @@ class VerifyBranchRulesetTests(unittest.TestCase):
         self.assertNotIn("build-and-deploy-docs", pr_checks)
         self.assertNotIn("Publish GitHub Release", pr_checks)
         self.assertNotIn("🧪 Run Headless GUT Test Suite", pr_checks)
+        self.assertNotIn("Audit Live Main Branch Ruleset", pr_checks)
 
         # Fork-skipped non-gating utility jobs are discovered but explicitly excluded.
         self.assertIn("label", pr_checks)
@@ -260,6 +265,185 @@ class VerifyBranchRulesetTests(unittest.TestCase):
                 vbr.main(["--repo-root", str(REPO_ROOT), "--live-json", str(drifted_path)]),
                 1,
             )
+
+    def test_compare_effective_branch_rules_match_and_drift(self) -> None:
+        manifest_path = REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        effective_rules = [
+            {
+                **copy.deepcopy(rule),
+                "ruleset_source_type": "Repository",
+                "ruleset_source": "Neo-DannyDeTour/BellaSDK",
+                "ruleset_id": 18296356,
+            }
+            for rule in manifest["rules"]
+        ]
+        self.assertEqual(
+            vbr.compare_effective_branch_rules(manifest, effective_rules, branch="main"),
+            [],
+        )
+
+        # Empty effective branch rules (e.g. ruleset exists but has no active rules).
+        empty_diffs = vbr.compare_effective_branch_rules(manifest, [], branch="main")
+        self.assertEqual(len(empty_diffs), 3)
+        self.assertTrue(any("deletion" in d for d in empty_diffs))
+        self.assertTrue(any("non_fast_forward" in d for d in empty_diffs))
+        self.assertTrue(any("required_status_checks" in d for d in empty_diffs))
+
+        # Missing one required status check from effective rules.
+        partial_rules = copy.deepcopy(effective_rules)
+        for rule in partial_rules:
+            if rule["type"] == "required_status_checks":
+                rule["parameters"]["required_status_checks"] = [
+                    c
+                    for c in rule["parameters"]["required_status_checks"]
+                    if c["context"] != "Export (windows)"
+                ]
+        partial_diffs = vbr.compare_effective_branch_rules(
+            manifest, partial_rules, branch="main"
+        )
+        self.assertEqual(len(partial_diffs), 1)
+        self.assertIn("Export (windows)", partial_diffs[0])
+
+    def test_cli_effective_rules_json_match_and_empty_drift(self) -> None:
+        manifest_path = REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            matching_eff = Path(tmpdir) / "effective_match.json"
+            matching_eff.write_text(json.dumps(manifest["rules"]), encoding="utf-8")
+            self.assertEqual(
+                vbr.main(
+                    [
+                        "--repo-root",
+                        str(REPO_ROOT),
+                        "--effective-rules-json",
+                        str(matching_eff),
+                    ]
+                ),
+                0,
+            )
+
+            empty_eff = Path(tmpdir) / "effective_empty.json"
+            empty_eff.write_text("[]", encoding="utf-8")
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stderr(stderr_buf):
+                exit_code = vbr.main(
+                    [
+                        "--repo-root",
+                        str(REPO_ROOT),
+                        "--effective-rules-json",
+                        str(empty_eff),
+                    ]
+                )
+            self.assertEqual(exit_code, 1)
+            self.assertIn("DRIFT:", stderr_buf.getvalue())
+            self.assertIn("Effective branch rules for 'main'", stderr_buf.getvalue())
+
+    def test_cli_check_live_verifies_ruleset_and_effective_branch_rules(self) -> None:
+        manifest_path = REPO_ROOT / ".github" / "rulesets" / "main-branch-protection.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        def fake_gh_success(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            endpoint = cmd[-1]
+            if endpoint == "repos/Neo-DannyDeTour/BellaSDK/rulesets/18296356":
+                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(manifest), stderr="")
+            if endpoint == "repos/Neo-DannyDeTour/BellaSDK/rules/branches/main":
+                return subprocess.CompletedProcess(
+                    cmd, 0, stdout=json.dumps(manifest["rules"]), stderr=""
+                )
+            raise AssertionError(f"Unexpected endpoint: {endpoint}")
+
+        with (
+            mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "GH_TOKEN": "fake-token"}, clear=False),
+            mock.patch.object(vbr.subprocess, "run", side_effect=fake_gh_success) as mocked_run,
+        ):
+            exit_code = vbr.main(["--repo-root", str(REPO_ROOT), "--check-live"])
+            self.assertEqual(exit_code, 0)
+            called_endpoints = [call.args[0][-1] for call in mocked_run.call_args_list]
+            self.assertEqual(
+                called_endpoints,
+                [
+                    "repos/Neo-DannyDeTour/BellaSDK/rulesets/18296356",
+                    "repos/Neo-DannyDeTour/BellaSDK/rules/branches/main",
+                ],
+            )
+
+        def fake_gh_empty_effective(
+            cmd: list[str], **_kwargs: object
+        ) -> subprocess.CompletedProcess[str]:
+            endpoint = cmd[-1]
+            if endpoint == "repos/Neo-DannyDeTour/BellaSDK/rulesets/18296356":
+                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(manifest), stderr="")
+            if endpoint == "repos/Neo-DannyDeTour/BellaSDK/rules/branches/main":
+                return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
+            raise AssertionError(f"Unexpected endpoint: {endpoint}")
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "GH_TOKEN": "fake-token"}, clear=False),
+            mock.patch.object(vbr.subprocess, "run", side_effect=fake_gh_empty_effective),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            exit_code = vbr.main(["--repo-root", str(REPO_ROOT), "--check-live"])
+            self.assertEqual(exit_code, 1)
+            self.assertIn("DRIFT: Effective branch rules for 'main'", stderr_buf.getvalue())
+
+    def test_cli_check_live_fails_clearly_on_missing_token_or_insufficient_permissions(
+        self,
+    ) -> None:
+        # 1. Missing token in CI fails fast with actionable message before calling gh.
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GITHUB_ACTIONS": "true", "GH_TOKEN": "", "GITHUB_TOKEN": ""},
+                clear=False,
+            ),
+            mock.patch.object(vbr.subprocess, "run") as mocked_run,
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            exit_code = vbr.main(["--repo-root", str(REPO_ROOT), "--check-live"])
+            self.assertEqual(exit_code, 1)
+            mocked_run.assert_not_called()
+            self.assertIn("Missing GitHub read token", stderr_buf.getvalue())
+            self.assertIn("RULESET_AUDIT_TOKEN", stderr_buf.getvalue())
+
+        # 2. HTTP 403 / insufficient permissions yields actionable Administration: Read guidance.
+        stderr_buf = io.StringIO()
+        forbidden = subprocess.CompletedProcess(
+            ["gh", "api"],
+            1,
+            stdout="",
+            stderr="gh: Resource not accessible by integration (HTTP 403)",
+        )
+        with (
+            mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "GH_TOKEN": "fake-token"}, clear=False),
+            mock.patch.object(vbr.subprocess, "run", return_value=forbidden),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            exit_code = vbr.main(["--repo-root", str(REPO_ROOT), "--check-live"])
+            self.assertEqual(exit_code, 1)
+            self.assertIn("lacks permission", stderr_buf.getvalue())
+            self.assertIn("Administration: Read", stderr_buf.getvalue())
+
+        # 3. HTTP 401 / unauthenticated yields clear auth guidance.
+        stderr_buf = io.StringIO()
+        unauth = subprocess.CompletedProcess(
+            ["gh", "api"],
+            1,
+            stdout="",
+            stderr="To get started with GitHub CLI, please run:  gh auth login",
+        )
+        with (
+            mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "", "GH_TOKEN": ""}, clear=False),
+            mock.patch.object(vbr.subprocess, "run", return_value=unauth),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            exit_code = vbr.main(["--repo-root", str(REPO_ROOT), "--check-live"])
+            self.assertEqual(exit_code, 1)
+            self.assertIn("authentication missing or invalid", stderr_buf.getvalue().lower())
 
 
 if __name__ == "__main__":
