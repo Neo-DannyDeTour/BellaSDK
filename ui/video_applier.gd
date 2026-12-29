@@ -239,6 +239,7 @@ static func apply_gameplay_pipeline(
 	_apply_gameplay_lights(tree, diorama_vp, config, gameplay_cache)
 	_apply_gameplay_cameras(tree, diorama_vp, config, gameplay_cache)
 	_apply_gameplay_clouds(tree, config)
+	_apply_gameplay_water(tree, config)
 
 
 ## Synchronously applies active settings to a single newly added gameplay [WorldEnvironment].
@@ -728,6 +729,17 @@ static func _apply_gameplay_clouds(tree: SceneTree, config: Dictionary) -> void:
 				clouds_res.shadow_steps = _get_int(
 					tier_cfg, "shadow_steps", clouds_res.shadow_steps
 				)
+
+
+## Applies the active SSR quality tier to all gameplay [WaterBody] nodes.
+static func _apply_gameplay_water(tree: SceneTree, config: Dictionary) -> void:
+	var ssr_key: String = _get_str(config, "ssr", VideoConfig.DEFAULT_SSR)
+	var water_nodes: Array[Node] = tree.get_nodes_in_group(&"water_bodies")
+	for node: Node in water_nodes:
+		if not is_instance_valid(node):
+			continue
+		if node.has_method(&"apply_ssr_quality_tier"):
+			node.call(&"apply_ssr_quality_tier", ssr_key)
 
 
 ## Updates all [Light3D] nodes inside a specific subtree.

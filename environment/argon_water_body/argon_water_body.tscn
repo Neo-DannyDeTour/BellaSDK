@@ -104,7 +104,11 @@ shader_parameter/fade_plane = Vector4(0, 1, 0, -999)
 [node name="ArgonWaterBody" type="MeshInstance3D"]
 layers = 4
 material_override = SubResource("ShaderMaterial_water")
+cast_shadow = 0
 custom_aabb = AABB(-8, -2.93, -8, 16, 5.86, 16)
+visibility_range_end = 80.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 mesh = SubResource("BoxMesh_water")
 script = ExtResource("1_water_body")
 

@@ -319,7 +319,7 @@ void fragment() {
 	float dist_to_cam = length(v_world_pos - CAMERA_POSITION_WORLD);
 
 	// Attenuate distant normal slopes to prevent specular shimmer and Moire aliasing
-	float micro_fade = mix(0.015, 1.0, exp(-dist_to_cam * 0.0175));
+	float micro_fade = 1.0 - smoothstep(10.0, 45.0, dist_to_cam);
 	float macro_fade = mix(0.15, 1.0, exp(-dist_to_cam * 0.008));
 
 	vec2 ripple_slope = vec2(0.0);
@@ -446,7 +446,7 @@ void fragment() {
 
 		// Raymarched Screen-Space Reflections (SSR) with clip-space march and distance/edge fade
 		vec3 refl_col = sky_reflection_tint.rgb;
-		if (enable_ssr && v_is_top_face > 0.5 && v_fresnel > 0.05 && dist_to_cam < 32.0) {
+		if (enable_ssr && v_is_top_face > 0.5 && v_fresnel > 0.15 && dist_to_cam < 32.0) {
 			vec3 refl_dir_view = reflect(-VIEW, NORMAL);
 			if (refl_dir_view.z < 0.05) {
 				float inv_steps = 1.0 / float(SSR_STEPS);
