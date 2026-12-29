@@ -16,6 +16,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from gdscript_check_utils import is_excluded  # noqa: E402
+
 EXCLUDED_DIRS = frozenset({"addons", ".godot", ".git"})
 ALLOWLIST_COMMENT = "screen-texture-mipmap: ignore"
 
@@ -138,14 +144,6 @@ def _has_nonzero_lod_sample(masked_source: str, sampler_name: str) -> bool:
     return False
 
 
-def _is_excluded(path: Path, repo_root: Path) -> bool:
-    try:
-        rel_parts = path.resolve().relative_to(repo_root.resolve()).parts
-    except ValueError:
-        rel_parts = path.parts
-    return any(part in EXCLUDED_DIRS for part in rel_parts)
-
-
 def check_file(path: Path) -> list[Violation]:
     """Scan a single .gdshader file for mip-0-only hint_screen_texture mipmap hints."""
     source = path.read_text(encoding="utf-8", errors="replace")
@@ -200,10 +198,10 @@ def collect_shader_files(paths: list[Path], repo_root: Path) -> list[Path]:
     for target in targets:
         if target.is_dir():
             for shader_file in target.rglob("*.gdshader"):
-                if not _is_excluded(shader_file, repo_root):
+                if not is_excluded(shader_file, repo_root, excluded_dirs=EXCLUDED_DIRS):
                     found.add(shader_file)
         elif target.is_file() and target.suffix == ".gdshader":
-            if not _is_excluded(target, repo_root):
+            if not is_excluded(target, repo_root, excluded_dirs=EXCLUDED_DIRS):
                 found.add(target)
 
     return sorted(found)

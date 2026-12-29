@@ -18,6 +18,17 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from gdscript_check_utils import (  # noqa: E402
+    build_uid_map as _build_uid_map,
+    collect_gd_files as _collect_gd_files,
+    mask_strings_and_comments,
+    resolve_tscn_root_script,
+)
+
 EXCLUDED_DIRS = frozenset({"addons", "test", ".godot", ".git"})
 ALLOWLIST_COMMENT = "autoload-method-guard: ignore"
 
@@ -34,14 +45,6 @@ TOP_LEVEL_FUNC_RE = re.compile(
     re.MULTILINE,
 )
 
-UID_ATTR_RE = re.compile(r'uid="(uid://[^"]+)"')
-EXT_RESOURCE_RE = re.compile(r"\[ext_resource([^\]]+)\]")
-ATTR_ID_RE = re.compile(r'\bid="([^"]+)"')
-ATTR_PATH_RE = re.compile(r'\bpath="([^"]+)"')
-ATTR_UID_RE = re.compile(r'\buid="(uid://[^"]+)"')
-ROOT_NODE_RE = re.compile(r"\[node\s+[^\]]+\](.*?)(?=\n\[|\Z)", re.DOTALL)
-ROOT_SCRIPT_RE = re.compile(r'script\s*=\s*ExtResource\(\s*"([^"]+)"\s*\)')
-
 
 @dataclass(frozen=True)
 class Violation:
@@ -56,139 +59,9 @@ class Violation:
     snippet: str
 
 
-def _mask_strings_and_comments(source: str) -> str:
-    """Replace comment text and string literal contents with spaces, preserving offsets/newlines.
-
-    Preserves character offsets and line numbers so matches in the masked text
-    can inspect argument syntax in the original source while never matching
-    expressions inside comments or string literals.
-    """
-    out: list[str] = []
-    i = 0
-    n = len(source)
-    while i < n:
-        ch = source[i]
-        # Line comment: mask until newline
-        if ch == "#":
-            while i < n and source[i] != "\n":
-                out.append(" ")
-                i += 1
-            continue
-        # Triple-quoted string
-        if source[i : i + 3] in ('"""', "'''"):
-            quote = source[i : i + 3]
-            out.append("   ")
-            i += 3
-            while i < n:
-                if source[i : i + 3] == quote:
-                    out.append("   ")
-                    i += 3
-                    break
-                out.append("\n" if source[i] == "\n" else " ")
-                i += 1
-            continue
-        # Single- or double-quoted string
-        if ch in ('"', "'"):
-            quote = ch
-            out.append(" ")
-            i += 1
-            while i < n:
-                c = source[i]
-                if c == "\\" and i + 1 < n:
-                    out.append(" ")
-                    out.append("\n" if source[i + 1] == "\n" else " ")
-                    i += 2
-                    continue
-                if c == quote:
-                    out.append(" ")
-                    i += 1
-                    break
-                out.append("\n" if c == "\n" else " ")
-                i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
-
-
-def _is_excluded(path: Path, repo_root: Path) -> bool:
-    try:
-        rel_parts = path.resolve().relative_to(repo_root.resolve()).parts
-    except ValueError:
-        rel_parts = path.parts
-    return any(part in EXCLUDED_DIRS for part in rel_parts)
-
-
 def build_uid_map(project_root: Path) -> dict[str, Path]:
     """Index ``uid://`` references from ``.uid`` sidecars and ``.tscn`` headers."""
-    uid_map: dict[str, Path] = {}
-    for path in project_root.rglob("*"):
-        if _is_excluded(path, project_root) or not path.is_file():
-            continue
-        if path.suffix == ".uid":
-            try:
-                uid_value = path.read_text(encoding="utf-8", errors="ignore").strip()
-            except OSError:
-                continue
-            if uid_value.startswith("uid://"):
-                uid_map[uid_value] = path.with_suffix("")
-        elif path.suffix == ".tscn":
-            try:
-                with path.open("r", encoding="utf-8", errors="ignore") as handle:
-                    first_line = handle.readline()
-            except OSError:
-                continue
-            match = UID_ATTR_RE.search(first_line)
-            if match:
-                uid_map[match.group(1)] = path
-    return uid_map
-
-
-def resolve_tscn_root_script(
-    tscn_path: Path,
-    project_root: Path,
-    uid_map: dict[str, Path] | None = None,
-) -> Path | None:
-    """Resolve the ``.gd`` script attached to the root node of a ``.tscn`` scene."""
-    if not tscn_path.is_file():
-        return None
-    text = tscn_path.read_text(encoding="utf-8", errors="ignore")
-
-    ext_resources: dict[str, tuple[str | None, str | None]] = {}
-    for match in EXT_RESOURCE_RE.finditer(text):
-        attrs = match.group(1)
-        id_match = ATTR_ID_RE.search(attrs)
-        if not id_match:
-            continue
-        path_match = ATTR_PATH_RE.search(attrs)
-        uid_match = ATTR_UID_RE.search(attrs)
-        ext_resources[id_match.group(1)] = (
-            path_match.group(1) if path_match else None,
-            uid_match.group(1) if uid_match else None,
-        )
-
-    root_node_match = ROOT_NODE_RE.search(text)
-    if not root_node_match:
-        return None
-
-    script_match = ROOT_SCRIPT_RE.search(root_node_match.group(1))
-    if not script_match:
-        return None
-
-    res_id = script_match.group(1)
-    if res_id not in ext_resources:
-        return None
-
-    res_path, res_uid = ext_resources[res_id]
-    if res_path and res_path.startswith("res://"):
-        candidate = project_root / res_path[len("res://") :]
-        if candidate.is_file():
-            return candidate
-    if res_uid and uid_map and res_uid in uid_map:
-        candidate = uid_map[res_uid]
-        if candidate.is_file():
-            return candidate
-    return None
+    return _build_uid_map(project_root, excluded_dirs=EXCLUDED_DIRS)
 
 
 def parse_autoload_scripts(
@@ -241,7 +114,7 @@ def parse_autoload_scripts(
 def parse_static_methods(script_path: Path) -> frozenset[str]:
     """Return top-level ``func`` names statically declared in ``script_path``."""
     source = script_path.read_text(encoding="utf-8", errors="replace")
-    masked = _mask_strings_and_comments(source)
+    masked = mask_strings_and_comments(source)
     return frozenset(match.group(1) for match in TOP_LEVEL_FUNC_RE.finditer(masked))
 
 
@@ -271,7 +144,7 @@ def check_file(
         return []
 
     source = path.read_text(encoding="utf-8", errors="replace")
-    masked = _mask_strings_and_comments(source)
+    masked = mask_strings_and_comments(source)
     lines = source.splitlines()
     violations: list[Violation] = []
 
@@ -326,19 +199,7 @@ def check_file(
 
 def collect_gd_files(paths: list[Path], repo_root: Path) -> list[Path]:
     """Resolve input files/directories into sorted first-party .gd files."""
-    targets = paths if paths else [repo_root]
-    found: set[Path] = set()
-
-    for target in targets:
-        if target.is_dir():
-            for gd_file in target.rglob("*.gd"):
-                if not _is_excluded(gd_file, repo_root):
-                    found.add(gd_file)
-        elif target.is_file() and target.suffix == ".gd":
-            if not _is_excluded(target, repo_root):
-                found.add(target)
-
-    return sorted(found)
+    return _collect_gd_files(paths, repo_root, excluded_dirs=EXCLUDED_DIRS)
 
 
 def main(argv: list[str] | None = None) -> int:

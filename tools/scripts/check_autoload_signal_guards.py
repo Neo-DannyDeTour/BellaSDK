@@ -15,6 +15,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from gdscript_check_utils import (  # noqa: E402
+    collect_gd_files as _collect_gd_files,
+    mask_strings_and_comments,
+)
+
 EXCLUDED_DIRS = frozenset({"test", ".godot", ".git"})
 FIRST_PARTY_ADDONS = frozenset({"detour_event_sequencer", "molotok", "ci_tools", "KGB_Agent"})
 ALLOWLIST_COMMENT = "autoload-signal-guard: ignore"
@@ -45,56 +54,6 @@ class Violation:
     snippet: str
 
 
-def _mask_strings_and_comments(source: str) -> str:
-    """Replace comment text and string literal contents with spaces, preserving offsets/newlines."""
-    out: list[str] = []
-    i = 0
-    n = len(source)
-    while i < n:
-        ch = source[i]
-        # Line comment: mask until newline
-        if ch == "#":
-            while i < n and source[i] != "\n":
-                out.append(" ")
-                i += 1
-            continue
-        # Triple-quoted string
-        if source[i : i + 3] in ('"""', "'''"):
-            quote = source[i : i + 3]
-            out.append("   ")
-            i += 3
-            while i < n:
-                if source[i : i + 3] == quote:
-                    out.append("   ")
-                    i += 3
-                    break
-                out.append("\n" if source[i] == "\n" else " ")
-                i += 1
-            continue
-        # Single- or double-quoted string
-        if ch in ('"', "'"):
-            quote = ch
-            out.append(" ")
-            i += 1
-            while i < n:
-                c = source[i]
-                if c == "\\" and i + 1 < n:
-                    out.append(" ")
-                    out.append("\n" if source[i + 1] == "\n" else " ")
-                    i += 2
-                    continue
-                if c == quote:
-                    out.append(" ")
-                    i += 1
-                    break
-                out.append("\n" if c == "\n" else " ")
-                i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
-
-
 def parse_declared_signals(repo_root: Path) -> dict[str, frozenset[str]]:
     """Parse static signal declarations for each monitored autoload singleton."""
     declared: dict[str, frozenset[str]] = {}
@@ -105,32 +64,16 @@ def parse_declared_signals(repo_root: Path) -> dict[str, frozenset[str]]:
                 f"Expected autoload script '{rel_path.as_posix()}' for '{autoload}' at {script_path}"
             )
         source = script_path.read_text(encoding="utf-8", errors="replace")
-        masked = _mask_strings_and_comments(source)
+        masked = mask_strings_and_comments(source)
         signals = frozenset(m.group(1) for m in SIGNAL_DECL_RE.finditer(masked))
         declared[autoload] = signals
     return declared
 
 
-def _is_excluded(path: Path, repo_root: Path) -> bool:
-    try:
-        rel_parts = path.resolve().relative_to(repo_root.resolve()).parts
-    except ValueError:
-        rel_parts = path.parts
-    if any(part in EXCLUDED_DIRS for part in rel_parts):
-        return True
-    if "addons" in rel_parts:
-        addons_idx = rel_parts.index("addons")
-        if addons_idx + 2 >= len(rel_parts):
-            return True
-        if rel_parts[addons_idx + 1] not in FIRST_PARTY_ADDONS:
-            return True
-    return False
-
-
 def check_file(path: Path, declared_signals: dict[str, frozenset[str]]) -> list[Violation]:
     """Scan a single GDScript file for redundant autoload has_signal() guards."""
     source = path.read_text(encoding="utf-8", errors="replace")
-    masked = _mask_strings_and_comments(source)
+    masked = mask_strings_and_comments(source)
     lines = source.splitlines()
     violations: list[Violation] = []
 
@@ -165,19 +108,12 @@ def check_file(path: Path, declared_signals: dict[str, frozenset[str]]) -> list[
 
 def collect_gd_files(paths: list[Path], repo_root: Path) -> list[Path]:
     """Resolve input files/directories into sorted first-party .gd files."""
-    targets = paths if paths else [repo_root]
-    found: set[Path] = set()
-
-    for target in targets:
-        if target.is_dir():
-            for gd_file in target.rglob("*.gd"):
-                if not _is_excluded(gd_file, repo_root):
-                    found.add(gd_file)
-        elif target.is_file() and target.suffix == ".gd":
-            if not _is_excluded(target, repo_root):
-                found.add(target)
-
-    return sorted(found)
+    return _collect_gd_files(
+        paths,
+        repo_root,
+        excluded_dirs=EXCLUDED_DIRS,
+        first_party_addons=FIRST_PARTY_ADDONS,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

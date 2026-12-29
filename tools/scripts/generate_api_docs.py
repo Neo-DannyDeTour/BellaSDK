@@ -30,6 +30,15 @@ import shutil
 import sys
 from typing import Iterable
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from gdscript_check_utils import (  # noqa: E402
+    build_uid_map as _build_uid_map,
+    resolve_tscn_root_script,
+)
+
 
 GODOT_DOCS_BASE_URL = "https://docs.godotengine.org/en/stable/classes"
 GUIDES_SUBDIR_NAME = "guides"
@@ -616,85 +625,8 @@ class ClassDoc:
 
 
 def build_uid_map(project_root: Path) -> dict[str, Path]:
-    """Build a mapping from ``uid://...`` strings to absolute file paths.
-
-    Scans:
-    - ``*.uid`` sidecar files (e.g., ``core/events.gd.uid`` -> ``core/events.gd``)
-    - ``[gd_scene ... uid="uid://..."]`` headers in ``*.tscn`` files
-    """
-    uid_map: dict[str, Path] = {}
-    for path in project_root.rglob("*"):
-        if any(part in EXCLUDED_DIRS for part in path.relative_to(project_root).parts):
-            continue
-        if not path.is_file():
-            continue
-        if path.suffix == ".uid":
-            try:
-                uid_value = path.read_text(encoding="utf-8", errors="ignore").strip()
-            except OSError:
-                continue
-            if uid_value.startswith("uid://"):
-                uid_map[uid_value] = path.with_suffix("")
-        elif path.suffix == ".tscn":
-            try:
-                with path.open("r", encoding="utf-8", errors="ignore") as handle:
-                    first_line = handle.readline()
-            except OSError:
-                continue
-            match = re.search(r'uid="(uid://[^"]+)"', first_line)
-            if match:
-                uid_map[match.group(1)] = path
-    return uid_map
-
-
-def resolve_tscn_root_script(
-    tscn_path: Path,
-    project_root: Path,
-    uid_map: dict[str, Path] | None = None,
-) -> Path | None:
-    """Resolve the script attached to the root node of a ``.tscn`` scene."""
-    if not tscn_path.is_file():
-        return None
-    text = tscn_path.read_text(encoding="utf-8", errors="ignore")
-
-    ext_resources: dict[str, tuple[str | None, str | None]] = {}
-    for match in re.finditer(r"\[ext_resource([^\]]+)\]", text):
-        attrs = match.group(1)
-        id_match = re.search(r'\bid="([^"]+)"', attrs)
-        if not id_match:
-            continue
-        path_match = re.search(r'\bpath="([^"]+)"', attrs)
-        uid_match = re.search(r'\buid="(uid://[^"]+)"', attrs)
-        ext_resources[id_match.group(1)] = (
-            path_match.group(1) if path_match else None,
-            uid_match.group(1) if uid_match else None,
-        )
-
-    root_node_match = re.search(r"\[node\s+[^\]]+\](.*?)(?=\n\[|\Z)", text, re.DOTALL)
-    if not root_node_match:
-        return None
-
-    script_match = re.search(
-        r'script\s*=\s*ExtResource\(\s*"([^"]+)"\s*\)',
-        root_node_match.group(1),
-    )
-    if not script_match:
-        return None
-
-    res_id = script_match.group(1)
-    if res_id not in ext_resources:
-        return None
-
-    res_path, res_uid = ext_resources[res_id]
-    if res_path and res_path.startswith("res://"):
-        candidate = project_root / res_path[len("res://") :]
-        if candidate.is_file():
-            return candidate
-    if res_uid and uid_map and res_uid in uid_map:
-        candidate = uid_map[res_uid]
-        if candidate.is_file():
-            return candidate
-    return None
+    """Build a mapping from ``uid://...`` strings to absolute file paths."""
+    return _build_uid_map(project_root, excluded_dirs=EXCLUDED_DIRS)
 
 
 def parse_autoloads(

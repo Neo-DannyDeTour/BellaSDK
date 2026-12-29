@@ -17,15 +17,21 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from gdscript_check_utils import (  # noqa: E402
+    build_uid_map,
+    collect_gd_files as _collect_gd_files,
+)
+
 EXCLUDED_DIRS = frozenset({"addons", "test", ".godot", ".git"})
 EXCLUDED_REL_PATHS = frozenset({"core/singletons/system_locator.gd"})
 ALLOWLIST_COMMENT = "dynamic-autoload-lookup: ignore"
 
 # Matches top-level @tool annotation (outside comments/strings).
 TOOL_ANNOTATION_RE = re.compile(r"^\s*@tool\b", re.MULTILINE)
-
-# Matches uid="uid://..." in .tscn file headers.
-TSCN_UID_RE = re.compile(r'uid="(uid://[^"]+)"')
 
 # Matches get_node_or_null("/root/Name"), get_node("/root/Name"), has_node("/root/Name")
 # with optional ^ or & prefix and single or double quotes.
@@ -102,37 +108,13 @@ def _mask_comments(source: str) -> str:
     return "".join(out)
 
 
-def _build_uid_map(repo_root: Path) -> dict[str, str]:
-    """Map uid:// strings to res:// paths using .uid sidecars and .tscn headers."""
-    uid_map: dict[str, str] = {}
-    for uid_file in repo_root.rglob("*.uid"):
-        if any(part in EXCLUDED_DIRS for part in uid_file.relative_to(repo_root).parts):
-            continue
-        uid = uid_file.read_text(encoding="utf-8", errors="replace").strip()
-        if uid.startswith("uid://"):
-            target = uid_file.with_suffix("").relative_to(repo_root).as_posix()
-            uid_map[uid] = f"res://{target}"
-
-    for tscn_file in repo_root.rglob("*.tscn"):
-        if any(part in EXCLUDED_DIRS for part in tscn_file.relative_to(repo_root).parts):
-            continue
-        with tscn_file.open(encoding="utf-8", errors="replace") as handle:
-            first_line = handle.readline()
-        match = TSCN_UID_RE.search(first_line)
-        if match:
-            rel = tscn_file.relative_to(repo_root).as_posix()
-            uid_map[match.group(1)] = f"res://{rel}"
-
-    return uid_map
-
-
 def parse_gd_autoloads(repo_root: Path) -> frozenset[str]:
     """Return the set of .gd-backed autoload names registered in project.godot."""
     project_file = repo_root / "project.godot"
     if not project_file.is_file():
         raise FileNotFoundError(f"Expected project.godot at {project_file}")
 
-    uid_map = _build_uid_map(repo_root)
+    uid_map = build_uid_map(repo_root, excluded_dirs=EXCLUDED_DIRS)
     in_autoload = False
     gd_autoloads: set[str] = set()
 
@@ -149,24 +131,13 @@ def parse_gd_autoloads(repo_root: Path) -> frozenset[str]:
         name, raw_val = line.split("=", 1)
         autoload_name = name.strip()
         target = raw_val.strip().strip('"').lstrip("*")
-        resolved = uid_map.get(target, target)
-        if resolved.endswith(".gd"):
+        resolved_path = uid_map.get(target)
+        if (resolved_path is not None and resolved_path.suffix == ".gd") or (
+            resolved_path is None and target.endswith(".gd")
+        ):
             gd_autoloads.add(autoload_name)
 
     return frozenset(gd_autoloads)
-
-
-def _is_excluded(path: Path, repo_root: Path) -> bool:
-    try:
-        rel = path.resolve().relative_to(repo_root.resolve())
-        rel_parts = rel.parts
-        rel_posix = rel.as_posix()
-    except ValueError:
-        rel_parts = path.parts
-        rel_posix = path.as_posix()
-    if any(part in EXCLUDED_DIRS for part in rel_parts):
-        return True
-    return rel_posix in EXCLUDED_REL_PATHS
 
 
 def _is_allowlisted(lines: list[str], line_no: int) -> bool:
@@ -228,19 +199,12 @@ def check_file(path: Path, gd_autoloads: frozenset[str]) -> list[Violation]:
 
 def collect_gd_files(paths: list[Path], repo_root: Path) -> list[Path]:
     """Resolve input files/directories into sorted first-party .gd files."""
-    targets = paths if paths else [repo_root]
-    found: set[Path] = set()
-
-    for target in targets:
-        if target.is_dir():
-            for gd_file in target.rglob("*.gd"):
-                if not _is_excluded(gd_file, repo_root):
-                    found.add(gd_file)
-        elif target.is_file() and target.suffix == ".gd":
-            if not _is_excluded(target, repo_root):
-                found.add(target)
-
-    return sorted(found)
+    return _collect_gd_files(
+        paths,
+        repo_root,
+        excluded_dirs=EXCLUDED_DIRS,
+        excluded_rel_paths=EXCLUDED_REL_PATHS,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
