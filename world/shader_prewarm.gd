@@ -226,6 +226,8 @@ func _step_scene_material_scan() -> void:
 func _gather_mesh_instance_materials(
 	mesh_inst: MeshInstance3D, seen_rids: Dictionary[RID, bool]
 ) -> void:
+	if mesh_inst.name == &"VisionAssistMesh" or mesh_inst.has_meta(&"skip_shader_prewarm"):
+		return
 	_register_material(mesh_inst.material_override, _mesh_materials, seen_rids, _compiled_mesh_rids)
 	_register_material(mesh_inst.material_overlay, _mesh_materials, seen_rids, _compiled_mesh_rids)
 
@@ -291,6 +293,8 @@ func _register_material(
 			return
 		if s_mat.shader.get_mode() != Shader.MODE_SPATIAL:
 			return
+		if _overrides_clip_space_position(s_mat.shader):
+			return
 	var mat_rid: RID = mat.get_rid()
 	if not mat_rid.is_valid() or seen_rids.has(mat_rid) or compiled_rids.has(mat_rid):
 		return
@@ -299,6 +303,16 @@ func _register_material(
 		return
 	seen_rids[mat_rid] = true
 	target.append(mat)
+
+
+## Returns true when [param shader] writes clip-space POSITION directly from local VERTEX.xy.
+static func _overrides_clip_space_position(shader: Shader) -> bool:
+	if not is_instance_valid(shader):
+		return false
+	var compact_code: String = (
+		shader.code.replace(" ", "").replace("\t", "").replace("\n", "").replace("\r", "")
+	)
+	return compact_code.contains("POSITION=vec4(VERTEX.xy,")
 
 
 ## Allocates reusable tiny proxy pools lazily with occlusion culling bypassed.
