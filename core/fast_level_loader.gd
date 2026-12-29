@@ -106,6 +106,9 @@ var _scene_cache: Dictionary[String, PackedScene] = {}
 ## Holds an instantiated scene before atomic mount so failed swaps keep the old scene intact.
 var _pending_scene: Node = null
 
+## Monotonic counter incremented on transition start, error, reset, or exit to cancel stale awaits.
+var _transition_epoch: int = 0
+
 
 ## Initializes persistent CanvasLayer overlay and disables frame polling while idle.
 func _ready() -> void:
@@ -115,8 +118,11 @@ func _ready() -> void:
 	_setup_overlay()
 
 
-## Cleans up any unmounted pending scene instance on exit.
+## Cleans up active threaded loads, pending scenes, and stale transitions on exit.
 func _exit_tree() -> void:
+	_transition_epoch += 1
+	set_process(false)
+	_drain_threaded_load()
 	_free_pending_scene()
 
 
@@ -222,6 +228,8 @@ func register_dev_map(
 
 ## Dismisses the inline error recovery overlay and returns to [constant LoadState.IDLE].
 func dismiss_error_overlay() -> void:
+	_transition_epoch += 1
+	_drain_threaded_load()
 	if is_instance_valid(_error_overlay):
 		_error_overlay.visible = false
 	if is_instance_valid(_fade_rect):
@@ -229,7 +237,6 @@ func dismiss_error_overlay() -> void:
 		_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if is_instance_valid(_spinner_label):
 		_spinner_label.visible = false
-	_is_threaded_load = false
 	set_process(false)
 	_state = LoadState.IDLE
 
@@ -267,6 +274,8 @@ func load_scene_fast(target_path: String, spawn_anchor: StringName = &"") -> voi
 		_error_overlay.visible = false
 	if is_instance_valid(_spinner_label):
 		_spinner_label.visible = false
+
+	_transition_epoch += 1
 
 	var tree: SceneTree = get_tree()
 	if is_instance_valid(tree):
@@ -339,6 +348,8 @@ func restart_current_level() -> void:
 
 ## Performs an in-place soft reset on a partitioned world without wiping static geometry or shaders.
 func _perform_in_place_soft_reset(active_scene: Node, partition_mgr: WorldPartitionManager) -> void:
+	_transition_epoch += 1
+	var epoch: int = _transition_epoch
 	var start_usec: int = Time.get_ticks_usec()
 	_state = LoadState.SWAPPING
 	var scene_path: String = active_scene.scene_file_path
@@ -356,6 +367,8 @@ func _perform_in_place_soft_reset(active_scene: Node, partition_mgr: WorldPartit
 	if is_instance_valid(player):
 		_reset_player_state(active_scene, partition_mgr, player, dev_spawn_anchor)
 		await partition_mgr.ensure_spawn_ready(player.global_position)
+		if not is_inside_tree() or epoch != _transition_epoch:
+			return
 
 	var elapsed_ms: float = float(Time.get_ticks_usec() - start_usec) / 1000.0
 	print("[FastLevelLoader] Soft-reset partitioned world in %.2f ms." % elapsed_ms)
@@ -368,6 +381,7 @@ func _warp_to_anchor_and_finish(
 	partition_mgr: WorldPartitionManager,
 	anchor_id: StringName,
 ) -> void:
+	var epoch: int = _transition_epoch
 	_start_micro_fade_in()
 	var player: Node3D = active_scene.find_child("Player", true, false) as Node3D
 	var anchor_pos: Vector3 = Vector3.ZERO
@@ -382,6 +396,8 @@ func _warp_to_anchor_and_finish(
 		anchor_pos = player.global_position
 
 	await partition_mgr.ensure_spawn_ready(anchor_pos)
+	if not is_inside_tree() or epoch != _transition_epoch:
+		return
 	var elapsed_ms: float = float(Time.get_ticks_usec() - _load_start_usec) / 1000.0
 	print("[FastLevelLoader] Warped to anchor '%s' in %.2f ms." % [String(anchor_id), elapsed_ms])
 	_finish_transition(_target_path, elapsed_ms)
@@ -389,6 +405,7 @@ func _warp_to_anchor_and_finish(
 
 ## Instantiates [param packed] before evicting old scenes, mounts it, and awaits spawn gate.
 func _perform_atomic_swap(packed: PackedScene) -> void:
+	var epoch: int = _transition_epoch
 	set_process(false)
 	_state = LoadState.SWAPPING
 
@@ -442,6 +459,8 @@ func _perform_atomic_swap(packed: PackedScene) -> void:
 			player.global_position if is_instance_valid(player) else Vector3.ZERO
 		)
 		await partition_mgr.ensure_spawn_ready(spawn_pos)
+		if not is_inside_tree() or epoch != _transition_epoch:
+			return
 
 	var elapsed_ms: float = float(Time.get_ticks_usec() - _load_start_usec) / 1000.0
 	print("[FastLevelLoader] Loaded %s in %.2f ms." % [_target_path, elapsed_ms])
@@ -589,8 +608,9 @@ func _fade_out_micro_overlay() -> void:
 ## Enters ERROR state, clears blackout, restores cursor, shows recovery UI, and emits failure.
 func _enter_error_state(target_path: String, user_message: String, internal_detail: String) -> void:
 	push_error(internal_detail)
+	_transition_epoch += 1
 	set_process(false)
-	_is_threaded_load = false
+	_drain_threaded_load()
 	_state = LoadState.ERROR
 	if is_instance_valid(_spinner_label):
 		_spinner_label.visible = false
@@ -688,6 +708,20 @@ func _on_retry_pressed() -> void:
 func _on_return_to_menu_pressed() -> void:
 	dismiss_error_overlay()
 	load_scene_fast(MAIN_MENU_SCENE_PATH, &"")
+
+
+## Drains any active threaded resource request and clears [member _is_threaded_load].
+func _drain_threaded_load() -> void:
+	if not _is_threaded_load:
+		return
+	_is_threaded_load = false
+	if _target_path.is_empty():
+		return
+	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
+		_target_path
+	)
+	if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		ResourceLoader.load_threaded_get(_target_path)
 
 
 ## Frees an unparented pending scene instance to prevent orphan node leaks.

@@ -236,16 +236,9 @@ func _exit_tree() -> void:
 		_io_timer.stop()
 		if _io_timer.timeout.is_connected(_on_io_timer_timeout):
 			_io_timer.timeout.disconnect(_on_io_timer_timeout)
-	for meta: Dictionary in _in_flight_io.values():
-		var path: String = meta["path"] as String
-		if (
-			not path.is_empty()
-			and (
-				ResourceLoader.load_threaded_get_status(path)
-				!= ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
-			)
-		):
-			ResourceLoader.load_threaded_get(path)
+	var in_flight_keys: Array[StringName] = _in_flight_io.keys()
+	for id: StringName in in_flight_keys:
+		_drain_in_flight_io(id)
 	_priority_io.clear()
 	_pending_cell_io.clear()
 	_pending_hlod_io.clear()
@@ -392,17 +385,34 @@ func ensure_spawn_ready(world_pos: Vector3) -> void:
 	if _cell_states.get(spawn_id, CellState.UNLOADED) != CellState.CELL_ACTIVE:
 		_priority_io.erase(spawn_id)
 		_pending_cell_io.erase(spawn_id)
-		_in_flight_io.erase(spawn_id)
+		var drained_packed: PackedScene = null
+		if _in_flight_io.has(spawn_id):
+			var meta: Dictionary = _in_flight_io[spawn_id]
+			var raw_hlod: Variant = meta.get("is_hlod", false)
+			var is_hlod: bool = raw_hlod as bool if raw_hlod is bool else false
+			var raw_path: Variant = meta.get("path", "")
+			var req_path: String = raw_path as String if raw_path is String else ""
+			var is_full_cell_request: bool = not is_hlod and req_path == spawn_desc.scene_path
+			var drained_res: Resource = _drain_in_flight_io(spawn_id)
+			if is_full_cell_request:
+				drained_packed = drained_res as PackedScene
+		if _in_flight_io.is_empty() and is_instance_valid(_io_timer):
+			_io_timer.stop()
 		if _ready_cells.has(spawn_id):
 			var ready_packed: PackedScene = _ready_cells[spawn_id]
 			_ready_cells.erase(spawn_id)
 			_attach_full_cell(spawn_id, ready_packed)
+		elif is_instance_valid(drained_packed):
+			_attach_full_cell(spawn_id, drained_packed)
 		elif not spawn_desc.scene_path.is_empty():
 			var res: Resource = ResourceLoader.load(spawn_desc.scene_path, "PackedScene")
 			var packed: PackedScene = res as PackedScene
 			if is_instance_valid(packed):
 				_attach_full_cell(spawn_id, packed)
-	await get_tree().process_frame
+	if is_inside_tree():
+		var tree: SceneTree = get_tree()
+		if is_instance_valid(tree):
+			await tree.process_frame
 
 
 ## Soft-resets dirty active cells using [member ledger] without reloading clean static geometry.
@@ -427,7 +437,7 @@ func soft_reset_world() -> void:
 
 	for cid: StringName in to_reload.keys():
 		if _cell_states.get(cid, CellState.UNLOADED) == CellState.CELL_ACTIVE:
-			_finalize_detach_full_cell(cid)
+			_finalize_detach_full_cell(cid, false)
 			var desc: WorldCellDescriptor = (
 				manifest.get_cell(cid) if is_instance_valid(manifest) else null
 			)
@@ -621,12 +631,12 @@ func _detach_full_cell(cell_id: StringName) -> void:
 	_finalize_detach_full_cell(cell_id)
 
 
-## Flushes persistent deltas to [member ledger] and frees the full cell instance.
-func _finalize_detach_full_cell(cell_id: StringName) -> void:
+## Flushes persistent deltas to [member ledger] (unless skipped) and frees the full cell instance.
+func _finalize_detach_full_cell(cell_id: StringName, flush_ledger: bool = true) -> void:
 	var instance: Node3D = _active_cells.get(cell_id, null)
 	if is_instance_valid(instance):
 		var cell_root: WorldCellRoot = instance as WorldCellRoot
-		if cell_root != null and is_instance_valid(ledger):
+		if flush_ledger and cell_root != null and is_instance_valid(ledger):
 			cell_root.flush_to_ledger(ledger)
 		_active_cells.erase(cell_id)
 		instance.queue_free()
@@ -913,6 +923,22 @@ func _start_threaded_io(cell_id: StringName, is_hlod: bool) -> void:
 		_set_cell_state(cell_id, CellState.UNLOADING)
 	else:
 		_set_cell_state(cell_id, CellState.HLOD_LOADING if is_hlod else CellState.CELL_LOADING)
+
+
+## Drains and removes an in-flight threaded load for [param cell_id], returning its resource.
+func _drain_in_flight_io(cell_id: StringName) -> Resource:
+	if not _in_flight_io.has(cell_id):
+		return null
+	var meta: Dictionary = _in_flight_io[cell_id]
+	_in_flight_io.erase(cell_id)
+	var raw_path: Variant = meta.get("path", "")
+	var path: String = raw_path as String if raw_path is String else ""
+	if path.is_empty():
+		return null
+	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(path)
+	if status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		return null
+	return ResourceLoader.load_threaded_get(path)
 
 
 ## Clears not-yet-started I/O queues before reprioritizing after a focus update.
