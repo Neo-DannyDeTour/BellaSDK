@@ -13,6 +13,7 @@ var _dock_container: EditorDock = null
 var _tool_rail: MolotokToolRail = null
 var _gizmo_plugin: MolotokBrushGizmoPlugin = null
 var _pipe_gizmo_plugin: MolotokPipeGizmoPlugin = null
+var _export_plugin: MolotokExportPlugin = null
 var _placer: MolotokPlacer = null
 var _brush_tool: MolotokBrushTool = null
 var _pipe_tool: MolotokPipeTool = null
@@ -44,6 +45,9 @@ func _enter_tree() -> void:
 	_pipe_gizmo_plugin = MolotokPipeGizmoPlugin.new()
 	_pipe_gizmo_plugin.set_undo_redo(get_undo_redo())
 	add_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
+
+	_export_plugin = MolotokExportPlugin.new()
+	add_export_plugin(_export_plugin)
 
 	_dock = MolotokDock.new()
 	_dock_container = EditorDock.new()
@@ -106,6 +110,16 @@ func _enter_tree() -> void:
 	_dock.shortcuts_dialog_requested.connect(_on_shortcuts_dialog_requested)
 	_dock.play_from_camera_requested.connect(_on_play_from_camera_requested)
 	_dock.replace_selected_requested.connect(_on_replace_selected_requested)
+	_dock.select_similar_requested.connect(_execute_select_similar)
+	_dock.selection_set_create_requested.connect(_on_selection_set_create_requested)
+	_dock.selection_set_rename_requested.connect(_on_selection_set_rename_requested)
+	_dock.selection_set_delete_requested.connect(_on_selection_set_delete_requested)
+	_dock.selection_set_select_members_requested.connect(_on_selection_set_select_members_requested)
+	_dock.selection_set_add_selected_requested.connect(_on_selection_set_add_selected_requested)
+	_dock.selection_set_remove_selected_requested.connect(
+		_on_selection_set_remove_selected_requested
+	)
+	_dock.selection_set_flag_toggled.connect(_on_selection_set_flag_toggled)
 
 	_tool_rail.tool_selected.connect(_on_tool_rail_selected)
 	_tool_rail.pick_work_plane_requested.connect(_on_pick_work_plane_requested)
@@ -134,10 +148,18 @@ func _enter_tree() -> void:
 	if not scene_changed.is_connected(_on_scene_changed):
 		scene_changed.connect(_on_scene_changed)
 
+	var undo_redo: EditorUndoRedoManager = get_undo_redo()
+	if (
+		is_instance_valid(undo_redo)
+		and not undo_redo.history_changed.is_connected(_on_undo_redo_history_changed)
+	):
+		undo_redo.history_changed.connect(_on_undo_redo_history_changed)
+
 	set_input_event_forwarding_always_enabled()
 	set_force_draw_over_forwarding_enabled()
 	_apply_grid_step(_grid_step)
 	_apply_work_plane(_work_plane, false)
+	_refresh_selection_sets_ui(EditorInterface.get_edited_scene_root())
 
 
 ## Cleans up gizmo plugin, tool rail, placer, brush overlays, 4-viewports, and dock.
@@ -145,6 +167,13 @@ func _exit_tree() -> void:
 	unhide_all_isolated()
 	if scene_changed.is_connected(_on_scene_changed):
 		scene_changed.disconnect(_on_scene_changed)
+
+	var undo_redo: EditorUndoRedoManager = get_undo_redo()
+	if (
+		is_instance_valid(undo_redo)
+		and undo_redo.history_changed.is_connected(_on_undo_redo_history_changed)
+	):
+		undo_redo.history_changed.disconnect(_on_undo_redo_history_changed)
 
 	var editor_sel: EditorSelection = EditorInterface.get_selection()
 	if is_instance_valid(editor_sel):
@@ -187,6 +216,10 @@ func _exit_tree() -> void:
 	if is_instance_valid(_pipe_gizmo_plugin):
 		remove_node_3d_gizmo_plugin(_pipe_gizmo_plugin)
 		_pipe_gizmo_plugin = null
+
+	if is_instance_valid(_export_plugin):
+		remove_export_plugin(_export_plugin)
+		_export_plugin = null
 
 	if is_instance_valid(_gizmo_plugin):
 		remove_node_3d_gizmo_plugin(_gizmo_plugin)
@@ -485,10 +518,12 @@ static func resolve_shortcut_action(
 		return &"cancel" if has_active_tool else &""
 	if shortcuts.matches_event(&"toggle_molotok_mode", key_event):
 		return &"toggle_molotok_mode"
+	if shortcuts.matches_event(&"select_similar", key_event):
+		return &"select_similar"
 	if not is_context_active(brush_tool, pipe_tool, placer, selected_brush):
 		return &""
 	for action: StringName in MolotokShortcuts.ACTION_ORDER:
-		if action == &"toggle_molotok_mode":
+		if action == &"toggle_molotok_mode" or action == &"select_similar":
 			continue
 		if shortcuts.matches_event(action, key_event):
 			return action
@@ -652,6 +687,9 @@ func _handle_shortcut_key(key_event: InputEventKey, viewport_camera: Camera3D = 
 		if is_instance_valid(_brush_tool) and _brush_tool.is_active():
 			if _brush_tool.shrink_selection():
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"select_similar":
+		_execute_select_similar()
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if action == &"flip_normals":
 		if _execute_flip_normals(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -682,28 +720,41 @@ func _handle_shortcut_key(key_event: InputEventKey, viewport_camera: Camera3D = 
 	if action == &"unhide_all":
 		_execute_unhide_all()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if action == &"nudge_left":
-		return _execute_grid_nudge(Vector2(-1.0, 0.0), viewport_camera)
-	if action == &"nudge_right":
-		return _execute_grid_nudge(Vector2(1.0, 0.0), viewport_camera)
-	if action == &"nudge_up":
-		return _execute_grid_nudge(Vector2(0.0, 1.0), viewport_camera)
-	if action == &"nudge_down":
-		return _execute_grid_nudge(Vector2(0.0, -1.0), viewport_camera)
+	if (
+		action == &"nudge_left"
+		or action == &"nudge_right"
+		or action == &"nudge_up"
+		or action == &"nudge_down"
+	):
+		var nudge_dir: Vector2 = (
+			Vector2(-1.0, 0.0)
+			if action == &"nudge_left"
+			else (
+				Vector2(1.0, 0.0)
+				if action == &"nudge_right"
+				else (Vector2(0.0, 1.0) if action == &"nudge_up" else Vector2(0.0, -1.0))
+			)
+		)
+		return _execute_grid_nudge(nudge_dir, viewport_camera)
 	if action == &"viewport_maximize":
 		_execute_viewport_maximize()
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if action == &"view_top":
-		_execute_cardinal_view("Top", viewport_camera)
-		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if action == &"view_front":
-		_execute_cardinal_view("Front", viewport_camera)
-		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if action == &"view_right":
-		_execute_cardinal_view("Right", viewport_camera)
-		return EditorPlugin.AFTER_GUI_INPUT_STOP
-	if action == &"view_perspective":
-		_execute_cardinal_view("Perspective", viewport_camera)
+	if (
+		action == &"view_top"
+		or action == &"view_front"
+		or action == &"view_right"
+		or action == &"view_perspective"
+	):
+		var view_label: String = (
+			"Top"
+			if action == &"view_top"
+			else (
+				"Front"
+				if action == &"view_front"
+				else ("Right" if action == &"view_right" else "Perspective")
+			)
+		)
+		_execute_cardinal_view(view_label, viewport_camera)
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if action == &"toggle_game_view":
 		_execute_toggle_game_view()
@@ -738,8 +789,12 @@ func hide_nodes(selected_nodes: Array[Node]) -> int:
 
 
 ## Restores original visibility for all valid nodes tracked in the isolation stack, then clears it.
-func unhide_all_isolated() -> int:
-	return _isolation_stack.unhide_all()
+## Respects effective Selection Set visibility when [param scene_root] is valid.
+func unhide_all_isolated(scene_root: Node = null) -> int:
+	var effective_root: Node = (
+		scene_root if is_instance_valid(scene_root) else EditorInterface.get_edited_scene_root()
+	)
+	return _isolation_stack.unhide_all(effective_root)
 
 
 ## Returns the number of Node3D instance IDs currently tracked by the isolation stack.
@@ -790,6 +845,157 @@ func _execute_unhide_all() -> void:
 			_dock.set_status_message("Unhid %d node(s)" % restored_count)
 		else:
 			_dock.set_status_message("No isolated hidden nodes to restore")
+
+
+## Selects all visible, unlocked Node3D nodes similar to the current selection.
+func _execute_select_similar() -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var selected: Array[Node] = selection.get_selected_nodes()
+	if selected.is_empty():
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Select at least one Node3D to run Select Similar")
+		return
+	var matches: Array[Node3D] = MolotokSelectionSets.find_similar_nodes(edited_root, selected)
+	if matches.is_empty():
+		if is_instance_valid(_dock):
+			_dock.set_status_message("No similar visible, unlocked nodes found")
+		return
+	selection.clear()
+	for node_3d: Node3D in matches:
+		selection.add_node(node_3d)
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Selected %d similar node(s)" % matches.size())
+
+
+## Refreshes the dock's Selection Sets tab from [param scene_root] metadata.
+func _refresh_selection_sets_ui(scene_root: Node = null) -> void:
+	if not is_instance_valid(_dock):
+		return
+	var target_root: Node = (
+		scene_root if is_instance_valid(scene_root) else EditorInterface.get_edited_scene_root()
+	)
+	if not is_instance_valid(target_root):
+		_dock.set_selection_sets_ui([], {})
+		return
+	var sets_data: Array[Dictionary] = MolotokSelectionSets.get_sets(target_root)
+	var counts: Dictionary = MolotokSelectionSets.get_set_member_counts(target_root)
+	_dock.set_selection_sets_ui(sets_data, counts)
+
+
+func _on_undo_redo_history_changed() -> void:
+	_refresh_selection_sets_ui(EditorInterface.get_edited_scene_root())
+
+
+func _on_selection_set_create_requested(set_name: String) -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	var selected: Array[Node] = (
+		selection.get_selected_nodes() if is_instance_valid(selection) else []
+	)
+	var new_id: String = MolotokSelectionSets.create_set(
+		edited_root, set_name, selected, get_undo_redo()
+	)
+	if not new_id.is_empty():
+		_refresh_selection_sets_ui(edited_root)
+		if is_instance_valid(_dock):
+			_dock.set_active_selection_set_id(new_id)
+			var created: Dictionary = MolotokSelectionSets.get_set_by_id(edited_root, new_id)
+			var count: int = MolotokSelectionSets.get_set_members(edited_root, new_id).size()
+			_dock.set_status_message(
+				"Created Selection Set '%s' (%d node(s))" % [str(created.get("name", "")), count]
+			)
+
+
+func _on_selection_set_rename_requested(set_id: String, new_name: String) -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	if MolotokSelectionSets.rename_set(edited_root, set_id, new_name, get_undo_redo()):
+		_refresh_selection_sets_ui(edited_root)
+		if is_instance_valid(_dock):
+			_dock.set_status_message("Renamed Selection Set to '%s'" % new_name.strip_edges())
+
+
+func _on_selection_set_delete_requested(set_id: String) -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	var existing: Dictionary = MolotokSelectionSets.get_set_by_id(edited_root, set_id)
+	if MolotokSelectionSets.delete_set(edited_root, set_id, get_undo_redo()):
+		_refresh_selection_sets_ui(edited_root)
+		if is_instance_valid(_dock):
+			_dock.set_status_message(
+				"Deleted Selection Set '%s'" % str(existing.get("name", set_id))
+			)
+
+
+func _on_selection_set_select_members_requested(set_id: String) -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var members: Array[Node3D] = MolotokSelectionSets.get_set_members(edited_root, set_id)
+	selection.clear()
+	for member: Node3D in members:
+		selection.add_node(member)
+	if is_instance_valid(_dock):
+		var set_dict: Dictionary = MolotokSelectionSets.get_set_by_id(edited_root, set_id)
+		_dock.set_status_message(
+			"Selected %d member(s) of '%s'" % [members.size(), str(set_dict.get("name", set_id))]
+		)
+
+
+func _on_selection_set_add_selected_requested(set_id: String) -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var added: int = MolotokSelectionSets.add_nodes_to_set(
+		edited_root, set_id, selection.get_selected_nodes(), get_undo_redo()
+	)
+	_refresh_selection_sets_ui(edited_root)
+	if is_instance_valid(_dock):
+		if added > 0:
+			_dock.set_status_message("Added %d node(s) to Selection Set" % added)
+		else:
+			_dock.set_status_message("Select one or more Node3D nodes not already in the set")
+
+
+func _on_selection_set_remove_selected_requested(set_id: String) -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if not is_instance_valid(selection):
+		return
+	var removed: int = MolotokSelectionSets.remove_nodes_from_set(
+		edited_root, set_id, selection.get_selected_nodes(), get_undo_redo()
+	)
+	_refresh_selection_sets_ui(edited_root)
+	if is_instance_valid(_dock):
+		if removed > 0:
+			_dock.set_status_message("Removed %d node(s) from Selection Set" % removed)
+		else:
+			_dock.set_status_message("No selected nodes belong to this Selection Set")
+
+
+func _on_selection_set_flag_toggled(set_id: String, flag_name: String, enabled: bool) -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if not is_instance_valid(edited_root):
+		return
+	if MolotokSelectionSets.set_flag(edited_root, set_id, flag_name, enabled, get_undo_redo()):
+		_refresh_selection_sets_ui(edited_root)
 
 
 ## Nudges selected top-level Node3D nodes by one grid step along camera-snapped world axes.
@@ -1754,6 +1960,8 @@ func _on_scene_changed(scene_root: Node) -> void:
 		_viewport_ctrl.refresh_overlays()
 	_sync_live_dimension_ui()
 	MolotokBrush.apply_tool_faces_visibility_to_tree(scene_root, _show_tool_faces)
+	MolotokSelectionSets.sync_scene_set_states(scene_root)
+	_refresh_selection_sets_ui(scene_root)
 
 
 class IsolationStack:
@@ -1761,12 +1969,14 @@ class IsolationStack:
 	## Non-destructive editor-only visibility stack for Isolate (Ctrl+H), Hide (H), and Unhide (U).
 
 	var _hidden_visibility_by_id: Dictionary[int, bool] = {}
+	var _scene_root: Node = null
 
 	## Hides all Node3D nodes under [param scene_root] except [param selected_nodes], ancestors,
 	## and descendants, recording original visibility flags for restoration.
 	func isolate_nodes(scene_root: Node, selected_nodes: Array[Node]) -> int:
 		if not is_instance_valid(scene_root) or selected_nodes.is_empty():
 			return 0
+		_scene_root = scene_root
 		var keep_visible_ids: Dictionary[int, bool] = {}
 		var has_valid_selected: bool = false
 		for sel: Node in selected_nodes:
@@ -1826,15 +2036,27 @@ class IsolationStack:
 		return hidden_count
 
 	## Restores original visibility for all valid tracked nodes, then clears the stack.
-	func unhide_all() -> int:
+	## Nodes belonging to Selection Sets in [param scene_root] are restored to their effective
+	## Selection Set visibility so hidden sets remain hidden.
+	func unhide_all(scene_root: Node = null) -> int:
+		var effective_root: Node = scene_root if is_instance_valid(scene_root) else _scene_root
 		var restored_count: int = 0
 		for node_id: int in _hidden_visibility_by_id.keys():
 			var obj: Object = instance_from_id(node_id)
 			if is_instance_valid(obj) and obj is Node3D:
 				var node_3d: Node3D = obj as Node3D
-				node_3d.visible = _hidden_visibility_by_id[node_id]
+				if (
+					is_instance_valid(effective_root)
+					and MolotokSelectionSets.has_any_set_membership(effective_root, node_3d)
+				):
+					node_3d.visible = MolotokSelectionSets.compute_effective_visibility(
+						effective_root, node_3d
+					)
+				else:
+					node_3d.visible = _hidden_visibility_by_id[node_id]
 				restored_count += 1
 		_hidden_visibility_by_id.clear()
+		_scene_root = null
 		return restored_count
 
 	## Returns the number of Node3D instance IDs currently tracked by the isolation stack.

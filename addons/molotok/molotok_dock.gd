@@ -129,6 +129,30 @@ signal play_from_camera_requested
 ## Emitted when the user chooses Replace Selected from a scene asset's context menu.
 signal replace_selected_requested(scene_path: String)
 
+## Emitted when the user clicks Select Similar in the dock toolbar.
+signal select_similar_requested
+
+## Emitted when the user creates a new Selection Set from the current selection.
+signal selection_set_create_requested(set_name: String)
+
+## Emitted when the user renames an existing Selection Set.
+signal selection_set_rename_requested(set_id: String, new_name: String)
+
+## Emitted when the user deletes a Selection Set.
+signal selection_set_delete_requested(set_id: String)
+
+## Emitted when the user requests selecting all members of a Selection Set.
+signal selection_set_select_members_requested(set_id: String)
+
+## Emitted when the user adds the current 3D selection to a Selection Set.
+signal selection_set_add_selected_requested(set_id: String)
+
+## Emitted when the user removes the current 3D selection from a Selection Set.
+signal selection_set_remove_selected_requested(set_id: String)
+
+## Emitted when the user toggles visible, locked, or exclude_from_export on a Selection Set.
+signal selection_set_flag_toggled(set_id: String, flag_name: String, enabled: bool)
+
 ## Minimum thumbnail pixel size for the dock slider.
 const THUMB_MIN_PX: int = 64
 
@@ -191,6 +215,7 @@ var _texture_lock_check: CheckBox = null
 var _show_tool_faces_check: CheckBox = null
 var _align_normal_check: CheckBox = null
 var _drop_to_floor_btn: Button = null
+var _select_similar_btn: Button = null
 var _thumb_slider: HSlider = null
 var _four_view_check: CheckBox = null
 var _reset_ortho_btn: Button = null
@@ -255,9 +280,27 @@ var _save_name_edit: LineEdit = null
 var _save_replace_check: CheckBox = null
 var _overwrite_dialog: ConfirmationDialog = null
 var _pending_overwrite_name: String = ""
+var _content_tabs: TabContainer = null
 var _asset_list: MolotokAssetList = null
 var _asset_context_menu: PopupMenu = null
 var _context_menu_asset_path: String = ""
+var _selection_sets_panel: VBoxContainer = null
+var _set_name_edit: LineEdit = null
+var _create_set_btn: Button = null
+var _add_to_set_btn: Button = null
+var _remove_from_set_btn: Button = null
+var _select_set_btn: Button = null
+var _rename_set_btn: Button = null
+var _delete_set_btn: Button = null
+var _selection_sets_list: VBoxContainer = null
+var _selection_sets_empty_label: Label = null
+var _rename_set_dialog: ConfirmationDialog = null
+var _rename_set_edit: LineEdit = null
+var _pending_rename_set_id: String = ""
+var _active_selection_set_id: String = ""
+var _selection_sets_data: Array[Dictionary] = []
+var _selection_set_counts: Dictionary = {}
+var _selection_set_row_controls: Dictionary = {}
 
 var _current_entries: Array[Dictionary] = []
 var _preview_cache: Dictionary[String, Texture2D] = {}
@@ -317,6 +360,9 @@ func _exit_tree() -> void:
 	if is_instance_valid(_more_popup):
 		_more_popup.queue_free()
 		_more_popup = null
+	if is_instance_valid(_rename_set_dialog):
+		_rename_set_dialog.queue_free()
+		_rename_set_dialog = null
 
 
 ## Syncs the grid step dropdown UI to [param step] without emitting change signals.
@@ -519,6 +565,11 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 	if is_instance_valid(_drop_to_floor_btn):
 		_drop_to_floor_btn.tooltip_text = (
 			"Drop selected nodes to floor below (%s)" % shortcuts.format_shortcut(&"drop_to_floor")
+		)
+	if is_instance_valid(_select_similar_btn):
+		_select_similar_btn.tooltip_text = (
+			"Select similar visible, unlocked nodes (%s)"
+			% shortcuts.format_shortcut(&"select_similar")
 		)
 	if is_instance_valid(_play_from_camera_btn):
 		_play_from_camera_btn.tooltip_text = (
@@ -899,6 +950,12 @@ func _build_toolbar() -> void:
 	_drop_to_floor_btn.tooltip_text = "Drop selected nodes to floor below (Ctrl+Shift+D)"
 	_drop_to_floor_btn.pressed.connect(_on_drop_to_floor_pressed)
 	placement_group.add_child(_drop_to_floor_btn)
+
+	_select_similar_btn = Button.new()
+	_select_similar_btn.text = "Select Similar"
+	_select_similar_btn.tooltip_text = "Select similar visible, unlocked nodes (Ctrl+Alt+O)"
+	_select_similar_btn.pressed.connect(_on_select_similar_pressed)
+	placement_group.add_child(_select_similar_btn)
 
 	_add_toolbar_separator()
 
@@ -1357,8 +1414,21 @@ func _build_contextual_tool_bar() -> void:
 	_work_plane_opts_box.add_child(_cancel_work_plane_btn)
 
 
-## Constructs the scrollable visual prefab grid with native drag-and-drop only (no click-to-arm).
+## Constructs the tabbed Prefabs browser and Selection Sets panel inside the bottom dock.
 func _build_asset_list() -> void:
+	_content_tabs = TabContainer.new()
+	_content_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content_tabs.custom_minimum_size = Vector2(0.0, 140.0)
+	add_child(_content_tabs)
+
+	var prefabs_tab: VBoxContainer = VBoxContainer.new()
+	prefabs_tab.name = &"Prefabs"
+	prefabs_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prefabs_tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content_tabs.add_child(prefabs_tab)
+	_content_tabs.set_tab_title(0, "Prefabs")
+
 	_asset_list = MolotokAssetList.new()
 	_asset_list.icon_mode = ItemList.ICON_MODE_TOP
 	_asset_list.max_columns = 0
@@ -1375,12 +1445,323 @@ func _build_asset_list() -> void:
 	var v_scroll: VScrollBar = _asset_list.get_v_scroll_bar()
 	if is_instance_valid(v_scroll):
 		v_scroll.value_changed.connect(_on_asset_list_scrolled)
-	add_child(_asset_list)
+	prefabs_tab.add_child(_asset_list)
+
+	_build_selection_sets_tab()
 
 	_asset_context_menu = PopupMenu.new()
 	_asset_context_menu.add_item("Replace Selected", _CONTEXT_MENU_REPLACE_SELECTED_ID)
 	_asset_context_menu.id_pressed.connect(_on_asset_context_menu_id_pressed)
 	add_child(_asset_context_menu)
+
+
+## Builds the Selection Sets tab alongside Prefabs inside [member _content_tabs].
+func _build_selection_sets_tab() -> void:
+	_selection_sets_panel = VBoxContainer.new()
+	_selection_sets_panel.name = &"Selection Sets"
+	_selection_sets_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_selection_sets_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content_tabs.add_child(_selection_sets_panel)
+	_content_tabs.set_tab_title(1, "Selection Sets")
+
+	var action_bar: HFlowContainer = HFlowContainer.new()
+	action_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_selection_sets_panel.add_child(action_bar)
+
+	_set_name_edit = LineEdit.new()
+	_set_name_edit.placeholder_text = "New selection set name..."
+	_set_name_edit.custom_minimum_size = Vector2(180.0, 0.0)
+	_set_name_edit.text_submitted.connect(_on_create_set_submitted)
+	action_bar.add_child(_set_name_edit)
+
+	_create_set_btn = Button.new()
+	_create_set_btn.text = "Create Set"
+	_create_set_btn.tooltip_text = "Create a Selection Set from the current 3D selection"
+	_create_set_btn.pressed.connect(_on_create_set_pressed)
+	action_bar.add_child(_create_set_btn)
+
+	_add_to_set_btn = Button.new()
+	_add_to_set_btn.text = "+ Add Selected"
+	_add_to_set_btn.tooltip_text = "Add selected Node3D nodes to the active Selection Set"
+	_add_to_set_btn.disabled = true
+	_add_to_set_btn.pressed.connect(_on_add_to_set_pressed)
+	action_bar.add_child(_add_to_set_btn)
+
+	_remove_from_set_btn = Button.new()
+	_remove_from_set_btn.text = "- Remove Selected"
+	_remove_from_set_btn.tooltip_text = "Remove selected Node3D nodes from the active Selection Set"
+	_remove_from_set_btn.disabled = true
+	_remove_from_set_btn.pressed.connect(_on_remove_from_set_pressed)
+	action_bar.add_child(_remove_from_set_btn)
+
+	_select_set_btn = Button.new()
+	_select_set_btn.text = "Select Members"
+	_select_set_btn.tooltip_text = "Select all members of the active Selection Set"
+	_select_set_btn.disabled = true
+	_select_set_btn.pressed.connect(_on_select_set_pressed)
+	action_bar.add_child(_select_set_btn)
+
+	_rename_set_btn = Button.new()
+	_rename_set_btn.text = "Rename"
+	_rename_set_btn.tooltip_text = "Rename the active Selection Set"
+	_rename_set_btn.disabled = true
+	_rename_set_btn.pressed.connect(_on_rename_set_pressed)
+	action_bar.add_child(_rename_set_btn)
+
+	_delete_set_btn = Button.new()
+	_delete_set_btn.text = "Delete"
+	_delete_set_btn.tooltip_text = "Delete the active Selection Set"
+	_delete_set_btn.disabled = true
+	_delete_set_btn.pressed.connect(_on_delete_set_pressed)
+	action_bar.add_child(_delete_set_btn)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_selection_sets_panel.add_child(scroll)
+
+	_selection_sets_list = VBoxContainer.new()
+	_selection_sets_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_selection_sets_list.add_theme_constant_override(&"separation", 2)
+	scroll.add_child(_selection_sets_list)
+
+	_selection_sets_empty_label = Label.new()
+	_selection_sets_empty_label.text = (
+		"No Selection Sets in this scene. " + "Select Node3D nodes and click Create Set."
+	)
+	_selection_sets_empty_label.modulate = Color(0.72, 0.72, 0.75, 0.85)
+	_selection_sets_list.add_child(_selection_sets_empty_label)
+
+
+## Updates the Selection Sets tab list with [param sets_data] and [param member_counts].
+func set_selection_sets_ui(sets_data: Array[Dictionary], member_counts: Dictionary) -> void:
+	_selection_sets_data = []
+	for entry: Dictionary in sets_data:
+		_selection_sets_data.append(entry.duplicate(true))
+	_selection_set_counts = member_counts.duplicate(true)
+	if not is_instance_valid(_selection_sets_list):
+		return
+
+	var valid_active: bool = false
+	for entry: Dictionary in _selection_sets_data:
+		if str(entry.get("id", "")) == _active_selection_set_id:
+			valid_active = true
+			break
+	if not valid_active:
+		_active_selection_set_id = (
+			str(_selection_sets_data[0].get("id", ""))
+			if not _selection_sets_data.is_empty()
+			else ""
+		)
+
+	_selection_set_row_controls.clear()
+	for child: Node in _selection_sets_list.get_children():
+		if child != _selection_sets_empty_label:
+			_selection_sets_list.remove_child(child)
+			child.queue_free()
+
+	var has_sets: bool = not _selection_sets_data.is_empty()
+	if is_instance_valid(_selection_sets_empty_label):
+		_selection_sets_empty_label.visible = not has_sets
+
+	for entry: Dictionary in _selection_sets_data:
+		var set_id: String = str(entry.get("id", ""))
+		var set_name: String = str(entry.get("name", ""))
+		var is_vis: bool = bool(entry.get("visible", true))
+		var is_locked: bool = bool(entry.get("locked", false))
+		var is_excluded: bool = bool(entry.get("exclude_from_export", false))
+		var count: int = int(_selection_set_counts.get(set_id, 0))
+
+		var row: HBoxContainer = HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override(&"separation", 6)
+
+		var name_btn: Button = Button.new()
+		name_btn.toggle_mode = true
+		name_btn.button_pressed = set_id == _active_selection_set_id
+		name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_btn.text = "%s (%d)" % [set_name, count]
+		name_btn.tooltip_text = "Click to focus Selection Set '%s'" % set_name
+		name_btn.pressed.connect(_on_selection_set_row_selected.bind(set_id))
+		row.add_child(name_btn)
+
+		var select_btn: Button = Button.new()
+		select_btn.text = "Select"
+		select_btn.tooltip_text = "Select all members of '%s'" % set_name
+		select_btn.pressed.connect(_on_selection_set_row_select_members.bind(set_id))
+		row.add_child(select_btn)
+
+		var show_check: CheckBox = CheckBox.new()
+		show_check.text = "Show"
+		show_check.set_pressed_no_signal(is_vis)
+		show_check.tooltip_text = "Show or hide members of '%s'" % set_name
+		show_check.toggled.connect(_on_selection_set_flag_toggled.bind(set_id, "visible"))
+		row.add_child(show_check)
+
+		var lock_check: CheckBox = CheckBox.new()
+		lock_check.text = "Lock"
+		lock_check.set_pressed_no_signal(is_locked)
+		lock_check.tooltip_text = "Lock or unlock members of '%s' in the viewport" % set_name
+		lock_check.toggled.connect(_on_selection_set_flag_toggled.bind(set_id, "locked"))
+		row.add_child(lock_check)
+
+		var exclude_check: CheckBox = CheckBox.new()
+		exclude_check.text = "Exclude Export"
+		exclude_check.set_pressed_no_signal(is_excluded)
+		exclude_check.tooltip_text = (
+			"Strip members of '%s' during project export without editing the scene" % set_name
+		)
+		exclude_check.toggled.connect(
+			_on_selection_set_flag_toggled.bind(set_id, "exclude_from_export")
+		)
+		row.add_child(exclude_check)
+
+		_selection_sets_list.add_child(row)
+		_selection_set_row_controls[set_id] = {
+			"row": row,
+			"name_btn": name_btn,
+			"select_btn": select_btn,
+			"show_check": show_check,
+			"lock_check": lock_check,
+			"exclude_check": exclude_check,
+		}
+
+	_sync_selection_set_action_buttons()
+
+
+## Returns the currently active Selection Set ID in the Selection Sets tab.
+func get_active_selection_set_id() -> String:
+	return _active_selection_set_id
+
+
+## Sets the active Selection Set ID in the Selection Sets tab.
+func set_active_selection_set_id(set_id: String) -> void:
+	_active_selection_set_id = set_id
+	for id_key: Variant in _selection_set_row_controls:
+		var controls: Dictionary = _selection_set_row_controls[id_key] as Dictionary
+		var name_btn: Button = controls.get("name_btn", null) as Button
+		if is_instance_valid(name_btn):
+			name_btn.set_pressed_no_signal(str(id_key) == _active_selection_set_id)
+	_sync_selection_set_action_buttons()
+
+
+## Switches the dock content tab (0 = Prefabs, 1 = Selection Sets).
+func set_active_content_tab(tab_index: int) -> void:
+	if (
+		is_instance_valid(_content_tabs)
+		and tab_index >= 0
+		and tab_index < _content_tabs.get_tab_count()
+	):
+		_content_tabs.current_tab = tab_index
+
+
+func _sync_selection_set_action_buttons() -> void:
+	var has_active: bool = not _active_selection_set_id.is_empty()
+	if is_instance_valid(_add_to_set_btn):
+		_add_to_set_btn.disabled = not has_active
+	if is_instance_valid(_remove_from_set_btn):
+		_remove_from_set_btn.disabled = not has_active
+	if is_instance_valid(_select_set_btn):
+		_select_set_btn.disabled = not has_active
+	if is_instance_valid(_rename_set_btn):
+		_rename_set_btn.disabled = not has_active
+	if is_instance_valid(_delete_set_btn):
+		_delete_set_btn.disabled = not has_active
+
+
+func _on_select_similar_pressed() -> void:
+	select_similar_requested.emit()
+
+
+func _on_create_set_pressed() -> void:
+	var name_text: String = (
+		_set_name_edit.text.strip_edges() if is_instance_valid(_set_name_edit) else ""
+	)
+	if is_instance_valid(_set_name_edit):
+		_set_name_edit.clear()
+	selection_set_create_requested.emit(name_text)
+
+
+func _on_create_set_submitted(_text: String) -> void:
+	_on_create_set_pressed()
+
+
+func _on_add_to_set_pressed() -> void:
+	if not _active_selection_set_id.is_empty():
+		selection_set_add_selected_requested.emit(_active_selection_set_id)
+
+
+func _on_remove_from_set_pressed() -> void:
+	if not _active_selection_set_id.is_empty():
+		selection_set_remove_selected_requested.emit(_active_selection_set_id)
+
+
+func _on_select_set_pressed() -> void:
+	if not _active_selection_set_id.is_empty():
+		selection_set_select_members_requested.emit(_active_selection_set_id)
+
+
+func _on_rename_set_pressed() -> void:
+	if _active_selection_set_id.is_empty():
+		return
+	var current_name: String = ""
+	for entry: Dictionary in _selection_sets_data:
+		if str(entry.get("id", "")) == _active_selection_set_id:
+			current_name = str(entry.get("name", ""))
+			break
+	if not is_instance_valid(_rename_set_dialog):
+		_rename_set_dialog = ConfirmationDialog.new()
+		_rename_set_dialog.title = "Rename Selection Set"
+		_rename_set_dialog.min_size = Vector2i(320, 110)
+		_rename_set_edit = LineEdit.new()
+		_rename_set_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_rename_set_edit.text_submitted.connect(_on_rename_set_dialog_submitted)
+		_rename_set_dialog.add_child(_rename_set_edit)
+		_rename_set_dialog.confirmed.connect(_on_rename_set_dialog_confirmed)
+		add_child(_rename_set_dialog)
+	_pending_rename_set_id = _active_selection_set_id
+	if is_instance_valid(_rename_set_edit):
+		_rename_set_edit.text = current_name
+		_rename_set_edit.select_all()
+	_rename_set_dialog.popup_centered()
+	if is_instance_valid(_rename_set_edit):
+		_rename_set_edit.grab_focus()
+
+
+func _on_rename_set_dialog_confirmed() -> void:
+	var target_id: String = _pending_rename_set_id
+	_pending_rename_set_id = ""
+	if target_id.is_empty() or not is_instance_valid(_rename_set_edit):
+		return
+	var new_name: String = _rename_set_edit.text.strip_edges()
+	if not new_name.is_empty():
+		selection_set_rename_requested.emit(target_id, new_name)
+
+
+func _on_rename_set_dialog_submitted(_text: String) -> void:
+	if is_instance_valid(_rename_set_dialog):
+		_rename_set_dialog.hide()
+	_on_rename_set_dialog_confirmed()
+
+
+func _on_delete_set_pressed() -> void:
+	if not _active_selection_set_id.is_empty():
+		selection_set_delete_requested.emit(_active_selection_set_id)
+
+
+func _on_selection_set_row_selected(set_id: String) -> void:
+	set_active_selection_set_id(set_id)
+
+
+func _on_selection_set_row_select_members(set_id: String) -> void:
+	set_active_selection_set_id(set_id)
+	selection_set_select_members_requested.emit(set_id)
+
+
+func _on_selection_set_flag_toggled(enabled: bool, set_id: String, flag_name: String) -> void:
+	set_active_selection_set_id(set_id)
+	selection_set_flag_toggled.emit(set_id, flag_name, enabled)
 
 
 ## Scans the active root preset, refreshes category items, and repopulates the grid.

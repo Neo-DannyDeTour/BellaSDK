@@ -31,6 +31,7 @@ const ACTION_ORDER: Array[StringName] = [
 	&"object_to_faces",
 	&"grow_selection",
 	&"shrink_selection",
+	&"select_similar",
 	&"apply_material",
 	&"toggle_texture_lock",
 	&"save_prefab",
@@ -355,6 +356,14 @@ func reset_defaults() -> void:
 			"ctrl": false,
 			"shift": false,
 			"alt": false,
+		},
+		&"select_similar":
+		{
+			"label": "Select Similar",
+			"keycode": int(KEY_O),
+			"ctrl": true,
+			"shift": false,
+			"alt": true,
 		},
 		&"apply_material":
 		{
