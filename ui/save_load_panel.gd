@@ -208,10 +208,7 @@ func _connect_save_manager_signals() -> void:
 		SaveManager.load_failed.connect(_on_load_failed)
 	if not SaveManager.save_failed.is_connected(_on_save_failed):
 		SaveManager.save_failed.connect(_on_save_failed)
-	if (
-		SaveManager.has_signal(&"load_completed")
-		and not SaveManager.load_completed.is_connected(_on_load_completed)
-	):
+	if not SaveManager.load_completed.is_connected(_on_load_completed):
 		SaveManager.load_completed.connect(_on_load_completed)
 
 
@@ -225,10 +222,7 @@ func _disconnect_save_manager_signals() -> void:
 		SaveManager.load_failed.disconnect(_on_load_failed)
 	if SaveManager.save_failed.is_connected(_on_save_failed):
 		SaveManager.save_failed.disconnect(_on_save_failed)
-	if (
-		SaveManager.has_signal(&"load_completed")
-		and SaveManager.load_completed.is_connected(_on_load_completed)
-	):
+	if SaveManager.load_completed.is_connected(_on_load_completed):
 		SaveManager.load_completed.disconnect(_on_load_completed)
 
 

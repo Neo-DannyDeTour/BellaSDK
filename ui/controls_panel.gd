@@ -238,7 +238,7 @@ func _ready() -> void:
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
-	if is_instance_valid(InputHelper) and InputHelper.has_signal(&"controller_family_changed"):
+	if is_instance_valid(InputHelper):
 		if not InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
 			InputHelper.controller_family_changed.connect(_on_controller_family_changed)
 
@@ -248,7 +248,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
-	if is_instance_valid(InputHelper) and InputHelper.has_signal(&"controller_family_changed"):
+	if is_instance_valid(InputHelper):
 		if InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
 			InputHelper.controller_family_changed.disconnect(_on_controller_family_changed)
 

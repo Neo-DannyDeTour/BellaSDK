@@ -95,10 +95,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
-	if (
-		is_instance_valid(GestureInputManager)
-		and GestureInputManager.has_signal(&"action_triggered")
-	):
+	if is_instance_valid(GestureInputManager):
 		if GestureInputManager.action_triggered.is_connected(_on_gesture_action_triggered):
 			GestureInputManager.action_triggered.disconnect(_on_gesture_action_triggered)
 	if is_instance_valid(Events):
@@ -594,10 +591,7 @@ func _connect_global_listeners() -> void:
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
-	if (
-		is_instance_valid(GestureInputManager)
-		and GestureInputManager.has_signal(&"action_triggered")
-	):
+	if is_instance_valid(GestureInputManager):
 		if not GestureInputManager.action_triggered.is_connected(_on_gesture_action_triggered):
 			GestureInputManager.action_triggered.connect(_on_gesture_action_triggered)
 	if is_instance_valid(Events):
