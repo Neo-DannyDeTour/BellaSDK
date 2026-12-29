@@ -23,6 +23,18 @@ const SECTION_AUDIO: String = "Audio"
 ## High-contrast Vision Assist overlay state, mode, and group colors section.
 const SECTION_VISION_ASSIST: String = "VisionAssist"
 
+## Campaign and chapter unlock progression section.
+const SECTION_PROGRESSION: String = "Progression"
+
+# --------------------------------------
+# PROGRESSION KEYS & DEFAULTS
+# --------------------------------------
+## Key for highest unlocked chapter index (canonical section: Progression).
+const KEY_UNLOCKED_CHAPTERS: String = "unlocked_chapters"
+
+## Default highest unlocked chapter index (Chapter 1 is always available).
+const DEFAULT_UNLOCKED_CHAPTERS: int = 1
+
 # --------------------------------------
 # DISPLAY & TYPOGRAPHY KEYS
 # --------------------------------------
@@ -861,6 +873,9 @@ static func _ensure_definitions_built() -> void:
 		_register(
 			SECTION_VISION_ASSIST, get_vision_color_key(group_name), default_color_idx, TYPE_INT
 		)
+
+	# Progression
+	_register(SECTION_PROGRESSION, KEY_UNLOCKED_CHAPTERS, DEFAULT_UNLOCKED_CHAPTERS, TYPE_INT)
 
 
 ## Registers a single canonical [SettingDef] into [member _definitions_cache].

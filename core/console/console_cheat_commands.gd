@@ -1715,6 +1715,15 @@ func _register_easter_eggs(registry: ConsoleCommandRegistry) -> void:
 			false
 		)
 	)
+	registry.register_command(
+		ConsoleCommand.new(
+			"sv_unlockedchapters",
+			"Queries or sets the highest unlocked chapter index (1+).",
+			_cmd_sv_unlockedchapters,
+			Callable(),
+			false
+		)
+	)
 	registry.register_command(ConsoleCommand.new("impulse", "", _cmd_impulse, Callable(), true))
 
 
@@ -1744,6 +1753,27 @@ func _cmd_sv_cheats(args: PackedStringArray) -> void:
 		context.write("sv_cheats set to 1 (cheats enabled).", "green")
 	else:
 		context.write("sv_cheats set to 0 (cheats disabled).", "yellow")
+
+
+## Queries or overrides the highest unlocked chapter index (sv_unlockedchapters).
+func _cmd_sv_unlockedchapters(args: PackedStringArray) -> void:
+	print("ConsoleCheatCommands: _cmd_sv_unlockedchapters called with args: ", args)
+	if not is_instance_valid(GlobalSettings):
+		context.write("GlobalSettings unavailable.", "red")
+		return
+
+	if args.is_empty():
+		var current: int = GlobalSettings.get_unlocked_chapters()
+		context.write("sv_unlockedchapters is " + str(current), "cyan")
+		return
+
+	var raw_arg: String = args[0].strip_edges()
+	if not raw_arg.is_valid_int():
+		context.write("Usage: sv_unlockedchapters <chapter_index>", "red")
+		return
+
+	var applied: int = GlobalSettings.set_unlocked_chapters(raw_arg.to_int(), true)
+	context.write("sv_unlockedchapters set to " + str(applied) + ".", "green")
 
 
 ## Executes impulse cheat granting full weapons and ammunition max-out.
