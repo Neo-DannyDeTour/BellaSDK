@@ -20,6 +20,9 @@ extends BaseTriggerArea3D
 ## If true, updates the checkpoint position and writes a labeled rolling autosave on entry.
 @export var autosave_on_enter: bool = true
 
+## 1-based chapter index to unlock permanently when entered (0 leaves progression unchanged).
+@export var chapter_index: int = 0
+
 @export_category("Randomization")
 ## If true, overrides the inspector settings with random effects on entry.
 @export var play_random_effects: bool = false
@@ -45,6 +48,8 @@ func _on_player_entered(player_node: Node3D) -> void:
 	Events.chapter_triggered.emit(
 		localized_chapter, int(animation_style), display_duration, text_color
 	)
+	if chapter_index > 0 and is_instance_valid(GlobalSettings):
+		GlobalSettings.unlock_chapter(chapter_index)
 	if autosave_on_enter and is_instance_valid(SaveManager) and not SaveManager.is_loading_save():
 		var checkpoint_pos: Vector3 = global_position
 		if checkpoint_pos == Vector3.ZERO and is_instance_valid(player_node):

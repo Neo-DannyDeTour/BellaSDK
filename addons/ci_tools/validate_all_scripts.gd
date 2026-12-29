@@ -12,15 +12,25 @@ const MAX_SEARCH_DEPTH: int = 32
 ## Root directory scanned for project GDScript files.
 const SCAN_ROOT_PATH: String = "res://"
 
+## Path to the optional GUT testing addon required by unit and integration test suites.
+const GUT_ADDON_PATH: String = "res://addons/gut"
+
 ## Directory names excluded from the project script scan.
 const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
 	"addons",
+	"asset_integration",
 	"build",
 	"demo",
 	"humanizer",
 	"venv",
+]
+
+## Project directories containing GutTest suites that require [constant GUT_ADDON_PATH].
+const GUT_TEST_DIRS: Array[String] = [
+	"res://test/integration",
+	"res://test/unit",
 ]
 
 ## Total number of scripts validated during the run.
@@ -33,8 +43,11 @@ var _error_count: int = 0
 ## Runs the full project script compilation check and quits with status 0 or 1.
 func _initialize() -> void:
 	var start_msec: int = Time.get_ticks_msec()
+	var has_gut: bool = DirAccess.dir_exists_absolute(GUT_ADDON_PATH)
+	if not has_gut:
+		print("[ValidateAllScripts] GUT addon not installed; skipping GUT test directories.")
 	print("[ValidateAllScripts] Scanning %s for non-addon GDScript files..." % SCAN_ROOT_PATH)
-	var scripts: Array[String] = _gather_gd_files(SCAN_ROOT_PATH, 0)
+	var scripts: Array[String] = _gather_gd_files(SCAN_ROOT_PATH, 0, has_gut)
 	scripts.sort()
 	print("[ValidateAllScripts] Found %d GDScript file(s)." % scripts.size())
 
@@ -72,7 +85,7 @@ func _initialize() -> void:
 
 
 ## Recursively collects all `.gd` file paths under [param dir_path].
-func _gather_gd_files(dir_path: String, depth: int) -> Array[String]:
+func _gather_gd_files(dir_path: String, depth: int, has_gut: bool) -> Array[String]:
 	var results: Array[String] = []
 	if depth > MAX_SEARCH_DEPTH:
 		print("[ValidateAllScripts] Max recursion depth reached at: %s" % dir_path)
@@ -90,7 +103,8 @@ func _gather_gd_files(dir_path: String, depth: int) -> Array[String]:
 		var full_path: String = dir_path.path_join(entry_name)
 		if dir.current_is_dir():
 			if not entry_name.begins_with(".") and not EXCLUDED_DIRS.has(entry_name):
-				results.append_array(_gather_gd_files(full_path, depth + 1))
+				if has_gut or not GUT_TEST_DIRS.has(full_path):
+					results.append_array(_gather_gd_files(full_path, depth + 1, has_gut))
 		elif entry_name.ends_with(".gd"):
 			results.append(full_path)
 		entry_name = dir.get_next()

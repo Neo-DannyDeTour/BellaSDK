@@ -271,6 +271,43 @@ func get_setting(category: String, key: String, default_value: Variant) -> Varia
 	return default_value
 
 
+## Returns the highest unlocked chapter index, clamped to at least 1.
+func get_unlocked_chapters() -> int:
+	var raw_val: Variant = get_setting(
+		SettingsSchema.SECTION_PROGRESSION,
+		SettingsSchema.KEY_UNLOCKED_CHAPTERS,
+		SettingsSchema.DEFAULT_UNLOCKED_CHAPTERS
+	)
+	if raw_val is int:
+		return maxi(1, raw_val as int)
+	if raw_val is float:
+		return maxi(1, int(raw_val as float))
+	if raw_val is String:
+		var text_val: String = (raw_val as String).strip_edges()
+		if text_val.is_valid_int():
+			return maxi(1, text_val.to_int())
+	return SettingsSchema.DEFAULT_UNLOCKED_CHAPTERS
+
+
+## Sets the highest unlocked chapter index (clamped to >= 1) and persists immediately by default.
+func set_unlocked_chapters(count: int, immediate: bool = true) -> int:
+	var clamped: int = maxi(1, count)
+	save_setting(
+		SettingsSchema.SECTION_PROGRESSION, SettingsSchema.KEY_UNLOCKED_CHAPTERS, clamped, immediate
+	)
+	return clamped
+
+
+## Advances unlocked chapter progression monotonically when [param chapter_index] exceeds current.
+func unlock_chapter(chapter_index: int) -> bool:
+	if chapter_index <= 0:
+		return false
+	if chapter_index <= get_unlocked_chapters():
+		return false
+	set_unlocked_chapters(chapter_index, true)
+	return true
+
+
 ## Returns an array of all font internal ID keys.
 func get_font_ids() -> Array[String]:
 	var ids: Array[String] = []

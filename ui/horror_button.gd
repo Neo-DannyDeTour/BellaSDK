@@ -229,6 +229,9 @@ var _last_known_size: Vector2 = Vector2.ZERO
 ## Tracks if button acts as a chapter card to skip random backgrounds.
 var is_chapter_card: bool = false
 
+## Tracks whether this chapter card is currently locked by campaign progression.
+var is_chapter_locked: bool = false
+
 ## Initial inspector-configured minimum size preserved across locale changes.
 var _base_custom_minimum_size: Vector2 = Vector2.ZERO
 
@@ -670,7 +673,7 @@ func _on_mouse_entered() -> void:
 	z_index = 2
 	set_process(true)
 	if is_instance_valid(play_overlay):
-		play_overlay.visible = true
+		play_overlay.visible = not is_chapter_locked
 	_trigger_shine_sweep()
 
 
@@ -695,7 +698,7 @@ func _on_focus_entered() -> void:
 	z_index = 2
 	set_process(true)
 	if is_instance_valid(play_overlay):
-		play_overlay.visible = true
+		play_overlay.visible = not is_chapter_locked
 	_trigger_shine_sweep()
 
 
@@ -868,9 +871,22 @@ func _process(delta: float) -> void:
 ## Fallback card thumbnail texture used when a [ChapterData] entry has no image assigned.
 const FALLBACK_CARD_THUMBNAIL: Texture2D = preload("res://assets/Bella_SDK_Logo.svg")
 
+## Dimmed modulate tint applied to locked chapter cards.
+const LOCKED_CHAPTER_MODULATE: Color = Color(0.45, 0.45, 0.45, 0.75)
+
+
+## Updates locked visual state for a chapter card, dimming the card and hiding play overlay.
+func set_chapter_locked(locked: bool) -> void:
+	is_chapter_locked = locked
+	modulate = LOCKED_CHAPTER_MODULATE if locked else Color.WHITE
+	if is_instance_valid(play_overlay) and locked:
+		play_overlay.visible = false
+
 
 ## Configures button as a chapter card using [ChapterData] properties.
-func setup_chapter_card(chapter: ChapterData, fallback_texture: Texture2D = null) -> void:
+func setup_chapter_card(
+	chapter: ChapterData, fallback_texture: Texture2D = null, is_locked: bool = false
+) -> void:
 	print("HorrorButton: [", name, "] setup chapter card executed.")
 	is_chapter_card = true
 	corner_cut = 0.0
@@ -879,6 +895,7 @@ func setup_chapter_card(chapter: ChapterData, fallback_texture: Texture2D = null
 	glitch_text = ""
 	can_glitch = false
 	custom_minimum_size = card_size
+	set_chapter_locked(is_locked)
 
 	if not is_inside_tree():
 		await ready
@@ -910,6 +927,7 @@ func setup_chapter_card(chapter: ChapterData, fallback_texture: Texture2D = null
 		if play_icon != null:
 			play_overlay.texture = play_icon
 
+	set_chapter_locked(is_chapter_locked)
 	_update_corner_cuts()
 	_sync_child_rects()
 

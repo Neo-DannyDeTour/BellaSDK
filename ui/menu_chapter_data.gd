@@ -21,3 +21,7 @@ extends Resource
 @export var requires_full_production_assets: bool = false
 ## When true, hides this chapter from release builds so only curated player chapters appear.
 @export var dev_only: bool = false
+## 1-based campaign progression order index required to unlock this chapter.
+@export var chapter_index: int = 1
+## When true, this chapter is always playable regardless of unlocked progression.
+@export var always_unlocked: bool = false
