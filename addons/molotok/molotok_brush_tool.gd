@@ -40,6 +40,8 @@ enum ToolMode {
 	ARC,
 	PIPE,
 	PICK_WORK_PLANE,
+	MIRROR_PLANE,
+	PIVOT_SHIFT,
 }
 
 ## Default wall height in meters when drawing a new wall or arch brush.
@@ -68,6 +70,15 @@ const COLOR_PREVIEW: Color = Color(0.2, 0.95, 1.0, 1.0)
 
 ## Highlight color for clip plane lines.
 const COLOR_CLIP_LINE: Color = Color(1.0, 0.35, 0.25, 1.0)
+
+## Highlight color for mirror plane lines.
+const COLOR_MIRROR_LINE: Color = Color(0.95, 0.35, 1.0, 1.0)
+
+## Highlight color for live mirrored brush wireframe preview.
+const COLOR_MIRROR_PREVIEW: Color = Color(0.75, 0.55, 1.0, 0.95)
+
+## Highlight color for the temporary 3D pivot marker.
+const COLOR_PIVOT_MARKER: Color = Color(1.0, 0.55, 0.15, 1.0)
 
 ## Small normal offset in meters so 3D highlight lines do not Z-fight with faces.
 const OVERLAY_Z_OFFSET: float = 0.006
@@ -186,13 +197,33 @@ var _arc_start_mouse_y: float = 0.0
 var _arc_last_height: float = 0.0
 var _arc_steps: int = 8
 
+var _mirror_duplicate: bool = true
+var _mirror_dragging: bool = false
+var _mirror_start_pt: Vector3 = Vector3.ZERO
+var _mirror_end_pt: Vector3 = Vector3.ZERO
+var _mirror_plane_normal: Vector3 = Vector3.RIGHT
+var _mirror_view_axis: Vector3 = Vector3.UP
+
+var _has_custom_pivot: bool = false
+var _custom_pivot_world: Vector3 = Vector3.ZERO
+var _pivot_dragging: bool = false
+var _pivot_drag_plane: Plane = Plane(Vector3.UP, 0.0)
+var _pivot_xform_dragging: bool = false
+var _pivot_xform_kind: StringName = &""
+var _pivot_xform_duplicate: bool = false
+var _pivot_xform_axis: Vector3 = Vector3.UP
+var _pivot_xform_start_mouse: Vector2 = Vector2.ZERO
+var _pivot_xform_last_angle: float = 0.0
+var _pivot_xform_last_scale: float = 1.0
+var _pivot_xform_snapshots: Array[Dictionary] = []
+
 var _live_dim_readout: Dictionary = {}
 
 
 ## Switches active tool mode, cancelling any in-progress drag and clearing stale overlays.
 func set_mode(mode: int) -> void:
 	var target: ToolMode = ToolMode.NONE
-	if mode >= int(ToolMode.NONE) and mode <= int(ToolMode.PICK_WORK_PLANE):
+	if mode >= int(ToolMode.NONE) and mode <= int(ToolMode.PIVOT_SHIFT):
 		target = mode as ToolMode
 	if _mode == target:
 		return
@@ -200,6 +231,13 @@ func set_mode(mode: int) -> void:
 	if _mode == ToolMode.PICK_WORK_PLANE:
 		_clear_pick_plane_hover()
 	_mode = target
+	if _mode == ToolMode.PIVOT_SHIFT and not _has_custom_pivot:
+		var bounds: Dictionary = compute_selection_world_bounds()
+		if MolotokGeometryUtils.get_bool(bounds, "valid", false):
+			_custom_pivot_world = _get_vec3(bounds, "center", Vector3.ZERO)
+		else:
+			_custom_pivot_world = _work_plane.origin
+		_has_custom_pivot = true
 	if _mode == ToolMode.NONE or _mode == ToolMode.SELECT or _mode == ToolMode.PIPE:
 		_overlay.clear()
 	mode_changed.emit(int(_mode))
@@ -225,6 +263,9 @@ func is_any_drag_active() -> bool:
 		or _pp_dragging
 		or _clip_dragging
 		or _arc_dragging
+		or _mirror_dragging
+		or _pivot_dragging
+		or _pivot_xform_dragging
 	)
 
 
@@ -389,6 +430,10 @@ func repeat_last_action(
 			ok = _repeat_arch_edge(params, undo_redo)
 		MolotokActionRecorder.ActionType.CLIP_BRUSH:
 			ok = _repeat_clip_brush(params, undo_redo)
+		MolotokActionRecorder.ActionType.MIRROR_BRUSH:
+			ok = _repeat_mirror_brush(params, selection, undo_redo)
+		MolotokActionRecorder.ActionType.PIVOT_TRANSFORM:
+			ok = _repeat_pivot_transform(params, selection, undo_redo)
 
 	if ok and is_active() and is_instance_valid(edited_root):
 		_redraw_overlay(edited_root)
@@ -1459,6 +1504,8 @@ func cancel() -> void:
 func cleanup() -> void:
 	_clear_pick_plane_hover()
 	_work_plane_overlay.clear()
+	_has_custom_pivot = false
+	_custom_pivot_world = Vector3.ZERO
 	cancel()
 	if is_instance_valid(_action_recorder):
 		_action_recorder.clear()
@@ -1547,6 +1594,18 @@ func _handle_mouse_motion(
 		_update_arc_drag(motion.position)
 		_redraw_overlay(edited_root)
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _mirror_dragging:
+		_update_mirror_drag(camera, motion)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _pivot_dragging:
+		_update_pivot_drag(camera, motion)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _pivot_xform_dragging:
+		_update_pivot_xform_drag(motion)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 
 	_update_hover(camera, motion.position, edited_root, selection)
 	_redraw_overlay(edited_root)
@@ -1602,12 +1661,20 @@ func _handle_mouse_button(
 			if mb.alt_pressed and not mb.double_click:
 				return EditorPlugin.AFTER_GUI_INPUT_PASS
 			return _begin_push_pull_drag(camera, mb, edited_root, selection)
+		if _mode == ToolMode.PIVOT_SHIFT:
+			if mb.shift_pressed:
+				return _begin_pivot_xform_drag(&"rotate", true, mb.position, edited_root)
+			if mb.ctrl_pressed:
+				return _begin_pivot_xform_drag(&"scale", false, mb.position, edited_root)
+			return _begin_pivot_drag(camera, mb, edited_root)
 		if mb.ctrl_pressed or mb.alt_pressed:
 			return EditorPlugin.AFTER_GUI_INPUT_PASS
 		if _mode == ToolMode.CUT:
 			return _begin_cut_drag(camera, mb.position, edited_root, selection)
 		if _mode == ToolMode.CLIP:
 			return _begin_clip_drag(camera, mb.position, edited_root)
+		if _mode == ToolMode.MIRROR_PLANE:
+			return _begin_mirror_drag(camera, mb.position, edited_root)
 		if _mode == ToolMode.ARC:
 			return _begin_arc_drag(camera, mb.position, edited_root, selection)
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
@@ -1638,6 +1705,18 @@ func _handle_mouse_button(
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _arc_dragging:
 		_finish_arc_drag(undo_redo)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _mirror_dragging:
+		_finish_mirror_drag(edited_root, selection, undo_redo)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _pivot_dragging:
+		_finish_pivot_drag(edited_root)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _pivot_xform_dragging:
+		_finish_pivot_xform_drag(edited_root, selection, undo_redo)
 		_redraw_overlay(edited_root)
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 
@@ -2664,7 +2743,12 @@ func _update_hover(
 	if _mode == ToolMode.PICK_WORK_PLANE:
 		_update_pick_work_plane_hover(camera, cursor_pos, edited_root)
 		return
-	if _is_creation_mode(_mode) or _mode == ToolMode.CLIP:
+	if (
+		_is_creation_mode(_mode)
+		or _mode == ToolMode.CLIP
+		or _mode == ToolMode.MIRROR_PLANE
+		or _mode == ToolMode.PIVOT_SHIFT
+	):
 		return
 	if _mode == ToolMode.VERTEX:
 		var v_pick: Dictionary = _pick_vertex(camera, cursor_pos, edited_root, selection)
@@ -2759,6 +2843,29 @@ func _cancel_active_drag(revert: bool) -> void:
 		_arc_old_verts = PackedVector3Array()
 		_arc_old_faces = []
 		_arc_last_height = 0.0
+	if _mirror_dragging:
+		_mirror_dragging = false
+		_live_dim_readout = {}
+	if _pivot_dragging:
+		_pivot_dragging = false
+		_live_dim_readout = {}
+	if _pivot_xform_dragging:
+		if revert:
+			for snap: Dictionary in _pivot_xform_snapshots:
+				var b: MolotokBrush = snap.get("brush", null) as MolotokBrush
+				if is_instance_valid(b):
+					var raw_xf: Variant = snap.get("old_xf", null)
+					if raw_xf is Transform3D:
+						_apply_brush_world_transform(b, raw_xf as Transform3D)
+					b.vertices = (snap["old_verts"] as PackedVector3Array).duplicate()
+					b.faces = MolotokGeometryUtils.clone_dict_array(
+						snap["old_faces"] as Array[Dictionary]
+					)
+					b.rebuild_mesh()
+		_pivot_xform_dragging = false
+		_pivot_xform_kind = &""
+		_pivot_xform_snapshots.clear()
+		_live_dim_readout = {}
 	_live_dim_readout = {}
 
 
@@ -3419,7 +3526,11 @@ func _redraw_overlay(edited_root: Node) -> void:
 	var overlay_brushes: Array[MolotokBrush] = _collect_overlay_poly_brushes()
 	for target_poly: MolotokBrush in overlay_brushes:
 		if is_instance_valid(target_poly) and target_poly.is_inside_tree():
-			if _mode == ToolMode.CLIP:
+			if (
+				_mode == ToolMode.CLIP
+				or _mode == ToolMode.MIRROR_PLANE
+				or _mode == ToolMode.PIVOT_SHIFT
+			):
 				_draw_poly_brush_edges(imm, target_poly, COLOR_CUT_IDLE)
 				has_lines = true
 			elif _draw_poly_subobjects(imm, target_poly):
@@ -3435,6 +3546,14 @@ func _redraw_overlay(edited_root: Node) -> void:
 		MolotokOverlayHelper.emit_line(
 			imm, mid_clip, mid_clip + _clip_plane_normal * 0.5, COLOR_CUT_ACTIVE
 		)
+		has_lines = true
+
+	if _mirror_dragging:
+		_draw_mirror_preview(imm)
+		has_lines = true
+
+	if _mode == ToolMode.PIVOT_SHIFT or _has_custom_pivot:
+		_draw_pivot_marker(imm)
 		has_lines = true
 
 	if has_lines:
@@ -4091,3 +4210,1188 @@ func _draw_pick_work_plane_preview(imm: ImmediateMesh) -> void:
 	MolotokOverlayHelper.emit_line(
 		imm, p, p + _pick_plane_hover_xf.basis.z * axis_len, COLOR_WP_AXIS_Z
 	)
+
+
+## Sets whether MIRROR_PLANE duplicates selected brushes/faces (true) or flips in place (false).
+func set_mirror_duplicate(duplicate: bool) -> void:
+	_mirror_duplicate = duplicate
+
+
+## Returns true when MIRROR_PLANE duplicates geometry instead of flipping in place.
+func is_mirror_duplicate() -> bool:
+	return _mirror_duplicate
+
+
+## Sets the temporary 3D pivot position in world space and enables the custom pivot.
+func set_custom_pivot(world_pos: Vector3) -> void:
+	_custom_pivot_world = world_pos
+	_has_custom_pivot = true
+
+
+## Returns the active temporary pivot position in world space (or selection center if unset).
+func get_custom_pivot() -> Vector3:
+	if _has_custom_pivot:
+		return _custom_pivot_world
+	var bounds: Dictionary = compute_selection_world_bounds()
+	if MolotokGeometryUtils.get_bool(bounds, "valid", false):
+		return _get_vec3(bounds, "center", Vector3.ZERO)
+	return _work_plane.origin
+
+
+## Returns true when a temporary custom pivot has been placed.
+func has_custom_pivot() -> bool:
+	return _has_custom_pivot
+
+
+## Clears the temporary custom pivot without mutating any brush node origin.
+func reset_custom_pivot() -> void:
+	_has_custom_pivot = false
+	_custom_pivot_world = Vector3.ZERO
+
+
+## Snaps the temporary pivot to World Origin (or shifted work-plane origin when shifted).
+func snap_pivot_to_origin() -> Vector3:
+	var target: Vector3 = (
+		Vector3.ZERO if MolotokGridMath.is_identity_work_plane(_work_plane) else _work_plane.origin
+	)
+	set_custom_pivot(target)
+	return target
+
+
+## Snaps the temporary pivot to the world-space center of the current brush/sub-object selection.
+func snap_pivot_to_selection_center() -> Vector3:
+	var bounds: Dictionary = compute_selection_world_bounds()
+	var target: Vector3 = (
+		_get_vec3(bounds, "center", Vector3.ZERO)
+		if MolotokGeometryUtils.get_bool(bounds, "valid", false)
+		else _work_plane.origin
+	)
+	set_custom_pivot(target)
+	return target
+
+
+## Snaps the temporary pivot to the bottom-center (floor contact) of the current selection bounds.
+func snap_pivot_to_selection_floor() -> Vector3:
+	var bounds: Dictionary = compute_selection_world_bounds()
+	var target: Vector3 = (
+		_get_vec3(bounds, "floor_center", Vector3.ZERO)
+		if MolotokGeometryUtils.get_bool(bounds, "valid", false)
+		else _work_plane.origin
+	)
+	set_custom_pivot(target)
+	return target
+
+
+## Computes world-space min, max, center, and floor-center bounds across selected brushes/elements.
+func compute_selection_world_bounds() -> Dictionary:
+	var targets: Array[MolotokBrush] = _resolve_poly_brushes()
+	if targets.is_empty():
+		return {"valid": false}
+	var has_pts: bool = false
+	var min_p: Vector3 = Vector3(INF, INF, INF)
+	var max_p: Vector3 = Vector3(-INF, -INF, -INF)
+	var wp_inv: Transform3D = _work_plane.affine_inverse()
+	var min_wp_y: float = INF
+	var max_wp_x: float = -INF
+	var min_wp_x: float = INF
+	var max_wp_z: float = -INF
+	var min_wp_z: float = INF
+
+	for brush: MolotokBrush in targets:
+		if not is_instance_valid(brush) or brush.vertices.is_empty():
+			continue
+		var xf: Transform3D = _get_brush_world_transform(brush)
+		var sub_verts: Array[int] = _collect_selected_subobject_vertices(brush)
+		var indices_to_scan: Array[int] = sub_verts
+		if indices_to_scan.is_empty():
+			for vi: int in range(brush.vertices.size()):
+				indices_to_scan.append(vi)
+		for vi: int in indices_to_scan:
+			if vi < 0 or vi >= brush.vertices.size():
+				continue
+			var wp: Vector3 = xf * brush.vertices[vi]
+			if not has_pts:
+				min_p = wp
+				max_p = wp
+				has_pts = true
+			else:
+				min_p = min_p.min(wp)
+				max_p = max_p.max(wp)
+			var lp: Vector3 = wp_inv * wp
+			min_wp_x = minf(min_wp_x, lp.x)
+			max_wp_x = maxf(max_wp_x, lp.x)
+			min_wp_y = minf(min_wp_y, lp.y)
+			min_wp_z = minf(min_wp_z, lp.z)
+			max_wp_z = maxf(max_wp_z, lp.z)
+
+	if not has_pts:
+		return {"valid": false}
+	var center: Vector3 = (min_p + max_p) * 0.5
+	var floor_center: Vector3 = (
+		Vector3(center.x, min_p.y, center.z)
+		if MolotokGridMath.is_identity_work_plane(_work_plane)
+		else (
+			_work_plane
+			* Vector3((min_wp_x + max_wp_x) * 0.5, min_wp_y, (min_wp_z + max_wp_z) * 0.5)
+		)
+	)
+	return {
+		"valid": true,
+		"min": min_p,
+		"max": max_p,
+		"center": center,
+		"floor_center": floor_center,
+	}
+
+
+## Mirrors selected [MolotokBrush] nodes (or selected faces) across the World/Work-Plane X, Y, or Z
+## axis plane in one atomic UndoRedo action. [param axis_idx] is 0=X, 1=Y, 2=Z.
+func mirror_selected_along_axis(
+	axis_idx: int,
+	duplicate: bool = true,
+	undo_redo: EditorUndoRedoManager = null,
+	selection: EditorSelection = null,
+) -> bool:
+	var clamped_axis: int = clampi(axis_idx, 0, 2)
+	var axis_vec: Vector3 = Vector3.RIGHT
+	if MolotokGridMath.is_identity_work_plane(_work_plane):
+		if clamped_axis == 1:
+			axis_vec = Vector3.UP
+		elif clamped_axis == 2:
+			axis_vec = Vector3.BACK
+	else:
+		if clamped_axis == 0:
+			axis_vec = _work_plane.basis.x.normalized()
+		elif clamped_axis == 1:
+			axis_vec = _work_plane.basis.y.normalized()
+		else:
+			axis_vec = _work_plane.basis.z.normalized()
+	var origin_pt: Vector3 = _custom_pivot_world if _has_custom_pivot else _work_plane.origin
+	var world_plane: Plane = Plane(axis_vec, axis_vec.dot(origin_pt))
+	return mirror_selected_by_world_plane(world_plane, duplicate, undo_redo, selection, true)
+
+
+## Mirrors selected [MolotokBrush] nodes or selected faces across [param world_plane] in one atomic
+## UndoRedo action, keeping positive-determinant transforms and outward-facing normals.
+func mirror_selected_by_world_plane(
+	world_plane: Plane,
+	duplicate: bool = true,
+	undo_redo: EditorUndoRedoManager = null,
+	selection: EditorSelection = null,
+	record_action: bool = true,
+) -> bool:
+	if world_plane.normal.length_squared() < 1e-10:
+		return false
+	var unit_plane: Plane = world_plane.normalized()
+	var targets: Array[MolotokBrush] = _resolve_poly_brushes()
+	if targets.is_empty():
+		return false
+
+	var has_selected_faces: bool = false
+	for brush: MolotokBrush in targets:
+		if not _selection_state.get_faces(brush).is_empty():
+			has_selected_faces = true
+			break
+
+	var ok: bool = false
+	if has_selected_faces:
+		ok = _mirror_selected_faces(targets, unit_plane, duplicate, undo_redo)
+	else:
+		ok = _mirror_selected_brushes(targets, unit_plane, duplicate, undo_redo, selection)
+
+	if ok and record_action:
+		var label: String = "Mirror Brush" if duplicate else "Flip Brush"
+		(
+			_action_recorder
+			. record(
+				MolotokActionRecorder.ActionType.MIRROR_BRUSH,
+				label,
+				{"plane": unit_plane, "duplicate": duplicate},
+			)
+		)
+	return ok
+
+
+## Rotates selected brushes or sub-object vertices around the active temporary pivot in one atomic
+## UndoRedo action, optionally duplicating brushes for curved radial sweeps.
+func rotate_selected_around_pivot(
+	axis: Vector3,
+	angle_rad: float,
+	duplicate: bool = false,
+	undo_redo: EditorUndoRedoManager = null,
+	selection: EditorSelection = null,
+	pivot_override: Variant = null,
+	record_action: bool = true,
+) -> bool:
+	if axis.length_squared() < 1e-10 or absf(angle_rad) < 1e-6:
+		return false
+	var targets: Array[MolotokBrush] = _resolve_poly_brushes()
+	if targets.is_empty():
+		return false
+	var unit_axis: Vector3 = axis.normalized()
+	var pivot: Vector3 = (
+		pivot_override as Vector3 if pivot_override is Vector3 else get_custom_pivot()
+	)
+	var rot_basis: Basis = Basis(unit_axis, angle_rad)
+
+	var has_subobjects: bool = _has_any_selected_subobjects(targets)
+	var ok: bool = false
+	if has_subobjects and not duplicate:
+		ok = _transform_selected_subobjects_around_pivot(
+			targets, pivot, rot_basis, Vector3.ONE, "Molotok Pivot Rotate", undo_redo
+		)
+	else:
+		ok = _rotate_brushes_around_pivot(
+			targets, pivot, rot_basis, duplicate, undo_redo, selection
+		)
+
+	if ok and record_action:
+		(
+			_action_recorder
+			. record(
+				MolotokActionRecorder.ActionType.PIVOT_TRANSFORM,
+				"Pivot Rotate" if not duplicate else "Pivot Rotate Duplicate",
+				{
+					"kind": "rotate",
+					"pivot": pivot,
+					"axis": unit_axis,
+					"angle_rad": angle_rad,
+					"duplicate": duplicate,
+				},
+			)
+		)
+	return ok
+
+
+## Scales selected brushes or sub-object vertices around the active temporary pivot while keeping
+## positive-determinant orthonormal node bases so Jolt convex colliders stay valid.
+func scale_selected_around_pivot(
+	scale_vec: Vector3,
+	duplicate: bool = false,
+	undo_redo: EditorUndoRedoManager = null,
+	selection: EditorSelection = null,
+	pivot_override: Variant = null,
+	record_action: bool = true,
+) -> bool:
+	var safe_scale: Vector3 = Vector3(
+		maxf(scale_vec.x, 0.01),
+		maxf(scale_vec.y, 0.01),
+		maxf(scale_vec.z, 0.01),
+	)
+	if safe_scale.is_equal_approx(Vector3.ONE):
+		return false
+	var targets: Array[MolotokBrush] = _resolve_poly_brushes()
+	if targets.is_empty():
+		return false
+	var pivot: Vector3 = (
+		pivot_override as Vector3 if pivot_override is Vector3 else get_custom_pivot()
+	)
+
+	var has_subobjects: bool = _has_any_selected_subobjects(targets)
+	var ok: bool = false
+	if has_subobjects and not duplicate:
+		ok = _transform_selected_subobjects_around_pivot(
+			targets, pivot, Basis.IDENTITY, safe_scale, "Molotok Pivot Scale", undo_redo
+		)
+	else:
+		ok = _scale_brushes_around_pivot(
+			targets, pivot, safe_scale, duplicate, undo_redo, selection
+		)
+
+	if ok and record_action:
+		(
+			_action_recorder
+			. record(
+				MolotokActionRecorder.ActionType.PIVOT_TRANSFORM,
+				"Pivot Scale" if not duplicate else "Pivot Scale Duplicate",
+				{
+					"kind": "scale",
+					"pivot": pivot,
+					"scale": safe_scale,
+					"duplicate": duplicate,
+				},
+			)
+		)
+	return ok
+
+
+## Explicitly bakes the temporary pivot into selected [MolotokBrush] node origins in one atomic
+## UndoRedo action while keeping every world-space vertex position invariant.
+func bake_pivot_to_selected_origins(undo_redo: EditorUndoRedoManager = null) -> bool:
+	if not _has_custom_pivot:
+		return false
+	var targets: Array[MolotokBrush] = _resolve_poly_brushes()
+	if targets.is_empty():
+		return false
+
+	var entries: Array[Dictionary] = []
+	for brush: MolotokBrush in targets:
+		if not is_instance_valid(brush):
+			continue
+		var baked: Dictionary = brush.build_baked_pivot_data(_custom_pivot_world)
+		if not MolotokGeometryUtils.get_bool(baked, "ok", false):
+			continue
+		var old_local_xf: Transform3D = brush.transform
+		var new_world_xf: Transform3D = baked["global_transform"] as Transform3D
+		var new_local_xf: Transform3D = _world_to_parent_local_transform(
+			brush.get_parent(), new_world_xf
+		)
+		(
+			entries
+			. append(
+				{
+					"brush": brush,
+					"old_xf": old_local_xf,
+					"new_xf": new_local_xf,
+					"old_verts": brush.vertices.duplicate(),
+					"new_verts": baked["vertices"] as PackedVector3Array,
+				}
+			)
+		)
+	if entries.is_empty():
+		return false
+
+	if is_instance_valid(undo_redo):
+		undo_redo.create_action("Molotok Bake Pivot to Origin")
+		for entry: Dictionary in entries:
+			var b: MolotokBrush = entry["brush"] as MolotokBrush
+			undo_redo.add_do_property(b, &"transform", entry["new_xf"])
+			undo_redo.add_do_property(b, &"vertices", entry["new_verts"])
+			undo_redo.add_do_method(b, &"rebuild_mesh")
+			undo_redo.add_undo_property(b, &"transform", entry["old_xf"])
+			undo_redo.add_undo_property(b, &"vertices", entry["old_verts"])
+			undo_redo.add_undo_method(b, &"rebuild_mesh")
+		undo_redo.commit_action()
+	else:
+		for entry: Dictionary in entries:
+			var b: MolotokBrush = entry["brush"] as MolotokBrush
+			b.transform = entry["new_xf"] as Transform3D
+			b.vertices = entry["new_verts"] as PackedVector3Array
+			b.rebuild_mesh()
+	return true
+
+
+## Begins 2-point mirror plane drag in MIRROR_PLANE mode.
+func _begin_mirror_drag(camera: Camera3D, cursor_pos: Vector2, edited_root: Node) -> int:
+	var drag_plane: Plane = _compute_clip_work_plane(camera)
+	var ray_origin: Vector3 = camera.project_ray_origin(cursor_pos)
+	var ray_dir: Vector3 = camera.project_ray_normal(cursor_pos)
+	var hit: Variant = drag_plane.intersects_ray(ray_origin, ray_dir)
+	if not (hit is Vector3):
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	var snapped: Vector3 = MolotokGridMath.snap_vector3_on_plane(
+		hit as Vector3, _grid_step, _work_plane, true
+	)
+	_mirror_dragging = true
+	_mirror_start_pt = snapped
+	_mirror_end_pt = snapped
+	_mirror_view_axis = drag_plane.normal
+	_mirror_plane_normal = Vector3.RIGHT
+	_live_dim_readout = {"summary": "Mirror Plane: Drag 2nd point (Alt=free)", "labels": []}
+	_redraw_overlay(edited_root)
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+
+## Updates the second point and mirror plane normal during MIRROR_PLANE drag.
+func _update_mirror_drag(camera: Camera3D, motion: InputEventMouseMotion) -> void:
+	var drag_plane: Plane = Plane(_mirror_view_axis, _mirror_view_axis.dot(_mirror_start_pt))
+	var ray_origin: Vector3 = camera.project_ray_origin(motion.position)
+	var ray_dir: Vector3 = camera.project_ray_normal(motion.position)
+	var hit: Variant = drag_plane.intersects_ray(ray_origin, ray_dir)
+	if not (hit is Vector3):
+		return
+	var pt: Vector3 = (
+		hit as Vector3
+		if motion.alt_pressed
+		else MolotokGridMath.snap_vector3_on_plane(hit as Vector3, _grid_step, _work_plane, true)
+	)
+	_mirror_end_pt = pt
+	var seg: Vector3 = _mirror_end_pt - _mirror_start_pt
+	if seg.length_squared() > 1e-6:
+		var norm: Vector3 = seg.cross(_mirror_view_axis).normalized()
+		if norm.length_squared() > 1e-6:
+			_mirror_plane_normal = norm
+	var mode_tag: String = "Duplicate" if _mirror_duplicate else "Flip"
+	var span: String = MolotokOverlayHelper.format_meters(seg.length())
+	_live_dim_readout = {
+		"summary": "Mirror (%s) %s" % [mode_tag, span],
+		"labels": [{"text": span, "world_pos": (_mirror_start_pt + _mirror_end_pt) * 0.5}],
+	}
+
+
+## Commits the 2-point mirror plane operation across selected brushes/faces in one UndoRedo step.
+func _finish_mirror_drag(
+	edited_root: Node,
+	selection: EditorSelection,
+	undo_redo: EditorUndoRedoManager,
+) -> void:
+	var p0: Vector3 = _mirror_start_pt
+	var p1: Vector3 = _mirror_end_pt
+	var world_n: Vector3 = _mirror_plane_normal
+	_mirror_dragging = false
+	_live_dim_readout = {}
+	if p0.distance_to(p1) < 0.05 or world_n.length_squared() < 1e-6:
+		return
+	var unit_n: Vector3 = world_n.normalized()
+	var world_plane: Plane = Plane(unit_n, unit_n.dot(p0))
+	mirror_selected_by_world_plane(world_plane, _mirror_duplicate, undo_redo, selection, true)
+	_redraw_overlay(edited_root)
+
+
+## Begins interactive temporary pivot placement drag in PIVOT_SHIFT mode.
+func _begin_pivot_drag(camera: Camera3D, mb: InputEventMouseButton, edited_root: Node) -> int:
+	_pivot_drag_plane = _compute_clip_work_plane(camera)
+	var ray_origin: Vector3 = camera.project_ray_origin(mb.position)
+	var ray_dir: Vector3 = camera.project_ray_normal(mb.position)
+	var hit: Variant = _pivot_drag_plane.intersects_ray(ray_origin, ray_dir)
+	if not (hit is Vector3):
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	var pt: Vector3 = (
+		hit as Vector3
+		if mb.alt_pressed
+		else MolotokGridMath.snap_vector3_on_plane(hit as Vector3, _grid_step, _work_plane, true)
+	)
+	_pivot_dragging = true
+	set_custom_pivot(pt)
+	_live_dim_readout = {
+		"summary": "Pivot (%.2f, %.2f, %.2f)" % [pt.x, pt.y, pt.z],
+		"labels": [{"text": "Pivot", "world_pos": pt}],
+	}
+	_redraw_overlay(edited_root)
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+
+## Updates temporary pivot world position during PIVOT_SHIFT drag.
+func _update_pivot_drag(camera: Camera3D, motion: InputEventMouseMotion) -> void:
+	var ray_origin: Vector3 = camera.project_ray_origin(motion.position)
+	var ray_dir: Vector3 = camera.project_ray_normal(motion.position)
+	var hit: Variant = _pivot_drag_plane.intersects_ray(ray_origin, ray_dir)
+	if not (hit is Vector3):
+		return
+	var pt: Vector3 = (
+		hit as Vector3
+		if motion.alt_pressed
+		else MolotokGridMath.snap_vector3_on_plane(hit as Vector3, _grid_step, _work_plane, true)
+	)
+	set_custom_pivot(pt)
+	_live_dim_readout = {
+		"summary": "Pivot (%.2f, %.2f, %.2f)" % [pt.x, pt.y, pt.z],
+		"labels": [{"text": "Pivot", "world_pos": pt}],
+	}
+
+
+## Finishes temporary pivot placement drag cleanly without mutating brush origins.
+func _finish_pivot_drag(edited_root: Node) -> void:
+	_pivot_dragging = false
+	_live_dim_readout = {}
+	_redraw_overlay(edited_root)
+
+
+## Begins Shift+LMB (rotate+duplicate) or Ctrl+LMB (scale) drag around the temporary pivot.
+func _begin_pivot_xform_drag(
+	kind: StringName,
+	duplicate: bool,
+	cursor_pos: Vector2,
+	edited_root: Node,
+) -> int:
+	var targets: Array[MolotokBrush] = _resolve_poly_brushes()
+	if targets.is_empty():
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	_pivot_xform_dragging = true
+	_pivot_xform_kind = kind
+	_pivot_xform_duplicate = duplicate
+	_pivot_xform_axis = (
+		Vector3.UP
+		if MolotokGridMath.is_identity_work_plane(_work_plane)
+		else _work_plane.basis.y.normalized()
+	)
+	_pivot_xform_start_mouse = cursor_pos
+	_pivot_xform_last_angle = 0.0
+	_pivot_xform_last_scale = 1.0
+	_pivot_xform_snapshots.clear()
+	for brush: MolotokBrush in targets:
+		if is_instance_valid(brush):
+			(
+				_pivot_xform_snapshots
+				. append(
+					{
+						"brush": brush,
+						"old_xf": _get_brush_world_transform(brush),
+						"old_verts": brush.vertices.duplicate(),
+						"old_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+					}
+				)
+			)
+	_redraw_overlay(edited_root)
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+
+## Updates live angle or scale preview during pivot-anchored drag.
+func _update_pivot_xform_drag(motion: InputEventMouseMotion) -> void:
+	var dx: float = motion.position.x - _pivot_xform_start_mouse.x
+	var pivot: Vector3 = get_custom_pivot()
+	if _pivot_xform_kind == &"rotate":
+		var raw_deg: float = dx * 0.5
+		var deg: float = raw_deg if motion.alt_pressed else snappedf(raw_deg, 15.0)
+		_pivot_xform_last_angle = deg_to_rad(deg)
+		var mode_tag: String = "Rotate+Dup" if _pivot_xform_duplicate else "Rotate"
+		_live_dim_readout = {
+			"summary": "Pivot %s %.1f deg" % [mode_tag, deg],
+			"labels": [{"text": "%.1f deg" % deg, "world_pos": pivot}],
+		}
+	else:
+		var raw_s: float = clampf(1.0 + dx * 0.005, 0.1, 8.0)
+		var s: float = raw_s if motion.alt_pressed else maxf(0.1, snappedf(raw_s, 0.05))
+		_pivot_xform_last_scale = s
+		_live_dim_readout = {
+			"summary": "Pivot Scale %.2fx" % s,
+			"labels": [{"text": "%.2fx" % s, "world_pos": pivot}],
+		}
+
+
+## Commits the pivot-anchored rotate or scale drag in one UndoRedo action and records for Shift+G.
+func _finish_pivot_xform_drag(
+	edited_root: Node,
+	selection: EditorSelection,
+	undo_redo: EditorUndoRedoManager,
+) -> void:
+	var kind: StringName = _pivot_xform_kind
+	var duplicate: bool = _pivot_xform_duplicate
+	var axis: Vector3 = _pivot_xform_axis
+	var angle_rad: float = _pivot_xform_last_angle
+	var scale_f: float = _pivot_xform_last_scale
+	_pivot_xform_dragging = false
+	_pivot_xform_kind = &""
+	_pivot_xform_snapshots.clear()
+	_live_dim_readout = {}
+
+	if kind == &"rotate" and absf(angle_rad) > 1e-4:
+		rotate_selected_around_pivot(axis, angle_rad, duplicate, undo_redo, selection, null, true)
+	elif kind == &"scale" and absf(scale_f - 1.0) > 1e-4:
+		scale_selected_around_pivot(
+			Vector3(scale_f, scale_f, scale_f), duplicate, undo_redo, selection, null, true
+		)
+	_redraw_overlay(edited_root)
+
+
+## Draws the mirror plane line, normal indicator, and live reflected wireframe preview.
+func _draw_mirror_preview(imm: ImmediateMesh) -> void:
+	MolotokOverlayHelper.emit_line(imm, _mirror_start_pt, _mirror_end_pt, COLOR_MIRROR_LINE)
+	var mid_pt: Vector3 = (_mirror_start_pt + _mirror_end_pt) * 0.5
+	MolotokOverlayHelper.emit_line(
+		imm, mid_pt, mid_pt + _mirror_plane_normal * 0.6, COLOR_CUT_ACTIVE
+	)
+	if _mirror_start_pt.distance_to(_mirror_end_pt) < 0.05:
+		return
+	var unit_n: Vector3 = _mirror_plane_normal.normalized()
+	if unit_n.length_squared() < 1e-6:
+		return
+	var world_plane: Plane = Plane(unit_n, unit_n.dot(_mirror_start_pt))
+	for brush: MolotokBrush in _resolve_poly_brushes():
+		if not is_instance_valid(brush):
+			continue
+		var xf: Transform3D = _get_brush_world_transform(brush)
+		var sel_faces: Array[int] = _selection_state.get_faces(brush)
+		if not sel_faces.is_empty():
+			for f_idx: int in sel_faces:
+				var poly: PackedVector3Array = brush.get_face_polygon(f_idx)
+				for i: int in range(poly.size()):
+					var a_w: Vector3 = MolotokBrush.reflect_point_across_plane(
+						xf * poly[i], world_plane
+					)
+					var b_w: Vector3 = MolotokBrush.reflect_point_across_plane(
+						xf * poly[(i + 1) % poly.size()], world_plane
+					)
+					MolotokOverlayHelper.emit_line(imm, a_w, b_w, COLOR_MIRROR_PREVIEW)
+		else:
+			for edge: Vector2i in brush.get_unique_edges():
+				var a_w: Vector3 = MolotokBrush.reflect_point_across_plane(
+					xf * brush.vertices[edge.x], world_plane
+				)
+				var b_w: Vector3 = MolotokBrush.reflect_point_across_plane(
+					xf * brush.vertices[edge.y], world_plane
+				)
+				MolotokOverlayHelper.emit_line(imm, a_w, b_w, COLOR_MIRROR_PREVIEW)
+
+
+## Draws a prominent 3D temporary pivot crosshair and mini RGB axes at the active pivot.
+func _draw_pivot_marker(imm: ImmediateMesh) -> void:
+	var p: Vector3 = get_custom_pivot()
+	var r: float = maxf(_grid_step * 0.45, 0.25)
+	MolotokOverlayHelper.emit_cross(imm, p, r * 0.65, COLOR_PIVOT_MARKER)
+	MolotokOverlayHelper.emit_line(imm, p, p + Vector3(r, 0.0, 0.0), COLOR_WP_AXIS_X)
+	MolotokOverlayHelper.emit_line(imm, p, p + Vector3(0.0, r, 0.0), COLOR_WP_AXIS_Y)
+	MolotokOverlayHelper.emit_line(imm, p, p + Vector3(0.0, 0.0, r), COLOR_WP_AXIS_Z)
+	if _pivot_xform_dragging and _pivot_xform_kind == &"rotate":
+		var rot_b: Basis = Basis(_pivot_xform_axis.normalized(), _pivot_xform_last_angle)
+		for snap: Dictionary in _pivot_xform_snapshots:
+			var brush: MolotokBrush = snap.get("brush", null) as MolotokBrush
+			if not is_instance_valid(brush):
+				continue
+			var xf: Transform3D = _get_brush_world_transform(brush)
+			for edge: Vector2i in brush.get_unique_edges():
+				var wa: Vector3 = p + rot_b * ((xf * brush.vertices[edge.x]) - p)
+				var wb: Vector3 = p + rot_b * ((xf * brush.vertices[edge.y]) - p)
+				MolotokOverlayHelper.emit_line(imm, wa, wb, COLOR_PREVIEW)
+
+
+## Mirrors selected faces on each target brush in one atomic UndoRedo action.
+func _mirror_selected_faces(
+	targets: Array[MolotokBrush],
+	unit_world_plane: Plane,
+	duplicate: bool,
+	undo_redo: EditorUndoRedoManager,
+) -> bool:
+	var snapshots: Array[Dictionary] = []
+	var world_pt: Vector3 = unit_world_plane.normal * unit_world_plane.d
+	for brush: MolotokBrush in targets:
+		var sel_faces: Array[int] = _selection_state.get_faces(brush)
+		if sel_faces.is_empty():
+			continue
+		var xf: Transform3D = _get_brush_world_transform(brush)
+		var inv_xf: Transform3D = xf.affine_inverse()
+		var local_pt: Vector3 = inv_xf * world_pt
+		var local_n: Vector3 = (xf.basis.transposed() * unit_world_plane.normal).normalized()
+		if local_n.length_squared() < 1e-6:
+			continue
+		var local_plane: Plane = Plane(local_n, local_n.dot(local_pt))
+		var old_verts: PackedVector3Array = brush.vertices.duplicate()
+		var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+		var packed_faces: PackedInt32Array = PackedInt32Array()
+		for fi: int in sel_faces:
+			packed_faces.append(fi)
+		if not brush.mirror_by_plane(local_plane, packed_faces, duplicate):
+			continue
+		(
+			snapshots
+			. append(
+				{
+					"brush": brush,
+					"old_verts": old_verts,
+					"old_faces": old_faces,
+					"new_verts": brush.vertices.duplicate(),
+					"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+				}
+			)
+		)
+	if snapshots.is_empty():
+		return false
+	var action_name: String = "Molotok Mirror Faces" if duplicate else "Molotok Flip Faces in Place"
+	_commit_multi_poly_undo_redo(snapshots, action_name, undo_redo)
+	return true
+
+
+## Mirrors whole selected [MolotokBrush] nodes (Duplicate or Flip-in-Place) in one UndoRedo action.
+func _mirror_selected_brushes(
+	targets: Array[MolotokBrush],
+	unit_world_plane: Plane,
+	duplicate: bool,
+	undo_redo: EditorUndoRedoManager,
+	selection: EditorSelection,
+) -> bool:
+	var old_selection: Array[Node] = []
+	if is_instance_valid(selection):
+		old_selection = selection.get_selected_nodes()
+	var entries: Array[Dictionary] = []
+	var new_brushes: Array[MolotokBrush] = []
+
+	for brush: MolotokBrush in targets:
+		if not is_instance_valid(brush):
+			continue
+		var mirrored: Dictionary = brush.build_mirrored_data_for_world_plane(unit_world_plane)
+		if not MolotokGeometryUtils.get_bool(mirrored, "ok", false):
+			continue
+		var new_world_xf: Transform3D = mirrored["global_transform"] as Transform3D
+		var parent_node: Node = brush.get_parent()
+		var new_local_xf: Transform3D = _world_to_parent_local_transform(parent_node, new_world_xf)
+		if duplicate:
+			if not is_instance_valid(parent_node):
+				continue
+			var dup: MolotokBrush = brush.clone_brush_shell("_Mirrored")
+			dup.transform = new_local_xf
+			dup.vertices = mirrored["vertices"] as PackedVector3Array
+			dup.faces = MolotokGeometryUtils.to_typed_faces(mirrored["faces"])
+			(
+				entries
+				. append(
+					{
+						"brush": brush,
+						"dup": dup,
+						"parent": parent_node,
+						"owner": brush.owner,
+					}
+				)
+			)
+			new_brushes.append(dup)
+		else:
+			(
+				entries
+				. append(
+					{
+						"brush": brush,
+						"old_xf": brush.transform,
+						"new_xf": new_local_xf,
+						"old_verts": brush.vertices.duplicate(),
+						"old_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+						"new_verts": mirrored["vertices"] as PackedVector3Array,
+						"new_faces": MolotokGeometryUtils.to_typed_faces(mirrored["faces"]),
+					}
+				)
+			)
+
+	if entries.is_empty():
+		return false
+
+	var next_sel_nodes: Array[Node] = []
+	for nb: MolotokBrush in new_brushes:
+		next_sel_nodes.append(nb)
+
+	if is_instance_valid(undo_redo):
+		undo_redo.create_action(
+			"Molotok Mirror Brushes" if duplicate else "Molotok Flip Brushes in Place"
+		)
+		if duplicate:
+			for entry: Dictionary in entries:
+				var dup: MolotokBrush = entry["dup"] as MolotokBrush
+				var parent_node: Node = entry["parent"] as Node
+				undo_redo.add_do_method(parent_node, &"add_child", dup, true)
+				undo_redo.add_do_property(dup, &"owner", entry["owner"])
+				undo_redo.add_do_method(dup, &"rebuild_mesh")
+				undo_redo.add_do_reference(dup)
+				undo_redo.add_undo_method(parent_node, &"remove_child", dup)
+			if is_instance_valid(selection) and not next_sel_nodes.is_empty():
+				undo_redo.add_do_method(
+					self, &"_restore_editor_selection", selection, next_sel_nodes
+				)
+				undo_redo.add_undo_method(
+					self, &"_restore_editor_selection", selection, old_selection
+				)
+		else:
+			for entry: Dictionary in entries:
+				var b: MolotokBrush = entry["brush"] as MolotokBrush
+				undo_redo.add_do_property(b, &"transform", entry["new_xf"])
+				undo_redo.add_do_property(b, &"vertices", entry["new_verts"])
+				undo_redo.add_do_property(b, &"faces", entry["new_faces"])
+				undo_redo.add_do_method(b, &"rebuild_mesh")
+				undo_redo.add_undo_property(b, &"transform", entry["old_xf"])
+				undo_redo.add_undo_property(b, &"vertices", entry["old_verts"])
+				undo_redo.add_undo_property(b, &"faces", entry["old_faces"])
+				undo_redo.add_undo_method(b, &"rebuild_mesh")
+		undo_redo.commit_action()
+	else:
+		if duplicate:
+			for entry: Dictionary in entries:
+				var dup: MolotokBrush = entry["dup"] as MolotokBrush
+				var parent_node: Node = entry["parent"] as Node
+				parent_node.add_child(dup, true)
+				dup.owner = entry["owner"]
+				dup.rebuild_mesh()
+		else:
+			for entry: Dictionary in entries:
+				var b: MolotokBrush = entry["brush"] as MolotokBrush
+				b.transform = entry["new_xf"] as Transform3D
+				b.vertices = entry["new_verts"] as PackedVector3Array
+				b.faces = entry["new_faces"] as Array[Dictionary]
+				b.rebuild_mesh()
+
+	if duplicate and not new_brushes.is_empty():
+		_selection_state.sync_brushes(new_brushes)
+		_selection_state.set_primary_brush(new_brushes[0])
+		if is_instance_valid(selection) and not is_instance_valid(undo_redo):
+			_restore_editor_selection(selection, next_sel_nodes)
+	return true
+
+
+## Rotates whole selected brushes around [param pivot] (optionally duplicating) in one UndoRedo.
+func _rotate_brushes_around_pivot(
+	targets: Array[MolotokBrush],
+	pivot: Vector3,
+	rot_basis: Basis,
+	duplicate: bool,
+	undo_redo: EditorUndoRedoManager,
+	selection: EditorSelection,
+) -> bool:
+	var old_selection: Array[Node] = []
+	if is_instance_valid(selection):
+		old_selection = selection.get_selected_nodes()
+	var entries: Array[Dictionary] = []
+	var new_brushes: Array[MolotokBrush] = []
+
+	for brush: MolotokBrush in targets:
+		if not is_instance_valid(brush):
+			continue
+		var old_world_xf: Transform3D = _get_brush_world_transform(brush)
+		var new_origin: Vector3 = pivot + rot_basis * (old_world_xf.origin - pivot)
+		var new_world_xf: Transform3D = Transform3D(rot_basis * old_world_xf.basis, new_origin)
+		var parent_node: Node = brush.get_parent()
+		var new_local_xf: Transform3D = _world_to_parent_local_transform(parent_node, new_world_xf)
+
+		if duplicate:
+			if not is_instance_valid(parent_node):
+				continue
+			var dup: MolotokBrush = brush.clone_brush_shell("_Sweep")
+			dup.transform = new_local_xf
+			dup.vertices = brush.vertices.duplicate()
+			dup.faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
+			(
+				entries
+				. append(
+					{
+						"dup": dup,
+						"parent": parent_node,
+						"owner": brush.owner,
+					}
+				)
+			)
+			new_brushes.append(dup)
+		else:
+			(
+				entries
+				. append(
+					{
+						"brush": brush,
+						"old_xf": brush.transform,
+						"new_xf": new_local_xf,
+					}
+				)
+			)
+
+	if entries.is_empty():
+		return false
+
+	var next_sel_nodes: Array[Node] = []
+	for nb: MolotokBrush in new_brushes:
+		next_sel_nodes.append(nb)
+
+	if is_instance_valid(undo_redo):
+		undo_redo.create_action(
+			"Molotok Pivot Rotate Duplicate" if duplicate else "Molotok Pivot Rotate"
+		)
+		if duplicate:
+			for entry: Dictionary in entries:
+				var dup: MolotokBrush = entry["dup"] as MolotokBrush
+				var parent_node: Node = entry["parent"] as Node
+				undo_redo.add_do_method(parent_node, &"add_child", dup, true)
+				undo_redo.add_do_property(dup, &"owner", entry["owner"])
+				undo_redo.add_do_method(dup, &"rebuild_mesh")
+				undo_redo.add_do_reference(dup)
+				undo_redo.add_undo_method(parent_node, &"remove_child", dup)
+			if is_instance_valid(selection) and not next_sel_nodes.is_empty():
+				undo_redo.add_do_method(
+					self, &"_restore_editor_selection", selection, next_sel_nodes
+				)
+				undo_redo.add_undo_method(
+					self, &"_restore_editor_selection", selection, old_selection
+				)
+		else:
+			for entry: Dictionary in entries:
+				var b: MolotokBrush = entry["brush"] as MolotokBrush
+				undo_redo.add_do_property(b, &"transform", entry["new_xf"])
+				undo_redo.add_undo_property(b, &"transform", entry["old_xf"])
+		undo_redo.commit_action()
+	else:
+		if duplicate:
+			for entry: Dictionary in entries:
+				var dup: MolotokBrush = entry["dup"] as MolotokBrush
+				var parent_node: Node = entry["parent"] as Node
+				parent_node.add_child(dup, true)
+				dup.owner = entry["owner"]
+				dup.rebuild_mesh()
+		else:
+			for entry: Dictionary in entries:
+				var b: MolotokBrush = entry["brush"] as MolotokBrush
+				b.transform = entry["new_xf"] as Transform3D
+
+	if duplicate and not new_brushes.is_empty():
+		_selection_state.sync_brushes(new_brushes)
+		_selection_state.set_primary_brush(new_brushes[0])
+		if is_instance_valid(selection) and not is_instance_valid(undo_redo):
+			_restore_editor_selection(selection, next_sel_nodes)
+	return true
+
+
+## Scales whole selected brushes around [param pivot] in work-plane/world space while keeping
+## orthonormal positive-determinant node bases intact.
+func _scale_brushes_around_pivot(
+	targets: Array[MolotokBrush],
+	pivot: Vector3,
+	safe_scale: Vector3,
+	duplicate: bool,
+	undo_redo: EditorUndoRedoManager,
+	selection: EditorSelection,
+) -> bool:
+	var old_selection: Array[Node] = []
+	if is_instance_valid(selection):
+		old_selection = selection.get_selected_nodes()
+	var wp_basis: Basis = (
+		Basis.IDENTITY
+		if MolotokGridMath.is_identity_work_plane(_work_plane)
+		else _work_plane.basis.orthonormalized()
+	)
+	var wp_inv: Basis = wp_basis.inverse()
+	var entries: Array[Dictionary] = []
+	var new_brushes: Array[MolotokBrush] = []
+
+	for brush: MolotokBrush in targets:
+		if not is_instance_valid(brush) or brush.vertices.is_empty():
+			continue
+		var old_world_xf: Transform3D = _get_brush_world_transform(brush)
+		var rel_o: Vector3 = wp_inv * (old_world_xf.origin - pivot)
+		var new_origin: Vector3 = pivot + wp_basis * (rel_o * safe_scale)
+		var new_world_xf: Transform3D = Transform3D(old_world_xf.basis, new_origin)
+		var inv_new_world: Transform3D = new_world_xf.affine_inverse()
+		var new_verts: PackedVector3Array = PackedVector3Array()
+		new_verts.resize(brush.vertices.size())
+		for i: int in range(brush.vertices.size()):
+			var w_pt: Vector3 = old_world_xf * brush.vertices[i]
+			var rel_v: Vector3 = wp_inv * (w_pt - pivot)
+			var scaled_w: Vector3 = pivot + wp_basis * (rel_v * safe_scale)
+			new_verts[i] = inv_new_world * scaled_w
+
+		var parent_node: Node = brush.get_parent()
+		var new_local_xf: Transform3D = _world_to_parent_local_transform(parent_node, new_world_xf)
+		if duplicate:
+			if not is_instance_valid(parent_node):
+				continue
+			var dup: MolotokBrush = brush.clone_brush_shell("_Scaled")
+			dup.transform = new_local_xf
+			dup.vertices = new_verts
+			dup.faces = MolotokGeometryUtils.clone_dict_array(brush.faces)
+			(
+				entries
+				. append(
+					{
+						"dup": dup,
+						"parent": parent_node,
+						"owner": brush.owner,
+					}
+				)
+			)
+			new_brushes.append(dup)
+		else:
+			(
+				entries
+				. append(
+					{
+						"brush": brush,
+						"old_xf": brush.transform,
+						"new_xf": new_local_xf,
+						"old_verts": brush.vertices.duplicate(),
+						"new_verts": new_verts,
+					}
+				)
+			)
+
+	if entries.is_empty():
+		return false
+
+	var next_sel_nodes: Array[Node] = []
+	for nb: MolotokBrush in new_brushes:
+		next_sel_nodes.append(nb)
+
+	if is_instance_valid(undo_redo):
+		undo_redo.create_action(
+			"Molotok Pivot Scale Duplicate" if duplicate else "Molotok Pivot Scale"
+		)
+		if duplicate:
+			for entry: Dictionary in entries:
+				var dup: MolotokBrush = entry["dup"] as MolotokBrush
+				var parent_node: Node = entry["parent"] as Node
+				undo_redo.add_do_method(parent_node, &"add_child", dup, true)
+				undo_redo.add_do_property(dup, &"owner", entry["owner"])
+				undo_redo.add_do_method(dup, &"rebuild_mesh")
+				undo_redo.add_do_reference(dup)
+				undo_redo.add_undo_method(parent_node, &"remove_child", dup)
+			if is_instance_valid(selection) and not next_sel_nodes.is_empty():
+				undo_redo.add_do_method(
+					self, &"_restore_editor_selection", selection, next_sel_nodes
+				)
+				undo_redo.add_undo_method(
+					self, &"_restore_editor_selection", selection, old_selection
+				)
+		else:
+			for entry: Dictionary in entries:
+				var b: MolotokBrush = entry["brush"] as MolotokBrush
+				undo_redo.add_do_property(b, &"transform", entry["new_xf"])
+				undo_redo.add_do_property(b, &"vertices", entry["new_verts"])
+				undo_redo.add_do_method(b, &"rebuild_mesh")
+				undo_redo.add_undo_property(b, &"transform", entry["old_xf"])
+				undo_redo.add_undo_property(b, &"vertices", entry["old_verts"])
+				undo_redo.add_undo_method(b, &"rebuild_mesh")
+		undo_redo.commit_action()
+	else:
+		if duplicate:
+			for entry: Dictionary in entries:
+				var dup: MolotokBrush = entry["dup"] as MolotokBrush
+				var parent_node: Node = entry["parent"] as Node
+				parent_node.add_child(dup, true)
+				dup.owner = entry["owner"]
+				dup.rebuild_mesh()
+		else:
+			for entry: Dictionary in entries:
+				var b: MolotokBrush = entry["brush"] as MolotokBrush
+				b.transform = entry["new_xf"] as Transform3D
+				b.vertices = entry["new_verts"] as PackedVector3Array
+				b.rebuild_mesh()
+
+	if duplicate and not new_brushes.is_empty():
+		_selection_state.sync_brushes(new_brushes)
+		_selection_state.set_primary_brush(new_brushes[0])
+		if is_instance_valid(selection) and not is_instance_valid(undo_redo):
+			_restore_editor_selection(selection, next_sel_nodes)
+	return true
+
+
+## Rotates or scales selected sub-object vertices around [param pivot] in one UndoRedo action.
+func _transform_selected_subobjects_around_pivot(
+	targets: Array[MolotokBrush],
+	pivot: Vector3,
+	rot_basis: Basis,
+	scale_vec: Vector3,
+	action_name: String,
+	undo_redo: EditorUndoRedoManager,
+) -> bool:
+	var wp_basis: Basis = (
+		Basis.IDENTITY
+		if MolotokGridMath.is_identity_work_plane(_work_plane)
+		else _work_plane.basis.orthonormalized()
+	)
+	var wp_inv: Basis = wp_basis.inverse()
+	var snapshots: Array[Dictionary] = []
+
+	for brush: MolotokBrush in targets:
+		var v_indices: Array[int] = _collect_selected_subobject_vertices(brush)
+		if v_indices.is_empty():
+			continue
+		var xf: Transform3D = _get_brush_world_transform(brush)
+		var inv_xf: Transform3D = xf.affine_inverse()
+		var old_verts: PackedVector3Array = brush.vertices.duplicate()
+		var same_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+		var next_verts: PackedVector3Array = old_verts.duplicate()
+		for vi: int in v_indices:
+			if vi < 0 or vi >= next_verts.size():
+				continue
+			var w_pt: Vector3 = xf * next_verts[vi]
+			var rel: Vector3 = w_pt - pivot
+			rel = wp_basis * ((wp_inv * rel) * scale_vec)
+			rel = rot_basis * rel
+			next_verts[vi] = inv_xf * (pivot + rel)
+		(
+			snapshots
+			. append(
+				{
+					"brush": brush,
+					"old_verts": old_verts,
+					"old_faces": same_faces,
+					"new_verts": next_verts,
+					"new_faces": same_faces,
+				}
+			)
+		)
+
+	if snapshots.is_empty():
+		return false
+	_commit_multi_poly_undo_redo(snapshots, action_name, undo_redo)
+	return true
+
+
+## Replays a recorded MIRROR_BRUSH action descriptor.
+func _repeat_mirror_brush(
+	params: Dictionary,
+	selection: EditorSelection,
+	undo_redo: EditorUndoRedoManager,
+) -> bool:
+	var raw_plane: Variant = params.get("plane", null)
+	if not (raw_plane is Plane):
+		return false
+	var duplicate: bool = MolotokGeometryUtils.get_bool(params, "duplicate", true)
+	return mirror_selected_by_world_plane(
+		raw_plane as Plane, duplicate, undo_redo, selection, false
+	)
+
+
+## Replays a recorded PIVOT_TRANSFORM action descriptor (curved sweep or scale step).
+func _repeat_pivot_transform(
+	params: Dictionary,
+	selection: EditorSelection,
+	undo_redo: EditorUndoRedoManager,
+) -> bool:
+	var kind: String = MolotokGeometryUtils.get_str(params, "kind", "")
+	var pivot: Vector3 = _get_vec3(params, "pivot", get_custom_pivot())
+	var duplicate: bool = MolotokGeometryUtils.get_bool(params, "duplicate", false)
+	if kind == "rotate":
+		var axis: Vector3 = _get_vec3(params, "axis", Vector3.UP)
+		var angle_rad: float = MolotokGeometryUtils.get_float(params, "angle_rad", 0.0)
+		return rotate_selected_around_pivot(
+			axis, angle_rad, duplicate, undo_redo, selection, pivot, false
+		)
+	if kind == "scale":
+		var scale_vec: Vector3 = _get_vec3(params, "scale", Vector3.ONE)
+		return scale_selected_around_pivot(scale_vec, duplicate, undo_redo, selection, pivot, false)
+	return false
+
+
+## Returns true if any brush in [param targets] has selected vertices, edges, or faces.
+func _has_any_selected_subobjects(targets: Array[MolotokBrush]) -> bool:
+	for brush: MolotokBrush in targets:
+		if not _collect_selected_subobject_vertices(brush).is_empty():
+			return true
+	return false
+
+
+## Collects unique vertex indices from selected vertices, edges, and faces on [param brush].
+func _collect_selected_subobject_vertices(brush: MolotokBrush) -> Array[int]:
+	var seen: Dictionary[int, bool] = {}
+	var out: Array[int] = []
+	for vi: int in _selection_state.get_vertices(brush):
+		if vi >= 0 and vi < brush.vertices.size() and not seen.has(vi):
+			seen[vi] = true
+			out.append(vi)
+	for edge: Vector2i in _selection_state.get_edges(brush):
+		for vi: int in [edge.x, edge.y]:
+			if vi >= 0 and vi < brush.vertices.size() and not seen.has(vi):
+				seen[vi] = true
+				out.append(vi)
+	for fi: int in _selection_state.get_faces(brush):
+		if fi >= 0 and fi < brush.faces.size():
+			for vi: int in MolotokGeometryUtils.get_face_indices(brush.faces[fi]):
+				if vi >= 0 and vi < brush.vertices.size() and not seen.has(vi):
+					seen[vi] = true
+					out.append(vi)
+	return out
+
+
+## Returns [param brush]'s world transform when inside tree, or local transform otherwise.
+func _get_brush_world_transform(brush: MolotokBrush) -> Transform3D:
+	return brush.global_transform if brush.is_inside_tree() else brush.transform
+
+
+## Converts [param world_xf] into [param parent_node]'s local coordinate space.
+func _world_to_parent_local_transform(parent_node: Node, world_xf: Transform3D) -> Transform3D:
+	if is_instance_valid(parent_node) and parent_node is Node3D and parent_node.is_inside_tree():
+		return (parent_node as Node3D).global_transform.affine_inverse() * world_xf
+	return world_xf
+
+
+## Applies [param world_xf] to [param brush] safely whether inside or outside SceneTree.
+func _apply_brush_world_transform(brush: MolotokBrush, world_xf: Transform3D) -> void:
+	if not is_instance_valid(brush):
+		return
+	if brush.is_inside_tree():
+		brush.global_transform = world_xf
+	else:
+		brush.transform = world_xf
+
+
+## Restores [param selection] to [param nodes] cleanly during UndoRedo do/undo callbacks.
+func _restore_editor_selection(selection: EditorSelection, nodes: Array[Node]) -> void:
+	if not is_instance_valid(selection):
+		return
+	selection.clear()
+	var brushes: Array[MolotokBrush] = []
+	for node: Node in nodes:
+		if is_instance_valid(node):
+			selection.add_node(node)
+			if node is MolotokBrush:
+				brushes.append(node as MolotokBrush)
+	_selection_state.sync_brushes(brushes)

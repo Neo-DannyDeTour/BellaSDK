@@ -14,6 +14,8 @@ enum ActionType {
 	SUBDIVIDE_EDGE,
 	ARCH_EDGE,
 	CLIP_BRUSH,
+	MIRROR_BRUSH,
+	PIVOT_TRANSFORM,
 }
 
 var _last_type: ActionType = ActionType.NONE

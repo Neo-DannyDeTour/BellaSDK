@@ -15,6 +15,8 @@ const ACTION_ORDER: Array[StringName] = [
 	&"tool_cut",
 	&"tool_clip",
 	&"tool_arc",
+	&"tool_mirror",
+	&"tool_pivot",
 	&"tool_wall",
 	&"tool_pipe",
 	&"delete_element",
@@ -226,6 +228,22 @@ func reset_defaults() -> void:
 			"keycode": int(KEY_A),
 			"ctrl": false,
 			"shift": true,
+			"alt": false,
+		},
+		&"tool_mirror":
+		{
+			"label": "Mirror Plane Tool",
+			"keycode": int(KEY_F),
+			"ctrl": false,
+			"shift": true,
+			"alt": false,
+		},
+		&"tool_pivot":
+		{
+			"label": "Pivot Shift Tool",
+			"keycode": int(KEY_INSERT),
+			"ctrl": false,
+			"shift": false,
 			"alt": false,
 		},
 		&"tool_wall":
@@ -670,6 +688,8 @@ func _keycode_to_label(keycode: int) -> String:
 		return "]"
 	if keycode == int(KEY_DELETE):
 		return "Delete"
+	if keycode == int(KEY_INSERT):
+		return "Insert"
 	if keycode == int(KEY_BACKSPACE):
 		return "Backspace"
 	if keycode == int(KEY_PLUS):

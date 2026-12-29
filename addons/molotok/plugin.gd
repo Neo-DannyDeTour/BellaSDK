@@ -77,6 +77,12 @@ func _enter_tree() -> void:
 	_dock.clip_keep_mode_changed.connect(_on_clip_keep_mode_changed)
 	_dock.halve_vertical_requested.connect(_on_halve_vertical_requested)
 	_dock.halve_horizontal_requested.connect(_on_halve_horizontal_requested)
+	_dock.mirror_duplicate_toggled.connect(_on_mirror_duplicate_toggled)
+	_dock.mirror_axis_requested.connect(_on_mirror_axis_requested)
+	_dock.pivot_snap_requested.connect(_on_pivot_snap_requested)
+	_dock.pivot_rotate_requested.connect(_on_pivot_rotate_requested)
+	_dock.pivot_scale_requested.connect(_on_pivot_scale_requested)
+	_dock.pivot_bake_requested.connect(_on_pivot_bake_requested)
 	_dock.apply_arch_requested.connect(_on_apply_arch_requested)
 	_dock.subdivide_edge_requested.connect(_on_subdivide_edge_requested)
 	_dock.dissolve_edge_requested.connect(_on_dissolve_edge_requested)
@@ -567,6 +573,12 @@ func _handle_shortcut_key(key_event: InputEventKey, viewport_camera: Camera3D = 
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if action == &"tool_arc":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.ARC))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"tool_mirror":
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.MIRROR_PLANE))
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if action == &"tool_pivot":
+		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.PIVOT_SHIFT))
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if action == &"tool_wall":
 		_toggle_brush_mode_shortcut(int(MolotokBrushTool.ToolMode.WALL))
@@ -1249,6 +1261,111 @@ func _on_halve_horizontal_requested() -> void:
 	)
 	if not ok and is_instance_valid(_dock):
 		_dock.set_status_message("Select a brush to halve horizontally")
+
+
+func _on_mirror_duplicate_toggled(duplicate: bool) -> void:
+	if is_instance_valid(_brush_tool):
+		_brush_tool.set_mirror_duplicate(duplicate)
+	if is_instance_valid(_dock):
+		_dock.set_status_message(
+			"Mirror mode: Duplicate" if duplicate else "Mirror mode: Flip in Place"
+		)
+
+
+func _on_mirror_axis_requested(axis: int) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.mirror_selected_along_axis(
+		axis, _brush_tool.is_mirror_duplicate(), get_undo_redo(), EditorInterface.get_selection()
+	)
+	if is_instance_valid(_dock):
+		var axis_names: PackedStringArray = PackedStringArray(["X", "Y", "Z"])
+		var label: String = axis_names[clampi(axis, 0, 2)]
+		if ok:
+			_dock.set_status_message("Mirrored selection across %s plane" % label)
+		else:
+			_dock.set_status_message("Select a MolotokBrush to mirror across %s" % label)
+
+
+func _on_pivot_snap_requested(snap_mode: StringName) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var msg: String = ""
+	if snap_mode == &"origin":
+		_brush_tool.snap_pivot_to_origin()
+		msg = "Pivot snapped to Origin"
+	elif snap_mode == &"center":
+		_brush_tool.snap_pivot_to_selection_center()
+		msg = "Pivot snapped to Selection Center"
+	elif snap_mode == &"floor":
+		_brush_tool.snap_pivot_to_selection_floor()
+		msg = "Pivot snapped to Floor Center"
+	elif snap_mode == &"reset":
+		_brush_tool.reset_custom_pivot()
+		msg = "Temporary pivot reset"
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if is_instance_valid(edited_root):
+		_brush_tool._redraw_overlay(edited_root)
+	if is_instance_valid(_dock) and not msg.is_empty():
+		_dock.set_status_message(msg)
+
+
+func _on_pivot_rotate_requested(axis: int, angle_deg: float, duplicate: bool) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var wp: Transform3D = _brush_tool.get_work_plane()
+	var axis_vec: Vector3 = Vector3.UP
+	if axis == 0:
+		axis_vec = (
+			Vector3.RIGHT if MolotokGridMath.is_identity_work_plane(wp) else wp.basis.x.normalized()
+		)
+	elif axis == 1:
+		axis_vec = (
+			Vector3.UP if MolotokGridMath.is_identity_work_plane(wp) else wp.basis.y.normalized()
+		)
+	else:
+		axis_vec = (
+			Vector3.BACK if MolotokGridMath.is_identity_work_plane(wp) else wp.basis.z.normalized()
+		)
+	var ok: bool = _brush_tool.rotate_selected_around_pivot(
+		axis_vec, deg_to_rad(angle_deg), duplicate, get_undo_redo(), EditorInterface.get_selection()
+	)
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Pivot rotated %.1f deg (Shift+G to repeat)" % angle_deg)
+		else:
+			_dock.set_status_message("Select a MolotokBrush to rotate around pivot")
+
+
+func _on_pivot_scale_requested(axis: int, factor: float, duplicate: bool) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var scale_vec: Vector3 = Vector3(factor, factor, factor)
+	if axis == 0:
+		scale_vec = Vector3(factor, 1.0, 1.0)
+	elif axis == 1:
+		scale_vec = Vector3(1.0, factor, 1.0)
+	elif axis == 2:
+		scale_vec = Vector3(1.0, 1.0, factor)
+	var ok: bool = _brush_tool.scale_selected_around_pivot(
+		scale_vec, duplicate, get_undo_redo(), EditorInterface.get_selection()
+	)
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Pivot scaled %.2fx (Shift+G to repeat)" % factor)
+		else:
+			_dock.set_status_message("Select a MolotokBrush to scale around pivot")
+
+
+func _on_pivot_bake_requested() -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var ok: bool = _brush_tool.bake_pivot_to_selected_origins(get_undo_redo())
+	if is_instance_valid(_dock):
+		if ok:
+			_dock.set_status_message("Baked temporary pivot into selected brush origin(s)")
+		else:
+			_dock.set_status_message("Place a temporary pivot and select a MolotokBrush to bake")
 
 
 func _on_subdivide_edge_requested() -> void:

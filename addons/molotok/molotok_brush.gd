@@ -1027,6 +1027,153 @@ func flip_faces(face_indices: PackedInt32Array = PackedInt32Array()) -> bool:
 	return true
 
 
+## Reflects [param point] across [param plane], normalizing the plane safely.
+static func reflect_point_across_plane(point: Vector3, plane: Plane) -> Vector3:
+	if plane.normal.length_squared() < 1e-10:
+		return point
+	var unit_plane: Plane = plane.normalized()
+	return point - unit_plane.normal * (2.0 * unit_plane.distance_to(point))
+
+
+## Reflects vertices across [param local_plane] and reverses face winding, keeping positive basis.
+## When [param face_indices] is empty, mirrors the entire brush in-place. When non-empty, mirrors
+## only those faces (appending mirrored copies when [param duplicate_faces] is true).
+func mirror_by_plane(
+	local_plane: Plane,
+	face_indices: PackedInt32Array = PackedInt32Array(),
+	duplicate_faces: bool = false,
+) -> bool:
+	if vertices.is_empty() or faces.is_empty() or local_plane.normal.length_squared() < 1e-10:
+		return false
+	var unit_plane: Plane = local_plane.normalized()
+
+	if face_indices.is_empty():
+		var next_verts: PackedVector3Array = PackedVector3Array()
+		next_verts.resize(vertices.size())
+		for i: int in range(vertices.size()):
+			next_verts[i] = reflect_point_across_plane(vertices[i], unit_plane)
+		var next_faces: Array[Dictionary] = []
+		for f_dict: Dictionary in faces:
+			var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
+			if indices.size() < 3:
+				continue
+			var reversed: PackedInt32Array = _reverse_int_array(indices)
+			next_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, reversed))
+		if next_faces.is_empty():
+			return false
+		vertices = next_verts
+		faces = next_faces
+		rebuild_mesh()
+		return true
+
+	var targets: Array[int] = _resolve_target_face_indices(face_indices)
+	if targets.is_empty():
+		return false
+
+	var mirrored_any: bool = false
+	var appended_faces: Array[Dictionary] = []
+	for f_idx: int in targets:
+		var f_dict: Dictionary = faces[f_idx]
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
+		if indices.size() < 3:
+			continue
+		var ref_indices: PackedInt32Array = PackedInt32Array()
+		for v_idx: int in indices:
+			if v_idx < 0 or v_idx >= vertices.size():
+				continue
+			var ref_pt: Vector3 = reflect_point_across_plane(vertices[v_idx], unit_plane)
+			ref_indices.append(_find_or_add_vertex(ref_pt))
+		if ref_indices.size() < 3:
+			continue
+		var reversed_ref: PackedInt32Array = _reverse_int_array(ref_indices)
+		var mirrored_dict: Dictionary = MolotokGeometryUtils.clone_face_with_indices(
+			f_dict, reversed_ref
+		)
+		if duplicate_faces:
+			appended_faces.append(mirrored_dict)
+		else:
+			faces[f_idx] = mirrored_dict
+		mirrored_any = true
+
+	if not mirrored_any:
+		return false
+	if duplicate_faces:
+		for new_face: Dictionary in appended_faces:
+			faces.append(new_face)
+	else:
+		var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, faces)
+		vertices = pruned["vertices"] as PackedVector3Array
+		faces = MolotokGeometryUtils.to_typed_faces(pruned["faces"])
+	rebuild_mesh()
+	return true
+
+
+## Computes positive-determinant reflected transform, local vertices, and reversed-winding faces.
+func build_mirrored_data_for_world_plane(world_plane: Plane) -> Dictionary:
+	if vertices.is_empty() or faces.is_empty() or world_plane.normal.length_squared() < 1e-10:
+		return {"ok": false}
+	var unit_plane: Plane = world_plane.normalized()
+	var old_xf: Transform3D = global_transform if is_inside_tree() else transform
+	var new_origin: Vector3 = reflect_point_across_plane(old_xf.origin, unit_plane)
+	var new_global_xf: Transform3D = Transform3D(old_xf.basis, new_origin)
+	var inv_new_xf: Transform3D = new_global_xf.affine_inverse()
+
+	var new_verts: PackedVector3Array = PackedVector3Array()
+	new_verts.resize(vertices.size())
+	for i: int in range(vertices.size()):
+		var world_v: Vector3 = old_xf * vertices[i]
+		var reflected_w: Vector3 = reflect_point_across_plane(world_v, unit_plane)
+		new_verts[i] = inv_new_xf * reflected_w
+
+	var new_faces: Array[Dictionary] = []
+	for f_dict: Dictionary in faces:
+		var indices: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
+		if indices.size() < 3:
+			continue
+		var reversed: PackedInt32Array = _reverse_int_array(indices)
+		new_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, reversed))
+
+	if new_faces.is_empty():
+		return {"ok": false}
+	return {
+		"ok": true,
+		"global_transform": new_global_xf,
+		"vertices": new_verts,
+		"faces": new_faces,
+	}
+
+
+## Creates a new [MolotokBrush] copying brush metadata and collision settings without mutating self.
+func clone_brush_shell(suffix: String = "_Copy") -> MolotokBrush:
+	var dup: MolotokBrush = MolotokBrush.new()
+	var base_name: String = String(name) if not String(name).is_empty() else "MolotokBrush"
+	dup.name = StringName(base_name + suffix)
+	dup.brush_material = brush_material
+	dup.serialize_children = serialize_children
+	dup.collision_layer = collision_layer
+	dup.collision_mask = collision_mask
+	return dup
+
+
+## Computes a new positive-determinant world transform and local vertices with origin baked at
+## [param pivot_world], keeping every vertex world position invariant.
+func build_baked_pivot_data(pivot_world: Vector3) -> Dictionary:
+	if vertices.is_empty():
+		return {"ok": false}
+	var old_xf: Transform3D = global_transform if is_inside_tree() else transform
+	var new_global_xf: Transform3D = Transform3D(old_xf.basis, pivot_world)
+	var inv_new_xf: Transform3D = new_global_xf.affine_inverse()
+	var new_verts: PackedVector3Array = PackedVector3Array()
+	new_verts.resize(vertices.size())
+	for i: int in range(vertices.size()):
+		new_verts[i] = inv_new_xf * (old_xf * vertices[i])
+	return {
+		"ok": true,
+		"global_transform": new_global_xf,
+		"vertices": new_verts,
+	}
+
+
 ## Offsets [param face_indices] (or all faces if empty) along averaged normals by [param thickness].
 func thicken_faces(
 	face_indices: PackedInt32Array,
