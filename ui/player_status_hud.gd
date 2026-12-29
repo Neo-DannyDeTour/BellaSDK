@@ -887,7 +887,9 @@ func _initialize_flashlight_indicator() -> void:
 func _resolve_flashlight_icon_texture() -> Texture2D:
 	var loaded: Resource = AssetResolver.try_load(FLASHLIGHT_ICON_PATH, &"ui_textures")
 	if loaded is Texture2D:
-		return loaded as Texture2D
+		var tex: Texture2D = loaded as Texture2D
+		if tex.get_width() > 1 and tex.get_height() > 1:
+			return tex
 	return _create_flashlight_icon_texture()
 
 
