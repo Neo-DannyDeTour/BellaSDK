@@ -40,6 +40,7 @@ const ARGON_CITADEL_CORE_SCRIPT: GDScript = preload(
 const PRESSURIZED_FIRE_JET_SCRIPT: GDScript = preload(
 	"res://vfx/pressurized_fire_jet/pressurized_fire_jet.gd"
 )
+const EXPLOSIVE_BARREL_SCRIPT: GDScript = preload("res://interactables/explosive_barrel.gd")
 const RIBBON_WALL_SCRIPT: GDScript = preload("res://environment/ribbon_wall.gd")
 
 ## Required high-frequency shaders verified to load cleanly and declare the global safety uniform.
@@ -267,6 +268,71 @@ func test_extended_camera_shake_respects_visual_safety() -> void:
 	Events.screenshake_requested.emit(4.0, 1.0)
 	assert_almost_eq(float(cam.get(&"_trauma")), 0.0, 0.001)
 	assert_almost_eq(float(cam.get(&"_amplitude")), 0.0, 0.001)
+
+
+## Verifies [ExplosiveBarrel] routes blast shake through [Events] and respects visual safety modes.
+func test_explosive_barrel_shake_respects_visual_safety() -> void:
+	var cam: ExtendedCamera3D = EXTENDED_CAMERA_SCRIPT.new() as ExtendedCamera3D
+	cam.is_player_camera = true
+	add_child_autofree(cam)
+	cam.global_position = Vector3.ZERO
+
+	var barrel: ExplosiveBarrel = _build_explosive_barrel()
+
+	# Out of range (> 5m): no shake emitted.
+	barrel.global_position = Vector3(6.0, 0.0, 0.0)
+	watch_signals(Events)
+	barrel.call(&"_apply_screen_shake_and_audio")
+	assert_signal_not_emitted(Events, "screenshake_requested")
+	assert_almost_eq(float(cam.get(&"_amplitude")), 0.0, 0.001)
+	assert_almost_eq(cam.h_offset, 0.0, 0.001)
+	assert_almost_eq(cam.v_offset, 0.0, 0.001)
+
+	# Mid-range (<= 5m) in default mode: emits 0.3 intensity for 2.0s.
+	barrel.global_position = Vector3(3.0, 0.0, 0.0)
+	barrel.call(&"_apply_screen_shake_and_audio")
+	assert_signal_emitted_with_parameters(Events, "screenshake_requested", [0.3, 2.0])
+	assert_almost_eq(float(cam.get(&"_amplitude")), 0.3, 0.001)
+	assert_almost_eq(float(cam.get(&"_trauma")), 1.0, 0.001)
+
+	# Close range (<= 2m) in default mode: emits 0.8 intensity for 4.0s.
+	cam.stop_camera_shake()
+	barrel.global_position = Vector3(1.0, 0.0, 0.0)
+	barrel.call(&"_apply_screen_shake_and_audio")
+	assert_signal_emitted_with_parameters(Events, "screenshake_requested", [0.8, 4.0])
+	assert_almost_eq(float(cam.get(&"_amplitude")), 0.8, 0.001)
+	assert_almost_eq(float(cam.get(&"_trauma")), 1.0, 0.001)
+
+	# Stepping camera shake applies procedural offsets, and live photosensitivity toggle halts it.
+	cam._process(0.05)
+	Events.photosensitivity_mode_toggled.emit(true)
+	assert_almost_eq(float(cam.get(&"_amplitude")), 0.0, 0.001)
+	assert_almost_eq(float(cam.get(&"_trauma")), 0.0, 0.001)
+	assert_almost_eq(cam.h_offset, 0.0, 0.001)
+	assert_almost_eq(cam.v_offset, 0.0, 0.001)
+
+	# Close range under photosensitivity mode: amplitude scaled by SAFE_PHOTOSENSITIVITY_SHAKE_SCALE.
+	barrel.call(&"_apply_screen_shake_and_audio")
+	assert_almost_eq(
+		float(cam.get(&"_amplitude")),
+		0.8 * VisualSafetyManager.SAFE_PHOTOSENSITIVITY_SHAKE_SCALE,
+		0.001
+	)
+	assert_almost_eq(float(cam.get(&"_trauma")), 1.0, 0.001)
+
+	# Reduce-motion mode cancels active shake and suppresses subsequent barrel blast shake.
+	Events.reduce_motion_toggled.emit(true)
+	assert_almost_eq(float(cam.get(&"_amplitude")), 0.0, 0.001)
+	assert_almost_eq(float(cam.get(&"_trauma")), 0.0, 0.001)
+	assert_almost_eq(cam.h_offset, 0.0, 0.001)
+	assert_almost_eq(cam.v_offset, 0.0, 0.001)
+
+	barrel.call(&"_apply_screen_shake_and_audio")
+	cam._process(0.05)
+	assert_almost_eq(float(cam.get(&"_amplitude")), 0.0, 0.001)
+	assert_almost_eq(float(cam.get(&"_trauma")), 0.0, 0.001)
+	assert_almost_eq(cam.h_offset, 0.0, 0.001)
+	assert_almost_eq(cam.v_offset, 0.0, 0.001)
 
 
 ## Verifies [CameraController] updates [member CameraController.reduce_motion] live on signal.
@@ -1400,6 +1466,16 @@ func _build_ribbon_wall() -> RibbonWall:
 	wall.wave_crop = 1.0
 	add_child_autofree(wall)
 	return wall
+
+
+## Builds a minimal [ExplosiveBarrel] hierarchy for unit testing.
+func _build_explosive_barrel() -> ExplosiveBarrel:
+	var barrel: ExplosiveBarrel = EXPLOSIVE_BARREL_SCRIPT.new() as ExplosiveBarrel
+	var area: Area3D = Area3D.new()
+	area.name = "Area3D"
+	barrel.add_child(area)
+	add_child_autofree(barrel)
+	return barrel
 
 
 ## Recursively collects all `.gdshader` file paths under [param dir_path], skipping addons/.godot.
