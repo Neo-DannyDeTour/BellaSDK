@@ -13,10 +13,13 @@ const MAX_SEARCH_DEPTH: int = 32
 const SCAN_ROOT_PATH: String = "res://"
 
 ## Directory names excluded from the project script scan.
+## `asset_integration` is excluded because its tests reference gitignored full-asset classes
+## (e.g. AmmoBox, HitscanWeapon, Shotgun) absent on clean/stubbed CI checkouts.
 const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
 	"addons",
+	"asset_integration",
 	"build",
 	"demo",
 	"humanizer",
