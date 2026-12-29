@@ -2,12 +2,6 @@
 class_name OptionalAddonBootstrapper
 extends Node
 
-## Candidate resource paths checked in order when mounting the optional TTSManager singleton.
-const TTS_MANAGER_PATHS: PackedStringArray = [
-	"res://addons/piper_tts_extension/tts_manager.tscn",
-	"res://addons/piper_tts_extension/tts_manager.gd",
-]
-
 ## Candidate resource paths checked in order when mounting the optional HumanizerAPI singleton.
 const HUMANIZER_API_PATHS: PackedStringArray = [
 	"res://addons/humanizer/scenes/humanizer_api.tscn",
@@ -37,7 +31,6 @@ static func should_register_debug_addons(
 
 ## Attempts to register all supported optional addons if their files exist on disk.
 func bootstrap_optional_addons() -> void:
-	register_optional_addon(&"TTSManager", TTS_MANAGER_PATHS)
 	register_optional_addon(&"HumanizerAPI", HUMANIZER_API_PATHS)
 	if should_register_debug_addons():
 		register_optional_addon(&"ARKitSingleton", ARKIT_SINGLETON_PATHS)

@@ -314,3 +314,135 @@ func test_unavailable_backend_sets_warning_flag_without_error() -> void:
 		"TTSManager must emit a warning when enabled with no available backend."
 	)
 	assert_eq(unavailable_backend.spoken_texts.size(), 0)
+
+
+## Verifies SherpaCLIBackend builds valid CLI flags for Kokoro female and Piper VITS voices.
+func test_sherpa_cli_build_args_kokoro_and_vits() -> void:
+	var kokoro_voice: Dictionary = {
+		"kind": "kokoro",
+		"model_path": "/tmp/kokoro/model.int8.onnx",
+		"voices_path": "/tmp/kokoro/voices.bin",
+		"tokens_path": "/tmp/kokoro/tokens.txt",
+		"data_dir": "/tmp/kokoro/espeak-ng-data",
+		"sid": 2,
+	}
+	var kokoro_args: PackedStringArray = SherpaCLIBackend.build_cli_args(
+		kokoro_voice, "Hello Bella", 1.25, "/tmp/out.wav"
+	)
+	assert_true(kokoro_args.has("--kokoro-model=/tmp/kokoro/model.int8.onnx"))
+	assert_true(kokoro_args.has("--kokoro-voices=/tmp/kokoro/voices.bin"))
+	assert_true(kokoro_args.has("--kokoro-length-scale=0.8"))
+	assert_true(kokoro_args.has("--sid=2"))
+	assert_eq(kokoro_args[kokoro_args.size() - 1], "Hello Bella")
+
+	var vits_voice: Dictionary = {
+		"kind": "vits",
+		"model_path": "/tmp/irina/ru_RU-irina-medium.onnx",
+		"tokens_path": "/tmp/irina/tokens.txt",
+		"data_dir": "/tmp/irina/espeak-ng-data",
+		"sid": 0,
+	}
+	var vits_args: PackedStringArray = SherpaCLIBackend.build_cli_args(
+		vits_voice, "Привет", 1.0, "/tmp/ru.wav"
+	)
+	assert_true(vits_args.has("--vits-model=/tmp/irina/ru_RU-irina-medium.onnx"))
+	assert_true(vits_args.has("--vits-length-scale=1.0"))
+	assert_true(vits_args.has("--output-filename=/tmp/ru.wav"))
+
+
+## Verifies SherpaCLIBackend parses valid 16-bit PCM RIFF WAV bytes into an AudioStreamWAV.
+func test_sherpa_cli_parse_wav_bytes() -> void:
+	var wav_bytes: PackedByteArray = PackedByteArray()
+	wav_bytes.resize(48)
+	# RIFF header
+	wav_bytes[0] = 0x52
+	wav_bytes[1] = 0x49
+	wav_bytes[2] = 0x46
+	wav_bytes[3] = 0x46
+	wav_bytes.encode_u32(4, 40)
+	# WAVE
+	wav_bytes[8] = 0x57
+	wav_bytes[9] = 0x41
+	wav_bytes[10] = 0x56
+	wav_bytes[11] = 0x45
+	# fmt chunk
+	wav_bytes[12] = 0x66
+	wav_bytes[13] = 0x6D
+	wav_bytes[14] = 0x74
+	wav_bytes[15] = 0x20
+	wav_bytes.encode_u32(16, 16)
+	wav_bytes.encode_u16(20, 1)
+	wav_bytes.encode_u16(22, 1)
+	wav_bytes.encode_u32(24, 22050)
+	wav_bytes.encode_u32(28, 44100)
+	wav_bytes.encode_u16(32, 2)
+	wav_bytes.encode_u16(34, 16)
+	# data chunk (4 bytes = 2 samples)
+	wav_bytes[36] = 0x64
+	wav_bytes[37] = 0x61
+	wav_bytes[38] = 0x74
+	wav_bytes[39] = 0x61
+	wav_bytes.encode_u32(40, 4)
+
+	var stream: AudioStreamWAV = SherpaCLIBackend.parse_wav_bytes(wav_bytes)
+	assert_not_null(stream, "Valid 16-bit WAV bytes must parse into AudioStreamWAV.")
+	assert_eq(stream.mix_rate, 22050)
+	assert_false(stream.stereo)
+	assert_eq(stream.data.size(), 4)
+
+
+## Verifies describe_ui_control formats paired labels, toggles, and 4-column remap rows.
+func test_ui_control_narration_and_remap_grid() -> void:
+	var row_box: HBoxContainer = HBoxContainer.new()
+	add_child_autofree(row_box)
+	var lbl: Label = Label.new()
+	lbl.text = "Subtitles:"
+	var toggle: CheckButton = CheckButton.new()
+	toggle.button_pressed = true
+	row_box.add_child(lbl)
+	row_box.add_child(toggle)
+
+	var described: Variant = _tts_manager.call(&"describe_ui_control", toggle)
+	assert_eq(described, "Subtitles - On")
+
+	var remap_grid: GridContainer = GridContainer.new()
+	remap_grid.columns = 4
+	add_child_autofree(remap_grid)
+	var act_lbl: Label = Label.new()
+	act_lbl.text = "Jump"
+	var pri_btn: Button = Button.new()
+	pri_btn.text = "Space"
+	var sec_btn: Button = Button.new()
+	sec_btn.text = "—"
+	var reset_btn: Button = Button.new()
+	reset_btn.text = "Reset"
+	remap_grid.add_child(act_lbl)
+	remap_grid.add_child(pri_btn)
+	remap_grid.add_child(sec_btn)
+	remap_grid.add_child(reset_btn)
+
+	var remap_desc: Variant = _tts_manager.call(&"describe_ui_control", pri_btn)
+	assert_eq(remap_desc, "Jump - primary Space, secondary None")
+
+
+## Verifies gameplay hint events are narrated when TTS is enabled.
+func test_hint_requested_event_narrates_when_enabled() -> void:
+	var mock_backend: MockTTSBackend = MockTTSBackend.new()
+	_tts_manager.call(&"set_backend", mock_backend)
+	_tts_manager.call(&"set_tts_enabled", true)
+
+	Events.hint_requested.emit("Press E to interact", 3.0)
+	assert_eq(mock_backend.spoken_texts.size(), 1)
+	assert_eq(mock_backend.spoken_texts[0], "Press E to interact")
+
+
+## Verifies native backend mode bypasses neural backend probing.
+func test_backend_mode_native_skips_neural_probe() -> void:
+	var mock_neural: MockTTSBackend = MockTTSBackend.new()
+	mock_neural.backend_name = "sherpa_cli"
+	mock_neural.available = true
+	_tts_manager.set(&"_piper_probe_override", func() -> Variant: return mock_neural)
+	_tts_manager.set(&"_backend_mode", "native")
+	_tts_manager.call(&"reinitialize_backend")
+
+	assert_eq(_tts_manager.call(&"get_active_backend_name"), "native_display_server")
