@@ -353,9 +353,16 @@ func _connect_subcomponents() -> void:
 
 	if is_instance_valid(settings_search) and is_instance_valid(options_router):
 		settings_search.setting_navigated.connect(_on_setting_navigated)
+		settings_search.search_escape_requested.connect(_on_search_escape_requested)
 		if is_instance_valid(settings_search.search_bar):
 			settings_search.search_bar.focus_entered.connect(_on_search_bar_focused)
 			settings_search.search_bar.text_changed.connect(_on_search_bar_text_changed)
+
+
+## Returns focus from an idle settings search field back into the active settings panel.
+func _on_search_escape_requested() -> void:
+	if is_instance_valid(options_router):
+		options_router.focus_active_panel()
 
 
 ## Routes search result navigation events to the options controller.
@@ -884,6 +891,17 @@ func _input(event: InputEvent) -> void:
 		var is_options_visible: bool = (
 			is_instance_valid(options_menu_container) and options_menu_container.visible
 		)
+		if (
+			is_options_visible
+			and is_instance_valid(settings_search)
+			and settings_search.is_search_bar_focused()
+		):
+			print("UI: Cancel input caught -> Returning focus from idle search bar to settings.")
+			_on_search_escape_requested()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
+
 		var is_save_load_visible: bool = (
 			is_instance_valid(save_load_panel) and save_load_panel.visible
 		)

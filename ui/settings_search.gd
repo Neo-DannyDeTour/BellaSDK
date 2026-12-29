@@ -5,6 +5,9 @@ extends HBoxContainer
 ## Emitted when selecting a search entry. Passes tab index and [Control].
 signal setting_navigated(tab_index: int, target: Control)
 
+## Emitted when the player presses Down or Cancel inside an idle search bar with no dropdown open.
+signal search_escape_requested
+
 ## Maximum column step inspected when pairing labels to interactive inputs.
 const MAX_SEARCH_INSPECT_STEP: int = 6
 
@@ -446,13 +449,46 @@ func _on_search_bar_focused() -> void:
 			_on_search_text_changed(search_bar.text)
 
 
-## Moves focus from the search bar into the first visible result row on downward input.
+## Returns true when [member search_bar] is valid, visible in tree, and currently owns focus.
+func is_search_bar_focused() -> bool:
+	return (
+		is_instance_valid(search_bar) and search_bar.is_visible_in_tree() and search_bar.has_focus()
+	)
+
+
+## Returns true when [member search_results_panel] is valid and currently visible.
+func is_dropdown_open() -> bool:
+	return is_instance_valid(search_results_panel) and search_results_panel.visible
+
+
+## Moves focus from the search bar into the first visible result row, or exits search when idle.
 func _on_search_bar_gui_input(event: InputEvent) -> void:
-	if not is_instance_valid(search_results_panel) or not search_results_panel.visible:
+	if is_dropdown_open():
+		if event.is_action_pressed(&"ui_down"):
+			if _focus_first_result():
+				search_bar.accept_event()
 		return
-	if event.is_action_pressed("ui_down"):
-		if _focus_first_result():
-			search_bar.accept_event()
+
+	var is_joy_b: bool = (
+		event is InputEventJoypadButton
+		and (event as InputEventJoypadButton).pressed
+		and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B
+	)
+	if event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"ui_cancel") or is_joy_b:
+		search_escape_requested.emit()
+		if is_search_bar_focused():
+			_focus_visible_cached_panel()
+		search_bar.accept_event()
+
+
+## Fallback moving focus into the first visible cached options panel when used standalone.
+func _focus_visible_cached_panel() -> void:
+	if not is_instance_valid(UIFocusManager):
+		return
+	for panel: Control in _cached_option_panels:
+		if is_instance_valid(panel) and panel.is_visible_in_tree():
+			if is_instance_valid(UIFocusManager.focus_first_valid(panel)):
+				return
 
 
 ## Moves focus from the search bar into the first visible result row on text submission.
