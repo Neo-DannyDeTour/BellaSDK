@@ -255,6 +255,12 @@ func load_scene_fast(target_path: String, spawn_anchor: StringName = &"") -> voi
 	_target_anchor = spawn_anchor
 	_load_start_usec = Time.get_ticks_usec()
 
+	if (
+		target_path == MAIN_MENU_SCENE_PATH
+		or (is_instance_valid(SaveManager) and SaveManager.is_loading_save())
+	):
+		_clear_pending_carryover()
+
 	if target_path.is_empty() or not ResourceLoader.exists(target_path):
 		_enter_error_state(
 			target_path,
@@ -317,6 +323,7 @@ func load_scene_fast(target_path: String, spawn_anchor: StringName = &"") -> voi
 func restart_current_level() -> void:
 	if is_loading():
 		return
+	_clear_pending_carryover()
 
 	var tree: SceneTree = get_tree()
 	if not is_instance_valid(tree):
@@ -415,6 +422,13 @@ func _perform_atomic_swap(packed: PackedScene) -> void:
 	var root: Window = tree.root
 	var scenes_to_evict: Array[Node] = _collect_scenes_to_evict(root)
 
+	var carryover: LevelTransitionCarryover = (
+		Global.transition_carryover if is_instance_valid(Global) else null
+	)
+	var has_active_carryover: bool = is_instance_valid(carryover) and carryover.is_active()
+	if has_active_carryover:
+		carryover.capture_from_scene(tree.current_scene)
+
 	_pending_scene = null
 	root.add_child(new_scene)
 	tree.current_scene = new_scene
@@ -429,10 +443,15 @@ func _perform_atomic_swap(packed: PackedScene) -> void:
 		GraphicsManager.commit_gameplay_pipeline.call_deferred()
 
 	var partition_mgr: WorldPartitionManager = _find_partition_manager(new_scene)
+	if has_active_carryover and is_instance_valid(carryover):
+		carryover.apply_to_scene(new_scene, partition_mgr)
+		carryover.clear()
+
 	if is_instance_valid(partition_mgr):
 		var player: Node3D = new_scene.find_child("Player", true, false) as Node3D
 		if (
-			_target_anchor != &""
+			not has_active_carryover
+			and _target_anchor != &""
 			and is_instance_valid(partition_mgr.manifest)
 			and partition_mgr.manifest.has_anchor(_target_anchor)
 			and is_instance_valid(player)
@@ -443,9 +462,30 @@ func _perform_atomic_swap(packed: PackedScene) -> void:
 		)
 		await partition_mgr.ensure_spawn_ready(spawn_pos)
 
+	if has_active_carryover:
+		_trigger_transition_autosave(_target_path)
+
 	var elapsed_ms: float = float(Time.get_ticks_usec() - _load_start_usec) / 1000.0
 	print("[FastLevelLoader] Loaded %s in %.2f ms." % [_target_path, elapsed_ms])
 	_finish_transition(_target_path, elapsed_ms)
+
+
+## Writes a rolling autosave for playable level transitions after carryover restoration.
+func _trigger_transition_autosave(swapped_path: String) -> void:
+	if not is_instance_valid(SaveManager):
+		return
+	if SaveManager.is_loading_save():
+		return
+	if not SaveManager.is_autosave_eligible_level(swapped_path):
+		return
+	var level_label: String = swapped_path.get_file().get_basename().replace("_", " ").capitalize()
+	SaveManager.autosave(level_label)
+
+
+## Clears any armed or captured player carryover state in [member Global.transition_carryover].
+func _clear_pending_carryover() -> void:
+	if is_instance_valid(Global) and is_instance_valid(Global.transition_carryover):
+		Global.transition_carryover.clear()
 
 
 ## Hides spinner, fades out micro-overlay, returns to IDLE, and emits [signal load_completed].
@@ -589,6 +629,7 @@ func _fade_out_micro_overlay() -> void:
 ## Enters ERROR state, clears blackout, restores cursor, shows recovery UI, and emits failure.
 func _enter_error_state(target_path: String, user_message: String, internal_detail: String) -> void:
 	push_error(internal_detail)
+	_clear_pending_carryover()
 	set_process(false)
 	_is_threaded_load = false
 	_state = LoadState.ERROR
@@ -686,6 +727,7 @@ func _on_retry_pressed() -> void:
 
 ## Returns to the main menu from the error recovery overlay.
 func _on_return_to_menu_pressed() -> void:
+	_clear_pending_carryover()
 	dismiss_error_overlay()
 	load_scene_fast(MAIN_MENU_SCENE_PATH, &"")
 

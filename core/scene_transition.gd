@@ -359,6 +359,7 @@ func _open_external_url(url: String) -> Error:
 
 ## Exits the current scene back to the main menu from the global escape fallback overlay.
 func _on_escape_return_to_menu_pressed() -> void:
+	_clear_pending_carryover()
 	dismiss_escape_overlay(false)
 	var tree: SceneTree = get_tree()
 	if is_instance_valid(tree):
@@ -437,6 +438,12 @@ func change_scene_to_file(target_path: String, fade_duration: float = 0.4) -> vo
 	_loading_target_path = target_path
 	_last_fade_duration = maxf(fade_duration, 0.0)
 
+	if (
+		target_path == MAIN_MENU_SCENE_PATH
+		or (is_instance_valid(SaveManager) and SaveManager.is_loading_save())
+	):
+		_clear_pending_carryover()
+
 	if target_path.is_empty() or not ResourceLoader.exists(target_path):
 		_enter_error_state(
 			target_path,
@@ -496,6 +503,13 @@ func _finalize_scene_swap() -> void:
 		)
 		return
 
+	var carryover: LevelTransitionCarryover = (
+		Global.transition_carryover if is_instance_valid(Global) else null
+	)
+	var has_active_carryover: bool = is_instance_valid(carryover) and carryover.is_active()
+	if has_active_carryover:
+		carryover.capture_from_scene(get_tree().current_scene)
+
 	var swap_err: Error = get_tree().change_scene_to_packed(packed_scene)
 	if swap_err != OK:
 		_enter_error_state(
@@ -506,10 +520,34 @@ func _finalize_scene_swap() -> void:
 		return
 
 	await get_tree().process_frame
+	if has_active_carryover and is_instance_valid(carryover):
+		var incoming_scene: Node = get_tree().current_scene
+		var partition_mgr: WorldPartitionManager = _find_partition_manager(incoming_scene)
+		carryover.apply_to_scene(incoming_scene, partition_mgr)
+		carryover.clear()
+
 	print("[SceneTransition] Swapped active scene to: ", swapped_path)
 	scene_swapped.emit(swapped_path)
 	_fade_in_overlay(0.4)
 	_trigger_transition_autosave(swapped_path)
+
+
+## Clears any armed or captured player carryover state in [member Global.transition_carryover].
+func _clear_pending_carryover() -> void:
+	if is_instance_valid(Global) and is_instance_valid(Global.transition_carryover):
+		Global.transition_carryover.clear()
+
+
+## Returns the first [WorldPartitionManager] inside [param scene_root], or null if absent.
+func _find_partition_manager(scene_root: Node) -> WorldPartitionManager:
+	if not is_instance_valid(scene_root):
+		return null
+	if scene_root is WorldPartitionManager:
+		return scene_root as WorldPartitionManager
+	var found: Node = scene_root.find_child("WorldPartitionManager", true, false)
+	if found is WorldPartitionManager:
+		return found as WorldPartitionManager
+	return null
 
 
 ## Writes a rolling autosave for playable level transitions when not loading an existing save.
@@ -549,6 +587,7 @@ func _fade_in_overlay(duration: float) -> void:
 ## Transitions into ERROR state, clears blackout, restores cursor, and shows recovery UI.
 func _enter_error_state(target_path: String, user_message: String, internal_detail: String) -> void:
 	push_error(internal_detail)
+	_clear_pending_carryover()
 	set_process(false)
 	_state = TransitionState.ERROR
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
@@ -591,5 +630,6 @@ func _on_retry_pressed() -> void:
 
 ## Routes back to the main menu from the inline error recovery prompt.
 func _on_return_to_menu_pressed() -> void:
+	_clear_pending_carryover()
 	dismiss_error_overlay()
 	change_scene_to_file(MAIN_MENU_SCENE_PATH, 0.3)

@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://triggers/trigger_changelevel.gd" id="1_changelevel"]
+[ext_resource type="Script" uid="uid://q4v42nidwdr2" path="res://triggers/editor_trigger_visualizer.gd" id="2_vis"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_changelevel"]
+resource_local_to_scene = true
+size = Vector3(2, 2, 2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_changelevel"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.2, 0.65, 0.95, 0.25)
+
+[sub_resource type="BoxMesh" id="BoxMesh_changelevel"]
+material = SubResource("StandardMaterial3D_changelevel")
+size = Vector3(2, 2, 2)
+
+[node name="TriggerChangelevel" type="Area3D"]
+collision_mask = 2
+script = ExtResource("1_changelevel")
+trigger_color = Color(0.2, 0.65, 0.95, 0.25)
+outline_color = Color(0.4, 0.85, 1, 0.9)
+trigger_text = "CHANGELEVEL"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_changelevel")
+
+[node name="EditorTriggerVisualizer" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_changelevel")
+script = ExtResource("2_vis")
+trigger_color = Color(0.2, 0.65, 0.95, 0.25)
+outline_color = Color(0.4, 0.85, 1, 0.9)
+trigger_text = "CHANGELEVEL"
+metadata/_custom_type_script = "uid://q4v42nidwdr2"
