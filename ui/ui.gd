@@ -26,26 +26,40 @@ var _is_diagnostics_open: bool = false
 ## Security variable: Indicates if debug commands are allowed via input or events.
 var is_debug_allowed: bool = OS.has_feature("debug")
 
+## Reference to the root container grouping all gameplay HUD overlays.
+@onready var gameplay_hud_root: Control = get_node_or_null("GameplayHUDRoot") as Control
+
 ## Reference to the screen post-processing manager [ScreenEffectsManager].
-@onready var screen_effects: ScreenEffectsManager = $ScreenEffectsManager
+@onready var screen_effects: ScreenEffectsManager = (
+	get_node_or_null("GameplayHUDRoot/ScreenEffectsManager") as ScreenEffectsManager
+)
 
 ## Reference to the radial directional damage arc overlay [DamageIndicatorHUD].
 @onready var damage_indicator_hud: DamageIndicatorHUD = (
-	get_node_or_null("DamageIndicatorHUD") as DamageIndicatorHUD
+	get_node_or_null("GameplayHUDRoot/DamageIndicatorHUD") as DamageIndicatorHUD
 )
 
 ## Reference to the center reticle HUD [CrosshairHUD].
-@onready var crosshair_hud: CrosshairHUD = $CrosshairHUD
+@onready
+var crosshair_hud: CrosshairHUD = get_node_or_null("GameplayHUDRoot/CrosshairHUD") as CrosshairHUD
 
 ## Reference to the player health and debuff status indicators.
-@onready var player_status_hud: PlayerStatusHUD = $PlayerStatusHUD
+@onready var player_status_hud: PlayerStatusHUD = (
+	get_node_or_null("GameplayHUDRoot/PlayerStatusHUD") as PlayerStatusHUD
+)
 
 ## Reference to the top-center Source-style weapon slot strip [WeaponSlotHUD].
-@onready var weapon_slot_hud: WeaponSlotHUD = get_node_or_null("WeaponSlotHUD") as WeaponSlotHUD
+@onready var weapon_slot_hud: WeaponSlotHUD = (
+	get_node_or_null("GameplayHUDRoot/WeaponSlotHUD") as WeaponSlotHUD
+)
 
 ## Reference to the right-side stacked pickup history feed [PickupHistoryHUD].
-@onready
-var pickup_history_hud: PickupHistoryHUD = get_node_or_null("PickupHistoryHUD") as PickupHistoryHUD
+@onready var pickup_history_hud: PickupHistoryHUD = (
+	get_node_or_null("GameplayHUDRoot/PickupHistoryHUD") as PickupHistoryHUD
+)
+
+## Reference to the ammunition counter HUD [AmmoHUD].
+@onready var ammo_hud: AmmoHUD = get_node_or_null("GameplayHUDRoot/AmmoHUD") as AmmoHUD
 
 ## Reference to the notification and note reading overlay manager.
 @onready var notification_hud: NotificationHUD = $NotificationHUD
@@ -207,18 +221,8 @@ func _toggle_ui_elements() -> void:
 	var visibility: bool = !is_ui_hidden
 	print("UIController: UI visibility toggled -> ", visibility)
 
-	if is_instance_valid(crosshair_hud):
-		crosshair_hud.visible = visibility
-	if is_instance_valid(player_status_hud):
-		player_status_hud.visible = visibility
-	if is_instance_valid(weapon_slot_hud):
-		weapon_slot_hud.visible = visibility
-	if is_instance_valid(pickup_history_hud):
-		pickup_history_hud.visible = visibility
-	if is_instance_valid(screen_effects):
-		screen_effects.visible = visibility
-	if is_instance_valid(damage_indicator_hud):
-		damage_indicator_hud.visible = visibility
+	if is_instance_valid(gameplay_hud_root):
+		gameplay_hud_root.visible = visibility
 
 	if is_instance_valid(debug_overlay) and is_instance_valid(debug_overlay.hide_ui_button):
 		var hide_text: String = tr("Show UI") if is_ui_hidden else tr("Hide UI")

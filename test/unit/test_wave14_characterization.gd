@@ -255,7 +255,9 @@ func test_ui_hud_and_screen_effects_contracts() -> void:
 	assert_not_null(ui_root)
 	add_child_autofree(ui_root)
 
-	var status_hud: PlayerStatusHUD = ui_root.get_node_or_null("PlayerStatusHUD") as PlayerStatusHUD
+	var status_hud: PlayerStatusHUD = (
+		ui_root.get_node_or_null("GameplayHUDRoot/PlayerStatusHUD") as PlayerStatusHUD
+	)
 	assert_not_null(status_hud)
 	status_hud.update_health(200)
 	assert_eq(status_hud.current_health, 200)
@@ -265,7 +267,7 @@ func test_ui_hud_and_screen_effects_contracts() -> void:
 	assert_false(status_hud.active_card_icons.has(&"red_card"))
 
 	var effects: ScreenEffectsManager = (
-		ui_root.get_node_or_null("ScreenEffectsManager") as ScreenEffectsManager
+		ui_root.get_node_or_null("GameplayHUDRoot/ScreenEffectsManager") as ScreenEffectsManager
 	)
 	assert_not_null(effects)
 	assert_false(effects.is_processing())

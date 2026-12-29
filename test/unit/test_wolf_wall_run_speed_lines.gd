@@ -53,7 +53,8 @@ func test_speed_lines_overlay_in_ui() -> void:
 	get_tree().root.add_child(_ui_instance)
 
 	var mgr: ScreenEffectsManager = (
-		_ui_instance.get_node_or_null("ScreenEffectsManager") as ScreenEffectsManager
+		_ui_instance.get_node_or_null("GameplayHUDRoot/ScreenEffectsManager")
+		as ScreenEffectsManager
 	)
 	assert_not_null(mgr, "ScreenEffectsManager must exist in UI scene.")
 	assert_not_null(
@@ -75,7 +76,8 @@ func test_speed_lines_toggle_reaction() -> void:
 	get_tree().root.add_child(_ui_instance)
 
 	var mgr: ScreenEffectsManager = (
-		_ui_instance.get_node_or_null("ScreenEffectsManager") as ScreenEffectsManager
+		_ui_instance.get_node_or_null("GameplayHUDRoot/ScreenEffectsManager")
+		as ScreenEffectsManager
 	)
 	assert_not_null(mgr, "ScreenEffectsManager must exist.")
 

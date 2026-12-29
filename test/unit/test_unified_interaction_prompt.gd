@@ -209,7 +209,7 @@ func test_prompt_text_resolution_priority_and_core_interactables() -> void:
 func test_crosshair_hud_unified_prompt_and_focus_cue() -> void:
 	var ui_root: Node = UI_SCENE.instantiate()
 	add_child_autofree(ui_root)
-	var crosshair: CrosshairHUD = ui_root.get_node("CrosshairHUD") as CrosshairHUD
+	var crosshair: CrosshairHUD = ui_root.get_node("GameplayHUDRoot/CrosshairHUD") as CrosshairHUD
 	assert_not_null(crosshair, "UI scene must contain CrosshairHUD.")
 	assert_not_null(
 		crosshair.interaction_prompt_container,
@@ -396,7 +396,7 @@ func test_tts_manager_speaks_once_without_duplicates() -> void:
 
 	var ui_root: Node = UI_SCENE.instantiate()
 	add_child_autofree(ui_root)
-	var crosshair: CrosshairHUD = ui_root.get_node("CrosshairHUD") as CrosshairHUD
+	var crosshair: CrosshairHUD = ui_root.get_node("GameplayHUDRoot/CrosshairHUD") as CrosshairHUD
 
 	var scanner: InteractionScanner = InteractionScanner.new()
 	add_child_autofree(scanner)

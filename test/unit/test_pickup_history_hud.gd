@@ -190,17 +190,20 @@ func test_ui_controller_toggles_pickup_history_visibility() -> void:
 	add_child_autofree(ui_root)
 
 	assert_not_null(ui_root.pickup_history_hud, "ui.tscn must contain PickupHistoryHUD.")
-	assert_true(ui_root.pickup_history_hud.visible, "PickupHistoryHUD should start visible.")
+	assert_true(
+		ui_root.pickup_history_hud.is_visible_in_tree(),
+		"PickupHistoryHUD should start visible.",
+	)
 
 	ui_root._toggle_ui_elements()
 	assert_false(
-		ui_root.pickup_history_hud.visible,
+		ui_root.pickup_history_hud.is_visible_in_tree(),
 		"PickupHistoryHUD should hide when UIController toggles UI off.",
 	)
 
 	ui_root._toggle_ui_elements()
 	assert_true(
-		ui_root.pickup_history_hud.visible,
+		ui_root.pickup_history_hud.is_visible_in_tree(),
 		"PickupHistoryHUD should restore when UIController toggles UI back on.",
 	)
 

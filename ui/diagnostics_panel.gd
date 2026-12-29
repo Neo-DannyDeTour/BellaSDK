@@ -1891,6 +1891,9 @@ func _resolve_screen_effects_manager() -> Control:
 
 	var parent_node: Node = get_parent()
 	if is_instance_valid(parent_node):
+		var grouped_fx: Node = parent_node.get_node_or_null("GameplayHUDRoot/ScreenEffectsManager")
+		if grouped_fx is Control:
+			return grouped_fx as Control
 		var sibling_fx: Node = parent_node.get_node_or_null("ScreenEffectsManager")
 		if sibling_fx is Control:
 			return sibling_fx as Control

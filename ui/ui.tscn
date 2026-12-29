@@ -1,41 +1,75 @@
 [gd_scene format=3 uid="uid://cv4syvckbtm2f"]
 
 [ext_resource type="Script" uid="uid://bu8f1lqdsjgks" path="res://ui/ui.gd" id="1_nt7q6"]
+
 [ext_resource type="Shader" uid="uid://bqd5soqdscvly" path="res://vfx/outline_shader_adaptable.gdshader" id="2_x4jx1"]
+
 [ext_resource type="Shader" uid="uid://b7hv0lpr3sylm" path="res://ui/ui_vignette.gdshader" id="5_8dubc"]
+
 [ext_resource type="Script" uid="uid://b7hmhcs661l4w" path="res://ui/screen_effects_manager.gd" id="6_fgtw6"]
+
 [ext_resource type="Shader" uid="uid://bly82k8d04nmt" path="res://ui/ui_zoom_fisheye_blur.gdshader" id="6_p7vwb"]
+
 [ext_resource type="Shader" uid="uid://cyxf51y1bvmjn" path="res://vfx/heal_vignette.gdshader" id="7_c3fg2"]
+
 [ext_resource type="Script" uid="uid://yhhwmqo4b0yi" path="res://core/dev_metrics.gd" id="7_p7vwb"]
+
 [ext_resource type="Shader" uid="uid://bcpssk465dbif" path="res://vfx/glitch.gdshader" id="7_x7nxp"]
+
 [ext_resource type="Shader" uid="uid://c2f1f2all860e" path="res://ui/electricityvignette.gdshader" id="8_3lbto"]
+
 [ext_resource type="Script" uid="uid://cnewwxia7j3ay" path="res://core/frame_graph.gd" id="8_ktti3"]
+
 [ext_resource type="Shader" uid="uid://b78s3ch8xw5c1" path="res://ui/wolf_vision.gdshader" id="9_3hdvn"]
+
 [ext_resource type="Shader" uid="uid://dqjxwnsg8c5f0" path="res://vfx/outline_hearts_adaptable.gdshader" id="10_7dvkv"]
+
 [ext_resource type="Shader" uid="uid://wmp7kwratrjt" path="res://vfx/water_effects_overlay.gdshader" id="10_fgtw6"]
+
 [ext_resource type="FontFile" uid="uid://dg3xyu4f8ta7g" path="res://assets/fonts/kramola/Kramola.otf" id="11_bi8hs"]
+
 [ext_resource type="Script" uid="uid://bq62qlt337705" path="res://ui/chapter_title_container.gd" id="11_hrmpd"]
-[ext_resource type="Script" uid="uid://j10fv4ukprin" path="res://ui/tag_notification.gd" id="13_2lccl"]
+
 [ext_resource type="Script" uid="uid://cn8iga4b8ipp7" path="res://ui/crosshair_hud.gd" id="13_br2v7"]
+
 [ext_resource type="Script" uid="uid://1mw0s646lik2" path="res://ui/diagnostics_panel.gd" id="15_rkf1o"]
+
 [ext_resource type="PackedScene" uid="uid://r7e1pqddjcjx" path="res://ui/death_screen.tscn" id="16_mf2ns"]
+
 [ext_resource type="Shader" uid="uid://cnul3imnv48gv" path="res://vfx/pulsing_border.gdshader" id="17_0avjw"]
+
 [ext_resource type="Script" uid="uid://68godg1f7m7p" path="res://ui/player_status_hud.gd" id="17_c44sx"]
+
 [ext_resource type="Script" uid="uid://c5ucjjha1efk8" path="res://ui/notification_hud.gd" id="23_k48q6"]
+
 [ext_resource type="Script" uid="uid://dvlg5io1bfsi1" path="res://ui/debug_overlay.gd" id="24_c74r5"]
+
 [ext_resource type="Script" uid="uid://th5tgjsebcpu" path="res://ui/ammo_hud.gd" id="34_p762i"]
+
 [ext_resource type="Shader" uid="uid://by6dppd87hf5g" path="res://vfx/glasses_condensation.gdshader" id="35_cndsh"]
+
 [ext_resource type="Shader" uid="uid://sgrhpkqbyiwb" path="res://vfx/water_sheet_wipe.gdshader" id="35_wwipe"]
+
 [ext_resource type="Script" uid="uid://gpy2b8yh1evg" path="res://ui/water_wipe_controller.gd" id="36_wwctrl"]
+
 [ext_resource type="Shader" uid="uid://drg4qmix2luaa" path="res://ui/anime_speed_lines.gdshader" id="37_speed"]
+
 [ext_resource type="Shader" uid="uid://c6co6k4xf3g75" path="res://vfx/advisor_psychic.gdshader" id="38_advsh"]
+
 [ext_resource type="Script" uid="uid://cceyk0ddup0kd" path="res://ui/advisor_psychic_effect.gd" id="39_advfx"]
+
 [ext_resource type="Shader" uid="uid://co8i6f60umglp" path="res://vfx/harsh_contrast_transition.gdshader" id="40_hcntsh"]
+
 [ext_resource type="Script" uid="uid://dk0vjeyaoeh50" path="res://ui/harsh_contrast_effect.gd" id="41_hcntfx"]
+
 [ext_resource type="Shader" uid="uid://50aul67ruh4f" path="res://shaders/roar_distortion.gdshader" id="42_roar_sh"]
+
 [ext_resource type="Script" uid="uid://q6eupbc0dq3k" path="res://ui/roar_screen_effect.gd" id="43_roar_scr"]
+
 [ext_resource type="Script" path="res://ui/weapon_slot_hud.gd" id="44_wslot"]
+
 [ext_resource type="Script" path="res://ui/pickup_history_hud.gd" id="45_pkhist"]
+
 [ext_resource type="Script" path="res://ui/damage_indicator_hud.gd" id="45_dmgind"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_p7vwb"]
@@ -216,8 +250,17 @@ border_color = Color(0.21960784, 0.21960784, 0.21960784, 0)
 process_mode = 3
 script = ExtResource("1_nt7q6")
 
-[node name="ScreenEffectsManager" type="Control" parent="." unique_id=966326993]
+[node name="GameplayHUDRoot" type="Control" parent="." unique_id=1944889802]
 layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ScreenEffectsManager" type="Control" parent="GameplayHUDRoot" unique_id=966326993]
+layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -225,7 +268,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("6_fgtw6")
 
-[node name="Vignette" type="ColorRect" parent="ScreenEffectsManager" unique_id=123181987]
+[node name="Vignette" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=123181987]
 material = SubResource("ShaderMaterial_p7vwb")
 layout_mode = 1
 anchors_preset = 15
@@ -235,7 +278,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="PainOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=897942492]
+[node name="PainOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=897942492]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -245,7 +288,7 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(1, 0, 0, 0)
 
-[node name="HealVignette" type="ColorRect" parent="ScreenEffectsManager" unique_id=2118438508]
+[node name="HealVignette" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=2118438508]
 material = SubResource("ShaderMaterial_3lbto")
 layout_mode = 1
 anchors_preset = 15
@@ -254,7 +297,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="ElectricityVignette" type="ColorRect" parent="ScreenEffectsManager" unique_id=370217648]
+[node name="ElectricityVignette" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=370217648]
 material = SubResource("ShaderMaterial_kwflg")
 layout_mode = 1
 anchors_preset = 15
@@ -263,7 +306,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="GlitchOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=93627812]
+[node name="GlitchOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=93627812]
 material = SubResource("ShaderMaterial_gdmj0")
 layout_mode = 1
 anchors_preset = 15
@@ -272,7 +315,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="FisheyeZoom" type="ColorRect" parent="ScreenEffectsManager" unique_id=1926985645]
+[node name="FisheyeZoom" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=1926985645]
 material = SubResource("ShaderMaterial_cgfq5")
 layout_mode = 1
 anchors_preset = 15
@@ -282,7 +325,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="WaterVFXOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=2142477501]
+[node name="WaterVFXOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=2142477501]
 material = SubResource("ShaderMaterial_6cxyx")
 layout_mode = 1
 anchors_preset = 15
@@ -292,7 +335,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="WaterWipeOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=2142477502]
+[node name="WaterWipeOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=2142477502]
 visible = false
 material = SubResource("ShaderMaterial_wwipe")
 layout_mode = 1
@@ -304,7 +347,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("36_wwctrl")
 
-[node name="WolfVisionOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=1394655530]
+[node name="WolfVisionOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=1394655530]
 visible = false
 material = SubResource("ShaderMaterial_534t5")
 layout_mode = 1
@@ -315,7 +358,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="SpeedLinesOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=1394655531]
+[node name="SpeedLinesOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=1394655531]
 visible = false
 material = SubResource("ShaderMaterial_spdl0")
 layout_mode = 1
@@ -326,7 +369,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="CondensationOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=1584920314]
+[node name="CondensationOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=1584920314]
 visible = false
 material = SubResource("ShaderMaterial_cnd01")
 layout_mode = 1
@@ -337,7 +380,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="AdvisorPsychicOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=1584920315]
+[node name="AdvisorPsychicOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=1584920315]
 visible = false
 material = SubResource("ShaderMaterial_adv01")
 layout_mode = 1
@@ -349,11 +392,11 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("39_advfx")
 
-[node name="PsychicBackBufferCopy" type="BackBufferCopy" parent="ScreenEffectsManager"]
+[node name="PsychicBackBufferCopy" type="BackBufferCopy" parent="GameplayHUDRoot/ScreenEffectsManager"]
 visible = false
 copy_mode = 0
 
-[node name="HarshContrastOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=1584920399]
+[node name="HarshContrastOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=1584920399]
 visible = false
 material = SubResource("ShaderMaterial_hcnt01")
 layout_mode = 1
@@ -365,7 +408,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("41_hcntfx")
 
-[node name="RoarOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=1584920400]
+[node name="RoarOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=1584920400]
 visible = false
 material = SubResource("ShaderMaterial_roar01")
 layout_mode = 1
@@ -377,7 +420,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("43_roar_scr")
 
-[node name="FadeOverlay" type="ColorRect" parent="ScreenEffectsManager" unique_id=1066162705]
+[node name="FadeOverlay" type="ColorRect" parent="GameplayHUDRoot/ScreenEffectsManager" unique_id=1066162705]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -388,8 +431,8 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0, 0, 0, 1)
 
-[node name="DamageIndicatorHUD" type="Control" parent="." unique_id=1944889801]
-layout_mode = 3
+[node name="DamageIndicatorHUD" type="Control" parent="GameplayHUDRoot" unique_id=1944889801]
+layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -398,7 +441,8 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("45_dmgind")
 
-[node name="CrosshairHUD" type="CenterContainer" parent="." unique_id=1733915005]
+[node name="CrosshairHUD" type="CenterContainer" parent="GameplayHUDRoot" unique_id=1733915005]
+layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -409,7 +453,7 @@ size_flags_vertical = 4
 mouse_filter = 2
 script = ExtResource("13_br2v7")
 
-[node name="CenterDot" type="TextureRect" parent="CrosshairHUD" unique_id=1855431409]
+[node name="CenterDot" type="TextureRect" parent="GameplayHUDRoot/CrosshairHUD" unique_id=1855431409]
 material = SubResource("ShaderMaterial_yev5y")
 custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
@@ -419,7 +463,7 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="UICircleZoom" type="TextureRect" parent="CrosshairHUD" unique_id=752600801]
+[node name="UICircleZoom" type="TextureRect" parent="GameplayHUDRoot/CrosshairHUD" unique_id=752600801]
 material = SubResource("ShaderMaterial_gdt2y")
 custom_minimum_size = Vector2(512, 512)
 layout_mode = 2
@@ -427,7 +471,7 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="UICircleZoomInner" type="TextureRect" parent="CrosshairHUD" unique_id=486480165]
+[node name="UICircleZoomInner" type="TextureRect" parent="GameplayHUDRoot/CrosshairHUD" unique_id=486480165]
 material = SubResource("ShaderMaterial_8dubc")
 custom_minimum_size = Vector2(512, 512)
 layout_mode = 2
@@ -435,24 +479,24 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="InteractionPromptContainer" type="MarginContainer" parent="CrosshairHUD"]
+[node name="InteractionPromptContainer" type="MarginContainer" parent="GameplayHUDRoot/CrosshairHUD"]
 visible = false
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_top = 96
 
-[node name="InteractionPromptPanel" type="PanelContainer" parent="CrosshairHUD/InteractionPromptContainer"]
+[node name="InteractionPromptPanel" type="PanelContainer" parent="GameplayHUDRoot/CrosshairHUD/InteractionPromptContainer"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_interact_prompt")
 
-[node name="PromptRow" type="HBoxContainer" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel"]
+[node name="PromptRow" type="HBoxContainer" parent="GameplayHUDRoot/CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="PromptKeyIcon" type="TextureRect" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
+[node name="PromptKeyIcon" type="TextureRect" parent="GameplayHUDRoot/CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
 visible = false
 custom_minimum_size = Vector2(28, 28)
 layout_mode = 2
@@ -461,48 +505,28 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="PromptKeyBadge" type="PanelContainer" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
+[node name="PromptKeyBadge" type="PanelContainer" parent="GameplayHUDRoot/CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_prompt_keycap")
 
-[node name="PromptKeyLabel" type="Label" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow/PromptKeyBadge"]
+[node name="PromptKeyLabel" type="Label" parent="GameplayHUDRoot/CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow/PromptKeyBadge"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="PromptActionLabel" type="Label" parent="CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
+[node name="PromptActionLabel" type="Label" parent="GameplayHUDRoot/CrosshairHUD/InteractionPromptContainer/InteractionPromptPanel/PromptRow"]
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_font_sizes/font_size = 16
 vertical_alignment = 1
 
-[node name="TagNotification" type="Control" parent="." unique_id=696949734]
-layout_mode = 3
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -20.0
-offset_right = 20.0
-offset_bottom = 40.0
-grow_horizontal = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-script = ExtResource("13_2lccl")
-
-[node name="TagRect" type="TextureRect" parent="TagNotification" unique_id=485735102]
-custom_maximum_size = Vector2(100, 164)
-layout_mode = 0
-offset_right = 264.0
-offset_bottom = 420.0
-stretch_mode = 5
-
-[node name="WeaponSlotHUD" type="Control" parent="." unique_id=1944889799]
-layout_mode = 3
+[node name="WeaponSlotHUD" type="Control" parent="GameplayHUDRoot" unique_id=1944889799]
+layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
@@ -513,7 +537,8 @@ grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("44_wslot")
 
-[node name="PlayerStatusHUD" type="MarginContainer" parent="." unique_id=2046781798]
+[node name="PlayerStatusHUD" type="MarginContainer" parent="GameplayHUDRoot" unique_id=2046781798]
+layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
@@ -526,16 +551,16 @@ theme_override_constants/margin_left = 20
 theme_override_constants/margin_bottom = 20
 script = ExtResource("17_c44sx")
 
-[node name="VBoxContainer" type="VBoxContainer" parent="PlayerStatusHUD" unique_id=2080919768]
+[node name="VBoxContainer" type="VBoxContainer" parent="GameplayHUDRoot/PlayerStatusHUD" unique_id=2080919768]
 layout_mode = 2
 theme_override_constants/separation = 12
 alignment = 2
 
-[node name="SprintDebuff" type="Control" parent="PlayerStatusHUD/VBoxContainer" unique_id=874306912]
+[node name="SprintDebuff" type="Control" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer" unique_id=874306912]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 
-[node name="SprintIcon" type="TextureRect" parent="PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=1986468836]
+[node name="SprintIcon" type="TextureRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=1986468836]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
 anchors_preset = 15
@@ -546,7 +571,7 @@ grow_vertical = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DebuffBar" type="TextureProgressBar" parent="PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=1981143149]
+[node name="DebuffBar" type="TextureProgressBar" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=1981143149]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -558,7 +583,7 @@ fill_mode = 5
 nine_patch_stretch = true
 tint_progress = Color(0, 0, 0, 0.78431374)
 
-[node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=1836570237]
+[node name="BorderOverlay" type="NinePatchRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=1836570237]
 material = SubResource("ShaderMaterial_3tx63")
 layout_mode = 1
 anchors_preset = 15
@@ -567,7 +592,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=359487356]
+[node name="TimerLabel" type="Label" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SprintDebuff" unique_id=359487356]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -580,11 +605,11 @@ theme_override_font_sizes/font_size = 36
 horizontal_alignment = 1
 vertical_alignment = 2
 
-[node name="SteamDebuff" type="Control" parent="PlayerStatusHUD/VBoxContainer" unique_id=2096961036]
+[node name="SteamDebuff" type="Control" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer" unique_id=2096961036]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 
-[node name="SteamIcon" type="TextureRect" parent="PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=1712599911]
+[node name="SteamIcon" type="TextureRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=1712599911]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
 anchors_preset = 15
@@ -595,7 +620,7 @@ grow_vertical = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DebuffBar" type="TextureProgressBar" parent="PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=220312747]
+[node name="DebuffBar" type="TextureProgressBar" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=220312747]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -607,7 +632,7 @@ fill_mode = 5
 nine_patch_stretch = true
 tint_progress = Color(0, 0, 0, 0.78431374)
 
-[node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=1665821438]
+[node name="BorderOverlay" type="NinePatchRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=1665821438]
 material = SubResource("ShaderMaterial_3tx63")
 layout_mode = 1
 anchors_preset = 15
@@ -616,7 +641,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=1119323470]
+[node name="TimerLabel" type="Label" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SteamDebuff" unique_id=1119323470]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -629,12 +654,12 @@ theme_override_font_sizes/font_size = 36
 horizontal_alignment = 1
 vertical_alignment = 2
 
-[node name="FireDebuff" type="Control" parent="PlayerStatusHUD/VBoxContainer" unique_id=2134995269]
+[node name="FireDebuff" type="Control" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer" unique_id=2134995269]
 visible = false
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 
-[node name="FireIcon" type="TextureRect" parent="PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=157216729]
+[node name="FireIcon" type="TextureRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=157216729]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
 anchors_preset = 15
@@ -645,7 +670,7 @@ grow_vertical = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DebuffBar" type="TextureProgressBar" parent="PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=1766385782]
+[node name="DebuffBar" type="TextureProgressBar" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=1766385782]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -657,7 +682,7 @@ fill_mode = 5
 nine_patch_stretch = true
 tint_progress = Color(0, 0, 0, 0.78431374)
 
-[node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=1217253371]
+[node name="BorderOverlay" type="NinePatchRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=1217253371]
 material = SubResource("ShaderMaterial_3tx63")
 layout_mode = 1
 anchors_preset = 15
@@ -666,7 +691,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=761320526]
+[node name="TimerLabel" type="Label" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/FireDebuff" unique_id=761320526]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -679,11 +704,11 @@ theme_override_font_sizes/font_size = 36
 horizontal_alignment = 1
 vertical_alignment = 2
 
-[node name="ImmobilizeDebuff" type="Control" parent="PlayerStatusHUD/VBoxContainer" unique_id=1900370166]
+[node name="ImmobilizeDebuff" type="Control" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer" unique_id=1900370166]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 
-[node name="MoveIcon" type="TextureRect" parent="PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1452863373]
+[node name="MoveIcon" type="TextureRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1452863373]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
 anchors_preset = 15
@@ -694,7 +719,7 @@ grow_vertical = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DebuffBar" type="TextureProgressBar" parent="PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1075602369]
+[node name="DebuffBar" type="TextureProgressBar" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1075602369]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -706,7 +731,7 @@ fill_mode = 5
 nine_patch_stretch = true
 tint_progress = Color(0, 0, 0, 0.78431374)
 
-[node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1875192536]
+[node name="BorderOverlay" type="NinePatchRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1875192536]
 material = SubResource("ShaderMaterial_3tx63")
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
@@ -716,7 +741,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1552821895]
+[node name="TimerLabel" type="Label" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/ImmobilizeDebuff" unique_id=1552821895]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -729,11 +754,11 @@ theme_override_font_sizes/font_size = 36
 horizontal_alignment = 1
 vertical_alignment = 2
 
-[node name="IceDebuff" type="Control" parent="PlayerStatusHUD/VBoxContainer" unique_id=452049836]
+[node name="IceDebuff" type="Control" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer" unique_id=452049836]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 
-[node name="IceIcon" type="TextureRect" parent="PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=870929453]
+[node name="IceIcon" type="TextureRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=870929453]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
 anchors_preset = 15
@@ -744,7 +769,7 @@ grow_vertical = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DebuffBar" type="TextureProgressBar" parent="PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=508147382]
+[node name="DebuffBar" type="TextureProgressBar" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=508147382]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -756,7 +781,7 @@ fill_mode = 5
 nine_patch_stretch = true
 tint_progress = Color(0, 0, 0, 0.78431374)
 
-[node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=1821735809]
+[node name="BorderOverlay" type="NinePatchRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=1821735809]
 material = SubResource("ShaderMaterial_3tx63")
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
@@ -766,7 +791,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=619501242]
+[node name="TimerLabel" type="Label" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/IceDebuff" unique_id=619501242]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -779,11 +804,11 @@ theme_override_font_sizes/font_size = 36
 horizontal_alignment = 1
 vertical_alignment = 2
 
-[node name="SwimDebuff" type="Control" parent="PlayerStatusHUD/VBoxContainer" unique_id=266888377]
+[node name="SwimDebuff" type="Control" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer" unique_id=266888377]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 
-[node name="SwimIcon" type="TextureRect" parent="PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=1825334409]
+[node name="SwimIcon" type="TextureRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=1825334409]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
 anchors_preset = 15
@@ -794,7 +819,7 @@ grow_vertical = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DebuffBar" type="TextureProgressBar" parent="PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=2079036880]
+[node name="DebuffBar" type="TextureProgressBar" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=2079036880]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -806,7 +831,7 @@ fill_mode = 5
 nine_patch_stretch = true
 tint_progress = Color(0, 0, 0, 0.78431374)
 
-[node name="BorderOverlay" type="NinePatchRect" parent="PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=278730991]
+[node name="BorderOverlay" type="NinePatchRect" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=278730991]
 material = SubResource("ShaderMaterial_3tx63")
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 1
@@ -816,7 +841,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TimerLabel" type="Label" parent="PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=1983127330]
+[node name="TimerLabel" type="Label" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer/SwimDebuff" unique_id=1983127330]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -829,12 +854,69 @@ theme_override_font_sizes/font_size = 36
 horizontal_alignment = 1
 vertical_alignment = 2
 
-[node name="KeycardsContainer" type="HBoxContainer" parent="PlayerStatusHUD/VBoxContainer" unique_id=843247494]
+[node name="KeycardsContainer" type="HBoxContainer" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer" unique_id=843247494]
 layout_mode = 2
 
-[node name="HeartsContainer" type="HBoxContainer" parent="PlayerStatusHUD/VBoxContainer" unique_id=887507209]
+[node name="HeartsContainer" type="HBoxContainer" parent="GameplayHUDRoot/PlayerStatusHUD/VBoxContainer" unique_id=887507209]
 material = SubResource("ShaderMaterial_7dvkv")
 layout_mode = 2
+
+[node name="PickupHistoryHUD" type="Control" parent="GameplayHUDRoot" unique_id=1749283615]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -120.0
+offset_right = -24.0
+offset_bottom = 140.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("45_pkhist")
+
+[node name="AmmoHUD" type="Control" parent="GameplayHUDRoot" unique_id=392918481]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -150.0
+offset_top = -150.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("34_p762i")
+
+[node name="MarginContainer" type="MarginContainer" parent="GameplayHUDRoot/AmmoHUD" unique_id=401754987]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_top = 50
+theme_override_constants/margin_right = 50
+theme_override_constants/margin_bottom = 50
+
+[node name="HBoxContainer" type="HBoxContainer" parent="GameplayHUDRoot/AmmoHUD/MarginContainer" unique_id=1685998749]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CurrentAmmoLabel" type="Label" parent="GameplayHUDRoot/AmmoHUD/MarginContainer/HBoxContainer" unique_id=569075923]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+
+[node name="DividerLabel" type="Label" parent="GameplayHUDRoot/AmmoHUD/MarginContainer/HBoxContainer" unique_id=1143579694]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "/"
+
+[node name="ReserveAmmoLabel" type="Label" parent="GameplayHUDRoot/AmmoHUD/MarginContainer/HBoxContainer" unique_id=1641375697]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
 
 [node name="NotificationHUD" type="Control" parent="." unique_id=1462214156]
 layout_mode = 3
@@ -1242,63 +1324,8 @@ scroll_active = false
 [node name="DeathScreen" parent="." unique_id=1910211973 instance=ExtResource("16_mf2ns")]
 visible = false
 
-[node name="PickupHistoryHUD" type="Control" parent="." unique_id=1749283615]
-layout_mode = 3
-anchors_preset = 6
-anchor_left = 1.0
-anchor_top = 0.5
-anchor_right = 1.0
-anchor_bottom = 0.5
-offset_left = -300.0
-offset_top = -120.0
-offset_right = -24.0
-offset_bottom = 140.0
-grow_horizontal = 0
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("45_pkhist")
-
-[node name="AmmoHUD" type="Control" parent="." unique_id=392918481]
-layout_mode = 3
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -150.0
-offset_top = -150.0
-grow_horizontal = 0
-grow_vertical = 0
-script = ExtResource("34_p762i")
-
-[node name="MarginContainer" type="MarginContainer" parent="AmmoHUD" unique_id=401754987]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/margin_top = 50
-theme_override_constants/margin_right = 50
-theme_override_constants/margin_bottom = 50
-
-[node name="HBoxContainer" type="HBoxContainer" parent="AmmoHUD/MarginContainer" unique_id=1685998749]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="CurrentAmmoLabel" type="Label" parent="AmmoHUD/MarginContainer/HBoxContainer" unique_id=569075923]
-layout_mode = 2
-theme_override_font_sizes/font_size = 48
-
-[node name="DividerLabel" type="Label" parent="AmmoHUD/MarginContainer/HBoxContainer" unique_id=1143579694]
-layout_mode = 2
-theme_override_font_sizes/font_size = 48
-text = "/"
-
-[node name="ReserveAmmoLabel" type="Label" parent="AmmoHUD/MarginContainer/HBoxContainer" unique_id=1641375697]
-layout_mode = 2
-theme_override_font_sizes/font_size = 48
-
 [connection signal="pressed" from="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer/WireframeButton" to="." method="_on_wireframe_button_pressed"]
+
 [connection signal="pressed" from="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer/WireframeOverlayButton" to="." method="_on_wireframe_overlay_button_pressed"]
+
 [connection signal="pressed" from="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer/NoclipButton" to="." method="_on_noclip_button_pressed"]
