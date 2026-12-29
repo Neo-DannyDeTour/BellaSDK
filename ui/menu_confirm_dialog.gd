@@ -20,6 +20,9 @@ var _trigger_control: Control = null
 ## Menu container root passed to [UIFocusManager] when restoring focus on cancel.
 var _fallback_root: Control = null
 
+## Control pushed onto [UIFocusManager] by the active prompt for balanced cleanup.
+var _pushed_focus_control: Control = null
+
 
 ## Configures pause-safe processing, centered placement, label wrapping, and dialog signals.
 func _ready() -> void:
@@ -40,10 +43,12 @@ func _ready() -> void:
 	hide()
 
 
-## Refreshes localized title, body, and button labels when the active locale changes.
+## Refreshes localized strings on locale changes and cleans up pushed focus on tree exit.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		SettingsControlHelpers.refresh_localized_modal(self)
+	elif what == NOTIFICATION_EXIT_TREE:
+		_clear_pending_state()
 
 
 ## Opens the confirmation dialog centered with localized strings and Cancel focused by default.
@@ -57,6 +62,7 @@ func open_prompt(
 	cancel_key: String = DEFAULT_CANCEL_KEY,
 	body_args: Array = [],
 ) -> void:
+	_pop_pushed_focus_entry()
 	_on_confirm = on_confirm
 	_fallback_root = fallback_root
 
@@ -68,7 +74,8 @@ func open_prompt(
 	_trigger_control = recorded_trigger
 
 	if is_instance_valid(UIFocusManager) and is_instance_valid(_trigger_control):
-		UIFocusManager.push_current_focus(_trigger_control)
+		if UIFocusManager.push_current_focus(_trigger_control):
+			_pushed_focus_control = _trigger_control
 
 	SettingsControlHelpers.register_localized_modal(
 		self, title_key, confirm_key, cancel_key, body_key
@@ -95,8 +102,7 @@ func close_active_dialog(restore_focus: bool = true) -> bool:
 	if restore_focus:
 		_restore_focus_after_cancel()
 	else:
-		_trigger_control = null
-		_fallback_root = null
+		_clear_pending_state()
 	return true
 
 
@@ -166,13 +172,17 @@ func _on_window_input(event: InputEvent) -> void:
 func _restore_focus_after_cancel() -> void:
 	var target_ctrl: Control = _trigger_control
 	var root_ctrl: Control = _fallback_root
+	var pushed_ctrl: Control = _pushed_focus_control
 	_trigger_control = null
 	_fallback_root = null
+	_pushed_focus_control = null
 
 	if is_instance_valid(UIFocusManager):
 		var restored: Control = UIFocusManager.restore_previous_focus(root_ctrl)
 		if is_instance_valid(restored):
 			return
+		if pushed_ctrl != null:
+			UIFocusManager.pop_focus_entry(pushed_ctrl)
 
 	if (
 		is_instance_valid(target_ctrl)
@@ -182,8 +192,17 @@ func _restore_focus_after_cancel() -> void:
 		target_ctrl.grab_focus()
 
 
-## Clears stored callback and focus references.
+## Clears stored callback, focus references, and any unconsumed focus history entry.
 func _clear_pending_state() -> void:
 	_on_confirm = Callable()
 	_trigger_control = null
 	_fallback_root = null
+	_pop_pushed_focus_entry()
+
+
+## Discards the focus entry pushed by the active prompt without altering viewport focus.
+func _pop_pushed_focus_entry() -> void:
+	var pushed_ctrl: Control = _pushed_focus_control
+	_pushed_focus_control = null
+	if pushed_ctrl != null and is_instance_valid(UIFocusManager):
+		UIFocusManager.pop_focus_entry(pushed_ctrl)

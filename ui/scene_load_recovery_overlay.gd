@@ -47,6 +47,9 @@ var _message_key: String = ""
 ## Optional custom translator Callable(message_key: String) -> String for the modal body.
 var _message_translator: Callable = Callable()
 
+## Tracks whether this overlay currently owns an active [UIFocusManager] menu layer.
+var _focus_layer_active: bool = false
+
 
 ## Builds the recovery overlay hierarchy with configurable node names, title key, and backdrop.
 func _init(
@@ -121,10 +124,16 @@ func _init(
 	refresh_translations()
 
 
-## Wires focus neighbors on tree entry and refreshes localized strings on locale changes.
+## Wires focus neighbors on tree entry, refreshes strings on locale changes,
+## and unregisters any active focus layer on tree exit.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_ENTER_TREE:
 		_wire_focus_neighbors()
+	elif what == NOTIFICATION_EXIT_TREE:
+		if _focus_layer_active:
+			_focus_layer_active = false
+			if is_instance_valid(UIFocusManager):
+				UIFocusManager.pop_menu_layer(self, false)
 	elif what == NOTIFICATION_TRANSLATION_CHANGED:
 		refresh_translations()
 
@@ -138,14 +147,22 @@ func present(message_key: String, translator: Callable = Callable()) -> void:
 		_wire_focus_neighbors()
 	visible = true
 	if is_instance_valid(UIFocusManager):
-		UIFocusManager.push_menu_layer(self, retry_button)
+		if not _focus_layer_active:
+			UIFocusManager.push_menu_layer(self, retry_button)
+			_focus_layer_active = true
+		elif is_instance_valid(retry_button) and UIFocusManager.is_control_focusable(retry_button):
+			retry_button.grab_focus()
 	elif is_instance_valid(retry_button):
 		retry_button.grab_focus()
 
 
-## Hides the recovery overlay.
-func dismiss() -> void:
+## Hides the recovery overlay and pops its [UIFocusManager] menu layer when active.
+func dismiss(restore_focus: bool = true) -> void:
 	visible = false
+	if _focus_layer_active:
+		_focus_layer_active = false
+		if is_instance_valid(UIFocusManager):
+			UIFocusManager.pop_menu_layer(self, restore_focus)
 
 
 ## Updates the stored message key and optional translator, then refreshes displayed strings.

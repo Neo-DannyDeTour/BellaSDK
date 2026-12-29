@@ -449,3 +449,119 @@ func test_confirming_return_to_main_menu_unpauses_and_transitions() -> void:
 	assert_false(get_tree().paused, "Scene tree must be unpaused after confirming Return.")
 	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE, "Mouse mode must be VISIBLE.")
 	assert_true(menu.transition_requested, "SceneTransition to main_menu.tscn must be triggered.")
+
+
+## Verifies MenuConfirmDialog balances UIFocusManager._focus_stack across confirm,
+## close_active_dialog(false), reset_dialog(), and re-opened prompts without popping outer entries.
+func test_menu_confirm_dialog_balances_focus_stack_across_close_paths() -> void:
+	var container: VBoxContainer = VBoxContainer.new()
+	add_child_autofree(container)
+	var outer_btn: Button = Button.new()
+	var trigger_a: Button = Button.new()
+	var trigger_b: Button = Button.new()
+	container.add_child(outer_btn)
+	container.add_child(trigger_a)
+	container.add_child(trigger_b)
+
+	var dlg: MenuConfirmDialog = CONFIRM_DIALOG_SCENE.instantiate() as MenuConfirmDialog
+	add_child_autofree(dlg)
+
+	UIFocusManager.push_current_focus(outer_btn)
+	assert_eq(UIFocusManager._focus_stack, [outer_btn])
+
+	# 1. Confirming must execute callback and pop the dialog's pushed focus entry.
+	var confirm_count: Array[int] = []
+	trigger_a.grab_focus()
+	dlg.open_prompt(
+		MainMenu.CONFIRM_RETURN_TITLE,
+		MainMenu.CONFIRM_RETURN_BODY,
+		MainMenu.CONFIRM_RETURN_ACTION,
+		func() -> void: confirm_count.append(1),
+		trigger_a,
+		container,
+	)
+	assert_eq(UIFocusManager._focus_stack, [outer_btn, trigger_a])
+	dlg.confirmed.emit()
+	assert_eq(confirm_count.size(), 1, "Confirm callback must run on confirmed.")
+	assert_eq(
+		UIFocusManager._focus_stack,
+		[outer_btn],
+		"Confirming MenuConfirmDialog must pop its pushed focus entry.",
+	)
+
+	# 2. Silent close_active_dialog(false) must pop without restoring focus or popping outer_btn.
+	trigger_a.grab_focus()
+	(
+		dlg
+		. open_prompt(
+			MainMenu.CONFIRM_RETURN_TITLE,
+			MainMenu.CONFIRM_RETURN_BODY,
+			MainMenu.CONFIRM_RETURN_ACTION,
+			Callable(),
+			trigger_a,
+			container,
+		)
+	)
+	assert_eq(UIFocusManager._focus_stack, [outer_btn, trigger_a])
+	assert_true(dlg.close_active_dialog(false))
+	assert_false(dlg.close_active_dialog(false))
+	assert_eq(
+		UIFocusManager._focus_stack,
+		[outer_btn],
+		"close_active_dialog(false) must pop only the dialog's focus entry.",
+	)
+
+	# 3. reset_dialog() (even called repeatedly) must pop once and keep outer_btn intact.
+	trigger_a.grab_focus()
+	(
+		dlg
+		. open_prompt(
+			MainMenu.CONFIRM_RETURN_TITLE,
+			MainMenu.CONFIRM_RETURN_BODY,
+			MainMenu.CONFIRM_RETURN_ACTION,
+			Callable(),
+			trigger_a,
+			container,
+		)
+	)
+	assert_eq(UIFocusManager._focus_stack, [outer_btn, trigger_a])
+	dlg.reset_dialog()
+	dlg.reset_dialog()
+	assert_eq(
+		UIFocusManager._focus_stack,
+		[outer_btn],
+		"Repeated reset_dialog() calls must not pop outer menu focus entries.",
+	)
+
+	# 4. Re-opening open_prompt() while already open must replace the prior pushed entry.
+	trigger_a.grab_focus()
+	(
+		dlg
+		. open_prompt(
+			MainMenu.CONFIRM_RETURN_TITLE,
+			MainMenu.CONFIRM_RETURN_BODY,
+			MainMenu.CONFIRM_RETURN_ACTION,
+			Callable(),
+			trigger_a,
+			container,
+		)
+	)
+	assert_eq(UIFocusManager._focus_stack, [outer_btn, trigger_a])
+	(
+		dlg
+		. open_prompt(
+			MainMenu.CONFIRM_EXIT_TITLE,
+			MainMenu.CONFIRM_EXIT_BODY,
+			MainMenu.CONFIRM_EXIT_ACTION,
+			Callable(),
+			trigger_b,
+			container,
+		)
+	)
+	assert_eq(
+		UIFocusManager._focus_stack,
+		[outer_btn, trigger_b],
+		"Re-opening open_prompt() while open must not leak the first trigger onto _focus_stack.",
+	)
+	dlg.reset_dialog()
+	assert_eq(UIFocusManager._focus_stack, [outer_btn])
