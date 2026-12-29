@@ -8,6 +8,9 @@ extends Panel
 ## Preloaded [SaveSlot] row scene instantiated for each save entry.
 const SAVE_SLOT_SCENE: PackedScene = preload("res://ui/save_slot.tscn")
 
+## Preloaded [MenuConfirmDialog] scene reused for destructive save/delete confirmations.
+const MENU_CONFIRM_DIALOG_SCENE: PackedScene = preload("res://ui/menu_confirm_dialog.tscn")
+
 ## Custom action identifier on the error dialog to remove a corrupt save slot.
 const ACTION_DELETE_CORRUPT: StringName = &"delete_corrupt"
 
@@ -42,10 +45,10 @@ var _pending_delete: Dictionary = {}
 var _pending_corrupt_save_id: String = ""
 
 ## Modal confirmation dialog guarding slot overwrites.
-var _overwrite_dialog: ConfirmationDialog = null
+var _overwrite_dialog: MenuConfirmDialog = null
 
 ## Modal confirmation dialog guarding permanent slot deletions.
-var _delete_dialog: ConfirmationDialog = null
+var _delete_dialog: MenuConfirmDialog = null
 
 ## Modal error dialog reporting save/load failures with optional corrupt-slot deletion.
 var _error_dialog: AcceptDialog = null
@@ -135,16 +138,29 @@ func close_active_dialog() -> bool:
 		_pending_corrupt_save_id = ""
 		_focus_after_refresh(-1)
 		return true
-	if is_instance_valid(_delete_dialog) and _delete_dialog.visible:
-		_delete_dialog.hide()
+	if is_instance_valid(_delete_dialog) and _delete_dialog.close_active_dialog(true):
 		_pending_delete.clear()
-		_focus_after_refresh(-1)
 		return true
-	if is_instance_valid(_overwrite_dialog) and _overwrite_dialog.visible:
-		_overwrite_dialog.hide()
+	if is_instance_valid(_overwrite_dialog) and _overwrite_dialog.close_active_dialog(true):
 		_pending_overwrite.clear()
-		_focus_after_refresh(-1)
 		return true
+	return false
+
+
+## Exits inline rename on a focused [SaveSlot] name box and moves focus to its primary button.
+func cancel_active_name_edit() -> bool:
+	if not visible or not is_inside_tree():
+		return false
+	var vp: Viewport = get_viewport()
+	if not is_instance_valid(vp):
+		return false
+	var focus_owner: Control = vp.gui_get_focus_owner()
+	if not is_instance_valid(focus_owner):
+		return false
+	for slot_ctrl: Control in _get_dynamic_save_slots():
+		var slot: SaveSlot = slot_ctrl as SaveSlot
+		if is_instance_valid(slot) and focus_owner == slot.name_input:
+			return slot.focus_primary_control()
 	return false
 
 
@@ -159,20 +175,14 @@ func has_open_dialog() -> bool:
 
 ## Creates and attaches modal confirmation and error dialogs as owned child nodes.
 func _setup_dialogs() -> void:
-	_overwrite_dialog = ConfirmationDialog.new()
-	_overwrite_dialog.name = "OverwriteConfirmDialog"
-	_overwrite_dialog.confirmed.connect(_on_overwrite_confirmed)
+	_overwrite_dialog = _create_confirm_dialog("OverwriteConfirmDialog")
 	_overwrite_dialog.canceled.connect(_on_overwrite_canceled)
-	add_child(_overwrite_dialog)
 	SettingsControlHelpers.register_localized_modal(
 		_overwrite_dialog, "Overwrite Save", "Overwrite", "Cancel"
 	)
 
-	_delete_dialog = ConfirmationDialog.new()
-	_delete_dialog.name = "DeleteConfirmDialog"
-	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	_delete_dialog = _create_confirm_dialog("DeleteConfirmDialog")
 	_delete_dialog.canceled.connect(_on_delete_canceled)
-	add_child(_delete_dialog)
 	SettingsControlHelpers.register_localized_modal(
 		_delete_dialog, "Delete Save", "Delete", "Cancel"
 	)
@@ -284,15 +294,28 @@ func _on_visibility_changed() -> void:
 
 ## Hides all owned dialogs and clears pending confirmation payloads.
 func _hide_all_dialogs() -> void:
-	if is_instance_valid(_overwrite_dialog) and _overwrite_dialog.visible:
-		_overwrite_dialog.hide()
-	if is_instance_valid(_delete_dialog) and _delete_dialog.visible:
-		_delete_dialog.hide()
+	if is_instance_valid(_overwrite_dialog):
+		_overwrite_dialog.reset_dialog()
+	if is_instance_valid(_delete_dialog):
+		_delete_dialog.reset_dialog()
 	if is_instance_valid(_error_dialog) and _error_dialog.visible:
 		_error_dialog.hide()
 	_pending_overwrite.clear()
 	_pending_delete.clear()
 	_pending_corrupt_save_id = ""
+
+
+## Instantiates a shared [MenuConfirmDialog] child node with the given [param dialog_name].
+func _create_confirm_dialog(dialog_name: String) -> MenuConfirmDialog:
+	var raw_dialog: Node = MENU_CONFIRM_DIALOG_SCENE.instantiate()
+	var dlg: MenuConfirmDialog = raw_dialog as MenuConfirmDialog
+	if not is_instance_valid(dlg):
+		if is_instance_valid(raw_dialog):
+			raw_dialog.queue_free()
+		dlg = MenuConfirmDialog.new()
+	dlg.name = dialog_name
+	add_child(dlg)
+	return dlg
 
 
 ## Reconciles the slot list from [method SaveManager.get_all_saves] by reusing existing nodes.
@@ -460,11 +483,21 @@ func _on_slot_action_pressed(base_path: String, slot: SaveSlot, save_id: String)
 		"name": slot_name,
 		"is_favorite": is_fav,
 	}
+	var trigger_btn: Control = slot.action_button if is_instance_valid(slot) else null
 	if is_instance_valid(_overwrite_dialog):
-		SettingsControlHelpers.set_localized_modal_body(
-			_overwrite_dialog, "Overwrite save '%s'?", [slot_name]
+		(
+			_overwrite_dialog
+			. open_prompt(
+				"Overwrite Save",
+				"Overwrite save '%s'?",
+				"Overwrite",
+				_on_overwrite_confirmed,
+				trigger_btn,
+				self,
+				MenuConfirmDialog.DEFAULT_CANCEL_KEY,
+				[slot_name],
+			)
 		)
-		_overwrite_dialog.popup_centered()
 
 
 ## Executes the confirmed slot overwrite while preserving slot name and favorite flag.
@@ -488,7 +521,6 @@ func _on_overwrite_confirmed() -> void:
 ## Clears pending overwrite state when the overwrite dialog is canceled.
 func _on_overwrite_canceled() -> void:
 	_pending_overwrite.clear()
-	_focus_after_refresh(-1)
 
 
 ## Persists inline renames and favorite toggles, refreshing ordering when favorite status changes.
@@ -527,11 +559,21 @@ func _on_slot_delete_pressed(save_id: String, base_path: String, slot: SaveSlot)
 		"base_path": base_path,
 		"index": slot_index,
 	}
+	var trigger_btn: Control = slot.delete_button if is_instance_valid(slot) else null
 	if is_instance_valid(_delete_dialog):
-		SettingsControlHelpers.set_localized_modal_body(
-			_delete_dialog, "Delete save '%s'? This cannot be undone.", [display_name]
+		(
+			_delete_dialog
+			. open_prompt(
+				"Delete Save",
+				"Delete save '%s'? This cannot be undone.",
+				"Delete",
+				_on_delete_confirmed,
+				trigger_btn,
+				self,
+				MenuConfirmDialog.DEFAULT_CANCEL_KEY,
+				[display_name],
+			)
 		)
-		_delete_dialog.popup_centered()
 
 
 ## Deletes the confirmed save triplet via [SaveManager], refreshes the list, and updates MainMenu.
@@ -559,7 +601,6 @@ func _on_delete_confirmed() -> void:
 ## Clears pending deletion state when the delete dialog is canceled.
 func _on_delete_canceled() -> void:
 	_pending_delete.clear()
-	_focus_after_refresh(-1)
 
 
 ## Dismisses dialogs and hides the panel after [signal SaveManager.load_completed] fires.
@@ -670,6 +711,24 @@ func _get_dynamic_save_slots() -> Array[Control]:
 	return slots
 
 
+## Resolves the preferred non-text focus target for [param target_slot].
+func _resolve_slot_primary_control(target_slot: Control) -> Control:
+	if target_slot is SaveSlot:
+		return (target_slot as SaveSlot).get_primary_focus_control()
+	for btn_name: String in ["ActionButton", "FavButton", "DeleteButton"]:
+		var btn: Control = target_slot.find_child(btn_name, true, false) as Control
+		if not is_instance_valid(btn):
+			continue
+		if is_instance_valid(UIFocusManager):
+			if UIFocusManager.is_control_focusable(btn):
+				return btn
+		elif btn.is_visible_in_tree():
+			if btn is BaseButton and (btn as BaseButton).disabled:
+				continue
+			return btn
+	return null
+
+
 ## Focuses an adjacent remaining save slot or falls back to create/close buttons.
 func _focus_after_refresh(preferred_index: int) -> void:
 	if not visible or not is_inside_tree():
@@ -680,13 +739,12 @@ func _focus_after_refresh(preferred_index: int) -> void:
 		if preferred_index >= 0:
 			target_idx = clampi(preferred_index, 0, slots.size() - 1)
 		var target_slot: Control = slots[target_idx]
-		if is_instance_valid(UIFocusManager):
-			var focused: Control = UIFocusManager.focus_first_valid(target_slot)
-			if is_instance_valid(focused):
-				return
-		var action_btn: Button = target_slot.find_child("ActionButton", true, false) as Button
-		if is_instance_valid(action_btn):
-			action_btn.grab_focus()
+		var primary_ctrl: Control = _resolve_slot_primary_control(target_slot)
+		if is_instance_valid(primary_ctrl):
+			if is_instance_valid(UIFocusManager):
+				UIFocusManager.push_menu_layer(self, primary_ctrl)
+			else:
+				primary_ctrl.grab_focus()
 			return
 
 	if (

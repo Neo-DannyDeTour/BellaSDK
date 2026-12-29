@@ -875,6 +875,16 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
+		if (
+			is_instance_valid(save_load_panel)
+			and save_load_panel.visible
+			and save_load_panel.has_method(&"cancel_active_name_edit")
+			and bool(save_load_panel.call(&"cancel_active_name_edit"))
+		):
+			print("UI: Cancel input caught -> Exiting SaveSlot name edit.")
+			get_viewport().set_input_as_handled()
+			return
+
 		if is_instance_valid(confirm_dialog) and confirm_dialog.close_active_dialog():
 			print("UI: Cancel input caught -> Closing active MainMenu confirmation dialog.")
 			if get_viewport() != null:
