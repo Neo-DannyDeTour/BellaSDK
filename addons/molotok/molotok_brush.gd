@@ -1342,6 +1342,41 @@ func bridge_edges(edges: Array[Vector2i], mat: Material = null) -> Dictionary:
 	return res
 
 
+## Subdivides selected quad faces into [param cols] x [param rows] sub-quads and rebuilds mesh.
+func quad_slice_faces(face_indices: Array[int], cols: int, rows: int) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.quad_slice_faces(
+		vertices, faces, face_indices, cols, rows
+	)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Splits [param face_idx] along local polyline [param points_local] and rebuilds mesh.
+func knife_cut_face(face_idx: int, points_local: PackedVector3Array) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.knife_cut_face(vertices, faces, face_idx, points_local)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Returns indices of all faces with more than 4 vertices (N-gons).
+func get_ngon_face_indices() -> Array[int]:
+	var ngons: Array[int] = []
+	for f_idx: int in range(faces.size()):
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
+		if loop.size() > 4:
+			ngons.append(f_idx)
+	return ngons
+
+
+## Returns the edge/vertex count of face [param face_idx], or 0 when out of bounds.
+func get_face_edge_count(face_idx: int) -> int:
+	if face_idx < 0 or face_idx >= faces.size():
+		return 0
+	return MolotokGeometryUtils.get_face_indices(faces[face_idx]).size()
+
+
 ## Imports any [Mesh] into a [MolotokBrush], welding at 0.001m and merging coplanar triangles.
 static func from_mesh(mesh: Mesh, mat: Material = null) -> MolotokBrush:
 	if not is_instance_valid(mesh) or mesh.get_surface_count() == 0:

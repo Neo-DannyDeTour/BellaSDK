@@ -84,6 +84,15 @@ signal texture_lock_toggled(enabled: bool)
 ## Emitted when the user toggles editor visibility of tool-material face preview meshes.
 signal show_tool_faces_toggled(enabled: bool)
 
+## Emitted when the user toggles the 3D N-gon (>4 vertex face) warning overlay.
+signal show_ngons_toggled(enabled: bool)
+
+## Emitted when the user clicks Quad Slice in the contextual Face options bar.
+signal quad_slice_requested(cols: int, rows: int)
+
+## Emitted when the user switches the Cut tool sub-mode (0=Inset Rect, 1=Knife).
+signal cut_sub_mode_changed(sub_mode: int)
+
 ## Emitted when the user clicks Apply Material in the contextual Face options bar.
 signal apply_material_requested
 
@@ -189,6 +198,7 @@ var _reset_work_plane_btn: Button = null
 var _active_material_picker: EditorResourcePicker = null
 var _texture_lock_check: CheckBox = null
 var _show_tool_faces_check: CheckBox = null
+var _show_ngons_check: CheckBox = null
 var _align_normal_check: CheckBox = null
 var _drop_to_floor_btn: Button = null
 var _thumb_slider: HSlider = null
@@ -202,9 +212,13 @@ var _refresh_btn: Button = null
 var _more_btn: Button = null
 var _more_popup: PopupPanel = null
 var _thumb_size_label: Label = null
+var _face_edge_count_badge: Label = null
 var _status_label: Label = null
 
 var _tool_options_bar: PanelContainer = null
+var _cut_opts_box: HBoxContainer = null
+var _cut_sub_mode_option: OptionButton = null
+var _cut_hint_lbl: Label = null
 var _clip_opts_box: HBoxContainer = null
 var _clip_keep_option: OptionButton = null
 var _halve_v_btn: Button = null
@@ -244,6 +258,9 @@ var _detach_faces_btn: Button = null
 var _flip_normals_btn: Button = null
 var _quick_thicken_btn: Button = null
 var _delete_backfaces_check: CheckBox = null
+var _quad_slice_cols_spin: SpinBox = null
+var _quad_slice_rows_spin: SpinBox = null
+var _quad_slice_btn: Button = null
 var _merge_opts_box: HBoxContainer = null
 var _merge_brushes_btn: Button = null
 var _work_plane_opts_box: HBoxContainer = null
@@ -265,6 +282,7 @@ var _thumb_renderer: MolotokThumbnailRenderer = null
 var _current_grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
 var _active_work_plane: Transform3D = Transform3D.IDENTITY
 var _four_view_checked: bool = false
+var _show_ngons_checked: bool = false
 var _active_brush_mode: int = 0
 var _catalog_loaded: bool = false
 var _catalog_scan_count: int = 0
@@ -366,6 +384,7 @@ func set_four_view_checked(checked: bool) -> void:
 func set_brush_mode_ui(mode: int) -> void:
 	_active_brush_mode = mode
 	var show_select: bool = mode == int(MolotokBrushTool.ToolMode.SELECT)
+	var show_cut: bool = mode == int(MolotokBrushTool.ToolMode.CUT)
 	var show_clip: bool = mode == int(MolotokBrushTool.ToolMode.CLIP)
 	var show_arc: bool = mode == int(MolotokBrushTool.ToolMode.ARC)
 	var show_vertex: bool = mode == int(MolotokBrushTool.ToolMode.VERTEX)
@@ -374,6 +393,8 @@ func set_brush_mode_ui(mode: int) -> void:
 	var show_merge: bool = show_select or show_vertex or show_edge or show_face
 	var show_pick_plane: bool = mode == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
 
+	if is_instance_valid(_cut_opts_box):
+		_cut_opts_box.visible = show_cut
 	if is_instance_valid(_clip_opts_box):
 		_clip_opts_box.visible = show_clip
 	if is_instance_valid(_arc_opts_box):
@@ -390,7 +411,8 @@ func set_brush_mode_ui(mode: int) -> void:
 		_work_plane_opts_box.visible = show_pick_plane
 	if is_instance_valid(_tool_options_bar):
 		_tool_options_bar.visible = (
-			show_clip
+			show_cut
+			or show_clip
 			or show_arc
 			or show_vertex
 			or show_edge
@@ -398,6 +420,51 @@ func set_brush_mode_ui(mode: int) -> void:
 			or show_merge
 			or show_pick_plane
 		)
+
+
+## Syncs the Cut tool sub-mode selector without emitting [signal cut_sub_mode_changed].
+func set_cut_sub_mode_ui(sub_mode: int) -> void:
+	var target_id: int = (
+		int(MolotokBrushTool.CutSubMode.KNIFE)
+		if sub_mode == int(MolotokBrushTool.CutSubMode.KNIFE)
+		else int(MolotokBrushTool.CutSubMode.INSET_RECT)
+	)
+	if is_instance_valid(_cut_sub_mode_option):
+		var idx: int = _cut_sub_mode_option.get_item_index(target_id)
+		if idx >= 0:
+			_cut_sub_mode_option.select(idx)
+	_update_cut_hint_label(target_id)
+
+
+## Syncs the Show N-gons checkbox without emitting [signal show_ngons_toggled].
+func set_show_ngons_ui(enabled: bool) -> void:
+	_show_ngons_checked = enabled
+	if is_instance_valid(_show_ngons_check):
+		_show_ngons_check.set_pressed_no_signal(enabled)
+
+
+## Updates the selected-face edge-count badge next to the status label.
+func set_face_edge_count_ui(edge_count: int, face_count: int = 1) -> void:
+	if not is_instance_valid(_face_edge_count_badge):
+		return
+	if face_count <= 0 or edge_count <= 0:
+		_face_edge_count_badge.text = ""
+		_face_edge_count_badge.visible = false
+		return
+	var kind_text: String = ""
+	if edge_count > 4:
+		kind_text = "[%d-gon: %d edges]" % [edge_count, edge_count]
+		_face_edge_count_badge.modulate = Color(1.0, 0.35, 0.25, 1.0)
+	elif edge_count == 4:
+		kind_text = "[Quad: 4 edges]"
+		_face_edge_count_badge.modulate = Color(0.45, 0.9, 0.55, 1.0)
+	else:
+		kind_text = "[Tri: %d edges]" % edge_count
+		_face_edge_count_badge.modulate = Color(0.95, 0.85, 0.45, 1.0)
+	if face_count > 1:
+		kind_text += " (%d sel)" % face_count
+	_face_edge_count_badge.text = kind_text
+	_face_edge_count_badge.visible = true
 
 
 ## Updates the inline arch height and steps SpinBoxes without emitting value signals.
@@ -884,6 +951,13 @@ func _build_toolbar() -> void:
 	_show_tool_faces_check.toggled.connect(_on_show_tool_faces_toggled)
 	material_group.add_child(_show_tool_faces_check)
 
+	_show_ngons_check = CheckBox.new()
+	_show_ngons_check.text = "Show N-gons"
+	_show_ngons_check.button_pressed = _show_ngons_checked
+	_show_ngons_check.tooltip_text = "Highlight faces with more than 4 vertices in the 3D viewport"
+	_show_ngons_check.toggled.connect(_on_show_ngons_toggled)
+	material_group.add_child(_show_ngons_check)
+
 	_add_toolbar_separator()
 
 	var placement_group: HBoxContainer = _create_toolbar_group()
@@ -945,6 +1019,12 @@ func _build_toolbar() -> void:
 	_build_more_popup()
 
 	_add_toolbar_separator()
+
+	_face_edge_count_badge = Label.new()
+	_face_edge_count_badge.text = ""
+	_face_edge_count_badge.visible = false
+	_face_edge_count_badge.tooltip_text = "Vertex/edge count of the active selected face"
+	_toolbar.add_child(_face_edge_count_badge)
 
 	_status_label = Label.new()
 	_status_label.text = "Ready (Drag prefab into 3D)"
@@ -1331,6 +1411,58 @@ func _build_contextual_tool_bar() -> void:
 	_delete_backfaces_check.tooltip_text = "Remove original backfaces during Quick Thicken"
 	_delete_backfaces_check.toggled.connect(_on_delete_backfaces_toggled)
 	_face_opts_box.add_child(_delete_backfaces_check)
+
+	var slice_lbl: Label = Label.new()
+	slice_lbl.text = "Cols:"
+	_face_opts_box.add_child(slice_lbl)
+
+	_quad_slice_cols_spin = SpinBox.new()
+	_quad_slice_cols_spin.min_value = float(MolotokTopologyOps.QUAD_SLICE_MIN_DIVS)
+	_quad_slice_cols_spin.max_value = float(MolotokTopologyOps.QUAD_SLICE_MAX_DIVS)
+	_quad_slice_cols_spin.step = 1.0
+	_quad_slice_cols_spin.value = 2.0
+	_quad_slice_cols_spin.custom_minimum_size = Vector2(58.0, 0.0)
+	_quad_slice_cols_spin.tooltip_text = "Quad Slice Columns (1-16)"
+	_face_opts_box.add_child(_quad_slice_cols_spin)
+
+	var rows_lbl: Label = Label.new()
+	rows_lbl.text = "Rows:"
+	_face_opts_box.add_child(rows_lbl)
+
+	_quad_slice_rows_spin = SpinBox.new()
+	_quad_slice_rows_spin.min_value = float(MolotokTopologyOps.QUAD_SLICE_MIN_DIVS)
+	_quad_slice_rows_spin.max_value = float(MolotokTopologyOps.QUAD_SLICE_MAX_DIVS)
+	_quad_slice_rows_spin.step = 1.0
+	_quad_slice_rows_spin.value = 2.0
+	_quad_slice_rows_spin.custom_minimum_size = Vector2(58.0, 0.0)
+	_quad_slice_rows_spin.tooltip_text = "Quad Slice Rows (1-16)"
+	_face_opts_box.add_child(_quad_slice_rows_spin)
+
+	_quad_slice_btn = Button.new()
+	_quad_slice_btn.text = "Quad Slice"
+	_quad_slice_btn.tooltip_text = "Subdivide selected quad face(s) into Cols x Rows sub-quads"
+	_quad_slice_btn.pressed.connect(_on_quad_slice_pressed)
+	_face_opts_box.add_child(_quad_slice_btn)
+
+	_cut_opts_box = HBoxContainer.new()
+	_cut_opts_box.visible = false
+	container.add_child(_cut_opts_box)
+
+	var cut_lbl: Label = Label.new()
+	cut_lbl.text = "Cut Mode:"
+	_cut_opts_box.add_child(cut_lbl)
+
+	_cut_sub_mode_option = OptionButton.new()
+	_cut_sub_mode_option.add_item("Inset Rect", int(MolotokBrushTool.CutSubMode.INSET_RECT))
+	_cut_sub_mode_option.add_item("Knife", int(MolotokBrushTool.CutSubMode.KNIFE))
+	_cut_sub_mode_option.select(0)
+	_cut_sub_mode_option.tooltip_text = "Switch between rectangular face inset and freehand Knife"
+	_cut_sub_mode_option.item_selected.connect(_on_cut_sub_mode_selected)
+	_cut_opts_box.add_child(_cut_sub_mode_option)
+
+	_cut_hint_lbl = Label.new()
+	_cut_opts_box.add_child(_cut_hint_lbl)
+	_update_cut_hint_label(int(MolotokBrushTool.CutSubMode.INSET_RECT))
 
 	_merge_opts_box = HBoxContainer.new()
 	_merge_opts_box.visible = false
@@ -2009,6 +2141,38 @@ func _on_overwrite_dialog_confirmed() -> void:
 func _on_overwrite_dialog_canceled() -> void:
 	_pending_overwrite_name = ""
 	save_prefab_overwrite_canceled.emit()
+
+
+func _on_show_ngons_toggled(toggled_on: bool) -> void:
+	_show_ngons_checked = toggled_on
+	show_ngons_toggled.emit(toggled_on)
+
+
+func _on_quad_slice_pressed() -> void:
+	var cols: int = (
+		int(_quad_slice_cols_spin.value) if is_instance_valid(_quad_slice_cols_spin) else 2
+	)
+	var rows: int = (
+		int(_quad_slice_rows_spin.value) if is_instance_valid(_quad_slice_rows_spin) else 2
+	)
+	quad_slice_requested.emit(cols, rows)
+
+
+func _on_cut_sub_mode_selected(index: int) -> void:
+	if not is_instance_valid(_cut_sub_mode_option):
+		return
+	var sub_mode: int = _cut_sub_mode_option.get_item_id(index)
+	_update_cut_hint_label(sub_mode)
+	cut_sub_mode_changed.emit(sub_mode)
+
+
+func _update_cut_hint_label(sub_mode: int) -> void:
+	if not is_instance_valid(_cut_hint_lbl):
+		return
+	if sub_mode == int(MolotokBrushTool.CutSubMode.KNIFE):
+		_cut_hint_lbl.text = "Click face verts/edges/grid; Enter or Dbl-Click to cut, Esc/RMB cancel"
+	else:
+		_cut_hint_lbl.text = "Drag a grid-snapped rectangle on any face to inset"
 
 
 class MolotokAssetList:
