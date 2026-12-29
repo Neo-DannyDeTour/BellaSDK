@@ -1122,7 +1122,7 @@ func _detonate_water_dive() -> void:
 
 	water_dive_exploded.emit(_dive_water_node, impact_pos)
 	if is_instance_valid(health_component) and health_component.current_health > 0:
-		health_component.take_damage(health_component.current_health)
+		health_component.take_damage(health_component.current_health, Vector3.INF, true)
 
 
 ## Electrifies all hostile actors currently inside [param water_node].

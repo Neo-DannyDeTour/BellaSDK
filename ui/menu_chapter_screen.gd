@@ -94,6 +94,9 @@ var confirm_dialog: MenuConfirmDialog = get_node_or_null("%MenuConfirmDialog") a
 ## Shared inline status banner for asset-pack notices, empty chapter lists, and pre-loader errors.
 @onready var status_banner: MenuStatusBanner = get_node_or_null("%StatusBanner") as MenuStatusBanner
 
+## Dropdown menu for selecting campaign difficulty before launching a chapter.
+@onready var difficulty_option: OptionButton = get_node_or_null("%DifficultyOption") as OptionButton
+
 
 ## Initializes signals and populates chapter selection list.
 func _ready() -> void:
@@ -105,6 +108,7 @@ func _ready() -> void:
 	chapter_button_template.hide()
 	play_button.pressed.connect(_on_play_pressed)
 	back_button.pressed.connect(_on_back_pressed)
+	_setup_difficulty_selector()
 
 	var has_full_assets: bool = _has_full_production_assets()
 	var include_dev_only: bool = OS.is_debug_build()
@@ -261,8 +265,49 @@ func resolve_chapter_texture(
 ## Cleans up static active instance reference upon scene exit.
 func _exit_tree() -> void:
 	print("ChapterScreen: _exit_tree() cleaning up active instance.")
+	if is_instance_valid(GlobalSettings):
+		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	if active_instance == self:
 		active_instance = null
+
+
+## Initializes the chapter screen difficulty dropdown and binds it to [GlobalSettings].
+func _setup_difficulty_selector() -> void:
+	if not is_instance_valid(difficulty_option):
+		return
+	difficulty_option.clear()
+	difficulty_option.add_item(tr("DIFFICULTY_EASY"), DifficultyConfig.DIFFICULTY_EASY)
+	difficulty_option.add_item(tr("DIFFICULTY_NORMAL"), DifficultyConfig.DIFFICULTY_NORMAL)
+	difficulty_option.add_item(tr("DIFFICULTY_HARD"), DifficultyConfig.DIFFICULTY_HARD)
+	difficulty_option.selected = DifficultyConfig.get_current_difficulty()
+	if not difficulty_option.item_selected.is_connected(_on_difficulty_selected):
+		difficulty_option.item_selected.connect(_on_difficulty_selected)
+	if is_instance_valid(GlobalSettings):
+		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
+			GlobalSettings.setting_changed.connect(_on_setting_changed)
+
+
+## Saves the selected difficulty tier immediately to [GlobalSettings].
+func _on_difficulty_selected(index: int) -> void:
+	var normalized: int = DifficultyConfig.normalize_difficulty(index)
+	print("ChapterScreen: Difficulty selected -> ", normalized)
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DIFFICULTY, normalized
+		)
+
+
+## Synchronizes the chapter screen difficulty picker when changed externally.
+func _on_setting_changed(section: String, key: String, value: Variant) -> void:
+	if (
+		section == SettingsSchema.SECTION_GAMEPLAY
+		and key == SettingsSchema.KEY_DIFFICULTY
+		and value is int
+	):
+		var diff_idx: int = DifficultyConfig.normalize_difficulty(value as int)
+		if is_instance_valid(difficulty_option) and difficulty_option.selected != diff_idx:
+			difficulty_option.selected = diff_idx
 
 
 ## Refreshes localized chapter card titles and preview text when the active locale changes.
@@ -287,6 +332,11 @@ func _refresh_localized_texts() -> void:
 			desc_title.text = tr(preview_chapter.chapter_name)
 		if is_instance_valid(desc_text):
 			desc_text.text = tr(preview_chapter.description)
+
+	if is_instance_valid(difficulty_option) and difficulty_option.item_count >= 3:
+		difficulty_option.set_item_text(DifficultyConfig.DIFFICULTY_EASY, tr("DIFFICULTY_EASY"))
+		difficulty_option.set_item_text(DifficultyConfig.DIFFICULTY_NORMAL, tr("DIFFICULTY_NORMAL"))
+		difficulty_option.set_item_text(DifficultyConfig.DIFFICULTY_HARD, tr("DIFFICULTY_HARD"))
 
 
 ## Returns true when this chapter screen was opened from an active paused game session.

@@ -51,9 +51,16 @@ func _ready() -> void:
 	if not is_debug_allowed and is_instance_valid(section_debug):
 		section_debug.hide()
 
+	_setup_difficulty_options()
 	_setup_language_options()
 	_load_preferences()
 	_connect_signals()
+
+
+## Refreshes localized dropdown entries when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_difficulty_option_labels()
 
 
 ## Disconnects live settings listeners on tree exit.
@@ -61,6 +68,26 @@ func _exit_tree() -> void:
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+
+
+## Populates difficulty dropdown items in order (Easy, Normal, Hard).
+func _setup_difficulty_options() -> void:
+	print("GameplayPanel: Populating difficulty options.")
+	if not is_instance_valid(difficulty_option):
+		return
+	difficulty_option.clear()
+	difficulty_option.add_item(tr("DIFFICULTY_EASY"), DifficultyConfig.DIFFICULTY_EASY)
+	difficulty_option.add_item(tr("DIFFICULTY_NORMAL"), DifficultyConfig.DIFFICULTY_NORMAL)
+	difficulty_option.add_item(tr("DIFFICULTY_HARD"), DifficultyConfig.DIFFICULTY_HARD)
+
+
+## Updates localized text for existing difficulty dropdown items while preserving selection.
+func _refresh_difficulty_option_labels() -> void:
+	if not is_instance_valid(difficulty_option) or difficulty_option.item_count < 3:
+		return
+	difficulty_option.set_item_text(DifficultyConfig.DIFFICULTY_EASY, tr("DIFFICULTY_EASY"))
+	difficulty_option.set_item_text(DifficultyConfig.DIFFICULTY_NORMAL, tr("DIFFICULTY_NORMAL"))
+	difficulty_option.set_item_text(DifficultyConfig.DIFFICULTY_HARD, tr("DIFFICULTY_HARD"))
 
 
 ## Populates language dropdown items in order.
@@ -133,11 +160,13 @@ func _load_preferences() -> void:
 		)
 		developer_console_toggle.set_pressed_no_signal(dev_console)
 
-	if is_instance_valid(difficulty_option) and difficulty_option.visible:
-		var diff_idx: int = GlobalSettings.get_setting_int(
-			SettingsSchema.SECTION_GAMEPLAY,
-			SettingsSchema.KEY_DIFFICULTY,
-			SettingsSchema.DEFAULT_DIFFICULTY
+	if is_instance_valid(difficulty_option):
+		var diff_idx: int = DifficultyConfig.normalize_difficulty(
+			GlobalSettings.get_setting_int(
+				SettingsSchema.SECTION_GAMEPLAY,
+				SettingsSchema.KEY_DIFFICULTY,
+				SettingsSchema.DEFAULT_DIFFICULTY
+			)
 		)
 		difficulty_option.selected = diff_idx
 
@@ -162,7 +191,7 @@ func _load_preferences() -> void:
 ## Connects all control signals to local handlers.
 func _connect_signals() -> void:
 	print("GameplayPanel: Connecting UI signals.")
-	if is_instance_valid(difficulty_option) and difficulty_option.visible:
+	if is_instance_valid(difficulty_option):
 		difficulty_option.item_selected.connect(_on_difficulty_selected)
 	if is_instance_valid(godmode_toggle):
 		godmode_toggle.toggled.connect(_on_godmode_toggled)
@@ -200,9 +229,10 @@ func _apply_language(index: int) -> void:
 
 ## Handles difficulty option selection.
 func _on_difficulty_selected(index: int) -> void:
-	print("GameplayPanel: Difficulty changed -> ", index)
+	var normalized: int = DifficultyConfig.normalize_difficulty(index)
+	print("GameplayPanel: Difficulty changed -> ", normalized)
 	GlobalSettings.save_setting(
-		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DIFFICULTY, index
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DIFFICULTY, normalized
 	)
 
 
@@ -310,6 +340,10 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 				and fast_weapon_switch_toggle.button_pressed != fws
 			):
 				fast_weapon_switch_toggle.set_pressed_no_signal(fws)
+		elif key == SettingsSchema.KEY_DIFFICULTY and value is int:
+			var diff_idx: int = DifficultyConfig.normalize_difficulty(value as int)
+			if is_instance_valid(difficulty_option) and difficulty_option.selected != diff_idx:
+				difficulty_option.selected = diff_idx
 		elif key == SettingsSchema.KEY_LANGUAGE and value is int:
 			var lang_idx: int = value as int
 			if is_instance_valid(language_option) and language_option.selected != lang_idx:

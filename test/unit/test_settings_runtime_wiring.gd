@@ -252,7 +252,7 @@ func test_note_reader_instruction_ui_respects_show_tutorials_setting() -> void:
 	assert_false(reader._instruction_ui.visible)
 
 
-## Verifies unbacked Difficulty, Region, and Vibration controls are hidden across all menus.
+## Verifies unbacked Region and Vibration controls are hidden while Difficulty is visible.
 func test_unimplemented_controls_are_hidden_and_excluded_from_search() -> void:
 	var gameplay: GameplayPanel = GAMEPLAY_PANEL_SCENE.instantiate() as GameplayPanel
 	var controls: ControlsPanel = CONTROLS_PANEL_SCENE.instantiate() as ControlsPanel
@@ -263,16 +263,16 @@ func test_unimplemented_controls_are_hidden_and_excluded_from_search() -> void:
 	add_child_autofree(controls)
 	add_child_autofree(accessibility)
 
-	# GameplayPanel: Difficulty and Region hidden; Tutorials visible.
+	# GameplayPanel: Difficulty and Tutorials visible; Region hidden.
 	var diff_label: Control = gameplay.find_child("DifficultyLabel", true, false) as Control
 	var diff_opt: Control = gameplay.find_child("DifficultyOption", true, false) as Control
 	var reg_label: Control = gameplay.find_child("RegionLabel", true, false) as Control
 	var reg_opt: Control = gameplay.find_child("RegionOption", true, false) as Control
 	var tut_toggle: Control = gameplay.find_child("TutorialsToggle", true, false) as Control
 	assert_not_null(diff_label)
-	assert_false(diff_label.visible)
+	assert_true(diff_label.visible)
 	assert_not_null(diff_opt)
-	assert_false(diff_opt.visible)
+	assert_true(diff_opt.visible)
 	assert_not_null(reg_label)
 	assert_false(reg_label.visible)
 	assert_not_null(reg_opt)
@@ -292,7 +292,7 @@ func test_unimplemented_controls_are_hidden_and_excluded_from_search() -> void:
 		assert_not_null(ctrl)
 		assert_false(ctrl.visible, "AccessibilityPanel.%s should be hidden." % node_name)
 
-	# SettingsSearch excludes hidden Difficulty, Matchmaking Region, and Vibration entries.
+	# SettingsSearch indexes Difficulty and excludes hidden Region and Vibration entries.
 	var search: SettingsSearch = SettingsSearch.new()
 	var bar: LineEdit = LineEdit.new()
 	bar.name = "SettingsSearchEdit"
@@ -320,7 +320,7 @@ func test_unimplemented_controls_are_hidden_and_excluded_from_search() -> void:
 	var indexed_titles: Array[String] = []
 	for entry: Dictionary in search._search_index:
 		indexed_titles.append(str(entry.get("title", "")))
-	assert_false(indexed_titles.has("Difficulty"))
+	assert_true(indexed_titles.has("Difficulty"))
 	assert_false(indexed_titles.has("Matchmaking Region"))
 	assert_false(indexed_titles.has("Vibration"))
 	assert_false(indexed_titles.has("Vibration Strength"))
