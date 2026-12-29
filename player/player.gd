@@ -176,9 +176,6 @@ var _is_psychic_bracing: bool = false
 ## Remembers weapon holder visibility prior to psychic brace suppression.
 var _weapon_holder_was_visible: bool = true
 
-## Cached [InputHelper] autoload reference to avoid per-frame root lookups.
-var _input_helper: Node = null
-
 
 ## Initializes groups, subcomponents, and global singleton bindings.
 func _ready() -> void:
@@ -203,7 +200,6 @@ func _ready() -> void:
 	if not is_instance_valid(console_node):
 		console_node = get_node_or_null("/root/Console")
 	in_game_console = console_node as CanvasLayer
-	_input_helper = get_node_or_null("/root/InputHelper")
 
 	if not is_instance_valid(ui_controller):
 		ui_controller = get_node_or_null("UI") as UIController

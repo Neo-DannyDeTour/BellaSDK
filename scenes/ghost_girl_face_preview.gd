@@ -300,21 +300,25 @@ func step_synthetic_arkit_frame(phase_sec: float = -1.0) -> Variant:
 		and packet_script.has_method(&"build_packet_bytes")
 		and packet_script.can_instantiate()
 	):
-		var raw_bytes: Variant = packet_script.call(
-			&"build_packet_bytes",
-			"SYNTH-GHOSTGIRL",
-			"GhostGirlSweep",
-			_synth_frame_counter,
-			60,
-			_synth_weights,
+		var raw_bytes: Variant = (
+			packet_script
+			. call(
+				&"build_packet_bytes",
+				"SYNTH-GHOSTGIRL",
+				"GhostGirlSweep",
+				_synth_frame_counter,
+				60,
+				_synth_weights,
+			)
 		)
 		var packet: Variant = packet_script.call(&"new", raw_bytes)
-		if packet is Object and is_instance_valid(packet) and bool(packet.get(&"is_valid")):
-			var raw_weights: Variant = packet.get(&"blendshapes_array")
+		var packet_obj: Object = packet as Object
+		if is_instance_valid(packet_obj) and bool(packet_obj.get(&"is_valid")):
+			var raw_weights: Variant = packet_obj.get(&"blendshapes_array")
 			if raw_weights is PackedFloat32Array:
 				_apply_arkit_to_rigs(raw_weights as PackedFloat32Array)
 			if _is_recorder_recording():
-				_recorder.call(&"record_packet", packet)
+				_recorder.call(&"record_packet", packet_obj)
 				_refresh_status_label()
 		return packet
 
@@ -638,13 +642,14 @@ func _on_facial_clip_finished(_anim_name: StringName) -> void:
 
 ## Applies incoming live UDP [param packet] frames to both rigs and active recording.
 func _on_arkit_frame_received(_subject: Variant, packet: Variant) -> void:
-	if not (packet is Object) or not is_instance_valid(packet) or not bool(packet.get(&"is_valid")):
+	var packet_obj: Object = packet as Object
+	if not is_instance_valid(packet_obj) or not bool(packet_obj.get(&"is_valid")):
 		return
-	var raw_weights: Variant = packet.get(&"blendshapes_array")
+	var raw_weights: Variant = packet_obj.get(&"blendshapes_array")
 	if raw_weights is PackedFloat32Array:
 		_apply_arkit_to_rigs(raw_weights as PackedFloat32Array)
 	if _is_recorder_recording():
-		_recorder.call(&"record_packet", packet)
+		_recorder.call(&"record_packet", packet_obj)
 		_refresh_status_label()
 
 

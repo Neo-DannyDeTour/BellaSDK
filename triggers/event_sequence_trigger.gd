@@ -259,8 +259,7 @@ func _connect_source_signal() -> void:
 	if not is_instance_valid(source):
 		push_warning(
 			(
-				"EventSequenceTrigger '%s': Signal source path '%s' "
-				% [name, signal_source_path]
+				"EventSequenceTrigger '%s': Signal source path '%s' " % [name, signal_source_path]
 				+ "could not be resolved (signal '%s')." % [trigger_signal_name]
 			)
 		)

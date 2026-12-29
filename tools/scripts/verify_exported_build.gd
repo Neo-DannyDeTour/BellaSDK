@@ -37,6 +37,8 @@ var _starter_node: Node = null
 ## Verifies core scripts, scenes, and mounts levels/sdk_starter.tscn inside the exported binary.
 func _initialize() -> void:
 	var errors: PackedStringArray = PackedStringArray()
+	if FileAccess.file_exists("res://addons/molotok/molotok_playtest_request.gd"):
+		errors.append("Excluded addon path visible in res://; not isolated to BellaSDK.pck.")
 	_verify_core_scripts(errors)
 	_verify_core_scenes(errors)
 

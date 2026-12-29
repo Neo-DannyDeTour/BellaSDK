@@ -94,10 +94,17 @@ jobs:
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          BIN="build/${{ matrix.artifact_name }}/${{ matrix.binary_name }}"
+          REPO_ROOT="$(pwd)"
+          BIN="${REPO_ROOT}/build/${{ matrix.artifact_name }}/${{ matrix.binary_name }}"
+          PCK="${REPO_ROOT}/build/${{ matrix.artifact_name }}/BellaSDK.pck"
           chmod +x "${BIN}"
-          timeout 60s python3 .github/scripts/run_godot_with_stderr_gate.py -- "${BIN}" --headless --quit-after 15
-          timeout 60s python3 .github/scripts/run_godot_with_stderr_gate.py -- "${BIN}" --headless -s "$(pwd)/tools/scripts/verify_exported_build.gd"
+          timeout 60s python3 "${REPO_ROOT}/.github/scripts/run_godot_with_stderr_gate.py" -- "${BIN}" --headless --quit-after 15
+          # Godot release export templates strip -s/--script support, so run the
+          # PCK verification script via the headless engine with --main-pack from
+          # an isolated empty directory (so excluded repo files cannot leak in).
+          SMOKE_TMP="$(mktemp -d)"
+          trap 'rm -rf "${SMOKE_TMP}"' EXIT
+          (cd "${SMOKE_TMP}" && timeout 60s python3 "${REPO_ROOT}/.github/scripts/run_godot_with_stderr_gate.py" -- godot --headless --main-pack "${PCK}" -s "${REPO_ROOT}/tools/scripts/verify_exported_build.gd")
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
