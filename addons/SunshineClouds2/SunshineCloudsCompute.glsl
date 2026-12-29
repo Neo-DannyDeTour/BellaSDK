@@ -692,6 +692,12 @@ void main() {
 
 	lightColor.rgb = mix(physicalFogColor, mix(lightColor.rgb, ambientfogdistancecolor, fogweight), genericData.data.atmosphere_simple_blend);
 
+	if (any(isnan(lightColor)) || any(isinf(lightColor))) {
+		lightColor = vec4(0.0);
+	}
+	lightColor.rgb = clamp(lightColor.rgb, vec3(0.0), vec3(65000.0));
+	lightColor.a = clamp(lightColor.a, 0.0, 1.0);
+
 	//accumulation preperation:
 	float finalDensityDistance = min(traveledDistance, highestDensityDistance);
 	vec3 worldFinalPos = rayOrigin + raydirection * traveledDistance;
@@ -709,7 +715,16 @@ void main() {
 	reprojectedScreenPos = scene_data_block.prev_data.projection_matrix * reprojectedClipPos;
 
 	// Convert clip space to normalized device coordinates
-	ndc = (reprojectedScreenPos.xy / reprojectedScreenPos.w);
+	if (abs(reprojectedScreenPos.w) < 1e-5) {
+		override = true;
+		ndc = depthUV * 2.0 - 1.0;
+	} else {
+		ndc = (reprojectedScreenPos.xy / reprojectedScreenPos.w);
+		if (any(isnan(ndc)) || any(isinf(ndc))) {
+			override = true;
+			ndc = depthUV * 2.0 - 1.0;
+		}
+	}
 
 	// Convert normalized device coordinates to screen space
 	vec2 screen_position = ndc * 0.5 + 0.5;
@@ -726,13 +741,15 @@ void main() {
 	float usingaccumA = genericData.data.isAccumulationA;
 	float travelspeed = length(delta) + maxstep;
 	if (usingaccumA > 0.0){
-		currentColorAccumilation = imageLoad(accum_1A_image, adjustedUV).rgba;
-		currentDataAccumilation = imageLoad(accum_2A_image, adjustedUV).rgba;
+		currentColorAccumilation = imageLoad(accum_1A_image, clampedUV).rgba;
+		currentDataAccumilation = imageLoad(accum_2A_image, clampedUV).rgba;
 
 		float currentDepthBreak = float(depthBreak);
-		float if_break = max(float(override), abs(length(clampedUV - adjustedUV)));
+		float if_break = max(float(override), abs(length(vec2(clampedUV - adjustedUV))));
+		bool historyInvalid = any(isnan(currentColorAccumilation)) || any(isinf(currentColorAccumilation))
+			|| any(isnan(currentDataAccumilation)) || any(isinf(currentDataAccumilation));
 
-		if (if_break > 0.0 || (currentDepthBreak != currentDataAccumilation.a && abs(initialdistanceSample - currentDataAccumilation.r) > travelspeed * 0.5)){
+		if (historyInvalid || if_break > 0.0 || (currentDepthBreak != currentDataAccumilation.a && abs(initialdistanceSample - currentDataAccumilation.r) > travelspeed * 0.5)){
 			currentColorAccumilation = lightColor;
 			currentDataAccumilation.r = initialdistanceSample;
 			currentDataAccumilation.g = traveledDistance;
@@ -746,19 +763,23 @@ void main() {
 			currentDataAccumilation.b = mix(currentDataAccumilation.b, finalDensityDistance, (1.0 - accumdecay));
 		}
 
+		currentColorAccumilation.rgb = clamp(currentColorAccumilation.rgb, vec3(0.0), vec3(65000.0));
+		currentColorAccumilation.a = clamp(currentColorAccumilation.a, 0.0, 1.0);
 		currentDataAccumilation.a = currentDepthBreak;
 
 		imageStore(accum_1B_image, uv, currentColorAccumilation);
 		imageStore(accum_2B_image, uv, currentDataAccumilation);
 	}
 	else{
-		currentColorAccumilation = imageLoad(accum_1B_image, adjustedUV).rgba;
-		currentDataAccumilation = imageLoad(accum_2B_image, adjustedUV).rgba;
+		currentColorAccumilation = imageLoad(accum_1B_image, clampedUV).rgba;
+		currentDataAccumilation = imageLoad(accum_2B_image, clampedUV).rgba;
 
 		float currentDepthBreak = float(depthBreak);
-		float if_break = max(float(override), abs(length(clampedUV - adjustedUV)));
+		float if_break = max(float(override), abs(length(vec2(clampedUV - adjustedUV))));
+		bool historyInvalid = any(isnan(currentColorAccumilation)) || any(isinf(currentColorAccumilation))
+			|| any(isnan(currentDataAccumilation)) || any(isinf(currentDataAccumilation));
 
-		if (if_break > 0.0 || (currentDepthBreak != currentDataAccumilation.a && abs(initialdistanceSample - currentDataAccumilation.r) > travelspeed * 0.5)){
+		if (historyInvalid || if_break > 0.0 || (currentDepthBreak != currentDataAccumilation.a && abs(initialdistanceSample - currentDataAccumilation.r) > travelspeed * 0.5)){
 			currentColorAccumilation = lightColor;
 			currentDataAccumilation.r = initialdistanceSample;
 			currentDataAccumilation.g = traveledDistance;
@@ -772,6 +793,8 @@ void main() {
 			currentDataAccumilation.b = mix(currentDataAccumilation.b, finalDensityDistance, (1.0 - accumdecay));
 		}
 
+		currentColorAccumilation.rgb = clamp(currentColorAccumilation.rgb, vec3(0.0), vec3(65000.0));
+		currentColorAccumilation.a = clamp(currentColorAccumilation.a, 0.0, 1.0);
 		currentDataAccumilation.a = currentDepthBreak;
 
 		imageStore(accum_1A_image, uv, currentColorAccumilation);
