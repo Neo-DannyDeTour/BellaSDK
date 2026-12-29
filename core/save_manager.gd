@@ -302,7 +302,7 @@ func create_save(
 		return
 	print("SaveManager: Initiating save sequence.")
 	var viewport_img: Image = null
-	if capture_thumbnail:
+	if capture_thumbnail and DisplayServer.get_name() != "headless":
 		get_tree().call_group("hide_on_save", "hide")
 
 		await RenderingServer.frame_post_draw
