@@ -171,7 +171,8 @@ func equip_to_player(player_body: CharacterBody3D) -> void:
 		push_error("ThrowableWeapon: Missing WeaponInventoryComponent in scene!")
 
 	Events.weapon_tag_displayed.emit(weapon_tag)
-	sync_ammo_ui()
+	if _is_active_in_inventory(inv):
+		sync_ammo_ui()
 
 
 ## Increments held ammunition count up to [member max_ammo] and updates HUD.
@@ -305,6 +306,19 @@ func _play_throw_audio() -> void:
 		AudioManager.play_sfx_3d_throttled(throw_audio.stream, spawn_pos, throw_audio.bus)
 	else:
 		throw_audio.play()
+
+
+## Returns true when no inventory exists or this throwable is the currently active slot weapon.
+func _is_active_in_inventory(inv: Node) -> bool:
+	if not is_instance_valid(inv):
+		return true
+	var raw_slots: Variant = inv.get(&"slots")
+	var raw_idx: Variant = inv.get(&"current_slot_index")
+	if not (raw_slots is Array) or not (raw_idx is int):
+		return true
+	var slots_arr: Array = raw_slots as Array
+	var active_idx: int = raw_idx as int
+	return active_idx >= 0 and active_idx < slots_arr.size() and slots_arr[active_idx] == self
 
 
 ## Swaps player to previous weapon and removes depleted throwable from inventory.

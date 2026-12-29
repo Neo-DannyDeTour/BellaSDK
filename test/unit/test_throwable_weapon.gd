@@ -183,3 +183,25 @@ func test_hover_prompt_formatting_and_full_stack_override() -> void:
 	pickup._on_interact_unfocused()
 	assert_false(pickup_label.visible, "Label should hide on unfocus.")
 	assert_false(pickup_icon.visible, "Prompt icon should hide on unfocus.")
+
+
+## Verifies stowed throwable pickup skips sync_ammo_ui so active weapon ammo HUD is preserved.
+func test_stowed_throwable_pickup_does_not_overwrite_ammo_hud() -> void:
+	var active_weapon: Node3D = Node3D.new()
+	active_weapon.name = "ActivePrimary"
+	autofree(active_weapon)
+
+	inventory.auto_weapon_switch = false
+	inventory.register_weapon(active_weapon)
+	assert_eq(inventory.current_slot_index, 0, "Primary weapon should be active in slot 0.")
+
+	var player_body: CharacterBody3D = CharacterBody3D.new()
+	add_child_autofree(player_body)
+	weapon.reparent(player_body, false)
+
+	watch_signals(Events)
+	weapon.equip_to_player(player_body)
+
+	assert_eq(inventory.current_slot_index, 0, "Primary weapon should remain active.")
+	assert_false(weapon.visible, "Stowed throwable should remain hidden.")
+	assert_signal_not_emitted(Events, "weapon_ammo_changed")

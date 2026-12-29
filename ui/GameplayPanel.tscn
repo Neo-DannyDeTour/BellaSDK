@@ -166,6 +166,17 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="AutoWeaponSwitchLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001019]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Auto-Switch on Weapon Pickup"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
+
+[node name="AutoWeaponSwitchCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001020]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="HSeparator2" type="HSeparator" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer" unique_id=1001001007]
 layout_mode = 2
 

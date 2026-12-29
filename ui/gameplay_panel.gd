@@ -35,6 +35,9 @@ const SUPPORTED_LOCALES: Array[String] = ["en", "es", "ru"]
 ## CheckButton for instant weapon switching vs preview-then-confirm.
 @onready var fast_weapon_switch_toggle: CheckButton = %FastWeaponSwitchCheckbox
 
+## CheckButton for automatic weapon switching on pickup.
+@onready var auto_weapon_switch_toggle: CheckButton = %AutoWeaponSwitchCheckbox
+
 ## CheckButton for reducing motion sickness.
 @onready var reduce_motion_toggle: CheckButton = %ReduceMotionCheckbox
 
@@ -117,6 +120,14 @@ func _load_preferences() -> void:
 		)
 		fast_weapon_switch_toggle.set_pressed_no_signal(fws)
 
+	if is_instance_valid(auto_weapon_switch_toggle):
+		var aws: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_AUTO_WEAPON_SWITCH,
+			SettingsSchema.DEFAULT_AUTO_WEAPON_SWITCH
+		)
+		auto_weapon_switch_toggle.set_pressed_no_signal(aws)
+
 	if is_instance_valid(reduce_motion_toggle):
 		var rm: bool = GlobalSettings.get_setting_bool(
 			SettingsSchema.SECTION_ACCESSIBILITY,
@@ -176,6 +187,8 @@ func _connect_signals() -> void:
 		crosshair_toggle.toggled.connect(_on_crosshair_toggled)
 	if is_instance_valid(fast_weapon_switch_toggle):
 		fast_weapon_switch_toggle.toggled.connect(_on_fast_weapon_switch_toggled)
+	if is_instance_valid(auto_weapon_switch_toggle):
+		auto_weapon_switch_toggle.toggled.connect(_on_auto_weapon_switch_toggled)
 	if is_instance_valid(reduce_motion_toggle):
 		reduce_motion_toggle.toggled.connect(_on_reduce_motion_toggled)
 	if is_instance_valid(developer_console_toggle):
@@ -257,6 +270,14 @@ func _on_fast_weapon_switch_toggled(button_pressed: bool) -> void:
 	)
 
 
+## Handles auto weapon switch on pickup toggle state changes.
+func _on_auto_weapon_switch_toggled(button_pressed: bool) -> void:
+	print("GameplayPanel: Auto weapon switch changed -> ", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AUTO_WEAPON_SWITCH, button_pressed
+	)
+
+
 ## Handles motion reduction toggle state changes.
 func _on_reduce_motion_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Reduce motion changed -> ", button_pressed)
@@ -310,6 +331,13 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 				and fast_weapon_switch_toggle.button_pressed != fws
 			):
 				fast_weapon_switch_toggle.set_pressed_no_signal(fws)
+		elif key == SettingsSchema.KEY_AUTO_WEAPON_SWITCH and value is bool:
+			var aws: bool = value as bool
+			if (
+				is_instance_valid(auto_weapon_switch_toggle)
+				and auto_weapon_switch_toggle.button_pressed != aws
+			):
+				auto_weapon_switch_toggle.set_pressed_no_signal(aws)
 		elif key == SettingsSchema.KEY_LANGUAGE and value is int:
 			var lang_idx: int = value as int
 			if is_instance_valid(language_option) and language_option.selected != lang_idx:

@@ -44,6 +44,9 @@ var pending_slot_index: int = -1
 ## When true, cycling or pressing slot keys equips immediately; when false, previews until confirm.
 var fast_weapon_switch: bool = true
 
+## When true, picking up a weapon equips it; when false, stows it if another weapon is active.
+var auto_weapon_switch: bool = true
+
 ## Controls whether the currently equipped weapon is permitted to fire.
 var can_fire: bool = true
 
@@ -83,6 +86,7 @@ func _ready() -> void:
 	print("WeaponInventoryComponent: _ready() called. Initializing inventory.")
 	add_to_group(GROUP_WEAPON_INVENTORY)
 	_load_fast_switch_setting()
+	_load_auto_switch_setting()
 	_cache_scene_references()
 	_connect_global_listeners()
 	_scan_existing_weapons()
@@ -170,7 +174,16 @@ func register_weapon(weapon: Node3D) -> void:
 	if &"_cached_inventory" in weapon:
 		weapon.set(&"_cached_inventory", self)
 	print("WeaponInventoryComponent: Assigned ", tag, " to slot ", target_idx + 1)
-	select_slot(target_idx)
+	var should_select: bool = (
+		auto_weapon_switch or current_slot_index == -1 or target_idx == current_slot_index
+	)
+	if should_select:
+		select_slot(target_idx)
+	else:
+		weapon.visible = false
+		weapon.set_process(false)
+		weapon.set_physics_process(false)
+		_emit_slots_updated(true)
 
 
 ## Equips weapon in slot [param index] and broadcasts [signal Events.active_weapon_changed].
@@ -183,6 +196,9 @@ func select_slot(index: int) -> void:
 	if current_slot_index == index:
 		_clear_pending_preview_silent()
 		var current_gun: Node3D = slots[current_slot_index]
+		current_gun.visible = true
+		current_gun.set_process(true)
+		current_gun.set_physics_process(true)
 		var current_tag_val: Variant = current_gun.get("weapon_tag")
 		var current_tag: String = (
 			str(current_tag_val) if current_tag_val != null else String(current_gun.name)
@@ -573,6 +589,16 @@ func _load_fast_switch_setting() -> void:
 		)
 
 
+## Loads [member auto_weapon_switch] from [GlobalSettings].
+func _load_auto_switch_setting() -> void:
+	if is_instance_valid(GlobalSettings):
+		auto_weapon_switch = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_AUTO_WEAPON_SWITCH,
+			SettingsSchema.DEFAULT_AUTO_WEAPON_SWITCH
+		)
+
+
 ## Caches static ancestor and autoload references used by modal lock checks.
 func _cache_scene_references() -> void:
 	var tree: SceneTree = get_tree()
@@ -654,16 +680,16 @@ func _on_gesture_action_triggered(action: String, _gesture: String) -> void:
 		swap_to_previous()
 
 
-## Synchronizes [member fast_weapon_switch] when toggled in [GameplayPanel].
+## Synchronizes weapon switch settings when toggled in [GameplayPanel].
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
-	if (
-		section == SettingsSchema.SECTION_GAMEPLAY
-		and key == SettingsSchema.KEY_FAST_WEAPON_SWITCH
-		and value is bool
-	):
+	if section != SettingsSchema.SECTION_GAMEPLAY or not (value is bool):
+		return
+	if key == SettingsSchema.KEY_FAST_WEAPON_SWITCH:
 		fast_weapon_switch = value as bool
 		if fast_weapon_switch and pending_slot_index != -1:
 			cancel_pending_slot()
+	elif key == SettingsSchema.KEY_AUTO_WEAPON_SWITCH:
+		auto_weapon_switch = value as bool
 
 
 ## Refreshes HUD slot ammo bars when active weapon ammo updates without forcing strip reveal.
