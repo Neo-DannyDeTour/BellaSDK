@@ -72,6 +72,7 @@ var _is_on_screen: bool = true
 var _arc_update_queued: bool = false
 var _is_player_in_zone: bool = false
 var _is_spurt_scheduled: bool = false
+var _spurt_timer: SceneTreeTimer = null
 
 @onready var _jet_stream: GPUParticles3D = $JetStream
 @onready var _mist_spray: GPUParticles3D = $MistSpray
@@ -116,8 +117,9 @@ func _ready() -> void:
 		_schedule_spurt()
 
 
-## Clears screen droplets if destroyed while the player is standing inside the spray zone.
+## Clears screen droplets and cancels any pending spurt timer on teardown.
 func _exit_tree() -> void:
+	_cancel_spurt_timer()
 	if _is_player_in_zone and trigger_screen_vfx:
 		Events.rain_vfx_toggled.emit(0.0)
 
@@ -167,11 +169,23 @@ func _schedule_spurt() -> void:
 		return
 	_is_spurt_scheduled = true
 	var delay: float = randf_range(0.2, 0.75) * spurt_irregularity
-	get_tree().create_timer(delay, false).timeout.connect(_on_spurt_cycle)
+	_spurt_timer = get_tree().create_timer(delay, false)
+	_spurt_timer.timeout.connect(_on_spurt_cycle)
+
+
+## Cancels any pending spurt [SceneTreeTimer] so it does not outlive node teardown.
+func _cancel_spurt_timer() -> void:
+	if _spurt_timer != null:
+		if _spurt_timer.timeout.is_connected(_on_spurt_cycle):
+			_spurt_timer.timeout.disconnect(_on_spurt_cycle)
+		_spurt_timer.time_left = 0.0
+		_spurt_timer = null
+	_is_spurt_scheduled = false
 
 
 ## Randomly modulates particle emission ratios to simulate realistic dripping and pressure surges.
 func _on_spurt_cycle() -> void:
+	_spurt_timer = null
 	_is_spurt_scheduled = false
 	if not is_inside_tree() or not _is_on_screen or not uneven_spawn:
 		_reset_spurt()
@@ -188,7 +202,7 @@ func _on_spurt_cycle() -> void:
 
 ## Resets particle emission ratios back to full continuous flow.
 func _reset_spurt() -> void:
-	_is_spurt_scheduled = false
+	_cancel_spurt_timer()
 	_jet_stream.amount_ratio = 1.0
 	_mist_spray.amount_ratio = 1.0
 	_impact_splash.amount_ratio = 1.0

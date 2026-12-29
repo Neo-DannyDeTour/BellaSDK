@@ -223,21 +223,18 @@ func test_multi_device_skip_reveals_and_focuses_recovery_menu() -> void:
 
 ## Verifies most recent save selection picks highest numeric ID despite favorite-first sorting.
 func test_select_most_recent_save_picks_highest_numeric_id() -> void:
-	var screen: DeathScreen = _create_death_screen()
 	var saves: Array[Dictionary] = [
 		{"id": "1000", "is_favorite": true, "base_path": "user://saves/save_1000"},
 		{"id": "5000", "is_favorite": false, "base_path": "user://saves/save_5000"},
 		{"id": "3000", "is_favorite": false, "base_path": "user://saves/save_3000"},
 	]
 
-	var selected: Dictionary = screen.call(&"_select_most_recent_save", saves) as Dictionary
+	var selected: Dictionary = SaveManager.select_most_recent_save(saves)
 	assert_eq(str(selected.get("id", "")), "5000")
 	assert_eq(str(selected.get("base_path", "")), "user://saves/save_5000")
 
 	var empty_list: Array[Dictionary] = []
-	var empty_result: Dictionary = (
-		screen.call(&"_select_most_recent_save", empty_list) as Dictionary
-	)
+	var empty_result: Dictionary = SaveManager.select_most_recent_save(empty_list)
 	assert_true(empty_result.is_empty())
 
 
@@ -511,8 +508,6 @@ func test_corrupt_save_keeps_death_menu_open_and_interactive() -> void:
 
 ## Verifies quicksaves newer than manual numeric saves sort first in SaveManager and DeathScreen.
 func test_quicksave_recency_selection() -> void:
-	var screen: DeathScreen = _create_death_screen()
-
 	var synthetic_saves: Array[Dictionary] = [
 		{
 			"id": "5000",
@@ -527,9 +522,7 @@ func test_quicksave_recency_selection() -> void:
 			"base_path": "user://saves/save_quicksave",
 		},
 	]
-	var selected: Dictionary = (
-		screen.call(&"_select_most_recent_save", synthetic_saves) as Dictionary
-	)
+	var selected: Dictionary = SaveManager.select_most_recent_save(synthetic_saves)
 	assert_eq(
 		str(selected.get("id", "")),
 		SaveManager.QUICKSAVE_ID,
@@ -559,13 +552,11 @@ func test_quicksave_recency_selection() -> void:
 		"Newer quicksave must sort before older numeric manual save in SaveManager.get_all_saves()."
 	)
 
-	var newest_on_disk: Dictionary = (
-		screen.call(&"_select_most_recent_save", all_saves) as Dictionary
-	)
+	var newest_on_disk: Dictionary = SaveManager.select_most_recent_save(all_saves)
 	assert_eq(
 		str(newest_on_disk.get("id", "")),
 		SaveManager.QUICKSAVE_ID,
-		"DeathScreen._select_most_recent_save must select the newer on-disk quicksave."
+		"SaveManager.select_most_recent_save must select the newer on-disk quicksave."
 	)
 
 

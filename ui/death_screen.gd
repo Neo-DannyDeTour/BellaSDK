@@ -43,9 +43,6 @@ const HEALTHY_POINTS: Array[Vector2] = [
 	Vector2(0.8, 0.0)
 ]
 
-## Preloaded save manager script used for static save recency comparisons.
-const SAVE_MANAGER_SCRIPT = preload("res://core/save_manager.gd")
-
 ## Pre-allocated [StringName] shader uniform for ECG waveform points.
 const PARAM_POINTS: StringName = &"points"
 
@@ -1150,11 +1147,6 @@ func _refresh_load_save_button() -> void:
 		and not _get_most_recent_save_base_path().is_empty()
 	)
 	load_last_save_button.visible = can_load
-
-
-## Returns the most recent save metadata dictionary by ISO timestamp with mtime/ID fallbacks.
-func _select_most_recent_save(saves: Array[Dictionary]) -> Dictionary:
-	return SAVE_MANAGER_SCRIPT.select_most_recent_save(saves)
 
 
 ## Queries [SaveManager] for the newest save base path across all saves.
