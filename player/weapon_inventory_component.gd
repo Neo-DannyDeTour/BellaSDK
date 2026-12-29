@@ -442,8 +442,14 @@ func inspect_active_weapon() -> bool:
 
 
 ## Adds reserve ammunition to weapons matching [param target_ammo_type], clamped to 5x capacity.
-func add_ammo(target_ammo_type: StringName, amount: int) -> bool:
-	print("WeaponInventoryComponent: Adding ", amount, " rounds of ", target_ammo_type)
+## [param apply_difficulty_scaling] When true, scales positive ammo amounts by active difficulty.
+func add_ammo(
+	target_ammo_type: StringName, amount: int, apply_difficulty_scaling: bool = true
+) -> bool:
+	var effective_amount: int = (
+		DifficultyConfig.scale_ammo(amount) if apply_difficulty_scaling else amount
+	)
+	print("WeaponInventoryComponent: Adding ", effective_amount, " rounds of ", target_ammo_type)
 	var applied: bool = false
 
 	for weapon: Node3D in slots:
@@ -452,7 +458,7 @@ func add_ammo(target_ammo_type: StringName, amount: int) -> bool:
 			var max_res: int = (cap_val * 5) if cap_val is int else 30
 			var current_res_val: Variant = weapon.get("reserve_ammo")
 			var current_res: int = current_res_val if current_res_val is int else 0
-			var new_res: int = clampi(current_res + amount, 0, max_res)
+			var new_res: int = clampi(current_res + effective_amount, 0, max_res)
 			weapon.set("reserve_ammo", new_res)
 			var w_tag: String = str(weapon.get("weapon_tag"))
 			print(w_tag, ": New reserve ammo count -> ", new_res, " (max: ", max_res, ")")
@@ -461,7 +467,7 @@ func add_ammo(target_ammo_type: StringName, amount: int) -> bool:
 			applied = true
 
 	if is_instance_valid(Events):
-		Events.ammo_collected.emit(target_ammo_type, amount)
+		Events.ammo_collected.emit(target_ammo_type, effective_amount)
 	if applied:
 		_emit_slots_updated(false)
 	return applied

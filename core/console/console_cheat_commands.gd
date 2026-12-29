@@ -912,7 +912,7 @@ func _apply_give_ammo(ammo_type_str: String, amount: int) -> void:
 		return
 
 	var resolved_key: StringName = AMMO_TYPE_MAP.get(ammo_type_str, StringName(ammo_type_str))
-	var applied: bool = inv.add_ammo(resolved_key, amount)
+	var applied: bool = inv.add_ammo(resolved_key, amount, false)
 
 	if applied:
 		context.write(
@@ -1057,7 +1057,7 @@ func _cmd_killall(_args: PackedStringArray) -> void:
 			NodeQuery.find_first_child_of_type(enemy, HealthComponent) as HealthComponent
 		)
 		if is_instance_valid(hc) and hc.has_method(&"take_damage"):
-			hc.take_damage(99999)
+			hc.take_damage(99999, Vector3.INF, true)
 			count += 1
 		elif enemy.has_method(&"die"):
 			enemy.call(&"die")

@@ -162,7 +162,7 @@ func _exit_tree() -> void:
 			visibility_notifier = null
 			_owns_screen_notifier = false
 			if owned_notifier.get_parent() == null:
-				owned_notifier.free.call_deferred()
+				owned_notifier.free()
 			else:
 				owned_notifier.queue_free()
 
@@ -211,7 +211,7 @@ func _setup_visibility_notifier() -> void:
 			visibility_notifier = VisibleOnScreenNotifier3D.new()
 			visibility_notifier.name = "HighlightVisibilityNotifier"
 			_owns_screen_notifier = true
-			_attach_owned_visibility_notifier.call_deferred(visibility_notifier)
+			_attach_owned_visibility_notifier.call_deferred()
 
 	if is_instance_valid(visibility_notifier):
 		_setup_notifier_aabb()
@@ -221,19 +221,18 @@ func _setup_visibility_notifier() -> void:
 			visibility_notifier.screen_exited.connect(_on_screen_exited)
 
 
-## Attaches an owned [VisibleOnScreenNotifier3D] if this component is still in the tree.
-func _attach_owned_visibility_notifier(notifier: VisibleOnScreenNotifier3D) -> void:
+## Attaches the owned [VisibleOnScreenNotifier3D] if this component is still in the tree.
+func _attach_owned_visibility_notifier() -> void:
 	if (
 		not is_inside_tree()
 		or not _owns_screen_notifier
-		or notifier != visibility_notifier
-		or not is_instance_valid(notifier)
-		or notifier.get_parent() != null
+		or not is_instance_valid(visibility_notifier)
+		or visibility_notifier.get_parent() != null
 	):
 		return
 	var parent: Node = get_parent()
 	if is_instance_valid(parent) and parent is Node3D:
-		parent.add_child(notifier)
+		parent.add_child(visibility_notifier)
 
 
 ## Calculates and configures bounding box for [VisibleOnScreenNotifier3D].

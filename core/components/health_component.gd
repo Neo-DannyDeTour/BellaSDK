@@ -38,9 +38,12 @@ func _ready() -> void:
 
 
 ## Subtracts damage from current health and handles death triggers.
-## [param amount] Health points subtracted.
+## [param amount] Base health points subtracted before difficulty scaling.
 ## [param source_position] Optional 3D attack origin; non-finite means non-directional.
-func take_damage(amount: int, source_position: Vector3 = Vector3.INF) -> void:
+## [param unscaled] When true, bypasses difficulty multipliers (for lethal falls, kill, cleanup).
+func take_damage(
+	amount: int, source_position: Vector3 = Vector3.INF, unscaled: bool = false
+) -> void:
 	print("HealthComponent: take_damage() - Took ", amount, " damage.")
 
 	if is_player_health and Events.is_godmode:
@@ -50,15 +53,18 @@ func take_damage(amount: int, source_position: Vector3 = Vector3.INF) -> void:
 	if current_health <= 0 or amount <= 0:
 		return
 
-	current_health = maxi(0, current_health - amount)
+	var effective_amount: int = (
+		amount if unscaled else DifficultyConfig.scale_damage(amount, is_player_health)
+	)
+	current_health = maxi(0, current_health - effective_amount)
 	health_changed.emit(current_health)
 	print("HealthComponent: take_damage() - Current health is now ", current_health, ".")
 
 	if is_player_health:
 		print("HealthComponent: take_damage() - Relaying damage to Events bus.")
-		Events.player_damaged.emit(amount)
+		Events.player_damaged.emit(effective_amount)
 		if source_position.is_finite():
-			Events.player_damaged_directional.emit(amount, source_position)
+			Events.player_damaged_directional.emit(effective_amount, source_position)
 		Events.player_health_changed.emit(current_health)
 
 	if current_health == 0:

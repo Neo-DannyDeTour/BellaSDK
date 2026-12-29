@@ -210,6 +210,14 @@ func register_commands(registry: ConsoleCommandRegistry) -> void:
 	)
 	registry.register_command(
 		ConsoleCommand.new(
+			"skill",
+			"Queries or sets campaign difficulty (1=Easy, 2=Normal, 3=Hard).",
+			_cmd_skill,
+			_get_skill_options
+		)
+	)
+	registry.register_command(
+		ConsoleCommand.new(
 			"outline",
 			"Configures interactable outline mode (0=Off, 1=First Sight, 2=Periodic).",
 			_cmd_outline,
@@ -340,6 +348,54 @@ func _register_render_debug(registry: ConsoleCommandRegistry) -> void:
 			"perf", "Prints performance snapshot (alias).", _cmd_stat_perf, Callable(), true
 		)
 	)
+
+
+## Returns tab auto-completion candidates for the skill command.
+func _get_skill_options() -> Array[String]:
+	return ["1", "2", "3", "easy", "normal", "hard"]
+
+
+## Queries or updates campaign difficulty tier and prints active combat/ammo multipliers.
+func _cmd_skill(args: PackedStringArray) -> void:
+	print("ConsoleSettingsCommands: _cmd_skill called with args: ", args)
+	if args.is_empty():
+		var cur: int = DifficultyConfig.get_current_difficulty()
+		var msg: String = (
+			"Skill: %d (%s) | Player Damage: %.2fx | Enemy Damage: %.2fx | Ammo: %.2fx"
+			% [
+				DifficultyConfig.to_skill_number(cur),
+				DifficultyConfig.get_difficulty_name(cur),
+				DifficultyConfig.get_player_damage_multiplier(cur),
+				DifficultyConfig.get_enemy_damage_multiplier(cur),
+				DifficultyConfig.get_ammo_quantity_multiplier(cur),
+			]
+		)
+		context.write(msg, "yellow")
+		return
+
+	var parsed: int = DifficultyConfig.parse_skill_arg(args[0])
+	if parsed < 0:
+		context.write(
+			"Invalid skill level '%s'. Usage: skill <1|2|3|easy|normal|hard>" % args[0], "red"
+		)
+		return
+
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_DIFFICULTY, parsed, true
+		)
+
+	var confirm: String = (
+		"Skill set to %d (%s) | Player Damage: %.2fx | Enemy Damage: %.2fx | Ammo: %.2fx"
+		% [
+			DifficultyConfig.to_skill_number(parsed),
+			DifficultyConfig.get_difficulty_name(parsed),
+			DifficultyConfig.get_player_damage_multiplier(parsed),
+			DifficultyConfig.get_enemy_damage_multiplier(parsed),
+			DifficultyConfig.get_ammo_quantity_multiplier(parsed),
+		]
+	)
+	context.write(confirm, "green")
 
 
 ## Returns autocomplete candidates for colorblind shader modes.

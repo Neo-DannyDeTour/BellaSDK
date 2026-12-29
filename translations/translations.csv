@@ -1697,3 +1697,6 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "Download failed. Check internet connection.","Download failed. Check internet connection.","Error de descarga. Comprueba tu conexión a internet.","Ошибка загрузки. Проверьте подключение к интернету."
 "Extracting voice files...","Extracting voice files...","Extrayendo archivos de voz...","Распаковка файлов голосов..."
 "Failed to extract neural TTS archive.","Failed to extract neural TTS archive.","Error al extraer el archivo de TTS neuronal.","Не удалось распаковать архив нейронного TTS."
+"DIFFICULTY_EASY","Easy","Fácil","Лёгкая"
+"DIFFICULTY_NORMAL","Normal","Normal","Обычная"
+"DIFFICULTY_HARD","Hard","Difícil","Сложная"

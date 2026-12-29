@@ -550,7 +550,7 @@ func _handle_landing(p: Player, loco: PlayerLocomotionComponent) -> void:
 			print("StateAir: Impact neutralized by safe landing material.")
 		else:
 			print("StateAir: Heavy impact detected. Applying fall damage.")
-			health_comp.take_damage(int(health_comp.max_health))
+			health_comp.take_damage(int(health_comp.max_health), Vector3.INF, true)
 
 	_transition_msg.clear()
 	_transition_msg[&"landing_speed"] = impact_fall_speed
