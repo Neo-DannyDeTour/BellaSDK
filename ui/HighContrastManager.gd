@@ -55,6 +55,8 @@ func _ready() -> void:
 	if tree != null:
 		if not tree.node_added.is_connected(_on_scene_node_added):
 			tree.node_added.connect(_on_scene_node_added)
+		if not tree.scene_changed.is_connected(_on_scene_changed):
+			tree.scene_changed.connect(_on_scene_changed)
 		if is_active and tree.root != null:
 			_process_all_nodes(tree.root)
 
@@ -65,8 +67,30 @@ func _exit_tree() -> void:
 		if Events.high_contrast_toggled.is_connected(_on_high_contrast_toggled):
 			Events.high_contrast_toggled.disconnect(_on_high_contrast_toggled)
 	var tree: SceneTree = get_tree()
-	if tree != null and tree.node_added.is_connected(_on_scene_node_added):
-		tree.node_added.disconnect(_on_scene_node_added)
+	if tree != null:
+		if tree.node_added.is_connected(_on_scene_node_added):
+			tree.node_added.disconnect(_on_scene_node_added)
+		if tree.scene_changed.is_connected(_on_scene_changed):
+			tree.scene_changed.disconnect(_on_scene_changed)
+
+
+## Prunes stale theme override snapshots for freed controls on scene change.
+func _on_scene_changed() -> void:
+	_prune_invalid_overrides()
+
+
+## Removes entries from [member _saved_overrides] whose instance IDs are no longer valid.
+func _prune_invalid_overrides() -> void:
+	var stale_ids: Array[int] = []
+	for node_id: int in _saved_overrides.keys():
+		if not is_instance_id_valid(node_id):
+			stale_ids.append(node_id)
+			continue
+		var obj: Object = instance_from_id(node_id)
+		if not (obj is Control or obj is Window) or (obj as Node).is_queued_for_deletion():
+			stale_ids.append(node_id)
+	for node_id: int in stale_ids:
+		_saved_overrides.erase(node_id)
 
 
 ## Configures the dimensions and colors of the global high contrast styleboxes.
