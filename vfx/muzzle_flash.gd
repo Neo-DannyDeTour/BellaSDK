@@ -25,10 +25,10 @@ const PARAM_HDR_ENERGY: StringName = &"hdr_energy"
 var _flash_tween: Tween = null
 var _flash_meshes: Array[MeshInstance3D] = []
 
-@onready var _flash_rig: Node3D = get_node_or_null("FlashRig") as Node3D
-@onready var _flash_light: OmniLight3D = get_node_or_null("FlashLight") as OmniLight3D
-@onready var _powder_sparks: GPUParticles3D = get_node_or_null("PowderSparks") as GPUParticles3D
-@onready var _barrel_smoke: GPUParticles3D = get_node_or_null("BarrelSmoke") as GPUParticles3D
+@onready var _flash_rig: Node3D = get_node_or_null("FlashRig")
+@onready var _flash_light: OmniLight3D = get_node_or_null("FlashLight")
+@onready var _powder_sparks: GPUParticles3D = get_node_or_null("PowderSparks")
+@onready var _barrel_smoke: GPUParticles3D = get_node_or_null("BarrelSmoke")
 
 
 ## Initializes render layers, resets flash visuals, and disables process ticks.
