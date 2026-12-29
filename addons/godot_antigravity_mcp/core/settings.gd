@@ -13,11 +13,11 @@ const DEFAULT_HTTP_PORT := 6571
 var ws_port: int = DEFAULT_WS_PORT
 var http_port: int = DEFAULT_HTTP_PORT
 var http_enabled: bool = true
-var allow_eval: bool = true
+var allow_eval: bool = false
 var read_only: bool = false
 var auth_token: String = ""
 var language: String = "auto"
-var runtime_bridge_enabled: bool = true
+var runtime_bridge_enabled: bool = false
 var max_event_history: int = 120
 
 
@@ -27,11 +27,13 @@ func load_settings() -> void:
 	ws_port = _read_int(es, "ws_port", DEFAULT_WS_PORT, "GODOT_BRIDGE_WS_PORT")
 	http_port = _read_int(es, "http_port", DEFAULT_HTTP_PORT, "GODOT_BRIDGE_PORT")
 	http_enabled = _read_bool(es, "http_enabled", true, "GODOT_BRIDGE_HTTP_ENABLED")
-	allow_eval = _read_bool(es, "allow_eval", true, "GODOT_BRIDGE_ALLOW_EVAL")
+	allow_eval = _read_bool(es, "allow_eval", false, "GODOT_BRIDGE_ALLOW_EVAL")
 	read_only = _read_bool(es, "read_only", false, "GODOT_BRIDGE_READ_ONLY")
-	auth_token = _read_string(es, "auth_token", "", "GODOT_BRIDGE_TOKEN")
+	auth_token = _read_string(es, "auth_token", "", "GODOT_BRIDGE_TOKEN").strip_edges()
+	if auth_token.is_empty():
+		generate_token()
 	language = _read_string(es, "language", "auto", "GODOT_BRIDGE_LANG")
-	runtime_bridge_enabled = _read_bool(es, "runtime_bridge_enabled", true, "")
+	runtime_bridge_enabled = _read_bool(es, "runtime_bridge_enabled", false, "")
 
 
 func save_settings() -> void:
@@ -59,8 +61,7 @@ func generate_token() -> String:
 
 
 func clear_token() -> void:
-	auth_token = ""
-	save_settings()
+	generate_token()
 
 
 func to_dict() -> Dictionary:

@@ -214,7 +214,9 @@ func _sync_runtime_autoload() -> void:
 
 func _start_servers() -> void:
 	var host := String(_settings.DEFAULT_HOST)
-	var tok := String(_settings.auth_token)
+	var tok := String(_settings.auth_token).strip_edges()
+	if tok.is_empty():
+		tok = String(_settings.generate_token())
 
 	var ws_err := int(_ws_server.start(int(_settings.ws_port), host, tok))
 	if ws_err != OK:
@@ -346,10 +348,10 @@ func _on_regenerate_token() -> void:
 
 
 func _on_clear_token() -> void:
-	_settings.clear_token()
-	_ws_server.set_required_token("")
-	_http_server.set_required_token("")
-	_push_ui_log("info", "Auth token disabled (localhost loopback mode)")
+	var tok := String(_settings.generate_token())
+	_ws_server.set_required_token(tok)
+	_http_server.set_required_token(tok)
+	_push_ui_log("warn", "Auth token is mandatory and cannot be disabled; generated a new token")
 	_sync_badge()
 
 

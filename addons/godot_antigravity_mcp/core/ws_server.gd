@@ -85,7 +85,7 @@ func get_active_clients() -> Array[Dictionary]:
 		var entry: Dictionary = _peers[cid]
 		if not bool(entry.get("open", false)):
 			continue
-		if not _required_token.is_empty() and not bool(entry.get("authenticated", false)):
+		if not bool(entry.get("authenticated", false)):
 			continue
 		var age_sec := maxi(0, int((now_ms - int(entry.get("last_seen_ms", now_ms))) / 1000))
 		out.append({
@@ -133,7 +133,7 @@ func poll() -> void:
 			"id": cid,
 			"ws": ws,
 			"open": false,
-			"authenticated": _required_token.is_empty(),
+			"authenticated": false,
 			"announced": false,
 			"connected_ms": now_ms,
 			"last_seen_ms": now_ms,
@@ -159,11 +159,16 @@ func poll() -> void:
 				if not bool(entry["open"]):
 					entry["open"] = true
 					entry["last_seen_ms"] = now_ms
-					# Check query token if auth token is enabled
-					if not _required_token.is_empty():
-						var req_url := ws.get_requested_url()
-						if _extract_query_token(req_url) == _required_token:
-							entry["authenticated"] = true
+					if _required_token.is_empty():
+						ws.close(4001, "Unauthorized: bridge auth token is not configured")
+						auth_rejected.emit("Rejected WS client: bridge auth token is empty")
+						to_remove.append(cid)
+						continue
+					# Check query token on initial connection
+					var req_url := ws.get_requested_url()
+					var query_tok := _extract_query_token(req_url)
+					if not query_tok.is_empty() and query_tok == _required_token:
+						entry["authenticated"] = true
 					if bool(entry["authenticated"]):
 						entry["announced"] = true
 						client_connected.emit(cid, entry.duplicate())
@@ -174,6 +179,8 @@ func poll() -> void:
 					continue
 
 				while ws.get_available_packet_count() > 0:
+					if ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+						break
 					var raw_bytes := ws.get_packet()
 					if ws.get_packet_error() != OK:
 						continue
@@ -232,7 +239,7 @@ func broadcast_notification(event_name: String, params: Dictionary) -> int:
 		var entry: Dictionary = _peers[cid]
 		if not bool(entry.get("open", false)):
 			continue
-		if not _required_token.is_empty() and not bool(entry.get("authenticated", false)):
+		if not bool(entry.get("authenticated", false)):
 			continue
 		var ws: WebSocketPeer = entry["ws"]
 		if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -255,8 +262,8 @@ func _handle_packet(cid: int, entry: Dictionary, text: String) -> void:
 
 	if method == "bridge.hello":
 		var tok := String(params.get("token", "")).strip_edges()
-		if not _required_token.is_empty() and not bool(entry["authenticated"]):
-			if tok != _required_token:
+		if not bool(entry["authenticated"]):
+			if _required_token.is_empty() or tok != _required_token:
 				send_response(cid, req_id, {"ok": false, "error": "Unauthorized: invalid auth token"}, true, -32001)
 				var ws: WebSocketPeer = entry["ws"]
 				ws.close(4001, "Unauthorized")
@@ -281,7 +288,7 @@ func _handle_packet(cid: int, entry: Dictionary, text: String) -> void:
 			rpc_request_received.emit(cid, req_id, "bridge.hello", params)
 		return
 
-	if not _required_token.is_empty() and not bool(entry["authenticated"]):
+	if not bool(entry["authenticated"]):
 		if req_id != null:
 			send_response(cid, req_id, {"ok": false, "error": "Unauthorized: send bridge.hello with valid token first"}, true, -32001)
 		return
