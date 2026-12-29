@@ -121,7 +121,7 @@ func _apply_damage_to_bodies() -> void:
 
 ## Queries a body for [HealthComponent] and emits electrocuted events.
 func _try_damage_body(body: Node3D) -> void:
-	var health_comp: HealthComponent = _find_health_component(body)
+	var health_comp: HealthComponent = NodeQuery.find_health_component(body, true)
 
 	if health_comp != null:
 		print("ElectrifiedFloor: _try_damage_body() - Damaging ", body.name)
@@ -132,16 +132,3 @@ func _try_damage_body(body: Node3D) -> void:
 			Events.player_electrocuted.emit()
 	else:
 		print("ElectrifiedFloor: _try_damage_body() - No HealthComponent on ", body.name)
-
-
-## Recursively searches child tree of target [Node] for a [HealthComponent].
-func _find_health_component(target_node: Node) -> HealthComponent:
-	for child: Node in target_node.get_children():
-		if child is HealthComponent:
-			return child as HealthComponent
-
-		var found: HealthComponent = _find_health_component(child)
-		if found != null:
-			return found
-
-	return null

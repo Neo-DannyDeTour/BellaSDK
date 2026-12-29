@@ -49,7 +49,7 @@ func _ready() -> void:
 ## Resolves and caches [HealthComponent] when a body enters the volume.
 func _on_body_entered(body: Node3D) -> void:
 	print("HealthModifier: Body entered volume -> ", body.name)
-	var comp: HealthComponent = _resolve_health_node(body)
+	var comp: HealthComponent = NodeQuery.find_health_component(body)
 	if is_instance_valid(comp):
 		_health_cache[body] = comp
 	if is_instance_valid(_tick_timer) and _tick_timer.is_stopped():
@@ -62,38 +62,6 @@ func _on_body_exited(body: Node3D) -> void:
 	_health_cache.erase(body)
 	if is_instance_valid(_tick_timer) and get_overlapping_bodies().is_empty():
 		_tick_timer.stop()
-
-
-## Resolves [HealthComponent] on target via direct property or typed search.
-func _resolve_health_node(body: Node3D) -> HealthComponent:
-	print("HealthModifier: Resolving health component for -> ", body.name)
-	if not is_instance_valid(body):
-		return null
-
-	if "health_component" in body:
-		var comp: Variant = body.get("health_component")
-		if comp is HealthComponent:
-			var typed_comp: HealthComponent = comp
-			return typed_comp
-
-	var direct_path_comp: Node = body.get_node_or_null("Components/HealthComponent")
-	if direct_path_comp is HealthComponent:
-		var typed_path: HealthComponent = direct_path_comp
-		return typed_path
-
-	var child_comp: Node = NodeQuery.find_first_child_of_type(body, HealthComponent)
-	if child_comp is HealthComponent:
-		var typed_child: HealthComponent = child_comp
-		return typed_child
-
-	var comp_folder: Node = body.get_node_or_null("Components")
-	if is_instance_valid(comp_folder):
-		var folder_comp: Node = NodeQuery.find_first_child_of_type(comp_folder, HealthComponent)
-		if folder_comp is HealthComponent:
-			var typed_folder: HealthComponent = folder_comp
-			return typed_folder
-
-	return null
 
 
 ## Retrieves overlapping bodies within the area. Can be overridden for tests.
@@ -116,7 +84,7 @@ func _on_tick_timer_timeout() -> void:
 
 		var comp: HealthComponent = _health_cache.get(body, null)
 		if not is_instance_valid(comp):
-			comp = _resolve_health_node(body)
+			comp = NodeQuery.find_health_component(body)
 			if is_instance_valid(comp):
 				_health_cache[body] = comp
 			else:

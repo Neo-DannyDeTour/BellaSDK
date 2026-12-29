@@ -345,7 +345,7 @@ func _on_hazard_body_entered(body: Node3D) -> void:
 	if not is_instance_valid(body):
 		return
 
-	var comp: HealthComponent = _resolve_health_component(body)
+	var comp: HealthComponent = NodeQuery.find_health_component(body)
 	if not is_instance_valid(comp):
 		return
 
@@ -390,34 +390,6 @@ func _is_within_active_reach(body: Node3D) -> bool:
 	var local_pos: Vector3 = to_local(body.global_position)
 	var axial_dist: float = -local_pos.z
 	return axial_dist >= -BODY_RADIUS_MARGIN and axial_dist <= (current_reach + BODY_RADIUS_MARGIN)
-
-
-## Resolves [HealthComponent] on [param body] via property lookup or [NodeQuery].
-func _resolve_health_component(body: Node3D) -> HealthComponent:
-	if &"health_component" in body:
-		var prop_val: Variant = body.get(&"health_component")
-		if prop_val is HealthComponent:
-			var typed_prop: HealthComponent = prop_val
-			return typed_prop
-
-	var direct_node: Node = body.get_node_or_null("Components/HealthComponent")
-	if direct_node is HealthComponent:
-		var typed_direct: HealthComponent = direct_node
-		return typed_direct
-
-	var child_comp: Node = NodeQuery.find_first_child_of_type(body, HealthComponent)
-	if child_comp is HealthComponent:
-		var typed_child: HealthComponent = child_comp
-		return typed_child
-
-	var comp_folder: Node = body.get_node_or_null("Components")
-	if is_instance_valid(comp_folder):
-		var folder_comp: Node = NodeQuery.find_first_child_of_type(comp_folder, HealthComponent)
-		if folder_comp is HealthComponent:
-			var typed_folder: HealthComponent = folder_comp
-			return typed_folder
-
-	return null
 
 
 ## Enables rendering when [member screen_notifier] enters camera frustum.

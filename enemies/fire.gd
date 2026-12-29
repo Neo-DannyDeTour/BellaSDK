@@ -225,24 +225,9 @@ func _damage_target(target: Node3D, amount: int) -> void:
 	elif target.has_method(&"take_damage"):
 		target.call(&"take_damage", amount)
 	else:
-		var health: HealthComponent = _resolve_health_component(target)
+		var health: HealthComponent = NodeQuery.find_health_component(target)
 		if is_instance_valid(health):
 			health.take_damage(amount)
-
-
-## Resolves [HealthComponent] on [param target] via property or [NodeQuery].
-func _resolve_health_component(target: Node3D) -> HealthComponent:
-	print("[VolumetricFire] Resolving HealthComponent for: ", target.name)
-	if not is_instance_valid(target):
-		return null
-	if "health_component" in target:
-		var comp: Variant = target.get(&"health_component")
-		if comp is HealthComponent:
-			return comp as HealthComponent
-	var found_comp: Node = NodeQuery.find_first_child_of_type(target, HealthComponent)
-	if found_comp is HealthComponent:
-		return found_comp
-	return null
 
 
 ## Checks if [param target] can receive damage or has [HealthComponent].
@@ -251,7 +236,7 @@ func _can_take_damage(target: Node3D) -> bool:
 	return (
 		target.has_method(&"take_fire_damage")
 		or target.has_method(&"take_damage")
-		or is_instance_valid(_resolve_health_component(target))
+		or is_instance_valid(NodeQuery.find_health_component(target))
 	)
 
 
@@ -263,7 +248,7 @@ func _is_player_body(body: Node3D) -> bool:
 		return false
 	if body.is_in_group(&"player"):
 		return true
-	var health: HealthComponent = _resolve_health_component(body)
+	var health: HealthComponent = NodeQuery.find_health_component(body)
 	return is_instance_valid(health) and health.is_player_health
 
 

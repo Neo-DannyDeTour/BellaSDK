@@ -325,21 +325,9 @@ func _apply_electric_damage(body: Node3D) -> void:
 			if not owner_fc.is_hostile_to(body_fc):
 				return
 
-	var hc: HealthComponent = _resolve_health_component(body)
+	var hc: HealthComponent = NodeQuery.find_health_component(body)
 	if is_instance_valid(hc):
 		hc.take_damage(damage, global_position)
-
-
-## Resolves [HealthComponent] on [param node] via property or child query.
-func _resolve_health_component(node: Node) -> HealthComponent:
-	if "health_component" in node:
-		var hc_var: Variant = node.get("health_component")
-		if hc_var is HealthComponent:
-			return hc_var as HealthComponent
-	var child_hc: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
-	if child_hc is HealthComponent:
-		return child_hc as HealthComponent
-	return null
 
 
 ## Spawns electric explosion VFX, plays impact audio, emits [signal impacted], and returns to pool.

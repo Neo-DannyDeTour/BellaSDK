@@ -356,7 +356,7 @@ func _process_damage_receiver(actor: Node, processed_list: Array[Node]) -> void:
 		print("TripMine: Target ", actor.name, " is protected by terrain line-of-sight.")
 		return
 
-	var health_comp: HealthComponent = _find_health_component(actor)
+	var health_comp: HealthComponent = NodeQuery.find_health_component(actor)
 	var distance: float = sqrt(dist_sq)
 	var damage_val: int = _calculate_damage(distance)
 
@@ -377,15 +377,6 @@ func _is_occluded_by_environment(target_pos: Vector3) -> bool:
 		space_state, global_position, target_pos, CollisionLayers.MASK_ENVIRONMENT
 	)
 	return not result.is_empty()
-
-
-## Discovers an attached [HealthComponent] instance on an actor via [NodeQuery].
-func _find_health_component(node: Node) -> HealthComponent:
-	if node is HealthComponent:
-		return node as HealthComponent
-
-	var found: Node = NodeQuery.find_first_child_of_type(node, HealthComponent)
-	return found as HealthComponent if found is HealthComponent else null
 
 
 ## Computes scaled integer damage using 0m and 3m calibrated damage slope.
