@@ -295,3 +295,115 @@ static func replace_csg_with_baked_node(
 	parent.remove_child(csg)
 	replacement.name = orig_name
 	return replacement
+
+
+## Recursively disconnects persistent internal signal connections on all instanced sub-scenes.
+static func strip_all_subscene_persistent_signals(root: Node, current: Node) -> void:
+	if current != root and not current.scene_file_path.is_empty():
+		strip_subscene_persistent_signals(current)
+	for child: Node in current.get_children():
+		strip_all_subscene_persistent_signals(root, child)
+
+
+## Extracts the `uid="uid://..."` attribute from the first line of a `.tscn` file if present.
+static func extract_scene_uid(scene_path: String) -> String:
+	if not scene_path.ends_with(".tscn"):
+		return ""
+	var file: FileAccess = FileAccess.open(scene_path, FileAccess.READ)
+	if file == null:
+		return ""
+	var header: String = file.get_line()
+	file.close()
+	var uid_pos: int = header.find('uid="')
+	if uid_pos < 0:
+		return ""
+	var start: int = uid_pos + 5
+	var end: int = header.find('"', start)
+	if end <= start:
+		return ""
+	return header.substr(start, end - start)
+
+
+## Ensures [param scene_path]'s `[gd_scene ...]` header retains [param uid_str].
+static func preserve_scene_uid(scene_path: String, uid_str: String) -> void:
+	if not scene_path.ends_with(".tscn") or uid_str.is_empty():
+		return
+	var text: String = FileAccess.get_file_as_string(scene_path)
+	var newline_idx: int = text.find("\n")
+	if newline_idx < 0:
+		return
+	var header: String = text.substr(0, newline_idx)
+	if header.contains('uid="') or not header.ends_with("]"):
+		return
+	var updated_header: String = header.substr(0, header.length() - 1) + ' uid="' + uid_str + '"]'
+	var file: FileAccess = FileAccess.open(scene_path, FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(updated_header + text.substr(newline_idx))
+	file.close()
+
+
+## Extracts a `path -> uid` mapping from `[ext_resource ...]` lines in a `.tscn` file.
+static func extract_ext_resource_uids(scene_path: String) -> Dictionary[String, String]:
+	var uids: Dictionary[String, String] = {}
+	if not scene_path.ends_with(".tscn"):
+		return uids
+	var text: String = FileAccess.get_file_as_string(scene_path)
+	if text.is_empty():
+		return uids
+	for line: String in text.split("\n"):
+		if not line.begins_with("[ext_resource "):
+			continue
+		var uid_val: String = extract_quoted_attr(line, "uid")
+		if uid_val.is_empty():
+			continue
+		var path_val: String = extract_quoted_attr(line, "path")
+		if not path_val.is_empty():
+			uids[path_val] = uid_val
+	return uids
+
+
+## Restores `uid="uid://..."` attributes on `[ext_resource ...]` lines in [param scene_path].
+static func preserve_ext_resource_uids(
+	scene_path: String, ext_uids: Dictionary[String, String]
+) -> void:
+	if not scene_path.ends_with(".tscn") or ext_uids.is_empty():
+		return
+	var text: String = FileAccess.get_file_as_string(scene_path)
+	if text.is_empty():
+		return
+	var lines: PackedStringArray = text.split("\n")
+	var changed: bool = false
+	for i: int in range(lines.size()):
+		var line: String = lines[i]
+		if not line.begins_with("[ext_resource ") or line.contains('uid="'):
+			continue
+		var path_val: String = extract_quoted_attr(line, "path")
+		if path_val.is_empty() or not ext_uids.has(path_val):
+			continue
+		var uid_val: String = ext_uids[path_val]
+		var path_token: String = 'path="'
+		var path_idx: int = line.find(path_token)
+		if path_idx >= 0:
+			lines[i] = (line.substr(0, path_idx) + 'uid="' + uid_val + '" ' + line.substr(path_idx))
+			changed = true
+	if not changed:
+		return
+	var file: FileAccess = FileAccess.open(scene_path, FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string("\n".join(lines))
+	file.close()
+
+
+## Extracts the value of a quoted attribute `attr="value"` from [param line], or `""` if absent.
+static func extract_quoted_attr(line: String, attr: String) -> String:
+	var token: String = attr + '="'
+	var pos: int = line.find(token)
+	if pos < 0:
+		return ""
+	var start: int = pos + token.length()
+	var end: int = line.find('"', start)
+	if end <= start:
+		return ""
+	return line.substr(start, end - start)

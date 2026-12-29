@@ -287,6 +287,9 @@
 [ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_sill_col.res" id="266_48d7m"]
 [ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_header.res" id="267_cxkth"]
 [ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/vertical_episode__window_wall_header_col.res" id="268_fsy08"]
+[ext_resource type="Texture2D" path="res://assets/materials/exit_sign_face/textures/exit_sign_face_albedo.png" id="282_xjbba"]
+[ext_resource type="Texture2D" path="res://assets/materials/exit_sign_face/textures/exit_sign_face_emission.png" id="283_j1hjp"]
+[ext_resource type="Texture2D" path="res://assets/materials/exit_sign_face/textures/exit_sign_face_orm.png" id="284_j3vbv"]
 [ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__csg_box_3d_14.res" id="366_lkgtk"]
 [ext_resource type="Shape3D" path="res://levels/baked_csg/game_test/roof__recharger_seq__csg_box_3d_14_col.res" id="367_yacvl"]
 [ext_resource type="ArrayMesh" path="res://levels/baked_csg/game_test/roof__recharger_seq__old_stone_floor.res" id="368_d2d3o"]
@@ -430,6 +433,15 @@ method_name = &"break_crate"
 script = ExtResource("37_dhx0k")
 target_path = NodePath("../breakable_vent")
 method_name = &"trigger_collapse"
+
+[sub_resource type="ORMMaterial3D" id="ORMMaterial3D_gx5s8"]
+resource_name = "exit_sign_face"
+albedo_texture = ExtResource("282_xjbba")
+orm_texture = ExtResource("284_j3vbv")
+emission = Color(1, 0.12, 0.08, 1)
+emission_energy_multiplier = 0.0
+emission_operator = 1
+emission_texture = ExtResource("283_j1hjp")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h0qbr"]
 resource_name = "M_LadderGalv"
@@ -741,6 +753,15 @@ distance = 1.0
 angle_deg = 22.0
 fade_hold_duration = 2.0
 
+[sub_resource type="ORMMaterial3D" id="ORMMaterial3D_thj7q"]
+resource_name = "exit_sign_face"
+albedo_texture = ExtResource("282_xjbba")
+orm_texture = ExtResource("284_j3vbv")
+emission = Color(1, 0.12, 0.08, 1)
+emission_energy_multiplier = 0.0
+emission_operator = 1
+emission_texture = ExtResource("283_j1hjp")
+
 [sub_resource type="Curve3D" id="Curve3D_recharger_wire_1"]
 _data = {
 "points": PackedVector3Array(0, 0, 0, 0, 0, 0, 5.2631345, -9.120739, 7.7990294, 0, 0, 0, 0, 0, 0, 1.4707274, -7.200001, 10.040688, 0, 0, 0, 0, 0, 0, -0.21406358, -7.4208527, 11.05),
@@ -773,6 +794,12 @@ visible = false
 [node name="fence_straight_4m" parent="." unique_id=2039309969 instance=ExtResource("4_3fhxm")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.57233, 0.15, 0.08155513)
 visible = false
+
+[node name="FenceStraight4m" parent="fence_straight_4m" index="0" unique_id=1470029472]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 
 [node name="Wood_Structure" parent="." unique_id=1125850334 instance=ExtResource("6_3fhxm")]
 transform = Transform3D(1, 0, 0, 0, -1.3758944e-07, -0.99999994, 0, 3.147679, -4.3711385e-08, 1.8458962, 3.85, -5.7062197)
@@ -809,11 +836,17 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18522072, -13.008339, -17.1
 [node name="CSGBox3D11" type="MeshInstance3D" parent="CSGCombiner3D2/table_90deg" unique_id=209468979]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.163301, -9.441954, -4.814247)
 visible = false
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("8_4c1dy")
 
 [node name="CSGBox3D12" type="MeshInstance3D" parent="CSGCombiner3D2/table_90deg" unique_id=76259453]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.229713, -9.441954, -4.029457)
 visible = false
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("9_lhqxh")
 
 [node name="WallGenerator" parent="CSGCombiner3D2" unique_id=1081908824 instance=ExtResource("14_2hipw")]
@@ -839,9 +872,75 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.288002, -3.6984272, -21.15
 transform = Transform3D(-0.25881904, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, -0.25881904, -3.5947323, 12.970925, 19.723667)
 visible = false
 
+[node name="CrimsonPriestess_Eye_L" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="0" unique_id=838443622]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="CrimsonPriestess_Eye_R" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="1" unique_id=842364425]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="CrimsonPriestess_Eyelashes" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="2" unique_id=1673004185]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="CrimsonPriestess_Hair" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="3" unique_id=89990853]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="CrimsonPriestess_Head" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="4" unique_id=1520902859]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="CrimsonPriestess_Outfit" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="5" unique_id=2085225096]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="CrimsonPriestess_Teeth_Lower" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="6" unique_id=1510357442]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="CrimsonPriestess_Teeth_Upper" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="7" unique_id=1861997053]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="CrimsonPriestess_Tongue" parent="CSGCombiner3D2/crimson_priestess/CrimsonPriestess_Armature/Skeleton3D" parent_id_path=PackedInt32Array(699716739, 171558720) index="8" unique_id=255198286]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
 [node name="masked_soldier" parent="CSGCombiner3D2" unique_id=1566396552 instance=ExtResource("15_dk1pw")]
 transform = Transform3D(-0.50000006, 0, 0.8660254, 0, 1, 0, -0.8660254, 0, -0.50000006, -2.8805232, 12.970893, 21.051945)
 visible = false
+
+[node name="chest_grenades" parent="CSGCombiner3D2/masked_soldier" index="0" unique_id=2106703104]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
+[node name="geometry_0" parent="CSGCombiner3D2/masked_soldier" index="1" unique_id=26280438]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 
 [node name="WarehouseShelf" parent="CSGCombiner3D2" unique_id=440270066 instance=ExtResource("16_h033c")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.730383, -10.156477, -1.623085)
@@ -880,10 +979,16 @@ mesh = ExtResource("19_xjbba")
 
 [node name="CSGBox3D26" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1373563035]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.742355, -21.033407, -21.58772)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("20_j1hjp")
 
 [node name="CSGBox3D27" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1990399852]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 37.784378, -21.033407, -18.64569)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("21_j3vbv")
 
 [node name="CSGBox3D16" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=535217432]
@@ -892,62 +997,107 @@ mesh = ExtResource("22_gx5s8")
 
 [node name="CSGBox3D" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=880041394]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.450748, -22.074972, -28.238201)
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("23_thj7q")
 
 [node name="CSGBox3D2" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1650828728]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.796225, -22.074972, -36.56954)
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("24_usotc")
 
 [node name="CSGBox3D19" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1262851649]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.187954, -21.471457, -32.740475)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("25_alb7y")
 
 [node name="CSGBox3D20" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1119727863]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.649868, -21.471457, -32.790424)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("26_beodq")
 
 [node name="CSGBox3D21" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1378143535]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.407389, -21.471457, -32.714188)
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("27_strks")
 
 [node name="CSGBox3D22" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=2036425245]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.407389, -21.471457, -30.966099)
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("28_fgyho")
 
 [node name="CSGBox3D23" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1117021764]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21.407389, -21.471457, -29.229992)
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("29_xk3s5")
 
 [node name="CSGBox3D30" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=746138135]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.425022, -17.781096, -19.383436)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("30_8tnu4")
 
 [node name="CSGBox3D31" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=580444765]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33.10192, -15.671232, -10.5707)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("31_elcs8")
 
 [node name="CSGBox3D34" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=98130053]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33.10192, -15.671232, -21.863752)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("32_fx0ce")
 
 [node name="CSGBox3D33" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1056568833]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 38.389328, -15.753944, -16.199095)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("33_3t5ec")
 
 [node name="CSGBox3D32" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=726382257]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 33.10192, -18.190332, -16.198235)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("34_a8naq")
 
 [node name="CSGBox3D28" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=143784144]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 28.3618, -20.564402, -17.613268)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("35_fudj8")
 
 [node name="tall shelf" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1430941613]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 29.574766, -20.564402, -14.501812)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("36_rjphf")
 
 [node name="CSGBox3D29" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1635148658]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 28.3618, -14.670017, -17.613268)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("37_g4i8b")
 
 [node name="SovietToilet" parent="Office_entrance_seq" unique_id=32103972 instance=ExtResource("14_sf12v")]
@@ -1011,26 +1161,44 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25.039091, -17.591272, -15.66
 
 [node name="CSGBox3D17" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1633367576]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.452553, -21.471457, -28.16618)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("48_f346l")
 
 [node name="CSGBox3D18" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1787304821]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.461636, -21.471457, -36.497517)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("49_3cbhw")
 
 [node name="CSGBox3D12" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=61546542]
 transform = Transform3D(1, 0, 0, 0, 0.9786496, 0.2055357, 0, -0.2055357, 0.9786496, 18.639624, -18.243227, -20.197638)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("50_nnjem")
 
 [node name="CSGBox3D13" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1474011116]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.197084, -17.781096, -16.712812)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("51_djbu2")
 
 [node name="CSGBox3D14" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=141368479]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.791195, -15.671232, -15.454298)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("52_b0yjj")
 
 [node name="CSGBox3D24" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=444327572]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.197084, -20.564402, -15.454298)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("53_v0f2j")
 
 [node name="CSGBox3D15" type="MeshInstance3D" parent="Office_entrance_seq" unique_id=1760142364]
@@ -1089,6 +1257,10 @@ visible = false
 [node name="GasLamp" parent="." unique_id=2052274151 instance=ExtResource("3_4myk8")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16487443, 0.9300022, 5.1513996)
 visible = false
+
+[node name="FlameLight" parent="GasLamp" index="2"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="PickableTinCan" parent="." unique_id=258756378 instance=ExtResource("4_toj6q")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38083422, 0.9900021, 5.113357)
@@ -1270,6 +1442,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.531804, 3.5356162, 3.35804)
 [node name="tilting_park_bin" parent="scaffoldingepisode" unique_id=983171517 instance=ExtResource("43_wpvxm")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.127137, -19.591755, -21.806719)
 
+[node name="TiltingParkBin" parent="scaffoldingepisode/tilting_park_bin" index="0" unique_id=1142066338]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
 [node name="rail2" parent="scaffoldingepisode" unique_id=1212948139 instance=ExtResource("43_rail")]
 transform = Transform3D(-0.39835414, 0, 1.0018061, 0, 1, 0, -22.901558, 0, -0.017425612, 0.78479743, 1.1632767, -14.486207)
 
@@ -1294,6 +1472,10 @@ transform = Transform3D(-0.9997668, 0, -0.021595135, 0, 1, 0, 0.021595135, 0, -0
 transform = Transform3D(0.06283519, 0, 0.9980239, 0, 1, 0, -0.9980239, 0, 0.06283519, -5.808778, 7.026385, -1.1248401)
 light_color = Color(1, 0, 0.21960784, 1)
 
+[node name="OmniLight3D" parent="scaffoldingepisode/CageLight" index="1"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+
 [node name="TubeStraight4m" parent="scaffoldingepisode" unique_id=2142288272 instance=ExtResource("46_ukwfp")]
 transform = Transform3D(0, 1.5, 0, 0, 0, -1.5, -1.5, 0, 0, 4.140354, -3.053819, -5.583787)
 
@@ -1316,6 +1498,9 @@ visible = false
 size = Vector3(2.6166382, 1.2183838, 2)
 texture_albedo = ExtResource("42_43pkv")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="electro_box" parent="." unique_id=1356324317 instance=ExtResource("49_6jcy6")]
@@ -1330,9 +1515,21 @@ visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.144153, 3.9625545, 1.440866)
 visible = false
 
+[node name="YellowParkingLock" parent="yellow_parking_lock" index="0" unique_id=407373588]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
 [node name="wooden_dresser" parent="." unique_id=1991130210 instance=ExtResource("52_74jfl")]
 transform = Transform3D(0.94517785, 0.3265561, -1.427422e-08, 0, -4.371139e-08, -1, -0.3265561, 0.94517785, -4.1315037e-08, 0.39470464, 4.2305546, 3.088158)
 visible = false
+
+[node name="WoodenDresser" parent="wooden_dresser" index="0" unique_id=1102415802]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 
 [node name="Garage_seq" type="Node3D" parent="." unique_id=1706495762]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.8757534, 0, 0)
@@ -1340,18 +1537,30 @@ visible = false
 
 [node name="CSGBox3D12" type="MeshInstance3D" parent="Garage_seq" unique_id=810408133]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35.51274, -23.289816, -22.669325)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("94_sine2")
 
 [node name="CSGBox3D14" type="MeshInstance3D" parent="Garage_seq" unique_id=957281307]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 37.805717, -21.768759, -24.823164)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("95_eqebr")
 
 [node name="CSGBox3D15" type="MeshInstance3D" parent="Garage_seq" unique_id=1334567846]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33.75232, -21.768759, -27.868544)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("96_7cp6e")
 
 [node name="CSGBox3D13" type="MeshInstance3D" parent="Garage_seq" unique_id=398891634]
 transform = Transform3D(1, 0, 0, 0, 0.8389919, -0.544144, 0, 0.544144, 0.8389919, 35.547516, -24.779146, -15.114902)
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("97_88min")
 
 [node name="CSGBox3D11" type="MeshInstance3D" parent="Garage_seq" unique_id=1070748236]
@@ -1372,12 +1581,18 @@ transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.3
 visible = false
 size = Vector3(1.5322266, 2, 2)
 texture_albedo = ExtResource("58_dk1pw")
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="Decal3" type="Decal" parent="." unique_id=825929245]
 transform = Transform3D(0.8919368, -0.45216015, 1.9764547e-08, 0, -4.371139e-08, -1, 0.45216015, 0.8919368, -3.8987796e-08, -2.9284203, 1.2598128, 5.933549)
 visible = false
 texture_albedo = ExtResource("59_1qhea")
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="Decal4" type="Decal" parent="." unique_id=510669931]
@@ -1385,6 +1600,9 @@ transform = Transform3D(-0.973394, -0.22913818, 1.0015945e-08, -2.554482e-17, -4
 visible = false
 size = Vector3(2, 0.49389648, 2)
 texture_albedo = ExtResource("60_2pulg")
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="hopper_silo" parent="." unique_id=576752360 instance=ExtResource("60_1u7dn")]
@@ -1619,6 +1837,9 @@ transform = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, -2.0583324, 1.8202963, 2.2
 size = Vector3(2, 1, 1.6)
 texture_albedo = ExtResource("decal_noexit")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="DecalGraffitiTag228" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=876976073]
@@ -1626,6 +1847,9 @@ transform = Transform3D(0.882948, -0.469472, 0, 0, 0, -1, 0.469472, 0.882948, 0,
 size = Vector3(1.8, 1, 1.5)
 texture_albedo = ExtResource("decal_tag228")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="DecalGraffitiDeadZone" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=1172725682]
@@ -1633,6 +1857,9 @@ transform = Transform3D(0.5, -0.866025, 0, 0, 0, -1, 0.866025, 0.5, 0, 4.9, 1.85
 size = Vector3(2.4, 1.2, 2)
 texture_albedo = ExtResource("decal_deadzone")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="DecalGrimeWall1" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=2115526475]
@@ -1640,6 +1867,8 @@ transform = Transform3D(0.573576, 0.819152, 0, 0, 0, -1, -0.819152, 0.573576, 0,
 size = Vector3(2.8, 1.5, 3.6)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 45.0
 cull_mask = 1
 
 [node name="DecalGrimeWall2" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=2005750626]
@@ -1647,6 +1876,8 @@ transform = Transform3D(0.93446606, -0.35605252, 0, 0, 0, -1, 0.35605252, 0.9344
 size = Vector3(5.619278, 0.9711914, 3.6)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 45.0
 cull_mask = 1
 
 [node name="DecalGrimeWall3" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=501101219]
@@ -1654,6 +1885,8 @@ transform = Transform3D(-0.087156, -0.996195, 0, 0, 0, -1, 0.996195, -0.087156, 
 size = Vector3(2.8, 1.5, 3.6)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 45.0
 cull_mask = 1
 
 [node name="DecalCautionVoltage" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=505006186]
@@ -1661,6 +1894,9 @@ transform = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, 4.55, 1.6, 1.98)
 size = Vector3(0.34, 0.4, 0.34)
 texture_albedo = ExtResource("decal_volt")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 20.0
+distance_fade_length = 6.0
 cull_mask = 1
 
 [node name="DecalFloorHazard1" type="Decal" parent="SiloSubLevel/SubDecals" unique_id=1066783238]
@@ -1668,6 +1904,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.64740777, 0.05000019, 1.859
 size = Vector3(2.4, 0.6, 0.9)
 texture_albedo = ExtResource("decal_hazard")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="SubClutterAndProps" type="Node3D" parent="SiloSubLevel" unique_id=654928231]
@@ -1677,6 +1916,10 @@ transform = Transform3D(0.951057, 0, 0.309017, 0, 1, 0, -0.309017, 0, 0.951057, 
 
 [node name="SubGasLamp" parent="SiloSubLevel/SubClutterAndProps" unique_id=1457475306 instance=ExtResource("3_4myk8")]
 transform = Transform3D(0.906308, 0, -0.422618, 0, 1, 0, 0.422618, 0, 0.906308, 1.55, 0.78, 0.65)
+
+[node name="FlameLight" parent="SiloSubLevel/SubClutterAndProps/SubGasLamp" index="2"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="SubWoodenCrate1" parent="SiloSubLevel/SubClutterAndProps" unique_id=1071354911 instance=ExtResource("50_07b4a")]
 transform = Transform3D(0.978148, 0, 0.207912, 0, 1, 0, -0.207912, 0, 0.978148, 2.8, 0, -0.3)
@@ -1737,18 +1980,25 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.55, 1.35, 0.65)
 light_color = Color(1, 0.58, 0.22, 1)
 light_energy = 2.4
 shadow_enabled = true
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+distance_fade_shadow = 25.0
 omni_range = 8.5
 
 [node name="SubCoolFillLight" type="OmniLight3D" parent="SiloSubLevel" unique_id=308921039]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 3.1, -1.6)
 light_color = Color(0.45, 0.62, 0.82, 1)
 light_energy = 0.75
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 omni_range = 9.0
 
 [node name="SubAlcoveLight" type="OmniLight3D" parent="SiloSubLevel" unique_id=1685581264]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 3.6)
 light_color = Color(0.95, 0.42, 0.18, 1)
 light_energy = 0.9
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 omni_range = 6.0
 
 [node name="Ladder" parent="." unique_id=273226209 instance=ExtResource("153_ksdkk")]
@@ -1767,6 +2017,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -3.156362, -10.54
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -3.156362, -21.979813)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/vent" unique_id=1747002228]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("141_qagsy")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/vent" unique_id=500648190]
@@ -1776,6 +2029,9 @@ shape = ExtResource("142_rbyr4")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -3.156362, -16.261)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/vent2" unique_id=255921043]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("143_gyds0")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/vent2" unique_id=479095668]
@@ -1803,6 +2059,9 @@ shape = ExtResource("148_s3j5f")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.105795, 2.0122752, -2.099369)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D25" unique_id=1528859729]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("149_cfu67")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D25" unique_id=1090882480]
@@ -1857,6 +2116,9 @@ shape = ExtResource("160_x1bnr")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.093658, -6.1323175, -11.447688)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D27" unique_id=1400695661]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("161_qx0pv")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D27" unique_id=687321786]
@@ -1911,6 +2173,9 @@ shape = ExtResource("172_uvvx5")
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -18.241959, -6.712, -1.8625748)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D35" unique_id=1999593798]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("173_8jcmt")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D35" unique_id=479294793]
@@ -1920,6 +2185,9 @@ shape = ExtResource("174_nyyij")
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -18.241959, 3.062, -1.8625748)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D35_Upper" unique_id=706494620]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("175_df0hq")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D35_Upper" unique_id=1438983241]
@@ -1956,6 +2224,9 @@ shape = ExtResource("182_8f26o")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -1.75, -24.127087)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D21" unique_id=460453194]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("183_60ssn")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D21" unique_id=1186187481]
@@ -1965,6 +2236,9 @@ shape = ExtResource("184_ac1vw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -0.275, -24.127087)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D21_Mid" unique_id=822576886]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("185_tiy3p")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D21_Mid" unique_id=812796531]
@@ -1974,6 +2248,9 @@ shape = ExtResource("186_id5l0")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, 0.9, -24.127087)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D21_Top" unique_id=874388426]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("187_12p4c")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D21_Top" unique_id=1450187941]
@@ -1983,6 +2260,9 @@ shape = ExtResource("188_lmo0u")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -1.75, -11.45917)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D22" unique_id=707502948]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("189_gn4nk")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D22" unique_id=1404187543]
@@ -1992,6 +2272,9 @@ shape = ExtResource("190_3td1q")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, -0.275, -11.45917)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D22_Mid" unique_id=1841362387]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("191_w7wdk")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D22_Mid" unique_id=1650377732]
@@ -2001,6 +2284,9 @@ shape = ExtResource("192_6vlmg")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.8923, 0.9, -11.45917)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D22_Top" unique_id=25026085]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("193_barr1")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D22_Top" unique_id=1028460388]
@@ -2037,6 +2323,9 @@ shape = ExtResource("200_d4utd")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.896857, -1.75, -10.39847)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D23" unique_id=1068039676]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("201_l7ekj")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D23" unique_id=847500035]
@@ -2046,6 +2335,9 @@ shape = ExtResource("202_yrv41")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.896857, -0.275, -10.39847)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D23_Mid" unique_id=1422943735]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("203_eyn52")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D23_Mid" unique_id=748942501]
@@ -2055,6 +2347,9 @@ shape = ExtResource("204_2ihtr")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.896857, 0.9, -10.39847)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D23_Top" unique_id=1451252684]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("205_l185l")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D23_Top" unique_id=1334753008]
@@ -2091,6 +2386,9 @@ shape = ExtResource("212_52f2p")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.044271, -1.75, -26.613821)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D17" unique_id=1685424999]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("213_sxvm5")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D17" unique_id=908604107]
@@ -2100,6 +2398,9 @@ shape = ExtResource("214_51vog")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.044271, -0.275, -26.613821)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D17_Mid" unique_id=1010338767]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("215_7wp5r")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D17_Mid" unique_id=914406099]
@@ -2109,6 +2410,9 @@ shape = ExtResource("216_ekukt")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.044271, 0.9, -26.613821)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D17_Top" unique_id=511590732]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("217_a05ka")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D17_Top" unique_id=1013885951]
@@ -2118,6 +2422,10 @@ shape = ExtResource("218_2tf0k")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.225859, -1.75, -16.263142)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D9" unique_id=985680692]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("219_ehlck")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D9" unique_id=1355375195]
@@ -2127,6 +2435,9 @@ shape = ExtResource("220_50567")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.225859, -0.275, -16.263142)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D9_Mid" unique_id=967954494]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("221_nn175")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D9_Mid" unique_id=669312519]
@@ -2136,6 +2447,10 @@ shape = ExtResource("222_y5d7x")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.225859, 0.9, -16.263142)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D9_Top" unique_id=219348227]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("223_ptwa3")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D9_Top" unique_id=1673508145]
@@ -2145,6 +2460,9 @@ shape = ExtResource("224_s6c1r")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.385069, -1.75, -29.23634)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D26" unique_id=569510971]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("225_ak3i1")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D26" unique_id=175695050]
@@ -2154,6 +2472,9 @@ shape = ExtResource("226_2c2lh")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.385069, -0.275, -29.23634)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D26_Mid" unique_id=338134255]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("227_p576m")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D26_Mid" unique_id=354242773]
@@ -2163,6 +2484,9 @@ shape = ExtResource("228_5rxdq")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.385069, 0.9, -29.23634)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D26_Top" unique_id=1517933177]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("229_dl70e")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D26_Top" unique_id=1786790370]
@@ -2172,6 +2496,9 @@ shape = ExtResource("230_8oo2p")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.842131, -1.75, -16.263142)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D14" unique_id=9152613]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("231_njars")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D14" unique_id=1093936510]
@@ -2181,6 +2508,9 @@ shape = ExtResource("232_4shu2")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.842131, -0.275, -16.263142)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D14_Mid" unique_id=1363887383]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("233_ea8be")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D14_Mid" unique_id=1551243402]
@@ -2190,6 +2520,9 @@ shape = ExtResource("234_exp55")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.842131, 0.9, -16.263142)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D14_Top" unique_id=255920897]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("235_8jevf")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D14_Top" unique_id=51019804]
@@ -2199,6 +2532,9 @@ shape = ExtResource("236_i72c6")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -1.75, -16.817963)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D7" unique_id=374144812]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("237_h2xjf")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D7" unique_id=1390335492]
@@ -2208,6 +2544,9 @@ shape = ExtResource("238_wfqcc")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, -0.2750001, -16.81686)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D7_Mid" unique_id=1479796231]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("239_21oqj")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D7_Mid" unique_id=869512836]
@@ -2217,6 +2556,9 @@ shape = ExtResource("240_oy6jj")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2714844, 0.9000001, -20.272186)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D7_Top" unique_id=1712841979]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("241_47v3q")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D7_Top" unique_id=1197483042]
@@ -2226,6 +2568,9 @@ shape = ExtResource("242_3qn83")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.3233757, -15.77092, -25.6606)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D7_Top2" unique_id=663498157]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("243_maix1")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D7_Top2" unique_id=2139728824]
@@ -2235,6 +2580,9 @@ shape = ExtResource("244_fsci1")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.028876, -1.75, -23.515375)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D18" unique_id=416474808]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("245_86mwk")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D18" unique_id=777932924]
@@ -2244,6 +2592,9 @@ shape = ExtResource("246_whrls")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.0280213, -0.2750001, -23.515375)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D18_Mid" unique_id=1709797417]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("247_y7p73")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D18_Mid" unique_id=111612070]
@@ -2253,6 +2604,10 @@ shape = ExtResource("248_wk65j")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.6527, -1.75, -23.515375)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D32" unique_id=1016606740]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("249_lxuo6")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D32" unique_id=1548268401]
@@ -2262,6 +2617,9 @@ shape = ExtResource("250_dlncq")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.6527, -0.275, -23.515375)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D32_Mid" unique_id=1653803910]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("251_hd6ex")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D32_Mid" unique_id=1228201604]
@@ -2271,6 +2629,9 @@ shape = ExtResource("252_hao52")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.55834, 0.9, -23.515375)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D33" unique_id=1178023219]
+visibility_range_end = 100.0
+visibility_range_end_margin = 12.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("253_g6ct7")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D33" unique_id=525390957]
@@ -2280,6 +2641,10 @@ shape = ExtResource("254_ygpjo")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.4055, 0.3, -16.263142)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D30" unique_id=1762639016]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("255_1eyq6")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D30" unique_id=15387074]
@@ -2289,6 +2654,10 @@ shape = ExtResource("256_0g2y7")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.4055, 0.9, -16.263142)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Vertical_episode/CSGBox3D30_Top" unique_id=1575067978]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 mesh = ExtResource("257_vix45")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Vertical_episode/CSGBox3D30_Top" unique_id=1649898389]
@@ -2527,6 +2896,13 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -13.
 [node name="ExitSign" parent="Vertical_episode" unique_id=1817591310 instance=ExtResource("70_qdysw")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -13.397071, -0.4885254, -27.958971)
 
+[node name="SignFace" parent="Vertical_episode/ExitSign/Model" index="1" unique_id=1510556572]
+surface_material_override/0 = SubResource("ORMMaterial3D_gx5s8")
+
+[node name="OmniLight3D" parent="Vertical_episode/ExitSign" index="1"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+
 [node name="Godiva" parent="Vertical_episode" unique_id=391875491 instance=ExtResource("15_dhdem")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.682238, -7.398261, -17.431637)
 
@@ -2704,6 +3080,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -6)
 
 [node name="BurningMetroTrain" parent="tunnel_seq" unique_id=900000127 instance=ExtResource("burning_metro_train")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, -65)
+
+[node name="FireLightRear" parent="tunnel_seq/BurningMetroTrain/TrainBody" index="8"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+
+[node name="FireLightMid" parent="tunnel_seq/BurningMetroTrain/TrainBody" index="9"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+
+[node name="FireLightFront" parent="tunnel_seq/BurningMetroTrain/TrainBody" index="10"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="MetroHermeticGate" parent="tunnel_seq" unique_id=900000128 instance=ExtResource("metro_hermetic_gate")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 4, 0.5, -30.75)
@@ -2913,11 +3301,38 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 21, 8, -34)
 [node name="TripodWorkLamp_Gate" parent="tunnel_seq" unique_id=900000212 instance=ExtResource("tripod_work_lamp")]
 transform = Transform3D(0.422618, 0, 0.906308, 0, 1, 0, -0.906308, 0, 0.422618, 10.5, 0.5, -27.5)
 
+[node name="SpotLight3D" parent="tunnel_seq/TripodWorkLamp_Gate" index="4"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+distance_fade_shadow = 25.0
+
+[node name="OmniLight3D" parent="tunnel_seq/TripodWorkLamp_Gate" index="5"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+
 [node name="TripodWorkLamp_Stairs" parent="tunnel_seq" unique_id=900000213 instance=ExtResource("tripod_work_lamp")]
 transform = Transform3D(0.2233776, 0, -0.9747317, 0, 1, 0, 0.9747317, 0, 0.2233776, 14.5, 0.5, -25.75)
 
+[node name="SpotLight3D" parent="tunnel_seq/TripodWorkLamp_Stairs" index="4"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+distance_fade_shadow = 25.0
+
+[node name="OmniLight3D" parent="tunnel_seq/TripodWorkLamp_Stairs" index="5"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+
 [node name="TripodWorkLamp_Crates" parent="tunnel_seq" unique_id=900000214 instance=ExtResource("tripod_work_lamp")]
 transform = Transform3D(-0.5735759, 0, -0.8191523, 0, 1, 0, 0.8191523, 0, -0.5735759, 17.75, 0.5, -32.75)
+
+[node name="SpotLight3D" parent="tunnel_seq/TripodWorkLamp_Crates" index="4"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+distance_fade_shadow = 25.0
+
+[node name="OmniLight3D" parent="tunnel_seq/TripodWorkLamp_Crates" index="5"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="ShackEntryStepRamp" parent="tunnel_seq" unique_id=900000215 instance=ExtResource("stair_dressed")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 7.5, 0, -24)
@@ -3046,6 +3461,10 @@ plaque_targets = [NodePath("../VentilatorNeonPlaque")]
 
 [node name="VentilatorNeonPlaque" parent="tunnel_seq" unique_id=900000268 instance=ExtResource("ventilator_neon_plaque")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 20.75, 5.75, -28.5)
+
+[node name="GlowLight" parent="tunnel_seq/VentilatorNeonPlaque" index="1"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Wall_Fan2" parent="tunnel_seq" unique_id=900000269 node_paths=PackedStringArray("status_plaques") instance=ExtResource("lethal_wall_fan")]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 23, 2.75, -30)
@@ -3398,6 +3817,12 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -21.
 [node name="office_swivel_chair" parent="." unique_id=24076454 instance=ExtResource("178_hy516")]
 transform = Transform3D(0.24164706, 0, -0.9703642, 0, 1, 0, 0.9703642, 0, 0.24164706, -20.011415, -28.36324, -27.239923)
 
+[node name="OfficeSwivelChair" parent="office_swivel_chair" index="0" unique_id=1792016213]
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
+
 [node name="FactoryRoof4m" parent="." unique_id=1415737927 instance=ExtResource("179_2a032")]
 transform = Transform3D(-4.222196e-08, -0.25881904, 0.9659258, -1.131334e-08, 0.9659258, 0.25881904, -1, 0, -4.371139e-08, -20.663954, -25.104868, -30.736616)
 visible = false
@@ -3424,6 +3849,13 @@ visible = false
 
 [node name="ExitSign" parent="." unique_id=516085371 instance=ExtResource("70_qdysw")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -30.05821, -30.303755, -33.716717)
+
+[node name="SignFace" parent="ExitSign/Model" index="1" unique_id=1510556572]
+surface_material_override/0 = SubResource("ORMMaterial3D_thj7q")
+
+[node name="OmniLight3D" parent="ExitSign" index="1"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Roof" type="Node3D" parent="." unique_id=1755052794]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -4.0575047, 13.826971)
@@ -3852,16 +4284,22 @@ shape = ExtResource("367_yacvl")
 [node name="TrenchGreenLight1" type="OmniLight3D" parent="Roof/recharger_seq/TrenchLights" unique_id=1285307145]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, -10.35, 14.5)
 light_color = Color(0.27, 1, 0.44, 1)
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 omni_range = 5.5
 
 [node name="TrenchGreenLight2" type="OmniLight3D" parent="Roof/recharger_seq/TrenchLights" unique_id=1772401766]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, -10.35, 18.7)
 light_color = Color(0.27, 1, 0.44, 1)
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 omni_range = 5.5
 
 [node name="TrenchGreenLight3" type="OmniLight3D" parent="Roof/recharger_seq/TrenchLights" unique_id=611441780]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.37, -10.35, 19.8)
 light_color = Color(0.27, 1, 0.44, 1)
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 omni_range = 5.5
 
 [node name="old_stone_floor" type="StaticBody3D" parent="Roof/recharger_seq" unique_id=1112482643]
@@ -3909,9 +4347,17 @@ transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 1.15, -7.85, 21.42)
 [node name="CeilingLampWorking" parent="Roof/recharger_seq/CeilingLamps" unique_id=619466160 instance=ExtResource("ceiling_lamp_drum")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, -5.2, 18.2)
 
+[node name="OmniLight3D" parent="Roof/recharger_seq/CeilingLamps/CeilingLampWorking" index="1"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
+
 [node name="CeilingLampOff" parent="Roof/recharger_seq/CeilingLamps" unique_id=166000212 instance=ExtResource("ceiling_lamp_drum")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, -5.2, 15.2)
 is_lit = false
+
+[node name="OmniLight3D" parent="Roof/recharger_seq/CeilingLamps/CeilingLampOff" index="1"]
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="PowerWires" type="Node3D" parent="Roof/recharger_seq" unique_id=1221545155]
 
@@ -3932,6 +4378,8 @@ transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 5.64, -7.5, 16)
 size = Vector3(2.8, 0.8, 3.2)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 45.0
 cull_mask = 1
 
 [node name="DecalGrimeSouth" type="Decal" parent="Roof/recharger_seq/WallDecals" unique_id=1471761145]
@@ -3939,6 +4387,9 @@ transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -1.2, -7.6, 21.42)
 size = Vector3(3, 0.8, 2.8)
 texture_albedo = ExtResource("decal_grime")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="DecalCautionVoltage" type="Decal" parent="Roof/recharger_seq/WallDecals" unique_id=2054457221]
@@ -3946,6 +4397,9 @@ transform = Transform3D(0, -1, 0, -4.371139e-08, 0, -1, 1, 0, -4.371139e-08, 3.2
 size = Vector3(0.9, 0.6, 0.9)
 texture_albedo = ExtResource("decal_volt")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 20.0
+distance_fade_length = 6.0
 cull_mask = 1
 
 [node name="DecalFloorHazard" type="Decal" parent="Roof/recharger_seq/WallDecals" unique_id=10998535]
@@ -3953,6 +4407,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.44, -9.5, 19.8)
 size = Vector3(2.6, 0.5, 1.4)
 texture_albedo = ExtResource("decal_hazard")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="DecalGraffitiNoExit" type="Decal" parent="Roof/recharger_seq/WallDecals" unique_id=1022572162]
@@ -3960,6 +4417,9 @@ transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -5.94, -7.6, 14.5)
 size = Vector3(2.4, 0.8, 1.8)
 texture_albedo = ExtResource("decal_noexit")
 normal_fade = 0.5
+distance_fade_enabled = true
+distance_fade_begin = 30.0
+distance_fade_length = 8.0
 cull_mask = 1
 
 [node name="MailServicePoster" parent="Roof/recharger_seq" unique_id=1443022091 instance=ExtResource("133_hu8ax")]
@@ -4094,3 +4554,35 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -7, 
 
 [node name="PrimCube2m" parent="." unique_id=1846385307 instance=ExtResource("223_u5rqh")]
 transform = Transform3D(1, 0, 0, 0, 0.5, 0, 0, 0, 1, -27.5, -33, -23)
+
+[node name="BrushMesh" parent="PrimCube2m" index="0" unique_id=2062023730]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
+
+[editable path="fence_straight_4m"]
+[editable path="CSGCombiner3D2/crimson_priestess"]
+[editable path="CSGCombiner3D2/masked_soldier"]
+[editable path="GasLamp"]
+[editable path="scaffoldingepisode/tilting_park_bin"]
+[editable path="scaffoldingepisode/CageLight"]
+[editable path="scaffoldingepisode/CageLight/Model"]
+[editable path="yellow_parking_lock"]
+[editable path="wooden_dresser"]
+[editable path="SiloSubLevel/SubClutterAndProps/SubGasLamp"]
+[editable path="Vertical_episode/ExitSign"]
+[editable path="Vertical_episode/ExitSign/Model"]
+[editable path="tunnel_seq/BurningMetroTrain"]
+[editable path="tunnel_seq/TripodWorkLamp_Gate"]
+[editable path="tunnel_seq/TripodWorkLamp_Stairs"]
+[editable path="tunnel_seq/TripodWorkLamp_Crates"]
+[editable path="tunnel_seq/VentilatorNeonPlaque"]
+[editable path="tunnel_seq/VentilatorNeonPlaque/Model"]
+[editable path="office_swivel_chair"]
+[editable path="ExitSign"]
+[editable path="ExitSign/Model"]
+[editable path="Roof/recharger_seq/CeilingLamps/CeilingLampWorking"]
+[editable path="Roof/recharger_seq/CeilingLamps/CeilingLampWorking/Model"]
+[editable path="Roof/recharger_seq/CeilingLamps/CeilingLampOff"]
+[editable path="Roof/recharger_seq/CeilingLamps/CeilingLampOff/Model"]
+[editable path="PrimCube2m"]

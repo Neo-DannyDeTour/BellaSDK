@@ -255,9 +255,11 @@ static func apply_to_world_environment(we: WorldEnvironment, config: Dictionary)
 	_populate_environment(we.environment, config, false)
 
 
-## Synchronously applies active shadow settings to a single gameplay [Light3D].
+## Synchronously applies active shadow and distance fade settings to a single gameplay [Light3D].
 static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool) -> void:
 	if not is_instance_valid(light):
+		return
+	if light.is_in_group(&"ignore_global_video_settings"):
 		return
 
 	var shadow_key: String = _get_str(config, "shadow_quality", VideoConfig.DEFAULT_SHADOW_QUALITY)
@@ -321,6 +323,10 @@ static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool)
 	else:
 		light.set(&"shadow_contact_shadows_allow", false)
 		light.set(&"shadow_contact_shadows_blur", contact_blur)
+		if light is OmniLight3D or light is SpotLight3D:
+			light.distance_fade_enabled = true
+			light.distance_fade_length = 4.0
+			light.distance_fade_begin = maxf(p_dist - 4.0, 0.0)
 
 
 ## Returns true if [param cam] represents the primary player gameplay camera.
@@ -836,15 +842,8 @@ static func _populate_environment(env: Environment, config: Dictionary, is_previ
 
 ## Returns true when the global [SmokeManager] autoload reports active volumetric smoke.
 static func _has_active_volumetric_smoke() -> bool:
-	var main_loop: MainLoop = Engine.get_main_loop()
-	if not (main_loop is SceneTree):
-		return false
-	var tree: SceneTree = main_loop as SceneTree
-	if not is_instance_valid(tree) or not is_instance_valid(tree.root):
-		return false
-	var smoke_mgr: Node = tree.root.get_node_or_null("SmokeManager")
-	if is_instance_valid(smoke_mgr) and smoke_mgr.has_method(&"has_active_volumetric_smoke"):
-		return bool(smoke_mgr.call(&"has_active_volumetric_smoke"))
+	if is_instance_valid(SmokeManager):
+		return SmokeManager.has_active_volumetric_smoke()
 	return false
 
 

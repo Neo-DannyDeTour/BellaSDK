@@ -1329,13 +1329,43 @@ transform = Transform3D(-2, 0, -3.019916e-07, 0, 1, 0, 3.019916e-07, 0, -2, -1.9
 [node name="Ventilator" parent="." unique_id=1452107114 instance=ExtResource("25_lxrr5")]
 transform = Transform3D(1, 0, 0, 0, -0.4226183, -0.9063077, 0, 0.9063077, -0.4226183, 5, 4, -9.2)
 
+[node name="MeshInstance3D" parent="Ventilator/StaticBody3D" parent_id_path=PackedInt32Array(1452107114, 1084872671) index="0" unique_id=572321499]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
+
+[node name="MeshInstance3D" parent="Ventilator/StaticBody3D2" parent_id_path=PackedInt32Array(1452107114, 1935200819) index="0" unique_id=569956542]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
+
 [node name="Ventilator2" parent="." unique_id=1234997426 instance=ExtResource("25_lxrr5")]
 transform = Transform3D(1, 0, 0, 0, -0.4226183, -0.9063077, 0, 0.9063077, -0.4226183, 11, 4, -9.2)
 speed = 0.0
 
+[node name="MeshInstance3D" parent="Ventilator2/StaticBody3D" parent_id_path=PackedInt32Array(1234997426, 1084872671) index="0" unique_id=572321499]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
+
+[node name="MeshInstance3D" parent="Ventilator2/StaticBody3D2" parent_id_path=PackedInt32Array(1234997426, 1935200819) index="0" unique_id=569956542]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
+
 [node name="Ventilator3" parent="." unique_id=1455749176 instance=ExtResource("25_lxrr5")]
 transform = Transform3D(1, 0, 0, 0, -0.4226183, -0.9063077, 0, 0.9063077, -0.4226183, 17, 4, -9.2)
 speed = 0.2
+
+[node name="MeshInstance3D" parent="Ventilator3/StaticBody3D" parent_id_path=PackedInt32Array(1455749176, 1084872671) index="0" unique_id=572321499]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
+
+[node name="MeshInstance3D" parent="Ventilator3/StaticBody3D2" parent_id_path=PackedInt32Array(1455749176, 1935200819) index="0" unique_id=569956542]
+visibility_range_end = 55.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 
 [node name="Walls_concrete" type="Node3D" parent="." unique_id=1348358058]
 
@@ -1631,6 +1661,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 1.8355883, 0.8748
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Apply_Light8" parent="Lights" unique_id=1315958823 instance=ExtResource("32_10yb5")]
 transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258, 0, 0.9659258, 0.25881904, -4.371139e-08, 1.5206349, 4.3282604, -8.473009)
@@ -1639,6 +1671,8 @@ transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Apply_Light9" parent="Lights" unique_id=662007761 instance=ExtResource("32_10yb5")]
 transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258, 0, 0.9659258, 0.25881904, -4.371139e-08, 7.553853, 4.3282604, -8.473009)
@@ -1647,6 +1681,8 @@ transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Apply_Light10" parent="Lights" unique_id=1460301258 instance=ExtResource("32_10yb5")]
 transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258, 0, 0.9659258, 0.25881904, -4.371139e-08, 13.509912, 4.3282604, -8.473009)
@@ -1655,6 +1691,8 @@ transform = Transform3D(-4.222196e-08, -1.131334e-08, -1, -0.25881904, 0.9659258
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Apply_Light5" parent="Lights" unique_id=1612911720 instance=ExtResource("32_10yb5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 1.8355883, 6.250375)
@@ -1663,6 +1701,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 1.8355883, 6.2503
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Apply_Light6" parent="Lights" unique_id=217191568 instance=ExtResource("32_10yb5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 5.904278, 4.044298)
@@ -1671,6 +1711,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0183465, 5.904278, 4.04429
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Apply_Light11" parent="Lights" unique_id=1429939692 instance=ExtResource("32_10yb5")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 19.714788, 2.8968754, 3.462603)
@@ -1679,6 +1721,8 @@ transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 19.7
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Apply_Light7" parent="Lights" unique_id=2046935873 instance=ExtResource("32_10yb5")]
 transform = Transform3D(0, 0, 1.0000001, 0, 1, 0, -1.0000001, 0, 0, 13.26716, 4.4681077, 8.0308)
@@ -1687,6 +1731,8 @@ transform = Transform3D(0, 0, 1.0000001, 0, 1, 0, -1.0000001, 0, 0, 13.26716, 4.
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35592544, -0.09112573, 0)
 light_color = Color(1, 1, 0.3647059, 1)
 light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_begin = 25.0
 
 [node name="Boxs_Cables" parent="." unique_id=835119832 groups=["not_climbable"] instance=ExtResource("33_17cqg")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -2.031752, 2.3109965, -7.385595)
@@ -1705,6 +1751,8 @@ transform = Transform3D(-1, 0, 8.742278e-08, 4.371139e-08, 0.8660254, 0.5, -7.57
 light_color = Color(0.8039216, 1, 1, 1)
 light_energy = 16.0
 shadow_enabled = true
+distance_fade_enabled = true
+distance_fade_begin = 60.0
 spot_range = 60.0
 
 [node name="Shack" type="Node3D" parent="." unique_id=465905829]
@@ -2054,3 +2102,7 @@ angular_damp = 0.0
 [node name="StaticMeshBatcher" type="Node3D" parent="." unique_id=1447393478]
 script = ExtResource("56_batcher")
 target_branches = Array[NodePath]([NodePath("../Columns"), NodePath("../SecondFloor"), NodePath("../Floor"), NodePath("../Walls_concrete"), NodePath("../Walls_painted"), NodePath("../Shack"), NodePath("../Cables"), NodePath("../Cables2"), NodePath("../Pipes"), NodePath("../Sandbags"), NodePath("../Sandbags2"), NodePath("../Support_Platform")])
+
+[editable path="Ventilator"]
+[editable path="Ventilator2"]
+[editable path="Ventilator3"]

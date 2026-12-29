@@ -59,8 +59,10 @@ static func bake_scene_file(
 		push_error("BakeLevelCsg: Scene file not found: " + scene_path)
 		return ERR_FILE_NOT_FOUND
 
-	var original_uid: String = _extract_scene_uid(scene_path)
-	var original_ext_uids: Dictionary[String, String] = _extract_ext_resource_uids(scene_path)
+	var original_uid: String = SceneBakeUtils.extract_scene_uid(scene_path)
+	var original_ext_uids: Dictionary[String, String] = SceneBakeUtils.extract_ext_resource_uids(
+		scene_path
+	)
 
 	var packed_src: PackedScene = (
 		ResourceLoader.load(scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
@@ -93,7 +95,7 @@ static func bake_scene_file(
 		if rem_csg != null and not SceneBakeUtils.is_procedural_csg(rem_csg):
 			remaining_static += 1
 
-	_strip_all_subscene_persistent_signals(root, root)
+	SceneBakeUtils.strip_all_subscene_persistent_signals(root, root)
 	var pack_err: Error = packed_src.pack(root)
 	root.free()
 	if pack_err != OK:
@@ -105,9 +107,9 @@ static func bake_scene_file(
 		push_error("BakeLevelCsg: Failed to save scene: " + scene_path)
 		return save_err
 	if not original_uid.is_empty():
-		_preserve_scene_uid(scene_path, original_uid)
+		SceneBakeUtils.preserve_scene_uid(scene_path, original_uid)
 	if not original_ext_uids.is_empty():
-		_preserve_ext_resource_uids(scene_path, original_ext_uids)
+		SceneBakeUtils.preserve_ext_resource_uids(scene_path, original_ext_uids)
 
 	print(
 		(
@@ -360,115 +362,3 @@ static func _resolve_scene_stem(scene_path: String, fallback_name: String) -> St
 	if not scene_path.is_empty():
 		return scene_path.get_file().get_basename().to_snake_case().validate_filename()
 	return fallback_name.to_snake_case().validate_filename()
-
-
-## Disconnects persistent internal signal connections on instanced sub-scenes under [param current].
-static func _strip_all_subscene_persistent_signals(root: Node, current: Node) -> void:
-	if current != root and not current.scene_file_path.is_empty():
-		SceneBakeUtils.strip_subscene_persistent_signals(current)
-	for child: Node in current.get_children():
-		_strip_all_subscene_persistent_signals(root, child)
-
-
-## Extracts the `uid="uid://..."` attribute from the first line of a `.tscn` file if present.
-static func _extract_scene_uid(scene_path: String) -> String:
-	if not scene_path.ends_with(".tscn"):
-		return ""
-	var file: FileAccess = FileAccess.open(scene_path, FileAccess.READ)
-	if file == null:
-		return ""
-	var header: String = file.get_line()
-	file.close()
-	var uid_pos: int = header.find('uid="')
-	if uid_pos < 0:
-		return ""
-	var start: int = uid_pos + 5
-	var end: int = header.find('"', start)
-	if end <= start:
-		return ""
-	return header.substr(start, end - start)
-
-
-## Ensures [param scene_path]'s `[gd_scene ...]` header retains [param uid_str].
-static func _preserve_scene_uid(scene_path: String, uid_str: String) -> void:
-	if not scene_path.ends_with(".tscn") or uid_str.is_empty():
-		return
-	var text: String = FileAccess.get_file_as_string(scene_path)
-	var newline_idx: int = text.find("\n")
-	if newline_idx < 0:
-		return
-	var header: String = text.substr(0, newline_idx)
-	if header.contains('uid="') or not header.ends_with("]"):
-		return
-	var updated_header: String = header.substr(0, header.length() - 1) + ' uid="' + uid_str + '"]'
-	var file: FileAccess = FileAccess.open(scene_path, FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string(updated_header + text.substr(newline_idx))
-	file.close()
-
-
-## Extracts a `path -> uid` mapping from `[ext_resource ...]` lines in a `.tscn` file.
-static func _extract_ext_resource_uids(scene_path: String) -> Dictionary[String, String]:
-	var uids: Dictionary[String, String] = {}
-	if not scene_path.ends_with(".tscn"):
-		return uids
-	var text: String = FileAccess.get_file_as_string(scene_path)
-	if text.is_empty():
-		return uids
-	for line: String in text.split("\n"):
-		if not line.begins_with("[ext_resource "):
-			continue
-		var uid_val: String = _extract_quoted_attr(line, "uid")
-		if uid_val.is_empty():
-			continue
-		var path_val: String = _extract_quoted_attr(line, "path")
-		if not path_val.is_empty():
-			uids[path_val] = uid_val
-	return uids
-
-
-## Restores `uid="uid://..."` attributes on `[ext_resource ...]` lines in [param scene_path].
-static func _preserve_ext_resource_uids(
-	scene_path: String, ext_uids: Dictionary[String, String]
-) -> void:
-	if not scene_path.ends_with(".tscn") or ext_uids.is_empty():
-		return
-	var text: String = FileAccess.get_file_as_string(scene_path)
-	if text.is_empty():
-		return
-	var lines: PackedStringArray = text.split("\n")
-	var changed: bool = false
-	for i: int in range(lines.size()):
-		var line: String = lines[i]
-		if not line.begins_with("[ext_resource ") or line.contains('uid="'):
-			continue
-		var path_val: String = _extract_quoted_attr(line, "path")
-		if path_val.is_empty() or not ext_uids.has(path_val):
-			continue
-		var uid_val: String = ext_uids[path_val]
-		var path_token: String = 'path="'
-		var path_idx: int = line.find(path_token)
-		if path_idx >= 0:
-			lines[i] = (line.substr(0, path_idx) + 'uid="' + uid_val + '" ' + line.substr(path_idx))
-			changed = true
-	if not changed:
-		return
-	var file: FileAccess = FileAccess.open(scene_path, FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string("\n".join(lines))
-	file.close()
-
-
-## Extracts the value of a quoted attribute `attr="value"` from [param line], or `""` if absent.
-static func _extract_quoted_attr(line: String, attr: String) -> String:
-	var token: String = attr + '="'
-	var pos: int = line.find(token)
-	if pos < 0:
-		return ""
-	var start: int = pos + token.length()
-	var end: int = line.find('"', start)
-	if end <= start:
-		return ""
-	return line.substr(start, end - start)
