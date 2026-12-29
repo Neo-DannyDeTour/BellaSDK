@@ -278,10 +278,10 @@ func test_strip_subscene_persistent_signals() -> void:
 	root.add_child(external_peer)
 	external_peer.owner = root
 
-	var cb_self_persist: Callable = Callable(sub_root, &"_on_activated")
-	var cb_internal_persist: Callable = Callable(internal_child, &"_on_activated")
-	var cb_external_persist: Callable = Callable(external_peer, &"_on_activated")
-	var cb_non_persist: Callable = Callable(sub_root, &"_on_activated")
+	var cb_self_persist: Callable = sub_root._on_activated
+	var cb_internal_persist: Callable = internal_child._on_activated
+	var cb_external_persist: Callable = external_peer._on_activated
+	var cb_non_persist: Callable = sub_root._on_activated
 
 	sub_root.activated.connect(cb_self_persist, Object.CONNECT_PERSIST)
 	sub_root.activated.connect(cb_internal_persist, Object.CONNECT_PERSIST)

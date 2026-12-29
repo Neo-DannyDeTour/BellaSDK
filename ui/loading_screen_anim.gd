@@ -129,6 +129,9 @@ var _is_animation_finished: bool = false
 ## Flag preventing duplicate transition execution.
 var _is_transitioning_scene: bool = false
 
+## Cached full-production-asset state for this transition (-1 = unset, 0 = false, 1 = true).
+var _transition_full_assets_state: int = -1
+
 ## Tracks the current material index being processed during warmup.
 var _compile_index: int = 0
 
@@ -156,8 +159,11 @@ var _fade_tween: Tween = null
 ## Newly instantiated target scene held until mounted under the root viewport.
 var _pending_scene: Node = null
 
+## Active [ResourceLoader] threaded request paths tracked for clean teardown draining.
+var _in_flight_threaded_paths: Array[String] = []
+
 ## Inline recovery overlay displayed when a level fails to load or instantiate.
-var _recovery_overlay: Control = null
+var _recovery_overlay: SceneLoadRecoveryOverlay = null
 
 ## Label showing the player-facing error message inside the recovery overlay.
 var _recovery_message_label: Label = null
@@ -230,8 +236,11 @@ func _ready() -> void:
 			"LoadingScreen: Level request failed: " + error_string(level_error)
 		)
 		return
+	_track_threaded_load_path(level_scene_path)
 
-	if not _has_full_production_assets():
+	var has_full_assets: bool = _has_full_production_assets()
+	_transition_full_assets_state = 1 if has_full_assets else 0
+	if not has_full_assets:
 		print("LoadingScreen: Clean-clone mode active; skipping production animation and warmup.")
 		animation.visible = false
 		animation.sprite_frames = null
@@ -255,6 +264,8 @@ func _ready() -> void:
 		)
 		_is_frames_loaded = true
 		_on_single_animation_cycle_finished()
+	else:
+		_track_threaded_load_path(_selected_frames_path)
 
 
 ## Returns true when the optional full production asset archive is installed.
@@ -287,12 +298,34 @@ func _resolve_optional_production_assets() -> void:
 ## Cleans up allocated warmup resources, tweens, and unparented pending scenes on tree exit.
 func _exit_tree() -> void:
 	print("LoadingScreen: Cleaning up resources on tree exit.")
+	set_process(false)
 	is_transition_active = false
+	if is_instance_valid(audio_player):
+		audio_player.stop()
 	if is_instance_valid(_fade_tween):
 		_fade_tween.kill()
 		_fade_tween = null
 	_cleanup_warmup_viewport()
 	_free_pending_scene()
+
+
+## Records [param path] as an active threaded [ResourceLoader] request.
+func _track_threaded_load_path(path: String) -> void:
+	if not path.is_empty() and not _in_flight_threaded_paths.has(path):
+		_in_flight_threaded_paths.append(path)
+
+
+## Returns all unique threaded [ResourceLoader] paths started by this loading screen.
+func get_threaded_load_paths() -> Array[String]:
+	var paths: Array[String] = []
+	for path: String in _in_flight_threaded_paths:
+		if not path.is_empty() and not paths.has(path):
+			paths.append(path)
+	if not level_scene_path.is_empty() and not paths.has(level_scene_path):
+		paths.append(level_scene_path)
+	if not _selected_frames_path.is_empty() and not paths.has(_selected_frames_path):
+		paths.append(_selected_frames_path)
+	return paths
 
 
 ## Monitors loading progress for SpriteFrames, levels, and coordinates pipeline.
@@ -305,6 +338,7 @@ func _process(delta: float) -> void:
 		)
 		match frame_status:
 			ResourceLoader.THREAD_LOAD_LOADED:
+				_in_flight_threaded_paths.erase(_selected_frames_path)
 				var loaded_frames: SpriteFrames = (
 					ResourceLoader.load_threaded_get(_selected_frames_path) as SpriteFrames
 				)
@@ -323,6 +357,7 @@ func _process(delta: float) -> void:
 					_is_frames_loaded = true
 					_on_single_animation_cycle_finished()
 			ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				_in_flight_threaded_paths.erase(_selected_frames_path)
 				push_warning(
 					"LoadingScreen: Failed loading SpriteFrames resource. Falling back to splash."
 				)
@@ -334,8 +369,11 @@ func _process(delta: float) -> void:
 	if not _is_resource_loaded:
 		_status = ResourceLoader.load_threaded_get_status(level_scene_path, _progress_array)
 
+		if _transition_full_assets_state == -1:
+			_transition_full_assets_state = 1 if _has_full_production_assets() else 0
+		var has_full_assets: bool = _transition_full_assets_state == 1
 		var needs_shader_warmup: bool = (
-			_has_full_production_assets()
+			has_full_assets
 			and is_instance_valid(baked_shader_cache)
 			and not baked_shader_cache.materials.is_empty()
 			and not is_session_warmup_completed()
@@ -638,6 +676,7 @@ func _free_pending_scene() -> void:
 
 ## Retrieves the background-loaded [PackedScene] for [member level_scene_path].
 func _retrieve_loaded_scene() -> PackedScene:
+	_in_flight_threaded_paths.erase(level_scene_path)
 	return ResourceLoader.load_threaded_get(level_scene_path) as PackedScene
 
 
@@ -887,92 +926,36 @@ func _abort_transition(user_reason: String, internal_detail: String = "") -> voi
 	transition_failed.emit(level_scene_path, display_reason)
 
 
+## Refreshes the recovery overlay when locale changes propagate through the loading screen.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_instance_valid(_recovery_overlay):
+		_recovery_overlay.refresh_translations()
+
+
 ## Lazily creates and displays the inline recovery prompt with Retry and Return to Main Menu.
 func _show_recovery_overlay(message: String) -> void:
 	if is_instance_valid(visual_root):
 		visual_root.visible = false
 
 	if not is_instance_valid(_recovery_overlay):
-		var overlay: Control = Control.new()
-		overlay.name = "RecoveryOverlay"
-		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-
-		var center: CenterContainer = CenterContainer.new()
-		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		overlay.add_child(center)
-
-		var panel: PanelContainer = PanelContainer.new()
-		panel.custom_minimum_size = Vector2(460.0, 0.0)
-		center.add_child(panel)
-
-		var margin: MarginContainer = MarginContainer.new()
-		margin.add_theme_constant_override("margin_left", 24)
-		margin.add_theme_constant_override("margin_top", 24)
-		margin.add_theme_constant_override("margin_right", 24)
-		margin.add_theme_constant_override("margin_bottom", 24)
-		panel.add_child(margin)
-
-		var vbox: VBoxContainer = VBoxContainer.new()
-		vbox.add_theme_constant_override("separation", 16)
-		margin.add_child(vbox)
-
-		var title_label: Label = Label.new()
-		title_label.name = "RecoveryTitleLabel"
-		title_label.text = tr("Unable to Load Level")
-		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vbox.add_child(title_label)
-
-		var msg_label: Label = Label.new()
-		msg_label.name = "RecoveryMessageLabel"
-		msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vbox.add_child(msg_label)
-		_recovery_message_label = msg_label
-
-		var buttons_row: HBoxContainer = HBoxContainer.new()
-		buttons_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		buttons_row.add_theme_constant_override("separation", 12)
-		vbox.add_child(buttons_row)
-
-		var retry_button: Button = Button.new()
-		retry_button.name = "RetryButton"
-		retry_button.text = tr("Retry")
-		retry_button.focus_mode = Control.FOCUS_ALL
-		retry_button.pressed.connect(_on_retry_pressed)
-		buttons_row.add_child(retry_button)
-		_recovery_retry_button = retry_button
-
-		var menu_button: Button = Button.new()
-		menu_button.name = "ReturnToMenuButton"
-		menu_button.text = tr("Return to Main Menu")
-		menu_button.focus_mode = Control.FOCUS_ALL
-		menu_button.pressed.connect(_on_return_to_menu_pressed)
-		buttons_row.add_child(menu_button)
-		_recovery_menu_button = menu_button
-
+		var overlay: SceneLoadRecoveryOverlay = SceneLoadRecoveryOverlay.new(
+			"Unable to Load Level",
+			false,
+			"RecoveryOverlay",
+			"RecoveryTitleLabel",
+			"RecoveryMessageLabel"
+		)
+		overlay.retry_requested.connect(_on_retry_pressed)
+		overlay.return_to_menu_requested.connect(_on_return_to_menu_pressed)
 		add_child(overlay)
+
 		_recovery_overlay = overlay
+		_recovery_message_label = overlay.message_label
+		_recovery_retry_button = overlay.retry_button
+		_recovery_menu_button = overlay.return_to_menu_button
 
-		var to_menu: NodePath = retry_button.get_path_to(menu_button)
-		var to_retry: NodePath = menu_button.get_path_to(retry_button)
-		retry_button.focus_neighbor_left = to_menu
-		retry_button.focus_neighbor_right = to_menu
-		retry_button.focus_next = to_menu
-		retry_button.focus_previous = to_menu
-		menu_button.focus_neighbor_left = to_retry
-		menu_button.focus_neighbor_right = to_retry
-		menu_button.focus_next = to_retry
-		menu_button.focus_previous = to_retry
-
-	if is_instance_valid(_recovery_message_label):
-		_recovery_message_label.text = message
 	if is_instance_valid(_recovery_overlay):
-		_recovery_overlay.visible = true
-		if is_instance_valid(UIFocusManager):
-			UIFocusManager.push_menu_layer(_recovery_overlay, _recovery_retry_button)
-		elif is_instance_valid(_recovery_retry_button):
-			_recovery_retry_button.grab_focus()
+		_recovery_overlay.present(message)
 
 
 ## Retries loading [member level_scene_path] from the recovery overlay.
@@ -993,7 +976,7 @@ func _on_retry_pressed() -> void:
 	if is_instance_valid(progress_bar):
 		progress_bar.value = 0.0
 	if is_instance_valid(_recovery_overlay):
-		_recovery_overlay.visible = false
+		_recovery_overlay.dismiss()
 	if is_instance_valid(visual_root):
 		visual_root.visible = true
 		visual_root.modulate.a = 1.0
@@ -1005,6 +988,7 @@ func _on_retry_pressed() -> void:
 			"LoadingScreen: Retry level request failed: " + error_string(level_error)
 		)
 		return
+	_track_threaded_load_path(level_scene_path)
 	set_process(true)
 
 

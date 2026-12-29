@@ -124,16 +124,16 @@ class Motion:
 
     @classmethod
     def load(cls, path: str | Path) -> Motion:
-        d = np.load(path, allow_pickle=False)
-        sk = Skeleton([str(n) for n in d["names"]], d["parents"], d["offsets"], d["rest_rot"])
-        conf = d["confidence"]
-        names = [str(n) for n in d["contact_names"]]
-        return cls(
-            skeleton=sk,
-            fps=float(d["fps"]),
-            root_pos=d["root_pos"],
-            local_rot=d["local_rot"],
-            confidence=conf if conf.size else None,
-            contacts={n: d["contacts"][i].astype(bool) for i, n in enumerate(names)},
-            meta=json.loads(str(d["meta"])),
-        )
+        with np.load(path, allow_pickle=False) as d:
+            sk = Skeleton([str(n) for n in d["names"]], d["parents"], d["offsets"], d["rest_rot"])
+            conf = d["confidence"]
+            names = [str(n) for n in d["contact_names"]]
+            return cls(
+                skeleton=sk,
+                fps=float(d["fps"]),
+                root_pos=d["root_pos"],
+                local_rot=d["local_rot"],
+                confidence=conf if conf.size else None,
+                contacts={n: d["contacts"][i].astype(bool) for i, n in enumerate(names)},
+                meta=json.loads(str(d["meta"])),
+            )

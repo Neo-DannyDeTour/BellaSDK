@@ -37,6 +37,12 @@ var _pitch: float = 0.0
 ## Whether vertical camera look input is inverted.
 var invert_y: bool = false
 
+## Multiplier applied to [member gamepad_look_sensitivity] from [GlobalSettings].
+var gamepad_sensitivity_multiplier: float = SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
+
+## Configured radial inner deadzone threshold applied to right-stick look axes.
+var gamepad_deadzone: float = SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
+
 ## Head pivot node controlling vertical camera pitch.
 @onready var head: Node3D = get_node_or_null("Head") as Node3D
 
@@ -55,6 +61,20 @@ func _ready() -> void:
 			SettingsSchema.KEY_INVERT_Y,
 			SettingsSchema.DEFAULT_INVERT_Y
 		)
+		set_gamepad_sensitivity(
+			GlobalSettings.get_setting_float(
+				SettingsSchema.SECTION_CONTROLS,
+				SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
+				SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
+			)
+		)
+		set_gamepad_deadzone(
+			GlobalSettings.get_setting_float(
+				SettingsSchema.SECTION_CONTROLS,
+				SettingsSchema.KEY_GAMEPAD_DEADZONE,
+				SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
+			)
+		)
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
 	if is_instance_valid(camera):
@@ -72,22 +92,35 @@ func _exit_tree() -> void:
 		GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 
 
-## Syncs live vertical inversion preference changes from [GlobalSettings].
+## Sets gamepad look sensitivity multiplier clamped to canonical schema bounds.
+func set_gamepad_sensitivity(multiplier: float) -> void:
+	gamepad_sensitivity_multiplier = clampf(
+		multiplier, SettingsSchema.MIN_GAMEPAD_SENSITIVITY, SettingsSchema.MAX_GAMEPAD_SENSITIVITY
+	)
+
+
+## Sets gamepad right-stick radial deadzone clamped to canonical schema bounds.
+func set_gamepad_deadzone(deadzone: float) -> void:
+	gamepad_deadzone = clampf(
+		deadzone, SettingsSchema.MIN_GAMEPAD_DEADZONE, SettingsSchema.MAX_GAMEPAD_DEADZONE
+	)
+
+
+## Syncs live vertical inversion and gamepad look preference changes from [GlobalSettings].
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
-	if (
-		section == SettingsSchema.SECTION_CONTROLS
-		and key == SettingsSchema.KEY_INVERT_Y
-		and value is bool
-	):
+	if section != SettingsSchema.SECTION_CONTROLS:
+		return
+	if key == SettingsSchema.KEY_INVERT_Y and value is bool:
 		invert_y = value as bool
+	elif key == SettingsSchema.KEY_GAMEPAD_SENSITIVITY and (value is float or value is int):
+		set_gamepad_sensitivity(float(value))
+	elif key == SettingsSchema.KEY_GAMEPAD_DEADZONE and (value is float or value is int):
+		set_gamepad_deadzone(float(value))
 
 
 ## Polls right-stick look axes each frame for controller camera rotation.
 func _process(delta: float) -> void:
-	var joypad_id: int = 0
-	var input_helper: Node = get_node_or_null("/root/InputHelper")
-	if is_instance_valid(input_helper) and input_helper.has_method(&"get_active_joypad_id"):
-		joypad_id = int(input_helper.call(&"get_active_joypad_id"))
+	var joypad_id: int = InputHelper.get_active_joypad_id() if is_instance_valid(InputHelper) else 0
 	apply_stick_look(CameraController.poll_right_stick(joypad_id), delta)
 
 
@@ -95,10 +128,10 @@ func _process(delta: float) -> void:
 func apply_stick_look(raw_stick: Vector2, delta: float) -> void:
 	if delta <= 0.0:
 		return
-	var curved: Vector2 = CameraController.evaluate_stick_vector(raw_stick)
+	var curved: Vector2 = CameraController.evaluate_stick_vector(raw_stick, gamepad_deadzone)
 	if curved.is_zero_approx():
 		return
-	var step_rad: float = gamepad_look_sensitivity * delta
+	var step_rad: float = gamepad_look_sensitivity * gamepad_sensitivity_multiplier * delta
 	_apply_look_radians(curved.x * step_rad, curved.y * step_rad)
 
 
@@ -128,8 +161,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed(&"ui_cancel") or _is_action_just_pressed(&"exit"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if _get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			_set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			var viewport: Viewport = get_viewport()
+			if is_instance_valid(viewport):
+				viewport.set_input_as_handled()
 
 
 ## Applies gravity, jumping, crouching, and horizontal locomotion each physics tick.
@@ -163,6 +199,16 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, target_speed)
 
 	move_and_slide()
+
+
+## Returns the current mouse mode (overridable in headless unit tests).
+func _get_mouse_mode() -> Input.MouseMode:
+	return Input.mouse_mode
+
+
+## Updates the active mouse mode (overridable in headless unit tests).
+func _set_mouse_mode(mode: Input.MouseMode) -> void:
+	Input.mouse_mode = mode
 
 
 ## Reads horizontal movement input using project actions with safe guards.

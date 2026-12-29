@@ -385,3 +385,374 @@ func test_thumbnail_renderer_negative_result_fallback_caching() -> void:
 	]:
 		DirAccess.remove_absolute(cleanup_path)
 	DirAccess.remove_absolute(tmp_dir)
+
+
+## Verifies MolotokDock hides unavailable assets by default, reports counts, and prunes categories.
+func test_dock_clean_clone_hides_unavailable_and_filters_categories() -> void:
+	var dock: MolotokDock = MolotokDock.new()
+	dock.visible = false
+	add_child_autofree(dock)
+	dock.size = Vector2(640.0, 320.0)
+	dock._asset_list.size = Vector2(640.0, 220.0)
+	dock.visible = true
+
+	assert_false(
+		dock.is_show_unavailable_enabled(), "Show Unavailable should be unchecked by default."
+	)
+	var total_entries: int = dock._current_entries.size()
+	var shown_items: int = dock._asset_list.item_count
+	assert_gt(shown_items, 20, "Default clean-clone dock should still display usable assets.")
+	assert_lt(
+		shown_items,
+		total_entries,
+		"Default clean-clone dock should hide broken/unavailable catalog assets."
+	)
+
+	var available_categories: Dictionary[String, bool] = {}
+	for entry: Dictionary in dock._current_entries:
+		if MolotokCatalog.is_entry_available(entry):
+			var cat_name: String = MolotokGeometryUtils.get_str(entry, "category")
+			if not cat_name.is_empty():
+				available_categories[cat_name] = true
+
+	for idx: int in range(shown_items):
+		assert_false(
+			dock._asset_list.is_item_unavailable(idx),
+			"Every item shown while Show Unavailable is unchecked must be available."
+		)
+
+	for cat_idx: int in range(1, dock._category_option.item_count):
+		var listed_cat: String = dock._category_option.get_item_text(cat_idx)
+		assert_true(
+			available_categories.has(listed_cat),
+			(
+				"Category dropdown should not include empty category '%s' from hidden assets."
+				% listed_cat
+			)
+		)
+
+	var status_text: String = dock._status_label.text
+	assert_true(status_text.contains("shown"), "Status bar should report shown count.")
+	assert_true(status_text.contains("available"), "Status bar should report available count.")
+	assert_true(status_text.contains("hidden"), "Status bar should report hidden count.")
+
+
+## Verifies Show Unavailable toggle round-trip, dimmed styling, badge prefixes, and tooltips.
+func test_dock_show_unavailable_toggle_round_trip_styling_and_tooltips() -> void:
+	var dock: MolotokDock = MolotokDock.new()
+	dock.visible = false
+	add_child_autofree(dock)
+	dock.size = Vector2(640.0, 320.0)
+	dock._asset_list.size = Vector2(640.0, 220.0)
+	dock.visible = true
+
+	var available_only_count: int = dock._asset_list.item_count
+	var total_count: int = dock._current_entries.size()
+	assert_lt(
+		available_only_count, total_count, "Catalog should have unavailable assets to toggle."
+	)
+
+	dock._show_unavailable_check.button_pressed = true
+	assert_true(dock.is_show_unavailable_enabled(), "Show Unavailable should report enabled.")
+	assert_eq(
+		dock._asset_list.item_count,
+		total_count,
+		"Enabling Show Unavailable should display all scanned entries."
+	)
+	assert_true(
+		dock._status_label.text.contains("0 hidden"),
+		"Status label should report 0 hidden when Show Unavailable is checked."
+	)
+
+	var found_unavailable_idx: int = -1
+	for idx: int in range(dock._asset_list.item_count):
+		if dock._asset_list.is_item_unavailable(idx):
+			found_unavailable_idx = idx
+			break
+	assert_gte(found_unavailable_idx, 0, "Should find at least one unavailable item when shown.")
+
+	var item_text: String = dock._asset_list.get_item_text(found_unavailable_idx)
+	assert_true(
+		(
+			item_text.begins_with("[Missing] ")
+			or item_text.begins_with("[LFS] ")
+			or item_text.begins_with("[Stub] ")
+		),
+		"Unavailable item text '%s' should include an explicit status badge prefix." % item_text
+	)
+	assert_eq(
+		dock._asset_list.get_item_custom_fg_color(found_unavailable_idx),
+		MolotokDock.UNAVAILABLE_TEXT_COLOR,
+		"Unavailable item should use dimmed foreground text color."
+	)
+	assert_eq(
+		dock._asset_list.get_item_icon_modulate(found_unavailable_idx),
+		MolotokDock.UNAVAILABLE_ICON_MODULATE,
+		"Unavailable item should use dimmed icon modulation."
+	)
+	var tooltip: String = dock._asset_list.get_item_tooltip(found_unavailable_idx)
+	assert_true(
+		tooltip.contains(MolotokCatalog.SETUP_ASSETS_COMMAND),
+		"Unavailable item tooltip should include setup command."
+	)
+	assert_true(
+		tooltip.contains("Missing") or tooltip.contains("LFS") or tooltip.contains("Stub"),
+		"Unavailable item tooltip should state the failure reason."
+	)
+
+	dock._show_unavailable_check.button_pressed = false
+	assert_false(dock.is_show_unavailable_enabled(), "Show Unavailable should toggle back off.")
+	assert_eq(
+		dock._asset_list.item_count,
+		available_only_count,
+		"Disabling Show Unavailable should restore the available-only count."
+	)
+
+
+## Verifies stub ledger and DummySubScene detection classifies entries as stubbed and hides them.
+func test_catalog_stub_ledger_and_dummy_subscene_detection() -> void:
+	var tmp_dir: String = "user://test_molotok_stubs"
+	DirAccess.make_dir_recursive_absolute(tmp_dir)
+
+	var valid_path: String = tmp_dir.path_join("valid_asset.tscn")
+	var valid_f: FileAccess = FileAccess.open(valid_path, FileAccess.WRITE)
+	valid_f.store_string('[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n')
+	valid_f.close()
+
+	var dummy_stub_path: String = tmp_dir.path_join("dummy_stub.tscn")
+	var dummy_f: FileAccess = FileAccess.open(dummy_stub_path, FileAccess.WRITE)
+	dummy_f.store_string('[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n')
+	dummy_f.close()
+
+	var uses_dummy_path: String = tmp_dir.path_join("uses_dummy.tscn")
+	var uses_dummy_f: FileAccess = FileAccess.open(uses_dummy_path, FileAccess.WRITE)
+	uses_dummy_f.store_string(
+		(
+			(
+				"[gd_scene format=3]\n"
+				+ '[ext_resource type="PackedScene" path="%s" id="1"]\n'
+				+ '[node name="Root" type="Node3D"]\n'
+			)
+			% dummy_stub_path
+		)
+	)
+	uses_dummy_f.close()
+
+	var ledger_target_path: String = tmp_dir.path_join("ledger_stub.tscn")
+	var ledger_target_f: FileAccess = FileAccess.open(ledger_target_path, FileAccess.WRITE)
+	ledger_target_f.store_string('[gd_scene format=3]\n[node name="Placeholder" type="Node3D"]\n')
+	ledger_target_f.close()
+
+	var uses_ledger_path: String = tmp_dir.path_join("uses_ledger_stub.tscn")
+	var uses_ledger_f: FileAccess = FileAccess.open(uses_ledger_path, FileAccess.WRITE)
+	uses_ledger_f.store_string(
+		(
+			(
+				"[gd_scene format=3]\n"
+				+ '[ext_resource type="PackedScene" path="%s" id="1"]\n'
+				+ '[node name="Root" type="Node3D"]\n'
+			)
+			% ledger_target_path
+		)
+	)
+	uses_ledger_f.close()
+
+	var target_sha: String = FileAccess.get_sha256(ledger_target_path)
+	var ledger_path: String = tmp_dir.path_join(".bellasdk_stub_state.json")
+	var ledger_f: FileAccess = FileAccess.open(ledger_path, FileAccess.WRITE)
+	ledger_f.store_string(
+		JSON.stringify({"version": 1, "files": {ledger_target_path: {"sha256": target_sha}}})
+	)
+	ledger_f.close()
+
+	var ctx: Dictionary = MolotokCatalog.create_availability_context(ledger_path)
+	var valid_res: Dictionary = MolotokCatalog.evaluate_asset_availability(valid_path, ctx)
+	assert_true(MolotokGeometryUtils.get_bool(valid_res, "ok", false))
+	assert_eq(
+		MolotokGeometryUtils.get_str(valid_res, "availability"),
+		MolotokCatalog.AVAILABILITY_AVAILABLE
+	)
+
+	var dummy_res: Dictionary = MolotokCatalog.evaluate_asset_availability(dummy_stub_path, ctx)
+	assert_false(MolotokGeometryUtils.get_bool(dummy_res, "ok", true))
+	assert_eq(
+		MolotokGeometryUtils.get_str(dummy_res, "availability"),
+		MolotokCatalog.AVAILABILITY_STUBBED,
+		"DummySubScene file should be classified as stubbed."
+	)
+
+	var uses_dummy_res: Dictionary = MolotokCatalog.evaluate_asset_availability(
+		uses_dummy_path, ctx
+	)
+	assert_false(MolotokGeometryUtils.get_bool(uses_dummy_res, "ok", true))
+	assert_eq(
+		MolotokGeometryUtils.get_str(uses_dummy_res, "availability"),
+		MolotokCatalog.AVAILABILITY_STUBBED,
+		"Scene depending on DummySubScene should be classified as stubbed."
+	)
+
+	var ledger_res: Dictionary = MolotokCatalog.evaluate_asset_availability(ledger_target_path, ctx)
+	assert_false(MolotokGeometryUtils.get_bool(ledger_res, "ok", true))
+	assert_eq(
+		MolotokGeometryUtils.get_str(ledger_res, "availability"),
+		MolotokCatalog.AVAILABILITY_STUBBED,
+		"Scene recorded in stub ledger with matching SHA-256 should be classified as stubbed."
+	)
+
+	var uses_ledger_res: Dictionary = MolotokCatalog.evaluate_asset_availability(
+		uses_ledger_path, ctx
+	)
+	assert_false(MolotokGeometryUtils.get_bool(uses_ledger_res, "ok", true))
+	assert_eq(
+		MolotokGeometryUtils.get_str(uses_ledger_res, "availability"),
+		MolotokCatalog.AVAILABILITY_STUBBED,
+		"Scene depending on a ledger-tracked stub should be classified as stubbed."
+	)
+
+	var synthetic_entries: Array[Dictionary] = [
+		{
+			"path": valid_path,
+			"name": "valid_asset",
+			"category": "test",
+			"asset_type": MolotokCatalog.TYPE_PREFABS_PROPS,
+			"availability": MolotokCatalog.AVAILABILITY_AVAILABLE,
+		},
+		{
+			"path": dummy_stub_path,
+			"name": "dummy_stub",
+			"category": "test",
+			"asset_type": MolotokCatalog.TYPE_PREFABS_PROPS,
+			"availability": MolotokCatalog.AVAILABILITY_STUBBED,
+		},
+		{
+			"path": ledger_target_path,
+			"name": "ledger_stub",
+			"category": "test",
+			"asset_type": MolotokCatalog.TYPE_PREFABS_PROPS,
+			"availability": MolotokCatalog.AVAILABILITY_STUBBED,
+		},
+	]
+	var default_filtered: Array[Dictionary] = MolotokCatalog.filter_entries(
+		synthetic_entries, "All Categories", ""
+	)
+	assert_eq(default_filtered.size(), 1, "Stubbed entries should be hidden by default.")
+	var all_filtered: Array[Dictionary] = MolotokCatalog.filter_entries(
+		synthetic_entries, "All Categories", "", MolotokCatalog.TYPE_ALL, true
+	)
+	assert_eq(all_filtered.size(), 3, "include_unavailable=true should include stubbed entries.")
+
+	for cleanup_path: String in [
+		valid_path,
+		dummy_stub_path,
+		uses_dummy_path,
+		ledger_target_path,
+		uses_ledger_path,
+		ledger_path,
+	]:
+		DirAccess.remove_absolute(cleanup_path)
+	DirAccess.remove_absolute(tmp_dir)
+
+
+## Verifies MolotokAssetList blocks drag payloads and drag_started for unavailable items.
+func test_asset_list_blocks_drag_for_unavailable_items() -> void:
+	var dock: MolotokDock = MolotokDock.new()
+	dock.visible = false
+	add_child_autofree(dock)
+	dock.size = Vector2(640.0, 320.0)
+	dock._asset_list.size = Vector2(640.0, 220.0)
+	dock.visible = true
+	dock._show_unavailable_check.button_pressed = true
+
+	var dragged_paths: Array[String] = []
+	dock._asset_list.drag_started.connect(func(path: String) -> void: dragged_paths.append(path))
+
+	var bad_idx: int = -1
+	for idx: int in range(dock._asset_list.item_count):
+		if dock._asset_list.is_item_unavailable(idx):
+			bad_idx = idx
+			break
+	assert_gte(bad_idx, 0, "Should locate an unavailable item to test drag blocking.")
+
+	var bad_rect: Rect2 = dock._asset_list.get_item_rect(bad_idx)
+	var bad_payload: Variant = dock._asset_list._get_drag_data(bad_rect.get_center())
+	assert_null(bad_payload, "Dragging an unavailable item must return null payload.")
+	assert_true(
+		dragged_paths.is_empty(), "Dragging an unavailable item must not emit drag_started."
+	)
+
+
+## Verifies MolotokPlacer.arm() rejects missing, LFS, and stubbed scenes before loading.
+func test_placer_arm_rejects_unavailable_scenes_before_load() -> void:
+	var tmp_dir: String = "user://test_molotok_placer_guard"
+	DirAccess.make_dir_recursive_absolute(tmp_dir)
+
+	var lfs_glb_path: String = tmp_dir.path_join("pointer.glb")
+	var lfs_f: FileAccess = FileAccess.open(lfs_glb_path, FileAccess.WRITE)
+	lfs_f.store_string("version https://git-lfs.github.com/spec/v1\noid sha256:1234\nsize 512\n")
+	lfs_f.close()
+
+	var missing_dep_scene: String = tmp_dir.path_join("missing_dep.tscn")
+	var miss_f: FileAccess = FileAccess.open(missing_dep_scene, FileAccess.WRITE)
+	miss_f.store_string(
+		(
+			(
+				"[gd_scene format=3]\n"
+				+ '[ext_resource type="PackedScene" path="%s" id="1"]\n'
+				+ '[node name="Root" type="Node3D"]\n'
+			)
+			% tmp_dir.path_join("nonexistent.glb")
+		)
+	)
+	miss_f.close()
+
+	var lfs_dep_scene: String = tmp_dir.path_join("lfs_dep.tscn")
+	var lfs_dep_f: FileAccess = FileAccess.open(lfs_dep_scene, FileAccess.WRITE)
+	lfs_dep_f.store_string(
+		(
+			(
+				"[gd_scene format=3]\n"
+				+ '[ext_resource type="PackedScene" path="%s" id="1"]\n'
+				+ '[node name="Root" type="Node3D"]\n'
+			)
+			% lfs_glb_path
+		)
+	)
+	lfs_dep_f.close()
+
+	var dummy_stub_scene: String = tmp_dir.path_join("dummy_stub.tscn")
+	var dummy_f: FileAccess = FileAccess.open(dummy_stub_scene, FileAccess.WRITE)
+	dummy_f.store_string('[gd_scene format=3]\n[node name="DummySubScene" type="Node3D"]\n')
+	dummy_f.close()
+
+	var edited_root: Node3D = Node3D.new()
+	add_child_autofree(edited_root)
+	var placer: MolotokPlacer = MolotokPlacer.new()
+
+	assert_true(
+		placer.arm("res://prefabs/primitives/prim_cube_1m.tscn", edited_root),
+		"Arming a valid self-contained prefab should succeed."
+	)
+	assert_true(placer.is_armed(), "Placer should report armed after valid scene.")
+
+	for bad_path: String in [missing_dep_scene, lfs_dep_scene, dummy_stub_scene]:
+		assert_false(
+			placer.arm(bad_path, edited_root),
+			"Placer.arm(%s) must return false for unavailable scenes." % bad_path
+		)
+		assert_false(placer.is_armed(), "Placer must not stay armed after rejecting %s." % bad_path)
+		assert_eq(
+			edited_root.get_child_count(),
+			0,
+			"Placer must not leave a ghost preview behind after rejecting %s." % bad_path
+		)
+
+	placer.cancel()
+	await get_tree().process_frame
+	for cleanup_path: String in [
+		lfs_glb_path,
+		missing_dep_scene,
+		lfs_dep_scene,
+		dummy_stub_scene,
+	]:
+		DirAccess.remove_absolute(cleanup_path)
+	DirAccess.remove_absolute(tmp_dir)

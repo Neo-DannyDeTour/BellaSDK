@@ -99,16 +99,32 @@ func test_tampered_checksum_mismatch() -> void:
 	assert_push_warning("Checksum mismatch", "Tampered checksum mismatch must log warning.")
 
 
-## Verifies unencrypted plaintext dat files are rejected by encrypted reader.
+## Verifies [method SaveManager.load_save_game] rejects unencrypted plaintext dat files.
 func test_unencrypted_dat_rejection() -> void:
 	print("TestSaveTamperingDefense: test_unencrypted_dat_rejection() executing.")
-	var raw_path: String = TEST_DIR + "raw_unencrypted.dat"
-	var raw_file: FileAccess = FileAccess.open(raw_path, FileAccess.WRITE)
+	var base_path: String = TEST_DIR + "raw_unencrypted"
+	var dat_path: String = base_path + ".dat"
+	var meta_path: String = base_path + ".meta"
+
+	var raw_file: FileAccess = FileAccess.open(dat_path, FileAccess.WRITE)
 	assert_not_null(raw_file, "Raw unencrypted file should be created.")
 	raw_file.store_string("PlaintextNotEncryptedPayload")
 	raw_file.close()
 
-	save_manager._load_game_state(raw_path)
+	var matching_checksum: String = save_manager.compute_file_sha256(dat_path)
+	var meta_file: FileAccess = FileAccess.open(meta_path, FileAccess.WRITE)
+	assert_not_null(meta_file, "Meta file should be created.")
+	var forged_meta: Dictionary = {
+		"name": "Unencrypted Slot",
+		"timestamp": "2026-10-31",
+		"is_favorite": false,
+		"level_path": "res://levels/testbed_loader.tscn",
+		"checksum": matching_checksum
+	}
+	meta_file.store_string(JSON.stringify(forged_meta))
+	meta_file.close()
+
+	await save_manager.load_save_game(base_path)
 	assert_push_warning(
 		"Unrecognized or unencrypted save header", "Unencrypted save must log warning."
 	)

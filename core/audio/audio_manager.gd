@@ -167,22 +167,42 @@ func _handle_player_finished(player: Node, stream_key: StringName) -> void:
 	_active_sfx_counts[stream_key] = maxi(0, current - 1)
 
 
+## Plays a caller-owned [AudioStreamPlayer] or [AudioStreamPlayer3D] and emits a closed caption.
+func play_player_with_caption(
+	player: Node, caption_key_override: String = "", from_position: float = 0.0
+) -> bool:
+	if not is_instance_valid(player):
+		return false
+
+	if player is AudioStreamPlayer3D:
+		var player_3d: AudioStreamPlayer3D = player as AudioStreamPlayer3D
+		if player_3d.stream == null:
+			return false
+		player_3d.play(from_position)
+		var world_pos: Vector3 = (
+			player_3d.global_position if player_3d.is_inside_tree() else player_3d.position
+		)
+		_emit_caption_for_stream(player_3d.stream, world_pos, true, caption_key_override)
+		return true
+
+	if player is AudioStreamPlayer:
+		var player_2d: AudioStreamPlayer = player as AudioStreamPlayer
+		if player_2d.stream == null:
+			return false
+		player_2d.play(from_position)
+		_emit_caption_for_stream(player_2d.stream, Vector3.ZERO, false, caption_key_override)
+		return true
+
+	return false
+
+
 ## Emits [signal Events.closed_caption_requested] when [param stream] is registered.
-func _emit_caption_for_stream(stream: AudioStream, world_pos: Vector3, is_positional: bool) -> void:
-	if caption_registry == null or not is_instance_valid(Events):
+func _emit_caption_for_stream(
+	stream: AudioStream, world_pos: Vector3, is_positional: bool, caption_key_override: String = ""
+) -> void:
+	if caption_registry == null:
 		return
-	var entry: AudioCaptionEntry = caption_registry.lookup_stream(stream)
-	if entry == null:
-		return
-	Events.closed_caption_requested.emit(
-		entry.caption_key,
-		entry.category,
-		entry.priority,
-		world_pos,
-		is_positional,
-		entry.max_range,
-		entry.duration
-	)
+	caption_registry.emit_caption_for_stream(stream, world_pos, is_positional, caption_key_override)
 
 
 ## Releases tracking state and active count for a reclaimed or recycled player.

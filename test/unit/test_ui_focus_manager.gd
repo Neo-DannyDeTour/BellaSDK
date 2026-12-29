@@ -215,6 +215,90 @@ func test_machine_lock_ui_navigation_submit_and_cancel() -> void:
 	assert_signal_emitted(lock_ui, "aborted", "ui_cancel must abort MachineLockUI.")
 
 
+## Verifies MachineLockUI CancelButton abort, focus cycling, and tutorial-gated control hints.
+func test_machine_lock_ui_cancel_button_focus_cycle_and_hints() -> void:
+	var original_show_tutorials: bool = SettingsSchema.DEFAULT_SHOW_TUTORIALS
+	if is_instance_valid(GlobalSettings):
+		original_show_tutorials = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_SHOW_TUTORIALS,
+			SettingsSchema.DEFAULT_SHOW_TUTORIALS
+		)
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, true
+		)
+
+	var lock_ui: MachineLockUI = MACHINE_LOCK_SCENE.instantiate() as MachineLockUI
+	add_child_autofree(lock_ui)
+	lock_ui.setup(false)
+	watch_signals(lock_ui)
+
+	assert_not_null(lock_ui.cancel_button, "MachineLockUI must expose cancel_button.")
+	assert_not_null(lock_ui.status_label, "MachineLockUI must expose status_label.")
+	assert_not_null(lock_ui.control_hint_label, "MachineLockUI must expose control_hint_label.")
+	assert_true(
+		lock_ui.control_hint_label.visible,
+		"ControlHintLabel must be visible when Gameplay/show_tutorials is true."
+	)
+	assert_eq(
+		lock_ui.control_hint_label.text,
+		tr(MachineLockUI.HINT_DIGITS_KEY),
+		"Digit mode must display numeric control hint."
+	)
+
+	# Cycle focus right: wheel 0 -> 1 -> 2 -> SubmitButton -> CancelButton -> wheel 0.
+	var right_ev: InputEventAction = InputEventAction.new()
+	right_ev.action = &"ui_right"
+	right_ev.pressed = true
+	lock_ui._input(right_ev)
+	lock_ui._input(right_ev)
+	lock_ui._input(right_ev)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		lock_ui.submit_button,
+		"ui_right from last wheel must focus SubmitButton."
+	)
+	lock_ui._input(right_ev)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		lock_ui.cancel_button,
+		"ui_right from SubmitButton must focus CancelButton."
+	)
+	lock_ui._input(right_ev)
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		lock_ui.up_buttons[0],
+		"ui_right from CancelButton must wrap focus back to wheel 0."
+	)
+
+	# Pressing CancelButton must emit aborted.
+	lock_ui.cancel_button.pressed.emit()
+	assert_signal_emitted(lock_ui, "aborted", "CancelButton.pressed must emit aborted.")
+
+	# Switching to letter mode must update ControlHintLabel text.
+	lock_ui.setup(true)
+	assert_eq(
+		lock_ui.control_hint_label.text,
+		tr(MachineLockUI.HINT_LETTERS_KEY),
+		"Letter mode must display letter control hint."
+	)
+
+	# Toggling Gameplay/show_tutorials must hide/show ControlHintLabel live.
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_SHOW_TUTORIALS, false
+		)
+		assert_false(
+			lock_ui.control_hint_label.visible,
+			"ControlHintLabel must hide when Gameplay/show_tutorials becomes false."
+		)
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_SHOW_TUTORIALS,
+			original_show_tutorials
+		)
+
+
 ## Verifies DeathScreen skips on ui_accept, ui_cancel, key press, and joypad button press.
 func test_death_screen_keyboard_and_gamepad_skip() -> void:
 	var death: DeathScreen = DeathScreen.new()

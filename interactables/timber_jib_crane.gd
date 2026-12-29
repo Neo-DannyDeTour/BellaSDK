@@ -357,6 +357,9 @@ var _capstan_body: StaticBody3D = get_node_or_null("PivotBody/CapstanGrabBody") 
 ## Floating 3D prompt label displayed when focusing the jib grab rail.
 @onready var _jib_prompt_label: Label3D = get_node_or_null("PivotBody/JibPromptLabel") as Label3D
 
+## Enables the legacy floating 3D jib prompt label instead of relying on the unified HUD prompt.
+@export var use_legacy_3d_prompt: bool = false
+
 ## Looping 3D audio player for timber creaking while rotating the crane.
 @onready var _rotate_audio: AudioStreamPlayer3D = (
 	get_node_or_null("PivotBody/RotateAudio") as AudioStreamPlayer3D
@@ -1011,10 +1014,13 @@ func _on_jib_focused() -> void:
 	if _is_jib_mounted:
 		return
 	_is_jib_focused = true
-	_configure_jib_prompt_text()
-	_update_jib_prompt_position()
-	if is_instance_valid(_jib_prompt_label):
-		_jib_prompt_label.show()
+	if use_legacy_3d_prompt:
+		_configure_jib_prompt_text()
+		_update_jib_prompt_position()
+		if is_instance_valid(_jib_prompt_label):
+			_jib_prompt_label.show()
+	elif is_instance_valid(_jib_prompt_label):
+		_jib_prompt_label.hide()
 	_update_process_state()
 
 

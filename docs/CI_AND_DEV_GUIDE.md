@@ -6,6 +6,7 @@ Full local development, linting, testing, asset/leak validation, export, documen
 
 - **Target Engine**: Godot 4.8 (`project.godot` `config/features` targets `"4.8"`).
 - **CI Single Source of Truth**: `.godot-version` (`4.8-stable`) and `.godot-checksums` (SHA-512 digests for `Godot_v<version>_linux.x86_64.zip` and `Godot_v<version>_export_templates.tpz`). Both are verified by `.github/actions/setup-godot-env/action.yml` and `Verify Godot Version Sync` in `.github/workflows/code-quality.yml`.
+- **CI Imported Asset Caching**: `.github/actions/setup-godot-env/action.yml` supports opt-in `.godot/imported` caching via `cache-imported-assets` (default `"false"`) and `import-cache-namespace` (`"clean"` or `"stubbed"`, default `"clean"`). Cacheable jobs opt in with `"stubbed"` when they run `setup_assets.py --mode stubs` / `create_excluded_asset_stubs.py` (`unit-tests`, `validate-assets-and-leaks`, `performance-gate`, `run-gut-tests`) or `"clean"` for clean checkouts (`export-game`, `build-docs`), while `fresh-clone-boot-check` remains uncached. Local `godot --headless --import` commands remain unchanged.
 - **Updating `.godot-version` and `.godot-checksums` together**:
 
 ```bash
@@ -62,7 +63,9 @@ gdformat --check .
 gdformat .
 gdlint .
 python3 tools/scripts/check_typed_call_deferred.py
+python3 tools/scripts/check_pinned_actions.py
 ruff check --select E4,E7,E9,F .github/scripts tools/scripts test
+python3 -m unittest discover -s test -p "test_*.py" -v
 ```
 
 Do not weaken `.gdformatrc` / `.gdlintrc` or remove `exclude: ^addons/`.
@@ -135,15 +138,53 @@ godot --headless --export-release "Windows Desktop" "build/BellaSDK_Windows/Bell
 test -s build/BellaSDK_Windows/BellaSDK.exe && test -s build/BellaSDK_Windows/BellaSDK.pck
 ```
 
-Release verification:
+### Release Gate, Draft/Prerelease Publishing, Checksum & Provenance Verification
+
+All automated tag releases in `.github/workflows/ci-build.yml` (`verify-release-gate` -> `create-release`) and manual releases via `tools/scripts/publish_release.sh` are gated by `tools/scripts/verify_release_gate.py`:
+
+- Verifies via `git merge-base --is-ancestor` that the target commit is an ancestor of `origin/main` (after fetching `origin/main`).
+- Reads required status check contexts from `.github/rulesets/main-branch-protection.json`, excludes `Export (linux)` and `Export (windows)` (which run inside `.github/workflows/ci-build.yml`), and confirms every remaining required check completed with `success` on the tagged commit SHA.
+- Automatically marks hyphenated SemVer pre-release tags (for example `v0.6.0-rc1` or `v1.0.0-beta.1`) as prereleases (`prerelease: true` / `--prerelease`), while stable tags (such as `v0.6.0`) remain production releases.
+- Opens GitHub Releases as **drafts** by default (`draft: true` in `ci-build.yml`; `--draft` in `publish_release.sh`) so a maintainer can review notes, checksums, and artifacts before publishing to players.
+
+Run the release gate check locally before tagging or publishing:
 
 ```bash
+python3 tools/scripts/verify_release_gate.py --tag v0.6.0 --commit HEAD
+```
+
+Manual release publishing with `tools/scripts/publish_release.sh` runs the release gate by default, passes `--draft`, and adds `--prerelease` automatically for hyphenated version tags:
+
+```bash
+# Default: verifies origin/main ancestry + required CI checks and creates a draft release
+./tools/scripts/publish_release.sh v0.6.0 ./build
+
+# Override flags (optional):
+#   --publish         Publish immediately instead of creating a draft release
+#   --commit <ref>    Verify a specific commit SHA or tag ref (defaults to <version-tag> if present locally, else HEAD)
+#   --skip-gate       Skip origin/main ancestry and required CI check verification
+./tools/scripts/publish_release.sh --publish v0.6.0 ./build
+```
+
+Validate `.github/workflows/ci-build.yml`, `tools/scripts/publish_release.sh`, and the release gate unit tests before committing changes:
+
+```bash
+pre-commit run check-yaml --all-files
+python3 tools/scripts/verify_branch_ruleset.py
 bash -n tools/scripts/publish_release.sh
+python3 -m unittest discover -s tools/scripts/tests -p "test_verify_release_gate.py" -v
+```
+
+Verify downloaded Linux and Windows release archives and provenance attestations:
+
+```bash
 sha256sum -c SHA256SUMS.txt
 gh attestation verify BellaSDK_Linux_<tag>.zip --repo UnrealDanny/BellaSDK
 gh attestation verify BellaSDK_Windows_<tag>.zip --repo UnrealDanny/BellaSDK
 gh attestation verify SHA256SUMS.txt --repo UnrealDanny/BellaSDK
 ```
+
+> **Note:** Automated releases from `.github/workflows/ci-build.yml` publish both `SHA256SUMS.txt` and SLSA build provenance attestations (opened as drafts for maintainer review). Manual releases created via `tools/scripts/publish_release.sh` include `SHA256SUMS.txt` checksums without CI provenance attestations.
 
 ## 7. Clean Checkout Stubs
 
@@ -193,10 +234,25 @@ gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts
 
 ## 11. Main Branch Protection Ruleset (`18296356`)
 
-Manifest: `.github/rulesets/main-branch-protection.json`. Never add non-PR workflows (`ci-docs.yml`, `gut_tests.yml`).
+Manifest: `.github/rulesets/main-branch-protection.json` (enforces `deletion`, `non_fast_forward`, and all 11 `required_status_checks` pinned to GitHub Actions `integration_id: 15368`, audited in CI by `GDFormat & GDLint Checks` and locally via the `verify-branch-ruleset` pre-commit hook):
+
+1. `GDFormat & GDLint Checks` (`.github/workflows/code-quality.yml`)
+2. `Fresh-Clone Headless Boot Check` (`.github/workflows/code-quality.yml`)
+3. `GUT Headless Unit Tests` (`.github/workflows/code-quality.yml`)
+4. `Godot Asset & Leak Validation` (`.github/workflows/code-quality.yml`)
+5. `Python Video2Mocap Lint & Tests` (`.github/workflows/code-quality.yml`)
+6. `API Docs Generator Tests & MkDocs Build` (`.github/workflows/code-quality.yml`)
+7. `check-lfs` (`.github/workflows/ci-lfs-check.yml`)
+8. `Gitleaks Secret Scan` (`.github/workflows/secret-scanning.yml`)
+9. `Headless CPU Simulation Gate` (`.github/workflows/performance_benchmark.yml`)
+10. `Export (linux)` (`.github/workflows/ci-build.yml`)
+11. `Export (windows)` (`.github/workflows/ci-build.yml`)
+
+> **Guardrail:** Never add checks from non-PR workflows (`ci-docs.yml`, `gut_tests.yml`) or fork-skipped utility jobs (`label` in `.github/workflows/pr-labeler.yml`, excluded via `EXCLUDED_NON_GATING_CHECKS` in `tools/scripts/verify_branch_ruleset.py`).
 
 ```bash
 python3 tools/scripts/verify_branch_ruleset.py
+python3 -m unittest discover -s test -p "test_verify_branch_ruleset.py" -v
 python3 tools/scripts/verify_branch_ruleset.py --check-live
 
 # Apply (admin only):
@@ -205,6 +261,10 @@ gh api --method PUT \
   -H "X-GitHub-Api-Version: 2022-11-28" \
   /repos/Neo-DannyDeTour/BellaSDK/rulesets/18296356 \
   --input .github/rulesets/main-branch-protection.json
+
+# Verify live rules after apply:
+gh api /repos/Neo-DannyDeTour/BellaSDK/rules/branches/main
+python3 tools/scripts/verify_branch_ruleset.py --check-live
 ```
 
 ## 12. Local UID Repair (Mutating — Local Only)

@@ -59,11 +59,12 @@ func _capture_mouse() -> void:
 
 ## Simulates player damage routing and records applied damage values.
 ## [param amount] The health reduction magnitude.
-func take_damage(amount: int) -> void:
+## [param source_position] Optional hit origin (`Vector3.INF` for non-directional damage).
+func take_damage(amount: int, source_position: Vector3 = Vector3.INF) -> void:
 	print("MockPlayer: take_damage() called with: ", amount)
 	last_damage = amount
 	if is_instance_valid(health_component) and health_component.has_method("take_damage"):
-		health_component.take_damage(amount)
+		health_component.take_damage(amount, source_position)
 
 
 ## Simulates player healing routing and records applied healing values.

@@ -104,17 +104,72 @@ func test_camera_focus_zero_roll_from_angle() -> void:
 	assert_false(cam.top_level, "Camera must restore top_level = false after release.")
 
 
-## Verifies submitting incorrect code keeps lock active.
+## Verifies submitting incorrect code keeps lock active and emits code_rejected.
 func test_code_submission_incorrect() -> void:
 	print("TestCombinationLock: test_code_submission_incorrect() called.")
 	_lock.secret_code = "789"
 	_lock._ready()
+	watch_signals(_lock)
 
 	_lock._on_code_submitted("111")
+	assert_signal_emitted(_lock, "code_rejected", "Lock must emit code_rejected on wrong code.")
 	assert_false(
 		_lock.is_queued_for_deletion(),
 		"Lock should remain active when incorrect code is submitted."
 	)
+
+
+## Verifies wrong-code submission triggers red UI error text, preserves wheels, and clears on edit.
+func test_wrong_code_triggers_ui_feedback_and_clears_on_wheel_adjust() -> void:
+	var lock_ui_scene: PackedScene = load("res://ui/machine_lock_ui.tscn") as PackedScene
+	assert_not_null(lock_ui_scene, "machine_lock_ui.tscn must load.")
+	var lock_ui: MachineLockUI = lock_ui_scene.instantiate() as MachineLockUI
+	add_child_autofree(lock_ui)
+	lock_ui.setup(false)
+
+	_lock.secret_code = "789"
+	_lock._ready()
+	_lock.active_ui = lock_ui
+	watch_signals(_lock)
+
+	lock_ui._on_button_pressed(0, 1)
+	lock_ui._on_button_pressed(1, 2)
+	assert_eq(lock_ui.wheel_indices, [1, 2, 0], "Wheels should hold entered digits before submit.")
+
+	_lock._on_code_submitted("120")
+	assert_signal_emitted(_lock, "code_rejected", "Wrong code must emit code_rejected.")
+	assert_false(_lock.is_queued_for_deletion(), "Lock must remain active after wrong code.")
+	assert_true(lock_ui.status_label.visible, "StatusLabel must become visible on wrong code.")
+	assert_eq(
+		lock_ui.status_label.text,
+		tr("Incorrect code"),
+		"StatusLabel must show localized incorrect code text."
+	)
+	assert_eq(
+		lock_ui.status_label.get_theme_color("font_color"),
+		Color.RED,
+		"StatusLabel must render wrong-code feedback in red."
+	)
+	assert_eq(
+		lock_ui.wheel_indices, [1, 2, 0], "Wrong-code feedback must not wipe entered wheel values."
+	)
+
+	lock_ui._on_button_pressed(2, 1)
+	assert_false(
+		lock_ui.status_label.visible,
+		"Adjusting any wheel must clear wrong-code status feedback immediately."
+	)
+	assert_eq(lock_ui.status_label.text, "", "StatusLabel text must clear on wheel adjustment.")
+
+	# Verify feedback also clears automatically after the 1.5s timer expires.
+	_lock._on_code_submitted("121")
+	assert_true(lock_ui.status_label.visible, "StatusLabel must reappear on repeated wrong code.")
+	await wait_seconds(1.65)
+	assert_false(
+		lock_ui.status_label.visible,
+		"Wrong-code feedback must clear automatically after 1.5 seconds."
+	)
+	_lock.active_ui = null
 
 
 ## Creates a minimal player with Ground and MachineLock states for lock interaction tests.

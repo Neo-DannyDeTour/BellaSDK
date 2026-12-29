@@ -443,6 +443,7 @@ mesh = SubResource("QuadMesh_534t5")
 
 [node name="LensDirtMesh" type="MeshInstance3D" parent="Head/Eyes/Camera3D" unique_id=1562936127]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.5)
+visible = false
 layers = 512
 cast_shadow = 0
 extra_cull_margin = 10000.0

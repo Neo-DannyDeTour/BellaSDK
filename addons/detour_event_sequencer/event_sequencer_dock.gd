@@ -131,6 +131,8 @@ var _chk_trigger_once: CheckBox = null
 
 ## Tree displaying pre-trigger [EventCondition] rows.
 var _cond_tree: Tree = null
+## Button deleting the currently selected condition row.
+var _del_cond_btn: Button = null
 ## Scroll wrapper bounding horizontal width of condition editor controls.
 var _cond_editor_scroll: ScrollContainer = null
 ## Container holding condition editor controls.
@@ -154,6 +156,8 @@ var _cond_val_edit: LineEdit = null
 
 ## Tree displaying [EventStep] sequence rows.
 var _tree_view: Tree = null
+## Button deleting the currently selected step row.
+var _del_step_btn: Button = null
 ## Scroll wrapper bounding horizontal width of step property editor controls.
 var _detail_scroll: ScrollContainer = null
 ## Container holding step property editor controls.
@@ -258,6 +262,11 @@ var _node_picker_tree: Tree = null
 ## Modal file dialog for selecting [AudioStream] assets.
 var _audio_file_dialog: FileDialog = null
 
+## Split container hosting conditions and action steps panes.
+var _content_split: HSplitContainer = null
+## Guided onboarding panel shown when no [EventSequenceTrigger] is selected.
+var _empty_state_panel: CenterContainer = null
+
 
 ## Builds dock layout and disables per-frame processing.
 func _ready() -> void:
@@ -271,6 +280,7 @@ func _ready() -> void:
 	_cond_editor_scroll.visible = false
 	_detail_scroll.visible = false
 	_signal_filter_box.visible = false
+	refresh_view()
 
 
 ## Assigns the [EditorUndoRedoManager] (or [UndoRedo] in tests) used for all dock edits.
@@ -336,12 +346,22 @@ func refresh_view() -> void:
 			_header_label.text = "Trigger: (None Selected)"
 		if is_instance_valid(_trigger_controls_box):
 			_trigger_controls_box.visible = false
+		if is_instance_valid(_content_split):
+			_content_split.visible = false
+		if is_instance_valid(_empty_state_panel):
+			_empty_state_panel.visible = true
 		_detail_scroll.visible = false
 		_cond_editor_scroll.visible = false
-		_volume_filter_box.visible = true
+		_volume_filter_box.visible = false
 		_signal_filter_box.visible = false
+		_update_delete_button_states()
 		_updating_ui = false
 		return
+
+	if is_instance_valid(_content_split):
+		_content_split.visible = true
+	if is_instance_valid(_empty_state_panel):
+		_empty_state_panel.visible = false
 
 	_header_label.text = "Trigger: " + current_trigger.name
 	if is_instance_valid(_trigger_controls_box):
@@ -366,6 +386,7 @@ func refresh_view() -> void:
 
 	_refresh_conditions_tree()
 	_refresh_steps_tree()
+	_update_delete_button_states()
 	current_trigger.update_gizmos()
 	_updating_ui = false
 
@@ -387,17 +408,59 @@ func _build_ui() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_vbox.add_child(_tabs)
 
-	var split: HSplitContainer = HSplitContainer.new()
-	split.name = "Sequence"
-	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.split_offset = 300
-	_tabs.add_child(split)
+	var sequence_tab: VBoxContainer = VBoxContainer.new()
+	sequence_tab.name = "Sequence"
+	sequence_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sequence_tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tabs.add_child(sequence_tab)
 
-	_build_conditions_pane(split)
-	_build_steps_pane(split)
+	_build_empty_state(sequence_tab)
+
+	_content_split = HSplitContainer.new()
+	_content_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content_split.split_offset = 300
+	sequence_tab.add_child(_content_split)
+
+	_build_conditions_pane(_content_split)
+	_build_steps_pane(_content_split)
 	_build_inputs_tab(_tabs)
 	_build_io_check_tab(_tabs)
+
+
+## Builds guided empty-state panel shown when no [EventSequenceTrigger] is selected.
+func _build_empty_state(parent: VBoxContainer) -> void:
+	_empty_state_panel = CenterContainer.new()
+	_empty_state_panel.name = &"EmptyStatePanel"
+	_empty_state_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_empty_state_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(_empty_state_panel)
+
+	var content_box: VBoxContainer = VBoxContainer.new()
+	content_box.custom_minimum_size = Vector2(520.0, 0.0)
+	content_box.add_theme_constant_override(&"separation", 6)
+	_empty_state_panel.add_child(content_box)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.name = &"EmptyStateTitle"
+	title_lbl.text = "No EventSequenceTrigger Selected"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override(&"font_size", 15)
+	content_box.add_child(title_lbl)
+
+	var guide_lbl: Label = Label.new()
+	guide_lbl.name = &"EmptyStateGuide"
+	guide_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	guide_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide_lbl.text = (
+		"Select an EventSequenceTrigger node in the Scene tree to edit its conditions and "
+		+ "action steps.\n\n"
+		+ "To create a new sequence:\n"
+		+ "1. Click '+' in the Scene dock and add an EventSequenceTrigger node.\n"
+		+ "2. Add a CollisionShape3D child for Volume Entry, or switch Mode to Node Signal.\n"
+		+ "3. Keep the trigger selected to add conditions and sequence steps here."
+	)
+	content_box.add_child(guide_lbl)
 
 
 ## Builds mode selector, activator filter bar, signal source bar, trigger-once toggle, and Check I/O.
@@ -486,9 +549,7 @@ func _build_top_toolbar(parent: VBoxContainer) -> void:
 
 	_check_io_btn = Button.new()
 	_check_io_btn.text = "Check Scene I/O"
-	_check_io_btn.tooltip_text = (
-		"Scan all EventSequenceTrigger and OutputTransmitter3D links in the edited scene"
-	)
+	_check_io_btn.tooltip_text = ("Scan all EventSequenceTrigger and OutputTransmitter3D links in the edited scene")
 	_check_io_btn.pressed.connect(_on_check_scene_io_pressed)
 	bar.add_child(_check_io_btn)
 
@@ -615,10 +676,14 @@ func _build_conditions_pane(parent: HSplitContainer) -> void:
 	add_c.pressed.connect(_on_add_condition_pressed)
 	bar.add_child(add_c)
 
-	var del_c: Button = Button.new()
-	del_c.text = "- Del"
-	del_c.pressed.connect(_on_del_condition_pressed)
-	bar.add_child(del_c)
+	var cond_sep: VSeparator = VSeparator.new()
+	bar.add_child(cond_sep)
+
+	_del_cond_btn = Button.new()
+	_del_cond_btn.text = "- Del"
+	_del_cond_btn.disabled = true
+	_del_cond_btn.pressed.connect(_on_del_condition_pressed)
+	bar.add_child(_del_cond_btn)
 
 	_cond_tree = Tree.new()
 	_cond_tree.columns = 3
@@ -631,6 +696,7 @@ func _build_conditions_pane(parent: HSplitContainer) -> void:
 	_cond_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_cond_tree.custom_minimum_size = Vector2(0, 110)
 	_cond_tree.item_selected.connect(_on_cond_row_selected)
+	_cond_tree.nothing_selected.connect(_on_cond_nothing_selected)
 	box.add_child(_cond_tree)
 
 	_cond_editor_scroll = _create_horizontal_scroll(36)
@@ -719,10 +785,14 @@ func _build_steps_pane(parent: HSplitContainer) -> void:
 	add_btn.pressed.connect(_on_add_sequence_pressed)
 	bar.add_child(add_btn)
 
-	var del_btn: Button = Button.new()
-	del_btn.text = "- Delete"
-	del_btn.pressed.connect(_on_delete_step_pressed)
-	bar.add_child(del_btn)
+	var step_sep: VSeparator = VSeparator.new()
+	bar.add_child(step_sep)
+
+	_del_step_btn = Button.new()
+	_del_step_btn.text = "- Delete"
+	_del_step_btn.disabled = true
+	_del_step_btn.pressed.connect(_on_delete_step_pressed)
+	bar.add_child(_del_step_btn)
 
 	_tree_view = Tree.new()
 	_tree_view.columns = 6
@@ -738,6 +808,7 @@ func _build_steps_pane(parent: HSplitContainer) -> void:
 	_tree_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tree_view.custom_minimum_size = Vector2(0, 110)
 	_tree_view.item_selected.connect(_on_step_row_selected)
+	_tree_view.nothing_selected.connect(_on_step_nothing_selected)
 	box.add_child(_tree_view)
 
 	_build_step_detail_editor(box)
@@ -1144,8 +1215,9 @@ func _populate_cond_properties(cond: EventCondition) -> void:
 	if matched_idx >= 0:
 		_cond_prop_opt.selected = matched_idx
 		_set_control_error_state(_cond_prop_opt, false, "", "")
-	elif not cond.property_name.is_empty() and not EventStep._target_has_property(
-		target, cond.property_name
+	elif (
+		not cond.property_name.is_empty()
+		and not EventStep._target_has_property(target, cond.property_name)
 	):
 		_cond_prop_opt.add_item("[Missing: %s]" % cond.property_name, id)
 		_cond_prop_opt.set_item_metadata(id, String(cond.property_name))
@@ -1158,10 +1230,7 @@ func _populate_cond_properties(cond: EventCondition) -> void:
 		)
 	else:
 		_set_control_error_state(
-			_cond_prop_opt,
-			cond.property_name.is_empty(),
-			"No property selected.",
-			""
+			_cond_prop_opt, cond.property_name.is_empty(), "No property selected.", ""
 		)
 
 
@@ -2107,9 +2176,7 @@ func _on_layer_mask_toggled(pressed: bool, bit: int) -> void:
 		if pressed
 		else (current_trigger.activator_mask & ~bit)
 	)
-	_commit_property_change(
-		"Toggle Activator Layer", current_trigger, &"activator_mask", new_mask
-	)
+	_commit_property_change("Toggle Activator Layer", current_trigger, &"activator_mask", new_mask)
 
 
 ## Toggles all standard activator layers on or off.
@@ -2159,6 +2226,17 @@ func _on_cond_row_selected() -> void:
 		return
 	active_cond_idx = item.get_metadata(0)
 	_load_condition_into_editor(active_cond_idx)
+	_update_delete_button_states()
+
+
+## Clears active condition selection when clicking empty tree space.
+func _on_cond_nothing_selected() -> void:
+	if _updating_ui:
+		return
+	active_cond_idx = -1
+	if is_instance_valid(_cond_editor_scroll):
+		_cond_editor_scroll.visible = false
+	_update_delete_button_states()
 
 
 ## Updates condition type from dropdown.
@@ -2278,6 +2356,34 @@ func _on_step_row_selected() -> void:
 		return
 	active_editing_idx = item.get_metadata(0)
 	_load_step_into_editor(active_editing_idx)
+	_update_delete_button_states()
+
+
+## Clears active step selection when clicking empty tree space.
+func _on_step_nothing_selected() -> void:
+	if _updating_ui:
+		return
+	active_editing_idx = -1
+	if is_instance_valid(_detail_scroll):
+		_detail_scroll.visible = false
+	_update_delete_button_states()
+
+
+## Synchronizes enabled state of condition and step delete buttons with active row selection.
+func _update_delete_button_states() -> void:
+	var has_trigger: bool = is_instance_valid(current_trigger) and current_trigger.is_inside_tree()
+	if is_instance_valid(_del_cond_btn):
+		_del_cond_btn.disabled = not (
+			has_trigger
+			and active_cond_idx >= 0
+			and active_cond_idx < current_trigger.conditions.size()
+		)
+	if is_instance_valid(_del_step_btn):
+		_del_step_btn.disabled = not (
+			has_trigger
+			and active_editing_idx >= 0
+			and active_editing_idx < current_trigger.steps.size()
+		)
 
 
 ## Updates execution flow mode on active step.
@@ -2689,22 +2795,21 @@ func _commit_steps_change(
 		_on_undo_redo_applied(current_trigger, active_cond_idx, new_step_idx)
 
 
-## Restores selection indices, refreshes UI and 3D gizmos, and marks scene unsaved after do/undo.
-func _on_undo_redo_applied(
-	trigger: EventSequenceTrigger, cond_idx: int, step_idx: int
-) -> void:
+## Restores selection indices and refreshes UI and 3D gizmos after do/undo.
+func _on_undo_redo_applied(trigger: EventSequenceTrigger, cond_idx: int, step_idx: int) -> void:
 	if is_instance_valid(trigger):
 		trigger.update_gizmos()
-	_mark_scene_unsaved()
+	if not (_undo_redo is EditorUndoRedoManager):
+		_mark_scene_unsaved()
 	if current_trigger == trigger and is_instance_valid(trigger):
 		active_cond_idx = (
 			clampi(cond_idx, 0, trigger.conditions.size() - 1)
-			if not trigger.conditions.is_empty()
+			if cond_idx >= 0 and not trigger.conditions.is_empty()
 			else -1
 		)
 		active_editing_idx = (
 			clampi(step_idx, 0, trigger.steps.size() - 1)
-			if not trigger.steps.is_empty()
+			if step_idx >= 0 and not trigger.steps.is_empty()
 			else -1
 		)
 		refresh_view()
@@ -2726,9 +2831,7 @@ func _create_undo_action(action_name: String, merge_mode: int) -> void:
 
 
 ## Registers the post-do UI/gizmo refresh callback on [EditorUndoRedoManager] or [UndoRedo].
-func _add_do_applied_callback(
-	trigger: EventSequenceTrigger, cond_idx: int, step_idx: int
-) -> void:
+func _add_do_applied_callback(trigger: EventSequenceTrigger, cond_idx: int, step_idx: int) -> void:
 	if _undo_redo is EditorUndoRedoManager:
 		(_undo_redo as EditorUndoRedoManager).add_do_method(
 			self, &"_on_undo_redo_applied", trigger, cond_idx, step_idx
@@ -2898,9 +3001,12 @@ static func validate_step(trigger: EventSequenceTrigger, step: EventStep) -> Str
 					return "Signal '%s' not found on '%s'." % [step.signal_name, resolved[0].name]
 	else:
 		if (
-			step.step_type == EventStep.StepType.CALL_METHOD
-			or step.step_type == EventStep.StepType.SET_PROPERTY
-		) and step.method_name.is_empty():
+			(
+				step.step_type == EventStep.StepType.CALL_METHOD
+				or step.step_type == EventStep.StepType.SET_PROPERTY
+			)
+			and step.method_name.is_empty()
+		):
 			return "Step targeting activator has no method or property selected."
 		if step.exec_mode == EventStep.ExecMode.WAIT_SIGNAL and step.signal_name.is_empty():
 			return "WAIT_SIGNAL step has no signal selected."
@@ -2947,41 +3053,50 @@ static func _collect_scene_io_issues(node: Node, out: Array[Dictionary]) -> void
 		var trigger: EventSequenceTrigger = node as EventSequenceTrigger
 		var sig_err: String = validate_signal_source(trigger)
 		if not sig_err.is_empty():
-			out.append(
-				{
-					"source": trigger,
-					"source_name": str(trigger.name),
-					"kind": "Trigger Signal",
-					"issue": sig_err,
-					"cond_idx": -1,
-					"step_idx": -1,
-				}
+			(
+				out
+				. append(
+					{
+						"source": trigger,
+						"source_name": str(trigger.name),
+						"kind": "Trigger Signal",
+						"issue": sig_err,
+						"cond_idx": -1,
+						"step_idx": -1,
+					}
+				)
 			)
 		for i: int in range(trigger.conditions.size()):
 			var cond_err: String = validate_condition(trigger, trigger.conditions[i])
 			if not cond_err.is_empty():
-				out.append(
-					{
-						"source": trigger,
-						"source_name": str(trigger.name),
-						"kind": "Condition #%d" % (i + 1),
-						"issue": cond_err,
-						"cond_idx": i,
-						"step_idx": -1,
-					}
+				(
+					out
+					. append(
+						{
+							"source": trigger,
+							"source_name": str(trigger.name),
+							"kind": "Condition #%d" % (i + 1),
+							"issue": cond_err,
+							"cond_idx": i,
+							"step_idx": -1,
+						}
+					)
 				)
 		for i: int in range(trigger.steps.size()):
 			var step_err: String = validate_step(trigger, trigger.steps[i])
 			if not step_err.is_empty():
-				out.append(
-					{
-						"source": trigger,
-						"source_name": str(trigger.name),
-						"kind": "Step #%d" % (i + 1),
-						"issue": step_err,
-						"cond_idx": -1,
-						"step_idx": i,
-					}
+				(
+					out
+					. append(
+						{
+							"source": trigger,
+							"source_name": str(trigger.name),
+							"kind": "Step #%d" % (i + 1),
+							"issue": step_err,
+							"cond_idx": -1,
+							"step_idx": i,
+						}
+					)
 				)
 	elif node is OutputTransmitter3D:
 		var tx: OutputTransmitter3D = node as OutputTransmitter3D
@@ -2989,30 +3104,39 @@ static func _collect_scene_io_issues(node: Node, out: Array[Dictionary]) -> void
 		for i: int in range(tx.targets.size()):
 			var target: Node3D = tx.targets[i]
 			if not is_instance_valid(target):
-				out.append(
-					{
-						"source": tx,
-						"source_name": tx_label,
-						"kind": "Transmitter",
-						"issue": "Target slot #%d is null or freed." % (i + 1),
-						"cond_idx": -1,
-						"step_idx": -1,
-					}
+				(
+					out
+					. append(
+						{
+							"source": tx,
+							"source_name": tx_label,
+							"kind": "Transmitter",
+							"issue": "Target slot #%d is null or freed." % (i + 1),
+							"cond_idx": -1,
+							"step_idx": -1,
+						}
+					)
 				)
 			elif not OutputTransmitter3D.is_target_compatible(target):
-				out.append(
-					{
-						"source": tx,
-						"source_name": tx_label,
-						"kind": "Transmitter",
-						"issue": (
-							"Incompatible target '%s': missing PowerComponent, "
-							+ "power_on()/power_off(), or set_progress()."
-						)
-						% target.name,
-						"cond_idx": -1,
-						"step_idx": -1,
-					}
+				(
+					out
+					. append(
+						{
+							"source": tx,
+							"source_name": tx_label,
+							"kind": "Transmitter",
+							"issue":
+							(
+								(
+									"Incompatible target '%s': missing PowerComponent, "
+									+ "power_on()/power_off(), or set_progress()."
+								)
+								% target.name
+							),
+							"cond_idx": -1,
+							"step_idx": -1,
+						}
+					)
 				)
 
 	for child: Node in node.get_children():
@@ -3029,9 +3153,7 @@ static func find_incoming_links(target_node: Node, scene_root: Node) -> Array[Di
 
 
 ## Recursively collects incoming trigger and transmitter links pointing to [param target_node].
-static func _collect_incoming_links(
-	node: Node, target_node: Node, out: Array[Dictionary]
-) -> void:
+static func _collect_incoming_links(node: Node, target_node: Node, out: Array[Dictionary]) -> void:
 	if node is EventSequenceTrigger:
 		var trigger: EventSequenceTrigger = node as EventSequenceTrigger
 		for i: int in range(trigger.conditions.size()):
@@ -3044,13 +3166,16 @@ static func _collect_incoming_links(
 					if cond.cond_type == EventCondition.CondType.PROPERTY_COMPARE
 					else "Condition #%d: Node Inside" % (i + 1)
 				)
-				out.append(
-					{
-						"source": trigger,
-						"source_name": str(trigger.name),
-						"kind": "EventSequenceTrigger",
-						"detail": cond_desc,
-					}
+				(
+					out
+					. append(
+						{
+							"source": trigger,
+							"source_name": str(trigger.name),
+							"kind": "EventSequenceTrigger",
+							"detail": cond_desc,
+						}
+					)
 				)
 		for i: int in range(trigger.steps.size()):
 			var step: EventStep = trigger.steps[i]
@@ -3063,35 +3188,44 @@ static func _collect_incoming_links(
 					var member_str: String = (
 						": " + String(step.method_name) if not step.method_name.is_empty() else ""
 					)
-					out.append(
-						{
-							"source": trigger,
-							"source_name": str(trigger.name),
-							"kind": "EventSequenceTrigger",
-							"detail": "Step #%d (%s%s)" % [i + 1, step_label, member_str],
-						}
+					(
+						out
+						. append(
+							{
+								"source": trigger,
+								"source_name": str(trigger.name),
+								"kind": "EventSequenceTrigger",
+								"detail": "Step #%d (%s%s)" % [i + 1, step_label, member_str],
+							}
+						)
 					)
 			var clean_param: String = step.parameter.strip_edges()
 			if not clean_param.is_empty() and clean_param.contains("/"):
 				if trigger.get_node_or_null(NodePath(clean_param)) == target_node:
-					out.append(
-						{
-							"source": trigger,
-							"source_name": str(trigger.name),
-							"kind": "EventSequenceTrigger",
-							"detail": "Step #%d Param (%s)" % [i + 1, String(step.method_name)],
-						}
+					(
+						out
+						. append(
+							{
+								"source": trigger,
+								"source_name": str(trigger.name),
+								"kind": "EventSequenceTrigger",
+								"detail": "Step #%d Param (%s)" % [i + 1, String(step.method_name)],
+							}
+						)
 					)
 	elif node is OutputTransmitter3D:
 		var tx: OutputTransmitter3D = node as OutputTransmitter3D
 		if tx.targets.has(target_node):
-			out.append(
-				{
-					"source": tx,
-					"source_name": _format_transmitter_label(tx),
-					"kind": "OutputTransmitter3D",
-					"detail": "power_on / power_off",
-				}
+			(
+				out
+				. append(
+					{
+						"source": tx,
+						"source_name": _format_transmitter_label(tx),
+						"kind": "OutputTransmitter3D",
+						"detail": "power_on / power_off",
+					}
+				)
 			)
 
 	for child: Node in node.get_children():
@@ -3172,11 +3306,7 @@ func _refresh_incoming_links(scene_root_override: Node = null) -> void:
 	if is_instance_valid(_tabs):
 		_tabs.set_tab_title(
 			TAB_INPUTS,
-			(
-				"Inputs (%d)" % _incoming_links.size()
-				if not _incoming_links.is_empty()
-				else "Inputs"
-			)
+			"Inputs (%d)" % _incoming_links.size() if not _incoming_links.is_empty() else "Inputs"
 		)
 
 	var source_nodes: Array[Node3D] = []

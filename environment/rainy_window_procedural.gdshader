@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, unshaded;
+render_mode unshaded;
 
 // ==========================================
 // 1. GLASS CONTROLS (Fixes the Darkness)
@@ -21,7 +21,7 @@ uniform float trail_strength = 0.3;
 uniform float refraction = 0.05;
 uniform float blur : hint_range(0.0, 10.0) = 4.0; // DECUPLED: Now controls blur depth
 uniform float fade_distance : hint_range(0.0, 100.0) = 10.0; // BOOSTED
-uniform int layers = 1;
+uniform int layers : hint_range(1, 4) = 1;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 
@@ -48,7 +48,8 @@ vec3 RainDrops(vec2 uv, float drop_scale, float drop_speed, float drop_wiggle) {
     float dr = .05 * by;
     float doffs = .5 - dr;
     float x = (rn - .5) * doffs;
-    x += sin(w + cos(w * 4.) * pow(sin(x), 2.)) * (doffs - abs(x));
+    float sx = sin(x);
+    x += sin(w + cos(w * 4.) * (sx * sx)) * (doffs - abs(x));
     float y = cos(t + cos(t + cos(t) * .5)) * doffs;
 
     vec2 dpos = grid_uv - vec2(x, y);
@@ -58,8 +59,8 @@ vec3 RainDrops(vec2 uv, float drop_scale, float drop_speed, float drop_wiggle) {
     trail *= smoothstep(dr, .01, abs(dpos.x));
     trail *= smoothstep(-.5, y, grid_uv.y);
 
-    // AAA Fade Fix: We use a power function to make the fade more aggressive
-    float fade = 1. - clamp(pow(fwidth(uv.x) * fade_distance, 0.5), 0, 1);
+    // AAA Fade Fix: Use sqrt for distance fade
+    float fade = 1. - clamp(sqrt(max(0.0, fwidth(uv.x) * fade_distance)), 0.0, 1.0);
 
     float mask = (drop + trail) * fade;
     vec2 offset = mask * dpos * refraction;
@@ -71,8 +72,10 @@ void fragment() {
     vec2 droplets_offset = vec2(0);
     float blur_mask = 0.0;
 
-    for(float i = 1.; i <= float(layers); i++){
-        vec3 rain = RainDrops(UV, scale * i * .2, speed * i * .12, wiggle * i * .7);
+    int clamped_layers = clamp(layers, 1, 4);
+    for (int i = 1; i <= clamped_layers; i++) {
+        float layer_idx = float(i);
+        vec3 rain = RainDrops(UV, scale * layer_idx * .2, speed * layer_idx * .12, wiggle * layer_idx * .7);
         droplets_offset += rain.xy;
         blur_mask += rain.z;
     }

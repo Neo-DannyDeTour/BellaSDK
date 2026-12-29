@@ -775,6 +775,52 @@ max_value = 2.0
 step = 0.1
 size_flags_stretch_ratio = 1.25
 
+[node name="ControllerSensitivityLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=2001003001]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Controller Sensitivity"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="ControllerSensitivityLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=2001003002]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+
+[node name="ControllerSensitivitySlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=2001003003]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.25
+max_value = 3.0
+step = 0.05
+value = 1.0
+size_flags_stretch_ratio = 1.25
+
+[node name="StickDeadzoneLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=2001003004]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Stick Deadzone"
+custom_minimum_size = Vector2(140, 0)
+size_flags_stretch_ratio = 0.9
+autowrap_mode = 3
+
+[node name="StickDeadzoneLine" type="LineEdit" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=2001003005]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+
+[node name="StickDeadzoneSlider" type="HSlider" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=2001003006]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.05
+max_value = 0.5
+step = 0.01
+value = 0.15
+size_flags_stretch_ratio = 1.25
+
 [node name="AimAssistAmountLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Controls/ControlsSection" unique_id=1718145896]
 layout_mode = 2
 size_flags_horizontal = 3

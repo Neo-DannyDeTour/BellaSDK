@@ -3,13 +3,19 @@
 class_name TestSceneChangedAutoloadReset
 extends GutTest
 
-const BLOOD_MANAGER_SCRIPT: GDScript = preload("res://vfx/blood_manager.gd")
-const SHOCKWAVE_MANAGER_SCRIPT: GDScript = preload("res://vfx/ShockwaveManager3D.gd")
-const SMOKE_MANAGER_SCRIPT: GDScript = preload("res://environment/DynamicFog/smoke_manager.gd")
-const KEYCARD_SYSTEM_SCRIPT: GDScript = preload("res://core/KeycardSystem.gd")
-const AUDIO_POOL_SCRIPT: GDScript = preload("res://core/audio/audio_pool.gd")
-const AUDIO_MANAGER_SCRIPT: GDScript = preload("res://core/audio/audio_manager.gd")
-const GLOBAL_SCRIPT: GDScript = preload("res://core/global.gd")
+@warning_ignore("inferred_declaration")
+const BLOOD_MANAGER_SCRIPT := preload("res://vfx/blood_manager.gd")
+@warning_ignore("inferred_declaration")
+const SHOCKWAVE_MANAGER_SCRIPT := preload("res://vfx/ShockwaveManager3D.gd")
+@warning_ignore("inferred_declaration")
+const SMOKE_MANAGER_SCRIPT := preload("res://environment/DynamicFog/smoke_manager.gd")
+@warning_ignore("inferred_declaration")
+const KEYCARD_SYSTEM_SCRIPT := preload("res://core/KeycardSystem.gd")
+@warning_ignore("inferred_declaration")
+const AUDIO_POOL_SCRIPT := preload("res://core/audio/audio_pool.gd")
+@warning_ignore("inferred_declaration")
+const AUDIO_MANAGER_SCRIPT := preload("res://core/audio/audio_manager.gd")
+@warning_ignore("inferred_declaration") const GLOBAL_SCRIPT := preload("res://core/global.gd")
 
 
 ## Subclass isolating LoadingScreen transitions from threaded disk loads and GUT runner eviction.
@@ -155,7 +161,7 @@ func test_loading_screen_early_free_during_await_leaves_zero_orphans() -> void:
 
 ## Verifies BloodManager resets decals, tweens, particle pools, indices, and disconnects cleanly.
 func test_blood_manager_resets_on_scene_changed_and_disconnects() -> void:
-	var bm: Node3D = BLOOD_MANAGER_SCRIPT.new() as Node3D
+	var bm: BLOOD_MANAGER_SCRIPT = BLOOD_MANAGER_SCRIPT.new()
 	add_child(bm)
 
 	var decal_pool: Array = bm.get(&"_decal_pool")
@@ -204,7 +210,7 @@ func test_blood_manager_resets_on_scene_changed_and_disconnects() -> void:
 	assert_eq(hit_pool.size(), 32, "Hit pool must remain pre-allocated.")
 	assert_eq(death_pool.size(), 10, "Death pool must remain pre-allocated.")
 
-	var cb: Callable = Callable(bm, &"_on_scene_changed")
+	var cb: Callable = bm._on_scene_changed
 	assert_true(get_tree().scene_changed.is_connected(cb))
 	bm.free()
 	assert_false(
@@ -215,7 +221,7 @@ func test_blood_manager_resets_on_scene_changed_and_disconnects() -> void:
 
 ## Verifies ShockwaveManager stops all 6 pooled particles, resets _pool_index, and disconnects.
 func test_shockwave_manager_resets_on_scene_changed_and_disconnects() -> void:
-	var sw: Node3D = SHOCKWAVE_MANAGER_SCRIPT.new() as Node3D
+	var sw: SHOCKWAVE_MANAGER_SCRIPT = SHOCKWAVE_MANAGER_SCRIPT.new()
 	sw.set(&"shockwave_scene", _make_mock_particle_scene())
 	add_child(sw)
 
@@ -235,7 +241,7 @@ func test_shockwave_manager_resets_on_scene_changed_and_disconnects() -> void:
 	assert_eq(int(sw.get(&"_pool_index")), 0, "Pool index must reset to 0 on scene change.")
 	assert_eq(pool.size(), 6, "Shockwave pool must remain pre-allocated.")
 
-	var cb: Callable = Callable(sw, &"_on_scene_changed")
+	var cb: Callable = sw._on_scene_changed
 	assert_true(get_tree().scene_changed.is_connected(cb))
 	sw.free()
 	assert_false(
@@ -246,7 +252,7 @@ func test_shockwave_manager_resets_on_scene_changed_and_disconnects() -> void:
 
 ## Verifies SmokeManager clears zones and grenade clouds on scene_changed and disconnects.
 func test_smoke_manager_resets_on_scene_changed_and_disconnects() -> void:
-	var sm: Node = SMOKE_MANAGER_SCRIPT.new() as Node
+	var sm: SMOKE_MANAGER_SCRIPT = SMOKE_MANAGER_SCRIPT.new()
 	add_child(sm)
 
 	var zone: FogVolume = FogVolume.new()
@@ -268,7 +274,7 @@ func test_smoke_manager_resets_on_scene_changed_and_disconnects() -> void:
 	assert_true(clouds.is_empty(), "SmokeManager must clear grenade clouds on scene change.")
 	assert_true(cloud.is_queued_for_deletion(), "Grenade cloud must be queued for deletion.")
 
-	var cb: Callable = Callable(sm, &"clear_all")
+	var cb: Callable = sm.clear_all
 	assert_true(get_tree().scene_changed.is_connected(cb))
 	sm.free()
 	assert_false(
@@ -279,7 +285,7 @@ func test_smoke_manager_resets_on_scene_changed_and_disconnects() -> void:
 
 ## Verifies KeycardSystem clears inventory on scene_changed and disconnects in _exit_tree().
 func test_keycard_system_clears_inventory_on_scene_changed_and_disconnects() -> void:
-	var ks: Node = KEYCARD_SYSTEM_SCRIPT.new() as Node
+	var ks: KEYCARD_SYSTEM_SCRIPT = KEYCARD_SYSTEM_SCRIPT.new()
 	add_child(ks)
 
 	ks.call(&"add_card", &"alpha_card")
@@ -298,7 +304,7 @@ func test_keycard_system_clears_inventory_on_scene_changed_and_disconnects() -> 
 	ks.call(&"clear_inventory")
 	assert_false(bool(ks.call(&"has_card", &"gamma_card")), "clear_inventory() must clear cards.")
 
-	var cb: Callable = Callable(ks, &"_on_scene_changed")
+	var cb: Callable = ks._on_scene_changed
 	assert_true(get_tree().scene_changed.is_connected(cb))
 	ks.free()
 	assert_false(
@@ -309,8 +315,8 @@ func test_keycard_system_clears_inventory_on_scene_changed_and_disconnects() -> 
 
 ## Verifies AudioPool stops all 16 2D / 32 3D players and AudioManager clears active SFX counts.
 func test_audio_pool_and_audio_manager_reset_on_scene_changed_and_disconnect() -> void:
-	var pool_node: Node = AUDIO_POOL_SCRIPT.new() as Node
-	var mgr_node: Node = AUDIO_MANAGER_SCRIPT.new() as Node
+	var pool_node: AUDIO_POOL_SCRIPT = AUDIO_POOL_SCRIPT.new()
+	var mgr_node: AUDIO_MANAGER_SCRIPT = AUDIO_MANAGER_SCRIPT.new()
 	add_child(pool_node)
 	add_child(mgr_node)
 
@@ -357,8 +363,8 @@ func test_audio_pool_and_audio_manager_reset_on_scene_changed_and_disconnect() -
 		"AudioManager._active_player_callbacks must clear on scene change."
 	)
 
-	var pool_cb: Callable = Callable(pool_node, &"_on_scene_changed")
-	var mgr_cb: Callable = Callable(mgr_node, &"_on_scene_changed")
+	var pool_cb: Callable = pool_node._on_scene_changed
+	var mgr_cb: Callable = mgr_node._on_scene_changed
 	assert_true(get_tree().scene_changed.is_connected(pool_cb))
 	assert_true(get_tree().scene_changed.is_connected(mgr_cb))
 	pool_node.free()
@@ -375,7 +381,7 @@ func test_audio_pool_and_audio_manager_reset_on_scene_changed_and_disconnect() -
 
 ## Verifies Global clears transient cached_data on scene_changed and disconnects in _exit_tree().
 func test_global_clears_cached_data_on_scene_changed_and_disconnects() -> void:
-	var global_node: Node = GLOBAL_SCRIPT.new() as Node
+	var global_node: GLOBAL_SCRIPT = GLOBAL_SCRIPT.new()
 	add_child(global_node)
 
 	global_node.call(&"cache_value", &"level_temp_flag", true)
@@ -386,7 +392,7 @@ func test_global_clears_cached_data_on_scene_changed_and_disconnects() -> void:
 	var cached: Dictionary = global_node.get(&"cached_data")
 	assert_true(cached.is_empty(), "Global.cached_data must clear on scene change.")
 
-	var cb: Callable = Callable(global_node, &"_on_scene_changed")
+	var cb: Callable = global_node._on_scene_changed
 	assert_true(get_tree().scene_changed.is_connected(cb))
 	global_node.free()
 	assert_false(
@@ -430,7 +436,7 @@ func test_system_locator_prunes_stale_services_preserves_autoloads_and_disconnec
 		"Freed service reference must be pruned on scene_changed."
 	)
 
-	var cb: Callable = Callable(locator, &"_on_scene_changed")
+	var cb: Callable = locator._on_scene_changed
 	assert_true(get_tree().scene_changed.is_connected(cb))
 	locator.free()
 	assert_false(

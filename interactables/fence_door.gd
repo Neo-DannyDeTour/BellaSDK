@@ -38,9 +38,6 @@ enum SwingMode {
 ## Group identifier used for locating the player entity in the scene tree.
 const GROUP_PLAYER: StringName = &"player"
 
-## Method identifier for 3D spatial sound playback on [AudioPool].
-const METHOD_PLAY_SFX_3D: StringName = &"play_sfx_3d"
-
 ## Node name of the static outer frame mesh inside [code]fence_door.glb[/code].
 const NODE_GLB_FRAME: String = "FenceDoor_Frame"
 
@@ -425,12 +422,11 @@ func _pick_shake_stream() -> AudioStream:
 func _play_3d_sfx(stream: AudioStream) -> void:
 	if stream == null or not is_inside_tree():
 		return
-	var audio_pool: Node = get_node_or_null("/root/AudioPool")
-	if not is_instance_valid(audio_pool):
+	if not is_instance_valid(AudioPool):
 		return
 	var play_pos: Vector3 = (
 		_leaf_body.to_global(LEAF_CENTER_OFFSET)
 		if is_instance_valid(_leaf_body)
 		else global_position
 	)
-	audio_pool.call(METHOD_PLAY_SFX_3D, stream, play_pos)
+	AudioPool.play_sfx_3d(stream, play_pos)

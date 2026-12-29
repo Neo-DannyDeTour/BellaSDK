@@ -206,10 +206,8 @@ func _disconnect_signals() -> void:
 
 ## Resolves the active joypad device index from [InputHelper], defaulting to device 0.
 func _get_active_joypad_id() -> int:
-	if is_inside_tree():
-		var input_helper: Node = get_node_or_null("/root/InputHelper")
-		if is_instance_valid(input_helper) and input_helper.has_method(&"get_active_joypad_id"):
-			return maxi(int(input_helper.call(&"get_active_joypad_id")), 0)
+	if is_inside_tree() and is_instance_valid(InputHelper):
+		return maxi(InputHelper.get_active_joypad_id(), 0)
 	var connected: Array[int] = Input.get_connected_joypads()
 	if not connected.is_empty():
 		return connected[0]
@@ -218,10 +216,8 @@ func _get_active_joypad_id() -> int:
 
 ## Returns true if the player is actively using a gamepad or has a controller connected.
 func _is_gamepad_active() -> bool:
-	if is_inside_tree():
-		var input_helper: Node = get_node_or_null("/root/InputHelper")
-		if is_instance_valid(input_helper) and input_helper.has_method(&"is_gamepad_active"):
-			return bool(input_helper.call(&"is_gamepad_active"))
+	if is_inside_tree() and is_instance_valid(InputHelper):
+		return InputHelper.is_gamepad_active()
 	return not Input.get_connected_joypads().is_empty()
 
 

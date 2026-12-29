@@ -107,6 +107,51 @@ func test_loading_screen_recovery_overlay_focus_and_neighbors() -> void:
 	)
 
 
+## Verifies SceneTransition error overlay wires FOCUS_ALL, neighbors, and focuses RetryButton.
+func test_scene_transition_error_overlay_focus_and_neighbors() -> void:
+	var bad_path: String = "res://ui/does_not_exist_scene_focus_test.tscn"
+	SceneTransition.change_scene_to_file(bad_path, 0.05)
+	assert_push_error_count(1, "Missing scene path should emit expected push_error.")
+
+	var overlay: Control = SceneTransition.get(&"_error_overlay") as Control
+	var retry_btn: Button = SceneTransition.get(&"_error_retry_button") as Button
+	var menu_btn: Button = SceneTransition.get(&"_error_return_button") as Button
+
+	assert_not_null(overlay, "Error recovery overlay must be created on scene load failure.")
+	assert_true(overlay.visible, "Error recovery overlay must be visible on failure.")
+	assert_not_null(retry_btn, "RetryButton must be tracked on SceneTransition.")
+	assert_not_null(menu_btn, "ReturnToMenuButton must be tracked on SceneTransition.")
+	assert_eq(retry_btn.focus_mode, Control.FOCUS_ALL, "RetryButton must use FOCUS_ALL.")
+	assert_eq(menu_btn.focus_mode, Control.FOCUS_ALL, "ReturnToMenuButton must use FOCUS_ALL.")
+	assert_eq(
+		get_viewport().gui_get_focus_owner(),
+		retry_btn,
+		"RetryButton must receive focus immediately via UIFocusManager on error."
+	)
+	assert_eq(
+		retry_btn.get_node(retry_btn.focus_neighbor_right),
+		menu_btn,
+		"RetryButton right focus neighbor must link to ReturnToMenuButton."
+	)
+	assert_eq(
+		retry_btn.get_node(retry_btn.focus_neighbor_left),
+		menu_btn,
+		"RetryButton left focus neighbor must link to ReturnToMenuButton."
+	)
+	assert_eq(
+		menu_btn.get_node(menu_btn.focus_neighbor_left),
+		retry_btn,
+		"ReturnToMenuButton left focus neighbor must link to RetryButton."
+	)
+	assert_eq(
+		menu_btn.get_node(menu_btn.focus_neighbor_right),
+		retry_btn,
+		"ReturnToMenuButton right focus neighbor must link to RetryButton."
+	)
+
+	SceneTransition.dismiss_error_overlay()
+
+
 ## Verifies UIKeypad FOCUS_ALL, digits/Backspace/Enter, and DoorKeypad SubViewport forwarding.
 func test_ui_keypad_focus_digits_and_door_keypad_forwarding() -> void:
 	var door_keypad: DoorKeypad = DoorKeypad.new()
@@ -350,37 +395,47 @@ func test_note_reader_non_mouse_controls_and_instructions() -> void:
 	reader.close_note()
 
 
-## Verifies MagnifyingGlassUI uses zoom action and keyboard/gamepad scaling.
-func test_magnifying_glass_ui_zoom_action_and_scaling() -> void:
-	var mag_ui: MagnifyingGlassUI = MagnifyingGlassUI.new()
-	var rect: ColorRect = ColorRect.new()
-	rect.name = "ColorRect"
-	mag_ui.add_child(rect)
-	add_child_autofree(mag_ui)
+## Verifies NoteReader uses zoom action and keyboard +/- scaling for its 3D magnifying glass.
+func test_note_reader_zoom_action_and_keyboard_scaling() -> void:
+	var reader: NoteReader = NoteReader.new()
+	add_child_autofree(reader)
 
-	mag_ui._on_note_opened("note")
+	var dummy_note: Node3D = Node3D.new()
+	add_child_autofree(dummy_note)
+	var dummy_player: CharacterBody3D = CharacterBody3D.new()
+	add_child_autofree(dummy_player)
+
+	reader.open_note(dummy_note, "note", dummy_player)
 	var zoom_ev: InputEventAction = InputEventAction.new()
 	zoom_ev.action = &"zoom"
 	zoom_ev.pressed = true
-	mag_ui._unhandled_input(zoom_ev)
-	assert_true(mag_ui._is_active, "zoom action must activate MagnifyingGlassUI.")
+	reader._input(zoom_ev)
+	assert_true(reader._is_glass_active, "zoom action must activate NoteReader magnifying glass.")
+	assert_true(reader._zoomed_mesh_instance.visible, "Zoomed mesh must show when glass activates.")
 
-	var start_zoom: float = mag_ui._current_zoom
+	var start_zoom: float = reader._current_zoom
+	var start_radius: float = reader._current_radius
 	var key_plus: InputEventKey = InputEventKey.new()
 	key_plus.physical_keycode = KEY_EQUAL
 	key_plus.keycode = KEY_EQUAL
 	key_plus.pressed = true
-	mag_ui._unhandled_input(key_plus)
-	assert_gt(mag_ui._current_zoom, start_zoom, "KEY_EQUAL must scale MagnifyingGlassUI zoom in.")
+	reader._input(key_plus)
+	assert_gt(reader._current_zoom, start_zoom, "KEY_EQUAL must scale NoteReader zoom in.")
+	assert_gt(reader._current_radius, start_radius, "KEY_EQUAL must grow NoteReader aperture.")
 
 	var key_minus: InputEventKey = InputEventKey.new()
 	key_minus.physical_keycode = KEY_MINUS
 	key_minus.keycode = KEY_MINUS
 	key_minus.pressed = true
-	mag_ui._unhandled_input(key_minus)
+	reader._input(key_minus)
 	assert_almost_eq(
-		mag_ui._current_zoom, start_zoom, 0.001, "KEY_MINUS must scale MagnifyingGlassUI zoom out."
+		reader._current_zoom, start_zoom, 0.001, "KEY_MINUS must scale NoteReader zoom out."
 	)
+	assert_almost_eq(
+		reader._current_radius, start_radius, 0.001, "KEY_MINUS must shrink NoteReader aperture."
+	)
+
+	reader.close_note()
 
 
 ## Verifies CCTV accepts keyboard and gamepad zoom-in/zoom-out inputs alongside mouse wheel.
@@ -558,9 +613,10 @@ func test_cctv_ui_cancel_disconnects_and_blocks_pause() -> void:
 	Input.mouse_mode = saved_mouse_mode
 
 
-## Verifies non-echo ui_cancel exits PlayerDrone cleanly without opening pause.
-func test_player_drone_ui_cancel_exits_and_blocks_pause() -> void:
+## Verifies non-echo exit exits PlayerDrone cleanly without opening pause, while Gamepad B does not.
+func test_player_drone_exit_action_exits_and_gamepad_b_stays_possessed() -> void:
 	var saved_mouse_mode: Input.MouseMode = Input.mouse_mode
+	var saved_exit_events: Array[InputEvent] = InputMap.action_get_events(&"exit").duplicate()
 	var menu_controller: SystemMenuController = SystemMenuController.new()
 	menu_controller.menu_scene = null
 	add_child_autofree(menu_controller)
@@ -584,14 +640,29 @@ func test_player_drone_ui_cancel_exits_and_blocks_pause() -> void:
 	assert_true(drone.is_possessed, "Drone should be possessed.")
 	assert_true(drone.camera.current, "Drone camera should be active while possessed.")
 
+	# Gamepad B (crouch/descend) and ui_cancel must neither exit the drone nor pause.
+	var joy_b: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_b.button_index = JOY_BUTTON_B
+	joy_b.pressed = true
+	get_viewport().push_input(joy_b)
+	assert_true(drone.is_possessed, "Gamepad B descent press must not exit PlayerDrone.")
+	assert_false(menu_controller.is_paused, "Gamepad B in PlayerDrone must not open pause menu.")
+
+	var cancel_action_ev: InputEventAction = InputEventAction.new()
+	cancel_action_ev.action = &"ui_cancel"
+	cancel_action_ev.pressed = true
+	get_viewport().push_input(cancel_action_ev)
+	assert_true(drone.is_possessed, "ui_cancel action must not exit PlayerDrone.")
+	assert_false(menu_controller.is_paused, "ui_cancel in PlayerDrone must not open pause menu.")
+
 	var echo_esc: InputEventKey = InputEventKey.new()
 	echo_esc.physical_keycode = KEY_ESCAPE
 	echo_esc.keycode = KEY_ESCAPE
 	echo_esc.pressed = true
 	echo_esc.echo = true
 	get_viewport().push_input(echo_esc)
-	assert_true(drone.is_possessed, "Echo ui_cancel must not exit PlayerDrone.")
-	assert_false(menu_controller.is_paused, "Echo ui_cancel must not open pause menu.")
+	assert_true(drone.is_possessed, "Echo exit must not exit PlayerDrone.")
+	assert_false(menu_controller.is_paused, "Echo exit must not open pause menu.")
 
 	var esc_ev: InputEventKey = InputEventKey.new()
 	esc_ev.physical_keycode = KEY_ESCAPE
@@ -605,10 +676,123 @@ func test_player_drone_ui_cancel_exits_and_blocks_pause() -> void:
 	assert_false(get_tree().paused, "Scene tree must remain unpaused after exiting drone.")
 
 	drone.possess_drone()
-	var cancel_action_ev: InputEventAction = InputEventAction.new()
-	cancel_action_ev.action = &"ui_cancel"
-	cancel_action_ev.pressed = true
-	get_viewport().push_input(cancel_action_ev)
-	assert_false(drone.is_possessed, "ui_cancel action must exit PlayerDrone.")
-	assert_false(menu_controller.is_paused, "Exiting drone with ui_cancel action must not pause.")
+	var joy_start: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_start.button_index = JOY_BUTTON_START
+	joy_start.pressed = true
+	get_viewport().push_input(joy_start)
+	assert_false(drone.is_possessed, "Gamepad Start must exit PlayerDrone.")
+	assert_false(menu_controller.is_paused, "Exiting drone with Gamepad Start must not pause.")
+
+	# Custom remapped exit key exits the drone without pausing; unbound Escape does not.
+	InputMap.action_erase_events(&"exit")
+	var custom_key: InputEventKey = InputEventKey.new()
+	custom_key.physical_keycode = KEY_P
+	custom_key.keycode = KEY_P
+	InputMap.action_add_event(&"exit", custom_key)
+
+	drone.possess_drone()
+	get_viewport().push_input(esc_ev)
+	assert_true(drone.is_possessed, "Unbound Escape must not exit PlayerDrone after remap.")
+
+	var custom_press: InputEventKey = InputEventKey.new()
+	custom_press.physical_keycode = KEY_P
+	custom_press.keycode = KEY_P
+	custom_press.pressed = true
+	get_viewport().push_input(custom_press)
+	assert_false(drone.is_possessed, "Custom remapped exit key must exit PlayerDrone.")
+	assert_false(
+		menu_controller.is_paused, "Exiting drone with custom remapped exit must not pause."
+	)
+
+	InputMap.action_erase_events(&"exit")
+	for ev: InputEvent in saved_exit_events:
+		InputMap.action_add_event(&"exit", ev)
+	Input.mouse_mode = saved_mouse_mode
+
+
+## Verifies remapped exit closes modal overlays cleanly without opening pause underneath.
+func test_modal_overlays_consume_remapped_exit_without_pausing() -> void:
+	var saved_mouse_mode: Input.MouseMode = Input.mouse_mode
+	var saved_exit_events: Array[InputEvent] = InputMap.action_get_events(&"exit").duplicate()
+	InputMap.action_erase_events(&"exit")
+	var custom_key: InputEventKey = InputEventKey.new()
+	custom_key.physical_keycode = KEY_P
+	custom_key.keycode = KEY_P
+	InputMap.action_add_event(&"exit", custom_key)
+
+	var menu_controller: SystemMenuController = SystemMenuController.new()
+	menu_controller.menu_scene = null
+	add_child_autofree(menu_controller)
+
+	var custom_press: InputEventKey = InputEventKey.new()
+	custom_press.physical_keycode = KEY_P
+	custom_press.keycode = KEY_P
+	custom_press.pressed = true
+
+	# 1. NoteReader
+	var reader: NoteReader = NoteReader.new()
+	add_child_autofree(reader)
+	var dummy_note: Node3D = Node3D.new()
+	add_child_autofree(dummy_note)
+	var dummy_player: CharacterBody3D = CharacterBody3D.new()
+	add_child_autofree(dummy_player)
+	reader.open_note(dummy_note, "Remap note", dummy_player)
+	get_viewport().push_input(custom_press)
+	assert_false(reader._is_reading, "Remapped exit key must close NoteReader.")
+	assert_false(menu_controller.is_paused, "Closing NoteReader with remapped exit must not pause.")
+
+	# 2. CCTV
+	var cctv: CCTV = CCTV.new()
+	var screen_mesh: MeshInstance3D = MeshInstance3D.new()
+	screen_mesh.name = "ScreenMesh"
+	screen_mesh.mesh = QuadMesh.new()
+	var interact_comp: Node = Node.new()
+	interact_comp.name = "InteractComponent"
+	var vp: SubViewport = SubViewport.new()
+	vp.name = "CCTVViewport"
+	var cam: Camera3D = Camera3D.new()
+	cam.name = "CCTVCamera"
+	var canvas: CanvasLayer = CanvasLayer.new()
+	canvas.name = "CanvasLayer"
+	var margin: MarginContainer = MarginContainer.new()
+	margin.name = "MarginContainer"
+	var tut_label: Label = Label.new()
+	tut_label.name = "TutorialLabel"
+	margin.add_child(tut_label)
+	canvas.add_child(margin)
+	vp.add_child(cam)
+	vp.add_child(canvas)
+	cctv.add_child(screen_mesh)
+	cctv.add_child(interact_comp)
+	cctv.add_child(vp)
+	add_child_autofree(cctv)
+	cctv.is_controlling = true
+	get_viewport().push_input(custom_press)
+	assert_false(cctv.is_controlling, "Remapped exit key must disconnect CCTV.")
+	assert_false(menu_controller.is_paused, "Disconnecting CCTV with remapped exit must not pause.")
+
+	# 3. MachineLockUI
+	var lock_ui: MachineLockUI = MachineLockUI.new()
+	add_child_autofree(lock_ui)
+	watch_signals(lock_ui)
+	get_viewport().push_input(custom_press)
+	assert_signal_emitted(lock_ui, "aborted", "Remapped exit key must abort MachineLockUI.")
+	assert_false(
+		menu_controller.is_paused, "Aborting MachineLockUI with remapped exit must not pause."
+	)
+	lock_ui.set_process_input(false)
+
+	# 4. InGameConsole
+	var saved_console_visible: bool = InGameConsole.visible
+	InGameConsole.visible = true
+	get_viewport().push_input(custom_press)
+	assert_false(InGameConsole.visible, "Remapped exit key must close InGameConsole.")
+	assert_false(
+		menu_controller.is_paused, "Closing InGameConsole with remapped exit must not pause."
+	)
+	InGameConsole.visible = saved_console_visible
+
+	InputMap.action_erase_events(&"exit")
+	for ev: InputEvent in saved_exit_events:
+		InputMap.action_add_event(&"exit", ev)
 	Input.mouse_mode = saved_mouse_mode

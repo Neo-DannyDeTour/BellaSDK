@@ -376,10 +376,6 @@ func is_weapon_cycling_blocked() -> bool:
 		if is_instance_valid(reader) and reader.get(&"_is_reading") == true:
 			return true
 
-	for glass: Node in tree.get_nodes_in_group(&"magnifying_glass_ui"):
-		if is_instance_valid(glass) and glass.get(&"_is_active") == true:
-			return true
-
 	for cctv: Node in tree.get_nodes_in_group(&"cctv_controller"):
 		if is_instance_valid(cctv) and cctv.get(&"is_controlling") == true:
 			return true
@@ -581,6 +577,7 @@ func _load_fast_switch_setting() -> void:
 func _cache_scene_references() -> void:
 	var tree: SceneTree = get_tree()
 	if is_instance_valid(tree):
+		# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 		var console_node: Node = tree.root.get_node_or_null("InGameConsole")
 		if is_instance_valid(console_node) and console_node is CanvasLayer:
 			_cached_console = console_node as CanvasLayer

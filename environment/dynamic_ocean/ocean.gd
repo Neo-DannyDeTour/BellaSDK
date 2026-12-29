@@ -730,15 +730,6 @@ func _reserve_next_readback(delta: float) -> Vector2i:
 	return reserved
 
 
-## Manages asynchronous round-robin readbacks of displacement maps to the CPU.
-func _manage_cpu_displacement_textures_updates(delta: float) -> void:
-	var readback_request: Vector2i = _reserve_next_readback(delta)
-	if readback_request.x >= 0:
-		RenderingServer.call_on_render_thread(
-			_do_texture_readback.bind(readback_request.x, readback_request.y)
-		)
-
-
 ## Dispatches an asynchronous GPU texture download request for the cascade.
 func _do_texture_readback(idx: int, generation: int) -> void:
 	if not is_instance_valid(self) or is_queued_for_deletion():

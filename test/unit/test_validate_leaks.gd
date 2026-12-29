@@ -604,3 +604,94 @@ func test_retry_pass_cleans_up_allowlisted_root_children() -> void:
 		get_tree().root.get_node_or_null("RetryRootLeaker_2"),
 		"Attempt 1 root child must be cleaned up after validation.",
 	)
+
+
+## Verifies _collect_threaded_load_paths traverses nested threaded loaders and LoadingScreen nodes.
+func test_collect_threaded_load_paths_discovers_nested_loaders() -> void:
+	var root_holder: Node3D = Node3D.new()
+
+	var nested_script_path: String = FIXTURE_DIR.path_join("NestedThreadedLoader.gd")
+	_write_text_file(
+		nested_script_path,
+		(
+			"extends Node\n\n"
+			+ "var _in_flight_loads: Dictionary = {}\n"
+			+ "var _pending_drain_paths: Array[String] = []\n"
+		),
+	)
+	var nested_script: Script = ResourceLoader.load(nested_script_path) as Script
+	assert_not_null(nested_script, "Synthetic nested loader script should load.")
+	if nested_script == null:
+		root_holder.free()
+		return
+
+	var nested_loader: Node = Node.new()
+	nested_loader.set_script(nested_script)
+	var in_flight: Dictionary = nested_loader.get(&"_in_flight_loads") as Dictionary
+	in_flight[Vector2i(0, 0)] = "res://levels/fallback_blockout.tscn"
+	var pending: Array[String] = nested_loader.get(&"_pending_drain_paths") as Array[String]
+	pending.append("res://levels/sdk_starter.tscn")
+	root_holder.add_child(nested_loader)
+
+	var fake_loader: LoadingScreen = LoadingScreen.new()
+	fake_loader.level_scene_path = "res://ui/main_menu.tscn"
+	fake_loader._selected_frames_path = "res://ui/bella_wrench_frames.tres"
+	root_holder.add_child(fake_loader)
+
+	var collected: Array[String] = LeakValidator._collect_threaded_load_paths([root_holder])
+	root_holder.free()
+
+	assert_true(
+		collected.has("res://levels/fallback_blockout.tscn"),
+		"Must collect nested _in_flight_loads dictionary values recursively.",
+	)
+	assert_true(
+		collected.has("res://levels/sdk_starter.tscn"),
+		"Must collect nested _pending_drain_paths recursively.",
+	)
+	assert_true(
+		collected.has("res://ui/main_menu.tscn"),
+		"Must collect LoadingScreen.level_scene_path recursively.",
+	)
+	assert_true(
+		collected.has("res://ui/bella_wrench_frames.tres"),
+		"Must collect LoadingScreen._selected_frames_path recursively.",
+	)
+
+
+## Verifies validate_scene drains mounted scene threaded loads before taking the post snapshot.
+func test_validate_scene_drains_threaded_loads_before_snapshot() -> void:
+	var target_scene: String = _create_scene_fixture("ThreadedDrainTarget", "extends Node\n")
+	var script_src: String = (
+		"extends Node\n\n"
+		+ "var _in_flight_loads: Dictionary = {}\n\n"
+		+ "func _ready() -> void:\n"
+		+ (
+			'\tvar err: Error = ResourceLoader.load_threaded_request("%s", "PackedScene")\n'
+			% target_scene
+		)
+		+ "\tif err == OK:\n"
+		+ '\t\t_in_flight_loads[Vector2i.ZERO] = "%s"\n' % target_scene
+	)
+	var scene_path: String = _create_scene_fixture("ThreadedChunkDrainScene", script_src)
+	var config: Dictionary = LeakValidator.create_default_config()
+	config["use_allowlist"] = false
+	config["print_diagnostics"] = false
+	config["warmup_passes"] = 1
+	config["process_frames"] = 1
+	config["physics_frames"] = 1
+	config["settle_frames"] = 3
+
+	var result: Dictionary = await LeakValidator.validate_scene(get_tree(), scene_path, config, {})
+	assert_true(
+		bool(result["passed"]),
+		"Scene with in-flight threaded load should pass after pre-snapshot draining.",
+	)
+	var post_status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
+		target_scene
+	)
+	assert_ne(
+		post_status,
+		ResourceLoader.THREAD_LOAD_IN_PROGRESS,
+		"Threaded load must be drained before validate_scene returns.",
+	)

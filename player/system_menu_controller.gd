@@ -92,6 +92,9 @@ var _in_game_console: CanvasLayer = null
 ## Tracks whether sprint is actively held in noclip mode.
 var _is_noclip_sprinting: bool = false
 
+## Scene path currently being preloaded on a background worker thread.
+var _threaded_menu_load_path: String = ""
+
 
 ## Lifecycle initialization connecting debug events and fullbright resources.
 func _ready() -> void:
@@ -105,26 +108,52 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.console_toggled, _on_console_toggled)
 	Utilities.safe_connect(Events.noclip_ui_button_pressed, toggle_noclip)
 	Utilities.safe_connect(Events.fullbright_toggled, _on_fullbright_toggled)
+	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
+		Utilities.safe_connect(SaveManager.load_completed, _on_save_load_completed)
+
+	if not is_instance_valid(menu_scene):
+		_start_threaded_menu_preload()
 
 
-## Disconnects global [Events] listeners when leaving the scene tree.
+## Disconnects global [Events] and [SaveManager] listeners when leaving the scene tree.
 func _exit_tree() -> void:
-	if not is_instance_valid(Events):
+	if not _threaded_menu_load_path.is_empty():
+		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
+			_threaded_menu_load_path
+		)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var drained: Resource = ResourceLoader.load_threaded_get(_threaded_menu_load_path)
+			drained = null
+			_threaded_menu_load_path = ""
+	if is_instance_valid(Events):
+		if Events.debug_menu_toggled.is_connected(_on_debug_menu_toggled):
+			Events.debug_menu_toggled.disconnect(_on_debug_menu_toggled)
+		if Events.console_toggled.is_connected(_on_console_toggled):
+			Events.console_toggled.disconnect(_on_console_toggled)
+		if Events.noclip_ui_button_pressed.is_connected(toggle_noclip):
+			Events.noclip_ui_button_pressed.disconnect(toggle_noclip)
+		if Events.fullbright_toggled.is_connected(_on_fullbright_toggled):
+			Events.fullbright_toggled.disconnect(_on_fullbright_toggled)
+	if is_instance_valid(SaveManager) and SaveManager.has_signal(&"load_completed"):
+		if SaveManager.load_completed.is_connected(_on_save_load_completed):
+			SaveManager.load_completed.disconnect(_on_save_load_completed)
+
+
+## Starts a background worker-thread load of the default pause menu scene.
+func _start_threaded_menu_preload() -> void:
+	if not _threaded_menu_load_path.is_empty():
 		return
-	if Events.debug_menu_toggled.is_connected(_on_debug_menu_toggled):
-		Events.debug_menu_toggled.disconnect(_on_debug_menu_toggled)
-	if Events.console_toggled.is_connected(_on_console_toggled):
-		Events.console_toggled.disconnect(_on_console_toggled)
-	if Events.noclip_ui_button_pressed.is_connected(toggle_noclip):
-		Events.noclip_ui_button_pressed.disconnect(toggle_noclip)
-	if Events.fullbright_toggled.is_connected(_on_fullbright_toggled):
-		Events.fullbright_toggled.disconnect(_on_fullbright_toggled)
+	var err: Error = ResourceLoader.load_threaded_request(DEFAULT_MENU_SCENE_PATH, "PackedScene")
+	if err == OK:
+		_threaded_menu_load_path = DEFAULT_MENU_SCENE_PATH
 
 
 ## Locates and caches the developer console reference in the root tree.
 func _find_console_reference() -> void:
 	print("SystemMenuController: Locating in-game console instance.")
+	# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 	if has_node("/root/InGameConsole"):
+		# dynamic-autoload-lookup: ignore -- InGameConsole is a .tscn autoload (loader-thread safe)
 		_in_game_console = get_node_or_null("/root/InGameConsole") as CanvasLayer
 	else:
 		_in_game_console = get_node_or_null("/root/Console") as CanvasLayer
@@ -137,7 +166,20 @@ func _setup_menu() -> void:
 
 	print("SystemMenuController: Lazily setting up system menu scene.")
 	if not is_instance_valid(menu_scene):
-		menu_scene = ResourceLoader.load(DEFAULT_MENU_SCENE_PATH) as PackedScene
+		if not _threaded_menu_load_path.is_empty():
+			var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
+				_threaded_menu_load_path
+			)
+			if (
+				status == ResourceLoader.THREAD_LOAD_LOADED
+				or status == ResourceLoader.THREAD_LOAD_IN_PROGRESS
+			):
+				menu_scene = (
+					ResourceLoader.load_threaded_get(_threaded_menu_load_path) as PackedScene
+				)
+			_threaded_menu_load_path = ""
+		if not is_instance_valid(menu_scene):
+			menu_scene = ResourceLoader.load(DEFAULT_MENU_SCENE_PATH) as PackedScene
 		if not is_instance_valid(menu_scene):
 			push_error(
 				"SystemMenuController: Failed to load menu_scene from " + DEFAULT_MENU_SCENE_PATH
@@ -184,10 +226,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _is_console_active():
 		return
 
-	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+	if event.is_action_pressed(&"exit") and not event.is_echo():
 		if _is_player_dead():
 			return
-		print("SystemMenuController: ui_cancel intercepted. Toggling pause.")
+		print("SystemMenuController: exit intercepted. Toggling pause.")
 		toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
@@ -218,12 +260,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 	if is_debug_allowed and event.is_action_pressed(&"noclip", false):
+		if _is_player_dead():
+			return
 		print("SystemMenuController: Noclip hotkey intercepted.")
 		toggle_noclip()
 		get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed(&"quicksave", false):
+		if _is_player_dead():
+			return
 		print("SystemMenuController: Quicksave hotkey intercepted.")
 		_trigger_quicksave()
 		get_viewport().set_input_as_handled()
@@ -238,7 +284,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Triggers a dedicated quicksave and emits a brief HUD hint.
 func _trigger_quicksave() -> void:
-	if is_instance_valid(SaveManager) and SaveManager.has_method(&"quicksave"):
+	if _is_player_dead():
+		return
+	if is_instance_valid(SaveManager):
 		SaveManager.quicksave()
 	if is_instance_valid(Events):
 		Events.hint_requested.emit(tr("Quicksaved"), 2.0)
@@ -246,7 +294,7 @@ func _trigger_quicksave() -> void:
 
 ## Triggers a quickload if a quicksave exists, otherwise shows a HUD hint.
 func _trigger_quickload() -> void:
-	if is_instance_valid(SaveManager) and SaveManager.has_method(&"quickload"):
+	if is_instance_valid(SaveManager):
 		var started: bool = SaveManager.quickload()
 		if is_instance_valid(Events):
 			if started:
@@ -269,7 +317,8 @@ func _is_player_dead() -> bool:
 		return false
 	if player_body is Player:
 		return (player_body as Player).is_dead
-	return bool(player_body.get(&"is_dead"))
+	var raw_dead: Variant = player_body.get(&"is_dead")
+	return raw_dead is bool and (raw_dead as bool)
 
 
 ## Checks if sprint input action is currently held down.
@@ -296,6 +345,8 @@ func toggle_pause() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		if is_instance_valid(menu_instance):
+			if menu_instance.has_method(&"reset_confirm_dialogs"):
+				menu_instance.call(&"reset_confirm_dialogs")
 			if menu_instance.has_method("_return_to_main_buttons"):
 				menu_instance.call("_return_to_main_buttons")
 			menu_instance.hide()
@@ -311,6 +362,36 @@ func toggle_pause() -> void:
 			GraphicsManager.commit_gameplay_pipeline()
 
 	pause_toggled.emit(is_paused)
+
+
+## Handles [signal SaveManager.load_completed] by closing active pause UI and resuming gameplay.
+func _on_save_load_completed(_base_path: String, _same_level: bool) -> void:
+	force_resume_from_load()
+
+
+## Resets pause state, hides the system menu, restores gameplay pipeline, and emits pause_toggled.
+func force_resume_from_load() -> void:
+	is_paused = false
+	var tree: SceneTree = get_tree()
+	if is_instance_valid(tree):
+		tree.paused = false
+
+	if is_instance_valid(menu_instance):
+		if menu_instance.has_method("_return_to_main_buttons"):
+			menu_instance.call("_return_to_main_buttons")
+		menu_instance.hide()
+
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if is_instance_valid(camera):
+		camera.current = true
+	if is_instance_valid(GraphicsManager):
+		if is_instance_valid(tree) and is_instance_valid(tree.root):
+			tree.root.disable_3d = false
+		if is_instance_valid(tree) and is_instance_valid(tree.current_scene):
+			tree.current_scene.process_mode = Node.PROCESS_MODE_INHERIT
+		GraphicsManager.commit_gameplay_pipeline()
+
+	pause_toggled.emit(false)
 
 
 ## Tracks whether an external debug menu is opened.
@@ -355,7 +436,7 @@ func _on_fullbright_toggled(is_fullbright: bool) -> void:
 # --------------------------------------
 ## Toggles the noclip state, disabling player physics collisions and gravities.
 func toggle_noclip() -> void:
-	if not is_debug_allowed:
+	if not is_debug_allowed or _is_player_dead():
 		return
 
 	print("SystemMenuController: toggle_noclip() called.")

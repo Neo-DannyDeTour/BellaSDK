@@ -215,16 +215,20 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
                 "## Molotok brush.\nclass_name MolotokBrush\nextends Node3D\n",
                 encoding="utf-8",
             )
-            (root / "addons" / "molotok" / "molotok_tool.gd").write_text(
-                "## Base tool.\nclass_name MolotokTool\nextends RefCounted\n",
-                encoding="utf-8",
-            )
-            (root / "addons" / "molotok" / "sub_tool.gd").write_text(
-                '## Child tool.\nclass_name MolotokSubTool\nextends "molotok_tool.gd"\n',
+            (root / "addons" / "molotok" / "sub_brush.gd").write_text(
+                '## Child brush.\nclass_name MolotokSubBrush\nextends "brush.gd"\n',
                 encoding="utf-8",
             )
             (root / "addons" / "detour_event_sequencer" / "step.gd").write_text(
                 "## Sequence step.\nclass_name EventStep\nextends Resource\n",
+                encoding="utf-8",
+            )
+            (root / "addons" / "molotok" / "editor_tool.gd").write_text(
+                "## Base tool.\nclass_name MolotokEditorTool\nextends RefCounted\n",
+                encoding="utf-8",
+            )
+            (root / "addons" / "molotok" / "sub_tool.gd").write_text(
+                '## Child tool.\nclass_name MolotokSubTool\nextends "editor_tool.gd"\n',
                 encoding="utf-8",
             )
             (root / "addons" / "hammerforge" / "hf_editor_tool.gd").write_text(
@@ -250,9 +254,14 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
             self.assertNotIn("HFEditorTool", names)
             # Allowlisted first-party addons and autoloads must be included
             self.assertTrue(
-                {"Events", "MolotokBrush", "MolotokTool", "MolotokSubTool", "EventStep"}.issubset(
-                    names
-                )
+                {
+                    "Events",
+                    "MolotokBrush",
+                    "MolotokSubBrush",
+                    "EventStep",
+                    "MolotokEditorTool",
+                    "MolotokSubTool",
+                }.issubset(names)
             )
             self.assertIn("HealthModifier", symbol_table)
 
@@ -285,7 +294,9 @@ class TestFilteringAndLinkResolution(unittest.TestCase):
 
             # Quoted relative extends resolved to internal link
             sub_tool_md = (root / "docs_md" / "MolotokSubTool.md").read_text(encoding="utf-8")
-            self.assertIn("**Inherits:** [MolotokTool](MolotokTool.md)", sub_tool_md)
+            self.assertIn("**Inherits:** [MolotokEditorTool](MolotokEditorTool.md)", sub_tool_md)
+            sub_brush_md = (root / "docs_md" / "MolotokSubBrush.md").read_text(encoding="utf-8")
+            self.assertIn("**Inherits:** [MolotokBrush](MolotokBrush.md)", sub_brush_md)
 
             # Structured index.md & grouped mkdocs.yml
             index_md = (root / "docs_md" / "index.md").read_text(encoding="utf-8")

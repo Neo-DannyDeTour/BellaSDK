@@ -20,6 +20,9 @@ const DIORAMA_SHADOW_ATLAS_SIZE: int = 1024
 ## Fixed diorama volumetric fog depth slice count.
 const DIORAMA_FOG_DEPTH: int = 64
 
+## Metadata key storing cached diorama preview node arrays on the diorama [SubViewport].
+const DIORAMA_CACHE_META: StringName = &"diorama_node_cache"
+
 ## Cached radial Variable Rate Shading density texture shared across viewports.
 static var _cached_vrs_texture: ImageTexture = null
 
@@ -122,8 +125,20 @@ static func configure_diorama_sandbox(diorama_vp: SubViewport) -> void:
 	diorama_vp.use_occlusion_culling = false
 
 
+## Returns the cached diorama node dictionary attached to [param diorama_vp], or empty if uncached.
+static func get_diorama_node_cache(diorama_vp: SubViewport) -> Dictionary:
+	if not is_instance_valid(diorama_vp) or not diorama_vp.has_meta(DIORAMA_CACHE_META):
+		return {}
+	var raw_cache: Variant = diorama_vp.get_meta(DIORAMA_CACHE_META)
+	if raw_cache is Dictionary:
+		return raw_cache as Dictionary
+	return {}
+
+
 ## Synchronously updates the diorama environment, lights, and camera without buffer reallocations.
-static func apply_diorama_preview(diorama_vp: SubViewport, config: Dictionary) -> void:
+static func apply_diorama_preview(
+	diorama_vp: SubViewport, config: Dictionary, diorama_cache: Dictionary = {}
+) -> void:
 	if not is_instance_valid(diorama_vp):
 		return
 	print("VideoApplier: Updating diorama preview uniforms synchronously.")
@@ -158,19 +173,47 @@ static func apply_diorama_preview(diorama_vp: SubViewport, config: Dictionary) -
 	if is_instance_valid(dio_world) and is_instance_valid(dio_world.environment):
 		_populate_environment(dio_world.environment, config, true)
 
-	var env_nodes: Array[Node] = diorama_vp.find_children("*", "WorldEnvironment", true, false)
-	for node: Node in env_nodes:
-		var we: WorldEnvironment = node as WorldEnvironment
-		if is_instance_valid(we) and is_instance_valid(we.environment):
-			_populate_environment(we.environment, config, true)
+	var cache: Dictionary = (
+		diorama_cache if not diorama_cache.is_empty() else get_diorama_node_cache(diorama_vp)
+	)
+	if cache.has("world_environments"):
+		var cached_envs: Variant = cache["world_environments"]
+		if cached_envs is Array:
+			for node_var: Variant in cached_envs as Array:
+				var we: WorldEnvironment = node_var as WorldEnvironment
+				if is_instance_valid(we) and is_instance_valid(we.environment):
+					_populate_environment(we.environment, config, true)
+	else:
+		var env_nodes: Array[Node] = diorama_vp.find_children("*", "WorldEnvironment", true, false)
+		for node: Node in env_nodes:
+			var we: WorldEnvironment = node as WorldEnvironment
+			if is_instance_valid(we) and is_instance_valid(we.environment):
+				_populate_environment(we.environment, config, true)
 
-	_apply_lights_in_subtree(diorama_vp, config, true)
-	_apply_cameras_in_subtree(diorama_vp, config, true)
+	if cache.has("lights"):
+		var cached_lights: Variant = cache["lights"]
+		if cached_lights is Array:
+			for light_var: Variant in cached_lights as Array:
+				var light: Light3D = light_var as Light3D
+				if is_instance_valid(light):
+					apply_to_light(light, config, true)
+	else:
+		_apply_lights_in_subtree(diorama_vp, config, true)
+
+	if cache.has("cameras"):
+		var cached_cams: Variant = cache["cameras"]
+		if cached_cams is Array:
+			for cam_var: Variant in cached_cams as Array:
+				var cam: Camera3D = cam_var as Camera3D
+				if is_instance_valid(cam):
+					apply_to_camera(cam, config, true)
+	else:
+		_apply_cameras_in_subtree(diorama_vp, config, true)
 
 
 ## Atomically applies the full user graphics configuration to the gameplay viewport and world.
 static func apply_gameplay_pipeline(
-	tree: SceneTree, main_viewport: Viewport, config: Dictionary
+	tree: SceneTree, main_viewport: Viewport, config: Dictionary, gameplay_cache: Dictionary = {}
 ) -> void:
 	if not is_instance_valid(tree) or not is_instance_valid(main_viewport):
 		return
@@ -184,9 +227,9 @@ static func apply_gameplay_pipeline(
 	_apply_gameplay_viewport_properties(main_viewport, config)
 
 	var diorama_vp: SubViewport = resolve_diorama_viewport(tree)
-	_apply_gameplay_environments(tree, diorama_vp, config)
-	_apply_gameplay_lights(tree, diorama_vp, config)
-	_apply_gameplay_cameras(tree, diorama_vp, config)
+	_apply_gameplay_environments(tree, diorama_vp, config, gameplay_cache)
+	_apply_gameplay_lights(tree, diorama_vp, config, gameplay_cache)
+	_apply_gameplay_cameras(tree, diorama_vp, config, gameplay_cache)
 	_apply_gameplay_clouds(tree, config)
 
 
@@ -308,9 +351,8 @@ static func resolve_diorama_viewport(tree: SceneTree) -> SubViewport:
 static func set_diorama_active(tree: SceneTree, is_menu_active: bool) -> void:
 	if not is_instance_valid(tree):
 		return
-	var gm: Node = tree.root.get_node_or_null("GraphicsManager")
-	if is_instance_valid(gm) and gm.has_method(&"set_diorama_mode"):
-		gm.call(&"set_diorama_mode", is_menu_active)
+	if is_instance_valid(GraphicsManager):
+		GraphicsManager.set_diorama_mode(is_menu_active)
 		return
 
 	var diorama_vp: SubViewport = resolve_diorama_viewport(tree)
@@ -451,9 +493,9 @@ static func _apply_gameplay_viewport_properties(
 		main_viewport.vrs_texture = null
 
 
-## Applies environment parameters strictly to the canonical level [WorldEnvironment].
+## Applies environment parameters strictly to gameplay [WorldEnvironment] nodes.
 static func _apply_gameplay_environments(
-	tree: SceneTree, diorama_vp: SubViewport, config: Dictionary
+	tree: SceneTree, diorama_vp: SubViewport, config: Dictionary, gameplay_cache: Dictionary = {}
 ) -> void:
 	var updated_envs: Array[Environment] = []
 	var target_we: WorldEnvironment = (
@@ -466,7 +508,22 @@ static func _apply_gameplay_environments(
 			_populate_environment(target_we.environment, config, false)
 			updated_envs.append(target_we.environment)
 			active_level_env = target_we.environment
-	else:
+
+	if gameplay_cache.has("world_environments"):
+		var cached_envs: Variant = gameplay_cache["world_environments"]
+		if cached_envs is Array:
+			for node_var: Variant in cached_envs as Array:
+				var we: WorldEnvironment = node_var as WorldEnvironment
+				if not is_instance_valid(we) or we.is_in_group(&"ignore_global_video_settings"):
+					continue
+				if is_instance_valid(diorama_vp) and diorama_vp.is_ancestor_of(we):
+					continue
+				if is_instance_valid(we.environment) and we.environment not in updated_envs:
+					_populate_environment(we.environment, config, false)
+					updated_envs.append(we.environment)
+					if active_level_env == null:
+						active_level_env = we.environment
+	elif active_level_env == null:
 		var search_root: Node = (
 			tree.current_scene if is_instance_valid(tree.current_scene) else tree.root
 		)
@@ -512,8 +569,20 @@ static func _apply_gameplay_environments(
 
 ## Applies shadow parameters strictly to gameplay [Light3D] nodes.
 static func _apply_gameplay_lights(
-	tree: SceneTree, diorama_vp: SubViewport, config: Dictionary
+	tree: SceneTree, diorama_vp: SubViewport, config: Dictionary, gameplay_cache: Dictionary = {}
 ) -> void:
+	if gameplay_cache.has("lights"):
+		var cached_lights: Variant = gameplay_cache["lights"]
+		if cached_lights is Array:
+			for light_var: Variant in cached_lights as Array:
+				var light: Light3D = light_var as Light3D
+				if not is_instance_valid(light):
+					continue
+				if is_instance_valid(diorama_vp) and diorama_vp.is_ancestor_of(light):
+					continue
+				apply_to_light(light, config, false)
+		return
+
 	var lights: Array[Node] = tree.root.find_children("*", "Light3D", true, false)
 	for node: Node in lights:
 		var light: Light3D = node as Light3D
@@ -526,8 +595,22 @@ static func _apply_gameplay_lights(
 
 ## Applies DoF and motion blur parameters strictly to primary gameplay [Camera3D] nodes.
 static func _apply_gameplay_cameras(
-	tree: SceneTree, diorama_vp: SubViewport, config: Dictionary
+	tree: SceneTree, diorama_vp: SubViewport, config: Dictionary, gameplay_cache: Dictionary = {}
 ) -> void:
+	if gameplay_cache.has("cameras"):
+		var cached_cams: Variant = gameplay_cache["cameras"]
+		if cached_cams is Array:
+			for cam_var: Variant in cached_cams as Array:
+				var cam: Camera3D = cam_var as Camera3D
+				if not is_instance_valid(cam) or cam.is_in_group(&"ignore_global_video_settings"):
+					continue
+				if is_instance_valid(diorama_vp) and diorama_vp.is_ancestor_of(cam):
+					continue
+				if not is_player_camera(cam):
+					continue
+				apply_to_camera(cam, config, false)
+		return
+
 	var cameras: Array[Node] = tree.root.find_children("*", "Camera3D", true, false)
 	for node: Node in cameras:
 		var cam: Camera3D = node as Camera3D

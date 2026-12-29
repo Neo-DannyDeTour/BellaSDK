@@ -1,5 +1,5 @@
 name: "Setup Godot Environment"
-description: "Installs and caches Godot Engine, optional export templates, and optional GUT addon"
+description: "Installs and caches Godot Engine, optional export templates, optional GUT addon, and optional .godot/imported assets"
 inputs:
   godot-version:
     description: "Optional Godot Engine version override (e.g. 4.8-stable or 4.8-rc3). Defaults to .godot-version."
@@ -25,6 +25,14 @@ inputs:
     description: "Optional GUT addon git tag override (e.g. v9.7.1). Defaults to .gut-version."
     required: false
     default: ""
+  cache-imported-assets:
+    description: "Cache .godot/imported directory across runs (opt-in)"
+    required: false
+    default: "false"
+  import-cache-namespace:
+    description: "Cache namespace for .godot/imported ('clean' or 'stubbed')"
+    required: false
+    default: "clean"
 
 runs:
   using: "composite"
@@ -262,7 +270,7 @@ runs:
     - name: Cache GUT Addon
       if: ${{ inputs.install-gut == 'true' }}
       id: cache-gut
-      uses: actions/cache@v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: addons/gut
         key: ${{ runner.os }}-gut-${{ steps.resolve-gut-version.outputs.version }}
@@ -275,3 +283,29 @@ runs:
       run: |
         set -euo pipefail
         python3 tools/scripts/run_gut_tests.py --bootstrap-only --version "${GUT_VERSION}"
+
+    - name: Validate Import Cache Namespace
+      if: ${{ inputs.cache-imported-assets == 'true' }}
+      shell: bash
+      env:
+        INPUT_IMPORT_CACHE_NAMESPACE: ${{ inputs.import-cache-namespace }}
+      run: |
+        set -euo pipefail
+        case "${INPUT_IMPORT_CACHE_NAMESPACE}" in
+          clean|stubbed)
+            ;;
+          *)
+            echo "::error::Invalid import-cache-namespace '${INPUT_IMPORT_CACHE_NAMESPACE}'. Expected 'clean' or 'stubbed'."
+            exit 1
+            ;;
+        esac
+
+    - name: Cache Godot Imported Assets
+      if: ${{ inputs.cache-imported-assets == 'true' }}
+      id: cache-godot-imported
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .godot/imported
+        key: ${{ runner.os }}-${{ runner.arch }}-godot-imported-${{ steps.resolve-version.outputs.tag }}-${{ steps.resolve-version.outputs.binary-sha512-prefix }}-${{ inputs.import-cache-namespace }}-${{ hashFiles('project.godot', '**/*.import', 'tools/scripts/setup_assets.py') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-godot-imported-${{ steps.resolve-version.outputs.tag }}-${{ steps.resolve-version.outputs.binary-sha512-prefix }}-${{ inputs.import-cache-namespace }}-

@@ -66,6 +66,51 @@ func test_builtin_tool_materials_metadata_and_visuals() -> void:
 	)
 
 
+## Verifies default brush and pipe materials load prefab_grid_grey.tres with its grid texture.
+func test_default_brush_and_pipe_materials_load_grid_texture() -> void:
+	var brush_mat: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
+	assert_not_null(brush_mat, "MolotokBrush.DEFAULT_BRUSH_MATERIAL should not be null.")
+	assert_eq(
+		brush_mat.resource_path,
+		"res://prefabs/materials/prefab_grid_grey.tres",
+		"DEFAULT_BRUSH_MATERIAL should resolve to prefab_grid_grey.tres."
+	)
+	assert_ne(
+		brush_mat.resource_name,
+		"prefab_grid_grey_fallback",
+		"DEFAULT_BRUSH_MATERIAL should not fall back to prefab_grid_grey_fallback."
+	)
+	assert_true(
+		brush_mat is StandardMaterial3D, "DEFAULT_BRUSH_MATERIAL should be a StandardMaterial3D."
+	)
+	var std_brush_mat: StandardMaterial3D = brush_mat as StandardMaterial3D
+	assert_not_null(
+		std_brush_mat.albedo_texture, "DEFAULT_BRUSH_MATERIAL should have a loaded albedo_texture."
+	)
+
+	var pipe_mat: Material = MolotokPipe.DEFAULT_PIPE_MATERIAL
+	assert_not_null(pipe_mat, "MolotokPipe.DEFAULT_PIPE_MATERIAL should not be null.")
+	assert_eq(
+		pipe_mat,
+		brush_mat,
+		"DEFAULT_PIPE_MATERIAL should match MolotokBrush.DEFAULT_BRUSH_MATERIAL."
+	)
+	assert_eq(
+		pipe_mat.resource_path,
+		"res://prefabs/materials/prefab_grid_grey.tres",
+		"DEFAULT_PIPE_MATERIAL should resolve to prefab_grid_grey.tres."
+	)
+	assert_ne(
+		pipe_mat.resource_name,
+		"prefab_grid_grey_fallback",
+		"DEFAULT_PIPE_MATERIAL should not fall back to prefab_grid_grey_fallback."
+	)
+	var std_pipe_mat: StandardMaterial3D = pipe_mat as StandardMaterial3D
+	assert_not_null(
+		std_pipe_mat.albedo_texture, "DEFAULT_PIPE_MATERIAL should have a loaded albedo_texture."
+	)
+
+
 ## Verifies nodraw hides faces at runtime, keeps solid collision, and stays pickable via tri mesh.
 func test_nodraw_hides_runtime_mesh_keeps_collision_and_picking() -> void:
 	var brush: MolotokBrush = _make_box(Vector3(2.0, 2.0, 2.0))

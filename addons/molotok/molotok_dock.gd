@@ -12,7 +12,13 @@ signal grid_step_changed(step: float)
 ## Emitted when the user toggles Godot translate snap synchronization.
 signal sync_snap_toggled(enabled: bool)
 
-## Emitted when the user toggles surface-normal alignment during prefab placement.
+## Emitted when the user clicks Reset Plane in the dock toolbar.
+signal reset_work_plane_requested
+
+## Emitted when the user clicks Cancel in the contextual Pick Work Plane bar.
+signal cancel_work_plane_pick_requested
+
+## Emitted when the user toggles surface-normal alignment for floor drops.
 signal align_normal_toggled(enabled: bool)
 
 ## Emitted when the user clicks Drop to Floor in the dock toolbar.
@@ -87,6 +93,21 @@ signal tool_material_preset_requested(material: Material)
 ## Emitted when the user clicks Align UV in the contextual Face options bar.
 signal align_uv_requested
 
+## Emitted when the user edits UV Scale, UV Offset, or UV Rotation (degrees) in the Face bar.
+signal face_uv_changed(uv_scale: Vector2, uv_offset: Vector2, uv_rotation_deg: float)
+
+## Emitted when the user clicks a grid-stepped UV shift nudge button (-U, +U, -V, +V).
+signal uv_shift_requested(direction: Vector2)
+
+## Emitted when the user clicks a UV rotation step button (e.g., +90 degrees).
+signal uv_rotate_step_requested(delta_deg: float)
+
+## Emitted when the user clicks Fit UV in the contextual Face options bar.
+signal fit_uv_requested
+
+## Emitted when the user clicks Peel U or Peel V in the contextual Face options bar.
+signal peel_uv_requested(along_u: bool)
+
 ## Emitted when the user clicks Save Prefab in the dock toolbar.
 signal save_prefab_requested
 
@@ -101,6 +122,12 @@ signal save_prefab_overwrite_canceled
 
 ## Emitted when the user clicks Shortcuts to open the rebind dialog.
 signal shortcuts_dialog_requested
+
+## Emitted when the user clicks Play from Camera in the dock toolbar.
+signal play_from_camera_requested
+
+## Emitted when the user chooses Replace Selected from a scene asset's context menu.
+signal replace_selected_requested(scene_path: String)
 
 ## Minimum thumbnail pixel size for the dock slider.
 const THUMB_MIN_PX: int = 64
@@ -123,15 +150,42 @@ const VISIBLE_OVERSCAN_ROWS: int = 2
 ## Estimated vertical chrome (text label + margins) added to icon height when estimating row height.
 const CELL_LABEL_HEIGHT_PAD: int = 28
 
+## Dimmed foreground text color applied to unavailable or stubbed items when shown.
+const UNAVAILABLE_TEXT_COLOR: Color = Color(0.62, 0.62, 0.66, 0.72)
+
+## Dimmed icon modulation applied to unavailable or stubbed items when shown.
+const UNAVAILABLE_ICON_MODULATE: Color = Color(0.62, 0.62, 0.66, 0.62)
+
+## File extensions supported by the asset-list Replace Selected context menu action.
+const REPLACEABLE_SCENE_EXTENSIONS: PackedStringArray = [
+	"tscn",
+	"scn",
+	"glb",
+	"gltf",
+	"fbx",
+]
+
+## Context menu item ID for replacing selected 3D nodes with the clicked catalog scene asset.
+const _CONTEXT_MENU_REPLACE_SELECTED_ID: int = 0
+
+## Subtle tint for the Work Plane badge when aligned to the default World Grid.
+const WORK_PLANE_WORLD_MODULATE: Color = Color(0.72, 0.72, 0.72, 1.0)
+
+## Highlight tint for the Work Plane badge when aligned to a shifted/angled face.
+const WORK_PLANE_SHIFTED_MODULATE: Color = Color(0.45, 0.85, 1.0, 1.0)
+
 var _toolbar: HFlowContainer = null
 var _root_option: OptionButton = null
 var _type_option: OptionButton = null
 var _category_option: OptionButton = null
 var _search_edit: LineEdit = null
+var _show_unavailable_check: CheckBox = null
 var _grid_dec_btn: Button = null
 var _grid_option: OptionButton = null
 var _grid_inc_btn: Button = null
 var _sync_snap_check: CheckBox = null
+var _work_plane_badge: Label = null
+var _reset_work_plane_btn: Button = null
 var _active_material_picker: EditorResourcePicker = null
 var _texture_lock_check: CheckBox = null
 var _show_tool_faces_check: CheckBox = null
@@ -142,8 +196,12 @@ var _four_view_check: CheckBox = null
 var _reset_ortho_btn: Button = null
 var _ortho_mode_option: OptionButton = null
 var _save_prefab_btn: Button = null
+var _play_from_camera_btn: Button = null
 var _shortcuts_btn: Button = null
 var _refresh_btn: Button = null
+var _more_btn: Button = null
+var _more_popup: PopupPanel = null
+var _thumb_size_label: Label = null
 var _status_label: Label = null
 
 var _tool_options_bar: PanelContainer = null
@@ -162,30 +220,50 @@ var _subdivide_edge_btn: Button = null
 var _dissolve_edge_btn: Button = null
 var _loop_cut_btn: Button = null
 var _bridge_edges_btn: Button = null
-var _face_opts_box: HBoxContainer = null
+var _face_opts_box: HFlowContainer = null
 var _delete_face_btn: Button = null
 var _apply_material_btn: Button = null
 var _nodraw_preset_btn: Button = null
 var _shadow_blocker_preset_btn: Button = null
 var _player_clip_preset_btn: Button = null
 var _align_uv_btn: Button = null
+var _uv_scale_x_spin: SpinBox = null
+var _uv_scale_y_spin: SpinBox = null
+var _uv_offset_x_spin: SpinBox = null
+var _uv_offset_y_spin: SpinBox = null
+var _uv_shift_left_btn: Button = null
+var _uv_shift_right_btn: Button = null
+var _uv_shift_down_btn: Button = null
+var _uv_shift_up_btn: Button = null
+var _uv_rot_spin: SpinBox = null
+var _uv_rot_90_btn: Button = null
+var _fit_uv_btn: Button = null
+var _peel_uv_u_btn: Button = null
+var _peel_uv_v_btn: Button = null
 var _detach_faces_btn: Button = null
 var _flip_normals_btn: Button = null
 var _quick_thicken_btn: Button = null
 var _delete_backfaces_check: CheckBox = null
 var _merge_opts_box: HBoxContainer = null
 var _merge_brushes_btn: Button = null
+var _work_plane_opts_box: HBoxContainer = null
+var _work_plane_hint_lbl: Label = null
+var _cancel_work_plane_btn: Button = null
 
 var _save_dialog: ConfirmationDialog = null
 var _save_name_edit: LineEdit = null
+var _save_replace_check: CheckBox = null
 var _overwrite_dialog: ConfirmationDialog = null
 var _pending_overwrite_name: String = ""
 var _asset_list: MolotokAssetList = null
+var _asset_context_menu: PopupMenu = null
+var _context_menu_asset_path: String = ""
 
 var _current_entries: Array[Dictionary] = []
 var _preview_cache: Dictionary[String, Texture2D] = {}
 var _thumb_renderer: MolotokThumbnailRenderer = null
 var _current_grid_step: float = MolotokGridMath.DEFAULT_GRID_STEP
+var _active_work_plane: Transform3D = Transform3D.IDENTITY
 var _four_view_checked: bool = false
 var _active_brush_mode: int = 0
 var _catalog_loaded: bool = false
@@ -195,7 +273,9 @@ var _queued_paths: Dictionary[String, bool] = {}
 var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
 var _texture_lock_checked: bool = false
 var _show_tool_faces_checked: bool = true
+var _show_unavailable_checked: bool = false
 var _updating_material_ui: bool = false
+var _updating_uv_ui: bool = false
 
 
 ## Builds toolbar controls, contextual tool bar, asset list, and defers catalog scan if hidden.
@@ -210,6 +290,7 @@ func _ready() -> void:
 	_build_contextual_tool_bar()
 	_build_asset_list()
 	set_grid_step_ui(_current_grid_step)
+	set_work_plane_ui(_active_work_plane)
 	set_four_view_checked(_four_view_checked)
 	set_active_material_ui(_active_material)
 	set_texture_lock_ui(_texture_lock_checked)
@@ -230,6 +311,12 @@ func _exit_tree() -> void:
 	if is_instance_valid(_save_dialog):
 		_save_dialog.queue_free()
 		_save_dialog = null
+	if is_instance_valid(_overwrite_dialog):
+		_overwrite_dialog.queue_free()
+		_overwrite_dialog = null
+	if is_instance_valid(_more_popup):
+		_more_popup.queue_free()
+		_more_popup = null
 
 
 ## Syncs the grid step dropdown UI to [param step] without emitting change signals.
@@ -246,6 +333,26 @@ func set_grid_step_ui(step: float) -> void:
 			best_dist = dist
 			best_idx = idx
 	_grid_option.select(best_idx)
+
+
+## Syncs the persistent Work Plane badge and Reset Plane button to [param work_plane].
+func set_work_plane_ui(work_plane: Transform3D) -> void:
+	_active_work_plane = work_plane
+	var is_world: bool = MolotokGridMath.is_identity_work_plane(work_plane)
+	if is_instance_valid(_work_plane_badge):
+		if is_world:
+			_work_plane_badge.text = "Plane: World"
+			_work_plane_badge.modulate = WORK_PLANE_WORLD_MODULATE
+			_work_plane_badge.tooltip_text = "Active Work Plane: World Grid"
+		else:
+			var n: Vector3 = work_plane.basis.y.normalized()
+			_work_plane_badge.text = "Plane: Shifted"
+			_work_plane_badge.modulate = WORK_PLANE_SHIFTED_MODULATE
+			_work_plane_badge.tooltip_text = (
+				"Active Work Plane: Shifted (normal %.2f, %.2f, %.2f)" % [n.x, n.y, n.z]
+			)
+	if is_instance_valid(_reset_work_plane_btn):
+		_reset_work_plane_btn.disabled = is_world
 
 
 ## Syncs the 4-viewport checkbox state to [param checked] without emitting toggled.
@@ -265,6 +372,7 @@ func set_brush_mode_ui(mode: int) -> void:
 	var show_edge: bool = mode == int(MolotokBrushTool.ToolMode.EDGE)
 	var show_face: bool = mode == int(MolotokBrushTool.ToolMode.FACE_PUSH_PULL)
 	var show_merge: bool = show_select or show_vertex or show_edge or show_face
+	var show_pick_plane: bool = mode == int(MolotokBrushTool.ToolMode.PICK_WORK_PLANE)
 
 	if is_instance_valid(_clip_opts_box):
 		_clip_opts_box.visible = show_clip
@@ -278,9 +386,17 @@ func set_brush_mode_ui(mode: int) -> void:
 		_face_opts_box.visible = show_face
 	if is_instance_valid(_merge_opts_box):
 		_merge_opts_box.visible = show_merge
+	if is_instance_valid(_work_plane_opts_box):
+		_work_plane_opts_box.visible = show_pick_plane
 	if is_instance_valid(_tool_options_bar):
 		_tool_options_bar.visible = (
-			show_clip or show_arc or show_vertex or show_edge or show_face or show_merge
+			show_clip
+			or show_arc
+			or show_vertex
+			or show_edge
+			or show_face
+			or show_merge
+			or show_pick_plane
 		)
 
 
@@ -290,6 +406,22 @@ func set_arch_values_ui(arch_height: float, arch_steps: int) -> void:
 		_arch_height_spin.set_value_no_signal(clampf(arch_height, 0.0, 4.0))
 	if is_instance_valid(_arch_steps_spin):
 		_arch_steps_spin.set_value_no_signal(float(clampi(arch_steps, 2, 32)))
+
+
+## Syncs the Face options bar UV inputs without triggering change signals or mesh rebuilds.
+func set_face_uv_ui(uv_scale: Vector2, uv_offset: Vector2, uv_rotation_deg: float) -> void:
+	_updating_uv_ui = true
+	if is_instance_valid(_uv_scale_x_spin):
+		_uv_scale_x_spin.set_value_no_signal(uv_scale.x)
+	if is_instance_valid(_uv_scale_y_spin):
+		_uv_scale_y_spin.set_value_no_signal(uv_scale.y)
+	if is_instance_valid(_uv_offset_x_spin):
+		_uv_offset_x_spin.set_value_no_signal(uv_offset.x)
+	if is_instance_valid(_uv_offset_y_spin):
+		_uv_offset_y_spin.set_value_no_signal(uv_offset.y)
+	if is_instance_valid(_uv_rot_spin):
+		_uv_rot_spin.set_value_no_signal(uv_rotation_deg)
+	_updating_uv_ui = false
 
 
 ## Updates toolbar button tooltips using live shortcut labels from [param shortcuts].
@@ -360,11 +492,42 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 		)
 	if is_instance_valid(_save_prefab_btn):
 		_save_prefab_btn.tooltip_text = (
-			"Save Selected Brush as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
+			"Save Selection as Prefab (%s)" % shortcuts.format_shortcut(&"save_prefab")
+		)
+	if is_instance_valid(_four_view_check):
+		_four_view_check.tooltip_text = (
+			"Toggle Hammer 4-Viewport Layout (%s)" % shortcuts.format_shortcut(&"viewport_maximize")
+		)
+	if is_instance_valid(_reset_ortho_btn):
+		_reset_ortho_btn.tooltip_text = (
+			"Re-snap Top/Front/Right Orthogonal views & lock roll (%s / %s / %s / %s)"
+			% [
+				shortcuts.format_shortcut(&"view_top"),
+				shortcuts.format_shortcut(&"view_front"),
+				shortcuts.format_shortcut(&"view_right"),
+				shortcuts.format_shortcut(&"view_perspective"),
+			]
+		)
+	if is_instance_valid(_ortho_mode_option):
+		_ortho_mode_option.tooltip_text = (
+			"Viewport Shading Mode (Wireframe: %s | Game View: %s)"
+			% [
+				shortcuts.format_shortcut(&"toggle_wireframe_overlay"),
+				shortcuts.format_shortcut(&"toggle_game_view"),
+			]
 		)
 	if is_instance_valid(_drop_to_floor_btn):
 		_drop_to_floor_btn.tooltip_text = (
 			"Drop selected nodes to floor below (%s)" % shortcuts.format_shortcut(&"drop_to_floor")
+		)
+	if is_instance_valid(_play_from_camera_btn):
+		_play_from_camera_btn.tooltip_text = (
+			"Playtest current scene from 3D camera (%s)"
+			% shortcuts.format_shortcut(&"play_from_camera")
+		)
+	if is_instance_valid(_reset_work_plane_btn):
+		_reset_work_plane_btn.tooltip_text = (
+			"Reset Work Plane to World Grid (%s)" % shortcuts.format_shortcut(&"reset_work_plane")
 		)
 
 
@@ -397,6 +560,47 @@ func is_show_tool_faces_enabled() -> bool:
 	if is_instance_valid(_show_tool_faces_check):
 		return _show_tool_faces_check.button_pressed
 	return _show_tool_faces_checked
+
+
+## Syncs the Show Unavailable checkbox state to [param enabled] without emitting toggled.
+func set_show_unavailable_ui(enabled: bool) -> void:
+	_show_unavailable_checked = enabled
+	if is_instance_valid(_show_unavailable_check):
+		_show_unavailable_check.set_pressed_no_signal(enabled)
+
+
+## Returns true when the Show Unavailable toolbar checkbox is enabled.
+func is_show_unavailable_enabled() -> bool:
+	if is_instance_valid(_show_unavailable_check):
+		return _show_unavailable_check.button_pressed
+	return _show_unavailable_checked
+
+
+## Maps an unavailable [param availability] classification to a concise display badge prefix.
+static func get_unavailable_badge(availability: String) -> String:
+	if availability == MolotokCatalog.AVAILABILITY_STUBBED:
+		return "[Stub]"
+	if availability == MolotokCatalog.AVAILABILITY_LFS_POINTER:
+		return "[LFS]"
+	if availability == MolotokCatalog.AVAILABILITY_MISSING_DEPENDENCY:
+		return "[Missing]"
+	return "[Unavailable]"
+
+
+## Formats an actionable tooltip explaining why [param entry] is unavailable and how to install.
+static func format_unavailable_tooltip(entry: Dictionary) -> String:
+	var entry_name: String = MolotokGeometryUtils.get_str(entry, "name")
+	var root_lbl: String = MolotokGeometryUtils.get_str(entry, "root_label")
+	var cat: String = MolotokGeometryUtils.get_str(entry, "category")
+	var path: String = MolotokGeometryUtils.get_str(entry, "path")
+	var availability: String = MolotokGeometryUtils.get_str(entry, "availability")
+	var reason_text: String = MolotokGeometryUtils.get_str(entry, "availability_reason")
+	if reason_text.is_empty():
+		reason_text = "Asset is unavailable (%s)" % availability
+	var setup_hint: String = (
+		"Unavailable — install full assets with %s" % MolotokCatalog.SETUP_ASSETS_COMMAND
+	)
+	return "%s (%s - %s)\n%s\n%s\n%s" % [entry_name, root_lbl, cat, reason_text, setup_hint, path]
 
 
 ## Returns the currently selected active material in the dock.
@@ -493,12 +697,25 @@ func get_visible_item_window() -> Vector2i:
 	)
 
 
+## Returns true if [param asset_path] has a scene extension supported by Replace Selected.
+static func is_replaceable_scene_asset(asset_path: String) -> bool:
+	var ext: String = asset_path.strip_edges().get_extension().to_lower()
+	return not ext.is_empty() and REPLACEABLE_SCENE_EXTENSIONS.has(ext)
+
+
+## Returns true when the Save Prefab dialog's Replace Selection with Linked Prefab box is checked.
+func is_save_replace_selection_enabled() -> bool:
+	if is_instance_valid(_save_replace_check):
+		return _save_replace_check.button_pressed and not _save_replace_check.disabled
+	return false
+
+
 ## Opens a ConfirmationDialog prompting for a prefab name defaulting to [param default_name].
-func open_save_prefab_dialog(default_name: String) -> void:
+func open_save_prefab_dialog(default_name: String, allow_replace_selection: bool = true) -> void:
 	if not is_instance_valid(_save_dialog):
 		_save_dialog = ConfirmationDialog.new()
-		_save_dialog.title = "Save Brush as Prefab"
-		_save_dialog.min_size = Vector2i(360, 120)
+		_save_dialog.title = "Save Selection as Prefab"
+		_save_dialog.min_size = Vector2i(380, 150)
 		var vbox: VBoxContainer = VBoxContainer.new()
 		var prompt_lbl: Label = Label.new()
 		prompt_lbl.text = "Prefab name (saved under res://prefabs/custom/):"
@@ -507,10 +724,18 @@ func open_save_prefab_dialog(default_name: String) -> void:
 		_save_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_save_name_edit.text_submitted.connect(_on_save_dialog_text_submitted)
 		vbox.add_child(_save_name_edit)
+		_save_replace_check = CheckBox.new()
+		_save_replace_check.text = "Replace Selection with Linked Prefab"
+		_save_replace_check.button_pressed = false
+		_save_replace_check.tooltip_text = "Replace selection with one linked prefab instance"
+		vbox.add_child(_save_replace_check)
 		_save_dialog.add_child(vbox)
 		_save_dialog.confirmed.connect(_on_save_dialog_confirmed)
 		add_child(_save_dialog)
 
+	if is_instance_valid(_save_replace_check):
+		_save_replace_check.button_pressed = false
+		_save_replace_check.disabled = not allow_replace_selection
 	if is_instance_valid(_save_name_edit):
 		_save_name_edit.text = default_name
 		_save_name_edit.select_all()
@@ -538,17 +763,18 @@ func open_overwrite_prefab_dialog(prefab_name: String, target_path: String) -> v
 	_overwrite_dialog.popup_centered()
 
 
-## Constructs the streamlined top toolbar with prefab filters, grid, 4-view, and shading controls.
+## Constructs the grouped top toolbar with VSeparator dividers and a compact More overflow menu.
 func _build_toolbar() -> void:
 	_toolbar = HFlowContainer.new()
 	_toolbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_toolbar)
 
+	var catalog_group: HBoxContainer = _create_toolbar_group()
 	_root_option = OptionButton.new()
 	_root_option.tooltip_text = "Asset Root Folder"
 	_rebuild_root_options(MolotokCatalog.ROOT_ALL)
 	_root_option.item_selected.connect(_on_root_selected)
-	_toolbar.add_child(_root_option)
+	catalog_group.add_child(_root_option)
 
 	_type_option = OptionButton.new()
 	_type_option.tooltip_text = "Filter by Asset Type"
@@ -557,26 +783,38 @@ func _build_toolbar() -> void:
 		_type_option.add_item(type_label, idx)
 	_type_option.select(0)
 	_type_option.item_selected.connect(_on_type_selected)
-	_toolbar.add_child(_type_option)
+	catalog_group.add_child(_type_option)
 
 	_category_option = OptionButton.new()
 	_category_option.tooltip_text = "Filter by Category"
 	_category_option.add_item("All Categories", 0)
 	_category_option.item_selected.connect(_on_category_selected)
-	_toolbar.add_child(_category_option)
+	catalog_group.add_child(_category_option)
 
 	_search_edit = LineEdit.new()
 	_search_edit.placeholder_text = "Filter assets (drag to 3D)..."
 	_search_edit.clear_button_enabled = true
 	_search_edit.custom_minimum_size = Vector2(150.0, 0.0)
 	_search_edit.text_changed.connect(_on_search_changed)
-	_toolbar.add_child(_search_edit)
+	catalog_group.add_child(_search_edit)
 
+	_show_unavailable_check = CheckBox.new()
+	_show_unavailable_check.text = "Show Unavailable"
+	_show_unavailable_check.button_pressed = _show_unavailable_checked
+	_show_unavailable_check.tooltip_text = (
+		"Show assets with missing dependencies, " + "unpulled Git LFS pointers, or active stubs"
+	)
+	_show_unavailable_check.toggled.connect(_on_show_unavailable_toggled)
+	catalog_group.add_child(_show_unavailable_check)
+
+	_add_toolbar_separator()
+
+	var grid_group: HBoxContainer = _create_toolbar_group()
 	_grid_dec_btn = Button.new()
 	_grid_dec_btn.text = "["
 	_grid_dec_btn.tooltip_text = "Halve grid snap step ([)"
 	_grid_dec_btn.pressed.connect(_on_grid_dec_pressed)
-	_toolbar.add_child(_grid_dec_btn)
+	grid_group.add_child(_grid_dec_btn)
 
 	_grid_option = OptionButton.new()
 	_grid_option.tooltip_text = "Grid Snap Step"
@@ -585,13 +823,13 @@ func _build_toolbar() -> void:
 		_grid_option.add_item("%sm" % String.num(step_val, 2), idx)
 	_grid_option.select(0)
 	_grid_option.item_selected.connect(_on_grid_option_selected)
-	_toolbar.add_child(_grid_option)
+	grid_group.add_child(_grid_option)
 
 	_grid_inc_btn = Button.new()
 	_grid_inc_btn.text = "]"
 	_grid_inc_btn.tooltip_text = "Double grid snap step (])"
 	_grid_inc_btn.pressed.connect(_on_grid_inc_pressed)
-	_toolbar.add_child(_grid_inc_btn)
+	grid_group.add_child(_grid_inc_btn)
 
 	_sync_snap_check = CheckBox.new()
 	_sync_snap_check.text = "Sync Snap"
@@ -599,11 +837,27 @@ func _build_toolbar() -> void:
 	_sync_snap_check.button_pressed = true
 	_sync_snap_check.tooltip_text = "Sync Godot 3D translate snap"
 	_sync_snap_check.toggled.connect(_on_sync_snap_toggled)
-	_toolbar.add_child(_sync_snap_check)
+	grid_group.add_child(_sync_snap_check)
 
+	_work_plane_badge = Label.new()
+	_work_plane_badge.text = "Plane: World"
+	_work_plane_badge.modulate = WORK_PLANE_WORLD_MODULATE
+	_work_plane_badge.tooltip_text = "Active Work Plane: World Grid"
+	grid_group.add_child(_work_plane_badge)
+
+	_reset_work_plane_btn = Button.new()
+	_reset_work_plane_btn.text = "Reset Plane"
+	_reset_work_plane_btn.disabled = true
+	_reset_work_plane_btn.tooltip_text = "Reset Work Plane to World Grid (Shift+Alt+Q)"
+	_reset_work_plane_btn.pressed.connect(_on_reset_work_plane_pressed)
+	grid_group.add_child(_reset_work_plane_btn)
+
+	_add_toolbar_separator()
+
+	var material_group: HBoxContainer = _create_toolbar_group()
 	var mat_lbl: Label = Label.new()
 	mat_lbl.text = "Mat:"
-	_toolbar.add_child(mat_lbl)
+	material_group.add_child(mat_lbl)
 
 	if Engine.is_editor_hint():
 		_active_material_picker = EditorResourcePicker.new()
@@ -612,14 +866,14 @@ func _build_toolbar() -> void:
 		_active_material_picker.custom_minimum_size = Vector2(140.0, 0.0)
 		_active_material_picker.tooltip_text = "Active Material (Shift+T apply, Shift+RMB pick)"
 		_active_material_picker.resource_changed.connect(_on_active_material_picker_changed)
-		_toolbar.add_child(_active_material_picker)
+		material_group.add_child(_active_material_picker)
 
 	_texture_lock_check = CheckBox.new()
 	_texture_lock_check.text = "Texture Lock"
 	_texture_lock_check.button_pressed = _texture_lock_checked
 	_texture_lock_check.tooltip_text = "Lock face UVs during geometry drags (Shift+L)"
 	_texture_lock_check.toggled.connect(_on_texture_lock_toggled)
-	_toolbar.add_child(_texture_lock_check)
+	material_group.add_child(_texture_lock_check)
 
 	_show_tool_faces_check = CheckBox.new()
 	_show_tool_faces_check.text = "Show Tool Faces"
@@ -628,45 +882,34 @@ func _build_toolbar() -> void:
 		"Show or hide editor preview meshes for Nodraw, " + "Shadow Blocker, and Player Clip faces"
 	)
 	_show_tool_faces_check.toggled.connect(_on_show_tool_faces_toggled)
-	_toolbar.add_child(_show_tool_faces_check)
+	material_group.add_child(_show_tool_faces_check)
 
+	_add_toolbar_separator()
+
+	var placement_group: HBoxContainer = _create_toolbar_group()
 	_align_normal_check = CheckBox.new()
 	_align_normal_check.text = "Align Normal"
 	_align_normal_check.button_pressed = false
-	_align_normal_check.tooltip_text = "Align placed prefabs to hit surface normal"
+	_align_normal_check.tooltip_text = "Align nodes to the hit surface normal when dropping to floor"
 	_align_normal_check.toggled.connect(_on_align_normal_toggled)
-	_toolbar.add_child(_align_normal_check)
+	placement_group.add_child(_align_normal_check)
 
 	_drop_to_floor_btn = Button.new()
 	_drop_to_floor_btn.text = "Drop to Floor"
-	_drop_to_floor_btn.tooltip_text = "Drop selected nodes to floor below (Ctrl+Numpad 1)"
+	_drop_to_floor_btn.tooltip_text = "Drop selected nodes to floor below (Ctrl+Shift+D)"
 	_drop_to_floor_btn.pressed.connect(_on_drop_to_floor_pressed)
-	_toolbar.add_child(_drop_to_floor_btn)
+	placement_group.add_child(_drop_to_floor_btn)
 
-	_thumb_slider = HSlider.new()
-	_thumb_slider.min_value = float(THUMB_MIN_PX)
-	_thumb_slider.max_value = float(THUMB_MAX_PX)
-	_thumb_slider.step = float(THUMB_STEP_PX)
-	_thumb_slider.value = float(THUMB_DEFAULT_PX)
-	_thumb_slider.custom_minimum_size = Vector2(88.0, 0.0)
-	_thumb_slider.tooltip_text = "Thumbnail Size"
-	_thumb_slider.value_changed.connect(_on_thumb_size_changed)
-	_toolbar.add_child(_thumb_slider)
+	_add_toolbar_separator()
 
+	var viewport_group: HBoxContainer = _create_toolbar_group()
 	_four_view_check = CheckBox.new()
 	_four_view_check.text = "4 Viewports"
 	_four_view_check.icon = _get_editor_icon(&"Panels4")
 	_four_view_check.button_pressed = false
 	_four_view_check.tooltip_text = "Toggle Hammer 4-Viewport Layout"
 	_four_view_check.toggled.connect(_on_four_view_toggled)
-	_toolbar.add_child(_four_view_check)
-
-	_reset_ortho_btn = Button.new()
-	_reset_ortho_btn.text = "Reset Ortho"
-	_reset_ortho_btn.icon = _get_editor_icon(&"RotateLeft")
-	_reset_ortho_btn.tooltip_text = "Re-snap Top/Front/Right Orthogonal views & lock roll"
-	_reset_ortho_btn.pressed.connect(_on_reset_ortho_pressed)
-	_toolbar.add_child(_reset_ortho_btn)
+	viewport_group.add_child(_four_view_check)
 
 	_ortho_mode_option = OptionButton.new()
 	_ortho_mode_option.tooltip_text = "Viewport Shading Mode"
@@ -676,32 +919,122 @@ func _build_toolbar() -> void:
 	_ortho_mode_option.add_item("Wireframe", 3)
 	_ortho_mode_option.select(0)
 	_ortho_mode_option.item_selected.connect(_on_ortho_mode_selected)
-	_toolbar.add_child(_ortho_mode_option)
+	viewport_group.add_child(_ortho_mode_option)
 
-	_save_prefab_btn = Button.new()
-	_save_prefab_btn.text = "Save Prefab"
-	_save_prefab_btn.icon = _get_editor_icon(&"Save")
-	_save_prefab_btn.tooltip_text = "Save Selected Brush as Prefab"
-	_save_prefab_btn.pressed.connect(_on_save_prefab_pressed)
-	_toolbar.add_child(_save_prefab_btn)
+	_more_btn = Button.new()
+	_more_btn.text = "More"
+	_more_btn.icon = _get_editor_icon(&"GuiTabMenuHl")
+	_more_btn.tooltip_text = "More tools and thumbnail settings"
+	_more_btn.pressed.connect(_on_more_pressed)
+	viewport_group.add_child(_more_btn)
+
+	_play_from_camera_btn = Button.new()
+	_play_from_camera_btn.text = "Play from Camera"
+	_play_from_camera_btn.icon = _get_editor_icon(&"PlayScene")
+	_play_from_camera_btn.tooltip_text = "Playtest current scene from 3D camera (F9)"
+	_play_from_camera_btn.pressed.connect(_on_play_from_camera_pressed)
+	viewport_group.add_child(_play_from_camera_btn)
 
 	_shortcuts_btn = Button.new()
 	_shortcuts_btn.text = "Shortcuts"
 	_shortcuts_btn.icon = _get_editor_icon(&"Shortcut")
 	_shortcuts_btn.tooltip_text = "Configure Molotok Keyboard Shortcuts"
 	_shortcuts_btn.pressed.connect(_on_shortcuts_pressed)
-	_toolbar.add_child(_shortcuts_btn)
+	viewport_group.add_child(_shortcuts_btn)
 
-	_refresh_btn = Button.new()
-	_refresh_btn.text = "Refresh"
-	_refresh_btn.icon = _get_editor_icon(&"Reload")
-	_refresh_btn.tooltip_text = "Rescan prefabs and regenerate thumbnails"
-	_refresh_btn.pressed.connect(_on_refresh_pressed)
-	_toolbar.add_child(_refresh_btn)
+	_build_more_popup()
+
+	_add_toolbar_separator()
 
 	_status_label = Label.new()
 	_status_label.text = "Ready (Drag prefab into 3D)"
 	_toolbar.add_child(_status_label)
+
+
+## Creates a horizontal control group container inside the toolbar.
+func _create_toolbar_group() -> HBoxContainer:
+	var group: HBoxContainer = HBoxContainer.new()
+	group.add_theme_constant_override(&"separation", 4)
+	_toolbar.add_child(group)
+	return group
+
+
+## Adds a vertical divider between primary toolbar control groups.
+func _add_toolbar_separator() -> void:
+	var sep: VSeparator = VSeparator.new()
+	sep.custom_minimum_size = Vector2(0.0, 20.0)
+	_toolbar.add_child(sep)
+
+
+## Builds the compact More popup housing secondary utility actions and thumbnail size controls.
+func _build_more_popup() -> void:
+	_more_popup = PopupPanel.new()
+	add_child(_more_popup)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override(&"margin_left", 8)
+	margin.add_theme_constant_override(&"margin_right", 8)
+	margin.add_theme_constant_override(&"margin_top", 6)
+	margin.add_theme_constant_override(&"margin_bottom", 6)
+	_more_popup.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override(&"separation", 4)
+	margin.add_child(vbox)
+
+	_reset_ortho_btn = Button.new()
+	_reset_ortho_btn.text = "Reset Ortho"
+	_reset_ortho_btn.icon = _get_editor_icon(&"RotateLeft")
+	_reset_ortho_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_reset_ortho_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reset_ortho_btn.tooltip_text = "Re-snap Top/Front/Right Orthogonal views & lock roll"
+	_reset_ortho_btn.pressed.connect(_on_reset_ortho_pressed)
+	vbox.add_child(_reset_ortho_btn)
+
+	_save_prefab_btn = Button.new()
+	_save_prefab_btn.text = "Save Prefab"
+	_save_prefab_btn.icon = _get_editor_icon(&"Save")
+	_save_prefab_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_save_prefab_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_save_prefab_btn.tooltip_text = "Save Selected Brush as Prefab"
+	_save_prefab_btn.pressed.connect(_on_save_prefab_pressed)
+	vbox.add_child(_save_prefab_btn)
+
+	_shortcuts_btn = Button.new()
+	_shortcuts_btn.text = "Shortcuts"
+	_shortcuts_btn.icon = _get_editor_icon(&"Shortcut")
+	_shortcuts_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_shortcuts_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shortcuts_btn.tooltip_text = "Configure Molotok Keyboard Shortcuts"
+	_shortcuts_btn.pressed.connect(_on_shortcuts_pressed)
+	vbox.add_child(_shortcuts_btn)
+
+	_refresh_btn = Button.new()
+	_refresh_btn.text = "Refresh"
+	_refresh_btn.icon = _get_editor_icon(&"Reload")
+	_refresh_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_refresh_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_refresh_btn.tooltip_text = "Rescan prefabs and regenerate thumbnails"
+	_refresh_btn.pressed.connect(_on_refresh_pressed)
+	vbox.add_child(_refresh_btn)
+
+	var h_sep: HSeparator = HSeparator.new()
+	vbox.add_child(h_sep)
+
+	_thumb_size_label = Label.new()
+	_thumb_size_label.text = "Thumbnail Size: %dpx" % THUMB_DEFAULT_PX
+	vbox.add_child(_thumb_size_label)
+
+	_thumb_slider = HSlider.new()
+	_thumb_slider.min_value = float(THUMB_MIN_PX)
+	_thumb_slider.max_value = float(THUMB_MAX_PX)
+	_thumb_slider.step = float(THUMB_STEP_PX)
+	_thumb_slider.value = float(THUMB_DEFAULT_PX)
+	_thumb_slider.custom_minimum_size = Vector2(140.0, 0.0)
+	_thumb_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_thumb_slider.tooltip_text = "Thumbnail Size"
+	_thumb_slider.value_changed.connect(_on_thumb_size_changed)
+	vbox.add_child(_thumb_slider)
 
 
 ## Constructs the contextual sub-bar shown only when Clip, Arc, Edge, or Face tool is active.
@@ -816,7 +1149,8 @@ func _build_contextual_tool_bar() -> void:
 	_bridge_edges_btn.pressed.connect(_on_bridge_edges_pressed)
 	_edge_opts_box.add_child(_bridge_edges_btn)
 
-	_face_opts_box = HBoxContainer.new()
+	_face_opts_box = HFlowContainer.new()
+	_face_opts_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_face_opts_box.visible = false
 	container.add_child(_face_opts_box)
 
@@ -862,6 +1196,117 @@ func _build_contextual_tool_bar() -> void:
 	_align_uv_btn.pressed.connect(_on_align_uv_pressed)
 	_face_opts_box.add_child(_align_uv_btn)
 
+	_fit_uv_btn = Button.new()
+	_fit_uv_btn.text = "Fit UV"
+	_fit_uv_btn.tooltip_text = "Fit Texture Cleanly Across [0, 1] on Selected Face(s)"
+	_fit_uv_btn.pressed.connect(_on_fit_uv_pressed)
+	_face_opts_box.add_child(_fit_uv_btn)
+
+	_peel_uv_u_btn = Button.new()
+	_peel_uv_u_btn.text = "Peel U"
+	_peel_uv_u_btn.tooltip_text = "World Space UV Peel Connected Faces Along U Axis"
+	_peel_uv_u_btn.pressed.connect(_on_peel_uv_u_pressed)
+	_face_opts_box.add_child(_peel_uv_u_btn)
+
+	_peel_uv_v_btn = Button.new()
+	_peel_uv_v_btn.text = "Peel V"
+	_peel_uv_v_btn.tooltip_text = "World Space UV Peel Connected Faces Along V Axis"
+	_peel_uv_v_btn.pressed.connect(_on_peel_uv_v_pressed)
+	_face_opts_box.add_child(_peel_uv_v_btn)
+
+	var uv_scale_lbl: Label = Label.new()
+	uv_scale_lbl.text = "UV Scale:"
+	_face_opts_box.add_child(uv_scale_lbl)
+
+	_uv_scale_x_spin = SpinBox.new()
+	_uv_scale_x_spin.min_value = -100.0
+	_uv_scale_x_spin.max_value = 100.0
+	_uv_scale_x_spin.step = 0.05
+	_uv_scale_x_spin.value = 1.0
+	_uv_scale_x_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_uv_scale_x_spin.tooltip_text = "Face UV Scale X"
+	_uv_scale_x_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_scale_x_spin)
+
+	_uv_scale_y_spin = SpinBox.new()
+	_uv_scale_y_spin.min_value = -100.0
+	_uv_scale_y_spin.max_value = 100.0
+	_uv_scale_y_spin.step = 0.05
+	_uv_scale_y_spin.value = 1.0
+	_uv_scale_y_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_uv_scale_y_spin.tooltip_text = "Face UV Scale Y"
+	_uv_scale_y_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_scale_y_spin)
+
+	var uv_off_lbl: Label = Label.new()
+	uv_off_lbl.text = "Offset:"
+	_face_opts_box.add_child(uv_off_lbl)
+
+	_uv_offset_x_spin = SpinBox.new()
+	_uv_offset_x_spin.min_value = -1000.0
+	_uv_offset_x_spin.max_value = 1000.0
+	_uv_offset_x_spin.step = 0.05
+	_uv_offset_x_spin.value = 0.0
+	_uv_offset_x_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_uv_offset_x_spin.tooltip_text = "Face UV Offset U"
+	_uv_offset_x_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_offset_x_spin)
+
+	_uv_offset_y_spin = SpinBox.new()
+	_uv_offset_y_spin.min_value = -1000.0
+	_uv_offset_y_spin.max_value = 1000.0
+	_uv_offset_y_spin.step = 0.05
+	_uv_offset_y_spin.value = 0.0
+	_uv_offset_y_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_uv_offset_y_spin.tooltip_text = "Face UV Offset V"
+	_uv_offset_y_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_offset_y_spin)
+
+	_uv_shift_left_btn = Button.new()
+	_uv_shift_left_btn.text = "-U"
+	_uv_shift_left_btn.tooltip_text = "Shift UV Offset -U by Grid Step"
+	_uv_shift_left_btn.pressed.connect(_on_uv_shift_left_pressed)
+	_face_opts_box.add_child(_uv_shift_left_btn)
+
+	_uv_shift_right_btn = Button.new()
+	_uv_shift_right_btn.text = "+U"
+	_uv_shift_right_btn.tooltip_text = "Shift UV Offset +U by Grid Step"
+	_uv_shift_right_btn.pressed.connect(_on_uv_shift_right_pressed)
+	_face_opts_box.add_child(_uv_shift_right_btn)
+
+	_uv_shift_down_btn = Button.new()
+	_uv_shift_down_btn.text = "-V"
+	_uv_shift_down_btn.tooltip_text = "Shift UV Offset -V by Grid Step"
+	_uv_shift_down_btn.pressed.connect(_on_uv_shift_down_pressed)
+	_face_opts_box.add_child(_uv_shift_down_btn)
+
+	_uv_shift_up_btn = Button.new()
+	_uv_shift_up_btn.text = "+V"
+	_uv_shift_up_btn.tooltip_text = "Shift UV Offset +V by Grid Step"
+	_uv_shift_up_btn.pressed.connect(_on_uv_shift_up_pressed)
+	_face_opts_box.add_child(_uv_shift_up_btn)
+
+	var uv_rot_lbl: Label = Label.new()
+	uv_rot_lbl.text = "Rot:"
+	_face_opts_box.add_child(uv_rot_lbl)
+
+	_uv_rot_spin = SpinBox.new()
+	_uv_rot_spin.min_value = -360.0
+	_uv_rot_spin.max_value = 360.0
+	_uv_rot_spin.step = 15.0
+	_uv_rot_spin.value = 0.0
+	_uv_rot_spin.suffix = "°"
+	_uv_rot_spin.custom_minimum_size = Vector2(72.0, 0.0)
+	_uv_rot_spin.tooltip_text = "Face UV Rotation (Degrees)"
+	_uv_rot_spin.value_changed.connect(_on_uv_spin_changed)
+	_face_opts_box.add_child(_uv_rot_spin)
+
+	_uv_rot_90_btn = Button.new()
+	_uv_rot_90_btn.text = "+90°"
+	_uv_rot_90_btn.tooltip_text = "Rotate Selected Face UVs by +90 Degrees"
+	_uv_rot_90_btn.pressed.connect(_on_uv_rot_90_pressed)
+	_face_opts_box.add_child(_uv_rot_90_btn)
+
 	_detach_faces_btn = Button.new()
 	_detach_faces_btn.text = "Detach Faces"
 	_detach_faces_btn.tooltip_text = "Detach Selected Faces into Sibling Brush (Alt+N)"
@@ -897,6 +1342,20 @@ func _build_contextual_tool_bar() -> void:
 	_merge_brushes_btn.pressed.connect(_on_merge_brushes_pressed)
 	_merge_opts_box.add_child(_merge_brushes_btn)
 
+	_work_plane_opts_box = HBoxContainer.new()
+	_work_plane_opts_box.visible = false
+	container.add_child(_work_plane_opts_box)
+
+	_work_plane_hint_lbl = Label.new()
+	_work_plane_hint_lbl.text = ("Pick Work Plane: Click a face or press Enter (Esc/RMB to cancel)")
+	_work_plane_opts_box.add_child(_work_plane_hint_lbl)
+
+	_cancel_work_plane_btn = Button.new()
+	_cancel_work_plane_btn.text = "Cancel"
+	_cancel_work_plane_btn.tooltip_text = "Cancel Work Plane face picking (Esc)"
+	_cancel_work_plane_btn.pressed.connect(_on_cancel_work_plane_pressed)
+	_work_plane_opts_box.add_child(_cancel_work_plane_btn)
+
 
 ## Constructs the scrollable visual prefab grid with native drag-and-drop only (no click-to-arm).
 func _build_asset_list() -> void:
@@ -909,12 +1368,19 @@ func _build_asset_list() -> void:
 	_asset_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_asset_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_asset_list.custom_minimum_size = Vector2(0.0, 140.0)
+	_asset_list.allow_rmb_select = true
 	_asset_list.drag_started.connect(_on_asset_drag_started)
+	_asset_list.item_clicked.connect(_on_asset_list_item_clicked)
 	_asset_list.resized.connect(_on_asset_list_resized)
 	var v_scroll: VScrollBar = _asset_list.get_v_scroll_bar()
 	if is_instance_valid(v_scroll):
 		v_scroll.value_changed.connect(_on_asset_list_scrolled)
 	add_child(_asset_list)
+
+	_asset_context_menu = PopupMenu.new()
+	_asset_context_menu.add_item("Replace Selected", _CONTEXT_MENU_REPLACE_SELECTED_ID)
+	_asset_context_menu.id_pressed.connect(_on_asset_context_menu_id_pressed)
+	add_child(_asset_context_menu)
 
 
 ## Scans the active root preset, refreshes category items, and repopulates the grid.
@@ -980,13 +1446,15 @@ func _populate_asset_list() -> void:
 	if not is_instance_valid(_asset_list):
 		return
 	_asset_list.clear()
+	_asset_list.clear_unavailable_paths()
 	var selected_cat: String = "All Categories"
 	if is_instance_valid(_category_option) and _category_option.selected >= 0:
 		selected_cat = _category_option.get_item_text(_category_option.selected)
 	var selected_type: String = _get_selected_asset_type()
 	var query: String = _search_edit.text if is_instance_valid(_search_edit) else ""
+	var show_unavailable: bool = is_show_unavailable_enabled()
 	var filtered: Array[Dictionary] = MolotokCatalog.filter_entries(
-		_current_entries, selected_cat, query, selected_type
+		_current_entries, selected_cat, query, selected_type, show_unavailable
 	)
 	if is_instance_valid(_thumb_renderer):
 		_thumb_renderer.clear_queue()
@@ -996,28 +1464,56 @@ func _populate_asset_list() -> void:
 	if is_instance_valid(v_scroll):
 		v_scroll.set_value_no_signal(0.0)
 
+	var available_count: int = 0
+	for scanned_entry: Dictionary in _current_entries:
+		if MolotokCatalog.is_entry_available(scanned_entry):
+			available_count += 1
+	var unavailable_count: int = _current_entries.size() - available_count
+	var hidden_count: int = 0 if show_unavailable else unavailable_count
+
 	for entry: Dictionary in filtered:
 		var path: String = MolotokGeometryUtils.get_str(entry, "path")
 		var entry_name: String = MolotokGeometryUtils.get_str(entry, "name")
 		var cat: String = MolotokGeometryUtils.get_str(entry, "category")
 		var root_lbl: String = MolotokGeometryUtils.get_str(entry, "root_label")
 		var resource_kind: String = MolotokGeometryUtils.get_str(entry, "resource_kind")
+		var is_available: bool = MolotokCatalog.is_entry_available(entry)
 		var icon_tex: Texture2D = _get_fallback_icon_for_entry(entry)
 		if _preview_cache.has(path):
 			icon_tex = _preview_cache[path]
-		var item_idx: int = _asset_list.add_item(entry_name, icon_tex)
-		_asset_list.set_item_metadata(item_idx, path)
-		var drag_hint: String = (
-			"Drag onto a 3D mesh surface"
-			if resource_kind == "material"
-			else "Drag into 3D viewport"
-		)
-		_asset_list.set_item_tooltip(
-			item_idx, "%s (%s - %s)\n%s\n%s" % [entry_name, root_lbl, cat, drag_hint, path]
-		)
+		if is_available:
+			var item_idx: int = _asset_list.add_item(entry_name, icon_tex)
+			_asset_list.set_item_metadata(item_idx, path)
+			_asset_list.set_path_unavailable(path, false)
+			var drag_hint: String = (
+				"Drag onto a 3D mesh surface"
+				if resource_kind == "material"
+				else "Drag into 3D viewport"
+			)
+			_asset_list.set_item_tooltip(
+				item_idx, "%s (%s - %s)\n%s\n%s" % [entry_name, root_lbl, cat, drag_hint, path]
+			)
+		else:
+			var availability: String = MolotokGeometryUtils.get_str(entry, "availability")
+			var display_name: String = "%s %s" % [get_unavailable_badge(availability), entry_name]
+			var item_idx: int = _asset_list.add_item(display_name, icon_tex)
+			_asset_list.set_item_metadata(item_idx, path)
+			_asset_list.set_path_unavailable(path, true)
+			_asset_list.set_item_custom_fg_color(item_idx, UNAVAILABLE_TEXT_COLOR)
+			_asset_list.set_item_icon_modulate(item_idx, UNAVAILABLE_ICON_MODULATE)
+			_asset_list.set_item_tooltip(item_idx, format_unavailable_tooltip(entry))
 
 	if is_instance_valid(_status_label):
-		_status_label.text = "%d / %d assets" % [filtered.size(), _current_entries.size()]
+		if show_unavailable:
+			_status_label.text = (
+				"%d shown (%d available, %d unavailable, 0 hidden)"
+				% [filtered.size(), available_count, unavailable_count]
+			)
+		else:
+			_status_label.text = (
+				"%d shown (%d available, %d hidden)"
+				% [filtered.size(), available_count, hidden_count]
+			)
 	_queue_visible_thumbnails()
 
 
@@ -1079,10 +1575,17 @@ func _get_selected_asset_type() -> String:
 	return _type_option.get_item_text(_type_option.selected)
 
 
-## Returns [member _current_entries] narrowed by the active asset type filter.
+## Returns [member _current_entries] narrowed by the active asset type and availability filters.
 func _get_type_filtered_entries() -> Array[Dictionary]:
-	return MolotokCatalog.filter_entries(
-		_current_entries, "All Categories", "", _get_selected_asset_type()
+	return (
+		MolotokCatalog
+		. filter_entries(
+			_current_entries,
+			"All Categories",
+			"",
+			_get_selected_asset_type(),
+			is_show_unavailable_enabled(),
+		)
 	)
 
 
@@ -1147,6 +1650,12 @@ func _on_search_changed(_new_text: String) -> void:
 	_populate_asset_list()
 
 
+func _on_show_unavailable_toggled(toggled_on: bool) -> void:
+	_show_unavailable_checked = toggled_on
+	_populate_categories(_get_type_filtered_entries())
+	_populate_asset_list()
+
+
 func _on_grid_dec_pressed() -> void:
 	var next_step: float = MolotokGridMath.step_grid_preset(_current_grid_step, -1)
 	set_grid_step_ui(next_step)
@@ -1169,6 +1678,14 @@ func _on_grid_option_selected(index: int) -> void:
 
 func _on_sync_snap_toggled(toggled_on: bool) -> void:
 	sync_snap_toggled.emit(toggled_on)
+
+
+func _on_reset_work_plane_pressed() -> void:
+	reset_work_plane_requested.emit()
+
+
+func _on_cancel_work_plane_pressed() -> void:
+	cancel_work_plane_pick_requested.emit()
 
 
 func _on_align_normal_toggled(toggled_on: bool) -> void:
@@ -1209,10 +1726,33 @@ func _on_thumb_size_changed(value: float) -> void:
 	if not is_instance_valid(_asset_list):
 		return
 	var icon_px: int = clampi(int(value), THUMB_MIN_PX, THUMB_MAX_PX)
+	if is_instance_valid(_thumb_size_label):
+		_thumb_size_label.text = "Thumbnail Size: %dpx" % icon_px
 	_asset_list.fixed_icon_size = Vector2i(icon_px, icon_px)
 	_asset_list.fixed_column_width = icon_px + COLUMN_WIDTH_PAD
 	_last_queued_window = Vector2i(-1, -1)
 	_queue_visible_thumbnails()
+
+
+func _on_more_pressed() -> void:
+	if not is_instance_valid(_more_popup) or not is_instance_valid(_more_btn):
+		return
+	if _more_popup.visible:
+		_more_popup.hide()
+		return
+	var btn_pos: Vector2 = _more_btn.get_screen_position()
+	var btn_size: Vector2 = _more_btn.size
+	_more_popup.position = Vector2i(
+		int(btn_pos.x),
+		int(btn_pos.y + btn_size.y),
+	)
+	_more_popup.reset_size()
+	_more_popup.popup()
+
+
+func _hide_more_popup() -> void:
+	if is_instance_valid(_more_popup) and _more_popup.visible:
+		_more_popup.hide()
 
 
 func _on_four_view_toggled(toggled_on: bool) -> void:
@@ -1221,6 +1761,7 @@ func _on_four_view_toggled(toggled_on: bool) -> void:
 
 
 func _on_reset_ortho_pressed() -> void:
+	_hide_more_popup()
 	reset_ortho_requested.emit()
 
 
@@ -1229,6 +1770,7 @@ func _on_ortho_mode_selected(index: int) -> void:
 
 
 func _on_refresh_pressed() -> void:
+	_hide_more_popup()
 	_refresh_catalog(true)
 
 
@@ -1335,16 +1877,115 @@ func _on_align_uv_pressed() -> void:
 	align_uv_requested.emit()
 
 
+func _on_uv_spin_changed(_value: float) -> void:
+	if _updating_uv_ui:
+		return
+	var sx: float = float(_uv_scale_x_spin.value) if is_instance_valid(_uv_scale_x_spin) else 1.0
+	var sy: float = float(_uv_scale_y_spin.value) if is_instance_valid(_uv_scale_y_spin) else 1.0
+	var safe_scale: Vector2 = MolotokBrush.sanitize_uv_scale(Vector2(sx, sy))
+	if safe_scale.x != sx and is_instance_valid(_uv_scale_x_spin):
+		_updating_uv_ui = true
+		_uv_scale_x_spin.set_value_no_signal(safe_scale.x)
+		_updating_uv_ui = false
+	if safe_scale.y != sy and is_instance_valid(_uv_scale_y_spin):
+		_updating_uv_ui = true
+		_uv_scale_y_spin.set_value_no_signal(safe_scale.y)
+		_updating_uv_ui = false
+	var ox: float = float(_uv_offset_x_spin.value) if is_instance_valid(_uv_offset_x_spin) else 0.0
+	var oy: float = float(_uv_offset_y_spin.value) if is_instance_valid(_uv_offset_y_spin) else 0.0
+	var rot_deg: float = float(_uv_rot_spin.value) if is_instance_valid(_uv_rot_spin) else 0.0
+	face_uv_changed.emit(safe_scale, Vector2(ox, oy), rot_deg)
+
+
+func _on_uv_shift_left_pressed() -> void:
+	uv_shift_requested.emit(Vector2(-1.0, 0.0))
+
+
+func _on_uv_shift_right_pressed() -> void:
+	uv_shift_requested.emit(Vector2(1.0, 0.0))
+
+
+func _on_uv_shift_down_pressed() -> void:
+	uv_shift_requested.emit(Vector2(0.0, -1.0))
+
+
+func _on_uv_shift_up_pressed() -> void:
+	uv_shift_requested.emit(Vector2(0.0, 1.0))
+
+
+func _on_uv_rot_90_pressed() -> void:
+	uv_rotate_step_requested.emit(90.0)
+
+
+func _on_fit_uv_pressed() -> void:
+	fit_uv_requested.emit()
+
+
+func _on_peel_uv_u_pressed() -> void:
+	peel_uv_requested.emit(true)
+
+
+func _on_peel_uv_v_pressed() -> void:
+	peel_uv_requested.emit(false)
+
+
 func _on_save_prefab_pressed() -> void:
+	_hide_more_popup()
 	save_prefab_requested.emit()
 
 
+func _on_play_from_camera_pressed() -> void:
+	play_from_camera_requested.emit()
+
+
 func _on_shortcuts_pressed() -> void:
+	_hide_more_popup()
 	shortcuts_dialog_requested.emit()
 
 
 func _on_asset_drag_started(scene_path: String) -> void:
 	prefab_drag_started.emit(scene_path)
+
+
+func _on_asset_list_item_clicked(
+	index: int,
+	at_position: Vector2,
+	mouse_button_index: int,
+) -> void:
+	if mouse_button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if not is_instance_valid(_asset_list) or index < 0 or index >= _asset_list.item_count:
+		return
+	var raw_meta: Variant = _asset_list.get_item_metadata(index)
+	var asset_path: String = raw_meta if raw_meta is String else ""
+	if asset_path.is_empty() or not is_instance_valid(_asset_context_menu):
+		return
+
+	var is_scene: bool = is_replaceable_scene_asset(asset_path)
+	var item_idx: int = _asset_context_menu.get_item_index(_CONTEXT_MENU_REPLACE_SELECTED_ID)
+	if item_idx >= 0:
+		_asset_context_menu.set_item_disabled(item_idx, not is_scene)
+	if is_scene:
+		_context_menu_asset_path = asset_path
+	else:
+		_context_menu_asset_path = ""
+		set_status_message("Replace Selected is only available for scene assets (not materials)")
+
+	var popup_pos: Vector2i = Vector2i(_asset_list.get_screen_position() + at_position)
+	_asset_context_menu.position = popup_pos
+	_asset_context_menu.reset_size()
+	_asset_context_menu.popup()
+
+
+func _on_asset_context_menu_id_pressed(id: int) -> void:
+	if id != _CONTEXT_MENU_REPLACE_SELECTED_ID:
+		return
+	if _context_menu_asset_path.is_empty():
+		set_status_message("Replace Selected is only available for scene assets (not materials)")
+		return
+	var target_path: String = _context_menu_asset_path
+	_context_menu_asset_path = ""
+	replace_selected_requested.emit(target_path)
 
 
 func _on_save_dialog_confirmed() -> void:
@@ -1377,6 +2018,32 @@ class MolotokAssetList:
 	## Emitted before returning drag payload so any active ghost placer is cancelled cleanly.
 	signal drag_started(scene_path: String)
 
+	var _unavailable_by_path: Dictionary[String, bool] = {}
+
+	## Clears cached per-path unavailability flags before repopulating the list.
+	func clear_unavailable_paths() -> void:
+		_unavailable_by_path.clear()
+
+	## Records whether [param asset_path] should be blocked from drag-and-drop.
+	func set_path_unavailable(asset_path: String, unavailable: bool) -> void:
+		if not asset_path.is_empty():
+			_unavailable_by_path[asset_path] = unavailable
+
+	## Returns true if the item at [param idx] is unavailable and must not be dragged.
+	func is_item_unavailable(idx: int) -> bool:
+		if idx < 0 or idx >= item_count:
+			return true
+		var raw_meta: Variant = get_item_metadata(idx)
+		var asset_path: String = raw_meta if raw_meta is String else ""
+		if asset_path.is_empty():
+			return true
+		if _unavailable_by_path.has(asset_path):
+			return _unavailable_by_path[asset_path]
+		var avail: Dictionary = MolotokCatalog.evaluate_asset_availability(asset_path)
+		var unavailable: bool = not MolotokGeometryUtils.get_bool(avail, "ok", false)
+		_unavailable_by_path[asset_path] = unavailable
+		return unavailable
+
 	## Builds the native Godot files drag payload for [param asset_path] without temporary staging.
 	static func build_drag_payload(asset_path: String) -> Dictionary:
 		return {"type": "files", "files": PackedStringArray([asset_path])}
@@ -1385,6 +2052,8 @@ class MolotokAssetList:
 	func _get_drag_data(at_position: Vector2) -> Variant:
 		var idx: int = get_item_at_position(at_position, true)
 		if idx < 0:
+			return null
+		if is_item_unavailable(idx):
 			return null
 		var raw_meta: Variant = get_item_metadata(idx)
 		var asset_path: String = raw_meta if raw_meta is String else ""

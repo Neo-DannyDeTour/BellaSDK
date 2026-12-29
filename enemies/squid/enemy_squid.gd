@@ -148,8 +148,20 @@ var _puddle_pool_index: int = 0
 ## Ring buffer index pointing to the next pooled [GibBurstEmitter].
 var _blood_pool_index: int = 0
 
-## Monotonic token used to invalidate stale state [SceneTreeTimer] callbacks on death/reset.
+## Monotonic token used to invalidate stale state [Timer] callbacks on death/reset.
 var _state_token: int = 0
+
+## Pausable one-shot child timer governing post-leap recovery duration.
+var _recover_timer: Timer = null
+
+## Pausable one-shot child timer governing headcrab leap cooldown duration.
+var _leap_cooldown_timer: Timer = null
+
+## Pending state token captured when [member _recover_timer] was started.
+var _pending_recover_token: int = 0
+
+## Pending state token captured when [member _leap_cooldown_timer] was started.
+var _pending_leap_cooldown_token: int = 0
 
 ## World gravity fetched from project physics settings.
 var _gravity: float = 9.8
@@ -225,8 +237,10 @@ func _ready() -> void:
 	print("EnemySquid: Initialized at ", global_position)
 
 
-## Cleans up active tweens and pooled puddles when the squid exits the scene tree.
+## Cleans up active tweens, timers, and pooled puddles when the squid exits the scene tree.
 func _exit_tree() -> void:
+	_state_token += 1
+	_stop_timers()
 	Utilities.safe_kill_tween(_active_tween)
 	_active_tween = null
 
@@ -268,6 +282,8 @@ func _physics_process(delta: float) -> void:
 
 ## Resets squid state, position, velocity, and health for object pool reuse.
 func reset_squid(new_position: Vector3) -> void:
+	_state_token += 1
+	_stop_timers()
 	global_position = new_position
 	_home_position = new_position
 	_patrol_target = new_position
@@ -748,11 +764,56 @@ func _enter_recover_state() -> void:
 			Tween.TRANS_SINE
 		)
 
-	var recover_timer: SceneTreeTimer = get_tree().create_timer(0.55)
-	recover_timer.timeout.connect(_on_recover_finished.bind(token))
+	if is_inside_tree() and not is_queued_for_deletion():
+		_pending_recover_token = token
+		var recover_timer: Timer = _ensure_recover_timer()
+		recover_timer.start(0.55)
 
-	var cd_timer: SceneTreeTimer = get_tree().create_timer(leap_cooldown)
-	cd_timer.timeout.connect(_on_leap_cooldown_ready.bind(token))
+		_pending_leap_cooldown_token = token
+		var cd_timer: Timer = _ensure_leap_cooldown_timer()
+		cd_timer.start(maxf(leap_cooldown, 0.001))
+
+
+## Stops all owned child [Timer] nodes.
+func _stop_timers() -> void:
+	if is_instance_valid(_recover_timer):
+		_recover_timer.stop()
+	if is_instance_valid(_leap_cooldown_timer):
+		_leap_cooldown_timer.stop()
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for post-leap recovery.
+func _ensure_recover_timer() -> Timer:
+	if not is_instance_valid(_recover_timer):
+		_recover_timer = Timer.new()
+		_recover_timer.name = "RecoverTimer"
+		_recover_timer.one_shot = true
+		_recover_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_recover_timer)
+		Utilities.safe_connect(_recover_timer.timeout, _on_recover_timer_timeout)
+	return _recover_timer
+
+
+## Lazily creates and attaches the pausable one-shot [Timer] for headcrab leap cooldown.
+func _ensure_leap_cooldown_timer() -> Timer:
+	if not is_instance_valid(_leap_cooldown_timer):
+		_leap_cooldown_timer = Timer.new()
+		_leap_cooldown_timer.name = "LeapCooldownTimer"
+		_leap_cooldown_timer.one_shot = true
+		_leap_cooldown_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(_leap_cooldown_timer)
+		Utilities.safe_connect(_leap_cooldown_timer.timeout, _on_leap_cooldown_timer_timeout)
+	return _leap_cooldown_timer
+
+
+## Forwards recovery timer completion to [method _on_recover_finished].
+func _on_recover_timer_timeout() -> void:
+	_on_recover_finished(_pending_recover_token)
+
+
+## Forwards leap cooldown timer completion to [method _on_leap_cooldown_ready].
+func _on_leap_cooldown_timer_timeout() -> void:
+	_on_leap_cooldown_ready(_pending_leap_cooldown_token)
 
 
 ## Deploys the next pooled [SquidPuddle] at the squid's floor contact position.
@@ -905,13 +966,13 @@ func _on_attack_hitbox_body_entered(body: Node3D) -> void:
 		_leap_hit_registered = true
 		_attack_hitbox.set_deferred(PROP_MONITORING, false)
 		print("EnemySquid: Headcrab leap hit ", body.name, " for ", leap_damage, " damage.")
-		target_health.take_damage(leap_damage)
+		target_health.take_damage(leap_damage, global_position)
 		velocity = -velocity.normalized() * 4.5 + Vector3(0.0, 3.2, 0.0)
 
 
 ## Returns to [enum SquidState.CHASE] once post-leap recovery completes.
 func _on_recover_finished(token: int) -> void:
-	if token != _state_token or not is_inside_tree():
+	if token != _state_token or not is_inside_tree() or is_queued_for_deletion():
 		return
 	if _state == SquidState.RECOVER:
 		_set_state(SquidState.CHASE)
@@ -919,7 +980,7 @@ func _on_recover_finished(token: int) -> void:
 
 ## Re-enables headcrab leap readiness when cooldown expires.
 func _on_leap_cooldown_ready(token: int) -> void:
-	if token != _state_token or not is_inside_tree():
+	if token != _state_token or not is_inside_tree() or is_queued_for_deletion():
 		return
 	_can_leap = true
 
@@ -936,6 +997,7 @@ func _on_health_changed(current_hp: int) -> void:
 func _on_died() -> void:
 	print("EnemySquid: Died.")
 	_state_token += 1
+	_stop_timers()
 	_attack_hitbox.set_deferred(PROP_MONITORING, false)
 
 	Utilities.safe_kill_tween(_active_tween)

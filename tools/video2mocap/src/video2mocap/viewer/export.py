@@ -54,12 +54,12 @@ def build_viewer_data(run_dir: str | Path) -> Path:
         edits_file = tdir / "edits.json"
         face = None
         if (tdir / "face.npz").exists():
-            fd = np.load(tdir / "face.npz")
-            face = {
-                "names": [str(n) for n in fd["names"]],
-                "curves": _r(fd["curves"], 3),
-                "valid": fd["valid"].astype(int).tolist(),
-            }
+            with np.load(tdir / "face.npz") as fd:
+                face = {
+                    "names": [str(n) for n in fd["names"]],
+                    "curves": _r(fd["curves"], 3),
+                    "valid": fd["valid"].astype(int).tolist(),
+                }
         people.append(
             {
                 "id": i,

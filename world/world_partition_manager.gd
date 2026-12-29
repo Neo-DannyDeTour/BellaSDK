@@ -598,9 +598,7 @@ func _attach_full_cell(cell_id: StringName, packed: PackedScene) -> bool:
 	_pending_unload_hlod.erase(cell_id)
 	_set_cell_state(cell_id, CellState.CELL_ACTIVE)
 
-	var gfx: Node = get_node_or_null("/root/GraphicsManager")
-	if is_instance_valid(gfx) and gfx.has_method(&"enqueue_shader_prewarm_subtree"):
-		gfx.call(&"enqueue_shader_prewarm_subtree", instance)
+	GraphicsManager.enqueue_shader_prewarm_subtree(instance)
 	return true
 
 

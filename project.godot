@@ -129,7 +129,7 @@ project/assembly_name="FPS_Test"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/SunshineClouds2/plugin.cfg", "res://addons/detour_event_sequencer/plugin.cfg", "res://addons/godot_antigravity_mcp/plugin.cfg", "res://addons/godot_arkit/plugin.cfg", "res://addons/gut/plugin.cfg", "res://addons/molotok/plugin.cfg", "res://addons/renderdoc_launcher/plugin.cfg")
+enabled=PackedStringArray("res://addons/SunshineClouds2/plugin.cfg", "res://addons/detour_event_sequencer/plugin.cfg", "res://addons/godot_antigravity_mcp/plugin.cfg", "res://addons/molotok/plugin.cfg")
 
 [filesystem]
 
@@ -715,14 +715,6 @@ weapon_slot_1={
 "location": 0,
 "echo": false,
 "script": null
-), Object(InputEventJoypadButton,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"button_index": 13,
-"pressure": 0.0,
-"pressed": false,
-"script": null
 )]
 }
 weapon_slot_2={
@@ -743,14 +735,6 @@ weapon_slot_2={
 "unicode": 50,
 "location": 0,
 "echo": false,
-"script": null
-), Object(InputEventJoypadButton,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"button_index": 14,
-"pressure": 0.0,
-"pressed": false,
 "script": null
 )]
 }
@@ -773,14 +757,6 @@ weapon_slot_3={
 "location": 0,
 "echo": false,
 "script": null
-), Object(InputEventJoypadButton,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"button_index": 12,
-"pressure": 0.0,
-"pressed": false,
-"script": null
 )]
 }
 weapon_slot_4={
@@ -802,14 +778,6 @@ weapon_slot_4={
 "location": 0,
 "echo": false,
 "script": null
-), Object(InputEventJoypadButton,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"button_index": 16,
-"pressure": 0.0,
-"pressed": false,
-"script": null
 )]
 }
 weapon_slot_5={
@@ -830,14 +798,6 @@ weapon_slot_5={
 "unicode": 53,
 "location": 0,
 "echo": false,
-"script": null
-), Object(InputEventJoypadButton,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"button_index": 17,
-"pressure": 0.0,
-"pressed": false,
 "script": null
 )]
 }
@@ -894,7 +854,7 @@ weapon_next={
 "resource_local_to_scene": false,
 "resource_name": "",
 "device": -1,
-"button_index": 18,
+"button_index": 14,
 "pressure": 0.0,
 "pressed": false,
 "script": null
@@ -924,7 +884,7 @@ weapon_prev={
 "resource_local_to_scene": false,
 "resource_name": "",
 "device": -1,
-"button_index": 19,
+"button_index": 13,
 "pressure": 0.0,
 "pressed": false,
 "script": null

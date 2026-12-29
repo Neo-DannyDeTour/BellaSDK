@@ -156,7 +156,10 @@ func _redraw_trigger(
 		if step == null:
 			continue
 		var step_requires_target: bool = _step_requires_target(step)
-		if not step.target_is_activator and (step_requires_target or not step.target_path.is_empty()):
+		if (
+			not step.target_is_activator
+			and (step_requires_target or not step.target_path.is_empty())
+		):
 			if step.target_path.is_empty():
 				has_broken_link = true
 			else:
@@ -198,14 +201,17 @@ func _redraw_trigger(
 
 ## Returns true if [param step] requires a resolved target node to execute.
 static func _step_requires_target(step: EventStep) -> bool:
-	return step.step_type in [
-		EventStep.StepType.CALL_METHOD,
-		EventStep.StepType.SET_PROPERTY,
-		EventStep.StepType.LOOK_AT,
-		EventStep.StepType.MOVE_TOWARDS,
-		EventStep.StepType.MOVE_OFFSET,
-		EventStep.StepType.NPC_FOLLOW,
-	]
+	return (
+		step.step_type
+		in [
+			EventStep.StepType.CALL_METHOD,
+			EventStep.StepType.SET_PROPERTY,
+			EventStep.StepType.LOOK_AT,
+			EventStep.StepType.MOVE_TOWARDS,
+			EventStep.StepType.MOVE_OFFSET,
+			EventStep.StepType.NPC_FOLLOW,
+		]
+	)
 
 
 ## Returns true if [param step]'s method, property, and awaited signal exist on [param targets].

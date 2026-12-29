@@ -40,6 +40,20 @@ const _MIN_ACTIVE_RATIO: float = 0.001
 		if is_inside_tree():
 			_apply_wind()
 
+## Maximum camera distance in meters before weather particles fade out (0 disables cutoff).
+@export_range(0.0, 500.0, 1.0, "suffix:m") var visibility_range_end: float = 60.0:
+	set(value):
+		visibility_range_end = maxf(value, 0.0)
+		if is_inside_tree():
+			_apply_visibility_range()
+
+## Distance fade margin in meters applied before [member visibility_range_end].
+@export_range(0.0, 100.0, 0.5, "suffix:m") var visibility_range_end_margin: float = 10.0:
+	set(value):
+		visibility_range_end_margin = maxf(value, 0.0)
+		if is_inside_tree():
+			_apply_visibility_range()
+
 ## Tracks whether volume is within active camera view frustum.
 var _is_on_screen: bool = true
 
@@ -68,6 +82,7 @@ func _ready() -> void:
 	_is_on_screen = Engine.is_editor_hint() or _screen_notifier.is_on_screen()
 	_apply_volume_extents()
 	_apply_wind()
+	_apply_visibility_range()
 	_apply_intensities()
 
 
@@ -110,6 +125,20 @@ func _apply_intensities() -> void:
 	if is_instance_valid(_dust_particles):
 		_dust_particles.amount_ratio = dust_intensity
 		_dust_particles.emitting = _is_on_screen and (dust_intensity > _MIN_ACTIVE_RATIO)
+
+
+## Synchronizes distance fade cutoffs onto child snow and dust [GPUParticles3D] nodes.
+func _apply_visibility_range() -> void:
+	var fade_mode: GeometryInstance3D.VisibilityRangeFadeMode = (
+		GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if visibility_range_end > 0.0
+		else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	)
+	for particles: GPUParticles3D in [_snow_particles, _dust_particles]:
+		if is_instance_valid(particles):
+			particles.visibility_range_end = visibility_range_end
+			particles.visibility_range_end_margin = visibility_range_end_margin
+			particles.visibility_range_fade_mode = fade_mode
 
 
 ## Applies [member wind_velocity] to both particle process materials.

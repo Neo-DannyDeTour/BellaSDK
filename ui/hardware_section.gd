@@ -3,7 +3,7 @@ class_name HardwareSection
 extends VBoxContainer
 
 ## Emitted when changing GPU adapter or rendering driver requires an application restart.
-signal restart_required(message: String, renderer_key: String, gpu_idx: int)
+signal restart_required(body_key: String, renderer_key: String, gpu_idx: int, body_args: Array)
 
 ## Map associating GPU adapter display labels with physical hardware indices.
 var _available_gpus: Dictionary[String, int] = {}
@@ -124,11 +124,15 @@ func _on_gpu_selected(index: int) -> void:
 		return
 
 	print("HardwareSection: Player selected GPU adapter index -> ", gpu_idx)
-	var msg: String = (
-		tr("Switching GPU adapter to '%s' requires restarting the application.\n\nRestart now?")
-		% label
+	(
+		restart_required
+		. emit(
+			"Switching GPU adapter to '%s' requires restarting the application.\n\nRestart now?",
+			"",
+			gpu_idx,
+			[label],
+		)
 	)
-	restart_required.emit(msg, "", gpu_idx)
 
 
 ## Handles renderer backend button selection and requests restart confirmation.
@@ -144,8 +148,12 @@ func _on_renderer_pressed(rend_key: String, label: String) -> void:
 		if is_instance_valid(btn):
 			btn.set_pressed_no_signal(key == current_rend)
 
-	var msg: String = (
-		tr("Changing the rendering engine to '%s' requires restarting the game.\n\nRestart now?")
-		% tr(label)
+	(
+		restart_required
+		. emit(
+			"Changing the rendering engine to '%s' requires restarting the game.\n\nRestart now?",
+			rend_key,
+			-1,
+			[label],
+		)
 	)
-	restart_required.emit(msg, rend_key, -1)
