@@ -892,8 +892,17 @@ func _format_top_scopes(raw_scopes: Variant) -> String:
 func _format_world_partition_block(tree: SceneTree) -> String:
 	if not is_instance_valid(tree) or not is_instance_valid(tree.current_scene):
 		return ""
-	var wp_node: Node = tree.current_scene.find_child("WorldPartitionManager", true, false)
-	if not is_instance_valid(wp_node) or not wp_node.has_method(&"get_debug_stats"):
+	var current_scene: Node = tree.current_scene
+	var wp_node: Node = null
+	for candidate: Node in tree.get_nodes_in_group(WorldPartitionManager.GROUP_NAME):
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if candidate != current_scene and not current_scene.is_ancestor_of(candidate):
+			continue
+		if candidate.has_method(&"get_debug_stats"):
+			wp_node = candidate
+			break
+	if not is_instance_valid(wp_node):
 		return ""
 	var raw_stats: Variant = wp_node.call(&"get_debug_stats")
 	if not (raw_stats is Dictionary):

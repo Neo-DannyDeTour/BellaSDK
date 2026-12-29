@@ -609,10 +609,7 @@ func _apply_game_state(total_state: Dictionary) -> void:
 	if restored_ledger:
 		var active_scene: Node = get_tree().current_scene if is_instance_valid(get_tree()) else null
 		if is_instance_valid(active_scene):
-			var part_mgr: WorldPartitionManager = (
-				active_scene.find_child("WorldPartitionManager", true, false)
-				as WorldPartitionManager
-			)
+			var part_mgr: WorldPartitionManager = WorldPartitionManager.find_in_scene(active_scene)
 			var player: Node3D = active_scene.find_child("Player", true, false) as Node3D
 			if is_instance_valid(part_mgr) and is_instance_valid(player):
 				part_mgr.update_streaming_focus(player.global_position, player.global_position)

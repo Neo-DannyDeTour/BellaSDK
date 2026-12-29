@@ -834,7 +834,7 @@ func _ensure_scene_shader_prewarm() -> void:
 	var prewarm_node: Node3D = Node3D.new()
 	prewarm_node.name = "ShaderPrewarm"
 	prewarm_node.set_script(SHADER_PREWARM_SCRIPT)
-	if current_scene.find_child("WorldPartitionManager", true, false) != null:
+	if WorldPartitionManager.find_in_scene(current_scene) != null:
 		prewarm_node.set(&"keep_alive_for_streaming", true)
 	current_scene.add_child(prewarm_node)
 

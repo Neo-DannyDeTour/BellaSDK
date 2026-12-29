@@ -27,6 +27,10 @@ class TestableStreamingPrewarm:
 class StubWorldPartitionManager:
 	extends Node
 
+	func _enter_tree() -> void:
+		if not is_in_group(WorldPartitionManager.GROUP_NAME):
+			add_to_group(WorldPartitionManager.GROUP_NAME)
+
 	func get_debug_stats() -> Dictionary:
 		return {
 			"active_cells": 4,

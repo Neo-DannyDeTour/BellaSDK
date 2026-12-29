@@ -322,3 +322,146 @@ func test_pending_unload_hlod_out_of_range_finalizes_without_mounting() -> void:
 	assert_eq(int(mgr.get_debug_stats()["active_hlods"]), 0)
 	assert_eq(int(mgr.get_debug_stats()["active_cells"]), 0)
 	assert_false(mgr._pending_unload_hlod.has(&"cell_4_0_0"))
+
+
+## Verifies group registration on tree entry, removal on exit, and find_in_scene edge cases.
+func test_group_registration_and_find_in_scene() -> void:
+	assert_eq(WorldPartitionManager.GROUP_NAME, &"world_partition_manager")
+	assert_null(WorldPartitionManager.find_in_scene(null))
+
+	var scene_root: Node3D = Node3D.new()
+	scene_root.name = "UnpartitionedScene"
+	add_child(scene_root)
+	assert_null(WorldPartitionManager.find_in_scene(scene_root))
+
+	var mgr: WorldPartitionManager = WorldPartitionManager.new()
+	mgr.name = "CustomPartitionNode"
+	assert_same(WorldPartitionManager.find_in_scene(mgr), mgr)
+
+	scene_root.add_child(mgr)
+	assert_true(mgr.is_in_group(WorldPartitionManager.GROUP_NAME))
+	assert_true(get_tree().get_nodes_in_group(WorldPartitionManager.GROUP_NAME).has(mgr))
+	assert_same(WorldPartitionManager.find_in_scene(scene_root), mgr)
+	assert_same(WorldPartitionManager.find_in_scene(mgr), mgr)
+
+	scene_root.remove_child(mgr)
+	assert_false(get_tree().get_nodes_in_group(WorldPartitionManager.GROUP_NAME).has(mgr))
+	assert_null(WorldPartitionManager.find_in_scene(scene_root))
+
+	scene_root.add_child(mgr)
+	mgr.queue_free()
+	assert_null(WorldPartitionManager.find_in_scene(scene_root))
+	assert_null(WorldPartitionManager.find_in_scene(mgr))
+
+	scene_root.free()
+
+
+## Verifies find_in_scene returns incoming manager while outgoing scene is queued for deletion.
+func test_find_in_scene_isolates_incoming_scene_during_atomic_swap() -> void:
+	var old_scene: Node3D = Node3D.new()
+	old_scene.name = "OutgoingScene"
+	var old_mgr: WorldPartitionManager = WorldPartitionManager.new()
+	old_scene.add_child(old_mgr)
+	add_child(old_scene)
+
+	var new_scene: Node3D = Node3D.new()
+	new_scene.name = "IncomingScene"
+	var new_mgr: WorldPartitionManager = WorldPartitionManager.new()
+	new_scene.add_child(new_mgr)
+	add_child(new_scene)
+
+	old_scene.queue_free()
+
+	assert_same(WorldPartitionManager.find_in_scene(new_scene), new_mgr)
+	assert_same(FastLevelLoader._find_partition_manager(new_scene), new_mgr)
+	assert_null(WorldPartitionManager.find_in_scene(old_scene))
+
+	old_scene.free()
+	new_scene.free()
+
+
+## Verifies WorldStreamingSource and WorldStreamingZone prefer export overrides over group lookup.
+func test_streaming_source_and_zone_override_and_group_fallback() -> void:
+	var tree: SceneTree = get_tree()
+	var prev_scene: Node = tree.current_scene
+
+	var scene_root: Node3D = Node3D.new()
+	scene_root.name = "StreamingTestScene"
+	var scene_mgr: WorldPartitionManager = WorldPartitionManager.new()
+	scene_root.add_child(scene_mgr)
+	tree.root.add_child(scene_root)
+	tree.current_scene = scene_root
+
+	var override_mgr: WorldPartitionManager = WorldPartitionManager.new()
+	add_child(override_mgr)
+
+	var source: WorldStreamingSource = WorldStreamingSource.new()
+	source.partition_manager = override_mgr
+	scene_root.add_child(source)
+	assert_same(source._resolve_manager(), override_mgr)
+	source.partition_manager = null
+	assert_same(source._resolve_manager(), scene_mgr)
+
+	var zone: WorldStreamingZone = WorldStreamingZone.new()
+	zone.partition_manager = override_mgr
+	scene_root.add_child(zone)
+	assert_same(zone._resolve_manager(), override_mgr)
+	zone.partition_manager = null
+	assert_same(zone._resolve_manager(), scene_mgr)
+
+	tree.current_scene = prev_scene
+	override_mgr.free()
+	scene_root.free()
+
+
+## Regression test proving unpartitioned lookup stays O(1) on a 2,000-node scene.
+func test_find_in_scene_is_constant_time_on_large_unpartitioned_scene() -> void:
+	var small_scene: Node3D = Node3D.new()
+	for i: int in range(10):
+		var child: Node3D = Node3D.new()
+		child.name = "Small_%d" % i
+		small_scene.add_child(child)
+	add_child(small_scene)
+
+	var large_scene: Node3D = Node3D.new()
+	for i: int in range(2000):
+		var child: Node3D = Node3D.new()
+		child.name = "Large_%d" % i
+		large_scene.add_child(child)
+	add_child(large_scene)
+
+	# Warm up GDScript dispatch before timing.
+	assert_null(WorldPartitionManager.find_in_scene(small_scene))
+	assert_null(WorldPartitionManager.find_in_scene(large_scene))
+	assert_null(FastLevelLoader._find_partition_manager(large_scene))
+
+	var iterations: int = 200
+	var small_start: int = Time.get_ticks_usec()
+	for i: int in range(iterations):
+		assert_null(WorldPartitionManager.find_in_scene(small_scene))
+	var small_avg_usec: float = float(Time.get_ticks_usec() - small_start) / float(iterations)
+
+	var large_start: int = Time.get_ticks_usec()
+	for i: int in range(iterations):
+		assert_null(FastLevelLoader._find_partition_manager(large_scene))
+	var large_avg_usec: float = float(Time.get_ticks_usec() - large_start) / float(iterations)
+
+	small_scene.free()
+	large_scene.free()
+
+	assert_lt(
+		large_avg_usec,
+		100.0,
+		(
+			"O(1) lookup on 2,000-node unpartitioned scene exceeded 100 usec (%.2f usec)."
+			% large_avg_usec
+		)
+	)
+	assert_lt(
+		large_avg_usec,
+		maxf(small_avg_usec * 10.0, 50.0),
+		(
+			"Lookup time scaled with scene size (small=%.2f usec, large=%.2f usec)."
+			% [small_avg_usec, large_avg_usec]
+		)
+	)

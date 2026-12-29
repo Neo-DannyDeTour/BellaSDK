@@ -14,6 +14,9 @@ enum CellState {
 	UNLOADING,
 }
 
+## SceneTree group used for O(1) lookup of active [WorldPartitionManager] instances.
+const GROUP_NAME: StringName = &"world_partition_manager"
+
 ## Maximum full cell scenes instantiated and attached per frame.
 const MAX_ATTACHES_PER_FRAME: int = 1
 
@@ -139,6 +142,33 @@ var _hlod_container: Node3D = null
 
 ## Timer driving threaded I/O completion polling.
 var _io_timer: Timer = null
+
+
+## Returns the active [WorldPartitionManager] inside [param scene_root] in O(1) via scene groups.
+static func find_in_scene(scene_root: Node) -> WorldPartitionManager:
+	if not is_instance_valid(scene_root) or scene_root.is_queued_for_deletion():
+		return null
+	if scene_root is WorldPartitionManager:
+		return scene_root as WorldPartitionManager
+	if not scene_root.is_inside_tree():
+		return null
+	var tree: SceneTree = scene_root.get_tree()
+	if not is_instance_valid(tree):
+		return null
+	for candidate: Node in tree.get_nodes_in_group(GROUP_NAME):
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if not (candidate is WorldPartitionManager):
+			continue
+		if candidate == scene_root or scene_root.is_ancestor_of(candidate):
+			return candidate as WorldPartitionManager
+	return null
+
+
+## Registers this manager in [constant GROUP_NAME] for O(1) scene-tree lookup.
+func _enter_tree() -> void:
+	if not is_in_group(GROUP_NAME):
+		add_to_group(GROUP_NAME)
 
 
 ## Initializes internal containers and polling timer while keeping _process idle.
