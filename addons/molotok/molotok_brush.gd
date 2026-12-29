@@ -1342,6 +1342,32 @@ func bridge_edges(edges: Array[Vector2i], mat: Material = null) -> Dictionary:
 	return res
 
 
+## Caps a closed open border edge loop with an outward-wound polygon face and rebuilds.
+func fill_hole(edges: Array[Vector2i], mat: Material = null) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.fill_hole(vertices, faces, edges, mat)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Uniformly insets selected face(s) or coplanar face regions with a quad border ring and rebuilds.
+func inset_faces_uniform(face_indices: Array[int], amount: float) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.inset_faces_uniform(
+		vertices, faces, face_indices, amount
+	)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
+## Bevels selected interior edges into chamfer or rounded strips with corner caps and rebuilds.
+func bevel_edges(edges: Array[Vector2i], width: float, segments: int = 1) -> Dictionary:
+	var res: Dictionary = MolotokTopologyOps.bevel_edges(vertices, faces, edges, width, segments)
+	if res.get("ok", false):
+		_apply_clip_data(res)
+	return res
+
+
 ## Imports any [Mesh] into a [MolotokBrush], welding at 0.001m and merging coplanar triangles.
 static func from_mesh(mesh: Mesh, mat: Material = null) -> MolotokBrush:
 	if not is_instance_valid(mesh) or mesh.get_surface_count() == 0:

@@ -13,6 +13,9 @@ const MAX_SEARCH_DEPTH: int = 32
 const SCAN_ROOT_PATH: String = "res://"
 
 ## Directory names excluded from the project script scan.
+## `test/` is excluded because GUT (`addons/gut/`) is not installed in the asset-validation CI job
+## and `test/asset_integration/` references excluded local-only asset classes; unit/integration
+## tests are compiled and executed by the dedicated GUT CI jobs.
 const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
@@ -20,6 +23,7 @@ const EXCLUDED_DIRS: Array[String] = [
 	"build",
 	"demo",
 	"humanizer",
+	"test",
 	"venv",
 ]
 

@@ -1,10 +1,19 @@
 @tool
 class_name MolotokTopologyOps
 extends RefCounted
-## Stateless B-Rep topology ops for MolotokBrush (Dissolve, Detach, Merge, Connect/Loop, Bridge).
+## Stateless B-Rep topology ops for MolotokBrush (Dissolve, Detach, Merge, Connect, Bridge, Fill, Inset, Bevel).
 
 ## Collinearity dot-product threshold for pruning redundant 2-valence vertices.
 const COLLINEAR_DOT: float = 0.9999
+
+## Maximum miter-length multiplier relative to inset width to prevent sharp-corner spikes.
+const INSET_MITER_LIMIT: float = 4.0
+
+## Minimum positive offset/bevel width in meters.
+const MIN_OP_WIDTH: float = 0.0001
+
+## Maximum supported segment count for edge bevel arcs.
+const MAX_BEVEL_SEGMENTS: int = 8
 
 
 ## Dissolves interior coplanar edges, merges adjacent faces, and prunes collinear 2-valence verts.
@@ -313,6 +322,962 @@ static func bridge_edges(
 		"created_faces": created,
 		"error": "",
 	}
+
+
+## Caps a closed single-face border loop from selected border edges (auto-walking if partial).
+static func fill_hole(
+	vertices: PackedVector3Array,
+	faces: Array[Dictionary],
+	edges: Array[Vector2i],
+	material: Material = null,
+) -> Dictionary:
+	var unique_edges: Array[Vector2i] = _dedup_edges(edges)
+	if unique_edges.is_empty():
+		return _fail("Select at least one open border edge to fill hole.")
+	if vertices.is_empty() or faces.is_empty():
+		return _fail("Brush has no geometry.")
+
+	var edge_counts: Dictionary[Vector2i, int] = {}
+	var edge_first_occ: Dictionary[Vector2i, Dictionary] = {}
+	for f_idx: int in range(faces.size()):
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
+		var count: int = loop.size()
+		for i: int in range(count):
+			var a: int = loop[i]
+			var b: int = loop[(i + 1) % count]
+			if a < 0 or b < 0 or a >= vertices.size() or b >= vertices.size() or a == b:
+				continue
+			var ek: Vector2i = _canon_edge(a, b)
+			edge_counts[ek] = edge_counts.get(ek, 0) + 1
+			if not edge_first_occ.has(ek):
+				edge_first_occ[ek] = {"face_idx": f_idx, "a": a, "b": b}
+
+	var border_info: Dictionary[Vector2i, Dictionary] = {}
+	var out_adj: Dictionary[int, Array] = {}
+	for ek: Vector2i in edge_counts.keys():
+		if edge_counts[ek] == 1:
+			var occ: Dictionary = edge_first_occ[ek]
+			border_info[ek] = occ
+			var a: int = int(occ["a"])
+			var b: int = int(occ["b"])
+			if not out_adj.has(a):
+				out_adj[a] = []
+			(out_adj[a] as Array).append(b)
+
+	for edge: Vector2i in unique_edges:
+		if edge.x < 0 or edge.y < 0 or edge.x >= vertices.size() or edge.y >= vertices.size():
+			return _fail("Selected edge references an invalid vertex.")
+		if not border_info.has(edge):
+			return _fail("Fill Hole requires open border edges (shared by exactly one face).")
+
+	var seed_edge: Vector2i = unique_edges[0]
+	var seed_info: Dictionary = border_info[seed_edge]
+	var start_v: int = int(seed_info["a"])
+	var walked: PackedInt32Array = PackedInt32Array()
+	var walked_edges: Dictionary[Vector2i, bool] = {}
+	var cur_v: int = start_v
+	var max_steps: int = border_info.size() + 1
+
+	for _step: int in range(max_steps):
+		walked.append(cur_v)
+		if not out_adj.has(cur_v):
+			return _fail("Selected border is open and does not form a closed loop.")
+		var next_list: Array = out_adj[cur_v]
+		if next_list.size() != 1:
+			return _fail("Border loop branches at a vertex; cannot determine a single hole.")
+		var next_v: int = int(next_list[0])
+		walked_edges[_canon_edge(cur_v, next_v)] = true
+		if next_v == start_v:
+			break
+		if _find_index_in_loop(walked, next_v) >= 0:
+			return _fail("Border walk encountered an unexpected self-loop.")
+		cur_v = next_v
+
+	if walked.size() < 3 or walked_edges.size() != walked.size():
+		return _fail("Selected border does not form a valid closed loop.")
+
+	for edge: Vector2i in unique_edges:
+		if not walked_edges.has(edge):
+			return _fail("Selected edges must belong to a single closed border loop.")
+
+	# Reverse border half-edge direction so the cap face traverses edges opposite to neighbors.
+	var cap_loop: PackedInt32Array = MolotokGeometryUtils.dedup_consecutive(
+		_reverse_indices(walked)
+	)
+	if cap_loop.size() < 3 or MolotokGeometryUtils.count_unique_indices(cap_loop) < 3:
+		return _fail("Border loop is degenerate.")
+	if MolotokGeometryUtils.compute_face_normal(vertices, cap_loop).length_squared() < 1e-10:
+		return _fail("Border loop is collinear or zero-area.")
+
+	var ref_face_idx: int = int(seed_info["face_idx"])
+	var ref_face: Dictionary = faces[ref_face_idx]
+	var cap_mat: Material = material
+	if not is_instance_valid(cap_mat):
+		var raw_rm: Variant = ref_face.get("material", null)
+		if raw_rm is Material and is_instance_valid(raw_rm as Material):
+			cap_mat = raw_rm as Material
+	var uv_scale: Vector2 = MolotokGeometryUtils.get_vec2(ref_face, "uv_scale", Vector2.ONE)
+	var uv_offset: Vector2 = MolotokGeometryUtils.get_vec2(ref_face, "uv_offset", Vector2.ZERO)
+	var uv_rot: float = MolotokGeometryUtils.get_float(ref_face, "uv_rotation", 0.0)
+
+	var out_verts: PackedVector3Array = vertices.duplicate()
+	var out_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(faces)
+	out_faces.append(MolotokBrush.make_face(cap_loop, cap_mat, uv_scale, uv_offset, uv_rot))
+
+	return {
+		"ok": true,
+		"vertices": out_verts,
+		"faces": out_faces,
+		"created_face_idx": out_faces.size() - 1,
+		"error": "",
+	}
+
+
+## Computes miter-clamped uniform inward inset for convex/concave polygons and coplanar regions.
+static func inset_faces_uniform(
+	vertices: PackedVector3Array,
+	faces: Array[Dictionary],
+	face_indices: Array[int],
+	amount: float,
+) -> Dictionary:
+	if vertices.is_empty() or faces.is_empty():
+		return _fail("Brush has no geometry to inset.")
+	if amount < MIN_OP_WIDTH:
+		return _fail("Inset width must be greater than zero.")
+
+	var selected: Array[int] = []
+	var selected_set: Dictionary[int, bool] = {}
+	for fi: int in face_indices:
+		if fi >= 0 and fi < faces.size() and not selected_set.has(fi):
+			selected_set[fi] = true
+			selected.append(fi)
+	if selected.is_empty():
+		return _fail("Select at least one face to inset.")
+
+	var regions: Array[Array] = _partition_coplanar_regions(vertices, faces, selected)
+	if regions.is_empty():
+		return _fail("Selected faces are degenerate.")
+
+	var out_verts: PackedVector3Array = vertices.duplicate()
+	var out_faces: Array[Dictionary] = []
+	var replaced_set: Dictionary[int, bool] = {}
+	var region_new_faces: Array[Dictionary] = []
+	var inner_flags: Array[bool] = []
+
+	for region_arr: Array in regions:
+		var reg_faces: Array[int] = []
+		for raw_fi: Variant in region_arr:
+			var fi: int = int(raw_fi)
+			reg_faces.append(fi)
+			replaced_set[fi] = true
+		var reg_res: Dictionary = _build_coplanar_region_inset(out_verts, faces, reg_faces, amount)
+		if not reg_res.get("ok", false):
+			return reg_res
+		var added_faces: Array[Dictionary] = MolotokGeometryUtils.to_typed_faces(
+			reg_res.get("faces", [])
+		)
+		var inner_local_idx: int = MolotokGeometryUtils.get_int(reg_res, "inner_local_idx", -1)
+		for k: int in range(added_faces.size()):
+			region_new_faces.append(added_faces[k])
+			inner_flags.append(k == inner_local_idx)
+
+	var inner_face_indices: Array[int] = []
+	for f_idx: int in range(faces.size()):
+		if not replaced_set.has(f_idx):
+			out_faces.append(faces[f_idx].duplicate(true))
+	for k: int in range(region_new_faces.size()):
+		if inner_flags[k]:
+			inner_face_indices.append(out_faces.size())
+		out_faces.append(region_new_faces[k])
+
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(out_verts, out_faces, false)
+	var final_faces: Array[Dictionary] = MolotokGeometryUtils.to_typed_faces(pruned["faces"])
+	return {
+		"ok": true,
+		"vertices": pruned["vertices"],
+		"faces": final_faces,
+		"inner_face_indices": inner_face_indices,
+		"error": "",
+	}
+
+
+## Splits selected interior edges into chamfer or rounded arc strips (1..8 segs) with corner caps.
+static func bevel_edges(
+	vertices: PackedVector3Array,
+	faces: Array[Dictionary],
+	edges: Array[Vector2i],
+	width: float,
+	segments: int = 1,
+) -> Dictionary:
+	if vertices.is_empty() or faces.is_empty():
+		return _fail("Brush has no geometry to bevel.")
+	if width < MIN_OP_WIDTH:
+		return _fail("Bevel width must be greater than zero.")
+
+	var unique_edges: Array[Vector2i] = _dedup_edges(edges)
+	if unique_edges.is_empty():
+		return _fail("Select at least one interior edge to bevel.")
+
+	var seg_count: int = clampi(segments, 1, MAX_BEVEL_SEGMENTS)
+	var beveled_set: Dictionary[Vector2i, bool] = {}
+	var edge_occ: Dictionary[Vector2i, Array] = {}
+	var affected_verts: Dictionary[int, bool] = {}
+
+	for edge: Vector2i in unique_edges:
+		if edge.x < 0 or edge.y < 0 or edge.x >= vertices.size() or edge.y >= vertices.size():
+			return _fail("Selected edge references an invalid vertex.")
+		var occs: Array[Dictionary] = _find_directed_edge_occurrences(faces, edge.x, edge.y)
+		if occs.size() != 2:
+			return _fail("Bevel requires interior edges shared by exactly two faces.")
+		beveled_set[edge] = true
+		edge_occ[edge] = occs
+		affected_verts[edge.x] = true
+		affected_verts[edge.y] = true
+
+	var min_incident_len: float = _compute_min_incident_edge_length(vertices, faces, affected_verts)
+	if min_incident_len < MIN_OP_WIDTH * 2.0:
+		return _fail("Selected edge is too short to bevel.")
+	var eff_width: float = minf(width, min_incident_len * 0.49)
+	if eff_width < MIN_OP_WIDTH:
+		return _fail("Bevel width is too small for selected geometry.")
+
+	var face_normals: Array[Vector3] = []
+	face_normals.resize(faces.size())
+	for f_idx: int in range(faces.size()):
+		face_normals[f_idx] = MolotokGeometryUtils.compute_face_normal(
+			vertices, MolotokGeometryUtils.get_face_indices(faces[f_idx])
+		)
+
+	var out_verts: PackedVector3Array = vertices.duplicate()
+	# Maps Vector2i(face_idx, vert_idx) -> new corner vertex index for faces with >=1 beveled edge.
+	var face_corner_vert: Dictionary[Vector2i, int] = {}
+	# Maps Vector3i(vert_idx, edge.x, edge.y) -> slide vertex index on a non-beveled edge.
+	var slide_vert_cache: Dictionary[Vector3i, int] = {}
+
+	for f_idx: int in range(faces.size()):
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
+		var n: int = loop.size()
+		if n < 3:
+			continue
+		var f_norm: Vector3 = face_normals[f_idx]
+		for i: int in range(n):
+			var v: int = loop[i]
+			if not affected_verts.has(v):
+				continue
+			var v_prev: int = loop[(i - 1 + n) % n]
+			var v_next: int = loop[(i + 1) % n]
+			var e_in: Vector2i = _canon_edge(v_prev, v)
+			var e_out: Vector2i = _canon_edge(v, v_next)
+			var in_bev: bool = beveled_set.has(e_in)
+			var out_bev: bool = beveled_set.has(e_out)
+			if not in_bev and not out_bev:
+				continue
+			var corner_idx: int = -1
+			if in_bev and out_bev:
+				var p_miter: Vector3 = _compute_bevel_face_miter(
+					vertices[v], vertices[v_prev], vertices[v_next], f_norm, eff_width
+				)
+				corner_idx = out_verts.size()
+				out_verts.append(p_miter)
+			elif in_bev:
+				corner_idx = _get_or_create_slide_vert(
+					out_verts, vertices, v, v_next, e_out, eff_width, slide_vert_cache
+				)
+			else:
+				corner_idx = _get_or_create_slide_vert(
+					out_verts, vertices, v, v_prev, e_in, eff_width, slide_vert_cache
+				)
+			face_corner_vert[Vector2i(f_idx, v)] = corner_idx
+
+	# Cache arc vertex sequences between (v, c_a, c_b) so adjacent strips share exact seam verts.
+	var arc_cache: Dictionary[Vector3i, PackedInt32Array] = {}
+	var edge_arcs: Dictionary[Vector3i, PackedInt32Array] = {}
+	for edge: Vector2i in unique_edges:
+		var occs: Array = edge_occ[edge]
+		var occ0: Dictionary = occs[0] as Dictionary
+		var occ1: Dictionary = occs[1] as Dictionary
+		var f0: int = int(occ0["face_idx"])
+		var f1: int = int(occ1["face_idx"])
+		var n0: Vector3 = face_normals[f0]
+		var n1: Vector3 = face_normals[f1]
+		for end_v: int in [edge.x, edge.y]:
+			var c0: int = face_corner_vert.get(Vector2i(f0, end_v), -1)
+			var c1: int = face_corner_vert.get(Vector2i(f1, end_v), -1)
+			if c0 < 0 or c1 < 0:
+				return _fail("Failed to compute bevel corners for selected edge.")
+			var arc_seq: PackedInt32Array = _get_or_create_bevel_arc(
+				out_verts, vertices[end_v], end_v, c0, c1, n0, n1, seg_count, arc_cache
+			)
+			edge_arcs[Vector3i(edge.x, edge.y, end_v)] = arc_seq
+
+	# Build per-vertex fan order and determine which affected vertices need corner caps.
+	var vert_bevel_count: Dictionary[int, int] = {}
+	for edge: Vector2i in unique_edges:
+		vert_bevel_count[edge.x] = vert_bevel_count.get(edge.x, 0) + 1
+		vert_bevel_count[edge.y] = vert_bevel_count.get(edge.y, 0) + 1
+
+	var out_faces: Array[Dictionary] = []
+
+	# 1. Rebuild original faces with replaced corners.
+	for f_idx: int in range(faces.size()):
+		var f_dict: Dictionary = faces[f_idx]
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
+		var n: int = loop.size()
+		var new_loop: PackedInt32Array = PackedInt32Array()
+		for i: int in range(n):
+			var v: int = loop[i]
+			if not affected_verts.has(v):
+				new_loop.append(v)
+				continue
+			var key: Vector2i = Vector2i(f_idx, v)
+			if face_corner_vert.has(key):
+				new_loop.append(face_corner_vert[key])
+				continue
+			# Neither incident edge in this face is beveled, but v has beveled edge(s).
+			var v_prev: int = loop[(i - 1 + n) % n]
+			var v_next: int = loop[(i + 1) % n]
+			var e_in: Vector2i = _canon_edge(v_prev, v)
+			var e_out: Vector2i = _canon_edge(v, v_next)
+			var s_in_key: Vector3i = Vector3i(v, e_in.x, e_in.y)
+			var s_out_key: Vector3i = Vector3i(v, e_out.x, e_out.y)
+			var has_s_in: bool = slide_vert_cache.has(s_in_key)
+			var has_s_out: bool = slide_vert_cache.has(s_out_key)
+			if has_s_in and has_s_out:
+				var s_in: int = slide_vert_cache[s_in_key]
+				var s_out: int = slide_vert_cache[s_out_key]
+				if vert_bevel_count.get(v, 0) == 1:
+					var arc_k: Vector3i = Vector3i(v, mini(s_in, s_out), maxi(s_in, s_out))
+					if arc_cache.has(arc_k):
+						var cached_arc: PackedInt32Array = arc_cache[arc_k]
+						if cached_arc[0] == s_in:
+							for av: int in cached_arc:
+								new_loop.append(av)
+						else:
+							for k: int in range(cached_arc.size() - 1, -1, -1):
+								new_loop.append(cached_arc[k])
+					else:
+						new_loop.append(s_in)
+						new_loop.append(s_out)
+				else:
+					new_loop.append(s_in)
+					new_loop.append(s_out)
+			elif has_s_in:
+				new_loop.append(slide_vert_cache[s_in_key])
+				new_loop.append(v)
+			elif has_s_out:
+				new_loop.append(v)
+				new_loop.append(slide_vert_cache[s_out_key])
+			else:
+				new_loop.append(v)
+
+		new_loop = MolotokGeometryUtils.dedup_consecutive(new_loop)
+		if new_loop.size() < 3 or MolotokGeometryUtils.count_unique_indices(new_loop) < 3:
+			return _fail("Bevel width collapses an adjacent face.")
+		var new_norm: Vector3 = MolotokGeometryUtils.compute_face_normal(out_verts, new_loop)
+		if new_norm.length_squared() < 1e-10 or new_norm.dot(face_normals[f_idx]) < 0.1:
+			return _fail("Bevel width inverts an adjacent face.")
+		out_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, new_loop))
+
+	# 2. Emit bevel strip quads for every beveled edge.
+	for edge: Vector2i in unique_edges:
+		var occs: Array = edge_occ[edge]
+		var occ0: Dictionary = occs[0] as Dictionary
+		var f0: int = int(occ0["face_idx"])
+		var u: int = int(occ0["a"])
+		var v: int = int(occ0["b"])
+		var arc_u: PackedInt32Array = edge_arcs[Vector3i(edge.x, edge.y, u)]
+		var arc_v: PackedInt32Array = edge_arcs[Vector3i(edge.x, edge.y, v)]
+		var ref_face: Dictionary = faces[f0]
+		for s: int in range(seg_count):
+			var quad: PackedInt32Array = MolotokGeometryUtils.dedup_consecutive(
+				PackedInt32Array([arc_v[s], arc_u[s], arc_u[s + 1], arc_v[s + 1]])
+			)
+			if quad.size() < 3 or MolotokGeometryUtils.count_unique_indices(quad) < 3:
+				continue
+			if MolotokGeometryUtils.compute_face_normal(out_verts, quad).length_squared() < 1e-10:
+				continue
+			out_faces.append(MolotokGeometryUtils.clone_face_with_indices(ref_face, quad))
+
+	# 3. Emit corner cap polygons where >=2 beveled edges (or high-valence single bevel) leave a hole.
+	for v: int in affected_verts.keys():
+		var cap_faces: Array[Dictionary] = _build_bevel_corner_caps(
+			out_verts,
+			vertices,
+			faces,
+			face_normals,
+			v,
+			beveled_set,
+			face_corner_vert,
+			slide_vert_cache,
+			edge_arcs,
+			seg_count,
+			vert_bevel_count.get(v, 0),
+		)
+		for cf: Dictionary in cap_faces:
+			out_faces.append(cf)
+
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(out_verts, out_faces)
+	return {
+		"ok": true,
+		"vertices": pruned["vertices"],
+		"faces": pruned["faces"],
+		"beveled_count": unique_edges.size(),
+		"segments": seg_count,
+		"width": eff_width,
+		"error": "",
+	}
+
+
+## Partitions selected face indices into edge-connected coplanar regions.
+static func _partition_coplanar_regions(
+	verts: PackedVector3Array,
+	faces: Array[Dictionary],
+	selected: Array[int],
+) -> Array[Array]:
+	var face_norms: Dictionary[int, Vector3] = {}
+	var face_centers: Dictionary[int, Vector3] = {}
+	var edge_to_sel: Dictionary[Vector2i, Array] = {}
+	var valid_sel: Array[int] = []
+
+	for fi: int in selected:
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[fi])
+		var n: Vector3 = MolotokGeometryUtils.compute_face_normal(verts, loop)
+		if n.length_squared() < 1e-10:
+			continue
+		valid_sel.append(fi)
+		face_norms[fi] = n
+		face_centers[fi] = _compute_face_center(verts, loop)
+		var cnt: int = loop.size()
+		for i: int in range(cnt):
+			var ek: Vector2i = _canon_edge(loop[i], loop[(i + 1) % cnt])
+			if not edge_to_sel.has(ek):
+				edge_to_sel[ek] = []
+			(edge_to_sel[ek] as Array).append(fi)
+
+	var visited: Dictionary[int, bool] = {}
+	var regions: Array[Array] = []
+	for seed: int in valid_sel:
+		if visited.has(seed):
+			continue
+		visited[seed] = true
+		var reg: Array[int] = [seed]
+		var queue: Array[int] = [seed]
+		var head: int = 0
+		var seed_n: Vector3 = face_norms[seed]
+		var seed_c: Vector3 = face_centers[seed]
+		while head < queue.size():
+			var cur: int = queue[head]
+			head += 1
+			var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[cur])
+			var cnt: int = loop.size()
+			for i: int in range(cnt):
+				var ek: Vector2i = _canon_edge(loop[i], loop[(i + 1) % cnt])
+				var inc: Array = edge_to_sel.get(ek, [])
+				for raw_nb: Variant in inc:
+					var nb: int = int(raw_nb)
+					if visited.has(nb):
+						continue
+					if face_norms[nb].dot(seed_n) < MolotokBrush.COPLANAR_DOT:
+						continue
+					if absf((face_centers[nb] - seed_c).dot(seed_n)) > 0.01:
+						continue
+					visited[nb] = true
+					reg.append(nb)
+					queue.append(nb)
+		regions.append(reg)
+	return regions
+
+
+## Builds border quads and inner polygon for one connected coplanar face region.
+static func _build_coplanar_region_inset(
+	out_verts: PackedVector3Array,
+	orig_faces: Array[Dictionary],
+	reg_faces: Array[int],
+	amount: float,
+) -> Dictionary:
+	var dir_edge_counts: Dictionary[Vector2i, int] = {}
+	var dir_edges: Array[Vector2i] = []
+	var norm_sum: Vector3 = Vector3.ZERO
+
+	for fi: int in reg_faces:
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_faces[fi])
+		norm_sum += MolotokGeometryUtils.compute_face_normal(out_verts, loop)
+		var cnt: int = loop.size()
+		for i: int in range(cnt):
+			var a: int = loop[i]
+			var b: int = loop[(i + 1) % cnt]
+			if a == b:
+				continue
+			var ek: Vector2i = _canon_edge(a, b)
+			dir_edge_counts[ek] = dir_edge_counts.get(ek, 0) + 1
+			dir_edges.append(Vector2i(a, b))
+
+	if norm_sum.length_squared() < 1e-10:
+		return _fail("Selected face region is degenerate.")
+	var norm: Vector3 = norm_sum.normalized()
+
+	var boundary_out: Dictionary[int, Array] = {}
+	var boundary_edge_count: int = 0
+	var first_start: int = -1
+	for de: Vector2i in dir_edges:
+		var ek: Vector2i = _canon_edge(de.x, de.y)
+		if dir_edge_counts[ek] == 1:
+			if not boundary_out.has(de.x):
+				boundary_out[de.x] = []
+			(boundary_out[de.x] as Array).append(de.y)
+			boundary_edge_count += 1
+			if first_start < 0:
+				first_start = de.x
+
+	if boundary_edge_count < 3 or first_start < 0:
+		return _fail("Selected face region has no valid outer boundary.")
+
+	var outer_loop: PackedInt32Array = PackedInt32Array()
+	var cur_v: int = first_start
+	for _step: int in range(boundary_edge_count + 1):
+		outer_loop.append(cur_v)
+		if not boundary_out.has(cur_v):
+			return _fail("Selected region has an open or non-manifold boundary.")
+		var nbs: Array = boundary_out[cur_v]
+		if nbs.size() != 1:
+			return _fail("Selected region has a pinched boundary vertex.")
+		var nxt_v: int = int(nbs[0])
+		if nxt_v == first_start:
+			break
+		if _find_index_in_loop(outer_loop, nxt_v) >= 0:
+			return _fail("Selected region boundary self-intersects.")
+		cur_v = nxt_v
+
+	if outer_loop.size() != boundary_edge_count:
+		return _fail("Uniform inset requires a simple region without interior holes.")
+
+	var origin: Vector3 = _compute_face_center(out_verts, outer_loop)
+	var u_axis: Vector3 = (
+		Vector3.UP.cross(norm).normalized() if absf(norm.y) <= 0.9 else Vector3.RIGHT
+	)
+	var v_axis: Vector3 = norm.cross(u_axis).normalized()
+
+	var k: int = outer_loop.size()
+	var outer_2d: PackedVector2Array = PackedVector2Array()
+	outer_2d.resize(k)
+	for i: int in range(k):
+		var rel: Vector3 = out_verts[outer_loop[i]] - origin
+		outer_2d[i] = Vector2(rel.dot(u_axis), rel.dot(v_axis))
+
+	var outer_area: float = _signed_area_2d(outer_2d)
+	if absf(outer_area) < 1e-6:
+		return _fail("Selected face has zero area.")
+	var is_ccw: bool = outer_area > 0.0
+
+	var edge_dirs: Array[Vector2] = []
+	var edge_in_norms: Array[Vector2] = []
+	edge_dirs.resize(k)
+	edge_in_norms.resize(k)
+	for i: int in range(k):
+		var d: Vector2 = outer_2d[(i + 1) % k] - outer_2d[i]
+		var d_len: float = d.length()
+		if d_len < 1e-6:
+			return _fail("Selected face contains a zero-length edge.")
+		var du: Vector2 = d / d_len
+		edge_dirs[i] = du
+		edge_in_norms[i] = Vector2(-du.y, du.x) if is_ccw else Vector2(du.y, -du.x)
+
+	var inner_2d: PackedVector2Array = PackedVector2Array()
+	inner_2d.resize(k)
+	var max_miter: float = amount * INSET_MITER_LIMIT
+	for i: int in range(k):
+		var n_prev: Vector2 = edge_in_norms[(i - 1 + k) % k]
+		var n_next: Vector2 = edge_in_norms[i]
+		var dot_n: float = n_prev.dot(n_next)
+		var offset_2d: Vector2 = Vector2.ZERO
+		if dot_n > 0.9999:
+			offset_2d = n_next * amount
+		else:
+			var denom: float = maxf(1.0 + dot_n, 0.05)
+			offset_2d = (n_prev + n_next) * (amount / denom)
+			var off_len: float = offset_2d.length()
+			if off_len > max_miter:
+				offset_2d = offset_2d * (max_miter / off_len)
+		inner_2d[i] = outer_2d[i] + offset_2d
+
+	if not _validate_inset_polygon_2d(outer_2d, inner_2d, edge_dirs, outer_area):
+		return _fail("Inset width is too large and causes self-intersection.")
+
+	var inner_loop: PackedInt32Array = PackedInt32Array()
+	inner_loop.resize(k)
+	for i: int in range(k):
+		var p3: Vector3 = origin + u_axis * inner_2d[i].x + v_axis * inner_2d[i].y
+		var vi: int = out_verts.size()
+		out_verts.append(p3)
+		inner_loop[i] = vi
+
+	var ref_face: Dictionary = orig_faces[reg_faces[0]]
+	var new_faces: Array[Dictionary] = []
+	for i: int in range(k):
+		var next_i: int = (i + 1) % k
+		var quad: PackedInt32Array = PackedInt32Array(
+			[outer_loop[i], outer_loop[next_i], inner_loop[next_i], inner_loop[i]]
+		)
+		var qn: Vector3 = MolotokGeometryUtils.compute_face_normal(out_verts, quad)
+		if qn.length_squared() < 1e-10 or qn.dot(norm) < 0.5:
+			return _fail("Inset width produces an inverted or degenerate border quad.")
+		new_faces.append(MolotokGeometryUtils.clone_face_with_indices(ref_face, quad))
+
+	var inner_norm: Vector3 = MolotokGeometryUtils.compute_face_normal(out_verts, inner_loop)
+	if inner_norm.length_squared() < 1e-10 or inner_norm.dot(norm) < 0.5:
+		return _fail("Inset width collapses or inverts the inner face.")
+	var inner_local_idx: int = new_faces.size()
+	new_faces.append(MolotokGeometryUtils.clone_face_with_indices(ref_face, inner_loop))
+
+	return {"ok": true, "faces": new_faces, "inner_local_idx": inner_local_idx}
+
+
+## Computes the signed 2D area of a polygon loop (positive for CCW, negative for CW).
+static func _signed_area_2d(poly: PackedVector2Array) -> float:
+	var n: int = poly.size()
+	if n < 3:
+		return 0.0
+	var area2: float = 0.0
+	for i: int in range(n):
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % n]
+		area2 += a.x * b.y - b.x * a.y
+	return area2 * 0.5
+
+
+## Validates that an inset 2D polygon did not invert, reverse edges, or self-intersect.
+static func _validate_inset_polygon_2d(
+	outer_2d: PackedVector2Array,
+	inner_2d: PackedVector2Array,
+	outer_dirs: Array[Vector2],
+	outer_area: float,
+) -> bool:
+	var k: int = inner_2d.size()
+	var inner_area: float = _signed_area_2d(inner_2d)
+	if absf(inner_area) < 1e-6:
+		return false
+	if (inner_area > 0.0) != (outer_area > 0.0):
+		return false
+	for i: int in range(k):
+		var ie: Vector2 = inner_2d[(i + 1) % k] - inner_2d[i]
+		if ie.dot(outer_dirs[i]) <= 1e-4:
+			return false
+	for i: int in range(k):
+		var a0: Vector2 = inner_2d[i]
+		var a1: Vector2 = inner_2d[(i + 1) % k]
+		for j: int in range(i + 2, k):
+			if i == 0 and j == k - 1:
+				continue
+			if _segments_intersect_2d(a0, a1, inner_2d[j], inner_2d[(j + 1) % k]):
+				return false
+	for i: int in range(k):
+		if not _point_in_polygon_2d(inner_2d[i], outer_2d):
+			return false
+	return true
+
+
+## Returns true if closed 2D segments [a0, a1] and [b0, b1] intersect.
+static func _segments_intersect_2d(a0: Vector2, a1: Vector2, b0: Vector2, b1: Vector2) -> bool:
+	var r: Vector2 = a1 - a0
+	var s: Vector2 = b1 - b0
+	var denom: float = r.cross(s)
+	var qp: Vector2 = b0 - a0
+	if absf(denom) < 1e-8:
+		return false
+	var t: float = qp.cross(s) / denom
+	var u: float = qp.cross(r) / denom
+	return t >= -1e-5 and t <= 1.0 + 1e-5 and u >= -1e-5 and u <= 1.0 + 1e-5
+
+
+## Ray-casting point-in-polygon test in 2D.
+static func _point_in_polygon_2d(pt: Vector2, poly: PackedVector2Array) -> bool:
+	var inside: bool = false
+	var n: int = poly.size()
+	var j: int = n - 1
+	for i: int in range(n):
+		var pi: Vector2 = poly[i]
+		var pj: Vector2 = poly[j]
+		if (pi.y > pt.y) != (pj.y > pt.y):
+			var x_int: float = (pj.x - pi.x) * (pt.y - pi.y) / (pj.y - pi.y) + pi.x
+			if pt.x < x_int:
+				inside = not inside
+		j = i
+	return inside
+
+
+## Returns the shortest edge length incident to any vertex in [param affected_verts].
+static func _compute_min_incident_edge_length(
+	verts: PackedVector3Array,
+	faces: Array[Dictionary],
+	affected_verts: Dictionary[int, bool],
+) -> float:
+	var min_len: float = INF
+	for f_dict: Dictionary in faces:
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
+		var n: int = loop.size()
+		for i: int in range(n):
+			var a: int = loop[i]
+			var b: int = loop[(i + 1) % n]
+			if affected_verts.has(a) or affected_verts.has(b):
+				var d: float = verts[a].distance_to(verts[b])
+				if d < min_len:
+					min_len = d
+	return 0.0 if min_len == INF else min_len
+
+
+## Computes the 3D miter-offset corner inside a face plane when both incident edges are beveled.
+static func _compute_bevel_face_miter(
+	p_v: Vector3,
+	p_prev: Vector3,
+	p_next: Vector3,
+	face_norm: Vector3,
+	width: float,
+) -> Vector3:
+	var d_in: Vector3 = (p_prev - p_v).normalized()
+	var d_out: Vector3 = (p_next - p_v).normalized()
+	# In Godot right-handed CW winding around face_norm:
+	# face_norm.cross(d_in) and d_out.cross(face_norm) point inward into the face.
+	var n_in: Vector3 = face_norm.cross(d_in).normalized()
+	var n_out: Vector3 = d_out.cross(face_norm).normalized()
+	var dot_n: float = n_in.dot(n_out)
+	if dot_n > 0.9999:
+		return p_v + n_out * width
+	var denom: float = maxf(1.0 + dot_n, 0.1)
+	var miter: Vector3 = (n_in + n_out) * (width / denom)
+	var max_len: float = width * 2.5
+	if miter.length() > max_len:
+		miter = miter.normalized() * max_len
+	return p_v + miter
+
+
+## Returns or creates the cached slide vertex at distance [param width] along a non-beveled edge.
+static func _get_or_create_slide_vert(
+	out_verts: PackedVector3Array,
+	orig_verts: PackedVector3Array,
+	v: int,
+	other_v: int,
+	edge_key: Vector2i,
+	width: float,
+	cache: Dictionary[Vector3i, int],
+) -> int:
+	var k: Vector3i = Vector3i(v, edge_key.x, edge_key.y)
+	if cache.has(k):
+		return cache[k]
+	var dir: Vector3 = orig_verts[other_v] - orig_verts[v]
+	var d_len: float = dir.length()
+	var dist: float = minf(width, d_len * 0.49)
+	var pos: Vector3 = orig_verts[v] + (dir / maxf(d_len, 1e-8)) * dist
+	var idx: int = out_verts.size()
+	out_verts.append(pos)
+	cache[k] = idx
+	return idx
+
+
+## Returns or creates a rational quadratic Bezier arc vertex sequence from [param c0] to [param c1].
+static func _get_or_create_bevel_arc(
+	out_verts: PackedVector3Array,
+	ctrl_pt: Vector3,
+	orig_v: int,
+	c0: int,
+	c1: int,
+	n0: Vector3,
+	n1: Vector3,
+	seg_count: int,
+	cache: Dictionary[Vector3i, PackedInt32Array],
+) -> PackedInt32Array:
+	var lo: int = mini(c0, c1)
+	var hi: int = maxi(c0, c1)
+	var key: Vector3i = Vector3i(orig_v, lo, hi)
+	if cache.has(key):
+		var cached: PackedInt32Array = cache[key]
+		return cached if cached[0] == c0 else _reverse_indices(cached)
+
+	var seq: PackedInt32Array = PackedInt32Array()
+	seq.append(lo)
+	if seg_count > 1:
+		var p_a: Vector3 = out_verts[lo]
+		var p_b: Vector3 = out_verts[hi]
+		var cos_dih: float = clampf(n0.dot(n1), -1.0, 1.0)
+		var w_ctrl: float = clampf(sqrt((1.0 + cos_dih) * 0.5), 0.25, 1.0)
+		for s: int in range(1, seg_count):
+			var t: float = float(s) / float(seg_count)
+			var omt: float = 1.0 - t
+			var w0: float = omt * omt
+			var w1: float = 2.0 * omt * t * w_ctrl
+			var w2: float = t * t
+			var pt: Vector3 = (p_a * w0 + ctrl_pt * w1 + p_b * w2) / (w0 + w1 + w2)
+			var vi: int = out_verts.size()
+			out_verts.append(pt)
+			seq.append(vi)
+	seq.append(hi)
+	cache[key] = seq
+	return seq if seq[0] == c0 else _reverse_indices(seq)
+
+
+## Builds corner cap polygon(s) at affected vertex [param v] when beveled strips meet at a corner.
+static func _build_bevel_corner_caps(
+	out_verts: PackedVector3Array,
+	orig_verts: PackedVector3Array,
+	orig_faces: Array[Dictionary],
+	face_normals: Array[Vector3],
+	v: int,
+	beveled_set: Dictionary[Vector2i, bool],
+	face_corner_vert: Dictionary[Vector2i, int],
+	slide_vert_cache: Dictionary[Vector3i, int],
+	edge_arcs: Dictionary[Vector3i, PackedInt32Array],
+	seg_count: int,
+	beveled_at_v: int,
+) -> Array[Dictionary]:
+	var incident_faces: Array[int] = _order_face_fan_around_vertex(orig_faces, v)
+	if incident_faces.size() < 3:
+		return []
+	if beveled_at_v == 1 and incident_faces.size() == 3:
+		# Single beveled edge at a 3-valence vertex is capped directly by the 3rd face.
+		return []
+
+	var boundary: Array[int] = []
+	var distinct_corners: Dictionary[int, bool] = {}
+	var avg_norm: Vector3 = Vector3.ZERO
+
+	var fan_count: int = incident_faces.size()
+	for i: int in range(fan_count):
+		var f_idx: int = incident_faces[i]
+		avg_norm += face_normals[f_idx]
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_faces[f_idx])
+		var pos: int = _find_index_in_loop(loop, v)
+		if pos < 0:
+			continue
+		var n: int = loop.size()
+		var v_prev: int = loop[(pos - 1 + n) % n]
+		var v_next: int = loop[(pos + 1) % n]
+		var e_in: Vector2i = _canon_edge(v_prev, v)
+		var e_out: Vector2i = _canon_edge(v, v_next)
+		var corner_key: Vector2i = Vector2i(f_idx, v)
+
+		if face_corner_vert.has(corner_key):
+			var c_v: int = face_corner_vert[corner_key]
+			distinct_corners[c_v] = true
+			boundary.append(c_v)
+		else:
+			var s_in_k: Vector3i = Vector3i(v, e_in.x, e_in.y)
+			var s_out_k: Vector3i = Vector3i(v, e_out.x, e_out.y)
+			if slide_vert_cache.has(s_in_k):
+				var sv_in: int = slide_vert_cache[s_in_k]
+				distinct_corners[sv_in] = true
+				boundary.append(sv_in)
+			if not slide_vert_cache.has(s_in_k) or not slide_vert_cache.has(s_out_k):
+				distinct_corners[v] = true
+				boundary.append(v)
+			if slide_vert_cache.has(s_out_k):
+				var sv_out: int = slide_vert_cache[s_out_k]
+				distinct_corners[sv_out] = true
+				boundary.append(sv_out)
+
+		if beveled_set.has(e_out):
+			var arc_key: Vector3i = Vector3i(e_out.x, e_out.y, v)
+			if edge_arcs.has(arc_key):
+				var arc: PackedInt32Array = edge_arcs[arc_key]
+				var c_start: int = face_corner_vert.get(corner_key, -1)
+				if arc[0] == c_start:
+					for k: int in range(1, arc.size() - 1):
+						boundary.append(arc[k])
+				else:
+					for k: int in range(arc.size() - 2, 0, -1):
+						boundary.append(arc[k])
+
+	if distinct_corners.size() < 3:
+		return []
+
+	var cap_loop: PackedInt32Array = _cleanup_spliced_loop(boundary)
+	if cap_loop.size() < 3 or MolotokGeometryUtils.count_unique_indices(cap_loop) < 3:
+		return []
+	if avg_norm.length_squared() < 1e-10:
+		return []
+	avg_norm = avg_norm.normalized()
+
+	var cap_norm: Vector3 = MolotokGeometryUtils.compute_face_normal(out_verts, cap_loop)
+	if cap_norm.length_squared() < 1e-10:
+		return []
+	if cap_norm.dot(avg_norm) < 0.0:
+		cap_loop = _reverse_indices(cap_loop)
+
+	var ref_face: Dictionary = orig_faces[incident_faces[0]]
+	if seg_count <= 1 or cap_loop.size() == 3:
+		return [MolotokGeometryUtils.clone_face_with_indices(ref_face, cap_loop)]
+
+	# Multi-segment rounded corner: domed center vertex + outward triangle fan.
+	var ring_center: Vector3 = _compute_face_center(out_verts, cap_loop)
+	var dome_h: float = maxf((orig_verts[v] - ring_center).dot(avg_norm) * 0.42, 0.0)
+	var center_pt: Vector3 = ring_center + avg_norm * dome_h
+	var center_idx: int = out_verts.size()
+	out_verts.append(center_pt)
+
+	var caps: Array[Dictionary] = []
+	var m: int = cap_loop.size()
+	for i: int in range(m):
+		var tri: PackedInt32Array = PackedInt32Array(
+			[center_idx, cap_loop[i], cap_loop[(i + 1) % m]]
+		)
+		var tn: Vector3 = MolotokGeometryUtils.compute_face_normal(out_verts, tri)
+		if tn.length_squared() < 1e-10:
+			continue
+		if tn.dot(avg_norm) < 0.0:
+			tri = _reverse_indices(tri)
+		caps.append(MolotokGeometryUtils.clone_face_with_indices(ref_face, tri))
+	return caps
+
+
+## Orders faces incident to vertex [param v] in cyclic fan order around [param v].
+static func _order_face_fan_around_vertex(faces: Array[Dictionary], v: int) -> Array[int]:
+	var incident: Array[int] = []
+	var out_edge_to_face: Dictionary[Vector2i, Array] = {}
+	var face_out_edge: Dictionary[int, Vector2i] = {}
+	var face_in_edge: Dictionary[int, Vector2i] = {}
+
+	for f_idx: int in range(faces.size()):
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
+		var pos: int = _find_index_in_loop(loop, v)
+		if pos < 0:
+			continue
+		var n: int = loop.size()
+		var e_in: Vector2i = _canon_edge(loop[(pos - 1 + n) % n], v)
+		var e_out: Vector2i = _canon_edge(v, loop[(pos + 1) % n])
+		incident.append(f_idx)
+		face_in_edge[f_idx] = e_in
+		face_out_edge[f_idx] = e_out
+		if not out_edge_to_face.has(e_in):
+			out_edge_to_face[e_in] = []
+		(out_edge_to_face[e_in] as Array).append(f_idx)
+		if not out_edge_to_face.has(e_out):
+			out_edge_to_face[e_out] = []
+		(out_edge_to_face[e_out] as Array).append(f_idx)
+
+	if incident.is_empty():
+		return []
+
+	var start_f: int = incident[0]
+	for f_idx: int in incident:
+		var in_list: Array = out_edge_to_face.get(face_in_edge[f_idx], [])
+		if in_list.size() == 1:
+			start_f = f_idx
+			break
+
+	var ordered: Array[int] = []
+	var visited: Dictionary[int, bool] = {}
+	var cur_f: int = start_f
+	while cur_f >= 0 and not visited.has(cur_f):
+		visited[cur_f] = true
+		ordered.append(cur_f)
+		var e_out: Vector2i = face_out_edge[cur_f]
+		var next_f: int = -1
+		for raw_cand: Variant in out_edge_to_face.get(e_out, []):
+			var cand: int = int(raw_cand)
+			if cand != cur_f and not visited.has(cand):
+				next_f = cand
+				break
+		cur_f = next_f
+
+	return ordered
 
 
 ## Splits shared face(s) along the chord between selected vertices.

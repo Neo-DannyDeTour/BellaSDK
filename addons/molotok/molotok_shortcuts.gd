@@ -23,6 +23,9 @@ const ACTION_ORDER: Array[StringName] = [
 	&"merge_brushes",
 	&"connect_or_loop_cut",
 	&"bridge_edges",
+	&"edge_bevel",
+	&"uniform_inset",
+	&"fill_hole",
 	&"flip_normals",
 	&"quick_thicken",
 	&"repeat_last_action",
@@ -288,6 +291,30 @@ func reset_defaults() -> void:
 		{
 			"label": "Bridge Edges",
 			"keycode": int(KEY_B),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"edge_bevel":
+		{
+			"label": "Edge Bevel",
+			"keycode": int(KEY_F),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"uniform_inset":
+		{
+			"label": "Uniform Inset",
+			"keycode": int(KEY_N),
+			"ctrl": false,
+			"shift": false,
+			"alt": false,
+		},
+		&"fill_hole":
+		{
+			"label": "Fill Hole",
+			"keycode": int(KEY_P),
 			"ctrl": false,
 			"shift": false,
 			"alt": false,

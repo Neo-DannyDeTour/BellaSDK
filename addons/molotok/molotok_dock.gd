@@ -57,6 +57,21 @@ signal connect_or_loop_cut_requested
 ## Emitted when the user clicks Bridge in the contextual Edge options bar.
 signal bridge_edges_requested
 
+## Emitted when the user triggers Edge Bevel in the contextual Edge options bar.
+signal bevel_edges_requested(width: float, segments: int)
+
+## Emitted when the user adjusts bevel width or segments in the contextual Edge options bar.
+signal bevel_params_changed(width: float, segments: int)
+
+## Emitted when the user clicks Fill Hole in the contextual Edge options bar.
+signal fill_hole_requested
+
+## Emitted when the user clicks Inset in the contextual Face options bar.
+signal uniform_inset_requested(width: float)
+
+## Emitted when the user adjusts the Uniform Inset width in the contextual Face options bar.
+signal inset_width_changed(width: float)
+
 ## Emitted when the user clicks Delete Face in the contextual Face options bar.
 signal delete_face_requested
 
@@ -215,12 +230,19 @@ var _arch_steps_spin: SpinBox = null
 var _apply_arc_btn: Button = null
 var _vertex_opts_box: HBoxContainer = null
 var _connect_verts_btn: Button = null
-var _edge_opts_box: HBoxContainer = null
+var _edge_opts_box: HFlowContainer = null
 var _subdivide_edge_btn: Button = null
 var _dissolve_edge_btn: Button = null
 var _loop_cut_btn: Button = null
 var _bridge_edges_btn: Button = null
+var _bevel_edges_btn: Button = null
+var _bevel_width_spin: SpinBox = null
+var _bevel_segments_spin: SpinBox = null
+var _fill_hole_btn: Button = null
 var _face_opts_box: HFlowContainer = null
+var _uniform_inset_btn: Button = null
+var _inset_width_spin: SpinBox = null
+var _updating_bevel_inset_ui: bool = false
 var _delete_face_btn: Button = null
 var _apply_material_btn: Button = null
 var _nodraw_preset_btn: Button = null
@@ -454,6 +476,18 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 		_bridge_edges_btn.tooltip_text = (
 			"Bridge Two Open Border Edges or Chains (%s)"
 			% shortcuts.format_shortcut(&"bridge_edges")
+		)
+	if is_instance_valid(_bevel_edges_btn):
+		_bevel_edges_btn.tooltip_text = (
+			"Bevel Selected Interior Edges (%s)" % shortcuts.format_shortcut(&"edge_bevel")
+		)
+	if is_instance_valid(_fill_hole_btn):
+		_fill_hole_btn.tooltip_text = (
+			"Fill Open Border Edge Loop (%s)" % shortcuts.format_shortcut(&"fill_hole")
+		)
+	if is_instance_valid(_uniform_inset_btn):
+		_uniform_inset_btn.tooltip_text = (
+			"Uniformly Inset Selected Face(s) (%s)" % shortcuts.format_shortcut(&"uniform_inset")
 		)
 	if is_instance_valid(_connect_verts_btn):
 		_connect_verts_btn.tooltip_text = (
@@ -1121,7 +1155,8 @@ func _build_contextual_tool_bar() -> void:
 	_connect_verts_btn.pressed.connect(_on_connect_or_loop_cut_pressed)
 	_vertex_opts_box.add_child(_connect_verts_btn)
 
-	_edge_opts_box = HBoxContainer.new()
+	_edge_opts_box = HFlowContainer.new()
+	_edge_opts_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_edge_opts_box.visible = false
 	container.add_child(_edge_opts_box)
 
@@ -1149,10 +1184,70 @@ func _build_contextual_tool_bar() -> void:
 	_bridge_edges_btn.pressed.connect(_on_bridge_edges_pressed)
 	_edge_opts_box.add_child(_bridge_edges_btn)
 
+	_bevel_edges_btn = Button.new()
+	_bevel_edges_btn.text = "Bevel"
+	_bevel_edges_btn.tooltip_text = "Bevel Selected Interior Edges (F)"
+	_bevel_edges_btn.pressed.connect(_on_bevel_edges_pressed)
+	_edge_opts_box.add_child(_bevel_edges_btn)
+
+	var bevel_w_lbl: Label = Label.new()
+	bevel_w_lbl.text = "Width:"
+	_edge_opts_box.add_child(bevel_w_lbl)
+
+	_bevel_width_spin = SpinBox.new()
+	_bevel_width_spin.min_value = 0.01
+	_bevel_width_spin.max_value = 4.0
+	_bevel_width_spin.step = 0.01
+	_bevel_width_spin.value = 0.15
+	_bevel_width_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_bevel_width_spin.tooltip_text = "Edge Bevel Width (m)"
+	_bevel_width_spin.value_changed.connect(_on_bevel_spin_changed)
+	_edge_opts_box.add_child(_bevel_width_spin)
+
+	var bevel_seg_lbl: Label = Label.new()
+	bevel_seg_lbl.text = "Segs:"
+	_edge_opts_box.add_child(bevel_seg_lbl)
+
+	_bevel_segments_spin = SpinBox.new()
+	_bevel_segments_spin.min_value = 1.0
+	_bevel_segments_spin.max_value = 8.0
+	_bevel_segments_spin.step = 1.0
+	_bevel_segments_spin.value = 1.0
+	_bevel_segments_spin.custom_minimum_size = Vector2(56.0, 0.0)
+	_bevel_segments_spin.tooltip_text = "Edge Bevel Segments (1-8, Mouse Wheel during drag)"
+	_bevel_segments_spin.value_changed.connect(_on_bevel_spin_changed)
+	_edge_opts_box.add_child(_bevel_segments_spin)
+
+	_fill_hole_btn = Button.new()
+	_fill_hole_btn.text = "Fill Hole"
+	_fill_hole_btn.tooltip_text = "Fill Open Border Edge Loop (P)"
+	_fill_hole_btn.pressed.connect(_on_fill_hole_pressed)
+	_edge_opts_box.add_child(_fill_hole_btn)
+
 	_face_opts_box = HFlowContainer.new()
 	_face_opts_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_face_opts_box.visible = false
 	container.add_child(_face_opts_box)
+
+	_uniform_inset_btn = Button.new()
+	_uniform_inset_btn.text = "Inset"
+	_uniform_inset_btn.tooltip_text = "Uniformly Inset Selected Face(s) (N)"
+	_uniform_inset_btn.pressed.connect(_on_uniform_inset_pressed)
+	_face_opts_box.add_child(_uniform_inset_btn)
+
+	var inset_w_lbl: Label = Label.new()
+	inset_w_lbl.text = "Inset W:"
+	_face_opts_box.add_child(inset_w_lbl)
+
+	_inset_width_spin = SpinBox.new()
+	_inset_width_spin.min_value = 0.01
+	_inset_width_spin.max_value = 4.0
+	_inset_width_spin.step = 0.01
+	_inset_width_spin.value = 0.15
+	_inset_width_spin.custom_minimum_size = Vector2(68.0, 0.0)
+	_inset_width_spin.tooltip_text = "Uniform Inset Width (m)"
+	_inset_width_spin.value_changed.connect(_on_inset_width_spin_changed)
+	_face_opts_box.add_child(_inset_width_spin)
 
 	_delete_face_btn = Button.new()
 	_delete_face_btn.text = "Delete Face"
@@ -1808,6 +1903,54 @@ func _on_connect_or_loop_cut_pressed() -> void:
 
 func _on_bridge_edges_pressed() -> void:
 	bridge_edges_requested.emit()
+
+
+## Returns the configured Edge Bevel width in meters.
+func get_bevel_width() -> float:
+	return float(_bevel_width_spin.value) if is_instance_valid(_bevel_width_spin) else 0.15
+
+
+## Returns the configured Edge Bevel segment count (1..8).
+func get_bevel_segments() -> int:
+	return int(_bevel_segments_spin.value) if is_instance_valid(_bevel_segments_spin) else 1
+
+
+## Returns the configured Uniform Inset width in meters.
+func get_inset_width() -> float:
+	return float(_inset_width_spin.value) if is_instance_valid(_inset_width_spin) else 0.15
+
+
+## Syncs the bevel segments spinbox without emitting [signal bevel_params_changed].
+func set_bevel_segments_ui(segments: int) -> void:
+	if not is_instance_valid(_bevel_segments_spin):
+		return
+	_updating_bevel_inset_ui = true
+	_bevel_segments_spin.value = float(clampi(segments, 1, 8))
+	_updating_bevel_inset_ui = false
+
+
+func _on_bevel_edges_pressed() -> void:
+	bevel_edges_requested.emit(get_bevel_width(), get_bevel_segments())
+
+
+func _on_bevel_spin_changed(_val: float) -> void:
+	if _updating_bevel_inset_ui:
+		return
+	bevel_params_changed.emit(get_bevel_width(), get_bevel_segments())
+
+
+func _on_fill_hole_pressed() -> void:
+	fill_hole_requested.emit()
+
+
+func _on_uniform_inset_pressed() -> void:
+	uniform_inset_requested.emit(get_inset_width())
+
+
+func _on_inset_width_spin_changed(_val: float) -> void:
+	if _updating_bevel_inset_ui:
+		return
+	inset_width_changed.emit(get_inset_width())
 
 
 func _on_delete_face_pressed() -> void:

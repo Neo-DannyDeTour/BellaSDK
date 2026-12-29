@@ -20,6 +20,9 @@ signal work_plane_picked(work_plane: Transform3D)
 ## Emitted when the user cancels PICK_WORK_PLANE mode without changing the active plane.
 signal work_plane_pick_cancelled
 
+## Emitted when the user changes bevel segments via scroll wheel during interactive bevel preview.
+signal bevel_segments_changed(segments: int)
+
 ## Active brush modeling tool modes.
 enum ToolMode {
 	NONE,
@@ -186,6 +189,23 @@ var _arc_start_mouse_y: float = 0.0
 var _arc_last_height: float = 0.0
 var _arc_steps: int = 8
 
+var _interactive_op_kind: StringName = &""
+var _interactive_op_brush: MolotokBrush = null
+var _interactive_op_edges: Array[Vector2i] = []
+var _interactive_op_faces: Array[int] = []
+var _interactive_op_width: float = 0.15
+var _interactive_op_base_width: float = 0.15
+var _interactive_op_segments: int = 1
+var _interactive_op_has_anchor: bool = false
+var _interactive_op_start_mouse: Vector2 = Vector2.ZERO
+var _interactive_op_preview_verts: PackedVector3Array = PackedVector3Array()
+var _interactive_op_preview_faces: Array[Dictionary] = []
+var _interactive_op_preview_valid: bool = false
+var _interactive_op_last_error: String = ""
+var _default_bevel_width: float = 0.15
+var _default_bevel_segments: int = 1
+var _default_inset_width: float = 0.15
+
 var _live_dim_readout: Dictionary = {}
 
 
@@ -225,7 +245,28 @@ func is_any_drag_active() -> bool:
 		or _pp_dragging
 		or _clip_dragging
 		or _arc_dragging
+		or is_interactive_op_active()
 	)
+
+
+## Returns true if an interactive Bevel or Uniform Inset drag preview is active.
+func is_interactive_op_active() -> bool:
+	return _interactive_op_kind != &""
+
+
+## Returns the active interactive op kind (&"bevel", &"inset", or &"").
+func get_interactive_op_kind() -> StringName:
+	return _interactive_op_kind
+
+
+## Returns the current interactive preview width in meters.
+func get_interactive_op_width() -> float:
+	return _interactive_op_width
+
+
+## Returns the current interactive bevel segment count (1..8).
+func get_interactive_op_segments() -> int:
+	return _interactive_op_segments
 
 
 ## Alias for [method is_any_drag_active] used by viewport controllers.
@@ -1248,6 +1289,396 @@ func bridge_selected_edges(undo_redo: EditorUndoRedoManager = null) -> Dictionar
 	return {"ok": true, "message": "Bridged %d quad face(s)" % created}
 
 
+## Caps a closed open border edge loop from selected border edges in one UndoRedo step.
+func fill_hole_selected_edges(undo_redo: EditorUndoRedoManager = null) -> Dictionary:
+	var brush: MolotokBrush = get_selected_poly_brush()
+	if not is_instance_valid(brush):
+		return {"ok": false, "message": "Select an open border edge on a MolotokBrush."}
+	var edges: Array[Vector2i] = _selection_state.get_edges(brush)
+	if edges.is_empty():
+		return {"ok": false, "message": "Select at least one open border edge to fill hole."}
+
+	var old_verts: PackedVector3Array = brush.vertices.duplicate()
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var res: Dictionary = brush.fill_hole(edges)
+	if not res.get("ok", false):
+		return {"ok": false, "message": str(res.get("error", "Cannot fill hole."))}
+
+	var new_verts: PackedVector3Array = brush.vertices.duplicate()
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	_commit_poly_undo_redo(
+		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Fill Hole", undo_redo
+	)
+	clear_subobject_selection()
+	return {"ok": true, "message": "Filled hole with cap face"}
+
+
+## Applies uniform inset directly to selected faces (or edge-bounded faces) in one UndoRedo step.
+func inset_selected_faces_uniform(
+	amount: float, undo_redo: EditorUndoRedoManager = null
+) -> Dictionary:
+	var brush: MolotokBrush = get_selected_poly_brush()
+	if not is_instance_valid(brush):
+		return {"ok": false, "message": "Select at least one face on a MolotokBrush."}
+	var target_faces: Array[int] = _resolve_inset_target_faces(brush)
+	if target_faces.is_empty():
+		return {"ok": false, "message": "Select at least one face to inset."}
+
+	var old_verts: PackedVector3Array = brush.vertices.duplicate()
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var res: Dictionary = brush.inset_faces_uniform(target_faces, amount)
+	if not res.get("ok", false):
+		return {"ok": false, "message": str(res.get("error", "Cannot inset selected face(s)."))}
+
+	var new_verts: PackedVector3Array = brush.vertices.duplicate()
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	_commit_poly_undo_redo(
+		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Uniform Inset", undo_redo
+	)
+	_select_inset_inner_faces(brush, res)
+	return {"ok": true, "message": "Inset face(s) by %.2fm" % amount}
+
+
+## Applies edge bevel directly to selected interior edges in one UndoRedo step.
+func bevel_selected_edges(
+	width: float, segments: int = 1, undo_redo: EditorUndoRedoManager = null
+) -> Dictionary:
+	var brush: MolotokBrush = get_selected_poly_brush()
+	if not is_instance_valid(brush):
+		return {"ok": false, "message": "Select at least one interior edge on a MolotokBrush."}
+	var edges: Array[Vector2i] = _selection_state.get_edges(brush)
+	if edges.is_empty():
+		return {"ok": false, "message": "Select at least one interior edge to bevel."}
+
+	var old_verts: PackedVector3Array = brush.vertices.duplicate()
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var res: Dictionary = brush.bevel_edges(edges, width, segments)
+	if not res.get("ok", false):
+		return {"ok": false, "message": str(res.get("error", "Cannot bevel selected edge(s)."))}
+
+	var new_verts: PackedVector3Array = brush.vertices.duplicate()
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	_commit_poly_undo_redo(
+		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Edge Bevel", undo_redo
+	)
+	clear_subobject_selection()
+	var clamped_segs: int = clampi(segments, 1, MolotokTopologyOps.MAX_BEVEL_SEGMENTS)
+	var eff_w: float = MolotokGeometryUtils.get_float(res, "width", width)
+	return {
+		"ok": true,
+		"message": "Beveled %d edge(s) (%.2fm, %d seg)" % [edges.size(), eff_w, clamped_segs],
+	}
+
+
+## Starts an interactive live-preview Edge Bevel drag without mutating brush geometry until commit.
+func begin_bevel_preview(
+	initial_width: float = -1.0,
+	segments: int = -1,
+	edited_root: Node = null,
+) -> Dictionary:
+	var brush: MolotokBrush = get_selected_poly_brush()
+	if not is_instance_valid(brush):
+		return {"ok": false, "message": "Select at least one interior edge on a MolotokBrush."}
+	var edges: Array[Vector2i] = _selection_state.get_edges(brush)
+	if edges.is_empty():
+		return {"ok": false, "message": "Select at least one interior edge to bevel."}
+
+	_cancel_active_drag(true)
+	var width_val: float = initial_width if initial_width > 0.0 else _default_bevel_width
+	var seg_val: int = (
+		clampi(segments, 1, MolotokTopologyOps.MAX_BEVEL_SEGMENTS)
+		if segments >= 1
+		else _default_bevel_segments
+	)
+	var test_res: Dictionary = MolotokTopologyOps.bevel_edges(
+		brush.vertices, brush.faces, edges, width_val, seg_val
+	)
+	if not test_res.get("ok", false):
+		return {"ok": false, "message": str(test_res.get("error", "Cannot bevel selected edges."))}
+
+	_interactive_op_kind = &"bevel"
+	_interactive_op_brush = brush
+	_interactive_op_edges = edges.duplicate()
+	_interactive_op_faces.clear()
+	_interactive_op_width = width_val
+	_interactive_op_base_width = width_val
+	_interactive_op_segments = seg_val
+	_interactive_op_has_anchor = false
+	_apply_interactive_preview_result(test_res)
+	if is_instance_valid(edited_root):
+		_redraw_overlay(edited_root)
+	return {
+		"ok": true,
+		"message": _format_interactive_op_summary(),
+	}
+
+
+## Starts an interactive live-preview Uniform Inset drag without mutating brush geometry until commit.
+func begin_uniform_inset_preview(
+	initial_width: float = -1.0,
+	edited_root: Node = null,
+) -> Dictionary:
+	var brush: MolotokBrush = get_selected_poly_brush()
+	if not is_instance_valid(brush):
+		return {"ok": false, "message": "Select at least one face on a MolotokBrush."}
+	var target_faces: Array[int] = _resolve_inset_target_faces(brush)
+	if target_faces.is_empty():
+		return {"ok": false, "message": "Select at least one face to inset."}
+
+	_cancel_active_drag(true)
+	var width_val: float = initial_width if initial_width > 0.0 else _default_inset_width
+	var test_res: Dictionary = MolotokTopologyOps.inset_faces_uniform(
+		brush.vertices, brush.faces, target_faces, width_val
+	)
+	if not test_res.get("ok", false):
+		return {
+			"ok": false, "message": str(test_res.get("error", "Cannot inset selected face(s)."))
+		}
+
+	_interactive_op_kind = &"inset"
+	_interactive_op_brush = brush
+	_interactive_op_edges.clear()
+	_interactive_op_faces = target_faces.duplicate()
+	_interactive_op_width = width_val
+	_interactive_op_base_width = width_val
+	_interactive_op_has_anchor = false
+	_apply_interactive_preview_result(test_res)
+	if is_instance_valid(edited_root):
+		_redraw_overlay(edited_root)
+	return {
+		"ok": true,
+		"message": _format_interactive_op_summary(),
+	}
+
+
+## Updates default bevel parameters and recomputes the live preview if Edge Bevel is active.
+func set_bevel_params(width: float, segments: int, edited_root: Node = null) -> void:
+	if width > 0.0:
+		_default_bevel_width = width
+	_default_bevel_segments = clampi(segments, 1, MolotokTopologyOps.MAX_BEVEL_SEGMENTS)
+	if _interactive_op_kind == &"bevel":
+		_interactive_op_width = _default_bevel_width
+		_interactive_op_base_width = _default_bevel_width
+		_interactive_op_segments = _default_bevel_segments
+		_recompute_interactive_op_preview()
+		if is_instance_valid(edited_root):
+			_redraw_overlay(edited_root)
+
+
+## Updates default inset width and recomputes the live preview if Uniform Inset is active.
+func set_inset_width(width: float, edited_root: Node = null) -> void:
+	if width > 0.0:
+		_default_inset_width = width
+	if _interactive_op_kind == &"inset":
+		_interactive_op_width = _default_inset_width
+		_interactive_op_base_width = _default_inset_width
+		_recompute_interactive_op_preview()
+		if is_instance_valid(edited_root):
+			_redraw_overlay(edited_root)
+
+
+## Commits the active interactive Bevel or Uniform Inset preview in a single UndoRedo step.
+func confirm_interactive_op(
+	undo_redo: EditorUndoRedoManager = null,
+	edited_root: Node = null,
+) -> Dictionary:
+	if not is_interactive_op_active() or not is_instance_valid(_interactive_op_brush):
+		_clear_interactive_op_state()
+		return {"ok": false, "message": "No active bevel or inset preview to confirm."}
+
+	var brush: MolotokBrush = _interactive_op_brush
+	var kind: StringName = _interactive_op_kind
+	var width_val: float = _interactive_op_width
+	var seg_val: int = _interactive_op_segments
+	var edges: Array[Vector2i] = _interactive_op_edges.duplicate()
+	var face_ids: Array[int] = _interactive_op_faces.duplicate()
+
+	var old_verts: PackedVector3Array = brush.vertices.duplicate()
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var res: Dictionary = (
+		MolotokTopologyOps.bevel_edges(old_verts, old_faces, edges, width_val, seg_val)
+		if kind == &"bevel"
+		else MolotokTopologyOps.inset_faces_uniform(old_verts, old_faces, face_ids, width_val)
+	)
+	_clear_interactive_op_state()
+	if not res.get("ok", false):
+		if is_instance_valid(edited_root):
+			_redraw_overlay(edited_root)
+		return {"ok": false, "message": str(res.get("error", "Interactive operation failed."))}
+
+	var new_verts: PackedVector3Array = (res["vertices"] as PackedVector3Array).duplicate()
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(
+		MolotokGeometryUtils.to_typed_faces(res["faces"])
+	)
+	var action_title: String = "Molotok Edge Bevel" if kind == &"bevel" else "Molotok Uniform Inset"
+	_commit_poly_undo_redo(
+		brush, old_verts, old_faces, new_verts, new_faces, action_title, undo_redo
+	)
+	if kind == &"inset":
+		_select_inset_inner_faces(brush, res)
+	else:
+		clear_subobject_selection()
+	if is_instance_valid(edited_root):
+		_redraw_overlay(edited_root)
+
+	if kind == &"bevel":
+		var eff_w: float = MolotokGeometryUtils.get_float(res, "width", width_val)
+		return {
+			"ok": true,
+			"message": "Beveled %d edge(s) (%.2fm, %d seg)" % [edges.size(), eff_w, seg_val],
+		}
+	return {"ok": true, "message": "Inset face(s) by %.2fm" % width_val}
+
+
+## Cancels an active interactive Bevel or Uniform Inset preview with zero brush mutations.
+func cancel_interactive_op(edited_root: Node = null) -> void:
+	if not is_interactive_op_active():
+		return
+	_clear_interactive_op_state()
+	if is_instance_valid(edited_root):
+		_redraw_overlay(edited_root)
+
+
+## Resolves target face indices for Uniform Inset from selected faces or Edge-mode edge selection.
+func _resolve_inset_target_faces(brush: MolotokBrush) -> Array[int]:
+	var sel_faces: Array[int] = _selection_state.get_faces(brush)
+	if not sel_faces.is_empty():
+		return sel_faces
+	var sel_edges: Array[Vector2i] = _selection_state.get_edges(brush)
+	if sel_edges.is_empty():
+		return []
+	var converted: Array[int] = MolotokTopologyQuery.convert_edges_to_faces(brush, sel_edges)
+	if not converted.is_empty():
+		return converted
+	# Fallback: collect any face incident to all selected edges or to the first selected edge.
+	var edge_set: Dictionary[Vector2i, bool] = {}
+	for e: Vector2i in sel_edges:
+		edge_set[MolotokSelectionState.canonical_edge(e)] = true
+	var out: Array[int] = []
+	for f_idx: int in range(brush.faces.size()):
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(brush.faces[f_idx])
+		var n: int = loop.size()
+		for i: int in range(n):
+			var ek: Vector2i = Vector2i(
+				mini(loop[i], loop[(i + 1) % n]), maxi(loop[i], loop[(i + 1) % n])
+			)
+			if edge_set.has(ek):
+				out.append(f_idx)
+				break
+	return out
+
+
+## Selects newly created inner inset face(s) so the user can immediately Push/Pull extrude.
+func _select_inset_inner_faces(brush: MolotokBrush, res: Dictionary) -> void:
+	clear_subobject_selection()
+	var raw_inner: Variant = res.get("inner_face_indices", [])
+	if raw_inner is Array:
+		var inner_list: Array[int] = []
+		for item: Variant in raw_inner as Array:
+			var fi: int = int(item)
+			if fi >= 0 and fi < brush.faces.size():
+				inner_list.append(fi)
+		if not inner_list.is_empty():
+			_selection_state.set_faces(brush, inner_list, true)
+			_emit_active_face_uv()
+
+
+## Clears all interactive Bevel/Inset preview state without mutating the brush.
+func _clear_interactive_op_state() -> void:
+	_interactive_op_kind = &""
+	_interactive_op_brush = null
+	_interactive_op_edges.clear()
+	_interactive_op_faces.clear()
+	_interactive_op_has_anchor = false
+	_interactive_op_preview_verts = PackedVector3Array()
+	_interactive_op_preview_faces = []
+	_interactive_op_preview_valid = false
+	_interactive_op_last_error = ""
+	_live_dim_readout = {}
+
+
+## Recomputes stateless wireframe preview geometry for the active interactive Bevel/Inset drag.
+func _recompute_interactive_op_preview() -> void:
+	if not is_interactive_op_active() or not is_instance_valid(_interactive_op_brush):
+		return
+	var res: Dictionary = (
+		(
+			MolotokTopologyOps
+			. bevel_edges(
+				_interactive_op_brush.vertices,
+				_interactive_op_brush.faces,
+				_interactive_op_edges,
+				_interactive_op_width,
+				_interactive_op_segments,
+			)
+		)
+		if _interactive_op_kind == &"bevel"
+		else (
+			MolotokTopologyOps
+			. inset_faces_uniform(
+				_interactive_op_brush.vertices,
+				_interactive_op_brush.faces,
+				_interactive_op_faces,
+				_interactive_op_width,
+			)
+		)
+	)
+	_apply_interactive_preview_result(res)
+
+
+## Stores stateless preview result and updates live dimension readout without touching the brush.
+func _apply_interactive_preview_result(res: Dictionary) -> void:
+	if res.get("ok", false):
+		_interactive_op_preview_verts = res["vertices"] as PackedVector3Array
+		_interactive_op_preview_faces = MolotokGeometryUtils.to_typed_faces(res["faces"])
+		_interactive_op_preview_valid = true
+		_interactive_op_last_error = ""
+	else:
+		_interactive_op_preview_valid = false
+		_interactive_op_last_error = str(res.get("error", "Invalid preview width."))
+	var anchor: Vector3 = (
+		_interactive_op_brush.global_position
+		if is_instance_valid(_interactive_op_brush)
+		else Vector3.ZERO
+	)
+	var summary: String = _format_interactive_op_summary()
+	_live_dim_readout = {
+		"summary": summary,
+		"labels": [{"text": summary, "world_pos": anchor}],
+	}
+
+
+## Formats the HUD summary string for the active interactive Bevel/Inset preview.
+func _format_interactive_op_summary() -> String:
+	var w_str: String = MolotokOverlayHelper.format_meters(_interactive_op_width)
+	if not _interactive_op_preview_valid and not _interactive_op_last_error.is_empty():
+		return "%s (%s)" % [_interactive_op_last_error, w_str]
+	if _interactive_op_kind == &"bevel":
+		return (
+			"Bevel %s | %d seg (LMB/Enter confirm, Wheel segs, Esc/RMB cancel)"
+			% [w_str, _interactive_op_segments]
+		)
+	return "Inset %s (LMB/Enter confirm, Esc/RMB cancel)" % w_str
+
+
+## Updates interactive Bevel/Inset width from mouse motion with grid snap (Shift for fine step).
+func _update_interactive_op_motion(motion: InputEventMouseMotion) -> void:
+	if not _interactive_op_has_anchor:
+		_interactive_op_has_anchor = true
+		_interactive_op_start_mouse = motion.position
+		return
+	var dx: float = motion.position.x - _interactive_op_start_mouse.x
+	var sensitivity: float = 0.002 if motion.shift_pressed else 0.005
+	var raw_w: float = maxf(0.01, _interactive_op_base_width + dx * sensitivity)
+	var step: float = (
+		minf(FINE_DRAG_STEP, _grid_step * 0.25) if motion.shift_pressed else _grid_step
+	)
+	var snapped_w: float = maxf(0.01, snappedf(raw_w, maxf(step, 0.01)))
+	if not is_equal_approx(snapped_w, _interactive_op_width):
+		_interactive_op_width = snapped_w
+		_recompute_interactive_op_preview()
+
+
 ## Deletes all selected B-Rep faces across affected brushes in one undo step.
 func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> bool:
 	var face_brushes: Array[MolotokBrush] = _selection_state.get_brushes_with_faces()
@@ -1481,6 +1912,14 @@ func handle_3d_input(
 	if event is InputEventKey:
 		var key_ev: InputEventKey = event as InputEventKey
 		if key_ev.pressed and not key_ev.echo:
+			if is_interactive_op_active():
+				if key_ev.keycode == KEY_ESCAPE:
+					cancel_interactive_op(edited_root)
+					return EditorPlugin.AFTER_GUI_INPUT_STOP
+				if key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+					confirm_interactive_op(undo_redo, edited_root)
+					return EditorPlugin.AFTER_GUI_INPUT_STOP
+				return EditorPlugin.AFTER_GUI_INPUT_PASS
 			if key_ev.keycode == KEY_ESCAPE:
 				cancel()
 				_redraw_overlay(edited_root)
@@ -1519,6 +1958,10 @@ func _handle_mouse_motion(
 	edited_root: Node,
 	selection: EditorSelection,
 ) -> int:
+	if is_interactive_op_active():
+		_update_interactive_op_motion(motion)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _create_dragging:
 		_update_create_drag(camera, motion)
 		_redraw_overlay(edited_root)
@@ -1561,6 +2004,36 @@ func _handle_mouse_button(
 	selection: EditorSelection,
 	undo_redo: EditorUndoRedoManager,
 ) -> int:
+	if is_interactive_op_active():
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			cancel_interactive_op(edited_root)
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			confirm_interactive_op(undo_redo, edited_root)
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		if _interactive_op_kind == &"bevel" and mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				var next_seg: int = mini(
+					_interactive_op_segments + 1, MolotokTopologyOps.MAX_BEVEL_SEGMENTS
+				)
+				if next_seg != _interactive_op_segments:
+					_interactive_op_segments = next_seg
+					_default_bevel_segments = next_seg
+					_recompute_interactive_op_preview()
+					_redraw_overlay(edited_root)
+					bevel_segments_changed.emit(next_seg)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				var prev_seg: int = maxi(_interactive_op_segments - 1, 1)
+				if prev_seg != _interactive_op_segments:
+					_interactive_op_segments = prev_seg
+					_default_bevel_segments = prev_seg
+					_recompute_interactive_op_preview()
+					_redraw_overlay(edited_root)
+					bevel_segments_changed.emit(prev_seg)
+				return EditorPlugin.AFTER_GUI_INPUT_STOP
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+
 	if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 		if _mode == ToolMode.PICK_WORK_PLANE:
 			cancel_pick_work_plane()
@@ -2759,6 +3232,8 @@ func _cancel_active_drag(revert: bool) -> void:
 		_arc_old_verts = PackedVector3Array()
 		_arc_old_faces = []
 		_arc_last_height = 0.0
+	if is_interactive_op_active():
+		_clear_interactive_op_state()
 	_live_dim_readout = {}
 
 
@@ -3429,6 +3904,15 @@ func _redraw_overlay(edited_root: Node) -> void:
 		_draw_poly_cut_preview(imm)
 		has_lines = true
 
+	if (
+		is_interactive_op_active()
+		and _interactive_op_preview_valid
+		and is_instance_valid(_interactive_op_brush)
+		and _interactive_op_brush.is_inside_tree()
+	):
+		_draw_interactive_op_preview(imm)
+		has_lines = true
+
 	if _clip_dragging:
 		MolotokOverlayHelper.emit_line(imm, _clip_start_pt, _clip_end_pt, COLOR_CLIP_LINE)
 		var mid_clip: Vector3 = (_clip_start_pt + _clip_end_pt) * 0.5
@@ -3540,6 +4024,33 @@ func _draw_poly_cut_preview(imm: ImmediateMesh) -> void:
 	MolotokOverlayHelper.emit_line(imm, p1, p2, COLOR_PREVIEW)
 	MolotokOverlayHelper.emit_line(imm, p2, p3, COLOR_PREVIEW)
 	MolotokOverlayHelper.emit_line(imm, p3, p0, COLOR_PREVIEW)
+
+
+## Draws stateless Bevel or Uniform Inset wireframe preview edges via MolotokOverlayHelper.
+func _draw_interactive_op_preview(imm: ImmediateMesh) -> void:
+	var xf: Transform3D = _interactive_op_brush.global_transform
+	var verts: PackedVector3Array = _interactive_op_preview_verts
+	var v_count: int = verts.size()
+	var seen: Dictionary[Vector2i, bool] = {}
+	for f_dict: Dictionary in _interactive_op_preview_faces:
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
+		var n: int = loop.size()
+		if n < 2:
+			continue
+		var norm: Vector3 = MolotokGeometryUtils.compute_face_normal(verts, loop)
+		var off: Vector3 = norm * OVERLAY_Z_OFFSET
+		for i: int in range(n):
+			var a: int = loop[i]
+			var b: int = loop[(i + 1) % n]
+			if a < 0 or b < 0 or a >= v_count or b >= v_count or a == b:
+				continue
+			var ek: Vector2i = Vector2i(mini(a, b), maxi(a, b))
+			if seen.has(ek):
+				continue
+			seen[ek] = true
+			MolotokOverlayHelper.emit_line(
+				imm, xf * (verts[a] + off), xf * (verts[b] + off), COLOR_PREVIEW
+			)
 
 
 ## Returns true if two undirected vertex index pairs represent the same edge.
