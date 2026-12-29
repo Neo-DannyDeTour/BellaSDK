@@ -299,6 +299,125 @@ func test_machine_lock_ui_cancel_button_focus_cycle_and_hints() -> void:
 		)
 
 
+## Verifies Gamepad Start submits MachineLockUI while Escape and ui_cancel abort.
+func test_machine_lock_ui_gamepad_start_submits_and_escape_aborts() -> void:
+	var lock_ui: MachineLockUI = MACHINE_LOCK_SCENE.instantiate() as MachineLockUI
+	add_child_autofree(lock_ui)
+	lock_ui.setup(false)
+	watch_signals(lock_ui)
+
+	var up_ev: InputEventAction = InputEventAction.new()
+	up_ev.action = &"ui_up"
+	up_ev.pressed = true
+	lock_ui._input(up_ev)
+
+	var start_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+	start_ev.button_index = JOY_BUTTON_START
+	start_ev.pressed = true
+	lock_ui._input(start_ev)
+
+	assert_signal_emitted_with_parameters(lock_ui, "code_submitted", ["100"])
+	assert_signal_not_emitted(
+		lock_ui, "aborted", "Gamepad Start must submit the lock code rather than abort."
+	)
+
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.physical_keycode = KEY_ESCAPE
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+	lock_ui._input(esc_ev)
+	assert_signal_emitted(lock_ui, "aborted", "Escape must continue to abort MachineLockUI.")
+
+
+## Verifies Enter and KP Enter activate Cancel when cancel_button is focused without submitting.
+func test_machine_lock_ui_enter_on_cancel_focus_aborts_without_submitting() -> void:
+	var lock_ui: MachineLockUI = MACHINE_LOCK_SCENE.instantiate() as MachineLockUI
+	add_child_autofree(lock_ui)
+	lock_ui.setup(false)
+	watch_signals(lock_ui)
+
+	lock_ui.cancel_button.grab_focus()
+	assert_eq(get_viewport().gui_get_focus_owner(), lock_ui.cancel_button)
+
+	# Echo Enter events must be ignored.
+	var echo_enter: InputEventKey = InputEventKey.new()
+	echo_enter.keycode = KEY_ENTER
+	echo_enter.pressed = true
+	echo_enter.echo = true
+	lock_ui._input(echo_enter)
+	assert_signal_not_emitted(lock_ui, "aborted", "Echo Enter must be ignored on CancelButton.")
+	assert_signal_not_emitted(
+		lock_ui, "code_submitted", "Echo Enter must not submit on CancelButton."
+	)
+
+	# Full viewport input propagation with KEY_ENTER must emit aborted exactly once.
+	var enter_ev: InputEventKey = InputEventKey.new()
+	enter_ev.keycode = KEY_ENTER
+	enter_ev.physical_keycode = KEY_ENTER
+	enter_ev.pressed = true
+	get_viewport().push_input(enter_ev)
+	assert_signal_emit_count(
+		lock_ui, "aborted", 1, "Enter on focused CancelButton must emit aborted exactly once."
+	)
+	assert_signal_not_emitted(
+		lock_ui, "code_submitted", "Enter on focused CancelButton must not submit the code."
+	)
+
+	# Numpad Enter on CancelButton must also abort without submitting.
+	var kp_enter_ev: InputEventKey = InputEventKey.new()
+	kp_enter_ev.keycode = KEY_KP_ENTER
+	kp_enter_ev.physical_keycode = KEY_KP_ENTER
+	kp_enter_ev.pressed = true
+	lock_ui._input(kp_enter_ev)
+	assert_signal_emit_count(
+		lock_ui, "aborted", 2, "Numpad Enter on focused CancelButton must emit aborted."
+	)
+	assert_signal_not_emitted(
+		lock_ui, "code_submitted", "Numpad Enter on focused CancelButton must not submit the code."
+	)
+
+
+## Verifies MachineLockUI switches control hints live between keyboard and gamepad modalities.
+func test_machine_lock_ui_live_gamepad_hint_switching() -> void:
+	var lock_ui: MachineLockUI = MACHINE_LOCK_SCENE.instantiate() as MachineLockUI
+	add_child_autofree(lock_ui)
+	lock_ui.setup(false)
+
+	assert_eq(
+		lock_ui.control_hint_label.text,
+		tr(MachineLockUI.HINT_DIGITS_KEY),
+		"Initial non-gamepad digit mode must show keyboard digit hint."
+	)
+
+	# Switch modality to gamepad via joypad input.
+	var joy_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+	joy_ev.button_index = JOY_BUTTON_DPAD_RIGHT
+	joy_ev.pressed = true
+	UIFocusManager._input(joy_ev)
+	assert_true(UIFocusManager.is_using_gamepad())
+	assert_eq(
+		lock_ui.control_hint_label.text,
+		tr(MachineLockUI.HINT_GAMEPAD_KEY),
+		"Switching to gamepad must immediately display gamepad hint."
+	)
+
+	# Letter mode while using gamepad must retain gamepad hint.
+	lock_ui.setup(true)
+	assert_eq(
+		lock_ui.control_hint_label.text,
+		tr(MachineLockUI.HINT_GAMEPAD_KEY),
+		"Letter mode must display gamepad hint while gamepad modality is active."
+	)
+
+	# Switching back to mouse/keyboard must restore letter hint.
+	UIFocusManager.set_input_modality(UIFocusManager.InputModality.MOUSE)
+	assert_eq(
+		lock_ui.control_hint_label.text,
+		tr(MachineLockUI.HINT_LETTERS_KEY),
+		"Switching back from gamepad must restore letter keyboard hint."
+	)
+
+
 ## Verifies DeathScreen skips on ui_accept, ui_cancel, key press, and joypad button press.
 func test_death_screen_keyboard_and_gamepad_skip() -> void:
 	var death: DeathScreen = DeathScreen.new()
