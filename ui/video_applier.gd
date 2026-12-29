@@ -255,9 +255,11 @@ static func apply_to_world_environment(we: WorldEnvironment, config: Dictionary)
 	_populate_environment(we.environment, config, false)
 
 
-## Synchronously applies active shadow settings to a single gameplay [Light3D].
+## Synchronously applies active shadow and distance fade settings to a single gameplay [Light3D].
 static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool) -> void:
 	if not is_instance_valid(light):
+		return
+	if light.is_in_group(&"ignore_global_video_settings"):
 		return
 
 	var shadow_key: String = _get_str(config, "shadow_quality", VideoConfig.DEFAULT_SHADOW_QUALITY)
@@ -321,6 +323,10 @@ static func apply_to_light(light: Light3D, config: Dictionary, is_diorama: bool)
 	else:
 		light.set(&"shadow_contact_shadows_allow", false)
 		light.set(&"shadow_contact_shadows_blur", contact_blur)
+		if light is OmniLight3D or light is SpotLight3D:
+			light.distance_fade_enabled = true
+			light.distance_fade_length = 4.0
+			light.distance_fade_begin = maxf(p_dist - 4.0, 0.0)
 
 
 ## Returns true if [param cam] represents the primary player gameplay camera.

@@ -93,6 +93,13 @@ repos:
         files: ^(tools|addons|levels)/
         pass_filenames: true
 
+      - id: check-level-culling
+        name: Check playable levels for culling and distance fade
+        entry: python3 tools/scripts/check_level_culling.py
+        language: system
+        files: ^levels/(game_test|vistest_game|testbed)\.tscn$
+        pass_filenames: true
+
       - id: check-deprecated-image-create
         name: Check deprecated Image.create()
         entry: python3 tools/scripts/check_deprecated_image_create.py

@@ -742,3 +742,81 @@ func test_apply_display_cli_overrides_does_not_overwrite_saved_config() -> void:
 	)
 
 	graphics.call("reset_to_defaults")
+
+
+## Verifies VideoApplier.apply_to_light enables distance fade on non-shadow local lights
+## derived from positional_shadow_distance without turning on shadow_enabled.
+func test_apply_to_light_fades_non_shadow_local_lights_without_enabling_shadows() -> void:
+	var omni: OmniLight3D = OmniLight3D.new()
+	omni.shadow_enabled = false
+	omni.distance_fade_enabled = false
+	add_child_autofree(omni)
+
+	var spot: SpotLight3D = SpotLight3D.new()
+	spot.shadow_enabled = false
+	spot.distance_fade_enabled = false
+	add_child_autofree(spot)
+
+	var config: Dictionary = {
+		"shadow_quality": "High (Smooth)",
+		"dynamic_light_shadows": true,
+		"contact_shadows": true,
+		"positional_shadow_distance": 36.0,
+	}
+	VideoApplier.apply_to_light(omni, config, false)
+	VideoApplier.apply_to_light(spot, config, false)
+
+	assert_false(omni.shadow_enabled, "Non-shadow OmniLight3D must not enable shadows.")
+	assert_true(
+		omni.distance_fade_enabled,
+		"Non-shadow OmniLight3D must enable distance_fade_enabled at runtime."
+	)
+	assert_almost_eq(
+		omni.distance_fade_begin,
+		32.0,
+		0.001,
+		"Non-shadow OmniLight3D distance_fade_begin should derive from positional_shadow_distance."
+	)
+	assert_almost_eq(
+		omni.distance_fade_length, 4.0, 0.001, "Non-shadow OmniLight3D fade length should be 4m."
+	)
+
+	assert_false(spot.shadow_enabled, "Non-shadow SpotLight3D must not enable shadows.")
+	assert_true(
+		spot.distance_fade_enabled,
+		"Non-shadow SpotLight3D must enable distance_fade_enabled at runtime."
+	)
+	assert_almost_eq(
+		spot.distance_fade_begin,
+		32.0,
+		0.001,
+		"Non-shadow SpotLight3D distance_fade_begin should derive from positional_shadow_distance."
+	)
+
+
+## Verifies VideoApplier.apply_to_light leaves lights in ignore_global_video_settings untouched.
+func test_apply_to_light_respects_ignore_global_video_settings() -> void:
+	var omni: OmniLight3D = OmniLight3D.new()
+	omni.shadow_enabled = false
+	omni.distance_fade_enabled = false
+	omni.distance_fade_begin = 15.0
+	omni.add_to_group(&"ignore_global_video_settings")
+	add_child_autofree(omni)
+
+	var config: Dictionary = {
+		"shadow_quality": "High (Smooth)",
+		"dynamic_light_shadows": true,
+		"positional_shadow_distance": 32.0,
+	}
+	VideoApplier.apply_to_light(omni, config, false)
+
+	assert_false(
+		omni.distance_fade_enabled, "Opted-out light must not have distance_fade_enabled modified."
+	)
+	assert_almost_eq(
+		omni.distance_fade_begin,
+		15.0,
+		0.001,
+		"Opted-out light must preserve its authored distance_fade_begin."
+	)
+	assert_false(omni.shadow_enabled, "Opted-out light must preserve shadow_enabled.")
