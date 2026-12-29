@@ -22,7 +22,7 @@
 [ext_resource type="PackedScene" uid="uid://cxniimsmug8x8" path="res://triggers/fade_trigger.tscn" id="19_w2gwf"]
 [ext_resource type="PackedScene" uid="uid://2yaelfmj6lmg" path="res://ui/dev_arrow.tscn" id="20_ffco4"]
 [ext_resource type="PackedScene" uid="uid://uwhga6c4q51o" path="res://player/zipline.tscn" id="21_j01ix"]
-[ext_resource type="PackedScene" uid="uid://q22xc6i00ls" path="res://ui/dev_cylinder.tscn" id="22_wje40"]
+[ext_resource type="PackedScene" uid="uid://q22xc6i00ls" path="res://scenes/dev_cylinder.tscn" id="22_wje40"]
 [ext_resource type="PackedScene" uid="uid://c1tyucb7msue1" path="res://triggers/killfield.tscn" id="23_awsjx"]
 [ext_resource type="PackedScene" uid="uid://bairuv4i4gc64" path="res://enemies/evil_goon.tscn" id="24_ovb28"]
 [ext_resource type="PackedScene" uid="uid://x7w22l0oyjnc" path="res://environment/water_cube_test.tscn" id="25_ye1c8"]

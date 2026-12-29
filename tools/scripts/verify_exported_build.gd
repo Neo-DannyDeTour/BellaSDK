@@ -12,7 +12,7 @@ const CORE_RUNTIME_SCRIPTS: PackedStringArray = [
 	"res://triggers/event_step.gd",
 	"res://triggers/event_condition.gd",
 	"res://ui/dev_hologram_tool.gd",
-	"res://ui/dev_cylinder.gd",
+	"res://scenes/dev_cylinder.gd",
 ]
 
 ## Self-contained core scenes that must load and instantiate cleanly without excluded paths.

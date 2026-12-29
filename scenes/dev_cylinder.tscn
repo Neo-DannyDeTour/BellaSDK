@@ -2,7 +2,7 @@
 
 [ext_resource type="Shader" uid="uid://g5aps1jw4kxy" path="res://player/holographic_scanner.gdshader" id="1_agbcc"]
 [ext_resource type="ArrayMesh" uid="uid://bpuvpvb5ebdda" path="res://assets/dev_meshes/dev_cyllinder.obj" id="2_p8bl0"]
-[ext_resource type="Script" uid="uid://b0ao6lyknk62u" path="res://ui/dev_cylinder.gd" id="3_p8bl0"]
+[ext_resource type="Script" uid="uid://b0ao6lyknk62u" path="res://scenes/dev_cylinder.gd" id="3_p8bl0"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_p8bl0"]
 render_priority = 0
