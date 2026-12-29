@@ -206,6 +206,16 @@ size_flags_vertical = 3
 [node name="TopHeaderBar" type="HBoxContainer" parent="CenterContainer/OptionsMenu/ContentVBox" unique_id=1942061576]
 layout_mode = 2
 
+[node name="TabPrevPromptIcon" type="TextureRect" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar" unique_id=1942061577]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
 [node name="TabButtons" type="HBoxContainer" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar" unique_id=712872147]
 unique_name_in_owner = true
 layout_mode = 2
@@ -260,6 +270,16 @@ theme_override_font_sizes/font_size = 24
 text = "Accessibility"
 text_overrun_behavior = 3
 clip_text = true
+
+[node name="TabNextPromptIcon" type="TextureRect" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar" unique_id=1942061578]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
 [node name="SearchBarContainer" type="HBoxContainer" parent="CenterContainer/OptionsMenu/ContentVBox/TopHeaderBar" unique_id=1844282404]
 unique_name_in_owner = true

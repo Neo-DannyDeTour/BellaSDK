@@ -525,6 +525,11 @@ func get_event_icon(event: InputEvent) -> Texture2D:
 		if event is InputEventJoypadButton:
 			var joy_btn: InputEventJoypadButton = event as InputEventJoypadButton
 			var btn_file: String = "gamepad_button_%d.png" % int(joy_btn.button_index)
+			if (
+				joy_btn.button_index == JOY_BUTTON_LEFT_SHOULDER
+				or joy_btn.button_index == JOY_BUTTON_RIGHT_SHOULDER
+			):
+				btn_file = "%s_%s" % [_active_controller_family, btn_file]
 			return _resolve_gamepad_icon(btn_file, joy_btn)
 		var joy_motion: InputEventJoypadMotion = event as InputEventJoypadMotion
 		var dir_tag: String = "pos" if joy_motion.axis_value >= 0.0 else "neg"
@@ -813,10 +818,22 @@ func _generate_procedural_gamepad_badge(event: InputEvent) -> ImageTexture:
 				glyph = "Y"
 				border_color = Color(0.96, 0.78, 0.22, 1.0)
 			JOY_BUTTON_LEFT_SHOULDER:
-				glyph = "LB"
+				match _active_controller_family:
+					FAMILY_PLAYSTATION:
+						glyph = "L1"
+					FAMILY_NINTENDO:
+						glyph = "L"
+					_:
+						glyph = "LB"
 				shape = "pill"
 			JOY_BUTTON_RIGHT_SHOULDER:
-				glyph = "RB"
+				match _active_controller_family:
+					FAMILY_PLAYSTATION:
+						glyph = "R1"
+					FAMILY_NINTENDO:
+						glyph = "R"
+					_:
+						glyph = "RB"
 				shape = "pill"
 			JOY_BUTTON_LEFT_STICK:
 				glyph = "L3"

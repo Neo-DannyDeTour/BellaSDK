@@ -945,7 +945,8 @@ static func fit_header_tab_typography(
 	bar_sep: float = 4.0,
 	max_font_size: int = 24,
 	min_font_size: int = 14,
-	min_search_width: float = 200.0
+	min_search_width: float = 200.0,
+	extra_reserved_width: float = 0.0
 ) -> int:
 	var valid_tabs: Array[Button] = []
 	for btn: Button in tab_buttons:
@@ -960,7 +961,14 @@ static func fit_header_tab_typography(
 		search_reserve = maxf(search_reserve, search_edit.custom_minimum_size.x)
 
 	var max_tabs_width: float = maxf(
-		200.0, effective_width - search_reserve - bar_sep - tab_sep * float(valid_tabs.size() - 1)
+		200.0,
+		(
+			effective_width
+			- search_reserve
+			- extra_reserved_width
+			- bar_sep
+			- tab_sep * float(valid_tabs.size() - 1)
+		)
 	)
 
 	var chosen_size: int = min_font_size
@@ -982,8 +990,11 @@ static func fit_header_tab_typography(
 			break
 		candidate -= 1
 
+	var per_tab_min_cap: float = maxf(80.0, floorf(max_tabs_width / float(valid_tabs.size())))
 	for btn: Button in valid_tabs:
 		btn.add_theme_font_size_override(&"font_size", chosen_size)
+		if btn.custom_minimum_size.x > 0.0:
+			btn.custom_minimum_size.x = minf(150.0, per_tab_min_cap)
 	if is_instance_valid(search_edit):
 		search_edit.add_theme_font_size_override(&"font_size", mini(chosen_size, 22))
 	return chosen_size

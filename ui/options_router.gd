@@ -62,6 +62,9 @@ const HEADER_TAB_MIN_FONT_SIZE: int = 14
 ## Minimum horizontal width reserved for the settings search input in TopHeaderBar.
 const HEADER_SEARCH_MIN_WIDTH: float = 200.0
 
+## Default horizontal width reserved for each visible tab-switch prompt icon in TopHeaderBar.
+const HEADER_PROMPT_ICON_MIN_WIDTH: float = 32.0
+
 ## Custom dialog action identifier for discarding staged display edits on Options exit.
 const ACTION_DISCARD_CHANGES: StringName = &"discard_changes"
 
@@ -180,6 +183,14 @@ var accessibility_panel: Panel:
 ## Container holding the five category tab buttons.
 @onready var tab_buttons_container: HBoxContainer = get_node_or_null("%TabButtons") as HBoxContainer
 
+## Left shoulder button prompt icon flanking [member tab_buttons_container].
+@onready
+var tab_prev_prompt_icon: TextureRect = get_node_or_null("%TabPrevPromptIcon") as TextureRect
+
+## Right shoulder button prompt icon flanking [member tab_buttons_container].
+@onready
+var tab_next_prompt_icon: TextureRect = get_node_or_null("%TabNextPromptIcon") as TextureRect
+
 ## Search input inside TopHeaderBar.
 @onready var settings_search_edit: LineEdit = get_node_or_null("%SettingsSearchEdit") as LineEdit
 
@@ -258,7 +269,15 @@ func _ready() -> void:
 	_isolate_viewport_scenario()
 	_adopt_existing_panels()
 	_connect_tab_buttons()
+	_wire_tab_focus_neighbors()
 	_bind_nested_tab_containers()
+
+	if is_instance_valid(UIFocusManager):
+		if not UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.connect(_on_input_modality_changed)
+	if is_instance_valid(InputHelper):
+		if not InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.connect(_on_controller_family_changed)
 
 	if is_instance_valid(master_back_button):
 		master_back_button.pressed.connect(_on_master_back_pressed)
@@ -284,7 +303,37 @@ func _ready() -> void:
 	_update_display_action_buttons()
 	_route_diorama_view(_current_panel)
 	_evaluate_diorama_state()
+	_refresh_tab_prompt_icons()
 	_fit_header_tab_typography.call_deferred()
+
+
+## Handles gamepad bumper and keyboard tab-cycling shortcuts and search focus shortcut.
+func _input(event: InputEvent) -> void:
+	if event == null:
+		return
+
+	var tab_delta: int = _get_tab_switch_delta(event)
+	var is_search_shortcut: bool = tab_delta == 0 and _is_search_focus_shortcut(event)
+	if tab_delta == 0 and not is_search_shortcut:
+		return
+
+	if not is_visible_in_tree():
+		return
+	if is_controls_remapping() or has_active_dialog() or _is_text_input_focused():
+		return
+
+	var vp: Viewport = get_viewport()
+	if tab_delta != 0:
+		cycle_tab(tab_delta)
+		if is_instance_valid(vp):
+			vp.set_input_as_handled()
+		return
+
+	if is_search_shortcut and is_instance_valid(settings_search_edit):
+		if settings_search_edit.is_visible_in_tree():
+			settings_search_edit.grab_focus()
+			if is_instance_valid(vp):
+				vp.set_input_as_handled()
 
 
 ## Refits header tab typography and refreshes localized modal dialogs when locale or theme changes.
@@ -298,8 +347,14 @@ func _notification(what: int) -> void:
 			_fit_header_tab_typography.call_deferred()
 
 
-## Disconnects global [GraphicsManager] display transaction signals on exit.
+## Disconnects global [GraphicsManager], [UIFocusManager], and [InputHelper] signals on exit.
 func _exit_tree() -> void:
+	if is_instance_valid(UIFocusManager):
+		if UIFocusManager.input_modality_changed.is_connected(_on_input_modality_changed):
+			UIFocusManager.input_modality_changed.disconnect(_on_input_modality_changed)
+	if is_instance_valid(InputHelper):
+		if InputHelper.controller_family_changed.is_connected(_on_controller_family_changed):
+			InputHelper.controller_family_changed.disconnect(_on_controller_family_changed)
 	if not is_instance_valid(GraphicsManager):
 		return
 	if GraphicsManager.display_revert_started.is_connected(_on_display_revert_started):
@@ -456,6 +511,22 @@ func get_all_panels() -> Array[Control]:
 	]
 
 
+## Returns true if any modal confirmation dialog in Options or its active panels is open.
+func has_active_dialog() -> bool:
+	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
+		return true
+	if is_instance_valid(unsaved_display_dialog) and unsaved_display_dialog.visible:
+		return true
+	for panel: Panel in _get_instantiated_panels():
+		if panel.has_method(&"has_active_dialog") and bool(panel.call(&"has_active_dialog")):
+			return true
+		var dialogs: Array[Node] = panel.find_children("*", "AcceptDialog", true, false)
+		for dlg_node: Node in dialogs:
+			if dlg_node is AcceptDialog and (dlg_node as AcceptDialog).visible:
+				return true
+	return false
+
+
 ## Closes the topmost active confirmation dialog in Options, returning true if one was open.
 func close_active_dialog() -> bool:
 	if is_instance_valid(display_revert_dialog) and display_revert_dialog.visible:
@@ -482,6 +553,74 @@ func get_all_tab_buttons() -> Array[Button]:
 		controls_button,
 		accessibility_button,
 	]
+
+
+## Returns the zero-based index of the currently active category tab.
+func get_current_tab_index() -> int:
+	for tab_idx: int in range(PANEL_SCENE_PATHS.size()):
+		if is_instance_valid(_current_panel) and _get_backing_panel(tab_idx) == _current_panel:
+			return tab_idx
+	return 0
+
+
+## Cycles the active category tab by [param delta] with wrap-around across all five tabs.
+func cycle_tab(delta: int) -> void:
+	var tab_count: int = PANEL_SCENE_PATHS.size()
+	if tab_count <= 0:
+		return
+	var next_idx: int = posmod(get_current_tab_index() + delta, tab_count)
+	select_tab_by_index(next_idx)
+
+
+## Moves keyboard/gamepad focus into the first valid control of the active settings panel.
+func focus_active_panel() -> bool:
+	var target_panel: Panel = _current_panel
+	if not is_instance_valid(target_panel):
+		target_panel = _ensure_panel(0)
+	if not is_instance_valid(target_panel) or not target_panel.is_visible_in_tree():
+		return false
+	return is_instance_valid(_focus_panel_initial_control(target_panel))
+
+
+## Focuses the first valid non-text control in [param panel] (falling back to first valid control).
+func _focus_panel_initial_control(panel: Control) -> Control:
+	if not is_instance_valid(panel) or not is_instance_valid(UIFocusManager):
+		return null
+	var preferred: Control = _find_first_non_text_focusable(panel)
+	if is_instance_valid(preferred):
+		UIFocusManager.focus_first_valid(panel)
+		preferred.grab_focus()
+		return preferred
+	return UIFocusManager.focus_first_valid(panel)
+
+
+## Depth-first searches [param root] for the first visible, enabled, non-text focusable control.
+func _find_first_non_text_focusable(root: Node) -> Control:
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return null
+	if root is CanvasItem and not (root as CanvasItem).visible:
+		return null
+	if root is TabContainer:
+		var tabs: TabContainer = root as TabContainer
+		var active_tab: Control = tabs.get_current_tab_control()
+		if is_instance_valid(active_tab):
+			var found_in_tab: Control = _find_first_non_text_focusable(active_tab)
+			if is_instance_valid(found_in_tab):
+				return found_in_tab
+	if (
+		root is Control
+		and not (root is TabContainer)
+		and not (root is LineEdit)
+		and not (root is TextEdit)
+	):
+		var ctrl: Control = root as Control
+		if UIFocusManager.is_control_focusable(ctrl):
+			return ctrl
+	for child: Node in root.get_children():
+		var candidate: Control = _find_first_non_text_focusable(child)
+		if is_instance_valid(candidate):
+			return candidate
+	return null
 
 
 ## Selects a category tab by its zero-based index.
@@ -734,6 +873,134 @@ func _connect_tab_buttons() -> void:
 		accessibility_button.pressed.connect(select_tab_by_index.bind(4))
 
 
+## Wires cyclic horizontal focus neighbors across the five category tab buttons.
+func _wire_tab_focus_neighbors() -> void:
+	var valid_tabs: Array[Button] = []
+	for btn: Button in get_all_tab_buttons():
+		if is_instance_valid(btn) and btn.is_inside_tree():
+			valid_tabs.append(btn)
+	var tab_count: int = valid_tabs.size()
+	if tab_count < 2:
+		return
+	for i: int in range(tab_count):
+		var btn: Button = valid_tabs[i]
+		var prev_btn: Button = valid_tabs[posmod(i - 1, tab_count)]
+		var next_btn: Button = valid_tabs[posmod(i + 1, tab_count)]
+		btn.focus_neighbor_left = btn.get_path_to(prev_btn)
+		btn.focus_neighbor_right = btn.get_path_to(next_btn)
+
+
+## Returns -1 for previous-tab shortcuts, +1 for next-tab shortcuts, or 0 otherwise.
+func _get_tab_switch_delta(event: InputEvent) -> int:
+	if event is InputEventJoypadButton:
+		var joy_btn: InputEventJoypadButton = event as InputEventJoypadButton
+		if not joy_btn.pressed:
+			return 0
+		if joy_btn.button_index == JOY_BUTTON_LEFT_SHOULDER:
+			return -1
+		if joy_btn.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			return 1
+		return 0
+
+	if event is InputEventKey:
+		var key_ev: InputEventKey = event as InputEventKey
+		if key_ev.pressed and not key_ev.echo:
+			var code: Key = (
+				key_ev.keycode if key_ev.keycode != KEY_NONE else key_ev.physical_keycode
+			)
+			if (
+				code == KEY_TAB
+				and key_ev.ctrl_pressed
+				and not key_ev.alt_pressed
+				and not key_ev.meta_pressed
+			):
+				return -1 if key_ev.shift_pressed else 1
+
+	if event.is_action_pressed(&"ui_page_up", false) and not event.is_echo():
+		return -1
+	if event.is_action_pressed(&"ui_page_down", false) and not event.is_echo():
+		return 1
+	return 0
+
+
+## Returns true when [param event] is a non-echo Ctrl+F press to focus settings search.
+func _is_search_focus_shortcut(event: InputEvent) -> bool:
+	if not (event is InputEventKey):
+		return false
+	var key_ev: InputEventKey = event as InputEventKey
+	if not key_ev.pressed or key_ev.echo:
+		return false
+	if not key_ev.ctrl_pressed or key_ev.shift_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return false
+	var code: Key = key_ev.keycode if key_ev.keycode != KEY_NONE else key_ev.physical_keycode
+	return code == KEY_F
+
+
+## Returns true when a visible [LineEdit] or [TextEdit] currently owns viewport focus.
+func _is_text_input_focused() -> bool:
+	var vp: Viewport = get_viewport()
+	if not is_instance_valid(vp):
+		return false
+	var focus_owner: Control = vp.gui_get_focus_owner()
+	if not is_instance_valid(focus_owner) or not focus_owner.is_visible_in_tree():
+		return false
+	return focus_owner is LineEdit or focus_owner is TextEdit
+
+
+## Updates shoulder button prompt icons when input modality changes.
+func _on_input_modality_changed(_modality: int) -> void:
+	_refresh_tab_prompt_icons()
+
+
+## Updates shoulder button prompt icons when the active controller family changes.
+func _on_controller_family_changed(_family: String) -> void:
+	_refresh_tab_prompt_icons()
+
+
+## Refreshes controller-family shoulder prompt icons beside [member tab_buttons_container].
+func _refresh_tab_prompt_icons() -> void:
+	if not is_instance_valid(tab_prev_prompt_icon) and not is_instance_valid(tab_next_prompt_icon):
+		return
+
+	var prev_was_visible: bool = (
+		is_instance_valid(tab_prev_prompt_icon) and tab_prev_prompt_icon.visible
+	)
+	var next_was_visible: bool = (
+		is_instance_valid(tab_next_prompt_icon) and tab_next_prompt_icon.visible
+	)
+	var show_gamepad_prompts: bool = (
+		is_instance_valid(UIFocusManager) and UIFocusManager.is_using_gamepad()
+	)
+
+	if show_gamepad_prompts and is_instance_valid(InputHelper):
+		var left_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+		left_ev.button_index = JOY_BUTTON_LEFT_SHOULDER
+		var right_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+		right_ev.button_index = JOY_BUTTON_RIGHT_SHOULDER
+		var left_tex: Texture2D = InputHelper.get_event_icon(left_ev)
+		var right_tex: Texture2D = InputHelper.get_event_icon(right_ev)
+		if is_instance_valid(tab_prev_prompt_icon):
+			tab_prev_prompt_icon.texture = left_tex
+			tab_prev_prompt_icon.visible = left_tex != null
+		if is_instance_valid(tab_next_prompt_icon):
+			tab_next_prompt_icon.texture = right_tex
+			tab_next_prompt_icon.visible = right_tex != null
+	else:
+		if is_instance_valid(tab_prev_prompt_icon):
+			tab_prev_prompt_icon.visible = false
+		if is_instance_valid(tab_next_prompt_icon):
+			tab_next_prompt_icon.visible = false
+
+	var prev_now_visible: bool = (
+		is_instance_valid(tab_prev_prompt_icon) and tab_prev_prompt_icon.visible
+	)
+	var next_now_visible: bool = (
+		is_instance_valid(tab_next_prompt_icon) and tab_next_prompt_icon.visible
+	)
+	if prev_was_visible != prev_now_visible or next_was_visible != next_now_visible:
+		_fit_header_tab_typography()
+
+
 ## Indexes and configures diorama environments, physics, render layers, lights, cameras, and meshes
 ## in a single recursive traversal.
 func _neutralize_diorama_hotspots() -> void:
@@ -789,6 +1056,8 @@ func _on_visibility_changed() -> void:
 			_controls_panel.call(&"cancel_remapping", false)
 	_evaluate_diorama_state()
 	if is_visible_in_tree() and is_instance_valid(_current_panel):
+		_refresh_tab_prompt_icons()
+		_fit_header_tab_typography.call_deferred()
 		_update_display_action_buttons()
 		if is_instance_valid(UIFocusManager):
 			var vp: Viewport = get_viewport()
@@ -824,7 +1093,7 @@ func _switch_to_panel(active_panel: Panel, focus_first: bool = true) -> void:
 	_route_diorama_view(active_panel)
 	_evaluate_diorama_state()
 	if focus_first and is_visible_in_tree() and is_instance_valid(UIFocusManager):
-		UIFocusManager.focus_first_valid(active_panel)
+		_focus_panel_initial_control(active_panel)
 
 
 ## Shows the Reset Defaults button on tabs that support resetting (Video, Controls, Accessibility).
@@ -1546,12 +1815,26 @@ func _fit_header_tab_typography() -> void:
 	var avail_width: float = size.x
 	if is_instance_valid(header_bar) and header_bar.size.x > 0.0:
 		avail_width = header_bar.size.x
+	var vp: Viewport = get_viewport()
+	if is_instance_valid(vp):
+		var vp_usable: float = vp.get_visible_rect().size.x - 64.0
+		if vp_usable > 200.0 and (avail_width <= 0.0 or avail_width > vp_usable):
+			avail_width = vp_usable
 	var tab_sep: float = 8.0
 	if is_instance_valid(tab_buttons_container):
 		tab_sep = float(tab_buttons_container.get_theme_constant(&"separation", &"HBoxContainer"))
 	var bar_sep: float = 4.0
 	if is_instance_valid(header_bar):
 		bar_sep = float(header_bar.get_theme_constant(&"separation", &"HBoxContainer"))
+
+	var prompt_reserve: float = 0.0
+	for prompt_icon: TextureRect in [tab_prev_prompt_icon, tab_next_prompt_icon]:
+		if is_instance_valid(prompt_icon) and prompt_icon.visible:
+			var icon_w: float = maxf(
+				HEADER_PROMPT_ICON_MIN_WIDTH,
+				maxf(prompt_icon.custom_minimum_size.x, prompt_icon.size.x)
+			)
+			prompt_reserve += icon_w + bar_sep
 
 	_is_fitting_header = true
 	SettingsControlHelpers.fit_header_tab_typography(
@@ -1562,7 +1845,8 @@ func _fit_header_tab_typography() -> void:
 		bar_sep,
 		HEADER_TAB_MAX_FONT_SIZE,
 		HEADER_TAB_MIN_FONT_SIZE,
-		HEADER_SEARCH_MIN_WIDTH
+		HEADER_SEARCH_MIN_WIDTH,
+		prompt_reserve
 	)
 	_is_fitting_header = false
 
