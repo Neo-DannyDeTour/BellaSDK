@@ -198,6 +198,9 @@ const KEY_HEADBOB_ENABLED: String = "headbob_enabled"
 ## Key for screen-center crosshair visibility (canonical section: Gameplay).
 const KEY_CROSSHAIR_ENABLED: String = "crosshair_enabled"
 
+## Key for crosshair health and ammo quick-info arcs (canonical section: Gameplay).
+const KEY_CROSSHAIR_QUICK_INFO: String = "crosshair_quick_info"
+
 ## Key for UI localization language index (canonical section: Gameplay).
 const KEY_LANGUAGE: String = "language"
 
@@ -551,6 +554,9 @@ const DEFAULT_HEADBOB_ENABLED: bool = true
 ## Default value for [constant KEY_CROSSHAIR_ENABLED].
 const DEFAULT_CROSSHAIR_ENABLED: bool = true
 
+## Default value for [constant KEY_CROSSHAIR_QUICK_INFO].
+const DEFAULT_CROSSHAIR_QUICK_INFO: bool = true
+
 ## Default value for [constant KEY_LANGUAGE] (0 = English).
 const DEFAULT_LANGUAGE: int = 0
 
@@ -811,6 +817,7 @@ static func _ensure_definitions_built() -> void:
 	# Gameplay & Locale
 	_register(SECTION_GAMEPLAY, KEY_HEADBOB_ENABLED, DEFAULT_HEADBOB_ENABLED, TYPE_BOOL)
 	_register(SECTION_GAMEPLAY, KEY_CROSSHAIR_ENABLED, DEFAULT_CROSSHAIR_ENABLED, TYPE_BOOL)
+	_register(SECTION_GAMEPLAY, KEY_CROSSHAIR_QUICK_INFO, DEFAULT_CROSSHAIR_QUICK_INFO, TYPE_BOOL)
 	_register(SECTION_GAMEPLAY, KEY_LANGUAGE, DEFAULT_LANGUAGE, TYPE_INT)
 	_register(SECTION_GAMEPLAY, KEY_SHOW_ITEM_PROMPTS, DEFAULT_SHOW_ITEM_PROMPTS, TYPE_BOOL)
 	_register(SECTION_GAMEPLAY, KEY_SHOW_TUTORIALS, DEFAULT_SHOW_TUTORIALS, TYPE_BOOL)

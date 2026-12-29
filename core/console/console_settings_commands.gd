@@ -161,6 +161,14 @@ func register_commands(registry: ConsoleCommandRegistry) -> void:
 		)
 	)
 	registry.register_command(
+		ConsoleCommand.new(
+			"hud_quickinfo",
+			"Toggles crosshair health and ammo quick-info arcs.",
+			_cmd_hud_quickinfo,
+			context.get_toggle_options
+		)
+	)
+	registry.register_command(
 		ConsoleCommand.new("gamma", "Adjusts environment tonemap exposure.", _cmd_gamma)
 	)
 	registry.register_command(
@@ -883,6 +891,30 @@ func _cmd_hidehud(args: PackedStringArray) -> void:
 	print("ConsoleSettingsCommands: Toggled hidehud -> ", is_hidden)
 	Events.ui_visibility_toggle_requested.emit()
 	context.write("HUD " + ("hidden." if is_hidden else "revealed."), "green")
+
+
+## Toggles procedural crosshair health and ammo quick-info arcs.
+func _cmd_hud_quickinfo(args: PackedStringArray) -> void:
+	var current_enabled: bool = (
+		GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_CROSSHAIR_QUICK_INFO,
+			SettingsSchema.DEFAULT_CROSSHAIR_QUICK_INFO
+		)
+		if is_instance_valid(GlobalSettings)
+		else context.get_toggle_state("hud_quickinfo", SettingsSchema.DEFAULT_CROSSHAIR_QUICK_INFO)
+	)
+	var parsed: Variant = context.parse_toggle_arg(args, current_enabled, "hud_quickinfo")
+	if parsed == null:
+		return
+	var active: bool = parsed == true
+	context.toggle_states["hud_quickinfo"] = active
+	if is_instance_valid(GlobalSettings):
+		GlobalSettings.save_setting(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CROSSHAIR_QUICK_INFO, active, true
+		)
+	print("ConsoleSettingsCommands: Toggled hud_quickinfo -> ", active)
+	context.write("Crosshair quick-info arcs " + ("enabled." if active else "disabled."), "green")
 
 
 ## Sets global environment tonemap exposure value.

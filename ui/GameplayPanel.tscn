@@ -122,6 +122,17 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="CrosshairQuickInfoLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001019]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Crosshair Quick Info"
+custom_minimum_size = Vector2(160, 0)
+autowrap_mode = 3
+
+[node name="CrosshairQuickInfoCheckbox" type="CheckButton" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001020]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="ItemPromptsLabel" type="Label" parent="MarginContainer/MainVBoxContainer/ScrollContainer/ContentVBoxContainer/HudGrid" unique_id=1001001005]
 layout_mode = 2
 size_flags_horizontal = 3

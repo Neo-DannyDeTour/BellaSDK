@@ -33,6 +33,9 @@ const ZOOM_INNER_TEX_PATH: String = "res://assets/images/UI/UI_Circle_Zoom_Inner
 ## Container anchoring the unified interaction prompt below the center reticle.
 var interaction_prompt_container: MarginContainer = null
 
+## Procedural health and ammo quick-info overlay flanking the center reticle.
+var quick_info_overlay: CrosshairQuickInfo = null
+
 ## Texture display node for the active keyboard or gamepad interact icon.
 var prompt_key_icon: TextureRect = null
 
@@ -72,6 +75,9 @@ var _is_tint_active: bool = false
 ## Tracks whether the player has enabled the screen-center crosshair.
 var _crosshair_enabled: bool = SettingsSchema.DEFAULT_CROSSHAIR_ENABLED
 
+## Tracks whether the player has enabled crosshair health and ammo quick-info arcs.
+var _quick_info_enabled: bool = SettingsSchema.DEFAULT_CROSSHAIR_QUICK_INFO
+
 ## Tracks whether the player has enabled on-screen item prompt text.
 var _show_item_prompts: bool = SettingsSchema.DEFAULT_SHOW_ITEM_PROMPTS
 
@@ -96,11 +102,14 @@ func _ready() -> void:
 	print("CrosshairHUD: _ready() called. Initializing reticle elements.")
 	set_process(false)
 	_resolve_prompt_nodes()
+	quick_info_overlay = get_node_or_null("QuickInfoOverlay") as CrosshairQuickInfo
 	_initialize_reticle_elements()
 	_load_crosshair_preference()
+	_load_quick_info_preference()
 	_load_item_prompt_preference()
 	_connect_signals()
 	_update_interaction_prompt_visibility()
+	_update_quick_info_visibility()
 
 
 ## Refreshes localized interaction prompt text and key label when the active locale changes.
@@ -275,6 +284,16 @@ func _load_crosshair_preference() -> void:
 	visible = _crosshair_enabled
 
 
+## Loads persisted crosshair quick-info arc preference from [GlobalSettings].
+func _load_quick_info_preference() -> void:
+	if is_instance_valid(GlobalSettings):
+		_quick_info_enabled = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_CROSSHAIR_QUICK_INFO,
+			SettingsSchema.DEFAULT_CROSSHAIR_QUICK_INFO
+		)
+
+
 ## Loads persisted item prompt visibility preference from [GlobalSettings].
 func _load_item_prompt_preference() -> void:
 	if is_instance_valid(GlobalSettings):
@@ -294,6 +313,14 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 	):
 		_crosshair_enabled = value as bool
 		visible = _crosshair_enabled
+		_update_quick_info_visibility()
+	elif (
+		section == SettingsSchema.SECTION_GAMEPLAY
+		and key == SettingsSchema.KEY_CROSSHAIR_QUICK_INFO
+		and value is bool
+	):
+		_quick_info_enabled = value as bool
+		_update_quick_info_visibility()
 	elif (
 		section == SettingsSchema.SECTION_GAMEPLAY
 		and key == SettingsSchema.KEY_SHOW_ITEM_PROMPTS
@@ -426,6 +453,16 @@ func _update_interaction_prompt_visibility() -> void:
 	interaction_prompt_container.visible = should_show
 
 
+## Updates quick-info arc overlay visibility from crosshair, quick-info, zoom, and terminal state.
+func _update_quick_info_visibility() -> void:
+	if not is_instance_valid(quick_info_overlay):
+		return
+	var should_show: bool = (
+		_crosshair_enabled and _quick_info_enabled and not _is_zooming and not _is_in_terminal_mode
+	)
+	quick_info_overlay.visible = should_show
+
+
 ## Returns desired center dot scale honoring aim-assist precedence over interact focus.
 func _get_desired_reticle_scale() -> Vector2:
 	if _is_tint_active:
@@ -553,6 +590,7 @@ func _on_player_zoomed(is_zooming: bool) -> void:
 	print("CrosshairHUD: _on_player_zoomed() called. State: ", is_zooming)
 	_is_zooming = is_zooming
 	_update_interaction_prompt_visibility()
+	_update_quick_info_visibility()
 
 	if zoom_tween and zoom_tween.is_valid():
 		zoom_tween.kill()
@@ -605,6 +643,7 @@ func _on_terminal_mode_toggled(is_active: bool) -> void:
 	print("CrosshairHUD: Terminal mode toggled: ", is_active)
 	_is_in_terminal_mode = is_active
 	_update_interaction_prompt_visibility()
+	_update_quick_info_visibility()
 	_apply_interact_focus_visuals(_is_interactable_focused and not _is_in_terminal_mode)
 
 	if crosshair_tween and crosshair_tween.is_valid():
