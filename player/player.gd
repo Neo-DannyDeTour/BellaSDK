@@ -372,9 +372,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(camera_controller) or not is_instance_valid(interaction_component):
 		return
 
-	var joypad_id: int = InputHelper.get_active_joypad_id() if is_instance_valid(InputHelper) else 0
-
-	var raw_stick: Vector2 = CameraController.poll_right_stick(joypad_id)
+	var raw_stick: Vector2 = GamepadLookHelper.poll_active_right_stick()
 	camera_controller.handle_stick_input(
 		raw_stick,
 		delta,

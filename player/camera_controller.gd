@@ -155,27 +155,9 @@ func _ready() -> void:
 	print("CameraController: Initializing settings.")
 
 	mouse_sensitivity_base = GlobalSettings.get_setting_float("Controls", "mouse_sensitivity", 0.05)
-	set_gamepad_sensitivity(
-		GlobalSettings.get_setting_float(
-			SettingsSchema.SECTION_CONTROLS,
-			SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
-			SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
-		)
-	)
-	set_gamepad_deadzone(
-		GlobalSettings.get_setting_float(
-			SettingsSchema.SECTION_CONTROLS,
-			SettingsSchema.KEY_GAMEPAD_DEADZONE,
-			SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
-		)
-	)
+	GamepadLookHelper.load_controls_settings(self)
 	base_fov = GlobalSettings.get_setting_float("Settings", "base_fov", 75.0)
 	disable_sprint_fov = GlobalSettings.get_setting_bool("Settings", "disable_sprint_fov", false)
-	invert_y = GlobalSettings.get_setting_bool(
-		SettingsSchema.SECTION_CONTROLS,
-		SettingsSchema.KEY_INVERT_Y,
-		SettingsSchema.DEFAULT_INVERT_Y
-	)
 	reduce_motion = GlobalSettings.get_setting_bool(
 		SettingsSchema.SECTION_ACCESSIBILITY,
 		SettingsSchema.KEY_REDUCE_MOTION,
@@ -211,9 +193,7 @@ func _ready() -> void:
 	Utilities.safe_connect(Events.aim_assist_mode_changed, _on_aim_assist_mode_changed)
 	Utilities.safe_connect(Events.aim_assist_amount_changed, _on_aim_assist_amount_changed)
 	Utilities.safe_connect(Events.reduce_motion_toggled, _on_reduce_motion_toggled)
-	if is_instance_valid(GlobalSettings):
-		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
-			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	GamepadLookHelper.connect_settings_listener(_on_setting_changed)
 
 	if is_instance_valid(player_body) and player_body.get(&"is_wolf_mode") == true:
 		_is_wolf_mode = true
@@ -221,9 +201,7 @@ func _ready() -> void:
 
 ## Cleans up event listeners when removed from the scene tree.
 func _exit_tree() -> void:
-	if is_instance_valid(GlobalSettings):
-		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
-			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	GamepadLookHelper.disconnect_settings_listener(_on_setting_changed)
 	if not is_instance_valid(Events):
 		return
 	if Events.wolf_mode_toggled.is_connected(_on_wolf_mode_toggled):
@@ -243,13 +221,7 @@ func _on_reduce_motion_toggled(enabled: bool) -> void:
 
 ## Reacts to live headbob, invert-Y, reduce-motion, and gamepad look setting changes.
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
-	if section == SettingsSchema.SECTION_CONTROLS:
-		if key == SettingsSchema.KEY_INVERT_Y and value is bool:
-			invert_y = value as bool
-		elif key == SettingsSchema.KEY_GAMEPAD_SENSITIVITY and (value is float or value is int):
-			set_gamepad_sensitivity(float(value))
-		elif key == SettingsSchema.KEY_GAMEPAD_DEADZONE and (value is float or value is int):
-			set_gamepad_deadzone(float(value))
+	if GamepadLookHelper.apply_controls_setting_change(self, section, key, value):
 		return
 	if not (value is bool):
 		return
@@ -273,17 +245,13 @@ func set_mouse_sensitivity(new_sens: float) -> void:
 ## Sets gamepad look sensitivity multiplier clamped to canonical schema bounds.
 ## [param multiplier] Target gamepad sensitivity multiplier.
 func set_gamepad_sensitivity(multiplier: float) -> void:
-	gamepad_sensitivity_multiplier = clampf(
-		multiplier, SettingsSchema.MIN_GAMEPAD_SENSITIVITY, SettingsSchema.MAX_GAMEPAD_SENSITIVITY
-	)
+	gamepad_sensitivity_multiplier = GamepadLookHelper.clamp_sensitivity(multiplier)
 
 
 ## Sets gamepad right-stick radial deadzone clamped to canonical schema bounds.
 ## [param deadzone] Target radial inner deadzone threshold.
 func set_gamepad_deadzone(deadzone: float) -> void:
-	gamepad_deadzone = clampf(
-		deadzone, SettingsSchema.MIN_GAMEPAD_DEADZONE, SettingsSchema.MAX_GAMEPAD_DEADZONE
-	)
+	gamepad_deadzone = GamepadLookHelper.clamp_deadzone(deadzone)
 
 
 ## Evaluates a raw 2D analog stick vector using a radial deadzone and nonlinear response curve.
@@ -383,20 +351,18 @@ func handle_stick_input(
 	_heavy_lift_yaw_base: float,
 	sensitivity_scale: float = 1.0
 ) -> void:
-	if delta <= 0.0:
-		return
-	var curved: Vector2 = evaluate_stick_vector(raw_stick, gamepad_deadzone)
-	if curved.is_zero_approx():
-		return
-	var step_deg: float = (
-		gamepad_look_sensitivity * gamepad_sensitivity_multiplier * sensitivity_scale * delta
+	var look_delta: Vector2 = GamepadLookHelper.compute_stick_look_delta(
+		raw_stick,
+		delta,
+		gamepad_deadzone,
+		gamepad_look_sensitivity,
+		gamepad_sensitivity_multiplier,
+		sensitivity_scale
 	)
+	if look_delta.is_zero_approx():
+		return
 	apply_look_delta(
-		curved.x * step_deg,
-		curved.y * step_deg,
-		is_terminal_mode,
-		is_heavy_lifting,
-		_heavy_lift_yaw_base
+		look_delta.x, look_delta.y, is_terminal_mode, is_heavy_lifting, _heavy_lift_yaw_base
 	)
 
 

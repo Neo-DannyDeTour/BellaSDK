@@ -62,28 +62,8 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	print("PlayerDrone: Initializing drone unit: ", name)
-	if is_instance_valid(GlobalSettings):
-		invert_y = GlobalSettings.get_setting_bool(
-			SettingsSchema.SECTION_CONTROLS,
-			SettingsSchema.KEY_INVERT_Y,
-			SettingsSchema.DEFAULT_INVERT_Y
-		)
-		set_gamepad_sensitivity(
-			GlobalSettings.get_setting_float(
-				SettingsSchema.SECTION_CONTROLS,
-				SettingsSchema.KEY_GAMEPAD_SENSITIVITY,
-				SettingsSchema.DEFAULT_GAMEPAD_SENSITIVITY
-			)
-		)
-		set_gamepad_deadzone(
-			GlobalSettings.get_setting_float(
-				SettingsSchema.SECTION_CONTROLS,
-				SettingsSchema.KEY_GAMEPAD_DEADZONE,
-				SettingsSchema.DEFAULT_GAMEPAD_DEADZONE
-			)
-		)
-		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
-			GlobalSettings.setting_changed.connect(_on_setting_changed)
+	GamepadLookHelper.load_controls_settings(self)
+	GamepadLookHelper.connect_settings_listener(_on_setting_changed)
 	if is_instance_valid(camera):
 		camera.current = false
 	if is_instance_valid(drone_hud):
@@ -94,37 +74,22 @@ func _ready() -> void:
 
 ## Disconnects settings listener when removed from the scene tree.
 func _exit_tree() -> void:
-	if (
-		is_instance_valid(GlobalSettings)
-		and GlobalSettings.setting_changed.is_connected(_on_setting_changed)
-	):
-		GlobalSettings.setting_changed.disconnect(_on_setting_changed)
+	GamepadLookHelper.disconnect_settings_listener(_on_setting_changed)
 
 
 ## Sets gamepad look sensitivity multiplier clamped to canonical schema bounds.
 func set_gamepad_sensitivity(multiplier: float) -> void:
-	gamepad_sensitivity_multiplier = clampf(
-		multiplier, SettingsSchema.MIN_GAMEPAD_SENSITIVITY, SettingsSchema.MAX_GAMEPAD_SENSITIVITY
-	)
+	gamepad_sensitivity_multiplier = GamepadLookHelper.clamp_sensitivity(multiplier)
 
 
 ## Sets gamepad right-stick radial deadzone clamped to canonical schema bounds.
 func set_gamepad_deadzone(deadzone: float) -> void:
-	gamepad_deadzone = clampf(
-		deadzone, SettingsSchema.MIN_GAMEPAD_DEADZONE, SettingsSchema.MAX_GAMEPAD_DEADZONE
-	)
+	gamepad_deadzone = GamepadLookHelper.clamp_deadzone(deadzone)
 
 
 ## Syncs live vertical inversion and gamepad look preference changes from [GlobalSettings].
 func _on_setting_changed(section: String, key: String, value: Variant) -> void:
-	if section != SettingsSchema.SECTION_CONTROLS:
-		return
-	if key == SettingsSchema.KEY_INVERT_Y and value is bool:
-		invert_y = value as bool
-	elif key == SettingsSchema.KEY_GAMEPAD_SENSITIVITY and (value is float or value is int):
-		set_gamepad_sensitivity(float(value))
-	elif key == SettingsSchema.KEY_GAMEPAD_DEADZONE and (value is float or value is int):
-		set_gamepad_deadzone(float(value))
+	GamepadLookHelper.apply_controls_setting_change(self, section, key, value)
 
 
 ## Handles player interaction signal, initiating drone possession sequence.
@@ -197,23 +162,19 @@ func _handle_mouse_look(event: InputEventMouseMotion) -> void:
 
 ## Applies right-stick look rotation using radial deadzone and nonlinear response curve.
 func apply_stick_look(raw_stick: Vector2, delta: float) -> void:
-	if delta <= 0.0:
+	var look_delta: Vector2 = GamepadLookHelper.compute_stick_look_delta(
+		raw_stick, delta, gamepad_deadzone, gamepad_look_sensitivity, gamepad_sensitivity_multiplier
+	)
+	if look_delta.is_zero_approx():
 		return
-	var curved: Vector2 = CameraController.evaluate_stick_vector(raw_stick, gamepad_deadzone)
-	if curved.is_zero_approx():
-		return
-	var step_rad: float = gamepad_look_sensitivity * gamepad_sensitivity_multiplier * delta
-	_apply_look_radians(curved.x * step_rad, curved.y * step_rad)
+	_apply_look_radians(look_delta.x, look_delta.y)
 
 
 ## Applies yaw and clamped pitch deltas in radians honoring [member invert_y].
 func _apply_look_radians(yaw_rad: float, pitch_rad: float) -> void:
-	var y_multiplier: float = -1.0 if invert_y else 1.0
-	rotate_y(-yaw_rad)
-	camera_pitch = clampf(camera_pitch - (pitch_rad * y_multiplier), -1.5, 1.5)
-	if is_instance_valid(camera):
-		camera.transform.basis = Basis()
-		camera.rotate_x(camera_pitch)
+	camera_pitch = GamepadLookHelper.apply_yaw_pitch_radians(
+		self, camera, camera_pitch, yaw_rad, pitch_rad, invert_y, -1.5, 1.5, true
+	)
 
 
 ## Evaluates time difference between interact presses to trigger detachment.
@@ -234,8 +195,7 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	var joypad_id: int = InputHelper.get_active_joypad_id() if is_instance_valid(InputHelper) else 0
-	apply_stick_look(CameraController.poll_right_stick(joypad_id), delta)
+	apply_stick_look(GamepadLookHelper.poll_active_right_stick(), delta)
 	_process_movement(delta)
 
 
