@@ -50,10 +50,15 @@ func _run() -> void:
 	)
 
 
-## Loads [param scene_path], removes [param remove_paths], bakes all static CSG roots
+## Loads [param scene_path], removes [param remove_paths], bakes static CSG roots
+## (and optionally bakeable procedural CSG roots when [param bake_procedural] is true)
 ## into [param output_dir], and saves the updated [PackedScene] back to [param scene_path].
 static func bake_scene_file(
-	tree: SceneTree, scene_path: String, output_dir: String = "", remove_paths: Array[String] = []
+	tree: SceneTree,
+	scene_path: String,
+	output_dir: String = "",
+	remove_paths: Array[String] = [],
+	bake_procedural: bool = false,
 ) -> Error:
 	if not ResourceLoader.exists(scene_path):
 		push_error("BakeLevelCsg: Scene file not found: " + scene_path)
@@ -83,15 +88,20 @@ static func bake_scene_file(
 		resolved_dir += "/"
 
 	var stats: Dictionary[StringName, int] = await bake_scene_root(
-		tree, root, resolved_dir, remove_paths
+		tree, root, resolved_dir, remove_paths, bake_procedural
 	)
 
 	var remaining: Array[Node] = root.find_children("*", "CSGShape3D", true, false)
 	var remaining_static: int = 0
 	for rem: Node in remaining:
 		var rem_csg: CSGShape3D = rem as CSGShape3D
-		if rem_csg != null and not SceneBakeUtils.is_procedural_csg(rem_csg):
-			remaining_static += 1
+		if rem_csg == null:
+			continue
+		if SceneBakeUtils.is_runtime_trigger_csg(rem_csg):
+			continue
+		if not bake_procedural and SceneBakeUtils.is_bakeable_procedural_csg(rem_csg):
+			continue
+		remaining_static += 1
 
 	_strip_all_subscene_persistent_signals(root, root)
 	var pack_err: Error = packed_src.pack(root)
@@ -128,10 +138,16 @@ static func bake_scene_file(
 	return OK
 
 
-## Bakes all static root [CSGShape3D] nodes under [param root] in place without
-## reparenting sequence containers, saving `.res` assets to [param output_dir].
+## Bakes root [CSGShape3D] nodes under [param root] in place without reparenting
+## sequence containers, saving `.res` assets to [param output_dir]. When
+## [param bake_procedural] is true, bakeable procedural geometry CSGs are baked
+## while runtime trigger CSGs remain live.
 static func bake_scene_root(
-	tree: SceneTree, root: Node, output_dir: String, remove_paths: Array[String] = []
+	tree: SceneTree,
+	root: Node,
+	output_dir: String,
+	remove_paths: Array[String] = [],
+	bake_procedural: bool = false,
 ) -> Dictionary[StringName, int]:
 	var stats: Dictionary[StringName, int] = {
 		&"baked_csg": 0,
@@ -160,7 +176,10 @@ static func bake_scene_root(
 	for csg: CSGShape3D in csg_roots:
 		if not is_instance_valid(csg):
 			continue
-		if SceneBakeUtils.is_procedural_csg(csg):
+		if SceneBakeUtils.is_runtime_trigger_csg(csg):
+			stats[&"skipped_procedural"] += 1
+			continue
+		if not bake_procedural and SceneBakeUtils.is_bakeable_procedural_csg(csg):
 			stats[&"skipped_procedural"] += 1
 			continue
 		static_csgs.append(csg)
@@ -262,8 +281,12 @@ static func _evaluate_csg_meshes(
 	tree.root.add_child(host)
 
 	var clone_map: Dictionary[CSGShape3D, CSGShape3D] = {}
+	var has_procedural: bool = false
 	for csg: CSGShape3D in csg_roots:
-		var clone: CSGShape3D = _clone_csg_subtree_only(csg)
+		var is_proc: bool = SceneBakeUtils.is_bakeable_procedural_csg(csg)
+		if is_proc:
+			has_procedural = true
+		var clone: CSGShape3D = _clone_csg_subtree_only(csg, is_proc)
 		if clone == null:
 			continue
 		clone.transform = Transform3D.IDENTITY
@@ -271,6 +294,16 @@ static func _evaluate_csg_meshes(
 		clone.use_collision = false
 		host.add_child(clone)
 		clone_map[csg] = clone
+
+	if has_procedural:
+		# Flush deferred _rebuild() calls (ProceduralFence, ProceduralLadder) and
+		# ensure synchronous _update_mesh() generators (ProceduralSpiralStairsCSG)
+		# have committed their meshes before CSG evaluation.
+		await tree.process_frame
+		for csg: CSGShape3D in clone_map.keys():
+			var clone: CSGShape3D = clone_map[csg]
+			if clone.has_method(&"_update_mesh"):
+				clone.call(&"_update_mesh")
 
 	await tree.process_frame
 	await tree.process_frame
@@ -294,8 +327,11 @@ static func _evaluate_csg_meshes(
 
 
 ## Duplicates [param csg] and keeps only direct [CSGShape3D] boolean operands.
-static func _clone_csg_subtree_only(csg: CSGShape3D) -> CSGShape3D:
-	var dup: Node = csg.duplicate(0)
+## Preserves the attached script when [param preserve_script] is true so procedural
+## generators can reconstruct their geometry inside the temporary bake host.
+static func _clone_csg_subtree_only(csg: CSGShape3D, preserve_script: bool = false) -> CSGShape3D:
+	var dup_flags: int = Node.DUPLICATE_SCRIPTS if preserve_script else 0
+	var dup: Node = csg.duplicate(dup_flags)
 	var clone: CSGShape3D = dup as CSGShape3D
 	if clone == null:
 		if is_instance_valid(dup):

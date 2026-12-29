@@ -405,3 +405,357 @@ func test_replace_csg_with_baked_node_collision_and_visual() -> void:
 	assert_eq(vis_mesh.layers, 5, "Visual-only replacement must preserve visual layers.")
 	assert_eq(csg_vis.get_parent(), null, "Visual-only CSG must be detached.")
 	csg_vis.free()
+
+
+## Verifies runtime trigger CSGs are separated from bakeable procedural geometry scripts.
+func test_procedural_csg_predicates_split_triggers_from_bakeable() -> void:
+	assert_false(SceneBakeUtils.is_runtime_trigger_csg(null), "Null CSG is not a trigger.")
+	assert_false(
+		SceneBakeUtils.is_bakeable_procedural_csg(null), "Null CSG is not bakeable procedural."
+	)
+
+	var plain_csg: CSGBox3D = CSGBox3D.new()
+	add_child_autofree(plain_csg)
+	assert_false(
+		SceneBakeUtils.is_runtime_trigger_csg(plain_csg), "Plain CSG is not a runtime trigger."
+	)
+	assert_false(
+		SceneBakeUtils.is_bakeable_procedural_csg(plain_csg),
+		"Plain CSG is not bakeable procedural."
+	)
+
+	var monkey_script: GDScript = (
+		ResourceLoader.load("res://environment/procedural_monkey_bars.gd") as GDScript
+	)
+	var monkey_csg: CSGBox3D = CSGBox3D.new()
+	monkey_csg.set_script(monkey_script)
+	add_child_autofree(monkey_csg)
+	assert_true(
+		SceneBakeUtils.is_runtime_trigger_csg(monkey_csg),
+		"MonkeyBarVolume must be classified as a runtime trigger."
+	)
+	assert_false(
+		SceneBakeUtils.is_bakeable_procedural_csg(monkey_csg),
+		"MonkeyBarVolume must never be classified as bakeable procedural geometry."
+	)
+	assert_true(
+		SceneBakeUtils.is_procedural_csg(monkey_csg),
+		"MonkeyBarVolume must remain classified as procedural."
+	)
+
+	var bakeable_cases: Array[Dictionary] = [
+		{"path": "res://environment/procedural_fence_csg.gd", "is_mesh": false},
+		{"path": "res://interactables/procedural_ladder.gd", "is_mesh": false},
+		{"path": "res://player/procedural_spiral_stairs_csg.gd", "is_mesh": true},
+	]
+	for item: Dictionary in bakeable_cases:
+		var script_path: String = String(item["path"])
+		var scr: GDScript = ResourceLoader.load(script_path) as GDScript
+		assert_not_null(scr, "Should load procedural script: " + script_path)
+		var csg: CSGShape3D = CSGMesh3D.new() if bool(item["is_mesh"]) else CSGCombiner3D.new()
+		csg.set_script(scr)
+		add_child_autofree(csg)
+		assert_false(
+			SceneBakeUtils.is_runtime_trigger_csg(csg),
+			script_path + " must not be classified as a runtime trigger."
+		)
+		assert_true(
+			SceneBakeUtils.is_bakeable_procedural_csg(csg),
+			script_path + " must be classified as bakeable procedural geometry."
+		)
+		assert_true(
+			SceneBakeUtils.is_procedural_csg(csg),
+			script_path + " must remain classified as procedural."
+		)
+
+
+## Verifies BakeLevelCsg.bake_scene_root skips procedural CSGs by default and bakes
+## bakeable procedural props (preserving groups) while keeping triggers live when opted in.
+func test_bake_scene_root_opt_in_bake_procedural() -> void:
+	_ensure_temp_dir()
+
+	var root: Node3D = Node3D.new()
+	root.name = "ProceduralBakeRoot"
+	add_child_autofree(root)
+
+	var fence_script: GDScript = (
+		ResourceLoader.load("res://environment/procedural_fence_csg.gd") as GDScript
+	)
+	var fence: CSGCombiner3D = CSGCombiner3D.new()
+	fence.name = "TestFence"
+	fence.set_script(fence_script)
+	fence.set(&"fence_width", 2.0)
+	fence.set(&"fence_height", 2.0)
+	fence.set(&"bar_count", 4)
+	root.add_child(fence)
+	fence.owner = root
+
+	var ladder_script: GDScript = (
+		ResourceLoader.load("res://interactables/procedural_ladder.gd") as GDScript
+	)
+	var ladder: CSGCombiner3D = CSGCombiner3D.new()
+	ladder.name = "TestLadder"
+	ladder.set_script(ladder_script)
+	ladder.set(&"ladder_height", 2.0)
+	ladder.add_to_group(&"traversal", true)
+	root.add_child(ladder)
+	ladder.owner = root
+
+	var stairs_script: GDScript = (
+		ResourceLoader.load("res://player/procedural_spiral_stairs_csg.gd") as GDScript
+	)
+	var stairs: CSGMesh3D = CSGMesh3D.new()
+	stairs.name = "TestSpiralStairs"
+	stairs.use_collision = true
+	stairs.set_script(stairs_script)
+	stairs.set(&"step_count", 6)
+	root.add_child(stairs)
+	stairs.owner = root
+
+	var monkey_script: GDScript = (
+		ResourceLoader.load("res://environment/procedural_monkey_bars.gd") as GDScript
+	)
+	var monkey: CSGBox3D = CSGBox3D.new()
+	monkey.name = "TestMonkeyBars"
+	monkey.set_script(monkey_script)
+	root.add_child(monkey)
+	monkey.owner = root
+
+	# Default bake_procedural = false must skip all 4 procedural CSGs.
+	var default_stats: Dictionary[StringName, int] = await BakeLevelCsg.bake_scene_root(
+		get_tree(), root, TEMP_DIR_PATH, [], false
+	)
+	assert_eq(default_stats.get(&"baked_csg", -1), 0, "Default bake must skip procedural CSGs.")
+	assert_eq(
+		default_stats.get(&"skipped_procedural", -1),
+		4,
+		"Default bake must count all 4 procedural CSGs as skipped."
+	)
+
+	# Opt-in bake_procedural = true must bake fence, ladder, stairs and leave MonkeyBars live.
+	var opt_in_stats: Dictionary[StringName, int] = await BakeLevelCsg.bake_scene_root(
+		get_tree(), root, TEMP_DIR_PATH, [], true
+	)
+	assert_eq(
+		opt_in_stats.get(&"baked_csg", -1), 3, "Opt-in bake must bake all 3 procedural props."
+	)
+	assert_eq(
+		opt_in_stats.get(&"skipped_procedural", -1),
+		1,
+		"Opt-in bake must still skip MonkeyBarVolume trigger."
+	)
+
+	for baked_name: String in ["TestFence", "TestLadder", "TestSpiralStairs"]:
+		var body: StaticBody3D = root.get_node_or_null(baked_name) as StaticBody3D
+		assert_not_null(body, baked_name + " must be replaced with StaticBody3D.")
+		var mi: MeshInstance3D = body.get_node_or_null(^"MeshInstance3D") as MeshInstance3D
+		assert_not_null(mi, baked_name + " must contain MeshInstance3D.")
+		assert_true(
+			mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).get_surface_count() > 0,
+			baked_name + " baked ArrayMesh must contain geometry."
+		)
+		var col: CollisionShape3D = body.get_node_or_null(^"CollisionShape3D") as CollisionShape3D
+		assert_not_null(col, baked_name + " must contain CollisionShape3D.")
+		assert_true(
+			(
+				col.shape is ConcavePolygonShape3D
+				and not (col.shape as ConcavePolygonShape3D).get_faces().is_empty()
+			),
+			baked_name + " baked ConcavePolygonShape3D must contain collision faces."
+		)
+
+	var baked_ladder: Node = root.get_node_or_null("TestLadder")
+	assert_true(
+		baked_ladder != null and baked_ladder.is_in_group(&"traversal"),
+		"Baked procedural ladder must preserve traversal group."
+	)
+
+	var live_monkey: CSGBox3D = root.get_node_or_null("TestMonkeyBars") as CSGBox3D
+	assert_not_null(live_monkey, "MonkeyBarVolume must remain a live CSGBox3D.")
+	assert_true(
+		SceneBakeUtils.is_runtime_trigger_csg(live_monkey),
+		"Live MonkeyBarVolume must retain its runtime trigger script."
+	)
+
+
+## Regression audit ensuring shipped levels contain zero live collision CSG nodes or
+## bakeable procedural CSGs, while preserving testbed MonkeyBarVolume triggers and ladder groups.
+func test_shipped_levels_have_no_live_collision_csg_nodes() -> void:
+	var audited_levels: Array[String] = [
+		"res://levels/testbed.tscn",
+		"res://levels/sdk_starter.tscn",
+		"res://levels/game_test.tscn",
+	]
+	for level_path: String in audited_levels:
+		var audit: Dictionary = _audit_tscn_csg_nodes(level_path)
+		assert_true(bool(audit["loaded"]), "Level scene must be readable: " + level_path)
+		var collision_csgs: Array[String] = audit["collision_csgs"] as Array[String]
+		assert_eq(
+			collision_csgs.size(),
+			0,
+			"%s must have zero live collision CSG nodes, found: %s" % [level_path, collision_csgs]
+		)
+		var bakeable_csgs: Array[String] = audit["bakeable_csgs"] as Array[String]
+		assert_eq(
+			bakeable_csgs.size(),
+			0,
+			(
+				"%s must have zero unbaked procedural CSG nodes, found: %s"
+				% [level_path, bakeable_csgs]
+			)
+		)
+
+		if level_path == "res://levels/testbed.tscn":
+			assert_eq(
+				int(audit["monkey_bar_count"]),
+				5,
+				"levels/testbed.tscn must retain all 5 live MonkeyBarVolume triggers."
+			)
+			var traversal_ladders: Array[String] = audit["baked_traversal_ladders"] as Array[String]
+			assert_eq(
+				traversal_ladders.size(),
+				4,
+				(
+					"levels/testbed.tscn must retain 4 baked StaticBody3D ladders in traversal "
+					+ "group, found: %s" % [traversal_ladders]
+				)
+			)
+		elif level_path == "res://levels/sdk_starter.tscn":
+			assert_true(
+				bool(audit["has_baked_arena"]),
+				"levels/sdk_starter.tscn ArenaGeometry must be a baked StaticBody3D."
+			)
+
+
+## Parses a .tscn file as text to audit CSG nodes without requiring full LFS assets on disk.
+func _audit_tscn_csg_nodes(scene_path: String) -> Dictionary:
+	var text: String = FileAccess.get_file_as_string(scene_path)
+	var collision_csgs: Array[String] = []
+	var bakeable_csgs: Array[String] = []
+	var baked_traversal_ladders: Array[String] = []
+	var result: Dictionary = {
+		"loaded": not text.is_empty(),
+		"collision_csgs": collision_csgs,
+		"bakeable_csgs": bakeable_csgs,
+		"monkey_bar_count": 0,
+		"baked_traversal_ladders": baked_traversal_ladders,
+		"has_baked_arena": false,
+	}
+	if text.is_empty():
+		return result
+
+	var ext_paths: Dictionary[String, String] = {}
+	var cur_name: String = ""
+	var cur_type: String = ""
+	var cur_is_csg: bool = false
+	var cur_use_collision: bool = false
+	var cur_script_path: String = ""
+	var cur_has_traversal: bool = false
+
+	for raw_line: String in text.split("\n"):
+		var line: String = raw_line.strip_edges()
+		if line.begins_with("[ext_resource "):
+			var ext_id: String = _extract_tscn_attr(line, "id")
+			var ext_path: String = _extract_tscn_attr(line, "path")
+			if not ext_id.is_empty() and not ext_path.is_empty():
+				ext_paths[ext_id] = ext_path
+		elif line.begins_with("[node "):
+			_record_audited_node(
+				result,
+				collision_csgs,
+				bakeable_csgs,
+				baked_traversal_ladders,
+				cur_name,
+				cur_type,
+				cur_is_csg,
+				cur_use_collision,
+				cur_script_path,
+				cur_has_traversal,
+			)
+			cur_name = _extract_tscn_attr(line, "name")
+			cur_type = _extract_tscn_attr(line, "type")
+			cur_is_csg = cur_type.begins_with("CSG")
+			cur_use_collision = false
+			cur_script_path = ""
+			cur_has_traversal = line.contains('"traversal"')
+		elif line.begins_with("["):
+			_record_audited_node(
+				result,
+				collision_csgs,
+				bakeable_csgs,
+				baked_traversal_ladders,
+				cur_name,
+				cur_type,
+				cur_is_csg,
+				cur_use_collision,
+				cur_script_path,
+				cur_has_traversal,
+			)
+			cur_name = ""
+			cur_type = ""
+			cur_is_csg = false
+		elif cur_is_csg:
+			if line == "use_collision = true":
+				cur_use_collision = true
+			elif line.begins_with('script = ExtResource("'):
+				var start_idx: int = line.find('"') + 1
+				var end_idx: int = line.find('"', start_idx)
+				if end_idx > start_idx:
+					var ext_id: String = line.substr(start_idx, end_idx - start_idx)
+					cur_script_path = ext_paths.get(ext_id, "")
+
+	_record_audited_node(
+		result,
+		collision_csgs,
+		bakeable_csgs,
+		baked_traversal_ladders,
+		cur_name,
+		cur_type,
+		cur_is_csg,
+		cur_use_collision,
+		cur_script_path,
+		cur_has_traversal,
+	)
+	return result
+
+
+## Records a completed .tscn node block into the audit result accumulators.
+func _record_audited_node(
+	result: Dictionary,
+	collision_csgs: Array[String],
+	bakeable_csgs: Array[String],
+	baked_traversal_ladders: Array[String],
+	node_name: String,
+	node_type: String,
+	is_csg: bool,
+	use_collision: bool,
+	script_path: String,
+	has_traversal: bool,
+) -> void:
+	if node_name.is_empty():
+		return
+	if is_csg:
+		if use_collision:
+			collision_csgs.append(node_name)
+		if script_path in SceneBakeUtils.BAKEABLE_PROCEDURAL_CSG_SCRIPTS:
+			bakeable_csgs.append(node_name)
+		if script_path in SceneBakeUtils.RUNTIME_TRIGGER_CSG_SCRIPTS:
+			result["monkey_bar_count"] = int(result["monkey_bar_count"]) + 1
+	elif node_type == "StaticBody3D":
+		if node_name == "ArenaGeometry":
+			result["has_baked_arena"] = true
+		if node_name.begins_with("ProceduralLadder") and has_traversal:
+			baked_traversal_ladders.append(node_name)
+
+
+## Extracts a space-delimited quoted attribute value ` attr="value"` from a .tscn header line.
+func _extract_tscn_attr(line: String, attr: String) -> String:
+	var token: String = " " + attr + '="'
+	var pos: int = line.find(token)
+	if pos < 0:
+		return ""
+	var start: int = pos + token.length()
+	var end: int = line.find('"', start)
+	if end <= start:
+		return ""
+	return line.substr(start, end - start)

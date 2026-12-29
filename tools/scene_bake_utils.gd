@@ -7,7 +7,20 @@ extends RefCounted
 ## Extends [RefCounted] so both editor scripts and headless [SceneTree] CLI
 ## runners / GUT unit tests can load it without editor singletons.
 
-## Procedural @tool CSG script paths kept live rather than baked to static meshes.
+## Procedural @tool CSG script paths that spawn runtime triggers and must never be baked.
+const RUNTIME_TRIGGER_CSG_SCRIPTS: Array[String] = [
+	"res://environment/procedural_monkey_bars.gd",
+]
+
+## Procedural @tool CSG script paths that generate static geometry and can be baked on demand.
+const BAKEABLE_PROCEDURAL_CSG_SCRIPTS: Array[String] = [
+	"res://environment/procedural_fence_csg.gd",
+	"res://interactables/procedural_ladder.gd",
+	"res://player/procedural_spiral_stairs_csg.gd",
+	"res://player/procedural_stairs_csg.gd",
+]
+
+## All procedural @tool CSG script paths skipped by default during static CSG baking.
 const PROCEDURAL_CSG_SCRIPTS: Array[String] = [
 	"res://environment/procedural_fence_csg.gd",
 	"res://environment/procedural_monkey_bars.gd",
@@ -17,15 +30,32 @@ const PROCEDURAL_CSG_SCRIPTS: Array[String] = [
 ]
 
 
-## Returns true if [param csg] runs a live procedural CSG script that must not be baked.
-static func is_procedural_csg(csg: CSGShape3D) -> bool:
+## Returns the script resource path attached to [param csg], or `""` when unscripted.
+static func _get_csg_script_path(csg: CSGShape3D) -> String:
 	if csg == null:
-		return false
+		return ""
 	var raw_scr: Variant = csg.get_script()
 	var scr: Script = raw_scr if raw_scr is Script else null
 	if scr == null:
-		return false
-	return scr.resource_path in PROCEDURAL_CSG_SCRIPTS
+		return ""
+	return scr.resource_path
+
+
+## Returns true if [param csg] runs a runtime trigger script that must never be baked.
+static func is_runtime_trigger_csg(csg: CSGShape3D) -> bool:
+	var path: String = _get_csg_script_path(csg)
+	return not path.is_empty() and path in RUNTIME_TRIGGER_CSG_SCRIPTS
+
+
+## Returns true if [param csg] runs a procedural geometry script that can be baked on demand.
+static func is_bakeable_procedural_csg(csg: CSGShape3D) -> bool:
+	var path: String = _get_csg_script_path(csg)
+	return not path.is_empty() and path in BAKEABLE_PROCEDURAL_CSG_SCRIPTS
+
+
+## Returns true if [param csg] runs any listed procedural CSG script (trigger or bakeable).
+static func is_procedural_csg(csg: CSGShape3D) -> bool:
+	return is_runtime_trigger_csg(csg) or is_bakeable_procedural_csg(csg)
 
 
 ## Scans [param root] descendants and records resolved targets for all NodePath properties.

@@ -29,6 +29,7 @@ func _initialize() -> void:
 	var scene_path: String = DEFAULT_SCENE_PATH
 	var output_dir: String = DEFAULT_OUTPUT_DIR
 	var remove_paths: Array[String] = DEFAULT_REMOVE_PATHS.duplicate()
+	var bake_procedural: bool = false
 
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--scene="):
@@ -37,9 +38,11 @@ func _initialize() -> void:
 				remove_paths.clear()
 		elif arg.begins_with("--out="):
 			output_dir = arg.trim_prefix("--out=")
+		elif arg == "--bake-procedural":
+			bake_procedural = true
 
 	var err: Variant = await baker_script.call(
-		&"bake_scene_file", self, scene_path, output_dir, remove_paths
+		&"bake_scene_file", self, scene_path, output_dir, remove_paths, bake_procedural
 	)
 	if not (err is int) or err != OK:
 		push_error("RunBakeGameTest: Bake failed with error ", err)
