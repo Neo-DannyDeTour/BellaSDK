@@ -6,6 +6,18 @@ extends RefCounted
 ## Collinearity dot-product threshold for pruning redundant 2-valence vertices.
 const COLLINEAR_DOT: float = 0.9999
 
+## Minimum allowed divisions per axis for Quad Slice.
+const QUAD_SLICE_MIN_DIVS: int = 1
+
+## Maximum allowed divisions per axis for Quad Slice.
+const QUAD_SLICE_MAX_DIVS: int = 16
+
+## Vertex snap tolerance (meters) for knife cut endpoints on face boundaries.
+const KNIFE_VERT_SNAP_EPS: float = 0.005
+
+## Boundary edge snap tolerance (meters) for knife cut endpoints.
+const KNIFE_EDGE_SNAP_EPS: float = 0.025
+
 
 ## Dissolves interior coplanar edges, merges adjacent faces, and prunes collinear 2-valence verts.
 static func dissolve_edges(
@@ -421,6 +433,8 @@ static func _loop_cut_from_edge(
 
 	var ring_quads: Dictionary[int, Vector2i] = {}
 	var ring_edges: Dictionary[Vector2i, bool] = {}
+	var stopped_non_quad_faces: Array[int] = []
+	var stopped_ngon_faces: Array[int] = []
 
 	for start_f: int in seed_faces:
 		if ring_quads.has(start_f):
@@ -430,6 +444,10 @@ static func _loop_cut_from_edge(
 		while cur_f >= 0 and not ring_quads.has(cur_f):
 			var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[cur_f])
 			if loop.size() != 4:
+				if not stopped_non_quad_faces.has(cur_f):
+					stopped_non_quad_faces.append(cur_f)
+				if loop.size() > 4 and not stopped_ngon_faces.has(cur_f):
+					stopped_ngon_faces.append(cur_f)
 				break
 			var opp_e: Vector2i = _find_opposite_quad_edge(loop, cur_e)
 			if opp_e.x < 0:
@@ -447,7 +465,17 @@ static func _loop_cut_from_edge(
 			cur_e = opp_e
 
 	if ring_quads.is_empty():
-		return _fail("Loop cut requires an edge belonging to at least one quad face.")
+		var err_msg: String = (
+			"Loop cut blocked by N-gon face(s) (>4 vertices)."
+			if not stopped_ngon_faces.is_empty()
+			else "Loop cut requires an edge belonging to at least one quad face."
+		)
+		return {
+			"ok": false,
+			"error": err_msg,
+			"stopped_non_quad_faces": stopped_non_quad_faces,
+			"stopped_ngon_faces": stopped_ngon_faces,
+		}
 
 	var out_verts: PackedVector3Array = vertices.duplicate()
 	var edge_mids: Dictionary[Vector2i, int] = {}
@@ -489,6 +517,307 @@ static func _loop_cut_from_edge(
 		"vertices": out_verts,
 		"faces": out_faces,
 		"new_edges": new_edges,
+		"stopped_non_quad_faces": stopped_non_quad_faces,
+		"stopped_ngon_faces": stopped_ngon_faces,
+		"error": "",
+	}
+
+
+## Subdivides selected 4-vertex quad faces into [param cols] x [param rows] sub-quads via
+## bilinear interpolation, splitting shared neighbor border edges to prevent T-junctions.
+static func quad_slice_faces(
+	vertices: PackedVector3Array,
+	faces: Array[Dictionary],
+	face_indices: Array[int],
+	cols: int,
+	rows: int,
+) -> Dictionary:
+	if vertices.is_empty() or faces.is_empty():
+		return _fail("Brush has no geometry to quad slice.")
+
+	var clamped_cols: int = clampi(cols, QUAD_SLICE_MIN_DIVS, QUAD_SLICE_MAX_DIVS)
+	var clamped_rows: int = clampi(rows, QUAD_SLICE_MIN_DIVS, QUAD_SLICE_MAX_DIVS)
+	if clamped_cols <= 1 and clamped_rows <= 1:
+		return _fail("Quad slice requires at least 2 columns or 2 rows.")
+
+	var unique_targets: Array[int] = []
+	for f_idx: int in face_indices:
+		if f_idx >= 0 and f_idx < faces.size() and not unique_targets.has(f_idx):
+			unique_targets.append(f_idx)
+
+	if unique_targets.is_empty():
+		return _fail("Select at least one quad face to quad slice.")
+
+	var quad_set: Dictionary[int, bool] = {}
+	var skipped_non_quads: int = 0
+	for f_idx: int in unique_targets:
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(faces[f_idx])
+		if (
+			loop.size() == 4
+			and MolotokGeometryUtils.count_unique_indices(loop) == 4
+			and MolotokGeometryUtils.compute_face_normal(vertices, loop).length_squared() >= 1e-10
+		):
+			quad_set[f_idx] = true
+		else:
+			skipped_non_quads += 1
+
+	if quad_set.is_empty():
+		return {
+			"ok": false,
+			"error": "Select at least one quad face (4 vertices) to quad slice.",
+			"skipped_non_quads": skipped_non_quads,
+		}
+
+	var work_verts: PackedVector3Array = vertices.duplicate()
+	var edge_splits: Dictionary[Vector2i, Array] = {}
+	var sliced_subfaces: Dictionary[int, Array] = {}
+
+	for f_idx: int in range(faces.size()):
+		if not quad_set.has(f_idx):
+			continue
+		var orig_face: Dictionary = faces[f_idx]
+		var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_face)
+		var v0: int = loop[0]
+		var v1: int = loop[1]
+		var v2: int = loop[2]
+		var v3: int = loop[3]
+		var p0: Vector3 = work_verts[v0]
+		var p1: Vector3 = work_verts[v1]
+		var p2: Vector3 = work_verts[v2]
+		var p3: Vector3 = work_verts[v3]
+
+		var grid: Array[PackedInt32Array] = []
+		grid.resize(clamped_rows + 1)
+		for iy: int in range(clamped_rows + 1):
+			var row_arr: PackedInt32Array = PackedInt32Array()
+			row_arr.resize(clamped_cols + 1)
+			var ty: float = float(iy) / float(clamped_rows)
+			for ix: int in range(clamped_cols + 1):
+				var tx: float = float(ix) / float(clamped_cols)
+				if ix == 0 and iy == 0:
+					row_arr[ix] = v0
+				elif ix == clamped_cols and iy == 0:
+					row_arr[ix] = v1
+				elif ix == clamped_cols and iy == clamped_rows:
+					row_arr[ix] = v2
+				elif ix == 0 and iy == clamped_rows:
+					row_arr[ix] = v3
+				elif iy == 0:
+					row_arr[ix] = _get_or_create_edge_split(work_verts, edge_splits, v0, v1, tx)
+				elif iy == clamped_rows:
+					row_arr[ix] = _get_or_create_edge_split(work_verts, edge_splits, v3, v2, tx)
+				elif ix == 0:
+					row_arr[ix] = _get_or_create_edge_split(work_verts, edge_splits, v0, v3, ty)
+				elif ix == clamped_cols:
+					row_arr[ix] = _get_or_create_edge_split(work_verts, edge_splits, v1, v2, ty)
+				else:
+					var p_bot: Vector3 = p0.lerp(p1, tx)
+					var p_top: Vector3 = p3.lerp(p2, tx)
+					var new_vi: int = work_verts.size()
+					work_verts.append(p_bot.lerp(p_top, ty))
+					row_arr[ix] = new_vi
+			grid[iy] = row_arr
+
+		var sub_list: Array[Dictionary] = []
+		for iy: int in range(clamped_rows):
+			for ix: int in range(clamped_cols):
+				var sub_loop: PackedInt32Array = PackedInt32Array(
+					[
+						grid[iy][ix],
+						grid[iy][ix + 1],
+						grid[iy + 1][ix + 1],
+						grid[iy + 1][ix],
+					]
+				)
+				sub_list.append(MolotokGeometryUtils.clone_face_with_indices(orig_face, sub_loop))
+		sliced_subfaces[f_idx] = sub_list
+
+	var out_faces: Array[Dictionary] = []
+	var new_face_indices: Array[int] = []
+	for f_idx: int in range(faces.size()):
+		if sliced_subfaces.has(f_idx):
+			var sub_list: Array = sliced_subfaces[f_idx]
+			for raw_sub: Variant in sub_list:
+				new_face_indices.append(out_faces.size())
+				out_faces.append(raw_sub as Dictionary)
+		else:
+			var orig_face: Dictionary = faces[f_idx]
+			var orig_loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_face)
+			var updated_loop: PackedInt32Array = _insert_edge_splits_into_loop(
+				orig_loop, edge_splits
+			)
+			out_faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_face, updated_loop))
+
+	return {
+		"ok": true,
+		"vertices": work_verts,
+		"faces": out_faces,
+		"sliced_count": quad_set.size(),
+		"created_faces": new_face_indices.size(),
+		"new_face_indices": new_face_indices,
+		"skipped_non_quads": skipped_non_quads,
+		"cols": clamped_cols,
+		"rows": clamped_rows,
+		"error": "",
+	}
+
+
+## Splits [param face_idx] along a multi-point local path [param points_local].
+## Snaps start/end points to existing face vertices or splits boundary edges on adjacent faces.
+static func knife_cut_face(
+	vertices: PackedVector3Array,
+	faces: Array[Dictionary],
+	face_idx: int,
+	points_local: PackedVector3Array,
+) -> Dictionary:
+	if vertices.is_empty() or faces.is_empty():
+		return _fail("Brush has no geometry to knife cut.")
+	if face_idx < 0 or face_idx >= faces.size():
+		return _fail("Invalid target face for knife cut.")
+	if points_local.size() < 2:
+		return _fail("Knife cut requires at least two points.")
+
+	var orig_face: Dictionary = faces[face_idx]
+	var orig_loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(orig_face)
+	if orig_loop.size() < 3 or MolotokGeometryUtils.count_unique_indices(orig_loop) < 3:
+		return _fail("Target face is degenerate.")
+	var orig_norm: Vector3 = MolotokGeometryUtils.compute_face_normal(vertices, orig_loop)
+	if orig_norm.length_squared() < 1e-10:
+		return _fail("Target face has zero normal.")
+	var orig_area: float = _compute_face_area(vertices, orig_loop, orig_norm)
+	if orig_area < 1e-6:
+		return _fail("Target face has zero area.")
+
+	var center: Vector3 = _compute_face_center(vertices, orig_loop)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(orig_norm)
+	var u_axis: Vector3 = axes[0]
+	var v_axis: Vector3 = axes[1]
+
+	# Project path onto face plane and deduplicate consecutive near-identical points.
+	var clean_pts_3d: PackedVector3Array = PackedVector3Array()
+	var clean_pts_2d: PackedVector2Array = PackedVector2Array()
+	for raw_p: Vector3 in points_local:
+		var rel: Vector3 = raw_p - center
+		var proj_3d: Vector3 = raw_p - orig_norm * rel.dot(orig_norm)
+		var p2: Vector2 = Vector2((proj_3d - center).dot(u_axis), (proj_3d - center).dot(v_axis))
+		if clean_pts_2d.is_empty() or clean_pts_2d[clean_pts_2d.size() - 1].distance_to(p2) > 1e-4:
+			clean_pts_3d.append(proj_3d)
+			clean_pts_2d.append(p2)
+
+	if clean_pts_2d.size() < 2:
+		return _fail("Knife cut requires at least two distinct points.")
+
+	# Reject self-intersecting or fold-back paths before mutating geometry.
+	if _polyline_self_intersects_or_folds(clean_pts_2d):
+		return _fail("Knife path cannot self-intersect or fold back on itself.")
+
+	var start_snap: Dictionary = _snap_point_to_face_boundary(
+		vertices, orig_loop, clean_pts_3d[0], KNIFE_VERT_SNAP_EPS, KNIFE_EDGE_SNAP_EPS
+	)
+	var end_snap: Dictionary = _snap_point_to_face_boundary(
+		vertices,
+		orig_loop,
+		clean_pts_3d[clean_pts_3d.size() - 1],
+		KNIFE_VERT_SNAP_EPS,
+		KNIFE_EDGE_SNAP_EPS,
+	)
+	if not bool(start_snap.get("ok", false)) or not bool(end_snap.get("ok", false)):
+		return _fail("Knife cut start and end points must lie on the face boundary.")
+
+	# Reject 2-point cuts that lie along an existing boundary edge or connect identical vertices.
+	if clean_pts_2d.size() == 2:
+		var same_vert: bool = (
+			str(start_snap["kind"]) == "vertex"
+			and str(end_snap["kind"]) == "vertex"
+			and int(start_snap["vert_idx"]) == int(end_snap["vert_idx"])
+		)
+		if same_vert:
+			return _fail("Knife cut start and end points cannot be the same vertex.")
+		if _endpoints_lie_on_same_boundary_edge(orig_loop, start_snap, end_snap):
+			return _fail("Knife cut lies collinearly along an existing face edge.")
+
+	var work_verts: PackedVector3Array = vertices.duplicate()
+	var edge_splits: Dictionary[Vector2i, Array] = {}
+	var v_start: int = _resolve_knife_boundary_vertex(work_verts, edge_splits, start_snap)
+	var v_end: int = _resolve_knife_boundary_vertex(work_verts, edge_splits, end_snap)
+	if v_start < 0 or v_end < 0 or v_start == v_end:
+		return _fail("Knife cut endpoints must be distinct boundary points.")
+
+	var inner_vis: PackedInt32Array = PackedInt32Array()
+	for i: int in range(1, clean_pts_3d.size() - 1):
+		var new_vi: int = work_verts.size()
+		work_verts.append(clean_pts_3d[i])
+		inner_vis.append(new_vi)
+
+	var updated_target_loop: PackedInt32Array = _insert_edge_splits_into_loop(
+		orig_loop, edge_splits
+	)
+	var pos_a: int = _find_index_in_loop(updated_target_loop, v_start)
+	var pos_b: int = _find_index_in_loop(updated_target_loop, v_end)
+	if pos_a < 0 or pos_b < 0 or pos_a == pos_b:
+		return _fail("Could not locate knife cut endpoints on face boundary.")
+
+	var n_loop: int = updated_target_loop.size()
+	if inner_vis.is_empty() and ((pos_a + 1) % n_loop == pos_b or (pos_b + 1) % n_loop == pos_a):
+		return _fail("Knife cut lies along an existing face edge.")
+
+	# Build the two resulting polygon loops preserving original CW outward winding.
+	var loop1: PackedInt32Array = PackedInt32Array()
+	var cur_pos: int = pos_a
+	while true:
+		loop1.append(updated_target_loop[cur_pos])
+		if cur_pos == pos_b:
+			break
+		cur_pos = (cur_pos + 1) % n_loop
+	for i: int in range(inner_vis.size() - 1, -1, -1):
+		loop1.append(inner_vis[i])
+
+	var loop2: PackedInt32Array = PackedInt32Array()
+	cur_pos = pos_b
+	while true:
+		loop2.append(updated_target_loop[cur_pos])
+		if cur_pos == pos_a:
+			break
+		cur_pos = (cur_pos + 1) % n_loop
+	for i: int in range(inner_vis.size()):
+		loop2.append(inner_vis[i])
+
+	loop1 = MolotokGeometryUtils.dedup_consecutive(loop1)
+	loop2 = MolotokGeometryUtils.dedup_consecutive(loop2)
+
+	if not _validate_split_loops(
+		work_verts, loop1, loop2, orig_norm, orig_area, center, u_axis, v_axis
+	):
+		return _fail("Knife cut would produce degenerate or self-intersecting face geometry.")
+
+	var work_faces: Array[Dictionary] = []
+	var new_face_indices: Array[int] = []
+	for f_idx: int in range(faces.size()):
+		var f_dict: Dictionary = faces[f_idx]
+		if f_idx == face_idx:
+			new_face_indices.append(work_faces.size())
+			work_faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_face, loop1))
+			new_face_indices.append(work_faces.size())
+			work_faces.append(MolotokGeometryUtils.clone_face_with_indices(orig_face, loop2))
+		else:
+			var nb_loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(f_dict)
+			var updated_nb: PackedInt32Array = _insert_edge_splits_into_loop(nb_loop, edge_splits)
+			work_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, updated_nb))
+
+	var new_edges: Array[Vector2i] = []
+	var path_vis: PackedInt32Array = PackedInt32Array([v_start])
+	for vi: int in inner_vis:
+		path_vis.append(vi)
+	path_vis.append(v_end)
+	for i: int in range(path_vis.size() - 1):
+		new_edges.append(_canon_edge(path_vis[i], path_vis[i + 1]))
+
+	return {
+		"ok": true,
+		"vertices": work_verts,
+		"faces": work_faces,
+		"new_edges": new_edges,
+		"new_face_indices": new_face_indices,
 		"error": "",
 	}
 
@@ -962,3 +1291,272 @@ static func _sorted_unique_indices(loop: PackedInt32Array) -> PackedInt32Array:
 ## Builds a standardized failure dictionary with a user-readable error message.
 static func _fail(message: String) -> Dictionary:
 	return {"ok": false, "error": message}
+
+
+## Gets or creates a vertex along directed edge ([param a], [param b]) at parameter [param t_dir].
+static func _get_or_create_edge_split(
+	verts: PackedVector3Array,
+	edge_splits: Dictionary[Vector2i, Array],
+	a: int,
+	b: int,
+	t_dir: float,
+) -> int:
+	var canon: Vector2i = _canon_edge(a, b)
+	var t_canon: float = t_dir if a < b else (1.0 - t_dir)
+	if edge_splits.has(canon):
+		var entries: Array = edge_splits[canon]
+		for raw_entry: Variant in entries:
+			var entry: Dictionary = raw_entry as Dictionary
+			if absf(float(entry["t"]) - t_canon) <= 1e-4:
+				return int(entry["vi"])
+	else:
+		edge_splits[canon] = []
+
+	var pos: Vector3 = verts[canon.x].lerp(verts[canon.y], t_canon)
+	var new_vi: int = verts.size()
+	verts.append(pos)
+	(edge_splits[canon] as Array).append({"t": t_canon, "vi": new_vi})
+	return new_vi
+
+
+## Inserts all recorded split vertices from [param edge_splits] into [param loop] in edge order.
+static func _insert_edge_splits_into_loop(
+	loop: PackedInt32Array,
+	edge_splits: Dictionary[Vector2i, Array],
+) -> PackedInt32Array:
+	if edge_splits.is_empty():
+		return loop.duplicate()
+	var updated: PackedInt32Array = PackedInt32Array()
+	var count: int = loop.size()
+	for i: int in range(count):
+		var a: int = loop[i]
+		var b: int = loop[(i + 1) % count]
+		updated.append(a)
+		var canon: Vector2i = _canon_edge(a, b)
+		if not edge_splits.has(canon):
+			continue
+		var entries: Array = (edge_splits[canon] as Array).duplicate()
+		var ascending: bool = a < b
+		entries.sort_custom(
+			func(ea: Variant, eb: Variant) -> bool:
+				var ta: float = float((ea as Dictionary)["t"])
+				var tb: float = float((eb as Dictionary)["t"])
+				return ta < tb if ascending else ta > tb
+		)
+		for raw_entry: Variant in entries:
+			var vi: int = int((raw_entry as Dictionary)["vi"])
+			if vi != a and vi != b:
+				updated.append(vi)
+	return updated
+
+
+## Snaps [param pt] to an existing vertex or boundary edge of [param loop] within tolerances.
+static func _snap_point_to_face_boundary(
+	verts: PackedVector3Array,
+	loop: PackedInt32Array,
+	pt: Vector3,
+	vert_eps: float,
+	edge_eps: float,
+) -> Dictionary:
+	var best_vi: int = -1
+	var best_v_dist: float = vert_eps
+	for vi: int in loop:
+		var d: float = verts[vi].distance_to(pt)
+		if d <= best_v_dist:
+			best_v_dist = d
+			best_vi = vi
+	if best_vi >= 0:
+		return {"ok": true, "kind": "vertex", "vert_idx": best_vi}
+
+	var best_a: int = -1
+	var best_b: int = -1
+	var best_t: float = 0.0
+	var best_e_dist: float = edge_eps
+	var n: int = loop.size()
+	for i: int in range(n):
+		var a: int = loop[i]
+		var b: int = loop[(i + 1) % n]
+		var pa: Vector3 = verts[a]
+		var pb: Vector3 = verts[b]
+		var ab: Vector3 = pb - pa
+		var len_sq: float = ab.length_squared()
+		if len_sq < 1e-10:
+			continue
+		var t: float = clampf((pt - pa).dot(ab) / len_sq, 0.0, 1.0)
+		var closest: Vector3 = pa + ab * t
+		var d: float = closest.distance_to(pt)
+		if d <= best_e_dist:
+			best_e_dist = d
+			best_a = a
+			best_b = b
+			best_t = t
+
+	if best_a < 0:
+		return {"ok": false}
+	if best_t <= 1e-3:
+		return {"ok": true, "kind": "vertex", "vert_idx": best_a}
+	if best_t >= 1.0 - 1e-3:
+		return {"ok": true, "kind": "vertex", "vert_idx": best_b}
+	return {"ok": true, "kind": "edge", "a": best_a, "b": best_b, "t": best_t}
+
+
+## Resolves a snapped knife boundary point into an existing or newly split vertex index.
+static func _resolve_knife_boundary_vertex(
+	verts: PackedVector3Array,
+	edge_splits: Dictionary[Vector2i, Array],
+	snap: Dictionary,
+) -> int:
+	if str(snap.get("kind", "")) == "vertex":
+		return int(snap.get("vert_idx", -1))
+	var a: int = int(snap.get("a", -1))
+	var b: int = int(snap.get("b", -1))
+	var t: float = float(snap.get("t", 0.5))
+	if a < 0 or b < 0:
+		return -1
+	return _get_or_create_edge_split(verts, edge_splits, a, b, t)
+
+
+## Returns true if two boundary snap results lie on the same boundary edge of [param loop].
+static func _endpoints_lie_on_same_boundary_edge(
+	loop: PackedInt32Array,
+	snap_a: Dictionary,
+	snap_b: Dictionary,
+) -> bool:
+	var n: int = loop.size()
+	for i: int in range(n):
+		var ea: int = loop[i]
+		var eb: int = loop[(i + 1) % n]
+		var on_a: bool = _snap_is_on_edge(snap_a, ea, eb)
+		var on_b: bool = _snap_is_on_edge(snap_b, ea, eb)
+		if on_a and on_b:
+			return true
+	return false
+
+
+## Returns true if [param snap] lies on undirected edge ({ea, eb}).
+static func _snap_is_on_edge(snap: Dictionary, ea: int, eb: int) -> bool:
+	if str(snap.get("kind", "")) == "vertex":
+		var vi: int = int(snap.get("vert_idx", -1))
+		return vi == ea or vi == eb
+	var sa: int = int(snap.get("a", -1))
+	var sb: int = int(snap.get("b", -1))
+	return (sa == ea and sb == eb) or (sa == eb and sb == ea)
+
+
+## Returns true if a 2D polyline self-intersects or doubles back 180 degrees.
+static func _polyline_self_intersects_or_folds(pts: PackedVector2Array) -> bool:
+	var count: int = pts.size()
+	if count < 3:
+		return false
+	for i: int in range(count - 2):
+		var d0: Vector2 = pts[i + 1] - pts[i]
+		var d1: Vector2 = pts[i + 2] - pts[i + 1]
+		if d0.length_squared() < 1e-10 or d1.length_squared() < 1e-10:
+			return true
+		if d0.normalized().dot(d1.normalized()) < -0.999:
+			return true
+	var seg_count: int = count - 1
+	for i: int in range(seg_count):
+		for j: int in range(i + 2, seg_count):
+			if _segments_intersect_2d(pts[i], pts[i + 1], pts[j], pts[j + 1]):
+				return true
+	return false
+
+
+## Returns true if 2D closed polygon [param poly] has any non-adjacent intersecting edges.
+static func _polygon_self_intersects_2d(poly: PackedVector2Array) -> bool:
+	var n: int = poly.size()
+	if n < 4:
+		return false
+	for i: int in range(n):
+		var a0: Vector2 = poly[i]
+		var a1: Vector2 = poly[(i + 1) % n]
+		for j: int in range(i + 2, n):
+			if i == 0 and j == n - 1:
+				continue
+			var b0: Vector2 = poly[j]
+			var b1: Vector2 = poly[(j + 1) % n]
+			if _segments_intersect_2d(a0, a1, b0, b1):
+				return true
+	return false
+
+
+## Returns true if 2D line segments (a0, a1) and (b0, b1) intersect (including collinear overlap).
+static func _segments_intersect_2d(a0: Vector2, a1: Vector2, b0: Vector2, b1: Vector2) -> bool:
+	var o1: float = (a1 - a0).cross(b0 - a0)
+	var o2: float = (a1 - a0).cross(b1 - a0)
+	var o3: float = (b1 - b0).cross(a0 - b0)
+	var o4: float = (b1 - b0).cross(a1 - b0)
+	var eps: float = 1e-6
+	if (
+		((o1 > eps and o2 < -eps) or (o1 < -eps and o2 > eps))
+		and ((o3 > eps and o4 < -eps) or (o3 < -eps and o4 > eps))
+	):
+		return true
+	if absf(o1) <= eps and _point_on_segment_2d(b0, a0, a1, eps):
+		return true
+	if absf(o2) <= eps and _point_on_segment_2d(b1, a0, a1, eps):
+		return true
+	if absf(o3) <= eps and _point_on_segment_2d(a0, b0, b1, eps):
+		return true
+	if absf(o4) <= eps and _point_on_segment_2d(a1, b0, b1, eps):
+		return true
+	return false
+
+
+## Returns true if [param p] lies within the bounding box of segment ([param a], [param b]).
+static func _point_on_segment_2d(p: Vector2, a: Vector2, b: Vector2, eps: float) -> bool:
+	return (
+		p.x >= minf(a.x, b.x) - eps
+		and p.x <= maxf(a.x, b.x) + eps
+		and p.y >= minf(a.y, b.y) - eps
+		and p.y <= maxf(a.y, b.y) + eps
+	)
+
+
+## Validates two split face loops for orientation, simplicity, and area conservation.
+static func _validate_split_loops(
+	verts: PackedVector3Array,
+	loop1: PackedInt32Array,
+	loop2: PackedInt32Array,
+	orig_norm: Vector3,
+	orig_area: float,
+	center: Vector3,
+	u_axis: Vector3,
+	v_axis: Vector3,
+) -> bool:
+	if (
+		MolotokGeometryUtils.count_unique_indices(loop1) < 3
+		or MolotokGeometryUtils.count_unique_indices(loop2) < 3
+	):
+		return false
+	var n1: Vector3 = MolotokGeometryUtils.compute_face_normal(verts, loop1)
+	var n2: Vector3 = MolotokGeometryUtils.compute_face_normal(verts, loop2)
+	if n1.length_squared() < 1e-10 or n2.length_squared() < 1e-10:
+		return false
+	if n1.dot(orig_norm) < 0.5 or n2.dot(orig_norm) < 0.5:
+		return false
+
+	var a1: float = _compute_face_area(verts, loop1, orig_norm)
+	var a2: float = _compute_face_area(verts, loop2, orig_norm)
+	if a1 < 1e-5 or a2 < 1e-5:
+		return false
+	var area_tol: float = maxf(1e-3, orig_area * 0.02)
+	if absf((a1 + a2) - orig_area) > area_tol:
+		return false
+
+	var p2_1: PackedVector2Array = PackedVector2Array()
+	for vi: int in loop1:
+		var rel: Vector3 = verts[vi] - center
+		p2_1.append(Vector2(rel.dot(u_axis), rel.dot(v_axis)))
+	if _polygon_self_intersects_2d(p2_1):
+		return false
+
+	var p2_2: PackedVector2Array = PackedVector2Array()
+	for vi: int in loop2:
+		var rel: Vector3 = verts[vi] - center
+		p2_2.append(Vector2(rel.dot(u_axis), rel.dot(v_axis)))
+	if _polygon_self_intersects_2d(p2_2):
+		return false
+
+	return true

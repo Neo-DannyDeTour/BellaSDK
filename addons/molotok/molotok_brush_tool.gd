@@ -20,6 +20,18 @@ signal work_plane_picked(work_plane: Transform3D)
 ## Emitted when the user cancels PICK_WORK_PLANE mode without changing the active plane.
 signal work_plane_pick_cancelled
 
+## Emitted when the active Cut tool sub-mode (Inset Rect vs Knife) changes.
+signal cut_sub_mode_changed(sub_mode: int)
+
+## Emitted when the selected face edge count updates for dock status badge display.
+signal selected_face_edge_count_changed(edge_count: int, face_count: int)
+
+## Sub-modes for ToolMode.CUT (rectangular inset drag vs freehand vertex/edge knife path).
+enum CutSubMode {
+	INSET_RECT,
+	KNIFE,
+}
+
 ## Active brush modeling tool modes.
 enum ToolMode {
 	NONE,
@@ -154,6 +166,7 @@ var _edge_drag_snapshots: Array[Dictionary] = []
 var _edge_start_hit: Vector3 = Vector3.ZERO
 var _edge_drag_plane: Plane = Plane(Vector3.UP, 0.0)
 
+var _cut_sub_mode: CutSubMode = CutSubMode.INSET_RECT
 var _cut_dragging: bool = false
 var _cut_poly_brush: MolotokBrush = null
 var _cut_face_idx: int = -1
@@ -163,6 +176,14 @@ var _cut_face_u: Vector3 = Vector3.RIGHT
 var _cut_face_v: Vector3 = Vector3.UP
 var _cut_start_uv: Vector2 = Vector2.ZERO
 var _cut_end_uv: Vector2 = Vector2.ZERO
+
+var _knife_active: bool = false
+var _knife_brush: MolotokBrush = null
+var _knife_face_idx: int = -1
+var _knife_points_local: PackedVector3Array = PackedVector3Array()
+var _knife_hover_local: Vector3 = Vector3.ZERO
+var _knife_has_hover: bool = false
+var _knife_snap_kind: StringName = &""
 
 var _pp_dragging: bool = false
 var _pp_drag_snapshots: Array[Dictionary] = []
@@ -222,10 +243,39 @@ func is_any_drag_active() -> bool:
 		or _vert_dragging
 		or _edge_dragging
 		or _cut_dragging
+		or _knife_active
 		or _pp_dragging
 		or _clip_dragging
 		or _arc_dragging
 	)
+
+
+## Switches ToolMode.CUT sub-mode between INSET_RECT and KNIFE, cancelling any active knife path.
+func set_cut_sub_mode(sub_mode: int) -> void:
+	var target: CutSubMode = (
+		CutSubMode.KNIFE if sub_mode == int(CutSubMode.KNIFE) else CutSubMode.INSET_RECT
+	)
+	if _cut_sub_mode == target:
+		return
+	if _knife_active:
+		_clear_knife_state()
+	_cut_sub_mode = target
+	cut_sub_mode_changed.emit(int(_cut_sub_mode))
+
+
+## Returns the active [enum CutSubMode] integer value.
+func get_cut_sub_mode() -> int:
+	return int(_cut_sub_mode)
+
+
+## Returns true while a multi-point Knife path is actively being drawn.
+func is_knife_active() -> bool:
+	return _knife_active
+
+
+## Returns a copy of the currently placed local-space knife path points.
+func get_knife_points_local() -> PackedVector3Array:
+	return _knife_points_local.duplicate()
 
 
 ## Alias for [method is_any_drag_active] used by viewport controllers.
@@ -552,7 +602,7 @@ func peel_selected_faces_uv(along_u: bool = true, undo_redo: EditorUndoRedoManag
 	return true
 
 
-## Emits [signal active_face_uv_changed] with the active selected face's UV transform.
+## Emits [signal active_face_uv_changed] and [signal selected_face_edge_count_changed].
 func _emit_active_face_uv() -> void:
 	var uv_data: Dictionary = get_active_face_uv()
 	var has_sel: bool = bool(uv_data.get("valid", false))
@@ -560,6 +610,14 @@ func _emit_active_face_uv() -> void:
 	var uv_offset: Vector2 = uv_data.get("uv_offset", Vector2.ZERO) as Vector2
 	var uv_rot_deg: float = rad_to_deg(float(uv_data.get("uv_rotation", 0.0)))
 	active_face_uv_changed.emit(uv_scale, uv_offset, uv_rot_deg, has_sel)
+	var edge_count: int = 0
+	var total_faces: int = _selection_state.total_face_count()
+	var pb: MolotokBrush = get_selected_poly_brush()
+	if is_instance_valid(pb):
+		var f_idx: int = _selection_state.get_last_face(pb)
+		if f_idx >= 0 and f_idx < pb.faces.size():
+			edge_count = pb.get_face_edge_count(f_idx)
+	selected_face_edge_count_changed.emit(edge_count, total_faces)
 
 
 ## Samples face [param face_idx]'s material into [_active_material] and emits change signal.
@@ -1215,12 +1273,162 @@ func connect_or_loop_cut_selected(undo_redo: EditorUndoRedoManager = null) -> Di
 			if raw_e is Vector2i:
 				select_edge(raw_e as Vector2i, true, brush)
 	var new_edge_count: int = _selection_state.get_edges(brush).size()
+	var stopped_ngon_count: int = 0
+	var raw_stopped_ngons: Variant = res.get("stopped_ngon_faces", [])
+	if raw_stopped_ngons is Array:
+		stopped_ngon_count = (raw_stopped_ngons as Array).size()
 	var msg: String = (
 		"Inserted loop cut (%d edges)" % new_edge_count
 		if op_mode == "loop_cut"
 		else "Connected vertices (%d edge(s))" % new_edge_count
 	)
-	return {"ok": true, "message": msg}
+	if op_mode == "loop_cut" and stopped_ngon_count > 0:
+		msg += " — Warning: stopped at %d N-gon face(s)" % stopped_ngon_count
+	return {"ok": true, "message": msg, "stopped_ngon_count": stopped_ngon_count}
+
+
+## Subdivides selected quad faces across selected brushes into [param cols] x [param rows] quads.
+func quad_slice_selected_faces(
+	cols: int,
+	rows: int,
+	undo_redo: EditorUndoRedoManager = null,
+) -> Dictionary:
+	var clamped_cols: int = clampi(
+		cols, MolotokTopologyOps.QUAD_SLICE_MIN_DIVS, MolotokTopologyOps.QUAD_SLICE_MAX_DIVS
+	)
+	var clamped_rows: int = clampi(
+		rows, MolotokTopologyOps.QUAD_SLICE_MIN_DIVS, MolotokTopologyOps.QUAD_SLICE_MAX_DIVS
+	)
+	if clamped_cols <= 1 and clamped_rows <= 1:
+		return {"ok": false, "message": "Quad slice requires at least 2 columns or 2 rows."}
+
+	var commit_snaps: Array[Dictionary] = []
+	var new_faces_by_brush: Dictionary[MolotokBrush, Array] = {}
+	var total_sliced: int = 0
+	var total_created: int = 0
+	var total_skipped: int = 0
+	var last_error: String = "Select at least one quad face (4 vertices) to quad slice."
+
+	for brush: MolotokBrush in _selection_state.get_brushes():
+		if not is_instance_valid(brush):
+			continue
+		var sel_faces: Array[int] = _selection_state.get_faces(brush)
+		if sel_faces.is_empty():
+			continue
+		var old_verts: PackedVector3Array = brush.vertices.duplicate()
+		var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+		var res: Dictionary = brush.quad_slice_faces(sel_faces, clamped_cols, clamped_rows)
+		total_skipped += MolotokGeometryUtils.get_int(res, "skipped_non_quads", 0)
+		if not res.get("ok", false):
+			last_error = str(res.get("error", last_error))
+			continue
+		total_sliced += MolotokGeometryUtils.get_int(res, "sliced_count", 0)
+		total_created += MolotokGeometryUtils.get_int(res, "created_faces", 0)
+		var raw_new_idx: Variant = res.get("new_face_indices", [])
+		var typed_new: Array[int] = []
+		if raw_new_idx is Array:
+			for raw_fi: Variant in raw_new_idx as Array:
+				if raw_fi is int:
+					typed_new.append(raw_fi as int)
+		new_faces_by_brush[brush] = typed_new
+		(
+			commit_snaps
+			. append(
+				{
+					"brush": brush,
+					"old_verts": old_verts,
+					"old_faces": old_faces,
+					"new_verts": brush.vertices.duplicate(),
+					"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+				}
+			)
+		)
+
+	if commit_snaps.is_empty():
+		return {
+			"ok": false,
+			"message": last_error,
+			"sliced_count": 0,
+			"skipped_non_quads": total_skipped,
+		}
+
+	if commit_snaps.size() == 1:
+		var snap: Dictionary = commit_snaps[0]
+		_commit_poly_undo_redo(
+			snap["brush"] as MolotokBrush,
+			snap["old_verts"] as PackedVector3Array,
+			snap["old_faces"] as Array[Dictionary],
+			snap["new_verts"] as PackedVector3Array,
+			snap["new_faces"] as Array[Dictionary],
+			"Molotok Quad Slice",
+			undo_redo,
+		)
+	else:
+		_commit_multi_poly_undo_redo(commit_snaps, "Molotok Quad Slice", undo_redo)
+
+	_selection_state.clear_faces()
+	for brush: MolotokBrush in new_faces_by_brush.keys():
+		var created_indices: Array[int] = []
+		for raw_fi: Variant in new_faces_by_brush[brush]:
+			created_indices.append(int(raw_fi))
+		if not created_indices.is_empty():
+			_selection_state.set_faces(brush, created_indices, true)
+
+	_refresh_overlay_if_active()
+	_emit_active_face_uv()
+
+	var msg: String = (
+		"Quad sliced %d face(s) into %dx%d (%d faces)"
+		% [total_sliced, clamped_cols, clamped_rows, total_created]
+	)
+	if total_skipped > 0:
+		msg += " (%d non-quad skipped)" % total_skipped
+	return {
+		"ok": true,
+		"message": msg,
+		"sliced_count": total_sliced,
+		"created_faces": total_created,
+		"skipped_non_quads": total_skipped,
+	}
+
+
+## Commits the active multi-point Knife path on [_knife_brush] via UndoRedo.
+func commit_knife_cut(undo_redo: EditorUndoRedoManager = null) -> Dictionary:
+	if not _knife_active or not is_instance_valid(_knife_brush) or _knife_face_idx < 0:
+		_clear_knife_state()
+		return {"ok": false, "message": "No active knife path to commit."}
+	if _knife_points_local.size() < 2:
+		_clear_knife_state()
+		return {"ok": false, "message": "Knife cut requires at least two points."}
+
+	var brush: MolotokBrush = _knife_brush
+	var face_idx: int = _knife_face_idx
+	var pts: PackedVector3Array = _knife_points_local.duplicate()
+	_clear_knife_state()
+
+	var old_verts: PackedVector3Array = brush.vertices.duplicate()
+	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var res: Dictionary = brush.knife_cut_face(face_idx, pts)
+	if not res.get("ok", false):
+		return {"ok": false, "message": str(res.get("error", "Knife cut failed."))}
+
+	var new_verts: PackedVector3Array = brush.vertices.duplicate()
+	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	_commit_poly_undo_redo(
+		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Knife Cut", undo_redo
+	)
+	var raw_new_faces: Variant = res.get("new_face_indices", [])
+	var typed_faces: Array[int] = []
+	if raw_new_faces is Array:
+		for raw_fi: Variant in raw_new_faces as Array:
+			if raw_fi is int:
+				typed_faces.append(raw_fi as int)
+	_selection_state.set_primary_brush(brush)
+	if not typed_faces.is_empty():
+		_selection_state.set_faces(brush, typed_faces, true)
+	_refresh_overlay_if_active()
+	_emit_active_face_uv()
+	return {"ok": true, "message": "Knife cut split face into 2 faces"}
 
 
 ## Bridges selected open border edges or matched open edge chains via UndoRedo.
@@ -1482,9 +1690,18 @@ func handle_3d_input(
 		var key_ev: InputEventKey = event as InputEventKey
 		if key_ev.pressed and not key_ev.echo:
 			if key_ev.keycode == KEY_ESCAPE:
+				if _knife_active:
+					_clear_knife_state()
+					_redraw_overlay(edited_root)
+					return EditorPlugin.AFTER_GUI_INPUT_STOP
 				cancel()
 				_redraw_overlay(edited_root)
 				return EditorPlugin.AFTER_GUI_INPUT_STOP
+			if _mode == ToolMode.CUT and _cut_sub_mode == CutSubMode.KNIFE and _knife_active:
+				if key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+					commit_knife_cut(undo_redo)
+					_redraw_overlay(edited_root)
+					return EditorPlugin.AFTER_GUI_INPUT_STOP
 			if _mode == ToolMode.PICK_WORK_PLANE:
 				if key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
 					_commit_pick_work_plane(edited_root)
@@ -1533,6 +1750,10 @@ func _handle_mouse_motion(
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _cut_dragging:
 		_update_cut_drag(camera, motion.position)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+	if _mode == ToolMode.CUT and _cut_sub_mode == CutSubMode.KNIFE and _knife_active:
+		_update_knife_hover(camera, motion.position)
 		_redraw_overlay(edited_root)
 		return EditorPlugin.AFTER_GUI_INPUT_STOP
 	if _pp_dragging:
@@ -1605,6 +1826,8 @@ func _handle_mouse_button(
 		if mb.ctrl_pressed or mb.alt_pressed:
 			return EditorPlugin.AFTER_GUI_INPUT_PASS
 		if _mode == ToolMode.CUT:
+			if _cut_sub_mode == CutSubMode.KNIFE:
+				return _handle_knife_click(camera, mb, edited_root, selection, undo_redo)
 			return _begin_cut_drag(camera, mb.position, edited_root, selection)
 		if _mode == ToolMode.CLIP:
 			return _begin_clip_drag(camera, mb.position, edited_root)
@@ -2335,6 +2558,157 @@ func _finish_cut_drag(selection: EditorSelection, undo_redo: EditorUndoRedoManag
 	_ensure_node_in_selection(selection, poly_brush)
 
 
+## Handles left-click and double-click point placement in ToolMode.CUT Knife sub-mode.
+func _handle_knife_click(
+	camera: Camera3D,
+	mb: InputEventMouseButton,
+	edited_root: Node,
+	selection: EditorSelection,
+	undo_redo: EditorUndoRedoManager,
+) -> int:
+	if mb.double_click and _knife_active and _knife_points_local.size() >= 2:
+		commit_knife_cut(undo_redo)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	if not _knife_active:
+		var hit_info: Dictionary = _pick_target_brush(camera, mb.position, edited_root, selection)
+		var raw_ok: Variant = hit_info.get("hit", false)
+		if not (raw_ok is bool and raw_ok):
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
+		var brush: MolotokBrush = hit_info.get("brush", null) as MolotokBrush
+		var raw_f: Variant = hit_info.get("face_idx", -1)
+		var f_idx: int = raw_f if raw_f is int else -1
+		if not is_instance_valid(brush) or f_idx < 0:
+			return EditorPlugin.AFTER_GUI_INPUT_PASS
+		var snap_res: Dictionary = _snap_knife_cursor_on_face(brush, f_idx, camera, mb.position)
+		var pt_local: Vector3 = _get_vec3(
+			snap_res,
+			"point_local",
+			_get_vec3(hit_info, "point_local", brush.get_face_center(f_idx))
+		)
+		_knife_active = true
+		_knife_brush = brush
+		_knife_face_idx = f_idx
+		_knife_points_local = PackedVector3Array([pt_local])
+		_knife_hover_local = pt_local
+		_knife_has_hover = true
+		_knife_snap_kind = snap_res.get("kind", &"grid") as StringName
+		_selection_state.set_primary_brush(brush)
+		_selection_state.set_faces(brush, [f_idx], true)
+		_emit_active_face_uv()
+		_ensure_node_in_selection(selection, brush)
+		_redraw_overlay(edited_root)
+		return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+	if not is_instance_valid(_knife_brush) or _knife_face_idx < 0:
+		_clear_knife_state()
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+	var next_snap: Dictionary = _snap_knife_cursor_on_face(
+		_knife_brush, _knife_face_idx, camera, mb.position
+	)
+	var next_pt: Vector3 = _get_vec3(next_snap, "point_local", _knife_hover_local)
+	_knife_hover_local = next_pt
+	_knife_has_hover = true
+	_knife_snap_kind = next_snap.get("kind", &"grid") as StringName
+	if (
+		_knife_points_local.is_empty()
+		or _knife_points_local[_knife_points_local.size() - 1].distance_to(next_pt) > 1e-4
+	):
+		_knife_points_local.append(next_pt)
+	_redraw_overlay(edited_root)
+	return EditorPlugin.AFTER_GUI_INPUT_STOP
+
+
+## Updates the live knife rubber-band hover target on the active target face.
+func _update_knife_hover(camera: Camera3D, cursor_pos: Vector2) -> void:
+	if not is_instance_valid(_knife_brush) or _knife_face_idx < 0:
+		_knife_has_hover = false
+		return
+	var snap_res: Dictionary = _snap_knife_cursor_on_face(
+		_knife_brush, _knife_face_idx, camera, cursor_pos
+	)
+	if bool(snap_res.get("ok", false)):
+		_knife_hover_local = _get_vec3(snap_res, "point_local", Vector3.ZERO)
+		_knife_snap_kind = snap_res.get("kind", &"grid") as StringName
+		_knife_has_hover = true
+
+
+## Snaps [param cursor_pos] onto [param face_idx] vertices, boundary edges, or active face grid.
+func _snap_knife_cursor_on_face(
+	brush: MolotokBrush,
+	face_idx: int,
+	camera: Camera3D,
+	cursor_pos: Vector2,
+) -> Dictionary:
+	if not is_instance_valid(brush) or face_idx < 0 or face_idx >= brush.faces.size():
+		return {"ok": false}
+	var xf: Transform3D = brush.global_transform
+	var loop: PackedInt32Array = MolotokGeometryUtils.get_face_indices(brush.faces[face_idx])
+	var best_v_px: float = SUBOBJECT_PICK_PX
+	var best_vi: int = -1
+	for vi: int in loop:
+		var wp: Vector3 = xf * brush.vertices[vi]
+		if camera.is_position_behind(wp):
+			continue
+		var d_px: float = camera.unproject_position(wp).distance_to(cursor_pos)
+		if d_px <= best_v_px:
+			best_v_px = d_px
+			best_vi = vi
+	if best_vi >= 0:
+		return {"ok": true, "kind": &"vertex", "point_local": brush.vertices[best_vi]}
+
+	var best_e_px: float = SUBOBJECT_PICK_PX
+	var best_edge_pt: Vector3 = Vector3.ZERO
+	var found_edge: bool = false
+	var n: int = loop.size()
+	for i: int in range(n):
+		var va: int = loop[i]
+		var vb: int = loop[(i + 1) % n]
+		var wa: Vector3 = xf * brush.vertices[va]
+		var wb: Vector3 = xf * brush.vertices[vb]
+		if camera.is_position_behind(wa) or camera.is_position_behind(wb):
+			continue
+		var sa: Vector2 = camera.unproject_position(wa)
+		var sb: Vector2 = camera.unproject_position(wb)
+		var sab: Vector2 = sb - sa
+		var len_sq: float = sab.length_squared()
+		if len_sq < 1e-4:
+			continue
+		var t: float = clampf((cursor_pos - sa).dot(sab) / len_sq, 0.0, 1.0)
+		var proj_2d: Vector2 = sa + sab * t
+		var d_px: float = proj_2d.distance_to(cursor_pos)
+		if d_px <= best_e_px:
+			best_e_px = d_px
+			best_edge_pt = brush.vertices[va].lerp(brush.vertices[vb], t)
+			found_edge = true
+	if found_edge:
+		return {"ok": true, "kind": &"edge", "point_local": best_edge_pt}
+
+	var f_norm: Vector3 = brush.get_face_normal(face_idx)
+	var f_center: Vector3 = brush.get_face_center(face_idx)
+	var axes: Array[Vector3] = MolotokGeometryUtils.compute_face_axes(f_norm)
+	var uv: Vector2 = _project_cursor_to_poly_face_uv(
+		brush, f_center, f_norm, axes[0], axes[1], camera, cursor_pos
+	)
+	var su: float = MolotokGridMath.snap_scalar(uv.x, _grid_step)
+	var sv: float = MolotokGridMath.snap_scalar(uv.y, _grid_step)
+	var grid_pt: Vector3 = f_center + axes[0] * su + axes[1] * sv
+	return {"ok": true, "kind": &"grid", "point_local": grid_pt}
+
+
+## Clears active knife path state without mutating brush geometry.
+func _clear_knife_state() -> void:
+	_knife_active = false
+	_knife_brush = null
+	_knife_face_idx = -1
+	_knife_points_local = PackedVector3Array()
+	_knife_hover_local = Vector3.ZERO
+	_knife_has_hover = false
+	_knife_snap_kind = &""
+
+
 ## Begins interactive multi-face push/pull extrusion or Shift/Ctrl/DblClick/Alt+DblClick selection.
 func _begin_push_pull_drag(
 	camera: Camera3D,
@@ -2733,6 +3107,8 @@ func _cancel_active_drag(revert: bool) -> void:
 		_cut_dragging = false
 		_cut_poly_brush = null
 		_cut_face_idx = -1
+	if _knife_active:
+		_clear_knife_state()
 	if _pp_dragging:
 		if revert:
 			for snap: Dictionary in _pp_drag_snapshots:
@@ -3429,6 +3805,10 @@ func _redraw_overlay(edited_root: Node) -> void:
 		_draw_poly_cut_preview(imm)
 		has_lines = true
 
+	if _knife_active and is_instance_valid(_knife_brush) and _knife_face_idx >= 0:
+		_draw_knife_preview(imm)
+		has_lines = true
+
 	if _clip_dragging:
 		MolotokOverlayHelper.emit_line(imm, _clip_start_pt, _clip_end_pt, COLOR_CLIP_LINE)
 		var mid_clip: Vector3 = (_clip_start_pt + _clip_end_pt) * 0.5
@@ -3470,7 +3850,9 @@ func _collect_overlay_poly_brushes() -> Array[MolotokBrush]:
 		var b: MolotokBrush = snap.get("brush", null) as MolotokBrush
 		if is_instance_valid(b) and not out.has(b):
 			out.append(b)
-	for extra: MolotokBrush in [_cut_poly_brush, _arc_poly_brush, _hovered_poly_brush]:
+	for extra: MolotokBrush in [
+		_cut_poly_brush, _knife_brush, _arc_poly_brush, _hovered_poly_brush
+	]:
 		if is_instance_valid(extra) and not out.has(extra):
 			out.append(extra)
 	return out
@@ -3540,6 +3922,31 @@ func _draw_poly_cut_preview(imm: ImmediateMesh) -> void:
 	MolotokOverlayHelper.emit_line(imm, p1, p2, COLOR_PREVIEW)
 	MolotokOverlayHelper.emit_line(imm, p2, p3, COLOR_PREVIEW)
 	MolotokOverlayHelper.emit_line(imm, p3, p0, COLOR_PREVIEW)
+
+
+## Draws the live multi-point knife polyline and snapped rubber-band preview on [_knife_brush].
+func _draw_knife_preview(imm: ImmediateMesh) -> void:
+	if not is_instance_valid(_knife_brush) or _knife_face_idx < 0:
+		return
+	var xf: Transform3D = _knife_brush.global_transform
+	var off: Vector3 = _knife_brush.get_face_normal(_knife_face_idx) * OVERLAY_Z_OFFSET
+	var pt_count: int = _knife_points_local.size()
+	for i: int in range(pt_count):
+		var wp: Vector3 = xf * (_knife_points_local[i] + off)
+		MolotokOverlayHelper.emit_cross(imm, wp, 0.05, COLOR_PREVIEW)
+		if i + 1 < pt_count:
+			var wn: Vector3 = xf * (_knife_points_local[i + 1] + off)
+			MolotokOverlayHelper.emit_line(imm, wp, wn, COLOR_PREVIEW)
+	if _knife_has_hover and pt_count > 0:
+		var last_w: Vector3 = xf * (_knife_points_local[pt_count - 1] + off)
+		var hover_w: Vector3 = xf * (_knife_hover_local + off)
+		var hover_col: Color = (
+			COLOR_TOP_EDGE
+			if (_knife_snap_kind == &"vertex" or _knife_snap_kind == &"edge")
+			else COLOR_CUT_ACTIVE
+		)
+		MolotokOverlayHelper.emit_line(imm, last_w, hover_w, hover_col)
+		MolotokOverlayHelper.emit_cross(imm, hover_w, 0.045, hover_col)
 
 
 ## Returns true if two undirected vertex index pairs represent the same edge.

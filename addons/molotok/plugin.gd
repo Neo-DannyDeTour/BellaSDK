@@ -28,6 +28,7 @@ var _sync_snap_enabled: bool = true
 var _thicken_delete_backfaces: bool = false
 var _isolation_stack: IsolationStack = IsolationStack.new()
 var _show_tool_faces: bool = true
+var _show_ngons: bool = false
 var _had_live_dimension_readout: bool = false
 var _last_live_dimension_summary: String = ""
 
@@ -91,6 +92,9 @@ func _enter_tree() -> void:
 	_dock.active_material_changed.connect(_on_active_material_changed)
 	_dock.texture_lock_toggled.connect(_on_texture_lock_toggled)
 	_dock.show_tool_faces_toggled.connect(_on_show_tool_faces_toggled)
+	_dock.show_ngons_toggled.connect(_on_show_ngons_toggled)
+	_dock.quad_slice_requested.connect(_on_quad_slice_requested)
+	_dock.cut_sub_mode_changed.connect(_on_cut_sub_mode_changed)
 	_dock.apply_material_requested.connect(_on_apply_material_requested)
 	_dock.tool_material_preset_requested.connect(_on_tool_material_preset_requested)
 	_dock.align_uv_requested.connect(_on_align_uv_requested)
@@ -114,6 +118,10 @@ func _enter_tree() -> void:
 	_brush_tool.mode_changed.connect(_on_brush_tool_mode_changed)
 	_brush_tool.active_material_changed.connect(_on_brush_tool_active_material_changed)
 	_brush_tool.active_face_uv_changed.connect(_on_brush_tool_active_face_uv_changed)
+	_brush_tool.cut_sub_mode_changed.connect(_on_brush_tool_cut_sub_mode_changed)
+	_brush_tool.selected_face_edge_count_changed.connect(
+		_on_brush_tool_selected_face_edge_count_changed
+	)
 	_brush_tool.work_plane_picked.connect(_on_work_plane_picked)
 	_brush_tool.work_plane_pick_cancelled.connect(_on_work_plane_pick_cancelled)
 	_pipe_tool.deactivated.connect(_on_pipe_tool_deactivated)
@@ -122,6 +130,9 @@ func _enter_tree() -> void:
 	_dock.set_texture_lock_ui(_brush_tool.is_texture_lock_enabled())
 	MolotokBrush.set_editor_tool_faces_visible(_show_tool_faces)
 	_dock.set_show_tool_faces_ui(_show_tool_faces)
+	_gizmo_plugin.set_show_ngon_overlay(_show_ngons)
+	_dock.set_show_ngons_ui(_show_ngons)
+	_dock.set_cut_sub_mode_ui(_brush_tool.get_cut_sub_mode())
 	_dock.update_shortcut_tooltips(_shortcuts)
 	_tool_rail.update_shortcut_tooltips(_shortcuts)
 
@@ -1360,6 +1371,55 @@ func _on_show_tool_faces_toggled(enabled: bool) -> void:
 		_dock.set_status_message("Show Tool Faces: %s" % ("ON" if enabled else "OFF"))
 
 
+func _on_show_ngons_toggled(enabled: bool) -> void:
+	_show_ngons = enabled
+	if is_instance_valid(_gizmo_plugin):
+		_gizmo_plugin.set_show_ngon_overlay(enabled)
+	_refresh_brush_gizmos(EditorInterface.get_edited_scene_root())
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Show N-gons: %s" % ("ON" if enabled else "OFF"))
+
+
+func _on_quad_slice_requested(cols: int, rows: int) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	var res: Dictionary = _brush_tool.quad_slice_selected_faces(cols, rows, get_undo_redo())
+	_report_topology_result(res)
+	if _show_ngons:
+		_refresh_brush_gizmos(EditorInterface.get_edited_scene_root())
+
+
+func _on_cut_sub_mode_changed(sub_mode: int) -> void:
+	if not is_instance_valid(_brush_tool):
+		return
+	_brush_tool.set_cut_sub_mode(sub_mode)
+	if is_instance_valid(_dock):
+		var mode_name: String = (
+			"Knife" if sub_mode == int(MolotokBrushTool.CutSubMode.KNIFE) else "Inset Rect"
+		)
+		_dock.set_status_message("Cut Mode: %s" % mode_name)
+
+
+func _on_brush_tool_cut_sub_mode_changed(sub_mode: int) -> void:
+	if is_instance_valid(_dock):
+		_dock.set_cut_sub_mode_ui(sub_mode)
+
+
+func _on_brush_tool_selected_face_edge_count_changed(edge_count: int, face_count: int) -> void:
+	if is_instance_valid(_dock):
+		_dock.set_face_edge_count_ui(edge_count, face_count)
+
+
+## Recursively forces gizmo redraws on all [MolotokBrush] nodes under [param root].
+func _refresh_brush_gizmos(root: Node) -> void:
+	if not is_instance_valid(root):
+		return
+	if root is MolotokBrush:
+		(root as MolotokBrush).update_gizmos()
+	for child: Node in root.get_children():
+		_refresh_brush_gizmos(child)
+
+
 func _on_apply_material_requested() -> void:
 	_execute_apply_material(true)
 
@@ -1748,6 +1808,7 @@ func _on_scene_changed(scene_root: Node) -> void:
 	_apply_work_plane(Transform3D.IDENTITY, false)
 	if is_instance_valid(_dock):
 		_dock.set_brush_mode_ui(int(MolotokBrushTool.ToolMode.NONE))
+		_dock.set_face_edge_count_ui(0, 0)
 	if is_instance_valid(_tool_rail):
 		_tool_rail.set_active_mode(int(MolotokBrushTool.ToolMode.NONE))
 	if is_instance_valid(_viewport_ctrl):
