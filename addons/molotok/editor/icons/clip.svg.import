@@ -10,7 +10,7 @@ metadata={
 
 [deps]
 
-source_file="res://addons/molotok/icons/clip.svg"
+source_file="res://addons/molotok/editor/icons/clip.svg"
 dest_files=["res://.godot/imported/clip.svg-20eaf574cff84b45c187363baa1c01ac.ctex"]
 
 [params]

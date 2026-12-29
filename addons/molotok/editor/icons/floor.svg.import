@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b0evkwqwp18w3"
-path="res://.godot/imported/arc.svg-9fe6dfc014c9d6d1e6f2748cdb393a29.ctex"
+uid="uid://di3d58m8iokjl"
+path="res://.godot/imported/floor.svg-cf0bdbfee5da507ca60e94f9047faead.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://addons/molotok/icons/arc.svg"
-dest_files=["res://.godot/imported/arc.svg-9fe6dfc014c9d6d1e6f2748cdb393a29.ctex"]
+source_file="res://addons/molotok/editor/icons/floor.svg"
+dest_files=["res://.godot/imported/floor.svg-cf0bdbfee5da507ca60e94f9047faead.ctex"]
 
 [params]
 

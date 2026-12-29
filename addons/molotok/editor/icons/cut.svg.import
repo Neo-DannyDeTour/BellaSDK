@@ -10,7 +10,7 @@ metadata={
 
 [deps]
 
-source_file="res://addons/molotok/icons/cut.svg"
+source_file="res://addons/molotok/editor/icons/cut.svg"
 dest_files=["res://.godot/imported/cut.svg-f88a682e3468176887ba10e1cc1465af.ctex"]
 
 [params]

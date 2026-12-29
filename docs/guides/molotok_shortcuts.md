@@ -1,6 +1,6 @@
 # Molotok Shortcut Reference
 
-Complete reference for all **25 default keyboard shortcuts** defined in `addons/molotok/molotok_shortcuts.gd` (`MolotokShortcuts.ACTION_ORDER`), plus viewport navigation controls and key rebinding instructions.
+Complete reference for all **25 default keyboard shortcuts** defined in `addons/molotok/editor/molotok_shortcuts.gd` (`MolotokShortcuts.ACTION_ORDER`), plus viewport navigation controls and key rebinding instructions.
 
 ---
 

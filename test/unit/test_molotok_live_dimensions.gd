@@ -225,7 +225,7 @@ func test_live_brush_dimension_readouts_and_hud_pill() -> void:
 	)
 
 	# 6. Pill rect clamping inside viewport bounds
-	var plugin_script: GDScript = load("res://addons/molotok/plugin.gd") as GDScript
+	var plugin_script: GDScript = load("res://addons/molotok/editor/plugin.gd") as GDScript
 	var clamped_tl: Rect2 = (
 		plugin_script.call(
 			&"compute_clamped_pill_rect",

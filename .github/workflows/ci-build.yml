@@ -87,7 +87,8 @@ jobs:
 
       - name: Audit Exported PCK Manifest
         run: |
-          python3 tools/scripts/audit_export_pck.py "build/${{ matrix.artifact_name }}/BellaSDK.pck"
+          python3 -m unittest discover -s tools/scripts/tests -p "test_audit_export_pck.py" -v
+          python3 tools/scripts/audit_export_pck.py "build/${{ matrix.artifact_name }}/BellaSDK.pck" --project-root .
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dha8nhfrr44y2"
-path="res://.godot/imported/arch_primitive.svg-92f1b98a4654b130ad8457065c8dc428.ctex"
+uid="uid://c1t30ygree675"
+path="res://.godot/imported/face_push.svg-faa4e6ae78955135356c28d9405569ae.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://addons/molotok/icons/arch_primitive.svg"
-dest_files=["res://.godot/imported/arch_primitive.svg-92f1b98a4654b130ad8457065c8dc428.ctex"]
+source_file="res://addons/molotok/editor/icons/face_push.svg"
+dest_files=["res://.godot/imported/face_push.svg-faa4e6ae78955135356c28d9405569ae.ctex"]
 
 [params]
 

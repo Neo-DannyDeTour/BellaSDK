@@ -22,7 +22,9 @@ func _make_key_event(
 
 ## Verifies Molotok plugin gates keyboard shortcuts behind active context and supports Ctrl+Shift+M.
 func test_plugin_context_gated_shortcut_routing() -> void:
-	var plugin_script: GDScript = ResourceLoader.load("res://addons/molotok/plugin.gd") as GDScript
+	var plugin_script: GDScript = (
+		ResourceLoader.load("res://addons/molotok/editor/plugin.gd") as GDScript
+	)
 	assert_not_null(plugin_script, "Molotok plugin.gd should load cleanly.")
 
 	var shortcuts: MolotokShortcuts = MolotokShortcuts.new()

@@ -71,7 +71,9 @@ func test_grid_math_camera_nudge_vector() -> void:
 
 ## Verifies non-destructive isolation stack hides siblings, keeps ancestors, and restores cleanly.
 func test_isolation_stack_and_restoration() -> void:
-	var plugin_script: GDScript = ResourceLoader.load("res://addons/molotok/plugin.gd") as GDScript
+	var plugin_script: GDScript = (
+		ResourceLoader.load("res://addons/molotok/editor/plugin.gd") as GDScript
+	)
 	assert_not_null(plugin_script, "Molotok plugin.gd should load as GDScript.")
 	if plugin_script == null:
 		return

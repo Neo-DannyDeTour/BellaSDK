@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ykh4ayl2x8v2"
-path="res://.godot/imported/box.svg-8e1cd09561f0b73fa2d63a00ff8c13b6.ctex"
+uid="uid://va32in7fwnu8"
+path="res://.godot/imported/edge.svg-94512db877da3e022ce9d79301445348.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://addons/molotok/icons/box.svg"
-dest_files=["res://.godot/imported/box.svg-8e1cd09561f0b73fa2d63a00ff8c13b6.ctex"]
+source_file="res://addons/molotok/editor/icons/edge.svg"
+dest_files=["res://.godot/imported/edge.svg-94512db877da3e022ce9d79301445348.ctex"]
 
 [params]
 

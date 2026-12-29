@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cdg8g7aexgdpw"
-path="res://.godot/imported/cylinder.svg-b0669448129f63733ba81b280e17271e.ctex"
+uid="uid://gash6gstkshe"
+path="res://.godot/imported/wall.svg-953fc931177a2beefca070b21ab8ef18.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://addons/molotok/icons/cylinder.svg"
-dest_files=["res://.godot/imported/cylinder.svg-b0669448129f63733ba81b280e17271e.ctex"]
+source_file="res://addons/molotok/editor/icons/wall.svg"
+dest_files=["res://.godot/imported/wall.svg-953fc931177a2beefca070b21ab8ef18.ctex"]
 
 [params]
 

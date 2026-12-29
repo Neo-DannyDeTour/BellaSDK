@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dxl3i848a32xp"
-path="res://.godot/imported/convert_brush.svg-d800e92118be2d1d3b2408e55afee654.ctex"
+uid="uid://b6xwh828opaic"
+path="res://.godot/imported/work_plane.svg-b8a9fa329ca2b6f5ae18a754c3919810.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://addons/molotok/icons/convert_brush.svg"
-dest_files=["res://.godot/imported/convert_brush.svg-d800e92118be2d1d3b2408e55afee654.ctex"]
+source_file="res://addons/molotok/editor/icons/work_plane.svg"
+dest_files=["res://.godot/imported/work_plane.svg-b8a9fa329ca2b6f5ae18a754c3919810.ctex"]
 
 [params]
 
