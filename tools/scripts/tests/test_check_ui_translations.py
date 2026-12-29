@@ -184,6 +184,35 @@ class TestCheckUITranslations(unittest.TestCase):
             self.assertTrue(any("LOAD_ERR_PATH" in r and "user://" in r for r in reasons))
             self.assertFalse(any("SAVE_ERR_OK" in r for r in reasons))
 
+    def test_checks_fast_level_loader_and_scene_transition_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_repo(
+                root,
+                csv_rows=[
+                    '"Loading...","Loading...","Cargando...",""',
+                ],
+            )
+            (root / "core").mkdir(parents=True, exist_ok=True)
+            (root / "core" / "fast_level_loader.gd").write_text(
+                (
+                    "func _ready() -> void:\n"
+                    '\tvar a: String = tr("Loading...")\n'
+                    '\tvar b: String = tr("Missing Fast Loader Key")\n'
+                ),
+                encoding="utf-8",
+            )
+            (root / "core" / "scene_transition.gd").write_text(
+                'func _ready() -> void:\n\tvar c: String = tr("Missing Transition Key")\n',
+                encoding="utf-8",
+            )
+            violations, files_checked, _ = checker.check_ui_translations(root)
+            self.assertEqual(files_checked, 2)
+            reasons = [v.reason for v in violations]
+            self.assertTrue(any("Loading..." in r and "ru" in r for r in reasons))
+            self.assertTrue(any("Missing Fast Loader Key" in r for r in reasons))
+            self.assertTrue(any("Missing Transition Key" in r for r in reasons))
+
     def test_repository_passes_with_zero_violations(self) -> None:
         exit_code = checker.main(["--root", str(REPO_ROOT)])
         self.assertEqual(exit_code, 0)
