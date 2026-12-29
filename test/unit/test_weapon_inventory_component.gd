@@ -297,6 +297,111 @@ func test_fast_weapon_switch_persistence() -> void:
 	)
 
 
+## Verifies auto_weapon_switch setting defaults to true, persists, and syncs live to inventory.
+func test_auto_weapon_switch_persistence() -> void:
+	var original: bool = GlobalSettings.get_setting_bool(
+		SettingsSchema.SECTION_GAMEPLAY,
+		SettingsSchema.KEY_AUTO_WEAPON_SWITCH,
+		SettingsSchema.DEFAULT_AUTO_WEAPON_SWITCH
+	)
+	assert_true(
+		SettingsSchema.DEFAULT_AUTO_WEAPON_SWITCH, "Default auto_weapon_switch must be true."
+	)
+	assert_true(
+		SettingsSchema.get_default(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AUTO_WEAPON_SWITCH
+		),
+		"SettingsSchema must register auto_weapon_switch with default true."
+	)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AUTO_WEAPON_SWITCH, false
+	)
+	assert_false(
+		GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AUTO_WEAPON_SWITCH, true
+		),
+		"GlobalSettings should persist auto_weapon_switch=false."
+	)
+	assert_false(
+		inventory.auto_weapon_switch, "Inventory should sync auto_weapon_switch live on change."
+	)
+
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_AUTO_WEAPON_SWITCH, original
+	)
+
+
+## Verifies disabled auto_weapon_switch equips first weapon but stows subsequent pickups.
+func test_auto_weapon_switch_disabled_stows_subsequent_pickups() -> void:
+	inventory.auto_weapon_switch = false
+
+	inventory.register_weapon(mock_weapon_1)
+	assert_eq(
+		inventory.current_slot_index,
+		0,
+		"First weapon on an empty inventory must still equip when auto_weapon_switch is false."
+	)
+	assert_true(mock_weapon_1.visible, "First equipped weapon must be visible.")
+
+	mock_weapon_2.visible = true
+	mock_weapon_2.set_process(true)
+	mock_weapon_2.set_physics_process(true)
+	watch_signals(Events)
+
+	inventory.register_weapon(mock_weapon_2)
+	assert_eq(inventory.slots[1], mock_weapon_2, "Second weapon should be registered in slot 1.")
+	assert_eq(
+		inventory.current_slot_index,
+		0,
+		"Active slot must remain unchanged when auto_weapon_switch is false."
+	)
+	assert_true(mock_weapon_1.visible, "Active weapon must stay visible.")
+	assert_false(mock_weapon_2.visible, "Stowed pickup must be hidden.")
+	assert_false(mock_weapon_2.is_processing(), "Stowed pickup must disable _process().")
+	assert_false(
+		mock_weapon_2.is_physics_processing(), "Stowed pickup must disable _physics_process()."
+	)
+	assert_signal_emitted(Events, "weapon_slots_updated")
+	assert_signal_not_emitted(Events, "active_weapon_changed")
+
+
+## Verifies full-inventory override of the active slot equips the replacement even when disabled.
+func test_auto_weapon_switch_disabled_active_slot_override_equips() -> void:
+	inventory.auto_weapon_switch = false
+	inventory.register_weapon(mock_weapon_1)
+	inventory.register_weapon(mock_weapon_2)
+
+	for slot_num: int in [3, 4, 5]:
+		var filler: MockWeapon = MockWeapon.new()
+		filler.name = "MockFiller%d" % slot_num
+		filler.weapon_tag = "filler_%d" % slot_num
+		filler.default_slot = slot_num
+		autofree(filler)
+		inventory.register_weapon(filler)
+
+	assert_eq(inventory.current_slot_index, 0, "Slot 0 should remain active while filling slots.")
+
+	var replacement: MockWeapon = MockWeapon.new()
+	replacement.name = "MockReplacement"
+	replacement.weapon_tag = "replacement_weapon"
+	replacement.default_slot = 1
+	replacement.visible = false
+	replacement.set_process(false)
+	replacement.set_physics_process(false)
+	autofree(replacement)
+
+	inventory.register_weapon(replacement)
+	assert_eq(inventory.slots[0], replacement, "Full inventory should override slot 0.")
+	assert_eq(inventory.current_slot_index, 0, "Active slot index should stay 0.")
+	assert_true(replacement.visible, "Replacement weapon in active slot must become visible.")
+	assert_true(replacement.is_processing(), "Replacement weapon in active slot must process.")
+	assert_true(
+		replacement.is_physics_processing(),
+		"Replacement weapon in active slot must physics-process."
+	)
+
+
 ## Verifies weapon_next and weapon_prev actions exist with non-conflicting defaults.
 func test_weapon_next_and_prev_default_actions() -> void:
 	assert_true(InputMap.has_action(&"weapon_next"), "weapon_next action must be registered.")

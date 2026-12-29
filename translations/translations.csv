@@ -1536,6 +1536,7 @@ Restart now?","Cambiar el motor de renderizado a '%s' requiere reiniciar el jueg
 "Failed to load last save.","Failed to load last save.","No se pudo cargar el último guardado.","Не удалось загрузить последнее сохранение."
 "Enable Developer Console","Enable Developer Console","Activar consola de desarrollador","Включить консоль разработчика"
 "Fast Weapon Switch","Fast Weapon Switch","Cambio rápido de arma","Быстрая смена оружия"
+"Auto-Switch on Weapon Pickup","Auto-Switch on Weapon Pickup","Cambio automático al recoger arma","Автосмена оружия при подборе"
 "Unlock","Unlock","Desbloquear","Разблокировать"
 "Quicksaved","Quicksaved","Guardado rápido realizado","Быстрое сохранение выполнено"
 "Loading Quicksave...","Loading Quicksave...","Cargando guardado rápido...","Загрузка быстрого сохранения..."
