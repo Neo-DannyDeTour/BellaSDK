@@ -214,8 +214,32 @@ func test_flashlight_signal_and_hud_indicator_toggle() -> void:
 	assert_false(status_hud.flashlight_indicator.visible, "Flashlight badge should start hidden.")
 	assert_not_null(
 		status_hud.flashlight_icon.texture,
-		"Flashlight badge icon should resolve via AssetResolver fallback.",
+		"Flashlight badge icon should resolve a valid texture.",
 	)
+
+	var slot: Control = status_hud.get_node_or_null("VBoxContainer/FlashlightSlot") as Control
+	assert_not_null(slot, "FlashlightSlot wrapper should live inside VBoxContainer.")
+	assert_true(slot.visible, "FlashlightSlot should stay visible to lock HUD layout height.")
+	assert_eq(
+		status_hud.flashlight_indicator.get_parent(),
+		slot,
+		"FlashlightIndicator should be parented inside FlashlightSlot.",
+	)
+
+	var icon_img: Image = status_hud.flashlight_icon.texture.get_image()
+	assert_not_null(icon_img, "Flashlight icon texture should expose an Image.")
+	var distinct_colors: Dictionary = {}
+	for y: int in range(icon_img.get_height()):
+		for x: int in range(icon_img.get_width()):
+			distinct_colors[icon_img.get_pixel(x, y).to_html(true)] = true
+	assert_gt(
+		distinct_colors.size(),
+		2,
+		"Flashlight icon should render multiple distinct pixel colors instead of a solid square.",
+	)
+
+	await get_tree().process_frame
+	var keycards_initial_y: float = status_hud.keycards_container.position.y
 
 	var spot: SpotLight3D = SpotLight3D.new()
 	add_child_autofree(spot)
@@ -228,19 +252,33 @@ func test_flashlight_signal_and_hud_indicator_toggle() -> void:
 	toggle_on.pressed = true
 
 	ctrl._unhandled_input(toggle_on)
+	await get_tree().process_frame
 	assert_true(spot.visible, "Flashlight spotlight should turn on.")
 	assert_true(status_hud.is_flashlight_on, "PlayerStatusHUD should record flashlight active.")
 	assert_true(
 		status_hud.flashlight_indicator.visible,
 		"Flashlight badge should become visible when flashlight turns on.",
 	)
+	assert_true(slot.visible, "FlashlightSlot should remain visible when flashlight turns on.")
+	assert_eq(
+		status_hud.keycards_container.position.y,
+		keycards_initial_y,
+		"KeycardsContainer.position.y must not shift when flashlight turns on.",
+	)
 
 	ctrl._unhandled_input(toggle_on)
+	await get_tree().process_frame
 	assert_false(spot.visible, "Flashlight spotlight should turn off.")
 	assert_false(status_hud.is_flashlight_on, "PlayerStatusHUD should record flashlight inactive.")
 	assert_false(
 		status_hud.flashlight_indicator.visible,
 		"Flashlight badge should hide when flashlight turns off.",
+	)
+	assert_true(slot.visible, "FlashlightSlot should remain visible when flashlight turns off.")
+	assert_eq(
+		status_hud.keycards_container.position.y,
+		keycards_initial_y,
+		"KeycardsContainer.position.y must not shift when flashlight turns off.",
 	)
 
 	# Turn on again and verify player death clears the flashlight badge.
