@@ -212,6 +212,22 @@ border_width_right = 10
 border_width_bottom = 10
 border_color = Color(0.21960784, 0.21960784, 0.21960784, 0)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ammo_hud"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.08, 0.1, 0.13, 0.84)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.45, 0.48, 0.54, 0.65)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [node name="UI" type="CanvasLayer" unique_id=1944889716]
 process_mode = 3
 script = ExtResource("1_nt7q6")
@@ -1265,38 +1281,52 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -150.0
-offset_top = -150.0
+offset_left = -24.0
+offset_top = -24.0
+offset_right = -24.0
+offset_bottom = -24.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
 script = ExtResource("34_p762i")
 
-[node name="MarginContainer" type="MarginContainer" parent="AmmoHUD" unique_id=401754987]
+[node name="PanelContainer" type="PanelContainer" parent="AmmoHUD" unique_id=401754987]
 layout_mode = 1
-anchors_preset = 15
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/margin_top = 50
-theme_override_constants/margin_right = 50
-theme_override_constants/margin_bottom = 50
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_ammo_hud")
 
-[node name="HBoxContainer" type="HBoxContainer" parent="AmmoHUD/MarginContainer" unique_id=1685998749]
+[node name="HBoxContainer" type="HBoxContainer" parent="AmmoHUD/PanelContainer" unique_id=1685998749]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="CurrentAmmoLabel" type="Label" parent="AmmoHUD/MarginContainer/HBoxContainer" unique_id=569075923]
+[node name="CurrentAmmoLabel" type="Label" parent="AmmoHUD/PanelContainer/HBoxContainer" unique_id=569075923]
 layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 8
 theme_override_font_sizes/font_size = 48
 
-[node name="DividerLabel" type="Label" parent="AmmoHUD/MarginContainer/HBoxContainer" unique_id=1143579694]
+[node name="DividerLabel" type="Label" parent="AmmoHUD/PanelContainer/HBoxContainer" unique_id=1143579694]
 layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 8
 theme_override_font_sizes/font_size = 48
 text = "/"
 
-[node name="ReserveAmmoLabel" type="Label" parent="AmmoHUD/MarginContainer/HBoxContainer" unique_id=1641375697]
+[node name="ReserveAmmoLabel" type="Label" parent="AmmoHUD/PanelContainer/HBoxContainer" unique_id=1641375697]
 layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.9)
+theme_override_constants/outline_size = 8
 theme_override_font_sizes/font_size = 48
 
 [connection signal="pressed" from="DebugOverlay/DebugPanel/PanelContainer/VBoxContainer/WireframeButton" to="." method="_on_wireframe_button_pressed"]

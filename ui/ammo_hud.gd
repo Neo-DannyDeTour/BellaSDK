@@ -14,24 +14,24 @@ var _cached_reserve: int = 0
 ## Tracks whether the currently equipped weapon consumes ammunition.
 var _active_weapon_uses_ammo: bool = false
 
+## Tracks whether gameplay HUD overlays are globally hidden by [UIController].
+var _is_ui_hidden: bool = false
+
 ## Cached lookup mapping weapon identifiers to whether they consume ammunition.
 var _weapon_uses_ammo_by_id: Dictionary[String, bool] = {}
 
 ## Label rendering currently loaded ammunition.
-@onready var current_label: Label = (
-	get_node_or_null("MarginContainer/HBoxContainer/CurrentAmmoLabel") as Label
-)
+@onready var current_label: Label = _resolve_ammo_label("CurrentAmmoLabel")
 
 ## Label rendering reserve ammunition pool.
-@onready var reserve_label: Label = (
-	get_node_or_null("MarginContainer/HBoxContainer/ReserveAmmoLabel") as Label
-)
+@onready var reserve_label: Label = _resolve_ammo_label("ReserveAmmoLabel")
 
 
 ## Connects global ammunition and inventory listeners on enter tree.
 func _ready() -> void:
 	print("AmmoHUD: Initializing ammunition display listeners.")
-	hide()
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sync_visibility()
 
 	is_infinite_ammo = GlobalSettings.get_setting_bool("Accessibility", "infinite_ammo", false)
 
@@ -59,6 +59,13 @@ func _exit_tree() -> void:
 		Events.infinite_ammo_toggled.disconnect(_on_infinite_ammo_toggled)
 
 
+## Updates global UI suppression state and synchronizes counter visibility.
+## [param hidden] When true, forces the ammo counter hidden regardless of equipped weapon.
+func set_ui_hidden(hidden: bool) -> void:
+	_is_ui_hidden = hidden
+	_sync_visibility()
+
+
 ## Updates current and reserve ammo counter text and readiness colors.
 ## [param current] Loaded rounds.
 ## [param reserve] Spare rounds in inventory.
@@ -73,7 +80,7 @@ func _on_weapon_ammo_changed(current: int, reserve: int, capacity: int) -> void:
 			"font_color", _resolve_current_ammo_color(current, capacity)
 		)
 	_refresh_reserve_label()
-	show()
+	_sync_visibility()
 
 
 ## Responds to weapon slot changes without showing stale counters for melee weapons.
@@ -82,10 +89,7 @@ func _on_active_weapon_changed(weapon_id: String) -> void:
 	print("AmmoHUD: Active weapon changed to -> ", weapon_id)
 	if _weapon_uses_ammo_by_id.has(weapon_id):
 		_active_weapon_uses_ammo = _weapon_uses_ammo_by_id[weapon_id]
-	if _active_weapon_uses_ammo:
-		show()
-	else:
-		hide()
+	_sync_visibility()
 
 
 ## Synchronizes visibility against inventory slot snapshots, hiding HUD on melee weapons.
@@ -108,7 +112,20 @@ func _on_weapon_slots_updated(
 		_active_weapon_uses_ammo = false
 
 	if not _active_weapon_uses_ammo:
-		hide()
+		_sync_visibility()
+
+
+## Synchronizes visibility from active weapon ammo usage and global UI suppression.
+func _sync_visibility() -> void:
+	visible = _active_weapon_uses_ammo and not _is_ui_hidden
+
+
+## Resolves an ammo label from the panel container hierarchy with legacy fallback.
+func _resolve_ammo_label(label_name: String) -> Label:
+	var panel_label: Label = get_node_or_null("PanelContainer/HBoxContainer/" + label_name) as Label
+	if is_instance_valid(panel_label):
+		return panel_label
+	return get_node_or_null("MarginContainer/HBoxContainer/" + label_name) as Label
 
 
 ## Responds to infinite ammo toggle changes and refreshes reserve counter.
