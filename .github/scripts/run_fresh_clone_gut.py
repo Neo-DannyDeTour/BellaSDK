@@ -20,6 +20,9 @@ ASSET_DEPENDENT_UNIT_TESTS: dict[str, str] = {
     "test/unit/test_boot_chapters_escape_guard.gd": (
         "Loads ghost_girl_face_preview.tscn which references gitignored assets."
     ),
+    "test/unit/test_dev_hologram_tool.gd": (
+        "Preloads dev_cylinder.tscn and dev_arrow.tscn referencing gitignored dev_meshes."
+    ),
     "test/unit/test_event_sequencer_hardening.gd": (
         "Preloads double_sliding_doors.tscn referencing gitignored assets."
     ),
