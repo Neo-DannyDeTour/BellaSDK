@@ -17,7 +17,7 @@ jobs:
   lint-and-format:
     name: GDFormat & GDLint Checks
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,20 +162,11 @@ jobs:
       - name: Verify No Dynamic Autoload Root Lookups
         run: python3 tools/scripts/check_dynamic_autoload_lookups.py
 
-      - name: Run Dynamic Autoload Checker Unit Tests
-        run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_dynamic_autoload_lookups.py" -v
-
       - name: Verify Typed Godot 4 Signal API Usage
         run: python3 tools/scripts/check_typed_signals.py
 
       - name: Verify UI Translation Key Coverage
         run: python3 tools/scripts/check_ui_translations.py
-
-      - name: Run UI Translation Checker Unit Tests
-        run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_ui_translations.py" -v
-
-      - name: Run Typed Callable Checker Unit Tests
-        run: python3 -m unittest discover -s tools/scripts/tests -p "test_check_typed_call_deferred.py" -v
 
       - name: Verify Portability in tools/, addons/, and levels/ (No Hardcoded Author Paths)
         run: python3 tools/scripts/check_tools_portability.py
@@ -356,7 +347,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-docs.txt
 
-      - name: Run API Docs Generator Unit Tests
+      - name: Run Tools Scripts & API Docs Unit Tests
         run: python3 -m unittest discover -s tools/scripts/tests -p "test_*.py" -v
 
       - name: Generate API Documentation
