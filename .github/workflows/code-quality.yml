@@ -247,12 +247,14 @@ jobs:
         run: godot --headless --import
 
       - name: Run GUT Test Suite
+        shell: bash
         run: |
-          rm -f gut_test_results.xml
+          rm -f gut_test_results.xml gut_test_output.log
           GUT_EXIT=0
-          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause || GUT_EXIT=$?
+          set -o pipefail
+          godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.json -gexit -gignore_pause 2>&1 | tee gut_test_output.log || GUT_EXIT=$?
           VERIFY_EXIT=0
-          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit || VERIFY_EXIT=$?
+          python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit --log gut_test_output.log --max-orphans 0 || VERIFY_EXIT=$?
           if [ "$GUT_EXIT" -ne 0 ] || [ "$VERIFY_EXIT" -ne 0 ]; then
             exit 1
           fi
@@ -287,6 +289,12 @@ jobs:
 
       - name: Import Godot Assets & Build Class Cache
         run: godot --headless --import
+
+      - name: Validate All Non-Addon GDScripts Compile
+        run: godot --headless -s res://addons/ci_tools/validate_all_scripts.gd
+
+      - name: Validate @tool Scripts Instantiate Safely
+        run: godot --headless -s res://addons/ci_tools/validate_tool_scripts.gd
 
       - name: Validate Scenes & Resources
         run: godot --headless -s res://addons/ci_tools/validate_assets.gd

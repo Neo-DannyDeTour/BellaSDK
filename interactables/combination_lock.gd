@@ -58,7 +58,7 @@ var _shackle_tween: Tween = null
 @onready
 var interact_comp: InteractComponent = get_node_or_null("InteractComponent") as InteractComponent
 ## Optional spotlight illuminating the lock during interaction.
-@onready var puzzle_light: SpotLight3D = get_node_or_null("SpotLight3D") as SpotLight3D
+@onready var puzzle_light: SpotLight3D = get_node_or_null("SpotLight3D")
 ## Optional shackle mesh animated when the padlock unlocks.
 @onready var _shackle_mesh: Node3D = get_node_or_null("Model/Shackle") as Node3D
 

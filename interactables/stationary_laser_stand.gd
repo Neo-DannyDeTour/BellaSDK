@@ -31,6 +31,12 @@ var _damage_accumulator: float = 0.0
 ## Internal pool of [MeshInstance3D] nodes representing beam segments.
 var _beam_pool: Array[MeshInstance3D] = []
 
+## Pool of [MeshInstance3D] nodes representing outer curling smoke halos.
+var _smoke_pool: Array[MeshInstance3D] = []
+
+## Pool of [OmniLight3D] nodes providing subtle red bounce light at beam impacts.
+var _impact_light_pool: Array[OmniLight3D] = []
+
 ## Pool of [GPUParticles3D] emitting energy particles along beam paths.
 var _beam_particles_pool: Array[GPUParticles3D] = []
 
@@ -90,6 +96,14 @@ var base_beam_particles: GPUParticles3D = get_node_or_null("Turret/BeamParticles
 ## Template 3D mesh used to construct segmented laser lines.
 @onready var base_beam_mesh: MeshInstance3D = $Turret/BeamMesh
 
+## Optional template 3D mesh used for outer curling smoke halo cylinders.
+@onready var base_smoke_halo_mesh: MeshInstance3D = (
+	get_node_or_null("Turret/BeamSmokeHaloMesh") as MeshInstance3D
+)
+
+## Optional collimator ring rotating slowly around local Z during operation.
+@onready var rotating_ring: Node3D = get_node_or_null("Turret/RotatingRing") as Node3D
+
 ## Marker node designating where the player stands during control.
 @onready var stance_marker: Marker3D = (
 	(
@@ -113,6 +127,8 @@ func _ready() -> void:
 	_trail_texture = _create_trail_texture()
 
 	base_beam_mesh.visible = false
+	if is_instance_valid(base_smoke_halo_mesh):
+		base_smoke_halo_mesh.visible = false
 
 	if is_instance_valid(base_beam_particles):
 		base_beam_particles.emitting = false
@@ -176,6 +192,26 @@ func _preallocate_beam_pools() -> void:
 		beam.visible = false
 		add_child(beam)
 		_beam_pool.append(beam)
+
+		if is_instance_valid(base_smoke_halo_mesh):
+			var smoke: MeshInstance3D = MeshInstance3D.new()
+			smoke.mesh = base_smoke_halo_mesh.mesh
+			smoke.material_override = base_smoke_halo_mesh.material_override
+			smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			smoke.top_level = true
+			smoke.visible = false
+			add_child(smoke)
+			_smoke_pool.append(smoke)
+
+		var impact_light: OmniLight3D = OmniLight3D.new()
+		impact_light.light_color = Color(1.0, 0.14, 0.18, 1.0)
+		impact_light.omni_range = 2.5
+		impact_light.light_energy = 1.4
+		impact_light.shadow_enabled = false
+		impact_light.top_level = true
+		impact_light.visible = false
+		add_child(impact_light)
+		_impact_light_pool.append(impact_light)
 
 		if is_instance_valid(base_beam_particles):
 			var bp: GPUParticles3D = base_beam_particles.duplicate() as GPUParticles3D
@@ -270,9 +306,15 @@ func _create_trail_texture() -> GradientTexture2D:
 	return tex
 
 
-## Evaluates player input, rotates turret, and updates laser bounces.
+## Evaluates player input, rotates turret, spins collimator ring, and updates laser bounces.
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if is_instance_valid(rotating_ring):
+		var reduce_motion: bool = (
+			is_instance_valid(VisualSafetyManager) and VisualSafetyManager.is_reduce_motion_active()
+		)
+		if not reduce_motion:
+			rotating_ring.rotate_object_local(Vector3.BACK, 1.2 * delta)
 	_process_laser(delta)
 
 
@@ -345,7 +387,7 @@ func _process_laser(delta: float) -> void:
 			var mirror: ReflectorMirror = (
 				NodeQuery.find_ancestor_of_type(hit_node, ReflectorMirror) as ReflectorMirror
 			)
-			if mirror:
+			if mirror and mirror.can_reflect_from(hit_point):
 				var emit_normal: Vector3 = mirror.get_reflection_normal(normal)
 				var marker: Marker3D = mirror.get_reflect_marker()
 				if is_instance_valid(marker):
@@ -466,6 +508,33 @@ func _update_beam_visuals(
 
 				beam.scale = Vector3(1.0, distance, 1.0)
 				beam.set_instance_shader_parameter(&"segment_length", distance)
+
+		if i < _smoke_pool.size():
+			var smoke: MeshInstance3D = _smoke_pool[i]
+			smoke.visible = is_active
+			if is_active:
+				var start: Vector3 = points[i]
+				var end: Vector3 = points[i + 1]
+				var dist_sq: float = start.distance_squared_to(end)
+				var distance: float = sqrt(dist_sq) if dist_sq > 0.0 else 0.0
+				smoke.global_position = start.lerp(end, 0.5)
+
+				if not start.is_equal_approx(end):
+					var forward_dir: Vector3 = start.direction_to(end)
+					var up_dir: Vector3 = (
+						Vector3.RIGHT if absf(forward_dir.dot(Vector3.UP)) > 0.99 else Vector3.UP
+					)
+					smoke.look_at(end, up_dir)
+					smoke.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+
+				smoke.scale = Vector3(1.0, distance, 1.0)
+				smoke.set_instance_shader_parameter(&"segment_length", distance)
+
+		if i < _impact_light_pool.size():
+			var impact_light: OmniLight3D = _impact_light_pool[i]
+			impact_light.visible = is_solid_hit
+			if is_solid_hit:
+				impact_light.global_position = points[i + 1] + (normals[i + 1] * 0.08)
 
 		if i < _beam_particles_pool.size():
 			var bp: GPUParticles3D = _beam_particles_pool[i]

@@ -447,42 +447,77 @@ func test_gamepad_icon_candidates_cached_lookup_and_fallback() -> void:
 	)
 
 	# Without Kenney assets on disk, get_event_icon falls back to a procedural ImageTexture badge.
-	var procedural_fallback: Variant = _input_helper.call("get_event_icon", btn_a)
-	assert_true(
-		procedural_fallback is ImageTexture,
-		"Missing Kenney assets should fall back to a procedural ImageTexture badge."
-	)
+	# With Kenney assets installed locally, it loads the real Texture2D from the pack.
+	var has_ps_asset: bool = ResourceLoader.exists(str(ps_candidates[0]))
+	var initial_ps_icon: Variant = _input_helper.call("get_event_icon", btn_a)
+	if has_ps_asset:
+		assert_true(
+			initial_ps_icon is Texture2D,
+			"Installed Kenney assets should resolve to a Texture2D icon."
+		)
+	else:
+		assert_true(
+			initial_ps_icon is ImageTexture,
+			"Missing Kenney assets should fall back to a procedural ImageTexture badge."
+		)
 
 	# Seeding _icon_cache verifies cached Texture2D lookup for the active family takes precedence.
 	var img: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	var ps_tex: ImageTexture = ImageTexture.create_from_image(img)
 	var cache_var: Variant = _input_helper.get("_icon_cache")
 	var cache: Dictionary = cache_var if cache_var is Dictionary else {}
+	var prev_ps_cached: Variant = cache.get(str(ps_candidates[0]), null)
 	cache[str(ps_candidates[0])] = ps_tex
 
 	var resolved: Variant = _input_helper.call("get_event_icon", btn_a)
 	assert_eq(resolved, ps_tex, "Cached PlayStation texture should be returned for button A.")
 
-	# Switching to Xbox falls back to procedural badge when Xbox and Generic assets are uncached.
+	# Switching to Xbox must never return the cached PlayStation texture.
 	_input_helper.call("set_controller_family", "xbox")
-	var xbox_fallback: Variant = _input_helper.call("get_event_icon", btn_a)
-	assert_eq(
-		xbox_fallback,
-		procedural_fallback,
-		"Uncached Xbox family should fall back to cached procedural badge rather than PS texture."
-	)
-
-	# Caching a generic fallback texture verifies fallback resolution when family asset is absent.
 	var xbox_candidates_var: Variant = _input_helper.call("get_gamepad_icon_candidates", btn_a)
 	var xbox_candidates: Array = xbox_candidates_var if xbox_candidates_var is Array else []
+	var has_xbox_asset: bool = (
+		not xbox_candidates.is_empty() and ResourceLoader.exists(str(xbox_candidates[0]))
+	)
+	var xbox_icon: Variant = _input_helper.call("get_event_icon", btn_a)
+	assert_ne(
+		xbox_icon,
+		ps_tex,
+		"Switching to Xbox family must not return the cached PlayStation texture."
+	)
+	if not has_xbox_asset and not has_ps_asset:
+		assert_eq(
+			xbox_icon,
+			initial_ps_icon,
+			"Uncached Xbox family should fall back to cached procedural badge rather than PS texture."
+		)
+
+	# Caching a generic fallback texture verifies fallback resolution when family asset is absent.
 	var generic_path: String = str(xbox_candidates[xbox_candidates.size() - 1])
 	var generic_tex: ImageTexture = ImageTexture.create_from_image(img)
+	var prev_generic_cached: Variant = cache.get(generic_path, null)
 	cache[generic_path] = generic_tex
-	assert_eq(
-		_input_helper.call("get_event_icon", btn_a),
-		generic_tex,
-		"Should fall back to Generic icon when family-specific asset is absent."
-	)
+	if has_xbox_asset:
+		assert_true(
+			_input_helper.call("get_event_icon", btn_a) is Texture2D,
+			"Installed Xbox asset should resolve to a Texture2D icon."
+		)
+	else:
+		assert_eq(
+			_input_helper.call("get_event_icon", btn_a),
+			generic_tex,
+			"Should fall back to Generic icon when family-specific asset is absent."
+		)
+
+	# Restore modified cache entries so other tests stay isolated.
+	if prev_ps_cached == null:
+		cache.erase(str(ps_candidates[0]))
+	else:
+		cache[str(ps_candidates[0])] = prev_ps_cached
+	if prev_generic_cached == null:
+		cache.erase(generic_path)
+	else:
+		cache[generic_path] = prev_generic_cached
 
 
 ## Verifies default and custom fallback values for missing and empty actions.

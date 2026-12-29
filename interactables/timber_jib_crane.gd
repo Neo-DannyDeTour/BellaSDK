@@ -299,7 +299,7 @@ var _mount_msg: Dictionary[StringName, Variant] = {}
 # --------------------------------------
 
 ## Static base visual [MeshInstance3D] (stone pedestal, never highlighted).
-@onready var _base_visual: MeshInstance3D = get_node_or_null("BaseVisual") as MeshInstance3D
+@onready var _base_visual: MeshInstance3D = get_node_or_null("BaseVisual")
 
 ## Rotating timber structure visual [MeshInstance3D] (mast, boom, struts; never highlighted).
 @onready var _structure_visual: MeshInstance3D = (
@@ -347,7 +347,7 @@ var _capstan_body: StaticBody3D = get_node_or_null("PivotBody/CapstanGrabBody") 
 )
 
 ## [Area3D] volume along the jib grab rail detecting Layer 2 (Player) mid-air grabs.
-@onready var _jib_proximity_area: Area3D = get_node_or_null("PivotBody/JibProximityArea") as Area3D
+@onready var _jib_proximity_area: Area3D = get_node_or_null("PivotBody/JibProximityArea")
 
 ## [CollisionShape3D] inside [_jib_proximity_area].
 @onready var _jib_proximity_collision: CollisionShape3D = (
@@ -355,7 +355,7 @@ var _capstan_body: StaticBody3D = get_node_or_null("PivotBody/CapstanGrabBody") 
 )
 
 ## Floating 3D prompt label displayed when focusing the jib grab rail.
-@onready var _jib_prompt_label: Label3D = get_node_or_null("PivotBody/JibPromptLabel") as Label3D
+@onready var _jib_prompt_label: Label3D = get_node_or_null("PivotBody/JibPromptLabel")
 
 ## Enables the legacy floating 3D jib prompt label instead of relying on the unified HUD prompt.
 @export var use_legacy_3d_prompt: bool = false

@@ -42,7 +42,7 @@ var _floor_half_z: float = INITIAL_FLOOR_DEPTH * 0.5
 @onready var _hud: AssetZooHud = get_node_or_null("AssetZooHud") as AssetZooHud
 
 ## Reference to the flat ground [StaticBody3D].
-@onready var _ground_body: StaticBody3D = get_node_or_null("Ground") as StaticBody3D
+@onready var _ground_body: StaticBody3D = get_node_or_null("Ground")
 
 ## Reference to the ground floor [CollisionShape3D].
 @onready var _ground_collision: CollisionShape3D = (

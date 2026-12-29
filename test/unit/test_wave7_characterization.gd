@@ -24,6 +24,14 @@ const WATER_BODY_SCENE: PackedScene = preload("res://environment/water_body.tscn
 const WAYPOINT_3D_SCENE: PackedScene = preload("res://environment/waypoint_3d.tscn")
 
 
+## Frees test children before waiting a frame so deferred HighlightComponent cleanup completes.
+func after_each() -> void:
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
+
+
 ## Verifies [DynamicFogZone] enums, constants, AABB queries, optical depth, and carving.
 func test_dynamic_fog_zone_contracts() -> void:
 	assert_eq(DynamicFogZone.FogMode.GROUND_HUGGING, 0)

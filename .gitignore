@@ -67,6 +67,7 @@ assets/kenney_sounds/
 assets/the_goat_comic/
 
 /models/
+/tools/tts/
 
 addons/piper_tts_extension/
 
@@ -79,6 +80,7 @@ addons/gut/
 GEMINI.md
 
 assets/models/
+/tools/tts/
 
 environment/lex_partizan_rain/bethnal_green_entrance_2k.hdr
 /shmup_env/

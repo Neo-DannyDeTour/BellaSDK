@@ -63,7 +63,7 @@ var _hit_tween: Tween
 var _shatter_tween: Tween
 
 ## Visual shield mesh holding the hex shader material.
-@onready var mesh_instance: MeshInstance3D = get_node_or_null("MeshInstance3D") as MeshInstance3D
+@onready var mesh_instance: MeshInstance3D = get_node_or_null("MeshInstance3D")
 
 ## Physics collider receiving raycast hits from [HitscanWeapon].
 @onready

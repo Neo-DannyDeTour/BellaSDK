@@ -35,6 +35,7 @@ func after_each() -> void:
 	if is_instance_valid(UIFocusManager):
 		UIFocusManager.clear_history()
 	Input.mouse_mode = _saved_mouse_mode
+	await get_tree().process_frame
 
 
 ## Builds a key press InputEvent with optional gesture metadata.

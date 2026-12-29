@@ -8,8 +8,8 @@ extends StaticBody3D
 ## The total amount of maximum health capacity granted to the player upon collection.
 @export var health_bonus: int = 25
 
-## The [MeshInstance3D] node representing the visual heart item in the world.
-@export var heart_visual: MeshInstance3D
+## The [Node3D] node representing the visual jar or health item in the world.
+@export var heart_visual: Node3D
 
 ## The [InteractComponent] responsible for detecting player interaction and focus events.
 @export var interact_component: Node
@@ -80,19 +80,20 @@ func _on_focused() -> void:
 	elif is_instance_valid(prompt_label):
 		prompt_label.hide()
 
-	if is_instance_valid(_beat_tween):
-		_beat_tween.kill()
+	if not is_instance_valid(heart_visual):
+		return
 
-	_beat_tween = create_tween().set_loops()
+	_beat_tween = Utilities.reset_tween(self, _beat_tween)
+	if _beat_tween == null:
+		return
 
-	_beat_tween.tween_property(heart_visual, "scale", Vector3(1.3, 1.3, 1.3), 0.2).set_trans(
+	_beat_tween.set_loops()
+	_beat_tween.tween_property(heart_visual, "scale", Vector3(1.12, 1.12, 1.12), 0.22).set_trans(
 		Tween.TRANS_SINE
 	)
-
-	_beat_tween.tween_property(heart_visual, "scale", Vector3(1.0, 1.0, 1.0), 0.2).set_trans(
+	_beat_tween.tween_property(heart_visual, "scale", Vector3(1.0, 1.0, 1.0), 0.22).set_trans(
 		Tween.TRANS_SINE
 	)
-
 	_beat_tween.tween_interval(0.5)
 
 

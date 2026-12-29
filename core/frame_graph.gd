@@ -24,10 +24,23 @@ var _segment_points: PackedVector2Array = PackedVector2Array()
 var _segment_colors: PackedColorArray = PackedColorArray()
 
 
+## Disables per-frame sampling when hidden on initial tree entry.
+func _ready() -> void:
+	set_physics_process(false)
+	set_process(is_visible_in_tree())
+
+
+## Toggles [_process] sampling cleanly when visibility changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree())
+
+
 ## Called every frame. Samples the frame time and forces a redraw if visible.
 ## [param delta] The time elapsed since the previous frame in seconds.
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
+		set_process(false)
 		return
 
 	history.append(delta * 1000.0)

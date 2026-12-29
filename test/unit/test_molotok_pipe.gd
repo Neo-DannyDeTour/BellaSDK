@@ -28,6 +28,14 @@ func _polyline_length(pts: PackedVector3Array) -> float:
 	return total
 
 
+## Frees test children before waiting a frame so deferred frees settle before orphan checks.
+func after_each() -> void:
+	for child: Node in get_children():
+		if child != _awaiter and is_instance_valid(child) and not child.is_queued_for_deletion():
+			child.queue_free()
+	await get_tree().process_frame
+
+
 ## Verifies empty and 1-point pipes emit no mesh surfaces, no collisions, and no errors.
 func test_empty_and_single_point_produce_empty_mesh_and_no_collisions() -> void:
 	var pipe: MolotokPipe = MolotokPipe.new()

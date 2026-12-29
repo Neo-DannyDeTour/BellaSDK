@@ -11,6 +11,9 @@ const CLOUDS_GROUP: StringName = &"sunshine_clouds"
 ## Signal name listened to on `/root/Events` if present at runtime.
 const WEATHER_SIGNAL: StringName = &"weather_changed"
 
+## Maximum number of point effectors supported by the GPU LightsBuffer UBO.
+const MAX_EFFECTOR_SLOTS: int = 64
+
 ## Quality tier parameter table mapping tier names to resolution scale, step counts, and shadow steps.
 const TIER_SETTINGS: Dictionary = {
 	&"Off": {"enabled": false},
@@ -131,6 +134,7 @@ var _weather_tween: Tween = null
 var _dir_data_cache: Array[Vector4] = []
 var _point_data_cache: Array[Vector4] = []
 var _effector_data_cache: Array[Vector4] = []
+var _smoke_occluder_data: Array[Vector4] = []
 
 
 ## Joins the [constant CLOUDS_GROUP] group upon entering the SceneTree.
@@ -292,6 +296,15 @@ func set_suspended(value: bool) -> void:
 ## Returns true if cloud rendering is currently suspended by the diorama menu.
 func is_suspended() -> bool:
 	return _diorama_suspended
+
+
+## Updates volumetric smoke occluder spheres merged with tracked effectors on render thread.
+func set_smoke_occluders(occluder_data: Array[Vector4]) -> void:
+	_smoke_occluder_data = occluder_data.duplicate()
+	if not is_instance_valid(clouds_resource):
+		return
+	var merged_effectors: Array[Vector4] = _build_merged_effector_data(_effector_data_cache)
+	RenderingServer.call_on_render_thread(_apply_effector_data.bind(merged_effectors))
 
 
 ## Transitions cloud coverage, densities, height gradient, and wind speeds to [param weather]
@@ -502,8 +515,9 @@ func retrieve_texture_data() -> void:
 		_point_data_cache = new_point_data.duplicate()
 		_effector_data_cache = new_effector_data.duplicate()
 
+		var merged_effector_data: Array[Vector4] = _build_merged_effector_data(new_effector_data)
 		RenderingServer.call_on_render_thread(
-			_apply_lights_data.bind(new_dir_data, new_point_data, new_effector_data)
+			_apply_lights_data.bind(new_dir_data, new_point_data, merged_effector_data)
 		)
 
 	_updating_settings = false
@@ -673,6 +687,27 @@ func _ensure_compositor_wiring() -> void:
 	if not has_same:
 		effects.append(clouds_resource)
 		env.compositor.compositor_effects = effects
+
+
+## Merges tracked effectors and smoke occluders up to [constant MAX_EFFECTOR_SLOTS].
+func _build_merged_effector_data(tracked_data: Array[Vector4]) -> Array[Vector4]:
+	var max_vectors: int = MAX_EFFECTOR_SLOTS * 2
+	var merged: Array[Vector4] = []
+	var tracked_limit: int = mini(tracked_data.size(), max_vectors)
+	for i: int in range(tracked_limit):
+		merged.append(tracked_data[i])
+	var remaining: int = max_vectors - merged.size()
+	var smoke_limit: int = mini(_smoke_occluder_data.size(), remaining)
+	for i: int in range(smoke_limit):
+		merged.append(_smoke_occluder_data[i])
+	return merged
+
+
+func _apply_effector_data(effector_data: Array[Vector4]) -> void:
+	if not is_instance_valid(clouds_resource):
+		return
+	clouds_resource.point_effector_data = effector_data
+	clouds_resource.lights_updated = true
 
 
 func _apply_lights_data(
