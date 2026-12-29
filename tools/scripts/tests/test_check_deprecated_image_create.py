@@ -94,7 +94,6 @@ class TestPathFiltering(unittest.TestCase):
                 "core/helper.gd",
                 "test/unit/test_sample.gd",
                 "addons/molotok/tool.gd",
-                "addons/KGB_Agent/agent.gd",
                 "addons/detour_event_sequencer/seq.gd",
                 "addons/ci_tools/validate.gd",
             ]

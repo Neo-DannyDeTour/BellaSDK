@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 EXCLUDED_DIRS = frozenset({"test", ".godot", ".git"})
-FIRST_PARTY_ADDONS = frozenset({"detour_event_sequencer", "molotok", "ci_tools", "KGB_Agent"})
+FIRST_PARTY_ADDONS = frozenset({"detour_event_sequencer", "molotok", "ci_tools"})
 ALLOWLIST_COMMENT = "autoload-signal-guard: ignore"
 
 AUTOLOAD_SOURCES: dict[str, Path] = {
