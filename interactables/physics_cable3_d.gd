@@ -87,15 +87,47 @@ const CABLE_MAT_PATH: String = "res://assets/materials/industrial_cable/industri
 ## Radial thickness of the continuous tube mesh in meters.
 @export_range(0.01, 0.2, 0.005) var thickness: float = 0.020:
 	set(value):
-		thickness = clampf(value, 0.01, 0.2)
-		if Engine.is_editor_hint() and is_inside_tree():
+		var clamped: float = clampf(value, 0.01, 0.2)
+		if is_equal_approx(thickness, clamped):
+			return
+		thickness = clamped
+		_mesh_dirty = true
+		if not is_inside_tree():
+			return
+		if Engine.is_editor_hint():
 			_rebuild_editor_preview()
+		else:
+			wake()
 
 ## Number of circumferential vertices per tube cross-section ring.
-@export_range(4, 16, 1) var radial_segments: int = 8
+@export_range(4, 16, 1) var radial_segments: int = 8:
+	set(value):
+		var clamped: int = maxi(4, value)
+		if radial_segments == clamped:
+			return
+		radial_segments = clamped
+		_mesh_dirty = true
+		if not is_inside_tree():
+			return
+		if Engine.is_editor_hint():
+			_rebuild_editor_preview()
+		else:
+			wake()
 
 ## Number of Catmull-Rom smoothing subdivisions between consecutive physics links.
-@export_range(1, 4, 1) var curve_subdivisions: int = 2
+@export_range(1, 4, 1) var curve_subdivisions: int = 2:
+	set(value):
+		var clamped: int = maxi(1, value)
+		if curve_subdivisions == clamped:
+			return
+		curve_subdivisions = clamped
+		_mesh_dirty = true
+		if not is_inside_tree():
+			return
+		if Engine.is_editor_hint():
+			_rebuild_editor_preview()
+		else:
+			wake()
 
 @export_category("Debug")
 ## Toggles the translucent editor reach sphere visualizing [member cable_length_meters].
@@ -134,14 +166,71 @@ var _static_start_body: StaticBody3D = null
 ## Active Jolt capsule link bodies ordered from start to end.
 var _links: Array[RigidBody3D] = []
 
-## Cached spine points reused across tube rebuilds.
+## Cached spine points reused across tube updates.
 var _spine_points: PackedVector3Array = PackedVector3Array()
 
-## Smoothed Catmull-Rom curve points reused across tube rebuilds.
+## Smoothed Catmull-Rom curve points reused across tube updates.
 var _smooth_points: PackedVector3Array = PackedVector3Array()
 
 ## Previous spine points used for runtime settle detection.
 var _prev_spine_points: PackedVector3Array = PackedVector3Array()
+
+## Persistent vertex buffer reused across tube updates.
+var _verts: PackedVector3Array = PackedVector3Array()
+
+## Persistent normal buffer reused across topology builds.
+var _norms: PackedVector3Array = PackedVector3Array()
+
+## Persistent UV buffer populated once per topology build.
+var _uvs: PackedVector2Array = PackedVector2Array()
+
+## Persistent triangle index buffer populated once per topology build.
+var _indices: PackedInt32Array = PackedInt32Array()
+
+## Persistent surface array container passed to [method ArrayMesh.add_surface_from_arrays].
+var _mesh_arrays: Array = []
+
+## Cached per-vertex cosine table for cross-section rings.
+var _ring_cos: PackedFloat32Array = PackedFloat32Array()
+
+## Cached per-vertex sine table for cross-section rings.
+var _ring_sin: PackedFloat32Array = PackedFloat32Array()
+
+## Cached per-vertex U texture coordinate table for cross-section rings.
+var _ring_u: PackedFloat32Array = PackedFloat32Array()
+
+## Cached ring count for the active dynamic tube surface.
+var _cached_rings: int = 0
+
+## Cached radial segment count for the active dynamic tube surface.
+var _cached_sides: int = 0
+
+## Cached [RID] of [member _tube_mesh] for in-place [RenderingServer] uploads.
+var _tube_mesh_rid: RID = RID()
+
+## Byte offset of vertex positions in the dynamic tube surface buffer.
+var _vertex_offset: int = 0
+
+## Byte stride of vertex positions in the dynamic tube surface buffer.
+var _vertex_stride: int = 0
+
+## Byte offset of vertex normals in the dynamic tube surface buffer.
+var _normal_offset: int = 0
+
+## Byte stride of vertex normals/tangents in the dynamic tube surface buffer.
+var _normal_stride: int = 0
+
+## Scratch normal byte buffer for in-place [RenderingServer] vertex region uploads.
+var _normal_bytes: PackedByteArray = PackedByteArray()
+
+## True when a visual parameter or mesh reset requires a tube update even if spine is settled.
+var _mesh_dirty: bool = true
+
+## Number of full surface rebuilds performed on [member _tube_mesh].
+var _surface_rebuild_count: int = 0
+
+## Number of in-place [RenderingServer] vertex/normal uploads performed on [member _tube_mesh].
+var _mesh_upload_count: int = 0
 
 ## Cached editor start position for dirty-checking preview rebuilds.
 var _last_editor_start: Vector3 = Vector3.ZERO
@@ -308,6 +397,15 @@ func _setup_visual_mesh() -> void:
 	_update_material_appearance()
 
 	_tube_mesh = ArrayMesh.new()
+	_cached_rings = 0
+	_cached_sides = 0
+	_tube_mesh_rid = RID()
+	_vertex_offset = 0
+	_vertex_stride = 0
+	_normal_offset = 0
+	_normal_stride = 0
+	_normal_bytes.clear()
+	_mesh_dirty = true
 	_mesh_instance.mesh = _tube_mesh
 	_mesh_instance.top_level = true
 	_mesh_instance.global_transform = Transform3D.IDENTITY
@@ -543,7 +641,7 @@ func _rebuild_editor_preview() -> void:
 	_update_debug_sphere()
 
 
-## Reads runtime Jolt link positions, smooths via Catmull-Rom, and rebuilds tube mesh.
+## Reads runtime Jolt link positions, smooths via Catmull-Rom, and updates tube mesh in place.
 func _rebuild_runtime_tube() -> float:
 	var count: int = _links.size() + 2
 	_spine_points.resize(count)
@@ -556,12 +654,18 @@ func _rebuild_runtime_tube() -> float:
 	var max_move_sq: float = 0.0
 	if _prev_spine_points.size() == count:
 		for i: int in range(count):
-			max_move_sq = maxf(
-				max_move_sq, _spine_points[i].distance_squared_to(_prev_spine_points[i])
-			)
+			var cur_pt: Vector3 = _spine_points[i]
+			max_move_sq = maxf(max_move_sq, cur_pt.distance_squared_to(_prev_spine_points[i]))
+			_prev_spine_points[i] = cur_pt
 	else:
 		max_move_sq = 1.0
-	_prev_spine_points = _spine_points.duplicate()
+		_prev_spine_points.resize(count)
+		for i: int in range(count):
+			_prev_spine_points[i] = _spine_points[i]
+
+	var has_surface: bool = is_instance_valid(_tube_mesh) and _tube_mesh.get_surface_count() > 0
+	if has_surface and max_move_sq <= SETTLE_EPSILON_SQ and not _mesh_dirty:
+		return max_move_sq
 
 	if curve_subdivisions > 1 and count >= 3:
 		_smooth_catmull_rom(_spine_points, curve_subdivisions, _smooth_points)
@@ -571,7 +675,72 @@ func _rebuild_runtime_tube() -> float:
 	return max_move_sq
 
 
-## Generates one contiguous watertight tube [ArrayMesh] using Parallel Transport frames.
+## Resizes persistent buffers and populates static ring trig and triangle indices for topology.
+func _prepare_tube_topology(rings: int, sides: int) -> void:
+	var ring_stride: int = sides + 1
+	var total_verts: int = rings * ring_stride
+
+	_verts.resize(total_verts)
+	_norms.resize(total_verts)
+	_uvs.resize(total_verts)
+	_indices.resize((rings - 1) * sides * 6)
+
+	_ring_cos.resize(ring_stride)
+	_ring_sin.resize(ring_stride)
+	_ring_u.resize(ring_stride)
+	for s: int in range(ring_stride):
+		var u: float = float(s) / float(sides)
+		var theta: float = u * TAU
+		_ring_u[s] = u
+		_ring_cos[s] = cos(theta)
+		_ring_sin[s] = sin(theta)
+
+	var idx_write: int = 0
+	for r: int in range(rings - 1):
+		var row_a: int = r * ring_stride
+		var row_b: int = (r + 1) * ring_stride
+		for s: int in range(sides):
+			var a0: int = row_a + s
+			var a1: int = row_a + s + 1
+			var b0: int = row_b + s
+			var b1: int = row_b + s + 1
+			_indices[idx_write] = a0
+			_indices[idx_write + 1] = b0
+			_indices[idx_write + 2] = a1
+			_indices[idx_write + 3] = a1
+			_indices[idx_write + 4] = b0
+			_indices[idx_write + 5] = b1
+			idx_write += 6
+
+	if _mesh_arrays.size() != Mesh.ARRAY_MAX:
+		_mesh_arrays.resize(Mesh.ARRAY_MAX)
+	_cached_rings = rings
+	_cached_sides = sides
+
+
+## Queries backend vertex offsets and strides so dynamic vertex uploads match Godot's layout.
+func _cache_tube_surface_layout() -> void:
+	if not _tube_mesh_rid.is_valid():
+		return
+	var surface: Dictionary = RenderingServer.mesh_get_surface(_tube_mesh_rid, 0)
+	var fmt: int = int(surface.get("format", 0))
+	var vcount: int = int(surface.get("vertex_count", 0))
+	var raw_data: Variant = surface.get("vertex_data", PackedByteArray())
+	var all_bytes: PackedByteArray = (
+		raw_data as PackedByteArray if raw_data is PackedByteArray else PackedByteArray()
+	)
+	_vertex_offset = RenderingServer.mesh_surface_get_format_offset(fmt, vcount, Mesh.ARRAY_VERTEX)
+	_vertex_stride = RenderingServer.mesh_surface_get_format_vertex_stride(fmt, vcount)
+	_normal_offset = RenderingServer.mesh_surface_get_format_offset(fmt, vcount, Mesh.ARRAY_NORMAL)
+	_normal_stride = RenderingServer.mesh_surface_get_format_normal_tangent_stride(fmt, vcount)
+	var n_end: int = _normal_offset + (vcount * _normal_stride)
+	if n_end <= all_bytes.size():
+		_normal_bytes = all_bytes.slice(_normal_offset, n_end)
+	else:
+		_normal_bytes.resize(vcount * _normal_stride)
+
+
+## Generates or updates one contiguous watertight tube [ArrayMesh] using Parallel Transport frames.
 func _rebuild_tube_mesh(points: PackedVector3Array) -> void:
 	if not is_instance_valid(_tube_mesh) or points.size() < 2:
 		return
@@ -579,20 +748,25 @@ func _rebuild_tube_mesh(points: PackedVector3Array) -> void:
 	var rings: int = points.size()
 	var sides: int = maxi(4, radial_segments)
 	var ring_stride: int = sides + 1
-	var total_verts: int = rings * ring_stride
-
-	var verts: PackedVector3Array = PackedVector3Array()
-	var norms: PackedVector3Array = PackedVector3Array()
-	var uvs: PackedVector2Array = PackedVector2Array()
-	var indices: PackedInt32Array = PackedInt32Array()
-	verts.resize(total_verts)
-	norms.resize(total_verts)
-	uvs.resize(total_verts)
-	indices.resize((rings - 1) * sides * 6)
+	var needs_rebuild: bool = (
+		_tube_mesh.get_surface_count() == 0
+		or rings != _cached_rings
+		or sides != _cached_sides
+		or not _tube_mesh_rid.is_valid()
+	)
+	if needs_rebuild:
+		_prepare_tube_topology(rings, sides)
 
 	var prev_tangent: Vector3 = Vector3.UP
 	var normal: Vector3 = Vector3.RIGHT
 	var v_coord: float = 0.0
+	var min_pt: Vector3 = points[0]
+	var max_pt: Vector3 = points[0]
+
+	var n_stride: int = _normal_stride
+	var encode_oct_normal: bool = (not needs_rebuild) and (n_stride == 4 or n_stride == 8)
+	var encode_float_normal: bool = (not needs_rebuild) and n_stride == 12
+	var n_byte: int = 0
 
 	for r: int in range(rings):
 		var tangent: Vector3 = _compute_tangent(points, r)
@@ -600,7 +774,8 @@ func _rebuild_tube_mesh(points: PackedVector3Array) -> void:
 			var up_hint: Vector3 = Vector3.UP if absf(tangent.y) < 0.9 else Vector3.RIGHT
 			normal = up_hint.cross(tangent).normalized()
 		else:
-			v_coord += points[r].distance_to(points[r - 1])
+			if needs_rebuild:
+				v_coord += points[r].distance_to(points[r - 1])
 			var dot_t: float = clampf(prev_tangent.dot(tangent), -1.0, 1.0)
 			if dot_t < 0.9999:
 				var axis: Vector3 = prev_tangent.cross(tangent)
@@ -612,41 +787,67 @@ func _rebuild_tube_mesh(points: PackedVector3Array) -> void:
 
 		var binormal: Vector3 = tangent.cross(normal).normalized()
 		var center: Vector3 = points[r]
+		min_pt = min_pt.min(center)
+		max_pt = max_pt.max(center)
 		var base_v: int = r * ring_stride
-		for s: int in range(ring_stride):
-			var u: float = float(s) / float(sides)
-			var theta: float = u * TAU
-			var radial: Vector3 = (normal * cos(theta)) + (binormal * sin(theta))
-			verts[base_v + s] = center + (radial * thickness)
-			norms[base_v + s] = radial
-			uvs[base_v + s] = Vector2(u, v_coord)
 
-	var idx_write: int = 0
-	for r: int in range(rings - 1):
-		var row_a: int = r * ring_stride
-		var row_b: int = (r + 1) * ring_stride
-		for s: int in range(sides):
-			var a0: int = row_a + s
-			var a1: int = row_a + s + 1
-			var b0: int = row_b + s
-			var b1: int = row_b + s + 1
-			indices[idx_write] = a0
-			indices[idx_write + 1] = b0
-			indices[idx_write + 2] = a1
-			indices[idx_write + 3] = a1
-			indices[idx_write + 4] = b0
-			indices[idx_write + 5] = b1
-			idx_write += 6
+		if needs_rebuild:
+			for s: int in range(ring_stride):
+				var radial: Vector3 = (normal * _ring_cos[s]) + (binormal * _ring_sin[s])
+				_verts[base_v + s] = center + (radial * thickness)
+				_norms[base_v + s] = radial
+				_uvs[base_v + s] = Vector2(_ring_u[s], v_coord)
+		else:
+			for s: int in range(ring_stride):
+				var radial: Vector3 = (normal * _ring_cos[s]) + (binormal * _ring_sin[s])
+				_verts[base_v + s] = center + (radial * thickness)
+				if encode_oct_normal:
+					var oct: Vector2 = radial.octahedron_encode()
+					(
+						_normal_bytes
+						. encode_u32(
+							n_byte,
+							(
+								int(clampf(oct.x, 0.0, 1.0) * 65535.0)
+								| (int(clampf(oct.y, 0.0, 1.0) * 65535.0) << 16)
+							),
+						)
+					)
+				elif encode_float_normal:
+					_normal_bytes.encode_float(n_byte, radial.x)
+					_normal_bytes.encode_float(n_byte + 4, radial.y)
+					_normal_bytes.encode_float(n_byte + 8, radial.z)
+				n_byte += n_stride
 
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = norms
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
+	if needs_rebuild:
+		_mesh_arrays[Mesh.ARRAY_VERTEX] = _verts
+		_mesh_arrays[Mesh.ARRAY_NORMAL] = _norms
+		_mesh_arrays[Mesh.ARRAY_TEX_UV] = _uvs
+		_mesh_arrays[Mesh.ARRAY_INDEX] = _indices
+		# Omit Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES so positions stay uncompressed float3.
+		var dynamic_flags: int = Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE
+		_tube_mesh.clear_surfaces()
+		_tube_mesh.add_surface_from_arrays(
+			Mesh.PRIMITIVE_TRIANGLES, _mesh_arrays, [], {}, dynamic_flags
+		)
+		_tube_mesh_rid = _tube_mesh.get_rid()
+		_cache_tube_surface_layout()
+		_surface_rebuild_count += 1
+	else:
+		RenderingServer.mesh_surface_update_vertex_region(
+			_tube_mesh_rid, 0, _vertex_offset, _verts.to_byte_array()
+		)
+		if (encode_oct_normal or encode_float_normal) and _normal_bytes.size() > 0:
+			RenderingServer.mesh_surface_update_vertex_region(
+				_tube_mesh_rid, 0, _normal_offset, _normal_bytes
+			)
+		_mesh_upload_count += 1
 
-	_tube_mesh.clear_surfaces()
-	_tube_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if is_instance_valid(_mesh_instance):
+		var pad: Vector3 = Vector3(thickness, thickness, thickness)
+		_mesh_instance.custom_aabb = AABB(min_pt - pad, (max_pt - min_pt) + (pad * 2.0))
+
+	_mesh_dirty = false
 
 
 ## Computes smooth tangent vector along [param points] at index [param idx].
