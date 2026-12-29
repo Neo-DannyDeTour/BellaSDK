@@ -136,27 +136,14 @@ func _apply_screen_shake_and_audio() -> void:
 		return
 
 	if tinnitus_duration > 0.0:
-		var tinnitus: Node = Node.new()
-		tinnitus.set("duration", tinnitus_duration)
-		get_tree().current_scene.add_child(tinnitus)
+		var curr_scene: Node = get_tree().current_scene
+		if is_instance_valid(curr_scene):
+			var tinnitus: Node = Node.new()
+			tinnitus.set("duration", tinnitus_duration)
+			curr_scene.add_child(tinnitus)
 
-	var shake_tween: Tween = get_tree().create_tween()
-	var shake_step: float = 0.05
-	var steps: int = int(shake_duration / shake_step)
-
-	for i: int in range(steps):
-		var falloff: float = 1.0 - (float(i) / float(steps))
-		var current_intensity: float = intensity * falloff
-
-		var rx: float = randf_range(-current_intensity, current_intensity)
-		var ry: float = randf_range(-current_intensity, current_intensity)
-
-		shake_tween.tween_property(cam, "h_offset", rx, shake_step)
-		shake_tween.parallel().tween_property(cam, "v_offset", ry, shake_step)
-		shake_tween.chain()
-
-	shake_tween.tween_property(cam, "h_offset", 0.0, 0.1)
-	shake_tween.parallel().tween_property(cam, "v_offset", 0.0, 0.1)
+	if is_instance_valid(Events):
+		Events.screenshake_requested.emit(intensity, shake_duration)
 
 
 ## Finds overlapping bodies, calculates physics impulses, and triggers chain reactions.
