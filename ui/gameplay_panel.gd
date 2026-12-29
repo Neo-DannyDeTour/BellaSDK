@@ -32,6 +32,9 @@ const SUPPORTED_LOCALES: Array[String] = ["en", "es", "ru"]
 ## CheckButton for screen center crosshair.
 @onready var crosshair_toggle: CheckButton = %CrosshairCheckbox
 
+## CheckButton for crosshair health and ammo quick-info arcs.
+@onready var crosshair_quick_info_toggle: CheckButton = %CrosshairQuickInfoCheckbox
+
 ## CheckButton for instant weapon switching vs preview-then-confirm.
 @onready var fast_weapon_switch_toggle: CheckButton = %FastWeaponSwitchCheckbox
 
@@ -109,6 +112,14 @@ func _load_preferences() -> void:
 		)
 		crosshair_toggle.set_pressed_no_signal(ch)
 
+	if is_instance_valid(crosshair_quick_info_toggle):
+		var qi: bool = GlobalSettings.get_setting_bool(
+			SettingsSchema.SECTION_GAMEPLAY,
+			SettingsSchema.KEY_CROSSHAIR_QUICK_INFO,
+			SettingsSchema.DEFAULT_CROSSHAIR_QUICK_INFO
+		)
+		crosshair_quick_info_toggle.set_pressed_no_signal(qi)
+
 	if is_instance_valid(fast_weapon_switch_toggle):
 		var fws: bool = GlobalSettings.get_setting_bool(
 			SettingsSchema.SECTION_GAMEPLAY,
@@ -174,6 +185,8 @@ func _connect_signals() -> void:
 		headbob_toggle.toggled.connect(_on_headbob_toggled)
 	if is_instance_valid(crosshair_toggle):
 		crosshair_toggle.toggled.connect(_on_crosshair_toggled)
+	if is_instance_valid(crosshair_quick_info_toggle):
+		crosshair_quick_info_toggle.toggled.connect(_on_crosshair_quick_info_toggled)
 	if is_instance_valid(fast_weapon_switch_toggle):
 		fast_weapon_switch_toggle.toggled.connect(_on_fast_weapon_switch_toggled)
 	if is_instance_valid(reduce_motion_toggle):
@@ -249,6 +262,14 @@ func _on_crosshair_toggled(button_pressed: bool) -> void:
 	)
 
 
+## Handles crosshair quick-info arc toggle state changes.
+func _on_crosshair_quick_info_toggled(button_pressed: bool) -> void:
+	print("GameplayPanel: Crosshair quick info changed -> ", button_pressed)
+	GlobalSettings.save_setting(
+		SettingsSchema.SECTION_GAMEPLAY, SettingsSchema.KEY_CROSSHAIR_QUICK_INFO, button_pressed
+	)
+
+
 ## Handles fast weapon switch toggle state changes.
 func _on_fast_weapon_switch_toggled(button_pressed: bool) -> void:
 	print("GameplayPanel: Fast weapon switch changed -> ", button_pressed)
@@ -299,6 +320,13 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 			var ch: bool = value as bool
 			if is_instance_valid(crosshair_toggle) and crosshair_toggle.button_pressed != ch:
 				crosshair_toggle.set_pressed_no_signal(ch)
+		elif key == SettingsSchema.KEY_CROSSHAIR_QUICK_INFO and value is bool:
+			var qi: bool = value as bool
+			if (
+				is_instance_valid(crosshair_quick_info_toggle)
+				and crosshair_quick_info_toggle.button_pressed != qi
+			):
+				crosshair_quick_info_toggle.set_pressed_no_signal(qi)
 		elif key == SettingsSchema.KEY_SHOW_TUTORIALS and value is bool:
 			var show_tuts: bool = value as bool
 			if is_instance_valid(tutorials_toggle) and tutorials_toggle.button_pressed != show_tuts:

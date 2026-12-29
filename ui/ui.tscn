@@ -37,6 +37,7 @@
 [ext_resource type="Script" path="res://ui/weapon_slot_hud.gd" id="44_wslot"]
 [ext_resource type="Script" path="res://ui/pickup_history_hud.gd" id="45_pkhist"]
 [ext_resource type="Script" path="res://ui/damage_indicator_hud.gd" id="45_dmgind"]
+[ext_resource type="Script" path="res://ui/crosshair_quick_info.gd" id="46_qinfo"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_p7vwb"]
 shader = ExtResource("5_8dubc")
@@ -418,6 +419,14 @@ size_flags_vertical = 4
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
+
+[node name="QuickInfoOverlay" type="Control" parent="CrosshairHUD" unique_id=1955431410]
+custom_minimum_size = Vector2(128, 128)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("46_qinfo")
 
 [node name="UICircleZoom" type="TextureRect" parent="CrosshairHUD" unique_id=752600801]
 material = SubResource("ShaderMaterial_gdt2y")
