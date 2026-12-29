@@ -82,6 +82,8 @@ func _enter_tree() -> void:
 	_dock.dissolve_edge_requested.connect(_on_dissolve_edge_requested)
 	_dock.connect_or_loop_cut_requested.connect(_on_connect_or_loop_cut_requested)
 	_dock.bridge_edges_requested.connect(_on_bridge_edges_requested)
+	_dock.toggle_edge_normals_requested.connect(_on_toggle_edge_normals_requested)
+	_dock.hard_soft_overlay_toggled.connect(_on_hard_soft_overlay_toggled)
 	_dock.delete_face_requested.connect(_on_delete_face_requested)
 	_dock.detach_faces_requested.connect(_on_detach_faces_requested)
 	_dock.merge_brushes_requested.connect(_on_merge_brushes_requested)
@@ -656,6 +658,10 @@ func _handle_shortcut_key(key_event: InputEventKey, viewport_camera: Camera3D = 
 		if _execute_flip_normals(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
 		return EditorPlugin.AFTER_GUI_INPUT_PASS
+	if action == &"toggle_edge_normals":
+		if _execute_toggle_edge_normals(false):
+			return EditorPlugin.AFTER_GUI_INPUT_STOP
+		return EditorPlugin.AFTER_GUI_INPUT_PASS
 	if action == &"quick_thicken":
 		if _execute_quick_thicken(false):
 			return EditorPlugin.AFTER_GUI_INPUT_STOP
@@ -1193,6 +1199,11 @@ func _on_brush_tool_mode_changed(mode: int) -> void:
 			)
 	if is_instance_valid(_tool_rail):
 		_tool_rail.set_active_mode(mode)
+	if is_instance_valid(_gizmo_plugin):
+		var is_edge_mode: bool = mode == int(MolotokBrushTool.ToolMode.EDGE)
+		if _gizmo_plugin.is_edge_mode_active() != is_edge_mode:
+			_gizmo_plugin.set_edge_mode_active(is_edge_mode)
+			_refresh_brush_gizmos()
 	_sync_live_dimension_ui()
 
 
@@ -1304,6 +1315,48 @@ func _on_bridge_edges_requested() -> void:
 		return
 	var res: Dictionary = _brush_tool.bridge_selected_edges(get_undo_redo())
 	_report_topology_result(res)
+
+
+func _on_toggle_edge_normals_requested() -> void:
+	_execute_toggle_edge_normals(true)
+
+
+func _execute_toggle_edge_normals(show_missing_status: bool) -> bool:
+	if not is_instance_valid(_brush_tool):
+		return false
+	var res: Dictionary = _brush_tool.toggle_selected_edge_normals(get_undo_redo())
+	var ok: bool = bool(res.get("ok", false))
+	if ok:
+		_refresh_brush_gizmos()
+		if is_instance_valid(_dock):
+			_dock.set_status_message(str(res.get("message", "Toggled edge normals")))
+		return true
+	if show_missing_status and is_instance_valid(_dock):
+		_dock.set_status_message(
+			str(res.get("message", "Select at least one edge to toggle soft/hard normals"))
+		)
+	return false
+
+
+func _on_hard_soft_overlay_toggled(enabled: bool) -> void:
+	if is_instance_valid(_gizmo_plugin):
+		_gizmo_plugin.set_hard_soft_overlay_enabled(enabled)
+	_refresh_brush_gizmos()
+	if is_instance_valid(_dock):
+		_dock.set_status_message("Hard/Soft Edges Overlay: %s" % ("ON" if enabled else "OFF"))
+
+
+func _refresh_brush_gizmos() -> void:
+	var edited_root: Node = EditorInterface.get_edited_scene_root()
+	if is_instance_valid(edited_root):
+		_update_brush_gizmos_recursive(edited_root)
+
+
+func _update_brush_gizmos_recursive(node: Node) -> void:
+	if node is MolotokBrush:
+		(node as MolotokBrush).update_gizmos()
+	for child: Node in node.get_children():
+		_update_brush_gizmos_recursive(child)
 
 
 func _report_topology_result(res: Dictionary) -> void:

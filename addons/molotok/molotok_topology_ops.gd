@@ -12,6 +12,7 @@ static func dissolve_edges(
 	vertices: PackedVector3Array,
 	faces: Array[Dictionary],
 	edges: Array[Vector2i],
+	soft_edges: Array[Vector2i] = [],
 ) -> Dictionary:
 	if edges.is_empty():
 		return _fail("Select at least one interior edge to dissolve.")
@@ -20,6 +21,11 @@ static func dissolve_edges(
 
 	var work_verts: PackedVector3Array = vertices.duplicate()
 	var work_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(faces)
+	var work_soft: Dictionary[Vector2i, bool] = {}
+	for raw_se: Vector2i in soft_edges:
+		var canon_se: Vector2i = MolotokGeometryUtils.canonical_edge(raw_se)
+		if canon_se.x >= 0:
+			work_soft[canon_se] = true
 	var unique_edges: Array[Vector2i] = _dedup_edges(edges)
 	var dissolved_count: int = 0
 	var last_error: String = "No valid coplanar interior edges to dissolve."
@@ -65,17 +71,24 @@ static func dissolve_edges(
 		var lo_idx: int = mini(f0_idx, f1_idx)
 		work_faces[lo_idx] = merged_face
 		work_faces.remove_at(hi_idx)
+		work_soft.erase(edge)
 		dissolved_count += 1
 
 	if dissolved_count == 0:
 		return _fail(last_error)
 
-	work_faces = _remove_collinear_two_valence_verts(work_verts, work_faces)
-	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(work_verts, work_faces)
+	work_faces = _remove_collinear_two_valence_verts(work_verts, work_faces, work_soft)
+	var soft_list: Array[Vector2i] = []
+	for se: Vector2i in work_soft.keys():
+		soft_list.append(se)
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(
+		work_verts, work_faces, true, soft_list
+	)
 	return {
 		"ok": true,
 		"vertices": pruned["vertices"],
 		"faces": pruned["faces"],
+		"soft_edges": pruned["soft_edges"],
 		"dissolved_count": dissolved_count,
 		"error": "",
 	}
@@ -86,6 +99,7 @@ static func detach_faces(
 	vertices: PackedVector3Array,
 	faces: Array[Dictionary],
 	face_indices: Array[int],
+	soft_edges: Array[Vector2i] = [],
 ) -> Dictionary:
 	if faces.is_empty():
 		return _fail("Brush has no faces to detach.")
@@ -108,14 +122,20 @@ static func detach_faces(
 		else:
 			rem_faces.append(faces[f_idx].duplicate(true))
 
-	var rem_pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, rem_faces)
-	var det_pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(vertices, det_faces)
+	var rem_pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(
+		vertices, rem_faces, true, soft_edges
+	)
+	var det_pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(
+		vertices, det_faces, true, soft_edges
+	)
 	return {
 		"ok": true,
 		"remaining_vertices": rem_pruned["vertices"],
 		"remaining_faces": rem_pruned["faces"],
+		"remaining_soft_edges": rem_pruned["soft_edges"],
 		"detached_vertices": det_pruned["vertices"],
 		"detached_faces": det_pruned["faces"],
+		"detached_soft_edges": det_pruned["soft_edges"],
 		"error": "",
 	}
 
@@ -134,6 +154,7 @@ static func merge_brushes(
 	var merged_verts: PackedVector3Array = PackedVector3Array()
 	var spatial_grid: Dictionary[Vector3i, Array] = {}
 	var merged_faces: Array[Dictionary] = []
+	var merged_soft_edges: Array[Vector2i] = []
 	var face_sources: Array[int] = []
 	var welded_count: int = 0
 	var valid_payloads: int = 0
@@ -187,6 +208,16 @@ static func merge_brushes(
 			merged_faces.append(cloned)
 			face_sources.append(p_idx)
 
+		var src_soft: Array[Vector2i] = MolotokGeometryUtils.to_typed_edges(
+			payload.get("soft_edges", [])
+		)
+		for se: Vector2i in src_soft:
+			if se.x < remap.size() and se.y < remap.size():
+				var na: int = remap[se.x]
+				var nb: int = remap[se.y]
+				if na >= 0 and nb >= 0 and na != nb:
+					merged_soft_edges.append(Vector2i(mini(na, nb), maxi(na, nb)))
+
 	if valid_payloads < 2 or merged_faces.is_empty():
 		return _fail("Select at least two non-empty MolotokBrush nodes to merge.")
 
@@ -196,11 +227,14 @@ static func merge_brushes(
 	if merged_faces.is_empty():
 		return _fail("Merge removed all faces; brushes overlap identically.")
 
-	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(merged_verts, merged_faces)
+	var pruned: Dictionary = MolotokGeometryUtils.prune_unused_vertices(
+		merged_verts, merged_faces, true, merged_soft_edges
+	)
 	return {
 		"ok": true,
 		"vertices": pruned["vertices"],
 		"faces": pruned["faces"],
+		"soft_edges": pruned["soft_edges"],
 		"welded_count": welded_count,
 		"removed_seam_faces": seam_removed,
 		"error": "",
@@ -213,15 +247,16 @@ static func connect_vertices_or_loop_cut(
 	faces: Array[Dictionary],
 	selected_verts: Array[int],
 	selected_edges: Array[Vector2i],
+	soft_edges: Array[Vector2i] = [],
 ) -> Dictionary:
 	if vertices.is_empty() or faces.is_empty():
 		return _fail("Brush has no geometry.")
 
 	if not selected_verts.is_empty():
-		return _connect_selected_vertices(vertices, faces, selected_verts)
+		return _connect_selected_vertices(vertices, faces, selected_verts, soft_edges)
 
 	if not selected_edges.is_empty():
-		return _loop_cut_from_edge(vertices, faces, selected_edges[0])
+		return _loop_cut_from_edge(vertices, faces, selected_edges[0], soft_edges)
 
 	return _fail("Select two vertices on a face to connect, or an edge to loop cut.")
 
@@ -232,6 +267,7 @@ static func bridge_edges(
 	faces: Array[Dictionary],
 	edges: Array[Vector2i],
 	material: Material = null,
+	soft_edges: Array[Vector2i] = [],
 ) -> Dictionary:
 	var unique_edges: Array[Vector2i] = _dedup_edges(edges)
 	if unique_edges.size() < 2:
@@ -310,6 +346,9 @@ static func bridge_edges(
 		"ok": true,
 		"vertices": out_verts,
 		"faces": out_faces,
+		"soft_edges": MolotokGeometryUtils.sanitize_edges_for_faces(
+			soft_edges, out_faces, out_verts.size()
+		),
 		"created_faces": created,
 		"error": "",
 	}
@@ -320,6 +359,7 @@ static func _connect_selected_vertices(
 	vertices: PackedVector3Array,
 	faces: Array[Dictionary],
 	selected_verts: Array[int],
+	soft_edges: Array[Vector2i] = [],
 ) -> Dictionary:
 	var unique_verts: Array[int] = []
 	for vi: int in selected_verts:
@@ -394,6 +434,9 @@ static func _connect_selected_vertices(
 		"mode": "connect",
 		"vertices": work_verts,
 		"faces": work_faces,
+		"soft_edges": MolotokGeometryUtils.sanitize_edges_for_faces(
+			soft_edges, work_faces, work_verts.size()
+		),
 		"new_edges": new_edges,
 		"error": "",
 	}
@@ -404,6 +447,7 @@ static func _loop_cut_from_edge(
 	vertices: PackedVector3Array,
 	faces: Array[Dictionary],
 	seed_edge: Vector2i,
+	soft_edges: Array[Vector2i] = [],
 ) -> Dictionary:
 	var canon_seed: Vector2i = _canon_edge(seed_edge.x, seed_edge.y)
 	if (
@@ -483,11 +527,26 @@ static func _loop_cut_from_edge(
 					updated.append(edge_mids[ek])
 			out_faces.append(MolotokGeometryUtils.clone_face_with_indices(f_dict, updated))
 
+	var out_soft_edges: Array[Vector2i] = []
+	for raw_se: Vector2i in soft_edges:
+		var canon_se: Vector2i = MolotokGeometryUtils.canonical_edge(raw_se)
+		if canon_se.x < 0:
+			continue
+		if edge_mids.has(canon_se):
+			var mid_idx: int = edge_mids[canon_se]
+			out_soft_edges.append(_canon_edge(canon_se.x, mid_idx))
+			out_soft_edges.append(_canon_edge(mid_idx, canon_se.y))
+		else:
+			out_soft_edges.append(canon_se)
+
 	return {
 		"ok": true,
 		"mode": "loop_cut",
 		"vertices": out_verts,
 		"faces": out_faces,
+		"soft_edges": MolotokGeometryUtils.sanitize_edges_for_faces(
+			out_soft_edges, out_faces, out_verts.size()
+		),
 		"new_edges": new_edges,
 		"error": "",
 	}
@@ -603,6 +662,7 @@ static func _cleanup_spliced_loop(loop: Array[int]) -> PackedInt32Array:
 static func _remove_collinear_two_valence_verts(
 	verts: PackedVector3Array,
 	faces: Array[Dictionary],
+	soft_set: Dictionary[Vector2i, bool] = {},
 ) -> Array[Dictionary]:
 	var out_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(faces)
 	var changed: bool = true
@@ -645,6 +705,20 @@ static func _remove_collinear_two_valence_verts(
 
 		if remove_set.is_empty():
 			break
+
+		if not soft_set.is_empty():
+			for vi: int in remove_set.keys():
+				var nb: Array = neighbors.get(vi, [])
+				if nb.size() == 2:
+					var n0: int = int(nb[0])
+					var n1: int = int(nb[1])
+					var e0: Vector2i = _canon_edge(n0, vi)
+					var e1: Vector2i = _canon_edge(vi, n1)
+					var both_soft: bool = soft_set.has(e0) and soft_set.has(e1)
+					soft_set.erase(e0)
+					soft_set.erase(e1)
+					if both_soft and n0 != n1:
+						soft_set[_canon_edge(n0, n1)] = true
 
 		for f_idx: int in range(out_faces.size()):
 			var f_dict: Dictionary = out_faces[f_idx]

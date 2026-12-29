@@ -993,13 +993,23 @@ func subdivide_selected_edge(undo_redo: EditorUndoRedoManager = null) -> bool:
 		return false
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
 	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var old_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	var new_vi: int = brush.subdivide_edge(sel_edge.x, sel_edge.y, 0.5)
 	if new_vi < 0:
 		return false
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
 	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var new_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	_commit_poly_undo_redo(
-		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Subdivide Edge", undo_redo
+		brush,
+		old_verts,
+		old_faces,
+		new_verts,
+		new_faces,
+		"Molotok Subdivide Edge",
+		undo_redo,
+		old_soft,
+		new_soft,
 	)
 	(
 		_action_recorder
@@ -1024,13 +1034,23 @@ func dissolve_selected_edges(undo_redo: EditorUndoRedoManager = null) -> Diction
 		return {"ok": false, "message": "Select at least one interior edge to dissolve."}
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
 	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var old_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	var res: Dictionary = brush.dissolve_edges(edges)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot dissolve selected edge."))}
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
 	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var new_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	_commit_poly_undo_redo(
-		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Dissolve Edge", undo_redo
+		brush,
+		old_verts,
+		old_faces,
+		new_verts,
+		new_faces,
+		"Molotok Dissolve Edge",
+		undo_redo,
+		old_soft,
+		new_soft,
 	)
 	clear_subobject_selection()
 	var count: int = MolotokGeometryUtils.get_int(res, "dissolved_count", 1)
@@ -1051,6 +1071,7 @@ func detach_selected_faces(
 
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
 	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var old_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	var res: Dictionary = brush.detach_faces(face_list)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot detach selected faces."))}
@@ -1058,6 +1079,7 @@ func detach_selected_faces(
 	var detached: MolotokBrush = res.get("detached_brush", null) as MolotokBrush
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
 	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var new_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	var parent_node: Node = brush.get_parent()
 	var owner_node: Node = brush.owner
 
@@ -1066,6 +1088,7 @@ func detach_selected_faces(
 			undo_redo.create_action("Molotok Detach Faces")
 			undo_redo.add_do_property(brush, &"vertices", new_verts)
 			undo_redo.add_do_property(brush, &"faces", new_faces)
+			undo_redo.add_do_property(brush, &"soft_edges", new_soft)
 			undo_redo.add_do_method(brush, &"rebuild_mesh")
 			undo_redo.add_do_method(parent_node, &"add_child", detached, true)
 			undo_redo.add_do_property(detached, &"owner", owner_node)
@@ -1073,6 +1096,7 @@ func detach_selected_faces(
 			undo_redo.add_undo_method(parent_node, &"remove_child", detached)
 			undo_redo.add_undo_property(brush, &"vertices", old_verts)
 			undo_redo.add_undo_property(brush, &"faces", old_faces)
+			undo_redo.add_undo_property(brush, &"soft_edges", old_soft)
 			undo_redo.add_undo_method(brush, &"rebuild_mesh")
 			undo_redo.commit_action()
 		else:
@@ -1081,7 +1105,15 @@ func detach_selected_faces(
 			detached.rebuild_mesh()
 	else:
 		_commit_poly_undo_redo(
-			brush, old_verts, old_faces, new_verts, new_faces, "Molotok Detach Faces", undo_redo
+			brush,
+			old_verts,
+			old_faces,
+			new_verts,
+			new_faces,
+			"Molotok Detach Faces",
+			undo_redo,
+			old_soft,
+			new_soft,
 		)
 
 	clear_subobject_selection()
@@ -1132,16 +1164,19 @@ func merge_selected_brushes(
 
 	var old_verts: PackedVector3Array = primary.vertices.duplicate()
 	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(primary.faces)
+	var old_soft: Array[Vector2i] = primary.soft_edges.duplicate()
 	var res: Dictionary = primary.merge_brushes(others)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot merge selected brushes."))}
 
 	var new_verts: PackedVector3Array = primary.vertices.duplicate()
 	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(primary.faces)
+	var new_soft: Array[Vector2i] = primary.soft_edges.duplicate()
 	if is_instance_valid(undo_redo):
 		undo_redo.create_action("Molotok Merge Brushes")
 		undo_redo.add_do_property(primary, &"vertices", new_verts)
 		undo_redo.add_do_property(primary, &"faces", new_faces)
+		undo_redo.add_do_property(primary, &"soft_edges", new_soft)
 		undo_redo.add_do_method(primary, &"rebuild_mesh")
 		for meta: Dictionary in other_meta:
 			var ob: MolotokBrush = meta["node"] as MolotokBrush
@@ -1154,6 +1189,7 @@ func merge_selected_brushes(
 				undo_redo.add_undo_reference(ob)
 		undo_redo.add_undo_property(primary, &"vertices", old_verts)
 		undo_redo.add_undo_property(primary, &"faces", old_faces)
+		undo_redo.add_undo_property(primary, &"soft_edges", old_soft)
 		undo_redo.add_undo_method(primary, &"rebuild_mesh")
 		undo_redo.commit_action()
 	else:
@@ -1195,18 +1231,28 @@ func connect_or_loop_cut_selected(undo_redo: EditorUndoRedoManager = null) -> Di
 
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
 	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var old_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	var res: Dictionary = brush.connect_vertices_or_loop_cut(verts_arg, edges_arg)
 	if not res.get("ok", false):
 		return {"ok": false, "message": str(res.get("error", "Cannot connect or loop cut."))}
 
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
 	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var new_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	var op_mode: String = str(res.get("mode", "connect"))
 	var action_title: String = (
 		"Molotok Loop Cut" if op_mode == "loop_cut" else "Molotok Connect Vertices"
 	)
 	_commit_poly_undo_redo(
-		brush, old_verts, old_faces, new_verts, new_faces, action_title, undo_redo
+		brush,
+		old_verts,
+		old_faces,
+		new_verts,
+		new_faces,
+		action_title,
+		undo_redo,
+		old_soft,
+		new_soft,
 	)
 	clear_subobject_selection()
 	var raw_new_edges: Variant = res.get("new_edges", [])
@@ -1259,6 +1305,7 @@ func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> boo
 			face_list.reverse()
 			var old_verts: PackedVector3Array = brush.vertices.duplicate()
 			var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+			var old_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 			var deleted_any: bool = false
 			for fi: int in face_list:
 				if fi >= 0 and fi < brush.faces.size():
@@ -1272,8 +1319,10 @@ func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> boo
 							"brush": brush,
 							"old_verts": old_verts,
 							"old_faces": old_faces,
+							"old_soft_edges": old_soft,
 							"new_verts": brush.vertices.duplicate(),
 							"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+							"new_soft_edges": brush.soft_edges.duplicate(),
 						}
 					)
 				)
@@ -1284,6 +1333,72 @@ func delete_selected_face_or_cut(undo_redo: EditorUndoRedoManager = null) -> boo
 			return true
 
 	return false
+
+
+## Toggles soft / hard shading normals on all selected edges across affected brushes in one undo.
+## When any selected edge is hard, sets all selected edges soft; when all are soft, sets all hard.
+func toggle_selected_edge_normals(undo_redo: EditorUndoRedoManager = null) -> Dictionary:
+	var edge_brushes: Array[MolotokBrush] = _selection_state.get_brushes_with_edges()
+	if edge_brushes.is_empty():
+		return {"ok": false, "message": "Select at least one edge to toggle soft/hard normals."}
+
+	var brush_edges: Array[Dictionary] = []
+	var any_hard: bool = false
+	var total_edges: int = 0
+	for brush: MolotokBrush in edge_brushes:
+		if not is_instance_valid(brush):
+			continue
+		var valid_edges: Dictionary[Vector2i, bool] = MolotokGeometryUtils.collect_face_edge_set(
+			brush.faces, brush.vertices.size()
+		)
+		var sel_valid: Array[Vector2i] = []
+		var seen: Dictionary[Vector2i, bool] = {}
+		for raw_e: Vector2i in _selection_state.get_edges(brush):
+			var canon: Vector2i = MolotokGeometryUtils.canonical_edge(raw_e)
+			if canon.x >= 0 and valid_edges.has(canon) and not seen.has(canon):
+				seen[canon] = true
+				sel_valid.append(canon)
+				if not brush.is_edge_soft(canon):
+					any_hard = true
+		if not sel_valid.is_empty():
+			brush_edges.append({"brush": brush, "edges": sel_valid})
+			total_edges += sel_valid.size()
+
+	if brush_edges.is_empty():
+		return {"ok": false, "message": "Select at least one valid brush edge."}
+
+	var snapshots: Array[Dictionary] = []
+	for entry: Dictionary in brush_edges:
+		var brush: MolotokBrush = entry["brush"] as MolotokBrush
+		var edges: Array[Vector2i] = entry["edges"] as Array[Vector2i]
+		var old_verts: PackedVector3Array = brush.vertices.duplicate()
+		var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+		var old_soft: Array[Vector2i] = brush.soft_edges.duplicate()
+		brush.set_edges_soft(edges, any_hard)
+		snapshots.append(
+			{
+				"brush": brush,
+				"old_verts": old_verts,
+				"old_faces": old_faces,
+				"old_soft_edges": old_soft,
+				"new_verts": brush.vertices.duplicate(),
+				"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+				"new_soft_edges": brush.soft_edges.duplicate(),
+			}
+		)
+
+	var action_name: String = (
+		"Molotok Set Soft Edge Normals" if any_hard else "Molotok Set Hard Edge Normals"
+	)
+	_commit_multi_poly_undo_redo(snapshots, action_name, undo_redo)
+	_refresh_overlay_if_active()
+	var mode_word: String = "soft" if any_hard else "hard"
+	return {
+		"ok": true,
+		"soft": any_hard,
+		"count": total_edges,
+		"message": "Set %d edge(s) %s" % [total_edges, mode_word],
+	}
 
 
 ## Flips winding normals on selected face(s) (in Face mode) or all faces of the primary brush.
@@ -1323,14 +1438,24 @@ func thicken_selected_faces(
 	var target_faces: PackedInt32Array = _resolve_selected_face_targets(brush)
 	var old_verts: PackedVector3Array = brush.vertices.duplicate()
 	var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var old_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	var ok: bool = brush.thicken_faces(target_faces, thickness, delete_backfaces)
 	if not ok:
 		return false
 
 	var new_verts: PackedVector3Array = brush.vertices.duplicate()
 	var new_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+	var new_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 	_commit_poly_undo_redo(
-		brush, old_verts, old_faces, new_verts, new_faces, "Molotok Quick Thicken", undo_redo
+		brush,
+		old_verts,
+		old_faces,
+		new_verts,
+		new_faces,
+		"Molotok Quick Thicken",
+		undo_redo,
+		old_soft,
+		new_soft,
 	)
 	if delete_backfaces:
 		_selection_state.clear_faces()
@@ -3005,6 +3130,7 @@ func _apply_clip_to_brushes(
 			continue
 		var old_verts: PackedVector3Array = brush.vertices.duplicate()
 		var old_faces: Array[Dictionary] = MolotokGeometryUtils.clone_dict_array(brush.faces)
+		var old_soft: Array[Vector2i] = brush.soft_edges.duplicate()
 		var clip_res: Dictionary = brush.clip_by_plane(local_plane, effective_keep)
 		var raw_ok: Variant = clip_res.get("ok", false)
 		if not (raw_ok is bool and raw_ok):
@@ -3027,8 +3153,10 @@ func _apply_clip_to_brushes(
 					"brush": brush,
 					"old_verts": old_verts,
 					"old_faces": old_faces,
+					"old_soft_edges": old_soft,
 					"new_verts": brush.vertices.duplicate(),
 					"new_faces": MolotokGeometryUtils.clone_dict_array(brush.faces),
+					"new_soft_edges": brush.soft_edges.duplicate(),
 					"back_brush": back_brush if add_back else null,
 					"parent": parent_node,
 					"owner": brush.owner,
@@ -3048,6 +3176,7 @@ func _apply_clip_to_brushes(
 			var parent_node: Node = entry["parent"] as Node
 			undo_redo.add_do_property(brush, &"vertices", entry["new_verts"])
 			undo_redo.add_do_property(brush, &"faces", entry["new_faces"])
+			undo_redo.add_do_property(brush, &"soft_edges", entry["new_soft_edges"])
 			undo_redo.add_do_method(brush, &"rebuild_mesh")
 			if is_instance_valid(back_b) and is_instance_valid(parent_node):
 				undo_redo.add_do_method(parent_node, &"add_child", back_b, true)
@@ -3056,6 +3185,7 @@ func _apply_clip_to_brushes(
 				undo_redo.add_undo_method(parent_node, &"remove_child", back_b)
 			undo_redo.add_undo_property(brush, &"vertices", entry["old_verts"])
 			undo_redo.add_undo_property(brush, &"faces", entry["old_faces"])
+			undo_redo.add_undo_property(brush, &"soft_edges", entry["old_soft_edges"])
 			undo_redo.add_undo_method(brush, &"rebuild_mesh")
 		undo_redo.commit_action()
 	else:
@@ -3549,7 +3679,7 @@ func _same_edge(a: Vector2i, b: Vector2i) -> bool:
 	return (a.x == b.x and a.y == b.y) or (a.x == b.y and a.y == b.x)
 
 
-## Commits a [MolotokBrush] vertices/faces edit with UndoRedo support.
+## Commits a [MolotokBrush] vertices/faces/soft_edges edit with UndoRedo support.
 func _commit_poly_undo_redo(
 	brush: MolotokBrush,
 	old_verts: PackedVector3Array,
@@ -3558,23 +3688,23 @@ func _commit_poly_undo_redo(
 	new_faces: Array[Dictionary],
 	action_name: String,
 	undo_redo: EditorUndoRedoManager,
+	old_soft_edges: Variant = null,
+	new_soft_edges: Variant = null,
 ) -> void:
-	_commit_multi_poly_undo_redo(
-		[
-			{
-				"brush": brush,
-				"old_verts": old_verts,
-				"old_faces": old_faces,
-				"new_verts": new_verts,
-				"new_faces": new_faces,
-			}
-		],
-		action_name,
-		undo_redo,
-	)
+	var snap: Dictionary = {
+		"brush": brush,
+		"old_verts": old_verts,
+		"old_faces": old_faces,
+		"new_verts": new_verts,
+		"new_faces": new_faces,
+	}
+	if old_soft_edges is Array and new_soft_edges is Array:
+		snap["old_soft_edges"] = MolotokGeometryUtils.to_typed_edges(old_soft_edges)
+		snap["new_soft_edges"] = MolotokGeometryUtils.to_typed_edges(new_soft_edges)
+	_commit_multi_poly_undo_redo([snap], action_name, undo_redo)
 
 
-## Commits multiple [MolotokBrush] vertices/faces snapshots in a single UndoRedo action.
+## Commits multiple [MolotokBrush] vertices/faces/soft_edges snapshots in a single UndoRedo action.
 func _commit_multi_poly_undo_redo(
 	snapshots: Array[Dictionary],
 	action_name: String,
@@ -3590,9 +3720,13 @@ func _commit_multi_poly_undo_redo(
 				continue
 			undo_redo.add_do_property(brush, &"vertices", snap["new_verts"])
 			undo_redo.add_do_property(brush, &"faces", snap["new_faces"])
+			if snap.has("new_soft_edges"):
+				undo_redo.add_do_property(brush, &"soft_edges", snap["new_soft_edges"])
 			undo_redo.add_do_method(brush, &"rebuild_mesh")
 			undo_redo.add_undo_property(brush, &"vertices", snap["old_verts"])
 			undo_redo.add_undo_property(brush, &"faces", snap["old_faces"])
+			if snap.has("old_soft_edges"):
+				undo_redo.add_undo_property(brush, &"soft_edges", snap["old_soft_edges"])
 			undo_redo.add_undo_method(brush, &"rebuild_mesh")
 		undo_redo.commit_action()
 	else:
@@ -3602,6 +3736,8 @@ func _commit_multi_poly_undo_redo(
 				continue
 			brush.vertices = snap["new_verts"]
 			brush.faces = snap["new_faces"]
+			if snap.has("new_soft_edges"):
+				brush.soft_edges = MolotokGeometryUtils.to_typed_edges(snap["new_soft_edges"])
 			brush.rebuild_mesh()
 
 

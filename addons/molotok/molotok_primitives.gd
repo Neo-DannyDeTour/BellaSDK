@@ -91,6 +91,7 @@ static func create_brush(
 			if item is Dictionary:
 				typed_faces.append(item as Dictionary)
 	brush.faces = typed_faces
+	brush.soft_edges = MolotokGeometryUtils.to_typed_edges(data.get("soft_edges", []))
 	brush.rebuild_mesh()
 	return brush
 
@@ -291,7 +292,11 @@ static func _make_cylinder_data(radius: float, height: float, sides: int) -> Dic
 		bot_cap.append(n - 1 - i)
 	faces.append(MolotokBrush.make_face(top_cap))
 	faces.append(MolotokBrush.make_face(bot_cap))
-	return {"vertices": verts, "faces": faces}
+
+	var soft_edges: Array[Vector2i] = []
+	for i: int in range(n):
+		soft_edges.append(Vector2i(i, n + i))
+	return {"vertices": verts, "faces": faces, "soft_edges": soft_edges}
 
 
 ## Generates a freestanding arched opening wall block with welded quad/spandrel faces.
@@ -364,7 +369,15 @@ static func _make_arch_data(
 			Vector3(p1.x, h, hd),
 		)
 
-	return {"vertices": verts, "faces": faces}
+	var soft_edges: Array[Vector2i] = []
+	for i: int in range(1, clamped_steps):
+		var pt: Vector2 = arc_pts[i]
+		var back_vi: int = _weld_pt(verts, Vector3(pt.x, pt.y, -hd))
+		var front_vi: int = _weld_pt(verts, Vector3(pt.x, pt.y, hd))
+		if back_vi != front_vi:
+			soft_edges.append(Vector2i(mini(back_vi, front_vi), maxi(back_vi, front_vi)))
+
+	return {"vertices": verts, "faces": faces, "soft_edges": soft_edges}
 
 
 ## Generates a UV sphere or hemisphere dome with base at y=0 (unless [param centered]).
@@ -419,6 +432,31 @@ static func _make_sphere_data(
 			)
 
 	var last_loop: PackedInt32Array = ring_loops[ring_loops.size() - 1]
+	var soft_edges: Array[Vector2i] = []
+	for seg_i: int in range(s_cnt):
+		soft_edges.append(
+			Vector2i(mini(top_idx, first_loop[seg_i]), maxi(top_idx, first_loop[seg_i]))
+		)
+
+	for lr_i: int in range(ring_loops.size()):
+		var loop: PackedInt32Array = ring_loops[lr_i]
+		var is_dome_base_rim: bool = is_dome and lr_i == ring_loops.size() - 1
+		if not is_dome_base_rim:
+			for seg_i: int in range(s_cnt):
+				var nxt: int = (seg_i + 1) % s_cnt
+				soft_edges.append(
+					Vector2i(mini(loop[seg_i], loop[nxt]), maxi(loop[seg_i], loop[nxt]))
+				)
+		if lr_i < ring_loops.size() - 1:
+			var next_loop: PackedInt32Array = ring_loops[lr_i + 1]
+			for seg_i: int in range(s_cnt):
+				soft_edges.append(
+					Vector2i(
+						mini(loop[seg_i], next_loop[seg_i]),
+						maxi(loop[seg_i], next_loop[seg_i]),
+					)
+				)
+
 	if is_dome:
 		var bot_ngon: PackedInt32Array = PackedInt32Array()
 		for seg_i: int in range(s_cnt - 1, -1, -1):
@@ -434,8 +472,11 @@ static func _make_sphere_data(
 					PackedInt32Array([bot_idx, last_loop[nxt], last_loop[seg_i]])
 				)
 			)
+			soft_edges.append(
+				Vector2i(mini(bot_idx, last_loop[seg_i]), maxi(bot_idx, last_loop[seg_i]))
+			)
 
-	return {"vertices": verts, "faces": faces}
+	return {"vertices": verts, "faces": faces, "soft_edges": soft_edges}
 
 
 ## Generates a solid stepped staircase rising from +Z (y=0) to -Z (y=height).

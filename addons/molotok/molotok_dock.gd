@@ -57,6 +57,12 @@ signal connect_or_loop_cut_requested
 ## Emitted when the user clicks Bridge in the contextual Edge options bar.
 signal bridge_edges_requested
 
+## Emitted when the user clicks Soft / Hard (J) in the contextual Edge options bar.
+signal toggle_edge_normals_requested
+
+## Emitted when the user toggles the Hard/Soft Edges viewport overlay in the toolbar.
+signal hard_soft_overlay_toggled(enabled: bool)
+
 ## Emitted when the user clicks Delete Face in the contextual Face options bar.
 signal delete_face_requested
 
@@ -189,6 +195,7 @@ var _reset_work_plane_btn: Button = null
 var _active_material_picker: EditorResourcePicker = null
 var _texture_lock_check: CheckBox = null
 var _show_tool_faces_check: CheckBox = null
+var _hard_soft_overlay_check: CheckBox = null
 var _align_normal_check: CheckBox = null
 var _drop_to_floor_btn: Button = null
 var _thumb_slider: HSlider = null
@@ -220,6 +227,7 @@ var _subdivide_edge_btn: Button = null
 var _dissolve_edge_btn: Button = null
 var _loop_cut_btn: Button = null
 var _bridge_edges_btn: Button = null
+var _toggle_edge_normals_btn: Button = null
 var _face_opts_box: HFlowContainer = null
 var _delete_face_btn: Button = null
 var _apply_material_btn: Button = null
@@ -273,6 +281,7 @@ var _queued_paths: Dictionary[String, bool] = {}
 var _active_material: Material = MolotokBrush.DEFAULT_BRUSH_MATERIAL
 var _texture_lock_checked: bool = false
 var _show_tool_faces_checked: bool = true
+var _hard_soft_overlay_checked: bool = false
 var _show_unavailable_checked: bool = false
 var _updating_material_ui: bool = false
 var _updating_uv_ui: bool = false
@@ -295,6 +304,7 @@ func _ready() -> void:
 	set_active_material_ui(_active_material)
 	set_texture_lock_ui(_texture_lock_checked)
 	set_show_tool_faces_ui(_show_tool_faces_checked)
+	set_hard_soft_overlay_ui(_hard_soft_overlay_checked)
 	set_brush_mode_ui(_active_brush_mode)
 	visibility_changed.connect(_on_visibility_changed)
 	resized.connect(_on_asset_list_resized)
@@ -475,6 +485,12 @@ func update_shortcut_tooltips(shortcuts: MolotokShortcuts) -> void:
 			"Invert winding normals on selected face or brush (%s)"
 			% shortcuts.format_shortcut(&"flip_normals")
 		)
+	if is_instance_valid(_toggle_edge_normals_btn):
+		var edge_norm_key: String = shortcuts.format_shortcut(&"toggle_edge_normals")
+		_toggle_edge_normals_btn.text = "Soft / Hard (%s)" % edge_norm_key
+		_toggle_edge_normals_btn.tooltip_text = (
+			"Toggle soft / hard shading normals on selected edges (%s)" % edge_norm_key
+		)
 	if is_instance_valid(_quick_thicken_btn):
 		_quick_thicken_btn.tooltip_text = (
 			"Thicken selected face or brush by grid step (%s)"
@@ -560,6 +576,20 @@ func is_show_tool_faces_enabled() -> bool:
 	if is_instance_valid(_show_tool_faces_check):
 		return _show_tool_faces_check.button_pressed
 	return _show_tool_faces_checked
+
+
+## Syncs the Hard/Soft Edges overlay checkbox state to [param enabled] without emitting toggled.
+func set_hard_soft_overlay_ui(enabled: bool) -> void:
+	_hard_soft_overlay_checked = enabled
+	if is_instance_valid(_hard_soft_overlay_check):
+		_hard_soft_overlay_check.set_pressed_no_signal(enabled)
+
+
+## Returns true when the Hard/Soft Edges overlay checkbox is enabled.
+func is_hard_soft_overlay_enabled() -> bool:
+	if is_instance_valid(_hard_soft_overlay_check):
+		return _hard_soft_overlay_check.button_pressed
+	return _hard_soft_overlay_checked
 
 
 ## Syncs the Show Unavailable checkbox state to [param enabled] without emitting toggled.
@@ -884,6 +914,15 @@ func _build_toolbar() -> void:
 	_show_tool_faces_check.toggled.connect(_on_show_tool_faces_toggled)
 	material_group.add_child(_show_tool_faces_check)
 
+	_hard_soft_overlay_check = CheckBox.new()
+	_hard_soft_overlay_check.text = "Hard/Soft Edges"
+	_hard_soft_overlay_check.button_pressed = _hard_soft_overlay_checked
+	_hard_soft_overlay_check.tooltip_text = (
+		"Display soft vs hard edge normals overlay on Molotok brushes"
+	)
+	_hard_soft_overlay_check.toggled.connect(_on_hard_soft_overlay_toggled)
+	material_group.add_child(_hard_soft_overlay_check)
+
 	_add_toolbar_separator()
 
 	var placement_group: HBoxContainer = _create_toolbar_group()
@@ -1148,6 +1187,14 @@ func _build_contextual_tool_bar() -> void:
 	_bridge_edges_btn.tooltip_text = "Bridge Two Open Border Edges or Chains (B)"
 	_bridge_edges_btn.pressed.connect(_on_bridge_edges_pressed)
 	_edge_opts_box.add_child(_bridge_edges_btn)
+
+	_toggle_edge_normals_btn = Button.new()
+	_toggle_edge_normals_btn.text = "Soft / Hard (J)"
+	_toggle_edge_normals_btn.tooltip_text = (
+		"Toggle soft / hard shading normals on selected edges (J)"
+	)
+	_toggle_edge_normals_btn.pressed.connect(_on_toggle_edge_normals_pressed)
+	_edge_opts_box.add_child(_toggle_edge_normals_btn)
 
 	_face_opts_box = HFlowContainer.new()
 	_face_opts_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1810,6 +1857,10 @@ func _on_bridge_edges_pressed() -> void:
 	bridge_edges_requested.emit()
 
 
+func _on_toggle_edge_normals_pressed() -> void:
+	toggle_edge_normals_requested.emit()
+
+
 func _on_delete_face_pressed() -> void:
 	delete_face_requested.emit()
 
@@ -1850,6 +1901,11 @@ func _on_texture_lock_toggled(toggled_on: bool) -> void:
 func _on_show_tool_faces_toggled(toggled_on: bool) -> void:
 	_show_tool_faces_checked = toggled_on
 	show_tool_faces_toggled.emit(toggled_on)
+
+
+func _on_hard_soft_overlay_toggled(toggled_on: bool) -> void:
+	_hard_soft_overlay_checked = toggled_on
+	hard_soft_overlay_toggled.emit(toggled_on)
 
 
 func _on_apply_material_pressed() -> void:
