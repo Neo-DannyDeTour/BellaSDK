@@ -6,38 +6,6 @@
       "objects": 2,
       "reason": "Pre-existing: active SceneTreeTimer and WeakRef guard from Utilities.delay_call() outlive settle frames."
     },
-    "res://enemies/fire.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active timer/tween object outlives settle frames."
-    },
-    "res://enemies/rook_trap.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active timer/tween object outlives settle frames."
-    },
-    "res://environment/DynamicFog/dynamic_fog_zone.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active runtime object retained after teardown."
-    },
-    "res://environment/citadel_core.tscn": {
-      "objects": 3,
-      "reason": "Pre-existing: active runtime objects retained after teardown."
-    },
-    "res://environment/enter_sign.tscn": {
-      "objects": 2,
-      "reason": "Pre-existing: PoweredLight3D runtime objects outlive settle frames."
-    },
-    "res://environment/exit_sign.tscn": {
-      "objects": 2,
-      "reason": "Pre-existing: PoweredLight3D runtime objects outlive settle frames."
-    },
-    "res://environment/oil_spill.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active runtime object retained after teardown."
-    },
-    "res://interactables/portal.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active runtime object occasionally outlives settle frames."
-    },
     "res://levels/asset_zoo.tscn": {
       "objects": 6,
       "reason": "Pre-existing: level runtime objects retained after teardown."
@@ -50,15 +18,7 @@
       "objects": 6,
       "reason": "Pre-existing: level runtime objects retained after teardown."
     },
-    "res://vfx/water_leak.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active runtime object retained after teardown."
-    },
     "res://weapons/signal_rocket/signal_rocket_projectile.tscn": {
-      "objects": 1,
-      "reason": "Pre-existing: active lifetime timer outlives settle frames."
-    },
-    "res://weapons/smoke_grenade/smoke_grenade_cloud.tscn": {
       "objects": 1,
       "reason": "Pre-existing: active lifetime timer outlives settle frames."
     },
