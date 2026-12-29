@@ -55,7 +55,17 @@ const LINTEL_POS: Vector3 = Vector3(0.0, 3.775, 0.0)
 func _post_import(scene: Node) -> Object:
 	var base_dir: String = get_source_file().get_base_dir()
 	var found_mesh: MeshInstance3D = _find_mesh_instance(scene)
-	assert(found_mesh != null, "GothicArchPostImport: ArchMesh not found in GLB.")
+	if found_mesh == null:
+		push_warning(
+			(
+				(
+					"GothicArchPostImport: ArchMesh not found in GLB (%s); "
+					+ "creating placeholder MeshInstance3D."
+				)
+				% get_source_file()
+			)
+		)
+		found_mesh = MeshInstance3D.new()
 
 	var static_root: StaticBody3D = StaticBody3D.new()
 	static_root.name = "GothicArch"

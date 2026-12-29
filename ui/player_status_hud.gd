@@ -14,6 +14,12 @@ const LOW_HEALTH_PULSE_DURATION: float = 0.45
 ## Optional external icon path for the compact flashlight HUD badge.
 const FLASHLIGHT_ICON_PATH: String = "res://assets/images/UI_icon_flashlight.png"
 
+## Pixel width and height for the procedural fallback flashlight icon.
+const FLASHLIGHT_ICON_SIZE: int = 32
+
+## Fixed minimum size for the flashlight HUD slot to prevent container reflow on toggle.
+const FLASHLIGHT_SLOT_MIN_SIZE: Vector2 = Vector2(40.0, 36.0)
+
 ## Sliced texture frames of health hearts for varying status levels.
 @export var hearts_atlas: Texture2D
 
@@ -828,8 +834,14 @@ func _sync_sprint_display() -> void:
 		sprint_timer_label.hide()
 
 
-## Builds the compact flashlight status badge using [AssetResolver] fallback loading.
+## Builds the compact flashlight status badge inside a fixed-height HUD slot.
 func _initialize_flashlight_indicator() -> void:
+	var slot: Control = Control.new()
+	slot.name = "FlashlightSlot"
+	slot.custom_minimum_size = FLASHLIGHT_SLOT_MIN_SIZE
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+
 	var panel: PanelContainer = PanelContainer.new()
 	panel.name = "FlashlightIndicator"
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -853,29 +865,91 @@ func _initialize_flashlight_indicator() -> void:
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_rect.texture = (
-		AssetResolver
-		. get_texture(
-			FLASHLIGHT_ICON_PATH,
-			&"ui_textures",
-			Color(1.0, 0.92, 0.55, 1.0),
-			Vector2i(32, 32),
-		)
-	)
+	icon_rect.texture = _resolve_flashlight_icon_texture()
 	panel.add_child(icon_rect)
+	slot.add_child(panel)
 
 	var vbox: Node = get_node_or_null("VBoxContainer")
 	if is_instance_valid(vbox):
-		vbox.add_child(panel)
+		vbox.add_child(slot)
 		if is_instance_valid(hearts_container) and hearts_container.get_parent() == vbox:
-			vbox.move_child(panel, hearts_container.get_index())
+			vbox.move_child(slot, hearts_container.get_index())
 	else:
-		add_child(panel)
+		add_child(slot)
 
 	flashlight_indicator = panel
 	flashlight_icon = icon_rect
 	is_flashlight_on = false
 	flashlight_indicator.hide()
+
+
+## Resolves the flashlight icon texture, falling back to a procedural 32x32 glyph when absent.
+func _resolve_flashlight_icon_texture() -> Texture2D:
+	var loaded: Resource = AssetResolver.try_load(FLASHLIGHT_ICON_PATH, &"ui_textures")
+	if loaded is Texture2D:
+		var tex: Texture2D = loaded as Texture2D
+		if tex.get_width() > 1 and tex.get_height() > 1:
+			return tex
+	return _create_flashlight_icon_texture()
+
+
+## Generates a 32x32 RGBA8 procedural flashlight icon with handle, lens head, and yellow beam rays.
+static func _create_flashlight_icon_texture() -> ImageTexture:
+	var img: Image = Image.create_empty(
+		FLASHLIGHT_ICON_SIZE, FLASHLIGHT_ICON_SIZE, false, Image.FORMAT_RGBA8
+	)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	var handle_dark: Color = Color(0.18, 0.21, 0.28, 1.0)
+	var handle_body: Color = Color(0.30, 0.35, 0.44, 1.0)
+	var handle_highlight: Color = Color(0.48, 0.54, 0.65, 1.0)
+	var switch_color: Color = Color(0.92, 0.72, 0.28, 1.0)
+	var head_body: Color = Color(0.76, 0.81, 0.88, 1.0)
+	var head_highlight: Color = Color(0.92, 0.95, 0.99, 1.0)
+	var head_shadow: Color = Color(0.52, 0.57, 0.65, 1.0)
+	var lens_color: Color = Color(1.0, 0.97, 0.82, 1.0)
+	var beam_color: Color = Color(1.0, 0.88, 0.32, 1.0)
+
+	# Tail cap and dark flashlight handle with specular top edge and grip detail.
+	_fill_icon_rect(img, 2, 12, 2, 8, handle_dark)
+	_fill_icon_rect(img, 4, 12, 11, 8, handle_body)
+	_fill_icon_rect(img, 4, 12, 11, 1, handle_highlight)
+	_fill_icon_rect(img, 4, 19, 11, 1, handle_dark)
+	_fill_icon_rect(img, 6, 14, 1, 4, handle_dark)
+	_fill_icon_rect(img, 8, 14, 1, 4, handle_dark)
+	_fill_icon_rect(img, 10, 10, 3, 2, switch_color)
+
+	# Light metallic flared lens head and illuminated lens face.
+	_fill_icon_rect(img, 15, 11, 1, 10, head_body)
+	img.set_pixel(15, 11, head_highlight)
+	img.set_pixel(15, 20, head_shadow)
+	_fill_icon_rect(img, 16, 9, 4, 14, head_body)
+	_fill_icon_rect(img, 16, 9, 4, 2, head_highlight)
+	_fill_icon_rect(img, 16, 21, 4, 2, head_shadow)
+	_fill_icon_rect(img, 20, 10, 1, 12, lens_color)
+
+	# Yellow beam rays fanning outward from the lens.
+	_fill_icon_rect(img, 22, 15, 8, 2, beam_color)
+	for step: int in range(7):
+		var ray_x: int = 22 + step
+		var dy: int = step >> 1
+		img.set_pixel(ray_x, 12 - dy, beam_color)
+		img.set_pixel(ray_x, 11 - dy, beam_color)
+		img.set_pixel(ray_x, 19 + dy, beam_color)
+		img.set_pixel(ray_x, 20 + dy, beam_color)
+
+	return ImageTexture.create_from_image(img)
+
+
+## Fills a pixel-aligned rectangle onto [param img] clamped to image bounds.
+static func _fill_icon_rect(
+	img: Image, x0: int, y0: int, width: int, height: int, color: Color
+) -> void:
+	var x_end: int = mini(x0 + width, img.get_width())
+	var y_end: int = mini(y0 + height, img.get_height())
+	for y: int in range(maxi(y0, 0), y_end):
+		for x: int in range(maxi(x0, 0), x_end):
+			img.set_pixel(x, y, color)
 
 
 ## Updates the persistent low-health warning pulse or steady tint on [member hearts_container].
