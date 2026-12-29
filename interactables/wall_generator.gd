@@ -23,6 +23,16 @@ const PARAM_BLINK_SPEED: StringName = &"blink_speed"
 const PARAM_INTENSITY: StringName = &"intensity"
 ## Blink frequency in radians per second when generator is empty or depleted.
 const RED_BLINK_SPEED: float = 8.0
+## Node name used when auto-creating the persistent state indicator badge.
+const STATE_INDICATOR_NODE_NAME: String = StateIndicatorBadge.DEFAULT_NODE_NAME
+## Persistent non-color symbol text displayed when a charged cell powers the generator.
+const STATE_TEXT_ONLINE: String = "[+] ONLINE"
+## Persistent non-color symbol text displayed when a depleted cell is slotted.
+const STATE_TEXT_DEPLETED: String = "[!] DEPLETED"
+## Persistent non-color symbol text displayed when no cell is slotted.
+const STATE_TEXT_EMPTY: String = "[ ] EMPTY"
+## Default local offset placing the persistent badge cleanly above [member status_label].
+const STATE_BADGE_OFFSET: Vector3 = Vector3(0.0, 1.24, 0.35)
 
 # --------------------------------------
 # EXPORTS
@@ -50,6 +60,9 @@ const RED_BLINK_SPEED: float = 8.0
 
 ## The [OutputTransmitter3D] controlling target actor power.
 @export var transmitter: OutputTransmitter3D
+
+## Persistent high-contrast label displaying non-color online/depleted/empty symbols.
+@export var state_indicator_label: Label3D = null
 
 @export_category("Materials")
 ## Emissive LED shader material applied to indicator bulbs.
@@ -95,6 +108,7 @@ func _ready() -> void:
 	if is_instance_valid(status_label):
 		status_label.hide()
 
+	_ensure_state_indicator_label()
 	_update_label()
 	_update_indicator_lights()
 
@@ -345,6 +359,7 @@ func _check_reinsertion_unlock(released_cell: EnergyCell) -> void:
 
 ## Updates the floating [Label3D] text based on current state.
 func _update_label() -> void:
+	_update_state_indicator()
 	if not is_instance_valid(status_label):
 		return
 
@@ -368,3 +383,19 @@ func _update_indicator_lights() -> void:
 	if is_instance_valid(_green_led):
 		_green_led.set_instance_shader_parameter(PARAM_INTENSITY, 3.0 if is_online else 0.0)
 		_green_led.set_instance_shader_parameter(PARAM_BLINK_SPEED, 0.0)
+	_update_state_indicator()
+
+
+## Resolves or creates the persistent non-color state indicator badge.
+func _ensure_state_indicator_label() -> void:
+	state_indicator_label = StateIndicatorBadge.ensure_on(
+		self, state_indicator_label, STATE_BADGE_OFFSET, STATE_INDICATOR_NODE_NAME
+	)
+
+
+## Updates the persistent non-color state indicator badge regardless of focus or LED blink mode.
+func _update_state_indicator() -> void:
+	var symbol_text: String = STATE_TEXT_EMPTY
+	if is_instance_valid(current_cell):
+		symbol_text = STATE_TEXT_ONLINE if current_cell.is_charged else STATE_TEXT_DEPLETED
+	StateIndicatorBadge.update_label(state_indicator_label, symbol_text, true)

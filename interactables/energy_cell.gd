@@ -22,6 +22,16 @@ const LIQUID_FILL_LEVEL: float = 0.78
 const LIQUID_UV_SCALE: float = 2.2
 ## Baseline bubble agitation applied when the cell is charged at rest.
 const CHARGED_IDLE_BUBBLES: float = 0.35
+## Node name used when auto-creating the persistent state indicator badge.
+const STATE_INDICATOR_NODE_NAME: String = StateIndicatorBadge.DEFAULT_NODE_NAME
+## Persistent non-color symbol text displayed when the cell is fully charged.
+const STATE_TEXT_CHARGED: String = "[+] CHARGED"
+## Persistent non-color symbol text displayed when the cell is depleted.
+const STATE_TEXT_EMPTY: String = "[ ] EMPTY"
+## Default local offset placing the persistent badge above the energy cell cylinder.
+const STATE_BADGE_OFFSET: Vector3 = Vector3(0.0, 0.65, 0.0)
+## Minimum [member fill_progress] treated as full charge for badge display.
+const CHARGED_FILL_THRESHOLD: float = 0.999
 
 # --------------------------------------
 # EXPORTS
@@ -48,6 +58,9 @@ const CHARGED_IDLE_BUBBLES: float = 0.35
 @export var is_charged: bool = false:
 	set = set_charged
 
+## Persistent high-contrast label displaying non-color charged/empty state symbols.
+@export var state_indicator_label: Label3D = null
+
 # --------------------------------------
 # PUBLIC VARIABLES
 # --------------------------------------
@@ -65,6 +78,7 @@ func _ready() -> void:
 	super._ready()
 	if not Engine.is_editor_hint():
 		print("EnergyCell: Initializing cell instance: ", name)
+		_ensure_state_indicator_label()
 	fill_progress = 1.0 if is_charged else 0.0
 	_update_cell_visuals()
 
@@ -127,6 +141,7 @@ func _apply_all_parameters() -> void:
 
 ## Updates per-instance liquid color, emission, and idle bubbling from [member fill_progress].
 func _update_cell_visuals() -> void:
+	_update_state_indicator()
 	if not is_inside_tree() or not is_instance_valid(_bottle_mesh):
 		return
 
@@ -136,3 +151,17 @@ func _update_cell_visuals() -> void:
 	_bottle_mesh.set_instance_shader_parameter(PARAM_EMISSION_ENERGY, current_emission)
 	if not _is_sloshing:
 		_bottle_mesh.set_instance_shader_parameter(PARAM_VEL, fill_progress * CHARGED_IDLE_BUBBLES)
+
+
+## Resolves or creates the persistent non-color state indicator badge.
+func _ensure_state_indicator_label() -> void:
+	state_indicator_label = StateIndicatorBadge.ensure_on(
+		self, state_indicator_label, STATE_BADGE_OFFSET, STATE_INDICATOR_NODE_NAME
+	)
+
+
+## Updates the persistent non-color state indicator badge from [member fill_progress].
+func _update_state_indicator() -> void:
+	var is_full: bool = fill_progress >= CHARGED_FILL_THRESHOLD
+	var symbol_text: String = STATE_TEXT_CHARGED if is_full else STATE_TEXT_EMPTY
+	StateIndicatorBadge.update_label(state_indicator_label, symbol_text, true)
