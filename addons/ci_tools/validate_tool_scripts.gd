@@ -26,6 +26,7 @@ const EXCLUDED_DIRS: Array[String] = [
 	"build",
 	"demo",
 	"humanizer",
+	"test",
 	"venv",
 ]
 
