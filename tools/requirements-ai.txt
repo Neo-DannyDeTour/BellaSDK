@@ -3,6 +3,8 @@
 # Note: tools/video2mocap/ manages its own dependencies via pyproject.toml.
 -r requirements-core.txt
 torch
+torchaudio
+tangoflux
 diffusers
 mediapipe
 opencv-python

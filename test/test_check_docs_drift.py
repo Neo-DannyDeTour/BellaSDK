@@ -215,6 +215,58 @@ class CheckDocsDriftTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Gitignored path 'build/linux/app.x86_64'", stderr)
 
+    def test_removed_plugin_in_high_level_layout_fails(self) -> None:
+        doc = BASE_DIR_DOC.replace(
+            "├── addons/          # Tracked plugins",
+            "├── addons/          # Tracked plugins (Molotok, HammerForge)",
+        )
+        self._write_text("docs/DIRECTORY_STRUCTURE.md", doc)
+        code, _, stderr = self._run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("HammerForge", stderr)
+
+    def test_removed_plugin_in_tracked_body_fails(self) -> None:
+        doc = BASE_DIR_DOC.replace(
+            "Includes `addons/molotok/molotok_brush.gd`.",
+            "Includes `addons/molotok/molotok_brush.gd` and HammerForge.",
+        )
+        self._write_text("docs/DIRECTORY_STRUCTURE.md", doc)
+        code, _, stderr = self._run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("HammerForge", stderr)
+
+    def test_missing_ai_requirements_packages_fail_and_declared_pass(self) -> None:
+        self._write_text(
+            "tools/generate_sfx.py",
+            "import os\n"
+            "def local():\n"
+            "    import torch\n"
+            "    import torchaudio\n"
+            "    from tangoflux import TangoFluxInference\n"
+            "    from dotenv import load_dotenv\n"
+            "    import requests\n",
+        )
+        self._write_text(
+            "tools/requirements-core.txt",
+            "requests\npython-dotenv\n",
+        )
+        self._write_text(
+            "tools/requirements-ai.txt",
+            "-r requirements-core.txt\ntorch\n",
+        )
+
+        code, _, stderr = self._run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("torchaudio", stderr)
+        self.assertIn("tangoflux", stderr)
+
+        self._write_text(
+            "tools/requirements-ai.txt",
+            "-r requirements-core.txt\ntorch\ntorchaudio\ntangoflux\n",
+        )
+        code, _, stderr = self._run_main()
+        self.assertEqual(code, 0, msg=stderr)
+
     def test_live_repository_passes(self) -> None:
         errors, stats = check_docs_drift.validate_docs_drift(REPO_ROOT)
         self.assertEqual(errors, [])

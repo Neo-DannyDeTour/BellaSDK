@@ -21,6 +21,7 @@ Checks performed:
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import subprocess
@@ -30,12 +31,25 @@ from pathlib import Path
 
 DIRECTORY_DOC_REL = Path("docs/DIRECTORY_STRUCTURE.md")
 CI_DOC_REL = Path("docs/ci_audit_report.md")
+GENERATE_SFX_REL = Path("tools/generate_sfx.py")
+REQUIREMENTS_AI_REL = Path("tools/requirements-ai.txt")
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 TREE_DIR_RE = re.compile(r"[├└]──\s+([A-Za-z0-9_.-]+)/")
 BACKTICK_RE = re.compile(r"`([^`\n]+)`")
 LINE_SUFFIX_RE = re.compile(r":L\d+(?:-L?\d+)?$")
+PLUGIN_CFG_NAME_RE = re.compile(r'^\s*name\s*=\s*"([^"]+)"', re.MULTILINE)
+ADDONS_PAREN_RE = re.compile(r"\(([^)]+)\)")
+
+REMOVED_PLUGIN_NAMES = frozenset({"HammerForge"})
+IMPORT_TO_PIP_PACKAGE = {
+    "dotenv": "python-dotenv",
+    "cv2": "opencv-python",
+    "pil": "pillow",
+    "yaml": "pyyaml",
+    "sklearn": "scikit-learn",
+}
 
 ROOT_CONFIG_FILES = frozenset(
     {
@@ -327,6 +341,200 @@ def _tracked_dir_prefixes(tracked_files: list[str]) -> set[str]:
     return dirs
 
 
+def _normalize_plugin_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", name.lower())
+
+
+def _normalize_pkg_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name.strip().lower())
+
+
+def _active_addon_names(repo_root: Path) -> set[str]:
+    """Return normalized directory and plugin.cfg names of active addons under ``addons/``."""
+    addons_dir = repo_root / "addons"
+    if not addons_dir.is_dir():
+        return set()
+
+    names: set[str] = set()
+    for entry in addons_dir.iterdir():
+        if not entry.is_dir() or entry.name.startswith("."):
+            continue
+        names.add(_normalize_plugin_name(entry.name))
+        cfg = entry / "plugin.cfg"
+        if cfg.is_file():
+            try:
+                cfg_text = cfg.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            match = PLUGIN_CFG_NAME_RE.search(cfg_text)
+            if match:
+                names.add(_normalize_plugin_name(match.group(1)))
+    return names
+
+
+def _check_directory_plugins(repo_root: Path, dir_lines: list[str]) -> list[DriftError]:
+    """Flag removed or nonexistent plugin names referenced in docs/DIRECTORY_STRUCTURE.md."""
+    active_names = _active_addon_names(repo_root)
+    errors: list[DriftError] = []
+    seen: set[tuple[int, str]] = set()
+
+    in_layout = False
+    in_fence = False
+    external_level: int | None = None
+
+    for idx, line in enumerate(dir_lines, start=1):
+        heading = HEADING_RE.match(line)
+        if heading and not in_fence:
+            level = len(heading.group(1))
+            title = heading.group(2).strip()
+            title_lower = title.lower()
+            if title_lower == "high-level layout":
+                in_layout = True
+            elif in_layout and level <= 2:
+                in_layout = False
+
+            if external_level is not None and level <= external_level:
+                external_level = None
+            if _is_external_heading(title):
+                external_level = level
+            continue
+
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+
+        if external_level is not None:
+            continue
+
+        if in_layout and in_fence:
+            tree_match = TREE_DIR_RE.search(line)
+            if tree_match and tree_match.group(1) == "addons" and "#" in line:
+                comment = line.split("#", 1)[1]
+                paren_match = ADDONS_PAREN_RE.search(comment)
+                if paren_match:
+                    for raw_plugin in paren_match.group(1).split(","):
+                        plugin = raw_plugin.strip()
+                        if not plugin:
+                            continue
+                        norm = _normalize_plugin_name(plugin)
+                        if norm and norm not in active_names:
+                            key = (idx, norm)
+                            if key not in seen:
+                                seen.add(key)
+                                errors.append(
+                                    DriftError(
+                                        DIRECTORY_DOC_REL.as_posix(),
+                                        idx,
+                                        f"Removed or missing plugin '{plugin}' is listed under "
+                                        "'addons/' in '## High-Level Layout'.",
+                                    )
+                                )
+
+        for removed_name in sorted(REMOVED_PLUGIN_NAMES):
+            norm_removed = _normalize_plugin_name(removed_name)
+            if norm_removed in active_names:
+                continue
+            if re.search(rf"\b{re.escape(removed_name)}\b", line, re.IGNORECASE):
+                key = (idx, norm_removed)
+                if key not in seen:
+                    seen.add(key)
+                    errors.append(
+                        DriftError(
+                            DIRECTORY_DOC_REL.as_posix(),
+                            idx,
+                            f"Removed plugin '{removed_name}' is still referenced in "
+                            f"{DIRECTORY_DOC_REL.as_posix()}.",
+                        )
+                    )
+
+    return errors
+
+
+def _parse_requirements_packages(req_path: Path, seen: set[Path] | None = None) -> set[str]:
+    """Parse pip package names from a requirements file, following ``-r`` includes."""
+    resolved = req_path.resolve()
+    visited = seen if seen is not None else set()
+    if resolved in visited or not resolved.is_file():
+        return set()
+    visited.add(resolved)
+
+    packages: set[str] = set()
+    for raw_line in resolved.read_text(encoding="utf-8").splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith(("-r ", "--requirement ")):
+            include_target = line.split(None, 1)[1].strip()
+            packages.update(_parse_requirements_packages(resolved.parent / include_target, visited))
+            continue
+        if line.startswith("-"):
+            continue
+        # Strip environment markers, extras, and version specifiers
+        req_part = line.split(";", 1)[0].strip()
+        pkg_match = re.match(r"^([A-Za-z0-9_.-]+)", req_part)
+        if pkg_match:
+            packages.add(_normalize_pkg_name(pkg_match.group(1)))
+    return packages
+
+
+def _extract_third_party_imports(py_path: Path) -> list[tuple[int, str]]:
+    """Return ``(lineno, top_level_module)`` for non-stdlib imports in ``py_path``."""
+    tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+    stdlib = sys.stdlib_module_names | {"__future__"}
+    found: list[tuple[int, str]] = []
+    seen_mods: set[str] = set()
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                top = alias.name.split(".", 1)[0]
+                if top not in stdlib and top not in seen_mods:
+                    seen_mods.add(top)
+                    found.append((node.lineno, top))
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                top = node.module.split(".", 1)[0]
+                if top not in stdlib and top not in seen_mods:
+                    seen_mods.add(top)
+                    found.append((node.lineno, top))
+
+    found.sort(key=lambda item: item[0])
+    return found
+
+
+def _check_ai_requirements(repo_root: Path) -> list[DriftError]:
+    """Verify tools/requirements-ai.txt declares all local packages imported by tools/generate_sfx.py."""
+    sfx_path = repo_root / GENERATE_SFX_REL
+    if not sfx_path.is_file():
+        return []
+
+    req_path = repo_root / REQUIREMENTS_AI_REL
+    if not req_path.is_file():
+        return [
+            DriftError(
+                REQUIREMENTS_AI_REL.as_posix(),
+                1,
+                f"Missing '{REQUIREMENTS_AI_REL.as_posix()}' required by "
+                f"'{GENERATE_SFX_REL.as_posix()}'.",
+            )
+        ]
+
+    declared = _parse_requirements_packages(req_path)
+    errors: list[DriftError] = []
+    for lineno, mod_name in _extract_third_party_imports(sfx_path):
+        expected_pkg = IMPORT_TO_PIP_PACKAGE.get(mod_name.lower(), mod_name.lower())
+        if _normalize_pkg_name(expected_pkg) not in declared:
+            errors.append(
+                DriftError(
+                    REQUIREMENTS_AI_REL.as_posix(),
+                    1,
+                    f"Package '{expected_pkg}' imported by '{GENERATE_SFX_REL.as_posix()}:{lineno}' "
+                    f"is not declared in '{REQUIREMENTS_AI_REL.as_posix()}'.",
+                )
+            )
+    return errors
+
+
 def validate_docs_drift(repo_root: Path) -> tuple[list[DriftError], dict[str, int]]:
     """Run all architecture and CI documentation drift checks."""
     errors: list[DriftError] = []
@@ -415,6 +623,8 @@ def validate_docs_drift(repo_root: Path) -> tuple[list[DriftError], dict[str, in
                 )
             )
 
+        errors.extend(_check_directory_plugins(repo_root, dir_lines))
+
     # --- 2. Validate docs/ci_audit_report.md ---
     if not ci_doc_path.is_file():
         errors.append(
@@ -447,6 +657,9 @@ def validate_docs_drift(repo_root: Path) -> tuple[list[DriftError], dict[str, in
                     f"Workflow '.github/workflows/{missing_wf}' is not documented in {CI_DOC_REL.as_posix()}.",
                 )
             )
+
+    # --- 3. Validate tools/requirements-ai.txt against tools/generate_sfx.py ---
+    errors.extend(_check_ai_requirements(repo_root))
 
     return errors, stats
 

@@ -28,7 +28,7 @@ Build and play your first interactive level in **BellaSDK** using **Molotok** br
    - **DeTour Event Sequencer** (`addons/detour_event_sequencer/`) — Hammer-style I/O trigger volumes, gate conditions, and event sequences.
 4. **Open `levels/sdk_starter.tscn`** to inspect a self-contained worked example that runs cleanly in both `stubs` and `full` mode.
 
-> **Tip:** Press **Play (`F5`)** at any time. In `stubs` mode, `levels/testbed_loader.tscn` automatically launches `levels/sdk_starter.tscn`. Default player controls are `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, `E` interact, `F` flashlight, and `Esc` pause game / open pause menu.
+> **Tip:** Press **Play (`F5`)** at any time. In `stubs` mode, `levels/map_loader.tscn` automatically launches `levels/sdk_starter.tscn`. Default player controls are `WASD` move, `Space` jump, `Shift` sprint, `Ctrl` crouch, `E` interact, `F` flashlight, and `Esc` pause game / open pause menu.
 
 ---
 
@@ -135,7 +135,7 @@ Open `levels/sdk_starter.tscn` in Godot to see Molotok brushes and event trigger
 
 ## Step 4: Playtest & Iterate
 
-1. Press **Run Current Scene (`F6`)** to test your level directly, or **Play (`F5`)** to launch through `levels/testbed_loader.tscn`.
+1. Press **Run Current Scene (`F6`)** to test your level directly, or **Play (`F5`)** to launch through `levels/map_loader.tscn`.
 2. Walk up to `DoorApproachTrigger` in `levels/sdk_starter.tscn` to see `IndustrialDoor` swing open and `DoorSignage` update in real time.
 3. Use `E` on `IndustrialDoor` to toggle it manually, climb `StarterLadder` onto the mezzanine, and inspect the `MolotokSection` brushes in the back room.
 

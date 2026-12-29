@@ -101,7 +101,8 @@ godot --headless -s res://addons/gut/gut_cmdln.gd -gconfig=res://.gutconfig.full
 ## 4. API Documentation (`ci-docs.yml`)
 
 ```bash
-python -m mkdocs build
+python3 tools/scripts/generate_api_docs.py
+python -m mkdocs build --strict
 ```
 
 ## 5. Git LFS Validation (`ci-lfs-check.yml`)
@@ -179,9 +180,9 @@ Verify downloaded Linux and Windows release archives and provenance attestations
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-gh attestation verify BellaSDK_Linux_<tag>.zip --repo UnrealDanny/BellaSDK
-gh attestation verify BellaSDK_Windows_<tag>.zip --repo UnrealDanny/BellaSDK
-gh attestation verify SHA256SUMS.txt --repo UnrealDanny/BellaSDK
+gh attestation verify BellaSDK_Linux_<tag>.zip --repo Neo-DannyDeTour/BellaSDK
+gh attestation verify BellaSDK_Windows_<tag>.zip --repo Neo-DannyDeTour/BellaSDK
+gh attestation verify SHA256SUMS.txt --repo Neo-DannyDeTour/BellaSDK
 ```
 
 > **Note:** Automated releases from `.github/workflows/ci-build.yml` publish both `SHA256SUMS.txt` and SLSA build provenance attestations (opened as drafts for maintainer review). Manual releases created via `tools/scripts/publish_release.sh` include `SHA256SUMS.txt` checksums without CI provenance attestations.

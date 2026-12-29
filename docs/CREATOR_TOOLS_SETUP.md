@@ -30,7 +30,7 @@ BellaSDK splits Python dependencies into tiers so fast CI lint/docs jobs stay li
 | `requirements-lint.txt` | GDScript formatting & linting (`gdformat`, `gdlint`) | `gdtoolkit==4.5.0` |
 | `requirements-docs.txt` | Static API documentation builds | `mkdocs==1.6.1`, `mkdocs-material==9.8.2` |
 | `tools/requirements-core.txt` | Blender prop/texture generators, decal scripts, VFX flipbooks, mesh tools | `pillow`, `numpy`, `scipy`, `requests`, `python-dotenv`, `trimesh` |
-| `tools/requirements-ai.txt` | Optional AI audio (`tools/generate_sfx.py`), video-to-BVH (`tools/scripts/video_to_bvh.py`), and Colab utilities (includes `-r requirements-core.txt`) | `torch`, `diffusers`, `mediapipe`, `opencv-python`, `rembg`, `huggingface_hub` |
+| `tools/requirements-ai.txt` | Optional AI audio via TangoFlux (`tools/generate_sfx.py`), video-to-BVH (`tools/scripts/video_to_bvh.py`), and Colab utilities (includes `-r requirements-core.txt`) | `torch`, `torchaudio`, `tangoflux`, `diffusers`, `mediapipe`, `opencv-python`, `rembg`, `huggingface_hub` |
 | `tools/video2mocap/pyproject.toml` | Standalone `video2mocap` package (managed separately) | `pip install -e ".[dev,video]"` inside `tools/video2mocap/` |
 
 Install the tier you need:
@@ -54,7 +54,7 @@ All creator tools resolve the repository root automatically via `tools/blender/c
 | --- | --- | --- |
 | `BELLASDK_ROOT` | Auto-detected repo root | Overrides the resolved BellaSDK repository root for outputs and asset lookups. |
 | `BELLASDK_REFS_DIR` | *(unset)* | Optional local directory containing private reference photos. Generators fall back to procedural synthesis when unset. |
-| `BELLASDK_BUILD_DIR` | `<repo_root>/builds` | Directory containing `BellaSDK_Linux/` and `BellaSDK_Windows/` for `tools/scripts/publish_release.sh`. |
+| `EXPORT_DIR` | *(unset; pass positional `<export-dir>` or set `EXPORT_DIR`)* | Directory containing `BellaSDK_Linux/` and `BellaSDK_Windows/` for `tools/scripts/publish_release.sh` (for example `./build`). |
 | `BLENDER_BIN` | Auto-detected `blender` | Explicit path to the headless Blender executable used by `tools/blender/run.py`. |
 | `BELLASDK_SIGNAGE_RAW_DIR` | `<repo_root>/assets/decals/signage/raw` | Input directory for raw signage renders in `tools/scripts/process_signage_decals.py`. |
 
@@ -100,7 +100,7 @@ python3 tools/blender/run.py --blender-bin /path/to/blender tools/blender/props/
 After installing `tools/requirements-ai.txt`:
 
 ```bash
-# Generate sound effects (ElevenLabs API via .env or local AudioLDM2)
+# Generate sound effects (ElevenLabs API via .env or local TangoFlux)
 python3 tools/generate_sfx.py --help
 
 # Convert video to BVH motion capture
@@ -121,14 +121,11 @@ pytest
 `tools/scripts/publish_release.sh` packages exported `BellaSDK_Linux/` and `BellaSDK_Windows/` folders into versioned zip archives and publishes them via GitHub CLI (`gh`):
 
 ```bash
-# Using default <repo_root>/builds directory
-./tools/scripts/publish_release.sh v1.0.2
+# Pass the exported builds directory as the second positional argument
+./tools/scripts/publish_release.sh v1.0.2 ./build
 
-# Specifying a custom build directory via CLI flag
-./tools/scripts/publish_release.sh v1.0.2 --build-dir /path/to/exported_builds
-
-# Or via environment variable
-BELLASDK_BUILD_DIR=/path/to/exported_builds ./tools/scripts/publish_release.sh v1.0.2
+# Or specify the export directory via the EXPORT_DIR environment variable
+EXPORT_DIR=./build ./tools/scripts/publish_release.sh v1.0.2
 ```
 
 Both `BellaSDK_Linux/` and `BellaSDK_Windows/` are validated before zipping; if either folder is missing, the script exits with an actionable error message.
