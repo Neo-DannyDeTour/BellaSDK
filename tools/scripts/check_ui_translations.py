@@ -642,12 +642,14 @@ def collect_target_files(paths: list[Path], repo_root: Path) -> tuple[list[Path]
         if ui_dir.is_dir():
             tscn_files.update(ui_dir.glob("*.tscn"))
             gd_files.update(ui_dir.glob("*.gd"))
-        sys_menu = repo_root / "player" / "system_menu_controller.gd"
-        if sys_menu.is_file():
-            gd_files.add(sys_menu)
-        save_mgr = repo_root / "core" / "save_manager.gd"
-        if save_mgr.is_file():
-            gd_files.add(save_mgr)
+        for extra_script in (
+            repo_root / "player" / "system_menu_controller.gd",
+            repo_root / "core" / "save_manager.gd",
+            repo_root / "core" / "fast_level_loader.gd",
+            repo_root / "core" / "scene_transition.gd",
+        ):
+            if extra_script.is_file():
+                gd_files.add(extra_script)
         return sorted(tscn_files), sorted(gd_files)
 
     for target in paths:

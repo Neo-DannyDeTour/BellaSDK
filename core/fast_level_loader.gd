@@ -71,7 +71,7 @@ var _fade_rect: ColorRect = null
 var _spinner_label: Label = null
 
 ## Inline error recovery overlay shown when a load fails.
-var _error_overlay: Control = null
+var _error_overlay: SceneLoadRecoveryOverlay = null
 
 ## Label showing the localized failure message inside the recovery overlay.
 var _error_message_label: Label = null
@@ -81,6 +81,9 @@ var _error_retry_button: Button = null
 
 ## Return-to-menu button inside the inline recovery overlay.
 var _error_return_button: Button = null
+
+## Canonical translation key for the most recently displayed error overlay message.
+var _error_message_key: String = DEFAULT_ERROR_MESSAGE
 
 ## Active tween driving micro-fade alpha.
 var _fade_tween: Tween = null
@@ -118,6 +121,39 @@ func _ready() -> void:
 ## Cleans up any unmounted pending scene instance on exit.
 func _exit_tree() -> void:
 	_free_pending_scene()
+
+
+## Updates cached spinner and recovery overlay strings when the active locale changes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_refresh_localized_overlays()
+
+
+## Re-translates the corner loading label and error recovery overlay for the active locale.
+func _refresh_localized_overlays() -> void:
+	if is_instance_valid(_spinner_label):
+		_spinner_label.text = tr("Loading...")
+	if is_instance_valid(_error_overlay):
+		_error_overlay.set_message_key(_error_message_key, _translate_error_message)
+
+
+## Translates a canonical level load error message key into the active locale.
+func _translate_error_message(message_key: String) -> String:
+	if message_key == DEFAULT_ERROR_MESSAGE:
+		return tr(
+			(
+				"We couldn't load that level right now. "
+				+ "Please try again or return to the main menu."
+			)
+		)
+	if message_key == MISSING_SCENE_MESSAGE:
+		return tr(
+			(
+				"The requested level could not be found. "
+				+ "Please try again or return to the main menu."
+			)
+		)
+	return tr(message_key)
 
 
 ## Handles debug hotkeys: F5 loads/restarts dev map, Shift+F5 restarts any current level.
@@ -223,7 +259,7 @@ func register_dev_map(
 ## Dismisses the inline error recovery overlay and returns to [constant LoadState.IDLE].
 func dismiss_error_overlay() -> void:
 	if is_instance_valid(_error_overlay):
-		_error_overlay.visible = false
+		_error_overlay.dismiss()
 	if is_instance_valid(_fade_rect):
 		_fade_rect.color.a = 0.0
 		_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -264,7 +300,7 @@ func load_scene_fast(target_path: String, spawn_anchor: StringName = &"") -> voi
 		return
 
 	if is_instance_valid(_error_overlay):
-		_error_overlay.visible = false
+		_error_overlay.dismiss()
 	if is_instance_valid(_spinner_label):
 		_spinner_label.visible = false
 
@@ -601,14 +637,11 @@ func _enter_error_state(target_path: String, user_message: String, internal_deta
 	_fade_tween = null
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
-	var localized: String = tr(user_message)
+	_error_message_key = user_message
+	var localized: String = _translate_error_message(user_message)
 	_ensure_error_overlay()
-	if is_instance_valid(_error_message_label):
-		_error_message_label.text = localized
 	if is_instance_valid(_error_overlay):
-		_error_overlay.visible = true
-	if is_instance_valid(_error_retry_button):
-		_error_retry_button.grab_focus()
+		_error_overlay.present(user_message, _translate_error_message)
 
 	load_failed.emit(target_path, localized)
 
@@ -618,62 +651,18 @@ func _ensure_error_overlay() -> void:
 	if is_instance_valid(_error_overlay):
 		return
 
-	var backdrop: ColorRect = ColorRect.new()
-	backdrop.name = "FastLoaderErrorOverlay"
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.05, 0.05, 0.07, 0.85)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	backdrop.visible = false
+	var overlay: SceneLoadRecoveryOverlay = SceneLoadRecoveryOverlay.new(
+		"Unable to Load Level", true, "FastLoaderErrorOverlay"
+	)
+	overlay.retry_requested.connect(_on_retry_pressed)
+	overlay.return_to_menu_requested.connect(_on_return_to_menu_pressed)
+	add_child(overlay)
 
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.add_child(center)
-
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(460.0, 0.0)
-	center.add_child(panel)
-
-	var margin: MarginContainer = MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_top", 24)
-	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_bottom", 24)
-	panel.add_child(margin)
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
-	margin.add_child(vbox)
-
-	var title_label: Label = Label.new()
-	title_label.text = tr("Unable to Load Level")
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title_label)
-
-	var msg_label: Label = Label.new()
-	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(msg_label)
-	_error_message_label = msg_label
-
-	var buttons_row: HBoxContainer = HBoxContainer.new()
-	buttons_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(buttons_row)
-
-	var retry_btn: Button = Button.new()
-	retry_btn.text = tr("Retry")
-	retry_btn.pressed.connect(_on_retry_pressed)
-	buttons_row.add_child(retry_btn)
-	_error_retry_button = retry_btn
-
-	var menu_btn: Button = Button.new()
-	menu_btn.text = tr("Return to Main Menu")
-	menu_btn.pressed.connect(_on_return_to_menu_pressed)
-	buttons_row.add_child(menu_btn)
-	_error_return_button = menu_btn
-
-	add_child(backdrop)
-	_error_overlay = backdrop
+	_error_overlay = overlay
+	_error_message_label = overlay.message_label
+	_error_retry_button = overlay.retry_button
+	_error_return_button = overlay.return_to_menu_button
+	_error_overlay.set_message_key(_error_message_key, _translate_error_message)
 
 
 ## Retries the last failed level load.

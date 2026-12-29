@@ -72,6 +72,7 @@ var _is_on_screen: bool = true
 var _arc_update_queued: bool = false
 var _is_player_in_zone: bool = false
 var _is_spurt_scheduled: bool = false
+var _spurt_timer: Timer = null
 
 @onready var _jet_stream: GPUParticles3D = $JetStream
 @onready var _mist_spray: GPUParticles3D = $MistSpray
@@ -116,8 +117,11 @@ func _ready() -> void:
 		_schedule_spurt()
 
 
-## Clears screen droplets if destroyed while the player is standing inside the spray zone.
+## Clears screen droplets and stops spurt scheduling when leaving the tree.
 func _exit_tree() -> void:
+	_is_spurt_scheduled = false
+	if is_instance_valid(_spurt_timer):
+		_spurt_timer.stop()
 	if _is_player_in_zone and trigger_screen_vfx:
 		Events.rain_vfx_toggled.emit(0.0)
 
@@ -161,13 +165,28 @@ func _apply_speed() -> void:
 		mist_mat.initial_velocity_max = leak_speed * 0.85
 
 
-## Schedules next irregular spurt modulation step using non-allocating scene tree timer.
+## Lazily creates and attaches the owned one-shot [Timer] used for spurt modulation.
+func _ensure_spurt_timer() -> Timer:
+	if is_instance_valid(_spurt_timer):
+		return _spurt_timer
+	var timer: Timer = Timer.new()
+	timer.name = &"SpurtTimer"
+	timer.one_shot = true
+	timer.process_callback = Timer.TIMER_PROCESS_IDLE
+	timer.timeout.connect(_on_spurt_cycle)
+	add_child(timer)
+	_spurt_timer = timer
+	return timer
+
+
+## Schedules next irregular spurt modulation step using an owned one-shot [Timer].
 func _schedule_spurt() -> void:
 	if _is_spurt_scheduled or not is_inside_tree() or not _is_on_screen or not uneven_spawn:
 		return
 	_is_spurt_scheduled = true
 	var delay: float = randf_range(0.2, 0.75) * spurt_irregularity
-	get_tree().create_timer(delay, false).timeout.connect(_on_spurt_cycle)
+	var timer: Timer = _ensure_spurt_timer()
+	timer.start(delay)
 
 
 ## Randomly modulates particle emission ratios to simulate realistic dripping and pressure surges.
@@ -189,6 +208,8 @@ func _on_spurt_cycle() -> void:
 ## Resets particle emission ratios back to full continuous flow.
 func _reset_spurt() -> void:
 	_is_spurt_scheduled = false
+	if is_instance_valid(_spurt_timer):
+		_spurt_timer.stop()
 	_jet_stream.amount_ratio = 1.0
 	_mist_spray.amount_ratio = 1.0
 	_impact_splash.amount_ratio = 1.0
@@ -319,5 +340,8 @@ func _on_screen_entered() -> void:
 ## Halts particle simulation and pauses audio when leaving the camera frustum.
 func _on_screen_exited() -> void:
 	_is_on_screen = false
+	_is_spurt_scheduled = false
+	if is_instance_valid(_spurt_timer):
+		_spurt_timer.stop()
 	_sync_emission_state()
 	print("WaterLeak [%s]: culled (screen exited)" % name)
