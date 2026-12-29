@@ -61,7 +61,7 @@ repos:
         entry: python3 tools/scripts/check_autoload_signal_guards.py
         language: system
         files: \.gd$
-        exclude: ^(test/|addons/(?!(detour_event_sequencer|molotok|ci_tools|KGB_Agent)/))
+        exclude: ^(test/|addons/(?!(detour_event_sequencer|molotok|ci_tools)/))
         pass_filenames: true
 
       - id: check-pinned-github-actions

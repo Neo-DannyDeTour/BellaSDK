@@ -35,7 +35,6 @@ class TestCheckAutoloadSignalGuards(unittest.TestCase):
                 ),
                 self._write_file(repo_root, "addons/molotok/plugin.gd", "extends EditorPlugin\n"),
                 self._write_file(repo_root, "addons/ci_tools/validate_leaks.gd", "extends Node\n"),
-                self._write_file(repo_root, "addons/KGB_Agent/agent.gd", "extends Node\n"),
             ]
             # Third-party addons, loose addon files, test/, and hidden dirs must be excluded.
             self._write_file(repo_root, "addons/SunshineClouds2/cloud.gd", "extends Node\n")

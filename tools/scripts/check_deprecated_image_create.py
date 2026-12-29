@@ -19,7 +19,6 @@ EXCLUDED_DIRS = frozenset({".godot", ".git"})
 FIRST_PARTY_ADDONS = frozenset(
     {
         "molotok",
-        "KGB_Agent",
         "detour_event_sequencer",
         "ci_tools",
     }

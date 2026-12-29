@@ -19,12 +19,9 @@ PACK_DIR_ENCRYPTED = 1 << 0
 FORBIDDEN_PREFIXES: tuple[str, ...] = (
     "test/",
     "tools/",
-    "addons/KGB_Agent/",
-    "addons/assets_manager/",
     "addons/ci_tools/",
     "addons/detour_event_sequencer/",
     "addons/godot_arkit/",
-    "addons/hammerforge/",
     "addons/molotok/",
     "addons/renderdoc_launcher/",
 )

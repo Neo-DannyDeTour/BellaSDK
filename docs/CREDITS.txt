@@ -3,7 +3,6 @@
 See `THIRD_PARTY_LICENSES.md` at the repository root for the complete license ledger covering MIT scope, third-party addons, commissioned assets, and script verification status.
 
 ## Addons/Plugins
-- KGB Agent: DannyDeTour
 - RenderDocLauncher: José Lico
 - SunshineClouds2: Bonkahe
 
