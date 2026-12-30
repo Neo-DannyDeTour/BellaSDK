@@ -174,9 +174,10 @@ def test_serve_http_post_api_edits_and_error_responses(monkeypatch, tmp_path):
         )
         with pytest.raises(urllib.error.HTTPError) as exc_info:
             urllib.request.urlopen(bad_track_req, timeout=5)
-        assert exc_info.value.code == 400
-        err_body = json.loads(exc_info.value.read().decode("utf-8"))
-        assert err_body["ok"] is False and "unknown track" in err_body["error"]
+        with exc_info.value as err:
+            assert err.code == 400
+            err_body = json.loads(err.read().decode("utf-8"))
+            assert err_body["ok"] is False and "unknown track" in err_body["error"]
 
         # Malformed JSON returns 400 JSON error
         bad_json_req = urllib.request.Request(
@@ -187,14 +188,16 @@ def test_serve_http_post_api_edits_and_error_responses(monkeypatch, tmp_path):
         )
         with pytest.raises(urllib.error.HTTPError) as exc_info:
             urllib.request.urlopen(bad_json_req, timeout=5)
-        assert exc_info.value.code == 400
-        assert json.loads(exc_info.value.read().decode("utf-8"))["ok"] is False
+        with exc_info.value as err:
+            assert err.code == 400
+            assert json.loads(err.read().decode("utf-8"))["ok"] is False
 
         # Unknown POST endpoint returns 404
         not_found_req = urllib.request.Request(f"{base_url}/api/other", data=b"{}", method="POST")
         with pytest.raises(urllib.error.HTTPError) as exc_info:
             urllib.request.urlopen(not_found_req, timeout=5)
-        assert exc_info.value.code == 404
+        with exc_info.value as err:
+            assert err.code == 404
     finally:
         httpd.shutdown()
         thread.join(timeout=5.0)
