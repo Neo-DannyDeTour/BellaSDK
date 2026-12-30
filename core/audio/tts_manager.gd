@@ -711,12 +711,8 @@ func _warn_if_backend_unavailable() -> void:
 
 ## Checks whether the ttsandy hold action is currently pressed via GestureInputManager or Input.
 func _is_ttsandy_pressed() -> bool:
-	if has_node("/root/GestureInputManager"):
-		var gesture_mgr: Node = get_node("/root/GestureInputManager")
-		if gesture_mgr.has_method(&"is_action_pressed"):
-			var pressed_val: Variant = gesture_mgr.call(&"is_action_pressed", "ttsandy")
-			if pressed_val is bool:
-				return pressed_val as bool
+	if is_instance_valid(GestureInputManager):
+		return GestureInputManager.is_action_pressed(&"ttsandy")
 	return Input.is_action_pressed(&"ttsandy")
 
 
