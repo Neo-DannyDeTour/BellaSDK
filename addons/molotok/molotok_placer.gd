@@ -70,7 +70,10 @@ func cancel() -> void:
 		var parent_node: Node = _ghost_root.get_parent()
 		if is_instance_valid(parent_node):
 			parent_node.remove_child(_ghost_root)
-		_ghost_root.queue_free()
+		if _ghost_root.is_inside_tree():
+			_ghost_root.queue_free()
+		else:
+			_ghost_root.free()
 	_ghost_root = null
 	_armed_scene_path = ""
 	_armed_packed_scene = null
