@@ -446,3 +446,336 @@ func test_backend_mode_native_skips_neural_probe() -> void:
 	_tts_manager.call(&"reinitialize_backend")
 
 	assert_eq(_tts_manager.call(&"get_active_backend_name"), "native_display_server")
+
+
+## Verifies get_backend_status_summary() reports explicit Neural fallback clearly.
+func test_backend_status_summary_reports_neural_fallback() -> void:
+	var mock_native: MockTTSBackend = MockTTSBackend.new()
+	mock_native.backend_name = "native_display_server"
+	mock_native.available = true
+	_tts_manager.call(&"set_backend", mock_native)
+
+	_tts_manager.set(&"_backend_mode", TTS_MANAGER_SCRIPT.BACKEND_MODE_NEURAL)
+	assert_eq(
+		_tts_manager.call(&"get_backend_status_summary"),
+		"System Voice (Fallback - Download Neural Voices)",
+		"Explicit Neural mode falling back to native must report fallback and prompt download."
+	)
+
+	_tts_manager.set(&"_backend_mode", TTS_MANAGER_SCRIPT.BACKEND_MODE_AUTO)
+	assert_eq(_tts_manager.call(&"get_backend_status_summary"), "System Voice (Fallback)")
+
+	_tts_manager.set(&"_backend_mode", TTS_MANAGER_SCRIPT.BACKEND_MODE_NATIVE)
+	assert_eq(_tts_manager.call(&"get_backend_status_summary"), "System Voice")
+
+	var mock_neural: MockTTSBackend = MockTTSBackend.new()
+	mock_neural.backend_name = "sherpa_cli"
+	mock_neural.available = true
+	_tts_manager.call(&"set_backend", mock_neural)
+	assert_eq(_tts_manager.call(&"get_backend_status_summary"), "Neural TTS Ready")
+
+
+## Verifies NeuralTTSInstaller validates required files rather than directory existence alone.
+func test_neural_installer_validates_files_not_just_directories() -> void:
+	var tmp_root: String = _make_temp_tts_root("validate_models")
+	var models_dir: String = tmp_root.path_join("models")
+	var runtime_dir: String = tmp_root.path_join("runtime")
+	var kokoro_dir: String = models_dir.path_join(NeuralTTSInstaller.KOKORO_DIR_NAME)
+	var piper_dir: String = models_dir.path_join(NeuralTTSInstaller.RU_IRINA_DIR_NAME)
+
+	DirAccess.make_dir_recursive_absolute(kokoro_dir)
+	DirAccess.make_dir_recursive_absolute(piper_dir)
+	DirAccess.make_dir_recursive_absolute(runtime_dir.path_join("bin"))
+	_write_dummy_file(piper_dir.path_join("tokens.txt"), "a 0\n")
+
+	assert_false(
+		NeuralTTSInstaller.is_kokoro_model_valid(kokoro_dir),
+		"Empty Kokoro directory must not pass validation."
+	)
+	assert_false(
+		NeuralTTSInstaller.is_piper_model_valid(piper_dir),
+		"Piper directory missing .onnx file must not pass validation."
+	)
+	assert_false(
+		NeuralTTSInstaller.is_runtime_valid(runtime_dir),
+		"Empty runtime/bin directory must not pass validation."
+	)
+
+	var installer: NeuralTTSInstaller = NeuralTTSInstaller.new()
+	add_child_autofree(installer)
+	var queue: Array[Dictionary] = installer.build_install_queue(tmp_root)
+	assert_eq(queue.size(), 3, "Incomplete runtime, Kokoro, and Piper folders must all be queued.")
+
+	# Populate all required files and verify every component is now recognized as ready.
+	var exe_name: String = (
+		"sherpa-onnx-offline-tts.exe" if OS.get_name() == "Windows" else "sherpa-onnx-offline-tts"
+	)
+	_write_dummy_file(runtime_dir.path_join("bin").path_join(exe_name), "bin")
+	_write_dummy_file(kokoro_dir.path_join("tokens.txt"), "a 0\n")
+	_write_dummy_file(kokoro_dir.path_join("voices.bin"), "voices")
+	_write_dummy_file(kokoro_dir.path_join("model.int8.onnx"), "onnx")
+	_write_dummy_file(piper_dir.path_join("ru_RU-irina-medium.onnx"), "onnx")
+
+	assert_true(NeuralTTSInstaller.is_runtime_valid(runtime_dir))
+	assert_true(NeuralTTSInstaller.is_kokoro_model_valid(kokoro_dir))
+	assert_true(NeuralTTSInstaller.is_piper_model_valid(piper_dir))
+	assert_eq(installer.build_install_queue(tmp_root).size(), 0)
+
+	var finished_results: Array = []
+	installer.install_finished.connect(
+		func(ok: bool, msg: String) -> void: finished_results.append([ok, msg])
+	)
+	installer.set(&"_tts_root_override", tmp_root)
+	installer.start_install()
+	assert_eq(finished_results.size(), 1)
+	assert_true(finished_results[0][0])
+	assert_eq(finished_results[0][1], "Neural TTS Ready")
+
+	NeuralTTSInstaller._remove_dir_recursive(tmp_root)
+
+
+## Verifies byte-level progress ratio calculation and megabyte status formatting.
+func test_neural_installer_progress_ratio_and_mb_formatting() -> void:
+	var r0: float = NeuralTTSInstaller.compute_download_ratio(0, 3, 0, 10 * 1048576)
+	var r1: float = NeuralTTSInstaller.compute_download_ratio(0, 3, 5 * 1048576, 10 * 1048576)
+	var r2: float = NeuralTTSInstaller.compute_download_ratio(1, 3, 5 * 1048576, 10 * 1048576)
+	assert_almost_eq(r0, 0.0, 0.001)
+	assert_gt(r1, r0)
+	assert_gt(r2, r1)
+	assert_lt(r2, 1.0)
+
+	var installer: NeuralTTSInstaller = NeuralTTSInstaller.new()
+	add_child_autofree(installer)
+	var known_text: String = installer.format_download_progress_text(
+		"Downloading Kokoro...", 5 * 1048576, 20 * 1048576
+	)
+	assert_eq(known_text, "Downloading Kokoro... (5.0 / 20.0 MB)")
+	var unknown_text: String = installer.format_download_progress_text(
+		"Downloading Kokoro...", int(3.5 * 1048576.0), -1
+	)
+	assert_eq(unknown_text, "Downloading Kokoro... (3.5 MB)")
+	var zero_text: String = installer.format_download_progress_text("Downloading Kokoro...", 0, -1)
+	assert_eq(zero_text, "Downloading Kokoro...")
+
+
+## Verifies cancel_install() cleans partial cache/staging files and ignores stale callbacks.
+func test_neural_installer_cancel_cleans_cache_and_ignores_stale_extract() -> void:
+	var tmp_root: String = _make_temp_tts_root("cancel_cleanup")
+	var cache_dir: String = tmp_root.path_join("cache")
+	var partial_archive: String = cache_dir.path_join("kokoro.tar.bz2")
+	var staging_dir: String = cache_dir.path_join("staging_1_0")
+	DirAccess.make_dir_recursive_absolute(staging_dir)
+	_write_dummy_file(partial_archive, "partial")
+	_write_dummy_file(staging_dir.path_join("temp.txt"), "staged")
+
+	var installer: NeuralTTSInstaller = NeuralTTSInstaller.new()
+	add_child_autofree(installer)
+	installer.set(&"_tts_root_override", tmp_root)
+	installer.set(&"_is_running", true)
+	installer.set(&"_is_downloading", true)
+	installer.set(&"_active_generation", 1)
+	installer.set(&"_active_staging_dir", staging_dir)
+	installer.set(&"_current_index", 0)
+	var fake_queue: Array[Dictionary] = [
+		{
+			"kind": "kokoro",
+			"dest_archive": partial_archive,
+			"extract_dir": tmp_root.path_join("models"),
+			"expected_folder": NeuralTTSInstaller.KOKORO_DIR_NAME,
+			"item_name": "Kokoro voices (EN/ES)",
+		}
+	]
+	installer.set(&"_queue", fake_queue)
+
+	var finished_events: Array = []
+	installer.install_finished.connect(
+		func(ok: bool, msg: String) -> void: finished_events.append([ok, msg])
+	)
+
+	installer.cancel_install()
+	assert_false(installer.is_installing(), "Installer must stop running after cancel_install().")
+	assert_false(
+		FileAccess.file_exists(partial_archive), "Cancel must delete partial archive file."
+	)
+	assert_false(
+		DirAccess.dir_exists_absolute(staging_dir), "Cancel must delete active staging folder."
+	)
+	assert_eq(finished_events.size(), 1)
+	assert_false(finished_events[0][0])
+	assert_eq(finished_events[0][1], "Download canceled.")
+
+	# Simulate a deferred extraction callback arriving after cancellation.
+	var stale_staging: String = cache_dir.path_join("staging_stale")
+	DirAccess.make_dir_recursive_absolute(stale_staging)
+	installer.call(&"_on_extract_finished", 1, true, stale_staging, "")
+	assert_eq(
+		finished_events.size(),
+		1,
+		"Stale deferred extraction callback must be ignored after cancel."
+	)
+	assert_false(
+		DirAccess.dir_exists_absolute(stale_staging),
+		"Stale staging folder must be cleaned up when ignored."
+	)
+
+	NeuralTTSInstaller._remove_dir_recursive(tmp_root)
+
+
+## Verifies HTTP 404, HTTP 500, and timeout failures delete partial cache and report error details.
+func test_neural_installer_http_errors_cleanup_and_actionable_messages() -> void:
+	var tmp_root: String = _make_temp_tts_root("http_errors")
+	var cache_dir: String = tmp_root.path_join("cache")
+	DirAccess.make_dir_recursive_absolute(cache_dir)
+
+	var installer: NeuralTTSInstaller = NeuralTTSInstaller.new()
+	add_child_autofree(installer)
+	installer.set(&"_tts_root_override", tmp_root)
+
+	var cases: Array = [
+		[HTTPRequest.RESULT_SUCCESS, 404, "HTTP 404"],
+		[HTTPRequest.RESULT_SUCCESS, 500, "HTTP 500"],
+		[HTTPRequest.RESULT_TIMEOUT, 0, "Connection timed out"],
+	]
+	for case_entry: Array in cases:
+		var result_code: int = int(case_entry[0])
+		var http_code: int = int(case_entry[1])
+		var expected_substr: String = str(case_entry[2])
+		var partial_path: String = cache_dir.path_join(
+			"partial_%d_%d.tar.bz2" % [result_code, http_code]
+		)
+		_write_dummy_file(partial_path, "corrupt")
+
+		installer.set(&"_is_running", true)
+		installer.set(&"_is_downloading", true)
+		installer.set(&"_is_canceled", false)
+		installer.set(&"_current_index", 0)
+		var q: Array[Dictionary] = [
+			{
+				"kind": "kokoro",
+				"dest_archive": partial_path,
+				"extract_dir": tmp_root.path_join("models"),
+				"expected_folder": NeuralTTSInstaller.KOKORO_DIR_NAME,
+				"item_name": "Kokoro voices (EN/ES)",
+			}
+		]
+		installer.set(&"_queue", q)
+
+		var captured: Array = []
+		var cb: Callable = func(ok: bool, msg: String) -> void: captured.append([ok, msg])
+		installer.install_finished.connect(cb)
+		installer.call(
+			&"_on_request_completed", result_code, http_code, PackedStringArray(), PackedByteArray()
+		)
+		installer.install_finished.disconnect(cb)
+
+		assert_false(installer.is_installing())
+		assert_false(
+			FileAccess.file_exists(partial_path), "Partial archive must be removed on HTTP error."
+		)
+		assert_eq(captured.size(), 1)
+		assert_false(captured[0][0])
+		var msg: String = str(captured[0][1])
+		assert_true(msg.contains("Kokoro voices (EN/ES)"), "Error must identify failing component.")
+		assert_true(msg.contains(expected_substr), "Error must include reason: " + expected_substr)
+
+	NeuralTTSInstaller._remove_dir_recursive(tmp_root)
+
+
+## Verifies staged extraction validates required files before replacing broken model folders.
+func test_neural_installer_staged_validation_and_commit() -> void:
+	var tmp_root: String = _make_temp_tts_root("staged_commit")
+	var models_dir: String = tmp_root.path_join("models")
+	var broken_final: String = models_dir.path_join(NeuralTTSInstaller.KOKORO_DIR_NAME)
+	DirAccess.make_dir_recursive_absolute(broken_final)
+
+	var invalid_staging: String = tmp_root.path_join("cache/staging_invalid")
+	var invalid_model: String = invalid_staging.path_join(NeuralTTSInstaller.KOKORO_DIR_NAME)
+	DirAccess.make_dir_recursive_absolute(invalid_model)
+	_write_dummy_file(invalid_model.path_join("tokens.txt"), "a 0\n")
+	assert_false(
+		NeuralTTSInstaller._validate_staged_contents(
+			invalid_staging, "kokoro", NeuralTTSInstaller.KOKORO_DIR_NAME
+		)
+	)
+
+	var valid_staging: String = tmp_root.path_join("cache/staging_valid")
+	var valid_model: String = valid_staging.path_join(NeuralTTSInstaller.KOKORO_DIR_NAME)
+	DirAccess.make_dir_recursive_absolute(valid_model)
+	_write_dummy_file(valid_model.path_join("tokens.txt"), "a 0\n")
+	_write_dummy_file(valid_model.path_join("voices.bin"), "voices")
+	_write_dummy_file(valid_model.path_join("model.int8.onnx"), "onnx")
+	assert_true(
+		NeuralTTSInstaller._validate_staged_contents(
+			valid_staging, "kokoro", NeuralTTSInstaller.KOKORO_DIR_NAME
+		)
+	)
+
+	var committed: bool = NeuralTTSInstaller._commit_staged_directory(
+		valid_staging, models_dir, "kokoro", NeuralTTSInstaller.KOKORO_DIR_NAME
+	)
+	assert_true(committed, "Valid staged model must commit into models directory.")
+	assert_true(NeuralTTSInstaller.is_kokoro_model_valid(broken_final))
+	assert_false(DirAccess.dir_exists_absolute(valid_staging))
+
+	NeuralTTSInstaller._remove_dir_recursive(tmp_root)
+
+
+## Verifies TTSManager owns persistent installer state, forwards signals, and auto-reinitializes.
+func test_tts_manager_persistent_installer_forwarding_and_state() -> void:
+	_tts_manager.call(&"_ensure_neural_installer")
+	var installer: NeuralTTSInstaller = _tts_manager.get(&"_neural_installer") as NeuralTTSInstaller
+	assert_not_null(installer, "TTSManager must own a persistent NeuralTTSInstaller child.")
+
+	var progress_events: Array = []
+	var finish_events: Array = []
+	var backend_events: Array = []
+	Signal(_tts_manager, &"neural_install_progress").connect(
+		func(text: String, ratio: float) -> void: progress_events.append([text, ratio])
+	)
+	Signal(_tts_manager, &"neural_install_finished").connect(
+		func(ok: bool, msg: String) -> void: finish_events.append([ok, msg])
+	)
+	Signal(_tts_manager, &"backend_changed").connect(
+		func(name: String) -> void: backend_events.append(name)
+	)
+
+	installer.set(&"_is_running", true)
+	installer.progress_changed.emit("Downloading Kokoro... (10.0 / 20.0 MB)", 0.42)
+	assert_true(_tts_manager.call(&"is_neural_voice_installing"))
+	var state: Dictionary = _tts_manager.call(&"get_neural_install_state")
+	assert_true(bool(state.get("is_installing", false)))
+	assert_eq(str(state.get("status_text", "")), "Downloading Kokoro... (10.0 / 20.0 MB)")
+	assert_almost_eq(float(state.get("ratio", 0.0)), 0.42, 0.001)
+	assert_eq(progress_events.size(), 1)
+
+	var mock_neural: MockTTSBackend = MockTTSBackend.new()
+	mock_neural.backend_name = "sherpa_cli"
+	mock_neural.available = true
+	_tts_manager.set(&"_piper_probe_override", func() -> Variant: return mock_neural)
+	installer.set(&"_is_running", false)
+	installer.install_finished.emit(true, "Neural TTS Ready")
+
+	assert_false(_tts_manager.call(&"is_neural_voice_installing"))
+	assert_eq(finish_events.size(), 1)
+	assert_true(finish_events[0][0])
+	assert_eq(_tts_manager.call(&"get_active_backend_name"), "sherpa_cli")
+	assert_gte(backend_events.size(), 1, "Successful install must reinitialize TTSManager backend.")
+
+
+## Creates a unique temporary directory under user://tts_test_tmp for isolated installer tests.
+func _make_temp_tts_root(suffix: String) -> String:
+	var root: String = ProjectSettings.globalize_path(
+		"user://tts_test_tmp_%s_%d" % [suffix, Time.get_ticks_usec()]
+	)
+	NeuralTTSInstaller._remove_dir_recursive(root)
+	DirAccess.make_dir_recursive_absolute(root)
+	return root
+
+
+## Writes a small placeholder file at [param file_path] for validation tests.
+func _write_dummy_file(file_path: String, content: String) -> void:
+	DirAccess.make_dir_recursive_absolute(file_path.get_base_dir())
+	var file: FileAccess = FileAccess.open(file_path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(content)
+		file.close()

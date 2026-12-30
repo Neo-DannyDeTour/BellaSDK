@@ -8,6 +8,12 @@ signal speech_dispatched(text: String, backend_name: String)
 ## Emitted when the active TTS backend changes or finishes initialization.
 signal backend_changed(backend_name: String)
 
+## Emitted as the persistent neural voice installer reports download or extraction progress.
+signal neural_install_progress(status_text: String, ratio: float)
+
+## Emitted when the persistent neural voice installer completes, fails, or is canceled.
+signal neural_install_finished(success: bool, message: String)
+
 ## Settings section name for accessibility preferences.
 const SETTINGS_SECTION: String = "Accessibility"
 
@@ -91,6 +97,15 @@ var _ttsandy_triggered: bool = false
 
 ## Optional override callable returning a [TTSBackendBase] for deterministic testing.
 var _piper_probe_override: Callable = Callable()
+
+## Persistent in-game neural TTS archive downloader owned by this autoload.
+var _neural_installer: NeuralTTSInstaller = null
+
+## Last status message reported by [member _neural_installer].
+var _neural_install_status: String = ""
+
+## Last progress ratio (0.0 to 1.0) reported by [member _neural_installer].
+var _neural_install_ratio: float = 0.0
 
 
 ## Backwards-compatible alias for [TTSBackendBase].
@@ -346,6 +361,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_disconnect_events()
 	stop()
+	if is_instance_valid(_neural_installer) and _neural_installer.is_installing():
+		_neural_installer.cancel_install()
 	if _backend != null:
 		_backend.cleanup()
 		_backend = null
@@ -466,9 +483,71 @@ func get_backend_status_summary() -> String:
 	var active_name: String = _backend.get_backend_name()
 	if active_name == "sherpa_cli" or active_name == "piper_plugin":
 		return tr("Neural TTS Ready")
+	if _backend_mode == BACKEND_MODE_NEURAL:
+		return tr("System Voice (Fallback - Download Neural Voices)")
 	if _backend_mode == BACKEND_MODE_AUTO:
 		return tr("System Voice (Fallback)")
 	return tr("System Voice")
+
+
+## Starts downloading missing neural TTS runtime and voice packs in the background.
+func start_neural_voice_install() -> void:
+	_ensure_neural_installer()
+	if _neural_installer.is_installing():
+		return
+	_neural_installer.start_install()
+
+
+## Cancels an active background neural TTS installation and cleans up temporary files.
+func cancel_neural_voice_install() -> void:
+	if is_instance_valid(_neural_installer):
+		_neural_installer.cancel_install()
+
+
+## Returns true while the persistent neural TTS installer is downloading or extracting.
+func is_neural_voice_installing() -> bool:
+	return is_instance_valid(_neural_installer) and _neural_installer.is_installing()
+
+
+## Returns the current neural TTS installer state for UI panels opening mid-download.
+func get_neural_install_state() -> Dictionary:
+	return {
+		"is_installing": is_neural_voice_installing(),
+		"status_text": _neural_install_status,
+		"ratio": _neural_install_ratio,
+	}
+
+
+## Lazily creates and attaches the persistent [NeuralTTSInstaller] child node.
+func _ensure_neural_installer() -> void:
+	if is_instance_valid(_neural_installer):
+		if not _neural_installer.progress_changed.is_connected(_on_neural_install_progress):
+			_neural_installer.progress_changed.connect(_on_neural_install_progress)
+		if not _neural_installer.install_finished.is_connected(_on_neural_install_finished):
+			_neural_installer.install_finished.connect(_on_neural_install_finished)
+		return
+	_neural_installer = NeuralTTSInstaller.new()
+	_neural_installer.name = "NeuralTTSInstaller"
+	_neural_installer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_neural_installer.progress_changed.connect(_on_neural_install_progress)
+	_neural_installer.install_finished.connect(_on_neural_install_finished)
+	add_child(_neural_installer)
+
+
+## Updates cached progress state and forwards installer progress to connected UI panels.
+func _on_neural_install_progress(status_text: String, ratio: float) -> void:
+	_neural_install_status = status_text
+	_neural_install_ratio = clampf(ratio, 0.0, 1.0)
+	neural_install_progress.emit(_neural_install_status, _neural_install_ratio)
+
+
+## Finalizes background installation, reinitializes the backend on success, and notifies UI.
+func _on_neural_install_finished(success: bool, message: String) -> void:
+	_neural_install_status = message
+	_neural_install_ratio = 1.0 if success else 0.0
+	if success:
+		reinitialize_backend()
+	neural_install_finished.emit(success, message)
 
 
 ## Replaces the active backend adapter (useful for plugins and unit tests).

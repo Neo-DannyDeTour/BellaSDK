@@ -1315,7 +1315,7 @@ autowrap_mode = 3
 [node name="Spacer_TTSActions" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221517]
 layout_mode = 2
 
-[node name="TTSActionsBox" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221518]
+[node name="TTSActionsBox" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221518]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
@@ -1325,17 +1325,26 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+tooltip_text = "Test Voice"
 text = "Test Voice"
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
 
 [node name="TTSInstallButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection/TTSActionsBox" unique_id=2146221520]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+tooltip_text = "Download Neural Voices"
 text = "Download Neural Voices"
-text_overrun_behavior = 3
-clip_text = true
+autowrap_mode = 3
+
+[node name="TTSCancelButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection/TTSActionsBox" unique_id=2146221524]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Cancel Download"
+text = "Cancel Download"
+autowrap_mode = 3
 
 [node name="TTSStatusHeaderLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221521]
 layout_mode = 2
@@ -1348,13 +1357,27 @@ autowrap_mode = 3
 [node name="Spacer_TTSStatus" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221522]
 layout_mode = 2
 
-[node name="TTSStatusLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221523]
-unique_name_in_owner = true
+[node name="TTSStatusBox" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2146221525]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
+theme_override_constants/separation = 6
+
+[node name="TTSStatusLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection/TTSStatusBox" unique_id=2146221523]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 text = "System Voice"
 autowrap_mode = 3
+
+[node name="TTSInstallProgressBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection/TTSStatusBox" unique_id=2146221526]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+show_percentage = true
 
 [node name="MonoAudioLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/Audio & Subs/SubsAudioSection" unique_id=2142900488]
 layout_mode = 2
