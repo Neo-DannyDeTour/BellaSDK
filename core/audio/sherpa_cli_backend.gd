@@ -48,6 +48,15 @@ var _state_mutex: Mutex = Mutex.new()
 ## Optional override callable for unit tests replacing [method OS.execute].
 var _execute_override: Callable = Callable()
 
+## True after a runtime CLI synthesis attempt fails until discovery or playback succeeds.
+var _has_synthesis_failed: bool = false
+
+## Guards against repeating identical CLI failure error logs.
+var _error_logged: bool = false
+
+## Most recent CLI stderr/stdout output captured from a failed synthesis attempt.
+var _last_error_output: String = ""
+
 
 ## Initializes the neural CLI backend, discovering runtime binary and voice models.
 func _init(
@@ -77,8 +86,16 @@ func get_binary_path() -> String:
 	return _binary_path
 
 
+## Returns true if the most recent CLI synthesis attempt failed.
+func has_synthesis_failed() -> bool:
+	return _has_synthesis_failed
+
+
 ## Re-scans filesystem search paths for the CLI binary and neural voice models.
 func refresh_discovery(model_search_dirs: PackedStringArray = PackedStringArray()) -> void:
+	_has_synthesis_failed = false
+	_error_logged = false
+	_last_error_output = ""
 	if _binary_path.is_empty() or not FileAccess.file_exists(_binary_path):
 		_binary_path = _discover_binary()
 	_voices = _discover_voices(model_search_dirs)
@@ -114,15 +131,32 @@ func speak(text: String, interrupt: bool = true) -> bool:
 	var args: PackedStringArray = build_cli_args(voice_snapshot, clean_text, rate_snapshot, out_wav)
 
 	if _execute_override.is_valid():
-		var override_code: Variant = _execute_override.call(bin_snapshot, args, out_wav)
-		var exit_ok: bool = override_code is int and (override_code as int) == 0
-		if exit_ok and FileAccess.file_exists(out_wav):
+		var override_result: Variant = _execute_override.call(bin_snapshot, args, out_wav)
+		var exit_code: int = -1
+		var error_output: String = ""
+		if override_result is int:
+			exit_code = override_result as int
+		elif override_result is Dictionary:
+			var res_dict: Dictionary = override_result as Dictionary
+			exit_code = int(res_dict.get("exit_code", -1))
+			error_output = str(res_dict.get("output", "")).strip_edges()
+		if exit_code == 0 and FileAccess.file_exists(out_wav):
 			var wav_stream: AudioStreamWAV = parse_wav_file(out_wav)
 			if wav_stream != null:
 				_play_generated_stream(job_gen, wav_stream, out_wav)
-		return exit_ok
+				return true
+			exit_code = -1
+			error_output = "Generated WAV file was invalid."
+		elif exit_code == 0:
+			exit_code = -1
+			error_output = "Generated WAV file was missing."
+		_remove_temp_wav(out_wav)
+		_handle_synthesis_failure(job_gen, clean_text, exit_code, error_output)
+		return false
 
-	WorkerThreadPool.add_task(_run_synthesis_task.bind(job_gen, bin_snapshot, args, out_wav))
+	WorkerThreadPool.add_task(
+		_run_synthesis_task.bind(job_gen, clean_text, bin_snapshot, args, out_wav)
+	)
 	return true
 
 
@@ -194,11 +228,21 @@ static func build_cli_args(
 
 	if kind == "kokoro":
 		var voices_bin: String = str(voice.get("voices_path", ""))
+		var dict_dir: String = str(voice.get("dict_dir", ""))
+		var lexicon: String = str(voice.get("lexicon", ""))
+		var raw_lang: String = str(voice.get("lang", voice.get("locale", ""))).strip_edges()
+		var lang: String = raw_lang.get_slice("_", 0).get_slice("-", 0).to_lower()
 		args.append("--kokoro-model=" + model_path)
 		args.append("--kokoro-voices=" + voices_bin)
 		args.append("--kokoro-tokens=" + tokens_path)
 		if not data_dir.is_empty():
 			args.append("--kokoro-data-dir=" + data_dir)
+		if not dict_dir.is_empty():
+			args.append("--kokoro-dict-dir=" + dict_dir)
+		if not lexicon.is_empty():
+			args.append("--kokoro-lexicon=" + lexicon)
+		if not lang.is_empty():
+			args.append("--kokoro-lang=" + lang)
 		args.append("--kokoro-length-scale=" + String.num(length_scale, 3))
 	else:
 		args.append("--vits-model=" + model_path)
@@ -268,23 +312,61 @@ static func parse_wav_bytes(bytes: PackedByteArray) -> AudioStreamWAV:
 
 ## Worker thread task executing sherpa-onnx-offline-tts and marshaling WAV playback to main thread.
 func _run_synthesis_task(
-	job_gen: int, bin_path: String, args: PackedStringArray, out_wav: String
+	job_gen: int, text: String, bin_path: String, args: PackedStringArray, out_wav: String
 ) -> void:
 	if not _is_generation_current(job_gen):
 		return
 
 	var output: Array = []
 	var exit_code: int = OS.execute(bin_path, args, output, true)
-	if exit_code != 0 or not _is_generation_current(job_gen):
+	if not _is_generation_current(job_gen):
 		_remove_temp_wav(out_wav)
+		return
+	if exit_code != 0:
+		_remove_temp_wav(out_wav)
+		var error_output: String = _format_cli_output(output)
+		_handle_synthesis_failure.call_deferred(job_gen, text, exit_code, error_output)
 		return
 
 	var stream: AudioStreamWAV = parse_wav_file(out_wav)
-	if stream == null or not _is_generation_current(job_gen):
+	if not _is_generation_current(job_gen):
 		_remove_temp_wav(out_wav)
+		return
+	if stream == null:
+		_remove_temp_wav(out_wav)
+		_handle_synthesis_failure.call_deferred(
+			job_gen, text, -1, "Generated WAV file was missing or invalid."
+		)
 		return
 
 	_play_generated_stream.call_deferred(job_gen, stream, out_wav)
+
+
+## Formats captured CLI stdout/stderr output entries into a single trimmed string.
+static func _format_cli_output(output: Array) -> String:
+	var lines: PackedStringArray = PackedStringArray()
+	for entry: Variant in output:
+		var line: String = str(entry).strip_edges()
+		if not line.is_empty():
+			lines.append(line)
+	return "\n".join(lines).strip_edges()
+
+
+## Logs CLI synthesis failures once on the main thread and notifies listeners.
+func _handle_synthesis_failure(
+	job_gen: int, text: String, exit_code: int, error_output: String
+) -> void:
+	if not _is_generation_current(job_gen):
+		return
+	_has_synthesis_failed = true
+	_last_error_output = error_output
+	if not _error_logged:
+		_error_logged = true
+		var detail: String = (
+			error_output if not error_output.is_empty() else "No CLI output captured."
+		)
+		push_error("SherpaCLIBackend: Synthesis failed (exit_code=%d): %s" % [exit_code, detail])
+	synthesis_failed.emit(text, exit_code, error_output)
 
 
 ## Plays the synthesized [AudioStreamWAV] on the main thread if [param job_gen] is still current.
@@ -292,6 +374,9 @@ func _play_generated_stream(job_gen: int, stream: AudioStreamWAV, tmp_wav: Strin
 	_remove_temp_wav(tmp_wav)
 	if not _is_generation_current(job_gen):
 		return
+	_has_synthesis_failed = false
+	_error_logged = false
+	_last_error_output = ""
 	_ensure_audio_player()
 	if not is_instance_valid(_audio_player):
 		return
@@ -424,6 +509,9 @@ func _inspect_model_folder(
 		var kokoro_onnx: String = _find_onnx_in_folder(folder_path)
 		if kokoro_onnx.is_empty():
 			return
+		var dict_dir: String = folder_path.path_join("dict")
+		var resolved_dict_dir: String = dict_dir if DirAccess.dir_exists_absolute(dict_dir) else ""
+		var resolved_lexicon: String = _find_lexicons_in_folder(folder_path)
 		for preset: Dictionary in KOKORO_FEMALE_SPEAKERS:
 			var voice_id: String = str(preset.get("id", ""))
 			if seen_ids.has(voice_id):
@@ -441,6 +529,8 @@ func _inspect_model_folder(
 						"voices_path": voices_bin,
 						"tokens_path": tokens_path,
 						"data_dir": resolved_data_dir,
+						"dict_dir": resolved_dict_dir,
+						"lexicon": resolved_lexicon,
 						"sid": int(preset.get("sid", 0)),
 					}
 				)
@@ -495,6 +585,23 @@ func _find_onnx_in_folder(folder_path: String) -> String:
 		fname = dir.get_next()
 	dir.list_dir_end()
 	return found_onnx
+
+
+## Returns a comma-separated list of optional Kokoro lexicon*.txt files in [param folder_path].
+func _find_lexicons_in_folder(folder_path: String) -> String:
+	var dir: DirAccess = DirAccess.open(folder_path)
+	if dir == null:
+		return ""
+	var lexicon_files: Array[String] = []
+	dir.list_dir_begin()
+	var fname: String = dir.get_next()
+	while not fname.is_empty():
+		if not dir.current_is_dir() and fname.begins_with("lexicon") and fname.ends_with(".txt"):
+			lexicon_files.append(folder_path.path_join(fname))
+		fname = dir.get_next()
+	dir.list_dir_end()
+	lexicon_files.sort()
+	return ",".join(lexicon_files)
 
 
 ## Extracts a 2-letter base locale code from a Piper model folder name.

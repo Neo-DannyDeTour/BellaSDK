@@ -92,6 +92,12 @@ var _ttsandy_triggered: bool = false
 ## Optional override callable returning a [TTSBackendBase] for deterministic testing.
 var _piper_probe_override: Callable = Callable()
 
+## Optional override callable returning a fallback [TTSBackendBase] for deterministic testing.
+var _native_fallback_override: Callable = Callable()
+
+## Tracks whether the active neural backend failed during runtime synthesis.
+var _neural_synthesis_failed: bool = false
+
 
 ## Backwards-compatible alias for [TTSBackendBase].
 class TTSBackendAdapter:
@@ -347,6 +353,8 @@ func _exit_tree() -> void:
 	_disconnect_events()
 	stop()
 	if _backend != null:
+		if _backend.synthesis_failed.is_connected(_on_backend_synthesis_failed):
+			_backend.synthesis_failed.disconnect(_on_backend_synthesis_failed)
 		_backend.cleanup()
 		_backend = null
 
@@ -465,6 +473,8 @@ func get_backend_status_summary() -> String:
 		return tr("No TTS Voice Available")
 	var active_name: String = _backend.get_backend_name()
 	if active_name == "sherpa_cli" or active_name == "piper_plugin":
+		if _neural_synthesis_failed or _backend.has_synthesis_failed():
+			return tr("No TTS Voice Available")
 		return tr("Neural TTS Ready")
 	if _backend_mode == BACKEND_MODE_AUTO:
 		return tr("System Voice (Fallback)")
@@ -474,17 +484,26 @@ func get_backend_status_summary() -> String:
 ## Replaces the active backend adapter (useful for plugins and unit tests).
 func set_backend(adapter: TTSBackendBase) -> void:
 	if _backend != null and _backend != adapter:
+		if _backend.synthesis_failed.is_connected(_on_backend_synthesis_failed):
+			_backend.synthesis_failed.disconnect(_on_backend_synthesis_failed)
 		_backend.stop()
 		_backend.cleanup()
 	_backend = adapter
 	_backend_initialized = true
 	_no_backend_warning_emitted = false
+	_neural_synthesis_failed = _backend != null and _backend.has_synthesis_failed()
+	if (
+		_backend != null
+		and not _backend.synthesis_failed.is_connected(_on_backend_synthesis_failed)
+	):
+		_backend.synthesis_failed.connect(_on_backend_synthesis_failed)
 	_apply_config_to_backend()
 	backend_changed.emit(get_active_backend_name())
 
 
 ## Re-runs backend probing using the current [member _backend_mode] preference.
 func reinitialize_backend() -> void:
+	_neural_synthesis_failed = false
 	_backend_initialized = false
 	_initialize_backend()
 
@@ -538,6 +557,7 @@ func _dispatch_speech(text: String, bypass_cooldown: bool) -> void:
 		_warn_if_backend_unavailable()
 		return
 
+	var backend_before_speak: TTSBackendBase = _backend
 	_backend.stop()
 	var dispatched: bool = _backend.speak(clean_text, true)
 	if dispatched:
@@ -545,7 +565,7 @@ func _dispatch_speech(text: String, bypass_cooldown: bool) -> void:
 		_last_spoken_time_ms = now_ms
 		_no_backend_warning_emitted = false
 		speech_dispatched.emit(clean_text, _backend.get_backend_name())
-	else:
+	elif _backend == backend_before_speak or _backend == null or not _backend.is_available():
 		_warn_if_backend_unavailable()
 
 
@@ -680,6 +700,31 @@ func _warn_if_backend_unavailable() -> void:
 	push_warning(
 		"TTSManager: Text-to-Speech is enabled, but no neural or OS voice backend is available."
 	)
+
+
+## Creates the native OS fallback backend adapter, honoring test overrides when configured.
+func _create_native_fallback_backend() -> TTSBackendBase:
+	if _native_fallback_override.is_valid():
+		var override_result: Variant = _native_fallback_override.call()
+		if override_result is TTSBackendBase:
+			return override_result as TTSBackendBase
+	return NativeDisplayServerBackend.new()
+
+
+## Handles runtime neural synthesis failures by falling back to system speech in auto mode.
+func _on_backend_synthesis_failed(text: String, _exit_code: int, _error_output: String) -> void:
+	_neural_synthesis_failed = true
+	if _backend_mode == BACKEND_MODE_AUTO:
+		var fallback: TTSBackendBase = _create_native_fallback_backend()
+		set_backend(fallback)
+		if _tts_enabled and not text.is_empty() and _backend != null and _backend.is_available():
+			if _backend.speak(text, true):
+				_last_spoken_text = text
+				_last_spoken_time_ms = Time.get_ticks_msec()
+				_no_backend_warning_emitted = false
+				speech_dispatched.emit(text, _backend.get_backend_name())
+	else:
+		backend_changed.emit(get_active_backend_name())
 
 
 ## Checks whether the ttsandy hold action is currently pressed via GestureInputManager or Input.

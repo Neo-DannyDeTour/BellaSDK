@@ -666,15 +666,40 @@ func _on_tts_install_pressed() -> void:
 		add_child(_tts_installer)
 	if _tts_installer.is_installing():
 		return
+	_move_focus_off_install_button()
 	if is_instance_valid(tts_install_button):
 		tts_install_button.disabled = true
 	_tts_installer.start_install()
+
+
+## Moves keyboard and gamepad focus to an enabled sibling before disabling the install button.
+func _move_focus_off_install_button() -> void:
+	if not is_instance_valid(tts_install_button) or not tts_install_button.has_focus():
+		return
+	var fallback_targets: Array[Control] = [
+		tts_test_button,
+		tts_voice_option,
+		tts_backend_option,
+		tts_toggle,
+	]
+	for target: Control in fallback_targets:
+		if (
+			is_instance_valid(target)
+			and target.is_visible_in_tree()
+			and target.focus_mode != Control.FOCUS_NONE
+			and not (target is BaseButton and (target as BaseButton).disabled)
+		):
+			target.grab_focus()
+			return
+	tts_install_button.release_focus()
 
 
 ## Updates [member tts_status_label] as neural TTS archives download and extract.
 func _on_tts_install_progress(status_text: String, _ratio: float) -> void:
 	if is_instance_valid(tts_status_label):
 		tts_status_label.text = status_text
+	if is_instance_valid(TTSManager) and not status_text.is_empty():
+		TTSManager.speak(status_text, self)
 
 
 ## Finalizes neural TTS installation and triggers backend re-discovery.
@@ -686,6 +711,8 @@ func _on_tts_install_finished(success: bool, message: String) -> void:
 	if success and is_instance_valid(TTSManager):
 		TTSManager.reinitialize_backend()
 		_refresh_tts_voices_and_status()
+	if is_instance_valid(TTSManager) and not message.is_empty():
+		TTSManager.speak(message, self)
 
 
 ## Refreshes voice list and backend status whenever [TTSManager] switches backends.
