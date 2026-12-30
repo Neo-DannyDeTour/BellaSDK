@@ -170,6 +170,8 @@ python3 tools/scripts/run_gut_tests.py --bootstrap-only
 Match the `validate-assets-and-leaks` job in `.github/workflows/code-quality.yml`:
 
 ```bash
+godot --headless -s res://addons/ci_tools/validate_all_scripts.gd
+godot --headless -s res://addons/ci_tools/validate_tool_scripts.gd
 godot --headless -s res://addons/ci_tools/validate_assets.gd
 godot --headless -s res://addons/ci_tools/validate_leaks.gd
 ```

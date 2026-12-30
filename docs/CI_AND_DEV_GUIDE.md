@@ -198,6 +198,8 @@ Reversible via `python3 tools/scripts/setup_assets.py --mode reset`.
 ## 8. Asset Integrity & Orphan Node Leak Validation (`code-quality.yml`)
 
 ```bash
+godot --headless -s res://addons/ci_tools/validate_all_scripts.gd
+godot --headless -s res://addons/ci_tools/validate_tool_scripts.gd
 godot --headless -s res://addons/ci_tools/validate_assets.gd
 godot --headless -s res://addons/ci_tools/validate_leaks.gd
 
