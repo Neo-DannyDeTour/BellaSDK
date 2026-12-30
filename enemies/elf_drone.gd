@@ -119,8 +119,8 @@ var _is_within_active_range: bool = false
 ## True when a [DroneSwarmController] manages this drone's wake state.
 var _is_swarm_managed: bool = false
 
-## Coarse proximity timer for standalone drones not owned by a swarm.
-var _wake_timer: Timer = null
+## Distance-only visibility gate for standalone drones not owned by a swarm.
+var _vis_gate: VisibilityGateComponent = null
 
 
 ## Initializes node references, visual elements, and starting task.
@@ -157,7 +157,11 @@ func _ready() -> void:
 	elif task_state == TaskState.FLY_TO_WAYPOINT and target_waypoint != null:
 		navigate_to_waypoint(target_waypoint)
 	if not _is_swarm_managed:
-		_setup_wake_timer()
+		_vis_gate = VisibilityGateComponent.attach_distance_only(
+			self, MAX_ACTIVE_DIST_SQ, WAKE_CHECK_INTERVAL
+		)
+		Utilities.safe_connect(_vis_gate.active_state_changed, _on_visibility_active_changed)
+		_is_within_active_range = _vis_gate.is_active
 	_update_physics_state()
 
 
@@ -487,8 +491,8 @@ func _update_beam_transform() -> void:
 ## Sets wake state from a parent [DroneSwarmController], disabling solo polling.
 func set_swarm_awake(awake: bool) -> void:
 	_is_swarm_managed = true
-	if is_instance_valid(_wake_timer):
-		_wake_timer.stop()
+	if is_instance_valid(_vis_gate):
+		_vis_gate.set_polling_enabled(false)
 	_is_within_active_range = awake
 	_update_physics_state()
 
@@ -509,30 +513,11 @@ func _update_physics_state() -> void:
 	set_physics_process(active)
 
 
-## Creates coarse proximity timer for standalone drones not owned by a swarm.
-func _setup_wake_timer() -> void:
-	_wake_timer = Timer.new()
-	_wake_timer.wait_time = WAKE_CHECK_INTERVAL
-	_wake_timer.one_shot = false
-	_wake_timer.autostart = true
-	add_child(_wake_timer)
-	Utilities.safe_connect(_wake_timer.timeout, _on_wake_timer_timeout)
-	_on_wake_timer_timeout()
-
-
-## Evaluates camera distance to wake or sleep standalone drone physics.
-func _on_wake_timer_timeout() -> void:
-	if _is_swarm_managed or not is_inside_tree():
+## Updates active range state from [VisibilityGateComponent] for standalone drones.
+func _on_visibility_active_changed(active: bool) -> void:
+	if _is_swarm_managed:
 		return
-	var vp: Viewport = get_viewport()
-	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
-	if not is_instance_valid(cam):
-		_is_within_active_range = false
-		_update_physics_state()
-		return
-	_is_within_active_range = (
-		global_position.distance_squared_to(cam.global_position) <= MAX_ACTIVE_DIST_SQ
-	)
+	_is_within_active_range = active
 	_update_physics_state()
 
 

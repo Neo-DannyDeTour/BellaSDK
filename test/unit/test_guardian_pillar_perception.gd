@@ -359,3 +359,51 @@ func test_pillar_free_cleans_up_pooled_projectiles_without_orphans() -> void:
 			is_instance_valid(blast),
 			"All GuardianPillar-owned pooled EnergyBlast nodes must be freed on _exit_tree()."
 		)
+
+
+## Verifies GuardianPillar delegates distance wake checks and reacts to vision_radius changes.
+func test_guardian_pillar_distance_only_wake_and_dynamic_vision_radius() -> void:
+	# Without an active Camera3D, pillar must sleep immediately on _ready().
+	var pillar: GuardianPillar = GUARDIAN_PILLAR_SCENE.instantiate() as GuardianPillar
+	pillar.vision_radius = 25.0
+	add_child_autofree(pillar)
+	pillar.global_position = Vector3.ZERO
+
+	var gate: VisibilityGateComponent = pillar.get(&"_vis_gate") as VisibilityGateComponent
+	assert_not_null(gate, "GuardianPillar must attach a VisibilityGateComponent.")
+	assert_false(gate.require_on_screen, "GuardianPillar must use distance-only mode.")
+	assert_null(gate.get_notifier(), "Distance-only GuardianPillar must not spawn a notifier.")
+	var timer: Timer = gate.get_distance_timer()
+	assert_not_null(timer, "GuardianPillar gate must create an internal distance Timer.")
+	assert_almost_eq(timer.wait_time, GuardianPillar.WAKE_CHECK_INTERVAL, 0.001)
+	assert_false(
+		pillar.is_physics_processing(),
+		"GuardianPillar must sleep when no Camera3D is active.",
+	)
+
+	# Place active Camera3D at 35m: within 25 + 20 = 45m wake radius -> wakes on tick.
+	var cam: Camera3D = Camera3D.new()
+	add_child_autofree(cam)
+	cam.current = true
+	cam.global_position = Vector3(0.0, 0.0, 35.0)
+	timer.timeout.emit()
+	assert_true(
+		pillar.is_physics_processing(),
+		"GuardianPillar must wake when camera is within vision_radius + WAKE_DIST_MARGIN.",
+	)
+
+	# Shrink vision_radius to 10m (wake radius 30m < 35m) -> sleeps on next tick.
+	pillar.vision_radius = 10.0
+	timer.timeout.emit()
+	assert_false(
+		pillar.is_physics_processing(),
+		"GuardianPillar must sleep on next tick after vision_radius shrinks below camera range.",
+	)
+
+	# Expand vision_radius to 20m (wake radius 40m >= 35m) -> wakes on next tick.
+	pillar.vision_radius = 20.0
+	timer.timeout.emit()
+	assert_true(
+		pillar.is_physics_processing(),
+		"GuardianPillar must wake on next tick after vision_radius expands past camera range.",
+	)

@@ -171,6 +171,71 @@ func test_elf_drone_explore_healing_beam_and_wake_gating() -> void:
 	assert_null(drone.current_healing_target)
 
 
+## Verifies standalone ElfDrone polls camera distance and stops polling when swarm-managed.
+func test_elf_drone_standalone_distance_wake_and_swarm_suppression() -> void:
+	# Standalone drone with no Camera3D must sleep immediately on _ready().
+	var solo_no_cam: ElfDrone = ELF_DRONE_SCENE.instantiate() as ElfDrone
+	solo_no_cam.task_state = ElfDrone.TaskState.EXPLORE
+	add_child_autofree(solo_no_cam)
+
+	var gate_no_cam: VisibilityGateComponent = (
+		solo_no_cam.get(&"_vis_gate") as VisibilityGateComponent
+	)
+	assert_not_null(gate_no_cam, "Standalone ElfDrone must attach a VisibilityGateComponent.")
+	assert_false(gate_no_cam.require_on_screen, "ElfDrone must use distance-only mode.")
+	assert_null(gate_no_cam.get_notifier(), "Distance-only ElfDrone must not spawn a notifier.")
+	var timer_no_cam: Timer = gate_no_cam.get_distance_timer()
+	assert_not_null(timer_no_cam)
+	assert_almost_eq(timer_no_cam.wait_time, ElfDrone.WAKE_CHECK_INTERVAL, 0.001)
+	assert_false(
+		solo_no_cam.is_physics_processing(),
+		"Standalone ElfDrone must sleep when no Camera3D is active.",
+	)
+
+	# Add active Camera3D within 65m -> wakes on tick; moves beyond 65m -> sleeps.
+	var cam: Camera3D = Camera3D.new()
+	add_child_autofree(cam)
+	cam.current = true
+	cam.global_position = Vector3(0.0, 0.0, 10.0)
+	timer_no_cam.timeout.emit()
+	assert_true(
+		solo_no_cam.is_physics_processing(),
+		"Standalone ElfDrone within 65m must wake on timer tick.",
+	)
+
+	cam.global_position = Vector3(0.0, 0.0, 100.0)
+	timer_no_cam.timeout.emit()
+	assert_false(
+		solo_no_cam.is_physics_processing(),
+		"Standalone ElfDrone beyond 65m must sleep on timer tick.",
+	)
+
+	# Adoption via set_swarm_awake() stops solo polling permanently even across tree re-entry.
+	cam.global_position = Vector3(0.0, 0.0, 5.0)
+	solo_no_cam.set_swarm_awake(false)
+	assert_true(
+		timer_no_cam.is_stopped(),
+		"set_swarm_awake() must stop the standalone distance polling timer.",
+	)
+	assert_false(solo_no_cam.is_physics_processing())
+
+	# Even if gate evaluates while camera is near, swarm-managed drone ignores solo updates.
+	gate_no_cam.evaluate_active_state()
+	assert_false(
+		solo_no_cam.is_physics_processing(),
+		"Swarm-managed ElfDrone must not wake from standalone visibility gate events.",
+	)
+
+	# Re-entering tree must not restart polling timer.
+	var parent_node: Node = solo_no_cam.get_parent()
+	parent_node.remove_child(solo_no_cam)
+	parent_node.add_child(solo_no_cam)
+	assert_true(
+		timer_no_cam.is_stopped(),
+		"Swarm-managed ElfDrone must keep solo timer stopped after _enter_tree().",
+	)
+
+
 ## Verifies HexShieldSphere coverage toggles active tiles and closest-tile hit detection works.
 func test_hex_shield_sphere_coverage_and_damage_guards() -> void:
 	var shield: HexShieldSphere = HEX_SHIELD_SPHERE_SCENE.instantiate() as HexShieldSphere

@@ -65,8 +65,8 @@ var _vision_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D
 ## Pre-allocated ray query parameters for line-of-sight checks.
 var _los_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 
-## Coarse timer checking player/camera proximity before enabling 60Hz scanning.
-var _wake_timer: Timer = null
+## Distance-only visibility gate controlling 60Hz scanning by camera proximity.
+var _vis_gate: VisibilityGateComponent = null
 
 ## Tracks whether the player camera is within active scanning range.
 var _is_player_nearby: bool = false
@@ -103,8 +103,15 @@ func _ready() -> void:
 	_los_query.exclude = [get_rid()]
 	_smoke_manager = SmokeManager if is_instance_valid(SmokeManager) else null
 	Utilities.safe_connect(state_timer.timeout, _on_state_timer_timeout)
-	set_physics_process(false)
-	_setup_wake_timer()
+	_vis_gate = VisibilityGateComponent.attach_distance_only(
+		self,
+		0.0,
+		WAKE_CHECK_INTERVAL,
+		func() -> float: return (vision_radius + WAKE_DIST_MARGIN) ** 2.0
+	)
+	Utilities.safe_connect(_vis_gate.active_state_changed, _on_visibility_active_changed)
+	_is_player_nearby = _vis_gate.is_active
+	_sync_physics_processing()
 	_init_projectile_pool.call_deferred()
 
 
@@ -335,31 +342,9 @@ func _free_projectile_pool(immediate_if_detached: bool = false) -> void:
 	_projectile_pool_initialized = false
 
 
-## Creates coarse proximity timer gating 60Hz [method _physics_process] scanning.
-func _setup_wake_timer() -> void:
-	_wake_timer = Timer.new()
-	_wake_timer.wait_time = WAKE_CHECK_INTERVAL
-	_wake_timer.one_shot = false
-	_wake_timer.autostart = true
-	add_child(_wake_timer)
-	Utilities.safe_connect(_wake_timer.timeout, _on_wake_timer_timeout)
-	_on_wake_timer_timeout()
-
-
-## Evaluates camera distance to wake or sleep turret scanning.
-func _on_wake_timer_timeout() -> void:
-	if not is_inside_tree():
-		return
-	var vp: Viewport = get_viewport()
-	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
-	if not is_instance_valid(cam):
-		_is_player_nearby = false
-		_sync_physics_processing()
-		return
-	var wake_radius: float = vision_radius + WAKE_DIST_MARGIN
-	_is_player_nearby = (
-		global_position.distance_squared_to(cam.global_position) <= wake_radius * wake_radius
-	)
+## Updates nearby flag and physics processing when camera proximity state changes.
+func _on_visibility_active_changed(active: bool) -> void:
+	_is_player_nearby = active
 	_sync_physics_processing()
 
 

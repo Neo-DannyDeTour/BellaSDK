@@ -20,14 +20,20 @@ signal active_state_changed(active: bool)
 @export var default_on_screen: bool = false
 ## Squared camera distance limit for active polling; values <= 0.0 disable distance checks.
 @export var max_active_dist_sq: float = 0.0
-## Repeating [Timer] interval in seconds for camera distance checks while on screen.
+## Repeating [Timer] interval in seconds for camera distance checks while polling.
 @export var dist_check_interval: float = 0.25
+## When false, polls active [Camera3D] distance without requiring frustum visibility.
+@export var require_on_screen: bool = true
+
+## Optional per-tick squared distance limit provider and force-active override predicate.
+var dist_sq_provider: Callable = Callable()
+var force_active_predicate: Callable = Callable()
 
 ## Whether the tracked bounds are currently considered inside the camera frustum.
 var is_on_screen: bool:
 	get:
 		return _is_on_screen
-## Whether the entity is both on screen and within [member max_active_dist_sq] (if enabled).
+## Whether the entity is active according to frustum visibility, range, and overrides.
 var is_active: bool:
 	get:
 		return _is_active
@@ -37,6 +43,7 @@ var _is_active: bool = false
 var _notifier: VisibleOnScreenNotifier3D = null
 var _dist_timer: Timer = null
 var _configured: bool = false
+var _polling_enabled: bool = true
 
 
 ## Creates and attaches a [VisibilityGateComponent] to [param owner_node] as an internal child.
@@ -64,6 +71,27 @@ static func attach(
 	gate.dist_check_interval = check_interval
 	gate.allow_create_fallback = create_fallback
 	gate.default_on_screen = start_on_screen
+	owner_node.add_child(gate, false, Node.INTERNAL_MODE_BACK)
+	return gate
+
+
+## Creates and attaches a distance-only [VisibilityGateComponent] without a notifier.
+static func attach_distance_only(
+	owner_node: Node,
+	dist_sq: float,
+	check_interval: float = 0.25,
+	dist_provider: Callable = Callable(),
+	force_active: Callable = Callable(),
+) -> VisibilityGateComponent:
+	if not is_instance_valid(owner_node):
+		return null
+	var gate: VisibilityGateComponent = VisibilityGateComponent.new()
+	gate.name = &"VisibilityGateComponent"
+	gate.require_on_screen = false
+	gate.max_active_dist_sq = dist_sq
+	gate.dist_check_interval = check_interval
+	gate.dist_sq_provider = dist_provider
+	gate.force_active_predicate = force_active
 	owner_node.add_child(gate, false, Node.INTERNAL_MODE_BACK)
 	return gate
 
@@ -102,21 +130,21 @@ func _enter_tree() -> void:
 	if not _configured:
 		return
 	_connect_signals()
-	if _is_on_screen and is_instance_valid(_dist_timer) and _dist_timer.is_stopped():
-		_dist_timer.start()
+	_sync_timer()
 
 
 ## Resolves notifier, configures optional distance timer, and computes initial gating state.
 func _ready() -> void:
-	_notifier = _resolve_or_spawn_notifier(
-		get_parent(),
-		visibility_notifier,
-		fallback_aabb,
-		fallback_notifier_name,
-		allow_create_fallback,
-		true,
-	)
-	if max_active_dist_sq > 0.0:
+	if require_on_screen:
+		_notifier = _resolve_or_spawn_notifier(
+			get_parent(),
+			visibility_notifier,
+			fallback_aabb,
+			fallback_notifier_name,
+			allow_create_fallback,
+			true,
+		)
+	if not require_on_screen or max_active_dist_sq > 0.0 or dist_sq_provider.is_valid():
 		_dist_timer = Timer.new()
 		_dist_timer.name = &"DistanceCheckTimer"
 		_dist_timer.wait_time = maxf(0.01, dist_check_interval)
@@ -125,13 +153,12 @@ func _ready() -> void:
 		add_child(_dist_timer, false, Node.INTERNAL_MODE_BACK)
 	_connect_signals()
 
-	_is_on_screen = default_on_screen or (is_instance_valid(_notifier) and _notifier.is_on_screen())
-	if max_active_dist_sq > 0.0 and _is_on_screen:
-		if is_instance_valid(_dist_timer) and _dist_timer.is_stopped():
-			_dist_timer.start()
-		_is_active = _compute_within_range()
-	else:
-		_is_active = _is_on_screen if max_active_dist_sq <= 0.0 else false
+	_is_on_screen = (
+		require_on_screen
+		and (default_on_screen or (is_instance_valid(_notifier) and _notifier.is_on_screen()))
+	)
+	_sync_timer()
+	_is_active = _compute_active_state()
 	_configured = true
 
 
@@ -158,31 +185,26 @@ func get_distance_timer() -> Timer:
 	return _dist_timer
 
 
+## Stops or resumes the internal distance-polling [Timer].
+func set_polling_enabled(enabled: bool) -> void:
+	_polling_enabled = enabled
+	_sync_timer()
+
+
 ## Updates frustum visibility state, manages distance polling, and emits change signals.
 func set_on_screen(on_screen: bool) -> void:
 	var changed: bool = _is_on_screen != on_screen
 	_is_on_screen = on_screen
 	if changed:
 		visibility_changed.emit(_is_on_screen)
-	if _is_on_screen:
-		if max_active_dist_sq > 0.0:
-			if is_instance_valid(_dist_timer) and _dist_timer.is_stopped() and is_inside_tree():
-				_dist_timer.start()
-			evaluate_active_state()
-		else:
-			_set_active(true)
-	else:
-		if is_instance_valid(_dist_timer):
-			_dist_timer.stop()
-		_set_active(false)
+	if require_on_screen:
+		_sync_timer()
+	evaluate_active_state()
 
 
-## Re-evaluates active state from current visibility and active viewport [Camera3D] distance.
+## Re-evaluates active state from current visibility, overrides, and active [Camera3D] distance.
 func evaluate_active_state() -> void:
-	if not _is_on_screen or not is_inside_tree():
-		_set_active(false)
-		return
-	_set_active(true if max_active_dist_sq <= 0.0 else _compute_within_range())
+	_set_active(_compute_active_state())
 
 
 func _connect_signals() -> void:
@@ -208,7 +230,34 @@ func _set_active(active: bool) -> void:
 	active_state_changed.emit(_is_active)
 
 
+func _sync_timer() -> void:
+	if not is_instance_valid(_dist_timer):
+		return
+	if _polling_enabled and (not require_on_screen or _is_on_screen) and is_inside_tree():
+		if _dist_timer.is_stopped():
+			_dist_timer.start()
+	else:
+		_dist_timer.stop()
+
+
+func _compute_active_state() -> bool:
+	if not is_inside_tree():
+		return false
+	if force_active_predicate.is_valid() and bool(force_active_predicate.call()):
+		return true
+	if require_on_screen and not _is_on_screen:
+		return false
+	if not require_on_screen or max_active_dist_sq > 0.0 or dist_sq_provider.is_valid():
+		return _compute_within_range()
+	return true
+
+
 func _compute_within_range() -> bool:
+	var limit_sq: float = (
+		float(dist_sq_provider.call()) if dist_sq_provider.is_valid() else max_active_dist_sq
+	)
+	if limit_sq <= 0.0:
+		return false
 	var owner_3d: Node3D = get_parent() as Node3D
 	if not is_instance_valid(owner_3d) or not owner_3d.is_inside_tree():
 		return false
@@ -216,4 +265,4 @@ func _compute_within_range() -> bool:
 	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
 	if not is_instance_valid(cam):
 		return false
-	return owner_3d.global_position.distance_squared_to(cam.global_position) <= max_active_dist_sq
+	return owner_3d.global_position.distance_squared_to(cam.global_position) <= limit_sq
