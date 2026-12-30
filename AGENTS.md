@@ -10,6 +10,8 @@ Full CI, release, ruleset, benchmark, and export runbook: [docs/CI_AND_DEV_GUIDE
 - **Python (`tools/video2mocap`)**: `ruff check . && ruff format --check . && pytest` (keep `ruff` pinned in parity across `requirements-lint.txt`, `.pre-commit-config.yaml`, `tools/video2mocap/constraints-ci.txt`).
 - **GUT Unit Tests**: `python3 tools/scripts/run_gut_tests.py` (`--select <file> --skip-import` for iteration). Validate XML: `python3 .github/scripts/verify_gut_results.py --xml gut_test_results.xml --test-dir test/unit`.
 - **Asset & Leak Checks**:
+  - `godot --headless -s res://addons/ci_tools/validate_all_scripts.gd`
+  - `godot --headless -s res://addons/ci_tools/validate_tool_scripts.gd`
   - `godot --headless -s res://addons/ci_tools/validate_assets.gd`
   - `godot --headless -s res://addons/ci_tools/validate_leaks.gd` (`-- --scene=res://...` for single scene)
 - **CPU Benchmark**: `godot --headless res://tools/benchmark_main.tscn` (report: `user://benchmark_report.json`).
