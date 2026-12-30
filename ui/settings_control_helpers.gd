@@ -878,13 +878,28 @@ static func connect_button_row(
 			btn.pressed.connect(on_pressed.bind(config_key, mode_key))
 
 
+## Resolves the active button key for [param mapping] using a unified fallback policy.
+static func resolve_group_button_key(
+	mapping: Dictionary[String, Button],
+	target_key: String,
+	fallback_key: String = "",
+	valid_keys: Array[String] = []
+) -> String:
+	var is_valid_choice: bool = (
+		mapping.has(target_key) and (valid_keys.is_empty() or valid_keys.has(target_key))
+	)
+	if is_valid_choice:
+		return target_key
+	if not fallback_key.is_empty() and mapping.has(fallback_key):
+		return fallback_key
+	return ""
+
+
 ## Activates the button matching [param target_key] without firing signals.
 static func set_group_button_silent(
 	mapping: Dictionary[String, Button], target_key: String, fallback_key: String = ""
 ) -> void:
-	var resolved_key: String = target_key
-	if not mapping.has(resolved_key) and not fallback_key.is_empty():
-		resolved_key = fallback_key
+	var resolved_key: String = resolve_group_button_key(mapping, target_key, fallback_key)
 	for key: String in mapping.keys():
 		var btn: Button = mapping[key]
 		if is_instance_valid(btn):
@@ -902,11 +917,13 @@ static func sync_button_row(
 ) -> void:
 	var raw_saved: Variant = GlobalSettings.get_setting(section, config_key, default_val)
 	var saved: String = raw_saved if raw_saved is String else default_val
-	var is_valid_choice: bool = (
-		valid_keys.has(saved) if not valid_keys.is_empty() else mapping.has(saved)
+	var effective_fallback: String = (
+		fallback_key if (not fallback_key.is_empty() and mapping.has(fallback_key)) else default_val
 	)
-	var resolved: String = saved if is_valid_choice else default_val
-	set_group_button_silent(mapping, resolved, fallback_key)
+	var resolved_key: String = resolve_group_button_key(
+		mapping, saved, effective_fallback, valid_keys
+	)
+	set_group_button_silent(mapping, resolved_key, effective_fallback)
 
 
 ## Selects the [OptionButton] item matching [param target_text] by metadata or text.

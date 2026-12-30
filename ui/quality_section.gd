@@ -8,6 +8,17 @@ signal preset_changed(preset_name: String)
 ## Emitted when any individual quality setting is adjusted.
 signal quality_settings_changed
 
+## Localized display label keys for canonical [VideoConfig.FSR_MODES] identifiers.
+const FSR_DISPLAY_LABEL_KEYS: Dictionary[String, String] = {
+	"Disabled (Native)": "Disabled (Native)",
+	"Quality": "FSR 2.2 Quality",
+	"Balanced": "FSR 2.2 Balanced",
+	"Performance": "FSR 2.2 Performance",
+	"FSR 1.0 Quality": "FSR 1.0 Quality",
+	"FSR 1.0 Balanced": "FSR 1.0 Balanced",
+	"FSR 1.0 Performance": "FSR 1.0 Performance",
+}
+
 ## Map associating master preset names with their toggle buttons.
 var _preset_btn_map: Dictionary[String, Button] = {}
 
@@ -19,9 +30,6 @@ var _shadow_filter_btn_map: Dictionary[String, Button] = {}
 
 ## Map associating texture filter mode names with their toggle buttons.
 var _texture_filter_btn_map: Dictionary[String, Button] = {}
-
-## Map associating FSR 2 mode names with their toggle buttons.
-var _fsr_btn_map: Dictionary[String, Button] = {}
 
 ## Preset "Low" toggle [Button].
 @onready var preset_low_button: Button = %PresetLowButton
@@ -104,17 +112,11 @@ var _fsr_btn_map: Dictionary[String, Button] = {}
 ## Anti-aliasing mode [OptionButton].
 @onready var aa_options: OptionButton = %AAOptionButton
 
-## FSR "Native" toggle [Button].
-@onready var fsr_native_button: Button = %FSRNativeButton
+## Helper note [Label] explaining when FSR 2 overrides TAA modes.
+@onready var aa_override_note_label: Label = %AAOverrideNoteLabel
 
-## FSR "Quality" toggle [Button].
-@onready var fsr_quality_button: Button = %FSRQualityButton
-
-## FSR "Balanced" toggle [Button].
-@onready var fsr_balanced_button: Button = %FSRBalancedButton
-
-## FSR "Performance" toggle [Button].
-@onready var fsr_perf_button: Button = %FSRPerfButton
+## FSR 1.0 and FSR 2.2 scaling mode [OptionButton].
+@onready var fsr_options: OptionButton = %FSROptionButton
 
 ## Anisotropic filtering level [OptionButton].
 @onready var anisotropy_options: OptionButton = %AnisotropyOptionButton
@@ -157,7 +159,14 @@ func load_settings() -> void:
 	SettingsControlHelpers.sync_button_row(
 		_texture_filter_btn_map, "texture_filter", VideoConfig.DEFAULT_TEXTURE_FILTER
 	)
-	SettingsControlHelpers.sync_button_row(_fsr_btn_map, "fsr_mode", VideoConfig.DEFAULT_FSR_MODE)
+
+	var raw_fsr: Variant = GlobalSettings.get_setting(
+		"Settings", "fsr_mode", VideoConfig.DEFAULT_FSR_MODE
+	)
+	var fsr_str: String = raw_fsr if raw_fsr is String else VideoConfig.DEFAULT_FSR_MODE
+	if not VideoConfig.FSR_MODES.has(fsr_str):
+		fsr_str = VideoConfig.DEFAULT_FSR_MODE
+	SettingsControlHelpers.select_dropdown_text(fsr_options, fsr_str)
 
 	var dyn_shadows: bool = GlobalSettings.get_setting_bool(
 		"Settings", "dynamic_light_shadows", VideoConfig.DEFAULT_DYNAMIC_LIGHT_SHADOWS
@@ -196,13 +205,14 @@ func load_settings() -> void:
 		"Settings", "resolution_scale", VideoConfig.DEFAULT_RESOLUTION_SCALE
 	)
 	res_scale_slider.set_value_no_signal(r_scale)
-	res_scale_line.text = "%.1f" % r_scale
+	res_scale_line.text = "%.2f" % r_scale
 
 	var raw_aa: Variant = GlobalSettings.get_setting(
 		"Settings", "aa_mode", VideoConfig.DEFAULT_AA_MODE
 	)
 	var aa_str: String = raw_aa if raw_aa is String else VideoConfig.DEFAULT_AA_MODE
 	SettingsControlHelpers.select_dropdown_text(aa_options, aa_str)
+	_update_aa_override_state(fsr_str)
 
 	var raw_aniso: Variant = GlobalSettings.get_setting(
 		"Settings", "anisotropy", VideoConfig.DEFAULT_ANISOTROPY
@@ -220,9 +230,13 @@ func load_settings() -> void:
 ## Updates local quality widgets from a preset dictionary without emitting signals.
 func apply_preset_dict(data: Dictionary) -> void:
 	if data.has("preset"):
-		SettingsControlHelpers.set_group_button_silent(_preset_btn_map, str(data["preset"]))
+		SettingsControlHelpers.set_group_button_silent(
+			_preset_btn_map, str(data["preset"]), VideoConfig.DEFAULT_PRESET
+		)
 	if data.has("shadow_quality"):
-		SettingsControlHelpers.set_group_button_silent(_shadow_btn_map, str(data["shadow_quality"]))
+		SettingsControlHelpers.set_group_button_silent(
+			_shadow_btn_map, str(data["shadow_quality"]), VideoConfig.DEFAULT_SHADOW_QUALITY
+		)
 	if data.has("dynamic_light_shadows"):
 		dynamic_shadows_checkbox.set_pressed_no_signal(
 			VideoApplier._get_bool(data, "dynamic_light_shadows", true)
@@ -233,7 +247,7 @@ func apply_preset_dict(data: Dictionary) -> void:
 		)
 	if data.has("shadow_filter"):
 		SettingsControlHelpers.set_group_button_silent(
-			_shadow_filter_btn_map, str(data["shadow_filter"])
+			_shadow_filter_btn_map, str(data["shadow_filter"]), VideoConfig.DEFAULT_SHADOW_FILTER
 		)
 	if data.has("positional_shadow_distance"):
 		var p_d: float = VideoApplier._get_float(data, "positional_shadow_distance", 32.0)
@@ -251,18 +265,24 @@ func apply_preset_dict(data: Dictionary) -> void:
 		SettingsControlHelpers.select_dropdown_text(vrs_options, str(data["vrs_mode"]))
 	if data.has("texture_filter"):
 		SettingsControlHelpers.set_group_button_silent(
-			_texture_filter_btn_map, str(data["texture_filter"])
+			_texture_filter_btn_map, str(data["texture_filter"]), VideoConfig.DEFAULT_TEXTURE_FILTER
 		)
+	var active_fsr: String = _get_selected_fsr_mode()
 	if data.has("fsr_mode"):
-		SettingsControlHelpers.set_group_button_silent(_fsr_btn_map, str(data["fsr_mode"]))
+		var preset_fsr: String = str(data["fsr_mode"])
+		if not VideoConfig.FSR_MODES.has(preset_fsr):
+			preset_fsr = VideoConfig.DEFAULT_FSR_MODE
+		SettingsControlHelpers.select_dropdown_text(fsr_options, preset_fsr)
+		active_fsr = preset_fsr
 	if data.has("resolution_scale"):
 		var r_s: float = VideoApplier._get_float(data, "resolution_scale", 1.0)
 		res_scale_slider.set_value_no_signal(r_s)
-		res_scale_line.text = "%.1f" % r_s
+		res_scale_line.text = "%.2f" % r_s
 	if data.has("mesh_lod_threshold"):
 		var lod_v: float = VideoApplier._get_float(data, "mesh_lod_threshold", 4.0)
 		mesh_lod_slider.set_value_no_signal(lod_v)
 		mesh_lod_line.text = "%.2f" % lod_v
+	_update_aa_override_state(active_fsr)
 
 
 ## Configures button group mappings for preset, shadow, texture filter, and FSR rows.
@@ -299,14 +319,6 @@ func _setup_button_mappings() -> void:
 			"Nearest Mipmap": tex_filter_near_mip_button,
 		}
 	)
-	_fsr_btn_map = _init_button_map(
-		{
-			"Disabled (Native)": fsr_native_button,
-			"Quality": fsr_quality_button,
-			"Balanced": fsr_balanced_button,
-			"Performance": fsr_perf_button,
-		}
-	)
 
 
 ## Binds a unified [ButtonGroup] to a label-to-button mapping and returns it.
@@ -315,7 +327,7 @@ func _init_button_map(mapping: Dictionary[String, Button]) -> Dictionary[String,
 	return mapping
 
 
-## Populates VRS, AA, and Anisotropy dropdown menus from [VideoConfig].
+## Populates VRS, AA, FSR, and Anisotropy dropdown menus from [VideoConfig].
 func _populate_dropdowns() -> void:
 	vrs_options.clear()
 	for key: String in VideoConfig.VRS_MODES.keys():
@@ -327,10 +339,62 @@ func _populate_dropdowns() -> void:
 		aa_options.add_item(tr(key))
 		aa_options.set_item_metadata(aa_options.get_item_count() - 1, key)
 
+	fsr_options.clear()
+	for key: String in VideoConfig.FSR_MODES.keys():
+		var label_key: String = FSR_DISPLAY_LABEL_KEYS.get(key, key)
+		fsr_options.add_item(tr(label_key))
+		fsr_options.set_item_metadata(fsr_options.get_item_count() - 1, key)
+
 	anisotropy_options.clear()
 	for key: String in VideoConfig.ANISOTROPY_LEVELS.keys():
 		anisotropy_options.add_item(tr(key))
 		anisotropy_options.set_item_metadata(anisotropy_options.get_item_count() - 1, key)
+
+
+## Returns the active canonical FSR mode key, or [constant VideoConfig.DEFAULT_FSR_MODE].
+func _get_selected_fsr_mode() -> String:
+	if is_instance_valid(fsr_options) and fsr_options.selected >= 0:
+		var selected_key: String = SettingsControlHelpers.get_dropdown_canonical_value(
+			fsr_options, fsr_options.selected
+		)
+		if VideoConfig.FSR_MODES.has(selected_key):
+			return selected_key
+	var raw_fsr: Variant = GlobalSettings.get_setting(
+		"Settings", "fsr_mode", VideoConfig.DEFAULT_FSR_MODE
+	)
+	var saved_fsr: String = raw_fsr if raw_fsr is String else VideoConfig.DEFAULT_FSR_MODE
+	return saved_fsr if VideoConfig.FSR_MODES.has(saved_fsr) else VideoConfig.DEFAULT_FSR_MODE
+
+
+## Updates TAA availability, item labels, helper note, and tooltips based on active FSR 2 state.
+func _update_aa_override_state(fsr_mode: String) -> void:
+	var use_fsr2: bool = (
+		VideoConfig.resolve_scaling_3d_mode(fsr_mode) == Viewport.SCALING_3D_MODE_FSR2
+	)
+	var override_suffix: String = tr("Overridden by FSR 2")
+	var override_tooltip: String = tr(
+		"FSR 2.2 uses its own temporal anti-aliasing, so TAA is overridden while active."
+	)
+
+	if is_instance_valid(aa_options):
+		for idx: int in range(aa_options.get_item_count()):
+			var aa_key: String = SettingsControlHelpers.get_dropdown_canonical_value(
+				aa_options, idx
+			)
+			var raw_aa_dict: Variant = VideoConfig.AA_MODES.get(aa_key, {})
+			var aa_dict: Dictionary = raw_aa_dict if raw_aa_dict is Dictionary else {}
+			var uses_taa: bool = bool(aa_dict.get("taa", false))
+			if uses_taa:
+				aa_options.set_item_disabled(idx, use_fsr2)
+				aa_options.set_item_text(
+					idx, "%s (%s)" % [tr(aa_key), override_suffix] if use_fsr2 else tr(aa_key)
+				)
+		aa_options.tooltip_text = override_tooltip if use_fsr2 else ""
+
+	if is_instance_valid(aa_override_note_label):
+		aa_override_note_label.visible = use_fsr2
+		aa_override_note_label.text = tr("TAA is disabled while FSR 2.2 is active.")
+		aa_override_note_label.tooltip_text = override_tooltip if use_fsr2 else ""
 
 
 ## Connects all quality buttons, checkboxes, dropdowns, and sliders.
@@ -349,13 +413,13 @@ func _connect_signals() -> void:
 	SettingsControlHelpers.connect_button_row(
 		_texture_filter_btn_map, "texture_filter", _on_quality_button_pressed
 	)
-	SettingsControlHelpers.connect_button_row(_fsr_btn_map, "fsr_mode", _on_quality_button_pressed)
 
 	dynamic_shadows_checkbox.toggled.connect(_on_dynamic_shadows_toggled)
 	contact_shadows_checkbox.toggled.connect(_on_contact_shadows_toggled)
 	occlusion_checkbox.toggled.connect(_on_occlusion_toggled)
 	vrs_options.item_selected.connect(_on_vrs_selected)
 	aa_options.item_selected.connect(_on_aa_selected)
+	fsr_options.item_selected.connect(_on_fsr_selected)
 	anisotropy_options.item_selected.connect(_on_anisotropy_selected)
 
 	SettingsSliderBinder.bind_slider(
@@ -391,7 +455,7 @@ func _connect_signals() -> void:
 		SettingsSliderBinder.CommitMode.IMMEDIATE_CALLBACK,
 		"Settings",
 		false,
-		0.1,
+		0.01,
 		func(val: float) -> void: _commit_slider_value("resolution_scale", val)
 	)
 	SettingsSliderBinder.bind_slider(
@@ -410,23 +474,34 @@ func _connect_signals() -> void:
 
 ## Commits a slider value directly to [GraphicsManager] for synchronous feedback.
 func _commit_slider_value(key: String, val: float) -> void:
-	GraphicsManager.set_setting(key, val)
 	if key == "resolution_scale":
-		var matched_fsr: String = ""
-		for mode: String in VideoConfig.FSR_MODES.keys():
-			if is_equal_approx(VideoConfig.FSR_MODES[mode], val):
-				matched_fsr = mode
-				break
-		if not matched_fsr.is_empty():
-			SettingsControlHelpers.set_group_button_silent(_fsr_btn_map, matched_fsr)
-			GraphicsManager.set_setting("fsr_mode", matched_fsr, false)
+		var current_fsr: String = _get_selected_fsr_mode()
+		var resolved_fsr: String = ""
+		if (
+			VideoConfig.FSR_MODES.has(current_fsr)
+			and is_equal_approx(VideoConfig.FSR_MODES[current_fsr], val)
+		):
+			resolved_fsr = current_fsr
+		else:
+			for mode: String in VideoConfig.FSR_MODES.keys():
+				if is_equal_approx(VideoConfig.FSR_MODES[mode], val):
+					resolved_fsr = mode
+					break
+		if resolved_fsr.is_empty():
+			resolved_fsr = VideoConfig.DEFAULT_FSR_MODE
+		SettingsControlHelpers.select_dropdown_text(fsr_options, resolved_fsr)
+		GraphicsManager.set_setting("fsr_mode", resolved_fsr, false)
+		_update_aa_override_state(resolved_fsr)
+	GraphicsManager.set_setting(key, val)
 	quality_settings_changed.emit()
 
 
 ## Handles master quality preset button selection.
 func _on_preset_pressed(preset_name: String) -> void:
 	print("QualitySection: Player selected preset -> ", preset_name)
-	SettingsControlHelpers.set_group_button_silent(_preset_btn_map, preset_name)
+	SettingsControlHelpers.set_group_button_silent(
+		_preset_btn_map, preset_name, VideoConfig.DEFAULT_PRESET
+	)
 	preset_changed.emit(preset_name)
 
 
@@ -434,12 +509,22 @@ func _on_preset_pressed(preset_name: String) -> void:
 func _on_quality_button_pressed(config_key: String, mode_key: String) -> void:
 	print("QualitySection: Player selected ", config_key, " -> ", mode_key)
 	GraphicsManager.set_setting(config_key, mode_key)
-	if config_key == "fsr_mode":
-		var raw_scale: Variant = VideoConfig.FSR_MODES.get(mode_key, 1.0)
-		var target_scale: float = raw_scale if raw_scale is float else 1.0
-		res_scale_slider.set_value_no_signal(target_scale)
-		res_scale_line.text = "%.1f" % target_scale
-		GraphicsManager.set_setting("resolution_scale", target_scale)
+	quality_settings_changed.emit()
+
+
+## Handles FSR scaling mode dropdown selection.
+func _on_fsr_selected(index: int) -> void:
+	var mode_key: String = SettingsControlHelpers.get_dropdown_canonical_value(fsr_options, index)
+	if not VideoConfig.FSR_MODES.has(mode_key):
+		mode_key = VideoConfig.DEFAULT_FSR_MODE
+	print("QualitySection: Player selected fsr_mode -> ", mode_key)
+	var raw_scale: Variant = VideoConfig.FSR_MODES.get(mode_key, 1.0)
+	var target_scale: float = raw_scale if raw_scale is float else 1.0
+	res_scale_slider.set_value_no_signal(target_scale)
+	res_scale_line.text = "%.2f" % target_scale
+	GraphicsManager.set_setting("fsr_mode", mode_key, false)
+	GraphicsManager.set_setting("resolution_scale", target_scale)
+	_update_aa_override_state(mode_key)
 	quality_settings_changed.emit()
 
 
@@ -474,6 +559,8 @@ func _on_vrs_selected(index: int) -> void:
 
 ## Handles Anti-Aliasing dropdown selection.
 func _on_aa_selected(index: int) -> void:
+	if aa_options.is_item_disabled(index):
+		return
 	var label: String = SettingsControlHelpers.get_dropdown_canonical_value(aa_options, index)
 	print("QualitySection: Player selected AA mode -> ", label)
 	GraphicsManager.set_setting("aa_mode", label)

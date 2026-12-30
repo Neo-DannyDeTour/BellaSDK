@@ -74,6 +74,9 @@ var _clouds_btn_map: Dictionary[String, Button] = {}
 ## SSAO "High" toggle [Button].
 @onready var ssao_high_button: Button = %SSAOHighButton
 
+## SSAO "Ultra" toggle [Button].
+@onready var ssao_ultra_button: Button = %SSAOUltraButton
+
 ## SSIL "Off" toggle [Button].
 @onready var ssi_off_button: Button = %SSIOffButton
 
@@ -85,6 +88,9 @@ var _clouds_btn_map: Dictionary[String, Button] = {}
 
 ## SSIL "High" toggle [Button].
 @onready var ssi_high_button: Button = %SSIHighButton
+
+## Helper note [Label] explaining when SDFGI clamps SSIL quality.
+@onready var ssi_override_note_label: Label = %SSIOverrideNoteLabel
 
 ## SSR "Off" toggle [Button].
 @onready var ssr_off_button: Button = %SSROffButton
@@ -152,6 +158,7 @@ func _ready() -> void:
 	print("EffectsSection: Initializing effects settings UI.")
 	set_process(false)
 	set_physics_process(false)
+	assert(is_instance_valid(ssao_ultra_button), "EffectsSection: Missing %SSAOUltraButton.")
 	assert(is_instance_valid(clouds_off_button), "EffectsSection: Missing %CloudsOffButton.")
 	assert(is_instance_valid(clouds_low_button), "EffectsSection: Missing %CloudsLowButton.")
 	assert(is_instance_valid(clouds_medium_button), "EffectsSection: Missing %CloudsMediumButton.")
@@ -224,9 +231,16 @@ func load_settings() -> void:
 		var mapping: Dictionary[String, Button] = row[0]
 		var config_key: String = row[1]
 		var default_tier: String = row[2]
+		var valid_tiers: Array[String] = row[3]
 		SettingsControlHelpers.sync_button_row(
-			mapping, config_key, default_tier, VALID_EFFECT_TIERS, "Off"
+			mapping, config_key, default_tier, valid_tiers, default_tier
 		)
+
+	var raw_sdfgi: Variant = GlobalSettings.get_setting(
+		"Settings", "sdfgi", VideoConfig.DEFAULT_SDFGI
+	)
+	var active_sdfgi: String = raw_sdfgi if raw_sdfgi is String else VideoConfig.DEFAULT_SDFGI
+	_update_ssil_override_state(active_sdfgi)
 
 
 ## Updates local effect widgets from a preset dictionary without emitting signals.
@@ -268,27 +282,48 @@ func apply_preset_dict(data: Dictionary) -> void:
 	for row: Array in _get_effect_row_bindings():
 		var mapping: Dictionary[String, Button] = row[0]
 		var config_key: String = row[1]
+		var default_tier: String = row[2]
 		if data.has(config_key):
-			SettingsControlHelpers.set_group_button_silent(mapping, str(data[config_key]), "Off")
+			SettingsControlHelpers.set_group_button_silent(
+				mapping, str(data[config_key]), default_tier
+			)
+
+	var active_sdfgi: String = VideoConfig.DEFAULT_SDFGI
+	if data.has("sdfgi"):
+		active_sdfgi = str(data["sdfgi"])
+	else:
+		var raw_sdfgi: Variant = GlobalSettings.get_setting(
+			"Settings", "sdfgi", VideoConfig.DEFAULT_SDFGI
+		)
+		active_sdfgi = raw_sdfgi if raw_sdfgi is String else VideoConfig.DEFAULT_SDFGI
+	_update_ssil_override_state(active_sdfgi)
 
 
-## Returns effect row bindings as [mapping, config_key, default_tier] tuples.
+## Returns valid SSAO tier keys directly from [VideoConfig.SSAO_MODES].
+func _get_valid_ssao_tiers() -> Array[String]:
+	var tiers: Array[String] = []
+	for key: Variant in VideoConfig.SSAO_MODES.keys():
+		tiers.append(str(key))
+	return tiers
+
+
+## Returns effect row bindings as [mapping, config_key, default_tier, valid_tiers] tuples.
 func _get_effect_row_bindings() -> Array[Array]:
 	return [
-		[_ssao_btn_map, "ssao", VideoConfig.DEFAULT_SSAO],
-		[_ssi_btn_map, "ssi", VideoConfig.DEFAULT_SSI],
-		[_ssr_btn_map, "ssr", VideoConfig.DEFAULT_SSR],
-		[_sdfgi_btn_map, "sdfgi", VideoConfig.DEFAULT_SDFGI],
-		[_fog_btn_map, "volumetric_fog", VideoConfig.DEFAULT_FOG],
-		[_glow_btn_map, "glow", VideoConfig.DEFAULT_GLOW],
-		[_clouds_btn_map, "clouds", VideoConfig.DEFAULT_CLOUDS],
+		[_ssao_btn_map, "ssao", VideoConfig.DEFAULT_SSAO, _get_valid_ssao_tiers()],
+		[_ssi_btn_map, "ssi", VideoConfig.DEFAULT_SSI, VALID_EFFECT_TIERS],
+		[_ssr_btn_map, "ssr", VideoConfig.DEFAULT_SSR, VALID_EFFECT_TIERS],
+		[_sdfgi_btn_map, "sdfgi", VideoConfig.DEFAULT_SDFGI, VALID_EFFECT_TIERS],
+		[_fog_btn_map, "volumetric_fog", VideoConfig.DEFAULT_FOG, VALID_EFFECT_TIERS],
+		[_glow_btn_map, "glow", VideoConfig.DEFAULT_GLOW, VALID_EFFECT_TIERS],
+		[_clouds_btn_map, "clouds", VideoConfig.DEFAULT_CLOUDS, VALID_EFFECT_TIERS],
 	]
 
 
 ## Configures button group mappings for SSAO, SSIL, SSR, SDFGI, Fog, Glow, and Clouds rows.
 func _setup_button_mappings() -> void:
 	_ssao_btn_map = _init_tier_map(
-		ssao_off_button, ssao_low_button, ssao_medium_button, ssao_high_button
+		ssao_off_button, ssao_low_button, ssao_medium_button, ssao_high_button, ssao_ultra_button
 	)
 	_ssi_btn_map = _init_tier_map(
 		ssi_off_button, ssi_low_button, ssi_medium_button, ssi_high_button
@@ -312,7 +347,7 @@ func _setup_button_mappings() -> void:
 
 ## Creates a tier-to-button map and binds its unified [ButtonGroup].
 func _init_tier_map(
-	off_btn: Button, low_btn: Button, med_btn: Button, high_btn: Button
+	off_btn: Button, low_btn: Button, med_btn: Button, high_btn: Button, ultra_btn: Button = null
 ) -> Dictionary[String, Button]:
 	var mapping: Dictionary[String, Button] = {
 		"Off": off_btn,
@@ -320,8 +355,37 @@ func _init_tier_map(
 		"Medium": med_btn,
 		"High": high_btn,
 	}
+	if is_instance_valid(ultra_btn):
+		mapping["Ultra"] = ultra_btn
 	SettingsControlHelpers.setup_button_group(mapping)
 	return mapping
+
+
+## Updates SSIL button disabled states, tooltips, and helper note based on active SDFGI state.
+func _update_ssil_override_state(sdfgi_key: String) -> void:
+	var raw_sdfgi_dict: Variant = VideoConfig.SDFGI_MODES.get(sdfgi_key, {})
+	var sdfgi_dict: Dictionary = raw_sdfgi_dict if raw_sdfgi_dict is Dictionary else {}
+	var sdfgi_on: bool = bool(sdfgi_dict.get("enabled", false))
+	var override_tooltip: String = tr(
+		"Disabled while SDFGI is active (SSIL is clamped to low quality / half resolution)."
+	)
+
+	var clamped_buttons: Array[Array] = [
+		[ssi_low_button, "Low"],
+		[ssi_medium_button, "Med"],
+		[ssi_high_button, "High"],
+	]
+	for entry: Array in clamped_buttons:
+		var btn: Button = entry[0]
+		var default_tooltip_key: String = entry[1]
+		if is_instance_valid(btn):
+			btn.disabled = sdfgi_on
+			btn.tooltip_text = override_tooltip if sdfgi_on else tr(default_tooltip_key)
+
+	if is_instance_valid(ssi_override_note_label):
+		ssi_override_note_label.visible = sdfgi_on
+		ssi_override_note_label.text = tr("SSIL is clamped while SDFGI is active.")
+		ssi_override_note_label.tooltip_text = override_tooltip if sdfgi_on else ""
 
 
 ## Populates tonemapper dropdown options from [VideoConfig].
@@ -433,4 +497,6 @@ func _on_lens_dirt_toggled(toggled_on: bool) -> void:
 func _on_effect_button_pressed(config_key: String, mode_key: String) -> void:
 	print("EffectsSection: Player selected ", config_key, " -> ", mode_key)
 	GraphicsManager.set_setting(config_key, mode_key)
+	if config_key == "sdfgi":
+		_update_ssil_override_state(mode_key)
 	effects_settings_changed.emit()
