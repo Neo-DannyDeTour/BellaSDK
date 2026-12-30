@@ -50,16 +50,44 @@ var _execute_override: Callable = Callable()
 
 
 ## Initializes the neural CLI backend, discovering runtime binary and voice models.
+## When [param pre_discovered] is non-empty, skips filesystem and subprocess probing on this thread.
 func _init(
 	host_node: Node = null,
 	binary_override: String = "",
-	model_search_dirs: PackedStringArray = PackedStringArray()
+	model_search_dirs: PackedStringArray = PackedStringArray(),
+	pre_discovered: Dictionary = {}
 ) -> void:
 	_host_node = host_node
-	_binary_path = binary_override if not binary_override.is_empty() else _discover_binary()
-	_voices = _discover_voices(model_search_dirs)
+	if not pre_discovered.is_empty():
+		_binary_path = str(pre_discovered.get("binary_path", ""))
+		_voices = _coerce_voice_array(pre_discovered.get("voices", []))
+	else:
+		var probe: Dictionary = probe_environment(binary_override, model_search_dirs)
+		_binary_path = str(probe.get("binary_path", ""))
+		_voices = _coerce_voice_array(probe.get("voices", []))
 	_ensure_audio_player()
 	_resolve_active_voice()
+
+
+## Constructs a [SherpaCLIBackend] from pre-discovered worker probe data without performing I/O.
+static func from_probe_result(host_node: Node, probe_result: Dictionary) -> SherpaCLIBackend:
+	return SherpaCLIBackend.new(host_node, "", PackedStringArray(), probe_result)
+
+
+## Probes filesystem and PATH for sherpa-onnx-offline-tts and voice models without touching the
+## scene tree. Safe to invoke from [WorkerThreadPool].
+static func probe_environment(
+	binary_override: String = "", model_search_dirs: PackedStringArray = PackedStringArray()
+) -> Dictionary:
+	var binary_path: String = (
+		binary_override if not binary_override.is_empty() else _discover_binary()
+	)
+	var voices: Array[Dictionary] = _discover_voices(model_search_dirs)
+	return {
+		"binary_path": binary_path,
+		"voices": voices,
+		"available": not binary_path.is_empty() and not voices.is_empty(),
+	}
 
 
 ## Returns the backend identifier for the prebuilt sherpa-onnx neural CLI engine.
@@ -340,7 +368,7 @@ func _apply_volume() -> void:
 
 
 ## Searches user, executable, editor, and system PATH locations for sherpa-onnx-offline-tts.
-func _discover_binary() -> String:
+static func _discover_binary() -> String:
 	var exe_name: String = (
 		"sherpa-onnx-offline-tts.exe" if OS.get_name() == "Windows" else "sherpa-onnx-offline-tts"
 	)
@@ -371,7 +399,7 @@ func _discover_binary() -> String:
 
 
 ## Scans candidate model roots for Kokoro and Piper VITS model directories.
-func _discover_voices(custom_dirs: PackedStringArray) -> Array[Dictionary]:
+static func _discover_voices(custom_dirs: PackedStringArray) -> Array[Dictionary]:
 	var search_dirs: PackedStringArray = custom_dirs
 	if search_dirs.is_empty():
 		var exe_dir: String = OS.get_executable_path().get_base_dir()
@@ -405,7 +433,7 @@ func _discover_voices(custom_dirs: PackedStringArray) -> Array[Dictionary]:
 
 
 ## Inspects a single model directory and registers Kokoro or Piper VITS voice entries.
-func _inspect_model_folder(
+static func _inspect_model_folder(
 	folder_path: String,
 	folder_name: String,
 	out_voices: Array[Dictionary],
@@ -474,7 +502,7 @@ func _inspect_model_folder(
 
 
 ## Returns the first .onnx file path found inside [param folder_path], preferring int8/model.onnx.
-func _find_onnx_in_folder(folder_path: String) -> String:
+static func _find_onnx_in_folder(folder_path: String) -> String:
 	var preferred_int8: String = folder_path.path_join("model.int8.onnx")
 	if FileAccess.file_exists(preferred_int8):
 		return preferred_int8
@@ -505,6 +533,16 @@ static func _infer_locale_from_name(folder_name: String) -> String:
 	if lower_name.contains("es_es") or lower_name.contains("es_mx") or lower_name.contains("es_ar"):
 		return "es"
 	return "en"
+
+
+## Converts an untyped voice array from probe results into a typed [Array] of [Dictionary] entries.
+static func _coerce_voice_array(raw_voices: Variant) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if raw_voices is Array:
+		for entry: Variant in raw_voices as Array:
+			if entry is Dictionary:
+				result.append((entry as Dictionary).duplicate())
+	return result
 
 
 ## Formats a readable label for a discovered Piper VITS model directory.
