@@ -94,6 +94,68 @@ func test_drone_swarm_player_healing_lifecycle() -> void:
 	assert_signal_emitted_with_parameters(swarm, &"healing_completed", [player])
 
 
+## Verifies DroneSwarmController delegates distance wake checks to VisibilityGateComponent.
+func test_drone_swarm_distance_only_wake_null_camera_and_heal_override() -> void:
+	# Without an active Camera3D, swarm must sleep immediately on _ready().
+	var swarm: DroneSwarmController = DroneSwarmController.new()
+	swarm.drone_scene = ELF_DRONE_SCENE
+	swarm.drone_count = 2
+	swarm.mode = DroneSwarmController.Mode.FORMATION
+	add_child_autofree(swarm)
+	swarm.global_position = Vector3.ZERO
+
+	var gate: VisibilityGateComponent = swarm.get(&"_vis_gate") as VisibilityGateComponent
+	assert_not_null(gate, "DroneSwarmController must attach a VisibilityGateComponent.")
+	assert_false(gate.require_on_screen, "DroneSwarmController must use distance-only mode.")
+	assert_null(gate.get_notifier(), "Distance-only swarm gate must not spawn a notifier.")
+	var timer: Timer = gate.get_distance_timer()
+	assert_not_null(timer, "Swarm gate must create an internal distance Timer.")
+	assert_almost_eq(timer.wait_time, DroneSwarmController.WAKE_CHECK_INTERVAL, 0.001)
+	assert_false(swarm.is_physics_processing(), "Swarm must sleep when no Camera3D is active.")
+	assert_false(
+		swarm.drones[0].is_physics_processing(),
+		"Child drones must sleep when swarm sleeps on null Camera3D.",
+	)
+
+	# Mode.HEAL_PLAYER force-wakes even without an active Camera3D.
+	swarm.mode = DroneSwarmController.Mode.HEAL_PLAYER
+	timer.timeout.emit()
+	assert_true(
+		swarm.is_physics_processing(),
+		"Mode.HEAL_PLAYER must force-wake swarm even when no Camera3D exists.",
+	)
+	assert_true(
+		swarm.drones[0].is_physics_processing(),
+		"Mode.HEAL_PLAYER must wake child drones.",
+	)
+
+	# Returning to FORMATION with an active Camera3D gates by MAX_ACTIVE_DIST_SQ (65m).
+	swarm.mode = DroneSwarmController.Mode.FORMATION
+	var cam: Camera3D = Camera3D.new()
+	add_child_autofree(cam)
+	cam.current = true
+	cam.global_position = Vector3(0.0, 0.0, 100.0)
+	timer.timeout.emit()
+	assert_false(swarm.is_physics_processing(), "Swarm beyond 65m must sleep.")
+	assert_false(swarm.drones[0].is_physics_processing(), "Child drones beyond 65m must sleep.")
+
+	cam.global_position = Vector3(0.0, 0.0, 20.0)
+	timer.timeout.emit()
+	assert_true(swarm.is_physics_processing(), "Swarm within 65m must wake.")
+	assert_true(swarm.drones[0].is_physics_processing(), "Child drones within 65m must wake.")
+
+	# Immediate wake on _ready() when a nearby Camera3D already exists.
+	var near_swarm: DroneSwarmController = DroneSwarmController.new()
+	near_swarm.drone_scene = ELF_DRONE_SCENE
+	near_swarm.drone_count = 1
+	add_child_autofree(near_swarm)
+	near_swarm.global_position = Vector3(0.0, 0.0, 25.0)
+	assert_true(
+		near_swarm.is_physics_processing(),
+		"Swarm spawned within 65m of active Camera3D must wake immediately in _ready().",
+	)
+
+
 # ==============================================================================
 # SensorTurret Behavioral Tests
 # ==============================================================================
