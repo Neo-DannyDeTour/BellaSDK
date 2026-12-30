@@ -187,6 +187,10 @@ script = ExtResource("1_script")
 
 [node name="FireballBurst" type="GPUParticles3D" parent="."]
 layers = 1
+cast_shadow = 0
+visibility_range_end = 75.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 16
 lifetime = 0.48
@@ -199,6 +203,10 @@ draw_pass_1 = SubResource("QuadMesh_fireball")
 
 [node name="SmokeBillowPlume" type="GPUParticles3D" parent="."]
 layers = 1
+cast_shadow = 0
+visibility_range_end = 75.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 44
 lifetime = 4.5
@@ -211,6 +219,10 @@ draw_pass_1 = SubResource("QuadMesh_plume")
 
 [node name="RadialGroundRing" type="GPUParticles3D" parent="."]
 layers = 1
+cast_shadow = 0
+visibility_range_end = 75.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 28
 lifetime = 2.6
@@ -223,6 +235,10 @@ draw_pass_1 = SubResource("QuadMesh_ring")
 
 [node name="FlyingDebrisSparks" type="GPUParticles3D" parent="."]
 layers = 1
+cast_shadow = 0
+visibility_range_end = 75.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 48
 lifetime = 1.2

@@ -62,6 +62,10 @@ script = ExtResource("1_script")
 
 [node name="DustPuff0" type="GPUParticles3D" parent="."]
 layers = 1
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/density_scale = 0.85
 instance_shader_parameters/tint_color = Color(0.58, 0.57, 0.55, 0.9)
 emitting = false
@@ -77,6 +81,10 @@ draw_pass_1 = SubResource("QuadMesh_dust")
 [node name="DustPuff1" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.2)
 layers = 1
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/density_scale = 0.85
 instance_shader_parameters/tint_color = Color(0.58, 0.57, 0.55, 0.9)
 emitting = false
@@ -92,6 +100,10 @@ draw_pass_1 = SubResource("QuadMesh_dust")
 [node name="DustPuff2" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2.6)
 layers = 1
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/density_scale = 0.85
 instance_shader_parameters/tint_color = Color(0.58, 0.57, 0.55, 0.9)
 emitting = false
@@ -107,6 +119,10 @@ draw_pass_1 = SubResource("QuadMesh_dust")
 [node name="DustPuff3" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4)
 layers = 1
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/density_scale = 0.85
 instance_shader_parameters/tint_color = Color(0.58, 0.57, 0.55, 0.9)
 emitting = false

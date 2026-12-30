@@ -107,6 +107,10 @@ script = ExtResource("1_script")
 [node name="AuraParticles" type="GPUParticles3D" parent="."]
 layers = 513
 material_override = SubResource("ShaderMaterial_aura")
+cast_shadow = 0
+visibility_range_end = 35.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 8
 lifetime = 0.45
@@ -118,6 +122,10 @@ draw_pass_1 = SubResource("QuadMesh_aura")
 [node name="SparkParticles" type="GPUParticles3D" parent="."]
 layers = 513
 material_override = SubResource("ShaderMaterial_spark")
+cast_shadow = 0
+visibility_range_end = 35.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 18
 lifetime = 0.35

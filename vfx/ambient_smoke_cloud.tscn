@@ -67,6 +67,10 @@ script = ExtResource("1_script")
 
 [node name="SmokeParticles" type="GPUParticles3D" parent="."]
 layers = 512
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/density_scale = 1.0
 instance_shader_parameters/tint_color = Color(0.24, 0.22, 0.2, 0.85)
 amount = 42

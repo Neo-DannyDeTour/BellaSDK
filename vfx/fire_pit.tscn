@@ -126,6 +126,10 @@ script = ExtResource("1_script")
 [node name="FlameParticles" type="GPUParticles3D" parent="."]
 layers = 512
 material_override = SubResource("ShaderMaterial_fire_punchy")
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 amount = 18
 lifetime = 0.85
 preprocess = 0.5
@@ -137,6 +141,10 @@ draw_pass_1 = SubResource("QuadMesh_flame_inner")
 [node name="FlameOuterParticles" type="GPUParticles3D" parent="."]
 layers = 512
 material_override = SubResource("ShaderMaterial_fire_punchy")
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 amount = 12
 lifetime = 1.1
 preprocess = 0.5
@@ -147,6 +155,10 @@ draw_pass_1 = SubResource("QuadMesh_flame_outer")
 
 [node name="EmberParticles" type="GPUParticles3D" parent="."]
 layers = 512
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 amount = 36
 lifetime = 1.6
 preprocess = 0.6

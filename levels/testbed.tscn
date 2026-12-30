@@ -9911,6 +9911,10 @@ p_blend_k = 0.2
 [node name="GPUParticles3D" type="GPUParticles3D" parent="VFX" unique_id=1919903388]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.0681896, 1.7302618, -28.35321)
 gi_mode = 0
+cast_shadow = 0
+visibility_range_end = 60.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 750
 lifetime = 5.0
 process_material = SubResource("ParticleProcessMaterial_n24io")

@@ -52,6 +52,10 @@ material = SubResource("StandardMaterial3D_314w8")
 
 [node name="DustVolume" type="GPUParticles3D" unique_id=1530447784]
 layers = 512
+cast_shadow = 0
+visibility_range_end = 40.0
+visibility_range_end_margin = 6.0
+visibility_range_fade_mode = 1
 amount = 160
 lifetime = 8.0
 visibility_aabb = AABB(-3, -2, -3, 6, 4, 6)

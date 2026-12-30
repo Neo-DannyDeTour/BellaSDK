@@ -53,6 +53,10 @@ script = ExtResource("1_script")
 [node name="FlipbookParticles" type="GPUParticles3D" parent="."]
 layers = 513
 material_override = SubResource("ShaderMaterial_flipbook")
+cast_shadow = 0
+visibility_range_end = 35.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 4
 lifetime = 0.85

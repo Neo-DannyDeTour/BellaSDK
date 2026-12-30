@@ -38,6 +38,10 @@ radial_segments = 32
 rings = 16
 
 [node name="3DShockwave" type="GPUParticles3D" unique_id=1451759977]
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 1
 one_shot = true

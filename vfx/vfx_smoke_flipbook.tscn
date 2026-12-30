@@ -62,6 +62,10 @@ size = Vector2(2, 2)
 
 [node name="VFX_Smoke_Flipbook" type="GPUParticles3D" unique_id=2050701906]
 layers = 512
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 amount = 32
 lifetime = 3.2
 fixed_fps = 60

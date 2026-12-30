@@ -49,6 +49,9 @@ unique_name_in_owner = true
 [node name="splat_emitter" type="GPUParticles3D" parent="." unique_id=1436368420]
 unique_name_in_owner = true
 cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 32
 lifetime = 0.13

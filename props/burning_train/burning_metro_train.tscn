@@ -139,6 +139,10 @@ mesh = SubResource("BoxMesh_train_flame")
 [node name="EmberParticles" type="GPUParticles3D" parent="TrainBody"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
 layers = 512
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 64
 lifetime = 1.4
@@ -149,6 +153,10 @@ draw_pass_1 = SubResource("QuadMesh_ember")
 [node name="SmokeParticles" type="GPUParticles3D" parent="TrainBody"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
 layers = 512
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 32
 lifetime = 2.0

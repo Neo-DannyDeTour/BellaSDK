@@ -52,6 +52,10 @@ shader_parameter/blur_lod = 2.0
 material = SubResource("ShaderMaterial_u0qp0")
 
 [node name="GasLeakEmitter" type="GPUParticles3D" unique_id=1448000292]
+cast_shadow = 0
+visibility_range_end = 45.0
+visibility_range_end_margin = 6.0
+visibility_range_fade_mode = 1
 amount = 15
 process_material = SubResource("ParticleProcessMaterial_ryda5")
 draw_pass_1 = SubResource("QuadMesh_85inf")
