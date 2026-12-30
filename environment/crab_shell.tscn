@@ -127,6 +127,10 @@ shape = SubResource("CylinderShape3D_534t5")
 [node name="TopSmokeParticles" type="GPUParticles3D" parent="." unique_id=286644159]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
 material_override = SubResource("StandardMaterial3D_smoke")
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 20
 lifetime = 2.0
 process_material = SubResource("ParticleProcessMaterial_smoke")
@@ -145,6 +149,10 @@ min_section_length = 0.15
 [node name="ImpactDustParticles" type="GPUParticles3D" parent="." unique_id=288879356]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.85, 0)
 material_override = SubResource("StandardMaterial3D_smoke")
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 32
 lifetime = 1.4
@@ -155,6 +163,10 @@ draw_pass_1 = SubResource("QuadMesh_smoke")
 
 [node name="ImpactDebrisParticles" type="GPUParticles3D" parent="." unique_id=502034392]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.7, 0)
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 28
 lifetime = 1.6

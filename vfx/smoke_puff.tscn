@@ -63,6 +63,10 @@ center_offset = Vector3(0, 0.25, 0)
 
 [node name="SmokePuff" type="GPUParticles3D" unique_id=1055541194]
 layers = 512
+cast_shadow = 0
+visibility_range_end = 35.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 amount = 10
 lifetime = 1.6
 one_shot = true

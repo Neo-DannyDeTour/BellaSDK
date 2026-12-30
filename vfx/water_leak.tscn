@@ -90,6 +90,10 @@ script = ExtResource("1_script")
 
 [node name="JetStream" type="GPUParticles3D" parent="."]
 layers = 1
+cast_shadow = 0
+visibility_range_end = 45.0
+visibility_range_end_margin = 6.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/is_billboard = false
 instance_shader_parameters/leak_color = Color(0.4, 0.7, 0.9, 0.6)
 amount = 128
@@ -101,6 +105,10 @@ draw_pass_1 = SubResource("QuadMesh_jet")
 
 [node name="MistSpray" type="GPUParticles3D" parent="."]
 layers = 1
+cast_shadow = 0
+visibility_range_end = 45.0
+visibility_range_end_margin = 6.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/is_billboard = true
 instance_shader_parameters/leak_color = Color(0.4, 0.7, 0.9, 0.6)
 amount = 64
@@ -112,6 +120,10 @@ draw_pass_1 = SubResource("QuadMesh_mist")
 
 [node name="ImpactSplash" type="GPUParticles3D" parent="."]
 layers = 1
+cast_shadow = 0
+visibility_range_end = 45.0
+visibility_range_end_margin = 6.0
+visibility_range_fade_mode = 1
 instance_shader_parameters/is_billboard = false
 instance_shader_parameters/leak_color = Color(0.4, 0.7, 0.9, 0.6)
 amount = 64

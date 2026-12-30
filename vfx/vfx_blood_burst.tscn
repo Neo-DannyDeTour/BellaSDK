@@ -66,6 +66,10 @@ alpha_curve = SubResource("CurveTexture_3i60n")
 
 [node name="BloodBurst" type="GPUParticles3D" unique_id=1571352498]
 material_override = SubResource("StandardMaterial3D_prdxl")
+cast_shadow = 0
+visibility_range_end = 30.0
+visibility_range_end_margin = 5.0
+visibility_range_fade_mode = 1
 amount = 20
 explosiveness = 0.8
 fixed_fps = 60

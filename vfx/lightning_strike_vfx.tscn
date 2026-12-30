@@ -81,6 +81,10 @@ _surfaces = [{
 
 [node name="LightningStrikeVFX" type="GPUParticles3D" unique_id=393691141]
 layers = 513
+cast_shadow = 0
+visibility_range_end = 80.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 2
 lifetime = 0.25
 randomness = 0.1

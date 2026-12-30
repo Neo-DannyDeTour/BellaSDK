@@ -167,6 +167,10 @@ mesh = SubResource("CylinderMesh_nozzle")
 [node name="FlameParticles" type="GPUParticles3D" parent="ThrusterFL" unique_id=1022371931]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 0)
 material_override = SubResource("StandardMaterial3D_flame")
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 24
 lifetime = 0.25
 process_material = SubResource("ParticleProcessMaterial_flame")
@@ -181,6 +185,10 @@ mesh = SubResource("CylinderMesh_nozzle")
 [node name="FlameParticles" type="GPUParticles3D" parent="ThrusterFR" unique_id=522784185]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 0)
 material_override = SubResource("StandardMaterial3D_flame")
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 24
 lifetime = 0.25
 process_material = SubResource("ParticleProcessMaterial_flame")
@@ -195,6 +203,10 @@ mesh = SubResource("CylinderMesh_nozzle")
 [node name="FlameParticles" type="GPUParticles3D" parent="ThrusterBL" unique_id=1478722121]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 0)
 material_override = SubResource("StandardMaterial3D_flame")
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 24
 lifetime = 0.25
 process_material = SubResource("ParticleProcessMaterial_flame")
@@ -209,6 +221,10 @@ mesh = SubResource("CylinderMesh_nozzle")
 [node name="FlameParticles" type="GPUParticles3D" parent="ThrusterBR" unique_id=1218518438]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 0)
 material_override = SubResource("StandardMaterial3D_flame")
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 amount = 24
 lifetime = 0.25
 process_material = SubResource("ParticleProcessMaterial_flame")
@@ -217,6 +233,10 @@ draw_pass_1 = SubResource("BoxMesh_flame")
 [node name="LandingSmokeParticles" type="GPUParticles3D" parent="." unique_id=1032972764]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.9, 0)
 material_override = SubResource("StandardMaterial3D_smoke")
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 36
 lifetime = 2.2
@@ -226,6 +246,10 @@ draw_pass_1 = SubResource("QuadMesh_smoke")
 [node name="ImpactDustParticles" type="GPUParticles3D" parent="." unique_id=2132451005]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.95, 0)
 material_override = SubResource("StandardMaterial3D_smoke")
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 28
 lifetime = 1.4
@@ -236,6 +260,10 @@ draw_pass_1 = SubResource("QuadMesh_smoke")
 
 [node name="ImpactDebrisParticles" type="GPUParticles3D" parent="." unique_id=1257775602]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.85, 0)
+cast_shadow = 0
+visibility_range_end = 70.0
+visibility_range_end_margin = 10.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 24
 lifetime = 1.5

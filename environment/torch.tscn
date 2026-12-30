@@ -74,6 +74,10 @@ equip_rotation_degrees = Vector3(-35, 0, 0)
 noise = SubResource("FastNoiseLite_pa17o")
 
 [node name="FlameParticles" type="GPUParticles3D" parent="." unique_id=1493383392]
+cast_shadow = 0
+visibility_range_end = 40.0
+visibility_range_end_margin = 6.0
+visibility_range_fade_mode = 1
 amount = 16
 process_material = SubResource("ParticleProcessMaterial_kx7w4")
 draw_pass_1 = SubResource("QuadMesh_wfdi7")

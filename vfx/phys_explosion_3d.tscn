@@ -51,6 +51,10 @@ collision_mask = 5
 shape = SubResource("SphereShape3D_pe3vo")
 
 [node name="BurstSparks" type="GPUParticles3D" parent="." unique_id=648562206]
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 emitting = false
 amount = 40
 lifetime = 0.2
@@ -63,6 +67,10 @@ process_material = SubResource("ParticleProcessMaterial_pe3vo")
 draw_pass_1 = SubResource("RibbonTrailMesh_xtp0q")
 
 [node name="ConstantSparks" type="GPUParticles3D" parent="." unique_id=2062962594]
+cast_shadow = 0
+visibility_range_end = 50.0
+visibility_range_end_margin = 8.0
+visibility_range_fade_mode = 1
 lifetime = 0.2
 fixed_fps = 0
 trail_enabled = true
