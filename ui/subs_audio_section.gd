@@ -109,14 +109,17 @@ const TTS_BACKEND_MODES: Array[String] = ["auto", "neural", "native"]
 ## Button downloading prebuilt sherpa-onnx runtime and female neural voices.
 @onready var tts_install_button: Button = get_node_or_null("%TTSInstallButton")
 
+## Button canceling an active background neural voice download.
+@onready var tts_cancel_button: Button = get_node_or_null("%TTSCancelButton")
+
 ## Label displaying live active TTS backend and download progress status.
 @onready var tts_status_label: Label = get_node_or_null("%TTSStatusLabel")
 
+## Progress bar displaying live neural voice download and extraction progress.
+@onready var tts_install_progress_bar: ProgressBar = get_node_or_null("%TTSInstallProgressBar")
+
 ## Parallel list of voice IDs corresponding to items in [member tts_voice_option].
 var _tts_voice_ids: Array[String] = [""]
-
-## Lazily instantiated in-game neural TTS archive downloader.
-var _tts_installer: NeuralTTSInstaller = null
 
 ## Toggle switch for mono audio mixing.
 @onready var mono_audio_toggle: CheckButton = get_node_or_null("%MonoAudioToggle")
@@ -139,11 +142,15 @@ func _ready() -> void:
 	load_settings()
 
 
-## Disconnects global [GlobalSettings] signals when removed from the scene tree.
+## Disconnects global signals on exit without stopping any active background voice download.
 func _exit_tree() -> void:
 	if is_instance_valid(TTSManager):
 		if TTSManager.backend_changed.is_connected(_on_tts_backend_changed):
 			TTSManager.backend_changed.disconnect(_on_tts_backend_changed)
+		if TTSManager.neural_install_progress.is_connected(_on_tts_install_progress):
+			TTSManager.neural_install_progress.disconnect(_on_tts_install_progress)
+		if TTSManager.neural_install_finished.is_connected(_on_tts_install_finished):
+			TTSManager.neural_install_finished.disconnect(_on_tts_install_finished)
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
@@ -286,9 +293,15 @@ func _connect_signals() -> void:
 		tts_test_button.pressed.connect(_on_tts_test_pressed)
 	if is_instance_valid(tts_install_button):
 		tts_install_button.pressed.connect(_on_tts_install_pressed)
+	if is_instance_valid(tts_cancel_button):
+		tts_cancel_button.pressed.connect(_on_tts_cancel_pressed)
 	if is_instance_valid(TTSManager):
 		if not TTSManager.backend_changed.is_connected(_on_tts_backend_changed):
 			TTSManager.backend_changed.connect(_on_tts_backend_changed)
+		if not TTSManager.neural_install_progress.is_connected(_on_tts_install_progress):
+			TTSManager.neural_install_progress.connect(_on_tts_install_progress)
+		if not TTSManager.neural_install_finished.is_connected(_on_tts_install_finished):
+			TTSManager.neural_install_finished.connect(_on_tts_install_finished)
 	if is_instance_valid(mono_audio_toggle):
 		mono_audio_toggle.toggled.connect(_on_mono_audio_toggled)
 
@@ -394,6 +407,7 @@ func load_settings() -> void:
 		)
 		tts_ui_narration_toggle.set_pressed_no_signal(ui_narration)
 	_refresh_tts_voices_and_status()
+	_sync_tts_install_ui()
 	if is_instance_valid(mono_audio_toggle):
 		var mono_audio: bool = GlobalSettings.get_setting_bool(
 			SettingsSchema.SECTION_AUDIO,
@@ -591,7 +605,7 @@ func _refresh_tts_voices_and_status() -> void:
 		var voice_idx: int = _tts_voice_ids.find(saved_voice)
 		tts_voice_option.select(voice_idx if voice_idx >= 0 else 0)
 	if is_instance_valid(tts_status_label) and is_instance_valid(TTSManager):
-		if not is_instance_valid(_tts_installer) or not _tts_installer.is_installing():
+		if not TTSManager.is_neural_voice_installing():
 			tts_status_label.text = TTSManager.get_backend_status_summary()
 
 
@@ -656,36 +670,70 @@ func _on_tts_test_pressed() -> void:
 		TTSManager.test_voice()
 
 
-## Triggers non-blocking download of prebuilt sherpa-onnx runtime and female voices.
-func _on_tts_install_pressed() -> void:
-	if not is_instance_valid(_tts_installer):
-		_tts_installer = NeuralTTSInstaller.new()
-		_tts_installer.name = "NeuralTTSInstaller"
-		_tts_installer.progress_changed.connect(_on_tts_install_progress)
-		_tts_installer.install_finished.connect(_on_tts_install_finished)
-		add_child(_tts_installer)
-	if _tts_installer.is_installing():
+## Synchronizes download buttons, progress bar, and status text with [TTSManager].
+func _sync_tts_install_ui() -> void:
+	if not is_instance_valid(TTSManager):
 		return
+	var state: Dictionary = TTSManager.get_neural_install_state()
+	var installing: bool = bool(state.get("is_installing", false))
+	var status_text: String = str(state.get("status_text", ""))
+	var ratio: float = float(state.get("ratio", 0.0))
+
+	if is_instance_valid(tts_install_button):
+		tts_install_button.disabled = installing
+	if is_instance_valid(tts_cancel_button):
+		tts_cancel_button.visible = installing
+	if is_instance_valid(tts_install_progress_bar):
+		tts_install_progress_bar.visible = installing
+		tts_install_progress_bar.value = clampf(ratio * 100.0, 0.0, 100.0) if installing else 0.0
+	if is_instance_valid(tts_status_label):
+		if installing and not status_text.is_empty():
+			tts_status_label.text = status_text
+		elif not installing:
+			tts_status_label.text = TTSManager.get_backend_status_summary()
+
+
+## Triggers non-blocking download of sherpa-onnx runtime and female voices via [TTSManager].
+func _on_tts_install_pressed() -> void:
+	if not is_instance_valid(TTSManager) or TTSManager.is_neural_voice_installing():
+		return
+	TTSManager.start_neural_voice_install()
+	if TTSManager.is_neural_voice_installing():
+		_sync_tts_install_ui()
+
+
+## Cancels an active background neural TTS voice download.
+func _on_tts_cancel_pressed() -> void:
+	if is_instance_valid(TTSManager):
+		TTSManager.cancel_neural_voice_install()
+
+
+## Updates [member tts_status_label] and [member tts_install_progress_bar] during installation.
+func _on_tts_install_progress(status_text: String, ratio: float) -> void:
 	if is_instance_valid(tts_install_button):
 		tts_install_button.disabled = true
-	_tts_installer.start_install()
-
-
-## Updates [member tts_status_label] as neural TTS archives download and extract.
-func _on_tts_install_progress(status_text: String, _ratio: float) -> void:
+	if is_instance_valid(tts_cancel_button):
+		tts_cancel_button.visible = true
+	if is_instance_valid(tts_install_progress_bar):
+		tts_install_progress_bar.visible = true
+		tts_install_progress_bar.value = clampf(ratio * 100.0, 0.0, 100.0)
 	if is_instance_valid(tts_status_label):
 		tts_status_label.text = status_text
 
 
-## Finalizes neural TTS installation and triggers backend re-discovery.
+## Finalizes neural TTS installation UI when [TTSManager] finishes, fails, or cancels.
 func _on_tts_install_finished(success: bool, message: String) -> void:
 	if is_instance_valid(tts_install_button):
 		tts_install_button.disabled = false
-	if is_instance_valid(tts_status_label):
-		tts_status_label.text = message
-	if success and is_instance_valid(TTSManager):
-		TTSManager.reinitialize_backend()
+	if is_instance_valid(tts_cancel_button):
+		tts_cancel_button.visible = false
+	if is_instance_valid(tts_install_progress_bar):
+		tts_install_progress_bar.visible = false
+		tts_install_progress_bar.value = 0.0
+	if success:
 		_refresh_tts_voices_and_status()
+	if is_instance_valid(tts_status_label) and not message.is_empty():
+		tts_status_label.text = message
 
 
 ## Refreshes voice list and backend status whenever [TTSManager] switches backends.
