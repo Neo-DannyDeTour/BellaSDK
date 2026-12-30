@@ -17,10 +17,10 @@ const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
 	"addons",
-	"asset_integration",
 	"build",
 	"demo",
 	"humanizer",
+	"test",
 	"venv",
 ]
 
