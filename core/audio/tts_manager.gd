@@ -92,6 +92,9 @@ var _ttsandy_triggered: bool = false
 ## Optional override callable returning a [TTSBackendBase] for deterministic testing.
 var _piper_probe_override: Callable = Callable()
 
+## Monotonic generation counter invalidating stale background neural backend probe results.
+var _probe_generation: int = 0
+
 
 ## Backwards-compatible alias for [TTSBackendBase].
 class TTSBackendAdapter:
@@ -332,18 +335,20 @@ class PiperPluginBackend:
 		return 1
 
 
-## Initializes TTS state, subscribes to global events, and defers non-blocking backend discovery.
+## Initializes TTS state, subscribes to global events, and defers backend discovery when enabled.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_initial_settings()
 	set_process(_tts_enabled)
 	_connect_events()
 	print("TTSManager: Autoload initialized. Enabled=", _tts_enabled, " Mode=", _backend_mode)
-	_initialize_backend.call_deferred()
+	if _tts_enabled:
+		_initialize_backend.call_deferred()
 
 
 ## Cleans up signal subscriptions, active speech, and owned backend resources on exit.
 func _exit_tree() -> void:
+	_probe_generation += 1
 	_disconnect_events()
 	stop()
 	if _backend != null:
@@ -473,6 +478,7 @@ func get_backend_status_summary() -> String:
 
 ## Replaces the active backend adapter (useful for plugins and unit tests).
 func set_backend(adapter: TTSBackendBase) -> void:
+	_probe_generation += 1
 	if _backend != null and _backend != adapter:
 		_backend.stop()
 		_backend.cleanup()
@@ -485,6 +491,7 @@ func set_backend(adapter: TTSBackendBase) -> void:
 
 ## Re-runs backend probing using the current [member _backend_mode] preference.
 func reinitialize_backend() -> void:
+	_probe_generation += 1
 	_backend_initialized = false
 	_initialize_backend()
 
@@ -635,22 +642,84 @@ func _initialize_backend() -> void:
 	if _backend_initialized and _backend != null:
 		return
 
-	var selected: TTSBackendBase = null
-	if _backend_mode == BACKEND_MODE_NATIVE:
-		selected = NativeDisplayServerBackend.new()
-	else:
-		selected = _probe_neural_backend()
+	if _backend_mode == BACKEND_MODE_NATIVE or OS.has_feature("web"):
+		set_backend(NativeDisplayServerBackend.new())
+		print("TTSManager: Active TTS backend -> ", _backend.get_backend_name())
+		if _tts_enabled and not _backend.is_available():
+			_warn_if_backend_unavailable()
+		return
+
+	if _piper_probe_override.is_valid():
+		var selected: TTSBackendBase = _probe_neural_backend()
 		if _backend_mode == BACKEND_MODE_AUTO and (selected == null or not selected.is_available()):
 			if selected != null:
 				selected.cleanup()
 			selected = NativeDisplayServerBackend.new()
 		elif selected == null:
 			selected = NativeDisplayServerBackend.new()
+		set_backend(selected)
+		print("TTSManager: Active TTS backend -> ", _backend.get_backend_name())
+		if _tts_enabled and not _backend.is_available():
+			_warn_if_backend_unavailable()
+		return
 
-	set_backend(selected)
-	print("TTSManager: Active TTS backend -> ", _backend.get_backend_name())
+	if _backend_mode == BACKEND_MODE_AUTO:
+		set_backend(NativeDisplayServerBackend.new())
+		print("TTSManager: Active TTS backend -> ", _backend.get_backend_name())
+	else:
+		if _backend != null:
+			_backend.stop()
+			_backend.cleanup()
+			_backend = null
+		_backend_initialized = true
 
-	if _tts_enabled and not _backend.is_available():
+	_dispatch_async_neural_probe()
+
+
+## Schedules background sherpa-onnx CLI discovery on [WorkerThreadPool].
+func _dispatch_async_neural_probe() -> void:
+	_probe_generation += 1
+	var probe_gen: int = _probe_generation
+	var manager_ref: WeakRef = weakref(self)
+	WorkerThreadPool.add_task(_run_neural_probe_task.bind(manager_ref, probe_gen))
+
+
+## Worker thread task running environment discovery without touching the scene tree.
+static func _run_neural_probe_task(manager_ref: WeakRef, probe_gen: int) -> void:
+	var probe_result: Dictionary = SherpaCLIBackend.probe_environment()
+	_deliver_neural_probe_result.call_deferred(manager_ref, probe_gen, probe_result)
+
+
+## Main-thread trampoline safely delivering worker probe results if the manager is still alive.
+static func _deliver_neural_probe_result(
+	manager_ref: WeakRef, probe_gen: int, probe_result: Dictionary
+) -> void:
+	var manager_obj: Variant = manager_ref.get_ref()
+	if not is_instance_valid(manager_obj) or not (manager_obj is Node):
+		return
+	var manager_node: Node = manager_obj as Node
+	manager_node.call(&"_on_neural_probe_completed", probe_gen, probe_result)
+
+
+## Applies an asynchronous neural probe result on the main thread when its generation is current.
+func _on_neural_probe_completed(probe_gen: int, probe_result: Dictionary) -> void:
+	if probe_gen != _probe_generation or not is_inside_tree():
+		return
+
+	var neural_available: bool = bool(probe_result.get("available", false))
+	if neural_available:
+		var sherpa_backend: SherpaCLIBackend = SherpaCLIBackend.from_probe_result(
+			self, probe_result
+		)
+		set_backend(sherpa_backend)
+		print("TTSManager: Active TTS backend -> ", _backend.get_backend_name())
+		return
+
+	if _backend_mode == BACKEND_MODE_NEURAL and _backend == null:
+		set_backend(NativeDisplayServerBackend.new())
+		print("TTSManager: Active TTS backend -> ", _backend.get_backend_name())
+
+	if _tts_enabled and (_backend == null or not _backend.is_available()):
 		_warn_if_backend_unavailable()
 
 
@@ -684,12 +753,8 @@ func _warn_if_backend_unavailable() -> void:
 
 ## Checks whether the ttsandy hold action is currently pressed via GestureInputManager or Input.
 func _is_ttsandy_pressed() -> bool:
-	if has_node("/root/GestureInputManager"):
-		var gesture_mgr: Node = get_node("/root/GestureInputManager")
-		if gesture_mgr.has_method(&"is_action_pressed"):
-			var pressed_val: Variant = gesture_mgr.call(&"is_action_pressed", "ttsandy")
-			if pressed_val is bool:
-				return pressed_val as bool
+	if is_instance_valid(GestureInputManager):
+		return GestureInputManager.is_action_pressed(&"ttsandy")
 	return Input.is_action_pressed(&"ttsandy")
 
 

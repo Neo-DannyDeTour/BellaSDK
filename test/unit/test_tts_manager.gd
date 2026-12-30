@@ -446,3 +446,147 @@ func test_backend_mode_native_skips_neural_probe() -> void:
 	_tts_manager.call(&"reinitialize_backend")
 
 	assert_eq(_tts_manager.call(&"get_active_backend_name"), "native_display_server")
+
+
+## Verifies _ready() skips backend initialization when tts_enabled is false and initializes lazily.
+func test_ready_skips_backend_init_when_tts_disabled_and_inits_on_enable() -> void:
+	GlobalSettings.save_setting("Accessibility", "tts_enabled", false, false)
+
+	var probe_calls: Array[int] = [0]
+	var mock_neural: MockTTSBackend = MockTTSBackend.new()
+	mock_neural.backend_name = "sherpa_cli"
+	mock_neural.available = true
+
+	var lazy_manager: Node = TTS_MANAGER_SCRIPT.new()
+	lazy_manager.set(
+		&"_piper_probe_override",
+		func() -> Variant:
+			probe_calls[0] += 1
+			return mock_neural
+	)
+	add_child_autofree(lazy_manager)
+	await get_tree().process_frame
+
+	assert_false(
+		bool(lazy_manager.get(&"_backend_initialized")),
+		"TTSManager._ready() must leave _backend_initialized false when tts_enabled is false."
+	)
+	assert_null(
+		lazy_manager.get(&"_backend"),
+		"TTSManager._ready() must leave _backend null when tts_enabled is false."
+	)
+	assert_eq(
+		probe_calls[0],
+		0,
+		"TTSManager._ready() must not invoke neural probing when tts_enabled is false."
+	)
+
+	lazy_manager.call(&"set_tts_enabled", true)
+	assert_true(
+		bool(lazy_manager.get(&"_backend_initialized")),
+		"set_tts_enabled(true) must lazily initialize the TTS backend."
+	)
+	assert_eq(probe_calls[0], 1, "Enabling TTS must invoke backend discovery once.")
+	assert_eq(lazy_manager.call(&"get_active_backend_name"), "sherpa_cli")
+
+
+## Verifies SherpaCLIBackend.from_probe_result() populates state from pre-discovered worker data.
+func test_sherpa_cli_from_probe_result_populates_without_io() -> void:
+	var probe_result: Dictionary = {
+		"binary_path": "/virtual/bin/sherpa-onnx-offline-tts",
+		"voices":
+		[
+			{
+				"id": "kokoro:af_bella",
+				"label": "Kokoro Bella (EN)",
+				"locale": "en",
+				"kind": "kokoro",
+				"model_path": "/virtual/models/kokoro/model.int8.onnx",
+				"voices_path": "/virtual/models/kokoro/voices.bin",
+				"tokens_path": "/virtual/models/kokoro/tokens.txt",
+				"data_dir": "",
+				"sid": 2,
+			}
+		],
+		"available": true,
+	}
+
+	var backend: SherpaCLIBackend = SherpaCLIBackend.from_probe_result(self, probe_result)
+	assert_true(backend.is_available(), "Pre-discovered backend must report available.")
+	assert_eq(backend.get_binary_path(), "/virtual/bin/sherpa-onnx-offline-tts")
+	assert_eq(backend.get_available_voices().size(), 1)
+	assert_eq(backend.get_active_voice_id(), "kokoro:af_bella")
+	backend.cleanup()
+
+
+## Verifies async neural probe completion discards stale generations and applies matching results.
+func test_async_probe_completion_and_stale_generation_discard() -> void:
+	var mock_initial: MockTTSBackend = MockTTSBackend.new()
+	mock_initial.backend_name = "mock_initial"
+	_tts_manager.call(&"set_backend", mock_initial)
+
+	var changed_backends: Array[String] = []
+	Signal(_tts_manager, &"backend_changed").connect(
+		func(backend_name: String) -> void: changed_backends.append(backend_name)
+	)
+
+	var probe_result: Dictionary = {
+		"binary_path": "/virtual/bin/sherpa-onnx-offline-tts",
+		"voices":
+		[
+			{
+				"id": "kokoro:af_bella",
+				"label": "Kokoro Bella (EN)",
+				"locale": "en",
+				"kind": "kokoro",
+				"model_path": "/virtual/models/kokoro/model.int8.onnx",
+				"voices_path": "/virtual/models/kokoro/voices.bin",
+				"tokens_path": "/virtual/models/kokoro/tokens.txt",
+				"data_dir": "",
+				"sid": 2,
+			}
+		],
+		"available": true,
+	}
+
+	var current_gen: int = int(_tts_manager.get(&"_probe_generation"))
+	_tts_manager.call(&"_on_neural_probe_completed", current_gen - 1, probe_result)
+	assert_eq(
+		_tts_manager.call(&"get_active_backend_name"),
+		"mock_initial",
+		"Stale probe generation must be discarded without replacing active backend."
+	)
+	assert_eq(changed_backends.size(), 0, "Stale probe result must not emit backend_changed.")
+
+	_tts_manager.call(&"_on_neural_probe_completed", current_gen, probe_result)
+	assert_eq(
+		_tts_manager.call(&"get_active_backend_name"),
+		"sherpa_cli",
+		"Current probe generation must activate SherpaCLIBackend."
+	)
+	assert_eq(changed_backends.size(), 1, "Matching probe result must emit backend_changed once.")
+	assert_eq(changed_backends[0], "sherpa_cli")
+
+
+## Verifies desktop auto mode activates native fallback immediately and dispatches async probe.
+func test_reinitialize_backend_auto_mode_activates_native_immediately() -> void:
+	_tts_manager.set(&"_piper_probe_override", Callable())
+	_tts_manager.set(&"_backend_mode", "auto")
+	var gen_before: int = int(_tts_manager.get(&"_probe_generation"))
+
+	_tts_manager.call(&"reinitialize_backend")
+
+	assert_true(
+		bool(_tts_manager.get(&"_backend_initialized")),
+		"reinitialize_backend() must mark backend initialized immediately in auto mode."
+	)
+	assert_eq(
+		_tts_manager.call(&"get_active_backend_name"),
+		"native_display_server",
+		"Desktop auto mode must immediately activate native fallback while async probe runs."
+	)
+	assert_gt(
+		int(_tts_manager.get(&"_probe_generation")),
+		gen_before,
+		"Dispatching async neural probe must advance _probe_generation."
+	)
