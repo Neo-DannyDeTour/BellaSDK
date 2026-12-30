@@ -6,6 +6,7 @@ const TEST_SECTION: String = "TestSettingsUiHelpers"
 const CONTROLS_PANEL_SCENE: PackedScene = preload("res://ui/controls_panel.tscn")
 const ACCESSIBILITY_PANEL_SCENE: PackedScene = preload("res://ui/accessibility_panel.tscn")
 const AUDIO_PANEL_SCENE: PackedScene = preload("res://ui/audio_panel.tscn")
+const VIDEO_OPTIONS_PANEL_SCENE: PackedScene = preload("res://ui/video_options_panel.tscn")
 
 var _saved_aim_assist_mode: int = 1
 var _saved_aim_assist: bool = true
@@ -1553,3 +1554,249 @@ func test_audio_panel_unified_bus_sliders_and_focus() -> void:
 	GlobalSettings.save_setting(
 		SettingsSchema.SECTION_ACCESSIBILITY, "subtitle_bg_opacity", saved_sub_opacity
 	)
+
+
+## Verifies set_group_button_silent and sync_button_row resolve unknown keys identically.
+func test_button_row_fallback_parity_on_unknown_key() -> void:
+	var btn_off: Button = Button.new()
+	var btn_med: Button = Button.new()
+	var btn_high: Button = Button.new()
+	add_child_autofree(btn_off)
+	add_child_autofree(btn_med)
+	add_child_autofree(btn_high)
+
+	var mapping: Dictionary[String, Button] = {
+		"Off": btn_off,
+		"Medium": btn_med,
+		"High": btn_high,
+	}
+	SettingsControlHelpers.setup_button_group(mapping)
+
+	# With explicit fallback "Off", both apply and reload resolve unknown keys to "Off".
+	SettingsControlHelpers.set_group_button_silent(mapping, "UnknownTier", "Off")
+	assert_true(btn_off.button_pressed)
+	assert_false(btn_med.button_pressed)
+
+	GlobalSettings.save_setting(TEST_SECTION, "parity_key", "UnknownTier")
+	var valid_tiers: Array[String] = ["Off", "Medium", "High"]
+	SettingsControlHelpers.sync_button_row(
+		mapping, "parity_key", "Medium", valid_tiers, "Off", TEST_SECTION
+	)
+	assert_true(
+		btn_off.button_pressed,
+		"sync_button_row must match set_group_button_silent when explicit fallback_key is given."
+	)
+	assert_false(btn_med.button_pressed)
+
+	# With fallback matching default, both apply and reload resolve unknown keys to "Medium".
+	SettingsControlHelpers.set_group_button_silent(mapping, "UnknownTier", "Medium")
+	assert_true(btn_med.button_pressed)
+	SettingsControlHelpers.sync_button_row(
+		mapping, "parity_key", "Medium", valid_tiers, "Medium", TEST_SECTION
+	)
+	assert_true(btn_med.button_pressed)
+
+
+## Verifies Ultra SSAO sync, FSR 1.0/2.2 selector, two-decimal scale, and custom scale clearing.
+func test_video_options_ssao_ultra_fsr_modes_and_custom_scale() -> void:
+	var prev_config: Dictionary = GraphicsManager.active_config.duplicate(true)
+	var panel: VideoOptions = VIDEO_OPTIONS_PANEL_SCENE.instantiate() as VideoOptions
+	add_child_autofree(panel)
+
+	var quality: QualitySection = panel.quality_section
+	var effects: EffectsSection = panel.effects_section
+
+	# Applying Ultra preset immediately highlights SSAO Ultra and keeps it on reload.
+	quality.preset_ultra_button.pressed.emit()
+	assert_true(
+		effects.ssao_ultra_button.button_pressed,
+		"Ultra preset must immediately highlight SSAO Ultra."
+	)
+	assert_false(effects.ssao_off_button.button_pressed)
+	assert_false(effects.ssao_medium_button.button_pressed)
+
+	effects.load_settings()
+	assert_true(
+		effects.ssao_ultra_button.button_pressed,
+		"Reloading EffectsSection must keep SSAO Ultra highlighted."
+	)
+
+	# FSROptionButton exposes all 7 VideoConfig.FSR_MODES keys.
+	assert_eq(
+		quality.fsr_options.get_item_count(),
+		VideoConfig.FSR_MODES.size(),
+		"FSROptionButton must expose every entry in VideoConfig.FSR_MODES."
+	)
+	var exposed_fsr_keys: Array[String] = []
+	for idx: int in range(quality.fsr_options.get_item_count()):
+		exposed_fsr_keys.append(
+			SettingsControlHelpers.get_dropdown_canonical_value(quality.fsr_options, idx)
+		)
+	for expected_key: String in VideoConfig.FSR_MODES.keys():
+		assert_true(
+			exposed_fsr_keys.has(expected_key),
+			"FSROptionButton must include canonical mode: " + expected_key
+		)
+
+	# Selecting FSR 2.2 Quality displays exact 2-decimal scale "0.77".
+	var fsr2_quality_idx: int = exposed_fsr_keys.find("Quality")
+	quality.fsr_options.select(fsr2_quality_idx)
+	quality.fsr_options.item_selected.emit(fsr2_quality_idx)
+	assert_eq(quality.res_scale_line.text, "0.77")
+	assert_almost_eq(quality.res_scale_slider.value, 0.77, 0.001)
+
+	# Selecting FSR 1.0 Balanced displays "0.67" and persists cleanly across reload.
+	var fsr1_bal_idx: int = exposed_fsr_keys.find("FSR 1.0 Balanced")
+	quality.fsr_options.select(fsr1_bal_idx)
+	quality.fsr_options.item_selected.emit(fsr1_bal_idx)
+	assert_eq(quality.res_scale_line.text, "0.67")
+	assert_almost_eq(quality.res_scale_slider.value, 0.67, 0.001)
+	assert_eq(str(GlobalSettings.get_setting("Settings", "fsr_mode", "")), "FSR 1.0 Balanced")
+
+	quality.load_settings()
+	assert_eq(
+		SettingsControlHelpers.get_dropdown_canonical_value(
+			quality.fsr_options, quality.fsr_options.selected
+		),
+		"FSR 1.0 Balanced",
+		"Reloading QualitySection must preserve saved FSR 1.0 Balanced selection."
+	)
+	assert_eq(quality.res_scale_line.text, "0.67")
+
+	# Custom resolution scale (0.80) switches fsr_mode to Disabled (Native).
+	quality.res_scale_slider.value = 0.80
+	assert_eq(quality.res_scale_line.text, "0.80")
+	assert_eq(
+		SettingsControlHelpers.get_dropdown_canonical_value(
+			quality.fsr_options, quality.fsr_options.selected
+		),
+		VideoConfig.DEFAULT_FSR_MODE,
+		"Custom resolution scale must switch FSR selector to Disabled (Native)."
+	)
+	assert_eq(
+		str(GlobalSettings.get_setting("Settings", "fsr_mode", "")), VideoConfig.DEFAULT_FSR_MODE
+	)
+
+	# Restore previous GraphicsManager/GlobalSettings state.
+	GlobalSettings.save_settings_bulk("Settings", prev_config, false)
+	GraphicsManager.load_from_disk()
+
+
+## Verifies live SDFGI->SSIL and FSR 2->TAA override indicators preserve saved settings.
+func test_video_options_sdfgi_and_fsr2_override_indicators() -> void:
+	var prev_config: Dictionary = GraphicsManager.active_config.duplicate(true)
+	var prev_locale: String = TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+
+	var panel: VideoOptions = VIDEO_OPTIONS_PANEL_SCENE.instantiate() as VideoOptions
+	add_child_autofree(panel)
+	var quality: QualitySection = panel.quality_section
+	var effects: EffectsSection = panel.effects_section
+
+	# Start with SDFGI Off and SSIL High; SSIL buttons must be enabled and note hidden.
+	effects.sdfgi_off_button.button_pressed = true
+	effects.sdfgi_off_button.pressed.emit()
+	effects.ssi_high_button.button_pressed = true
+	effects.ssi_high_button.pressed.emit()
+	assert_false(effects.ssi_low_button.disabled)
+	assert_false(effects.ssi_medium_button.disabled)
+	assert_false(effects.ssi_high_button.disabled)
+	assert_false(effects.ssi_override_note_label.visible)
+
+	# Enabling SDFGI disables SSIL tiers above Off and shows helper note without wiping saved ssi.
+	effects.sdfgi_high_button.button_pressed = true
+	effects.sdfgi_high_button.pressed.emit()
+	assert_false(effects.ssi_off_button.disabled)
+	assert_true(effects.ssi_low_button.disabled)
+	assert_true(effects.ssi_medium_button.disabled)
+	assert_true(effects.ssi_high_button.disabled)
+	assert_true(effects.ssi_override_note_label.visible)
+	assert_false(effects.ssi_override_note_label.text.is_empty())
+	assert_eq(
+		str(GlobalSettings.get_setting("Settings", "ssi", "")),
+		"High",
+		"Enabling SDFGI must preserve the player's saved ssi tier."
+	)
+
+	# Turning SDFGI Off re-enables SSIL buttons and hides the override note.
+	effects.sdfgi_off_button.button_pressed = true
+	effects.sdfgi_off_button.pressed.emit()
+	assert_false(effects.ssi_low_button.disabled)
+	assert_false(effects.ssi_medium_button.disabled)
+	assert_false(effects.ssi_high_button.disabled)
+	assert_false(effects.ssi_override_note_label.visible)
+	assert_true(effects.ssi_high_button.button_pressed)
+
+	# Pick TAA (Smooth) while FSR is Disabled (Native).
+	var taa_idx: int = -1
+	var taa_fxaa_idx: int = -1
+	for idx: int in range(quality.aa_options.get_item_count()):
+		var aa_key: String = SettingsControlHelpers.get_dropdown_canonical_value(
+			quality.aa_options, idx
+		)
+		if aa_key == "TAA (Smooth)":
+			taa_idx = idx
+		elif aa_key == "TAA + FXAA (High)":
+			taa_fxaa_idx = idx
+	assert_ne(taa_idx, -1)
+	assert_ne(taa_fxaa_idx, -1)
+
+	quality.aa_options.select(taa_idx)
+	quality.aa_options.item_selected.emit(taa_idx)
+	assert_false(quality.aa_options.is_item_disabled(taa_idx))
+	assert_false(quality.aa_options.is_item_disabled(taa_fxaa_idx))
+	assert_false(quality.aa_override_note_label.visible)
+
+	# Enable FSR 2.2 Quality -> TAA items become disabled and note appears, saved aa_mode preserved.
+	var fsr2_idx: int = -1
+	var fsr1_idx: int = -1
+	var native_idx: int = -1
+	for idx: int in range(quality.fsr_options.get_item_count()):
+		var fsr_key: String = SettingsControlHelpers.get_dropdown_canonical_value(
+			quality.fsr_options, idx
+		)
+		if fsr_key == "Quality":
+			fsr2_idx = idx
+		elif fsr_key == "FSR 1.0 Quality":
+			fsr1_idx = idx
+		elif fsr_key == VideoConfig.DEFAULT_FSR_MODE:
+			native_idx = idx
+
+	quality.fsr_options.select(fsr2_idx)
+	quality.fsr_options.item_selected.emit(fsr2_idx)
+	assert_true(quality.aa_options.is_item_disabled(taa_idx))
+	assert_true(quality.aa_options.is_item_disabled(taa_fxaa_idx))
+	assert_true(quality.aa_override_note_label.visible)
+	assert_false(quality.aa_override_note_label.tooltip_text.is_empty())
+	assert_eq(
+		str(GlobalSettings.get_setting("Settings", "aa_mode", "")),
+		"TAA (Smooth)",
+		"Enabling FSR 2 must preserve the player's saved aa_mode."
+	)
+
+	# Switching to FSR 1.0 Quality restores TAA availability and preserves saved TAA selection.
+	quality.fsr_options.select(fsr1_idx)
+	quality.fsr_options.item_selected.emit(fsr1_idx)
+	assert_false(quality.aa_options.is_item_disabled(taa_idx))
+	assert_false(quality.aa_options.is_item_disabled(taa_fxaa_idx))
+	assert_false(quality.aa_override_note_label.visible)
+	assert_eq(
+		SettingsControlHelpers.get_dropdown_canonical_value(
+			quality.aa_options, quality.aa_options.selected
+		),
+		"TAA (Smooth)"
+	)
+
+	# Switching back to FSR 2.2 then Disabled (Native) via custom scale also clears TAA override.
+	quality.fsr_options.select(fsr2_idx)
+	quality.fsr_options.item_selected.emit(fsr2_idx)
+	assert_true(quality.aa_override_note_label.visible)
+	quality.res_scale_slider.value = 0.80
+	assert_eq(quality.fsr_options.selected, native_idx)
+	assert_false(quality.aa_options.is_item_disabled(taa_idx))
+	assert_false(quality.aa_override_note_label.visible)
+
+	# Restore locale and previous GraphicsManager/GlobalSettings state.
+	TranslationServer.set_locale(prev_locale)
+	GlobalSettings.save_settings_bulk("Settings", prev_config, false)
+	GraphicsManager.load_from_disk()

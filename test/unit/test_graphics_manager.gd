@@ -742,3 +742,66 @@ func test_apply_display_cli_overrides_does_not_overwrite_saved_config() -> void:
 	)
 
 	graphics.call("reset_to_defaults")
+
+
+## Verifies all presets round-trip accurately through VideoOptions UI and GraphicsManager.
+func test_video_options_preset_round_trip_and_renderer_overrides() -> void:
+	var prev_config: Dictionary = GraphicsManager.active_config.duplicate(true)
+	var VideoOptionsScene: PackedScene = preload("res://ui/video_options_panel.tscn")
+	var panel: VideoOptions = VideoOptionsScene.instantiate() as VideoOptions
+	add_child_autofree(panel)
+
+	var quality: QualitySection = panel.quality_section
+	var effects: EffectsSection = panel.effects_section
+
+	for preset_name: String in ["Low", "Medium", "High", "Ultra"]:
+		panel._on_preset_changed(preset_name)
+		var preset_data: Dictionary = VideoConfig.PRESETS[preset_name] as Dictionary
+		var expected_ssao: String = str(preset_data["ssao"])
+		var expected_sdfgi: String = str(preset_data["sdfgi"])
+		var expected_scale: float = float(preset_data["resolution_scale"])
+
+		assert_eq(
+			str(GraphicsManager.get_setting("ssao", "")),
+			expected_ssao,
+			"GraphicsManager must persist expected SSAO tier for preset " + preset_name
+		)
+		assert_eq(
+			quality.res_scale_line.text,
+			"%.2f" % expected_scale,
+			"Resolution scale line must use two-decimal formatting for preset " + preset_name
+		)
+		if expected_ssao == "Ultra":
+			assert_true(effects.ssao_ultra_button.button_pressed)
+		elif expected_ssao == "Medium":
+			assert_true(effects.ssao_medium_button.button_pressed)
+		elif expected_ssao == "Low":
+			assert_true(effects.ssao_low_button.button_pressed)
+		else:
+			assert_true(effects.ssao_off_button.button_pressed)
+
+		var sdfgi_enabled: bool = expected_sdfgi != "Off"
+		assert_eq(
+			effects.ssi_override_note_label.visible,
+			sdfgi_enabled,
+			"SSIL override note visibility must match SDFGI state on preset " + preset_name
+		)
+		assert_eq(
+			effects.ssi_high_button.disabled,
+			sdfgi_enabled,
+			"SSIL High button disabled state must match SDFGI state on preset " + preset_name
+		)
+
+		# Re-sync from GlobalSettings (simulating close + reopen) and verify identical UI state.
+		quality.load_settings()
+		effects.load_settings()
+		if expected_ssao == "Ultra":
+			assert_true(
+				effects.ssao_ultra_button.button_pressed,
+				"SSAO Ultra must remain highlighted after reopening VideoOptions."
+			)
+		assert_eq(effects.ssi_override_note_label.visible, sdfgi_enabled)
+
+	GlobalSettings.save_settings_bulk("Settings", prev_config, false)
+	GraphicsManager.load_from_disk()
+	graphics.call("reset_to_defaults")

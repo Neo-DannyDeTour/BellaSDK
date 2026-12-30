@@ -449,13 +449,26 @@ autowrap_mode = 3
 [node name="Control7" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=489964209]
 layout_mode = 2
 
-[node name="AAOptionButton" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1857323152]
-unique_name_in_owner = true
+[node name="AAControlContainer" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1857323151]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
+
+[node name="AAOptionButton" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer/AAControlContainer" unique_id=1857323152]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 text_overrun_behavior = 3
 clip_text = true
+
+[node name="AAOverrideNoteLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer/AAControlContainer" unique_id=1857323153]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.95, 0.78, 0.42, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
 
 [node name="FSRLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=1851803750]
 layout_mode = 2
@@ -468,44 +481,11 @@ autowrap_mode = 3
 [node name="Control5" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=2136741594]
 layout_mode = 2
 
-[node name="FSRButtons" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=672198012]
+[node name="FSROptionButton" type="OptionButton" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer" unique_id=672198012]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
-
-[node name="FSRNativeButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer/FSRButtons" unique_id=191050001]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Native"
-tooltip_text = "Native"
-text_overrun_behavior = 3
-clip_text = true
-
-[node name="FSRQualityButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer/FSRButtons" unique_id=191050002]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Quality"
-tooltip_text = "Quality"
-text_overrun_behavior = 3
-clip_text = true
-
-[node name="FSRBalancedButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer/FSRButtons" unique_id=191050003]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Balanced"
-tooltip_text = "Balanced"
-text_overrun_behavior = 3
-clip_text = true
-
-[node name="FSRPerfButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/QualitySection/GridContainer/FSRButtons" unique_id=191050004]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Perform"
-tooltip_text = "Perform"
 text_overrun_behavior = 3
 clip_text = true
 
@@ -839,6 +819,15 @@ tooltip_text = "High"
 text_overrun_behavior = 3
 clip_text = true
 
+[node name="SSAOUltraButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSAOButtons" unique_id=184010005]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Ultra"
+tooltip_text = "Ultra"
+text_overrun_behavior = 3
+clip_text = true
+
 [node name="SSILabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1431800039]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -850,12 +839,16 @@ autowrap_mode = 3
 [node name="Control6" type="Control" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1317389459]
 layout_mode = 2
 
-[node name="SSIButtons" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=739962485]
+[node name="SSIControlContainer" type="VBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=739962484]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.25
 
-[node name="SSIOffButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIButtons" unique_id=184020001]
+[node name="SSIButtons" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIControlContainer" unique_id=739962485]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SSIOffButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIControlContainer/SSIButtons" unique_id=184020001]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -864,7 +857,7 @@ tooltip_text = "Off"
 text_overrun_behavior = 3
 clip_text = true
 
-[node name="SSILowButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIButtons" unique_id=184020002]
+[node name="SSILowButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIControlContainer/SSIButtons" unique_id=184020002]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -873,7 +866,7 @@ tooltip_text = "Low"
 text_overrun_behavior = 3
 clip_text = true
 
-[node name="SSIMediumButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIButtons" unique_id=184020003]
+[node name="SSIMediumButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIControlContainer/SSIButtons" unique_id=184020003]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -882,7 +875,7 @@ tooltip_text = "Med"
 text_overrun_behavior = 3
 clip_text = true
 
-[node name="SSIHighButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIButtons" unique_id=184020004]
+[node name="SSIHighButton" type="Button" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIControlContainer/SSIButtons" unique_id=184020004]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -890,6 +883,15 @@ text = "High"
 tooltip_text = "High"
 text_overrun_behavior = 3
 clip_text = true
+
+[node name="SSIOverrideNoteLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer/SSIControlContainer" unique_id=739962486]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.95, 0.78, 0.42, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
 
 [node name="SSRLabel" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer/SettingsScroll/SettingsTabs/EffectsSection/GridContainer" unique_id=1861964047]
 layout_mode = 2
