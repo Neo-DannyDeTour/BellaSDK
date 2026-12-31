@@ -2,6 +2,9 @@
 class_name TTSBackendBase
 extends RefCounted
 
+## Emitted when runtime synthesis fails so [TTSManager] can fall back safely.
+signal synthesis_failed(text: String, exit_code: int, error_output: String)
+
 
 ## Returns the human-readable backend identifier.
 func get_backend_name() -> String:
@@ -56,3 +59,8 @@ func get_active_voice_id() -> String:
 ## Returns discovered voices as dictionaries with "id", "label", and "locale" keys.
 func get_available_voices() -> Array[Dictionary]:
 	return []
+
+
+## Returns true if the backend has encountered a runtime synthesis failure.
+func has_synthesis_failed() -> bool:
+	return false

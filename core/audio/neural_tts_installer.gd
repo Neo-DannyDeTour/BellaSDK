@@ -87,7 +87,8 @@ func start_install() -> void:
 			)
 		)
 
-	if not DirAccess.dir_exists_absolute(models_dir.path_join("kokoro-int8-multi-lang-v1_0")):
+	var kokoro_dir: String = models_dir.path_join("kokoro-int8-multi-lang-v1_0")
+	if not is_kokoro_model_complete(kokoro_dir):
 		(
 			_queue
 			. append(
@@ -95,13 +96,15 @@ func start_install() -> void:
 					"url": MODELS_RELEASE_BASE + KOKORO_ARCHIVE,
 					"dest_archive": cache_dir.path_join(KOKORO_ARCHIVE),
 					"extract_dir": models_dir,
+					"target_dir": kokoro_dir,
 					"strip_components": 0,
 					"label": tr("Downloading Kokoro female voices (EN/ES)..."),
 				}
 			)
 		)
 
-	if not DirAccess.dir_exists_absolute(models_dir.path_join("vits-piper-ru_RU-irina-medium")):
+	var ru_dir: String = models_dir.path_join("vits-piper-ru_RU-irina-medium")
+	if not is_vits_model_complete(ru_dir):
 		(
 			_queue
 			. append(
@@ -109,6 +112,7 @@ func start_install() -> void:
 					"url": MODELS_RELEASE_BASE + RU_IRINA_ARCHIVE,
 					"dest_archive": cache_dir.path_join(RU_IRINA_ARCHIVE),
 					"extract_dir": models_dir,
+					"target_dir": ru_dir,
 					"strip_components": 0,
 					"label": tr("Downloading Piper female voice (RU)..."),
 				}
@@ -126,13 +130,56 @@ func start_install() -> void:
 	_start_next_download()
 
 
-## Returns the official sherpa-onnx archive filename for the host OS.
-static func get_platform_runtime_archive() -> String:
-	var os_name: String = OS.get_name()
+## Returns true when a Kokoro model folder contains all required runtime files and directories.
+static func is_kokoro_model_complete(model_dir: String) -> bool:
+	if model_dir.is_empty() or not DirAccess.dir_exists_absolute(model_dir):
+		return false
+	if not FileAccess.file_exists(model_dir.path_join("tokens.txt")):
+		return false
+	if not FileAccess.file_exists(model_dir.path_join("voices.bin")):
+		return false
+	if not DirAccess.dir_exists_absolute(model_dir.path_join("dict")):
+		return false
+	if not DirAccess.dir_exists_absolute(model_dir.path_join("espeak-ng-data")):
+		return false
+	return _has_onnx_file(model_dir)
+
+
+## Returns true when a Piper VITS model folder contains all required runtime files and directories.
+static func is_vits_model_complete(model_dir: String) -> bool:
+	if model_dir.is_empty() or not DirAccess.dir_exists_absolute(model_dir):
+		return false
+	if not FileAccess.file_exists(model_dir.path_join("tokens.txt")):
+		return false
+	if not DirAccess.dir_exists_absolute(model_dir.path_join("espeak-ng-data")):
+		return false
+	return _has_onnx_file(model_dir)
+
+
+## Returns true if [param model_dir] contains at least one .onnx model file.
+static func _has_onnx_file(model_dir: String) -> bool:
+	var dir: DirAccess = DirAccess.open(model_dir)
+	if dir == null:
+		return false
+	dir.list_dir_begin()
+	var fname: String = dir.get_next()
+	var found: bool = false
+	while not fname.is_empty():
+		if not dir.current_is_dir() and fname.ends_with(".onnx"):
+			found = true
+			break
+		fname = dir.get_next()
+	dir.list_dir_end()
+	return found
+
+
+## Returns the official sherpa-onnx archive filename for the host OS or [param os_name_override].
+static func get_platform_runtime_archive(os_name_override: String = "") -> String:
+	var os_name: String = os_name_override if not os_name_override.is_empty() else OS.get_name()
 	if os_name == "Linux":
 		return "sherpa-onnx-%s-linux-x64-shared.tar.bz2" % SHERPA_VERSION
 	if os_name == "Windows":
-		return "sherpa-onnx-%s-win-x64-shared-MT-Release.tar.bz2" % SHERPA_VERSION
+		return "sherpa-onnx-%s-win-x64-shared.tar.bz2" % SHERPA_VERSION
 	if os_name == "macOS":
 		return "sherpa-onnx-%s-osx-universal2-shared.tar.bz2" % SHERPA_VERSION
 	return ""
@@ -181,6 +228,7 @@ func _on_request_completed(
 	var item: Dictionary = _queue[_current_index]
 	var archive_path: String = str(item.get("dest_archive", ""))
 	var extract_dir: String = str(item.get("extract_dir", ""))
+	var target_dir: String = str(item.get("target_dir", ""))
 	var strip_components: int = int(item.get("strip_components", 0))
 
 	progress_changed.emit(
@@ -188,14 +236,17 @@ func _on_request_completed(
 		(float(_current_index) + 0.5) / float(maxi(1, _total_items))
 	)
 	WorkerThreadPool.add_task(
-		_extract_archive_task.bind(archive_path, extract_dir, strip_components)
+		_extract_archive_task.bind(archive_path, extract_dir, target_dir, strip_components)
 	)
 
 
 ## Extracts a .tar.bz2 archive on a worker thread using system tar.
 func _extract_archive_task(
-	archive_path: String, extract_dir: String, strip_components: int
+	archive_path: String, extract_dir: String, target_dir: String, strip_components: int
 ) -> void:
+	if not target_dir.is_empty() and DirAccess.dir_exists_absolute(target_dir):
+		_remove_dir_recursive(target_dir)
+
 	var args: PackedStringArray = PackedStringArray(["-xjf", archive_path, "-C", extract_dir])
 	if strip_components > 0:
 		args.append("--strip-components=" + str(strip_components))
@@ -211,6 +262,25 @@ func _extract_archive_task(
 			OS.execute("chmod", PackedStringArray(["+x", bin_file]), output, true)
 
 	_on_extract_finished.call_deferred(exit_code == 0)
+
+
+## Recursively deletes an existing incomplete model directory before clean extraction.
+static func _remove_dir_recursive(dir_path: String) -> void:
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while not entry.is_empty():
+		if entry != "." and entry != "..":
+			var child_path: String = dir_path.path_join(entry)
+			if dir.current_is_dir():
+				_remove_dir_recursive(child_path)
+			else:
+				DirAccess.remove_absolute(child_path)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	DirAccess.remove_absolute(dir_path)
 
 
 ## Advances the install queue after extraction completes on the main thread.

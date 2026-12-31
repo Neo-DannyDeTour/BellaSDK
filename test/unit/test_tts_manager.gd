@@ -11,6 +11,9 @@ var _tts_manager: Node = null
 ## Saved GlobalSettings TTS flag restored after each test.
 var _saved_tts_setting: bool = false
 
+## Temporary filesystem directories created during a test and cleaned up in after_each().
+var _temp_dirs: Array[String] = []
+
 
 ## Configurable mock backend recording speak and stop invocations.
 class MockTTSBackend:
@@ -112,7 +115,50 @@ func after_each() -> void:
 		GlobalSettings.save_setting("Accessibility", "tts_enabled", _saved_tts_setting, false)
 	if is_instance_valid(Events):
 		Events.tts_state_changed.emit(_saved_tts_setting)
+	for temp_dir: String in _temp_dirs:
+		_cleanup_temp_dir(temp_dir)
+	_temp_dirs.clear()
 	_tts_manager = null
+
+
+## Creates a unique temporary directory under user:// and registers it for cleanup.
+func _make_temp_dir(tag: String) -> String:
+	var dir_path: String = ProjectSettings.globalize_path(
+		"user://tts_test_%s_%d" % [tag, Time.get_ticks_usec()]
+	)
+	DirAccess.make_dir_recursive_absolute(dir_path)
+	_temp_dirs.append(dir_path)
+	return dir_path
+
+
+## Writes an empty placeholder file at [param file_path], creating parent directories if needed.
+func _touch_file(file_path: String) -> void:
+	DirAccess.make_dir_recursive_absolute(file_path.get_base_dir())
+	var fh: FileAccess = FileAccess.open(file_path, FileAccess.WRITE)
+	if fh != null:
+		fh.store_string("stub")
+		fh.close()
+
+
+## Recursively removes a temporary test directory created by [method _make_temp_dir].
+func _cleanup_temp_dir(dir_path: String) -> void:
+	if dir_path.is_empty() or not DirAccess.dir_exists_absolute(dir_path):
+		return
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while not entry.is_empty():
+		if entry != "." and entry != "..":
+			var child_path: String = dir_path.path_join(entry)
+			if dir.current_is_dir():
+				_cleanup_temp_dir(child_path)
+			else:
+				DirAccess.remove_absolute(child_path)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	DirAccess.remove_absolute(dir_path)
 
 
 ## Verifies project settings enable Godot native TTS and autoload resolves via SystemLocator.
@@ -320,10 +366,13 @@ func test_unavailable_backend_sets_warning_flag_without_error() -> void:
 func test_sherpa_cli_build_args_kokoro_and_vits() -> void:
 	var kokoro_voice: Dictionary = {
 		"kind": "kokoro",
+		"locale": "en",
 		"model_path": "/tmp/kokoro/model.int8.onnx",
 		"voices_path": "/tmp/kokoro/voices.bin",
 		"tokens_path": "/tmp/kokoro/tokens.txt",
 		"data_dir": "/tmp/kokoro/espeak-ng-data",
+		"dict_dir": "/tmp/kokoro/dict",
+		"lexicon": "/tmp/kokoro/lexicon-us-en.txt",
 		"sid": 2,
 	}
 	var kokoro_args: PackedStringArray = SherpaCLIBackend.build_cli_args(
@@ -331,12 +380,28 @@ func test_sherpa_cli_build_args_kokoro_and_vits() -> void:
 	)
 	assert_true(kokoro_args.has("--kokoro-model=/tmp/kokoro/model.int8.onnx"))
 	assert_true(kokoro_args.has("--kokoro-voices=/tmp/kokoro/voices.bin"))
+	assert_true(kokoro_args.has("--kokoro-tokens=/tmp/kokoro/tokens.txt"))
+	assert_true(kokoro_args.has("--kokoro-data-dir=/tmp/kokoro/espeak-ng-data"))
+	assert_true(kokoro_args.has("--kokoro-dict-dir=/tmp/kokoro/dict"))
+	assert_true(kokoro_args.has("--kokoro-lexicon=/tmp/kokoro/lexicon-us-en.txt"))
+	assert_true(kokoro_args.has("--kokoro-lang=en"))
 	assert_true(kokoro_args.has("--kokoro-length-scale=0.8"))
 	assert_true(kokoro_args.has("--sid=2"))
 	assert_eq(kokoro_args[kokoro_args.size() - 1], "Hello Bella")
 
+	var spanish_kokoro: Dictionary = kokoro_voice.duplicate()
+	spanish_kokoro["locale"] = "es"
+	spanish_kokoro["sid"] = 28
+	var spanish_args: PackedStringArray = SherpaCLIBackend.build_cli_args(
+		spanish_kokoro, "Hola Bella", 1.0, "/tmp/es.wav"
+	)
+	assert_true(spanish_args.has("--kokoro-dict-dir=/tmp/kokoro/dict"))
+	assert_true(spanish_args.has("--kokoro-lang=es"))
+	assert_true(spanish_args.has("--sid=28"))
+
 	var vits_voice: Dictionary = {
 		"kind": "vits",
+		"locale": "ru",
 		"model_path": "/tmp/irina/ru_RU-irina-medium.onnx",
 		"tokens_path": "/tmp/irina/tokens.txt",
 		"data_dir": "/tmp/irina/espeak-ng-data",
@@ -346,8 +411,12 @@ func test_sherpa_cli_build_args_kokoro_and_vits() -> void:
 		vits_voice, "Привет", 1.0, "/tmp/ru.wav"
 	)
 	assert_true(vits_args.has("--vits-model=/tmp/irina/ru_RU-irina-medium.onnx"))
+	assert_true(vits_args.has("--vits-tokens=/tmp/irina/tokens.txt"))
+	assert_true(vits_args.has("--vits-data-dir=/tmp/irina/espeak-ng-data"))
 	assert_true(vits_args.has("--vits-length-scale=1.0"))
 	assert_true(vits_args.has("--output-filename=/tmp/ru.wav"))
+	assert_false(vits_args.has("--kokoro-dict-dir=/tmp/kokoro/dict"))
+	assert_false(vits_args.has("--kokoro-lang=ru"))
 
 
 ## Verifies SherpaCLIBackend parses valid 16-bit PCM RIFF WAV bytes into an AudioStreamWAV.
@@ -446,3 +515,212 @@ func test_backend_mode_native_skips_neural_probe() -> void:
 	_tts_manager.call(&"reinitialize_backend")
 
 	assert_eq(_tts_manager.call(&"get_active_backend_name"), "native_display_server")
+
+
+## Verifies SherpaCLIBackend discovers dict/ and optional lexicon files inside Kokoro folders.
+func test_sherpa_cli_discovers_kokoro_dict_and_lexicons() -> void:
+	var models_root: String = _make_temp_dir("kokoro_discover")
+	var kokoro_dir: String = models_root.path_join("kokoro-int8-multi-lang-v1_0")
+	DirAccess.make_dir_recursive_absolute(kokoro_dir.path_join("dict"))
+	DirAccess.make_dir_recursive_absolute(kokoro_dir.path_join("espeak-ng-data"))
+	_touch_file(kokoro_dir.path_join("tokens.txt"))
+	_touch_file(kokoro_dir.path_join("voices.bin"))
+	_touch_file(kokoro_dir.path_join("model.int8.onnx"))
+	_touch_file(kokoro_dir.path_join("lexicon-us-en.txt"))
+	_touch_file(kokoro_dir.path_join("lexicon-zh.txt"))
+
+	var backend: SherpaCLIBackend = SherpaCLIBackend.new(
+		null, "/tmp/fake-sherpa-bin", PackedStringArray([models_root])
+	)
+	var voices: Array[Dictionary] = backend.get_available_voices()
+	assert_eq(voices.size(), 3, "Kokoro folder must register all three female speaker presets.")
+
+	var found_dora: Dictionary = {}
+	for entry: Dictionary in voices:
+		assert_eq(str(entry.get("dict_dir", "")), kokoro_dir.path_join("dict"))
+		var expected_lexicon: String = (
+			kokoro_dir.path_join("lexicon-us-en.txt") + "," + kokoro_dir.path_join("lexicon-zh.txt")
+		)
+		assert_eq(str(entry.get("lexicon", "")), expected_lexicon)
+		if str(entry.get("id", "")) == "kokoro:ef_dora":
+			found_dora = entry
+
+	assert_false(found_dora.is_empty(), "Spanish Kokoro speaker kokoro:ef_dora must be discovered.")
+	assert_eq(str(found_dora.get("locale", "")), "es")
+	backend.cleanup()
+
+
+## Verifies NeuralTTSInstaller resolves v1.12.14 Windows archive and detects incomplete models.
+func test_neural_tts_installer_windows_archive_and_incomplete_detection() -> void:
+	assert_eq(
+		NeuralTTSInstaller.get_platform_runtime_archive("Windows"),
+		"sherpa-onnx-v1.12.14-win-x64-shared.tar.bz2",
+		"Windows archive must match official sherpa-onnx v1.12.14 release asset."
+	)
+	assert_eq(
+		NeuralTTSInstaller.get_platform_runtime_archive("Linux"),
+		"sherpa-onnx-v1.12.14-linux-x64-shared.tar.bz2"
+	)
+	assert_eq(
+		NeuralTTSInstaller.get_platform_runtime_archive("macOS"),
+		"sherpa-onnx-v1.12.14-osx-universal2-shared.tar.bz2"
+	)
+
+	var temp_root: String = _make_temp_dir("installer_check")
+	var kokoro_dir: String = temp_root.path_join("kokoro-int8-multi-lang-v1_0")
+	DirAccess.make_dir_recursive_absolute(kokoro_dir)
+	assert_false(
+		NeuralTTSInstaller.is_kokoro_model_complete(kokoro_dir),
+		"Empty Kokoro directory must be treated as incomplete."
+	)
+
+	_touch_file(kokoro_dir.path_join("tokens.txt"))
+	_touch_file(kokoro_dir.path_join("voices.bin"))
+	_touch_file(kokoro_dir.path_join("model.int8.onnx"))
+	DirAccess.make_dir_recursive_absolute(kokoro_dir.path_join("espeak-ng-data"))
+	assert_false(
+		NeuralTTSInstaller.is_kokoro_model_complete(kokoro_dir),
+		"Kokoro directory missing dict/ must be treated as incomplete."
+	)
+
+	DirAccess.make_dir_recursive_absolute(kokoro_dir.path_join("dict"))
+	assert_true(
+		NeuralTTSInstaller.is_kokoro_model_complete(kokoro_dir),
+		"Kokoro directory with tokens, voices, dict, espeak-ng-data, and .onnx must be complete."
+	)
+
+	var vits_dir: String = temp_root.path_join("vits-piper-ru_RU-irina-medium")
+	DirAccess.make_dir_recursive_absolute(vits_dir)
+	assert_false(
+		NeuralTTSInstaller.is_vits_model_complete(vits_dir),
+		"Empty VITS directory must be treated as incomplete."
+	)
+	_touch_file(vits_dir.path_join("tokens.txt"))
+	_touch_file(vits_dir.path_join("ru_RU-irina-medium.onnx"))
+	DirAccess.make_dir_recursive_absolute(vits_dir.path_join("espeak-ng-data"))
+	assert_true(
+		NeuralTTSInstaller.is_vits_model_complete(vits_dir),
+		"VITS directory with tokens, espeak-ng-data, and .onnx must be complete."
+	)
+
+
+## Verifies non-zero CLI exit logs once, triggers system fallback in auto mode, and updates status.
+func test_sherpa_cli_failure_logs_once_and_falls_back_in_auto_mode() -> void:
+	var models_root: String = _make_temp_dir("cli_fallback")
+	var kokoro_dir: String = models_root.path_join("kokoro-int8-multi-lang-v1_0")
+	DirAccess.make_dir_recursive_absolute(kokoro_dir.path_join("dict"))
+	DirAccess.make_dir_recursive_absolute(kokoro_dir.path_join("espeak-ng-data"))
+	_touch_file(kokoro_dir.path_join("tokens.txt"))
+	_touch_file(kokoro_dir.path_join("voices.bin"))
+	_touch_file(kokoro_dir.path_join("model.int8.onnx"))
+
+	var sherpa_backend: SherpaCLIBackend = SherpaCLIBackend.new(
+		_tts_manager, "/tmp/fake-sherpa-bin", PackedStringArray([models_root])
+	)
+	sherpa_backend.set(
+		&"_execute_override",
+		func(_bin: String, _args: PackedStringArray, _out_wav: String) -> Dictionary:
+			return {"exit_code": -1, "output": "missing kokoro dict_dir"}
+	)
+
+	var fallback_mock: MockTTSBackend = MockTTSBackend.new()
+	fallback_mock.backend_name = "native_display_server"
+	fallback_mock.available = true
+	_tts_manager.set(&"_native_fallback_override", func() -> Variant: return fallback_mock)
+	_tts_manager.set(&"_backend_mode", "auto")
+	_tts_manager.call(&"set_backend", sherpa_backend)
+	_tts_manager.call(&"set_tts_enabled", true)
+
+	assert_eq(_tts_manager.call(&"get_backend_status_summary"), "Neural TTS Ready")
+
+	_tts_manager.call(&"speak", "Fallback speech test")
+
+	assert_push_error_count(1, "Simulated non-zero CLI exit must log an error once.")
+	assert_eq(
+		_tts_manager.call(&"get_active_backend_name"),
+		"native_display_server",
+		"Auto mode must switch to native fallback after neural CLI synthesis fails."
+	)
+	assert_eq(
+		_tts_manager.call(&"get_backend_status_summary"),
+		"System Voice (Fallback)",
+		"Status summary must report fallback instead of Neural TTS Ready."
+	)
+	assert_eq(fallback_mock.spoken_texts.size(), 1)
+	assert_eq(fallback_mock.spoken_texts[0], "Fallback speech test")
+
+
+## Verifies forced neural mode logs CLI failure once and stops reporting Neural TTS Ready.
+func test_sherpa_cli_failure_in_neural_mode_degrades_status_and_logs_once() -> void:
+	var models_root: String = _make_temp_dir("cli_neural_fail")
+	var kokoro_dir: String = models_root.path_join("kokoro-int8-multi-lang-v1_0")
+	DirAccess.make_dir_recursive_absolute(kokoro_dir.path_join("dict"))
+	DirAccess.make_dir_recursive_absolute(kokoro_dir.path_join("espeak-ng-data"))
+	_touch_file(kokoro_dir.path_join("tokens.txt"))
+	_touch_file(kokoro_dir.path_join("voices.bin"))
+	_touch_file(kokoro_dir.path_join("model.int8.onnx"))
+
+	var sherpa_backend: SherpaCLIBackend = SherpaCLIBackend.new(
+		_tts_manager, "/tmp/fake-sherpa-bin", PackedStringArray([models_root])
+	)
+	sherpa_backend.set(
+		&"_execute_override",
+		func(_bin: String, _args: PackedStringArray, _out_wav: String) -> Dictionary:
+			return {"exit_code": 1, "output": "onnx runtime error"}
+	)
+
+	_tts_manager.set(&"_backend_mode", "neural")
+	_tts_manager.call(&"set_backend", sherpa_backend)
+	_tts_manager.call(&"set_tts_enabled", true)
+
+	_tts_manager.call(&"speak", "First failing utterance")
+	_tts_manager.call(&"speak", "Second failing utterance")
+
+	assert_push_error_count(1, "Repeated CLI synthesis failures must log the error only once.")
+	assert_eq(_tts_manager.call(&"get_active_backend_name"), "sherpa_cli")
+	assert_ne(
+		_tts_manager.call(&"get_backend_status_summary"),
+		"Neural TTS Ready",
+		"Failed neural backend must stop reporting Neural TTS Ready."
+	)
+
+
+## Verifies settings install button shifts focus before disabling and speaks status updates.
+func test_subs_audio_section_install_focus_and_announcements() -> void:
+	var section: AccessibilitySubsAudioSection = AccessibilitySubsAudioSection.new()
+	add_child_autofree(section)
+
+	var test_btn: Button = Button.new()
+	test_btn.text = "Test Voice"
+	var install_btn: Button = Button.new()
+	install_btn.text = "Download Neural Voices"
+	var status_lbl: Label = Label.new()
+	section.add_child(test_btn)
+	section.add_child(install_btn)
+	section.add_child(status_lbl)
+	section.tts_test_button = test_btn
+	section.tts_install_button = install_btn
+	section.tts_status_label = status_lbl
+
+	install_btn.grab_focus()
+	assert_true(install_btn.has_focus(), "Install button should hold focus before moving.")
+	section.call(&"_move_focus_off_install_button")
+	assert_false(install_btn.has_focus(), "Focus must move off install button before disabling.")
+	assert_true(test_btn.has_focus(), "Focus must move to the enabled Test Voice sibling button.")
+
+	var mock_backend: MockTTSBackend = MockTTSBackend.new()
+	var prev_enabled: bool = TTSManager.is_tts_enabled()
+	var prev_backend: TTSBackendBase = TTSManager.get(&"_backend") as TTSBackendBase
+	TTSManager.set(&"_backend", mock_backend)
+	TTSManager.set_tts_enabled(true)
+
+	section.call(&"_on_tts_install_progress", "Downloading neural TTS runtime...", 0.25)
+	section.call(&"_on_tts_install_finished", false, "Download failed. Check internet connection.")
+
+	assert_eq(status_lbl.text, "Download failed. Check internet connection.")
+	assert_eq(mock_backend.spoken_texts.size(), 2)
+	assert_eq(mock_backend.spoken_texts[0], "Downloading neural TTS runtime...")
+	assert_eq(mock_backend.spoken_texts[1], "Download failed. Check internet connection.")
+
+	TTSManager.set(&"_backend", prev_backend)
+	TTSManager.set_tts_enabled(prev_enabled)

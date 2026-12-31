@@ -29,7 +29,7 @@ MODELS_RELEASE_BASE = (
 
 PLATFORM_ARCHIVES: dict[str, str] = {
     "linux": f"sherpa-onnx-{SHERPA_VERSION}-linux-x64-shared.tar.bz2",
-    "windows": f"sherpa-onnx-{SHERPA_VERSION}-win-x64-shared-MT-Release.tar.bz2",
+    "windows": f"sherpa-onnx-{SHERPA_VERSION}-win-x64-shared.tar.bz2",
     "macos": f"sherpa-onnx-{SHERPA_VERSION}-osx-universal2-shared.tar.bz2",
 }
 
