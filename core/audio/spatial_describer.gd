@@ -74,7 +74,7 @@ func describe_surroundings(origin_node: Node3D) -> void:
 	var camera: Camera3D = _resolve_active_camera(origin_node)
 	if not is_instance_valid(camera):
 		print("SpatialDescriber: No active Camera3D found for spatial sweep.")
-		_speak("Camera view unavailable.")
+		_speak(tr("Camera view unavailable."))
 		return
 
 	var target_viewport: Viewport = origin_node.get_viewport()
@@ -125,7 +125,7 @@ func describe_surroundings(origin_node: Node3D) -> void:
 		)
 
 	if valid_targets.is_empty():
-		var empty_msg: String = "No interactables in view."
+		var empty_msg: String = tr("No interactables in view.")
 		print("SpatialDescriber: Output: ", empty_msg)
 		_speak(empty_msg)
 		return
@@ -147,9 +147,7 @@ func describe_surroundings(origin_node: Node3D) -> void:
 
 		var dir_phrase: String = _get_relative_direction(camera, view_pos, avg_pos, ground_y)
 		var label_phrase: String = _format_plural(item_name, count)
-		var meter_word: String = "meter" if rounded_dist == 1 else "meters"
-
-		var segment: String = "%s, %d %s %s" % [label_phrase, rounded_dist, meter_word, dir_phrase]
+		var segment: String = _format_distance_segment(label_phrase, rounded_dist, dir_phrase)
 		spoken_segments.append(segment)
 
 	var final_speech: String = "; ".join(spoken_segments) + "."
@@ -300,21 +298,25 @@ func _get_relative_direction(
 
 	var horiz_phrase: String = ""
 	if dot_forward > 0.85:
-		horiz_phrase = "directly ahead"
+		horiz_phrase = tr("directly ahead")
 	elif dot_forward > 0.4:
-		horiz_phrase = ("slightly to your right" if dot_right > 0.0 else "slightly to your left")
+		horiz_phrase = (
+			tr("slightly to your right") if dot_right > 0.0 else tr("slightly to your left")
+		)
 	elif dot_forward > -0.4:
-		horiz_phrase = "to your right" if dot_right > 0.0 else "to your left"
+		horiz_phrase = tr("to your right") if dot_right > 0.0 else tr("to your left")
 	elif dot_forward > -0.85:
-		horiz_phrase = ("behind you to the right" if dot_right > 0.0 else "behind you to the left")
+		horiz_phrase = (
+			tr("behind you to the right") if dot_right > 0.0 else tr("behind you to the left")
+		)
 	else:
-		horiz_phrase = "directly behind you"
+		horiz_phrase = tr("directly behind you")
 
 	if (target_pos.y - view_pos.y) > above_elevation_threshold:
-		return "above you " + horiz_phrase
+		return tr("above you %s") % horiz_phrase
 
 	if target_pos.y < (ground_y - below_ground_threshold):
-		return "below you " + horiz_phrase
+		return tr("below you %s") % horiz_phrase
 
 	return horiz_phrase
 
@@ -448,19 +450,46 @@ func _clean_name(raw_name: String) -> String:
 	return _regex_symbols.sub(separated_name.to_lower(), " ", true).strip_edges()
 
 
-## Pluralizes a noun phrase if the count is greater than one.
+## Formats a localized item count phrase using parameterized translation templates.
 func _format_plural(item_name: String, count: int) -> String:
+	var localized_name: String = tr(item_name)
 	if count == 1:
-		return "1 " + item_name
+		return tr("SPATIAL_COUNT_ONE") % [count, localized_name]
 
-	if item_name.ends_with("box"):
-		return "%d %ses" % [count, item_name]
-	if item_name.ends_with("y") and not item_name.ends_with("ey"):
-		return "%d %sies" % [count, item_name.left(-1)]
-	if item_name.ends_with("s"):
-		return "%d %s" % [count, item_name]
+	if _is_english_locale():
+		if localized_name.ends_with("box"):
+			return tr("SPATIAL_COUNT_MANY_ES") % [count, localized_name]
+		if localized_name.ends_with("y") and not localized_name.ends_with("ey"):
+			return tr("SPATIAL_COUNT_MANY_IES") % [count, localized_name.left(-1)]
+		if localized_name.ends_with("s"):
+			return tr("SPATIAL_COUNT_MANY_SAME") % [count, localized_name]
 
-	return "%d %ss" % [count, item_name]
+	return tr("SPATIAL_COUNT_MANY") % [count, localized_name]
+
+
+## Formats a localized distance and direction segment using parameterized meter templates.
+func _format_distance_segment(
+	label_phrase: String, rounded_dist: int, dir_phrase: String
+) -> String:
+	var mod10: int = rounded_dist % 10
+	var mod100: int = rounded_dist % 100
+	var uses_slavic: bool = _uses_slavic_plural_rules()
+	if rounded_dist == 1 or (uses_slavic and mod10 == 1 and mod100 != 11):
+		return tr("SPATIAL_SEGMENT_ONE") % [label_phrase, rounded_dist, dir_phrase]
+	if uses_slavic and mod10 >= 2 and mod10 <= 4 and (mod100 < 12 or mod100 > 14):
+		return tr("SPATIAL_SEGMENT_FEW") % [label_phrase, rounded_dist, dir_phrase]
+	return tr("SPATIAL_SEGMENT_MANY") % [label_phrase, rounded_dist, dir_phrase]
+
+
+## Returns true when the active locale is English (or unset default).
+func _is_english_locale() -> bool:
+	var active_locale: String = TranslationServer.get_locale().to_lower()
+	return active_locale.is_empty() or active_locale.begins_with("en")
+
+
+## Returns true when the active locale uses Slavic one/few/many plural forms (e.g. Russian).
+func _uses_slavic_plural_rules() -> bool:
+	return TranslationServer.get_locale().to_lower().begins_with("ru")
 
 
 ## Dispatches the compiled description string to TTSManager.

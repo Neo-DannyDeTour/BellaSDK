@@ -10,6 +10,11 @@ class _InstrumentedSpatialDescriber:
 	var is_occluded_calls: int = 0
 	var origin_rid_collections: int = 0
 	var tracked_origin: Node = null
+	var spoken_texts: Array[String] = []
+
+	func _speak(speech_text: String) -> void:
+		spoken_texts.append(speech_text)
+		super._speak(speech_text)
 
 	func _collect_collision_rids(node: Node, rids: Array[RID]) -> void:
 		collect_rids_calls += 1
@@ -343,3 +348,95 @@ func test_cluster_counts_and_occlusion_parity() -> void:
 		1,
 		"Origin collision RIDs must be collected once even with multiple targets."
 	)
+
+
+## Verifies describe_surroundings produces localized EN, ES, and RU sweeps without English fallback.
+func test_localized_surroundings_sweeps_en_es_ru() -> void:
+	var saved_locale: String = TranslationServer.get_locale()
+	var describer: _InstrumentedSpatialDescriber = _InstrumentedSpatialDescriber.new()
+	add_child_autofree(describer)
+
+	var empty_origin: Node3D = _create_origin_with_camera(Vector3(5000.0, 0.0, 0.0))
+	await get_tree().process_frame
+	await get_tree().physics_frame
+
+	TranslationServer.set_locale("en")
+	describer.spoken_texts.clear()
+	describer.describe_surroundings(empty_origin)
+	assert_eq(describer.spoken_texts.size(), 1)
+	assert_eq(describer.spoken_texts[0], "No interactables in view.")
+
+	TranslationServer.set_locale("es")
+	describer.spoken_texts.clear()
+	describer.describe_surroundings(empty_origin)
+	assert_eq(describer.spoken_texts.size(), 1)
+	assert_eq(describer.spoken_texts[0], "No hay objetos interactivos a la vista.")
+	assert_false(describer.spoken_texts[0].contains("No interactables"))
+
+	TranslationServer.set_locale("ru")
+	describer.spoken_texts.clear()
+	describer.describe_surroundings(empty_origin)
+	assert_eq(describer.spoken_texts.size(), 1)
+	assert_eq(describer.spoken_texts[0], "В поле зрения нет интерактивных объектов.")
+	assert_false(describer.spoken_texts[0].contains("No interactables"))
+
+	var origin: Node3D = _create_origin_with_camera(Vector3(6000.0, 0.0, 0.0))
+
+	var crate_1: Node3D = Node3D.new()
+	crate_1.name = "Crate_1"
+	crate_1.add_to_group(&"interactables")
+	add_child_autofree(crate_1)
+	crate_1.global_position = origin.global_position + Vector3(-0.6, 1.5, -3.0)
+
+	var crate_2: Node3D = Node3D.new()
+	crate_2.name = "Crate_2"
+	crate_2.add_to_group(&"interactables")
+	add_child_autofree(crate_2)
+	crate_2.global_position = origin.global_position + Vector3(0.6, 1.5, -3.0)
+
+	var high_lantern: Node3D = Node3D.new()
+	high_lantern.name = "Lantern"
+	high_lantern.add_to_group(&"interactables")
+	add_child_autofree(high_lantern)
+	high_lantern.global_position = origin.global_position + Vector3(-0.5, 2.3, -1.0)
+
+	await get_tree().process_frame
+	await get_tree().physics_frame
+
+	var descriptions: Array[String] = []
+	describer.on_description_generated.connect(
+		func(text: String) -> void: descriptions.append(text)
+	)
+
+	TranslationServer.set_locale("en")
+	descriptions.clear()
+	describer.describe_surroundings(origin)
+	assert_eq(descriptions.size(), 1)
+	assert_true(descriptions[0].contains("2 crates, 3 meters directly ahead"))
+	assert_true(descriptions[0].contains("1 lantern, 1 meter above you"))
+
+	TranslationServer.set_locale("es")
+	descriptions.clear()
+	describer.describe_surroundings(origin)
+	assert_eq(descriptions.size(), 1)
+	var es_out: String = descriptions[0]
+	assert_true(es_out.contains("2 crate, a 3 metros justo delante"))
+	assert_true(es_out.contains("1 lantern, a 1 metro encima de ti"))
+	assert_false(es_out.contains("meter"))
+	assert_false(es_out.contains("directly ahead"))
+	assert_false(es_out.contains("above you"))
+	assert_false(es_out.contains("crates"))
+
+	TranslationServer.set_locale("ru")
+	descriptions.clear()
+	describer.describe_surroundings(origin)
+	assert_eq(descriptions.size(), 1)
+	var ru_out: String = descriptions[0]
+	assert_true(ru_out.contains("2 crate, 3 метра прямо впереди"))
+	assert_true(ru_out.contains("1 lantern, 1 метр выше вас"))
+	assert_false(ru_out.contains("meter"))
+	assert_false(ru_out.contains("directly ahead"))
+	assert_false(ru_out.contains("above you"))
+	assert_false(ru_out.contains("crates"))
+
+	TranslationServer.set_locale(saved_locale)

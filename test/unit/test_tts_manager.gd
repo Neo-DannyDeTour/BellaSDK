@@ -446,3 +446,140 @@ func test_backend_mode_native_skips_neural_probe() -> void:
 	_tts_manager.call(&"reinitialize_backend")
 
 	assert_eq(_tts_manager.call(&"get_active_backend_name"), "native_display_server")
+
+
+## Verifies HorrorButton focus speaks localized custom_text and ignores glitch_text.
+func test_horror_button_focus_speaks_custom_text_and_ignores_glitch_text() -> void:
+	var saved_locale: String = TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	var mock_backend: MockTTSBackend = MockTTSBackend.new()
+	_tts_manager.call(&"set_backend", mock_backend)
+	_tts_manager.call(&"set_tts_enabled", true)
+
+	var horror_btn: HorrorButton = HorrorButton.new()
+	horror_btn.custom_text = "Continue"
+	horror_btn.glitch_text = "Suffering"
+	horror_btn.text = ""
+	add_child_autofree(horror_btn)
+	horror_btn.is_glitching = true
+
+	var described_en: Variant = _tts_manager.call(&"describe_ui_control", horror_btn)
+	assert_eq(described_en, "Continue", "HorrorButton must narrate custom_text, not glitch_text.")
+
+	_tts_manager.call(&"_on_gui_focus_changed", horror_btn)
+	assert_eq(mock_backend.spoken_texts.size(), 1)
+	assert_eq(mock_backend.spoken_texts[0], "Continue")
+
+	TranslationServer.set_locale("es")
+	var described_es: Variant = _tts_manager.call(&"describe_ui_control", horror_btn)
+	assert_eq(described_es, "Continuar", "HorrorButton must localize custom_text on focus.")
+	TranslationServer.set_locale(saved_locale)
+
+
+## Verifies TabBar and TabContainer focus narration, live tab_changed speech, and listener cleanup.
+func test_tab_bar_and_tab_container_focus_and_tab_switching() -> void:
+	var saved_locale: String = TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	var mock_backend: MockTTSBackend = MockTTSBackend.new()
+	_tts_manager.call(&"set_backend", mock_backend)
+	_tts_manager.call(&"set_tts_enabled", true)
+
+	var tabs: TabContainer = TabContainer.new()
+	add_child_autofree(tabs)
+	var tab_one: VBoxContainer = VBoxContainer.new()
+	tab_one.name = "Vision & Contrast"
+	var tab_two: VBoxContainer = VBoxContainer.new()
+	tab_two.name = "Subtitles & Audio"
+	tabs.add_child(tab_one)
+	tabs.add_child(tab_two)
+	tabs.current_tab = 0
+
+	var tc_desc: Variant = _tts_manager.call(&"describe_ui_control", tabs)
+	assert_eq(tc_desc, "Vision & Contrast, tab 1 of 2")
+
+	var tab_bar: TabBar = tabs.get_tab_bar()
+	_tts_manager.call(&"_on_gui_focus_changed", tab_bar)
+	assert_eq(mock_backend.spoken_texts.size(), 1)
+	assert_eq(mock_backend.spoken_texts[0], "Vision & Contrast, tab 1 of 2")
+
+	tab_bar.current_tab = 1
+	assert_eq(
+		mock_backend.spoken_texts.size(),
+		2,
+		"Switching tabs on focused TabBar must speak immediately."
+	)
+	assert_eq(mock_backend.spoken_texts[1], "Subtitles & Audio, tab 2 of 2")
+
+	var other_btn: Button = Button.new()
+	other_btn.text = "Apply"
+	add_child_autofree(other_btn)
+	_tts_manager.call(&"_on_gui_focus_changed", other_btn)
+	assert_eq(mock_backend.spoken_texts.size(), 3)
+	assert_eq(mock_backend.spoken_texts[2], "Apply")
+
+	tab_bar.current_tab = 0
+	assert_eq(
+		mock_backend.spoken_texts.size(),
+		3,
+		"Unfocused prior TabBar must be disconnected and stay silent on tab_changed."
+	)
+	TranslationServer.set_locale(saved_locale)
+
+
+## Verifies dialogue subtitles speak independently of visual subtitles, sanitize BBCode, and cancel.
+func test_subtitle_requested_and_canceled_narration() -> void:
+	var saved_sub_enabled: bool = GlobalSettings.get_setting_bool(
+		"Accessibility", "subtitles_enabled", true
+	)
+	var saved_show_names: bool = GlobalSettings.get_setting_bool(
+		"Accessibility", "subtitle_show_names", true
+	)
+
+	GlobalSettings.save_setting("Accessibility", "subtitles_enabled", false, false)
+	GlobalSettings.save_setting("Accessibility", "subtitle_show_names", true, false)
+
+	var mock_backend: MockTTSBackend = MockTTSBackend.new()
+	_tts_manager.call(&"set_backend", mock_backend)
+	_tts_manager.call(&"set_tts_enabled", true)
+
+	Events.subtitle_requested.emit("Bella", "[color=red]Watch out![/color]", 3.0)
+	assert_eq(
+		mock_backend.spoken_texts.size(),
+		1,
+		"Dialogue subtitle must speak even when visual subtitles are disabled."
+	)
+	assert_eq(mock_backend.spoken_texts[0], "Bella: Watch out!")
+
+	GlobalSettings.save_setting("Accessibility", "subtitle_show_names", false, false)
+	Events.subtitle_requested.emit("Bella", "[b]Stay quiet[/b] [lb]now[rb]", 3.0)
+	assert_eq(mock_backend.spoken_texts.size(), 2)
+	assert_eq(
+		mock_backend.spoken_texts[1],
+		"Stay quiet now",
+		"Spoken subtitle must omit speaker when subtitle_show_names is false and strip BBCode."
+	)
+
+	Events.subtitle_preview_requested.emit("Bella", "Settings preview line", 3.0)
+	assert_eq(
+		mock_backend.spoken_texts.size(),
+		2,
+		"Settings preview subtitles must not be spoken by TTSManager."
+	)
+
+	var stops_before_cancel: int = mock_backend.stop_count
+	Events.subtitle_canceled.emit()
+	assert_gt(
+		mock_backend.stop_count,
+		stops_before_cancel,
+		"Events.subtitle_canceled must stop active speech when TTS is enabled."
+	)
+
+	_tts_manager.call(&"set_tts_enabled", false)
+	var stops_when_disabled: int = mock_backend.stop_count
+	Events.subtitle_requested.emit("Bella", "Ignored while disabled", 3.0)
+	Events.subtitle_canceled.emit()
+	assert_eq(mock_backend.spoken_texts.size(), 2)
+	assert_eq(mock_backend.stop_count, stops_when_disabled)
+
+	GlobalSettings.save_setting("Accessibility", "subtitles_enabled", saved_sub_enabled, false)
+	GlobalSettings.save_setting("Accessibility", "subtitle_show_names", saved_show_names, false)

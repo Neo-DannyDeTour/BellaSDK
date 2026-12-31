@@ -44,6 +44,9 @@ const DEFAULT_NATIVE_RATE: float = 1.0
 ## Hold duration in seconds on the ttsandy input action to trigger surroundings narration.
 const TTSANDY_HOLD_THRESHOLD: float = 0.45
 
+## Cached regular expression matching Godot RichTextLabel BBCode tags.
+static var _bbcode_regex: RegEx = null
+
 ## Startup greeting spoken when [method play_startup_message] is invoked.
 @export var startup_message: String = DEFAULT_STARTUP_MESSAGE
 
@@ -67,6 +70,12 @@ var _speech_volume: float = 100.0
 
 ## Whether UI focus changes automatically narrate focused controls.
 var _ui_narration_enabled: bool = true
+
+## Whether spoken dialogue subtitles include the speaker name prefix.
+var _subtitle_show_names: bool = SettingsSchema.DEFAULT_SUBTITLE_SHOW_NAMES
+
+## Currently focused [TabBar] tracked for live left/right tab-switch narration.
+var _focused_tab_bar: TabBar = null
 
 ## Active speech synthesis backend adapter.
 var _backend: TTSBackendBase = null
@@ -558,6 +567,12 @@ func _connect_events() -> void:
 			Events.object_focused.connect(_on_object_focused)
 		if not Events.hint_requested.is_connected(_on_hint_requested):
 			Events.hint_requested.connect(_on_hint_requested)
+		if not Events.subtitle_requested.is_connected(_on_subtitle_requested):
+			Events.subtitle_requested.connect(_on_subtitle_requested)
+		if not Events.subtitle_canceled.is_connected(_on_subtitle_canceled):
+			Events.subtitle_canceled.connect(_on_subtitle_canceled)
+		if not Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
+			Events.subtitle_show_names_toggled.connect(_on_subtitle_show_names_toggled)
 	if is_instance_valid(GlobalSettings):
 		if not GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.connect(_on_setting_changed)
@@ -575,12 +590,19 @@ func _disconnect_events() -> void:
 			Events.object_focused.disconnect(_on_object_focused)
 		if Events.hint_requested.is_connected(_on_hint_requested):
 			Events.hint_requested.disconnect(_on_hint_requested)
+		if Events.subtitle_requested.is_connected(_on_subtitle_requested):
+			Events.subtitle_requested.disconnect(_on_subtitle_requested)
+		if Events.subtitle_canceled.is_connected(_on_subtitle_canceled):
+			Events.subtitle_canceled.disconnect(_on_subtitle_canceled)
+		if Events.subtitle_show_names_toggled.is_connected(_on_subtitle_show_names_toggled):
+			Events.subtitle_show_names_toggled.disconnect(_on_subtitle_show_names_toggled)
 	if is_instance_valid(GlobalSettings):
 		if GlobalSettings.setting_changed.is_connected(_on_setting_changed):
 			GlobalSettings.setting_changed.disconnect(_on_setting_changed)
 	var vp: Viewport = get_viewport()
 	if is_instance_valid(vp) and vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
 		vp.gui_focus_changed.disconnect(_on_gui_focus_changed)
+	_disconnect_focused_tab_bar()
 
 
 ## Loads initial persisted TTS preferences from [GlobalSettings].
@@ -612,6 +634,11 @@ func _load_initial_settings() -> void:
 		SETTINGS_SECTION,
 		SettingsSchema.KEY_TTS_UI_NARRATION,
 		SettingsSchema.DEFAULT_TTS_UI_NARRATION
+	)
+	_subtitle_show_names = GlobalSettings.get_setting_bool(
+		SETTINGS_SECTION,
+		SettingsSchema.KEY_SUBTITLE_SHOW_NAMES,
+		SettingsSchema.DEFAULT_SUBTITLE_SHOW_NAMES
 	)
 
 
@@ -684,18 +711,24 @@ func _warn_if_backend_unavailable() -> void:
 
 ## Checks whether the ttsandy hold action is currently pressed via GestureInputManager or Input.
 func _is_ttsandy_pressed() -> bool:
-	if has_node("/root/GestureInputManager"):
-		var gesture_mgr: Node = get_node("/root/GestureInputManager")
-		if gesture_mgr.has_method(&"is_action_pressed"):
-			var pressed_val: Variant = gesture_mgr.call(&"is_action_pressed", "ttsandy")
-			if pressed_val is bool:
-				return pressed_val as bool
+	if is_instance_valid(GestureInputManager):
+		return GestureInputManager.is_action_pressed(&"ttsandy")
 	return Input.is_action_pressed(&"ttsandy")
 
 
-## Strips UI punctuation and bracket decorations for clean phonetic pronunciation.
+## Strips BBCode tags, UI punctuation, and bracket decorations for clean phonetic pronunciation.
 static func _sanitize_ui_text(raw_text: String) -> String:
-	var cleaned: String = raw_text.trim_suffix(":").strip_edges()
+	if _bbcode_regex == null:
+		_bbcode_regex = RegEx.new()
+		_bbcode_regex.compile(
+			(
+				"(?i)\\[/?(?:b|i|u|s|code|center|left|right|fill|indent|url|hint|img|font"
+				+ "|font_size|color|bgcolor|fgcolor|outline_size|outline_color|pulse|wave"
+				+ "|tornado|shake|fade|rainbow|table|cell|ul|ol|p|br|lb|rb)(?:[= ][^\\]]*)?\\]"
+			)
+		)
+	var cleaned: String = _bbcode_regex.sub(raw_text, "", true)
+	cleaned = cleaned.trim_suffix(":").strip_edges()
 	cleaned = cleaned.replace("[", " ").replace("]", " ")
 	cleaned = cleaned.replace("(", " ").replace(")", " ")
 	while cleaned.contains("  "):
@@ -721,12 +754,46 @@ func _get_control_value_text(control: Control) -> String:
 	if control is LineEdit:
 		var le: LineEdit = control as LineEdit
 		return _sanitize_ui_text(le.text if not le.text.is_empty() else le.placeholder_text)
+	if control is HorrorButton:
+		var horror_btn: HorrorButton = control as HorrorButton
+		var raw_label: String = (
+			horror_btn.custom_text if not horror_btn.custom_text.is_empty() else horror_btn.text
+		)
+		if raw_label.is_empty():
+			return ""
+		return _sanitize_ui_text(tr(raw_label))
+	if control is TabBar:
+		var tab_bar: TabBar = control as TabBar
+		var tb_idx: int = tab_bar.current_tab
+		var tb_count: int = tab_bar.tab_count
+		var tb_title: String = (
+			tab_bar.get_tab_title(tb_idx) if tb_idx >= 0 and tb_idx < tb_count else ""
+		)
+		return _format_tab_description(tb_idx, tb_count, tb_title)
+	if control is TabContainer:
+		var tab_container: TabContainer = control as TabContainer
+		var tc_idx: int = tab_container.current_tab
+		var tc_count: int = tab_container.get_tab_count()
+		var tc_title: String = (
+			tab_container.get_tab_title(tc_idx) if tc_idx >= 0 and tc_idx < tc_count else ""
+		)
+		return _format_tab_description(tc_idx, tc_count, tc_title)
 	if control is Button:
 		var btn: Button = control as Button
 		return _sanitize_ui_text(btn.text)
 	if control is Label:
 		return _sanitize_ui_text((control as Label).text)
 	return ""
+
+
+## Formats the active tab title and 1-based position for [TabBar] and [TabContainer] controls.
+func _format_tab_description(tab_idx: int, tab_count: int, raw_title: String) -> String:
+	if tab_count <= 0 or tab_idx < 0 or tab_idx >= tab_count:
+		return ""
+	var tab_title: String = _sanitize_ui_text(tr(raw_title)) if not raw_title.is_empty() else ""
+	if tab_title.is_empty():
+		return tr("Tab %d of %d") % [tab_idx + 1, tab_count]
+	return tr("%s, tab %d of %d") % [tab_title, tab_idx + 1, tab_count]
 
 
 ## Searches preceding siblings in the same container for a descriptive [Label] paired with control.
@@ -780,11 +847,38 @@ func _get_control_remap_row_text(control: Control) -> String:
 
 ## Narrates newly focused UI controls when TTS and UI narration are enabled.
 func _on_gui_focus_changed(control: Control) -> void:
-	if not _tts_enabled or not _ui_narration_enabled:
+	if control != _focused_tab_bar:
+		_disconnect_focused_tab_bar()
+	if control is TabBar:
+		var tab_bar: TabBar = control as TabBar
+		_focused_tab_bar = tab_bar
+		if not tab_bar.tab_changed.is_connected(_on_focused_tab_bar_changed):
+			tab_bar.tab_changed.connect(_on_focused_tab_bar_changed)
+	if not _tts_enabled or not _ui_narration_enabled or not is_instance_valid(control):
 		return
 	var description: String = describe_ui_control(control)
 	if not description.is_empty():
 		speak(description, control)
+
+
+## Disconnects the active [TabBar] tab-switch listener if one is tracked.
+func _disconnect_focused_tab_bar() -> void:
+	if is_instance_valid(_focused_tab_bar):
+		if _focused_tab_bar.tab_changed.is_connected(_on_focused_tab_bar_changed):
+			_focused_tab_bar.tab_changed.disconnect(_on_focused_tab_bar_changed)
+	_focused_tab_bar = null
+
+
+## Narrates the newly selected tab when the focused [TabBar] switches tabs.
+func _on_focused_tab_bar_changed(_tab_idx: int) -> void:
+	if not _tts_enabled or not _ui_narration_enabled:
+		return
+	if not is_instance_valid(_focused_tab_bar):
+		_focused_tab_bar = null
+		return
+	var description: String = describe_ui_control(_focused_tab_bar)
+	if not description.is_empty():
+		speak(description, _focused_tab_bar)
 
 
 ## Handles live TTS enable/disable state updates from [signal Events.tts_state_changed].
@@ -800,6 +894,37 @@ func _on_object_focused(text: String, caller: Node) -> void:
 ## Handles gameplay hint narration requests from [signal Events.hint_requested].
 func _on_hint_requested(hint_text: String, _duration: float) -> void:
 	speak(hint_text, self)
+
+
+## Handles gameplay dialogue subtitle requests from [signal Events.subtitle_requested].
+func _on_subtitle_requested(speaker: String, text: String, _duration: float) -> void:
+	if not _tts_enabled:
+		return
+	var raw_dialogue: String = text.strip_edges()
+	if raw_dialogue.is_empty():
+		return
+	var localized_dialogue: String = _sanitize_ui_text(tr(raw_dialogue))
+	if localized_dialogue.is_empty():
+		return
+	var spoken_line: String = localized_dialogue
+	var raw_speaker: String = speaker.strip_edges()
+	if _subtitle_show_names and not raw_speaker.is_empty():
+		var localized_speaker: String = _sanitize_ui_text(tr(raw_speaker))
+		if not localized_speaker.is_empty():
+			spoken_line = "%s: %s" % [localized_speaker, localized_dialogue]
+	speak(spoken_line, self)
+
+
+## Stops active subtitle narration when [signal Events.subtitle_canceled] fires.
+func _on_subtitle_canceled() -> void:
+	if not _tts_enabled:
+		return
+	stop()
+
+
+## Updates live speaker-name narration preference from [signal Events.subtitle_show_names_toggled].
+func _on_subtitle_show_names_toggled(show_names: bool) -> void:
+	_subtitle_show_names = show_names
 
 
 ## Reacts live to TTS configuration and language updates from [GlobalSettings].
@@ -829,3 +954,5 @@ func _on_setting_changed(section: String, key: String, value: Variant) -> void:
 			_backend.set_volume(_speech_volume)
 	elif key == SettingsSchema.KEY_TTS_UI_NARRATION and value is bool:
 		_ui_narration_enabled = value as bool
+	elif key == SettingsSchema.KEY_SUBTITLE_SHOW_NAMES and value is bool:
+		_subtitle_show_names = value as bool
