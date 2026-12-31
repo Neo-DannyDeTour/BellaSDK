@@ -23,11 +23,15 @@ const EXCLUDED_DIRS: Array[String] = [
 	".godot",
 	".venv",
 	"addons",
+	"asset_integration",
 	"build",
 	"demo",
 	"humanizer",
 	"venv",
 ]
+
+## GUT base test script required for compiling `test/` suites.
+const GUT_TEST_SCRIPT_PATH: String = "res://addons/gut/test.gd"
 
 ## Total number of `@tool` scripts validated.
 var _scanned_count: int = 0
@@ -38,10 +42,21 @@ var _skipped_count: int = 0
 ## Total number of validation errors encountered.
 var _error_count: int = 0
 
+## Whether the optional GUT addon is present in this checkout.
+var _has_gut: bool = false
+
 
 ## Discovers, instantiates, mounts for one frame, and verifies orphan cleanup for `@tool` scripts.
 func _initialize() -> void:
 	var start_msec: int = Time.get_ticks_msec()
+	_has_gut = FileAccess.file_exists(GUT_TEST_SCRIPT_PATH)
+	if not _has_gut:
+		print(
+			(
+				"[ValidateToolScripts] Skipping res://test "
+				+ "(optional GUT addon not installed at %s)." % GUT_TEST_SCRIPT_PATH
+			)
+		)
 	print("[ValidateToolScripts] Scanning %s for non-addon @tool scripts..." % SCAN_ROOT_PATH)
 	var tool_scripts: Array[String] = _gather_tool_scripts(SCAN_ROOT_PATH, 0)
 	tool_scripts.sort()
@@ -147,7 +162,12 @@ func _gather_tool_scripts(dir_path: String, depth: int) -> Array[String]:
 	while entry_name != "":
 		var full_path: String = dir_path.path_join(entry_name)
 		if dir.current_is_dir():
-			if not entry_name.begins_with(".") and not EXCLUDED_DIRS.has(entry_name):
+			var skip_test_dir: bool = depth == 0 and entry_name == "test" and not _has_gut
+			if (
+				not entry_name.begins_with(".")
+				and not EXCLUDED_DIRS.has(entry_name)
+				and not skip_test_dir
+			):
 				results.append_array(_gather_tool_scripts(full_path, depth + 1))
 		elif entry_name.ends_with(".gd") and _has_tool_annotation(full_path):
 			results.append(full_path)
